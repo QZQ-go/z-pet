@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-06-02
-> 更新触发：Local diagnostics boundary 落地，补充本机诊断架构入口
+> 最后更新：2026-06-04
+> 更新触发：Hatch 执行形态评估，明确 native 后台线程 + CLI executor 与后续 sidecar 替换边界
 
 ## 目录职责
 
@@ -66,7 +66,7 @@
 | 改主桌宠窗口和控制入口 | [overview.md](./overview.md)、[state/control-surface.done.md](./state/control-surface.done.md) | `src/pet-app/`、`src/shell/` |
 | 改 runtime mode / scheduler / orchestrator | [runtime/pet-runtime.done.md](./runtime/pet-runtime.done.md)、[runtime/pet-scheduler-design.done.md](./runtime/pet-scheduler-design.done.md)、[runtime/pet-orchestrator-design.done.md](./runtime/pet-orchestrator-design.done.md) | `src/runtime/` |
 | 改动作组 contract 或动作编辑 | [runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md)、[runtime/pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md)、[runtime/action-editor-once-preview-lifecycle.done.md](./runtime/action-editor-once-preview-lifecycle.done.md) | `src/console/`、`src/suite/` |
-| 改素材、套组、`.zpet` | [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)、[assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)、[state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)、[state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) | `src/asset-store/`、`src/suite/`、`src/gallery/` |
+| 改素材、套组、`.zpet` 或 hatch authoring pipeline | [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)、[assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)、[assets/zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md)、[state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)、[state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) | `src/asset-store/`、`src/suite/`、`src/gallery/`、`tools/z-pet-tool/` |
 | 改 AI provider / 设置 / 聊天动作 | [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)、[ai/ai-provider-integration.done.md](./ai/ai-provider-integration.done.md)、[ai/ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md)、[ai/ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md)、[ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) | `src/ai/`、`src/chat/`、`src/console/ai-settings*.ts` |
 | 改 Tauri 窗口或原生命令 | [host-shell-windowing.done.md](./host-shell-windowing.done.md) | `src/shell/`、`src-tauri/src/commands/` |
 | 改本机诊断、redaction 或 producer | [local-diagnostics.done.md](./local-diagnostics.done.md) | `src/diagnostics/`、`src-tauri/src/commands/diagnostics.rs` |
@@ -183,6 +183,14 @@
 
 - 聚焦 `.zpet` portable package、manifest、assets 目录、app data asset store 与 asset ref 解析链路
 - 明确 built-in asset、user asset、gallery 和 suite package 之间的长期边界
+
+#### [assets/zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md)
+
+回答“从用户概念到可导入 `.zpet` 的 authoring pipeline 当前落在哪里、产出什么、由谁执行，又不应污染哪些主应用边界”。
+
+- 聚焦 `tools/z-pet-tool` 中 `zpet-hatch prepare` / `generate` / `bgremove` / `qa` / `package` 的 run folder、slot profile、QA report 与 package builder 边界
+- 明确当前 App 内生成入口使用 Tauri native 后台线程 + CLI executor，后续 sidecar 只能替换 executor 位置，不能改变 renderer-facing snapshot / package review contract
+- 明确主应用 runtime 不读取 hatch run folder，也不直接依赖 `tools/z-pet-tool`；主应用只通过既有 `.zpet` 导入链路消费结果
 
 ### `state/`：配置、套组/profile 与控制面
 

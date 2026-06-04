@@ -1,0 +1,441 @@
+import { describe, expect, it } from "vitest";
+import {
+	HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+	createDefaultHatchGenerationTaskRequest,
+	findHatchGenerationLowSensitivityViolations,
+	parseHatchGenerationTaskSnapshot,
+	resolveHatchGenerationTaskActions,
+	summarizeHatchGenerationTask,
+	type HatchGenerationTaskSnapshot,
+} from "./hatch-generation-task";
+
+function createTaskSnapshot(
+	overrides: Partial<HatchGenerationTaskSnapshot> = {},
+): HatchGenerationTaskSnapshot {
+	return {
+		taskId: "hatch-task-1",
+		status: "queued",
+		request: createDefaultHatchGenerationTaskRequest({
+			petName: " 小Z ",
+			description: "  认真陪伴   写代码 ",
+			style: " Q版动漫 ",
+		}),
+		retryActions: [],
+		cleanup: {
+			status: "not-started",
+			retention: "delete-transient-artifacts",
+		},
+		...overrides,
+	};
+}
+
+describe("hatch generation task contract", () => {
+	it("exposes the single-image required slots shared by the app review gate", () => {
+		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toHaveLength(17);
+		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("idle");
+		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("rest-looking");
+		expect(HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS).toContain("expression-confused");
+	});
+
+	it("normalizes app task requests without provider or run-folder details", () => {
+		const request = createDefaultHatchGenerationTaskRequest({
+			petName: "  小Z   ",
+			description: "  会提醒我休息\n也会吐槽 bug  ",
+			style: "  软萌  Q 版  ",
+			reference: {
+				kind: "image",
+				displayName: "  ref.png  ",
+				mime: "image/png",
+				sourcePath: "/Users/qzq/Pictures/ref.png",
+			},
+		});
+
+		expect(request).toEqual({
+			profileId: "single-image-suite",
+			petName: "小Z",
+			description: "会提醒我休息 也会吐槽 bug",
+			style: "软萌 Q 版",
+			reference: {
+				kind: "image",
+				displayName: "ref.png",
+				mime: "image/png",
+				sourcePath: "/Users/qzq/Pictures/ref.png",
+			},
+		});
+		expect(JSON.stringify(request)).not.toContain("api");
+	});
+
+	it("summarizes running progress through coarse app-owned task stages", () => {
+		const summary = summarizeHatchGenerationTask(
+			createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "generate",
+					completedSlots: 4,
+					totalSlots: 17,
+					message: "正在生成素材",
+				},
+			}),
+		);
+
+		expect(summary).toEqual({
+			status: "running",
+			stage: "generate",
+			title: "生成中",
+			detail: "生成素材，主应用只消费任务状态和最终 .zpet 结果。",
+			progressLabel: "生成素材 4/17",
+			actions: ["cancel"],
+			isTerminal: false,
+		});
+	});
+
+	it("summarizes provider polling progress without provider payload details", () => {
+		const summary = summarizeHatchGenerationTask(
+			createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "generate",
+					completedSlots: 4,
+					totalSlots: 17,
+					providerCompleted: 1,
+					providerPending: 2,
+					providerTotal: 3,
+					message: "Waiting for provider generation",
+				},
+			}),
+		);
+
+		expect(summary.progressLabel).toBe("生成素材 provider 1/3");
+	});
+
+	it("parses only low-sensitivity reference metadata from native snapshots", () => {
+		const parsed = parseHatchGenerationTaskSnapshot({
+			format: "z-pet-hatch-task-snapshot",
+			version: 1,
+			taskId: "hatch-reference",
+			status: "queued",
+			phase: "prepare",
+			profileId: "single-image-suite",
+			petName: "Hatch 小Z",
+			reference: {
+				kind: "image",
+				displayName: "ref.png",
+				mime: "image/png",
+				size: 12,
+				sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+				path: "reference/reference.png",
+			},
+			progress: {
+				requiredCovered: 0,
+				requiredTotal: 17,
+				providerCompleted: 1,
+				providerPending: 0,
+				providerTotal: 1,
+				message: "Background removal asset exported",
+			},
+			retryActions: [],
+			artifact: {
+				kind: "zpet-package",
+				available: false,
+				hasPreview: false,
+			},
+			cleanup: {
+				retention: "delete-transient-artifacts",
+			},
+		});
+
+		expect(parsed.status).toBe("parsed");
+		if (parsed.status !== "parsed") {
+			return;
+		}
+		expect(parsed.snapshot.request.reference).toEqual({
+			kind: "image",
+			displayName: "ref.png",
+			mime: "image/png",
+			size: 12,
+			sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+		});
+		expect(parsed.snapshot.progress?.message).toBe(
+			"Background removal asset exported",
+		);
+		expect(parsed.snapshot.progress?.providerCompleted).toBe(1);
+		expect(parsed.snapshot.progress?.providerPending).toBe(0);
+		expect(parsed.snapshot.progress?.providerTotal).toBe(1);
+		expect(JSON.stringify(parsed.snapshot)).not.toContain("reference/reference.png");
+	});
+
+	it("exposes review, import, retry and cleanup actions for generated packages", () => {
+		const snapshot = createTaskSnapshot({
+			status: "needs-review",
+			packageResult: {
+				kind: "zpet-package",
+				packageId: "package-hatch-xiaoz",
+				hasPreview: true,
+				summary: {
+					suiteName: "Hatch 小Z",
+					assetCount: 17,
+					galleryItemCount: 18,
+					hasPreview: true,
+				},
+			},
+		});
+
+		expect(resolveHatchGenerationTaskActions(snapshot)).toEqual([
+			"review",
+			"import",
+			"retry",
+			"cleanup",
+		]);
+		expect(summarizeHatchGenerationTask(snapshot).detail).toBe(
+			"已生成 Hatch 小Z，包含 17 个素材、18 个图库项，确认后可安装为本地套组。",
+		);
+	});
+
+	it("parses the tool task snapshot v1 into the app-owned task contract", () => {
+		const result = parseHatchGenerationTaskSnapshot({
+			format: "z-pet-hatch-task-snapshot",
+			version: 1,
+			taskId: "hatch-abc123",
+			status: "needs-review",
+			phase: "package",
+			profileId: "single-image-suite",
+			petName: "Hatch 小Z",
+			progress: {
+				requiredCovered: 17,
+				requiredTotal: 17,
+				assetOk: 17,
+				assetTotal: 18,
+			},
+			retryActions: [
+				{ id: "rerun-qa", kind: "rerun-qa" },
+				{ id: "unknown", kind: "delete-run-folder", path: "/Users/qzq/private" },
+			],
+			artifact: {
+				kind: "zpet-package",
+				available: true,
+				packageId: "hatch-package-abc123",
+				hasPreview: true,
+			},
+			cleanup: {
+				canCleanIntermediates: true,
+				canDeleteTask: true,
+				retention: "delete-transient-artifacts",
+			},
+		});
+
+		expect(result).toEqual({
+			status: "parsed",
+			snapshot: {
+				taskId: "hatch-abc123",
+				status: "needs-review",
+				request: {
+					profileId: "single-image-suite",
+					petName: "Hatch 小Z",
+					description: undefined,
+					style: undefined,
+					reference: undefined,
+				},
+				progress: {
+					stage: "package",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+				failure: undefined,
+				retryActions: [{ id: "rerun-qa", kind: "rerun-qa" }],
+				packageResult: {
+					kind: "zpet-package",
+					packageId: "hatch-package-abc123",
+					hasPreview: true,
+				},
+				cleanup: {
+					status: "not-started",
+					retention: "delete-transient-artifacts",
+				},
+			},
+		});
+	});
+
+	it("maps missing required slot snapshots to retryable QA failures", () => {
+		const result = parseHatchGenerationTaskSnapshot({
+			format: "z-pet-hatch-task-snapshot",
+			version: 1,
+			taskId: "hatch-abc123",
+			status: "failed",
+			phase: "qa",
+			profileId: "single-image-suite",
+			petName: "Hatch 小Z",
+			progress: {
+				requiredCovered: 1,
+				requiredTotal: 17,
+			},
+			failure: {
+				stage: "qa",
+				code: "missing-required-slot",
+				slotId: "working",
+				retryAction: "retry-slot",
+			},
+			retryActions: [
+				{ id: "retry-slot:working", kind: "retry-slot", slotId: "working" },
+				{ id: "broken-slot", kind: "retry-slot" },
+			],
+			artifact: {
+				kind: "zpet-package",
+				available: false,
+				hasPreview: false,
+			},
+			cleanup: {
+				retention: "delete-transient-artifacts",
+			},
+		});
+
+		expect(result.status).toBe("parsed");
+		if (result.status !== "parsed") {
+			return;
+		}
+		expect(result.snapshot.failure).toEqual({
+			stage: "qa",
+			reason: "qa-blocked",
+			message: "必需素材槽位 working 缺失。",
+			retryable: true,
+			retryScope: {
+				kind: "slot",
+				slotId: "working",
+			},
+		});
+		expect(result.snapshot.retryActions).toEqual([
+			{ id: "retry-slot:working", kind: "retry-slot", slotId: "working" },
+		]);
+		expect(resolveHatchGenerationTaskActions(result.snapshot)).toEqual([
+			"retry",
+			"cleanup",
+		]);
+	});
+
+	it("rejects unsupported tool task snapshots conservatively", () => {
+		expect(parseHatchGenerationTaskSnapshot(null)).toEqual({
+			status: "invalid",
+			reason: "not-object",
+		});
+		expect(parseHatchGenerationTaskSnapshot({ format: "other", version: 1 })).toEqual({
+			status: "invalid",
+			reason: "format-unsupported",
+		});
+		expect(
+			parseHatchGenerationTaskSnapshot({
+				format: "z-pet-hatch-task-snapshot",
+				version: 2,
+			}),
+		).toEqual({
+			status: "invalid",
+			reason: "version-unsupported",
+		});
+		expect(
+			parseHatchGenerationTaskSnapshot({
+				format: "z-pet-hatch-task-snapshot",
+				version: 1,
+				status: "teleporting",
+			}),
+		).toEqual({
+			status: "invalid",
+			reason: "status-unsupported",
+		});
+		expect(
+			parseHatchGenerationTaskSnapshot({
+				format: "z-pet-hatch-task-snapshot",
+				version: 1,
+				status: "queued",
+				profileId: "animated-suite",
+			}),
+		).toEqual({
+			status: "invalid",
+			reason: "profile-unsupported",
+		});
+	});
+
+	it("only exposes retry for failed tasks when the task failure is retryable", () => {
+		expect(
+			resolveHatchGenerationTaskActions(
+				createTaskSnapshot({
+					status: "failed",
+					failure: {
+						stage: "qa",
+						reason: "qa-blocked",
+						message: "必需素材缺失",
+						retryable: true,
+						retryScope: {
+							kind: "slot",
+							slotId: "expression-confused",
+						},
+					},
+				}),
+			),
+		).toEqual(["retry", "cleanup"]);
+
+		expect(
+			resolveHatchGenerationTaskActions(
+				createTaskSnapshot({
+					status: "failed",
+					failure: {
+						stage: "prepare",
+						reason: "invalid-request",
+						message: "请求无效",
+						retryable: false,
+					},
+				}),
+			),
+		).toEqual(["cleanup"]);
+	});
+
+	it("hides task actions while cleanup is running and after cleanup is complete", () => {
+		expect(
+			resolveHatchGenerationTaskActions(
+				createTaskSnapshot({
+					status: "completed",
+					cleanup: {
+						status: "running",
+						retention: "delete-transient-artifacts",
+					},
+				}),
+			),
+		).toEqual([]);
+
+		expect(
+			resolveHatchGenerationTaskActions(
+				createTaskSnapshot({
+					status: "completed",
+					cleanup: {
+						status: "completed",
+						retention: "delete-transient-artifacts",
+					},
+				}),
+			),
+		).toEqual([]);
+	});
+
+	it("flags sensitive task snapshot fields before they reach the console UI", () => {
+		const snapshot = createTaskSnapshot({
+			taskId: "hatch-task-1",
+			progress: {
+				stage: "generate",
+				message: "running at /Users/qzq/private/run",
+			},
+			failure: {
+				stage: "generate",
+				reason: "provider-unavailable",
+				message: "provider failed with api key sk-secret123456",
+				retryable: true,
+			},
+			packageResult: {
+				kind: "zpet-package",
+				packageId: "file:///tmp/output.zpet",
+				hasPreview: false,
+			},
+		});
+
+		expect(findHatchGenerationLowSensitivityViolations(snapshot)).toEqual([
+			"progress.message",
+			"failure.message",
+			"packageResult.packageId",
+		]);
+	});
+});

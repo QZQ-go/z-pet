@@ -1,9 +1,119 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
+import type {
+	OpenedPetSuitePackageReview,
+	PetSuitePackageImporter,
+} from "../console/suite-package-actions";
+import type {
+	HatchGenerationTaskCreateRequest,
+	HatchGenerationTaskExecutionStage,
+	HatchGenerationTaskRunner,
+	HatchGenerationTaskRunnerResult,
+	HatchGenerationTaskSnapshot,
+} from "../hatch/hatch-generation-task";
+import { loadPetPreferences } from "../state/pet-preferences";
+import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { mountPetLabApp } from "./app";
 
+const { openMock } = vi.hoisted(() => ({
+	openMock: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+	open: openMock,
+}));
+
+function createTaskSnapshot(
+	overrides: Partial<HatchGenerationTaskSnapshot> = {},
+): HatchGenerationTaskSnapshot {
+	return {
+		taskId: "hatch-abc123",
+		status: "queued",
+		request: {
+			profileId: "single-image-suite",
+			petName: "Hatch 小Z",
+			description: "会提醒我休息",
+			style: "Q版动漫",
+		},
+		progress: {
+			stage: "prepare",
+			completedSlots: 0,
+			totalSlots: 17,
+		},
+		retryActions: [],
+		cleanup: {
+			status: "not-started",
+			retention: "delete-transient-artifacts",
+		},
+		...overrides,
+	};
+}
+
+function createTaskRunner(
+	snapshot: HatchGenerationTaskSnapshot = createTaskSnapshot(),
+): HatchGenerationTaskRunner {
+	const loadedResult: HatchGenerationTaskRunnerResult = {
+		status: "loaded",
+		snapshot,
+	};
+
+	return {
+		createTask: vi.fn(async () => snapshot),
+		executeTask: vi.fn(async () => loadedResult),
+		getTaskStatus: vi.fn(async () => loadedResult),
+		cancelTask: vi.fn(async () => snapshot),
+		retryTask: vi.fn(async () => snapshot),
+		cleanupTask: vi.fn(async () => loadedResult),
+	};
+}
+
+function createStorageStub(): Storage {
+	const data = new Map<string, string>();
+	return {
+		get length() {
+			return data.size;
+		},
+		clear: vi.fn(() => data.clear()),
+		getItem: vi.fn((key: string) => data.get(key) ?? null),
+		key: vi.fn((index: number) => Array.from(data.keys())[index] ?? null),
+		removeItem: vi.fn((key: string) => {
+			data.delete(key);
+		}),
+		setItem: vi.fn((key: string, value: string) => {
+			data.set(key, value);
+		}),
+	};
+}
+
+function createOpenedPackageReview(
+	overrides: Partial<OpenedPetSuitePackageReview> = {},
+): OpenedPetSuitePackageReview {
+	return {
+		packageId: "hatch-package-abc123",
+		bytes: new Uint8Array([1, 2, 3]),
+		summary: {
+			suiteName: "Hatch 小Z",
+			assetCount: 17,
+			galleryItemCount: 17,
+			hasPreview: true,
+		},
+		...overrides,
+	};
+}
+
+async function flushLabPromises(times = 8): Promise<void> {
+	for (let index = 0; index < times; index += 1) {
+		await Promise.resolve();
+	}
+}
+
 describe("pet lab app", () => {
+	beforeEach(() => {
+		openMock.mockReset();
+	});
+
 	it("renders the desktop pet lab creation shell", () => {
 		const root = document.createElement("div");
 
@@ -20,6 +130,533 @@ describe("pet lab app", () => {
 		expect(root.textContent).toContain("生成新的桌宠草稿");
 		expect(root.textContent).toContain("安装为套组");
 		expect(root.querySelector('[data-lab-step="concept"]')).not.toBeNull();
-		expect(root.querySelectorAll(".pet-lab-slot")).toHaveLength(15);
+		expect(root.querySelectorAll(".pet-lab-slot")).toHaveLength(17);
+		expect(root.querySelector("[data-lab-create-task]")).not.toBeNull();
+	});
+
+	it("creates a local hatch task from the lab request", async () => {
+		const root = document.createElement("div");
+		const runner = createTaskRunner();
+		openMock.mockResolvedValue("/Users/qzq/Pictures/ref.png");
+
+		mountPetLabApp(root, { taskRunner: runner });
+		const petName = root.querySelector<HTMLInputElement>("[data-lab-pet-name]");
+		const description = root.querySelector<HTMLTextAreaElement>(
+			"[data-lab-description]",
+		);
+		const style = root.querySelector<HTMLInputElement>("[data-lab-style]");
+		if (!petName || !description || !style) {
+			throw new Error("Expected lab request fields to mount");
+		}
+		petName.value = "  Hatch 小Z  ";
+		description.value = "  会提醒我休息\n也会吐槽 bug  ";
+		style.value = " Q版动漫 ";
+
+		root.querySelector<HTMLButtonElement>("[data-lab-reference-select]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(runner.createTask).toHaveBeenCalledWith({
+			profileId: "single-image-suite",
+			petName: "Hatch 小Z",
+			description: "会提醒我休息 也会吐槽 bug",
+			style: "Q版动漫",
+			reference: {
+				kind: "image",
+				displayName: "ref.png",
+				mime: "image/png",
+				sourcePath: "/Users/qzq/Pictures/ref.png",
+			},
+		} satisfies HatchGenerationTaskCreateRequest);
+		expect(root.textContent).toContain("等待生成");
+		expect(root.textContent).toContain("hatch-abc123");
+		expect(root.textContent).not.toContain("/Users/qzq/Pictures");
+	});
+
+	it("saves and clears hatch provider credentials without rendering the secret", async () => {
+		const root = document.createElement("div");
+		const credentialStore = createMemoryAiCredentialStore();
+
+		mountPetLabApp(root, {
+			taskRunner: createTaskRunner(),
+			credentialStore,
+		});
+		await flushLabPromises();
+
+		const email = root.querySelector<HTMLInputElement>("[data-lab-provider-email]");
+		const password = root.querySelector<HTMLInputElement>("[data-lab-provider-password]");
+		const save = root.querySelector<HTMLButtonElement>("[data-lab-credential-save]");
+		const clear = root.querySelector<HTMLButtonElement>("[data-lab-credential-clear]");
+		if (!email || !password || !save || !clear) {
+			throw new Error("Expected Hatch credential controls to mount");
+		}
+
+		email.value = " account@example.test ";
+		password.value = " super-secret-password ";
+		save.click();
+		await flushLabPromises();
+
+		expect(credentialStore.getCredential("hatch-provider:email")).toBe("account@example.test");
+		expect(credentialStore.getCredential("hatch-provider:password")).toBe("super-secret-password");
+		expect(root.textContent).toContain("已配置");
+		expect(root.textContent).not.toContain("super-secret-password");
+		expect(password.value).toBe("");
+
+		clear.click();
+		await flushLabPromises();
+
+		expect(credentialStore.getCredentialStatus("hatch-provider:email").status).toBe("missing");
+		expect(credentialStore.getCredentialStatus("hatch-provider:password").status).toBe("missing");
+		expect(root.textContent).toContain("未完整配置");
+	});
+
+	it("keeps the user on the request field when the pet name is missing", () => {
+		const root = document.createElement("div");
+		const runner = createTaskRunner();
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+
+		expect(runner.createTask).not.toHaveBeenCalled();
+		expect(root.textContent).toContain("请先填写桌宠名字");
+	});
+
+	it("refreshes, retries and cleans a mounted task without exposing a run path", async () => {
+		const root = document.createElement("div");
+		const failedSnapshot = createTaskSnapshot({
+			status: "failed",
+			progress: {
+				stage: "qa",
+				completedSlots: 1,
+				totalSlots: 17,
+			},
+			failure: {
+				stage: "qa",
+				reason: "qa-blocked",
+				message: "必需素材槽位 working 缺失。",
+				retryable: true,
+				retryScope: {
+					kind: "slot",
+					slotId: "working",
+				},
+			},
+			retryActions: [{ id: "retry-slot:working", kind: "retry-slot", slotId: "working" }],
+		});
+		const runner = createTaskRunner(failedSnapshot);
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		root.querySelector<HTMLButtonElement>("[data-lab-refresh-task]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(runner.getTaskStatus).toHaveBeenCalledWith({ taskId: "hatch-abc123" });
+
+		root.querySelector<HTMLButtonElement>("[data-lab-retry-task]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(runner.retryTask).toHaveBeenCalledWith("hatch-abc123", {
+			slotId: "working",
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-lab-cleanup-task]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(runner.cleanupTask).toHaveBeenCalledWith({ taskId: "hatch-abc123" });
+	});
+
+	it("cancels a running hatch task by opaque task id", async () => {
+		const root = document.createElement("div");
+		const runningSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "generate",
+				completedSlots: 4,
+				totalSlots: 17,
+			},
+		});
+		const cancelledSnapshot = createTaskSnapshot({
+			status: "cancelled",
+			progress: {
+				stage: "cleanup",
+				completedSlots: 4,
+				totalSlots: 17,
+			},
+		});
+		const runner = createTaskRunner(runningSnapshot);
+		vi.mocked(runner.cancelTask).mockResolvedValue(cancelledSnapshot);
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		expect(root.textContent).toContain("取消生成");
+		root.querySelector<HTMLButtonElement>("[data-lab-cancel-task]")?.click();
+		await flushLabPromises();
+
+		expect(runner.cancelTask).toHaveBeenCalledWith("hatch-abc123");
+		expect(root.textContent).toContain("已取消");
+		expect(root.textContent).not.toContain("/Users/qzq");
+	});
+
+	it("keeps the cancel action available while a hatch pipeline stage is pending", async () => {
+		const root = document.createElement("div");
+		const runningSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "generate",
+				completedSlots: 4,
+				totalSlots: 17,
+			},
+		});
+		const cancelledSnapshot = createTaskSnapshot({
+			status: "cancelled",
+			progress: {
+				stage: "cleanup",
+				completedSlots: 4,
+				totalSlots: 17,
+			},
+		});
+		let resolveExecute: (result: HatchGenerationTaskRunnerResult) => void = () => {};
+		const runner = createTaskRunner(runningSnapshot);
+		vi.mocked(runner.executeTask).mockImplementation(
+			() =>
+				new Promise<HatchGenerationTaskRunnerResult>((resolve) => {
+					resolveExecute = resolve;
+				}),
+		);
+		vi.mocked(runner.cancelTask).mockResolvedValue(cancelledSnapshot);
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		root.querySelector<HTMLButtonElement>("[data-lab-run-task]")?.click();
+		await flushLabPromises();
+		const cancelAction = root.querySelector<HTMLButtonElement>("[data-lab-cancel-task]");
+		expect(cancelAction?.disabled).toBe(false);
+
+		cancelAction?.click();
+		await flushLabPromises();
+
+		expect(runner.cancelTask).toHaveBeenCalledWith("hatch-abc123");
+		expect(root.textContent).toContain("已取消");
+		resolveExecute({ status: "loaded", snapshot: cancelledSnapshot });
+		await flushLabPromises();
+	});
+
+	it("starts a background hatch pipeline and polls status until review", async () => {
+		vi.useFakeTimers();
+		try {
+			const root = document.createElement("div");
+			const queuedSnapshot = createTaskSnapshot();
+			const runningSnapshot = createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "generate",
+					completedSlots: 4,
+					totalSlots: 17,
+				},
+			});
+			const reviewSnapshot = createTaskSnapshot({
+				status: "needs-review",
+				progress: {
+					stage: "package",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+				packageResult: {
+					kind: "zpet-package",
+					packageId: "hatch-package-abc123",
+					hasPreview: true,
+				},
+			});
+			const runner = createTaskRunner(queuedSnapshot);
+			runner.startPipeline = vi.fn(async () => ({
+				status: "loaded" as const,
+				snapshot: runningSnapshot,
+			}));
+			vi.mocked(runner.getTaskStatus).mockResolvedValue({
+				status: "loaded" as const,
+				snapshot: reviewSnapshot,
+			});
+
+			mountPetLabApp(root, { taskRunner: runner });
+			root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+			root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+			await flushLabPromises();
+
+			root.querySelector<HTMLButtonElement>("[data-lab-run-task]")?.click();
+			await flushLabPromises();
+			expect(runner.startPipeline).toHaveBeenCalledWith("hatch-abc123");
+			expect(runner.executeTask).not.toHaveBeenCalled();
+
+			await vi.advanceTimersByTimeAsync(1500);
+			await flushLabPromises();
+
+			expect(runner.getTaskStatus).toHaveBeenCalledWith({ taskId: "hatch-abc123" });
+			expect(root.textContent).toContain("等待审阅");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("runs the hatch task through generate, background removal, QA and package stages", async () => {
+		const root = document.createElement("div");
+		const queuedSnapshot = createTaskSnapshot();
+		const stageSnapshots: Record<
+			HatchGenerationTaskExecutionStage,
+			HatchGenerationTaskSnapshot
+		> = {
+			generate: createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "background-removal",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+			}),
+			bgremove: createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "qa",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+			}),
+			qa: createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "package",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+			}),
+			package: createTaskSnapshot({
+				status: "needs-review",
+				progress: {
+					stage: "package",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+				packageResult: {
+					kind: "zpet-package",
+					packageId: "hatch-package-abc123",
+					hasPreview: true,
+					summary: {
+						suiteName: "Hatch 小Z",
+						assetCount: 17,
+						galleryItemCount: 1,
+						hasPreview: true,
+					},
+				},
+			}),
+		};
+		const runner: HatchGenerationTaskRunner = {
+			createTask: vi.fn(async () => queuedSnapshot),
+			executeTask: vi.fn(
+				async (
+					_taskId: string,
+					options: { stage: HatchGenerationTaskExecutionStage },
+				): Promise<HatchGenerationTaskRunnerResult> => ({
+					status: "loaded",
+					snapshot: stageSnapshots[options.stage],
+				}),
+			),
+			getTaskStatus: vi.fn(),
+			cancelTask: vi.fn(),
+			retryTask: vi.fn(),
+			cleanupTask: vi.fn(),
+		};
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		root.querySelector<HTMLButtonElement>("[data-lab-run-task]")?.click();
+		await flushLabPromises();
+
+		expect(runner.executeTask).toHaveBeenNthCalledWith(1, "hatch-abc123", {
+			stage: "generate",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(2, "hatch-abc123", {
+			stage: "bgremove",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(3, "hatch-abc123", {
+			stage: "qa",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(4, "hatch-abc123", {
+			stage: "package",
+		});
+		expect(root.textContent).toContain("等待审阅");
+		expect(root.textContent).toContain("Hatch 小Z");
+		expect(root.textContent).not.toContain("/Users/qzq");
+	});
+
+	it("reviews and installs a hatch task package without exposing private paths", async () => {
+		const root = document.createElement("div");
+		const packageSnapshot = createTaskSnapshot({
+			status: "needs-review",
+			progress: {
+				stage: "package",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+			packageResult: {
+				kind: "zpet-package",
+				packageId: "hatch-package-abc123",
+				hasPreview: true,
+				summary: {
+					suiteName: "Hatch 小Z",
+					assetCount: 17,
+					galleryItemCount: 17,
+					hasPreview: true,
+				},
+			},
+		});
+		const preferences = loadPetPreferences(createStorageStub());
+		const importedPreferences = {
+			...preferences,
+			petScale: 1.4,
+			localAppState: {
+				...preferences.localAppState,
+				petScale: 1.4,
+			},
+		};
+		const preferencesService = createPetPreferencesService({
+			storage: createStorageStub(),
+		});
+		const openedPackage = createOpenedPackageReview();
+		const importer: PetSuitePackageImporter = {
+			importSuitePackage: vi.fn(),
+			importOpenedSuitePackage: vi.fn(async () => ({
+				status: "imported" as const,
+				preferences: importedPreferences,
+				summary: openedPackage.summary,
+			})),
+		};
+
+		mountPetLabApp(root, {
+			taskRunner: createTaskRunner(packageSnapshot),
+			preferencesService,
+			suitePackageImporter: importer,
+			taskPackageReviewer: vi.fn(async () => ({
+				status: "opened" as const,
+				package: openedPackage,
+			})),
+		});
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		root.querySelector<HTMLButtonElement>("[data-lab-open-package-review]")?.click();
+		await flushLabPromises();
+
+		expect(root.textContent).toContain("Package Review");
+		expect(root.textContent).toContain("Hatch 小Z");
+		expect(root.textContent).toContain("17 个素材");
+		expect(root.textContent).not.toContain("/Users/qzq/private");
+
+		root.querySelector<HTMLButtonElement>("[data-lab-install-package]")?.click();
+		await flushLabPromises();
+
+		expect(importer.importOpenedSuitePackage).toHaveBeenCalledWith(
+			expect.objectContaining({ suiteLibrary: preferences.suiteLibrary }),
+			openedPackage,
+			{
+				refreshPreferences: expect.any(Function),
+				requiredAppearanceSlots: expect.arrayContaining(["idle", "working"]),
+			},
+		);
+		expect(preferencesService.getSnapshot().petScale).toBe(1.4);
+		expect(root.textContent).toContain("已安装 Hatch 小Z");
+		expect(root.textContent).not.toContain("/Users/qzq/private");
+	});
+
+	it("resumes the hatch task from the background removal stage", async () => {
+		const root = document.createElement("div");
+		const backgroundRemovalSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "background-removal",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+		});
+		const qaSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "qa",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+		});
+		const packagingSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "package",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+		});
+		const packageSnapshot = createTaskSnapshot({
+			status: "needs-review",
+			progress: {
+				stage: "package",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+		});
+		const runner: HatchGenerationTaskRunner = {
+			createTask: vi.fn(async () => backgroundRemovalSnapshot),
+			executeTask: vi.fn(
+				async (
+					_taskId: string,
+					options: { stage: HatchGenerationTaskExecutionStage },
+				): Promise<HatchGenerationTaskRunnerResult> => ({
+					status: "loaded",
+					snapshot:
+						options.stage === "bgremove"
+							? qaSnapshot
+							: options.stage === "qa"
+								? packagingSnapshot
+								: packageSnapshot,
+				}),
+			),
+			getTaskStatus: vi.fn(),
+			cancelTask: vi.fn(),
+			retryTask: vi.fn(),
+			cleanupTask: vi.fn(),
+		};
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		root.querySelector<HTMLButtonElement>("[data-lab-run-task]")?.click();
+		await flushLabPromises();
+
+		expect(runner.executeTask).not.toHaveBeenCalledWith("hatch-abc123", {
+			stage: "generate",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(1, "hatch-abc123", {
+			stage: "bgremove",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(2, "hatch-abc123", {
+			stage: "qa",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(3, "hatch-abc123", {
+			stage: "package",
+		});
 	});
 });

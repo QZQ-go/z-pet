@@ -16,6 +16,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 import {
 	createImportedSuitePackageId,
 	openPetSuitePackageArchive,
+	openPetSuitePackageArchiveWithResult,
 } from "./pet-suite-package-open";
 
 describe("pet-suite-package-open", () => {
@@ -43,10 +44,27 @@ describe("pet-suite-package-open", () => {
 		});
 	});
 
+	it("returns an opened result with package metadata for a readable zpet package", async () => {
+		openMock.mockResolvedValue("/Users/qzq/Downloads/pet.zpet");
+		invokeMock.mockResolvedValue([1, 2, 3]);
+
+		await expect(
+			openPetSuitePackageArchiveWithResult({ now: () => 1714200000000 }),
+		).resolves.toEqual({
+			status: "opened",
+			path: "/Users/qzq/Downloads/pet.zpet",
+			bytes: new Uint8Array([1, 2, 3]),
+			packageId: "imported-1714200000000-pet",
+		});
+	});
+
 	it("returns null without reading when the open dialog is cancelled", async () => {
 		openMock.mockResolvedValue(null);
 
 		await expect(openPetSuitePackageArchive()).resolves.toBeNull();
+		await expect(openPetSuitePackageArchiveWithResult()).resolves.toEqual({
+			status: "cancelled",
+		});
 
 		expect(invokeMock).not.toHaveBeenCalled();
 	});
@@ -57,6 +75,37 @@ describe("pet-suite-package-open", () => {
 		await expect(openPetSuitePackageArchive()).resolves.toBeNull();
 
 		expect(invokeMock).not.toHaveBeenCalled();
+	});
+
+	it("returns a failed result for empty package bytes while the legacy helper returns null", async () => {
+		openMock.mockResolvedValue("/Users/qzq/Downloads/empty.zpet");
+		invokeMock.mockResolvedValue([]);
+
+		await expect(
+			openPetSuitePackageArchiveWithResult({ now: () => 1714200000002 }),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "empty-archive",
+			packageId: "imported-1714200000002-empty",
+		});
+
+		openMock.mockResolvedValue("/Users/qzq/Downloads/empty.zpet");
+		invokeMock.mockResolvedValue([]);
+
+		await expect(openPetSuitePackageArchive()).resolves.toBeNull();
+	});
+
+	it("returns a failed result when reading package bytes throws", async () => {
+		openMock.mockResolvedValue("/Users/qzq/Downloads/broken.zpet");
+		invokeMock.mockRejectedValue(new Error("read failed"));
+
+		await expect(
+			openPetSuitePackageArchiveWithResult({ now: () => 1714200000003 }),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "read-failed",
+			packageId: "imported-1714200000003-broken",
+		});
 	});
 
 	it("normalizes ArrayBuffer bytes returned by Tauri", async () => {

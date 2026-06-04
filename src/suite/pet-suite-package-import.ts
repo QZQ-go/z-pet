@@ -35,12 +35,34 @@ import type {
 export interface ImportPetSuitePackageArchiveOptions {
 	packageId: string;
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
+	requiredAppearanceSlots?: readonly PetVisualSlot[];
 }
 
+export interface ImportedPetSuitePackageSummary {
+	suiteName: string;
+	assetCount: number;
+	galleryItemCount: number;
+	hasPreview: boolean;
+}
+
+export type ImportPetSuitePackageArchiveFailureReason =
+	"required-appearance-missing";
+
 export type ImportPetSuitePackageArchiveResult =
-	| { status: "imported"; preferences: PetPreferences }
-	| { status: "duplicate"; preferences: PetPreferences }
-	| { status: "failed" };
+	| {
+			status: "imported";
+			preferences: PetPreferences;
+			summary: ImportedPetSuitePackageSummary;
+	  }
+	| {
+			status: "duplicate";
+			preferences: PetPreferences;
+			summary: ImportedPetSuitePackageSummary;
+	  }
+	| {
+			status: "failed";
+			reason?: ImportPetSuitePackageArchiveFailureReason;
+	  };
 
 export async function importPetSuitePackageArchive(
 	preferences: PetPreferences,
@@ -68,6 +90,15 @@ export async function importPetSuitePackageArchiveWithResult(
 	if (!bundle || !isSafePackageId(options.packageId)) {
 		return { status: "failed" };
 	}
+	if (
+		options.requiredAppearanceSlots &&
+		!hasRequiredPackageAppearanceSlots(
+			bundle.manifest.suite.appearanceRefs,
+			options.requiredAppearanceSlots,
+		)
+	) {
+		return { status: "failed", reason: "required-appearance-missing" };
+	}
 	const precomputeTransparentBounds =
 		options.precomputeTransparentBounds ??
 		precomputeAppDataAssetTransparentBounds;
@@ -84,7 +115,19 @@ export async function importPetSuitePackageArchiveWithResult(
 			existingInstalledAssets,
 		)
 	) {
-		return { status: "duplicate", preferences };
+		return {
+			status: "duplicate",
+			preferences,
+			summary: createImportedPetSuitePackageSummary({
+				suiteName: bundle.manifest.suite.name,
+				assetCount: Object.keys(bundle.manifest.assets).length,
+				galleryItemCount: resolveImportedPackageGalleryItemCount(
+					bundle.manifest.suite.galleryItems,
+					bundle.manifest.assets,
+				),
+				hasPreview: Boolean(bundle.preview),
+			}),
+		};
 	}
 
 	const installedAssets: Record<string, { assetId: string; src: string }> = {};
@@ -108,7 +151,7 @@ export async function importPetSuitePackageArchiveWithResult(
 			src: installedAsset.src,
 		};
 
-		await precomputeTransparentBounds(driver, {
+		await tryPrecomputeTransparentBounds(precomputeTransparentBounds, driver, {
 			assetId: installedAsset.assetId,
 			src: installedAsset.src,
 		});
@@ -168,6 +211,12 @@ export async function importPetSuitePackageArchiveWithResult(
 
 	return {
 		status: "imported",
+		summary: createImportedPetSuitePackageSummary({
+			suiteName: importedSuite.name,
+			assetCount: Object.keys(bundle.manifest.assets).length,
+			galleryItemCount: importedGalleryItems.length,
+			hasPreview: Boolean(bundle.preview),
+		}),
 		preferences: sanitizePetPreferences({
 			...importedPreferences,
 			suiteLibrary: {
@@ -180,6 +229,36 @@ export async function importPetSuitePackageArchiveWithResult(
 			},
 		}),
 	};
+}
+
+function hasRequiredPackageAppearanceSlots(
+	appearanceRefs: PetSuitePackageAppearanceRefs,
+	requiredSlots: readonly PetVisualSlot[],
+): boolean {
+	return requiredSlots.every((slot) => appearanceRefs[slot]?.type === "package");
+}
+
+function createImportedPetSuitePackageSummary({
+	suiteName,
+	assetCount,
+	galleryItemCount,
+	hasPreview,
+}: ImportedPetSuitePackageSummary): ImportedPetSuitePackageSummary {
+	return {
+		suiteName,
+		assetCount,
+		galleryItemCount,
+		hasPreview,
+	};
+}
+
+function resolveImportedPackageGalleryItemCount(
+	manifestGalleryItems: PetSuitePackageManifestGalleryItem[],
+	packageAssets: PetSuitePackageManifestAssets,
+): number {
+	return manifestGalleryItems.length > 0
+		? manifestGalleryItems.length
+		: Object.keys(packageAssets).length;
 }
 
 async function findExistingImportedPackageAssets(
@@ -408,6 +487,18 @@ async function tryInstallImportedAsset(
 		return await installImportedAppDataAsset(driver, request);
 	} catch {
 		return null;
+	}
+}
+
+async function tryPrecomputeTransparentBounds(
+	precomputeTransparentBounds: PrecomputeAppDataAssetTransparentBounds,
+	driver: AppDataAssetStoreDriver,
+	request: Parameters<PrecomputeAppDataAssetTransparentBounds>[1],
+): Promise<void> {
+	try {
+		await precomputeTransparentBounds(driver, request);
+	} catch {
+		// Geometry cache writes are best effort; the runtime can recompute later.
 	}
 }
 

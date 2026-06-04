@@ -1,0 +1,324 @@
+# Z-Pet Hatch Authoring Pipeline
+
+> 状态：done
+> 维护人：qzq
+> 最后更新：2026-06-04
+> 更新触发：Hatch 执行形态评估，明确当前 native 后台线程 + CLI executor 边界与 sidecar 后续替换条件
+
+## 职责
+
+`Z-Pet Hatch Authoring Pipeline` 负责把“用户想生成一只桌宠”的素材生产过程整理成可恢复、可检查、可打包的离线 authoring 工作流。
+
+当前已落地的边界是：
+
+```text
+prepare run
+  -> 生成 slot profile / prompts / jobs
+  -> provider 生成 raw assets
+  -> 背景移除 / normalize / final assets
+  -> qa reports / contact sheet
+  -> package .zpet
+  -> status snapshot
+  -> 主应用通过既有 .zpet 导入链路消费
+```
+
+它不属于主应用 runtime。当前 App 内生成入口由 Tauri native command 拥有任务目录、后台线程和 CLI 子进程 executor；主应用 renderer 只消费低敏 task snapshot、package review bytes 和已经生成并打包好的 `.zpet` portable suite package。
+
+## 当前代码位置
+
+当前实现位于独立子模块 `tools/z-pet-tool`：
+
+- `tools/z-pet-tool/bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排。
+- `tools/z-pet-tool/bgremove/hatch_cli.py`：`zpet-hatch prepare` / `generate` / `bgremove` / `qa` / `package` / `status` CLI 入口。
+- `tools/z-pet-tool/tests/test_hatch.py`：run manifest、敏感信息隔离、provider generate、background removal / final export、QA report、contact sheet、`.zpet` package builder、低敏 task snapshot 的测试。
+- `tools/z-pet-tool/README.md`：当前工具链使用说明。
+
+主仓库中的对应消费边界仍然是：
+
+- `src/hatch/hatch-generation-task.ts`
+- `src/suite/pet-suite-package-manifest.ts`
+- `src/suite/pet-suite-package-bundle.ts`
+- `src/suite/pet-suite-package-archive.ts`
+- `src/suite/pet-suite-package-import.ts`
+- `src/hatch/hatch-tauri-task-runner.ts`
+- `src-tauri/src/commands/hatch_tasks.rs`
+- `src/console/suite-package-actions.ts`
+- `src/console/suite-panel.ts`
+- `src/lab/app.ts`
+
+## Run Folder
+
+`zpet-hatch prepare` 创建可恢复 run folder：
+
+```text
+run/
+  zpet_request.json
+  jobs.json
+  prompts/
+  raw/
+  transparent/
+  qa/
+  final/
+```
+
+`zpet_request.json` 记录：
+
+- suite / pet name、description、style；
+- `single-image-suite` profile；
+- slot id 与 prompt title 映射；
+- 参考图的包内相对路径、文件名、大小和 SHA-256；
+- 非敏感 provider 配置，例如 provider id、API base URL、model、ratio、resolution、repeat count；App-created task 当前使用 `provider.id = "app-native-cli"` 表达执行形态由 Tauri native command 调起 CLI executor；
+- run folder 内部目录的相对路径。
+
+`jobs.json` 记录每个 slot candidate 的：
+
+- stable job id；
+- slot id；
+- prompt path；
+- required / optional；
+- active binding / gallery candidate；
+- pending / running / completed / failed status、attempts；
+- raw / transparent / final 输出相对路径；
+- provider job / asset opaque id；
+- 最小 repair 建议。
+
+Run folder 不保存 API key、token、账号密码、作者本机绝对路径、`file://`、blob URL 或 Vite 构建 URL。
+
+## Generate
+
+`zpet-hatch generate --run-dir /path/to/run --resume` 读取 run folder 内的 `zpet_request.json`、`jobs.json`、参考图和每个 slot prompt，通过工具链已有 provider client 生成 raw PNG，并把结果写入 `raw/*.png`。
+
+Generate 阶段只把低敏状态写回 `jobs.json`：job status、attempts、provider job / asset opaque id、raw 输出相对路径和最小 repair 建议。它不把账号密码、API token、prompt 原文、provider raw payload、参考图本机原路径或 run folder 绝对路径写入 jobs manifest。CLI 凭据来自命令参数或 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` 环境变量；HTTP provider 需要显式 `--allow-insecure-http` opt-in。
+
+## Background Removal
+
+`zpet-hatch bgremove --run-dir /path/to/run --resume` 读取 `jobs.json` 的 raw / transparent / final 相对路径，默认使用 `isnet-anime` 模型把 raw 图导出为 2K WebP transparent / final assets。
+
+Bgremove 阶段会写回低敏 job 状态：`bgremove_attempts`、`transparent_exists`、`final_exists`、final 图片尺寸 / 体积 / 格式、normalize 策略和下一步 repair 建议。成功后 `repair.suggested_action` 会推进到 `qa`；缺 raw 或处理失败时只写 `missing-raw-asset`、`background-removal-failed` 等粗粒度错误。它不写 run 绝对路径、provider payload、prompt 原文或凭据。
+
+## Slot Profile
+
+当前只落地 `single-image-suite` profile。
+
+Profile 中的 required active slots 对应当前产品的单张语义素材：
+
+```text
+idle
+working
+rest-phone
+rest-tiptoe
+rest-popsicle
+rest-looking
+feedback-head-pat
+feedback-shy
+feedback-phone-call
+expression
+expression-singing
+expression-crying
+expression-angry
+expression-happy
+expression-sleepy
+expression-smug
+expression-confused
+```
+
+当前另有一个 optional `gallery-candidate`：
+
+```text
+gallery-working-research
+```
+
+Required active slot 缺失会阻断 package；optional gallery candidate 缺失只进入 QA 报告，不阻断 required suite 打包。
+
+## QA
+
+`zpet-hatch qa --run-dir /path/to/run` 输出：
+
+```text
+qa/contact-sheet.png
+qa/asset-review.json
+qa/slot-coverage.json
+qa/run-summary.json
+```
+
+当前 QA 检查：
+
+- required slot 覆盖；
+- final 素材是否存在；
+- PNG / WebP 格式；
+- 尺寸上限；
+- alpha channel；
+- 全透明 / 全不透明；
+- transparent bounds 是否贴边；
+- raw / transparent / final 输出路径是否可从 job 追溯。
+
+QA 只检查文件与几何事实。角色一致性、画风稳定性和动作语义是否正确仍需要人工或更高层 Agent review。
+
+## Package Builder
+
+`zpet-hatch package --run-dir /path/to/run --output /path/to/MyPet.zpet` 会重新运行 QA，只有 required active slots 全部通过 blocking 检查时才写包。
+
+当前 `.zpet` zip 包写入：
+
+```text
+manifest.json
+assets/*.webp
+assets/*.png
+thumbnails/preview.webp
+```
+
+`manifest.json` 使用当前主应用 `.zpet` schema：
+
+- `format: "z-pet-suite"`；
+- `version: 1`；
+- suite name；
+- `schedulerConfig`；
+- package `appearanceRefs`；
+- 当前主应用 action editor 可识别的 action groups；
+- `createdActionGroups: []`；
+- `removedActionEditorActionGroupIds: []`；
+- default trigger bindings；
+- `galleryItems`；
+- package asset metadata，包括 path、mime、sha256、size。
+
+包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。`thumbnails/preview.webp` 是由 QA contact sheet 派生的可选审阅缩略图，不进入 manifest `assets`，也不会作为 runtime 素材安装。package builder 不写作者本机绝对路径、`imageSrc`、`file://`、blob URL、Vite hash URL 或凭据。
+
+`rest-looking` 当前会进入 `appearanceRefs` 和 gallery；由于主应用 action editor 内建 action group 定义暂未包含 `rest-looking`，package builder 不伪造该 action group。
+
+## Task Snapshot
+
+`zpet-hatch status --run-dir /path/to/run --package-output /path/to/MyPet.zpet --json` 输出 App 可消费的低敏任务快照：
+
+```text
+z-pet-hatch-task-snapshot v1
+```
+
+当前 snapshot 只表达稳定任务语义：
+
+- `status`：`queued` / `running` / `needs-review` / `failed` / `cancelled` / `completed`；
+- `phase`：`prepare` / `generate` / `qa` / `package` / `import` 等粗粒度阶段；
+- required slot 覆盖与 asset 覆盖；
+- QA 阻断失败原因、slot id 和 retry action；
+- `.zpet` package 是否可审阅、是否包含 preview，以及不含路径语义的 opaque package artifact id；
+- 中间产物清理策略。
+
+Snapshot 不暴露 run folder 绝对路径、`.zpet` 文件路径、prompt 原文、provider raw payload、API key、账号密码、`file://` 或 blob URL。
+
+主应用的 `src/hatch/hatch-generation-task.ts` 拥有 renderer-facing contract 和 parser。它只解析 `z-pet-hatch-task-snapshot` v1，未知 format、version、status、profile 或 retry kind 会被保守拒绝或过滤。控制台后续生成任务 UI 应依赖该 contract，而不是读取 `tools/z-pet-tool` run folder 内部文件结构。
+
+当前主应用还提供受限 native task adapter：
+
+```text
+src-tauri/src/commands/hatch_tasks.rs
+  -> hatch_task_create(request)
+  -> hatch_task_execute(taskId, stage=generate|bgremove|qa|package)
+  -> hatch_task_start_pipeline(taskId)
+  -> hatch_task_get_status(taskId | runDir, packageOutput?)
+  -> hatch_task_retry(taskId, retryKind?, slotId?, packageOutput?)
+  -> hatch_task_open_package(taskId)
+  -> hatch_task_cancel(taskId)
+  -> hatch_task_cleanup(taskId | runDir, packageOutput?)
+  -> returns z-pet-hatch-task-snapshot v1 JSON
+
+src/hatch/hatch-tauri-task-runner.ts
+  -> invokes hatch_task_create
+  -> invokes hatch_task_execute
+  -> invokes hatch_task_start_pipeline
+  -> invokes hatch_task_get_status
+  -> invokes hatch_task_retry
+  -> invokes hatch_task_cancel
+  -> invokes hatch_task_cleanup
+  -> parses snapshot through src/hatch/hatch-generation-task.ts
+```
+
+Create adapter 只在 App local data 下分配 `hatch-tasks/<task-id>/run`，写入可被 status adapter 读取的 queued run manifest / jobs manifest / prompt placeholder，并返回 task snapshot。Lab 通过 Tauri dialog 选择本机参考图时，renderer 只在 create request 中临时传入 source path；native 会校验图片类型、拒绝 symlink、限制体积、复制到私有 `run/reference/`，并只把 display name、MIME、size 和 SHA-256 摘要返回到 snapshot。Create adapter 不启动 provider、不读取凭据、不调用生成 API、不执行 QA/package，也不把 run dir 或参考图原始 source path 暴露给 renderer-facing snapshot。后续 status / cleanup 可通过 opaque `taskId` 回到 native task root；`runDir` 参数只保留给现有 CLI/import 调试边界。
+
+Status adapter 只读取 `zpet_request.json`、`jobs.json`、`qa/slot-coverage.json`、`qa/run-summary.json`、可选 package / preview 存在性、App 私有 pipeline-state marker、progress marker 和 cancel marker，不启动生成进程。Execute adapter 是当前最小执行器适配层：只允许通过 opaque `taskId` 执行 `generate`、`bgremove`、`qa` 或 `package`，默认调用可配置的 `zpet-hatch` CLI，把 package 写入 App 私有 task 目录并继续只返回 snapshot。Start-pipeline adapter 会通过 opaque `taskId` 启动 App 私有后台线程，按 `generate -> bgremove -> qa -> package` 顺序复用 execute stage boundary，并立即返回 snapshot；renderer 后续只通过 `hatch_task_get_status(taskId)` polling 观察低敏粗粒度 stage。`generate` 阶段可以从现有本机 AI credentials file 读取 Hatch 专用 refs：`hatch-provider:email` 与 `hatch-provider:password`，只在启动 `zpet-hatch generate` 子进程时注入为 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` env；如果本机凭据文件不存在，CLI 仍可使用宿主环境变量 fallback。native 命令不接收 renderer 传入的明文凭据、run dir、provider payload 或 package output；这些 Hatch 专用 refs 也不得进入 renderer-facing snapshot、run manifest、jobs 或 `.zpet`。如需使用 HTTP provider，宿主环境必须显式设置 `ZPET_HATCH_ALLOW_INSECURE_HTTP=1`。`generate` / `bgremove` 执行时 native 会把 App 私有 cancel marker 与 progress marker 路径作为 CLI 控制文件传入；CLI 只写低敏 stage、slot 计数、provider pending/completed/total 计数和短消息，不写 run dir、prompt、provider payload、provider job id、asset id 或凭据。`generate` 会在 provider polling 间隔 cooperative 检查取消；`bgremove` 会在单张图处理边界检查取消。Retry adapter 只做受限状态修复：`retry-slot` 会把目标 slot job 重置为 pending 并清理 QA 输出，`rerun-qa` 会清理 QA 输出，`repackage` 只清理可再生 package preview；它不启动 provider、不读取凭据、不直接执行 QA/package。Open-package adapter 只允许通过 opaque `taskId` 读取 App 私有 task package，返回 `hatch-package-*` opaque id 和 package bytes，不返回 `.zpet` 本机路径。Cancel adapter 通过 opaque `taskId` 写入 App 私有 cancel marker；status / execute / start-pipeline 会把该 marker 或 CLI cancelled job 解析为 `cancelled` snapshot。native executor 会用 spawn / wait loop 轮询 cancel marker；取消时会 best-effort kill 当前 CLI 子进程，并阻止后续 stage 继续执行。Cleanup adapter 只执行白名单清理：删除可再生 `raw/`、`transparent/` 和 `qa/package-preview.webp`，保留 `zpet_request.json`、`jobs.json`、`final/`、QA JSON / contact sheet 和 `.zpet` package。Native 命令会拒绝相对 run dir、symlink run file / transient directory、逃逸 run dir 的内部文件、symlink pipeline-state / progress / cancel marker 和非 `.zpet` package path；失败诊断只记录 command、duration 和 errorKind，不记录 run dir 或 package path。
+
+## 与主应用 Runtime 的边界
+
+Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch run folder。
+
+它们只消费导入后已经进入 suite library / asset store 的运行时投影：
+
+```text
+.zpet
+  -> suite package import
+  -> installed asset store
+  -> suite library
+  -> appearance refs / action groups / trigger bindings
+  -> runtime-facing image URLs
+```
+
+因此，`src/runtime/`、`src/asset-store/pet-image-manager.ts` 或当前主应用 renderer 不应直接引用 `tools/z-pet-tool`。
+
+## 与 App 内入口的关系
+
+当前已落地的是 CLI authoring pipeline，以及控制台桌宠套组面板中的“安装 Hatch 结果”入口。
+
+这个 App 入口只通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。它不读取 hatch run folder，不执行生成任务，也不直接调用 `tools/z-pet-tool`。
+
+Hatch 入口当前使用两阶段导入：
+
+```text
+open .zpet
+  -> parse package summary / required slot coverage / optional preview payload
+  -> render contact sheet review surface
+  -> user confirms
+  -> import package into asset store and suite library
+```
+
+安装前 review 只展示包内 `thumbnails/preview.webp` 派生出的临时 object URL 和低敏 summary。取消、确认安装或面板卸载时会释放 object URL；preview 不会安装进 asset store，也不会写入 runtime-facing suite refs。没有 preview 的旧包仍可展示 suite 名称、素材数量和图库项数量，并由用户确认后继续安装。
+
+当前 Lab 的“生成桌宠”表面已可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、启动后台生成流程、cancel、retry 或 cleanup。用户点击“继续生成”时，Lab 会优先调用 `HatchGenerationTaskRunner.startPipeline`，由 native 后台线程按 `generate -> bgremove -> qa -> package` 顺序执行，并通过 `hatch_task_get_status(taskId)` 定时 polling；如果 runner 没有提供后台 start 能力，Lab 仍可回退到逐阶段 `hatch_task_execute`。执行中返回的 snapshot 会继续通过 renderer-facing contract 更新 UI，遇到 failed、needs-review、cancelled 或 completed 时停止 pending。Lab 的 `needs-review` package result 会通过 `hatch_task_open_package` 打开为共享 `.zpet` review model，展示低敏 package summary，并在用户确认后复用既有 `PetSuitePackageImporter.importOpenedSuitePackage` 写入本机 suite library / asset store。Lab 也提供最小 Hatch provider 凭据配置表面，用现有 local credential file driver 保存 / 清除 `hatch-provider:email` 与 `hatch-provider:password`，UI 只展示配置状态，不回填或渲染明文 password。
+
+Lab 仍不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract、native create/status/execute/start-pipeline/retry/open-package/cancel/cleanup adapter、App-owned reference staging、工具侧 provider generate / bgremove executor、CLI cooperative cancellation、低敏 progress marker、provider polling 计数、Lab 后台粗粒度 polling、Lab review-to-import、本机凭据文件到 generate 子进程 env 的受控桥接，以及 Hatch provider 凭据配置 UI。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result、取消请求和 cleanup policy；sidecar 服务尚未接入，产品 / 设计文档已回填到 `docs/product/Hatch一键生成桌宠产品说明.md` 与 `docs/design/hatch-generation-ui-design.md`。
+
+## 执行形态决策
+
+当前选择继续使用 Tauri native 后台线程 + `zpet-hatch` CLI executor，而不是立即引入长期驻留 sidecar 服务。
+
+原因是当前稳定契约已经足够覆盖 Lab 需要的后台执行、取消、低敏进度、retry、cleanup 和 review-to-import：
+
+- renderer 只持有 opaque `taskId`，不持有 run dir、package output、prompt 或 provider payload；
+- native command 负责 App local data task root、cancel marker、progress marker、pipeline-state marker 和 package bytes 读取；
+- CLI executor 负责 generate / bgremove / qa / package 的工具链事实，并通过文件 manifest 输出可恢复状态；
+- Lab polling 只消费 `z-pet-hatch-task-snapshot` v1。
+
+短期不新增 sidecar 协议、端口、本地服务生命周期或 provider 原始事件流。后续如果要替换为 sidecar，应把 sidecar 放在 `HatchTaskExecutor` / native command 后面，保持 `HatchGenerationTaskRunner`、`z-pet-hatch-task-snapshot` v1、opaque `taskId`、cancel / progress marker、package review bytes 和 cleanup policy 不变。Sidecar 只能移动 executor 的执行位置，不能让 renderer 直接读取 run folder、provider payload、prompt 原文、明文凭据或 `.zpet` 本机路径。
+
+引入 sidecar 前至少需要满足：
+
+- 有必须跨多个任务复用的长驻资源，例如模型进程、provider 连接池或远程队列 session；
+- 能定义本机服务生命周期、崩溃恢复和版本兼容策略；
+- 能继续通过同一低敏 snapshot contract 表达进度与失败；
+- 能证明相比当前 native 后台线程 + CLI executor，复杂度换来的收益足够明确。
+
+## 验证
+
+当前落地时已执行：
+
+- `uv run pytest tests/test_hatch.py`，覆盖 `tools/z-pet-tool` hatch run manifest、敏感信息隔离、provider generate、background removal / final export、QA、package 和 task snapshot 测试。
+- `npx vitest run src/hatch/hatch-generation-task.test.ts src/console/suite-panel.test.ts`，覆盖 Hatch task snapshot parser / summary / retry / cleanup contract，以及控制台 Hatch 安装入口继续使用同一 required slot profile。
+- `npx vitest run src/lab/app.test.ts src/hatch/hatch-generation-task.test.ts src/hatch/hatch-tauri-task-runner.test.ts`，覆盖 Lab 生成任务创建、刷新、generate -> bgremove -> QA -> package 顺序执行、从中间阶段恢复、cancel、retry、cleanup 的 runner 接线，Hatch provider 凭据保存 / 清除，以及不向 renderer 暴露 run dir 的 taskId 操作边界。
+- `cargo test commands::hatch_tasks`，覆盖 native `hatch_task_create` 的参考图 staging 与低敏 snapshot、`hatch_task_get_status` 对 packaged / failed / cancelled run 的 snapshot 输出、`hatch_task_execute` 对 generate / bgremove / QA / package 阶段的私有 task artifact 写入和 QA 阻断 snapshot 回收、`hatch_task_open_package` 的私有 package 读取、`hatch_task_cancel` 的 cancel marker、`hatch_task_cleanup` 的白名单清理、symlink 拒绝和低敏失败诊断。
+- `cargo test commands::hatch_tasks::tests::hatch_task_create_prepares_queued_run_without_paths`，覆盖 App-created run manifest 使用 `provider.id = "app-native-cli"`，避免把当前执行形态误标为已接入 sidecar。
+- `npx vitest run src/ai/ai-tauri-credential-persistence.test.ts src/ai/ai-credential-store.test.ts`，覆盖本机凭据持久化会保留 Hatch 专用 credential refs，同时继续过滤未知 refs。
+- `npx vitest run src/hatch/hatch-generation-task.test.ts src/hatch/hatch-tauri-task-runner.test.ts`，覆盖 renderer runner 对 native status / execute / cleanup adapter 的命令参数、解析失败和 native 失败收敛。
+- `npx vitest run src/suite/pet-suite-package-manifest.test.ts src/suite/pet-suite-package-bundle.test.ts src/suite/pet-suite-package-archive.test.ts`，覆盖主应用 `.zpet` manifest / bundle / archive 契约。
+- `npx vitest run src/console/suite-panel.test.ts src/console/suite-package-actions.test.ts src/styles-console.test.ts`，覆盖控制台套组面板 Hatch 安装入口、安装前 contact sheet review、重复安装反馈、跨入口 pending guard 和紧凑宽度样式契约。
+- `npm run docs:check`、`npm test`、`npm run build`，覆盖文档健康、主应用全量测试与生产构建。
+- Browser 预览验证 `http://127.0.0.1:4175/?view=console&section=suite` 在 480px 宽度下没有水平溢出，Hatch 安装按钮可见并在套组 hero 内换行。
+- 使用临时 `.zpet` smoke，通过主应用 `parsePetSuitePackageArchive` 解析工具链生成的 package。
+
+## Non-goals
+
+当前边界不包含：
+
+- 长期驻留 sidecar 服务、端口协议、远程任务队列或 renderer 直接消费工具链 run folder；
+- provider 原始事件流；
+- runtime 直接调用生图 API；
+- 动画 spritesheet / atlas；
+- 多帧动作系统；
+- 云端市场或社区分发；
+- 完全无人审阅的自动发布流程。

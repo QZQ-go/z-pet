@@ -7,15 +7,80 @@ const {
 	exportActivePetSuitePackageArchiveMock,
 	importPetSuitePackageArchiveWithResultMock,
 	openPetSuitePackageArchiveMock,
+	parsePetSuitePackageArchiveMock,
 	savePetSuitePackageArchiveMock,
 	recordRendererDiagnosticMock,
 } = vi.hoisted(() => ({
 	exportActivePetSuitePackageArchiveMock: vi.fn(),
 	importPetSuitePackageArchiveWithResultMock: vi.fn(),
 	openPetSuitePackageArchiveMock: vi.fn(),
+	parsePetSuitePackageArchiveMock: vi.fn(),
 	savePetSuitePackageArchiveMock: vi.fn(),
 	recordRendererDiagnosticMock: vi.fn(),
 }));
+
+function createParsedReviewBundle() {
+	return {
+		manifest: {
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "Hatch 小Z",
+				schedulerConfig: {
+					freeActivityDelayMs: 20_000,
+					freeActivityDelayJitterMs: 2_000,
+				},
+				appearanceSources: {},
+				appearanceRefs: {
+					idle: { type: "package", assetId: "idle" },
+					working: { type: "package", assetId: "working" },
+				},
+				actionEditorActionGroupSettings: {},
+				createdActionGroups: [],
+				galleryItems: [
+					{ id: "gallery-idle", name: "Idle", assetRef: { type: "package", assetId: "idle" } },
+					{ id: "gallery-working", name: "Working", assetRef: { type: "package", assetId: "working" } },
+				],
+			},
+			assets: {
+				idle: {
+					path: "assets/idle.webp",
+					mime: "image/webp",
+					sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+					size: 4,
+				},
+				working: {
+					path: "assets/working.webp",
+					mime: "image/webp",
+					sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+					size: 4,
+				},
+			},
+		},
+		assets: {
+			idle: {
+				path: "assets/idle.webp",
+				mime: "image/webp",
+				sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+				size: 4,
+				bytes: new Uint8Array([1, 2, 3, 4]),
+			},
+			working: {
+				path: "assets/working.webp",
+				mime: "image/webp",
+				sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+				size: 4,
+				bytes: new Uint8Array([4, 3, 2, 1]),
+			},
+		},
+		preview: {
+			path: "thumbnails/preview.webp",
+			mime: "image/webp",
+			size: 3,
+			bytes: new Uint8Array([9, 8, 7]),
+		},
+	};
+}
 
 vi.mock("../suite/pet-suite-package-export", () => ({
 	exportActivePetSuitePackageArchive: exportActivePetSuitePackageArchiveMock,
@@ -26,7 +91,11 @@ vi.mock("../suite/pet-suite-package-import", () => ({
 }));
 
 vi.mock("../suite/pet-suite-package-open", () => ({
-	openPetSuitePackageArchive: openPetSuitePackageArchiveMock,
+	openPetSuitePackageArchiveWithResult: openPetSuitePackageArchiveMock,
+}));
+
+vi.mock("../suite/pet-suite-package-archive", () => ({
+	parsePetSuitePackageArchive: parsePetSuitePackageArchiveMock,
 }));
 
 vi.mock("../suite/pet-suite-package-save", () => ({
@@ -128,7 +197,7 @@ describe("suite-package-actions", () => {
 	});
 
 	it("records a low-sensitivity diagnostic when suite import open is cancelled", async () => {
-		openPetSuitePackageArchiveMock.mockResolvedValue(null);
+		openPetSuitePackageArchiveMock.mockResolvedValue({ status: "cancelled" });
 
 		const result = await createDefaultSuitePackageImporter().importSuitePackage(
 			createDefaultPetPreferences(),
@@ -143,9 +212,38 @@ describe("suite-package-actions", () => {
 		});
 	});
 
+	it("reports failed package open results as import failures without leaking paths", async () => {
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "failed",
+			reason: "empty-archive",
+			packageId: "imported-123-secret",
+		});
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackage(
+			createDefaultPetPreferences(),
+		);
+
+		expect(result).toEqual({ status: "failed", reason: "open-failed" });
+		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-open-failed",
+			severity: "warn",
+			message: "failed to open pet suite package archive",
+			payload: {
+				packageId: "imported-123-secret",
+				reason: "empty-archive",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
 	it("records a low-sensitivity diagnostic when suite import fails", async () => {
 		const preferences = createDefaultPetPreferences();
 		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
 			path: "/Users/qzq/Desktop/secret.zpet",
 			bytes: new Uint8Array([1]),
 			packageId: "imported-123-secret",
@@ -156,7 +254,7 @@ describe("suite-package-actions", () => {
 			preferences,
 		);
 
-		expect(result).toEqual({ status: "failed" });
+		expect(result).toEqual({ status: "failed", reason: "archive-invalid" });
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
 			category: "suite-package-import-failed",
@@ -164,6 +262,258 @@ describe("suite-package-actions", () => {
 			message: "failed to import pet suite package archive",
 			payload: {
 				packageId: "imported-123-secret",
+				reason: "archive-invalid",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
+	it("passes through required appearance failures from package import", async () => {
+		const preferences = createDefaultPetPreferences();
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/secret.zpet",
+			bytes: new Uint8Array([1]),
+			packageId: "imported-123-secret",
+		});
+		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
+			status: "failed",
+			reason: "required-appearance-missing",
+		});
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackage(
+			preferences,
+			{
+				requiredAppearanceSlots: ["idle", "working"],
+			},
+		);
+
+		expect(result).toEqual({
+			status: "failed",
+			reason: "required-appearance-missing",
+		});
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-failed",
+			severity: "warn",
+			message: "failed to import pet suite package archive",
+			payload: {
+				packageId: "imported-123-secret",
+				reason: "required-appearance-missing",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
+	it("opens suite packages for review with preview summaries", async () => {
+		const archiveBytes = new Uint8Array([1, 2, 3]);
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/secret.zpet",
+			bytes: archiveBytes,
+			packageId: "imported-123-secret",
+		});
+		parsePetSuitePackageArchiveMock.mockResolvedValue(createParsedReviewBundle());
+
+		const result = await createDefaultSuitePackageImporter().openSuitePackageForReview?.({
+			requiredAppearanceSlots: ["idle", "working"],
+		});
+
+		expect(result).toEqual({
+			status: "opened",
+			package: {
+				packageId: "imported-123-secret",
+				bytes: archiveBytes,
+				summary: {
+					suiteName: "Hatch 小Z",
+					assetCount: 2,
+					galleryItemCount: 2,
+					hasPreview: true,
+				},
+				preview: {
+					mime: "image/webp",
+					bytes: new Uint8Array([9, 8, 7]),
+					size: 3,
+				},
+			},
+		});
+		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
+	it("rejects incomplete suite packages before hatch review", async () => {
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/secret.zpet",
+			bytes: new Uint8Array([1, 2, 3]),
+			packageId: "imported-123-secret",
+		});
+		parsePetSuitePackageArchiveMock.mockResolvedValue(createParsedReviewBundle());
+
+		const result = await createDefaultSuitePackageImporter().openSuitePackageForReview?.({
+			requiredAppearanceSlots: ["idle", "expression-confused"],
+		});
+
+		expect(result).toEqual({
+			status: "failed",
+			reason: "required-appearance-missing",
+		});
+		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-failed",
+			severity: "warn",
+			message: "failed to inspect pet suite package archive",
+			payload: {
+				packageId: "imported-123-secret",
+				reason: "required-appearance-missing",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
+	it("imports an opened suite package after review confirmation", async () => {
+		const preferences = createDefaultPetPreferences();
+		const latestPreferences = {
+			...preferences,
+			petScale: 1.4,
+		};
+		const archiveBytes = new Uint8Array([1, 2, 3]);
+		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
+			status: "imported",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 2,
+				galleryItemCount: 2,
+				hasPreview: true,
+			},
+		});
+
+		const result = await createDefaultSuitePackageImporter().importOpenedSuitePackage?.(
+			preferences,
+			{
+				packageId: "imported-123-secret",
+				bytes: archiveBytes,
+				summary: {
+					suiteName: "Hatch 小Z",
+					assetCount: 2,
+					galleryItemCount: 2,
+					hasPreview: true,
+				},
+			},
+			{
+				refreshPreferences: () => latestPreferences,
+				requiredAppearanceSlots: ["idle", "working"],
+			},
+		);
+
+		expect(importPetSuitePackageArchiveWithResultMock).toHaveBeenCalledWith(
+			latestPreferences,
+			archiveBytes,
+			expect.anything(),
+			{
+				packageId: "imported-123-secret",
+				requiredAppearanceSlots: ["idle", "working"],
+			},
+		);
+		expect(result).toEqual({
+			status: "imported",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 2,
+				galleryItemCount: 2,
+				hasPreview: true,
+			},
+		});
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-imported",
+			severity: "info",
+			message: "pet suite package import installed a new suite",
+			payload: {
+				packageId: "imported-123-secret",
+				suiteName: "Hatch 小Z",
+				assetCount: 2,
+				galleryItemCount: 2,
+				hasPreview: true,
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
+	it("passes through imported package summaries", async () => {
+		const preferences = createDefaultPetPreferences();
+		const latestPreferences = {
+			...preferences,
+			petScale: 1.4,
+		};
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/secret.zpet",
+			bytes: new Uint8Array([1]),
+			packageId: "imported-123-secret",
+		});
+		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
+			status: "imported",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+				hasPreview: true,
+			},
+		});
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackage(
+			preferences,
+			{
+				refreshPreferences: () => latestPreferences,
+				requiredAppearanceSlots: ["idle", "working"],
+			},
+		);
+
+		expect(importPetSuitePackageArchiveWithResultMock).toHaveBeenCalledWith(
+			latestPreferences,
+			new Uint8Array([1]),
+			expect.anything(),
+			{
+				packageId: "imported-123-secret",
+				requiredAppearanceSlots: ["idle", "working"],
+			},
+		);
+		expect(result).toEqual({
+			status: "imported",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+				hasPreview: true,
+			},
+		});
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-imported",
+			severity: "info",
+			message: "pet suite package import installed a new suite",
+			payload: {
+				packageId: "imported-123-secret",
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+				hasPreview: true,
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
@@ -174,6 +524,7 @@ describe("suite-package-actions", () => {
 	it("records a low-sensitivity diagnostic when suite import is duplicate", async () => {
 		const preferences = createDefaultPetPreferences();
 		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
 			path: "/Users/qzq/Desktop/secret.zpet",
 			bytes: new Uint8Array([1]),
 			packageId: "imported-123-secret",
@@ -181,13 +532,28 @@ describe("suite-package-actions", () => {
 		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
 			status: "duplicate",
 			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+				hasPreview: true,
+			},
 		});
 
 		const result = await createDefaultSuitePackageImporter().importSuitePackage(
 			preferences,
 		);
 
-		expect(result).toEqual({ status: "duplicate", preferences });
+		expect(result).toEqual({
+			status: "duplicate",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+				hasPreview: true,
+			},
+		});
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
 			category: "suite-package-import-duplicate",
@@ -195,6 +561,10 @@ describe("suite-package-actions", () => {
 			message: "pet suite package import matched an existing imported suite",
 			payload: {
 				packageId: "imported-123-secret",
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+				hasPreview: true,
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(

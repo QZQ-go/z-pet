@@ -12,6 +12,9 @@ use super::types::{
     AI_LOCAL_CREDENTIALS_TEMP_FILE, MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES,
 };
 
+pub(crate) const HATCH_PROVIDER_EMAIL_CREDENTIAL_REF: &str = "hatch-provider:email";
+pub(crate) const HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF: &str = "hatch-provider:password";
+
 #[derive(Deserialize, Serialize)]
 struct AiLocalCredentialsFile {
     version: u8,
@@ -26,6 +29,13 @@ struct AiLocalCredentialEntry {
 }
 
 pub(crate) fn validate_ai_credential_ref(credential_ref: &str) -> Result<&str, String> {
+    if matches!(
+        credential_ref,
+        HATCH_PROVIDER_EMAIL_CREDENTIAL_REF | HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF
+    ) {
+        return Ok(credential_ref);
+    }
+
     if validate_ai_provider_id(credential_ref).is_ok() {
         return Ok(credential_ref);
     }
@@ -46,6 +56,22 @@ pub(crate) fn validate_ai_credential_ref(credential_ref: &str) -> Result<&str, S
     }
 
     Ok(credential_ref)
+}
+
+pub(crate) fn ai_get_local_credential_by_ref(
+    credential_ref: &str,
+) -> Result<Option<String>, String> {
+    let path = local_credentials_file_path()?;
+    ai_get_local_credential_by_ref_from_file(&path, credential_ref)
+}
+
+pub(crate) fn ai_get_local_credential_by_ref_from_file(
+    path: &Path,
+    credential_ref: &str,
+) -> Result<Option<String>, String> {
+    let credential_ref = validate_ai_credential_ref(credential_ref)?.to_string();
+    let mut credentials = read_local_credentials_file(path)?;
+    Ok(credentials.remove(&credential_ref))
 }
 
 pub(crate) fn ai_keychain_entry(provider_id: &str) -> Result<Entry, String> {

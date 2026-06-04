@@ -1,6 +1,6 @@
 mod chat;
 mod connection_tests;
-mod credentials;
+pub(crate) mod credentials;
 mod discovery;
 mod messages;
 mod pet_actions;

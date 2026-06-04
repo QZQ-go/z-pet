@@ -7,6 +7,15 @@ export interface OpenPetSuitePackageArchiveResult {
 	packageId: string;
 }
 
+export type OpenPetSuitePackageArchiveDialogResult =
+	| ({ status: "opened" } & OpenPetSuitePackageArchiveResult)
+	| { status: "cancelled" }
+	| {
+			status: "failed";
+			reason: "empty-archive" | "read-failed";
+			packageId: string;
+	  };
+
 export interface OpenPetSuitePackageArchiveOptions {
 	now?: () => number;
 }
@@ -14,27 +23,51 @@ export interface OpenPetSuitePackageArchiveOptions {
 export async function openPetSuitePackageArchive(
 	options: OpenPetSuitePackageArchiveOptions = {},
 ): Promise<OpenPetSuitePackageArchiveResult | null> {
+	const result = await openPetSuitePackageArchiveWithResult(options);
+
+	if (result.status !== "opened") {
+		return null;
+	}
+
+	const { status: _status, ...openedPackage } = result;
+	return openedPackage;
+}
+
+export async function openPetSuitePackageArchiveWithResult(
+	options: OpenPetSuitePackageArchiveOptions = {},
+): Promise<OpenPetSuitePackageArchiveDialogResult> {
 	const path = await open({
 		multiple: false,
 		filters: [{ name: "z-pet suite", extensions: ["zpet"] }],
 	});
 
 	if (typeof path !== "string") {
-		return null;
+		return { status: "cancelled" };
 	}
 
-	const bytes = normalizeTauriPackageBytes(
-		await invoke<ArrayBuffer | number[]>("read_suite_package_file", { path }),
+	const packageId = createImportedSuitePackageId(
+		path,
+		(options.now ?? Date.now)(),
 	);
+	let bytes: Uint8Array;
+
+	try {
+		bytes = normalizeTauriPackageBytes(
+			await invoke<ArrayBuffer | number[]>("read_suite_package_file", { path }),
+		);
+	} catch {
+		return { status: "failed", reason: "read-failed", packageId };
+	}
 
 	if (bytes.byteLength === 0) {
-		return null;
+		return { status: "failed", reason: "empty-archive", packageId };
 	}
 
 	return {
+		status: "opened",
 		path,
 		bytes,
-		packageId: createImportedSuitePackageId(path, (options.now ?? Date.now)()),
+		packageId,
 	};
 }
 

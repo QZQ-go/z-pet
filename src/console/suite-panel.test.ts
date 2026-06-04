@@ -8,6 +8,10 @@ import {
 	savePetPreferences,
 } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
+import type {
+	OpenedPetSuitePackageReview,
+	PetSuitePackageImporter,
+} from "./suite-package-actions";
 import {
 	createStorageStub,
 	createTestAppearance,
@@ -34,6 +38,27 @@ vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
+function createOpenedHatchPackageReview(
+	overrides: Partial<OpenedPetSuitePackageReview> = {},
+): OpenedPetSuitePackageReview {
+	return {
+		packageId: "imported-123-hatch",
+		bytes: new Uint8Array([1, 2, 3]),
+		summary: {
+			suiteName: "Hatch 小Z",
+			assetCount: 17,
+			galleryItemCount: 18,
+			hasPreview: true,
+		},
+		preview: {
+			mime: "image/webp",
+			bytes: new Uint8Array([7, 8, 9]),
+			size: 3,
+		},
+		...overrides,
+	};
+}
+
 describe("suite-panel", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
@@ -41,6 +66,7 @@ describe("suite-panel", () => {
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
+		document.body.replaceChildren();
 	});
 
 	it("shows suite management actions from suite policy", () => {
@@ -496,6 +522,7 @@ describe("suite-panel", () => {
 
 	it("imports a pet suite from the suite panel without switching the active suite", async () => {
 		const root = document.createElement("div");
+		document.body.append(root);
 		const storage = createStorageStub();
 		const importSuitePackage = vi.fn(async (preferences) => ({
 			status: "imported" as const,
@@ -545,6 +572,10 @@ describe("suite-panel", () => {
 					activeSuiteId: "default-suite",
 				}),
 			}),
+			expect.objectContaining({
+				refreshPreferences: expect.any(Function),
+				requiredAppearanceSlots: undefined,
+			}),
 		);
 		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
 			"default-suite",
@@ -552,6 +583,438 @@ describe("suite-panel", () => {
 		expect(
 			root.querySelector('[data-suite-card="suite-imported"]'),
 		).not.toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-suite-switch="suite-imported"]'),
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已导入",
+			message: "已导入：导入的桌宠。当前桌宠未切换。",
+			tone: "success",
+		});
+	});
+
+	it("installs a hatch-generated zpet package without switching the active suite", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		const importSuitePackage: PetSuitePackageImporter["importSuitePackage"] =
+			vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+				hasPreview: true,
+			},
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-hatch",
+							name: "Hatch 小Z",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const hatchImportButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-hatch-import]",
+		);
+		if (!hatchImportButton) {
+			throw new Error("Expected hatch import button to mount");
+		}
+
+		expect(hatchImportButton.textContent?.trim()).toBe("安装 Hatch 结果");
+
+		hatchImportButton.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(importSuitePackage).toHaveBeenCalledWith(
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({
+					activeSuiteId: "default-suite",
+				}),
+			}),
+			expect.objectContaining({
+				refreshPreferences: expect.any(Function),
+				requiredAppearanceSlots: expect.arrayContaining([
+					"idle",
+					"working",
+					"rest-looking",
+					"expression-confused",
+				]),
+			}),
+		);
+		expect(
+			vi.mocked(importSuitePackage).mock.calls[0]?.[1]?.requiredAppearanceSlots,
+		).toHaveLength(17);
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
+		expect(root.querySelector('[data-suite-card="suite-hatch"]')).not.toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-suite-switch="suite-hatch"]'),
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "Hatch 桌宠已安装",
+			message:
+				"已安装：Hatch 小Z。含 17 个素材、18 个图库项、含预览图；当前桌宠未切换。",
+			tone: "success",
+		});
+	});
+
+	it("shows a hatch package contact sheet review before installing", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		const openedPackage = createOpenedHatchPackageReview();
+		const objectUrl = "blob:hatch-preview";
+		const createObjectURL = vi.fn(() => objectUrl);
+		const revokeObjectURL = vi.fn();
+		const OriginalURL = URL;
+		class MockURL extends OriginalURL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		}
+		vi.stubGlobal("URL", MockURL);
+
+		const openSuitePackageForReview: NonNullable<
+			PetSuitePackageImporter["openSuitePackageForReview"]
+		> = vi.fn(async () => ({
+			status: "opened" as const,
+			package: openedPackage,
+		}));
+		const importOpenedSuitePackage: NonNullable<
+			PetSuitePackageImporter["importOpenedSuitePackage"]
+		> = vi.fn(async (preferences, reviewedPackage) => ({
+			status: "imported" as const,
+			summary: reviewedPackage.summary,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-hatch",
+							name: "Hatch 小Z",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
+				openSuitePackageForReview,
+				importOpenedSuitePackage,
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const review = root.querySelector<HTMLElement>("[data-suite-hatch-review]");
+		expect(review).not.toBeNull();
+		expect(openSuitePackageForReview).toHaveBeenCalledWith(
+			expect.objectContaining({
+				requiredAppearanceSlots: expect.arrayContaining([
+					"idle",
+					"working",
+					"expression-confused",
+				]),
+			}),
+		);
+		expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+		expect(
+			root.querySelector<HTMLImageElement>("[data-suite-hatch-preview]")?.src,
+		).toBe(objectUrl);
+		expect(
+			root
+				.querySelector<HTMLElement>("[data-suite-hatch-review-summary]")
+				?.textContent,
+		).toContain("含 17 个素材、18 个图库项、含预览图");
+		expect(importOpenedSuitePackage).not.toHaveBeenCalled();
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({
+					activeSuiteId: "default-suite",
+				}),
+			}),
+			openedPackage,
+			expect.objectContaining({
+				refreshPreferences: expect.any(Function),
+				requiredAppearanceSlots: expect.any(Array),
+			}),
+		);
+		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
+		expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
+		expect(root.querySelector('[data-suite-card="suite-hatch"]')).not.toBeNull();
+	});
+
+	it("cancels hatch package review without installing", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const objectUrl = "blob:hatch-preview";
+		const createObjectURL = vi.fn(() => objectUrl);
+		const revokeObjectURL = vi.fn();
+		const OriginalURL = URL;
+		class MockURL extends OriginalURL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		}
+		vi.stubGlobal("URL", MockURL);
+		const importOpenedSuitePackage = vi.fn(async () => ({
+			status: "cancelled" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
+				openSuitePackageForReview: vi.fn(async () => ({
+					status: "opened" as const,
+					package: createOpenedHatchPackageReview(),
+				})),
+				importOpenedSuitePackage,
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-cancel]")?.click();
+
+		expect(importOpenedSuitePackage).not.toHaveBeenCalled();
+		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
+		expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
+		expect(loadPetPreferences(storage).suiteLibrary.suites).toHaveLength(1);
+	});
+
+	it("shows a hatch package review summary when no package preview is present", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const openSuitePackageForReview = vi.fn(async () => ({
+			status: "opened" as const,
+			package: createOpenedHatchPackageReview({
+				summary: {
+					suiteName: "Hatch 小Z",
+					assetCount: 17,
+					galleryItemCount: 17,
+					hasPreview: false,
+				},
+				preview: undefined,
+			}),
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
+				openSuitePackageForReview,
+				importOpenedSuitePackage: vi.fn(async () => ({
+					status: "cancelled" as const,
+				})),
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(root.querySelector("[data-suite-hatch-preview]")).toBeNull();
+		expect(
+			root.querySelector("[data-suite-hatch-preview-empty]")?.textContent,
+		).toContain("没有携带 contact sheet");
+		expect(
+			root
+				.querySelector<HTMLElement>("[data-suite-hatch-review-summary]")
+				?.textContent,
+		).toContain("含 17 个素材、17 个图库项");
+	});
+
+	it("imports hatch packages from refreshed preferences to preserve concurrent updates", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async (_preferences, context) => {
+			const latestPreferences = context?.refreshPreferences?.();
+
+			if (!latestPreferences) {
+				throw new Error("Expected import context to refresh preferences");
+			}
+
+			return {
+				status: "imported" as const,
+				preferences: {
+					...latestPreferences,
+					suiteLibrary: {
+						...latestPreferences.suiteLibrary,
+						suites: [
+							...latestPreferences.suiteLibrary.suites,
+							{
+								id: "suite-hatch",
+								name: "Hatch 小Z",
+								restConfig: DEFAULT_PET_REST_CONFIG,
+								appearanceSources: {},
+								appearanceRefs: {},
+								actionEditorActionGroupSettings: {},
+								createdActionGroups: [],
+								galleryItems: [],
+							},
+						],
+					},
+				},
+			};
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const concurrentPreferences = loadPetPreferences(storage);
+		savePetPreferences(storage, {
+			...concurrentPreferences,
+			petScale: 1.4,
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(persistedPreferences.petScale).toBe(1.4);
+		expect(persistedPreferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+			"default-suite",
+			"suite-hatch",
+		]);
+	});
+
+	it("focuses the action editor navigation after switching to the imported hatch suite", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-hatch",
+							name: "Hatch 小Z",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const switchAction = root.querySelector<HTMLButtonElement>(
+			'[data-suite-switch="suite-hatch"]',
+		);
+		if (!switchAction) {
+			throw new Error("Expected imported suite switch button to mount");
+		}
+
+		switchAction.click();
+
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe(
+			"suite-hatch",
+		);
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-console-nav="assets"]'),
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "桌宠套组已切换",
+			message: "Hatch 小Z",
+			tone: "success",
+		});
+	});
+
+	it("falls back to generic import success copy when no new suite can be identified", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "套组已导入",
 			message: "已导入套组，当前桌宠未切换。",
@@ -609,6 +1072,81 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("reports suite package open failures with a specific message", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async () => ({
+			status: "failed" as const,
+			reason: "open-failed" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "导入失败",
+			message: "无法读取 .zpet 文件，请确认文件未损坏后重试。",
+		});
+	});
+
+	it("reports invalid hatch packages with QA and package guidance", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async () => ({
+			status: "failed" as const,
+			reason: "archive-invalid" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "安装失败",
+			message: "Hatch .zpet 内容无效，请重新运行 QA 和 package 后重试。",
+		});
+	});
+
+	it("reports incomplete hatch package coverage with QA and package guidance", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async () => ({
+			status: "failed" as const,
+			reason: "required-appearance-missing" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "安装失败",
+			message: "Hatch .zpet 缺少必需动作素材，请重新运行 QA 和 package 后重试。",
+		});
+	});
+
 	it("reports duplicate suite package imports without replacing preferences", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -644,6 +1182,48 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("reports duplicate hatch package installs without replacing preferences", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const preferencesBeforeImport = loadPetPreferences(storage);
+		const importSuitePackage = vi.fn(async () => ({
+			status: "duplicate" as const,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+				hasPreview: true,
+			},
+			preferences: {
+				...preferencesBeforeImport,
+				suiteLibrary: {
+					activeSuiteId: "should-not-apply",
+					suites: [],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(loadPetPreferences(storage).suiteLibrary).toEqual(
+			preferencesBeforeImport.suiteLibrary,
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "Hatch 桌宠已存在",
+			message:
+				"Hatch 桌宠已存在：Hatch 小Z。含 17 个素材、18 个图库项、含预览图；没有修改当前桌宠。",
+		});
+	});
+
 	it("prevents duplicate suite imports while one import is pending", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -667,21 +1247,99 @@ describe("suite-panel", () => {
 		const importButton = root.querySelector<HTMLButtonElement>(
 			"[data-suite-import]",
 		);
+		const hatchImportButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-hatch-import]",
+		);
 		if (!importButton) {
 			throw new Error("Expected suite import button to mount");
 		}
+		if (!hatchImportButton) {
+			throw new Error("Expected hatch import button to mount");
+		}
 
 		importButton.click();
-		importButton.click();
+		hatchImportButton.click();
 
 		expect(importSuitePackage).toHaveBeenCalledTimes(1);
 		expect(importButton.disabled).toBe(true);
+		expect(hatchImportButton.disabled).toBe(true);
+		expect(importButton.textContent?.trim()).toBe("导入中…");
+		expect(hatchImportButton.textContent?.trim()).toBe("安装 Hatch 结果");
+		expect(
+			root
+				.querySelector<HTMLElement>('[data-console-panel="suite"]')
+				?.getAttribute("aria-busy"),
+		).toBe("true");
 
 		resolveImport({ status: "cancelled" });
 		await Promise.resolve();
 		await Promise.resolve();
 
 		expect(importButton.disabled).toBe(false);
+		expect(hatchImportButton.disabled).toBe(false);
+		expect(importButton.textContent?.trim()).toBe("导入套组");
+		expect(
+			root
+				.querySelector<HTMLElement>('[data-console-panel="suite"]')
+				?.getAttribute("aria-busy"),
+		).toBeNull();
+	});
+
+	it("labels the hatch install action while a hatch package import is pending", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		let resolveImport: (value: { status: "cancelled" }) => void = () => {
+			throw new Error("Import promise resolver was not initialized");
+		};
+		const importSuitePackage = vi.fn(
+			() =>
+				new Promise<{ status: "cancelled" }>((resolve) => {
+					resolveImport = resolve;
+				}),
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const importButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-import]",
+		);
+		const hatchImportButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-hatch-import]",
+		);
+		if (!importButton || !hatchImportButton) {
+			throw new Error("Expected suite import buttons to mount");
+		}
+
+		hatchImportButton.click();
+
+		expect(importSuitePackage).toHaveBeenCalledTimes(1);
+		expect(importButton.disabled).toBe(true);
+		expect(hatchImportButton.disabled).toBe(true);
+		expect(importButton.textContent?.trim()).toBe("导入套组");
+		expect(hatchImportButton.textContent?.trim()).toBe("安装中…");
+		expect(
+			root
+				.querySelector<HTMLElement>('[data-console-panel="suite"]')
+				?.getAttribute("aria-busy"),
+		).toBe("true");
+
+		resolveImport({ status: "cancelled" });
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(importButton.disabled).toBe(false);
+		expect(hatchImportButton.disabled).toBe(false);
+		expect(hatchImportButton.textContent?.trim()).toBe("安装 Hatch 结果");
+		expect(
+			root
+				.querySelector<HTMLElement>('[data-console-panel="suite"]')
+				?.getAttribute("aria-busy"),
+		).toBeNull();
 	});
 
 	it("renders a pet suite module that lists the active suite and switches through preferences service", () => {

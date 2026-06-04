@@ -4,6 +4,7 @@ import {
   createPetSuitePackageBundle,
   listPackageAssetRefs,
   validatePackageAssetPayload,
+  validatePackagePreviewPayload,
 } from './pet-suite-package-bundle';
 import type {
   PetSuitePackageManifest,
@@ -55,6 +56,31 @@ describe('pet-suite-package-bundle', () => {
     expect(createPetSuitePackageBundle(manifest, assets)).toEqual({
       manifest,
       assets,
+    });
+  });
+
+  it('allows an optional package preview payload', () => {
+    const manifest = createManifest();
+    const assets = {
+      idle: {
+        path: 'assets/idle.webp',
+        mime: 'image/webp' as const,
+        sha256: SHA256,
+        size: 4,
+        bytes: new Uint8Array([1, 2, 3, 4]),
+      },
+    };
+    const preview = {
+      path: 'thumbnails/preview.webp' as const,
+      mime: 'image/webp' as const,
+      size: 3,
+      bytes: new Uint8Array([5, 6, 7]),
+    };
+
+    expect(createPetSuitePackageBundle(manifest, assets, preview)).toEqual({
+      manifest,
+      assets,
+      preview,
     });
   });
 
@@ -241,6 +267,29 @@ describe('pet-suite-package-bundle', () => {
       sha256: SHA256,
       size: 4,
       bytes: new Uint8Array([1, 2, 3]),
+    })).toBe(false);
+  });
+
+  it('validates optional preview payload metadata', () => {
+    expect(validatePackagePreviewPayload({
+      path: 'thumbnails/preview.webp',
+      mime: 'image/webp',
+      size: 3,
+      bytes: new Uint8Array([1, 2, 3]),
+    })).toBe(true);
+
+    expect(validatePackagePreviewPayload({
+      path: 'thumbnails/preview.webp',
+      mime: 'image/webp',
+      size: 4,
+      bytes: new Uint8Array([1, 2, 3]),
+    })).toBe(false);
+
+    expect(validatePackagePreviewPayload({
+      path: 'thumbnails/preview.webp',
+      mime: 'image/webp',
+      size: 0,
+      bytes: new Uint8Array(),
     })).toBe(false);
   });
 });

@@ -28,6 +28,20 @@
     align-items: stretch;
   }
 
+  .pet-console-suite-hero {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pet-console-suite-hero__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .pet-console-hatch-review {
+    grid-template-columns: 1fr;
+  }
+
   .pet-console-slider-grid,
   .pet-console-slider-grid[data-ai-settings-form],
   .pet-console-traits-detail,

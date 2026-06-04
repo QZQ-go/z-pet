@@ -2,8 +2,9 @@ import { AI_TEXT_STREAM_PROVIDER_IDS, type AiTextStreamProviderId } from "./ai-p
 
 export type AiConnectionCredentialRef = `ai-connection:${string}`
 export type AiProviderEnvCredentialRef = `provider-env:${AiTextStreamProviderId}`
-export type AiCredentialRef = AiTextStreamProviderId | AiConnectionCredentialRef | AiProviderEnvCredentialRef
-export type AiCredentialStoreRef = AiTextStreamProviderId | AiConnectionCredentialRef
+export type HatchProviderCredentialRef = "hatch-provider:email" | "hatch-provider:password"
+export type AiCredentialRef = AiTextStreamProviderId | AiConnectionCredentialRef | AiProviderEnvCredentialRef | HatchProviderCredentialRef
+export type AiCredentialStoreRef = AiTextStreamProviderId | AiConnectionCredentialRef | HatchProviderCredentialRef
 
 export type AiCredentialStoreStatus = {
   providerId?: AiTextStreamProviderId
@@ -48,8 +49,12 @@ export function isAiConnectionCredentialRef(value: unknown): value is AiConnecti
   return id.length > 0 && id.length <= 512 && !/[\u0000-\u001f\u007f]/.test(id)
 }
 
+export function isHatchProviderCredentialRef(value: unknown): value is HatchProviderCredentialRef {
+  return value === "hatch-provider:email" || value === "hatch-provider:password"
+}
+
 export function isAiCredentialStoreRef(value: unknown): value is AiCredentialStoreRef {
-  return isAiProviderCredentialRef(value) || isAiConnectionCredentialRef(value)
+  return isAiProviderCredentialRef(value) || isAiConnectionCredentialRef(value) || isHatchProviderCredentialRef(value)
 }
 
 export function isAiCredentialRef(value: unknown): value is AiCredentialRef {

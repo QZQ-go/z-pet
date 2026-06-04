@@ -5,7 +5,10 @@ import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { serializePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
-import { importPetSuitePackageArchive } from "./pet-suite-package-import";
+import {
+	importPetSuitePackageArchive,
+	importPetSuitePackageArchiveWithResult,
+} from "./pet-suite-package-import";
 
 const SHA256 =
 	"abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd";
@@ -275,6 +278,98 @@ describe("pet-suite-package-import", () => {
 		]);
 	});
 
+	it("returns a low-sensitivity summary for imported packages", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+		const result = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
+
+		expect(result).toMatchObject({
+			status: "imported",
+			summary: {
+				suiteName: "Imported Archive Pet",
+				assetCount: 1,
+				galleryItemCount: 1,
+				hasPreview: false,
+			},
+		});
+	});
+
+	it("reports when imported packages include a preview thumbnail", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive({
+			...createBundle(),
+			preview: {
+				path: "thumbnails/preview.webp",
+				mime: "image/webp",
+				size: 3,
+				bytes: new Uint8Array([1, 2, 3]),
+			},
+		});
+
+		const result = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
+
+		expect(result).toMatchObject({
+			status: "imported",
+			summary: {
+				suiteName: "Imported Archive Pet",
+				assetCount: 1,
+				galleryItemCount: 1,
+				hasPreview: true,
+			},
+		});
+	});
+
+	it("can require package-backed appearance slots before installing assets", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(
+				preferences,
+				archiveBytes,
+				driver,
+				{
+					packageId: "pkg-1",
+					requiredAppearanceSlots: ["idle", "rest-phone"],
+				},
+			),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "required-appearance-missing",
+		});
+		expect(driver.assetWrites).toEqual([]);
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(
+				preferences,
+				archiveBytes,
+				driver,
+				{
+					packageId: "pkg-1",
+					requiredAppearanceSlots: ["idle"],
+				},
+			),
+		).resolves.toMatchObject({ status: "imported" });
+	});
+
 	it("precomputes transparent bounds for installed package assets", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
@@ -290,6 +385,43 @@ describe("pet-suite-package-import", () => {
 			assetId: "user:imported/pkg-1/idle",
 			src: "asset://local/imported/pkg-1/idle.webp",
 		});
+	});
+
+	it("keeps package import successful when transparent bounds precompute fails", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+		const precomputeTransparentBounds = vi.fn(async () => {
+			throw new Error("geometry cache write failed");
+		});
+
+		const result = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+				precomputeTransparentBounds,
+			},
+		);
+
+		expect(result).toMatchObject({
+			status: "imported",
+			preferences: {
+				suiteLibrary: {
+					suites: [
+						expect.any(Object),
+						expect.objectContaining({
+							id: "suite-1",
+							name: "Imported Archive Pet",
+						}),
+					],
+				},
+			},
+		});
+		expect(driver.assetWrites).toEqual([
+			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+		]);
 	});
 
 	it("adds imported package assets to the new suite-scoped gallery library", async () => {
@@ -362,6 +494,48 @@ describe("pet-suite-package-import", () => {
 		).toHaveLength(1);
 		expect(secondImportPreferences?.galleryItems).toEqual([]);
 		expect(secondImportPreferences?.localAppState.galleryItems).toEqual([]);
+	});
+
+	it("returns a low-sensitivity summary for duplicate packages", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+		const firstImportResult = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
+
+		if (firstImportResult.status !== "imported") {
+			throw new Error("Expected first suite package import to succeed");
+		}
+
+		const secondImportResult = await importPetSuitePackageArchiveWithResult(
+			firstImportResult.preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-2",
+			},
+		);
+
+		expect(secondImportResult).toMatchObject({
+			status: "duplicate",
+			preferences: firstImportResult.preferences,
+			summary: {
+				suiteName: "Imported Archive Pet",
+				assetCount: 1,
+				galleryItemCount: 1,
+				hasPreview: false,
+			},
+		});
+		expect(driver.assetWrites).toEqual([
+			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+		]);
 	});
 
 	it("keeps imported package assets resolvable after saving and switching to the imported suite", async () => {
