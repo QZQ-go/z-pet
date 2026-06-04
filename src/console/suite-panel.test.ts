@@ -580,6 +580,7 @@ describe("suite-panel", () => {
 				suiteName: "Hatch 小Z",
 				assetCount: 17,
 				galleryItemCount: 18,
+				hasPreview: true,
 			},
 			preferences: {
 				...preferences,
@@ -651,7 +652,8 @@ describe("suite-panel", () => {
 		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "Hatch 桌宠已安装",
-			message: "已安装：Hatch 小Z。含 17 个素材、18 个图库项；当前桌宠未切换。",
+			message:
+				"已安装：Hatch 小Z。含 17 个素材、18 个图库项、含预览图；当前桌宠未切换。",
 			tone: "success",
 		});
 	});
@@ -972,6 +974,7 @@ describe("suite-panel", () => {
 				suiteName: "Hatch 小Z",
 				assetCount: 17,
 				galleryItemCount: 18,
+				hasPreview: true,
 			},
 			preferences: {
 				...preferencesBeforeImport,
@@ -998,7 +1001,8 @@ describe("suite-panel", () => {
 		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "Hatch 桌宠已存在",
-			message: "Hatch 桌宠已存在：Hatch 小Z。含 17 个素材、18 个图库项；没有修改当前桌宠。",
+			message:
+				"Hatch 桌宠已存在：Hatch 小Z。含 17 个素材、18 个图库项、含预览图；没有修改当前桌宠。",
 		});
 	});
 

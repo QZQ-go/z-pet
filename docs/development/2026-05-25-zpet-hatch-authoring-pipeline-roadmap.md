@@ -276,6 +276,7 @@ Manifest 应填充：
 - `zpet-hatch package` 会把 QA contact sheet 派生为 `thumbnails/preview.webp` 写入 `.zpet`，用于后续 App 或 Agent 审阅包内容；
 - 主应用 `.zpet` archive / bundle 层已支持保留可选 package preview payload，同时继续兼容不带 preview 的旧包；
 - preview 不进入 manifest `assets`，导入时不安装为 runtime 素材，仍保持 suite 素材恢复与审阅缩略图的边界分离。
+- `.zpet` 导入 summary 已增加 `hasPreview`，Hatch 安装成功和重复安装反馈会提示包内含预览图，为后续安装前 contact sheet review 面板打底。
 
 ### Phase 5：App 内一键入口
 

@@ -185,7 +185,7 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 当前已落地的是 CLI authoring pipeline，以及控制台桌宠套组面板中的“安装 Hatch 结果”入口。
 
-这个 App 入口只通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。它不读取 hatch run folder，不执行生成任务，不展示 contact sheet preview，也不直接调用 `tools/z-pet-tool`。
+这个 App 入口只通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。它不读取 hatch run folder，不执行生成任务，也不直接调用 `tools/z-pet-tool`。导入链路会在低敏 summary 中标记包内是否包含 preview，Hatch 安装成功或重复安装反馈可提示“含预览图”；真正的安装前 contact sheet review 面板尚未接入。
 
 后续如果继续接入控制台“生成桌宠”任务入口，应通过稳定任务接口、sidecar、本地服务或导入 `.zpet` 包来消费结果。App 层不应直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议。
 

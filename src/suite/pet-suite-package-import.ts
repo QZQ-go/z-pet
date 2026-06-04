@@ -42,6 +42,7 @@ export interface ImportedPetSuitePackageSummary {
 	suiteName: string;
 	assetCount: number;
 	galleryItemCount: number;
+	hasPreview: boolean;
 }
 
 export type ImportPetSuitePackageArchiveFailureReason =
@@ -124,6 +125,7 @@ export async function importPetSuitePackageArchiveWithResult(
 					bundle.manifest.suite.galleryItems,
 					bundle.manifest.assets,
 				),
+				hasPreview: Boolean(bundle.preview),
 			}),
 		};
 	}
@@ -213,6 +215,7 @@ export async function importPetSuitePackageArchiveWithResult(
 			suiteName: importedSuite.name,
 			assetCount: Object.keys(bundle.manifest.assets).length,
 			galleryItemCount: importedGalleryItems.length,
+			hasPreview: Boolean(bundle.preview),
 		}),
 		preferences: sanitizePetPreferences({
 			...importedPreferences,
@@ -239,11 +242,13 @@ function createImportedPetSuitePackageSummary({
 	suiteName,
 	assetCount,
 	galleryItemCount,
+	hasPreview,
 }: ImportedPetSuitePackageSummary): ImportedPetSuitePackageSummary {
 	return {
 		suiteName,
 		assetCount,
 		galleryItemCount,
+		hasPreview,
 	};
 }
 

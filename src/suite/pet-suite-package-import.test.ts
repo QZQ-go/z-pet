@@ -298,6 +298,40 @@ describe("pet-suite-package-import", () => {
 				suiteName: "Imported Archive Pet",
 				assetCount: 1,
 				galleryItemCount: 1,
+				hasPreview: false,
+			},
+		});
+	});
+
+	it("reports when imported packages include a preview thumbnail", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive({
+			...createBundle(),
+			preview: {
+				path: "thumbnails/preview.webp",
+				mime: "image/webp",
+				size: 3,
+				bytes: new Uint8Array([1, 2, 3]),
+			},
+		});
+
+		const result = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
+
+		expect(result).toMatchObject({
+			status: "imported",
+			summary: {
+				suiteName: "Imported Archive Pet",
+				assetCount: 1,
+				galleryItemCount: 1,
+				hasPreview: true,
 			},
 		});
 	});
@@ -496,6 +530,7 @@ describe("pet-suite-package-import", () => {
 				suiteName: "Imported Archive Pet",
 				assetCount: 1,
 				galleryItemCount: 1,
+				hasPreview: false,
 			},
 		});
 		expect(driver.assetWrites).toEqual([

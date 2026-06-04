@@ -622,6 +622,7 @@ function formatImportedSuiteSuccessMessage({
 	const galleryItemCount = summary?.galleryItemCount;
 
 	if (
+		!summary ||
 		assetCount === undefined ||
 		galleryItemCount === undefined ||
 		assetCount < 0 ||
@@ -630,7 +631,7 @@ function formatImportedSuiteSuccessMessage({
 		return `${actionLabel}：${suiteName}。当前桌宠未切换。`;
 	}
 
-	return `${actionLabel}：${suiteName}。含 ${assetCount} 个素材、${galleryItemCount} 个图库项；当前桌宠未切换。`;
+	return `${actionLabel}：${suiteName}。${formatImportedSuitePackageSummary(summary)}；当前桌宠未切换。`;
 }
 
 function formatDuplicateSuitePackageMessage({
@@ -647,6 +648,7 @@ function formatDuplicateSuitePackageMessage({
 	const suiteName = summary?.suiteName.trim();
 
 	if (
+		!summary ||
 		!suiteName ||
 		assetCount === undefined ||
 		galleryItemCount === undefined ||
@@ -656,7 +658,15 @@ function formatDuplicateSuitePackageMessage({
 		return fallbackMessage;
 	}
 
-	return `${actionLabel}：${suiteName}。含 ${assetCount} 个素材、${galleryItemCount} 个图库项；没有修改当前桌宠。`;
+	return `${actionLabel}：${suiteName}。${formatImportedSuitePackageSummary(summary)}；没有修改当前桌宠。`;
+}
+
+function formatImportedSuitePackageSummary(
+	summary: ImportedPetSuitePackageSummary,
+): string {
+	const previewCopy = summary.hasPreview ? "、含预览图" : "";
+
+	return `含 ${summary.assetCount} 个素材、${summary.galleryItemCount} 个图库项${previewCopy}`;
 }
 
 function resolveSuitePackageImportFailureMessage(

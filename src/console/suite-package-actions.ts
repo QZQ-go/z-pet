@@ -213,6 +213,7 @@ function createSuitePackageImportDiagnosticPayload({
 					suiteName: summary.suiteName,
 					assetCount: summary.assetCount,
 					galleryItemCount: summary.galleryItemCount,
+					hasPreview: summary.hasPreview,
 				}
 			: {}),
 	};

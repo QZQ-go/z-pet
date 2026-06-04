@@ -259,6 +259,7 @@ describe("suite-package-actions", () => {
 				suiteName: "Hatch 小Z",
 				assetCount: 17,
 				galleryItemCount: 18,
+				hasPreview: true,
 			},
 		});
 
@@ -286,6 +287,7 @@ describe("suite-package-actions", () => {
 				suiteName: "Hatch 小Z",
 				assetCount: 17,
 				galleryItemCount: 18,
+				hasPreview: true,
 			},
 		});
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
@@ -298,6 +300,7 @@ describe("suite-package-actions", () => {
 				suiteName: "Hatch 小Z",
 				assetCount: 17,
 				galleryItemCount: 18,
+				hasPreview: true,
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
@@ -320,6 +323,7 @@ describe("suite-package-actions", () => {
 				suiteName: "Hatch 小Z",
 				assetCount: 17,
 				galleryItemCount: 18,
+				hasPreview: true,
 			},
 		});
 
@@ -334,6 +338,7 @@ describe("suite-package-actions", () => {
 				suiteName: "Hatch 小Z",
 				assetCount: 17,
 				galleryItemCount: 18,
+				hasPreview: true,
 			},
 		});
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
@@ -346,6 +351,7 @@ describe("suite-package-actions", () => {
 				suiteName: "Hatch 小Z",
 				assetCount: 17,
 				galleryItemCount: 18,
+				hasPreview: true,
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
