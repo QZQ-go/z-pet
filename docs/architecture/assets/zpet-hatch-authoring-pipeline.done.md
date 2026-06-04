@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-04
-> 更新触发：`zpet-hatch status --json` 和主应用 Hatch task contract 落地，提供低敏任务快照边界
+> 更新触发：Tauri Hatch task status adapter 落地，主应用可通过低敏命令读取 task snapshot
 
 ## 职责
 
@@ -39,6 +39,8 @@ prepare run
 - `src/suite/pet-suite-package-bundle.ts`
 - `src/suite/pet-suite-package-archive.ts`
 - `src/suite/pet-suite-package-import.ts`
+- `src/hatch/hatch-tauri-task-runner.ts`
+- `src-tauri/src/commands/hatch_tasks.rs`
 - `src/console/suite-package-actions.ts`
 - `src/console/suite-panel.ts`
 
@@ -189,6 +191,20 @@ Snapshot 不暴露 run folder 绝对路径、`.zpet` 文件路径、prompt 原�
 
 主应用的 `src/hatch/hatch-generation-task.ts` 拥有 renderer-facing contract 和 parser。它只解析 `z-pet-hatch-task-snapshot` v1，未知 format、version、status、profile 或 retry kind 会被保守拒绝或过滤。控制台后续生成任务 UI 应依赖该 contract，而不是读取 `tools/z-pet-tool` run folder 内部文件结构。
 
+当前主应用还提供只读 native status adapter：
+
+```text
+src-tauri/src/commands/hatch_tasks.rs
+  -> hatch_task_get_status(runDir, packageOutput?)
+  -> returns z-pet-hatch-task-snapshot v1 JSON
+
+src/hatch/hatch-tauri-task-runner.ts
+  -> invokes hatch_task_get_status
+  -> parses snapshot through src/hatch/hatch-generation-task.ts
+```
+
+这个 adapter 只读取 `zpet_request.json`、`jobs.json`、`qa/slot-coverage.json`、`qa/run-summary.json` 和可选 package / preview 存在性，不启动生成进程，不执行 retry，不删除临时文件。Native 命令会拒绝相对 run dir、symlink run file、逃逸 run dir 的内部文件和非 `.zpet` package path；失败诊断只记录 command、duration 和 errorKind，不记录 run dir 或 package path。
+
 ## 与主应用 Runtime 的边界
 
 Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch run folder。
@@ -226,7 +242,7 @@ open .zpet
 
 后续如果继续接入控制台“生成桌宠”任务入口，应通过稳定任务接口、sidecar、本地服务或导入 `.zpet` 包来消费结果。App 层不应直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议。
 
-当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result 和 cleanup policy；真实 sidecar / 本地服务 / 远程队列尚未接入。
+当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract 和只读 `hatch_task_get_status` native adapter。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result 和 cleanup policy；真实 create / retry / cleanup 执行命令、sidecar / 本地服务 / 远程队列尚未接入。
 
 ## 验证
 
@@ -234,6 +250,8 @@ open .zpet
 
 - `uv run pytest`，覆盖 `tools/z-pet-tool` 全量测试。
 - `npx vitest run src/hatch/hatch-generation-task.test.ts src/console/suite-panel.test.ts`，覆盖 Hatch task snapshot parser / summary / retry / cleanup contract，以及控制台 Hatch 安装入口继续使用同一 required slot profile。
+- `cargo test`，覆盖 native `hatch_task_get_status` 对 packaged / failed run 的 snapshot 输出、symlink 拒绝和低敏失败诊断。
+- `npx vitest run src/hatch/hatch-generation-task.test.ts src/hatch/hatch-tauri-task-runner.test.ts`，覆盖 renderer runner 对 native status adapter 的命令参数、解析失败和 native 失败收敛。
 - `npx vitest run src/suite/pet-suite-package-manifest.test.ts src/suite/pet-suite-package-bundle.test.ts src/suite/pet-suite-package-archive.test.ts`，覆盖主应用 `.zpet` manifest / bundle / archive 契约。
 - `npx vitest run src/console/suite-panel.test.ts src/console/suite-package-actions.test.ts src/styles-console.test.ts`，覆盖控制台套组面板 Hatch 安装入口、安装前 contact sheet review、重复安装反馈、跨入口 pending guard 和紧凑宽度样式契约。
 - `npm run docs:check`、`npm test`、`npm run build`，覆盖文档健康、主应用全量测试与生产构建。
@@ -245,6 +263,7 @@ open .zpet
 当前边界不包含：
 
 - App 内真实生成任务编排或进度 UI；
+- App 内生成任务 create / retry / cleanup 执行；
 - runtime 直接调用生图 API；
 - 动画 spritesheet / atlas；
 - 多帧动作系统；
