@@ -109,6 +109,7 @@ describe("hatch generation task contract", () => {
 			progress: {
 				requiredCovered: 0,
 				requiredTotal: 17,
+				message: "Background removal asset exported",
 			},
 			retryActions: [],
 			artifact: {
@@ -132,6 +133,9 @@ describe("hatch generation task contract", () => {
 			size: 12,
 			sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 		});
+		expect(parsed.snapshot.progress?.message).toBe(
+			"Background removal asset exported",
+		);
 		expect(JSON.stringify(parsed.snapshot)).not.toContain("reference/reference.png");
 	});
 

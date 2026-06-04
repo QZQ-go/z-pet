@@ -492,6 +492,9 @@ function parseToolTaskProgress(
 		totalSlots: isRecord(value)
 			? readNonNegativeNumber(value.requiredTotal)
 			: undefined,
+		message: isRecord(value)
+			? normalizeOptionalHatchTaskText(readString(value.message))
+			: undefined,
 	};
 }
 

@@ -30,6 +30,7 @@ const HATCH_TASK_PACKAGE_FILE_NAME: &str = "package.zpet";
 const HATCH_TASK_PACKAGE_MAX_BYTES: u64 = 100 * 1024 * 1024;
 const HATCH_TASK_CANCEL_FILE_NAME: &str = "cancel-request.json";
 const HATCH_TASK_PIPELINE_STATE_FILE_NAME: &str = "pipeline-state.json";
+const HATCH_TASK_PROGRESS_FILE_NAME: &str = "progress.json";
 const DEFAULT_HATCH_EXECUTOR_COMMAND: &str = "zpet-hatch";
 const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
 const HATCH_REFERENCE_DIRECTORY: &str = "reference";
@@ -248,8 +249,8 @@ enum CleanupSnapshotState {
 }
 
 trait HatchTaskExecutor {
-    fn run_generate(&self, run_dir: &Path) -> Result<(), String>;
-    fn run_bgremove(&self, run_dir: &Path) -> Result<(), String>;
+    fn run_generate(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String>;
+    fn run_bgremove(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String>;
     fn run_qa(&self, run_dir: &Path) -> Result<(), String>;
     fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String>;
 }
@@ -284,13 +285,17 @@ impl CommandHatchTaskExecutor {
 }
 
 impl HatchTaskExecutor for CommandHatchTaskExecutor {
-    fn run_generate(&self, run_dir: &Path) -> Result<(), String> {
+    fn run_generate(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String> {
         let mut command = Command::new(&self.command);
         command
             .arg("generate")
             .arg("--run-dir")
             .arg(run_dir)
-            .arg("--resume");
+            .arg("--resume")
+            .arg("--cancel-file")
+            .arg(task_dir.join(HATCH_TASK_CANCEL_FILE_NAME))
+            .arg("--progress-file")
+            .arg(task_dir.join(HATCH_TASK_PROGRESS_FILE_NAME));
         if let Some(email) = self.provider_credentials.email.as_deref() {
             command.env("ZPET_API_EMAIL", email);
         }
@@ -325,12 +330,16 @@ impl HatchTaskExecutor for CommandHatchTaskExecutor {
         Ok(())
     }
 
-    fn run_bgremove(&self, run_dir: &Path) -> Result<(), String> {
+    fn run_bgremove(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String> {
         let status = Command::new(&self.command)
             .arg("bgremove")
             .arg("--run-dir")
             .arg(run_dir)
             .arg("--resume")
+            .arg("--cancel-file")
+            .arg(task_dir.join(HATCH_TASK_CANCEL_FILE_NAME))
+            .arg("--progress-file")
+            .arg(task_dir.join(HATCH_TASK_PROGRESS_FILE_NAME))
             .status()
             .map_err(|_| "Hatch task executor could not be started".to_string())?;
         if !status.success() {
@@ -428,13 +437,16 @@ fn execute_hatch_task_from_resolved_task_dir(
     let package_output = resolve_hatch_task_package_output(&task_dir)?;
 
     match stage {
-        "generate" => match executor.run_generate(&run_dir) {
+        "generate" => match executor.run_generate(&task_dir, &run_dir) {
             Ok(()) => load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted),
             Err(error) => {
                 match load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
                 {
                     Ok(snapshot)
-                        if snapshot.get("status").and_then(Value::as_str) == Some("failed") =>
+                        if matches!(
+                            snapshot.get("status").and_then(Value::as_str),
+                            Some("failed" | "cancelled")
+                        ) =>
                     {
                         Ok(snapshot)
                     }
@@ -442,10 +454,23 @@ fn execute_hatch_task_from_resolved_task_dir(
                 }
             }
         },
-        "bgremove" => {
-            executor.run_bgremove(&run_dir)?;
-            load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
-        }
+        "bgremove" => match executor.run_bgremove(&task_dir, &run_dir) {
+            Ok(()) => load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted),
+            Err(error) => {
+                match load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
+                {
+                    Ok(snapshot)
+                        if matches!(
+                            snapshot.get("status").and_then(Value::as_str),
+                            Some("failed" | "cancelled")
+                        ) =>
+                    {
+                        Ok(snapshot)
+                    }
+                    _ => Err(error),
+                }
+            }
+        },
         "qa" => {
             executor.run_qa(&run_dir)?;
             load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
@@ -1457,6 +1482,7 @@ fn load_task_snapshot_from_run(
     let package_has_preview = package_available
         && resolve_optional_run_file(&run_dir, PACKAGE_PREVIEW_RUN_PATH)?.is_some();
     let pipeline_state = read_hatch_task_pipeline_state(task_dir)?;
+    let task_progress = read_hatch_task_progress(task_dir)?;
     let pipeline_status = pipeline_state
         .as_ref()
         .and_then(|value| value.get("status"))
@@ -1471,12 +1497,21 @@ fn load_task_snapshot_from_run(
         } else {
             None
         };
-    let progress_override = pipeline_state
-        .as_ref()
-        .filter(|value| value.get("status").and_then(Value::as_str) == Some("running"))
-        .map(|value| {
-            build_task_progress_override(value, jobs, coverage.as_ref(), summary.as_ref())
-        });
+    let progress_override = if let Some(progress) = task_progress.as_ref() {
+        Some(build_task_progress_marker_override(
+            progress,
+            jobs,
+            coverage.as_ref(),
+            summary.as_ref(),
+        ))
+    } else {
+        pipeline_state
+            .as_ref()
+            .filter(|value| value.get("status").and_then(Value::as_str) == Some("running"))
+            .map(|value| {
+                build_task_progress_override(value, jobs, coverage.as_ref(), summary.as_ref())
+            })
+    };
 
     Ok(build_task_snapshot_with_status_override(
         &request,
@@ -1619,33 +1654,53 @@ fn write_hatch_task_cancel_marker(task_dir: &Path) -> Result<(), String> {
 }
 
 fn read_hatch_task_pipeline_state(task_dir: &Path) -> Result<Option<Value>, String> {
-    let marker_path = task_dir.join(HATCH_TASK_PIPELINE_STATE_FILE_NAME);
+    read_hatch_task_marker_json(
+        task_dir,
+        HATCH_TASK_PIPELINE_STATE_FILE_NAME,
+        "Hatch task pipeline state",
+    )
+}
+
+fn read_hatch_task_progress(task_dir: &Path) -> Result<Option<Value>, String> {
+    read_hatch_task_marker_json(
+        task_dir,
+        HATCH_TASK_PROGRESS_FILE_NAME,
+        "Hatch task progress",
+    )
+}
+
+fn read_hatch_task_marker_json(
+    task_dir: &Path,
+    file_name: &str,
+    label: &str,
+) -> Result<Option<Value>, String> {
+    let marker_path = task_dir.join(file_name);
     let metadata = match marker_path.symlink_metadata() {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err("Hatch task pipeline state could not be inspected".to_string()),
+        Err(_) => return Err(format!("{label} could not be inspected")),
     };
     if metadata.file_type().is_symlink() {
-        return Err("Hatch task pipeline state must not be a symlink".to_string());
+        return Err(format!("{label} must not be a symlink"));
     }
     if !metadata.is_file() {
-        return Err("Hatch task pipeline state must be a file".to_string());
+        return Err(format!("{label} must be a file"));
     }
     let canonical_task_dir = task_dir
         .canonicalize()
         .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
     let canonical_marker = marker_path
         .canonicalize()
-        .map_err(|_| "Hatch task pipeline state could not be resolved".to_string())?;
+        .map_err(|_| format!("{label} could not be resolved"))?;
     if !canonical_marker.starts_with(&canonical_task_dir) {
-        return Err("Hatch task pipeline state escaped the task directory".to_string());
+        return Err(format!("{label} escaped the task directory"));
     }
 
-    let text = fs::read_to_string(canonical_marker)
-        .map_err(|_| "Hatch task pipeline state could not be read".to_string())?;
+    let text =
+        fs::read_to_string(canonical_marker).map_err(|_| format!("{label} could not be read"))?;
     serde_json::from_str(&text)
         .map(Some)
-        .map_err(|_| "Hatch task pipeline state JSON is invalid".to_string())
+        .map_err(|_| format!("{label} JSON is invalid"))
 }
 
 fn write_hatch_task_pipeline_state(
@@ -1702,6 +1757,32 @@ fn build_task_progress_override(
             "message".to_string(),
             json!("Hatch pipeline is running in the background"),
         );
+    }
+
+    progress
+}
+
+fn build_task_progress_marker_override(
+    state: &Value,
+    jobs: &[Value],
+    coverage: Option<&Value>,
+    summary: Option<&Value>,
+) -> Value {
+    let mut progress = build_task_progress(jobs, coverage, summary);
+    if let Some(progress) = progress.as_object_mut() {
+        progress.insert(
+            "stage".to_string(),
+            json!(pipeline_phase_for_state(Some(state))),
+        );
+        if let Some(completed) = state.get("completed").and_then(Value::as_u64) {
+            progress.insert("requiredCovered".to_string(), json!(completed));
+        }
+        if let Some(total) = state.get("total").and_then(Value::as_u64) {
+            progress.insert("requiredTotal".to_string(), json!(total));
+        }
+        if let Some(message) = state.get("message").and_then(Value::as_str) {
+            progress.insert("message".to_string(), json!(message));
+        }
     }
 
     progress
@@ -1993,10 +2074,12 @@ mod tests {
     }
 
     impl HatchTaskExecutor for FakeHatchTaskExecutor {
-        fn run_generate(&self, run_dir: &Path) -> Result<(), String> {
+        fn run_generate(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String> {
             self.calls.borrow_mut().push(format!(
-                "generate:{}:email={}:password={}",
+                "generate:{}:cancel={}:progress={}:email={}:password={}",
                 run_dir.display(),
+                task_dir.join(HATCH_TASK_CANCEL_FILE_NAME).exists(),
+                task_dir.join(HATCH_TASK_PROGRESS_FILE_NAME).exists(),
                 self.provider_credentials.email.is_some(),
                 self.provider_credentials.password.is_some()
             ));
@@ -2043,10 +2126,13 @@ mod tests {
             Ok(())
         }
 
-        fn run_bgremove(&self, run_dir: &Path) -> Result<(), String> {
-            self.calls
-                .borrow_mut()
-                .push(format!("bgremove:{}", run_dir.display()));
+        fn run_bgremove(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String> {
+            self.calls.borrow_mut().push(format!(
+                "bgremove:{}:cancel={}:progress={}",
+                run_dir.display(),
+                task_dir.join(HATCH_TASK_CANCEL_FILE_NAME).exists(),
+                task_dir.join(HATCH_TASK_PROGRESS_FILE_NAME).exists()
+            ));
             let jobs_path = run_dir.join("jobs.json");
             let mut jobs_manifest = read_required_run_json(run_dir, "jobs.json")?;
             let jobs = jobs_manifest
@@ -2726,6 +2812,52 @@ mod tests {
         assert_eq!(snapshot["progress"]["stage"], "background-removal");
         assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
         assert!(!serialized.contains(HATCH_TASK_PIPELINE_STATE_FILE_NAME));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_status_reports_cli_progress_without_paths() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        write_hatch_run_json(
+            &task_dir.join(HATCH_TASK_PROGRESS_FILE_NAME),
+            &json!({
+                "format": "z-pet-hatch-task-progress",
+                "version": 1,
+                "status": "running",
+                "stage": "bgremove",
+                "completed": 3,
+                "total": 18,
+                "message": "Background removal asset exported",
+            }),
+        )
+        .expect("progress marker should be written");
+
+        let snapshot = get_hatch_task_status_from_resolved_task_dir(&task_dir)
+            .expect("progress status should load");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+
+        assert_eq!(snapshot["progress"]["stage"], "background-removal");
+        assert_eq!(snapshot["progress"]["requiredCovered"], 3);
+        assert_eq!(snapshot["progress"]["requiredTotal"], 18);
+        assert_eq!(
+            snapshot["progress"]["message"],
+            "Background removal asset exported"
+        );
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
+        assert!(!serialized.contains(HATCH_TASK_PROGRESS_FILE_NAME));
 
         let _ = fs::remove_dir_all(root);
     }
