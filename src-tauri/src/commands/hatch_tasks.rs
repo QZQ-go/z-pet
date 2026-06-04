@@ -1803,6 +1803,11 @@ fn build_task_progress_marker_override(
         if let Some(message) = state.get("message").and_then(Value::as_str) {
             progress.insert("message".to_string(), json!(message));
         }
+        for key in ["providerPending", "providerCompleted", "providerTotal"] {
+            if let Some(value) = state.get(key).and_then(Value::as_u64) {
+                progress.insert(key.to_string(), json!(value));
+            }
+        }
     }
 
     progress
@@ -2912,6 +2917,9 @@ mod tests {
                 "stage": "bgremove",
                 "completed": 3,
                 "total": 18,
+                "providerPending": 1,
+                "providerCompleted": 2,
+                "providerTotal": 3,
                 "message": "Background removal asset exported",
             }),
         )
@@ -2924,6 +2932,9 @@ mod tests {
         assert_eq!(snapshot["progress"]["stage"], "background-removal");
         assert_eq!(snapshot["progress"]["requiredCovered"], 3);
         assert_eq!(snapshot["progress"]["requiredTotal"], 18);
+        assert_eq!(snapshot["progress"]["providerPending"], 1);
+        assert_eq!(snapshot["progress"]["providerCompleted"], 2);
+        assert_eq!(snapshot["progress"]["providerTotal"], 3);
         assert_eq!(
             snapshot["progress"]["message"],
             "Background removal asset exported"

@@ -89,6 +89,25 @@ describe("hatch generation task contract", () => {
 		});
 	});
 
+	it("summarizes provider polling progress without provider payload details", () => {
+		const summary = summarizeHatchGenerationTask(
+			createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "generate",
+					completedSlots: 4,
+					totalSlots: 17,
+					providerCompleted: 1,
+					providerPending: 2,
+					providerTotal: 3,
+					message: "Waiting for provider generation",
+				},
+			}),
+		);
+
+		expect(summary.progressLabel).toBe("生成素材 provider 1/3");
+	});
+
 	it("parses only low-sensitivity reference metadata from native snapshots", () => {
 		const parsed = parseHatchGenerationTaskSnapshot({
 			format: "z-pet-hatch-task-snapshot",
@@ -109,6 +128,9 @@ describe("hatch generation task contract", () => {
 			progress: {
 				requiredCovered: 0,
 				requiredTotal: 17,
+				providerCompleted: 1,
+				providerPending: 0,
+				providerTotal: 1,
 				message: "Background removal asset exported",
 			},
 			retryActions: [],
@@ -136,6 +158,9 @@ describe("hatch generation task contract", () => {
 		expect(parsed.snapshot.progress?.message).toBe(
 			"Background removal asset exported",
 		);
+		expect(parsed.snapshot.progress?.providerCompleted).toBe(1);
+		expect(parsed.snapshot.progress?.providerPending).toBe(0);
+		expect(parsed.snapshot.progress?.providerTotal).toBe(1);
 		expect(JSON.stringify(parsed.snapshot)).not.toContain("reference/reference.png");
 	});
 

@@ -101,6 +101,9 @@ export interface HatchGenerationTaskProgress {
 	stage: HatchGenerationTaskStage;
 	completedSlots?: number;
 	totalSlots?: number;
+	providerPending?: number;
+	providerCompleted?: number;
+	providerTotal?: number;
 	message?: string;
 }
 
@@ -415,6 +418,15 @@ function createHatchGenerationProgressLabel(
 	}
 
 	if (
+		progress.stage === "generate" &&
+		typeof progress.providerCompleted === "number" &&
+		typeof progress.providerTotal === "number" &&
+		progress.providerTotal > 0
+	) {
+		return `${TASK_STAGE_LABEL[progress.stage]} provider ${clampProgressCount(progress.providerCompleted, progress.providerTotal)}/${progress.providerTotal}`;
+	}
+
+	if (
 		typeof progress.completedSlots === "number" &&
 		typeof progress.totalSlots === "number" &&
 		progress.totalSlots > 0
@@ -491,6 +503,15 @@ function parseToolTaskProgress(
 			: undefined,
 		totalSlots: isRecord(value)
 			? readNonNegativeNumber(value.requiredTotal)
+			: undefined,
+		providerPending: isRecord(value)
+			? readNonNegativeNumber(value.providerPending)
+			: undefined,
+		providerCompleted: isRecord(value)
+			? readNonNegativeNumber(value.providerCompleted)
+			: undefined,
+		providerTotal: isRecord(value)
+			? readNonNegativeNumber(value.providerTotal)
 			: undefined,
 		message: isRecord(value)
 			? normalizeOptionalHatchTaskText(readString(value.message))
