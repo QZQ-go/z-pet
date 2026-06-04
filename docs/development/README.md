@@ -25,6 +25,7 @@
 ## Active
 
 - [Unified Pet Presence Chat Roadmap](./2026-06-04-unified-pet-presence-chat-roadmap.md)（聊天打开时收束为同一只桌宠的 `chatDocked` Presence：主桌宠与聊天态桌宠不能同时作为两个完整实体稳定可见，聊天态桌宠需要复用右键菜单、触摸反馈和受控 runtime 入口）
+- [Chat Window Zero Rail Collapse Roadmap](./2026-06-04-chat-window-zero-rail-collapse-roadmap.md)（聊天历史栏收起时不再保留 96px 白色 rail；红绿灯旁的折叠 / 新建入口迁移为窗口级 titlebar toolbar，历史栏在收起态从视觉和布局上真正隐藏）
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Deferred / Post-MVP
