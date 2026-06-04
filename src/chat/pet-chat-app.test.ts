@@ -2202,9 +2202,10 @@ describe("pet-chat-app", () => {
 		});
 
 		const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage] .pet-stage");
+		const stageHost = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
 		const card = root.querySelector<HTMLElement>("[data-chat-companion-stage] .pet-card");
 
-		if (!stage || !card) {
+		if (!stage || !stageHost || !card) {
 			throw new Error("Expected chat companion stage to mount");
 		}
 
@@ -2220,7 +2221,7 @@ describe("pet-chat-app", () => {
 			toJSON: () => ({}),
 		});
 
-		card.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0, clientY: 10 }));
+		stageHost.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0, clientX: 60, clientY: 10 }));
 
 		await vi.waitFor(() => {
 			expect(stage.classList.contains("pet--feedback-head-pat")).toBe(true);

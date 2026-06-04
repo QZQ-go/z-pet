@@ -2256,14 +2256,20 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				return;
 			}
 
-			const card = event.target instanceof Element
-				? event.target.closest<HTMLElement>('.pet-card')
-				: null;
-			if (!card || !stage.contains(card)) {
+			const card = stage.querySelector<HTMLElement>('.pet-card');
+			if (!card) {
 				return;
 			}
 
-			dispatchCompanionTouch(event, card);
+			const cardRect = card.getBoundingClientRect();
+			const isInsideCard =
+				event.clientX >= cardRect.left &&
+				event.clientX <= cardRect.right &&
+				event.clientY >= cardRect.top &&
+				event.clientY <= cardRect.bottom;
+			if (isInsideCard) {
+				dispatchCompanionTouch(event, card);
+			}
 		});
 
 		stage?.addEventListener('contextmenu', (event) => {
