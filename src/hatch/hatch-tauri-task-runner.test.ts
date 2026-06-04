@@ -1,0 +1,121 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+	HATCH_TAURI_GET_STATUS_COMMAND,
+	assertLoadedHatchTaskStatus,
+	createTauriHatchGenerationTaskRunner,
+	loadHatchTaskStatus,
+	type HatchTauriTaskInvoker,
+} from "./hatch-tauri-task-runner";
+
+function createToolSnapshot(overrides: Record<string, unknown> = {}) {
+	return {
+		format: "z-pet-hatch-task-snapshot",
+		version: 1,
+		taskId: "hatch-abc123",
+		status: "needs-review",
+		phase: "package",
+		profileId: "single-image-suite",
+		petName: "Hatch 小Z",
+		progress: {
+			requiredCovered: 17,
+			requiredTotal: 17,
+			assetOk: 17,
+			assetTotal: 18,
+		},
+		retryActions: [],
+		artifact: {
+			kind: "zpet-package",
+			available: true,
+			hasPreview: true,
+		},
+		cleanup: {
+			canCleanIntermediates: true,
+			canDeleteTask: true,
+			retention: "delete-transient-artifacts",
+		},
+		...overrides,
+	};
+}
+
+describe("hatch tauri task runner", () => {
+	it("loads task status through the native status command and parses the app contract", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () => createToolSnapshot());
+
+		const result = await loadHatchTaskStatus({
+			invoke,
+			runDir: "/tmp/hatch-run",
+			packageOutput: "/tmp/hatch-run/output.zpet",
+		});
+
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_GET_STATUS_COMMAND, {
+			runDir: "/tmp/hatch-run",
+			packageOutput: "/tmp/hatch-run/output.zpet",
+		});
+		expect(result.status).toBe("loaded");
+		expect(assertLoadedHatchTaskStatus(result)).toMatchObject({
+			taskId: "hatch-abc123",
+			status: "needs-review",
+			request: {
+				petName: "Hatch 小Z",
+			},
+			progress: {
+				stage: "package",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+			packageResult: {
+				kind: "zpet-package",
+				packageId: "hatch-package",
+				hasPreview: true,
+			},
+		});
+	});
+
+	it("omits packageOutput when no package artifact is known yet", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "queued",
+				phase: "prepare",
+				artifact: {
+					kind: "zpet-package",
+					available: false,
+					hasPreview: false,
+				},
+			}),
+		);
+		const runner = createTauriHatchGenerationTaskRunner({ invoke });
+
+		const result = await runner.getTaskStatus({ runDir: "/tmp/hatch-run" });
+
+		expect(result.status).toBe("loaded");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_GET_STATUS_COMMAND, {
+			runDir: "/tmp/hatch-run",
+		});
+	});
+
+	it("returns a failed result when native returns an unsupported snapshot", async () => {
+		const result = await loadHatchTaskStatus({
+			invoke: async () => createToolSnapshot({ version: 2 }),
+			runDir: "/tmp/hatch-run",
+		});
+
+		expect(result).toEqual({
+			status: "failed",
+			reason: "version-unsupported",
+		});
+	});
+
+	it("returns a low-detail failure when the native command rejects", async () => {
+		const result = await loadHatchTaskStatus({
+			invoke: async () => {
+				throw new Error("Hatch task run directory must be absolute");
+			},
+			runDir: "relative-run",
+		});
+
+		expect(result).toEqual({
+			status: "failed",
+			reason: "native-command-failed",
+		});
+	});
+});

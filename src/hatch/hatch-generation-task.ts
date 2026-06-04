@@ -148,6 +148,10 @@ export interface HatchGenerationTaskStatusSummary {
 
 export interface HatchGenerationTaskRunner {
 	createTask(request: HatchGenerationTaskRequest): Promise<HatchGenerationTaskSnapshot>;
+	getTaskStatus(input: {
+		runDir: string;
+		packageOutput?: string;
+	}): Promise<HatchGenerationTaskRunnerResult>;
 	cancelTask(taskId: string): Promise<HatchGenerationTaskSnapshot>;
 	retryTask(
 		taskId: string,
@@ -156,6 +160,23 @@ export interface HatchGenerationTaskRunner {
 	cleanupTask(taskId: string): Promise<HatchGenerationTaskSnapshot>;
 }
 
+export type HatchGenerationTaskRunnerResult =
+	| {
+			status: "loaded";
+			snapshot: HatchGenerationTaskSnapshot;
+	  }
+	| {
+			status: "failed";
+			reason: "native-command-failed" | HatchGenerationTaskSnapshotParseFailureReason;
+	  };
+
+export type HatchGenerationTaskSnapshotParseFailureReason =
+	| "not-object"
+	| "format-unsupported"
+	| "version-unsupported"
+	| "status-unsupported"
+	| "profile-unsupported";
+
 export type HatchGenerationTaskSnapshotParseResult =
 	| {
 			status: "parsed";
@@ -163,12 +184,7 @@ export type HatchGenerationTaskSnapshotParseResult =
 	  }
 	| {
 			status: "invalid";
-			reason:
-				| "not-object"
-				| "format-unsupported"
-				| "version-unsupported"
-				| "status-unsupported"
-				| "profile-unsupported";
+			reason: HatchGenerationTaskSnapshotParseFailureReason;
 	  };
 
 const TASK_STATUS_TITLE: Record<HatchGenerationTaskStatus, string> = {
