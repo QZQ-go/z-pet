@@ -321,10 +321,19 @@ Manifest 应填充：
 - `tools/z-pet-tool` 已新增 `zpet-hatch status --json`，把 run folder、QA summary 和可选 package 产物汇总成低敏 `z-pet-hatch-task-snapshot` v1；
 - 主应用已新增 `src/hatch/hatch-generation-task.ts`，拥有 Hatch task snapshot / runner contract、required slot profile、失败原因、retry action、package result 和 cleanup policy 的解析与汇总边界；
 - App task contract 会保守拒绝未知 snapshot format / version / status / profile，并过滤未知 retry kind；renderer-facing snapshot 不包含 run folder 绝对路径、prompt 原文、provider raw payload、API key、账号密码或 package 文件路径；
-- Tauri 已新增低敏 `hatch_task_create` / `hatch_task_get_status` / `hatch_task_execute` / `hatch_task_retry` / `hatch_task_cleanup` adapter，主应用可创建 queued run manifest、读取 task snapshot、执行受限 QA / package 阶段、执行受限 retry 状态修复并清理可再生产物；这些命令都不启动 provider、不读取凭据，也不向 renderer 暴露 run dir 或 package output；
+- Tauri 已新增低敏 `hatch_task_create` / `hatch_task_get_status` / `hatch_task_execute` / `hatch_task_retry` / `hatch_task_cleanup` adapter，主应用可创建 queued run manifest、读取 task snapshot、执行受限 generate / QA / package 阶段、执行受限 retry 状态修复并清理可再生产物；这些命令不向 renderer 暴露 run dir、package output、provider 凭据或 provider raw payload；
 - `src/hatch/hatch-tauri-task-runner.ts` 已把 native create / status / execute / retry / cleanup adapter 接入 `HatchGenerationTaskRunner`，renderer 仍只消费已解析的 App contract；
 - App 仍不直接理解 prompt、抠图、QA 规则、provider 私有协议或 `tools/z-pet-tool` run folder；
-- Lab 已可创建 queued task 并通过 opaque `taskId` 刷新、retry、cleanup；native execute adapter 已先覆盖 QA / package 两个不接触 provider 的安全阶段；真实 provider 生图执行器、完整 sidecar / 本地服务 / 远程队列编排和完整生成过程 UI 尚未接入，后续应在执行方案明确后继续推进。
+- Lab 已可创建 queued task 并通过 opaque `taskId` 刷新、retry、cleanup；native execute adapter 已覆盖 generate / QA / package 三个阶段，但完整 sidecar / 本地服务 / 远程队列编排和完整生成过程 UI 尚未接入，后续应在执行方案明确后继续推进。
+
+2026-06-04 阶段进展：
+
+- `tools/z-pet-tool` 已新增 `zpet-hatch generate --run-dir /path/to/run --resume`，会读取 run folder 内的参考图、slot prompt 和 jobs manifest，通过现有 provider client 生成 raw PNG 并写回低敏 job 状态；
+- generate 阶段只把 job status、attempts、provider job / asset opaque id、raw 输出相对路径和 repair 建议写入 `jobs.json`，不写入账号密码、API token、prompt 原文、provider raw payload、参考图本机原路径或 run folder 绝对路径；
+- `zpet-hatch generate` 凭据来自命令参数或 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` 环境变量；HTTP provider 默认被拒绝，必须由 CLI `--allow-insecure-http` 或 native 宿主环境 `ZPET_HATCH_ALLOW_INSECURE_HTTP=1` 明确 opt-in；
+- `hatch_task_execute` 已允许通过 opaque `taskId` 执行 `generate` / `qa` / `package` 三个阶段；generate 默认调用可配置 `zpet-hatch` CLI，不允许 renderer 传入 run dir、package output、provider 凭据或 HTTP 降级开关；
+- native status 在 raw assets 完成后会把 task 推进到 `running` / `background-removal`，为后续接入抠图、归一化和 final asset 导出阶段预留明确状态；
+- App-created task 目前仍缺少参考图上传 / staging 和凭据配置入口，因此真实 generate 对这类任务仍会因为缺少 reference 或 provider 凭据而失败；Lab 也尚未暴露“一键执行 generate -> bgremove -> qa -> package”的完整流程。
 
 ### Phase 6：动画与 Atlas 探索
 
@@ -408,23 +417,28 @@ codex-style-atlas
 - `hatch_task_cleanup` 已落地受限临时文件清理，只移除可再生中间产物并返回 cleanup completed snapshot；
 - status / cleanup snapshot 已补充由 package 文件元数据派生的 `hatch-package-*` opaque artifact id，renderer-facing contract 不暴露 `.zpet` 本机路径；
 - `hatch_task_create` 已落地 App-owned prepare adapter：只在 App local data 下创建 queued run manifest / jobs manifest / prompt placeholder 并返回 snapshot，不启动 provider、不读取凭据、不执行 QA/package；status / cleanup 已支持用 opaque `taskId` 回到 native task root，renderer 不需要持有 run dir；
-- `hatch_task_execute` 已落地最小执行器适配：只允许通过 opaque `taskId` 执行 `qa` 或 `package`，默认调用可配置 `zpet-hatch` CLI，把 package 写入 App 私有 task 目录并继续只返回 snapshot；该命令不启动 provider、不读取凭据、不允许 renderer 传入 run dir 或 package output；
+- `tools/z-pet-tool` 已新增 `zpet-hatch generate` provider 执行器，能从 run folder 读取参考图 / prompts / jobs，生成 raw assets，并把 provider job / asset opaque id 和低敏失败原因写回 `jobs.json`；
+- `hatch_task_execute` 已落地最小执行器适配：只允许通过 opaque `taskId` 执行 `generate`、`qa` 或 `package`，默认调用可配置 `zpet-hatch` CLI，把 package 写入 App 私有 task 目录并继续只返回 snapshot；该命令不允许 renderer 传入 run dir、package output、provider 凭据或 HTTP 降级开关；
 - `hatch_task_retry` 已落地受限状态修复：`retry-slot` 重置目标 slot job 并清理 QA 输出，`rerun-qa` 清理 QA 输出，`repackage` 只清理 package preview；该命令不启动 provider、不读取凭据、不直接执行 QA/package；
 - `src/lab/app.ts` 已把“生成桌宠”从静态占位推进为可创建 queued task 的 Lab 表面：用户可填写名字、描述和画风，调用 `HatchGenerationTaskRunner.createTask`，并通过 task snapshot 展示状态、刷新、retry 和 cleanup；该表面仍不启动 provider、不接触 run dir，也不承诺真实生图已经执行；
-- Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应先明确 provider 生图执行器、CLI sidecar、本地服务或远程任务队列如何进入现有 execute / snapshot 边界。
+- Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应优先补 App 参考图上传 / staging、provider 凭据配置、背景移除 / final asset 导出阶段，再决定 CLI sidecar、本地服务或远程任务队列的完整编排形态。
 
 ## 当前建议
 
-Phase 1-4 的 CLI authoring package 闭环，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。
+Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry adapter 和受限 cleanup adapter 已经固定 App 生成任务创建 / 读取 / QA-package 执行 / 重试状态修复 / 清理边界；更稳的下一阶段是把 provider 生图执行器接到同一边界之后：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry adapter 和受限 cleanup adapter 已经固定 App 生成任务创建 / 读取 / generate-QA-package 执行 / 重试状态修复 / 清理边界；更稳的下一阶段是补齐 App task 输入与中间处理编排：
 
 ```text
-generate through sidecar / local service
+reference upload / staging + provider credential config
+  -> generate through existing hatch_task_execute boundary
+  -> background removal / normalize / final asset export stage
+  -> qa
+  -> package
   -> emits z-pet-hatch-task-snapshot v1
   -> maps retry action to slot / QA / package repair
   -> keeps returning opaque package artifact id to App
   -> keeps cleanup policy behind the existing hatch_task_cleanup boundary
 ```
 
-执行适配层稳定前，App 侧应继续只消费 `.zpet` / import-ready bundle 或 `z-pet-hatch-task-snapshot` v1；即使 native adapter 暂时需要 run dir 参数，renderer-facing result 和诊断也不得暴露 `tools/z-pet-tool` 内部脚本、run 目录结构或 provider 凭据。
+完整编排稳定前，App 侧应继续只消费 `.zpet` / import-ready bundle 或 `z-pet-hatch-task-snapshot` v1；renderer-facing result 和诊断不得暴露 `tools/z-pet-tool` 内部脚本、run 目录结构、provider 凭据、prompt 原文或 provider raw payload。
