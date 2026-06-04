@@ -1249,7 +1249,7 @@ fn write_prepared_hatch_run(
             })
             .collect::<Vec<_>>(),
         "provider": {
-            "id": "pending-sidecar",
+            "id": "app-native-cli",
         },
         "paths": {
             "prompts_dir": "prompts",
@@ -2388,8 +2388,11 @@ mod tests {
 
         let loaded = load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
             .expect("created run should be loadable");
+        let request =
+            read_required_run_json(&run_dir, "zpet_request.json").expect("request should read");
         assert_eq!(loaded["taskId"], task_id);
         assert_eq!(loaded["status"], "queued");
+        assert_eq!(request["provider"]["id"], "app-native-cli");
 
         let _ = fs::remove_dir_all(root);
     }

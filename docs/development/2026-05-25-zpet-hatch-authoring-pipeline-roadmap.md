@@ -460,26 +460,29 @@ codex-style-atlas
 - 已新增 `docs/product/Hatch一键生成桌宠产品说明.md`，把 Hatch 从“批量素材生产工具”收口为“从名字 / 描述 / 画风 / 参考图生成并安装为本地桌宠套组”的产品能力；
 - 已新增 `docs/design/hatch-generation-ui-design.md`，固定 Lab / 控制台内 Hatch 生成入口、低敏任务状态、取消 / 重试 / 清理和安装前 review 的界面边界；
 - `docs/product/INDEX.md` 与 `docs/design/INDEX.md` 已补充 Hatch 阅读入口，后续产品或 UI 变化应优先同步这些长期文档；
-- Phase 5 的完整一键生成任务体验已具备当前可用闭环，但长期运行形态仍需评估，后续应优先推进 sidecar 进程形态和任务体验稳定。
+- `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md` 已补充执行形态决策：当前继续使用 Tauri native 后台线程 + `zpet-hatch` CLI executor，不立即引入长期驻留 sidecar；后续 sidecar 只能替换 executor 位置，不能改变 renderer-facing snapshot / package review contract；
+- App-created run manifest 的 provider id 已从 `pending-sidecar` 收口为 `app-native-cli`，避免把当前执行形态误标为已接入 sidecar。
 
 ## 当前建议
 
 Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate / bgremove 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。Lab 也已经可以创建 queued task，通过既有 native execute boundary 顺序推进 `generate -> bgremove -> qa -> package`，并把 `needs-review` package result 打开为安装前 review，用户确认后复用现有 `.zpet` importer 安装为本机套组。Generate 阶段已经能从本机凭据文件的 Hatch 专用 refs 获取账号密码并只注入子进程 env，Lab 也能保存 / 清除这组 Hatch provider 凭据。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/start-pipeline/retry/open-package/cancel adapter、受限 cleanup adapter、native Hatch credential bridge、Lab 凭据配置、Lab 阶段编排、Lab review-to-import、后台粗粒度 polling、CLI cooperative cancellation、native 子进程 best-effort kill、低敏 progress marker、provider polling 计数以及产品 / 设计文档回填已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 安装确认 / 取消请求 / 清理边界；更稳的下一阶段是评估 sidecar 进程形态：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/start-pipeline/retry/open-package/cancel adapter、受限 cleanup adapter、native Hatch credential bridge、Lab 凭据配置、Lab 阶段编排、Lab review-to-import、后台粗粒度 polling、CLI cooperative cancellation、native 子进程 best-effort kill、低敏 progress marker、provider polling 计数、产品 / 设计文档回填以及执行形态决策已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 安装确认 / 取消请求 / 清理边界。
+
+当前不建议立即新增长期驻留 sidecar 服务。现有 native 后台线程 + CLI executor 已覆盖当前 Lab 体验需要，下一阶段更适合在这条边界上继续打磨任务体验：
 
 ```text
-background task execution shape (coarse polling done)
+background task execution shape (native + CLI executor)
   -> generate through existing hatch_task_execute boundary
   -> bgremove through existing hatch_task_execute boundary
   -> qa
   -> package
   -> emits z-pet-hatch-task-snapshot v1
   -> shows needs-review package result in Lab
-  -> opens existing package review / import flow (done for current synchronous Lab action)
+  -> opens existing package review / import flow
   -> maps retry action to slot / QA / package repair
   -> keeps returning opaque package artifact id to App
   -> keeps cleanup policy behind the existing hatch_task_cleanup boundary
 ```
 
-sidecar 形态稳定前，App 侧应继续只消费 `.zpet` / import-ready bundle 或 `z-pet-hatch-task-snapshot` v1；renderer-facing result 和诊断不得暴露 `tools/z-pet-tool` 内部脚本、run 目录结构、provider 凭据、prompt 原文或 provider raw payload。
+如果后续确实要引入 sidecar，它应放在 `HatchTaskExecutor` / native command 后面，只替换 executor 的执行位置；App 侧仍只消费 `.zpet` / import-ready bundle 或 `z-pet-hatch-task-snapshot` v1。Renderer-facing result 和诊断不得暴露 `tools/z-pet-tool` 内部脚本、run 目录结构、provider 凭据、prompt 原文或 provider raw payload。

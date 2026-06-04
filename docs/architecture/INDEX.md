@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-06-03
-> 更新触发：`zpet-hatch` CLI authoring pipeline 落地，补充生成到 `.zpet` 的工具链边界
+> 最后更新：2026-06-04
+> 更新触发：Hatch 执行形态评估，明确 native 后台线程 + CLI executor 与后续 sidecar 替换边界
 
 ## 目录职责
 
@@ -186,9 +186,10 @@
 
 #### [assets/zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md)
 
-回答“从用户概念到可导入 `.zpet` 的 CLI authoring pipeline 当前落在哪里、产出什么、又不应污染哪些主应用边界”。
+回答“从用户概念到可导入 `.zpet` 的 authoring pipeline 当前落在哪里、产出什么、由谁执行，又不应污染哪些主应用边界”。
 
-- 聚焦 `tools/z-pet-tool` 中 `zpet-hatch prepare` / `qa` / `package` 的 run folder、slot profile、QA report 与 package builder 边界
+- 聚焦 `tools/z-pet-tool` 中 `zpet-hatch prepare` / `generate` / `bgremove` / `qa` / `package` 的 run folder、slot profile、QA report 与 package builder 边界
+- 明确当前 App 内生成入口使用 Tauri native 后台线程 + CLI executor，后续 sidecar 只能替换 executor 位置，不能改变 renderer-facing snapshot / package review contract
 - 明确主应用 runtime 不读取 hatch run folder，也不直接依赖 `tools/z-pet-tool`；主应用只通过既有 `.zpet` 导入链路消费结果
 
 ### `state/`：配置、套组/profile 与控制面
