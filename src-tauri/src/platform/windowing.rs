@@ -69,6 +69,7 @@ pub(crate) enum ShellPresenceAction {
     ShowPet,
     HidePet,
     OpenChat,
+    CloseChat,
     OpenConsole,
     OpenAiSettings,
     Quit,
@@ -172,6 +173,12 @@ pub(crate) fn init_visibility_state<R: Runtime>(manager: &impl Manager<R>) {
     manager.manage(PetVisibilityState::default());
 }
 
+pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
+    if window.label() == PET_CHAT_WINDOW_LABEL && matches!(event, WindowEvent::Destroyed) {
+        refresh_shell_presence_menu(window.app_handle());
+    }
+}
+
 pub(crate) fn set_pet_visibility_reason<R: Runtime>(
     manager: &impl Manager<R>,
     reason: PetVisibilityReason,
@@ -186,6 +193,10 @@ pub(crate) fn get_pet_visibility_reason<R: Runtime>(
     manager.state::<PetVisibilityState>().get_reason()
 }
 
+pub(crate) fn is_pet_chat_window_open<R: Runtime>(manager: &impl Manager<R>) -> bool {
+    manager.get_webview_window(PET_CHAT_WINDOW_LABEL).is_some()
+}
+
 pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
     manager: &impl Manager<R>,
     action: ShellPresenceAction,
@@ -194,6 +205,7 @@ pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
         ShellPresenceAction::ShowPet => show_main_pet_window(manager),
         ShellPresenceAction::HidePet => hide_main_pet_window(manager),
         ShellPresenceAction::OpenChat => open_or_focus_tool_window(manager, ToolWindowKind::Chat),
+        ShellPresenceAction::CloseChat => close_chat_window(manager),
         ShellPresenceAction::OpenConsole => {
             open_or_focus_tool_window(manager, ToolWindowKind::Console { section: None })
         }
@@ -208,6 +220,16 @@ pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
             Ok(())
         }
     }
+}
+
+pub(crate) fn close_chat_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
+    let Some(window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) else {
+        refresh_shell_presence_menu(manager);
+        return Ok(());
+    };
+
+    window.close().map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
@@ -281,7 +303,9 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
                 .map_err(|error| error.to_string())?;
         }
         window.show().map_err(|error| error.to_string())?;
-        return window.set_focus().map_err(|error| error.to_string());
+        window.set_focus().map_err(|error| error.to_string())?;
+        refresh_shell_presence_menu(manager);
+        return Ok(());
     }
 
     let handoff_listener_ids = config
@@ -303,6 +327,7 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
     {
         register_native_chat_window_destroyed_recovery(manager, handoff_id, &window, listener_ids);
     }
+    refresh_shell_presence_menu(manager);
     Ok(())
 }
 
@@ -533,6 +558,7 @@ fn register_native_chat_window_destroyed_recovery<R: Runtime>(
         if !matches!(event, WindowEvent::Destroyed) {
             return;
         }
+        refresh_shell_presence_menu(&handle);
 
         let ids = listener_ids
             .lock()

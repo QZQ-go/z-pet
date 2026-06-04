@@ -5,9 +5,7 @@ use crate::platform::windowing::{
 };
 
 #[tauri::command]
-pub(crate) fn read_pet_visibility_reason(
-    app_handle: tauri::AppHandle,
-) -> PetVisibilityReason {
+pub(crate) fn read_pet_visibility_reason(app_handle: tauri::AppHandle) -> PetVisibilityReason {
     get_pet_visibility_reason(&app_handle)
 }
 
@@ -32,4 +30,10 @@ pub(crate) fn clear_pet_chat_handoff_visibility_reason(app_handle: tauri::AppHan
 #[tauri::command]
 pub(crate) fn show_main_pet_from_presence(app_handle: tauri::AppHandle) -> Result<(), String> {
     show_main_pet_window(&app_handle)
+}
+
+#[tauri::command]
+pub(crate) fn refresh_system_presence_menu(app_handle: tauri::AppHandle) -> Result<(), String> {
+    crate::platform::tray::refresh_system_presence_tray_menu(&app_handle)
+        .map_err(|error| error.to_string())
 }

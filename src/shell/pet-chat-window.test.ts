@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   getByLabelMock,
+  invokeMock,
   showMock,
   setFocusMock,
   webviewWindowConstructorMock,
@@ -13,6 +14,7 @@ const {
   createHandoffIdMock,
 } = vi.hoisted(() => ({
   getByLabelMock: vi.fn(),
+  invokeMock: vi.fn(async () => undefined),
   showMock: vi.fn(async () => undefined),
   setFocusMock: vi.fn(async () => undefined),
   webviewWindowConstructorMock: vi.fn(),
@@ -23,6 +25,10 @@ const {
     state: "handoffPending" as const,
   })),
   createHandoffIdMock: vi.fn(() => "handoff-1"),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: invokeMock,
 }));
 
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
@@ -82,6 +88,7 @@ describe('pet-chat-window', () => {
       handoffId: "handoff-1",
       chatWindow: existingWindow,
     });
+    expect(invokeMock).toHaveBeenCalledWith("refresh_system_presence_menu");
     expect(
       webviewWindowConstructorMock.mock.calls.some(
         ([label]) => label === PET_CHAT_WINDOW_LABEL,
@@ -129,6 +136,7 @@ describe('pet-chat-window', () => {
       handoffId: "handoff-1",
       chatWindow: webviewWindowInstances[0],
     });
+    expect(invokeMock).toHaveBeenCalledWith("refresh_system_presence_menu");
   });
 
   it('keeps the chat window compact on smaller screens', async () => {
@@ -183,6 +191,7 @@ describe('pet-chat-window', () => {
       'noopener,noreferrer',
     );
     expect(beginHandoffMock).not.toHaveBeenCalled();
+    expect(invokeMock).not.toHaveBeenCalledWith("refresh_system_presence_menu");
   });
 
   it('records tauri window creation errors with a low-sensitivity payload', async () => {

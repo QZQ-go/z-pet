@@ -2,7 +2,8 @@ mod commands;
 mod platform;
 
 use commands::{
-    ai, app_data_assets, chat_database, diagnostics, gallery_import, presence, suite_package, window,
+    ai, app_data_assets, chat_database, diagnostics, gallery_import, presence, suite_package,
+    window,
 };
 use tauri::{Manager, Url};
 
@@ -26,6 +27,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .on_window_event(|window, event| {
+            platform::windowing::handle_window_event(window, event);
+        })
         .setup(|app| {
             platform::windowing::init_visibility_state(app);
             if let Err(error) = platform::tray::setup_system_presence_tray_for_app(app) {
@@ -73,6 +77,7 @@ pub fn run() {
             presence::mark_pet_hidden_by_chat_handoff,
             presence::clear_pet_chat_handoff_visibility_reason,
             presence::show_main_pet_from_presence,
+            presence::refresh_system_presence_menu,
             gallery_import::reimport_gallery_items,
             gallery_import::reimport_ganyu_gallery_items,
             gallery_import::reimport_firefly_gallery_items,

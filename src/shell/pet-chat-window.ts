@@ -1,4 +1,5 @@
 import { LogicalPosition } from '@tauri-apps/api/dpi';
+import { invoke } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import {
@@ -97,6 +98,24 @@ async function beginCompanionStageHandoff(
 	});
 }
 
+async function refreshSystemPresenceMenu(): Promise<void> {
+	try {
+		await invoke("refresh_system_presence_menu");
+	} catch (error) {
+		recordRendererDiagnostic({
+			surface: "main",
+			category: "system-presence-menu-refresh",
+			severity: "warn",
+			message: "failed to refresh system presence menu",
+			error,
+			payload: {
+				label: PET_CHAT_WINDOW_LABEL,
+				view: "chat",
+			},
+		});
+	}
+}
+
 export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}): Promise<void> {
 	const handoffOptions: Required<OpenPetChatWindowOptions> = {
 		handoffController: options.handoffController ?? defaultPetChatHandoffController,
@@ -111,6 +130,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
       await existingWindow.show();
       await existingWindow.setFocus();
       await beginCompanionStageHandoff(existingWindow, handoffId, handoffOptions);
+      await refreshSystemPresenceMenu();
       return;
     }
 
@@ -148,6 +168,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
       });
     });
     await beginCompanionStageHandoff(chatWindow, handoffId, handoffOptions);
+    await refreshSystemPresenceMenu();
   } catch (error) {
     recordRendererDiagnostic({
       surface: 'main',
