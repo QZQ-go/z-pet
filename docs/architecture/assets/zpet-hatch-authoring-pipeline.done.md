@@ -43,6 +43,7 @@ prepare run
 - `src-tauri/src/commands/hatch_tasks.rs`
 - `src/console/suite-package-actions.ts`
 - `src/console/suite-panel.ts`
+- `src/lab/app.ts`
 
 ## Run Folder
 
@@ -248,9 +249,9 @@ open .zpet
 
 安装前 review 只展示包内 `thumbnails/preview.webp` 派生出的临时 object URL 和低敏 summary。取消、确认安装或面板卸载时会释放 object URL；preview 不会安装进 asset store，也不会写入 runtime-facing suite refs。没有 preview 的旧包仍可展示 suite 名称、素材数量和图库项数量，并由用户确认后继续安装。
 
-后续如果继续接入控制台“生成桌宠”任务入口，应通过稳定任务接口、sidecar、本地服务或导入 `.zpet` 包来消费结果。App 层不应直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议。
+当前 Lab 的“生成桌宠”表面已可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、retry 或 cleanup。它仍不直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议；真实执行器接入前，Lab 只呈现本地任务草稿和受限状态操作，不承诺已经完成生图。
 
-当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract、只读 `hatch_task_get_status` native adapter 和受限 `hatch_task_cleanup` native adapter。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result 和 cleanup policy；真实 create / retry 执行命令、sidecar / 本地服务 / 远程队列尚未接入。
+当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract、native create/status/retry/cleanup adapter 和 Lab 任务表面。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result 和 cleanup policy；sidecar / 本地服务 / 远程队列执行器尚未接入。
 
 ## 验证
 
@@ -258,6 +259,7 @@ open .zpet
 
 - `uv run pytest`，覆盖 `tools/z-pet-tool` 全量测试。
 - `npx vitest run src/hatch/hatch-generation-task.test.ts src/console/suite-panel.test.ts`，覆盖 Hatch task snapshot parser / summary / retry / cleanup contract，以及控制台 Hatch 安装入口继续使用同一 required slot profile。
+- `npx vitest run src/lab/app.test.ts src/hatch/hatch-generation-task.test.ts src/hatch/hatch-tauri-task-runner.test.ts`，覆盖 Lab 生成任务创建、刷新、retry、cleanup 的 runner 接线，以及不向 renderer 暴露 run dir 的 taskId 操作边界。
 - `cargo test`，覆盖 native `hatch_task_get_status` 对 packaged / failed run 的 snapshot 输出、`hatch_task_cleanup` 的白名单清理、symlink 拒绝和低敏失败诊断。
 - `npx vitest run src/hatch/hatch-generation-task.test.ts src/hatch/hatch-tauri-task-runner.test.ts`，覆盖 renderer runner 对 native status / cleanup adapter 的命令参数、解析失败和 native 失败收敛。
 - `npx vitest run src/suite/pet-suite-package-manifest.test.ts src/suite/pet-suite-package-bundle.test.ts src/suite/pet-suite-package-archive.test.ts`，覆盖主应用 `.zpet` manifest / bundle / archive 契约。
@@ -270,8 +272,8 @@ open .zpet
 
 当前边界不包含：
 
-- App 内真实生成任务编排或进度 UI；
-- App 内生成任务 create / retry 执行；
+- App 内真实生成任务执行器编排或完整进度 UI；
+- App 内启动 provider、执行 QA / package 或直接消费工具链 run folder；
 - runtime 直接调用生图 API；
 - 动画 spritesheet / atlas；
 - 多帧动作系统；
