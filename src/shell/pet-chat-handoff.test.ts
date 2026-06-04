@@ -51,6 +51,21 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
 	},
 }));
 
+vi.mock("@tauri-apps/api/dpi", () => ({
+	LogicalPosition: class LogicalPosition {
+		constructor(
+			public x: number,
+			public y: number,
+		) {}
+	},
+	LogicalSize: class LogicalSize {
+		constructor(
+			public width: number,
+			public height: number,
+		) {}
+	},
+}));
+
 vi.mock("@tauri-apps/api/event", () => ({
 	emit: tauriEmitMock,
 	listen: tauriListenMock,
@@ -307,6 +322,81 @@ describe("pet-chat-handoff", () => {
 		expect(mainWindow.hide).toHaveBeenCalledOnce();
 		expect(mainWindow.show).toHaveBeenCalledOnce();
 		expect(controller.getState()).toBe("desktop");
+	});
+
+	it("restores the main frame captured before chat docking", async () => {
+		const mainWindow = {
+			hide: vi.fn(async () => undefined),
+			show: vi.fn(async () => undefined),
+			isVisible: vi.fn(async () => true),
+			outerPosition: vi.fn(async () => ({ x: 200, y: 320 })),
+			outerSize: vi.fn(async () => ({ width: 720, height: 960 })),
+			scaleFactor: vi.fn(async () => 2),
+			setPosition: vi.fn(async () => undefined),
+			setSize: vi.fn(async () => undefined),
+		};
+		const harness = createListenerHarness();
+		const timers = createTimerHarness();
+		const controller = createPetChatHandoffController({
+			getMainWindow: async () => mainWindow,
+			listen: harness.listen,
+			emit: harness.emit,
+			setTimer: timers.setTimer,
+			clearTimer: timers.clearTimer,
+		});
+
+		await controller.beginHandoff({ handoffId: "handoff-1" });
+		harness.dispatch(PET_CHAT_COMPANION_STAGE_READY_EVENT, {
+			handoffId: "handoff-1",
+			stage: "companion",
+			supports: ["idle", "thinking"],
+		});
+		await flushPromises();
+		harness.dispatch(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, {
+			handoffId: "handoff-1",
+			reason: "user-closed-chat",
+		});
+		await flushPromises();
+
+		expect(mainWindow.setSize).toHaveBeenCalledWith(expect.objectContaining({
+			width: 360,
+			height: 480,
+		}));
+		expect(mainWindow.setPosition).toHaveBeenCalledWith(expect.objectContaining({
+			x: 100,
+			y: 160,
+		}));
+		expect(mainWindow.show).toHaveBeenCalledOnce();
+	});
+
+	it("still restores main visibility when frame snapshot is unavailable", async () => {
+		const mainWindow = {
+			hide: vi.fn(async () => undefined),
+			show: vi.fn(async () => undefined),
+			isVisible: vi.fn(async () => true),
+		};
+		const harness = createListenerHarness();
+		const timers = createTimerHarness();
+		const controller = createPetChatHandoffController({
+			getMainWindow: async () => mainWindow,
+			listen: harness.listen,
+			emit: harness.emit,
+			setTimer: timers.setTimer,
+			clearTimer: timers.clearTimer,
+		});
+
+		await controller.beginHandoff({ handoffId: "handoff-1" });
+		harness.dispatch(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, {
+			handoffId: "handoff-1",
+			reason: "stage-failed",
+		});
+		await flushPromises();
+
+		expect(mainWindow.show).toHaveBeenCalledOnce();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
+			category: "chat-companion-handoff-frame-snapshot-unavailable",
+			severity: "warn",
+		}));
 	});
 
 	it("restores main after the chat window is destroyed", async () => {
