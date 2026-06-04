@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	HATCH_TAURI_CLEANUP_COMMAND,
 	HATCH_TAURI_CREATE_COMMAND,
+	HATCH_TAURI_EXECUTE_COMMAND,
 	HATCH_TAURI_GET_STATUS_COMMAND,
 	HATCH_TAURI_RETRY_COMMAND,
 	assertLoadedHatchTaskStatus,
 	cleanupHatchTask,
 	createHatchTask,
 	createTauriHatchGenerationTaskRunner,
+	executeHatchTask,
 	loadHatchTaskStatus,
 	retryHatchTask,
 	type HatchTauriTaskInvoker,
@@ -105,6 +107,72 @@ describe("hatch tauri task runner", () => {
 				profileId: "single-image-suite",
 				petName: "Hatch 小Z",
 			},
+		});
+	});
+
+	it("executes a hatch task stage through the native execute command", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "running",
+				phase: "package",
+				artifact: {
+					kind: "zpet-package",
+					available: false,
+					hasPreview: false,
+				},
+			}),
+		);
+
+		const result = await executeHatchTask({
+			invoke,
+			taskId: "hatch-abc123",
+			stage: "qa",
+		});
+
+		expect(result.status).toBe("loaded");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_EXECUTE_COMMAND, {
+			taskId: "hatch-abc123",
+			stage: "qa",
+		});
+		expect(assertLoadedHatchTaskStatus(result)).toMatchObject({
+			taskId: "hatch-abc123",
+			status: "running",
+			progress: {
+				stage: "package",
+			},
+		});
+	});
+
+	it("wires executeTask on the tauri runner", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "needs-review",
+				phase: "package",
+			}),
+		);
+		const runner = createTauriHatchGenerationTaskRunner({ invoke });
+
+		const result = await runner.executeTask("hatch-abc123", { stage: "package" });
+
+		expect(result.status).toBe("loaded");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_EXECUTE_COMMAND, {
+			taskId: "hatch-abc123",
+			stage: "package",
+		});
+	});
+
+	it("returns a low-detail failure when native execute rejects", async () => {
+		const result = await executeHatchTask({
+			invoke: async () => {
+				throw new Error("tool stderr /Users/qzq/private/run");
+			},
+			taskId: "hatch-abc123",
+			stage: "package",
+		});
+
+		expect(result).toEqual({
+			status: "failed",
+			reason: "native-command-failed",
 		});
 	});
 

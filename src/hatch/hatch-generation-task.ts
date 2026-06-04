@@ -70,6 +70,7 @@ export type HatchGenerationTaskAction =
 	| "cleanup";
 
 export type HatchGenerationRetryKind = "retry-slot" | "rerun-qa" | "repackage";
+export type HatchGenerationTaskExecutionStage = "qa" | "package";
 
 export interface HatchGenerationReferenceSummary {
 	kind: "image";
@@ -148,6 +149,10 @@ export interface HatchGenerationTaskStatusSummary {
 
 export interface HatchGenerationTaskRunner {
 	createTask(request: HatchGenerationTaskRequest): Promise<HatchGenerationTaskSnapshot>;
+	executeTask(
+		taskId: string,
+		options: { stage: HatchGenerationTaskExecutionStage },
+	): Promise<HatchGenerationTaskRunnerResult>;
 	getTaskStatus(input: {
 		runDir?: string;
 		taskId?: string;

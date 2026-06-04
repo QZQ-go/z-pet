@@ -3,11 +3,13 @@ import {
 	parseHatchGenerationTaskSnapshot,
 	type HatchGenerationTaskRunner,
 	type HatchGenerationTaskRunnerResult,
+	type HatchGenerationTaskExecutionStage,
 	type HatchGenerationTaskRequest,
 	type HatchGenerationTaskSnapshot,
 } from "./hatch-generation-task";
 
 export const HATCH_TAURI_CREATE_COMMAND = "hatch_task_create";
+export const HATCH_TAURI_EXECUTE_COMMAND = "hatch_task_execute";
 export const HATCH_TAURI_GET_STATUS_COMMAND = "hatch_task_get_status";
 export const HATCH_TAURI_CLEANUP_COMMAND = "hatch_task_cleanup";
 export const HATCH_TAURI_RETRY_COMMAND = "hatch_task_retry";
@@ -31,6 +33,13 @@ export function createTauriHatchGenerationTaskRunner(
 			return createHatchTask({
 				invoke,
 				request,
+			});
+		},
+		async executeTask(taskId, options) {
+			return executeHatchTask({
+				invoke,
+				taskId,
+				stage: options.stage,
 			});
 		},
 		async getTaskStatus(statusInput) {
@@ -60,6 +69,37 @@ export function createTauriHatchGenerationTaskRunner(
 			});
 		},
 	};
+}
+
+export async function executeHatchTask({
+	invoke,
+	taskId,
+	stage,
+}: {
+	invoke: HatchTauriTaskInvoker;
+	taskId: string;
+	stage: HatchGenerationTaskExecutionStage;
+}): Promise<HatchGenerationTaskRunnerResult> {
+	try {
+		const result = await invoke(HATCH_TAURI_EXECUTE_COMMAND, { taskId, stage });
+		const parsed = parseHatchGenerationTaskSnapshot(result);
+		if (parsed.status === "invalid") {
+			return {
+				status: "failed",
+				reason: parsed.reason,
+			};
+		}
+
+		return {
+			status: "loaded",
+			snapshot: parsed.snapshot,
+		};
+	} catch {
+		return {
+			status: "failed",
+			reason: "native-command-failed",
+		};
+	}
 }
 
 export async function retryHatchTask({

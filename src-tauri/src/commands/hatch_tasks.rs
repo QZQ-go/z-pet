@@ -3,6 +3,7 @@ use std::{
     fs,
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
+    process::Command,
     time::{Instant, UNIX_EPOCH},
 };
 
@@ -15,6 +16,8 @@ const TASK_SNAPSHOT_FORMAT: &str = "z-pet-hatch-task-snapshot";
 const TASK_SNAPSHOT_VERSION: u8 = 1;
 const DEFAULT_PROFILE_ID: &str = "single-image-suite";
 const HATCH_TASK_ROOT_DIRECTORY: &str = "hatch-tasks";
+const HATCH_TASK_PACKAGE_FILE_NAME: &str = "package.zpet";
+const DEFAULT_HATCH_EXECUTOR_COMMAND: &str = "zpet-hatch";
 const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
 const CLEANUP_TRANSIENT_DIRECTORIES: &[&str] = &["raw", "transparent"];
 const CLEANUP_TRANSIENT_FILES: &[&str] = &["qa/package-preview.webp"];
@@ -79,6 +82,13 @@ pub(crate) fn hatch_task_get_status(
 ) -> Result<Value, String> {
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
+        if let Some(task_id) = task_id.as_deref().filter(|_| run_dir.is_none()) {
+            if package_output.is_none() {
+                let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, task_id)?;
+                return get_hatch_task_status_from_resolved_task_dir(&task_dir);
+            }
+        }
+
         let run_dir =
             resolve_hatch_status_run_dir(&app_handle, run_dir.as_deref(), task_id.as_deref())?;
         get_hatch_task_status_from_resolved_run(&run_dir, package_output.as_deref())
@@ -86,6 +96,26 @@ pub(crate) fn hatch_task_get_status(
 
     if let Err(error) = &result {
         record_hatch_task_command_diagnostic("hatch_task_get_status", started_at, error);
+    }
+
+    result
+}
+
+#[tauri::command]
+pub(crate) fn hatch_task_execute(
+    app_handle: tauri::AppHandle,
+    task_id: String,
+    stage: String,
+) -> Result<Value, String> {
+    let started_at = Instant::now();
+    let result: Result<Value, String> = (|| {
+        let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
+        let executor = CommandHatchTaskExecutor::default();
+        execute_hatch_task_from_resolved_task_dir(&task_dir, &stage, &executor)
+    })();
+
+    if let Err(error) = &result {
+        record_hatch_task_command_diagnostic("hatch_task_execute", started_at, error);
     }
 
     result
@@ -146,6 +176,59 @@ enum CleanupSnapshotState {
     Completed,
 }
 
+trait HatchTaskExecutor {
+    fn run_qa(&self, run_dir: &Path) -> Result<(), String>;
+    fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String>;
+}
+
+struct CommandHatchTaskExecutor {
+    command: String,
+}
+
+impl Default for CommandHatchTaskExecutor {
+    fn default() -> Self {
+        Self {
+            command: std::env::var("ZPET_HATCH_COMMAND")
+                .ok()
+                .filter(|command| !command.trim().is_empty())
+                .unwrap_or_else(|| DEFAULT_HATCH_EXECUTOR_COMMAND.to_string()),
+        }
+    }
+}
+
+impl HatchTaskExecutor for CommandHatchTaskExecutor {
+    fn run_qa(&self, run_dir: &Path) -> Result<(), String> {
+        let status = Command::new(&self.command)
+            .arg("qa")
+            .arg("--run-dir")
+            .arg(run_dir)
+            .status()
+            .map_err(|_| "Hatch task executor could not be started".to_string())?;
+        if !status.success() {
+            return Err("Hatch task executor failed".to_string());
+        }
+
+        Ok(())
+    }
+
+    fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String> {
+        let status = Command::new(&self.command)
+            .arg("package")
+            .arg("--run-dir")
+            .arg(run_dir)
+            .arg("--output")
+            .arg(package_output)
+            .arg("--overwrite")
+            .status()
+            .map_err(|_| "Hatch task executor could not be started".to_string())?;
+        if !status.success() {
+            return Err("Hatch task executor failed".to_string());
+        }
+
+        Ok(())
+    }
+}
+
 fn create_hatch_task_in_root(root: &Path, request: &Value) -> Result<Value, String> {
     let create_request = read_hatch_create_request(request)?;
     fs::create_dir_all(root).map_err(|_| "Hatch task root could not be created".to_string())?;
@@ -172,6 +255,53 @@ fn create_hatch_task_in_root(root: &Path, request: &Value) -> Result<Value, Stri
     Err("Hatch task id could not be allocated".to_string())
 }
 
+fn execute_hatch_task_from_resolved_task_dir(
+    task_dir: &Path,
+    stage: &str,
+    executor: &dyn HatchTaskExecutor,
+) -> Result<Value, String> {
+    let task_dir = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    reject_symlink_path(&task_dir, "Hatch task directory must not be a symlink")?;
+    let run_dir = resolve_hatch_run_dir(
+        task_dir
+            .join("run")
+            .to_str()
+            .ok_or_else(|| "Invalid hatch task run directory".to_string())?,
+    )?;
+    if !run_dir.starts_with(&task_dir) {
+        return Err("Hatch task run directory escaped the task directory".to_string());
+    }
+    let package_output = resolve_hatch_task_package_output(&task_dir)?;
+
+    match stage {
+        "qa" => {
+            executor.run_qa(&run_dir)?;
+            load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
+        }
+        "package" => match executor.run_package(&run_dir, &package_output) {
+            Ok(()) => load_task_snapshot_from_run(
+                &run_dir,
+                Some(&package_output),
+                CleanupSnapshotState::NotStarted,
+            ),
+            Err(error) => {
+                match load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
+                {
+                    Ok(snapshot)
+                        if snapshot.get("status").and_then(Value::as_str) == Some("failed") =>
+                    {
+                        Ok(snapshot)
+                    }
+                    _ => Err(error),
+                }
+            }
+        },
+        _ => Err("Unsupported hatch task execution stage".to_string()),
+    }
+}
+
 fn get_hatch_task_status_from_resolved_run(
     run_dir: &Path,
     package_output: Option<&str>,
@@ -179,6 +309,33 @@ fn get_hatch_task_status_from_resolved_run(
     let package_output = resolve_hatch_package_output(package_output)?;
     load_task_snapshot_from_run(
         run_dir,
+        package_output.as_deref(),
+        CleanupSnapshotState::NotStarted,
+    )
+}
+
+fn get_hatch_task_status_from_resolved_task_dir(task_dir: &Path) -> Result<Value, String> {
+    let task_dir = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    let run_dir = resolve_hatch_run_dir(
+        task_dir
+            .join("run")
+            .to_str()
+            .ok_or_else(|| "Invalid hatch task run directory".to_string())?,
+    )?;
+    if !run_dir.starts_with(&task_dir) {
+        return Err("Hatch task run directory escaped the task directory".to_string());
+    }
+    let package_output = resolve_hatch_task_package_output(&task_dir)?;
+    let package_output = if package_output.exists() {
+        Some(package_output)
+    } else {
+        None
+    };
+
+    load_task_snapshot_from_run(
+        &run_dir,
         package_output.as_deref(),
         CleanupSnapshotState::NotStarted,
     )
@@ -1041,6 +1198,39 @@ fn resolve_hatch_status_run_dir(
     }
 }
 
+fn resolve_hatch_task_dir_for_task_id(
+    app_handle: &tauri::AppHandle,
+    task_id: &str,
+) -> Result<PathBuf, String> {
+    if !is_safe_hatch_task_id(task_id) {
+        return Err("Invalid hatch task id".to_string());
+    }
+
+    let root = hatch_task_root(app_handle)?;
+    let task_dir = root.join(task_id);
+    let metadata = task_dir
+        .symlink_metadata()
+        .map_err(|_| "Hatch task directory was not found".to_string())?;
+    if metadata.file_type().is_symlink() {
+        return Err("Hatch task directory must not be a symlink".to_string());
+    }
+    if !metadata.is_dir() {
+        return Err("Hatch task path must be a directory".to_string());
+    }
+
+    let canonical_root = root
+        .canonicalize()
+        .map_err(|_| "Hatch task root could not be resolved".to_string())?;
+    let canonical_task_dir = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    if !canonical_task_dir.starts_with(&canonical_root) {
+        return Err("Hatch task directory escaped the task root".to_string());
+    }
+
+    Ok(canonical_task_dir)
+}
+
 fn resolve_hatch_run_dir_for_task_id(
     app_handle: &tauri::AppHandle,
     task_id: &str,
@@ -1056,6 +1246,29 @@ fn resolve_hatch_run_dir_for_task_id(
             .to_str()
             .ok_or_else(|| "Invalid hatch task run directory".to_string())?,
     )
+}
+
+fn resolve_hatch_task_package_output(task_dir: &Path) -> Result<PathBuf, String> {
+    let package_path = task_dir.join(HATCH_TASK_PACKAGE_FILE_NAME);
+    let canonical_parent = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    if let Ok(metadata) = package_path.symlink_metadata() {
+        if metadata.file_type().is_symlink() {
+            return Err("Hatch task package output must not be a symlink".to_string());
+        }
+        if !metadata.is_file() {
+            return Err("Hatch task package output must be a file".to_string());
+        }
+        let canonical_package = package_path
+            .canonicalize()
+            .map_err(|_| "Hatch task package output could not be resolved".to_string())?;
+        if !canonical_package.starts_with(&canonical_parent) {
+            return Err("Hatch task package output escaped the task directory".to_string());
+        }
+    }
+
+    Ok(package_path)
 }
 
 fn resolve_hatch_package_output(path: Option<&str>) -> Result<Option<PathBuf>, String> {
@@ -1133,10 +1346,89 @@ fn classify_hatch_task_error(error: &str) -> &'static str {
 mod tests {
     use super::*;
     use crate::commands::diagnostics::{diagnostics_list_events, lock_diagnostic_tests};
+    use std::cell::RefCell;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    #[derive(Default)]
+    struct FakeHatchTaskExecutor {
+        calls: RefCell<Vec<String>>,
+        fail_package: bool,
+        fail_without_snapshot: bool,
+    }
+
+    impl HatchTaskExecutor for FakeHatchTaskExecutor {
+        fn run_qa(&self, run_dir: &Path) -> Result<(), String> {
+            self.calls
+                .borrow_mut()
+                .push(format!("qa:{}", run_dir.display()));
+            write_json_file(
+                &run_dir.join("qa/slot-coverage.json"),
+                json!({
+                    "required_total": 2,
+                    "required_covered": 2,
+                    "slots": [
+                        {"slot_id": "idle", "required": true, "covered": true},
+                        {"slot_id": "working", "required": true, "covered": true}
+                    ],
+                }),
+            );
+            write_json_file(
+                &run_dir.join("qa/run-summary.json"),
+                json!({
+                    "status": "pass",
+                    "asset_total": 3,
+                    "asset_ok": 2,
+                    "required_total": 2,
+                    "required_covered": 2,
+                    "blocking_asset_failed": 0,
+                }),
+            );
+            Ok(())
+        }
+
+        fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String> {
+            self.calls
+                .borrow_mut()
+                .push(format!("package:{}", package_output.display()));
+            if self.fail_without_snapshot {
+                return Err("Hatch task executor failed".to_string());
+            }
+            if self.fail_package {
+                write_json_file(
+                    &run_dir.join("qa/slot-coverage.json"),
+                    json!({
+                        "required_total": 2,
+                        "required_covered": 1,
+                        "slots": [
+                            {"slot_id": "idle", "required": true, "covered": true},
+                            {"slot_id": "working", "required": true, "covered": false}
+                        ],
+                    }),
+                );
+                write_json_file(
+                    &run_dir.join("qa/run-summary.json"),
+                    json!({
+                        "status": "fail",
+                        "asset_total": 3,
+                        "asset_ok": 1,
+                        "required_total": 2,
+                        "required_covered": 1,
+                        "blocking_asset_failed": 0,
+                    }),
+                );
+                return Err("Hatch task executor failed".to_string());
+            }
+
+            self.run_qa(run_dir)?;
+            fs::write(run_dir.join(PACKAGE_PREVIEW_RUN_PATH), b"preview")
+                .expect("preview should be written");
+            fs::write(package_output, b"package").expect("package should be written");
+            Ok(())
+        }
+    }
 
     fn create_test_root() -> PathBuf {
         let counter = TEST_ROOT_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -1253,6 +1545,178 @@ mod tests {
                 .count(),
             0
         );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_execute_runs_qa_stage_without_paths() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        let executor = FakeHatchTaskExecutor::default();
+
+        let snapshot = execute_hatch_task_from_resolved_task_dir(&task_dir, "qa", &executor)
+            .expect("qa execute should return snapshot");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+
+        assert_eq!(snapshot["taskId"], task_id);
+        assert_eq!(snapshot["status"], "running");
+        assert_eq!(snapshot["phase"], "package");
+        assert_eq!(snapshot["progress"]["requiredCovered"], 2);
+        assert_eq!(snapshot["artifact"]["available"], false);
+        assert!(task_dir.join("run/qa/run-summary.json").exists());
+        assert!(executor.calls.borrow()[0].starts_with("qa:"));
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_execute_packages_to_private_task_artifact() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        let executor = FakeHatchTaskExecutor::default();
+
+        let snapshot = execute_hatch_task_from_resolved_task_dir(&task_dir, "package", &executor)
+            .expect("package execute should return snapshot");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+
+        assert_eq!(snapshot["taskId"], task_id);
+        assert_eq!(snapshot["status"], "needs-review");
+        assert_eq!(snapshot["phase"], "package");
+        assert_eq!(snapshot["artifact"]["available"], true);
+        assert_eq!(snapshot["artifact"]["hasPreview"], true);
+        assert!(snapshot["artifact"]["packageId"]
+            .as_str()
+            .expect("package id should be present")
+            .starts_with("hatch-package-"));
+        assert!(task_dir.join(HATCH_TASK_PACKAGE_FILE_NAME).exists());
+        assert!(executor.calls.borrow()[0].starts_with("package:"));
+        assert!(executor.calls.borrow()[0].ends_with(HATCH_TASK_PACKAGE_FILE_NAME));
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
+        assert!(!serialized.contains(HATCH_TASK_PACKAGE_FILE_NAME));
+
+        let refreshed = get_hatch_task_status_from_resolved_task_dir(&task_dir)
+            .expect("task id status should find private package");
+        assert_eq!(refreshed["status"], "needs-review");
+        assert_eq!(refreshed["artifact"]["available"], true);
+        assert!(refreshed["artifact"]["packageId"]
+            .as_str()
+            .expect("package id should be present")
+            .starts_with("hatch-package-"));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_execute_package_returns_failed_snapshot_after_qa_block() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        let executor = FakeHatchTaskExecutor {
+            fail_package: true,
+            ..Default::default()
+        };
+
+        let snapshot = execute_hatch_task_from_resolved_task_dir(&task_dir, "package", &executor)
+            .expect("package execute should return qa snapshot");
+
+        assert_eq!(snapshot["status"], "failed");
+        assert_eq!(snapshot["phase"], "qa");
+        assert_eq!(snapshot["failure"]["code"], "missing-required-slot");
+        assert_eq!(snapshot["failure"]["slotId"], "working");
+        assert_eq!(snapshot["artifact"]["available"], false);
+        assert!(!task_dir.join(HATCH_TASK_PACKAGE_FILE_NAME).exists());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_execute_package_failure_without_qa_snapshot_returns_error() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        let executor = FakeHatchTaskExecutor {
+            fail_without_snapshot: true,
+            ..Default::default()
+        };
+
+        let result = execute_hatch_task_from_resolved_task_dir(&task_dir, "package", &executor);
+
+        assert_eq!(
+            result.expect_err("executor failure should be returned"),
+            "Hatch task executor failed"
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_execute_rejects_unsupported_stage() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        let executor = FakeHatchTaskExecutor::default();
+
+        let result = execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor);
+
+        assert_eq!(
+            result.expect_err("generate stage should be rejected"),
+            "Unsupported hatch task execution stage"
+        );
+        assert!(executor.calls.borrow().is_empty());
 
         let _ = fs::remove_dir_all(root);
     }

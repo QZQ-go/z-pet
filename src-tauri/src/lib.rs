@@ -90,6 +90,7 @@ pub fn run() {
             suite_package::write_suite_package_file,
             suite_package::read_suite_package_file,
             hatch_tasks::hatch_task_create,
+            hatch_tasks::hatch_task_execute,
             hatch_tasks::hatch_task_get_status,
             hatch_tasks::hatch_task_cleanup,
             hatch_tasks::hatch_task_retry,

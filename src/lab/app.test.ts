@@ -45,6 +45,7 @@ function createTaskRunner(
 
 	return {
 		createTask: vi.fn(async () => snapshot),
+		executeTask: vi.fn(async () => loadedResult),
 		getTaskStatus: vi.fn(async () => loadedResult),
 		cancelTask: vi.fn(async () => snapshot),
 		retryTask: vi.fn(async () => snapshot),
