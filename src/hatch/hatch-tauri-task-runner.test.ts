@@ -6,6 +6,7 @@ import {
 	HATCH_TAURI_EXECUTE_COMMAND,
 	HATCH_TAURI_GET_STATUS_COMMAND,
 	HATCH_TAURI_RETRY_COMMAND,
+	HATCH_TAURI_START_PIPELINE_COMMAND,
 	assertLoadedHatchTaskStatus,
 	cancelHatchTask,
 	cleanupHatchTask,
@@ -14,6 +15,7 @@ import {
 	executeHatchTask,
 	loadHatchTaskStatus,
 	retryHatchTask,
+	startHatchTaskPipeline,
 	type HatchTauriTaskInvoker,
 } from "./hatch-tauri-task-runner";
 
@@ -160,6 +162,48 @@ describe("hatch tauri task runner", () => {
 		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_EXECUTE_COMMAND, {
 			taskId: "hatch-abc123",
 			stage: "bgremove",
+		});
+	});
+
+	it("starts a hatch pipeline through the native background command", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "running",
+				phase: "generate",
+				artifact: {
+					kind: "zpet-package",
+					available: false,
+					hasPreview: false,
+				},
+			}),
+		);
+
+		const result = await startHatchTaskPipeline({
+			invoke,
+			taskId: "hatch-abc123",
+		});
+
+		expect(result.status).toBe("loaded");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_START_PIPELINE_COMMAND, {
+			taskId: "hatch-abc123",
+		});
+		expect(assertLoadedHatchTaskStatus(result).status).toBe("running");
+	});
+
+	it("wires startPipeline on the tauri runner", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "running",
+				phase: "generate",
+			}),
+		);
+		const runner = createTauriHatchGenerationTaskRunner({ invoke });
+
+		const result = await runner.startPipeline?.("hatch-abc123");
+
+		expect(result?.status).toBe("loaded");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_START_PIPELINE_COMMAND, {
+			taskId: "hatch-abc123",
 		});
 	});
 

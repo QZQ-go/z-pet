@@ -158,6 +158,7 @@ export interface HatchGenerationTaskStatusSummary {
 
 export interface HatchGenerationTaskRunner {
 	createTask(request: HatchGenerationTaskCreateRequest): Promise<HatchGenerationTaskSnapshot>;
+	startPipeline?(taskId: string): Promise<HatchGenerationTaskRunnerResult>;
 	executeTask(
 		taskId: string,
 		options: { stage: HatchGenerationTaskExecutionStage },

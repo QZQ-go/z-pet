@@ -353,6 +353,62 @@ describe("pet lab app", () => {
 		await flushLabPromises();
 	});
 
+	it("starts a background hatch pipeline and polls status until review", async () => {
+		vi.useFakeTimers();
+		try {
+			const root = document.createElement("div");
+			const queuedSnapshot = createTaskSnapshot();
+			const runningSnapshot = createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "generate",
+					completedSlots: 4,
+					totalSlots: 17,
+				},
+			});
+			const reviewSnapshot = createTaskSnapshot({
+				status: "needs-review",
+				progress: {
+					stage: "package",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+				packageResult: {
+					kind: "zpet-package",
+					packageId: "hatch-package-abc123",
+					hasPreview: true,
+				},
+			});
+			const runner = createTaskRunner(queuedSnapshot);
+			runner.startPipeline = vi.fn(async () => ({
+				status: "loaded" as const,
+				snapshot: runningSnapshot,
+			}));
+			vi.mocked(runner.getTaskStatus).mockResolvedValue({
+				status: "loaded" as const,
+				snapshot: reviewSnapshot,
+			});
+
+			mountPetLabApp(root, { taskRunner: runner });
+			root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+			root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+			await flushLabPromises();
+
+			root.querySelector<HTMLButtonElement>("[data-lab-run-task]")?.click();
+			await flushLabPromises();
+			expect(runner.startPipeline).toHaveBeenCalledWith("hatch-abc123");
+			expect(runner.executeTask).not.toHaveBeenCalled();
+
+			await vi.advanceTimersByTimeAsync(1500);
+			await flushLabPromises();
+
+			expect(runner.getTaskStatus).toHaveBeenCalledWith({ taskId: "hatch-abc123" });
+			expect(root.textContent).toContain("等待审阅");
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("runs the hatch task through generate, background removal, QA and package stages", async () => {
 		const root = document.createElement("div");
 		const queuedSnapshot = createTaskSnapshot();

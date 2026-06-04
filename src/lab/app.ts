@@ -273,6 +273,7 @@ export function mountPetLabApp(
 	let currentSnapshot: HatchGenerationTaskSnapshot | null = null;
 	let openedTaskPackage: OpenedPetSuitePackageReview | null = null;
 	let packageStatusMessage: LabPackageStatusMessage | null = null;
+	let pipelinePollTimer: number | null = null;
 	let isTaskActionPending = false;
 	let isCredentialActionPending = false;
 	let isPackageActionPending = false;
@@ -349,6 +350,30 @@ export function mountPetLabApp(
 		openedTaskPackage = null;
 		packageStatusMessage = null;
 		syncTaskStatus();
+	};
+
+	const stopPipelinePolling = (): void => {
+		if (pipelinePollTimer !== null) {
+			window.clearTimeout(pipelinePollTimer);
+			pipelinePollTimer = null;
+		}
+	};
+
+	const schedulePipelinePolling = (taskId: string): void => {
+		stopPipelinePolling();
+		pipelinePollTimer = window.setTimeout(() => {
+			void pollLabPipelineStatus({
+				taskRunner,
+				taskId,
+				onLoaded: updateTaskStatus,
+				setMessage: (message) => {
+					packageStatusMessage = message;
+				},
+				setPending: setTaskActionPending,
+				syncTaskStatus,
+				scheduleNext: schedulePipelinePolling,
+			});
+		}, LAB_PIPELINE_POLL_INTERVAL_MS);
 	};
 
 	const setCredentialActionPending = (pending: boolean): void => {
@@ -518,6 +543,7 @@ export function mountPetLabApp(
 						taskRunner,
 						snapshot,
 						onProgress: updateTaskStatus,
+						schedulePolling: schedulePipelinePolling,
 					}),
 				onLoaded: updateTaskStatus,
 				setPending: setTaskActionPending,
@@ -543,6 +569,7 @@ export function mountPetLabApp(
 				},
 				syncTaskStatus,
 			});
+			stopPipelinePolling();
 			return;
 		}
 		if (target.closest("[data-lab-retry-task]")) {
@@ -632,6 +659,7 @@ const LAB_PIPELINE_STAGES: readonly HatchGenerationTaskExecutionStage[] = [
 	"qa",
 	"package",
 ];
+const LAB_PIPELINE_POLL_INTERVAL_MS = 1500;
 
 const LAB_STAGE_START_INDEX: Partial<Record<string, number>> = {
 	prepare: 0,
@@ -803,11 +831,24 @@ async function runLabHatchPipeline({
 	taskRunner,
 	snapshot,
 	onProgress,
+	schedulePolling,
 }: {
 	taskRunner: HatchGenerationTaskRunner;
 	snapshot: HatchGenerationTaskSnapshot;
 	onProgress: (snapshot: HatchGenerationTaskSnapshot) => void;
+	schedulePolling?: (taskId: string) => void;
 }): Promise<HatchGenerationTaskRunnerResult> {
+	if (taskRunner.startPipeline) {
+		const result = await taskRunner.startPipeline(snapshot.taskId);
+		if (result.status === "loaded") {
+			onProgress(result.snapshot);
+			if (result.snapshot.status === "queued" || result.snapshot.status === "running") {
+				schedulePolling?.(snapshot.taskId);
+			}
+		}
+		return result;
+	}
+
 	const startIndex = LAB_STAGE_START_INDEX[snapshot.progress?.stage ?? "prepare"] ?? 0;
 	let current = snapshot;
 	for (const stage of LAB_PIPELINE_STAGES.slice(startIndex)) {
@@ -823,6 +864,50 @@ async function runLabHatchPipeline({
 	}
 
 	return { status: "loaded", snapshot: current };
+}
+
+async function pollLabPipelineStatus({
+	taskRunner,
+	taskId,
+	onLoaded,
+	setMessage,
+	setPending,
+	syncTaskStatus,
+	scheduleNext,
+}: {
+	taskRunner: HatchGenerationTaskRunner;
+	taskId: string;
+	onLoaded: (snapshot: HatchGenerationTaskSnapshot) => void;
+	setMessage: (message: LabPackageStatusMessage | null) => void;
+	setPending: (pending: boolean) => void;
+	syncTaskStatus: () => void;
+	scheduleNext: (taskId: string) => void;
+}): Promise<void> {
+	try {
+		const result = await taskRunner.getTaskStatus({ taskId });
+		if (result.status !== "loaded") {
+			setPending(false);
+			setMessage({ tone: "error", text: "后台生成状态不可用，请稍后刷新。" });
+			syncTaskStatus();
+			return;
+		}
+
+		onLoaded(result.snapshot);
+		if (result.snapshot.status === "queued" || result.snapshot.status === "running") {
+			setPending(true);
+			setMessage({ tone: "info", text: "后台生成流程仍在执行…" });
+			syncTaskStatus();
+			scheduleNext(taskId);
+			return;
+		}
+
+		setPending(false);
+		syncTaskStatus();
+	} catch {
+		setPending(false);
+		setMessage({ tone: "error", text: "后台生成状态读取失败，请稍后刷新。" });
+		syncTaskStatus();
+	}
 }
 
 async function runLabCredentialAction({

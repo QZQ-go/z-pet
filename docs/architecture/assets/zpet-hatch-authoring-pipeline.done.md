@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-04
-> 更新触发：Lab 接入 Hatch package review / import 与取消请求边界
+> 更新触发：Lab 接入 Hatch 后台 pipeline polling、package review / import 与取消请求边界
 
 ## 职责
 
@@ -212,6 +212,7 @@ Snapshot 不暴露 run folder 绝对路径、`.zpet` 文件路径、prompt 原�
 src-tauri/src/commands/hatch_tasks.rs
   -> hatch_task_create(request)
   -> hatch_task_execute(taskId, stage=generate|bgremove|qa|package)
+  -> hatch_task_start_pipeline(taskId)
   -> hatch_task_get_status(taskId | runDir, packageOutput?)
   -> hatch_task_retry(taskId, retryKind?, slotId?, packageOutput?)
   -> hatch_task_open_package(taskId)
@@ -222,6 +223,7 @@ src-tauri/src/commands/hatch_tasks.rs
 src/hatch/hatch-tauri-task-runner.ts
   -> invokes hatch_task_create
   -> invokes hatch_task_execute
+  -> invokes hatch_task_start_pipeline
   -> invokes hatch_task_get_status
   -> invokes hatch_task_retry
   -> invokes hatch_task_cancel
@@ -231,7 +233,7 @@ src/hatch/hatch-tauri-task-runner.ts
 
 Create adapter 只在 App local data 下分配 `hatch-tasks/<task-id>/run`，写入可被 status adapter 读取的 queued run manifest / jobs manifest / prompt placeholder，并返回 task snapshot。Lab 通过 Tauri dialog 选择本机参考图时，renderer 只在 create request 中临时传入 source path；native 会校验图片类型、拒绝 symlink、限制体积、复制到私有 `run/reference/`，并只把 display name、MIME、size 和 SHA-256 摘要返回到 snapshot。Create adapter 不启动 provider、不读取凭据、不调用生成 API、不执行 QA/package，也不把 run dir 或参考图原始 source path 暴露给 renderer-facing snapshot。后续 status / cleanup 可通过 opaque `taskId` 回到 native task root；`runDir` 参数只保留给现有 CLI/import 调试边界。
 
-Status adapter 只读取 `zpet_request.json`、`jobs.json`、`qa/slot-coverage.json`、`qa/run-summary.json`、可选 package / preview 存在性和 App 私有 cancel marker，不启动生成进程。Execute adapter 是当前最小执行器适配层：只允许通过 opaque `taskId` 执行 `generate`、`bgremove`、`qa` 或 `package`，默认调用可配置的 `zpet-hatch` CLI，把 package 写入 App 私有 task 目录并继续只返回 snapshot。`generate` 阶段可以从现有本机 AI credentials file 读取 Hatch 专用 refs：`hatch-provider:email` 与 `hatch-provider:password`，只在启动 `zpet-hatch generate` 子进程时注入为 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` env；如果本机凭据文件不存在，CLI 仍可使用宿主环境变量 fallback。native 命令不接收 renderer 传入的明文凭据、run dir、provider payload 或 package output；这些 Hatch 专用 refs 也不得进入 renderer-facing snapshot、run manifest、jobs 或 `.zpet`。如需使用 HTTP provider，宿主环境必须显式设置 `ZPET_HATCH_ALLOW_INSECURE_HTTP=1`。`bgremove` 阶段只读取私有 run folder 中的 raw assets，并写回 final asset 状态。Retry adapter 只做受限状态修复：`retry-slot` 会把目标 slot job 重置为 pending 并清理 QA 输出，`rerun-qa` 会清理 QA 输出，`repackage` 只清理可再生 package preview；它不启动 provider、不读取凭据、不直接执行 QA/package。Open-package adapter 只允许通过 opaque `taskId` 读取 App 私有 task package，返回 `hatch-package-*` opaque id 和 package bytes，不返回 `.zpet` 本机路径。Cancel adapter 通过 opaque `taskId` 写入 App 私有 cancel marker；status / execute 会把该 marker 解析为 `cancelled` snapshot。当前同步执行器下，cancel marker 能阻止后续 stage 继续执行，但不能强杀已经进入 `Command.status()` 的当前 CLI 子进程。Cleanup adapter 只执行白名单清理：删除可再生 `raw/`、`transparent/` 和 `qa/package-preview.webp`，保留 `zpet_request.json`、`jobs.json`、`final/`、QA JSON / contact sheet 和 `.zpet` package。Native 命令会拒绝相对 run dir、symlink run file / transient directory、逃逸 run dir 的内部文件、symlink cancel marker 和非 `.zpet` package path；失败诊断只记录 command、duration 和 errorKind，不记录 run dir 或 package path。
+Status adapter 只读取 `zpet_request.json`、`jobs.json`、`qa/slot-coverage.json`、`qa/run-summary.json`、可选 package / preview 存在性、App 私有 pipeline-state marker 和 App 私有 cancel marker，不启动生成进程。Execute adapter 是当前最小执行器适配层：只允许通过 opaque `taskId` 执行 `generate`、`bgremove`、`qa` 或 `package`，默认调用可配置的 `zpet-hatch` CLI，把 package 写入 App 私有 task 目录并继续只返回 snapshot。Start-pipeline adapter 会通过 opaque `taskId` 启动 App 私有后台线程，按 `generate -> bgremove -> qa -> package` 顺序复用 execute stage boundary，并立即返回 snapshot；renderer 后续只通过 `hatch_task_get_status(taskId)` polling 观察低敏粗粒度 stage。`generate` 阶段可以从现有本机 AI credentials file 读取 Hatch 专用 refs：`hatch-provider:email` 与 `hatch-provider:password`，只在启动 `zpet-hatch generate` 子进程时注入为 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` env；如果本机凭据文件不存在，CLI 仍可使用宿主环境变量 fallback。native 命令不接收 renderer 传入的明文凭据、run dir、provider payload 或 package output；这些 Hatch 专用 refs 也不得进入 renderer-facing snapshot、run manifest、jobs 或 `.zpet`。如需使用 HTTP provider，宿主环境必须显式设置 `ZPET_HATCH_ALLOW_INSECURE_HTTP=1`。`bgremove` 阶段只读取私有 run folder 中的 raw assets，并写回 final asset 状态。Retry adapter 只做受限状态修复：`retry-slot` 会把目标 slot job 重置为 pending 并清理 QA 输出，`rerun-qa` 会清理 QA 输出，`repackage` 只清理可再生 package preview；它不启动 provider、不读取凭据、不直接执行 QA/package。Open-package adapter 只允许通过 opaque `taskId` 读取 App 私有 task package，返回 `hatch-package-*` opaque id 和 package bytes，不返回 `.zpet` 本机路径。Cancel adapter 通过 opaque `taskId` 写入 App 私有 cancel marker；status / execute / start-pipeline 会把该 marker 解析为 `cancelled` snapshot。当前后台 pipeline 仍复用同步 `Command.status()` stage，因此 cancel marker 能阻止后续 stage 继续执行，但不能强杀已经进入当前 CLI 子进程的 stage。Cleanup adapter 只执行白名单清理：删除可再生 `raw/`、`transparent/` 和 `qa/package-preview.webp`，保留 `zpet_request.json`、`jobs.json`、`final/`、QA JSON / contact sheet 和 `.zpet` package。Native 命令会拒绝相对 run dir、symlink run file / transient directory、逃逸 run dir 的内部文件、symlink pipeline-state / cancel marker 和非 `.zpet` package path；失败诊断只记录 command、duration 和 errorKind，不记录 run dir 或 package path。
 
 ## 与主应用 Runtime 的边界
 
@@ -268,9 +270,9 @@ open .zpet
 
 安装前 review 只展示包内 `thumbnails/preview.webp` 派生出的临时 object URL 和低敏 summary。取消、确认安装或面板卸载时会释放 object URL；preview 不会安装进 asset store，也不会写入 runtime-facing suite refs。没有 preview 的旧包仍可展示 suite 名称、素材数量和图库项数量，并由用户确认后继续安装。
 
-当前 Lab 的“生成桌宠”表面已可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、顺序执行生成流程、cancel、retry 或 cleanup。用户点击“继续生成”时，Lab 会按当前 snapshot 阶段从 `generate`、`bgremove`、`qa`、`package` 中选择起点，逐步调用 native `hatch_task_execute` adapter；如果任务已经处于 `background-removal`、`qa` 或 `package`，Lab 会从对应阶段恢复，不重复执行已经完成的早期阶段。执行中返回的 snapshot 会继续通过 renderer-facing contract 更新 UI，遇到 failed 或 needs-review 时停止。Lab 的 `needs-review` package result 会通过 `hatch_task_open_package` 打开为共享 `.zpet` review model，展示低敏 package summary，并在用户确认后复用既有 `PetSuitePackageImporter.importOpenedSuitePackage` 写入本机 suite library / asset store。Lab 也提供最小 Hatch provider 凭据配置表面，用现有 local credential file driver 保存 / 清除 `hatch-provider:email` 与 `hatch-provider:password`，UI 只展示配置状态，不回填或渲染明文 password。
+当前 Lab 的“生成桌宠”表面已可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、启动后台生成流程、cancel、retry 或 cleanup。用户点击“继续生成”时，Lab 会优先调用 `HatchGenerationTaskRunner.startPipeline`，由 native 后台线程按 `generate -> bgremove -> qa -> package` 顺序执行，并通过 `hatch_task_get_status(taskId)` 定时 polling；如果 runner 没有提供后台 start 能力，Lab 仍可回退到逐阶段 `hatch_task_execute`。执行中返回的 snapshot 会继续通过 renderer-facing contract 更新 UI，遇到 failed、needs-review、cancelled 或 completed 时停止 pending。Lab 的 `needs-review` package result 会通过 `hatch_task_open_package` 打开为共享 `.zpet` review model，展示低敏 package summary，并在用户确认后复用既有 `PetSuitePackageImporter.importOpenedSuitePackage` 写入本机 suite library / asset store。Lab 也提供最小 Hatch provider 凭据配置表面，用现有 local credential file driver 保存 / 清除 `hatch-provider:email` 与 `hatch-provider:password`，UI 只展示配置状态，不回填或渲染明文 password。
 
-Lab 仍不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract、native create/status/execute/retry/open-package/cancel/cleanup adapter、App-owned reference staging、工具侧 provider generate / bgremove executor、Lab 阶段编排、Lab review-to-import、本机凭据文件到 generate 子进程 env 的受控桥接，以及 Hatch provider 凭据配置 UI。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result、取消请求和 cleanup policy；App 侧后台队列 / sidecar 服务、细粒度进度和对子进程的强制中断 / cooperative cancellation 尚未接入。
+Lab 仍不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract、native create/status/execute/start-pipeline/retry/open-package/cancel/cleanup adapter、App-owned reference staging、工具侧 provider generate / bgremove executor、Lab 后台粗粒度 polling、Lab review-to-import、本机凭据文件到 generate 子进程 env 的受控桥接，以及 Hatch provider 凭据配置 UI。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result、取消请求和 cleanup policy；sidecar 服务、细粒度 provider 进度和对子进程的强制中断 / cooperative cancellation 尚未接入。
 
 ## 验证
 

@@ -1,10 +1,12 @@
 use std::{
-    collections::hash_map::DefaultHasher,
+    collections::{hash_map::DefaultHasher, HashSet},
     fs,
     hash::{Hash, Hasher},
     io::Read,
     path::{Path, PathBuf},
     process::Command,
+    sync::{Mutex, OnceLock},
+    thread,
     time::{Instant, UNIX_EPOCH},
 };
 
@@ -12,12 +14,12 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use tauri::Manager;
 
+#[cfg(test)]
+use super::ai::credentials::ai_get_local_credential_by_ref_from_file;
 use super::ai::credentials::{
     ai_get_local_credential_by_ref, HATCH_PROVIDER_EMAIL_CREDENTIAL_REF,
     HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF,
 };
-#[cfg(test)]
-use super::ai::credentials::ai_get_local_credential_by_ref_from_file;
 use super::diagnostics;
 
 const TASK_SNAPSHOT_FORMAT: &str = "z-pet-hatch-task-snapshot";
@@ -27,6 +29,7 @@ const HATCH_TASK_ROOT_DIRECTORY: &str = "hatch-tasks";
 const HATCH_TASK_PACKAGE_FILE_NAME: &str = "package.zpet";
 const HATCH_TASK_PACKAGE_MAX_BYTES: u64 = 100 * 1024 * 1024;
 const HATCH_TASK_CANCEL_FILE_NAME: &str = "cancel-request.json";
+const HATCH_TASK_PIPELINE_STATE_FILE_NAME: &str = "pipeline-state.json";
 const DEFAULT_HATCH_EXECUTOR_COMMAND: &str = "zpet-hatch";
 const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
 const HATCH_REFERENCE_DIRECTORY: &str = "reference";
@@ -66,6 +69,8 @@ const HATCH_SINGLE_IMAGE_SLOTS: &[(&str, &str, bool, &str)] = &[
         "gallery-candidate",
     ),
 ];
+
+static HATCH_TASK_PIPELINES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
 #[tauri::command]
 pub(crate) fn hatch_task_create(
@@ -128,6 +133,24 @@ pub(crate) fn hatch_task_execute(
 
     if let Err(error) = &result {
         record_hatch_task_command_diagnostic("hatch_task_execute", started_at, error);
+    }
+
+    result
+}
+
+#[tauri::command]
+pub(crate) fn hatch_task_start_pipeline(
+    app_handle: tauri::AppHandle,
+    task_id: String,
+) -> Result<Value, String> {
+    let started_at = Instant::now();
+    let result: Result<Value, String> = (|| {
+        let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
+        start_hatch_task_pipeline_from_resolved_task_dir(&task_dir, &task_id)
+    })();
+
+    if let Err(error) = &result {
+        record_hatch_task_command_diagnostic("hatch_task_start_pipeline", started_at, error);
     }
 
     result
@@ -382,9 +405,9 @@ fn create_hatch_task_in_root(root: &Path, request: &Value) -> Result<Value, Stri
 }
 
 fn execute_hatch_task_from_resolved_task_dir(
-	task_dir: &Path,
-	stage: &str,
-	executor: &dyn HatchTaskExecutor,
+    task_dir: &Path,
+    stage: &str,
+    executor: &dyn HatchTaskExecutor,
 ) -> Result<Value, String> {
     let task_dir = task_dir
         .canonicalize()
@@ -400,11 +423,7 @@ fn execute_hatch_task_from_resolved_task_dir(
         return Err("Hatch task run directory escaped the task directory".to_string());
     }
     if hatch_task_cancel_requested(&task_dir)? {
-        return load_task_snapshot_from_run(
-            &run_dir,
-            None,
-            CleanupSnapshotState::NotStarted,
-        );
+        return load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted);
     }
     let package_output = resolve_hatch_task_package_output(&task_dir)?;
 
@@ -450,6 +469,77 @@ fn execute_hatch_task_from_resolved_task_dir(
             }
         },
         _ => Err("Unsupported hatch task execution stage".to_string()),
+    }
+}
+
+fn start_hatch_task_pipeline_from_resolved_task_dir(
+    task_dir: &Path,
+    task_id: &str,
+) -> Result<Value, String> {
+    let task_dir = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    reject_symlink_path(&task_dir, "Hatch task directory must not be a symlink")?;
+    let run_dir = resolve_hatch_run_dir(
+        task_dir
+            .join("run")
+            .to_str()
+            .ok_or_else(|| "Invalid hatch task run directory".to_string())?,
+    )?;
+    if !run_dir.starts_with(&task_dir) {
+        return Err("Hatch task run directory escaped the task directory".to_string());
+    }
+
+    {
+        let registry = HATCH_TASK_PIPELINES.get_or_init(|| Mutex::new(HashSet::new()));
+        let mut pipelines = registry
+            .lock()
+            .map_err(|_| "Hatch task pipeline registry could not be locked".to_string())?;
+        if !pipelines.insert(task_id.to_string()) {
+            return load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted);
+        }
+    }
+
+    write_hatch_task_pipeline_state(&task_dir, "running", Some("generate"), None)?;
+    let task_dir_for_thread = task_dir.clone();
+    let task_id_for_thread = task_id.to_string();
+    thread::spawn(move || {
+        run_hatch_task_pipeline_background(task_dir_for_thread, task_id_for_thread);
+    });
+
+    load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
+}
+
+fn run_hatch_task_pipeline_background(task_dir: PathBuf, task_id: String) {
+    let result: Result<(), String> = (|| {
+        let executor = CommandHatchTaskExecutor::from_environment()?;
+        for stage in ["generate", "bgremove", "qa", "package"] {
+            if hatch_task_cancel_requested(&task_dir)? {
+                write_hatch_task_pipeline_state(&task_dir, "cancelled", Some("cleanup"), None)?;
+                return Ok(());
+            }
+            write_hatch_task_pipeline_state(&task_dir, "running", Some(stage), None)?;
+            let snapshot = execute_hatch_task_from_resolved_task_dir(&task_dir, stage, &executor)?;
+            if snapshot.get("status").and_then(Value::as_str) == Some("failed") {
+                write_hatch_task_pipeline_state(&task_dir, "failed", Some(stage), None)?;
+                return Ok(());
+            }
+            if snapshot.get("status").and_then(Value::as_str) == Some("needs-review") {
+                write_hatch_task_pipeline_state(&task_dir, "completed", Some("package"), None)?;
+                return Ok(());
+            }
+        }
+        write_hatch_task_pipeline_state(&task_dir, "completed", Some("package"), None)
+    })();
+
+    if let Err(error) = result {
+        let _ = write_hatch_task_pipeline_state(&task_dir, "failed", None, Some(&error));
+    }
+
+    if let Some(registry) = HATCH_TASK_PIPELINES.get() {
+        if let Ok(mut pipelines) = registry.lock() {
+            pipelines.remove(&task_id);
+        }
     }
 }
 
@@ -595,6 +685,7 @@ fn build_task_snapshot_with_status_override(
     package_id: Option<&str>,
     cleanup_state: CleanupSnapshotState,
     status_override: Option<(&'static str, &'static str)>,
+    progress_override: Option<Value>,
 ) -> Value {
     let (status, phase) = status_override
         .unwrap_or_else(|| resolve_task_status_phase(jobs, coverage, summary, package_available));
@@ -620,7 +711,7 @@ fn build_task_snapshot_with_status_override(
     }
     snapshot.insert(
         "progress".to_string(),
-        build_task_progress(jobs, coverage, summary),
+        progress_override.unwrap_or_else(|| build_task_progress(jobs, coverage, summary)),
     );
     if let Some(failure) = failure {
         snapshot.insert("failure".to_string(), failure);
@@ -1365,11 +1456,27 @@ fn load_task_snapshot_from_run(
     let summary = read_optional_run_json(&run_dir, "qa/run-summary.json")?;
     let package_has_preview = package_available
         && resolve_optional_run_file(&run_dir, PACKAGE_PREVIEW_RUN_PATH)?.is_some();
-    let status_override = if hatch_task_cancel_requested(task_dir)? {
-        Some(("cancelled", "cleanup"))
-    } else {
-        None
-    };
+    let pipeline_state = read_hatch_task_pipeline_state(task_dir)?;
+    let pipeline_status = pipeline_state
+        .as_ref()
+        .and_then(|value| value.get("status"))
+        .and_then(Value::as_str);
+    let status_override =
+        if hatch_task_cancel_requested(task_dir)? || pipeline_status == Some("cancelled") {
+            Some(("cancelled", "cleanup"))
+        } else if pipeline_status == Some("running") {
+            Some(("running", pipeline_phase_for_state(pipeline_state.as_ref())))
+        } else if pipeline_status == Some("failed") {
+            Some(("failed", pipeline_phase_for_state(pipeline_state.as_ref())))
+        } else {
+            None
+        };
+    let progress_override = pipeline_state
+        .as_ref()
+        .filter(|value| value.get("status").and_then(Value::as_str) == Some("running"))
+        .map(|value| {
+            build_task_progress_override(value, jobs, coverage.as_ref(), summary.as_ref())
+        });
 
     Ok(build_task_snapshot_with_status_override(
         &request,
@@ -1381,6 +1488,7 @@ fn load_task_snapshot_from_run(
         package_id.as_deref(),
         cleanup_state,
         status_override,
+        progress_override,
     ))
 }
 
@@ -1508,6 +1616,95 @@ fn write_hatch_task_cancel_marker(task_dir: &Path) -> Result<(), String> {
             "version": 1,
         }),
     )
+}
+
+fn read_hatch_task_pipeline_state(task_dir: &Path) -> Result<Option<Value>, String> {
+    let marker_path = task_dir.join(HATCH_TASK_PIPELINE_STATE_FILE_NAME);
+    let metadata = match marker_path.symlink_metadata() {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("Hatch task pipeline state could not be inspected".to_string()),
+    };
+    if metadata.file_type().is_symlink() {
+        return Err("Hatch task pipeline state must not be a symlink".to_string());
+    }
+    if !metadata.is_file() {
+        return Err("Hatch task pipeline state must be a file".to_string());
+    }
+    let canonical_task_dir = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    let canonical_marker = marker_path
+        .canonicalize()
+        .map_err(|_| "Hatch task pipeline state could not be resolved".to_string())?;
+    if !canonical_marker.starts_with(&canonical_task_dir) {
+        return Err("Hatch task pipeline state escaped the task directory".to_string());
+    }
+
+    let text = fs::read_to_string(canonical_marker)
+        .map_err(|_| "Hatch task pipeline state could not be read".to_string())?;
+    serde_json::from_str(&text)
+        .map(Some)
+        .map_err(|_| "Hatch task pipeline state JSON is invalid".to_string())
+}
+
+fn write_hatch_task_pipeline_state(
+    task_dir: &Path,
+    status: &str,
+    stage: Option<&str>,
+    error: Option<&str>,
+) -> Result<(), String> {
+    let marker_path = task_dir.join(HATCH_TASK_PIPELINE_STATE_FILE_NAME);
+    if marker_path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Hatch task pipeline state must not be a symlink".to_string());
+    }
+    write_hatch_run_json(
+        &marker_path,
+        &json!({
+            "format": "z-pet-hatch-task-pipeline-state",
+            "version": 1,
+            "status": status,
+            "stage": stage,
+            "error": error,
+        }),
+    )
+}
+
+fn pipeline_phase_for_state(state: Option<&Value>) -> &'static str {
+    match state
+        .and_then(|value| value.get("stage"))
+        .and_then(Value::as_str)
+    {
+        Some("bgremove") => "background-removal",
+        Some("qa") => "qa",
+        Some("package") => "package",
+        _ => "generate",
+    }
+}
+
+fn build_task_progress_override(
+    state: &Value,
+    jobs: &[Value],
+    coverage: Option<&Value>,
+    summary: Option<&Value>,
+) -> Value {
+    let mut progress = build_task_progress(jobs, coverage, summary);
+    if let Some(progress) = progress.as_object_mut() {
+        progress.insert(
+            "stage".to_string(),
+            json!(pipeline_phase_for_state(Some(state))),
+        );
+        progress.insert(
+            "message".to_string(),
+            json!("Hatch pipeline is running in the background"),
+        );
+    }
+
+    progress
 }
 
 fn read_optional_run_json(run_dir: &Path, relative_path: &str) -> Result<Option<Value>, String> {
@@ -1797,14 +1994,12 @@ mod tests {
 
     impl HatchTaskExecutor for FakeHatchTaskExecutor {
         fn run_generate(&self, run_dir: &Path) -> Result<(), String> {
-            self.calls
-                .borrow_mut()
-                .push(format!(
-                    "generate:{}:email={}:password={}",
-                    run_dir.display(),
-                    self.provider_credentials.email.is_some(),
-                    self.provider_credentials.password.is_some()
-                ));
+            self.calls.borrow_mut().push(format!(
+                "generate:{}:email={}:password={}",
+                run_dir.display(),
+                self.provider_credentials.email.is_some(),
+                self.provider_credentials.password.is_some()
+            ));
             let jobs_path = run_dir.join("jobs.json");
             let mut jobs_manifest = read_required_run_json(run_dir, "jobs.json")?;
             let jobs = jobs_manifest
@@ -2398,7 +2593,13 @@ mod tests {
             .as_str()
             .expect("package id should be present")
             .starts_with("hatch-package-"));
-        assert_eq!(opened["bytes"].as_array().expect("bytes should serialize").len(), 7);
+        assert_eq!(
+            opened["bytes"]
+                .as_array()
+                .expect("bytes should serialize")
+                .len(),
+            7
+        );
         assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
         assert!(!serialized.contains(HATCH_TASK_PACKAGE_FILE_NAME));
 
@@ -2452,8 +2653,8 @@ mod tests {
             .expect("task id should be present");
         let task_dir = root.join(task_id);
 
-        let snapshot = cancel_hatch_task_from_resolved_task_dir(&task_dir)
-            .expect("task should be cancelled");
+        let snapshot =
+            cancel_hatch_task_from_resolved_task_dir(&task_dir).expect("task should be cancelled");
         let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
 
         assert_eq!(snapshot["taskId"], task_id);
@@ -2494,6 +2695,37 @@ mod tests {
 
         assert_eq!(snapshot["status"], "cancelled");
         assert!(executor.calls.borrow().is_empty());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_status_reports_background_pipeline_stage_without_paths() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        write_hatch_task_pipeline_state(&task_dir, "running", Some("bgremove"), None)
+            .expect("pipeline state should be written");
+
+        let snapshot = get_hatch_task_status_from_resolved_task_dir(&task_dir)
+            .expect("pipeline status should load");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+
+        assert_eq!(snapshot["status"], "running");
+        assert_eq!(snapshot["phase"], "background-removal");
+        assert_eq!(snapshot["progress"]["stage"], "background-removal");
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
+        assert!(!serialized.contains(HATCH_TASK_PIPELINE_STATE_FILE_NAME));
 
         let _ = fs::remove_dir_all(root);
     }
