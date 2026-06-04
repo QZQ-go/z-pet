@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-04
-> 状态：active
+> 状态：done
 > 前置讨论：聊天窗口左侧会话栏收起后仍保留一条约 96px 的白色竖栏，用来同时容纳 macOS 红绿灯安全区、折叠按钮、新建与搜索入口；视觉上显得过宽、过重
 > 前置文档：`docs/design/DESIGN.md`、`docs/design/chat-window-ui-design.md`、`docs/design/ui-governance.md`、`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/host-shell-windowing.done.md`
 > 关联实现：`src/chat/pet-chat-app.ts`、`src/styles/app-shell.css`、`src/styles/chat.css`、`src/styles/tokens.css`、`src/shell/pet-chat-window.ts`

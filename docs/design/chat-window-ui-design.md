@@ -20,12 +20,12 @@
 
 当前聊天窗口采用左侧会话栏、中间聊天工作区、右侧桌宠舞台的三栏结构，与控制面板和桌宠实验室保持同一类长期工具表面，但第一屏心智更明确地落在“桌宠在窗口里陪我聊天”。
 
-- 左侧为白色会话栏：新建会话、搜索、最近会话列表、会话管理菜单和数量摘要；顶部内容需给 macOS overlay 交通灯保留安全距离。
+- 左侧为白色会话栏：新建会话、搜索、最近会话列表、会话管理菜单和数量摘要；展开态顶部内容需给 macOS overlay 交通灯和窗口级 toolbar 保留安全距离。
 - 中间为浅灰聊天工作区：顶部当前桌宠上下文，中部消息时间线，底部 composer。
 - 右侧为 companion stage：显示当前激活桌宠的 embedded runtime 舞台，承接 idle、thinking、emotion 和 action feedback；它不是动作编辑器、素材设置面板或控制台入口。
 - companion stage 不提供局部菜单、右键菜单、工具按钮或控制台导航。桌宠相关快捷动作由主桌宠右键菜单、控制台和系统级入口承接，避免聊天右侧舞台变成第二控制面。
 - 窄窗口下会话栏移动到上方，并把会话列表变成横向滚动条；companion stage 移到聊天区下方，避免消息区被压到不可读。
-- 会话栏折叠态仍需保留足够 rail 宽度，避免 macOS overlay 交通灯与右侧分栏边界相撞。
+- 会话栏折叠态应零宽隐藏，不保留白色 rail、边框或动作竖栏；红绿灯旁保留窗口级 titlebar toolbar，用于展开会话栏和新建会话。
 
 对应代码落点：
 
@@ -47,6 +47,8 @@
 顶部不放 provider 表单、API key 输入、复杂诊断详情或工具面板。需要调整 provider / model 时，当前 UI 在 composer 内提供轻量 route chip；更完整的连接配置仍属于控制台 / AI 设置表面。
 
 聊天独立窗口顶部不应展示单独的原生标题栏标题。macOS 上应保留系统交通灯按钮，但使用 overlay titlebar 和 hidden title，让聊天会话栏与聊天工作区直接铺到窗口顶部；这样窗口心智保持为“和当前桌宠聊天”，而不是一条系统标题栏上的泛化 `z-pet Chat`。
+
+聊天窗口顶部允许使用轻量 titlebar toolbar 作为 window chrome。该 toolbar 与 `.pet-shell-titlebar-drag-region` 同属窗口层，按钮必须显式退出 Tauri drag region；它只承接折叠 / 展开、新建会话这类窗口级入口，不展示“聊天记录”标题、不承接会话列表、不做 provider 或数据库管理面板。会话搜索入口保留在展开后的会话栏中。
 
 ## 会话栏
 
@@ -139,9 +141,11 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 
 聊天窗口应始终优先保证消息可读：
 
-- 桌面默认三栏布局，左侧会话栏宽度约束在 236-268px，右侧 companion stage 宽度约束为 `clamp(260px, 24vw, 340px)`；折叠态宽度约 96px，用来同时容纳折叠入口和 macOS 交通灯安全区。
+- 桌面默认三栏布局，左侧会话栏展开宽度约束在 236-268px，右侧 companion stage 宽度约束为 `clamp(260px, 24vw, 340px)`；折叠态 `.pet-chat-history` 保留在 DOM 中但宽度为 0，设置 `aria-hidden="true"` 与 `inert`，不显示背景、边框或历史动作 rail。
+- 折叠态中间工作区应真正贴近窗口左侧，只通过顶部安全 padding 避开 titlebar toolbar，不通过左侧 padding 伪造透明 rail。
+- 窄窗口断点为 `720px`；展开态会话栏转为上方区域，会话卡片横向滚动，折叠态同样隐藏 history 区域，不能退化成顶部横向 history 条。
 - 中间工作区使用 `grid-template-rows: auto minmax(0, 1fr) auto`，保证消息区在 header 与 composer 之间滚动。
-- 窄窗口断点为 `720px`，会话栏转为上方区域，会话卡片横向滚动，companion stage 转为底部舞台区；底部舞台高度使用 `minmax(200px, 26vh)`，会话栏最大高度约束为 `min(292px, 36vh)`，避免 composer 被 bottom stage 遮挡。
+- 窄窗口下 companion stage 转为底部舞台区；底部舞台高度使用 `minmax(200px, 26vh)`，展开态会话栏最大高度约束为 `min(292px, 36vh)`，避免 composer 被 bottom stage 遮挡。
 - companion stage 不为菜单预留顶部点击区；舞台视觉重心应落在桌宠主体、floor 和阴影上，避免桌宠主体、floor 或阴影被裁切。
 - 消息、会话标题、更新时间、route chip 和代码块都必须处理长文本溢出。
 - 代码块应横向滚动，不应撑破消息列或窗口。

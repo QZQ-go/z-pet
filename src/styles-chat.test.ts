@@ -54,6 +54,7 @@ describe('chat styles contract', () => {
       /transition:\s*width\s+var\(--pet-chat-sidebar-motion\),\s*border-color\s+var\(--pet-chat-sidebar-motion\),\s*background-color\s+var\(--pet-chat-sidebar-motion\);/,
     ]);
     expectRuleContains('.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history', [
+      /border-right-width:\s*0;/,
       /border-right-color:\s*transparent;/,
       /background:\s*transparent;/,
       /pointer-events:\s*none;/,

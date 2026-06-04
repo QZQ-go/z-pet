@@ -150,6 +150,7 @@
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history {
+  border-right-width: 0;
   border-right-color: transparent;
   background: transparent;
   pointer-events: none;

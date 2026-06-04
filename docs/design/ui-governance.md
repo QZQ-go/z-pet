@@ -53,7 +53,7 @@ motion-keyframes.css
 - danger、阴影、focus ring、focus outline。
 - display / body / mono / system 字体。
 - 常用 spacing、radius、motion。
-- 设置表面 shell 尺寸，如控制台 sidebar 宽度、主内容 padding、聊天 sidebar 展开 / 折叠宽度和 titlebar safe top。
+- 设置表面 shell 尺寸，如控制台 sidebar 宽度、主内容 padding、聊天 sidebar 展开宽度、聊天历史栏零宽隐藏 token 和 titlebar safe top。
 
 旧页面 token 如 `--pet-console-*`、`--pet-chat-*`、`--pet-lab-*` 只应作为兼容 alias 或页面专属语义存在。新增共享 UI 应优先引用 `--pet-ui-*`；如果继续保留旧 alias，应能说明它代表页面专属含义，而不是历史命名惯性。
 
@@ -64,7 +64,7 @@ motion-keyframes.css
 当前共享 shell 包括：
 
 - 控制台 shell、sidebar、main scroll region、markup host 和 toast host。
-- 聊天窗口 shell、history sidebar 和 workspace grid。
+- 聊天窗口 shell、history sidebar、workspace grid、零宽折叠状态和窗口级 titlebar toolbar 定位。
 - macOS overlay titlebar 所需的顶部安全区 token。
 
 控制台是标准长期设置表面，应完整接入共享 shell。聊天窗口只共享窗口骨架、会话栏和工作区 grid；消息区仍按 companion chat 设计文档维护。
