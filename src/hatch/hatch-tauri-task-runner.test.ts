@@ -114,7 +114,7 @@ describe("hatch tauri task runner", () => {
 		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
 			createToolSnapshot({
 				status: "running",
-				phase: "package",
+				phase: "generate",
 				artifact: {
 					kind: "zpet-package",
 					available: false,
@@ -126,19 +126,19 @@ describe("hatch tauri task runner", () => {
 		const result = await executeHatchTask({
 			invoke,
 			taskId: "hatch-abc123",
-			stage: "qa",
+			stage: "generate",
 		});
 
 		expect(result.status).toBe("loaded");
 		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_EXECUTE_COMMAND, {
 			taskId: "hatch-abc123",
-			stage: "qa",
+			stage: "generate",
 		});
 		expect(assertLoadedHatchTaskStatus(result)).toMatchObject({
 			taskId: "hatch-abc123",
 			status: "running",
 			progress: {
-				stage: "package",
+				stage: "generate",
 			},
 		});
 	});

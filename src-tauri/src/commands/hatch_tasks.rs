@@ -177,12 +177,14 @@ enum CleanupSnapshotState {
 }
 
 trait HatchTaskExecutor {
+    fn run_generate(&self, run_dir: &Path) -> Result<(), String>;
     fn run_qa(&self, run_dir: &Path) -> Result<(), String>;
     fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String>;
 }
 
 struct CommandHatchTaskExecutor {
     command: String,
+    allow_insecure_http: bool,
 }
 
 impl Default for CommandHatchTaskExecutor {
@@ -192,11 +194,37 @@ impl Default for CommandHatchTaskExecutor {
                 .ok()
                 .filter(|command| !command.trim().is_empty())
                 .unwrap_or_else(|| DEFAULT_HATCH_EXECUTOR_COMMAND.to_string()),
+            allow_insecure_http: std::env::var("ZPET_HATCH_ALLOW_INSECURE_HTTP")
+                .ok()
+                .is_some_and(|value| {
+                    matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES")
+                }),
         }
     }
 }
 
 impl HatchTaskExecutor for CommandHatchTaskExecutor {
+    fn run_generate(&self, run_dir: &Path) -> Result<(), String> {
+        let mut command = Command::new(&self.command);
+        command
+            .arg("generate")
+            .arg("--run-dir")
+            .arg(run_dir)
+            .arg("--resume");
+        if self.allow_insecure_http {
+            command.arg("--allow-insecure-http");
+        }
+
+        let status = command
+            .status()
+            .map_err(|_| "Hatch task executor could not be started".to_string())?;
+        if !status.success() {
+            return Err("Hatch task executor failed".to_string());
+        }
+
+        Ok(())
+    }
+
     fn run_qa(&self, run_dir: &Path) -> Result<(), String> {
         let status = Command::new(&self.command)
             .arg("qa")
@@ -276,6 +304,20 @@ fn execute_hatch_task_from_resolved_task_dir(
     let package_output = resolve_hatch_task_package_output(&task_dir)?;
 
     match stage {
+        "generate" => match executor.run_generate(&run_dir) {
+            Ok(()) => load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted),
+            Err(error) => {
+                match load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
+                {
+                    Ok(snapshot)
+                        if snapshot.get("status").and_then(Value::as_str) == Some("failed") =>
+                    {
+                        Ok(snapshot)
+                    }
+                    _ => Err(error),
+                }
+            }
+        },
         "qa" => {
             executor.run_qa(&run_dir)?;
             load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
@@ -551,6 +593,18 @@ fn resolve_task_status_phase(
         .any(|job| job.get("status").and_then(Value::as_str) == Some("running"))
     {
         return ("running", "generate");
+    }
+    if jobs
+        .iter()
+        .any(|job| job.get("status").and_then(Value::as_str) == Some("pending"))
+    {
+        return ("queued", "prepare");
+    }
+    if jobs
+        .iter()
+        .any(|job| job.get("status").and_then(Value::as_str) == Some("completed"))
+    {
+        return ("running", "background-removal");
     }
     if coverage.is_some() {
         return ("failed", "qa");
@@ -1360,6 +1414,53 @@ mod tests {
     }
 
     impl HatchTaskExecutor for FakeHatchTaskExecutor {
+        fn run_generate(&self, run_dir: &Path) -> Result<(), String> {
+            self.calls
+                .borrow_mut()
+                .push(format!("generate:{}", run_dir.display()));
+            let jobs_path = run_dir.join("jobs.json");
+            let mut jobs_manifest = read_required_run_json(run_dir, "jobs.json")?;
+            let jobs = jobs_manifest
+                .get_mut("jobs")
+                .and_then(Value::as_array_mut)
+                .ok_or_else(|| "Hatch task jobs manifest is invalid".to_string())?;
+            for job in jobs.iter_mut() {
+                let Some(job) = job.as_object_mut() else {
+                    continue;
+                };
+                let slot_id = job
+                    .get("slot_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("slot")
+                    .to_string();
+                job.insert("status".to_string(), json!("completed"));
+                job.insert("attempts".to_string(), json!(1));
+                job.insert(
+                    "provider_job_id".to_string(),
+                    json!(format!("job-{slot_id}")),
+                );
+                job.insert(
+                    "provider_asset_id".to_string(),
+                    json!(format!("asset-{slot_id}")),
+                );
+                job.insert("raw_exists".to_string(), json!(true));
+                job.insert(
+                    "repair".to_string(),
+                    json!({
+                        "suggested_action": "bgremove",
+                        "last_error": "",
+                    }),
+                );
+                let raw_path = run_dir.join(format!("raw/{slot_id}.png"));
+                if let Some(parent) = raw_path.parent() {
+                    fs::create_dir_all(parent).expect("raw parent should be created");
+                }
+                fs::write(raw_path, b"raw").expect("raw output should be written");
+            }
+            write_hatch_run_json(&jobs_path, &jobs_manifest)?;
+            Ok(())
+        }
+
         fn run_qa(&self, run_dir: &Path) -> Result<(), String> {
             self.calls
                 .borrow_mut()
@@ -1550,6 +1651,48 @@ mod tests {
     }
 
     #[test]
+    fn hatch_task_execute_runs_generate_stage_without_paths() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        let executor = FakeHatchTaskExecutor::default();
+
+        let snapshot = execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor)
+            .expect("generate execute should return snapshot");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+        let canonical_run_dir = task_dir
+            .join("run")
+            .canonicalize()
+            .expect("run dir should resolve");
+        let jobs =
+            read_required_run_json(&canonical_run_dir, "jobs.json").expect("jobs should read");
+
+        assert_eq!(snapshot["taskId"], task_id);
+        assert_eq!(snapshot["status"], "running");
+        assert_eq!(snapshot["phase"], "background-removal");
+        assert_eq!(snapshot["progress"]["assetOk"], 18);
+        assert!(task_dir.join("run/raw/idle.png").exists());
+        assert_eq!(jobs["jobs"][0]["status"], "completed");
+        assert_eq!(jobs["jobs"][0]["provider_job_id"], "job-idle");
+        assert_eq!(jobs["jobs"][0]["provider_asset_id"], "asset-idle");
+        assert_eq!(jobs["jobs"][0]["repair"]["suggested_action"], "bgremove");
+        assert!(executor.calls.borrow()[0].starts_with("generate:"));
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn hatch_task_execute_runs_qa_stage_without_paths() {
         let root = create_test_root();
         let created = create_hatch_task_in_root(
@@ -1710,10 +1853,10 @@ mod tests {
         let task_dir = root.join(task_id);
         let executor = FakeHatchTaskExecutor::default();
 
-        let result = execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor);
+        let result = execute_hatch_task_from_resolved_task_dir(&task_dir, "import", &executor);
 
         assert_eq!(
-            result.expect_err("generate stage should be rejected"),
+            result.expect_err("import stage should be rejected"),
             "Unsupported hatch task execution stage"
         );
         assert!(executor.calls.borrow().is_empty());
@@ -2063,8 +2206,8 @@ mod tests {
         let jobs =
             read_required_run_json(&canonical_run_dir, "jobs.json").expect("jobs should read");
 
-        assert_eq!(snapshot["status"], "queued");
-        assert_eq!(snapshot["phase"], "prepare");
+        assert_eq!(snapshot["status"], "running");
+        assert_eq!(snapshot["phase"], "background-removal");
         assert_eq!(jobs["jobs"][0]["status"], "completed");
         assert_eq!(jobs["jobs"][1]["status"], "completed");
         assert!(!run_dir.join("qa/run-summary.json").exists());
