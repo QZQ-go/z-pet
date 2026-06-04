@@ -182,6 +182,7 @@ enum CleanupSnapshotState {
 
 trait HatchTaskExecutor {
     fn run_generate(&self, run_dir: &Path) -> Result<(), String>;
+    fn run_bgremove(&self, run_dir: &Path) -> Result<(), String>;
     fn run_qa(&self, run_dir: &Path) -> Result<(), String>;
     fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String>;
 }
@@ -234,6 +235,21 @@ impl HatchTaskExecutor for CommandHatchTaskExecutor {
             .arg("qa")
             .arg("--run-dir")
             .arg(run_dir)
+            .status()
+            .map_err(|_| "Hatch task executor could not be started".to_string())?;
+        if !status.success() {
+            return Err("Hatch task executor failed".to_string());
+        }
+
+        Ok(())
+    }
+
+    fn run_bgremove(&self, run_dir: &Path) -> Result<(), String> {
+        let status = Command::new(&self.command)
+            .arg("bgremove")
+            .arg("--run-dir")
+            .arg(run_dir)
+            .arg("--resume")
             .status()
             .map_err(|_| "Hatch task executor could not be started".to_string())?;
         if !status.success() {
@@ -322,6 +338,10 @@ fn execute_hatch_task_from_resolved_task_dir(
                 }
             }
         },
+        "bgremove" => {
+            executor.run_bgremove(&run_dir)?;
+            load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
+        }
         "qa" => {
             executor.run_qa(&run_dir)?;
             load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
@@ -639,6 +659,12 @@ fn resolve_task_status_phase(
         .any(|job| job.get("status").and_then(Value::as_str) == Some("pending"))
     {
         return ("queued", "prepare");
+    }
+    if jobs.iter().any(|job| {
+        job.get("status").and_then(Value::as_str) == Some("completed")
+            && job.get("final_exists").and_then(Value::as_bool) == Some(true)
+    }) {
+        return ("running", "qa");
     }
     if jobs
         .iter()
@@ -1639,6 +1665,54 @@ mod tests {
             Ok(())
         }
 
+        fn run_bgremove(&self, run_dir: &Path) -> Result<(), String> {
+            self.calls
+                .borrow_mut()
+                .push(format!("bgremove:{}", run_dir.display()));
+            let jobs_path = run_dir.join("jobs.json");
+            let mut jobs_manifest = read_required_run_json(run_dir, "jobs.json")?;
+            let jobs = jobs_manifest
+                .get_mut("jobs")
+                .and_then(Value::as_array_mut)
+                .ok_or_else(|| "Hatch task jobs manifest is invalid".to_string())?;
+            for job in jobs.iter_mut() {
+                let Some(job) = job.as_object_mut() else {
+                    continue;
+                };
+                let final_output_path = job
+                    .get("final_output_path")
+                    .and_then(Value::as_str)
+                    .unwrap_or("final/slot.webp")
+                    .to_string();
+                let transparent_output_path = job
+                    .get("transparent_output_path")
+                    .and_then(Value::as_str)
+                    .unwrap_or("transparent/slot.webp")
+                    .to_string();
+                for relative_path in [&transparent_output_path, &final_output_path] {
+                    let output = run_dir.join(relative_path);
+                    if let Some(parent) = output.parent() {
+                        fs::create_dir_all(parent).expect("asset parent should be created");
+                    }
+                    fs::write(output, b"asset").expect("asset should be written");
+                }
+                job.insert("status".to_string(), json!("completed"));
+                job.insert("transparent_exists".to_string(), json!(true));
+                job.insert("final_exists".to_string(), json!(true));
+                job.insert("final_format".to_string(), json!("webp"));
+                job.insert("final_size_bytes".to_string(), json!(5));
+                job.insert(
+                    "repair".to_string(),
+                    json!({
+                        "suggested_action": "qa",
+                        "last_error": "",
+                    }),
+                );
+            }
+            write_hatch_run_json(&jobs_path, &jobs_manifest)?;
+            Ok(())
+        }
+
         fn run_qa(&self, run_dir: &Path) -> Result<(), String> {
             self.calls
                 .borrow_mut()
@@ -1958,6 +2032,50 @@ mod tests {
         assert_eq!(snapshot["artifact"]["available"], false);
         assert!(task_dir.join("run/qa/run-summary.json").exists());
         assert!(executor.calls.borrow()[0].starts_with("qa:"));
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_execute_runs_bgremove_stage_without_paths() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        let executor = FakeHatchTaskExecutor::default();
+
+        execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor)
+            .expect("generate should prepare raw assets");
+        let snapshot = execute_hatch_task_from_resolved_task_dir(&task_dir, "bgremove", &executor)
+            .expect("bgremove execute should return snapshot");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+        let canonical_run_dir = task_dir
+            .join("run")
+            .canonicalize()
+            .expect("run dir should resolve");
+        let jobs =
+            read_required_run_json(&canonical_run_dir, "jobs.json").expect("jobs should read");
+
+        assert_eq!(snapshot["taskId"], task_id);
+        assert_eq!(snapshot["status"], "running");
+        assert_eq!(snapshot["phase"], "qa");
+        assert_eq!(snapshot["progress"]["assetOk"], 18);
+        assert!(task_dir.join("run/final/idle.webp").exists());
+        assert_eq!(jobs["jobs"][0]["status"], "completed");
+        assert_eq!(jobs["jobs"][0]["final_exists"], true);
+        assert_eq!(jobs["jobs"][0]["final_format"], "webp");
+        assert_eq!(jobs["jobs"][0]["repair"]["suggested_action"], "qa");
+        assert!(executor.calls.borrow()[1].starts_with("bgremove:"));
         assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
 
         let _ = fs::remove_dir_all(root);

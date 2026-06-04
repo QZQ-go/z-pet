@@ -70,7 +70,7 @@ export type HatchGenerationTaskAction =
 	| "cleanup";
 
 export type HatchGenerationRetryKind = "retry-slot" | "rerun-qa" | "repackage";
-export type HatchGenerationTaskExecutionStage = "generate" | "qa" | "package";
+export type HatchGenerationTaskExecutionStage = "generate" | "bgremove" | "qa" | "package";
 
 export interface HatchGenerationReferenceSummary {
 	kind: "image";
