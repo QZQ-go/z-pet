@@ -304,6 +304,71 @@
 	list-style: none;
 }
 
+.pet-lab-task {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 14px;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface-soft);
+}
+
+.pet-lab-task__empty,
+.pet-lab-task__error {
+	margin: 0;
+	color: var(--pet-lab-muted);
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+.pet-lab-task__error {
+	color: #b42318;
+}
+
+.pet-lab-task__header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.pet-lab-task__header h3 {
+	margin: 2px 0 0;
+	color: var(--pet-lab-text);
+	font-family: var(--pet-lab-font-display);
+	font-size: 16px;
+	line-height: 1.2;
+	font-weight: 600;
+}
+
+.pet-lab-task__badge,
+.pet-lab-task__meta span {
+	max-width: 100%;
+	padding: 5px 8px;
+	border-radius: 8px;
+	background: var(--pet-lab-surface);
+	color: var(--pet-lab-muted);
+	font-family: var(--pet-lab-font-display);
+	font-size: 12px;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+
+.pet-lab-task > p {
+	margin: 0;
+	color: var(--pet-lab-muted);
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+.pet-lab-task__meta,
+.pet-lab-task__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
 .pet-lab-step {
 	display: grid;
 	grid-template-columns: 28px minmax(0, 1fr);

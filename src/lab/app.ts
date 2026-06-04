@@ -1,8 +1,22 @@
+import {
+	createDefaultHatchGenerationTaskRequest,
+	resolveHatchGenerationTaskActions,
+	summarizeHatchGenerationTask,
+	type HatchGenerationTaskRequest,
+	type HatchGenerationTaskRunner,
+	type HatchGenerationTaskSnapshot,
+} from "../hatch/hatch-generation-task";
+import { createTauriHatchGenerationTaskRunner } from "../hatch/hatch-tauri-task-runner";
+
 interface LabWorkflowStep {
 	id: string;
 	title: string;
 	description: string;
 	status: "ready" | "planned";
+}
+
+export interface PetLabAppOptions {
+	taskRunner?: HatchGenerationTaskRunner;
 }
 
 const labWorkflowSteps: LabWorkflowStep[] = [
@@ -49,15 +63,18 @@ const slotGroups = [
 	},
 	{
 		title: "交互反馈",
-		slots: ["feedback-head-pat", "feedback-shy", "feedback-phone-call", "feedback-thinking"],
+		slots: ["feedback-head-pat", "feedback-shy", "feedback-phone-call"],
 	},
 	{
 		title: "表情扩展",
 		slots: [
+			"expression",
+			"expression-singing",
 			"expression-happy",
 			"expression-angry",
 			"expression-crying",
 			"expression-sleepy",
+			"expression-smug",
 			"expression-confused",
 		],
 	},
@@ -125,7 +142,7 @@ function renderPetLabMarkup(): string {
 						<p>第一版先搭入口和创作框架；真实生图、QA、打包会接到 tools/z-pet-tool 的 hatch 管线。</p>
 					</div>
 					<div class="pet-lab-hero__actions">
-						<button class="pet-lab-button pet-lab-button--primary" type="button" disabled>开始生成</button>
+						<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-create-task>开始生成</button>
 						<button class="pet-lab-button" type="button" disabled>导入运行记录</button>
 					</div>
 				</div>
@@ -137,11 +154,15 @@ function renderPetLabMarkup(): string {
 						</div>
 						<label class="pet-lab-field">
 							<span>桌宠名字</span>
-							<input type="text" placeholder="例如：小云团" autocomplete="off" />
+							<input type="text" placeholder="例如：小云团" autocomplete="off" data-lab-pet-name />
 						</label>
 						<label class="pet-lab-field">
 							<span>想要的桌宠</span>
-							<textarea placeholder="描述角色、气质、画风、服装、动作偏好。"></textarea>
+							<textarea placeholder="描述角色、气质、画风、服装、动作偏好。" data-lab-description></textarea>
+						</label>
+						<label class="pet-lab-field">
+							<span>画风</span>
+							<input type="text" placeholder="例如：Q版动漫、柔和水彩、像素风" autocomplete="off" data-lab-style />
 						</label>
 						<div class="pet-lab-upload">
 							<div>
@@ -155,6 +176,9 @@ function renderPetLabMarkup(): string {
 						<div class="pet-lab-section-heading">
 							<p class="pet-lab-eyebrow">Pipeline</p>
 							<h2>生成流程</h2>
+						</div>
+						<div class="pet-lab-task" data-lab-task-status aria-live="polite">
+							<p class="pet-lab-task__empty">还没有生成任务。填写请求后会先创建本地 queued task，真实执行器稍后接入。</p>
 						</div>
 						<ol class="pet-lab-steps">
 							${labWorkflowSteps.map(renderWorkflowStep).join("")}
@@ -176,7 +200,236 @@ function renderPetLabMarkup(): string {
 	`.trim();
 }
 
-export function mountPetLabApp(root: HTMLElement): void {
+export function mountPetLabApp(
+	root: HTMLElement,
+	options: PetLabAppOptions = {},
+): void {
+	const taskRunner = options.taskRunner ?? createTauriHatchGenerationTaskRunner();
+	let currentSnapshot: HatchGenerationTaskSnapshot | null = null;
+	let isTaskActionPending = false;
+
 	root.replaceChildren();
 	root.innerHTML = renderPetLabMarkup();
+	const createTaskAction = getRequiredLabElement<HTMLButtonElement>(
+		root,
+		"[data-lab-create-task]",
+	);
+	const petNameInput = getRequiredLabElement<HTMLInputElement>(
+		root,
+		"[data-lab-pet-name]",
+	);
+	const descriptionInput = getRequiredLabElement<HTMLTextAreaElement>(
+		root,
+		"[data-lab-description]",
+	);
+	const styleInput = getRequiredLabElement<HTMLInputElement>(
+		root,
+		"[data-lab-style]",
+	);
+	const taskStatus = getRequiredLabElement<HTMLElement>(
+		root,
+		"[data-lab-task-status]",
+	);
+
+	const setTaskActionPending = (pending: boolean): void => {
+		isTaskActionPending = pending;
+		createTaskAction.disabled = pending;
+	};
+
+	const updateTaskStatus = (snapshot: HatchGenerationTaskSnapshot | null): void => {
+		currentSnapshot = snapshot;
+		taskStatus.innerHTML = renderTaskStatus(snapshot, isTaskActionPending);
+	};
+
+	createTaskAction.addEventListener("click", () => {
+		const request = createLabTaskRequest({
+			petName: petNameInput.value,
+			description: descriptionInput.value,
+			style: styleInput.value,
+		});
+		if (!request) {
+			updateTaskStatus(null);
+			taskStatus.innerHTML = renderTaskError("请先填写桌宠名字。");
+			petNameInput.focus();
+			return;
+		}
+
+		setTaskActionPending(true);
+		taskStatus.innerHTML = renderTaskPending("正在创建本地任务…");
+		void taskRunner
+			.createTask(request)
+			.then((snapshot) => {
+				setTaskActionPending(false);
+				updateTaskStatus(snapshot);
+			})
+			.catch(() => {
+				setTaskActionPending(false);
+				taskStatus.innerHTML = renderTaskError("任务创建失败，请稍后重试。");
+			});
+	});
+
+	taskStatus.addEventListener("click", (event) => {
+		const target = event.target;
+		if (!(target instanceof HTMLElement) || !currentSnapshot || isTaskActionPending) {
+			return;
+		}
+		if (target.closest("[data-lab-refresh-task]")) {
+			const snapshot = currentSnapshot;
+			void runLabTaskAction({
+				message: "正在刷新任务状态…",
+				action: () => taskRunner.getTaskStatus({ taskId: snapshot.taskId }),
+				onLoaded: updateTaskStatus,
+				setPending: setTaskActionPending,
+				taskStatus,
+			});
+			return;
+		}
+		if (target.closest("[data-lab-retry-task]")) {
+			const snapshot = currentSnapshot;
+			const slotId = snapshot.failure?.retryScope?.slotId;
+			void runLabTaskAction({
+				message: "正在重试任务…",
+				action: async () => ({
+					status: "loaded",
+					snapshot: await taskRunner.retryTask(snapshot.taskId, { slotId }),
+				}),
+				onLoaded: updateTaskStatus,
+				setPending: setTaskActionPending,
+				taskStatus,
+			});
+			return;
+		}
+		if (target.closest("[data-lab-cleanup-task]")) {
+			const snapshot = currentSnapshot;
+			void runLabTaskAction({
+				message: "正在清理可再生产物…",
+				action: () => taskRunner.cleanupTask({ taskId: snapshot.taskId }),
+				onLoaded: updateTaskStatus,
+				setPending: setTaskActionPending,
+				taskStatus,
+			});
+		}
+	});
+}
+
+function getRequiredLabElement<T extends Element>(
+	root: HTMLElement,
+	selector: string,
+): T {
+	const element = root.querySelector<T>(selector);
+	if (!element) {
+		throw new Error(`Pet lab element failed to mount: ${selector}`);
+	}
+
+	return element;
+}
+
+function createLabTaskRequest(input: {
+	petName: string;
+	description: string;
+	style: string;
+}): HatchGenerationTaskRequest | null {
+	const petName = input.petName.trim();
+	if (!petName) {
+		return null;
+	}
+
+	return createDefaultHatchGenerationTaskRequest({
+		petName,
+		description: input.description,
+		style: input.style,
+	});
+}
+
+async function runLabTaskAction({
+	message,
+	action,
+	onLoaded,
+	setPending,
+	taskStatus,
+}: {
+	message: string;
+	action: () => Promise<
+		| { status: "loaded"; snapshot: HatchGenerationTaskSnapshot }
+		| { status: "failed"; reason: string }
+	>;
+	onLoaded: (snapshot: HatchGenerationTaskSnapshot) => void;
+	setPending: (pending: boolean) => void;
+	taskStatus: HTMLElement;
+}): Promise<void> {
+	setPending(true);
+	taskStatus.innerHTML = renderTaskPending(message);
+	try {
+		const result = await action();
+		setPending(false);
+		if (result.status === "loaded") {
+			onLoaded(result.snapshot);
+			return;
+		}
+		taskStatus.innerHTML = renderTaskError("任务状态不可用，请稍后重试。");
+	} catch {
+		setPending(false);
+		taskStatus.innerHTML = renderTaskError("任务操作失败，请稍后重试。");
+	}
+}
+
+function renderTaskStatus(
+	snapshot: HatchGenerationTaskSnapshot | null,
+	pending: boolean,
+): string {
+	if (!snapshot) {
+		return `<p class="pet-lab-task__empty">还没有生成任务。填写请求后会先创建本地 queued task，真实执行器稍后接入。</p>`;
+	}
+
+	const summary = summarizeHatchGenerationTask(snapshot);
+	const actions = resolveHatchGenerationTaskActions(snapshot);
+	const progress = summary.progressLabel
+		? `<span>${escapeHtml(summary.progressLabel)}</span>`
+		: "";
+	const packageResult = snapshot.packageResult
+		? `<span>${snapshot.packageResult.hasPreview ? "含预览" : "待生成预览"}</span>`
+		: "";
+	const retryAction = actions.includes("retry")
+		? `<button class="pet-lab-button" type="button" data-lab-retry-task ${pending ? "disabled" : ""}>重试</button>`
+		: "";
+	const cleanupAction = actions.includes("cleanup")
+		? `<button class="pet-lab-button" type="button" data-lab-cleanup-task ${pending ? "disabled" : ""}>清理</button>`
+		: "";
+
+	return `
+		<div class="pet-lab-task__header">
+			<div>
+				<p class="pet-lab-eyebrow">Task</p>
+				<h3>${escapeHtml(summary.title)}</h3>
+			</div>
+			<span class="pet-lab-task__badge">${escapeHtml(snapshot.taskId)}</span>
+		</div>
+		<p>${escapeHtml(summary.detail)}</p>
+		<div class="pet-lab-task__meta">
+			<span>${escapeHtml(snapshot.request.petName)}</span>
+			${progress}
+			${packageResult}
+		</div>
+		<div class="pet-lab-task__actions">
+			<button class="pet-lab-button" type="button" data-lab-refresh-task ${pending ? "disabled" : ""}>刷新</button>
+			${retryAction}
+			${cleanupAction}
+		</div>
+	`.trim();
+}
+
+function renderTaskPending(message: string): string {
+	return `<p class="pet-lab-task__empty">${escapeHtml(message)}</p>`;
+}
+
+function renderTaskError(message: string): string {
+	return `<p class="pet-lab-task__error">${escapeHtml(message)}</p>`;
+}
+
+function escapeHtml(value: string): string {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;");
 }
