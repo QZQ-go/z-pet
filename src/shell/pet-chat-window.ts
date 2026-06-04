@@ -11,13 +11,14 @@ import {
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
 
 const PET_CHAT_WINDOW_DEFAULT_WIDTH = 960;
-const PET_CHAT_WINDOW_DEFAULT_HEIGHT = 576;
+const PET_CHAT_WINDOW_DEFAULT_HEIGHT = 670;
 const PET_CHAT_WINDOW_MIN_WIDTH = 800;
-const PET_CHAT_WINDOW_MIN_HEIGHT = 520;
+const PET_CHAT_WINDOW_MIN_HEIGHT = 560;
 const PET_CHAT_WINDOW_MAX_WIDTH = 1100;
 const PET_CHAT_WINDOW_MAX_HEIGHT = 920;
 const PET_CHAT_WINDOW_WIDTH_RATIO = 0.68;
-const PET_CHAT_WINDOW_HEIGHT_RATIO = 0.64;
+const PET_CHAT_WINDOW_TARGET_ASPECT_RATIO = 1.5;
+const PET_CHAT_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetChatWindowOptions {
 	handoffController?: Pick<PetChatHandoffController, "beginHandoff">;
@@ -57,23 +58,34 @@ function resolvePetChatWindowSize(): { width: number; height: number } {
     window.innerHeight,
   );
 
+  if (availableWidth === null) {
+    return {
+      width: PET_CHAT_WINDOW_DEFAULT_WIDTH,
+      height: PET_CHAT_WINDOW_DEFAULT_HEIGHT,
+    };
+  }
+
+  const width = clampWindowDimension(
+    Math.round(availableWidth * PET_CHAT_WINDOW_WIDTH_RATIO),
+    PET_CHAT_WINDOW_MIN_WIDTH,
+    PET_CHAT_WINDOW_MAX_WIDTH,
+  );
+  const maxHeightForScreen =
+    availableHeight === null
+      ? PET_CHAT_WINDOW_MAX_HEIGHT
+      : clampWindowDimension(
+          Math.round(availableHeight * PET_CHAT_WINDOW_AVAILABLE_HEIGHT_RATIO),
+          PET_CHAT_WINDOW_MIN_HEIGHT,
+          PET_CHAT_WINDOW_MAX_HEIGHT,
+        );
+
   return {
-    width:
-      availableWidth === null
-        ? PET_CHAT_WINDOW_DEFAULT_WIDTH
-        : clampWindowDimension(
-            Math.round(availableWidth * PET_CHAT_WINDOW_WIDTH_RATIO),
-            PET_CHAT_WINDOW_MIN_WIDTH,
-            PET_CHAT_WINDOW_MAX_WIDTH,
-          ),
-    height:
-      availableHeight === null
-        ? PET_CHAT_WINDOW_DEFAULT_HEIGHT
-        : clampWindowDimension(
-            Math.round(availableHeight * PET_CHAT_WINDOW_HEIGHT_RATIO),
-            PET_CHAT_WINDOW_MIN_HEIGHT,
-            PET_CHAT_WINDOW_MAX_HEIGHT,
-          ),
+    width,
+    height: clampWindowDimension(
+      Math.round(width / PET_CHAT_WINDOW_TARGET_ASPECT_RATIO),
+      PET_CHAT_WINDOW_MIN_HEIGHT,
+      maxHeightForScreen,
+    ),
   };
 }
 
