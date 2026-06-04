@@ -3,9 +3,11 @@ import {
 	parseHatchGenerationTaskSnapshot,
 	type HatchGenerationTaskRunner,
 	type HatchGenerationTaskRunnerResult,
+	type HatchGenerationTaskRequest,
 	type HatchGenerationTaskSnapshot,
 } from "./hatch-generation-task";
 
+export const HATCH_TAURI_CREATE_COMMAND = "hatch_task_create";
 export const HATCH_TAURI_GET_STATUS_COMMAND = "hatch_task_get_status";
 export const HATCH_TAURI_CLEANUP_COMMAND = "hatch_task_cleanup";
 
@@ -24,13 +26,17 @@ export function createTauriHatchGenerationTaskRunner(
 	const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args));
 
 	return {
-		async createTask() {
-			throw new Error("Hatch task creation is not connected yet");
+		async createTask(request) {
+			return createHatchTask({
+				invoke,
+				request,
+			});
 		},
 		async getTaskStatus(statusInput) {
 			return loadHatchTaskStatus({
 				invoke,
 				runDir: statusInput.runDir,
+				taskId: statusInput.taskId,
 				packageOutput: statusInput.packageOutput,
 			});
 		},
@@ -44,24 +50,44 @@ export function createTauriHatchGenerationTaskRunner(
 			return cleanupHatchTask({
 				invoke,
 				runDir: cleanupInput.runDir,
+				taskId: cleanupInput.taskId,
 				packageOutput: cleanupInput.packageOutput,
 			});
 		},
 	};
 }
 
+export async function createHatchTask({
+	invoke,
+	request,
+}: {
+	invoke: HatchTauriTaskInvoker;
+	request: HatchGenerationTaskRequest;
+}): Promise<HatchGenerationTaskSnapshot> {
+	const result = await invoke(HATCH_TAURI_CREATE_COMMAND, { request });
+	const parsed = parseHatchGenerationTaskSnapshot(result);
+	if (parsed.status === "invalid") {
+		throw new Error(`Hatch task creation returned an invalid snapshot: ${parsed.reason}`);
+	}
+
+	return parsed.snapshot;
+}
+
 export async function loadHatchTaskStatus({
 	invoke,
 	runDir,
+	taskId,
 	packageOutput,
 }: {
 	invoke: HatchTauriTaskInvoker;
-	runDir: string;
+	runDir?: string;
+	taskId?: string;
 	packageOutput?: string;
 }): Promise<HatchGenerationTaskRunnerResult> {
 	try {
 		const result = await invoke(HATCH_TAURI_GET_STATUS_COMMAND, {
-			runDir,
+			...(runDir ? { runDir } : {}),
+			...(taskId ? { taskId } : {}),
 			...(packageOutput ? { packageOutput } : {}),
 		});
 		const parsed = parseHatchGenerationTaskSnapshot(result);
@@ -87,15 +113,18 @@ export async function loadHatchTaskStatus({
 export async function cleanupHatchTask({
 	invoke,
 	runDir,
+	taskId,
 	packageOutput,
 }: {
 	invoke: HatchTauriTaskInvoker;
-	runDir: string;
+	runDir?: string;
+	taskId?: string;
 	packageOutput?: string;
 }): Promise<HatchGenerationTaskRunnerResult> {
 	try {
 		const result = await invoke(HATCH_TAURI_CLEANUP_COMMAND, {
-			runDir,
+			...(runDir ? { runDir } : {}),
+			...(taskId ? { taskId } : {}),
 			...(packageOutput ? { packageOutput } : {}),
 		});
 		const parsed = parseHatchGenerationTaskSnapshot(result);

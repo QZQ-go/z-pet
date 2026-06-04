@@ -149,7 +149,8 @@ export interface HatchGenerationTaskStatusSummary {
 export interface HatchGenerationTaskRunner {
 	createTask(request: HatchGenerationTaskRequest): Promise<HatchGenerationTaskSnapshot>;
 	getTaskStatus(input: {
-		runDir: string;
+		runDir?: string;
+		taskId?: string;
 		packageOutput?: string;
 	}): Promise<HatchGenerationTaskRunnerResult>;
 	cancelTask(taskId: string): Promise<HatchGenerationTaskSnapshot>;
@@ -158,7 +159,8 @@ export interface HatchGenerationTaskRunner {
 		options?: { slotId?: string },
 	): Promise<HatchGenerationTaskSnapshot>;
 	cleanupTask(input: {
-		runDir: string;
+		runDir?: string;
+		taskId?: string;
 		packageOutput?: string;
 	}): Promise<HatchGenerationTaskRunnerResult>;
 }

@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	HATCH_TAURI_CLEANUP_COMMAND,
+	HATCH_TAURI_CREATE_COMMAND,
 	HATCH_TAURI_GET_STATUS_COMMAND,
 	assertLoadedHatchTaskStatus,
 	cleanupHatchTask,
+	createHatchTask,
 	createTauriHatchGenerationTaskRunner,
 	loadHatchTaskStatus,
 	type HatchTauriTaskInvoker,
@@ -41,6 +43,81 @@ function createToolSnapshot(overrides: Record<string, unknown> = {}) {
 }
 
 describe("hatch tauri task runner", () => {
+	it("creates a prepared hatch task through the native create command", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "queued",
+				phase: "prepare",
+				progress: {
+					requiredCovered: 0,
+					requiredTotal: 17,
+					assetOk: 0,
+					assetTotal: 18,
+				},
+				artifact: {
+					kind: "zpet-package",
+					available: false,
+					hasPreview: false,
+				},
+			}),
+		);
+		const request = {
+			profileId: "single-image-suite" as const,
+			petName: "Hatch 小Z",
+			description: "会提醒我休息",
+			style: "Q版动漫",
+		};
+
+		const snapshot = await createHatchTask({ invoke, request });
+
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_CREATE_COMMAND, { request });
+		expect(snapshot).toMatchObject({
+			taskId: "hatch-abc123",
+			status: "queued",
+			progress: {
+				stage: "prepare",
+				completedSlots: 0,
+				totalSlots: 17,
+			},
+			packageResult: undefined,
+		});
+	});
+
+	it("wires createTask on the tauri runner", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "queued",
+				phase: "prepare",
+			}),
+		);
+		const runner = createTauriHatchGenerationTaskRunner({ invoke });
+
+		const snapshot = await runner.createTask({
+			profileId: "single-image-suite",
+			petName: "Hatch 小Z",
+		});
+
+		expect(snapshot.status).toBe("queued");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_CREATE_COMMAND, {
+			request: {
+				profileId: "single-image-suite",
+				petName: "Hatch 小Z",
+			},
+		});
+	});
+
+	it("rejects invalid native create snapshots", async () => {
+		await expect(
+			createHatchTask({
+				invoke: async () => createToolSnapshot({ version: 2 }),
+				request: {
+					profileId: "single-image-suite",
+					petName: "Hatch 小Z",
+				},
+			}),
+		).rejects.toThrow("version-unsupported");
+	});
+
 	it("loads task status through the native status command and parses the app contract", async () => {
 		const invoke = vi.fn<HatchTauriTaskInvoker>(async () => createToolSnapshot());
 
@@ -93,6 +170,23 @@ describe("hatch tauri task runner", () => {
 		expect(result.status).toBe("loaded");
 		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_GET_STATUS_COMMAND, {
 			runDir: "/tmp/hatch-run",
+		});
+	});
+
+	it("loads task status by opaque task id without a renderer run path", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "queued",
+				phase: "prepare",
+			}),
+		);
+		const runner = createTauriHatchGenerationTaskRunner({ invoke });
+
+		const result = await runner.getTaskStatus({ taskId: "hatch-abc123" });
+
+		expect(result.status).toBe("loaded");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_GET_STATUS_COMMAND, {
+			taskId: "hatch-abc123",
 		});
 	});
 
@@ -177,6 +271,25 @@ describe("hatch tauri task runner", () => {
 		expect(result.status).toBe("loaded");
 		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_CLEANUP_COMMAND, {
 			runDir: "/tmp/hatch-run",
+		});
+	});
+
+	it("cleans hatch task intermediates by opaque task id", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				cleanup: {
+					status: "completed",
+					retention: "delete-transient-artifacts",
+				},
+			}),
+		);
+		const runner = createTauriHatchGenerationTaskRunner({ invoke });
+
+		const result = await runner.cleanupTask({ taskId: "hatch-abc123" });
+
+		expect(result.status).toBe("loaded");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_CLEANUP_COMMAND, {
+			taskId: "hatch-abc123",
 		});
 	});
 });

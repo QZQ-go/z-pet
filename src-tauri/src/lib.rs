@@ -89,6 +89,7 @@ pub fn run() {
             app_data_assets::resolve_app_data_asset_file_path,
             suite_package::write_suite_package_file,
             suite_package::read_suite_package_file,
+            hatch_tasks::hatch_task_create,
             hatch_tasks::hatch_task_get_status,
             hatch_tasks::hatch_task_cleanup,
             chat_database::initialize_chat_database,
