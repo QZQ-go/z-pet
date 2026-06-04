@@ -24,6 +24,7 @@
 
 ## Active
 
+- [Chat Window External Pet Companion Roadmap](./chat-window-external-pet-companion.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Deferred / Post-MVP

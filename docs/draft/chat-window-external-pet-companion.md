@@ -2,8 +2,12 @@
 
 > 类型：draft
 > 创建日期：2026-06-04
-> 状态：讨论中
+> 状态：已采纳，已提升到 `docs/development/chat-window-external-pet-companion.md`
 > 背景：聊天窗口右侧 companion stage 能增强陪伴感，但当前右侧常驻栏存在空间利用、UI 维护和不同桌宠比例适配风险。
+
+## 提升状态
+
+2026-06-04 已决定按外置桌宠陪伴方向实施。正式开发计划、分波次拆分与验收清单以 `docs/development/chat-window-external-pet-companion.md` 为准；本文保留为方案形成过程的草稿追溯。
 
 ## 问题
 
