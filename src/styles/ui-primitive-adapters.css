@@ -55,12 +55,6 @@
   --pet-ui-icon-button-hover-border: var(--pet-console-border, var(--pet-ui-border));
   --pet-ui-icon-button-hover-shadow: var(--pet-ui-focus-ring);
 }
-.pet-chat-sidebar__collapse[aria-pressed="true"] {
-  border-color: var(--pet-ui-icon-button-hover-border, transparent);
-  background: var(--pet-ui-icon-button-hover-bg, var(--pet-ui-surface-strong));
-  color: var(--pet-ui-icon-button-hover-color, var(--pet-console-text, var(--pet-ui-text)));
-  box-shadow: var(--pet-ui-icon-button-hover-shadow, none);
-}
 .pet-chat-history__new {
   --pet-ui-icon-button-size: 36px;
   --pet-ui-icon-button-border: var(--pet-console-border-strong, var(--pet-ui-border-strong));

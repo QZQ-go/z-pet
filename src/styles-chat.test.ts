@@ -283,6 +283,7 @@ describe('chat styles contract', () => {
       /height:\s*var\(--pet-ui-icon-button-size,\s*38px\);/,
       /border-radius:\s*var\(--pet-ui-icon-button-radius,\s*var\(--pet-ui-radius-pill\)\);/,
     ]);
+    expect(styles).not.toMatch(/\.pet-chat-sidebar__collapse\[aria-pressed="true"\]/);
     expectRuleContainsFrom(chatStyles, '.pet-chat-composer__icon-button', [
       /--pet-ui-icon-button-size:\s*36px;/,
       /--pet-ui-icon-button-bg:\s*transparent;/,

@@ -218,6 +218,7 @@ describe("pet-chat-app", () => {
 		expect(
 			root.querySelector("[data-chat-sidebar-toggle]")?.getAttribute("data-tauri-drag-region"),
 		).toBe("false");
+		expect(root.querySelector("[data-chat-sidebar-toggle]")?.hasAttribute("aria-pressed")).toBe(false);
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
@@ -496,6 +497,7 @@ describe("pet-chat-app", () => {
 		const shell = root.querySelector("[data-chat-sidebar-collapsed]");
 		expect(shell?.getAttribute("data-chat-sidebar-collapsed")).toBe("false");
 		expect(root.querySelector("[data-chat-history-section]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-sidebar-toggle]")?.hasAttribute("aria-pressed")).toBe(false);
 
 		root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")?.click();
 
@@ -507,6 +509,45 @@ describe("pet-chat-app", () => {
 		expect(
 			root.querySelector("[data-chat-sidebar-toggle]")?.getAttribute("aria-label"),
 		).toBe("展开对话栏");
+		expect(root.querySelector("[data-chat-sidebar-toggle]")?.hasAttribute("aria-pressed")).toBe(false);
+	});
+
+	it("removes pointer focus after collapsing the conversation sidebar", () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+
+		mountPetChatApp(root);
+
+		const toggle = root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]");
+
+		if (!toggle) {
+			throw new Error("Expected sidebar toggle to mount");
+		}
+
+		toggle.focus();
+		toggle.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("true");
+		expect(document.activeElement).not.toBe(toggle);
+	});
+
+	it("keeps keyboard focus visible after collapsing the conversation sidebar", () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+
+		mountPetChatApp(root);
+
+		const toggle = root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]");
+
+		if (!toggle) {
+			throw new Error("Expected sidebar toggle to mount");
+		}
+
+		toggle.focus();
+		toggle.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+
+		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("true");
+		expect(document.activeElement).toBe(toggle);
 	});
 
 	it("marks conversation history as loading while an async store hydrates", async () => {
