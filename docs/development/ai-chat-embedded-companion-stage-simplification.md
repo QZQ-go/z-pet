@@ -111,7 +111,13 @@
 
 ### Wave 0：路线切换与文档状态
 
-状态：active。
+状态：done（2026-06-04 已核验）。
+
+进展：
+
+- 外置主桌宠编队路线已在 `docs/development/deferred/chat-window-external-pet-companion.md` 标记为 deferred / post-MVP；
+- 本文已列入 `docs/development/README.md` Active；
+- MVP 默认路线明确切回 embedded companion stage 精简，不推进外置窗口编队。
 
 目标：
 
