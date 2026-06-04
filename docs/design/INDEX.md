@@ -11,6 +11,7 @@
 - 共享 UI token / shell / primitive / playground 审阅入口：对应 `ui-governance.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
 - 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
+- Hatch 生成入口 / 安装前审阅：对应 `hatch-generation-ui-design.md`
 - 桌宠卡片本体：对应 `desktop-pet-ui-design.md`
 - 聊天窗口：对应 `chat-window-ui-design.md`
 - 通用视觉语言：对应 `DESIGN.md`
@@ -84,6 +85,17 @@
 - 说明这份参考目前只适用于菜单中 Settings 打开的独立控制面板
 - 明确这份文档只负责控制台的视觉与信息组织，不负责偏好设置的持久化边界
 
+### [hatch-generation-ui-design.md](./hatch-generation-ui-design.md)
+
+Hatch 生成入口和安装前审阅 surface 的 UI 设计规范。
+
+主要内容：
+
+- 定义 Hatch 表面应保持为控制台内的 authoring 工作面，而不是营销页或 provider 调试台
+- 约束生成输入、provider 凭据状态、任务进度、取消 / 重试 / 清理和安装前 review 的信息层级
+- 说明 provider polling 计数只作为低敏辅助进度，不展示 provider job id、payload、prompt 或本机路径
+- 明确安装成功后应衔接套组切换和动作编辑，而不是在 Hatch 表面内扩成完整动作编辑器
+
 ### [chat-window-ui-design.md](./chat-window-ui-design.md)
 
 AI 桌宠聊天窗口的 UI 设计规范。
@@ -122,6 +134,13 @@ AI 桌宠聊天窗口的 UI 设计规范。
 1. `control-console-ui-design.md`：先确认当前控制面板采用哪一份参考，以及适用范围
 2. `ui-governance.md`：再确认共享 token、shell、primitive 和 adapter 边界
 3. `DESIGN.md`：最后回看当前收口后的设计资料本身
+
+如果你涉及 Hatch 生成入口或安装前 review，建议先读：
+
+1. `hatch-generation-ui-design.md`：先确认生成输入、任务状态和 review 的界面边界
+2. `control-console-ui-design.md`：再确认它作为控制台功能区应遵守的整体信息组织
+3. `../product/Hatch一键生成桌宠产品说明.md`：确认用户目标和产品范围
+4. `../architecture/assets/zpet-hatch-authoring-pipeline.done.md`：如果涉及 task runner、snapshot 或 native 边界，再进入架构文档
 
 如果你涉及聊天窗口 UI，建议先读：
 

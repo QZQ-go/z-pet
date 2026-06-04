@@ -457,13 +457,16 @@ codex-style-atlas
 - `src/lab/app.ts` 已把 needs-review package result 接到安装前 review / import：Lab 可展示生成包摘要并在用户确认后复用 `PetSuitePackageImporter.importOpenedSuitePackage` 写入本机 preferences；
 - `hatch_task_cancel` / `HatchGenerationTaskRunner.cancelTask` / Lab “取消生成” 已落地同步执行器下的取消请求闭环；它不暴露路径或凭据，native executor 会在等待 CLI 子进程时轮询 cancel marker，并在取消后 best-effort kill 当前子进程；
 - `hatch_task_start_pipeline` / `HatchGenerationTaskRunner.startPipeline` / Lab polling 已落地后台 pipeline 粗粒度执行形态，renderer 仍只通过 opaque `taskId` 与低敏 snapshot 观察任务；
-- Phase 5 的完整一键生成任务体验仍未全部稳定，因此暂不新增长期产品 / 设计文档；后续应优先评估 sidecar 进程形态和完整产品 / 设计文档回填。
+- 已新增 `docs/product/Hatch一键生成桌宠产品说明.md`，把 Hatch 从“批量素材生产工具”收口为“从名字 / 描述 / 画风 / 参考图生成并安装为本地桌宠套组”的产品能力；
+- 已新增 `docs/design/hatch-generation-ui-design.md`，固定 Lab / 控制台内 Hatch 生成入口、低敏任务状态、取消 / 重试 / 清理和安装前 review 的界面边界；
+- `docs/product/INDEX.md` 与 `docs/design/INDEX.md` 已补充 Hatch 阅读入口，后续产品或 UI 变化应优先同步这些长期文档；
+- Phase 5 的完整一键生成任务体验已具备当前可用闭环，但长期运行形态仍需评估，后续应优先推进 sidecar 进程形态和任务体验稳定。
 
 ## 当前建议
 
 Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate / bgremove 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。Lab 也已经可以创建 queued task，通过既有 native execute boundary 顺序推进 `generate -> bgremove -> qa -> package`，并把 `needs-review` package result 打开为安装前 review，用户确认后复用现有 `.zpet` importer 安装为本机套组。Generate 阶段已经能从本机凭据文件的 Hatch 专用 refs 获取账号密码并只注入子进程 env，Lab 也能保存 / 清除这组 Hatch provider 凭据。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/start-pipeline/retry/open-package/cancel adapter、受限 cleanup adapter、native Hatch credential bridge、Lab 凭据配置、Lab 阶段编排、Lab review-to-import、后台粗粒度 polling、CLI cooperative cancellation、native 子进程 best-effort kill、低敏 progress marker 和 provider polling 计数已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 安装确认 / 取消请求 / 清理边界；更稳的下一阶段是评估 sidecar 进程形态和完整产品 / 设计文档回填：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/start-pipeline/retry/open-package/cancel adapter、受限 cleanup adapter、native Hatch credential bridge、Lab 凭据配置、Lab 阶段编排、Lab review-to-import、后台粗粒度 polling、CLI cooperative cancellation、native 子进程 best-effort kill、低敏 progress marker、provider polling 计数以及产品 / 设计文档回填已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 安装确认 / 取消请求 / 清理边界；更稳的下一阶段是评估 sidecar 进程形态：
 
 ```text
 background task execution shape (coarse polling done)
@@ -479,4 +482,4 @@ background task execution shape (coarse polling done)
   -> keeps cleanup policy behind the existing hatch_task_cleanup boundary
 ```
 
-后台执行和 review-to-import 稳定前，App 侧应继续只消费 `.zpet` / import-ready bundle 或 `z-pet-hatch-task-snapshot` v1；renderer-facing result 和诊断不得暴露 `tools/z-pet-tool` 内部脚本、run 目录结构、provider 凭据、prompt 原文或 provider raw payload。
+sidecar 形态稳定前，App 侧应继续只消费 `.zpet` / import-ready bundle 或 `z-pet-hatch-task-snapshot` v1；renderer-facing result 和诊断不得暴露 `tools/z-pet-tool` 内部脚本、run 目录结构、provider 凭据、prompt 原文或 provider raw payload。
