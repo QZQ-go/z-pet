@@ -22,7 +22,7 @@ const {
   recordRendererDiagnosticMock: vi.fn(),
   beginHandoffMock: vi.fn(async () => ({
     handoffId: "handoff-1",
-    state: "handoffPending" as const,
+    state: "chatDocking" as const,
   })),
   createHandoffIdMock: vi.fn(() => "handoff-1"),
 }));

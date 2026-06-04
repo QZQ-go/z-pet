@@ -39,6 +39,9 @@ describe('chat styles contract', () => {
     expectRuleContains('.pet-chat-shell[data-chat-sidebar-collapsed="true"]', [
       /--pet-chat-sidebar-width:\s*var\(--pet-ui-shell-chat-sidebar-collapsed-width\);/,
     ]);
+    expectRuleContains('.pet-chat-shell[data-chat-companion-presence-folded="true"]', [
+      /--pet-chat-companion-stage-width:\s*0px;/,
+    ]);
     expectRuleOmits('.pet-chat-shell', [
       /background-image:\s*radial-gradient/,
     ]);

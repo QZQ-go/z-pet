@@ -14,6 +14,7 @@ const PET_CHAT_COMPANION_STAGE_READY_EVENT: &str = "z-pet://chat/companion-stage
 const PET_CHAT_COMPANION_STAGE_FAILED_EVENT: &str = "z-pet://chat/companion-stage-failed";
 const PET_CHAT_COMPANION_STAGE_CLOSING_EVENT: &str = "z-pet://chat/companion-stage-closing";
 const PET_CHAT_HANDOFF_ID_QUERY_KEY: &str = "handoffId";
+const PET_PRESENCE_COMMAND_EVENT: &str = "z-pet://presence/command";
 
 const PET_CHAT_WINDOW_DEFAULT_WIDTH: u32 = 960;
 const PET_CHAT_WINDOW_DEFAULT_HEIGHT: u32 = 576;
@@ -235,6 +236,15 @@ pub(crate) fn close_console_window<R: Runtime>(manager: &impl Manager<R>) -> Res
 }
 
 pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
+    if get_pet_visibility_reason(manager) == PetVisibilityReason::HiddenByUser {
+        if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
+            emit_chat_presence_command(manager, &chat_window, "show")?;
+            set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByChatHandoff);
+            record_user_visibility_action("show-chat-presence", PetVisibilityReason::HiddenByChatHandoff);
+            return Ok(());
+        }
+    }
+
     let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
         set_pet_visibility_reason(manager, PetVisibilityReason::Visible);
         record_user_visibility_action("show-pet", PetVisibilityReason::Visible);
@@ -249,6 +259,15 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
 }
 
 pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
+    if get_pet_visibility_reason(manager) == PetVisibilityReason::HiddenByChatHandoff {
+        if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
+            emit_chat_presence_command(manager, &chat_window, "hide")?;
+            set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
+            record_user_visibility_action("hide-chat-presence", PetVisibilityReason::HiddenByUser);
+            return Ok(());
+        }
+    }
+
     let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
         set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
         record_user_visibility_action("hide-pet", PetVisibilityReason::HiddenByUser);
@@ -259,6 +278,25 @@ pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
     set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
     record_user_visibility_action("hide-pet", PetVisibilityReason::HiddenByUser);
     Ok(())
+}
+
+fn emit_chat_presence_command<R: Runtime>(
+    manager: &impl Manager<R>,
+    chat_window: &tauri::WebviewWindow<R>,
+    command: &'static str,
+) -> Result<(), String> {
+    show_and_focus_webview_window(manager, chat_window)?;
+    chat_window
+        .emit(
+            PET_PRESENCE_COMMAND_EVENT,
+            ChatPresenceCommandPayload {
+                command,
+                target_presence: "chatDocked",
+                source: "system-presence",
+                reason: "system-presence-menu",
+            },
+        )
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) fn mark_main_pet_hidden_by_chat_handoff<R: Runtime>(manager: &impl Manager<R>) {
@@ -388,6 +426,15 @@ struct ChatHandoffRequestPayload<'a> {
     target_window: &'static str,
     #[serde(rename = "createdAt")]
     created_at: String,
+}
+
+#[derive(Clone, Serialize)]
+struct ChatPresenceCommandPayload {
+    command: &'static str,
+    #[serde(rename = "targetPresence")]
+    target_presence: &'static str,
+    source: &'static str,
+    reason: &'static str,
 }
 
 impl<'a> ChatHandoffRequestPayload<'a> {

@@ -164,7 +164,7 @@ export function mountPetApp(
 			return runtime.dispatch(command);
 		},
 		isChatStageActive: () =>
-			defaultPetChatHandoffController.getState() === "chatStageActive",
+			defaultPetChatHandoffController.getState() === "chatDocked",
 	});
 
 	controlSurface = createMountedPetControlSurface({

@@ -2285,6 +2285,65 @@ describe("pet-chat-app", () => {
 		});
 	});
 
+	it("folds and expands the companion presence from system presence commands", async () => {
+		const root = document.createElement("div");
+		const storage = { getItem: vi.fn(() => null) };
+		let presenceCommandHandler: ((event: { payload: unknown }) => void) | undefined;
+		const listen = vi.fn(async (eventName: string, handler: (event: { payload: unknown }) => void) => {
+			if (eventName === "z-pet://presence/command") {
+				presenceCommandHandler = handler;
+			}
+			return vi.fn();
+		});
+
+		mountPetChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences(storage),
+			},
+			companionStageEmit: async () => undefined,
+			presenceCommandListen: listen,
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		if (!presenceCommandHandler) {
+			throw new Error("Expected presence command listener to be registered");
+		}
+
+		presenceCommandHandler({
+			payload: {
+				command: "hide",
+				targetPresence: "chatDocked",
+				source: "system-presence",
+			},
+		});
+
+		await vi.waitFor(() => {
+			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("true");
+			expect(stage?.hidden).toBe(true);
+			expect(stage?.getAttribute("data-chat-companion-stage-folded")).toBe("true");
+		});
+
+		presenceCommandHandler({
+			payload: {
+				command: "show",
+				targetPresence: "chatDocked",
+				source: "system-presence",
+			},
+		});
+
+		await vi.waitFor(() => {
+			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("false");
+			expect(stage?.hidden).toBe(false);
+			expect(stage?.getAttribute("data-chat-companion-stage-folded")).toBe("false");
+		});
+	});
+
 	it("can describe a connected text-only route without promising pet actions", () => {
 		const root = document.createElement("div");
 

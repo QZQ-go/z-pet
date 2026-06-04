@@ -28,9 +28,9 @@ export const PET_CHAT_COMPANION_STAGE_READY_TIMEOUT_MS = 8_000;
 
 export type PetChatHandoffState =
 	| "desktop"
-	| "handoffPending"
-	| "chatStageActive"
-	| "recovering";
+	| "chatDocking"
+	| "chatDocked"
+	| "chatUndocking";
 
 export interface PetChatCompanionStageEventPayload {
 	handoffId: string;
@@ -237,12 +237,12 @@ export function createPetChatHandoffController(
 	}
 
 	async function recover(reason = "recover"): Promise<void> {
-		if (state === "desktop" || state === "recovering") {
+		if (state === "desktop" || state === "chatUndocking") {
 			return;
 		}
 
 		const handoffId = currentHandoffId ?? "unknown";
-		setState("recovering");
+		setState("chatUndocking");
 		clearReadyTimer();
 		cleanupListeners();
 
@@ -266,7 +266,7 @@ export function createPetChatHandoffController(
 	}
 
 	async function activateChatStage(handoffId: string): Promise<void> {
-		if (state !== "handoffPending" || currentHandoffId !== handoffId) {
+		if (state !== "chatDocking" || currentHandoffId !== handoffId) {
 			return;
 		}
 
@@ -280,7 +280,7 @@ export function createPetChatHandoffController(
 
 			await visibilityReasonController.markHiddenByChatHandoff().catch(() => undefined);
 			await mainWindow.hide();
-			setState("chatStageActive");
+			setState("chatDocked");
 			trace("chat-companion-handoff-active", "info", handoffId);
 		} catch (error) {
 			trace("chat-companion-handoff-hide-failed", "warn", handoffId, undefined, error);
@@ -321,7 +321,7 @@ export function createPetChatHandoffController(
 			handoffId,
 			chatWindow,
 		}: PetChatHandoffBeginOptions): Promise<PetChatHandoffBeginResult> {
-			if (state === "handoffPending" || state === "chatStageActive") {
+			if (state === "chatDocking" || state === "chatDocked") {
 				return {
 					handoffId: currentHandoffId ?? handoffId,
 					state,
@@ -329,7 +329,7 @@ export function createPetChatHandoffController(
 			}
 
 			currentHandoffId = handoffId;
-			setState("handoffPending");
+			setState("chatDocking");
 			cleanupListeners();
 			clearReadyTimer();
 

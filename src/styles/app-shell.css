@@ -129,6 +129,10 @@
   --pet-chat-sidebar-width: var(--pet-ui-shell-chat-sidebar-collapsed-width);
 }
 
+.pet-chat-shell[data-chat-companion-presence-folded="true"] {
+  --pet-chat-companion-stage-width: 0px;
+}
+
 .pet-chat-history {
   position: relative;
   display: flex;

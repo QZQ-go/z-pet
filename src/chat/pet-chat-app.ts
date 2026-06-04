@@ -43,6 +43,10 @@ import {
 	type PetChatHandoffEmit,
 	type PetChatHandoffListen,
 } from '../shell/pet-chat-handoff';
+import {
+	isPetPresenceCommandPayload,
+	PET_PRESENCE_COMMAND_EVENT,
+} from '../shell/pet-presence-command';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
@@ -126,10 +130,11 @@ export interface MountPetChatAppOptions {
   conversationStore?: ConversationStore;
   titleGenerator?: ConversationTitleGenerator;
   attachmentStorage?: ChatAttachmentStorageDriver;
-  traceStore?: AiChatTraceStore;
+	traceStore?: AiChatTraceStore;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 	companionStageEmit?: PetChatHandoffEmit;
 	companionStageRequestListen?: PetChatHandoffListen;
+	presenceCommandListen?: PetChatHandoffListen;
 }
 
 const SIMULATED_REPLY_DELAY_MS = 650;
@@ -375,11 +380,13 @@ function renderRoutingMenu({
 
 function renderCompanionStageShell({
 	isEnabled,
+	isFolded,
 }: {
   isEnabled: boolean;
+	isFolded: boolean;
 }): string {
   return `
-    <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" aria-label="聊天桌宠舞台">
+    <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" data-chat-companion-stage-folded="${isFolded ? 'true' : 'false'}" aria-label="聊天桌宠舞台"${isFolded ? ' hidden' : ''}>
       <div class="pet-chat-companion-stage__runtime" data-chat-companion-stage-runtime></div>
       <div class="pet-chat-companion-stage__floor" aria-hidden="true"></div>
     </aside>
@@ -840,6 +847,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let companionStageMountInFlightHost: HTMLElement | null = null;
 	let companionStageRequestUnlisten: UnlistenFn | null = null;
 	let companionStageRequestListenPromise: Promise<void> | null = null;
+	let presenceCommandUnlisten: UnlistenFn | null = null;
+	let presenceCommandListenPromise: Promise<void> | null = null;
+	let isCompanionPresenceFolded = false;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
@@ -1853,7 +1863,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				: null;
 
 		root.innerHTML = `
-      <main class="pet-chat-shell" data-chat-sidebar-collapsed="${isSidebarCollapsed ? 'true' : 'false'}" data-chat-history-load-status="${historyLoadStatus}">
+      <main class="pet-chat-shell" data-chat-sidebar-collapsed="${isSidebarCollapsed ? 'true' : 'false'}" data-chat-companion-presence-folded="${isCompanionPresenceFolded ? 'true' : 'false'}" data-chat-history-load-status="${historyLoadStatus}">
         <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
         <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录">
           <div class="pet-chat-sidebar__top" data-chat-sidebar-brand data-tauri-drag-region>
@@ -1958,6 +1968,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         </section>
 				${renderCompanionStageShell({
           isEnabled: Boolean(companionStageSnapshot),
+					isFolded: isCompanionPresenceFolded,
         })}
 				${renderSessionContextMenu(openMenuSession, openMenuPosition)}
 		</main>
@@ -1970,8 +1981,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			preservedCompanionStageHost.className = 'pet-chat-companion-stage';
 			preservedCompanionStageHost.dataset.chatCompanionStage = '';
 			preservedCompanionStageHost.dataset.chatCompanionStageEnabled = 'true';
+			preservedCompanionStageHost.dataset.chatCompanionStageFolded = isCompanionPresenceFolded ? 'true' : 'false';
 			delete preservedCompanionStageHost.dataset.chatCompanionMenuOpen;
 			preservedCompanionStageHost.setAttribute('aria-label', '聊天桌宠舞台');
+			preservedCompanionStageHost.hidden = isCompanionPresenceFolded;
 			nextCompanionStageHost?.replaceWith(preservedCompanionStageHost);
 		}
 
@@ -1980,6 +1993,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindMessageActions();
 		bindComposer();
 		bindTransientMenuDismiss();
+		ensurePresenceCommandListener();
 		companionStageMountPromise = syncCompanionStage(companionStageSnapshot, companionStageMountKeyNext);
 		scrollMessagesToLatest();
 	}
@@ -2091,6 +2105,31 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		})
 			.then((unlisten) => {
 				companionStageRequestUnlisten = unlisten;
+			})
+			.catch(() => {});
+	}
+
+	function ensurePresenceCommandListener(): void {
+		if (!options.companionStageSnapshot || presenceCommandUnlisten || presenceCommandListenPromise) {
+			return;
+		}
+
+		const listen = options.presenceCommandListen ?? tauriListen;
+		presenceCommandListenPromise = listen(PET_PRESENCE_COMMAND_EVENT, (event) => {
+			if (!isPetPresenceCommandPayload(event.payload)) {
+				return;
+			}
+
+			const nextFolded = event.payload.command === 'hide';
+			if (isCompanionPresenceFolded === nextFolded) {
+				return;
+			}
+
+			isCompanionPresenceFolded = nextFolded;
+			render();
+		})
+			.then((unlisten) => {
+				presenceCommandUnlisten = unlisten;
 			})
 			.catch(() => {});
 	}

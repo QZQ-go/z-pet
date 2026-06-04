@@ -272,6 +272,16 @@ controller 在进入 `chatDocking` 前必须记录桌面态 main window frame sn
 - 触摸聊天态桌宠能触发当前套组配置的反馈或合理 fallback；
 - AI thinking / emoji emotion / 用户触摸不会在两个 runtime 中双执行。
 
+## 阶段进展
+
+### 2026-06-04：系统入口理解聊天态 Presence 竖切
+
+- Wave 1 审计确认当前最高风险路径是：聊天 handoff 已隐藏 `main` 后，系统入口的“显示桌宠”仍直接 show / focus 主桌宠窗口，导致 `pet-chat` 与主桌宠可能同时完整可见；
+- Wave 2 已先完成一个最小竖切：前端 handoff 状态名收束为 `desktop` / `chatDocking` / `chatDocked` / `chatUndocking`，主窗口 AI feedback gate 改为识别 `chatDocked`；
+- Rust 系统入口在 `chatDocked` 期间不再把“显示 / 隐藏桌宠”直接等价为 show / hide `main`，而是向 `pet-chat` 发出 `z-pet://presence/command`；
+- 聊天窗口已能响应该 presence command，折叠或展开聊天态 companion stage，让“隐藏桌宠”作用于当前 active Presence，聊天窗口本身继续运行；
+- 仍未完成：打开聊天前 main frame snapshot / restore、完整 active presence controller、聊天态右键菜单与触摸反馈、长期产品 / 设计 / 架构文档完整回填。
+
 ### Wave 4：视觉与交互 QA
 
 目标：

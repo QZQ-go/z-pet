@@ -40,7 +40,24 @@ pub(crate) struct ConsoleMenuAction {
 pub(crate) fn pet_visibility_menu_action(
     reason: PetVisibilityReason,
     main_window_visible: Option<bool>,
+    is_chat_open: bool,
 ) -> PetVisibilityMenuAction {
+    if is_chat_open && reason == PetVisibilityReason::HiddenByChatHandoff {
+        return PetVisibilityMenuAction {
+            id: HIDE_PET_ID,
+            text: "隐藏桌宠",
+            enabled: true,
+        };
+    }
+
+    if is_chat_open && reason == PetVisibilityReason::HiddenByUser {
+        return PetVisibilityMenuAction {
+            id: SHOW_PET_ID,
+            text: "显示桌宠",
+            enabled: true,
+        };
+    }
+
     let Some(main_window_visible) = main_window_visible else {
         return match reason {
             PetVisibilityReason::Visible => PetVisibilityMenuAction {
@@ -121,8 +138,9 @@ fn build_system_presence_menu<R: Runtime>(
     let main_window_visible = manager
         .get_webview_window("main")
         .map(|window| window.is_visible().unwrap_or(false));
-    let visibility_action = pet_visibility_menu_action(reason, main_window_visible);
-    let chat_action = chat_menu_action(is_pet_chat_window_open(manager));
+    let is_chat_open = is_pet_chat_window_open(manager);
+    let visibility_action = pet_visibility_menu_action(reason, main_window_visible, is_chat_open);
+    let chat_action = chat_menu_action(is_chat_open);
     let console_action = console_menu_action(is_pet_console_window_open(manager));
 
     MenuBuilder::new(manager)
@@ -240,7 +258,7 @@ mod tests {
     #[test]
     fn uses_hide_item_when_pet_is_visible() {
         assert_eq!(
-            pet_visibility_menu_action(PetVisibilityReason::Visible, Some(true)),
+            pet_visibility_menu_action(PetVisibilityReason::Visible, Some(true), false),
             PetVisibilityMenuAction {
                 id: HIDE_PET_ID,
                 text: "隐藏桌宠",
@@ -252,7 +270,7 @@ mod tests {
     #[test]
     fn uses_show_item_when_pet_is_hidden() {
         assert_eq!(
-            pet_visibility_menu_action(PetVisibilityReason::HiddenByUser, Some(false)),
+            pet_visibility_menu_action(PetVisibilityReason::HiddenByUser, Some(false), false),
             PetVisibilityMenuAction {
                 id: SHOW_PET_ID,
                 text: "显示桌宠",
@@ -260,7 +278,7 @@ mod tests {
             },
         );
         assert_eq!(
-            pet_visibility_menu_action(PetVisibilityReason::HiddenByChatHandoff, Some(false)),
+            pet_visibility_menu_action(PetVisibilityReason::HiddenByChatHandoff, Some(false), false),
             PetVisibilityMenuAction {
                 id: SHOW_PET_ID,
                 text: "显示桌宠",
@@ -272,7 +290,7 @@ mod tests {
     #[test]
     fn uses_show_item_when_pet_intent_is_visible_but_window_is_still_hidden() {
         assert_eq!(
-            pet_visibility_menu_action(PetVisibilityReason::Visible, Some(false)),
+            pet_visibility_menu_action(PetVisibilityReason::Visible, Some(false), false),
             PetVisibilityMenuAction {
                 id: SHOW_PET_ID,
                 text: "显示桌宠",
@@ -284,7 +302,7 @@ mod tests {
     #[test]
     fn disables_pet_visibility_item_when_main_window_is_unavailable() {
         assert_eq!(
-            pet_visibility_menu_action(PetVisibilityReason::Visible, None),
+            pet_visibility_menu_action(PetVisibilityReason::Visible, None, false),
             PetVisibilityMenuAction {
                 id: HIDE_PET_ID,
                 text: "隐藏桌宠",
@@ -292,11 +310,35 @@ mod tests {
             },
         );
         assert_eq!(
-            pet_visibility_menu_action(PetVisibilityReason::HiddenByUser, None),
+            pet_visibility_menu_action(PetVisibilityReason::HiddenByUser, None, false),
             PetVisibilityMenuAction {
                 id: SHOW_PET_ID,
                 text: "显示桌宠",
                 enabled: false,
+            },
+        );
+    }
+
+    #[test]
+    fn treats_chat_handoff_as_the_active_visible_presence() {
+        assert_eq!(
+            pet_visibility_menu_action(PetVisibilityReason::HiddenByChatHandoff, Some(false), true),
+            PetVisibilityMenuAction {
+                id: HIDE_PET_ID,
+                text: "隐藏桌宠",
+                enabled: true,
+            },
+        );
+    }
+
+    #[test]
+    fn treats_user_hidden_chat_handoff_as_folded_presence() {
+        assert_eq!(
+            pet_visibility_menu_action(PetVisibilityReason::HiddenByUser, Some(false), true),
+            PetVisibilityMenuAction {
+                id: SHOW_PET_ID,
+                text: "显示桌宠",
+                enabled: true,
             },
         );
     }

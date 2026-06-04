@@ -152,7 +152,7 @@ Pet Runtime 只接收整理后的 runtime-facing signal。
 
 运行时不应解析 assistant 文本来猜 provider、情绪或动作，也不应从文本中执行任意命令。emoji 情绪标记只能在 AI Gateway / chat responder 侧被转换为应用级事件，再经过 pet action dispatcher、scheduler 或 orchestrator 的受控映射。thinking presence 只能消费确定的本地生命周期事件，不能依赖 provider-specific reasoning / thinking chunk。
 
-当前聊天 UI 消费这些事件的位置是 `src/chat/pet-chat-app.ts`，AI Gateway 输出事件的位置是 `src/ai/ai-gateway.ts`。thinking presence 的 lifecycle router 位于 `src/chat/pet-chat-presence-feedback-router.ts`。聊天内 companion stage ready 时，`src/chat/pet-chat-companion-stage-runtime-bridge.ts` 复用 `src/chat/pet-chat-action-runtime-adapter.ts` 直接驱动 embedded runtime，并在 trace 中记录 `targetWindow: "pet-chat"`；stage 不可用时，跨窗口 app event 与 main runtime adapter 复用 `src/chat/pet-chat-action-events.ts` 和 `src/chat/pet-chat-action-runtime-adapter.ts`。主窗口 bridge 在 shell handoff 状态为 `chatStageActive` 时会记录 ignored trace，避免同一批 feedback 被两个 runtime 同时执行。companion stage 只作为 runtime feedback target 存在，不提供动作菜单或配置入口。
+当前聊天 UI 消费这些事件的位置是 `src/chat/pet-chat-app.ts`，AI Gateway 输出事件的位置是 `src/ai/ai-gateway.ts`。thinking presence 的 lifecycle router 位于 `src/chat/pet-chat-presence-feedback-router.ts`。聊天内 companion stage ready 时，`src/chat/pet-chat-companion-stage-runtime-bridge.ts` 复用 `src/chat/pet-chat-action-runtime-adapter.ts` 直接驱动 embedded runtime，并在 trace 中记录 `targetWindow: "pet-chat"`；stage 不可用时，跨窗口 app event 与 main runtime adapter 复用 `src/chat/pet-chat-action-events.ts` 和 `src/chat/pet-chat-action-runtime-adapter.ts`。主窗口 bridge 在 shell handoff 状态为 `chatDocked` 时会记录 ignored trace，避免同一批 feedback 被两个 runtime 同时执行。companion stage 当前仍主要作为 runtime feedback target 存在；聊天态本体交互入口由 active development 路线继续补齐。
 
 ## Emotion and Action Control
 

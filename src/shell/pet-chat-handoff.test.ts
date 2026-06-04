@@ -146,7 +146,7 @@ describe("pet-chat-handoff", () => {
 		setPetVisibilityReason("visible");
 	});
 
-	it("enters handoffPending and requests companion stage readiness without hiding main", async () => {
+	it("enters chatDocking and requests companion stage readiness without hiding main", async () => {
 		const mainWindow = {
 			hide: vi.fn(async () => undefined),
 			show: vi.fn(async () => undefined),
@@ -165,10 +165,10 @@ describe("pet-chat-handoff", () => {
 
 		await expect(controller.beginHandoff({ handoffId: "handoff-1" })).resolves.toEqual({
 			handoffId: "handoff-1",
-			state: "handoffPending",
+			state: "chatDocking",
 		});
 
-		expect(controller.getState()).toBe("handoffPending");
+		expect(controller.getState()).toBe("chatDocking");
 		expect(mainWindow.hide).not.toHaveBeenCalled();
 		expect(harness.emit).toHaveBeenCalledWith(PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT, {
 			handoffId: "handoff-1",
@@ -206,7 +206,7 @@ describe("pet-chat-handoff", () => {
 
 		expect(mainWindow.hide).toHaveBeenCalledOnce();
 		expect(mainWindow.show).not.toHaveBeenCalled();
-		expect(controller.getState()).toBe("chatStageActive");
+		expect(controller.getState()).toBe("chatDocked");
 	});
 
 	it("keeps main visible when ready payload lacks required idle/thinking support", async () => {
@@ -236,7 +236,7 @@ describe("pet-chat-handoff", () => {
 		await flushPromises();
 
 		expect(mainWindow.hide).not.toHaveBeenCalled();
-		expect(controller.getState()).toBe("handoffPending");
+		expect(controller.getState()).toBe("chatDocking");
 	});
 
 	it("restores main after stage failure or ready timeout", async () => {
