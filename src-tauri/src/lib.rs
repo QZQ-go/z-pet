@@ -90,6 +90,7 @@ pub fn run() {
             suite_package::write_suite_package_file,
             suite_package::read_suite_package_file,
             hatch_tasks::hatch_task_get_status,
+            hatch_tasks::hatch_task_cleanup,
             chat_database::initialize_chat_database,
             chat_database::chat_list_sessions,
             chat_database::chat_get_session,

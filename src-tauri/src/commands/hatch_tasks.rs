@@ -14,6 +14,8 @@ const TASK_SNAPSHOT_FORMAT: &str = "z-pet-hatch-task-snapshot";
 const TASK_SNAPSHOT_VERSION: u8 = 1;
 const DEFAULT_PROFILE_ID: &str = "single-image-suite";
 const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
+const CLEANUP_TRANSIENT_DIRECTORIES: &[&str] = &["raw", "transparent"];
+const CLEANUP_TRANSIENT_FILES: &[&str] = &["qa/package-preview.webp"];
 
 #[tauri::command]
 pub(crate) fn hatch_task_get_status(
@@ -51,6 +53,48 @@ pub(crate) fn hatch_task_get_status(
     result
 }
 
+#[tauri::command]
+pub(crate) fn hatch_task_cleanup(
+    run_dir: String,
+    package_output: Option<String>,
+) -> Result<Value, String> {
+    let started_at = Instant::now();
+    let result: Result<Value, String> = (|| {
+        let run_dir = resolve_hatch_run_dir(&run_dir)?;
+        let package_available = resolve_hatch_package_output(package_output.as_deref())?.is_some();
+        cleanup_hatch_task_intermediates(&run_dir)?;
+        let request = read_required_run_json(&run_dir, "zpet_request.json")?;
+        let jobs_manifest = read_required_run_json(&run_dir, "jobs.json")?;
+        let jobs = jobs_manifest
+            .get("jobs")
+            .and_then(Value::as_array)
+            .ok_or_else(|| "Hatch task jobs manifest is invalid".to_string())?;
+        let coverage = read_optional_run_json(&run_dir, "qa/slot-coverage.json")?;
+        let summary = read_optional_run_json(&run_dir, "qa/run-summary.json")?;
+        Ok(build_task_snapshot_with_cleanup(
+            &request,
+            jobs,
+            coverage.as_ref(),
+            summary.as_ref(),
+            package_available,
+            false,
+            CleanupSnapshotState::Completed,
+        ))
+    })();
+
+    if let Err(error) = &result {
+        record_hatch_task_command_diagnostic("hatch_task_cleanup", started_at, error);
+    }
+
+    result
+}
+
+#[derive(Clone, Copy)]
+enum CleanupSnapshotState {
+    NotStarted,
+    Completed,
+}
+
 fn build_task_snapshot(
     request: &Value,
     jobs: &[Value],
@@ -58,6 +102,26 @@ fn build_task_snapshot(
     summary: Option<&Value>,
     package_available: bool,
     package_has_preview: bool,
+) -> Value {
+    build_task_snapshot_with_cleanup(
+        request,
+        jobs,
+        coverage,
+        summary,
+        package_available,
+        package_has_preview,
+        CleanupSnapshotState::NotStarted,
+    )
+}
+
+fn build_task_snapshot_with_cleanup(
+    request: &Value,
+    jobs: &[Value],
+    coverage: Option<&Value>,
+    summary: Option<&Value>,
+    package_available: bool,
+    package_has_preview: bool,
+    cleanup_state: CleanupSnapshotState,
 ) -> Value {
     let (status, phase) = resolve_task_status_phase(jobs, coverage, summary, package_available);
     let failure = if status == "failed" {
@@ -93,6 +157,10 @@ fn build_task_snapshot(
     snapshot.insert(
         "cleanup".to_string(),
         json!({
+            "status": match cleanup_state {
+                CleanupSnapshotState::NotStarted => "not-started",
+                CleanupSnapshotState::Completed => "completed",
+            },
             "canCleanIntermediates": true,
             "canDeleteTask": true,
             "retention": "delete-transient-artifacts",
@@ -299,6 +367,26 @@ fn read_required_run_json(run_dir: &Path, relative_path: &str) -> Result<Value, 
     serde_json::from_str(&text).map_err(|_| "Hatch task JSON is invalid".to_string())
 }
 
+fn cleanup_hatch_task_intermediates(run_dir: &Path) -> Result<(), String> {
+    for relative_path in CLEANUP_TRANSIENT_DIRECTORIES {
+        let Some(path) = resolve_optional_run_directory(run_dir, relative_path)? else {
+            continue;
+        };
+        fs::remove_dir_all(&path)
+            .map_err(|_| "Hatch task cleanup could not remove transient directory".to_string())?;
+    }
+
+    for relative_path in CLEANUP_TRANSIENT_FILES {
+        let Some(path) = resolve_optional_run_file(run_dir, relative_path)? else {
+            continue;
+        };
+        fs::remove_file(&path)
+            .map_err(|_| "Hatch task cleanup could not remove transient file".to_string())?;
+    }
+
+    Ok(())
+}
+
 fn read_optional_run_json(run_dir: &Path, relative_path: &str) -> Result<Option<Value>, String> {
     let Some(path) = resolve_optional_run_file(run_dir, relative_path)? else {
         return Ok(None);
@@ -307,6 +395,34 @@ fn read_optional_run_json(run_dir: &Path, relative_path: &str) -> Result<Option<
     serde_json::from_str(&text)
         .map(Some)
         .map_err(|_| "Hatch task JSON is invalid".to_string())
+}
+
+fn resolve_optional_run_directory(
+    run_dir: &Path,
+    relative_path: &str,
+) -> Result<Option<PathBuf>, String> {
+    let candidate = run_dir.join(relative_path);
+    let metadata = match candidate.symlink_metadata() {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("Hatch task directory could not be inspected".to_string()),
+    };
+
+    if metadata.file_type().is_symlink() {
+        return Err("Hatch task directory must not be a symlink".to_string());
+    }
+    if !metadata.is_dir() {
+        return Err("Hatch task cleanup path must be a directory".to_string());
+    }
+
+    let canonical = candidate
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    if !canonical.starts_with(run_dir) {
+        return Err("Hatch task directory escaped the run directory".to_string());
+    }
+
+    Ok(Some(canonical))
 }
 
 fn resolve_required_run_file(run_dir: &Path, relative_path: &str) -> Result<PathBuf, String> {
@@ -655,6 +771,111 @@ mod tests {
         );
 
         assert!(result.is_err());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_cleanup_removes_only_transient_intermediates() {
+        let root = create_test_root();
+        let run_dir = root.join("run");
+        let package_output = root.join("pet.zpet");
+        fs::create_dir_all(&run_dir).expect("run dir should be created");
+        write_minimal_run(&run_dir);
+        write_json_file(
+            &run_dir.join("qa/slot-coverage.json"),
+            json!({
+                "required_total": 2,
+                "required_covered": 2,
+                "slots": [
+                    {"slot_id": "idle", "required": true, "covered": true},
+                    {"slot_id": "working", "required": true, "covered": true}
+                ],
+            }),
+        );
+        write_json_file(
+            &run_dir.join("qa/run-summary.json"),
+            json!({
+                "status": "pass",
+                "asset_total": 3,
+                "asset_ok": 2,
+                "required_total": 2,
+                "required_covered": 2,
+                "blocking_asset_failed": 0,
+            }),
+        );
+        fs::create_dir_all(run_dir.join("raw")).expect("raw dir should be created");
+        fs::create_dir_all(run_dir.join("transparent")).expect("transparent dir should be created");
+        fs::create_dir_all(run_dir.join("final")).expect("final dir should be created");
+        fs::write(run_dir.join("raw/idle.png"), b"raw").expect("raw should be written");
+        fs::write(run_dir.join("transparent/idle.webp"), b"transparent")
+            .expect("transparent should be written");
+        fs::write(run_dir.join("final/idle.webp"), b"final").expect("final should be written");
+        fs::write(run_dir.join("qa/contact-sheet.png"), b"sheet").expect("sheet should be written");
+        fs::write(run_dir.join(PACKAGE_PREVIEW_RUN_PATH), b"preview")
+            .expect("preview should be written");
+        fs::write(&package_output, b"package").expect("package should be written");
+
+        let snapshot = hatch_task_cleanup(
+            run_dir
+                .to_str()
+                .expect("test path should be valid unicode")
+                .to_string(),
+            Some(
+                package_output
+                    .to_str()
+                    .expect("test package path should be valid unicode")
+                    .to_string(),
+            ),
+        )
+        .expect("cleanup should return snapshot");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+
+        assert_eq!(snapshot["status"], "needs-review");
+        assert_eq!(snapshot["cleanup"]["status"], "completed");
+        assert_eq!(snapshot["artifact"]["available"], true);
+        assert_eq!(snapshot["artifact"]["hasPreview"], false);
+        assert!(!run_dir.join("raw").exists());
+        assert!(!run_dir.join("transparent").exists());
+        assert!(!run_dir.join(PACKAGE_PREVIEW_RUN_PATH).exists());
+        assert!(run_dir.join("final/idle.webp").exists());
+        assert!(run_dir.join("qa/contact-sheet.png").exists());
+        assert!(run_dir.join("qa/run-summary.json").exists());
+        assert!(package_output.exists());
+        assert!(!serialized.contains(
+            root.to_str()
+                .expect("test path should be valid unicode")
+        ));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_cleanup_rejects_symlink_transient_directory() {
+        let root = create_test_root();
+        let run_dir = root.join("run");
+        let outside = root.join("outside");
+        fs::create_dir_all(&run_dir).expect("run dir should be created");
+        fs::create_dir_all(&outside).expect("outside dir should be created");
+        write_minimal_run(&run_dir);
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, run_dir.join("raw"))
+            .expect("symlink should be created");
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_dir(&outside, run_dir.join("raw"))
+            .expect("symlink should be created");
+
+        let result = hatch_task_cleanup(
+            run_dir
+                .to_str()
+                .expect("test path should be valid unicode")
+                .to_string(),
+            None,
+        );
+
+        assert!(result.is_err());
+        assert!(outside.exists());
 
         let _ = fs::remove_dir_all(root);
     }

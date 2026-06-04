@@ -157,7 +157,10 @@ export interface HatchGenerationTaskRunner {
 		taskId: string,
 		options?: { slotId?: string },
 	): Promise<HatchGenerationTaskSnapshot>;
-	cleanupTask(taskId: string): Promise<HatchGenerationTaskSnapshot>;
+	cleanupTask(input: {
+		runDir: string;
+		packageOutput?: string;
+	}): Promise<HatchGenerationTaskRunnerResult>;
 }
 
 export type HatchGenerationTaskRunnerResult =
@@ -493,7 +496,7 @@ function parseToolCleanup(value: unknown): HatchGenerationTaskCleanup {
 	}
 
 	return {
-		status: "not-started",
+		status: readCleanupStatus(value.status),
 		retention: readCleanupRetention(value.retention),
 	};
 }
@@ -554,6 +557,19 @@ function readCleanupRetention(value: unknown): HatchGenerationTaskCleanup["reten
 	}
 
 	return "delete-transient-artifacts";
+}
+
+function readCleanupStatus(value: unknown): HatchGenerationCleanupStatus {
+	if (
+		value === "not-started" ||
+		value === "running" ||
+		value === "completed" ||
+		value === "failed"
+	) {
+		return value;
+	}
+
+	return "not-started";
 }
 
 function readString(value: unknown): string {

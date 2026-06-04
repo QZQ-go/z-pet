@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+	HATCH_TAURI_CLEANUP_COMMAND,
 	HATCH_TAURI_GET_STATUS_COMMAND,
 	assertLoadedHatchTaskStatus,
+	cleanupHatchTask,
 	createTauriHatchGenerationTaskRunner,
 	loadHatchTaskStatus,
 	type HatchTauriTaskInvoker,
@@ -116,6 +118,64 @@ describe("hatch tauri task runner", () => {
 		expect(result).toEqual({
 			status: "failed",
 			reason: "native-command-failed",
+		});
+	});
+
+	it("cleans hatch task intermediates through the native cleanup command", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				cleanup: {
+					canCleanIntermediates: true,
+					canDeleteTask: true,
+					retention: "delete-transient-artifacts",
+					status: "completed",
+				},
+				artifact: {
+					kind: "zpet-package",
+					available: true,
+					hasPreview: false,
+				},
+			}),
+		);
+
+		const result = await cleanupHatchTask({
+			invoke,
+			runDir: "/tmp/hatch-run",
+			packageOutput: "/tmp/hatch-run/output.zpet",
+		});
+
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_CLEANUP_COMMAND, {
+			runDir: "/tmp/hatch-run",
+			packageOutput: "/tmp/hatch-run/output.zpet",
+		});
+		expect(result.status).toBe("loaded");
+		expect(assertLoadedHatchTaskStatus(result)).toMatchObject({
+			cleanup: {
+				status: "completed",
+				retention: "delete-transient-artifacts",
+			},
+			packageResult: {
+				hasPreview: false,
+			},
+		});
+	});
+
+	it("wires cleanupTask on the tauri runner", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				cleanup: {
+					status: "completed",
+					retention: "delete-transient-artifacts",
+				},
+			}),
+		);
+		const runner = createTauriHatchGenerationTaskRunner({ invoke });
+
+		const result = await runner.cleanupTask({ runDir: "/tmp/hatch-run" });
+
+		expect(result.status).toBe("loaded");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_CLEANUP_COMMAND, {
+			runDir: "/tmp/hatch-run",
 		});
 	});
 });
