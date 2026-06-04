@@ -340,7 +340,10 @@ Manifest 应填充：
 - `tools/z-pet-tool` 已新增 `zpet-hatch bgremove --run-dir /path/to/run --resume`，把 raw assets 通过 hatch-aware 背景移除、normalize 和 WebP final export 写入 `transparent/` 与 `final/`；
 - bgremove 阶段会写回 `bgremove_attempts`、transparent / final 存在性、final 尺寸 / 格式 / 体积、normalize 策略和低敏 repair 建议，成功后把 job repair 推进到 `qa`；
 - `hatch_task_execute` 已允许通过 opaque `taskId` 执行 `bgremove`，native 默认调用 `zpet-hatch bgremove --resume`，renderer 仍不传 run dir 或工具链内部路径；
-- App-created task 现在具备 provider generate 与 bgremove/final export 所需的 run manifest 基础；真实 generate 仍依赖 provider 凭据环境 / 配置，且 Lab 尚未暴露一键执行 generate / bgremove / QA / package 的完整动作。
+- App-created task 现在具备 provider generate 与 bgremove/final export 所需的 run manifest 基础；真实 generate 仍依赖 provider 凭据环境 / 配置；
+- Lab 的任务表面已新增“继续生成”动作，会按当前 snapshot 阶段顺序调用 `HatchGenerationTaskRunner.executeTask` 执行 `generate -> bgremove -> qa -> package`，遇到 failed 或 needs-review 时停止；
+- Lab 编排会从 `background-removal`、`qa` 或 `package` 阶段恢复，不重复执行已经完成的早期阶段，renderer 仍只持有 opaque `taskId` 与低敏 snapshot；
+- 该入口仍不直接理解 prompt、provider payload、背景移除算法、QA 规则、run folder 或 package 本机路径；剩余工作集中在 App 侧 provider 凭据配置、后台任务 / sidecar 形态、生成中取消 / 细粒度进度，以及从 Lab needs-review 结果进入安装确认。
 
 ### Phase 6：动画与 Atlas 探索
 
@@ -430,13 +433,15 @@ codex-style-atlas
 - `hatch_task_retry` 已落地受限状态修复：`retry-slot` 重置目标 slot job 并清理 QA 输出，`rerun-qa` 清理 QA 输出，`repackage` 只清理 package preview；该命令不启动 provider、不读取凭据、不直接执行 QA/package；
 - `src/lab/app.ts` 已把“生成桌宠”从静态占位推进为可创建 queued task 的 Lab 表面：用户可填写名字、描述和画风，调用 `HatchGenerationTaskRunner.createTask`，并通过 task snapshot 展示状态、刷新、retry 和 cleanup；该表面仍不启动 provider、不接触 run dir，也不承诺真实生图已经执行；
 - `src/lab/app.ts` 已接入参考图选择，并只在 create request 中临时传入 source path；native snapshot 会回传低敏 reference summary，不把本机路径持久化到 renderer-facing 状态；
-- Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应优先补 provider 凭据配置和一键执行编排，再决定 CLI sidecar、本地服务或远程任务队列的完整形态。
+- `src/lab/app.ts` 已新增“继续生成”动作，按 `generate -> bgremove -> qa -> package` 顺序调用 `HatchGenerationTaskRunner.executeTask`，并会根据当前 snapshot 从 `background-removal`、`qa` 或 `package` 阶段恢复执行；
+- Lab 执行编排仍只消费 opaque `taskId` 和低敏 snapshot，不接触 run dir、package output、provider 凭据、prompt 原文或 provider raw payload；
+- Phase 5 的完整一键生成任务体验仍未全部稳定，因此暂不新增长期产品 / 设计文档；后续应优先补 provider 凭据配置、后台任务 / sidecar 形态、生成中取消与细粒度进度，以及从 Lab needs-review package result 进入安装前 review / import。
 
 ## 当前建议
 
-Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。
+Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate / bgremove 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。Lab 也已经可以创建 queued task，并通过既有 native execute boundary 顺序推进 `generate -> bgremove -> qa -> package`。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry adapter 和受限 cleanup adapter 已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 清理边界；更稳的下一阶段是补齐 provider 凭据和一键任务编排：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry adapter、受限 cleanup adapter 和 Lab 阶段编排已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 清理边界；更稳的下一阶段是补齐 provider 凭据配置、后台执行形态和 review-to-import 闭环：
 
 ```text
 provider credential config
@@ -445,9 +450,11 @@ provider credential config
   -> qa
   -> package
   -> emits z-pet-hatch-task-snapshot v1
+  -> shows needs-review package result in Lab
+  -> opens existing package review / import flow
   -> maps retry action to slot / QA / package repair
   -> keeps returning opaque package artifact id to App
   -> keeps cleanup policy behind the existing hatch_task_cleanup boundary
 ```
 
-完整编排稳定前，App 侧应继续只消费 `.zpet` / import-ready bundle 或 `z-pet-hatch-task-snapshot` v1；renderer-facing result 和诊断不得暴露 `tools/z-pet-tool` 内部脚本、run 目录结构、provider 凭据、prompt 原文或 provider raw payload。
+后台执行和 review-to-import 稳定前，App 侧应继续只消费 `.zpet` / import-ready bundle 或 `z-pet-hatch-task-snapshot` v1；renderer-facing result 和诊断不得暴露 `tools/z-pet-tool` 内部脚本、run 目录结构、provider 凭据、prompt 原文或 provider raw payload。
