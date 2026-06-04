@@ -1855,7 +1855,20 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		root.innerHTML = `
       <main class="pet-chat-shell" data-chat-sidebar-collapsed="${isSidebarCollapsed ? 'true' : 'false'}" data-chat-history-load-status="${historyLoadStatus}">
         <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
-        <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录">
+        <div class="pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-tauri-drag-region="false" aria-label="窗口工具">
+          <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${isSidebarCollapsed ? '展开对话栏' : '折叠对话栏'}">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+              <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button"${thinkingSessionId ? ' disabled' : ''} aria-label="新建对话">
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+              <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+        <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录" aria-hidden="${isSidebarCollapsed ? 'true' : 'false'}"${isSidebarCollapsed ? ' inert' : ''}>
           <div class="pet-chat-sidebar__top" data-chat-sidebar-brand data-tauri-drag-region>
             <div class="pet-chat-sidebar__brand" aria-label="z-pet">
               <span class="pet-chat-sidebar__logo" aria-hidden="true">Z</span>
@@ -2097,10 +2110,19 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function syncSidebarCollapsedState(): void {
 		const shell = root.querySelector<HTMLElement>('[data-chat-sidebar-collapsed]');
-		const sidebarToggle = root.querySelector<HTMLButtonElement>('[data-chat-sidebar-toggle]');
+		const sidebarToggles = root.querySelectorAll<HTMLButtonElement>('[data-chat-sidebar-toggle]');
+		const historyPanel = root.querySelector<HTMLElement>('[data-chat-history-panel]');
 
 		shell?.setAttribute('data-chat-sidebar-collapsed', isSidebarCollapsed ? 'true' : 'false');
-		sidebarToggle?.setAttribute('aria-label', isSidebarCollapsed ? '展开对话栏' : '折叠对话栏');
+		sidebarToggles.forEach((sidebarToggle) => {
+			sidebarToggle.setAttribute('aria-label', isSidebarCollapsed ? '展开对话栏' : '折叠对话栏');
+		});
+		historyPanel?.setAttribute('aria-hidden', isSidebarCollapsed ? 'true' : 'false');
+		if (isSidebarCollapsed) {
+			historyPanel?.setAttribute('inert', '');
+		} else {
+			historyPanel?.removeAttribute('inert');
+		}
 	}
 
 	function closeConversationManagement(): void {
@@ -2302,13 +2324,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function bindHistory(): void {
-		const sidebarToggle = root.querySelector<HTMLButtonElement>('[data-chat-sidebar-toggle]');
-		sidebarToggle?.addEventListener('click', (event) => {
+		root.querySelectorAll<HTMLButtonElement>('[data-chat-sidebar-toggle]').forEach((sidebarToggle) => {
+			sidebarToggle.addEventListener('click', (event) => {
 			isSidebarCollapsed = !isSidebarCollapsed;
 			syncSidebarCollapsedState();
 			if (event.detail > 0) {
 				(event.currentTarget as HTMLButtonElement).blur();
 			}
+		});
 		});
 
 		const searchToggle = root.querySelector<HTMLButtonElement>('[data-chat-search-toggle]');
@@ -2334,8 +2357,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			nextSearchInput?.setSelectionRange(cursorPosition, cursorPosition);
 		});
 
-		const newSessionButton = root.querySelector<HTMLButtonElement>('[data-chat-new-session]');
-    newSessionButton?.addEventListener('click', () => {
+		const startNewSession = (): void => {
       if (thinkingSessionId) {
         return;
       }
@@ -2353,7 +2375,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       resetRuntimeStatus();
 			persistSessionCreated(session);
 			render();
-		});
+		};
+
+		root.querySelector<HTMLButtonElement>('[data-chat-new-session]')?.addEventListener('click', startNewSession);
+		root.querySelector<HTMLButtonElement>('[data-chat-titlebar-new-session]')?.addEventListener('click', startNewSession);
 
 		root.querySelectorAll<HTMLButtonElement>('[data-chat-session-rename]').forEach((button) => {
 			button.addEventListener('click', () => {

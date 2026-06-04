@@ -191,6 +191,10 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root);
 
 		expect(root.querySelector(".pet-chat-shell")).not.toBeNull();
+		const titlebarToolbar = root.querySelector("[data-chat-titlebar-toolbar]");
+		expect(titlebarToolbar).not.toBeNull();
+		expect(titlebarToolbar?.getAttribute("data-tauri-drag-region")).toBe("false");
+		expect(root.querySelector("[data-chat-titlebar-new-session]")?.getAttribute("data-tauri-drag-region")).toBe("false");
 		const headerAvatar = root.querySelector(".pet-chat-header__avatar");
 		expect(headerAvatar).not.toBeNull();
 		expect(headerAvatar?.querySelector("img")?.getAttribute("src")).toBe(
@@ -214,10 +218,10 @@ describe("pet-chat-app", () => {
 		expect(
 			root.querySelector("[data-chat-sidebar-brand]")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
-		expect(
-			root.querySelector("[data-chat-sidebar-toggle]")?.getAttribute("data-tauri-drag-region"),
-		).toBe("false");
-		expect(root.querySelector("[data-chat-sidebar-toggle]")?.hasAttribute("aria-pressed")).toBe(false);
+		root.querySelectorAll("[data-chat-sidebar-toggle]").forEach((toggle) => {
+			expect(toggle.getAttribute("data-tauri-drag-region")).toBe("false");
+			expect(toggle.hasAttribute("aria-pressed")).toBe(false);
+		});
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
@@ -378,27 +382,42 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("collapses the conversation sidebar into a compact action rail", () => {
+	it("hides the conversation history sidebar and leaves titlebar toolbar controls visible", () => {
 		const root = document.createElement("div");
 
 		mountPetChatApp(root);
 
 		const shell = root.querySelector("[data-chat-sidebar-collapsed]");
+		const historyPanel = root.querySelector("[data-chat-history-panel]");
+		const titlebarToggle = root.querySelector<HTMLButtonElement>("[data-chat-titlebar-toolbar] [data-chat-sidebar-toggle]");
+		const sidebarToggle = root.querySelector<HTMLButtonElement>("[data-chat-history-panel] [data-chat-sidebar-toggle]");
 		expect(shell?.getAttribute("data-chat-sidebar-collapsed")).toBe("false");
+		expect(historyPanel?.getAttribute("aria-hidden")).toBe("false");
+		expect(historyPanel?.hasAttribute("inert")).toBe(false);
 		expect(root.querySelector("[data-chat-history-section]")).not.toBeNull();
-		expect(root.querySelector("[data-chat-sidebar-toggle]")?.hasAttribute("aria-pressed")).toBe(false);
+		expect(titlebarToggle).not.toBeNull();
+		expect(sidebarToggle).not.toBeNull();
+		expect(titlebarToggle?.hasAttribute("aria-pressed")).toBe(false);
+		expect(sidebarToggle?.hasAttribute("aria-pressed")).toBe(false);
 
-		root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")?.click();
+		titlebarToggle?.click();
 
 		expect(
 			root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute(
 				"data-chat-sidebar-collapsed",
 			),
 		).toBe("true");
-		expect(
-			root.querySelector("[data-chat-sidebar-toggle]")?.getAttribute("aria-label"),
-		).toBe("展开对话栏");
-		expect(root.querySelector("[data-chat-sidebar-toggle]")?.hasAttribute("aria-pressed")).toBe(false);
+		expect(historyPanel?.getAttribute("aria-hidden")).toBe("true");
+		expect(historyPanel?.hasAttribute("inert")).toBe(true);
+		root.querySelectorAll("[data-chat-sidebar-toggle]").forEach((toggle) => {
+			expect(toggle.getAttribute("aria-label")).toBe("展开对话栏");
+			expect(toggle.hasAttribute("aria-pressed")).toBe(false);
+		});
+
+		titlebarToggle?.click();
+		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("false");
+		sidebarToggle?.click();
+		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("true");
 	});
 
 	it("removes pointer focus after collapsing the conversation sidebar", () => {
