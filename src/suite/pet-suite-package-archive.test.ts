@@ -76,6 +76,36 @@ describe('pet-suite-package-archive', () => {
     });
   });
 
+  it('serializes and parses an optional package preview thumbnail', async () => {
+    const bundle: PetSuitePackageBundle = {
+      ...createBundle(),
+      preview: {
+        path: 'thumbnails/preview.webp',
+        mime: 'image/webp',
+        size: 3,
+        bytes: new Uint8Array([7, 8, 9]),
+      },
+    };
+
+    const archiveBytes = await serializePetSuitePackageArchive(bundle);
+    const parsedBundle = await parsePetSuitePackageArchive(archiveBytes);
+
+    expect(parsedBundle?.preview).toEqual(bundle.preview);
+  });
+
+  it('keeps packages without preview thumbnails compatible', async () => {
+    const bundle = createBundle();
+    const archiveBytes = zipSync({
+      'manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+      'assets/idle.webp': bundle.assets.idle.bytes,
+    });
+
+    const parsedBundle = await parsePetSuitePackageArchive(archiveBytes);
+
+    expect(parsedBundle?.assets).toEqual(bundle.assets);
+    expect(parsedBundle?.preview).toBeUndefined();
+  });
+
   it('returns null for archives that are not valid zpet bundles', async () => {
     await expect(parsePetSuitePackageArchive(new Uint8Array([1, 2, 3]))).resolves.toBeNull();
   });

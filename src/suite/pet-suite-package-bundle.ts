@@ -14,9 +14,17 @@ export interface PetSuitePackageAssetPayload {
 
 export type PetSuitePackageAssetPayloads = Record<string, PetSuitePackageAssetPayload>;
 
+export interface PetSuitePackagePreviewPayload {
+  path: 'thumbnails/preview.webp';
+  mime: 'image/webp';
+  size: number;
+  bytes: Uint8Array;
+}
+
 export interface PetSuitePackageBundle {
   manifest: PetSuitePackageManifest;
   assets: PetSuitePackageAssetPayloads;
+  preview?: PetSuitePackagePreviewPayload;
 }
 
 export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[] {
@@ -61,9 +69,19 @@ export function validatePackageAssetPayload(
     && payload.bytes.byteLength === asset.size;
 }
 
+export function validatePackagePreviewPayload(
+  preview: PetSuitePackagePreviewPayload,
+): boolean {
+  return preview.path === 'thumbnails/preview.webp'
+    && preview.mime === 'image/webp'
+    && preview.size > 0
+    && preview.bytes.byteLength === preview.size;
+}
+
 export function createPetSuitePackageBundle(
   manifest: PetSuitePackageManifest,
   assets: PetSuitePackageAssetPayloads,
+  preview?: PetSuitePackagePreviewPayload,
 ): PetSuitePackageBundle | null {
   const referencedAssetIds = listPackageAssetRefs(manifest);
   const manifestAssetIds = Object.keys(manifest.assets);
@@ -97,8 +115,13 @@ export function createPetSuitePackageBundle(
     }
   }
 
+  if (preview && !validatePackagePreviewPayload(preview)) {
+    return null;
+  }
+
   return {
     manifest,
     assets,
+    ...(preview ? { preview } : {}),
   };
 }

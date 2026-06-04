@@ -271,6 +271,12 @@ Manifest 应填充：
 - optional gallery candidate 只有在 final 素材存在且 QA 通过时进入 `galleryItems`，缺失时不会阻断包生成；
 - 已用主应用 `parsePetSuitePackageArchive` 对工具链生成的临时 `.zpet` 做 smoke，确认当前 manifest / assets 能被现有导入包解析链路接受。
 
+2026-06-04 阶段进展：
+
+- `zpet-hatch package` 会把 QA contact sheet 派生为 `thumbnails/preview.webp` 写入 `.zpet`，用于后续 App 或 Agent 审阅包内容；
+- 主应用 `.zpet` archive / bundle 层已支持保留可选 package preview payload，同时继续兼容不带 preview 的旧包；
+- preview 不进入 manifest `assets`，导入时不安装为 runtime 素材，仍保持 suite 素材恢复与审阅缩略图的边界分离。
+
 ### Phase 5：App 内一键入口
 
 当 CLI pipeline 稳定后，再接入主应用 UI。

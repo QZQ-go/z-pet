@@ -4,6 +4,7 @@ import {
   createPetSuitePackageBundle,
   type PetSuitePackageAssetPayloads,
   type PetSuitePackageBundle,
+  type PetSuitePackagePreviewPayload,
 } from './pet-suite-package-bundle';
 import {
   parsePetSuitePackageManifestJson,
@@ -12,6 +13,7 @@ import {
 
 const MANIFEST_ARCHIVE_PATH = 'manifest.json';
 const ASSET_ARCHIVE_PATH_PREFIX = 'assets/';
+const PREVIEW_ARCHIVE_PATH = 'thumbnails/preview.webp';
 const FIXED_ARCHIVE_MTIME = new Date('1980-01-01T00:00:00Z');
 
 export async function serializePetSuitePackageArchive(bundle: PetSuitePackageBundle): Promise<Uint8Array> {
@@ -33,6 +35,13 @@ export async function serializePetSuitePackageArchive(bundle: PetSuitePackageBun
     ];
   }
 
+  if (bundle.preview) {
+    entries[bundle.preview.path] = [
+      bundle.preview.bytes,
+      { level: 0, mtime: FIXED_ARCHIVE_MTIME },
+    ];
+  }
+
   return zipSync(entries, { level: 6, mtime: FIXED_ARCHIVE_MTIME });
 }
 
@@ -42,7 +51,9 @@ export async function parsePetSuitePackageArchive(archiveBytes: Uint8Array): Pro
   try {
     files = unzipSync(archiveBytes, {
       filter(file) {
-        return file.name === MANIFEST_ARCHIVE_PATH || file.name.startsWith(ASSET_ARCHIVE_PATH_PREFIX);
+        return file.name === MANIFEST_ARCHIVE_PATH
+          || file.name.startsWith(ASSET_ARCHIVE_PATH_PREFIX)
+          || file.name === PREVIEW_ARCHIVE_PATH;
       },
     });
   } catch {
@@ -89,7 +100,9 @@ export async function parsePetSuitePackageArchive(archiveBytes: Uint8Array): Pro
     return null;
   }
 
-  return createPetSuitePackageBundle(manifest, assets);
+  const preview = createPreviewPayload(files[PREVIEW_ARCHIVE_PATH]);
+
+  return createPetSuitePackageBundle(manifest, assets, preview);
 }
 
 function isSafeArchiveAssetPath(path: string): boolean {
@@ -99,4 +112,17 @@ function isSafeArchiveAssetPath(path: string): boolean {
     && !path.includes('..')
     && !path.includes('\\')
     && !path.includes('\0');
+}
+
+function createPreviewPayload(bytes: Uint8Array | undefined): PetSuitePackagePreviewPayload | undefined {
+  if (!bytes) {
+    return undefined;
+  }
+
+  return {
+    path: PREVIEW_ARCHIVE_PATH,
+    mime: 'image/webp',
+    size: bytes.byteLength,
+    bytes,
+  };
 }

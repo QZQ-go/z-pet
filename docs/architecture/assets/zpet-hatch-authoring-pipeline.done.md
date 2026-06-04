@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-03
-> 更新触发：`tools/z-pet-tool` 落地 `zpet-hatch prepare` / `qa` / `package` CLI 闭环，可从 run folder 产出当前主应用可解析的 `.zpet`
+> 最后更新：2026-06-04
+> 更新触发：`zpet-hatch package` 开始把 QA contact sheet 作为可选 package preview 写入 `.zpet`，主应用 archive / bundle 层可保留该 preview payload
 
 ## 职责
 
@@ -137,12 +137,13 @@ QA 只检查文件与几何事实。角色一致性、画风稳定性和动作�
 
 `zpet-hatch package --run-dir /path/to/run --output /path/to/MyPet.zpet` 会重新运行 QA，只有 required active slots 全部通过 blocking 检查时才写包。
 
-当前 `.zpet` zip 包只写入：
+当前 `.zpet` zip 包写入：
 
 ```text
 manifest.json
 assets/*.webp
 assets/*.png
+thumbnails/preview.webp
 ```
 
 `manifest.json` 使用当前主应用 `.zpet` schema：
@@ -159,7 +160,7 @@ assets/*.png
 - `galleryItems`；
 - package asset metadata，包括 path、mime、sha256、size。
 
-包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。package builder 不写作者本机绝对路径、`imageSrc`、`file://`、blob URL、Vite hash URL 或凭据。
+包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。`thumbnails/preview.webp` 是由 QA contact sheet 派生的可选审阅缩略图，不进入 manifest `assets`，也不会作为 runtime 素材安装。package builder 不写作者本机绝对路径、`imageSrc`、`file://`、blob URL、Vite hash URL 或凭据。
 
 `rest-looking` 当前会进入 `appearanceRefs` 和 gallery；由于主应用 action editor 内建 action group 定义暂未包含 `rest-looking`，package builder 不伪造该 action group。
 
@@ -184,7 +185,7 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 当前已落地的是 CLI authoring pipeline，以及控制台桌宠套组面板中的“安装 Hatch 结果”入口。
 
-这个 App 入口只通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。它不读取 hatch run folder，不执行生成任务，不展示 contact sheet，也不直接调用 `tools/z-pet-tool`。
+这个 App 入口只通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。它不读取 hatch run folder，不执行生成任务，不展示 contact sheet preview，也不直接调用 `tools/z-pet-tool`。
 
 后续如果继续接入控制台“生成桌宠”任务入口，应通过稳定任务接口、sidecar、本地服务或导入 `.zpet` 包来消费结果。App 层不应直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议。
 
