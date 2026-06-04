@@ -133,6 +133,14 @@
 
 ### Wave 1：删除右侧 stage 局部菜单
 
+状态：done（2026-06-04 已完成并通过定向测试 / build）。
+
+进展：
+
+- 已从聊天 DOM 中删除 companion stage 局部三点菜单、菜单动作和事件绑定；
+- 已清理 stage 菜单专属 CSS，并补充样式负断言；
+- 保留 composer route menu、会话行菜单、embedded runtime bridge 与 stage handoff 链路。
+
 目标：
 
 - 从聊天 DOM 中移除 companion stage 三点菜单；

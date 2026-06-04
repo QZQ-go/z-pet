@@ -891,18 +891,6 @@
     border-top: 1px solid var(--pet-console-border);
   }
 
-  .pet-chat-companion-stage__menu-wrap {
-    top: 12px;
-    right: 14px;
-  }
-
-  .pet-chat-companion-stage .pet-chat-companion-stage__menu {
-    top: calc(100% + 8px);
-    right: 0;
-    bottom: auto;
-    max-width: min(220px, calc(100vw - 36px));
-  }
-
   .pet-chat-companion-stage__floor {
     left: auto;
     right: 28px;

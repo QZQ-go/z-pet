@@ -96,6 +96,9 @@ describe('chat styles contract', () => {
       /pointer-events:\s*none;/,
     ]);
     expectNoRule('.pet-chat-companion-stage__chrome');
+    expectNoRule('.pet-chat-companion-stage__menu-wrap');
+    expectNoRule('.pet-chat-companion-stage__menu-trigger');
+    expectNoRule('.pet-chat-companion-stage__menu');
     expectNoRule('.pet-chat-companion-stage__status');
     expectNoRule('.pet-chat-companion-stage__bubble');
     expectRuleContains('.pet-chat-companion-stage .pet-stage--embedded', [
