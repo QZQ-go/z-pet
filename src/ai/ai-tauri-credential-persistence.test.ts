@@ -73,6 +73,8 @@ describe("Tauri AI credential persistence", () => {
         return {
           openai: " stored-openai-key ",
           "ai-connection:icu": " stored-icu-key ",
+          "hatch-provider:email": " account@example.test ",
+          "hatch-provider:password": " super-secret-password ",
           anthropic: "   ",
           "unknown-provider": "ignored-key",
         }
@@ -82,6 +84,8 @@ describe("Tauri AI credential persistence", () => {
     await expect(persistence.load()).resolves.toEqual({
       openai: "stored-openai-key",
       "ai-connection:icu": "stored-icu-key",
+      "hatch-provider:email": "account@example.test",
+      "hatch-provider:password": "super-secret-password",
     })
     expect(calls).toEqual([[AI_LOCAL_CREDENTIALS_READ_COMMAND, undefined]])
   })
@@ -97,13 +101,22 @@ describe("Tauri AI credential persistence", () => {
     await persistence.save({
       openai: " stored-openai-key ",
       "ai-connection:icu": " stored-icu-key ",
+      "hatch-provider:email": " account@example.test ",
+      "hatch-provider:password": " super-secret-password ",
       anthropic: "   ",
     })
 
     expect(calls).toEqual([
       [
         AI_LOCAL_CREDENTIALS_WRITE_COMMAND,
-        { credentials: { openai: "stored-openai-key", "ai-connection:icu": "stored-icu-key" } },
+        {
+          credentials: {
+            openai: "stored-openai-key",
+            "ai-connection:icu": "stored-icu-key",
+            "hatch-provider:email": "account@example.test",
+            "hatch-provider:password": "super-secret-password",
+          },
+        },
       ],
     ])
   })

@@ -12,6 +12,12 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use tauri::Manager;
 
+use super::ai::credentials::{
+    ai_get_local_credential_by_ref, HATCH_PROVIDER_EMAIL_CREDENTIAL_REF,
+    HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF,
+};
+#[cfg(test)]
+use super::ai::credentials::ai_get_local_credential_by_ref_from_file;
 use super::diagnostics;
 
 const TASK_SNAPSHOT_FORMAT: &str = "z-pet-hatch-task-snapshot";
@@ -114,7 +120,7 @@ pub(crate) fn hatch_task_execute(
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
-        let executor = CommandHatchTaskExecutor::default();
+        let executor = CommandHatchTaskExecutor::from_environment()?;
         execute_hatch_task_from_resolved_task_dir(&task_dir, &stage, &executor)
     })();
 
@@ -190,11 +196,18 @@ trait HatchTaskExecutor {
 struct CommandHatchTaskExecutor {
     command: String,
     allow_insecure_http: bool,
+    provider_credentials: HatchProviderCredentials,
 }
 
-impl Default for CommandHatchTaskExecutor {
-    fn default() -> Self {
-        Self {
+#[derive(Default)]
+struct HatchProviderCredentials {
+    email: Option<String>,
+    password: Option<String>,
+}
+
+impl CommandHatchTaskExecutor {
+    fn from_environment() -> Result<Self, String> {
+        Ok(Self {
             command: std::env::var("ZPET_HATCH_COMMAND")
                 .ok()
                 .filter(|command| !command.trim().is_empty())
@@ -204,7 +217,8 @@ impl Default for CommandHatchTaskExecutor {
                 .is_some_and(|value| {
                     matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES")
                 }),
-        }
+            provider_credentials: resolve_hatch_provider_credentials()?,
+        })
     }
 }
 
@@ -216,6 +230,12 @@ impl HatchTaskExecutor for CommandHatchTaskExecutor {
             .arg("--run-dir")
             .arg(run_dir)
             .arg("--resume");
+        if let Some(email) = self.provider_credentials.email.as_deref() {
+            command.env("ZPET_API_EMAIL", email);
+        }
+        if let Some(password) = self.provider_credentials.password.as_deref() {
+            command.env("ZPET_API_PASSWORD", password);
+        }
         if self.allow_insecure_http {
             command.arg("--allow-insecure-http");
         }
@@ -275,6 +295,26 @@ impl HatchTaskExecutor for CommandHatchTaskExecutor {
 
         Ok(())
     }
+}
+
+fn resolve_hatch_provider_credentials() -> Result<HatchProviderCredentials, String> {
+    Ok(HatchProviderCredentials {
+        email: ai_get_local_credential_by_ref(HATCH_PROVIDER_EMAIL_CREDENTIAL_REF)?,
+        password: ai_get_local_credential_by_ref(HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF)?,
+    })
+}
+
+#[cfg(test)]
+fn resolve_hatch_provider_credentials_from_file(
+    path: &Path,
+) -> Result<HatchProviderCredentials, String> {
+    Ok(HatchProviderCredentials {
+        email: ai_get_local_credential_by_ref_from_file(path, HATCH_PROVIDER_EMAIL_CREDENTIAL_REF)?,
+        password: ai_get_local_credential_by_ref_from_file(
+            path,
+            HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF,
+        )?,
+    })
 }
 
 fn create_hatch_task_in_root(root: &Path, request: &Value) -> Result<Value, String> {
@@ -1613,6 +1653,7 @@ mod tests {
     #[derive(Default)]
     struct FakeHatchTaskExecutor {
         calls: RefCell<Vec<String>>,
+        provider_credentials: HatchProviderCredentials,
         fail_package: bool,
         fail_without_snapshot: bool,
     }
@@ -1621,7 +1662,12 @@ mod tests {
         fn run_generate(&self, run_dir: &Path) -> Result<(), String> {
             self.calls
                 .borrow_mut()
-                .push(format!("generate:{}", run_dir.display()));
+                .push(format!(
+                    "generate:{}:email={}:password={}",
+                    run_dir.display(),
+                    self.provider_credentials.email.is_some(),
+                    self.provider_credentials.password.is_some()
+                ));
             let jobs_path = run_dir.join("jobs.json");
             let mut jobs_manifest = read_required_run_json(run_dir, "jobs.json")?;
             let jobs = jobs_manifest
@@ -2000,6 +2046,66 @@ mod tests {
         assert_eq!(jobs["jobs"][0]["repair"]["suggested_action"], "bgremove");
         assert!(executor.calls.borrow()[0].starts_with("generate:"));
         assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_generate_can_use_local_provider_credentials_without_snapshot_leakage() {
+        let root = create_test_root();
+        let credentials_path = root.join("credentials.json");
+        fs::write(
+            &credentials_path,
+            json!({
+                "version": 1,
+                "providers": {
+                    "hatch-provider:email": {
+                        "type": "apiKey",
+                        "value": "account@example.test"
+                    },
+                    "hatch-provider:password": {
+                        "type": "apiKey",
+                        "value": "super-secret-password"
+                    }
+                }
+            })
+            .to_string(),
+        )
+        .expect("credentials fixture should write");
+        let provider_credentials = resolve_hatch_provider_credentials_from_file(&credentials_path)
+            .expect("hatch credentials should resolve");
+        assert_eq!(
+            provider_credentials.email.as_deref(),
+            Some("account@example.test")
+        );
+        assert_eq!(
+            provider_credentials.password.as_deref(),
+            Some("super-secret-password")
+        );
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        let executor = FakeHatchTaskExecutor {
+            provider_credentials,
+            ..FakeHatchTaskExecutor::default()
+        };
+
+        let snapshot = execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor)
+            .expect("generate execute should return snapshot");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+
+        assert!(executor.calls.borrow()[0].contains("email=true:password=true"));
+        assert!(!serialized.contains("account@example.test"));
+        assert!(!serialized.contains("super-secret-password"));
 
         let _ = fs::remove_dir_all(root);
     }

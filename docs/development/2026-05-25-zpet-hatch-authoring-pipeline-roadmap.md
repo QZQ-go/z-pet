@@ -343,7 +343,9 @@ Manifest 应填充：
 - App-created task 现在具备 provider generate 与 bgremove/final export 所需的 run manifest 基础；真实 generate 仍依赖 provider 凭据环境 / 配置；
 - Lab 的任务表面已新增“继续生成”动作，会按当前 snapshot 阶段顺序调用 `HatchGenerationTaskRunner.executeTask` 执行 `generate -> bgremove -> qa -> package`，遇到 failed 或 needs-review 时停止；
 - Lab 编排会从 `background-removal`、`qa` 或 `package` 阶段恢复，不重复执行已经完成的早期阶段，renderer 仍只持有 opaque `taskId` 与低敏 snapshot；
-- 该入口仍不直接理解 prompt、provider payload、背景移除算法、QA 规则、run folder 或 package 本机路径；剩余工作集中在 App 侧 provider 凭据配置、后台任务 / sidecar 形态、生成中取消 / 细粒度进度，以及从 Lab needs-review 结果进入安装确认。
+- native `hatch_task_execute(generate)` 已可从现有本机 AI credentials file 读取 Hatch 专用 `hatch-provider:email` / `hatch-provider:password` refs，并只在启动 `zpet-hatch generate` 子进程时注入为 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD`；
+- renderer 不传明文账号密码，snapshot / run manifest / jobs / `.zpet` / diagnostics 仍不记录 Hatch provider 凭据；如果本机凭据文件不存在，CLI 仍可使用宿主环境变量 fallback；
+- 该入口仍不直接理解 prompt、provider payload、背景移除算法、QA 规则、run folder 或 package 本机路径；剩余工作集中在 App 侧 Hatch provider 凭据配置 UI、后台任务 / sidecar 形态、生成中取消 / 细粒度进度，以及从 Lab needs-review 结果进入安装确认。
 
 ### Phase 6：动画与 Atlas 探索
 
@@ -435,16 +437,18 @@ codex-style-atlas
 - `src/lab/app.ts` 已接入参考图选择，并只在 create request 中临时传入 source path；native snapshot 会回传低敏 reference summary，不把本机路径持久化到 renderer-facing 状态；
 - `src/lab/app.ts` 已新增“继续生成”动作，按 `generate -> bgremove -> qa -> package` 顺序调用 `HatchGenerationTaskRunner.executeTask`，并会根据当前 snapshot 从 `background-removal`、`qa` 或 `package` 阶段恢复执行；
 - Lab 执行编排仍只消费 opaque `taskId` 和低敏 snapshot，不接触 run dir、package output、provider 凭据、prompt 原文或 provider raw payload；
-- Phase 5 的完整一键生成任务体验仍未全部稳定，因此暂不新增长期产品 / 设计文档；后续应优先补 provider 凭据配置、后台任务 / sidecar 形态、生成中取消与细粒度进度，以及从 Lab needs-review package result 进入安装前 review / import。
+- `src-tauri/src/commands/hatch_tasks.rs` 已把本机凭据文件中的 Hatch 专用 refs 桥接到 `zpet-hatch generate` 子进程 env；`src/ai/ai-credential-store.ts` 与 `src/ai/ai-tauri-credential-persistence.ts` 的本机凭据 sanitizer 会保留这些 refs，避免后续保存 AI 凭据时误删；
+- Phase 5 的完整一键生成任务体验仍未全部稳定，因此暂不新增长期产品 / 设计文档；后续应优先补 Hatch provider 凭据配置 UI、后台任务 / sidecar 形态、生成中取消与细粒度进度，以及从 Lab needs-review package result 进入安装前 review / import。
 
 ## 当前建议
 
-Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate / bgremove 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。Lab 也已经可以创建 queued task，并通过既有 native execute boundary 顺序推进 `generate -> bgremove -> qa -> package`。
+Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate / bgremove 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。Lab 也已经可以创建 queued task，并通过既有 native execute boundary 顺序推进 `generate -> bgremove -> qa -> package`。Generate 阶段已经能从本机凭据文件的 Hatch 专用 refs 获取账号密码并只注入子进程 env。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry adapter、受限 cleanup adapter 和 Lab 阶段编排已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 清理边界；更稳的下一阶段是补齐 provider 凭据配置、后台执行形态和 review-to-import 闭环：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry adapter、受限 cleanup adapter、native Hatch credential bridge 和 Lab 阶段编排已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 清理边界；更稳的下一阶段是补齐 Hatch provider 凭据配置 UI、后台执行形态和 review-to-import 闭环：
 
 ```text
-provider credential config
+Hatch provider credential UI
+  -> save hatch-provider:email / hatch-provider:password through existing local credential file boundary
   -> generate through existing hatch_task_execute boundary
   -> bgremove through existing hatch_task_execute boundary
   -> qa
