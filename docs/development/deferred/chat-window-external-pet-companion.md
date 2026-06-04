@@ -2,9 +2,11 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-04
-> 状态：active
+> 状态：deferred / post-MVP
 > 前置草案：`docs/draft/chat-window-external-pet-companion.md`
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/design/context-menu-ui-design.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`
+
+> 暂缓说明：2026-06-04 评审后，外置主桌宠编队方向暂缓到 post-MVP。主要原因是多显示器、窗口贴边、焦点层级、用户拖动接管和潜在“卡扣 / 重新吸附”体验会显著扩大首版发布风险。MVP 继续沿用更稳定的聊天内 embedded companion stage，但收窄右侧舞台职责、删除局部菜单，并避免右侧舞台变成第二控制面。
 
 ## 背景
 
@@ -17,7 +19,9 @@
 - embedded stage 和主桌宠窗口形成两套可见表面，需要持续维护隐藏、恢复和事件优先级；
 - 右侧局部菜单容易变成第二套控制面，和主桌宠右键菜单、控制台入口发生职责重叠。
 
-现在正式采纳 `docs/draft/chat-window-external-pet-companion.md` 的方向：**聊天窗口不再内嵌右侧桌宠舞台，而是把现有主桌宠窗口移动到聊天窗口旁边，临时组成外置陪伴编队。**
+曾评估采纳 `docs/draft/chat-window-external-pet-companion.md` 的方向：**聊天窗口不再内嵌右侧桌宠舞台，而是把现有主桌宠窗口移动到聊天窗口旁边，临时组成外置陪伴编队。**
+
+当前结论调整为：该方向有辨识度，但不作为 MVP 默认开发路线。后续仅在明确需要外置窗口编队体验，且有余裕处理多显示器与窗口交互细节时重启。
 
 ## 产品决策
 
@@ -37,7 +41,8 @@
 - 外置桌宠窗口相对聊天窗口纵向居中，并在聊天窗口 move / resize / focus 时重新定位；
 - 外置桌宠继续使用主桌宠 runtime、主桌宠窗口样式、现有 `.pet-context-menu` 右键菜单和脚下阴影；
 - 聊天 lifecycle、thinking presence、assistant emoji emotion、AI action suggestion 和错误反馈优先作用到主桌宠 runtime；
-- 聊天关闭、异常销毁、打开失败或 handoff 恢复时，桌宠回到打开聊天前的位置与可见状态；
+- 打开聊天时无论主桌宠此前是否可见，都临时显示 `main` 并进入外置编队；
+- 聊天关闭、异常销毁、打开失败或 handoff 恢复时，桌宠回到打开聊天前的位置；显隐状态按聊天期间用户是否显式介入决定；
 - 保持浏览器开发 fallback 可用：没有 Tauri 窗口能力时，聊天页面仍可作为普通聊天页面运行。
 
 ## 非目标
@@ -46,7 +51,7 @@
 - 不继续维护聊天内 embedded runtime 作为默认陪伴表面；
 - 不在聊天窗口右侧新增状态卡、设置入口、动作编辑入口或第二套控制台；
 - 不让聊天内部菜单复制主桌宠右键菜单动作；
-- 不在第一版实现用户可配置的停靠边、编队动画、复杂吸附规则或多宠编队；
+- 不在第一版实现用户可配置的停靠边、编队动画、卡扣 / 重新吸附、复杂吸附规则或多宠编队；
 - 不改变桌宠套组、素材、动作组或 AI provider 的长期数据结构；
 - 不让聊天窗口直接持有主桌宠持久化坐标事实，恢复仍以 shell / main window controller 为准。
 
@@ -54,7 +59,9 @@
 
 ### 外置编队
 
-打开聊天后，应用应记录主桌宠打开前的位置、可见性和相关 visibility reason。随后创建或聚焦 `pet-chat`，并把主桌宠窗口移动到聊天窗口外侧。
+打开聊天后，应用应记录主桌宠打开前的位置、可见性和相关 visibility reason。随后创建或聚焦 `pet-chat`，临时显示 `main`，并把主桌宠窗口移动到聊天窗口外侧。
+
+这条规则不依赖主桌宠打开前是否可见：如果用户主动从任一入口呼出聊天窗口，就视为本次聊天需要桌宠陪伴，controller 应把 `main` 显示出来并固定到聊天窗口旁边。这里的显示是聊天会话态的一部分，不等同于改写日常桌宠可见性偏好。
 
 默认停靠策略：
 
@@ -103,11 +110,31 @@
 - 用户关闭聊天后，仍恢复到打开聊天前的位置，除非后续产品明确要把聊天期间手动位置当作新桌面位置；
 - 如果用户再次从右键菜单或聊天入口触发“重新贴靠”，可另行设计显式动作，第一版不做。
 
+技术判定上，第一版不做“卡扣 / 重新吸附 / 拖回自动贴靠”这类高级规则。controller 只需要区分自己触发的 programmatic move 和用户手动移动：
+
+- controller 每次移动 `main` 时记录本次目标位置，并开启一个短暂 suppression window；
+- suppression window 内收到的 `main` move 事件，如果位置接近目标位置，视为 controller 自己移动导致，不触发用户接管；
+- suppression window 外收到的 `main` move 事件，或位置明显偏离目标位置的 move 事件，视为用户手动移动，当前聊天期间进入 manual override；
+- manual override 后，聊天窗口 move / resize 只更新内部目标位置和诊断，不再自动移动 `main`；
+- 第一版不提供自动重新吸附；后续如需“拖回聊天旁边重新卡住”，另开 post-MVP 设计。
+
+### 聊天期间显隐状态
+
+外置陪伴复用 `main` 主桌宠窗口，因此聊天期间用户仍可以通过主桌宠右键菜单或系统级入口隐藏 / 显示桌宠。
+
+显隐优先级规则：
+
+- 打开聊天时，controller 总是临时显示 `main` 并进入外置编队，不保留“打开前是隐藏所以聊天也隐藏”的行为；
+- 如果聊天期间用户没有显式隐藏或显示主桌宠，关闭聊天后恢复打开聊天前的可见性与 visibility reason；
+- 如果聊天期间用户显式隐藏主桌宠，聊天继续运行，但 controller 不应立刻把它重新显示；关闭聊天后保持用户隐藏意图；
+- 如果聊天期间用户显式显示主桌宠，controller 应重新把它贴回聊天窗口外侧；关闭聊天后恢复打开聊天前位置，显隐状态保留用户最后一次显式选择；
+- 打开失败、窗口销毁或恢复失败时，不得因为旧 handoff 快照覆盖用户在聊天期间做出的显式显隐选择。
+
 ## 技术方案
 
 ### Handoff 语义调整
 
-现有 `src/shell/pet-chat-handoff.ts` 的核心语义是等待聊天内 companion stage ready 后隐藏主桌宠。新路线需要改成外置编队 controller：
+现有 `src/shell/pet-chat-handoff.ts` 的核心语义是等待聊天内 companion stage ready 后隐藏主桌宠。新路线需要改成外置编队 controller，旧 embedded stage handoff 从第一波实现开始就退出默认路径：
 
 ```text
 desktop
@@ -122,9 +149,11 @@ desktop
 - `desktop`：聊天未接管桌宠位置，主桌宠按日常桌面规则运行；
 - `externalCompanionPending`：`pet-chat` 正在创建或聚焦，准备读取聊天窗口与主桌宠窗口 geometry；
 - `externalCompanionActive`：主桌宠窗口已显示并移动到聊天窗口外侧，聊天 feedback target 为主桌宠 runtime；
-- `recovering`：聊天关闭、异常、窗口事件失败或用户隐藏桌宠后，controller 恢复打开聊天前的位置和状态。
+- `recovering`：聊天关闭、异常、窗口事件失败或用户隐藏桌宠后，controller 恢复打开聊天前的位置，并按用户介入后的显隐意图收尾。
 
 可以保留部分已有事件常量作为迁移兼容，但长期命名不应继续表达 `companion-stage-ready` 这种内嵌舞台语义。推荐新增或重命名为 external companion 编队事件，例如 `z-pet://chat/external-companion-attached` / `detached`，具体命名以实现时测试可读性为准。
+
+实现迁移时不应让 `companion-stage-ready -> hide main` 旧链路继续参与默认聊天打开路径。Wave 1 spike 可以保留旧模块文件用于对照或回滚，但默认 controller 不再等待 embedded stage ready，也不再因为 embedded stage ready 隐藏 `main`。
 
 ### 窗口定位能力
 
@@ -188,21 +217,21 @@ resolveExternalCompanionPlacement({
 
 ## 分波次实现
 
-### Wave 0：文档与旧路线冻结
+### Wave 0：文档与路线暂缓
 
-状态：active。
+状态：deferred。
 
 目标：
 
-- 把外置桌宠陪伴提升为 active development roadmap；
+- 保留外置桌宠陪伴作为 post-MVP development roadmap；
 - 明确删除聊天内 stage 菜单、外置桌宠纵向居中、保留舞台阴影三条新决策；
-- 标记原 draft 已提升，避免继续把内嵌右侧舞台作为新开发默认方向。
+- 标记原 draft 与本文都已暂缓，避免继续把外置主桌宠编队作为 MVP 默认方向。
 
 验收：
 
-- 本文列入 `docs/development/README.md` Active；
-- `docs/draft/chat-window-external-pet-companion.md` 标注已采纳并指向本文；
-- 后续实现任务以本文为准。
+- 本文列入 `docs/development/README.md` Deferred / Post-MVP；
+- `docs/draft/chat-window-external-pet-companion.md` 标注外置方向已暂缓并指向本文；
+- 重启外置编队时以本文为历史基础，但需重新评估多显示器、焦点层级和用户拖动接管风险。
 
 ### Wave 1：外置编队 controller spike
 
@@ -210,7 +239,9 @@ resolveExternalCompanionPlacement({
 
 - 在 Tauri 环境中验证能读取 `pet-chat` 与 `main` 窗口 geometry；
 - 创建纯函数完成右侧 / 左侧 / 安全位置 fallback 和纵向居中计算；
-- 打开聊天时先不删除 embedded stage，只验证主桌宠能移动到聊天窗口外侧并关闭后恢复；
+- 打开聊天时禁用旧 embedded stage handoff 默认路径，不等待 `companion-stage-ready`，不隐藏 `main`；
+- 第一波可以暂不物理删除 embedded stage 文件，但默认产品路径必须只验证主桌宠能移动到聊天窗口外侧并关闭后恢复；
+- 增加 programmatic move suppression 与 manual override 判定，避免 controller 自己移动 `main` 时被误判为用户手动拖离；
 - 记录多显示器、贴边、不同缩放和不同桌宠尺寸下的诊断摘要。
 
 验收：
@@ -218,6 +249,10 @@ resolveExternalCompanionPlacement({
 - 打开聊天后主桌宠窗口可移动到聊天窗口右侧并纵向居中；
 - 右侧空间不足时 fallback 不会让桌宠超出屏幕；
 - 关闭聊天后主桌宠回到打开前位置；
+- 打开聊天前主桌宠无论可见或隐藏，打开聊天后都会临时显示并进入外置编队；
+- 聊天期间用户显式隐藏主桌宠后，controller 不会再次自动显示它；
+- controller 自己触发的贴靠移动不会误判为用户手动接管；
+- 用户手动移动主桌宠后，本次聊天期间聊天窗口 move / resize 不再强行拉回桌宠；
 - 打开失败或权限失败时不丢失主桌宠窗口；
 - 位置计算有单元测试覆盖。
 
@@ -243,7 +278,7 @@ npm run build
 - thinking / emoji emotion / action suggestion 能在外置主桌宠上表现；
 - 主桌宠右键菜单在聊天期间可打开，并显示完整现有菜单；
 - 用户显式隐藏桌宠后，聊天窗口不崩溃、不重新生成右侧 stage；
-- 关闭聊天后 visibility reason 和位置恢复符合打开前状态。
+- 关闭聊天后位置恢复到打开前位置，visibility reason 按聊天期间用户是否显式隐藏 / 显示收尾。
 
 建议测试：
 
@@ -301,7 +336,7 @@ npm run build
 - 桌宠脚下阴影 / stage floor 仍可见，未被裁切；
 - 聊天窗口移动或缩放后，未被用户手动接管的位置能重新跟随；
 - 用户手动拖动桌宠后，当前聊天期间自动跟随暂停；
-- 聊天关闭后，桌宠恢复打开前位置和可见状态；
+- 聊天关闭后，桌宠恢复打开前位置；可见状态在无用户介入时恢复打开前状态，有用户显隐介入时保留用户最后一次选择；
 - 右侧空间不足、左侧空间不足、多显示器和屏幕边缘场景都有安全 fallback；
 - thinking、emoji emotion、AI action suggestion 和错误反馈仍能驱动桌宠；
 - 浏览器 fallback 不依赖 Tauri 窗口编队能力。
@@ -314,4 +349,3 @@ npm run build
 - 用户手动拖动桌宠和自动编队之间必须有清晰优先级，否则会产生“抢位置”的感觉；
 - native tray 打开聊天和 renderer 右键菜单打开聊天必须走同一策略，否则会出现入口差异；
 - 删除 embedded stage 前应先确认 fallback 和恢复链路稳定，避免聊天打开失败时用户看不到桌宠反馈。
-
