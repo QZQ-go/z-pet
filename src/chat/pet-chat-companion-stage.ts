@@ -168,6 +168,7 @@ export async function mountPetChatCompanionStage(
 			freeActivityActionGroups: runtimeProjection.freeActivityActionGroups,
 			availableActionGroupModes: runtimeProjection.availableActionGroupModes,
 			dividerPercent: snapshot.preferences.dividerPercent,
+			enableCardClickFeedback: false,
 		});
 
 		runtime.attach();

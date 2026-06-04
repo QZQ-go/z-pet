@@ -282,7 +282,9 @@ controller 在进入 `chatDocking` 前必须记录桌面态 main window frame sn
 - 聊天窗口已能响应该 presence command，折叠或展开聊天态 companion stage，让“隐藏桌宠”作用于当前 active Presence，聊天窗口本身继续运行；
 - 前端 handoff 主路径已在进入 `chatDocking` 前记录 main window frame snapshot，并在恢复桌面态时先恢复打开聊天前的位置和尺寸，再 show 主桌宠；
 - Wave 3 已先抽出 `pet-context-menu-actions` action model，并让桌面态菜单与聊天态菜单共用同一份 action / label / availability 定义；聊天态右键菜单已能在 companion stage 上打开，不再显示“打开聊天”或“调整大小”，并把“隐藏 / 显示桌宠”映射为“折叠 / 展开桌宠”；
-- 仍未完成：Rust native handoff 与 TS controller 的事实源收束、完整 active presence controller、聊天态右键菜单与触摸反馈、长期产品 / 设计 / 架构文档完整回填。
+- Wave 3 触摸反馈竖切已接入：聊天态 companion stage 点击会按同一 `pet-click.head` / `pet-click.body` 分区解析，进入 `user-touch` runtime adapter / bridge，再由 trigger binding、runtime command result、scheduler / duration 共同决定动作；聊天内 runtime 已关闭内置卡片点击，避免 DOM 本地反馈与 adapter 反馈双执行；
+- 低敏 trace 已覆盖聊天态用户触摸的 source window、target presence、trigger token、action token 与 runtime result；
+- 仍未完成：Rust native handoff 与 TS controller 的事实源收束、完整 active presence controller、长期产品 / 设计 / 架构文档完整回填。
 
 ### Wave 4：视觉与交互 QA
 

@@ -52,6 +52,7 @@ import { closePetChatWindow } from '../shell/pet-chat-window';
 import { openPetConsoleWindow } from '../shell/pet-console-window';
 import { openPetLabWindow } from '../shell/pet-lab-window';
 import { createPetWindowController } from '../shell/pet-window';
+import { resolvePetFeedbackTarget } from '../runtime/pet-feedback-target';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
@@ -2225,8 +2226,46 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 	}
 
+	function dispatchCompanionTouch(event: MouseEvent, card: HTMLElement): void {
+		if (!options.companionStageSnapshot || !companionRuntimeBridge || isCompanionPresenceFolded) {
+			return;
+		}
+
+		const session = getSessionById(activeSessionId);
+		const messageId = session ? getCurrentMessageId(session) : undefined;
+		const triggerToken = resolvePetFeedbackTarget({
+			cardRect: card.getBoundingClientRect(),
+			clientY: event.clientY,
+			dividerPercent: options.companionStageSnapshot.preferences.dividerPercent,
+		});
+
+		void companionRuntimeBridge.dispatchUserTouch({
+			type: 'user-touch',
+			triggerToken,
+			sourceWindow: 'pet-chat',
+			targetPresence: 'chatDocked',
+			conversationId: activeSessionId || undefined,
+			messageId,
+		});
+	}
+
 	function bindCompanionPresenceInteractions(): void {
 		const stage = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
+		stage?.addEventListener('click', (event) => {
+			if (event.defaultPrevented || event.button !== 0) {
+				return;
+			}
+
+			const card = event.target instanceof Element
+				? event.target.closest<HTMLElement>('.pet-card')
+				: null;
+			if (!card || !stage.contains(card)) {
+				return;
+			}
+
+			dispatchCompanionTouch(event, card);
+		});
+
 		stage?.addEventListener('contextmenu', (event) => {
 			if (!options.companionStageSnapshot) {
 				return;

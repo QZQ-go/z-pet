@@ -93,6 +93,7 @@ interface CreatePetRuntimeOptions {
   freeActivityActionGroups?: PetActionEditorActionGroup[];
   availableActionGroupModes?: readonly PetRuntimeAvailableActionGroupMode[];
   dividerPercent?: number;
+  enableCardClickFeedback?: boolean;
   onModeChanged?: (mode: PetMode) => void;
   random?: () => number;
 }
@@ -127,6 +128,7 @@ export function createPetRuntime({
   freeActivityActionGroups: initialFreeActivityActionGroups,
   availableActionGroupModes: initialAvailableActionGroupModes,
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
+  enableCardClickFeedback = true,
   onModeChanged,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
@@ -884,11 +886,15 @@ export function createPetRuntime({
 
   const runtime: PetRuntime = {
     attach(): void {
-      card.addEventListener("click", handleCardClick);
+      if (enableCardClickFeedback) {
+        card.addEventListener("click", handleCardClick);
+      }
       scheduler.refresh();
     },
     detach(): void {
-      card.removeEventListener("click", handleCardClick);
+      if (enableCardClickFeedback) {
+        card.removeEventListener("click", handleCardClick);
+      }
       scheduler.clear();
       motionLifecycle.clear();
       clearFeedbackReturnTimeout();

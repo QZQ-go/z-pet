@@ -2181,6 +2181,79 @@ describe("pet-chat-app", () => {
 		releaseResponder?.();
 	});
 
+	it("routes companion stage touch through the runtime adapter and trigger bindings", async () => {
+		const root = document.createElement("div");
+		const traceStore = createAiChatTraceStore();
+		const storage = { getItem: vi.fn(() => null) };
+
+		mountPetChatApp(root, {
+			traceStore,
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: {
+					...loadPetPreferences(storage),
+					dividerPercent: 25,
+				},
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage] .pet-stage");
+		const card = root.querySelector<HTMLElement>("[data-chat-companion-stage] .pet-card");
+
+		if (!stage || !card) {
+			throw new Error("Expected chat companion stage to mount");
+		}
+
+		vi.spyOn(card, "getBoundingClientRect").mockReturnValue({
+			x: 0,
+			y: 0,
+			width: 120,
+			height: 300,
+			top: 0,
+			right: 120,
+			bottom: 300,
+			left: 0,
+			toJSON: () => ({}),
+		});
+
+		card.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0, clientY: 10 }));
+
+		await vi.waitFor(() => {
+			expect(stage.classList.contains("pet--feedback-head-pat")).toBe(true);
+		});
+		await vi.waitFor(() => {
+			expect(traceStore.listRecent().some((event) => event.step === "adapter-dispatch")).toBe(true);
+		});
+		expect(traceStore.listRecent()).toEqual(expect.arrayContaining([
+			expect.objectContaining({
+				sourceWindow: "chat",
+				step: "adapter-dispatch",
+				result: "ok",
+				payloadSummary: expect.objectContaining({
+					eventType: "user-touch",
+					triggerToken: "pet-click.head",
+					actionToken: "feedback-head-pat",
+					targetPresence: "chatDocked",
+					targetWindow: "pet-chat",
+				}),
+			}),
+			expect.objectContaining({
+				sourceWindow: "chat",
+				step: "runtime-command",
+				result: "ok",
+				payloadSummary: expect.objectContaining({
+					actionToken: "feedback-head-pat",
+					actionGroupId: "feedback-head-pat",
+					targetWindow: "pet-chat",
+				}),
+			}),
+		]));
+	});
+
 	it("keeps the embedded companion stage mounted across chat rerenders", async () => {
 		const root = document.createElement("div");
 		const storage = { getItem: vi.fn(() => null) };
