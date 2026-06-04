@@ -94,9 +94,9 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-lab-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
 
-AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 之间的可见性交接状态机。打开聊天时先创建 / 聚焦 `pet-chat` 并发出 `companion-stage-requested`，只有聊天内 companion stage 发出匹配 `companion-stage-ready` 后才隐藏主桌宠窗口；聊天关闭、stage failed、ready timeout、窗口 destroyed / error 或 hide / restore 失败时都必须恢复或保持 `main` 可见。该 controller 只拥有窗口可见性与低敏诊断，不拥有聊天内容、桌宠动作语义或 runtime 状态。
+AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 之间的可见性交接状态机。当前状态名收束为 `desktop` / `chatDocking` / `chatDocked` / `chatUndocking`。打开聊天时先创建 / 聚焦 `pet-chat` 并发出 `companion-stage-requested`，只有聊天内 companion stage 发出匹配 `companion-stage-ready` 后才隐藏主桌宠窗口；进入 `chatDocking` 前会记录主桌宠桌面态 frame snapshot，恢复桌面态时先恢复打开聊天前的位置和尺寸，再 show 主桌宠。聊天关闭、stage failed、ready timeout、窗口 destroyed / error 或 hide / restore 失败时都必须恢复或保持 `main` 可见。该 controller 只拥有窗口可见性与低敏诊断，不拥有聊天内容、桌宠动作语义或 runtime 状态。
 
-聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff 与恢复为止。它不是窗口级 recovery surface，也不拥有局部菜单、控制台导航或桌宠配置入口；主桌宠找回和配置仍由系统级常驻入口、主桌宠右键菜单与独立控制台承接。
+聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff、presence command 和恢复为止。它不是窗口级 recovery surface，也不拥有局部三点菜单、控制台导航或桌宠配置入口；但作为同一只当前桌宠的 `chatDocked` Presence，它可以承接桌宠本体右键菜单和触摸反馈。主桌宠找回和全局恢复仍由系统级常驻入口、桌宠本体右键菜单与独立控制台承接。
 
 控制台、聊天和桌宠实验室这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。
 
@@ -116,7 +116,9 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 
 常驻入口必须能够在主窗口隐藏、被聊天 companion stage handoff 隐藏、或尚未完成首屏显示时工作。因此托盘 / 菜单栏动作优先在 Rust setup 附近注册，并走 Rust native window helper 创建或聚焦 `main`、`pet-chat` 与 `pet-console`。不要让 recovery surface 依赖一个可能正不可见、未加载或已销毁的 WebView 来转发事件。
 
-隐藏 / 显示主桌宠窗口时，Host Shell 需要保存最小可见性意图：`visible`、`hidden-by-user`、`hidden-by-chat-handoff`。用户通过系统级入口显式隐藏时写入 `hidden-by-user`；用户显式显示时清除旧 handoff 隐藏意图并恢复 `visible`。聊天 handoff 只能写入和恢复 `hidden-by-chat-handoff`，不得覆盖用户显式隐藏。
+隐藏 / 显示当前桌宠 Presence 时，Host Shell 需要保存最小可见性意图：`visible`、`hidden-by-user`、`hidden-by-chat-handoff`。用户通过系统级入口显式隐藏时写入 `hidden-by-user`；用户显式显示时按当前 active presence 处理。聊天 handoff 只能写入和恢复 `hidden-by-chat-handoff`，不得覆盖用户显式隐藏。
+
+Rust 侧的低敏 `PetPresenceSnapshot` 是系统入口当前可见性判断的事实摘要，包含 `activePresence`、`visibilityReason`、`mainWindowVisible`、`chatWindowOpen` 与 `chatPresenceFolded`。当 `pet-chat` 打开且 reason 表达聊天 handoff 或用户折叠聊天态时，active presence 为 `chatDocked`，系统入口的 `显示桌宠` / `隐藏桌宠` 不直接 show / hide `main`，而是向 `pet-chat` 发出 `z-pet://presence/command`，由聊天窗口展开或折叠 companion stage。只有聊天态不可用、窗口已关闭或恢复失败时，系统入口才回退到桌面主窗口。
 
 ### 5. Rust 原生命令与本机资源边界
 
@@ -133,12 +135,13 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `exit_app`：由前端窗口控制器触发应用退出
 - `read_pet_window_state` / `write_pet_window_state`：读写 app local data 中的主桌宠窗口坐标状态
 - `read_pet_visibility_reason` / `write_pet_visibility_reason` / `mark_pet_hidden_by_chat_handoff` / `clear_pet_chat_handoff_visibility_reason`：读写 shell 层主桌宠可见性意图，供系统级入口与聊天 handoff 共享
+- `read_pet_presence_snapshot`：读取 shell 层低敏 presence fact，供前端诊断、未来 unified presence controller 和系统入口语义对齐使用
 
 此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标迁移到该 shell 状态中，但启动恢复优先以 shell 状态为准。
 
-Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`close-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：主窗口真实可见且 reason 为 `visible` 时显示 `隐藏桌宠`，主窗口隐藏或被聊天 handoff 接管时显示 `显示桌宠`，主窗口对象不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 与 `close-chat` 也互斥显示：`pet-chat` 窗口存在时显示 `关闭聊天`，否则显示 `打开聊天`。
+Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`close-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 与 `close-chat` 也互斥显示：`pet-chat` 窗口存在时显示 `关闭聊天`，否则显示 `打开聊天`。
 
-当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs` 与 `src-tauri/src/platform/windowing.rs`：前者负责原生菜单注册、稳定 item id 解析和事件分派；后者负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件以及可见性 reason。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。`src-tauri/src/commands/presence.rs` 只把可见性 reason 暴露给前端 handoff，不承接业务配置。
+当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs` 与 `src-tauri/src/platform/windowing.rs`：前者负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；后者负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。`src-tauri/src/commands/presence.rs` 只把可见性 reason、presence snapshot 和恢复动作暴露给前端 handoff / 诊断，不承接业务配置。
 
 同一文件还承接本机素材读写、套组包读写和 AI credential / connection test 等命令。它们属于 Rust 原生命令层，但其领域归属分别由 assets、state/profile 和 AI Gateway 文档约束；不要因为它们同在 `lib.rs` 就把业务职责并入 Host Shell。
 

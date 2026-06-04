@@ -286,7 +286,8 @@ controller 在进入 `chatDocking` 前必须记录桌面态 main window frame sn
 - 低敏 trace 已覆盖聊天态用户触摸的 source window、target presence、trigger token、action token 与 runtime result；
 - Wave 4 桌面浏览器 QA 已验证聊天内桌宠左键触摸、右键菜单和折叠路径；QA 发现 `.pet-card` 在 embedded stage 中为 `pointer-events: none`，真实点击不会稳定以 card 为 event target，已改为由 companion stage host 依据 card rect 命中后统一派发 touch；
 - Native shell 已新增 `PetPresenceSnapshot` / `read_pet_presence_snapshot`，把 `activePresence`、`visibilityReason`、`mainWindowVisible`、`chatWindowOpen` 与 `chatPresenceFolded` 收束为系统入口和前端诊断可共同消费的低敏事实；tray 菜单已改为从该 snapshot 选择显示 / 隐藏动作；
-- 仍未完成：Rust native handoff 与 TS controller 的完整事实源收束、完整 active presence controller、窄窗口实机 QA、长期产品 / 设计 / 架构文档完整回填。
+- Wave 5 已开始长期文档回填：产品文档、聊天窗口设计、右键菜单设计、host shell windowing、AI chat runtime events 与 control surface 已同步“聊天态是同一只桌宠 Presence、本体右键 / 触摸进入受控入口、系统入口按 active presence 显隐”的当前事实；
+- 仍未完成：Rust native handoff 与 TS controller 的完整事实源收束、完整 active presence controller、窄窗口实机 QA、最终全量 `npm test` / `npm run build` 与归档。
 
 ### Wave 4：视觉与交互 QA
 
