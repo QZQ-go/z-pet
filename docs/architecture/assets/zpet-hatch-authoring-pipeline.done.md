@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-04
-> 更新触发：控制台 Hatch 安装入口开始在安装前展示 `.zpet` 包内 contact sheet preview，并在用户确认后才导入套组
+> 更新触发：`zpet-hatch status --json` 和主应用 Hatch task contract 落地，提供低敏任务快照边界
 
 ## 职责
 
@@ -17,6 +17,7 @@ prepare run
   -> 外部生成或人工补入 final assets
   -> qa reports / contact sheet
   -> package .zpet
+  -> status snapshot
   -> 主应用通过既有 .zpet 导入链路消费
 ```
 
@@ -26,13 +27,14 @@ prepare run
 
 当前实现位于独立子模块 `tools/z-pet-tool`：
 
-- `tools/z-pet-tool/bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder 的核心数据和文件编排。
-- `tools/z-pet-tool/bgremove/hatch_cli.py`：`zpet-hatch prepare` / `qa` / `package` CLI 入口。
-- `tools/z-pet-tool/tests/test_hatch.py`：run manifest、敏感信息隔离、QA report、contact sheet、`.zpet` package builder 的测试。
+- `tools/z-pet-tool/bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排。
+- `tools/z-pet-tool/bgremove/hatch_cli.py`：`zpet-hatch prepare` / `qa` / `package` / `status` CLI 入口。
+- `tools/z-pet-tool/tests/test_hatch.py`：run manifest、敏感信息隔离、QA report、contact sheet、`.zpet` package builder、低敏 task snapshot 的测试。
 - `tools/z-pet-tool/README.md`：当前工具链使用说明。
 
 主仓库中的对应消费边界仍然是：
 
+- `src/hatch/hatch-generation-task.ts`
 - `src/suite/pet-suite-package-manifest.ts`
 - `src/suite/pet-suite-package-bundle.ts`
 - `src/suite/pet-suite-package-archive.ts`
@@ -166,6 +168,27 @@ thumbnails/preview.webp
 
 `rest-looking` 当前会进入 `appearanceRefs` 和 gallery；由于主应用 action editor 内建 action group 定义暂未包含 `rest-looking`，package builder 不伪造该 action group。
 
+## Task Snapshot
+
+`zpet-hatch status --run-dir /path/to/run --package-output /path/to/MyPet.zpet --json` 输出 App 可消费的低敏任务快照：
+
+```text
+z-pet-hatch-task-snapshot v1
+```
+
+当前 snapshot 只表达稳定任务语义：
+
+- `status`：`queued` / `running` / `needs-review` / `failed` / `cancelled` / `completed`；
+- `phase`：`prepare` / `generate` / `qa` / `package` / `import` 等粗粒度阶段；
+- required slot 覆盖与 asset 覆盖；
+- QA 阻断失败原因、slot id 和 retry action；
+- `.zpet` package 是否可审阅、是否包含 preview；
+- 中间产物清理策略。
+
+Snapshot 不暴露 run folder 绝对路径、`.zpet` 文件路径、prompt 原文、provider raw payload、API key、账号密码、`file://` 或 blob URL。
+
+主应用的 `src/hatch/hatch-generation-task.ts` 拥有 renderer-facing contract 和 parser。它只解析 `z-pet-hatch-task-snapshot` v1，未知 format、version、status、profile 或 retry kind 会被保守拒绝或过滤。控制台后续生成任务 UI 应依赖该 contract，而不是读取 `tools/z-pet-tool` run folder 内部文件结构。
+
 ## 与主应用 Runtime 的边界
 
 Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch run folder。
@@ -203,11 +226,14 @@ open .zpet
 
 后续如果继续接入控制台“生成桌宠”任务入口，应通过稳定任务接口、sidecar、本地服务或导入 `.zpet` 包来消费结果。App 层不应直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议。
 
+当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result 和 cleanup policy；真实 sidecar / 本地服务 / 远程队列尚未接入。
+
 ## 验证
 
 当前落地时已执行：
 
 - `uv run pytest`，覆盖 `tools/z-pet-tool` 全量测试。
+- `npx vitest run src/hatch/hatch-generation-task.test.ts src/console/suite-panel.test.ts`，覆盖 Hatch task snapshot parser / summary / retry / cleanup contract，以及控制台 Hatch 安装入口继续使用同一 required slot profile。
 - `npx vitest run src/suite/pet-suite-package-manifest.test.ts src/suite/pet-suite-package-bundle.test.ts src/suite/pet-suite-package-archive.test.ts`，覆盖主应用 `.zpet` manifest / bundle / archive 契约。
 - `npx vitest run src/console/suite-panel.test.ts src/console/suite-package-actions.test.ts src/styles-console.test.ts`，覆盖控制台套组面板 Hatch 安装入口、安装前 contact sheet review、重复安装反馈、跨入口 pending guard 和紧凑宽度样式契约。
 - `npm run docs:check`、`npm test`、`npm run build`，覆盖文档健康、主应用全量测试与生产构建。
@@ -218,7 +244,7 @@ open .zpet
 
 当前边界不包含：
 
-- App 内生成任务编排或进度 UI；
+- App 内真实生成任务编排或进度 UI；
 - runtime 直接调用生图 API；
 - 动画 spritesheet / atlas；
 - 多帧动作系统；
