@@ -82,6 +82,7 @@ import {
 	PET_CHAT_COMPANION_STAGE_READY_EVENT,
 	PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT,
 } from "./pet-chat-handoff";
+import type { PetPresenceSnapshot } from "./pet-visibility-reason";
 
 function createListenerHarness() {
 	const listeners = new Map<string, (event: { payload: unknown }) => void>();
@@ -129,6 +130,18 @@ function createVisibilityReasonController(initialReason: "visible" | "hidden-by-
 
 	return {
 		readReason: vi.fn(async () => reason),
+		readPresenceSnapshot: vi.fn(async (): Promise<PetPresenceSnapshot> => {
+			const activePresence: PetPresenceSnapshot["activePresence"] =
+				reason === "hidden-by-chat-handoff" ? "chatDocked" : "desktop";
+
+			return {
+				activePresence,
+				visibilityReason: reason,
+				mainWindowVisible: reason === "visible",
+				chatWindowOpen: reason === "hidden-by-chat-handoff",
+				chatPresenceFolded: false,
+			};
+		}),
 		writeReason: vi.fn(async (nextReason: typeof reason) => {
 			reason = nextReason;
 		}),

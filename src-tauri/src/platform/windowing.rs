@@ -38,6 +38,23 @@ pub(crate) enum PetVisibilityReason {
     HiddenByChatHandoff,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PetPresenceTarget {
+    Desktop,
+    ChatDocked,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PetPresenceSnapshot {
+    pub(crate) active_presence: PetPresenceTarget,
+    pub(crate) visibility_reason: PetVisibilityReason,
+    pub(crate) main_window_visible: Option<bool>,
+    pub(crate) chat_window_open: bool,
+    pub(crate) chat_presence_folded: bool,
+}
+
 impl Default for PetVisibilityReason {
     fn default() -> Self {
         Self::Visible
@@ -193,6 +210,45 @@ pub(crate) fn is_pet_console_window_open<R: Runtime>(manager: &impl Manager<R>) 
     manager
         .get_webview_window(PET_CONSOLE_WINDOW_LABEL)
         .is_some()
+}
+
+pub(crate) fn resolve_pet_presence_snapshot(
+    visibility_reason: PetVisibilityReason,
+    main_window_visible: Option<bool>,
+    chat_window_open: bool,
+) -> PetPresenceSnapshot {
+    let active_presence = if chat_window_open
+        && matches!(
+            visibility_reason,
+            PetVisibilityReason::HiddenByChatHandoff | PetVisibilityReason::HiddenByUser
+        ) {
+        PetPresenceTarget::ChatDocked
+    } else {
+        PetPresenceTarget::Desktop
+    };
+
+    PetPresenceSnapshot {
+        active_presence,
+        visibility_reason,
+        main_window_visible,
+        chat_window_open,
+        chat_presence_folded: active_presence == PetPresenceTarget::ChatDocked
+            && visibility_reason == PetVisibilityReason::HiddenByUser,
+    }
+}
+
+pub(crate) fn read_pet_presence_snapshot<R: Runtime>(
+    manager: &impl Manager<R>,
+) -> PetPresenceSnapshot {
+    let main_window_visible = manager
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .map(|window| window.is_visible().unwrap_or(false));
+
+    resolve_pet_presence_snapshot(
+        get_pet_visibility_reason(manager),
+        main_window_visible,
+        is_pet_chat_window_open(manager),
+    )
 }
 
 pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
@@ -803,6 +859,48 @@ mod tests {
                 "handoff-1",
             ),
             None,
+        );
+    }
+
+    #[test]
+    fn presence_snapshot_promotes_chat_handoff_to_active_presence() {
+        assert_eq!(
+            resolve_pet_presence_snapshot(PetVisibilityReason::HiddenByChatHandoff, Some(false), true),
+            PetPresenceSnapshot {
+                active_presence: PetPresenceTarget::ChatDocked,
+                visibility_reason: PetVisibilityReason::HiddenByChatHandoff,
+                main_window_visible: Some(false),
+                chat_window_open: true,
+                chat_presence_folded: false,
+            },
+        );
+    }
+
+    #[test]
+    fn presence_snapshot_marks_user_hidden_chat_as_folded() {
+        assert_eq!(
+            resolve_pet_presence_snapshot(PetVisibilityReason::HiddenByUser, Some(false), true),
+            PetPresenceSnapshot {
+                active_presence: PetPresenceTarget::ChatDocked,
+                visibility_reason: PetVisibilityReason::HiddenByUser,
+                main_window_visible: Some(false),
+                chat_window_open: true,
+                chat_presence_folded: true,
+            },
+        );
+    }
+
+    #[test]
+    fn presence_snapshot_keeps_desktop_active_without_chat() {
+        assert_eq!(
+            resolve_pet_presence_snapshot(PetVisibilityReason::HiddenByUser, Some(false), false),
+            PetPresenceSnapshot {
+                active_presence: PetPresenceTarget::Desktop,
+                visibility_reason: PetVisibilityReason::HiddenByUser,
+                main_window_visible: Some(false),
+                chat_window_open: false,
+                chat_presence_folded: false,
+            },
         );
     }
 }
