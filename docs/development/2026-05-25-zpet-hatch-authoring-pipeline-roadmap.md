@@ -346,7 +346,11 @@ Manifest 应填充：
 - native `hatch_task_execute(generate)` 已可从现有本机 AI credentials file 读取 Hatch 专用 `hatch-provider:email` / `hatch-provider:password` refs，并只在启动 `zpet-hatch generate` 子进程时注入为 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD`；
 - renderer 不传明文账号密码，snapshot / run manifest / jobs / `.zpet` / diagnostics 仍不记录 Hatch provider 凭据；如果本机凭据文件不存在，CLI 仍可使用宿主环境变量 fallback；
 - Lab 已提供最小 Hatch provider 凭据配置 UI，可保存 / 清除 `hatch-provider:email` 与 `hatch-provider:password`，只展示配置状态，不回填或渲染明文 password；
-- 该入口仍不直接理解 prompt、provider payload、背景移除算法、QA 规则、run folder 或 package 本机路径；剩余工作集中在后台任务 / sidecar 形态、生成中取消 / 细粒度进度，以及从 Lab needs-review 结果进入安装确认。
+- native 已新增 `hatch_task_open_package`，通过 opaque `taskId` 读取 App 私有 task 目录下的 `package.zpet`，只返回 `hatch-package-*` opaque id 和包 bytes，不向 renderer 暴露 package 本机路径；
+- renderer 已新增 Hatch task package review opener，把 native 返回的私有包 bytes 复用现有 `.zpet` 安装前 review 解析逻辑，并继续要求 `single-image-suite` 的 required slots 覆盖完整；
+- Lab 的 `needs-review` task 结果已显示“审阅安装”动作，可打开生成包摘要、素材 / 图库项数量和 package id，用户确认后复用现有 `PetSuitePackageImporter.importOpenedSuitePackage` 安装为本机套组；
+- Lab 安装成功、重复、失败会映射到保守文案与状态提示；安装成功通过 preferences service 写回新套组，仍不自动切换当前桌宠，也不接触 run dir、package output、prompt 原文、provider payload 或 provider 凭据；
+- 该入口仍不直接理解 prompt、provider payload、背景移除算法、QA 规则、run folder 或 package 本机路径；剩余工作集中在后台任务 / sidecar 形态、生成中取消 / 细粒度进度。
 
 ### Phase 6：动画与 Atlas 探索
 
@@ -440,13 +444,16 @@ codex-style-atlas
 - Lab 执行编排仍只消费 opaque `taskId` 和低敏 snapshot，不接触 run dir、package output、provider 凭据、prompt 原文或 provider raw payload；
 - `src-tauri/src/commands/hatch_tasks.rs` 已把本机凭据文件中的 Hatch 专用 refs 桥接到 `zpet-hatch generate` 子进程 env；`src/ai/ai-credential-store.ts` 与 `src/ai/ai-tauri-credential-persistence.ts` 的本机凭据 sanitizer 会保留这些 refs，避免后续保存 AI 凭据时误删；
 - `src/lab/app.ts` 已接入 Hatch provider 凭据配置表面，通过现有 local credential file driver 保存 / 清除 `hatch-provider:email` 与 `hatch-provider:password`；UI 不把明文 password 回填到输入框，也不把 secret 放进 task snapshot；
-- Phase 5 的完整一键生成任务体验仍未全部稳定，因此暂不新增长期产品 / 设计文档；后续应优先补后台任务 / sidecar 形态、生成中取消与细粒度进度，以及从 Lab needs-review package result 进入安装前 review / import。
+- `hatch_task_open_package` 已补齐 App 私有 task package 的读取边界：renderer 只用 opaque `taskId` 请求 package review，native 只回传 `hatch-package-*` id 与 bytes，不回传 `.zpet` 本机路径；
+- `src/hatch/hatch-task-package-review.ts` 已把 Hatch task package 转换为共享 `OpenedPetSuitePackageReview`，复用 `.zpet` 解析、required slot 校验和低敏诊断边界；
+- `src/lab/app.ts` 已把 needs-review package result 接到安装前 review / import：Lab 可展示生成包摘要并在用户确认后复用 `PetSuitePackageImporter.importOpenedSuitePackage` 写入本机 preferences；
+- Phase 5 的完整一键生成任务体验仍未全部稳定，因此暂不新增长期产品 / 设计文档；后续应优先补后台任务 / sidecar 形态、生成中取消与细粒度进度。
 
 ## 当前建议
 
-Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate / bgremove 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。Lab 也已经可以创建 queued task，并通过既有 native execute boundary 顺序推进 `generate -> bgremove -> qa -> package`。Generate 阶段已经能从本机凭据文件的 Hatch 专用 refs 获取账号密码并只注入子进程 env，Lab 也能保存 / 清除这组 Hatch provider 凭据。
+Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate / bgremove 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。Lab 也已经可以创建 queued task，通过既有 native execute boundary 顺序推进 `generate -> bgremove -> qa -> package`，并把 `needs-review` package result 打开为安装前 review，用户确认后复用现有 `.zpet` importer 安装为本机套组。Generate 阶段已经能从本机凭据文件的 Hatch 专用 refs 获取账号密码并只注入子进程 env，Lab 也能保存 / 清除这组 Hatch provider 凭据。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry adapter、受限 cleanup adapter、native Hatch credential bridge、Lab 凭据配置和 Lab 阶段编排已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 清理边界；更稳的下一阶段是补齐后台执行形态和 review-to-import 闭环：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry/open-package adapter、受限 cleanup adapter、native Hatch credential bridge、Lab 凭据配置、Lab 阶段编排和 Lab review-to-import 已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 安装确认 / 清理边界；更稳的下一阶段是补齐后台执行形态、生成中取消和细粒度进度：
 
 ```text
 background task / sidecar execution shape
@@ -456,7 +463,7 @@ background task / sidecar execution shape
   -> package
   -> emits z-pet-hatch-task-snapshot v1
   -> shows needs-review package result in Lab
-  -> opens existing package review / import flow
+  -> opens existing package review / import flow (done for current synchronous Lab action)
   -> maps retry action to slot / QA / package repair
   -> keeps returning opaque package artifact id to App
   -> keeps cleanup policy behind the existing hatch_task_cleanup boundary

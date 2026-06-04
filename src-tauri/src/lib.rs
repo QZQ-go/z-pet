@@ -94,6 +94,7 @@ pub fn run() {
             hatch_tasks::hatch_task_get_status,
             hatch_tasks::hatch_task_cleanup,
             hatch_tasks::hatch_task_retry,
+            hatch_tasks::hatch_task_open_package,
             chat_database::initialize_chat_database,
             chat_database::chat_list_sessions,
             chat_database::chat_get_session,

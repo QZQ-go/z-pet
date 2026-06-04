@@ -6,9 +6,17 @@ import {
 } from "../ai/ai-credential-store";
 import { createTauriLocalFileAiCredentialPersistence } from "../ai/ai-tauri-credential-persistence";
 import {
+	createDefaultSuitePackageImporter,
+	type OpenedPetSuitePackageReview,
+	type PetSuitePackageImportFailureReason,
+	type PetSuitePackageImporter,
+	type PetSuitePackageOpenForReviewResult,
+} from "../console/suite-package-actions";
+import {
 	createDefaultHatchGenerationTaskRequest,
 	resolveHatchGenerationTaskActions,
 	summarizeHatchGenerationTask,
+	HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
 	type HatchGenerationTaskCreateRequest,
 	type HatchGenerationReferenceInput,
 	type HatchGenerationTaskExecutionStage,
@@ -16,7 +24,12 @@ import {
 	type HatchGenerationTaskRunnerResult,
 	type HatchGenerationTaskSnapshot,
 } from "../hatch/hatch-generation-task";
+import { openHatchTaskPackageForReview } from "../hatch/hatch-task-package-review";
 import { createTauriHatchGenerationTaskRunner } from "../hatch/hatch-tauri-task-runner";
+import {
+	createPetPreferencesService,
+	type PetPreferencesService,
+} from "../state/pet-preferences-service";
 
 interface LabWorkflowStep {
 	id: string;
@@ -28,7 +41,15 @@ interface LabWorkflowStep {
 export interface PetLabAppOptions {
 	taskRunner?: HatchGenerationTaskRunner;
 	credentialStore?: AiCredentialStore | Promise<AiCredentialStore>;
+	preferencesService?: PetPreferencesService;
+	preferencesStorage?: Pick<Storage, "getItem" | "setItem">;
+	suitePackageImporter?: PetSuitePackageImporter;
+	taskPackageReviewer?: HatchTaskPackageReviewer;
 }
+
+export type HatchTaskPackageReviewer = (
+	taskId: string,
+) => Promise<PetSuitePackageOpenForReviewResult>;
 
 const HATCH_PROVIDER_EMAIL_REF: HatchProviderCredentialRef = "hatch-provider:email";
 const HATCH_PROVIDER_PASSWORD_REF: HatchProviderCredentialRef = "hatch-provider:password";
@@ -239,10 +260,22 @@ export function mountPetLabApp(
 	options: PetLabAppOptions = {},
 ): void {
 	const taskRunner = options.taskRunner ?? createTauriHatchGenerationTaskRunner();
+	const preferencesService =
+		options.preferencesService ??
+		createPetPreferencesService({
+			storage: options.preferencesStorage ?? window.localStorage,
+		});
+	const suitePackageImporter =
+		options.suitePackageImporter ?? createDefaultSuitePackageImporter();
+	const taskPackageReviewer =
+		options.taskPackageReviewer ?? createDefaultHatchTaskPackageReviewer();
 	let credentialStore: AiCredentialStore | null = null;
 	let currentSnapshot: HatchGenerationTaskSnapshot | null = null;
+	let openedTaskPackage: OpenedPetSuitePackageReview | null = null;
+	let packageStatusMessage: LabPackageStatusMessage | null = null;
 	let isTaskActionPending = false;
 	let isCredentialActionPending = false;
+	let isPackageActionPending = false;
 
 	root.replaceChildren();
 	root.innerHTML = renderPetLabMarkup();
@@ -301,9 +334,21 @@ export function mountPetLabApp(
 		referenceSelectAction.disabled = pending;
 	};
 
+	const syncTaskStatus = (): void => {
+		taskStatus.innerHTML = renderTaskStatus({
+			snapshot: currentSnapshot,
+			taskPending: isTaskActionPending,
+			packagePending: isPackageActionPending,
+			openedPackage: openedTaskPackage,
+			message: packageStatusMessage,
+		});
+	};
+
 	const updateTaskStatus = (snapshot: HatchGenerationTaskSnapshot | null): void => {
 		currentSnapshot = snapshot;
-		taskStatus.innerHTML = renderTaskStatus(snapshot, isTaskActionPending);
+		openedTaskPackage = null;
+		packageStatusMessage = null;
+		syncTaskStatus();
 	};
 
 	const setCredentialActionPending = (pending: boolean): void => {
@@ -497,8 +542,55 @@ export function mountPetLabApp(
 				setPending: setTaskActionPending,
 				taskStatus,
 			});
+			return;
+		}
+		if (target.closest("[data-lab-open-package-review]")) {
+			const snapshot = currentSnapshot;
+			void runLabPackageOpenAction({
+				taskId: snapshot.taskId,
+				reviewer: taskPackageReviewer,
+				onOpened: (openedPackage) => {
+					openedTaskPackage = openedPackage;
+				},
+				setMessage: (message) => {
+					packageStatusMessage = message;
+				},
+				setPending: (pending) => {
+					isPackageActionPending = pending;
+					syncTaskStatus();
+				},
+				syncTaskStatus,
+			});
+			return;
+		}
+		if (target.closest("[data-lab-install-package]")) {
+			const openedPackage = openedTaskPackage;
+			if (!openedPackage) {
+				return;
+			}
+			void runLabPackageInstallAction({
+				openedPackage,
+				preferencesService,
+				suitePackageImporter,
+				onInstalled: () => {
+					openedTaskPackage = null;
+				},
+				setMessage: (message) => {
+					packageStatusMessage = message;
+				},
+				setPending: (pending) => {
+					isPackageActionPending = pending;
+					syncTaskStatus();
+				},
+				syncTaskStatus,
+			});
 		}
 	});
+}
+
+interface LabPackageStatusMessage {
+	tone: "info" | "success" | "error";
+	text: string;
 }
 
 const LAB_PIPELINE_STAGES: readonly HatchGenerationTaskExecutionStage[] = [
@@ -526,6 +618,152 @@ function resolveLabCredentialStore(
 	return createPersistentAiCredentialStore(
 		createTauriLocalFileAiCredentialPersistence(),
 	);
+}
+
+function createDefaultHatchTaskPackageReviewer(): HatchTaskPackageReviewer {
+	return (taskId) =>
+		openHatchTaskPackageForReview({
+			taskId,
+			context: {
+				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+			},
+		});
+}
+
+async function runLabPackageOpenAction({
+	taskId,
+	reviewer,
+	onOpened,
+	setMessage,
+	setPending,
+	syncTaskStatus,
+}: {
+	taskId: string;
+	reviewer: HatchTaskPackageReviewer;
+	onOpened: (openedPackage: OpenedPetSuitePackageReview) => void;
+	setMessage: (message: LabPackageStatusMessage | null) => void;
+	setPending: (pending: boolean) => void;
+	syncTaskStatus: () => void;
+}): Promise<void> {
+	setMessage({ tone: "info", text: "正在读取 Hatch .zpet 产物…" });
+	setPending(true);
+	try {
+		const result = await reviewer(taskId);
+		if (result.status === "opened") {
+			onOpened(result.package);
+			setMessage({ tone: "info", text: "请确认生成结果后安装为本机套组。" });
+			return;
+		}
+		if (result.status === "cancelled") {
+			setMessage(null);
+			return;
+		}
+		setMessage({
+			tone: "error",
+			text: resolveLabPackageOpenFailureMessage(result.reason),
+		});
+	} catch {
+		setMessage({
+			tone: "error",
+			text: "生成结果读取失败，请重新运行 package 后重试。",
+		});
+	} finally {
+		setPending(false);
+		syncTaskStatus();
+	}
+}
+
+async function runLabPackageInstallAction({
+	openedPackage,
+	preferencesService,
+	suitePackageImporter,
+	onInstalled,
+	setMessage,
+	setPending,
+	syncTaskStatus,
+}: {
+	openedPackage: OpenedPetSuitePackageReview;
+	preferencesService: PetPreferencesService;
+	suitePackageImporter: PetSuitePackageImporter;
+	onInstalled: () => void;
+	setMessage: (message: LabPackageStatusMessage | null) => void;
+	setPending: (pending: boolean) => void;
+	syncTaskStatus: () => void;
+}): Promise<void> {
+	if (!suitePackageImporter.importOpenedSuitePackage) {
+		setMessage({
+			tone: "error",
+			text: "当前环境暂不支持安装已审阅的 Hatch .zpet。",
+		});
+		syncTaskStatus();
+		return;
+	}
+
+	setMessage({ tone: "info", text: "正在安装为本机桌宠套组…" });
+	setPending(true);
+	try {
+		const result = await suitePackageImporter.importOpenedSuitePackage(
+			preferencesService.getSnapshot(),
+			openedPackage,
+			{
+				refreshPreferences: () => preferencesService.reloadFromStorage(),
+				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+			},
+		);
+		if (result.status === "failed") {
+			setMessage({
+				tone: "error",
+				text: resolveLabPackageInstallFailureMessage(result.reason),
+			});
+			return;
+		}
+		if (result.status === "cancelled") {
+			setMessage(null);
+			return;
+		}
+		if (result.status === "duplicate") {
+			setMessage({
+				tone: "info",
+				text: "这只 Hatch 桌宠已经安装过，没有重复写入。",
+			});
+			onInstalled();
+			return;
+		}
+
+		preferencesService.replacePreferences(result.preferences);
+		setMessage({
+			tone: "success",
+			text: `已安装 ${result.summary?.suiteName ?? openedPackage.summary.suiteName}，可回到控制台继续编辑。`,
+		});
+		onInstalled();
+	} catch {
+		setMessage({
+			tone: "error",
+			text: "生成结果安装失败，请确认 .zpet 完整后重试。",
+		});
+	} finally {
+		setPending(false);
+		syncTaskStatus();
+	}
+}
+
+function resolveLabPackageOpenFailureMessage(
+	reason: PetSuitePackageImportFailureReason | undefined,
+): string {
+	if (reason === "required-appearance-missing") {
+		return "Hatch .zpet 缺少必需动作素材，请重新运行 QA 和 package。";
+	}
+	if (reason === "archive-invalid") {
+		return "Hatch .zpet 内容无效，请重新运行 QA 和 package。";
+	}
+	return "无法读取 Hatch .zpet，请重新打包生成结果后重试。";
+}
+
+function resolveLabPackageInstallFailureMessage(reason: unknown): string {
+	if (reason === "required-appearance-missing") {
+		return "Hatch .zpet 缺少必需动作素材，请重新运行 QA 和 package。";
+	}
+	return "生成结果无法安装，请确认 .zpet 完整后重试。";
 }
 
 async function runLabHatchPipeline({
@@ -670,13 +908,25 @@ async function runLabTaskAction({
 }
 
 function renderTaskStatus(
-	snapshot: HatchGenerationTaskSnapshot | null,
-	pending: boolean,
+	{
+		snapshot,
+		taskPending,
+		packagePending,
+		openedPackage,
+		message,
+	}: {
+		snapshot: HatchGenerationTaskSnapshot | null;
+		taskPending: boolean;
+		packagePending: boolean;
+		openedPackage: OpenedPetSuitePackageReview | null;
+		message: LabPackageStatusMessage | null;
+	},
 ): string {
 	if (!snapshot) {
 		return `<p class="pet-lab-task__empty">还没有生成任务。填写请求后会先创建本地 queued task，真实执行器稍后接入。</p>`;
 	}
 
+	const pending = taskPending || packagePending;
 	const summary = summarizeHatchGenerationTask(snapshot);
 	const actions = resolveHatchGenerationTaskActions(snapshot);
 	const progress = summary.progressLabel
@@ -694,6 +944,15 @@ function renderTaskStatus(
 	const cleanupAction = actions.includes("cleanup")
 		? `<button class="pet-lab-button" type="button" data-lab-cleanup-task ${pending ? "disabled" : ""}>清理</button>`
 		: "";
+	const reviewAction = snapshot.status === "needs-review" && snapshot.packageResult
+		? `<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-open-package-review ${pending ? "disabled" : ""}>审阅安装</button>`
+		: "";
+	const packageReview = openedPackage
+		? renderLabPackageReview(openedPackage, packagePending)
+		: "";
+	const packageMessage = message
+		? `<p class="pet-lab-task__message pet-lab-task__message--${message.tone}">${escapeHtml(message.text)}</p>`
+		: "";
 
 	return `
 		<div class="pet-lab-task__header">
@@ -710,11 +969,40 @@ function renderTaskStatus(
 			${packageResult}
 		</div>
 		<div class="pet-lab-task__actions">
+			${reviewAction}
 			${runAction}
 			<button class="pet-lab-button" type="button" data-lab-refresh-task ${pending ? "disabled" : ""}>刷新</button>
 			${retryAction}
 			${cleanupAction}
 		</div>
+		${packageReview}
+		${packageMessage}
+	`.trim();
+}
+
+function renderLabPackageReview(
+	openedPackage: OpenedPetSuitePackageReview,
+	pending: boolean,
+): string {
+	const summary = openedPackage.summary;
+	const preview = openedPackage.preview
+		? `<span>含 WebP 预览</span>`
+		: `<span>无预览</span>`;
+
+	return `
+		<section class="pet-lab-package-review" data-lab-package-review>
+			<div>
+				<p class="pet-lab-eyebrow">Package Review</p>
+				<h4>${escapeHtml(summary.suiteName)}</h4>
+				<div class="pet-lab-task__meta">
+					<span>${summary.assetCount} 个素材</span>
+					<span>${summary.galleryItemCount} 个图库项</span>
+					${preview}
+					<span>${escapeHtml(openedPackage.packageId)}</span>
+				</div>
+			</div>
+			<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-install-package ${pending ? "disabled" : ""}>安装为套组</button>
+		</section>
 	`.trim();
 }
 

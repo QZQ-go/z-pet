@@ -66,7 +66,7 @@ export type PetSuitePackageOpenForReviewResult =
 			reason?: PetSuitePackageImportFailureReason;
 	  };
 
-interface OpenedPetSuitePackageArchive {
+export interface OpenedPetSuitePackageArchive {
 	packageId: string;
 	bytes: Uint8Array;
 }
@@ -214,64 +214,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 			return openedPackage;
 		}
 
-		const bundle = await parsePetSuitePackageArchive(openedPackage.bytes);
-		if (!bundle) {
-			recordRendererDiagnostic({
-				surface: "console",
-				category: "suite-package-import-failed",
-				severity: "warn",
-				message: "failed to inspect pet suite package archive",
-				payload: {
-					packageId: openedPackage.packageId,
-					reason: "archive-invalid",
-				},
-			});
-			return { status: "failed", reason: "archive-invalid" };
-		}
-
-		if (
-			context?.requiredAppearanceSlots &&
-			!context.requiredAppearanceSlots.every(
-				(slot) => bundle.manifest.suite.appearanceRefs[slot]?.type === "package",
-			)
-		) {
-			recordRendererDiagnostic({
-				surface: "console",
-				category: "suite-package-import-failed",
-				severity: "warn",
-				message: "failed to inspect pet suite package archive",
-				payload: {
-					packageId: openedPackage.packageId,
-					reason: "required-appearance-missing",
-				},
-			});
-			return { status: "failed", reason: "required-appearance-missing" };
-		}
-
-		return {
-			status: "opened",
-			package: {
-				packageId: openedPackage.packageId,
-				bytes: openedPackage.bytes,
-				summary: {
-					suiteName: bundle.manifest.suite.name,
-					assetCount: Object.keys(bundle.manifest.assets).length,
-					galleryItemCount: bundle.manifest.suite.galleryItems.length > 0
-						? bundle.manifest.suite.galleryItems.length
-						: Object.keys(bundle.manifest.assets).length,
-					hasPreview: Boolean(bundle.preview),
-				},
-				...(bundle.preview
-					? {
-							preview: {
-								mime: bundle.preview.mime,
-								bytes: bundle.preview.bytes,
-								size: bundle.preview.size,
-							},
-						}
-					: {}),
-			},
-		};
+		return createOpenedPetSuitePackageReviewFromArchive(openedPackage, context);
 	}
 
 	async function importOpenedPetSuitePackageForImport(
@@ -337,6 +280,70 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 					}
 				: importResult;
 	}
+}
+
+export async function createOpenedPetSuitePackageReviewFromArchive(
+	openedPackage: OpenedPetSuitePackageArchive,
+	context?: Pick<PetSuitePackageImportContext, "requiredAppearanceSlots">,
+): Promise<PetSuitePackageOpenForReviewResult> {
+	const bundle = await parsePetSuitePackageArchive(openedPackage.bytes);
+	if (!bundle) {
+		recordRendererDiagnostic({
+			surface: "console",
+			category: "suite-package-import-failed",
+			severity: "warn",
+			message: "failed to inspect pet suite package archive",
+			payload: {
+				packageId: openedPackage.packageId,
+				reason: "archive-invalid",
+			},
+		});
+		return { status: "failed", reason: "archive-invalid" };
+	}
+
+	if (
+		context?.requiredAppearanceSlots &&
+		!context.requiredAppearanceSlots.every(
+			(slot) => bundle.manifest.suite.appearanceRefs[slot]?.type === "package",
+		)
+	) {
+		recordRendererDiagnostic({
+			surface: "console",
+			category: "suite-package-import-failed",
+			severity: "warn",
+			message: "failed to inspect pet suite package archive",
+			payload: {
+				packageId: openedPackage.packageId,
+				reason: "required-appearance-missing",
+			},
+		});
+		return { status: "failed", reason: "required-appearance-missing" };
+	}
+
+	return {
+		status: "opened",
+		package: {
+			packageId: openedPackage.packageId,
+			bytes: openedPackage.bytes,
+			summary: {
+				suiteName: bundle.manifest.suite.name,
+				assetCount: Object.keys(bundle.manifest.assets).length,
+				galleryItemCount: bundle.manifest.suite.galleryItems.length > 0
+					? bundle.manifest.suite.galleryItems.length
+					: Object.keys(bundle.manifest.assets).length,
+				hasPreview: Boolean(bundle.preview),
+			},
+			...(bundle.preview
+				? {
+						preview: {
+							mime: bundle.preview.mime,
+							bytes: bundle.preview.bytes,
+							size: bundle.preview.size,
+						},
+					}
+				: {}),
+		},
+	};
 }
 
 function resolvePackageImportFailureReason(

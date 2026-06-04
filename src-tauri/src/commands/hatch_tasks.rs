@@ -25,6 +25,7 @@ const TASK_SNAPSHOT_VERSION: u8 = 1;
 const DEFAULT_PROFILE_ID: &str = "single-image-suite";
 const HATCH_TASK_ROOT_DIRECTORY: &str = "hatch-tasks";
 const HATCH_TASK_PACKAGE_FILE_NAME: &str = "package.zpet";
+const HATCH_TASK_PACKAGE_MAX_BYTES: u64 = 100 * 1024 * 1024;
 const DEFAULT_HATCH_EXECUTOR_COMMAND: &str = "zpet-hatch";
 const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
 const HATCH_REFERENCE_DIRECTORY: &str = "reference";
@@ -175,6 +176,24 @@ pub(crate) fn hatch_task_retry(
 
     if let Err(error) = &result {
         record_hatch_task_command_diagnostic("hatch_task_retry", started_at, error);
+    }
+
+    result
+}
+
+#[tauri::command]
+pub(crate) fn hatch_task_open_package(
+    app_handle: tauri::AppHandle,
+    task_id: String,
+) -> Result<Value, String> {
+    let started_at = Instant::now();
+    let result: Result<Value, String> = (|| {
+        let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
+        open_hatch_task_package_from_resolved_task_dir(&task_dir)
+    })();
+
+    if let Err(error) = &result {
+        record_hatch_task_command_diagnostic("hatch_task_open_package", started_at, error);
     }
 
     result
@@ -501,6 +520,25 @@ fn retry_hatch_task_from_resolved_run(
         package_output.as_deref(),
         CleanupSnapshotState::NotStarted,
     )
+}
+
+fn open_hatch_task_package_from_resolved_task_dir(task_dir: &Path) -> Result<Value, String> {
+    let package_path = resolve_hatch_task_package_output(task_dir)?;
+    let metadata = package_path
+        .metadata()
+        .map_err(|_| "Hatch task package output was not found".to_string())?;
+    if metadata.len() == 0 || metadata.len() > HATCH_TASK_PACKAGE_MAX_BYTES {
+        return Err("Hatch task package output payload is invalid".to_string());
+    }
+    let package_id = package_artifact_id(&package_path)
+        .ok_or_else(|| "Hatch task package output could not be identified".to_string())?;
+    let bytes = fs::read(&package_path)
+        .map_err(|_| "Hatch task package output could not be read".to_string())?;
+
+    Ok(json!({
+        "packageId": package_id,
+        "bytes": bytes,
+    }))
 }
 
 fn build_task_snapshot_with_cleanup(
@@ -2231,6 +2269,70 @@ mod tests {
             .as_str()
             .expect("package id should be present")
             .starts_with("hatch-package-"));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_open_package_returns_bytes_with_opaque_id_only() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        fs::write(task_dir.join(HATCH_TASK_PACKAGE_FILE_NAME), b"package")
+            .expect("package should be written");
+
+        let opened = open_hatch_task_package_from_resolved_task_dir(&task_dir)
+            .expect("package should be opened");
+        let serialized = serde_json::to_string(&opened).expect("opened package should serialize");
+
+        assert!(opened["packageId"]
+            .as_str()
+            .expect("package id should be present")
+            .starts_with("hatch-package-"));
+        assert_eq!(opened["bytes"].as_array().expect("bytes should serialize").len(), 7);
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
+        assert!(!serialized.contains(HATCH_TASK_PACKAGE_FILE_NAME));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_open_package_rejects_missing_or_empty_package() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+
+        assert_eq!(
+            open_hatch_task_package_from_resolved_task_dir(&task_dir).unwrap_err(),
+            "Hatch task package output was not found"
+        );
+
+        fs::write(task_dir.join(HATCH_TASK_PACKAGE_FILE_NAME), [])
+            .expect("empty package should be written");
+        assert_eq!(
+            open_hatch_task_package_from_resolved_task_dir(&task_dir).unwrap_err(),
+            "Hatch task package output payload is invalid"
+        );
 
         let _ = fs::remove_dir_all(root);
     }

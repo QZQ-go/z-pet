@@ -412,6 +412,54 @@
 	gap: 8px;
 }
 
+.pet-lab-package-review {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 14px;
+	padding: 12px;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface);
+}
+
+.pet-lab-package-review > div {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.pet-lab-package-review h4 {
+	margin: 0;
+	color: var(--pet-lab-text);
+	font-family: var(--pet-lab-font-display);
+	font-size: 15px;
+	line-height: 1.2;
+	font-weight: 600;
+}
+
+.pet-lab-task__message {
+	margin: 0;
+	padding: 10px 12px;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface);
+	color: var(--pet-lab-muted);
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+.pet-lab-task__message--success {
+	border-color: color-mix(in srgb, #15803d 34%, var(--pet-lab-border));
+	color: #15803d;
+}
+
+.pet-lab-task__message--error {
+	border-color: color-mix(in srgb, #b42318 34%, var(--pet-lab-border));
+	color: #b42318;
+}
+
 .pet-lab-step {
 	display: grid;
 	grid-template-columns: 28px minmax(0, 1fr);

@@ -3,12 +3,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import type {
+	OpenedPetSuitePackageReview,
+	PetSuitePackageImporter,
+} from "../console/suite-package-actions";
+import type {
 	HatchGenerationTaskCreateRequest,
 	HatchGenerationTaskExecutionStage,
 	HatchGenerationTaskRunner,
 	HatchGenerationTaskRunnerResult,
 	HatchGenerationTaskSnapshot,
 } from "../hatch/hatch-generation-task";
+import { loadPetPreferences } from "../state/pet-preferences";
+import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { mountPetLabApp } from "./app";
 
 const { openMock } = vi.hoisted(() => ({
@@ -60,6 +66,40 @@ function createTaskRunner(
 		cancelTask: vi.fn(async () => snapshot),
 		retryTask: vi.fn(async () => snapshot),
 		cleanupTask: vi.fn(async () => loadedResult),
+	};
+}
+
+function createStorageStub(): Storage {
+	const data = new Map<string, string>();
+	return {
+		get length() {
+			return data.size;
+		},
+		clear: vi.fn(() => data.clear()),
+		getItem: vi.fn((key: string) => data.get(key) ?? null),
+		key: vi.fn((index: number) => Array.from(data.keys())[index] ?? null),
+		removeItem: vi.fn((key: string) => {
+			data.delete(key);
+		}),
+		setItem: vi.fn((key: string, value: string) => {
+			data.set(key, value);
+		}),
+	};
+}
+
+function createOpenedPackageReview(
+	overrides: Partial<OpenedPetSuitePackageReview> = {},
+): OpenedPetSuitePackageReview {
+	return {
+		packageId: "hatch-package-abc123",
+		bytes: new Uint8Array([1, 2, 3]),
+		summary: {
+			suiteName: "Hatch 小Z",
+			assetCount: 17,
+			galleryItemCount: 17,
+			hasPreview: true,
+		},
+		...overrides,
 	};
 }
 
@@ -322,6 +362,86 @@ describe("pet lab app", () => {
 		expect(root.textContent).toContain("等待审阅");
 		expect(root.textContent).toContain("Hatch 小Z");
 		expect(root.textContent).not.toContain("/Users/qzq");
+	});
+
+	it("reviews and installs a hatch task package without exposing private paths", async () => {
+		const root = document.createElement("div");
+		const packageSnapshot = createTaskSnapshot({
+			status: "needs-review",
+			progress: {
+				stage: "package",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+			packageResult: {
+				kind: "zpet-package",
+				packageId: "hatch-package-abc123",
+				hasPreview: true,
+				summary: {
+					suiteName: "Hatch 小Z",
+					assetCount: 17,
+					galleryItemCount: 17,
+					hasPreview: true,
+				},
+			},
+		});
+		const preferences = loadPetPreferences(createStorageStub());
+		const importedPreferences = {
+			...preferences,
+			petScale: 1.4,
+			localAppState: {
+				...preferences.localAppState,
+				petScale: 1.4,
+			},
+		};
+		const preferencesService = createPetPreferencesService({
+			storage: createStorageStub(),
+		});
+		const openedPackage = createOpenedPackageReview();
+		const importer: PetSuitePackageImporter = {
+			importSuitePackage: vi.fn(),
+			importOpenedSuitePackage: vi.fn(async () => ({
+				status: "imported" as const,
+				preferences: importedPreferences,
+				summary: openedPackage.summary,
+			})),
+		};
+
+		mountPetLabApp(root, {
+			taskRunner: createTaskRunner(packageSnapshot),
+			preferencesService,
+			suitePackageImporter: importer,
+			taskPackageReviewer: vi.fn(async () => ({
+				status: "opened" as const,
+				package: openedPackage,
+			})),
+		});
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		root.querySelector<HTMLButtonElement>("[data-lab-open-package-review]")?.click();
+		await flushLabPromises();
+
+		expect(root.textContent).toContain("Package Review");
+		expect(root.textContent).toContain("Hatch 小Z");
+		expect(root.textContent).toContain("17 个素材");
+		expect(root.textContent).not.toContain("/Users/qzq/private");
+
+		root.querySelector<HTMLButtonElement>("[data-lab-install-package]")?.click();
+		await flushLabPromises();
+
+		expect(importer.importOpenedSuitePackage).toHaveBeenCalledWith(
+			expect.objectContaining({ suiteLibrary: preferences.suiteLibrary }),
+			openedPackage,
+			{
+				refreshPreferences: expect.any(Function),
+				requiredAppearanceSlots: expect.arrayContaining(["idle", "working"]),
+			},
+		);
+		expect(preferencesService.getSnapshot().petScale).toBe(1.4);
+		expect(root.textContent).toContain("已安装 Hatch 小Z");
+		expect(root.textContent).not.toContain("/Users/qzq/private");
 	});
 
 	it("resumes the hatch task from the background removal stage", async () => {
