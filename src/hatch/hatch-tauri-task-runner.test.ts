@@ -28,6 +28,7 @@ function createToolSnapshot(overrides: Record<string, unknown> = {}) {
 		artifact: {
 			kind: "zpet-package",
 			available: true,
+			packageId: "hatch-package-abc123",
 			hasPreview: true,
 		},
 		cleanup: {
@@ -67,7 +68,7 @@ describe("hatch tauri task runner", () => {
 			},
 			packageResult: {
 				kind: "zpet-package",
-				packageId: "hatch-package",
+				packageId: "hatch-package-abc123",
 				hasPreview: true,
 			},
 		});

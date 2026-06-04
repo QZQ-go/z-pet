@@ -141,6 +141,7 @@ describe("hatch generation task contract", () => {
 			artifact: {
 				kind: "zpet-package",
 				available: true,
+				packageId: "hatch-package-abc123",
 				hasPreview: true,
 			},
 			cleanup: {
@@ -171,7 +172,7 @@ describe("hatch generation task contract", () => {
 				retryActions: [{ id: "rerun-qa", kind: "rerun-qa" }],
 				packageResult: {
 					kind: "zpet-package",
-					packageId: "hatch-package",
+					packageId: "hatch-package-abc123",
 					hasPreview: true,
 				},
 				cleanup: {

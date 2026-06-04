@@ -479,10 +479,11 @@ function parseToolPackageResult(value: unknown): HatchGenerationTaskPackageResul
 	if (!isRecord(value) || value.kind !== "zpet-package" || value.available !== true) {
 		return undefined;
 	}
+	const packageId = readString(value.packageId) || "hatch-package";
 
 	return {
 		kind: "zpet-package",
-		packageId: "hatch-package",
+		packageId,
 		hasPreview: value.hasPreview === true,
 	};
 }

@@ -3,7 +3,7 @@ use std::{
     fs,
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Instant, UNIX_EPOCH},
 };
 
 use serde_json::{json, Map, Value};
@@ -25,7 +25,11 @@ pub(crate) fn hatch_task_get_status(
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let run_dir = resolve_hatch_run_dir(&run_dir)?;
-        let package_available = resolve_hatch_package_output(package_output.as_deref())?.is_some();
+        let package_output = resolve_hatch_package_output(package_output.as_deref())?;
+        let package_available = package_output.is_some();
+        let package_id = package_output
+            .as_ref()
+            .and_then(|path| package_artifact_id(path));
         let request = read_required_run_json(&run_dir, "zpet_request.json")?;
         let jobs_manifest = read_required_run_json(&run_dir, "jobs.json")?;
         let jobs = jobs_manifest
@@ -34,8 +38,8 @@ pub(crate) fn hatch_task_get_status(
             .ok_or_else(|| "Hatch task jobs manifest is invalid".to_string())?;
         let coverage = read_optional_run_json(&run_dir, "qa/slot-coverage.json")?;
         let summary = read_optional_run_json(&run_dir, "qa/run-summary.json")?;
-        let package_has_preview =
-            package_available && resolve_optional_run_file(&run_dir, PACKAGE_PREVIEW_RUN_PATH)?.is_some();
+        let package_has_preview = package_available
+            && resolve_optional_run_file(&run_dir, PACKAGE_PREVIEW_RUN_PATH)?.is_some();
         Ok(build_task_snapshot(
             &request,
             jobs,
@@ -43,6 +47,7 @@ pub(crate) fn hatch_task_get_status(
             summary.as_ref(),
             package_available,
             package_has_preview,
+            package_id.as_deref(),
         ))
     })();
 
@@ -61,7 +66,11 @@ pub(crate) fn hatch_task_cleanup(
     let started_at = Instant::now();
     let result: Result<Value, String> = (|| {
         let run_dir = resolve_hatch_run_dir(&run_dir)?;
-        let package_available = resolve_hatch_package_output(package_output.as_deref())?.is_some();
+        let package_output = resolve_hatch_package_output(package_output.as_deref())?;
+        let package_available = package_output.is_some();
+        let package_id = package_output
+            .as_ref()
+            .and_then(|path| package_artifact_id(path));
         cleanup_hatch_task_intermediates(&run_dir)?;
         let request = read_required_run_json(&run_dir, "zpet_request.json")?;
         let jobs_manifest = read_required_run_json(&run_dir, "jobs.json")?;
@@ -78,6 +87,7 @@ pub(crate) fn hatch_task_cleanup(
             summary.as_ref(),
             package_available,
             false,
+            package_id.as_deref(),
             CleanupSnapshotState::Completed,
         ))
     })();
@@ -102,6 +112,7 @@ fn build_task_snapshot(
     summary: Option<&Value>,
     package_available: bool,
     package_has_preview: bool,
+    package_id: Option<&str>,
 ) -> Value {
     build_task_snapshot_with_cleanup(
         request,
@@ -110,6 +121,7 @@ fn build_task_snapshot(
         summary,
         package_available,
         package_has_preview,
+        package_id,
         CleanupSnapshotState::NotStarted,
     )
 }
@@ -121,6 +133,7 @@ fn build_task_snapshot_with_cleanup(
     summary: Option<&Value>,
     package_available: bool,
     package_has_preview: bool,
+    package_id: Option<&str>,
     cleanup_state: CleanupSnapshotState,
 ) -> Value {
     let (status, phase) = resolve_task_status_phase(jobs, coverage, summary, package_available);
@@ -136,7 +149,10 @@ fn build_task_snapshot_with_cleanup(
     snapshot.insert("taskId".to_string(), json!(task_id_for_request(request)));
     snapshot.insert("status".to_string(), json!(status));
     snapshot.insert("phase".to_string(), json!(phase));
-    snapshot.insert("profileId".to_string(), json!(profile_id_for_request(request)));
+    snapshot.insert(
+        "profileId".to_string(),
+        json!(profile_id_for_request(request)),
+    );
     snapshot.insert("petName".to_string(), json!(pet_name_for_request(request)));
     snapshot.insert(
         "progress".to_string(),
@@ -148,11 +164,7 @@ fn build_task_snapshot_with_cleanup(
     snapshot.insert("retryActions".to_string(), json!(retry_actions));
     snapshot.insert(
         "artifact".to_string(),
-        json!({
-            "kind": "zpet-package",
-            "available": package_available,
-            "hasPreview": package_has_preview,
-        }),
+        artifact_snapshot(package_available, package_has_preview, package_id),
     );
     snapshot.insert(
         "cleanup".to_string(),
@@ -170,19 +182,43 @@ fn build_task_snapshot_with_cleanup(
     Value::Object(snapshot)
 }
 
+fn artifact_snapshot(
+    package_available: bool,
+    package_has_preview: bool,
+    package_id: Option<&str>,
+) -> Value {
+    let mut artifact = Map::new();
+    artifact.insert("kind".to_string(), json!("zpet-package"));
+    artifact.insert("available".to_string(), json!(package_available));
+    artifact.insert("hasPreview".to_string(), json!(package_has_preview));
+    if let Some(package_id) = package_id.filter(|value| !value.is_empty()) {
+        artifact.insert("packageId".to_string(), json!(package_id));
+    }
+
+    Value::Object(artifact)
+}
+
 fn resolve_task_status_phase(
     jobs: &[Value],
     coverage: Option<&Value>,
     summary: Option<&Value>,
     package_available: bool,
 ) -> (&'static str, &'static str) {
-    if summary.and_then(|value| value.get("status")).and_then(Value::as_str) == Some("fail") {
+    if summary
+        .and_then(|value| value.get("status"))
+        .and_then(Value::as_str)
+        == Some("fail")
+    {
         return ("failed", "qa");
     }
     if package_available {
         return ("needs-review", "package");
     }
-    if summary.and_then(|value| value.get("status")).and_then(Value::as_str) == Some("pass") {
+    if summary
+        .and_then(|value| value.get("status"))
+        .and_then(Value::as_str)
+        == Some("pass")
+    {
         return ("running", "package");
     }
     if jobs
@@ -355,6 +391,21 @@ fn task_id_for_request(request: &Value) -> String {
     format!("hatch-{:016x}", hasher.finish())
 }
 
+fn package_artifact_id(package_path: &Path) -> Option<String> {
+    let metadata = package_path.metadata().ok()?;
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
+        .map(|duration| duration.as_nanos())
+        .unwrap_or(0);
+    let mut hasher = DefaultHasher::new();
+    metadata.len().hash(&mut hasher);
+    modified.hash(&mut hasher);
+
+    Some(format!("hatch-package-{:016x}", hasher.finish()))
+}
+
 fn read_usize(value: Option<&Value>) -> Option<usize> {
     value
         .and_then(Value::as_u64)
@@ -363,7 +414,8 @@ fn read_usize(value: Option<&Value>) -> Option<usize> {
 
 fn read_required_run_json(run_dir: &Path, relative_path: &str) -> Result<Value, String> {
     let path = resolve_required_run_file(run_dir, relative_path)?;
-    let text = fs::read_to_string(path).map_err(|_| "Hatch task file could not be read".to_string())?;
+    let text =
+        fs::read_to_string(path).map_err(|_| "Hatch task file could not be read".to_string())?;
     serde_json::from_str(&text).map_err(|_| "Hatch task JSON is invalid".to_string())
 }
 
@@ -391,7 +443,8 @@ fn read_optional_run_json(run_dir: &Path, relative_path: &str) -> Result<Option<
     let Some(path) = resolve_optional_run_file(run_dir, relative_path)? else {
         return Ok(None);
     };
-    let text = fs::read_to_string(path).map_err(|_| "Hatch task file could not be read".to_string())?;
+    let text =
+        fs::read_to_string(path).map_err(|_| "Hatch task file could not be read".to_string())?;
     serde_json::from_str(&text)
         .map(Some)
         .map_err(|_| "Hatch task JSON is invalid".to_string())
@@ -684,11 +737,12 @@ mod tests {
         assert_eq!(snapshot["progress"]["assetTotal"], 3);
         assert_eq!(snapshot["artifact"]["available"], true);
         assert_eq!(snapshot["artifact"]["hasPreview"], true);
+        assert!(snapshot["artifact"]["packageId"]
+            .as_str()
+            .expect("package id should be present")
+            .starts_with("hatch-package-"));
         assert!(snapshot.get("failure").is_none());
-        assert!(!serialized.contains(
-            root.to_str()
-                .expect("test path should be valid unicode")
-        ));
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
         assert!(!serialized.contains("pet.zpet"));
 
         let _ = fs::remove_dir_all(root);
@@ -757,10 +811,7 @@ mod tests {
         std::os::windows::fs::symlink_file(&outside, run_dir.join("zpet_request.json"))
             .expect("symlink should be created");
 
-        write_json_file(
-            &run_dir.join("jobs.json"),
-            json!({"jobs": []}),
-        );
+        write_json_file(&run_dir.join("jobs.json"), json!({"jobs": []}));
 
         let result = hatch_task_get_status(
             run_dir
@@ -835,6 +886,10 @@ mod tests {
         assert_eq!(snapshot["cleanup"]["status"], "completed");
         assert_eq!(snapshot["artifact"]["available"], true);
         assert_eq!(snapshot["artifact"]["hasPreview"], false);
+        assert!(snapshot["artifact"]["packageId"]
+            .as_str()
+            .expect("package id should be present")
+            .starts_with("hatch-package-"));
         assert!(!run_dir.join("raw").exists());
         assert!(!run_dir.join("transparent").exists());
         assert!(!run_dir.join(PACKAGE_PREVIEW_RUN_PATH).exists());
@@ -842,10 +897,7 @@ mod tests {
         assert!(run_dir.join("qa/contact-sheet.png").exists());
         assert!(run_dir.join("qa/run-summary.json").exists());
         assert!(package_output.exists());
-        assert!(!serialized.contains(
-            root.to_str()
-                .expect("test path should be valid unicode")
-        ));
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
 
         let _ = fs::remove_dir_all(root);
     }
@@ -900,15 +952,15 @@ mod tests {
         assert_eq!(event.source, "tauri");
         assert_eq!(event.severity, "warn");
         assert_eq!(event.message, "hatch task command failed");
-        assert_eq!(event.reason.as_deref(), Some("Hatch task run directory must be absolute"));
+        assert_eq!(
+            event.reason.as_deref(),
+            Some("Hatch task run directory must be absolute")
+        );
         assert!(serialized.contains("\"command\":\"hatch_task_get_status\""));
         assert!(serialized.contains("\"result\":\"error\""));
         assert!(serialized.contains("\"errorKind\":\"invalid-input\""));
         assert!(!serialized.contains(relative_path));
-        assert!(!serialized.contains(
-            root.to_str()
-                .expect("test path should be valid unicode")
-        ));
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
 
         let _ = fs::remove_dir_all(root);
     }
