@@ -241,9 +241,8 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
         return Ok(());
     };
 
-    window.show().map_err(|error| error.to_string())?;
+    show_and_focus_webview_window(manager, &window)?;
     let _ = window.set_always_on_top(true);
-    window.set_focus().map_err(|error| error.to_string())?;
     set_pet_visibility_reason(manager, PetVisibilityReason::Visible);
     record_user_visibility_action("show-pet", PetVisibilityReason::Visible);
     Ok(())
@@ -304,8 +303,7 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
                 )
                 .map_err(|error| error.to_string())?;
         }
-        window.show().map_err(|error| error.to_string())?;
-        window.set_focus().map_err(|error| error.to_string())?;
+        show_and_focus_webview_window(manager, &window)?;
         refresh_shell_presence_menu(manager);
         return Ok(());
     }
@@ -329,8 +327,18 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
     {
         register_native_chat_window_destroyed_recovery(manager, handoff_id, &window, listener_ids);
     }
+    show_and_focus_webview_window(manager, &window)?;
     refresh_shell_presence_menu(manager);
     Ok(())
+}
+
+fn show_and_focus_webview_window<R: Runtime>(
+    manager: &impl Manager<R>,
+    window: &tauri::WebviewWindow<R>,
+) -> Result<(), String> {
+    crate::platform::macos::activate_native_app(manager.app_handle().clone())?;
+    window.show().map_err(|error| error.to_string())?;
+    window.set_focus().map_err(|error| error.to_string())
 }
 
 #[derive(Clone, Serialize)]

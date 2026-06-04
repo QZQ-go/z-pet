@@ -1,5 +1,7 @@
 #[cfg(target_os = "macos")]
-pub fn activate_native_app(app_handle: tauri::AppHandle) -> Result<(), String> {
+pub fn activate_native_app<R: tauri::Runtime>(
+    app_handle: tauri::AppHandle<R>,
+) -> Result<(), String> {
     use objc2::MainThreadMarker;
     use objc2_app_kit::NSApplication;
 
@@ -15,6 +17,8 @@ pub fn activate_native_app(app_handle: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn activate_native_app(_app_handle: tauri::AppHandle) -> Result<(), String> {
+pub fn activate_native_app<R: tauri::Runtime>(
+    _app_handle: tauri::AppHandle<R>,
+) -> Result<(), String> {
     Ok(())
 }
