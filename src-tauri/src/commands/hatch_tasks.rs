@@ -4,10 +4,10 @@ use std::{
     hash::{Hash, Hasher},
     io::Read,
     path::{Path, PathBuf},
-    process::Command,
+    process::{Command, ExitStatus},
     sync::{Mutex, OnceLock},
     thread,
-    time::{Instant, UNIX_EPOCH},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use serde_json::{json, Map, Value};
@@ -31,6 +31,7 @@ const HATCH_TASK_PACKAGE_MAX_BYTES: u64 = 100 * 1024 * 1024;
 const HATCH_TASK_CANCEL_FILE_NAME: &str = "cancel-request.json";
 const HATCH_TASK_PIPELINE_STATE_FILE_NAME: &str = "pipeline-state.json";
 const HATCH_TASK_PROGRESS_FILE_NAME: &str = "progress.json";
+const HATCH_TASK_CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const DEFAULT_HATCH_EXECUTOR_COMMAND: &str = "zpet-hatch";
 const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
 const HATCH_REFERENCE_DIRECTORY: &str = "reference";
@@ -306,32 +307,18 @@ impl HatchTaskExecutor for CommandHatchTaskExecutor {
             command.arg("--allow-insecure-http");
         }
 
-        let status = command
-            .status()
-            .map_err(|_| "Hatch task executor could not be started".to_string())?;
-        if !status.success() {
-            return Err("Hatch task executor failed".to_string());
-        }
-
-        Ok(())
+        run_hatch_command(command, Some(task_dir))
     }
 
     fn run_qa(&self, run_dir: &Path) -> Result<(), String> {
-        let status = Command::new(&self.command)
-            .arg("qa")
-            .arg("--run-dir")
-            .arg(run_dir)
-            .status()
-            .map_err(|_| "Hatch task executor could not be started".to_string())?;
-        if !status.success() {
-            return Err("Hatch task executor failed".to_string());
-        }
-
-        Ok(())
+        let mut command = Command::new(&self.command);
+        command.arg("qa").arg("--run-dir").arg(run_dir);
+        run_hatch_command(command, run_dir.parent())
     }
 
     fn run_bgremove(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String> {
-        let status = Command::new(&self.command)
+        let mut command = Command::new(&self.command);
+        command
             .arg("bgremove")
             .arg("--run-dir")
             .arg(run_dir)
@@ -339,31 +326,83 @@ impl HatchTaskExecutor for CommandHatchTaskExecutor {
             .arg("--cancel-file")
             .arg(task_dir.join(HATCH_TASK_CANCEL_FILE_NAME))
             .arg("--progress-file")
-            .arg(task_dir.join(HATCH_TASK_PROGRESS_FILE_NAME))
-            .status()
-            .map_err(|_| "Hatch task executor could not be started".to_string())?;
-        if !status.success() {
-            return Err("Hatch task executor failed".to_string());
-        }
-
-        Ok(())
+            .arg(task_dir.join(HATCH_TASK_PROGRESS_FILE_NAME));
+        run_hatch_command(command, Some(task_dir))
     }
 
     fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String> {
-        let status = Command::new(&self.command)
+        let mut command = Command::new(&self.command);
+        command
             .arg("package")
             .arg("--run-dir")
             .arg(run_dir)
             .arg("--output")
             .arg(package_output)
-            .arg("--overwrite")
-            .status()
-            .map_err(|_| "Hatch task executor could not be started".to_string())?;
-        if !status.success() {
-            return Err("Hatch task executor failed".to_string());
-        }
+            .arg("--overwrite");
+        run_hatch_command(command, run_dir.parent())
+    }
+}
 
+fn run_hatch_command(mut command: Command, task_dir: Option<&Path>) -> Result<(), String> {
+    let mut child = command
+        .spawn()
+        .map_err(|_| "Hatch task executor could not be started".to_string())?;
+
+    wait_for_hatch_child(&mut child, task_dir, HATCH_TASK_CANCEL_POLL_INTERVAL)
+}
+
+trait HatchCommandChild {
+    fn try_wait(&mut self) -> Result<Option<ExitStatus>, String>;
+    fn kill(&mut self) -> Result<(), String>;
+    fn wait(&mut self) -> Result<ExitStatus, String>;
+}
+
+impl HatchCommandChild for std::process::Child {
+    fn try_wait(&mut self) -> Result<Option<ExitStatus>, String> {
+        self.try_wait()
+            .map_err(|_| "Hatch task executor status could not be read".to_string())
+    }
+
+    fn kill(&mut self) -> Result<(), String> {
+        self.kill()
+            .map_err(|_| "Hatch task executor could not be cancelled".to_string())
+    }
+
+    fn wait(&mut self) -> Result<ExitStatus, String> {
+        self.wait()
+            .map_err(|_| "Hatch task executor status could not be read".to_string())
+    }
+}
+
+fn wait_for_hatch_child(
+    child: &mut dyn HatchCommandChild,
+    task_dir: Option<&Path>,
+    poll_interval: Duration,
+) -> Result<(), String> {
+    let status = loop {
+        match child.try_wait()? {
+            Some(status) => break status,
+            None => {
+                if let Some(task_dir) = task_dir {
+                    if hatch_task_cancel_requested(task_dir)? {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                        return Err("Hatch task executor was cancelled".to_string());
+                    }
+                }
+                thread::sleep(poll_interval);
+            }
+        }
+    };
+
+    hatch_command_status_result(status)
+}
+
+fn hatch_command_status_result(status: ExitStatus) -> Result<(), String> {
+    if status.success() {
         Ok(())
+    } else {
+        Err("Hatch task executor failed".to_string())
     }
 }
 
@@ -439,61 +478,42 @@ fn execute_hatch_task_from_resolved_task_dir(
     match stage {
         "generate" => match executor.run_generate(&task_dir, &run_dir) {
             Ok(()) => load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted),
-            Err(error) => {
-                match load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
-                {
-                    Ok(snapshot)
-                        if matches!(
-                            snapshot.get("status").and_then(Value::as_str),
-                            Some("failed" | "cancelled")
-                        ) =>
-                    {
-                        Ok(snapshot)
-                    }
-                    _ => Err(error),
-                }
-            }
+            Err(error) => load_failed_or_cancelled_snapshot_after_executor_error(&run_dir, error),
         },
         "bgremove" => match executor.run_bgremove(&task_dir, &run_dir) {
             Ok(()) => load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted),
-            Err(error) => {
-                match load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
-                {
-                    Ok(snapshot)
-                        if matches!(
-                            snapshot.get("status").and_then(Value::as_str),
-                            Some("failed" | "cancelled")
-                        ) =>
-                    {
-                        Ok(snapshot)
-                    }
-                    _ => Err(error),
-                }
-            }
+            Err(error) => load_failed_or_cancelled_snapshot_after_executor_error(&run_dir, error),
         },
-        "qa" => {
-            executor.run_qa(&run_dir)?;
-            load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
-        }
+        "qa" => match executor.run_qa(&run_dir) {
+            Ok(()) => load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted),
+            Err(error) => load_failed_or_cancelled_snapshot_after_executor_error(&run_dir, error),
+        },
         "package" => match executor.run_package(&run_dir, &package_output) {
             Ok(()) => load_task_snapshot_from_run(
                 &run_dir,
                 Some(&package_output),
                 CleanupSnapshotState::NotStarted,
             ),
-            Err(error) => {
-                match load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
-                {
-                    Ok(snapshot)
-                        if snapshot.get("status").and_then(Value::as_str) == Some("failed") =>
-                    {
-                        Ok(snapshot)
-                    }
-                    _ => Err(error),
-                }
-            }
+            Err(error) => load_failed_or_cancelled_snapshot_after_executor_error(&run_dir, error),
         },
         _ => Err("Unsupported hatch task execution stage".to_string()),
+    }
+}
+
+fn load_failed_or_cancelled_snapshot_after_executor_error(
+    run_dir: &Path,
+    error: String,
+) -> Result<Value, String> {
+    match load_task_snapshot_from_run(run_dir, None, CleanupSnapshotState::NotStarted) {
+        Ok(snapshot)
+            if matches!(
+                snapshot.get("status").and_then(Value::as_str),
+                Some("failed" | "cancelled")
+            ) =>
+        {
+            Ok(snapshot)
+        }
+        _ => Err(error),
     }
 }
 
@@ -2060,10 +2080,32 @@ mod tests {
     use super::*;
     use crate::commands::diagnostics::{diagnostics_list_events, lock_diagnostic_tests};
     use std::cell::RefCell;
+    use std::os::unix::process::ExitStatusExt;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    struct WaitingFakeChild {
+        killed: bool,
+        waited: bool,
+    }
+
+    impl HatchCommandChild for WaitingFakeChild {
+        fn try_wait(&mut self) -> Result<Option<ExitStatus>, String> {
+            Ok(None)
+        }
+
+        fn kill(&mut self) -> Result<(), String> {
+            self.killed = true;
+            Ok(())
+        }
+
+        fn wait(&mut self) -> Result<ExitStatus, String> {
+            self.waited = true;
+            Ok(ExitStatus::from_raw(15))
+        }
+    }
 
     #[derive(Default)]
     struct FakeHatchTaskExecutor {
@@ -2781,6 +2823,36 @@ mod tests {
 
         assert_eq!(snapshot["status"], "cancelled");
         assert!(executor.calls.borrow().is_empty());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_command_wait_kills_child_when_cancel_is_requested() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        write_hatch_task_cancel_marker(&task_dir).expect("cancel marker should be written");
+        let mut child = WaitingFakeChild {
+            killed: false,
+            waited: false,
+        };
+
+        let result = wait_for_hatch_child(&mut child, Some(&task_dir), Duration::from_millis(0));
+
+        assert_eq!(result.unwrap_err(), "Hatch task executor was cancelled");
+        assert!(child.killed);
+        assert!(child.waited);
 
         let _ = fs::remove_dir_all(root);
     }
