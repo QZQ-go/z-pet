@@ -35,7 +35,7 @@ interface LabWorkflowStep {
 	id: string;
 	title: string;
 	description: string;
-	status: "ready" | "planned";
+	status: "ready" | "active" | "review";
 }
 
 export interface PetLabAppOptions {
@@ -65,25 +65,25 @@ const labWorkflowSteps: LabWorkflowStep[] = [
 		id: "slots",
 		title: "动作槽位规划",
 		description: "按 z-pet 当前语义槽位生成必需素材和候选图库清单。",
-		status: "planned",
+		status: "ready",
 	},
 	{
 		id: "generation",
 		title: "素材生成",
-		description: "调用 authoring pipeline 生成 canonical identity 与各槽位候选。",
-		status: "planned",
+		description: "通过 native 后台任务调用 hatch 管线生成各槽位候选素材。",
+		status: "active",
 	},
 	{
 		id: "qa",
 		title: "检查与修复",
 		description: "生成 contact sheet、slot coverage 和透明素材质量报告。",
-		status: "planned",
+		status: "active",
 	},
 	{
 		id: "package",
 		title: "安装为套组",
-		description: "把最终素材打包为 .zpet，或直接导入为新的本机桌宠套组。",
-		status: "planned",
+		description: "把最终素材打包为 .zpet，经安装前审阅后写入本机套组库。",
+		status: "review",
 	},
 ];
 
@@ -116,7 +116,12 @@ const slotGroups = [
 ];
 
 function renderWorkflowStep(step: LabWorkflowStep, index: number): string {
-	const statusLabel = step.status === "ready" ? "可填写" : "待接入";
+	const statusLabelByStepStatus: Record<LabWorkflowStep["status"], string> = {
+		ready: "已就绪",
+		active: "可执行",
+		review: "需审阅",
+	};
+	const statusLabel = statusLabelByStepStatus[step.status];
 
 	return `
 		<li class="pet-lab-step" data-lab-step="${step.id}" data-lab-step-status="${step.status}">
@@ -174,7 +179,7 @@ function renderPetLabMarkup(): string {
 					<div class="pet-lab-hero__copy">
 						<p class="pet-lab-eyebrow">One-click Pet Draft</p>
 						<h2>生成新的桌宠草稿</h2>
-						<p>第一版先搭入口和创作框架；真实生图、QA、打包会接到 tools/z-pet-tool 的 hatch 管线。</p>
+						<p>填写请求后会创建本机任务，并通过 native 后台执行 generate、bgremove、QA 和 package。</p>
 					</div>
 					<div class="pet-lab-hero__actions">
 						<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-create-task>开始生成</button>
@@ -233,7 +238,7 @@ function renderPetLabMarkup(): string {
 							<h2>生成流程</h2>
 						</div>
 						<div class="pet-lab-task" data-lab-task-status aria-live="polite">
-							<p class="pet-lab-task__empty">还没有生成任务。填写请求后会先创建本地 queued task，真实执行器稍后接入。</p>
+							<p class="pet-lab-task__empty">还没有生成任务。填写请求后会创建本机 queued task，并通过低敏 snapshot 跟踪后台进度。</p>
 						</div>
 						<ol class="pet-lab-steps">
 							${labWorkflowSteps.map(renderWorkflowStep).join("")}
@@ -1045,7 +1050,7 @@ function renderTaskStatus(
 	},
 ): string {
 	if (!snapshot) {
-		return `<p class="pet-lab-task__empty">还没有生成任务。填写请求后会先创建本地 queued task，真实执行器稍后接入。</p>`;
+		return `<p class="pet-lab-task__empty">还没有生成任务。填写请求后会创建本机 queued task，并通过低敏 snapshot 跟踪后台进度。</p>`;
 	}
 
 	const pending = taskPending || packagePending;

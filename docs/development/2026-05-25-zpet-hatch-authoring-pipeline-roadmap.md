@@ -446,7 +446,7 @@ codex-style-atlas
 - `tools/z-pet-tool` 已新增 `zpet-hatch bgremove` hatch-aware 背景移除 / normalize / final export 阶段，QA 不再依赖人工补入 `final/` 才能进入完整 CLI 闭环；
 - `hatch_task_execute` 已落地最小执行器适配：只允许通过 opaque `taskId` 执行 `generate`、`bgremove`、`qa` 或 `package`，默认调用可配置 `zpet-hatch` CLI，把 package 写入 App 私有 task 目录并继续只返回 snapshot；该命令不允许 renderer 传入 run dir、package output、provider 凭据或 HTTP 降级开关；
 - `hatch_task_retry` 已落地受限状态修复：`retry-slot` 重置目标 slot job 并清理 QA 输出，`rerun-qa` 清理 QA 输出，`repackage` 只清理 package preview；该命令不启动 provider、不读取凭据、不直接执行 QA/package；
-- `src/lab/app.ts` 已把“生成桌宠”从静态占位推进为可创建 queued task 的 Lab 表面：用户可填写名字、描述和画风，调用 `HatchGenerationTaskRunner.createTask`，并通过 task snapshot 展示状态、刷新、retry 和 cleanup；该表面仍不启动 provider、不接触 run dir，也不承诺真实生图已经执行；
+- `src/lab/app.ts` 已把“生成桌宠”从静态占位推进为可创建 queued task 的 Lab 表面：用户可填写名字、描述和画风，调用 `HatchGenerationTaskRunner.createTask`，并通过 task snapshot 展示状态、刷新、retry 和 cleanup；
 - `src/lab/app.ts` 已接入参考图选择，并只在 create request 中临时传入 source path；native snapshot 会回传低敏 reference summary，不把本机路径持久化到 renderer-facing 状态；
 - `src/lab/app.ts` 已新增“继续生成”动作，按 `generate -> bgremove -> qa -> package` 顺序调用 `HatchGenerationTaskRunner.executeTask`，并会根据当前 snapshot 从 `background-removal`、`qa` 或 `package` 阶段恢复执行；
 - Lab 执行编排仍只消费 opaque `taskId` 和低敏 snapshot，不接触 run dir、package output、provider 凭据、prompt 原文或 provider raw payload；
@@ -457,6 +457,7 @@ codex-style-atlas
 - `src/lab/app.ts` 已把 needs-review package result 接到安装前 review / import：Lab 可展示生成包摘要并在用户确认后复用 `PetSuitePackageImporter.importOpenedSuitePackage` 写入本机 preferences；
 - `hatch_task_cancel` / `HatchGenerationTaskRunner.cancelTask` / Lab “取消生成” 已落地同步执行器下的取消请求闭环；它不暴露路径或凭据，native executor 会在等待 CLI 子进程时轮询 cancel marker，并在取消后 best-effort kill 当前子进程；
 - `hatch_task_start_pipeline` / `HatchGenerationTaskRunner.startPipeline` / Lab polling 已落地后台 pipeline 粗粒度执行形态，renderer 仍只通过 opaque `taskId` 与低敏 snapshot 观察任务；
+- Lab 的第一屏流程文案已从“真实执行器稍后接入”更新为当前事实：创建本机 queued task 后通过 native 后台执行 generate / bgremove / QA / package，并在 package 后进入安装前审阅；
 - 已新增 `docs/product/Hatch一键生成桌宠产品说明.md`，把 Hatch 从“批量素材生产工具”收口为“从名字 / 描述 / 画风 / 参考图生成并安装为本地桌宠套组”的产品能力；
 - 已新增 `docs/design/hatch-generation-ui-design.md`，固定 Lab / 控制台内 Hatch 生成入口、低敏任务状态、取消 / 重试 / 清理和安装前 review 的界面边界；
 - `docs/product/INDEX.md` 与 `docs/design/INDEX.md` 已补充 Hatch 阅读入口，后续产品或 UI 变化应优先同步这些长期文档；
