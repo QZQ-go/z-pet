@@ -187,6 +187,11 @@ describe('chat styles contract', () => {
       /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*88px\)\);/,
       /z-index:\s*48;/,
     ]);
+    expectRuleContains('.pet-chat-companion-menu', [
+      /left:\s*min\(var\(--pet-chat-history-menu-x,\s*0px\),\s*calc\(100vw\s*-\s*168px\)\);/,
+      /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*132px\)\);/,
+      /z-index:\s*48;/,
+    ]);
     expectNoRule('.pet-chat-history__menu-trigger');
     expectNoRule('.pet-chat-history__row-side');
     expectNoRule('.pet-chat-history__row-preview');

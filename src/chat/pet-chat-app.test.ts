@@ -2344,6 +2344,50 @@ describe("pet-chat-app", () => {
 		});
 	});
 
+	it("opens a chat-docked pet context menu from the companion stage", async () => {
+		const root = document.createElement("div");
+		const storage = { getItem: vi.fn(() => null) };
+
+		mountPetChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences(storage),
+			},
+			companionStageEmit: async () => undefined,
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+		stage?.dispatchEvent(new MouseEvent("contextmenu", {
+			bubbles: true,
+			cancelable: true,
+			clientX: 720,
+			clientY: 180,
+		}));
+
+		await vi.waitFor(() => {
+			const menu = root.querySelector<HTMLElement>("[data-chat-companion-menu]");
+			expect(menu).not.toBeNull();
+			expect(menu?.textContent).toContain("关闭聊天");
+			expect(menu?.textContent).toContain("折叠桌宠");
+			expect(menu?.textContent).not.toContain("打开聊天");
+			expect(menu?.textContent).not.toContain("调整大小");
+			expect(menu?.querySelector('[data-chat-companion-action="open-chat"]')).toBeNull();
+			expect(menu?.querySelector('[data-chat-companion-action="resize"]')).toBeNull();
+		});
+
+		root.querySelector<HTMLButtonElement>('[data-chat-companion-action="hide-pet"]')?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+			expect(root.querySelector<HTMLElement>("[data-chat-companion-stage]")?.hidden).toBe(true);
+			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("true");
+		});
+	});
+
 	it("can describe a connected text-only route without promising pet actions", () => {
 		const root = document.createElement("div");
 

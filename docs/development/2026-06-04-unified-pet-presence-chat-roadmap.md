@@ -281,6 +281,7 @@ controller 在进入 `chatDocking` 前必须记录桌面态 main window frame sn
 - Rust 系统入口在 `chatDocked` 期间不再把“显示 / 隐藏桌宠”直接等价为 show / hide `main`，而是向 `pet-chat` 发出 `z-pet://presence/command`；
 - 聊天窗口已能响应该 presence command，折叠或展开聊天态 companion stage，让“隐藏桌宠”作用于当前 active Presence，聊天窗口本身继续运行；
 - 前端 handoff 主路径已在进入 `chatDocking` 前记录 main window frame snapshot，并在恢复桌面态时先恢复打开聊天前的位置和尺寸，再 show 主桌宠；
+- Wave 3 已先抽出 `pet-context-menu-actions` action model，并让桌面态菜单与聊天态菜单共用同一份 action / label / availability 定义；聊天态右键菜单已能在 companion stage 上打开，不再显示“打开聊天”或“调整大小”，并把“隐藏 / 显示桌宠”映射为“折叠 / 展开桌宠”；
 - 仍未完成：Rust native handoff 与 TS controller 的事实源收束、完整 active presence controller、聊天态右键菜单与触摸反馈、长期产品 / 设计 / 架构文档完整回填。
 
 ### Wave 4：视觉与交互 QA

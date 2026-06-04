@@ -47,6 +47,11 @@ import {
 	isPetPresenceCommandPayload,
 	PET_PRESENCE_COMMAND_EVENT,
 } from '../shell/pet-presence-command';
+import { getPetContextMenuGroups, type PetContextMenuActionId } from '../pet-app/pet-context-menu-actions';
+import { closePetChatWindow } from '../shell/pet-chat-window';
+import { openPetConsoleWindow } from '../shell/pet-console-window';
+import { openPetLabWindow } from '../shell/pet-lab-window';
+import { createPetWindowController } from '../shell/pet-window';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
@@ -763,6 +768,27 @@ function renderSessionContextMenu(session: PetChatSession | undefined, position:
 	`.trim();
 }
 
+function renderCompanionContextMenu(position: PetChatContextMenuPosition | undefined, isFolded: boolean): string {
+	if (!position) {
+		return '';
+	}
+
+	const x = Math.round(position.x);
+	const y = Math.round(position.y);
+	const groups = getPetContextMenuGroups('chatDocked', { chatPresenceFolded: isFolded });
+
+	return `
+		<div class="pet-chat-companion-menu pet-context-menu" data-chat-companion-menu role="menu" style="--pet-chat-history-menu-x: ${x}px; --pet-chat-history-menu-y: ${y}px;">
+			${groups.map((group, index) => `
+				${index > 0 ? '<div class="pet-context-menu__separator" role="separator"></div>' : ''}
+				<div class="pet-context-menu__group${group.kind === 'danger' ? ' pet-context-menu__group--danger' : ''}" role="group" aria-label="${escapeHtml(group.label)}">
+					${group.actions.map((action) => `<button class="pet-context-menu__action" data-chat-companion-action="${escapeHtml(action.id)}" ${action.destructive ? 'data-destructive="true" ' : ''}type="button" role="menuitem">${escapeHtml(action.label)}</button>`).join('')}
+				</div>
+			`.trim()).join('')}
+		</div>
+	`.trim();
+}
+
 function renderRenameDialog(session: PetChatSession | undefined, activeSessionId: string, renameDraft: string): string {
 	if (!session) {
 		return '';
@@ -850,6 +876,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let presenceCommandUnlisten: UnlistenFn | null = null;
 	let presenceCommandListenPromise: Promise<void> | null = null;
 	let isCompanionPresenceFolded = false;
+	let openCompanionMenuPosition: PetChatContextMenuPosition | undefined;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
@@ -1971,6 +1998,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					isFolded: isCompanionPresenceFolded,
         })}
 				${renderSessionContextMenu(openMenuSession, openMenuPosition)}
+				${renderCompanionContextMenu(openCompanionMenuPosition, isCompanionPresenceFolded)}
 		</main>
 		${renderRenameDialog(renameSession, activeSessionId, renameDraft)}
 		${renderDeleteDialog(deleteSession, activeSessionId)}
@@ -1992,6 +2020,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindDialogs();
 		bindMessageActions();
 		bindComposer();
+		bindCompanionPresenceInteractions();
 		bindTransientMenuDismiss();
 		ensurePresenceCommandListener();
 		companionStageMountPromise = syncCompanionStage(companionStageSnapshot, companionStageMountKeyNext);
@@ -2145,6 +2174,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	function closeConversationManagement(): void {
 		openMenuSessionId = undefined;
 		openMenuPosition = undefined;
+		openCompanionMenuPosition = undefined;
     openRoutingMenu = undefined;
 		renameSessionId = undefined;
 		renameDraft = '';
@@ -2153,14 +2183,74 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function closeTransientMenus(): boolean {
-		if (!openMenuSessionId && !openRoutingMenu) {
+		if (!openMenuSessionId && !openRoutingMenu && !openCompanionMenuPosition) {
 			return false;
 		}
 
 		openMenuSessionId = undefined;
 		openMenuPosition = undefined;
+		openCompanionMenuPosition = undefined;
 		openRoutingMenu = undefined;
 		return true;
+	}
+
+	async function dispatchCompanionMenuAction(actionId: PetContextMenuActionId): Promise<void> {
+		openCompanionMenuPosition = undefined;
+		switch (actionId) {
+			case 'close-chat':
+				await closePetChatWindow();
+				return;
+			case 'open-lab':
+				await openPetLabWindow();
+				render();
+				return;
+			case 'open-settings':
+				await openPetConsoleWindow();
+				render();
+				return;
+			case 'hide-pet':
+				isCompanionPresenceFolded = true;
+				render();
+				return;
+			case 'show-pet':
+				isCompanionPresenceFolded = false;
+				render();
+				return;
+			case 'close-window':
+				await createPetWindowController().closeWindow();
+				return;
+			case 'open-chat':
+			case 'resize':
+				return;
+		}
+	}
+
+	function bindCompanionPresenceInteractions(): void {
+		const stage = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
+		stage?.addEventListener('contextmenu', (event) => {
+			if (!options.companionStageSnapshot) {
+				return;
+			}
+
+			event.preventDefault();
+			openCompanionMenuPosition = {
+				x: event.clientX,
+				y: event.clientY,
+			};
+			openMenuSessionId = undefined;
+			openMenuPosition = undefined;
+			openRoutingMenu = undefined;
+			render();
+		});
+
+		root.querySelectorAll<HTMLButtonElement>('[data-chat-companion-action]').forEach((button) => {
+			button.addEventListener('click', () => {
+				const actionId = button.dataset.chatCompanionAction as PetContextMenuActionId | undefined;
+				if (actionId) {
+					void dispatchCompanionMenuAction(actionId);
+				}
+			});
+		});
 	}
 
 	function bindTransientMenuDismiss(): void {
@@ -2170,7 +2260,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 
 		const dismissFromPointerTarget = (target: EventTarget | null): void => {
-			if (!openMenuSessionId && !openRoutingMenu) {
+			if (!openMenuSessionId && !openRoutingMenu && !openCompanionMenuPosition) {
 				return;
 			}
 

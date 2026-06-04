@@ -196,3 +196,28 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
     window.open(buildPetChatUrl(), '_blank', 'noopener,noreferrer');
   }
 }
+
+export async function closePetChatWindow(): Promise<void> {
+	try {
+		const existingWindow = await WebviewWindow.getByLabel(PET_CHAT_WINDOW_LABEL);
+		if (!existingWindow) {
+			await refreshSystemPresenceMenu();
+			return;
+		}
+
+		await existingWindow.close();
+		await refreshSystemPresenceMenu();
+	} catch (error) {
+		recordRendererDiagnostic({
+			surface: "chat",
+			category: "window-close-fallback",
+			severity: "warn",
+			message: "chat window close failed",
+			error,
+			payload: {
+				label: PET_CHAT_WINDOW_LABEL,
+				view: "chat",
+			},
+		});
+	}
+}
