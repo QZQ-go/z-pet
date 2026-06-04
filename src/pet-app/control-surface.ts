@@ -70,6 +70,7 @@ interface PetControlSurfaceElements {
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
   aiSettingsAction?: HTMLElement;
+  hidePetAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
   resizeScaleLabel?: HTMLElement;
@@ -94,7 +95,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   resolveAppearancePreviewSources?: () => Partial<Record<PetVisualSlot, string>>;
   maxPetScale?: number;
   preferencesService: PetPreferencesService;
-  windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'closeWindow'>;
+  windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'hideWindow' | 'closeWindow'>;
   applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
   syncWindowLayout?: (layout: {
     petScale: number;
@@ -223,6 +224,7 @@ export function createPetControlSurface({
   resizeAction,
   settingsAction,
   aiSettingsAction,
+  hidePetAction,
   closeWindowAction,
   resizeOverlay,
   resizeScaleLabel,
@@ -760,6 +762,12 @@ export function createPetControlSurface({
     void openLabWindow?.();
   }
 
+  function handleHidePet(): void {
+    closeContextMenu();
+    closeLocalSettingsPanel();
+    void windowController.hideWindow?.();
+  }
+
   function handleCloseWindow(): void {
     closeContextMenu();
     closeLocalSettingsPanel();
@@ -952,6 +960,7 @@ export function createPetControlSurface({
       resizeAction.addEventListener('click', enterResizeEditing);
       settingsAction?.addEventListener('click', handleSettingsAction);
       aiSettingsAction?.addEventListener('click', handleAiSettingsAction);
+      hidePetAction?.addEventListener('click', handleHidePet);
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
       cancelResizeAction.addEventListener('click', cancelResizeEditing);
@@ -1076,6 +1085,7 @@ export function createMountedPetControlSurface({
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
 		aiSettingsAction: elements.aiSettingsAction,
+		hidePetAction: elements.hidePetAction,
 		closeWindowAction: elements.closeWindowAction,
 		resizeOverlay: elements.resizeOverlay,
 		resizeScaleLabel: elements.resizeScaleLabel,

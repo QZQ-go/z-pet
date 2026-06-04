@@ -15,6 +15,7 @@ export interface MountedPetAppElements {
 	resizeAction: HTMLElement;
 	settingsAction: HTMLElement;
 	aiSettingsAction: HTMLElement;
+	hidePetAction: HTMLElement;
 	closeWindowAction: HTMLElement;
 	resizeOverlay: HTMLElement;
 	resizeScaleLabel: HTMLElement;
@@ -63,6 +64,9 @@ export function collectMountedPetAppElements(
 	);
 	const aiSettingsAction = root.querySelector<HTMLElement>(
 		'[data-action="open-ai-settings"]',
+	);
+	const hidePetAction = root.querySelector<HTMLElement>(
+		'[data-action="hide-pet"]',
 	);
 	const closeWindowAction = root.querySelector<HTMLElement>(
 		'[data-action="close-window"]',
@@ -136,6 +140,7 @@ export function collectMountedPetAppElements(
 		!resizeAction ||
 		!settingsAction ||
 		!aiSettingsAction ||
+		!hidePetAction ||
 		!closeWindowAction ||
 		!resizeOverlay ||
 		!resizeScaleLabel ||
@@ -160,6 +165,7 @@ export function collectMountedPetAppElements(
 		resizeAction,
 		settingsAction,
 		aiSettingsAction,
+		hidePetAction,
 		closeWindowAction,
 		resizeOverlay,
 		resizeScaleLabel,

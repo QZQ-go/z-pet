@@ -24,16 +24,18 @@ function createPreferencesServiceStub(storage: Pick<Storage, 'getItem' | 'setIte
   return createPetPreferencesService({ storage });
 }
 
-function createWindowControllerSpy(nativeResizeResult = true): Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'closeWindow'> & {
+function createWindowControllerSpy(nativeResizeResult = true): Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'hideWindow' | 'closeWindow'> & {
   focusWindowCalls: number;
   startDraggingCalls: number;
   startResizingCalls: string[];
+  hideWindowCalls: number;
   closeWindowCalls: number;
 } {
   return {
     focusWindowCalls: 0,
     startDraggingCalls: 0,
     startResizingCalls: [],
+    hideWindowCalls: 0,
     closeWindowCalls: 0,
     async focusWindow(): Promise<void> {
       this.focusWindowCalls += 1;
@@ -47,6 +49,9 @@ function createWindowControllerSpy(nativeResizeResult = true): Pick<PetWindowCon
     },
     async getWindowOuterSize(): Promise<{ width: number; height: number }> {
       return { width: 360, height: 556 };
+    },
+    async hideWindow(): Promise<void> {
+      this.hideWindowCalls += 1;
     },
     async closeWindow(): Promise<void> {
       this.closeWindowCalls += 1;
@@ -73,6 +78,7 @@ function createElements() {
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit">
+          <button type="button" data-action="hide-pet">隐藏桌宠</button>
           <button type="button" data-action="close-window">关闭桌宠</button>
         </div>
       </div>
@@ -118,6 +124,7 @@ function createElements() {
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
   const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
   const aiSettingsAction = document.body.querySelector<HTMLElement>('[data-action="open-ai-settings"]');
+  const hidePetAction = document.body.querySelector<HTMLElement>('[data-action="hide-pet"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
   const resizeScaleLabel = document.body.querySelector<HTMLElement>('[data-resize-scale-label]');
@@ -141,6 +148,7 @@ function createElements() {
     || !resizeAction
     || !settingsAction
     || !aiSettingsAction
+    || !hidePetAction
     || !closeWindowAction
     || !resizeOverlay
     || !resizeScaleLabel
@@ -168,6 +176,7 @@ function createElements() {
     resizeAction,
     settingsAction,
     aiSettingsAction,
+    hidePetAction,
     closeWindowAction,
     resizeOverlay,
     resizeScaleLabel,
@@ -1077,5 +1086,26 @@ describe('pet-control-surface', () => {
     elements.closeWindowAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(windowController.closeWindowCalls).toBe(1);
+  });
+
+  it('hides the pet window from the custom menu action', () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesService: createPreferencesServiceStub(),
+      windowController,
+      applyPetScale() {},
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.hidePetAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(windowController.hideWindowCalls).toBe(1);
+    expect(windowController.closeWindowCalls).toBe(0);
   });
 });

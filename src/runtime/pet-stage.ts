@@ -168,6 +168,7 @@ export function renderPetStage({
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit">
+          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="hide-pet">隐藏桌宠</button>
           <button class="pet-context-menu__action" role="menuitem" type="button" data-action="close-window" data-destructive="true">关闭桌宠</button>
         </div>
       </div>

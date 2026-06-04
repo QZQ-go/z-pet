@@ -37,6 +37,7 @@ export type WindowControllerSpy = PetWindowController & {
 	setInteractiveCalls: boolean[];
 	focusWindowCalls: number;
 	showWindowCalls: number;
+	hideWindowCalls: number;
 	startDraggingCalls: number;
 	startResizingCalls: string[];
 	closeWindowCalls: number;
@@ -85,6 +86,7 @@ export function createWindowControllerSpy(): WindowControllerSpy {
 		setInteractiveCalls,
 		focusWindowCalls: 0,
 		showWindowCalls: 0,
+		hideWindowCalls: 0,
 		startDraggingCalls: 0,
 		startResizingCalls: [],
 		closeWindowCalls: 0,
@@ -113,6 +115,10 @@ export function createWindowControllerSpy(): WindowControllerSpy {
 		async showWindow(): Promise<void> {
 			windowOperationCalls.push("show-window");
 			this.showWindowCalls += 1;
+		},
+		async hideWindow(): Promise<void> {
+			windowOperationCalls.push("hide-window");
+			this.hideWindowCalls += 1;
 		},
 		async centerWindow(): Promise<void> {
 			windowOperationCalls.push("center-window");
