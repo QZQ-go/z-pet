@@ -27,6 +27,7 @@ import {
 import { defaultPetChatHandoffController } from "./shell/pet-chat-handoff";
 import {
 	closePetResizeEditorWindow,
+	emitPetResizeEditorInitPayload,
 	openPetResizeEditorWindow,
 	resolveResizeEditorOverlayMetrics,
 } from "./shell/pet-resize-editor-window";
@@ -136,40 +137,71 @@ export function mountPetApp(
 			`resize-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 	}
 
-	function waitForResizeEditorPreviewReady(handoffId: string): Promise<boolean> {
-		return new Promise((resolve) => {
-			let settled = false;
-			let unlisten: (() => void) | null = null;
-			const timeoutId = window.setTimeout(() => {
+	async function listenForResizeEditorPreviewReady(
+		handoffId: string,
+		onBootReady: () => void | Promise<void>,
+	): Promise<{
+		previewReady: Promise<boolean>;
+		unlisten: () => void;
+	}> {
+		let settled = false;
+		let timeoutId: number | null = null;
+		let resolvePreviewReady: (isReady: boolean) => void = () => {};
+		const previewReady = new Promise<boolean>((resolve) => {
+			resolvePreviewReady = resolve;
+		});
+
+		const settle = (isReady: boolean): void => {
+			if (settled) {
+				return;
+			}
+
+			settled = true;
+			if (timeoutId !== null) {
+				window.clearTimeout(timeoutId);
+				timeoutId = null;
+			}
+			unlisten();
+			resolvePreviewReady(isReady);
+		};
+
+		const unlisten = await listen<PetResizeEditorReadyPayload>(
+			PET_RESIZE_EDITOR_READY_EVENT,
+			(event) => {
 				if (settled) {
 					return;
 				}
 
-				settled = true;
-				unlisten?.();
-				resolve(false);
-			}, 1500);
+				if (event.payload.phase === "boot") {
+					void onBootReady();
+					return;
+				}
 
-			void listen<PetResizeEditorReadyPayload>(
-				PET_RESIZE_EDITOR_READY_EVENT,
-				(event) => {
-					if (
-						settled ||
-						event.payload.phase !== "preview" ||
-						event.payload.handoffId !== handoffId
-					) {
-						return;
-					}
+				if (
+					event.payload.phase !== "preview" ||
+					event.payload.handoffId !== handoffId
+				) {
+					return;
+				}
 
-					settled = true;
+				settle(true);
+			},
+		);
+
+		timeoutId = window.setTimeout(() => {
+			settle(false);
+		}, 1500);
+
+		return {
+			previewReady,
+			unlisten() {
+				if (timeoutId !== null) {
 					window.clearTimeout(timeoutId);
-					unlisten?.();
-					resolve(true);
-				},
-			).then((cleanup) => {
-				unlisten = cleanup;
-			});
-		});
+					timeoutId = null;
+				}
+				unlisten();
+			},
+		};
 	}
 
 	async function syncFinalPetScaleKeepingBottomCenter(
@@ -302,7 +334,9 @@ export function mountPetApp(
 			}),
 		);
 
-		const readyPromise = waitForResizeEditorPreviewReady(handoffId);
+		const readyListener = await listenForResizeEditorPreviewReady(handoffId, () => {
+			void emitPetResizeEditorInitPayload(initPayload);
+		});
 		const openedOverlay = await openPetResizeEditorWindow({
 			mainWindow,
 			initPayload,
@@ -310,10 +344,11 @@ export function mountPetApp(
 
 		if (!openedOverlay) {
 			cleanup();
+			readyListener.unlisten();
 			return;
 		}
 
-		if (await readyPromise) {
+		if (await readyListener.previewReady) {
 			await windowController.hideWindowTransient?.();
 			return;
 		}

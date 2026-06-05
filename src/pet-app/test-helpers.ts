@@ -120,6 +120,14 @@ export function createWindowControllerSpy(): WindowControllerSpy {
 			windowOperationCalls.push("hide-window");
 			this.hideWindowCalls += 1;
 		},
+		async showWindowTransient(): Promise<void> {
+			windowOperationCalls.push("show-window-transient");
+			this.showWindowCalls += 1;
+		},
+		async hideWindowTransient(): Promise<void> {
+			windowOperationCalls.push("hide-window-transient");
+			this.hideWindowCalls += 1;
+		},
 		async centerWindow(): Promise<void> {
 			windowOperationCalls.push("center-window");
 			this.centerWindowCalls += 1;

@@ -152,11 +152,6 @@ export async function openPetResizeEditorWindow({
 			focus: true,
 		});
 
-		editorWindow.once("tauri://created", () => {
-			if (initPayload !== undefined) {
-				void editorWindow.emit(PET_RESIZE_EDITOR_INIT_EVENT, initPayload);
-			}
-		});
 		editorWindow.once("tauri://error", (error) => {
 			recordRendererDiagnostic({
 				surface: "main",
@@ -184,6 +179,36 @@ export async function openPetResizeEditorWindow({
 			},
 		});
 		return null;
+	}
+}
+
+export async function emitPetResizeEditorInitPayload(
+	initPayload: unknown,
+): Promise<boolean> {
+	try {
+		const existingWindow = await WebviewWindow.getByLabel(
+			PET_RESIZE_EDITOR_WINDOW_LABEL,
+		);
+
+		if (!existingWindow) {
+			return false;
+		}
+
+		await existingWindow.emit(PET_RESIZE_EDITOR_INIT_EVENT, initPayload);
+		return true;
+	} catch (error) {
+		recordRendererDiagnostic({
+			surface: "main",
+			category: "resize-editor-init-emit-failed",
+			severity: "warn",
+			message: "failed to emit resize editor init payload",
+			error,
+			payload: {
+				label: PET_RESIZE_EDITOR_WINDOW_LABEL,
+				view: "pet-resize-editor",
+			},
+		});
+		return false;
 	}
 }
 

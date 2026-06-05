@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountPetApp, resolvePetLayoutContract } from "../pet-app";
+import { PET_RESIZE_EDITOR_READY_EVENT } from "../resize-editor/events";
 import {
 	DEFAULT_PET_REST_CONFIG,
 	PET_IDLE_REST_DELAY_JITTER_MS,
@@ -22,8 +23,10 @@ const {
 	openPetResizeEditorWindowMock,
 	resolveResizeEditorOverlayMetricsMock,
 	closePetResizeEditorWindowMock,
+	emitPetResizeEditorInitPayloadMock,
 	listenMock,
 	emitMock,
+	listenersByEvent,
 } = vi.hoisted(() => ({
 	openPetResizeEditorWindowMock: vi.fn(async () => ({
 		originPhysicalPx: { x: 0, y: 0 },
@@ -40,7 +43,20 @@ const {
 		boundsKind: "work-area",
 	})),
 	closePetResizeEditorWindowMock: vi.fn(async () => undefined),
-	listenMock: vi.fn(async () => () => undefined),
+	emitPetResizeEditorInitPayloadMock: vi.fn(async (_payload: unknown) => true),
+	listenersByEvent: new Map<string, Array<(event: { payload: unknown }) => void>>(),
+	listenMock: vi.fn(async (eventName: string, handler: (event: { payload: unknown }) => void) => {
+		const listeners = listenersByEvent.get(eventName) ?? [];
+		listeners.push(handler);
+		listenersByEvent.set(eventName, listeners);
+
+		return () => {
+			listenersByEvent.set(
+				eventName,
+				(listenersByEvent.get(eventName) ?? []).filter((item) => item !== handler),
+			);
+		};
+	}),
 	emitMock: vi.fn(async () => undefined),
 }));
 
@@ -53,7 +69,14 @@ vi.mock("../shell/pet-resize-editor-window", () => ({
 	openPetResizeEditorWindow: openPetResizeEditorWindowMock,
 	resolveResizeEditorOverlayMetrics: resolveResizeEditorOverlayMetricsMock,
 	closePetResizeEditorWindow: closePetResizeEditorWindowMock,
+	emitPetResizeEditorInitPayload: emitPetResizeEditorInitPayloadMock,
 }));
+
+function dispatchTauriEvent(eventName: string, payload: unknown): void {
+	for (const listener of listenersByEvent.get(eventName) ?? []) {
+		listener({ payload });
+	}
+}
 
 describe("pet-app window layout", () => {
 	beforeEach(() => {
@@ -61,7 +84,9 @@ describe("pet-app window layout", () => {
 		openPetResizeEditorWindowMock.mockClear();
 		resolveResizeEditorOverlayMetricsMock.mockClear();
 		closePetResizeEditorWindowMock.mockClear();
+		emitPetResizeEditorInitPayloadMock.mockClear();
 		listenMock.mockClear();
+		listenersByEvent.clear();
 		emitMock.mockClear();
 		Object.defineProperty(window.screen, "availHeight", {
 			configurable: true,
@@ -297,6 +322,64 @@ describe("pet-app window layout", () => {
 			x: 320,
 			y: 240,
 		});
+	});
+
+	it("sends the resize editor init payload after boot readiness before hiding the main window", async () => {
+		Object.defineProperty(window, "__TAURI_INTERNALS__", {
+			configurable: true,
+			value: {},
+		});
+		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
+		vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+		);
+
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+			windowController,
+		});
+
+		enterResizeMode(root);
+		await vi.waitFor(() => {
+			expect(openPetResizeEditorWindowMock).toHaveBeenCalledOnce();
+		});
+		expect(emitPetResizeEditorInitPayloadMock).not.toHaveBeenCalled();
+		expect(windowController.hideWindowCalls).toBe(0);
+
+		dispatchTauriEvent(PET_RESIZE_EDITOR_READY_EVENT, {
+			phase: "boot",
+		});
+		await flushMicrotasks();
+
+		expect(emitPetResizeEditorInitPayloadMock).toHaveBeenCalledOnce();
+		const initPayload = emitPetResizeEditorInitPayloadMock.mock.calls[0]?.[0] as
+			| {
+				handoffId: string;
+			}
+			| undefined;
+		expect(initPayload).toEqual(
+			expect.objectContaining({
+				handoffId: expect.any(String),
+				petScale: 1,
+				visualSnapshot: expect.objectContaining({
+					mode: "idle",
+				}),
+			}),
+		);
+		expect(windowController.hideWindowCalls).toBe(0);
+		expect(initPayload).toBeDefined();
+
+		dispatchTauriEvent(PET_RESIZE_EDITOR_READY_EVENT, {
+			phase: "preview",
+			handoffId: initPayload?.handoffId,
+		});
+		await flushMicrotasks();
+
+		expect(windowController.hideWindowCalls).toBe(1);
 	});
 
 	it("expands the transparent window for resize controls without starting a resize feedback loop", async () => {

@@ -53,6 +53,7 @@ vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 
 import {
 	closePetResizeEditorWindow,
+	emitPetResizeEditorInitPayload,
 	openPetResizeEditorWindow,
 	PET_RESIZE_EDITOR_INIT_EVENT,
 	PET_RESIZE_EDITOR_WINDOW_LABEL,
@@ -97,7 +98,7 @@ describe("pet-resize-editor-window", () => {
 		expect(monitorFromPointMock).toHaveBeenCalledWith(-100, 800);
 	});
 
-	it("creates a transparent fixed overlay window over the resolved monitor work area", async () => {
+	it("creates a transparent fixed overlay window over the resolved monitor work area without sending init before boot", async () => {
 		await openPetResizeEditorWindow({
 			mainWindow: {
 				outerPositionPhysicalPx: { x: -300, y: 500 },
@@ -129,10 +130,21 @@ describe("pet-resize-editor-window", () => {
 		)?.[1];
 		await createdHandler?.();
 
-		expect(webviewWindowInstances[0]?.emit).toHaveBeenCalledWith(
-			PET_RESIZE_EDITOR_INIT_EVENT,
-			{ petScale: 1.2 },
-		);
+		expect(webviewWindowInstances[0]?.emit).not.toHaveBeenCalled();
+	});
+
+	it("emits init payload to an existing resize editor after boot readiness", async () => {
+		getByLabelMock.mockResolvedValue({
+			emit: emitMock,
+		});
+
+		await expect(
+			emitPetResizeEditorInitPayload({ petScale: 1.2 }),
+		).resolves.toBe(true);
+
+		expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_INIT_EVENT, {
+			petScale: 1.2,
+		});
 	});
 
 	it("focuses an existing resize editor and re-sends init payload", async () => {
