@@ -18,7 +18,7 @@
 }
 
 .pet-resize-editor-subject .pet-card {
-	cursor: default;
+	cursor: move;
 }
 
 .pet-resize-editor-subject .pet-resize-overlay {

@@ -210,8 +210,34 @@ export function mountPetApp(
 	async function syncFinalPetScaleKeepingBottomCenter(
 		nextScale: number,
 		previousScale: number,
+		nextBottomCenterPhysicalPx?: { x: number; y: number },
 	): Promise<void> {
 		const nextLayout = resolvePetWindowLayout(nextScale, false);
+
+		if (
+			nextBottomCenterPhysicalPx &&
+			windowController.setWindowOuterPosition
+		) {
+			const scaleFactor = await windowController.getScaleFactor();
+			const nextBottomCenterAnchor = resolveSubjectFrameAnchorPoint(
+				nextScale,
+				false,
+				"bottom-center",
+			);
+			const nextPosition = {
+				x: Math.round(
+					nextBottomCenterPhysicalPx.x - nextBottomCenterAnchor.x * scaleFactor,
+				),
+				y: Math.round(
+					nextBottomCenterPhysicalPx.y - nextBottomCenterAnchor.y * scaleFactor,
+				),
+			};
+			await windowController.syncWindowSizeKeepingCenter?.(nextLayout);
+			await windowController.setWindowOuterPosition(nextPosition);
+			await windowController.saveWindowOuterPosition?.(nextPosition);
+			windowLayoutSync.setLastAppliedWindowLayout(nextLayout);
+			return;
+		}
 
 		if (windowController.syncWindowSizeKeepingPoint) {
 			await windowController.syncWindowSizeKeepingPoint(nextLayout, {
@@ -313,7 +339,11 @@ export function mountPetApp(
 						max: maxPetScale,
 					});
 					applyPetScale(nextScale);
-					void syncFinalPetScaleKeepingBottomCenter(nextScale, previousScale)
+					void syncFinalPetScaleKeepingBottomCenter(
+						nextScale,
+						previousScale,
+						event.payload.previewBottomCenterPhysicalPx,
+					)
 						.then(() => {
 							preferencesService.setPetScale(nextScale);
 						})

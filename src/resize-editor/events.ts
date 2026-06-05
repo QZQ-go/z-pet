@@ -45,6 +45,7 @@ export interface PetResizeEditorReadyPayload {
 export interface PetResizeEditorApplyPayload {
 	handoffId: string;
 	petScale: number;
+	previewBottomCenterPhysicalPx?: PhysicalPoint;
 }
 
 export interface PetResizeEditorCancelPayload {

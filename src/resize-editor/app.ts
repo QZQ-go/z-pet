@@ -20,6 +20,8 @@ import {
 
 type ResizeCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
+type LogicalPoint = { x: number; y: number };
+
 const resizeCorners: ResizeCorner[] = [
 	"top-left",
 	"top-right",
@@ -93,18 +95,25 @@ function closeEditorWindow(): void {
 
 function resolveManualResizeScaleFromScreenDelta(
 	corner: ResizeCorner,
-	dragStart: { startScreenX: number; startScreenY: number; startScale: number },
+	dragStart: {
+		startScreenX: number;
+		startScreenY: number;
+		startScale: number;
+		startSubjectFrameSize: { width: number; height: number };
+	},
 	pointerPosition: { x: number; y: number },
 	maxScale: number,
 ): number {
-	const widthDelta = corner.endsWith("left")
-		? dragStart.startScreenX - pointerPosition.x
-		: pointerPosition.x - dragStart.startScreenX;
-	const heightDelta = corner.startsWith("top")
-		? dragStart.startScreenY - pointerPosition.y
-		: pointerPosition.y - dragStart.startScreenY;
-	const scaleDeltaFromWidth = widthDelta / 360;
-	const scaleDeltaFromHeight = heightDelta / 480;
+	const horizontalSign = corner.endsWith("left") ? -1 : 1;
+	const verticalSign = corner.startsWith("top") ? -1 : 1;
+	const pointerDelta = {
+		x: (pointerPosition.x - dragStart.startScreenX) * horizontalSign,
+		y: (pointerPosition.y - dragStart.startScreenY) * verticalSign,
+	};
+	const scaleDeltaFromWidth =
+		pointerDelta.x / dragStart.startSubjectFrameSize.width;
+	const scaleDeltaFromHeight =
+		pointerDelta.y / dragStart.startSubjectFrameSize.height;
 	const combinedScaleDelta =
 		Math.abs(scaleDeltaFromWidth) >= Math.abs(scaleDeltaFromHeight)
 			? scaleDeltaFromWidth
@@ -113,6 +122,14 @@ function resolveManualResizeScaleFromScreenDelta(
 	return clampPetScale(dragStart.startScale + combinedScaleDelta, {
 		max: Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale)),
 	});
+}
+
+function clamp(value: number, min: number, max: number): number {
+	if (max < min) {
+		return min;
+	}
+
+	return Math.min(max, Math.max(min, value));
 }
 
 export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> {
@@ -125,12 +142,13 @@ export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> 
 		startScreenX: number;
 		startScreenY: number;
 		startScale: number;
+		startSubjectFrameSize: { width: number; height: number };
+		anchor: LogicalPoint;
 	} | null = null;
 
-	function syncSubjectPosition(
-		subject: HTMLElement,
+	function resolveInitialBottomCenterAnchor(
 		payload: PetResizeEditorInitPayload,
-	): void {
+	): LogicalPoint {
 		const initialMainLeft =
 			(payload.mainWindow.outerPositionPhysicalPx.x -
 				payload.overlay.originPhysicalPx.x) /
@@ -150,14 +168,159 @@ export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> 
 				initialLayout.subjectFrameOffset.y +
 				initialLayout.subjectFrameSize.height,
 		};
-		const draftLayout = resolvePetLayoutContract(draftScale, false);
 
-		subject.style.left = `${Math.round(
-			initialAnchor.x - draftLayout.subjectFrameSize.width / 2,
-		)}px`;
-		subject.style.top = `${Math.round(
-			initialAnchor.y - draftLayout.subjectFrameSize.height,
-		)}px`;
+		return initialAnchor;
+	}
+
+	function resolveSubjectAnchorPoint(
+		subjectPosition: LogicalPoint,
+		scale: number,
+		corner: ResizeCorner,
+	): LogicalPoint {
+		const layout = resolvePetLayoutContract(scale, false);
+		const oppositeCorner = {
+			"top-left": "bottom-right",
+			"top-right": "bottom-left",
+			"bottom-left": "top-right",
+			"bottom-right": "top-left",
+		}[corner] as ResizeCorner;
+
+		return {
+			x:
+				subjectPosition.x +
+				(oppositeCorner.endsWith("left") ? 0 : layout.subjectFrameSize.width),
+			y:
+				subjectPosition.y +
+				(oppositeCorner.startsWith("top") ? 0 : layout.subjectFrameSize.height),
+		};
+	}
+
+	function syncSubjectPosition(
+		subject: HTMLElement,
+		payload: PetResizeEditorInitPayload,
+		anchor: LogicalPoint | null = null,
+	): void {
+		const initialAnchor = anchor ?? resolveInitialBottomCenterAnchor(payload);
+		const draftLayout = resolvePetLayoutContract(draftScale, false);
+		const draftEditingLayout = resolvePetLayoutContract(draftScale, true);
+		const anchorOffset = activeResizeSession
+			? {
+					x: activeResizeSession.corner.endsWith("left")
+						? draftLayout.subjectFrameSize.width
+						: 0,
+					y: activeResizeSession.corner.startsWith("top")
+						? draftLayout.subjectFrameSize.height
+						: 0,
+				}
+			: {
+					x: draftLayout.subjectFrameSize.width / 2,
+					y: draftLayout.subjectFrameSize.height,
+				};
+		const nextLeft = initialAnchor.x - anchorOffset.x;
+		const nextTop = initialAnchor.y - anchorOffset.y;
+		const maxLeft =
+			payload.overlay.sizeLogicalPx.width - draftLayout.subjectFrameSize.width;
+		const maxTop =
+			payload.overlay.sizeLogicalPx.height -
+			draftLayout.subjectFrameSize.height -
+			draftEditingLayout.controlAllowance.height;
+
+		subject.style.left = `${Math.round(clamp(nextLeft, 0, maxLeft))}px`;
+		subject.style.top = `${Math.round(clamp(nextTop, 0, maxTop))}px`;
+		clampSubjectDecorationsIntoOverlay(subject, payload);
+	}
+
+	function clampSubjectDecorationsIntoOverlay(
+		subject: HTMLElement,
+		payload: PetResizeEditorInitPayload,
+	): void {
+		const actions = subject.querySelector<HTMLElement>(".pet-resize-actions");
+
+		if (!actions) {
+			return;
+		}
+
+		const rootRect = root.getBoundingClientRect();
+		const actionsRect = actions.getBoundingClientRect();
+		const fallbackRootBottom =
+			rootRect.height > 0 ? rootRect.bottom : payload.overlay.sizeLogicalPx.height;
+		const fallbackRootLeft = rootRect.width > 0 ? rootRect.left : 0;
+		const fallbackRootRight =
+			rootRect.width > 0 ? rootRect.right : payload.overlay.sizeLogicalPx.width;
+		const overflowBottom = actionsRect.bottom - fallbackRootBottom;
+		const overflowLeft = fallbackRootLeft - actionsRect.left;
+		const overflowRight = actionsRect.right - fallbackRootRight;
+
+		if (overflowBottom > 0) {
+			const currentTop = Number.parseFloat(subject.style.top || "0") || 0;
+			subject.style.top = `${Math.max(0, Math.round(currentTop - overflowBottom))}px`;
+		}
+
+		if (overflowLeft > 0) {
+			const currentLeft = Number.parseFloat(subject.style.left || "0") || 0;
+			subject.style.left = `${Math.round(currentLeft + overflowLeft)}px`;
+		} else if (overflowRight > 0) {
+			const currentLeft = Number.parseFloat(subject.style.left || "0") || 0;
+			subject.style.left = `${Math.max(0, Math.round(currentLeft - overflowRight))}px`;
+		}
+	}
+
+	function readSubjectPosition(subject: HTMLElement): LogicalPoint {
+		return {
+			x: Number.parseFloat(subject.style.left || "0") || 0,
+			y: Number.parseFloat(subject.style.top || "0") || 0,
+		};
+	}
+
+	async function resolveCurrentOverlayOriginPhysicalPx(): Promise<LogicalPoint | null> {
+		if (!activePayload) {
+			return null;
+		}
+
+		try {
+			const currentPosition = await getCurrentWindow().outerPosition();
+			return {
+				x: Math.round(currentPosition.x),
+				y: Math.round(currentPosition.y),
+			};
+		} catch {
+			return activePayload.overlay.originPhysicalPx;
+		}
+	}
+
+	async function resolvePreviewBottomCenterPhysicalPx(): Promise<LogicalPoint | null> {
+		if (!activePayload) {
+			return null;
+		}
+
+		const subject = root.querySelector<HTMLElement>(
+			"[data-resize-editor-subject]",
+		);
+
+		if (!subject) {
+			return null;
+		}
+
+		const position = readSubjectPosition(subject);
+		const layout = resolvePetLayoutContract(draftScale, false);
+		const overlayOriginPhysicalPx = await resolveCurrentOverlayOriginPhysicalPx();
+
+		if (!overlayOriginPhysicalPx) {
+			return null;
+		}
+
+		return {
+			x: Math.round(
+				overlayOriginPhysicalPx.x +
+					(position.x + layout.subjectFrameSize.width / 2) *
+						activePayload.overlay.scaleFactor,
+			),
+			y: Math.round(
+				overlayOriginPhysicalPx.y +
+					(position.y + layout.subjectFrameSize.height) *
+						activePayload.overlay.scaleFactor,
+			),
+		};
 	}
 
 	function syncScaleUi(): void {
@@ -202,7 +365,11 @@ export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> 
 				activePayload.maxPetScale,
 			);
 		}
-		syncSubjectPosition(subject, activePayload);
+		syncSubjectPosition(
+			subject,
+			activePayload,
+			activeResizeSession?.anchor ?? null,
+		);
 	}
 
 	function emitReady(
@@ -338,14 +505,55 @@ export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> 
 		event.preventDefault();
 		event.stopPropagation();
 		finishScaleInputEditing({ commit: true });
+		const subject = root.querySelector<HTMLElement>(
+			"[data-resize-editor-subject]",
+		);
+
+		if (!subject) {
+			return;
+		}
+
 		activeResizeSession = {
 			corner,
 			startScreenX: event.screenX,
 			startScreenY: event.screenY,
 			startScale: draftScale,
+			startSubjectFrameSize: resolvePetLayoutContract(draftScale, false)
+				.subjectFrameSize,
+			anchor: resolveSubjectAnchorPoint(
+				readSubjectPosition(subject),
+				draftScale,
+				corner,
+			),
 		};
 		window.addEventListener("mousemove", handleWindowMouseMove);
 		window.addEventListener("mouseup", handleWindowMouseUp);
+	}
+
+	async function startWindowDrag(event: MouseEvent): Promise<void> {
+		if (event.button !== 0 || activeResizeSession) {
+			return;
+		}
+
+		const target = event.target;
+		if (!(target instanceof Node)) {
+			return;
+		}
+
+		const card = root.querySelector<HTMLElement>(".pet-card");
+		if (!card?.contains(target)) {
+			return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+		finishScaleInputEditing({ commit: true });
+
+		try {
+			await getCurrentWindow().startDragging();
+		} catch {
+			// Browser fallback: the standalone editor is still usable without native dragging.
+		}
 	}
 
 	function render(payload: PetResizeEditorInitPayload): void {
@@ -386,10 +594,18 @@ export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> 
 					return;
 				}
 				hasSentTerminalEvent = true;
-				void emit(PET_RESIZE_EDITOR_APPLY_EVENT, {
-					handoffId: activePayload.handoffId,
-					petScale: draftScale,
-				} satisfies PetResizeEditorApplyPayload).finally(closeEditorWindow);
+				const handoffId = activePayload.handoffId;
+				void resolvePreviewBottomCenterPhysicalPx()
+					.then((previewBottomCenterPhysicalPx) =>
+						emit(PET_RESIZE_EDITOR_APPLY_EVENT, {
+							handoffId,
+							petScale: draftScale,
+							...(previewBottomCenterPhysicalPx
+								? { previewBottomCenterPhysicalPx }
+								: {}),
+						} satisfies PetResizeEditorApplyPayload),
+					)
+					.finally(closeEditorWindow);
 			});
 		root
 			.querySelector<HTMLElement>("[data-resize-editor-action='cancel']")
@@ -413,6 +629,11 @@ export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> 
 				}
 			});
 		});
+		root
+			.querySelector<HTMLElement>(".pet-card")
+			?.addEventListener("mousedown", (event) => {
+				void startWindowDrag(event);
+			});
 		syncScaleUi();
 		requestAnimationFrame(() => {
 			emitReady("preview", payload.handoffId);
