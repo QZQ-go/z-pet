@@ -4,6 +4,12 @@
 
 ## Resize / Window Layout
 
+### [桌宠 Windows resize 闪烁与裁切复盘](./2026-06-05-pet-resize-windows-lessons.md)
+
+- 适用场景：Windows 调整桌宠大小时透明无边框窗口闪烁、缩小时裁切 / 回弹、放大时底部工具条或角点被窗口边界隐去、macOS 稳定但 Windows 不稳定。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md`。
+- 当前代码入口：`src/pet-app/control-surface.ts`、`src/pet-app/window-layout-sync.ts`、`src/pet-app/window-listeners.ts`、`src/pet-app/layout.ts`、`src/shell/pet-window.ts`、`src-tauri/src/commands/window.rs`。
+
 ### [桌宠 resize 首帧框线偏小复盘](./2026-05-30-pet-resize-animated-rect-lessons.md)
 
 - 适用场景：点击「调整大小」后首帧框线偏小、移动桌宠或拖动一次 resize 后框线突然恢复、重启后复现时机不稳定。

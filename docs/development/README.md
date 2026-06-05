@@ -24,6 +24,7 @@
 
 ## Active
 
+- [Windows 独立 Resize Editor Roadmap](./2026-06-05-windows-resize-editor-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Deferred / Post-MVP
