@@ -2,404 +2,497 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	PET_RESIZE_EDITOR_APPLY_EVENT,
-	PET_RESIZE_EDITOR_CANCEL_EVENT,
-	PET_RESIZE_EDITOR_INIT_EVENT,
-	PET_RESIZE_EDITOR_READY_EVENT,
-	type PetResizeEditorInitPayload,
+  PET_RESIZE_EDITOR_APPLY_EVENT,
+  PET_RESIZE_EDITOR_CANCEL_EVENT,
+  PET_RESIZE_EDITOR_INIT_EVENT,
+  PET_RESIZE_EDITOR_READY_EVENT,
+  type PetResizeEditorInitPayload,
 } from "./events";
 import { resolvePetLayoutContract } from "../pet-app/layout";
 
 const {
-	emitMock,
-	listenMock,
-	closeMock,
-	outerPositionMock,
-	startDraggingMock,
-	listenersByEvent,
+  emitMock,
+  listenMock,
+  closeMock,
+  outerPositionMock,
+  startDraggingMock,
+  listenersByEvent,
 } = vi.hoisted(() => {
-	const eventListeners = new Map<string, Array<(event: { payload: unknown }) => void>>();
+  const eventListeners = new Map<
+    string,
+    Array<(event: { payload: unknown }) => void>
+  >();
 
-	return {
-		emitMock: vi.fn(async () => undefined),
-		listenMock: vi.fn((eventName: string, handler: (event: { payload: unknown }) => void) => {
-			const listeners = eventListeners.get(eventName) ?? [];
-			listeners.push(handler);
-			eventListeners.set(eventName, listeners);
-			return Promise.resolve(() => {
-				eventListeners.set(
-					eventName,
-					(eventListeners.get(eventName) ?? []).filter((item) => item !== handler),
-				);
-			});
-		}),
-		closeMock: vi.fn(async () => undefined),
-		outerPositionMock: vi.fn(async () => ({ x: 0, y: 0 })),
-		startDraggingMock: vi.fn(async () => undefined),
-		listenersByEvent: eventListeners,
-	};
+  return {
+    emitMock: vi.fn(async () => undefined),
+    listenMock: vi.fn(
+      (eventName: string, handler: (event: { payload: unknown }) => void) => {
+        const listeners = eventListeners.get(eventName) ?? [];
+        listeners.push(handler);
+        eventListeners.set(eventName, listeners);
+        return Promise.resolve(() => {
+          eventListeners.set(
+            eventName,
+            (eventListeners.get(eventName) ?? []).filter(
+              (item) => item !== handler,
+            ),
+          );
+        });
+      },
+    ),
+    closeMock: vi.fn(async () => undefined),
+    outerPositionMock: vi.fn(async () => ({ x: 0, y: 0 })),
+    startDraggingMock: vi.fn(async () => undefined),
+    listenersByEvent: eventListeners,
+  };
 });
 
 vi.mock("@tauri-apps/api/event", () => ({
-	emit: emitMock,
-	listen: listenMock,
+  emit: emitMock,
+  listen: listenMock,
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
-	getCurrentWindow: () => ({
-		close: closeMock,
-		outerPosition: outerPositionMock,
-		startDragging: startDraggingMock,
-	}),
+  getCurrentWindow: () => ({
+    close: closeMock,
+    outerPosition: outerPositionMock,
+    startDragging: startDraggingMock,
+  }),
 }));
 
 import { mountPetResizeEditorApp } from "./app";
 
 function dispatchTauriEvent(eventName: string, payload: unknown): void {
-	for (const listener of listenersByEvent.get(eventName) ?? []) {
-		listener({ payload });
-	}
+  for (const listener of listenersByEvent.get(eventName) ?? []) {
+    listener({ payload });
+  }
+}
+
+function useCornerHandleMode(): void {
+  window.history.replaceState(
+    null,
+    "",
+    "?view=pet-resize-editor&resizeMode=corner-handles",
+  );
 }
 
 function createInitPayload(): PetResizeEditorInitPayload {
-	return {
-		handoffId: "handoff-1",
-		petScale: 1,
-		maxPetScale: 1.5,
-		visualSnapshot: {
-			mode: "idle",
-			frontAssetSrc: "/idle.webp",
-			backAssetSrc: "/working.webp",
-		},
-		mainWindow: {
-			outerPositionPhysicalPx: { x: 200, y: 300 },
-			outerSizePhysicalPx: { width: 464, height: 584 },
-			outerSizeLogicalPx: { width: 464, height: 584 },
-			scaleFactor: 1,
-		},
-		overlay: {
-			originPhysicalPx: { x: 0, y: 0 },
-			sizePhysicalPx: { width: 1920, height: 1080 },
-			sizeLogicalPx: { width: 1920, height: 1080 },
-			scaleFactor: 1,
-			boundsKind: "work-area",
-		},
-	};
+  return {
+    handoffId: "handoff-1",
+    petScale: 1,
+    maxPetScale: 1.5,
+    visualSnapshot: {
+      mode: "idle",
+      frontAssetSrc: "/idle.webp",
+      backAssetSrc: "/working.webp",
+    },
+    mainWindow: {
+      outerPositionPhysicalPx: { x: 200, y: 300 },
+      outerSizePhysicalPx: { width: 464, height: 584 },
+      outerSizeLogicalPx: { width: 464, height: 584 },
+      scaleFactor: 1,
+    },
+    overlay: {
+      originPhysicalPx: { x: 0, y: 0 },
+      sizePhysicalPx: { width: 1920, height: 1080 },
+      sizeLogicalPx: { width: 1920, height: 1080 },
+      scaleFactor: 1,
+      boundsKind: "work-area",
+    },
+  };
 }
 
 function createTallInitPayload(): PetResizeEditorInitPayload {
-	const payload = createInitPayload();
+  const payload = createInitPayload();
 
-	return {
-		...payload,
-		overlay: {
-			...payload.overlay,
-			sizePhysicalPx: { width: 1920, height: 1300 },
-			sizeLogicalPx: { width: 1920, height: 1300 },
-		},
-	};
+  return {
+    ...payload,
+    overlay: {
+      ...payload.overlay,
+      sizePhysicalPx: { width: 1920, height: 1300 },
+      sizeLogicalPx: { width: 1920, height: 1300 },
+    },
+  };
 }
 
 describe("pet resize editor app", () => {
-	beforeEach(() => {
-		vi.clearAllMocks();
-		listenersByEvent.clear();
-		outerPositionMock.mockResolvedValue({ x: 0, y: 0 });
-		vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
-			callback(0);
-			return 1;
-		});
-	});
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listenersByEvent.clear();
+    window.history.replaceState(null, "", "?view=pet-resize-editor");
+    outerPositionMock.mockResolvedValue({ x: 0, y: 0 });
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      callback(0);
+      return 1;
+    });
+  });
 
-	it("announces boot readiness, renders the idle preview, then announces preview readiness", async () => {
-		const root = document.createElement("div");
-		const payload = createInitPayload();
+  it("announces boot readiness, renders the idle preview, then announces preview readiness", async () => {
+    const root = document.createElement("div");
+    const payload = createInitPayload();
 
-		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, payload);
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, payload);
 
-		expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_READY_EVENT, {
-			phase: "boot",
-			handoffId: undefined,
-		});
-		expect(root.querySelector<HTMLImageElement>(".pet-card__image--front")?.src).toContain("/idle.webp");
-		expect(root.querySelector("[data-resize-scale-label-value]")?.textContent).toBe("53%");
-		expect(root.querySelector("[data-resize-editor-slider]")).toBeNull();
-		expect(root.querySelectorAll("[data-resize-corner]")).toHaveLength(4);
-		expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_READY_EVENT, {
-			phase: "preview",
-			handoffId: "handoff-1",
-		});
-	});
+    expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_READY_EVENT, {
+      phase: "boot",
+      handoffId: undefined,
+    });
+    expect(
+      root.querySelector<HTMLImageElement>(".pet-card__image--front")?.src,
+    ).toContain("/idle.webp");
+    expect(
+      root.querySelector("[data-resize-scale-label-value]")?.textContent,
+    ).toBe("53%");
+    expect(root.querySelector("[data-resize-editor-slider]")).not.toBeNull();
+    const handles = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-resize-corner]"),
+    );
+    expect(handles).toHaveLength(4);
+    expect(handles.every((handle) => handle.hidden)).toBe(true);
+    expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_READY_EVENT, {
+      phase: "preview",
+      handoffId: "handoff-1",
+    });
+  });
 
-	it("emits apply with the draft scale and final bottom-center from a resize handle drag", async () => {
-		const root = document.createElement("div");
+  it("updates the draft scale from the slider and applies the final scale", async () => {
+    const root = document.createElement("div");
 
-		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createTallInitPayload());
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
 
-		const handle = root.querySelector<HTMLElement>('[data-resize-corner="bottom-right"]');
-		if (!handle) {
-			throw new Error("Expected resize handle");
-		}
+    const slider = root.querySelector<HTMLInputElement>(
+      "[data-resize-editor-slider]",
+    );
+    if (!slider) {
+      throw new Error("Expected resize editor slider");
+    }
 
-		handle.dispatchEvent(new MouseEvent("mousedown", {
-			bubbles: true,
-			button: 0,
-			screenX: 100,
-			screenY: 100,
-		}));
-		window.dispatchEvent(new MouseEvent("mousemove", {
-			screenX: 280,
-			screenY: 100,
-		}));
-		window.dispatchEvent(new MouseEvent("mouseup"));
-		root
-			.querySelector<HTMLElement>("[data-resize-editor-action='apply']")
-			?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    slider.value = "100";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    root
+      .querySelector<HTMLElement>("[data-resize-editor-action='apply']")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
-		await vi.waitFor(() => {
-			expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_APPLY_EVENT, {
-				handoffId: "handoff-1",
-				petScale: 1.5,
-				previewBottomCenterPhysicalPx: {
-					x: 512,
-					y: 1032,
-				},
-			});
-		});
-	});
+    expect(
+      root.querySelector("[data-resize-scale-label-value]")?.textContent,
+    ).toBe("100%");
+    await vi.waitFor(() => {
+      expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_APPLY_EVENT, {
+        handoffId: "handoff-1",
+        petScale: 1.5,
+        previewBottomCenterPhysicalPx: {
+          x: 432,
+          y: 812,
+        },
+      });
+    });
+  });
 
-	it("grows when dragging a bottom-left handle down and left", async () => {
-		const root = document.createElement("div");
+  it("emits apply with the draft scale and final bottom-center from a resize handle drag", async () => {
+    const root = document.createElement("div");
 
-		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createTallInitPayload());
+    useCornerHandleMode();
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createTallInitPayload());
 
-		const handle = root.querySelector<HTMLElement>('[data-resize-corner="bottom-left"]');
-		if (!handle) {
-			throw new Error("Expected resize handle");
-		}
+    const handle = root.querySelector<HTMLElement>(
+      '[data-resize-corner="bottom-right"]',
+    );
+    if (!handle) {
+      throw new Error("Expected resize handle");
+    }
 
-		handle.dispatchEvent(new MouseEvent("mousedown", {
-			bubbles: true,
-			button: 0,
-			screenX: 100,
-			screenY: 100,
-		}));
-		window.dispatchEvent(new MouseEvent("mousemove", {
-			screenX: -80,
-			screenY: 280,
-		}));
-		window.dispatchEvent(new MouseEvent("mouseup"));
-		root
-			.querySelector<HTMLElement>("[data-resize-editor-action='apply']")
-			?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    handle.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        button: 0,
+        screenX: 100,
+        screenY: 100,
+      }),
+    );
+    window.dispatchEvent(
+      new MouseEvent("mousemove", {
+        screenX: 280,
+        screenY: 100,
+      }),
+    );
+    window.dispatchEvent(new MouseEvent("mouseup"));
+    root
+      .querySelector<HTMLElement>("[data-resize-editor-action='apply']")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
-		await vi.waitFor(() => {
-			expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_APPLY_EVENT, {
-				handoffId: "handoff-1",
-				petScale: 1.5,
-				previewBottomCenterPhysicalPx: {
-					x: 352,
-					y: 1032,
-				},
-			});
-		});
-	});
+    await vi.waitFor(() => {
+      expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_APPLY_EVENT, {
+        handoffId: "handoff-1",
+        petScale: 1.5,
+        previewBottomCenterPhysicalPx: {
+          x: 512,
+          y: 1032,
+        },
+      });
+    });
+  });
 
-	it("limits bottom-right growth before the toolbar would overflow the overlay bottom edge", async () => {
-		const root = document.createElement("div");
+  it("grows when dragging a bottom-left handle down and left", async () => {
+    const root = document.createElement("div");
 
-		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+    useCornerHandleMode();
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createTallInitPayload());
 
-		root
-			.querySelector<HTMLElement>('[data-resize-corner="bottom-right"]')
-			?.dispatchEvent(new MouseEvent("mousedown", {
-				bubbles: true,
-				button: 0,
-				screenX: 100,
-				screenY: 100,
-			}));
-		window.dispatchEvent(new MouseEvent("mousemove", {
-			screenX: 600,
-			screenY: 600,
-		}));
+    const handle = root.querySelector<HTMLElement>(
+      '[data-resize-corner="bottom-left"]',
+    );
+    if (!handle) {
+      throw new Error("Expected resize handle");
+    }
 
-		const subject = root.querySelector<HTMLElement>("[data-resize-editor-subject]");
-		if (!subject) {
-			throw new Error("Expected resize editor subject");
-		}
+    handle.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        button: 0,
+        screenX: 100,
+        screenY: 100,
+      }),
+    );
+    window.dispatchEvent(
+      new MouseEvent("mousemove", {
+        screenX: -80,
+        screenY: 280,
+      }),
+    );
+    window.dispatchEvent(new MouseEvent("mouseup"));
+    root
+      .querySelector<HTMLElement>("[data-resize-editor-action='apply']")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
-		const subjectTop = Number.parseFloat(subject.style.top);
-		const subjectHeight = Number.parseFloat(
-			subject.style.getPropertyValue("--pet-subject-frame-height"),
-		);
-		const draftScale = subjectHeight / 440;
-		const editingLayout = resolvePetLayoutContract(draftScale, true);
+    await vi.waitFor(() => {
+      expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_APPLY_EVENT, {
+        handoffId: "handoff-1",
+        petScale: 1.5,
+        previewBottomCenterPhysicalPx: {
+          x: 352,
+          y: 1032,
+        },
+      });
+    });
+  });
 
-		expect(subjectTop + subjectHeight + editingLayout.controlAllowance.height).toBeLessThanOrEqual(1080);
-	});
+  it("limits bottom-right growth before the toolbar would overflow the overlay bottom edge", async () => {
+    const root = document.createElement("div");
 
-	it("keeps the resized preview inside the overlay side edges", async () => {
-		const root = document.createElement("div");
+    useCornerHandleMode();
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
 
-		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+    root
+      .querySelector<HTMLElement>('[data-resize-corner="bottom-right"]')
+      ?.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          button: 0,
+          screenX: 100,
+          screenY: 100,
+        }),
+      );
+    window.dispatchEvent(
+      new MouseEvent("mousemove", {
+        screenX: 600,
+        screenY: 600,
+      }),
+    );
 
-		root
-			.querySelector<HTMLElement>('[data-resize-corner="bottom-left"]')
-			?.dispatchEvent(new MouseEvent("mousedown", {
-				bubbles: true,
-				button: 0,
-				screenX: 100,
-				screenY: 100,
-			}));
-		window.dispatchEvent(new MouseEvent("mousemove", {
-			screenX: -600,
-			screenY: 600,
-		}));
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
+    if (!subject) {
+      throw new Error("Expected resize editor subject");
+    }
 
-		const subject = root.querySelector<HTMLElement>("[data-resize-editor-subject]");
-		if (!subject) {
-			throw new Error("Expected resize editor subject");
-		}
+    const subjectTop = Number.parseFloat(subject.style.top);
+    const subjectHeight = Number.parseFloat(
+      subject.style.getPropertyValue("--pet-subject-frame-height"),
+    );
+    const draftScale = subjectHeight / 440;
+    const editingLayout = resolvePetLayoutContract(draftScale, true);
 
-		expect(Number.parseFloat(subject.style.left)).toBeGreaterThanOrEqual(0);
-	});
+    expect(
+      subjectTop + subjectHeight + editingLayout.controlAllowance.height,
+    ).toBeLessThanOrEqual(1080);
+  });
 
-	it("limits bottom-left growth before side clamping would change the corner anchor", async () => {
-		const root = document.createElement("div");
-		const payload = {
-			...createInitPayload(),
-			maxPetScale: 2,
-			overlay: {
-				...createInitPayload().overlay,
-				sizePhysicalPx: { width: 700, height: 1080 },
-				sizeLogicalPx: { width: 700, height: 1080 },
-			},
-		} satisfies PetResizeEditorInitPayload;
+  it("keeps the resized preview inside the overlay side edges", async () => {
+    const root = document.createElement("div");
 
-		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, payload);
+    useCornerHandleMode();
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
 
-		const handle = root.querySelector<HTMLElement>(
-			'[data-resize-corner="bottom-left"]',
-		);
-		if (!handle) {
-			throw new Error("Expected resize handle");
-		}
+    root
+      .querySelector<HTMLElement>('[data-resize-corner="bottom-left"]')
+      ?.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          button: 0,
+          screenX: 100,
+          screenY: 100,
+        }),
+      );
+    window.dispatchEvent(
+      new MouseEvent("mousemove", {
+        screenX: -600,
+        screenY: 600,
+      }),
+    );
 
-		handle.dispatchEvent(
-			new MouseEvent("mousedown", {
-				bubbles: true,
-				button: 0,
-				screenX: 100,
-				screenY: 100,
-			}),
-		);
-		window.dispatchEvent(
-			new MouseEvent("mousemove", {
-				screenX: -600,
-				screenY: 100,
-			}),
-		);
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
+    if (!subject) {
+      throw new Error("Expected resize editor subject");
+    }
 
-		const subject = root.querySelector<HTMLElement>(
-			"[data-resize-editor-subject]",
-		);
-		if (!subject) {
-			throw new Error("Expected resize editor subject");
-		}
+    expect(Number.parseFloat(subject.style.left)).toBeGreaterThanOrEqual(0);
+  });
 
-		expect(Number.parseFloat(subject.style.left)).toBeGreaterThan(0);
-		expect(
-			Number.parseFloat(
-				subject.style.getPropertyValue("--pet-subject-frame-width"),
-			),
-		).toBeLessThan(640);
-	});
+  it("limits bottom-left growth before side clamping would change the corner anchor", async () => {
+    const root = document.createElement("div");
+    const payload = {
+      ...createInitPayload(),
+      maxPetScale: 2,
+      overlay: {
+        ...createInitPayload().overlay,
+        sizePhysicalPx: { width: 700, height: 1080 },
+        sizeLogicalPx: { width: 700, height: 1080 },
+      },
+    } satisfies PetResizeEditorInitPayload;
 
-	it("shifts the preview upward when the toolbar would overflow the overlay", async () => {
-		const root = document.createElement("div");
-		const originalGetBoundingClientRect =
-			HTMLElement.prototype.getBoundingClientRect;
+    useCornerHandleMode();
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, payload);
 
-		HTMLElement.prototype.getBoundingClientRect = function getBoundingClientRectMock(
-			this: HTMLElement,
-		) {
-			if (this === root) {
-				return {
-					x: 0,
-					y: 0,
-					left: 0,
-					top: 0,
-					right: 1920,
-					bottom: 1080,
-					width: 1920,
-					height: 1080,
-					toJSON: () => ({}),
-				} as DOMRect;
-			}
+    const handle = root.querySelector<HTMLElement>(
+      '[data-resize-corner="bottom-left"]',
+    );
+    if (!handle) {
+      throw new Error("Expected resize handle");
+    }
 
-			if (this.classList.contains("pet-resize-actions")) {
-				return {
-					x: 50,
-					y: 1060,
-					left: 50,
-					top: 1060,
-					right: 350,
-					bottom: 1110,
-					width: 300,
-					height: 50,
-					toJSON: () => ({}),
-				} as DOMRect;
-			}
+    handle.dispatchEvent(
+      new MouseEvent("mousedown", {
+        bubbles: true,
+        button: 0,
+        screenX: 100,
+        screenY: 100,
+      }),
+    );
+    window.dispatchEvent(
+      new MouseEvent("mousemove", {
+        screenX: -600,
+        screenY: 100,
+      }),
+    );
 
-			return originalGetBoundingClientRect.call(this);
-		};
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
+    if (!subject) {
+      throw new Error("Expected resize editor subject");
+    }
 
-		try {
-			await mountPetResizeEditorApp(root);
-			dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+    expect(Number.parseFloat(subject.style.left)).toBeGreaterThan(0);
+    expect(
+      Number.parseFloat(
+        subject.style.getPropertyValue("--pet-subject-frame-width"),
+      ),
+    ).toBeLessThan(640);
+  });
 
-			const subject = root.querySelector<HTMLElement>("[data-resize-editor-subject]");
-			if (!subject) {
-				throw new Error("Expected resize editor subject");
-			}
+  it("shifts the preview upward when the toolbar would overflow the overlay", async () => {
+    const root = document.createElement("div");
+    const originalGetBoundingClientRect =
+      HTMLElement.prototype.getBoundingClientRect;
 
-			expect(Number.parseFloat(subject.style.top)).toBe(342);
-		} finally {
-			HTMLElement.prototype.getBoundingClientRect =
-				originalGetBoundingClientRect;
-		}
-	});
+    HTMLElement.prototype.getBoundingClientRect =
+      function getBoundingClientRectMock(this: HTMLElement) {
+        if (this === root) {
+          return {
+            x: 0,
+            y: 0,
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+            width: 1920,
+            height: 1080,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
 
-	it("starts native window dragging from the preview pet body", async () => {
-		const root = document.createElement("div");
+        if (this.classList.contains("pet-resize-actions")) {
+          return {
+            x: 50,
+            y: 1060,
+            left: 50,
+            top: 1060,
+            right: 350,
+            bottom: 1110,
+            width: 300,
+            height: 50,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
 
-		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+        return originalGetBoundingClientRect.call(this);
+      };
 
-		root
-			.querySelector<HTMLElement>(".pet-card")
-			?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    try {
+      useCornerHandleMode();
+      await mountPetResizeEditorApp(root);
+      dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
 
-		await Promise.resolve();
+      const subject = root.querySelector<HTMLElement>(
+        "[data-resize-editor-subject]",
+      );
+      if (!subject) {
+        throw new Error("Expected resize editor subject");
+      }
 
-		expect(startDraggingMock).toHaveBeenCalledTimes(1);
-	});
+      expect(Number.parseFloat(subject.style.top)).toBe(342);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect =
+        originalGetBoundingClientRect;
+    }
+  });
 
-	it("treats Escape as cancel", async () => {
-		const root = document.createElement("div");
+  it("starts native window dragging from the preview pet body", async () => {
+    const root = document.createElement("div");
 
-		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
-		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
 
-		expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_CANCEL_EVENT, {
-			handoffId: "handoff-1",
-		});
-	});
+    root
+      .querySelector<HTMLElement>(".pet-card")
+      ?.dispatchEvent(
+        new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+      );
+
+    await Promise.resolve();
+
+    expect(startDraggingMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats Escape as cancel", async () => {
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+    expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_CANCEL_EVENT, {
+      handoffId: "handoff-1",
+    });
+  });
 });

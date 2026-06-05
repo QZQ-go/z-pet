@@ -3,759 +3,840 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { resolvePetLayoutContract } from "../pet-app/layout";
 import { renderPetSubjectStage } from "../runtime/pet-stage";
 import {
-	MAX_PET_SCALE,
-	MIN_PET_SCALE,
-	clampPetScale,
+  MAX_PET_SCALE,
+  MIN_PET_SCALE,
+  clampPetScale,
 } from "../state/pet-preferences";
 import {
-	PET_RESIZE_EDITOR_APPLY_EVENT,
-	PET_RESIZE_EDITOR_CANCEL_EVENT,
-	PET_RESIZE_EDITOR_CLOSED_EVENT,
-	PET_RESIZE_EDITOR_INIT_EVENT,
-	PET_RESIZE_EDITOR_READY_EVENT,
-	type PetResizeEditorApplyPayload,
-	type PetResizeEditorInitPayload,
-	type PetResizeEditorReadyPayload,
+  PET_RESIZE_EDITOR_APPLY_EVENT,
+  PET_RESIZE_EDITOR_CANCEL_EVENT,
+  PET_RESIZE_EDITOR_CLOSED_EVENT,
+  PET_RESIZE_EDITOR_INIT_EVENT,
+  PET_RESIZE_EDITOR_READY_EVENT,
+  type PetResizeEditorApplyPayload,
+  type PetResizeEditorInitPayload,
+  type PetResizeEditorReadyPayload,
 } from "./events";
 
 type ResizeCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+type ResizeEditorInteractionMode = "slider" | "corner-handles";
 
 type LogicalPoint = { x: number; y: number };
 
+const DEFAULT_RESIZE_EDITOR_INTERACTION_MODE: ResizeEditorInteractionMode =
+  "slider";
+
 const resizeCorners: ResizeCorner[] = [
-	"top-left",
-	"top-right",
-	"bottom-left",
-	"bottom-right",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
 ];
 
 function formatScaleLabel(scale: number, maxScale: number): string {
-	const effectiveMaxScale = Math.min(
-		MAX_PET_SCALE,
-		Math.max(MIN_PET_SCALE, maxScale),
-	);
-	const labelRange = effectiveMaxScale - MIN_PET_SCALE;
+  const effectiveMaxScale = Math.min(
+    MAX_PET_SCALE,
+    Math.max(MIN_PET_SCALE, maxScale),
+  );
+  const labelRange = effectiveMaxScale - MIN_PET_SCALE;
 
-	if (labelRange <= 0) {
-		return "100%";
-	}
+  if (labelRange <= 0) {
+    return "100%";
+  }
 
-	const normalizedScale = (scale - MIN_PET_SCALE) / labelRange;
-	const clampedPercentage = Math.max(0, Math.min(1, normalizedScale));
-	return `${Math.round(5 + clampedPercentage * 95)}%`;
+  const normalizedScale = (scale - MIN_PET_SCALE) / labelRange;
+  const clampedPercentage = Math.max(0, Math.min(1, normalizedScale));
+  return `${Math.round(5 + clampedPercentage * 95)}%`;
 }
 
 function parseScaleLabel(text: string): number | null {
-	const normalized = text.replace("%", "").trim();
+  const normalized = text.replace("%", "").trim();
 
-	if (!/^\d{1,3}$/.test(normalized)) {
-		return null;
-	}
+  if (!/^\d{1,3}$/.test(normalized)) {
+    return null;
+  }
 
-	const percentage = Number(normalized);
-	return Number.isFinite(percentage) ? percentage : null;
+  const percentage = Number(normalized);
+  return Number.isFinite(percentage) ? percentage : null;
 }
 
-function resolveScaleFromPercentage(percentage: number, maxScale: number): number {
-	const effectiveMaxScale = Math.min(
-		MAX_PET_SCALE,
-		Math.max(MIN_PET_SCALE, maxScale),
-	);
-	const clampedPercentage = Math.max(5, Math.min(100, percentage));
-	const normalizedScale = (clampedPercentage - 5) / 95;
+function resolveScaleFromPercentage(
+  percentage: number,
+  maxScale: number,
+): number {
+  const effectiveMaxScale = Math.min(
+    MAX_PET_SCALE,
+    Math.max(MIN_PET_SCALE, maxScale),
+  );
+  const clampedPercentage = Math.max(5, Math.min(100, percentage));
+  const normalizedScale = (clampedPercentage - 5) / 95;
 
-	return clampPetScale(
-		MIN_PET_SCALE + normalizedScale * (effectiveMaxScale - MIN_PET_SCALE),
-		{ max: effectiveMaxScale },
-	);
+  return clampPetScale(
+    MIN_PET_SCALE + normalizedScale * (effectiveMaxScale - MIN_PET_SCALE),
+    { max: effectiveMaxScale },
+  );
 }
 
 function resolvePercentageFromScale(scale: number, maxScale: number): number {
-	const effectiveMaxScale = Math.min(
-		MAX_PET_SCALE,
-		Math.max(MIN_PET_SCALE, maxScale),
-	);
-	const labelRange = effectiveMaxScale - MIN_PET_SCALE;
+  const effectiveMaxScale = Math.min(
+    MAX_PET_SCALE,
+    Math.max(MIN_PET_SCALE, maxScale),
+  );
+  const labelRange = effectiveMaxScale - MIN_PET_SCALE;
 
-	if (labelRange <= 0) {
-		return 100;
-	}
+  if (labelRange <= 0) {
+    return 100;
+  }
 
-	const normalizedScale = (scale - MIN_PET_SCALE) / labelRange;
-	return Math.round(5 + Math.max(0, Math.min(1, normalizedScale)) * 95);
+  const normalizedScale = (scale - MIN_PET_SCALE) / labelRange;
+  return Math.round(5 + Math.max(0, Math.min(1, normalizedScale)) * 95);
 }
 
 function closeEditorWindow(): void {
-	try {
-		void getCurrentWindow().close();
-	} catch {
-		window.close();
-	}
+  try {
+    void getCurrentWindow().close();
+  } catch {
+    window.close();
+  }
+}
+
+function resolveResizeEditorInteractionMode(): ResizeEditorInteractionMode {
+  try {
+    const mode = new URLSearchParams(window.location.search).get("resizeMode");
+    return mode === "corner-handles"
+      ? "corner-handles"
+      : DEFAULT_RESIZE_EDITOR_INTERACTION_MODE;
+  } catch {
+    return DEFAULT_RESIZE_EDITOR_INTERACTION_MODE;
+  }
 }
 
 function resolveManualResizeScaleFromScreenDelta(
-	corner: ResizeCorner,
-	dragStart: {
-		startScreenX: number;
-		startScreenY: number;
-		startScale: number;
-		startSubjectFrameSize: { width: number; height: number };
-	},
-	pointerPosition: { x: number; y: number },
-	maxScale: number,
+  corner: ResizeCorner,
+  dragStart: {
+    startScreenX: number;
+    startScreenY: number;
+    startScale: number;
+    startSubjectFrameSize: { width: number; height: number };
+  },
+  pointerPosition: { x: number; y: number },
+  maxScale: number,
 ): number {
-	const horizontalSign = corner.endsWith("left") ? -1 : 1;
-	const verticalSign = corner.startsWith("top") ? -1 : 1;
-	const pointerDelta = {
-		x: (pointerPosition.x - dragStart.startScreenX) * horizontalSign,
-		y: (pointerPosition.y - dragStart.startScreenY) * verticalSign,
-	};
-	const scaleDeltaFromWidth =
-		pointerDelta.x / dragStart.startSubjectFrameSize.width;
-	const scaleDeltaFromHeight =
-		pointerDelta.y / dragStart.startSubjectFrameSize.height;
-	const combinedScaleDelta =
-		Math.abs(scaleDeltaFromWidth) >= Math.abs(scaleDeltaFromHeight)
-			? scaleDeltaFromWidth
-			: scaleDeltaFromHeight;
+  const horizontalSign = corner.endsWith("left") ? -1 : 1;
+  const verticalSign = corner.startsWith("top") ? -1 : 1;
+  const pointerDelta = {
+    x: (pointerPosition.x - dragStart.startScreenX) * horizontalSign,
+    y: (pointerPosition.y - dragStart.startScreenY) * verticalSign,
+  };
+  const scaleDeltaFromWidth =
+    pointerDelta.x / dragStart.startSubjectFrameSize.width;
+  const scaleDeltaFromHeight =
+    pointerDelta.y / dragStart.startSubjectFrameSize.height;
+  const combinedScaleDelta =
+    Math.abs(scaleDeltaFromWidth) >= Math.abs(scaleDeltaFromHeight)
+      ? scaleDeltaFromWidth
+      : scaleDeltaFromHeight;
 
-	return clampPetScale(dragStart.startScale + combinedScaleDelta, {
-		max: Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale)),
-	});
+  return clampPetScale(dragStart.startScale + combinedScaleDelta, {
+    max: Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale)),
+  });
 }
 
 function clamp(value: number, min: number, max: number): number {
-	if (max < min) {
-		return min;
-	}
+  if (max < min) {
+    return min;
+  }
 
-	return Math.min(max, Math.max(min, value));
+  return Math.min(max, Math.max(min, value));
 }
 
 function resolveSubjectPositionFromAnchor({
-	anchor,
-	corner,
-	scale,
+  anchor,
+  corner,
+  scale,
 }: {
-	anchor: LogicalPoint;
-	corner: ResizeCorner;
-	scale: number;
+  anchor: LogicalPoint;
+  corner: ResizeCorner;
+  scale: number;
 }): LogicalPoint {
-	const layout = resolvePetLayoutContract(scale, false);
+  const layout = resolvePetLayoutContract(scale, false);
 
-	return {
-		x: anchor.x - (corner.endsWith("left") ? layout.subjectFrameSize.width : 0),
-		y: anchor.y - (corner.startsWith("top") ? layout.subjectFrameSize.height : 0),
-	};
+  return {
+    x: anchor.x - (corner.endsWith("left") ? layout.subjectFrameSize.width : 0),
+    y:
+      anchor.y -
+      (corner.startsWith("top") ? layout.subjectFrameSize.height : 0),
+  };
 }
 
 function canFitAnchoredSubjectScale({
-	anchor,
-	corner,
-	payload,
-	scale,
+  anchor,
+  corner,
+  payload,
+  scale,
 }: {
-	anchor: LogicalPoint;
-	corner: ResizeCorner;
-	payload: PetResizeEditorInitPayload;
-	scale: number;
+  anchor: LogicalPoint;
+  corner: ResizeCorner;
+  payload: PetResizeEditorInitPayload;
+  scale: number;
 }): boolean {
-	const layout = resolvePetLayoutContract(scale, false);
-	const editingLayout = resolvePetLayoutContract(scale, true);
-	const position = resolveSubjectPositionFromAnchor({ anchor, corner, scale });
-	const subjectRight = position.x + layout.subjectFrameSize.width;
-	const subjectBottom = position.y + layout.subjectFrameSize.height;
-	const controlBottom = subjectBottom + editingLayout.controlAllowance.height;
+  const layout = resolvePetLayoutContract(scale, false);
+  const editingLayout = resolvePetLayoutContract(scale, true);
+  const position = resolveSubjectPositionFromAnchor({ anchor, corner, scale });
+  const subjectRight = position.x + layout.subjectFrameSize.width;
+  const subjectBottom = position.y + layout.subjectFrameSize.height;
+  const controlBottom = subjectBottom + editingLayout.controlAllowance.height;
 
-	return (
-		position.x >= 0 &&
-		position.y >= 0 &&
-		subjectRight <= payload.overlay.sizeLogicalPx.width &&
-		controlBottom <= payload.overlay.sizeLogicalPx.height
-	);
+  return (
+    position.x >= 0 &&
+    position.y >= 0 &&
+    subjectRight <= payload.overlay.sizeLogicalPx.width &&
+    controlBottom <= payload.overlay.sizeLogicalPx.height
+  );
 }
 
 function resolveMaxAnchoredSubjectScale({
-	anchor,
-	corner,
-	payload,
-	maxScale,
+  anchor,
+  corner,
+  payload,
+  maxScale,
 }: {
-	anchor: LogicalPoint;
-	corner: ResizeCorner;
-	payload: PetResizeEditorInitPayload;
-	maxScale: number;
+  anchor: LogicalPoint;
+  corner: ResizeCorner;
+  payload: PetResizeEditorInitPayload;
+  maxScale: number;
 }): number {
-	const effectiveMaxScale = Math.min(
-		MAX_PET_SCALE,
-		Math.max(MIN_PET_SCALE, maxScale),
-	);
+  const effectiveMaxScale = Math.min(
+    MAX_PET_SCALE,
+    Math.max(MIN_PET_SCALE, maxScale),
+  );
 
-	if (
-		canFitAnchoredSubjectScale({
-			anchor,
-			corner,
-			payload,
-			scale: effectiveMaxScale,
-		})
-	) {
-		return effectiveMaxScale;
-	}
+  if (
+    canFitAnchoredSubjectScale({
+      anchor,
+      corner,
+      payload,
+      scale: effectiveMaxScale,
+    })
+  ) {
+    return effectiveMaxScale;
+  }
 
-	let low = MIN_PET_SCALE;
-	let high = effectiveMaxScale;
+  let low = MIN_PET_SCALE;
+  let high = effectiveMaxScale;
 
-	for (let iteration = 0; iteration < 24; iteration += 1) {
-		const candidate = (low + high) / 2;
+  for (let iteration = 0; iteration < 24; iteration += 1) {
+    const candidate = (low + high) / 2;
 
-		if (
-			canFitAnchoredSubjectScale({
-				anchor,
-				corner,
-				payload,
-				scale: candidate,
-			})
-		) {
-			low = candidate;
-			continue;
-		}
+    if (
+      canFitAnchoredSubjectScale({
+        anchor,
+        corner,
+        payload,
+        scale: candidate,
+      })
+    ) {
+      low = candidate;
+      continue;
+    }
 
-		high = candidate;
-	}
+    high = candidate;
+  }
 
-	return clampPetScale(low, { max: effectiveMaxScale });
+  return clampPetScale(low, { max: effectiveMaxScale });
 }
 
-export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> {
-	let activePayload: PetResizeEditorInitPayload | null = null;
-	let draftScale = 1;
-	let hasSentTerminalEvent = false;
-	let isScaleInputEditing = false;
-	let activeResizeSession: {
-		corner: ResizeCorner;
-		startScreenX: number;
-		startScreenY: number;
-		startScale: number;
-		startSubjectFrameSize: { width: number; height: number };
-		anchor: LogicalPoint;
-	} | null = null;
+export async function mountPetResizeEditorApp(
+  root: HTMLElement,
+): Promise<void> {
+  let activePayload: PetResizeEditorInitPayload | null = null;
+  let draftScale = 1;
+  let hasSentTerminalEvent = false;
+  let isScaleInputEditing = false;
+  const interactionMode = resolveResizeEditorInteractionMode();
+  let activeResizeSession: {
+    corner: ResizeCorner;
+    startScreenX: number;
+    startScreenY: number;
+    startScale: number;
+    startSubjectFrameSize: { width: number; height: number };
+    anchor: LogicalPoint;
+  } | null = null;
 
-	function resolveInitialBottomCenterAnchor(
-		payload: PetResizeEditorInitPayload,
-	): LogicalPoint {
-		const initialMainLeft =
-			(payload.mainWindow.outerPositionPhysicalPx.x -
-				payload.overlay.originPhysicalPx.x) /
-			payload.overlay.scaleFactor;
-		const initialMainTop =
-			(payload.mainWindow.outerPositionPhysicalPx.y -
-				payload.overlay.originPhysicalPx.y) /
-			payload.overlay.scaleFactor;
-		const initialLayout = resolvePetLayoutContract(payload.petScale, false);
-		const initialAnchor = {
-			x:
-				initialMainLeft +
-				initialLayout.subjectFrameOffset.x +
-				initialLayout.subjectFrameSize.width / 2,
-			y:
-				initialMainTop +
-				initialLayout.subjectFrameOffset.y +
-				initialLayout.subjectFrameSize.height,
-		};
+  function resolveInitialBottomCenterAnchor(
+    payload: PetResizeEditorInitPayload,
+  ): LogicalPoint {
+    const initialMainLeft =
+      (payload.mainWindow.outerPositionPhysicalPx.x -
+        payload.overlay.originPhysicalPx.x) /
+      payload.overlay.scaleFactor;
+    const initialMainTop =
+      (payload.mainWindow.outerPositionPhysicalPx.y -
+        payload.overlay.originPhysicalPx.y) /
+      payload.overlay.scaleFactor;
+    const initialLayout = resolvePetLayoutContract(payload.petScale, false);
+    const initialAnchor = {
+      x:
+        initialMainLeft +
+        initialLayout.subjectFrameOffset.x +
+        initialLayout.subjectFrameSize.width / 2,
+      y:
+        initialMainTop +
+        initialLayout.subjectFrameOffset.y +
+        initialLayout.subjectFrameSize.height,
+    };
 
-		return initialAnchor;
-	}
+    return initialAnchor;
+  }
 
-	function resolveSubjectAnchorPoint(
-		subjectPosition: LogicalPoint,
-		scale: number,
-		corner: ResizeCorner,
-	): LogicalPoint {
-		const layout = resolvePetLayoutContract(scale, false);
-		const oppositeCorner = {
-			"top-left": "bottom-right",
-			"top-right": "bottom-left",
-			"bottom-left": "top-right",
-			"bottom-right": "top-left",
-		}[corner] as ResizeCorner;
+  function resolveSubjectAnchorPoint(
+    subjectPosition: LogicalPoint,
+    scale: number,
+    corner: ResizeCorner,
+  ): LogicalPoint {
+    const layout = resolvePetLayoutContract(scale, false);
+    const oppositeCorner = {
+      "top-left": "bottom-right",
+      "top-right": "bottom-left",
+      "bottom-left": "top-right",
+      "bottom-right": "top-left",
+    }[corner] as ResizeCorner;
 
-		return {
-			x:
-				subjectPosition.x +
-				(oppositeCorner.endsWith("left") ? 0 : layout.subjectFrameSize.width),
-			y:
-				subjectPosition.y +
-				(oppositeCorner.startsWith("top") ? 0 : layout.subjectFrameSize.height),
-		};
-	}
+    return {
+      x:
+        subjectPosition.x +
+        (oppositeCorner.endsWith("left") ? 0 : layout.subjectFrameSize.width),
+      y:
+        subjectPosition.y +
+        (oppositeCorner.startsWith("top") ? 0 : layout.subjectFrameSize.height),
+    };
+  }
 
-	function syncSubjectPosition(
-		subject: HTMLElement,
-		payload: PetResizeEditorInitPayload,
-		anchor: LogicalPoint | null = null,
-	): void {
-		const initialAnchor = anchor ?? resolveInitialBottomCenterAnchor(payload);
-		const draftLayout = resolvePetLayoutContract(draftScale, false);
-		const draftEditingLayout = resolvePetLayoutContract(draftScale, true);
-		const nextPosition =
-			activeResizeSession && anchor
-				? resolveSubjectPositionFromAnchor({
-						anchor: initialAnchor,
-						corner: activeResizeSession.corner,
-						scale: draftScale,
-					})
-				: {
-						x: initialAnchor.x - draftLayout.subjectFrameSize.width / 2,
-						y: initialAnchor.y - draftLayout.subjectFrameSize.height,
-					};
-		const maxLeft =
-			payload.overlay.sizeLogicalPx.width - draftLayout.subjectFrameSize.width;
-		const maxTop =
-			payload.overlay.sizeLogicalPx.height -
-			draftLayout.subjectFrameSize.height -
-			draftEditingLayout.controlAllowance.height;
+  function syncSubjectPosition(
+    subject: HTMLElement,
+    payload: PetResizeEditorInitPayload,
+    anchor: LogicalPoint | null = null,
+  ): void {
+    const initialAnchor = anchor ?? resolveInitialBottomCenterAnchor(payload);
+    const draftLayout = resolvePetLayoutContract(draftScale, false);
+    const draftEditingLayout = resolvePetLayoutContract(draftScale, true);
+    const nextPosition =
+      activeResizeSession && anchor
+        ? resolveSubjectPositionFromAnchor({
+            anchor: initialAnchor,
+            corner: activeResizeSession.corner,
+            scale: draftScale,
+          })
+        : {
+            x: initialAnchor.x - draftLayout.subjectFrameSize.width / 2,
+            y: initialAnchor.y - draftLayout.subjectFrameSize.height,
+          };
+    const maxLeft =
+      payload.overlay.sizeLogicalPx.width - draftLayout.subjectFrameSize.width;
+    const maxTop =
+      payload.overlay.sizeLogicalPx.height -
+      draftLayout.subjectFrameSize.height -
+      draftEditingLayout.controlAllowance.height;
 
-		subject.style.left = `${Math.round(clamp(nextPosition.x, 0, maxLeft))}px`;
-		subject.style.top = `${Math.round(clamp(nextPosition.y, 0, maxTop))}px`;
-		if (!activeResizeSession) {
-			clampSubjectDecorationsIntoOverlay(subject, payload);
-		}
-	}
+    subject.style.left = `${Math.round(clamp(nextPosition.x, 0, maxLeft))}px`;
+    subject.style.top = `${Math.round(clamp(nextPosition.y, 0, maxTop))}px`;
+    if (!activeResizeSession) {
+      clampSubjectDecorationsIntoOverlay(subject, payload);
+    }
+  }
 
-	function clampSubjectDecorationsIntoOverlay(
-		subject: HTMLElement,
-		payload: PetResizeEditorInitPayload,
-	): void {
-		const actions = subject.querySelector<HTMLElement>(".pet-resize-actions");
+  function clampSubjectDecorationsIntoOverlay(
+    subject: HTMLElement,
+    payload: PetResizeEditorInitPayload,
+  ): void {
+    const actions = subject.querySelector<HTMLElement>(".pet-resize-actions");
 
-		if (!actions) {
-			return;
-		}
+    if (!actions) {
+      return;
+    }
 
-		const rootRect = root.getBoundingClientRect();
-		const actionsRect = actions.getBoundingClientRect();
-		const fallbackRootBottom =
-			rootRect.height > 0 ? rootRect.bottom : payload.overlay.sizeLogicalPx.height;
-		const fallbackRootLeft = rootRect.width > 0 ? rootRect.left : 0;
-		const fallbackRootRight =
-			rootRect.width > 0 ? rootRect.right : payload.overlay.sizeLogicalPx.width;
-		const overflowBottom = actionsRect.bottom - fallbackRootBottom;
-		const overflowLeft = fallbackRootLeft - actionsRect.left;
-		const overflowRight = actionsRect.right - fallbackRootRight;
+    const rootRect = root.getBoundingClientRect();
+    const actionsRect = actions.getBoundingClientRect();
+    const fallbackRootBottom =
+      rootRect.height > 0
+        ? rootRect.bottom
+        : payload.overlay.sizeLogicalPx.height;
+    const fallbackRootLeft = rootRect.width > 0 ? rootRect.left : 0;
+    const fallbackRootRight =
+      rootRect.width > 0 ? rootRect.right : payload.overlay.sizeLogicalPx.width;
+    const overflowBottom = actionsRect.bottom - fallbackRootBottom;
+    const overflowLeft = fallbackRootLeft - actionsRect.left;
+    const overflowRight = actionsRect.right - fallbackRootRight;
 
-		if (overflowBottom > 0) {
-			const currentTop = Number.parseFloat(subject.style.top || "0") || 0;
-			subject.style.top = `${Math.max(0, Math.round(currentTop - overflowBottom))}px`;
-		}
+    if (overflowBottom > 0) {
+      const currentTop = Number.parseFloat(subject.style.top || "0") || 0;
+      subject.style.top = `${Math.max(0, Math.round(currentTop - overflowBottom))}px`;
+    }
 
-		if (overflowLeft > 0) {
-			const currentLeft = Number.parseFloat(subject.style.left || "0") || 0;
-			subject.style.left = `${Math.round(currentLeft + overflowLeft)}px`;
-		} else if (overflowRight > 0) {
-			const currentLeft = Number.parseFloat(subject.style.left || "0") || 0;
-			subject.style.left = `${Math.max(0, Math.round(currentLeft - overflowRight))}px`;
-		}
-	}
+    if (overflowLeft > 0) {
+      const currentLeft = Number.parseFloat(subject.style.left || "0") || 0;
+      subject.style.left = `${Math.round(currentLeft + overflowLeft)}px`;
+    } else if (overflowRight > 0) {
+      const currentLeft = Number.parseFloat(subject.style.left || "0") || 0;
+      subject.style.left = `${Math.max(0, Math.round(currentLeft - overflowRight))}px`;
+    }
+  }
 
-	function readSubjectPosition(subject: HTMLElement): LogicalPoint {
-		return {
-			x: Number.parseFloat(subject.style.left || "0") || 0,
-			y: Number.parseFloat(subject.style.top || "0") || 0,
-		};
-	}
+  function readSubjectPosition(subject: HTMLElement): LogicalPoint {
+    return {
+      x: Number.parseFloat(subject.style.left || "0") || 0,
+      y: Number.parseFloat(subject.style.top || "0") || 0,
+    };
+  }
 
-	async function resolveCurrentOverlayOriginPhysicalPx(): Promise<LogicalPoint | null> {
-		if (!activePayload) {
-			return null;
-		}
+  async function resolveCurrentOverlayOriginPhysicalPx(): Promise<LogicalPoint | null> {
+    if (!activePayload) {
+      return null;
+    }
 
-		try {
-			const currentPosition = await getCurrentWindow().outerPosition();
-			return {
-				x: Math.round(currentPosition.x),
-				y: Math.round(currentPosition.y),
-			};
-		} catch {
-			return activePayload.overlay.originPhysicalPx;
-		}
-	}
+    try {
+      const currentPosition = await getCurrentWindow().outerPosition();
+      return {
+        x: Math.round(currentPosition.x),
+        y: Math.round(currentPosition.y),
+      };
+    } catch {
+      return activePayload.overlay.originPhysicalPx;
+    }
+  }
 
-	async function resolvePreviewBottomCenterPhysicalPx(): Promise<LogicalPoint | null> {
-		if (!activePayload) {
-			return null;
-		}
+  async function resolvePreviewBottomCenterPhysicalPx(): Promise<LogicalPoint | null> {
+    if (!activePayload) {
+      return null;
+    }
 
-		const subject = root.querySelector<HTMLElement>(
-			"[data-resize-editor-subject]",
-		);
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
 
-		if (!subject) {
-			return null;
-		}
+    if (!subject) {
+      return null;
+    }
 
-		const position = readSubjectPosition(subject);
-		const layout = resolvePetLayoutContract(draftScale, false);
-		const overlayOriginPhysicalPx = await resolveCurrentOverlayOriginPhysicalPx();
+    const position = readSubjectPosition(subject);
+    const layout = resolvePetLayoutContract(draftScale, false);
+    const overlayOriginPhysicalPx =
+      await resolveCurrentOverlayOriginPhysicalPx();
 
-		if (!overlayOriginPhysicalPx) {
-			return null;
-		}
+    if (!overlayOriginPhysicalPx) {
+      return null;
+    }
 
-		return {
-			x: Math.round(
-				overlayOriginPhysicalPx.x +
-					(position.x + layout.subjectFrameSize.width / 2) *
-						activePayload.overlay.scaleFactor,
-			),
-			y: Math.round(
-				overlayOriginPhysicalPx.y +
-					(position.y + layout.subjectFrameSize.height) *
-						activePayload.overlay.scaleFactor,
-			),
-		};
-	}
+    return {
+      x: Math.round(
+        overlayOriginPhysicalPx.x +
+          (position.x + layout.subjectFrameSize.width / 2) *
+            activePayload.overlay.scaleFactor,
+      ),
+      y: Math.round(
+        overlayOriginPhysicalPx.y +
+          (position.y + layout.subjectFrameSize.height) *
+            activePayload.overlay.scaleFactor,
+      ),
+    };
+  }
 
-	function syncScaleUi(): void {
-		if (!activePayload) {
-			return;
-		}
+  function syncScaleUi(): void {
+    if (!activePayload) {
+      return;
+    }
 
-		const subject = root.querySelector<HTMLElement>(
-			"[data-resize-editor-subject]",
-		);
-		const stage = root.querySelector<HTMLElement>("[data-embedded-pet-stage]");
-		const scaleLabel = root.querySelector<HTMLElement>(
-			"[data-resize-scale-label-value]",
-		);
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
+    const stage = root.querySelector<HTMLElement>("[data-embedded-pet-stage]");
+    const scaleLabel = root.querySelector<HTMLElement>(
+      "[data-resize-scale-label-value]",
+    );
+    const slider = root.querySelector<HTMLInputElement>(
+      "[data-resize-editor-slider]",
+    );
 
-		if (!subject || !stage || !scaleLabel) {
-			return;
-		}
+    if (!subject || !stage || !scaleLabel) {
+      return;
+    }
 
-		const layout = resolvePetLayoutContract(draftScale, false);
-		stage.style.setProperty("--pet-scale", String(draftScale));
-		stage.style.setProperty(
-			"--pet-subject-frame-width",
-			`${layout.subjectFrameSize.width}px`,
-		);
-		stage.style.setProperty(
-			"--pet-subject-frame-height",
-			`${layout.subjectFrameSize.height}px`,
-		);
-		subject.style.setProperty("--pet-scale", String(draftScale));
-		subject.style.setProperty(
-			"--pet-subject-frame-width",
-			`${layout.subjectFrameSize.width}px`,
-		);
-		subject.style.setProperty(
-			"--pet-subject-frame-height",
-			`${layout.subjectFrameSize.height}px`,
-		);
-		if (!isScaleInputEditing) {
-			scaleLabel.textContent = formatScaleLabel(
-				draftScale,
-				activePayload.maxPetScale,
-			);
-		}
-		syncSubjectPosition(
-			subject,
-			activePayload,
-			activeResizeSession?.anchor ?? null,
-		);
-	}
+    const layout = resolvePetLayoutContract(draftScale, false);
+    stage.style.setProperty("--pet-scale", String(draftScale));
+    stage.style.setProperty(
+      "--pet-subject-frame-width",
+      `${layout.subjectFrameSize.width}px`,
+    );
+    stage.style.setProperty(
+      "--pet-subject-frame-height",
+      `${layout.subjectFrameSize.height}px`,
+    );
+    subject.style.setProperty("--pet-scale", String(draftScale));
+    subject.style.setProperty(
+      "--pet-subject-frame-width",
+      `${layout.subjectFrameSize.width}px`,
+    );
+    subject.style.setProperty(
+      "--pet-subject-frame-height",
+      `${layout.subjectFrameSize.height}px`,
+    );
+    if (!isScaleInputEditing) {
+      scaleLabel.textContent = formatScaleLabel(
+        draftScale,
+        activePayload.maxPetScale,
+      );
+    }
+    if (slider) {
+      slider.value = String(
+        resolvePercentageFromScale(draftScale, activePayload.maxPetScale),
+      );
+    }
+    syncSubjectPosition(
+      subject,
+      activePayload,
+      activeResizeSession?.anchor ?? null,
+    );
+  }
 
-	function emitReady(
-		phase: PetResizeEditorReadyPayload["phase"],
-		handoffId?: string,
-	): void {
-		void emit(PET_RESIZE_EDITOR_READY_EVENT, { handoffId, phase });
-	}
+  function emitReady(
+    phase: PetResizeEditorReadyPayload["phase"],
+    handoffId?: string,
+  ): void {
+    void emit(PET_RESIZE_EDITOR_READY_EVENT, { handoffId, phase });
+  }
 
-	function cancelEditor(): void {
-		if (hasSentTerminalEvent) {
-			return;
-		}
-		hasSentTerminalEvent = true;
-		void emit(PET_RESIZE_EDITOR_CANCEL_EVENT, {
-			handoffId: activePayload?.handoffId,
-		}).finally(closeEditorWindow);
-	}
+  function cancelEditor(): void {
+    if (hasSentTerminalEvent) {
+      return;
+    }
+    hasSentTerminalEvent = true;
+    void emit(PET_RESIZE_EDITOR_CANCEL_EVENT, {
+      handoffId: activePayload?.handoffId,
+    }).finally(closeEditorWindow);
+  }
 
-	function setScaleInputEditing(isEditing: boolean): void {
-		isScaleInputEditing = isEditing;
-		const scaleLabel = root.querySelector<HTMLElement>("[data-resize-scale-label]");
-		const scaleLabelValue = root.querySelector<HTMLElement>(
-			"[data-resize-scale-label-value]",
-		);
+  function setScaleInputEditing(isEditing: boolean): void {
+    isScaleInputEditing = isEditing;
+    const scaleLabel = root.querySelector<HTMLElement>(
+      "[data-resize-scale-label]",
+    );
+    const scaleLabelValue = root.querySelector<HTMLElement>(
+      "[data-resize-scale-label-value]",
+    );
 
-		if (!scaleLabel || !scaleLabelValue) {
-			return;
-		}
+    if (!scaleLabel || !scaleLabelValue) {
+      return;
+    }
 
-		if (isEditing) {
-			scaleLabel.setAttribute("data-editing", "true");
-			scaleLabelValue.setAttribute("contenteditable", "true");
-			return;
-		}
+    if (isEditing) {
+      scaleLabel.setAttribute("data-editing", "true");
+      scaleLabelValue.setAttribute("contenteditable", "true");
+      return;
+    }
 
-		scaleLabel.removeAttribute("data-editing");
-		scaleLabelValue.setAttribute("contenteditable", "false");
-	}
+    scaleLabel.removeAttribute("data-editing");
+    scaleLabelValue.setAttribute("contenteditable", "false");
+  }
 
-	function startScaleInputEditing(event: MouseEvent): void {
-		if (!activePayload) {
-			return;
-		}
+  function startScaleInputEditing(event: MouseEvent): void {
+    if (!activePayload) {
+      return;
+    }
 
-		const scaleLabelValue = root.querySelector<HTMLElement>(
-			"[data-resize-scale-label-value]",
-		);
+    const scaleLabelValue = root.querySelector<HTMLElement>(
+      "[data-resize-scale-label-value]",
+    );
 
-		if (!scaleLabelValue) {
-			return;
-		}
+    if (!scaleLabelValue) {
+      return;
+    }
 
-		event.preventDefault();
-		event.stopPropagation();
-		scaleLabelValue.textContent = String(
-			resolvePercentageFromScale(draftScale, activePayload.maxPetScale),
-		);
-		setScaleInputEditing(true);
-		scaleLabelValue.focus();
+    event.preventDefault();
+    event.stopPropagation();
+    scaleLabelValue.textContent = String(
+      resolvePercentageFromScale(draftScale, activePayload.maxPetScale),
+    );
+    setScaleInputEditing(true);
+    scaleLabelValue.focus();
 
-		const selection = scaleLabelValue.ownerDocument.getSelection();
-		const range = scaleLabelValue.ownerDocument.createRange();
-		range.selectNodeContents(scaleLabelValue);
-		selection?.removeAllRanges();
-		selection?.addRange(range);
-	}
+    const selection = scaleLabelValue.ownerDocument.getSelection();
+    const range = scaleLabelValue.ownerDocument.createRange();
+    range.selectNodeContents(scaleLabelValue);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  }
 
-	function finishScaleInputEditing(options: { commit: boolean }): void {
-		if (!isScaleInputEditing || !activePayload) {
-			return;
-		}
+  function finishScaleInputEditing(options: { commit: boolean }): void {
+    if (!isScaleInputEditing || !activePayload) {
+      return;
+    }
 
-		const scaleLabelValue = root.querySelector<HTMLElement>(
-			"[data-resize-scale-label-value]",
-		);
-		if (options.commit && scaleLabelValue) {
-			const percentage = parseScaleLabel(scaleLabelValue.textContent ?? "");
-			if (percentage !== null) {
-				draftScale = resolveScaleFromPercentage(
-					percentage,
-					activePayload.maxPetScale,
-				);
-			}
-		}
+    const scaleLabelValue = root.querySelector<HTMLElement>(
+      "[data-resize-scale-label-value]",
+    );
+    if (options.commit && scaleLabelValue) {
+      const percentage = parseScaleLabel(scaleLabelValue.textContent ?? "");
+      if (percentage !== null) {
+        draftScale = resolveScaleFromPercentage(
+          percentage,
+          activePayload.maxPetScale,
+        );
+      }
+    }
 
-		setScaleInputEditing(false);
-		syncScaleUi();
-	}
+    setScaleInputEditing(false);
+    syncScaleUi();
+  }
 
-	function handleScaleInputKeyDown(event: KeyboardEvent): void {
-		if (event.key === "Enter") {
-			event.preventDefault();
-			finishScaleInputEditing({ commit: true });
-			return;
-		}
+  function handleScaleInputKeyDown(event: KeyboardEvent): void {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      finishScaleInputEditing({ commit: true });
+      return;
+    }
 
-		if (event.key === "Escape") {
-			event.preventDefault();
-			finishScaleInputEditing({ commit: false });
-		}
-	}
+    if (event.key === "Escape") {
+      event.preventDefault();
+      finishScaleInputEditing({ commit: false });
+    }
+  }
 
-	function handleWindowMouseMove(event: MouseEvent): void {
-		if (!activePayload || !activeResizeSession) {
-			return;
-		}
+  function handleWindowMouseMove(event: MouseEvent): void {
+    if (!activePayload || !activeResizeSession) {
+      return;
+    }
 
-		draftScale = resolveManualResizeScaleFromScreenDelta(
-			activeResizeSession.corner,
-			activeResizeSession,
-			{ x: event.screenX, y: event.screenY },
-			resolveMaxAnchoredSubjectScale({
-				anchor: activeResizeSession.anchor,
-				corner: activeResizeSession.corner,
-				payload: activePayload,
-				maxScale: activePayload.maxPetScale,
-			}),
-		);
-		syncScaleUi();
-	}
+    draftScale = resolveManualResizeScaleFromScreenDelta(
+      activeResizeSession.corner,
+      activeResizeSession,
+      { x: event.screenX, y: event.screenY },
+      resolveMaxAnchoredSubjectScale({
+        anchor: activeResizeSession.anchor,
+        corner: activeResizeSession.corner,
+        payload: activePayload,
+        maxScale: activePayload.maxPetScale,
+      }),
+    );
+    syncScaleUi();
+  }
 
-	function handleWindowMouseUp(): void {
-		if (!activeResizeSession) {
-			return;
-		}
+  function handleWindowMouseUp(): void {
+    if (!activeResizeSession) {
+      return;
+    }
 
-		activeResizeSession = null;
-		window.removeEventListener("mousemove", handleWindowMouseMove);
-		window.removeEventListener("mouseup", handleWindowMouseUp);
-	}
+    activeResizeSession = null;
+    window.removeEventListener("mousemove", handleWindowMouseMove);
+    window.removeEventListener("mouseup", handleWindowMouseUp);
+  }
 
-	function startResizeDrag(corner: ResizeCorner, event: MouseEvent): void {
-		if (!activePayload || event.button !== 0) {
-			return;
-		}
+  function startResizeDrag(corner: ResizeCorner, event: MouseEvent): void {
+    if (!activePayload || event.button !== 0) {
+      return;
+    }
 
-		event.preventDefault();
-		event.stopPropagation();
-		finishScaleInputEditing({ commit: true });
-		const subject = root.querySelector<HTMLElement>(
-			"[data-resize-editor-subject]",
-		);
+    event.preventDefault();
+    event.stopPropagation();
+    finishScaleInputEditing({ commit: true });
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
 
-		if (!subject) {
-			return;
-		}
+    if (!subject) {
+      return;
+    }
 
-		activeResizeSession = {
-			corner,
-			startScreenX: event.screenX,
-			startScreenY: event.screenY,
-			startScale: draftScale,
-			startSubjectFrameSize: resolvePetLayoutContract(draftScale, false)
-				.subjectFrameSize,
-			anchor: resolveSubjectAnchorPoint(
-				readSubjectPosition(subject),
-				draftScale,
-				corner,
-			),
-		};
-		window.addEventListener("mousemove", handleWindowMouseMove);
-		window.addEventListener("mouseup", handleWindowMouseUp);
-	}
+    activeResizeSession = {
+      corner,
+      startScreenX: event.screenX,
+      startScreenY: event.screenY,
+      startScale: draftScale,
+      startSubjectFrameSize: resolvePetLayoutContract(draftScale, false)
+        .subjectFrameSize,
+      anchor: resolveSubjectAnchorPoint(
+        readSubjectPosition(subject),
+        draftScale,
+        corner,
+      ),
+    };
+    window.addEventListener("mousemove", handleWindowMouseMove);
+    window.addEventListener("mouseup", handleWindowMouseUp);
+  }
 
-	async function startWindowDrag(event: MouseEvent): Promise<void> {
-		if (event.button !== 0 || activeResizeSession) {
-			return;
-		}
+  async function startWindowDrag(event: MouseEvent): Promise<void> {
+    if (event.button !== 0 || activeResizeSession) {
+      return;
+    }
 
-		const target = event.target;
-		if (!(target instanceof Node)) {
-			return;
-		}
+    const target = event.target;
+    if (!(target instanceof Node)) {
+      return;
+    }
 
-		const card = root.querySelector<HTMLElement>(".pet-card");
-		if (!card?.contains(target)) {
-			return;
-		}
+    const card = root.querySelector<HTMLElement>(".pet-card");
+    if (!card?.contains(target)) {
+      return;
+    }
 
-		event.preventDefault();
-		event.stopPropagation();
-		finishScaleInputEditing({ commit: true });
+    event.preventDefault();
+    event.stopPropagation();
+    finishScaleInputEditing({ commit: true });
 
-		try {
-			await getCurrentWindow().startDragging();
-		} catch {
-			// Browser fallback: the standalone editor is still usable without native dragging.
-		}
-	}
+    try {
+      await getCurrentWindow().startDragging();
+    } catch {
+      // Browser fallback: the standalone editor is still usable without native dragging.
+    }
+  }
 
-	function render(payload: PetResizeEditorInitPayload): void {
-		activePayload = payload;
-		draftScale = clampPetScale(payload.petScale, { max: payload.maxPetScale });
-		activeResizeSession = null;
-		isScaleInputEditing = false;
-		root.innerHTML = `
-			<div class="pet-resize-editor-root">
+  function render(payload: PetResizeEditorInitPayload): void {
+    activePayload = payload;
+    draftScale = clampPetScale(payload.petScale, { max: payload.maxPetScale });
+    activeResizeSession = null;
+    isScaleInputEditing = false;
+    root.innerHTML = `
+			<div class="pet-resize-editor-root" data-resize-editor-mode="${interactionMode}">
 				<div class="pet-resize-editor-subject" data-resize-editor-subject>
 					${renderPetSubjectStage({
-						visualSnapshot: payload.visualSnapshot,
-						petScale: draftScale,
-						label: "Desktop pet resize preview",
-					})}
+            visualSnapshot: payload.visualSnapshot,
+            petScale: draftScale,
+            label: "Desktop pet resize preview",
+          })}
 					<div class="pet-resize-overlay">
 						<div class="pet-visual-frame" aria-hidden="true">
 							${resizeCorners
-								.map(
-									(corner) =>
-										`<button class="pet-resize-handle" type="button" aria-label="调整桌宠大小" data-resize-corner="${corner}"></button>`,
-								)
-								.join("")}
+                .map(
+                  (corner) =>
+                    `<button class="pet-resize-handle" type="button" aria-label="调整桌宠大小" data-resize-corner="${corner}"${interactionMode === "slider" ? " hidden" : ""}></button>`,
+                )
+                .join("")}
 						</div>
-						<div class="pet-resize-actions">
+						${
+              interactionMode === "corner-handles"
+                ? `
+							<div class="pet-resize-actions">
+								<div class="pet-resize-scale-label" data-resize-scale-label title="双击输入目标大小"><span class="pet-resize-scale-label__value" data-resize-scale-label-value role="textbox" aria-label="目标大小百分比" contenteditable="false"></span></div>
+								<button class="pet-resize-action" type="button" data-resize-editor-action="apply">保存</button>
+								<button class="pet-resize-action" type="button" data-resize-editor-action="cancel">取消</button>
+							</div>
+						`
+                : ""
+            }
+					</div>
+				</div>
+				${
+          interactionMode === "slider"
+            ? `
+					<div class="pet-resize-editor-controls" data-resize-editor-controls>
+						<input class="pet-resize-editor-slider" type="range" min="5" max="100" step="1" data-resize-editor-slider />
+						<div class="pet-resize-editor-toolbar pet-resize-actions" data-resize-editor-toolbar>
 							<div class="pet-resize-scale-label" data-resize-scale-label title="双击输入目标大小"><span class="pet-resize-scale-label__value" data-resize-scale-label-value role="textbox" aria-label="目标大小百分比" contenteditable="false"></span></div>
 							<button class="pet-resize-action" type="button" data-resize-editor-action="apply">保存</button>
 							<button class="pet-resize-action" type="button" data-resize-editor-action="cancel">取消</button>
 						</div>
 					</div>
-				</div>
+				`
+            : ""
+        }
 			</div>
 		`;
-		root
-			.querySelector<HTMLElement>("[data-resize-editor-action='apply']")
-			?.addEventListener("click", () => {
-				if (!activePayload || hasSentTerminalEvent) {
-					return;
-				}
-				hasSentTerminalEvent = true;
-				const handoffId = activePayload.handoffId;
-				void resolvePreviewBottomCenterPhysicalPx()
-					.then((previewBottomCenterPhysicalPx) =>
-						emit(PET_RESIZE_EDITOR_APPLY_EVENT, {
-							handoffId,
-							petScale: draftScale,
-							...(previewBottomCenterPhysicalPx
-								? { previewBottomCenterPhysicalPx }
-								: {}),
-						} satisfies PetResizeEditorApplyPayload),
-					)
-					.finally(closeEditorWindow);
-			});
-		root
-			.querySelector<HTMLElement>("[data-resize-editor-action='cancel']")
-			?.addEventListener("click", cancelEditor);
-		root
-			.querySelector<HTMLElement>("[data-resize-scale-label]")
-			?.addEventListener("dblclick", startScaleInputEditing);
-		root
-			.querySelector<HTMLElement>("[data-resize-scale-label-value]")
-			?.addEventListener("keydown", handleScaleInputKeyDown);
-		root
-			.querySelector<HTMLElement>("[data-resize-scale-label-value]")
-			?.addEventListener("blur", () => {
-				finishScaleInputEditing({ commit: true });
-			});
-		root.querySelectorAll<HTMLElement>("[data-resize-corner]").forEach((handle) => {
-			handle.addEventListener("mousedown", (event) => {
-				const corner = handle.dataset.resizeCorner as ResizeCorner | undefined;
-				if (corner) {
-					startResizeDrag(corner, event);
-				}
-			});
-		});
-		root
-			.querySelector<HTMLElement>(".pet-card")
-			?.addEventListener("mousedown", (event) => {
-				void startWindowDrag(event);
-			});
-		syncScaleUi();
-		requestAnimationFrame(() => {
-			emitReady("preview", payload.handoffId);
-		});
-	}
+    root
+      .querySelector<HTMLElement>("[data-resize-editor-action='apply']")
+      ?.addEventListener("click", () => {
+        if (!activePayload || hasSentTerminalEvent) {
+          return;
+        }
+        hasSentTerminalEvent = true;
+        const handoffId = activePayload.handoffId;
+        void resolvePreviewBottomCenterPhysicalPx()
+          .then((previewBottomCenterPhysicalPx) =>
+            emit(PET_RESIZE_EDITOR_APPLY_EVENT, {
+              handoffId,
+              petScale: draftScale,
+              ...(previewBottomCenterPhysicalPx
+                ? { previewBottomCenterPhysicalPx }
+                : {}),
+            } satisfies PetResizeEditorApplyPayload),
+          )
+          .finally(closeEditorWindow);
+      });
+    root
+      .querySelector<HTMLElement>("[data-resize-editor-action='cancel']")
+      ?.addEventListener("click", cancelEditor);
+    root
+      .querySelector<HTMLElement>("[data-resize-scale-label]")
+      ?.addEventListener("dblclick", startScaleInputEditing);
+    root
+      .querySelector<HTMLElement>("[data-resize-scale-label-value]")
+      ?.addEventListener("keydown", handleScaleInputKeyDown);
+    root
+      .querySelector<HTMLElement>("[data-resize-scale-label-value]")
+      ?.addEventListener("blur", () => {
+        finishScaleInputEditing({ commit: true });
+      });
+    root
+      .querySelector<HTMLInputElement>("[data-resize-editor-slider]")
+      ?.addEventListener("input", (event) => {
+        if (
+          !activePayload ||
+          !(event.currentTarget instanceof HTMLInputElement)
+        ) {
+          return;
+        }
+        finishScaleInputEditing({ commit: true });
+        draftScale = resolveScaleFromPercentage(
+          Number(event.currentTarget.value),
+          activePayload.maxPetScale,
+        );
+        syncScaleUi();
+      });
+    if (interactionMode === "corner-handles") {
+      root
+        .querySelectorAll<HTMLElement>("[data-resize-corner]")
+        .forEach((handle) => {
+          handle.addEventListener("mousedown", (event) => {
+            const corner = handle.dataset.resizeCorner as
+              | ResizeCorner
+              | undefined;
+            if (corner) {
+              startResizeDrag(corner, event);
+            }
+          });
+        });
+    }
+    root
+      .querySelector<HTMLElement>(".pet-card")
+      ?.addEventListener("mousedown", (event) => {
+        void startWindowDrag(event);
+      });
+    syncScaleUi();
+    requestAnimationFrame(() => {
+      emitReady("preview", payload.handoffId);
+    });
+  }
 
-	window.addEventListener("keydown", (event) => {
-		if (event.key === "Escape") {
-			event.preventDefault();
-			cancelEditor();
-		}
-	});
-	window.addEventListener("beforeunload", () => {
-		if (hasSentTerminalEvent) {
-			return;
-		}
-		hasSentTerminalEvent = true;
-		void emit(PET_RESIZE_EDITOR_CLOSED_EVENT, {
-			handoffId: activePayload?.handoffId,
-		});
-	});
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      cancelEditor();
+    }
+  });
+  window.addEventListener("beforeunload", () => {
+    if (hasSentTerminalEvent) {
+      return;
+    }
+    hasSentTerminalEvent = true;
+    void emit(PET_RESIZE_EDITOR_CLOSED_EVENT, {
+      handoffId: activePayload?.handoffId,
+    });
+  });
 
-	await listen<PetResizeEditorInitPayload>(PET_RESIZE_EDITOR_INIT_EVENT, (event) => {
-		render(event.payload);
-	});
-	root.innerHTML = '<div class="pet-resize-editor-root"></div>';
-	emitReady("boot");
+  await listen<PetResizeEditorInitPayload>(
+    PET_RESIZE_EDITOR_INIT_EVENT,
+    (event) => {
+      render(event.payload);
+    },
+  );
+  root.innerHTML = '<div class="pet-resize-editor-root"></div>';
+  emitReady("boot");
 }
