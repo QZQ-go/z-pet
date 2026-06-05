@@ -160,6 +160,40 @@ ai-gateway.planned.md
 
 `local/reference/` 是本机外部项目参考资料目录，已被 `.gitignore` 忽略；其中的源码不属于当前 `z-pet` 包，不应被 `npm test`、`npm run build`、Vite、TypeScript 或文档检查默认扫描。需要参考时只读具体文件，不能把它当作 workspace / monorepo 成员。
 
+## 子模块开发交付
+
+`tools/z-pet-tool` 是独立 git 子模块。主仓库只记录它的 commit 指针，不包含子模块提交本身；因此凡是修改 `tools/z-pet-tool`，交付必须按两个仓库处理。
+
+推荐流程：
+
+1. 在子模块内完成代码提交并推送：
+
+```bash
+cd tools/z-pet-tool
+git status
+git add <files>
+git commit -m "..."
+git push
+```
+
+2. 回到主仓库提交新的子模块指针：
+
+```bash
+cd ../..
+git status --recurse-submodules
+git add tools/z-pet-tool
+git commit -m "chore: update z-pet-tool submodule"
+git push
+```
+
+3. 交付或换机器前运行检查：
+
+```bash
+npm run check:submodules
+```
+
+这个检查会确认子模块没有未提交内容、主仓库没有未提交的子模块指针变化，并确认当前子模块 HEAD 已存在于远程跟踪分支。若检查失败，先修复子模块提交 / 推送 / 主仓库指针提交，再继续交付。
+
 ## 使用建议
 
 - 先读对应目录索引，再读具体文档。

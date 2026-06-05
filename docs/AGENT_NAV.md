@@ -15,6 +15,7 @@
 | 建立项目整体心智模型 | [architecture/overview.md](./architecture/overview.md) | [src/main.ts](../src/main.ts)、[src/bootstrap/](../src/bootstrap/) |
 | 找源码目录和组合根 | [architecture/codebase-organization.done.md](./architecture/codebase-organization.done.md) | [src/](../src/)、[src-tauri/src/](../src-tauri/src/) |
 | 判断文档目录归属 | [README.md](./README.md) | `docs/architecture/`、`docs/product/`、`docs/design/`、`docs/development/` |
+| 修改或交付子模块 | [README.md#子模块开发交付](./README.md#子模块开发交付) | [tools/z-pet-tool/](../tools/z-pet-tool/)、`npm run check:submodules` |
 | 查当前开发任务 | [development/README.md](./development/README.md) | 按任务文档指定 |
 
 ## 按任务查找
