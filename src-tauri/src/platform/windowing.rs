@@ -729,7 +729,7 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
     manager: &'a M,
     config: &ToolWindowConfig,
 ) -> WebviewWindowBuilder<'a, R, M> {
-    let mut builder = WebviewWindowBuilder::new(manager, config.label, tool_window_url(config))
+    let builder = WebviewWindowBuilder::new(manager, config.label, tool_window_url(config))
         .title(config.title)
         .inner_size(config.default_width as f64, config.default_height as f64)
         .min_inner_size(config.min_width as f64, config.min_height as f64)
@@ -737,18 +737,36 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
         .center()
         .resizable(config.resizable)
         .decorations(config.decorations)
+        .transparent(config.transparent)
+        .focused(config.focus);
+
+    apply_platform_tool_window_style(builder, config)
+}
+
+#[cfg(target_os = "macos")]
+fn apply_platform_tool_window_style<'a, R: Runtime, M: Manager<R>>(
+    mut builder: WebviewWindowBuilder<'a, R, M>,
+    config: &ToolWindowConfig,
+) -> WebviewWindowBuilder<'a, R, M> {
+    builder = builder
         .hidden_title(config.hidden_title)
         .traffic_light_position(tauri::LogicalPosition::new(
             config.traffic_light_x,
             config.traffic_light_y,
-        ))
-        .transparent(config.transparent)
-        .focused(config.focus);
+        ));
 
     if config.title_bar_overlay {
         builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay);
     }
 
+    builder
+}
+
+#[cfg(not(target_os = "macos"))]
+fn apply_platform_tool_window_style<'a, R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+    _config: &ToolWindowConfig,
+) -> WebviewWindowBuilder<'a, R, M> {
     builder
 }
 
