@@ -26,7 +26,10 @@ describe('chat styles contract', () => {
       /--pet-chat-companion-stage-width:\s*clamp\(260px,\s*24vw,\s*340px\);/,
       /--pet-chat-sidebar-motion:\s*var\(--pet-ui-motion-sidebar\);/,
       /--pet-chat-titlebar-safe-top:\s*var\(--pet-ui-shell-titlebar-safe-top\);/,
-      /--pet-chat-titlebar-toolbar-left:\s*132px;/,
+      /--pet-chat-titlebar-toolbar-left:\s*84px;/,
+      /--pet-chat-titlebar-control-size:\s*24px;/,
+      /--pet-chat-titlebar-icon-size:\s*18px;/,
+      /--pet-chat-titlebar-control-center-y:\s*16px;/,
       /width:\s*100%;/,
       /height:\s*100%;/,
       /grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)\s+var\(--pet-chat-companion-stage-width\);/,
@@ -64,17 +67,25 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContains('.pet-chat-titlebar-toolbar', [
       /position:\s*absolute;/,
-      /top:\s*12px;/,
+      /top:\s*calc\(var\(--pet-chat-titlebar-control-center-y\)\s*-\s*var\(--pet-chat-titlebar-control-size\)\s*\/\s*2\);/,
       /left:\s*var\(--pet-chat-titlebar-toolbar-left\);/,
       /z-index:\s*6;/,
       /display:\s*flex;/,
-      /height:\s*32px;/,
+      /align-items:\s*center;/,
+      /height:\s*var\(--pet-chat-titlebar-control-size\);/,
       /pointer-events:\s*auto;/,
     ]);
     expectRuleContains('.pet-chat-titlebar-toolbar__button', [
-      /--pet-ui-icon-button-size:\s*32px;/,
-      /--pet-ui-icon-button-bg:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*82%,\s*transparent\);/,
-      /backdrop-filter:\s*blur\(16px\)\s+saturate\(140%\);/,
+      /--pet-ui-icon-button-size:\s*var\(--pet-chat-titlebar-control-size\);/,
+      /--pet-ui-icon-button-radius:\s*6px;/,
+      /--pet-ui-icon-button-bg:\s*transparent;/,
+      /--pet-ui-icon-button-color:\s*rgba\(29,\s*29,\s*31,\s*0\.48\);/,
+      /--pet-ui-icon-button-hover-bg:\s*rgba\(29,\s*29,\s*31,\s*0\.07\);/,
+    ]);
+    expectRuleContains('.pet-chat-titlebar-toolbar__button svg', [
+      /display:\s*block;/,
+      /width:\s*var\(--pet-chat-titlebar-icon-size\);/,
+      /height:\s*var\(--pet-chat-titlebar-icon-size\);/,
     ]);
     expectRuleContains('.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-titlebar-toolbar__toggle', [
       /transform:\s*rotate\(180deg\);/,
@@ -155,7 +166,7 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-runtime-status__detail');
     expectRuleContains('.pet-chat-sidebar__top', [
       /display:\s*flex;/,
-      /justify-content:\s*space-between;/,
+      /justify-content:\s*flex-start;/,
       /min-height:\s*106px;/,
       /padding:\s*var\(--pet-chat-titlebar-safe-top\)\s+14px\s+12px;/,
     ]);
@@ -183,7 +194,7 @@ describe('chat styles contract', () => {
       /line-height:\s*1\.33;/,
       /font-weight:\s*600;/,
     ]);
-    expectRuleContains('.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__brand,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__collapse,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__actions,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__action-label,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__section,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__search', [
+    expectRuleContains('.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__brand,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__actions,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__action-label,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__section,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__search', [
       /visibility:\s*hidden;/,
       /opacity:\s*0;/,
       /transform:\s*translateX\(-8px\);/,
@@ -327,6 +338,7 @@ describe('chat styles contract', () => {
       /height:\s*var\(--pet-ui-icon-button-size,\s*38px\);/,
       /border-radius:\s*var\(--pet-ui-icon-button-radius,\s*var\(--pet-ui-radius-pill\)\);/,
     ]);
+    expectNoRule('.pet-chat-sidebar__collapse');
     expect(styles).not.toMatch(/\.pet-chat-sidebar__collapse\[aria-pressed="true"\]/);
     expectRuleContainsFrom(chatStyles, '.pet-chat-composer__icon-button', [
       /--pet-ui-icon-button-size:\s*36px;/,

@@ -1,23 +1,32 @@
 .pet-chat-titlebar-toolbar {
   position: absolute;
-  top: 12px;
+  top: calc(var(--pet-chat-titlebar-control-center-y) - var(--pet-chat-titlebar-control-size) / 2);
   left: var(--pet-chat-titlebar-toolbar-left);
   z-index: 6;
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 32px;
+  gap: 8px;
+  height: var(--pet-chat-titlebar-control-size);
   pointer-events: auto;
 }
 
 .pet-chat-titlebar-toolbar__button {
-  --pet-ui-icon-button-size: 32px;
-  --pet-ui-icon-button-bg: color-mix(in srgb, var(--pet-console-surface) 82%, transparent);
-  --pet-ui-icon-button-border: rgba(29, 29, 31, 0.08);
-  --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-console-surface) 94%, var(--pet-console-surface-soft));
-  --pet-ui-icon-button-hover-border: rgba(29, 29, 31, 0.14);
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  --pet-ui-icon-button-size: var(--pet-chat-titlebar-control-size);
+  --pet-ui-icon-button-radius: 6px;
+  --pet-ui-icon-button-bg: transparent;
+  --pet-ui-icon-button-border: transparent;
+  --pet-ui-icon-button-color: rgba(29, 29, 31, 0.48);
+  --pet-ui-icon-button-hover-bg: rgba(29, 29, 31, 0.07);
+  --pet-ui-icon-button-hover-border: transparent;
+  --pet-ui-icon-button-hover-color: rgba(29, 29, 31, 0.78);
+  --pet-ui-icon-button-hover-shadow: none;
+  --pet-ui-icon-button-focus-shadow: var(--pet-ui-focus-ring);
+}
+
+.pet-chat-titlebar-toolbar__button svg {
+  display: block;
+  width: var(--pet-chat-titlebar-icon-size);
+  height: var(--pet-chat-titlebar-icon-size);
 }
 
 .pet-chat-titlebar-toolbar__toggle {
@@ -38,7 +47,7 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 10px;
   min-height: 106px;
   min-width: 0;
@@ -98,15 +107,6 @@
   font-size: 12px;
   line-height: 1.2;
   font-weight: 600;
-}
-
-.pet-chat-sidebar__collapse {
-  transition:
-    border-color var(--pet-ui-motion-fast),
-    background-color var(--pet-ui-motion-fast),
-    color var(--pet-ui-motion-fast),
-    box-shadow var(--pet-ui-motion-fast),
-    transform var(--pet-chat-sidebar-motion);
 }
 
 .pet-chat-sidebar__actions {
@@ -177,7 +177,6 @@
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__brand,
-.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__collapse,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__actions,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__action-label,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__section,
@@ -974,7 +973,6 @@
   .pet-chat-titlebar-toolbar__toggle,
   .pet-chat-sidebar__top,
   .pet-chat-sidebar__brand,
-  .pet-chat-sidebar__collapse,
   .pet-chat-sidebar__actions,
   .pet-chat-sidebar__action-label,
   .pet-chat-history__section,

@@ -1922,12 +1922,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
                 <small>Chat</small>
               </span>
             </div>
-            <button class="pet-ui-icon-button pet-chat-sidebar__collapse" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${isSidebarCollapsed ? '展开对话栏' : '折叠对话栏'}">
-              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
-                <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-                <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-              </svg>
-            </button>
           </div>
           <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
             <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''} aria-label="新建对话">

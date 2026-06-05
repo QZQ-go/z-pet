@@ -558,7 +558,6 @@ function renderChatSurfacePreview(): string {
 							<small>Companion surface</small>
 						</div>
 					</div>
-					<button class="pet-ui-icon-button pet-chat-sidebar__collapse" type="button" aria-label="折叠对话栏">‹</button>
 				</div>
 				<div class="pet-chat-sidebar__actions" aria-label="聊天共享动作样本">
 					<button class="pet-ui-sidebar-action pet-chat-sidebar__action" type="button">

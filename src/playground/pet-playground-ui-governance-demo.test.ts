@@ -126,7 +126,7 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.textContent).toContain('gpt-5.5');
 		expect(root.querySelector('[data-ui-governance-chat-surface-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-chat-search-sample] .pet-ui-search-input')).not.toBeNull();
-		expect(root.querySelector('.pet-ui-icon-button.pet-chat-sidebar__collapse')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-icon-button.pet-chat-sidebar__collapse')).toBeNull();
 		expect(root.querySelector('.pet-ui-sidebar-action.pet-chat-sidebar__action')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-sidebar-row.pet-chat-history__row')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-compact-empty[data-ui-governance-chat-history-empty-sample]')).not.toBeNull();

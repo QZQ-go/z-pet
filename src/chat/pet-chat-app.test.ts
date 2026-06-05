@@ -222,6 +222,7 @@ describe("pet-chat-app", () => {
 			expect(toggle.getAttribute("data-tauri-drag-region")).toBe("false");
 			expect(toggle.hasAttribute("aria-pressed")).toBe(false);
 		});
+		expect(root.querySelectorAll("[data-chat-sidebar-toggle]")).toHaveLength(1);
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
@@ -229,7 +230,7 @@ describe("pet-chat-app", () => {
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
 		).toBe("log");
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
-		expect(root.querySelector(".pet-ui-icon-button.pet-chat-sidebar__collapse")).not.toBeNull();
+		expect(root.querySelector(".pet-ui-icon-button.pet-chat-sidebar__collapse")).toBeNull();
 		expect(root.querySelector(".pet-ui-sidebar-action.pet-chat-sidebar__action")).not.toBeNull();
 		expect(root.querySelector(".pet-ui-composer-surface.pet-chat-composer__surface")).not.toBeNull();
 		expect(root.querySelector(".pet-ui-borderless-textarea.pet-chat-input")).not.toBeNull();
@@ -390,15 +391,14 @@ describe("pet-chat-app", () => {
 		const shell = root.querySelector("[data-chat-sidebar-collapsed]");
 		const historyPanel = root.querySelector("[data-chat-history-panel]");
 		const titlebarToggle = root.querySelector<HTMLButtonElement>("[data-chat-titlebar-toolbar] [data-chat-sidebar-toggle]");
-		const sidebarToggle = root.querySelector<HTMLButtonElement>("[data-chat-history-panel] [data-chat-sidebar-toggle]");
 		expect(shell?.getAttribute("data-chat-sidebar-collapsed")).toBe("false");
 		expect(historyPanel?.getAttribute("aria-hidden")).toBe("false");
 		expect(historyPanel?.hasAttribute("inert")).toBe(false);
 		expect(root.querySelector("[data-chat-history-section]")).not.toBeNull();
 		expect(titlebarToggle).not.toBeNull();
-		expect(sidebarToggle).not.toBeNull();
+		expect(root.querySelector("[data-chat-history-panel] [data-chat-sidebar-toggle]")).toBeNull();
+		expect(root.querySelectorAll("[data-chat-sidebar-toggle]")).toHaveLength(1);
 		expect(titlebarToggle?.hasAttribute("aria-pressed")).toBe(false);
-		expect(sidebarToggle?.hasAttribute("aria-pressed")).toBe(false);
 
 		titlebarToggle?.click();
 
@@ -416,7 +416,7 @@ describe("pet-chat-app", () => {
 
 		titlebarToggle?.click();
 		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("false");
-		sidebarToggle?.click();
+		titlebarToggle?.click();
 		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("true");
 	});
 
