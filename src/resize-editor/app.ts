@@ -132,6 +132,100 @@ function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
 }
 
+function resolveSubjectPositionFromAnchor({
+	anchor,
+	corner,
+	scale,
+}: {
+	anchor: LogicalPoint;
+	corner: ResizeCorner;
+	scale: number;
+}): LogicalPoint {
+	const layout = resolvePetLayoutContract(scale, false);
+
+	return {
+		x: anchor.x - (corner.endsWith("left") ? layout.subjectFrameSize.width : 0),
+		y: anchor.y - (corner.startsWith("top") ? layout.subjectFrameSize.height : 0),
+	};
+}
+
+function canFitAnchoredSubjectScale({
+	anchor,
+	corner,
+	payload,
+	scale,
+}: {
+	anchor: LogicalPoint;
+	corner: ResizeCorner;
+	payload: PetResizeEditorInitPayload;
+	scale: number;
+}): boolean {
+	const layout = resolvePetLayoutContract(scale, false);
+	const editingLayout = resolvePetLayoutContract(scale, true);
+	const position = resolveSubjectPositionFromAnchor({ anchor, corner, scale });
+	const subjectRight = position.x + layout.subjectFrameSize.width;
+	const subjectBottom = position.y + layout.subjectFrameSize.height;
+	const controlBottom = subjectBottom + editingLayout.controlAllowance.height;
+
+	return (
+		position.x >= 0 &&
+		position.y >= 0 &&
+		subjectRight <= payload.overlay.sizeLogicalPx.width &&
+		controlBottom <= payload.overlay.sizeLogicalPx.height
+	);
+}
+
+function resolveMaxAnchoredSubjectScale({
+	anchor,
+	corner,
+	payload,
+	maxScale,
+}: {
+	anchor: LogicalPoint;
+	corner: ResizeCorner;
+	payload: PetResizeEditorInitPayload;
+	maxScale: number;
+}): number {
+	const effectiveMaxScale = Math.min(
+		MAX_PET_SCALE,
+		Math.max(MIN_PET_SCALE, maxScale),
+	);
+
+	if (
+		canFitAnchoredSubjectScale({
+			anchor,
+			corner,
+			payload,
+			scale: effectiveMaxScale,
+		})
+	) {
+		return effectiveMaxScale;
+	}
+
+	let low = MIN_PET_SCALE;
+	let high = effectiveMaxScale;
+
+	for (let iteration = 0; iteration < 24; iteration += 1) {
+		const candidate = (low + high) / 2;
+
+		if (
+			canFitAnchoredSubjectScale({
+				anchor,
+				corner,
+				payload,
+				scale: candidate,
+			})
+		) {
+			low = candidate;
+			continue;
+		}
+
+		high = candidate;
+	}
+
+	return clampPetScale(low, { max: effectiveMaxScale });
+}
+
 export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> {
 	let activePayload: PetResizeEditorInitPayload | null = null;
 	let draftScale = 1;
@@ -203,21 +297,17 @@ export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> 
 		const initialAnchor = anchor ?? resolveInitialBottomCenterAnchor(payload);
 		const draftLayout = resolvePetLayoutContract(draftScale, false);
 		const draftEditingLayout = resolvePetLayoutContract(draftScale, true);
-		const anchorOffset = activeResizeSession
-			? {
-					x: activeResizeSession.corner.endsWith("left")
-						? draftLayout.subjectFrameSize.width
-						: 0,
-					y: activeResizeSession.corner.startsWith("top")
-						? draftLayout.subjectFrameSize.height
-						: 0,
-				}
-			: {
-					x: draftLayout.subjectFrameSize.width / 2,
-					y: draftLayout.subjectFrameSize.height,
-				};
-		const nextLeft = initialAnchor.x - anchorOffset.x;
-		const nextTop = initialAnchor.y - anchorOffset.y;
+		const nextPosition =
+			activeResizeSession && anchor
+				? resolveSubjectPositionFromAnchor({
+						anchor: initialAnchor,
+						corner: activeResizeSession.corner,
+						scale: draftScale,
+					})
+				: {
+						x: initialAnchor.x - draftLayout.subjectFrameSize.width / 2,
+						y: initialAnchor.y - draftLayout.subjectFrameSize.height,
+					};
 		const maxLeft =
 			payload.overlay.sizeLogicalPx.width - draftLayout.subjectFrameSize.width;
 		const maxTop =
@@ -225,9 +315,11 @@ export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> 
 			draftLayout.subjectFrameSize.height -
 			draftEditingLayout.controlAllowance.height;
 
-		subject.style.left = `${Math.round(clamp(nextLeft, 0, maxLeft))}px`;
-		subject.style.top = `${Math.round(clamp(nextTop, 0, maxTop))}px`;
-		clampSubjectDecorationsIntoOverlay(subject, payload);
+		subject.style.left = `${Math.round(clamp(nextPosition.x, 0, maxLeft))}px`;
+		subject.style.top = `${Math.round(clamp(nextPosition.y, 0, maxTop))}px`;
+		if (!activeResizeSession) {
+			clampSubjectDecorationsIntoOverlay(subject, payload);
+		}
 	}
 
 	function clampSubjectDecorationsIntoOverlay(
@@ -482,7 +574,12 @@ export async function mountPetResizeEditorApp(root: HTMLElement): Promise<void> 
 			activeResizeSession.corner,
 			activeResizeSession,
 			{ x: event.screenX, y: event.screenY },
-			activePayload.maxPetScale,
+			resolveMaxAnchoredSubjectScale({
+				anchor: activeResizeSession.anchor,
+				corner: activeResizeSession.corner,
+				payload: activePayload,
+				maxScale: activePayload.maxPetScale,
+			}),
 		);
 		syncScaleUi();
 	}

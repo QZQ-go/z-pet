@@ -238,6 +238,7 @@ Wave 1 预览应复用已有 stage / motion layer：
 - 默认保持视觉底部中心不变。
 - 如果保留四角拖拽语义，可以把手柄方向用于计算 scale，但不要让桌宠整体漂移。
 - resize frame 和 toolbar 跟随 draft visual geometry 布局。
+- 2026-06-05 手动观察到一个残留体验问题：拖拽左下等角点放大时，预览会先沿被拖角方向变大，随后因 overlay 边界 / toolbar 防裁切修正而改为向另一侧补偿移动。这个两段式轨迹不是目标设计；它来自角点锚定和运行期位置 clamp 的叠加。后续修正已改为在拖拽 scale 计算阶段提前应用 overlay 可达上限，避免拖拽中再通过位置 clamp 改变锚点语义。
 
 保存时：
 
@@ -313,6 +314,7 @@ overlay 内补齐当前 resize 的几何细节与边缘状态。
 - 抽取 resize frame / handles / scale label 控制逻辑，避免主窗口和 overlay 重复实现继续漂移。
 - 抽取 `resolveManualResizeScaleFromScreenDelta` 这类纯计算逻辑。
 - 明确记录 overlay 内四角拖拽继续使用视觉底部中心锚点，或迁移到更细的角点锚点策略。
+- [x] 修正四角拖拽放大时的非线性轨迹：当前选择角点锚点，拖拽期间保持对角点稳定，并通过提前限制可达 scale 避免逐帧位置 clamp。
 - 复用视觉几何 fallback：geometry pending / failed 时 resize UI 仍可操作。
 - overlay native window 按最大 scale 预留足够画布，底部 toolbar 不裁切，同时避免透明窗口扩大到整屏。
 - 保存前主窗口不收到 preview scale。
@@ -396,11 +398,16 @@ macOS：
 - 首帧渲染与主窗口隐藏的顺序会影响是否出现闪一下或短暂空白。
 - idle 预览应复用多大范围的 runtime：Wave 1 只做 motion layer，后续是否需要受控 runtime preview 待验证。
 - 保存后按视觉底部中心保持位置可能需要补充新的 window layout sync API。
+- 小型 overlay 为避免吞点击而限制窗口区域；四角拖拽期已优先用 scale 上限处理边界，避免靠逐帧位置 clamp 把预览和 toolbar 拉回窗口内。后续如果继续扩大 overlay slack，仍需避免整屏透明层吞点击。
 - overlay 是 modal 输入层，必须保证取消、关闭和异常恢复路径可靠。
 
 ## 14. 当前建议
 
-下一轮直接做 Wave 1 的 overlay editor，不再继续打磨普通工具窗 editor。
+2026-06-05 最新决策：Windows overlay editor 的四角拖拽实现保留，不删除；但 MVP 默认表面转向 slider，四角 handles 默认隐藏。具体实现路线以 `docs/development/2026-06-05-windows-resize-slider-mvp-roadmap.md` 为准。
+
+本文保留为四角 overlay editor 的历史路线、平台边界和已实现能力记录；下一轮不再以继续打磨四角拖拽作为默认 MVP 主线。
+
+历史建议：直接做 Wave 1 的 overlay editor，不再继续打磨普通工具窗 editor。
 
 理由：
 

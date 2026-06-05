@@ -8,6 +8,7 @@ import {
 	PET_RESIZE_EDITOR_READY_EVENT,
 	type PetResizeEditorInitPayload,
 } from "./events";
+import { resolvePetLayoutContract } from "../pet-app/layout";
 
 const {
 	emitMock,
@@ -86,6 +87,19 @@ function createInitPayload(): PetResizeEditorInitPayload {
 	};
 }
 
+function createTallInitPayload(): PetResizeEditorInitPayload {
+	const payload = createInitPayload();
+
+	return {
+		...payload,
+		overlay: {
+			...payload.overlay,
+			sizePhysicalPx: { width: 1920, height: 1300 },
+			sizeLogicalPx: { width: 1920, height: 1300 },
+		},
+	};
+}
+
 describe("pet resize editor app", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -122,7 +136,7 @@ describe("pet resize editor app", () => {
 		const root = document.createElement("div");
 
 		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createTallInitPayload());
 
 		const handle = root.querySelector<HTMLElement>('[data-resize-corner="bottom-right"]');
 		if (!handle) {
@@ -150,7 +164,7 @@ describe("pet resize editor app", () => {
 				petScale: 1.5,
 				previewBottomCenterPhysicalPx: {
 					x: 512,
-					y: 966,
+					y: 1032,
 				},
 			});
 		});
@@ -160,7 +174,7 @@ describe("pet resize editor app", () => {
 		const root = document.createElement("div");
 
 		await mountPetResizeEditorApp(root);
-		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createTallInitPayload());
 
 		const handle = root.querySelector<HTMLElement>('[data-resize-corner="bottom-left"]');
 		if (!handle) {
@@ -188,13 +202,13 @@ describe("pet resize editor app", () => {
 				petScale: 1.5,
 				previewBottomCenterPhysicalPx: {
 					x: 352,
-					y: 966,
+					y: 1032,
 				},
 			});
 		});
 	});
 
-	it("keeps the resized preview inside the overlay bottom edge", async () => {
+	it("limits bottom-right growth before the toolbar would overflow the overlay bottom edge", async () => {
 		const root = document.createElement("div");
 
 		await mountPetResizeEditorApp(root);
@@ -222,8 +236,10 @@ describe("pet resize editor app", () => {
 		const subjectHeight = Number.parseFloat(
 			subject.style.getPropertyValue("--pet-subject-frame-height"),
 		);
+		const draftScale = subjectHeight / 440;
+		const editingLayout = resolvePetLayoutContract(draftScale, true);
 
-		expect(subjectTop + subjectHeight).toBeLessThanOrEqual(966);
+		expect(subjectTop + subjectHeight + editingLayout.controlAllowance.height).toBeLessThanOrEqual(1080);
 	});
 
 	it("keeps the resized preview inside the overlay side edges", async () => {
@@ -251,6 +267,58 @@ describe("pet resize editor app", () => {
 		}
 
 		expect(Number.parseFloat(subject.style.left)).toBeGreaterThanOrEqual(0);
+	});
+
+	it("limits bottom-left growth before side clamping would change the corner anchor", async () => {
+		const root = document.createElement("div");
+		const payload = {
+			...createInitPayload(),
+			maxPetScale: 2,
+			overlay: {
+				...createInitPayload().overlay,
+				sizePhysicalPx: { width: 700, height: 1080 },
+				sizeLogicalPx: { width: 700, height: 1080 },
+			},
+		} satisfies PetResizeEditorInitPayload;
+
+		await mountPetResizeEditorApp(root);
+		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, payload);
+
+		const handle = root.querySelector<HTMLElement>(
+			'[data-resize-corner="bottom-left"]',
+		);
+		if (!handle) {
+			throw new Error("Expected resize handle");
+		}
+
+		handle.dispatchEvent(
+			new MouseEvent("mousedown", {
+				bubbles: true,
+				button: 0,
+				screenX: 100,
+				screenY: 100,
+			}),
+		);
+		window.dispatchEvent(
+			new MouseEvent("mousemove", {
+				screenX: -600,
+				screenY: 100,
+			}),
+		);
+
+		const subject = root.querySelector<HTMLElement>(
+			"[data-resize-editor-subject]",
+		);
+		if (!subject) {
+			throw new Error("Expected resize editor subject");
+		}
+
+		expect(Number.parseFloat(subject.style.left)).toBeGreaterThan(0);
+		expect(
+			Number.parseFloat(
+				subject.style.getPropertyValue("--pet-subject-frame-width"),
+			),
+		).toBeLessThan(640);
 	});
 
 	it("shifts the preview upward when the toolbar would overflow the overlay", async () => {
