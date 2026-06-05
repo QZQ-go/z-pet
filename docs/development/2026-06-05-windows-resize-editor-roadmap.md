@@ -1,34 +1,39 @@
-# Windows 独立 Resize Editor Roadmap
+# Windows 透明 Overlay Resize Editor Roadmap
 
 > 状态：active
 > 创建日期：2026-06-05
+> 方案修订日期：2026-06-05
 > 背景来源：`docs/learning/2026-06-05-pet-resize-windows-lessons.md`
 > 长期事实源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md`
 
 ## 1. 背景
 
-Windows 主桌宠窗口当前是透明、无边框、置顶的 Tauri/WebView 窗口。多轮实验表明，在这个主窗口内做实时 resize 会持续暴露平台边界：
+Windows 主桌宠窗口是透明、无边框、置顶的 Tauri/WebView 窗口。多轮 resize 实验表明，在主窗口内做实时 resize 会持续暴露平台边界：
 
-- JS 高频 `setSize` / `setPosition`：窗口抖动、闪烁。
-- Tauri/native `startResizeDragging`：窗口行为更稳，但会出现真实窗口先被拖小、WebView 内容被裁切的中间态。
-- 延迟校正 / 最小尺寸 / entry settle：只能改变闪烁或裁切出现的形态，不能消除中间态。
-- Windows preview-only：拖拽手感最好，但放大时主窗口画布不足，控件和边角容易被窗口边界裁掉。
-- 只扩不缩 / 高水位窗口：比实时同步稳定，但仍然把编辑器控件、视觉边界、最大 scale 和主窗口布局耦合在同一透明窗口里，维护成本高。
+- JS 高频 `setSize` / `setPosition` 会导致窗口抖动、闪烁。
+- Tauri/native `startResizeDragging` 能改善窗口层行为，但真实窗口仍可能先被拖小，WebView 内容出现裁切中间态。
+- 延迟校正、最小尺寸、entry settle 只能改变闪烁或裁切出现的形态，不能消除中间态。
+- Windows preview-only 拖拽手感最好，但放大时受主窗口画布限制，宠物、角点或底部 toolbar 会被裁掉。
+- 只扩不缩 / 高水位窗口仍然把编辑器控件、视觉几何、最大 scale 和主窗口布局耦合在同一个透明主窗口里，维护成本高。
 
-结论：Windows 不应继续把“主桌宠窗口随鼠标实时改变真实尺寸”作为 resize 编辑主路径。
+2026-06-05 曾尝试“普通独立 resize editor 窗口”：技术上能绕开主窗口实时 resize，但体验更像设置窗口，和“直接调整桌宠本体”的感觉割裂。新的方向是使用临时全屏透明 overlay editor：编辑期间隐藏主桌宠窗口，在 overlay 内原位重新渲染一只会播放静息动画的桌宠预览，拖拽只改变 overlay 内 preview scale，保存后主窗口一次性应用最终 scale 并恢复显示。
+
+结论：Windows resize 的主路径不应再让主桌宠窗口参与拖拽期真实 resize；应改为固定尺寸透明 overlay 编辑层。
 
 ## 2. 目标
 
-为 Windows 引入独立 resize editor 窗口：
+为 Windows 引入透明 overlay resize editor：
 
-1. 主桌宠窗口保持运行态，不参与拖拽期真实 resize。
-2. 用户点击“调整大小”后，打开一个临时 editor 窗口。
-3. editor 内部展示当前桌宠预览、resize frame、角点、百分比、保存与取消。
-4. 拖拽只改变 editor 内的预览 scale。
-5. 保存时把新 scale 写回偏好，并让主桌宠窗口一次性同步到最终运行态布局。
-6. 取消时关闭 editor，不改变主桌宠 scale。
+1. 用户点击“调整大小”后，主桌宠窗口暂时隐藏。
+2. 打开一个覆盖桌宠所在显示器的透明、无边框、置顶 overlay 窗口。
+3. overlay 在主桌宠原始屏幕位置重新渲染当前桌宠预览。
+4. overlay 内桌宠预览应播放静息动画，避免静态截图造成割裂。
+5. overlay 展示 resize frame、角点、百分比、保存与取消。
+6. 拖拽只改变 overlay 内 preview scale，不改变 overlay native window size，也不改变主窗口 scale。
+7. 保存时把新 scale 写回偏好，并让主桌宠窗口在原位置锚点上一次性同步到最终运行态布局。
+8. 取消或直接关闭 overlay 时，主桌宠恢复原状态，不改变 scale。
 
-该路线优先解决 Windows 稳定性。macOS 当前稳定的主窗口 resize 路线可以暂时保留，后续再决定是否统一为 editor。
+该路线优先解决 Windows 稳定性和桌宠原位编辑体验。macOS 当前稳定的主窗口 resize 路线暂时保留，后续再决定是否统一 overlay editor。
 
 ## 3. 非目标
 
@@ -36,100 +41,117 @@ Windows 主桌宠窗口当前是透明、无边框、置顶的 Tauri/WebView 窗
 
 - 不继续在 Windows 主桌宠窗口里高频同步 native size。
 - 不再通过“裁切后校正”修补 Windows 主窗口 resize。
-- 不要求 Wave 1 复刻当前主窗口 resize 的所有交互细节。
-- 不在 editor 里承接完整控制台、套组编辑、AI 设置或其它长期 authoring 表面。
-- 不改变底部 toolbar 的视觉语言；仍以 `docs/design/resize-bottom-toolbar-design.md` 为准。
-- 不把 Windows editor 的临时实现提升为长期架构事实，直到实现稳定并回填 architecture / design 文档。
+- 不做普通设置页式 resize editor。
+- 不要求 overlay 复刻完整主 runtime 调度；Wave 1 只需要静息动画预览。
+- 不在 overlay 里承接控制台、套组编辑、AI 设置、聊天或其它 authoring 表面。
+- 不在拖拽期写入 preferences 或通知主窗口更新 scale。
+- 不把本路线提升为长期架构事实，直到实现稳定并回填 architecture / design 文档。
 
 ## 4. 用户体验原则
 
-- Windows 上 resize 应稳定优先，允许从“直接拖主桌宠本体”调整为“打开临时编辑器”。
-- editor 应看起来像桌宠 resize 的工作表面，不像设置页或控制台。
-- 用户必须清楚当前处于“调整大小”流程：保存应用、取消放弃。
-- 主桌宠在 editor 打开期间不应因拖拽预览频繁变化；保存前不改变桌面态 scale。
-- 保存后主桌宠只做一次最终窗口同步，避免再引入拖拽期闪烁。
+- 进入 resize 时，用户应感觉桌宠仍在原地，只是进入了可调整的编辑层。
+- 主桌宠窗口隐藏后，overlay 预览的第一帧必须尽量与原主窗口位置和大小重合。
+- 预览缩放时优先保持桌宠视觉底部中心不变，让桌宠像站在原地被缩放。
+- 静息动画应继续播放，至少保留呼吸、轻摆或当前 idle motion layer。
+- 保存前主窗口不变化；保存后主窗口只做一次最终布局同步。
+- 取消必须是可靠逃生路径；取消按钮、窗口关闭和 `Esc` 都应恢复主桌宠。
+- overlay 是 modal 编辑层，允许拦截当前显示器输入，但不能留下透明窗口遗留。
 
 ## 5. 窗口与入口设计
 
 ### 5.1 Window label
 
-建议新增稳定窗口 label：
+建议继续使用稳定 label：
 
 ```text
 pet-resize-editor
 ```
 
-原因：
-
-- 与已有 `pet-console`、`pet-chat`、`pet-gallery-preview`、`pet-lab` 命名风格一致。
-- 明确这是临时编辑表面，不是主桌宠窗口的模式状态。
+如果需要和旧普通 editor 实现并存排查，可临时使用 `pet-resize-overlay-editor`，但最终应收敛为一个 label，避免右键入口和事件桥重复。
 
 ### 5.2 Entry URL
 
-建议复用当前 `index.html -> src/main.ts -> view` 分发模式：
+复用当前 view 分发模式：
 
 ```text
 /?view=pet-resize-editor
 ```
 
-需要新增：
+建议代码落点：
 
 - `src/shell/pet-resize-editor-window.ts`
-- `src/resize-editor/` 或 `src/pet-resize-editor/` 前端装配目录
-- `src/main.ts` 中的 view 分发
-
-命名建议：如果 editor 只服务桌宠主窗口，可用 `src/pet-resize-editor/`；如果未来可能复用为通用素材预览编辑器，再考虑更抽象命名。当前建议先用具体命名。
+- `src/resize-editor/`
+- `src/main.ts` view 分发
 
 ### 5.3 Window shape
 
-Wave 1 建议使用普通工具窗口，而不是透明无边框窗口：
+Windows overlay editor 建议窗口形态：
 
-- `decorations: true`
-- `transparent: false`
-- `alwaysOnTop: true` 或跟随主窗口置顶策略
-- 可 resize 视体验决定，初期可以 `resizable: false`
-- 尺寸足够容纳最大预览和底部 toolbar
+- `decorations: false`
+- `transparent: true`
+- `alwaysOnTop: true`
+- `resizable: false`
+- `skipTaskbar: true`，如果 Tauri 当前窗口 API 支持
+- 初期覆盖桌宠所在显示器的 work area 或 monitor bounds
+- 不使用 native resize drag
+- 不在拖拽过程中调用 `setSize` / `setPosition`
 
-理由：
-
-- 独立 editor 的目标是绕开 Windows 透明无边框主窗口 resize 问题。
-- 如果 editor 一开始也做透明无边框，就可能把同类问题搬到新窗口。
-- 普通工具窗口也更容易被系统管理、移动、关闭。
-
-Wave 3 可再评估是否做轻量无边框视觉，但不应在稳定性未验证前推进。
+第一版不建议覆盖整个虚拟桌面。多显示器负坐标、不同 DPI scale factor、任务栏 work area 会扩大风险；先覆盖桌宠所在 monitor 更可控。
 
 ## 6. 状态传递
 
-### 6.1 Editor 初始化需要的数据
+### 6.1 Overlay 初始化 payload
 
-最小数据：
+最小 payload：
 
-- 当前 `petScale`
-- 当前 `maxPetScale`
-- 当前外观 / active appearance sources
-- 当前视觉几何或可回退到 full-frame 的几何状态
-- 当前模式下用于预览的 front/back asset
+```ts
+{
+  petScale: number;
+  maxPetScale: number;
+  frontAssetSrc: string;
+  backAssetSrc?: string;
+  suiteName?: string;
+  mainWindow: {
+    outerPosition: { x: number; y: number };
+    outerSize: { width: number; height: number };
+    scaleFactor: number;
+  };
+  overlay: {
+    origin: { x: number; y: number };
+    size: { width: number; height: number };
+    scaleFactor: number;
+  };
+  visualGeometry?: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  };
+}
+```
 
-可选数据：
+说明：
 
-- 主窗口当前位置 / 尺寸，用于 editor 初始靠近主桌宠。
-- 当前 suite / appearance 名称，用于诊断或窗口标题。
+- `mainWindow.outerPosition` / `outerSize` 用于让 overlay 预览首帧与原桌宠重合。
+- `overlay.origin` 是 overlay 窗口屏幕原点，用于把主窗口屏幕坐标转换为 overlay 内 CSS 坐标。
+- `visualGeometry` 如果可用，用于 resize frame 包住真实视觉边界；不可用时 fallback 到 subject frame。
+- payload 只包含低敏 UI 状态和 asset URL，不包含 credential、provider 配置或不必要的本机绝对路径。
 
-### 6.2 数据来源建议
+### 6.2 Editor 预览运行态
 
-Wave 1 可以选择简单可靠的路线：
+Wave 1 预览应复用已有 stage / motion layer：
 
-- 主窗口打开 editor 时，通过 window event 发送初始化 payload。
-- editor 启动后也可以向主窗口发出 `resize-editor-ready`，主窗口收到后补发 payload。
-- payload 只包含低敏 UI 状态和 asset URL，不包含 credential、provider 配置或本机绝对路径。
-
-Wave 2/3 可考虑让 editor 直接从 shared preferences / appearance controller 读取，但要避免复制过多主窗口装配逻辑。
+- 使用当前 idle/front asset 渲染桌宠。
+- 复用 `renderPetMotionLayerStack` 或抽取更明确的 embedded pet preview renderer。
+- 只播放静息动画，不触发 scheduler 的工作、摸鱼、聊天、反馈等状态切换。
+- 如果后续需要更高保真，可再引入受控 runtime preview，但不作为 Wave 1 前置条件。
 
 ### 6.3 保存 / 取消回传
 
 建议事件语义：
 
 - `pet-resize-editor:ready`
+- `pet-resize-editor:init`
 - `pet-resize-editor:apply`
 - `pet-resize-editor:cancel`
 - `pet-resize-editor:closed`
@@ -148,152 +170,190 @@ Wave 2/3 可考虑让 editor 直接从 shared preferences / appearance controlle
 2. 更新 preferences service。
 3. 应用 `applyPetScale`。
 4. 调用主窗口 `syncWindowLayout` 做一次运行态最终布局同步。
-5. 关闭 editor 或确认 editor 已关闭。
+5. 确认主窗口最终位置保持原视觉底部中心锚点。
+6. 显示主窗口。
+7. 关闭 overlay 或确认 overlay 已关闭。
 
 取消和关闭：
 
-- 用户点击取消：editor 发 `cancel`，关闭自己。
-- 用户直接关窗口：按取消处理，不改变主窗口 scale。
+- 用户点击取消：overlay 发 `cancel`，关闭自己，主窗口原样显示。
+- 用户按 `Esc`：按取消处理。
+- 用户直接关窗口：按取消处理。
+- 主窗口在 overlay 打开失败时必须保持可见或恢复可见。
 
-## 7. Wave 0：文档与基线整理
+## 7. 位置与锚点策略
+
+进入编辑时：
+
+1. 主窗口读取当前 outer position、outer size、scale factor。
+2. 找到主窗口所在 monitor。
+3. 创建覆盖该 monitor 的 overlay。
+4. overlay ready 后发送 payload。
+5. overlay 首帧渲染完成后隐藏主窗口；如果实现上必须先隐藏主窗口，则 overlay 应在最短时间内完成首帧渲染。
+
+预览缩放时：
+
+- 默认保持视觉底部中心不变。
+- 如果保留四角拖拽语义，可以把手柄方向用于计算 scale，但不要让桌宠整体漂移。
+- resize frame 和 toolbar 跟随 draft visual geometry 布局。
+
+保存时：
+
+- 主窗口最终布局也应保持编辑前视觉底部中心锚点。
+- 如果当前主窗口同步 API 只能按 window center 或 bottom center 保持，需要补充一个“按屏幕锚点同步最终窗口”的能力，避免保存后位置跳动。
+
+## 8. Wave 0：撤回普通 Editor 实验并固定新边界
 
 目标：
 
-- 固定 Windows resize 方案 B 的开发边界。
-- 确认当前实验代码处置策略。
+- 撤回普通独立 editor 实现提交。
+- 保留开发分支用于追溯。
+- 将 active development 文档更新为 overlay editor 路线。
 
 任务：
 
-- 新增本 development 文档。
-- 确认 `docs/learning/2026-06-05-pet-resize-windows-lessons.md` 已记录踩坑。
-- 决定实现前是否回退前几轮 Windows resize 实验代码，或在当前工作区上继续改。
-- 如果回退，优先回到“macOS 稳定、Windows 尚未 editor 化”的清晰基线。
+- [x] 当前 `main` 回到 `origin/main` 的清晰基线。
+- [x] `codex/windows-resize-editor` 分支暂时保留旧实验历史。
+- [x] 更新本文，固定透明 overlay editor 作为下一轮实现方案。
 
 验收：
 
-- 文档入口出现在 `docs/development/README.md`。
-- 后续开发人员能从本文理解为什么不继续修主窗口 resize。
+- 工作区不再包含普通 editor 实现改动。
+- 后续开发人员能从本文理解为什么普通工具窗体验不作为目标路线继续打磨。
 
-## 8. Wave 1：最小独立 Editor
+## 9. Wave 1：最小 Overlay Editor
 
 目标：
 
-Windows 点击“调整大小”后打开独立 editor；保存 / 取消能正确影响主窗口。
+Windows 点击“调整大小”后进入原位 overlay resize；保存 / 取消能正确恢复主窗口。
 
 任务：
 
-- 新增 `pet-resize-editor` shell 创建函数。
-- 更新 `src-tauri/capabilities/default.json`，允许新窗口需要的最小权限。
+- 新增或改造 `pet-resize-editor` shell 创建函数，创建透明、无边框、固定尺寸 overlay。
+- 获取主窗口所在 monitor bounds / work area，并把 overlay 放到该显示器。
 - 新增 editor view 分发与 bootstrap。
-- 主窗口 Windows resize action 改为打开 editor，而不是进入主窗口 resize editing。
-- editor 渲染当前宠物静态预览、百分比、保存、取消。
-- editor 内提供最小 scale 输入或简单 slider / buttons；拖拽角点可延后到 Wave 2。
-- 保存回传 `petScale`，主窗口一次性应用。
-- 取消 / 关闭不改变主窗口。
+- 主窗口 Windows resize action 改为打开 overlay，而不是进入主窗口 resize editing。
+- overlay 初始化时原位渲染当前桌宠 idle 预览。
+- 预览使用当前 `petScale`，并播放静息动画。
+- overlay 首帧准备好后隐藏主窗口；关闭 overlay 前恢复主窗口。
+- 提供最小 scale 控件：slider / stepper / 百分比输入三者至少一种。
+- 保存回传 `petScale`，主窗口一次性应用并持久化。
+- 取消 / `Esc` / 关闭 overlay 不改变主窗口 scale。
 
 建议验收：
 
-- Windows 上点击“调整大小”不再改变主桌宠窗口尺寸。
-- editor 能显示当前桌宠预览。
-- 保存后主桌宠 scale 改变并持久化。
-- 取消后主桌宠 scale 不变。
+- Windows 上点击“调整大小”后，主桌宠不再真实 resize。
+- 进入 overlay 时桌宠视觉位置不跳。
+- overlay 中桌宠预览会播放静息动画。
+- 保存后主桌宠 scale 改变、持久化，并保持原视觉底部中心位置。
+- 取消后主桌宠 scale 和位置不变。
+- overlay 打开失败时主桌宠不会丢失。
 - `npm run build` 通过。
-- 相关 Vitest 覆盖窗口创建、事件回传和偏好更新。
+- Vitest 覆盖窗口创建 payload、apply / cancel / close 事件流、主窗口隐藏恢复。
 
-## 9. Wave 2：完整 Resize 交互迁移
+## 10. Wave 2：完整拖拽交互迁移
 
 目标：
 
-editor 内具备当前 resize 的核心交互能力。
+overlay 内具备当前 resize 的核心拖拽能力。
 
 任务：
 
 - 迁移或抽取 resize frame / handles / scale label 控制逻辑。
-- editor 内拖拽角点只改变 preview scale，不改变 editor native window size。
+- overlay 内拖拽角点只改变 preview scale。
 - 复用或抽取 `resolveManualResizeScaleFromScreenDelta` 这类纯计算逻辑。
+- 拖拽时保持视觉底部中心锚点，或明确记录角点锚点策略变更。
 - 复用视觉几何 fallback：geometry pending / failed 时 resize UI 仍可操作。
-- editor 布局按最大 scale 预留足够画布，底部 toolbar 不裁切。
+- overlay 布局按最大 scale 预留画布，底部 toolbar 不裁切。
 - 保存前主窗口不收到 preview scale。
 
 建议验收：
 
-- Windows editor 内拖小、拖大都没有主桌宠窗口闪烁。
-- editor 内底部 toolbar、角点、frame 始终可见。
-- 保存后的主窗口 scale 与 editor preview scale 一致。
-- 几何 pending / fallback / failed 状态下 editor 仍可保存 / 取消。
+- overlay 内拖小、拖大都没有主桌宠窗口闪烁。
+- overlay 内底部 toolbar、角点、frame 始终可见。
+- 保存后的主窗口 scale 与 overlay preview scale 一致。
+- 几何 pending / fallback / failed 状态下 overlay 仍可保存 / 取消。
 
-## 10. Wave 3：体验收口与跨平台策略
+## 11. Wave 3：体验收口与跨平台策略
 
 目标：
 
-把独立 editor 的用户体验和长期策略收口。
+把 overlay editor 的用户体验和长期策略收口。
 
 任务：
 
-- editor 初始位置策略：居中、靠近主桌宠，或跟随当前显示器工作区。
-- editor 打开期间主桌宠交互策略：保持可见、临时禁用 resize 入口、或轻量提示。
-- 保存后主窗口位置策略：保持中心、保持底部中心、或保持打开 editor 前的位置锚点。
 - 多显示器 / 不同 scale factor smoke。
-- 决定 macOS 是否继续使用主窗口 resize，还是统一走 editor。
+- 负坐标显示器 smoke。
+- 任务栏 auto-hide / work area smoke。
+- 主窗口隐藏期间的托盘、聊天 handoff、恢复入口策略。
+- 保存后主窗口位置策略稳定为长期合同。
+- 决定 macOS 是否继续使用主窗口 resize，还是统一走 overlay editor。
 - 稳定后回填：
   - `docs/architecture/host-shell-windowing.done.md`
   - `docs/architecture/state/control-surface.done.md`
-  - `docs/design/resize-bottom-toolbar-design.md` 或新增 editor 设计文档
+  - `docs/design/resize-bottom-toolbar-design.md` 或新增 overlay editor 设计文档
 
 建议验收：
 
-- Windows 上 resize 全流程无明显闪烁、裁切、控件隐去。
-- editor 关闭、主窗口隐藏、聊天 handoff 等状态不会造成窗口遗留或 scale 丢失。
+- Windows 上 resize 全流程无明显闪烁、裁切、控件隐去或位置跳动。
+- overlay 关闭、主窗口隐藏、聊天 handoff 等状态不会造成窗口遗留或 scale 丢失。
 - 长期文档已回填，本文可移动到 `docs/development/done/`。
 
-## 11. 测试计划
+## 12. 测试计划
 
 ### Unit / Integration
 
 建议覆盖：
 
 - `pet-resize-editor-window` 创建或聚焦行为。
-- 主窗口 Windows resize action 打开 editor。
-- editor ready / apply / cancel / close 事件流。
+- monitor / overlay bounds 解析。
+- 主窗口 Windows resize action 打开 overlay。
+- overlay init payload 坐标转换。
+- editor ready / apply / cancel / close / `Esc` 事件流。
 - scale clamp 与 preferences persist。
 - 保存后主窗口只做一次最终 `syncWindowLayout`。
 - 取消后不写 preferences。
-- editor preview scale 计算。
+- overlay 打开失败时恢复主窗口。
+- editor preview scale 计算与底部中心锚点保持。
 
 ### Manual Smoke
 
 Windows：
 
-- 打开 editor。
+- 打开 overlay。
+- 观察进入瞬间是否位置跳动。
+- 确认 idle 动画继续播放。
 - 拖到最小。
 - 拖到最大。
 - 保存。
 - 取消。
-- 直接关闭 editor。
-- 主窗口隐藏 / 显示后再打开 editor。
-- 不同显示器缩放比例下打开 editor。
+- 按 `Esc`。
+- 直接关闭 overlay。
+- overlay 打开失败模拟。
+- 主窗口隐藏 / 显示后再打开 overlay。
+- 不同显示器缩放比例下打开 overlay。
+- 桌宠位于副屏、负坐标屏、靠近屏幕边缘时打开 overlay。
 
 macOS：
 
-- 确认现有主窗口 resize 没被破坏，或如果统一 editor，则 smoke 同 Windows。
+- 确认现有主窗口 resize 没被破坏，或如果统一 overlay，则 smoke 同 Windows。
 
-## 12. 风险与开放问题
+## 13. 风险与开放问题
 
-- editor 如何复用主窗口当前外观状态，避免复制过多装配逻辑。
-- editor 是否需要渲染当前 runtime mode，还是固定使用 idle preview。
-- 保存后主窗口位置应保持哪个 anchor。
-- 主窗口在 editor 打开期间是否允许继续被拖动、右键或打开聊天。
-- editor 是普通工具窗口还是未来做成无边框视觉。
-- Windows 系统托盘 / recovery surface 是否需要感知 editor 存在。
+- Tauri transparent fullscreen / monitor-sized WebView 在 Windows 上是否存在输入或渲染边界，需要最小 smoke。
+- overlay 坐标与主窗口坐标在 mixed DPI 下需要明确物理 / 逻辑转换边界。
+- 首帧渲染与主窗口隐藏的顺序会影响是否出现闪一下或短暂空白。
+- idle 预览应复用多大范围的 runtime：Wave 1 只做 motion layer，后续是否需要受控 runtime preview 待验证。
+- 保存后按视觉底部中心保持位置可能需要补充新的 window layout sync API。
+- overlay 是 modal 输入层，必须保证取消、关闭和异常恢复路径可靠。
 
-## 13. 当前建议
+## 14. 当前建议
 
-先做 Wave 1。
+下一轮直接做 Wave 1 的 overlay editor，不再继续打磨普通工具窗 editor。
 
 理由：
 
-- Wave 1 能最快验证“独立窗口是否彻底绕开 Windows 主窗口 resize 闪烁 / 裁切”。
-- 不需要一开始就迁移复杂角点拖拽。
-- 如果 Wave 1 保存 / 取消链路稳定，再投入 Wave 2 才更值得。
-
-实现前建议先整理当前工作区的 Windows resize 实验代码，避免在旧实验补丁上继续叠 editor 逻辑。
+- 普通工具窗能证明“隔离主窗口 resize”有效，但体验割裂。
+- overlay editor 同样避开主窗口拖拽期真实 resize，同时保留原位调整桌宠的直觉。
+- 固定尺寸透明 overlay 的平台风险低于拖拽期高频改变透明主窗口尺寸。
+- 先覆盖桌宠所在显示器，可把多显示器和 DPI 风险控制在可验证范围内。
