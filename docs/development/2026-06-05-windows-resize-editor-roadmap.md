@@ -24,11 +24,11 @@ Windows 主桌宠窗口是透明、无边框、置顶的 Tauri/WebView 窗口。
 
 为 Windows 引入透明 overlay resize editor：
 
-1. 用户点击“调整大小”后，主桌宠窗口暂时隐藏。
+1. 用户点击“调整大小”后，先创建并准备 overlay，主桌宠窗口保持可见直到 overlay 首帧准备好。
 2. 打开一个覆盖桌宠所在显示器的透明、无边框、置顶 overlay 窗口。
 3. overlay 在主桌宠原始屏幕位置重新渲染当前桌宠预览。
 4. overlay 内桌宠预览应播放静息动画，避免静态截图造成割裂。
-5. overlay 展示 resize frame、角点、百分比、保存与取消。
+5. overlay 展示 resize frame、百分比、保存与取消；完整角点拖拽在 Wave 2 迁移。
 6. 拖拽只改变 overlay 内 preview scale，不改变 overlay native window size，也不改变主窗口 scale。
 7. 保存时把新 scale 写回偏好，并让主桌宠窗口在原位置锚点上一次性同步到最终运行态布局。
 8. 取消或直接关闭 overlay 时，主桌宠恢复原状态，不改变 scale。
@@ -50,12 +50,13 @@ Windows 主桌宠窗口是透明、无边框、置顶的 Tauri/WebView 窗口。
 ## 4. 用户体验原则
 
 - 进入 resize 时，用户应感觉桌宠仍在原地，只是进入了可调整的编辑层。
-- 主桌宠窗口隐藏后，overlay 预览的第一帧必须尽量与原主窗口位置和大小重合。
+- overlay 接手时，预览的第一帧必须尽量与原主窗口位置和大小重合。
 - 预览缩放时优先保持桌宠视觉底部中心不变，让桌宠像站在原地被缩放。
 - 静息动画应继续播放，至少保留呼吸、轻摆或当前 idle motion layer。
 - 保存前主窗口不变化；保存后主窗口只做一次最终布局同步。
 - 取消必须是可靠逃生路径；取消按钮、窗口关闭和 `Esc` 都应恢复主桌宠。
 - overlay 是 modal 编辑层，允许拦截当前显示器输入，但不能留下透明窗口遗留。
+- overlay 隐藏主窗口属于临时 handoff，不等同于用户显式隐藏；不得写入 `hidden-by-user`。
 
 ## 5. 窗口与入口设计
 
@@ -98,6 +99,19 @@ Windows overlay editor 建议窗口形态：
 
 第一版不建议覆盖整个虚拟桌面。多显示器负坐标、不同 DPI scale factor、任务栏 work area 会扩大风险；先覆盖桌宠所在 monitor 更可控。
 
+### 5.4 Capability 与权限
+
+新增 overlay 窗口时必须同步 `src-tauri/capabilities/default.json`，不能只改前端 helper。
+
+Wave 1 至少需要：
+
+- 把 `pet-resize-editor` 加入 capability `windows` 列表。
+- 保留已有 window create / show / hide / focus / close / set position / set size / event 权限。
+- 为 monitor 选择补充 `core:window:allow-current-monitor`、`core:window:allow-monitor-from-point` 或 `core:window:allow-available-monitors` 中实际使用的权限。
+- 如果实现需要运行时调用 `setSkipTaskbar` 或其它 window API，也必须同步对应 capability 权限。
+
+验收时要覆盖 packaged Tauri 环境下的窗口创建和 monitor 解析；dev server 浏览器 fallback 不能证明 capability 正确。
+
 ## 6. 状态传递
 
 ### 6.1 Overlay 初始化 payload
@@ -108,20 +122,26 @@ Windows overlay editor 建议窗口形态：
 {
   petScale: number;
   maxPetScale: number;
-  frontAssetSrc: string;
-  backAssetSrc?: string;
+  visualSnapshot: {
+    mode: "idle";
+    frontAssetSrc: string;
+    backAssetSrc?: string;
+  };
   suiteName?: string;
   mainWindow: {
-    outerPosition: { x: number; y: number };
-    outerSize: { width: number; height: number };
+    outerPositionPhysicalPx: { x: number; y: number };
+    outerSizePhysicalPx: { width: number; height: number };
+    outerSizeLogicalPx: { width: number; height: number };
     scaleFactor: number;
   };
   overlay: {
-    origin: { x: number; y: number };
-    size: { width: number; height: number };
+    originPhysicalPx: { x: number; y: number };
+    sizePhysicalPx: { width: number; height: number };
+    sizeLogicalPx: { width: number; height: number };
     scaleFactor: number;
+    boundsKind: "work-area" | "monitor-bounds";
   };
-  visualGeometry?: {
+  visualGeometryLogicalPx?: {
     left: number;
     top: number;
     right: number;
@@ -132,9 +152,12 @@ Windows overlay editor 建议窗口形态：
 
 说明：
 
-- `mainWindow.outerPosition` / `outerSize` 用于让 overlay 预览首帧与原桌宠重合。
-- `overlay.origin` 是 overlay 窗口屏幕原点，用于把主窗口屏幕坐标转换为 overlay 内 CSS 坐标。
-- `visualGeometry` 如果可用，用于 resize frame 包住真实视觉边界；不可用时 fallback 到 subject frame。
+- `PhysicalPx` 指 Tauri outer position / monitor bounds 使用的宿主物理像素。
+- `LogicalPx` 指 WebView 内 CSS 布局使用的逻辑像素。
+- `mainWindow.outerPositionPhysicalPx` / `outerSizePhysicalPx` 用于和 monitor / overlay screen bounds 做同单位计算。
+- `mainWindow.outerSizeLogicalPx` 用于让 overlay 中的 preview canvas 首帧尺寸与主窗口 CSS 布局重合。
+- `overlay.originPhysicalPx` 是 overlay 窗口屏幕原点；主窗口原点转 overlay CSS 坐标时按 `(mainPhysical - overlayPhysical) / overlay.scaleFactor` 计算。
+- `visualGeometryLogicalPx` 如果可用，用于 resize frame 包住真实视觉边界；不可用时 fallback 到 subject frame。
 - payload 只包含低敏 UI 状态和 asset URL，不包含 credential、provider 配置或不必要的本机绝对路径。
 
 ### 6.2 Editor 预览运行态
@@ -171,7 +194,7 @@ Wave 1 预览应复用已有 stage / motion layer：
 3. 应用 `applyPetScale`。
 4. 调用主窗口 `syncWindowLayout` 做一次运行态最终布局同步。
 5. 确认主窗口最终位置保持原视觉底部中心锚点。
-6. 显示主窗口。
+6. 按 6.4 的 transient restore 语义恢复主窗口。
 7. 关闭 overlay 或确认 overlay 已关闭。
 
 取消和关闭：
@@ -181,6 +204,20 @@ Wave 1 预览应复用已有 stage / motion layer：
 - 用户直接关窗口：按取消处理。
 - 主窗口在 overlay 打开失败时必须保持可见或恢复可见。
 
+### 6.4 主窗口临时隐藏语义
+
+进入 overlay resize 时，主窗口隐藏必须使用专门的 transient hide 路径，而不是当前用于用户显式隐藏的 `windowController.hideWindow()`。
+
+约束：
+
+- 进入前读取并保存当前 `PetVisibilityReason` snapshot。
+- overlay 首帧准备好后，主窗口只做 native `hide()`，不写 `hidden-by-user`。
+- apply / cancel / close 恢复时，主窗口只做 native `show()`，不无条件写 `visible`。
+- 如果 overlay 期间系统级入口或异常恢复改变了 visibility reason，恢复逻辑必须尊重最新 reason，不能强行覆盖用户显式隐藏。
+- overlay 打开失败、ready timeout、apply 失败、cancel 失败或窗口 destroyed / error 时，都必须走同一条恢复收口。
+
+测试需要固定：打开 overlay、保存、取消、`Esc`、直接关闭和创建失败都不会把 resize 临时隐藏写成 `hidden-by-user`。
+
 ## 7. 位置与锚点策略
 
 进入编辑时：
@@ -188,8 +225,11 @@ Wave 1 预览应复用已有 stage / motion layer：
 1. 主窗口读取当前 outer position、outer size、scale factor。
 2. 找到主窗口所在 monitor。
 3. 创建覆盖该 monitor 的 overlay。
-4. overlay ready 后发送 payload。
-5. overlay 首帧渲染完成后隐藏主窗口；如果实现上必须先隐藏主窗口，则 overlay 应在最短时间内完成首帧渲染。
+4. overlay ready 后发送带明确物理 / 逻辑单位的 payload。
+5. overlay 渲染并回报首帧 ready。
+6. 主窗口通过 transient hide 路径隐藏。
+
+首选顺序是“overlay 首帧 ready 后隐藏主窗口”。如果实现上必须先隐藏主窗口，则必须设置很短的 ready timeout 和失败恢复路径，避免透明空窗或主桌宠丢失。
 
 预览缩放时：
 
@@ -230,13 +270,16 @@ Windows 点击“调整大小”后进入原位 overlay resize；保存 / 取消
 任务：
 
 - 新增或改造 `pet-resize-editor` shell 创建函数，创建透明、无边框、固定尺寸 overlay。
+- 同步 `src-tauri/capabilities/default.json` 的 window label 与 monitor/window 权限。
 - 获取主窗口所在 monitor bounds / work area，并把 overlay 放到该显示器。
 - 新增 editor view 分发与 bootstrap。
 - 主窗口 Windows resize action 改为打开 overlay，而不是进入主窗口 resize editing。
+- 新增主窗口 transient hide / restore handoff，禁止写入 `hidden-by-user`。
+- overlay init payload 明确使用物理 / 逻辑单位，并在 editor 内做坐标转换。
 - overlay 初始化时原位渲染当前桌宠 idle 预览。
 - 预览使用当前 `petScale`，并播放静息动画。
 - overlay 首帧准备好后隐藏主窗口；关闭 overlay 前恢复主窗口。
-- 提供最小 scale 控件：slider / stepper / 百分比输入三者至少一种。
+- 提供原位 resize frame 与底部 toolbar；Wave 1 可以先用百分比输入、stepper 或 slider 改变 preview scale，不强制角点拖拽。
 - 保存回传 `petScale`，主窗口一次性应用并持久化。
 - 取消 / `Esc` / 关闭 overlay 不改变主窗口 scale。
 
@@ -248,6 +291,8 @@ Windows 点击“调整大小”后进入原位 overlay resize；保存 / 取消
 - 保存后主桌宠 scale 改变、持久化，并保持原视觉底部中心位置。
 - 取消后主桌宠 scale 和位置不变。
 - overlay 打开失败时主桌宠不会丢失。
+- overlay 临时隐藏不会写入 `hidden-by-user`，系统级 recovery surface 不会误判为用户隐藏。
+- packaged Tauri 环境中 `pet-resize-editor` label、monitor API 和 event flow 权限可用。
 - `npm run build` 通过。
 - Vitest 覆盖窗口创建 payload、apply / cancel / close 事件流、主窗口隐藏恢复。
 
@@ -306,14 +351,15 @@ overlay 内具备当前 resize 的核心拖拽能力。
 建议覆盖：
 
 - `pet-resize-editor-window` 创建或聚焦行为。
+- capability label / monitor 权限覆盖 packaged Tauri 入口。
 - monitor / overlay bounds 解析。
 - 主窗口 Windows resize action 打开 overlay。
-- overlay init payload 坐标转换。
+- overlay init payload 物理 / 逻辑坐标转换。
 - editor ready / apply / cancel / close / `Esc` 事件流。
 - scale clamp 与 preferences persist。
 - 保存后主窗口只做一次最终 `syncWindowLayout`。
 - 取消后不写 preferences。
-- overlay 打开失败时恢复主窗口。
+- overlay 打开失败时恢复主窗口，且不写 `hidden-by-user`。
 - editor preview scale 计算与底部中心锚点保持。
 
 ### Manual Smoke
@@ -323,8 +369,8 @@ Windows：
 - 打开 overlay。
 - 观察进入瞬间是否位置跳动。
 - 确认 idle 动画继续播放。
-- 拖到最小。
-- 拖到最大。
+- 调整到最小。
+- 调整到最大。
 - 保存。
 - 取消。
 - 按 `Esc`。
@@ -341,7 +387,7 @@ macOS：
 ## 13. 风险与开放问题
 
 - Tauri transparent fullscreen / monitor-sized WebView 在 Windows 上是否存在输入或渲染边界，需要最小 smoke。
-- overlay 坐标与主窗口坐标在 mixed DPI 下需要明确物理 / 逻辑转换边界。
+- overlay 坐标与主窗口坐标在 mixed DPI 下必须严格遵守物理 / 逻辑转换边界。
 - 首帧渲染与主窗口隐藏的顺序会影响是否出现闪一下或短暂空白。
 - idle 预览应复用多大范围的 runtime：Wave 1 只做 motion layer，后续是否需要受控 runtime preview 待验证。
 - 保存后按视觉底部中心保持位置可能需要补充新的 window layout sync API。
