@@ -20,10 +20,11 @@ Windows 透明 overlay resize editor 已经把最难的平台问题收住：拖�
 1. 继续使用现有 `pet-resize-editor` overlay window、handoff、payload、ready / apply / cancel / close 事件。
 2. 继续在 overlay 中原位渲染当前桌宠 idle preview，并播放静息动画。
 3. 默认隐藏四角 handle，不删除四角拖拽代码。
-4. 用底部固定 slider toolbar 调整 `draftScale`。
+4. 用底部固定 slider controls 调整 `draftScale`。
 5. slider 调整时保持桌宠视觉底部中心锚点，让桌宠像站在原地变大变小。
 6. 工具条必须始终位于 overlay 内部安全区域，不依赖 subject frame 外溢。
 7. 保存 / 取消语义不变；保存后主窗口一次性应用最终 scale。
+8. slider 的 `100%` 表示当前 overlay 内的可达最大 scale，而不是无条件表示产品层 `maxPetScale`。
 
 ## 3. 非目标
 
@@ -98,30 +99,44 @@ const DEFAULT_RESIZE_EDITOR_INTERACTION_MODE: ResizeEditorInteractionMode = "sli
 ```
 
 - slider input 映射沿用既有百分比逻辑：
-  - `resolvePercentageFromScale(draftScale, activePayload.maxPetScale)` 写入 slider value。
-  - `resolveScaleFromPercentage(Number(slider.value), activePayload.maxPetScale)` 更新 `draftScale`。
+  - 先计算 `effectiveSliderMaxScale = min(activePayload.maxPetScale, overlayAvailableMaxScale)`。
+  - `resolvePercentageFromScale(draftScale, effectiveSliderMaxScale)` 写入 slider value。
+  - `resolveScaleFromPercentage(Number(slider.value), effectiveSliderMaxScale)` 更新 `draftScale`。
+  - slider 的 `100%` 始终表示 `effectiveSliderMaxScale`；保存 payload 仍写真实 `petScale`。
 
 ## 6. UI 结构
 
-建议 slider toolbar 结构：
+slider 不直接塞进既有底部工具条语义中。MVP 推荐把 slider 放在原底部工具条上方，二者组成一个 overlay 底部 controls cluster：
 
 ```html
-<div class="pet-resize-editor-toolbar" data-resize-editor-toolbar>
-  <div class="pet-resize-scale-label" data-resize-scale-label>
-    <span class="pet-resize-scale-label__value" data-resize-scale-label-value>70%</span>
+<div class="pet-resize-editor-controls" data-resize-editor-controls>
+  <input
+    class="pet-resize-editor-slider"
+    type="range"
+    min="5"
+    max="100"
+    step="1"
+    data-resize-editor-slider
+  />
+
+  <div class="pet-resize-editor-toolbar" data-resize-editor-toolbar>
+    <span class="pet-resize-scale-label" data-resize-scale-label>
+      <span class="pet-resize-scale-label__value" data-resize-scale-label-value>70%</span>
+    </span>
+    <span class="pet-resize-editor-toolbar__separator" aria-hidden="true">|</span>
+    <button data-resize-editor-action="apply">保存</button>
+    <button data-resize-editor-action="cancel">取消</button>
   </div>
-  <input type="range" data-resize-editor-slider />
-  <button data-resize-editor-action="apply">保存</button>
-  <button data-resize-editor-action="cancel">取消</button>
 </div>
 ```
 
 布局原则：
 
-- toolbar 是 overlay root 的直接子元素或独立 fixed/absolute 层，不再挂在 subject 内部的 `.pet-resize-actions` 外溢位置。
-- toolbar 固定在 overlay 内底部安全区，例如 `left: 50%`、`bottom: 12px`、`transform: translateX(-50%)`。
-- toolbar 宽度使用 `min()` / `max-width` 约束，避免窄 overlay 下按钮或 slider 溢出。
-- subject preview 根据 toolbar 保留底部安全高度，避免 preview 和 toolbar 重叠。
+- controls cluster 是 overlay root 的直接子元素或独立 fixed/absolute 层，不再挂在 subject 内部的 `.pet-resize-actions` 外溢位置。
+- controls cluster 固定在 overlay 内底部安全区，例如 `left: 50%`、`bottom: 12px`、`transform: translateX(-50%)`。
+- controls cluster 宽度使用 `min()` / `max-width` 约束，例如 `width: min(260px, calc(100% - 24px))`，避免窄 overlay 下按钮或 slider 溢出。
+- slider 位于原底部工具条上方；`百分比 | 保存 | 取消` 仍保留为轻量菜单式 toolbar，继续对齐 `docs/design/resize-bottom-toolbar-design.md`。
+- subject preview 根据整个 controls cluster 保留底部安全高度，避免 preview 和 slider / toolbar 重叠。
 - 四角 handles 在 slider mode 下 `hidden` 或 CSS `display: none`，不可交互。
 - resize frame 可选：
   - MVP 推荐保留弱 frame 作为视觉边界，但隐藏四角 handle。
@@ -137,18 +152,30 @@ slider 模式不使用角点锚定。
 2. 由 `draftScale` 计算 subject frame size。
 3. 令 subject bottom center 对齐 anchor。
 4. 如果 overlay 边界不足，不通过逐帧 subject clamp 改变锚点语义；优先限制 slider 的可达最大值。
+5. slider mode 下不要把现有 `clampSubjectDecorationsIntoOverlay()` 作为常规布局修正路径；控件防裁切应由 controls cluster 安全区和 `effectiveSliderMaxScale` 负责。
 
 可复用现有 `resolveMaxAnchoredSubjectScale` 思路，但 slider 模式的 anchor 固定为 bottom-center：
 
 - x 方向：subject 左右都要在 overlay 内。
-- y 方向：subject bottom 加 toolbar safe area 不超过 overlay bottom。
+- y 方向：subject bottom 加 controls cluster safe area 不超过 overlay bottom。
 - 有效最大 scale = `min(activePayload.maxPetScale, overlayAvailableMaxScale)`。
 
 建议实现一个独立纯函数，避免混入角点语义：
 
 ```ts
-function resolveMaxBottomCenterSliderScale(payload, anchor, requestedMaxScale): number
+function resolveMaxBottomCenterSliderScale(options: {
+  payload: PetResizeEditorInitPayload;
+  anchor: LogicalPoint;
+  requestedMaxScale: number;
+  controlsSafeAreaLogicalPx: {
+    bottomInset: number;
+    horizontalInset: number;
+    height: number;
+  };
+}): number
 ```
+
+`controlsSafeAreaLogicalPx` 来自 slider + toolbar 整个 controls cluster，而不是旧四角编辑态的 subject 外溢 actions。
 
 ## 8. 波次计划
 
@@ -173,23 +200,25 @@ function resolveMaxBottomCenterSliderScale(payload, anchor, requestedMaxScale): 
 
 目标：
 
-- Windows overlay editor 默认显示 slider toolbar，隐藏四角 handles。
+- Windows overlay editor 默认显示 slider controls，隐藏四角 handles。
 
 任务：
 
 - [ ] `src/resize-editor/app.ts` 增加 `ResizeEditorInteractionMode`。
-- [ ] render 中新增 slider toolbar。
+- [ ] render 中新增 slider controls。
 - [ ] slider input 更新 `draftScale` 并调用 `syncScaleUi()`。
 - [ ] `syncScaleUi()` 同步 label 和 slider value。
 - [ ] slider mode 下不绑定四角 handle mousedown，或 handles 保持 hidden。
-- [ ] toolbar 从 subject 内脱离，固定在 overlay 内安全区域。
-- [ ] 调整 `src/styles/resize-editor.css`，确保 toolbar 不被 subject / overlay 裁切。
+- [ ] 新增 `pet-resize-editor-controls`：slider 在上，`百分比 | 保存 | 取消` toolbar 在下。
+- [ ] controls cluster 从 subject 内脱离，固定在 overlay 内安全区域。
+- [ ] 调整 `src/styles/resize-editor.css`，确保 controls cluster 不被 subject / overlay 裁切。
+- [ ] slider mode 下 subject 定位保持 bottom-center anchor，不依赖 `clampSubjectDecorationsIntoOverlay()` 把控件拉回 overlay。
 
 建议验收：
 
 - 进入 Windows resize editor 后不显示四角 handles。
 - slider 拖动时 preview 原位缩放。
-- toolbar 始终可见，不被底部或侧边裁切。
+- slider 和 `百分比 | 保存 | 取消` toolbar 始终可见，不被底部或侧边裁切。
 - 保存、取消、`Esc` 和关闭窗口语义不变。
 
 ### Wave 2：Bounds 与百分比输入
@@ -201,15 +230,16 @@ function resolveMaxBottomCenterSliderScale(payload, anchor, requestedMaxScale): 
 任务：
 
 - [ ] 新增 bottom-center slider max scale 纯函数。
-- [ ] slider `max` 或 value clamp 使用可达最大百分比。
-- [ ] 百分比 label 双击输入仍可用，输入值也受可达最大 scale 限制。
-- [ ] overlay 边缘场景下，slider 到顶时 preview 不裁切，toolbar 不消失。
+- [ ] 计算 `effectiveSliderMaxScale = min(activePayload.maxPetScale, overlayAvailableMaxScale)`。
+- [ ] slider `100%` 映射到 `effectiveSliderMaxScale`。
+- [ ] 百分比 label 双击输入仍可用，输入值也受 `effectiveSliderMaxScale` 限制。
+- [ ] overlay 边缘场景下，slider 到顶时 preview 不裁切，controls cluster 不消失。
 
 建议验收：
 
 - 桌宠靠近屏幕底部、左侧、右侧时 slider 仍可用。
 - 拉到最大不会隐藏保存 / 取消按钮。
-- 输入 100% 时如果 overlay 空间不足，会 clamp 到当前可达最大值并更新 label。
+- 输入 100% 时如果 overlay 空间不足，会映射到当前可达最大 scale，label 仍显示 100%，保存 payload 写真实 `petScale`。
 
 ### Wave 3：Post-MVP 四角保留策略
 
@@ -239,16 +269,18 @@ function resolveMaxBottomCenterSliderScale(payload, anchor, requestedMaxScale): 
   - label 同步百分比。
   - stage CSS var 同步 `--pet-scale`、subject frame width / height。
   - apply payload 使用 slider draft scale。
+- slider `100%` 使用 `effectiveSliderMaxScale`，而不是无条件使用 `activePayload.maxPetScale`。
 - 输入百分比仍可 commit / cancel。
 - 取消 / `Esc` / close 不写 preferences。
 - overlay bounds 不足时 slider clamp 到可达最大 scale。
+- slider mode 下不触发 subject decorations clamp，preview bottom-center anchor 不因控件防裁切被二次移动。
 
 ### Manual Smoke
 
 Windows：
 
 - 打开 resize editor。
-- 确认 toolbar 不被裁切。
+- 确认 slider 和 toolbar 不被裁切。
 - 拖动 slider 到最小。
 - 拖动 slider 到最大。
 - 保存。
@@ -264,9 +296,9 @@ macOS：
 
 ## 10. 风险
 
-- slider toolbar 脱离 subject 后，需要重新确认首帧 ready 时 overlay 不闪空。
+- slider controls 脱离 subject 后，需要重新确认首帧 ready 时 overlay 不闪空。
 - 如果 overlay bounds 太小，slider 可达最大值可能明显低于用户期望；但这比控件被裁切更适合 MVP。
-- 百分比显示当前仍是 `MIN_PET_SCALE` 到 `maxPetScale` 的映射；当 overlay 可达最大 scale 小于 `maxPetScale` 时，需要决定 label 是否显示“到可达最大为 100%”。MVP 建议 slider 100% 表示当前可达最大，保存后 scale 仍写真实 `petScale`。
+- 百分比显示在 slider mode 下改为 `MIN_PET_SCALE` 到 `effectiveSliderMaxScale` 的映射；当 overlay 可达最大 scale 小于 `maxPetScale` 时，用户看到的 `100%` 是当前可达最大，不代表产品全局最大。
 - 四角 mode 保留后，测试需要区分 default slider mode 与 debug corner mode，避免互相拉扯。
 
 ## 11. 当前建议
