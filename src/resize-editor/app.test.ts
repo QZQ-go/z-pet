@@ -102,26 +102,37 @@ describe("pet resize editor app", () => {
 			handoffId: undefined,
 		});
 		expect(root.querySelector<HTMLImageElement>(".pet-card__image--front")?.src).toContain("/idle.webp");
-		expect(root.querySelector("[data-resize-editor-scale]")?.textContent).toBe("53%");
+		expect(root.querySelector("[data-resize-scale-label-value]")?.textContent).toBe("53%");
+		expect(root.querySelector("[data-resize-editor-slider]")).toBeNull();
+		expect(root.querySelectorAll("[data-resize-corner]")).toHaveLength(4);
 		expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_READY_EVENT, {
 			phase: "preview",
 			handoffId: "handoff-1",
 		});
 	});
 
-	it("emits apply with the draft scale from the slider", async () => {
+	it("emits apply with the draft scale from a resize handle drag", async () => {
 		const root = document.createElement("div");
 
 		await mountPetResizeEditorApp(root);
 		dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
 
-		const slider = root.querySelector<HTMLInputElement>("[data-resize-editor-slider]");
-		if (!slider) {
-			throw new Error("Expected slider");
+		const handle = root.querySelector<HTMLElement>('[data-resize-corner="bottom-right"]');
+		if (!handle) {
+			throw new Error("Expected resize handle");
 		}
 
-		slider.value = "100";
-		slider.dispatchEvent(new Event("input", { bubbles: true }));
+		handle.dispatchEvent(new MouseEvent("mousedown", {
+			bubbles: true,
+			button: 0,
+			screenX: 100,
+			screenY: 100,
+		}));
+		window.dispatchEvent(new MouseEvent("mousemove", {
+			screenX: 280,
+			screenY: 100,
+		}));
+		window.dispatchEvent(new MouseEvent("mouseup"));
 		root
 			.querySelector<HTMLElement>("[data-resize-editor-action='apply']")
 			?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

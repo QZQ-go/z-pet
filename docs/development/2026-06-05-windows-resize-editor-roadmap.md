@@ -1,6 +1,6 @@
 # Windows 透明 Overlay Resize Editor Roadmap
 
-> 状态：active（Wave 1 代码完成，Wave 2 / 手动 smoke 待继续）
+> 状态：active（Wave 1 修正完成，Windows 手动 smoke 待继续）
 > 创建日期：2026-06-05
 > 方案修订日期：2026-06-05
 > 背景来源：`docs/learning/2026-06-05-pet-resize-windows-lessons.md`
@@ -16,7 +16,9 @@ Windows 主桌宠窗口是透明、无边框、置顶的 Tauri/WebView 窗口。
 - Windows preview-only 拖拽手感最好，但放大时受主窗口画布限制，宠物、角点或底部 toolbar 会被裁掉。
 - 只扩不缩 / 高水位窗口仍然把编辑器控件、视觉几何、最大 scale 和主窗口布局耦合在同一个透明主窗口里，维护成本高。
 
-2026-06-05 曾尝试“普通独立 resize editor 窗口”：技术上能绕开主窗口实时 resize，但体验更像设置窗口，和“直接调整桌宠本体”的感觉割裂。新的方向是使用临时全屏透明 overlay editor：编辑期间隐藏主桌宠窗口，在 overlay 内原位重新渲染一只会播放静息动画的桌宠预览，拖拽只改变 overlay 内 preview scale，保存后主窗口一次性应用最终 scale 并恢复显示。
+2026-06-05 曾尝试“普通独立 resize editor 窗口”：技术上能绕开主窗口实时 resize，但体验更像设置窗口，和“直接调整桌宠本体”的感觉割裂。新的方向是使用临时透明 overlay editor：编辑期间隐藏主桌宠窗口，在 overlay 内原位重新渲染一只会播放静息动画的桌宠预览，拖拽只改变 overlay 内 preview scale，保存后主窗口一次性应用最终 scale 并恢复显示。
+
+2026-06-05 合回主分支后的手动验证暴露出两个修正点：整屏透明 overlay 会吞掉其它窗口点击，Windows 单独的 slider UI 也会和 macOS 体验分叉。当前 Wave 1 已修正为：overlay native window 只申请围绕桌宠最大编辑布局的足够区域，并夹在所在显示器 work area 内；Windows editor 使用与 macOS 主窗口编辑态一致的四角拖拽和 `百分比 | 保存 | 取消` 底部工具条。
 
 结论：Windows resize 的主路径不应再让主桌宠窗口参与拖拽期真实 resize；应改为固定尺寸透明 overlay 编辑层。
 
@@ -25,10 +27,10 @@ Windows 主桌宠窗口是透明、无边框、置顶的 Tauri/WebView 窗口。
 为 Windows 引入透明 overlay resize editor：
 
 1. 用户点击“调整大小”后，先创建并准备 overlay，主桌宠窗口保持可见直到 overlay 首帧准备好。
-2. 打开一个覆盖桌宠所在显示器的透明、无边框、置顶 overlay 窗口。
+2. 打开一个围绕桌宠最大编辑布局、限制在桌宠所在显示器 work area 内的透明、无边框、置顶 overlay 窗口。
 3. overlay 在主桌宠原始屏幕位置重新渲染当前桌宠预览。
 4. overlay 内桌宠预览应播放静息动画，避免静态截图造成割裂。
-5. overlay 展示 resize frame、百分比、保存与取消；完整角点拖拽在 Wave 2 迁移。
+5. overlay 展示与 macOS 主窗口编辑态一致的 resize frame、四角拖拽、百分比、保存与取消。
 6. 拖拽只改变 overlay 内 preview scale，不改变 overlay native window size，也不改变主窗口 scale。
 7. 保存时把新 scale 写回偏好，并让主桌宠窗口在原位置锚点上一次性同步到最终运行态布局。
 8. 取消或直接关闭 overlay 时，主桌宠恢复原状态，不改变 scale。
@@ -55,7 +57,7 @@ Windows 主桌宠窗口是透明、无边框、置顶的 Tauri/WebView 窗口。
 - 静息动画应继续播放，至少保留呼吸、轻摆或当前 idle motion layer。
 - 保存前主窗口不变化；保存后主窗口只做一次最终布局同步。
 - 取消必须是可靠逃生路径；取消按钮、窗口关闭和 `Esc` 都应恢复主桌宠。
-- overlay 是 modal 编辑层，允许拦截当前显示器输入，但不能留下透明窗口遗留。
+- overlay 是 modal 编辑层，但透明窗口只应覆盖桌宠和编辑控件所需区域，不应拦截整片显示器输入，且不能留下透明窗口遗留。
 - overlay 隐藏主窗口属于临时 handoff，不等同于用户显式隐藏；不得写入 `hidden-by-user`。
 
 ## 5. 窗口与入口设计
@@ -93,11 +95,11 @@ Windows overlay editor 建议窗口形态：
 - `alwaysOnTop: true`
 - `resizable: false`
 - `skipTaskbar: true`，如果 Tauri 当前窗口 API 支持
-- 初期覆盖桌宠所在显示器的 work area 或 monitor bounds
+- 覆盖桌宠最大编辑布局所需的足够窗口，并夹在桌宠所在显示器的 work area 或 monitor bounds 内
 - 不使用 native resize drag
 - 不在拖拽过程中调用 `setSize` / `setPosition`
 
-第一版不建议覆盖整个虚拟桌面。多显示器负坐标、不同 DPI scale factor、任务栏 work area 会扩大风险；先覆盖桌宠所在 monitor 更可控。
+不覆盖整个虚拟桌面，也不覆盖整个显示器。多显示器负坐标、不同 DPI scale factor、任务栏 work area 会扩大风险；当前实现按主窗口中心定位小型 overlay，并在显示器 work area 内夹紧。
 
 ### 5.4 Capability 与权限
 
@@ -263,7 +265,7 @@ Wave 1 预览应复用已有 stage / motion layer：
 
 ## 9. Wave 1：最小 Overlay Editor
 
-> 实现状态：2026-06-05 已完成代码落地与自动化验证；Windows packaged Tauri / 多显示器手动 smoke 仍需后续执行。
+> 实现状态：2026-06-05 已完成小型透明 editor、四角拖拽和自动化验证；Windows packaged Tauri / 多显示器手动 smoke 仍需后续执行。
 
 目标：
 
@@ -272,6 +274,7 @@ Windows 点击“调整大小”后进入原位 overlay resize；保存 / 取消
 任务：
 
 - [x] 新增或改造 `pet-resize-editor` shell 创建函数，创建透明、无边框、固定尺寸 overlay。
+- [x] overlay window 从整屏透明画布修正为按最大编辑布局申请足够区域，并夹在所在显示器 work area 内。
 - [x] 同步 `src-tauri/capabilities/default.json` 的 window label 与 monitor/window 权限。
 - [x] 获取主窗口所在 monitor bounds / work area，并把 overlay 放到该显示器。
 - [x] 新增 editor view 分发与 bootstrap。
@@ -281,7 +284,7 @@ Windows 点击“调整大小”后进入原位 overlay resize；保存 / 取消
 - [x] overlay 初始化时原位渲染当前桌宠 idle 预览。
 - [x] 预览使用当前 `petScale`，并播放静息动画。
 - [x] overlay 首帧准备好后隐藏主窗口；关闭 overlay 前恢复主窗口。
-- [x] 提供原位 resize frame 与底部 toolbar；Wave 1 可以先用百分比输入、stepper 或 slider 改变 preview scale，不强制角点拖拽。
+- [x] 提供与 macOS 编辑态一致的原位 resize frame、四角拖拽与底部 `百分比 | 保存 | 取消` toolbar，不再使用 Windows 专属 slider。
 - [x] 保存回传 `petScale`，主窗口一次性应用并持久化。
 - [x] 取消 / `Esc` / 关闭 overlay 不改变主窗口 scale。
 
@@ -293,25 +296,25 @@ Windows 点击“调整大小”后进入原位 overlay resize；保存 / 取消
 - 保存后主桌宠 scale 改变、持久化，并保持原视觉底部中心位置。
 - 取消后主桌宠 scale 和位置不变。
 - overlay 打开失败时主桌宠不会丢失。
+- overlay 透明区域不会扩大到整屏并拦截其它应用点击。
 - overlay 临时隐藏不会写入 `hidden-by-user`，系统级 recovery surface 不会误判为用户隐藏。
 - packaged Tauri 环境中 `pet-resize-editor` label、monitor API 和 event flow 权限可用。
 - `npm run build` 通过。
 - Vitest 覆盖窗口创建 payload、apply / cancel / close 事件流、主窗口隐藏恢复。
 
-## 10. Wave 2：完整拖拽交互迁移
+## 10. Wave 2：体验与几何细节迁移
 
 目标：
 
-overlay 内具备当前 resize 的核心拖拽能力。
+overlay 内补齐当前 resize 的几何细节与边缘状态。
 
 任务：
 
-- 迁移或抽取 resize frame / handles / scale label 控制逻辑。
-- overlay 内拖拽角点只改变 preview scale。
-- 复用或抽取 `resolveManualResizeScaleFromScreenDelta` 这类纯计算逻辑。
-- 拖拽时保持视觉底部中心锚点，或明确记录角点锚点策略变更。
+- 抽取 resize frame / handles / scale label 控制逻辑，避免主窗口和 overlay 重复实现继续漂移。
+- 抽取 `resolveManualResizeScaleFromScreenDelta` 这类纯计算逻辑。
+- 明确记录 overlay 内四角拖拽继续使用视觉底部中心锚点，或迁移到更细的角点锚点策略。
 - 复用视觉几何 fallback：geometry pending / failed 时 resize UI 仍可操作。
-- overlay 布局按最大 scale 预留画布，底部 toolbar 不裁切。
+- overlay native window 按最大 scale 预留足够画布，底部 toolbar 不裁切，同时避免透明窗口扩大到整屏。
 - 保存前主窗口不收到 preview scale。
 
 建议验收：
@@ -388,7 +391,7 @@ macOS：
 
 ## 13. 风险与开放问题
 
-- Tauri transparent fullscreen / monitor-sized WebView 在 Windows 上是否存在输入或渲染边界，需要最小 smoke。
+- Tauri transparent bounded WebView 在 Windows 上是否存在输入或渲染边界，需要最小 smoke。
 - overlay 坐标与主窗口坐标在 mixed DPI 下必须严格遵守物理 / 逻辑转换边界。
 - 首帧渲染与主窗口隐藏的顺序会影响是否出现闪一下或短暂空白。
 - idle 预览应复用多大范围的 runtime：Wave 1 只做 motion layer，后续是否需要受控 runtime preview 待验证。
@@ -404,4 +407,4 @@ macOS：
 - 普通工具窗能证明“隔离主窗口 resize”有效，但体验割裂。
 - overlay editor 同样避开主窗口拖拽期真实 resize，同时保留原位调整桌宠的直觉。
 - 固定尺寸透明 overlay 的平台风险低于拖拽期高频改变透明主窗口尺寸。
-- 先覆盖桌宠所在显示器，可把多显示器和 DPI 风险控制在可验证范围内。
+- 小型 overlay 夹在桌宠所在显示器 work area 内，可把多显示器和 DPI 风险控制在可验证范围内，同时避免整屏透明层吞点击。

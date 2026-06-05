@@ -98,23 +98,47 @@ describe("pet-resize-editor-window", () => {
 		expect(monitorFromPointMock).toHaveBeenCalledWith(-100, 800);
 	});
 
-	it("creates a transparent fixed overlay window over the resolved monitor work area without sending init before boot", async () => {
+	it("resolves a bounded overlay around the main window when an editor size is provided", async () => {
+		await expect(
+			resolveResizeEditorOverlayMetrics(
+				{
+					outerPositionPhysicalPx: { x: -300, y: 500 },
+					outerSizePhysicalPx: { width: 400, height: 600 },
+					outerSizeLogicalPx: { width: 200, height: 300 },
+					scaleFactor: 2,
+				},
+				"work-area",
+				{ width: 624, height: 880 },
+			),
+		).resolves.toEqual({
+			originPhysicalPx: { x: -724, y: 40 },
+			sizePhysicalPx: { width: 1248, height: 1760 },
+			sizeLogicalPx: { width: 624, height: 880 },
+			scaleFactor: 2,
+			boundsKind: "work-area",
+		});
+	});
+
+	it("creates a transparent fixed editor window around the resolved resize surface without sending init before boot", async () => {
 		await openPetResizeEditorWindow({
 			mainWindow: {
 				outerPositionPhysicalPx: { x: -300, y: 500 },
 				outerSizePhysicalPx: { width: 400, height: 600 },
+				outerSizeLogicalPx: { width: 200, height: 300 },
+				scaleFactor: 2,
 			},
 			initPayload: { petScale: 1.2 },
+			editorSizeLogicalPx: { width: 624, height: 880 },
 		});
 
 		expect(webviewWindowConstructorMock).toHaveBeenCalledWith(
 			PET_RESIZE_EDITOR_WINDOW_LABEL,
 			expect.objectContaining({
 				url: "http://localhost:3000/?view=pet-resize-editor",
-				x: -960,
+				x: -362,
 				y: 20,
-				width: 1920,
-				height: 1020,
+				width: 624,
+				height: 880,
 				resizable: false,
 				decorations: false,
 				transparent: true,

@@ -12,7 +12,10 @@ import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
-import { resolvePetWindowLayout } from "./pet-app/layout";
+import {
+	resolvePetLayoutContract,
+	resolvePetWindowLayout,
+} from "./pet-app/layout";
 import { resolveSubjectFrameAnchorPoint } from "./pet-app/window-layout";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import type { PetRuntime } from "./runtime/pet-runtime";
@@ -246,16 +249,23 @@ export function mountPetApp(
 		const mainWindow = {
 			outerPositionPhysicalPx,
 			outerSizePhysicalPx,
+			outerSizeLogicalPx,
+			scaleFactor,
 		};
-		const overlay = await resolveResizeEditorOverlayMetrics(mainWindow);
+		const handoffId = createResizeEditorHandoffId();
+		const idleAsset = activeImageManager.resolveSnapshot("idle");
+		const workingAsset = activeImageManager.resolveSnapshot("working");
+		const editorSizeLogicalPx = resolvePetLayoutContract(maxPetScale, true).windowSize;
+		const overlay = await resolveResizeEditorOverlayMetrics(
+			mainWindow,
+			"work-area",
+			editorSizeLogicalPx,
+		);
 
 		if (!overlay) {
 			return;
 		}
 
-		const handoffId = createResizeEditorHandoffId();
-		const idleAsset = activeImageManager.resolveSnapshot("idle");
-		const workingAsset = activeImageManager.resolveSnapshot("working");
 		const initPayload: PetResizeEditorInitPayload = {
 			handoffId,
 			petScale: currentPetScale,
@@ -340,6 +350,7 @@ export function mountPetApp(
 		const openedOverlay = await openPetResizeEditorWindow({
 			mainWindow,
 			initPayload,
+			editorSizeLogicalPx,
 		});
 
 		if (!openedOverlay) {

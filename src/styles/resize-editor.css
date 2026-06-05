@@ -26,11 +26,9 @@
 }
 
 .pet-resize-editor-subject .pet-resize-actions {
-	gap: 4px;
+	gap: 2px;
 }
 
-.pet-resize-editor-slider {
-	width: 128px;
-	min-width: 96px;
-	accent-color: #0f766e;
+.pet-resize-editor-subject .pet-resize-handle {
+	pointer-events: auto;
 }

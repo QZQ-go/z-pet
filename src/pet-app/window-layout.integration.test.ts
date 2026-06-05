@@ -307,7 +307,19 @@ describe("pet-app window layout", () => {
 		await vi.waitFor(() => {
 			expect(openPetResizeEditorWindowMock).toHaveBeenCalledOnce();
 		});
-		expect(resolveResizeEditorOverlayMetricsMock).toHaveBeenCalledOnce();
+		expect(resolveResizeEditorOverlayMetricsMock).toHaveBeenCalledWith(
+			expect.anything(),
+			"work-area",
+			resolvePetLayoutContract(1600 / 2 / 440, true).windowSize,
+		);
+		expect(openPetResizeEditorWindowMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				editorSizeLogicalPx: resolvePetLayoutContract(
+					1600 / 2 / 440,
+					true,
+				).windowSize,
+			}),
+		);
 		expect(root.querySelector<HTMLElement>(".pet-resize-overlay")?.hidden).toBe(
 			true,
 		);

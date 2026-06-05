@@ -30,12 +30,15 @@ export interface ResizeEditorOverlayMetrics {
 export interface ResizeEditorMainWindowMetrics {
 	outerPositionPhysicalPx: PhysicalPoint;
 	outerSizePhysicalPx: ResizeEditorPhysicalSize;
+	outerSizeLogicalPx?: ResizeEditorLogicalSize;
+	scaleFactor?: number;
 }
 
 export interface OpenPetResizeEditorWindowOptions {
 	mainWindow: ResizeEditorMainWindowMetrics;
 	initPayload?: unknown;
 	boundsKind?: ResizeEditorOverlayBoundsKind;
+	editorSizeLogicalPx?: ResizeEditorLogicalSize;
 }
 
 function buildPetResizeEditorUrl(): string {
@@ -46,6 +49,14 @@ function buildPetResizeEditorUrl(): string {
 
 function roundSize(value: number): number {
 	return Math.max(1, Math.round(value));
+}
+
+function clamp(value: number, min: number, max: number): number {
+	if (max < min) {
+		return min;
+	}
+
+	return Math.min(max, Math.max(min, value));
 }
 
 function resolveMonitorPoint(mainWindow: ResizeEditorMainWindowMetrics): PhysicalPoint {
@@ -62,25 +73,85 @@ function resolveMonitorPoint(mainWindow: ResizeEditorMainWindowMetrics): Physica
 function resolveOverlayMetricsFromMonitor(
 	monitor: Monitor,
 	boundsKind: ResizeEditorOverlayBoundsKind,
+	mainWindow: ResizeEditorMainWindowMetrics,
+	editorSizeLogicalPx?: ResizeEditorLogicalSize,
 ): ResizeEditorOverlayMetrics {
 	const bounds = boundsKind === "work-area" ? monitor.workArea : monitor;
 	const scaleFactor = Number.isFinite(monitor.scaleFactor) && monitor.scaleFactor > 0
 		? monitor.scaleFactor
 		: 1;
+	const boundsOriginPhysical = {
+		x: Math.round(bounds.position.x),
+		y: Math.round(bounds.position.y),
+	};
+	const boundsSizePhysical = {
+		width: roundSize(bounds.size.width),
+		height: roundSize(bounds.size.height),
+	};
+	const boundsSizeLogical = {
+		width: roundSize(bounds.size.width / scaleFactor),
+		height: roundSize(bounds.size.height / scaleFactor),
+	};
+
+	if (!editorSizeLogicalPx) {
+		return {
+			originPhysicalPx: boundsOriginPhysical,
+			sizePhysicalPx: boundsSizePhysical,
+			sizeLogicalPx: boundsSizeLogical,
+			scaleFactor,
+			boundsKind,
+		};
+	}
+
+	const mainScaleFactor =
+		Number.isFinite(mainWindow.scaleFactor) && (mainWindow.scaleFactor ?? 0) > 0
+			? mainWindow.scaleFactor ?? scaleFactor
+			: scaleFactor;
+	const mainSizeLogical = mainWindow.outerSizeLogicalPx ?? {
+		width: mainWindow.outerSizePhysicalPx.width / mainScaleFactor,
+		height: mainWindow.outerSizePhysicalPx.height / mainScaleFactor,
+	};
+	const mainCenterPhysical = {
+		x:
+			mainWindow.outerPositionPhysicalPx.x +
+			(mainSizeLogical.width * mainScaleFactor) / 2,
+		y:
+			mainWindow.outerPositionPhysicalPx.y +
+			(mainSizeLogical.height * mainScaleFactor) / 2,
+	};
+	const requestedSizeLogical = {
+		width: roundSize(Math.max(mainSizeLogical.width, editorSizeLogicalPx.width)),
+		height: roundSize(Math.max(mainSizeLogical.height, editorSizeLogicalPx.height)),
+	};
+	const overlaySizeLogical = {
+		width: Math.min(requestedSizeLogical.width, boundsSizeLogical.width),
+		height: Math.min(requestedSizeLogical.height, boundsSizeLogical.height),
+	};
+	const overlaySizePhysical = {
+		width: roundSize(overlaySizeLogical.width * scaleFactor),
+		height: roundSize(overlaySizeLogical.height * scaleFactor),
+	};
+	const centeredOriginPhysical = {
+		x: Math.round(mainCenterPhysical.x - overlaySizePhysical.width / 2),
+		y: Math.round(mainCenterPhysical.y - overlaySizePhysical.height / 2),
+	};
+	const originPhysicalPx = {
+		x: clamp(
+			centeredOriginPhysical.x,
+			boundsOriginPhysical.x,
+			boundsOriginPhysical.x + boundsSizePhysical.width - overlaySizePhysical.width,
+		),
+		y: clamp(
+			centeredOriginPhysical.y,
+			boundsOriginPhysical.y,
+			boundsOriginPhysical.y + boundsSizePhysical.height - overlaySizePhysical.height,
+		),
+	};
 
 	return {
-		originPhysicalPx: {
-			x: Math.round(bounds.position.x),
-			y: Math.round(bounds.position.y),
-		},
-		sizePhysicalPx: {
-			width: roundSize(bounds.size.width),
-			height: roundSize(bounds.size.height),
-		},
-		sizeLogicalPx: {
-			width: roundSize(bounds.size.width / scaleFactor),
-			height: roundSize(bounds.size.height / scaleFactor),
-		},
+		originPhysicalPx,
+		sizePhysicalPx: overlaySizePhysical,
+		sizeLogicalPx: overlaySizeLogical,
 		scaleFactor,
 		boundsKind,
 	};
@@ -89,6 +160,7 @@ function resolveOverlayMetricsFromMonitor(
 export async function resolveResizeEditorOverlayMetrics(
 	mainWindow: ResizeEditorMainWindowMetrics,
 	boundsKind: ResizeEditorOverlayBoundsKind = "work-area",
+	editorSizeLogicalPx?: ResizeEditorLogicalSize,
 ): Promise<ResizeEditorOverlayMetrics | null> {
 	const monitorPoint = resolveMonitorPoint(mainWindow);
 	const monitor = await monitorFromPoint(monitorPoint.x, monitorPoint.y)
@@ -98,15 +170,25 @@ export async function resolveResizeEditorOverlayMetrics(
 		return null;
 	}
 
-	return resolveOverlayMetricsFromMonitor(monitor, boundsKind);
+	return resolveOverlayMetricsFromMonitor(
+		monitor,
+		boundsKind,
+		mainWindow,
+		editorSizeLogicalPx,
+	);
 }
 
 export async function openPetResizeEditorWindow({
 	mainWindow,
 	initPayload,
 	boundsKind = "work-area",
+	editorSizeLogicalPx,
 }: OpenPetResizeEditorWindowOptions): Promise<ResizeEditorOverlayMetrics | null> {
-	const overlay = await resolveResizeEditorOverlayMetrics(mainWindow, boundsKind);
+	const overlay = await resolveResizeEditorOverlayMetrics(
+		mainWindow,
+		boundsKind,
+		editorSizeLogicalPx,
+	);
 
 	if (!overlay) {
 		recordRendererDiagnostic({
