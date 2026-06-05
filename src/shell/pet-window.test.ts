@@ -119,6 +119,33 @@ describe('pet-window', () => {
     });
   });
 
+  it('transiently hides and restores without changing the stored visibility reason', async () => {
+    const hide = vi.fn(async () => undefined);
+    const show = vi.fn(async () => undefined);
+    invokeMock.mockResolvedValue(undefined);
+
+    getCurrentWindowMock.mockReturnValue({
+      hide,
+      show,
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await controller.hideWindowTransient?.();
+    await controller.showWindowTransient?.();
+
+    expect(hide).toHaveBeenCalledOnce();
+    expect(show).toHaveBeenCalledOnce();
+    expect(invokeMock).not.toHaveBeenCalledWith('write_pet_visibility_reason', expect.anything());
+  });
+
   it('reads current tauri window visibility for recovery decisions', async () => {
     const isVisible = vi.fn(async () => false);
 

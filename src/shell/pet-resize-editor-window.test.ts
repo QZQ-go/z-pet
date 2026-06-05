@@ -1,0 +1,182 @@
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const {
+	getByLabelMock,
+	monitorFromPointMock,
+	currentMonitorMock,
+	webviewWindowConstructorMock,
+	webviewWindowInstances,
+	showMock,
+	setFocusMock,
+	emitMock,
+	recordRendererDiagnosticMock,
+} = vi.hoisted(() => ({
+	getByLabelMock: vi.fn(),
+	monitorFromPointMock: vi.fn(),
+	currentMonitorMock: vi.fn(),
+	webviewWindowConstructorMock: vi.fn(),
+	webviewWindowInstances: [] as Array<{
+		once: ReturnType<typeof vi.fn>;
+		emit: ReturnType<typeof vi.fn>;
+	}>,
+	showMock: vi.fn(async () => undefined),
+	setFocusMock: vi.fn(async () => undefined),
+	emitMock: vi.fn(async () => undefined),
+	recordRendererDiagnosticMock: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/window", () => ({
+	monitorFromPoint: monitorFromPointMock,
+	currentMonitor: currentMonitorMock,
+}));
+
+vi.mock("@tauri-apps/api/webviewWindow", () => ({
+	WebviewWindow: class MockWebviewWindow {
+		static getByLabel = getByLabelMock;
+		once = vi.fn();
+		emit = vi.fn(async () => undefined);
+
+		constructor(label: string, options: unknown) {
+			webviewWindowConstructorMock(label, options);
+			webviewWindowInstances.push(this);
+		}
+	},
+}));
+
+vi.mock("../diagnostics/local-diagnostic-producer", () => ({
+	recordRendererDiagnostic: recordRendererDiagnosticMock,
+}));
+
+import {
+	openPetResizeEditorWindow,
+	PET_RESIZE_EDITOR_INIT_EVENT,
+	PET_RESIZE_EDITOR_WINDOW_LABEL,
+	resolveResizeEditorOverlayMetrics,
+} from "./pet-resize-editor-window";
+
+const monitor = {
+	name: "Display 1",
+	position: { x: -1920, y: 0 },
+	size: { width: 3840, height: 2160 },
+	workArea: {
+		position: { x: -1920, y: 40 },
+		size: { width: 3840, height: 2040 },
+	},
+	scaleFactor: 2,
+};
+
+describe("pet-resize-editor-window", () => {
+	beforeEach(() => {
+		vi.resetAllMocks();
+		webviewWindowInstances.length = 0;
+		window.history.replaceState(null, "", "http://localhost:3000/");
+		monitorFromPointMock.mockResolvedValue(monitor);
+		currentMonitorMock.mockResolvedValue(null);
+		getByLabelMock.mockResolvedValue(null);
+	});
+
+	it("resolves overlay metrics from the monitor containing the main window center", async () => {
+		await expect(
+			resolveResizeEditorOverlayMetrics({
+				outerPositionPhysicalPx: { x: -300, y: 500 },
+				outerSizePhysicalPx: { width: 400, height: 600 },
+			}),
+		).resolves.toEqual({
+			originPhysicalPx: { x: -1920, y: 40 },
+			sizePhysicalPx: { width: 3840, height: 2040 },
+			sizeLogicalPx: { width: 1920, height: 1020 },
+			scaleFactor: 2,
+			boundsKind: "work-area",
+		});
+
+		expect(monitorFromPointMock).toHaveBeenCalledWith(-100, 800);
+	});
+
+	it("creates a transparent fixed overlay window over the resolved monitor work area", async () => {
+		await openPetResizeEditorWindow({
+			mainWindow: {
+				outerPositionPhysicalPx: { x: -300, y: 500 },
+				outerSizePhysicalPx: { width: 400, height: 600 },
+			},
+			initPayload: { petScale: 1.2 },
+		});
+
+		expect(webviewWindowConstructorMock).toHaveBeenCalledWith(
+			PET_RESIZE_EDITOR_WINDOW_LABEL,
+			expect.objectContaining({
+				url: "http://localhost:3000/?view=pet-resize-editor",
+				x: -960,
+				y: 20,
+				width: 1920,
+				height: 1020,
+				resizable: false,
+				decorations: false,
+				transparent: true,
+				alwaysOnTop: true,
+				skipTaskbar: true,
+				shadow: false,
+				focus: true,
+			}),
+		);
+
+		const createdHandler = webviewWindowInstances[0]?.once.mock.calls.find(
+			([eventName]) => eventName === "tauri://created",
+		)?.[1];
+		await createdHandler?.();
+
+		expect(webviewWindowInstances[0]?.emit).toHaveBeenCalledWith(
+			PET_RESIZE_EDITOR_INIT_EVENT,
+			{ petScale: 1.2 },
+		);
+	});
+
+	it("focuses an existing resize editor and re-sends init payload", async () => {
+		getByLabelMock.mockResolvedValue({
+			show: showMock,
+			setFocus: setFocusMock,
+			emit: emitMock,
+		});
+
+		await openPetResizeEditorWindow({
+			mainWindow: {
+				outerPositionPhysicalPx: { x: 20, y: 30 },
+				outerSizePhysicalPx: { width: 320, height: 440 },
+			},
+			initPayload: { petScale: 0.9 },
+		});
+
+		expect(showMock).toHaveBeenCalledOnce();
+		expect(setFocusMock).toHaveBeenCalledOnce();
+		expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_INIT_EVENT, {
+			petScale: 0.9,
+		});
+		expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
+	});
+
+	it("returns null and records diagnostics when no monitor can be resolved", async () => {
+		monitorFromPointMock.mockResolvedValue(null);
+		currentMonitorMock.mockResolvedValue(null);
+
+		await expect(
+			openPetResizeEditorWindow({
+				mainWindow: {
+					outerPositionPhysicalPx: { x: 20, y: 30 },
+					outerSizePhysicalPx: { width: 320, height: 440 },
+				},
+			}),
+		).resolves.toBeNull();
+
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "main",
+			category: "resize-editor-monitor-unavailable",
+			severity: "warn",
+			message: "failed to resolve resize editor monitor",
+			payload: {
+				label: PET_RESIZE_EDITOR_WINDOW_LABEL,
+				view: "pet-resize-editor",
+			},
+		});
+	});
+});

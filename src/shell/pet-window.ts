@@ -28,6 +28,8 @@ export interface PetWindowController {
   closeWindow(): Promise<void>;
   showWindow?(): Promise<void>;
   hideWindow?(): Promise<void>;
+  showWindowTransient?(): Promise<void>;
+  hideWindowTransient?(): Promise<void>;
   isWindowVisible?(): Promise<boolean>;
   centerWindow?(): Promise<void>;
   loadSavedWindowOuterPosition?(): Promise<PhysicalPoint | null>;
@@ -328,6 +330,28 @@ export function createPetWindowController(): PetWindowController {
         await writeVisibilityReason('hidden-by-user');
       } catch (error) {
         logWindowControllerError('hide window', error);
+      }
+    },
+    async showWindowTransient(): Promise<void> {
+      if (!currentWindow) {
+        return;
+      }
+
+      try {
+        await currentWindow.show();
+      } catch (error) {
+        logWindowControllerError('transient show window', error);
+      }
+    },
+    async hideWindowTransient(): Promise<void> {
+      if (!currentWindow) {
+        return;
+      }
+
+      try {
+        await currentWindow.hide();
+      } catch (error) {
+        logWindowControllerError('transient hide window', error);
       }
     },
     async isWindowVisible(): Promise<boolean> {

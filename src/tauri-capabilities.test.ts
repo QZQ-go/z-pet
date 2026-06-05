@@ -14,6 +14,7 @@ describe('tauri capability config', () => {
 		expect(config.windows).toContain('pet-console');
 		expect(config.windows).toContain('pet-chat');
 		expect(config.windows).toContain('pet-gallery-preview');
+		expect(config.windows).toContain('pet-resize-editor');
     expect(config.permissions).toContain('core:webview:allow-create-webview-window');
     expect(config.permissions).toContain('core:window:allow-create');
     expect(config.permissions).toContain('core:window:allow-show');
@@ -21,6 +22,8 @@ describe('tauri capability config', () => {
     expect(config.permissions).toContain('core:window:allow-is-visible');
     expect(config.permissions).toContain('core:window:allow-set-focus');
     expect(config.permissions).toContain('core:window:allow-set-ignore-cursor-events');
+    expect(config.permissions).toContain('core:window:allow-current-monitor');
+    expect(config.permissions).toContain('core:window:allow-monitor-from-point');
     expect(config.permissions).toContain('core:window:allow-set-position');
     expect(config.permissions).toContain('core:window:allow-set-size');
     expect(config.permissions).toContain('core:window:allow-start-dragging');
