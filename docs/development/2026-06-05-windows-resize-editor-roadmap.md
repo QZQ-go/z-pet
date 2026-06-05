@@ -1,6 +1,6 @@
 # Windows 透明 Overlay Resize Editor Roadmap
 
-> 状态：active
+> 状态：active（Wave 1 代码完成，Wave 2 / 手动 smoke 待继续）
 > 创建日期：2026-06-05
 > 方案修订日期：2026-06-05
 > 背景来源：`docs/learning/2026-06-05-pet-resize-windows-lessons.md`
@@ -263,25 +263,27 @@ Wave 1 预览应复用已有 stage / motion layer：
 
 ## 9. Wave 1：最小 Overlay Editor
 
+> 实现状态：2026-06-05 已完成代码落地与自动化验证；Windows packaged Tauri / 多显示器手动 smoke 仍需后续执行。
+
 目标：
 
 Windows 点击“调整大小”后进入原位 overlay resize；保存 / 取消能正确恢复主窗口。
 
 任务：
 
-- 新增或改造 `pet-resize-editor` shell 创建函数，创建透明、无边框、固定尺寸 overlay。
-- 同步 `src-tauri/capabilities/default.json` 的 window label 与 monitor/window 权限。
-- 获取主窗口所在 monitor bounds / work area，并把 overlay 放到该显示器。
-- 新增 editor view 分发与 bootstrap。
-- 主窗口 Windows resize action 改为打开 overlay，而不是进入主窗口 resize editing。
-- 新增主窗口 transient hide / restore handoff，禁止写入 `hidden-by-user`。
-- overlay init payload 明确使用物理 / 逻辑单位，并在 editor 内做坐标转换。
-- overlay 初始化时原位渲染当前桌宠 idle 预览。
-- 预览使用当前 `petScale`，并播放静息动画。
-- overlay 首帧准备好后隐藏主窗口；关闭 overlay 前恢复主窗口。
-- 提供原位 resize frame 与底部 toolbar；Wave 1 可以先用百分比输入、stepper 或 slider 改变 preview scale，不强制角点拖拽。
-- 保存回传 `petScale`，主窗口一次性应用并持久化。
-- 取消 / `Esc` / 关闭 overlay 不改变主窗口 scale。
+- [x] 新增或改造 `pet-resize-editor` shell 创建函数，创建透明、无边框、固定尺寸 overlay。
+- [x] 同步 `src-tauri/capabilities/default.json` 的 window label 与 monitor/window 权限。
+- [x] 获取主窗口所在 monitor bounds / work area，并把 overlay 放到该显示器。
+- [x] 新增 editor view 分发与 bootstrap。
+- [x] 主窗口 Windows resize action 改为打开 overlay，而不是进入主窗口 resize editing。
+- [x] 新增主窗口 transient hide / restore handoff，禁止写入 `hidden-by-user`。
+- [x] overlay init payload 明确使用物理 / 逻辑单位，并在 editor 内做坐标转换。
+- [x] overlay 初始化时原位渲染当前桌宠 idle 预览。
+- [x] 预览使用当前 `petScale`，并播放静息动画。
+- [x] overlay 首帧准备好后隐藏主窗口；关闭 overlay 前恢复主窗口。
+- [x] 提供原位 resize frame 与底部 toolbar；Wave 1 可以先用百分比输入、stepper 或 slider 改变 preview scale，不强制角点拖拽。
+- [x] 保存回传 `petScale`，主窗口一次性应用并持久化。
+- [x] 取消 / `Esc` / 关闭 overlay 不改变主窗口 scale。
 
 建议验收：
 
