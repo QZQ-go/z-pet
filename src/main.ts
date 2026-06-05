@@ -51,6 +51,12 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 		return mountConsoleView;
 	}
 
+	if (view === "pet-resize-editor") {
+		const { mountResizeEditorView } = await import("./bootstrap/resize-editor-view");
+
+		return mountResizeEditorView;
+	}
+
 	const { mountMainPetView } = await import("./bootstrap/main-pet-view");
 
 	return mountMainPetView;

@@ -11,6 +11,7 @@ const {
 	showMock,
 	setFocusMock,
 	emitMock,
+	closeMock,
 	recordRendererDiagnosticMock,
 } = vi.hoisted(() => ({
 	getByLabelMock: vi.fn(),
@@ -24,6 +25,7 @@ const {
 	showMock: vi.fn(async () => undefined),
 	setFocusMock: vi.fn(async () => undefined),
 	emitMock: vi.fn(async () => undefined),
+	closeMock: vi.fn(async () => undefined),
 	recordRendererDiagnosticMock: vi.fn(),
 }));
 
@@ -50,6 +52,7 @@ vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 }));
 
 import {
+	closePetResizeEditorWindow,
 	openPetResizeEditorWindow,
 	PET_RESIZE_EDITOR_INIT_EVENT,
 	PET_RESIZE_EDITOR_WINDOW_LABEL,
@@ -137,6 +140,7 @@ describe("pet-resize-editor-window", () => {
 			show: showMock,
 			setFocus: setFocusMock,
 			emit: emitMock,
+			close: closeMock,
 		});
 
 		await openPetResizeEditorWindow({
@@ -153,6 +157,16 @@ describe("pet-resize-editor-window", () => {
 			petScale: 0.9,
 		});
 		expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
+	});
+
+	it("closes an existing resize editor window", async () => {
+		getByLabelMock.mockResolvedValue({
+			close: closeMock,
+		});
+
+		await closePetResizeEditorWindow();
+
+		expect(closeMock).toHaveBeenCalledOnce();
 	});
 
 	it("returns null and records diagnostics when no monitor can be resolved", async () => {

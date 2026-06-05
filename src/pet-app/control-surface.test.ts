@@ -802,6 +802,66 @@ describe('pet-control-surface', () => {
     }
   });
 
+  it('opens the overlay resize editor on Windows instead of entering main-window resize editing', () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy(true);
+    const openResizeEditor = vi.fn(async () => undefined);
+    const runtimeCommands: PetRuntimeCommand[] = [];
+    const originalUserAgent = navigator.userAgent;
+    const originalPlatform = navigator.platform;
+    const tauriInternalsDescriptor = Object.getOwnPropertyDescriptor(window, '__TAURI_INTERNALS__');
+
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    });
+    Object.defineProperty(window.navigator, 'platform', {
+      configurable: true,
+      value: 'Win32',
+    });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      configurable: true,
+      value: {},
+    });
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesService: createPreferencesServiceStub(),
+      windowController,
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      openResizeEditor,
+      dispatchRuntimeCommand(command) {
+        runtimeCommands.push(command);
+      },
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(openResizeEditor).toHaveBeenCalledOnce();
+    expect(elements.resizeOverlay.hidden).toBe(true);
+    expect(controlSurface.isResizeEditing()).toBe(false);
+    expect(windowController.startResizingCalls).toEqual([]);
+    expect(runtimeCommands).toContainEqual({ type: 'interrupt-rest-cycle' });
+
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: originalUserAgent,
+    });
+    Object.defineProperty(window.navigator, 'platform', {
+      configurable: true,
+      value: originalPlatform,
+    });
+    if (tauriInternalsDescriptor) {
+      Object.defineProperty(window, '__TAURI_INTERNALS__', tauriInternalsDescriptor);
+    } else {
+      delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    }
+  });
+
   it('opens the management console from the context menu', async () => {
     const elements = createElements();
     const openSettingsWindow = vi.fn();

@@ -1,10 +1,11 @@
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { currentMonitor, monitorFromPoint, type Monitor } from "@tauri-apps/api/window";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import { PET_RESIZE_EDITOR_INIT_EVENT } from "../resize-editor/events";
 import type { PhysicalPoint } from "./pet-window";
 
 export const PET_RESIZE_EDITOR_WINDOW_LABEL = "pet-resize-editor";
-export const PET_RESIZE_EDITOR_INIT_EVENT = "pet-resize-editor:init";
+export { PET_RESIZE_EDITOR_INIT_EVENT } from "../resize-editor/events";
 
 export type ResizeEditorOverlayBoundsKind = "work-area" | "monitor-bounds";
 
@@ -183,5 +184,27 @@ export async function openPetResizeEditorWindow({
 			},
 		});
 		return null;
+	}
+}
+
+export async function closePetResizeEditorWindow(): Promise<void> {
+	try {
+		const existingWindow = await WebviewWindow.getByLabel(
+			PET_RESIZE_EDITOR_WINDOW_LABEL,
+		);
+
+		await existingWindow?.close();
+	} catch (error) {
+		recordRendererDiagnostic({
+			surface: "main",
+			category: "window-close-fallback",
+			severity: "warn",
+			message: "resize editor window close failed",
+			error,
+			payload: {
+				label: PET_RESIZE_EDITOR_WINDOW_LABEL,
+				view: "pet-resize-editor",
+			},
+		});
 	}
 }

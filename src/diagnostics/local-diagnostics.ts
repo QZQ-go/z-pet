@@ -419,9 +419,10 @@ export function resolveDiagnosticSurfaceFromView(
 		view === "chat" ||
 		view === "gallery-preview" ||
 		view === "lab" ||
-		view === "playground"
+		view === "playground" ||
+		view === "pet-resize-editor"
 	) {
-		return view;
+		return view === "pet-resize-editor" ? "main" : view;
 	}
 
 	return view === null ? "main" : "unknown";

@@ -106,6 +106,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   openChatWindow?: () => void | Promise<void>;
   openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
+  openResizeEditor?: () => void | Promise<void>;
   closeSettingsWindow?: () => void | Promise<void>;
   isSettingsWindowOpen?: () => boolean | Promise<boolean>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
@@ -251,6 +252,7 @@ export function createPetControlSurface({
   openChatWindow,
   openLabWindow,
   openSettingsWindow,
+  openResizeEditor,
   closeSettingsWindow,
   isSettingsWindowOpen,
   dispatchRuntimeCommand,
@@ -602,6 +604,19 @@ export function createPetControlSurface({
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
     syncUi(previousState);
   }
+
+	function handleResizeAction(): void {
+		if (openResizeEditor && isWindowsTauriRuntime()) {
+			clearDocumentSelection();
+			closeContextMenu({ refreshRestCycle: false });
+			isSettingsOpen = false;
+			void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
+			void openResizeEditor();
+			return;
+		}
+
+		enterResizeEditing();
+	}
 
   function startResizeScaleInputEditing(event: MouseEvent): void {
     if (!isResizeEditing) {
@@ -972,7 +987,7 @@ export function createPetControlSurface({
       contextMenu.addEventListener('mouseleave', handleContextMenuMouseLeave);
       chatAction?.addEventListener('click', handleChatAction);
       labAction?.addEventListener('click', handleLabAction);
-      resizeAction.addEventListener('click', enterResizeEditing);
+      resizeAction.addEventListener('click', handleResizeAction);
       settingsAction?.addEventListener('click', () => {
         void handleSettingsAction();
       });
@@ -1079,6 +1094,7 @@ interface CreateMountedPetControlSurfaceOptions {
 		wasEditing: boolean;
 		activeResizeCorner: ResizeCorner | null;
 	}) => void;
+	openResizeEditor?: () => void | Promise<void>;
 	dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
 
@@ -1091,6 +1107,7 @@ export function createMountedPetControlSurface({
 	windowController,
 	applyPetScale,
 	syncWindowLayout,
+	openResizeEditor,
 	dispatchRuntimeCommand,
 }: CreateMountedPetControlSurfaceOptions): PetControlSurface {
 	return createPetControlSurface({
@@ -1127,6 +1144,7 @@ export function createMountedPetControlSurface({
 		windowController,
 		applyPetScale,
 		syncWindowLayout,
+		openResizeEditor,
 		openChatWindow() {
 			return openPetChatWindow();
 		},

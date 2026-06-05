@@ -1,0 +1,36 @@
+.pet-resize-editor-root {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	background: transparent;
+}
+
+.pet-resize-editor-subject {
+	position: absolute;
+	width: var(--pet-subject-frame-width, var(--pet-stage-width));
+	height: var(--pet-subject-frame-height, var(--pet-stage-height));
+	overflow: visible;
+}
+
+.pet-resize-editor-subject .pet-stage {
+	position: absolute;
+	inset: 0;
+}
+
+.pet-resize-editor-subject .pet-card {
+	cursor: default;
+}
+
+.pet-resize-editor-subject .pet-resize-overlay {
+	display: grid;
+}
+
+.pet-resize-editor-subject .pet-resize-actions {
+	gap: 4px;
+}
+
+.pet-resize-editor-slider {
+	width: 128px;
+	min-width: 96px;
+	accent-color: #0f766e;
+}
