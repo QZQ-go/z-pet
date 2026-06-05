@@ -190,7 +190,7 @@ function resolveMaxBottomCenterSliderScale(options: {
 
 - [x] 新增本文。
 - [x] 在旧 overlay roadmap 中标记四角拖拽为已实现但 post-MVP 默认隐藏。
-- [ ] 明确 slider mode 与 corner-handle mode 的代码开关。
+- [x] 明确 slider mode 与 corner-handle mode 的代码开关。
 
 验收：
 
@@ -204,15 +204,15 @@ function resolveMaxBottomCenterSliderScale(options: {
 
 任务：
 
-- [ ] `src/resize-editor/app.ts` 增加 `ResizeEditorInteractionMode`。
-- [ ] render 中新增 slider controls。
-- [ ] slider input 更新 `draftScale` 并调用 `syncScaleUi()`。
-- [ ] `syncScaleUi()` 同步 label 和 slider value。
-- [ ] slider mode 下不绑定四角 handle mousedown，或 handles 保持 hidden。
-- [ ] 新增 `pet-resize-editor-controls`：slider 在上，`百分比 | 保存 | 取消` toolbar 在下。
-- [ ] controls cluster 从 subject 内脱离，固定在 overlay 内安全区域。
-- [ ] 调整 `src/styles/resize-editor.css`，确保 controls cluster 不被 subject / overlay 裁切。
-- [ ] slider mode 下 subject 定位保持 bottom-center anchor，不依赖 `clampSubjectDecorationsIntoOverlay()` 把控件拉回 overlay。
+- [x] `src/resize-editor/app.ts` 增加 `ResizeEditorInteractionMode`。
+- [x] render 中新增 slider controls。
+- [x] slider input 更新 `draftScale` 并调用 `syncScaleUi()`。
+- [x] `syncScaleUi()` 同步 label 和 slider value。
+- [x] slider mode 下不绑定四角 handle mousedown，或 handles 保持 hidden。
+- [x] 新增 `pet-resize-editor-controls`：slider 在上，`百分比 | 保存 | 取消` toolbar 在下。
+- [x] controls cluster 从 subject 内脱离，固定在 overlay 内安全区域。
+- [x] 调整 `src/styles/resize-editor.css`，确保 controls cluster 不被 subject / overlay 裁切。
+- [x] slider mode 下 subject 定位保持 bottom-center anchor，不依赖 `clampSubjectDecorationsIntoOverlay()` 把控件拉回 overlay。
 
 建议验收：
 
@@ -229,11 +229,11 @@ function resolveMaxBottomCenterSliderScale(options: {
 
 任务：
 
-- [ ] 新增 bottom-center slider max scale 纯函数。
-- [ ] 计算 `effectiveSliderMaxScale = min(activePayload.maxPetScale, overlayAvailableMaxScale)`。
-- [ ] slider `100%` 映射到 `effectiveSliderMaxScale`。
-- [ ] 百分比 label 双击输入仍可用，输入值也受 `effectiveSliderMaxScale` 限制。
-- [ ] overlay 边缘场景下，slider 到顶时 preview 不裁切，controls cluster 不消失。
+- [x] 新增 bottom-center slider max scale 纯函数。
+- [x] 计算 `effectiveSliderMaxScale = min(activePayload.maxPetScale, overlayAvailableMaxScale)`。
+- [x] slider `100%` 映射到 `effectiveSliderMaxScale`。
+- [x] 百分比 label 双击输入仍可用，输入值也受 `effectiveSliderMaxScale` 限制。
+- [x] overlay 边缘场景下，slider 到顶时 preview 不裁切，controls cluster 不消失。
 
 建议验收：
 

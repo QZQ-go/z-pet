@@ -115,6 +115,20 @@ function createTallInitPayload(): PetResizeEditorInitPayload {
   };
 }
 
+function createNarrowSliderInitPayload(): PetResizeEditorInitPayload {
+  const payload = createTallInitPayload();
+
+  return {
+    ...payload,
+    maxPetScale: 2,
+    overlay: {
+      ...payload.overlay,
+      sizePhysicalPx: { width: 700, height: 1300 },
+      sizeLogicalPx: { width: 700, height: 1300 },
+    },
+  };
+}
+
 describe("pet resize editor app", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -188,6 +202,85 @@ describe("pet resize editor app", () => {
         },
       });
     });
+  });
+
+  it("maps slider 100% to the overlay-reachable max scale", async () => {
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(
+      PET_RESIZE_EDITOR_INIT_EVENT,
+      createNarrowSliderInitPayload(),
+    );
+
+    const slider = root.querySelector<HTMLInputElement>(
+      "[data-resize-editor-slider]",
+    );
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
+    if (!slider || !subject) {
+      throw new Error("Expected resize editor slider and subject");
+    }
+
+    expect(slider.value).toBe("48");
+    slider.value = "100";
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+    root
+      .querySelector<HTMLElement>("[data-resize-editor-action='apply']")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(
+      root.querySelector("[data-resize-scale-label-value]")?.textContent,
+    ).toBe("100%");
+    expect(
+      Number.parseFloat(
+        subject.style.getPropertyValue("--pet-subject-frame-width"),
+      ),
+    ).toBeLessThanOrEqual(512);
+    await vi.waitFor(() => {
+      const applyCalls = emitMock.mock.calls as unknown as Array<
+        [string, unknown]
+      >;
+      const applyCall = applyCalls.find(
+        ([eventName]) => eventName === PET_RESIZE_EDITOR_APPLY_EVENT,
+      );
+      expect(applyCall).toBeTruthy();
+      const applyPayload = applyCall?.[1] as { petScale: number } | undefined;
+      expect(applyPayload?.petScale).toBeCloseTo(1.6, 2);
+    });
+  });
+
+  it("limits direct percentage input to the overlay-reachable max scale", async () => {
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(
+      PET_RESIZE_EDITOR_INIT_EVENT,
+      createNarrowSliderInitPayload(),
+    );
+
+    const label = root.querySelector<HTMLElement>("[data-resize-scale-label]");
+    const labelValue = root.querySelector<HTMLElement>(
+      "[data-resize-scale-label-value]",
+    );
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
+    if (!label || !labelValue || !subject) {
+      throw new Error("Expected resize scale label and subject");
+    }
+
+    label.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    labelValue.textContent = "100";
+    labelValue.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+
+    expect(labelValue.textContent).toBe("100%");
+    expect(
+      Number.parseFloat(
+        subject.style.getPropertyValue("--pet-subject-frame-width"),
+      ),
+    ).toBeLessThanOrEqual(512);
   });
 
   it("emits apply with the draft scale and final bottom-center from a resize handle drag", async () => {
@@ -461,6 +554,62 @@ describe("pet resize editor app", () => {
       }
 
       expect(Number.parseFloat(subject.style.top)).toBe(342);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect =
+        originalGetBoundingClientRect;
+    }
+  });
+
+  it("keeps the slider preview anchored instead of clamping subject decorations", async () => {
+    const root = document.createElement("div");
+    const originalGetBoundingClientRect =
+      HTMLElement.prototype.getBoundingClientRect;
+
+    HTMLElement.prototype.getBoundingClientRect =
+      function getBoundingClientRectMock(this: HTMLElement) {
+        if (this === root) {
+          return {
+            x: 0,
+            y: 0,
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+            width: 1920,
+            height: 1080,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+
+        if (this.classList.contains("pet-resize-actions")) {
+          return {
+            x: 50,
+            y: 1060,
+            left: 50,
+            top: 1060,
+            right: 350,
+            bottom: 1110,
+            width: 300,
+            height: 50,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+
+        return originalGetBoundingClientRect.call(this);
+      };
+
+    try {
+      await mountPetResizeEditorApp(root);
+      dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+
+      const subject = root.querySelector<HTMLElement>(
+        "[data-resize-editor-subject]",
+      );
+      if (!subject) {
+        throw new Error("Expected resize editor subject");
+      }
+
+      expect(Number.parseFloat(subject.style.top)).toBe(372);
     } finally {
       HTMLElement.prototype.getBoundingClientRect =
         originalGetBoundingClientRect;

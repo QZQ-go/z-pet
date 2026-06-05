@@ -22,9 +22,19 @@ type ResizeCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
 type ResizeEditorInteractionMode = "slider" | "corner-handles";
 
 type LogicalPoint = { x: number; y: number };
+type SliderControlsSafeAreaLogicalPx = {
+  bottomInset: number;
+  horizontalInset: number;
+  height: number;
+};
 
 const DEFAULT_RESIZE_EDITOR_INTERACTION_MODE: ResizeEditorInteractionMode =
   "slider";
+const SLIDER_CONTROLS_SAFE_AREA_LOGICAL_PX: SliderControlsSafeAreaLogicalPx = {
+  bottomInset: 12,
+  horizontalInset: 12,
+  height: 68,
+};
 
 const resizeCorners: ResizeCorner[] = [
   "top-left",
@@ -246,6 +256,87 @@ function resolveMaxAnchoredSubjectScale({
   return clampPetScale(low, { max: effectiveMaxScale });
 }
 
+function canFitBottomCenterSliderScale({
+  payload,
+  anchor,
+  scale,
+  controlsSafeAreaLogicalPx,
+}: {
+  payload: PetResizeEditorInitPayload;
+  anchor: LogicalPoint;
+  scale: number;
+  controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
+}): boolean {
+  const layout = resolvePetLayoutContract(scale, false);
+  const subjectLeft = anchor.x - layout.subjectFrameSize.width / 2;
+  const subjectRight = anchor.x + layout.subjectFrameSize.width / 2;
+  const subjectTop = anchor.y - layout.subjectFrameSize.height;
+  const safeControlsTop =
+    payload.overlay.sizeLogicalPx.height -
+    controlsSafeAreaLogicalPx.bottomInset -
+    controlsSafeAreaLogicalPx.height;
+
+  return (
+    subjectLeft >= controlsSafeAreaLogicalPx.horizontalInset &&
+    subjectRight <=
+      payload.overlay.sizeLogicalPx.width -
+        controlsSafeAreaLogicalPx.horizontalInset &&
+    subjectTop >= 0 &&
+    anchor.y <= safeControlsTop
+  );
+}
+
+function resolveMaxBottomCenterSliderScale({
+  payload,
+  anchor,
+  requestedMaxScale,
+  controlsSafeAreaLogicalPx,
+}: {
+  payload: PetResizeEditorInitPayload;
+  anchor: LogicalPoint;
+  requestedMaxScale: number;
+  controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
+}): number {
+  const effectiveMaxScale = Math.min(
+    MAX_PET_SCALE,
+    Math.max(MIN_PET_SCALE, requestedMaxScale),
+  );
+
+  if (
+    canFitBottomCenterSliderScale({
+      payload,
+      anchor,
+      scale: effectiveMaxScale,
+      controlsSafeAreaLogicalPx,
+    })
+  ) {
+    return effectiveMaxScale;
+  }
+
+  let low = MIN_PET_SCALE;
+  let high = effectiveMaxScale;
+
+  for (let iteration = 0; iteration < 24; iteration += 1) {
+    const candidate = (low + high) / 2;
+
+    if (
+      canFitBottomCenterSliderScale({
+        payload,
+        anchor,
+        scale: candidate,
+        controlsSafeAreaLogicalPx,
+      })
+    ) {
+      low = candidate;
+      continue;
+    }
+
+    high = candidate;
+  }
+
+  return clampPetScale(low, { max: effectiveMaxScale });
+}
+
 export async function mountPetResizeEditorApp(
   root: HTMLElement,
 ): Promise<void> {
@@ -312,6 +403,21 @@ export async function mountPetResizeEditorApp(
     };
   }
 
+  function resolveEffectiveScaleMax(
+    payload: PetResizeEditorInitPayload,
+  ): number {
+    if (interactionMode !== "slider") {
+      return payload.maxPetScale;
+    }
+
+    return resolveMaxBottomCenterSliderScale({
+      payload,
+      anchor: resolveInitialBottomCenterAnchor(payload),
+      requestedMaxScale: payload.maxPetScale,
+      controlsSafeAreaLogicalPx: SLIDER_CONTROLS_SAFE_AREA_LOGICAL_PX,
+    });
+  }
+
   function syncSubjectPosition(
     subject: HTMLElement,
     payload: PetResizeEditorInitPayload,
@@ -333,14 +439,19 @@ export async function mountPetResizeEditorApp(
           };
     const maxLeft =
       payload.overlay.sizeLogicalPx.width - draftLayout.subjectFrameSize.width;
+    const bottomControlAllowance =
+      interactionMode === "slider"
+        ? SLIDER_CONTROLS_SAFE_AREA_LOGICAL_PX.bottomInset +
+          SLIDER_CONTROLS_SAFE_AREA_LOGICAL_PX.height
+        : draftEditingLayout.controlAllowance.height;
     const maxTop =
       payload.overlay.sizeLogicalPx.height -
       draftLayout.subjectFrameSize.height -
-      draftEditingLayout.controlAllowance.height;
+      bottomControlAllowance;
 
     subject.style.left = `${Math.round(clamp(nextPosition.x, 0, maxLeft))}px`;
     subject.style.top = `${Math.round(clamp(nextPosition.y, 0, maxTop))}px`;
-    if (!activeResizeSession) {
+    if (interactionMode === "corner-handles" && !activeResizeSession) {
       clampSubjectDecorationsIntoOverlay(subject, payload);
     }
   }
@@ -483,12 +594,15 @@ export async function mountPetResizeEditorApp(
     if (!isScaleInputEditing) {
       scaleLabel.textContent = formatScaleLabel(
         draftScale,
-        activePayload.maxPetScale,
+        resolveEffectiveScaleMax(activePayload),
       );
     }
     if (slider) {
       slider.value = String(
-        resolvePercentageFromScale(draftScale, activePayload.maxPetScale),
+        resolvePercentageFromScale(
+          draftScale,
+          resolveEffectiveScaleMax(activePayload),
+        ),
       );
     }
     syncSubjectPosition(
@@ -554,7 +668,10 @@ export async function mountPetResizeEditorApp(
     event.preventDefault();
     event.stopPropagation();
     scaleLabelValue.textContent = String(
-      resolvePercentageFromScale(draftScale, activePayload.maxPetScale),
+      resolvePercentageFromScale(
+        draftScale,
+        resolveEffectiveScaleMax(activePayload),
+      ),
     );
     setScaleInputEditing(true);
     scaleLabelValue.focus();
@@ -579,7 +696,7 @@ export async function mountPetResizeEditorApp(
       if (percentage !== null) {
         draftScale = resolveScaleFromPercentage(
           percentage,
-          activePayload.maxPetScale,
+          resolveEffectiveScaleMax(activePayload),
         );
       }
     }
@@ -691,7 +808,9 @@ export async function mountPetResizeEditorApp(
 
   function render(payload: PetResizeEditorInitPayload): void {
     activePayload = payload;
-    draftScale = clampPetScale(payload.petScale, { max: payload.maxPetScale });
+    draftScale = clampPetScale(payload.petScale, {
+      max: resolveEffectiveScaleMax(payload),
+    });
     activeResizeSession = null;
     isScaleInputEditing = false;
     root.innerHTML = `
@@ -786,7 +905,7 @@ export async function mountPetResizeEditorApp(
         finishScaleInputEditing({ commit: true });
         draftScale = resolveScaleFromPercentage(
           Number(event.currentTarget.value),
-          activePayload.maxPetScale,
+          resolveEffectiveScaleMax(activePayload),
         );
         syncScaleUi();
       });
