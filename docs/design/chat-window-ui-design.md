@@ -29,7 +29,10 @@
 
 对应代码落点：
 
-- `src/chat/pet-chat-app.ts`：主要 DOM render 与交互绑定。
+- `src/chat/pet-chat-app.ts`：聊天状态、主要 DOM view model 组装与交互绑定。
+- `src/chat/pet-chat-layout.ts`：当前 classic 布局 renderer，以及后续聊天布局 variant 的扩展入口。
+- `src/chat/pet-chat-message-rendering.ts`：消息气泡、Markdown、代码块、图片附件和消息分支控件渲染。
+- `src/chat/pet-chat-composer-rendering.ts`：composer 附件草稿和模型切换菜单渲染。
 - `src/styles/chat.css`：聊天窗口视觉、布局和响应式规则。
 - `src/bootstrap/chat-view.ts`：`?view=chat` 的默认挂载入口。
 - `src/shell/pet-chat-window.ts`：独立 Tauri 聊天窗口尺寸、最小尺寸和 `view=chat` 路由。
@@ -176,7 +179,7 @@ Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控
 1. `docs/product/AI桌宠聊天产品说明.md`：产品定位是否仍是 companion chat。
 2. `docs/design/DESIGN.md`：视觉语言是否仍保持 Apple-like、低噪音、单一蓝色强调。
 3. `docs/design/ui-governance.md`：sidebar、history row、search input、menu、dialog、route chip、composer surface、icon button、pill action 和 branch button 是否应继续复用共享 primitive；消息气泡、Markdown、typing / error 和时间线布局是否仍保持聊天专属。
-4. `src/chat/pet-chat-app.ts` 与 `src/styles/chat.css`：当前 DOM class、状态反馈和响应式实现是否仍与本文一致。
+4. `src/chat/pet-chat-app.ts`、`src/chat/pet-chat-layout.ts`、聊天 rendering helper 与 `src/styles/chat.css`：当前 DOM class、状态反馈和响应式实现是否仍与本文一致。
 5. `docs/architecture/ai/ai-chat-runtime-events.done.md`：如果状态、动作建议或错误展示涉及事件边界，确认 UI 只消费应用级事件。
 
 如果后续新增独立状态条、附件能力、完整设置入口或新的消息格式，应同步更新本文，避免重新回到只能阅读 development 历史计划的状态。

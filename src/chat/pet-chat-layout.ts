@@ -1,0 +1,172 @@
+import { escapeHtml } from "./chat-html";
+
+export type PetChatLayoutVariant = "classic";
+
+export type PetChatLayoutHistoryLoadStatus = "idle" | "loading" | "ready" | "failed";
+
+export interface PetChatLayoutModel {
+  variant?: PetChatLayoutVariant;
+  isSidebarCollapsed: boolean;
+  isCompanionPresenceFolded: boolean;
+  historyLoadStatus: PetChatLayoutHistoryLoadStatus;
+  isThinking: boolean;
+  shouldShowSessionSearch: boolean;
+  sessionSearchQuery: string;
+  searchSummary: string | undefined;
+  visibleSessionsHtml: string;
+  sessionEmptyText: string;
+  historySummary: string;
+  isHeaderIdentityVisible: boolean;
+  companionAvatarHtml: string;
+  companionName: string;
+  connectionSummary: string;
+  shouldShowIntro: boolean;
+  messagesHtml: string;
+  typingMessageHtml: string;
+  attachmentDraftsHtml: string;
+  attachmentNotice: string | undefined;
+  draftText: string;
+  attachmentAccept: string;
+  attachmentCount: number;
+  attachmentMaxCount: number;
+  modelMenuId: string;
+  modelLabel: string;
+  isModelSwitchDisabled: boolean;
+  isModelMenuOpen: boolean;
+  routingMenuHtml: string;
+  companionStageShellHtml: string;
+  sessionContextMenuHtml: string;
+  companionContextMenuHtml: string;
+  renameDialogHtml: string;
+  deleteDialogHtml: string;
+}
+
+export function renderPetChatLayout(model: PetChatLayoutModel): string {
+  switch (model.variant ?? "classic") {
+    case "classic":
+      return renderClassicPetChatLayout(model);
+  }
+}
+
+function renderClassicPetChatLayout(model: PetChatLayoutModel): string {
+  return `
+    <main class="pet-chat-shell" data-chat-sidebar-collapsed="${model.isSidebarCollapsed ? "true" : "false"}" data-chat-companion-presence-folded="${model.isCompanionPresenceFolded ? "true" : "false"}" data-chat-history-load-status="${model.historyLoadStatus}">
+      <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
+      <div class="pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-tauri-drag-region="false" aria-label="窗口工具">
+        <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isSidebarCollapsed ? "展开对话栏" : "折叠对话栏"}">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+            <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+            <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="pet-chat-titlebar-toolbar pet-chat-titlebar-toolbar--presence" data-chat-presence-toolbar data-tauri-drag-region="false" aria-label="桌宠舞台工具">
+        <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__presence-toggle" data-chat-companion-presence-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isCompanionPresenceFolded ? "展开桌宠舞台" : "折叠桌宠舞台"}">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+            <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M12 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
+        <div class="pet-chat-sidebar__top" data-chat-sidebar-brand data-tauri-drag-region>
+          <div class="pet-chat-sidebar__brand" aria-label="z-pet">
+            <span class="pet-chat-sidebar__logo" aria-hidden="true">Z</span>
+            <span class="pet-chat-sidebar__brand-copy">
+              <strong>z-pet</strong>
+              <small>Chat</small>
+            </span>
+          </div>
+        </div>
+        <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
+          <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
+            <span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>
+            <span class="pet-chat-sidebar__action-label">新建对话</span>
+          </button>
+          <button class="pet-ui-sidebar-action pet-chat-sidebar__action" data-chat-search-toggle type="button" aria-expanded="${model.shouldShowSessionSearch ? "true" : "false"}" aria-label="搜索对话">
+            <span class="pet-chat-sidebar__action-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="18" height="18" focusable="false">
+                <circle cx="9" cy="9" r="5.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                <path d="m12.8 12.8 3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <span class="pet-chat-sidebar__action-label">搜索对话</span>
+          </button>
+          ${model.shouldShowSessionSearch ? `
+            <label class="pet-chat-history__search" data-chat-session-search-panel>
+              <span>搜索会话</span>
+              <input class="pet-ui-search-input" data-chat-session-search type="search" value="${escapeHtml(model.sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
+            </label>
+            ${model.searchSummary ? `<p class="pet-chat-history__search-summary" data-chat-session-search-summary>${escapeHtml(model.searchSummary)}</p>` : ""}
+          ` : ""}
+        </div>
+        <section class="pet-chat-history__section" data-chat-history-section aria-label="历史对话">
+          <div class="pet-chat-history__header">
+            <h2 class="pet-chat-history__title">聊天记录</h2>
+          </div>
+          <nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
+            ${model.visibleSessionsHtml || `<p class="pet-ui-compact-empty pet-chat-history__empty" data-chat-session-empty>${escapeHtml(model.sessionEmptyText)}</p>`}
+          </nav>
+          <p class="pet-chat-history__summary" data-chat-history-summary>${escapeHtml(model.historySummary)}</p>
+        </section>
+      </aside>
+      <section class="pet-chat-workspace" data-chat-workspace>
+        <header class="pet-chat-header" data-chat-header data-chat-header-identity-visible="${model.isHeaderIdentityVisible ? "true" : "false"}" data-tauri-drag-region>
+          <div class="pet-chat-header__identity">
+            ${model.companionAvatarHtml}
+            <div>
+              <h1 class="pet-chat-title" data-chat-companion-name>${escapeHtml(model.companionName)}</h1>
+              <p class="pet-chat-header__summary" data-chat-header-summary>${escapeHtml(model.connectionSummary)}</p>
+            </div>
+          </div>
+        </header>
+        <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
+          ${model.shouldShowIntro ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}
+          ${model.messagesHtml}
+          ${model.typingMessageHtml}
+        </section>
+        <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${model.isThinking ? "true" : "false"}">
+          <div class="pet-ui-composer-surface pet-chat-composer__surface" data-chat-composer-surface>
+            <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
+            ${model.attachmentDraftsHtml}
+            ${model.attachmentNotice ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}
+            <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="3" placeholder="可向当前桌宠说任何事。输入 @ 提及设置或状态">${escapeHtml(model.draftText)}</textarea>
+            <input class="pet-chat-composer__file-input" data-chat-attachment-input type="file" accept="${escapeHtml(model.attachmentAccept)}" multiple tabindex="-1" aria-hidden="true" />
+            <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
+              <div class="pet-chat-composer__tools">
+                <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" aria-label="添加图片附件" title="添加图片附件">
+                  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+                    <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </button>
+                ${model.attachmentCount > 0 ? `<span class="pet-chat-composer__attachment-count" data-chat-attachment-count>${model.attachmentCount} / ${model.attachmentMaxCount}</span>` : ""}
+              </div>
+              <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
+                <div class="pet-chat-composer__route-select">
+                  <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" aria-haspopup="menu" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
+                  ${model.routingMenuHtml}
+                </div>
+                <button class="pet-ui-icon-button pet-chat-send" data-chat-send type="submit" disabled aria-label="${model.isThinking ? "正在思考" : "发送消息"}">
+                  <svg class="pet-chat-send__icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+                    <path d="M10 15.5V4.8M5.8 9l4.2-4.2L14.2 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                  <span class="pet-chat-send__label">${model.isThinking ? "思考中" : "发送"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </section>
+      ${model.companionStageShellHtml}
+      ${model.sessionContextMenuHtml}
+      ${model.companionContextMenuHtml}
+    </main>
+    ${model.renameDialogHtml}
+    ${model.deleteDialogHtml}
+  `.trim();
+}
