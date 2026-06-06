@@ -14,7 +14,9 @@ export interface PetChatLayoutModel {
   sessionSearchQuery: string;
   searchSummary: string | undefined;
   visibleSessionsHtml: string;
+  searchDialogSessionsHtml: string;
   sessionEmptyText: string;
+  searchDialogEmptyText: string;
   historySummary: string;
   isHeaderIdentityVisible: boolean;
   companionAvatarHtml: string;
@@ -83,13 +85,31 @@ function renderHistoryControls(model: PetChatLayoutModel, options: {
           <span class="pet-chat-sidebar__action-label" data-chat-companion-presence-label>${railStageToggleLabel}</span>
         </button>
       ` : ""}
-      ${model.shouldShowSessionSearch ? `
-        <label class="pet-chat-history__search" data-chat-session-search-panel>
-          <span>搜索会话</span>
-          <input class="pet-ui-search-input" data-chat-session-search type="search" value="${escapeHtml(model.sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
+    </div>
+  `.trim();
+}
+
+function renderSessionSearchDialog(model: PetChatLayoutModel): string {
+  if (!model.shouldShowSessionSearch) {
+    return "";
+  }
+
+  return `
+    <div class="pet-chat-session-search" data-chat-session-search-dialog>
+      <div class="pet-chat-session-search__scrim" data-chat-session-search-close></div>
+      <section class="pet-chat-session-search__panel" role="dialog" aria-modal="true" aria-labelledby="pet-chat-session-search-title">
+        <label class="pet-chat-session-search__field" data-chat-session-search-panel>
+          <span id="pet-chat-session-search-title">搜索对话</span>
+          <input class="pet-chat-session-search__input pet-ui-search-input" data-chat-session-search type="text" value="${escapeHtml(model.sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
         </label>
-        ${model.searchSummary ? `<p class="pet-chat-history__search-summary" data-chat-session-search-summary>${escapeHtml(model.searchSummary)}</p>` : ""}
-      ` : ""}
+        <div class="pet-chat-session-search__meta">
+          <p class="pet-chat-session-search__label">${model.sessionSearchQuery ? "搜索结果" : "近期对话"}</p>
+          ${model.searchSummary ? `<p class="pet-chat-session-search__summary" data-chat-session-search-summary>${escapeHtml(model.searchSummary)}</p>` : ""}
+        </div>
+        <nav class="pet-chat-session-search__list" data-chat-session-search-list aria-label="搜索结果">
+          ${model.searchDialogSessionsHtml || `<p class="pet-ui-compact-empty pet-chat-session-search__empty" data-chat-session-empty>${escapeHtml(model.searchDialogEmptyText)}</p>`}
+        </nav>
+      </section>
     </div>
   `.trim();
 }
@@ -198,6 +218,7 @@ function renderClassicPetChatLayout(model: PetChatLayoutModel): string {
       ${model.sessionContextMenuHtml}
       ${model.companionContextMenuHtml}
     </main>
+    ${renderSessionSearchDialog(model)}
     ${model.renameDialogHtml}
     ${model.deleteDialogHtml}
   `.trim();
@@ -234,6 +255,7 @@ function renderRailStagePetChatLayout(model: PetChatLayoutModel): string {
       ${model.sessionContextMenuHtml}
       ${model.companionContextMenuHtml}
     </main>
+    ${renderSessionSearchDialog(model)}
     ${model.renameDialogHtml}
     ${model.deleteDialogHtml}
   `.trim();

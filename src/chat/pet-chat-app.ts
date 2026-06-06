@@ -201,6 +201,10 @@ function isComposingInputText(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229;
 }
 
+function isComposingInputEvent(event: Event): boolean {
+	return 'isComposing' in event && Boolean((event as InputEvent).isComposing);
+}
+
 function getIdleRuntimeStatus({
   respond,
   createResponder,
@@ -1637,6 +1641,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
 	function getVisibleOrderedSessions(): PetChatSession[] {
+		return getOrderedSessions();
+	}
+
+	function getSearchDialogOrderedSessions(): PetChatSession[] {
 		const query = normalizeSessionSearch(sessionSearchQuery);
 		const orderedSessions = getOrderedSessions();
 
@@ -1688,7 +1696,24 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			: '没有更多消息命中';
 	}
 
+	function focusSessionSearchInput(cursorPosition?: number | null): void {
+		const input = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
+		input?.focus();
+		const nextCursorPosition = cursorPosition ?? input?.value.length ?? 0;
+		input?.setSelectionRange(nextCursorPosition, nextCursorPosition);
+	}
+
 	function render(): void {
+		const previousActiveElement = root.ownerDocument.activeElement;
+		const shouldRestoreSessionSearchFocus = Boolean(
+			previousActiveElement instanceof HTMLElement
+			&& previousActiveElement.closest('[data-chat-session-search-dialog]'),
+		);
+		const previousSearchCursorPosition =
+			previousActiveElement instanceof HTMLInputElement
+			&& previousActiveElement.matches('[data-chat-session-search]')
+				? previousActiveElement.selectionStart
+				: undefined;
 		const activeSession = getActiveSession();
     const currentAiSettings = resolveCurrentAiSettings(aiSettingsStore);
     const routeCapability = getActiveRouteCapability();
@@ -1702,6 +1727,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const openMenuSession = getSessionById(openMenuSessionId);
 		const orderedSessions = getOrderedSessions();
 		const visibleSessions = getVisibleOrderedSessions();
+		const searchDialogSessions = getSearchDialogOrderedSessions();
 		const activeMessages = getVisibleMessages(activeSession);
 		const branchStateByMessageId = new Map(
 			activeMessages.map((message) => [message.id, getBranchState(message, getChildrenByParentId(activeSession.messages))]),
@@ -1742,8 +1768,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				shouldShowSessionSearch,
 				sessionSearchQuery,
 				searchSummary,
-				visibleSessionsHtml: visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, getSessionSearchPreview(session))).join(''),
-				sessionEmptyText: sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。',
+				visibleSessionsHtml: visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId)).join(''),
+				searchDialogSessionsHtml: searchDialogSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, getSessionSearchPreview(session))).join(''),
+				sessionEmptyText: '还没有更多会话。',
+				searchDialogEmptyText: sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。',
 				historySummary,
 				isHeaderIdentityVisible: layoutVariant === 'rail-stage' || !companionStageSnapshot || isCompanionPresenceFolded,
 				companionAvatarHtml: renderCompanionAvatar('pet-chat-header__avatar', companionIdentity),
@@ -1817,6 +1845,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindTransientMenuDismiss();
 		ensurePresenceCommandListener();
 		companionStageMountPromise = syncCompanionStage(companionStageSnapshot, companionStageMountKeyNext);
+		if (shouldShowSessionSearch && shouldRestoreSessionSearchFocus) {
+			focusSessionSearchInput(previousSearchCursorPosition);
+		}
 		scrollMessagesToLatest();
 	}
 
@@ -2028,6 +2059,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		renameDraft = '';
 		deleteSessionId = undefined;
 		editingMessageId = undefined;
+	}
+
+	function closeSessionSearchDialog(options: {
+		clearQuery?: boolean;
+	} = {}): void {
+		isSessionSearchOpen = false;
+		if (options.clearQuery) {
+			sessionSearchQuery = '';
+			sessionSearchRequestId += 1;
+			sessionSearchStatus = 'idle';
+			sessionSearchResults = [];
+		}
 	}
 
 	function closeTransientMenus(): boolean {
@@ -2330,6 +2373,42 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		});
 	}
 
+	function activateSession(sessionId: string, options: {
+		closeSearchDialog?: boolean;
+	} = {}): void {
+		if (!sessionId || sessionId === activeSessionId) {
+			if (options.closeSearchDialog) {
+				closeSessionSearchDialog({ clearQuery: true });
+				render();
+			}
+			return;
+		}
+
+		activeSessionId = sessionId;
+		draftText = '';
+		attachmentDrafts = [];
+		attachmentDraftNotice = undefined;
+		openMenuSessionId = undefined;
+		openMenuPosition = undefined;
+		if (options.closeSearchDialog) {
+			closeSessionSearchDialog({ clearQuery: true });
+		}
+		resetRuntimeStatus();
+		persistActiveSession();
+		const session = getSessionById(sessionId);
+		if (conversationStore && session && !session.isHydrated) {
+			historyLoadStatus = 'loading';
+			render();
+			void hydrateSessionOnDemand(sessionId).then((loaded) => {
+				historyLoadStatus = loaded ? 'ready' : 'failed';
+				render();
+			});
+			return;
+		}
+
+		render();
+	}
+
 	function bindHistory(): void {
 		root.querySelectorAll<HTMLButtonElement>('[data-chat-sidebar-toggle]').forEach((sidebarToggle) => {
 			sidebarToggle.addEventListener('click', (event) => {
@@ -2343,30 +2422,48 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		const searchToggle = root.querySelector<HTMLButtonElement>('[data-chat-search-toggle]');
 		searchToggle?.addEventListener('click', () => {
-			if (isSidebarCollapsed) {
-				isSidebarCollapsed = false;
-			}
-
-			if (layoutVariant === 'rail-stage') {
-				isCompanionPresenceFolded = true;
-			}
-
-			isSessionSearchOpen = sessionSearchQuery ? true : !isSessionSearchOpen;
+			isSessionSearchOpen = true;
+			openMenuSessionId = undefined;
+			openMenuPosition = undefined;
+			openRoutingMenu = undefined;
 			render();
-			root.querySelector<HTMLInputElement>('[data-chat-session-search]')?.focus();
+			focusSessionSearchInput();
 		});
 
 		const searchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
-		searchInput?.addEventListener('input', () => {
-			sessionSearchQuery = searchInput.value;
+		let isSessionSearchComposing = false;
+		const commitSessionSearchInput = (input: HTMLInputElement): void => {
+			sessionSearchQuery = input.value;
 			isSessionSearchOpen = true;
 			queueSessionSearch();
 			render();
-			const nextSearchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
-			nextSearchInput?.focus();
-			const cursorPosition = nextSearchInput?.value.length ?? 0;
-			nextSearchInput?.setSelectionRange(cursorPosition, cursorPosition);
+			focusSessionSearchInput();
+		};
+		searchInput?.addEventListener('compositionstart', () => {
+			isSessionSearchComposing = true;
 		});
+		searchInput?.addEventListener('compositionend', () => {
+			isSessionSearchComposing = false;
+			commitSessionSearchInput(searchInput);
+		});
+		searchInput?.addEventListener('input', (event) => {
+			if (isSessionSearchComposing || isComposingInputEvent(event)) {
+				return;
+			}
+
+			commitSessionSearchInput(searchInput);
+		});
+		root.querySelector<HTMLElement>('[data-chat-session-search-close]')?.addEventListener('click', () => {
+			closeSessionSearchDialog({ clearQuery: true });
+			render();
+		});
+		root.querySelector<HTMLElement>('[data-chat-session-search-dialog]')?.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				closeSessionSearchDialog({ clearQuery: true });
+				render();
+			}
+		}, { capture: true });
 
 		const startNewSession = (): void => {
       if (thinkingSessionId) {
@@ -2379,8 +2476,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			draftText = '';
       attachmentDrafts = [];
       attachmentDraftNotice = undefined;
-			sessionSearchQuery = '';
-			isSessionSearchOpen = false;
+			closeSessionSearchDialog({ clearQuery: true });
 			openMenuSessionId = undefined;
 			openMenuPosition = undefined;
       resetRuntimeStatus();
@@ -2429,33 +2525,33 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			});
 
 			row.addEventListener('click', () => {
-        const sessionId = row.dataset.chatSessionId;
-        if (!sessionId || sessionId === activeSessionId) {
-          return;
-        }
-
-			activeSessionId = sessionId;
-			draftText = '';
-        attachmentDrafts = [];
-        attachmentDraftNotice = undefined;
-			openMenuSessionId = undefined;
-			openMenuPosition = undefined;
-      resetRuntimeStatus();
-			persistActiveSession();
-			const session = getSessionById(sessionId);
-			if (conversationStore && session && !session.isHydrated) {
-				historyLoadStatus = 'loading';
-				render();
-				void hydrateSessionOnDemand(sessionId).then((loaded) => {
-					historyLoadStatus = loaded ? 'ready' : 'failed';
-					render();
+				const sessionId = row.dataset.chatSessionId;
+				activateSession(sessionId ?? '', {
+					closeSearchDialog: Boolean(row.closest('[data-chat-session-search-dialog]')),
 				});
+		});
+	});
+	}
+
+	function bindDocumentSessionSearchEscape(): void {
+		root.ownerDocument.addEventListener('keydown', (event) => {
+			if (!root.isConnected) {
 				return;
 			}
 
+			if (event.key !== 'Escape' || (!isSessionSearchOpen && !sessionSearchQuery)) {
+				return;
+			}
+
+			if (!root.querySelector('[data-chat-session-search-dialog]')) {
+				return;
+			}
+
+			event.preventDefault();
+			event.stopPropagation();
+			closeSessionSearchDialog({ clearQuery: true });
 			render();
-		});
-	});
+		}, { capture: true });
 	}
 
   function toggleRoutingMenu(menu: PetChatRoutingMenuKind): void {
@@ -3257,6 +3353,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     syncSendState();
   }
 
+	bindDocumentSessionSearchEscape();
 	ensureCompanionStageRequestListener();
   render();
   void hydrateFromConversationStore();

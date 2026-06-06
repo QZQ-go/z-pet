@@ -504,6 +504,8 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-session-search]")).toBeNull();
 		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")?.click();
 		expect(root.querySelector("[data-chat-session-search]")).not.toBeNull();
+		expect(root.querySelector<HTMLInputElement>("[data-chat-session-search]")?.type).toBe("text");
+		expect(root.querySelector("[data-chat-session-search-dialog]")?.textContent).toContain("近期对话");
 		expect(sessionRows).toHaveLength(1);
 		expect(sessionRows[0]?.getAttribute("aria-current")).toBe("page");
 		expect(sessionRows[0]?.textContent).toContain("当前会话");
@@ -688,12 +690,12 @@ describe("pet-chat-app", () => {
 		search.value = "工作";
 		search.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(1);
-		expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain(
+		expect(root.querySelectorAll("[data-chat-session-search-list] [data-chat-session-row]")).toHaveLength(1);
+		expect(root.querySelector("[data-chat-session-search-list]")?.textContent).toContain(
 			"今天一起工作吗？",
 		);
 		expect(root.querySelector("[data-chat-history-summary]")?.textContent).toContain(
-			"1 / 2 段对话",
+			"2 / 2 段对话",
 		);
 
 		const nextSearch = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
@@ -704,9 +706,134 @@ describe("pet-chat-app", () => {
 		nextSearch.value = "不存在";
 		nextSearch.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(0);
-		expect(root.querySelector("[data-chat-session-empty]")?.textContent).toContain(
+		expect(root.querySelectorAll("[data-chat-session-search-list] [data-chat-session-row]")).toHaveLength(0);
+		expect(root.querySelector("[data-chat-session-search-list] [data-chat-session-empty]")?.textContent).toContain(
 			"没有找到匹配的会话",
+		);
+	});
+
+	it("closes the conversation search dialog with Escape after results are shown", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		mountPetChatApp(root);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "今天一起工作吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+		await vi.advanceTimersByTimeAsync(650);
+		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")?.click();
+
+		const search = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!search) {
+			throw new Error("Expected session search to mount");
+		}
+
+		search.value = "工作";
+		search.dispatchEvent(new Event("input", { bubbles: true }));
+
+		const resultSearch = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!resultSearch) {
+			throw new Error("Expected session search to remount with results");
+		}
+
+		expect(root.querySelector("[data-chat-session-search-dialog]")?.textContent).toContain("搜索结果");
+		resultSearch.addEventListener("keydown", (event) => event.stopPropagation(), { once: true });
+		resultSearch.dispatchEvent(new KeyboardEvent("keydown", {
+			bubbles: true,
+			key: "Escape",
+		}));
+
+		expect(root.querySelector("[data-chat-session-search-dialog]")).toBeNull();
+		expect(root.querySelector("[data-chat-session-search]")).toBeNull();
+	});
+
+	it("closes the conversation search dialog with Escape when focus leaves the dialog", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		mountPetChatApp(root);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "今天一起工作吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+		await vi.advanceTimersByTimeAsync(650);
+		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")?.click();
+
+		const search = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!search) {
+			throw new Error("Expected session search to mount");
+		}
+
+		search.value = "工作";
+		search.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(root.querySelector("[data-chat-session-search-dialog]")?.textContent).toContain("搜索结果");
+		document.body.focus();
+		document.body.dispatchEvent(new KeyboardEvent("keydown", {
+			bubbles: true,
+			key: "Escape",
+		}));
+
+		expect(root.querySelector("[data-chat-session-search-dialog]")).toBeNull();
+	});
+
+	it("keeps the conversation search input mounted during input method composition", async () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "今天一起工作吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+		await vi.advanceTimersByTimeAsync(650);
+		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")?.click();
+
+		const search = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!search) {
+			throw new Error("Expected session search to mount");
+		}
+
+		search.dispatchEvent(new Event("compositionstart", { bubbles: true }));
+		search.value = "gong";
+		const composingInput = new InputEvent("input", {
+			bubbles: true,
+			data: "gong",
+			isComposing: true,
+		});
+		search.dispatchEvent(composingInput);
+
+		expect(root.querySelector("[data-chat-session-search]")).toBe(search);
+		expect(root.querySelector("[data-chat-session-search-dialog]")?.textContent).toContain("近期对话");
+
+		search.value = "工作";
+		search.dispatchEvent(new Event("compositionend", { bubbles: true }));
+
+		expect(root.querySelector("[data-chat-session-search]")).not.toBe(search);
+		expect(root.querySelector("[data-chat-session-search-dialog]")?.textContent).toContain("搜索结果");
+		expect(root.querySelector("[data-chat-session-search-list]")?.textContent).toContain(
+			"今天一起工作吗？",
 		);
 	});
 
@@ -3828,6 +3955,7 @@ describe("pet-chat-app", () => {
 
 	it("searches database messages without hydrating every conversation body", async () => {
 		const root = document.createElement("div");
+		document.body.append(root);
 		const conversationStore = createMemoryConversationStore({
 			activeSessionId: "session-1",
 			sessions: [
@@ -3920,10 +4048,11 @@ describe("pet-chat-app", () => {
 		);
 
 		await vi.waitFor(() => {
-			expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain("稍后再读");
-			expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain("sqlite 迁移线索");
+			expect(root.querySelector("[data-chat-session-search-list]")?.textContent).toContain("稍后再读");
+			expect(root.querySelector("[data-chat-session-search-list]")?.textContent).toContain("sqlite 迁移线索");
 		});
-		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(1);
+		expect(document.activeElement).toBe(root.querySelector("[data-chat-session-search]"));
+		expect(root.querySelectorAll("[data-chat-session-search-list] [data-chat-session-row]")).toHaveLength(1);
 		expect(root.querySelector("[data-chat-session-search-summary]")?.textContent).toContain(
 			"命中 1 条消息",
 		);
