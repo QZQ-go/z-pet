@@ -190,15 +190,6 @@ function renderClassicPetChatLayout(model: PetChatLayoutModel): string {
         </button>
       </div>
       <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
-        <div class="pet-chat-sidebar__top" data-chat-sidebar-brand data-tauri-drag-region>
-          <div class="pet-chat-sidebar__brand" aria-label="z-pet">
-            <span class="pet-chat-sidebar__logo" aria-hidden="true">Z</span>
-            <span class="pet-chat-sidebar__brand-copy">
-              <strong>z-pet</strong>
-              <small>Chat</small>
-            </span>
-          </div>
-        </div>
         ${renderHistoryControls(model, { includeRailStageToggle: false })}
         ${renderHistorySection(model)}
       </aside>
@@ -233,15 +224,6 @@ function renderRailStagePetChatLayout(model: PetChatLayoutModel): string {
         </button>
       </div>
       <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录与桌宠舞台" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
-        <div class="pet-chat-sidebar__top" data-chat-sidebar-brand data-tauri-drag-region>
-          <div class="pet-chat-sidebar__brand" aria-label="z-pet">
-            <span class="pet-chat-sidebar__logo" aria-hidden="true">Z</span>
-            <span class="pet-chat-sidebar__brand-copy">
-              <strong>z-pet</strong>
-              <small>Chat</small>
-            </span>
-          </div>
-        </div>
         ${renderHistoryControls(model, { includeRailStageToggle: true })}
         <div class="pet-chat-history__stage-panel" data-chat-rail-stage-panel aria-hidden="${isHistoryVisible ? "true" : "false"}"${isHistoryVisible ? " inert" : ""}>
           ${model.companionStageShellHtml}

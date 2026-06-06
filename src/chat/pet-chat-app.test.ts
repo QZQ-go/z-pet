@@ -217,9 +217,7 @@ describe("pet-chat-app", () => {
 		expect(
 			root.querySelector(".pet-chat-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
-		expect(
-			root.querySelector("[data-chat-sidebar-brand]")?.getAttribute("data-tauri-drag-region"),
-		).toBe("");
+		expect(root.querySelector("[data-chat-sidebar-brand]")).toBeNull();
 		root.querySelectorAll("[data-chat-sidebar-toggle]").forEach((toggle) => {
 			expect(toggle.getAttribute("data-tauri-drag-region")).toBe("false");
 			expect(toggle.hasAttribute("aria-pressed")).toBe(false);
@@ -500,7 +498,7 @@ describe("pet-chat-app", () => {
 		expect(historyPanel).not.toBeNull();
 		expect(historyPanel?.textContent).toContain("聊天记录");
 		expect(historyPanel?.textContent).not.toContain("HISTORY");
-		expect(root.querySelector("[data-chat-sidebar-brand]")?.textContent).toContain("z-pet");
+		expect(root.querySelector("[data-chat-sidebar-brand]")).toBeNull();
 		expect(root.querySelector("[data-chat-sidebar-actions]")?.textContent).toContain("新建对话");
 		expect(newSession?.getAttribute("aria-label")).toBe("新建对话");
 		expect(root.querySelector("[data-chat-session-search]")).toBeNull();

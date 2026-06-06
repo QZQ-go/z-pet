@@ -550,15 +550,6 @@ function renderChatSurfacePreview(): string {
 	return `
 		<div class="pet-playground-ui-governance__chat-preview" data-ui-governance-chat-surface-preview>
 			<aside class="pet-chat-history" data-chat-sidebar-collapsed="false">
-				<div class="pet-chat-sidebar__top">
-					<div class="pet-chat-sidebar__brand">
-						<div class="pet-chat-sidebar__logo" aria-hidden="true">Z</div>
-						<div class="pet-chat-sidebar__brand-copy">
-							<strong>Chat</strong>
-							<small>Companion surface</small>
-						</div>
-					</div>
-				</div>
 				<div class="pet-chat-sidebar__actions" aria-label="聊天共享动作样本">
 					<button class="pet-ui-sidebar-action pet-chat-sidebar__action" type="button">
 						<span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>

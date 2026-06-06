@@ -417,11 +417,6 @@
 	min-height: 0;
 }
 
-.pet-playground-ui-governance__chat-preview :where(.pet-chat-sidebar__top) {
-	min-height: 86px;
-	padding-top: 18px;
-}
-
 .pet-playground-ui-governance__chat-preview :where(.pet-chat-history__menu) {
 	position: absolute;
 	top: 42px;
