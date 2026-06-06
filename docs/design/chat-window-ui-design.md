@@ -18,20 +18,28 @@
 
 ## 整体布局
 
-当前聊天窗口采用左侧会话栏、中间聊天工作区、右侧桌宠舞台的三栏结构，与控制面板和桌宠实验室保持同一类长期工具表面，但第一屏心智更明确地落在“桌宠在窗口里陪我聊天”。
+当前默认聊天窗口采用左侧可切换 rail、中间聊天工作区的两栏结构。左侧 rail 可在聊天记录和桌宠舞台之间切换，既保留会话管理能力，也避免右侧只放一个桌宠舞台时显得空。它与控制面板和桌宠实验室保持同一类长期工具表面，但第一屏心智更明确地落在“桌宠在窗口里陪我聊天”。
 
-- 左侧为白色会话栏：新建会话、搜索、最近会话列表、会话管理菜单和数量摘要；展开态顶部内容需给 macOS overlay 交通灯和窗口级 toolbar 保留安全距离。
-- 中间为浅灰聊天工作区：顶部当前桌宠上下文，中部消息时间线，底部 composer。
-- 右侧为 companion stage：显示当前激活桌宠的 embedded runtime 舞台，承接 idle、thinking、emotion、action feedback、基础触摸反馈和本体右键菜单；它不是动作编辑器、素材设置面板或控制台入口。
-- companion stage 不提供局部三点菜单、工具按钮或控制台导航。右键入口来自桌宠本体，菜单应复用 `.pet-context-menu` 的轻量系统菜单语言，并通过聊天态 action adapter 改写动作语义，避免聊天右侧舞台变成第二控制面。
-- 窄窗口下会话栏移动到上方，并把会话列表变成横向滚动条；companion stage 移到聊天区下方，避免消息区被压到不可读。
+- 左侧为白色可切换 rail：顶部是新建会话、搜索和“聊天记录 / 桌宠舞台”切换入口；内容区在最近会话列表和 companion stage 之间切换；桌宠舞台模式下 rail 可临时放宽，切回聊天记录时恢复紧凑宽度；展开态顶部内容需给 macOS overlay 交通灯和窗口级 toolbar 保留安全距离。
+- 桌宠舞台模式下，左侧 rail 应优先给桌宠主体让空间：不展示 `z-pet` 品牌块或其它占位标题，但新建会话、搜索和视图切换仍保留原有垂直动作栈，不额外做纯图标或横排压缩；切回聊天记录时继续保持完整的可读会话管理侧栏。
+- 桌宠舞台模式下，embedded stage 不应使用固定缩放值；应根据 rail 内容区的实际宽高自适应计算桌宠 frame 尺寸，让桌宠主体吃到大部分可用舞台面积，同时保持宽高约束避免动作或阴影被裁切。
+- 中间为浅灰聊天工作区：顶部常驻当前桌宠头像、名称、连接和能力摘要，中部消息时间线，底部 composer。
+- 左侧桌宠舞台只显示当前激活桌宠的 embedded runtime 舞台，承接 idle、thinking、emotion、action feedback、基础触摸反馈和本体右键菜单；它不展示连接 / 能力摘要，也不是动作编辑器、素材设置面板或控制台入口。
+- companion stage 不提供局部三点菜单、工具按钮或控制台导航。右键入口来自桌宠本体，菜单应复用 `.pet-context-menu` 的轻量系统菜单语言，并通过聊天态 action adapter 改写动作语义，避免聊天内舞台变成第二控制面。
+- 窄窗口下左侧 rail 移动到上方；历史列表可横向滚动，桌宠舞台仍在 rail 内容区内切换，避免额外底部舞台挤压 composer。
 - 会话栏折叠态应零宽隐藏，不保留白色 rail、边框或动作竖栏；红绿灯旁保留窗口级 titlebar toolbar，用于展开会话栏和新建会话。
+
+默认 `rail-stage` 聊天布局可通过 `?view=chat&chatLayout=rail-stage` 显式进入，也会作为普通 `?view=chat` 的默认解析结果。该 variant 不渲染右侧 companion stage 栏，而是把同一个 embedded companion stage 放入左侧会话栏原本承载历史列表的位置；左侧操作区提供“聊天记录 / 桌宠舞台”切换按钮。
+
+`rail-stage` variant 仍需遵守聊天态 Presence 边界：桌宠舞台复用同一套 embedded runtime、触摸反馈和右键菜单链路，不变成动作编辑器、素材设置面板或控制台入口；会话搜索触发时应自动切回聊天记录视图，保证历史管理能力可达。
+
+旧的 `classic` 三栏布局仍保留为可显式测试的 layout variant，可通过 `?view=chat&chatLayout=classic` 进入；它不再是右键菜单打开聊天时的默认样式。
 
 对应代码落点：
 
 - `src/chat/pet-chat-app.ts`：聊天状态、主要 DOM view model 组装与交互绑定。
-- `src/chat/pet-chat-layout.ts`：当前 classic 布局 renderer，以及后续聊天布局 variant 的扩展入口。
-- `src/chat/pet-chat-layout-variant.ts`：聊天布局 variant 解析，支持 `?chatLayout=classic` 与本地记忆。
+- `src/chat/pet-chat-layout.ts`：当前 `rail-stage` 默认布局 renderer、保留的 `classic` renderer，以及后续聊天布局 variant 的扩展入口。
+- `src/chat/pet-chat-layout-variant.ts`：聊天布局 variant 解析，支持 `?chatLayout=classic`、`?chatLayout=rail-stage` 与本地记忆。
 - `src/chat/pet-chat-message-rendering.ts`：消息气泡、Markdown、代码块、图片附件和消息分支控件渲染。
 - `src/chat/pet-chat-composer-rendering.ts`：composer 附件草稿和模型切换菜单渲染。
 - `src/styles/chat.css`：聊天窗口视觉、布局和响应式规则。
@@ -123,7 +131,7 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 - 会话栏标题：表达当前会话可识别名称；默认标题、首条消息兜底标题和 AI 优化标题不使用不同徽标区分。
 - typing 气泡：表达正在等待或流式回复。
 - 错误消息气泡：表达脱敏错误，并提供重试入口。
-- 右侧 companion stage：聊天窗口内舞台 ready 时优先承接 thinking presence、emoji emotion、结构化 action suggestion 和用户 touch；不可用时 AI feedback 才 fallback 到主窗口 transport。
+- 左侧 rail companion stage：聊天窗口内舞台 ready 时优先承接 thinking presence、emoji emotion、结构化 action suggestion 和用户 touch；不可用时 AI feedback 才 fallback 到主窗口 transport。
 
 实现中 `src/chat/pet-chat-app.ts` 仍维护 runtime status 数据，用来承接 thinking、streaming、emotion、action 和 error 等事件语义；但这些状态当前没有单独 DOM 表示。后续如果增加状态条，应保持低噪音、只展示应用级脱敏事件，并继续避免暴露 provider 原始响应。
 
@@ -132,7 +140,7 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 聊天窗口沿用 `docs/design/DESIGN.md` 的 Apple-inspired 方向，但比营销页更偏工具表面：
 
 - 背景以 `#f5f5f7`、白色 surface、浅灰选中态和单一 `#0071e3` 强调色为主。
-- 窗口整体不再把分栏做成漂浮卡片；左侧会话栏应贴边白底，中间聊天工作区应是整块浅灰背景，右侧 companion stage 应作为安静的舞台带出现。
+- 窗口整体不再把分栏做成漂浮卡片；左侧 rail 应贴边白底，中间聊天工作区应是整块浅灰背景，companion stage 应作为 rail 内容区里的安静舞台出现。
 - 信息层级依赖排版、间距、浅色面和少量阴影，而不是厚重描边或多色状态。
 - 会话栏和顶部区域可以使用轻度 blur / glass 质感，但不应加入装饰性渐变、纹理或大面积插画。
 - 卡片、气泡、菜单和弹窗应保持紧凑，避免把聊天窗口变成大卡片堆叠页面。
@@ -145,16 +153,16 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 
 聊天窗口应始终优先保证消息可读：
 
-- 桌面默认三栏布局，左侧会话栏展开宽度约束在 236-268px，右侧 companion stage 宽度约束为 `clamp(260px, 24vw, 340px)`；折叠态 `.pet-chat-history` 保留在 DOM 中但宽度为 0，设置 `aria-hidden="true"` 与 `inert`，不显示背景、边框或历史动作 rail。
+- 桌面默认两栏布局，左侧 rail 的聊天记录宽度约束在 236-268px；桌宠舞台模式可放宽到约 320-360px，中间聊天工作区填充剩余空间；折叠态 `.pet-chat-history` 保留在 DOM 中但宽度为 0，设置 `aria-hidden="true"` 与 `inert`，不显示背景、边框或历史动作 rail。
 - 折叠态中间工作区应真正贴近窗口左侧，只通过顶部安全 padding 避开 titlebar toolbar，不通过左侧 padding 伪造透明 rail。
-- 聊天态 Presence 被隐藏时，右侧 companion stage 可折叠到不占用主聊天交互空间；后续显示动作由系统级入口、聊天态右键菜单或 presence command 展开，不额外放出桌面主窗口。
+- 聊天态 Presence 被隐藏时，左侧 rail 内容区切回聊天记录，companion stage 不占用主聊天交互空间；后续显示动作由系统级入口、聊天态右键菜单、左侧切换按钮或 presence command 展开，不额外放出桌面主窗口。
 - 窄窗口断点为 `720px`；展开态会话栏转为上方区域，会话卡片横向滚动，折叠态同样隐藏 history 区域，不能退化成顶部横向 history 条。
 - 中间工作区使用 `grid-template-rows: auto minmax(0, 1fr) auto`，保证消息区在 header 与 composer 之间滚动。
-- 窄窗口下 companion stage 转为底部舞台区；底部舞台高度使用 `minmax(200px, 26vh)`，展开态会话栏最大高度约束为 `min(292px, 36vh)`，避免 composer 被 bottom stage 遮挡。
-- companion stage 不为局部工具栏预留顶部点击区；舞台视觉重心应落在桌宠主体、floor 和阴影上，避免桌宠主体、floor 或阴影被裁切。右键菜单应在触发点附近打开，并在窗口边界内保持可用，不遮挡 composer 到不可输入。
+- 窄窗口下 companion stage 仍在上方 rail 内容区内切换，不额外生成底部舞台行；展开态 rail 最大高度约束为 `min(360px, 42vh)`，避免 composer 被舞台遮挡。
+- companion stage 不为局部工具栏、品牌区或占位标题预留顶部点击区；舞台视觉重心应落在桌宠主体、floor 和阴影上，桌宠 frame 应随 rail 内容区放大或缩小，避免桌宠主体、floor 或阴影被裁切。右键菜单应在触发点附近打开，并在窗口边界内保持可用，不遮挡 composer 到不可输入。
 - 消息、会话标题、更新时间、route chip 和代码块都必须处理长文本溢出。
 - 代码块应横向滚动，不应撑破消息列或窗口。
-- companion stage 内的 embedded pet stage 必须服从右栏或底部舞台容器尺寸，不得按固定 subject frame 宽度撑出窗口或裁切主体。
+- companion stage 内的 embedded pet stage 必须服从左侧 rail 或窄窗口上方 rail 的容器尺寸，不得按固定 subject frame 宽度撑出窗口或裁切主体。
 
 Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控制；样式仍需要能在浏览器 `?view=chat` 和窗口尺寸变化下保持布局稳定。
 

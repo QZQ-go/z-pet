@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	styles,
 	chatStyles,
+	appShellStyles,
 	expectRuleContainsFrom,
 	expectRuleContains,
 	expectRuleOmits,
@@ -289,7 +290,7 @@ describe('chat styles contract', () => {
       /transform:\s*translateX\(-8px\);/,
       /pointer-events:\s*none;/,
     ]);
-    expect(styles).toMatch(/\.pet-chat-shell\[data-chat-sidebar-collapsed="true"\]\s+\.pet-chat-history__section,\s*\.pet-chat-shell\[data-chat-sidebar-collapsed="true"\]\s+\.pet-chat-history__search\s*{[\s\S]*?position:\s*absolute;/);
+    expect(styles).toMatch(/\.pet-chat-shell\[data-chat-sidebar-collapsed="true"\]\s+\.pet-chat-history__section,\s*\.pet-chat-shell\[data-chat-sidebar-collapsed="true"\]\s+\.pet-chat-history__stage-panel,\s*\.pet-chat-shell\[data-chat-sidebar-collapsed="true"\]\s+\.pet-chat-history__search\s*{[\s\S]*?position:\s*absolute;/);
     expectRuleContainsFrom(styles, '.pet-ui-search-input', [
       /min-height:\s*var\(--pet-ui-search-input-min-height,\s*38px\);/,
       /border-radius:\s*var\(--pet-ui-search-input-radius,\s*var\(--pet-ui-radius-control\)\);/,
@@ -483,5 +484,73 @@ describe('chat styles contract', () => {
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-history__list\s*{[\s\S]*?flex-direction:\s*row;[\s\S]*?overflow-x:\s*auto;[\s\S]*?overflow-y:\s*hidden;/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-history__item\s*{[\s\S]*?flex:\s*0\s+0\s+min\(228px,\s*76vw\);/);
     expect(styles).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*{[\s\S]*?\.pet-chat-history,[\s\S]*?\.pet-chat-history__search\s*{[\s\S]*?transition-duration:\s*1ms;/);
+  });
+
+  it('supports the rail-stage chat layout variant without a right companion column', () => {
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"]', [
+      /grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\);/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-companion-presence-folded="false"]:not([data-chat-sidebar-collapsed="true"])', [
+      /--pet-chat-sidebar-width:\s*var\(--pet-chat-rail-stage-width\);/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-history__stage-panel', [
+      /display:\s*grid;/,
+      /flex:\s*1\s+1\s+auto;/,
+      /min-height:\s*0;/,
+      /min-width:\s*0;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-history__stage-panel[aria-hidden="true"],\n.pet-chat-history__section[aria-hidden="true"]', [
+      /position:\s*absolute;/,
+      /visibility:\s*hidden;/,
+      /opacity:\s*0;/,
+      /pointer-events:\s*none;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-titlebar-toolbar--presence', [
+      /display:\s*none;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__top', [
+      /min-height:\s*calc\(var\(--pet-chat-titlebar-safe-top\)\s+\+\s2px\);/,
+      /padding:\s*var\(--pet-chat-titlebar-safe-top\)\s+10px\s+0;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__brand', [
+      /visibility:\s*hidden;/,
+      /opacity:\s*0;/,
+      /pointer-events:\s*none;/,
+    ]);
+    expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__actions');
+    expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__action');
+    expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__action-icon');
+    expectNoRule('.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__action-label');
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage', [
+      /width:\s*100%;/,
+      /height:\s*100%;/,
+      /align-items:\s*stretch;/,
+      /justify-items:\s*stretch;/,
+      /padding:\s*8px\s+14px\s+16px;/,
+      /border-left:\s*0;/,
+      /border-top:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__floor', [
+      /width:\s*min\(calc\(var\(--pet-chat-companion-fit-width,\s*320px\)\s*\*\s*0\.66\),\s*86%\);/,
+      /height:\s*clamp\(38px,\s*calc\(var\(--pet-chat-companion-fit-height,\s*440px\)\s*\*\s*0\.1\),\s*72px\);/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-subject-frame', [
+      /transform:\s*none;/,
+      /transform-origin:\s*bottom\s+center;/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__runtime', [
+      /width:\s*100%;/,
+      /height:\s*100%;/,
+      /align-self:\s*stretch;/,
+      /justify-self:\s*stretch;/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage,\n.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-subject-frame', [
+      /width:\s*var\(--pet-subject-frame-width\);/,
+      /height:\s*var\(--pet-subject-frame-height\);/,
+      /max-width:\s*none;/,
+      /max-height:\s*none;/,
+    ]);
+    expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\[data-chat-layout-variant="rail-stage"\]\s*{[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\);/);
+    expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\[data-chat-layout-variant="rail-stage"\]\s+\[data-chat-companion-stage\]\s+\.pet-subject-frame\s*{[\s\S]*?transform:\s*none;/);
   });
 });

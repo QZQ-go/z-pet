@@ -17,6 +17,10 @@ import {
 	type PetChatHandoffEmit,
 } from "../shell/pet-chat-handoff";
 import type { PetRuntimeTriggerBindings } from "../runtime/pet-runtime-contract";
+import {
+	PET_STAGE_BASE_HEIGHT_PX,
+	PET_STAGE_BASE_WIDTH_PX,
+} from "../pet-app/layout";
 
 export interface PetChatCompanionStageSnapshot {
 	handoffId?: string;
@@ -36,6 +40,54 @@ export interface PetChatCompanionStageController {
 export interface MountPetChatCompanionStageOptions {
 	snapshot?: PetChatCompanionStageSnapshot;
 	emit?: PetChatHandoffEmit;
+}
+
+export interface PetChatCompanionStageFitInput {
+	containerWidth: number;
+	containerHeight: number;
+}
+
+export interface PetChatCompanionStageFit {
+	scale: number;
+	subjectFrameWidth: number;
+	subjectFrameHeight: number;
+}
+
+const CHAT_COMPANION_STAGE_FIT = {
+	widthFillRatio: 0.9,
+	heightFillRatio: 0.86,
+	railStageScaleRatio: 0.88,
+	minScale: 0.62,
+	maxBaseScale: 1.8,
+	maxScale: 1.6,
+	visualWidthRatio: 0.786789 - 0.206671,
+	visualHeightRatio: 0.955199 - 0.07334,
+};
+
+export function resolvePetChatCompanionStageFit({
+	containerWidth,
+	containerHeight,
+}: PetChatCompanionStageFitInput): PetChatCompanionStageFit | undefined {
+	if (containerWidth <= 0 || containerHeight <= 0) {
+		return undefined;
+	}
+
+	const widthScale = (containerWidth * CHAT_COMPANION_STAGE_FIT.widthFillRatio)
+		/ (PET_STAGE_BASE_WIDTH_PX * CHAT_COMPANION_STAGE_FIT.visualWidthRatio);
+	const heightScale = (containerHeight * CHAT_COMPANION_STAGE_FIT.heightFillRatio)
+		/ (PET_STAGE_BASE_HEIGHT_PX * CHAT_COMPANION_STAGE_FIT.visualHeightRatio);
+	const baseScale = Math.min(CHAT_COMPANION_STAGE_FIT.maxBaseScale, Math.min(widthScale, heightScale));
+	const fittedScale = baseScale * CHAT_COMPANION_STAGE_FIT.railStageScaleRatio;
+	const scale = Math.min(
+		CHAT_COMPANION_STAGE_FIT.maxScale,
+		Math.max(CHAT_COMPANION_STAGE_FIT.minScale, fittedScale),
+	);
+
+	return {
+		scale,
+		subjectFrameWidth: Math.round(PET_STAGE_BASE_WIDTH_PX * scale),
+		subjectFrameHeight: Math.round(PET_STAGE_BASE_HEIGHT_PX * scale),
+	};
 }
 
 function createNoopControlSurface() {
@@ -67,6 +119,48 @@ function createNoopWindowController() {
 		},
 		async getScaleFactor() {
 			return window.devicePixelRatio || 1;
+		},
+	};
+}
+
+function createCompanionStageFitController(host: HTMLElement, stage: HTMLElement) {
+	const stageShell = host.closest<HTMLElement>("[data-chat-companion-stage]");
+
+	function applyFit(): void {
+		const rect = host.getBoundingClientRect();
+		const fit = resolvePetChatCompanionStageFit({
+			containerWidth: rect.width,
+			containerHeight: rect.height,
+		});
+
+		if (!fit) {
+			return;
+		}
+
+		stage.style.setProperty("--pet-scale", fit.scale.toFixed(3));
+		stage.style.setProperty("--pet-subject-frame-width", `${fit.subjectFrameWidth}px`);
+		stage.style.setProperty("--pet-subject-frame-height", `${fit.subjectFrameHeight}px`);
+		stageShell?.style.setProperty("--pet-chat-companion-fit-width", `${fit.subjectFrameWidth}px`);
+		stageShell?.style.setProperty("--pet-chat-companion-fit-height", `${fit.subjectFrameHeight}px`);
+		stageShell?.style.setProperty("--pet-chat-companion-fit-scale", fit.scale.toFixed(3));
+	}
+
+	applyFit();
+
+	if (typeof ResizeObserver === "undefined") {
+		return {
+			destroy() {},
+		};
+	}
+
+	const observer = new ResizeObserver(() => {
+		applyFit();
+	});
+	observer.observe(host);
+
+	return {
+		destroy() {
+			observer.disconnect();
 		},
 	};
 }
@@ -145,6 +239,8 @@ export async function mountPetChatCompanionStage(
 			throw new Error("embedded-stage-dom-missing");
 		}
 
+		const fitController = createCompanionStageFitController(host, stage);
+
 		const runtime = createPetRuntime({
 			stage,
 			card,
@@ -189,6 +285,7 @@ export async function mountPetChatCompanionStage(
 				return runtimeProjection.triggerBindings;
 			},
 			destroy() {
+				fitController.destroy();
 				runtime.detach();
 				host.dataset.companionStageStatus = "destroyed";
 				host.innerHTML = "";

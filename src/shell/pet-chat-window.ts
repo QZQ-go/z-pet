@@ -3,6 +3,10 @@ import { invoke } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import {
+	DEFAULT_PET_CHAT_LAYOUT_VARIANT,
+	PET_CHAT_LAYOUT_QUERY_PARAM,
+} from "../chat/pet-chat-layout-variant";
+import {
 	defaultPetChatHandoffController,
 	type PetChatHandoffController,
 	type PetChatHandoffChatWindow,
@@ -42,6 +46,7 @@ function resolveAvailableWindowDimension(...values: Array<number | undefined>): 
 function buildPetChatUrl(handoffId?: string): string {
   const chatUrl = new URL(window.location.href);
   chatUrl.searchParams.set('view', 'chat');
+	chatUrl.searchParams.set(PET_CHAT_LAYOUT_QUERY_PARAM, DEFAULT_PET_CHAT_LAYOUT_VARIANT);
 	if (handoffId) {
 		chatUrl.searchParams.set('handoffId', handoffId);
 	}

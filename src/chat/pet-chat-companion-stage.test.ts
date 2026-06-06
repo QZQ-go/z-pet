@@ -3,7 +3,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { loadPetPreferences } from "../state/pet-preferences";
-import { mountPetChatCompanionStage } from "./pet-chat-companion-stage";
+import {
+	mountPetChatCompanionStage,
+	resolvePetChatCompanionStageFit,
+} from "./pet-chat-companion-stage";
 import { PET_CHAT_COMPANION_STAGE_READY_EVENT } from "../shell/pet-chat-handoff";
 
 function createTestAppearance() {
@@ -30,12 +33,42 @@ function createTestAppearance() {
 }
 
 describe("pet-chat-companion-stage", () => {
+	it("fits the embedded pet frame to the available chat rail stage area", () => {
+		const fit = resolvePetChatCompanionStageFit({
+			containerWidth: 640,
+			containerHeight: 820,
+		});
+
+		expect(fit?.scale).toBeCloseTo(1.584, 3);
+		expect(fit).toEqual({
+			scale: fit?.scale,
+			subjectFrameWidth: 507,
+			subjectFrameHeight: 697,
+		});
+
+		expect(resolvePetChatCompanionStageFit({
+			containerWidth: 0,
+			containerHeight: 820,
+		})).toBeUndefined();
+	});
+
 	it("mounts an embedded pet stage and emits companion ready", async () => {
 		const host = document.createElement("aside");
 		const emit = vi.fn(async () => undefined);
 		const storage = {
 			getItem: vi.fn(() => null),
 		};
+		vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+			x: 0,
+			y: 0,
+			top: 0,
+			right: 640,
+			bottom: 820,
+			left: 0,
+			width: 640,
+			height: 820,
+			toJSON: () => ({}),
+		} as DOMRect);
 
 		const controller = await mountPetChatCompanionStage(host, {
 			emit,
@@ -49,7 +82,11 @@ describe("pet-chat-companion-stage", () => {
 
 		expect(controller).not.toBeNull();
 		expect(host.dataset.companionStageStatus).toBe("ready");
-		expect(host.querySelector(".pet-stage--embedded")).not.toBeNull();
+		const stage = host.querySelector<HTMLElement>(".pet-stage--embedded");
+		expect(stage).not.toBeNull();
+		expect(stage?.style.getPropertyValue("--pet-scale")).toBe("1.584");
+		expect(stage?.style.getPropertyValue("--pet-subject-frame-width")).toBe("507px");
+		expect(stage?.style.getPropertyValue("--pet-subject-frame-height")).toBe("697px");
 		expect(host.querySelector(".pet-card__face--front .pet-image")?.getAttribute("src")).toBe("/pet-idle.webp");
 		expect(host.querySelector(".pet-context-menu")).toBeNull();
 		expect(host.querySelector(".pet-resize-overlay")).toBeNull();

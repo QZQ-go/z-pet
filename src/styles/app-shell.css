@@ -80,6 +80,7 @@
   --pet-console-hover: var(--pet-ui-accent-hover);
   --pet-console-shadow: var(--pet-ui-shadow-soft);
   --pet-chat-sidebar-open-width: var(--pet-ui-shell-chat-sidebar-open-width);
+  --pet-chat-rail-stage-width: clamp(320px, 26vw, 360px);
   --pet-chat-sidebar-width: var(--pet-chat-sidebar-open-width);
   --pet-chat-companion-stage-width: clamp(260px, 24vw, 340px);
   --pet-chat-sidebar-motion: var(--pet-ui-motion-sidebar);
@@ -137,6 +138,14 @@
 
 .pet-chat-shell[data-chat-companion-presence-folded="true"] {
   --pet-chat-companion-stage-width: 0px;
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-companion-presence-folded="false"]:not([data-chat-sidebar-collapsed="true"]) {
+  --pet-chat-sidebar-width: var(--pet-chat-rail-stage-width);
 }
 
 .pet-chat-history {
@@ -275,6 +284,40 @@
   transform: translateX(calc(-50% + 24px)) scaleX(0.72);
 }
 
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  justify-items: stretch;
+  padding: 8px 14px 16px;
+  border-left: 0;
+  border-top: 1px solid var(--pet-console-border);
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__floor {
+  bottom: 15px;
+  width: min(calc(var(--pet-chat-companion-fit-width, 320px) * 0.66), 86%);
+  height: clamp(38px, calc(var(--pet-chat-companion-fit-height, 440px) * 0.1), 72px);
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-stage--embedded {
+  min-height: 260px;
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__runtime {
+  width: 100%;
+  height: 100%;
+  align-self: stretch;
+  justify-self: stretch;
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-subject-frame {
+  transform: none;
+  transform-origin: bottom center;
+}
+
 .pet-chat-companion-stage .pet-stage--embedded {
   width: 100%;
   height: 100%;
@@ -305,6 +348,14 @@
   display: grid;
   align-items: end;
   justify-items: center;
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage,
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-subject-frame {
+  width: var(--pet-subject-frame-width);
+  height: var(--pet-subject-frame-height);
+  max-width: none;
+  max-height: none;
 }
 
 .pet-chat-companion-stage .pet-card {

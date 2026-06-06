@@ -199,6 +199,7 @@
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__actions,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__action-label,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__section,
+.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__stage-panel,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__search {
   visibility: hidden;
   opacity: 0;
@@ -207,8 +208,61 @@
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__section,
+.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__stage-panel,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__search {
   position: absolute;
+}
+
+.pet-chat-history__stage-panel {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 180ms ease,
+    transform var(--pet-chat-sidebar-motion),
+    visibility 180ms ease;
+}
+
+.pet-chat-history__stage-panel[aria-hidden="true"],
+.pet-chat-history__section[aria-hidden="true"] {
+  position: absolute;
+  inset: auto;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-8px);
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-titlebar-toolbar--presence {
+  display: none;
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__top {
+  min-height: calc(var(--pet-chat-titlebar-safe-top) + 2px);
+  padding: var(--pet-chat-titlebar-safe-top) 10px 0;
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-sidebar__brand {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-sidebar__actions {
+  border-bottom-color: transparent;
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-sidebar__action--presence {
+  --pet-ui-sidebar-action-bg: color-mix(in srgb, var(--pet-console-surface-strong) 62%, transparent);
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history__section {
+  border-top: 1px solid var(--pet-console-border);
 }
 
 .pet-chat-history__header {
@@ -987,6 +1041,10 @@
     grid-template-rows: auto minmax(0, 1fr) minmax(200px, 26vh);
   }
 
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"] {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
   .pet-chat-history {
     width: 100%;
     max-height: min(292px, 36vh);
@@ -996,6 +1054,10 @@
 
   .pet-chat-shell[data-chat-sidebar-collapsed="true"] {
     grid-template-rows: 0 minmax(0, 1fr) minmax(200px, 26vh);
+  }
+
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-sidebar-collapsed="true"] {
+    grid-template-rows: 0 minmax(0, 1fr);
   }
 
   .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history {
@@ -1080,6 +1142,30 @@
     transform-origin: bottom right;
   }
 
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history {
+    max-height: min(360px, 42vh);
+  }
+
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history__stage-panel {
+    min-height: 220px;
+  }
+
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage {
+    min-height: 220px;
+    padding: 12px 16px 16px;
+    border-top: 1px solid var(--pet-console-border);
+  }
+
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-stage--embedded {
+    min-height: 220px;
+    justify-items: center;
+  }
+
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-subject-frame {
+    transform: none;
+    transform-origin: bottom center;
+  }
+
   .pet-chat-header,
   .pet-chat-composer__toolbar {
     align-items: flex-start;
@@ -1114,6 +1200,7 @@
   .pet-chat-sidebar__actions,
   .pet-chat-sidebar__action-label,
   .pet-chat-history__section,
+  .pet-chat-history__stage-panel,
   .pet-chat-history__search {
     transition-duration: 1ms;
   }

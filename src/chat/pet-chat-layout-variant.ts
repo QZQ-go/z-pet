@@ -2,9 +2,10 @@ import type { PetChatLayoutVariant } from './pet-chat-layout';
 
 export const PET_CHAT_LAYOUT_QUERY_PARAM = 'chatLayout';
 export const PET_CHAT_LAYOUT_STORAGE_KEY = 'z-pet:chat-layout-variant';
-export const DEFAULT_PET_CHAT_LAYOUT_VARIANT: PetChatLayoutVariant = 'classic';
+export const DEFAULT_PET_CHAT_LAYOUT_VARIANT: PetChatLayoutVariant = 'rail-stage';
 export const PET_CHAT_LAYOUT_VARIANTS: readonly PetChatLayoutVariant[] = [
 	'classic',
+	'rail-stage',
 ];
 
 interface PetChatLayoutVariantStorage {
