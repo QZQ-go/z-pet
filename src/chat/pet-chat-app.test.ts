@@ -223,9 +223,12 @@ describe("pet-chat-app", () => {
 			expect(toggle.hasAttribute("aria-pressed")).toBe(false);
 		});
 		expect(root.querySelectorAll("[data-chat-sidebar-toggle]")).toHaveLength(1);
+		expect(root.querySelector("[data-chat-companion-presence-toggle]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-companion-presence-toggle]")?.getAttribute("aria-label")).toBe("折叠桌宠舞台");
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
+		expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("true");
 		expect(
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
 		).toBe("log");
@@ -238,6 +241,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector(".pet-ui-icon-button.pet-chat-send")).not.toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage]")).not.toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-chat-companion-stage-enabled")).toBe("false");
+		expect(root.querySelector("[data-chat-companion-stage-identity]")?.textContent).toContain("猫娘小Z");
 		expect(root.querySelector("[data-chat-companion-menu-trigger]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-action]")).toBeNull();
 		expect(root.querySelector('[data-chat-companion-action="open-ai-settings"]')).toBeNull();
@@ -348,6 +352,66 @@ describe("pet-chat-app", () => {
 					.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img')
 					?.getAttribute("src"),
 			).toBe(avatarSrc);
+		});
+	});
+
+	it("moves the companion identity into the stage until the stage is folded", async () => {
+		const root = document.createElement("div");
+		const storage = { getItem: vi.fn(() => null) };
+		const visibilityReasonController = {
+			readReason: vi.fn(async () => "hidden-by-chat-handoff" as const),
+			readPresenceSnapshot: vi.fn(),
+			writeReason: vi.fn(async () => undefined),
+			markHiddenByChatHandoff: vi.fn(async () => undefined),
+			clearChatHandoffReason: vi.fn(async () => undefined),
+			showMainPet: vi.fn(async () => undefined),
+		};
+
+		mountPetChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences(storage),
+			},
+			companionStageEmit: async () => undefined,
+			visibilityReasonController,
+			companionIdentity: {
+				name: "阿桃",
+				avatarSrc: "data:image/png;base64,AVATAR",
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("false");
+		expect(root.querySelector("[data-chat-companion-stage-name]")?.textContent).toContain("阿桃");
+		expect(root.querySelector(".pet-chat-companion-stage__avatar img")?.getAttribute("src")).toBe("data:image/png;base64,AVATAR");
+		expect(root.querySelector("[data-chat-companion-stage-summary]")?.textContent).toContain("本地模拟");
+		expect(root.querySelector("[data-chat-companion-stage-summary]")?.textContent).toContain("仅文本聊天");
+
+		root.querySelector<HTMLButtonElement>("[data-chat-companion-presence-toggle]")?.click();
+
+		await vi.waitFor(() => {
+			expect(visibilityReasonController.writeReason).toHaveBeenCalledWith("hidden-by-user");
+			expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("true");
+			expect(root.querySelector("[data-chat-companion-presence-toggle]")?.getAttribute("aria-label")).toBe("展开桌宠舞台");
+			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+			expect(stage?.hidden).toBe(false);
+			expect(stage?.getAttribute("aria-hidden")).toBe("true");
+			expect(stage?.hasAttribute("inert")).toBe(true);
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-chat-companion-presence-toggle]")?.click();
+
+		await vi.waitFor(() => {
+			expect(visibilityReasonController.markHiddenByChatHandoff).toHaveBeenCalledOnce();
+			expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("false");
+			expect(root.querySelector("[data-chat-companion-presence-toggle]")?.getAttribute("aria-label")).toBe("折叠桌宠舞台");
+			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+			expect(stage?.hidden).toBe(false);
+			expect(stage?.getAttribute("aria-hidden")).toBe("false");
+			expect(stage?.hasAttribute("inert")).toBe(false);
 		});
 	});
 
@@ -2417,7 +2481,9 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
 			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("true");
-			expect(stage?.hidden).toBe(true);
+			expect(stage?.hidden).toBe(false);
+			expect(stage?.getAttribute("aria-hidden")).toBe("true");
+			expect(stage?.hasAttribute("inert")).toBe(true);
 			expect(stage?.getAttribute("data-chat-companion-stage-folded")).toBe("true");
 		});
 
@@ -2433,6 +2499,8 @@ describe("pet-chat-app", () => {
 			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
 			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("false");
 			expect(stage?.hidden).toBe(false);
+			expect(stage?.getAttribute("aria-hidden")).toBe("false");
+			expect(stage?.hasAttribute("inert")).toBe(false);
 			expect(stage?.getAttribute("data-chat-companion-stage-folded")).toBe("false");
 		});
 	});
@@ -2486,7 +2554,10 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(visibilityReasonController.writeReason).toHaveBeenCalledWith("hidden-by-user");
 			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
-			expect(root.querySelector<HTMLElement>("[data-chat-companion-stage]")?.hidden).toBe(true);
+			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+			expect(stage?.hidden).toBe(false);
+			expect(stage?.getAttribute("aria-hidden")).toBe("true");
+			expect(stage?.hasAttribute("inert")).toBe(true);
 			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("true");
 		});
 
@@ -2505,7 +2576,10 @@ describe("pet-chat-app", () => {
 
 		await vi.waitFor(() => {
 			expect(visibilityReasonController.markHiddenByChatHandoff).toHaveBeenCalledOnce();
-			expect(root.querySelector<HTMLElement>("[data-chat-companion-stage]")?.hidden).toBe(false);
+			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+			expect(stage?.hidden).toBe(false);
+			expect(stage?.getAttribute("aria-hidden")).toBe("false");
+			expect(stage?.hasAttribute("inert")).toBe(false);
 			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("false");
 		});
 	});

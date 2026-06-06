@@ -10,6 +10,11 @@
   pointer-events: auto;
 }
 
+.pet-chat-titlebar-toolbar--presence {
+  right: var(--pet-chat-titlebar-toolbar-right);
+  left: auto;
+}
+
 .pet-chat-titlebar-toolbar__button {
   --pet-ui-icon-button-size: var(--pet-chat-titlebar-control-size);
   --pet-ui-icon-button-radius: 6px;
@@ -40,6 +45,20 @@
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-titlebar-toolbar__toggle {
+  transform: rotate(180deg);
+}
+
+.pet-chat-titlebar-toolbar__presence-toggle {
+  transform: rotate(0deg);
+  transition:
+    border-color var(--pet-ui-motion-fast),
+    background-color var(--pet-ui-motion-fast),
+    color var(--pet-ui-motion-fast),
+    box-shadow var(--pet-ui-motion-fast),
+    transform var(--pet-chat-sidebar-motion);
+}
+
+.pet-chat-shell[data-chat-companion-presence-folded="true"] .pet-chat-titlebar-toolbar__presence-toggle {
   transform: rotate(180deg);
 }
 
@@ -311,6 +330,22 @@
   background: transparent;
   box-shadow: none;
   backdrop-filter: none;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--pet-chat-sidebar-motion),
+    transform var(--pet-chat-sidebar-motion),
+    height var(--pet-chat-sidebar-motion);
+}
+
+.pet-chat-header[data-chat-header-identity-visible="false"] {
+  min-height: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px);
 }
 
 .pet-chat-header__identity {
@@ -341,6 +376,108 @@
   font-size: 14px;
   font-weight: 700;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.12) 0 8px 22px;
+}
+
+.pet-chat-companion-stage__top {
+	position: relative;
+	z-index: 3;
+	box-sizing: border-box;
+	display: grid;
+	width: 100%;
+	min-width: 0;
+	gap: 10px;
+	justify-items: center;
+	opacity: 1;
+	transform: translateX(0);
+	transition:
+		opacity var(--pet-chat-sidebar-motion),
+		transform var(--pet-chat-sidebar-motion);
+}
+
+.pet-chat-shell[data-chat-companion-presence-folded="true"] .pet-chat-companion-stage__top {
+	opacity: 0;
+	transform: translateX(22px);
+}
+
+.pet-chat-companion-stage__identity {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	min-width: 0;
+	gap: 12px;
+}
+
+.pet-chat-companion-stage__avatar {
+  position: relative;
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--pet-console-text);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), rgba(0, 0, 0, 0.12) 0 8px 22px;
+}
+
+.pet-chat-companion-stage__name {
+	margin: 0;
+	overflow: hidden;
+  color: var(--pet-console-text);
+  font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 21px;
+  line-height: 1.14;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pet-chat-companion-stage__status-card {
+	box-sizing: border-box;
+	display: grid;
+	width: min(100%, 208px);
+	min-width: 0;
+	margin: 0;
+	gap: 6px;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in srgb, var(--pet-console-border) 72%, transparent);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--pet-console-surface) 74%, rgba(255, 255, 255, 0.72));
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.58);
+	font-size: 13px;
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.pet-chat-companion-stage__status-row {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	min-width: 0;
+	gap: 10px;
+}
+
+.pet-chat-companion-stage__status-label {
+	flex: 0 0 auto;
+	color: var(--pet-console-subtle);
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.pet-chat-companion-stage__status-value {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--pet-console-muted);
+	font-size: 13px;
+	font-weight: 600;
+	text-align: right;
 }
 
 .pet-chat-eyebrow {
@@ -418,6 +555,7 @@
 }
 
 .pet-chat-header__avatar img,
+.pet-chat-companion-stage__avatar img,
 .pet-chat-message__avatar img {
   position: absolute;
   inset: 0;
