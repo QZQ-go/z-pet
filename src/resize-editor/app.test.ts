@@ -129,6 +129,18 @@ function createNarrowSliderInitPayload(): PetResizeEditorInitPayload {
   };
 }
 
+function createBottomClampedSliderInitPayload(): PetResizeEditorInitPayload {
+  const payload = createInitPayload();
+
+  return {
+    ...payload,
+    mainWindow: {
+      ...payload.mainWindow,
+      outerPositionPhysicalPx: { x: 200, y: 520 },
+    },
+  };
+}
+
 describe("pet resize editor app", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -202,6 +214,37 @@ describe("pet resize editor app", () => {
         },
       });
     });
+  });
+
+  it("keeps the initial slider scale when the bottom anchor is clamped above controls", async () => {
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(
+      PET_RESIZE_EDITOR_INIT_EVENT,
+      createBottomClampedSliderInitPayload(),
+    );
+
+    const slider = root.querySelector<HTMLInputElement>(
+      "[data-resize-editor-slider]",
+    );
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
+    if (!slider || !subject) {
+      throw new Error("Expected resize editor slider and subject");
+    }
+
+    expect(slider.value).toBe("53");
+    expect(
+      root.querySelector("[data-resize-scale-label-value]")?.textContent,
+    ).toBe("53%");
+    expect(
+      Number.parseFloat(
+        subject.style.getPropertyValue("--pet-subject-frame-height"),
+      ),
+    ).toBe(440);
+    expect(Number.parseFloat(subject.style.top)).toBe(560);
   });
 
   it("maps slider 100% to the overlay-reachable max scale", async () => {
@@ -281,6 +324,34 @@ describe("pet resize editor app", () => {
         subject.style.getPropertyValue("--pet-subject-frame-width"),
       ),
     ).toBeLessThanOrEqual(512);
+  });
+
+  it("exits percentage editing on Escape without cancelling the editor", async () => {
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+
+    const label = root.querySelector<HTMLElement>("[data-resize-scale-label]");
+    const labelValue = root.querySelector<HTMLElement>(
+      "[data-resize-scale-label-value]",
+    );
+    if (!label || !labelValue) {
+      throw new Error("Expected resize scale label");
+    }
+
+    label.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    labelValue.textContent = "100";
+    labelValue.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+
+    expect(label.getAttribute("data-editing")).toBeNull();
+    expect(labelValue.getAttribute("contenteditable")).toBe("false");
+    expect(labelValue.textContent).toBe("53%");
+    expect(emitMock).not.toHaveBeenCalledWith(PET_RESIZE_EDITOR_CANCEL_EVENT, {
+      handoffId: "handoff-1",
+    });
   });
 
   it("emits apply with the draft scale and final bottom-center from a resize handle drag", async () => {

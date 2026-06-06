@@ -268,9 +268,14 @@ function canFitBottomCenterSliderScale({
   controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
 }): boolean {
   const layout = resolvePetLayoutContract(scale, false);
-  const subjectLeft = anchor.x - layout.subjectFrameSize.width / 2;
-  const subjectRight = anchor.x + layout.subjectFrameSize.width / 2;
-  const subjectTop = anchor.y - layout.subjectFrameSize.height;
+  const layoutAnchor = resolveBottomCenterSliderLayoutAnchor({
+    payload,
+    anchor,
+    controlsSafeAreaLogicalPx,
+  });
+  const subjectLeft = layoutAnchor.x - layout.subjectFrameSize.width / 2;
+  const subjectRight = layoutAnchor.x + layout.subjectFrameSize.width / 2;
+  const subjectTop = layoutAnchor.y - layout.subjectFrameSize.height;
   const safeControlsTop =
     payload.overlay.sizeLogicalPx.height -
     controlsSafeAreaLogicalPx.bottomInset -
@@ -282,8 +287,28 @@ function canFitBottomCenterSliderScale({
       payload.overlay.sizeLogicalPx.width -
         controlsSafeAreaLogicalPx.horizontalInset &&
     subjectTop >= 0 &&
-    anchor.y <= safeControlsTop
+    layoutAnchor.y <= safeControlsTop
   );
+}
+
+function resolveBottomCenterSliderLayoutAnchor({
+  payload,
+  anchor,
+  controlsSafeAreaLogicalPx,
+}: {
+  payload: PetResizeEditorInitPayload;
+  anchor: LogicalPoint;
+  controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
+}): LogicalPoint {
+  const safeControlsTop =
+    payload.overlay.sizeLogicalPx.height -
+    controlsSafeAreaLogicalPx.bottomInset -
+    controlsSafeAreaLogicalPx.height;
+
+  return {
+    x: anchor.x,
+    y: Math.min(anchor.y, safeControlsTop),
+  };
 }
 
 function resolveMaxBottomCenterSliderScale({
@@ -708,12 +733,14 @@ export async function mountPetResizeEditorApp(
   function handleScaleInputKeyDown(event: KeyboardEvent): void {
     if (event.key === "Enter") {
       event.preventDefault();
+      event.stopPropagation();
       finishScaleInputEditing({ commit: true });
       return;
     }
 
     if (event.key === "Escape") {
       event.preventDefault();
+      event.stopPropagation();
       finishScaleInputEditing({ commit: false });
     }
   }
