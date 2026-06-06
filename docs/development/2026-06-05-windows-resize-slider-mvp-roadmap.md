@@ -1,6 +1,6 @@
 # Windows Resize Slider MVP Roadmap
 
-> 状态：active（方案待实现）
+> 状态：active（Wave 1/2 已实现，2026-06-06 根据截图反馈修正菜单样式与定位）
 > 创建日期：2026-06-05
 > 背景来源：`docs/development/2026-06-05-windows-resize-editor-roadmap.md`
 > 长期事实源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md`
@@ -106,7 +106,7 @@ const DEFAULT_RESIZE_EDITOR_INTERACTION_MODE: ResizeEditorInteractionMode = "sli
 
 ## 6. UI 结构
 
-slider 不直接塞进既有底部工具条语义中。MVP 推荐把 slider 放在原底部工具条上方，二者组成一个 overlay 底部 controls cluster：
+slider 不直接塞进既有底部工具条语义中。2026-06-06 截图反馈确认：`百分比 | 保存 | 取消` 菜单必须继续复用 macOS / 主窗口编辑态的横向菜单视觉，不应被拉伸成宽面板；菜单应位于桌宠可见脚底下方并避开 resize frame，slider 作为辅助控件放在菜单上方，长度跟随菜单宽度：
 
 ```html
 <div class="pet-resize-editor-controls" data-resize-editor-controls>
@@ -132,10 +132,11 @@ slider 不直接塞进既有底部工具条语义中。MVP 推荐把 slider 放�
 
 布局原则：
 
-- controls cluster 是 overlay root 的直接子元素或独立 fixed/absolute 层，不再挂在 subject 内部的 `.pet-resize-actions` 外溢位置。
-- controls cluster 固定在 overlay 内底部安全区，例如 `left: 50%`、`bottom: 12px`、`transform: translateX(-50%)`。
-- controls cluster 宽度使用 `min()` / `max-width` 约束，例如 `width: min(260px, calc(100% - 24px))`，避免窄 overlay 下按钮或 slider 溢出。
-- slider 位于原底部工具条上方；`百分比 | 保存 | 取消` 仍保留为轻量菜单式 toolbar，继续对齐 `docs/design/resize-bottom-toolbar-design.md`。
+- controls cluster 是 overlay root 的直接子元素或独立 absolute 层，不再挂在 subject 内部的 `.pet-resize-actions` 外溢位置。
+- controls cluster 的 `left/top` 由当前 preview 的可见视觉几何计算：横向对齐可见素材中心，纵向放在可见脚底下方，并留出 resize frame padding 之后的额外间距；缺少视觉几何时才回退到 subject frame bottom-center。
+- controls cluster 仍在 overlay 内做安全 clamp，避免靠近屏幕边缘时被裁切。
+- controls cluster 宽度由内部菜单决定，例如 `width: fit-content; max-width: calc(100% - 24px)`；slider 使用 `width: 100%` 贴合菜单长度，不再固定成更长的独立条。
+- `百分比 | 保存 | 取消` 位于可见脚底下方；slider 位于 toolbar 上方；toolbar 继续对齐 `docs/design/resize-bottom-toolbar-design.md`。
 - subject preview 根据整个 controls cluster 保留底部安全高度，避免 preview 和 slider / toolbar 重叠。
 - 四角 handles 在 slider mode 下 `hidden` 或 CSS `display: none`，不可交互。
 - resize frame 可选：

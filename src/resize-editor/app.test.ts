@@ -102,6 +102,18 @@ function createInitPayload(): PetResizeEditorInitPayload {
   };
 }
 
+function createVisualGeometryInitPayload(): PetResizeEditorInitPayload {
+  return {
+    ...createInitPayload(),
+    visualGeometryLogicalPx: {
+      left: 32,
+      top: 124,
+      right: 288,
+      bottom: 316,
+    },
+  };
+}
+
 function createTallInitPayload(): PetResizeEditorInitPayload {
   const payload = createInitPayload();
 
@@ -216,6 +228,33 @@ describe("pet resize editor app", () => {
     });
   });
 
+  it("positions compact slider controls under the visible pet feet without stretching the toolbar", async () => {
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(
+      PET_RESIZE_EDITOR_INIT_EVENT,
+      createVisualGeometryInitPayload(),
+    );
+
+    const controls = root.querySelector<HTMLElement>(
+      "[data-resize-editor-controls]",
+    );
+    const toolbar = root.querySelector<HTMLElement>(
+      "[data-resize-editor-toolbar]",
+    );
+    const slider = root.querySelector<HTMLInputElement>(
+      "[data-resize-editor-slider]",
+    );
+    if (!controls || !toolbar || !slider) {
+      throw new Error("Expected resize editor controls");
+    }
+
+    expect(controls.style.left).toBe("432px");
+    expect(controls.style.top).toBe("714px");
+    expect(slider.nextElementSibling).toBe(toolbar);
+  });
+
   it("keeps the initial slider scale when the bottom anchor is clamped above controls", async () => {
     const root = document.createElement("div");
 
@@ -244,7 +283,7 @@ describe("pet resize editor app", () => {
         subject.style.getPropertyValue("--pet-subject-frame-height"),
       ),
     ).toBe(440);
-    expect(Number.parseFloat(subject.style.top)).toBe(560);
+    expect(Number.parseFloat(subject.style.top)).toBe(534);
   });
 
   it("maps slider 100% to the overlay-reachable max scale", async () => {

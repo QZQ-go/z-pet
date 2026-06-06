@@ -71,6 +71,9 @@ describe('pet surface styles contract', () => {
 
 	it('keeps the resize action bar at a fixed content width without wrapping labels', () => {
     expect(styles).toMatch(/\.pet-resize-actions\s*{[\s\S]*width:\s*max-content;[\s\S]*max-width:\s*none;/);
+    expect(styles).toMatch(/\.pet-resize-editor-controls\s+\.pet-resize-actions\s*{[\s\S]*width:\s*max-content;[\s\S]*max-width:\s*100%;/);
+    expect(styles).toMatch(/\.pet-resize-editor-controls\s*{[\s\S]*width:\s*fit-content;[\s\S]*max-width:\s*calc\(100%\s*-\s*24px\);/);
+    expect(styles).toMatch(/\.pet-resize-editor-slider\s*{[\s\S]*width:\s*100%;[\s\S]*min-width:\s*0;/);
     expect(styles).toMatch(/\.pet-resize-action\s*{[\s\S]*flex:\s*0\s+0\s+auto;[\s\S]*white-space:\s*nowrap;/);
     expect(styles).toMatch(/\.pet-resize-scale-label\s*{[\s\S]*white-space:\s*nowrap;/);
   });

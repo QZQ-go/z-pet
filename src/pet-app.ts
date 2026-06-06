@@ -140,6 +140,30 @@ export function mountPetApp(
 			`resize-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 	}
 
+	function readCurrentVisualGeometryLogicalPx(): PetResizeEditorInitPayload["visualGeometryLogicalPx"] {
+		const readPixelValue = (property: string): number | null => {
+			const value = root.style.getPropertyValue(property).trim();
+			const parsed = Number.parseFloat(value);
+
+			return Number.isFinite(parsed) ? parsed : null;
+		};
+		const left = readPixelValue("--pet-visual-left-px");
+		const top = readPixelValue("--pet-visual-top-px");
+		const right = readPixelValue("--pet-visual-right-px");
+		const bottom = readPixelValue("--pet-visual-bottom-px");
+
+		if (
+			left === null ||
+			top === null ||
+			right === null ||
+			bottom === null
+		) {
+			return undefined;
+		}
+
+		return { left, top, right, bottom };
+	}
+
 	async function listenForResizeEditorPreviewReady(
 		handoffId: string,
 		onBootReady: () => void | Promise<void>,
@@ -301,6 +325,7 @@ export function mountPetApp(
 				frontAssetSrc: idleAsset.src,
 				backAssetSrc: workingAsset.src,
 			},
+			visualGeometryLogicalPx: readCurrentVisualGeometryLogicalPx(),
 			mainWindow: {
 				outerPositionPhysicalPx,
 				outerSizePhysicalPx,

@@ -41,9 +41,10 @@
 .pet-resize-editor-controls {
   position: absolute;
   left: 50%;
-  bottom: 12px;
+  top: 0;
   z-index: 10;
-  width: min(260px, calc(100% - 24px));
+  width: fit-content;
+  max-width: calc(100% - 24px);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -54,6 +55,7 @@
 
 .pet-resize-editor-slider {
   width: 100%;
+  min-width: 0;
   height: 24px;
   margin: 0;
   accent-color: #0071e3;
@@ -67,7 +69,8 @@
   bottom: auto;
   transform: none;
   justify-content: center;
-  width: 100%;
+  width: max-content;
   max-width: 100%;
+  align-self: center;
   box-sizing: border-box;
 }
