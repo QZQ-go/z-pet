@@ -1,6 +1,6 @@
 # Windows Resize Slider MVP Roadmap
 
-> 状态：active（Wave 1/2 已实现，2026-06-06 根据截图反馈修正菜单样式与定位）
+> 状态：active（Wave 1/2 已实现，2026-06-06 根据截图反馈修正菜单样式与定位，并用原生点击穿透处理透明空白区域遮挡）
 > 创建日期：2026-06-05
 > 背景来源：`docs/development/2026-06-05-windows-resize-editor-roadmap.md`
 > 长期事实源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md`
@@ -241,6 +241,25 @@ function resolveMaxBottomCenterSliderScale(options: {
 - 桌宠靠近屏幕底部、左侧、右侧时 slider 仍可用。
 - 拉到最大不会隐藏保存 / 取消按钮。
 - 输入 100% 时如果 overlay 空间不足，会映射到当前可达最大 scale，label 仍显示 100%，保存 payload 写真实 `petScale`。
+
+### Wave 2.5：透明空白区点击穿透
+
+目标：
+
+- Windows overlay 保持透明、置顶和原位预览，但不再让不可见空白区域吞掉下面主桌宠菜单的点击。
+
+任务：
+
+- [x] 复用 Host Shell 已允许的 `setIgnoreCursorEvents` 原生窗口能力。
+- [x] resize editor 运行时轮询 `cursor_position` 和自身窗口位置，按鼠标是否落在交互区域切换整窗 interactive / click-through。
+- [x] 交互区域只包含 slider controls、保存 / 取消 / 百分比输入、四角调试模式控件，以及当前可见桌宠预览几何；透明空白区域不算命中。
+- [x] 指针按下、拖拽、百分比编辑和四角拖拽期间强制保持 interactive，避免操作中途丢失鼠标事件。
+
+建议验收：
+
+- 鼠标在透明 overlay 空白区域时，点击会落到下面的主桌宠或系统桌面。
+- 鼠标在 slider、保存 / 取消或可见桌宠预览区域时，resize editor 仍可正常操作。
+- 该方案不恢复窗口实时缩放 / 移动，也不引入可见 debug 边框。
 
 ### Wave 3：Post-MVP 四角保留策略
 

@@ -16,6 +16,8 @@ const {
   closeMock,
   outerPositionMock,
   startDraggingMock,
+  setIgnoreCursorEventsMock,
+  invokeMock,
   listenersByEvent,
 } = vi.hoisted(() => {
   const eventListeners = new Map<
@@ -43,9 +45,15 @@ const {
     closeMock: vi.fn(async () => undefined),
     outerPositionMock: vi.fn(async () => ({ x: 0, y: 0 })),
     startDraggingMock: vi.fn(async () => undefined),
+    setIgnoreCursorEventsMock: vi.fn(async () => undefined),
+    invokeMock: vi.fn(async (_command: string): Promise<unknown> => null),
     listenersByEvent: eventListeners,
   };
 });
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: invokeMock,
+}));
 
 vi.mock("@tauri-apps/api/event", () => ({
   emit: emitMock,
@@ -57,6 +65,7 @@ vi.mock("@tauri-apps/api/window", () => ({
     close: closeMock,
     outerPosition: outerPositionMock,
     startDragging: startDraggingMock,
+    setIgnoreCursorEvents: setIgnoreCursorEventsMock,
   }),
 }));
 
@@ -74,6 +83,13 @@ function useCornerHandleMode(): void {
     "",
     "?view=pet-resize-editor&resizeMode=corner-handles",
   );
+}
+
+function enableTauriRuntime(): void {
+  Object.defineProperty(globalThis, "__TAURI_INTERNALS__", {
+    configurable: true,
+    value: {},
+  });
 }
 
 function createInitPayload(): PetResizeEditorInitPayload {
@@ -157,7 +173,9 @@ describe("pet resize editor app", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     listenersByEvent.clear();
+    Reflect.deleteProperty(globalThis, "__TAURI_INTERNALS__");
     window.history.replaceState(null, "", "?view=pet-resize-editor");
+    invokeMock.mockResolvedValue(null);
     outerPositionMock.mockResolvedValue({ x: 0, y: 0 });
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
       callback(0);
@@ -191,6 +209,77 @@ describe("pet resize editor app", () => {
     expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_READY_EVENT, {
       phase: "preview",
       handoffId: "handoff-1",
+    });
+  });
+
+  it("lets transparent resize editor empty space click through to the window below", async () => {
+    enableTauriRuntime();
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "cursor_position" ? { x: 10, y: 10 } : null,
+    );
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+
+    await vi.waitFor(() => {
+      expect(setIgnoreCursorEventsMock).toHaveBeenCalledWith(true);
+    });
+  });
+
+  it("keeps the resize editor interactive over the slider controls", async () => {
+    enableTauriRuntime();
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "cursor_position" ? { x: 440, y: 724 } : null,
+    );
+    const root = document.createElement("div");
+    const originalGetBoundingClientRect =
+      HTMLElement.prototype.getBoundingClientRect;
+
+    HTMLElement.prototype.getBoundingClientRect =
+      function getBoundingClientRectMock(this: HTMLElement) {
+        if (this.hasAttribute("data-resize-editor-controls")) {
+          return {
+            x: 360,
+            y: 690,
+            left: 360,
+            top: 690,
+            right: 520,
+            bottom: 760,
+            width: 160,
+            height: 70,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+
+        return originalGetBoundingClientRect.call(this);
+      };
+
+    try {
+      await mountPetResizeEditorApp(root);
+      dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+
+      await vi.waitFor(() => {
+        expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(false);
+      });
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect =
+        originalGetBoundingClientRect;
+    }
+  });
+
+  it("keeps the resize editor interactive over the visible pet preview", async () => {
+    enableTauriRuntime();
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "cursor_position" ? { x: 300, y: 430 } : null,
+    );
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+
+    await vi.waitFor(() => {
+      expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(false);
     });
   });
 

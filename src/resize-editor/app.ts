@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { resolvePetLayoutContract } from "../pet-app/layout";
@@ -31,6 +32,7 @@ type SliderControlsSafeAreaLogicalPx = {
 
 const DEFAULT_RESIZE_EDITOR_INTERACTION_MODE: ResizeEditorInteractionMode =
   "slider";
+const RESIZE_EDITOR_CURSOR_POLL_INTERVAL_MS = 80;
 const SLIDER_CONTROLS_SAFE_AREA_LOGICAL_PX: SliderControlsSafeAreaLogicalPx = {
   bottomInset: 12,
   horizontalInset: 12,
@@ -109,6 +111,36 @@ function closeEditorWindow(): void {
     void getCurrentWindow().close();
   } catch {
     window.close();
+  }
+}
+
+function isTauriRuntime(): boolean {
+  return Boolean(
+    (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ ||
+      (globalThis as { __TAURI__?: unknown }).__TAURI__,
+  );
+}
+
+function isFinitePhysicalPoint(value: unknown): value is LogicalPoint {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const candidate = value as Partial<LogicalPoint>;
+  return (
+    typeof candidate.x === "number" &&
+    typeof candidate.y === "number" &&
+    Number.isFinite(candidate.x) &&
+    Number.isFinite(candidate.y)
+  );
+}
+
+async function readCursorPositionPhysicalPx(): Promise<LogicalPoint | null> {
+  try {
+    const position = await invoke<unknown>("cursor_position");
+    return isFinitePhysicalPoint(position) ? position : null;
+  } catch {
+    return null;
   }
 }
 
@@ -373,6 +405,9 @@ export async function mountPetResizeEditorApp(
   let draftScale = 1;
   let hasSentTerminalEvent = false;
   let isScaleInputEditing = false;
+  let isPointerSessionActive = false;
+  let isEditorInteractive: boolean | null = null;
+  let interactivityPollInFlight = false;
   const interactionMode = resolveResizeEditorInteractionMode();
   let activeResizeSession: {
     corner: ResizeCorner;
@@ -409,6 +444,24 @@ export async function mountPetResizeEditorApp(
     return initialAnchor;
   }
 
+  async function setEditorInteractive(interactive: boolean): Promise<void> {
+    if (isEditorInteractive === interactive) {
+      return;
+    }
+
+    isEditorInteractive = interactive;
+
+    if (!isTauriRuntime()) {
+      return;
+    }
+
+    try {
+      await getCurrentWindow().setIgnoreCursorEvents(!interactive);
+    } catch {
+      // Browser fallback: the standalone editor remains usable without native click-through.
+    }
+  }
+
   function resolveVisualGeometryForScale(
     payload: PetResizeEditorInitPayload,
     scale: number,
@@ -437,6 +490,135 @@ export async function mountPetResizeEditorApp(
       right: clampHorizontal(source.right),
       bottom: clampVertical(source.bottom),
     };
+  }
+
+  function isPointInsideDomRect(
+    point: LogicalPoint,
+    rect: Pick<DOMRect, "left" | "top" | "right" | "bottom">,
+    padding = 0,
+  ): boolean {
+    return (
+      point.x >= rect.left - padding &&
+      point.x <= rect.right + padding &&
+      point.y >= rect.top - padding &&
+      point.y <= rect.bottom + padding
+    );
+  }
+
+  function isPointInsideEditorControls(point: LogicalPoint): boolean {
+    const controls = root.querySelector<HTMLElement>(
+      "[data-resize-editor-controls]",
+    );
+
+    if (
+      controls &&
+      !controls.hidden &&
+      isPointInsideDomRect(point, controls.getBoundingClientRect(), 8)
+    ) {
+      return true;
+    }
+
+    if (interactionMode !== "corner-handles") {
+      return false;
+    }
+
+    return Array.from(
+      root.querySelectorAll<HTMLElement>(
+        "[data-resize-corner], [data-resize-editor-action], [data-resize-scale-label]",
+      ),
+    ).some((element) => {
+      if (element.hidden) {
+        return false;
+      }
+
+      return isPointInsideDomRect(point, element.getBoundingClientRect(), 8);
+    });
+  }
+
+  function isPointInsidePreviewVisual(
+    point: LogicalPoint,
+    payload: PetResizeEditorInitPayload,
+  ): boolean {
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
+
+    if (!subject) {
+      return false;
+    }
+
+    const subjectPosition = readSubjectPosition(subject);
+    const visualGeometry = resolveVisualGeometryForScale(payload, draftScale);
+
+    return isPointInsideDomRect(
+      point,
+      {
+        left: subjectPosition.x + visualGeometry.left,
+        top: subjectPosition.y + visualGeometry.top,
+        right: subjectPosition.x + visualGeometry.right,
+        bottom: subjectPosition.y + visualGeometry.bottom,
+      },
+      4,
+    );
+  }
+
+  function isPointInsideEditorInteractiveRegion(
+    point: LogicalPoint,
+    payload: PetResizeEditorInitPayload,
+  ): boolean {
+    return (
+      isPointInsideEditorControls(point) ||
+      isPointInsidePreviewVisual(point, payload)
+    );
+  }
+
+  async function syncEditorInteractivityFromCursor(): Promise<void> {
+    if (!isTauriRuntime()) {
+      return;
+    }
+
+    if (interactivityPollInFlight) {
+      return;
+    }
+
+    interactivityPollInFlight = true;
+
+    try {
+      if (!activePayload) {
+        await setEditorInteractive(false);
+        return;
+      }
+
+      if (activeResizeSession || isScaleInputEditing || isPointerSessionActive) {
+        await setEditorInteractive(true);
+        return;
+      }
+
+      const [cursorPosition, editorPosition] = await Promise.all([
+        readCursorPositionPhysicalPx(),
+        resolveCurrentOverlayOriginPhysicalPx(),
+      ]);
+
+      if (!cursorPosition || !editorPosition) {
+        await setEditorInteractive(true);
+        return;
+      }
+
+      const viewportPoint = {
+        x:
+          (cursorPosition.x - editorPosition.x) /
+          activePayload.overlay.scaleFactor,
+        y:
+          (cursorPosition.y - editorPosition.y) /
+          activePayload.overlay.scaleFactor,
+      };
+
+      await setEditorInteractive(
+        isPointInsideEditorInteractiveRegion(viewportPoint, activePayload),
+      );
+    } finally {
+      interactivityPollInFlight = false;
+    }
   }
 
   function syncSliderControlsPosition(
@@ -927,6 +1109,28 @@ export async function mountPetResizeEditorApp(
     }
   }
 
+  function handlePointerSessionStart(): void {
+    isPointerSessionActive = true;
+    void setEditorInteractive(true);
+  }
+
+  function handlePointerSessionEnd(): void {
+    if (!isPointerSessionActive) {
+      return;
+    }
+
+    isPointerSessionActive = false;
+    void syncEditorInteractivityFromCursor();
+  }
+
+  function handleWindowCursorMove(): void {
+    if (activeResizeSession || isPointerSessionActive) {
+      return;
+    }
+
+    void syncEditorInteractivityFromCursor();
+  }
+
   function render(payload: PetResizeEditorInitPayload): void {
     activePayload = payload;
     draftScale = clampPetScale(payload.petScale, {
@@ -1029,6 +1233,7 @@ export async function mountPetResizeEditorApp(
           resolveEffectiveScaleMax(activePayload),
         );
         syncScaleUi();
+        void syncEditorInteractivityFromCursor();
       });
     if (interactionMode === "corner-handles") {
       root
@@ -1050,11 +1255,16 @@ export async function mountPetResizeEditorApp(
         void startWindowDrag(event);
       });
     syncScaleUi();
+    void syncEditorInteractivityFromCursor();
     requestAnimationFrame(() => {
       emitReady("preview", payload.handoffId);
     });
   }
 
+  window.addEventListener("mousedown", handlePointerSessionStart, true);
+  window.addEventListener("mouseup", handlePointerSessionEnd, true);
+  window.addEventListener("blur", handlePointerSessionEnd);
+  window.addEventListener("mousemove", handleWindowCursorMove, true);
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -1078,5 +1288,11 @@ export async function mountPetResizeEditorApp(
     },
   );
   root.innerHTML = '<div class="pet-resize-editor-root"></div>';
+  if (isTauriRuntime()) {
+    window.setInterval(() => {
+      void syncEditorInteractivityFromCursor();
+    }, RESIZE_EDITOR_CURSOR_POLL_INTERVAL_MS);
+    void syncEditorInteractivityFromCursor();
+  }
   emitReady("boot");
 }
