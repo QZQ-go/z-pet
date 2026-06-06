@@ -60,7 +60,8 @@ import {
 	renderAttachmentDrafts,
 	renderRoutingMenu,
 } from './pet-chat-composer-rendering';
-import { renderPetChatLayout } from './pet-chat-layout';
+import { renderPetChatLayout, type PetChatLayoutVariant } from './pet-chat-layout';
+import { resolvePetChatLayoutVariant } from './pet-chat-layout-variant';
 import {
 	renderCompanionAvatar,
 	renderMessage,
@@ -149,8 +150,9 @@ export interface MountPetChatAppOptions {
   conversationStore?: ConversationStore;
   titleGenerator?: ConversationTitleGenerator;
   attachmentStorage?: ChatAttachmentStorageDriver;
-	traceStore?: AiChatTraceStore;
-	companionStageSnapshot?: PetChatCompanionStageSnapshot;
+  layoutVariant?: PetChatLayoutVariant;
+  traceStore?: AiChatTraceStore;
+  companionStageSnapshot?: PetChatCompanionStageSnapshot;
 	companionStageEmit?: PetChatHandoffEmit;
 	companionStageRequestListen?: PetChatHandoffListen;
 	presenceCommandListen?: PetChatHandoffListen;
@@ -715,6 +717,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
+  const layoutVariant = options.layoutVariant ?? resolvePetChatLayoutVariant();
   const aiSettingsStore = options.aiSettingsStore;
   const fallbackRouteCapability: PetChatRouteCapability = options.routeCapability ?? ((respond || createResponder) ? 'pet-actions' : 'text-only');
   const conversationStore = options.conversationStore;
@@ -1727,6 +1730,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				: null;
 
 			root.innerHTML = renderPetChatLayout({
+				variant: layoutVariant,
 				isSidebarCollapsed,
 				isCompanionPresenceFolded,
 				historyLoadStatus,

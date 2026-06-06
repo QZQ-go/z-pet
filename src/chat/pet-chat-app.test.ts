@@ -191,6 +191,7 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root);
 
 		expect(root.querySelector(".pet-chat-shell")).not.toBeNull();
+		expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-layout-variant")).toBe("classic");
 		const titlebarToolbar = root.querySelector("[data-chat-titlebar-toolbar]");
 		expect(titlebarToolbar).not.toBeNull();
 		expect(titlebarToolbar?.getAttribute("data-tauri-drag-region")).toBe("false");

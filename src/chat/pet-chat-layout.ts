@@ -49,8 +49,10 @@ export function renderPetChatLayout(model: PetChatLayoutModel): string {
 }
 
 function renderClassicPetChatLayout(model: PetChatLayoutModel): string {
+  const variant = model.variant ?? "classic";
+
   return `
-    <main class="pet-chat-shell" data-chat-sidebar-collapsed="${model.isSidebarCollapsed ? "true" : "false"}" data-chat-companion-presence-folded="${model.isCompanionPresenceFolded ? "true" : "false"}" data-chat-history-load-status="${model.historyLoadStatus}">
+    <main class="pet-chat-shell" data-chat-layout-variant="${escapeHtml(variant)}" data-chat-sidebar-collapsed="${model.isSidebarCollapsed ? "true" : "false"}" data-chat-companion-presence-folded="${model.isCompanionPresenceFolded ? "true" : "false"}" data-chat-history-load-status="${model.historyLoadStatus}">
       <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
       <div class="pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-tauri-drag-region="false" aria-label="窗口工具">
         <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isSidebarCollapsed ? "展开对话栏" : "折叠对话栏"}">
