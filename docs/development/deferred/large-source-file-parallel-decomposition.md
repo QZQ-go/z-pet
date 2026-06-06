@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-03
-> 状态：deferred（Track A / Track D 已完成；Track B / Track C 暂缓）
+> 状态：deferred（Track A / Track D 已完成；Track B / Track C 已恢复为独立 active 文档）
 > 关联 issue：`docs/issue/2026-06-02-large-source-file-decomposition.md`
 > 触发背景：第一梯队大文件已经明显超过仓库常态，且分别位于 AI native、聊天数据库、聊天 UI 与 CSS 契约测试四个相对独立区域；适合用多个 worktree / Agent 并行做保守拆分
 
@@ -20,7 +20,7 @@
 - `src-tauri/src/commands/ai.rs` 已收窄为 Tauri command facade，主要实现移入 `src-tauri/src/commands/ai/` 子模块。
 - `src/styles.test.ts` 已收窄为入口顺序契约，样式契约按域拆到 `src/styles-*.test.ts`。
 
-剩余较大的入口主要是 `src-tauri/src/commands/chat_database.rs` 与 `src/chat/pet-chat-app.ts`。这两条后续已经评估为暂缓，不作为当前 active 开发任务推进；恢复时仍按本文的并行 worktree 规则执行。
+剩余较大的入口主要是 `src-tauri/src/commands/chat_database.rs` 与 `src/chat/pet-chat-app.ts`。2026-06-06 这两条已经恢复为独立 active development 文档：`docs/development/2026-06-06-chat-database-command-decomposition-roadmap.md` 与 `docs/development/2026-06-06-pet-chat-app-decomposition-roadmap.md`。本文继续保留历史并行 worktree / Agent 协作范式，不再作为这两条的当前实施计划。
 
 本路线只规划“无行为变化的结构拆分”，不把任何产品行为、UI 文案、provider 能力、数据库 schema 或 CSS 规范改动混入拆分提交。
 
@@ -32,10 +32,10 @@
 - 降低后续 AI provider、聊天 UI、聊天持久化和 CSS contract 的局部修改成本。
 - 为后续同类大文件治理保留一套可复用的 Agent 并行协作范式。
 
-当前恢复条件：
+当前恢复状态：
 
-- 新增聊天持久化、附件存储或搜索行为前，优先恢复 Track B。
-- 新增聊天 UI 主流程、session 状态或 companion stage 生命周期改动前，优先恢复 Track C。
+- Track B 已恢复为 `docs/development/2026-06-06-chat-database-command-decomposition-roadmap.md`。
+- Track C 已恢复为 `docs/development/2026-06-06-pet-chat-app-decomposition-roadmap.md`。
 - 若 AI native 或样式契约再次明显膨胀，再按同样规则开新的局部拆分，而不是把本文重新整体标 active。
 
 ## 非目标
@@ -58,7 +58,7 @@ git worktree add .worktrees/split-pet-chat-app -b codex/split-pet-chat-app
 git worktree add .worktrees/split-styles-contract-tests -b codex/split-styles-contract-tests
 ```
 
-当前 Track A / Track D 已完成；后续恢复时通常只需要为 Track B 或 Track C 创建对应 worktree。
+当前 Track A / Track D 已完成；Track B / Track C 的具体恢复计划已进入独立 active 文档。本文中的 worktree 命名仍可作为历史参考。
 
 注意事项：
 
@@ -134,7 +134,9 @@ cd src-tauri && cargo check
 
 ## Track B：chat database command 拆分
 
-状态：deferred。
+状态：已恢复为独立 active 文档。
+
+当前实施计划：`docs/development/2026-06-06-chat-database-command-decomposition-roadmap.md`。
 
 建议分支：`codex/split-chat-database-command`
 
@@ -170,7 +172,9 @@ cd src-tauri && cargo check
 
 ## Track C：pet chat app 拆分
 
-状态：deferred。
+状态：已恢复为独立 active 文档。
+
+当前实施计划：`docs/development/2026-06-06-pet-chat-app-decomposition-roadmap.md`。
 
 建议分支：`codex/split-pet-chat-app`
 

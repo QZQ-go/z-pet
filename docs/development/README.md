@@ -24,6 +24,9 @@
 
 ## Active
 
+- [Pet Chat App Decomposition Roadmap](./2026-06-06-pet-chat-app-decomposition-roadmap.md)
+- [Chat Database Command Decomposition Roadmap](./2026-06-06-chat-database-command-decomposition-roadmap.md)
+- [Hatch Tasks Command Decomposition Roadmap](./2026-06-06-hatch-tasks-command-decomposition-roadmap.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
 - [Windows 透明 Overlay Resize Editor Roadmap](./2026-06-05-windows-resize-editor-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
@@ -32,7 +35,7 @@
 
 - [Chat Window External Pet Companion Roadmap](./deferred/chat-window-external-pet-companion.md)（外置主桌宠编队方向暂缓到 post-MVP；多显示器、焦点层级、用户拖动接管和卡扣 / 重新吸附会扩大 MVP 发布风险，当前先走 embedded stage 精简路线）
 - [AI API 格式扩展路线](./deferred/ai-api-format-expansion.md)（波次 0-4 与产品化清理已完成；波次 5 高级方言暂缓到 post-MVP，仅在出现明确用户需求时重启）
-- [Large Source File Parallel Decomposition Roadmap](./deferred/large-source-file-parallel-decomposition.md)（AI native command 与 CSS contract tests 两条拆分线已完成；chat database command 与 pet chat app 拆分暂缓，后续改到对应模块时恢复）
+- [Large Source File Parallel Decomposition Roadmap](./deferred/large-source-file-parallel-decomposition.md)（AI native command 与 CSS contract tests 两条拆分线已完成；chat database command 与 pet chat app 已恢复为独立 active 文档，本文只保留历史并行拆分范式）
 - [System Presence Entry Roadmap](./deferred/system-presence-entry-roadmap.md)（Wave 1-3 功能开发和 macOS dev smoke 已完成；生产包 smoke、Windows smoke 与图标 polish 暂缓到发布桌面包前恢复）
 
 ## Done
