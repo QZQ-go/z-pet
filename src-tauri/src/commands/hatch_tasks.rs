@@ -14,63 +14,18 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use tauri::Manager;
 
+mod constants;
+mod diagnostics;
+
+use constants::*;
+use diagnostics::record_hatch_task_command_diagnostic;
+
 #[cfg(test)]
 use super::ai::credentials::ai_get_local_credential_by_ref_from_file;
 use super::ai::credentials::{
     ai_get_local_credential_by_ref, HATCH_PROVIDER_EMAIL_CREDENTIAL_REF,
     HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF,
 };
-use super::diagnostics;
-
-const TASK_SNAPSHOT_FORMAT: &str = "z-pet-hatch-task-snapshot";
-const TASK_SNAPSHOT_VERSION: u8 = 1;
-const DEFAULT_PROFILE_ID: &str = "single-image-suite";
-const HATCH_TASK_ROOT_DIRECTORY: &str = "hatch-tasks";
-const HATCH_TASK_PACKAGE_FILE_NAME: &str = "package.zpet";
-const HATCH_TASK_PACKAGE_MAX_BYTES: u64 = 100 * 1024 * 1024;
-const HATCH_TASK_CANCEL_FILE_NAME: &str = "cancel-request.json";
-const HATCH_TASK_PIPELINE_STATE_FILE_NAME: &str = "pipeline-state.json";
-const HATCH_TASK_PROGRESS_FILE_NAME: &str = "progress.json";
-const HATCH_TASK_CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(250);
-const DEFAULT_HATCH_EXECUTOR_COMMAND: &str = "zpet-hatch";
-const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
-const HATCH_REFERENCE_DIRECTORY: &str = "reference";
-const HATCH_REFERENCE_MAX_BYTES: u64 = 20 * 1024 * 1024;
-const CLEANUP_TRANSIENT_DIRECTORIES: &[&str] = &["raw", "transparent"];
-const CLEANUP_TRANSIENT_FILES: &[&str] = &["qa/package-preview.webp"];
-const HATCH_QA_TRANSIENT_FILES: &[&str] = &[
-    "qa/asset-review.json",
-    "qa/contact-sheet.png",
-    "qa/slot-coverage.json",
-    "qa/run-summary.json",
-    "qa/package-preview.webp",
-];
-const HATCH_RUN_SUBDIRECTORIES: &[&str] = &["prompts", "raw", "transparent", "qa", "final"];
-const HATCH_SINGLE_IMAGE_SLOTS: &[(&str, &str, bool, &str)] = &[
-    ("idle", "触发态-打招呼", true, "active"),
-    ("working", "工作态-普通", true, "active"),
-    ("rest-phone", "休息态-玩手机", true, "active"),
-    ("rest-tiptoe", "休息态-踮脚观察", true, "active"),
-    ("rest-popsicle", "休息态-吃冰棍", true, "active"),
-    ("rest-looking", "触发态-收到提醒", true, "active"),
-    ("feedback-head-pat", "触发态-摸头", true, "active"),
-    ("feedback-shy", "触发态-害羞", true, "active"),
-    ("feedback-phone-call", "触发态-打电话", true, "active"),
-    ("expression", "表情-星星眼", true, "active"),
-    ("expression-singing", "表情-唱歌", true, "active"),
-    ("expression-crying", "表情-大哭", true, "active"),
-    ("expression-angry", "表情-生气", true, "active"),
-    ("expression-happy", "表情-开心", true, "active"),
-    ("expression-sleepy", "表情-困倦打哈欠", true, "active"),
-    ("expression-smug", "表情-得意叉腰", true, "active"),
-    ("expression-confused", "表情-疑惑歪头", true, "active"),
-    (
-        "gallery-working-research",
-        "工作态-认真查资料",
-        false,
-        "gallery-candidate",
-    ),
-];
 
 static HATCH_TASK_PIPELINES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
@@ -2046,38 +2001,6 @@ fn resolve_hatch_package_output(path: Option<&str>) -> Result<Option<PathBuf>, S
         .canonicalize()
         .map(Some)
         .map_err(|_| "Hatch task package output could not be resolved".to_string())
-}
-
-fn record_hatch_task_command_diagnostic(command: &str, started_at: Instant, error: &str) {
-    diagnostics::append_native_diagnostic_event_with_payload(
-        "hatch-task-command",
-        "warn",
-        "hatch task command failed",
-        Some(error),
-        Some(json!({
-            "command": command,
-            "result": "error",
-            "durationMs": started_at.elapsed().as_millis().min(u128::from(u32::MAX)) as u64,
-            "errorKind": classify_hatch_task_error(error),
-        })),
-    );
-}
-
-fn classify_hatch_task_error(error: &str) -> &'static str {
-    if error.contains("absolute")
-        || error.contains("Invalid")
-        || error.contains("must end with .zpet")
-    {
-        "invalid-input"
-    } else if error.contains("symlink") || error.contains("escaped") {
-        "unsafe-path"
-    } else if error.contains("not found") {
-        "not-found"
-    } else if error.contains("JSON") || error.contains("manifest") {
-        "invalid-json"
-    } else {
-        "io"
-    }
 }
 
 #[cfg(test)]
