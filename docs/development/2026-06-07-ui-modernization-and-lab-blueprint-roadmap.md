@@ -1,9 +1,10 @@
-# UI Modernization and Lab Blueprint Roadmap
+# UI Modernization, Conversation / Settings Reference, and Lab Blueprint Roadmap
 
 > 类型：development task plan
 > 创建日期：2026-06-07
 > 状态：active
-> 相关长期文档：`docs/design/DESIGN.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/hatch-generation-ui-design.md`
+> 相关长期文档：`docs/design/DESIGN.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/chat-window-ui-design.md`、`docs/design/hatch-generation-ui-design.md`
+> 相关调研文档：`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`
 
 ## 背景
 
@@ -13,12 +14,15 @@
 
 - 现有治理主要解决“不要漂移得太远”，还没有充分解决“现代桌面工具应该长什么样”。
 - `lab` 当前仍按“仅消费 token，暂不强制接入 shell”的边界处理；桌宠实验室正在从开发诊断入口转向真实用户 authoring 窗口，因此继续让 Agent 直接在真实页面里设计和调样式，容易造成布局偏移、密度不稳、极小窗口错位和视觉风格反复。
+- 已有 Lab Blueprint 即使能静态审阅，仍容易继承旧 UI 习惯，尤其是“默认用卡片包 section”“第一屏解释多于操作”“缺少现代 AI 工作区参考”等问题。
 
-这条路线的核心判断是：不要马上引入大型第三方 UI 框架，也不要让 Agent 直接重画业务页面；应先补齐“视觉方向 -> 静态蓝图 -> 真实窗口实现 -> 视觉验收”的中间层。
+这条路线的核心判断是：不要马上引入大型第三方 UI 框架，也不要让 Agent 直接重画业务页面；应先补齐“真实代码调研 -> 视觉方向 -> 组件范式 -> 静态蓝图 -> 真实窗口实现 -> 视觉验收”的中间层。
 
 ## 目标
 
 - 为长期设置 / authoring 工具窗口收口更明确的现代桌面工具气质，避免只停留在抽象的 Apple-inspired 参考。
+- 建立带源码直链的现代 AI 对话窗口和设置界面 UI 调研，让后续蓝图有外部代码范式可依。
+- 把可稳定借鉴的 conversation workspace、settings workspace、artifact / canvas、composer、inspector、provider detail、model manager 等范式提升到本项目设计文档和共享 primitive。
 - 把桌宠实验室从“开发诊断表面”提升为受治理的用户 authoring surface。
 - 新增 Lab Blueprint playground，用静态、可审阅、无业务副作用的蓝图先固定实验室窗口结构和状态。
 - 让真实 Lab UI 只组合共享 shell / primitive 与蓝图中的领域布局，不继续自由定义基础按钮、表单、panel 外壳和卡片语言。
@@ -33,6 +37,17 @@
 - 不把桌面窗口窄宽 fallback 扩展成移动端适配承诺。
 - 不改变 Hatch task runner、native command、`.zpet` package、AI Gateway、provider 凭据或套组导入行为。
 - 不在 Lab 表面中扩展完整动作编辑器；生成后的素材微调仍回到既有动作编辑表面。
+- 不把 ChatGPT、Claude、Perplexity 等闭源产品当作可直接固化到组件库的主要证据；它们只能作为形态灵感，工程范式必须优先来自可读源码或官方代码文档。
+
+## 调研约束
+
+本路线中的 UI 调研必须符合以下约束：
+
+- 每个准备固化到 `z-pet` 的范式，都要配套真实代码证据：开源源码直链、官方组件代码或本机只读参考路径。
+- UI 调研分成两块独立沉淀：AI 聊天窗口和设置界面。两者可以互相借鉴，但不能把聊天工作台和设置后台混成一套模糊组件。
+- 调研文档先进入 `docs/navigation/`，保持 research 状态；只有稳定结论才能提升到 `docs/design/`。
+- 提升到组件库前，必须先明确它是 shared primitive、app shell、blueprint-only 样式，还是某个 surface 的领域样式。
+- 如果外部项目的代码结构本身是反面案例，也应记录为“不要照搬”，例如巨型 settings 文件、过密 composer 或大型后台 IA。
 
 ## 设计方向
 
@@ -70,6 +85,12 @@
 
 建议新增或调整：
 
+- `docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`：带源码直链的现代 AI 对话窗口与设置界面 UI 调研。
+- `docs/design/modern-desktop-tool-ui-design.md`：后续承接稳定的现代桌面工具规则。
+- `docs/design/chat-window-ui-design.md`：后续承接 conversation workspace、composer、artifact / context pane 等聊天表面规则。
+- `docs/design/control-console-ui-design.md`：后续承接 settings workspace、provider detail、model manager 和 diagnostics 分层规则。
+- `docs/design/hatch-generation-ui-design.md`：后续承接 Lab / Hatch authoring workspace 结构规则。
+- `docs/design/ui-governance.md`：后续承接需要成为共享 primitive / shell / adapter 的范式。
 - `src/playground/pet-playground-lab-blueprint-demo.ts`：Lab 静态蓝图 demo。
 - `src/styles/playground-lab-blueprint.css`：只服务蓝图审阅的布局样式。
 - `src/playground/pet-playground-registry.ts`：注册 `lab-blueprint` demo。
@@ -97,7 +118,34 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 ## 波次计划
 
-### Wave 0：视觉方向审计与 Lab 转正判断
+### Wave 0：代码伴随的 UI 范式调研
+
+目标：
+
+- 先调查现代 AI 对话窗口和设置界面，避免蓝图继续在旧 UI 习惯里自我迭代。
+- 为后续 design / primitive / blueprint 提供可追溯代码证据。
+
+建议动作：
+
+- 新增 `docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`。
+- AI 聊天窗口至少调查 Cherry Studio、Open WebUI、LibreChat、Chatbox、NextChat 等有源码的项目。
+- 设置界面至少调查 Cherry Studio Provider Settings、Open WebUI Admin Settings、LobeChat / LobeHub Settings、LibreChat Settings、NextChat Settings 等有源码的项目。
+- 每个对象记录源码直链、信息架构、可固化范式和不要照搬的点。
+- 闭源产品只作为灵感备注，不进入组件库固化证据。
+
+验收：
+
+- navigation 调研文档存在，并且按“AI 聊天窗口 / 设置界面”分块。
+- 每个准备借鉴的范式都有源码直链或代码路径。
+- `docs/navigation/README.md` 已更新入口。
+
+当前进展（2026-06-07）：
+
+- 已新增 `docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`。
+- 已覆盖 AI 聊天窗口与设置界面两块调研，并保留开源源码直链。
+- 已把候选范式收束为 conversation workspace、settings workspace 和 Lab / Hatch authoring workspace 三类后续固化方向。
+
+### Wave 1：视觉方向审计与 Lab 转正判断
 
 目标：
 
@@ -116,7 +164,28 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 本文中的 Lab 定位和治理策略得到确认。
 - 后续实现者能明确知道 Lab 已不再按“仅消费 token”处理。
 
-### Wave 1：Lab Blueprint Playground
+### Wave 2：Design 提升与 Primitive 候选清单
+
+目标：
+
+- 把 navigation research 中稳定、适合 `z-pet` 的范式提升为本项目自己的设计语言。
+- 在改真实页面前，先明确哪些概念进入共享 primitive，哪些只进入某个 surface 蓝图。
+
+建议动作：
+
+- 更新 `docs/design/modern-desktop-tool-ui-design.md`，补充 conversation workspace、settings workspace、canvas / inspector / task summary 等现代工具范式。
+- 更新 `docs/design/chat-window-ui-design.md`，明确聊天窗口未来可用的 `conversation-shell`、`message-list`、`composer`、`attachment-tray`、`artifact-preview`、`context-pane`、`status-strip`。
+- 更新 `docs/design/control-console-ui-design.md`，明确设置界面的 `settings-shell`、`provider-list-detail`、`connection-summary`、`model-manager`、`advanced-disclosure`、`diagnostics-panel`。
+- 更新 `docs/design/hatch-generation-ui-design.md`，明确 Lab / Hatch authoring workspace 应采用 canvas / inspector / task summary / toolbar，而不是 section card stack。
+- 更新 `docs/design/ui-governance.md`，只把确实跨 surface 复用的范式列入 shared primitive 候选。
+
+验收：
+
+- 设计文档不再只说 Apple-inspired，而是有现代 AI conversation / settings / authoring workspace 的具体结构规则。
+- 卡片使用规则进一步收紧：卡片不是默认 section 容器。
+- 后续 Agent 能在 `docs/design/INDEX.md` 路径下找到调研结论提升后的长期规范。
+
+### Wave 3：Lab Blueprint Playground
 
 目标：
 
@@ -142,11 +211,11 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 已新增 `?view=playground&demo=lab-blueprint` 静态审阅入口，并注册到 playground 导航。
 - 已覆盖四类 Lab authoring 状态：人设图输入、槽位素材任务中、安装前审阅、配置页。
 - 蓝图使用 `.pet-ui-*` button、field、input、textarea、select、surface card、tag 等共享 primitive；`playground-lab-blueprint.css` 只承接 Lab 领域布局和状态排版。
-- 蓝图内显式记录 `1100x760`、`820x620`、`560x420` 三档桌面窗口布局合同；真实截图 baseline 留到 Wave 3。
+- 蓝图内显式记录 `1100x760`、`820x620`、`560x420` 三档桌面窗口布局合同；真实截图 baseline 留到 Wave 6。
 - 已补充 `src/playground/pet-playground-lab-blueprint-demo.test.ts`、playground app / registry 测试和 `src/styles.test.ts` 导入顺序契约。
 - 已通过 `npm test`、`npm run build`，并在现有 `localhost:1420` dev server 上用浏览器验证入口可打开、状态导航可切换。
 
-### Wave 2：真实 Lab 接入 Blueprint 与 Shared Primitive
+### Wave 4：真实 Lab 接入 Blueprint 与 Shared Primitive
 
 目标：
 
@@ -166,7 +235,24 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - `npm run build` 通过。
 - 真实 Lab 与 blueprint 在结构、密度和状态层级上保持一致。
 
-### Wave 3：窄窗口与视觉基线
+### Wave 5：AI 聊天与设置表面的 Blueprint / Showcase
+
+目标：
+
+- 不只让 Lab 受益，也为 AI 聊天窗口和设置界面建立后续现代化蓝图入口。
+
+建议动作：
+
+- 在 playground 中为 conversation workspace 增加静态 showcase 或 blueprint：history sidebar、message list、composer、attachment tray、artifact preview、context pane、status strip。
+- 在 playground 中为 settings workspace 增加静态 showcase 或 blueprint：settings sidebar、provider list/detail、credential section、model manager、advanced disclosure、diagnostics panel。
+- showcase 使用真实 `.pet-ui-*` primitive；领域样式只表达布局和状态。
+
+验收：
+
+- 后续改聊天窗口或控制台设置页前，有固定 playground 样本可审阅。
+- showcase 能清楚区分聊天、设置和 Lab authoring 三类 workspace。
+
+### Wave 6：窄窗口与视觉基线
 
 目标：
 
@@ -184,7 +270,7 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 截图记录包含尺寸、DPR、入口 URL 和生成日期。
 - 极小尺寸下无明显遮挡、错位、按钮溢出或主操作不可达。
 
-### Wave 4：长期设计文档回填
+### Wave 7：长期设计文档回填与任务收口
 
 目标：
 
