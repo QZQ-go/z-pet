@@ -3,35 +3,29 @@ use std::{
     fs,
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
-    process::{Command, ExitStatus},
     sync::{Mutex, OnceLock},
     thread,
-    time::{Duration, Instant, UNIX_EPOCH},
+    time::{Instant, UNIX_EPOCH},
 };
 
 use serde_json::{json, Value};
 
 mod constants;
 mod diagnostics;
+mod executor;
 mod reference;
 mod snapshot;
 mod task_root;
 
 use constants::*;
 use diagnostics::record_hatch_task_command_diagnostic;
+use executor::{CommandHatchTaskExecutor, HatchTaskExecutor};
 use reference::{read_hatch_create_request, write_prepared_hatch_run};
 use snapshot::{
     build_task_progress_marker_override, build_task_progress_override,
     build_task_snapshot_with_status_override, pipeline_phase_for_state, CleanupSnapshotState,
 };
 use task_root::*;
-
-#[cfg(test)]
-use super::ai::credentials::ai_get_local_credential_by_ref_from_file;
-use super::ai::credentials::{
-    ai_get_local_credential_by_ref, HATCH_PROVIDER_EMAIL_CREDENTIAL_REF,
-    HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF,
-};
 
 static HATCH_TASK_PIPELINES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
 
@@ -202,183 +196,6 @@ pub(crate) fn hatch_task_cancel(
     }
 
     result
-}
-
-trait HatchTaskExecutor {
-    fn run_generate(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String>;
-    fn run_bgremove(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String>;
-    fn run_qa(&self, run_dir: &Path) -> Result<(), String>;
-    fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String>;
-}
-
-struct CommandHatchTaskExecutor {
-    command: String,
-    allow_insecure_http: bool,
-    provider_credentials: HatchProviderCredentials,
-}
-
-#[derive(Default)]
-struct HatchProviderCredentials {
-    email: Option<String>,
-    password: Option<String>,
-}
-
-impl CommandHatchTaskExecutor {
-    fn from_environment() -> Result<Self, String> {
-        Ok(Self {
-            command: std::env::var("ZPET_HATCH_COMMAND")
-                .ok()
-                .filter(|command| !command.trim().is_empty())
-                .unwrap_or_else(|| DEFAULT_HATCH_EXECUTOR_COMMAND.to_string()),
-            allow_insecure_http: std::env::var("ZPET_HATCH_ALLOW_INSECURE_HTTP")
-                .ok()
-                .is_some_and(|value| {
-                    matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES")
-                }),
-            provider_credentials: resolve_hatch_provider_credentials()?,
-        })
-    }
-}
-
-impl HatchTaskExecutor for CommandHatchTaskExecutor {
-    fn run_generate(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String> {
-        let mut command = Command::new(&self.command);
-        command
-            .arg("generate")
-            .arg("--run-dir")
-            .arg(run_dir)
-            .arg("--resume")
-            .arg("--cancel-file")
-            .arg(task_dir.join(HATCH_TASK_CANCEL_FILE_NAME))
-            .arg("--progress-file")
-            .arg(task_dir.join(HATCH_TASK_PROGRESS_FILE_NAME));
-        if let Some(email) = self.provider_credentials.email.as_deref() {
-            command.env("ZPET_API_EMAIL", email);
-        }
-        if let Some(password) = self.provider_credentials.password.as_deref() {
-            command.env("ZPET_API_PASSWORD", password);
-        }
-        if self.allow_insecure_http {
-            command.arg("--allow-insecure-http");
-        }
-
-        run_hatch_command(command, Some(task_dir))
-    }
-
-    fn run_qa(&self, run_dir: &Path) -> Result<(), String> {
-        let mut command = Command::new(&self.command);
-        command.arg("qa").arg("--run-dir").arg(run_dir);
-        run_hatch_command(command, run_dir.parent())
-    }
-
-    fn run_bgremove(&self, task_dir: &Path, run_dir: &Path) -> Result<(), String> {
-        let mut command = Command::new(&self.command);
-        command
-            .arg("bgremove")
-            .arg("--run-dir")
-            .arg(run_dir)
-            .arg("--resume")
-            .arg("--cancel-file")
-            .arg(task_dir.join(HATCH_TASK_CANCEL_FILE_NAME))
-            .arg("--progress-file")
-            .arg(task_dir.join(HATCH_TASK_PROGRESS_FILE_NAME));
-        run_hatch_command(command, Some(task_dir))
-    }
-
-    fn run_package(&self, run_dir: &Path, package_output: &Path) -> Result<(), String> {
-        let mut command = Command::new(&self.command);
-        command
-            .arg("package")
-            .arg("--run-dir")
-            .arg(run_dir)
-            .arg("--output")
-            .arg(package_output)
-            .arg("--overwrite");
-        run_hatch_command(command, run_dir.parent())
-    }
-}
-
-fn run_hatch_command(mut command: Command, task_dir: Option<&Path>) -> Result<(), String> {
-    let mut child = command
-        .spawn()
-        .map_err(|_| "Hatch task executor could not be started".to_string())?;
-
-    wait_for_hatch_child(&mut child, task_dir, HATCH_TASK_CANCEL_POLL_INTERVAL)
-}
-
-trait HatchCommandChild {
-    fn try_wait(&mut self) -> Result<Option<ExitStatus>, String>;
-    fn kill(&mut self) -> Result<(), String>;
-    fn wait(&mut self) -> Result<ExitStatus, String>;
-}
-
-impl HatchCommandChild for std::process::Child {
-    fn try_wait(&mut self) -> Result<Option<ExitStatus>, String> {
-        self.try_wait()
-            .map_err(|_| "Hatch task executor status could not be read".to_string())
-    }
-
-    fn kill(&mut self) -> Result<(), String> {
-        self.kill()
-            .map_err(|_| "Hatch task executor could not be cancelled".to_string())
-    }
-
-    fn wait(&mut self) -> Result<ExitStatus, String> {
-        self.wait()
-            .map_err(|_| "Hatch task executor status could not be read".to_string())
-    }
-}
-
-fn wait_for_hatch_child(
-    child: &mut dyn HatchCommandChild,
-    task_dir: Option<&Path>,
-    poll_interval: Duration,
-) -> Result<(), String> {
-    let status = loop {
-        match child.try_wait()? {
-            Some(status) => break status,
-            None => {
-                if let Some(task_dir) = task_dir {
-                    if hatch_task_cancel_requested(task_dir)? {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        return Err("Hatch task executor was cancelled".to_string());
-                    }
-                }
-                thread::sleep(poll_interval);
-            }
-        }
-    };
-
-    hatch_command_status_result(status)
-}
-
-fn hatch_command_status_result(status: ExitStatus) -> Result<(), String> {
-    if status.success() {
-        Ok(())
-    } else {
-        Err("Hatch task executor failed".to_string())
-    }
-}
-
-fn resolve_hatch_provider_credentials() -> Result<HatchProviderCredentials, String> {
-    Ok(HatchProviderCredentials {
-        email: ai_get_local_credential_by_ref(HATCH_PROVIDER_EMAIL_CREDENTIAL_REF)?,
-        password: ai_get_local_credential_by_ref(HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF)?,
-    })
-}
-
-#[cfg(test)]
-fn resolve_hatch_provider_credentials_from_file(
-    path: &Path,
-) -> Result<HatchProviderCredentials, String> {
-    Ok(HatchProviderCredentials {
-        email: ai_get_local_credential_by_ref_from_file(path, HATCH_PROVIDER_EMAIL_CREDENTIAL_REF)?,
-        password: ai_get_local_credential_by_ref_from_file(
-            path,
-            HATCH_PROVIDER_PASSWORD_CREDENTIAL_REF,
-        )?,
-    })
 }
 
 fn create_hatch_task_in_root(root: &Path, request: &Value) -> Result<Value, String> {
@@ -1005,12 +822,17 @@ fn read_optional_run_json(run_dir: &Path, relative_path: &str) -> Result<Option<
 
 #[cfg(test)]
 mod tests {
+    use super::executor::{
+        resolve_hatch_provider_credentials_from_file, wait_for_hatch_child, HatchCommandChild,
+        HatchProviderCredentials,
+    };
     use super::*;
     use crate::commands::diagnostics::{diagnostics_list_events, lock_diagnostic_tests};
     use std::cell::RefCell;
     use std::os::unix::process::ExitStatusExt;
+    use std::process::ExitStatus;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
