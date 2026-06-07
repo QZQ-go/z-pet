@@ -160,6 +160,10 @@
 	overflow: auto;
 }
 
+.pet-lab-main[hidden] {
+	display: none;
+}
+
 .pet-lab-hero {
 	display: flex;
 	align-items: flex-start;
@@ -233,6 +237,10 @@
 	gap: 20px;
 }
 
+.pet-lab-panel--settings {
+	max-width: 760px;
+}
+
 .pet-lab-field {
 	display: flex;
 	flex-direction: column;
@@ -293,6 +301,41 @@
 	font-family: var(--pet-lab-font-display);
 	font-size: 14px;
 	font-weight: 600;
+}
+
+.pet-lab-persona-preview {
+	min-height: 420px;
+}
+
+.pet-lab-persona-preview__frame {
+	display: grid;
+	place-items: center;
+	flex: 1;
+	min-height: 280px;
+	border: 1px dashed color-mix(in srgb, var(--pet-lab-border-strong) 70%, var(--pet-lab-border));
+	border-radius: 8px;
+	background:
+		linear-gradient(135deg, color-mix(in srgb, var(--pet-lab-surface-soft) 78%, #ffffff 22%), var(--pet-lab-surface));
+}
+
+.pet-lab-persona-preview__frame div {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	text-align: center;
+}
+
+.pet-lab-persona-preview__frame strong {
+	color: var(--pet-lab-text);
+	font-family: var(--pet-lab-font-display);
+	font-size: 18px;
+	font-weight: 600;
+}
+
+.pet-lab-persona-preview__frame span {
+	color: var(--pet-lab-muted);
+	font-size: 13px;
 }
 
 .pet-lab-credential {

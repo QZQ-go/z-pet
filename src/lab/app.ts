@@ -165,25 +165,24 @@ function renderPetLabMarkup(): string {
 					<p>从一句描述或参考图开始，生成一只可安装、可继续编辑、可分享的桌宠套组。</p>
 				</div>
 				<nav class="pet-lab-nav" aria-label="实验室模块">
-					<a href="#create" aria-current="page">生成桌宠</a>
-					<a href="#runs">运行记录</a>
-					<a href="#packages">套组产物</a>
+					<a href="#persona" aria-current="page" data-lab-page-link="persona">人设图</a>
+					<a href="#assets" data-lab-page-link="assets">槽位素材</a>
+					<a href="#settings" data-lab-page-link="settings">配置</a>
 				</nav>
 				<div class="pet-lab-sidebar__status">
-					<span>Authoring Pipeline</span>
-					<strong>框架就绪</strong>
+					<span>Authoring Workspace</span>
+					<strong>阶段工作区</strong>
 				</div>
 			</section>
-			<section class="pet-lab-main" id="create">
+			<section class="pet-lab-main" id="persona" data-lab-page="persona">
 				<div class="pet-lab-hero">
 					<div class="pet-lab-hero__copy">
-						<p class="pet-lab-eyebrow">One-click Pet Draft</p>
-						<h2>生成新的桌宠草稿</h2>
-						<p>填写请求后会创建本机任务，并通过 native 后台执行 generate、bgremove、QA 和 package。</p>
+						<p class="pet-lab-eyebrow">Persona Image</p>
+						<h2>生成桌宠人设图</h2>
+						<p>先确定角色名字、设定、画风和参考图，作为后续动作槽位素材的统一形象来源。</p>
 					</div>
 					<div class="pet-lab-hero__actions">
-						<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-create-task>开始生成</button>
-						<button class="pet-lab-button" type="button" disabled>导入运行记录</button>
+						<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-create-task>创建人设任务</button>
 					</div>
 				</div>
 				<div class="pet-lab-grid">
@@ -211,34 +210,44 @@ function renderPetLabMarkup(): string {
 							</div>
 							<button class="pet-lab-button" type="button" data-lab-reference-select>选择图片</button>
 						</div>
-						<section class="pet-lab-credential" aria-label="Hatch provider 凭据">
-							<div class="pet-lab-credential__header">
-								<div>
-									<strong>Hatch Provider</strong>
-									<span data-lab-credential-status>正在读取凭据状态…</span>
-								</div>
-								<button class="pet-lab-button" type="button" data-lab-credential-clear>清除</button>
-							</div>
-							<div class="pet-lab-credential__fields">
-								<label class="pet-lab-field">
-									<span>账号</span>
-									<input type="text" autocomplete="username" data-lab-provider-email />
-								</label>
-								<label class="pet-lab-field">
-									<span>密码</span>
-									<input type="password" autocomplete="current-password" data-lab-provider-password />
-								</label>
-							</div>
-							<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-credential-save>保存凭据</button>
-						</section>
 					</section>
+					<section class="pet-lab-panel pet-lab-persona-preview" aria-label="人设图预览">
+						<div class="pet-lab-section-heading">
+							<p class="pet-lab-eyebrow">Draft</p>
+							<h2>人设草稿</h2>
+							<p>人设任务创建后会进入槽位素材阶段，当前 pipeline 会继续使用同一角色设定生成完整素材。</p>
+						</div>
+						<div class="pet-lab-persona-preview__frame">
+							<div>
+								<strong>Persona</strong>
+								<span>等待创建任务</span>
+							</div>
+						</div>
+					</section>
+				</div>
+			</section>
+			<section class="pet-lab-main" id="assets" data-lab-page="assets" hidden>
+				<div class="pet-lab-hero">
+					<div class="pet-lab-hero__copy">
+						<p class="pet-lab-eyebrow">Slot Assets</p>
+						<h2>生成动作槽位素材</h2>
+						<p>继续执行 generate、bgremove、QA 和 package，把同一人设扩展成可安装的桌宠套组素材。</p>
+					</div>
+				</div>
+				<div class="pet-lab-grid">
 					<section class="pet-lab-panel">
 						<div class="pet-lab-section-heading">
 							<p class="pet-lab-eyebrow">Pipeline</p>
-							<h2>生成流程</h2>
+							<h2>素材生成流程</h2>
 						</div>
 						<div class="pet-lab-task" data-lab-task-status aria-live="polite">
-							<p class="pet-lab-task__empty">还没有生成任务。填写请求后会创建本机 queued task，并通过低敏 snapshot 跟踪后台进度。</p>
+							<p class="pet-lab-task__empty">还没有生成任务。先在人设图页面创建任务，再继续生成槽位素材。</p>
+						</div>
+					</section>
+					<section class="pet-lab-panel">
+						<div class="pet-lab-section-heading">
+							<p class="pet-lab-eyebrow">Stages</p>
+							<h2>阶段进度</h2>
 						</div>
 						<ol class="pet-lab-steps">
 							${labWorkflowSteps.map(renderWorkflowStep).join("")}
@@ -254,6 +263,41 @@ function renderPetLabMarkup(): string {
 					<div class="pet-lab-slot-grid">
 						${renderSlotCoverage()}
 					</div>
+				</section>
+			</section>
+			<section class="pet-lab-main" id="settings" data-lab-page="settings" hidden>
+				<div class="pet-lab-hero">
+					<div class="pet-lab-hero__copy">
+						<p class="pet-lab-eyebrow">Configuration</p>
+						<h2>配置</h2>
+						<p>管理 Hatch provider 凭据和本机生成环境。生成任务只读取配置状态，不在套组产物中保存 secret。</p>
+					</div>
+				</div>
+				<section class="pet-lab-panel pet-lab-panel--settings">
+					<div class="pet-lab-section-heading">
+						<p class="pet-lab-eyebrow">Provider</p>
+						<h2>Hatch Provider</h2>
+					</div>
+					<section class="pet-lab-credential" aria-label="Hatch provider 凭据">
+						<div class="pet-lab-credential__header">
+							<div>
+								<strong>凭据状态</strong>
+								<span data-lab-credential-status>正在读取凭据状态…</span>
+							</div>
+							<button class="pet-lab-button" type="button" data-lab-credential-clear>清除</button>
+						</div>
+						<div class="pet-lab-credential__fields">
+							<label class="pet-lab-field">
+								<span>账号</span>
+								<input type="text" autocomplete="username" data-lab-provider-email />
+							</label>
+							<label class="pet-lab-field">
+								<span>密码</span>
+								<input type="password" autocomplete="current-password" data-lab-provider-password />
+							</label>
+						</div>
+						<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-credential-save>保存凭据</button>
+					</section>
 				</section>
 			</section>
 		</main>
@@ -333,6 +377,25 @@ export function mountPetLabApp(
 		root,
 		"[data-lab-task-status]",
 	);
+	const pageLinks = Array.from(
+		root.querySelectorAll<HTMLAnchorElement>("[data-lab-page-link]"),
+	);
+	const pages = Array.from(
+		root.querySelectorAll<HTMLElement>("[data-lab-page]"),
+	);
+
+	const showLabPage = (pageId: string): void => {
+		pages.forEach((page) => {
+			page.hidden = page.dataset.labPage !== pageId;
+		});
+		pageLinks.forEach((link) => {
+			if (link.dataset.labPageLink === pageId) {
+				link.setAttribute("aria-current", "page");
+				return;
+			}
+			link.removeAttribute("aria-current");
+		});
+	};
 
 	const setTaskActionPending = (pending: boolean): void => {
 		isTaskActionPending = pending;
@@ -407,6 +470,17 @@ export function mountPetLabApp(
 
 	let selectedReference: HatchGenerationReferenceInput | undefined;
 
+	pageLinks.forEach((link) => {
+		link.addEventListener("click", (event) => {
+			const pageId = link.dataset.labPageLink;
+			if (!pageId) {
+				return;
+			}
+			event.preventDefault();
+			showLabPage(pageId);
+		});
+	});
+
 	updateCredentialStatus();
 	void resolveLabCredentialStore(options.credentialStore)
 		.then((store) => {
@@ -464,6 +538,7 @@ export function mountPetLabApp(
 			.then((snapshot) => {
 				setTaskActionPending(false);
 				updateTaskStatus(snapshot);
+				showLabPage("assets");
 			})
 			.catch(() => {
 				setTaskActionPending(false);

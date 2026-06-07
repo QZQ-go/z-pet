@@ -131,11 +131,28 @@ describe("pet lab app", () => {
 			root.querySelector(".pet-lab-sidebar__intro")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
 		expect(root.textContent).toContain("桌宠实验室");
-		expect(root.textContent).toContain("生成新的桌宠草稿");
+		expect(root.textContent).toContain("生成桌宠人设图");
+		expect(root.textContent).toContain("生成动作槽位素材");
+		expect(root.textContent).toContain("配置");
 		expect(root.textContent).toContain("安装为套组");
 		expect(root.querySelector('[data-lab-step="concept"]')).not.toBeNull();
 		expect(root.querySelectorAll(".pet-lab-slot")).toHaveLength(17);
 		expect(root.querySelector("[data-lab-create-task]")).not.toBeNull();
+		expect(root.querySelector<HTMLElement>('[data-lab-page="persona"]')?.hidden).toBe(false);
+		expect(root.querySelector<HTMLElement>('[data-lab-page="assets"]')?.hidden).toBe(true);
+	});
+
+	it("switches between hatch lab pages without leaving the workspace", () => {
+		const root = document.createElement("div");
+
+		mountPetLabApp(root);
+		root.querySelector<HTMLAnchorElement>('[data-lab-page-link="settings"]')?.click();
+
+		expect(root.querySelector<HTMLElement>('[data-lab-page="persona"]')?.hidden).toBe(true);
+		expect(root.querySelector<HTMLElement>('[data-lab-page="settings"]')?.hidden).toBe(false);
+		expect(
+			root.querySelector<HTMLAnchorElement>('[data-lab-page-link="settings"]')?.getAttribute("aria-current"),
+		).toBe("page");
 	});
 
 	it("creates a local hatch task from the lab request", async () => {
@@ -178,6 +195,7 @@ describe("pet lab app", () => {
 		expect(root.textContent).toContain("等待生成");
 		expect(root.textContent).toContain("hatch-abc123");
 		expect(root.textContent).not.toContain("/Users/qzq/Pictures");
+		expect(root.querySelector<HTMLElement>('[data-lab-page="assets"]')?.hidden).toBe(false);
 	});
 
 	it("saves and clears hatch provider credentials without rendering the secret", async () => {
