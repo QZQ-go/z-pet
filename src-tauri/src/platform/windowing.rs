@@ -25,7 +25,7 @@ const PET_CHAT_WINDOW_MAX_HEIGHT: u32 = 920;
 
 const PET_CONSOLE_WINDOW_DEFAULT_WIDTH: u32 = 1120;
 const PET_CONSOLE_WINDOW_DEFAULT_HEIGHT: u32 = 760;
-const PET_CONSOLE_WINDOW_MIN_WIDTH: u32 = 920;
+const PET_CONSOLE_WINDOW_MIN_WIDTH: u32 = 1080;
 const PET_CONSOLE_WINDOW_MIN_HEIGHT: u32 = 640;
 const PET_CONSOLE_WINDOW_MAX_WIDTH: u32 = 1480;
 const PET_CONSOLE_WINDOW_MAX_HEIGHT: u32 = 1040;
@@ -815,7 +815,7 @@ mod tests {
         assert_eq!(config.title, "z-pet Control Console");
         assert_eq!(config.default_width, 1120);
         assert_eq!(config.default_height, 760);
-        assert_eq!(config.min_width, 920);
+        assert_eq!(config.min_width, 1080);
         assert_eq!(config.min_height, 640);
         assert_eq!(config.max_width, 1480);
         assert_eq!(config.max_height, 1040);

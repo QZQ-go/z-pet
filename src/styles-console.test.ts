@@ -376,6 +376,17 @@ describe('console styles contract', () => {
       /background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*88%,\s*transparent\);/,
       /backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
     ]);
+    expectRuleContains('.pet-console-summary-row__copy', [
+      /flex:\s*1\s+1\s+auto;/,
+      /min-width:\s*0;/,
+    ]);
+    expectRuleContains('.pet-console-summary-row__meta', [
+      /flex:\s*0\s+1\s+auto;/,
+      /max-width:\s*min\(42%,\s*420px\);/,
+      /overflow:\s*hidden;/,
+      /text-overflow:\s*ellipsis;/,
+      /white-space:\s*nowrap;/,
+    ]);
     expectRuleContains('.pet-console-summary-row:hover,\n.pet-console-summary-row:focus-visible', [
       /color:\s*var\(--pet-console-text\);/,
       /border-color:\s*var\(--pet-context-menu-border-strong\);/,

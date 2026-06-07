@@ -109,7 +109,7 @@ describe('pet-console-window', () => {
       title: 'z-pet Control Console',
       width: 1267,
       height: 810,
-      minWidth: 920,
+      minWidth: 1080,
       minHeight: 640,
       center: true,
       decorations: true,
@@ -139,9 +139,9 @@ describe('pet-console-window', () => {
 
     expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
     expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
-      width: 920,
+      width: 1080,
       height: 640,
-      minWidth: 920,
+      minWidth: 1080,
       minHeight: 640,
     });
   });

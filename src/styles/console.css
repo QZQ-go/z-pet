@@ -215,7 +215,6 @@
 .pet-console-summary-row > span,
 .pet-console-summary-row > strong {
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .pet-console-summary-row > strong {
@@ -237,9 +236,11 @@
 }
 
 .pet-console-summary-row__copy {
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .pet-console-summary-row__copy strong {
@@ -250,12 +251,17 @@
 }
 
 .pet-console-summary-row__meta {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: min(42%, 420px);
+  overflow: hidden;
   color: var(--pet-console-subtle);
   font-family: var(--pet-console-font-body);
   font-size: 12px;
   line-height: 1.5;
   text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pet-console-panel--overview {
