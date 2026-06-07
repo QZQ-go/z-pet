@@ -2,13 +2,13 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-03
-> 状态：deferred（Track A / Track B / Track D 已完成；Track C 已恢复为独立 active 文档）
-> 关联 issue：`docs/issue/2026-06-02-large-source-file-decomposition.md`
+> 状态：deferred（Track A / Track B / Track C / Track D 均已完成当前 scope；本文保留并行拆分范式）
+> 关联 issue：`docs/issue/closed/2026-06-02-large-source-file-decomposition.md`
 > 触发背景：第一梯队大文件已经明显超过仓库常态，且分别位于 AI native、聊天数据库、聊天 UI 与 CSS 契约测试四个相对独立区域；适合用多个 worktree / Agent 并行做保守拆分
 
 ## 背景
 
-`docs/issue/2026-06-02-large-source-file-decomposition.md` 曾确认第一梯队文件：
+`docs/issue/closed/2026-06-02-large-source-file-decomposition.md` 曾确认第一梯队文件：
 
 - `src-tauri/src/commands/ai.rs`：约 5747 行
 - `src-tauri/src/commands/chat_database.rs`：约 3882 行
@@ -20,7 +20,7 @@
 - `src-tauri/src/commands/ai.rs` 已收窄为 Tauri command facade，主要实现移入 `src-tauri/src/commands/ai/` 子模块。
 - `src/styles.test.ts` 已收窄为入口顺序契约，样式契约按域拆到 `src/styles-*.test.ts`。
 
-剩余较大的入口曾主要是 `src-tauri/src/commands/chat_database.rs` 与 `src/chat/pet-chat-app.ts`。2026-06-06 这两条恢复为独立 development 文档，其中 chat database command 拆分已于 2026-06-07 完成并移入 `docs/development/done/chat-database-command-decomposition-roadmap.md`，pet chat app 拆分仍由 `docs/development/2026-06-06-pet-chat-app-decomposition-roadmap.md` 推进。本文继续保留历史并行 worktree / Agent 协作范式，不再作为这两条的当前实施计划。
+剩余较大的入口曾主要是 `src-tauri/src/commands/chat_database.rs` 与 `src/chat/pet-chat-app.ts`。2026-06-06 这两条恢复为独立 development 文档，均已于 2026-06-07 完成并移入 `docs/development/done/chat-database-command-decomposition-roadmap.md` 与 `docs/development/done/2026-06-06-pet-chat-app-decomposition-roadmap.md`。本文继续保留历史并行 worktree / Agent 协作范式，不再作为这两条的当前实施计划。
 
 本路线只规划“无行为变化的结构拆分”，不把任何产品行为、UI 文案、provider 能力、数据库 schema 或 CSS 规范改动混入拆分提交。
 
@@ -35,7 +35,7 @@
 当前恢复状态：
 
 - Track B 已完成，历史记录见 `docs/development/done/chat-database-command-decomposition-roadmap.md`。
-- Track C 已恢复为 `docs/development/2026-06-06-pet-chat-app-decomposition-roadmap.md`。
+- Track C 已完成，历史记录见 `docs/development/done/2026-06-06-pet-chat-app-decomposition-roadmap.md`。
 - 若 AI native 或样式契约再次明显膨胀，再按同样规则开新的局部拆分，而不是把本文重新整体标 active。
 
 ## 非目标
@@ -74,7 +74,7 @@ git worktree add .worktrees/split-styles-contract-tests -b codex/split-styles-co
 
 - `docs/README.md`
 - `docs/development/deferred/large-source-file-parallel-decomposition.md`
-- `docs/issue/2026-06-02-large-source-file-decomposition.md`
+- `docs/issue/closed/2026-06-02-large-source-file-decomposition.md`
 - 该条线对应的 architecture / product / design 文档
 
 所有拆分线必须遵守：
@@ -172,9 +172,9 @@ cd src-tauri && cargo check
 
 ## Track C：pet chat app 拆分
 
-状态：已恢复为独立 active 文档。
+状态：已完成当前 scope。
 
-当前实施计划：`docs/development/2026-06-06-pet-chat-app-decomposition-roadmap.md`。
+完成记录：`docs/development/done/2026-06-06-pet-chat-app-decomposition-roadmap.md`。
 
 建议分支：`codex/split-pet-chat-app`
 
@@ -267,7 +267,7 @@ npm run build
 
 - `src-tauri/src/commands/mod.rs`：Track A 和 Track B 都可能需要新增 Rust 子模块。
 - `src/chat/pet-chat-app.ts` 与 `src/styles.test.ts`：Track C 若调整 class / data attribute，会影响 Track D 的 CSS contract tests。
-- `docs/issue/2026-06-02-large-source-file-decomposition.md` 与本文：多条线都可能想回填进度，应由最终合并者统一更新，避免 4 条线反复冲突。
+- `docs/issue/closed/2026-06-02-large-source-file-decomposition.md` 与本文：多条线都可能想回填进度，应由最终合并者统一更新，避免 4 条线反复冲突。
 - `package.json` / Vitest 配置：原则上不应修改；如确需调整测试扫描方式，Track D 先单独说明。
 
 ## 完成记录模板

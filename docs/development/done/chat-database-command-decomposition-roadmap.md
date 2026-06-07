@@ -3,7 +3,7 @@
 > 类型：development task plan
 > 创建日期：2026-06-06
 > 状态：done
-> 关联 issue：`docs/issue/2026-06-02-large-source-file-decomposition.md`
+> 关联 issue：`docs/issue/closed/2026-06-02-large-source-file-decomposition.md`
 > 长期事实源：`docs/development/done/chat-database-foundation.md`、`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/codebase-organization.done.md`
 > 目标代码：`src-tauri/src/commands/chat_database.rs`、`src-tauri/src/commands/chat_database/`
 

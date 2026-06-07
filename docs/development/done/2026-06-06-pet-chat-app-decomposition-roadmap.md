@@ -2,10 +2,18 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-06
-> 状态：active
-> 关联 issue：`docs/issue/2026-06-02-large-source-file-decomposition.md`
+> 状态：done for current scope
+> 关联 issue：`docs/issue/closed/2026-06-02-large-source-file-decomposition.md`
 > 长期事实源：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/architecture/codebase-organization.done.md`
 > 目标代码：`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-app.test.ts`
+
+## 完成摘要
+
+当前 scope 已完成，`src/chat/pet-chat-app.ts` 已从拆分前约 3360 行收窄到 1995 行，进入 1500-2000 行目标区间。
+
+`mountPetChatApp` 现在保留聊天窗口组合入口职责：创建顶层 controller、组织 render 输入、绑定 DOM 事件，并串联 session / persistence / search / attachment / AI / companion stage adapters。稳定的 session state、persistence queue、session search、companion stage lifecycle、AI request projection、attachment conversion、session actions、session dialog state、runtime status、reply message mutation、标题生成 task、lifecycle trace input、AI routing state 和 action event persistence 已拆入 `src/chat/` 共置模块并补充测试。
+
+完整 `pet-chat-reply-controller.ts` 仍可作为未来优化，在 AI responder loop 继续膨胀或需要更细粒度 reducer 测试时再启动；它不再是当前 scope 完成的门槛。
 
 ## 背景
 
@@ -85,7 +93,6 @@
 保留到后续：
 
 - session hydrate / replace / active session 当前仍在 `mountPetChatApp` 内，因其与 attachment source resolve、render 和 active draft reset 强耦合；后续可在 Wave 3 attachment source 边界稳定后继续收口。
-- action event persistence 仍由 app 内 `persistActionEvent` 负责组装低敏事件，仅复用 persistence controller 的 queue 与 ensure-session helper；完整迁移留给 Wave 5 reply/runtime flow。
 
 优先拆出：
 
@@ -241,9 +248,9 @@
 - 针对 session actions 新增共置测试，覆盖 rename/delete/activate/branch/retry/regenerate/edit 的 reducer 级行为。
 - `npm run build`
 
-### Wave 5：AI Reply Flow 与 Runtime Status
+### Wave 5：AI Reply Flow 周边模块与 Runtime Status
 
-状态：已完成第一段实现（2026-06-07）
+状态：已完成当前 scope（2026-06-07）
 
 已完成：
 
@@ -263,13 +270,13 @@
 
 保留到后续：
 
-- AI event streaming reducer、simulated reply flow、emotion / action suggestion persistence 与 dispatch callback adapter 仍在 `mountPetChatApp` 内，后续再拆 `pet-chat-reply-controller.ts`。
+- AI event streaming loop、simulated reply flow 和 emotion / action callback dispatch adapter 仍在 `mountPetChatApp` 内，当前作为 AI reply glue code 保留；若后续 responder 分支继续膨胀，再单独拆 `pet-chat-reply-controller.ts`。
 
 优先拆出：
 
 - simulated reply flow；
 - AI event streaming reducer；
-- emotion / action suggestion persistence 与 dispatch callback adapter。
+- emotion / action callback dispatch adapter。
 
 建议落点：
 
@@ -326,8 +333,8 @@ npm run build
 
 ## 完成标准
 
-- `src/chat/pet-chat-app.ts` 不再承载 session persistence、session search、session commands、attachment projection、AI reply reducer 和 companion stage lifecycle 的完整实现。
+- `src/chat/pet-chat-app.ts` 不再承载 session persistence、session search、session commands、attachment projection、AI reply 周边状态 / trace / title / persistence helper 和 companion stage lifecycle 的完整实现；AI responder loop 作为组合入口 glue code 保留。
 - `mountPetChatApp` 可以用一段话说明为“创建聊天 app controller、渲染 layout、绑定 DOM 事件并串联外部 adapters”。
-- `src/chat/pet-chat-app.ts` 行数稳定降到 1500-2000 行区间；若 Wave 5 完整落地，继续评估是否下探到 1200-1500 行。
+- `src/chat/pet-chat-app.ts` 行数稳定降到 1500-2000 行区间；若未来完整下沉 reply controller，再评估是否下探到 1200-1500 行。
 - 后续新增聊天 UI 主流程时，有明确模块落点。
 - 长期事实变化稳定后，回填 `docs/architecture/codebase-organization.done.md` 和必要的聊天产品 / 架构文档。

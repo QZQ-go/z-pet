@@ -1,9 +1,9 @@
 # Large Source File Decomposition Issue
 
-> 状态：active（技术债记录；暂缓拆分）
+> 状态：closed（第一梯队拆分当前 scope 已完成）
 > 日期：2026-06-02
 > 关联架构：`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/state/preferences-state.done.md`
-> 后续开发文档：`docs/development/deferred/large-source-file-parallel-decomposition.md`
+> 后续开发文档：`docs/development/deferred/large-source-file-parallel-decomposition.md`、`docs/development/done/2026-06-06-pet-chat-app-decomposition-roadmap.md`
 > 触发场景：代码推进到 AI 聊天、原生 provider、聊天持久化和控制台设置后，部分核心文件明显膨胀，后续维护和局部修改成本开始升高
 
 ## 背景
@@ -65,7 +65,7 @@
 
 ### `src/chat/pet-chat-app.ts`
 
-当前约 3274 行，是前端聊天 UI 的主要膨胀点。
+原约 3360 行，曾是前端聊天 UI 的主要膨胀点。2026-06-07 复核时，当前 scope 已完成：入口文件约 1995 行，稳定职责已移入 `src/chat/` 共置模块。
 
 主要混合职责：
 
@@ -77,13 +77,14 @@
 - AI responder streaming 状态、runtime status、presence feedback；
 - companion stage 挂载与跨窗口 handoff。
 
-后续拆分方向：
+已完成拆分方向：
 
-- 将 render helpers 拆为 `pet-chat-rendering.ts` 或按 message / session / dialog 分文件；
-- 将 session state 与 persistence queue 抽为 chat app state controller；
-- 将 attachment draft UI 与保存流程拆出；
-- 将 companion stage mount / request listen lifecycle 拆出；
-- 保持 `mountPetChatApp` 作为组合入口，而不是继续承载所有闭包状态。
+- session / message model、可见分支、hydrate、标题 / 预览 / 搜索文本和顺序 id helper 已进入 `src/chat/pet-chat-session-state.ts`；
+- `ConversationStore` persistence queue、session / message / title / current branch 写入已进入 `src/chat/pet-chat-persistence-controller.ts`；
+- session search 状态、DB search、过滤、预览和 summary 已进入 `src/chat/pet-chat-session-search.ts`；
+- companion stage mount / remount lifecycle、handoff request listener、presence command listener 和 runtime bridge 已进入 `src/chat/pet-chat-companion-stage-lifecycle.ts`；
+- attachment conversion、AI history / image parts projection、session action helper、session dialog state、runtime status、reply message mutation、标题生成 task、lifecycle trace input、AI routing state 和 action event persistence 已进入对应 `src/chat/pet-chat-*.ts` 共置模块；
+- `mountPetChatApp` 保留聊天窗口组合入口、render 输入组织、DOM 事件绑定、hydrate on demand、composer submit、AI responder loop 和 companion 页面级 glue code。
 
 ### `src/styles.test.ts`
 
@@ -109,27 +110,27 @@
 - Rust 原生命令文件过大后，provider 适配、凭据安全与聊天行为修复会相互牵连。
 - CSS 契约测试集中在一个文件中，失败时定位变慢，也不利于按功能域增删样式规范。
 
-## 暂不立即拆分的原因
+## 当前收口状态
 
-当前剩余明显膨胀的入口主要是 `src/chat/pet-chat-app.ts`。`src-tauri/src/commands/chat_database.rs` 已完成保守 repository / storage 拆分，后续重点是避免聊天数据库实现重新回流到 command facade。
+第一梯队文件的当前 scope 已完成。后续重点是避免已拆出的职责重新回流到 facade / app 入口；如果某条功能线再次膨胀，应按对应架构边界局部治理，而不是恢复单文件总账本。
 
-短期策略：
+维护策略：
 
-- 后续改到聊天 UI 对应模块时，顺手抽离局部稳定职责；
-- 后续改到聊天数据库时，按 `src-tauri/src/commands/chat_database/` 既有子模块落点维护；
-- 如果要恢复专项拆分，应优先只恢复 Track B 或 Track C，不再把已完成的 AI native / CSS contract 线重新纳入 active；
-- 拆分后必须跑 `npm test` 与 `npm run build`，Rust/Tauri 命令拆分还需要覆盖 `npm run tauri dev` 或至少相关 native command smoke。
+- 后续改到聊天 UI 时，按 `docs/architecture/codebase-organization.done.md` 中的聊天模块落点维护；
+- 后续改到聊天数据库时，按 `src-tauri/src/commands/chat_database/` 既有子模块维护；
+- 后续改到 AI native command 时，按 `src-tauri/src/commands/ai/` provider / runner / parser 边界维护；
+- 如果重新发现第一梯队文件无边界增长，应新开 issue 或 development 文档记录新的 scope。
 
 ## 建议拆分顺序
 
-1. `src/chat/pet-chat-app.ts`：优先拆 rendering、session persistence、attachment 与 companion stage lifecycle，降低 UI 行为修改成本。
+1. `src/chat/pet-chat-app.ts`：当前 scope 已完成；后续可在 AI responder loop 继续膨胀时单独评估 `pet-chat-reply-controller.ts`。
 2. `src-tauri/src/commands/chat_database.rs`：已完成第一轮 repository / storage 拆分；后续只在重新膨胀时做局部治理。
 3. `src-tauri/src/commands/ai.rs`：已完成第一轮拆分；后续只在重新膨胀时做局部治理。
 4. `src/styles.test.ts`：已完成第一轮拆分；后续按 domain test 维护。
 
 ## 验收标准
 
-- [ ] 第一梯队任一文件拆分后，入口文件职责能用一段话说明，不再承载跨域 helper 堆叠。
-- [ ] 拆出的模块边界能对应现有 architecture / product 事实来源，而不是按偶然函数顺序拆文件。
-- [ ] 拆分不改变外部行为，现有测试通过。
-- [ ] 后续同类体积检查中，第一梯队文件不再继续无边界增长。
+- [x] 第一梯队任一文件拆分后，入口文件职责能用一段话说明，不再承载跨域 helper 堆叠。
+- [x] 拆出的模块边界能对应现有 architecture / product 事实来源，而不是按偶然函数顺序拆文件。
+- [x] 拆分不改变外部行为，现有测试通过。
+- [x] 后续同类体积检查中，第一梯队文件不再继续无边界增长。

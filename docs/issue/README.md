@@ -4,12 +4,6 @@
 
 ## Active
 
-### [Large Source File Decomposition](./2026-06-02-large-source-file-decomposition.md)
-
-- 适用场景：核心源码文件明显超过仓库常态，需要安排后续拆分技术债，尤其是 AI native 命令、聊天持久化、聊天 UI 和 CSS 契约测试。
-- 先读当前事实来源：`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`。
-- 当前代码入口：`src-tauri/src/commands/ai.rs`、`src-tauri/src/commands/ai/`、`src-tauri/src/commands/chat_database.rs`、`src/chat/pet-chat-app.ts`、`src/styles.test.ts`、`src/styles-*.test.ts`。
-
 ### [AI Chat Thinking Feedback Observability Gap](./2026-06-01-ai-chat-thinking-feedback-observability-gap.md)
 
 - 适用场景：聊天窗口已经展示“正在想怎么回答…”，但主桌宠没有切到 thinking / feedback 动作，且无法从截图或普通日志定位失败跳点。
@@ -25,6 +19,12 @@
 ## Closed
 
 Closed issue 是历史诊断与防复发记录。复查同类问题时可以先读，但不要把文中的旧文件路径直接当成当前代码地图。
+
+### [Large Source File Decomposition](./closed/2026-06-02-large-source-file-decomposition.md)
+
+- 适用场景：复查核心源码文件拆分历史，或判断后续是否需要重新开启某条大文件治理 scope。
+- 先读当前事实来源：`docs/architecture/codebase-organization.done.md`、`docs/development/done/2026-06-06-pet-chat-app-decomposition-roadmap.md`。
+- 当前代码入口：`src-tauri/src/commands/ai.rs`、`src-tauri/src/commands/ai/`、`src-tauri/src/commands/chat_database.rs`、`src-tauri/src/commands/chat_database/`、`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-*.ts`、`src/styles.test.ts`、`src/styles-*.test.ts`。
 
 ### [Pet Action Handoff Motion Layer Reset](./closed/2026-04-24-pet-action-handoff-motion-layer-reset.md)
 
