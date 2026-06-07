@@ -77,6 +77,14 @@ import {
 import { createPetChatPersistenceController } from './pet-chat-persistence-controller';
 import { createPetChatSessionSearchController } from './pet-chat-session-search';
 import {
+	findSessionMessageIndex,
+	getEditableUserMessage,
+	prepareSessionRegenerateFromMessage,
+	prepareSessionRetryFromMessage,
+	switchSessionSiblingBranch,
+	type PetChatBranchDirection,
+} from './pet-chat-session-actions';
+import {
 	createAiMessagesFromSession,
 	summarizeAiRequestAssembly,
 } from './pet-chat-ai-message-projection';
@@ -1949,52 +1957,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return message;
   }
 
-  function findMessageIndex(session: PetChatSession, messageId: string | undefined): number {
-    return messageId ? session.messages.findIndex((message) => message.id === messageId) : -1;
-  }
-
-  function setCurrentBranchFromMessage(session: PetChatSession, messageId: string): void {
-    const childrenByParentId = getChildrenByParentId(session.messages);
-    let currentMessageId = messageId;
-
-    while (true) {
-      const children = childrenByParentId.get(currentMessageId) ?? [];
-      if (children.length === 0) {
-        break;
-      }
-
-      currentMessageId = children[children.length - 1]?.id ?? currentMessageId;
-    }
-
-    session.currentMessageId = currentMessageId;
-    session.updatedAt = Date.now();
-    session.previewText = session.messages.find((message) => message.id === currentMessageId)?.text ?? session.previewText;
-    session.messageCount = session.messages.length;
-  }
-
-  function switchSiblingBranch(messageId: string, direction: -1 | 1): void {
+  function switchSiblingBranch(messageId: string, direction: PetChatBranchDirection): void {
     if (thinkingSessionId) {
       return;
     }
 
     const session = getActiveSession();
-    const message = session.messages.find((candidate) => candidate.id === messageId);
-    if (!message) {
+    if (!switchSessionSiblingBranch(session, messageId, direction)) {
       return;
     }
 
-    const siblings = message.parentId
-      ? getChildrenByParentId(session.messages).get(message.parentId) ?? []
-      : session.messages
-          .filter((candidate) => !candidate.parentId)
-          .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
-    const currentIndex = siblings.findIndex((candidate) => candidate.id === message.id);
-    const nextSibling = siblings[currentIndex + direction];
-    if (!nextSibling) {
-      return;
-    }
-
-    setCurrentBranchFromMessage(session, nextSibling.id);
     persistence.persistCurrentMessage(session);
     render();
   }
@@ -2042,18 +2014,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     const session = getActiveSession();
-    const index = findMessageIndex(session, messageId);
-    if (index < 0) {
+    if (!prepareSessionRetryFromMessage(session, messageId)) {
       return;
     }
 
-    const message = session.messages[index];
-    if (!message || message.role !== 'pet') {
-      return;
-    }
-
-    session.currentMessageId = message.parentId;
-    session.updatedAt = Date.now();
     persistence.persistCurrentMessage(session);
     startReplyForSession(session);
   }
@@ -2064,18 +2028,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     const session = getActiveSession();
-    const index = findMessageIndex(session, messageId);
-    if (index < 0) {
+    if (!prepareSessionRegenerateFromMessage(session, messageId)) {
       return;
     }
 
-    const message = session.messages[index];
-    if (!message || message.role !== 'pet' || message.errorKind) {
-      return;
-    }
-
-    session.currentMessageId = message.parentId;
-    session.updatedAt = Date.now();
     persistence.persistCurrentMessage(session);
     startReplyForSession(session);
   }
@@ -2086,8 +2042,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     const session = getActiveSession();
-    const message = session.messages.find((candidate) => candidate.id === messageId);
-    if (!message || message.role !== 'user') {
+    const message = getEditableUserMessage(session, messageId);
+    if (!message) {
       return;
     }
 
@@ -2326,7 +2282,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     const session = getActiveSession();
     if (editingMessageId) {
-      const messageIndex = findMessageIndex(session, editingMessageId);
+		const messageIndex = findSessionMessageIndex(session, editingMessageId);
       const message = session.messages[messageIndex];
       if (!message || message.role !== 'user') {
         editingMessageId = undefined;
