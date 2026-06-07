@@ -249,17 +249,18 @@
 
 - 新增 `src/chat/pet-chat-runtime-status.ts`，承接 runtime status 类型、idle / thinking / streaming / error / emotion / action 状态推导、错误文案和动作意图标签。
 - 新增 `src/chat/pet-chat-runtime-status.test.ts`，覆盖 idle 状态、失败 / 情绪 / 动作事件文案和 reply 完成后的 transient status reset 判定。
-- `mountPetChatApp` 继续保留 AI responder loop、assistant message append/update、失败消息 metadata、trace / presence routing 和标题任务触发。
+- 新增 `src/chat/pet-chat-reply-message.ts`，承接 assistant message append、assistant error message append 和低敏 failure metadata 摘要。
+- 新增 `src/chat/pet-chat-reply-message.test.ts`，覆盖 assistant message 父子链、错误消息不进入 AI history 和 diagnostic summary metadata 覆盖规则。
+- `mountPetChatApp` 继续保留 AI responder loop、streaming delta 写入、trace / presence routing 和标题任务触发。
 
 保留到后续：
 
-- AI event streaming reducer、simulated reply flow、failed event -> assistant error message metadata、emotion / action suggestion persistence 与 dispatch callback adapter 仍在 `mountPetChatApp` 内，后续再拆 `pet-chat-reply-controller.ts`。
+- AI event streaming reducer、simulated reply flow、emotion / action suggestion persistence 与 dispatch callback adapter 仍在 `mountPetChatApp` 内，后续再拆 `pet-chat-reply-controller.ts`。
 
 优先拆出：
 
 - simulated reply flow；
 - AI event streaming reducer；
-- failed event -> assistant error message metadata；
 - emotion / action suggestion persistence 与 dispatch callback adapter。
 
 建议落点：

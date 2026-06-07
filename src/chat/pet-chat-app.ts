@@ -12,7 +12,7 @@ import {
   type ChatImageAttachmentDraft,
 } from './chat-attachment-draft';
 import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
-import type { AppendActionEventInput, ConversationMessageAttachment, ConversationMessageMetadata, ConversationStore } from './conversation-store';
+import type { AppendActionEventInput, ConversationMessageAttachment, ConversationStore } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
   routeAiChatPresenceFeedbackEvent,
@@ -102,13 +102,16 @@ import {
 	getEmotionRuntimeStatus,
 	getModelStartedRuntimeStatus,
 	getPetActionRuntimeStatus,
-	getPetChatErrorMessage,
 	getStreamingRuntimeStatus,
 	getSubmittedThinkingRuntimeStatus,
 	shouldResetRuntimeStatusAfterReply,
 	type PetChatRouteCapability,
 	type PetChatRuntimeStatus,
 } from './pet-chat-runtime-status';
+import {
+	appendAssistantErrorMessage,
+	appendAssistantMessage,
+} from './pet-chat-reply-message';
 
 export type { PetChatRouteCapability } from './pet-chat-runtime-status';
 type PetChatRoutingMenuKind = 'model';
@@ -1782,83 +1785,27 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       traceChatLifecycleEvent(completedEvent);
       routePresenceFeedback(completedEvent);
       resetRuntimeStatus();
-      const message: PetChatMessage = {
-        id: createMessageId(),
-        role: 'pet',
-        text: SIMULATED_REPLY,
-        includeInAiHistory: true,
-        createdAt: Date.now(),
-        parentId: getCurrentMessageId(session),
-      };
-      session.messages.push(message);
-      markSessionMessageAppended(session);
+      const message = pushAssistantMessage(session, SIMULATED_REPLY);
       persistence.persistMessageAppended(session, message);
       render();
     }, SIMULATED_REPLY_DELAY_MS);
   }
 
   function pushAssistantMessage(session: PetChatSession, text: string, includeInAiHistory = true): PetChatMessage {
-    const message: PetChatMessage = {
+    return appendAssistantMessage({
+      session,
       id: createMessageId(),
-      role: 'pet',
       text,
       includeInAiHistory,
-      createdAt: Date.now(),
-      parentId: getCurrentMessageId(session),
-    };
-
-    session.messages.push(message);
-    markSessionMessageAppended(session);
-    return message;
-  }
-
-  function createAiFailureMessageMetadata(event: AiChatFailedEvent): ConversationMessageMetadata {
-    const metadata: ConversationMessageMetadata = {
-      errorCode: event.error,
-    };
-    const diagnosticSummary = event.diagnosticSummary;
-
-    if (event.providerId) {
-      metadata.providerId = event.providerId;
-    }
-    if (event.modelId) {
-      metadata.modelId = event.modelId;
-    }
-    if (event.apiFormat) {
-      metadata.apiFormat = event.apiFormat;
-    }
-    if (diagnosticSummary) {
-      metadata.providerId = diagnosticSummary.providerId;
-      metadata.modelId = diagnosticSummary.modelId;
-      metadata.errorCode = diagnosticSummary.errorKind;
-      metadata.failureStage = diagnosticSummary.failureStage;
-
-      if (diagnosticSummary.apiFormat) {
-        metadata.apiFormat = diagnosticSummary.apiFormat;
-      }
-      if (diagnosticSummary.endpointKind) {
-        metadata.endpointKind = diagnosticSummary.endpointKind;
-      }
-      if (diagnosticSummary.baseURLOrigin) {
-        metadata.baseURLOrigin = diagnosticSummary.baseURLOrigin;
-      }
-      if (diagnosticSummary.credentialSource) {
-        metadata.credentialSource = diagnosticSummary.credentialSource;
-      }
-      if (diagnosticSummary.statusCode !== undefined) {
-        metadata.statusCode = diagnosticSummary.statusCode;
-      }
-    }
-
-    return metadata;
+    });
   }
 
   function pushAssistantErrorMessage(session: PetChatSession, event: AiChatFailedEvent): PetChatMessage {
-    const errorKind = event.error;
-    const message = pushAssistantMessage(session, getPetChatErrorMessage(errorKind), false);
-    message.errorKind = errorKind;
-    message.metadata = createAiFailureMessageMetadata(event);
-    return message;
+    return appendAssistantErrorMessage({
+      session,
+      id: createMessageId(),
+      event,
+    });
   }
 
   function switchSiblingBranch(messageId: string, direction: PetChatBranchDirection): void {
