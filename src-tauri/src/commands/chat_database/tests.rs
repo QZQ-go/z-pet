@@ -91,7 +91,7 @@ mod schema {
             connection
                 .execute(
                     "INSERT INTO chat_sessions (id, title, title_source, created_at, updated_at)
-    					 VALUES (?1, ?2, ?3, ?4, ?4)",
+                     VALUES (?1, ?2, ?3, ?4, ?4)",
                     [
                         "session-1",
                         "保留会话",
@@ -155,7 +155,7 @@ mod schema {
         connection
             .execute(
                 "INSERT INTO chat_sessions (id, title, created_at, updated_at)
-    				 VALUES (?1, ?2, ?3, ?4)",
+                 VALUES (?1, ?2, ?3, ?4)",
                 [
                     "session-1",
                     "保留会话",
@@ -167,7 +167,7 @@ mod schema {
         connection
             .execute(
                 "INSERT INTO chat_sessions (id, title, created_at, updated_at)
-    				 VALUES (?1, ?2, ?3, ?4)",
+                 VALUES (?1, ?2, ?3, ?4)",
                 [
                     "session-2",
                     "未命名会话",
