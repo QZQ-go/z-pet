@@ -12,7 +12,7 @@ import {
   type ChatImageAttachmentDraft,
 } from './chat-attachment-draft';
 import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
-import type { AppendActionEventInput, AppendMessageAttachmentInput, ConversationMessageAttachment, ConversationMessageMetadata, ConversationStore, MessageSearchResult } from './conversation-store';
+import type { AppendActionEventInput, ConversationMessageAttachment, ConversationMessageMetadata, ConversationStore, MessageSearchResult } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
   routeAiChatPresenceFeedbackEvent,
@@ -69,11 +69,9 @@ import {
 	type ResolvedPetChatCompanionIdentity,
 } from './pet-chat-message-rendering';
 import {
-	createMessagePersistenceMetadata,
 	createSequentialId,
 	deriveFallbackSessionTitleFromFirstUserMessage,
 	findNextSequentialId,
-	fromPersistedDate,
 	getChildrenByParentId,
 	getCurrentMessageId,
 	getPersistedSessionTitle,
@@ -84,13 +82,13 @@ import {
 	hydrateConversationSessionSummary,
 	markSessionMessageAppended,
 	normalizeSessionSearch,
-	toConversationRole,
 	toPersistedDate,
 	type PetChatHistoryLoadStatus,
 	type PetChatMessage,
 	type PetChatSession,
 	type PetChatSessionSearchStatus,
 } from './pet-chat-session-state';
+import { createPetChatPersistenceController } from './pet-chat-persistence-controller';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export type PetChatRouteCapability = 'pet-actions' | 'text-only';
@@ -546,217 +544,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     routeCapability: getActiveRouteCapability(),
   });
   const sessions: PetChatSession[] = [];
-  let persistenceQueue: Promise<void> = Promise.resolve();
   let presenceFeedbackState = createAiChatPresenceFeedbackRouterState();
-  let hasLocalConversationChanges = false;
   let historyLoadStatus: PetChatHistoryLoadStatus = conversationStore ? 'loading' : 'idle';
-  const persistedSessionIds = new Set(sessions.map((session) => session.id));
-
-  function queuePersist(operation: () => Promise<void>): void {
-    if (!conversationStore) {
-      return;
-    }
-
-    persistenceQueue = persistenceQueue
-      .then(operation)
-      .catch(() => {
-        // Conversation persistence is recoverable. The in-memory chat state remains
-        // authoritative for the current window even if the async backing store fails.
-      });
-  }
-
-  function persistActiveSession(): void {
-    const store = conversationStore;
-    if (!store) {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    queuePersist(() => store.setActiveSession({ sessionId: activeSessionId || undefined }));
-  }
-
-  function persistSessionCreated(session: PetChatSession): void {
-    const store = conversationStore;
-    if (!store) {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    queuePersist(async () => {
-      await store.createSession({
-        id: session.id,
-        title: getPersistedSessionTitle(session),
-        titleSource: session.titleSource ?? 'default',
-        createdAt: toPersistedDate(session.createdAt),
-      });
-      persistedSessionIds.add(session.id);
-      await store.setActiveSession({ sessionId: session.id });
-    });
-  }
-
-  function persistSessionRenamed(session: PetChatSession): void {
-    const store = conversationStore;
-    if (!store) {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    queuePersist(() => store.renameSession({
-      sessionId: session.id,
-      title: getPersistedSessionTitle(session),
-      updatedAt: toPersistedDate(session.updatedAt),
-    }));
-  }
-
-  function persistSessionDeleted(deletedSessionId: string): void {
-    const store = conversationStore;
-    if (!store) {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    queuePersist(async () => {
-      await store.deleteSession({ sessionId: deletedSessionId });
-      await attachmentStorage?.deleteSessionAttachments(deletedSessionId).catch(() => undefined);
-      persistedSessionIds.delete(deletedSessionId);
-      await store.setActiveSession({ sessionId: activeSessionId || undefined });
-    });
-  }
-
-  function persistMessageAppended(session: PetChatSession, message: PetChatMessage): void {
-    const store = conversationStore;
-    if (!store) {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    queuePersist(async () => {
-      if (!persistedSessionIds.has(session.id)) {
-        await store.createSession({
-          id: session.id,
-          title: getPersistedSessionTitle(session),
-          titleSource: session.titleSource ?? 'default',
-          createdAt: toPersistedDate(session.createdAt),
-        });
-        persistedSessionIds.add(session.id);
-      }
-
-      await store.appendMessage({
-        id: message.id,
-        sessionId: session.id,
-        parentId: message.parentId,
-        role: toConversationRole(message),
-        content: message.text,
-        includeInAiHistory: message.includeInAiHistory,
-        createdAt: toPersistedDate(message.createdAt),
-        metadata: createMessagePersistenceMetadata(message),
-        attachments: message.attachments?.map(toAppendMessageAttachmentInput),
-      });
-    });
-  }
-
-  function persistSessionFallbackTitle(session: PetChatSession, expectedUpdatedAt: number): void {
-    const store = conversationStore;
-    if (!store || session.titleSource !== 'first-user-message') {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    const title = getPersistedSessionTitle(session);
-    queuePersist(async () => {
-      if (!persistedSessionIds.has(session.id)) {
-        await store.createSession({
-          id: session.id,
-          title,
-          titleSource: 'first-user-message',
-          createdAt: toPersistedDate(session.createdAt),
-        });
-        persistedSessionIds.add(session.id);
-      }
-
-      await store.updateSessionTitle({
-        sessionId: session.id,
-        title,
-        titleSource: 'first-user-message',
-        expectedTitleSources: ['default', 'first-user-message'],
-        expectedUpdatedAt: toPersistedDate(expectedUpdatedAt),
-        updatedAt: toPersistedDate(session.updatedAt),
-      });
-    });
-  }
-
-  function persistGeneratedSessionTitle({
-    session,
-    title,
-    modelId,
-    expectedUpdatedAt,
-  }: {
-    session: PetChatSession;
-    title: string;
-    modelId: string;
-    expectedUpdatedAt: number;
-  }): void {
-    const store = conversationStore;
-    if (!store || session.titleSource !== 'ai-generated') {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    queuePersist(async () => {
-      const result = await store.updateSessionTitle({
-        sessionId: session.id,
-        title,
-        titleSource: 'ai-generated',
-        titleGeneratedAt: session.titleGeneratedAt,
-        titleGenerationModelId: modelId,
-        expectedTitleSources: ['first-user-message'],
-        expectedUpdatedAt: toPersistedDate(expectedUpdatedAt),
-        updatedAt: toPersistedDate(session.updatedAt),
-      });
-
-      if (!result.applied && result.session) {
-        const currentSession = getSessionById(session.id);
-        if (currentSession) {
-          currentSession.title = result.session.title;
-          currentSession.titleSource = result.session.titleSource;
-          currentSession.titleGeneratedAt = result.session.titleGeneratedAt;
-          currentSession.titleGenerationModelId = result.session.titleGenerationModelId;
-          currentSession.titleGenerationErrorCode = result.session.titleGenerationErrorCode;
-          currentSession.updatedAt = fromPersistedDate(result.session.updatedAt);
-        }
-      }
-    });
-  }
-
-  function persistSessionTitleGenerationFailure({
-    session,
-    errorCode,
-    modelId,
-    expectedUpdatedAt,
-  }: {
-    session: PetChatSession;
-    errorCode: string;
-    modelId?: string;
-    expectedUpdatedAt: number;
-  }): void {
-    const store = conversationStore;
-    if (!store || session.titleSource !== 'first-user-message') {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    const title = getPersistedSessionTitle(session);
-    queuePersist(() => store.updateSessionTitle({
-      sessionId: session.id,
-      title,
-      titleSource: 'first-user-message',
-      titleGenerationErrorCode: errorCode,
-      titleGenerationModelId: modelId,
-      expectedTitleSources: ['first-user-message'],
-      expectedUpdatedAt: toPersistedDate(expectedUpdatedAt),
-      updatedAt: toPersistedDate(session.updatedAt),
-    }).then(() => undefined));
-  }
+  const persistence = createPetChatPersistenceController({
+    conversationStore,
+    attachmentStorage,
+    getSessionById,
+  });
 
   function maybeApplyFirstUserMessageFallbackTitle(session: PetChatSession, message: PetChatMessage): void {
     if (message.role !== 'user' || session.titleSource !== 'default') {
@@ -773,7 +567,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     session.titleGeneratedAt = undefined;
     session.titleGenerationModelId = undefined;
     session.titleGenerationErrorCode = undefined;
-    persistSessionFallbackTitle(session, message.createdAt);
+    persistence.persistSessionFallbackTitle(session, message.createdAt);
   }
 
   function getFirstUserMessage(session: PetChatSession): PetChatMessage | undefined {
@@ -827,7 +621,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         if (result.status === 'failed') {
           currentSession.titleGenerationErrorCode = result.errorCode;
           currentSession.titleGenerationModelId = result.modelId;
-          persistSessionTitleGenerationFailure({
+          persistence.persistSessionTitleGenerationFailure({
             session: currentSession,
             errorCode: result.errorCode,
             modelId: result.modelId,
@@ -843,7 +637,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       currentSession.titleGenerationModelId = result.modelId;
       currentSession.titleGenerationErrorCode = undefined;
       currentSession.updatedAt = Date.now();
-      persistGeneratedSessionTitle({
+      persistence.persistGeneratedSessionTitle({
         session: currentSession,
         title: result.title,
         modelId: result.modelId,
@@ -853,20 +647,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }).catch(() => {
       // Title generation is a background enhancement and must not disturb chat.
     });
-  }
-
-  function toAppendMessageAttachmentInput(attachment: ConversationMessageAttachment): AppendMessageAttachmentInput {
-    return {
-      id: attachment.id,
-      kind: attachment.kind,
-      mediaType: attachment.mediaType,
-      displayName: attachment.displayName,
-      sizeBytes: attachment.sizeBytes,
-      width: attachment.width,
-      height: attachment.height,
-      storageRef: attachment.storageRef,
-      createdAt: attachment.createdAt,
-    };
   }
 
   async function createMessageAttachmentsFromDrafts(
@@ -912,52 +692,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return attachments;
   }
 
-  function persistMessageContent(session: PetChatSession, message: PetChatMessage): void {
-    const store = conversationStore;
-    if (!store) {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    queuePersist(() => store.updateMessageContent({
-      sessionId: session.id,
-      messageId: message.id,
-      content: message.text,
-      updatedAt: toPersistedDate(session.updatedAt),
-      metadata: createMessagePersistenceMetadata(message),
-    }).then(() => undefined));
-  }
-
-  function persistCurrentMessage(session: PetChatSession): void {
-    const store = conversationStore;
-    if (!store) {
-      return;
-    }
-
-    hasLocalConversationChanges = true;
-    queuePersist(() => store.setCurrentMessage({
-      sessionId: session.id,
-      messageId: getCurrentMessageId(session),
-      updatedAt: toPersistedDate(session.updatedAt),
-    }));
-  }
-
   function persistActionEvent(input: AppendActionEventInput): void {
     const store = conversationStore;
     if (!store) {
       return;
     }
 
-    hasLocalConversationChanges = true;
-    queuePersist(async () => {
+    persistence.queue(async () => {
       const session = sessions.find((candidate) => candidate.id === input.sessionId);
-      if (session && !persistedSessionIds.has(session.id)) {
-        await store.createSession({
-          id: session.id,
-          title: getPersistedSessionTitle(session),
-          createdAt: toPersistedDate(session.createdAt),
-        });
-        persistedSessionIds.add(session.id);
+      if (session) {
+        await persistence.ensureSessionPersisted(session);
       }
 
       await store.appendActionEvent(input);
@@ -1213,10 +957,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function replaceHydratedSessions(nextSessions: readonly PetChatSession[], nextActiveSessionId: string | undefined): void {
     sessions.splice(0, sessions.length, ...nextSessions);
-    persistedSessionIds.clear();
-    for (const session of nextSessions) {
-      persistedSessionIds.add(session.id);
-    }
+    persistence.replacePersistedSessionIds(nextSessions.map((session) => session.id));
     syncNextIdsFromSessions();
 
     const activeSession = nextActiveSessionId
@@ -1283,7 +1024,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       sessions.push(session);
     }
 
-    persistedSessionIds.add(session.id);
+    persistence.markSessionPersisted(session.id);
     syncNextIdsFromSessions();
   }
 
@@ -1324,7 +1065,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         ? await loadConversationSession(initialSession.id)
         : initialSession;
 
-      if (hasLocalConversationChanges) {
+      if (persistence.hasLocalConversationChanges) {
         historyLoadStatus = 'ready';
         render();
         return;
@@ -2046,7 +1787,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		session.titleGenerationErrorCode = undefined;
 		session.updatedAt = Date.now();
 		closeConversationManagement();
-		persistSessionRenamed(session);
+		persistence.persistSessionRenamed(session);
 		render();
 	}
 
@@ -2067,7 +1808,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				const nextSession = createSession();
 				sessions.push(nextSession);
 				activeSessionId = nextSession.id;
-				persistSessionCreated(nextSession);
+				persistence.persistSessionCreated(nextSession);
 			} else {
 				activeSessionId = getOrderedSessions()[0]?.id ?? sessions[0]?.id ?? '';
 			}
@@ -2080,7 +1821,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       resetRuntimeStatus();
 		}
 		closeConversationManagement();
-		persistSessionDeleted(session.id);
+		persistence.persistSessionDeleted(session.id, activeSessionId || undefined);
 		const activeSession = getSessionById(activeSessionId);
 		if (conversationStore && activeSession && !activeSession.isHydrated) {
 			historyLoadStatus = 'loading';
@@ -2147,7 +1888,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			closeSessionSearchDialog({ clearQuery: true });
 		}
 		resetRuntimeStatus();
-		persistActiveSession();
+		persistence.persistActiveSession(activeSessionId || undefined);
 		const session = getSessionById(sessionId);
 		if (conversationStore && session && !session.isHydrated) {
 			historyLoadStatus = 'loading';
@@ -2233,7 +1974,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			openMenuSessionId = undefined;
 			openMenuPosition = undefined;
       resetRuntimeStatus();
-			persistSessionCreated(session);
+			persistence.persistSessionCreated(session);
 			render();
 		};
 
@@ -2421,7 +2162,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       };
       session.messages.push(message);
       markSessionMessageAppended(session);
-      persistMessageAppended(session, message);
+      persistence.persistMessageAppended(session, message);
       render();
     }, SIMULATED_REPLY_DELAY_MS);
   }
@@ -2611,7 +2352,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     setCurrentBranchFromMessage(session, nextSibling.id);
-    persistCurrentMessage(session);
+    persistence.persistCurrentMessage(session);
     render();
   }
 
@@ -2670,7 +2411,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     session.currentMessageId = message.parentId;
     session.updatedAt = Date.now();
-    persistCurrentMessage(session);
+    persistence.persistCurrentMessage(session);
     startReplyForSession(session);
   }
 
@@ -2692,7 +2433,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     session.currentMessageId = message.parentId;
     session.updatedAt = Date.now();
-    persistCurrentMessage(session);
+    persistence.persistCurrentMessage(session);
     startReplyForSession(session);
   }
 
@@ -2845,9 +2586,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           assistantMessage.text += event.delta;
           session.updatedAt = Date.now();
           if (isFirstDelta) {
-            persistMessageAppended(session, assistantMessage);
+            persistence.persistMessageAppended(session, assistantMessage);
           } else {
-            persistMessageContent(session, assistantMessage);
+            persistence.persistMessageContent(session, assistantMessage);
           }
           render();
           continue;
@@ -2861,7 +2602,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             detail: ERROR_MESSAGES[event.error],
           };
           const errorMessage = pushAssistantErrorMessage(session, event);
-          persistMessageAppended(session, errorMessage);
+          persistence.persistMessageAppended(session, errorMessage);
           render();
           return;
         }
@@ -2918,7 +2659,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         detail: ERROR_MESSAGES['provider-unavailable'],
       };
       const errorMessage = pushAssistantErrorMessage(session, failedEvent);
-      persistMessageAppended(session, errorMessage);
+      persistence.persistMessageAppended(session, errorMessage);
     }
 
     thinkingSessionId = undefined;
@@ -2973,7 +2714,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
       session.messages.push(editedMessage);
       markSessionMessageAppended(session);
-      persistMessageAppended(session, editedMessage);
+      persistence.persistMessageAppended(session, editedMessage);
       maybeApplyFirstUserMessageFallbackTitle(session, editedMessage);
       editingMessageId = undefined;
       draftText = '';
@@ -3008,7 +2749,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
     session.messages.push(message);
     markSessionMessageAppended(session);
-    persistMessageAppended(session, message);
+    persistence.persistMessageAppended(session, message);
     maybeApplyFirstUserMessageFallbackTitle(session, message);
     draftText = '';
     attachmentDrafts = [];
