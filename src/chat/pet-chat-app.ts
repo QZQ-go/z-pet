@@ -12,7 +12,7 @@ import {
   type ChatImageAttachmentDraft,
 } from './chat-attachment-draft';
 import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
-import type { AppendActionEventInput, ConversationMessageAttachment, ConversationMessageMetadata, ConversationStore, MessageSearchResult } from './conversation-store';
+import type { AppendActionEventInput, ConversationMessageAttachment, ConversationMessageMetadata, ConversationStore } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
   routeAiChatPresenceFeedbackEvent,
@@ -75,20 +75,18 @@ import {
 	getChildrenByParentId,
 	getCurrentMessageId,
 	getPersistedSessionTitle,
-	getSessionSearchText,
 	getSessionTitle,
 	getVisibleMessages,
 	hydrateConversationSession,
 	hydrateConversationSessionSummary,
 	markSessionMessageAppended,
-	normalizeSessionSearch,
 	toPersistedDate,
 	type PetChatHistoryLoadStatus,
 	type PetChatMessage,
 	type PetChatSession,
-	type PetChatSessionSearchStatus,
 } from './pet-chat-session-state';
 import { createPetChatPersistenceController } from './pet-chat-persistence-controller';
+import { createPetChatSessionSearchController } from './pet-chat-session-search';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export type PetChatRouteCapability = 'pet-actions' | 'text-only';
@@ -505,12 +503,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let attachmentDraftNotice: string | undefined;
   let isSavingAttachments = false;
 	let editingMessageId: string | undefined;
-	let sessionSearchQuery = '';
 	let isSidebarCollapsed = false;
-	let isSessionSearchOpen = false;
-	let sessionSearchStatus: PetChatSessionSearchStatus = 'idle';
-	let sessionSearchRequestId = 0;
-	let sessionSearchResults: MessageSearchResult[] = [];
 	let companionStageController: PetChatCompanionStageController | null = null;
 	let companionRuntimeBridge: PetChatCompanionRuntimeBridge | null = null;
 	let companionStageMountKey = '';
@@ -551,6 +544,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     attachmentStorage,
     getSessionById,
   });
+	const sessionSearch = createPetChatSessionSearchController({
+		conversationStore,
+		onResultsChanged: render,
+	});
 
   function maybeApplyFirstUserMessageFallbackTitle(session: PetChatSession, message: PetChatMessage): void {
     if (message.role !== 'user' || session.titleSource !== 'default') {
@@ -1138,58 +1135,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		return getOrderedSessions();
 	}
 
-	function getSearchDialogOrderedSessions(): PetChatSession[] {
-		const query = normalizeSessionSearch(sessionSearchQuery);
-		const orderedSessions = getOrderedSessions();
-
-		if (!query) {
-			return orderedSessions;
-		}
-
-		const matchedSessionIds = new Set(
-			sessionSearchResults
-				.filter((result) => result.message.content.toLocaleLowerCase().includes(query))
-				.map((result) => result.sessionId),
-		);
-
-		return orderedSessions.filter((session) => (
-			getSessionSearchText(session, activeSessionId).includes(query)
-			|| matchedSessionIds.has(session.id)
-		));
-	}
-
-	function getSessionSearchPreview(session: PetChatSession): string | undefined {
-		const query = normalizeSessionSearch(sessionSearchQuery);
-		if (!query) {
-			return undefined;
-		}
-
-		const searchResult = sessionSearchResults.find((result) => (
-			result.sessionId === session.id
-			&& result.message.content.toLocaleLowerCase().includes(query)
-		));
-
-		return searchResult?.message.content;
-	}
-
-	function getSessionSearchSummary(): string | undefined {
-		const query = normalizeSessionSearch(sessionSearchQuery);
-		if (!query || !conversationStore) {
-			return undefined;
-		}
-
-		if (sessionSearchStatus === 'loading') {
-			return '正在搜索本机消息…';
-		}
-		if (sessionSearchStatus === 'failed') {
-			return '消息搜索暂不可用，已显示当前加载的会话匹配';
-		}
-
-		return sessionSearchResults.length > 0
-			? `命中 ${sessionSearchResults.length} 条消息`
-			: '没有更多消息命中';
-	}
-
 	function focusSessionSearchInput(cursorPosition?: number | null): void {
 		const input = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
 		input?.focus();
@@ -1221,7 +1166,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const openMenuSession = getSessionById(openMenuSessionId);
 		const orderedSessions = getOrderedSessions();
 		const visibleSessions = getVisibleOrderedSessions();
-		const searchDialogSessions = getSearchDialogOrderedSessions();
+		const searchDialogSessions = sessionSearch.getOrderedSessions({
+			orderedSessions,
+			activeSessionId,
+		});
 		const activeMessages = getVisibleMessages(activeSession);
 		const branchStateByMessageId = new Map(
 			activeMessages.map((message) => [message.id, getBranchState(message, getChildrenByParentId(activeSession.messages))]),
@@ -1237,13 +1185,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const modelMenuId = 'pet-chat-model-menu';
 		const companionName = companionIdentity.name;
 		const shouldShowIntro = activeMessages.length === 0;
-		const shouldShowSessionSearch = isSessionSearchOpen || Boolean(sessionSearchQuery);
+		const shouldShowSessionSearch = sessionSearch.isOpen || Boolean(sessionSearch.query);
 		const historySummary = historyLoadStatus === 'loading'
 			? '正在加载历史…'
 			: historyLoadStatus === 'failed'
 				? '历史加载失败，已开启临时会话'
 				: `${visibleSessions.length} / ${orderedSessions.length} 段对话`;
-		const searchSummary = getSessionSearchSummary();
+		const searchSummary = sessionSearch.getSummary();
 		const companionStageSnapshot = options.companionStageSnapshot;
 		const companionStageMountKeyNext = companionStageSnapshot
 			? companionStageSnapshot.handoffId ?? 'static-companion-stage'
@@ -1260,12 +1208,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				historyLoadStatus,
 				isThinking,
 				shouldShowSessionSearch,
-				sessionSearchQuery,
+				sessionSearchQuery: sessionSearch.query,
 				searchSummary,
 				visibleSessionsHtml: visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId)).join(''),
-				searchDialogSessionsHtml: searchDialogSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, getSessionSearchPreview(session))).join(''),
+				searchDialogSessionsHtml: searchDialogSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, sessionSearch.getPreview(session))).join(''),
 				sessionEmptyText: '还没有更多会话。',
-				searchDialogEmptyText: sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。',
+				searchDialogEmptyText: sessionSearch.query ? '没有找到匹配的会话。' : '还没有更多会话。',
 				historySummary,
 				isHeaderIdentityVisible: layoutVariant === 'rail-stage' || !companionStageSnapshot || isCompanionPresenceFolded,
 				companionAvatarHtml: renderCompanionAvatar('pet-chat-header__avatar', companionIdentity),
@@ -1558,13 +1506,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	function closeSessionSearchDialog(options: {
 		clearQuery?: boolean;
 	} = {}): void {
-		isSessionSearchOpen = false;
-		if (options.clearQuery) {
-			sessionSearchQuery = '';
-			sessionSearchRequestId += 1;
-			sessionSearchStatus = 'idle';
-			sessionSearchResults = [];
-		}
+		sessionSearch.close(options);
 	}
 
 	function closeTransientMenus(): boolean {
@@ -1835,38 +1777,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		render();
 	}
 
-	function queueSessionSearch(): void {
-		const store = conversationStore;
-		const query = normalizeSessionSearch(sessionSearchQuery);
-		sessionSearchRequestId += 1;
-		const requestId = sessionSearchRequestId;
-		sessionSearchResults = [];
-
-		if (!store || !query) {
-			sessionSearchStatus = 'idle';
-			return;
-		}
-
-		sessionSearchStatus = 'loading';
-		void store.searchMessages({ query, limit: 40 }).then((results) => {
-			if (requestId !== sessionSearchRequestId) {
-				return;
-			}
-
-			sessionSearchResults = results;
-			sessionSearchStatus = 'ready';
-			render();
-		}).catch(() => {
-			if (requestId !== sessionSearchRequestId) {
-				return;
-			}
-
-			sessionSearchResults = [];
-			sessionSearchStatus = 'failed';
-			render();
-		});
-	}
-
 	function activateSession(sessionId: string, options: {
 		closeSearchDialog?: boolean;
 	} = {}): void {
@@ -1916,7 +1826,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		const searchToggle = root.querySelector<HTMLButtonElement>('[data-chat-search-toggle]');
 		searchToggle?.addEventListener('click', () => {
-			isSessionSearchOpen = true;
+			sessionSearch.open();
 			openMenuSessionId = undefined;
 			openMenuPosition = undefined;
 			openRoutingMenu = undefined;
@@ -1927,9 +1837,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const searchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
 		let isSessionSearchComposing = false;
 		const commitSessionSearchInput = (input: HTMLInputElement): void => {
-			sessionSearchQuery = input.value;
-			isSessionSearchOpen = true;
-			queueSessionSearch();
+			sessionSearch.commitQuery(input.value);
 			render();
 			focusSessionSearchInput();
 		};
@@ -2033,7 +1941,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				return;
 			}
 
-			if (event.key !== 'Escape' || (!isSessionSearchOpen && !sessionSearchQuery)) {
+			if (event.key !== 'Escape' || (!sessionSearch.isOpen && !sessionSearch.query)) {
 				return;
 			}
 
