@@ -106,6 +106,8 @@ npx vitest run src/chat/pet-chat-app.test.ts
 
 ### Wave 2：Reply Controller Orchestration
 
+状态：已完成（2026-06-07）。
+
 目标：
 
 - 把 `queueAiReply()` 的 responder factory、request assembly、stream iteration、catch fallback 和 render trigger 下沉到 controller。
@@ -123,6 +125,19 @@ npx vitest run src/chat/pet-chat-app.test.ts
 
 ```text
 npx vitest run src/chat/pet-chat-app.test.ts src/chat/pet-chat-reply-controller.test.ts src/chat/pet-chat-ai-responder.test.ts
+```
+
+结果：
+
+- `createPetChatReplyController()` 已承接真实 AI 回复的 responder selection、request assembly trace、stream iteration、event reducer 调用、render request 和 provider-unavailable catch fallback。
+- 本地模拟回复延迟、`chat-completed` lifecycle trace / presence routing、fallback assistant copy 也已下沉到 controller。
+- `pet-chat-app.ts` 保留 `startReplyForSession(session)` 作为 app 级入口，继续负责 submitted-thinking UI、local thinking lifecycle event、真实 / 模拟 controller 调用和外部 callback glue。
+- 验证已通过：
+
+```text
+npx vitest run src/chat/pet-chat-app.test.ts src/chat/pet-chat-reply-controller.test.ts src/chat/pet-chat-ai-responder.test.ts
+npm run build
+git diff --check
 ```
 
 ### Wave 3：测试职责收敛

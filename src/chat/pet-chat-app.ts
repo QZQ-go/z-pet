@@ -1,6 +1,5 @@
-import type { AiChatEvent, AiChatFailedEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
-import type { AiChatStreamMessage } from '../ai/ai-gateway';
-import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
+import type { AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
+import type { AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import {
   appendChatImageAttachmentDrafts,
@@ -16,10 +15,9 @@ import {
   type AiChatPresenceFeedbackSignal,
 } from './pet-chat-presence-feedback-router';
 import {
-  createAiChatRoundTraceId,
-  defaultAiChatTraceStore,
-  type AiChatTraceStore,
-  type AppendAiChatTraceInput,
+	defaultAiChatTraceStore,
+	type AiChatTraceStore,
+	type AppendAiChatTraceInput,
 } from './pet-chat-observability';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
 import {
@@ -84,28 +82,18 @@ import {
 	createPetChatSessionDialogStateController,
 	type PetChatContextMenuPosition,
 } from './pet-chat-session-dialog-state';
-import {
-	createAiMessagesFromSession,
-	summarizeAiRequestAssembly,
-} from './pet-chat-ai-message-projection';
 import { createMessageAttachmentsFromDrafts } from './pet-chat-attachment-flow';
 import {
-	getErrorRuntimeStatus,
 	getIdleRuntimeStatus,
 	getSubmittedThinkingRuntimeStatus,
-	shouldResetRuntimeStatusAfterReply,
 	type PetChatRouteCapability,
 	type PetChatRuntimeStatus,
 } from './pet-chat-runtime-status';
 import {
-	appendAssistantErrorMessage,
-	appendAssistantMessage,
-} from './pet-chat-reply-message';
-import {
-	createProviderUnavailableFailedEvent,
-	handlePetChatReplyEvent,
+	createPetChatReplyController,
 	type PetChatReplyControllerEffect,
-	type PetChatReplyControllerState,
+	type PetChatResponder,
+	type PetChatResponderFactory,
 } from './pet-chat-reply-controller';
 import {
 	applyFirstUserMessageFallbackTitle,
@@ -132,16 +120,11 @@ import {
 export type { PetChatRouteCapability } from './pet-chat-runtime-status';
 type PetChatRoutingMenuKind = 'model';
 
-export interface PetChatResponderInput {
-  messages: readonly AiChatStreamMessage[];
-  conversationId?: string;
-  messageId?: string;
-  traceId?: string;
-  appendTrace?: (input: AppendAiChatTraceInput) => void;
-}
-
-export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<AiChatEvent>;
-export type PetChatResponderFactory = (aiSettings: AiSettingsSnapshot) => Promise<PetChatResponder>;
+export type {
+	PetChatResponder,
+	PetChatResponderFactory,
+	PetChatResponderInput,
+} from './pet-chat-reply-controller';
 
 export interface PetChatCompanionIdentity {
   name?: string;
@@ -169,9 +152,6 @@ export interface MountPetChatAppOptions {
 	presenceCommandListen?: PetChatHandoffListen;
 	visibilityReasonController?: PetVisibilityReasonController;
 }
-
-const SIMULATED_REPLY_DELAY_MS = 650;
-const SIMULATED_REPLY = '我听到啦。等接上模型后，我就能更认真地陪你聊天了。';
 
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
@@ -418,6 +398,30 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     persistence,
     getSessionById,
   };
+  const replyController = createPetChatReplyController({
+    respond,
+    createResponder,
+    getAiSettings: () => resolveCurrentAiSettings(aiSettingsStore),
+    getSessionById,
+    createMessageId,
+    getRuntimeStatus: () => runtimeStatus,
+    setRuntimeStatus: (status) => {
+      runtimeStatus = status;
+    },
+    setThinkingSessionId: (sessionId) => {
+      thinkingSessionId = sessionId;
+    },
+    hasTitleGenerator: () => Boolean(titleGenerator),
+    resetRuntimeStatus: () => getIdleRuntimeStatus({
+      hasResponder: Boolean(respond || createResponder),
+      routeCapability: getActiveRouteCapability(),
+    }),
+    traceChatLifecycleEvent,
+    routePresenceFeedback,
+    appendTrace,
+    applyEffects: applyReplyControllerEffects,
+    render,
+  });
 	const sessionSearch = createPetChatSessionSearchController({
 		conversationStore,
 		onResultsChanged: render,
@@ -1478,45 +1482,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     messagesElement.scrollTop = messagesElement.scrollHeight;
   }
 
-  function queueSimulatedReply(sessionId: string): void {
-    window.setTimeout(() => {
-      const session = sessions.find((candidate) => candidate.id === sessionId);
-      if (!session) {
-        return;
-      }
-
-      thinkingSessionId = undefined;
-      const completedEvent: AiChatEvent = {
-        type: 'chat-completed',
-        conversationId: session.id,
-        messageId: getCurrentMessageId(session) ?? session.id,
-      };
-      traceChatLifecycleEvent(completedEvent);
-      routePresenceFeedback(completedEvent);
-      resetRuntimeStatus();
-      const message = pushAssistantMessage(session, SIMULATED_REPLY);
-      persistence.persistMessageAppended(session, message);
-      render();
-    }, SIMULATED_REPLY_DELAY_MS);
-  }
-
-  function pushAssistantMessage(session: PetChatSession, text: string, includeInAiHistory = true): PetChatMessage {
-    return appendAssistantMessage({
-      session,
-      id: createMessageId(),
-      text,
-      includeInAiHistory,
-    });
-  }
-
-  function pushAssistantErrorMessage(session: PetChatSession, event: AiChatFailedEvent): PetChatMessage {
-    return appendAssistantErrorMessage({
-      session,
-      id: createMessageId(),
-      event,
-    });
-  }
-
   function switchSiblingBranch(messageId: string, direction: PetChatBranchDirection): void {
     if (thinkingSessionId) {
       return;
@@ -1556,11 +1521,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     routePresenceFeedback(localThinkingEvent);
 
     if (respond || createResponder) {
-      void queueAiReply(session.id);
+      void replyController.queueAiReply(session.id);
       return;
     }
 
-    queueSimulatedReply(session.id);
+    replyController.queueSimulatedReply(session.id);
   }
 
   function retryFromMessage(messageId: string): void {
@@ -1673,91 +1638,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         }
       });
     });
-  }
-
-  async function queueAiReply(sessionId: string): Promise<void> {
-    if (!respond && !createResponder) {
-      return;
-    }
-
-    const session = sessions.find((candidate) => candidate.id === sessionId);
-    if (!session) {
-      return;
-    }
-
-    let replyState: PetChatReplyControllerState = {
-      isThinking: true,
-      runtimeStatus,
-    };
-
-    try {
-      const aiSettings = resolveCurrentAiSettings(aiSettingsStore);
-      const activeRespond = createResponder && aiSettings
-        ? await createResponder(aiSettings)
-        : respond;
-
-      if (!activeRespond) {
-        throw new Error('AI responder is not available');
-      }
-
-      const messageId = getCurrentMessageId(session) ?? session.id;
-      const traceId = createAiChatRoundTraceId(session.id, messageId);
-      const aiMessages = createAiMessagesFromSession(session);
-      appendTrace({
-        traceId,
-        step: 'request-assembly',
-        conversationId: session.id,
-        messageId,
-        payloadSummary: summarizeAiRequestAssembly(aiMessages),
-        result: 'ok',
-      });
-
-      for await (const event of activeRespond({
-        messages: aiMessages,
-        conversationId: session.id,
-        messageId,
-        traceId,
-        appendTrace,
-      })) {
-        traceChatLifecycleEvent(event);
-        routePresenceFeedback(event);
-
-        const result = handlePetChatReplyEvent({
-          session,
-          state: replyState,
-          event,
-          createMessageId,
-          canGenerateTitle: Boolean(titleGenerator),
-          resetRuntimeStatus: () => getIdleRuntimeStatus({
-            hasResponder: Boolean(respond || createResponder),
-            routeCapability: getActiveRouteCapability(),
-          }),
-        });
-        replyState = result.state;
-        runtimeStatus = result.state.runtimeStatus;
-        thinkingSessionId = result.state.isThinking ? session.id : undefined;
-        applyReplyControllerEffects(session, result.effects);
-        if (result.shouldRender) {
-          render();
-        }
-        if (result.shouldStop) {
-          return;
-        }
-      }
-    } catch {
-      const failedEvent = createProviderUnavailableFailedEvent(session);
-      traceChatLifecycleEvent(failedEvent);
-      routePresenceFeedback(failedEvent);
-      runtimeStatus = getErrorRuntimeStatus('provider-unavailable');
-      const errorMessage = pushAssistantErrorMessage(session, failedEvent);
-      persistence.persistMessageAppended(session, errorMessage);
-    }
-
-    thinkingSessionId = undefined;
-    if (shouldResetRuntimeStatusAfterReply(runtimeStatus)) {
-      resetRuntimeStatus();
-    }
-    render();
   }
 
   function applyReplyControllerEffects(

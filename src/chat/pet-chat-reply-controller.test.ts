@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import {
+	SIMULATED_REPLY,
+	SIMULATED_REPLY_DELAY_MS,
+	createPetChatReplyController,
 	createProviderUnavailableFailedEvent,
 	handlePetChatReplyEvent,
+	type PetChatReplyControllerEffect,
 	type PetChatReplyControllerState,
 } from './pet-chat-reply-controller';
 import {
@@ -68,6 +72,12 @@ function handleEvent(
 			routeCapability: 'pet-actions',
 		}),
 	});
+}
+
+async function* streamEvents(events: readonly AiChatEvent[]): AsyncIterable<AiChatEvent> {
+	for (const event of events) {
+		yield event;
+	}
 }
 
 describe('pet-chat-reply-controller', () => {
@@ -324,5 +334,253 @@ describe('pet-chat-reply-controller', () => {
 			error: 'provider-unavailable',
 			recoverable: true,
 		});
+	});
+
+	it('assembles AI requests, traces lifecycle events, and applies stream effects', async () => {
+		const session = createSession();
+		const traces: unknown[] = [];
+		const lifecycleEvents: AiChatEvent[] = [];
+		const presenceEvents: AiChatEvent[] = [];
+		const appliedEffects: PetChatReplyControllerEffect[] = [];
+		const render = vi.fn();
+		const setRuntimeStatus = vi.fn();
+		const setThinkingSessionId = vi.fn();
+		let nextMessageId = 1;
+		const respond = vi.fn(() => streamEvents([
+			{
+				type: 'chat-text-delta',
+				conversationId: 'session-1',
+				messageId: 'reply-1',
+				delta: '收到啦',
+			},
+			{
+				type: 'chat-completed',
+				conversationId: 'session-1',
+				messageId: 'reply-1',
+			},
+		]));
+		const controller = createPetChatReplyController({
+			respond,
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: () => `message-${++nextMessageId}`,
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus,
+			setThinkingSessionId,
+			hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => getIdleRuntimeStatus({
+				hasResponder: true,
+				routeCapability: 'pet-actions',
+			}),
+			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
+			routePresenceFeedback: (event) => presenceEvents.push(event),
+			appendTrace: (trace) => traces.push(trace),
+			applyEffects: (_session, effects) => appliedEffects.push(...effects),
+			render,
+		});
+
+		await controller.queueAiReply('session-1');
+
+		expect(respond).toHaveBeenCalledWith(expect.objectContaining({
+			conversationId: 'session-1',
+			messageId: 'message-1',
+			traceId: 'chat:session-1:message-1',
+			messages: [
+				{
+					role: 'user',
+					content: '帮我整理今天的素材',
+				},
+			],
+			appendTrace: expect.any(Function),
+		}));
+		expect(traces).toEqual([
+			expect.objectContaining({
+				step: 'request-assembly',
+				conversationId: 'session-1',
+				messageId: 'message-1',
+				result: 'ok',
+				payloadSummary: expect.objectContaining({
+					visibleMessageCount: 1,
+				}),
+			}),
+		]);
+		expect(lifecycleEvents.map((event) => event.type)).toEqual([
+			'chat-text-delta',
+			'chat-completed',
+		]);
+		expect(presenceEvents).toEqual(lifecycleEvents);
+		expect(appliedEffects).toEqual([
+			{
+				type: 'append-message',
+				message: expect.objectContaining({
+					id: 'message-2',
+					text: '收到啦',
+					parentId: 'message-1',
+				}),
+			},
+		]);
+		expect(setThinkingSessionId).toHaveBeenLastCalledWith(undefined);
+		expect(render).toHaveBeenCalledTimes(2);
+	});
+
+	it('uses createResponder with resolved AI settings', async () => {
+		const session = createSession();
+		const responder = vi.fn(() => streamEvents([
+			{
+				type: 'chat-completed',
+				conversationId: 'session-1',
+				messageId: 'reply-1',
+			},
+		]));
+		const createResponder = vi.fn(async () => responder);
+		const controller = createPetChatReplyController({
+			createResponder,
+			getAiSettings: () => ({
+				providerId: 'openai-compatible',
+				modelId: 'gpt-5.5',
+				apiFormat: 'openai-chat-completions',
+				baseURL: 'https://api.example.test/v1',
+			}),
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(),
+			setThinkingSessionId: vi.fn(),
+			hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => createState().runtimeStatus,
+			traceChatLifecycleEvent: vi.fn(),
+			routePresenceFeedback: vi.fn(),
+			appendTrace: vi.fn(),
+			applyEffects: vi.fn(),
+			render: vi.fn(),
+		});
+
+		await controller.queueAiReply('session-1');
+
+		expect(createResponder).toHaveBeenCalledWith({
+			providerId: 'openai-compatible',
+			modelId: 'gpt-5.5',
+			apiFormat: 'openai-chat-completions',
+			baseURL: 'https://api.example.test/v1',
+		});
+		expect(responder).toHaveBeenCalledTimes(1);
+	});
+
+	it('converts responder creation failure into provider-unavailable failure copy', async () => {
+		const session = createSession();
+		const appliedEffects: PetChatReplyControllerEffect[] = [];
+		const lifecycleEvents: AiChatEvent[] = [];
+		const presenceEvents: AiChatEvent[] = [];
+		const controller = createPetChatReplyController({
+			createResponder: async () => {
+				throw new Error('no provider');
+			},
+			getAiSettings: () => ({
+				providerId: 'openai',
+				modelId: 'gpt-5.5',
+			}),
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(),
+			setThinkingSessionId: vi.fn(),
+			hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => createState().runtimeStatus,
+			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
+			routePresenceFeedback: (event) => presenceEvents.push(event),
+			appendTrace: vi.fn(),
+			applyEffects: (_session, effects) => appliedEffects.push(...effects),
+			render: vi.fn(),
+		});
+
+		await controller.queueAiReply('session-1');
+
+		expect(lifecycleEvents).toEqual([
+			expect.objectContaining({
+				type: 'chat-failed',
+				error: 'provider-unavailable',
+				recoverable: true,
+			}),
+		]);
+		expect(presenceEvents).toEqual(lifecycleEvents);
+		expect(appliedEffects).toEqual([
+			{
+				type: 'append-message',
+				message: expect.objectContaining({
+					includeInAiHistory: false,
+					errorKind: 'provider-unavailable',
+					metadata: {
+						errorCode: 'provider-unavailable',
+					},
+				}),
+			},
+		]);
+	});
+
+	it('queues simulated replies with a completed lifecycle event and fallback copy', () => {
+		const session = createSession();
+		const appliedEffects: PetChatReplyControllerEffect[] = [];
+		const lifecycleEvents: AiChatEvent[] = [];
+		const presenceEvents: AiChatEvent[] = [];
+		const scheduled: Array<{ handler: () => void; timeout: number }> = [];
+		const render = vi.fn();
+		const setRuntimeStatus = vi.fn();
+		const setThinkingSessionId = vi.fn();
+		const controller = createPetChatReplyController({
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus,
+			setThinkingSessionId,
+			hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => getIdleRuntimeStatus({
+				hasResponder: false,
+				routeCapability: 'text-only',
+			}),
+			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
+			routePresenceFeedback: (event) => presenceEvents.push(event),
+			appendTrace: vi.fn(),
+			applyEffects: (_session, effects) => appliedEffects.push(...effects),
+			render,
+			setTimeout: (handler, timeout) => {
+				scheduled.push({ handler, timeout });
+				return 1;
+			},
+		});
+
+		controller.queueSimulatedReply('session-1');
+		expect(scheduled).toEqual([
+			{
+				handler: expect.any(Function),
+				timeout: SIMULATED_REPLY_DELAY_MS,
+			},
+		]);
+
+		scheduled[0]?.handler();
+
+		expect(lifecycleEvents).toEqual([
+			{
+				type: 'chat-completed',
+				conversationId: 'session-1',
+				messageId: 'message-1',
+			},
+		]);
+		expect(presenceEvents).toEqual(lifecycleEvents);
+		expect(setThinkingSessionId).toHaveBeenCalledWith(undefined);
+		expect(setRuntimeStatus).toHaveBeenCalledWith(expect.objectContaining({
+			kind: 'mock',
+		}));
+		expect(appliedEffects).toEqual([
+			{
+				type: 'append-message',
+				message: expect.objectContaining({
+					text: SIMULATED_REPLY,
+					includeInAiHistory: true,
+					parentId: 'message-1',
+				}),
+			},
+		]);
+		expect(render).toHaveBeenCalledTimes(1);
 	});
 });
