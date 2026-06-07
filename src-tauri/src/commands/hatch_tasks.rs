@@ -1,10 +1,4 @@
-use std::{
-    collections::hash_map::DefaultHasher,
-    fs,
-    hash::{Hash, Hasher},
-    path::Path,
-    time::{Instant, UNIX_EPOCH},
-};
+use std::{fs, path::Path, time::Instant};
 
 use serde_json::{json, Value};
 
@@ -12,6 +6,7 @@ mod constants;
 mod diagnostics;
 mod executor;
 mod markers;
+mod package;
 mod pipeline;
 mod reference;
 mod snapshot;
@@ -24,6 +19,7 @@ use markers::{
     hatch_task_cancel_requested, read_hatch_task_pipeline_state, read_hatch_task_progress,
     write_hatch_task_cancel_marker,
 };
+use package::{open_hatch_task_package_from_resolved_task_dir, package_artifact_id};
 use pipeline::{
     execute_hatch_task_from_resolved_task_dir, start_hatch_task_pipeline_from_resolved_task_dir,
 };
@@ -329,25 +325,6 @@ fn retry_hatch_task_from_resolved_run(
     )
 }
 
-fn open_hatch_task_package_from_resolved_task_dir(task_dir: &Path) -> Result<Value, String> {
-    let package_path = resolve_hatch_task_package_output(task_dir)?;
-    let metadata = package_path
-        .metadata()
-        .map_err(|_| "Hatch task package output was not found".to_string())?;
-    if metadata.len() == 0 || metadata.len() > HATCH_TASK_PACKAGE_MAX_BYTES {
-        return Err("Hatch task package output payload is invalid".to_string());
-    }
-    let package_id = package_artifact_id(&package_path)
-        .ok_or_else(|| "Hatch task package output could not be identified".to_string())?;
-    let bytes = fs::read(&package_path)
-        .map_err(|_| "Hatch task package output could not be read".to_string())?;
-
-    Ok(json!({
-        "packageId": package_id,
-        "bytes": bytes,
-    }))
-}
-
 fn cancel_hatch_task_from_resolved_task_dir(task_dir: &Path) -> Result<Value, String> {
     let task_dir = task_dir
         .canonicalize()
@@ -364,21 +341,6 @@ fn cancel_hatch_task_from_resolved_task_dir(task_dir: &Path) -> Result<Value, St
     }
     write_hatch_task_cancel_marker(&task_dir)?;
     load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
-}
-
-fn package_artifact_id(package_path: &Path) -> Option<String> {
-    let metadata = package_path.metadata().ok()?;
-    let modified = metadata
-        .modified()
-        .ok()
-        .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
-        .map(|duration| duration.as_nanos())
-        .unwrap_or(0);
-    let mut hasher = DefaultHasher::new();
-    metadata.len().hash(&mut hasher);
-    modified.hash(&mut hasher);
-
-    Some(format!("hatch-package-{:016x}", hasher.finish()))
 }
 
 fn write_hatch_run_json(path: &Path, value: &Value) -> Result<(), String> {
