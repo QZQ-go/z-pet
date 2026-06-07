@@ -145,6 +145,104 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 已覆盖 AI 聊天窗口与设置界面两块调研，并保留开源源码直链。
 - 已把候选范式收束为 conversation workspace、settings workspace 和 Lab / Hatch authoring workspace 三类后续固化方向。
 
+第一版调研定位：
+
+- 当前 navigation 调研是 **Wave 0 启动版**，不是最终研究报告。
+- 它已经完成“源码入口 + 信息架构 + 初步范式提炼”，但尚未完成逐文件源码深读、视觉结构审计、与 `z-pet` 当前 CSS / DOM 的逐项映射，也尚未形成最终 primitive 改造清单。
+- 后续进入 Design 提升或 Blueprint 实现前，应先完成下面的调研执行计划，避免把第一轮入口级观察误当作完整设计依据。
+
+#### 调研执行计划
+
+##### Round A：源码入口校准与候选收敛
+
+目标：
+
+- 确认所有外部源码链接仍可打开，路径没有过期。
+- 从广泛样本中收敛 2-3 个主要深读对象，避免调研面过宽导致无法落地。
+
+建议动作：
+
+- 校验 Cherry Studio、Open WebUI、LibreChat、Chatbox、NextChat、LobeHub 等源码链接。
+- 聊天窗口优先深读 Chatbox、Open WebUI、Cherry Studio；LibreChat 和 NextChat 作为补充 / 反例。
+- 设置界面优先深读 Cherry Studio Provider Settings、Open WebUI Admin Settings、LobeHub Settings metadata；LibreChat 和 NextChat 作为高级参数 / 反例。
+- 在 navigation 文档中标记每个项目的调研等级：`primary`、`secondary`、`anti-pattern` 或 `inspiration-only`。
+
+验收：
+
+- navigation 文档中每个 primary 对象都有可打开源码直链。
+- 每个 primary 对象都有明确“为什么值得深读 / 为什么不照搬”说明。
+
+##### Round B：逐文件源码深读
+
+目标：
+
+- 不只看入口文件名，而是理解外部项目如何把 UI 拆成 shell、列表、输入、状态、弹窗、provider detail 和 model manager。
+
+建议动作：
+
+- 对每个 primary 聊天对象记录：shell 文件、message list 文件、composer 文件、attachment / artifact 文件、状态 / store / hook 文件。
+- 对每个 primary 设置对象记录：settings layout、sidebar / route metadata、provider list、provider detail、credential form、model list、advanced / diagnostics 文件。
+- 记录外部项目中“组件拆得好”的边界，以及“文件过大 / 状态过密 / UI 与业务耦合”的反例。
+- 不复制外部实现，只提炼结构、状态归属和可迁移 UI 语法。
+
+验收：
+
+- navigation 文档新增源码深读表格，至少包含文件路径、职责、可借鉴点、不可迁移点。
+- 至少为聊天窗口和设置界面各沉淀 5 个可迁移结构范式。
+
+##### Round C：视觉结构与密度审计
+
+目标：
+
+- 把“现代感”拆成可观察的布局和密度指标，而不是停留在主观评价。
+
+建议动作：
+
+- 对 primary 项目截图或官网 / README 图进行只读视觉审计，记录 sidebar 宽度、composer 高度、toolbar 层级、panel 分区、卡片使用位置、状态 chip 使用方式。
+- 重点记录什么时候不用卡片：例如列表行、inspector field row、toolbar、split pane、message block、artifact preview。
+- 输出 `z-pet` 可采用的密度范围：按钮高度、row 高度、section 间距、side pane 宽度、composer 最小 / 最大高度、panel radius 和 border 规则。
+
+验收：
+
+- 调研文档中有“视觉结构审计”小节。
+- 形成明确反模式清单：卡片套卡片、section 全卡片化、大 hero 首屏、过密 composer、巨型 settings 表单。
+
+##### Round D：映射到 z-pet 当前实现
+
+目标：
+
+- 把外部范式映射回当前仓库，判断哪些可以直接进入 shared primitive，哪些只能进入 blueprint，哪些暂缓。
+
+建议动作：
+
+- 对照 `src/styles/ui-primitives.css`、`src/styles/app-shell.css`、`src/styles/chat.css`、`src/styles/console.css`、`src/styles/lab.css`。
+- 标记已有等价物：例如 button、field、surface card、sidebar row、composer surface、route chip。
+- 标记缺口：例如 conversation context pane、artifact preview、attachment tray、provider list/detail、model manager、advanced disclosure、diagnostics panel、task summary toolbar。
+- 对每个缺口给出归属：`shared primitive`、`surface-specific layout`、`playground blueprint only`、`deferred`。
+
+验收：
+
+- roadmap 或 navigation 文档中形成 `z-pet mapping table`。
+- 每个准备进入 Wave 2 design 提升的范式都有明确代码落点或暂缓理由。
+
+##### Round E：固化决策与任务拆分
+
+目标：
+
+- 把调研从 research 推进到可执行开发任务。
+
+建议动作：
+
+- 产出 primitive 候选清单，明确名称、用途、是否跨 surface、首个落地 surface。
+- 产出 blueprint 候选清单，至少覆盖 Lab、conversation workspace、settings workspace。
+- 产出不做清单：明确哪些外部功能不进入 MVP，例如完整 artifact IDE、多模型工作台、RAG 管理后台、provider marketplace、巨型设置页。
+- 决定是否需要新增专门的 development 文档，例如 `conversation-workspace-blueprint-roadmap.md` 或 `settings-workspace-blueprint-roadmap.md`。
+
+验收：
+
+- 可以进入 Wave 2 Design 提升，而不是继续停在泛调研。
+- 后续每个 UI 改造任务都有文档入口、代码落点和验收方式。
+
 ### Wave 1：视觉方向审计与 Lab 转正判断
 
 目标：
@@ -279,6 +377,8 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 建议动作：
 
 - 更新 `docs/design/ui-governance.md`：Lab 从“仅开发诊断 / 只消费 token”的例外中移出，说明其作为 authoring surface 的共享 UI 边界。
+- 更新 `docs/design/chat-window-ui-design.md`：补充 conversation workspace、composer、attachment tray、artifact / context pane 和 status strip 的长期边界。
+- 更新 `docs/design/control-console-ui-design.md`：补充 settings workspace、provider list/detail、model manager、advanced disclosure 和 diagnostics panel 的长期边界。
 - 更新 `docs/design/hatch-generation-ui-design.md`：补充 Lab blueprint、现代桌面工具气质、三档窗口 fallback 和安装前 review 布局规则。
 - 更新 `docs/design/modern-desktop-tool-ui-design.md`：补充 Lab Blueprint 落地后的稳定模式和反模式。
 - 必要时更新 `docs/design/DESIGN.md`：补充设置 / authoring 工具窗口与营销式 Apple hero 的区别。
