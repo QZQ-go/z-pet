@@ -153,7 +153,17 @@
 
 ### Wave 3：Composer、Attachment Draft 与 AI Request Projection
 
-状态：建议在 Wave 2 后推进
+状态：已完成第一段实现（2026-06-07）
+
+已完成：
+
+- 新增 `src/chat/pet-chat-ai-message-projection.ts`，承接 visible branch AI history 投影、message attachment -> AI image parts 和 request assembly trace summary。
+- 新增 `src/chat/pet-chat-ai-message-projection.test.ts`，覆盖可见分支投影、只有当前用户消息携带图片 parts、图片-only user message 和低敏 request summary。
+- `mountPetChatApp` 继续保留 attachment draft DOM flow、附件保存状态和 submit 时机。
+
+保留到后续：
+
+- attachment draft -> persisted message attachment 的写入流程仍在 `mountPetChatApp` 内，因其直接驱动 `isSavingAttachments`、草稿保留、保存失败文案和 render 时机；后续可单独抽 `pet-chat-attachment-flow.ts`。
 
 为什么放在这里：
 
