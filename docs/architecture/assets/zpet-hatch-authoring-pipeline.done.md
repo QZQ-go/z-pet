@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-04
-> 更新触发：Hatch 执行形态评估，明确当前 native 后台线程 + CLI executor 边界与 sidecar 后续替换条件
+> 最后更新：2026-06-07
+> 更新触发：Hatch native task command 完成模块拆分，回填 command facade、executor / pipeline / snapshot / path safety 等代码落点
 
 ## 职责
 
@@ -41,7 +41,8 @@ prepare run
 - `src/suite/pet-suite-package-archive.ts`
 - `src/suite/pet-suite-package-import.ts`
 - `src/hatch/hatch-tauri-task-runner.ts`
-- `src-tauri/src/commands/hatch_tasks.rs`
+- `src-tauri/src/commands/hatch_tasks.rs`：Tauri command facade 与 native task boundary 组合入口。
+- `src-tauri/src/commands/hatch_tasks/`：Hatch task 本地模块目录，包含 executor、pipeline、snapshot、task root / path safety、reference staging、markers、package、cleanup、diagnostics 和测试分组。
 - `src/console/suite-package-actions.ts`
 - `src/console/suite-panel.ts`
 - `src/lab/app.ts`
@@ -210,6 +211,10 @@ Snapshot 不暴露 run folder 绝对路径、`.zpet` 文件路径、prompt 原�
 
 ```text
 src-tauri/src/commands/hatch_tasks.rs
+  -> facade / command diagnostics / opaque taskId dispatch
+src-tauri/src/commands/hatch_tasks/
+  -> executor.rs / pipeline.rs / snapshot.rs / task_root.rs
+  -> reference.rs / markers.rs / package.rs / cleanup.rs / diagnostics.rs
   -> hatch_task_create(request)
   -> hatch_task_execute(taskId, stage=generate|bgremove|qa|package)
   -> hatch_task_start_pipeline(taskId)

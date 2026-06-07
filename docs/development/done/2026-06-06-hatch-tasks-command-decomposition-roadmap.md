@@ -2,9 +2,19 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-06
-> 状态：active
+> 状态：done for current scope
 > 长期事实源：`docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md`、`docs/product/Hatch一键生成桌宠产品说明.md`、`docs/design/hatch-generation-ui-design.md`、`docs/architecture/codebase-organization.done.md`
-> 目标代码：`src-tauri/src/commands/hatch_tasks.rs`
+> 目标代码：`src-tauri/src/commands/hatch_tasks.rs`、`src-tauri/src/commands/hatch_tasks/`
+
+## 完成摘要
+
+当前 scope 已在 `codex/hatch-tasks-command-decomposition` 中完成：
+
+- `hatch_tasks.rs` 已收窄为 Tauri command facade、native task service 入口和少量共享 run JSON 读写 helper。
+- `src-tauri/src/commands/hatch_tasks/` 已拆出 constants、diagnostics、snapshot、task_root、reference、executor、pipeline、markers、package、cleanup 和 tests 模块。
+- 测试已迁移到 `src-tauri/src/commands/hatch_tasks/tests.rs`，按 reference staging、executor / pipeline、snapshot / path safety、cleanup / package 和 diagnostics contract 分组。
+- command 名称、参数、renderer-facing snapshot v1 JSON shape、低敏策略、路径安全、cleanup policy、package opaque id 和 CLI executor 边界保持不变。
+- 长期架构落点已回填到 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md` 与 `docs/architecture/codebase-organization.done.md`。
 
 ## 背景
 

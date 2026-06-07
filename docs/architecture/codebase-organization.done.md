@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-14
-> 更新触发：全局样式拆分为聚合入口与 surface / domain 样式分片
+> 最后更新：2026-06-07
+> 更新触发：Hatch native task command 拆分为 command facade 与本地职责模块
 
 ## 目标
 
@@ -46,6 +46,8 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - `src-tauri/src/commands/suite_package.rs`
 - `src-tauri/src/commands/gallery_import.rs`
 - `src-tauri/src/commands/ai.rs`
+- `src-tauri/src/commands/hatch_tasks.rs`：Hatch task Tauri command facade，保留 command 参数解析、opaque taskId dispatch、低敏诊断和 snapshot / package bytes 返回边界。
+- `src-tauri/src/commands/hatch_tasks/`：Hatch task 本地职责模块，承接 executor、pipeline、snapshot、task root / path safety、reference staging、markers、package open、cleanup、diagnostics 和主题化测试。
 - `src-tauri/src/platform/macos.rs`
 
 ## 保留的组合根
@@ -109,6 +111,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - preferences / app state 测试位于 `src/state/`
 - asset store / image manager / geometry 测试位于 `src/asset-store/`
 - AI provider、凭据、gateway、连接诊断和动作意图测试位于 `src/ai/`
+- Tauri Hatch task command 测试位于 `src-tauri/src/commands/hatch_tasks/tests.rs`，按 reference staging、executor / pipeline、snapshot / path safety、cleanup / package 和 diagnostics contract 分组。
 
 根目录仍允许保留少量跨边界契约测试，例如 `src/pet-layout-contract.test.ts` 覆盖 `styles.css`、runtime stage 和 layout contract 之间的组合约束。只有当测试的主归属变得明确时，才需要迁移它。
 
