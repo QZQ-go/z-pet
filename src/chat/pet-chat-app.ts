@@ -88,6 +88,10 @@ import {
 	type PetChatBranchDirection,
 } from './pet-chat-session-actions';
 import {
+	createPetChatSessionDialogStateController,
+	type PetChatContextMenuPosition,
+} from './pet-chat-session-dialog-state';
+import {
 	createAiMessagesFromSession,
 	summarizeAiRequestAssembly,
 } from './pet-chat-ai-message-projection';
@@ -365,11 +369,6 @@ function renderCompanionStageShell({
   `.trim();
 }
 
-interface PetChatContextMenuPosition {
-	x: number;
-	y: number;
-}
-
 function renderSessionRow(
 	session: PetChatSession,
 	activeSessionId: string,
@@ -492,15 +491,11 @@ function renderDeleteDialog(session: PetChatSession | undefined, activeSessionId
 }
 
 export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptions = {}): void {
-  let nextMessageId = 1;
-  let nextSessionId = 1;
-  let nextAttachmentId = 1;
+	let nextMessageId = 1;
+	let nextSessionId = 1;
+	let nextAttachmentId = 1;
 	let thinkingSessionId: string | undefined;
-	let openMenuSessionId: string | undefined;
-	let openMenuPosition: PetChatContextMenuPosition | undefined;
-	let renameSessionId: string | undefined;
-	let renameDraft = '';
-	let deleteSessionId: string | undefined;
+	const sessionDialogState = createPetChatSessionDialogStateController();
 	let activeSessionId = '';
   let draftText = '';
   let attachmentDrafts: ChatImageAttachmentDraft[] = [];
@@ -1115,6 +1110,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				? previousActiveElement.selectionStart
 				: undefined;
 		const activeSession = getActiveSession();
+		const sessionDialogSnapshot = sessionDialogState.getSnapshot();
     const currentAiSettings = resolveCurrentAiSettings(aiSettingsStore);
     const routeCapability = getActiveRouteCapability();
 		const isThinking = thinkingSessionId === activeSession.id;
@@ -1122,9 +1118,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const attachmentNotice = attachmentDrafts.length > 0 && !supportsVision
       ? IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE
       : attachmentDraftNotice;
-		const renameSession = getSessionById(renameSessionId);
-		const deleteSession = getSessionById(deleteSessionId);
-		const openMenuSession = getSessionById(openMenuSessionId);
+		const renameSession = getSessionById(sessionDialogSnapshot.renameSessionId);
+		const deleteSession = getSessionById(sessionDialogSnapshot.deleteSessionId);
+		const openMenuSession = getSessionById(sessionDialogSnapshot.openMenuSessionId);
 		const orderedSessions = getOrderedSessions();
 		const visibleSessions = getVisibleOrderedSessions();
 		const searchDialogSessions = sessionSearch.getOrderedSessions({
@@ -1167,8 +1163,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				shouldShowSessionSearch,
 				sessionSearchQuery: sessionSearch.query,
 				searchSummary,
-				visibleSessionsHtml: visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId)).join(''),
-				searchDialogSessionsHtml: searchDialogSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, sessionSearch.getPreview(session))).join(''),
+				visibleSessionsHtml: visibleSessions.map((session) => renderSessionRow(session, activeSessionId, sessionDialogSnapshot.openMenuSessionId)).join(''),
+				searchDialogSessionsHtml: searchDialogSessions.map((session) => renderSessionRow(session, activeSessionId, sessionDialogSnapshot.openMenuSessionId, sessionSearch.getPreview(session))).join(''),
 				sessionEmptyText: '还没有更多会话。',
 				searchDialogEmptyText: sessionSearch.query ? '没有找到匹配的会话。' : '还没有更多会话。',
 				historySummary,
@@ -1206,9 +1202,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					companionName,
 					connectionSummary,
 				}),
-				sessionContextMenuHtml: renderSessionContextMenu(openMenuSession, openMenuPosition),
+				sessionContextMenuHtml: renderSessionContextMenu(openMenuSession, sessionDialogSnapshot.openMenuPosition),
 				companionContextMenuHtml: renderCompanionContextMenu(openCompanionMenuPosition, isCompanionPresenceFolded),
-				renameDialogHtml: renderRenameDialog(renameSession, activeSessionId, renameDraft),
+				renameDialogHtml: renderRenameDialog(renameSession, activeSessionId, sessionDialogSnapshot.renameDraft),
 				deleteDialogHtml: renderDeleteDialog(deleteSession, activeSessionId),
 			});
 
@@ -1314,13 +1310,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function closeConversationManagement(): void {
-		openMenuSessionId = undefined;
-		openMenuPosition = undefined;
+		sessionDialogState.closeAll();
 		openCompanionMenuPosition = undefined;
     openRoutingMenu = undefined;
-		renameSessionId = undefined;
-		renameDraft = '';
-		deleteSessionId = undefined;
 		editingMessageId = undefined;
 	}
 
@@ -1331,12 +1323,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function closeTransientMenus(): boolean {
-		if (!openMenuSessionId && !openRoutingMenu && !openCompanionMenuPosition) {
+		if (!sessionDialogState.hasOpenMenu && !openRoutingMenu && !openCompanionMenuPosition) {
 			return false;
 		}
 
-		openMenuSessionId = undefined;
-		openMenuPosition = undefined;
+		sessionDialogState.closeMenu();
 		openCompanionMenuPosition = undefined;
 		openRoutingMenu = undefined;
 		return true;
@@ -1431,8 +1422,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				x: event.clientX,
 				y: event.clientY,
 			};
-			openMenuSessionId = undefined;
-			openMenuPosition = undefined;
+			sessionDialogState.closeMenu();
 			openRoutingMenu = undefined;
 			render();
 		});
@@ -1460,7 +1450,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 
 		const dismissFromPointerTarget = (target: EventTarget | null): void => {
-			if (!openMenuSessionId && !openRoutingMenu && !openCompanionMenuPosition) {
+			if (!sessionDialogState.hasOpenMenu && !openRoutingMenu && !openCompanionMenuPosition) {
 				return;
 			}
 
@@ -1509,11 +1499,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			return;
 		}
 
-		openMenuSessionId = undefined;
-		openMenuPosition = undefined;
-		renameSessionId = session.id;
-		renameDraft = getSessionTitle(session, activeSessionId);
-		deleteSessionId = undefined;
+		sessionDialogState.openRenameDialog(session.id, getSessionTitle(session, activeSessionId));
 		render();
 		const input = root.querySelector<HTMLInputElement>('[data-chat-rename-input]');
 		input?.focus();
@@ -1526,17 +1512,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			return;
 		}
 
-		openMenuSessionId = undefined;
-		openMenuPosition = undefined;
-		renameSessionId = undefined;
-		renameDraft = '';
-		deleteSessionId = session.id;
+		sessionDialogState.openDeleteDialog(session.id);
 		render();
 		root.querySelector<HTMLElement>('[data-chat-delete-dialog] [role="dialog"]')?.focus();
 	}
 
 	function saveRenamedSession(input: HTMLInputElement): void {
-		const session = getSessionById(renameSessionId);
+		const session = getSessionById(sessionDialogState.renameSessionId);
 		if (!session || !renameSession(session, input.value)) {
 			input.focus();
 			return;
@@ -1549,7 +1531,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function deletePendingSession(): void {
 		const result = deleteSessionAndResolveActive(sessions, {
-			deletedSessionId: deleteSessionId,
+			deletedSessionId: sessionDialogState.deleteSessionId,
 			activeSessionId,
 			createSession,
 		});
@@ -1600,8 +1582,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		draftText = '';
 		attachmentDrafts = [];
 		attachmentDraftNotice = undefined;
-		openMenuSessionId = undefined;
-		openMenuPosition = undefined;
+		sessionDialogState.closeMenu();
 		if (options.closeSearchDialog) {
 			closeSessionSearchDialog({ clearQuery: true });
 		}
@@ -1635,8 +1616,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const searchToggle = root.querySelector<HTMLButtonElement>('[data-chat-search-toggle]');
 		searchToggle?.addEventListener('click', () => {
 			sessionSearch.open();
-			openMenuSessionId = undefined;
-			openMenuPosition = undefined;
+			sessionDialogState.closeMenu();
 			openRoutingMenu = undefined;
 			render();
 			focusSessionSearchInput();
@@ -1686,8 +1666,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       attachmentDrafts = [];
       attachmentDraftNotice = undefined;
 			closeSessionSearchDialog({ clearQuery: true });
-			openMenuSessionId = undefined;
-			openMenuPosition = undefined;
+			sessionDialogState.closeMenu();
       resetRuntimeStatus();
 			persistence.persistSessionCreated(session);
 			render();
@@ -1722,14 +1701,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					return;
 				}
 
-				openMenuSessionId = sessionId;
-				openMenuPosition = {
+				sessionDialogState.openMenu(sessionId, {
 					x: event.clientX,
 					y: event.clientY,
-				};
+				});
 				openRoutingMenu = undefined;
-				renameSessionId = undefined;
-				deleteSessionId = undefined;
 				render();
 			});
 
@@ -1777,8 +1753,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     openRoutingMenu = openRoutingMenu === menu ? undefined : menu;
     if (openRoutingMenu) {
-      openMenuSessionId = undefined;
-      openMenuPosition = undefined;
+      sessionDialogState.closeMenu();
     }
     render();
   }
