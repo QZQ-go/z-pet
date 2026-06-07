@@ -24,13 +24,12 @@
 
 ## Active
 
-- [Pet Chat Reply Controller Decomposition Roadmap](./pet-chat-reply-controller-decomposition.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
-- [Windows 透明 Overlay Resize Editor Roadmap](./2026-06-05-windows-resize-editor-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Deferred / Post-MVP
 
+- [Windows 透明 Overlay Resize Editor Roadmap](./deferred/2026-06-05-windows-resize-editor-roadmap.md)（四角 overlay editor 的平台边界和已实现能力保留为历史路线；Windows MVP 默认体验转向 slider overlay，后续如需恢复四角拖拽或统一跨平台 resize 策略再重启）
 - [Chat Window External Pet Companion Roadmap](./deferred/chat-window-external-pet-companion.md)（外置主桌宠编队方向暂缓到 post-MVP；多显示器、焦点层级、用户拖动接管和卡扣 / 重新吸附会扩大 MVP 发布风险，当前先走 embedded stage 精简路线）
 - [AI API 格式扩展路线](./deferred/ai-api-format-expansion.md)（波次 0-4 与产品化清理已完成；波次 5 高级方言暂缓到 post-MVP，仅在出现明确用户需求时重启）
 - [Large Source File Parallel Decomposition Roadmap](./deferred/large-source-file-parallel-decomposition.md)（AI native command 与 CSS contract tests 两条拆分线已完成；chat database command 与 pet chat app 已恢复为独立 active 文档，本文只保留历史并行拆分范式）
@@ -39,6 +38,7 @@
 ## Done
 
 - [Pet Chat App Decomposition Roadmap](./done/2026-06-06-pet-chat-app-decomposition-roadmap.md)（当前 scope 已完成；`pet-chat-app.ts` 已收窄到 1500-2000 行目标区间，session / persistence / search / attachment / companion lifecycle / AI reply 周边 helper 已拆入共置模块，长期代码地图已回填）
+- [Pet Chat Reply Controller Decomposition Roadmap](./done/pet-chat-reply-controller-decomposition.md)
 - [Hatch Tasks Command Decomposition Roadmap](./done/2026-06-06-hatch-tasks-command-decomposition-roadmap.md)（Wave 0-6 已完成；native Hatch task command 已收窄为 facade，并拆出 snapshot、path safety、reference staging、executor、pipeline、markers、package、cleanup、diagnostics 与主题化测试模块，长期架构文档已回填）
 - [Chat Database Command Decomposition Roadmap](./done/chat-database-command-decomposition-roadmap.md)（Wave 0-6 已完成；聊天数据库 native command 已收窄为 command facade，schema / connection / sessions / messages / action events / attachments / sanitize / rows / tests 已拆入 `src-tauri/src/commands/chat_database/`，长期代码地图已回填）
 - [Chat Window Zero Rail Collapse Roadmap](./done/chat-window-zero-rail-collapse-roadmap.md)（Wave 0-4 已完成；聊天历史栏收起时零宽隐藏，窗口级 titlebar toolbar 承接展开 / 新建入口，CSS / DOM 契约与长期聊天窗口设计文档已回填）
