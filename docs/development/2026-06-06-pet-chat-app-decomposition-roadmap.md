@@ -51,6 +51,14 @@
 
 ### Wave 0：边界盘点与导出整理
 
+状态：已完成（2026-06-07）
+
+已完成：
+
+- 盘点 `mountPetChatApp` 中 session state、persistence queue、session search、attachment、AI reply 和 companion stage lifecycle 的闭包依赖。
+- 确认 `pet-chat-layout.ts`、`pet-chat-message-rendering.ts`、`pet-chat-composer-rendering.ts` 仍作为既有渲染 helper 保持外置。
+- 新增 `src/chat/pet-chat-session-state.ts`，导出聊天 session / message model、历史加载 / 搜索状态类型、顺序 id、hydrate、标题、预览、搜索文本和可见分支 helper。
+
 目标：
 
 - 记录当前 `pet-chat-app.ts` 中闭包状态、render 输入和事件绑定依赖。
@@ -64,6 +72,20 @@
 
 ### Wave 1：Session State 与 Persistence Queue
 
+状态：已完成第一轮实现（2026-06-07）
+
+已完成：
+
+- `src/chat/pet-chat-session-state.ts` 承接 session / message 类型、session hydrate / summary hydrate、session title / preview / search text、当前分支可见链路、顺序 id 与 message append 标记 helper。
+- `src/chat/pet-chat-persistence-controller.ts` 承接 `ConversationStore` 持久化队列、active session、session create / rename / delete、message append / content update、current message、fallback title、AI title 和 title generation failure persistence。
+- `src/chat/pet-chat-session-search.ts` 承接 session search query/open/status/request id/results 状态机、store message search、过期 request 丢弃、搜索结果过滤、预览和 summary 文案。
+- `mountPetChatApp` 继续保留 DOM 事件绑定、render 输入组织、hydrate on demand 接线、session 切换和会话管理对话框 glue code。
+
+保留到后续：
+
+- session hydrate / replace / active session 当前仍在 `mountPetChatApp` 内，因其与 attachment source resolve、render 和 active draft reset 强耦合；后续可在 Wave 2 attachment source 边界稳定后继续收口。
+- action event persistence 仍由 app 内 `persistActionEvent` 负责组装低敏事件，仅复用 persistence controller 的 queue 与 ensure-session helper；完整迁移留给 Wave 3 reply/runtime flow。
+
 优先拆出：
 
 - session id / message id / attachment id 顺序生成；
@@ -75,6 +97,7 @@
 
 - `src/chat/pet-chat-session-state.ts`
 - `src/chat/pet-chat-persistence-controller.ts`
+- `src/chat/pet-chat-session-search.ts`
 
 边界：
 

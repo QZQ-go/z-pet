@@ -34,7 +34,7 @@
 - `asset-store/`：appearance / slot binding 基础类型、asset registry、bundled asset catalog、installed asset store、app data asset store、Tauri app data driver、asset geometry、visual frame、image manager 和 geometry helper
 - `suite/`：`.zpet` package manifest / bundle / archive / import / export / open / save、suite asset resolver、动作编辑 canonical model 与默认套组导入适配
 - `shell/`：Tauri / browser 窗口 helper，包括主窗口、控制台窗口、聊天窗口和图库预览窗口的创建、聚焦、URL 与 fallback
-- `chat/`：聊天窗口 UI、聊天 bootstrap、history store、AI responder adapter、chat action event 和 runtime adapter
+- `chat/`：聊天窗口 UI、聊天 bootstrap、history store、session state / persistence / search controller、AI responder adapter、chat action event 和 runtime adapter
 - `gallery/`：图库预览窗口 UI、本机图库导入封装、图库 usage / membership 投影
 - `playground/`：浏览器隔离 playground shell、demo registry、demo model 和 design drafts app
 - `assets/`：Vite 静态图片资源目录，只放 WebP / SVG 等打包素材，不承接 TypeScript 领域代码
@@ -98,6 +98,19 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - 挂载控制台导航、storage 事件和 teardown 生命周期
 
 后续只有当新增控制台 section 或跨 section 状态让 `mountPetConsoleApp` 重新变成业务总账本时，才需要继续拆分。
+
+### `src/chat/pet-chat-app.ts`
+
+`src/chat/pet-chat-app.ts` 是聊天窗口的组合根。它保留 `mountPetChatApp` public surface、聊天 surface 装配顺序、顶层 render 输入组织、DOM 事件绑定、session 切换接线、hydrate on demand 接线、composer / message action 接线、AI reply 接线和 companion stage 接线；稳定的 session helper、持久化队列和 session search 状态已经下沉到 `src/chat/` 子模块。
+
+它可以继续保留以下职责：
+
+- 创建聊天窗口的顶层 controller、runtime status、attachment draft、companion stage 与 transient menu 状态
+- 调用 `renderPetChatLayout` 与 message / composer / session render helper 生成当前 markup
+- 把 DOM 输入事件、对话框事件、消息操作、composer submit、AI reply 和 companion stage lifecycle 串联起来
+- 协调 `ConversationStore` hydrate on demand 与 attachment source resolve，避免异步历史加载覆盖当前窗口内存态
+
+后续聊天改动应优先按职责落到已有模块：session / message model 与分支 helper 进入 `pet-chat-session-state.ts`，`ConversationStore` 写入进入 `pet-chat-persistence-controller.ts`，session search 状态与过滤进入 `pet-chat-session-search.ts`。只有装配顺序、DOM 事件绑定和跨模块 glue code 应继续留在 `pet-chat-app.ts`。
 
 ## 兼容入口
 
