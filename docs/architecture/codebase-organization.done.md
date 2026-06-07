@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-07
-> 更新触发：Hatch native task command 拆分为 command facade 与本地职责模块
+> 更新触发：Chat database 与 Hatch native task command 均已拆分为 command facade 与本地职责模块
 
 ## 目标
 
@@ -46,9 +46,22 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - `src-tauri/src/commands/suite_package.rs`
 - `src-tauri/src/commands/gallery_import.rs`
 - `src-tauri/src/commands/ai.rs`
+- `src-tauri/src/commands/chat_database.rs`
 - `src-tauri/src/commands/hatch_tasks.rs`：Hatch task Tauri command facade，保留 command 参数解析、opaque taskId dispatch、低敏诊断和 snapshot / package bytes 返回边界。
 - `src-tauri/src/commands/hatch_tasks/`：Hatch task 本地职责模块，承接 executor、pipeline、snapshot、task root / path safety、reference staging、markers、package open、cleanup、diagnostics 和主题化测试。
 - `src-tauri/src/platform/macos.rs`
+
+`src-tauri/src/commands/chat_database.rs` 是聊天 SQLite 持久化的 command facade：负责保留 `#[tauri::command]` 表面、解析 command payload、打开已迁移数据库连接、调用 repository / storage helper，并在失败时写入 native command diagnostics。实际数据库实现按局部职责拆入 `src-tauri/src/commands/chat_database/`：
+
+- `schema.rs`：schema version、DDL migration registry、migration runner 和 chat meta 读写
+- `connection.rs`：app data chat root、database path、SQLite open / initialize 和唯一 id helper
+- `sessions.rs`：session CRUD、active session、标题来源和 session 存在性校验
+- `messages.rs`：message append / update / current branch、message list / get、search、AI failure diagnostics 和 parent / cross-session validation
+- `action_events.rs`：pet action / emotion suggestion event append、list 和 get
+- `attachments.rs`：message attachment metadata repository、attachment file write / resolve / delete 和 app data path safety 接线
+- `sanitize.rs`：共享输入清洗、低敏 metadata 策略、pagination、timestamp、LIKE escaping、data URL / storage ref / path safety helper
+- `rows.rs`：SQLite row mapper 与 mapped rows 收集
+- `tests.rs`：聊天数据库 command / repository / storage 行为覆盖
 
 ## 保留的组合根
 

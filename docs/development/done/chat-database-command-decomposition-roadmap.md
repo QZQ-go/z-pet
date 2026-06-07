@@ -2,10 +2,22 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-06
-> 状态：active
+> 状态：done
 > 关联 issue：`docs/issue/2026-06-02-large-source-file-decomposition.md`
 > 长期事实源：`docs/development/done/chat-database-foundation.md`、`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/codebase-organization.done.md`
-> 目标代码：`src-tauri/src/commands/chat_database.rs`
+> 目标代码：`src-tauri/src/commands/chat_database.rs`、`src-tauri/src/commands/chat_database/`
+
+## 完成记录
+
+2026-06-07 已完成当前路线的保守结构拆分：
+
+- `chat_database.rs` 已收窄为 Tauri command facade、命令失败诊断 wrapper、renderer-facing command 输入 / 输出结构和子模块注册入口。
+- schema / migration / meta 已进入 `schema.rs`，database path / app data root / open connection / 初始化已进入 `connection.rs`。
+- session、message/search/diagnostics、action event、attachment DB 与 attachment file storage 分别进入 `sessions.rs`、`messages.rs`、`action_events.rs`、`attachments.rs`。
+- shared sanitizer / pagination / path safety / metadata 清洗进入 `sanitize.rs`，SQLite row mapper 进入 `rows.rs`。
+- 原内联测试已迁入 `tests.rs`，保留 `cargo test commands::chat_database` 覆盖。
+
+本路线未改变 Tauri command 名称、参数、返回 JSON shape、SQLite schema version、migration SQL、attachment storage ref、路径安全策略或数据库行为语义。
 
 ## 背景
 
