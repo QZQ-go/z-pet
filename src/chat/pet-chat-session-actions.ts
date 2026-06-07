@@ -6,8 +6,86 @@ import {
 
 export type PetChatBranchDirection = -1 | 1;
 
+export interface DeleteSessionResult {
+	deletedSession: PetChatSession;
+	wasActiveSession: boolean;
+	activeSessionId: string;
+	createdSession?: PetChatSession;
+}
+
 export function findSessionMessageIndex(session: PetChatSession, messageId: string | undefined): number {
 	return messageId ? session.messages.findIndex((message) => message.id === messageId) : -1;
+}
+
+export function appendNewSession(
+	sessions: PetChatSession[],
+	createSession: () => PetChatSession,
+): PetChatSession {
+	const session = createSession();
+	sessions.push(session);
+	return session;
+}
+
+export function renameSession(
+	session: PetChatSession,
+	title: string,
+	now = Date.now(),
+): boolean {
+	const trimmedTitle = title.trim();
+	if (!trimmedTitle) {
+		return false;
+	}
+
+	session.title = trimmedTitle;
+	session.titleSource = 'user-renamed';
+	session.titleGeneratedAt = undefined;
+	session.titleGenerationModelId = undefined;
+	session.titleGenerationErrorCode = undefined;
+	session.updatedAt = now;
+	return true;
+}
+
+export function deleteSessionAndResolveActive(
+	sessions: PetChatSession[],
+	input: {
+		deletedSessionId: string | undefined;
+		activeSessionId: string;
+		createSession: () => PetChatSession;
+	},
+): DeleteSessionResult | undefined {
+	const deletedSession = input.deletedSessionId
+		? sessions.find((session) => session.id === input.deletedSessionId)
+		: undefined;
+	if (!deletedSession) {
+		return undefined;
+	}
+
+	const wasActiveSession = deletedSession.id === input.activeSessionId;
+	sessions.splice(0, sessions.length, ...sessions.filter((session) => session.id !== deletedSession.id));
+
+	if (!wasActiveSession) {
+		return {
+			deletedSession,
+			wasActiveSession,
+			activeSessionId: input.activeSessionId,
+		};
+	}
+
+	if (sessions.length === 0) {
+		const createdSession = appendNewSession(sessions, input.createSession);
+		return {
+			deletedSession,
+			wasActiveSession,
+			activeSessionId: createdSession.id,
+			createdSession,
+		};
+	}
+
+	return {
+		deletedSession,
+		wasActiveSession,
+		activeSessionId: getSessionsByRecentUpdate(sessions)[0]?.id ?? sessions[0]?.id ?? '',
+	};
 }
 
 export function setSessionCurrentBranchFromMessage(
@@ -107,4 +185,8 @@ function getMessageSiblings(session: PetChatSession, message: PetChatMessage): P
 	return session.messages
 		.filter((candidate) => !candidate.parentId)
 		.sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
+}
+
+function getSessionsByRecentUpdate(sessions: readonly PetChatSession[]): PetChatSession[] {
+	return [...sessions].sort((left, right) => right.updatedAt - left.updatedAt);
 }

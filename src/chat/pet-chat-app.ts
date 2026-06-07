@@ -77,10 +77,13 @@ import {
 import { createPetChatPersistenceController } from './pet-chat-persistence-controller';
 import { createPetChatSessionSearchController } from './pet-chat-session-search';
 import {
+	appendNewSession,
+	deleteSessionAndResolveActive,
 	findSessionMessageIndex,
 	getEditableUserMessage,
 	prepareSessionRegenerateFromMessage,
 	prepareSessionRetryFromMessage,
+	renameSession,
 	switchSessionSiblingBranch,
 	type PetChatBranchDirection,
 } from './pet-chat-session-actions';
@@ -1534,54 +1537,41 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function saveRenamedSession(input: HTMLInputElement): void {
 		const session = getSessionById(renameSessionId);
-		const title = input.value.trim();
-		if (!session || !title) {
+		if (!session || !renameSession(session, input.value)) {
 			input.focus();
 			return;
 		}
 
-		session.title = title;
-		session.titleSource = 'user-renamed';
-		session.titleGeneratedAt = undefined;
-		session.titleGenerationModelId = undefined;
-		session.titleGenerationErrorCode = undefined;
-		session.updatedAt = Date.now();
 		closeConversationManagement();
 		persistence.persistSessionRenamed(session);
 		render();
 	}
 
 	function deletePendingSession(): void {
-		const session = getSessionById(deleteSessionId);
-		if (!session) {
+		const result = deleteSessionAndResolveActive(sessions, {
+			deletedSessionId: deleteSessionId,
+			activeSessionId,
+			createSession,
+		});
+		if (!result) {
 			closeConversationManagement();
 			render();
 			return;
 		}
 
-		const wasActiveSession = session.id === activeSessionId;
-		const remainingSessions = sessions.filter((candidate) => candidate.id !== session.id);
-		sessions.splice(0, sessions.length, ...remainingSessions);
-
-		if (wasActiveSession) {
-			if (sessions.length === 0) {
-				const nextSession = createSession();
-				sessions.push(nextSession);
-				activeSessionId = nextSession.id;
-				persistence.persistSessionCreated(nextSession);
-			} else {
-				activeSessionId = getOrderedSessions()[0]?.id ?? sessions[0]?.id ?? '';
-			}
+		activeSessionId = result.activeSessionId;
+		if (result.createdSession) {
+			persistence.persistSessionCreated(result.createdSession);
 		}
 
-		if (wasActiveSession) {
+		if (result.wasActiveSession) {
 			draftText = '';
       attachmentDrafts = [];
       attachmentDraftNotice = undefined;
       resetRuntimeStatus();
 		}
 		closeConversationManagement();
-		persistence.persistSessionDeleted(session.id, activeSessionId || undefined);
+		persistence.persistSessionDeleted(result.deletedSession.id, activeSessionId || undefined);
 		const activeSession = getSessionById(activeSessionId);
 		if (conversationStore && activeSession && !activeSession.isHydrated) {
 			historyLoadStatus = 'loading';
@@ -1690,8 +1680,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         return;
       }
 
-      const session = createSession();
-      sessions.push(session);
+      const session = appendNewSession(sessions, createSession);
       activeSessionId = session.id;
 			draftText = '';
       attachmentDrafts = [];

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { PetChatSession } from "./pet-chat-session-state";
 import {
+	appendNewSession,
+	deleteSessionAndResolveActive,
 	getEditableUserMessage,
 	prepareSessionRegenerateFromMessage,
 	prepareSessionRetryFromMessage,
+	renameSession,
 	setSessionCurrentBranchFromMessage,
 	switchSessionSiblingBranch,
 } from "./pet-chat-session-actions";
@@ -105,5 +108,77 @@ describe("pet-chat-session-actions", () => {
 		expect(getEditableUserMessage(session, "message-4")?.text).toBe("追问");
 		expect(getEditableUserMessage(session, "message-3")).toBeUndefined();
 		expect(getEditableUserMessage(session, "missing")).toBeUndefined();
+	});
+
+	it("renames a session and clears automatic title metadata", () => {
+		const session = {
+			...createBranchSession(),
+			title: "旧标题",
+			titleSource: "ai-generated" as const,
+			titleGeneratedAt: "2026-06-07T00:00:00.000Z",
+			titleGenerationModelId: "title-model",
+			titleGenerationErrorCode: "failed",
+		};
+
+		expect(renameSession(session, "  新标题  ", 40)).toBe(true);
+
+		expect(session).toMatchObject({
+			title: "新标题",
+			titleSource: "user-renamed",
+			updatedAt: 40,
+		});
+		expect(session.titleGeneratedAt).toBeUndefined();
+		expect(session.titleGenerationModelId).toBeUndefined();
+		expect(session.titleGenerationErrorCode).toBeUndefined();
+		expect(renameSession(session, "   ", 41)).toBe(false);
+	});
+
+	it("appends new sessions through the provided factory", () => {
+		const sessions: PetChatSession[] = [];
+		const session = appendNewSession(sessions, () => createBranchSession());
+
+		expect(sessions).toEqual([session]);
+	});
+
+	it("deletes sessions and resolves the next active session", () => {
+		const sessions: PetChatSession[] = [
+			{ ...createBranchSession(), id: "session-1", updatedAt: 1 },
+			{ ...createBranchSession(), id: "session-2", updatedAt: 3 },
+			{ ...createBranchSession(), id: "session-3", updatedAt: 2 },
+		];
+
+		expect(deleteSessionAndResolveActive(sessions, {
+			deletedSessionId: "session-1",
+			activeSessionId: "session-1",
+			createSession: () => ({ ...createBranchSession(), id: "session-new" }),
+		})).toMatchObject({
+			deletedSession: { id: "session-1" },
+			wasActiveSession: true,
+			activeSessionId: "session-2",
+		});
+		expect(sessions.map((session) => session.id)).toEqual(["session-2", "session-3"]);
+
+		expect(deleteSessionAndResolveActive(sessions, {
+			deletedSessionId: "session-3",
+			activeSessionId: "session-2",
+			createSession: () => ({ ...createBranchSession(), id: "session-new" }),
+		})).toMatchObject({
+			deletedSession: { id: "session-3" },
+			wasActiveSession: false,
+			activeSessionId: "session-2",
+		});
+		expect(sessions.map((session) => session.id)).toEqual(["session-2"]);
+
+		expect(deleteSessionAndResolveActive(sessions, {
+			deletedSessionId: "session-2",
+			activeSessionId: "session-2",
+			createSession: () => ({ ...createBranchSession(), id: "session-new" }),
+		})).toMatchObject({
+			deletedSession: { id: "session-2" },
+			wasActiveSession: true,
+			activeSessionId: "session-new",
+			createdSession: { id: "session-new" },
+		});
+		expect(sessions.map((session) => session.id)).toEqual(["session-new"]);
 	});
 });

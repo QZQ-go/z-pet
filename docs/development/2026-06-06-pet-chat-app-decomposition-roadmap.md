@@ -199,12 +199,13 @@
 已完成：
 
 - 新增 `src/chat/pet-chat-session-actions.ts`，承接消息级 session mutation helper：分支切换、从指定消息设 current branch、retry / regenerate 前置状态、可编辑用户消息查找。
-- 新增 `src/chat/pet-chat-session-actions.test.ts`，覆盖 sibling branch 切换、向子链末端追踪、retry / regenerate 约束和 editable user message 查找。
+- 扩展 `src/chat/pet-chat-session-actions.ts`，承接 session rename metadata reset、new session append、delete session 后 next active 解析和最后一段会话删除时的新会话创建。
+- 新增 `src/chat/pet-chat-session-actions.test.ts`，覆盖 sibling branch 切换、向子链末端追踪、retry / regenerate 约束、editable user message 查找、rename、new session append 和 delete active resolution。
 - `mountPetChatApp` 继续保留 session command 的 DOM 绑定、persistence 调用、render 调用和 reply 启动时机。
 
 保留到后续：
 
-- new / activate / rename / delete session 的 UI command orchestration 仍在 `mountPetChatApp` 内；这部分会同时重置 draft、关闭菜单、触发 hydrate-on-demand 和 persistence，建议作为 Wave 4 第二段继续拆。
+- activate session 的 UI command orchestration 仍在 `mountPetChatApp` 内；这部分会同时重置 draft、关闭菜单、关闭搜索弹层、触发 hydrate-on-demand 和 persistence，建议作为 Wave 4 后续继续拆。
 - rename / delete dialog transient state 仍在 app 内，后续可拆 `pet-chat-session-dialog-state.ts`。
 
 为什么单独成波：
