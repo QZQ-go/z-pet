@@ -92,10 +92,6 @@ import { createMessageAttachmentsFromDrafts } from './pet-chat-attachment-flow';
 import {
 	getErrorRuntimeStatus,
 	getIdleRuntimeStatus,
-	getEmotionRuntimeStatus,
-	getModelStartedRuntimeStatus,
-	getPetActionRuntimeStatus,
-	getStreamingRuntimeStatus,
 	getSubmittedThinkingRuntimeStatus,
 	shouldResetRuntimeStatusAfterReply,
 	type PetChatRouteCapability,
@@ -106,8 +102,13 @@ import {
 	appendAssistantMessage,
 } from './pet-chat-reply-message';
 import {
+	createProviderUnavailableFailedEvent,
+	handlePetChatReplyEvent,
+	type PetChatReplyControllerEffect,
+	type PetChatReplyControllerState,
+} from './pet-chat-reply-controller';
+import {
 	applyFirstUserMessageFallbackTitle,
-	canGenerateTitleForCompletedReply,
 	queueConversationTitleTask,
 } from './pet-chat-title-task';
 import {
@@ -1684,7 +1685,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return;
     }
 
-    let assistantMessage: PetChatMessage | undefined;
+    let replyState: PetChatReplyControllerState = {
+      isThinking: true,
+      runtimeStatus,
+    };
 
     try {
       const aiSettings = resolveCurrentAiSettings(aiSettingsStore);
@@ -1718,72 +1722,30 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         traceChatLifecycleEvent(event);
         routePresenceFeedback(event);
 
-        if (event.type === 'chat-started') {
-          runtimeStatus = getModelStartedRuntimeStatus();
+        const result = handlePetChatReplyEvent({
+          session,
+          state: replyState,
+          event,
+          createMessageId,
+          canGenerateTitle: Boolean(titleGenerator),
+          resetRuntimeStatus: () => getIdleRuntimeStatus({
+            hasResponder: Boolean(respond || createResponder),
+            routeCapability: getActiveRouteCapability(),
+          }),
+        });
+        replyState = result.state;
+        runtimeStatus = result.state.runtimeStatus;
+        thinkingSessionId = result.state.isThinking ? session.id : undefined;
+        applyReplyControllerEffects(session, result.effects);
+        if (result.shouldRender) {
           render();
-          continue;
         }
-
-        if (event.type === 'chat-text-delta') {
-          runtimeStatus = getStreamingRuntimeStatus();
-          const isFirstDelta = !assistantMessage;
-          assistantMessage ??= pushAssistantMessage(session, '');
-          assistantMessage.text += event.delta;
-          session.updatedAt = Date.now();
-          if (isFirstDelta) {
-            persistence.persistMessageAppended(session, assistantMessage);
-          } else {
-            persistence.persistMessageContent(session, assistantMessage);
-          }
-          render();
-          continue;
-        }
-
-        if (event.type === 'chat-failed') {
-          thinkingSessionId = undefined;
-          runtimeStatus = getErrorRuntimeStatus(event.error);
-          const errorMessage = pushAssistantErrorMessage(session, event);
-          persistence.persistMessageAppended(session, errorMessage);
-          render();
-          return;
-        }
-
-        if (event.type === 'pet-emotion-suggested') {
-          runtimeStatus = getEmotionRuntimeStatus(event.emotion);
-          persistEmotionSuggestionActionEvent(actionEventPersistence, { session, event, assistantMessage });
-          options.onPetEmotionSuggested?.(event);
-          render();
-          continue;
-        }
-
-        if (event.type === 'pet-action-suggested') {
-          runtimeStatus = getPetActionRuntimeStatus(event);
-          persistPetActionSuggestionActionEvent(actionEventPersistence, { session, event, assistantMessage });
-          void dispatchPetActionSuggestion(event);
-          render();
-          continue;
-        }
-
-        if (event.type === 'chat-completed') {
-          thinkingSessionId = undefined;
-          if (assistantMessage && canGenerateTitleForCompletedReply(session, assistantMessage, Boolean(titleGenerator))) {
-            runConversationTitleTask(session.id, assistantMessage.id);
-          }
-          if (shouldResetRuntimeStatusAfterReply(runtimeStatus)) {
-            resetRuntimeStatus();
-          }
-          render();
+        if (result.shouldStop) {
           return;
         }
       }
     } catch {
-      const failedEvent: AiChatEvent = {
-        type: 'chat-failed',
-        conversationId: session.id,
-        messageId: getCurrentMessageId(session),
-        error: 'provider-unavailable',
-        recoverable: true,
-      };
+      const failedEvent = createProviderUnavailableFailedEvent(session);
       traceChatLifecycleEvent(failedEvent);
       routePresenceFeedback(failedEvent);
       runtimeStatus = getErrorRuntimeStatus('provider-unavailable');
@@ -1796,6 +1758,53 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       resetRuntimeStatus();
     }
     render();
+  }
+
+  function applyReplyControllerEffects(
+    session: PetChatSession,
+    effects: readonly PetChatReplyControllerEffect[],
+  ): void {
+    for (const effect of effects) {
+      if (effect.type === 'append-message') {
+        persistence.persistMessageAppended(session, effect.message);
+        continue;
+      }
+
+      if (effect.type === 'update-message-content') {
+        persistence.persistMessageContent(session, effect.message);
+        continue;
+      }
+
+      if (effect.type === 'persist-emotion-suggestion') {
+        persistEmotionSuggestionActionEvent(actionEventPersistence, {
+          session,
+          event: effect.event,
+          assistantMessage: effect.assistantMessage,
+        });
+        continue;
+      }
+
+      if (effect.type === 'notify-emotion-suggestion') {
+        options.onPetEmotionSuggested?.(effect.event);
+        continue;
+      }
+
+      if (effect.type === 'persist-action-suggestion') {
+        persistPetActionSuggestionActionEvent(actionEventPersistence, {
+          session,
+          event: effect.event,
+          assistantMessage: effect.assistantMessage,
+        });
+        continue;
+      }
+
+      if (effect.type === 'dispatch-action-suggestion') {
+        void dispatchPetActionSuggestion(effect.event);
+        continue;
+      }
+
+      runConversationTitleTask(effect.sessionId, effect.assistantMessageId);
+    }
   }
 
   async function submitMessage(input: HTMLTextAreaElement): Promise<void> {

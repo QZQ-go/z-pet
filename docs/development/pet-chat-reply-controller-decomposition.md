@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-07
-> 状态：active / not started
+> 状态：active / wave 1 done
 > 关联文档：`docs/development/done/2026-06-06-pet-chat-app-decomposition-roadmap.md`
 > 长期事实源：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/architecture/codebase-organization.done.md`
 > 目标代码：`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-reply-controller.ts`、`src/chat/pet-chat-reply-controller.test.ts`
@@ -45,6 +45,8 @@
 
 ### Wave 0：边界确认
 
+状态：已完成（2026-06-07）。
+
 目标：
 
 - 重新盘点 `pet-chat-app.ts` 中 reply flow 的闭包依赖。
@@ -56,7 +58,15 @@
 - 不改生产行为。
 - 文档或实现计划明确哪些逻辑留在 app，哪些逻辑下沉到 controller。
 
+结果：
+
+- 已重新盘点 `queueSimulatedReply()`、`startReplyForSession()`、`queueAiReply()` 的闭包依赖。
+- 当前边界为：`pet-chat-app.ts` 继续保留 DOM / render / session glue、presence bridge、pet action runtime bridge、title task 实际持久化接线；`pet-chat-reply-controller.ts` 承接 AI stream event 的状态转移、assistant message mutation、失败消息收口和 side-effect request。
+- 保持 helper 模块继续保留：`pet-chat-reply-message.ts`、`pet-chat-runtime-status.ts`、`pet-chat-lifecycle-events.ts`、`pet-chat-title-task.ts`、`pet-chat-action-event-persistence.ts`、`pet-chat-ai-message-projection.ts`。
+
 ### Wave 1：Streaming Event Reducer
+
+状态：已完成（2026-06-07）。
 
 目标：
 
@@ -80,6 +90,18 @@
 
 ```text
 npx vitest run src/chat/pet-chat-reply-controller.test.ts src/chat/pet-chat-reply-message.test.ts src/chat/pet-chat-runtime-status.test.ts
+```
+
+结果：
+
+- 新增 `src/chat/pet-chat-reply-controller.ts` 与 `src/chat/pet-chat-reply-controller.test.ts`。
+- `handlePetChatReplyEvent()` 覆盖 `chat-started`、`chat-text-delta`、`chat-failed`、`pet-emotion-suggested`、`pet-action-suggested` 和 `chat-completed`。
+- controller 只返回 persistence、callback、action dispatch 和 title task 等 side-effect request，不直接访问 DOM。
+- 验证已通过：
+
+```text
+npx vitest run src/chat/pet-chat-reply-controller.test.ts src/chat/pet-chat-reply-message.test.ts src/chat/pet-chat-runtime-status.test.ts
+npx vitest run src/chat/pet-chat-app.test.ts
 ```
 
 ### Wave 2：Reply Controller Orchestration
