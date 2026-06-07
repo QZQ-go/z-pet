@@ -24,6 +24,7 @@
 
 ## Active
 
+- [Lab UI Hardening and Visual Direction Roadmap](./2026-06-07-lab-ui-hardening-visual-direction-roadmap.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
