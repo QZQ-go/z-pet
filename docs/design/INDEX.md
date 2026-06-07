@@ -9,6 +9,7 @@
 如果你是从产品叫法进入文档，可以先按下面这组对应关系找：
 
 - 共享 UI token / shell / primitive / playground 审阅入口：对应 `ui-governance.md`
+- 长期设置 / authoring / 工具窗口的现代桌面工具气质：对应 `modern-desktop-tool-ui-design.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
 - 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
 - Hatch 生成入口 / 安装前审阅：对应 `hatch-generation-ui-design.md`
@@ -63,6 +64,17 @@
 - 约束长期设置表面如何复用共享 shell / primitive，以及页面 CSS 应保留哪些领域语义
 - 固定 `?view=playground&demo=ui-governance` 作为共享 UI 人工审阅入口
 - 明确控制台、聊天窗口、主桌宠、右键菜单和缩放 toolbar 的迁移边界
+
+### [modern-desktop-tool-ui-design.md](./modern-desktop-tool-ui-design.md)
+
+长期设置、authoring 和工具型桌面窗口的现代桌面工具视觉补充规范。
+
+主要内容：
+
+- 把 `getdesign.md` 中 Apple、Linear、Raycast、Vercel、Cal 等样本的可借鉴视觉规律转译成 `z-pet` 自己的 UI 判断标准
+- 约束工具窗口应优先呈现可操作工作区，而不是营销式 hero 或 provider 调试台
+- 定义短标题、摘要、状态 chip、toolbar、inspector / canvas / summary 分区、empty / loading / error 和窄窗口 fallback 的规则
+- 明确 getdesign 样本只能作为视觉参考输入，不能替代 `z-pet` 的产品信息架构和具体 surface 文档
 
 ### [desktop-pet-ui-design.md](./desktop-pet-ui-design.md)
 
@@ -138,9 +150,10 @@ AI 桌宠聊天窗口的 UI 设计规范。
 如果你涉及 Hatch 生成入口或安装前 review，建议先读：
 
 1. `hatch-generation-ui-design.md`：先确认生成输入、任务状态和 review 的界面边界
-2. `control-console-ui-design.md`：再确认它作为控制台功能区应遵守的整体信息组织
-3. `../product/Hatch一键生成桌宠产品说明.md`：确认用户目标和产品范围
-4. `../architecture/assets/zpet-hatch-authoring-pipeline.done.md`：如果涉及 task runner、snapshot 或 native 边界，再进入架构文档
+2. `modern-desktop-tool-ui-design.md`：确认它作为 authoring 工具窗口应遵守的现代桌面工具结构、密度和状态表达
+3. `control-console-ui-design.md`：再确认它作为控制台功能区应遵守的整体信息组织
+4. `../product/Hatch一键生成桌宠产品说明.md`：确认用户目标和产品范围
+5. `../architecture/assets/zpet-hatch-authoring-pipeline.done.md`：如果涉及 task runner、snapshot 或 native 边界，再进入架构文档
 
 如果你涉及聊天窗口 UI，建议先读：
 

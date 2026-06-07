@@ -141,8 +141,9 @@ docs/development/ui-governance-screenshots/
 
 1. `docs/design/DESIGN.md`：整体视觉方向是否仍保持 Apple-inspired、低噪音、单一蓝色强调。
 2. 本文：该改动是否应该使用共享 token、app shell、primitive 或 adapter。
-3. 具体 surface 文档：控制台、聊天窗口、右键菜单、桌宠卡片或缩放 toolbar 是否有独立边界。
-4. `src/styles.test.ts`：是否需要补充导入顺序、共享 primitive、防回流或 playground 可读性契约。
-5. `?view=playground&demo=ui-governance`：是否需要新增静态样本供人工审阅。
+3. `docs/design/modern-desktop-tool-ui-design.md`：长期设置、authoring 或工具型窗口是否仍符合现代桌面工具的结构、密度、状态表达和窄窗口 fallback。
+4. 具体 surface 文档：控制台、聊天窗口、右键菜单、桌宠卡片或缩放 toolbar 是否有独立边界。
+5. `src/styles.test.ts`：是否需要补充导入顺序、共享 primitive、防回流或 playground 可读性契约。
+6. `?view=playground&demo=ui-governance`：是否需要新增静态样本供人工审阅。
 
 如果一条规则已经稳定为长期视觉 / 交互事实，应更新 `docs/design/`；如果只是迁移路径、波次记录或临时验收清单，应留在 `docs/development/`。

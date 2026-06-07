@@ -1,0 +1,231 @@
+# UI Modernization and Lab Blueprint Roadmap
+
+> 类型：development task plan
+> 创建日期：2026-06-07
+> 状态：active
+> 相关长期文档：`docs/design/DESIGN.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/hatch-generation-ui-design.md`
+
+## 背景
+
+当前仓库已经完成一轮 UI governance：共享 token、app shell、primitive、adapter、playground 审阅入口和人工截图 baseline 已经落地，长期规则也沉淀在 `docs/design/ui-governance.md`。
+
+但开发过程中仍暴露出两个问题：
+
+- 现有治理主要解决“不要漂移得太远”，还没有充分解决“现代桌面工具应该长什么样”。
+- `lab` 当前仍按“仅消费 token，暂不强制接入 shell”的边界处理；桌宠实验室正在从开发诊断入口转向真实用户 authoring 窗口，因此继续让 Agent 直接在真实页面里设计和调样式，容易造成布局偏移、密度不稳、极小窗口错位和视觉风格反复。
+
+这条路线的核心判断是：不要马上引入大型第三方 UI 框架，也不要让 Agent 直接重画业务页面；应先补齐“视觉方向 -> 静态蓝图 -> 真实窗口实现 -> 视觉验收”的中间层。
+
+## 目标
+
+- 为长期设置 / authoring 工具窗口收口更明确的现代桌面工具气质，避免只停留在抽象的 Apple-inspired 参考。
+- 把桌宠实验室从“开发诊断表面”提升为受治理的用户 authoring surface。
+- 新增 Lab Blueprint playground，用静态、可审阅、无业务副作用的蓝图先固定实验室窗口结构和状态。
+- 让真实 Lab UI 只组合共享 shell / primitive 与蓝图中的领域布局，不继续自由定义基础按钮、表单、panel 外壳和卡片语言。
+- 为标准、紧凑、极小桌面窗口建立明确的布局合同和验收方式。
+- 在实现稳定后回填 `docs/design/`，让后续 Agent 不再依靠个人审美猜测。
+
+## 非目标
+
+- 不在本路线第一阶段引入 React、Vue、MUI、Ant Design、Bootstrap 或其他大型 UI 框架。
+- 不一次性重画控制台、聊天窗口、图库详情、主桌宠、右键菜单或缩放 toolbar。
+- 不把 playground 当成用户产品入口；它只服务设计审阅和实现约束。
+- 不把桌面窗口窄宽 fallback 扩展成移动端适配承诺。
+- 不改变 Hatch task runner、native command、`.zpet` package、AI Gateway、provider 凭据或套组导入行为。
+- 不在 Lab 表面中扩展完整动作编辑器；生成后的素材微调仍回到既有动作编辑表面。
+
+## 设计方向
+
+当前 `DESIGN.md` 的 Apple-inspired 方向仍可作为低噪音、克制、单一蓝色强调和浅色表面的基础。`docs/design/modern-desktop-tool-ui-design.md` 已进一步把 `getdesign.md` 中 Apple、Linear、Raycast、Vercel、Cal 等样本的可借鉴规律转译成项目内的现代桌面工具规范。
+
+对控制台、聊天、Lab 这类桌面工具窗口，应遵守这些“modern desktop tool”参考原则：
+
+- 更接近 Linear、Raycast、Arc Settings 这类紧凑工具气质，而不是营销页、产品发布页或大 hero 页面。
+- 使用清晰的窗口级工具栏、当前对象摘要、状态 chip、列表 / inspector / canvas 分区，而不是大段解释文字和层层卡片。
+- 保持浅色、低噪音和少量蓝色强调，但用更稳定的密度、间距、分组和状态锚点提升现代感。
+- 卡片只用于任务、review、重复项或需要明确边界的工具，不把页面 section 都做成浮动卡片。
+- 在 authoring 表面中，预览 / canvas 区应成为视觉重心，表单和状态区服务当前任务，而不是所有内容平均铺开。
+
+这些原则如果稳定，应在后续波次同步提升到 `docs/design/DESIGN.md` 或新增更具体的桌面工具 surface 设计文档中。
+
+## Lab 产品表面定位
+
+桌宠实验室应被视为用户 authoring 工作面，而不是开发诊断页。
+
+它至少承接：
+
+- 人设图输入：名字、描述、画风、参考图和创建任务入口。
+- 槽位素材生成：当前任务摘要、阶段进度、slot 覆盖、继续生成、取消、重试和清理。
+- 安装前审阅：`.zpet` 包摘要、素材数量、覆盖情况、预览和确认安装。
+- 配置：provider 凭据状态、保存 / 清除动作和本机生成环境摘要。
+
+它不承接：
+
+- provider 调试控制台。
+- prompt / payload / run folder / 原始日志主层展示。
+- 完整动作编辑能力。
+- 云端市场发布流程。
+
+## 代码落点
+
+建议新增或调整：
+
+- `src/playground/pet-playground-lab-blueprint-demo.ts`：Lab 静态蓝图 demo。
+- `src/styles/playground-lab-blueprint.css`：只服务蓝图审阅的布局样式。
+- `src/playground/pet-playground-registry.ts`：注册 `lab-blueprint` demo。
+- `src/playground/pet-playground-lab-blueprint-demo.test.ts`：覆盖蓝图 DOM、状态样本和入口注册。
+- `src/styles/lab.css`：后续迁移为只保留 Lab 领域布局和特殊状态。
+- `src/lab/app.ts`：真实业务 markup 按蓝图和 shared primitive 收敛。
+- `src/styles.test.ts`：补充 Lab 不再重新定义 shared primitive 的防回流检查。
+
+如果后续引入浏览器截图自动化，建议优先新增独立脚本或测试入口，不把它混进第一波蓝图搭建。
+
+## 布局合同
+
+Lab 至少应固定三档桌面窗口验收尺寸：
+
+- 标准：`1100x760`，用于主要设计审阅。
+- 紧凑：`820x620`，用于常见缩小窗口。
+- 极小：`560x420`，用于错位、溢出和最小可读性防回归。
+
+预期行为：
+
+- 标准尺寸下可以使用侧栏 + 主工作区，主工作区中表单 / 预览 / 状态按任务阶段分区。
+- 紧凑尺寸下减少横向分栏，优先保证当前任务摘要、主操作和滚动区域可用。
+- 极小尺寸下明确进入单列 fallback，避免按钮、标题、状态 chip 和输入框互相挤压；主要操作可集中到顶部或底部 action row。
+- 所有尺寸下窗口级 titlebar 安全区、滚动容器、sticky action、表单字段、长中文文案和 slot 名称都不能互相遮挡。
+
+## 波次计划
+
+### Wave 0：视觉方向审计与 Lab 转正判断
+
+目标：
+
+- 确认 Lab 不再只是开发诊断表面，而是进入用户 authoring surface。
+- 对当前 Lab、控制台、聊天窗口和 UI governance playground 做一次现代感与结构问题审计。
+
+建议动作：
+
+- 对比当前 `wave5-lab-desktop.png` 与真实 `?view=lab` 页面，记录主要问题：信息层级、密度、卡片使用、按钮层级、窄窗口行为。
+- 明确 Lab 应接入 shared shell / primitive 的范围。
+- 核对 `docs/design/modern-desktop-tool-ui-design.md`，记录 Lab 具体采用和放弃的模式。
+- 暂不改真实业务 UI。
+
+验收：
+
+- 本文中的 Lab 定位和治理策略得到确认。
+- 后续实现者能明确知道 Lab 已不再按“仅消费 token”处理。
+
+### Wave 1：Lab Blueprint Playground
+
+目标：
+
+- 先做可审阅的静态蓝图，不直接改真实 Lab 业务页面。
+
+建议动作：
+
+- 新增 `?view=playground&demo=lab-blueprint`。
+- 静态展示四类页面 / 状态：人设图输入、槽位素材任务中、安装前审阅、配置页。
+- 覆盖空状态、运行中、失败、needs-review 和安装成功后下一步入口。
+- 使用真实 `.pet-ui-*` primitive class，蓝图样式只负责 Lab 领域布局。
+- 在 demo 中标注或结构化呈现标准、紧凑、极小尺寸的布局假设。
+
+验收：
+
+- `npm test` 通过。
+- `npm run build` 通过。
+- 蓝图入口可打开并用于人工审阅。
+- 蓝图样本不依赖真实 task runner、credential store 或本机文件。
+
+### Wave 2：真实 Lab 接入 Blueprint 与 Shared Primitive
+
+目标：
+
+- 让 `src/lab/app.ts` 和 `src/styles/lab.css` 按蓝图收敛。
+
+建议动作：
+
+- 真实 Lab markup 开始挂载共享 `.pet-ui-*` primitive class。
+- 删除或收窄 Lab 中重新定义按钮、输入框、基础 panel、empty state 的样式。
+- 保留 Lab 专属布局：任务摘要、slot coverage、persona preview、stage progress、review summary、credential section。
+- 为页面切换、任务状态更新、凭据保存 / 清除、package review 保持现有测试语义。
+
+验收：
+
+- `npx vitest run src/lab/app.test.ts src/styles.test.ts` 通过。
+- `npm test` 通过。
+- `npm run build` 通过。
+- 真实 Lab 与 blueprint 在结构、密度和状态层级上保持一致。
+
+### Wave 3：窄窗口与视觉基线
+
+目标：
+
+- 把“极小化错位”从人工感觉变成可重复检查的合同。
+
+建议动作：
+
+- 对 Lab blueprint 和真实 Lab 分别保留标准、紧凑、极小尺寸截图。
+- 如果人工 baseline 稳定，再评估是否引入 Playwright 截图自动化或现有浏览器验证脚本。
+- 对长中文文案、长 slot 名称、按钮组换行、滚动容器、titlebar 安全区做专项检查。
+
+验收：
+
+- `docs/development/ui-governance-screenshots/` 或后续专门目录中有 Lab 三档尺寸 baseline。
+- 截图记录包含尺寸、DPR、入口 URL 和生成日期。
+- 极小尺寸下无明显遮挡、错位、按钮溢出或主操作不可达。
+
+### Wave 4：长期设计文档回填
+
+目标：
+
+- 把稳定结论提升为长期设计规则。
+
+建议动作：
+
+- 更新 `docs/design/ui-governance.md`：Lab 从“仅开发诊断 / 只消费 token”的例外中移出，说明其作为 authoring surface 的共享 UI 边界。
+- 更新 `docs/design/hatch-generation-ui-design.md`：补充 Lab blueprint、现代桌面工具气质、三档窗口 fallback 和安装前 review 布局规则。
+- 更新 `docs/design/modern-desktop-tool-ui-design.md`：补充 Lab Blueprint 落地后的稳定模式和反模式。
+- 必要时更新 `docs/design/DESIGN.md`：补充设置 / authoring 工具窗口与营销式 Apple hero 的区别。
+- 完成后将本文移入 `docs/development/done/`，并更新 `docs/development/README.md`。
+
+验收：
+
+- 长期文档与实现事实一致。
+- 后续 Agent 在修改 Lab UI 前能通过 `docs/AGENT_NAV.md`、`docs/design/INDEX.md` 或 development done 文档找到蓝图和约束。
+
+## 验证命令
+
+常规验证：
+
+```bash
+npm test
+npm run build
+```
+
+Lab 与样式治理相关切片：
+
+```bash
+npx vitest run src/lab/app.test.ts src/styles.test.ts
+```
+
+新增 blueprint 后：
+
+```bash
+npx vitest run src/playground/pet-playground-registry.test.ts src/playground/pet-playground-lab-blueprint-demo.test.ts
+```
+
+## 风险与注意事项
+
+- 如果只新增蓝图但真实 Lab 不受约束，治理仍会停留在人工参考层。
+- 如果直接改真实 Lab 而不先做蓝图，后续仍会在审美和业务状态之间反复拉扯。
+- 如果 Lab 接入 shared shell 时忽略 titlebar 安全区和滚动区域，Tauri 窗口里可能出现浏览器预览看不出的错位。
+- 如果过度追求现代感，可能把 Hatch 表面做成营销页或 provider 调试台，违背 `hatch-generation-ui-design.md` 的 authoring 工作面定位。
+- 如果新视觉方向稳定，应及时回填 `docs/design/`；不要让 development 文档长期成为唯一事实源。
+
+## 当前决策
+
+- 第一阶段不引入大型第三方 UI 框架。
+- Lab 需要从“只消费 token 的开发诊断页”转为受共享 UI 治理约束的 authoring surface。
+- 先做静态 Lab Blueprint，再迁移真实 Lab。
+- 现代感优先从结构、密度、状态层级、预览重心和窗口 fallback 入手，而不是先大改配色。
