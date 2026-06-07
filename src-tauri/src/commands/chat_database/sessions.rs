@@ -2,7 +2,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 
 use super::{
     connection::create_unique_chat_id,
-    list_chat_messages_for_session,
+    messages::list_chat_messages_for_session,
     rows::{collect_rows, read_chat_session_summary},
     sanitize::{
         current_timestamp, infer_chat_session_title_source, normalize_limit, normalize_offset,
