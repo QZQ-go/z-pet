@@ -107,7 +107,18 @@
 
 ### Wave 2：Companion Stage Lifecycle
 
-状态：建议下一轮优先
+状态：已完成第一段实现（2026-06-07）
+
+已完成：
+
+- 新增 `src/chat/pet-chat-companion-stage-lifecycle.ts`，承接 companion stage mount / remount lifecycle、mount key、preserved host 查找、in-flight mount 去重、runtime bridge 创建、handoff request listener 和 presence command listener。
+- 新增 `src/chat/pet-chat-companion-stage-lifecycle.test.ts`，覆盖 mounted host preserve、handoff request ready emit 和 system presence command folded callback。
+- `mountPetChatApp` 继续保留 folded DOM 同步、companion context menu、touch hit testing 和页面级 render glue。
+
+保留到后续：
+
+- companion right-click menu dispatch 和 touch feedback bridge 仍在 `mountPetChatApp` 内；这部分同时依赖当前 session/message id、visibility reason controller 和 DOM hit testing，后续可在 session actions 或 companion menu controller 稳定后继续收口。
+- `syncCompanionPresenceFoldedState()` 仍由 app 管理，因为它同时更新 layout shell、history panel、rail stage panel、header identity 和 menu 清理。
 
 为什么先做：
 

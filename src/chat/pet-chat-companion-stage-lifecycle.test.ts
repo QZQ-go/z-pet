@@ -1,0 +1,168 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it, vi } from "vitest";
+import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
+import { loadPetPreferences } from "../state/pet-preferences";
+import { PET_CHAT_COMPANION_STAGE_READY_EVENT } from "../shell/pet-chat-handoff";
+import { createAiChatTraceStore } from "./pet-chat-observability";
+import { createPetChatCompanionStageLifecycleController } from "./pet-chat-companion-stage-lifecycle";
+
+function createTestAppearance() {
+	return createDefaultPetAppearanceConfig({
+		idle: "/pet-idle.webp",
+		working: "/pet-working.webp",
+		"rest-phone": "/pet-rest-phone.webp",
+		"rest-tiptoe": "/pet-rest-tiptoe.webp",
+		"rest-popsicle": "/pet-rest-popsicle.webp",
+		"rest-looking": "/pet-rest-looking.webp",
+		"feedback-head-pat": "/pet-feedback-head-pat.webp",
+		"feedback-shy": "/pet-feedback-shy.webp",
+		"feedback-phone-call": "/pet-feedback-phone-call.webp",
+		"feedback-thinking": "/pet-feedback-thinking.webp",
+		expression: "/pet-expression.webp",
+		"expression-singing": "/pet-expression-singing.webp",
+		"expression-crying": "/pet-expression-crying.webp",
+		"expression-angry": "/pet-expression-angry.webp",
+		"expression-happy": "/pet-expression-happy.webp",
+		"expression-sleepy": "/pet-expression-sleepy.webp",
+		"expression-smug": "/pet-expression-smug.webp",
+		"expression-confused": "/pet-expression-confused.webp",
+	});
+}
+
+function createRoot(): HTMLElement {
+	const root = document.createElement("div");
+	root.innerHTML = `
+		<aside data-chat-companion-stage>
+			<div data-chat-companion-stage-runtime></div>
+		</aside>
+	`;
+	return root;
+}
+
+function createSnapshot(handoffId = "handoff-1") {
+	return {
+		handoffId,
+		appearance: createTestAppearance(),
+		preferences: loadPetPreferences({ getItem: vi.fn(() => null) }),
+		petScale: 0.8,
+	};
+}
+
+describe("pet-chat-companion-stage-lifecycle", () => {
+	it("mounts the companion stage and preserves the host for the same mount key", async () => {
+		const root = createRoot();
+		const emit = vi.fn(async () => undefined);
+		const controller = createPetChatCompanionStageLifecycleController({
+			root,
+			traceStore: createAiChatTraceStore(),
+			emit,
+			getIsPresenceFolded: () => false,
+			onPresenceFoldedChange: vi.fn(),
+		});
+		const snapshot = createSnapshot();
+		const mountKey = controller.getMountKey(snapshot);
+
+		await controller.sync(snapshot, mountKey);
+
+		const host = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+		expect(host?.dataset.companionStageStatus).toBe("ready");
+		expect(host?.querySelector(".pet-stage--embedded")).not.toBeNull();
+		expect(controller.getRuntimeBridge()).not.toBeNull();
+		expect(controller.getPreservedHost(snapshot, mountKey)).toBe(host);
+		expect(emit).toHaveBeenCalledWith(PET_CHAT_COMPANION_STAGE_READY_EVENT, {
+			handoffId: "handoff-1",
+			sourceWindow: "pet-chat",
+			targetWindow: "main",
+			stage: "companion",
+			supports: ["idle", "thinking", "emotion", "action", "error"],
+		});
+
+		await controller.sync(snapshot, mountKey);
+
+		expect(root.querySelector("[data-chat-companion-stage]")).toBe(host);
+	});
+
+	it("emits ready for later handoff requests after the stage has mounted", async () => {
+		const root = createRoot();
+		const emit = vi.fn(async () => undefined);
+		let requestHandler: ((event: { payload: unknown }) => void) | undefined;
+		const listen = vi.fn(async (_eventName: string, handler: (event: { payload: unknown }) => void) => {
+			requestHandler = handler;
+			return vi.fn();
+		});
+		const controller = createPetChatCompanionStageLifecycleController({
+			root,
+			traceStore: createAiChatTraceStore(),
+			emit,
+			stageRequestListen: listen,
+			getIsPresenceFolded: () => false,
+			onPresenceFoldedChange: vi.fn(),
+		});
+		const snapshot = createSnapshot();
+
+		controller.ensureStageRequestListener(snapshot);
+		await controller.sync(snapshot, controller.getMountKey(snapshot));
+		emit.mockClear();
+
+		requestHandler?.({
+			payload: {
+				handoffId: "handoff-2",
+				sourceWindow: "main",
+				targetWindow: "pet-chat",
+				createdAt: "2026-06-02T00:00:00.000Z",
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(emit).toHaveBeenCalledWith(PET_CHAT_COMPANION_STAGE_READY_EVENT, {
+				handoffId: "handoff-2",
+				sourceWindow: "pet-chat",
+				targetWindow: "main",
+				stage: "companion",
+				supports: ["idle", "thinking", "emotion", "action", "error"],
+			});
+		});
+	});
+
+	it("routes system presence commands to the folded state callback", async () => {
+		const root = createRoot();
+		const onPresenceFoldedChange = vi.fn();
+		let isFolded = false;
+		let commandHandler: ((event: { payload: unknown }) => void) | undefined;
+		const listen = vi.fn(async (_eventName: string, handler: (event: { payload: unknown }) => void) => {
+			commandHandler = handler;
+			return vi.fn();
+		});
+		const controller = createPetChatCompanionStageLifecycleController({
+			root,
+			traceStore: createAiChatTraceStore(),
+			presenceCommandListen: listen,
+			getIsPresenceFolded: () => isFolded,
+			onPresenceFoldedChange,
+		});
+		const snapshot = createSnapshot();
+
+		controller.ensurePresenceCommandListener(snapshot);
+		commandHandler?.({
+			payload: {
+				command: "hide",
+				targetPresence: "chatDocked",
+				source: "system-presence",
+			},
+		});
+
+		expect(onPresenceFoldedChange).toHaveBeenCalledWith(true);
+
+		isFolded = true;
+		commandHandler?.({
+			payload: {
+				command: "hide",
+				targetPresence: "chatDocked",
+				source: "system-presence",
+			},
+		});
+
+		expect(onPresenceFoldedChange).toHaveBeenCalledTimes(1);
+	});
+});

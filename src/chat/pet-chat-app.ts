@@ -25,25 +25,14 @@ import {
   type AiChatTraceStore,
   type AppendAiChatTraceInput,
 } from './pet-chat-observability';
+import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
 import {
-	mountPetChatCompanionStage,
-	type PetChatCompanionStageController,
-	type PetChatCompanionStageSnapshot,
-} from './pet-chat-companion-stage';
-import {
-	createPetChatCompanionRuntimeBridge,
-	type PetChatCompanionRuntimeBridge,
-} from './pet-chat-companion-stage-runtime-bridge';
-import {
-	isPetChatCompanionStageRequestPayload,
-	PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT,
-	type PetChatHandoffEmit,
-	type PetChatHandoffListen,
+	createPetChatCompanionStageLifecycleController,
+} from './pet-chat-companion-stage-lifecycle';
+import type {
+	PetChatHandoffEmit,
+	PetChatHandoffListen,
 } from '../shell/pet-chat-handoff';
-import {
-	isPetPresenceCommandPayload,
-	PET_PRESENCE_COMMAND_EVENT,
-} from '../shell/pet-presence-command';
 import { getPetContextMenuGroups, type PetContextMenuActionId } from '../pet-app/pet-context-menu-actions';
 import { closePetChatWindow } from '../shell/pet-chat-window';
 import { openPetConsoleWindow } from '../shell/pet-console-window';
@@ -87,7 +76,6 @@ import {
 } from './pet-chat-session-state';
 import { createPetChatPersistenceController } from './pet-chat-persistence-controller';
 import { createPetChatSessionSearchController } from './pet-chat-session-search';
-import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
 export type PetChatRouteCapability = 'pet-actions' | 'text-only';
 type PetChatRoutingMenuKind = 'model';
@@ -504,18 +492,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let isSavingAttachments = false;
 	let editingMessageId: string | undefined;
 	let isSidebarCollapsed = false;
-	let companionStageController: PetChatCompanionStageController | null = null;
-	let companionRuntimeBridge: PetChatCompanionRuntimeBridge | null = null;
-	let companionStageMountKey = '';
-	let companionStageHost: HTMLElement | null = null;
-	let companionStageMountPromise: Promise<void> | null = null;
-	let companionStageMountInFlightPromise: Promise<PetChatCompanionStageController | null> | null = null;
-	let companionStageMountInFlightKey = '';
-	let companionStageMountInFlightHost: HTMLElement | null = null;
-	let companionStageRequestUnlisten: UnlistenFn | null = null;
-	let companionStageRequestListenPromise: Promise<void> | null = null;
-	let presenceCommandUnlisten: UnlistenFn | null = null;
-	let presenceCommandListenPromise: Promise<void> | null = null;
 	let isCompanionPresenceFolded = false;
 	let openCompanionMenuPosition: PetChatContextMenuPosition | undefined;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
@@ -547,6 +523,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	const sessionSearch = createPetChatSessionSearchController({
 		conversationStore,
 		onResultsChanged: render,
+	});
+	const companionStageLifecycle = createPetChatCompanionStageLifecycleController({
+		root,
+		traceStore,
+		emit: options.companionStageEmit,
+		stageRequestListen: options.companionStageRequestListen,
+		presenceCommandListen: options.presenceCommandListen,
+		getIsPresenceFolded: () => isCompanionPresenceFolded,
+		onPresenceFoldedChange(nextFolded) {
+			isCompanionPresenceFolded = nextFolded;
+			syncCompanionPresenceFoldedState();
+		},
 	});
 
   function maybeApplyFirstUserMessageFallbackTitle(session: PetChatSession, message: PetChatMessage): void {
@@ -868,8 +856,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
 	async function dispatchPresenceFeedback(signal: AiChatPresenceFeedbackSignal): Promise<void> {
-		await waitForCompanionStageMount();
-		const result = await companionRuntimeBridge?.dispatchPresenceFeedback(signal);
+		await companionStageLifecycle.waitForMount();
+		const result = await companionStageLifecycle.getRuntimeBridge()?.dispatchPresenceFeedback(signal);
 		if (result === 'handled') {
 			return;
 		}
@@ -878,8 +866,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	async function dispatchPetActionSuggestion(event: AiPetActionSuggestedEvent): Promise<void> {
-		await waitForCompanionStageMount();
-		const result = await companionRuntimeBridge?.dispatchActionSuggested(event);
+		await companionStageLifecycle.waitForMount();
+		const result = await companionStageLifecycle.getRuntimeBridge()?.dispatchActionSuggested(event);
 		if (result === 'handled') {
 			return;
 		}
@@ -1193,13 +1181,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				: `${visibleSessions.length} / ${orderedSessions.length} 段对话`;
 		const searchSummary = sessionSearch.getSummary();
 		const companionStageSnapshot = options.companionStageSnapshot;
-		const companionStageMountKeyNext = companionStageSnapshot
-			? companionStageSnapshot.handoffId ?? 'static-companion-stage'
-			: '';
+		const companionStageMountKeyNext = companionStageLifecycle.getMountKey(companionStageSnapshot);
 		const preservedCompanionStageHost =
-			companionStageSnapshot && companionStageHost && companionStageMountKey === companionStageMountKeyNext
-				? companionStageHost
-				: null;
+			companionStageLifecycle.getPreservedHost(companionStageSnapshot, companionStageMountKeyNext);
 
 			root.innerHTML = renderPetChatLayout({
 				variant: layoutVariant,
@@ -1285,148 +1269,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindComposer();
 		bindCompanionPresenceInteractions();
 		bindTransientMenuDismiss();
-		ensurePresenceCommandListener();
-		companionStageMountPromise = syncCompanionStage(companionStageSnapshot, companionStageMountKeyNext);
+		companionStageLifecycle.ensurePresenceCommandListener(companionStageSnapshot);
+		void companionStageLifecycle.sync(companionStageSnapshot, companionStageMountKeyNext);
 		if (shouldShowSessionSearch && shouldRestoreSessionSearchFocus) {
 			focusSessionSearchInput(previousSearchCursorPosition);
 		}
 		scrollMessagesToLatest();
-	}
-
-	async function waitForCompanionStageMount(): Promise<void> {
-		try {
-			await companionStageMountPromise;
-		} catch {
-			// Mount failures are reflected on the stage host and should not break chat routing fallback.
-		}
-	}
-
-	async function syncCompanionStage(
-		snapshot: PetChatCompanionStageSnapshot | undefined,
-		mountKey: string,
-	): Promise<void> {
-		const host = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
-		const runtimeHost = host?.querySelector<HTMLElement>('[data-chat-companion-stage-runtime]') ?? null;
-
-		if (!host || !runtimeHost || !snapshot) {
-			companionStageMountInFlightPromise = null;
-			companionStageMountInFlightKey = '';
-			companionStageMountInFlightHost = null;
-			companionStageController?.destroy();
-			companionStageController = null;
-			companionRuntimeBridge = null;
-			companionStageMountKey = '';
-			companionStageHost = null;
-			return;
-		}
-
-		if (companionStageController && companionStageMountKey === mountKey && companionStageHost === host) {
-			return;
-		}
-
-		if (
-			companionStageMountInFlightPromise
-			&& companionStageMountInFlightKey === mountKey
-			&& companionStageMountInFlightHost === host
-		) {
-			return;
-		}
-
-		companionStageController?.destroy();
-		companionStageController = null;
-		companionRuntimeBridge = null;
-		companionStageHost = host;
-		companionStageMountKey = mountKey;
-		const mountPromise = mountPetChatCompanionStage(runtimeHost, {
-			snapshot,
-			emit: options.companionStageEmit,
-		});
-		companionStageMountInFlightPromise = mountPromise;
-		companionStageMountInFlightKey = mountKey;
-		companionStageMountInFlightHost = host;
-		const mountedController = await mountPromise;
-
-		if (companionStageMountInFlightPromise !== mountPromise) {
-			mountedController?.destroy();
-			return;
-		}
-
-		host.dataset.companionStageStatus = runtimeHost.dataset.companionStageStatus ?? (mountedController ? 'ready' : 'failed');
-		if (runtimeHost.dataset.companionStageAppearanceSlots) {
-			host.dataset.companionStageAppearanceSlots = runtimeHost.dataset.companionStageAppearanceSlots;
-		} else {
-			delete host.dataset.companionStageAppearanceSlots;
-		}
-		companionStageMountInFlightPromise = null;
-		companionStageMountInFlightKey = '';
-		companionStageMountInFlightHost = null;
-		companionStageController = mountedController;
-		companionRuntimeBridge = companionStageController
-			? createPetChatCompanionRuntimeBridge({
-					getAvailableActionTokens: () => companionStageController?.getAvailableActionTokens() ?? [],
-					getTriggerBindings: () => {
-						const triggerBindings = companionStageController?.getTriggerBindings();
-						if (!triggerBindings) {
-							throw new Error('companion-stage-trigger-bindings-unavailable');
-						}
-						return triggerBindings;
-					},
-					dispatchRuntimeCommand(command) {
-						if (!companionStageController) {
-							throw new Error('companion-stage-runtime-unavailable');
-						}
-						return companionStageController.runtime.dispatch(command);
-					},
-					traceStore,
-				})
-			: null;
-	}
-
-	function ensureCompanionStageRequestListener(): void {
-		if (!options.companionStageSnapshot || companionStageRequestUnlisten || companionStageRequestListenPromise) {
-			return;
-		}
-
-		const listen = options.companionStageRequestListen ?? tauriListen;
-		companionStageRequestListenPromise = listen(PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT, (event) => {
-			if (!isPetChatCompanionStageRequestPayload(event.payload)) {
-				return;
-			}
-
-			const { handoffId } = event.payload;
-			void waitForCompanionStageMount()
-				.then(() => companionStageController?.emitReady(handoffId))
-				.catch(() => {});
-		})
-			.then((unlisten) => {
-				companionStageRequestUnlisten = unlisten;
-			})
-			.catch(() => {});
-	}
-
-	function ensurePresenceCommandListener(): void {
-		if (!options.companionStageSnapshot || presenceCommandUnlisten || presenceCommandListenPromise) {
-			return;
-		}
-
-		const listen = options.presenceCommandListen ?? tauriListen;
-		presenceCommandListenPromise = listen(PET_PRESENCE_COMMAND_EVENT, (event) => {
-			if (!isPetPresenceCommandPayload(event.payload)) {
-				return;
-			}
-
-			const nextFolded = event.payload.command === 'hide';
-			if (isCompanionPresenceFolded === nextFolded) {
-				return;
-			}
-
-			isCompanionPresenceFolded = nextFolded;
-			syncCompanionPresenceFoldedState();
-		})
-			.then((unlisten) => {
-				presenceCommandUnlisten = unlisten;
-			})
-			.catch(() => {});
 	}
 
 	function syncSidebarCollapsedState(): void {
@@ -1555,7 +1403,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function dispatchCompanionTouch(event: MouseEvent, card: HTMLElement): void {
-		if (!options.companionStageSnapshot || !companionRuntimeBridge || isCompanionPresenceFolded) {
+		if (!options.companionStageSnapshot || !companionStageLifecycle.getRuntimeBridge() || isCompanionPresenceFolded) {
 			return;
 		}
 
@@ -1567,7 +1415,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			dividerPercent: options.companionStageSnapshot.preferences.dividerPercent,
 		});
 
-		void companionRuntimeBridge.dispatchUserTouch({
+		void companionStageLifecycle.getRuntimeBridge()?.dispatchUserTouch({
 			type: 'user-touch',
 			triggerToken,
 			sourceWindow: 'pet-chat',
@@ -2756,7 +2604,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
 	bindDocumentSessionSearchEscape();
-	ensureCompanionStageRequestListener();
+	companionStageLifecycle.ensureStageRequestListener(options.companionStageSnapshot);
   render();
   void hydrateFromConversationStore();
 }
