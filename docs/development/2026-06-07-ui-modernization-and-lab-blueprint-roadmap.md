@@ -137,6 +137,15 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 蓝图入口可打开并用于人工审阅。
 - 蓝图样本不依赖真实 task runner、credential store 或本机文件。
 
+当前进展（2026-06-07）：
+
+- 已新增 `?view=playground&demo=lab-blueprint` 静态审阅入口，并注册到 playground 导航。
+- 已覆盖四类 Lab authoring 状态：人设图输入、槽位素材任务中、安装前审阅、配置页。
+- 蓝图使用 `.pet-ui-*` button、field、input、textarea、select、surface card、tag 等共享 primitive；`playground-lab-blueprint.css` 只承接 Lab 领域布局和状态排版。
+- 蓝图内显式记录 `1100x760`、`820x620`、`560x420` 三档桌面窗口布局合同；真实截图 baseline 留到 Wave 3。
+- 已补充 `src/playground/pet-playground-lab-blueprint-demo.test.ts`、playground app / registry 测试和 `src/styles.test.ts` 导入顺序契约。
+- 已通过 `npm test`、`npm run build`，并在现有 `localhost:1420` dev server 上用浏览器验证入口可打开、状态导航可切换。
+
 ### Wave 2：真实 Lab 接入 Blueprint 与 Shared Primitive
 
 目标：

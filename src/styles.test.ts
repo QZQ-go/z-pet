@@ -15,6 +15,7 @@ describe('styles entrypoint contract', () => {
 			'./styles/console.css',
 			'./styles/playground.css',
 			'./styles/playground-ui-governance.css',
+			'./styles/playground-lab-blueprint.css',
 			'./styles/playground-action-review.css',
 			'./styles/gallery-preview.css',
 			'./styles/chat.css',

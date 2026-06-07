@@ -15,10 +15,11 @@ describe('pet-playground-app', () => {
 		mountPetPlaygroundApp(root);
 
 		expect(root.querySelector('[data-playground-shell]')).not.toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(3);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(4);
 		expect(root.textContent).toContain('UI 试验场');
 		expect(root.textContent).toContain('临时演示界面');
 		expect(root.textContent).toContain('用于承载仅在浏览器里验证的小型界面实验。');
+		expect(root.textContent).toContain('Lab 蓝图');
 		expect(root.textContent).toContain('桌宠动作开发控制台');
 		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('合并后的图片详情窗');
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).not.toBeNull();
@@ -38,7 +39,7 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-action-review-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-action-review-shell]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(3);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(4);
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('demo')).toBe('pet-action-review');
@@ -107,6 +108,26 @@ describe('pet-playground-app', () => {
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('demo')).toBe('ui-governance');
+	});
+
+	it('selects the Lab blueprint demo from the query string as a stable authoring review entry', () => {
+		const root = document.createElement('div');
+
+		window.history.replaceState(
+			{},
+			'',
+			'http://localhost:3000/?view=playground&demo=lab-blueprint',
+		);
+		mountPetPlaygroundApp(root);
+
+		expect(root.querySelector('[data-lab-blueprint-demo-root]')).not.toBeNull();
+		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
+		expect(root.textContent).toContain('桌宠实验室');
+		expect(root.textContent).toContain('人设图输入');
+		expect(root.textContent).toContain('1100x760');
+
+		const url = new URL(window.location.href);
+		expect(url.searchParams.get('demo')).toBe('lab-blueprint');
 	});
 
 	it('enables text selection only while the playground shell is mounted', () => {
