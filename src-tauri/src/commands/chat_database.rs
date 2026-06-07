@@ -1,132 +1,24 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    time::Instant,
-};
-use tauri::Manager;
+use std::{fs, time::Instant};
 
 use super::diagnostics;
 
+mod connection;
 mod rows;
 mod sanitize;
+mod schema;
 
+use connection::*;
 use rows::*;
 use sanitize::*;
+use schema::*;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
 const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
-const CHAT_DATABASE_SCHEMA_VERSION: i64 = 5;
-const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 const CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY: &str = "chat_history_v1_imported_at";
 const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
-
-const CHAT_DATABASE_MIGRATIONS: [&str; 5] = [
-    r#"
-CREATE TABLE IF NOT EXISTS chat_meta (
-  key TEXT PRIMARY KEY,
-  value TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS chat_sessions (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  suite_id TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  current_message_id TEXT,
-  archived_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS chat_messages (
-  id TEXT PRIMARY KEY,
-  session_id TEXT NOT NULL,
-  parent_id TEXT,
-  role TEXT NOT NULL,
-  content TEXT NOT NULL,
-  include_in_ai_history INTEGER NOT NULL,
-  created_at TEXT NOT NULL,
-  provider_id TEXT,
-  model_id TEXT,
-  api_format TEXT,
-  error_code TEXT,
-  FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_chat_sessions_updated_at
-  ON chat_sessions(updated_at);
-
-CREATE INDEX IF NOT EXISTS idx_chat_messages_session_created_at
-  ON chat_messages(session_id, created_at);
-
-CREATE INDEX IF NOT EXISTS idx_chat_messages_parent_id
-  ON chat_messages(parent_id);
-"#,
-    r#"
-CREATE TABLE IF NOT EXISTS chat_action_events (
-  id TEXT PRIMARY KEY,
-  session_id TEXT NOT NULL,
-  message_id TEXT,
-  event_kind TEXT NOT NULL,
-  action_token TEXT,
-  emotion TEXT,
-  status TEXT,
-  error_code TEXT,
-  created_at TEXT NOT NULL,
-  FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE,
-  FOREIGN KEY(message_id) REFERENCES chat_messages(id) ON DELETE SET NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_chat_action_events_session_created_at
-  ON chat_action_events(session_id, created_at);
-
-CREATE INDEX IF NOT EXISTS idx_chat_action_events_message_id
-  ON chat_action_events(message_id);
-
-CREATE INDEX IF NOT EXISTS idx_chat_action_events_kind_status
-  ON chat_action_events(event_kind, status);
-"#,
-    r#"
-CREATE TABLE IF NOT EXISTS chat_attachments (
-  id TEXT PRIMARY KEY,
-  session_id TEXT NOT NULL,
-  message_id TEXT NOT NULL,
-  kind TEXT NOT NULL,
-  media_type TEXT NOT NULL,
-  display_name TEXT NOT NULL,
-  size_bytes INTEGER NOT NULL,
-  width INTEGER,
-  height INTEGER,
-  storage_ref TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE,
-  FOREIGN KEY(message_id) REFERENCES chat_messages(id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_chat_attachments_message_id
-  ON chat_attachments(message_id);
-"#,
-    r#"
-ALTER TABLE chat_sessions ADD COLUMN title_source TEXT NOT NULL DEFAULT 'default';
-ALTER TABLE chat_sessions ADD COLUMN title_generated_at TEXT;
-ALTER TABLE chat_sessions ADD COLUMN title_generation_model_id TEXT;
-ALTER TABLE chat_sessions ADD COLUMN title_generation_error_code TEXT;
-
-UPDATE chat_sessions
-SET title_source = 'user-renamed'
-WHERE trim(title) != '' AND trim(title) != '未命名会话';
-"#,
-    r#"
-ALTER TABLE chat_messages ADD COLUMN endpoint_kind TEXT;
-ALTER TABLE chat_messages ADD COLUMN base_url_origin TEXT;
-ALTER TABLE chat_messages ADD COLUMN credential_source TEXT;
-ALTER TABLE chat_messages ADD COLUMN status_code INTEGER;
-ALTER TABLE chat_messages ADD COLUMN failure_stage TEXT;
-"#,
-];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -785,52 +677,6 @@ fn classify_chat_database_error(error: &str) -> &'static str {
     } else {
         "sqlite"
     }
-}
-
-fn chat_database_path(app_handle: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
-    Ok(chat_data_root(app_handle)?.join(CHAT_DATABASE_FILE))
-}
-
-fn chat_data_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
-    Ok(app_handle
-        .path()
-        .app_local_data_dir()
-        .map_err(|error| error.to_string())?
-        .join(CHAT_DATABASE_DIRECTORY))
-}
-
-fn initialize_chat_database_at_path(database_path: &Path) -> Result<ChatDatabaseStatus, String> {
-    let parent = database_path
-        .parent()
-        .ok_or_else(|| "Invalid chat database parent".to_string())?;
-    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-
-    let mut connection = Connection::open(database_path).map_err(|error| error.to_string())?;
-    connection
-        .pragma_update(None, "foreign_keys", "ON")
-        .map_err(|error| error.to_string())?;
-    run_chat_database_migrations(&mut connection)?;
-
-    Ok(ChatDatabaseStatus {
-        path: database_path.to_string_lossy().into_owned(),
-        schema_version: read_chat_database_schema_version(&connection)?,
-    })
-}
-
-fn open_chat_database_connection(app_handle: &tauri::AppHandle) -> Result<Connection, String> {
-    let database_path = chat_database_path(app_handle)?;
-    let parent = database_path
-        .parent()
-        .ok_or_else(|| "Invalid chat database parent".to_string())?;
-    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-
-    let mut connection = Connection::open(database_path).map_err(|error| error.to_string())?;
-    connection
-        .pragma_update(None, "foreign_keys", "ON")
-        .map_err(|error| error.to_string())?;
-    run_chat_database_migrations(&mut connection)?;
-
-    Ok(connection)
 }
 
 fn list_chat_sessions(
@@ -2019,36 +1865,6 @@ fn ensure_chat_message_exists_in_session(
     }
 }
 
-fn get_chat_meta(connection: &Connection, key: &str) -> Result<Option<String>, String> {
-    connection
-        .query_row("SELECT value FROM chat_meta WHERE key = ?1", [key], |row| {
-            row.get(0)
-        })
-        .optional()
-        .map_err(|error| error.to_string())
-}
-
-fn set_chat_meta(connection: &Connection, key: &str, value: &str) -> Result<(), String> {
-    connection
-        .execute(
-            "INSERT INTO chat_meta (key, value, updated_at)
-             VALUES (?1, ?2, datetime('now'))
-             ON CONFLICT(key) DO UPDATE SET
-               value = excluded.value,
-               updated_at = excluded.updated_at",
-            [key, value],
-        )
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
-fn delete_chat_meta(connection: &Connection, key: &str) -> Result<(), String> {
-    connection
-        .execute("DELETE FROM chat_meta WHERE key = ?1", [key])
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
 fn create_unique_chat_id(connection: &Connection, prefix: &str) -> Result<String, String> {
     let random_hex: String = connection
         .query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))
@@ -2056,77 +1872,6 @@ fn create_unique_chat_id(connection: &Connection, prefix: &str) -> Result<String
     let timestamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ").to_string();
 
     Ok(format!("{prefix}-{timestamp}-{random_hex}"))
-}
-
-fn run_chat_database_migrations(connection: &mut Connection) -> Result<(), String> {
-    let current_version = read_chat_database_schema_version(connection)?;
-
-    if current_version > CHAT_DATABASE_SCHEMA_VERSION {
-        return Err(format!(
-            "Chat database schema version {current_version} is newer than supported version {CHAT_DATABASE_SCHEMA_VERSION}",
-        ));
-    }
-
-    for version in (current_version + 1)..=CHAT_DATABASE_SCHEMA_VERSION {
-        let migration_index = usize::try_from(version - 1)
-            .map_err(|_| "Invalid chat database migration index".to_string())?;
-        let migration = CHAT_DATABASE_MIGRATIONS
-            .get(migration_index)
-            .ok_or_else(|| format!("Missing chat database migration for version {version}"))?;
-        let transaction = connection
-            .transaction()
-            .map_err(|error| error.to_string())?;
-
-        transaction
-            .execute_batch(migration)
-            .map_err(|error| error.to_string())?;
-        write_chat_database_schema_version(&transaction, version)?;
-        transaction.commit().map_err(|error| error.to_string())?;
-    }
-
-    Ok(())
-}
-
-fn read_chat_database_schema_version(connection: &Connection) -> Result<i64, String> {
-    let table_exists: i64 = connection
-        .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'chat_meta'",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(|error| error.to_string())?;
-
-    if table_exists == 0 {
-        return Ok(0);
-    }
-
-    let value = connection.query_row(
-        "SELECT value FROM chat_meta WHERE key = ?1",
-        [CHAT_DATABASE_SCHEMA_VERSION_KEY],
-        |row| row.get::<_, String>(0),
-    );
-
-    match value {
-        Ok(value) => value
-            .parse::<i64>()
-            .map_err(|_| "Invalid chat database schema version marker".to_string()),
-        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(0),
-        Err(error) => Err(error.to_string()),
-    }
-}
-
-fn write_chat_database_schema_version(connection: &Connection, version: i64) -> Result<(), String> {
-    connection
-        .execute(
-            "INSERT INTO chat_meta (key, value, updated_at)
-             VALUES (?1, ?2, datetime('now'))
-             ON CONFLICT(key) DO UPDATE SET
-               value = excluded.value,
-               updated_at = excluded.updated_at",
-            [CHAT_DATABASE_SCHEMA_VERSION_KEY, &version.to_string()],
-        )
-        .map(|_| ())
-        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
