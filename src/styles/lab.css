@@ -88,8 +88,11 @@
 
 .pet-lab-nav a {
 	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
 	min-height: 30px;
-	padding: 6px 10px 6px 16px;
+	padding: 4px 10px 4px 16px;
 	border: 1px solid transparent;
 	border-radius: 8px;
 	color: var(--pet-lab-muted);
@@ -97,7 +100,10 @@
 	font-size: 13px;
 	font-weight: 500;
 	line-height: 1.2;
+	letter-spacing: 0;
+	text-align: left;
 	text-decoration: none;
+	transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .pet-lab-nav a::before {
@@ -117,12 +123,15 @@
 	color: var(--pet-lab-text);
 	border-color: var(--pet-lab-border);
 	background: color-mix(in srgb, var(--pet-lab-surface) 84%, transparent);
+	box-shadow: none;
 	outline: none;
 }
 
 .pet-lab-nav a[aria-current="page"] {
+	border-color: transparent;
 	color: var(--pet-lab-text);
 	background: color-mix(in srgb, var(--pet-lab-surface) 84%, var(--pet-lab-surface-soft) 16%);
+	box-shadow: none;
 }
 
 .pet-lab-nav a[aria-current="page"]::before {

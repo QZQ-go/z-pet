@@ -7,6 +7,7 @@ import {
 	consoleStyles,
 	consoleControlsStyles,
 	chatStyles,
+	labStyles,
 	expectRuleContainsFrom,
 	expectRuleOmitsFrom,
 	expectNoRuleIn,
@@ -425,6 +426,24 @@ describe('shared UI styles contract', () => {
 		expectRuleContains('.pet-gallery-preview-window', [
 			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
 			/--pet-console-accent:\s*var\(--pet-ui-accent\);/,
+		]);
+	});
+
+	it('keeps the lab sidebar navigation aligned with the console selected-page treatment', () => {
+		expectRuleContainsFrom(labStyles, '.pet-lab-nav a', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/justify-content:\s*flex-start;/,
+			/padding:\s*4px\s+10px\s+4px\s+16px;/,
+			/border-radius:\s*8px;/,
+			/letter-spacing:\s*0;/,
+			/text-align:\s*left;/,
+		]);
+		expectRuleContainsFrom(labStyles, '.pet-lab-nav a[aria-current="page"]', [
+			/border-color:\s*transparent;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-lab-surface\)\s+84%,\s*var\(--pet-lab-surface-soft\)\s+16%\);/,
+			/color:\s*var\(--pet-lab-text\);/,
+			/box-shadow:\s*none;/,
 		]);
 	});
 
