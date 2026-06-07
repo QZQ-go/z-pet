@@ -1,0 +1,154 @@
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+    sync::{Mutex, OnceLock},
+    thread,
+};
+
+use serde_json::Value;
+
+use super::{
+    executor::{CommandHatchTaskExecutor, HatchTaskExecutor},
+    hatch_task_cancel_requested, load_task_snapshot_from_run,
+    snapshot::CleanupSnapshotState,
+    task_root::{reject_symlink_path, resolve_hatch_run_dir, resolve_hatch_task_package_output},
+    write_hatch_task_pipeline_state,
+};
+
+static HATCH_TASK_PIPELINES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+pub(super) fn execute_hatch_task_from_resolved_task_dir(
+    task_dir: &Path,
+    stage: &str,
+    executor: &dyn HatchTaskExecutor,
+) -> Result<Value, String> {
+    let task_dir = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    reject_symlink_path(&task_dir, "Hatch task directory must not be a symlink")?;
+    let run_dir = resolve_hatch_run_dir(
+        task_dir
+            .join("run")
+            .to_str()
+            .ok_or_else(|| "Invalid hatch task run directory".to_string())?,
+    )?;
+    if !run_dir.starts_with(&task_dir) {
+        return Err("Hatch task run directory escaped the task directory".to_string());
+    }
+    if hatch_task_cancel_requested(&task_dir)? {
+        return load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted);
+    }
+    let package_output = resolve_hatch_task_package_output(&task_dir)?;
+
+    match stage {
+        "generate" => match executor.run_generate(&task_dir, &run_dir) {
+            Ok(()) => load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted),
+            Err(error) => load_failed_or_cancelled_snapshot_after_executor_error(&run_dir, error),
+        },
+        "bgremove" => match executor.run_bgremove(&task_dir, &run_dir) {
+            Ok(()) => load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted),
+            Err(error) => load_failed_or_cancelled_snapshot_after_executor_error(&run_dir, error),
+        },
+        "qa" => match executor.run_qa(&run_dir) {
+            Ok(()) => load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted),
+            Err(error) => load_failed_or_cancelled_snapshot_after_executor_error(&run_dir, error),
+        },
+        "package" => match executor.run_package(&run_dir, &package_output) {
+            Ok(()) => load_task_snapshot_from_run(
+                &run_dir,
+                Some(&package_output),
+                CleanupSnapshotState::NotStarted,
+            ),
+            Err(error) => load_failed_or_cancelled_snapshot_after_executor_error(&run_dir, error),
+        },
+        _ => Err("Unsupported hatch task execution stage".to_string()),
+    }
+}
+
+fn load_failed_or_cancelled_snapshot_after_executor_error(
+    run_dir: &Path,
+    error: String,
+) -> Result<Value, String> {
+    match load_task_snapshot_from_run(run_dir, None, CleanupSnapshotState::NotStarted) {
+        Ok(snapshot)
+            if matches!(
+                snapshot.get("status").and_then(Value::as_str),
+                Some("failed" | "cancelled")
+            ) =>
+        {
+            Ok(snapshot)
+        }
+        _ => Err(error),
+    }
+}
+
+pub(super) fn start_hatch_task_pipeline_from_resolved_task_dir(
+    task_dir: &Path,
+    task_id: &str,
+) -> Result<Value, String> {
+    let task_dir = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    reject_symlink_path(&task_dir, "Hatch task directory must not be a symlink")?;
+    let run_dir = resolve_hatch_run_dir(
+        task_dir
+            .join("run")
+            .to_str()
+            .ok_or_else(|| "Invalid hatch task run directory".to_string())?,
+    )?;
+    if !run_dir.starts_with(&task_dir) {
+        return Err("Hatch task run directory escaped the task directory".to_string());
+    }
+
+    {
+        let registry = HATCH_TASK_PIPELINES.get_or_init(|| Mutex::new(HashSet::new()));
+        let mut pipelines = registry
+            .lock()
+            .map_err(|_| "Hatch task pipeline registry could not be locked".to_string())?;
+        if !pipelines.insert(task_id.to_string()) {
+            return load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted);
+        }
+    }
+
+    write_hatch_task_pipeline_state(&task_dir, "running", Some("generate"), None)?;
+    let task_dir_for_thread = task_dir.clone();
+    let task_id_for_thread = task_id.to_string();
+    thread::spawn(move || {
+        run_hatch_task_pipeline_background(task_dir_for_thread, task_id_for_thread);
+    });
+
+    load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
+}
+
+fn run_hatch_task_pipeline_background(task_dir: PathBuf, task_id: String) {
+    let result: Result<(), String> = (|| {
+        let executor = CommandHatchTaskExecutor::from_environment()?;
+        for stage in ["generate", "bgremove", "qa", "package"] {
+            if hatch_task_cancel_requested(&task_dir)? {
+                write_hatch_task_pipeline_state(&task_dir, "cancelled", Some("cleanup"), None)?;
+                return Ok(());
+            }
+            write_hatch_task_pipeline_state(&task_dir, "running", Some(stage), None)?;
+            let snapshot = execute_hatch_task_from_resolved_task_dir(&task_dir, stage, &executor)?;
+            if snapshot.get("status").and_then(Value::as_str) == Some("failed") {
+                write_hatch_task_pipeline_state(&task_dir, "failed", Some(stage), None)?;
+                return Ok(());
+            }
+            if snapshot.get("status").and_then(Value::as_str) == Some("needs-review") {
+                write_hatch_task_pipeline_state(&task_dir, "completed", Some("package"), None)?;
+                return Ok(());
+            }
+        }
+        write_hatch_task_pipeline_state(&task_dir, "completed", Some("package"), None)
+    })();
+
+    if let Err(error) = result {
+        let _ = write_hatch_task_pipeline_state(&task_dir, "failed", None, Some(&error));
+    }
+
+    if let Some(registry) = HATCH_TASK_PIPELINES.get() {
+        if let Ok(mut pipelines) = registry.lock() {
+            pipelines.remove(&task_id);
+        }
+    }
+}
