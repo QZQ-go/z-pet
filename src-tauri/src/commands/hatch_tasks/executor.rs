@@ -17,7 +17,7 @@ use super::{
         DEFAULT_HATCH_EXECUTOR_COMMAND, HATCH_TASK_CANCEL_FILE_NAME,
         HATCH_TASK_CANCEL_POLL_INTERVAL, HATCH_TASK_PROGRESS_FILE_NAME,
     },
-    hatch_task_cancel_requested,
+    markers::hatch_task_cancel_requested,
 };
 
 pub(super) trait HatchTaskExecutor {

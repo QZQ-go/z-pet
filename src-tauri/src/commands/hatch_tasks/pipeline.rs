@@ -9,10 +9,10 @@ use serde_json::Value;
 
 use super::{
     executor::{CommandHatchTaskExecutor, HatchTaskExecutor},
-    hatch_task_cancel_requested, load_task_snapshot_from_run,
+    load_task_snapshot_from_run,
+    markers::{hatch_task_cancel_requested, write_hatch_task_pipeline_state},
     snapshot::CleanupSnapshotState,
     task_root::{reject_symlink_path, resolve_hatch_run_dir, resolve_hatch_task_package_output},
-    write_hatch_task_pipeline_state,
 };
 
 static HATCH_TASK_PIPELINES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
