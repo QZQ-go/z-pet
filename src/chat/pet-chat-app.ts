@@ -1,4 +1,4 @@
-import type { AiChatErrorKind, AiChatEvent, AiChatFailedEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
+import type { AiChatEvent, AiChatFailedEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiChatStreamMessage } from '../ai/ai-gateway';
 import type { AiConnectionModel } from '../ai/ai-settings-store';
 import { resolveAiModelRoute } from '../ai/ai-model-routing';
@@ -96,25 +96,22 @@ import {
 	summarizeAiRequestAssembly,
 } from './pet-chat-ai-message-projection';
 import { createMessageAttachmentsFromDrafts } from './pet-chat-attachment-flow';
+import {
+	getErrorRuntimeStatus,
+	getIdleRuntimeStatus,
+	getEmotionRuntimeStatus,
+	getModelStartedRuntimeStatus,
+	getPetActionRuntimeStatus,
+	getPetChatErrorMessage,
+	getStreamingRuntimeStatus,
+	getSubmittedThinkingRuntimeStatus,
+	shouldResetRuntimeStatusAfterReply,
+	type PetChatRouteCapability,
+	type PetChatRuntimeStatus,
+} from './pet-chat-runtime-status';
 
-export type PetChatRouteCapability = 'pet-actions' | 'text-only';
+export type { PetChatRouteCapability } from './pet-chat-runtime-status';
 type PetChatRoutingMenuKind = 'model';
-
-type PetChatRuntimeStatusKind =
-  | 'connected'
-  | 'mock'
-  | 'text-only'
-  | 'thinking'
-  | 'streaming'
-  | 'emotion'
-  | 'action'
-  | 'error';
-
-interface PetChatRuntimeStatus {
-  kind: PetChatRuntimeStatusKind;
-  label: string;
-  detail: string;
-}
 
 export interface PetChatResponderInput {
   messages: readonly AiChatStreamMessage[];
@@ -160,26 +157,6 @@ const SIMULATED_REPLY = '我听到啦。等接上模型后，我就能更认真�
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
 
-const ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
-  'missing-credential': '需要先补充本机 AI 连接设置，然后我就能继续陪你聊天。',
-  'invalid-credential': '当前 AI 连接设置没有通过验证，请检查后再试。',
-  'provider-unavailable': '现在暂时连不上 AI 服务，稍后再试一次吧。',
-  'model-unavailable': '当前模型暂时不可用，可以换一个模型后再试。',
-  'rate-limited': 'AI 服务现在有点忙，请稍等一会儿再发消息。',
-  'request-timeout': '这次 AI 回复等太久了，请稍后再试。',
-  'unsupported-capability': '当前模型还不支持这类聊天请求。',
-  unknown: 'AI 聊天遇到未知问题，请稍后再试。',
-};
-
-const EMOTION_LABELS: Record<AiPetEmotionSuggestedEvent['emotion'], string> = {
-  happy: '开心',
-  sad: '低落',
-  shy: '害羞',
-  confused: '困惑',
-  sleepy: '困了',
-  neutral: '平静',
-};
-
 function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): ResolvedPetChatCompanionIdentity {
   const defaultPersona = createDefaultPetAiPersona();
   const name = input?.name?.trim() || defaultPersona.identity.name || '当前桌宠';
@@ -188,48 +165,12 @@ function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): 
   return { name, avatarSrc };
 }
 
-function getPetActionIntentLabel(event: AiPetActionSuggestedEvent): string {
-  return event.intent.actionToken ?? event.intent.emotion ?? event.intent.fallbackEmotion ?? '动作';
-}
-
 function isComposingInputText(event: KeyboardEvent): boolean {
   return event.isComposing || event.keyCode === 229;
 }
 
 function isComposingInputEvent(event: Event): boolean {
 	return 'isComposing' in event && Boolean((event as InputEvent).isComposing);
-}
-
-function getIdleRuntimeStatus({
-  respond,
-  createResponder,
-  routeCapability,
-}: {
-  respond: PetChatResponder | undefined;
-  createResponder: PetChatResponderFactory | undefined;
-  routeCapability: PetChatRouteCapability;
-}): PetChatRuntimeStatus {
-  if (!respond && !createResponder) {
-    return {
-      kind: 'mock',
-      label: '本地模拟',
-      detail: '当前没有连接模型；聊天窗口只展示本地交互预览。',
-    };
-  }
-
-  if (routeCapability === 'text-only') {
-    return {
-      kind: 'text-only',
-      label: '仅文本聊天',
-      detail: '当前连接不会触发桌宠表情或动作；基础聊天仍可正常使用。',
-    };
-  }
-
-  return {
-    kind: 'connected',
-    label: 'AI 连接',
-    detail: '当前连接可回复文本，也可以建议桌宠动作。',
-  };
 }
 
 function dedupeStrings(values: readonly string[]): string[] {
@@ -519,8 +460,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		options.visibilityReasonController ?? tauriPetVisibilityReasonController;
   const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
   let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({
-    respond,
-    createResponder,
+    hasResponder: Boolean(respond || createResponder),
     routeCapability: getActiveRouteCapability(),
   });
   const sessions: PetChatSession[] = [];
@@ -1915,7 +1855,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function pushAssistantErrorMessage(session: PetChatSession, event: AiChatFailedEvent): PetChatMessage {
     const errorKind = event.error;
-    const message = pushAssistantMessage(session, ERROR_MESSAGES[errorKind], false);
+    const message = pushAssistantMessage(session, getPetChatErrorMessage(errorKind), false);
     message.errorKind = errorKind;
     message.metadata = createAiFailureMessageMetadata(event);
     return message;
@@ -1946,19 +1886,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function resetRuntimeStatus(): void {
     runtimeStatus = getIdleRuntimeStatus({
-      respond,
-      createResponder,
+      hasResponder: Boolean(respond || createResponder),
       routeCapability: getActiveRouteCapability(),
     });
   }
 
   function startReplyForSession(session: PetChatSession): void {
     thinkingSessionId = session.id;
-    runtimeStatus = {
-      kind: 'thinking',
-      label: '正在思考',
-      detail: '当前桌宠已经收到消息，正在等模型回应。',
-    };
+    runtimeStatus = getSubmittedThinkingRuntimeStatus();
     render();
     const localThinkingEvent = createLocalThinkingStartedEvent(session);
     traceChatLifecycleEvent(localThinkingEvent);
@@ -2129,21 +2064,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         routePresenceFeedback(event);
 
         if (event.type === 'chat-started') {
-          runtimeStatus = {
-            kind: 'thinking',
-            label: '正在思考',
-            detail: '模型已开始处理这条消息。',
-          };
+          runtimeStatus = getModelStartedRuntimeStatus();
           render();
           continue;
         }
 
         if (event.type === 'chat-text-delta') {
-          runtimeStatus = {
-            kind: 'streaming',
-            label: '正在回复',
-            detail: '文字回复正在流式到达，桌宠会保持轻量忙碌状态。',
-          };
+          runtimeStatus = getStreamingRuntimeStatus();
           const isFirstDelta = !assistantMessage;
           assistantMessage ??= pushAssistantMessage(session, '');
           assistantMessage.text += event.delta;
@@ -2159,11 +2086,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
         if (event.type === 'chat-failed') {
           thinkingSessionId = undefined;
-          runtimeStatus = {
-            kind: 'error',
-            label: '连接需要处理',
-            detail: ERROR_MESSAGES[event.error],
-          };
+          runtimeStatus = getErrorRuntimeStatus(event.error);
           const errorMessage = pushAssistantErrorMessage(session, event);
           persistence.persistMessageAppended(session, errorMessage);
           render();
@@ -2171,11 +2094,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         }
 
         if (event.type === 'pet-emotion-suggested') {
-          runtimeStatus = {
-            kind: 'emotion',
-            label: '收到情绪建议',
-            detail: `模型建议桌宠表现为${EMOTION_LABELS[event.emotion]}。`,
-          };
+          runtimeStatus = getEmotionRuntimeStatus(event.emotion);
           persistEmotionSuggestion(session, event, assistantMessage);
           options.onPetEmotionSuggested?.(event);
           render();
@@ -2183,11 +2102,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         }
 
         if (event.type === 'pet-action-suggested') {
-          runtimeStatus = {
-            kind: 'action',
-            label: '收到动作建议',
-            detail: `动作建议已交给聊天桌宠舞台处理：${getPetActionIntentLabel(event)}。`,
-          };
+          runtimeStatus = getPetActionRuntimeStatus(event);
           persistPetActionSuggestion(session, event, assistantMessage);
           void dispatchPetActionSuggestion(event);
           render();
@@ -2199,7 +2114,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           if (assistantMessage && canGenerateTitleForCompletedReply(session, assistantMessage)) {
             runConversationTitleTask(session.id, assistantMessage.id);
           }
-          if (runtimeStatus.kind === 'thinking' || runtimeStatus.kind === 'streaming') {
+          if (shouldResetRuntimeStatusAfterReply(runtimeStatus)) {
             resetRuntimeStatus();
           }
           render();
@@ -2216,17 +2131,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       };
       traceChatLifecycleEvent(failedEvent);
       routePresenceFeedback(failedEvent);
-      runtimeStatus = {
-        kind: 'error',
-        label: '连接需要处理',
-        detail: ERROR_MESSAGES['provider-unavailable'],
-      };
+      runtimeStatus = getErrorRuntimeStatus('provider-unavailable');
       const errorMessage = pushAssistantErrorMessage(session, failedEvent);
       persistence.persistMessageAppended(session, errorMessage);
     }
 
     thinkingSessionId = undefined;
-    if (runtimeStatus.kind === 'thinking' || runtimeStatus.kind === 'streaming') {
+    if (shouldResetRuntimeStatusAfterReply(runtimeStatus)) {
       resetRuntimeStatus();
     }
     render();
