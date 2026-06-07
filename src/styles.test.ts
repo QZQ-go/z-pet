@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	labStyles,
 	stylesEntrypoint,
 } from './styles-contract-test-helper';
 
@@ -16,8 +17,10 @@ describe('styles entrypoint contract', () => {
 			'./styles/playground.css',
 			'./styles/playground-ui-governance.css',
 			'./styles/playground-lab-blueprint.css',
+			'./styles/playground-workspace-blueprint.css',
 			'./styles/playground-action-review.css',
 			'./styles/gallery-preview.css',
+			'./styles/lab.css',
 			'./styles/chat.css',
 			'./styles/responsive.css',
 			'./styles/motion-keyframes.css',
@@ -29,6 +32,27 @@ describe('styles entrypoint contract', () => {
 
 		for (let i = 1; i < importOrder.length; i += 1) {
 			expect(importOrder[i]).toBeGreaterThan(importOrder[i - 1]);
+		}
+	});
+
+	it('keeps Lab on shared UI primitives instead of redefining base controls', () => {
+		expect(labStyles).not.toMatch(/\.pet-lab-button\b/);
+		expect(labStyles).not.toMatch(/\.pet-lab-button--primary\b/);
+		expect(labStyles).not.toMatch(/\.pet-lab-field\s+(?:input|textarea)\b/);
+		expect(labStyles).not.toMatch(/\.pet-lab-field\s+(?:input|textarea):focus\b/);
+
+		const forbiddenBaseShellDeclarations = [
+			/\.pet-lab-panel\s*\{[^}]*\bborder\s*:/,
+			/\.pet-lab-panel\s*\{[^}]*\bbackground\s*:/,
+			/\.pet-lab-panel\s*\{[^}]*\bborder-radius\s*:/,
+			/\.pet-lab-task\s*\{[^}]*\bborder\s*:/,
+			/\.pet-lab-task\s*\{[^}]*\bbackground\s*:/,
+			/\.pet-lab-package-review\s*\{[^}]*\bborder\s*:/,
+			/\.pet-lab-package-review\s*\{[^}]*\bbackground\s*:/,
+		];
+
+		for (const declaration of forbiddenBaseShellDeclarations) {
+			expect(labStyles).not.toMatch(declaration);
 		}
 	});
 });
