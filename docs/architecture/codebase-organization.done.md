@@ -101,7 +101,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 
 ### `src/chat/pet-chat-app.ts`
 
-`src/chat/pet-chat-app.ts` 是聊天窗口的组合根。它保留 `mountPetChatApp` public surface、聊天 surface 装配顺序、顶层 render 输入组织、DOM 事件绑定、session 切换接线、hydrate on demand 接线、composer / message action 接线、AI reply 接线和 companion stage 页面级接线；稳定的 session helper、持久化队列、session search 状态、companion stage mount lifecycle 和 AI message projection 已经下沉到 `src/chat/` 子模块。
+`src/chat/pet-chat-app.ts` 是聊天窗口的组合根。它保留 `mountPetChatApp` public surface、聊天 surface 装配顺序、顶层 render 输入组织、DOM 事件绑定、session 切换接线、hydrate on demand 接线、composer / message action 接线、AI reply 接线和 companion stage 页面级接线；稳定的 session helper、持久化队列、session search 状态、companion stage mount lifecycle、attachment conversion 和 AI message projection 已经下沉到 `src/chat/` 子模块。
 
 它可以继续保留以下职责：
 
@@ -110,7 +110,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - 把 DOM 输入事件、对话框事件、消息操作、composer submit、AI reply 和 companion stage lifecycle 串联起来
 - 协调 `ConversationStore` hydrate on demand 与 attachment source resolve，避免异步历史加载覆盖当前窗口内存态
 
-后续聊天改动应优先按职责落到已有模块：session / message model 与分支 helper 进入 `pet-chat-session-state.ts`，`ConversationStore` 写入进入 `pet-chat-persistence-controller.ts`，session search 状态与过滤进入 `pet-chat-session-search.ts`，companion stage mount / handoff listener / presence command listener 进入 `pet-chat-companion-stage-lifecycle.ts`，AI history / image parts / request summary 投影进入 `pet-chat-ai-message-projection.ts`。只有装配顺序、DOM 事件绑定和跨模块 glue code 应继续留在 `pet-chat-app.ts`。
+后续聊天改动应优先按职责落到已有模块：session / message model 与分支 helper 进入 `pet-chat-session-state.ts`，`ConversationStore` 写入进入 `pet-chat-persistence-controller.ts`，session search 状态与过滤进入 `pet-chat-session-search.ts`，companion stage mount / handoff listener / presence command listener 进入 `pet-chat-companion-stage-lifecycle.ts`，attachment draft 到消息附件的转换进入 `pet-chat-attachment-flow.ts`，AI history / image parts / request summary 投影进入 `pet-chat-ai-message-projection.ts`。只有装配顺序、DOM 事件绑定和跨模块 glue code 应继续留在 `pet-chat-app.ts`。
 
 ## 兼容入口
 

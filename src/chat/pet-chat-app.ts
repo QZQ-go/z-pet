@@ -80,6 +80,7 @@ import {
 	createAiMessagesFromSession,
 	summarizeAiRequestAssembly,
 } from './pet-chat-ai-message-projection';
+import { createMessageAttachmentsFromDrafts } from './pet-chat-attachment-flow';
 
 export type PetChatRouteCapability = 'pet-actions' | 'text-only';
 type PetChatRoutingMenuKind = 'model';
@@ -636,49 +637,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }).catch(() => {
       // Title generation is a background enhancement and must not disturb chat.
     });
-  }
-
-  async function createMessageAttachmentsFromDrafts(
-    drafts: readonly ChatImageAttachmentDraft[],
-    sessionId: string,
-    messageId: string,
-    createdAt: number,
-  ): Promise<ConversationMessageAttachment[] | undefined> {
-    if (drafts.length === 0) {
-      return undefined;
-    }
-
-    const createdAtText = toPersistedDate(createdAt);
-    const attachments: ConversationMessageAttachment[] = [];
-
-    for (const draft of drafts) {
-      const persisted = attachmentStorage
-        ? await attachmentStorage.writeImageAttachment({
-            sessionId,
-            attachmentId: draft.id,
-            mediaType: draft.mediaType,
-            dataUrl: draft.dataUrl,
-          })
-        : undefined;
-
-      attachments.push({
-        id: draft.id,
-        sessionId,
-        messageId,
-        kind: 'image',
-        mediaType: draft.mediaType,
-        displayName: draft.name.trim() || '未命名图片',
-        sizeBytes: draft.sizeBytes,
-        width: draft.width,
-        height: draft.height,
-        storageRef: persisted?.storageRef ?? draft.dataUrl,
-        dataUrl: draft.dataUrl,
-        aiDataUrl: draft.dataUrl,
-        createdAt: createdAtText,
-      });
-    }
-
-    return attachments;
   }
 
   function persistActionEvent(input: AppendActionEventInput): void {
@@ -2389,7 +2347,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         try {
           isSavingAttachments = true;
           render();
-          editedMessage.attachments = await createMessageAttachmentsFromDrafts(attachmentDrafts, session.id, editedMessage.id, editedMessage.createdAt);
+          editedMessage.attachments = await createMessageAttachmentsFromDrafts({
+						drafts: attachmentDrafts,
+						sessionId: session.id,
+						messageId: editedMessage.id,
+						createdAt: editedMessage.createdAt,
+						attachmentStorage,
+					});
         } catch {
           isSavingAttachments = false;
           attachmentDraftNotice = IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE;
@@ -2424,7 +2388,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       try {
         isSavingAttachments = true;
         render();
-        message.attachments = await createMessageAttachmentsFromDrafts(attachmentDrafts, session.id, message.id, message.createdAt);
+        message.attachments = await createMessageAttachmentsFromDrafts({
+					drafts: attachmentDrafts,
+					sessionId: session.id,
+					messageId: message.id,
+					createdAt: message.createdAt,
+					attachmentStorage,
+				});
       } catch {
         isSavingAttachments = false;
         attachmentDraftNotice = IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE;

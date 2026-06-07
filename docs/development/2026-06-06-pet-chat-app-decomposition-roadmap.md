@@ -159,11 +159,13 @@
 
 - 新增 `src/chat/pet-chat-ai-message-projection.ts`，承接 visible branch AI history 投影、message attachment -> AI image parts 和 request assembly trace summary。
 - 新增 `src/chat/pet-chat-ai-message-projection.test.ts`，覆盖可见分支投影、只有当前用户消息携带图片 parts、图片-only user message 和低敏 request summary。
-- `mountPetChatApp` 继续保留 attachment draft DOM flow、附件保存状态和 submit 时机。
+- 新增 `src/chat/pet-chat-attachment-flow.ts`，承接 attachment draft -> persisted message attachments 的异步转换、storage driver 写入、默认 display name 和 data URL fallback。
+- 新增 `src/chat/pet-chat-attachment-flow.test.ts`，覆盖 storage driver 写入、无 driver fallback 和空草稿。
+- `mountPetChatApp` 继续保留 attachment draft DOM flow、附件保存状态、保存失败文案和 submit 时机。
 
 保留到后续：
 
-- attachment draft -> persisted message attachment 的写入流程仍在 `mountPetChatApp` 内，因其直接驱动 `isSavingAttachments`、草稿保留、保存失败文案和 render 时机；后续可单独抽 `pet-chat-attachment-flow.ts`。
+- composer submit / attachment saving orchestration 仍在 `mountPetChatApp` 内，因其直接驱动 `isSavingAttachments`、草稿保留、保存失败文案和 render 时机。
 
 为什么放在这里：
 
