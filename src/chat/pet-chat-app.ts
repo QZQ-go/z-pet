@@ -21,7 +21,6 @@ import {
 import {
   createAiChatRoundTraceId,
   defaultAiChatTraceStore,
-  type AiChatTracePayloadSummary,
   type AiChatTraceStore,
   type AppendAiChatTraceInput,
 } from './pet-chat-observability';
@@ -115,6 +114,13 @@ import {
 	canGenerateTitleForCompletedReply,
 	queueConversationTitleTask,
 } from './pet-chat-title-task';
+import {
+	createChatLifecycleTraceInput,
+	createLocalThinkingStartedEvent,
+	createPresenceFeedbackFailedTraceInput,
+	createPresenceFeedbackIgnoredTraceInput,
+	createPresenceFeedbackSignalTraceInput,
+} from './pet-chat-lifecycle-events';
 
 export type { PetChatRouteCapability } from './pet-chat-runtime-status';
 type PetChatRoutingMenuKind = 'model';
@@ -571,125 +577,23 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
   }
 
-  function getEventMessageId(event: AiChatEvent): string | undefined {
-    return 'messageId' in event ? event.messageId : undefined;
-  }
-
-  function summarizeChatLifecycleEvent(event: AiChatEvent): AiChatTracePayloadSummary {
-    if (event.type === 'chat-started') {
-      return {
-        eventType: event.type,
-        providerId: event.providerId,
-        modelId: event.modelId,
-        suiteId: event.suiteId,
-      };
-    }
-
-    if (event.type === 'chat-text-delta') {
-      return {
-        eventType: event.type,
-        deltaLength: event.delta.length,
-      };
-    }
-
-    if (event.type === 'chat-failed') {
-      return {
-        eventType: event.type,
-        errorKind: event.error,
-        recoverable: event.recoverable,
-        providerId: event.providerId ?? null,
-        modelId: event.modelId ?? null,
-        apiFormat: event.apiFormat ?? null,
-      };
-    }
-
-    if (event.type === 'pet-emotion-suggested') {
-      return {
-        eventType: event.type,
-        emotion: event.emotion,
-        intensity: event.intensity,
-        reason: event.reason,
-      };
-    }
-
-    if (event.type === 'pet-action-suggested') {
-      return {
-        eventType: event.type,
-        actionToken: event.intent.actionToken ?? null,
-        emotion: event.intent.emotion ?? null,
-        fallbackEmotion: event.intent.fallbackEmotion ?? null,
-        intentSource: event.intent.source,
-        intentReason: event.intent.reason,
-      };
-    }
-
-    return {
-      eventType: event.type,
-    };
-  }
-
   function traceChatLifecycleEvent(event: AiChatEvent): void {
-    const messageId = getEventMessageId(event);
-    appendTrace({
-      traceId: createAiChatRoundTraceId(event.conversationId, messageId),
-      step: 'chat-lifecycle',
-      conversationId: event.conversationId,
-      messageId,
-      payloadSummary: summarizeChatLifecycleEvent(event),
-      result: event.type === 'chat-failed' ? 'failed' : 'ok',
-      reason: event.type === 'chat-failed' ? event.error : undefined,
-    });
+    appendTrace(createChatLifecycleTraceInput(event));
   }
 
   function routePresenceFeedback(event: AiChatEvent): void {
     const result = routeAiChatPresenceFeedbackEvent(event, presenceFeedbackState);
     presenceFeedbackState = result.state;
-    const eventMessageId = getEventMessageId(event);
-    const traceId = createAiChatRoundTraceId(event.conversationId, eventMessageId);
 
     if (result.signals.length === 0) {
-      appendTrace({
-        traceId,
-        step: 'presence-routed',
-        conversationId: event.conversationId,
-        messageId: eventMessageId,
-        payloadSummary: {
-          eventType: event.type,
-          signalCount: 0,
-        },
-        result: 'ignored',
-        reason: 'no-presence-signal',
-      });
+      appendTrace(createPresenceFeedbackIgnoredTraceInput(event));
     }
 
     for (const signal of result.signals) {
-      appendTrace({
-        traceId: createAiChatRoundTraceId(signal.conversationId, signal.messageId),
-        step: 'presence-routed',
-        conversationId: signal.conversationId,
-        messageId: signal.messageId,
-        payloadSummary: {
-          eventType: event.type,
-          signalType: signal.type,
-          slot: signal.slot,
-          reason: signal.type === 'presence-ended' ? signal.reason : null,
-        },
-        result: 'ok',
-      });
+      appendTrace(createPresenceFeedbackSignalTraceInput(event, signal));
 
       void dispatchPresenceFeedback(signal).catch((error) => {
-				appendTrace({
-					traceId: createAiChatRoundTraceId(signal.conversationId, signal.messageId),
-					step: 'presence-routed',
-					conversationId: signal.conversationId,
-					messageId: signal.messageId,
-					payloadSummary: {
-						signalType: signal.type,
-						slot: signal.slot,
-					},
-					result: 'failed',
-					reason: error instanceof Error ? error.message : 'presence-feedback-callback-failed',
-				});
+				appendTrace(createPresenceFeedbackFailedTraceInput(signal, error));
 			});
     }
   }
@@ -713,17 +617,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		options.onPetActionSuggested?.(event);
 	}
-
-  function createLocalThinkingStartedEvent(session: PetChatSession): AiChatEvent {
-    return {
-      type: 'chat-started',
-      conversationId: session.id,
-      messageId: getCurrentMessageId(session) ?? session.id,
-      suiteId: 'local-chat',
-      providerId: 'local',
-      modelId: 'local',
-    };
-  }
 
   function syncNextIdsFromSessions(): void {
     nextSessionId = findNextSequentialId('session', sessions.map((session) => session.id));

@@ -253,7 +253,9 @@
 - 新增 `src/chat/pet-chat-reply-message.test.ts`，覆盖 assistant message 父子链、错误消息不进入 AI history 和 diagnostic summary metadata 覆盖规则。
 - 新增 `src/chat/pet-chat-title-task.ts`，承接首条用户消息兜底标题、标题生成触发条件和异步 title generator task。
 - 新增 `src/chat/pet-chat-title-task.test.ts`，覆盖兜底标题、生成条件、成功生成、失败记录和 stale session 不覆盖。
-- `mountPetChatApp` 继续保留 AI responder loop、streaming delta 写入、trace / presence routing 和标题任务触发接线。
+- 新增 `src/chat/pet-chat-lifecycle-events.ts`，承接 AI lifecycle event trace summary、presence routing trace input 和本地 thinking event 构造。
+- 新增 `src/chat/pet-chat-lifecycle-events.test.ts`，覆盖失败事件 trace、presence ignored / success / failure trace 和本地 thinking event。
+- `mountPetChatApp` 继续保留 AI responder loop、streaming delta 写入、trace append / presence dispatch 和标题任务触发接线。
 
 保留到后续：
 
