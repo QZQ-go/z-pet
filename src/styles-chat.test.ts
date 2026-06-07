@@ -23,6 +23,9 @@ describe('chat styles contract', () => {
       /--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
       /--pet-console-shadow:\s*var\(--pet-ui-shadow-soft\);/,
       /--pet-chat-sidebar-open-width:\s*var\(--pet-ui-shell-chat-sidebar-open-width\);/,
+      /--pet-chat-rail-stage-width:\s*clamp\(320px,\s*26vw,\s*360px\);/,
+      /--pet-chat-rail-stage-nudge-x:\s*0px;/,
+      /--pet-chat-rail-stage-nudge-y:\s*clamp\(12px,\s*2vh,\s*22px\);/,
       /--pet-chat-sidebar-width:\s*var\(--pet-chat-sidebar-open-width\);/,
       /--pet-chat-companion-stage-width:\s*clamp\(260px,\s*24vw,\s*340px\);/,
       /--pet-chat-sidebar-motion:\s*var\(--pet-ui-motion-sidebar\);/,
@@ -530,6 +533,11 @@ describe('chat styles contract', () => {
       /transform:\s*none;/,
       /transform-origin:\s*bottom\s+center;/,
     ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-stage--embedded', [
+      /min-height:\s*260px;/,
+      /align-items:\s*center;/,
+      /justify-content:\s*center;/,
+    ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__runtime', [
       /width:\s*100%;/,
       /height:\s*100%;/,
@@ -541,6 +549,13 @@ describe('chat styles contract', () => {
       /height:\s*var\(--pet-subject-frame-height\);/,
       /max-width:\s*none;/,
       /max-height:\s*none;/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage', [
+      /justify-self:\s*center;/,
+      /translate:\s*var\(--pet-chat-rail-stage-nudge-x\)\s+var\(--pet-chat-rail-stage-nudge-y\);/,
+    ]);
+    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-subject-frame', [
+      /align-items:\s*center;/,
     ]);
     expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\[data-chat-layout-variant="rail-stage"\]\s*{[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\);/);
     expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\[data-chat-layout-variant="rail-stage"\]\s+\[data-chat-companion-stage\]\s+\.pet-subject-frame\s*{[\s\S]*?transform:\s*none;/);
