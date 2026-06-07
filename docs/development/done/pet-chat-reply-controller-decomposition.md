@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-07
-> 状态：active / wave 1 done
+> 状态：done / archived
 > 关联文档：`docs/development/done/2026-06-06-pet-chat-app-decomposition-roadmap.md`
 > 长期事实源：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/architecture/codebase-organization.done.md`
 > 目标代码：`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-reply-controller.ts`、`src/chat/pet-chat-reply-controller.test.ts`
@@ -142,6 +142,8 @@ git diff --check
 
 ### Wave 3：测试职责收敛
 
+状态：已完成（2026-06-07）。
+
 目标：
 
 - 将 `src/chat/pet-chat-app.test.ts` 中纯 reply reducer / controller 级断言迁移到 `pet-chat-reply-controller.test.ts`。
@@ -157,6 +159,26 @@ git diff --check
 ```text
 npx vitest run src/chat/pet-chat-app.test.ts src/chat/pet-chat-reply-controller.test.ts
 ```
+
+结果：
+
+- `pet-chat-reply-controller.test.ts` 已覆盖纯 reducer 行为、真实 AI orchestration、request assembly trace、responder creation fallback 和 simulated reply flow。
+- `pet-chat-app.test.ts` 保留 mount 集成、DOM contract、composer submit、presence callback、companion runtime fallback、persistence smoke、title task 集成和用户可见行为断言；没有为了降低行数删除关键覆盖。
+- 当前 `src/chat/pet-chat-app.ts` 约 1884 行，继续处于 1500-2000 行组合根目标区间。
+- 验证已通过：
+
+```text
+npx vitest run src/chat/pet-chat-app.test.ts src/chat/pet-chat-reply-controller.test.ts
+```
+
+## 完成结果
+
+- `src/chat/pet-chat-reply-controller.ts` 已承接 AI reply lifecycle 的主要 orchestration。
+- `src/chat/pet-chat-app.ts` 不再直接包含完整 AI stream loop 和 simulated reply flow。
+- `mountPetChatApp` 继续保留为聊天窗口组合根，负责创建聊天 app controller、渲染 layout、绑定 DOM 事件并串联外部 adapters。
+- 现有 reply 行为、presence feedback、trace、persistence、title task 和 pet action fallback 语义保持不变。
+- controller 共置测试覆盖核心 event reducer 和 orchestration。
+- 已回填 `docs/architecture/codebase-organization.done.md`，本文档归档到 `docs/development/done/`。
 
 ## 完成标准
 
