@@ -165,11 +165,11 @@ function renderPetLabMarkup(): string {
 					<p>从一句描述或参考图开始，生成一只可安装、可继续编辑、可分享的桌宠套组。</p>
 				</div>
 				<nav class="pet-lab-nav" aria-label="实验室模块">
-					<a href="#persona" aria-current="page" data-lab-page-link="persona">人设图</a>
-					<a href="#assets" data-lab-page-link="assets">槽位素材</a>
-					<a href="#settings" data-lab-page-link="settings">配置</a>
+					<a class="pet-ui-sidebar-row" href="#persona" aria-current="page" data-lab-page-link="persona">人设图</a>
+					<a class="pet-ui-sidebar-row" href="#assets" data-lab-page-link="assets">槽位素材</a>
+					<a class="pet-ui-sidebar-row" href="#settings" data-lab-page-link="settings">配置</a>
 				</nav>
-				<div class="pet-lab-sidebar__status">
+				<div class="pet-ui-surface-card pet-lab-sidebar__status">
 					<span>Authoring Workspace</span>
 					<strong>阶段工作区</strong>
 				</div>
@@ -182,36 +182,36 @@ function renderPetLabMarkup(): string {
 						<p>先确定角色名字、设定、画风和参考图，作为后续动作槽位素材的统一形象来源。</p>
 					</div>
 					<div class="pet-lab-hero__actions">
-						<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-create-task>创建人设任务</button>
+						<button class="pet-ui-button pet-ui-button--primary" type="button" data-lab-create-task>创建人设任务</button>
 					</div>
 				</div>
 				<div class="pet-lab-grid">
-					<section class="pet-lab-panel pet-lab-panel--form">
+					<section class="pet-ui-surface-card pet-lab-panel pet-lab-panel--form">
 						<div class="pet-lab-section-heading">
 							<p class="pet-lab-eyebrow">Request</p>
 							<h2>创作请求</h2>
 						</div>
-						<label class="pet-lab-field">
-							<span>桌宠名字</span>
-							<input type="text" placeholder="例如：小云团" autocomplete="off" data-lab-pet-name />
+						<label class="pet-ui-field pet-lab-field">
+							<span class="pet-ui-field__title">桌宠名字</span>
+							<input class="pet-ui-text-input" type="text" placeholder="例如：小云团" autocomplete="off" data-lab-pet-name />
 						</label>
-						<label class="pet-lab-field">
-							<span>想要的桌宠</span>
-							<textarea placeholder="描述角色、气质、画风、服装、动作偏好。" data-lab-description></textarea>
+						<label class="pet-ui-field pet-lab-field">
+							<span class="pet-ui-field__title">想要的桌宠</span>
+							<textarea class="pet-ui-textarea" placeholder="描述角色、气质、画风、服装、动作偏好。" data-lab-description></textarea>
 						</label>
-						<label class="pet-lab-field">
-							<span>画风</span>
-							<input type="text" placeholder="例如：Q版动漫、柔和水彩、像素风" autocomplete="off" data-lab-style />
+						<label class="pet-ui-field pet-lab-field">
+							<span class="pet-ui-field__title">画风</span>
+							<input class="pet-ui-text-input" type="text" placeholder="例如：Q版动漫、柔和水彩、像素风" autocomplete="off" data-lab-style />
 						</label>
-						<div class="pet-lab-upload">
+						<div class="pet-ui-surface-card pet-lab-upload">
 							<div>
 								<strong>参考图</strong>
 								<span data-lab-reference-status>选择 PNG、JPG 或 WebP，用于锁定 canonical identity</span>
 							</div>
-							<button class="pet-lab-button" type="button" data-lab-reference-select>选择图片</button>
+							<button class="pet-ui-button pet-ui-button--ghost" type="button" data-lab-reference-select>选择图片</button>
 						</div>
 					</section>
-					<section class="pet-lab-panel pet-lab-persona-preview" aria-label="人设图预览">
+					<section class="pet-ui-surface-card pet-lab-panel pet-lab-persona-preview" aria-label="人设图预览">
 						<div class="pet-lab-section-heading">
 							<p class="pet-lab-eyebrow">Draft</p>
 							<h2>人设草稿</h2>
@@ -235,16 +235,16 @@ function renderPetLabMarkup(): string {
 					</div>
 				</div>
 				<div class="pet-lab-grid">
-					<section class="pet-lab-panel">
+					<section class="pet-ui-surface-card pet-lab-panel">
 						<div class="pet-lab-section-heading">
 							<p class="pet-lab-eyebrow">Pipeline</p>
 							<h2>素材生成流程</h2>
 						</div>
-						<div class="pet-lab-task" data-lab-task-status aria-live="polite">
+						<div class="pet-ui-surface-card pet-lab-task" data-lab-task-status aria-live="polite">
 							<p class="pet-lab-task__empty">还没有生成任务。先在人设图页面创建任务，再继续生成槽位素材。</p>
 						</div>
 					</section>
-					<section class="pet-lab-panel">
+					<section class="pet-ui-surface-card pet-lab-panel">
 						<div class="pet-lab-section-heading">
 							<p class="pet-lab-eyebrow">Stages</p>
 							<h2>阶段进度</h2>
@@ -254,7 +254,7 @@ function renderPetLabMarkup(): string {
 						</ol>
 					</section>
 				</div>
-				<section class="pet-lab-panel pet-lab-panel--wide">
+				<section class="pet-ui-surface-card pet-lab-panel pet-lab-panel--wide">
 					<div class="pet-lab-section-heading">
 						<p class="pet-lab-eyebrow">Slot Profile</p>
 						<h2>默认素材覆盖</h2>
@@ -273,30 +273,30 @@ function renderPetLabMarkup(): string {
 						<p>管理 Hatch provider 凭据和本机生成环境。生成任务只读取配置状态，不在套组产物中保存 secret。</p>
 					</div>
 				</div>
-				<section class="pet-lab-panel pet-lab-panel--settings">
+				<section class="pet-ui-surface-card pet-lab-panel pet-lab-panel--settings">
 					<div class="pet-lab-section-heading">
 						<p class="pet-lab-eyebrow">Provider</p>
 						<h2>Hatch Provider</h2>
 					</div>
-					<section class="pet-lab-credential" aria-label="Hatch provider 凭据">
+					<section class="pet-ui-surface-card pet-lab-credential" aria-label="Hatch provider 凭据">
 						<div class="pet-lab-credential__header">
 							<div>
 								<strong>凭据状态</strong>
 								<span data-lab-credential-status>正在读取凭据状态…</span>
 							</div>
-							<button class="pet-lab-button" type="button" data-lab-credential-clear>清除</button>
+							<button class="pet-ui-button pet-ui-button--danger" type="button" data-lab-credential-clear>清除</button>
 						</div>
 						<div class="pet-lab-credential__fields">
-							<label class="pet-lab-field">
-								<span>账号</span>
-								<input type="text" autocomplete="username" data-lab-provider-email />
+							<label class="pet-ui-field pet-lab-field">
+								<span class="pet-ui-field__title">账号</span>
+								<input class="pet-ui-text-input" type="text" autocomplete="username" data-lab-provider-email />
 							</label>
-							<label class="pet-lab-field">
-								<span>密码</span>
-								<input type="password" autocomplete="current-password" data-lab-provider-password />
+							<label class="pet-ui-field pet-lab-field">
+								<span class="pet-ui-field__title">密码</span>
+								<input class="pet-ui-text-input" type="password" autocomplete="current-password" data-lab-provider-password />
 							</label>
 						</div>
-						<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-credential-save>保存凭据</button>
+						<button class="pet-ui-button pet-ui-button--primary" type="button" data-lab-credential-save>保存凭据</button>
 					</section>
 				</section>
 			</section>
@@ -1132,25 +1132,25 @@ function renderTaskStatus(
 	const summary = summarizeHatchGenerationTask(snapshot);
 	const actions = resolveHatchGenerationTaskActions(snapshot);
 	const progress = summary.progressLabel
-		? `<span>${escapeHtml(summary.progressLabel)}</span>`
+		? `<span class="pet-ui-tag">${escapeHtml(summary.progressLabel)}</span>`
 		: "";
 	const packageResult = snapshot.packageResult
-		? `<span>${snapshot.packageResult.hasPreview ? "含预览" : "待生成预览"}</span>`
+		? `<span class="pet-ui-tag">${snapshot.packageResult.hasPreview ? "含预览" : "待生成预览"}</span>`
 		: "";
 	const retryAction = actions.includes("retry")
-		? `<button class="pet-lab-button" type="button" data-lab-retry-task ${pending ? "disabled" : ""}>重试</button>`
+		? `<button class="pet-ui-button pet-ui-button--ghost" type="button" data-lab-retry-task ${pending ? "disabled" : ""}>重试</button>`
 		: "";
 	const runAction = canRunHatchPipeline(snapshot)
-		? `<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-run-task ${pending ? "disabled" : ""}>继续生成</button>`
+		? `<button class="pet-ui-button pet-ui-button--primary" type="button" data-lab-run-task ${pending ? "disabled" : ""}>继续生成</button>`
 		: "";
 	const cleanupAction = actions.includes("cleanup")
-		? `<button class="pet-lab-button" type="button" data-lab-cleanup-task ${pending ? "disabled" : ""}>清理</button>`
+		? `<button class="pet-ui-button pet-ui-button--ghost" type="button" data-lab-cleanup-task ${pending ? "disabled" : ""}>清理</button>`
 		: "";
 	const cancelAction = actions.includes("cancel")
-		? `<button class="pet-lab-button" type="button" data-lab-cancel-task ${packagePending ? "disabled" : ""}>取消生成</button>`
+		? `<button class="pet-ui-button pet-ui-button--ghost" type="button" data-lab-cancel-task ${packagePending ? "disabled" : ""}>取消生成</button>`
 		: "";
 	const reviewAction = snapshot.status === "needs-review" && snapshot.packageResult
-		? `<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-open-package-review ${pending ? "disabled" : ""}>审阅安装</button>`
+		? `<button class="pet-ui-button pet-ui-button--primary" type="button" data-lab-open-package-review ${pending ? "disabled" : ""}>审阅安装</button>`
 		: "";
 	const packageReview = openedPackage
 		? renderLabPackageReview(openedPackage, packagePending)
@@ -1165,18 +1165,18 @@ function renderTaskStatus(
 				<p class="pet-lab-eyebrow">Task</p>
 				<h3>${escapeHtml(summary.title)}</h3>
 			</div>
-			<span class="pet-lab-task__badge">${escapeHtml(snapshot.taskId)}</span>
+			<span class="pet-ui-tag pet-lab-task__badge">${escapeHtml(snapshot.taskId)}</span>
 		</div>
 		<p>${escapeHtml(summary.detail)}</p>
 		<div class="pet-lab-task__meta">
-			<span>${escapeHtml(snapshot.request.petName)}</span>
+			<span class="pet-ui-tag">${escapeHtml(snapshot.request.petName)}</span>
 			${progress}
 			${packageResult}
 		</div>
 		<div class="pet-lab-task__actions">
 			${reviewAction}
 			${runAction}
-			<button class="pet-lab-button" type="button" data-lab-refresh-task ${pending ? "disabled" : ""}>刷新</button>
+			<button class="pet-ui-button pet-ui-button--ghost" type="button" data-lab-refresh-task ${pending ? "disabled" : ""}>刷新</button>
 			${cancelAction}
 			${retryAction}
 			${cleanupAction}
@@ -1192,22 +1192,22 @@ function renderLabPackageReview(
 ): string {
 	const summary = openedPackage.summary;
 	const preview = openedPackage.preview
-		? `<span>含 WebP 预览</span>`
-		: `<span>无预览</span>`;
+		? `<span class="pet-ui-tag">含 WebP 预览</span>`
+		: `<span class="pet-ui-tag">无预览</span>`;
 
 	return `
-		<section class="pet-lab-package-review" data-lab-package-review>
+		<section class="pet-ui-surface-card pet-lab-package-review" data-lab-package-review>
 			<div>
 				<p class="pet-lab-eyebrow">Package Review</p>
 				<h4>${escapeHtml(summary.suiteName)}</h4>
 				<div class="pet-lab-task__meta">
-					<span>${summary.assetCount} 个素材</span>
-					<span>${summary.galleryItemCount} 个图库项</span>
+					<span class="pet-ui-tag">${summary.assetCount} 个素材</span>
+					<span class="pet-ui-tag">${summary.galleryItemCount} 个图库项</span>
 					${preview}
-					<span>${escapeHtml(openedPackage.packageId)}</span>
+					<span class="pet-ui-tag">${escapeHtml(openedPackage.packageId)}</span>
 				</div>
 			</div>
-			<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-install-package ${pending ? "disabled" : ""}>安装为套组</button>
+			<button class="pet-ui-button pet-ui-button--primary" type="button" data-lab-install-package ${pending ? "disabled" : ""}>安装为套组</button>
 		</section>
 	`.trim();
 }

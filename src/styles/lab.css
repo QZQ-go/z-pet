@@ -86,6 +86,10 @@
 	gap: 4px;
 }
 
+.pet-lab-nav .pet-ui-sidebar-row {
+	box-sizing: border-box;
+}
+
 .pet-lab-nav a {
 	position: relative;
 	display: flex;
@@ -143,10 +147,6 @@
 	flex-direction: column;
 	gap: 6px;
 	margin-top: auto;
-	padding: 14px;
-	border: 1px solid var(--pet-lab-border);
-	border-radius: 8px;
-	background: var(--pet-lab-surface);
 }
 
 .pet-lab-sidebar__status span {
@@ -201,31 +201,6 @@
 	justify-content: flex-end;
 }
 
-.pet-lab-button {
-	min-height: 34px;
-	padding: 7px 13px;
-	border: 1px solid var(--pet-lab-border);
-	border-radius: 8px;
-	background: var(--pet-lab-surface);
-	color: var(--pet-lab-text);
-	font-family: var(--pet-lab-font-display);
-	font-size: 13px;
-	font-weight: 500;
-	line-height: 1.2;
-	cursor: pointer;
-}
-
-.pet-lab-button--primary {
-	border-color: transparent;
-	background: var(--pet-lab-accent);
-	color: #ffffff;
-}
-
-.pet-lab-button:disabled {
-	cursor: not-allowed;
-	opacity: 0.52;
-}
-
 .pet-lab-grid {
 	display: grid;
 	grid-template-columns: minmax(320px, 0.95fr) minmax(360px, 1.05fr);
@@ -236,10 +211,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 18px;
-	padding: 22px;
-	border: 1px solid var(--pet-lab-border);
-	border-radius: 8px;
-	background: var(--pet-lab-surface);
 }
 
 .pet-lab-panel--wide {
@@ -251,42 +222,7 @@
 }
 
 .pet-lab-field {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	color: var(--pet-lab-text);
-	font-family: var(--pet-lab-font-display);
-	font-size: 13px;
-	font-weight: 600;
-}
-
-.pet-lab-field input,
-.pet-lab-field textarea {
-	width: 100%;
-	box-sizing: border-box;
-	border: 1px solid var(--pet-lab-border);
-	border-radius: 8px;
-	background: var(--pet-lab-surface-soft);
-	color: var(--pet-lab-text);
-	font: 400 14px/1.45 var(--pet-lab-font-body);
-	outline: none;
-}
-
-.pet-lab-field input {
-	min-height: 38px;
-	padding: 8px 10px;
-}
-
-.pet-lab-field textarea {
-	min-height: 132px;
-	padding: 10px;
-	resize: vertical;
-}
-
-.pet-lab-field input:focus,
-.pet-lab-field textarea:focus {
-	border-color: color-mix(in srgb, var(--pet-lab-accent) 42%, var(--pet-lab-border));
-	box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-lab-accent) 18%, transparent);
+	min-width: 0;
 }
 
 .pet-lab-upload {
@@ -294,10 +230,6 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	padding: 14px;
-	border: 1px solid var(--pet-lab-border);
-	border-radius: 8px;
-	background: var(--pet-lab-surface-soft);
 }
 
 .pet-lab-upload div {
@@ -351,10 +283,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: 14px;
-	border: 1px solid var(--pet-lab-border);
-	border-radius: 8px;
-	background: var(--pet-lab-surface-soft);
 }
 
 .pet-lab-credential__header {
@@ -403,10 +331,6 @@
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: 14px;
-	border: 1px solid var(--pet-lab-border);
-	border-radius: 8px;
-	background: var(--pet-lab-surface-soft);
 }
 
 .pet-lab-task__empty,
@@ -438,15 +362,10 @@
 }
 
 .pet-lab-task__badge,
-.pet-lab-task__meta span {
+.pet-lab-task__meta .pet-ui-tag {
 	max-width: 100%;
-	padding: 5px 8px;
-	border-radius: 8px;
-	background: var(--pet-lab-surface);
-	color: var(--pet-lab-muted);
-	font-family: var(--pet-lab-font-display);
-	font-size: 12px;
-	line-height: 1.2;
+	--pet-ui-tag-letter-spacing: 0;
+	--pet-ui-tag-text-transform: none;
 	overflow-wrap: anywhere;
 }
 
@@ -469,10 +388,6 @@
 	align-items: flex-start;
 	justify-content: space-between;
 	gap: 14px;
-	padding: 12px;
-	border: 1px solid var(--pet-lab-border);
-	border-radius: 8px;
-	background: var(--pet-lab-surface);
 }
 
 .pet-lab-package-review > div {
