@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, time::Instant};
+use std::time::Instant;
 
 use super::diagnostics;
 
@@ -13,6 +13,10 @@ mod schema;
 mod sessions;
 
 use action_events::*;
+use attachments::{
+    delete_session_attachment_files, resolve_chat_attachment_file_path,
+    write_chat_image_attachment_file,
+};
 use connection::*;
 use messages::*;
 use sanitize::*;
@@ -582,27 +586,7 @@ pub(crate) fn chat_write_image_attachment_file(
 ) -> Result<ChatAttachmentFileWriteResult, String> {
     let payload = serde_json::json!({ "dataUrlLength": input.data_url.len() });
     run_chat_database_command("chat_write_image_attachment_file", Some(payload), || {
-        let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
-        let attachment_id =
-            sanitize_required_string(&input.attachment_id, "Invalid chat attachment id")?;
-        let media_type = sanitize_chat_attachment_media_type(&input.media_type)?;
-        let storage_ref =
-            create_chat_attachment_storage_ref(&session_id, &attachment_id, &media_type)?;
-        let bytes = decode_chat_attachment_data_url(&input.data_url, &media_type)?;
-        let root = chat_data_root(&app_handle)?;
-        fs::create_dir_all(&root).map_err(|error| error.to_string())?;
-        let file_path = resolve_chat_attachment_write_path(&root, &storage_ref)?;
-        let parent = file_path
-            .parent()
-            .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
-
-        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-        fs::write(&file_path, bytes).map_err(|error| error.to_string())?;
-
-        Ok(ChatAttachmentFileWriteResult {
-            storage_ref,
-            file_path: file_path.to_string_lossy().into_owned(),
-        })
+        write_chat_image_attachment_file(&app_handle, &input)
     })
 }
 
@@ -612,10 +596,7 @@ pub(crate) fn chat_resolve_attachment_file_path(
     storage_ref: String,
 ) -> Result<String, String> {
     run_chat_database_command("chat_resolve_attachment_file_path", None, || {
-        let root = chat_data_root(&app_handle)?;
-        fs::create_dir_all(&root).map_err(|error| error.to_string())?;
-        let file_path = resolve_chat_attachment_read_path(&root, &storage_ref)?;
-        Ok(file_path.to_string_lossy().into_owned())
+        resolve_chat_attachment_file_path(&app_handle, &storage_ref)
     })
 }
 
@@ -625,23 +606,7 @@ pub(crate) fn chat_delete_session_attachment_files(
     session_id: String,
 ) -> Result<(), String> {
     run_chat_database_command("chat_delete_session_attachment_files", None, || {
-        let safe_session_id = sanitize_storage_ref_segment(&session_id)?;
-        let root = chat_data_root(&app_handle)?;
-        let session_attachment_path = root.join(CHAT_ATTACHMENT_DIRECTORY).join(safe_session_id);
-
-        if session_attachment_path
-            .symlink_metadata()
-            .map(|metadata| metadata.file_type().is_symlink())
-            .unwrap_or(false)
-        {
-            return Err("Chat attachment directory must not be a symlink".to_string());
-        }
-
-        if session_attachment_path.exists() {
-            fs::remove_dir_all(&session_attachment_path).map_err(|error| error.to_string())?;
-        }
-
-        Ok(())
+        delete_session_attachment_files(&app_handle, &session_id)
     })
 }
 
@@ -688,6 +653,7 @@ fn classify_chat_database_error(error: &str) -> &'static str {
 mod tests {
     use super::*;
     use rusqlite::Connection;
+    use std::fs;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 

@@ -1,8 +1,18 @@
+use std::fs;
+
 use rusqlite::{params, Connection};
 
 use super::{
+    connection::chat_data_root,
     rows::{collect_rows, read_chat_attachment},
-    ChatMessage, ChatMessageAttachment,
+    sanitize::{
+        create_chat_attachment_storage_ref, decode_chat_attachment_data_url,
+        resolve_chat_attachment_read_path, resolve_chat_attachment_write_path,
+        sanitize_chat_attachment_media_type, sanitize_required_string,
+        sanitize_storage_ref_segment,
+    },
+    ChatAttachmentFileWriteResult, ChatMessage, ChatMessageAttachment,
+    ChatWriteImageAttachmentFileInput, CHAT_ATTACHMENT_DIRECTORY,
 };
 
 pub(super) fn attach_chat_message_attachments(
@@ -95,6 +105,66 @@ pub(super) fn replace_chat_message_attachments(
                 ],
             )
             .map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}
+
+pub(super) fn write_chat_image_attachment_file(
+    app_handle: &tauri::AppHandle,
+    input: &ChatWriteImageAttachmentFileInput,
+) -> Result<ChatAttachmentFileWriteResult, String> {
+    let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    let attachment_id =
+        sanitize_required_string(&input.attachment_id, "Invalid chat attachment id")?;
+    let media_type = sanitize_chat_attachment_media_type(&input.media_type)?;
+    let storage_ref = create_chat_attachment_storage_ref(&session_id, &attachment_id, &media_type)?;
+    let bytes = decode_chat_attachment_data_url(&input.data_url, &media_type)?;
+    let root = chat_data_root(app_handle)?;
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    let file_path = resolve_chat_attachment_write_path(&root, &storage_ref)?;
+    let parent = file_path
+        .parent()
+        .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
+
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    fs::write(&file_path, bytes).map_err(|error| error.to_string())?;
+
+    Ok(ChatAttachmentFileWriteResult {
+        storage_ref,
+        file_path: file_path.to_string_lossy().into_owned(),
+    })
+}
+
+pub(super) fn resolve_chat_attachment_file_path(
+    app_handle: &tauri::AppHandle,
+    storage_ref: &str,
+) -> Result<String, String> {
+    let root = chat_data_root(app_handle)?;
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    let file_path = resolve_chat_attachment_read_path(&root, storage_ref)?;
+
+    Ok(file_path.to_string_lossy().into_owned())
+}
+
+pub(super) fn delete_session_attachment_files(
+    app_handle: &tauri::AppHandle,
+    session_id: &str,
+) -> Result<(), String> {
+    let safe_session_id = sanitize_storage_ref_segment(session_id)?;
+    let root = chat_data_root(app_handle)?;
+    let session_attachment_path = root.join(CHAT_ATTACHMENT_DIRECTORY).join(safe_session_id);
+
+    if session_attachment_path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Chat attachment directory must not be a symlink".to_string());
+    }
+
+    if session_attachment_path.exists() {
+        fs::remove_dir_all(&session_attachment_path).map_err(|error| error.to_string())?;
     }
 
     Ok(())
