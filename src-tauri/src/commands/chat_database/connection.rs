@@ -62,3 +62,15 @@ pub(super) fn open_chat_database_connection(
 
     Ok(connection)
 }
+
+pub(super) fn create_unique_chat_id(
+    connection: &Connection,
+    prefix: &str,
+) -> Result<String, String> {
+    let random_hex: String = connection
+        .query_row("SELECT lower(hex(randomblob(16)))", [], |row| row.get(0))
+        .map_err(|error| error.to_string())?;
+    let timestamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ").to_string();
+
+    Ok(format!("{prefix}-{timestamp}-{random_hex}"))
+}
