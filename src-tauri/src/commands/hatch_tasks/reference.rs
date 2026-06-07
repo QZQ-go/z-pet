@@ -1,0 +1,321 @@
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
+
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+use super::{
+    constants::{
+        DEFAULT_PROFILE_ID, HATCH_REFERENCE_DIRECTORY, HATCH_REFERENCE_MAX_BYTES,
+        HATCH_RUN_SUBDIRECTORIES, HATCH_SINGLE_IMAGE_SLOTS, TASK_SNAPSHOT_VERSION,
+    },
+    task_root::{reject_symlink_path, safe_hatch_task_segment},
+    write_hatch_run_json,
+};
+
+pub(super) struct HatchCreateRequest {
+    pub(super) pet_name: String,
+    pub(super) description: String,
+    pub(super) style: String,
+    reference: Option<HatchCreateReference>,
+}
+
+struct HatchCreateReference {
+    source_path: PathBuf,
+}
+
+pub(super) fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequest, String> {
+    let profile_id = value
+        .get("profileId")
+        .and_then(Value::as_str)
+        .unwrap_or(DEFAULT_PROFILE_ID);
+    if profile_id != DEFAULT_PROFILE_ID {
+        return Err("Unsupported hatch task profile".to_string());
+    }
+
+    let pet_name = value
+        .get("petName")
+        .and_then(Value::as_str)
+        .map(normalize_hatch_task_text)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "Hatch task pet name is required".to_string())?;
+    if pet_name.len() > 80 || contains_sensitive_hatch_task_text(&pet_name) {
+        return Err("Invalid hatch task pet name".to_string());
+    }
+
+    let description = optional_hatch_create_text(value.get("description"), 500)?;
+    let style = optional_hatch_create_text(value.get("style"), 240)?;
+    let reference = read_hatch_create_reference(value.get("reference"))?;
+
+    Ok(HatchCreateRequest {
+        pet_name,
+        description,
+        style,
+        reference,
+    })
+}
+
+fn read_hatch_create_reference(
+    value: Option<&Value>,
+) -> Result<Option<HatchCreateReference>, String> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let Some(reference) = value.as_object() else {
+        return Ok(None);
+    };
+    let Some(source_path) = reference
+        .get("sourcePath")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(None);
+    };
+    if source_path.contains('\0') {
+        return Err("Invalid hatch task reference image".to_string());
+    }
+
+    Ok(Some(HatchCreateReference {
+        source_path: PathBuf::from(source_path),
+    }))
+}
+
+fn optional_hatch_create_text(value: Option<&Value>, max_len: usize) -> Result<String, String> {
+    let Some(value) = value else {
+        return Ok(String::new());
+    };
+    let Some(text) = value.as_str() else {
+        return Ok(String::new());
+    };
+    let normalized = normalize_hatch_task_text(text);
+    if normalized.len() > max_len || contains_sensitive_hatch_task_text(&normalized) {
+        return Err("Invalid hatch task request text".to_string());
+    }
+
+    Ok(normalized)
+}
+
+fn normalize_hatch_task_text(value: &str) -> String {
+    value.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub(super) fn write_prepared_hatch_run(
+    run_dir: &Path,
+    task_id: &str,
+    request: &HatchCreateRequest,
+) -> Result<(), String> {
+    fs::create_dir_all(run_dir)
+        .map_err(|_| "Hatch task run directory could not be created".to_string())?;
+    reject_symlink_path(run_dir, "Hatch task run directory must not be a symlink")?;
+    for relative_path in HATCH_RUN_SUBDIRECTORIES {
+        let subdir = run_dir.join(relative_path);
+        fs::create_dir_all(&subdir)
+            .map_err(|_| "Hatch task run directory could not be created".to_string())?;
+        reject_symlink_path(&subdir, "Hatch task run directory must not be a symlink")?;
+    }
+    let reference_manifest = stage_hatch_reference(run_dir, request.reference.as_ref())?;
+
+    let request_manifest = json!({
+        "format": "z-pet-hatch-run",
+        "version": TASK_SNAPSHOT_VERSION,
+        "pet": {
+            "name": request.pet_name,
+            "description": request.description,
+            "style": request.style,
+        },
+        "profile": {
+            "id": DEFAULT_PROFILE_ID,
+            "asset_mode": "single-image",
+            "slots": HATCH_SINGLE_IMAGE_SLOTS
+                .iter()
+                .map(|&(slot_id, prompt_title, required, binding)| {
+                    json!({
+                        "id": slot_id,
+                        "prompt_title": prompt_title,
+                        "required": required,
+                        "binding": binding,
+                    })
+                })
+                .collect::<Vec<_>>(),
+        },
+        "reference": reference_manifest,
+        "prompts": HATCH_SINGLE_IMAGE_SLOTS
+            .iter()
+            .map(|&(slot_id, prompt_title, required, binding)| {
+                json!({
+                    "slot_id": slot_id,
+                    "prompt_title": prompt_title,
+                    "prompt_path": format!("prompts/{slot_id}.txt"),
+                    "required": required,
+                    "binding": binding,
+                })
+            })
+            .collect::<Vec<_>>(),
+        "provider": {
+            "id": "app-native-cli",
+        },
+        "paths": {
+            "prompts_dir": "prompts",
+            "raw_dir": "raw",
+            "transparent_dir": "transparent",
+            "qa_dir": "qa",
+            "final_dir": "final",
+            "jobs": "jobs.json",
+        },
+        "created_by": "z-pet-app",
+        "appTaskId": task_id,
+    });
+    let jobs_manifest = json!({
+        "format": "z-pet-hatch-jobs",
+        "version": TASK_SNAPSHOT_VERSION,
+        "profile_id": DEFAULT_PROFILE_ID,
+        "jobs": HATCH_SINGLE_IMAGE_SLOTS
+            .iter()
+            .map(|&(slot_id, prompt_title, required, binding)| {
+                let slot_path = safe_hatch_task_segment(slot_id);
+                json!({
+                    "id": format!("{slot_id}:1"),
+                    "slot_id": slot_id,
+                    "prompt_title": prompt_title,
+                    "prompt_path": format!("prompts/{slot_path}.txt"),
+                    "binding": binding,
+                    "required": required,
+                    "repeat_index": 1,
+                    "status": "pending",
+                    "attempts": 0,
+                    "raw_output_path": format!("raw/{slot_path}.png"),
+                    "transparent_output_path": format!("transparent/{slot_path}.webp"),
+                    "final_output_path": format!("final/{slot_path}.webp"),
+                    "repair": {
+                        "suggested_action": "generate",
+                        "last_error": "",
+                    },
+                })
+            })
+            .collect::<Vec<_>>(),
+    });
+
+    write_hatch_run_json(&run_dir.join("zpet_request.json"), &request_manifest)?;
+    write_hatch_run_json(&run_dir.join("jobs.json"), &jobs_manifest)?;
+    for (slot_id, prompt_title, _, _) in HATCH_SINGLE_IMAGE_SLOTS {
+        let prompt_path = run_dir
+            .join("prompts")
+            .join(format!("{}.txt", safe_hatch_task_segment(slot_id)));
+        fs::write(prompt_path, format!("{prompt_title}\n"))
+            .map_err(|_| "Hatch task prompt file could not be written".to_string())?;
+    }
+
+    Ok(())
+}
+
+fn stage_hatch_reference(
+    run_dir: &Path,
+    reference: Option<&HatchCreateReference>,
+) -> Result<Value, String> {
+    let Some(reference) = reference else {
+        return Ok(Value::Null);
+    };
+    let source = resolve_hatch_reference_source(&reference.source_path)?;
+    let file_name = source
+        .file_name()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "Invalid hatch task reference image".to_string())?
+        .to_string();
+    let suffix = source
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.to_ascii_lowercase())
+        .filter(|value| matches!(value.as_str(), "png" | "jpg" | "jpeg" | "webp"))
+        .ok_or_else(|| "Unsupported hatch task reference image".to_string())?;
+    let metadata = source
+        .metadata()
+        .map_err(|_| "Hatch task reference image could not be read".to_string())?;
+    if metadata.len() == 0 || metadata.len() > HATCH_REFERENCE_MAX_BYTES {
+        return Err("Invalid hatch task reference image".to_string());
+    }
+
+    let reference_dir = run_dir.join(HATCH_REFERENCE_DIRECTORY);
+    fs::create_dir_all(&reference_dir)
+        .map_err(|_| "Hatch task reference image could not be staged".to_string())?;
+    reject_symlink_path(
+        &reference_dir,
+        "Hatch task reference directory must not be a symlink",
+    )?;
+    let staged_path = reference_dir.join(format!("reference.{suffix}"));
+    fs::copy(&source, &staged_path)
+        .map_err(|_| "Hatch task reference image could not be staged".to_string())?;
+    reject_symlink_path(
+        &staged_path,
+        "Hatch task reference image must not be a symlink",
+    )?;
+    let sha256 = sha256_file_hex(&staged_path)?;
+
+    Ok(json!({
+        "file_name": file_name,
+        "path": staged_path
+            .strip_prefix(run_dir)
+            .map_err(|_| "Hatch task reference image could not be staged".to_string())?
+            .to_string_lossy()
+            .replace('\\', "/"),
+        "sha256": sha256,
+        "size_bytes": metadata.len(),
+    }))
+}
+
+fn resolve_hatch_reference_source(source_path: &Path) -> Result<PathBuf, String> {
+    if !source_path.is_absolute() {
+        return Err("Hatch task reference image must be absolute".to_string());
+    }
+    let metadata = source_path
+        .symlink_metadata()
+        .map_err(|_| "Hatch task reference image was not found".to_string())?;
+    if metadata.file_type().is_symlink() {
+        return Err("Hatch task reference image must not be a symlink".to_string());
+    }
+    if !metadata.is_file() {
+        return Err("Hatch task reference path must be a file".to_string());
+    }
+
+    source_path
+        .canonicalize()
+        .map_err(|_| "Hatch task reference image could not be resolved".to_string())
+}
+
+fn sha256_file_hex(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path)
+        .map_err(|_| "Hatch task reference image could not be read".to_string())?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0_u8; 1024 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|_| "Hatch task reference image could not be read".to_string())?;
+        if read == 0 {
+            break;
+        }
+        digest.update(&buffer[..read]);
+    }
+
+    Ok(format!("{:x}", digest.finalize()))
+}
+
+fn contains_sensitive_hatch_task_text(value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    lower.contains("api key")
+        || lower.contains("authorization")
+        || lower.contains("bearer ")
+        || lower.contains("sk-")
+        || lower.contains("file://")
+        || lower.contains("blob:")
+        || lower.contains("http://")
+        || lower.contains("https://")
+        || value.contains("/Users/")
+        || value.contains("/home/")
+        || value.contains("/var/folders/")
+        || value.contains(":\\")
+}
