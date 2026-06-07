@@ -120,6 +120,22 @@ Hatch 表面属于控制台内的功能区，应遵守 `control-console-ui-desig
 
 窄桌面窗口下可以单列排列，但这只是桌面窗口缩放 fallback，不是移动端产品承诺。
 
+## Lab Blueprint 与真实实现
+
+Lab / Hatch authoring surface 应先通过 `?view=playground&demo=lab-blueprint` 固定静态蓝图，再迁移真实业务 UI。
+
+蓝图用于审阅窗口结构、状态层级、三档桌面尺寸 fallback 和共享 primitive 接入方式；它不接真实 task runner、credential store、本机文件或 provider 状态。真实 Lab 迁移时应以蓝图中的领域结构为约束，同时保留现有业务语义和测试语义。
+
+真实 Lab 应优先组合 `docs/design/ui-governance.md` 中的 shared primitive。页面专属样式只负责 Hatch 领域布局和特殊状态，例如 task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector 分区和 action row；不要在 `lab.css` 中重新定义基础按钮、表单、empty state、dialog、toast、surface card、menu 或 tag 外壳。
+
+建议固定三档桌面窗口审阅尺寸：
+
+- 标准：`1100x760`
+- 紧凑：`820x620`
+- 极小：`560x420`
+
+三档下都应保证 titlebar 安全区、滚动容器、长中文文案、slot 名称、按钮组和主操作不会互相遮挡。
+
 ## 非范围
 
 Hatch UI 不承接：

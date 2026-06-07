@@ -12,6 +12,7 @@
 
 - 控制台及其内部长期设置子表面。
 - 聊天窗口的 shell、sidebar、菜单、route chip、dialog、composer 基础控件和微型操作按钮。
+- Lab / Hatch 这类已经转正为用户 authoring surface 的工具窗口。
 - 后续可能转正为用户表面的设置类窗口。
 - playground 中用于人工审阅共享 UI 的静态 showcase。
 
@@ -21,7 +22,7 @@
 - 右键菜单的 Chrome-like 紧凑系统菜单语言。
 - 缩放编辑态底部 toolbar。
 - 聊天消息气泡、Markdown 内容、typing / error 气泡和消息时间线布局。
-- 仅用于开发诊断的 lab / playground 信息架构。
+- 仅用于开发诊断的 playground 信息架构，或 future-only 的调试入口。
 
 这些 surface 可以消费共享 token，但不应被强行套入设置表面 shell 或控制台 card 语言。
 
@@ -122,6 +123,8 @@ docs/development/ui-governance-screenshots/
 - 套组管理保留 active 高亮、导入 / 导出和套组状态语义。
 
 聊天窗口可以复用 sidebar、row、search input、menu、route chip、composer surface、dialog、pill action 和 branch button，但消息气泡、Markdown、代码块、typing / error 状态、消息时间线和 companion opening empty state 仍由 `chat-window-ui-design.md` 约束。
+
+Lab / Hatch authoring surface 应复用 shared primitive 的基础外壳，例如 button、field、input、textarea、select、empty state、surface card、tag、dialog、toast 和 menu。Lab 页面 CSS 只保留 authoring 领域布局与特殊状态，例如 task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector 分区和窄窗口 fallback。真实 Lab 迁移前应先通过 `?view=playground&demo=lab-blueprint` 固定蓝图结构，再把稳定规则回填到 `hatch-generation-ui-design.md` 和本文。
 
 主桌宠、右键菜单和缩放底部 toolbar 只在确有必要时消费 token；不要把它们迁移到 app shell 或 card primitive。
 

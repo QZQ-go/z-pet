@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-07
-> 状态：active
+> 状态：active（Wave 3 静态 Lab Blueprint 已完成；Wave 4 真实 Lab 迁移前必须先补齐 Wave 0 Round A-E 与 Wave 1 / 2 决策门禁）
 > 相关长期文档：`docs/design/DESIGN.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/chat-window-ui-design.md`、`docs/design/hatch-generation-ui-design.md`
 > 相关调研文档：`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`
 
@@ -13,8 +13,8 @@
 但开发过程中仍暴露出两个问题：
 
 - 现有治理主要解决“不要漂移得太远”，还没有充分解决“现代桌面工具应该长什么样”。
-- `lab` 当前仍按“仅消费 token，暂不强制接入 shell”的边界处理；桌宠实验室正在从开发诊断入口转向真实用户 authoring 窗口，因此继续让 Agent 直接在真实页面里设计和调样式，容易造成布局偏移、密度不稳、极小窗口错位和视觉风格反复。
-- 已有 Lab Blueprint 即使能静态审阅，仍容易继承旧 UI 习惯，尤其是“默认用卡片包 section”“第一屏解释多于操作”“缺少现代 AI 工作区参考”等问题。
+- `lab` 在早期 UI governance 中仍按“仅消费 token，暂不强制接入 shell”的边界处理；桌宠实验室已经转向真实用户 authoring 窗口，因此继续让 Agent 直接在真实页面里设计和调样式，容易造成布局偏移、密度不稳、极小窗口错位和视觉风格反复。
+- 已有 Lab Blueprint 已能静态审阅，但它只能作为第一版结构原型；在真实 Lab 迁移前，仍需要完成源码深读、视觉密度审计和 `z-pet` 映射，避免把入口级调研误当成最终设计依据。
 
 这条路线的核心判断是：不要马上引入大型第三方 UI 框架，也不要让 Agent 直接重画业务页面；应先补齐“真实代码调研 -> 视觉方向 -> 组件范式 -> 静态蓝图 -> 真实窗口实现 -> 视觉验收”的中间层。
 
@@ -28,6 +28,15 @@
 - 让真实 Lab UI 只组合共享 shell / primitive 与蓝图中的领域布局，不继续自由定义基础按钮、表单、panel 外壳和卡片语言。
 - 为标准、紧凑、极小桌面窗口建立明确的布局合同和验收方式。
 - 在实现稳定后回填 `docs/design/`，让后续 Agent 不再依靠个人审美猜测。
+
+## 当前门禁
+
+本文同时记录已经完成的静态蓝图和后续真实迁移路线。为了避免“蓝图已完成”被误读为“真实 Lab 可以直接迁移”，后续推进必须遵守下面的门禁：
+
+- **Wave 3 已完成的是静态 Lab Blueprint 原型**：它可用于人工审阅、状态讨论和布局方向验证，但还不是 Wave 4 真实 Lab 迁移的充分依据。
+- **Wave 4 真实 Lab 迁移前必须完成 Wave 0 Round A-E**：至少产出 primary / secondary / anti-pattern 标记、源码深读表、视觉结构与密度审计、`z-pet mapping table`、primitive / blueprint / deferred 候选清单。
+- **Wave 4 真实 Lab 迁移前必须完成 Wave 1 / 2 决策输出**：确认 Lab 接入 shared shell / primitive 的范围，并把稳定规则同步到 `docs/design/`，不能只留在本文。
+- **聊天 / 设置 showcase 不阻塞 Lab 迁移**：conversation workspace 与 settings workspace 是重要后续方向，但除非明确另开任务，否则它们只作为 Lab 现代化的参考输入，不扩大本路线的真实 Lab 迁移 scope。
 
 ## 非目标
 
@@ -48,6 +57,8 @@
 - 调研文档先进入 `docs/navigation/`，保持 research 状态；只有稳定结论才能提升到 `docs/design/`。
 - 提升到组件库前，必须先明确它是 shared primitive、app shell、blueprint-only 样式，还是某个 surface 的领域样式。
 - 如果外部项目的代码结构本身是反面案例，也应记录为“不要照搬”，例如巨型 settings 文件、过密 composer 或大型后台 IA。
+- 外部源码不复制进本仓库，也不作为 submodule 引入；长期证据使用 commit permalink、调查 commit、关键文件路径和 navigation 摘要。
+- 如需本机深读，可把外部项目只读 clone 到 `local/reference/<project>/`，并在调研文档记录本机路径和 commit；该目录只是可选缓存，不属于 `z-pet` 包、workspace 或运行时依赖。
 
 ## 设计方向
 
@@ -133,11 +144,19 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 每个对象记录源码直链、信息架构、可固化范式和不要照搬的点。
 - 闭源产品只作为灵感备注，不进入组件库固化证据。
 
-验收：
+入口级验收：
 
 - navigation 调研文档存在，并且按“AI 聊天窗口 / 设置界面”分块。
 - 每个准备借鉴的范式都有源码直链或代码路径。
 - `docs/navigation/README.md` 已更新入口。
+
+实现准入验收：
+
+- navigation 文档中每个 primary 对象都有 `primary`、`secondary`、`anti-pattern` 或 `inspiration-only` 标记。
+- primary 对象完成源码深读表，至少包含文件路径、职责、可借鉴点和不可迁移点。
+- 形成视觉结构与密度审计，明确 sidebar、toolbar、composer、panel、card、chip、row、button、field 的可采用范围。
+- 形成 `z-pet mapping table`，把每个缺口归到 `shared primitive`、`surface-specific layout`、`playground blueprint only` 或 `deferred`。
+- 形成 primitive 候选、blueprint 候选和不做清单，可以进入 Wave 2 Design 提升。
 
 当前进展（2026-06-07）：
 
@@ -149,7 +168,7 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 - 当前 navigation 调研是 **Wave 0 启动版**，不是最终研究报告。
 - 它已经完成“源码入口 + 信息架构 + 初步范式提炼”，但尚未完成逐文件源码深读、视觉结构审计、与 `z-pet` 当前 CSS / DOM 的逐项映射，也尚未形成最终 primitive 改造清单。
-- 后续进入 Design 提升或 Blueprint 实现前，应先完成下面的调研执行计划，避免把第一轮入口级观察误当作完整设计依据。
+- 后续进入 Design 提升或真实 Lab 迁移前，应先完成下面的调研执行计划，避免把第一轮入口级观察误当作完整设计依据。当前已完成的 Wave 3 Lab Blueprint 应视为静态原型，不代表 Round A-E 已完成。
 
 #### 调研执行计划
 
@@ -259,8 +278,11 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 验收：
 
-- 本文中的 Lab 定位和治理策略得到确认。
-- 后续实现者能明确知道 Lab 已不再按“仅消费 token”处理。
+- 本文新增 `Lab audit findings` 小节或等价表格，记录 `wave5-lab-desktop.png`、真实 `?view=lab` 和 Lab Blueprint 的主要差异。
+- 明确 `shared primitive adoption scope`：哪些使用 `.pet-ui-*`，哪些保留 Lab 领域 class，哪些暂缓。
+- 明确 `approved layout modes`：标准、紧凑、极小三档下的 shell、canvas、inspector、task summary 和 action row 行为。
+- 明确 `do-not-copy patterns`：例如 section 全卡片化、大段首屏解释、provider 调试主层、日志 / payload 主层。
+- 相关长期设计文档已经同步说明 Lab 不再按“仅开发诊断 / 只消费 token”的例外处理。
 
 ### Wave 2：Design 提升与 Primitive 候选清单
 
@@ -282,6 +304,8 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 设计文档不再只说 Apple-inspired，而是有现代 AI conversation / settings / authoring workspace 的具体结构规则。
 - 卡片使用规则进一步收紧：卡片不是默认 section 容器。
 - 后续 Agent 能在 `docs/design/INDEX.md` 路径下找到调研结论提升后的长期规范。
+- `docs/design/ui-governance.md` 明确 Lab / Hatch authoring surface 的共享 UI 边界。
+- `docs/design/hatch-generation-ui-design.md` 明确 Lab Blueprint 与真实 Lab 迁移前后的关系。
 
 ### Wave 3：Lab Blueprint Playground
 
@@ -313,6 +337,12 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 已补充 `src/playground/pet-playground-lab-blueprint-demo.test.ts`、playground app / registry 测试和 `src/styles.test.ts` 导入顺序契约。
 - 已通过 `npm test`、`npm run build`，并在现有 `localhost:1420` dev server 上用浏览器验证入口可打开、状态导航可切换。
 
+准入说明：
+
+- Wave 3 只证明静态蓝图入口可审阅，不证明真实 Lab 已经可以直接迁移。
+- 如果 Wave 0 Round A-E 或 Wave 1 / 2 后续结论推翻蓝图结构，应优先修订蓝图，再进入 Wave 4。
+- 在 Wave 4 完成前，真实 Lab 仍以当前业务实现为准；蓝图只作为下一步实现约束和人工审阅对象。
+
 ### Wave 4：真实 Lab 接入 Blueprint 与 Shared Primitive
 
 目标：
@@ -332,12 +362,17 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - `npm test` 通过。
 - `npm run build` 通过。
 - 真实 Lab 与 blueprint 在结构、密度和状态层级上保持一致。
+- 真实 Lab DOM 至少有稳定锚点覆盖 task summary、canvas / preview、inspector、stage progress、slot coverage、review summary、credential section 和 action row。
+- `src/styles/lab.css` 不重新定义 button、input、textarea、select、field、empty state、dialog、toast、surface card、menu 或 tag 的共享基础外壳；确需覆盖时必须是 Lab 领域布局或特殊状态。
+- `src/styles.test.ts` 覆盖 Lab shared primitive 防回流契约。
+- 至少完成标准 `1100x760`、紧凑 `820x620`、极小 `560x420` 三档人工视觉检查，并记录入口 URL、尺寸、DPR 和日期。
 
 ### Wave 5：AI 聊天与设置表面的 Blueprint / Showcase
 
 目标：
 
 - 不只让 Lab 受益，也为 AI 聊天窗口和设置界面建立后续现代化蓝图入口。
+- 本波是 follow-up，不阻塞 Wave 4 真实 Lab 迁移；如果范围继续扩大，应拆成独立 development 文档。
 
 建议动作：
 
@@ -349,6 +384,7 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 - 后续改聊天窗口或控制台设置页前，有固定 playground 样本可审阅。
 - showcase 能清楚区分聊天、设置和 Lab authoring 三类 workspace。
+- 如果 conversation / settings showcase 需要进入真实实现，应新增或拆出独立 roadmap，而不是继续扩大本文 scope。
 
 ### Wave 6：窄窗口与视觉基线
 

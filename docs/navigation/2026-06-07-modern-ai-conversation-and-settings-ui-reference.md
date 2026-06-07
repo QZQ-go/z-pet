@@ -31,6 +31,13 @@
 
 不满足代码证据的产品参考，只能作为“灵感备注”，不能直接写成 `z-pet` 的长期 UI 规则。
 
+外部源码保存策略：
+
+- 不把 Cherry Studio、Open WebUI、LibreChat、Chatbox、NextChat、LobeHub 等外部源码复制进本仓库，也不作为 submodule 引入。
+- 长期可复查证据应优先使用 GitHub commit permalink，而不是只指向 `main` 分支；同时记录调查 commit、关键文件路径和当时提炼出的 UI 范式。
+- 本机深读可以把外部项目只读 clone 到 `local/reference/<project>/`。该目录已被 `.gitignore` 忽略，只作为可选缓存，不属于 `z-pet` 包、workspace 或运行时依赖。
+- 如果本机缓存不存在，后续 Agent 应按文档中的 commit permalink 或仓库路径重新获取源码，而不是假设源码已经存在于项目树内。
+
 ## AI 聊天窗口调研
 
 ### Cherry Studio
