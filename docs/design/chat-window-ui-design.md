@@ -46,6 +46,22 @@
 - `src/bootstrap/chat-view.ts`：`?view=chat` 的默认挂载入口。
 - `src/shell/pet-chat-window.ts`：独立 Tauri 聊天窗口尺寸、最小尺寸和 `view=chat` 路由。
 
+## Conversation Workspace 候选
+
+后续聊天窗口现代化可以在不改变 companion chat 定位的前提下，引入轻量 conversation workspace 结构。它不是当前真实 UI 的完成事实；真实实现前应先进入 playground showcase 或独立 roadmap。
+
+候选结构：
+
+- `conversation-shell`：承接 history sidebar、message main 和可选 context pane。
+- `message-list`：只负责消息时间线、Markdown、消息操作、typing / error 和流式占位。
+- `composer`：承接文本、附件 tray、发送 / 停止、轻量 provider / model 摘要。
+- `attachment-tray`：承接图片 / 文件 mini-card、移除、状态和能力提示。
+- `artifact-preview`：先作为消息内 preview card 或右侧轻 pane，暂不做完整 IDE。
+- `context-pane`：可选，用于附件详情、桌宠记忆、生成过程或 action trace；默认不常驻挤压消息区。
+- `status-strip`：低噪音表达连接、route 能力、streaming、error 或当前任务状态。
+
+这些候选只应服务当前桌宠聊天，不应把聊天窗口扩成通用 AI 工作台。RAG 管理、terminal、pipeline、skills、provider marketplace、多模型对比和 artifact IDE 都不进入聊天主层。
+
 ## 顶部区域
 
 顶部区域只承接当前桌宠身份和连接能力摘要，不应变成设置面板。
@@ -119,6 +135,8 @@ Composer 是发送消息和查看当前聊天链路的底部表面，不承担 p
 - provider / model 轻量切换入口位于 composer toolbar 右侧；默认应像普通文本一样直接露出，不常驻灰底或描边，并优先完整展示标签；只有 hover、focus-visible 或菜单打开时才出现一层浅灰包裹；只有存在可切换项且没有回复进行中时才可打开菜单。
 
 Provider / model 切换入口是轻量文本操作，不等同于完整设置中心。涉及 API 根路径、API key、连接诊断、模型管理和请求格式 override 的表单，应继续放在 AI 设置相关界面。
+
+如果后续引入 attachment tray 或 status strip，应保持 composer 的输入优先级：textarea、发送 / 停止和当前附件状态必须比工具入口更清晰。工具按钮应收敛为低噪音 action row，不把 Open WebUI / Cherry Studio 级工具密度搬进 `z-pet` 小窗。
 
 ## 状态反馈
 

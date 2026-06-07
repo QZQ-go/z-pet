@@ -136,6 +136,31 @@ Lab / Hatch authoring surface 应先通过 `?view=playground&demo=lab-blueprint`
 
 三档下都应保证 titlebar 安全区、滚动容器、长中文文案、slot 名称、按钮组和主操作不会互相遮挡。
 
+## 现代 Authoring Workspace
+
+真实 Lab 迁移时应从“说明型页面 + section 卡片堆叠”收敛为现代 authoring workspace。
+
+推荐结构：
+
+- 阶段导航：人设图、槽位素材、安装前审阅、配置。
+- Task summary toolbar：当前阶段、任务状态、slot 覆盖摘要和主操作。
+- Canvas / preview：人设图预览、slot contact sheet 或 package preview 是视觉重心。
+- Inspector：名字、描述、画风、参考图、凭据状态和保存动作。
+- Summary / coverage：阶段进度、slot coverage、needs-review、失败恢复和安装前 review 摘要。
+- Action row：创建任务、继续生成、取消、重试、清理、审阅安装等动作集中呈现，并根据 pending 状态禁用。
+
+共享 primitive 接入范围：
+
+- 使用 `.pet-ui-button`、`.pet-ui-field`、`.pet-ui-text-input`、`.pet-ui-textarea`、`.pet-ui-select`、`.pet-ui-surface-card`、`.pet-ui-empty`、`.pet-ui-tag`、dialog、toast 和 menu 的基础外壳。
+- `lab.css` 只保留 Hatch 领域布局、canvas / inspector 分区、stage progress、slot coverage、review summary、credential section、特殊状态和窄窗口 fallback。
+
+不应采用：
+
+- 每个 section 都包成浮动卡片。
+- 第一屏由大标题、长说明和单个主按钮主导。
+- provider 调试、payload、run folder、prompt、原始日志或 task snapshot 进入主层。
+- 在 Lab 内扩展完整动作编辑器、artifact IDE、RAG 后台、provider marketplace 或素材批处理后台。
+
 ## 非范围
 
 Hatch UI 不承接：

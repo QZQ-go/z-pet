@@ -24,7 +24,6 @@
 
 ## Active
 
-- [UI Modernization, Conversation / Settings Reference, and Lab Blueprint Roadmap](./2026-06-07-ui-modernization-and-lab-blueprint-roadmap.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
@@ -38,6 +37,7 @@
 
 ## Done
 
+- [UI Modernization, Conversation / Settings Reference, and Lab Blueprint Roadmap](./done/2026-06-07-ui-modernization-and-lab-blueprint-roadmap.md)（Wave 0-7 已完成；外部源码调研、长期设计文档提升、Lab Blueprint、真实 Lab shared primitive 迁移、conversation / settings workspace showcase、三档视觉 baseline 与归档收口已完成）
 - [Pet Chat App Decomposition Roadmap](./done/2026-06-06-pet-chat-app-decomposition-roadmap.md)（当前 scope 已完成；`pet-chat-app.ts` 已收窄到 1500-2000 行目标区间，session / persistence / search / attachment / companion lifecycle / AI reply 周边 helper 已拆入共置模块，长期代码地图已回填）
 - [Pet Chat Reply Controller Decomposition Roadmap](./done/pet-chat-reply-controller-decomposition.md)
 - [Hatch Tasks Command Decomposition Roadmap](./done/2026-06-06-hatch-tasks-command-decomposition-roadmap.md)（Wave 0-6 已完成；native Hatch task command 已收窄为 facade，并拆出 snapshot、path safety、reference staging、executor、pipeline、markers、package、cleanup、diagnostics 与主题化测试模块，长期架构文档已回填）

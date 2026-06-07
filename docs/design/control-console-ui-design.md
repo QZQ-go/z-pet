@@ -54,6 +54,34 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 
 模型管理弹窗也应遵循同一规则：主层只展示当前连接名称、服务商、模型数量、推荐模型、远端模型、手动添加入口、启用模型列表和默认模型。模型级兼容模式、刷新 endpoint、错误类别等排障信息应进入“高级模型设置”“刷新诊断”或“诊断详情”，避免让用户把模型管理理解成协议路由配置。所有用户可见 API 地址都必须使用脱敏后的 API 根路径，不能展示 query、hash、Authorization token 或 provider 原始响应内容。
 
+## Settings Workspace 结构
+
+控制台是 `z-pet` 的长期设置中心，后续 AI 设置、模型管理和高级诊断应向 settings workspace 收敛，而不是继续扩成大表单。
+
+推荐分层：
+
+- Settings shell：控制台 sidebar、main scroll region、titlebar safe area 和 toast host 使用共享 app shell。
+- Section metadata：设置 section 的标题、说明、排序、可见状态和入口文案应尽量由 metadata 投影，避免分散硬编码。
+- Provider list / detail：连接列表和当前连接详情应分层；列表用于选择和扫读，详情用于编辑凭据、默认模型和连接摘要。
+- Connection summary：第一层只展示用户可理解状态，例如已连接、缺少 API Key、模型不可用、仅文本聊天或文本与 AI 动作。
+- Credential section：API key / password 只展示保存状态、输入和保存 / 清除动作，不回填明文 secret。
+- Model manager：模型搜索、启用 / 禁用、默认模型、能力标签和手动添加应作为独立对象，而不是塞进连接表单中部。
+- Advanced disclosure：endpoint path、headers、协议兼容、请求格式 override 和 provider-specific 参数默认折叠。
+- Diagnostics panel：连接测试、最近错误、脱敏复制、兼容详情和刷新诊断集中在诊断区。
+
+可借鉴但不照搬：
+
+- Cherry Studio 的 provider detail / authentication / model list 分层可作为结构证据，但不要复制 provider marketplace、多 key、批量同步和全量健康检查。
+- Open WebUI 的 Connections / Models / Admin Settings 可作为大型后台 IA 的分层参考，但不要复制用户权限、数据库、pipeline 和服务端管理密度。
+- LobeHub 的 route metadata / component map 可作为控制台 section 投影参考，但不要把大型 monorepo 包边界搬进本仓库。
+
+反模式：
+
+- 单个 settings 大组件承接所有设置。
+- 所有 provider 参数在主层平铺。
+- 普通用户设置页直接展示 `providerId`、`apiFormat`、HTTP status、credential source、原始响应和内部请求路径。
+- 把诊断按钮、日志复制和兼容详情放成概览主操作。
+
 ## 窗口顶部
 
 控制台窗口顶部不应展示一条独立的原生标题栏标题。macOS 上应使用系统交通灯按钮 + overlay titlebar，让控制台自身的浅色侧栏和主内容表面延伸到窗口最上方；这样既保留系统窗口行为，也避免 `z-pet Control Console` 这类原生标题文字破坏当前 Apple-inspired 的低噪音表面语言。

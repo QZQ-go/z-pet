@@ -127,6 +127,8 @@ ai-gateway.planned.md
 
 `development/` 根目录只保留 active 任务文档；`development/deferred/` 存放已经判断暂缓、post-MVP 或仅在明确需求出现时重启的任务文档；`development/done/` 只存放已经完成并完成长期文档回填的任务文档。development 任务状态通过目录位置表达，不使用 `.done.md` 文件名。
 
+本地视觉 QA 截图、baseline PNG 和浏览器验证截图不提交到 Git。需要长期追溯时，在 development 文档中记录入口 URL、尺寸、DPR、日期、DOM / overflow 度量和人工观察结论；图片文件仅作为本机临时产物保留。
+
 ### `superpowers/`
 
 该目录由 agent workflow 产生（通常是在设计某个大组件、写实现计划或保留设计演化记录时）。

@@ -16,6 +16,9 @@ local
 .cargo/
 *.local
 
+# Local UI QA screenshots are verification artifacts; keep notes in docs, not image blobs.
+docs/development/ui-governance-screenshots/*.png
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

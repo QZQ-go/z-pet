@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-07
-> 状态：active（Wave 3 静态 Lab Blueprint 已完成；Wave 4 真实 Lab 迁移前必须先补齐 Wave 0 Round A-E 与 Wave 1 / 2 决策门禁）
+> 状态：done（Wave 0-7 已完成；长期设计文档已回填，任务已归档）
 > 相关长期文档：`docs/design/DESIGN.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/chat-window-ui-design.md`、`docs/design/hatch-generation-ui-design.md`
 > 相关调研文档：`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`
 
@@ -163,12 +163,14 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 已新增 `docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`。
 - 已覆盖 AI 聊天窗口与设置界面两块调研，并保留开源源码直链。
 - 已把候选范式收束为 conversation workspace、settings workspace 和 Lab / Hatch authoring workspace 三类后续固化方向。
+- 已补齐 Wave 0 Round A-E 的第一轮门禁产物：外部项目调研等级、primary 源码深读表、视觉结构与密度审计、`z-pet mapping table`、primitive / blueprint / deferred / 不做清单。
+- 已记录调查 commit：Chatbox `9c1db3178b120b0cf2e8eb3d7f6aa96c2359cab1`、Open WebUI `02dc3e689ceac915a870b373318b99c029ddf603`、Cherry Studio `de580c2fb1903071a05b073751d8df03883c09f1`、LobeChat canary `20cea3a6bf295784ce3f35799de400734f70c5d4`、LibreChat `9a596fd13a55d9f80b3f1bd5fd5f2c9806eefd4b`、NextChat `89b8f26ff8f03a0c5b98fc3026d980721495227e`。
 
 第一版调研定位：
 
-- 当前 navigation 调研是 **Wave 0 启动版**，不是最终研究报告。
-- 它已经完成“源码入口 + 信息架构 + 初步范式提炼”，但尚未完成逐文件源码深读、视觉结构审计、与 `z-pet` 当前 CSS / DOM 的逐项映射，也尚未形成最终 primitive 改造清单。
-- 后续进入 Design 提升或真实 Lab 迁移前，应先完成下面的调研执行计划，避免把第一轮入口级观察误当作完整设计依据。当前已完成的 Wave 3 Lab Blueprint 应视为静态原型，不代表 Round A-E 已完成。
+- 当前 navigation 调研已从 **Wave 0 启动版** 推进到 **Wave 0 Round A-E 第一轮完成版**。
+- 它已经完成源码入口校准、primary / secondary / anti-pattern 分级、逐文件源码深读表、视觉结构审计、与 `z-pet` 当前 CSS / DOM 的映射、primitive 候选和不做清单。
+- 后续进入真实 Lab 迁移前，仍应确认稳定结论已同步到 `docs/design/`，并优先使用 navigation 文档中的 commit permalink；当前已完成的 Wave 3 Lab Blueprint 仍应视为静态原型，不直接等同于真实 Lab 可以迁移。
 
 #### 调研执行计划
 
@@ -183,13 +185,18 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 - 校验 Cherry Studio、Open WebUI、LibreChat、Chatbox、NextChat、LobeHub 等源码链接。
 - 聊天窗口优先深读 Chatbox、Open WebUI、Cherry Studio；LibreChat 和 NextChat 作为补充 / 反例。
-- 设置界面优先深读 Cherry Studio Provider Settings、Open WebUI Admin Settings、LobeHub Settings metadata；LibreChat 和 NextChat 作为高级参数 / 反例。
+- 设置界面优先深读 Cherry Studio Provider Settings、Open WebUI Admin Settings、LobeChat / LobeHub Settings metadata；LibreChat 和 NextChat 作为高级参数 / 反例。
 - 在 navigation 文档中标记每个项目的调研等级：`primary`、`secondary`、`anti-pattern` 或 `inspiration-only`。
 
 验收：
 
 - navigation 文档中每个 primary 对象都有可打开源码直链。
 - 每个 primary 对象都有明确“为什么值得深读 / 为什么不照搬”说明。
+
+结果：
+
+- 已完成。navigation 文档已给 Chatbox、Open WebUI Chat、Cherry Studio Chat、Cherry Studio Provider Settings、Open WebUI Admin Settings、LobeChat / LobeHub Settings 标记 `primary`，并把 LibreChat 标记为 `secondary`、NextChat 标记为 `anti-pattern`。
+- 已记录可打开源码直链和调查 commit permalink。
 
 ##### Round B：逐文件源码深读
 
@@ -209,6 +216,11 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - navigation 文档新增源码深读表格，至少包含文件路径、职责、可借鉴点、不可迁移点。
 - 至少为聊天窗口和设置界面各沉淀 5 个可迁移结构范式。
 
+结果：
+
+- 已完成。navigation 文档新增 AI 聊天窗口 primary 与设置界面 primary 源码深读表。
+- 已沉淀 conversation shell、message list、composer、attachment tray、artifact / context pane、settings shell、provider list/detail、credential section、model manager、advanced / diagnostics 等结构范式。
+
 ##### Round C：视觉结构与密度审计
 
 目标：
@@ -225,6 +237,11 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 - 调研文档中有“视觉结构审计”小节。
 - 形成明确反模式清单：卡片套卡片、section 全卡片化、大 hero 首屏、过密 composer、巨型 settings 表单。
+
+结果：
+
+- 已完成。navigation 文档新增“视觉结构与密度审计”小节，明确 sidebar、toolbar、composer、panel、card、chip、row、button、field 的可采用范围。
+- 已记录反模式清单：卡片套卡片、section 全卡片化、大 hero 首屏、过密 composer、巨型 settings 表单、provider 调试信息进入主层等。
 
 ##### Round D：映射到 z-pet 当前实现
 
@@ -244,6 +261,11 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - roadmap 或 navigation 文档中形成 `z-pet mapping table`。
 - 每个准备进入 Wave 2 design 提升的范式都有明确代码落点或暂缓理由。
 
+结果：
+
+- 已完成。navigation 文档新增 `z-pet mapping table`。
+- 已明确 `.pet-ui-button`、field、surface card、tag、sidebar row 等属于 shared primitive；Lab canvas / inspector / task summary 属于 surface-specific layout；conversation / settings showcase 属于 blueprint / 后续任务；model manager、完整 artifact IDE、RAG 后台等暂缓。
+
 ##### Round E：固化决策与任务拆分
 
 目标：
@@ -261,6 +283,11 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 - 可以进入 Wave 2 Design 提升，而不是继续停在泛调研。
 - 后续每个 UI 改造任务都有文档入口、代码落点和验收方式。
+
+结果：
+
+- 已完成。navigation 文档新增 primitive 候选、blueprint 候选和不做清单。
+- Wave 2 可基于 `pet-ui-disclosure`、`pet-ui-status-strip`、`pet-ui-list-row`、conversation workspace、settings workspace、Lab workspace 等候选继续设计提升。
 
 ### Wave 1：视觉方向审计与 Lab 转正判断
 
@@ -284,6 +311,36 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 明确 `do-not-copy patterns`：例如 section 全卡片化、大段首屏解释、provider 调试主层、日志 / payload 主层。
 - 相关长期设计文档已经同步说明 Lab 不再按“仅开发诊断 / 只消费 token”的例外处理。
 
+#### Lab audit findings
+
+本轮先完成源码 / DOM / CSS 审计；`wave5-lab-desktop.png` 的人工截图对比仍留到 Wave 6 baseline。
+
+| 对象 | 当前观察 | 影响 | 后续动作 |
+| --- | --- | --- | --- |
+| 真实 `?view=lab` | `src/lab/app.ts` 仍按 sidebar + hero + grid + panel 组织，页面入口有较明显说明型 hero | 它已经是用户 authoring surface，但信息重心仍偏“功能介绍 + 卡片堆叠” | Wave 4 按蓝图改为 task summary + canvas / preview + inspector / coverage |
+| 真实 `src/styles/lab.css` | 仍自定义 `.pet-lab-button`、`.pet-lab-field`、基础 input / textarea、`.pet-lab-panel`、badge / message 外壳 | 与 shared primitive 治理冲突，后续容易漂移 | 迁移到 `.pet-ui-button`、`.pet-ui-field`、`.pet-ui-text-input`、`.pet-ui-textarea`、`.pet-ui-select`、`.pet-ui-surface-card`、`.pet-ui-tag` |
+| Lab Blueprint | `src/playground/pet-playground-lab-blueprint-demo.ts` 已用 `.pet-ui-*` button / field / input / textarea / select / surface card / tag，并固定四类状态 | 可作为 Wave 4 真实迁移约束，但它仍不接业务 task runner | 真实 Lab 保留业务语义，复用蓝图结构和 shared primitive |
+| 三档窗口合同 | 蓝图记录 `1100x760`、`820x620`、`560x420`；真实 Lab 目前只有 `980px`、`720px` CSS breakpoint | 真实 Lab 的紧凑 / 极小布局合同尚未和蓝图一致 | Wave 4/6 补三档人工检查和必要响应式规则 |
+
+`shared primitive adoption scope`：
+
+- 必须采用：button、field、text input、textarea、select、surface card、empty state、tag、toast / dialog / menu 的基础外壳。
+- Lab 领域保留：task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector、action row、窄窗口 fallback。
+- 暂缓：完整 conversation composer、artifact pane、provider list/detail、model manager、diagnostics panel；这些进入 Wave 5 或独立 roadmap。
+
+`approved layout modes`：
+
+- 标准 `1100x760`：侧栏 + 顶部任务摘要 / toolbar + 主工作区，主工作区采用 canvas / preview 与 inspector / coverage 分区。
+- 紧凑 `820x620`：减少横向分栏，保留任务摘要、主操作和当前工作区，辅助 inspector / coverage 下移。
+- 极小 `560x420`：单列 fallback，action row 保持可达；长中文文案、slot 名称和按钮组允许换行但不能遮挡。
+
+`do-not-copy patterns`：
+
+- 不把真实 Lab 继续做成 section card stack。
+- 不让第一屏停留在大标题、长说明和单个主按钮。
+- 不把 provider 调试、payload、run folder、prompt、原始日志或 task snapshot 放进主层。
+- 不把 Lab 扩展成完整动作编辑器、artifact IDE 或素材批处理后台。
+
 ### Wave 2：Design 提升与 Primitive 候选清单
 
 目标：
@@ -306,6 +363,15 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 后续 Agent 能在 `docs/design/INDEX.md` 路径下找到调研结论提升后的长期规范。
 - `docs/design/ui-governance.md` 明确 Lab / Hatch authoring surface 的共享 UI 边界。
 - `docs/design/hatch-generation-ui-design.md` 明确 Lab Blueprint 与真实 Lab 迁移前后的关系。
+
+当前进展（2026-06-07）：
+
+- 已更新 `docs/design/modern-desktop-tool-ui-design.md`，补充 conversation workspace、settings workspace 和 Lab authoring workspace 的结构规则、可采用模式与反模式。
+- 已更新 `docs/design/chat-window-ui-design.md`，把 conversation shell、message list、composer、attachment tray、artifact preview、context pane 和 status strip 标记为后续候选，并明确不进入通用 AI 工作台。
+- 已更新 `docs/design/control-console-ui-design.md`，补充 settings workspace、provider list/detail、connection summary、credential section、model manager、advanced disclosure 和 diagnostics panel 的分层边界。
+- 已更新 `docs/design/hatch-generation-ui-design.md`，明确真实 Lab 迁移应采用 task summary toolbar、canvas / preview、inspector、summary / coverage 和 action row，而不是 section card stack。
+- 已更新 `docs/design/ui-governance.md`，限定 shared primitive 候选为 `pet-ui-disclosure`、`pet-ui-status-strip`、`pet-ui-list-row`，并把 Lab canvas、conversation context pane、provider detail 等保留为 surface-specific layout 或 blueprint。
+- 已更新 `docs/design/INDEX.md`，让后续 Agent 能从 design 索引找到这些长期约束。
 
 ### Wave 3：Lab Blueprint Playground
 
@@ -367,6 +433,14 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - `src/styles.test.ts` 覆盖 Lab shared primitive 防回流契约。
 - 至少完成标准 `1100x760`、紧凑 `820x620`、极小 `560x420` 三档人工视觉检查，并记录入口 URL、尺寸、DPR 和日期。
 
+当前进展（2026-06-07）：
+
+- 已将真实 `src/lab/app.ts` 的导航、按钮、表单字段、输入框、textarea、surface card、状态 tag 和 package review 接入 `.pet-ui-*` shared primitive。
+- 已收窄 `src/styles/lab.css`：移除 `.pet-lab-button`、`.pet-lab-field input / textarea`、`.pet-lab-panel`、`.pet-lab-task`、`.pet-lab-package-review` 等基础外壳定义，只保留 Lab 领域布局、preview、阶段、slot coverage、状态消息和窄窗口 fallback。
+- 已补充 `src/styles.test.ts` 防回流契约，禁止 Lab 重新定义基础按钮、表单字段和 card / task / review 基础外壳。
+- 已通过 `npx vitest run src/lab/app.test.ts src/styles.test.ts`、`npm test`、`npm run build`。
+- 已在 dev server `http://127.0.0.1:1420/?view=lab` 完成三档浏览器检查（2026-06-07）：`1100x760` DPR 2、`820x620` DPR 1、`560x420` DPR 1；三档均无页面级横向溢出，主操作可见，紧凑 / 极小尺寸下 sidebar 和 main 进入各自滚动容器。截图捕获在浏览器层超时，本轮不作为 Wave 6 baseline。
+
 ### Wave 5：AI 聊天与设置表面的 Blueprint / Showcase
 
 目标：
@@ -386,6 +460,17 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - showcase 能清楚区分聊天、设置和 Lab authoring 三类 workspace。
 - 如果 conversation / settings showcase 需要进入真实实现，应新增或拆出独立 roadmap，而不是继续扩大本文 scope。
 
+当前进展（2026-06-07）：
+
+- 已新增 `?view=playground&demo=workspace-blueprint` 静态 showcase，并注册到 playground 导航。
+- Conversation workspace 样本覆盖 history sidebar、message list、composer、attachment tray、artifact preview、context pane 和状态 tag。
+- Settings workspace 样本覆盖 settings sidebar、provider detail、credential section、model manager、diagnostics panel 和连接状态 tag。
+- Showcase 使用 `.pet-ui-search-input`、`.pet-ui-sidebar-row`、`.pet-ui-button`、`.pet-ui-tag`、`.pet-ui-surface-card`、`.pet-ui-composer-surface`、`.pet-ui-borderless-textarea`、`.pet-ui-field`、`.pet-ui-text-input` 等 shared primitive；`playground-workspace-blueprint.css` 只承接静态蓝图布局。
+- 已补充 `src/playground/pet-playground-workspace-blueprint-demo.test.ts`、registry 测试和 `src/styles.test.ts` 导入顺序契约。
+- 已通过 `npx vitest run src/playground/pet-playground-registry.test.ts src/playground/pet-playground-workspace-blueprint-demo.test.ts src/styles.test.ts`。
+- 已通过 `npm test`、`npm run build`。
+- 已在临时 dev server `http://127.0.0.1:1421/?view=playground&demo=workspace-blueprint` 完成三档浏览器检查（2026-06-07）：`1100x760` DPR 1、`820x620` DPR 1、`560x420` DPR 2；三档均渲染 conversation / settings / composer / diagnostics 区域，且无页面级横向溢出。1420 当时仅监听 IPv6 `::1`，本轮使用 1421 作为浏览器验证端口。
+
 ### Wave 6：窄窗口与视觉基线
 
 目标：
@@ -400,9 +485,18 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 验收：
 
-- `docs/development/ui-governance-screenshots/` 或后续专门目录中有 Lab 三档尺寸 baseline。
-- 截图记录包含尺寸、DPR、入口 URL 和生成日期。
+- 对 Lab 三档尺寸完成本地截图或浏览器视觉检查，并在文档中记录尺寸、DPR、入口 URL 和生成日期。
+- 截图图片属于本地 QA 产物，不提交到 Git；长期追溯保留文字记录和 DOM / overflow 度量。
 - 极小尺寸下无明显遮挡、错位、按钮溢出或主操作不可达。
+
+当前进展（2026-06-07）：
+
+- 已对真实 Lab 与 Lab Blueprint 完成本地三档视口截图检查；PNG 作为本地 QA 产物保留在工作机，不提交到 Git：
+  - `wave6-lab-standard-1100x760.png`、`wave6-lab-compact-820x620.png`、`wave6-lab-tiny-560x420.png`
+  - `wave6-lab-blueprint-standard-1100x760.png`、`wave6-lab-blueprint-compact-820x620.png`、`wave6-lab-blueprint-tiny-560x420.png`
+- 截图入口为临时 dev server `http://127.0.0.1:1421/?view=lab` 与 `http://127.0.0.1:1421/?view=playground&demo=lab-blueprint`，尺寸分别为 `1100x760`、`820x620`、`560x420`，DPR 1。
+- 截图前已通过 DOM 度量确认真实 Lab `.pet-lab-shell`、`[data-lab-page="persona"]`、`[data-lab-create-task]` 存在；Lab Blueprint `[data-lab-blueprint-demo-root]`、`[data-lab-blueprint-state="persona-input"]`、`[data-lab-blueprint-toolbar]` 存在。
+- 三档真实 Lab 与 Lab Blueprint 均无页面级横向溢出；极小尺寸下真实 Lab 进入单列 fallback 并保留主操作，Lab Blueprint 进入单列内容与横向导航 fallback。
 
 ### Wave 7：长期设计文档回填与任务收口
 
@@ -425,6 +519,13 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 - 长期文档与实现事实一致。
 - 后续 Agent 在修改 Lab UI 前能通过 `docs/AGENT_NAV.md`、`docs/design/INDEX.md` 或 development done 文档找到蓝图和约束。
 
+当前进展（2026-06-07）：
+
+- 长期设计文档已在 Wave 2 回填：`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/chat-window-ui-design.md`、`docs/design/control-console-ui-design.md`、`docs/design/hatch-generation-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/INDEX.md`。
+- Wave 4 真实 Lab 迁移与 Wave 5 conversation / settings workspace showcase 已完成，并通过测试、构建和浏览器验证。
+- Wave 6 已补真实 Lab 与 Lab Blueprint 三档视觉检查记录；截图图片按仓库规则不提交。
+- 本文已移入 `docs/development/done/`，`docs/development/README.md` 与 `docs/AGENT_NAV.md` 已更新到 done 路径。
+
 ## 验证命令
 
 常规验证：
@@ -444,6 +545,7 @@ npx vitest run src/lab/app.test.ts src/styles.test.ts
 
 ```bash
 npx vitest run src/playground/pet-playground-registry.test.ts src/playground/pet-playground-lab-blueprint-demo.test.ts
+npx vitest run src/playground/pet-playground-registry.test.ts src/playground/pet-playground-workspace-blueprint-demo.test.ts src/styles.test.ts
 ```
 
 ## 风险与注意事项

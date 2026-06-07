@@ -200,6 +200,44 @@ authoring surface 应尽量区分三类区域：
 
 如果窗口空间不足，优先保留 Summary 和主操作，再把 Inspector / Preview 顺序折为单列。
 
+### Conversation Workspace
+
+AI 聊天类窗口可以借鉴现代 conversation workspace，但 `z-pet` 的长期定位仍是 companion chat，而不是通用 AI 工作台。
+
+推荐结构：
+
+- History sidebar：会话搜索、最近会话和当前会话状态。
+- Message list：只负责消息时间线、消息操作、Markdown 和流式占位。
+- Composer：文本、附件 tray、发送 / 停止和轻量 provider / model 摘要。
+- Context pane：可选，不常驻；用于附件详情、桌宠记忆、生成过程、action trace 或小型 artifact preview。
+- Status strip：只表达连接、streaming、error、route 能力等低噪音状态。
+
+不应采用：
+
+- 把 RAG、terminal、pipeline、skills、插件中心和多模型对比全部放进第一层。
+- 让 composer 挤满工具按钮，导致输入和发送动作不再清晰。
+- 把 artifact / context pane 做成完整 IDE 或后台控制台。
+
+### Settings Workspace
+
+设置类窗口应像可扫读的桌面设置工作台，而不是一张巨型表单。
+
+推荐结构：
+
+- Settings shell：sidebar / main / titlebar safe area 保持稳定。
+- Section metadata：导航 label、说明、排序和可见性由 metadata 投影，避免散落硬编码。
+- Provider list / detail：左侧或上方是连接列表，右侧或下方是当前 provider detail。
+- Credential section：API key / 凭据状态独立承接，只展示保存状态和可修正字段。
+- Model manager：模型搜索、启用 / 禁用、默认模型和能力标签是独立对象。
+- Advanced disclosure：endpoint path、headers、协议兼容和 provider-specific override 默认折叠。
+- Diagnostics panel：连接测试、最近错误、脱敏复制和兼容详情集中展示，不进入概览主层。
+
+不应采用：
+
+- 单个 settings 大组件承接所有字段。
+- 把 provider 技术字段、HTTP status、原始响应和 credential source 与普通连接字段平铺。
+- 复制服务端 admin console 的用户、数据库、pipeline、权限和后台 IA。
+
 ## 组件规则
 
 ### Surface
@@ -255,6 +293,16 @@ authoring surface 应尽量区分三类区域：
 - 配置：凭据状态 + 保存 / 清除 + 本机环境摘要。
 
 Lab Blueprint 应先在 playground 中静态审阅，再迁移真实业务 UI。真实 Lab 不应自由重定义基础视觉，而应组合 shared primitive 与本文结构规则。
+
+真实 Lab 的长期结构应优先采用：
+
+- 左侧或顶部阶段导航。
+- 顶部任务摘要和 action row。
+- 中间 canvas / preview，承接 persona preview、slot contact sheet 或 package preview。
+- 右侧或下方 inspector，承接名字、描述、画风、参考图和凭据状态。
+- Summary / coverage 区，承接阶段进度、slot coverage、needs-review、失败恢复和安装前 review。
+
+真实 Lab 不应继续以 section card stack 作为默认页面骨架；卡片只用于任务、review、重复项或确实需要边界的工具面板。
 
 ## 窄窗口规则
 
