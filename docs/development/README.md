@@ -25,7 +25,6 @@
 ## Active
 
 - [Pet Chat App Decomposition Roadmap](./2026-06-06-pet-chat-app-decomposition-roadmap.md)
-- [Chat Database Command Decomposition Roadmap](./2026-06-06-chat-database-command-decomposition-roadmap.md)
 - [Hatch Tasks Command Decomposition Roadmap](./2026-06-06-hatch-tasks-command-decomposition-roadmap.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
 - [Windows 透明 Overlay Resize Editor Roadmap](./2026-06-05-windows-resize-editor-roadmap.md)
@@ -40,6 +39,7 @@
 
 ## Done
 
+- [Chat Database Command Decomposition Roadmap](./done/chat-database-command-decomposition-roadmap.md)（Wave 0-6 已完成；聊天数据库 native command 已收窄为 command facade，schema / connection / sessions / messages / action events / attachments / sanitize / rows / tests 已拆入 `src-tauri/src/commands/chat_database/`，长期代码地图已回填）
 - [Chat Window Zero Rail Collapse Roadmap](./done/chat-window-zero-rail-collapse-roadmap.md)（Wave 0-4 已完成；聊天历史栏收起时零宽隐藏，窗口级 titlebar toolbar 承接展开 / 新建入口，CSS / DOM 契约与长期聊天窗口设计文档已回填）
 - [Unified Pet Presence Chat Roadmap](./done/unified-pet-presence-chat-roadmap.md)（Wave 0-5 已完成；聊天打开时收束为同一只桌宠的 `chatDocked` Presence，系统入口按 active presence 显隐，聊天态桌宠复用右键菜单、触摸反馈和受控 runtime 入口，长期产品 / 设计 / 架构文档已回填）
 - [AI Chat Embedded Companion Stage Simplification Roadmap](./done/ai-chat-embedded-companion-stage-simplification.md)（Wave 0-3 已完成；外置主桌宠编队路线暂缓，聊天右侧 embedded companion stage 保留但删除局部菜单，职责收窄为陪伴表现区，完成 responsive QA 与长期产品 / 设计 / 架构文档回填）

@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-03
-> 状态：deferred（Track A / Track D 已完成；Track B / Track C 已恢复为独立 active 文档）
+> 状态：deferred（Track A / Track B / Track D 已完成；Track C 已恢复为独立 active 文档）
 > 关联 issue：`docs/issue/2026-06-02-large-source-file-decomposition.md`
 > 触发背景：第一梯队大文件已经明显超过仓库常态，且分别位于 AI native、聊天数据库、聊天 UI 与 CSS 契约测试四个相对独立区域；适合用多个 worktree / Agent 并行做保守拆分
 
@@ -20,7 +20,7 @@
 - `src-tauri/src/commands/ai.rs` 已收窄为 Tauri command facade，主要实现移入 `src-tauri/src/commands/ai/` 子模块。
 - `src/styles.test.ts` 已收窄为入口顺序契约，样式契约按域拆到 `src/styles-*.test.ts`。
 
-剩余较大的入口主要是 `src-tauri/src/commands/chat_database.rs` 与 `src/chat/pet-chat-app.ts`。2026-06-06 这两条已经恢复为独立 active development 文档：`docs/development/2026-06-06-chat-database-command-decomposition-roadmap.md` 与 `docs/development/2026-06-06-pet-chat-app-decomposition-roadmap.md`。本文继续保留历史并行 worktree / Agent 协作范式，不再作为这两条的当前实施计划。
+剩余较大的入口曾主要是 `src-tauri/src/commands/chat_database.rs` 与 `src/chat/pet-chat-app.ts`。2026-06-06 这两条恢复为独立 development 文档，其中 chat database command 拆分已于 2026-06-07 完成并移入 `docs/development/done/chat-database-command-decomposition-roadmap.md`，pet chat app 拆分仍由 `docs/development/2026-06-06-pet-chat-app-decomposition-roadmap.md` 推进。本文继续保留历史并行 worktree / Agent 协作范式，不再作为这两条的当前实施计划。
 
 本路线只规划“无行为变化的结构拆分”，不把任何产品行为、UI 文案、provider 能力、数据库 schema 或 CSS 规范改动混入拆分提交。
 
@@ -34,7 +34,7 @@
 
 当前恢复状态：
 
-- Track B 已恢复为 `docs/development/2026-06-06-chat-database-command-decomposition-roadmap.md`。
+- Track B 已完成，历史记录见 `docs/development/done/chat-database-command-decomposition-roadmap.md`。
 - Track C 已恢复为 `docs/development/2026-06-06-pet-chat-app-decomposition-roadmap.md`。
 - 若 AI native 或样式契约再次明显膨胀，再按同样规则开新的局部拆分，而不是把本文重新整体标 active。
 
@@ -134,9 +134,9 @@ cd src-tauri && cargo check
 
 ## Track B：chat database command 拆分
 
-状态：已恢复为独立 active 文档。
+状态：已完成，历史记录已移入 done。
 
-当前实施计划：`docs/development/2026-06-06-chat-database-command-decomposition-roadmap.md`。
+完成记录：`docs/development/done/chat-database-command-decomposition-roadmap.md`。
 
 建议分支：`codex/split-chat-database-command`
 

@@ -44,7 +44,7 @@
 
 ### `src-tauri/src/commands/chat_database.rs`
 
-当前约 3882 行，是聊天持久化原生命令的主要膨胀点。
+原约 3882-4012 行，曾是聊天持久化原生命令的主要膨胀点。2026-06-07 复核时，该拆分线已经完成：入口文件约 653 行，主要实现已移入 `src-tauri/src/commands/chat_database/`。
 
 主要混合职责：
 
@@ -54,12 +54,14 @@
 - attachment metadata、data URL decode、文件路径安全校验、storage ref 生成；
 - row mapper、sanitizer、pagination 与 metadata 清洗。
 
-后续拆分方向：
+已完成拆分方向：
 
-- 将 migration/schema 常量和初始化逻辑独立；
-- 将 session、message、action event、attachment repository 分层；
-- 将 attachment storage path / data URL / safety validation 独立；
-- 保留 Tauri command 表面为薄入口，内部调用 repository / service 模块。
+- `schema.rs` 承接 schema version、DDL migration registry、migration runner 与 chat meta 读写；
+- `connection.rs` 承接 app data chat root、database path、SQLite open / initialize 与唯一 id helper；
+- `sessions.rs`、`messages.rs`、`action_events.rs` 与 `attachments.rs` 分别承接 session、message/search/diagnostics、pet suggestion event 与 attachment repository / storage helper；
+- `sanitize.rs` 与 `rows.rs` 承接共享清洗、pagination、metadata policy、path safety 与 row mapper；
+- `tests.rs` 保留原聊天数据库行为覆盖；
+- 后续聊天数据库改动应继续落在这些子模块，不应重新堆回 `chat_database.rs`。
 
 ### `src/chat/pet-chat-app.ts`
 
@@ -109,18 +111,19 @@
 
 ## 暂不立即拆分的原因
 
-当前剩余明显膨胀的入口主要是 `src-tauri/src/commands/chat_database.rs` 与 `src/chat/pet-chat-app.ts`。它们虽然仍有拆分价值，但还没有确认存在单一行为 bug 需要立刻借拆分修复；贸然拆分会触碰聊天持久化、聊天 UI、附件、session 与 companion stage 多个正在快速变化的表面。
+当前剩余明显膨胀的入口主要是 `src/chat/pet-chat-app.ts`。`src-tauri/src/commands/chat_database.rs` 已完成保守 repository / storage 拆分，后续重点是避免聊天数据库实现重新回流到 command facade。
 
 短期策略：
 
-- 后续改到聊天数据库或聊天 UI 对应模块时，顺手抽离局部稳定职责；
+- 后续改到聊天 UI 对应模块时，顺手抽离局部稳定职责；
+- 后续改到聊天数据库时，按 `src-tauri/src/commands/chat_database/` 既有子模块落点维护；
 - 如果要恢复专项拆分，应优先只恢复 Track B 或 Track C，不再把已完成的 AI native / CSS contract 线重新纳入 active；
 - 拆分后必须跑 `npm test` 与 `npm run build`，Rust/Tauri 命令拆分还需要覆盖 `npm run tauri dev` 或至少相关 native command smoke。
 
 ## 建议拆分顺序
 
 1. `src/chat/pet-chat-app.ts`：优先拆 rendering、session persistence、attachment 与 companion stage lifecycle，降低 UI 行为修改成本。
-2. `src-tauri/src/commands/chat_database.rs`：在新增聊天持久化能力或 attachment 行为前拆 repository / storage 层。
+2. `src-tauri/src/commands/chat_database.rs`：已完成第一轮 repository / storage 拆分；后续只在重新膨胀时做局部治理。
 3. `src-tauri/src/commands/ai.rs`：已完成第一轮拆分；后续只在重新膨胀时做局部治理。
 4. `src/styles.test.ts`：已完成第一轮拆分；后续按 domain test 维护。
 
