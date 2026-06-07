@@ -24,6 +24,7 @@
 
 ## Active
 
+- [Pet Chat Reply Controller Decomposition Roadmap](./pet-chat-reply-controller-decomposition.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
 - [Windows 透明 Overlay Resize Editor Roadmap](./2026-06-05-windows-resize-editor-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
