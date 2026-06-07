@@ -257,7 +257,9 @@
 - 新增 `src/chat/pet-chat-lifecycle-events.test.ts`，覆盖失败事件 trace、presence ignored / success / failure trace 和本地 thinking event。
 - 新增 `src/chat/pet-chat-ai-routing-state.ts`，承接当前 AI settings、route capability、模型切换候选和视觉能力推导。
 - 新增 `src/chat/pet-chat-ai-routing-state.test.ts`，覆盖 snapshot 读取、模型候选去重和 active model 视觉能力。
-- `mountPetChatApp` 继续保留 AI responder loop、streaming delta 写入、trace append / presence dispatch 和标题任务触发接线。
+- 新增 `src/chat/pet-chat-action-event-persistence.ts`，承接 emotion / action suggestion 对应的 action event payload 和 persistence queue 写入。
+- 新增 `src/chat/pet-chat-action-event-persistence.test.ts`，覆盖 emotion / action suggestion 持久化 payload 和无 store 时跳过写入。
+- `mountPetChatApp` 继续保留 AI responder loop、streaming delta 写入、trace append / presence dispatch、action callback dispatch 和标题任务触发接线。
 
 保留到后续：
 

@@ -9,7 +9,7 @@ import {
   type ChatImageAttachmentDraft,
 } from './chat-attachment-draft';
 import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
-import type { AppendActionEventInput, ConversationMessageAttachment, ConversationStore } from './conversation-store';
+import type { ConversationMessageAttachment, ConversationStore } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
   routeAiChatPresenceFeedbackEvent,
@@ -63,7 +63,6 @@ import {
 	hydrateConversationSession,
 	hydrateConversationSessionSummary,
 	markSessionMessageAppended,
-	toPersistedDate,
 	type PetChatHistoryLoadStatus,
 	type PetChatMessage,
 	type PetChatSession,
@@ -124,6 +123,10 @@ import {
 	getRouteVisionCapabilityFromSettings,
 	resolveCurrentAiSettings,
 } from './pet-chat-ai-routing-state';
+import {
+	persistEmotionSuggestionActionEvent,
+	persistPetActionSuggestionActionEvent,
+} from './pet-chat-action-event-persistence';
 
 export type { PetChatRouteCapability } from './pet-chat-runtime-status';
 type PetChatRoutingMenuKind = 'model';
@@ -409,6 +412,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     attachmentStorage,
     getSessionById,
   });
+  const actionEventPersistence = {
+    conversationStore,
+    persistence,
+    getSessionById,
+  };
 	const sessionSearch = createPetChatSessionSearchController({
 		conversationStore,
 		onResultsChanged: render,
@@ -445,53 +453,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         persistence.persistSessionTitleGenerationFailure(input);
       },
       onTitleChanged: render,
-    });
-  }
-
-  function persistActionEvent(input: AppendActionEventInput): void {
-    const store = conversationStore;
-    if (!store) {
-      return;
-    }
-
-    persistence.queue(async () => {
-      const session = sessions.find((candidate) => candidate.id === input.sessionId);
-      if (session) {
-        await persistence.ensureSessionPersisted(session);
-      }
-
-      await store.appendActionEvent(input);
-    });
-  }
-
-  function persistEmotionSuggestion(
-    session: PetChatSession,
-    event: AiPetEmotionSuggestedEvent,
-    assistantMessage: PetChatMessage | undefined,
-  ): void {
-    persistActionEvent({
-      sessionId: session.id,
-      messageId: assistantMessage?.id,
-      eventKind: 'pet-emotion-suggested',
-      emotion: event.emotion,
-      status: 'suggested',
-      createdAt: toPersistedDate(Date.now()),
-    });
-  }
-
-  function persistPetActionSuggestion(
-    session: PetChatSession,
-    event: AiPetActionSuggestedEvent,
-    assistantMessage: PetChatMessage | undefined,
-  ): void {
-    persistActionEvent({
-      sessionId: session.id,
-      messageId: assistantMessage?.id,
-      eventKind: 'pet-action-suggested',
-      actionToken: event.intent.actionToken,
-      emotion: event.intent.emotion ?? event.intent.fallbackEmotion,
-      status: 'suggested',
-      createdAt: toPersistedDate(Date.now()),
     });
   }
 
@@ -1789,7 +1750,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
         if (event.type === 'pet-emotion-suggested') {
           runtimeStatus = getEmotionRuntimeStatus(event.emotion);
-          persistEmotionSuggestion(session, event, assistantMessage);
+          persistEmotionSuggestionActionEvent(actionEventPersistence, { session, event, assistantMessage });
           options.onPetEmotionSuggested?.(event);
           render();
           continue;
@@ -1797,7 +1758,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
         if (event.type === 'pet-action-suggested') {
           runtimeStatus = getPetActionRuntimeStatus(event);
-          persistPetActionSuggestion(session, event, assistantMessage);
+          persistPetActionSuggestionActionEvent(actionEventPersistence, { session, event, assistantMessage });
           void dispatchPetActionSuggestion(event);
           render();
           continue;
