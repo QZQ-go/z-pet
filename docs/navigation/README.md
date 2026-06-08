@@ -20,6 +20,7 @@
 
 ## 当前报告
 
+- [Lab UI Hardening Visual Reference](./2026-06-07-lab-ui-hardening-visual-reference.md)
 - [Modern AI Conversation and Settings UI Reference](./2026-06-07-modern-ai-conversation-and-settings-ui-reference.md)
 - [AI Provider Settings UI Reference](./2026-05-27-ai-provider-settings-ui-reference.md)
 - [AI Provider Form Flow Research](./2026-05-28-ai-provider-form-flow-research.md)

@@ -128,6 +128,14 @@ Lab / Hatch authoring surface 应先通过 `?view=playground&demo=lab-blueprint`
 
 真实 Lab 应优先组合 `docs/design/ui-governance.md` 中的 shared primitive。页面专属样式只负责 Hatch 领域布局和特殊状态，例如 task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector 分区和 action row；不要在 `lab.css` 中重新定义基础按钮、表单、empty state、dialog、toast、surface card、menu 或 tag 外壳。
 
+当前 hardened 审阅入口是：
+
+```text
+http://localhost:1420/?view=playground&demo=lab-blueprint&frame=standalone
+```
+
+`frame=standalone` 用于隐藏 playground 外层侧栏，让 `1100x760` 标准窗口直接审阅目标 Lab chrome。普通 playground 入口仍保留用于和其他 demo 并排管理。
+
 建议固定三档桌面窗口审阅尺寸：
 
 - 标准：`1100x760`
@@ -149,9 +157,18 @@ Lab / Hatch authoring surface 应先通过 `?view=playground&demo=lab-blueprint`
 - Summary / coverage：阶段进度、slot coverage、needs-review、失败恢复和安装前 review 摘要。
 - Action row：创建任务、继续生成、取消、重试、清理、审阅安装等动作集中呈现，并根据 pending 状态禁用。
 
+当前真实 `?view=lab` 已采用上述 hardened 结构：
+
+- `.pet-lab-toolbar` / `data-lab-task-summary-toolbar` 承接当前阶段、短摘要、状态和主操作。
+- `.pet-lab-canvas` / `data-lab-canvas-preview` 承接人设预览和任务流程，是视觉重心。
+- `.pet-lab-inspector` / `data-lab-inspector` 承接名字、描述、画风和参考图。
+- `data-lab-stage-progress` 与 `data-lab-slot-coverage-row-list` 以 row list 承接阶段进度和 slot coverage。
+- `data-lab-credential-section` 采用 provider object header + credential fields + action row。
+- `data-lab-package-review` 只在安装前 review 作为有边界对象出现。
+
 共享 primitive 接入范围：
 
-- 使用 `.pet-ui-button`、`.pet-ui-field`、`.pet-ui-text-input`、`.pet-ui-textarea`、`.pet-ui-select`、`.pet-ui-surface-card`、`.pet-ui-empty`、`.pet-ui-tag`、dialog、toast 和 menu 的基础外壳。
+- 使用 `.pet-ui-button`、`.pet-ui-field`、`.pet-ui-text-input`、`.pet-ui-textarea`、`.pet-ui-select`、`.pet-ui-surface-card`、`.pet-ui-empty`、`.pet-ui-tag`、`.pet-ui-list-row`、`.pet-ui-status-strip`、`.pet-ui-disclosure`、dialog、toast 和 menu 的基础外壳。
 - `lab.css` 只保留 Hatch 领域布局、canvas / inspector 分区、stage progress、slot coverage、review summary、credential section、特殊状态和窄窗口 fallback。
 
 不应采用：

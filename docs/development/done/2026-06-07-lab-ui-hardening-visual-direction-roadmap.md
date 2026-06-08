@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-07
-> 状态：active
+> 状态：done
 > 前置路线：`docs/development/done/2026-06-07-ui-modernization-and-lab-blueprint-roadmap.md`
 > 相关长期文档：`docs/design/DESIGN.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/hatch-generation-ui-design.md`、`docs/design/control-console-ui-design.md`
 > 相关调研文档：`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`
@@ -23,6 +23,57 @@
 - 验收目前更多证明“能用、不溢出、接入 primitive”，没有证明“第一眼像一个现代桌面 authoring 工具”。
 
 这条路线的目标不是重新做泛调研，而是把 UI 设计工作流从“源码调研 -> 蓝图”升级为“主参考收敛 -> 截图解剖 -> visual translation table -> 样板间实现 -> 气质验收”。
+
+## 收口摘要
+
+完成日期：2026-06-08。
+
+阶段性提交：
+
+- `b5d6efe docs: add lab visual hardening reference`
+- `7eb8e15 feat: harden lab blueprint review surface`
+- `39a88cc feat: migrate lab to hardened workspace layout`
+- `b0b428b fix: preserve standard lab blueprint split`
+
+最终落地：
+
+- 新增 `docs/navigation/2026-06-07-lab-ui-hardening-visual-reference.md`，固定 `Chatbox + Cherry Studio + Open WebUI` 主参考和 visual translation table。
+- `?view=playground&demo=lab-blueprint&frame=standalone` 已作为 full-frame / standalone 审阅入口落地。
+- `pet-ui-list-row`、`pet-ui-status-strip`、`pet-ui-disclosure`、`pet-ui-segmented-control` 已提升到 shared primitive，并进入 UI governance showcase。
+- Lab Blueprint 已硬化为 toolbar + status strip + canvas / inspector + row list / disclosure 的静态样板间。
+- 真实 `?view=lab` 已移除 `.pet-lab-hero`、`.pet-lab-grid`、`.pet-lab-panel` 主结构，迁移为 task summary toolbar、canvas、inspector、summary、slot coverage row list、credential section 和 action row。
+- 长期设计文档已回填：`docs/design/hatch-generation-ui-design.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/INDEX.md`、`docs/AGENT_NAV.md`。
+
+最终验证：
+
+- `npx vitest run src/playground/pet-playground-lab-blueprint-demo.test.ts src/styles.test.ts`
+- `npm test`
+- `npm run docs:check`
+- `npm run build`
+
+视觉 QA 记录：
+
+| 入口 | 尺寸 | DPR | 横向 overflow | DOM / 结构观察 | 人工观察结论 |
+| --- | --- | --- | --- | --- | --- |
+| `?view=playground&demo=lab-blueprint&frame=standalone` | `1100x760` | 1 | false | standalone shell、toolbar、task summary、canvas、inspector 均存在；canvas `496x546`，inspector `305x546` | 侧栏 + 主工作区 + inspector 保持横向结构，canvas 是第一视觉重心；QA 曾发现 `1100px` 断点误折叠，已通过 `b0b428b` 修复 |
+| `?view=playground&demo=lab-blueprint&frame=standalone` | `820x620` | 1 | false | standalone shell、toolbar、task summary、canvas、inspector 均存在；单列 fallback | 主区优先，辅助区下移；主操作可达，无页面级横向溢出 |
+| `?view=playground&demo=lab-blueprint&frame=standalone` | `560x420` | 1 | false | standalone shell、toolbar、task summary、canvas、inspector 均存在；单列 fallback | 极小窗口可滚动，按钮组不遮挡，长内容不撑破容器 |
+| `?view=lab` | `1100x760` | 1 | false | toolbar `3`、canvas `2`、inspector `1`、status strip `3`、list row `22`、disclosure `1`；`.pet-lab-hero/.pet-lab-grid/.pet-lab-panel` 为 `0` | 真实 Lab 第一屏从说明页变为 authoring workspace，canvas 和 inspector 明确；主操作集中 |
+| `?view=lab` | `820x620` | 1 | false | 同上；主内容单列 fallback | 无页面级横向溢出；状态短且可扫读；slot coverage 是 row list |
+| `?view=lab` | `560x420` | 1 | false | 同上；极小窗口单列 fallback | 主操作 sticky 可达；长 slot 名称和按钮组不遮挡 |
+
+人工 QA checklist：
+
+- 第一眼视觉重心明确：通过，canvas / preview 比说明文本和表单更突出。
+- 像工具而不是说明页：通过，hero-first 和 section card stack 已从真实 Lab 主结构移除。
+- 有当前对象 / 当前任务：通过，toolbar、status strip、canvas header 和 provider object header 提供当前对象。
+- 主操作集中：通过，创建、保存、生成、审阅安装等动作集中到 toolbar / action row / task action row。
+- 状态短、低噪音、可扫读：通过，status strip、tag 和 row meta 承接短状态。
+- 是否还有过多同级卡片：通过，真实 Lab 只保留 reference upload 与 package review 这类需要边界的对象。
+- 能看出 Chatbox / Cherry Studio / Open WebUI 开源主参考痕迹：通过，compact shell / toolbar、provider object header / credential section、canvas / status strip / disclosure 均有对应落点。
+- Raycast / Linear 是否只作为低权重旁证：通过，未单独支撑实现决策。
+- 极小窗口下主操作是否可达：通过，action row 在极小窗口 sticky。
+- 长中文、slot 名称、按钮组是否不遮挡：通过，三档 DOM/overflow 检查无页面级横向溢出。
 
 ## 核心判断
 
@@ -177,6 +228,8 @@ Lab shell
 
 ### Wave 1：Standalone Lab Blueprint 审阅入口
 
+状态：已完成（2026-06-08）。入口为 `?view=playground&demo=lab-blueprint&frame=standalone`。
+
 目标：
 
 - 让蓝图可以按真实目标窗口审阅，而不是被 playground 外层压缩。
@@ -201,6 +254,8 @@ Lab shell
 - 浏览器检查记录三档尺寸、DPR、入口 URL 和是否出现页面级横向溢出。
 
 ### Wave 2：硬 UI Primitive 与 Token 候选
+
+状态：已完成（2026-06-08）。`pet-ui-list-row`、`pet-ui-status-strip`、`pet-ui-disclosure`、`pet-ui-segmented-control` 已进入 shared primitive 和 UI governance showcase。
 
 目标：
 
@@ -227,6 +282,8 @@ Lab shell
 - `npm test` 通过。
 
 ### Wave 3：Lab Blueprint Visual Hardening
+
+状态：已完成（2026-06-08）。蓝图四状态保持覆盖，并接入 toolbar、status strip、canvas / inspector、row list、object header 和 disclosure。
 
 目标：
 
@@ -255,6 +312,8 @@ Lab shell
 - `npx vitest run src/playground/pet-playground-lab-blueprint-demo.test.ts src/styles.test.ts` 通过。
 
 ### Wave 4：真实 Lab 结构迁移
+
+状态：已完成（2026-06-08）。真实 Lab 保留业务语义和 `data-lab-*` 锚点，主结构已迁移为 hardened workspace。
 
 目标：
 
@@ -297,6 +356,8 @@ Lab shell
 
 ### Wave 5：视觉 QA 与气质验收
 
+状态：已完成（2026-06-08）。三档 standalone blueprint 与真实 Lab 均无页面级横向 overflow，记录见“收口摘要”。
+
 目标：
 
 - 把“UI 够不够硬”变成可复查的人工验收，而不是只靠开发者自评。
@@ -325,6 +386,8 @@ Lab shell
 - 如检查发现视觉方向仍弱，应回到 Wave 3 / 4 迭代，不能直接收口。
 
 ### Wave 6：长期设计文档回填与收口
+
+状态：已完成（2026-06-08）。长期设计文档已回填，本文已移入 `docs/development/done/`。
 
 目标：
 

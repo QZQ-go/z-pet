@@ -81,6 +81,7 @@ motion-keyframes.css
 - button、ghost / primary / danger button。
 - icon button、sidebar action、sidebar row。
 - search input、field、text input、textarea、select、compact field。
+- list row、status strip、disclosure、segmented control。
 - empty state、compact empty。
 - modal、dialog、dialog title / body、toast。
 - surface card、menu trigger、menu、tag。
@@ -89,11 +90,12 @@ motion-keyframes.css
 
 业务旧 class 的兼容接入放在 `src/styles/ui-primitive-adapters.css`。adapter 层可以把已有业务 selector 接入 `.pet-ui-*` 基线，但不应继续膨胀成新的业务样式中心。页面 CSS 只保留页面布局、领域语义、定位、特殊状态和响应式覆盖。
 
-后续 shared primitive 候选必须满足跨 surface 复用条件，不能因为某个蓝图里出现过就进入 `ui-primitives.css`。当前允许继续评估的候选是：
+后续 shared primitive 必须满足跨 surface 复用条件，不能因为某个蓝图里出现过就进入 `ui-primitives.css`。当前已经提升并在 UI governance showcase / Lab Blueprint / 真实 Lab 中使用的 hardened primitive 是：
 
 - `pet-ui-disclosure`：高级参数、诊断详情、低频说明和兼容设置。
 - `pet-ui-status-strip`：连接、任务、streaming、error、route 能力等低噪音状态行。
 - `pet-ui-list-row`：provider、model、slot coverage、attachment mini-row 等可扫读行密度。
+- `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航。
 
 以下内容不应直接进入 shared primitive：
 
@@ -138,7 +140,7 @@ docs/development/ui-governance-screenshots/
 
 聊天窗口可以复用 sidebar、row、search input、menu、route chip、composer surface、dialog、pill action 和 branch button，但消息气泡、Markdown、代码块、typing / error 状态、消息时间线和 companion opening empty state 仍由 `chat-window-ui-design.md` 约束。
 
-Lab / Hatch authoring surface 应复用 shared primitive 的基础外壳，例如 button、field、input、textarea、select、empty state、surface card、tag、dialog、toast 和 menu。Lab 页面 CSS 只保留 authoring 领域布局与特殊状态，例如 task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector 分区和窄窗口 fallback。真实 Lab 迁移前应先通过 `?view=playground&demo=lab-blueprint` 固定蓝图结构，再把稳定规则回填到 `hatch-generation-ui-design.md` 和本文。
+Lab / Hatch authoring surface 应复用 shared primitive 的基础外壳，例如 button、field、input、textarea、select、empty state、surface card、tag、list row、status strip、disclosure、dialog、toast 和 menu。Lab 页面 CSS 只保留 authoring 领域布局与特殊状态，例如 task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector 分区和窄窗口 fallback。真实 Lab 迁移前应先通过 `?view=playground&demo=lab-blueprint&frame=standalone` 固定蓝图结构，再把稳定规则回填到 `hatch-generation-ui-design.md` 和本文。
 
 Conversation workspace 和 settings workspace 属于后续现代化方向，但不自动扩大当前真实 UI scope。它们进入真实实现前应先有 playground showcase 或独立 roadmap，并明确哪些只是 surface-specific layout、哪些才是 shared primitive。
 

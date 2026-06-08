@@ -285,6 +285,10 @@ AI 聊天类窗口可以借鉴现代 conversation workspace，但 `z-pet` 的长
 
 桌宠实验室应表现为 authoring 工作面。
 
+Lab 的 hardened 视觉参考收敛为 `Chatbox + Cherry Studio + Open WebUI` 三个开源主参考。Chatbox 主要提供 compact shell / sidebar / toolbar 心智，Cherry Studio 主要提供 provider object header / credential section / row density，Open WebUI 主要提供 split pane / artifact canvas / status strip / disclosure 心智。Raycast / Linear 只能作为 `inspiration-only`，用于校准 hairline、surface ladder、紧凑圆角和低噪音状态层级，不能单独决定真实实现。
+
+具体证据链和 visual translation table 见 `docs/navigation/2026-06-07-lab-ui-hardening-visual-reference.md`。
+
 第一层页面至少包括：
 
 - 人设图：输入 + 参考图 + persona preview。
@@ -292,7 +296,13 @@ AI 聊天类窗口可以借鉴现代 conversation workspace，但 `z-pet` 的长
 - 安装前审阅：package 摘要 + 覆盖状态 + 预览 + 安装动作。
 - 配置：凭据状态 + 保存 / 清除 + 本机环境摘要。
 
-Lab Blueprint 应先在 playground 中静态审阅，再迁移真实业务 UI。真实 Lab 不应自由重定义基础视觉，而应组合 shared primitive 与本文结构规则。
+Lab Blueprint 应先在 playground 中静态审阅，再迁移真实业务 UI。standalone 审阅入口固定为：
+
+```text
+http://localhost:1420/?view=playground&demo=lab-blueprint&frame=standalone
+```
+
+真实 Lab 不应自由重定义基础视觉，而应组合 shared primitive 与本文结构规则。
 
 真实 Lab 的长期结构应优先采用：
 
@@ -303,6 +313,15 @@ Lab Blueprint 应先在 playground 中静态审阅，再迁移真实业务 UI。
 - Summary / coverage 区，承接阶段进度、slot coverage、needs-review、失败恢复和安装前 review。
 
 真实 Lab 不应继续以 section card stack 作为默认页面骨架；卡片只用于任务、review、重复项或确实需要边界的工具面板。
+
+Hardened Lab 验收时还应检查：
+
+- `1100x760` 标准窗口保持侧栏 + 主工作区 + inspector，不被 playground 外壳压缩。
+- `820x620` 和 `560x420` 可单列 fallback，但页面级横向 overflow 必须为 false。
+- 第一眼视觉重心应在 canvas / preview，而不是大标题或说明卡片。
+- 主操作集中在 toolbar / action row；危险动作降权。
+- slot coverage、stage progress 和环境摘要应优先使用 row / status strip / disclosure，不回退为 tag pile。
+- `.pet-lab-hero`、`.pet-lab-grid`、`.pet-lab-panel` 不应作为真实 Lab 主结构重新出现。
 
 ## 窄窗口规则
 

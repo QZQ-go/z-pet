@@ -62,7 +62,7 @@
 
 - 说明 `src/styles/tokens.css`、`app-shell.css`、`ui-primitives.css` 与 `ui-primitive-adapters.css` 的职责边界
 - 约束长期设置表面如何复用共享 shell / primitive，以及页面 CSS 应保留哪些领域语义
-- 记录 `pet-ui-disclosure`、`pet-ui-status-strip`、`pet-ui-list-row` 等 shared primitive 候选的提升边界
+- 记录 `pet-ui-disclosure`、`pet-ui-status-strip`、`pet-ui-list-row`、`pet-ui-segmented-control` 等 shared primitive 的提升边界
 - 固定 `?view=playground&demo=ui-governance` 作为共享 UI 人工审阅入口
 - 明确控制台、聊天窗口、主桌宠、右键菜单和缩放 toolbar 的迁移边界
 
@@ -76,6 +76,7 @@
 - 约束工具窗口应优先呈现可操作工作区，而不是营销式 hero 或 provider 调试台
 - 定义短标题、摘要、状态 chip、toolbar、inspector / canvas / summary 分区、empty / loading / error 和窄窗口 fallback 的规则
 - 补充 conversation workspace、settings workspace、Lab authoring workspace 的结构规则和反模式
+- 记录 hardened Lab 的主参考收敛、standalone blueprint 入口和三档视觉验收规则
 - 明确 getdesign 样本只能作为视觉参考输入，不能替代 `z-pet` 的产品信息架构和具体 surface 文档
 
 ### [desktop-pet-ui-design.md](./desktop-pet-ui-design.md)
@@ -109,6 +110,7 @@ Hatch 生成入口和安装前审阅 surface 的 UI 设计规范。
 - 定义 Hatch 表面应保持为控制台内的 authoring 工作面，而不是营销页或 provider 调试台
 - 约束生成输入、provider 凭据状态、任务进度、取消 / 重试 / 清理和安装前 review 的信息层级
 - 定义 Lab 真实迁移应采用 task summary toolbar、canvas / preview、inspector、coverage 和 action row 的 authoring workspace 结构
+- 记录当前真实 `?view=lab` 的 hardened DOM anchor 和 shared primitive 接入范围
 - 说明 provider polling 计数只作为低敏辅助进度，不展示 provider job id、payload、prompt 或本机路径
 - 明确安装成功后应衔接套组切换和动作编辑，而不是在 Hatch 表面内扩成完整动作编辑器
 
