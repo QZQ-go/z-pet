@@ -4,6 +4,12 @@
 
 ## Resize / Window Layout
 
+### [桌宠固定主窗口内 CSS resize preview 漂移复盘](./2026-06-08-pet-resize-fixed-window-css-preview-lessons.md)
+
+- 适用场景：slider resize preview 在小主窗口内只靠 CSS 放大，前半段底部锚定正常，超过某个 scale 后开始右上漂移、裁切，slider / 保存取消菜单被一起带走。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/architecture/state/control-surface.done.md`。
+- 当前代码入口：`src/pet-app/control-surface.ts`、`src/pet-app/window-layout-sync.ts`、`src/pet-app/window-listeners.ts`、`src/pet-app/scale-style.ts`、`src/styles/pet-stage.css`。
+
 ### [桌宠 Windows resize 闪烁与裁切复盘](./2026-06-05-pet-resize-windows-lessons.md)
 
 - 适用场景：Windows 调整桌宠大小时透明无边框窗口闪烁、缩小时裁切 / 回弹、放大时底部工具条或角点被窗口边界隐去、macOS 稳定但 Windows 不稳定。

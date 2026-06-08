@@ -98,10 +98,13 @@ function createElements() {
         <div class="pet-resize-overlay" hidden>
           <div class="pet-visual-frame">
           </div>
-          <div class="pet-resize-actions">
-            <div class="pet-resize-scale-label" data-resize-scale-label hidden>100%</div>
-            <button type="button" data-action="save-resize" hidden>保存</button>
-            <button type="button" data-action="cancel-resize" hidden>取消</button>
+          <div class="pet-resize-controls">
+            <input class="pet-resize-slider" type="range" min="5" max="100" step="1" value="100" data-resize-slider hidden />
+            <div class="pet-resize-actions">
+              <div class="pet-resize-scale-label" data-resize-scale-label hidden>100%</div>
+              <button type="button" data-action="save-resize" hidden>保存</button>
+              <button type="button" data-action="cancel-resize" hidden>取消</button>
+            </div>
           </div>
           <button class="pet-resize-handle" type="button" data-resize-corner="top-left" hidden></button>
           <button class="pet-resize-handle" type="button" data-resize-corner="top-right" hidden></button>
@@ -125,6 +128,7 @@ function createElements() {
   const hidePetAction = document.body.querySelector<HTMLElement>('[data-action="hide-pet"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
+  const resizeSlider = document.body.querySelector<HTMLInputElement>('[data-resize-slider]');
   const resizeScaleLabel = document.body.querySelector<HTMLElement>('[data-resize-scale-label]');
   const saveResizeAction = document.body.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = document.body.querySelector<HTMLElement>('[data-action="cancel-resize"]');
@@ -148,6 +152,7 @@ function createElements() {
     || !hidePetAction
     || !closeWindowAction
     || !resizeOverlay
+    || !resizeSlider
     || !resizeScaleLabel
     || !saveResizeAction
     || !cancelResizeAction
@@ -175,6 +180,7 @@ function createElements() {
     hidePetAction,
     closeWindowAction,
     resizeOverlay,
+    resizeSlider,
     resizeScaleLabel,
     saveResizeAction,
     cancelResizeAction,
@@ -244,14 +250,14 @@ describe('pet-control-surface', () => {
     expect(elements.contextMenu.hidden).toBe(true);
     expect(elements.resizeOverlay.hidden).toBe(false);
     expect(elements.resizeScaleLabel.hidden).toBe(false);
-    expect(elements.resizeScaleLabel.textContent).toBe('5%');
+    expect(elements.resizeScaleLabel.textContent).toBe('50%');
 
     const resizeHandle = getResizeHandle(elements);
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
     controlSurface.syncResizePreviewScale(1);
-    expect(elements.resizeScaleLabel.textContent).toBe('53%');
-    controlSurface.syncResizePreviewScale(1.5);
     expect(elements.resizeScaleLabel.textContent).toBe('100%');
+    controlSurface.syncResizePreviewScale(1.5);
+    expect(elements.resizeScaleLabel.textContent).toBe('150%');
     elements.saveResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(windowController.focusWindowCalls).toBe(1);
@@ -497,19 +503,28 @@ describe('pet-control-surface', () => {
     expect(overlayHiddenWhenScaleApplied[overlayHiddenWhenScaleApplied.length - 1]).toBe(true);
     expect(elements.resizeOverlay.hidden).toBe(false);
     expect(elements.resizeScaleLabel.hidden).toBe(false);
+    expect(elements.resizeSlider.hidden).toBe(false);
     expect(elements.saveResizeAction.hidden).toBe(false);
     expect(elements.cancelResizeAction.hidden).toBe(false);
-    expect(elements.resizeHandles.every((handle) => !handle.hidden)).toBe(true);
+    expect(elements.resizeHandles.every((handle) => handle.hidden)).toBe(true);
   });
 
-  it('lets the resize scale label text accept a target percentage on double click', () => {
+  it('keeps the initial pet scale when the first preference snapshot is still the default scale', () => {
     const elements = createElements();
+    const preferencesService = createPreferencesServiceStub();
+    const subscribe = preferencesService.subscribe.bind(preferencesService);
+
+    vi.spyOn(preferencesService, 'subscribe').mockImplementation((listener) => {
+      const unsubscribe = subscribe(listener);
+      listener(preferencesService.getSnapshot());
+      return unsubscribe;
+    });
 
     const controlSurface = createPetControlSurface({
       ...elements,
       initialPetScale: MIN_PET_SCALE,
       maxPetScale: 1.5,
-      preferencesService: createPreferencesServiceStub(),
+      preferencesService,
       windowController: createWindowControllerSpy(),
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
@@ -521,9 +536,66 @@ describe('pet-control-surface', () => {
     controlSurface.attach();
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
+    expect(elements.resizeScaleLabel.textContent).toBe('50%');
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(MIN_PET_SCALE);
+  });
+
+  it('accepts preference scale updates after the control surface is attached', () => {
+    const elements = createElements();
+    const preferencesService = createPreferencesServiceStub();
+    const subscribe = preferencesService.subscribe.bind(preferencesService);
+
+    vi.spyOn(preferencesService, 'subscribe').mockImplementation((listener) => {
+      const unsubscribe = subscribe(listener);
+      listener(preferencesService.getSnapshot());
+      return unsubscribe;
+    });
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: MIN_PET_SCALE,
+      maxPetScale: 1.5,
+      preferencesService,
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    preferencesService.setPetScale(1);
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(elements.resizeScaleLabel.textContent).toBe('100%');
+  });
+
+  it('lets the resize scale label text accept a target percentage on double click', () => {
+    const elements = createElements();
+    const syncWindowLayout = vi.fn(async () => undefined);
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: MIN_PET_SCALE,
+      maxPetScale: 1.5,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      syncWindowLayout,
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    syncWindowLayout.mockClear();
+
     const labelValue = elements.resizeScaleLabel.querySelector<HTMLElement>('[data-resize-scale-label-value]');
 
-    expect(labelValue?.textContent).toBe('5%');
+    expect(labelValue?.textContent).toBe('50%');
 
     elements.resizeScaleLabel.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
 
@@ -532,14 +604,101 @@ describe('pet-control-surface', () => {
     }
 
     expect(labelValue.contentEditable).toBe('plaintext-only');
-    expect(labelValue.textContent).toBe('5%');
+    expect(labelValue.textContent).toBe('50%');
 
-    labelValue.textContent = '100';
+    labelValue.textContent = '150';
     labelValue.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
 
     expect(labelValue.contentEditable).toBe('false');
-    expect(labelValue?.textContent).toBe('100%');
+    expect(labelValue?.textContent).toBe('150%');
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1.5);
+    expect(syncWindowLayout).not.toHaveBeenCalled();
+  });
+
+  it('updates slider resize as a preview without syncing the native window each frame', () => {
+    const elements = createElements();
+    const syncWindowLayout = vi.fn(async () => undefined);
+    const appliedScales: Array<{
+      scale: number;
+      resizeLayoutActive?: boolean;
+      resizePreviewAnchorScale?: number;
+    }> = [];
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: MIN_PET_SCALE,
+      maxPetScale: 1.5,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale, options) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+        appliedScales.push({
+          scale,
+          resizeLayoutActive: options?.resizeLayoutActive,
+          resizePreviewAnchorScale: options?.resizePreviewAnchorScale,
+        });
+      },
+      syncWindowLayout,
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    syncWindowLayout.mockClear();
+
+    elements.resizeSlider.value = '150';
+    elements.resizeSlider.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1.5);
+    expect(elements.resizeScaleLabel.textContent).toBe('150%');
+    expect(syncWindowLayout).not.toHaveBeenCalled();
+    expect(appliedScales[appliedScales.length - 1]).toMatchObject({
+      scale: 1.5,
+      resizeLayoutActive: true,
+      resizePreviewAnchorScale: 1.5,
+    });
+  });
+
+  it('keeps the resize preview anchored to the max editing canvas', () => {
+    const elements = createElements();
+    const appliedScales: Array<{
+      scale: number;
+      resizeLayoutActive?: boolean;
+      resizePreviewAnchorScale?: number;
+    }> = [];
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      maxPetScale: 1.5,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale, options) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+        appliedScales.push({
+          scale,
+          resizeLayoutActive: options?.resizeLayoutActive,
+          resizePreviewAnchorScale: options?.resizePreviewAnchorScale,
+        });
+      },
+      syncWindowLayout: vi.fn(async () => undefined),
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    appliedScales.length = 0;
+
+    elements.resizeSlider.value = '50';
+    elements.resizeSlider.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(appliedScales[appliedScales.length - 1]).toMatchObject({
+      scale: MIN_PET_SCALE,
+      resizeLayoutActive: true,
+      resizePreviewAnchorScale: 1.5,
+    });
   });
 
   it('cancels the inline resize scale edit with Escape', () => {
@@ -573,7 +732,7 @@ describe('pet-control-surface', () => {
     labelValue.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
 
     expect(labelValue.contentEditable).toBe('false');
-    expect(labelValue?.textContent).toBe('53%');
+    expect(labelValue?.textContent).toBe('100%');
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
   });
 
@@ -729,7 +888,7 @@ describe('pet-control-surface', () => {
     }
   });
 
-  it('uses manual screen-space resize immediately on Windows and locks at the minimum scale', () => {
+  it('uses native resize handles on Windows when the dev-only handles are invoked', () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy(true);
     const originalUserAgent = navigator.userAgent;
@@ -783,9 +942,9 @@ describe('pet-control-surface', () => {
       screenY: -240,
     }));
 
-    expect(windowController.startResizingCalls).toEqual([]);
-    expect(scaleAtMinimum).toBe(MIN_PET_SCALE);
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(MIN_PET_SCALE);
+    expect(windowController.startResizingCalls).toEqual(['bottom-right']);
+    expect(scaleAtMinimum).toBe(1);
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
 
     Object.defineProperty(window.navigator, 'userAgent', {
       configurable: true,
@@ -802,10 +961,9 @@ describe('pet-control-surface', () => {
     }
   });
 
-  it('opens the overlay resize editor on Windows instead of entering main-window resize editing', () => {
+  it('enters main-window slider resize editing on Windows', () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy(true);
-    const openResizeEditor = vi.fn(async () => undefined);
     const runtimeCommands: PetRuntimeCommand[] = [];
     const originalUserAgent = navigator.userAgent;
     const originalPlatform = navigator.platform;
@@ -832,7 +990,6 @@ describe('pet-control-surface', () => {
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
       },
-      openResizeEditor,
       dispatchRuntimeCommand(command) {
         runtimeCommands.push(command);
       },
@@ -841,11 +998,16 @@ describe('pet-control-surface', () => {
     controlSurface.attach();
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    expect(openResizeEditor).toHaveBeenCalledOnce();
-    expect(elements.resizeOverlay.hidden).toBe(true);
-    expect(controlSurface.isResizeEditing()).toBe(false);
+    expect(elements.resizeOverlay.hidden).toBe(false);
+    expect(elements.resizeSlider.hidden).toBe(false);
+    expect(controlSurface.isResizeEditing()).toBe(true);
     expect(windowController.startResizingCalls).toEqual([]);
     expect(runtimeCommands).toContainEqual({ type: 'interrupt-rest-cycle' });
+
+    elements.resizeSlider.value = '50';
+    elements.resizeSlider.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(MIN_PET_SCALE);
 
     Object.defineProperty(window.navigator, 'userAgent', {
       configurable: true,

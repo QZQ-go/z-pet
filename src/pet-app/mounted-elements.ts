@@ -17,6 +17,7 @@ export interface MountedPetAppElements {
 	hidePetAction: HTMLElement;
 	closeWindowAction: HTMLElement;
 	resizeOverlay: HTMLElement;
+	resizeSlider: HTMLInputElement;
 	resizeScaleLabel: HTMLElement;
 	saveResizeAction: HTMLElement;
 	cancelResizeAction: HTMLElement;
@@ -68,6 +69,9 @@ export function collectMountedPetAppElements(
 		'[data-action="close-window"]',
 	);
 	const resizeOverlay = root.querySelector<HTMLElement>(".pet-resize-overlay");
+	const resizeSlider = root.querySelector<HTMLInputElement>(
+		"[data-resize-slider]",
+	);
 	const resizeScaleLabel = root.querySelector<HTMLElement>(
 		"[data-resize-scale-label]",
 	);
@@ -138,6 +142,7 @@ export function collectMountedPetAppElements(
 		!hidePetAction ||
 		!closeWindowAction ||
 		!resizeOverlay ||
+		!resizeSlider ||
 		!resizeScaleLabel ||
 		!saveResizeAction ||
 		!cancelResizeAction ||
@@ -162,6 +167,7 @@ export function collectMountedPetAppElements(
 		hidePetAction,
 		closeWindowAction,
 		resizeOverlay,
+		resizeSlider,
 		resizeScaleLabel,
 		saveResizeAction,
 		cancelResizeAction,

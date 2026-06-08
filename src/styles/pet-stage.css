@@ -15,11 +15,11 @@
 }
 
 .pet-stage {
-  width: var(--pet-subject-frame-width, var(--pet-stage-width));
-  height: var(--pet-subject-frame-height, var(--pet-stage-height));
+  width: var(--pet-resize-canvas-frame-width, var(--pet-subject-frame-width, var(--pet-stage-width)));
+  height: var(--pet-resize-canvas-frame-height, var(--pet-subject-frame-height, var(--pet-stage-height)));
   position: relative;
   display: grid;
-  place-items: center;
+  place-items: end center;
   background: transparent;
   perspective: 1200px;
 }
@@ -30,8 +30,8 @@
 
 .pet-central-stage {
   position: relative;
-  width: 100%;
-  height: 100%;
+  width: var(--pet-subject-frame-width, var(--pet-stage-width));
+  height: var(--pet-subject-frame-height, var(--pet-stage-height));
   display: grid;
   place-items: center;
 }
@@ -338,12 +338,12 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  min-width: 52px;
-  min-height: 28px;
-  padding: 4px 9px;
-  border-radius: 8px;
+  min-width: 44px;
+  min-height: 24px;
+  padding: 3px 7px;
+  border-radius: 7px;
   color: var(--pet-context-menu-text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0;
@@ -464,11 +464,11 @@
 .pet-resize-overlay {
   position: absolute;
   inset: 0;
-  width: var(--pet-subject-frame-width, var(--pet-stage-width));
-  height: var(--pet-subject-frame-height, var(--pet-stage-height));
+  width: var(--pet-resize-canvas-frame-width, var(--pet-subject-frame-width, var(--pet-stage-width)));
+  height: var(--pet-resize-canvas-frame-height, var(--pet-subject-frame-height, var(--pet-stage-height)));
   margin: auto;
   display: grid;
-  place-items: center;
+  place-items: end center;
   overflow: visible;
   pointer-events: none;
 }
@@ -477,20 +477,51 @@
   display: none;
 }
 
-.pet-resize-actions {
+.pet-resize-controls {
   position: absolute;
-  left: calc((var(--pet-visual-left-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-left-ratio, 0.5))) + var(--pet-visual-right-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-right-ratio, 0.5)))) / 2);
-  top: calc(var(--pet-visual-bottom-px, calc(var(--pet-subject-frame-height, var(--pet-stage-height)) * var(--pet-visual-bottom-ratio, 1))) + var(--pet-resize-frame-padding) + 18px);
+  left: calc(var(--pet-resize-preview-offset-x, 0px) + (var(--pet-visual-left-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-left-ratio, 0.5))) + var(--pet-visual-right-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-right-ratio, 0.5)))) / 2);
+  top: calc(var(--pet-resize-preview-anchor-offset-y, 0px) + var(--pet-visual-bottom-px, calc(var(--pet-subject-frame-height, var(--pet-stage-height)) * var(--pet-visual-bottom-ratio, 1))) + var(--pet-resize-frame-padding) + 18px);
   bottom: auto;
   transform: translateX(-50%);
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.pet-resize-slider {
+  width: min(190px, 100%);
+  align-self: center;
+  min-width: 0;
+  height: 18px;
+  margin: 0;
+  accent-color: #0071e3;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pet-resize-slider[hidden] {
+  display: none;
+}
+
+.pet-resize-actions {
+  position: static;
+  left: auto;
+  top: auto;
+  bottom: auto;
+  transform: none;
+  display: flex;
   align-items: center;
   width: max-content;
-  max-width: none;
+  max-width: 100%;
+  align-self: center;
   gap: 2px;
-  padding: 4px;
+  padding: 3px;
   border: 1px solid var(--pet-context-menu-border);
-  border-radius: 12px;
+  border-radius: 10px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.62)),
     var(--pet-context-menu-fill);
@@ -502,10 +533,10 @@
 
 .pet-visual-frame {
   position: absolute;
-  left: calc(var(--pet-visual-left-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-left-ratio, 0))) - var(--pet-resize-frame-padding));
-  top: calc(var(--pet-visual-top-px, calc(var(--pet-subject-frame-height, var(--pet-stage-height)) * var(--pet-visual-top-ratio, 0))) - var(--pet-resize-frame-padding));
-  right: calc((var(--pet-subject-frame-width, var(--pet-stage-width)) - var(--pet-visual-right-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-right-ratio, 1)))) - var(--pet-resize-frame-padding));
-  bottom: calc((var(--pet-subject-frame-height, var(--pet-stage-height)) - var(--pet-visual-bottom-px, calc(var(--pet-subject-frame-height, var(--pet-stage-height)) * var(--pet-visual-bottom-ratio, 1)))) - var(--pet-resize-frame-padding));
+  left: calc(var(--pet-resize-preview-offset-x, 0px) + var(--pet-visual-left-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-left-ratio, 0))) - var(--pet-resize-frame-padding));
+  top: calc(var(--pet-resize-preview-anchor-offset-y, 0px) + var(--pet-visual-top-px, calc(var(--pet-subject-frame-height, var(--pet-stage-height)) * var(--pet-visual-top-ratio, 0))) - var(--pet-resize-frame-padding));
+  right: calc((var(--pet-resize-canvas-frame-width, var(--pet-subject-frame-width, var(--pet-stage-width))) - (var(--pet-resize-preview-offset-x, 0px) + var(--pet-visual-right-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-right-ratio, 1))))) - var(--pet-resize-frame-padding));
+  bottom: calc((var(--pet-resize-canvas-frame-height, var(--pet-subject-frame-height, var(--pet-stage-height))) - (var(--pet-resize-preview-anchor-offset-y, 0px) + var(--pet-visual-bottom-px, calc(var(--pet-subject-frame-height, var(--pet-stage-height)) * var(--pet-visual-bottom-ratio, 1))))) - var(--pet-resize-frame-padding));
   box-sizing: border-box;
   border: 1px solid var(--pet-resize-frame-stroke);
   border-radius: 10px;
@@ -526,14 +557,14 @@
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  min-height: 28px;
+  min-height: 24px;
   transform: none;
-  gap: 8px;
-  padding: 4px 6px 4px 9px;
+  gap: 6px;
+  padding: 3px 5px 3px 7px;
   border: 0;
   background: transparent;
   color: var(--pet-context-menu-text);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0;
@@ -549,7 +580,7 @@
 
 .pet-resize-scale-label__value {
   display: inline-block;
-  min-width: 3ch;
+  min-width: 2.75ch;
   padding: 0;
   outline: 0;
   text-align: right;
@@ -560,7 +591,7 @@
 }
 
 .pet-resize-scale-label[data-editing] .pet-resize-scale-label__value {
-  min-width: 4.25ch;
+  min-width: 4ch;
   user-select: text;
   -webkit-user-select: text;
 }
@@ -767,4 +798,3 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 .pet-stage[data-pet-effect-presets~="alert-pop"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-alert {
 	animation: pet-action-review-alert-once 780ms cubic-bezier(0.16, 1, 0.3, 1) 1 both;
 }
-

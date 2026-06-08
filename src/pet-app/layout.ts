@@ -85,8 +85,29 @@ export function resolveMaxPetScaleForScreenHeight(screenHeight: number): number 
 		return MAX_PET_SCALE;
 	}
 
-	const maxScaleFromScreen = screenHeight / 2 / PET_STAGE_BASE_HEIGHT_PX;
-	return Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScaleFromScreen));
+	let minimumScale = MIN_PET_SCALE;
+	let maximumScale = MAX_PET_SCALE;
+
+	if (resolvePetWindowLayout(minimumScale, true).height > screenHeight) {
+		return MIN_PET_SCALE;
+	}
+
+	if (resolvePetWindowLayout(maximumScale, true).height <= screenHeight) {
+		return MAX_PET_SCALE;
+	}
+
+	for (let iteration = 0; iteration < 24; iteration += 1) {
+		const candidateScale = (minimumScale + maximumScale) / 2;
+
+		if (resolvePetWindowLayout(candidateScale, true).height <= screenHeight) {
+			minimumScale = candidateScale;
+			continue;
+		}
+
+		maximumScale = candidateScale;
+	}
+
+	return clampPetScale(minimumScale);
 }
 
 export function areLogicalSizesEqual(

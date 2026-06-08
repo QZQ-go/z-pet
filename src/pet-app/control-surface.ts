@@ -43,23 +43,8 @@ function isMacOSRuntime(): boolean {
   return /mac/i.test(userAgent) || /mac/i.test(platform);
 }
 
-function isWindowsTauriRuntime(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-    return false;
-  }
-
-  const tauriRuntimePresent = '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
-  if (!tauriRuntimePresent) {
-    return false;
-  }
-
-  const userAgent = navigator.userAgent || '';
-  const platform = navigator.platform || '';
-  return /win/i.test(userAgent) || /win/i.test(platform);
-}
-
 function shouldUseManualResize(): boolean {
-  return isMacOSRuntime() || isWindowsTauriRuntime();
+  return isMacOSRuntime();
 }
 
 interface PetControlSurfaceElements {
@@ -72,6 +57,7 @@ interface PetControlSurfaceElements {
   hidePetAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
+  resizeSlider?: HTMLInputElement;
   resizeScaleLabel?: HTMLElement;
   saveResizeAction: HTMLElement;
   cancelResizeAction: HTMLElement;
@@ -95,10 +81,18 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   maxPetScale?: number;
   preferencesService: PetPreferencesService;
   windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'hideWindow' | 'closeWindow'>;
-  applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
+  applyPetScale: (
+    scale: number,
+    options?: {
+      resizeLayoutActive?: boolean;
+      resizeCanvasScale?: number;
+      resizePreviewAnchorScale?: number;
+    },
+  ) => void;
   syncWindowLayout?: (layout: {
     petScale: number;
     previousPetScale: number;
+    resizeCanvasScale?: number;
     isEditing: boolean;
     wasEditing: boolean;
     activeResizeCorner: ResizeCorner | null;
@@ -106,7 +100,6 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   openChatWindow?: () => void | Promise<void>;
   openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
-  openResizeEditor?: () => void | Promise<void>;
   closeSettingsWindow?: () => void | Promise<void>;
   isSettingsWindowOpen?: () => boolean | Promise<boolean>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
@@ -138,18 +131,7 @@ function formatDurationLabel(durationMs: number): string {
 }
 
 function formatResizeScaleLabel(scale: number, maxScale: number): string {
-  const effectiveMaxScale = Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale));
-  const labelRange = effectiveMaxScale - MIN_PET_SCALE;
-
-  if (labelRange <= 0) {
-    return '100%';
-  }
-
-  const normalizedScale = (scale - MIN_PET_SCALE) / labelRange;
-  const clampedPercentage = Math.max(0, Math.min(1, normalizedScale));
-  const displayPercentage = 5 + (clampedPercentage * 95);
-
-  return `${Math.round(displayPercentage)}%`;
+  return `${resolvePercentageFromResizeScale(scale, maxScale)}%`;
 }
 
 function parseResizeScalePercentage(value: string): number | null {
@@ -165,15 +147,17 @@ function parseResizeScalePercentage(value: string): number | null {
 
 function resolveScaleFromResizePercentage(percentage: number, maxScale: number): number {
   const effectiveMaxScale = Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale));
-  const labelRange = effectiveMaxScale - MIN_PET_SCALE;
+  const clampedPercentage = Math.max(
+    MIN_PET_SCALE * 100,
+    Math.min(effectiveMaxScale * 100, percentage),
+  );
 
-  if (labelRange <= 0) {
-    return MIN_PET_SCALE;
-  }
+  return clampPetScale(clampedPercentage / 100, { max: effectiveMaxScale });
+}
 
-  const clampedPercentage = Math.max(5, Math.min(100, percentage));
-  const normalizedScale = (clampedPercentage - 5) / 95;
-  return clampPetScale(MIN_PET_SCALE + (normalizedScale * labelRange), { max: effectiveMaxScale });
+function resolvePercentageFromResizeScale(scale: number, maxScale: number): number {
+  const effectiveMaxScale = Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale));
+  return Math.round(clampPetScale(scale, { max: effectiveMaxScale }) * 100);
 }
 
 function clampContextMenuAxis(position: number, size: number, viewportSize: number): number {
@@ -227,6 +211,7 @@ export function createPetControlSurface({
   hidePetAction,
   closeWindowAction,
   resizeOverlay,
+  resizeSlider,
   resizeScaleLabel,
   saveResizeAction,
   cancelResizeAction,
@@ -252,7 +237,6 @@ export function createPetControlSurface({
   openChatWindow,
   openLabWindow,
   openSettingsWindow,
-  openResizeEditor,
   closeSettingsWindow,
   isSettingsWindowOpen,
   dispatchRuntimeCommand,
@@ -280,8 +264,16 @@ export function createPetControlSurface({
 		startScale: number;
   } | null = null;
   let isResizeScaleInputEditing = false;
+  let resizePreviewAnchorScale = savedPetScale;
   let resizeScaleLabelValue: HTMLElement | null = null;
   let isSettingsWindowOpenCached = false;
+	let isAttached = false;
+	const initialPreferenceSnapshotScale = clampPetScale(
+		preferencesService.getSnapshot().petScale,
+		{ max: maxPetScale },
+	);
+	let shouldIgnorePreAttachPreferenceScale =
+		Math.abs(initialPreferenceSnapshotScale - savedPetScale) > 0.0001;
 	const effectiveMaxPetScale = typeof maxPetScale === 'number'
 		? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxPetScale))
 		: MAX_PET_SCALE;
@@ -290,7 +282,20 @@ export function createPetControlSurface({
 		resolveAppearancePreviewSources,
 	});
 	preferencesService.subscribe((snapshot) => {
-		savedPetScale = clampPetScale(snapshot.petScale, { max: maxPetScale });
+		const nextSavedPetScale = clampPetScale(snapshot.petScale, { max: maxPetScale });
+
+		if (
+			!isAttached
+			&& shouldIgnorePreAttachPreferenceScale
+			&& Math.abs(nextSavedPetScale - initialPreferenceSnapshotScale) <= 0.0001
+		) {
+			shouldIgnorePreAttachPreferenceScale = false;
+			syncSettingsUi();
+			return;
+		}
+
+		shouldIgnorePreAttachPreferenceScale = false;
+		savedPetScale = nextSavedPetScale;
 		if (!isResizeEditing) {
 			draftPetScale = savedPetScale;
 		}
@@ -355,6 +360,19 @@ export function createPetControlSurface({
     }
 
     resizeScaleLabelValue.textContent = formatResizeScaleLabel(nextScale, effectiveMaxPetScale);
+  }
+
+  function syncResizeSlider(nextScale: number): void {
+    if (!resizeSlider) {
+      return;
+    }
+
+    resizeSlider.hidden = !areResizeControlsVisible();
+    resizeSlider.min = String(Math.round(MIN_PET_SCALE * 100));
+    resizeSlider.max = String(Math.round(effectiveMaxPetScale * 100));
+    resizeSlider.value = String(
+      resolvePercentageFromResizeScale(nextScale, effectiveMaxPetScale),
+    );
   }
 
 	function syncSettingsUi(): void {
@@ -445,7 +463,17 @@ export function createPetControlSurface({
     const resizeChromeVisible = isResizeChromeVisible();
     const resizeControlsVisible = areResizeControlsVisible();
 
-    applyPetScale(nextScale, { resizeLayoutActive: isResizeLayoutActive() });
+    const resizeLayoutActive = isResizeLayoutActive();
+    const resizeCanvasScale = resizeLayoutActive || previousState.isResizeEditing
+      ? effectiveMaxPetScale
+      : undefined;
+    applyPetScale(nextScale, {
+      resizeLayoutActive,
+      resizeCanvasScale,
+      resizePreviewAnchorScale: resizeLayoutActive
+        ? resizePreviewAnchorScale
+        : undefined,
+    });
 
     contextMenu.hidden = !isContextMenuOpen;
     contextMenu.style.left = `${contextMenuPosition.x}px`;
@@ -457,8 +485,9 @@ export function createPetControlSurface({
       delete resizeOverlay.dataset.resizeExitClosing;
     }
     syncResizeScaleLabel(nextScale);
+    syncResizeSlider(nextScale);
     resizeHandles.forEach((handle) => {
-      handle.hidden = !resizeChromeVisible;
+      handle.hidden = true;
     });
     saveResizeAction.hidden = !resizeControlsVisible;
     cancelResizeAction.hidden = !resizeControlsVisible;
@@ -473,6 +502,7 @@ export function createPetControlSurface({
 	      await syncWindowLayout?.({
 	        petScale: nextScale,
 	        previousPetScale: previousState.activeScale,
+          resizeCanvasScale,
 	        isEditing: isResizeEditing,
 	        wasEditing: previousState.isResizeEditing,
 	        activeResizeCorner: windowSyncResizeCorner,
@@ -601,22 +631,27 @@ export function createPetControlSurface({
     lastResizeCorner = null;
     pendingResizeExitCorner = null;
     draftPetScale = savedPetScale;
+    resizePreviewAnchorScale = effectiveMaxPetScale;
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
     syncUi(previousState);
   }
 
 	function handleResizeAction(): void {
-		if (openResizeEditor && isWindowsTauriRuntime()) {
-			clearDocumentSelection();
-			closeContextMenu({ refreshRestCycle: false });
-			isSettingsOpen = false;
-			void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
-			void openResizeEditor();
-			return;
-		}
-
 		enterResizeEditing();
 	}
+
+  function handleResizeSliderInput(): void {
+    if (!isResizeEditing || !resizeSlider) {
+      return;
+    }
+
+    const previousState = captureUiState();
+    draftPetScale = resolveScaleFromResizePercentage(
+      Number(resizeSlider.value),
+      effectiveMaxPetScale,
+    );
+    void syncUi(previousState, { syncWindow: false });
+  }
 
   function startResizeScaleInputEditing(event: MouseEvent): void {
     if (!isResizeEditing) {
@@ -655,7 +690,7 @@ export function createPetControlSurface({
         const previousState = captureUiState();
         draftPetScale = resolveScaleFromResizePercentage(percentage, effectiveMaxPetScale);
         setResizeScaleInputEditing(false);
-        syncUi(previousState);
+        syncUi(previousState, { syncWindow: false });
         return;
       }
     }
@@ -981,6 +1016,7 @@ export function createPetControlSurface({
 
   return {
     attach(): void {
+			isAttached = true;
       card.addEventListener('mousedown', handleCardMouseDown);
       card.addEventListener('contextmenu', handleCardContextMenu);
       contextMenu.addEventListener('mouseenter', handleContextMenuMouseEnter);
@@ -995,6 +1031,7 @@ export function createPetControlSurface({
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
       cancelResizeAction.addEventListener('click', cancelResizeEditing);
+      resizeSlider?.addEventListener('input', handleResizeSliderInput);
       resizeScaleLabel?.addEventListener('dblclick', startResizeScaleInputEditing);
       ensureResizeScaleEditor();
       resizeScaleLabelValue?.addEventListener('keydown', handleResizeScaleInputKeyDown);
@@ -1086,15 +1123,22 @@ interface CreateMountedPetControlSurfaceOptions {
 	maxPetScale: number;
 	preferencesService: PetPreferencesService;
 	windowController: PetWindowController;
-	applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
+	applyPetScale: (
+		scale: number,
+		options?: {
+			resizeLayoutActive?: boolean;
+			resizeCanvasScale?: number;
+			resizePreviewAnchorScale?: number;
+		},
+	) => void;
 	syncWindowLayout: (layout: {
 		petScale: number;
 		previousPetScale: number;
+		resizeCanvasScale?: number;
 		isEditing: boolean;
 		wasEditing: boolean;
 		activeResizeCorner: ResizeCorner | null;
 	}) => void;
-	openResizeEditor?: () => void | Promise<void>;
 	dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
 
@@ -1107,7 +1151,6 @@ export function createMountedPetControlSurface({
 	windowController,
 	applyPetScale,
 	syncWindowLayout,
-	openResizeEditor,
 	dispatchRuntimeCommand,
 }: CreateMountedPetControlSurfaceOptions): PetControlSurface {
 	return createPetControlSurface({
@@ -1120,6 +1163,7 @@ export function createMountedPetControlSurface({
 		hidePetAction: elements.hidePetAction,
 		closeWindowAction: elements.closeWindowAction,
 		resizeOverlay: elements.resizeOverlay,
+		resizeSlider: elements.resizeSlider,
 		resizeScaleLabel: elements.resizeScaleLabel,
 		saveResizeAction: elements.saveResizeAction,
 		cancelResizeAction: elements.cancelResizeAction,
@@ -1144,7 +1188,6 @@ export function createMountedPetControlSurface({
 		windowController,
 		applyPetScale,
 		syncWindowLayout,
-		openResizeEditor,
 		openChatWindow() {
 			return openPetChatWindow();
 		},

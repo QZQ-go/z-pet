@@ -3,6 +3,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountPetApp, resolvePetLayoutContract } from "../pet-app";
 import {
+	DEFAULT_PET_REST_CONFIG,
+} from "../runtime/pet-runtime-contract";
+import { savePetPreferences } from "../state/pet-preferences";
+import {
 	createHitTesterSpy,
 	createStorageStub,
 	createTestAppearance,
@@ -89,6 +93,7 @@ describe("pet-app control surface", () => {
 		const scaleLabel = root.querySelector<HTMLElement>(
 			"[data-resize-scale-label]",
 		);
+		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
 		const saveButton = root.querySelector<HTMLElement>(
 			'[data-action="save-resize"]',
 		);
@@ -104,14 +109,50 @@ describe("pet-app control surface", () => {
 			"bottom-right",
 		]);
 		expect(menu?.hidden).toBe(true);
-		expect(resizeHandles.every((handle) => !handle.hidden)).toBe(true);
+		expect(resizeHandles.every((handle) => handle.hidden)).toBe(true);
+		expect(slider?.hidden).toBe(false);
+		expect(slider?.value).toBe("100");
 		expect(scaleLabel?.hidden).toBe(false);
-		expect(scaleLabel?.textContent).toBe("53%");
+		expect(scaleLabel?.textContent).toBe("100%");
 		expect(saveButton?.hidden).toBe(false);
 		expect(cancelButton?.hidden).toBe(false);
 		expect(getLastItem(windowController.minWindowSizeCalls)).toEqual(
-			resolvePetLayoutContract(0.5, true).windowSize,
+			resolvePetLayoutContract(2, true).windowSize,
 		);
+	});
+
+	it("opens resize mode from the persisted 50 percent scale instead of jumping to 100 percent", async () => {
+		const storage = createStorageStub();
+		const root = document.createElement("div");
+
+		savePetPreferences(storage, {
+			petScale: 0.5,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			dividerPercent: 50,
+		});
+
+		Object.defineProperty(window.screen, "availHeight", {
+			configurable: true,
+			value: 1320,
+		});
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			windowController: createWindowControllerSpy(),
+		});
+
+		enterResizeMode(root);
+
+		const scaleLabel = root.querySelector<HTMLElement>(
+			"[data-resize-scale-label]",
+		);
+		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
+
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(0.5);
+		expect(slider?.value).toBe("50");
+		expect(scaleLabel?.textContent).toBe("50%");
 	});
 
 	it("opens the control console overview from the custom menu settings action", async () => {

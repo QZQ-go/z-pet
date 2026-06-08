@@ -260,9 +260,12 @@ describe('pet-stage', () => {
     expect(markup).toContain('data-resize-scale-label');
     expect(markup).toContain('title="双击输入目标大小"');
     expect(markup).toContain('data-resize-scale-label-value role="textbox" aria-label="目标大小百分比" contenteditable="false">125%</span>');
+    expect(markup).toContain('class="pet-resize-controls"');
+    expect(markup).toContain('class="pet-resize-slider" type="range" min="5" max="100" step="1" value="125"');
+    expect(markup).toContain('data-resize-slider');
     expect(markup).toContain('pet-resize-actions');
     expect(markup).toContain('pet-visual-frame');
-    expect(markup).toContain('class="pet-resize-actions">\n            <div class="pet-resize-scale-label" data-resize-scale-label title="双击输入目标大小">');
+    expect(markup).toContain('class="pet-resize-actions">\n              <div class="pet-resize-scale-label" data-resize-scale-label title="双击输入目标大小">');
     expect(markup).toContain('保存');
     expect(markup).toContain('取消');
     expect(markup).toContain('data-resize-corner="top-left"');

@@ -2,7 +2,6 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountPetApp, resolvePetLayoutContract } from "../pet-app";
-import { PET_RESIZE_EDITOR_READY_EVENT } from "../resize-editor/events";
 import {
 	DEFAULT_PET_REST_CONFIG,
 	PET_IDLE_REST_DELAY_JITTER_MS,
@@ -19,75 +18,11 @@ import {
 	getResizeHandle,
 } from "./test-helpers";
 
-const {
-	openPetResizeEditorWindowMock,
-	resolveResizeEditorOverlayMetricsMock,
-	closePetResizeEditorWindowMock,
-	emitPetResizeEditorInitPayloadMock,
-	listenMock,
-	emitMock,
-	listenersByEvent,
-} = vi.hoisted(() => ({
-	openPetResizeEditorWindowMock: vi.fn(async () => ({
-		originPhysicalPx: { x: 0, y: 0 },
-		sizePhysicalPx: { width: 1920, height: 1080 },
-		sizeLogicalPx: { width: 1920, height: 1080 },
-		scaleFactor: 1,
-		boundsKind: "work-area",
-	})),
-	resolveResizeEditorOverlayMetricsMock: vi.fn(async () => ({
-		originPhysicalPx: { x: 0, y: 0 },
-		sizePhysicalPx: { width: 1920, height: 1080 },
-		sizeLogicalPx: { width: 1920, height: 1080 },
-		scaleFactor: 1,
-		boundsKind: "work-area",
-	})),
-	closePetResizeEditorWindowMock: vi.fn(async () => undefined),
-	emitPetResizeEditorInitPayloadMock: vi.fn(async (_payload: unknown) => true),
-	listenersByEvent: new Map<string, Array<(event: { payload: unknown }) => void>>(),
-	listenMock: vi.fn(async (eventName: string, handler: (event: { payload: unknown }) => void) => {
-		const listeners = listenersByEvent.get(eventName) ?? [];
-		listeners.push(handler);
-		listenersByEvent.set(eventName, listeners);
-
-		return () => {
-			listenersByEvent.set(
-				eventName,
-				(listenersByEvent.get(eventName) ?? []).filter((item) => item !== handler),
-			);
-		};
-	}),
-	emitMock: vi.fn(async () => undefined),
-}));
-
-vi.mock("@tauri-apps/api/event", () => ({
-	listen: listenMock,
-	emit: emitMock,
-}));
-
-vi.mock("../shell/pet-resize-editor-window", () => ({
-	openPetResizeEditorWindow: openPetResizeEditorWindowMock,
-	resolveResizeEditorOverlayMetrics: resolveResizeEditorOverlayMetricsMock,
-	closePetResizeEditorWindow: closePetResizeEditorWindowMock,
-	emitPetResizeEditorInitPayload: emitPetResizeEditorInitPayloadMock,
-}));
-
-function dispatchTauriEvent(eventName: string, payload: unknown): void {
-	for (const listener of listenersByEvent.get(eventName) ?? []) {
-		listener({ payload });
-	}
-}
-
 describe("pet-app window layout", () => {
+	const defaultResizeCanvasScale = 2;
+
 	beforeEach(() => {
 		vi.useFakeTimers();
-		openPetResizeEditorWindowMock.mockClear();
-		resolveResizeEditorOverlayMetricsMock.mockClear();
-		closePetResizeEditorWindowMock.mockClear();
-		emitPetResizeEditorInitPayloadMock.mockClear();
-		listenMock.mockClear();
-		listenersByEvent.clear();
-		emitMock.mockClear();
 		Object.defineProperty(window.screen, "availHeight", {
 			configurable: true,
 			value: 1600,
@@ -282,7 +217,7 @@ describe("pet-app window layout", () => {
 		});
 	});
 
-	it("opens the Windows overlay editor without entering main-window resize editing", async () => {
+	it("uses the main-window slider resize editor on Windows", async () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
 			value: {},
@@ -304,31 +239,40 @@ describe("pet-app window layout", () => {
 
 		enterResizeMode(root);
 
-		await vi.waitFor(() => {
-			expect(openPetResizeEditorWindowMock).toHaveBeenCalledOnce();
-		});
-		expect(resolveResizeEditorOverlayMetricsMock).toHaveBeenCalledWith(
-			expect.anything(),
-			"work-area",
-			resolvePetLayoutContract(1600 / 2 / 440, true).windowSize,
-		);
-		expect(openPetResizeEditorWindowMock).toHaveBeenCalledWith(
-			expect.objectContaining({
-				editorSizeLogicalPx: resolvePetLayoutContract(
-					1600 / 2 / 440,
-					true,
-				).windowSize,
-			}),
-		);
 		expect(root.querySelector<HTMLElement>(".pet-resize-overlay")?.hidden).toBe(
-			true,
+			false,
 		);
+		expect(root.querySelector<HTMLInputElement>("[data-resize-slider]")?.hidden).toBe(
+			false,
+		);
+		expect(root.querySelectorAll(".pet-resize-handle")).toHaveLength(4);
+		expect(
+			Array.from(root.querySelectorAll<HTMLElement>(".pet-resize-handle")).every(
+				(handle) => handle.hidden,
+			),
+		).toBe(true);
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
 		expect(windowController.startResizingCalls).toEqual([]);
 
+		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
+		if (!slider) {
+			throw new Error("Expected resize slider");
+		}
+
+		slider.value = slider.max;
+		slider.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBeCloseTo(
+			defaultResizeCanvasScale,
+			3,
+		);
+
 		await windowController.triggerMove({ x: 320, y: 240 });
 
-		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBeCloseTo(
+			defaultResizeCanvasScale,
+			3,
+		);
 		expect(loadPetPreferences(storage).petScale).toBe(1);
 		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({
 			x: 320,
@@ -336,69 +280,14 @@ describe("pet-app window layout", () => {
 		});
 	});
 
-	it("sends the resize editor init payload after boot readiness before hiding the main window", async () => {
-		Object.defineProperty(window, "__TAURI_INTERNALS__", {
-			configurable: true,
-			value: {},
-		});
-		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
-		vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
-			"Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-		);
-
-		const root = document.createElement("div");
-		const windowController = createWindowControllerSpy();
-
-		await mountPetApp(root, {
-			appearance: createTestAppearance(),
-			storage: createStorageStub(),
-			windowController,
-		});
-
-		enterResizeMode(root);
-		await vi.waitFor(() => {
-			expect(openPetResizeEditorWindowMock).toHaveBeenCalledOnce();
-		});
-		expect(emitPetResizeEditorInitPayloadMock).not.toHaveBeenCalled();
-		expect(windowController.hideWindowCalls).toBe(0);
-
-		dispatchTauriEvent(PET_RESIZE_EDITOR_READY_EVENT, {
-			phase: "boot",
-		});
-		await flushMicrotasks();
-
-		expect(emitPetResizeEditorInitPayloadMock).toHaveBeenCalledOnce();
-		const initPayload = emitPetResizeEditorInitPayloadMock.mock.calls[0]?.[0] as
-			| {
-				handoffId: string;
-			}
-			| undefined;
-		expect(initPayload).toEqual(
-			expect.objectContaining({
-				handoffId: expect.any(String),
-				petScale: 1,
-				visualSnapshot: expect.objectContaining({
-					mode: "idle",
-				}),
-			}),
-		);
-		expect(windowController.hideWindowCalls).toBe(0);
-		expect(initPayload).toBeDefined();
-
-		dispatchTauriEvent(PET_RESIZE_EDITOR_READY_EVENT, {
-			phase: "preview",
-			handoffId: initPayload?.handoffId,
-		});
-		await flushMicrotasks();
-
-		expect(windowController.hideWindowCalls).toBe(1);
-	});
-
 	it("expands the transparent window for resize controls without starting a resize feedback loop", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		const restingWindowSize = resolvePetLayoutContract(1, false).windowSize;
-		const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+		const editingWindowSize = resolvePetLayoutContract(
+			defaultResizeCanvasScale,
+			true,
+		).windowSize;
 
 		await mountPetApp(root, {
 			appearance: createTestAppearance(),
@@ -447,7 +336,10 @@ describe("pet-app window layout", () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		const restingWindowSize = resolvePetLayoutContract(1, false).windowSize;
-		const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+		const editingWindowSize = resolvePetLayoutContract(
+			defaultResizeCanvasScale,
+			true,
+		).windowSize;
 
 		await mountPetApp(root, {
 			appearance: createTestAppearance(),
@@ -467,8 +359,8 @@ describe("pet-app window layout", () => {
 				editingWindowSize,
 			);
 			expect(windowController.syncWindowSizePointCalls).toContainEqual({
-				current: { x: 72, y: 72 },
-				next: { x: 72, y: 72 },
+				current: { x: 232, y: 512 },
+				next: { x: 392, y: 952 },
 			});
 		});
 
@@ -479,7 +371,10 @@ describe("pet-app window layout", () => {
 	it("uses center-stable correction after native resize events when no resize corner is active", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+		const editingWindowSize = resolvePetLayoutContract(
+			defaultResizeCanvasScale,
+			true,
+		).windowSize;
 		const nativeResizeSize = {
 			width: editingWindowSize.width + 24,
 			height: editingWindowSize.height + 12,
@@ -494,8 +389,8 @@ describe("pet-app window layout", () => {
 		enterResizeMode(root);
 		await vi.waitFor(() => {
 			expect(windowController.syncWindowSizePointCalls).toContainEqual({
-				current: { x: 72, y: 72 },
-				next: { x: 72, y: 72 },
+				current: { x: 232, y: 512 },
+				next: { x: 392, y: 952 },
 			});
 		});
 
@@ -523,7 +418,10 @@ describe("pet-app window layout", () => {
 	it("keeps the existing pet scale when the edit-mode layout resize event is reported back", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+		const editingWindowSize = resolvePetLayoutContract(
+			defaultResizeCanvasScale,
+			true,
+		).windowSize;
 
 		await mountPetApp(root, {
 			appearance: createTestAppearance(),
@@ -550,7 +448,10 @@ describe("pet-app window layout", () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		const restingWindowSize = resolvePetLayoutContract(1, false).windowSize;
-		const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+		const editingWindowSize = resolvePetLayoutContract(
+			defaultResizeCanvasScale,
+			true,
+		).windowSize;
 
 		await mountPetApp(root, {
 			appearance: createTestAppearance(),
@@ -662,7 +563,7 @@ describe("pet-app window layout", () => {
 		expect(scaleLabel?.textContent).toBeTruthy();
 	});
 
-	it("does not expand the main window or arm resize handles on the Windows overlay path", async () => {
+	it("expands the main window for Windows slider resize without arming handles", async () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
 			value: {},
@@ -674,7 +575,8 @@ describe("pet-app window layout", () => {
 
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
+		const editingLayout = resolvePetLayoutContract(defaultResizeCanvasScale, true)
+			.windowSize;
 
 		Object.defineProperty(window.screen, "availHeight", {
 			configurable: true,
@@ -690,53 +592,33 @@ describe("pet-app window layout", () => {
 		enterResizeMode(root);
 
 		await vi.waitFor(() => {
-			expect(openPetResizeEditorWindowMock).toHaveBeenCalledOnce();
+			expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
+				editingLayout,
+			);
 		});
 		expect(root.querySelector<HTMLElement>(".pet-resize-overlay")?.hidden).toBe(
-			true,
-		);
-		expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
-			runtimeLayout,
+			false,
 		);
 		expect(root.querySelector<HTMLElement>("[data-resize-scale-label]")?.hidden).toBe(
-			true,
+			false,
 		);
+		expect(root.querySelector<HTMLInputElement>("[data-resize-slider]")?.hidden).toBe(
+			false,
+		);
+		expect(
+			Array.from(root.querySelectorAll<HTMLElement>(".pet-resize-handle")).every(
+				(handle) => handle.hidden,
+			),
+		).toBe(true);
 		expect(windowController.startResizingCalls).toEqual([]);
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
-	});
-
-	it("closes the Windows overlay if preview readiness times out", async () => {
-		Object.defineProperty(window, "__TAURI_INTERNALS__", {
-			configurable: true,
-			value: {},
-		});
-		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
-		vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
-			"Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-		);
-
-		const root = document.createElement("div");
-		const windowController = createWindowControllerSpy();
-
-		await mountPetApp(root, {
-			appearance: createTestAppearance(),
-			storage: createStorageStub(),
-			windowController,
-		});
-
-		enterResizeMode(root);
-		await flushMicrotasks();
-		await vi.advanceTimersByTimeAsync(1500);
-		await flushMicrotasks();
-
-		expect(closePetResizeEditorWindowMock).toHaveBeenCalledOnce();
-		expect(windowController.hideWindowCalls).toBe(0);
 	});
 
 	it("keeps the opposite corner fixed when correcting a native resize while a left-bottom drag is active", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+		const editingWindowSize = resolvePetLayoutContract(defaultResizeCanvasScale, true)
+			.windowSize;
 		const nativeResizeSize = {
 			width: editingWindowSize.width + 24,
 			height: editingWindowSize.height + 12,
@@ -776,7 +658,10 @@ describe("pet-app window layout", () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		const restingWindowSize = resolvePetLayoutContract(1, false).windowSize;
-		const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+		const editingWindowSize = resolvePetLayoutContract(
+			defaultResizeCanvasScale,
+			true,
+		).windowSize;
 
 		await mountPetApp(root, {
 			appearance: createTestAppearance(),
@@ -813,7 +698,7 @@ describe("pet-app window layout", () => {
 		);
 	});
 
-	it("caps native resize growth so the pet stage never exceeds half the screen height", async () => {
+	it("caps native resize growth so the edit layout stays within the current screen height", async () => {
 		Object.defineProperty(window.screen, "availHeight", {
 			configurable: true,
 			value: 1200,
@@ -843,8 +728,8 @@ describe("pet-app window layout", () => {
 		await windowController.triggerResize({ width: 1000, height: 1300 });
 
 		const scale = Number(root.style.getPropertyValue("--pet-scale"));
-		expect(scale).toBeCloseTo(1200 / 2 / 440, 3);
-		expect(440 * scale).toBeLessThanOrEqual(600);
+		expect(scale).toBeCloseTo(defaultResizeCanvasScale, 3);
+		expect(resolvePetLayoutContract(scale, true).windowSize.height).toBeLessThanOrEqual(1200);
 	});
 
 	it("refreshes the idle rest cycle after resize mode closes without flipping the pet", async () => {
@@ -965,7 +850,7 @@ describe("pet-app window layout", () => {
 			externallyUpdatedScale,
 		);
 		expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
-			resolvePetLayoutContract(externallyUpdatedScale, true).windowSize,
+			resolvePetLayoutContract(defaultResizeCanvasScale, true).windowSize,
 		);
 
 		root

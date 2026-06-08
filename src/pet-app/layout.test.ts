@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest';
-import { resolvePetLayoutContract, resolvePetScaleFromWindowSize } from './layout';
+import {
+	resolveMaxPetScaleForScreenHeight,
+	resolvePetLayoutContract,
+	resolvePetScaleFromWindowSize,
+} from './layout';
 
 describe('pet-layout', () => {
 	it('returns the centered default layout contract at scale 1', () => {
@@ -46,5 +50,10 @@ describe('pet-layout', () => {
 				true,
 			),
 		).toBeCloseTo(1.5, 2);
+	});
+
+	it('keeps 100 percent available when the edit layout fits on the current screen', () => {
+		expect(resolvePetLayoutContract(1, true).windowSize.height).toBeLessThanOrEqual(827);
+		expect(resolveMaxPetScaleForScreenHeight(827)).toBeGreaterThanOrEqual(1);
 	});
 });

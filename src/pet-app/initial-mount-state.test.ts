@@ -50,7 +50,7 @@ describe("pet-app initial mount state", () => {
 			storage,
 		});
 
-		expect(initialState.initialPetScale).toBe(0.5);
+		expect(initialState.initialPetScale).toBeCloseTo(0.5739, 3);
 		expect(initialState.savedWindowPosition).toBeUndefined();
 		expect(initialState.initialAsset).toEqual({
 			slot: "idle",
