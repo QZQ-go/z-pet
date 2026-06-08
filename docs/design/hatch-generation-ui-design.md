@@ -134,6 +134,16 @@ Lab / Hatch authoring surface 应先通过 `?view=playground&demo=lab-blueprint`
 http://localhost:1420/?view=playground&demo=lab-blueprint&frame=standalone
 ```
 
+截至 2026-06-08，Lab Blueprint 已修订为 `v2`。这次修订的原因是：第一版虽然完成了 toolbar、canvas、inspector 和 shared primitive 的结构迁移，但人工审阅认为它的 UI 理念和美术观感仍偏普通卡片工作台，没有达到现代开源桌面 authoring 系统应有的密度、chrome 和对象感。因此后续不应继续把旧 Wave 1 蓝图视为可执行审美基线；真实 Lab 继续迁移或重绘时，应以 `data-lab-blueprint-version="v2"` 的静态蓝图为准。
+
+`v2` 蓝图必须体现最新视觉调查的收敛结果：
+
+- Chatbox：紧凑 workspace shell、轻 sidebar、顶部对象路径和 toolbar。
+- Cherry Studio：provider / inspector object header、credential section、紧凑 row density。
+- Open WebUI：split pane / artifact canvas、status strip、阶段与 review 工作区。
+
+`v2` 的视觉方向应比第一版更像“系统工作台”：薄边界、低阴影、surface ladder、编号阶段导航、顶部 topbar、强 canvas、右侧 inspector 和短状态摘要。卡片只保留在安装审阅这类需要边界的对象上；普通输入和状态不得回退为 section card stack。
+
 `frame=standalone` 用于隐藏 playground 外层侧栏，让 `1100x760` 标准窗口直接审阅目标 Lab chrome。普通 playground 入口仍保留用于和其他 demo 并排管理。
 
 建议固定三档桌面窗口审阅尺寸：

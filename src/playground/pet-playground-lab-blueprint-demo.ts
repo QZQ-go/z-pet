@@ -8,11 +8,14 @@ interface LabBlueprintState {
 	id: string;
 	navLabel: string;
 	navMeta: string;
+	navIndex: string;
 	title: string;
 	summary: string;
 	status: string;
 	statusTone: 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 	stage: string;
+	progress: string;
+	reference: string;
 	primaryAction: string;
 	secondaryAction: string;
 	content: string;
@@ -26,9 +29,9 @@ interface LabBlueprintSlot {
 }
 
 const LAB_BLUEPRINT_LAYOUT_SIZES = [
-	{ label: '标准', size: '1100x760', behavior: '侧栏 + 主工作区 + inspector' },
-	{ label: '紧凑', size: '820x620', behavior: '主区优先，辅助区下移' },
-	{ label: '极小', size: '560x420', behavior: '单列 fallback，action row 保持可达' },
+	{ label: '标准', size: '1100x760', behavior: 'split workspace' },
+	{ label: '紧凑', size: '820x620', behavior: 'stacked inspector' },
+	{ label: '极小', size: '560x420', behavior: 'sticky action row' },
 ];
 
 const LAB_BLUEPRINT_SLOTS: LabBlueprintSlot[] = [
@@ -46,8 +49,8 @@ function renderStatusChip(label: string, tone: LabBlueprintState['statusTone'] =
 function renderLayoutSizes(): string {
 	return LAB_BLUEPRINT_LAYOUT_SIZES.map((item) => `
 		<li class="pet-lab-blueprint__size-item" data-lab-blueprint-layout-size="${item.size}">
-			<strong>${item.label}</strong>
-			<code>${item.size}</code>
+			<span>${item.label}</span>
+			<strong>${item.size}</strong>
 			<span>${item.behavior}</span>
 		</li>
 	`).join('');
@@ -72,13 +75,19 @@ function renderPersonaInputContent(): string {
 			<div class="pet-lab-blueprint__canvas" data-lab-blueprint-persona-preview>
 				<div class="pet-lab-blueprint__canvas-toolbar">
 					<div>
-						<p class="pet-lab-blueprint__kicker">Persona Preview</p>
+						<p class="pet-lab-blueprint__kicker">Canvas</p>
 						<h3 id="lab-blueprint-persona-title">人设图</h3>
 					</div>
 					${renderStatusChip('等待生成', 'neutral')}
 				</div>
 				<div class="pet-lab-blueprint__preview-stage">
+					<div class="pet-lab-blueprint__stage-grid" aria-hidden="true"></div>
 					<img src="${petIdleUrl}" alt="小智人设预览" />
+					<div class="pet-lab-blueprint__asset-dock" aria-label="素材参考">
+						<span>idle.webp</span>
+						<span>ref-01.png</span>
+						<span>ref-02.png</span>
+					</div>
 					<div class="pet-lab-blueprint__reference-stack" aria-label="参考图状态">
 						<span>参考图 2 张</span>
 						<span>透明 PNG 输出</span>
@@ -86,6 +95,13 @@ function renderPersonaInputContent(): string {
 				</div>
 			</div>
 			<aside class="pet-lab-blueprint__inspector" data-lab-blueprint-inspector>
+				<div class="pet-lab-blueprint__inspector-header">
+					<div>
+						<p class="pet-lab-blueprint__kicker">Inspector</p>
+						<h3>小智 / persona draft</h3>
+					</div>
+					${renderStatusChip('本机草稿', 'info')}
+				</div>
 				<label class="pet-ui-field">
 					<div class="pet-ui-field__header">
 						<span class="pet-ui-field__title">名字</span>
@@ -108,8 +124,12 @@ function renderPersonaInputContent(): string {
 					<select class="pet-ui-select">
 						<option>日系轻量 2D 桌宠</option>
 					</select>
-					<span class="pet-ui-field__hint">表单像 inspector，不在主层展示 provider payload。</span>
 				</label>
+				<div class="pet-lab-blueprint__reference-dropzone">
+					<strong>参考图</strong>
+					<span>拖入图片或从本机选择，生成前保持为本地附件摘要。</span>
+					<button class="pet-ui-button pet-ui-button--ghost" type="button">选择参考图</button>
+				</div>
 			</aside>
 		</section>
 	`;
@@ -121,7 +141,7 @@ function renderSlotTaskContent(): string {
 			<div class="pet-lab-blueprint__canvas" data-lab-blueprint-task-preview>
 				<div class="pet-lab-blueprint__canvas-toolbar">
 					<div>
-						<p class="pet-lab-blueprint__kicker">Task Progress</p>
+						<p class="pet-lab-blueprint__kicker">Contact Sheet</p>
 						<h3 id="lab-blueprint-task-title">槽位素材</h3>
 					</div>
 					${renderStatusChip('生成中', 'info')}
@@ -129,6 +149,12 @@ function renderSlotTaskContent(): string {
 				<div class="pet-lab-blueprint__stage-meter" aria-label="阶段进度">
 					<span style="--lab-blueprint-progress: 62%"></span>
 				</div>
+				<ol class="pet-lab-blueprint__timeline" aria-label="生成阶段">
+					<li data-active="true">生成</li>
+					<li data-active="true">抠图</li>
+					<li>QA</li>
+					<li>打包</li>
+				</ol>
 				<div class="pet-lab-blueprint__contact-sheet">
 					<img src="${petIdleUrl}" alt="idle 槽位预览" />
 					<img src="${petWorkingUrl}" alt="working 槽位预览" />
@@ -158,7 +184,7 @@ function renderReviewContent(): string {
 			<div class="pet-lab-blueprint__canvas" data-lab-blueprint-review-preview>
 				<div class="pet-lab-blueprint__canvas-toolbar">
 					<div>
-						<p class="pet-lab-blueprint__kicker">Package Review</p>
+						<p class="pet-lab-blueprint__kicker">Review Board</p>
 						<h3 id="lab-blueprint-review-title">安装前审阅</h3>
 					</div>
 					${renderStatusChip('需要审阅', 'warning')}
@@ -240,6 +266,7 @@ function renderConfigContent(): string {
 const LAB_BLUEPRINT_STATES: LabBlueprintState[] = [
 	{
 		id: 'persona-input',
+		navIndex: '01',
 		navLabel: '人设图',
 		navMeta: 'input · preview',
 		title: '人设图输入',
@@ -247,12 +274,15 @@ const LAB_BLUEPRINT_STATES: LabBlueprintState[] = [
 		status: '等待生成',
 		statusTone: 'neutral',
 		stage: '空状态',
+		progress: '0 / 17 slots',
+		reference: 'Chatbox shell',
 		primaryAction: '创建任务',
 		secondaryAction: '选择参考图',
 		content: renderPersonaInputContent(),
 	},
 	{
 		id: 'slot-task-running',
+		navIndex: '02',
 		navLabel: '槽位素材',
 		navMeta: 'task · coverage',
 		title: '槽位素材任务中',
@@ -260,12 +290,15 @@ const LAB_BLUEPRINT_STATES: LabBlueprintState[] = [
 		status: '生成中',
 		statusTone: 'info',
 		stage: '运行中',
+		progress: '8 / 17 slots',
+		reference: 'Open WebUI canvas',
 		primaryAction: '继续生成',
 		secondaryAction: '取消任务',
 		content: renderSlotTaskContent(),
 	},
 	{
 		id: 'package-review',
+		navIndex: '03',
 		navLabel: '安装审阅',
 		navMeta: 'review · install',
 		title: '安装前审阅',
@@ -273,12 +306,15 @@ const LAB_BLUEPRINT_STATES: LabBlueprintState[] = [
 		status: '需要审阅',
 		statusTone: 'warning',
 		stage: 'needs-review',
+		progress: '31 images',
+		reference: 'review object',
 		primaryAction: '确认安装',
 		secondaryAction: '返回调整',
 		content: renderReviewContent(),
 	},
 	{
 		id: 'configuration',
+		navIndex: '04',
 		navLabel: '配置',
 		navMeta: 'provider · local',
 		title: '配置页',
@@ -286,6 +322,8 @@ const LAB_BLUEPRINT_STATES: LabBlueprintState[] = [
 		status: '已保存凭据',
 		statusTone: 'success',
 		stage: '安装成功后下一步入口',
+		progress: 'ready',
+		reference: 'Cherry Studio detail',
 		primaryAction: '保存',
 		secondaryAction: '清除',
 		content: renderConfigContent(),
@@ -300,6 +338,7 @@ function renderLabBlueprintNav(activeState: LabBlueprintState): string {
 			aria-pressed="${state.id === activeState.id ? 'true' : 'false'}"
 			data-lab-blueprint-state-nav="${state.id}"
 		>
+			<strong>${state.navIndex}</strong>
 			<span>${state.navLabel}</span>
 			<small>${state.navMeta}</small>
 		</button>
@@ -308,12 +347,15 @@ function renderLabBlueprintNav(activeState: LabBlueprintState): string {
 
 function renderLabBlueprintState(state: LabBlueprintState): string {
 	return `
-		<div class="pet-lab-blueprint__window" data-lab-blueprint-state="${state.id}">
+		<div class="pet-lab-blueprint__window" data-lab-blueprint-state="${state.id}" data-lab-blueprint-version="v2">
 			<aside class="pet-lab-blueprint__sidebar" aria-label="Lab 蓝图状态">
 				<div class="pet-lab-blueprint__brand">
-					<p class="pet-lab-blueprint__kicker">Pet Lab</p>
-					<h2>桌宠实验室</h2>
-					<span>authoring surface blueprint</span>
+					<div class="pet-lab-blueprint__brand-mark">Z</div>
+					<div>
+						<p class="pet-lab-blueprint__kicker">Pet Lab v2</p>
+						<h2>桌宠实验室</h2>
+						<span>modern authoring system</span>
+					</div>
 				</div>
 				<nav class="pet-lab-blueprint__nav">
 					${renderLabBlueprintNav(state)}
@@ -323,14 +365,23 @@ function renderLabBlueprintState(state: LabBlueprintState): string {
 				</ul>
 			</aside>
 			<main class="pet-lab-blueprint__main">
+				<div class="pet-lab-blueprint__topbar" data-lab-blueprint-topbar>
+					<div class="pet-lab-blueprint__breadcrumbs">
+						<span>Hatch</span>
+						<span>${state.navLabel}</span>
+					</div>
+					<div class="pet-lab-blueprint__topbar-meta">
+						${renderStatusChip(state.reference, 'neutral')}
+						${renderStatusChip(state.status, state.statusTone)}
+					</div>
+				</div>
 				<header class="pet-lab-blueprint__toolbar" data-lab-blueprint-toolbar>
 					<div class="pet-lab-blueprint__toolbar-copy">
-						<p class="pet-lab-blueprint__kicker">Wave 1 Blueprint</p>
+						<p class="pet-lab-blueprint__kicker">Blueprint v2</p>
 						<h1>${state.title}</h1>
 						<p>${state.summary}</p>
 					</div>
 					<div class="pet-lab-blueprint__toolbar-actions">
-						${renderStatusChip(state.status, state.statusTone)}
 						<button class="pet-ui-button pet-ui-button--ghost" type="button">${state.secondaryAction}</button>
 						<button class="pet-ui-button pet-ui-button--primary" type="button">${state.primaryAction}</button>
 					</div>
@@ -341,8 +392,8 @@ function renderLabBlueprintState(state: LabBlueprintState): string {
 						<span class="pet-ui-status-strip__meta">${state.stage}</span>
 					</div>
 					<div class="pet-ui-status-strip">
-						<span class="pet-ui-status-strip__label">任务摘要</span>
-						<span class="pet-ui-status-strip__meta">xiaoz · local hatch · 17 slots</span>
+						<span class="pet-ui-status-strip__label">覆盖</span>
+						<span class="pet-ui-status-strip__meta">${state.progress}</span>
 					</div>
 					<div class="pet-ui-status-strip">
 						<span class="pet-ui-status-strip__label">下一步</span>
@@ -389,7 +440,7 @@ function setupLabBlueprintNavigation(root: HTMLElement): () => void {
 export const petPlaygroundLabBlueprintDemo: PetPlaygroundDemoDefinition = {
 	id: 'lab-blueprint',
 	label: 'Lab 蓝图',
-	description: 'Wave 1 静态 Lab authoring surface 蓝图',
+	description: 'v2 静态 Lab authoring system 蓝图',
 	render: () => `
 		<section class="pet-playground-demo pet-lab-blueprint" data-lab-blueprint-demo-root>
 			${renderLabBlueprintState(LAB_BLUEPRINT_STATES[0])}

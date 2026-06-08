@@ -19,7 +19,7 @@ describe('pet-playground-lab-blueprint-demo', () => {
 		const demo = getPetPlaygroundDemoById('lab-blueprint');
 
 		expect(demo?.label).toBe('Lab 蓝图');
-		expect(demo?.description).toContain('Wave 1');
+		expect(demo?.description).toContain('v2');
 	});
 
 	it('renders the persona input blueprint with shared primitives', () => {
@@ -27,13 +27,22 @@ describe('pet-playground-lab-blueprint-demo', () => {
 
 		expect(root.querySelector('[data-lab-blueprint-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-state="persona-input"]')).not.toBeNull();
+		expect(root.querySelector('[data-lab-blueprint-version="v2"]')).not.toBeNull();
+		expect(root.querySelector('[data-lab-blueprint-topbar]')).not.toBeNull();
 		expect(root.textContent).toContain('桌宠实验室');
+		expect(root.textContent).toContain('modern authoring system');
+		expect(root.textContent).toContain('Blueprint v2');
 		expect(root.textContent).toContain('人设图输入');
 		expect(root.textContent).toContain('等待生成');
 		expect(root.textContent).toContain('创建任务');
 		expect(root.textContent).toContain('选择参考图');
+		expect(root.textContent).toContain('Chatbox shell');
+		expect(root.textContent).toContain('0 / 17 slots');
 		expect(root.querySelector('[data-lab-blueprint-persona-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-inspector]')).not.toBeNull();
+		expect(root.querySelector('.pet-lab-blueprint__asset-dock')).not.toBeNull();
+		expect(root.querySelector('.pet-lab-blueprint__inspector-header')).not.toBeNull();
+		expect(root.querySelector('.pet-lab-blueprint__reference-dropzone')).not.toBeNull();
 		expect(root.querySelectorAll('.pet-ui-status-strip')).toHaveLength(3);
 		expect(root.querySelectorAll('.pet-ui-field')).toHaveLength(3);
 		expect(root.querySelectorAll('.pet-ui-text-input')).toHaveLength(1);
@@ -51,9 +60,9 @@ describe('pet-playground-lab-blueprint-demo', () => {
 		expect(root.querySelector('[data-lab-blueprint-layout-size="1100x760"]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-layout-size="820x620"]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-layout-size="560x420"]')).not.toBeNull();
-		expect(root.textContent).toContain('侧栏 + 主工作区 + inspector');
-		expect(root.textContent).toContain('主区优先，辅助区下移');
-		expect(root.textContent).toContain('单列 fallback，action row 保持可达');
+		expect(root.textContent).toContain('split workspace');
+		expect(root.textContent).toContain('stacked inspector');
+		expect(root.textContent).toContain('sticky action row');
 
 		cleanup();
 	});
@@ -75,8 +84,11 @@ describe('pet-playground-lab-blueprint-demo', () => {
 		expect(root.textContent).toContain('槽位素材任务中');
 		expect(root.textContent).toContain('生成中');
 		expect(root.textContent).toContain('继续生成');
+		expect(root.textContent).toContain('Open WebUI canvas');
+		expect(root.textContent).toContain('8 / 17 slots');
 		expect(root.querySelector('[data-lab-blueprint-task-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-slot-coverage]')).not.toBeNull();
+		expect(root.querySelector('.pet-lab-blueprint__timeline')).not.toBeNull();
 		expect(root.querySelectorAll('[data-lab-blueprint-slot-state]')).toHaveLength(5);
 		expect(root.querySelectorAll('.pet-ui-list-row.pet-lab-blueprint__slot-row')).toHaveLength(5);
 		expect(root.textContent).toContain('失败可重试');
@@ -97,6 +109,7 @@ describe('pet-playground-lab-blueprint-demo', () => {
 		expect(root.textContent).toContain('已保存凭据');
 		expect(root.textContent).toContain('安装成功后下一步入口');
 		expect(root.textContent).toContain('OpenAI Compatible');
+		expect(root.textContent).toContain('Cherry Studio detail');
 		expect(root.textContent).toContain('provider object header');
 		expect(root.querySelector('[data-lab-blueprint-credential-section]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-environment-summary]')).not.toBeNull();

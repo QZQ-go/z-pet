@@ -302,6 +302,8 @@ Lab Blueprint 应先在 playground 中静态审阅，再迁移真实业务 UI。
 http://localhost:1420/?view=playground&demo=lab-blueprint&frame=standalone
 ```
 
+当前可执行审美基线是 Lab Blueprint `v2`，DOM 锚点为 `data-lab-blueprint-version="v2"`。`v2` 是在人工审阅认为第一版蓝图观感不足后，基于最新 visual hardening 调查修订的版本；它比第一版更强调现代桌面系统感：轻 sidebar、编号式阶段导航、topbar / breadcrumbs、短状态 chip、强 canvas、inspector object header、附件 dock、阶段 timeline 和低阴影 hairline surface。后续如果继续改 Lab 或 Hatch UI，应优先让真实界面接近 `v2` 的密度、chrome 和对象组织，而不是回到大卡片、表单堆叠或说明页式首屏。
+
 真实 Lab 不应自由重定义基础视觉，而应组合 shared primitive 与本文结构规则。
 
 真实 Lab 的长期结构应优先采用：
