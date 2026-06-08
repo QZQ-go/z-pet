@@ -155,6 +155,75 @@ describe("pet-app control surface", () => {
 		expect(scaleLabel?.textContent).toBe("50%");
 	});
 
+	it("opens resize mode from the configured 125 percent scale instead of the effective screen scale", async () => {
+		const storage = createStorageStub();
+		const root = document.createElement("div");
+
+		savePetPreferences(storage, {
+			petScale: 1.25,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			dividerPercent: 50,
+		});
+
+		Object.defineProperty(window.screen, "availHeight", {
+			configurable: true,
+			value: 1320,
+		});
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			windowController: createWindowControllerSpy(),
+		});
+
+		enterResizeMode(root);
+
+		const scaleLabel = root.querySelector<HTMLElement>(
+			"[data-resize-scale-label]",
+		);
+		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
+
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1.25);
+		expect(slider?.value).toBe("125");
+		expect(scaleLabel?.textContent).toBe("125%");
+	});
+
+	it("opens resize mode from the configured 100 percent scale at 827px available height", async () => {
+		const storage = createStorageStub();
+		const root = document.createElement("div");
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			dividerPercent: 50,
+		});
+
+		Object.defineProperty(window.screen, "availHeight", {
+			configurable: true,
+			value: 827,
+		});
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			windowController: createWindowControllerSpy(),
+		});
+
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
+
+		enterResizeMode(root);
+
+		const scaleLabel = root.querySelector<HTMLElement>(
+			"[data-resize-scale-label]",
+		);
+		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
+
+		expect(slider?.value).toBe("100");
+		expect(scaleLabel?.textContent).toBe("100%");
+	});
+
 	it("opens the control console overview from the custom menu settings action", async () => {
 		const root = document.createElement("div");
 

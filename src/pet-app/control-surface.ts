@@ -76,7 +76,7 @@ interface PetControlSurfaceElements {
 }
 
 interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
-  initialPetScale: number;
+  configuredPetScale: number;
   resolveAppearancePreviewSources?: () => Partial<Record<PetVisualSlot, string>>;
   maxPetScale?: number;
   preferencesService: PetPreferencesService;
@@ -227,7 +227,7 @@ export function createPetControlSurface({
   appearanceStatusTexts = {},
   appearanceInputs = {},
   appearanceResetActions = {},
-  initialPetScale,
+  configuredPetScale,
   resolveAppearancePreviewSources = () => ({}),
   maxPetScale,
   preferencesService,
@@ -244,7 +244,7 @@ export function createPetControlSurface({
   let dragStartPosition: { x: number; y: number } | null = null;
   let suppressNextClick = false;
   let dragTriggered = false;
-  let savedPetScale = clampPetScale(initialPetScale, { max: maxPetScale });
+  let savedPetScale = clampPetScale(configuredPetScale);
   let draftPetScale = savedPetScale;
   let isContextMenuOpen = false;
   let isContextMenuHovered = false;
@@ -270,7 +270,6 @@ export function createPetControlSurface({
 	let isAttached = false;
 	const initialPreferenceSnapshotScale = clampPetScale(
 		preferencesService.getSnapshot().petScale,
-		{ max: maxPetScale },
 	);
 	let shouldIgnorePreAttachPreferenceScale =
 		Math.abs(initialPreferenceSnapshotScale - savedPetScale) > 0.0001;
@@ -282,7 +281,7 @@ export function createPetControlSurface({
 		resolveAppearancePreviewSources,
 	});
 	preferencesService.subscribe((snapshot) => {
-		const nextSavedPetScale = clampPetScale(snapshot.petScale, { max: maxPetScale });
+		const nextSavedPetScale = clampPetScale(snapshot.petScale);
 
 		if (
 			!isAttached
@@ -1119,7 +1118,7 @@ export function createPetControlSurface({
 interface CreateMountedPetControlSurfaceOptions {
 	elements: MountedPetAppElements;
 	getActiveAppearance: () => PetAppearanceConfig;
-	initialPetScale: number;
+	configuredPetScale: number;
 	maxPetScale: number;
 	preferencesService: PetPreferencesService;
 	windowController: PetWindowController;
@@ -1145,7 +1144,7 @@ interface CreateMountedPetControlSurfaceOptions {
 export function createMountedPetControlSurface({
 	elements,
 	getActiveAppearance,
-	initialPetScale,
+	configuredPetScale,
 	maxPetScale,
 	preferencesService,
 	windowController,
@@ -1179,7 +1178,7 @@ export function createMountedPetControlSurface({
 		appearanceStatusTexts: elements.appearanceStatusTexts,
 		appearanceInputs: elements.appearanceInputs,
 		appearanceResetActions: elements.appearanceResetActions,
-		initialPetScale,
+		configuredPetScale,
 		resolveAppearancePreviewSources() {
 			return createAppearancePreviewSources(getActiveAppearance());
 		},

@@ -57,7 +57,8 @@ export function mountPetApp(
 		state,
 		maxPetScale,
 		shouldDeferNativeResizeCorrection,
-		initialPetScale,
+		configuredPetScale,
+		initialEffectivePetScale,
 		initialRuntimeProjection,
 		initialAppearance,
 		initialAppearanceSources,
@@ -69,14 +70,14 @@ export function mountPetApp(
 		storage,
 		installedAssetRegistry,
 	});
-	let currentPetScale = initialPetScale;
+	let currentEffectivePetScale = initialEffectivePetScale;
 	let currentMode: PetMode = state.mode;
 
 	root.innerHTML = renderInitialPetAppStage({
 		mode: state.mode,
 		frontAssetSrc: initialAsset.src,
 		backAssetSrc: initialAsset.src,
-		petScale: initialPetScale,
+		petScale: initialEffectivePetScale,
 		schedulerConfig: initialPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
 		appearance: initialAppearance,
 		appearanceSources: initialAppearanceSources,
@@ -103,7 +104,7 @@ export function mountPetApp(
 			resizePreviewAnchorScale?: number;
 		} = {},
 	): void {
-		currentPetScale = scale;
+		currentEffectivePetScale = scale;
 		applyPetScaleStyle({
 			root,
 			stage: mountedElements.stage,
@@ -147,7 +148,7 @@ export function mountPetApp(
 			providedHitTester: hitTester,
 			runtime: getRuntime(),
 			maxPetScale,
-			getCurrentPetScale: () => currentPetScale,
+			getCurrentPetScale: () => currentEffectivePetScale,
 			getCurrentMode: () => currentMode,
 			isResizeEditing: () => controlSurface.isResizeEditing(),
 			applyPetScale,
@@ -175,7 +176,7 @@ export function mountPetApp(
 
 	controlSurface = createMountedPetControlSurface({
 		elements: mountedElements,
-		initialPetScale,
+		configuredPetScale,
 		getActiveAppearance: preferencesSnapshotController.getActiveAppearance,
 		maxPetScale,
 		preferencesService,
@@ -200,7 +201,7 @@ export function mountPetApp(
 		controlSurface,
 		maxPetScale,
 		shouldDeferNativeResizeCorrection,
-		getCurrentPetScale: () => currentPetScale,
+		getCurrentPetScale: () => currentEffectivePetScale,
 		getCurrentMode: () => currentMode,
 		setLastAppliedWindowLayout: windowLayoutSync.setLastAppliedWindowLayout,
 		applyPetScale,

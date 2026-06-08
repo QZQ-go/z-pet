@@ -94,4 +94,53 @@ describe("pet window listeners", () => {
 			}),
 		);
 	});
+
+	it("treats native resize echo as draft scale only and does not persist configured pet scale", async () => {
+		const windowController = createWindowControllerSpy();
+		const controlSurface = {
+			isResizeEditing: () => true,
+			hasActiveManualResizeSession: () => false,
+			getActiveResizeCorner: () => null,
+			syncResizePreviewScale: vi.fn(),
+		} satisfies Pick<
+			PetControlSurface,
+			| "isResizeEditing"
+			| "hasActiveManualResizeSession"
+			| "getActiveResizeCorner"
+			| "syncResizePreviewScale"
+		>;
+		const preferencesService = {
+			setPetWindowPosition: vi.fn(),
+			setPetScale: vi.fn(),
+			reloadFromStorage: vi.fn(),
+		} satisfies Pick<
+			PetPreferencesService,
+			"setPetWindowPosition" | "setPetScale" | "reloadFromStorage"
+		>;
+		const runtime = {
+			syncInteractivityFromCursor: vi.fn(async () => {}),
+		} satisfies Pick<PetRuntime, "syncInteractivityFromCursor">;
+
+		attachPetWindowListeners({
+			windowController,
+			preferencesService: preferencesService as unknown as PetPreferencesService,
+			runtime: runtime as unknown as PetRuntime,
+			controlSurface: controlSurface as unknown as PetControlSurface,
+			maxPetScale: 2,
+			shouldDeferNativeResizeCorrection: false,
+			getCurrentPetScale: () => 1,
+			getCurrentMode: () => "idle" as PetMode,
+			setLastAppliedWindowLayout: vi.fn(),
+			applyPetScale: vi.fn(),
+			refreshVisualBounds: vi.fn(),
+		});
+
+		await windowController.triggerResize({ width: 544, height: 832 });
+		await flushMicrotasks(4);
+
+		expect(controlSurface.syncResizePreviewScale).toHaveBeenCalledWith(
+			expect.closeTo(1.25),
+		);
+		expect(preferencesService.setPetScale).not.toHaveBeenCalled();
+	});
 });

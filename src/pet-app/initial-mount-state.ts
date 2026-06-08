@@ -43,6 +43,8 @@ export interface PetAppInitialMountState {
 	state: PetState;
 	maxPetScale: number;
 	shouldDeferNativeResizeCorrection: boolean;
+	configuredPetScale: number;
+	initialEffectivePetScale: number;
 	initialPetScale: number;
 	initialRuntimeProjection: PetRuntimeProjection;
 	initialAppearance: PetAppAppearanceSnapshot["appearance"];
@@ -68,7 +70,8 @@ export function createPetAppInitialMountState({
 		window.screen?.availHeight ?? 0,
 	);
 	const shouldDeferNativeResizeCorrection = isWindowsTauriRuntime();
-	const initialPetScale = clampPetScale(initialPreferences.petScale, {
+	const configuredPetScale = initialPreferences.petScale;
+	const initialEffectivePetScale = clampPetScale(configuredPetScale, {
 		max: maxPetScale,
 	});
 	const initialRuntimeProjection =
@@ -87,7 +90,7 @@ export function createPetAppInitialMountState({
 		initialPreferences.localAppState.petWindowPosition &&
 		isPetWindowPositionVisibleOnCurrentScreen(
 			initialPreferences.localAppState.petWindowPosition,
-			resolvePetWindowLayout(initialPetScale, false),
+			resolvePetWindowLayout(initialEffectivePetScale, false),
 		)
 			? initialPreferences.localAppState.petWindowPosition
 			: undefined;
@@ -100,7 +103,9 @@ export function createPetAppInitialMountState({
 		state,
 		maxPetScale,
 		shouldDeferNativeResizeCorrection,
-		initialPetScale,
+		configuredPetScale,
+		initialEffectivePetScale,
+		initialPetScale: initialEffectivePetScale,
 		initialRuntimeProjection,
 		initialAppearance,
 		initialAppearanceSources,
