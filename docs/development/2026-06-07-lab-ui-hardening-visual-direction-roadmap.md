@@ -44,7 +44,7 @@
 ## 目标
 
 - 将 Lab 从“说明型页面 + 卡片表单”升级为真正的现代桌面 authoring workspace。
-- 把视觉参考从宽泛的 Apple / Linear / Raycast / Vercel / Cal 样本收敛到 2-3 个主参考，并明确它们在 Lab 中分别贡献什么。
+- 把视觉参考从宽泛的 Apple / Linear / Raycast / Vercel / Cal 样本收敛到 2-3 个开源主参考，并明确它们在 Lab 中分别贡献什么。
 - 新增截图解剖和 visual translation table，把参考项目的视觉规律转译为 `z-pet` 可执行的尺寸、密度、层级、状态和控件规则。
 - 为 Lab Blueprint 增加 full-frame / standalone 审阅模式，避免 playground 侧栏压缩目标窗口。
 - 改真实 `?view=lab`，移除残留 hero-first 与 section card stack 语言。
@@ -63,17 +63,17 @@
 
 ## 主参考收敛
 
-本路线只允许 2-3 个主参考进入视觉硬化，其他参考只作为补充或反例。
+本路线只允许 2-3 个开源主参考进入视觉硬化，其他参考只作为补充、低权重灵感或反例。可见视觉效果必须优先来自有源码证据的开源项目；闭源或不开源产品不能单独支撑 visual translation table 或实现决策。
 
 建议主参考：
 
 | 参考 | 采用原因 | 在 Lab 中承担什么 | 不采用什么 |
 | --- | --- | --- | --- |
-| Raycast | 桌面工具感强，紧凑、直接、chrome 克制 | compact sidebar、toolbar、command-like action density、hairline、低阴影 | 默认暗色、品牌渐变、大装饰背景 |
-| Linear | 层级精确，状态和列表密度优秀 | task summary、status chip、row list、surface ladder、选中态 | near-black marketing canvas、过度 issue tracker 化 |
-| Chatbox / Cherry Studio 二选一 | AI 桌面客户端结构接近，输入 / artifact / 设置边界清楚 | workspace shell、preview / artifact、provider detail、附件 / 参考图状态 | assistant 工作台、多 tab、多模型重功能 |
+| Chatbox | 开源桌面 AI 客户端心智最接近 `z-pet`，会话 shell、sidebar、composer、附件和 artifact 都较轻 | workspace shell、compact sidebar、toolbar、composer-like reference input、附件 / 参考图状态、轻量 artifact / preview | MUI / Mantine 实现、copilot / 远端 usage、会话线程重能力 |
+| Cherry Studio | 开源 Electron 桌面工作台，chat inputbar、message workspace、provider settings 边界清楚 | provider object header、credential section、inputbar / attachment preview、settings detail、workspace 分区 | assistant / topic / 多 tab 工作台、多模型重功能、provider marketplace |
+| Open WebUI | 开源 AI workspace，pane split、artifact right pane、settings connection / model list 和状态反馈完整 | split pane、artifact / canvas、status strip、connection row、model / provider row list、advanced disclosure | RAG / pipeline / terminal / skills、admin console 密度、服务端后台 IA |
 
-执行时应在 Wave 0 决定最终组合，推荐先用 `Raycast + Linear + Chatbox`。如果 provider 设置页成为本轮重点，再把 Chatbox 替换为 Cherry Studio Provider Settings。
+执行时应在 Wave 0 复核并固定最终组合，默认使用 `Chatbox + Cherry Studio + Open WebUI`。Raycast / Linear 只能作为 `inspiration-only` 的低权重视觉旁证，用来校准紧凑工具感、hairline、surface ladder 和状态层级；它们不能作为主证据链，不能单独决定尺寸、密度、控件结构或真实 Lab 实现。
 
 ## Visual Translation Table 要求
 
@@ -81,23 +81,28 @@
 
 表格至少包含：
 
-| 维度 | 参考观察 | z-pet 目标 | 首个落点 |
-| --- | --- | --- | --- |
-| sidebar 宽度 / row 高度 | 例如 200-240px、30-40px row | Lab sidebar / nav row 尺寸 | `lab.css`、blueprint |
-| toolbar 高度 / 内容 | 当前对象、短摘要、状态、主操作 | task summary toolbar | `lab/app.ts` |
-| preview canvas | 视觉重心、inset stage、真实对象 | persona preview / contact sheet | `lab.css` |
-| inspector field | 短 label、低层级 hint、紧凑输入 | 表单与配置 | `.pet-ui-field` |
-| status strip / chip | 低饱和、短文本、语义色 | task / credential / review 状态 | primitive candidate |
-| row list | 线性、可扫读、少卡片 | slot coverage、model / provider list 后续复用 | primitive candidate |
-| radius / shadow | 6-10px 或 8-12px、极轻阴影 | 去除过软大卡片感 | tokens / CSS |
-| typography | 小标题、短摘要、避免 hero scale | Lab 不再用大 hero 开场 | `lab.css` |
+| 维度 | 主参考 | 证据类型 | 源码 / 截图来源 | 参考观察 | z-pet 目标 | 首个落点 | 验收方式 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| sidebar 宽度 / row 高度 | Chatbox / Cherry Studio | source + screenshot | commit permalink、README / 本机截图记录 | 例如 200-260px、34-44px row | Lab sidebar / nav row 尺寸 | `lab.css`、blueprint | 三档 viewport 不挤压、不横向溢出 |
+| toolbar 高度 / 内容 | Chatbox / Open WebUI | source + screenshot | shell / navbar 文件、截图观察 | 当前对象、短摘要、状态、主操作 | task summary toolbar | `lab/app.ts` | 主操作集中，DOM 有 toolbar 锚点 |
+| preview canvas | Open WebUI / Cherry Studio | source + screenshot | artifact / preview / workspace 文件 | 视觉重心、inset stage、真实对象 | persona preview / contact sheet | `lab.css` | canvas 是第一视觉重心 |
+| inspector field | Cherry Studio | source | provider settings / credential files | 短 label、低层级 hint、紧凑输入 | 表单与配置 | `.pet-ui-field` | 不再用普通表单卡片堆叠 |
+| status strip / chip | Open WebUI / Chatbox | source + screenshot | connection / composer / toolbar 状态文件 | 低饱和、短文本、语义色 | task / credential / review 状态 | primitive candidate | 状态短、可扫读、非装饰 |
+| row list | Cherry Studio / Open WebUI | source | provider / model list 文件 | 线性、可扫读、少卡片 | slot coverage、model / provider list 后续复用 | primitive candidate | slot coverage 不再是 tag pile |
+| radius / shadow | Chatbox / Cherry Studio | screenshot + CSS observation | 本机截图记录、相关样式文件 | 6-10px 或 8-12px、极轻阴影 | 去除过软大卡片感 | tokens / CSS | 无 section card stack |
+| typography | Chatbox / Cherry Studio | screenshot + source | shell / settings 文件与截图观察 | 小标题、短摘要、避免 hero scale | Lab 不再用大 hero 开场 | `lab.css` | 首屏不是 hero-first |
 
 每个条目都必须明确：
 
 - 来自哪个主参考；
+- 证据类型：源码、官方 / README 截图、本机截图观察或低权重灵感；
+- 源码证据：repo、commit、文件路径或 GitHub commit permalink；
 - 迁移后落到 shared primitive、Lab-specific layout 还是 blueprint-only；
+- 不可复制内容：外部项目中不进入 `z-pet` 的框架、业务或密度；
 - 是否进入真实 Lab；
 - 是否需要长期设计文档回填。
+
+Raycast / Linear 相关观察如果进入表格，证据类型必须标为 `inspiration-only`，且必须同时绑定至少一个 Chatbox / Cherry Studio / Open WebUI 的开源主证据后才能影响实现。
 
 ## 目标界面方向
 
@@ -144,15 +149,18 @@ Lab shell
 建议动作：
 
 - 复核 `docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/hatch-generation-ui-design.md`。
-- 固定 2-3 个主参考：推荐 `Raycast + Linear + Chatbox`。
-- 为每个主参考收集 3-5 个截图证据或官方 / README 图；如使用本机截图，按仓库规则不提交 PNG，只在文档中记录来源、尺寸和观察。
+- 固定 2-3 个开源主参考：默认 `Chatbox + Cherry Studio + Open WebUI`。
+- 为每个开源主参考收集 3-5 个截图证据或官方 / README 图；如使用本机截图，按仓库规则不提交 PNG，只在文档中记录来源、尺寸和观察。
+- 为每个准备落地的视觉决策补源码证据：repo、commit、文件路径、commit permalink、观察到的 UI 规则和 `z-pet` 落点。
+- 将 Raycast / Linear 降级为 `inspiration-only`，只记录可辅助判断的紧凑工具感、hairline、surface ladder 和状态层级，不作为主证据。
 - 对当前 Lab Blueprint 和真实 Lab 做一次视觉差距表：哪些已经符合，哪些只是名义符合，哪些明显违背。
 - 新增 `visual translation table` 到本文或拆出 `docs/navigation/2026-06-07-lab-ui-hardening-visual-reference.md`。
 
 验收：
 
-- 明确主参考组合，且每个参考只承担 1-3 个视觉职责。
-- 形成视觉迁移表，包含尺寸、密度、层级、状态、控件和落点。
+- 明确开源主参考组合，且每个参考只承担 1-3 个视觉职责。
+- 形成视觉迁移表，包含尺寸、密度、层级、状态、控件、落点、证据类型、源码 / 截图来源、调查 commit、不可复制内容和验收方式。
+- 每个进入真实实现的条目至少有一个 Chatbox / Cherry Studio / Open WebUI 的开源源码证据；Raycast / Linear 只能作为旁证。
 - 标出真实 Lab 必须删除 / 降级的旧 UI 语言。
 - 明确哪些内容进入 shared primitive，哪些保留 Lab-specific layout。
 
@@ -231,7 +239,8 @@ Lab shell
   - 主操作集中；
   - canvas / preview 是视觉重心；
   - 没有 section card stack；
-  - 能看出 Raycast / Linear / Chatbox 中至少两类参考痕迹。
+  - 能看出 Chatbox / Cherry Studio / Open WebUI 中至少两类开源主参考痕迹。
+- 新增 / 重构的 toolbar、row list、status strip、object header、canvas / inspector 布局都能回链 visual translation table 的具体条目。
 - `npx vitest run src/playground/pet-playground-lab-blueprint-demo.test.ts src/styles.test.ts` 通过。
 
 ### Wave 4：真实 Lab 结构迁移
@@ -255,6 +264,7 @@ Lab shell
   - 删除 section card grid 默认语言；
   - 保留 Lab-specific canvas / inspector / summary / action row / fallback。
 - 保持现有业务语义和测试锚点，不改变 task runner、credential store、package review 行为。
+- 在实现说明或文档回填中记录主要布局和 primitive 对应的 visual translation table 条目，确保真实 Lab 的可见视觉效果仍来自开源主证据链。
 
 验收：
 
@@ -271,6 +281,7 @@ Lab shell
   - package review；
   - credential section；
   - action row。
+- 新增 / 重构的 primitive、toolbar、row list、status strip、object header、canvas / inspector 布局均有 translation table 回链。
 - `src/styles/lab.css` 不再由 hero + grid + panel 作为主结构。
 
 ### Wave 5：视觉 QA 与气质验收
@@ -291,7 +302,8 @@ Lab shell
   - 主操作是否集中；
   - 状态是否短、低噪音、可扫读；
   - 是否还有过多同级卡片；
-  - 是否能看出主参考痕迹；
+  - 是否能看出 Chatbox / Cherry Studio / Open WebUI 的开源主参考痕迹；
+  - Raycast / Linear 是否只作为低权重旁证，没有替代开源主证据；
   - 极小窗口下主操作是否可达；
   - 长中文、slot 名称、按钮组是否不遮挡。
 
@@ -381,8 +393,10 @@ npx vitest run src/lab/app.test.ts src/styles.test.ts
 ## 当前决策
 
 - 先硬化 Lab，不同时重画全项目。
-- 主参考必须收敛，推荐 `Raycast + Linear + Chatbox`。
+- 主参考必须收敛，默认使用 `Chatbox + Cherry Studio + Open WebUI`。
+- Raycast / Linear 降级为 `inspiration-only`，只能作为低权重旁证，不能作为 visual translation table 或真实实现的主证据。
 - 视觉迁移必须写成 translation table，不能停留在“借鉴某某”的描述。
+- 可见视觉效果必须有开源项目证据链：源码 permalink / 调查 commit / 文件路径 / 截图观察 / `z-pet` 落点。
 - standalone blueprint 是真实迁移前门禁。
 - 真实 Lab 必须移除 hero-first 和 section card stack 主导结构。
 - 验收必须包含“气质”和“参考痕迹”，不只检查无溢出和测试通过。
