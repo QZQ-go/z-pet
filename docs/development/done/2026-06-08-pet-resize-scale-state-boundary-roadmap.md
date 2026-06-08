@@ -16,6 +16,7 @@
 - 主窗口启动状态拆出 `configuredPetScale` 与 `initialEffectivePetScale`，控制面 resize 初始草稿从 configured scale 开始。
 - 控制面保存 resize 通过 `saveConfiguredScale()` -> `setConfiguredPetScale()` 写入配置，旧 `setPetScale()` 保留为兼容 facade。
 - preferences snapshot 使用 `nextEffectivePetScale` 表达 configured -> effective 投影；native resize echo 使用 `observedDraftPetScale` 表达窗口观察值只进入草稿预览。
+- 后续审阅修正：主窗口和 Windows 独立 resize editor 的用户可调上限收敛为 `100%`（`scale = 1`）；历史大于 `100%` 的 configured scale 只做兼容读取，显示和 resize 草稿投影到当前可编辑上限。
 - 长期架构文档已回填，issue 已移入 `docs/issue/closed/`。
 
 验证：
@@ -29,7 +30,7 @@ npm run build
 
 主桌宠 resize 已经从多窗口 preview / Windows overlay 复杂路线，逐步收敛到更稳定的单实例编辑体验：主窗口在 resize 编辑态使用固定最大编辑画布，视觉预览通过 CSS scale 呈现，用户通过 slider / 输入 / 保存 / 取消完成调整。
 
-本文约束的是主窗口 resize 的状态边界和保存语义。Windows 独立 overlay editor 的 slider 历史路线仍保留自己的交互实现与百分比映射；本文不改变那条路线中“slider 100% 表示当前 overlay 可达最大 scale”的语义。
+本文约束的是 resize 的状态边界和保存语义。Windows 独立 overlay editor 仍保留自己的交互实现，但百分比语义与主窗口一致：`100%` 表示当前用户可配置上限 `scale = 1`，不是当前 overlay 可达的最大 scale。
 
 这条路线解决了不少交互和宿主窗口问题，但也暴露出一个更底层的状态边界风险：当前 `PetPreferences.petScale` 在不同位置同时被理解为用户保存的目标大小、当前屏幕下的有效显示大小、resize 编辑态最大画布大小，以及 native resize 回调推导出来的临时 scale。
 
@@ -195,7 +196,7 @@ npm run build
 
 - [x] 为 `resolveMaxPetScaleForScreenHeight()` 或其调用方补测试，覆盖 `screen.availHeight` 约 `827px` 时默认 `1.0` 不应被显示成 `94%`。（已有 `src/pet-app/layout.test.ts` 基础覆盖，后续如改调用链再补集成语义）
 - [x] 为主窗口进入 resize 补集成测试：preferences 中 `petScale: 1` 时 label / slider 从 `100%` 开始。
-- [x] 为主窗口进入 resize 补集成测试：preferences 中 `petScale: 0.5` 和 `1.25` 时 label / slider 从保存值开始，不被默认 `100%` 覆盖。
+- [x] 为主窗口进入 resize 补集成测试：preferences 中 `petScale: 0.5` 时 label / slider 从保存值开始；历史大于 `100%` 的 configured scale 进入主窗口 resize 时会投影到当前用户可编辑上限 `100%`。
 - [x] 为 preferences snapshot attach 顺序补测试：attach 前默认快照不能覆盖启动时已应用的 configured scale。
 - [x] 为 native resize echo 补测试：窗口 resize 回调只能更新 `draftPetScale`，不能调用 preferences 持久化写入。
 

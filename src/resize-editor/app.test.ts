@@ -199,7 +199,7 @@ describe("pet resize editor app", () => {
     ).toContain("/idle.webp");
     expect(
       root.querySelector("[data-resize-scale-label-value]")?.textContent,
-    ).toBe("53%");
+    ).toBe("100%");
     expect(root.querySelector("[data-resize-editor-slider]")).not.toBeNull();
     const handles = Array.from(
       root.querySelectorAll<HTMLElement>("[data-resize-corner]"),
@@ -308,7 +308,7 @@ describe("pet resize editor app", () => {
     await vi.waitFor(() => {
       expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_APPLY_EVENT, {
         handoffId: "handoff-1",
-        petScale: 1.5,
+        petScale: 1,
         previewBottomCenterPhysicalPx: {
           x: 432,
           y: 812,
@@ -363,10 +363,10 @@ describe("pet resize editor app", () => {
       throw new Error("Expected resize editor slider and subject");
     }
 
-    expect(slider.value).toBe("53");
+    expect(slider.value).toBe("100");
     expect(
       root.querySelector("[data-resize-scale-label-value]")?.textContent,
-    ).toBe("53%");
+    ).toBe("100%");
     expect(
       Number.parseFloat(
         subject.style.getPropertyValue("--pet-subject-frame-height"),
@@ -375,7 +375,7 @@ describe("pet resize editor app", () => {
     expect(Number.parseFloat(subject.style.top)).toBe(534);
   });
 
-  it("maps slider 100% to the overlay-reachable max scale", async () => {
+  it("maps slider 100% to the configured resize max scale", async () => {
     const root = document.createElement("div");
 
     await mountPetResizeEditorApp(root);
@@ -394,7 +394,7 @@ describe("pet resize editor app", () => {
       throw new Error("Expected resize editor slider and subject");
     }
 
-    expect(slider.value).toBe("48");
+    expect(slider.value).toBe("100");
     slider.value = "100";
     slider.dispatchEvent(new Event("input", { bubbles: true }));
     root
@@ -418,11 +418,11 @@ describe("pet resize editor app", () => {
       );
       expect(applyCall).toBeTruthy();
       const applyPayload = applyCall?.[1] as { petScale: number } | undefined;
-      expect(applyPayload?.petScale).toBeCloseTo(1.6, 2);
+      expect(applyPayload?.petScale).toBe(1);
     });
   });
 
-  it("limits direct percentage input to the overlay-reachable max scale", async () => {
+  it("limits direct percentage input to the configured resize max scale", async () => {
     const root = document.createElement("div");
 
     await mountPetResizeEditorApp(root);
@@ -443,7 +443,7 @@ describe("pet resize editor app", () => {
     }
 
     label.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-    labelValue.textContent = "100";
+    labelValue.textContent = "133";
     labelValue.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
 
     expect(labelValue.textContent).toBe("100%");
@@ -451,7 +451,7 @@ describe("pet resize editor app", () => {
       Number.parseFloat(
         subject.style.getPropertyValue("--pet-subject-frame-width"),
       ),
-    ).toBeLessThanOrEqual(512);
+    ).toBe(320);
   });
 
   it("exits percentage editing on Escape without cancelling the editor", async () => {
@@ -476,7 +476,7 @@ describe("pet resize editor app", () => {
 
     expect(label.getAttribute("data-editing")).toBeNull();
     expect(labelValue.getAttribute("contenteditable")).toBe("false");
-    expect(labelValue.textContent).toBe("53%");
+    expect(labelValue.textContent).toBe("100%");
     expect(emitMock).not.toHaveBeenCalledWith(PET_RESIZE_EDITOR_CANCEL_EVENT, {
       handoffId: "handoff-1",
     });
@@ -518,10 +518,10 @@ describe("pet resize editor app", () => {
     await vi.waitFor(() => {
       expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_APPLY_EVENT, {
         handoffId: "handoff-1",
-        petScale: 1.5,
+        petScale: 1,
         previewBottomCenterPhysicalPx: {
-          x: 512,
-          y: 1032,
+          x: 432,
+          y: 812,
         },
       });
     });
@@ -563,10 +563,10 @@ describe("pet resize editor app", () => {
     await vi.waitFor(() => {
       expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_APPLY_EVENT, {
         handoffId: "handoff-1",
-        petScale: 1.5,
+        petScale: 1,
         previewBottomCenterPhysicalPx: {
-          x: 352,
-          y: 1032,
+          x: 432,
+          y: 812,
         },
       });
     });

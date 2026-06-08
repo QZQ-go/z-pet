@@ -117,7 +117,7 @@ describe("pet-app control surface", () => {
 		expect(saveButton?.hidden).toBe(false);
 		expect(cancelButton?.hidden).toBe(false);
 		expect(getLastItem(windowController.minWindowSizeCalls)).toEqual(
-			resolvePetLayoutContract(2, true).windowSize,
+			resolvePetLayoutContract(1, true).windowSize,
 		);
 	});
 
@@ -155,7 +155,7 @@ describe("pet-app control surface", () => {
 		expect(scaleLabel?.textContent).toBe("50%");
 	});
 
-	it("opens resize mode from the configured 125 percent scale instead of the effective screen scale", async () => {
+	it("clamps resize mode to the 100 percent user-facing max when the configured scale is larger", async () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
 
@@ -184,9 +184,35 @@ describe("pet-app control surface", () => {
 		);
 		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
 
-		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1.25);
-		expect(slider?.value).toBe("125");
-		expect(scaleLabel?.textContent).toBe("125%");
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
+		expect(slider?.max).toBe("100");
+		expect(slider?.value).toBe("100");
+		expect(scaleLabel?.textContent).toBe("100%");
+	});
+
+	it("keeps the mounted display at the effective 100 percent max when stored configured scale is larger", async () => {
+		const storage = createStorageStub();
+		const root = document.createElement("div");
+
+		savePetPreferences(storage, {
+			petScale: 2,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			dividerPercent: 50,
+		});
+
+		Object.defineProperty(window.screen, "availHeight", {
+			configurable: true,
+			value: 1600,
+		});
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			windowController: createWindowControllerSpy(),
+		});
+
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
 	});
 
 	it("opens resize mode from the configured 100 percent scale at 827px available height", async () => {

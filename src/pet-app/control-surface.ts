@@ -5,7 +5,6 @@ import {
 	clampIdleRestDelayMs,
 	clampPetScale,
 	clampRestDurationMs,
-	MAX_PET_SCALE,
 	MIN_PET_SCALE,
 } from '../state/pet-preferences';
 import type { PetPreferencesService } from '../state/pet-preferences-service';
@@ -18,6 +17,7 @@ import { openPetChatWindow } from '../shell/pet-chat-window';
 import { closePetConsoleWindow, isPetConsoleWindowOpen, openPetConsoleWindow } from '../shell/pet-console-window';
 import { openPetLabWindow } from '../shell/pet-lab-window';
 import type { PetWindowController } from '../shell/pet-window';
+import { MAX_RESIZE_CONFIGURABLE_PET_SCALE } from './layout';
 import type { MountedPetAppElements } from "./mounted-elements";
 
 const DRAG_THRESHOLD_PX = 8;
@@ -145,8 +145,19 @@ function parseResizeScalePercentage(value: string): number | null {
   return Number.isFinite(percentage) ? percentage : null;
 }
 
+function resolveResizeEditableMaxScale(maxScale?: number): number {
+  const requestedMaxScale = typeof maxScale === 'number'
+    ? maxScale
+    : MAX_RESIZE_CONFIGURABLE_PET_SCALE;
+
+  return Math.min(
+    MAX_RESIZE_CONFIGURABLE_PET_SCALE,
+    Math.max(MIN_PET_SCALE, requestedMaxScale),
+  );
+}
+
 function resolveScaleFromResizePercentage(percentage: number, maxScale: number): number {
-  const effectiveMaxScale = Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale));
+  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
   const clampedPercentage = Math.max(
     MIN_PET_SCALE * 100,
     Math.min(effectiveMaxScale * 100, percentage),
@@ -156,8 +167,17 @@ function resolveScaleFromResizePercentage(percentage: number, maxScale: number):
 }
 
 function resolvePercentageFromResizeScale(scale: number, maxScale: number): number {
-  const effectiveMaxScale = Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale));
+  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
   return Math.round(clampPetScale(scale, { max: effectiveMaxScale }) * 100);
+}
+
+function clampConfiguredScaleForResizeEditing(scale: number, maxScale?: number): number {
+  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
+  const clampedScale = clampPetScale(scale, { max: effectiveMaxScale });
+
+  return Math.abs(clampedScale - effectiveMaxScale) < 0.0001
+    ? effectiveMaxScale
+    : clampedScale;
 }
 
 function clampContextMenuAxis(position: number, size: number, viewportSize: number): number {
@@ -244,7 +264,7 @@ export function createPetControlSurface({
   let dragStartPosition: { x: number; y: number } | null = null;
   let suppressNextClick = false;
   let dragTriggered = false;
-  let savedPetScale = clampPetScale(configuredPetScale);
+  let savedPetScale = clampConfiguredScaleForResizeEditing(configuredPetScale, maxPetScale);
   let draftPetScale = savedPetScale;
   let isContextMenuOpen = false;
   let isContextMenuHovered = false;
@@ -273,15 +293,16 @@ export function createPetControlSurface({
 	);
 	let shouldIgnorePreAttachPreferenceScale =
 		Math.abs(initialPreferenceSnapshotScale - savedPetScale) > 0.0001;
-	const effectiveMaxPetScale = typeof maxPetScale === 'number'
-		? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxPetScale))
-		: MAX_PET_SCALE;
+	const effectiveMaxPetScale = resolveResizeEditableMaxScale(maxPetScale);
 	const settings = createPetControlSurfaceSettings({
 		preferencesService,
 		resolveAppearancePreviewSources,
 	});
 	preferencesService.subscribe((snapshot) => {
-		const nextSavedPetScale = clampPetScale(snapshot.petScale);
+		const nextSavedPetScale = clampConfiguredScaleForResizeEditing(
+			snapshot.petScale,
+			maxPetScale,
+		);
 
 		if (
 			!isAttached
@@ -604,7 +625,10 @@ export function createPetControlSurface({
       ? scaleDeltaFromWidth
       : scaleDeltaFromHeight;
 
-    return clampPetScale(dragStart.startScale + combinedScaleDelta, { max: maxPetScale });
+    return clampConfiguredScaleForResizeEditing(
+      dragStart.startScale + combinedScaleDelta,
+      maxPetScale,
+    );
   }
 
   function startManualResizeSession(corner: ResizeCorner, event: MouseEvent): void {
@@ -1092,7 +1116,7 @@ export function createPetControlSurface({
       }
 
       const previousState = captureUiState();
-      draftPetScale = clampPetScale(scale, { max: maxPetScale });
+      draftPetScale = clampConfiguredScaleForResizeEditing(scale, maxPetScale);
       syncUi(previousState, { syncWindow: false });
     },
     syncPointerProtection({ x, y, cursorInsidePet }): void {

@@ -31,7 +31,7 @@
 - `dividerPercent`
 - `localAppState.petWindowPosition`（旧版主桌宠窗口位置兼容字段；新事实源在 Host Shell 的 app local data `pet-window-state.json`，该字段仅作为迁移来源，不随套组导出）
 
-其中 `PetPreferences.petScale` 表示用户明确保存的目标大小，也就是 `configuredPetScale`。它不是当前屏幕下实际显示出来的大小，也不是 resize 编辑态最大画布大小。`PetLocalAppState.petScale` 作为当前 active suite 的本机投影 / 兼容字段时同样只承接 configured scale，不能承接屏幕 clamp、窗口 resize echo 或编辑画布推导出来的 effective scale。
+其中 `PetPreferences.petScale` 表示用户明确保存的目标大小，也就是 `configuredPetScale`。它不是当前屏幕下实际显示出来的大小，也不是 resize 编辑态最大画布大小。`PetLocalAppState.petScale` 作为当前 active suite 的本机投影 / 兼容字段时同样只承接 configured scale，不能承接屏幕 clamp、窗口 resize echo 或编辑画布推导出来的 effective scale。存储 schema 仍兼容历史上大于 `100%` 的 scale 值，但主窗口 resize 当前只允许用户在 `50%` 到 `100%` 范围内编辑；历史较大值进入主窗口时会被临时投影到当前可编辑 / 可显示上限，只有用户明确保存 resize 才会把配置收敛到该范围。
 
 这些字段的共同点是：
 
@@ -73,7 +73,7 @@
 - 局部字段写回已优先经由 `src/state/pet-preferences-service.ts`，但主窗口和控制台仍会消费较宽的 preferences snapshot
 - 某些 clamp / default helper 也被领域模块直接引用，导致“偏好设置 helper”与“领域规则 helper”开始混在一起
 - 主桌宠窗口位置已经从偏好设置迁到 Host Shell app data；preferences 中的旧字段仍保留 sanitize 和 clone 支持，用于旧数据迁移与兼容读取
-- 桌宠大小已经在主窗口装配层拆成 `configuredPetScale` 与 `initialEffectivePetScale`：前者来自 `PetPreferences.petScale` 并用于 resize 初始草稿和保存入口，后者由当前屏幕能力 clamp 后用于首屏渲染、窗口布局同步和运行时显示
+- 桌宠大小已经在主窗口装配层拆成 `configuredPetScale` 与 `initialEffectivePetScale`：前者来自 `PetPreferences.petScale` 并用于 resize 初始草稿和保存入口，后者由当前屏幕能力和主窗口用户可调上限 clamp 后用于首屏渲染、窗口布局同步和运行时显示
 
 因此，这一层当前是“已存在但尚未完全收拢”的边界，而不是已经完成的 service 层。
 

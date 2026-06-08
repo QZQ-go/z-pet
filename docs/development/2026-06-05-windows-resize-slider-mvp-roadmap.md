@@ -318,7 +318,7 @@ macOS：
 
 - slider controls 脱离 subject 后，需要重新确认首帧 ready 时 overlay 不闪空。
 - 如果 overlay bounds 太小，slider 可达最大值可能明显低于用户期望；但这比控件被裁切更适合 MVP。
-- 百分比显示在 slider mode 下改为 `MIN_PET_SCALE` 到 `effectiveSliderMaxScale` 的映射；当 overlay 可达最大 scale 小于 `maxPetScale` 时，用户看到的 `100%` 是当前可达最大，不代表产品全局最大。
+- 百分比显示在 slider mode 下已随 `2026-06-08-pet-resize-scale-state-boundary-roadmap` 收敛为绝对 configured scale 语义：当前用户可调范围为 `50%` 到 `100%`，`100%` 表示 `scale = 1`，不再表示 overlay 可达最大 scale。
 - 四角 mode 保留后，测试需要区分 default slider mode 与 debug corner mode，避免互相拉扯。
 
 ## 11. 当前建议

@@ -1,4 +1,4 @@
-import { clampPetScale, MAX_PET_SCALE, MIN_PET_SCALE } from '../state/pet-preferences';
+import { clampPetScale, MIN_PET_SCALE } from '../state/pet-preferences';
 import type { LogicalPointValue, LogicalSizeValue } from '../shell/pet-window';
 
 export interface PetLayoutContract {
@@ -20,6 +20,7 @@ export const PET_STAGE_BASE_HEIGHT_PX = 440;
 export const PET_LAYOUT_SAFE_INSET_PX = 72;
 export const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
 export const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX = 44;
+export const MAX_RESIZE_CONFIGURABLE_PET_SCALE = 1;
 
 export function resolvePetLayoutContract(
 	petScale: number,
@@ -82,18 +83,18 @@ export function resolvePetWindowLayout(
 
 export function resolveMaxPetScaleForScreenHeight(screenHeight: number): number {
 	if (!Number.isFinite(screenHeight) || screenHeight <= 0) {
-		return MAX_PET_SCALE;
+		return MAX_RESIZE_CONFIGURABLE_PET_SCALE;
 	}
 
 	let minimumScale = MIN_PET_SCALE;
-	let maximumScale = MAX_PET_SCALE;
+	let maximumScale = MAX_RESIZE_CONFIGURABLE_PET_SCALE;
 
 	if (resolvePetWindowLayout(minimumScale, true).height > screenHeight) {
 		return MIN_PET_SCALE;
 	}
 
 	if (resolvePetWindowLayout(maximumScale, true).height <= screenHeight) {
-		return MAX_PET_SCALE;
+		return MAX_RESIZE_CONFIGURABLE_PET_SCALE;
 	}
 
 	for (let iteration = 0; iteration < 24; iteration += 1) {

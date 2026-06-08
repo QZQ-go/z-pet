@@ -19,7 +19,7 @@ import {
 } from "./test-helpers";
 
 describe("pet-app window layout", () => {
-	const defaultResizeCanvasScale = 2;
+	const defaultResizeCanvasScale = 1;
 
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -360,7 +360,7 @@ describe("pet-app window layout", () => {
 			);
 			expect(windowController.syncWindowSizePointCalls).toContainEqual({
 				current: { x: 232, y: 512 },
-				next: { x: 392, y: 952 },
+				next: { x: 232, y: 512 },
 			});
 		});
 
@@ -390,7 +390,7 @@ describe("pet-app window layout", () => {
 		await vi.waitFor(() => {
 			expect(windowController.syncWindowSizePointCalls).toContainEqual({
 				current: { x: 232, y: 512 },
-				next: { x: 392, y: 952 },
+				next: { x: 232, y: 512 },
 			});
 		});
 
@@ -481,9 +481,7 @@ describe("pet-app window layout", () => {
 			height: editingWindowSize.height + 120,
 		});
 
-		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBeGreaterThan(
-			1,
-		);
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
 	});
 
 	it("refreshes pet scale styles when the host display scale factor changes", async () => {
@@ -521,7 +519,7 @@ describe("pet-app window layout", () => {
 	it("updates the preview scale from native resize events instead of pointer geometry", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const targetScale = 1.1;
+		const targetScale = 1;
 		const nativeResizeSize = resolvePetLayoutContract(
 			targetScale,
 			true,
@@ -795,7 +793,7 @@ describe("pet-app window layout", () => {
 
 		const savedScale = Number(root.style.getPropertyValue("--pet-scale"));
 		const stage = root.querySelector<HTMLElement>(".pet-stage");
-		expect(savedScale).toBeGreaterThan(1);
+		expect(savedScale).toBe(1);
 		expect(stage?.style.getPropertyValue("--pet-scale")).toBe(String(savedScale));
 
 		const remountRoot = document.createElement("div");
@@ -814,7 +812,7 @@ describe("pet-app window layout", () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const externallyUpdatedScale = 1.25;
+		const externallyUpdatedScale = 1;
 
 		await mountPetApp(root, {
 			appearance: createTestAppearance(),
@@ -929,9 +927,7 @@ describe("pet-app window layout", () => {
 				?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		}).not.toThrow();
 
-		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBeGreaterThan(
-			1,
-		);
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
 	});
 
 	it("cancels resize edits and restores the saved scale without flipping the pet", async () => {
@@ -962,7 +958,7 @@ describe("pet-app window layout", () => {
 		await windowController.triggerResize({ width: 540, height: 720 });
 
 		const draftScale = Number(root.style.getPropertyValue("--pet-scale"));
-		expect(draftScale).toBeGreaterThan(1);
+		expect(draftScale).toBe(1);
 
 		card?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		expect(stage?.className).toBe("pet-stage pet--idle");

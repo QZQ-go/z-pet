@@ -1,13 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { resolvePetLayoutContract } from "../pet-app/layout";
-import { renderPetSubjectStage } from "../runtime/pet-stage";
 import {
-  MAX_PET_SCALE,
-  MIN_PET_SCALE,
-  clampPetScale,
-} from "../state/pet-preferences";
+  MAX_RESIZE_CONFIGURABLE_PET_SCALE,
+  resolvePetLayoutContract,
+} from "../pet-app/layout";
+import { renderPetSubjectStage } from "../runtime/pet-stage";
+import { MIN_PET_SCALE, clampPetScale } from "../state/pet-preferences";
 import {
   PET_RESIZE_EDITOR_APPLY_EVENT,
   PET_RESIZE_EDITOR_CANCEL_EVENT,
@@ -47,20 +46,18 @@ const resizeCorners: ResizeCorner[] = [
   "bottom-right",
 ];
 
-function formatScaleLabel(scale: number, maxScale: number): string {
-  const effectiveMaxScale = Math.min(
-    MAX_PET_SCALE,
+function resolveResizeEditableMaxScale(maxScale: number): number {
+  return Math.min(
+    MAX_RESIZE_CONFIGURABLE_PET_SCALE,
     Math.max(MIN_PET_SCALE, maxScale),
   );
-  const labelRange = effectiveMaxScale - MIN_PET_SCALE;
+}
 
-  if (labelRange <= 0) {
-    return "100%";
-  }
+function formatScaleLabel(scale: number, maxScale: number): string {
+  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
+  const clampedScale = clampPetScale(scale, { max: effectiveMaxScale });
 
-  const normalizedScale = (scale - MIN_PET_SCALE) / labelRange;
-  const clampedPercentage = Math.max(0, Math.min(1, normalizedScale));
-  return `${Math.round(5 + clampedPercentage * 95)}%`;
+  return `${Math.round(clampedScale * 100)}%`;
 }
 
 function parseScaleLabel(text: string): number | null {
@@ -78,32 +75,20 @@ function resolveScaleFromPercentage(
   percentage: number,
   maxScale: number,
 ): number {
-  const effectiveMaxScale = Math.min(
-    MAX_PET_SCALE,
-    Math.max(MIN_PET_SCALE, maxScale),
+  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
+  const clampedPercentage = Math.max(
+    MIN_PET_SCALE * 100,
+    Math.min(effectiveMaxScale * 100, percentage),
   );
-  const clampedPercentage = Math.max(5, Math.min(100, percentage));
-  const normalizedScale = (clampedPercentage - 5) / 95;
 
-  return clampPetScale(
-    MIN_PET_SCALE + normalizedScale * (effectiveMaxScale - MIN_PET_SCALE),
-    { max: effectiveMaxScale },
-  );
+  return clampPetScale(clampedPercentage / 100, { max: effectiveMaxScale });
 }
 
 function resolvePercentageFromScale(scale: number, maxScale: number): number {
-  const effectiveMaxScale = Math.min(
-    MAX_PET_SCALE,
-    Math.max(MIN_PET_SCALE, maxScale),
-  );
-  const labelRange = effectiveMaxScale - MIN_PET_SCALE;
+  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
+  const clampedScale = clampPetScale(scale, { max: effectiveMaxScale });
 
-  if (labelRange <= 0) {
-    return 100;
-  }
-
-  const normalizedScale = (scale - MIN_PET_SCALE) / labelRange;
-  return Math.round(5 + Math.max(0, Math.min(1, normalizedScale)) * 95);
+  return Math.round(clampedScale * 100);
 }
 
 function closeEditorWindow(): void {
@@ -182,7 +167,7 @@ function resolveManualResizeScaleFromScreenDelta(
       : scaleDeltaFromHeight;
 
   return clampPetScale(dragStart.startScale + combinedScaleDelta, {
-    max: Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale)),
+    max: resolveResizeEditableMaxScale(maxScale),
   });
 }
 
@@ -250,10 +235,7 @@ function resolveMaxAnchoredSubjectScale({
   payload: PetResizeEditorInitPayload;
   maxScale: number;
 }): number {
-  const effectiveMaxScale = Math.min(
-    MAX_PET_SCALE,
-    Math.max(MIN_PET_SCALE, maxScale),
-  );
+  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
 
   if (
     canFitAnchoredSubjectScale({
@@ -358,10 +340,8 @@ function resolveMaxBottomCenterSliderScale({
   requestedMaxScale: number;
   controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
 }): number {
-  const effectiveMaxScale = Math.min(
-    MAX_PET_SCALE,
-    Math.max(MIN_PET_SCALE, requestedMaxScale),
-  );
+  const effectiveMaxScale =
+    resolveResizeEditableMaxScale(requestedMaxScale);
 
   if (
     canFitBottomCenterSliderScale({
@@ -1172,7 +1152,7 @@ export async function mountPetResizeEditorApp(
           interactionMode === "slider"
             ? `
 					<div class="pet-resize-editor-controls" data-resize-editor-controls>
-						<input class="pet-resize-editor-slider" type="range" min="5" max="100" step="1" data-resize-editor-slider />
+						<input class="pet-resize-editor-slider" type="range" min="50" max="100" step="1" data-resize-editor-slider />
 						<div class="pet-resize-editor-toolbar pet-resize-actions" data-resize-editor-toolbar>
 							<div class="pet-resize-scale-label" data-resize-scale-label title="双击输入目标大小"><span class="pet-resize-scale-label__value" data-resize-scale-label-value role="textbox" aria-label="目标大小百分比" contenteditable="false"></span></div>
 							<button class="pet-resize-action" type="button" data-resize-editor-action="apply">保存</button>

@@ -257,7 +257,7 @@ describe('pet-control-surface', () => {
     controlSurface.syncResizePreviewScale(1);
     expect(elements.resizeScaleLabel.textContent).toBe('100%');
     controlSurface.syncResizePreviewScale(1.5);
-    expect(elements.resizeScaleLabel.textContent).toBe('150%');
+    expect(elements.resizeScaleLabel.textContent).toBe('100%');
     elements.saveResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(windowController.focusWindowCalls).toBe(1);
@@ -265,7 +265,7 @@ describe('pet-control-surface', () => {
     expect(elements.contextMenu.hidden).toBe(true);
     expect(elements.resizeOverlay.hidden).toBe(false);
     expect(elements.resizeScaleLabel.hidden).toBe(false);
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1.5);
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
 
     for (let index = 0; index < 4; index += 1) {
       await Promise.resolve();
@@ -610,8 +610,8 @@ describe('pet-control-surface', () => {
     labelValue.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
 
     expect(labelValue.contentEditable).toBe('false');
-    expect(labelValue?.textContent).toBe('150%');
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1.5);
+    expect(labelValue?.textContent).toBe('100%');
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
     expect(syncWindowLayout).not.toHaveBeenCalled();
   });
 
@@ -650,13 +650,13 @@ describe('pet-control-surface', () => {
     elements.resizeSlider.value = '150';
     elements.resizeSlider.dispatchEvent(new Event('input', { bubbles: true }));
 
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1.5);
-    expect(elements.resizeScaleLabel.textContent).toBe('150%');
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
+    expect(elements.resizeScaleLabel.textContent).toBe('100%');
     expect(syncWindowLayout).not.toHaveBeenCalled();
     expect(appliedScales[appliedScales.length - 1]).toMatchObject({
-      scale: 1.5,
+      scale: 1,
       resizeLayoutActive: true,
-      resizePreviewAnchorScale: 1.5,
+      resizePreviewAnchorScale: 1,
     });
   });
 
@@ -697,7 +697,7 @@ describe('pet-control-surface', () => {
     expect(appliedScales[appliedScales.length - 1]).toMatchObject({
       scale: MIN_PET_SCALE,
       resizeLayoutActive: true,
-      resizePreviewAnchorScale: 1.5,
+      resizePreviewAnchorScale: 1,
     });
   });
 
@@ -828,7 +828,7 @@ describe('pet-control-surface', () => {
     }));
 
     expect(windowController.startResizingCalls).toEqual(['bottom-right']);
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
   });
 
   it('uses manual screen-space resize immediately on macOS without invoking native resize', () => {
@@ -875,7 +875,7 @@ describe('pet-control-surface', () => {
     }));
 
     expect(windowController.startResizingCalls).toEqual([]);
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
 
     Object.defineProperty(window.navigator, 'userAgent', {
       configurable: true,
