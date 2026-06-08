@@ -11,11 +11,13 @@
 
 主桌宠 resize 已经从多窗口 preview / Windows overlay 复杂路线，逐步收敛到更稳定的单实例编辑体验：主窗口在 resize 编辑态使用固定最大编辑画布，视觉预览通过 CSS scale 呈现，用户通过 slider / 输入 / 保存 / 取消完成调整。
 
+本文约束的是主窗口 resize 的状态边界和保存语义。Windows 独立 overlay editor 的 slider 历史路线仍保留自己的交互实现与百分比映射；本文不改变那条路线中“slider 100% 表示当前 overlay 可达最大 scale”的语义。
+
 这条路线解决了不少交互和宿主窗口问题，但也暴露出一个更底层的状态边界风险：当前 `PetPreferences.petScale` 在不同位置同时被理解为用户保存的目标大小、当前屏幕下的有效显示大小、resize 编辑态最大画布大小，以及 native resize 回调推导出来的临时 scale。
 
 因此出现过两个典型症状：
 
-- 进入 resize 时从 `100%` 开始，因为控制面 attach 前后的 preferences 快照和实际已应用 scale 不一致。
+- 保存值非 `100%` 时，进入 resize 却从 `100%` 开始，因为控制面 attach 前后的 preferences 快照和实际已应用 configured scale 不一致。
 - 进入 resize 时从 `94%` 开始，因为旧的屏幕高度上限算法把临时有效值泄漏成了配置值。
 
 当前 issue 已经做了局部缓解，但长期上仍需要把 scale 的语义在类型、命名、接口和测试上拆开。
@@ -59,6 +61,7 @@
 来源：
 
 - `PetPreferences.petScale`
+- `PetLocalAppState.petScale` 中作为当前 active suite 投影 / 兼容本机应用状态保存的 scale
 - 用户明确保存 resize
 - 控制台明确保存的桌宠大小设置
 
@@ -73,6 +76,7 @@
 - 被当前屏幕 clamp 直接覆盖
 - 被 native resize echo 直接覆盖
 - 被编辑态最大画布直接覆盖
+- 被 active suite 投影或 local app state 同步时混入 effective scale
 
 ### `effectivePetScale`
 
@@ -149,7 +153,11 @@
   - 后续应保留该职责，但避免把 layout scale 命名或传递成用户配置。
 - `src/state/pet-preferences-service.ts`
   - 当前 `setPetScale()` 是宽入口，任何调用者都可能持久化 scale。
+  - 当前写入会同时更新 `PetPreferences.petScale` 和 `localAppState.petScale`，后续应明确两者在本路线中都只能承接 configured scale。
   - 后续可保留兼容方法，但应新增或改名为更清楚的配置写入入口。
+- `src/state/pet-preferences-projection.ts`
+  - 当前 active suite 投影会从 `localAppState.petScale` 回填 `PetPreferences.petScale`。
+  - 后续应确认该投影只搬运 configured scale，不引入运行时 effective scale。
 - `src/state/pet-preferences-sanitizers.ts`
   - 当前 `clampPetScale()` 同时服务 schema sanitize 和运行时 clamp。
   - 后续应避免把带屏幕 max 的 clamp 用于持久化 sanitize。
@@ -158,7 +166,7 @@
 
 ### Wave 0：测试锁定现状风险
 
-状态：待开始。
+状态：部分已有，仍需补齐。
 
 目标：
 
@@ -167,8 +175,9 @@
 
 任务：
 
-- [ ] 为 `resolveMaxPetScaleForScreenHeight()` 或其调用方补测试，覆盖 `screen.availHeight` 约 `827px` 时默认 `1.0` 不应被显示成 `94%`。
+- [x] 为 `resolveMaxPetScaleForScreenHeight()` 或其调用方补测试，覆盖 `screen.availHeight` 约 `827px` 时默认 `1.0` 不应被显示成 `94%`。（已有 `src/pet-app/layout.test.ts` 基础覆盖，后续如改调用链再补集成语义）
 - [ ] 为主窗口进入 resize 补集成测试：preferences 中 `petScale: 1` 时 label / slider 从 `100%` 开始。
+- [ ] 为主窗口进入 resize 补集成测试：preferences 中 `petScale: 0.7` 或 `1.25` 时 label / slider 从保存值开始，不被默认 `100%` 覆盖。
 - [ ] 为 preferences snapshot attach 顺序补测试：attach 前默认快照不能覆盖启动时已应用的 configured scale。
 - [ ] 为 native resize echo 补测试：窗口 resize 回调只能更新 `draftPetScale`，不能调用 preferences 持久化写入。
 
@@ -213,6 +222,7 @@
 - [ ] 在 `PetPreferencesService` 中新增语义更明确的写入入口，例如 `saveConfiguredPetScale()` 或 `setConfiguredPetScale()`。
 - [ ] 让 control surface 保存 resize 调用新入口。
 - [ ] 保留旧 `setPetScale()` 时，应只作为兼容 facade，并在内部转到新入口。
+- [ ] 明确 `localAppState.petScale` 与 `PetPreferences.petScale` 一样表示 configured scale；service、projection、migration 不得把 effective scale 写入任一字段。
 - [ ] 审计 `rg "setPetScale|persistScale|petScale"` 的调用点，确认只有用户明确保存路径写入配置。
 - [ ] 如有必要，把 `createPetControlSurfaceSettings().persistScale()` 改名为 `saveConfiguredScale()`。
 
@@ -267,7 +277,7 @@
 最低验证：
 
 ```bash
-npx vitest run src/pet-app/app.integration.test.ts src/pet-app/window-listeners.test.ts src/state/pet-preferences-service.test.ts
+npx vitest run src/pet-app/layout.test.ts src/pet-app/app.integration.test.ts src/pet-app/window-listeners.test.ts src/state/pet-preferences-service.test.ts
 npm run build
 ```
 
