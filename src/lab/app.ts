@@ -124,7 +124,7 @@ function renderWorkflowStep(step: LabWorkflowStep, index: number): string {
 	const statusLabel = statusLabelByStepStatus[step.status];
 
 	return `
-		<li class="pet-lab-step" data-lab-step="${step.id}" data-lab-step-status="${step.status}">
+		<li class="pet-ui-list-row pet-lab-step" data-lab-step="${step.id}" data-lab-step-status="${step.status}">
 			<span class="pet-lab-step__index">${index + 1}</span>
 			<div class="pet-lab-step__copy">
 				<div class="pet-lab-step__header">
@@ -143,11 +143,19 @@ function renderSlotCoverage(): string {
 			(group) => `
 				<section class="pet-lab-slot-group">
 					<h3>${group.title}</h3>
-					<div class="pet-lab-slot-list">
+					<ul class="pet-lab-slot-list">
 						${group.slots
-							.map((slot) => `<span class="pet-lab-slot">${slot}</span>`)
+							.map((slot) => `
+								<li class="pet-ui-list-row pet-lab-slot-row">
+									<span class="pet-ui-list-row__copy">
+										<span class="pet-ui-list-row__title pet-lab-slot">${slot}</span>
+										<span class="pet-ui-list-row__meta">single image slot</span>
+									</span>
+									<span class="pet-ui-list-row__value">required</span>
+								</li>
+							`)
 							.join("")}
-					</div>
+					</ul>
 				</section>
 			`,
 		)
@@ -162,34 +170,50 @@ function renderPetLabMarkup(): string {
 				<div class="pet-lab-sidebar__intro" data-tauri-drag-region>
 					<p class="pet-lab-eyebrow">Pet Lab</p>
 					<h1>桌宠实验室</h1>
-					<p>从一句描述或参考图开始，生成一只可安装、可继续编辑、可分享的桌宠套组。</p>
+					<p>Hatch authoring workspace</p>
 				</div>
 				<nav class="pet-lab-nav" aria-label="实验室模块">
 					<a class="pet-ui-sidebar-row" href="#persona" aria-current="page" data-lab-page-link="persona">人设图</a>
 					<a class="pet-ui-sidebar-row" href="#assets" data-lab-page-link="assets">槽位素材</a>
 					<a class="pet-ui-sidebar-row" href="#settings" data-lab-page-link="settings">配置</a>
 				</nav>
-				<div class="pet-ui-surface-card pet-lab-sidebar__status">
-					<span>Authoring Workspace</span>
-					<strong>阶段工作区</strong>
+				<div class="pet-ui-status-strip pet-lab-sidebar__status" data-lab-status-strip>
+					<span class="pet-ui-status-strip__label">Workspace</span>
+					<span class="pet-ui-status-strip__meta">local hatch</span>
 				</div>
 			</section>
 			<section class="pet-lab-main" id="persona" data-lab-page="persona">
-				<div class="pet-lab-hero">
-					<div class="pet-lab-hero__copy">
+				<header class="pet-lab-toolbar" data-lab-task-summary-toolbar>
+					<div class="pet-lab-toolbar__copy">
 						<p class="pet-lab-eyebrow">Persona Image</p>
 						<h2>生成桌宠人设图</h2>
-						<p>先确定角色名字、设定、画风和参考图，作为后续动作槽位素材的统一形象来源。</p>
+						<p>先确定角色名字、设定、画风和参考图。</p>
 					</div>
-					<div class="pet-lab-hero__actions">
+					<div class="pet-lab-toolbar__actions" data-lab-action-row>
+						<span class="pet-ui-tag pet-lab-task__badge">等待生成</span>
 						<button class="pet-ui-button pet-ui-button--primary" type="button" data-lab-create-task>创建人设任务</button>
 					</div>
-				</div>
-				<div class="pet-lab-grid">
-					<section class="pet-ui-surface-card pet-lab-panel pet-lab-panel--form">
+				</header>
+				<div class="pet-lab-workspace">
+					<section class="pet-lab-canvas pet-lab-persona-preview" aria-label="人设图预览" data-lab-canvas-preview>
+						<div class="pet-lab-canvas__header">
+							<div>
+								<p class="pet-lab-eyebrow">Canvas</p>
+								<h3>人设草稿</h3>
+							</div>
+							<span class="pet-ui-tag pet-lab-task__badge">Persona</span>
+						</div>
+						<div class="pet-lab-persona-preview__frame">
+							<div>
+								<strong>Persona</strong>
+								<span>等待创建任务</span>
+							</div>
+						</div>
+					</section>
+					<aside class="pet-lab-inspector" data-lab-inspector>
 						<div class="pet-lab-section-heading">
-							<p class="pet-lab-eyebrow">Request</p>
-							<h2>创作请求</h2>
+							<p class="pet-lab-eyebrow">Inspector</p>
+							<h3>创作请求</h3>
 						</div>
 						<label class="pet-ui-field pet-lab-field">
 							<span class="pet-ui-field__title">桌宠名字</span>
@@ -210,55 +234,47 @@ function renderPetLabMarkup(): string {
 							</div>
 							<button class="pet-ui-button pet-ui-button--ghost" type="button" data-lab-reference-select>选择图片</button>
 						</div>
-					</section>
-					<section class="pet-ui-surface-card pet-lab-panel pet-lab-persona-preview" aria-label="人设图预览">
-						<div class="pet-lab-section-heading">
-							<p class="pet-lab-eyebrow">Draft</p>
-							<h2>人设草稿</h2>
-							<p>人设任务创建后会进入槽位素材阶段，当前 pipeline 会继续使用同一角色设定生成完整素材。</p>
-						</div>
-						<div class="pet-lab-persona-preview__frame">
-							<div>
-								<strong>Persona</strong>
-								<span>等待创建任务</span>
-							</div>
-						</div>
-					</section>
+					</aside>
 				</div>
 			</section>
 			<section class="pet-lab-main" id="assets" data-lab-page="assets" hidden>
-				<div class="pet-lab-hero">
-					<div class="pet-lab-hero__copy">
+				<header class="pet-lab-toolbar" data-lab-task-summary-toolbar>
+					<div class="pet-lab-toolbar__copy">
 						<p class="pet-lab-eyebrow">Slot Assets</p>
 						<h2>生成动作槽位素材</h2>
-						<p>继续执行 generate、bgremove、QA 和 package，把同一人设扩展成可安装的桌宠套组素材。</p>
+						<p>继续执行 generate、bgremove、QA 和 package。</p>
 					</div>
-				</div>
-				<div class="pet-lab-grid">
-					<section class="pet-ui-surface-card pet-lab-panel">
-						<div class="pet-lab-section-heading">
-							<p class="pet-lab-eyebrow">Pipeline</p>
-							<h2>素材生成流程</h2>
+					<div class="pet-lab-toolbar__actions" data-lab-action-row>
+						<span class="pet-ui-tag pet-lab-task__badge">17 slots</span>
+					</div>
+				</header>
+				<div class="pet-lab-workspace pet-lab-workspace--assets">
+					<section class="pet-lab-canvas" data-lab-canvas-preview>
+						<div class="pet-lab-canvas__header">
+							<div>
+								<p class="pet-lab-eyebrow">Pipeline</p>
+								<h3>素材生成流程</h3>
+							</div>
+							<span class="pet-ui-tag pet-lab-task__badge">task</span>
 						</div>
-						<div class="pet-ui-surface-card pet-lab-task" data-lab-task-status aria-live="polite">
+						<div class="pet-lab-task" data-lab-task-status aria-live="polite">
 							<p class="pet-lab-task__empty">还没有生成任务。先在人设图页面创建任务，再继续生成槽位素材。</p>
 						</div>
 					</section>
-					<section class="pet-ui-surface-card pet-lab-panel">
+					<aside class="pet-lab-summary">
 						<div class="pet-lab-section-heading">
-							<p class="pet-lab-eyebrow">Stages</p>
-							<h2>阶段进度</h2>
+							<p class="pet-lab-eyebrow">Summary</p>
+							<h3>阶段进度</h3>
 						</div>
-						<ol class="pet-lab-steps">
+						<ol class="pet-lab-steps" data-lab-stage-progress>
 							${labWorkflowSteps.map(renderWorkflowStep).join("")}
 						</ol>
-					</section>
+					</aside>
 				</div>
-				<section class="pet-ui-surface-card pet-lab-panel pet-lab-panel--wide">
+				<section class="pet-lab-coverage" data-lab-slot-coverage-row-list>
 					<div class="pet-lab-section-heading">
 						<p class="pet-lab-eyebrow">Slot Profile</p>
-						<h2>默认素材覆盖</h2>
-						<p>实验室第一阶段按当前运行时的单张语义素材套组来组织，不引入动画 atlas。</p>
+						<h3>默认素材覆盖</h3>
 					</div>
 					<div class="pet-lab-slot-grid">
 						${renderSlotCoverage()}
@@ -266,22 +282,22 @@ function renderPetLabMarkup(): string {
 				</section>
 			</section>
 			<section class="pet-lab-main" id="settings" data-lab-page="settings" hidden>
-				<div class="pet-lab-hero">
-					<div class="pet-lab-hero__copy">
+				<header class="pet-lab-toolbar" data-lab-task-summary-toolbar>
+					<div class="pet-lab-toolbar__copy">
 						<p class="pet-lab-eyebrow">Configuration</p>
 						<h2>配置</h2>
-						<p>管理 Hatch provider 凭据和本机生成环境。生成任务只读取配置状态，不在套组产物中保存 secret。</p>
+						<p>管理 Hatch provider 凭据和本机生成环境。</p>
 					</div>
-				</div>
-				<section class="pet-ui-surface-card pet-lab-panel pet-lab-panel--settings">
-					<div class="pet-lab-section-heading">
-						<p class="pet-lab-eyebrow">Provider</p>
-						<h2>Hatch Provider</h2>
+					<div class="pet-lab-toolbar__actions" data-lab-action-row>
+						<span class="pet-ui-tag pet-lab-task__badge">local secret boundary</span>
 					</div>
-					<section class="pet-ui-surface-card pet-lab-credential" aria-label="Hatch provider 凭据">
-						<div class="pet-lab-credential__header">
+				</header>
+				<div class="pet-lab-workspace pet-lab-workspace--settings">
+					<section class="pet-lab-config-detail" data-lab-credential-section>
+						<div class="pet-lab-object-header">
 							<div>
-								<strong>凭据状态</strong>
+								<p class="pet-lab-eyebrow">Provider</p>
+								<h3>Hatch Provider</h3>
 								<span data-lab-credential-status>正在读取凭据状态…</span>
 							</div>
 							<button class="pet-ui-button pet-ui-button--danger" type="button" data-lab-credential-clear>清除</button>
@@ -296,9 +312,26 @@ function renderPetLabMarkup(): string {
 								<input class="pet-ui-text-input" type="password" autocomplete="current-password" data-lab-provider-password />
 							</label>
 						</div>
-						<button class="pet-ui-button pet-ui-button--primary" type="button" data-lab-credential-save>保存凭据</button>
+						<div class="pet-lab-action-row" data-lab-action-row>
+							<button class="pet-ui-button pet-ui-button--primary" type="button" data-lab-credential-save>保存凭据</button>
+						</div>
 					</section>
-				</section>
+					<aside class="pet-lab-environment" data-lab-status-strip>
+						<details class="pet-ui-disclosure" open>
+							<summary class="pet-ui-disclosure__summary">本机生成环境</summary>
+							<div class="pet-ui-disclosure__body">
+								<div class="pet-ui-status-strip">
+									<span class="pet-ui-status-strip__label">凭据边界</span>
+									<span class="pet-ui-status-strip__meta">native only</span>
+								</div>
+								<div class="pet-ui-status-strip">
+									<span class="pet-ui-status-strip__label">产物</span>
+									<span class="pet-ui-status-strip__meta">.zpet review before install</span>
+								</div>
+							</div>
+						</details>
+					</aside>
+				</div>
 			</section>
 		</main>
 	`.trim();

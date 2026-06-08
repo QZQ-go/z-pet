@@ -135,8 +135,16 @@ describe("pet lab app", () => {
 		expect(root.textContent).toContain("生成动作槽位素材");
 		expect(root.textContent).toContain("配置");
 		expect(root.textContent).toContain("安装为套组");
+		expect(root.querySelector("[data-lab-task-summary-toolbar]")).not.toBeNull();
+		expect(root.querySelector("[data-lab-canvas-preview]")).not.toBeNull();
+		expect(root.querySelector("[data-lab-inspector]")).not.toBeNull();
+		expect(root.querySelector("[data-lab-status-strip]")).not.toBeNull();
+		expect(root.querySelector("[data-lab-action-row]")).not.toBeNull();
+		expect(root.querySelector(".pet-lab-hero")).toBeNull();
+		expect(root.querySelector(".pet-lab-grid")).toBeNull();
+		expect(root.querySelector(".pet-lab-panel")).toBeNull();
 		expect(root.querySelector('[data-lab-step="concept"]')).not.toBeNull();
-		expect(root.querySelectorAll(".pet-lab-slot")).toHaveLength(17);
+		expect(root.querySelectorAll(".pet-ui-list-row.pet-lab-slot-row")).toHaveLength(17);
 		expect(root.querySelector("[data-lab-create-task]")).not.toBeNull();
 		expect(root.querySelector<HTMLElement>('[data-lab-page="persona"]')?.hidden).toBe(false);
 		expect(root.querySelector<HTMLElement>('[data-lab-page="assets"]')?.hidden).toBe(true);
@@ -153,6 +161,8 @@ describe("pet lab app", () => {
 		expect(
 			root.querySelector<HTMLAnchorElement>('[data-lab-page-link="settings"]')?.getAttribute("aria-current"),
 		).toBe("page");
+		expect(root.querySelector("[data-lab-credential-section]")).not.toBeNull();
+		expect(root.querySelector(".pet-lab-object-header")).not.toBeNull();
 	});
 
 	it("creates a local hatch task from the lab request", async () => {
@@ -587,6 +597,8 @@ describe("pet lab app", () => {
 		expect(root.textContent).toContain("Hatch 小Z");
 		expect(root.textContent).toContain("17 个素材");
 		expect(root.textContent).not.toContain("/Users/qzq/private");
+		expect(root.querySelector("[data-lab-package-review]")).not.toBeNull();
+		expect(root.querySelector(".pet-lab-package-review.pet-ui-surface-card")).not.toBeNull();
 
 		root.querySelector<HTMLButtonElement>("[data-lab-install-package]")?.click();
 		await flushLabPromises();

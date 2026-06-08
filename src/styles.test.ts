@@ -36,6 +36,9 @@ describe('styles entrypoint contract', () => {
 	});
 
 	it('keeps Lab on shared UI primitives instead of redefining base controls', () => {
+		expect(labStyles).not.toMatch(/\.pet-lab-hero\b/);
+		expect(labStyles).not.toMatch(/\.pet-lab-grid\b/);
+		expect(labStyles).not.toMatch(/\.pet-lab-panel\b/);
 		expect(labStyles).not.toMatch(/\.pet-lab-button\b/);
 		expect(labStyles).not.toMatch(/\.pet-lab-button--primary\b/);
 		expect(labStyles).not.toMatch(/\.pet-lab-field\s+(?:input|textarea)\b/);
