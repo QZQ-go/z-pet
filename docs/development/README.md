@@ -25,6 +25,7 @@
 ## Active
 
 - [Agentic UI Development Governance Roadmap](./2026-06-09-agentic-ui-development-governance-roadmap.md)
+- [Pet Resize Scale State Boundary Roadmap](./2026-06-08-pet-resize-scale-state-boundary-roadmap.md)
 - [Control Console UI Refactor Blueprint Roadmap](./2026-06-08-control-console-ui-refactor-blueprint-roadmap.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
