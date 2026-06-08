@@ -33,7 +33,7 @@ interface AttachPetWindowListenersOptions {
 	controlSurface: PetControlSurface;
 	maxPetScale: number;
 	shouldDeferNativeResizeCorrection: boolean;
-	getCurrentPetScale: () => number;
+	getCurrentEffectivePetScale: () => number;
 	getCurrentMode: () => PetMode;
 	setLastAppliedWindowLayout: (layout: LogicalSizeValue | null) => void;
 	applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
@@ -47,7 +47,7 @@ export function attachPetWindowListeners({
 	controlSurface,
 	maxPetScale,
 	shouldDeferNativeResizeCorrection,
-	getCurrentPetScale,
+	getCurrentEffectivePetScale,
 	getCurrentMode,
 	setLastAppliedWindowLayout,
 	applyPetScale,
@@ -60,7 +60,7 @@ export function attachPetWindowListeners({
 	});
 	void windowController.onScaleChanged?.(() => {
 		const currentMode = getCurrentMode();
-		applyPetScale(getCurrentPetScale(), {
+		applyPetScale(getCurrentEffectivePetScale(), {
 			resizeLayoutActive: controlSurface.isResizeEditing(),
 		});
 		refreshVisualBounds(currentMode);
@@ -76,8 +76,8 @@ export function attachPetWindowListeners({
 		}
 
 		const activeResizeCorner = controlSurface.getActiveResizeCorner();
-		const currentPetScale = getCurrentPetScale();
-		const staleRuntimeLayout = resolvePetWindowLayout(currentPetScale, false);
+		const currentEffectivePetScale = getCurrentEffectivePetScale();
+		const staleRuntimeLayout = resolvePetWindowLayout(currentEffectivePetScale, false);
 		if (!activeResizeCorner && areLogicalSizesEqual(size, staleRuntimeLayout)) {
 			return;
 		}
@@ -92,10 +92,10 @@ export function attachPetWindowListeners({
 			return;
 		}
 
-		const nextScale = resolvePetScaleFromWindowSize(size, maxPetScale, true);
-		controlSurface.syncResizePreviewScale(nextScale);
+		const observedDraftPetScale = resolvePetScaleFromWindowSize(size, maxPetScale, true);
+		controlSurface.syncResizePreviewScale(observedDraftPetScale);
 
-		const expectedLayout = resolvePetWindowLayout(nextScale, true);
+		const expectedLayout = resolvePetWindowLayout(observedDraftPetScale, true);
 		if (areLogicalSizesEqual(size, expectedLayout)) {
 			setLastAppliedWindowLayout(expectedLayout);
 			return;
@@ -121,7 +121,7 @@ export function attachPetWindowListeners({
 						requestedHeight: size.height,
 						targetWidth: expectedLayout.width,
 						targetHeight: expectedLayout.height,
-						nextScale,
+						observedDraftPetScale,
 						isResizeEditing: controlSurface.isResizeEditing(),
 						hasActiveManualResizeSession: controlSurface.hasActiveManualResizeSession(),
 						activeResizeCorner,

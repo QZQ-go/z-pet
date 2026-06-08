@@ -23,7 +23,7 @@ interface CreatePetAppPreferencesSnapshotControllerOptions {
 	providedHitTester?: PetHitTester;
 	runtime: PetRuntime;
 	maxPetScale: number;
-	getCurrentPetScale: () => number;
+	getCurrentEffectivePetScale: () => number;
 	getCurrentMode: () => PetMode;
 	isResizeEditing: () => boolean;
 	applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
@@ -46,7 +46,7 @@ export function createPetAppPreferencesSnapshotController({
 	providedHitTester,
 	runtime,
 	maxPetScale,
-	getCurrentPetScale,
+	getCurrentEffectivePetScale,
 	getCurrentMode,
 	isResizeEditing,
 	applyPetScale,
@@ -99,17 +99,17 @@ export function createPetAppPreferencesSnapshotController({
 		});
 		refreshVisualBounds(getCurrentMode());
 
-		const nextScale = clampPetScale(nextPreferences.petScale, {
+		const nextEffectivePetScale = clampPetScale(nextPreferences.petScale, {
 			max: maxPetScale,
 		});
 		if (isResizeEditing()) {
 			return;
 		}
 
-		if (Math.abs(nextScale - getCurrentPetScale()) > 0.0001) {
-			applyPetScale(nextScale);
+		if (Math.abs(nextEffectivePetScale - getCurrentEffectivePetScale()) > 0.0001) {
+			applyPetScale(nextEffectivePetScale);
 			syncWindowLayout({
-				petScale: nextScale,
+				petScale: nextEffectivePetScale,
 				isEditing: false,
 				wasEditing: false,
 				activeResizeCorner: null,
