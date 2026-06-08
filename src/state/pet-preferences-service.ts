@@ -56,6 +56,7 @@ export interface PetPreferencesService {
   renameActiveSuite(name: string): PetPreferences;
   deleteSuite(suiteId: string): PetPreferences;
   setPetWindowPosition(position: PetWindowPosition): PetPreferences;
+  setConfiguredPetScale(petScale: number): PetPreferences;
   setPetScale(petScale: number): PetPreferences;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): PetPreferences;
   setRestConfig(restConfig: PetRuntimeRestConfig): PetPreferences;
@@ -234,7 +235,7 @@ export function createPetPreferencesService({
         },
       }));
     },
-    setPetScale(petScale) {
+    setConfiguredPetScale(petScale) {
       return commit((currentSnapshot) => ({
         ...currentSnapshot,
         petScale,
@@ -243,6 +244,9 @@ export function createPetPreferencesService({
           petScale,
         },
       }));
+    },
+    setPetScale(petScale) {
+      return this.setConfiguredPetScale(petScale);
     },
     setSchedulerConfig(schedulerConfig) {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {

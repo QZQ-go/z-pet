@@ -739,7 +739,7 @@ export function createPetControlSurface({
     isResizeExitSettling = true;
 		activeResizeCorner = null;
 		manualResizeSession = null;
-		settings.persistScale(savedPetScale);
+		settings.saveConfiguredScale(savedPetScale);
 		void finishResizeExit(previousState).then(() => {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     });

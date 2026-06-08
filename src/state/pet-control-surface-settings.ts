@@ -15,8 +15,8 @@ export function createPetControlSurfaceSettings({
 		return preferencesService.getSnapshot();
 	}
 
-	function persistScale(petScale: number): void {
-		preferencesService.setPetScale(petScale);
+	function saveConfiguredScale(petScale: number): void {
+		preferencesService.setConfiguredPetScale(petScale);
 	}
 
 	return {
@@ -37,8 +37,8 @@ export function createPetControlSurfaceSettings({
 				...getSnapshot().appearanceSources,
 			};
 		},
-		persistScale(petScale: number): void {
-			persistScale(petScale);
+		saveConfiguredScale(petScale: number): void {
+			saveConfiguredScale(petScale);
 		},
 		updateRestConfig(restConfig: PetRuntimeRestConfig): void {
 			preferencesService.setRestConfig(restConfig);

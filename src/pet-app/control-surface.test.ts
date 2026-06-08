@@ -565,7 +565,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
-    preferencesService.setPetScale(1);
+    preferencesService.setConfiguredPetScale(1);
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(elements.resizeScaleLabel.textContent).toBe('100%');

@@ -170,6 +170,20 @@ describe('createPetPreferencesService', () => {
     unsubscribe();
   });
 
+  it('saves configured pet scale to shared preferences and local app state', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    const listener = vi.fn();
+    service.subscribe(listener);
+
+    const updated = service.setConfiguredPetScale(1.25);
+
+    expect(updated.petScale).toBe(1.25);
+    expect(updated.localAppState.petScale).toBe(1.25);
+    expect(service.getSnapshot().petScale).toBe(1.25);
+    expect(listener).toHaveBeenCalledWith(updated);
+  });
+
   it('reloads from storage after an external write and emits the fresh snapshot', () => {
     const storage = createStorageStub();
     const service = createPetPreferencesService({ storage });
