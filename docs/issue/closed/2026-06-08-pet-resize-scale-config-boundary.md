@@ -1,9 +1,27 @@
 # Pet Resize Scale Config Boundary Issue
 
-> 状态：active（当前已局部缓解；仍需长期分层）
+> 状态：closed
 > 日期：2026-06-08
 > 关联架构：`docs/architecture/state/preferences-state.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`
 > 触发场景：打开主桌宠调整大小时，百分比从 100% 或 94% 这类屏幕约束值开始，而不是从用户感知的已保存桌宠大小开始
+
+## 关闭记录
+
+关闭日期：2026-06-08。
+
+修复摘要：
+
+- `PetPreferences.petScale` 已在代码和长期文档中明确为 configured scale。
+- 主窗口装配层拆出 `configuredPetScale` 与 `initialEffectivePetScale`，控制面 resize 草稿从 configured scale 初始化。
+- resize 保存通过 `saveConfiguredScale()` / `setConfiguredPetScale()` 写入配置；native resize echo 只更新 `observedDraftPetScale` / `draftPetScale`，不调用配置持久化入口。
+- `preferences-snapshot.ts` 中的 preferences -> runtime 投影已命名为 `nextEffectivePetScale`。
+
+验证：
+
+```bash
+npx vitest run src/pet-app/layout.test.ts src/pet-app/initial-mount-state.test.ts src/pet-app/control-surface.test.ts src/pet-app/control-surface.integration.test.ts src/pet-app/window-listeners.test.ts src/state/pet-control-surface-settings.test.ts src/state/pet-preferences-service.test.ts
+npm run build
+```
 
 ## 背景
 

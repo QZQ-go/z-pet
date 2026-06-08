@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-04
-> 更新触发：Tauri 窗口配置、窗口 label、capability 权限、原生命令、asset protocol、系统级常驻入口、前端窗口控制器边界或桌面端产品范围变化
+> 最后更新：2026-06-08
+> 更新触发：补充主窗口 resize echo 与桌宠 scale 持久化边界
 
 ## 职责
 
@@ -91,6 +91,8 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - 通过 `exit_app` 退出应用
 - 显示隐藏启动的主窗口
 - 通过 `read_pet_window_state` / `write_pet_window_state` 读取和写入 shell 层主窗口坐标状态
+
+主窗口 resize / scale factor change 回调只表达宿主窗口观察到的运行时事实。它们可以触发当前 effective scale 重新应用、resize 草稿预览更新、视觉几何刷新或窗口尺寸纠偏，但不能把观察到的窗口尺寸或屏幕约束值直接持久化为 `PetPreferences.petScale`。桌宠大小配置的保存资格属于 App State / Preferences 的 configured scale 写入入口，只有用户明确保存 resize 或控制台明确保存大小设置时才写入。
 
 `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-lab-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
 

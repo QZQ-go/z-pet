@@ -2,10 +2,28 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-08
-> 状态：active
-> 问题来源：`docs/issue/2026-06-08-pet-resize-scale-config-boundary.md`
+> 状态：done
+> 问题来源：`docs/issue/closed/2026-06-08-pet-resize-scale-config-boundary.md`
 > 相关长期文档：`docs/architecture/state/preferences-state.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`
 > 相关开发文档：`docs/development/2026-06-05-windows-resize-slider-mvp-roadmap.md`
+
+## 完成记录
+
+完成日期：2026-06-08。
+
+落地摘要：
+
+- 主窗口启动状态拆出 `configuredPetScale` 与 `initialEffectivePetScale`，控制面 resize 初始草稿从 configured scale 开始。
+- 控制面保存 resize 通过 `saveConfiguredScale()` -> `setConfiguredPetScale()` 写入配置，旧 `setPetScale()` 保留为兼容 facade。
+- preferences snapshot 使用 `nextEffectivePetScale` 表达 configured -> effective 投影；native resize echo 使用 `observedDraftPetScale` 表达窗口观察值只进入草稿预览。
+- 长期架构文档已回填，issue 已移入 `docs/issue/closed/`。
+
+验证：
+
+```bash
+npx vitest run src/pet-app/layout.test.ts src/pet-app/initial-mount-state.test.ts src/pet-app/control-surface.test.ts src/pet-app/control-surface.integration.test.ts src/pet-app/window-listeners.test.ts src/state/pet-control-surface-settings.test.ts src/state/pet-preferences-service.test.ts
+npm run build
+```
 
 ## 背景
 
@@ -166,7 +184,7 @@
 
 ### Wave 0：测试锁定现状风险
 
-状态：部分已有，仍需补齐。
+状态：已完成。
 
 目标：
 
@@ -176,10 +194,10 @@
 任务：
 
 - [x] 为 `resolveMaxPetScaleForScreenHeight()` 或其调用方补测试，覆盖 `screen.availHeight` 约 `827px` 时默认 `1.0` 不应被显示成 `94%`。（已有 `src/pet-app/layout.test.ts` 基础覆盖，后续如改调用链再补集成语义）
-- [ ] 为主窗口进入 resize 补集成测试：preferences 中 `petScale: 1` 时 label / slider 从 `100%` 开始。
-- [ ] 为主窗口进入 resize 补集成测试：preferences 中 `petScale: 0.7` 或 `1.25` 时 label / slider 从保存值开始，不被默认 `100%` 覆盖。
-- [ ] 为 preferences snapshot attach 顺序补测试：attach 前默认快照不能覆盖启动时已应用的 configured scale。
-- [ ] 为 native resize echo 补测试：窗口 resize 回调只能更新 `draftPetScale`，不能调用 preferences 持久化写入。
+- [x] 为主窗口进入 resize 补集成测试：preferences 中 `petScale: 1` 时 label / slider 从 `100%` 开始。
+- [x] 为主窗口进入 resize 补集成测试：preferences 中 `petScale: 0.5` 和 `1.25` 时 label / slider 从保存值开始，不被默认 `100%` 覆盖。
+- [x] 为 preferences snapshot attach 顺序补测试：attach 前默认快照不能覆盖启动时已应用的 configured scale。
+- [x] 为 native resize echo 补测试：窗口 resize 回调只能更新 `draftPetScale`，不能调用 preferences 持久化写入。
 
 验收：
 
@@ -188,7 +206,7 @@
 
 ### Wave 1：命名拆分与入口约束
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -197,11 +215,11 @@
 
 任务：
 
-- [ ] 在 `src/pet-app/initial-mount-state.ts` 中新增 `configuredPetScale`，直接来自 sanitized preferences。
-- [ ] 将当前 `initialPetScale` 语义收窄为 `initialEffectivePetScale` 或等价命名。
-- [ ] 调整 `mountPetApp()` 内部变量，避免把配置值和当前显示值都叫 `currentPetScale`。
-- [ ] 调整 `createMountedPetControlSurface()` 参数，让 resize 初始值来自 configured scale。
-- [ ] 保留 `maxPetScale` 作为可达上限，而不是配置事实。
+- [x] 在 `src/pet-app/initial-mount-state.ts` 中新增 `configuredPetScale`，直接来自 sanitized preferences。
+- [x] 将当前 `initialPetScale` 语义收窄为 `initialEffectivePetScale` 或等价命名。
+- [x] 调整 `mountPetApp()` 内部变量，避免把配置值和当前显示值都叫 `currentPetScale`。
+- [x] 调整 `createMountedPetControlSurface()` 参数，让 resize 初始值来自 configured scale。
+- [x] 保留 `maxPetScale` 作为可达上限，而不是配置事实。
 
 验收：
 
@@ -211,7 +229,7 @@
 
 ### Wave 2：持久化 API 收口
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -219,12 +237,12 @@
 
 任务：
 
-- [ ] 在 `PetPreferencesService` 中新增语义更明确的写入入口，例如 `saveConfiguredPetScale()` 或 `setConfiguredPetScale()`。
-- [ ] 让 control surface 保存 resize 调用新入口。
-- [ ] 保留旧 `setPetScale()` 时，应只作为兼容 facade，并在内部转到新入口。
-- [ ] 明确 `localAppState.petScale` 与 `PetPreferences.petScale` 一样表示 configured scale；service、projection、migration 不得把 effective scale 写入任一字段。
-- [ ] 审计 `rg "setPetScale|persistScale|petScale"` 的调用点，确认只有用户明确保存路径写入配置。
-- [ ] 如有必要，把 `createPetControlSurfaceSettings().persistScale()` 改名为 `saveConfiguredScale()`。
+- [x] 在 `PetPreferencesService` 中新增语义更明确的写入入口，例如 `saveConfiguredPetScale()` 或 `setConfiguredPetScale()`。
+- [x] 让 control surface 保存 resize 调用新入口。
+- [x] 保留旧 `setPetScale()` 时，应只作为兼容 facade，并在内部转到新入口。
+- [x] 明确 `localAppState.petScale` 与 `PetPreferences.petScale` 一样表示 configured scale；service、projection、migration 不得把 effective scale 写入任一字段。
+- [x] 审计 `rg "setPetScale|persistScale|petScale"` 的调用点，确认只有用户明确保存路径写入配置。
+- [x] 如有必要，把 `createPetControlSurfaceSettings().persistScale()` 改名为 `saveConfiguredScale()`。
 
 验收：
 
@@ -233,7 +251,7 @@
 
 ### Wave 3：运行时投影与窗口回声防线
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -241,10 +259,10 @@
 
 任务：
 
-- [ ] 明确 `preferences-snapshot.ts` 中 `nextPreferences.petScale -> nextEffectivePetScale` 的投影命名。
-- [ ] 明确 `window-listeners.ts` 中 `resolvePetScaleFromWindowSize()` 的结果是 observed / draft scale，而不是 configured scale。
-- [ ] 确认 scale factor 变化只重新应用当前 effective scale 和视觉几何，不保存 preferences。
-- [ ] 如发现已有 helper 接收 `petScale` 但实际需要 layout scale，改成 `layoutPetScale` / `windowLayoutScale` / `resizeCanvasScale`。
+- [x] 明确 `preferences-snapshot.ts` 中 `nextPreferences.petScale -> nextEffectivePetScale` 的投影命名。
+- [x] 明确 `window-listeners.ts` 中 `resolvePetScaleFromWindowSize()` 的结果是 observed / draft scale，而不是 configured scale。
+- [x] 确认 scale factor 变化只重新应用当前 effective scale 和视觉几何，不保存 preferences。
+- [x] 如发现已有 helper 接收 `petScale` 但实际需要 layout scale，改成 `layoutPetScale` / `windowLayoutScale` / `resizeCanvasScale`。
 
 验收：
 
@@ -253,7 +271,7 @@
 
 ### Wave 4：文档回填与 issue 归档
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -261,11 +279,11 @@
 
 任务：
 
-- [ ] 更新 `docs/architecture/state/preferences-state.done.md`，说明 `PetPreferences.petScale` 是 configured value，不是 effective display fact。
-- [ ] 更新 `docs/architecture/state/control-surface.done.md`，说明 resize 编辑态拥有 `draftPetScale` 和 `resizeCanvasScale`，保存才写配置。
-- [ ] 如窗口约束命名变化影响 Host Shell，更新 `docs/architecture/host-shell-windowing.done.md` 的窗口布局说明。
-- [ ] 将 `docs/issue/2026-06-08-pet-resize-scale-config-boundary.md` 移入 `docs/issue/closed/`，并记录验证结果。
-- [ ] 完成本路线后移入 `docs/development/done/`，同步 `docs/development/README.md`。
+- [x] 更新 `docs/architecture/state/preferences-state.done.md`，说明 `PetPreferences.petScale` 是 configured value，不是 effective display fact。
+- [x] 更新 `docs/architecture/state/control-surface.done.md`，说明 resize 编辑态拥有 `draftPetScale` 和 `resizeCanvasScale`，保存才写配置。
+- [x] 如窗口约束命名变化影响 Host Shell，更新 `docs/architecture/host-shell-windowing.done.md` 的窗口布局说明。
+- [x] 将 `docs/issue/2026-06-08-pet-resize-scale-config-boundary.md` 移入 `docs/issue/closed/`，并记录验证结果。
+- [x] 完成本路线后移入 `docs/development/done/`，同步 `docs/development/README.md`。
 
 验收：
 

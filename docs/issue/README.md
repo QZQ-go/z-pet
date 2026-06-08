@@ -10,12 +10,6 @@
 - 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/development/2026-06-05-windows-resize-slider-mvp-roadmap.md`。
 - 当前判断：不建议继续沿用双窗口 preview 路线；后续应优先保证桌面上只有一个桌宠实例。
 
-### [Pet Resize Scale Config Boundary](./2026-06-08-pet-resize-scale-config-boundary.md)
-
-- 适用场景：打开主桌宠调整大小时，百分比从 100% / 94% 这类默认快照或屏幕约束值开始，而不是从用户保存的桌宠大小开始。
-- 先读当前事实来源：`docs/architecture/state/preferences-state.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`。
-- 当前判断：`PetPreferences.petScale` 应作为用户配置 scale；屏幕限制、当前有效 scale 和 resize 最大编辑画布应作为派生值，不应在未保存时反写污染配置。
-
 ### [AI Chat Thinking Feedback Observability Gap](./2026-06-01-ai-chat-thinking-feedback-observability-gap.md)
 
 - 适用场景：聊天窗口已经展示“正在想怎么回答…”，但主桌宠没有切到 thinking / feedback 动作，且无法从截图或普通日志定位失败跳点。
@@ -31,6 +25,12 @@
 ## Closed
 
 Closed issue 是历史诊断与防复发记录。复查同类问题时可以先读，但不要把文中的旧文件路径直接当成当前代码地图。
+
+### [Pet Resize Scale Config Boundary](./closed/2026-06-08-pet-resize-scale-config-boundary.md)
+
+- 适用场景：复查主桌宠 resize 打开时从 100% / 94% 这类默认快照或屏幕约束值开始的历史问题。
+- 先读当前事实来源：`docs/architecture/state/preferences-state.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`。
+- 当前代码入口：`src/pet-app/initial-mount-state.ts`、`src/pet-app/control-surface.ts`、`src/pet-app/preferences-snapshot.ts`、`src/pet-app/window-listeners.ts`、`src/state/pet-preferences-service.ts`。
 
 ### [Large Source File Decomposition](./closed/2026-06-02-large-source-file-decomposition.md)
 
