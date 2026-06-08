@@ -4,6 +4,12 @@
 
 ## Active
 
+### [Windows Resize Dual-window Preview Route](./2026-06-08-windows-resize-dual-window-preview-route.md)
+
+- 适用场景：Windows resize editor 尝试拆成 preview 窗口与 controls 小窗后，出现 controls 不跟随、取消后两个桌宠、click-through 与拖拽互相拉扯等问题。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/development/2026-06-05-windows-resize-slider-mvp-roadmap.md`。
+- 当前判断：不建议继续沿用双窗口 preview 路线；后续应优先保证桌面上只有一个桌宠实例。
+
 ### [AI Chat Thinking Feedback Observability Gap](./2026-06-01-ai-chat-thinking-feedback-observability-gap.md)
 
 - 适用场景：聊天窗口已经展示“正在想怎么回答…”，但主桌宠没有切到 thinking / feedback 动作，且无法从截图或普通日志定位失败跳点。
