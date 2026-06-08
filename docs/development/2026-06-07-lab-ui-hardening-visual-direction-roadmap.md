@@ -6,6 +6,7 @@
 > 前置路线：`docs/development/done/2026-06-07-ui-modernization-and-lab-blueprint-roadmap.md`
 > 相关长期文档：`docs/design/DESIGN.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/hatch-generation-ui-design.md`、`docs/design/control-console-ui-design.md`
 > 相关调研文档：`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`
+> Lab 视觉收敛文档：`docs/navigation/2026-06-07-lab-ui-hardening-visual-reference.md`
 
 ## 背景
 
@@ -139,6 +140,16 @@ Lab shell
 ## 波次计划
 
 ### Wave 0：视觉审计与主参考收敛
+
+状态：已完成（2026-06-08）。产物见 `docs/navigation/2026-06-07-lab-ui-hardening-visual-reference.md`。
+
+完成摘要：
+
+- 主参考固定为 `Chatbox + Cherry Studio + Open WebUI`，分别承担 compact shell、provider detail / credential section、split pane / artifact / status row 的 Lab 视觉职责。
+- Raycast / Linear 已降级为 `inspiration-only`，只作为 hairline、surface ladder、紧凑圆角和状态层级的低权重旁证。
+- 已产出 Lab 专用 visual translation table，覆盖 sidebar、toolbar、canvas、inspector、status strip、row list、disclosure、radius / shadow、typography 和 action row。
+- 已标出真实 Lab 需要删除 / 降级的旧 UI 语言：`.pet-lab-hero`、section card grid、表单卡片堆叠、tag pile 和没有当前对象的抽象状态卡片。
+- 已明确 shared primitive 与 Lab-specific layout 边界：`list-row`、`status-strip`、`disclosure`、`segmented-control` 可提升；canvas、slot coverage 业务结构、package review 和 Hatch action row 保留为 Lab 领域布局。
 
 目标：
 
