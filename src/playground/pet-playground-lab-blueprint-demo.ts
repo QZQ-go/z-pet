@@ -55,9 +55,12 @@ function renderLayoutSizes(): string {
 
 function renderSlotCoverage(): string {
 	return LAB_BLUEPRINT_SLOTS.map((slot) => `
-		<li class="pet-lab-blueprint__slot-row" data-lab-blueprint-slot-state="${slot.state}">
-			<span class="pet-lab-blueprint__slot-name">${slot.name}</span>
-			<span class="pet-lab-blueprint__slot-progress">${slot.progress}</span>
+		<li class="pet-ui-list-row pet-lab-blueprint__slot-row" data-lab-blueprint-slot-state="${slot.state}">
+			<span class="pet-ui-list-row__copy">
+				<span class="pet-ui-list-row__title pet-lab-blueprint__slot-name">${slot.name}</span>
+				<span class="pet-ui-list-row__meta">${slot.state}</span>
+			</span>
+			<span class="pet-ui-list-row__value pet-lab-blueprint__slot-progress">${slot.progress}</span>
 			${renderStatusChip(slot.state, slot.tone)}
 		</li>
 	`).join('');
@@ -133,7 +136,7 @@ function renderSlotTaskContent(): string {
 					<div class="pet-lab-blueprint__pending-frame">rest-phone</div>
 				</div>
 			</div>
-			<aside class="pet-ui-surface-card pet-lab-blueprint__summary-card" data-lab-blueprint-slot-coverage>
+			<aside class="pet-lab-blueprint__summary-panel" data-lab-blueprint-slot-coverage>
 				<div class="pet-lab-blueprint__card-header">
 					<div>
 						<p class="pet-lab-blueprint__kicker">Coverage</p>
@@ -187,44 +190,48 @@ function renderReviewContent(): string {
 function renderConfigContent(): string {
 	return `
 		<section class="pet-lab-blueprint__workspace pet-lab-blueprint__workspace--config" aria-labelledby="lab-blueprint-config-title">
-			<div class="pet-ui-surface-card pet-lab-blueprint__config-card" data-lab-blueprint-credential-section>
-				<div class="pet-lab-blueprint__card-header">
+			<div class="pet-lab-blueprint__config-detail" data-lab-blueprint-credential-section>
+				<div class="pet-lab-blueprint__object-header">
 					<div>
 						<p class="pet-lab-blueprint__kicker">Provider</p>
-						<h3 id="lab-blueprint-config-title">配置</h3>
+						<h3 id="lab-blueprint-config-title">OpenAI Compatible</h3>
+						<span>provider object header · credential section</span>
 					</div>
 					${renderStatusChip('已保存凭据', 'success')}
 				</div>
-				<label class="pet-ui-field">
-					<div class="pet-ui-field__header">
-						<span class="pet-ui-field__title">服务商</span>
-						<output>当前</output>
-					</div>
-					<select class="pet-ui-select">
-						<option>OpenAI Compatible</option>
-					</select>
-				</label>
-				<label class="pet-ui-field">
-					<div class="pet-ui-field__header">
-						<span class="pet-ui-field__title">API Key</span>
-						<output>隐藏</output>
-					</div>
-					<input class="pet-ui-text-input" type="password" value="saved-token" />
-					<span class="pet-ui-field__hint">凭据只展示保存状态，不把明文带入摘要。</span>
-				</label>
+				<section class="pet-lab-blueprint__credential-section" aria-label="Provider credential">
+					<label class="pet-ui-field">
+						<div class="pet-ui-field__header">
+							<span class="pet-ui-field__title">服务商</span>
+							<output>当前</output>
+						</div>
+						<select class="pet-ui-select">
+							<option>OpenAI Compatible</option>
+						</select>
+					</label>
+					<label class="pet-ui-field">
+						<div class="pet-ui-field__header">
+							<span class="pet-ui-field__title">API Key</span>
+							<output>隐藏</output>
+						</div>
+						<input class="pet-ui-text-input" type="password" value="saved-token" />
+						<span class="pet-ui-field__hint">凭据只展示保存状态，不把明文带入摘要。</span>
+					</label>
+				</section>
 				<div class="pet-lab-blueprint__review-actions">
 					<button class="pet-ui-button pet-ui-button--danger" type="button">清除</button>
 					<button class="pet-ui-button pet-ui-button--primary" type="button">保存</button>
 				</div>
 			</div>
-			<aside class="pet-ui-surface-card pet-lab-blueprint__environment-card" data-lab-blueprint-environment-summary>
-				<p class="pet-lab-blueprint__kicker">Local Environment</p>
-				<h3>本机生成环境</h3>
-				<ul class="pet-lab-blueprint__environment-list">
-					<li><span>输出目录</span><code>~/Library/Application Support/z-pet/hatch</code></li>
-					<li><span>抠图工具</span><strong>ready</strong></li>
-					<li><span>导出格式</span><strong>PNG / WebP</strong></li>
-				</ul>
+			<aside class="pet-lab-blueprint__environment-panel" data-lab-blueprint-environment-summary>
+				<details class="pet-ui-disclosure" open>
+					<summary class="pet-ui-disclosure__summary">本机生成环境</summary>
+					<ul class="pet-ui-disclosure__body pet-lab-blueprint__environment-list">
+						<li class="pet-ui-list-row"><span class="pet-ui-list-row__copy"><span class="pet-ui-list-row__title">输出目录</span><span class="pet-ui-list-row__meta">仅在高级信息中展示</span></span><code class="pet-ui-list-row__value">app-data/hatch</code></li>
+						<li class="pet-ui-list-row"><span class="pet-ui-list-row__copy"><span class="pet-ui-list-row__title">抠图工具</span><span class="pet-ui-list-row__meta">local pipeline</span></span><strong class="pet-ui-list-row__value">ready</strong></li>
+						<li class="pet-ui-list-row"><span class="pet-ui-list-row__copy"><span class="pet-ui-list-row__title">导出格式</span><span class="pet-ui-list-row__meta">安装前审阅可用</span></span><strong class="pet-ui-list-row__value">PNG / WebP</strong></li>
+					</ul>
+				</details>
 			</aside>
 		</section>
 	`;
@@ -329,17 +336,17 @@ function renderLabBlueprintState(state: LabBlueprintState): string {
 					</div>
 				</header>
 				<div class="pet-lab-blueprint__task-strip" data-lab-blueprint-task-summary>
-					<div>
-						<span>当前阶段</span>
-						<strong>${state.stage}</strong>
+					<div class="pet-ui-status-strip">
+						<span class="pet-ui-status-strip__label">当前阶段</span>
+						<span class="pet-ui-status-strip__meta">${state.stage}</span>
 					</div>
-					<div>
-						<span>任务摘要</span>
-						<strong>xiaoz · local hatch · 17 slots</strong>
+					<div class="pet-ui-status-strip">
+						<span class="pet-ui-status-strip__label">任务摘要</span>
+						<span class="pet-ui-status-strip__meta">xiaoz · local hatch · 17 slots</span>
 					</div>
-					<div>
-						<span>下一步</span>
-						<strong>${state.primaryAction}</strong>
+					<div class="pet-ui-status-strip">
+						<span class="pet-ui-status-strip__label">下一步</span>
+						<span class="pet-ui-status-strip__meta">${state.primaryAction}</span>
 					</div>
 				</div>
 				${state.content}

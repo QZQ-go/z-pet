@@ -131,6 +131,19 @@
 	overflow: auto;
 }
 
+.pet-playground-shell[data-playground-frame="standalone"] {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.pet-playground-shell[data-playground-frame="standalone"] .pet-playground-nav {
+	display: none;
+}
+
+.pet-playground-shell[data-playground-frame="standalone"] .pet-playground-stage {
+	padding: 0;
+	background: var(--pet-ui-bg);
+}
+
 .pet-playground-demo {
 	gap: 18px;
 	width: min(100%, 520px);

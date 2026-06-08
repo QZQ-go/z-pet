@@ -34,6 +34,7 @@ describe('pet-playground-lab-blueprint-demo', () => {
 		expect(root.textContent).toContain('选择参考图');
 		expect(root.querySelector('[data-lab-blueprint-persona-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-inspector]')).not.toBeNull();
+		expect(root.querySelectorAll('.pet-ui-status-strip')).toHaveLength(3);
 		expect(root.querySelectorAll('.pet-ui-field')).toHaveLength(3);
 		expect(root.querySelectorAll('.pet-ui-text-input')).toHaveLength(1);
 		expect(root.querySelectorAll('.pet-ui-textarea')).toHaveLength(1);
@@ -77,6 +78,7 @@ describe('pet-playground-lab-blueprint-demo', () => {
 		expect(root.querySelector('[data-lab-blueprint-task-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-slot-coverage]')).not.toBeNull();
 		expect(root.querySelectorAll('[data-lab-blueprint-slot-state]')).toHaveLength(5);
+		expect(root.querySelectorAll('.pet-ui-list-row.pet-lab-blueprint__slot-row')).toHaveLength(5);
 		expect(root.textContent).toContain('失败可重试');
 
 		const nextStateButtons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-lab-blueprint-state-nav]'));
@@ -94,8 +96,13 @@ describe('pet-playground-lab-blueprint-demo', () => {
 		expect(root.textContent).toContain('配置页');
 		expect(root.textContent).toContain('已保存凭据');
 		expect(root.textContent).toContain('安装成功后下一步入口');
+		expect(root.textContent).toContain('OpenAI Compatible');
+		expect(root.textContent).toContain('provider object header');
 		expect(root.querySelector('[data-lab-blueprint-credential-section]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-environment-summary]')).not.toBeNull();
+		expect(root.querySelector('.pet-lab-blueprint__object-header')).not.toBeNull();
+		expect(root.querySelector('.pet-lab-blueprint__credential-section')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-disclosure')).not.toBeNull();
 
 		cleanup();
 	});
@@ -107,8 +114,9 @@ describe('pet-playground-lab-blueprint-demo', () => {
 		expect(root.querySelectorAll('.pet-ui-surface-card')).toHaveLength(0);
 
 		root.querySelector<HTMLButtonElement>('[data-lab-blueprint-state-nav="slot-task-running"]')?.click();
-		expect(root.querySelectorAll('.pet-ui-surface-card')).toHaveLength(1);
-		expect(root.querySelector('.pet-lab-blueprint__summary-card.pet-ui-surface-card')).not.toBeNull();
+		expect(root.querySelectorAll('.pet-ui-surface-card')).toHaveLength(0);
+		expect(root.querySelector('.pet-lab-blueprint__summary-panel')).not.toBeNull();
+		expect(root.querySelector('.pet-lab-blueprint__summary-card')).toBeNull();
 
 		root.querySelector<HTMLButtonElement>('[data-lab-blueprint-state-nav="package-review"]')?.click();
 		expect(root.querySelector('.pet-lab-blueprint__review-summary.pet-ui-surface-card')).not.toBeNull();

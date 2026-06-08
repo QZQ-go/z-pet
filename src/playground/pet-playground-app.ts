@@ -9,6 +9,11 @@ function resolveInitialDemoId(): string {
 	return getPetPlaygroundDemoById(url.searchParams.get('demo'))?.id ?? PET_PLAYGROUND_DEFAULT_DEMO_ID;
 }
 
+function resolveInitialFrame(): 'default' | 'standalone' {
+	const url = new URL(window.location.href);
+	return url.searchParams.get('frame') === 'standalone' ? 'standalone' : 'default';
+}
+
 function renderPlaygroundNav(activeDemoId: string): string {
 	return PET_PLAYGROUND_DEMOS.map((demo) => `
 		<button
@@ -26,10 +31,11 @@ function renderPlaygroundNav(activeDemoId: string): string {
 export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 	let cleanupActiveDemo = (): void => {};
 	let activeDemoId = resolveInitialDemoId();
+	const activeFrame = resolveInitialFrame();
 	document.body.dataset.playgroundSelection = 'text';
 
 	root.innerHTML = `
-		<div class="pet-playground-shell" data-playground-shell>
+		<div class="pet-playground-shell" data-playground-shell data-playground-frame="${activeFrame}">
 			<aside class="pet-playground-nav" data-playground-nav>
 				<div class="pet-playground-nav__header">
 					<p class="pet-playground-nav__eyebrow">UI 试验场</p>
@@ -53,6 +59,11 @@ export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 		const url = new URL(window.location.href);
 		url.searchParams.set('view', 'playground');
 		url.searchParams.set('demo', activeDemoId);
+		if (activeFrame === 'standalone') {
+			url.searchParams.set('frame', 'standalone');
+		} else {
+			url.searchParams.delete('frame');
+		}
 		window.history.replaceState({}, '', url.toString());
 	};
 

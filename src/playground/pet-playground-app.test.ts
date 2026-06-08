@@ -131,6 +131,26 @@ describe('pet-playground-app', () => {
 		expect(url.searchParams.get('demo')).toBe('lab-blueprint');
 	});
 
+	it('renders the Lab blueprint in a standalone review frame when requested', () => {
+		const root = document.createElement('div');
+
+		window.history.replaceState(
+			{},
+			'',
+			'http://localhost:3000/?view=playground&demo=lab-blueprint&frame=standalone',
+		);
+		mountPetPlaygroundApp(root);
+
+		expect(root.querySelector('[data-playground-shell]')?.getAttribute('data-playground-frame')).toBe('standalone');
+		expect(root.querySelector('[data-playground-nav]')).not.toBeNull();
+		expect(root.querySelector('[data-lab-blueprint-demo-root]')).not.toBeNull();
+
+		const url = new URL(window.location.href);
+		expect(url.searchParams.get('view')).toBe('playground');
+		expect(url.searchParams.get('demo')).toBe('lab-blueprint');
+		expect(url.searchParams.get('frame')).toBe('standalone');
+	});
+
 	it('selects the workspace blueprint demo from the query string as a stable chat and settings review entry', () => {
 		const root = document.createElement('div');
 

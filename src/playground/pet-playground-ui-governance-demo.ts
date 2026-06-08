@@ -426,6 +426,30 @@ function renderPrimitivePreview(): string {
 					</div>
 				</div>
 			</div>
+			<div class="pet-playground-ui-governance__primitive-card" data-ui-governance-hard-primitive-sample>
+				<h4>Rows / Status / Disclosure</h4>
+				<div class="pet-ui-status-strip">
+					<span class="pet-ui-status-strip__label">生成素材</span>
+					<span class="pet-ui-status-strip__meta">provider 2 / 3 · 8 / 17 slots</span>
+				</div>
+				<div class="pet-ui-list-row">
+					<span class="pet-ui-list-row__copy">
+						<span class="pet-ui-list-row__title">feedback-head-pat</span>
+						<span class="pet-ui-list-row__meta">需要审阅</span>
+					</span>
+					<span class="pet-ui-list-row__value">1 / 2</span>
+				</div>
+				<details class="pet-ui-disclosure" open>
+					<summary class="pet-ui-disclosure__summary">本机环境</summary>
+					<div class="pet-ui-disclosure__body">
+						<span>低频诊断和路径只放在折叠区。</span>
+					</div>
+				</details>
+				<div class="pet-ui-segmented-control" role="group" aria-label="审阅模式">
+					<button class="pet-ui-segmented-control__item" type="button" aria-pressed="true">预览</button>
+					<button class="pet-ui-segmented-control__item" type="button" aria-pressed="false">覆盖</button>
+				</div>
+			</div>
 		</div>
 	`;
 }

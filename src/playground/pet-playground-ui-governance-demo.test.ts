@@ -59,12 +59,18 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.textContent).toContain('Inputs');
 		expect(root.textContent).toContain('Empty / Toast');
 		expect(root.textContent).toContain('Dialog');
+		expect(root.textContent).toContain('Rows / Status / Disclosure');
 		expect(root.querySelector('[data-ui-governance-primitive-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-button-states]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-field-sample]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-empty-sample]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-toast-sample]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-dialog-sample]')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-hard-primitive-sample]')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-status-strip')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-list-row')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-disclosure')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-segmented-control')).not.toBeNull();
 
 		cleanup();
 	});
