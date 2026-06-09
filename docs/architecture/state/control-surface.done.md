@@ -33,6 +33,9 @@
 - `src/shell/pet-console-window.ts`：打开或复用控制台窗口
 - `src/shell/pet-chat-window.ts`：打开或复用 AI 聊天窗口
 - `src/shell/pet-gallery-preview-window.ts`：打开或复用图库预览窗口
+- `src/pet-app/resize-strategy.ts`：桌宠 resize 的平台策略事实来源，当前明确区分主窗口角点拉伸和 Windows 独立 resize editor
+- `src/shell/pet-resize-editor-window.ts`：Windows resize editor 的 Tauri 窗口壳层与 handoff helper
+- `src/resize-editor/app.ts`：独立 resize editor 的 slider 预览、保存和取消交互
 - `src/pet-app.ts`：把控制面与运行时、窗口控制器接起来
 
 说明：`src/state/pet-control-surface-settings.ts` 仍然存在，但它是主窗口内嵌设置残留路径的桥接协作者，不应再被当作控制面长期扩展方向的核心事实来源。
@@ -45,11 +48,22 @@
 - 处理拖拽、缩放编辑、保存和取消
 - 保证拖拽只从 `.pet-card` 本体起手，而不是从居中的留白或缩放浮层留白误触发
 - 让缩放编辑围绕居中的 `subject frame` 展开，并把保存/取消浮层锚定在该主体框架下方
-- 缩放编辑态允许主窗口扩成透明编辑画布，但控制面必须只把桌宠主体、角点、slider、比例标签和保存 / 取消所在控制面板报告为可交互区域；控制面板命中使用窄列合并区域和少量容错，抵抗 WebView2 / DPI / DOMRect 细小偏移；透明留白应交还给运行时窗口点击穿透逻辑，避免挡住下层应用
+- macOS / 非 Windows 主窗口缩放编辑态允许主窗口扩成透明编辑画布，但控制面必须只把桌宠主体、角点、比例标签和保存 / 取消所在控制面板报告为可交互区域；控制面板命中使用窄列合并区域和少量容错，抵抗 DPI / DOMRect 细小偏移；透明留白应交还给运行时窗口点击穿透逻辑，避免挡住下层应用
 - 缩放控件按下后应短暂锁住可交互状态，直到 mouseup 后的 click 可以完成派发，再恢复按命中区域决定是否点击穿透
-- 缩放编辑态使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；主窗口 resize 的用户可调上限为 `100%`（`scale = 1`），`resizeCanvasScale` 只用于编辑态固定画布、控件空间和窗口布局，不作为当前用户配置显示；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
+- macOS / 非 Windows 主窗口缩放编辑态使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；编辑态窗口布局跟随当前草稿 scale，角点拖拽按对角锚点保持图片向拖拽方向生长；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
+- Windows Tauri 运行时的缩放入口不进入主窗口角点编辑态，而是打开独立 `pet-resize-editor` 窗口；该独立编辑器承接 slider 预览、底部中心对齐和最终 scale 提交，主窗口只负责发起 handoff 并在保存 / 取消后恢复
 - 分发隐藏桌宠、关闭窗口、打开控制台等动作
 - 未来分发切换套组、打开套组管理表面、导入或导出套组等动作
+
+### Resize 平台策略
+
+resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的平台策略判断，避免把 macOS 主窗口拉框和 Windows 独立编辑器逻辑混在同一条交互链路里。
+
+| 运行环境 | 当前策略 | 用户交互 | 关键约束 |
+| --- | --- | --- | --- |
+| Windows Tauri runtime | `windows-resize-editor` | 打开独立 `pet-resize-editor`，用 slider 预览并提交最终 scale | 主桌宠窗口不进入角点编辑态，不在拖拽中高频同步主窗口尺寸 |
+| macOS Tauri runtime | `main-window-corner-handles` | 在主桌宠窗口内显示四角拉伸框，拖动角点调整草稿 scale | 编辑态窗口跟随草稿 scale，按拖拽角点的对角锚点保持图片向拖拽方向生长 |
+| 浏览器开发 / 其他非 Windows runtime | `main-window-corner-handles` | 复用主窗口角点拉伸链路 | 作为开发和非 Windows fallback，不打开 Windows 独立 editor |
 
 ### 聊天态桌宠 Presence
 

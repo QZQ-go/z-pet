@@ -123,8 +123,8 @@ describe("pet window layout sync", () => {
 		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
 			editingLayout,
 			{
-				current: { x: 232, y: 512 },
-				next: { x: 232, y: 512 },
+				current: { x: 72, y: 72 },
+				next: { x: 72, y: 72 },
 			},
 		);
 		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
@@ -184,8 +184,8 @@ describe("pet window layout sync", () => {
 		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
 			editingLayout,
 			{
-				current: { x: 232, y: 512 },
-				next: { x: 232, y: 512 },
+				current: { x: 72, y: 72 },
+				next: { x: 72, y: 72 },
 			},
 		);
 		expect(getWindowOuterSizeCalls).toBeGreaterThan(1);
@@ -230,8 +230,8 @@ describe("pet window layout sync", () => {
 		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
 			runtimeLayout,
 			{
-				current: { x: 232, y: 512 },
-				next: { x: 232, y: 512 },
+				current: { x: 72, y: 72 },
+				next: { x: 72, y: 72 },
 			},
 		);
 		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();

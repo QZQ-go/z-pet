@@ -98,13 +98,10 @@ function createElements() {
         <div class="pet-resize-overlay" hidden>
           <div class="pet-visual-frame">
           </div>
-          <div class="pet-resize-controls">
-            <input class="pet-resize-slider" type="range" min="5" max="100" step="1" value="100" data-resize-slider hidden />
-            <div class="pet-resize-actions">
-              <div class="pet-resize-scale-label" data-resize-scale-label hidden>100%</div>
-              <button type="button" data-action="save-resize" hidden>保存</button>
-              <button type="button" data-action="cancel-resize" hidden>取消</button>
-            </div>
+          <div class="pet-resize-actions">
+            <div class="pet-resize-scale-label" data-resize-scale-label hidden>100%</div>
+            <button type="button" data-action="save-resize" hidden>保存</button>
+            <button type="button" data-action="cancel-resize" hidden>取消</button>
           </div>
           <button class="pet-resize-handle" type="button" data-resize-corner="top-left" hidden></button>
           <button class="pet-resize-handle" type="button" data-resize-corner="top-right" hidden></button>
@@ -128,7 +125,6 @@ function createElements() {
   const hidePetAction = document.body.querySelector<HTMLElement>('[data-action="hide-pet"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
-  const resizeSlider = document.body.querySelector<HTMLInputElement>('[data-resize-slider]');
   const resizeScaleLabel = document.body.querySelector<HTMLElement>('[data-resize-scale-label]');
   const saveResizeAction = document.body.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = document.body.querySelector<HTMLElement>('[data-action="cancel-resize"]');
@@ -152,7 +148,6 @@ function createElements() {
     || !hidePetAction
     || !closeWindowAction
     || !resizeOverlay
-    || !resizeSlider
     || !resizeScaleLabel
     || !saveResizeAction
     || !cancelResizeAction
@@ -180,7 +175,6 @@ function createElements() {
     hidePetAction,
     closeWindowAction,
     resizeOverlay,
-    resizeSlider,
     resizeScaleLabel,
     saveResizeAction,
     cancelResizeAction,
@@ -503,10 +497,9 @@ describe('pet-control-surface', () => {
     expect(overlayHiddenWhenScaleApplied[overlayHiddenWhenScaleApplied.length - 1]).toBe(true);
     expect(elements.resizeOverlay.hidden).toBe(false);
     expect(elements.resizeScaleLabel.hidden).toBe(false);
-    expect(elements.resizeSlider.hidden).toBe(false);
     expect(elements.saveResizeAction.hidden).toBe(false);
     expect(elements.cancelResizeAction.hidden).toBe(false);
-    expect(elements.resizeHandles.every((handle) => handle.hidden)).toBe(true);
+    expect(elements.resizeHandles.every((handle) => handle.hidden)).toBe(false);
   });
 
   it('keeps the initial pet scale when the first preference snapshot is still the default scale', () => {
@@ -615,57 +608,11 @@ describe('pet-control-surface', () => {
     expect(syncWindowLayout).not.toHaveBeenCalled();
   });
 
-  it('updates slider resize as a preview without syncing the native window each frame', () => {
-    const elements = createElements();
-    const syncWindowLayout = vi.fn(async () => undefined);
-    const appliedScales: Array<{
-      scale: number;
-      resizeLayoutActive?: boolean;
-      resizePreviewAnchorScale?: number;
-    }> = [];
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      configuredPetScale: MIN_PET_SCALE,
-      maxPetScale: 1.5,
-      preferencesService: createPreferencesServiceStub(),
-      windowController: createWindowControllerSpy(),
-      applyPetScale(scale, options) {
-        elements.root.style.setProperty('--pet-scale', String(scale));
-        appliedScales.push({
-          scale,
-          resizeLayoutActive: options?.resizeLayoutActive,
-          resizePreviewAnchorScale: options?.resizePreviewAnchorScale,
-        });
-      },
-      syncWindowLayout,
-      openSettingsWindow() {},
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    syncWindowLayout.mockClear();
-
-    elements.resizeSlider.value = '150';
-    elements.resizeSlider.dispatchEvent(new Event('input', { bubbles: true }));
-
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
-    expect(elements.resizeScaleLabel.textContent).toBe('100%');
-    expect(syncWindowLayout).not.toHaveBeenCalled();
-    expect(appliedScales[appliedScales.length - 1]).toMatchObject({
-      scale: 1,
-      resizeLayoutActive: true,
-      resizePreviewAnchorScale: 1,
-    });
-  });
-
-  it('keeps the resize preview anchored to the max editing canvas', () => {
+  it('enters resize editing without switching to a max editing canvas preview', () => {
     const elements = createElements();
     const appliedScales: Array<{
       scale: number;
       resizeLayoutActive?: boolean;
-      resizePreviewAnchorScale?: number;
     }> = [];
 
     const controlSurface = createPetControlSurface({
@@ -679,7 +626,6 @@ describe('pet-control-surface', () => {
         appliedScales.push({
           scale,
           resizeLayoutActive: options?.resizeLayoutActive,
-          resizePreviewAnchorScale: options?.resizePreviewAnchorScale,
         });
       },
       syncWindowLayout: vi.fn(async () => undefined),
@@ -689,15 +635,10 @@ describe('pet-control-surface', () => {
 
     controlSurface.attach();
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    appliedScales.length = 0;
-
-    elements.resizeSlider.value = '50';
-    elements.resizeSlider.dispatchEvent(new Event('input', { bubbles: true }));
 
     expect(appliedScales[appliedScales.length - 1]).toMatchObject({
-      scale: MIN_PET_SCALE,
+      scale: 1,
       resizeLayoutActive: true,
-      resizePreviewAnchorScale: 1,
     });
   });
 
@@ -961,10 +902,11 @@ describe('pet-control-surface', () => {
     }
   });
 
-  it('enters main-window slider resize editing on Windows', () => {
+  it('opens the Windows resize editor instead of entering main-window handle editing', () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy(true);
     const runtimeCommands: PetRuntimeCommand[] = [];
+    const openResizeEditor = vi.fn();
     const originalUserAgent = navigator.userAgent;
     const originalPlatform = navigator.platform;
     const tauriInternalsDescriptor = Object.getOwnPropertyDescriptor(window, '__TAURI_INTERNALS__');
@@ -990,6 +932,7 @@ describe('pet-control-surface', () => {
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
       },
+      openResizeEditor,
       dispatchRuntimeCommand(command) {
         runtimeCommands.push(command);
       },
@@ -998,16 +941,13 @@ describe('pet-control-surface', () => {
     controlSurface.attach();
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    expect(elements.resizeOverlay.hidden).toBe(false);
-    expect(elements.resizeSlider.hidden).toBe(false);
-    expect(controlSurface.isResizeEditing()).toBe(true);
+    expect(openResizeEditor).toHaveBeenCalledTimes(1);
+    expect(elements.resizeOverlay.hidden).toBe(true);
+    expect(controlSurface.isResizeEditing()).toBe(false);
     expect(windowController.startResizingCalls).toEqual([]);
     expect(runtimeCommands).toContainEqual({ type: 'interrupt-rest-cycle' });
-
-    elements.resizeSlider.value = '50';
-    elements.resizeSlider.dispatchEvent(new Event('input', { bubbles: true }));
-
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(MIN_PET_SCALE);
+    expect(elements.resizeOverlay.querySelector('[data-resize-slider]')).toBeNull();
+    expect(elements.resizeHandles.every((handle) => handle.hidden)).toBe(true);
 
     Object.defineProperty(window.navigator, 'userAgent', {
       configurable: true,

@@ -39,7 +39,6 @@ function recordWindowLayoutDiagnostic(
 export interface SyncPetWindowLayoutOptions {
 	petScale: number;
 	previousPetScale?: number;
-	resizeCanvasScale?: number;
 	isEditing: boolean;
 	wasEditing: boolean;
 	activeResizeCorner: ResizeCorner | null;
@@ -140,23 +139,16 @@ export function createPetWindowLayoutSyncController({
 	async function syncWindowLayout({
 		petScale,
 		previousPetScale,
-		resizeCanvasScale,
 		isEditing,
 		wasEditing,
 		activeResizeCorner,
 	}: SyncPetWindowLayoutOptions): Promise<void> {
 		const previousScale = previousPetScale ?? petScale;
-		const nextLayoutScale = isEditing
-			? (resizeCanvasScale ?? petScale)
-			: petScale;
-		const previousLayoutScale = wasEditing
-			? (resizeCanvasScale ?? previousScale)
-			: previousScale;
-		const nextLayout = resolvePetWindowLayout(nextLayoutScale, isEditing);
+		const nextLayout = resolvePetWindowLayout(petScale, isEditing);
 		if (isEditing !== wasEditing) {
 			void windowController.setMinWindowSize?.(
 				isEditing
-					? resolvePetWindowLayout(resizeCanvasScale ?? MIN_PET_SCALE, true)
+					? resolvePetWindowLayout(MIN_PET_SCALE, true)
 					: null,
 			);
 		}
@@ -221,7 +213,7 @@ export function createPetWindowLayoutSyncController({
 			windowController.syncWindowSizeKeepingPoint
 				? windowController.syncWindowSizeKeepingPoint(nextLayout, {
 						current: resolveSubjectFrameAnchorPoint(
-							previousLayoutScale,
+							previousScale,
 							true,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 						),
@@ -236,14 +228,14 @@ export function createPetWindowLayoutSyncController({
 			windowController.syncWindowSizeKeepingPoint
 				? windowController.syncWindowSizeKeepingPoint(nextLayout, {
 						current: resolveSubjectFrameAnchorPoint(
-							previousLayoutScale,
+							previousScale,
 							wasEditing,
-							"bottom-center",
+							"top-left",
 						),
 						next: resolveSubjectFrameAnchorPoint(
-							nextLayoutScale,
+							petScale,
 							isEditing,
-							"bottom-center",
+							"top-left",
 						),
 					})
 				: isEditing &&
@@ -252,12 +244,12 @@ export function createPetWindowLayoutSyncController({
 			windowController.syncWindowSizeKeepingPoint
 				? windowController.syncWindowSizeKeepingPoint(nextLayout, {
 						current: resolveSubjectFrameAnchorPoint(
-							previousLayoutScale,
+							previousScale,
 							true,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 						),
 						next: resolveSubjectFrameAnchorPoint(
-							nextLayoutScale,
+							petScale,
 							isEditing,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 						),

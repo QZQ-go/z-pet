@@ -41,78 +41,40 @@ describe("scale-style", () => {
 		expect(stage.style.getPropertyValue("--pet-subject-frame-height")).toBe(`${subjectFrameSize.height}px`);
 	});
 
-	it("separates the resize canvas size from the preview subject size", () => {
+	it("keeps the resize canvas aligned with the active subject frame", () => {
 		const root = document.createElement("div");
 		const stage = document.createElement("div");
-		const previewScale = 0.75;
-		const canvasScale = 1.5;
-		const { subjectFrameSize: previewFrameSize } = resolvePetLayoutContract(
-			previewScale,
-			true,
-		);
-		const { subjectFrameSize: canvasFrameSize } = resolvePetLayoutContract(
-			canvasScale,
-			true,
-		);
+		const scale = 0.75;
+		const { subjectFrameSize } = resolvePetLayoutContract(scale, true);
 
 		applyPetScaleStyle({
 			root,
 			stage,
-			scale: previewScale,
+			scale,
 			resizeLayoutActive: true,
-			resizeCanvasScale: canvasScale,
 		});
 
 		expect(stage.style.getPropertyValue("--pet-subject-frame-width")).toBe(
-			`${previewFrameSize.width}px`,
+			`${subjectFrameSize.width}px`,
 		);
 		expect(stage.style.getPropertyValue("--pet-subject-frame-height")).toBe(
-			`${previewFrameSize.height}px`,
+			`${subjectFrameSize.height}px`,
 		);
 		expect(
 			stage.style.getPropertyValue("--pet-resize-canvas-frame-width"),
-		).toBe(`${canvasFrameSize.width}px`);
+		).toBe(`${subjectFrameSize.width}px`);
 		expect(
 			stage.style.getPropertyValue("--pet-resize-canvas-frame-height"),
-		).toBe(`${canvasFrameSize.height}px`);
+		).toBe(`${subjectFrameSize.height}px`);
 		expect(stage.style.getPropertyValue("--pet-resize-preview-offset-x")).toBe(
-			"120px",
+			"0px",
 		);
 		expect(
 			stage.style.getPropertyValue("--pet-resize-preview-anchor-offset-y"),
-		).toBe("330px");
+		).toBe("0px");
 	});
 
-	it("can anchor resize previews to the entered bottom edge", () => {
-		const root = document.createElement("div");
-		const stage = document.createElement("div");
-
-		applyPetScaleStyle({
-			root,
-			stage,
-			scale: 0.75,
-			resizeLayoutActive: true,
-			resizePreviewAnchorScale: 1,
-		});
-
-		expect(
-			stage.style.getPropertyValue("--pet-resize-preview-anchor-offset-y"),
-		).toBe("110px");
-
-		applyPetScaleStyle({
-			root,
-			stage,
-			scale: 1.25,
-			resizeLayoutActive: true,
-			resizePreviewAnchorScale: 1,
-		});
-
-		expect(
-			stage.style.getPropertyValue("--pet-resize-preview-anchor-offset-y"),
-		).toBe("-110px");
-	});
-
-	it("clears the resize preview anchor offset outside resize layout", () => {
+	it("keeps resize preview offsets clear outside resize layout", () => {
 		const root = document.createElement("div");
 		const stage = document.createElement("div");
 
@@ -121,7 +83,6 @@ describe("scale-style", () => {
 			stage,
 			scale: 0.75,
 			resizeLayoutActive: false,
-			resizePreviewAnchorScale: 1,
 		});
 
 		expect(

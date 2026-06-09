@@ -86,12 +86,6 @@ export function attachPetWindowListeners({
 			return;
 		}
 
-		const resizeCanvasLayout = resolvePetWindowLayout(maxPetScale, true);
-		if (!activeResizeCorner && areLogicalSizesEqual(size, resizeCanvasLayout)) {
-			setLastAppliedWindowLayout(resizeCanvasLayout);
-			return;
-		}
-
 		const observedDraftPetScale = resolvePetScaleFromWindowSize(size, maxPetScale, true);
 		controlSurface.syncResizePreviewScale(observedDraftPetScale);
 

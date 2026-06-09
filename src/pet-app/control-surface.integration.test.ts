@@ -27,12 +27,41 @@ const {
 	isPetConsoleWindowOpenMock,
 	openPetChatWindowMock,
 	openPetLabWindowMock,
+	listenMock,
+	emitMock,
+	resolveResizeEditorOverlayMetricsMock,
+	openPetResizeEditorWindowMock,
+	emitPetResizeEditorInitPayloadMock,
+	closePetResizeEditorWindowMock,
 } = vi.hoisted(() => ({
 	openPetConsoleWindowMock: vi.fn(async () => undefined),
 	closePetConsoleWindowMock: vi.fn(async () => undefined),
 	isPetConsoleWindowOpenMock: vi.fn(async () => false),
 	openPetChatWindowMock: vi.fn(async () => undefined),
 	openPetLabWindowMock: vi.fn(async () => undefined),
+	listenMock: vi.fn(async () => vi.fn()),
+	emitMock: vi.fn(async () => undefined),
+	resolveResizeEditorOverlayMetricsMock: vi.fn(async () => ({
+		originPhysicalPx: { x: 0, y: 0 },
+		sizePhysicalPx: { width: 360, height: 480 },
+		sizeLogicalPx: { width: 360, height: 480 },
+		scaleFactor: 1,
+		boundsKind: "work-area",
+	})),
+	openPetResizeEditorWindowMock: vi.fn(async () => ({
+		originPhysicalPx: { x: 0, y: 0 },
+		sizePhysicalPx: { width: 360, height: 480 },
+		sizeLogicalPx: { width: 360, height: 480 },
+		scaleFactor: 1,
+		boundsKind: "work-area",
+	})),
+	emitPetResizeEditorInitPayloadMock: vi.fn(async () => undefined),
+	closePetResizeEditorWindowMock: vi.fn(async () => undefined),
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+	listen: listenMock,
+	emit: emitMock,
 }));
 
 vi.mock("../shell/pet-console-window", () => ({
@@ -49,6 +78,13 @@ vi.mock("../shell/pet-lab-window", () => ({
 	openPetLabWindow: openPetLabWindowMock,
 }));
 
+vi.mock("../shell/pet-resize-editor-window", () => ({
+	resolveResizeEditorOverlayMetrics: resolveResizeEditorOverlayMetricsMock,
+	openPetResizeEditorWindow: openPetResizeEditorWindowMock,
+	emitPetResizeEditorInitPayload: emitPetResizeEditorInitPayloadMock,
+	closePetResizeEditorWindow: closePetResizeEditorWindowMock,
+}));
+
 describe("pet-app control surface", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -58,6 +94,12 @@ describe("pet-app control surface", () => {
 		isPetConsoleWindowOpenMock.mockResolvedValue(false);
 		openPetChatWindowMock.mockClear();
 		openPetLabWindowMock.mockClear();
+		listenMock.mockClear();
+		emitMock.mockClear();
+		resolveResizeEditorOverlayMetricsMock.mockClear();
+		openPetResizeEditorWindowMock.mockClear();
+		emitPetResizeEditorInitPayloadMock.mockClear();
+		closePetResizeEditorWindowMock.mockClear();
 	});
 
 	afterEach(() => {
@@ -70,6 +112,12 @@ describe("pet-app control surface", () => {
 		isPetConsoleWindowOpenMock.mockClear();
 		openPetChatWindowMock.mockClear();
 		openPetLabWindowMock.mockClear();
+		listenMock.mockClear();
+		emitMock.mockClear();
+		resolveResizeEditorOverlayMetricsMock.mockClear();
+		openPetResizeEditorWindowMock.mockClear();
+		emitPetResizeEditorInitPayloadMock.mockClear();
+		closePetResizeEditorWindowMock.mockClear();
 	});
 
 	it("opens the custom menu on right click and enters resize mode", async () => {
@@ -96,7 +144,6 @@ describe("pet-app control surface", () => {
 		const scaleLabel = root.querySelector<HTMLElement>(
 			"[data-resize-scale-label]",
 		);
-		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
 		const saveButton = root.querySelector<HTMLElement>(
 			'[data-action="save-resize"]',
 		);
@@ -112,15 +159,13 @@ describe("pet-app control surface", () => {
 			"bottom-right",
 		]);
 		expect(menu?.hidden).toBe(true);
-		expect(resizeHandles.every((handle) => handle.hidden)).toBe(true);
-		expect(slider?.hidden).toBe(false);
-		expect(slider?.value).toBe("100");
+		expect(resizeHandles.every((handle) => handle.hidden)).toBe(false);
 		expect(scaleLabel?.hidden).toBe(false);
 		expect(scaleLabel?.textContent).toBe("100%");
 		expect(saveButton?.hidden).toBe(false);
 		expect(cancelButton?.hidden).toBe(false);
 		expect(getLastItem(windowController.minWindowSizeCalls)).toEqual(
-			resolvePetLayoutContract(1, true).windowSize,
+			resolvePetLayoutContract(0.5, true).windowSize,
 		);
 	});
 
@@ -151,10 +196,8 @@ describe("pet-app control surface", () => {
 		const scaleLabel = root.querySelector<HTMLElement>(
 			"[data-resize-scale-label]",
 		);
-		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
 
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(0.5);
-		expect(slider?.value).toBe("50");
 		expect(scaleLabel?.textContent).toBe("50%");
 	});
 
@@ -185,11 +228,8 @@ describe("pet-app control surface", () => {
 		const scaleLabel = root.querySelector<HTMLElement>(
 			"[data-resize-scale-label]",
 		);
-		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
 
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
-		expect(slider?.max).toBe("100");
-		expect(slider?.value).toBe("100");
 		expect(scaleLabel?.textContent).toBe("100%");
 	});
 
@@ -247,9 +287,7 @@ describe("pet-app control surface", () => {
 		const scaleLabel = root.querySelector<HTMLElement>(
 			"[data-resize-scale-label]",
 		);
-		const slider = root.querySelector<HTMLInputElement>("[data-resize-slider]");
 
-		expect(slider?.value).toBe("100");
 		expect(scaleLabel?.textContent).toBe("100%");
 	});
 
@@ -667,7 +705,7 @@ describe("pet-app control surface", () => {
 
 		HTMLElement.prototype.getBoundingClientRect =
 			function getBoundingClientRectMock(this: HTMLElement) {
-				if (this.matches(".pet-resize-controls")) {
+				if (this.matches(".pet-resize-actions")) {
 					return {
 						x: 100,
 						y: 100,
@@ -720,7 +758,7 @@ describe("pet-app control surface", () => {
 
 		HTMLElement.prototype.getBoundingClientRect =
 			function getBoundingClientRectMock(this: HTMLElement) {
-				if (this.matches(".pet-resize-controls")) {
+				if (this.matches(".pet-resize-actions")) {
 					return {
 						x: 100,
 						y: 100,
@@ -730,20 +768,6 @@ describe("pet-app control surface", () => {
 						right: 212,
 						bottom: 126,
 						left: 100,
-						toJSON: () => ({}),
-					} as DOMRect;
-				}
-
-				if (this.matches("[data-resize-slider]")) {
-					return {
-						x: 108,
-						y: 104,
-						width: 96,
-						height: 18,
-						top: 104,
-						right: 204,
-						bottom: 122,
-						left: 108,
 						toJSON: () => ({}),
 					} as DOMRect;
 				}
@@ -803,7 +827,7 @@ describe("pet-app control surface", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/?debugResizeHitTest=1");
 		HTMLElement.prototype.getBoundingClientRect =
 			function getBoundingClientRectMock(this: HTMLElement) {
-				if (this.matches(".pet-resize-controls")) {
+				if (this.matches(".pet-resize-actions")) {
 					return {
 						x: 100,
 						y: 100,
@@ -813,20 +837,6 @@ describe("pet-app control surface", () => {
 						right: 212,
 						bottom: 158,
 						left: 100,
-						toJSON: () => ({}),
-					} as DOMRect;
-				}
-
-				if (this.matches("[data-resize-slider]")) {
-					return {
-						x: 108,
-						y: 108,
-						width: 96,
-						height: 18,
-						top: 108,
-						right: 204,
-						bottom: 126,
-						left: 108,
 						toJSON: () => ({}),
 					} as DOMRect;
 				}
@@ -852,7 +862,6 @@ describe("pet-app control surface", () => {
 			expect(debugOverlay?.textContent).toContain("interactive=true");
 			expect(debugOverlay?.textContent).toContain("pointer: x=186 y=146");
 			expect(debugOverlay?.textContent).toContain("panel: x=100 y=100 w=112 h=58");
-			expect(debugOverlay?.textContent).toContain("slider: x=108 y=108 w=96 h=18");
 		} finally {
 			HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
 			window.history.replaceState({}, "", originalUrl);
@@ -872,7 +881,7 @@ describe("pet-app control surface", () => {
 
 		HTMLElement.prototype.getBoundingClientRect =
 			function getBoundingClientRectMock(this: HTMLElement) {
-				if (this.matches(".pet-resize-controls")) {
+				if (this.matches(".pet-resize-actions")) {
 					return {
 						x: 100,
 						y: 100,

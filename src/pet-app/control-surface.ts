@@ -19,6 +19,7 @@ import { openPetLabWindow } from '../shell/pet-lab-window';
 import type { PetWindowController } from '../shell/pet-window';
 import { MAX_RESIZE_CONFIGURABLE_PET_SCALE } from './layout';
 import type { MountedPetAppElements } from "./mounted-elements";
+import { resolvePetResizeStrategy } from "./resize-strategy";
 
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
@@ -62,7 +63,6 @@ interface PetControlSurfaceElements {
   hidePetAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
-  resizeSlider?: HTMLInputElement;
   resizeScaleLabel?: HTMLElement;
   saveResizeAction: HTMLElement;
   cancelResizeAction: HTMLElement;
@@ -90,14 +90,11 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     scale: number,
     options?: {
       resizeLayoutActive?: boolean;
-      resizeCanvasScale?: number;
-      resizePreviewAnchorScale?: number;
     },
   ) => void;
   syncWindowLayout?: (layout: {
     petScale: number;
     previousPetScale: number;
-    resizeCanvasScale?: number;
     isEditing: boolean;
     wasEditing: boolean;
     activeResizeCorner: ResizeCorner | null;
@@ -105,6 +102,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   openChatWindow?: () => void | Promise<void>;
   openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
+  openResizeEditor?: () => void | Promise<void>;
   closeSettingsWindow?: () => void | Promise<void>;
   isSettingsWindowOpen?: () => boolean | Promise<boolean>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
@@ -237,7 +235,6 @@ export function createPetControlSurface({
   hidePetAction,
   closeWindowAction,
   resizeOverlay,
-  resizeSlider,
   resizeScaleLabel,
   saveResizeAction,
   cancelResizeAction,
@@ -263,6 +260,7 @@ export function createPetControlSurface({
   openChatWindow,
   openLabWindow,
   openSettingsWindow,
+  openResizeEditor,
   closeSettingsWindow,
   isSettingsWindowOpen,
   dispatchRuntimeCommand,
@@ -292,7 +290,6 @@ export function createPetControlSurface({
   let isResizePointerSessionActive = false;
   let resizePointerReleaseTimeoutId: number | null = null;
   let isResizeScaleInputEditing = false;
-  let resizePreviewAnchorScale = savedPetScale;
   let resizeScaleLabelValue: HTMLElement | null = null;
   let resizeHitTestDebugOverlay: HTMLElement | null = null;
   let isSettingsWindowOpenCached = false;
@@ -391,19 +388,6 @@ export function createPetControlSurface({
     resizeScaleLabelValue.textContent = formatResizeScaleLabel(nextScale, effectiveMaxPetScale);
   }
 
-  function syncResizeSlider(nextScale: number): void {
-    if (!resizeSlider) {
-      return;
-    }
-
-    resizeSlider.hidden = !areResizeControlsVisible();
-    resizeSlider.min = String(Math.round(MIN_PET_SCALE * 100));
-    resizeSlider.max = String(Math.round(effectiveMaxPetScale * 100));
-    resizeSlider.value = String(
-      resolvePercentageFromResizeScale(nextScale, effectiveMaxPetScale),
-    );
-  }
-
   function isResizeHitTestDebugEnabled(): boolean {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -415,8 +399,7 @@ export function createPetControlSurface({
   }
 
   function getResizeControlsPanel(): HTMLElement | null {
-    return resizeSlider?.closest<HTMLElement>('.pet-resize-controls')
-      ?? saveResizeAction.closest<HTMLElement>('.pet-resize-controls');
+    return saveResizeAction.closest<HTMLElement>('.pet-resize-actions');
   }
 
   function formatDebugRect(label: string, element: HTMLElement | null | undefined): string {
@@ -474,7 +457,6 @@ export function createPetControlSurface({
       `interactive=${interactive} cursorInsidePet=${cursorInsidePet}`,
       `pointer: x=${Math.round(pointer.x)} y=${Math.round(pointer.y)}`,
       formatDebugRect('panel', getResizeControlsPanel()),
-      formatDebugRect('slider', resizeSlider),
       formatDebugRect('actions', saveResizeAction.closest<HTMLElement>('.pet-resize-actions')),
       formatDebugRect('save', saveResizeAction),
       formatDebugRect('cancel', cancelResizeAction),
@@ -571,15 +553,8 @@ export function createPetControlSurface({
     const resizeControlsVisible = areResizeControlsVisible();
 
     const resizeLayoutActive = isResizeLayoutActive();
-    const resizeCanvasScale = resizeLayoutActive || previousState.isResizeEditing
-      ? effectiveMaxPetScale
-      : undefined;
     applyPetScale(nextScale, {
       resizeLayoutActive,
-      resizeCanvasScale,
-      resizePreviewAnchorScale: resizeLayoutActive
-        ? resizePreviewAnchorScale
-        : undefined,
     });
 
     contextMenu.hidden = !isContextMenuOpen;
@@ -592,9 +567,8 @@ export function createPetControlSurface({
       delete resizeOverlay.dataset.resizeExitClosing;
     }
     syncResizeScaleLabel(nextScale);
-    syncResizeSlider(nextScale);
     resizeHandles.forEach((handle) => {
-      handle.hidden = true;
+      handle.hidden = !resizeChromeVisible;
     });
     saveResizeAction.hidden = !resizeControlsVisible;
     cancelResizeAction.hidden = !resizeControlsVisible;
@@ -610,7 +584,6 @@ export function createPetControlSurface({
 	      await syncWindowLayout?.({
 	        petScale: nextScale,
 	        previousPetScale: previousState.activeScale,
-          resizeCanvasScale,
 	        isEditing: isResizeEditing,
 	        wasEditing: previousState.isResizeEditing,
 	        activeResizeCorner: windowSyncResizeCorner,
@@ -760,28 +733,23 @@ export function createPetControlSurface({
     lastResizeCorner = null;
     pendingResizeExitCorner = null;
     draftPetScale = savedPetScale;
-    resizePreviewAnchorScale = effectiveMaxPetScale;
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
     syncUi(previousState);
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
   }
 
 	function handleResizeAction(): void {
-		enterResizeEditing();
-	}
-
-  function handleResizeSliderInput(): void {
-    if (!isResizeEditing || !resizeSlider) {
+    if (openResizeEditor && resolvePetResizeStrategy() === "windows-resize-editor") {
+      clearDocumentSelection();
+      closeContextMenu({ refreshRestCycle: false });
+      isSettingsOpen = false;
+      void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
+      void openResizeEditor();
       return;
     }
 
-    const previousState = captureUiState();
-    draftPetScale = resolveScaleFromResizePercentage(
-      Number(resizeSlider.value),
-      effectiveMaxPetScale,
-    );
-    void syncUi(previousState, { syncWindow: false });
-  }
+		enterResizeEditing();
+	}
 
   function startResizeScaleInputEditing(event: MouseEvent): void {
     if (!isResizeEditing) {
@@ -1068,7 +1036,6 @@ export function createPetControlSurface({
     const resizeActions = saveResizeAction.closest<HTMLElement>('.pet-resize-actions');
     return mergeRects([
       getVisibleElementRect(resizeControls),
-      getVisibleElementRect(resizeSlider),
       getVisibleElementRect(resizeScaleLabel),
       getVisibleElementRect(resizeActions),
       getVisibleElementRect(saveResizeAction),
@@ -1106,10 +1073,6 @@ export function createPetControlSurface({
       return true;
     }
 
-    if (isPointInsideElement(resizeSlider, point)) {
-      return true;
-    }
-
     if (isPointInsideElement(resizeScaleLabel, point)) {
       return true;
     }
@@ -1134,12 +1097,10 @@ export function createPetControlSurface({
       return false;
     }
 
-    const resizeControls = resizeSlider?.closest<HTMLElement>('.pet-resize-controls')
-      ?? saveResizeAction.closest<HTMLElement>('.pet-resize-controls');
+    const resizeControls = saveResizeAction.closest<HTMLElement>('.pet-resize-actions');
     const resizeActions = saveResizeAction.closest<HTMLElement>('.pet-resize-actions');
     return card.contains(target)
       || Boolean(resizeControls?.contains(target))
-      || Boolean(resizeSlider?.contains(target))
       || Boolean(resizeScaleLabel?.contains(target))
       || saveResizeAction.contains(target)
       || cancelResizeAction.contains(target)
@@ -1316,7 +1277,6 @@ export function createPetControlSurface({
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
       cancelResizeAction.addEventListener('click', cancelResizeEditing);
-      resizeSlider?.addEventListener('input', handleResizeSliderInput);
       resizeScaleLabel?.addEventListener('dblclick', startResizeScaleInputEditing);
       ensureResizeScaleEditor();
       resizeScaleLabelValue?.addEventListener('keydown', handleResizeScaleInputKeyDown);
@@ -1436,19 +1396,17 @@ interface CreateMountedPetControlSurfaceOptions {
 		scale: number,
 		options?: {
 			resizeLayoutActive?: boolean;
-			resizeCanvasScale?: number;
-			resizePreviewAnchorScale?: number;
 		},
 	) => void;
 	syncWindowLayout: (layout: {
 		petScale: number;
 		previousPetScale: number;
-		resizeCanvasScale?: number;
 		isEditing: boolean;
 		wasEditing: boolean;
 		activeResizeCorner: ResizeCorner | null;
 	}) => void;
 	dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
+	openResizeEditor?: () => void | Promise<void>;
 }
 
 export function createMountedPetControlSurface({
@@ -1461,6 +1419,7 @@ export function createMountedPetControlSurface({
 	applyPetScale,
 	syncWindowLayout,
 	dispatchRuntimeCommand,
+	openResizeEditor,
 }: CreateMountedPetControlSurfaceOptions): PetControlSurface {
 	return createPetControlSurface({
 		card: elements.card,
@@ -1472,7 +1431,6 @@ export function createMountedPetControlSurface({
 		hidePetAction: elements.hidePetAction,
 		closeWindowAction: elements.closeWindowAction,
 		resizeOverlay: elements.resizeOverlay,
-		resizeSlider: elements.resizeSlider,
 		resizeScaleLabel: elements.resizeScaleLabel,
 		saveResizeAction: elements.saveResizeAction,
 		cancelResizeAction: elements.cancelResizeAction,
@@ -1506,6 +1464,7 @@ export function createMountedPetControlSurface({
 		openSettingsWindow() {
 			return openPetConsoleWindow();
 		},
+		openResizeEditor,
 		closeSettingsWindow() {
 			return closePetConsoleWindow();
 		},
