@@ -74,22 +74,16 @@ function formatGalleryLockedReason(
 
 export const PET_CONSOLE_SECTIONS = [
 	{
-		id: "overview",
-		title: "概览",
-		eyebrow: "Overview",
-		summary: "当前状态、覆盖情况与关键入口。",
+		id: "traits",
+		title: "桌宠属性",
+		eyebrow: "Traits",
+		summary: "定义名字、性格与个人偏好。",
 	},
 	{
 		id: "suite",
 		title: "桌宠套组",
 		eyebrow: "Suite",
 		summary: "查看本机套组，并切换当前正在使用的桌宠。",
-	},
-	{
-		id: "traits",
-		title: "桌宠属性",
-		eyebrow: "Traits",
-		summary: "定义名字、性格与个人偏好。",
 	},
 	{
 		id: "ai",

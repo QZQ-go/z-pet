@@ -31,7 +31,7 @@ export function createConsoleSurfaceState({
 } = {}): ConsoleSurfaceStateController {
 	let activeSection: PetConsoleSection = isPetConsoleSection(initialSection)
 		? initialSection
-		: "overview";
+		: "traits";
 	let openGalleryMenuId: string | null = null;
 	let openSuiteMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;

@@ -86,7 +86,6 @@ describe("console app render model", () => {
 			bundledGalleryItems: [],
 		});
 
-		expect(model.petScale).toBe(1.4);
 		expect(model.dividerPercent).toBe(42);
 		expect(model.appearance).toEqual(preferencesState.getAppearanceConfig());
 		expect(model.appearanceSources).toEqual({
@@ -100,7 +99,6 @@ describe("console app render model", () => {
 		expect(model.actionEditorPickerSearchQuery).toBe("phone");
 		expect(model.actionEditorPickerCurrentItemId).toBe("system-phone");
 		expect(model.removedActionEditorActionGroupIds).toEqual([]);
-		expect(model.aiSettings.modelId).toBe("active-model");
 		expect(model.aiSettingsFormDraft.modelId).toBe("draft-model");
 		expect(model.aiSettingsFormMode).toBe("create");
 		expect(model.aiSettingsFormStage).toBe("provider-selection");

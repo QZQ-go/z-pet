@@ -4,7 +4,6 @@ import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { ConsoleLocalDiagnosticSummary } from "../diagnostics/local-diagnostics-copy";
 import type {
 	AiSettingsConfiguration,
-	AiSettingsSnapshot,
 	AiTitleTaskModelConfig,
 } from "../ai/ai-settings-store";
 import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
@@ -49,7 +48,6 @@ import {
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
 	isDefaultPetSuite,
-	PET_CONSOLE_SECTIONS,
 	renderConsoleSidebar,
 	renderGalleryPanel,
 	renderPetSuitePanel,
@@ -60,15 +58,13 @@ import {
 } from "./panels";
 import {
 	renderPetTraitsPanel,
-	resolvePetTraitsDisplayName,
-	resolvePetTraitsIdentitySummary,
 	type PetTraitsDraft,
 } from "./persona";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 export interface RenderConsoleMarkupOptions {
-	petScale: number;
+	petScale?: number;
 	dividerPercent: number;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
@@ -95,7 +91,6 @@ export interface RenderConsoleMarkupOptions {
 	gallerySystemItemNames: Record<string, string>;
 	suiteLibrary: PetSuiteLibrary;
 	traitsDraft: PetTraitsDraft;
-	aiSettings: AiSettingsSnapshot;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
@@ -116,7 +111,6 @@ export interface RenderConsoleMarkupOptions {
 }
 
 export function renderConsoleMarkup({
-	petScale,
 	dividerPercent,
 	appearance,
 	appearanceSources,
@@ -129,7 +123,6 @@ export function renderConsoleMarkup({
 	gallerySystemItemNames,
 	suiteLibrary,
 	traitsDraft,
-	aiSettings,
 	aiSettingsFormDraft,
 	aiSettingsFormMode,
 	aiSettingsFormStage,
@@ -160,7 +153,6 @@ export function renderConsoleMarkup({
 	actionEditorPickerCurrentItemId,
 	customActionGroupDraft,
 }: RenderConsoleMarkupOptions): string {
-	const customizedCount = Object.keys(appearanceSources).length;
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const scopedGalleryItems = createSuiteScopedGalleryItems(activeSuite);
 	const galleryUsage = collectGalleryAssetUsage(suiteLibrary);
@@ -184,7 +176,6 @@ export function renderConsoleMarkup({
 		createdActionGroups,
 		removedActionEditorActionGroupIds,
 	});
-	const actionEditorOverrideSummary = `${actionEditorModel.actionGroups.length} 个动作组 · ${customizedCount} 个图片覆盖`;
 	const activeActionEditorPickerActionGroup =
 		activeActionEditorPickerActionGroupId === null
 			? null
@@ -192,44 +183,6 @@ export function renderConsoleMarkup({
 					(actionGroup) =>
 						actionGroup.id === activeActionEditorPickerActionGroupId,
 				) ?? null);
-	const activeAiConfiguration = aiConfigurations.find(
-		(configuration) => configuration.id === activeConfigurationId,
-	);
-	const overrideSummary =
-		customizedCount === 0
-			? "Ready with default kit"
-			: actionEditorOverrideSummary;
-	const overviewSummaryRows = PET_CONSOLE_SECTIONS.filter(
-		(section) => section.id !== "advanced",
-	).map((section) => {
-		const summaryMeta =
-			section.id === "suite"
-				? `${activeSuite.name} · ${suiteLibrary.suites.length} 个套组`
-				: section.id === "traits"
-					? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsIdentitySummary(traitsDraft)}`
-					: section.id === "ai"
-						? `${activeAiConfiguration?.serviceName ?? aiSettings.providerId}/${aiSettings.modelId}`
-						: section.id === "assets"
-							? overrideSummary
-							: section.id === "gallery"
-								? `System ${galleryPanelSystemItems.length} · User ${scopedGalleryItems.length}`
-								: `Scale ${petScale.toFixed(2)}x`;
-
-		return `
-			<button
-				class="pet-console-summary-row"
-				type="button"
-				data-console-target="${section.id}"
-				data-console-summary-row
-			>
-				<span class="pet-console-summary-row__copy">
-					<strong>${escapeHtml(section.title)}</strong>
-					<small>${escapeHtml(section.summary)}</small>
-				</span>
-				<span class="pet-console-summary-row__meta">${escapeHtml(summaryMeta)}</span>
-			</button>
-		`;
-	}).join("");
 	const localDiagnosticCopy =
 		localDiagnosticSummary.eventCount > 0
 			? `最近 ${localDiagnosticSummary.eventCount} 条 renderer 诊断；native 诊断会在复制时读取。`
@@ -245,43 +198,30 @@ export function renderConsoleMarkup({
 		renderAiConnectionDiagnostic(aiConnectionDiagnostic),
 	].filter(Boolean).join("");
 	const panelMarkup =
-		activeSection === "overview"
-			? `
-				<section class="pet-console-panel pet-console-panel--overview" data-console-panel="overview">
-					<div class="pet-console-summary-hero" data-console-summary="hero">
-						<p class="pet-console-section__eyebrow">Overview</p>
-						<h2>Control Panel</h2>
-						<p class="pet-console-section__caption">先看当前状态，再进入桌宠属性、动作编辑、AI 设置或图库。</p>
-					</div>
-						<div class="pet-console-summary-list" aria-label="Current configuration summary">
-							${overviewSummaryRows}
-						</div>
-					</section>
-				`.trim()
-			: activeSection === "suite"
-				? renderPetSuitePanel({
-						suiteLibrary,
-						openMenuId: openSuiteMenuId,
-					})
-				: activeSection === "traits"
-					? renderPetTraitsPanel({ dividerPercent, traitsDraft })
-					: activeSection === "ai"
-						? renderAiSettingsPanel({
-								aiSettings: aiSettingsFormDraft,
-								aiSettingsFormMode,
-								aiSettingsFormStage,
-								aiSettingsEditingConfigurationId,
-								aiSettingsFormHasDraftApiKey,
-								aiModelOptions,
-								aiConfigurations,
-								activeConfigurationId,
-								titleTaskModel,
-								aiCredentialStore,
-								aiConnectionDiagnostic,
-								aiModelDiscoveryResult,
-								isTestingAiConnection,
-								isDiscoveringAiModels,
-							})
+		activeSection === "suite"
+			? renderPetSuitePanel({
+					suiteLibrary,
+					openMenuId: openSuiteMenuId,
+				})
+			: activeSection === "traits"
+				? renderPetTraitsPanel({ dividerPercent, traitsDraft })
+				: activeSection === "ai"
+					? renderAiSettingsPanel({
+							aiSettings: aiSettingsFormDraft,
+							aiSettingsFormMode,
+							aiSettingsFormStage,
+							aiSettingsEditingConfigurationId,
+							aiSettingsFormHasDraftApiKey,
+							aiModelOptions,
+							aiConfigurations,
+							activeConfigurationId,
+							titleTaskModel,
+							aiCredentialStore,
+							aiConnectionDiagnostic,
+							aiModelDiscoveryResult,
+							isTestingAiConnection,
+							isDiscoveringAiModels,
+						})
 						: activeSection === "assets"
 							? `
 					<section class="pet-console-panel" data-console-panel="assets">

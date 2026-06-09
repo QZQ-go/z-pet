@@ -183,7 +183,7 @@ describe('console styles contract', () => {
       /background:\s*transparent;/,
       /box-shadow:\s*none;/,
 		]);
-		expect(styles).toMatch(/\.pet-console-panel--overview\s*{[^}]*flex:\s*1\s+1\s+auto;[^}]*min-height:\s*0;/);
+		expect(styles).not.toMatch(/\.pet-console-panel--overview\s*\{/);
 		expect(styles).not.toMatch(/\.pet-console-panel--overview\s+\.pet-console-summary-list\s*\{/);
 		expect(styles).not.toMatch(/\.pet-console-panel--overview\s+\.pet-console-summary-row\s*\{/);
 		expect(styles).not.toMatch(/--pet-console-accent:\s*#f54e00;/);
@@ -353,19 +353,9 @@ describe('console styles contract', () => {
 		expect(styles).not.toMatch(/\.pet-console-nav--demo-inset/);
 	});
 
-	it('adds summary-first, section-summary, and advanced-disclosure primitives for the current console markup', () => {
-    expectRuleContains('.pet-console-summary-hero', [
-      /display:\s*flex;/,
-      /flex-direction:\s*column;/,
-      /gap:\s*10px;/,
-      /padding-bottom:\s*8px;/,
-    ]);
-    expectRuleContains('.pet-console-summary-list', [
-      /display:\s*flex;/,
-      /flex-direction:\s*column;/,
-      /gap:\s*8px;/,
-      /border-bottom:\s*0;/,
-    ]);
+	it('adds shared summary-row, section-summary, and advanced-disclosure primitives for the current console markup', () => {
+    expect(styles).not.toMatch(/\.pet-console-summary-hero\s*\{/);
+    expect(styles).not.toMatch(/\.pet-console-summary-list\s*\{/);
     expectRuleContains('.pet-console-summary-row', [
       /align-items:\s*center;/,
       /justify-content:\s*space-between;/,

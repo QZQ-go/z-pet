@@ -2058,7 +2058,7 @@ describe("ai-settings-panel", () => {
 		expect(storage.getItem(AI_SETTINGS_KEY)).toBeNull();
 	});
 
-	it("escapes custom model ids when saved settings appear in overview", async () => {
+	it("escapes custom model ids when saved settings rerender in AI settings", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const maliciousModelId = '</span><img data-ai-model-xss src="x" />';
@@ -2092,11 +2092,9 @@ describe("ai-settings-panel", () => {
 			expect(aiSettingsStore.getSnapshot().modelId).toBe(maliciousModelId);
 		});
 
-		root.querySelector<HTMLElement>('[data-console-nav="overview"]')?.click();
-
 		expect(root.querySelector("[data-ai-model-xss]")).toBeNull();
 		expect(
-			root.querySelector('[data-console-panel="overview"]')?.textContent,
+			root.querySelector('[data-console-panel="ai"]')?.textContent,
 		).toContain(maliciousModelId);
 	});
 

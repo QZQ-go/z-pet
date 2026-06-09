@@ -10,8 +10,8 @@ describe("console surface state", () => {
 			initialSection: "parameters",
 		});
 
-		expect(fallbackState.getSnapshot().activeSection).toBe("overview");
-		expect(removedParametersState.getSnapshot().activeSection).toBe("overview");
+		expect(fallbackState.getSnapshot().activeSection).toBe("traits");
+		expect(removedParametersState.getSnapshot().activeSection).toBe("traits");
 
 		const state = createConsoleSurfaceState({
 			initialSection: "suite",

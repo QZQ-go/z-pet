@@ -13,7 +13,7 @@ Lab / Hatch 的 UI hardening 已经把项目推进到一套更清楚的现代桌
 
 控制台目前也已经接入共享 token、app shell 和不少 `.pet-ui-*` primitive，但真实界面仍存在几个容易继续漂移的问题：
 
-- 概览、AI 设置、图库、动作编辑、套组和高级诊断的视觉重心不完全一致。
+- 默认桌宠属性、AI 设置、图库、动作编辑、套组和高级诊断的视觉重心不完全一致。
 - 部分 section 仍更像“设置卡片集合”，而不是统一 settings workspace。
 - AI 设置已经有较完整的外部资料和产品边界，但控制台整体还缺一张自己的 visual translation table。
 - 后续如果直接改真实控制台，容易同时触碰状态、持久化、图库、动作编辑和 AI 连接，回归成本偏高。
@@ -35,7 +35,7 @@ Lab / Hatch 的 UI hardening 已经把项目推进到一套更清楚的现代桌
 ## 目标
 
 - 新增 `console-blueprint` playground demo，作为控制台 UI 重构前的静态样板间。
-- 固定控制台重构的第一版信息架构：sidebar、overview、AI settings workspace、gallery / action editor preview、suite / traits summary、advanced diagnostics。
+- 固定控制台重构的第一版信息架构：sidebar、默认桌宠属性入口、AI settings workspace、gallery / action editor preview、suite / traits summary、advanced diagnostics。
 - 把控制台的视觉语言从 section card stack 推向 summary-first settings workspace。
 - 明确哪些应复用 shared primitive，哪些仍属于控制台领域布局。
 - 在真实迁移前先通过三档桌面窗口审阅：`1100x760`、`820x620`、`560x420`。
@@ -54,10 +54,10 @@ Lab / Hatch 的 UI hardening 已经把项目推进到一套更清楚的现代桌
 | 维度 | 主参考 | 证据类型 | 参考观察 | `z-pet` 控制台目标 | 首个落点 | 不可复制内容 | 验收方式 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | settings shell / sidebar | Chatbox / Cherry Studio / hardened Lab | source + local blueprint | sidebar 是工作区 chrome，row 高度紧凑，选中态低饱和 | 控制台 sidebar 继续作为长期设置导航，避免营销式入口 | `console-blueprint` sidebar | 可拖拽会话栏、provider marketplace | 三档 viewport 下 sidebar 不挤压主操作 |
-| overview summary | LobeHub / Apple-inspired console design | source + design doc | 概览只展示用户能持续理解的产品状态 | 概览成为状态总览和关键入口，不承接诊断细节 | `console-blueprint` overview | 后台 dashboard 密度、统计图堆叠 | 首屏可扫读，主操作和风险项明确 |
+| default traits entry | LobeHub / Apple-inspired console design | source + design doc | 用户打开 settings 后优先看到可编辑对象 | 控制台不保留独立概览页，默认进入桌宠属性；诊断仍由高级承接 | `console-blueprint` pet state | 后台 dashboard 密度、统计图堆叠 | 首屏可直接编辑桌宠身份与属性 |
 | AI provider workspace | Cherry Studio / Open WebUI | source | provider list + selected detail + credential section + model manager | AI 设置从大表单收敛为连接列表、当前连接详情、模型摘要和高级折叠 | `console-blueprint` AI state | 多 key、批量健康检查、admin 权限 | 主层不出现 providerId、HTTP status、payload |
 | gallery / action editor | hardened Lab / Open WebUI artifact pane | source + local blueprint | 可视对象应成为工作区重心，列表和 inspector 辅助 | 图库和动作编辑使用 preview + row list / inspector，而不是卡片同级堆叠 | `console-blueprint` authoring state | 完整素材批处理后台、动作 IDE | preview 明确，行列表可扫读 |
-| suite / traits | control console design | design doc | 控制台是可停留、可比较的长期设置表面 | 套组、属性和外观放进 summary + detail 分层，不和概览竞争 | `console-blueprint` pet state | 把主桌宠卡片嵌进控制台主层 | 当前套组和身份摘要第一眼可识别 |
+| suite / traits | control console design | design doc | 控制台是可停留、可比较的长期设置表面 | 套组、属性和外观放进 summary + detail 分层，其中属性作为默认入口 | `console-blueprint` pet state | 把主桌宠卡片嵌进控制台主层 | 当前套组和身份摘要第一眼可识别 |
 | advanced diagnostics | Open WebUI / control console design | source + design doc | 低频技术信息折叠或集中到高级区 | 本机诊断、连接兼容、聊天动作 trace 和失败摘要集中到高级 | `console-blueprint` advanced state | 原始响应、token、query、hash、Authorization | 普通 section 没有诊断按钮平铺 |
 | shared primitive | UI governance / hardened Lab | local source | button、field、list row、status strip、disclosure、segmented control 可跨 surface 复用 | 控制台蓝图优先消费 `.pet-ui-*`，页面 CSS 只保留布局语义 | `src/styles/playground-console-blueprint.css` | 把业务布局提升成 primitive | DOM 能看到 shared primitive anchor |
 
@@ -82,12 +82,12 @@ Console shell
       AI connection
       asset coverage
     workspace
-      overview / provider workspace / authoring workspace / advanced diagnostics
+      pet profile / provider workspace / authoring workspace / advanced diagnostics
 ```
 
 蓝图必须覆盖这些静态状态：
 
-- `overview`：控制台概览，总结当前套组、AI 状态、动作覆盖、图库和下一步。
+- `pet-profile`：默认桌宠属性入口，展示并编辑桌宠身份、人设和可持续理解的属性摘要。
 - `ai-settings`：provider list/detail、credential section、model manager、advanced disclosure。
 - `authoring`：图库 / 动作编辑的 preview + row list + inspector 组合。
 - `pet-profile`：套组、属性和外观摘要。
@@ -108,7 +108,7 @@ Console shell
 保留为控制台领域布局：
 
 - console shell 内的 section metadata 投影。
-- overview 的产品状态摘要组合。
+- pet profile 的产品状态摘要组合。
 - AI provider workspace 的连接列表 / 详情组合。
 - gallery / action editor 的预览与素材使用关系。
 - advanced diagnostics 的诊断卡片组合和脱敏复制动作。
@@ -123,7 +123,7 @@ Console shell
 
 - 新增本文。
 - 新增 `?view=playground&demo=console-blueprint&frame=standalone`。
-- 蓝图覆盖 overview、AI settings、authoring、pet profile 和 advanced 五个状态。
+- 蓝图覆盖 pet profile、AI settings、authoring 和 advanced 等状态。
 - 更新 playground registry 和最小测试。
 
 验收：
@@ -147,19 +147,19 @@ Console shell
 - 在本文或后续审计文档补充现状差距表。
 - 记录三档 viewport、DPR、页面级横向 overflow 和人工观察。
 
-### Wave 2：真实控制台 Shell / Overview 迁移
+### Wave 2：真实控制台 Shell / Default Traits 迁移
 
 状态：待开始。
 
 目标：
 
-- 先迁移真实控制台 shell、overview 和 section header。
+- 先迁移真实控制台 shell、默认桌宠属性入口和 section header。
 - 不同时重写 AI 设置、图库、动作编辑和套组管理内部业务。
 - 保持 `src/console/app-rendering.ts` 的 active section 语义和测试锚点稳定。
 
 验收：
 
-- 真实控制台概览不再像普通 section 卡片集合。
+- 真实控制台默认进入桌宠属性，不再保留独立概览中转页。
 - sidebar、topbar、status strip 和 section summary 与蓝图一致。
 - 控制台现有测试通过。
 
@@ -192,7 +192,7 @@ Console shell
 验收：
 
 - 控制台内不同 section 的标题、按钮区、field 密度和状态表达不再明显跳变。
-- 低频诊断不出现在概览和普通 AI 设置主层。
+- 低频诊断不出现在默认桌宠属性入口和普通 AI 设置主层。
 - `npm test` 与 `npm run build` 通过。
 
 ## 视觉 QA 记录模板

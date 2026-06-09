@@ -34,7 +34,6 @@ export function createConsoleRenderModel({
 	const surfaceSnapshot = surfaceState.getSnapshot();
 
 	return {
-		petScale: preferences.petScale,
 		dividerPercent: preferences.dividerPercent,
 		appearance: preferencesState.getAppearanceConfig(),
 		appearanceSources: preferences.appearanceSources,
@@ -48,7 +47,6 @@ export function createConsoleRenderModel({
 			preferences.removedActionEditorActionGroupIds ?? [],
 		triggerBindings: preferences.triggerBindings,
 		traitsDraft: preferencesState.getTraitsDraft(),
-		aiSettings: aiState.aiSettings,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
 		aiSettingsFormMode: aiState.aiSettingsFormMode,
 		aiSettingsFormStage: aiState.aiSettingsFormStage,

@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { savePetPreferences } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
@@ -82,11 +80,9 @@ describe("console app", () => {
 		expect(
 			root.querySelector('[data-console-demo="nav-active-styles"]'),
 		).toBeNull();
-		expect(
-			root.querySelector('[data-console-panel="overview"]'),
-		).not.toBeNull();
-		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
 		expect(
 			root.querySelector(".pet-console-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
@@ -95,9 +91,10 @@ describe("console app", () => {
 		).toBe("");
 		expect(
 			root
-				.querySelector('[data-console-nav="overview"]')
+				.querySelector('[data-console-nav="traits"]')
 				?.getAttribute("aria-current"),
 		).toBe("page");
+		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
 		expect(root.textContent).toContain("Control Panel");
 	});
 
@@ -124,23 +121,9 @@ describe("console app", () => {
 		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("renders a summary-first overview with lightweight navigation and keeps divider access inside traits", () => {
+	it("defaults to the pet traits panel and removes the overview entry", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-
-		savePetPreferences(storage, {
-			petScale: 1.5,
-			restConfig: {
-				...DEFAULT_PET_REST_CONFIG,
-				idleRestDelayMs: 12_000,
-				restDurationMs: 4_500,
-			},
-			appearanceSources: {
-				idle: "data:image/png;base64,idle",
-			},
-			actionEditorActionGroupSettings: {},
-			dividerPercent: 50,
-		});
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -151,15 +134,14 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(7);
+		expect(navItems).toHaveLength(6);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
 			),
 		).toEqual([
-			"概览",
-			"桌宠套组",
 			"桌宠属性",
+			"桌宠套组",
 			"AI 设置",
 			"动作编辑",
 			"图片库",
@@ -170,12 +152,12 @@ describe("console app", () => {
 		expect(root.querySelector(".pet-console-shell--overview")).toBeNull();
 		expect(
 			root
-				.querySelector('[data-console-nav="overview"]')
+				.querySelector('[data-console-nav="traits"]')
 				?.getAttribute("aria-current"),
 		).toBe("page");
-		expect(
-			root.querySelector('[data-console-panel="overview"]'),
-		).not.toBeNull();
+		expect(root.querySelector('[data-console-nav="overview"]')).toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="advanced"]')).toBeNull();
@@ -183,11 +165,7 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-nav="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
-		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(6);
-		expect(
-			root.querySelector('[data-console-summary-row][data-console-target="advanced"]'),
-		).toBeNull();
+		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-summary]")).toBeNull();
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
 		expect(root.textContent).toContain("Control Panel");
@@ -244,38 +222,6 @@ describe("console app", () => {
 			message: "已清除最近本机诊断。",
 			tone: "success",
 		});
-	});
-
-	it("opens the intended panel when clicking an overview summary row", () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
-
-		const assetsSummaryRow = root.querySelector<HTMLElement>(
-			'[data-console-summary-row][data-console-target="assets"]',
-		);
-
-		if (!assetsSummaryRow) {
-			throw new Error("Expected overview summary row for assets to mount");
-		}
-
-		assetsSummaryRow.click();
-
-		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
-		expect(root.querySelector(".pet-console-shell--overview")).toBeNull();
-		expect(
-			root
-				.querySelector('[data-console-nav="assets"]')
-				?.getAttribute("aria-current"),
-		).toBe("page");
-		expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();
-		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 
 	it("honors the requested console section from the url", () => {
