@@ -167,7 +167,7 @@ function renderPetLabMarkup(): string {
 		<main class="pet-lab-shell">
 			<div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
 			<section class="pet-lab-sidebar" aria-label="桌宠实验室导航">
-				<div class="pet-lab-sidebar__brand" data-tauri-drag-region>
+				<div class="pet-lab-sidebar__intro" data-tauri-drag-region>
 					<p class="pet-lab-eyebrow">Pet Lab</p>
 					<h1>桌宠实验室</h1>
 					<p>Hatch authoring workspace</p>

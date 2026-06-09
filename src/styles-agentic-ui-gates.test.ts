@@ -29,7 +29,6 @@ const CSS_TARGETS: SourceTarget[] = [
 	readTarget('playground-lab-blueprint-css', './styles/playground-lab-blueprint.css'),
 	readTarget('playground-workspace-blueprint-css', './styles/playground-workspace-blueprint.css'),
 	readTarget('playground-console-blueprint-css', './styles/playground-console-blueprint.css'),
-	readTarget('real-lab-css', './styles/lab.css'),
 ];
 
 const TS_TARGETS: SourceTarget[] = [
@@ -92,11 +91,6 @@ function collectDeclarationNumberHits(
 		});
 }
 
-function collectLargeRegularRadiusHits(target: SourceTarget): GateHit[] {
-	return collectDeclarationNumberHits(target, 'border-radius', 12)
-		.filter((hit) => !/:\s*999px\b/.test(hit.snippet));
-}
-
 function collectCardInCardHits(target: SourceTarget): GateHit[] {
 	const hits = collectRegexHits(target, /pet-ui-surface-card[^`]*?(?:__card|__panel|__summary|pet-ui-surface-card)/g);
 
@@ -117,12 +111,12 @@ function formatHits(rule: GateRule, hits: GateHit[]): string {
 const CSS_RULES: GateRule[] = [
 	{
 		id: 'large-tool-title',
-		description: 'Tool surfaces should avoid 28px+ title typography unless explicitly exempted.',
+		description: 'Blueprint tool surfaces should avoid 28px+ title typography unless explicitly exempted.',
 		test: (target) => collectDeclarationNumberHits(target, 'font-size', 28),
 	},
 	{
 		id: 'loose-tool-spacing',
-		description: 'Tool surfaces should avoid 18px+ gaps and 24px+ padding in main chrome.',
+		description: 'Blueprint tool surfaces should avoid 18px+ gaps and 24px+ padding in main chrome.',
 		test: (target) => [
 			...collectDeclarationNumberHits(target, 'gap', 18),
 			...collectDeclarationNumberHits(target, 'padding', 24),
@@ -130,12 +124,12 @@ const CSS_RULES: GateRule[] = [
 	},
 	{
 		id: 'large-radius',
-		description: 'Tool surfaces should avoid 12px+ regular panel radius before an explicit quiet-pass exemption.',
-		test: collectLargeRegularRadiusHits,
+		description: 'Blueprint tool surfaces should avoid 12px+ regular panel radius before an explicit quiet-pass exemption.',
+		test: (target) => collectDeclarationNumberHits(target, 'border-radius', 12),
 	},
 	{
 		id: 'decorative-background',
-		description: 'Tool surfaces should avoid decorative radial backgrounds.',
+		description: 'Blueprint tool surfaces should avoid decorative radial backgrounds.',
 		test: (target) => collectRegexHits(target, /radial-gradient\([^;]+;/g),
 	},
 	{
@@ -183,7 +177,7 @@ describe('agentic UI blueprint gates', () => {
 		}
 	});
 
-	it('keeps tool CSS within the UI Agent Contract budgets or an explicit allowlist', () => {
+	it('keeps blueprint CSS within the UI Agent Contract budgets or an explicit allowlist', () => {
 		for (const rule of CSS_RULES) {
 			const unapprovedHits = CSS_TARGETS.flatMap((target) => (
 				isAllowed(rule.id, target.id) ? [] : rule.test(target)

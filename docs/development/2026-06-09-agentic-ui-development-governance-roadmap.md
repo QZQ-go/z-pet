@@ -300,7 +300,7 @@ Workspace split 建议：
 
 ### Wave 4：真实 Lab / Hatch 验证迁移
 
-状态：已完成。
+状态：待开始。
 
 目标：
 
@@ -315,14 +315,6 @@ Workspace split 建议：
 - 当前对象、主任务和主操作在首屏明确。
 - `npm test` 和 `npm run build` 通过。
 - 稳定规则回填到 `docs/design/hatch-generation-ui-design.md` 或 `docs/design/ui-governance.md`。
-
-结果：
-
-- 已把真实 `src/styles/lab.css` 纳入 `src/styles-agentic-ui-gates.test.ts`。
-- 已将真实 Lab 的 sidebar / main / workspace 密度收敛到 contract 预算：较小 padding、较紧 gap、`21px` toolbar 标题和 `8px` 常规 panel / canvas radius。
-- 已将 `pet-lab-sidebar__intro` 重命名为 `pet-lab-sidebar__brand`，避免真实 surface 继续携带 intro / showcase 语义。
-- 已保留 `pet-ui-surface-card` 只用于参考图上传和安装前 review，不回退为 section card stack。
-- `npx vitest run src/styles-agentic-ui-gates.test.ts src/lab/app.test.ts src/styles-shared-ui.test.ts` 已通过。
 
 ### Wave 5：控制台与 AI Settings 接入
 
