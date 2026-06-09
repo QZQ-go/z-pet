@@ -22,25 +22,27 @@ describe('pet-playground-console-blueprint-demo', () => {
 		expect(demo?.description).toContain('settings workspace');
 	});
 
-	it('renders the overview blueprint with stable anchors and shared primitives', () => {
+	it('renders the default traits entry blueprint with stable anchors and shared primitives', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelector('[data-console-blueprint-demo-root]')).not.toBeNull();
-		expect(root.querySelector('[data-console-blueprint-state="overview"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-blueprint-state="traits"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-blueprint-version="v1"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-blueprint-topbar]')).not.toBeNull();
 		expect(root.querySelector('[data-console-blueprint-toolbar]')).not.toBeNull();
 		expect(root.querySelector('[data-console-blueprint-status-summary]')).not.toBeNull();
-		expect(root.querySelector('[data-console-blueprint-overview-summary]')).not.toBeNull();
-		expect(root.querySelector('[data-console-blueprint-pet-preview]')).not.toBeNull();
+		expect(root.querySelector('[data-console-blueprint-traits-entry]')).not.toBeNull();
+		expect(root.querySelector('[data-console-blueprint-traits-inspector]')).not.toBeNull();
+		expect(root.querySelector('[data-console-blueprint-traits-summary]')).not.toBeNull();
 		expect(root.textContent).toContain('桌宠控制台');
 		expect(root.textContent).toContain('settings workspace blueprint');
-		expect(root.textContent).toContain('控制台概览');
-		expect(root.textContent).toContain('summary-first settings workspace');
-		expect(root.textContent).toContain('继续编辑');
-		expect(root.textContent).toContain('小智默认套组');
+		expect(root.textContent).toContain('桌宠属性');
+		expect(root.textContent).toContain('默认进入可编辑的身份、人设和偏好');
+		expect(root.textContent).toContain('保存属性');
+		expect(root.textContent).toContain('灵魂设定');
+		expect(root.textContent).not.toContain('控制台概览');
 		expect(root.querySelectorAll('.pet-ui-status-strip')).toHaveLength(3);
-		expect(root.querySelectorAll('.pet-ui-list-row')).toHaveLength(2);
+		expect(root.querySelectorAll('.pet-ui-field')).toHaveLength(3);
 		expect(root.querySelector('.pet-ui-button--primary')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-button--ghost')).not.toBeNull();
 
@@ -66,14 +68,21 @@ describe('pet-playground-console-blueprint-demo', () => {
 
 		expect(stateButtons).toHaveLength(5);
 		expect(stateButtons.map((button) => button.dataset.consoleBlueprintStateNav)).toEqual([
-			'overview',
+			'traits',
+			'suite',
 			'ai-settings',
 			'authoring',
-			'pet-profile',
 			'advanced',
 		]);
 
 		stateButtons[1]?.click();
+		expect(root.querySelector('[data-console-blueprint-state="suite"]')).not.toBeNull();
+		expect(root.textContent).toContain('Suite Workspace');
+		expect(root.textContent).toContain('套组、外观覆盖和导入导出');
+		expect(root.querySelector('[data-console-blueprint-suite-detail]')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-segmented-control')).not.toBeNull();
+
+		root.querySelector<HTMLButtonElement>('[data-console-blueprint-state-nav="ai-settings"]')?.click();
 		expect(root.querySelector('[data-console-blueprint-state="ai-settings"]')).not.toBeNull();
 		expect(root.textContent).toContain('AI Settings Workspace');
 		expect(root.textContent).toContain('Cherry Studio detail');
@@ -93,13 +102,6 @@ describe('pet-playground-console-blueprint-demo', () => {
 		expect(root.querySelector('[data-console-blueprint-authoring-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-console-blueprint-authoring-inspector]')).not.toBeNull();
 		expect(root.querySelectorAll('[data-console-blueprint-asset-row]')).toHaveLength(4);
-
-		root.querySelector<HTMLButtonElement>('[data-console-blueprint-state-nav="pet-profile"]')?.click();
-		expect(root.querySelector('[data-console-blueprint-state="pet-profile"]')).not.toBeNull();
-		expect(root.textContent).toContain('Pet Profile Detail');
-		expect(root.textContent).toContain('套组、属性和外观');
-		expect(root.querySelector('[data-console-blueprint-profile-detail]')).not.toBeNull();
-		expect(root.querySelector('.pet-ui-segmented-control')).not.toBeNull();
 
 		root.querySelector<HTMLButtonElement>('[data-console-blueprint-state-nav="advanced"]')?.click();
 		expect(root.querySelector('[data-console-blueprint-state="advanced"]')).not.toBeNull();

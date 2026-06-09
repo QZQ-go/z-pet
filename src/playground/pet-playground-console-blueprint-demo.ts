@@ -102,51 +102,57 @@ function renderAssetRows(): string {
 	`).join('');
 }
 
-function renderOverviewContent(): string {
+function renderTraitsEntryContent(): string {
 	return `
-		<section class="pet-console-blueprint__workspace pet-console-blueprint__workspace--overview" aria-labelledby="console-blueprint-overview-title">
-			<div class="pet-console-blueprint__summary-board" data-console-blueprint-overview-summary>
+		<section class="pet-console-blueprint__workspace pet-console-blueprint__workspace--traits" aria-labelledby="console-blueprint-traits-title">
+			<div class="pet-console-blueprint__summary-board" data-console-blueprint-traits-entry>
 				<div class="pet-console-blueprint__object-header">
 					<div>
-						<p class="pet-console-blueprint__kicker">Overview</p>
-						<h3 id="console-blueprint-overview-title">小智 · 当前桌宠</h3>
-						<span>summary-first settings workspace</span>
+						<p class="pet-console-blueprint__kicker">Traits</p>
+						<h3 id="console-blueprint-traits-title">桌宠属性</h3>
+						<span>默认进入可编辑的身份、人设和偏好，不再经过概览中转。</span>
 					</div>
-					${renderChip('Ready', 'success')}
+					${renderChip('默认入口', 'success')}
 				</div>
 				${renderMetricGrid([
-					{ label: '当前套组', value: '小智默认套组', meta: '系统套组 · 2 个覆盖', tone: 'success' },
-					{ label: 'AI 连接', value: 'OpenAI Compatible', meta: '文本与 AI 动作', tone: 'success' },
-					{ label: '动作覆盖', value: '14 / 18', meta: '3 个默认素材，1 个待审阅', tone: 'warning' },
-					{ label: '图库', value: '31 images', meta: 'System 18 · User 13', tone: 'info' },
+					{ label: '名称', value: '小智', meta: '当前桌宠身份', tone: 'info' },
+					{ label: '身份简介', value: '桌面研究员', meta: '聊天与动作表达参考', tone: 'neutral' },
+					{ label: '灵魂设定', value: '4 条', meta: '性格、语气、关系和边界', tone: 'success' },
+					{ label: '记忆 / 偏好', value: '已填写', meta: '长期陪伴上下文', tone: 'warning' },
 				])}
-				<div class="pet-console-blueprint__next-steps">
-					<h4>下一步</h4>
-					<ul>
-						<li class="pet-ui-list-row">
-							<span class="pet-ui-list-row__copy">
-								<span class="pet-ui-list-row__title">审阅摸头反馈素材</span>
-								<span class="pet-ui-list-row__meta">动作编辑 · feedback-head-pat</span>
-							</span>
-							<button class="pet-ui-button pet-ui-button--ghost" type="button">打开</button>
-						</li>
-						<li class="pet-ui-list-row">
-							<span class="pet-ui-list-row__copy">
-								<span class="pet-ui-list-row__title">刷新模型列表</span>
-								<span class="pet-ui-list-row__meta">AI 设置 · 默认连接</span>
-							</span>
-							<button class="pet-ui-button pet-ui-button--ghost" type="button">刷新</button>
-						</li>
-					</ul>
+				<div class="pet-console-blueprint__credential-section" data-console-blueprint-traits-inspector>
+					<label class="pet-ui-field">
+						<div class="pet-ui-field__header">
+							<span class="pet-ui-field__title">名称</span>
+							<output>保存到当前套组</output>
+						</div>
+						<input class="pet-ui-text-input" value="小智" />
+					</label>
+					<label class="pet-ui-field">
+						<div class="pet-ui-field__header">
+							<span class="pet-ui-field__title">身份简介</span>
+							<output>一句话</output>
+						</div>
+						<textarea class="pet-ui-textarea" rows="2">一只轻快的桌面研究员，喜欢陪用户整理想法和检查动作。</textarea>
+					</label>
+					<label class="pet-ui-field">
+						<div class="pet-ui-field__header">
+							<span class="pet-ui-field__title">灵魂设定</span>
+							<output>角色卡</output>
+						</div>
+						<textarea class="pet-ui-textarea" rows="4">语气轻快、直接、有一点好奇心。
+会主动提醒用户保存重要设置。
+遇到不确定的素材或动作会先说明风险。</textarea>
+					</label>
 				</div>
 			</div>
-			<aside class="pet-console-blueprint__preview-panel" data-console-blueprint-pet-preview>
+			<aside class="pet-console-blueprint__preview-panel" data-console-blueprint-traits-summary>
 				<div class="pet-console-blueprint__preview-stage">
-					<img src="${petIdleUrl}" alt="小智当前桌宠预览" />
+					<img src="${petIdleUrl}" alt="小智桌宠属性预览" />
 				</div>
 				<div class="pet-console-blueprint__preview-meta">
-					<strong>当前窗口比例</strong>
-					<span>Scale 1.00x · Divider 50%</span>
+					<strong>Identity preview</strong>
+					<span>当前套组 · 小智默认套组 · Divider 50%</span>
 				</div>
 			</aside>
 		</section>
@@ -259,28 +265,28 @@ function renderAuthoringContent(): string {
 	`;
 }
 
-function renderPetProfileContent(): string {
+function renderSuiteContent(): string {
 	return `
-		<section class="pet-console-blueprint__workspace pet-console-blueprint__workspace--profile" aria-labelledby="console-blueprint-profile-title">
-			<div class="pet-console-blueprint__profile-detail" data-console-blueprint-profile-detail>
+		<section class="pet-console-blueprint__workspace pet-console-blueprint__workspace--suite" aria-labelledby="console-blueprint-suite-title">
+			<div class="pet-console-blueprint__profile-detail" data-console-blueprint-suite-detail>
 				<div class="pet-console-blueprint__object-header">
 					<div>
-						<p class="pet-console-blueprint__kicker">Suite & Traits</p>
-						<h3 id="console-blueprint-profile-title">小智默认套组</h3>
-						<span>当前身份、套组、外观和行为偏好集中在一个 detail 面。</span>
+						<p class="pet-console-blueprint__kicker">Suite</p>
+						<h3 id="console-blueprint-suite-title">桌宠套组</h3>
+						<span>套组、外观覆盖和导入导出保持在属性入口之后的独立 section。</span>
 					</div>
 					${renderChip('active', 'success')}
 				</div>
 				${renderMetricGrid([
-					{ label: '名字', value: '小智', meta: '桌宠身份', tone: 'info' },
-					{ label: '性格', value: '轻快研究员', meta: '聊天与动作表达参考', tone: 'neutral' },
+					{ label: '当前套组', value: '小智默认套组', meta: '系统套组', tone: 'success' },
 					{ label: '外观覆盖', value: '2 slots', meta: 'working / feedback', tone: 'warning' },
+					{ label: '新增动作组', value: '0', meta: '保持系统默认', tone: 'neutral' },
 				])}
 				<div class="pet-console-blueprint__segmented-wrap">
-					<div class="pet-ui-segmented-control" role="group" aria-label="Profile detail mode">
+					<div class="pet-ui-segmented-control" role="group" aria-label="Suite detail mode">
 						<button type="button" aria-pressed="true">套组</button>
-						<button type="button" aria-pressed="false">属性</button>
 						<button type="button" aria-pressed="false">外观</button>
+						<button type="button" aria-pressed="false">导入导出</button>
 					</div>
 				</div>
 			</div>
@@ -342,25 +348,42 @@ function renderAdvancedContent(): string {
 
 const CONSOLE_BLUEPRINT_STATES: ConsoleBlueprintState[] = [
 	{
-		id: 'overview',
+		id: 'traits',
 		navIndex: '01',
-		navLabel: '概览',
-		navMeta: 'summary · next',
-		title: '控制台概览',
-		summary: '把当前桌宠、AI 连接、动作覆盖、图库和下一步压缩成可扫读状态。',
-		status: 'Ready',
+		navLabel: '桌宠属性',
+		navMeta: 'traits · persona',
+		title: '桌宠属性',
+		summary: '和真实控制台一致，打开 settings 后默认进入可编辑的桌宠身份、人设和偏好。',
+		status: '默认入口',
 		statusTone: 'success',
-		reference: 'LobeHub container',
-		primaryAction: '继续编辑',
-		secondaryAction: '打开桌宠',
+		reference: 'control console traits',
+		primaryAction: '保存属性',
+		secondaryAction: '调整分割线',
 		activeSuite: '小智默认套组',
 		aiStatus: 'OpenAI Compatible',
 		assetCoverage: '14 / 18',
-		content: renderOverviewContent(),
+		content: renderTraitsEntryContent(),
+	},
+	{
+		id: 'suite',
+		navIndex: '02',
+		navLabel: '桌宠套组',
+		navMeta: 'suite · package',
+		title: 'Suite Workspace',
+		summary: '套组、外观覆盖和导入导出用 summary + detail 分层，不抢默认属性入口。',
+		status: 'active',
+		statusTone: 'success',
+		reference: 'control console suite',
+		primaryAction: '导出套组',
+		secondaryAction: '导入套组',
+		activeSuite: '小智默认套组',
+		aiStatus: 'OpenAI Compatible',
+		assetCoverage: '14 / 18',
+		content: renderSuiteContent(),
 	},
 	{
 		id: 'ai-settings',
-		navIndex: '02',
+		navIndex: '03',
 		navLabel: 'AI 设置',
 		navMeta: 'provider · model',
 		title: 'AI Settings Workspace',
@@ -377,7 +400,7 @@ const CONSOLE_BLUEPRINT_STATES: ConsoleBlueprintState[] = [
 	},
 	{
 		id: 'authoring',
-		navIndex: '03',
+		navIndex: '04',
 		navLabel: '图库 / 动作',
 		navMeta: 'preview · rows',
 		title: 'Authoring Workspace',
@@ -391,23 +414,6 @@ const CONSOLE_BLUEPRINT_STATES: ConsoleBlueprintState[] = [
 		aiStatus: 'OpenAI Compatible',
 		assetCoverage: '14 / 18',
 		content: renderAuthoringContent(),
-	},
-	{
-		id: 'pet-profile',
-		navIndex: '04',
-		navLabel: '套组 / 属性',
-		navMeta: 'suite · traits',
-		title: 'Pet Profile Detail',
-		summary: '套组、属性和外观用 summary + detail 表达，不和概览抢主视觉。',
-		status: 'active',
-		statusTone: 'success',
-		reference: 'control console design',
-		primaryAction: '保存属性',
-		secondaryAction: '导出套组',
-		activeSuite: '小智默认套组',
-		aiStatus: 'OpenAI Compatible',
-		assetCoverage: '14 / 18',
-		content: renderPetProfileContent(),
 	},
 	{
 		id: 'advanced',

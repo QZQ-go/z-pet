@@ -35,7 +35,7 @@ Lab / Hatch 的 UI hardening 已经把项目推进到一套更清楚的现代桌
 ## 目标
 
 - 新增 `console-blueprint` playground demo，作为控制台 UI 重构前的静态样板间。
-- 固定控制台重构的第一版信息架构：sidebar、默认桌宠属性入口、AI settings workspace、gallery / action editor preview、suite / traits summary、advanced diagnostics。
+- 固定控制台重构的第一版信息架构：sidebar、默认桌宠属性入口、suite workspace、AI settings workspace、gallery / action editor preview、advanced diagnostics。
 - 把控制台的视觉语言从 section card stack 推向 summary-first settings workspace。
 - 明确哪些应复用 shared primitive，哪些仍属于控制台领域布局。
 - 在真实迁移前先通过三档桌面窗口审阅：`1100x760`、`820x620`、`560x420`。
@@ -82,15 +82,15 @@ Console shell
       AI connection
       asset coverage
     workspace
-      pet profile / provider workspace / authoring workspace / advanced diagnostics
+      traits entry / suite workspace / provider workspace / authoring workspace / advanced diagnostics
 ```
 
 蓝图必须覆盖这些静态状态：
 
-- `pet-profile`：默认桌宠属性入口，展示并编辑桌宠身份、人设和可持续理解的属性摘要。
+- `traits`：默认桌宠属性入口，和真实控制台一致，展示并编辑桌宠身份、人设和可持续理解的属性摘要。
+- `suite`：桌宠套组、外观覆盖与导入导出摘要，作为属性入口之后的独立 section。
 - `ai-settings`：provider list/detail、credential section、model manager、advanced disclosure。
 - `authoring`：图库 / 动作编辑的 preview + row list + inspector 组合。
-- `pet-profile`：套组、属性和外观摘要。
 - `advanced`：诊断、兼容详情和脱敏复制入口。
 
 ## Shared Primitive 与 Console-specific 边界
@@ -108,7 +108,8 @@ Console shell
 保留为控制台领域布局：
 
 - console shell 内的 section metadata 投影。
-- pet profile 的产品状态摘要组合。
+- traits 默认入口的身份、人设和偏好摘要组合。
+- suite workspace 的套组、外观覆盖和导入导出摘要组合。
 - AI provider workspace 的连接列表 / 详情组合。
 - gallery / action editor 的预览与素材使用关系。
 - advanced diagnostics 的诊断卡片组合和脱敏复制动作。
@@ -123,7 +124,7 @@ Console shell
 
 - 新增本文。
 - 新增 `?view=playground&demo=console-blueprint&frame=standalone`。
-- 蓝图覆盖 pet profile、AI settings、authoring 和 advanced 等状态。
+- 蓝图覆盖 traits、suite、AI settings、authoring 和 advanced 等状态。
 - 更新 playground registry 和最小测试。
 
 验收：
