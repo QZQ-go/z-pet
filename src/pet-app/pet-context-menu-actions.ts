@@ -66,6 +66,11 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 				desktopLabel: "调整大小",
 				surfaces: ["desktop"],
 			},
+		],
+	},
+	{
+		label: "Pet lab",
+		actions: [
 			{
 				id: "open-lab",
 				desktopLabel: "桌宠实验室",
