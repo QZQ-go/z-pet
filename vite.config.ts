@@ -2,6 +2,11 @@ import { defineConfig } from "vite";
 
 const HMR_PORT = 1421;
 const HMR_LOCALHOST = "127.0.0.1";
+const WATCH_IGNORED_PATHS = [
+	"**/src-tauri/**",
+	"**/.worktrees/**",
+	"**/dist/**",
+];
 
 export function resolveTauriViteServerConfig(host: string | undefined) {
 	const hmrHost = host === "0.0.0.0" ? HMR_LOCALHOST : host;
@@ -18,8 +23,8 @@ export function resolveTauriViteServerConfig(host: string | undefined) {
 			}
 			: undefined,
 		watch: {
-			// 3. tell Vite to ignore watching `src-tauri`
-			ignored: ["**/src-tauri/**"],
+			// Ignore generated output and local worktrees so parallel builds do not reload this app.
+			ignored: WATCH_IGNORED_PATHS,
 		},
 	};
 }

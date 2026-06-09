@@ -30,4 +30,12 @@ describe('vite tauri dev server config', () => {
     expect(serverConfig.host).toBe(false);
     expect(serverConfig.hmr).toBeUndefined();
   });
+
+  it('ignores generated output and local worktrees during development', () => {
+    const serverConfig = resolveTauriViteServerConfig(undefined);
+
+    expect(serverConfig.watch.ignored).toEqual(
+      expect.arrayContaining(['**/src-tauri/**', '**/.worktrees/**', '**/dist/**']),
+    );
+  });
 });
