@@ -22,7 +22,7 @@ describe('pet layout contract', () => {
   });
 
   it('anchors the stage and subject frame to explicit frame dimensions when provided', () => {
-    expect(styles).toMatch(/\.pet-stage\s*{[^}]*width:\s*var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\);[^}]*height:\s*var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\);/);
+    expect(styles).toMatch(/\.pet-stage\s*{[^}]*width:\s*var\(--pet-resize-canvas-frame-width,\s*var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\);[^}]*height:\s*var\(--pet-resize-canvas-frame-height,\s*var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\);/);
     expect(styles).toMatch(/\.pet-subject-frame\s*{[^}]*position:\s*relative;[^}]*width:\s*var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\);[^}]*height:\s*var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\);/);
   });
 });
