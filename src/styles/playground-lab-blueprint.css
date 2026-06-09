@@ -17,9 +17,9 @@
 	min-height: min(760px, calc(100vh - 80px));
 	overflow: hidden;
 	border: 1px solid var(--pet-lab-blueprint-hairline);
-	border-radius: 14px;
+	border-radius: 8px;
 	background: var(--pet-ui-bg);
-	box-shadow: 0 24px 70px rgba(15, 23, 42, 0.12);
+	box-shadow: 0 10px 32px rgba(15, 23, 42, 0.08);
 }
 
 .pet-playground-shell[data-playground-frame="standalone"] .pet-lab-blueprint {
@@ -208,9 +208,7 @@
 	gap: 12px;
 	min-height: 0;
 	padding: 16px;
-	background:
-		radial-gradient(circle at 18% 0%, rgba(0, 113, 227, 0.07), transparent 28%),
-		linear-gradient(180deg, #fbfbfd 0%, var(--pet-ui-bg) 44%);
+	background: linear-gradient(180deg, #fbfbfd 0%, var(--pet-ui-bg) 44%);
 	overflow: auto;
 }
 
@@ -347,7 +345,7 @@
 	gap: 12px;
 	padding: 14px;
 	border: 1px solid var(--pet-lab-blueprint-hairline);
-	border-radius: 12px;
+	border-radius: 8px;
 	background: rgba(255, 255, 255, 0.82);
 	box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset;
 }
@@ -370,9 +368,7 @@
 	overflow: hidden;
 	border: 1px solid var(--pet-lab-blueprint-hairline);
 	border-radius: 10px;
-	background:
-		radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 0.98) 0 28%, rgba(255, 255, 255, 0) 54%),
-		linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface-soft) 64%, white 36%), #ffffff);
+	background: linear-gradient(180deg, color-mix(in srgb, var(--pet-ui-surface-soft) 64%, white 36%), #ffffff);
 }
 
 .pet-lab-blueprint__stage-grid {
@@ -443,7 +439,7 @@
 	gap: 10px;
 	padding: 12px;
 	border: 1px solid var(--pet-lab-blueprint-hairline);
-	border-radius: 12px;
+	border-radius: 8px;
 	background: rgba(255, 255, 255, 0.68);
 }
 
@@ -581,7 +577,7 @@
 	gap: 12px;
 	padding: 12px;
 	border: 1px solid var(--pet-lab-blueprint-hairline);
-	border-radius: 12px;
+	border-radius: 8px;
 	background: rgba(255, 255, 255, 0.68);
 }
 
@@ -786,7 +782,7 @@
 
 	.pet-lab-blueprint__window {
 		min-height: min(420px, calc(100vh - 24px));
-		border-radius: 12px;
+		border-radius: 8px;
 	}
 
 	.pet-lab-blueprint__main {
@@ -832,7 +828,7 @@
 	.pet-lab-blueprint__review-summary,
 	.pet-lab-blueprint__environment-panel {
 		padding: 12px;
-		border-radius: 12px;
+		border-radius: 8px;
 	}
 
 	.pet-lab-blueprint__preview-stage {

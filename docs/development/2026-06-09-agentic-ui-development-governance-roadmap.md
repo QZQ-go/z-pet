@@ -177,7 +177,7 @@ Standalone QA URL: ?view=playground&demo=lab-blueprint&frame=standalone
 
 ### Wave 0：路线文档
 
-状态：进行中。
+状态：已完成。
 
 目标：
 
@@ -192,9 +192,15 @@ Standalone QA URL: ?view=playground&demo=lab-blueprint&frame=standalone
 - `docs/development/README.md` 的 Active 列表包含本文。
 - 本文明确目标产物、detector 候选、浏览器 QA 合同和波次计划。
 
+结果：
+
+- 已新增本文。
+- 已把本文加入 `docs/development/README.md` Active 列表。
+- 已提交文档基线：`2ffe6e3 docs: add agentic UI governance roadmap`。
+
 ### Wave 1：UI Agent Contract 提升
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -209,9 +215,15 @@ Standalone QA URL: ?view=playground&demo=lab-blueprint&frame=standalone
 - Contract 文档短而硬，不重复 community research 的长证据链。
 - Contract 明确 `navigation/` 是证据层，`design/` 才是长期执行层。
 
+结果：
+
+- 已新增 `docs/design/ui-agent-contract.md`。
+- 已更新 `docs/design/INDEX.md`，把 UI Agent Contract 加入设计索引和控制台 / Hatch / 聊天 UI 阅读顺序。
+- 已更新 `docs/AGENT_NAV.md`，把控制台 UI 与 Hatch / Lab UI 入口接到 UI Agent Contract 和本文。
+
 ### Wave 2：Detector 第一版
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -235,9 +247,21 @@ Standalone QA URL: ?view=playground&demo=lab-blueprint&frame=standalone
 - 测试能识别至少：大字号、大 gap、大圆角、radial-gradient、`__intro`、card-in-card 倾向。
 - 检查失败时给出文件路径、命中片段和建议处理方向。
 
+当前进展：
+
+- 已新增 `src/styles-agentic-ui-gates.test.ts`。
+- 第一版 detector 覆盖 playground Lab / workspace / console blueprint 的 CSS 与 TS。
+- 已为当前已知待整改项建立带 Wave 原因的 allowlist，避免把 Wave 3 的整改对象误判成已完成。
+
+结果：
+
+- `npx vitest run src/styles-agentic-ui-gates.test.ts` 已通过。
+- Detector 已覆盖大字号、大 gap / padding、大圆角、`radial-gradient`、`__intro` 和 card-in-card 倾向。
+- 当前 allowlist 明确把 workspace blueprint showcase split、Lab quiet pass 和 console blueprint hardening 归到 Wave 3 / Wave 5。
+
 ### Wave 3：Blueprint 收敛
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -265,6 +289,14 @@ Workspace split 建议：
 - `lab-blueprint` 在 `1100x760` standalone 下首屏能识别当前对象和主操作。
 - Detector 第一版通过。
 - 对应 playground registry 和测试已更新。
+
+结果：
+
+- 已移除 `workspace-blueprint` 注册入口，并拆分为 `conversation-workspace-blueprint` 与 `settings-workspace-blueprint`。
+- Conversation / settings blueprint 不再使用 intro + 两个大窗口堆叠的 showcase 结构。
+- Settings workspace blueprint 已把 credential / model / diagnostics 从 surface-card 堆叠收敛为 detail section、field stack、model row 和 disclosure。
+- Lab blueprint quiet pass 已降低窗口 / panel 圆角、减弱外层阴影，并移除径向装饰背景。
+- Detector allowlist 已自动清理 workspace 和 Lab 相关豁免；剩余豁免仅指向 console blueprint 的 Wave 5 hardening 债。
 
 ### Wave 4：真实 Lab / Hatch 验证迁移
 

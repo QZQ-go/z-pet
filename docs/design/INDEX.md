@@ -9,6 +9,7 @@
 如果你是从产品叫法进入文档，可以先按下面这组对应关系找：
 
 - 共享 UI token / shell / primitive / playground 审阅入口：对应 `ui-governance.md`
+- Agent 做 UI 前的开工契约、surface lane、密度预算和 anti-pattern 门禁：对应 `ui-agent-contract.md`
 - 长期设置 / authoring / 工具窗口的现代桌面工具气质：对应 `modern-desktop-tool-ui-design.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
 - 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
@@ -65,6 +66,18 @@
 - 记录 `pet-ui-disclosure`、`pet-ui-status-strip`、`pet-ui-list-row`、`pet-ui-segmented-control` 等 shared primitive 的提升边界
 - 固定 `?view=playground&demo=ui-governance` 作为共享 UI 人工审阅入口
 - 明确控制台、聊天窗口、主桌宠、右键菜单和缩放 toolbar 的迁移边界
+
+### [ui-agent-contract.md](./ui-agent-contract.md)
+
+Agent 修改 `z-pet` UI 前必须遵守的短契约。
+
+主要内容：
+
+- 固定 UI 任务的开工阅读顺序，避免直接从 navigation 调研或历史 spec 推断当前规则
+- 定义控制台、Lab / Hatch、聊天窗口、AI 设置、右键菜单和主桌宠的 surface lane
+- 提供 UI shape brief 模板，要求先明确当前对象、主任务、层级、状态、操作区和视觉禁区
+- 约束工具 surface 的字号、间距、圆角、阴影、卡片和 blueprint standalone QA 规则
+- 列出后续 deterministic detector 应覆盖的 Agent UI anti-pattern
 
 ### [modern-desktop-tool-ui-design.md](./modern-desktop-tool-ui-design.md)
 
@@ -150,24 +163,27 @@ AI 桌宠聊天窗口的 UI 设计规范。
 
 如果你涉及控制面板 UI，建议先读：
 
-1. `control-console-ui-design.md`：先确认当前控制面板采用哪一份参考，以及适用范围
-2. `ui-governance.md`：再确认共享 token、shell、primitive 和 adapter 边界
-3. `DESIGN.md`：最后回看当前收口后的设计资料本身
+1. `ui-agent-contract.md`：先确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
+2. `control-console-ui-design.md`：确认当前控制面板采用哪一份参考，以及适用范围
+3. `ui-governance.md`：再确认共享 token、shell、primitive 和 adapter 边界
+4. `DESIGN.md`：最后回看当前收口后的设计资料本身
 
 如果你涉及 Hatch 生成入口或安装前 review，建议先读：
 
-1. `hatch-generation-ui-design.md`：先确认生成输入、任务状态和 review 的界面边界
-2. `modern-desktop-tool-ui-design.md`：确认它作为 authoring 工具窗口应遵守的现代桌面工具结构、密度和状态表达
-3. `control-console-ui-design.md`：再确认它作为控制台功能区应遵守的整体信息组织
-4. `../product/Hatch一键生成桌宠产品说明.md`：确认用户目标和产品范围
-5. `../architecture/assets/zpet-hatch-authoring-pipeline.done.md`：如果涉及 task runner、snapshot 或 native 边界，再进入架构文档
+1. `ui-agent-contract.md`：先确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
+2. `hatch-generation-ui-design.md`：确认生成输入、任务状态和 review 的界面边界
+3. `modern-desktop-tool-ui-design.md`：确认它作为 authoring 工具窗口应遵守的现代桌面工具结构、密度和状态表达
+4. `control-console-ui-design.md`：再确认它作为控制台功能区应遵守的整体信息组织
+5. `../product/Hatch一键生成桌宠产品说明.md`：确认用户目标和产品范围
+6. `../architecture/assets/zpet-hatch-authoring-pipeline.done.md`：如果涉及 task runner、snapshot 或 native 边界，再进入架构文档
 
 如果你涉及聊天窗口 UI，建议先读：
 
-1. `chat-window-ui-design.md`：先确认聊天窗口布局、交互、状态反馈和代码落点
-2. `ui-governance.md`：确认聊天窗口哪些控件共享 primitive，哪些消息区样式保持专属
-3. `../product/AI桌宠聊天产品说明.md`：再确认 companion chat 产品定位
-4. `../architecture/ai/ai-chat-runtime-events.done.md`：如果涉及事件、错误或动作建议边界，再进入架构文档
+1. `ui-agent-contract.md`：先确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
+2. `chat-window-ui-design.md`：确认聊天窗口布局、交互、状态反馈和代码落点
+3. `ui-governance.md`：确认聊天窗口哪些控件共享 primitive，哪些消息区样式保持专属
+4. `../product/AI桌宠聊天产品说明.md`：再确认 companion chat 产品定位
+5. `../architecture/ai/ai-chat-runtime-events.done.md`：如果涉及事件、错误或动作建议边界，再进入架构文档
 
 如果你涉及主桌宠窗口右键菜单，建议先读：
 

@@ -7,7 +7,7 @@ import {
 
 describe('pet-playground-registry', () => {
 	it('exports playground demos with the gallery detail demo as the stable default', () => {
-		expect(PET_PLAYGROUND_DEMOS).toHaveLength(6);
+		expect(PET_PLAYGROUND_DEMOS).toHaveLength(7);
 		expect(PET_PLAYGROUND_DEFAULT_DEMO_ID).toBe('gallery-image-detail-window');
 
 		const ids = PET_PLAYGROUND_DEMOS.map((demo) => demo.id);
@@ -20,7 +20,9 @@ describe('pet-playground-registry', () => {
 		expect(getPetPlaygroundDemoById('ui-governance')?.label).toBe('UI 治理');
 		expect(getPetPlaygroundDemoById('console-blueprint')?.label).toBe('控制台蓝图');
 		expect(getPetPlaygroundDemoById('lab-blueprint')?.label).toBe('Lab 蓝图');
-		expect(getPetPlaygroundDemoById('workspace-blueprint')?.label).toBe('Workspace 蓝图');
+		expect(getPetPlaygroundDemoById('workspace-blueprint')).toBeUndefined();
+		expect(getPetPlaygroundDemoById('conversation-workspace-blueprint')?.label).toBe('聊天工作区蓝图');
+		expect(getPetPlaygroundDemoById('settings-workspace-blueprint')?.label).toBe('设置工作区蓝图');
 		expect(getPetPlaygroundDemoById('pet-action-review')?.label).toBe('桌宠动作开发控制台');
 		expect(getPetPlaygroundDemoById('pet-console-toast-feedback')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('action-group-card-refactor')).toBeUndefined();

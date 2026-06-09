@@ -121,19 +121,27 @@ function renderSettingsWorkspace(): string {
 					</div>
 				</header>
 				<section class="pet-workspace-blueprint__settings-grid">
-					<div class="pet-ui-surface-card pet-workspace-blueprint__credential-section" data-workspace-blueprint-credential-section>
-						<p class="pet-workspace-blueprint__kicker">Credential</p>
-						<label class="pet-ui-field">
-							<span class="pet-ui-field__title">API Key</span>
-							<input class="pet-ui-text-input" type="password" value="saved-token" />
-							<span class="pet-ui-field__hint">只展示保存状态，不回填明文 secret。</span>
-						</label>
-						<label class="pet-ui-field">
-							<span class="pet-ui-field__title">API 地址</span>
-							<input class="pet-ui-text-input" value="https://api.example.test" />
-						</label>
+					<div class="pet-workspace-blueprint__credential-section" data-workspace-blueprint-credential-section>
+						<div class="pet-workspace-blueprint__card-header">
+							<div>
+								<p class="pet-workspace-blueprint__kicker">Credential</p>
+								<strong>凭据状态</strong>
+							</div>
+							<span class="pet-ui-tag pet-workspace-blueprint__tag" data-tone="success">saved</span>
+						</div>
+						<div class="pet-workspace-blueprint__field-stack">
+							<label class="pet-ui-field">
+								<span class="pet-ui-field__title">API Key</span>
+								<input class="pet-ui-text-input" type="password" value="saved-token" />
+								<span class="pet-ui-field__hint">只展示保存状态，不回填明文 secret。</span>
+							</label>
+							<label class="pet-ui-field">
+								<span class="pet-ui-field__title">API 地址</span>
+								<input class="pet-ui-text-input" value="https://api.example.test" />
+							</label>
+						</div>
 					</div>
-					<div class="pet-ui-surface-card pet-workspace-blueprint__model-manager" data-workspace-blueprint-model-manager>
+					<div class="pet-workspace-blueprint__model-manager" data-workspace-blueprint-model-manager>
 						<div class="pet-workspace-blueprint__card-header">
 							<div>
 								<p class="pet-workspace-blueprint__kicker">Model Manager</p>
@@ -147,15 +155,11 @@ function renderSettingsWorkspace(): string {
 							<li><span>vision-preview</span><span class="pet-ui-tag pet-workspace-blueprint__tag">image</span></li>
 						</ul>
 					</div>
-					<div class="pet-ui-surface-card pet-workspace-blueprint__diagnostics-panel" data-workspace-blueprint-diagnostics-panel>
-						<div class="pet-workspace-blueprint__card-header">
-							<div>
-								<p class="pet-workspace-blueprint__kicker">Diagnostics</p>
-								<strong>高级诊断</strong>
-							</div>
-							<span class="pet-ui-tag pet-workspace-blueprint__tag">folded</span>
-						</div>
-						<p>endpoint path、headers、兼容模式和最近错误进入折叠诊断，不进入概览主层。</p>
+					<div class="pet-workspace-blueprint__diagnostics-panel" data-workspace-blueprint-diagnostics-panel>
+						<details class="pet-ui-disclosure">
+							<summary class="pet-ui-disclosure__summary">高级诊断</summary>
+							<p class="pet-ui-disclosure__body">endpoint path、headers、兼容模式和最近错误进入折叠诊断，不进入概览主层。</p>
+						</details>
 					</div>
 				</section>
 			</main>
@@ -163,21 +167,25 @@ function renderSettingsWorkspace(): string {
 	`;
 }
 
-export const petPlaygroundWorkspaceBlueprintDemo: PetPlaygroundDemoDefinition = {
-	id: 'workspace-blueprint',
-	label: 'Workspace 蓝图',
-	description: 'Wave 5 聊天与设置工作区静态 showcase',
+export const petPlaygroundConversationWorkspaceBlueprintDemo: PetPlaygroundDemoDefinition = {
+	id: 'conversation-workspace-blueprint',
+	label: '聊天工作区蓝图',
+	description: 'Companion conversation workspace standalone blueprint',
 	render: () => `
 		<section class="pet-playground-demo pet-workspace-blueprint" data-workspace-blueprint-demo-root>
-			<header class="pet-workspace-blueprint__intro">
-				<p class="pet-workspace-blueprint__kicker">Wave 5 Showcase</p>
-				<h1>Conversation / Settings Workspace</h1>
-				<p>静态展示后续聊天窗口与设置界面的结构范式；不接真实会话、provider 凭据或模型发现。</p>
-			</header>
-			<div class="pet-workspace-blueprint__stack">
-				${renderConversationWorkspace()}
-				${renderSettingsWorkspace()}
-			</div>
+			${renderConversationWorkspace()}
+		</section>
+	`.trim(),
+	setup: () => () => {},
+};
+
+export const petPlaygroundSettingsWorkspaceBlueprintDemo: PetPlaygroundDemoDefinition = {
+	id: 'settings-workspace-blueprint',
+	label: '设置工作区蓝图',
+	description: 'Provider settings workspace standalone blueprint',
+	render: () => `
+		<section class="pet-playground-demo pet-workspace-blueprint" data-workspace-blueprint-demo-root>
+			${renderSettingsWorkspace()}
 		</section>
 	`.trim(),
 	setup: () => () => {},
