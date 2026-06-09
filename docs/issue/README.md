@@ -4,6 +4,12 @@
 
 ## Active
 
+### [Resize Native Drag Leaves Click-through Temporarily Stale](./2026-06-09-resize-native-drag-click-through-stale-interactivity.md)
+
+- 适用场景：主桌宠进入 resize 编辑态后，拖拽过桌宠本体会让透明窗口穿透短暂失效，后层窗口 hover 需要额外点击后才恢复。
+- 先读当前事实来源：`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`。
+- 当前判断：不建议本轮用 timer 盲补；后续应确认 native drag 结束时 Web 侧是否丢失 mouseup / focus 事件，再决定是加受控 cleanup watcher，还是在 resize 编辑态禁用桌宠本体拖拽。
+
 ### [Windows Resize Dual-window Preview Route](./2026-06-08-windows-resize-dual-window-preview-route.md)
 
 - 适用场景：Windows resize editor 尝试拆成 preview 窗口与 controls 小窗后，出现 controls 不跟随、取消后两个桌宠、click-through 与拖拽互相拉扯等问题。

@@ -52,6 +52,8 @@ export function createMountedPetRuntime({
 			isContextMenuOpen: () => getControlSurface().isContextMenuOpen(),
 			isResizeEditing: () => getControlSurface().isResizeEditing(),
 			consumeSuppressedClick: () => getControlSurface().consumeSuppressedClick(),
+			isResizeInteractiveAt: (pointer) =>
+				getControlSurface().isResizeInteractiveAt(pointer),
 			syncPointerProtection: (pointer) =>
 				getControlSurface().syncPointerProtection(pointer),
 		},

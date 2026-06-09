@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountPetApp, resolvePetLayoutContract } from "../pet-app";
+import type { PetHitTester } from "../runtime/pet-hit-test";
 import {
 	DEFAULT_PET_REST_CONFIG,
 } from "../runtime/pet-runtime-contract";
@@ -12,6 +13,7 @@ import {
 	createTestAppearance,
 	createWindowControllerSpy,
 	enterResizeMode,
+	flushMicrotasks,
 	getLastItem,
 	openChatWindowFromMenu,
 	openContextMenu,
@@ -62,6 +64,7 @@ describe("pet-app control surface", () => {
 		vi.useRealTimers();
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
+		document.body.innerHTML = "";
 		openPetConsoleWindowMock.mockClear();
 		closePetConsoleWindowMock.mockClear();
 		isPetConsoleWindowOpenMock.mockClear();
@@ -626,5 +629,308 @@ describe("pet-app control surface", () => {
 		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(windowController.setInteractiveCalls).toEqual([false, true]);
+	});
+
+	it("lets transparent resize editing whitespace click through", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const hitTester: PetHitTester = {
+			async isInteractiveAt(): Promise<boolean> {
+				return false;
+			},
+		};
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			hitTester,
+			storage: createStorageStub(),
+			windowController,
+		});
+
+		windowController.cursorPosition = { x: 12, y: 12 };
+		enterResizeMode(root);
+		await vi.advanceTimersByTimeAsync(120);
+		await flushMicrotasks();
+
+		expect(getLastItem(windowController.setInteractiveCalls)).toBe(false);
+	});
+
+	it("keeps the resize control panel interactive while transparent whitespace passes through", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const hitTester: PetHitTester = {
+			async isInteractiveAt(): Promise<boolean> {
+				return false;
+			},
+		};
+		const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+
+		HTMLElement.prototype.getBoundingClientRect =
+			function getBoundingClientRectMock(this: HTMLElement) {
+				if (this.matches(".pet-resize-controls")) {
+					return {
+						x: 100,
+						y: 100,
+						width: 112,
+						height: 58,
+						top: 100,
+						right: 212,
+						bottom: 158,
+						left: 100,
+						toJSON: () => ({}),
+					} as DOMRect;
+				}
+
+				return originalGetBoundingClientRect.call(this);
+			};
+
+		try {
+			await mountPetApp(root, {
+				appearance: createTestAppearance(),
+				hitTester,
+				storage: createStorageStub(),
+				windowController,
+			});
+
+			windowController.cursorPosition = { x: 12, y: 12 };
+			enterResizeMode(root);
+			await vi.advanceTimersByTimeAsync(120);
+			await flushMicrotasks();
+			expect(getLastItem(windowController.setInteractiveCalls)).toBe(false);
+
+			windowController.cursorPosition = { x: 186, y: 146 };
+			await vi.advanceTimersByTimeAsync(120);
+			await flushMicrotasks();
+
+			expect(getLastItem(windowController.setInteractiveCalls)).toBe(true);
+		} finally {
+			HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+		}
+	});
+
+	it("keeps the lower resize action row interactive when the panel rect is clipped", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const hitTester: PetHitTester = {
+			async isInteractiveAt(): Promise<boolean> {
+				return false;
+			},
+		};
+		const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+
+		HTMLElement.prototype.getBoundingClientRect =
+			function getBoundingClientRectMock(this: HTMLElement) {
+				if (this.matches(".pet-resize-controls")) {
+					return {
+						x: 100,
+						y: 100,
+						width: 112,
+						height: 26,
+						top: 100,
+						right: 212,
+						bottom: 126,
+						left: 100,
+						toJSON: () => ({}),
+					} as DOMRect;
+				}
+
+				if (this.matches("[data-resize-slider]")) {
+					return {
+						x: 108,
+						y: 104,
+						width: 96,
+						height: 18,
+						top: 104,
+						right: 204,
+						bottom: 122,
+						left: 108,
+						toJSON: () => ({}),
+					} as DOMRect;
+				}
+
+				if (
+					this.matches(".pet-resize-actions")
+					|| this.matches("[data-resize-scale-label]")
+					|| this.matches('[data-action="save-resize"]')
+					|| this.matches('[data-action="cancel-resize"]')
+				) {
+					return {
+						x: 0,
+						y: 0,
+						width: 0,
+						height: 0,
+						top: 0,
+						right: 0,
+						bottom: 0,
+						left: 0,
+						toJSON: () => ({}),
+					} as DOMRect;
+				}
+
+				return originalGetBoundingClientRect.call(this);
+			};
+
+		try {
+			await mountPetApp(root, {
+				appearance: createTestAppearance(),
+				hitTester,
+				storage: createStorageStub(),
+				windowController,
+			});
+
+			windowController.cursorPosition = { x: 156, y: 158 };
+			enterResizeMode(root);
+			await vi.advanceTimersByTimeAsync(120);
+			await flushMicrotasks();
+
+			expect(getLastItem(windowController.setInteractiveCalls)).toBe(true);
+		} finally {
+			HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+		}
+	});
+
+	it("shows resize hit-test debug geometry when enabled", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const hitTester: PetHitTester = {
+			async isInteractiveAt(): Promise<boolean> {
+				return false;
+			},
+		};
+		const originalUrl = window.location.href;
+		const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+
+		window.history.replaceState({}, "", "http://localhost:3000/?debugResizeHitTest=1");
+		HTMLElement.prototype.getBoundingClientRect =
+			function getBoundingClientRectMock(this: HTMLElement) {
+				if (this.matches(".pet-resize-controls")) {
+					return {
+						x: 100,
+						y: 100,
+						width: 112,
+						height: 58,
+						top: 100,
+						right: 212,
+						bottom: 158,
+						left: 100,
+						toJSON: () => ({}),
+					} as DOMRect;
+				}
+
+				if (this.matches("[data-resize-slider]")) {
+					return {
+						x: 108,
+						y: 108,
+						width: 96,
+						height: 18,
+						top: 108,
+						right: 204,
+						bottom: 126,
+						left: 108,
+						toJSON: () => ({}),
+					} as DOMRect;
+				}
+
+				return originalGetBoundingClientRect.call(this);
+			};
+
+		try {
+			await mountPetApp(root, {
+				appearance: createTestAppearance(),
+				hitTester,
+				storage: createStorageStub(),
+				windowController,
+			});
+
+			windowController.cursorPosition = { x: 186, y: 146 };
+			enterResizeMode(root);
+			await vi.advanceTimersByTimeAsync(120);
+			await flushMicrotasks();
+
+			const debugOverlay = root.querySelector<HTMLElement>("[data-resize-hit-test-debug]");
+			expect(debugOverlay?.hidden).toBe(false);
+			expect(debugOverlay?.textContent).toContain("interactive=true");
+			expect(debugOverlay?.textContent).toContain("pointer: x=186 y=146");
+			expect(debugOverlay?.textContent).toContain("panel: x=100 y=100 w=112 h=58");
+			expect(debugOverlay?.textContent).toContain("slider: x=108 y=108 w=96 h=18");
+		} finally {
+			HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+			window.history.replaceState({}, "", originalUrl);
+		}
+	});
+
+	it("keeps resize controls interactive until the click can dispatch", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const windowController = createWindowControllerSpy();
+		const hitTester: PetHitTester = {
+			async isInteractiveAt(): Promise<boolean> {
+				return false;
+			},
+		};
+		const originalGetBoundingClientRect = HTMLElement.prototype.getBoundingClientRect;
+
+		HTMLElement.prototype.getBoundingClientRect =
+			function getBoundingClientRectMock(this: HTMLElement) {
+				if (this.matches(".pet-resize-controls")) {
+					return {
+						x: 100,
+						y: 100,
+						width: 112,
+						height: 58,
+						top: 100,
+						right: 212,
+						bottom: 158,
+						left: 100,
+						toJSON: () => ({}),
+					} as DOMRect;
+				}
+
+				if (this.matches('[data-action="save-resize"]')) {
+					return {
+						x: 100,
+						y: 120,
+						width: 48,
+						height: 24,
+						top: 120,
+						right: 148,
+						bottom: 144,
+						left: 100,
+						toJSON: () => ({}),
+					} as DOMRect;
+				}
+
+				return originalGetBoundingClientRect.call(this);
+			};
+
+		try {
+			await mountPetApp(root, {
+				appearance: createTestAppearance(),
+				hitTester,
+				storage: createStorageStub(),
+				windowController,
+			});
+
+			const saveButton = root.querySelector<HTMLElement>('[data-action="save-resize"]');
+			windowController.cursorPosition = { x: 112, y: 128 };
+			enterResizeMode(root);
+			await vi.advanceTimersByTimeAsync(120);
+			await flushMicrotasks();
+			expect(getLastItem(windowController.setInteractiveCalls)).toBe(true);
+
+			saveButton?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+			windowController.cursorPosition = { x: 12, y: 12 };
+			window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+
+			await vi.advanceTimersByTimeAsync(119);
+			await flushMicrotasks();
+			expect(getLastItem(windowController.setInteractiveCalls)).toBe(true);
+
+			await vi.advanceTimersByTimeAsync(1);
+			await flushMicrotasks(4);
+			expect(getLastItem(windowController.setInteractiveCalls)).toBe(false);
+		} finally {
+			HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+		}
 	});
 });

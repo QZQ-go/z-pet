@@ -25,6 +25,11 @@ const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
 const CONTEXT_MENU_GRACE_PX = 8;
 const CONTEXT_MENU_SHADOW_SAFE_INSET_PX = 18;
 const RESIZE_EXIT_CLOSING_ANIMATION_MS = 200;
+const RESIZE_INTERACTIVE_REGION_GRACE_PX = 10;
+const RESIZE_CONTROL_COLUMN_HORIZONTAL_GRACE_PX = 18;
+const RESIZE_CONTROL_COLUMN_VERTICAL_GRACE_PX = 44;
+const RESIZE_POINTER_RELEASE_GRACE_MS = 120;
+const RESIZE_HIT_TEST_DEBUG_STORAGE_KEY = 'z-pet:debug-resize-hit-test';
 
 export type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
@@ -113,6 +118,7 @@ export interface PetControlSurface {
   isResizeEditing(): boolean;
   hasActiveManualResizeSession(): boolean;
   getActiveResizeCorner(): ResizeCorner | null;
+  isResizeInteractiveAt(pointer: { x: number; y: number; cursorInsidePet: boolean }): boolean;
   syncResizePreviewScale(scale: number): void;
   syncPointerProtection(pointer: { x: number; y: number; cursorInsidePet: boolean }): void;
 }
@@ -283,9 +289,12 @@ export function createPetControlSurface({
 		startScreenY: number;
 		startScale: number;
   } | null = null;
+  let isResizePointerSessionActive = false;
+  let resizePointerReleaseTimeoutId: number | null = null;
   let isResizeScaleInputEditing = false;
   let resizePreviewAnchorScale = savedPetScale;
   let resizeScaleLabelValue: HTMLElement | null = null;
+  let resizeHitTestDebugOverlay: HTMLElement | null = null;
   let isSettingsWindowOpenCached = false;
 	let isAttached = false;
 	const initialPreferenceSnapshotScale = clampPetScale(
@@ -393,6 +402,84 @@ export function createPetControlSurface({
     resizeSlider.value = String(
       resolvePercentageFromResizeScale(nextScale, effectiveMaxPetScale),
     );
+  }
+
+  function isResizeHitTestDebugEnabled(): boolean {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.has('debugResizeHitTest')
+        || window.localStorage?.getItem(RESIZE_HIT_TEST_DEBUG_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  function getResizeControlsPanel(): HTMLElement | null {
+    return resizeSlider?.closest<HTMLElement>('.pet-resize-controls')
+      ?? saveResizeAction.closest<HTMLElement>('.pet-resize-controls');
+  }
+
+  function formatDebugRect(label: string, element: HTMLElement | null | undefined): string {
+    if (!element) {
+      return `${label}: <missing>`;
+    }
+
+    const rect = element.getBoundingClientRect();
+    return `${label}: x=${Math.round(rect.left)} y=${Math.round(rect.top)} w=${Math.round(rect.width)} h=${Math.round(rect.height)}`;
+  }
+
+  function formatDebugRawRect(
+    label: string,
+    rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'> | null,
+  ): string {
+    if (!rect) {
+      return `${label}: <missing>`;
+    }
+
+    return `${label}: x=${Math.round(rect.left)} y=${Math.round(rect.top)} w=${Math.round(rect.right - rect.left)} h=${Math.round(rect.bottom - rect.top)}`;
+  }
+
+  function syncResizeHitTestDebugVisibility(): void {
+    if (!resizeHitTestDebugOverlay) {
+      return;
+    }
+
+    resizeHitTestDebugOverlay.hidden = !isResizeEditing || !isResizeHitTestDebugEnabled();
+  }
+
+  function syncResizeHitTestDebugOverlay({
+    pointer,
+    cursorInsidePet,
+    interactive,
+  }: {
+    pointer: { x: number; y: number };
+    cursorInsidePet: boolean;
+    interactive: boolean;
+  }): void {
+    if (!isResizeHitTestDebugEnabled()) {
+      syncResizeHitTestDebugVisibility();
+      return;
+    }
+
+    if (!resizeHitTestDebugOverlay) {
+      resizeHitTestDebugOverlay = resizeOverlay.ownerDocument.createElement('output');
+      resizeHitTestDebugOverlay.className = 'pet-resize-hit-test-debug';
+      resizeHitTestDebugOverlay.dataset.resizeHitTestDebug = '';
+      resizeHitTestDebugOverlay.setAttribute('aria-live', 'polite');
+      resizeOverlay.append(resizeHitTestDebugOverlay);
+    }
+
+    resizeHitTestDebugOverlay.hidden = !isResizeEditing;
+    resizeHitTestDebugOverlay.textContent = [
+      `interactive=${interactive} cursorInsidePet=${cursorInsidePet}`,
+      `pointer: x=${Math.round(pointer.x)} y=${Math.round(pointer.y)}`,
+      formatDebugRect('panel', getResizeControlsPanel()),
+      formatDebugRect('slider', resizeSlider),
+      formatDebugRect('actions', saveResizeAction.closest<HTMLElement>('.pet-resize-actions')),
+      formatDebugRect('save', saveResizeAction),
+      formatDebugRect('cancel', cancelResizeAction),
+      formatDebugRawRect('control-column', getResizeControlColumnRect()),
+    ].join('\n');
   }
 
 	function syncSettingsUi(): void {
@@ -511,6 +598,7 @@ export function createPetControlSurface({
     });
     saveResizeAction.hidden = !resizeControlsVisible;
     cancelResizeAction.hidden = !resizeControlsVisible;
+    syncResizeHitTestDebugVisibility();
     syncSettingsUi();
 
 	    if (options.syncWindow !== false) {
@@ -608,6 +696,24 @@ export function createPetControlSurface({
     window.removeEventListener('mouseup', handleWindowMouseUp);
   }
 
+  function cancelResizePointerRelease(): void {
+    if (resizePointerReleaseTimeoutId === null) {
+      return;
+    }
+
+    window.clearTimeout(resizePointerReleaseTimeoutId);
+    resizePointerReleaseTimeoutId = null;
+  }
+
+  function releaseResizePointerSessionSoon(): void {
+    cancelResizePointerRelease();
+    resizePointerReleaseTimeoutId = window.setTimeout(() => {
+      resizePointerReleaseTimeoutId = null;
+      isResizePointerSessionActive = false;
+      void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
+    }, RESIZE_POINTER_RELEASE_GRACE_MS);
+  }
+
   function resolveManualResizeScaleFromScreenDelta(
     corner: ResizeCorner,
     dragStart: { startScreenX: number; startScreenY: number; startScale: number },
@@ -657,6 +763,7 @@ export function createPetControlSurface({
     resizePreviewAnchorScale = effectiveMaxPetScale;
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
     syncUi(previousState);
+    void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
   }
 
 	function handleResizeAction(): void {
@@ -689,6 +796,8 @@ export function createPetControlSurface({
 
     event.preventDefault();
     event.stopPropagation();
+    cancelResizePointerRelease();
+    isResizePointerSessionActive = true;
 
     resizeScaleLabelValue.textContent = formatResizeScaleLabel(draftPetScale, effectiveMaxPetScale);
     setResizeScaleInputEditing(true);
@@ -720,6 +829,7 @@ export function createPetControlSurface({
 
     setResizeScaleInputEditing(false);
     syncResizeScaleLabel(getActiveScale());
+    releaseResizePointerSessionSoon();
   }
 
   function handleResizeScaleInputKeyDown(event: KeyboardEvent): void {
@@ -763,6 +873,7 @@ export function createPetControlSurface({
     isResizeExitSettling = true;
 		activeResizeCorner = null;
 		manualResizeSession = null;
+    isResizePointerSessionActive = false;
 		settings.saveConfiguredScale(savedPetScale);
 		void finishResizeExit(previousState).then(() => {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
@@ -783,6 +894,7 @@ export function createPetControlSurface({
     isResizeExitSettling = true;
     activeResizeCorner = null;
     manualResizeSession = null;
+    isResizePointerSessionActive = false;
     void finishResizeExit(previousState).then(() => {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     });
@@ -897,15 +1009,163 @@ export function createPetControlSurface({
     if (completedManualResizeSession) {
       resetDragTracking();
       activeResizeCorner = null;
+      releaseResizePointerSessionSoon();
       return;
     }
 
     const shouldRefreshRestCycle = dragTriggered && !isContextMenuOpen && !isResizeEditing && !isSettingsOpen;
     resetDragTracking();
+    releaseResizePointerSessionSoon();
 
     if (shouldRefreshRestCycle) {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     }
+  }
+
+  function isPointInsideRect(
+    point: { x: number; y: number },
+    rect: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>,
+    paddingX = 0,
+    paddingY = paddingX,
+  ): boolean {
+    return point.x >= rect.left - paddingX
+      && point.x <= rect.right + paddingX
+      && point.y >= rect.top - paddingY
+      && point.y <= rect.bottom + paddingY;
+  }
+
+  function isVisibleElement(element: HTMLElement | undefined | null): element is HTMLElement {
+    return Boolean(element && !element.hidden);
+  }
+
+  function getVisibleElementRect(element: HTMLElement | undefined | null): DOMRect | null {
+    return isVisibleElement(element)
+      ? element.getBoundingClientRect()
+      : null;
+  }
+
+  function mergeRects(
+    rects: Array<Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'> | null>,
+  ): Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'> | null {
+    const visibleRects = rects.filter((rect): rect is Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'> => {
+      return Boolean(rect && rect.right > rect.left && rect.bottom > rect.top);
+    });
+
+    if (visibleRects.length === 0) {
+      return null;
+    }
+
+    return {
+      left: Math.min(...visibleRects.map((rect) => rect.left)),
+      top: Math.min(...visibleRects.map((rect) => rect.top)),
+      right: Math.max(...visibleRects.map((rect) => rect.right)),
+      bottom: Math.max(...visibleRects.map((rect) => rect.bottom)),
+    };
+  }
+
+  function getResizeControlColumnRect(): Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'> | null {
+    const resizeControls = getResizeControlsPanel();
+    const resizeActions = saveResizeAction.closest<HTMLElement>('.pet-resize-actions');
+    return mergeRects([
+      getVisibleElementRect(resizeControls),
+      getVisibleElementRect(resizeSlider),
+      getVisibleElementRect(resizeScaleLabel),
+      getVisibleElementRect(resizeActions),
+      getVisibleElementRect(saveResizeAction),
+      getVisibleElementRect(cancelResizeAction),
+    ]);
+  }
+
+  function isPointInsideElement(
+    element: HTMLElement | undefined | null,
+    point: { x: number; y: number },
+    padding = RESIZE_INTERACTIVE_REGION_GRACE_PX,
+  ): boolean {
+    return isVisibleElement(element)
+      && isPointInsideRect(point, element.getBoundingClientRect(), padding);
+  }
+
+  function isPointInsideResizeControls(point: { x: number; y: number }): boolean {
+    const resizeControls = getResizeControlsPanel();
+    const resizeActions = saveResizeAction.closest<HTMLElement>('.pet-resize-actions');
+    const resizeControlColumn = getResizeControlColumnRect();
+
+    if (
+      resizeControlColumn
+      && isPointInsideRect(
+        point,
+        resizeControlColumn,
+        RESIZE_CONTROL_COLUMN_HORIZONTAL_GRACE_PX,
+        RESIZE_CONTROL_COLUMN_VERTICAL_GRACE_PX,
+      )
+    ) {
+      return true;
+    }
+
+    if (isPointInsideElement(resizeControls, point)) {
+      return true;
+    }
+
+    if (isPointInsideElement(resizeSlider, point)) {
+      return true;
+    }
+
+    if (isPointInsideElement(resizeScaleLabel, point)) {
+      return true;
+    }
+
+    if (isPointInsideElement(saveResizeAction, point)) {
+      return true;
+    }
+
+    if (isPointInsideElement(cancelResizeAction, point)) {
+      return true;
+    }
+
+    if (isPointInsideElement(resizeActions, point)) {
+      return true;
+    }
+
+    return resizeHandles.some((handle) => isPointInsideElement(handle, point));
+  }
+
+  function isResizeInteractiveTarget(target: EventTarget | null): boolean {
+    if (!isResizeEditing || !(target instanceof Node)) {
+      return false;
+    }
+
+    const resizeControls = resizeSlider?.closest<HTMLElement>('.pet-resize-controls')
+      ?? saveResizeAction.closest<HTMLElement>('.pet-resize-controls');
+    const resizeActions = saveResizeAction.closest<HTMLElement>('.pet-resize-actions');
+    return card.contains(target)
+      || Boolean(resizeControls?.contains(target))
+      || Boolean(resizeSlider?.contains(target))
+      || Boolean(resizeScaleLabel?.contains(target))
+      || saveResizeAction.contains(target)
+      || cancelResizeAction.contains(target)
+      || Boolean(resizeActions?.contains(target))
+      || resizeHandles.some((handle) => !handle.hidden && handle.contains(target));
+  }
+
+  function handleWindowMouseDownCapture(event: MouseEvent): void {
+    if (!isResizeInteractiveTarget(event.target)) {
+      return;
+    }
+
+    cancelResizePointerRelease();
+    isResizePointerSessionActive = true;
+    void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
+  }
+
+  function handleWindowMouseUpCapture(): void {
+    if (!isResizePointerSessionActive && activeResizeCorner === null) {
+      return;
+    }
+
+    if (!manualResizeSession) {
+      activeResizeCorner = null;
+    }
+    releaseResizePointerSessionSoon();
   }
 
   function handleWindowMouseMove(event: MouseEvent): void {
@@ -992,6 +1252,8 @@ export function createPetControlSurface({
     event.preventDefault();
     event.stopPropagation();
     clearDocumentSelection();
+    cancelResizePointerRelease();
+    isResizePointerSessionActive = true;
     activeResizeCorner = corner;
     lastResizeCorner = corner;
 
@@ -1061,6 +1323,8 @@ export function createPetControlSurface({
       resizeScaleLabelValue?.addEventListener('blur', () => {
         finishResizeScaleInputEditing({ commit: true });
       });
+      window.addEventListener('mousedown', handleWindowMouseDownCapture, true);
+      window.addEventListener('mouseup', handleWindowMouseUpCapture, true);
       closeSettingsAction?.addEventListener('click', closeLocalSettingsPanel);
       resetSettingsAction?.addEventListener('click', () => {
         resetLocalSettingsState();
@@ -1096,7 +1360,15 @@ export function createPetControlSurface({
       return true;
     },
     hasActivePointerGesture(): boolean {
-      return dragStartPosition !== null || dragTriggered || activeResizeCorner !== null || isResizeEditing || isSettingsOpen;
+      return dragStartPosition !== null
+        || dragTriggered
+        || activeResizeCorner !== null
+        || manualResizeSession !== null
+        || isResizePointerSessionActive
+        || isResizeScaleInputEditing
+        || isResizeExitSettling
+        || isResizeExitClosing
+        || isSettingsOpen;
     },
     isContextMenuOpen(): boolean {
       return isContextMenuOpen;
@@ -1109,6 +1381,20 @@ export function createPetControlSurface({
     },
     getActiveResizeCorner(): ResizeCorner | null {
       return activeResizeCorner;
+    },
+    isResizeInteractiveAt({ x, y, cursorInsidePet }): boolean {
+      if (!isResizeEditing && !isResizeExitSettling && !isResizeExitClosing) {
+        syncResizeHitTestDebugVisibility();
+        return false;
+      }
+
+      const interactive = cursorInsidePet || isPointInsideResizeControls({ x, y });
+      syncResizeHitTestDebugOverlay({
+        pointer: { x, y },
+        cursorInsidePet,
+        interactive,
+      });
+      return interactive;
     },
     syncResizePreviewScale(scale: number): void {
       if (!isResizeEditing) {

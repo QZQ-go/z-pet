@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { mountPetPlaygroundApp } from './pet-playground-app';
+import { PET_PLAYGROUND_DEMOS } from './pet-playground-registry';
 
 describe('pet-playground-app', () => {
 	afterEach(() => {
@@ -15,7 +16,7 @@ describe('pet-playground-app', () => {
 		mountPetPlaygroundApp(root);
 
 		expect(root.querySelector('[data-playground-shell]')).not.toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(7);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(PET_PLAYGROUND_DEMOS.length);
 		expect(root.textContent).toContain('UI 试验场');
 		expect(root.textContent).toContain('临时演示界面');
 		expect(root.textContent).toContain('用于承载仅在浏览器里验证的小型界面实验。');
@@ -41,7 +42,7 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-action-review-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-action-review-shell]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(7);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(PET_PLAYGROUND_DEMOS.length);
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('demo')).toBe('pet-action-review');

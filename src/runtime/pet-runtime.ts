@@ -55,6 +55,11 @@ interface PetRuntimeControlSurface {
   isContextMenuOpen(): boolean;
   isResizeEditing(): boolean;
   consumeSuppressedClick(): boolean;
+  isResizeInteractiveAt?(pointer: {
+    x: number;
+    y: number;
+    cursorInsidePet: boolean;
+  }): boolean;
   syncPointerProtection(pointer: {
     x: number;
     y: number;
@@ -596,6 +601,17 @@ export function createPetRuntime({
           cursorInsidePet,
         });
         await setInteractiveState(true);
+        return;
+      }
+
+      if (controlSurface.isResizeEditing()) {
+        await setInteractiveState(
+          controlSurface.isResizeInteractiveAt?.({
+            x: viewportPoint.x,
+            y: viewportPoint.y,
+            cursorInsidePet,
+          }) ?? cursorInsidePet,
+        );
         return;
       }
 
