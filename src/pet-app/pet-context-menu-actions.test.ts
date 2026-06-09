@@ -16,17 +16,17 @@ describe("pet context menu action model", () => {
 	it("keeps the desktop pet context menu action set stable", () => {
 		expect(flattenIds("desktop")).toEqual([
 			"open-chat",
-			"open-lab",
 			"open-settings",
 			"resize",
+			"open-lab",
 			"hide-pet",
 			"close-window",
 		]);
 		expect(flattenLabels("desktop")).toEqual([
 			"聊天",
-			"桌宠实验室",
 			"打开控制台",
 			"调整大小",
+			"桌宠实验室",
 			"隐藏桌宠",
 			"关闭桌宠",
 		]);
@@ -35,15 +35,15 @@ describe("pet context menu action model", () => {
 	it("adapts chat docked actions without offering a second open-chat or resize command", () => {
 		expect(flattenIds("chatDocked")).toEqual([
 			"close-chat",
-			"open-lab",
 			"open-settings",
+			"open-lab",
 			"hide-pet",
 			"close-window",
 		]);
 		expect(flattenLabels("chatDocked")).toEqual([
 			"关闭聊天",
-			"桌宠实验室",
 			"打开控制台",
+			"桌宠实验室",
 			"折叠桌宠",
 			"关闭桌宠",
 		]);
@@ -52,8 +52,8 @@ describe("pet context menu action model", () => {
 	it("maps hidden chat presence to an expand action", () => {
 		expect(flattenIds("chatDocked", { chatPresenceFolded: true })).toEqual([
 			"close-chat",
-			"open-lab",
 			"open-settings",
+			"open-lab",
 			"show-pet",
 			"close-window",
 		]);

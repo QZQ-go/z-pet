@@ -214,7 +214,6 @@ describe('pet-stage', () => {
 
     expect(markup).toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"');
     expect(markup).toContain('class="pet-context-menu__group" role="group" aria-label="Chat"');
-    expect(markup).toContain('class="pet-context-menu__group" role="group" aria-label="Pet lab"');
     expect(markup).toContain('class="pet-context-menu__group" role="group" aria-label="Pet settings"');
     expect(markup).toContain('class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit"');
     expect(markup).toContain('聊天');
@@ -224,12 +223,12 @@ describe('pet-stage', () => {
     expect(markup).toContain('调整大小');
     expect(markup).toContain('隐藏桌宠');
     expect(markup).toContain('关闭桌宠');
-    expect(markup.match(/pet-context-menu__separator/g)).toHaveLength(3);
+    expect(markup.match(/pet-context-menu__separator/g)).toHaveLength(2);
     expect(markup.indexOf('data-action="open-chat"')).toBeLessThan(markup.indexOf('data-action="open-settings"'));
-    expect(markup.indexOf('data-action="open-lab"')).toBeLessThan(markup.indexOf('data-action="open-settings"'));
     expect(markup).not.toContain('data-action="open-ai-settings"');
     expect(markup.indexOf('data-action="open-settings"')).toBeLessThan(markup.indexOf('data-action="resize"'));
-    expect(markup.indexOf('data-action="resize"')).toBeLessThan(markup.indexOf('data-action="hide-pet"'));
+    expect(markup.indexOf('data-action="resize"')).toBeLessThan(markup.indexOf('data-action="open-lab"'));
+    expect(markup.indexOf('data-action="open-lab"')).toBeLessThan(markup.indexOf('data-action="hide-pet"'));
     expect(markup.indexOf('data-action="hide-pet"')).toBeLessThan(markup.indexOf('data-action="close-window"'));
     expect(markup).not.toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical" hidden');
   });
