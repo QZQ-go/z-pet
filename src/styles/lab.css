@@ -26,15 +26,15 @@
 .pet-lab-sidebar {
 	display: flex;
 	flex-direction: column;
-	gap: 18px;
+	gap: 12px;
 	min-height: 0;
-	padding: 28px 16px;
+	padding: 16px 12px;
 	border-right: 1px solid var(--pet-lab-border);
 	background: var(--pet-lab-sidebar-bg);
 	overflow: auto;
 }
 
-.pet-lab-sidebar__intro,
+.pet-lab-sidebar__brand,
 .pet-lab-toolbar__copy,
 .pet-lab-section-heading,
 .pet-lab-step__copy {
@@ -75,7 +75,7 @@
 }
 
 .pet-lab-toolbar h2 {
-	font-size: 24px;
+	font-size: 21px;
 	line-height: 1.16;
 	font-weight: 600;
 }
@@ -169,9 +169,9 @@
 .pet-lab-main {
 	display: grid;
 	grid-template-rows: auto minmax(0, 1fr) auto;
-	gap: 16px;
+	gap: 12px;
 	min-height: 0;
-	padding: 28px;
+	padding: 16px;
 	overflow: auto;
 }
 
@@ -186,7 +186,7 @@
 	display: flex;
 	align-items: flex-start;
 	justify-content: space-between;
-	gap: 16px;
+	gap: 12px;
 	padding-bottom: 2px;
 	background: var(--pet-lab-bg);
 }
@@ -205,7 +205,7 @@
 .pet-lab-workspace {
 	display: grid;
 	grid-template-columns: minmax(0, 1.36fr) minmax(280px, 0.84fr);
-	gap: 16px;
+	gap: 12px;
 	min-height: 0;
 	align-items: stretch;
 }
@@ -218,11 +218,11 @@
 .pet-lab-canvas {
 	display: grid;
 	grid-template-rows: auto minmax(0, 1fr);
-	gap: 14px;
+	gap: 12px;
 	min-width: 0;
-	padding: 18px;
+	padding: 12px;
 	border: 1px solid var(--pet-lab-border);
-	border-radius: 14px;
+	border-radius: 8px;
 	background: var(--pet-lab-surface);
 }
 
@@ -243,7 +243,7 @@
 .pet-lab-coverage {
 	display: grid;
 	align-content: start;
-	gap: 14px;
+	gap: 12px;
 	min-width: 0;
 }
 
@@ -257,8 +257,8 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
-	--pet-ui-card-padding: 14px;
-	--pet-ui-card-radius: 12px;
+	--pet-ui-card-padding: 12px;
+	--pet-ui-card-radius: 8px;
 	--pet-ui-card-shadow: none;
 }
 
@@ -283,7 +283,7 @@
 	min-height: 300px;
 	overflow: hidden;
 	border: 1px solid var(--pet-lab-border);
-	border-radius: 12px;
+	border-radius: 8px;
 	background:
 		linear-gradient(0deg, rgba(29, 29, 31, 0.03) 1px, transparent 1px),
 		linear-gradient(90deg, rgba(29, 29, 31, 0.03) 1px, transparent 1px),
@@ -368,8 +368,8 @@
 }
 
 .pet-lab-package-review {
-	--pet-ui-card-padding: 14px;
-	--pet-ui-card-radius: 12px;
+	--pet-ui-card-padding: 12px;
+	--pet-ui-card-radius: 8px;
 	--pet-ui-card-shadow: none;
 }
 
@@ -476,9 +476,9 @@
 }
 
 .pet-lab-object-header {
-	padding: 16px;
+	padding: 12px;
 	border: 1px solid var(--pet-lab-border);
-	border-radius: 14px;
+	border-radius: 8px;
 	background: var(--pet-lab-surface);
 }
 
@@ -500,7 +500,7 @@
 	}
 
 	.pet-lab-main {
-		padding: 20px;
+		padding: 16px;
 	}
 
 	.pet-lab-toolbar,
@@ -534,7 +534,7 @@
 		padding: 14px;
 	}
 
-	.pet-lab-sidebar__intro,
+	.pet-lab-sidebar__brand,
 	.pet-lab-sidebar__status {
 		display: none;
 	}

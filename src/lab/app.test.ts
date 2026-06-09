@@ -128,7 +128,7 @@ describe("pet lab app", () => {
 			root.querySelector(".pet-lab-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
 		expect(
-			root.querySelector(".pet-lab-sidebar__intro")?.getAttribute("data-tauri-drag-region"),
+			root.querySelector(".pet-lab-sidebar__brand")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
 		expect(root.textContent).toContain("桌宠实验室");
 		expect(root.textContent).toContain("生成桌宠人设图");
