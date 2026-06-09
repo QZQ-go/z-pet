@@ -4,6 +4,12 @@
 
 ## Active
 
+### [Pet Resize Interaction Strategy Unification](./2026-06-09-pet-resize-interaction-strategy-unification.md)
+
+- 适用场景：评估主桌宠 resize 是否继续维护 macOS 四角拖拽与 Windows slider 两套体验，或统一到 slider / 百分比输入 / 保存 / 取消的共同主路径。
+- 先读当前事实来源：`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/preferences-state.done.md`。
+- 当前判断：暂缓本轮实现；后续应先统一产品交互主路径，四角拖拽可降级为 deferred experiment，避免半成品继续占据默认路径。
+
 ### [Resize Native Drag Leaves Click-through Temporarily Stale](./2026-06-09-resize-native-drag-click-through-stale-interactivity.md)
 
 - 适用场景：主桌宠进入 resize 编辑态后，拖拽过桌宠本体会让透明窗口穿透短暂失效，后层窗口 hover 需要额外点击后才恢复。
