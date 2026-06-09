@@ -106,14 +106,14 @@ const DEFAULT_RESIZE_EDITOR_INTERACTION_MODE: ResizeEditorInteractionMode = "sli
 
 ## 6. UI 结构
 
-slider 不直接塞进既有底部工具条语义中。2026-06-06 截图反馈确认：`百分比 | 保存 | 取消` 菜单必须继续复用 macOS / 主窗口编辑态的横向菜单视觉，不应被拉伸成宽面板；菜单应位于桌宠可见脚底下方并避开 resize frame，slider 作为辅助控件放在菜单上方，长度跟随菜单宽度：
+Windows 独立 resize editor 不复用主窗口 `.pet-resize-actions` 作为外层定位容器；它拥有自己的 `pet-resize-editor-controls` 合一控件容器。2026-06-09 回归审阅确认：slider、百分比、保存、取消应属于同一个轻量玻璃菜单面，而不是截图中“上方独立 slider + 下方独立菜单”的两块 UI。`百分比 | 保存 | 取消` 的横向菜单行继续复用右键菜单语言，slider 作为同一容器内的辅助控件放在菜单行上方：
 
 ```html
 <div class="pet-resize-editor-controls" data-resize-editor-controls>
   <input
     class="pet-resize-editor-slider"
     type="range"
-    min="5"
+    min="50"
     max="100"
     step="1"
     data-resize-editor-slider
@@ -123,7 +123,6 @@ slider 不直接塞进既有底部工具条语义中。2026-06-06 截图反馈�
     <span class="pet-resize-scale-label" data-resize-scale-label>
       <span class="pet-resize-scale-label__value" data-resize-scale-label-value>70%</span>
     </span>
-    <span class="pet-resize-editor-toolbar__separator" aria-hidden="true">|</span>
     <button data-resize-editor-action="apply">保存</button>
     <button data-resize-editor-action="cancel">取消</button>
   </div>
@@ -133,10 +132,11 @@ slider 不直接塞进既有底部工具条语义中。2026-06-06 截图反馈�
 布局原则：
 
 - controls cluster 是 overlay root 的直接子元素或独立 absolute 层，不再挂在 subject 内部的 `.pet-resize-actions` 外溢位置。
+- controls cluster 自身承担右键菜单同级的轻量半透明表面、描边、圆角和阴影；slider 和 toolbar row 不能拆成两块独立浮层。
 - controls cluster 的 `left/top` 由当前 preview 的可见视觉几何计算：横向对齐可见素材中心，纵向放在可见脚底下方，并留出 resize frame padding 之后的额外间距；缺少视觉几何时才回退到 subject frame bottom-center。
 - controls cluster 仍在 overlay 内做安全 clamp，避免靠近屏幕边缘时被裁切。
-- controls cluster 宽度由内部菜单决定，例如 `width: fit-content; max-width: calc(100% - 24px)`；slider 使用 `width: 100%` 贴合菜单长度，不再固定成更长的独立条。
-- `百分比 | 保存 | 取消` 位于可见脚底下方；slider 位于 toolbar 上方；toolbar 继续对齐 `docs/design/resize-bottom-toolbar-design.md`。
+- controls cluster 宽度由内部菜单决定，例如 `width: fit-content; max-width: calc(100% - 24px)`；slider 使用紧凑宽度并在容器内居中，不再固定成更长的独立条。
+- `百分比 | 保存 | 取消` 位于同一 controls cluster 下半行；slider 位于 toolbar 上方；toolbar 继续对齐 `docs/design/resize-bottom-toolbar-design.md`。
 - subject preview 根据整个 controls cluster 保留底部安全高度，避免 preview 和 slider / toolbar 重叠。
 - 四角 handles 在 slider mode 下 `hidden` 或 CSS `display: none`，不可交互。
 - resize frame 可选：
@@ -210,7 +210,7 @@ function resolveMaxBottomCenterSliderScale(options: {
 - [x] slider input 更新 `draftScale` 并调用 `syncScaleUi()`。
 - [x] `syncScaleUi()` 同步 label 和 slider value。
 - [x] slider mode 下不绑定四角 handle mousedown，或 handles 保持 hidden。
-- [x] 新增 `pet-resize-editor-controls`：slider 在上，`百分比 | 保存 | 取消` toolbar 在下。
+- [x] 新增 `pet-resize-editor-controls` 合一菜单容器：slider 在上，`百分比 | 保存 | 取消` toolbar 在下。
 - [x] controls cluster 从 subject 内脱离，固定在 overlay 内安全区域。
 - [x] 调整 `src/styles/resize-editor.css`，确保 controls cluster 不被 subject / overlay 裁切。
 - [x] slider mode 下 subject 定位保持 bottom-center anchor，不依赖 `clampSubjectDecorationsIntoOverlay()` 把控件拉回 overlay。

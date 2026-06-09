@@ -268,6 +268,66 @@ describe("pet resize editor app", () => {
     }
   });
 
+  it("keeps the resize editor interactive over the action row when the outer controls rect is clipped", async () => {
+    enableTauriRuntime();
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "cursor_position" ? { x: 430, y: 772 } : null,
+    );
+    const root = document.createElement("div");
+    const originalGetBoundingClientRect =
+      HTMLElement.prototype.getBoundingClientRect;
+
+    HTMLElement.prototype.getBoundingClientRect =
+      function getBoundingClientRectMock(this: HTMLElement) {
+        if (this.hasAttribute("data-resize-editor-controls")) {
+          return {
+            x: 360,
+            y: 690,
+            left: 360,
+            top: 690,
+            right: 520,
+            bottom: 718,
+            width: 160,
+            height: 28,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+
+        if (
+          this.hasAttribute("data-resize-editor-toolbar") ||
+          this.matches("[data-resize-scale-label]") ||
+          this.matches("[data-resize-editor-action='apply']") ||
+          this.matches("[data-resize-editor-action='cancel']")
+        ) {
+          return {
+            x: 366,
+            y: 748,
+            left: 366,
+            top: 748,
+            right: 514,
+            bottom: 776,
+            width: 148,
+            height: 28,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+
+        return originalGetBoundingClientRect.call(this);
+      };
+
+    try {
+      await mountPetResizeEditorApp(root);
+      dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+
+      await vi.waitFor(() => {
+        expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(false);
+      });
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect =
+        originalGetBoundingClientRect;
+    }
+  });
+
   it("keeps the resize editor interactive over the visible pet preview", async () => {
     enableTauriRuntime();
     invokeMock.mockImplementation(async (command: string) =>
@@ -281,6 +341,41 @@ describe("pet resize editor app", () => {
     await vi.waitFor(() => {
       expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(false);
     });
+  });
+
+  it("keeps controls interactive long enough for save and cancel clicks to dispatch", async () => {
+    vi.useFakeTimers();
+    enableTauriRuntime();
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "cursor_position" ? { x: 430, y: 772 } : null,
+    );
+    const root = document.createElement("div");
+    document.body.append(root);
+
+    try {
+      await mountPetResizeEditorApp(root);
+      dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+
+      const saveAction = root.querySelector<HTMLElement>(
+        "[data-resize-editor-action='apply']",
+      );
+      if (!saveAction) {
+        throw new Error("Expected resize editor save action");
+      }
+
+      window.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      invokeMock.mockImplementation(async (command: string) =>
+        command === "cursor_position" ? { x: 10, y: 10 } : null,
+      );
+      window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(119);
+      await Promise.resolve();
+
+      expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(false);
+    } finally {
+      root.remove();
+      vi.useRealTimers();
+    }
   });
 
   it("updates the draft scale from the slider and applies the final scale", async () => {
@@ -317,7 +412,7 @@ describe("pet resize editor app", () => {
     });
   });
 
-  it("positions compact slider controls under the visible pet feet without stretching the toolbar", async () => {
+  it("positions unified slider controls under the visible pet feet without stretching the toolbar row", async () => {
     const root = document.createElement("div");
 
     await mountPetResizeEditorApp(root);
@@ -340,7 +435,10 @@ describe("pet resize editor app", () => {
     }
 
     expect(controls.style.left).toBe("432px");
-    expect(controls.style.top).toBe("714px");
+    expect(controls.style.top).toBe("700px");
+    expect(slider.parentElement).toBe(controls);
+    expect(toolbar.parentElement).toBe(controls);
+    expect(toolbar.classList.contains("pet-resize-actions")).toBe(false);
     expect(slider.nextElementSibling).toBe(toolbar);
   });
 
@@ -372,7 +470,7 @@ describe("pet resize editor app", () => {
         subject.style.getPropertyValue("--pet-subject-frame-height"),
       ),
     ).toBe(440);
-    expect(Number.parseFloat(subject.style.top)).toBe(534);
+    expect(Number.parseFloat(subject.style.top)).toBe(548);
   });
 
   it("maps slider 100% to the configured resize max scale", async () => {

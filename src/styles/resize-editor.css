@@ -48,29 +48,51 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  gap: 5px;
+  box-sizing: border-box;
+  padding: 7px 8px 6px;
+  border: 1px solid var(--pet-context-menu-border);
+  border-radius: 8px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(255, 255, 255, 0.64)),
+    var(--pet-context-menu-fill);
+  box-shadow: var(--pet-context-menu-shadow);
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
   transform: translateX(-50%);
   pointer-events: auto;
 }
 
 .pet-resize-editor-slider {
-  width: 100%;
+  width: min(190px, 100%);
+  align-self: center;
   min-width: 0;
-  height: 24px;
+  height: 18px;
   margin: 0;
   accent-color: #0071e3;
   cursor: pointer;
 }
 
-.pet-resize-editor-controls .pet-resize-actions {
+.pet-resize-editor-toolbar {
   position: static;
   left: auto;
   top: auto;
   bottom: auto;
   transform: none;
+  display: flex;
+  align-items: center;
   justify-content: center;
   width: max-content;
   max-width: 100%;
   align-self: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: auto;
   box-sizing: border-box;
 }

@@ -32,11 +32,15 @@ type SliderControlsSafeAreaLogicalPx = {
 const DEFAULT_RESIZE_EDITOR_INTERACTION_MODE: ResizeEditorInteractionMode =
   "slider";
 const RESIZE_EDITOR_CURSOR_POLL_INTERVAL_MS = 80;
+const RESIZE_EDITOR_INTERACTIVE_REGION_GRACE_PX = 10;
+const RESIZE_EDITOR_CONTROL_COLUMN_HORIZONTAL_GRACE_PX = 18;
+const RESIZE_EDITOR_CONTROL_COLUMN_VERTICAL_GRACE_PX = 44;
+const RESIZE_EDITOR_POINTER_RELEASE_GRACE_MS = 120;
 const SLIDER_CONTROLS_SAFE_AREA_LOGICAL_PX: SliderControlsSafeAreaLogicalPx = {
   bottomInset: 12,
   horizontalInset: 12,
   height: 68,
-  topOffset: 26,
+  topOffset: 12,
 };
 
 const resizeCorners: ResizeCorner[] = [
@@ -388,6 +392,8 @@ export async function mountPetResizeEditorApp(
   let isPointerSessionActive = false;
   let isEditorInteractive: boolean | null = null;
   let interactivityPollInFlight = false;
+  let pendingInteractivityPoll = false;
+  let pointerReleaseTimeoutId: number | null = null;
   const interactionMode = resolveResizeEditorInteractionMode();
   let activeResizeSession: {
     corner: ResizeCorner;
@@ -475,27 +481,137 @@ export async function mountPetResizeEditorApp(
   function isPointInsideDomRect(
     point: LogicalPoint,
     rect: Pick<DOMRect, "left" | "top" | "right" | "bottom">,
-    padding = 0,
+    paddingX = 0,
+    paddingY = paddingX,
   ): boolean {
     return (
-      point.x >= rect.left - padding &&
-      point.x <= rect.right + padding &&
-      point.y >= rect.top - padding &&
-      point.y <= rect.bottom + padding
+      point.x >= rect.left - paddingX &&
+      point.x <= rect.right + paddingX &&
+      point.y >= rect.top - paddingY &&
+      point.y <= rect.bottom + paddingY
     );
+  }
+
+  function isVisibleElement(
+    element: HTMLElement | undefined | null,
+  ): element is HTMLElement {
+    return Boolean(element && !element.hidden);
+  }
+
+  function getVisibleElementRect(
+    element: HTMLElement | undefined | null,
+  ): DOMRect | null {
+    return isVisibleElement(element) ? element.getBoundingClientRect() : null;
+  }
+
+  function mergeRects(
+    rects: Array<Pick<DOMRect, "left" | "top" | "right" | "bottom"> | null>,
+  ): Pick<DOMRect, "left" | "top" | "right" | "bottom"> | null {
+    const visibleRects = rects.filter(
+      (
+        rect,
+      ): rect is Pick<DOMRect, "left" | "top" | "right" | "bottom"> =>
+        Boolean(rect && rect.right > rect.left && rect.bottom > rect.top),
+    );
+
+    if (visibleRects.length === 0) {
+      return null;
+    }
+
+    return {
+      left: Math.min(...visibleRects.map((rect) => rect.left)),
+      top: Math.min(...visibleRects.map((rect) => rect.top)),
+      right: Math.max(...visibleRects.map((rect) => rect.right)),
+      bottom: Math.max(...visibleRects.map((rect) => rect.bottom)),
+    };
+  }
+
+  function isPointInsideElement(
+    element: HTMLElement | undefined | null,
+    point: LogicalPoint,
+    padding = RESIZE_EDITOR_INTERACTIVE_REGION_GRACE_PX,
+  ): boolean {
+    return (
+      isVisibleElement(element) &&
+      isPointInsideDomRect(point, element.getBoundingClientRect(), padding)
+    );
+  }
+
+  function getEditorControlColumnRect(): Pick<
+    DOMRect,
+    "left" | "top" | "right" | "bottom"
+  > | null {
+    const controls = root.querySelector<HTMLElement>(
+      "[data-resize-editor-controls]",
+    );
+    const slider = root.querySelector<HTMLElement>(
+      "[data-resize-editor-slider]",
+    );
+    const toolbar = root.querySelector<HTMLElement>(
+      "[data-resize-editor-toolbar]",
+    );
+    const scaleLabel = root.querySelector<HTMLElement>(
+      "[data-resize-scale-label]",
+    );
+    const applyAction = root.querySelector<HTMLElement>(
+      "[data-resize-editor-action='apply']",
+    );
+    const cancelAction = root.querySelector<HTMLElement>(
+      "[data-resize-editor-action='cancel']",
+    );
+
+    return mergeRects([
+      getVisibleElementRect(controls),
+      getVisibleElementRect(slider),
+      getVisibleElementRect(toolbar),
+      getVisibleElementRect(scaleLabel),
+      getVisibleElementRect(applyAction),
+      getVisibleElementRect(cancelAction),
+    ]);
   }
 
   function isPointInsideEditorControls(point: LogicalPoint): boolean {
     const controls = root.querySelector<HTMLElement>(
       "[data-resize-editor-controls]",
     );
+    const controlColumn = getEditorControlColumnRect();
+
+    if (
+      controlColumn &&
+      isPointInsideDomRect(
+        point,
+        controlColumn,
+        RESIZE_EDITOR_CONTROL_COLUMN_HORIZONTAL_GRACE_PX,
+        RESIZE_EDITOR_CONTROL_COLUMN_VERTICAL_GRACE_PX,
+      )
+    ) {
+      return true;
+    }
 
     if (
       controls &&
       !controls.hidden &&
-      isPointInsideDomRect(point, controls.getBoundingClientRect(), 8)
+      isPointInsideDomRect(
+        point,
+        controls.getBoundingClientRect(),
+        RESIZE_EDITOR_INTERACTIVE_REGION_GRACE_PX,
+      )
     ) {
       return true;
+    }
+
+    if (interactionMode === "slider") {
+      return [
+        root.querySelector<HTMLElement>("[data-resize-editor-slider]"),
+        root.querySelector<HTMLElement>("[data-resize-editor-toolbar]"),
+        root.querySelector<HTMLElement>("[data-resize-scale-label]"),
+        root.querySelector<HTMLElement>(
+          "[data-resize-editor-action='apply']",
+        ),
+        root.querySelector<HTMLElement>(
+          "[data-resize-editor-action='cancel']",
+        ),
+      ].some((element) => isPointInsideElement(element, point));
     }
 
     if (interactionMode !== "corner-handles") {
@@ -511,7 +627,11 @@ export async function mountPetResizeEditorApp(
         return false;
       }
 
-      return isPointInsideDomRect(point, element.getBoundingClientRect(), 8);
+      return isPointInsideDomRect(
+        point,
+        element.getBoundingClientRect(),
+        RESIZE_EDITOR_INTERACTIVE_REGION_GRACE_PX,
+      );
     });
   }
 
@@ -558,6 +678,7 @@ export async function mountPetResizeEditorApp(
     }
 
     if (interactivityPollInFlight) {
+      pendingInteractivityPoll = true;
       return;
     }
 
@@ -598,6 +719,10 @@ export async function mountPetResizeEditorApp(
       );
     } finally {
       interactivityPollInFlight = false;
+      if (pendingInteractivityPoll) {
+        pendingInteractivityPoll = false;
+        void syncEditorInteractivityFromCursor();
+      }
     }
   }
 
@@ -1090,6 +1215,11 @@ export async function mountPetResizeEditorApp(
   }
 
   function handlePointerSessionStart(): void {
+    if (pointerReleaseTimeoutId !== null) {
+      window.clearTimeout(pointerReleaseTimeoutId);
+      pointerReleaseTimeoutId = null;
+    }
+
     isPointerSessionActive = true;
     void setEditorInteractive(true);
   }
@@ -1099,8 +1229,15 @@ export async function mountPetResizeEditorApp(
       return;
     }
 
-    isPointerSessionActive = false;
-    void syncEditorInteractivityFromCursor();
+    if (pointerReleaseTimeoutId !== null) {
+      window.clearTimeout(pointerReleaseTimeoutId);
+    }
+
+    pointerReleaseTimeoutId = window.setTimeout(() => {
+      pointerReleaseTimeoutId = null;
+      isPointerSessionActive = false;
+      void syncEditorInteractivityFromCursor();
+    }, RESIZE_EDITOR_POINTER_RELEASE_GRACE_MS);
   }
 
   function handleWindowCursorMove(): void {
@@ -1153,7 +1290,7 @@ export async function mountPetResizeEditorApp(
             ? `
 					<div class="pet-resize-editor-controls" data-resize-editor-controls>
 						<input class="pet-resize-editor-slider" type="range" min="50" max="100" step="1" data-resize-editor-slider />
-						<div class="pet-resize-editor-toolbar pet-resize-actions" data-resize-editor-toolbar>
+						<div class="pet-resize-editor-toolbar" data-resize-editor-toolbar>
 							<div class="pet-resize-scale-label" data-resize-scale-label title="双击输入目标大小"><span class="pet-resize-scale-label__value" data-resize-scale-label-value role="textbox" aria-label="目标大小百分比" contenteditable="false"></span></div>
 							<button class="pet-resize-action" type="button" data-resize-editor-action="apply">保存</button>
 							<button class="pet-resize-action" type="button" data-resize-editor-action="cancel">取消</button>
