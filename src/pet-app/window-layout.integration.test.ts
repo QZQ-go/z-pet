@@ -289,6 +289,16 @@ describe("pet-app window layout", () => {
 		);
 		expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(1);
 		expect(resolveResizeEditorOverlayMetricsMock).toHaveBeenCalledTimes(1);
+		expect(resolveResizeEditorOverlayMetricsMock).toHaveBeenCalledWith(
+			expect.any(Object),
+			"work-area",
+			{ width: 464, height: 692 },
+		);
+		expect(openPetResizeEditorWindowMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				editorSizeLogicalPx: { width: 464, height: 692 },
+			}),
+		);
 		expect(root.querySelector("[data-resize-slider]")).toBeNull();
 		expect(root.querySelectorAll(".pet-resize-handle")).toHaveLength(4);
 		expect(

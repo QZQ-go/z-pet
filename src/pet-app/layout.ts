@@ -20,6 +20,8 @@ export const PET_STAGE_BASE_HEIGHT_PX = 440;
 export const PET_LAYOUT_SAFE_INSET_PX = 72;
 export const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
 export const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX = 44;
+export const PET_RESIZE_EDITOR_SLIDER_CONTROLS_HEIGHT_PX = 96;
+export const PET_RESIZE_EDITOR_SLIDER_CONTROLS_GAP_PX = 12;
 export const MAX_RESIZE_CONFIGURABLE_PET_SCALE = 1;
 
 export function resolvePetLayoutContract(
@@ -79,6 +81,20 @@ export function resolvePetWindowLayout(
 	isEditing: boolean,
 ): LogicalSizeValue {
 	return resolvePetLayoutContract(petScale, isEditing).windowSize;
+}
+
+export function resolvePetResizeEditorSliderWindowLayout(
+	petScale: number,
+): LogicalSizeValue {
+	const baseLayout = resolvePetLayoutContract(petScale, false);
+
+	return {
+		width: baseLayout.windowSize.width,
+		height:
+			baseLayout.windowSize.height +
+			PET_RESIZE_EDITOR_SLIDER_CONTROLS_HEIGHT_PX +
+			PET_RESIZE_EDITOR_SLIDER_CONTROLS_GAP_PX,
+	};
 }
 
 export function resolveMaxPetScaleForScreenHeight(screenHeight: number): number {

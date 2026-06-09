@@ -96,3 +96,57 @@
   pointer-events: auto;
   box-sizing: border-box;
 }
+
+.pet-resize-editor-debug-boundary,
+.pet-resize-editor-debug-box,
+.pet-resize-editor-debug-panel {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+
+.pet-resize-editor-debug-boundary {
+  inset: 0;
+  border: 2px solid rgba(255, 59, 48, 0.86);
+  background:
+    linear-gradient(90deg, rgba(255, 59, 48, 0.2), transparent 1px),
+    linear-gradient(180deg, rgba(255, 59, 48, 0.2), transparent 1px);
+  background-size: 24px 24px;
+}
+
+.pet-resize-editor-debug-box {
+  border: 2px solid currentColor;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.pet-resize-editor-debug-box--subject {
+  color: rgba(0, 113, 227, 0.92);
+}
+
+.pet-resize-editor-debug-box--visual {
+  color: rgba(52, 199, 89, 0.92);
+}
+
+.pet-resize-editor-debug-box--controls {
+  color: rgba(255, 149, 0, 0.95);
+}
+
+.pet-resize-editor-debug-panel {
+  left: 8px;
+  top: 8px;
+  width: min(460px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  overflow: hidden;
+  padding: 8px 10px;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  border-radius: 8px;
+  background: rgba(245, 245, 247, 0.9);
+  color: #1d1d1f;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.24);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+}

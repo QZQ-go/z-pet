@@ -8,6 +8,7 @@ use tauri::{
 const MAIN_WINDOW_LABEL: &str = "main";
 const PET_CHAT_WINDOW_LABEL: &str = "pet-chat";
 const PET_CONSOLE_WINDOW_LABEL: &str = "pet-console";
+const PET_RESIZE_EDITOR_WINDOW_LABEL: &str = "pet-resize-editor";
 const PET_CONSOLE_NAVIGATE_EVENT: &str = "pet-console:navigate-section";
 const PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT: &str = "z-pet://chat/companion-stage-requested";
 const PET_CHAT_COMPANION_STAGE_READY_EVENT: &str = "z-pet://chat/companion-stage-ready";
@@ -266,10 +267,20 @@ pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
         }
         ShellPresenceAction::CloseConsole => close_console_window(manager),
         ShellPresenceAction::Quit => {
+            close_resize_editor_window(manager);
             manager.app_handle().exit(0);
             Ok(())
         }
     }
+}
+
+fn close_resize_editor_window<R: Runtime>(manager: &impl Manager<R>) {
+    let Some(window) = manager.get_webview_window(PET_RESIZE_EDITOR_WINDOW_LABEL) else {
+        return;
+    };
+
+    let _ = window.set_ignore_cursor_events(true);
+    let _ = window.close();
 }
 
 pub(crate) fn close_chat_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {

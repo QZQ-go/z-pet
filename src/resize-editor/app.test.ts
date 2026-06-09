@@ -85,6 +85,14 @@ function useCornerHandleMode(): void {
   );
 }
 
+function useLayoutDebugMode(): void {
+  window.history.replaceState(
+    null,
+    "",
+    "?view=pet-resize-editor&resizeDebug=layout",
+  );
+}
+
 function enableTauriRuntime(): void {
   Object.defineProperty(globalThis, "__TAURI_INTERNALS__", {
     configurable: true,
@@ -378,6 +386,59 @@ describe("pet resize editor app", () => {
     }
   });
 
+  it("cancels the resize editor from right click as a recovery gesture", async () => {
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+
+    window.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+
+    await vi.waitFor(() => {
+      expect(emitMock).toHaveBeenCalledWith(PET_RESIZE_EDITOR_CANCEL_EVENT, {
+        handoffId: "handoff-1",
+      });
+    });
+  });
+
+  it("makes the transparent resize editor click-through before closing", async () => {
+    enableTauriRuntime();
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+    root
+      .querySelector<HTMLElement>("[data-resize-editor-action='cancel']")
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    await vi.waitFor(() => {
+      expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(true);
+      expect(closeMock).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("releases click-through on blur so native recovery menus stay reachable", async () => {
+    enableTauriRuntime();
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "cursor_position" ? { x: 430, y: 772 } : null,
+    );
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+    await vi.waitFor(() => {
+      expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(false);
+    });
+
+    window.dispatchEvent(new FocusEvent("blur"));
+
+    await vi.waitFor(() => {
+      expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(true);
+    });
+  });
+
   it("updates the draft scale from the slider and applies the final scale", async () => {
     const root = document.createElement("div");
 
@@ -471,6 +532,73 @@ describe("pet resize editor app", () => {
       ),
     ).toBe(440);
     expect(Number.parseFloat(subject.style.top)).toBe(548);
+  });
+
+  it("uses the measured slider controls height when clamping the bottom layout", async () => {
+    const root = document.createElement("div");
+    const originalGetBoundingClientRect =
+      HTMLElement.prototype.getBoundingClientRect;
+
+    HTMLElement.prototype.getBoundingClientRect =
+      function getBoundingClientRectMock(this: HTMLElement) {
+        if (this.hasAttribute("data-resize-editor-controls")) {
+          return {
+            x: 360,
+            y: 972,
+            left: 360,
+            top: 972,
+            right: 620,
+            bottom: 1068,
+            width: 260,
+            height: 96,
+            toJSON: () => ({}),
+          } as DOMRect;
+        }
+
+        return originalGetBoundingClientRect.call(this);
+      };
+
+    try {
+      await mountPetResizeEditorApp(root);
+      dispatchTauriEvent(
+        PET_RESIZE_EDITOR_INIT_EVENT,
+        createBottomClampedSliderInitPayload(),
+      );
+
+      const controls = root.querySelector<HTMLElement>(
+        "[data-resize-editor-controls]",
+      );
+      const subject = root.querySelector<HTMLElement>(
+        "[data-resize-editor-subject]",
+      );
+      if (!controls || !subject) {
+        throw new Error("Expected resize editor controls and subject");
+      }
+
+      expect(Number.parseFloat(subject.style.top)).toBe(520);
+      expect(Number.parseFloat(controls.style.top)).toBe(972);
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect =
+        originalGetBoundingClientRect;
+    }
+  });
+
+  it("renders layout debug geometry when the resize debug query is enabled", async () => {
+    const root = document.createElement("div");
+
+    useLayoutDebugMode();
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+
+    const panel = root.querySelector<HTMLElement>(
+      "[data-resize-debug-panel]",
+    );
+    expect(panel).not.toBeNull();
+    expect(panel?.textContent).toContain("resize debug: layout");
+    expect(panel?.textContent).toContain("controls overflow");
+    expect(
+      root.querySelector('[data-resize-debug-box="controls"]'),
+    ).not.toBeNull();
   });
 
   it("maps slider 100% to the configured resize max scale", async () => {

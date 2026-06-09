@@ -13,7 +13,7 @@ import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-syn
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import {
-	resolvePetLayoutContract,
+	resolvePetResizeEditorSliderWindowLayout,
 	resolvePetWindowLayout,
 } from "./pet-app/layout";
 import { resolveSubjectFrameAnchorPoint } from "./pet-app/window-layout";
@@ -285,8 +285,9 @@ export function mountPetApp(
 		const handoffId = createResizeEditorHandoffId();
 		const idleAsset = activeImageManager.resolveSnapshot("idle");
 		const workingAsset = activeImageManager.resolveSnapshot("working");
-		const editorSizeLogicalPx =
-			resolvePetLayoutContract(maxPetScale, true).windowSize;
+		const editorSizeLogicalPx = resolvePetResizeEditorSliderWindowLayout(
+			Math.max(currentEffectivePetScale, maxPetScale),
+		);
 		const overlay = await resolveResizeEditorOverlayMetrics(
 			mainWindow,
 			"work-area",

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	resolveMaxPetScaleForScreenHeight,
 	resolvePetLayoutContract,
+	resolvePetResizeEditorSliderWindowLayout,
 	resolvePetScaleFromWindowSize,
 } from './layout';
 
@@ -55,5 +56,12 @@ describe('pet-layout', () => {
 	it('keeps 100 percent available when the edit layout fits on the current screen', () => {
 		expect(resolvePetLayoutContract(1, true).windowSize.height).toBeLessThanOrEqual(827);
 		expect(resolveMaxPetScaleForScreenHeight(827)).toBeGreaterThanOrEqual(1);
+	});
+
+	it('budgets the Windows slider resize editor for the separate bottom controls cluster', () => {
+		expect(resolvePetResizeEditorSliderWindowLayout(1)).toEqual({
+			width: 464,
+			height: 692,
+		});
 	});
 });
