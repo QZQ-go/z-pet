@@ -271,15 +271,15 @@ describe('chat styles contract', () => {
       /display:\s*flex;/,
       /flex:\s*1\s+1\s+auto;/,
       /flex-direction:\s*column;/,
-      /gap:\s*7px;/,
+      /gap:\s*8px;/,
       /min-height:\s*0;/,
-      /padding:\s*8px\s+8px\s+10px;/,
+      /padding:\s*10px\s+10px\s+12px;/,
     ]);
     expectRuleContains('.pet-chat-history__header', [
       /display:\s*flex;/,
       /align-items:\s*center;/,
-      /min-height:\s*14px;/,
-      /padding:\s*0\s+6px;/,
+      /min-height:\s*16px;/,
+      /padding:\s*0\s+8px;/,
     ]);
     expectNoRule('.pet-chat-history__eyebrow');
     expectRuleContains('.pet-chat-history__title', [
@@ -304,7 +304,7 @@ describe('chat styles contract', () => {
       /padding:\s*0\s+2px;/,
     ]);
     expectRuleContains('.pet-chat-history__list', [
-      /gap:\s*1px;/,
+      /gap:\s*4px;/,
       /scrollbar-color:\s*transparent\s+transparent;/,
       /scrollbar-width:\s*thin;/,
     ]);
@@ -320,10 +320,10 @@ describe('chat styles contract', () => {
       /background:\s*var\(--pet-ui-sidebar-row-bg,\s*transparent\);/,
     ]);
     expectRuleContains('.pet-chat-history__row', [
-      /--pet-ui-sidebar-row-min-height:\s*28px;/,
-      /--pet-ui-sidebar-row-padding:\s*0\s+8px\s+0\s+10px;/,
-      /--pet-ui-sidebar-row-radius:\s*6px;/,
-      /--pet-ui-sidebar-row-current-bg:\s*rgba\(29,\s*29,\s*31,\s*0\.07\);/,
+      /--pet-ui-sidebar-row-min-height:\s*38px;/,
+      /--pet-ui-sidebar-row-padding:\s*0\s+12px;/,
+      /--pet-ui-sidebar-row-radius:\s*8px;/,
+      /--pet-ui-sidebar-row-current-bg:\s*rgba\(29,\s*29,\s*31,\s*0\.065\);/,
     ]);
     expectRuleContains('.pet-chat-history__row-copy', [
       /display:\s*flex;/,
@@ -345,7 +345,7 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-history__row-preview');
     expectRuleContains('.pet-chat-history__row-copy strong', [
       /font-size:\s*13px;/,
-      /line-height:\s*1\.2;/,
+      /line-height:\s*1\.22;/,
       /font-weight:\s*500;/,
     ]);
     expectNoRule('.pet-chat-history__row::before');

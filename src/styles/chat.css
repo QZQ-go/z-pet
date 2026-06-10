@@ -111,10 +111,10 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   min-height: 0;
   min-width: 0;
-  padding: 8px 8px 10px;
+  padding: 10px 10px 12px;
   opacity: 1;
   transform: translateX(0);
   transition: opacity 180ms ease, transform var(--pet-chat-sidebar-motion), visibility 180ms ease;
@@ -185,8 +185,8 @@
 .pet-chat-history__header {
   display: flex;
   align-items: center;
-  min-height: 14px;
-  padding: 0 6px;
+  min-height: 16px;
+  padding: 0 8px;
 }
 
 .pet-chat-history__title {
@@ -217,10 +217,10 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
   min-height: 0;
   overflow: auto;
-  padding-right: 2px;
+  padding-right: 4px;
   scrollbar-color: transparent transparent;
   scrollbar-width: thin;
 }
@@ -253,10 +253,10 @@
 }
 
 .pet-chat-history__row {
-  --pet-ui-sidebar-row-min-height: 28px;
-  --pet-ui-sidebar-row-padding: 0 8px 0 10px;
-  --pet-ui-sidebar-row-radius: 6px;
-  --pet-ui-sidebar-row-current-bg: rgba(29, 29, 31, 0.07);
+  --pet-ui-sidebar-row-min-height: 38px;
+  --pet-ui-sidebar-row-padding: 0 12px;
+  --pet-ui-sidebar-row-radius: 8px;
+  --pet-ui-sidebar-row-current-bg: rgba(29, 29, 31, 0.065);
 }
 
 .pet-chat-history__summary,
@@ -298,7 +298,7 @@
   font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
   min-width: 0;
   font-size: 13px;
-  line-height: 1.2;
+  line-height: 1.22;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
