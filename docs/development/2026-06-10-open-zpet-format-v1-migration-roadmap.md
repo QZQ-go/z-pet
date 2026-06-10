@@ -3,7 +3,7 @@
 > 状态：active
 > 维护人：qzq
 > 创建日期：2026-06-10
-> 结论：新的开放 `.zpet` 格式只维护一套 authoring directory 结构；`.zpet` 是该目录结构的 zip 包形态。v1 移除 `sha256`、允许重复导入创建新副本、保留 PNG/WebP 白名单，并通过工具链处理打包、校验、预览和旧格式转换。
+> 结论：新的开放 `.zpet` 格式只维护一套 authoring directory 结构；`.zpet` 是该目录结构的 zip 包形态。v1 移除 `sha256`、允许重复导入创建新副本、保留 PNG/WebP 白名单，并通过工具链处理打包、校验、预览和旧格式转换。主应用和 Hatch package builder 必须同步切换到 v1，不能留下主应用只认新格式而 Hatch 仍写旧格式的中间状态。
 
 ## 背景
 
@@ -104,6 +104,17 @@ v1 manifest 增加面向审阅、分享和 CLI 展示的 metadata：
 metadata 不允许携带 API key、访问令牌、账号凭据、本机绝对路径、`file://`、blob URL、Vite 构建 URL 或私密上下文。
 
 v1 manifest 允许未知字段。主应用和 CLI 只解析、校验和写出自己理解的字段；未知字段不得进入 runtime、preferences、asset store 或低敏 review summary，也不得影响导入结果。
+
+metadata v1 schema：
+
+- `metadata` 是必填对象。
+- `metadata.name` 是必填非空字符串，sanitize 后最大 80 字符；缺失或清洗为空时导入失败。
+- `metadata.id` 是必填非空字符串，sanitize 后最大 80 字符；允许 `[A-Za-z0-9._~-]`，不要求全局唯一，不参与本机 namespace。缺失或清洗为空时导入失败。
+- `metadata.author` 是可选字符串，sanitize 后最大 80 字符；缺失时写出为空字符串。
+- `metadata.version` 是可选字符串，sanitize 后最大 40 字符；缺失时写出为空字符串。v1 不强制 SemVer。
+- `metadata.description` 是可选字符串，sanitize 后最大 1000 字符；缺失时写出为空字符串。
+- `metadata.name` 用于 package review 的包展示名；`suite.name` 仍用于导入后新建本地 suite 的默认名称。`suite.name` 缺失或清洗为空时可 fallback 到 `metadata.name`。
+- sanitizer 必须拒绝控制字符、NUL、协议 URL、本机绝对路径和明显敏感字段值；不能把未知 metadata 子字段带入 review summary、preferences 或 asset store。
 
 ### 6. 动作能力先覆盖当前模型
 
@@ -218,17 +229,31 @@ v1 portable package 只允许：
 主应用导入 `.zpet` 时必须：
 
 1. 读取 zip，确认存在 `manifest.json`。
-2. 只接受 `manifest.json`、`assets/` 下被 manifest 声明的 PNG/WebP，以及可选 `thumbnails/preview.webp`。
+2. 只接受 `manifest.json`、`assets/` 下被 manifest 声明的 PNG/WebP，以及可选 `thumbnails/preview.webp`；zip 内存在任何额外 entry 时必须拒绝，不能只通过 unzip filter 静默忽略。
 3. 拒绝绝对路径、`../`、反斜杠路径、NUL、协议 URL、超长路径和隐藏逃逸路径。
 4. 校验 JSON 顶层 `format/version`、metadata、suite 和 assets；未知字段允许存在但忽略。
 5. 校验每个资产的 path、mime、扩展名、size、实际文件长度、文件头和图片尺寸。
 6. 校验 suite 中所有 `{ type: "package", assetId }` 都能在 `assets` 中找到，所有 `{ type: "system", assetId }` 都能在主应用 system asset registry 中找到，并拒绝新 v1 manifest 中的 `{ type: "user" }` portable ref。
-7. 为本次导入生成新的本机 package instance id，将 package asset 安装为新的本机 `user:imported/<package-instance-id>/<asset-id>`；这个 instance id 不来自 `metadata.id`，也不用于判断重复导入。
+7. 由 import service 为本次导入生成新的本机 package instance id，将 package asset 安装为新的本机 `user:imported/<package-instance-id>/<asset-id>`；这个 instance id 不来自 `metadata.id`，不由 UI / Hatch caller 传入，也不用于判断重复导入。测试可以通过注入 id generator 固定输出。
 8. 把 suite 中 package refs 重写为本机 user refs。
 9. 创建新的本地 suite，不改变 active suite。
 10. 任一步失败都不得追加 suite、不得切换 active suite，并清理本次已写入的资源。
 
-校验常量需要在实现中集中定义，并被主应用、CLI 和测试共享或对齐。MVP 至少要固化：manifest JSON 最大字节数、单个图片最大字节数、包内图片总字节数、asset 数量上限、图片最大宽高、路径最大长度、metadata 字符串最大长度和 zip 解压后总大小上限。
+MVP 校验常量需要在实现中集中定义，并被主应用、Hatch、CLI 和测试共享或对齐。初始值如下，后续如果产品需要扩大，必须同步更新主应用、工具链和测试：
+
+- manifest JSON 最大字节数：256 KiB。
+- 单个图片最大字节数：8 MiB。
+- 包内图片总字节数：64 MiB，不含可选 preview。
+- zip 解压后总大小上限：80 MiB，包含 manifest、assets 和 preview。
+- asset 数量上限：128。
+- 图片最大宽高：4096 x 4096。
+- 包内路径最大长度：160 字符。
+- asset id 最大长度：80 字符。
+- `metadata.name` / `metadata.id` / `metadata.author` 最大长度：80 字符。
+- `metadata.version` 最大长度：40 字符。
+- `metadata.description` 最大长度：1000 字符。
+
+路径规则必须按 zip entry 的规范化相对路径判断。不能接受绝对路径、空段、`.`、`..`、反斜杠、NUL、协议 URL、隐藏逃逸路径或目录 entry 冒充文件 entry。`assets/` 下只允许 manifest 声明过的 PNG/WebP 文件；`thumbnails/preview.webp` 只能作为可选 preview，且必须校验 WebP 文件头、非空和大小上限。
 
 ## 导出边界
 
@@ -278,36 +303,30 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 
 - 后续实现引用本文档，而不是继续扩展旧 `z-pet-suite` v1 语义。
 
-### Wave 1：主应用 manifest / import / export 迁移
+### Wave 1：主应用与 Hatch 同步迁移
 
 - 将 manifest parser / serializer 切到 `format: "zpet"` / `version: 1`。
 - 新增 `metadata` sanitizer。
 - 明确未知字段允许但忽略。
 - 移除 asset `sha256` 必填与写出。
 - Bundle 校验改为 path / mime / size / bytes length / refs 对齐。
+- Archive parser 改为显式拒绝额外 zip entry，而不是用 unzip filter 静默忽略。
 - Import 移除内容级重复检测，重复导入创建新 suite。
-- Import 为每次导入生成新的 package instance id，不使用 `metadata.id` 作为本机 asset namespace。
+- Import service 为每次导入生成新的 package instance id，不使用 caller 传入值或 `metadata.id` 作为本机 asset namespace。
 - 主应用导出写新 v1 manifest，并确保导出结果可由同版本主应用重新导入。
+- Hatch package builder 同步写新 v1 manifest。
+- Hatch review 继续只展示低敏 package summary / preview，并读取 v1 metadata。
 
 验收：
 
 - 新 v1 包可以导入并创建本地 suite。
 - 主应用导出的 `.zpet` 可重新导入。
-- 旧包不作为主路径继续兼容；后续由转换脚本处理。
-- 导出包不包含 `sha256`，也不包含本机 gallery `src`、suite id 或 user asset store id。
-- 测试覆盖缺失 assets、额外 assets、路径逃逸、size 不一致、package ref 缺失、system ref 不存在、portable user ref 被拒绝、未知字段被忽略、重复导入创建新 suite。
-
-### Wave 2：Hatch 迁移
-
-- Hatch package builder 写新 v1 manifest。
-- Hatch review 继续只展示低敏 package summary / preview。
-
-验收：
-
 - Hatch 生成的 `.zpet` 可通过主应用导入。
-- Hatch 生成包不包含 `sha256`。
+- 旧包不作为主路径继续兼容；后续由转换脚本处理。
+- 主应用导出包和 Hatch 生成包都不包含 `sha256`，也不包含本机 gallery `src`、suite id 或 user asset store id。
+- 测试覆盖缺失 assets、额外 assets、额外 zip entry、路径逃逸、size 不一致、文件头不匹配、图片尺寸超限、package ref 缺失、system ref 不存在、portable user ref 被拒绝、metadata sanitize、未知字段被忽略、重复导入创建新 suite。
 
-### Wave 3：CLI
+### Wave 2：CLI
 
 - 在 `tools/z-pet-tool` 增加 `zpet package / validate / preview / convert-legacy`。
 - validate 错误面向创作者，而不是暴露内部 sanitizer 细节。
@@ -319,7 +338,7 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 - CLI 能从最小 authoring directory 打包 `.zpet`。
 - legacy 转换脚本能处理至少当前仓库已知旧格式样例。
 
-### Wave 4：示例包与公开说明
+### Wave 3：示例包与公开说明
 
 - 新增 `examples/zpet-packages/<name>/` 示例目录。
 - 示例 README 说明如何替换图片、修改 metadata、打包和导入。
@@ -330,7 +349,7 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 - 示例目录能被 CLI 打包为 `.zpet`。
 - 打包结果能被主应用 parser / importer 接受。
 
-### Wave 5：普通导入审阅体验
+### Wave 4：普通导入审阅体验
 
 - 普通 `.zpet` 导入复用安装前 review。
 - 展示 metadata name / author / version、suite name、素材数量、图库项数量、preview。
