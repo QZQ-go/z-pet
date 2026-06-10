@@ -52,12 +52,9 @@ export function renderPetChatLayout(model: PetChatLayoutModel): string {
   }
 }
 
-function renderHistoryControls(model: PetChatLayoutModel, options: {
-  includeRailStageToggle: boolean;
+function renderHistoryControls(model: PetChatLayoutModel, _options: {
+	includeRailStageToggle: boolean;
 }): string {
-  const railStageToggleLabel = model.isCompanionPresenceFolded ? "桌宠舞台" : "聊天记录";
-  const railStageToggleAriaLabel = model.isCompanionPresenceFolded ? "显示桌宠舞台" : "显示聊天记录";
-
   return `
     <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
       <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
@@ -73,20 +70,23 @@ function renderHistoryControls(model: PetChatLayoutModel, options: {
         </span>
         <span class="pet-chat-sidebar__action-label">搜索对话</span>
       </button>
-      ${options.includeRailStageToggle ? `
-        <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--presence" data-chat-companion-presence-toggle type="button" aria-label="${railStageToggleAriaLabel}">
-          <span class="pet-chat-sidebar__action-icon" aria-hidden="true">
-            <svg viewBox="0 0 20 20" width="18" height="18" focusable="false">
-              <path d="M6.2 7.5c.6-1.2 1.9-2 3.8-2s3.2.8 3.8 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-              <path d="M5.2 10.2c0 2.5 1.8 4.3 4.8 4.3s4.8-1.8 4.8-4.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-              <path d="M7.6 9.2h.1M12.3 9.2h.1" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
-            </svg>
-          </span>
-          <span class="pet-chat-sidebar__action-label" data-chat-companion-presence-label>${railStageToggleLabel}</span>
-        </button>
-      ` : ""}
     </div>
   `.trim();
+}
+
+function renderRailStageTabs(model: PetChatLayoutModel): string {
+	const activeView = model.isCompanionPresenceFolded ? "history" : "stage";
+
+	return `
+		<div class="pet-chat-rail-tabs" role="tablist" aria-label="切换桌宠陪伴和聊天记录" data-chat-rail-tabs style="--pet-chat-rail-active-index: ${activeView === "stage" ? 0 : 1};">
+			<button class="pet-chat-rail-tabs__tab" data-chat-companion-presence-toggle data-chat-rail-stage-tab="stage" data-chat-companion-presence-target="stage" type="button" role="tab" aria-selected="${activeView === "stage" ? "true" : "false"}" aria-controls="pet-chat-rail-stage-panel" tabindex="${activeView === "stage" ? "0" : "-1"}" aria-label="显示桌宠陪伴">
+				桌宠陪伴
+			</button>
+			<button class="pet-chat-rail-tabs__tab" data-chat-companion-presence-toggle data-chat-rail-stage-tab="history" data-chat-companion-presence-target="history" type="button" role="tab" aria-selected="${activeView === "history" ? "true" : "false"}" aria-controls="pet-chat-history-section" tabindex="${activeView === "history" ? "0" : "-1"}" aria-label="显示聊天记录">
+				聊天记录
+			</button>
+		</div>
+	`.trim();
 }
 
 function renderSessionSearchDialog(model: PetChatLayoutModel): string {
@@ -118,7 +118,7 @@ function renderHistorySection(model: PetChatLayoutModel, options: {
   isHidden?: boolean;
 } = {}): string {
   return `
-    <section class="pet-chat-history__section" data-chat-history-section aria-label="历史对话" aria-hidden="${options.isHidden ? "true" : "false"}"${options.isHidden ? " inert" : ""}>
+    <section class="pet-chat-history__section" id="pet-chat-history-section" data-chat-history-section aria-label="历史对话" role="tabpanel" aria-hidden="${options.isHidden ? "true" : "false"}"${options.isHidden ? " inert" : ""}>
       <div class="pet-chat-history__header">
         <h2 class="pet-chat-history__title">聊天记录</h2>
       </div>
@@ -255,7 +255,8 @@ function renderRailStagePetChatLayout(model: PetChatLayoutModel): string {
       </div>
       <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录与桌宠舞台" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
         ${renderHistoryControls(model, { includeRailStageToggle: true })}
-        <div class="pet-chat-history__stage-panel" data-chat-rail-stage-panel aria-hidden="${isHistoryVisible ? "true" : "false"}"${isHistoryVisible ? " inert" : ""}>
+        ${renderRailStageTabs(model)}
+        <div class="pet-chat-history__stage-panel" id="pet-chat-rail-stage-panel" data-chat-rail-stage-panel role="tabpanel" aria-hidden="${isHistoryVisible ? "true" : "false"}"${isHistoryVisible ? " inert" : ""}>
           ${model.companionStageShellHtml}
         </div>
         ${renderHistorySection(model, { isHidden: !isHistoryVisible })}
