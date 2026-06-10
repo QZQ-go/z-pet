@@ -24,6 +24,7 @@
 
 ## Active
 
+- [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
 - [Chat Window Cherry Studio Sizing Roadmap](./2026-06-10-chat-window-cherry-studio-sizing-roadmap.md)
 - [Agentic UI Development Governance Roadmap](./2026-06-09-agentic-ui-development-governance-roadmap.md)
 - [Control Console UI Refactor Blueprint Roadmap](./2026-06-08-control-console-ui-refactor-blueprint-roadmap.md)
@@ -33,7 +34,7 @@
 ## Deferred / Post-MVP
 
 - [Windows 透明 Overlay Resize Editor Roadmap](./deferred/2026-06-05-windows-resize-editor-roadmap.md)（四角 overlay editor 的平台边界和已实现能力保留为历史路线；Windows MVP 默认体验转向 slider overlay，后续如需恢复四角拖拽或统一跨平台 resize 策略再重启）
-- [Open Zpet Package Format Roadmap](./deferred/2026-06-10-open-zpet-package-format-roadmap.md)（桌宠实验室暂停产品化后，继续把自定义桌宠能力沉到开放 `.zpet` 包格式；后续重启时优先做示例包、schema、校验器和导入体验）
+- [Open Zpet Package Format Roadmap](./deferred/2026-06-10-open-zpet-package-format-roadmap.md)（历史路线资料；新的开放格式 v1 迁移已拆到 active 文档 `2026-06-10-open-zpet-format-v1-migration-roadmap.md`，旧文档继续保留用于追溯）
 - [Chat Window External Pet Companion Roadmap](./deferred/chat-window-external-pet-companion.md)（外置主桌宠编队方向暂缓到 post-MVP；多显示器、焦点层级、用户拖动接管和卡扣 / 重新吸附会扩大 MVP 发布风险，当前先走 embedded stage 精简路线）
 - [AI API 格式扩展路线](./deferred/ai-api-format-expansion.md)（波次 0-4 与产品化清理已完成；波次 5 高级方言暂缓到 post-MVP，仅在出现明确用户需求时重启）
 - [Large Source File Parallel Decomposition Roadmap](./deferred/large-source-file-parallel-decomposition.md)（AI native command 与 CSS contract tests 两条拆分线已完成；chat database command 与 pet chat app 已恢复为独立 active 文档，本文只保留历史并行拆分范式）
