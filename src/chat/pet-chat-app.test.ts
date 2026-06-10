@@ -926,6 +926,9 @@ describe("pet-chat-app", () => {
 			root.querySelector("[data-chat-history-panel]")?.textContent,
 		).toContain("今天一起工作吗？");
 
+		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(2);
+
 		const archivedSession = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"),
 		).find((row) => row.textContent?.includes("今天一起工作吗？"));
@@ -4177,9 +4180,18 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const conversationStore = createMemoryConversationStore();
 
+		await conversationStore.createSession({
+			id: "session-1",
+			title: "未命名会话",
+			titleSource: "default",
+			createdAt: "2026-06-01T01:00:00.000Z",
+		});
 		mountPetChatApp(root, { conversationStore });
 
-		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+		await vi.waitFor(() => {
+			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("ready");
+		});
+
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
 

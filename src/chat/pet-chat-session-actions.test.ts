@@ -3,10 +3,12 @@ import type { PetChatSession } from "./pet-chat-session-state";
 import {
 	appendNewSession,
 	deleteSessionAndResolveActive,
+	findLatestEmptySession,
 	getEditableUserMessage,
 	prepareSessionRegenerateFromMessage,
 	prepareSessionRetryFromMessage,
 	renameSession,
+	resolveNewSession,
 	setSessionCurrentBranchFromMessage,
 	switchSessionSiblingBranch,
 } from "./pet-chat-session-actions";
@@ -138,6 +140,64 @@ describe("pet-chat-session-actions", () => {
 		const session = appendNewSession(sessions, () => createBranchSession());
 
 		expect(sessions).toEqual([session]);
+	});
+
+	it("reuses the latest empty session instead of appending another blank one", () => {
+		const sessions: PetChatSession[] = [
+			{ ...createBranchSession(), id: "session-filled", updatedAt: 20 },
+			{
+				id: "session-empty-old",
+				titleSource: "default",
+				createdAt: 1,
+				updatedAt: 1,
+				messages: [],
+				messageCount: 0,
+				isHydrated: true,
+			},
+			{
+				id: "session-empty-new",
+				titleSource: "default",
+				createdAt: 2,
+				updatedAt: 3,
+				messages: [],
+				messageCount: 0,
+				isHydrated: true,
+			},
+		];
+
+		expect(findLatestEmptySession(sessions)?.id).toBe("session-empty-new");
+		expect(resolveNewSession(sessions, () => ({ ...createBranchSession(), id: "session-created" }))).toEqual({
+			session: sessions[2],
+			created: false,
+		});
+		expect(sessions.map((session) => session.id)).toEqual([
+			"session-filled",
+			"session-empty-old",
+			"session-empty-new",
+		]);
+	});
+
+	it("creates a new session when all existing sessions contain conversation content", () => {
+		const sessions: PetChatSession[] = [
+			{ ...createBranchSession(), id: "session-filled", updatedAt: 20 },
+		];
+
+		expect(resolveNewSession(sessions, () => ({
+			id: "session-created",
+			titleSource: "default",
+			createdAt: 30,
+			updatedAt: 30,
+			messages: [],
+			messageCount: 0,
+			isHydrated: true,
+		}))).toEqual({
+			session: sessions[1],
+			created: true,
+		});
+		expect(sessions.map((session) => session.id)).toEqual([
+			"session-filled",
+			"session-created",
+		]);
 	});
 
 	it("deletes sessions and resolves the next active session", () => {

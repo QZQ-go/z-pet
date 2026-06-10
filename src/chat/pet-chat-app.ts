@@ -67,13 +67,13 @@ import {
 import { createPetChatPersistenceController } from './pet-chat-persistence-controller';
 import { createPetChatSessionSearchController } from './pet-chat-session-search';
 import {
-	appendNewSession,
 	deleteSessionAndResolveActive,
 	findSessionMessageIndex,
 	getEditableUserMessage,
 	prepareSessionRegenerateFromMessage,
 	prepareSessionRetryFromMessage,
 	renameSession,
+	resolveNewSession,
 	switchSessionSiblingBranch,
 	type PetChatBranchDirection,
 } from './pet-chat-session-actions';
@@ -1480,7 +1480,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         return;
       }
 
-      const session = appendNewSession(sessions, createSession);
+      const { session, created } = resolveNewSession(sessions, createSession);
       activeSessionId = session.id;
 			draftText = '';
       attachmentDrafts = [];
@@ -1488,7 +1488,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			closeSessionSearchDialog({ clearQuery: true });
 			sessionDialogState.closeMenu();
       resetRuntimeStatus();
-			persistence.persistSessionCreated(session);
+			if (created) {
+				persistence.persistSessionCreated(session);
+			} else {
+				persistence.persistActiveSession(activeSessionId || undefined);
+			}
 			render();
 		};
 

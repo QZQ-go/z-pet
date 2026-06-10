@@ -13,6 +13,11 @@ export interface DeleteSessionResult {
 	createdSession?: PetChatSession;
 }
 
+export interface ResolveNewSessionResult {
+	session: PetChatSession;
+	created: boolean;
+}
+
 export function findSessionMessageIndex(session: PetChatSession, messageId: string | undefined): number {
 	return messageId ? session.messages.findIndex((message) => message.id === messageId) : -1;
 }
@@ -24,6 +29,34 @@ export function appendNewSession(
 	const session = createSession();
 	sessions.push(session);
 	return session;
+}
+
+export function isEmptySession(session: PetChatSession): boolean {
+	return session.messages.length === 0 && (session.messageCount ?? 0) === 0 && !session.previewText?.trim();
+}
+
+export function findLatestEmptySession(sessions: readonly PetChatSession[]): PetChatSession | undefined {
+	return sessions
+		.filter(isEmptySession)
+		.sort((left, right) => right.updatedAt - left.updatedAt)[0];
+}
+
+export function resolveNewSession(
+	sessions: PetChatSession[],
+	createSession: () => PetChatSession,
+): ResolveNewSessionResult {
+	const emptySession = findLatestEmptySession(sessions);
+	if (emptySession) {
+		return {
+			session: emptySession,
+			created: false,
+		};
+	}
+
+	return {
+		session: appendNewSession(sessions, createSession),
+		created: true,
+	};
 }
 
 export function renameSession(
