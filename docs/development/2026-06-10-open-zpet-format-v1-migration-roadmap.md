@@ -73,6 +73,7 @@ v1 asset metadata 推荐为：
 ```
 
 `size` 仍保留，用于快速发现空文件、明显不一致文件和作者打包错误。
+`size` 是 v1 必填字段，但通常应由 CLI / Hatch / App 导出器生成；手写作者可以先用工具打包或 validate 来补齐和检查。
 
 ### 4. 重复导入创建新副本
 
@@ -98,7 +99,11 @@ v1 manifest 增加面向审阅、分享和 CLI 展示的 metadata：
 
 `metadata.name` 是包展示名，`suite.name` 是导入后的默认桌宠套组名。通常两者相同，但允许工具保留不同语义。
 
+`metadata.id` 只是面向分享、审阅、社区索引和工具输出的公开标识，不参与本机 suite id、asset id、重复导入判断或覆盖策略。v1 不对它做全局唯一性硬规范；导入器可以 sanitize 后展示或保留 provenance，但不能把它当成本机写入 namespace。
+
 metadata 不允许携带 API key、访问令牌、账号凭据、本机绝对路径、`file://`、blob URL、Vite 构建 URL 或私密上下文。
+
+v1 manifest 允许未知字段。主应用和 CLI 只解析、校验和写出自己理解的字段；未知字段不得进入 runtime、preferences、asset store 或低敏 review summary，也不得影响导入结果。
 
 ### 6. 动作能力先覆盖当前模型
 
@@ -170,7 +175,6 @@ v1 portable package 只允许：
         "name": "Idle",
         "originalImageName": "idle.webp",
         "userImageName": "",
-        "src": "",
         "assetRef": { "type": "package", "assetId": "idle" }
       }
     ],
@@ -201,6 +205,14 @@ v1 portable package 只允许：
 - `assets`：manifest 声明的包内图片表。只有被 suite 引用或 gallery 收录的 package asset 才应出现在这里。
 - `thumbnails/preview.webp`：可选审阅图，不进入 `assets`，不安装为 runtime 素材。
 
+### Portable 字段规则
+
+- `package` ref 只能引用同一 manifest `assets` 中声明的 asset id。
+- `system` ref 只能引用主应用稳定支持的 system asset id，不复制进 `.zpet`。
+- `user` ref、`src`、`suiteId`、本机 asset store id、blob URL、`file://` 和 Vite dev/build URL 不属于 v1 portable manifest。导入旧格式或旧导出物时，转换脚本可以 best-effort 读取这些字段，但新 v1 package / export 不写出。
+- `galleryItems` 的 portable 形态只保留审阅和恢复图库所需字段：`id`、`name`、`originalImageName`、可选 `userImageName`、以及可选 `assetRef`。导入后由主应用生成本机 `assetId`、`src` 和 `suiteId`。
+- `aiPersona` 只允许通过现有 persona sanitizer 后的非敏感字段；provider 凭据、模型连接配置、系统私密上下文和运行时 trace 不进入 `.zpet`。
+
 ## 导入边界
 
 主应用导入 `.zpet` 时必须：
@@ -208,13 +220,15 @@ v1 portable package 只允许：
 1. 读取 zip，确认存在 `manifest.json`。
 2. 只接受 `manifest.json`、`assets/` 下被 manifest 声明的 PNG/WebP，以及可选 `thumbnails/preview.webp`。
 3. 拒绝绝对路径、`../`、反斜杠路径、NUL、协议 URL、超长路径和隐藏逃逸路径。
-4. 校验 JSON 顶层 `format/version`、metadata、suite 和 assets。
+4. 校验 JSON 顶层 `format/version`、metadata、suite 和 assets；未知字段允许存在但忽略。
 5. 校验每个资产的 path、mime、扩展名、size、实际文件长度、文件头和图片尺寸。
-6. 校验 suite 中所有 `{ type: "package", assetId }` 都能在 `assets` 中找到。
-7. 将 package asset 安装为新的本机 `user:imported/<package-id>/<asset-id>`。
+6. 校验 suite 中所有 `{ type: "package", assetId }` 都能在 `assets` 中找到，所有 `{ type: "system", assetId }` 都能在主应用 system asset registry 中找到，并拒绝新 v1 manifest 中的 `{ type: "user" }` portable ref。
+7. 为本次导入生成新的本机 package instance id，将 package asset 安装为新的本机 `user:imported/<package-instance-id>/<asset-id>`；这个 instance id 不来自 `metadata.id`，也不用于判断重复导入。
 8. 把 suite 中 package refs 重写为本机 user refs。
 9. 创建新的本地 suite，不改变 active suite。
 10. 任一步失败都不得追加 suite、不得切换 active suite，并清理本次已写入的资源。
+
+校验常量需要在实现中集中定义，并被主应用、CLI 和测试共享或对齐。MVP 至少要固化：manifest JSON 最大字节数、单个图片最大字节数、包内图片总字节数、asset 数量上限、图片最大宽高、路径最大长度、metadata 字符串最大长度和 zip 解压后总大小上限。
 
 ## 导出边界
 
@@ -226,7 +240,8 @@ v1 portable package 只允许：
 - 打包当前 suite gallery space 中的非系统素材。
 - system asset 继续通过稳定 system asset id 引用，不复制进每个包。
 - 不写 `sha256`。
-- 不导出本机窗口状态、控制台草稿、运行时临时 URL、API key、访问令牌、账号凭据或本机私有路径。
+- 不导出本机 suite id、gallery `src`、本机 asset store id、窗口状态、控制台草稿、运行时临时 URL、API key、访问令牌、账号凭据或本机私有路径。
+- 导出结果必须能被同版本主应用重新导入；主应用 import/export 不应长期停留在不同格式。
 
 ## CLI 与工具链
 
@@ -244,6 +259,7 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 工具职责：
 
 - `package`：从 v1 authoring directory 打包 `.zpet`。
+- 写出策略：CLI package 和 App 导出器允许读取未知字段，但默认只写出 v1 明确支持字段，避免把本机状态或未来草稿字段重新传播。
 - `validate`：输出面向创作者的错误，例如缺少素材、路径非法、MIME 不匹配、图片尺寸超限或 package ref 找不到。
 - `preview`：读取 metadata、suite name、素材数量、图库项数量和 preview 状态。
 - `convert-legacy`：best-effort 把旧 `z-pet-suite` 包或旧目录转换为 v1 authoring directory；失败时不修改源文件。
@@ -262,53 +278,57 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 
 - 后续实现引用本文档，而不是继续扩展旧 `z-pet-suite` v1 语义。
 
-### Wave 1：主应用 manifest 迁移
+### Wave 1：主应用 manifest / import / export 迁移
 
 - 将 manifest parser / serializer 切到 `format: "zpet"` / `version: 1`。
 - 新增 `metadata` sanitizer。
+- 明确未知字段允许但忽略。
 - 移除 asset `sha256` 必填与写出。
 - Bundle 校验改为 path / mime / size / bytes length / refs 对齐。
 - Import 移除内容级重复检测，重复导入创建新 suite。
+- Import 为每次导入生成新的 package instance id，不使用 `metadata.id` 作为本机 asset namespace。
+- 主应用导出写新 v1 manifest，并确保导出结果可由同版本主应用重新导入。
 
 验收：
 
 - 新 v1 包可以导入并创建本地 suite。
+- 主应用导出的 `.zpet` 可重新导入。
 - 旧包不作为主路径继续兼容；后续由转换脚本处理。
-- 测试覆盖缺失 assets、额外 assets、路径逃逸、size 不一致和 package ref 缺失。
+- 导出包不包含 `sha256`，也不包含本机 gallery `src`、suite id 或 user asset store id。
+- 测试覆盖缺失 assets、额外 assets、路径逃逸、size 不一致、package ref 缺失、system ref 不存在、portable user ref 被拒绝、未知字段被忽略、重复导入创建新 suite。
 
-### Wave 2：导出与 Hatch 迁移
+### Wave 2：Hatch 迁移
 
-- 主应用导出写新 v1 manifest。
 - Hatch package builder 写新 v1 manifest。
 - Hatch review 继续只展示低敏 package summary / preview。
 
 验收：
 
-- 主应用导出的 `.zpet` 可重新导入。
 - Hatch 生成的 `.zpet` 可通过主应用导入。
-- 导出包不包含 `sha256`。
+- Hatch 生成包不包含 `sha256`。
 
-### Wave 3：示例包与公开说明
+### Wave 3：CLI
+
+- 在 `tools/z-pet-tool` 增加 `zpet package / validate / preview / convert-legacy`。
+- validate 错误面向创作者，而不是暴露内部 sanitizer 细节。
+- CLI 与主应用对齐路径、MIME、size、图片尺寸、引用和安全上限规则。
+
+验收：
+
+- CLI 能验证主应用导出的包。
+- CLI 能从最小 authoring directory 打包 `.zpet`。
+- legacy 转换脚本能处理至少当前仓库已知旧格式样例。
+
+### Wave 4：示例包与公开说明
 
 - 新增 `examples/zpet-packages/<name>/` 示例目录。
 - 示例 README 说明如何替换图片、修改 metadata、打包和导入。
-- 增加最小 schema / authoring 文档，说明必填、可选和工具生成字段。
+- 增加最小 schema / authoring 文档，说明必填、可选、工具生成字段、未知字段策略和敏感字段禁区。
 
 验收：
 
 - 示例目录能被 CLI 打包为 `.zpet`。
 - 打包结果能被主应用 parser / importer 接受。
-
-### Wave 4：CLI
-
-- 在 `tools/z-pet-tool` 增加 `zpet package / validate / preview / convert-legacy`。
-- validate 错误面向创作者，而不是暴露内部 sanitizer 细节。
-
-验收：
-
-- CLI 能打包示例目录。
-- CLI 能验证主应用导出的包。
-- legacy 转换脚本能处理至少当前仓库已知旧格式样例。
 
 ### Wave 5：普通导入审阅体验
 
