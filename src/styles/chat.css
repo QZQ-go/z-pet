@@ -62,18 +62,6 @@
   transform: rotate(180deg);
 }
 
-.pet-chat-rail-switcher {
-  box-sizing: border-box;
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 2px;
-  border-radius: 9px;
-  background: rgba(29, 29, 31, 0.045);
-}
-
 .pet-chat-history__stage-toolbar {
   position: absolute;
   top: 12px;
@@ -81,63 +69,18 @@
   z-index: 4;
 }
 
-.pet-chat-rail-switcher__button {
+.pet-chat-rail-toggle {
   box-sizing: border-box;
   display: grid;
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
   place-items: center;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 7px;
-  background: transparent;
+  border-radius: 9px;
+  background: rgba(29, 29, 31, 0.045);
   color: rgba(29, 29, 31, 0.54);
-  font: inherit;
-  cursor: pointer;
-  transition:
-    border-color var(--pet-ui-motion-fast),
-    color var(--pet-ui-motion-fast),
-    background-color var(--pet-ui-motion-fast),
-  box-shadow var(--pet-ui-motion-fast);
-}
-
-.pet-chat-rail-switcher__button:hover {
-  color: var(--pet-console-text);
-  background: rgba(255, 255, 255, 0.72);
-}
-
-.pet-chat-rail-switcher__button:focus-visible {
-  outline: none;
-  box-shadow: var(--pet-ui-focus-ring);
-}
-
-.pet-chat-rail-switcher__button[data-chat-rail-button-active="true"] {
-  border-color: rgba(29, 29, 31, 0.1);
-  background: rgba(255, 255, 255, 0.82);
-  color: var(--pet-console-text);
-  box-shadow: 0 1px 2px rgba(29, 29, 31, 0.08);
-  cursor: default;
-}
-
-.pet-chat-rail-switcher__button svg {
-  display: block;
-  width: 18px;
-  height: 18px;
-}
-
-.pet-chat-rail-return {
-  box-sizing: border-box;
-  display: grid;
-  width: 30px;
-  height: 30px;
-  min-width: 30px;
-  place-items: center;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: rgba(29, 29, 31, 0.48);
   font: inherit;
   cursor: pointer;
   transition:
@@ -147,17 +90,17 @@
     box-shadow var(--pet-ui-motion-fast);
 }
 
-.pet-chat-rail-return:hover {
-  background: rgba(29, 29, 31, 0.06);
+.pet-chat-rail-toggle:hover {
   color: var(--pet-console-text);
+  background: rgba(255, 255, 255, 0.72);
 }
 
-.pet-chat-rail-return:focus-visible {
+.pet-chat-rail-toggle:focus-visible {
   outline: none;
   box-shadow: var(--pet-ui-focus-ring);
 }
 
-.pet-chat-rail-return svg {
+.pet-chat-rail-toggle svg {
   display: block;
   width: 18px;
   height: 18px;

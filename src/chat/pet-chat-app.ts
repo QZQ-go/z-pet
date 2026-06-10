@@ -988,7 +988,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const historySection = root.querySelector<HTMLElement>('[data-chat-history-section]');
 		const header = root.querySelector<HTMLElement>('[data-chat-header]');
 		const toggles = root.querySelectorAll<HTMLButtonElement>('[data-chat-companion-presence-toggle]');
-		const railStageTabs = root.querySelectorAll<HTMLButtonElement>('[data-chat-rail-stage-tab]');
 		const isRailStageLayout = layoutVariant === 'rail-stage';
 		const isHeaderIdentityVisible = isRailStageLayout || !options.companionStageSnapshot || isCompanionPresenceFolded;
 		const toggleAriaLabel = isRailStageLayout
@@ -1020,17 +1019,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 		toggles.forEach((toggle) => {
 			toggle.setAttribute('aria-label', toggleAriaLabel);
-		});
-		railStageTabs.forEach((tab) => {
-			const tabView = tab.dataset.chatRailStageTab;
-			const isSelected = tabView === activeRailStageView;
-			tab.dataset.chatRailButtonActive = isSelected ? 'true' : 'false';
-			tab.setAttribute('tabindex', isSelected ? '-1' : '0');
-			if (tabView === 'stage') {
-				tab.setAttribute('aria-label', '显示桌宠陪伴');
-			} else if (tabView === 'history') {
-				tab.setAttribute('aria-label', '显示聊天记录');
-			}
 		});
 		root.querySelector('[data-chat-companion-menu]')?.remove();
 	}
