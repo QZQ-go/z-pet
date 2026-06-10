@@ -15,7 +15,6 @@ import {
 } from '../runtime/pet-runtime-contract';
 import { openPetChatWindow } from '../shell/pet-chat-window';
 import { closePetConsoleWindow, isPetConsoleWindowOpen, openPetConsoleWindow } from '../shell/pet-console-window';
-import { openPetLabWindow } from '../shell/pet-lab-window';
 import type { PetWindowController } from '../shell/pet-window';
 import { MAX_RESIZE_CONFIGURABLE_PET_SCALE } from './layout';
 import type { MountedPetAppElements } from "./mounted-elements";
@@ -1425,7 +1424,7 @@ export function createMountedPetControlSurface({
 		card: elements.card,
 		contextMenu: elements.contextMenu,
 		chatAction: elements.chatAction,
-		labAction: elements.labAction,
+		labAction: elements.labAction ?? undefined,
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
 		hidePetAction: elements.hidePetAction,
@@ -1457,9 +1456,6 @@ export function createMountedPetControlSurface({
 		syncWindowLayout,
 		openChatWindow() {
 			return openPetChatWindow();
-		},
-		openLabWindow() {
-			return openPetLabWindow();
 		},
 		openSettingsWindow() {
 			return openPetConsoleWindow();

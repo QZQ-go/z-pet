@@ -2,15 +2,15 @@
 
 ## 文档目的
 
-这份文档说明控制台 Lab section 中 Hatch 生成桌宠入口的长期界面定位和交互边界。
+这份文档保留 Hatch / Lab authoring UI 的历史设计边界，并继续约束 `.zpet` / Hatch 结果安装前审阅。App 内控制台 Lab section 产品入口已冻结，不再作为当前长期界面继续开发。
 
 它只负责用户界面如何组织信息、反馈状态和承接安装前审阅，不定义 task snapshot、Tauri command、CLI run folder、provider 协议或 `.zpet` manifest。内部职责以 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md` 为准，产品定位以 `docs/product/Hatch一键生成桌宠产品说明.md` 为准。
 
 ## 界面定位
 
-Hatch 生成入口应表现为一个桌面端 authoring 工作面，而不是营销页、provider 调试台或素材批处理器。
+历史 Hatch 生成入口曾定位为桌面端 authoring 工作面，而不是营销页、provider 调试台或素材批处理器。当前 App 内生成入口冻结；后续生成默认走外部 Agent skill / toolchain，App 只保留 `.zpet` 导入和安装前审阅。
 
-界面应按生成阶段组织成工作区，而不是把所有能力堆在同一页。当前 Lab 至少应区分：
+如果未来重启 App 内 Lab，界面应按生成阶段组织成工作区，而不是把所有能力堆在同一页。冻结的 Lab 至少曾区分：
 
 - 人设图：名字、描述、画风、参考图和创建任务入口；
 - 槽位素材：当前任务状态、阶段进度、slot profile、继续生成、取消、重试和清理；
@@ -110,7 +110,7 @@ Hatch 表面本身不应扩展成完整动作编辑器。生成结果的后续�
 
 ## 视觉与布局
 
-Hatch 表面属于控制台内的功能区。第一版控制台侧边栏只分为 `常规` 与 `实验室` 两组，Hatch 入口在 `实验室 / 生成桌宠` 下；Lab 内部的人设图、槽位素材和配置仍由 Lab 自己的局部导航管理，不提升为控制台全局 section。
+App 内 Lab / Hatch authoring surface 当前已冻结，不再作为控制台内的产品功能区继续开发。控制台侧边栏不显示 `实验室 / 生成桌宠`，右键菜单和聊天态菜单也不显示“桌宠实验室”。当前仍有效的产品 UI 是控制台套组面板中的 `.zpet` / Hatch 结果导入与安装前审阅。
 
 它应遵守 `control-console-ui-design.md` 与 `DESIGN.md` 的低噪音方向：
 
@@ -122,11 +122,13 @@ Hatch 表面属于控制台内的功能区。第一版控制台侧边栏只分�
 
 窄桌面窗口下可以单列排列，但这只是桌面窗口缩放 fallback，不是移动端产品承诺。
 
-## Lab Blueprint 与真实实现
+## Lab Blueprint 与真实实现（冻结）
 
-Lab / Hatch authoring surface 应先通过 `?view=playground&demo=lab-blueprint` 固定静态蓝图，再迁移真实业务 UI。
+Lab / Hatch authoring surface 的 App 内产品化已暂停。本节保留为历史设计资产和开发 fallback 说明，不再作为后续必须迁移真实业务 UI 的 active 基线。后续桌宠生成默认通过外部 Agent skill / toolchain 产出 `.zpet`，再回到控制台套组导入链路。
 
-蓝图用于审阅窗口结构、状态层级、三档桌面尺寸 fallback 和共享 primitive 接入方式；它不接真实 task runner、credential store、本机文件或 provider 状态。真实 Lab 迁移时应以蓝图中的领域结构为约束，同时保留现有业务语义和测试语义。
+历史 Lab / Hatch authoring surface 曾通过 `?view=playground&demo=lab-blueprint` 固定静态蓝图，再迁移真实业务 UI。
+
+蓝图用于审阅窗口结构、状态层级、三档桌面尺寸 fallback 和共享 primitive 接入方式；它不接真实 task runner、credential store、本机文件或 provider 状态。如果未来重新启动 App 内 authoring UI，应重新评审产品边界，而不是直接沿用本节蓝图。
 
 真实 Lab 应优先组合 `docs/design/ui-governance.md` 中的 shared primitive。页面专属样式只负责 Hatch 领域布局和特殊状态，例如 task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector 分区和 action row；不要在 `lab.css` 中重新定义基础按钮、表单、empty state、dialog、toast、surface card、menu 或 tag 外壳。
 
@@ -158,7 +160,7 @@ http://localhost:1420/?view=playground&demo=lab-blueprint&frame=standalone
 
 ## 现代 Authoring Workspace
 
-真实 Lab 迁移时应从“说明型页面 + section 卡片堆叠”收敛为现代 authoring workspace。
+历史真实 Lab 迁移曾要求从“说明型页面 + section 卡片堆叠”收敛为现代 authoring workspace。当前该方向冻结，不继续产品化。
 
 推荐结构：
 
@@ -169,7 +171,7 @@ http://localhost:1420/?view=playground&demo=lab-blueprint&frame=standalone
 - Summary / coverage：阶段进度、slot coverage、needs-review、失败恢复和安装前 review 摘要。
 - Action row：创建任务、继续生成、取消、重试、清理、审阅安装等动作集中呈现，并根据 pending 状态禁用。
 
-当前真实 Lab 业务 UI 已采用上述 hardened 结构。默认产品入口是 `?view=console&section=lab`，由控制台 shell 以 embedded 模式挂载；`?view=lab` 可作为开发 fallback / 局部验证入口保留。
+当前真实 Lab 业务 UI 曾采用上述 hardened 结构，但默认产品入口已隐藏。历史 `?view=console&section=lab` 回落到控制台默认 section；`?view=lab` 可作为开发 fallback / 局部验证入口保留。
 
 - `.pet-lab-toolbar` / `data-lab-task-summary-toolbar` 承接当前阶段、短摘要、状态和主操作。
 - `.pet-lab-canvas` / `data-lab-canvas-preview` 承接人设预览和任务流程，是视觉重心。

@@ -11,7 +11,7 @@ export interface MountedPetAppElements {
 	backImage: HTMLImageElement | null;
 	contextMenu: HTMLElement;
 	chatAction: HTMLElement;
-	labAction: HTMLElement;
+	labAction: HTMLElement | null;
 	resizeAction: HTMLElement;
 	settingsAction: HTMLElement;
 	hidePetAction: HTMLElement;
@@ -132,7 +132,6 @@ export function collectMountedPetAppElements(
 		!subjectFrame ||
 		!contextMenu ||
 		!chatAction ||
-		!labAction ||
 		!resizeAction ||
 		!settingsAction ||
 		!hidePetAction ||

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-07
-> 更新触发：Hatch native task command 完成模块拆分，回填 command facade、executor / pipeline / snapshot / path safety 等代码落点
+> 最后更新：2026-06-10
+> 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain
 
 ## 职责
 
@@ -45,7 +45,7 @@ prepare run
 - `src-tauri/src/commands/hatch_tasks/`：Hatch task 本地模块目录，包含 executor、pipeline、snapshot、task root / path safety、reference staging、markers、package、cleanup、diagnostics 和测试分组。
 - `src/console/suite-package-actions.ts`
 - `src/console/suite-panel.ts`
-- `src/lab/app.ts`
+- `src/lab/app.ts`：冻结的 App 内 Lab fallback，不作为当前产品入口
 
 ## Run Folder
 
@@ -275,22 +275,22 @@ open .zpet
 
 安装前 review 只展示包内 `thumbnails/preview.webp` 派生出的临时 object URL 和低敏 summary。取消、确认安装或面板卸载时会释放 object URL；preview 不会安装进 asset store，也不会写入 runtime-facing suite refs。没有 preview 的旧包仍可展示 suite 名称、素材数量和图库项数量，并由用户确认后继续安装。
 
-当前 Lab 的“生成桌宠”表面已可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、启动后台生成流程、cancel、retry 或 cleanup。用户点击“继续生成”时，Lab 会优先调用 `HatchGenerationTaskRunner.startPipeline`，由 native 后台线程按 `generate -> bgremove -> qa -> package` 顺序执行，并通过 `hatch_task_get_status(taskId)` 定时 polling；如果 runner 没有提供后台 start 能力，Lab 仍可回退到逐阶段 `hatch_task_execute`。执行中返回的 snapshot 会继续通过 renderer-facing contract 更新 UI，遇到 failed、needs-review、cancelled 或 completed 时停止 pending。Lab 的 `needs-review` package result 会通过 `hatch_task_open_package` 打开为共享 `.zpet` review model，展示低敏 package summary，并在用户确认后复用既有 `PetSuitePackageImporter.importOpenedSuitePackage` 写入本机 suite library / asset store。Lab 也提供最小 Hatch provider 凭据配置表面，用现有 local credential file driver 保存 / 清除 `hatch-provider:email` 与 `hatch-provider:password`，UI 只展示配置状态，不回填或渲染明文 password。
+历史 Lab 的“生成桌宠”表面曾可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、启动后台生成流程、cancel、retry 或 cleanup。该 UI 代码当前冻结保留为开发 fallback / 历史验证入口，不再作为产品入口继续开发；右键菜单、聊天态菜单和控制台侧边栏都不暴露 Lab。
 
-Lab 仍不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract、native create/status/execute/start-pipeline/retry/open-package/cancel/cleanup adapter、App-owned reference staging、工具侧 provider generate / bgremove executor、CLI cooperative cancellation、低敏 progress marker、provider polling 计数、Lab 后台粗粒度 polling、Lab review-to-import、本机凭据文件到 generate 子进程 env 的受控桥接，以及 Hatch provider 凭据配置 UI。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result、取消请求和 cleanup policy；sidecar 服务尚未接入，产品 / 设计文档已回填到 `docs/product/Hatch一键生成桌宠产品说明.md` 与 `docs/design/hatch-generation-ui-design.md`。
+即使保留 fallback，Lab 也不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot / package summary。后续默认路线不再扩展 App 内 Lab，而是通过外部 Agent skill 调用 `tools/z-pet-tool` / `zpet-hatch` 生成 `.zpet`，再由控制台套组导入链路安装。路线取舍见 `docs/development/deferred/2026-06-10-hatch-skill-and-mcp-route.md`。
 
 ## 执行形态决策
 
-当前选择继续使用 Tauri native 后台线程 + `zpet-hatch` CLI executor，而不是立即引入长期驻留 sidecar 服务。
+当前 App 内 Lab 产品入口已冻结。短期选择继续把 `zpet-hatch` CLI executor 作为外部 Agent skill / toolchain 的事实来源，而不是继续扩展 App 内任务 UI、长期驻留 sidecar 服务或 MCP 平台。
 
-原因是当前稳定契约已经足够覆盖 Lab 需要的后台执行、取消、低敏进度、retry、cleanup 和 review-to-import：
+原因是当前稳定契约已经足够覆盖 `.zpet` authoring 输出与 App 导入边界：
 
 - renderer 只持有 opaque `taskId`，不持有 run dir、package output、prompt 或 provider payload；
 - native command 负责 App local data task root、cancel marker、progress marker、pipeline-state marker 和 package bytes 读取；
 - CLI executor 负责 generate / bgremove / qa / package 的工具链事实，并通过文件 manifest 输出可恢复状态；
-- Lab polling 只消费 `z-pet-hatch-task-snapshot` v1。
+- App 导入链路只消费 `.zpet` package summary、contact sheet preview 和 suite package bytes。
 
-短期不新增 sidecar 协议、端口、本地服务生命周期或 provider 原始事件流。后续如果要替换为 sidecar，应把 sidecar 放在 `HatchTaskExecutor` / native command 后面，保持 `HatchGenerationTaskRunner`、`z-pet-hatch-task-snapshot` v1、opaque `taskId`、cancel / progress marker、package review bytes 和 cleanup policy 不变。Sidecar 只能移动 executor 的执行位置，不能让 renderer 直接读取 run folder、provider payload、prompt 原文、明文凭据或 `.zpet` 本机路径。
+短期不新增 sidecar 协议、端口、本地服务生命周期、provider 原始事件流或 App 内 authoring 页面。后续如果要替换为 sidecar 或 MCP，应保持 `.zpet` package、slot profile、package review bytes 和导入确认边界不变。Sidecar / MCP 只能移动或辅助 authoring executor 的执行位置，不能让 renderer 直接读取 run folder、provider payload、prompt 原文、明文凭据或 `.zpet` 本机路径。
 
 引入 sidecar 前至少需要满足：
 

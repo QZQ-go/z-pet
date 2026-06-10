@@ -115,13 +115,6 @@ export const PET_CONSOLE_SECTIONS = [
 		eyebrow: "Advanced",
 		summary: "低频排障、诊断复制和开发辅助入口。",
 	},
-	{
-		id: "lab",
-		group: "lab",
-		title: "生成桌宠",
-		eyebrow: "Lab",
-		summary: "从描述、参考图和 Hatch 任务生成可安装桌宠套组。",
-	},
 ] as const;
 
 export type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
@@ -132,7 +125,6 @@ const PET_CONSOLE_SECTION_GROUPS: readonly {
 	title: string;
 }[] = [
 	{ id: "regular", title: "常规" },
-	{ id: "lab", title: "实验室" },
 ];
 
 export interface PetSystemGalleryItem {

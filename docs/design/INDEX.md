@@ -13,7 +13,7 @@
 - 长期设置 / authoring / 工具窗口的现代桌面工具气质：对应 `modern-desktop-tool-ui-design.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
 - 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
-- Hatch 生成入口 / 安装前审阅：对应 `hatch-generation-ui-design.md`；默认产品入口在控制台 `实验室 / 生成桌宠`
+- Hatch 生成 / `.zpet` 安装前审阅：对应 `hatch-generation-ui-design.md`；App 内 Lab 产品入口已冻结，当前只保留控制台套组面板的 `.zpet` / Hatch 结果导入审阅
 - 桌宠卡片本体：对应 `desktop-pet-ui-design.md`
 - 聊天窗口：对应 `chat-window-ui-design.md`
 - 通用视觉语言：对应 `DESIGN.md`

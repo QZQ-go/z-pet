@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-10
-> 更新触发：桌宠实验室入口迁入控制台 lab section，独立 Lab 窗口不再作为默认产品入口
+> 更新触发：隐藏桌宠实验室产品入口，生成路线转向 skill-first
 
 ## 职责
 
@@ -31,7 +31,7 @@
 - `src/pet-control-surface.ts`：旧路径兼容 re-export，不再承载主实现
 - `src/console/app.ts`：独立控制台界面，当前既是控制表面也是偏好设置编辑面
 - `src/shell/pet-console-window.ts`：打开或复用控制台窗口
-- `src/shell/pet-lab-window.ts`：实验室入口兼容 helper，当前转发到控制台 `section=lab`
+- `src/shell/pet-lab-window.ts`：实验室入口兼容 helper，当前无用户可见入口调用；历史 Lab route 不再作为产品导航目标
 - `src/shell/pet-chat-window.ts`：打开或复用 AI 聊天窗口
 - `src/shell/pet-gallery-preview-window.ts`：打开或复用图库预览窗口
 - `src/pet-app/resize-strategy.ts`：桌宠 resize 的平台策略事实来源，当前明确区分主窗口角点拉伸和 Windows 独立 resize editor
@@ -80,7 +80,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的平台策略判
 - 承接可停留、可比较、可回看的桌宠定制
 - 承接动作组层级的可编辑投影，当前稳定范围是素材、时长与动作模板
 - 在产品已经开放扩展的桌宠情境里，承接新增动作组的创建入口
-- 承接桌宠实验室 / Hatch 生成桌宠入口；控制台侧边栏第一版只分为 `常规` 与 `实验室` 两组，Lab 内部的人设图、槽位素材和配置页仍由 Lab 自己的局部导航管理，不提升为控制台全局 section
+- 承接 `.zpet` / Hatch 结果安装入口；App 内桌宠实验室产品入口已冻结，控制台侧边栏不再显示 `实验室 / 生成桌宠`
 
 #### 动作编辑预览对齐原则
 
@@ -103,7 +103,6 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的平台策略判
 
 - 决定右键菜单中的 `Settings` 应该把用户带去哪里
 - 决定右键菜单中的 `AI 设置` 是否直接打开独立控制台的 AI 分区
-- 决定右键菜单中的 `桌宠实验室` 是否直接打开独立控制台的 Lab 分区
 - 决定右键菜单中的 `Chat` 是否打开独立 AI 聊天窗口
 - 让控制台中的图库详情进入独立图库预览窗口
 - 保持轻量菜单、临时编辑态与独立控制台之间的边界稳定
@@ -150,7 +149,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的平台策略判
 - 桌面 resize 的 label 和 slider 起点必须来自用户保存的 configured scale 在当前用户可编辑范围内的投影；主窗口用户可调范围当前收敛在 `50%` 到 `100%`。屏幕可用高度、最大编辑画布、历史大于 `100%` 的配置值和 native resize echo 只能影响当前 effective 显示、草稿预览或窗口纠偏，不能在保存前写回 preferences。
 - 桌面 resize 即使扩展出透明编辑画布，也不应把整块画布都视为交互区；运行时通过全局 cursor polling 得到窗口内坐标后，应向控制面询问该点是否命中主体、resize 角点或底部 resize 控制面板窄列，再决定 `setIgnoreCursorEvents` 的交互状态。底部控制面板窄列可以保留有限的横向和纵向容错，避免保存 / 取消按钮因坐标或 DOMRect 偏移变成系统级点击穿透。
 - 独立控制台继续承担更重、更持久的 authoring 职责，应被视为默认的长期 authoring 表面。
-- 桌宠实验室不再作为默认独立产品窗口与控制台并列；右键菜单或聊天态中的实验室入口应复用控制台窗口并定位到 `section=lab`。独立 `?view=lab` 可以作为开发 fallback / 局部验证入口保留，但不应重新成为产品导航默认。
+- 桌宠实验室不再作为默认产品入口。右键菜单和聊天态菜单不显示实验室动作，控制台侧边栏不显示 Lab section；历史 `?view=lab` 可以作为开发 fallback / 局部验证入口保留，但不应重新成为产品导航默认。后续桌宠生成优先通过外部 Agent skill / toolchain 产出 `.zpet`，再由控制台套组导入链路安装。
 - 系统级 recovery surface 继续只承接隐藏 / 显示、打开聊天、打开控制台、打开 AI 设置和退出这类全局恢复动作，不能演化为第二个控制台或复制主桌宠右键菜单的完整上下文动作。
 - 独立控制台当前负责的是动作组层级的可编辑投影，而不是重新定义桌宠的整体行为主线。
 - 动作编辑中的动作组 preview 默认应遵守“所见即所得优先”的原则：先对齐当前动作组参数，再尽量对齐 runtime；如果存在偏差，只能是被文档显式承认的受控 UX 例外。
@@ -166,7 +165,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的平台策略判
 更新本文档时，至少要核对以下事实是否仍然成立：
 
 - 控制台是否仍通过 `view=console` 进入
-- 桌宠实验室产品入口是否仍通过控制台 `section=lab` 进入，而不是创建单独 `pet-lab` 窗口
+- 桌宠实验室产品入口是否仍保持隐藏，而不是重新出现在右键菜单、聊天态菜单或控制台 `section=lab`
 - AI 聊天窗口是否仍通过 `view=chat` 进入，并且只消费 AI Gateway 的规范化聊天事件
 - 图库预览窗口是否仍通过 `view=gallery-preview` 进入，并且只承接图库图片详情 surface
 - `src/pet-app/control-surface.ts` 是否仍是主窗口控制入口

@@ -171,17 +171,6 @@
   box-shadow: none;
 }
 
-.pet-console-panel--lab {
-  min-height: 0;
-  height: 100%;
-  gap: 0;
-}
-
-[data-console-lab-host] {
-  min-height: 0;
-  height: 100%;
-}
-
 .pet-console-panel[data-console-panel-tone="advanced"] {
   color: var(--pet-console-text);
 }

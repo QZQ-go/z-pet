@@ -285,12 +285,6 @@ export function renderConsoleMarkup({
 										openMenuId: openGalleryMenuId,
 										preferencesSnapshot: { gallerySystemItemNames },
 									})
-								: activeSection === "lab"
-									? `
-					<section class="pet-console-panel pet-console-panel--lab" data-console-panel="lab">
-						<div data-console-lab-host></div>
-					</section>
-				`.trim()
 								: activeSection === "advanced"
 									? `
 					<section class="pet-console-panel" data-console-panel="advanced">

@@ -17,7 +17,6 @@ import {
 	getLastItem,
 	openChatWindowFromMenu,
 	openContextMenu,
-	openLabWindowFromMenu,
 	openSettingsConsole,
 } from "./test-helpers";
 
@@ -26,7 +25,6 @@ const {
 	closePetConsoleWindowMock,
 	isPetConsoleWindowOpenMock,
 	openPetChatWindowMock,
-	openPetLabWindowMock,
 	listenMock,
 	emitMock,
 	resolveResizeEditorOverlayMetricsMock,
@@ -38,7 +36,6 @@ const {
 	closePetConsoleWindowMock: vi.fn(async () => undefined),
 	isPetConsoleWindowOpenMock: vi.fn(async () => false),
 	openPetChatWindowMock: vi.fn(async () => undefined),
-	openPetLabWindowMock: vi.fn(async () => undefined),
 	listenMock: vi.fn(async () => vi.fn()),
 	emitMock: vi.fn(async () => undefined),
 	resolveResizeEditorOverlayMetricsMock: vi.fn(async () => ({
@@ -74,10 +71,6 @@ vi.mock("../shell/pet-chat-window", () => ({
 	openPetChatWindow: openPetChatWindowMock,
 }));
 
-vi.mock("../shell/pet-lab-window", () => ({
-	openPetLabWindow: openPetLabWindowMock,
-}));
-
 vi.mock("../shell/pet-resize-editor-window", () => ({
 	resolveResizeEditorOverlayMetrics: resolveResizeEditorOverlayMetricsMock,
 	openPetResizeEditorWindow: openPetResizeEditorWindowMock,
@@ -93,7 +86,6 @@ describe("pet-app control surface", () => {
 		isPetConsoleWindowOpenMock.mockClear();
 		isPetConsoleWindowOpenMock.mockResolvedValue(false);
 		openPetChatWindowMock.mockClear();
-		openPetLabWindowMock.mockClear();
 		listenMock.mockClear();
 		emitMock.mockClear();
 		resolveResizeEditorOverlayMetricsMock.mockClear();
@@ -111,7 +103,6 @@ describe("pet-app control surface", () => {
 		closePetConsoleWindowMock.mockClear();
 		isPetConsoleWindowOpenMock.mockClear();
 		openPetChatWindowMock.mockClear();
-		openPetLabWindowMock.mockClear();
 		listenMock.mockClear();
 		emitMock.mockClear();
 		resolveResizeEditorOverlayMetricsMock.mockClear();
@@ -358,7 +349,7 @@ describe("pet-app control surface", () => {
 		expect(menu.hidden).toBe(true);
 	});
 
-	it("opens the desktop pet lab window from the custom menu lab action", async () => {
+	it("does not expose the frozen pet lab from the custom menu", async () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -367,11 +358,11 @@ describe("pet-app control surface", () => {
 			windowController: createWindowControllerSpy(),
 		});
 
-		const menu = openLabWindowFromMenu(root);
+		const menu = openContextMenu(root);
 
-		expect(openPetLabWindowMock).toHaveBeenCalledTimes(1);
-		expect(openPetLabWindowMock).toHaveBeenCalledWith();
-		expect(menu.hidden).toBe(true);
+		expect(root.querySelector('[data-action="open-lab"]')).toBeNull();
+		expect(root.textContent).not.toContain("桌宠实验室");
+		expect(menu.hidden).toBe(false);
 	});
 
 	it("does not render embedded divider controls in the mounted stage settings panel", async () => {

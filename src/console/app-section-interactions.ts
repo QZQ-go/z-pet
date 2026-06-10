@@ -22,7 +22,6 @@ import type {
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
-import { mountPetLabApp } from "../lab/app";
 import type { PetConsoleSection } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import type {
@@ -433,21 +432,6 @@ export function mountActiveConsoleSectionInteractions({
 			toastController,
 			actionEditorOncePreviewLifecycle,
 			preferencesStorage,
-		});
-	}
-
-	if (activeSection === "lab") {
-		const labHost = root.querySelector<HTMLElement>("[data-console-lab-host]");
-
-		if (!labHost) {
-			throw new Error("Console lab host failed to mount");
-		}
-
-		mounted.labCleanup = mountPetLabApp(labHost, {
-			chrome: "embedded",
-			preferencesService,
-			preferencesStorage,
-			suitePackageImporter,
 		});
 	}
 

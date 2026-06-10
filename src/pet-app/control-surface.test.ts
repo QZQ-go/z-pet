@@ -67,10 +67,6 @@ function createElements() {
           <button type="button" data-action="open-chat">聊天</button>
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
-        <div class="pet-context-menu__group" role="group" aria-label="Pet lab">
-          <button type="button" data-action="open-lab">桌宠实验室</button>
-        </div>
-        <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
           <button type="button" data-action="open-settings">打开控制台</button>
           <button type="button" data-action="resize">调整大小</button>

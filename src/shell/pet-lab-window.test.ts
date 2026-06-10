@@ -15,11 +15,11 @@ describe("pet-lab-window", () => {
 		openPetConsoleWindowMock.mockClear();
 	});
 
-	it("routes the lab entry into the console lab section", async () => {
+	it("routes the frozen lab entry to the default console", async () => {
 		await openPetLabWindow();
 
 		expect(PET_LAB_WINDOW_LABEL).toBe("pet-console");
 		expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
-		expect(openPetConsoleWindowMock).toHaveBeenCalledWith({ section: "lab" });
+		expect(openPetConsoleWindowMock).toHaveBeenCalledWith();
 	});
 });

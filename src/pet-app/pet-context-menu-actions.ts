@@ -3,7 +3,6 @@ export type PetContextMenuSurface = "desktop" | "chatDocked";
 export type PetContextMenuActionId =
 	| "open-chat"
 	| "close-chat"
-	| "open-lab"
 	| "open-settings"
 	| "resize"
 	| "hide-pet"
@@ -65,17 +64,6 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 				id: "resize",
 				desktopLabel: "调整大小",
 				surfaces: ["desktop"],
-			},
-		],
-	},
-	{
-		label: "Pet lab",
-		actions: [
-			{
-				id: "open-lab",
-				desktopLabel: "桌宠实验室",
-				chatDockedLabel: "桌宠实验室",
-				surfaces: ["desktop", "chatDocked"],
 			},
 		],
 	},

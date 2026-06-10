@@ -30,7 +30,6 @@ import type {
 import { getPetContextMenuGroups, type PetContextMenuActionId } from '../pet-app/pet-context-menu-actions';
 import { closePetChatWindow } from '../shell/pet-chat-window';
 import { openPetConsoleWindow } from '../shell/pet-console-window';
-import { openPetLabWindow } from '../shell/pet-lab-window';
 import { createPetWindowController } from '../shell/pet-window';
 import {
 	tauriPetVisibilityReasonController,
@@ -994,10 +993,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		switch (actionId) {
 			case 'close-chat':
 				await closePetChatWindow();
-				return;
-			case 'open-lab':
-				await openPetLabWindow();
-				render();
 				return;
 			case 'open-settings':
 				await openPetConsoleWindow();

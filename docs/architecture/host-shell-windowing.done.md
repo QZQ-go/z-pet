@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-10
-> 更新触发：桌宠实验室默认入口迁入控制台 lab section，移除默认独立 pet-lab 窗口语义
+> 更新触发：隐藏桌宠实验室产品入口，保留 Lab 开发 fallback
 
 ## 职责
 
@@ -96,13 +96,13 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
 
-`src/shell/pet-lab-window.ts` 是实验室入口的兼容 helper。当前它不再创建独立 `pet-lab` 窗口，而是复用 `pet-console` 并导航到 `section=lab`。独立 `?view=lab` 可继续作为浏览器 / 开发 fallback 使用，但默认产品入口不应再新增或恢复独立 Lab 窗口 label。
+`src/shell/pet-lab-window.ts` 是实验室入口的兼容 helper。当前没有用户可见入口调用它；如果历史代码仍调用该 helper，也只会打开默认控制台。历史 `section=lab` 不再是控制台有效产品 section，会回落到默认控制台 section。独立 `?view=lab` 可继续作为浏览器 / 开发 fallback 使用，但默认产品入口不应再新增或恢复独立 Lab 窗口 label，也不应重新把 Lab 接入右键菜单、聊天态菜单或控制台侧边栏。
 
 AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 之间的可见性交接状态机。当前状态名收束为 `desktop` / `chatDocking` / `chatDocked` / `chatUndocking`。打开聊天时先创建 / 聚焦 `pet-chat` 并发出 `companion-stage-requested`，只有聊天内 companion stage 发出匹配 `companion-stage-ready` 后才隐藏主桌宠窗口；进入 `chatDocking` 前会记录主桌宠桌面态 frame snapshot，恢复桌面态时先恢复打开聊天前的位置和尺寸，再 show 主桌宠。聊天关闭、stage failed、ready timeout、窗口 destroyed / error 或 hide / restore 失败时都必须恢复或保持 `main` 可见。该 controller 只拥有窗口可见性与低敏诊断，不拥有聊天内容、桌宠动作语义或 runtime 状态。
 
 聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff、presence command 和恢复为止。它不是窗口级 recovery surface，也不拥有局部三点菜单、控制台导航或桌宠配置入口；但作为同一只当前桌宠的 `chatDocked` Presence，它可以承接桌宠本体右键菜单和触摸反馈。主桌宠找回和全局恢复仍由系统级常驻入口、桌宠本体右键菜单与独立控制台承接。
 
-控制台和聊天这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。桌宠实验室当前作为控制台内的 Lab section 继承控制台窗口 chrome。
+控制台和聊天这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。
 
 ### 4. 系统级常驻入口
 
@@ -174,7 +174,7 @@ Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id �
 | Window label | 入口语义 | 主要创建 / 装配文件 |
 | --- | --- | --- |
 | `main` | 主桌宠窗口 | `src/pet-app.ts`、`src/shell/pet-window.ts`、`src-tauri/tauri.conf.json` |
-| `pet-console` | 独立控制台 / 长期 authoring 表面；包含 `section=lab` 桌宠实验室入口 | `src/shell/pet-console-window.ts`、`src/console/app.ts`、`src/lab/app.ts` |
+| `pet-console` | 独立控制台 / 长期 authoring 表面；不再包含 Lab 产品入口 | `src/shell/pet-console-window.ts`、`src/console/app.ts` |
 | `pet-chat` | AI 聊天窗口与聊天内 companion stage | `src/shell/pet-chat-window.ts`、`src/shell/pet-chat-handoff.ts`、`src/chat/pet-chat-app.ts` |
 | `pet-gallery-preview` | 图库素材预览窗口 | `src/shell/pet-gallery-preview-window.ts`、`src/gallery/pet-gallery-preview-app.ts` |
 
