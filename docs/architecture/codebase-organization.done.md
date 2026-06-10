@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-07
-> 更新触发：Chat database 与 Hatch native task command 均已拆分为 command facade 与本地职责模块
+> 最后更新：2026-06-10
+> 更新触发：桌宠实验室迁入控制台 lab section，Lab 业务模块作为控制台 section lifecycle 挂载
 
 ## 目标
 
@@ -27,7 +27,8 @@
 当前 `src/` 的主要职责目录如下：
 
 - `pet-app/`：主桌宠窗口装配层 helper，包括初始状态派生、初始渲染、DOM 元素收集、preferences snapshot 应用、runtime 创建接线、runtime preference sync、scale style、layout contract、window layout sync、control surface controller、chat action bridge、visual geometry 和窗口事件接线
-- `console/`：独立控制台 surface，包括 markup 渲染、render model、section interaction context、导航、surface state、preferences state、AI settings state / wiring、suite / gallery / divider / action editor / persona / traits 面板交互、toast 和测试 helper
+- `console/`：独立控制台 surface，包括 markup 渲染、render model、section interaction context、导航、surface state、preferences state、AI settings state / wiring、suite / gallery / divider / action editor / persona / traits / lab section 面板交互、toast 和测试 helper
+- `lab/`：Hatch / 桌宠实验室 authoring workspace，承接生成任务、内部人设图 / 槽位素材 / 配置页、provider 凭据和安装前审阅 UI；默认产品入口由控制台 `section=lab` 挂载，独立 `?view=lab` 仅作为开发 fallback 保留
 - `ai/`：AI Gateway、provider registry、AI SDK adapter、凭据边界、provider 设置与连接诊断、聊天运行事件和 AI 动作意图 dispatcher
 - `runtime/`：桌宠行为运行时、调度器、编排器、motion contract / lifecycle、renderer、stage、mode state、反馈语义和 hit test
 - `state/`：preferences codec、defaults、sanitize、migration、service、service state、storage candidate、suite library / portable package helper、active suite package import / export facade、projection、appearance preferences 与 control surface settings 桥接
@@ -96,6 +97,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - 调用 `createConsoleRenderModel` 与 `renderConsoleMarkup` 生成当前 markup
 - 在每次重绘前清理旧 section interactions，并重新挂载当前 section interactions
 - 挂载控制台导航、storage 事件和 teardown 生命周期
+- 当 active section 为 `lab` 时，通过 section lifecycle 挂载 `src/lab/app.ts` 的 embedded 模式，并在切换 section 或卸载控制台时清理 Lab polling / DOM
 
 后续只有当新增控制台 section 或跨 section 状态让 `mountPetConsoleApp` 重新变成业务总账本时，才需要继续拆分。
 
@@ -132,6 +134,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - 控制台 app、render model、section interaction context、navigation、surface state、preferences state、AI settings、suite / gallery / action editor / traits / toast 等测试位于 `src/console/`
 - 聊天窗口相关测试位于 `src/chat/`
 - 图库预览和图库导入 / usage 测试位于 `src/gallery/`
+- Lab / Hatch authoring workspace 测试位于 `src/lab/`；控制台只测试 Lab section 挂载、导航和生命周期接线
 - playground / design drafts 测试位于 `src/playground/`
 - 运行时核心测试位于 `src/runtime/`
 - preferences / app state 测试位于 `src/state/`

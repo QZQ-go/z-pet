@@ -13,7 +13,7 @@
 - 长期设置 / authoring / 工具窗口的现代桌面工具气质：对应 `modern-desktop-tool-ui-design.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
 - 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
-- Hatch 生成入口 / 安装前审阅：对应 `hatch-generation-ui-design.md`
+- Hatch 生成入口 / 安装前审阅：对应 `hatch-generation-ui-design.md`；默认产品入口在控制台 `实验室 / 生成桌宠`
 - 桌宠卡片本体：对应 `desktop-pet-ui-design.md`
 - 聊天窗口：对应 `chat-window-ui-design.md`
 - 通用视觉语言：对应 `DESIGN.md`
@@ -123,7 +123,7 @@ Hatch 生成入口和安装前审阅 surface 的 UI 设计规范。
 - 定义 Hatch 表面应保持为控制台内的 authoring 工作面，而不是营销页或 provider 调试台
 - 约束生成输入、provider 凭据状态、任务进度、取消 / 重试 / 清理和安装前 review 的信息层级
 - 定义 Lab 真实迁移应采用 task summary toolbar、canvas / preview、inspector、coverage 和 action row 的 authoring workspace 结构
-- 记录当前真实 `?view=lab` 的 hardened DOM anchor 和 shared primitive 接入范围
+- 记录当前真实 Lab 的 hardened DOM anchor、控制台 embedded 入口和 shared primitive 接入范围
 - 说明 provider polling 计数只作为低敏辅助进度，不展示 provider job id、payload、prompt 或本机路径
 - 明确安装成功后应衔接套组切换和动作编辑，而不是在 Hatch 表面内扩成完整动作编辑器
 

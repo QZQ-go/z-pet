@@ -2,12 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-03
-> 更新触发：补充系统级常驻入口作为 Host Shell recovery surface
+> 最后更新：2026-06-10
+> 更新触发：桌宠实验室默认入口迁入控制台 lab section
 
 ## 一句话概括
 
-`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码承载主桌宠视图、独立控制台视图、AI 聊天视图与图库预览视图；桌宠行为由前端运行时驱动；独立控制台作为当前默认的长期 authoring 表面，承接当前桌宠套组中动作组层级的稳定编辑投影；每个桌宠套组拥有自己的可分享图库空间，用于保存已使用素材和作者提供的可替换候选素材；跨窗口共享的用户配置与套组数据由应用状态 / 偏好设置边界统一承接；原生窗口能力由 Tauri 壳层提供。
+`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码承载主桌宠视图、独立控制台视图、AI 聊天视图与图库预览视图；桌宠行为由前端运行时驱动；独立控制台作为当前默认的长期 authoring 表面，承接当前桌宠套组中动作组层级的稳定编辑投影，并通过 `section=lab` 承接 Hatch / 桌宠实验室生成入口；每个桌宠套组拥有自己的可分享图库空间，用于保存已使用素材和作者提供的可替换候选素材；跨窗口共享的用户配置与套组数据由应用状态 / 偏好设置边界统一承接；原生窗口能力由 Tauri 壳层提供。
 
 当前架构范围只承诺桌面端宿主与桌面窗口体验。浏览器入口用于开发预览、playground 和局部排查；窄 viewport 适配用于桌面窗口缩放时保持可读，不代表移动端浏览器或移动端壳层是正式运行目标。
 
@@ -30,9 +30,12 @@
 
 - 无 `view`：进入 `src/pet-app.ts`，作为主桌宠窗口装配入口
 - `view=console`：进入 `src/bootstrap/console-view.ts`，再装配 `src/bootstrap/console-app.ts` / `src/console/app.ts`，作为独立控制台窗口装配入口
+- `view=console&section=lab`：进入同一个控制台窗口，并由控制台 section lifecycle 以 embedded 模式挂载 `src/lab/app.ts`，作为默认桌宠实验室 / Hatch 生成入口
 - `view=chat`：进入 `src/bootstrap/chat-view.ts`，再装配 `src/chat/pet-chat-bootstrap.ts` / `src/chat/pet-chat-app.ts`，作为 AI 聊天窗口装配入口；它消费 `AI Gateway` 输出的规范化聊天事件，不拥有 provider、凭据或运行时动作调度
 - `view=gallery-preview`：进入 `src/bootstrap/gallery-preview-view.ts`，再装配 `src/gallery/pet-gallery-preview-app.ts`，作为独立图库预览入口；它只承接图库图片详情、缩放、命名编辑与跨窗口同步
 - `view=playground`：进入 `src/bootstrap/playground-view.ts`，再装配 `src/playground/pet-playground-app.ts`，作为浏览器隔离的 UI / demo 试验场；它不是正式桌宠运行时或长期 authoring 表面，不能反向定义 runtime、suite、preferences 或 control surface 的 canonical contract
+
+独立 `view=lab` 可作为开发 fallback / 局部验证入口保留，但默认产品入口不再创建独立 Lab 窗口。
 
 主桌宠窗口内部会把控制入口、应用状态、运行时、窗口控制器与视觉框架控制器组合起来；独立控制台窗口则以应用状态 / 偏好设置边界中整理出的当前激活套组为共享配置来源，负责当前桌宠长期定制，并承接动作组层级当前稳定开放的编辑范围：素材、时长与动作模板。AI 聊天、图库预览和 playground 都是辅助入口：前两者是可由主窗口或控制台打开的独立 surface，playground 仅服务开发期隔离验证。
 
@@ -160,6 +163,7 @@
 - `src/bootstrap/*.ts`：入口装配层，收口 view 路由后的延迟加载、共享上下文与辅助参数
 - `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
 - `src/console/app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责跨面板状态串联、偏好设置订阅与控制台各 panel helper 的组合
+- `src/lab/app.ts`：Hatch / 桌宠实验室 authoring workspace，默认由控制台 `section=lab` 以 embedded 模式挂载；独立 `view=lab` 仅保留为开发 fallback
 - `src/console/action-editor.ts`：控制台动作编辑面板 helper，承接动作组列表卡片、图片 picker、创建动作组表单 HTML、picker / 列表子树交互、once preview 生命周期和局部 view model / panel state 推导
 - `src/console/action-editor-panel.ts`：控制台动作编辑面板交互 helper，承接 assets 页状态机、动作组卡片设置保存和图库 catalog 适配
 - `src/console/action-editor-create-group-panel.ts`：控制台动作编辑创建动作组支线交互 helper，承接创建动作组入口、表单、create-group picker、提交与偏好写回
@@ -206,6 +210,7 @@
 
 - `src/pet-app/control-surface.ts`：右键菜单、缩放编辑、设置入口、动作分发与主窗口控制入口装配；`src/pet-control-surface.ts` 仅保留旧路径兼容 re-export
 - `src/shell/pet-console-window.ts`：打开或聚焦独立控制台窗口
+- `src/shell/pet-lab-window.ts`：实验室入口兼容 helper，转发到控制台 `section=lab`
 - `src/shell/pet-chat-window.ts`：打开或聚焦 AI 聊天窗口
 - `src/shell/pet-gallery-preview-window.ts`：打开或聚焦图库预览窗口
 - `src/playground/pet-playground-app.ts`：浏览器 playground 入口；不由 Tauri window helper 打开，也不属于控制面默认导航目标
@@ -231,6 +236,7 @@
 
 - `src/shell/pet-window.ts`：前端侧窗口控制器封装
 - `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-gallery-preview-window.ts`：独立窗口创建、聚焦与浏览器 fallback
+- `src/shell/pet-lab-window.ts`：实验室入口兼容 helper，不创建独立窗口，复用控制台窗口并导航到 Lab section
 - `src-tauri/src/lib.rs`：Tauri 命令注册入口，并在 setup 附近初始化主桌宠可见性 reason 与系统级常驻入口
 - `src-tauri/src/platform/tray.rs`：系统菜单栏 / 托盘 recovery surface 的原生菜单注册、稳定 item id 解析与事件分派
 - `src-tauri/src/platform/windowing.rs`：Rust 侧窗口 helper，负责系统级入口可用的显示 / 隐藏主窗口、打开聊天、打开控制台、打开 AI 设置、聊天 companion stage 原生 handoff 监听和可见性 reason

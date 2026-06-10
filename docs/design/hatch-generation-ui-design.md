@@ -2,7 +2,7 @@
 
 ## 文档目的
 
-这份文档说明控制台 / Lab 中 Hatch 生成桌宠入口的长期界面定位和交互边界。
+这份文档说明控制台 Lab section 中 Hatch 生成桌宠入口的长期界面定位和交互边界。
 
 它只负责用户界面如何组织信息、反馈状态和承接安装前审阅，不定义 task snapshot、Tauri command、CLI run folder、provider 协议或 `.zpet` manifest。内部职责以 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md` 为准，产品定位以 `docs/product/Hatch一键生成桌宠产品说明.md` 为准。
 
@@ -110,7 +110,9 @@ Hatch 表面本身不应扩展成完整动作编辑器。生成结果的后续�
 
 ## 视觉与布局
 
-Hatch 表面属于控制台内的功能区，应遵守 `control-console-ui-design.md` 与 `DESIGN.md` 的低噪音方向：
+Hatch 表面属于控制台内的功能区。第一版控制台侧边栏只分为 `常规` 与 `实验室` 两组，Hatch 入口在 `实验室 / 生成桌宠` 下；Lab 内部的人设图、槽位素材和配置仍由 Lab 自己的局部导航管理，不提升为控制台全局 section。
+
+它应遵守 `control-console-ui-design.md` 与 `DESIGN.md` 的低噪音方向：
 
 - 使用浅色、克制、信息密度适中的表面；
 - 避免营销式 hero、装饰性大图和夸张渐变；
@@ -167,7 +169,7 @@ http://localhost:1420/?view=playground&demo=lab-blueprint&frame=standalone
 - Summary / coverage：阶段进度、slot coverage、needs-review、失败恢复和安装前 review 摘要。
 - Action row：创建任务、继续生成、取消、重试、清理、审阅安装等动作集中呈现，并根据 pending 状态禁用。
 
-当前真实 `?view=lab` 已采用上述 hardened 结构：
+当前真实 Lab 业务 UI 已采用上述 hardened 结构。默认产品入口是 `?view=console&section=lab`，由控制台 shell 以 embedded 模式挂载；`?view=lab` 可作为开发 fallback / 局部验证入口保留。
 
 - `.pet-lab-toolbar` / `data-lab-task-summary-toolbar` 承接当前阶段、短摘要、状态和主操作。
 - `.pet-lab-canvas` / `data-lab-canvas-preview` 承接人设预览和任务流程，是视觉重心。
@@ -175,6 +177,7 @@ http://localhost:1420/?view=playground&demo=lab-blueprint&frame=standalone
 - `data-lab-stage-progress` 与 `data-lab-slot-coverage-row-list` 以 row list 承接阶段进度和 slot coverage。
 - `data-lab-credential-section` 采用 provider object header + credential fields + action row。
 - `data-lab-package-review` 只在安装前 review 作为有边界对象出现。
+- `.pet-lab-shell--embedded` 表示控制台内嵌模式，不渲染独立 Lab 侧边栏或独立 titlebar drag region；内部三页导航保持在 Lab 顶部局部导航中。
 
 共享 primitive 接入范围：
 

@@ -82,7 +82,15 @@ describe("console app", () => {
 		).toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
+		expect(
+			Array.from(root.querySelectorAll("[data-console-nav-group]")).map(
+				(group) => group.textContent?.trim(),
+			),
+		).toEqual([
+			expect.stringContaining("常规"),
+			expect.stringContaining("实验室"),
+		]);
 		expect(
 			root.querySelector(".pet-console-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
@@ -134,7 +142,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(6);
+		expect(navItems).toHaveLength(7);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -146,6 +154,7 @@ describe("console app", () => {
 			"动作编辑",
 			"图片库",
 			"高级",
+			"生成桌宠",
 		]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
 		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
@@ -169,6 +178,50 @@ describe("console app", () => {
 		expect(root.querySelector("[data-local-diagnostic-summary]")).toBeNull();
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
 		expect(root.textContent).toContain("Control Panel");
+	});
+
+	it("mounts the lab workspace inside the console lab section", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=lab",
+		);
+
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(
+			root
+				.querySelector('[data-console-nav="lab"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(root.querySelector('[data-console-panel="lab"]')).not.toBeNull();
+		expect(root.querySelector("[data-console-lab-host]")).not.toBeNull();
+		expect(root.querySelector(".pet-lab-shell--embedded")).not.toBeNull();
+		expect(root.querySelector(".pet-lab-sidebar")).toBeNull();
+		expect(
+			root.querySelector(".pet-lab-shell > .pet-shell-titlebar-drag-region"),
+		).toBeNull();
+		expect(root.textContent).toContain("桌宠实验室");
+		expect(root.textContent).toContain("生成桌宠人设图");
+		expect(
+			root.querySelector<HTMLElement>('[data-lab-page="persona"]')?.hidden,
+		).toBe(false);
+
+		root.querySelector<HTMLAnchorElement>('[data-lab-page-link="settings"]')?.click();
+
+		expect(
+			root.querySelector<HTMLElement>('[data-lab-page="settings"]')?.hidden,
+		).toBe(false);
+
+		cleanup();
+
+		expect(root.querySelector(".pet-lab-shell--embedded")).toBeNull();
 	});
 
 	it("keeps local diagnostics under the advanced section", () => {

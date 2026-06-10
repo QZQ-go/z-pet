@@ -75,43 +75,65 @@ function formatGalleryLockedReason(
 export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "traits",
+		group: "regular",
 		title: "桌宠属性",
 		eyebrow: "Traits",
 		summary: "定义名字、性格与个人偏好。",
 	},
 	{
 		id: "suite",
+		group: "regular",
 		title: "桌宠套组",
 		eyebrow: "Suite",
 		summary: "查看本机套组，并切换当前正在使用的桌宠。",
 	},
 	{
 		id: "ai",
+		group: "regular",
 		title: "AI 设置",
 		eyebrow: "AI",
 		summary: "连接 provider、选择模型并保存本机凭据。",
 	},
 	{
 		id: "assets",
+		group: "regular",
 		title: "动作编辑",
 		eyebrow: "Assets",
 		summary: "平铺查看并编辑动作组。",
 	},
 	{
 		id: "gallery",
+		group: "regular",
 		title: "图片库",
 		eyebrow: "Gallery",
 		summary: "浏览系统图片，并管理上传图库。",
 	},
 	{
 		id: "advanced",
+		group: "regular",
 		title: "高级",
 		eyebrow: "Advanced",
 		summary: "低频排障、诊断复制和开发辅助入口。",
 	},
+	{
+		id: "lab",
+		group: "lab",
+		title: "生成桌宠",
+		eyebrow: "Lab",
+		summary: "从描述、参考图和 Hatch 任务生成可安装桌宠套组。",
+	},
 ] as const;
 
 export type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
+type PetConsoleSectionGroup = (typeof PET_CONSOLE_SECTIONS)[number]["group"];
+
+const PET_CONSOLE_SECTION_GROUPS: readonly {
+	id: PetConsoleSectionGroup;
+	title: string;
+}[] = [
+	{ id: "regular", title: "常规" },
+	{ id: "lab", title: "实验室" },
+];
 
 export interface PetSystemGalleryItem {
 	id: string;
@@ -755,19 +777,30 @@ export function renderConsoleNav({
 }): string {
 	return `
 		<nav class="pet-console-nav" aria-label="Control panel sections">
-			${PET_CONSOLE_SECTIONS.map(
-				(section) => `
-					<button
-						class="pet-console-nav__action"
-						type="button"
-						data-console-nav="${section.id}"
-						data-console-target="${section.id}"
-						aria-current="${activeSection === section.id ? "page" : "false"}"
-					>
-						<span data-console-nav-label>${section.title}</span>
-					</button>
-				`,
-			).join("")}
+			${PET_CONSOLE_SECTION_GROUPS.map((group) => {
+				const sections = PET_CONSOLE_SECTIONS.filter(
+					(section) => section.group === group.id,
+				);
+
+				return `
+					<div class="pet-console-nav__group" data-console-nav-group="${group.id}">
+						<p class="pet-console-nav__group-title">${group.title}</p>
+						${sections.map(
+							(section) => `
+								<button
+									class="pet-console-nav__action"
+									type="button"
+									data-console-nav="${section.id}"
+									data-console-target="${section.id}"
+									aria-current="${activeSection === section.id ? "page" : "false"}"
+								>
+									<span data-console-nav-label>${section.title}</span>
+								</button>
+							`,
+						).join("")}
+					</div>
+				`;
+			}).join("")}
 		</nav>
 	`.trim();
 }

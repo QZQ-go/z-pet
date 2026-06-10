@@ -39,6 +39,7 @@ interface LabWorkflowStep {
 }
 
 export interface PetLabAppOptions {
+	chrome?: "standalone" | "embedded";
 	taskRunner?: HatchGenerationTaskRunner;
 	credentialStore?: AiCredentialStore | Promise<AiCredentialStore>;
 	preferencesService?: PetPreferencesService;
@@ -162,10 +163,21 @@ function renderSlotCoverage(): string {
 		.join("");
 }
 
-function renderPetLabMarkup(): string {
-	return `
-		<main class="pet-lab-shell">
-			<div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
+function renderPetLabMarkup({
+	chrome = "standalone",
+}: {
+	chrome?: PetLabAppOptions["chrome"];
+} = {}): string {
+	const isEmbedded = chrome === "embedded";
+	const shellClass = isEmbedded
+		? "pet-lab-shell pet-lab-shell--embedded"
+		: "pet-lab-shell";
+	const titlebarMarkup = isEmbedded
+		? ""
+		: '<div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>';
+	const sidebarMarkup = isEmbedded
+		? ""
+		: `
 			<section class="pet-lab-sidebar" aria-label="桌宠实验室导航">
 				<div class="pet-lab-sidebar__intro" data-tauri-drag-region>
 					<p class="pet-lab-eyebrow">Pet Lab</p>
@@ -182,6 +194,29 @@ function renderPetLabMarkup(): string {
 					<span class="pet-ui-status-strip__meta">local hatch</span>
 				</div>
 			</section>
+		`;
+	const embeddedHeaderMarkup = isEmbedded
+		? `
+			<header class="pet-lab-embedded-header">
+				<div>
+					<p class="pet-lab-eyebrow">Pet Lab</p>
+					<h1>桌宠实验室</h1>
+					<p>从描述、参考图和 Hatch 任务生成一只可安装的桌宠套组。</p>
+				</div>
+				<nav class="pet-lab-nav pet-lab-nav--inline" aria-label="实验室模块">
+					<a class="pet-ui-sidebar-row" href="#persona" aria-current="page" data-lab-page-link="persona">人设图</a>
+					<a class="pet-ui-sidebar-row" href="#assets" data-lab-page-link="assets">槽位素材</a>
+					<a class="pet-ui-sidebar-row" href="#settings" data-lab-page-link="settings">配置</a>
+				</nav>
+			</header>
+		`
+		: "";
+
+	return `
+		<main class="${shellClass}">
+			${titlebarMarkup}
+			${sidebarMarkup}
+			${embeddedHeaderMarkup}
 			<section class="pet-lab-main" id="persona" data-lab-page="persona">
 				<header class="pet-lab-toolbar" data-lab-task-summary-toolbar>
 					<div class="pet-lab-toolbar__copy">
@@ -340,7 +375,7 @@ function renderPetLabMarkup(): string {
 export function mountPetLabApp(
 	root: HTMLElement,
 	options: PetLabAppOptions = {},
-): void {
+): () => void {
 	const taskRunner = options.taskRunner ?? createTauriHatchGenerationTaskRunner();
 	const preferencesService =
 		options.preferencesService ??
@@ -361,7 +396,7 @@ export function mountPetLabApp(
 	let isPackageActionPending = false;
 
 	root.replaceChildren();
-	root.innerHTML = renderPetLabMarkup();
+	root.innerHTML = renderPetLabMarkup({ chrome: options.chrome });
 	const createTaskAction = getRequiredLabElement<HTMLButtonElement>(
 		root,
 		"[data-lab-create-task]",
@@ -759,6 +794,11 @@ export function mountPetLabApp(
 			});
 		}
 	});
+
+	return () => {
+		stopPipelinePolling();
+		root.replaceChildren();
+	};
 }
 
 interface LabPackageStatusMessage {

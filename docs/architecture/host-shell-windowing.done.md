@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-08
-> 更新触发：补充主窗口 resize echo 与桌宠 scale 持久化边界
+> 最后更新：2026-06-10
+> 更新触发：桌宠实验室默认入口迁入控制台 lab section，移除默认独立 pet-lab 窗口语义
 
 ## 职责
 
@@ -94,13 +94,15 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 主窗口 resize / scale factor change 回调只表达宿主窗口观察到的运行时事实。它们可以触发当前 effective scale 重新应用、resize 草稿预览更新、视觉几何刷新或窗口尺寸纠偏，但不能把观察到的窗口尺寸或屏幕约束值直接持久化为 `PetPreferences.petScale`。桌宠大小配置的保存资格属于 App State / Preferences 的 configured scale 写入入口，只有用户明确保存 resize 或控制台明确保存大小设置时才写入。
 
-`src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-lab-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
+`src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
+
+`src/shell/pet-lab-window.ts` 是实验室入口的兼容 helper。当前它不再创建独立 `pet-lab` 窗口，而是复用 `pet-console` 并导航到 `section=lab`。独立 `?view=lab` 可继续作为浏览器 / 开发 fallback 使用，但默认产品入口不应再新增或恢复独立 Lab 窗口 label。
 
 AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 之间的可见性交接状态机。当前状态名收束为 `desktop` / `chatDocking` / `chatDocked` / `chatUndocking`。打开聊天时先创建 / 聚焦 `pet-chat` 并发出 `companion-stage-requested`，只有聊天内 companion stage 发出匹配 `companion-stage-ready` 后才隐藏主桌宠窗口；进入 `chatDocking` 前会记录主桌宠桌面态 frame snapshot，恢复桌面态时先恢复打开聊天前的位置和尺寸，再 show 主桌宠。聊天关闭、stage failed、ready timeout、窗口 destroyed / error 或 hide / restore 失败时都必须恢复或保持 `main` 可见。该 controller 只拥有窗口可见性与低敏诊断，不拥有聊天内容、桌宠动作语义或 runtime 状态。
 
 聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff、presence command 和恢复为止。它不是窗口级 recovery surface，也不拥有局部三点菜单、控制台导航或桌宠配置入口；但作为同一只当前桌宠的 `chatDocked` Presence，它可以承接桌宠本体右键菜单和触摸反馈。主桌宠找回和全局恢复仍由系统级常驻入口、桌宠本体右键菜单与独立控制台承接。
 
-控制台、聊天和桌宠实验室这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。
+控制台和聊天这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。桌宠实验室当前作为控制台内的 Lab section 继承控制台窗口 chrome。
 
 ### 4. 系统级常驻入口
 
@@ -172,10 +174,9 @@ Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id �
 | Window label | 入口语义 | 主要创建 / 装配文件 |
 | --- | --- | --- |
 | `main` | 主桌宠窗口 | `src/pet-app.ts`、`src/shell/pet-window.ts`、`src-tauri/tauri.conf.json` |
-| `pet-console` | 独立控制台 / 长期 authoring 表面 | `src/shell/pet-console-window.ts`、`src/console/app.ts` |
+| `pet-console` | 独立控制台 / 长期 authoring 表面；包含 `section=lab` 桌宠实验室入口 | `src/shell/pet-console-window.ts`、`src/console/app.ts`、`src/lab/app.ts` |
 | `pet-chat` | AI 聊天窗口与聊天内 companion stage | `src/shell/pet-chat-window.ts`、`src/shell/pet-chat-handoff.ts`、`src/chat/pet-chat-app.ts` |
 | `pet-gallery-preview` | 图库素材预览窗口 | `src/shell/pet-gallery-preview-window.ts`、`src/gallery/pet-gallery-preview-app.ts` |
-| `pet-lab` | 桌宠实验室 / 创作管线入口 | `src/shell/pet-lab-window.ts`、`src/lab/app.ts` |
 
 长期约束：
 
@@ -183,7 +184,7 @@ Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id �
 - 独立窗口可以创建、显示和聚焦自己，但共享配置必须通过应用状态 / 偏好设置边界流转。
 - 系统级常驻入口打开聊天、控制台或 AI 设置时，应复用与前端 helper 等价的 label、入口 URL 和关键窗口配置；Rust native window helper 只拥有窗口创建 / 聚焦，不拥有窗口内部业务状态。
 - 主桌宠窗口的透明、无边框、置顶形态应由 `tauri.conf.json` 约束；临时调试形态不能悄悄变成长期默认。
-- 控制台、聊天、桌宠实验室与图库预览这类工具窗口默认应保持普通工具窗口语义，除非有明确产品和架构理由。当前控制台、聊天和桌宠实验室的例外只是在 macOS 上隐藏原生标题文字并使用 overlay titlebar；它们仍保留原生装饰和交通灯按钮，不应升级成完全自绘的无边框窗口。
+- 控制台、聊天与图库预览这类工具窗口默认应保持普通工具窗口语义，除非有明确产品和架构理由。当前控制台和聊天的例外只是在 macOS 上隐藏原生标题文字并使用 overlay titlebar；它们仍保留原生装饰和交通灯按钮，不应升级成完全自绘的无边框窗口。
 
 ## 依赖规则
 

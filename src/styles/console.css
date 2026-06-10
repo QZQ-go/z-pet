@@ -58,7 +58,24 @@
 .pet-console-nav {
   display: flex;
   flex-direction: column;
+  gap: 18px;
+}
+
+.pet-console-nav__group {
+  display: flex;
+  flex-direction: column;
   gap: 4px;
+}
+
+.pet-console-nav__group-title {
+  margin: 0 0 4px;
+  padding: 0 10px;
+  color: var(--pet-console-subtle);
+  font-family: var(--pet-console-font-display);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0;
 }
 
 .pet-console-nav__action {
@@ -152,6 +169,17 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+.pet-console-panel--lab {
+  min-height: 0;
+  height: 100%;
+  gap: 0;
+}
+
+[data-console-lab-host] {
+  min-height: 0;
+  height: 100%;
 }
 
 .pet-console-panel[data-console-panel-tone="advanced"] {

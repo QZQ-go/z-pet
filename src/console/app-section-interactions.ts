@@ -22,6 +22,7 @@ import type {
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
+import { mountPetLabApp } from "../lab/app";
 import type { PetConsoleSection } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import type {
@@ -44,6 +45,7 @@ export interface MountedConsoleSectionInteractions {
 	suiteRootEventsController: AbortController | null;
 	actionEditorPanelRootEventsController: AbortController | null;
 	dividerPanelCleanup: (() => void) | null;
+	labCleanup: (() => void) | null;
 }
 
 export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSectionInteractions {
@@ -53,6 +55,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		suiteRootEventsController: null,
 		actionEditorPanelRootEventsController: null,
 		dividerPanelCleanup: null,
+		labCleanup: null,
 	};
 }
 
@@ -64,12 +67,14 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.suiteRootEventsController?.abort();
 	mounted.actionEditorPanelRootEventsController?.abort();
 	mounted.dividerPanelCleanup?.();
+	mounted.labCleanup?.();
 
 	mounted.aiRootEventsController = null;
 	mounted.galleryRootEventsController = null;
 	mounted.suiteRootEventsController = null;
 	mounted.actionEditorPanelRootEventsController = null;
 	mounted.dividerPanelCleanup = null;
+	mounted.labCleanup = null;
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -428,6 +433,21 @@ export function mountActiveConsoleSectionInteractions({
 			toastController,
 			actionEditorOncePreviewLifecycle,
 			preferencesStorage,
+		});
+	}
+
+	if (activeSection === "lab") {
+		const labHost = root.querySelector<HTMLElement>("[data-console-lab-host]");
+
+		if (!labHost) {
+			throw new Error("Console lab host failed to mount");
+		}
+
+		mounted.labCleanup = mountPetLabApp(labHost, {
+			chrome: "embedded",
+			preferencesService,
+			preferencesStorage,
+			suitePackageImporter,
 		});
 	}
 
