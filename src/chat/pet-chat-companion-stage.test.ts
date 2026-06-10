@@ -39,11 +39,11 @@ describe("pet-chat-companion-stage", () => {
 			containerHeight: 820,
 		});
 
-		expect(fit?.scale).toBeCloseTo(1.584, 3);
+		expect(fit?.scale).toBeCloseTo(1.44, 3);
 		expect(fit).toEqual({
 			scale: fit?.scale,
-			subjectFrameWidth: 507,
-			subjectFrameHeight: 697,
+			subjectFrameWidth: 461,
+			subjectFrameHeight: 634,
 		});
 
 		expect(resolvePetChatCompanionStageFit({
@@ -84,9 +84,9 @@ describe("pet-chat-companion-stage", () => {
 		expect(host.dataset.companionStageStatus).toBe("ready");
 		const stage = host.querySelector<HTMLElement>(".pet-stage--embedded");
 		expect(stage).not.toBeNull();
-		expect(stage?.style.getPropertyValue("--pet-scale")).toBe("1.584");
-		expect(stage?.style.getPropertyValue("--pet-subject-frame-width")).toBe("507px");
-		expect(stage?.style.getPropertyValue("--pet-subject-frame-height")).toBe("697px");
+		expect(stage?.style.getPropertyValue("--pet-scale")).toBe("1.440");
+		expect(stage?.style.getPropertyValue("--pet-subject-frame-width")).toBe("461px");
+		expect(stage?.style.getPropertyValue("--pet-subject-frame-height")).toBe("634px");
 		expect(host.querySelector(".pet-card__face--front .pet-image")?.getAttribute("src")).toBe("/pet-idle.webp");
 		expect(host.querySelector(".pet-context-menu")).toBeNull();
 		expect(host.querySelector(".pet-resize-overlay")).toBeNull();

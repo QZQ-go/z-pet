@@ -56,7 +56,7 @@ export interface PetChatCompanionStageFit {
 const CHAT_COMPANION_STAGE_FIT = {
 	widthFillRatio: 0.9,
 	heightFillRatio: 0.86,
-	railStageScaleRatio: 0.88,
+	railStageScaleRatio: 0.8,
 	minScale: 0.62,
 	maxBaseScale: 1.8,
 	maxScale: 1.6,
