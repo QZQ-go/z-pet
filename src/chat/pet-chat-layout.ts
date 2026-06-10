@@ -152,7 +152,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
           <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
           ${model.attachmentDraftsHtml}
           ${model.attachmentNotice ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}
-          <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="3" placeholder="可向当前桌宠说任何事。输入 @ 提及设置或状态">${escapeHtml(model.draftText)}</textarea>
+          <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="2" placeholder="向当前桌宠说点什么">${escapeHtml(model.draftText)}</textarea>
           <input class="pet-chat-composer__file-input" data-chat-attachment-input type="file" accept="${escapeHtml(model.attachmentAccept)}" multiple tabindex="-1" aria-hidden="true" />
           <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
             <div class="pet-chat-composer__tools">

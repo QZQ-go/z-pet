@@ -104,8 +104,8 @@ describe('shared UI styles contract', () => {
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-workspace', [
 			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
-			/gap:\s*18px;/,
-			/padding:\s*34px\s+40px\s+28px;/,
+			/gap:\s*12px;/,
+			/padding:\s*30px\s+36px\s+22px;/,
 			/background:\s*var\(--pet-console-bg\);/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-console-shell > .pet-shell-titlebar-drag-region,\n.pet-chat-shell > .pet-shell-titlebar-drag-region,\n.pet-lab-shell > .pet-shell-titlebar-drag-region', [
@@ -404,8 +404,8 @@ describe('shared UI styles contract', () => {
 		expectNoRuleIn(chatStyles, '.pet-chat-history__search input:focus,\n.pet-chat-history__search input:focus-visible');
 		expectNoRuleIn(chatStyles, '.pet-chat-history__empty');
 		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
-		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*padding:\s*0\s+12px;/);
-		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*border-radius:\s*8px;/);
+		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*\n\s{2}padding:\s*[^;]+;/);
+		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*\n\s{2}border-radius:\s*[^;]+;/);
 		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*transition:\s*border-color\s+140ms\s+ease/);
 		expectNoRuleIn(chatStyles, '.pet-chat-history__row:hover,\n.pet-chat-history__row:focus-visible');
 		expectNoRuleIn(chatStyles, '.pet-chat-composer__surface');

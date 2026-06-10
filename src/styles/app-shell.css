@@ -179,16 +179,16 @@
 .pet-chat-workspace {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 18px;
+  gap: 12px;
   min-height: 0;
   min-width: 0;
-  padding: 34px 40px 28px;
+  padding: 30px 36px 22px;
   background: var(--pet-console-bg);
   overflow: hidden;
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-workspace {
-  padding-top: calc(var(--pet-chat-titlebar-safe-top) + 12px);
+  padding-top: calc(var(--pet-chat-titlebar-safe-top) + 8px);
 }
 
 .pet-chat-companion-stage {

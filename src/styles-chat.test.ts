@@ -128,15 +128,15 @@ describe('chat styles contract', () => {
       /box-shadow:\s*none;/,
     ]);
     expectRuleContains('.pet-chat-header__avatar', [
-      /width:\s*38px;/,
-      /height:\s*38px;/,
+      /width:\s*32px;/,
+      /height:\s*32px;/,
       /border-radius:\s*999px;/,
       /background:\s*var\(--pet-console-text\);/,
     ]);
     expectRuleContains('.pet-chat-header__summary', [
-      /margin:\s*4px\s+0\s+0;/,
-      /font-size:\s*13px;/,
-      /line-height:\s*1\.35;/,
+      /margin:\s*2px\s+0\s+0;/,
+      /font-size:\s*12px;/,
+      /line-height:\s*1\.3;/,
     ]);
     expectRuleContains('.pet-chat-header[data-chat-header-identity-visible="false"]', [
       /height:\s*0;/,
@@ -147,8 +147,8 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContains('.pet-chat-workspace', [
       /grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
-      /gap:\s*18px;/,
-      /padding:\s*34px\s+40px\s+28px;/,
+      /gap:\s*12px;/,
+      /padding:\s*30px\s+36px\s+22px;/,
       /background:\s*var\(--pet-console-bg\);/,
     ]);
     expectRuleContains('.pet-chat-companion-stage', [
@@ -263,7 +263,7 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-sidebar__brand-copy');
     expectRuleContains('.pet-chat-sidebar__actions', [
       /display:\s*grid;/,
-      /padding:\s*calc\(var\(--pet-chat-titlebar-safe-top\)\s+-\s+2px\)\s+10px\s+14px;/,
+      /padding:\s*calc\(var\(--pet-chat-titlebar-safe-top\)\s+-\s+4px\)\s+8px\s+10px;/,
       /border-top:\s*0;/,
       /border-bottom:\s*1px\s+solid\s+var\(--pet-console-border\);/,
     ]);
@@ -276,8 +276,8 @@ describe('chat styles contract', () => {
     expectRuleContains('.pet-chat-history__header', [
       /display:\s*flex;/,
       /align-items:\s*center;/,
-      /min-height:\s*18px;/,
-      /padding:\s*0\s+8px;/,
+      /min-height:\s*16px;/,
+      /padding:\s*0\s+7px;/,
     ]);
     expectNoRule('.pet-chat-history__eyebrow');
     expectRuleContains('.pet-chat-history__title', [
@@ -301,6 +301,11 @@ describe('chat styles contract', () => {
     expectRuleContains(/}\s*\.pet-chat-history__search-summary/, [
       /padding:\s*0\s+2px;/,
     ]);
+    expectRuleContains('.pet-chat-history__list', [
+      /gap:\s*2px;/,
+      /scrollbar-color:\s*transparent\s+transparent;/,
+      /scrollbar-width:\s*thin;/,
+    ]);
     expectRuleContains('.pet-chat-history__item', [
       /position:\s*relative;/,
       /display:\s*block;/,
@@ -311,6 +316,11 @@ describe('chat styles contract', () => {
       /padding:\s*var\(--pet-ui-sidebar-row-padding,\s*0\s+12px\);/,
       /border-radius:\s*var\(--pet-ui-sidebar-row-radius,\s*var\(--pet-ui-radius-control\)\);/,
       /background:\s*var\(--pet-ui-sidebar-row-bg,\s*transparent\);/,
+    ]);
+    expectRuleContains('.pet-chat-history__row', [
+      /--pet-ui-sidebar-row-min-height:\s*32px;/,
+      /--pet-ui-sidebar-row-padding:\s*0\s+9px\s+0\s+12px;/,
+      /--pet-ui-sidebar-row-radius:\s*7px;/,
     ]);
     expectRuleContains('.pet-chat-history__row-copy', [
       /display:\s*flex;/,
@@ -331,11 +341,13 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-history__row-side');
     expectNoRule('.pet-chat-history__row-preview');
     expectRuleContains('.pet-chat-history__row-copy strong', [
-      /font-size:\s*13px;/,
-      /line-height:\s*1\.3;/,
+      /font-size:\s*12\.5px;/,
+      /line-height:\s*1\.28;/,
       /font-weight:\s*500;/,
     ]);
     expectRuleContains('.pet-chat-history__row::before', [
+      /top:\s*8px;/,
+      /bottom:\s*8px;/,
       /left:\s*0;/,
       /background:\s*var\(--pet-console-accent\);/,
       /opacity:\s*0;/,
@@ -350,7 +362,7 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContains('.pet-chat-message__stack', [
       /display:\s*grid;/,
-      /gap:\s*6px;/,
+      /gap:\s*5px;/,
       /min-width:\s*0;/,
     ]);
     expectRuleContains('.pet-chat-message--error .pet-chat-message__bubble', [
@@ -359,7 +371,7 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContains('.pet-chat-message__content', [
       /display:\s*grid;/,
-      /gap:\s*8px;/,
+      /gap:\s*6px;/,
     ]);
     expectRuleContains('.pet-chat-message__content h1,\n.pet-chat-message__content h2,\n.pet-chat-message__content h3,\n.pet-chat-message__content h4,\n.pet-chat-message__content h5,\n.pet-chat-message__content h6', [
       /font-size:\s*1em;/,
@@ -433,7 +445,7 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-sidebar__collapse');
     expect(styles).not.toMatch(/\.pet-chat-sidebar__collapse\[aria-pressed="true"\]/);
     expectRuleContainsFrom(chatStyles, '.pet-chat-composer__icon-button', [
-      /--pet-ui-icon-button-size:\s*36px;/,
+      /--pet-ui-icon-button-size:\s*32px;/,
       /--pet-ui-icon-button-bg:\s*transparent;/,
       /--pet-ui-icon-button-hover-border:\s*transparent;/,
       /--pet-ui-icon-button-hover-shadow:\s*none;/,
@@ -455,6 +467,9 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContainsFrom(chatStyles, '.pet-chat-composer__route-select', [
       /flex:\s*0\s+0\s+auto;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-send', [
+      /--pet-ui-icon-button-size:\s*32px;/,
     ]);
     expectRuleContainsFrom(styles, /}\s*\.pet-chat-send/, [
       /--pet-ui-icon-button-bg:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,

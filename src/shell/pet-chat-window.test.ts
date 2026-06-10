@@ -116,10 +116,10 @@ describe('pet-chat-window', () => {
     expect(getPetChatWindowOptions()).toMatchObject({
       url: 'http://localhost:3000/?view=chat&chatLayout=rail-stage&handoffId=handoff-1',
       title: 'z-pet Chat',
-      width: 979,
-      height: 653,
-      minWidth: 800,
-      minHeight: 560,
+      width: 835,
+      height: 539,
+      minWidth: 760,
+      minHeight: 500,
       center: true,
       resizable: true,
       decorations: true,
@@ -139,7 +139,7 @@ describe('pet-chat-window', () => {
     expect(invokeMock).toHaveBeenCalledWith("refresh_system_presence_menu");
   });
 
-  it('keeps the chat window slightly below the console size floor on smaller screens', async () => {
+  it('keeps the chat window usable as a compact floating chat surface on smaller screens', async () => {
     getByLabelMock.mockResolvedValue(null);
 
     Object.defineProperty(window.screen, 'availWidth', {
@@ -157,14 +157,14 @@ describe('pet-chat-window', () => {
     });
 
     expect(getPetChatWindowOptions()).toMatchObject({
-      width: 800,
-      height: 560,
-      minWidth: 800,
-      minHeight: 560,
+      width: 760,
+      height: 500,
+      minWidth: 760,
+      minHeight: 500,
     });
   });
 
-  it('keeps the initial chat window wide on high-resolution displays', async () => {
+  it('keeps the initial chat window below a full workspace size on high-resolution displays', async () => {
     getByLabelMock.mockResolvedValue(null);
 
     Object.defineProperty(window.screen, 'availWidth', {
@@ -182,10 +182,10 @@ describe('pet-chat-window', () => {
     });
 
     expect(getPetChatWindowOptions()).toMatchObject({
-      width: 1100,
-      height: 733,
-      minWidth: 800,
-      minHeight: 560,
+      width: 980,
+      height: 632,
+      minWidth: 760,
+      minHeight: 500,
     });
   });
 

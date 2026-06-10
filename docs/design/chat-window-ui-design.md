@@ -46,6 +46,8 @@
 - `src/bootstrap/chat-view.ts`：`?view=chat` 的默认挂载入口。
 - `src/shell/pet-chat-window.ts`：独立 Tauri 聊天窗口尺寸、最小尺寸和 `view=chat` 路由。
 
+独立聊天窗口的默认尺寸应跟随紧凑聊天浮窗心智，而不是控制台或全屏工作区心智。默认打开约 `840 × 540`，最小约 `760 × 500`，高分屏上限约 `980 × 820`；用户仍可按需拉大，但初始窗口不应显得空旷。
+
 ## Conversation Workspace 候选
 
 后续聊天窗口现代化可以在不改变 companion chat 定位的前提下，引入轻量 conversation workspace 结构。它不是当前真实 UI 的完成事实；真实实现前应先进入 playground showcase 或独立 roadmap。
@@ -164,6 +166,15 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 - 卡片、气泡、菜单和弹窗应保持紧凑，避免把聊天窗口变成大卡片堆叠页面。
 - `.pet-context-menu` 视觉 primitive 服务会话行菜单、composer route menu、主桌宠右键菜单、聊天态桌宠本体右键菜单和其它明确菜单表面；companion stage 不恢复局部三点菜单或舞台工具栏。
 - 交互按钮优先保持低噪音：默认透明或浅灰，hover / focus 时才出现更明确的边框、蓝色 ring 或浅蓝混合底。
+
+聊天窗口的默认密度应接近成熟桌面聊天客户端，而不是营销页或控制台大表单：
+
+- 主消息文字默认约 `14px / 1.45`；消息气泡 padding 控制在约 `8px 11px`，气泡间距约 `9px`。
+- 会话 rail 使用 `12px-13px` 标题和列表文字；顶部动作行高约 `34px`，聊天记录行高约 `32px`，列表行之间只保留轻量间隙。
+- 顶部桌宠身份区是状态栏，不是页面 hero；头像约 `32px`，桌宠名约 `18px`，连接摘要约 `12px`。
+- 空会话开场文案可以保留陪伴感，但不使用 hero 级字号；默认约 `24px`。
+- Composer 是底部输入栏，不是大卡片；textarea 默认应呈现接近两行的高度，发送、附件和 route chip 控件约 `32px`。
+- 会话列表滚动条不应深色常驻；默认应隐藏或接近透明，只在 hover / focus / 滚动交互时以低对比浅灰出现。
 
 当前 CSS 变量集中定义在 `.pet-chat-shell`，样式测试位于 `src/styles.test.ts`，其中已经约束聊天窗口保持安静的 Apple-like companion surface。
 
