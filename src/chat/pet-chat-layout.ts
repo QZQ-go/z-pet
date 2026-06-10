@@ -182,6 +182,14 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
   `.trim();
 }
 
+function renderSidebarResizeHandle(): string {
+  return `
+    <div class="pet-chat-sidebar-resizer" data-chat-sidebar-resizer role="separator" aria-orientation="vertical" aria-label="调整聊天记录栏宽度" tabindex="0" data-tauri-drag-region="false">
+      <span class="pet-chat-sidebar-resizer__line" aria-hidden="true"></span>
+    </div>
+  `.trim();
+}
+
 function renderClassicPetChatLayout(model: PetChatLayoutModel): string {
   const variant = model.variant ?? "classic";
 
@@ -213,6 +221,7 @@ function renderClassicPetChatLayout(model: PetChatLayoutModel): string {
         ${renderHistoryControls(model, { includeRailStageToggle: false })}
         ${renderHistorySection(model)}
       </aside>
+      ${renderSidebarResizeHandle()}
       ${renderChatWorkspace(model)}
       ${model.companionStageShellHtml}
       ${model.sessionContextMenuHtml}
@@ -251,6 +260,7 @@ function renderRailStagePetChatLayout(model: PetChatLayoutModel): string {
         </div>
         ${renderHistorySection(model, { isHidden: !isHistoryVisible })}
       </aside>
+      ${renderSidebarResizeHandle()}
       ${renderChatWorkspace(model)}
       ${model.sessionContextMenuHtml}
       ${model.companionContextMenuHtml}

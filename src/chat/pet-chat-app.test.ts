@@ -555,6 +555,55 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute("data-chat-sidebar-collapsed")).toBe("true");
 	});
 
+	it("lets users resize the conversation history sidebar within bounded widths", () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+
+		mountPetChatApp(root);
+
+		const shell = root.querySelector<HTMLElement>("[data-chat-sidebar-collapsed]");
+		const historyPanel = root.querySelector<HTMLElement>("[data-chat-history-panel]");
+		const resizer = root.querySelector<HTMLElement>("[data-chat-sidebar-resizer]");
+		if (!shell || !historyPanel || !resizer) {
+			throw new Error("Expected chat sidebar resize controls to mount");
+		}
+
+		shell.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 820, bottom: 600, width: 820, height: 600, toJSON: () => ({}) });
+		historyPanel.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 260, bottom: 600, width: 260, height: 600, toJSON: () => ({}) });
+
+		resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: 260 }));
+		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, cancelable: true, clientX: 80 }));
+
+		expect(shell.style.getPropertyValue("--pet-chat-sidebar-user-width")).toBe("216px");
+		expect(resizer.getAttribute("aria-valuenow")).toBe("216");
+
+		resizer.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, clientX: 216 }));
+		document.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, cancelable: true, clientX: 760 }));
+
+		expect(shell.style.getPropertyValue("--pet-chat-sidebar-user-width")).toBe("300px");
+		expect(resizer.getAttribute("aria-valuenow")).toBe("300");
+
+		resizer.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "ArrowLeft" }));
+
+		expect(shell.style.getPropertyValue("--pet-chat-sidebar-user-width")).toBe("284px");
+	});
+
+	it("disables the sidebar resize handle while the conversation history is collapsed", () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root);
+
+		const toggle = root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]");
+		const resizer = root.querySelector<HTMLElement>("[data-chat-sidebar-resizer]");
+		expect(resizer?.getAttribute("aria-disabled")).toBe("false");
+		expect(resizer?.getAttribute("tabindex")).toBe("0");
+
+		toggle?.click();
+
+		expect(resizer?.getAttribute("aria-disabled")).toBe("true");
+		expect(resizer?.getAttribute("tabindex")).toBe("-1");
+	});
+
 	it("removes pointer focus after collapsing the conversation sidebar", () => {
 		const root = document.createElement("div");
 		document.body.append(root);

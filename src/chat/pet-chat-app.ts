@@ -154,6 +154,10 @@ export interface MountPetChatAppOptions {
 
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
+const CHAT_SIDEBAR_RESIZE_MIN_WIDTH = 216;
+const CHAT_SIDEBAR_RESIZE_MAX_WIDTH = 420;
+const CHAT_SIDEBAR_RESIZE_WORKSPACE_MIN_WIDTH = 520;
+const CHAT_SIDEBAR_RESIZE_KEYBOARD_STEP = 16;
 
 function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): ResolvedPetChatCompanionIdentity {
   const defaultPersona = createDefaultPetAiPersona();
@@ -173,6 +177,16 @@ function isComposingInputEvent(event: Event): boolean {
 
 function getAttachmentErrorMessage(errors: readonly { message: string }[]): string | undefined {
   return errors[0]?.message;
+}
+
+function clampChatSidebarWidth(width: number, containerWidth: number): number {
+	const workspaceLimitedMax = Math.max(
+		CHAT_SIDEBAR_RESIZE_MIN_WIDTH,
+		containerWidth - CHAT_SIDEBAR_RESIZE_WORKSPACE_MIN_WIDTH,
+	);
+	const maxWidth = Math.min(CHAT_SIDEBAR_RESIZE_MAX_WIDTH, workspaceLimitedMax);
+
+	return Math.min(Math.max(Math.round(width), CHAT_SIDEBAR_RESIZE_MIN_WIDTH), maxWidth);
 }
 
 function renderCompanionStageStatus(connectionSummary: string): string {
@@ -365,6 +379,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let isSavingAttachments = false;
 	let editingMessageId: string | undefined;
 	let isSidebarCollapsed = false;
+	let sidebarWidth: number | undefined;
 	let isCompanionPresenceFolded = false;
 	let openCompanionMenuPosition: PetChatContextMenuPosition | undefined;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
@@ -891,6 +906,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindDialogs();
 		bindMessageActions();
 		bindComposer();
+		syncSidebarResizeState();
+		bindSidebarResize();
 		bindCompanionPresenceInteractions();
 		bindTransientMenuDismiss();
 		companionStageLifecycle.ensurePresenceCommandListener(companionStageSnapshot);
@@ -915,6 +932,52 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			historyPanel?.setAttribute('inert', '');
 		} else {
 			historyPanel?.removeAttribute('inert');
+		}
+		syncSidebarResizeState();
+	}
+
+	function getSidebarResizeShell(): HTMLElement | null {
+		return root.querySelector<HTMLElement>('[data-chat-sidebar-collapsed]');
+	}
+
+	function getSidebarResizeHandle(): HTMLElement | null {
+		return root.querySelector<HTMLElement>('[data-chat-sidebar-resizer]');
+	}
+
+	function getSidebarResizeContainerWidth(shell: HTMLElement): number {
+		return shell.getBoundingClientRect().width || root.getBoundingClientRect().width || window.innerWidth;
+	}
+
+	function setSidebarWidth(nextWidth: number, containerWidth: number): number {
+		const clampedWidth = clampChatSidebarWidth(nextWidth, containerWidth);
+		sidebarWidth = clampedWidth;
+		syncSidebarResizeState();
+		return clampedWidth;
+	}
+
+	function syncSidebarResizeState(): void {
+		const shell = getSidebarResizeShell();
+		const handle = getSidebarResizeHandle();
+		if (!shell) {
+			return;
+		}
+
+		if (sidebarWidth !== undefined) {
+			shell.style.setProperty('--pet-chat-sidebar-user-width', `${sidebarWidth}px`);
+			handle?.setAttribute('aria-valuenow', sidebarWidth.toString());
+		} else {
+			shell.style.removeProperty('--pet-chat-sidebar-user-width');
+			handle?.removeAttribute('aria-valuenow');
+		}
+
+		const isDisabled = isSidebarCollapsed;
+		handle?.setAttribute('aria-disabled', isDisabled ? 'true' : 'false');
+		if (isDisabled) {
+			handle?.setAttribute('tabindex', '-1');
+		} else {
+			handle?.setAttribute('tabindex', '0');
+			handle?.setAttribute('aria-valuemin', CHAT_SIDEBAR_RESIZE_MIN_WIDTH.toString());
+			handle?.setAttribute('aria-valuemax', CHAT_SIDEBAR_RESIZE_MAX_WIDTH.toString());
 		}
 	}
 
@@ -1141,6 +1204,84 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				event.preventDefault();
 				render();
 			}
+		});
+	}
+
+	function bindSidebarResize(): void {
+		const handle = getSidebarResizeHandle();
+		const shell = getSidebarResizeShell();
+		const historyPanel = root.querySelector<HTMLElement>('[data-chat-history-panel]');
+		if (!handle || !shell || !historyPanel) {
+			return;
+		}
+
+		const beginResize = (event: PointerEvent): void => {
+			if (isSidebarCollapsed || event.button !== 0) {
+				return;
+			}
+
+			event.preventDefault();
+			closeTransientMenus();
+			const containerWidth = getSidebarResizeContainerWidth(shell);
+			const startClientX = event.clientX;
+			const startWidth = sidebarWidth ?? historyPanel.getBoundingClientRect().width;
+			shell.setAttribute('data-chat-sidebar-resizing', 'true');
+
+			try {
+				handle.setPointerCapture(event.pointerId);
+			} catch {
+				// Pointer capture is unavailable in jsdom and some older embedded webviews.
+			}
+
+			const updateWidth = (clientX: number): void => {
+				setSidebarWidth(startWidth + clientX - startClientX, containerWidth);
+			};
+			const finishResize = (): void => {
+				shell.removeAttribute('data-chat-sidebar-resizing');
+				try {
+					handle.releasePointerCapture(event.pointerId);
+				} catch {
+					// Matching the setPointerCapture fallback above.
+				}
+				root.ownerDocument.removeEventListener('pointermove', onPointerMove);
+				root.ownerDocument.removeEventListener('pointerup', onPointerUp);
+				root.ownerDocument.removeEventListener('pointercancel', onPointerUp);
+			};
+			const onPointerMove = (moveEvent: PointerEvent): void => {
+				moveEvent.preventDefault();
+				updateWidth(moveEvent.clientX);
+			};
+			const onPointerUp = (upEvent: PointerEvent): void => {
+				upEvent.preventDefault();
+				updateWidth(upEvent.clientX);
+				finishResize();
+			};
+
+			root.ownerDocument.addEventListener('pointermove', onPointerMove);
+			root.ownerDocument.addEventListener('pointerup', onPointerUp);
+			root.ownerDocument.addEventListener('pointercancel', onPointerUp);
+		};
+
+		handle.addEventListener('pointerdown', beginResize);
+		handle.addEventListener('keydown', (event) => {
+			if (isSidebarCollapsed || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+				return;
+			}
+
+			event.preventDefault();
+			const containerWidth = getSidebarResizeContainerWidth(shell);
+			const currentWidth = sidebarWidth ?? historyPanel.getBoundingClientRect().width;
+			if (event.key === 'Home') {
+				setSidebarWidth(CHAT_SIDEBAR_RESIZE_MIN_WIDTH, containerWidth);
+				return;
+			}
+			if (event.key === 'End') {
+				setSidebarWidth(CHAT_SIDEBAR_RESIZE_MAX_WIDTH, containerWidth);
+				return;
+			}
+
+			const direction = event.key === 'ArrowRight' ? 1 : -1;
+			setSidebarWidth(currentWidth + direction * CHAT_SIDEBAR_RESIZE_KEYBOARD_STEP, containerWidth);
 		});
 	}
 

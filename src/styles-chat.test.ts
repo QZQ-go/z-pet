@@ -26,7 +26,8 @@ describe('chat styles contract', () => {
       /--pet-chat-rail-stage-width:\s*clamp\(328px,\s*32vw,\s*352px\);/,
       /--pet-chat-rail-stage-nudge-x:\s*0px;/,
       /--pet-chat-rail-stage-nudge-y:\s*clamp\(12px,\s*2vh,\s*22px\);/,
-      /--pet-chat-sidebar-width:\s*var\(--pet-chat-sidebar-open-width\);/,
+      /--pet-chat-sidebar-width:\s*var\(--pet-chat-sidebar-user-width,\s*var\(--pet-chat-sidebar-open-width\)\);/,
+      /--pet-chat-sidebar-resizer-width:\s*10px;/,
       /--pet-chat-companion-stage-width:\s*clamp\(260px,\s*24vw,\s*340px\);/,
       /--pet-chat-sidebar-motion:\s*var\(--pet-ui-motion-sidebar\);/,
       /--pet-chat-titlebar-safe-top:\s*var\(--pet-ui-shell-titlebar-safe-top\);/,
@@ -37,7 +38,7 @@ describe('chat styles contract', () => {
       /--pet-chat-titlebar-control-center-y:\s*16px;/,
       /width:\s*100%;/,
       /height:\s*100%;/,
-      /grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)\s+var\(--pet-chat-companion-stage-width\);/,
+      /grid-template-columns:\s*auto\s+var\(--pet-chat-sidebar-resizer-width\)\s+minmax\(0,\s*1fr\)\s+var\(--pet-chat-companion-stage-width\);/,
       /min-height:\s*100%;/,
       /padding:\s*0;/,
       /gap:\s*0;/,
@@ -48,6 +49,7 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContains('.pet-chat-shell[data-chat-sidebar-collapsed="true"]', [
       /--pet-chat-sidebar-width:\s*var\(--pet-ui-shell-chat-sidebar-collapsed-width\);/,
+      /--pet-chat-sidebar-resizer-width:\s*0px;/,
     ]);
     expectRuleContains('.pet-chat-shell[data-chat-companion-presence-folded="true"]', [
       /--pet-chat-companion-stage-width:\s*0px;/,
@@ -85,6 +87,22 @@ describe('chat styles contract', () => {
       /border-right-color:\s*transparent;/,
       /background:\s*transparent;/,
       /pointer-events:\s*none;/,
+    ]);
+    expectRuleContains('.pet-chat-sidebar-resizer', [
+      /position:\s*relative;/,
+      /z-index:\s*5;/,
+      /display:\s*grid;/,
+      /width:\s*var\(--pet-chat-sidebar-resizer-width\);/,
+      /height:\s*100%;/,
+      /cursor:\s*col-resize;/,
+      /touch-action:\s*none;/,
+      /pointer-events:\s*auto;/,
+    ]);
+    expectRuleContains('.pet-chat-sidebar-resizer__line', [
+      /width:\s*1px;/,
+      /min-height:\s*100%;/,
+      /border-radius:\s*999px;/,
+      /background:\s*transparent;/,
     ]);
     expectRuleContains('.pet-chat-titlebar-toolbar', [
       /position:\s*absolute;/,
@@ -503,10 +521,10 @@ describe('chat styles contract', () => {
 
   it('supports the rail-stage chat layout variant without a right companion column', () => {
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"]', [
-      /grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\);/,
+      /grid-template-columns:\s*auto\s+var\(--pet-chat-sidebar-resizer-width\)\s+minmax\(0,\s*1fr\);/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-companion-presence-folded="false"]:not([data-chat-sidebar-collapsed="true"])', [
-      /--pet-chat-sidebar-width:\s*var\(--pet-chat-rail-stage-width\);/,
+      /--pet-chat-sidebar-width:\s*var\(--pet-chat-sidebar-user-width,\s*var\(--pet-chat-rail-stage-width\)\);/,
     ]);
     expectRuleContainsFrom(chatStyles, '.pet-chat-history__stage-panel', [
       /display:\s*grid;/,
@@ -571,6 +589,7 @@ describe('chat styles contract', () => {
       /align-items:\s*center;/,
     ]);
     expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\[data-chat-layout-variant="rail-stage"\]\s*{[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\);/);
+    expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\[data-chat-layout-variant="rail-stage"\]\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
     expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\[data-chat-layout-variant="rail-stage"\]\s+\[data-chat-companion-stage\]\s+\.pet-subject-frame\s*{[\s\S]*?transform:\s*none;/);
   });
 });
