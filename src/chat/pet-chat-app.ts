@@ -988,7 +988,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const historySection = root.querySelector<HTMLElement>('[data-chat-history-section]');
 		const header = root.querySelector<HTMLElement>('[data-chat-header]');
 		const toggles = root.querySelectorAll<HTMLButtonElement>('[data-chat-companion-presence-toggle]');
-		const railStageTabsContainer = root.querySelector<HTMLElement>('[data-chat-rail-tabs]');
 		const railStageTabs = root.querySelectorAll<HTMLButtonElement>('[data-chat-rail-stage-tab]');
 		const isRailStageLayout = layoutVariant === 'rail-stage';
 		const isHeaderIdentityVisible = isRailStageLayout || !options.companionStageSnapshot || isCompanionPresenceFolded;
@@ -1001,10 +1000,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		if (isRailStageLayout) {
 			shell?.setAttribute('data-chat-rail-stage-view', activeRailStageView);
 		}
-		railStageTabsContainer?.style.setProperty(
-			'--pet-chat-rail-active-index',
-			activeRailStageView === 'stage' ? '0' : '1',
-		);
 		header?.setAttribute('data-chat-header-identity-visible', isHeaderIdentityVisible ? 'true' : 'false');
 		stage?.setAttribute('data-chat-companion-stage-folded', isCompanionPresenceFolded ? 'true' : 'false');
 		stage?.setAttribute('aria-hidden', isCompanionPresenceFolded ? 'true' : 'false');
@@ -1029,8 +1024,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		railStageTabs.forEach((tab) => {
 			const tabView = tab.dataset.chatRailStageTab;
 			const isSelected = tabView === activeRailStageView;
-			tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-			tab.setAttribute('tabindex', isSelected ? '0' : '-1');
+			tab.dataset.chatRailButtonActive = isSelected ? 'true' : 'false';
+			tab.setAttribute('tabindex', isSelected ? '-1' : '0');
 			if (tabView === 'stage') {
 				tab.setAttribute('aria-label', '显示桌宠陪伴');
 			} else if (tabView === 'history') {

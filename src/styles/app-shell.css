@@ -297,7 +297,10 @@
   justify-items: stretch;
   padding: 8px 14px 16px;
   border-left: 0;
-  border-top: 1px solid var(--pet-console-border);
+  border-top: 1px solid rgba(29, 29, 31, 0.06);
+  background:
+    linear-gradient(180deg, rgba(29, 29, 31, 0.035), transparent 22px),
+    color-mix(in srgb, var(--pet-console-surface-soft) 76%, var(--pet-console-bg));
 }
 
 .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__floor {
