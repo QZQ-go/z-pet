@@ -214,6 +214,11 @@ DOM overflow：
 - `npx vitest run src/styles-chat.test.ts src/styles.test.ts`
 - `npm run build`
 
+后续复查：
+
+- 截图复核发现系统级常驻入口打开聊天时仍走 `src-tauri/src/platform/windowing.rs` 的 Rust native helper，而该链路保留旧尺寸 `840 x 540`、最大 `980 x 820`；前端 `src/shell/pet-chat-window.ts` 与长期设计文档已经更新到 `1040 x 640`，但 native recovery surface 没有同步。
+- 已将 `ToolWindowKind::Chat` 的默认 / 最大尺寸同步为 `1040 x 640`、`1080 x 780`，并更新 Rust 单元测试与 Host Shell 文档，避免后续只改前端 helper 时再次遗漏系统入口链路。
+
 视觉 smoke：
 
 ```text

@@ -17,12 +17,12 @@ const PET_CHAT_COMPANION_STAGE_CLOSING_EVENT: &str = "z-pet://chat/companion-sta
 const PET_CHAT_HANDOFF_ID_QUERY_KEY: &str = "handoffId";
 const PET_PRESENCE_COMMAND_EVENT: &str = "z-pet://presence/command";
 
-const PET_CHAT_WINDOW_DEFAULT_WIDTH: u32 = 840;
-const PET_CHAT_WINDOW_DEFAULT_HEIGHT: u32 = 540;
+const PET_CHAT_WINDOW_DEFAULT_WIDTH: u32 = 1040;
+const PET_CHAT_WINDOW_DEFAULT_HEIGHT: u32 = 640;
 const PET_CHAT_WINDOW_MIN_WIDTH: u32 = 760;
 const PET_CHAT_WINDOW_MIN_HEIGHT: u32 = 500;
-const PET_CHAT_WINDOW_MAX_WIDTH: u32 = 980;
-const PET_CHAT_WINDOW_MAX_HEIGHT: u32 = 820;
+const PET_CHAT_WINDOW_MAX_WIDTH: u32 = 1080;
+const PET_CHAT_WINDOW_MAX_HEIGHT: u32 = 780;
 
 const PET_CONSOLE_WINDOW_DEFAULT_WIDTH: u32 = 1120;
 const PET_CONSOLE_WINDOW_DEFAULT_HEIGHT: u32 = 760;
@@ -798,12 +798,12 @@ mod tests {
             .is_some_and(|handoff_id| handoff_id.starts_with("tray-chat-handoff-")));
         assert_eq!(config.section, None);
         assert_eq!(config.title, "z-pet Chat");
-        assert_eq!(config.default_width, 840);
-        assert_eq!(config.default_height, 540);
+        assert_eq!(config.default_width, 1040);
+        assert_eq!(config.default_height, 640);
         assert_eq!(config.min_width, 760);
         assert_eq!(config.min_height, 500);
-        assert_eq!(config.max_width, 980);
-        assert_eq!(config.max_height, 820);
+        assert_eq!(config.max_width, 1080);
+        assert_eq!(config.max_height, 780);
         assert!(config.center);
         assert!(config.resizable);
         assert!(config.decorations);

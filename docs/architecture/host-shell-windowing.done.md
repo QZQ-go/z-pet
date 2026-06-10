@@ -94,7 +94,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 主窗口 resize / scale factor change 回调只表达宿主窗口观察到的运行时事实。它们可以触发当前 effective scale 重新应用、resize 草稿预览更新、视觉几何刷新或窗口尺寸纠偏，但不能把观察到的窗口尺寸或屏幕约束值直接持久化为 `PetPreferences.petScale`。桌宠大小配置的保存资格属于 App State / Preferences 的 configured scale 写入入口，只有用户明确保存 resize 或控制台明确保存大小设置时才写入。
 
-`src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
+`src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。聊天窗口存在前端 helper 与 Rust 系统级入口两条创建链路；`src/shell/pet-chat-window.ts` 与 `src-tauri/src/platform/windowing.rs` 中 `ToolWindowKind::Chat` 的 label、入口 URL、默认尺寸、最小 / 最大尺寸、overlay titlebar 与交通灯位置必须保持等价。
 
 `src/shell/pet-lab-window.ts` 是实验室入口的兼容 helper。当前没有用户可见入口调用它；如果历史代码仍调用该 helper，也只会打开默认控制台。历史 `section=lab` 不再是控制台有效产品 section，会回落到默认控制台 section。独立 `?view=lab` 可继续作为浏览器 / 开发 fallback 使用，但默认产品入口不应再新增或恢复独立 Lab 窗口 label，也不应重新把 Lab 接入右键菜单、聊天态菜单或控制台侧边栏。
 
@@ -145,7 +145,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 
 Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`close-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 与 `close-chat` 也互斥显示：`pet-chat` 窗口存在时显示 `关闭聊天`，否则显示 `打开聊天`。
 
-当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs` 与 `src-tauri/src/platform/windowing.rs`：前者负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；后者负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。`src-tauri/src/commands/presence.rs` 只把可见性 reason、presence snapshot 和恢复动作暴露给前端 handoff / 诊断，不承接业务配置。
+当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs` 与 `src-tauri/src/platform/windowing.rs`：前者负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；后者负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。聊天窗口默认尺寸同样在这里落地，当前应与前端 helper 保持 `1040 × 640` 默认、`760 × 500` 最小、`1080 × 780` 最大。`src-tauri/src/commands/presence.rs` 只把可见性 reason、presence snapshot 和恢复动作暴露给前端 handoff / 诊断，不承接业务配置。
 
 同一文件还承接本机素材读写、套组包读写和 AI credential / connection test 等命令。它们属于 Rust 原生命令层，但其领域归属分别由 assets、state/profile 和 AI Gateway 文档约束；不要因为它们同在 `lib.rs` 就把业务职责并入 Host Shell。
 
