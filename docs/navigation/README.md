@@ -20,6 +20,7 @@
 
 ## 当前报告
 
+- [Cherry Studio Chat Window Sizing Reference](./2026-06-10-cherry-studio-chat-window-sizing-reference.md)
 - [Agentic UI Development Community Methods](./2026-06-09-agentic-ui-development-community-methods.md)
 - [Lab UI Hardening Visual Reference](./2026-06-07-lab-ui-hardening-visual-reference.md)
 - [Modern AI Conversation and Settings UI Reference](./2026-06-07-modern-ai-conversation-and-settings-ui-reference.md)
