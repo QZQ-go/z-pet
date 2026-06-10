@@ -1,6 +1,7 @@
 import type { PetAppearanceConfig } from "./asset-store/pet-appearance";
 import type { ComputedPetAssetGeometryEvent } from "./asset-store/pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
+import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
 import { createPetAppInitialMountState } from "./pet-app/initial-mount-state";
@@ -13,6 +14,7 @@ import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-syn
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import {
+	resolvePetLayoutContract,
 	resolvePetResizeEditorSliderWindowLayout,
 	resolvePetWindowLayout,
 } from "./pet-app/layout";
@@ -34,6 +36,11 @@ import {
 	openPetResizeEditorWindow,
 	resolveResizeEditorOverlayMetrics,
 } from "./shell/pet-resize-editor-window";
+import {
+	arePhysicalPointsEqual,
+	DEFAULT_RESIZE_EDITOR_VISIBLE_VIEWPORT_INSET_LOGICAL_PX,
+	resolveResizeEditorSafeMainWindowPosition,
+} from "./shell/pet-resize-editor-geometry";
 import { listen } from "@tauri-apps/api/event";
 import {
 	PET_RESIZE_EDITOR_APPLY_EVENT,
@@ -276,27 +283,107 @@ export function mountPetApp(
 			width: Math.round(outerSizeLogicalPx.width * scaleFactor),
 			height: Math.round(outerSizeLogicalPx.height * scaleFactor),
 		};
-		const mainWindow = {
-			outerPositionPhysicalPx,
-			outerSizePhysicalPx,
-			outerSizeLogicalPx,
-			scaleFactor,
-		};
 		const handoffId = createResizeEditorHandoffId();
 		const idleAsset = activeImageManager.resolveSnapshot("idle");
 		const workingAsset = activeImageManager.resolveSnapshot("working");
 		const editorSizeLogicalPx = resolvePetResizeEditorSliderWindowLayout(
 			Math.max(currentEffectivePetScale, maxPetScale),
 		);
-		const overlay = await resolveResizeEditorOverlayMetrics(
-			mainWindow,
-			"work-area",
-			editorSizeLogicalPx,
+		const resizeEditorMaxScale = Math.max(currentEffectivePetScale, maxPetScale);
+		const resizeEditorMaxLayout = resolvePetLayoutContract(
+			resizeEditorMaxScale,
+			false,
 		);
+		const subjectBottomCenterAnchor = resolveSubjectFrameAnchorPoint(
+			currentEffectivePetScale,
+			false,
+			"bottom-center",
+		);
+		let overlay = null as Awaited<ReturnType<typeof resolveResizeEditorOverlayMetrics>>;
+		let visibleOuterPositionPhysicalPx = outerPositionPhysicalPx;
+
+		for (let iteration = 0; iteration < 4; iteration += 1) {
+			const candidateMainWindow = {
+				outerPositionPhysicalPx: visibleOuterPositionPhysicalPx,
+				outerSizePhysicalPx,
+				outerSizeLogicalPx,
+				scaleFactor,
+			};
+			overlay = await resolveResizeEditorOverlayMetrics(
+				candidateMainWindow,
+				"work-area",
+				editorSizeLogicalPx,
+			);
+
+			if (!overlay) {
+				return;
+			}
+
+			const nextSafeOuterPositionPhysicalPx =
+				resolveResizeEditorSafeMainWindowPosition({
+					mainWindowPositionPhysicalPx: visibleOuterPositionPhysicalPx,
+					overlay,
+					subjectAnchorLogicalPx: subjectBottomCenterAnchor,
+					subjectSizeLogicalPx: resizeEditorMaxLayout.subjectFrameSize,
+				});
+
+			if (
+				arePhysicalPointsEqual(
+					nextSafeOuterPositionPhysicalPx,
+					visibleOuterPositionPhysicalPx,
+				)
+			) {
+				break;
+			}
+
+			visibleOuterPositionPhysicalPx = nextSafeOuterPositionPhysicalPx;
+		}
 
 		if (!overlay) {
 			return;
 		}
+
+		const shouldRestoreOriginalPosition =
+			!arePhysicalPointsEqual(
+				visibleOuterPositionPhysicalPx,
+				outerPositionPhysicalPx,
+			);
+		const visibleMainWindow = {
+			outerPositionPhysicalPx: visibleOuterPositionPhysicalPx,
+			outerSizePhysicalPx,
+			outerSizeLogicalPx,
+			scaleFactor,
+		};
+		if (shouldRestoreOriginalPosition) {
+			await windowController.setWindowOuterPosition?.(visibleOuterPositionPhysicalPx);
+			preferencesService.setPetWindowPosition(visibleOuterPositionPhysicalPx);
+		}
+		recordRendererDiagnostic({
+			surface: "main",
+			category: "resize-editor-handoff-geometry",
+			severity: "info",
+			message: "resolved Windows resize editor handoff geometry",
+			payload: {
+				petScale: currentEffectivePetScale,
+				maxPetScale,
+				originalWindowX: outerPositionPhysicalPx.x,
+				originalWindowY: outerPositionPhysicalPx.y,
+				visibleWindowX: visibleOuterPositionPhysicalPx.x,
+				visibleWindowY: visibleOuterPositionPhysicalPx.y,
+				windowWidth: outerSizeLogicalPx.width,
+				windowHeight: outerSizeLogicalPx.height,
+				overlayX: overlay.originPhysicalPx.x,
+				overlayY: overlay.originPhysicalPx.y,
+				overlayWidth: overlay.sizeLogicalPx.width,
+				overlayHeight: overlay.sizeLogicalPx.height,
+				overlayScaleFactor: overlay.scaleFactor,
+				visibleViewportInsetX:
+					DEFAULT_RESIZE_EDITOR_VISIBLE_VIEWPORT_INSET_LOGICAL_PX.x,
+				visibleViewportInsetY:
+					DEFAULT_RESIZE_EDITOR_VISIBLE_VIEWPORT_INSET_LOGICAL_PX.y,
+				didMove: shouldRestoreOriginalPosition,
+			},
+		});
 
 		const initPayload: PetResizeEditorInitPayload = {
 			handoffId,
@@ -308,10 +395,7 @@ export function mountPetApp(
 				backAssetSrc: workingAsset.src,
 			},
 			mainWindow: {
-				outerPositionPhysicalPx,
-				outerSizePhysicalPx,
-				outerSizeLogicalPx,
-				scaleFactor,
+				...visibleMainWindow,
 			},
 			overlay,
 		};
@@ -323,6 +407,14 @@ export function mountPetApp(
 
 			restored = true;
 			await windowController.showWindowTransient?.();
+		};
+		const restoreOriginalPosition = async (): Promise<void> => {
+			if (!shouldRestoreOriginalPosition) {
+				return;
+			}
+
+			await windowController.setWindowOuterPosition?.(outerPositionPhysicalPx);
+			preferencesService.setPetWindowPosition(outerPositionPhysicalPx);
 		};
 		const unlisteners: Array<() => void> = [];
 		const cleanup = (): void => {
@@ -363,7 +455,7 @@ export function mountPetApp(
 			}
 
 			cleanup();
-			void restoreMainWindow();
+			void restoreOriginalPosition().finally(restoreMainWindow);
 		};
 		unlisteners.push(
 			await listen<PetResizeEditorCancelPayload>(
@@ -386,7 +478,7 @@ export function mountPetApp(
 			void emitPetResizeEditorInitPayload(initPayload);
 		});
 		const openedOverlay = await openPetResizeEditorWindow({
-			mainWindow,
+			mainWindow: visibleMainWindow,
 			initPayload,
 			editorSizeLogicalPx,
 		});
@@ -394,6 +486,7 @@ export function mountPetApp(
 		if (!openedOverlay) {
 			cleanup();
 			readyListener.unlisten();
+			await restoreOriginalPosition();
 			return;
 		}
 
@@ -404,6 +497,8 @@ export function mountPetApp(
 
 		cleanup();
 		void closePetResizeEditorWindow();
+		await restoreOriginalPosition();
+		void restoreMainWindow();
 	}
 
 	let runtime: PetRuntime;

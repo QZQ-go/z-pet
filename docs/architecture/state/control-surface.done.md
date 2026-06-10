@@ -36,6 +36,7 @@
 - `src/shell/pet-gallery-preview-window.ts`：打开或复用图库预览窗口
 - `src/pet-app/resize-strategy.ts`：桌宠 resize 的平台策略事实来源，当前明确区分主窗口角点拉伸和 Windows 独立 resize editor
 - `src/shell/pet-resize-editor-window.ts`：Windows resize editor 的 Tauri 窗口壳层与 handoff helper
+- `src/shell/pet-resize-editor-geometry.ts`：Windows resize editor 打开前的安全位置计算，负责在进入独立编辑器前把贴近屏幕边缘的主桌宠临时推回可容纳预览与底部控件的 work area
 - `src/resize-editor/app.ts`：独立 resize editor 的 slider 预览、保存和取消交互
 - `src/pet-app.ts`：把控制面与运行时、窗口控制器接起来
 
@@ -52,7 +53,7 @@
 - macOS / 非 Windows 主窗口缩放编辑态允许主窗口扩成透明编辑画布，但控制面必须只把桌宠主体、角点、比例标签和保存 / 取消所在控制面板报告为可交互区域；控制面板命中使用窄列合并区域和少量容错，抵抗 DPI / DOMRect 细小偏移；透明留白应交还给运行时窗口点击穿透逻辑，避免挡住下层应用
 - 缩放控件按下后应短暂锁住可交互状态，直到 mouseup 后的 click 可以完成派发，再恢复按命中区域决定是否点击穿透
 - macOS / 非 Windows 主窗口缩放编辑态使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；编辑态窗口布局跟随当前草稿 scale，角点拖拽按对角锚点保持图片向拖拽方向生长；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
-- Windows Tauri 运行时的缩放入口不进入主窗口角点编辑态，而是打开独立 `pet-resize-editor` 窗口；该独立编辑器承接 slider 预览、底部中心对齐和最终 scale 提交，主窗口只负责发起 handoff 并在保存 / 取消后恢复
+- Windows Tauri 运行时的缩放入口不进入主窗口角点编辑态，而是打开独立 `pet-resize-editor` 窗口；打开前如果当前桌宠位置会让预览或底部控件贴近屏幕可用区域边缘，主窗口会先临时移动到安全位置；该独立编辑器承接 slider 预览、底部中心对齐和最终 scale 提交，主窗口负责发起 handoff，并在取消 / 打开失败时恢复原位置，在保存时按编辑器返回的最终底部中心落位
 - 分发隐藏桌宠、关闭窗口、打开控制台等动作
 - 未来分发切换套组、打开套组管理表面、导入或导出套组等动作
 

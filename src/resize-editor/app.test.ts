@@ -19,6 +19,7 @@ const {
   setIgnoreCursorEventsMock,
   invokeMock,
   listenersByEvent,
+  recordRendererDiagnosticMock,
 } = vi.hoisted(() => {
   const eventListeners = new Map<
     string,
@@ -48,6 +49,7 @@ const {
     setIgnoreCursorEventsMock: vi.fn(async () => undefined),
     invokeMock: vi.fn(async (_command: string): Promise<unknown> => null),
     listenersByEvent: eventListeners,
+    recordRendererDiagnosticMock: vi.fn(),
   };
 });
 
@@ -67,6 +69,10 @@ vi.mock("@tauri-apps/api/window", () => ({
     startDragging: startDraggingMock,
     setIgnoreCursorEvents: setIgnoreCursorEventsMock,
   }),
+}));
+
+vi.mock("../diagnostics/local-diagnostic-producer", () => ({
+  recordRendererDiagnostic: recordRendererDiagnosticMock,
 }));
 
 import { mountPetResizeEditorApp } from "./app";
@@ -638,6 +644,31 @@ describe("pet resize editor app", () => {
     expect(
       root.querySelector('[data-resize-debug-box="controls"]'),
     ).not.toBeNull();
+  });
+
+  it("records effective max geometry diagnostics when the slider editor renders", async () => {
+    const root = document.createElement("div");
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(
+      PET_RESIZE_EDITOR_INIT_EVENT,
+      createNarrowSliderInitPayload(),
+    );
+
+    expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+      surface: "main",
+      category: "resize-editor-effective-max-geometry",
+      severity: "info",
+      message: "resolved resize editor effective max scale",
+      payload: expect.objectContaining({
+        petScale: 1,
+        requestedMaxScale: 2,
+        effectiveMaxScale: expect.any(Number),
+        anchorX: expect.any(Number),
+        anchorY: expect.any(Number),
+        controlsHeight: expect.any(Number),
+      }),
+    });
   });
 
   it("maps slider 100% to the configured resize max scale", async () => {

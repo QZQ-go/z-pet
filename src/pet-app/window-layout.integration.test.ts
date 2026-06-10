@@ -17,6 +17,12 @@ import {
 	getLastItem,
 	getResizeHandle,
 } from "./test-helpers";
+import type {
+	PetResizeEditorApplyPayload,
+	PetResizeEditorCancelPayload,
+	PetResizeEditorReadyPayload,
+} from "../resize-editor/events";
+import type { OpenPetResizeEditorWindowOptions } from "../shell/pet-resize-editor-window";
 
 const {
 	listenMock,
@@ -25,6 +31,7 @@ const {
 	openPetResizeEditorWindowMock,
 	emitPetResizeEditorInitPayloadMock,
 	closePetResizeEditorWindowMock,
+	recordRendererDiagnosticMock,
 } = vi.hoisted(() => ({
 	listenMock: vi.fn(async () => vi.fn()),
 	emitMock: vi.fn(async () => undefined),
@@ -44,7 +51,25 @@ const {
 	})),
 	emitPetResizeEditorInitPayloadMock: vi.fn(async () => undefined),
 	closePetResizeEditorWindowMock: vi.fn(async () => undefined),
+	recordRendererDiagnosticMock: vi.fn(),
 }));
+
+const getFirstResizeEditorOpenOptions = ():
+	| OpenPetResizeEditorWindowOptions
+	| undefined =>
+	(openPetResizeEditorWindowMock.mock.calls as unknown as Array<
+		[OpenPetResizeEditorWindowOptions]
+	>)[0]?.[0];
+
+const setListenMockImplementation = (
+	implementation: (eventName: string, handler: unknown) => Promise<() => void>,
+): void => {
+	(
+		listenMock as unknown as {
+			mockImplementation(nextImplementation: typeof implementation): void;
+		}
+	).mockImplementation(implementation);
+};
 
 vi.mock("@tauri-apps/api/event", () => ({
 	listen: listenMock,
@@ -56,6 +81,10 @@ vi.mock("../shell/pet-resize-editor-window", () => ({
 	openPetResizeEditorWindow: openPetResizeEditorWindowMock,
 	emitPetResizeEditorInitPayload: emitPetResizeEditorInitPayloadMock,
 	closePetResizeEditorWindow: closePetResizeEditorWindowMock,
+}));
+
+vi.mock("../diagnostics/local-diagnostic-producer", () => ({
+	recordRendererDiagnostic: recordRendererDiagnosticMock,
 }));
 
 describe("pet-app window layout", () => {
@@ -71,6 +100,7 @@ describe("pet-app window layout", () => {
 		openPetResizeEditorWindowMock.mockClear();
 		emitPetResizeEditorInitPayloadMock.mockClear();
 		closePetResizeEditorWindowMock.mockClear();
+		recordRendererDiagnosticMock.mockClear();
 	});
 
 	afterEach(() => {
@@ -282,13 +312,14 @@ describe("pet-app window layout", () => {
 		});
 
 		enterResizeMode(root);
-		await flushMicrotasks(8);
+		await vi.waitFor(() => {
+			expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(1);
+		});
 
 		expect(root.querySelector<HTMLElement>(".pet-resize-overlay")?.hidden).toBe(
 			true,
 		);
-		expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(1);
-		expect(resolveResizeEditorOverlayMetricsMock).toHaveBeenCalledTimes(1);
+		expect(resolveResizeEditorOverlayMetricsMock).toHaveBeenCalled();
 		expect(resolveResizeEditorOverlayMetricsMock).toHaveBeenCalledWith(
 			expect.any(Object),
 			"work-area",
@@ -320,6 +351,255 @@ describe("pet-app window layout", () => {
 			x: 320,
 			y: 240,
 		});
+	});
+
+	it("temporarily moves the pet into the Windows resize editor safe area and restores it on cancel", async () => {
+		Object.defineProperty(window, "__TAURI_INTERNALS__", {
+			configurable: true,
+			value: {},
+		});
+		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
+		vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+		);
+		resolveResizeEditorOverlayMetricsMock.mockResolvedValue({
+			originPhysicalPx: { x: 0, y: 0 },
+			sizePhysicalPx: { width: 800, height: 700 },
+			sizeLogicalPx: { width: 800, height: 700 },
+			scaleFactor: 1,
+			boundsKind: "work-area",
+		});
+		let cancelListener:
+			| ((event: { payload: PetResizeEditorCancelPayload }) => void)
+			| undefined;
+		setListenMockImplementation(
+			async (
+				eventName: string,
+				handler: unknown,
+			) => {
+				if (eventName === "pet-resize-editor:cancel") {
+					cancelListener = handler as (
+						event: { payload: PetResizeEditorCancelPayload },
+					) => void;
+				}
+
+				return vi.fn();
+			},
+		);
+
+		const storage = createStorageStub();
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		windowController.windowOuterPosition = { x: 100, y: 420 };
+		windowController.windowOuterSize = resolvePetLayoutContract(1, false)
+			.windowSize;
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			windowController,
+		});
+		windowController.setWindowOuterPositionCalls.length = 0;
+		windowController.saveWindowOuterPositionCalls.length = 0;
+		windowController.windowOperationCalls.length = 0;
+
+		enterResizeMode(root);
+		await vi.waitFor(() => {
+			expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(1);
+		});
+
+		expect(windowController.setWindowOuterPositionCalls).toContainEqual({
+			x: 100,
+			y: 6,
+		});
+		expect(getFirstResizeEditorOpenOptions()).toEqual(expect.objectContaining({
+			mainWindow: expect.objectContaining({
+				outerPositionPhysicalPx: { x: 100, y: 6 },
+			}),
+		}));
+		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({
+			x: 100,
+			y: 6,
+		});
+
+		cancelListener?.({ payload: {} });
+		await flushMicrotasks(8);
+
+		expect(getLastItem(windowController.setWindowOuterPositionCalls)).toEqual({
+			x: 100,
+			y: 420,
+		});
+		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({
+			x: 100,
+			y: 420,
+		});
+		expect(windowController.showWindowCalls).toBeGreaterThan(0);
+	});
+
+	it("budgets the Windows resize editor entry position for the max editable scale even when the current pet is smaller", async () => {
+		Object.defineProperty(window, "__TAURI_INTERNALS__", {
+			configurable: true,
+			value: {},
+		});
+		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
+		vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+		);
+		resolveResizeEditorOverlayMetricsMock.mockResolvedValue({
+			originPhysicalPx: { x: 0, y: 0 },
+			sizePhysicalPx: { width: 800, height: 700 },
+			sizeLogicalPx: { width: 800, height: 700 },
+			scaleFactor: 1,
+			boundsKind: "work-area",
+		});
+
+		const storage = createStorageStub();
+		savePetPreferences(storage, {
+			petScale: 0.57,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			dividerPercent: 50,
+		});
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		windowController.windowOuterPosition = { x: 100, y: 420 };
+		windowController.windowOuterSize = resolvePetLayoutContract(0.57, false)
+			.windowSize;
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			windowController,
+		});
+		windowController.setWindowOuterPositionCalls.length = 0;
+
+		enterResizeMode(root);
+		await vi.waitFor(() => {
+			expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(1);
+		});
+
+		expect(windowController.setWindowOuterPositionCalls).toContainEqual({
+			x: 100,
+			y: 195,
+		});
+		expect(getFirstResizeEditorOpenOptions()).toEqual(expect.objectContaining({
+			mainWindow: expect.objectContaining({
+				outerPositionPhysicalPx: { x: 100, y: 195 },
+			}),
+		}));
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "main",
+			category: "resize-editor-handoff-geometry",
+			severity: "info",
+			message: "resolved Windows resize editor handoff geometry",
+			payload: expect.objectContaining({
+				petScale: 0.57,
+				maxPetScale: 1,
+				originalWindowX: 100,
+				originalWindowY: 420,
+				visibleWindowX: 100,
+				visibleWindowY: 195,
+				visibleViewportInsetX: 42,
+				visibleViewportInsetY: 62,
+				didMove: true,
+			}),
+		});
+	});
+
+	it("keeps the saved Windows resize editor result instead of restoring the temporary entry position", async () => {
+		Object.defineProperty(window, "__TAURI_INTERNALS__", {
+			configurable: true,
+			value: {},
+		});
+		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
+		vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+		);
+		resolveResizeEditorOverlayMetricsMock.mockResolvedValue({
+			originPhysicalPx: { x: 0, y: 0 },
+			sizePhysicalPx: { width: 800, height: 700 },
+			sizeLogicalPx: { width: 800, height: 700 },
+			scaleFactor: 1,
+			boundsKind: "work-area",
+		});
+		let applyListener:
+			| ((event: { payload: PetResizeEditorApplyPayload }) => void)
+			| undefined;
+		let readyListener:
+			| ((event: { payload: PetResizeEditorReadyPayload }) => void)
+			| undefined;
+		setListenMockImplementation(
+			async (
+				eventName: string,
+				handler: unknown,
+			) => {
+				if (eventName === "pet-resize-editor:apply") {
+					applyListener = handler as (
+						event: { payload: PetResizeEditorApplyPayload },
+					) => void;
+				}
+				if (eventName === "pet-resize-editor:ready") {
+					readyListener = handler as (
+						event: { payload: PetResizeEditorReadyPayload },
+					) => void;
+				}
+
+				return vi.fn();
+			},
+		);
+
+		const storage = createStorageStub();
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		windowController.windowOuterPosition = { x: 100, y: 420 };
+		windowController.windowOuterSize = resolvePetLayoutContract(1, false)
+			.windowSize;
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			windowController,
+		});
+		windowController.setWindowOuterPositionCalls.length = 0;
+		windowController.saveWindowOuterPositionCalls.length = 0;
+		windowController.windowOperationCalls.length = 0;
+
+		enterResizeMode(root);
+		await vi.waitFor(() => {
+			expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(1);
+		});
+
+		const openedOptions = getFirstResizeEditorOpenOptions();
+		const openedPayload = openedOptions?.initPayload as
+			| { handoffId?: string }
+			| undefined;
+		const handoffId = openedPayload?.handoffId;
+		if (!handoffId) {
+			throw new Error("Expected resize editor handoff id");
+		}
+		readyListener?.({ payload: { handoffId, phase: "preview" } });
+		applyListener?.({
+			payload: {
+				handoffId,
+				petScale: 0.8,
+				previewBottomCenterPhysicalPx: { x: 350, y: 520 },
+			},
+		});
+		await flushMicrotasks(12);
+
+		expect(windowController.setWindowOuterPositionCalls).toContainEqual({
+			x: 100,
+			y: 6,
+		});
+		expect(getLastItem(windowController.setWindowOuterPositionCalls)).toEqual({
+			x: 150,
+			y: 96,
+		});
+		expect(windowController.setWindowOuterPositionCalls).not.toContainEqual({
+			x: 100,
+			y: 420,
+		});
+		expect(loadPetPreferences(storage).petScale).toBe(0.8);
 	});
 
 	it("expands the transparent window for resize controls without starting a resize feedback loop", async () => {
@@ -630,7 +910,9 @@ describe("pet-app window layout", () => {
 		const initialSyncCallCount = windowController.syncWindowSizeCalls.length;
 
 		enterResizeMode(root);
-		await flushMicrotasks(8);
+		await vi.waitFor(() => {
+			expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(1);
+		});
 
 		expect(root.querySelector<HTMLElement>(".pet-resize-overlay")?.hidden).toBe(
 			true,

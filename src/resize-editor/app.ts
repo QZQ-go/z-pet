@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import {
   MAX_RESIZE_CONFIGURABLE_PET_SCALE,
   resolvePetLayoutContract,
@@ -975,6 +976,61 @@ export async function mountPetResizeEditorApp(
     });
   }
 
+  function recordResizeEditorGeometryDiagnostic(payload: PetResizeEditorInitPayload): void {
+    if (interactionMode !== "slider") {
+      return;
+    }
+
+    const anchor = resolveInitialBottomCenterAnchor(payload);
+    const controlsSafeAreaLogicalPx = resolveSliderControlsSafeAreaLogicalPx();
+    const effectiveMaxScale = resolveMaxBottomCenterSliderScale({
+      payload,
+      anchor,
+      requestedMaxScale: payload.maxPetScale,
+      controlsSafeAreaLogicalPx,
+    });
+    const effectiveMaxLayout = resolvePetLayoutContract(effectiveMaxScale, false);
+    const maxLayout = resolvePetLayoutContract(
+      resolveResizeEditableMaxScale(payload.maxPetScale),
+      false,
+    );
+    const layoutAnchor = resolveBottomCenterSliderLayoutAnchor({
+      payload,
+      anchor,
+      controlsSafeAreaLogicalPx,
+    });
+    const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
+
+    recordRendererDiagnostic({
+      surface: "main",
+      category: "resize-editor-effective-max-geometry",
+      severity: "info",
+      message: "resolved resize editor effective max scale",
+      payload: {
+        petScale: payload.petScale,
+        requestedMaxScale: payload.maxPetScale,
+        effectiveMaxScale,
+        anchorX: anchor.x,
+        anchorY: anchor.y,
+        layoutAnchorX: layoutAnchor.x,
+        layoutAnchorY: layoutAnchor.y,
+        overlayWidth: payload.overlay.sizeLogicalPx.width,
+        overlayHeight: payload.overlay.sizeLogicalPx.height,
+        visibleOverlayWidth: visibleOverlaySize.width,
+        visibleOverlayHeight: visibleOverlaySize.height,
+        windowInnerWidth: window.innerWidth,
+        windowInnerHeight: window.innerHeight,
+        controlsBottomInset: controlsSafeAreaLogicalPx.bottomInset,
+        controlsHeight: controlsSafeAreaLogicalPx.height,
+        controlsTopOffset: controlsSafeAreaLogicalPx.topOffset,
+        effectiveSubjectWidth: effectiveMaxLayout.subjectFrameSize.width,
+        effectiveSubjectHeight: effectiveMaxLayout.subjectFrameSize.height,
+        maxSubjectWidth: maxLayout.subjectFrameSize.width,
+        maxSubjectHeight: maxLayout.subjectFrameSize.height,
+      },
+    });
+  }
+
   function resolveSliderControlsSafeAreaLogicalPx(): SliderControlsSafeAreaLogicalPx {
     if (interactionMode !== "slider") {
       return DEFAULT_SLIDER_CONTROLS_SAFE_AREA_LOGICAL_PX;
@@ -1578,6 +1634,7 @@ export async function mountPetResizeEditorApp(
       });
     syncScaleUi();
     syncResizeLayoutDebug(payload);
+    recordResizeEditorGeometryDiagnostic(payload);
     void syncEditorInteractivityFromCursor();
     requestAnimationFrame(() => {
       syncScaleUi();
