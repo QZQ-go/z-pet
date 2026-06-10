@@ -96,7 +96,7 @@ Cherry Studio 没有内置桌宠舞台，因此它的 `960 x 600`、`275px` 侧�
 
 ### Wave 1：窗口尺寸策略校准
 
-状态：待开始。
+状态：已完成，2026-06-10。
 
 目标：
 
@@ -120,7 +120,7 @@ Cherry Studio 没有内置桌宠舞台，因此它的 `960 x 600`、`275px` 侧�
 
 ### Wave 2：历史 rail 与桌宠舞台 rail 比例校准
 
-状态：待开始。
+状态：已完成，2026-06-10。
 
 目标：
 
@@ -142,7 +142,7 @@ Cherry Studio 没有内置桌宠舞台，因此它的 `960 x 600`、`275px` 侧�
 
 ### Wave 3：Composer 与会话栏微调
 
-状态：待开始。
+状态：已完成，2026-06-10。
 
 目标：
 
@@ -165,7 +165,7 @@ Cherry Studio 没有内置桌宠舞台，因此它的 `960 x 600`、`275px` 侧�
 
 ### Wave 4：长期设计文档回填
 
-状态：待开始。
+状态：已完成，2026-06-10。
 
 目标：
 
@@ -196,6 +196,68 @@ composer 高度：
 DOM overflow：
 人工观察：
 结论：
+```
+
+## 2026-06-10 实现记录
+
+- 窗口尺寸：`src/shell/pet-chat-window.ts` 改为默认目标 `1040 x 640`，最小保持 `760 x 500`，最大收敛到 `1080 x 780`；屏幕宽度只用于小屏保护，高分屏初始不再继续放大。
+- 历史 rail：`--pet-ui-shell-chat-sidebar-open-width` 调整为 `clamp(252px, 26vw, 276px)`。
+- 桌宠舞台 rail：`--pet-chat-rail-stage-width` 调整为 `clamp(328px, 32vw, 352px)`。
+- 聊天工作区：默认 padding 从 `30px 36px 22px` 收紧到 `28px 32px 20px`，抵消 rail 变宽后对主聊天区的挤压。
+- 会话标题：会话行标题从 `12.5px` 微调到 `13px`。
+- Composer：保持 `14px / 1.4` 和 52px 起步高度，surface 圆角从 `18px` 降到 `16px`，阴影从 `0 12px 32px rgba(0, 0, 0, 0.08)` 降到 `0 8px 22px rgba(0, 0, 0, 0.06)`。
+- 长期文档：`docs/design/chat-window-ui-design.md` 已回填 Cherry Studio 对标后的尺寸规则和 rail 边界。
+
+验证：
+
+- `npx vitest run src/shell/pet-chat-window.test.ts`
+- `npx vitest run src/styles-chat.test.ts src/styles.test.ts`
+- `npm run build`
+
+视觉 smoke：
+
+```text
+日期：2026-06-10
+入口：http://localhost:1420/?view=chat&chatLayout=rail-stage
+viewport：1040 x 640
+DPR：2
+layout state：stage
+窗口尺寸：1040 x 640
+history rail 宽度：334px
+stage rail 宽度：334px
+message workspace 宽度：706px
+composer 高度：111px
+DOM overflow：横向 overflow false，root/body scrollWidth 1040px
+人工观察：舞台 rail 约占窗口三分之一，主聊天区仍保留 642px composer surface；桌宠 frame 未撑破 rail。
+结论：通过本轮目标尺寸 smoke。
+
+日期：2026-06-10
+入口：http://localhost:1420/?view=chat&chatLayout=rail-stage
+viewport：1040 x 640
+DPR：2
+layout state：history
+窗口尺寸：1040 x 640
+history rail 宽度：272px
+stage rail 宽度：不显示
+message workspace 宽度：768px
+composer 高度：111px
+DOM overflow：横向 overflow false，root/body scrollWidth 1040px
+人工观察：历史 rail 落在 252-276px 目标区间，主聊天区比舞台态更宽。
+结论：通过本轮目标尺寸 smoke。
+
+日期：2026-06-10
+入口：http://localhost:1420/?view=chat&chatLayout=rail-stage
+viewport：1040 x 640
+DPR：2
+layout state：collapsed
+窗口尺寸：1040 x 640
+history rail 宽度：约 1px（border/rounding 残留，视觉零宽）
+stage rail 宽度：不显示
+message workspace 宽度：1039px
+composer 高度：111px
+DOM overflow：横向 overflow false，root/body scrollWidth 1040px
+人工观察：折叠后主聊天区贴近左侧，未保留白色 rail。
+结论：通过本轮目标尺寸 smoke。
 ```
 
 ## 风险与注意事项

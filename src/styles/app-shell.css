@@ -80,7 +80,7 @@
   --pet-console-hover: var(--pet-ui-accent-hover);
   --pet-console-shadow: var(--pet-ui-shadow-soft);
   --pet-chat-sidebar-open-width: var(--pet-ui-shell-chat-sidebar-open-width);
-  --pet-chat-rail-stage-width: clamp(320px, 26vw, 360px);
+  --pet-chat-rail-stage-width: clamp(328px, 32vw, 352px);
   --pet-chat-rail-stage-nudge-x: 0px;
   --pet-chat-rail-stage-nudge-y: clamp(12px, 2vh, 22px);
   --pet-chat-sidebar-width: var(--pet-chat-sidebar-open-width);
@@ -182,7 +182,7 @@
   gap: 12px;
   min-height: 0;
   min-width: 0;
-  padding: 30px 36px 22px;
+  padding: 28px 32px 20px;
   background: var(--pet-console-bg);
   overflow: hidden;
 }

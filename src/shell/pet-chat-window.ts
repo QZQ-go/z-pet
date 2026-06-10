@@ -14,14 +14,14 @@ import {
 
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
 
-const PET_CHAT_WINDOW_DEFAULT_WIDTH = 980;
-const PET_CHAT_WINDOW_DEFAULT_HEIGHT = 632;
+const PET_CHAT_WINDOW_DEFAULT_WIDTH = 1040;
+const PET_CHAT_WINDOW_DEFAULT_HEIGHT = 640;
 const PET_CHAT_WINDOW_MIN_WIDTH = 760;
 const PET_CHAT_WINDOW_MIN_HEIGHT = 500;
-const PET_CHAT_WINDOW_MAX_WIDTH = 1120;
-const PET_CHAT_WINDOW_MAX_HEIGHT = 820;
-const PET_CHAT_WINDOW_WIDTH_RATIO = 0.68;
-const PET_CHAT_WINDOW_TARGET_ASPECT_RATIO = 1.55;
+const PET_CHAT_WINDOW_MAX_WIDTH = 1080;
+const PET_CHAT_WINDOW_MAX_HEIGHT = 780;
+const PET_CHAT_WINDOW_SMALL_SCREEN_WIDTH_RATIO = 0.92;
+const PET_CHAT_WINDOW_TARGET_ASPECT_RATIO = 1.625;
 const PET_CHAT_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetChatWindowOptions {
@@ -70,8 +70,12 @@ function resolvePetChatWindowSize(): { width: number; height: number } {
     };
   }
 
+  const targetWidth = Math.min(
+    PET_CHAT_WINDOW_DEFAULT_WIDTH,
+    Math.round(availableWidth * PET_CHAT_WINDOW_SMALL_SCREEN_WIDTH_RATIO),
+  );
   const width = clampWindowDimension(
-    Math.round(availableWidth * PET_CHAT_WINDOW_WIDTH_RATIO),
+    targetWidth,
     PET_CHAT_WINDOW_MIN_WIDTH,
     PET_CHAT_WINDOW_MAX_WIDTH,
   );

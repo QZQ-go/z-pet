@@ -32,7 +32,7 @@
   --pet-ui-shell-sidebar-width: 220px;
   --pet-ui-shell-main-padding: 40px;
   --pet-ui-shell-main-gap: 24px;
-  --pet-ui-shell-chat-sidebar-open-width: clamp(236px, 24vw, 268px);
+  --pet-ui-shell-chat-sidebar-open-width: clamp(252px, 26vw, 276px);
   --pet-ui-shell-chat-sidebar-collapsed-width: 0px;
   --pet-ui-shell-titlebar-safe-top: 54px;
   --pet-ui-radius-control: 8px;

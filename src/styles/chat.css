@@ -297,7 +297,7 @@
 .pet-chat-history__row-copy strong {
   font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.2;
   font-weight: 500;
   overflow: hidden;
@@ -882,14 +882,14 @@
 
 .pet-chat-composer {
   --pet-ui-composer-surface-gap: 7px;
-  --pet-ui-composer-surface-padding: 11px 12px 9px;
-  --pet-ui-composer-surface-radius: 18px;
+  --pet-ui-composer-surface-padding: 10px 12px 8px;
+  --pet-ui-composer-surface-radius: 16px;
   --pet-ui-borderless-textarea-min-height: 52px;
   --pet-ui-borderless-textarea-max-height: 132px;
   --pet-ui-borderless-textarea-padding: 4px 6px 2px;
   --pet-ui-borderless-textarea-font-size: 14px;
   --pet-ui-borderless-textarea-line-height: 1.4;
-  --pet-ui-composer-surface-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+  --pet-ui-composer-surface-shadow: 0 8px 22px rgba(0, 0, 0, 0.06);
   display: grid;
   min-height: 0;
   gap: 6px;
