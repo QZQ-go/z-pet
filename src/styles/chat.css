@@ -111,10 +111,10 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 9px;
+  gap: 7px;
   min-height: 0;
   min-width: 0;
-  padding: 10px 10px 12px;
+  padding: 8px 8px 10px;
   opacity: 1;
   transform: translateX(0);
   transition: opacity 180ms ease, transform var(--pet-chat-sidebar-motion), visibility 180ms ease;
@@ -185,14 +185,14 @@
 .pet-chat-history__header {
   display: flex;
   align-items: center;
-  min-height: 16px;
-  padding: 0 7px;
+  min-height: 14px;
+  padding: 0 6px;
 }
 
 .pet-chat-history__title {
   margin: 0;
   color: var(--pet-console-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 1.33;
   font-weight: 600;
   letter-spacing: 0;
@@ -217,7 +217,7 @@
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-height: 0;
   overflow: auto;
   padding-right: 2px;
@@ -253,9 +253,10 @@
 }
 
 .pet-chat-history__row {
-  --pet-ui-sidebar-row-min-height: 32px;
-  --pet-ui-sidebar-row-padding: 0 9px 0 12px;
-  --pet-ui-sidebar-row-radius: 7px;
+  --pet-ui-sidebar-row-min-height: 28px;
+  --pet-ui-sidebar-row-padding: 0 8px 0 10px;
+  --pet-ui-sidebar-row-radius: 6px;
+  --pet-ui-sidebar-row-current-bg: rgba(29, 29, 31, 0.07);
 }
 
 .pet-chat-history__summary,
@@ -287,22 +288,6 @@
   z-index: 48;
 }
 
-.pet-chat-history__row::before {
-  content: "";
-  position: absolute;
-  top: 8px;
-  bottom: 8px;
-  left: 0;
-  width: 3px;
-  border-radius: 999px;
-  background: var(--pet-console-accent);
-  opacity: 0;
-}
-
-.pet-chat-history__row[aria-current="page"]::before {
-  opacity: 1;
-}
-
 .pet-chat-history__row-copy {
   display: flex;
   align-items: center;
@@ -313,7 +298,7 @@
   font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
   min-width: 0;
   font-size: 12.5px;
-  line-height: 1.28;
+  line-height: 1.2;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -414,10 +399,6 @@
   --pet-ui-sidebar-row-radius: 10px;
   --pet-ui-sidebar-row-hover-bg: rgba(29, 29, 31, 0.06);
   --pet-ui-sidebar-row-current-bg: rgba(29, 29, 31, 0.08);
-}
-
-.pet-chat-session-search .pet-chat-history__row::before {
-  display: none;
 }
 
 .pet-chat-session-search .pet-chat-history__row-copy {

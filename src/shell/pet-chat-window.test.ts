@@ -116,8 +116,8 @@ describe('pet-chat-window', () => {
     expect(getPetChatWindowOptions()).toMatchObject({
       url: 'http://localhost:3000/?view=chat&chatLayout=rail-stage&handoffId=handoff-1',
       title: 'z-pet Chat',
-      width: 835,
-      height: 539,
+      width: 979,
+      height: 632,
       minWidth: 760,
       minHeight: 500,
       center: true,
@@ -182,8 +182,8 @@ describe('pet-chat-window', () => {
     });
 
     expect(getPetChatWindowOptions()).toMatchObject({
-      width: 980,
-      height: 632,
+      width: 1120,
+      height: 723,
       minWidth: 760,
       minHeight: 500,
     });
