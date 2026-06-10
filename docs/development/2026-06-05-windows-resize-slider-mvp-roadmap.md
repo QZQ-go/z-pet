@@ -228,6 +228,8 @@ function resolveMaxBottomCenterSliderScale(options: {
 
 - slider 最大值与 overlay 可达空间一致，避免用户拉到会裁切的位置。
 
+2026-06-10 回归修正：slider mode 的布局约束不能只信任 init payload 中请求到的 `payload.overlay.sizeLogicalPx`。Windows / Tauri 在透明无边框 WebView、DPI 或取整场景下可能让实际 `window.innerWidth/innerHeight` 小于请求尺寸；此时 controls 需要按 `min(payload.overlay.sizeLogicalPx, window.inner*)` 计算可见 overlay 尺寸，并在首帧 `requestAnimationFrame` 与 `resize` 事件后重新同步布局，避免底栏按请求高度贴底后被真实 WebView 裁切。
+
 任务：
 
 - [x] 新增 bottom-center slider max scale 纯函数。

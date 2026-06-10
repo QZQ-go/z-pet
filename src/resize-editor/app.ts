@@ -29,6 +29,7 @@ type SliderControlsSafeAreaLogicalPx = {
   height: number;
   topOffset: number;
 };
+type LogicalSize = { width: number; height: number };
 
 const DEFAULT_RESIZE_EDITOR_INTERACTION_MODE: ResizeEditorInteractionMode =
   "slider";
@@ -201,6 +202,27 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+function resolveVisibleOverlaySizeLogicalPx(
+  payload: PetResizeEditorInitPayload,
+): LogicalSize {
+  const fallback = payload.overlay.sizeLogicalPx;
+  const viewportWidth =
+    typeof window === "undefined" ? fallback.width : window.innerWidth;
+  const viewportHeight =
+    typeof window === "undefined" ? fallback.height : window.innerHeight;
+
+  return {
+    width:
+      Number.isFinite(viewportWidth) && viewportWidth > 0
+        ? Math.min(fallback.width, viewportWidth)
+        : fallback.width,
+    height:
+      Number.isFinite(viewportHeight) && viewportHeight > 0
+        ? Math.min(fallback.height, viewportHeight)
+        : fallback.height,
+  };
+}
+
 function resolveSubjectPositionFromAnchor({
   anchor,
   corner,
@@ -314,8 +336,9 @@ function canFitBottomCenterSliderScale({
   const subjectLeft = layoutAnchor.x - layout.subjectFrameSize.width / 2;
   const subjectRight = layoutAnchor.x + layout.subjectFrameSize.width / 2;
   const subjectTop = layoutAnchor.y - layout.subjectFrameSize.height;
+  const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
   const safeControlsTop =
-    payload.overlay.sizeLogicalPx.height -
+    visibleOverlaySize.height -
     controlsSafeAreaLogicalPx.bottomInset -
     controlsSafeAreaLogicalPx.height -
     controlsSafeAreaLogicalPx.topOffset;
@@ -323,8 +346,7 @@ function canFitBottomCenterSliderScale({
   return (
     subjectLeft >= controlsSafeAreaLogicalPx.horizontalInset &&
     subjectRight <=
-      payload.overlay.sizeLogicalPx.width -
-        controlsSafeAreaLogicalPx.horizontalInset &&
+      visibleOverlaySize.width - controlsSafeAreaLogicalPx.horizontalInset &&
     subjectTop >= 0 &&
     layoutAnchor.y <= safeControlsTop
   );
@@ -339,8 +361,9 @@ function resolveBottomCenterSliderLayoutAnchor({
   anchor: LogicalPoint;
   controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
 }): LogicalPoint {
+  const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
   const safeControlsTop =
-    payload.overlay.sizeLogicalPx.height -
+    visibleOverlaySize.height -
     controlsSafeAreaLogicalPx.bottomInset -
     controlsSafeAreaLogicalPx.height -
     controlsSafeAreaLogicalPx.topOffset;
@@ -768,32 +791,32 @@ export async function mountPetResizeEditorApp(
 
     const visualGeometry = resolveVisualGeometryForScale(payload, draftScale);
     const controlsSafeAreaLogicalPx = resolveSliderControlsSafeAreaLogicalPx();
+    const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
     const measuredControlsWidth = controls.getBoundingClientRect().width;
     const controlsWidth = Math.max(
       0,
       Math.min(
         measuredControlsWidth > 0 ? measuredControlsWidth : 260,
-        payload.overlay.sizeLogicalPx.width -
-          controlsSafeAreaLogicalPx.horizontalInset * 2,
+        visibleOverlaySize.width - controlsSafeAreaLogicalPx.horizontalInset * 2,
       ),
     );
     const visualCenterX =
       subjectPosition.x + (visualGeometry.left + visualGeometry.right) / 2;
     const visualBottomY = subjectPosition.y + visualGeometry.bottom;
     const maxLeft =
-      payload.overlay.sizeLogicalPx.width -
+      visibleOverlaySize.width -
       controlsSafeAreaLogicalPx.horizontalInset -
       controlsWidth / 2;
     const minLeft =
       controlsSafeAreaLogicalPx.horizontalInset + controlsWidth / 2;
     const maxTop =
-      payload.overlay.sizeLogicalPx.height -
+      visibleOverlaySize.height -
       controlsSafeAreaLogicalPx.bottomInset -
       controlsSafeAreaLogicalPx.height;
     const nextLeft =
       controlsWidth > 0
         ? clamp(visualCenterX, minLeft, maxLeft)
-        : payload.overlay.sizeLogicalPx.width / 2;
+        : visibleOverlaySize.width / 2;
     const nextTop = clamp(
       visualBottomY + controlsSafeAreaLogicalPx.topOffset,
       0,
@@ -861,6 +884,7 @@ export async function mountPetResizeEditorApp(
 
     const subjectPosition = readSubjectPosition(subject);
     const visualGeometry = resolveVisualGeometryForScale(payload, draftScale);
+    const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
     const subjectRect = subject.getBoundingClientRect();
     const controlsRect = controls?.getBoundingClientRect() ?? null;
     const visualRect = {
@@ -898,6 +922,7 @@ export async function mountPetResizeEditorApp(
       "resize debug: layout",
       `window.inner ${window.innerWidth}x${window.innerHeight}`,
       `payload.overlay logical ${payload.overlay.sizeLogicalPx.width}x${payload.overlay.sizeLogicalPx.height}`,
+      `visible overlay logical ${visibleOverlaySize.width}x${visibleOverlaySize.height}`,
       `payload.overlay physical ${payload.overlay.sizePhysicalPx.width}x${payload.overlay.sizePhysicalPx.height} @${payload.overlay.scaleFactor}`,
       `main logical ${payload.mainWindow.outerSizeLogicalPx?.width ?? "n/a"}x${payload.mainWindow.outerSizeLogicalPx?.height ?? "n/a"}`,
       `scale draft=${formatDebugNumber(draftScale)} pet=${formatDebugNumber(payload.petScale)} max=${formatDebugNumber(payload.maxPetScale)} effectiveMax=${formatDebugNumber(effectiveMaxScale)}`,
@@ -990,10 +1015,13 @@ export async function mountPetResizeEditorApp(
           })
         : {
             x: initialAnchor.x - draftLayout.subjectFrameSize.width / 2,
-            y: initialAnchor.y - draftLayout.subjectFrameSize.height,
-          };
-    const maxLeft =
-      payload.overlay.sizeLogicalPx.width - draftLayout.subjectFrameSize.width;
+          y: initialAnchor.y - draftLayout.subjectFrameSize.height,
+        };
+    const effectiveOverlaySize =
+      interactionMode === "slider"
+        ? resolveVisibleOverlaySizeLogicalPx(payload)
+        : payload.overlay.sizeLogicalPx;
+    const maxLeft = effectiveOverlaySize.width - draftLayout.subjectFrameSize.width;
     const controlsSafeAreaLogicalPx = resolveSliderControlsSafeAreaLogicalPx();
     const bottomControlAllowance =
       interactionMode === "slider"
@@ -1002,7 +1030,7 @@ export async function mountPetResizeEditorApp(
           controlsSafeAreaLogicalPx.topOffset
         : draftEditingLayout.controlAllowance.height;
     const maxTop =
-      payload.overlay.sizeLogicalPx.height -
+      effectiveOverlaySize.height -
       draftLayout.subjectFrameSize.height -
       bottomControlAllowance;
 
@@ -1552,6 +1580,7 @@ export async function mountPetResizeEditorApp(
     syncResizeLayoutDebug(payload);
     void syncEditorInteractivityFromCursor();
     requestAnimationFrame(() => {
+      syncScaleUi();
       syncResizeLayoutDebug(payload);
       emitReady("preview", payload.handoffId);
     });
@@ -1567,6 +1596,7 @@ export async function mountPetResizeEditorApp(
   });
   window.addEventListener("resize", () => {
     if (activePayload) {
+      syncScaleUi();
       syncResizeLayoutDebug(activePayload);
     }
   });

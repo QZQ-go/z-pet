@@ -183,6 +183,14 @@ describe("pet resize editor app", () => {
     listenersByEvent.clear();
     Reflect.deleteProperty(globalThis, "__TAURI_INTERNALS__");
     window.history.replaceState(null, "", "?view=pet-resize-editor");
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 1920,
+    });
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 1300,
+    });
     invokeMock.mockResolvedValue(null);
     outerPositionMock.mockResolvedValue({ x: 0, y: 0 });
     vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
@@ -421,13 +429,12 @@ describe("pet resize editor app", () => {
 
   it("releases click-through on blur so native recovery menus stay reachable", async () => {
     enableTauriRuntime();
-    invokeMock.mockImplementation(async (command: string) =>
-      command === "cursor_position" ? { x: 430, y: 772 } : null,
-    );
     const root = document.createElement("div");
 
     await mountPetResizeEditorApp(root);
     dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, createInitPayload());
+    window.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+
     await vi.waitFor(() => {
       expect(setIgnoreCursorEventsMock).toHaveBeenLastCalledWith(false);
     });
@@ -581,6 +588,38 @@ describe("pet resize editor app", () => {
       HTMLElement.prototype.getBoundingClientRect =
         originalGetBoundingClientRect;
     }
+  });
+
+  it("keeps slider controls inside the actual WebView when it is shorter than the requested overlay", async () => {
+    const root = document.createElement("div");
+    const payload = {
+      ...createTallInitPayload(),
+      mainWindow: {
+        ...createTallInitPayload().mainWindow,
+        outerPositionPhysicalPx: { x: 200, y: 520 },
+      },
+    } satisfies PetResizeEditorInitPayload;
+
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 1080,
+    });
+
+    await mountPetResizeEditorApp(root);
+    dispatchTauriEvent(PET_RESIZE_EDITOR_INIT_EVENT, payload);
+
+    const controls = root.querySelector<HTMLElement>(
+      "[data-resize-editor-controls]",
+    );
+    const subject = root.querySelector<HTMLElement>(
+      "[data-resize-editor-subject]",
+    );
+    if (!controls || !subject) {
+      throw new Error("Expected resize editor controls and subject");
+    }
+
+    expect(Number.parseFloat(subject.style.top)).toBe(548);
+    expect(Number.parseFloat(controls.style.top)).toBe(1000);
   });
 
   it("renders layout debug geometry when the resize debug query is enabled", async () => {
