@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-04
-> 更新触发：`.zpet` archive / bundle 层开始保留可选 `thumbnails/preview.webp` package preview payload
+> 最后更新：2026-06-10
+> 更新触发：开放 `.zpet` 桌宠包格式产品定位变化，补充图片文件 + manifest JSON、外部工具生成和桌宠实验室未来读写同一包格式的架构边界
 
 ## 职责
 
@@ -21,11 +21,13 @@
 
 ## Product Source
 
-产品层事实来源是 `docs/product/桌宠套组产品说明.md`。
+产品层事实来源是 `docs/product/桌宠套组产品说明.md` 与 `docs/product/开放桌宠包格式.md`。
 
 产品层已经明确：导出套组时用户预期拿到的是一份可以分享的完整桌宠；导入套组时，这份文件应直接变成自己的一只新桌宠，不需要手动补齐原作者本机才有的素材或设置。
 
-因此，从架构上看，**“把素材放进 `src/assets` 并改 TypeScript import”只能用于官方内置套组，不能作为用户导入/导出机制。**
+产品层也明确：`.zpet` 应被理解为开放桌宠包格式，而不是某个 App 内编辑器的私有项目文件。用户、社区脚本、外部 Agent skill、Hatch 工具链和未来恢复的桌宠实验室都应通过同一套包格式生成可导入桌宠。
+
+因此，从架构上看，**“把素材放进 `src/assets` 并改 TypeScript import”只能用于官方内置套组，不能作为用户导入/导出机制。** 同样，桌宠实验室也不应拥有另一套只在 Lab 内部可读写的项目格式；它未来恢复时应读写 portable `.zpet` 或可打包为 `.zpet` 的同构源目录。
 
 ## 当前问题
 
@@ -153,6 +155,33 @@ interface PetSuitePolicy {
 ```
 
 这里的 `.zpet` 可以是 zip 容器；关键不是扩展名本身，而是固定入口 manifest、包内相对资源路径和可校验资产描述。
+
+### Open Package Authoring Shape
+
+开放包格式允许创作者先以普通目录维护一只桌宠，再打包成 `.zpet`。这个 authoring source directory 不是 runtime 直接消费对象，而是 portable package 的可读写来源：
+
+```text
+my-pet/
+  manifest.json
+  assets/
+    idle.webp
+    rest-phone.webp
+    feedback-happy.webp
+  thumbnails/
+    preview.webp
+```
+
+从架构上看，目录、zip archive、Hatch run folder、Agent skill 输出目录和未来桌宠实验室工程缓存都不应成为新的 suite schema。只有通过 manifest / bundle / archive / import 边界校验后的 package facts 才能进入 suite library。
+
+这条规则带来几个约束：
+
+- `manifest.json` 是开放包格式的入口，不是 preferences 大对象的未清洗 dump。
+- `assets/` 中的图片只能通过包内相对路径被 manifest 引用，不能依赖作者本机绝对路径。
+- 打包器、校验器、预览器和未来编辑器都应复用同一套 manifest 语义，而不是分别定义自己的槽位协议。
+- 主应用可以支持“选择 `.zpet` 文件导入”，也可以后续支持“选择目录并打包/校验”，但两者都必须先进入 package validation，再安装为本机 suite。
+- Runtime、Pet Image Manager、Scheduler 和 Orchestrator 永远不直接读取 authoring directory 或 zip entries。
+
+开放格式的目标是让外部工具可以生产包，而不是让外部工具绕过导入安装边界直接写 preferences、asset store 或 runtime state。
 
 ## 包格式边界
 
@@ -515,7 +544,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 在线市场、账号体系、云同步或远程分享协议
 - 具体 zip 库或压缩算法实现
 - AI provider 私有协议
-- 对外公开的 package schema 文件格式细节
+- 对外发布用的独立 JSON Schema 文件和兼容性承诺细节
 - 版权、授权与内容审核机制
 
 ## Invariants
@@ -523,6 +552,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 长期维护时必须守住以下规则：
 
 - 用户导入别人分享的套组不得要求改代码或重新构建应用。
+- `.zpet` 是开放桌宠包格式；图片文件、manifest JSON、外部工具和未来桌宠实验室都必须回到同一 package/import 边界。
 - Portable package 必须能恢复当前套组核心表现和 suite gallery space。
 - Suite 中记录的是稳定 asset ref，不是本机构建 URL 或作者私有路径。
 - Built-in assets 通过 system asset id 恢复。
@@ -541,6 +571,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 是否已经引入独立 `AssetRegistry`；若有，代码位置是否补充到本文。
 - 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
 - `.zpet` 导入是否仍先 staging、校验、再安装。
+- 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 `.zpet` package validation 直接写 suite library / preferences / runtime。
 - suite export 是否仍打包当前 suite gallery space 中的 user/imported assets，并补充打包历史数据中实际使用但缺少 gallery item 的 user assets。
 - System Suite Template 与用户 working suite 是否仍保持 seed / reset 关系，而不是把模板本体作为用户日常编辑套组暴露。
 - template-seeded/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。
@@ -549,6 +580,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
+- `docs/product/开放桌宠包格式.md`
 - `docs/architecture/state/default-suite-template-and-working-copy.done.md`
 - `docs/architecture/state/pet-suite-profile-boundary.done.md`
 - `docs/architecture/state/pet-suite-gallery-space.done.md`
