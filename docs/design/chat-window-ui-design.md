@@ -182,7 +182,7 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 
 聊天窗口应始终优先保证消息可读：
 
-- 桌面默认两栏布局，左侧 rail 的聊天记录宽度约束在 252-276px；桌宠舞台模式可放宽到约 328-352px，并大致保持在窗口宽度的三分之一附近，中间聊天工作区填充剩余空间；折叠态 `.pet-chat-history` 保留在 DOM 中但宽度为 0，设置 `aria-hidden="true"` 与 `inert`，不显示背景、边框或历史动作 rail。
+- 桌面默认两栏布局，左侧 rail 的聊天记录宽度约束在 252-276px；桌宠舞台模式默认与聊天记录宽度对齐，让两种 rail 内容切换时边界稳定、主聊天工作区获得更多空间，同时 embedded stage 继续按 rail 内容区自适应缩放；折叠态 `.pet-chat-history` 保留在 DOM 中但宽度为 0，设置 `aria-hidden="true"` 与 `inert`，不显示背景、边框或历史动作 rail。
 - 折叠态中间工作区应真正贴近窗口左侧，只通过顶部安全 padding 避开 titlebar toolbar，不通过左侧 padding 伪造透明 rail。
 - 聊天态 Presence 被隐藏时，左侧 rail 内容区切回聊天记录，companion stage 不占用主聊天交互空间；后续显示动作由系统级入口、聊天态右键菜单、左侧切换按钮或 presence command 展开，不额外放出桌面主窗口。
 - 窄窗口断点为 `720px`；展开态会话栏转为上方区域，会话卡片横向滚动，折叠态同样隐藏 history 区域，不能退化成顶部横向 history 条。
