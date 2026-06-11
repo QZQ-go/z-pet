@@ -552,6 +552,11 @@ describe('chat styles contract', () => {
       /height:\s*32px;/,
       /place-items:\s*center;/,
       /border-radius:\s*9px;/,
+      /background:\s*transparent;/,
+      /color:\s*rgba\(29,\s*29,\s*31,\s*0\.48\);/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-rail-toggle:hover', [
+      /color:\s*rgba\(29,\s*29,\s*31,\s*0\.72\);/,
       /background:\s*rgba\(29,\s*29,\s*31,\s*0\.045\);/,
     ]);
     expectNoRule('.pet-chat-rail-return');
