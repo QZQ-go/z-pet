@@ -294,7 +294,10 @@ describe('chat styles contract', () => {
       /min-height:\s*0;/,
       /padding:\s*10px\s+10px\s+12px;/,
       /transform:\s*translateY\(0\);/,
-      /transition:\s*opacity\s+180ms\s+ease,\s*transform\s+220ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\),\s*visibility\s+180ms\s+ease;/,
+      /transition:\s*opacity\s+180ms\s+ease,\s*transform\s+220ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\);/,
+    ]);
+    expectRuleOmits('.pet-chat-history__section', [
+      /visibility\s+\d+ms/,
     ]);
     expectRuleContains('.pet-chat-history__header', [
       /display:\s*flex;/,
@@ -536,14 +539,24 @@ describe('chat styles contract', () => {
       /min-height:\s*0;/,
       /min-width:\s*0;/,
       /transform:\s*translateY\(0\);/,
-      /transform\s+220ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)/,
+      /transform\s+260ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)/,
+      /will-change:\s*opacity,\s*transform;/,
+    ]);
+    expectRuleOmits('.pet-chat-history__stage-panel', [
+      /visibility\s+\d+ms/,
     ]);
     expectRuleContainsFrom(chatStyles, '.pet-chat-history__stage-panel[aria-hidden="true"],\n.pet-chat-history__section[aria-hidden="true"]', [
       /position:\s*absolute;/,
       /visibility:\s*hidden;/,
       /opacity:\s*0;/,
       /pointer-events:\s*none;/,
-      /transform:\s*translateY\(6px\);/,
+      /transform:\s*translateX\(var\(--pet-chat-rail-panel-hidden-x,\s*0\)\)\s+translateY\(4px\)\s+scale\(0\.985\);/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-shell[data-chat-rail-stage-view="stage"] .pet-chat-history__section[aria-hidden="true"]', [
+      /--pet-chat-rail-panel-hidden-x:\s*10px;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-shell[data-chat-rail-stage-view="history"] .pet-chat-history__stage-panel[aria-hidden="true"]', [
+      /--pet-chat-rail-panel-hidden-x:\s*-10px;/,
     ]);
     expectNoRule('.pet-chat-rail-tabs');
     expectNoRule('.pet-chat-rail-tabs__title');

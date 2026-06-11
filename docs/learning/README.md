@@ -60,6 +60,14 @@
 - 先读当前事实来源：`docs/architecture/runtime/pet-action-handoff-stability.done.md`、`docs/architecture/runtime/pet-action-motion-semantics.done.md`、`docs/issue/closed/2026-04-24-pet-action-handoff-motion-layer-reset.md`。
 - 当前代码入口：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`。
 
+## UI Motion
+
+### [聊天 rail 切换左上残影复盘](./2026-06-11-chat-rail-visibility-transition-flash-lessons.md)
+
+- 适用场景：聊天窗口 rail-stage 在「桌宠陪伴 / 聊天记录」单按钮切换时，旧面板内容在窗口左上角闪现一帧，最终态截图正常但肉眼能看到残影。
+- 先读当前事实来源：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`。
+- 当前代码入口：`src/chat/pet-chat-layout.ts`、`src/chat/pet-chat-app.ts`、`src/styles/chat.css`、`src/styles-chat.test.ts`。
+
 ## Related Issue Entrypoints
 
 - Resize geometry fallback：`docs/issue/closed/2026-04-27-pet-suite-resize-geometry-fallback.md`

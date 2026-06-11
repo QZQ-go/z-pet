@@ -173,7 +173,7 @@
   padding: 10px 10px 12px;
   opacity: 1;
   transform: translateY(0);
-  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1), visibility 180ms ease;
+  transition: opacity 180ms ease, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history {
@@ -268,9 +268,9 @@
   opacity: 1;
   transform: translateY(0);
   transition:
-    opacity 180ms ease,
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    visibility 180ms ease;
+    opacity 200ms ease,
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
 }
 
 .pet-chat-history__stage-panel[aria-hidden="true"],
@@ -280,7 +280,15 @@
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
-  transform: translateY(6px);
+  transform: translateX(var(--pet-chat-rail-panel-hidden-x, 0)) translateY(4px) scale(0.985);
+}
+
+.pet-chat-shell[data-chat-rail-stage-view="stage"] .pet-chat-history__section[aria-hidden="true"] {
+  --pet-chat-rail-panel-hidden-x: 10px;
+}
+
+.pet-chat-shell[data-chat-rail-stage-view="history"] .pet-chat-history__stage-panel[aria-hidden="true"] {
+  --pet-chat-rail-panel-hidden-x: -10px;
 }
 
 .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-titlebar-toolbar--presence {
