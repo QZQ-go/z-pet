@@ -33,6 +33,7 @@ export interface ImportPetSuitePackageBundleOptions {
 	createPackageInstanceId?: () => string;
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
+	sourceKind?: "zpet" | "zip" | "directory";
 }
 
 export interface ImportPetSuitePackageArchiveOptions extends ImportPetSuitePackageBundleOptions {}
@@ -42,6 +43,7 @@ export interface ImportedPetSuitePackageSummary {
 	assetCount: number;
 	galleryItemCount: number;
 	hasPreview: boolean;
+	sourceKind?: "zpet" | "zip" | "directory";
 }
 
 export type ImportPetSuitePackageArchiveFailureReason =
@@ -221,6 +223,7 @@ export async function importPetSuitePackageBundleWithResult(
 			assetCount: Object.keys(bundle.manifest.assets).length,
 			galleryItemCount: importedGalleryItems.length,
 			hasPreview: Boolean(bundle.preview),
+			sourceKind: options.sourceKind,
 		}),
 		preferences: sanitizePetPreferences({
 			...importedPreferences,
@@ -248,12 +251,14 @@ function createImportedPetSuitePackageSummary({
 	assetCount,
 	galleryItemCount,
 	hasPreview,
+	sourceKind,
 }: ImportedPetSuitePackageSummary): ImportedPetSuitePackageSummary {
 	return {
 		suiteName,
 		assetCount,
 		galleryItemCount,
 		hasPreview,
+		...(sourceKind ? { sourceKind } : {}),
 	};
 }
 

@@ -233,7 +233,7 @@ entry root normalization 负责把不同载体整理成同一套 package facts�
 
 ### Wave 4：审阅体验与文档回填
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -247,6 +247,14 @@ entry root normalization 负责把不同载体整理成同一套 package facts�
 - 用户能从 UI 理解导入的是同一种桌宠包，只是来源载体不同。
 - 长期文档、README 和示例不再把 `.zpet` 表达为唯一开放格式入口。
 - 示例目录能被目录导入、zip 导入和 `.zpet` 导入三条路径接受。
+
+落地记录（2026-06-11）：
+
+- 普通文件导入、目录导入和 Hatch 安装都先进入同一张 package review 确认卡片，再创建新的本地 suite。
+- Review 显示 suite name、package metadata name / author / version、来源类型、素材数量、图库项数量和 preview 状态；无 preview 时显式展示“无预览图”。
+- 数据层通过 `sourceKind: "directory" | "zip" | "zpet"` 把载体类型写入 open review summary 和 import summary；直接导入 API 保持原有薄封装语义，不被迫先走 UI review。
+- README、产品索引和 v1 migration roadmap 已回填 `.zpet` 是 branded zip extension、目录 / `.zip` / `.zpet` 共享同一校验与导入服务的事实。
+- 示例包目录仍未新增；当前仓库没有稳定可提交的示例素材源，这一点留给后续公开说明 / 示例包任务单独推进。
 
 ## 测试计划
 

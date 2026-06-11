@@ -334,6 +334,7 @@ describe("suite-package-actions", () => {
 			path: "/Users/qzq/Desktop/secret.zpet",
 			bytes: archiveBytes,
 			packageId: "imported-123-secret",
+			sourceKind: "zpet",
 		});
 		parsePetSuitePackageArchiveMock.mockResolvedValue(createParsedReviewBundle());
 
@@ -347,6 +348,7 @@ describe("suite-package-actions", () => {
 				packageId: "imported-123-secret",
 				bytes: archiveBytes,
 				summary: {
+					sourceKind: "zpet",
 					packageName: "Hatch 小Z",
 					packageId: "hatch-xiao-z",
 					author: "Z-Pet",
@@ -369,12 +371,42 @@ describe("suite-package-actions", () => {
 		);
 	});
 
+	it("opens zip suite packages for review with source metadata", async () => {
+		const archiveBytes = new Uint8Array([1, 2, 3]);
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/pet.zip",
+			bytes: archiveBytes,
+			packageId: "imported-123-pet",
+			sourceKind: "zip",
+		});
+		parsePetSuitePackageArchiveMock.mockResolvedValue(createParsedReviewBundle());
+
+		const result = await createDefaultSuitePackageImporter().openSuitePackageForReview?.();
+
+		expect(result).toEqual(
+			expect.objectContaining({
+				status: "opened",
+				package: expect.objectContaining({
+					bytes: archiveBytes,
+					summary: expect.objectContaining({
+						sourceKind: "zip",
+						packageName: "Hatch 小Z",
+						author: "Z-Pet",
+						version: "1.0.0",
+					}),
+				}),
+			}),
+		);
+	});
+
 	it("rejects incomplete suite packages before hatch review", async () => {
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
 			path: "/Users/qzq/Desktop/secret.zpet",
 			bytes: new Uint8Array([1, 2, 3]),
 			packageId: "imported-123-secret",
+			sourceKind: "zpet",
 		});
 		parsePetSuitePackageArchiveMock.mockResolvedValue(createParsedReviewBundle());
 
@@ -588,6 +620,7 @@ describe("suite-package-actions", () => {
 			expect.objectContaining({
 				createPackageInstanceId: expect.any(Function),
 				requiredAppearanceSlots: ["idle"],
+				sourceKind: "directory",
 			}),
 		);
 		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
@@ -617,6 +650,38 @@ describe("suite-package-actions", () => {
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
 			"/Users/qzq",
+		);
+	});
+
+	it("opens package directories for review with source metadata", async () => {
+		const entries = {
+			"manifest.json": new Uint8Array([1, 2, 3]),
+			"assets/idle.webp": new Uint8Array([4, 5, 6]),
+		};
+		openPetSuitePackageDirectoryMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/source-pet",
+			entries,
+			packageId: "imported-123-source-pet",
+		});
+		createPetSuitePackageBundleFromEntriesMock.mockReturnValue(createParsedReviewBundle());
+
+		const result = await createDefaultSuitePackageImporter().openSuitePackageDirectoryForReview?.();
+
+		expect(createPetSuitePackageBundleFromEntriesMock).toHaveBeenCalledWith(entries);
+		expect(result).toEqual(
+			expect.objectContaining({
+				status: "opened",
+				package: expect.objectContaining({
+					entries,
+					summary: expect.objectContaining({
+						sourceKind: "directory",
+						packageName: "Hatch 小Z",
+						author: "Z-Pet",
+						version: "1.0.0",
+					}),
+				}),
+			}),
 		);
 	});
 

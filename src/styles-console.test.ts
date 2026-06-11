@@ -86,6 +86,15 @@ describe('console styles contract', () => {
 			/max-height:\s*360px;/,
 			/object-fit:\s*contain;/,
 		]);
+		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review__meta', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+			/gap:\s*8px\s+12px;/,
+		]);
+		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review__meta dd', [
+			/overflow-wrap:\s*anywhere;/,
+			/font-size:\s*13px;/,
+		]);
 		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-hatch-review\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
 	});
 

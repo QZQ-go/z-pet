@@ -24,6 +24,16 @@ git submodule update --init --recursive
 
 `tools/z-pet-tool` 是独立的桌宠素材生产工具子模块，用于后续承接 Banana Pro 出图后的批量抠图、缩放、PNG/WebP 导出等离线/作者期处理流程。它不是当前 Tauri 运行时依赖；主应用仍通过 asset store、套组图库和运行时图片解析边界消费已经安装好的素材。
 
+## 开放桌宠包
+
+主应用支持导入同一套开放桌宠包格式的三种载体：
+
+- authoring directory：包含 `manifest.json`、`assets/` 和可选 `thumbnails/preview.webp` 的普通目录
+- `.zip`：上述目录结构的标准 zip 分发形态
+- `.zpet`：Z-Pet branded zip extension，也是主应用导出的默认后缀
+
+三种载体导入时都会进入同一套 manifest、素材、preview 和 ref 校验，并在确认后创建新的本地套组；当前桌宠不会自动切换。格式心智和长期边界见 `docs/product/开放桌宠包格式.md` 与 `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`。
+
 ## 运行项目
 
 ### 仅预览前端页面

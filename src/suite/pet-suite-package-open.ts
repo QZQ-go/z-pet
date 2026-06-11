@@ -5,6 +5,7 @@ export interface OpenPetSuitePackageArchiveResult {
 	path: string;
 	bytes: Uint8Array;
 	packageId: string;
+	sourceKind: "zpet" | "zip";
 }
 
 export type OpenPetSuitePackageArchiveDialogResult =
@@ -68,6 +69,7 @@ export async function openPetSuitePackageArchiveWithResult(
 		path,
 		bytes,
 		packageId,
+		sourceKind: resolvePetSuitePackageFileSourceKind(path),
 	};
 }
 
@@ -87,4 +89,8 @@ export function createImportedSuitePackageId(path: string, timestamp: number): s
 
 function normalizeTauriPackageBytes(bytes: ArrayBuffer | number[]): Uint8Array {
 	return bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : Uint8Array.from(bytes);
+}
+
+function resolvePetSuitePackageFileSourceKind(path: string): "zpet" | "zip" {
+	return path.toLowerCase().endsWith(".zip") ? "zip" : "zpet";
 }

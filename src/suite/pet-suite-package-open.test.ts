@@ -33,6 +33,7 @@ describe("pet-suite-package-open", () => {
 			path: "/Users/qzq/Downloads/棉花兔.zpet",
 			bytes: new Uint8Array([1, 2, 3]),
 			packageId: "imported-1714200000000-zpet",
+			sourceKind: "zpet",
 		});
 
 		expect(openMock).toHaveBeenCalledWith({
@@ -55,6 +56,7 @@ describe("pet-suite-package-open", () => {
 			path: "/Users/qzq/Downloads/pet.zip",
 			bytes: new Uint8Array([1, 2, 3]),
 			packageId: "imported-1714200000000-pet",
+			sourceKind: "zip",
 		});
 	});
 

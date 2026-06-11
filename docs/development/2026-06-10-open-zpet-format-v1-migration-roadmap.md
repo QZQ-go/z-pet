@@ -1,9 +1,9 @@
 # Open Zpet Format v1 Migration Roadmap
 
-> 状态：active（Wave 1 已落地；Wave 2+ 待推进）
+> 状态：active（主应用 v1 迁移、目录 / `.zip` / `.zpet` 导入与审阅体验已落地；完整创作者 CLI 与示例包仍待推进）
 > 维护人：qzq
 > 创建日期：2026-06-10
-> 结论：新的开放 `.zpet` 格式只维护一套 authoring directory 结构；`.zpet` 是该目录结构的 zip 包形态。v1 移除 `sha256`、允许重复导入创建新副本、保留 PNG/WebP 白名单，并通过工具链处理打包、校验、预览和旧格式转换。主应用和 Hatch package builder 必须同步切换到 v1，不能留下主应用只认新格式而 Hatch 仍写旧格式的中间状态。
+> 结论：新的开放桌宠包格式只维护一套 authoring directory 结构；目录、`.zip` 和 `.zpet` 是同一结构的不同载体，其中 `.zpet` 是 Z-Pet branded zip extension。v1 移除 `sha256`、允许重复导入创建新副本、保留 PNG/WebP 白名单，并通过工具链处理打包、校验、预览和旧格式转换。主应用和 Hatch package builder 必须同步切换到 v1，不能留下主应用只认新格式而 Hatch 仍写旧格式的中间状态。
 
 ## 背景
 
@@ -30,9 +30,9 @@ my-pet/
     preview.webp
 ```
 
-`.zpet` 是这个目录结构的 zip 包形态，而不是另一套 schema。
+`.zip` 和 `.zpet` 都是这个目录结构的 zip 包形态，而不是另一套 schema；`.zpet` 只是面向 Z-Pet 用户和系统文件关联心智的 branded extension。
 
-主应用短期只导入 `.zpet` 文件；外部 CLI / 脚本负责把目录打包成 `.zpet`。未来如果主应用支持选择目录，也必须先走同一套 package validation，不能直接让 runtime、preferences 或 asset store 消费作者目录。
+主应用导入入口已经支持选择 authoring directory、标准 `.zip` 和 `.zpet` 文件。三者都必须先走同一套 package validation，不能直接让 runtime、preferences 或 asset store 消费作者目录或 zip entry。主应用导出默认仍写 `.zpet`，外部 CLI / 脚本可以按需要打包为 `.zip` 或 `.zpet`。
 
 ### 2. 新格式标识
 
@@ -77,7 +77,7 @@ v1 asset metadata 推荐为：
 
 ### 4. 重复导入创建新副本
 
-v1 不做内容级重复导入检测。用户重复导入同一个 `.zpet` 时，主应用创建新的本地 suite 副本，并保持当前 active suite 不变。
+v1 不做内容级重复导入检测。用户重复导入同一个目录、`.zip` 或 `.zpet` 时，主应用创建新的本地 suite 副本，并保持当前 active suite 不变。
 
 如果 suite 名称冲突，suite library 可以通过现有命名策略区分本地副本；导入链路不需要判断两个 package 是否“内容相同”。
 
@@ -130,7 +130,7 @@ v1 不引入脚本化动作系统、插件运行时或任意状态机。第一�
 - `galleryItems`
 - 非敏感 `aiPersona`
 
-运行时、scheduler、orchestrator 和 image manager 仍然只消费导入后生成的本机 suite / asset refs，不直接读取 `.zpet` 或 authoring directory。
+运行时、scheduler、orchestrator 和 image manager 仍然只消费导入后生成的本机 suite / asset refs，不直接读取 `.zpet`、`.zip` 或 authoring directory。
 
 ### 7. 图片格式继续收窄
 
@@ -226,10 +226,10 @@ v1 portable package 只允许：
 
 ## 导入边界
 
-主应用导入 `.zpet` 时必须：
+主应用导入 authoring directory、`.zip` 或 `.zpet` 时必须：
 
-1. 读取 zip，确认存在 `manifest.json`。
-2. 只接受 `manifest.json`、`assets/` 下被 manifest 声明的 PNG/WebP，以及可选 `thumbnails/preview.webp`；zip 内存在任何额外 entry 时必须拒绝，不能只通过 unzip filter 静默忽略。
+1. 从目录或 zip 读取 package entries，确认规范化 package root 下存在 `manifest.json`。
+2. 只接受 `manifest.json`、`assets/` 下被 manifest 声明的 PNG/WebP，以及可选 `thumbnails/preview.webp`；zip 或目录中存在任何额外 entry 时必须拒绝，不能静默忽略。
 3. 拒绝绝对路径、`../`、反斜杠路径、NUL、协议 URL、超长路径和隐藏逃逸路径。
 4. 校验 JSON 顶层 `format/version`、metadata、suite 和 assets；未知字段允许存在但忽略。
 5. 校验每个资产的 path、mime、扩展名、size、实际文件长度、文件头和图片尺寸。
