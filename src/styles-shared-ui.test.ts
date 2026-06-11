@@ -30,7 +30,7 @@ describe('shared UI styles contract', () => {
 		expect(styles).toMatch(/--pet-ui-font-body:\s*"SF Pro Text",\s*-apple-system,\s*BlinkMacSystemFont,\s*sans-serif;/);
 		expect(styles).toMatch(/--pet-ui-shell-sidebar-width:\s*220px;/);
 		expect(styles).toMatch(/--pet-ui-shell-main-padding:\s*40px;/);
-		expect(styles).toMatch(/--pet-ui-shell-chat-sidebar-open-width:\s*clamp\(236px,\s*24vw,\s*268px\);/);
+		expect(styles).toMatch(/--pet-ui-shell-chat-sidebar-open-width:\s*clamp\(252px,\s*26vw,\s*276px\);/);
 		expect(styles).toMatch(/--pet-ui-shell-chat-sidebar-collapsed-width:\s*0px;/);
 		expect(styles).toMatch(/--pet-ui-shell-titlebar-safe-top:\s*54px;/);
 		expect(styles).toMatch(/--pet-ui-radius-control:\s*8px;/);
@@ -82,7 +82,7 @@ describe('shared UI styles contract', () => {
 			/min-height:\s*100%;/,
 			/box-sizing:\s*border-box;/,
 			/position:\s*relative;/,
-			/grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\)\s+var\(--pet-chat-companion-stage-width\);/,
+			/grid-template-columns:\s*auto\s+var\(--pet-chat-sidebar-resizer-width\)\s+minmax\(0,\s*1fr\)\s+var\(--pet-chat-companion-stage-width\);/,
 			/overflow:\s*hidden;/,
 			/background:\s*var\(--pet-console-bg\);/,
 			/color:\s*var\(--pet-console-text\);/,
@@ -105,7 +105,7 @@ describe('shared UI styles contract', () => {
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-workspace', [
 			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
 			/gap:\s*12px;/,
-			/padding:\s*30px\s+36px\s+22px;/,
+			/padding:\s*28px\s+32px\s+20px;/,
 			/background:\s*var\(--pet-console-bg\);/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-console-shell > .pet-shell-titlebar-drag-region,\n.pet-chat-shell > .pet-shell-titlebar-drag-region,\n.pet-lab-shell > .pet-shell-titlebar-drag-region', [
