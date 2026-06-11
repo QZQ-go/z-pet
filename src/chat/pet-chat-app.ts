@@ -990,9 +990,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const toggles = root.querySelectorAll<HTMLButtonElement>('[data-chat-companion-presence-toggle]');
 		const isRailStageLayout = layoutVariant === 'rail-stage';
 		const isHeaderIdentityVisible = isRailStageLayout || !options.companionStageSnapshot || isCompanionPresenceFolded;
-		const toggleAriaLabel = isRailStageLayout
-			? isCompanionPresenceFolded ? '显示桌宠陪伴' : '显示聊天记录'
-			: isCompanionPresenceFolded ? '展开桌宠舞台' : '折叠桌宠舞台';
+		const toggleAriaLabel = isCompanionPresenceFolded ? '展开桌宠舞台' : '折叠桌宠舞台';
 		const activeRailStageView = isCompanionPresenceFolded ? 'history' : 'stage';
 
 		shell?.setAttribute('data-chat-companion-presence-folded', isCompanionPresenceFolded ? 'true' : 'false');
@@ -1018,6 +1016,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			}
 		}
 		toggles.forEach((toggle) => {
+			if (isRailStageLayout) {
+				const target = toggle.dataset.chatCompanionPresenceTarget;
+				toggle.setAttribute('aria-label', target === 'history' ? '显示聊天记录' : '显示桌宠陪伴');
+				return;
+			}
+
 			toggle.setAttribute('aria-label', toggleAriaLabel);
 		});
 		root.querySelector('[data-chat-companion-menu]')?.remove();

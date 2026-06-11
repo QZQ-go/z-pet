@@ -97,6 +97,15 @@ function renderRailStageToggle(targetView: "stage" | "history"): string {
 	`.trim();
 }
 
+function renderRailStageModeHeader(title: string, targetView: "stage" | "history"): string {
+	return `
+		<div class="pet-chat-rail-mode-header" data-chat-rail-mode-header>
+			<h2 class="pet-chat-rail-mode-header__title">${escapeHtml(title)}</h2>
+			${renderRailStageToggle(targetView)}
+		</div>
+	`.trim();
+}
+
 function renderSessionSearchDialog(model: PetChatLayoutModel): string {
   if (!model.shouldShowSessionSearch) {
     return "";
@@ -128,10 +137,11 @@ function renderHistorySection(model: PetChatLayoutModel, options: {
 } = {}): string {
   return `
     <section class="pet-chat-history__section" id="pet-chat-history-section" data-chat-history-section aria-label="历史对话" role="tabpanel" aria-hidden="${options.isHidden ? "true" : "false"}"${options.isHidden ? " inert" : ""}>
-      <div class="pet-chat-history__header">
-        <h2 class="pet-chat-history__title">聊天记录</h2>
-        ${options.includeRailStageToggle ? renderRailStageToggle("stage") : ""}
-      </div>
+      ${options.includeRailStageToggle ? renderRailStageModeHeader("聊天记录", "stage") : `
+        <div class="pet-chat-history__header">
+          <h2 class="pet-chat-history__title">聊天记录</h2>
+        </div>
+      `.trim()}
       <nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
         ${model.visibleSessionsHtml || `<p class="pet-ui-compact-empty pet-chat-history__empty" data-chat-session-empty>${escapeHtml(model.sessionEmptyText)}</p>`}
       </nav>
@@ -266,9 +276,7 @@ function renderRailStagePetChatLayout(model: PetChatLayoutModel): string {
       <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录与桌宠舞台" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
         ${renderHistoryControls(model, { includeRailStageToggle: true })}
         <div class="pet-chat-history__stage-panel" id="pet-chat-rail-stage-panel" data-chat-rail-stage-panel role="tabpanel" aria-hidden="${isHistoryVisible ? "true" : "false"}"${isHistoryVisible ? " inert" : ""}>
-          <div class="pet-chat-history__stage-toolbar">
-            ${renderRailStageToggle("history")}
-          </div>
+          ${renderRailStageModeHeader("桌宠陪伴", "history")}
           ${model.companionStageShellHtml}
         </div>
         ${renderHistorySection(model, { isHidden: !isHistoryVisible, includeRailStageToggle: true })}

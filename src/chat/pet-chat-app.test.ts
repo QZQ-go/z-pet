@@ -225,10 +225,12 @@ describe("pet-chat-app", () => {
 		expect(root.querySelectorAll("[data-chat-sidebar-toggle]")).toHaveLength(1);
 		expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
 		expect(root.querySelectorAll("[data-chat-rail-stage-toggle]")).toHaveLength(2);
-		expect(root.querySelector(".pet-chat-history__stage-toolbar [data-chat-rail-stage-toggle]")?.getAttribute("data-chat-companion-presence-target")).toBe("history");
-		expect(root.querySelector(".pet-chat-history__stage-toolbar [data-chat-rail-stage-toggle]")?.getAttribute("aria-label")).toBe("显示聊天记录");
-		expect(root.querySelector(".pet-chat-history__header [data-chat-rail-stage-toggle]")?.getAttribute("data-chat-companion-presence-target")).toBe("stage");
-		expect(root.querySelector(".pet-chat-history__header [data-chat-rail-stage-toggle]")?.getAttribute("aria-label")).toBe("显示桌宠陪伴");
+		expect(root.querySelector("[data-chat-rail-stage-panel] [data-chat-rail-mode-header]")?.textContent).toContain("桌宠陪伴");
+		expect(root.querySelector("[data-chat-history-section] [data-chat-rail-mode-header]")?.textContent).toContain("聊天记录");
+		expect(root.querySelector("[data-chat-rail-stage-panel] [data-chat-rail-stage-toggle]")?.getAttribute("data-chat-companion-presence-target")).toBe("history");
+		expect(root.querySelector("[data-chat-rail-stage-panel] [data-chat-rail-stage-toggle]")?.getAttribute("aria-label")).toBe("显示聊天记录");
+		expect(root.querySelector("[data-chat-history-section] [data-chat-rail-stage-toggle]")?.getAttribute("data-chat-companion-presence-target")).toBe("stage");
+		expect(root.querySelector("[data-chat-history-section] [data-chat-rail-stage-toggle]")?.getAttribute("aria-label")).toBe("显示桌宠陪伴");
 		expect(root.querySelector("[data-chat-rail-stage-panel]")?.contains(root.querySelector("[data-chat-companion-stage]"))).toBe(true);
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
@@ -457,7 +459,7 @@ describe("pet-chat-app", () => {
 		const railStagePanel = root.querySelector("[data-chat-rail-stage-panel]");
 		const stage = root.querySelector("[data-chat-companion-stage]");
 		const historySection = root.querySelector("[data-chat-history-section]");
-		const historyToggle = root.querySelector<HTMLButtonElement>('.pet-chat-history__stage-toolbar [data-chat-rail-stage-toggle]');
+		const historyToggle = root.querySelector<HTMLButtonElement>('[data-chat-rail-stage-panel] [data-chat-rail-stage-toggle]');
 
 		expect(shell?.getAttribute("data-chat-layout-variant")).toBe("rail-stage");
 		expect(shell?.getAttribute("data-chat-rail-stage-view")).toBe("stage");
@@ -488,8 +490,8 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-history-section]")?.getAttribute("aria-hidden")).toBe("false");
 			expect(root.querySelector("[data-chat-rail-stage-panel]")?.getAttribute("aria-hidden")).toBe("true");
 			expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
-			expect(root.querySelector('.pet-chat-history__header [data-chat-rail-stage-toggle]')?.getAttribute("data-chat-companion-presence-target")).toBe("stage");
-			expect(root.querySelector('.pet-chat-history__header [data-chat-rail-stage-toggle]')?.getAttribute("aria-label")).toBe("显示桌宠陪伴");
+			expect(root.querySelector('[data-chat-history-section] [data-chat-rail-stage-toggle]')?.getAttribute("data-chat-companion-presence-target")).toBe("stage");
+			expect(root.querySelector('[data-chat-history-section] [data-chat-rail-stage-toggle]')?.getAttribute("aria-label")).toBe("显示桌宠陪伴");
 		});
 	});
 
