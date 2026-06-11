@@ -1,6 +1,6 @@
 # Open Zpet Format v1 Migration Roadmap
 
-> 状态：active
+> 状态：active（Wave 1 已落地；Wave 2+ 待推进）
 > 维护人：qzq
 > 创建日期：2026-06-10
 > 结论：新的开放 `.zpet` 格式只维护一套 authoring directory 结构；`.zpet` 是该目录结构的 zip 包形态。v1 移除 `sha256`、允许重复导入创建新副本、保留 PNG/WebP 白名单，并通过工具链处理打包、校验、预览和旧格式转换。主应用和 Hatch package builder 必须同步切换到 v1，不能留下主应用只认新格式而 Hatch 仍写旧格式的中间状态。
@@ -305,6 +305,8 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 
 ### Wave 1：主应用与 Hatch 同步迁移
 
+实现状态：已完成。主应用 import / export / archive / bundle / review 链路和 Hatch package builder 已同步切换到 `format: "zpet"` / `version: 1`；后续 CLI、示例包和普通导入审阅体验仍按 Wave 2+ 推进。
+
 - 将 manifest parser / serializer 切到 `format: "zpet"` / `version: 1`。
 - 新增 `metadata` sanitizer。
 - 明确未知字段允许但忽略。
@@ -371,7 +373,7 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 
 ## 待回填文档
 
-实现稳定后需要同步核对：
+Wave 1 实现后已同步核对：
 
 - `docs/product/开放桌宠包格式.md`
 - `docs/product/桌宠套组产品说明.md`

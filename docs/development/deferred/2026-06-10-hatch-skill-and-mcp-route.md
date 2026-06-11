@@ -5,6 +5,8 @@
 > 创建日期：2026-06-10
 > 结论：冻结 App 内桌宠实验室产品化；短期默认只做外部 Agent 可调用的 `z-pet` skill / toolchain，MCP 仅保留为后续窄接口候选。
 
+> 历史说明：本文保留 skill-first / MCP 取舍背景；`.zpet` v1 格式细节以后续 active migration roadmap、开放包产品文档和 asset/package 架构文档为准。
+
 ## 背景
 
 桌宠实验室最初参考 Codex `hatch-pet` skill，希望把“生成一整套桌宠素材”做进 App 内 authoring 表面。但随着 Lab 承接人设图、槽位任务、安装前审阅、provider 凭据、页面导航和控制台迁移，复杂度已经明显偏离 MVP 重心。

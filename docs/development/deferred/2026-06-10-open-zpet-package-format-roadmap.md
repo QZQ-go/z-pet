@@ -5,6 +5,8 @@
 > 创建日期：2026-06-10
 > 结论：桌宠实验室暂停产品化后，继续把自定义桌宠能力沉到开放 `.zpet` 包格式；后续恢复开发时优先做 schema、示例包、校验器和导入体验，而不是重启完整 App 内素材生产 IDE。
 
+> 历史说明：本文是 v1 migration 前的 deferred 路线记录，其中关于 `sha256`、重复导入提示和波次顺序的内容已被 `docs/development/2026-06-10-open-zpet-format-v1-migration-roadmap.md` 取代。后续实现应以 active v1 migration roadmap 和长期 product / architecture 文档为准。
+
 ## 背景
 
 当前 App 内桌宠实验室已经暂停产品化，路线转向 skill-first：外部 Agent / toolchain 生成 `.zpet`，主应用负责审阅、导入和运行。

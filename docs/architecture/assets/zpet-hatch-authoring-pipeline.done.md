@@ -170,8 +170,9 @@ thumbnails/preview.webp
 
 `manifest.json` 使用当前主应用 `.zpet` schema：
 
-- `format: "z-pet-suite"`；
+- `format: "zpet"`；
 - `version: 1`；
+- package `metadata`，包含公开 id、name、author、version 和 description；
 - suite name；
 - `schedulerConfig`；
 - package `appearanceRefs`；
@@ -180,9 +181,9 @@ thumbnails/preview.webp
 - `removedActionEditorActionGroupIds: []`；
 - default trigger bindings；
 - `galleryItems`；
-- package asset metadata，包括 path、mime、sha256、size。
+- package asset metadata，包括 path、mime、size，不包含 portable `sha256`。
 
-包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。`thumbnails/preview.webp` 是由 QA contact sheet 派生的可选审阅缩略图，不进入 manifest `assets`，也不会作为 runtime 素材安装。package builder 不写作者本机绝对路径、`imageSrc`、`file://`、blob URL、Vite hash URL 或凭据。
+包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。`thumbnails/preview.webp` 是由 QA contact sheet 派生的可选审阅缩略图，不进入 manifest `assets`，也不会作为 runtime 素材安装。package builder 不写作者本机绝对路径、`imageSrc`、gallery `src`、suite id、本机 asset store id、`file://`、blob URL、Vite hash URL 或凭据。
 
 `rest-looking` 当前会进入 `appearanceRefs` 和 gallery；由于主应用 action editor 内建 action group 定义暂未包含 `rest-looking`，package builder 不伪造该 action group。
 
