@@ -215,7 +215,7 @@ entry root normalization 负责把不同载体整理成同一套 package facts�
 
 ### Wave 3：目录导入 Native Command
 
-状态：待开始。
+状态：已完成。
 
 目标：
 

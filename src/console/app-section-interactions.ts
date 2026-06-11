@@ -292,6 +292,9 @@ export function mountActiveConsoleSectionInteractions({
 		const importAction = root.querySelector<HTMLButtonElement>(
 			"[data-suite-import]",
 		);
+		const importDirectoryAction = root.querySelector<HTMLButtonElement>(
+			"[data-suite-import-directory]",
+		);
 		const hatchImportAction = root.querySelector<HTMLButtonElement>(
 			"[data-suite-hatch-import]",
 		);
@@ -325,6 +328,7 @@ export function mountActiveConsoleSectionInteractions({
 			!addDefaultAction ||
 			!exportAction ||
 			!importAction ||
+			!importDirectoryAction ||
 			!hatchImportAction
 		) {
 			throw new Error("Console pet suite controls failed to mount");
@@ -336,6 +340,7 @@ export function mountActiveConsoleSectionInteractions({
 			signal: mounted.suiteRootEventsController.signal,
 			addDefaultAction,
 			importAction,
+			importDirectoryAction,
 			hatchImportAction,
 			exportAction,
 			switchActions,

@@ -26,8 +26,9 @@ interface SuitePackageImportCopy {
 	failedOpenMessage: string;
 	failedArchiveMessage: string;
 	failedRequiredAppearanceMessage: string;
-	pendingAction: "import" | "hatch";
+	pendingAction: "import" | "directory" | "hatch";
 	pendingActionLabel: string;
+	importKind?: "file" | "directory";
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	duplicateTitle: string;
 	duplicateMessage: string;
@@ -47,6 +48,7 @@ export interface MountSuitePanelInteractionsOptions {
 	signal: AbortSignal;
 	addDefaultAction: HTMLButtonElement;
 	importAction: HTMLButtonElement;
+	importDirectoryAction: HTMLButtonElement;
 	hatchImportAction: HTMLButtonElement;
 	exportAction: HTMLButtonElement;
 	switchActions: HTMLButtonElement[];
@@ -85,6 +87,7 @@ export function mountSuitePanelInteractions({
 	signal,
 	addDefaultAction,
 	importAction,
+	importDirectoryAction,
 	hatchImportAction,
 	exportAction,
 	switchActions,
@@ -238,6 +241,7 @@ export function mountSuitePanelInteractions({
 		setSuitePackageImportBusyState({
 			root,
 			importAction,
+			importDirectoryAction,
 			hatchImportAction,
 			pendingAction: copy.pendingAction,
 			pendingActionLabel: copy.pendingActionLabel,
@@ -245,13 +249,19 @@ export function mountSuitePanelInteractions({
 
 		try {
 			const preferencesBeforeImport = getPreferences();
-			const importResult = await suitePackageImporter.importSuitePackage(
-				preferencesBeforeImport,
-				{
-					refreshPreferences,
-					requiredAppearanceSlots: copy.requiredAppearanceSlots,
-				},
-			);
+			const importContext = {
+				refreshPreferences,
+				requiredAppearanceSlots: copy.requiredAppearanceSlots,
+			};
+			const importResult = copy.importKind === "directory" && suitePackageImporter.importSuitePackageDirectory
+				? await suitePackageImporter.importSuitePackageDirectory(
+						preferencesBeforeImport,
+						importContext,
+					)
+				: await suitePackageImporter.importSuitePackage(
+						preferencesBeforeImport,
+						importContext,
+					);
 
 			if (importResult.status === "cancelled") {
 				return;
@@ -302,9 +312,11 @@ export function mountSuitePanelInteractions({
 			if (root.contains(importAction)) {
 				importAction.disabled = false;
 			}
-			if (root.contains(hatchImportAction)) {
-				hatchImportAction.disabled = false;
-			}
+			[importDirectoryAction, hatchImportAction].forEach((action) => {
+				if (root.contains(action)) {
+					action.disabled = false;
+				}
+			});
 			clearSuitePackageImportBusyState(root);
 		}
 	};
@@ -321,6 +333,7 @@ export function mountSuitePanelInteractions({
 		setSuitePackageImportBusyState({
 			root,
 			importAction,
+			importDirectoryAction,
 			hatchImportAction,
 			pendingAction: copy.pendingAction,
 			pendingActionLabel: copy.pendingActionLabel,
@@ -387,9 +400,11 @@ export function mountSuitePanelInteractions({
 			if (root.contains(importAction)) {
 				importAction.disabled = false;
 			}
-			if (root.contains(hatchImportAction)) {
-				hatchImportAction.disabled = false;
-			}
+			[importDirectoryAction, hatchImportAction].forEach((action) => {
+				if (root.contains(action)) {
+					action.disabled = false;
+				}
+			});
 			clearSuitePackageImportBusyState(root);
 		}
 	};
@@ -404,6 +419,36 @@ export function mountSuitePanelInteractions({
 				"桌宠包缺少必需素材槽位，请确认文件完整后重试。",
 			pendingAction: "import",
 			pendingActionLabel: "导入中…",
+			duplicateTitle: "套组已存在",
+			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
+			duplicateMessageWithSummary: (summary) =>
+				formatDuplicateSuitePackageMessage({
+					actionLabel: "套组已存在",
+					fallbackMessage: "没有重复导入，也没有修改当前桌宠。",
+					summary,
+				}),
+			successTitle: "套组已导入",
+			successMessage: "已导入套组，当前桌宠未切换。",
+			successMessageWithSuiteName: (suiteName, summary) =>
+				formatImportedSuiteSuccessMessage({
+					actionLabel: "已导入",
+					suiteName,
+					summary,
+				}),
+		});
+	});
+
+	importDirectoryAction.addEventListener("click", () => {
+		void runSuitePackageImport({
+			failedTitle: "导入失败",
+			failedMessage: "导入桌宠包目录失败，请确认目录完整后重试。",
+			failedOpenMessage: "无法读取桌宠包目录，请确认目录未损坏后重试。",
+			failedArchiveMessage: "桌宠包目录内容无效，请确认目录完整后重试。",
+			failedRequiredAppearanceMessage:
+				"桌宠包目录缺少必需素材槽位，请确认目录完整后重试。",
+			pendingAction: "directory",
+			pendingActionLabel: "导入中…",
+			importKind: "directory",
 			duplicateTitle: "套组已存在",
 			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
 			duplicateMessageWithSummary: (summary) =>
@@ -468,6 +513,7 @@ export function mountSuitePanelInteractions({
 		setSuitePackageImportBusyState({
 			root,
 			importAction,
+			importDirectoryAction,
 			hatchImportAction,
 			pendingAction: "hatch",
 			pendingActionLabel: "读取中…",
@@ -497,9 +543,11 @@ export function mountSuitePanelInteractions({
 				if (root.contains(importAction)) {
 					importAction.disabled = false;
 				}
-				if (root.contains(hatchImportAction)) {
-					hatchImportAction.disabled = false;
-				}
+				[importDirectoryAction, hatchImportAction].forEach((action) => {
+					if (root.contains(action)) {
+						action.disabled = false;
+					}
+				});
 				clearSuitePackageImportBusyState(root);
 				showHatchPackageReview(openResult.package);
 			})
@@ -514,9 +562,11 @@ export function mountSuitePanelInteractions({
 				if (root.contains(importAction)) {
 					importAction.disabled = false;
 				}
-				if (root.contains(hatchImportAction)) {
-					hatchImportAction.disabled = false;
-				}
+				[importDirectoryAction, hatchImportAction].forEach((action) => {
+					if (root.contains(action)) {
+						action.disabled = false;
+					}
+				});
 				clearSuitePackageImportBusyState(root);
 			});
 	});
@@ -792,14 +842,16 @@ function focusActionEditorNavigation(root: HTMLElement): void {
 function setSuitePackageImportBusyState({
 	root,
 	importAction,
+	importDirectoryAction,
 	hatchImportAction,
 	pendingAction,
 	pendingActionLabel,
 }: {
 	root: HTMLElement;
 	importAction: HTMLButtonElement;
+	importDirectoryAction: HTMLButtonElement;
 	hatchImportAction: HTMLButtonElement;
-	pendingAction: "import" | "hatch";
+	pendingAction: "import" | "directory" | "hatch";
 	pendingActionLabel: string;
 }): void {
 	const suitePanel = root.querySelector<HTMLElement>(
@@ -808,10 +860,15 @@ function setSuitePackageImportBusyState({
 
 	suitePanel?.setAttribute("aria-busy", "true");
 	importAction.disabled = true;
+	importDirectoryAction.disabled = true;
 	hatchImportAction.disabled = true;
 
 	const pendingButton =
-		pendingAction === "hatch" ? hatchImportAction : importAction;
+		pendingAction === "hatch"
+			? hatchImportAction
+			: pendingAction === "directory"
+				? importDirectoryAction
+				: importAction;
 	pendingButton.dataset.suitePackageIdleLabel = pendingButton.textContent ?? "";
 	pendingButton.textContent = pendingActionLabel;
 }

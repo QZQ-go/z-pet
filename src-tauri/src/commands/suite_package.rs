@@ -1,13 +1,25 @@
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     time::Instant,
 };
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt;
+
+use serde::Serialize;
 use tauri::ipc::Response;
 
 use super::diagnostics;
 
 const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
+const ALLOWED_DIRECTORY_ENTRY_ROOTS: [&str; 2] = ["assets", "thumbnails"];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SuitePackageDirectoryEntry {
+    path: String,
+    bytes: Vec<u8>,
+}
 
 #[tauri::command]
 pub(crate) fn write_suite_package_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
@@ -41,6 +53,28 @@ pub(crate) fn read_suite_package_file(path: String) -> Result<Response, String> 
 
     if let Err(error) = &result {
         record_suite_package_command_diagnostic("read_suite_package_file", started_at, error, None);
+    }
+
+    result
+}
+
+#[tauri::command]
+pub(crate) fn read_suite_package_directory(
+    path: String,
+) -> Result<Vec<SuitePackageDirectoryEntry>, String> {
+    let started_at = Instant::now();
+    let result: Result<Vec<SuitePackageDirectoryEntry>, String> = (|| {
+        let package_path = resolve_suite_package_directory_path(&path)?;
+        read_suite_package_directory_entries(&package_path)
+    })();
+
+    if let Err(error) = &result {
+        record_suite_package_command_diagnostic(
+            "read_suite_package_directory",
+            started_at,
+            error,
+            None,
+        );
     }
 
     result
@@ -157,6 +191,30 @@ fn resolve_suite_package_read_path(path: &str) -> Result<PathBuf, String> {
         .map_err(|error| error.to_string())
 }
 
+fn resolve_suite_package_directory_path(path: &str) -> Result<PathBuf, String> {
+    if path.is_empty() || path.contains('\0') {
+        return Err("Invalid suite package directory path".to_string());
+    }
+
+    let package_path = Path::new(path);
+    let metadata = package_path.metadata().map_err(|error| error.to_string())?;
+    if !metadata.is_dir() {
+        return Err("Invalid suite package directory".to_string());
+    }
+
+    if package_path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Suite package directory path must not be a symlink".to_string());
+    }
+
+    package_path
+        .canonicalize()
+        .map_err(|error| error.to_string())
+}
+
 fn is_supported_suite_package_import_extension(path: &Path) -> bool {
     matches!(
         path.extension()
@@ -164,6 +222,185 @@ fn is_supported_suite_package_import_extension(path: &Path) -> bool {
             .map(|extension| extension.to_ascii_lowercase()),
         Some(extension) if extension == "zpet" || extension == "zip"
     )
+}
+
+fn read_suite_package_directory_entries(
+    package_path: &Path,
+) -> Result<Vec<SuitePackageDirectoryEntry>, String> {
+    validate_package_directory_root_entries(package_path)?;
+
+    let mut entries = Vec::new();
+    read_allowed_package_file(package_path, Path::new("manifest.json"), &mut entries)?;
+
+    for root in ALLOWED_DIRECTORY_ENTRY_ROOTS {
+        let directory = package_path.join(root);
+        if !directory.exists() {
+            continue;
+        }
+
+        validate_package_directory_child(package_path, Path::new(root))?;
+        read_package_directory_recursive(package_path, Path::new(root), &mut entries)?;
+    }
+
+    if entries.is_empty() {
+        return Err("Invalid suite package directory".to_string());
+    }
+
+    Ok(entries)
+}
+
+fn validate_package_directory_root_entries(package_path: &Path) -> Result<(), String> {
+    for entry in fs::read_dir(package_path).map_err(|error| error.to_string())? {
+        let entry = entry.map_err(|error| error.to_string())?;
+        let file_name = entry.file_name();
+        let root_name = file_name
+            .to_str()
+            .ok_or_else(|| "Invalid suite package directory entry".to_string())?;
+
+        if root_name != "manifest.json" && !ALLOWED_DIRECTORY_ENTRY_ROOTS.contains(&root_name) {
+            return Err("Invalid suite package directory entry".to_string());
+        }
+
+        validate_package_directory_child(package_path, Path::new(root_name))?;
+    }
+
+    Ok(())
+}
+
+fn read_package_directory_recursive(
+    package_path: &Path,
+    relative_directory: &Path,
+    entries: &mut Vec<SuitePackageDirectoryEntry>,
+) -> Result<(), String> {
+    let directory = package_path.join(relative_directory);
+    let mut has_child = false;
+    for entry in fs::read_dir(&directory).map_err(|error| error.to_string())? {
+        has_child = true;
+        let entry = entry.map_err(|error| error.to_string())?;
+        let file_name = entry.file_name();
+        let relative_path = relative_directory.join(file_name);
+        let metadata = validate_package_directory_child(package_path, &relative_path)?;
+
+        if metadata.is_dir() {
+            read_package_directory_recursive(package_path, &relative_path, entries)?;
+        } else if metadata.is_file() {
+            read_allowed_package_file(package_path, &relative_path, entries)?;
+        } else {
+            return Err("Suite package directory contains a special file".to_string());
+        }
+    }
+
+    if !has_child {
+        return Err("Suite package directory contains an empty directory".to_string());
+    }
+
+    Ok(())
+}
+
+fn validate_package_directory_child(
+    package_path: &Path,
+    relative_path: &Path,
+) -> Result<fs::Metadata, String> {
+    let normalized_path = normalize_package_directory_entry_path(relative_path)?;
+    if !is_allowed_package_directory_entry_path(&normalized_path) {
+        return Err("Invalid suite package directory entry".to_string());
+    }
+
+    let full_path = package_path.join(&normalized_path);
+    let symlink_metadata = full_path.symlink_metadata().map_err(|error| error.to_string())?;
+    if symlink_metadata.file_type().is_symlink() {
+        return Err("Suite package directory entries must not be symlinks".to_string());
+    }
+
+    if is_hardlink(&symlink_metadata) {
+        return Err("Suite package directory entries must not be hardlinks".to_string());
+    }
+
+    let canonical_path = full_path.canonicalize().map_err(|error| error.to_string())?;
+    if !canonical_path.starts_with(package_path) {
+        return Err("Suite package directory entry escaped package root".to_string());
+    }
+
+    Ok(symlink_metadata)
+}
+
+fn read_allowed_package_file(
+    package_path: &Path,
+    relative_path: &Path,
+    entries: &mut Vec<SuitePackageDirectoryEntry>,
+) -> Result<(), String> {
+    let metadata = validate_package_directory_child(package_path, relative_path)?;
+    if !metadata.is_file() || metadata.len() == 0 {
+        return Err("Invalid suite package directory file".to_string());
+    }
+
+    let byte_len = usize::try_from(metadata.len())
+        .map_err(|_| "Invalid suite package directory file".to_string())?;
+    if byte_len > MAX_SUITE_PACKAGE_FILE_BYTES {
+        return Err("Invalid suite package directory file".to_string());
+    }
+
+    let normalized_path = normalize_package_directory_entry_path(relative_path)?;
+    let bytes = fs::read(package_path.join(&normalized_path)).map_err(|error| error.to_string())?;
+    entries.push(SuitePackageDirectoryEntry {
+        path: normalized_path
+            .to_str()
+            .ok_or_else(|| "Invalid suite package directory entry".to_string())?
+            .replace('\\', "/"),
+        bytes,
+    });
+
+    let total_bytes = entries
+        .iter()
+        .try_fold(0usize, |total, entry| total.checked_add(entry.bytes.len()))
+        .ok_or_else(|| "Invalid suite package directory".to_string())?;
+    if total_bytes > MAX_SUITE_PACKAGE_FILE_BYTES {
+        return Err("Invalid suite package directory".to_string());
+    }
+
+    Ok(())
+}
+
+fn normalize_package_directory_entry_path(relative_path: &Path) -> Result<PathBuf, String> {
+    let mut normalized = PathBuf::new();
+    for component in relative_path.components() {
+        match component {
+            Component::Normal(segment) => normalized.push(segment),
+            _ => return Err("Invalid suite package directory entry".to_string()),
+        }
+    }
+
+    if normalized.as_os_str().is_empty() {
+        return Err("Invalid suite package directory entry".to_string());
+    }
+
+    Ok(normalized)
+}
+
+fn is_allowed_package_directory_entry_path(relative_path: &Path) -> bool {
+    if relative_path == Path::new("manifest.json") {
+        return true;
+    }
+
+    relative_path
+        .components()
+        .next()
+        .and_then(|component| match component {
+            Component::Normal(segment) => segment.to_str(),
+            _ => None,
+        })
+        .map(|root| ALLOWED_DIRECTORY_ENTRY_ROOTS.contains(&root))
+        .unwrap_or(false)
+}
+
+#[cfg(unix)]
+fn is_hardlink(metadata: &fs::Metadata) -> bool {
+    metadata.is_file() && metadata.nlink() > 1
+}
+
+#[cfg(not(unix))]
+fn is_hardlink(_metadata: &fs::Metadata) -> bool {
+    false
 }
 
 #[cfg(test)]
@@ -327,6 +564,115 @@ mod tests {
             symlink_path
                 .to_str()
                 .expect("test path should be valid unicode"),
+        )
+        .is_err());
+
+        let _ = fs::remove_file(outside_file);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn suite_package_directory_read_returns_allowed_entries() {
+        let root = create_test_root();
+        fs::create_dir_all(root.join("assets")).expect("assets directory should be created");
+        fs::create_dir_all(root.join("thumbnails")).expect("thumbnails directory should be created");
+        fs::write(root.join("manifest.json"), br#"{"format":"zpet"}"#)
+            .expect("manifest should be written");
+        fs::write(root.join("assets").join("idle.webp"), b"asset")
+            .expect("asset should be written");
+        fs::write(root.join("thumbnails").join("preview.webp"), b"preview")
+            .expect("preview should be written");
+
+        let entries = read_suite_package_directory_entries(
+            &root
+                .canonicalize()
+                .expect("test root should canonicalize"),
+        )
+        .expect("valid directory should read");
+
+        let mut paths = entries
+            .iter()
+            .map(|entry| entry.path.as_str())
+            .collect::<Vec<_>>();
+        paths.sort_unstable();
+        assert_eq!(paths, vec!["assets/idle.webp", "manifest.json", "thumbnails/preview.webp"]);
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn suite_package_directory_read_rejects_extra_root_entries_and_empty_directories() {
+        let root = create_test_root();
+        fs::write(root.join("manifest.json"), br#"{"format":"zpet"}"#)
+            .expect("manifest should be written");
+        fs::write(root.join("README.md"), b"extra").expect("extra file should be written");
+
+        assert!(read_suite_package_directory_entries(
+            &root
+                .canonicalize()
+                .expect("test root should canonicalize"),
+        )
+        .is_err());
+
+        let _ = fs::remove_file(root.join("README.md"));
+        fs::create_dir_all(root.join("assets").join("empty"))
+            .expect("empty directory should be created");
+
+        assert!(read_suite_package_directory_entries(
+            &root
+                .canonicalize()
+                .expect("test root should canonicalize"),
+        )
+        .is_err());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn suite_package_directory_read_rejects_symlink_entries() {
+        let root = create_test_root();
+        fs::create_dir_all(root.join("assets")).expect("assets directory should be created");
+        fs::write(root.join("manifest.json"), br#"{"format":"zpet"}"#)
+            .expect("manifest should be written");
+
+        let outside_file = root.with_file_name("z-pet-outside-directory-entry.webp");
+        fs::write(&outside_file, b"outside").expect("outside file should be written");
+        let symlink_path = root.join("assets").join("linked.webp");
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+
+        assert!(read_suite_package_directory_entries(
+            &root
+                .canonicalize()
+                .expect("test root should canonicalize"),
+        )
+        .is_err());
+
+        let _ = fs::remove_file(outside_file);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn suite_package_directory_read_rejects_hardlink_entries() {
+        let root = create_test_root();
+        fs::create_dir_all(root.join("assets")).expect("assets directory should be created");
+        fs::write(root.join("manifest.json"), br#"{"format":"zpet"}"#)
+            .expect("manifest should be written");
+        let outside_file = root.with_file_name("z-pet-hardlink-source.webp");
+        fs::write(&outside_file, b"outside").expect("outside file should be written");
+        std::fs::hard_link(&outside_file, root.join("assets").join("idle.webp"))
+            .expect("hardlink should be created");
+
+        assert!(read_suite_package_directory_entries(
+            &root
+                .canonicalize()
+                .expect("test root should canonicalize"),
         )
         .is_err());
 

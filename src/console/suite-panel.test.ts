@@ -593,6 +593,74 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("imports a pet suite directory from the suite panel without switching the active suite", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn();
+		const importSuitePackageDirectory = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-directory-imported",
+							name: "目录桌宠",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage,
+				importSuitePackageDirectory,
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import-directory]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(importSuitePackage).not.toHaveBeenCalled();
+		expect(importSuitePackageDirectory).toHaveBeenCalledWith(
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({
+					activeSuiteId: "default-suite",
+				}),
+			}),
+			expect.objectContaining({
+				refreshPreferences: expect.any(Function),
+				requiredAppearanceSlots: undefined,
+			}),
+		);
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
+		expect(
+			root.querySelector('[data-suite-card="suite-directory-imported"]'),
+		).not.toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已导入",
+			message: "已导入：目录桌宠。当前桌宠未切换。",
+			tone: "success",
+		});
+	});
+
 	it("installs a hatch-generated zpet package without switching the active suite", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
@@ -1272,10 +1340,13 @@ describe("suite-panel", () => {
 		const hatchImportButton = root.querySelector<HTMLButtonElement>(
 			"[data-suite-hatch-import]",
 		);
+		const importDirectoryButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-import-directory]",
+		);
 		if (!importButton) {
 			throw new Error("Expected suite import button to mount");
 		}
-		if (!hatchImportButton) {
+		if (!hatchImportButton || !importDirectoryButton) {
 			throw new Error("Expected hatch import button to mount");
 		}
 
@@ -1284,6 +1355,7 @@ describe("suite-panel", () => {
 
 		expect(importSuitePackage).toHaveBeenCalledTimes(1);
 		expect(importButton.disabled).toBe(true);
+		expect(importDirectoryButton.disabled).toBe(true);
 		expect(hatchImportButton.disabled).toBe(true);
 		expect(importButton.textContent?.trim()).toBe("导入中…");
 		expect(hatchImportButton.textContent?.trim()).toBe("安装 Hatch 结果");
@@ -1298,8 +1370,9 @@ describe("suite-panel", () => {
 		await Promise.resolve();
 
 		expect(importButton.disabled).toBe(false);
+		expect(importDirectoryButton.disabled).toBe(false);
 		expect(hatchImportButton.disabled).toBe(false);
-		expect(importButton.textContent?.trim()).toBe("导入套组");
+		expect(importButton.textContent?.trim()).toBe("导入文件");
 		expect(
 			root
 				.querySelector<HTMLElement>('[data-console-panel="suite"]')
@@ -1333,7 +1406,10 @@ describe("suite-panel", () => {
 		const hatchImportButton = root.querySelector<HTMLButtonElement>(
 			"[data-suite-hatch-import]",
 		);
-		if (!importButton || !hatchImportButton) {
+		const importDirectoryButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-import-directory]",
+		);
+		if (!importButton || !hatchImportButton || !importDirectoryButton) {
 			throw new Error("Expected suite import buttons to mount");
 		}
 
@@ -1341,8 +1417,9 @@ describe("suite-panel", () => {
 
 		expect(importSuitePackage).toHaveBeenCalledTimes(1);
 		expect(importButton.disabled).toBe(true);
+		expect(importDirectoryButton.disabled).toBe(true);
 		expect(hatchImportButton.disabled).toBe(true);
-		expect(importButton.textContent?.trim()).toBe("导入套组");
+		expect(importButton.textContent?.trim()).toBe("导入文件");
 		expect(hatchImportButton.textContent?.trim()).toBe("安装中…");
 		expect(
 			root

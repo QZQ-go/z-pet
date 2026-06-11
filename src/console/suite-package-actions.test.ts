@@ -6,15 +6,21 @@ import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 const {
 	exportActivePetSuitePackageArchiveMock,
 	importPetSuitePackageArchiveWithResultMock,
+	importPetSuitePackageBundleWithResultMock,
 	openPetSuitePackageArchiveMock,
+	openPetSuitePackageDirectoryMock,
 	parsePetSuitePackageArchiveMock,
+	createPetSuitePackageBundleFromEntriesMock,
 	savePetSuitePackageArchiveMock,
 	recordRendererDiagnosticMock,
 } = vi.hoisted(() => ({
 	exportActivePetSuitePackageArchiveMock: vi.fn(),
 	importPetSuitePackageArchiveWithResultMock: vi.fn(),
+	importPetSuitePackageBundleWithResultMock: vi.fn(),
 	openPetSuitePackageArchiveMock: vi.fn(),
+	openPetSuitePackageDirectoryMock: vi.fn(),
 	parsePetSuitePackageArchiveMock: vi.fn(),
+	createPetSuitePackageBundleFromEntriesMock: vi.fn(),
 	savePetSuitePackageArchiveMock: vi.fn(),
 	recordRendererDiagnosticMock: vi.fn(),
 }));
@@ -91,14 +97,23 @@ vi.mock("../suite/pet-suite-package-export", () => ({
 
 vi.mock("../suite/pet-suite-package-import", () => ({
 	importPetSuitePackageArchiveWithResult: importPetSuitePackageArchiveWithResultMock,
+	importPetSuitePackageBundleWithResult: importPetSuitePackageBundleWithResultMock,
 }));
 
 vi.mock("../suite/pet-suite-package-open", () => ({
 	openPetSuitePackageArchiveWithResult: openPetSuitePackageArchiveMock,
 }));
 
+vi.mock("../suite/pet-suite-package-open-directory", () => ({
+	openPetSuitePackageDirectoryWithResult: openPetSuitePackageDirectoryMock,
+}));
+
 vi.mock("../suite/pet-suite-package-archive", () => ({
 	parsePetSuitePackageArchive: parsePetSuitePackageArchiveMock,
+}));
+
+vi.mock("../suite/pet-suite-package-source", () => ({
+	createPetSuitePackageBundleFromEntries: createPetSuitePackageBundleFromEntriesMock,
 }));
 
 vi.mock("../suite/pet-suite-package-save", () => ({
@@ -526,6 +541,138 @@ describe("suite-package-actions", () => {
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
 			"/Users/qzq",
 		);
+	});
+
+	it("imports package directories through the shared bundle import service", async () => {
+		const preferences = createDefaultPetPreferences();
+		const latestPreferences = {
+			...preferences,
+			petScale: 1.3,
+		};
+		const entries = {
+			"manifest.json": new Uint8Array([1, 2, 3]),
+			"assets/idle.webp": new Uint8Array([4, 5, 6]),
+		};
+		const bundle = createParsedReviewBundle();
+		openPetSuitePackageDirectoryMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/source-pet",
+			entries,
+			packageId: "imported-123-source-pet",
+		});
+		createPetSuitePackageBundleFromEntriesMock.mockReturnValue(bundle);
+		importPetSuitePackageBundleWithResultMock.mockResolvedValue({
+			status: "imported",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 2,
+				galleryItemCount: 2,
+				hasPreview: true,
+			},
+		});
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackageDirectory?.(
+			preferences,
+			{
+				refreshPreferences: () => latestPreferences,
+				requiredAppearanceSlots: ["idle"],
+			},
+		);
+
+		expect(createPetSuitePackageBundleFromEntriesMock).toHaveBeenCalledWith(entries);
+		expect(importPetSuitePackageBundleWithResultMock).toHaveBeenCalledWith(
+			latestPreferences,
+			bundle,
+			expect.anything(),
+			expect.objectContaining({
+				createPackageInstanceId: expect.any(Function),
+				requiredAppearanceSlots: ["idle"],
+			}),
+		);
+		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
+		expect(parsePetSuitePackageArchiveMock).not.toHaveBeenCalled();
+		expect(result).toEqual({
+			status: "imported",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 2,
+				galleryItemCount: 2,
+				hasPreview: true,
+			},
+		});
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-imported",
+			severity: "info",
+			message: "pet suite package import installed a new suite",
+			payload: {
+				packageId: "imported-123-source-pet",
+				suiteName: "Hatch 小Z",
+				assetCount: 2,
+				galleryItemCount: 2,
+				hasPreview: true,
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
+	it("reports failed package directory opens without leaking paths", async () => {
+		openPetSuitePackageDirectoryMock.mockResolvedValue({
+			status: "failed",
+			reason: "read-failed",
+			packageId: "imported-123-source-pet",
+		});
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackageDirectory?.(
+			createDefaultPetPreferences(),
+		);
+
+		expect(result).toEqual({ status: "failed", reason: "open-failed" });
+		expect(createPetSuitePackageBundleFromEntriesMock).not.toHaveBeenCalled();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-open-failed",
+			severity: "warn",
+			message: "failed to open pet suite package directory",
+			payload: {
+				packageId: "imported-123-source-pet",
+				reason: "read-failed",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
+	it("rejects invalid package directory entries before installing assets", async () => {
+		openPetSuitePackageDirectoryMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/source-pet",
+			entries: { "manifest.json": new Uint8Array([1]) },
+			packageId: "imported-123-source-pet",
+		});
+		createPetSuitePackageBundleFromEntriesMock.mockReturnValue(null);
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackageDirectory?.(
+			createDefaultPetPreferences(),
+		);
+
+		expect(result).toEqual({ status: "failed", reason: "archive-invalid" });
+		expect(importPetSuitePackageBundleWithResultMock).not.toHaveBeenCalled();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-failed",
+			severity: "warn",
+			message: "failed to inspect pet suite package directory",
+			payload: {
+				packageId: "imported-123-source-pet",
+				reason: "archive-invalid",
+			},
+		});
 	});
 
 	it("records a low-sensitivity diagnostic when repeated suite imports create a new copy", async () => {

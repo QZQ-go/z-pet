@@ -94,6 +94,7 @@ pub fn run() {
             app_data_assets::resolve_app_data_asset_file_path,
             suite_package::write_suite_package_file,
             suite_package::read_suite_package_file,
+            suite_package::read_suite_package_directory,
             hatch_tasks::hatch_task_create,
             hatch_tasks::hatch_task_execute,
             hatch_tasks::hatch_task_start_pipeline,

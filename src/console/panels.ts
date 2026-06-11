@@ -300,7 +300,8 @@ export function renderPetSuitePanel({
 				<div class="pet-console-suite-hero__actions">
 					<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-hero__status">当前使用</span>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-add-default>添加默认套组</button>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-import>导入套组</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-import>导入文件</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-import-directory>导入目录</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-hatch-import>安装 Hatch 结果</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-export>导出套组</button>
 				</div>

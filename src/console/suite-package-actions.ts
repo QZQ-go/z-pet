@@ -3,9 +3,14 @@ import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import type { LocalDiagnosticPayload } from "../diagnostics/local-diagnostics";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
-import { importPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-import";
+import {
+	importPetSuitePackageArchiveWithResult,
+	importPetSuitePackageBundleWithResult,
+} from "../suite/pet-suite-package-import";
 import { openPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-open";
+import { openPetSuitePackageDirectoryWithResult } from "../suite/pet-suite-package-open-directory";
 import { parsePetSuitePackageArchive } from "../suite/pet-suite-package-archive";
+import { createPetSuitePackageBundleFromEntries } from "../suite/pet-suite-package-source";
 import { savePetSuitePackageArchive } from "../suite/pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
@@ -71,6 +76,11 @@ export interface OpenedPetSuitePackageArchive {
 	bytes: Uint8Array;
 }
 
+export interface OpenedPetSuitePackageDirectory {
+	packageId: string;
+	entries: Parameters<typeof createPetSuitePackageBundleFromEntries>[0];
+}
+
 export interface PetSuitePackageImportContext {
 	refreshPreferences?: () => PetPreferences;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
@@ -78,6 +88,10 @@ export interface PetSuitePackageImportContext {
 
 export interface PetSuitePackageImporter {
 	importSuitePackage(
+		preferences: PetPreferences,
+		context?: PetSuitePackageImportContext,
+	): Promise<PetSuitePackageImportResult>;
+	importSuitePackageDirectory?(
 		preferences: PetPreferences,
 		context?: PetSuitePackageImportContext,
 	): Promise<PetSuitePackageImportResult>;
@@ -152,6 +166,16 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 			return importOpenedPetSuitePackageForImport(preferences, openedPackage, context);
 		},
 
+		async importSuitePackageDirectory(preferences, context) {
+			const openedPackage = await openPetSuitePackageDirectoryForImport();
+
+			if (openedPackage.status !== "opened") {
+				return openedPackage;
+			}
+
+			return importOpenedPetSuitePackageDirectoryForImport(preferences, openedPackage, context);
+		},
+
 		async openSuitePackageForReview(context) {
 			return openPetSuitePackageForImport(context);
 		},
@@ -202,6 +226,50 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 			status: "opened",
 			packageId: openedPackage.packageId,
 			bytes: openedPackage.bytes,
+		};
+	}
+
+	async function openPetSuitePackageDirectoryForImport(): Promise<
+		| {
+				status: "opened";
+				packageId: string;
+				entries: Parameters<typeof createPetSuitePackageBundleFromEntries>[0];
+		  }
+		| { status: "cancelled" }
+		| {
+				status: "failed";
+				reason?: PetSuitePackageImportFailureReason;
+		  }
+	> {
+		const openedPackage = await openPetSuitePackageDirectoryWithResult();
+		if (openedPackage.status === "cancelled") {
+			recordRendererDiagnostic({
+				surface: "console",
+				category: "suite-package-import-cancelled",
+				severity: "info",
+				message: "pet suite package directory import open was cancelled",
+			});
+			return { status: "cancelled" };
+		}
+
+		if (openedPackage.status === "failed") {
+			recordRendererDiagnostic({
+				surface: "console",
+				category: "suite-package-import-open-failed",
+				severity: "warn",
+				message: "failed to open pet suite package directory",
+				payload: {
+					packageId: openedPackage.packageId,
+					reason: openedPackage.reason,
+				},
+			});
+			return { status: "failed", reason: "open-failed" };
+		}
+
+		return {
+			status: "opened",
+			packageId: openedPackage.packageId,
+			entries: openedPackage.entries,
 		};
 	}
 
@@ -266,6 +334,72 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 						reason: resolvePackageImportFailureReason(importResult.reason),
 					}
 				: importResult;
+	}
+
+	async function importOpenedPetSuitePackageDirectoryForImport(
+		preferences: PetPreferences,
+		openedPackage: OpenedPetSuitePackageDirectory,
+		context?: PetSuitePackageImportContext,
+	): Promise<PetSuitePackageImportResult> {
+		const latestPreferences = context?.refreshPreferences?.() ?? preferences;
+		const bundle = createPetSuitePackageBundleFromEntries(openedPackage.entries);
+		if (!bundle) {
+			recordRendererDiagnostic({
+				surface: "console",
+				category: "suite-package-import-failed",
+				severity: "warn",
+				message: "failed to inspect pet suite package directory",
+				payload: {
+					packageId: openedPackage.packageId,
+					reason: "archive-invalid",
+				},
+			});
+			return { status: "failed", reason: "archive-invalid" };
+		}
+
+		const importResult = await importPetSuitePackageBundleWithResult(
+			latestPreferences,
+			bundle,
+			driver,
+			{
+				requiredAppearanceSlots: context?.requiredAppearanceSlots,
+				createPackageInstanceId: () => createImportedSuitePackageInstanceId(),
+			},
+		);
+
+		if (importResult.status === "failed") {
+			const reason = resolvePackageImportFailureReason(importResult.reason);
+			recordRendererDiagnostic({
+				surface: "console",
+				category: "suite-package-import-failed",
+				severity: "warn",
+				message: "failed to import pet suite package directory",
+				payload: {
+					packageId: openedPackage.packageId,
+					reason,
+				},
+			});
+		}
+
+		if (importResult.status === "imported") {
+			recordRendererDiagnostic({
+				surface: "console",
+				category: "suite-package-imported",
+				severity: "info",
+				message: "pet suite package import installed a new suite",
+				payload: createSuitePackageImportDiagnosticPayload({
+					packageId: openedPackage.packageId,
+					summary: importResult.summary,
+				}),
+			});
+		}
+
+		return importResult.status === "failed"
+			? {
+					status: "failed",
+					reason: resolvePackageImportFailureReason(importResult.reason),
+				}
+			: importResult;
 	}
 }
 
