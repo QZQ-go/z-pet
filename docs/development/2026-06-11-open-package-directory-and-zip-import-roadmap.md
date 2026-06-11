@@ -90,6 +90,7 @@ directory = editable source shape
 File path / directory path
   -> native read command
   -> package source entries
+  -> source entry root normalization
   -> manifest parser + asset payload validation
   -> PetSuitePackageBundle
   -> import service
@@ -114,30 +115,46 @@ interface PetSuitePackageSource {
 
 zip 输入和目录输入都应最终进入同一个 `createPetSuitePackageBundleFromEntries()`。不要让目录导入拥有第二套 manifest sanitizer、asset ref 规则或安装流程。
 
+导入安装边界也应从 archive bytes 中解耦：新增或抽出 `importPetSuitePackageBundleWithResult(bundle, ...)` 之类的 bundle-level import service，现有 `.zpet` archive 导入只作为 `parse archive -> bundle -> import bundle` 的薄封装保留。这样目录导入不需要先临时 zip 一次，也不会拥有第二套安装 / 回滚 / gallery membership 流程。
+
+entry root normalization 负责把不同载体整理成同一套 package facts：
+
+- authoring directory 选择的目录本身就是 package root，规范化后必须包含 `manifest.json`。
+- zip / `.zpet` 可以是根级 `manifest.json`，也可以包含一个单一顶层目录包装，例如 `my-pet/manifest.json`；后者应在解析后剥离这一层目录前缀。
+- zip / `.zpet` 如果同时存在多个顶层目录、顶层额外文件，或 wrapper 目录外还有 entry，应拒绝。
+
 ## 安全与校验规则
 
-三种输入共享同一套规则：
+三种输入共享同一套 package validation 规则。下列规则在 entry root normalization 后判断：
 
-- 必须存在根级 `manifest.json`。
-- 只允许根级 `manifest.json`、`assets/` 下 manifest 声明过的 PNG/WebP，以及可选 `thumbnails/preview.webp`。
+- 规范化 package root 下必须存在 `manifest.json`。
+- 只允许 package root 下的 `manifest.json`、`assets/` 下 manifest 声明过的 PNG/WebP，以及可选 `thumbnails/preview.webp`。
 - zip 或目录中出现任何额外 entry 必须拒绝。
 - 路径必须使用 `/` 分隔，拒绝绝对路径、`../`、`.` 空段、反斜杠、NUL、协议 URL、超长路径和隐藏逃逸路径。
 - 资产必须校验 path、mime、扩展名、size、实际 bytes 长度、文件头和图片尺寸。
 - `package` ref 只能引用 manifest `assets`；`system` ref 必须存在于 built-in registry；portable `user` ref 必须拒绝。
-- 大小上限沿用 v1：manifest 256 KiB、单图 8 MiB、资产总大小 64 MiB、解包总大小 80 MiB、asset 数量 128、图片最大 4096 x 4096。
+- 大小上限沿用 v1：manifest 256 KiB、单图 8 MiB、资产总大小 64 MiB、输入 archive bytes 80 MiB、解包后 entry 总 bytes 80 MiB、asset 数量 128、图片最大 4096 x 4096。
+
+这些校验仍按现有职责分层：
+
+- native file / directory command 负责文件系统安全、symlink / hardlink / 特殊文件拒绝、路径逃逸拒绝、粗粒度目录白名单和输入大小上限。
+- source entry builder 负责 root normalization、entry 白名单、manifest 文件大小、额外 entry、manifest 声明与 payload 对齐。
+- manifest sanitizer 负责 schema、portable ref、built-in system asset registry、敏感文本和本机私有路径拒绝。
+- bundle validator 负责 asset payload、图片文件头、图片尺寸、byte length、asset 总量和总大小。
 
 目录输入还应额外注意：
 
 - 只递归读取允许目录：根、`assets/`、`thumbnails/`。
 - 拒绝 symlink、hardlink、特殊文件、隐藏逃逸和目录 entry 冒充文件。
 - 不跟随 symlink。
-- 读取目录时应先枚举和校验相对路径，再读取文件内容，避免部分安装后才发现额外文件。
+- 读取目录时应先枚举和做 native 层安全校验，再读取文件内容；manifest 声明和额外 entry 的最终拒绝在 source entry builder 中完成，避免 Rust 侧复制 TypeScript manifest 语义。
 
 `.zip` / `.zpet` 输入还应额外注意：
 
 - 两者都按 zip archive 解析。
 - `.zip` 不应因为后缀普通而放宽任何 entry 规则。
 - `.zpet` 与 `.zip` 的 manifest schema 完全一致。
+- 支持 zip 工具常见的单一顶层目录包装；包装层只作为载体噪音被剥离，不进入 package path 事实。
 
 ## 实现波次
 
@@ -149,13 +166,15 @@ zip 输入和目录输入都应最终进入同一个 `createPetSuitePackageBundl
 
 - 新增本文。
 - 更新 `docs/development/README.md` Active 列表。
-- 后续实现前，将产品文档和架构文档中“`.zpet` 是开放格式本体”的表述调整为“开放包格式本体是目录结构；`.zpet` 是 branded zip extension”。
+- 实现前，将产品文档和架构文档中“`.zpet` 是开放格式本体”的核心定位调整为“开放包格式本体是目录结构；`.zpet` 是 branded zip extension”。README、示例和细节 polish 可留到 Wave 4。
 
 验收：
 
 - 文档明确三种载体：directory、`.zip`、`.zpet`。
+- 文档明确 `.zip` / `.zpet` 既支持根级 package，也支持单一顶层目录包装。
 - 文档明确主应用导出默认 `.zpet` 不变。
 - 文档明确三种输入必须复用同一套 validation 和 import service。
+- 产品和架构长期文档的核心定位不再把 `.zpet` 表达为格式本体。
 
 ### Wave 1：Package Source Entry 抽象
 
@@ -165,6 +184,7 @@ zip 输入和目录输入都应最终进入同一个 `createPetSuitePackageBundl
 
 - 从 `src/suite/pet-suite-package-archive.ts` 抽出 entry-level bundle builder。
 - 新增 `createPetSuitePackageBundleFromEntries(entries)`，由 zip parser 和未来目录 parser 共用。
+- 新增 bundle-level import service，例如 `importPetSuitePackageBundleWithResult(bundle, ...)`，现有 archive import 改为薄封装。
 - 保持现有 `.zpet` archive parser 行为不变。
 - 补测试证明 `.zpet` archive parser 仍拒绝额外 entry、缺失 asset、size mismatch、文件头不匹配和 package ref 缺失。
 
@@ -183,11 +203,13 @@ zip 输入和目录输入都应最终进入同一个 `createPetSuitePackageBundl
 - 前端文件选择器允许 `.zip,.zpet`。
 - UI 文案从“导入 `.zpet`”收敛为“导入桌宠包”。
 - `.zip` 输入复用 zip archive parser，不新增 schema。
+- zip parser 支持单一顶层目录包装，并在进入 bundle builder 前剥离 wrapper prefix。
 
 验收：
 
-- `.zip` 包含合法 v1 目录结构时可以导入。
+- `.zip` 包含合法 v1 目录结构时可以导入，包含 `my-pet/manifest.json` 这种单一顶层目录包装时也可以导入。
 - `.zip` 缺少 manifest、包含额外 entry、路径逃逸或 asset ref 缺失时失败且不改变 active suite。
+- `.zip` 同时包含多个顶层目录、wrapper 外额外 entry 或根级 package 与 wrapper package 混用时失败。
 - `.zpet` 既有导入仍通过。
 - 相关 UI 测试更新为“package file”而不是只写 `.zpet`。
 
@@ -198,7 +220,7 @@ zip 输入和目录输入都应最终进入同一个 `createPetSuitePackageBundl
 目标：
 
 - 新增 native read command，接收目录路径并返回允许 entry 的 bytes。
-- 目录枚举必须拒绝 symlink、特殊文件、额外文件和路径逃逸。
+- 目录枚举必须拒绝 symlink、hardlink、特殊文件和路径逃逸；manifest 声明外额外文件由 shared source entry builder 拒绝。
 - 前端新增 `select directory` 导入入口。
 - 目录输入通过 `createPetSuitePackageBundleFromEntries()` 进入同一 import service。
 
@@ -217,13 +239,13 @@ zip 输入和目录输入都应最终进入同一个 `createPetSuitePackageBundl
 
 - 普通导入 review 显示来源类型：目录、`.zip`、`.zpet`。
 - Review 展示 metadata name / author / version、suite name、素材数量、图库项数量和 preview 状态。
-- 更新产品文档、架构文档、v1 migration roadmap 和 README 示例。
+- 更新 v1 migration roadmap、README 示例，并补齐产品 / 架构文档在 Wave 0 后剩余的细节 polish。
 - 如需示例包，在 `examples/zpet-packages/<name>/` 提供目录形态，并说明可 zip 或改后缀为 `.zpet`。
 
 验收：
 
 - 用户能从 UI 理解导入的是同一种桌宠包，只是来源载体不同。
-- 长期文档不再把 `.zpet` 表达为唯一开放格式入口。
+- 长期文档、README 和示例不再把 `.zpet` 表达为唯一开放格式入口。
 - 示例目录能被目录导入、zip 导入和 `.zpet` 导入三条路径接受。
 
 ## 测试计划
@@ -233,13 +255,15 @@ zip 输入和目录输入都应最终进入同一个 `createPetSuitePackageBundl
 - `src/suite/pet-suite-package-source.test.ts`
   - entries builder 接受合法目录结构。
   - entries builder 拒绝额外 entry、缺失 manifest、路径逃逸、声明和 payload 不一致。
+  - root normalization 接受 zip / `.zpet` 的单一顶层目录包装，并拒绝多个顶层目录或 wrapper 外 entry。
 - `src/suite/pet-suite-package-archive.test.ts`
   - `.zip` 和 `.zpet` bytes 共用 parser 行为。
+  - archive parser 接受根级 package 与单一顶层目录包装两种 zip 形态。
 - `src/suite/pet-suite-package-import.test.ts`
   - directory / zip / zpet 最终都创建同一种 imported suite。
 - `src-tauri/src/commands/suite_package.rs` 或新 command 测试
   - 文件扩展名接受 `.zip` / `.zpet`。
-  - 目录 command 拒绝 symlink、特殊文件和额外文件。
+  - 目录 command 拒绝 symlink、hardlink、特殊文件和路径逃逸。
 - `src/console/suite-package-actions.test.ts`
   - 文件导入文案和 accept filter。
   - 目录导入入口调用目录 command。
