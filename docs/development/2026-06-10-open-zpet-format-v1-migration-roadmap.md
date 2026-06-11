@@ -270,6 +270,15 @@ MVP 校验常量需要在实现中集中定义，并被主应用、Hatch、CLI �
 
 ## CLI 与工具链
 
+当前运维侧已提供轻量 legacy 转换入口：
+
+```text
+npm run ops:convert-legacy-zpet -- OldPet.zpet
+npm run ops:convert-legacy-zpet -- OldA.zpet OldB.zpet --output-dir ./dist/converted-zpet
+```
+
+该脚本位于 `ops/convert-legacy-zpet.mjs`，用于 best-effort 将旧 `format: "z-pet-suite"` / `version: 1` 包转换为当前开放 v1 包。它不替代后续 `tools/z-pet-tool` 中面向创作者的完整 CLI，但可作为仓库运维和存量包迁移的当前事实入口。
+
 v1 工具优先放在 `tools/z-pet-tool`，主应用 runtime 不直接依赖该子模块。
 
 推荐命令：
@@ -329,6 +338,8 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 - 测试覆盖缺失 assets、额外 assets、额外 zip entry、路径逃逸、size 不一致、文件头不匹配、图片尺寸超限、package ref 缺失、system ref 不存在、portable user ref 被拒绝、metadata sanitize、未知字段被忽略、重复导入创建新 suite。
 
 ### Wave 2：CLI
+
+实现状态：部分完成。仓库 `ops/convert-legacy-zpet.mjs` 已覆盖 legacy `.zpet` 到开放 v1 `.zpet` 的运维转换；完整创作者 CLI（package / validate / preview / convert-legacy）仍待在 `tools/z-pet-tool` 落地。
 
 - 在 `tools/z-pet-tool` 增加 `zpet package / validate / preview / convert-legacy`。
 - validate 错误面向创作者，而不是暴露内部 sanitizer 细节。
