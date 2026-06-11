@@ -25,6 +25,7 @@
 ## Active
 
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
+- [Open Package Directory and Zip Import Roadmap](./2026-06-11-open-package-directory-and-zip-import-roadmap.md)
 - [Chat Window Cherry Studio Sizing Roadmap](./2026-06-10-chat-window-cherry-studio-sizing-roadmap.md)
 - [Agentic UI Development Governance Roadmap](./2026-06-09-agentic-ui-development-governance-roadmap.md)
 - [Control Console UI Refactor Blueprint Roadmap](./2026-06-08-control-console-ui-refactor-blueprint-roadmap.md)
