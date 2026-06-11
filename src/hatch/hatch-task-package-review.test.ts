@@ -24,6 +24,13 @@ describe("hatch task package review", () => {
 		const archiveBytes = [1, 2, 3];
 		parsePetSuitePackageArchiveMock.mockResolvedValue({
 			manifest: {
+				metadata: {
+					id: "hatch-xiao-z",
+					name: "Hatch 小Z",
+					author: "Z-Pet",
+					version: "1.0.0",
+					description: "",
+				},
 				suite: {
 					name: "Hatch 小Z",
 					appearanceRefs: {
@@ -61,6 +68,10 @@ describe("hatch task package review", () => {
 				packageId: "hatch-package-review123",
 				bytes: new Uint8Array(archiveBytes),
 				summary: {
+					packageName: "Hatch 小Z",
+					packageId: "hatch-xiao-z",
+					author: "Z-Pet",
+					version: "1.0.0",
 					suiteName: "Hatch 小Z",
 					assetCount: 2,
 					galleryItemCount: 2,

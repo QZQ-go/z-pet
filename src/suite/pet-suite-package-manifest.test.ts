@@ -26,11 +26,20 @@ const WORKING_ACTION_GROUP: PetActionEditorSuiteActionGroupInput = {
   selectedAppliedActionId: null,
 };
 
+const METADATA = {
+  id: 'example-pet',
+  name: 'Example Pet',
+  author: '',
+  version: '',
+  description: '',
+};
+
 describe('pet-suite-package-manifest', () => {
   it('creates a versioned manifest from a portable suite package and asset metadata', () => {
     expect(createPetSuitePackageManifest({
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: METADATA,
       suite: {
         name: 'Example Pet',
         schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
@@ -72,18 +81,17 @@ describe('pet-suite-package-manifest', () => {
       working: {
         path: 'assets/working.webp',
         mime: 'image/webp',
-        sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
         size: 123456,
       },
       expression: {
         path: 'assets/expression.webp',
         mime: 'image/webp',
-        sha256: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
         size: 234567,
       },
     })).toEqual({
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: METADATA,
       suite: {
         name: 'Example Pet',
         schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
@@ -113,13 +121,11 @@ describe('pet-suite-package-manifest', () => {
         working: {
           path: 'assets/working.webp',
           mime: 'image/webp',
-          sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
           size: 123456,
         },
         expression: {
           path: 'assets/expression.webp',
           mime: 'image/webp',
-          sha256: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
           size: 234567,
         },
       },
@@ -128,8 +134,15 @@ describe('pet-suite-package-manifest', () => {
 
   it('parses and serializes a safe manifest with package asset refs', () => {
     const json = JSON.stringify({
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: {
+        id: 'imported-pet',
+        name: 'Imported Pet',
+        author: 'Z-Pet',
+        version: '1.0.0',
+        description: 'Safe package',
+      },
       suite: {
         name: '  Imported Pet  ',
         schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
@@ -149,13 +162,11 @@ describe('pet-suite-package-manifest', () => {
         idle: {
           path: 'assets/idle.PNG',
           mime: 'image/png',
-          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
           size: 2048.4,
         },
         expression: {
           path: 'assets/expression.webp',
           mime: 'image/webp',
-          sha256: '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
           size: 4096,
         },
       },
@@ -164,8 +175,15 @@ describe('pet-suite-package-manifest', () => {
     const manifest = parsePetSuitePackageManifestJson(json);
 
     expect(manifest).toEqual({
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: {
+        id: 'imported-pet',
+        name: 'Imported Pet',
+        author: 'Z-Pet',
+        version: '1.0.0',
+        description: 'Safe package',
+      },
       suite: {
         name: 'Imported Pet',
         schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
@@ -186,13 +204,11 @@ describe('pet-suite-package-manifest', () => {
         idle: {
           path: 'assets/idle.PNG',
           mime: 'image/png',
-          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
           size: 2048,
         },
         expression: {
           path: 'assets/expression.webp',
           mime: 'image/webp',
-          sha256: '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
           size: 4096,
         },
       },
@@ -205,8 +221,9 @@ describe('pet-suite-package-manifest', () => {
 
   it('only prepends idle when package action groups omit the fallback anchor', () => {
     const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: METADATA,
       suite: {
         name: 'Sparse Pet',
         restConfig: DEFAULT_PET_REST_CONFIG,
@@ -230,8 +247,9 @@ describe('pet-suite-package-manifest', () => {
 
   it('preserves sanitized suite persona when a manifest explicitly contains it', () => {
     const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: METADATA,
       suite: {
         name: 'Persona Pet',
         restConfig: DEFAULT_PET_REST_CONFIG,
@@ -265,8 +283,9 @@ describe('pet-suite-package-manifest', () => {
 
   it('keeps legacy manifests without persona unchanged', () => {
     const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: METADATA,
       suite: {
         name: 'Legacy Pet',
         restConfig: DEFAULT_PET_REST_CONFIG,
@@ -284,8 +303,9 @@ describe('pet-suite-package-manifest', () => {
   it('accepts pre-rename action group settings in package manifests', () => {
     const legacySettingsKey = ['ter', 'minalActionGroupSettings'].join('');
     const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: METADATA,
       suite: {
         name: 'Legacy Pet',
         restConfig: DEFAULT_PET_REST_CONFIG,
@@ -311,8 +331,9 @@ describe('pet-suite-package-manifest', () => {
   it('accepts intermediate pre-final settings in package manifests', () => {
     const legacySettingsKey = ['action', 'Studio', 'ActionGroupSettings'].join('');
     const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: METADATA,
       suite: {
         name: 'Legacy Pet',
         restConfig: DEFAULT_PET_REST_CONFIG,
@@ -339,9 +360,9 @@ describe('pet-suite-package-manifest', () => {
     const unsafeManifests = [
       null,
       { format: 'wrong', version: 1, suite: {}, assets: {} },
-      { format: 'z-pet-suite', version: 2, suite: {}, assets: {} },
+      { format: 'zpet', version: 2, suite: {}, assets: {} },
       {
-        format: 'z-pet-suite',
+        format: 'zpet',
         version: 1,
         suite: {
           name: 'Unsafe Path',
@@ -355,13 +376,12 @@ describe('pet-suite-package-manifest', () => {
           idle: {
             path: '../idle.png',
             mime: 'image/png',
-            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
             size: 1024,
           },
         },
       },
       {
-        format: 'z-pet-suite',
+        format: 'zpet',
         version: 1,
         suite: {
           name: 'Unsupported Mime',
@@ -375,13 +395,12 @@ describe('pet-suite-package-manifest', () => {
           idle: {
             path: 'assets/idle.jpg',
             mime: 'image/jpeg',
-            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
             size: 1024,
           },
         },
       },
       {
-        format: 'z-pet-suite',
+        format: 'zpet',
         version: 1,
         suite: {
           name: 'Mime Path Mismatch',
@@ -395,13 +414,12 @@ describe('pet-suite-package-manifest', () => {
           idle: {
             path: 'assets/idle.WEBP',
             mime: 'image/png',
-            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
             size: 1024,
           },
         },
       },
       {
-        format: 'z-pet-suite',
+        format: 'zpet',
         version: 1,
         suite: {
           name: 'Missing Asset',
@@ -414,7 +432,7 @@ describe('pet-suite-package-manifest', () => {
         assets: {},
       },
       {
-        format: 'z-pet-suite',
+        format: 'zpet',
         version: 1,
         suite: {
           name: 'Tiny Asset',
@@ -428,13 +446,12 @@ describe('pet-suite-package-manifest', () => {
           idle: {
             path: 'assets/idle.webp',
             mime: 'image/webp',
-            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
             size: 0.4,
           },
         },
       },
       {
-        format: 'z-pet-suite',
+        format: 'zpet',
         version: 1,
         suite: {
           name: 'Invalid Package Ref',
@@ -448,7 +465,6 @@ describe('pet-suite-package-manifest', () => {
           idle: {
             path: 'assets/idle.webp',
             mime: 'image/webp',
-            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
             size: 1024,
           },
         },

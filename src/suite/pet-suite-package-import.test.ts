@@ -10,8 +10,9 @@ import {
 	importPetSuitePackageArchiveWithResult,
 } from "./pet-suite-package-import";
 
-const SHA256 =
-	"abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd";
+function withPackageInstanceId(packageId: string) {
+	return { createPackageInstanceId: () => packageId };
+}
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -126,8 +127,15 @@ function createBundle(): PetSuitePackageBundle {
 
 	return {
 		manifest: {
-			format: "z-pet-suite",
+			format: "zpet",
 			version: 1,
+			metadata: {
+				id: "imported-archive-pet",
+				name: "Imported Archive Pet",
+				author: "",
+				version: "",
+				description: "",
+			},
 			suite: {
 				name: "Imported Archive Pet",
 				restConfig: DEFAULT_PET_REST_CONFIG,
@@ -153,7 +161,6 @@ function createBundle(): PetSuitePackageBundle {
 						name: "Idle candidate",
 						originalImageName: "idle.webp",
 						userImageName: "候选待机",
-						src: "",
 						assetRef: { type: "package", assetId: "idle" },
 					},
 				],
@@ -162,7 +169,6 @@ function createBundle(): PetSuitePackageBundle {
 				idle: {
 					path: "assets/idle.webp",
 					mime: "image/webp",
-					sha256: SHA256,
 					size: idleBytes.byteLength,
 				},
 			},
@@ -171,7 +177,6 @@ function createBundle(): PetSuitePackageBundle {
 			idle: {
 				path: "assets/idle.webp",
 				mime: "image/webp",
-				sha256: SHA256,
 				size: idleBytes.byteLength,
 				bytes: idleBytes,
 			},
@@ -185,8 +190,15 @@ function createPartiallyInvalidBundle(): PetSuitePackageBundle {
 
 	return {
 		manifest: {
-			format: "z-pet-suite",
+			format: "zpet",
 			version: 1,
+			metadata: {
+				id: "partially-invalid-archive-pet",
+				name: "Partially Invalid Archive Pet",
+				author: "",
+				version: "",
+				description: "",
+			},
 			suite: {
 				name: "Partially Invalid Archive Pet",
 				restConfig: DEFAULT_PET_REST_CONFIG,
@@ -203,13 +215,11 @@ function createPartiallyInvalidBundle(): PetSuitePackageBundle {
 				idle: {
 					path: "assets/idle.webp",
 					mime: "image/webp",
-					sha256: SHA256,
 					size: idleBytes.byteLength,
 				},
 				working: {
 					path: "assets/working.webp",
 					mime: "image/webp",
-					sha256: SHA256,
 					size: invalidWorkingBytes.byteLength,
 				},
 			},
@@ -218,14 +228,12 @@ function createPartiallyInvalidBundle(): PetSuitePackageBundle {
 			idle: {
 				path: "assets/idle.webp",
 				mime: "image/webp",
-				sha256: SHA256,
 				size: idleBytes.byteLength,
 				bytes: idleBytes,
 			},
 			working: {
 				path: "assets/working.webp",
 				mime: "image/webp",
-				sha256: SHA256,
 				size: invalidWorkingBytes.byteLength,
 				bytes: invalidWorkingBytes,
 			},
@@ -243,9 +251,7 @@ describe("pet-suite-package-import", () => {
 			preferences,
 			archiveBytes,
 			driver,
-			{
-				packageId: "pkg-1",
-			},
+			withPackageInstanceId("pkg-1"),
 		);
 
 		expect(importedPreferences).not.toBeNull();
@@ -287,9 +293,7 @@ describe("pet-suite-package-import", () => {
 			preferences,
 			archiveBytes,
 			driver,
-			{
-				packageId: "pkg-1",
-			},
+			withPackageInstanceId("pkg-1"),
 		);
 
 		expect(result).toMatchObject({
@@ -320,9 +324,7 @@ describe("pet-suite-package-import", () => {
 			preferences,
 			archiveBytes,
 			driver,
-			{
-				packageId: "pkg-1",
-			},
+			withPackageInstanceId("pkg-1"),
 		);
 
 		expect(result).toMatchObject({
@@ -347,7 +349,7 @@ describe("pet-suite-package-import", () => {
 				archiveBytes,
 				driver,
 				{
-					packageId: "pkg-1",
+					...withPackageInstanceId("pkg-1"),
 					requiredAppearanceSlots: ["idle", "rest-phone"],
 				},
 			),
@@ -363,7 +365,7 @@ describe("pet-suite-package-import", () => {
 				archiveBytes,
 				driver,
 				{
-					packageId: "pkg-1",
+					...withPackageInstanceId("pkg-1"),
 					requiredAppearanceSlots: ["idle"],
 				},
 			),
@@ -377,7 +379,7 @@ describe("pet-suite-package-import", () => {
 		const precomputeTransparentBounds = vi.fn(async () => true);
 
 		await importPetSuitePackageArchive(preferences, archiveBytes, driver, {
-			packageId: "pkg-1",
+			...withPackageInstanceId("pkg-1"),
 			precomputeTransparentBounds,
 		});
 
@@ -400,7 +402,7 @@ describe("pet-suite-package-import", () => {
 			archiveBytes,
 			driver,
 			{
-				packageId: "pkg-1",
+				...withPackageInstanceId("pkg-1"),
 				precomputeTransparentBounds,
 			},
 		);
@@ -433,9 +435,7 @@ describe("pet-suite-package-import", () => {
 			preferences,
 			archiveBytes,
 			driver,
-			{
-				packageId: "pkg-1",
-			},
+			withPackageInstanceId("pkg-1"),
 		);
 
 		const importedSuite = importedPreferences?.suiteLibrary.suites.find(
@@ -457,7 +457,7 @@ describe("pet-suite-package-import", () => {
 		expect(importedPreferences?.localAppState.galleryItems).toEqual([]);
 	});
 
-	it("does not append another suite or gallery copy when importing the same package again", async () => {
+	it("creates a new suite copy when importing the same package again", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
 		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
@@ -466,9 +466,7 @@ describe("pet-suite-package-import", () => {
 			preferences,
 			archiveBytes,
 			driver,
-			{
-				packageId: "pkg-1",
-			},
+			withPackageInstanceId("pkg-1"),
 		);
 
 		if (!firstImportPreferences) {
@@ -479,24 +477,29 @@ describe("pet-suite-package-import", () => {
 			firstImportPreferences,
 			archiveBytes,
 			driver,
-			{
-				packageId: "pkg-2",
-			},
+			withPackageInstanceId("pkg-2"),
 		);
 
-		expect(secondImportPreferences).toEqual(firstImportPreferences);
+		expect(secondImportPreferences?.suiteLibrary.activeSuiteId).toBe(
+			firstImportPreferences.suiteLibrary.activeSuiteId,
+		);
 		expect(driver.assetWrites).toEqual([
 			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+			{ path: "imported/pkg-2/idle.webp", bytes: createWebpBytes() },
 		]);
-		expect(secondImportPreferences?.suiteLibrary.suites).toHaveLength(2);
+		expect(secondImportPreferences?.suiteLibrary.suites).toHaveLength(3);
 		expect(
-			secondImportPreferences?.suiteLibrary.suites[1].galleryItems,
+			secondImportPreferences?.suiteLibrary.suites[2].galleryItems,
 		).toHaveLength(1);
+		expect(secondImportPreferences?.suiteLibrary.suites[2].appearanceRefs.idle).toEqual({
+			type: "user",
+			assetId: "user:imported/pkg-2/idle",
+		});
 		expect(secondImportPreferences?.galleryItems).toEqual([]);
 		expect(secondImportPreferences?.localAppState.galleryItems).toEqual([]);
 	});
 
-	it("returns a low-sensitivity summary for duplicate packages", async () => {
+	it("returns a low-sensitivity summary for repeated package imports", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
 		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
@@ -505,9 +508,7 @@ describe("pet-suite-package-import", () => {
 			preferences,
 			archiveBytes,
 			driver,
-			{
-				packageId: "pkg-1",
-			},
+			withPackageInstanceId("pkg-1"),
 		);
 
 		if (firstImportResult.status !== "imported") {
@@ -518,14 +519,11 @@ describe("pet-suite-package-import", () => {
 			firstImportResult.preferences,
 			archiveBytes,
 			driver,
-			{
-				packageId: "pkg-2",
-			},
+			withPackageInstanceId("pkg-2"),
 		);
 
 		expect(secondImportResult).toMatchObject({
-			status: "duplicate",
-			preferences: firstImportResult.preferences,
+			status: "imported",
 			summary: {
 				suiteName: "Imported Archive Pet",
 				assetCount: 1,
@@ -535,6 +533,7 @@ describe("pet-suite-package-import", () => {
 		});
 		expect(driver.assetWrites).toEqual([
 			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+			{ path: "imported/pkg-2/idle.webp", bytes: createWebpBytes() },
 		]);
 	});
 
@@ -549,9 +548,7 @@ describe("pet-suite-package-import", () => {
 			preferences,
 			archiveBytes,
 			driver,
-			{
-				packageId: "pkg-1",
-			},
+			withPackageInstanceId("pkg-1"),
 		);
 
 		if (!importedPreferences) {
@@ -595,9 +592,7 @@ describe("pet-suite-package-import", () => {
 				preferences,
 				new Uint8Array([1, 2, 3]),
 				driver,
-				{
-					packageId: "pkg-1",
-				},
+				withPackageInstanceId("pkg-1"),
 			),
 		).resolves.toBeNull();
 
@@ -611,7 +606,7 @@ describe("pet-suite-package-import", () => {
 
 		await expect(
 			importPetSuitePackageArchive(preferences, archiveBytes, driver, {
-				packageId: "../pkg-1",
+				createPackageInstanceId: () => "../pkg-1",
 			}),
 		).resolves.toBeNull();
 
@@ -627,14 +622,12 @@ describe("pet-suite-package-import", () => {
 				preferences,
 				archiveBytes,
 				createFailingWriteDriver(),
-				{
-					packageId: "pkg-1",
-				},
+				withPackageInstanceId("pkg-1"),
 			),
 		).resolves.toBeNull();
 	});
 
-	it("rolls back previously installed package assets when a later asset fails validation", async () => {
+	it("rejects invalid package assets before installing any archive payload", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
 		const archiveBytes = await serializePetSuitePackageArchive(
@@ -643,13 +636,11 @@ describe("pet-suite-package-import", () => {
 
 		await expect(
 			importPetSuitePackageArchive(preferences, archiveBytes, driver, {
-				packageId: "pkg-1",
+				...withPackageInstanceId("pkg-1"),
 			}),
 		).resolves.toBeNull();
 
-		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
-		]);
-		expect(driver.assetDeletes).toEqual(["imported/pkg-1/idle.webp"]);
+		expect(driver.assetWrites).toEqual([]);
+		expect(driver.assetDeletes).toEqual([]);
 	});
 });

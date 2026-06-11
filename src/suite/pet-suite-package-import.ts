@@ -1,7 +1,6 @@
 import {
 	deleteAppDataAsset,
 	installImportedAppDataAsset,
-	loadAppDataAssetStoreIndex,
 	type AppDataAssetStoreDriver,
 } from "../asset-store/pet-app-data-asset-store";
 import {
@@ -19,21 +18,18 @@ import {
 	sanitizePetPreferences,
 	type PetGalleryItem,
 	type PetPreferences,
-	type SuiteAppearanceRefs,
-	type SuiteAssetRef,
 } from "../state/pet-preferences";
 import { parsePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type {
 	PetSuitePackageAppearanceRefs,
 	PetSuitePackageAssetRef,
 	PetSuitePackageManifestCreatedActionGroup,
-	PetSuitePackageManifestAssets,
 	PetSuitePackageManifestGalleryItem,
 	PetSuitePackageManifestSuiteActionGroup,
 } from "./pet-suite-package-manifest";
 
 export interface ImportPetSuitePackageArchiveOptions {
-	packageId: string;
+	createPackageInstanceId?: () => string;
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 }
@@ -51,11 +47,6 @@ export type ImportPetSuitePackageArchiveFailureReason =
 export type ImportPetSuitePackageArchiveResult =
 	| {
 			status: "imported";
-			preferences: PetPreferences;
-			summary: ImportedPetSuitePackageSummary;
-	  }
-	| {
-			status: "duplicate";
 			preferences: PetPreferences;
 			summary: ImportedPetSuitePackageSummary;
 	  }
@@ -87,7 +78,9 @@ export async function importPetSuitePackageArchiveWithResult(
 	options: ImportPetSuitePackageArchiveOptions,
 ): Promise<ImportPetSuitePackageArchiveResult> {
 	const bundle = await parsePetSuitePackageArchive(archiveBytes);
-	if (!bundle || !isSafePackageId(options.packageId)) {
+	const packageInstanceId = options.createPackageInstanceId?.()
+		?? createImportedPackageInstanceId();
+	if (!bundle || !isSafePackageId(packageInstanceId)) {
 		return { status: "failed" };
 	}
 	if (
@@ -103,42 +96,14 @@ export async function importPetSuitePackageArchiveWithResult(
 		options.precomputeTransparentBounds ??
 		precomputeAppDataAssetTransparentBounds;
 
-	const existingInstalledAssets = await findExistingImportedPackageAssets(
-		driver,
-		bundle.manifest.assets,
-	);
-	if (
-		existingInstalledAssets &&
-		hasMatchingImportedSuite(
-			preferences,
-			bundle.manifest.suite.appearanceRefs,
-			existingInstalledAssets,
-		)
-	) {
-		return {
-			status: "duplicate",
-			preferences,
-			summary: createImportedPetSuitePackageSummary({
-				suiteName: bundle.manifest.suite.name,
-				assetCount: Object.keys(bundle.manifest.assets).length,
-				galleryItemCount: resolveImportedPackageGalleryItemCount(
-					bundle.manifest.suite.galleryItems,
-					bundle.manifest.assets,
-				),
-				hasPreview: Boolean(bundle.preview),
-			}),
-		};
-	}
-
 	const installedAssets: Record<string, { assetId: string; src: string }> = {};
 
 	for (const [packageAssetId, payload] of Object.entries(bundle.assets)) {
 		const installedAsset = await tryInstallImportedAsset(driver, {
-			packageId: options.packageId,
+			packageId: packageInstanceId,
 			packageAssetId,
 			bytes: payload.bytes,
 			mime: payload.mime,
-			sha256: payload.sha256,
 		});
 
 		if (!installedAsset) {
@@ -163,6 +128,7 @@ export async function importPetSuitePackageArchiveWithResult(
 		{
 			format: bundle.manifest.format,
 			version: bundle.manifest.version,
+			metadata: bundle.manifest.metadata,
 			suite: {
 				...bundle.manifest.suite,
 				appearanceSources: {},
@@ -250,137 +216,6 @@ function createImportedPetSuitePackageSummary({
 		galleryItemCount,
 		hasPreview,
 	};
-}
-
-function resolveImportedPackageGalleryItemCount(
-	manifestGalleryItems: PetSuitePackageManifestGalleryItem[],
-	packageAssets: PetSuitePackageManifestAssets,
-): number {
-	return manifestGalleryItems.length > 0
-		? manifestGalleryItems.length
-		: Object.keys(packageAssets).length;
-}
-
-async function findExistingImportedPackageAssets(
-	driver: Pick<AppDataAssetStoreDriver, "readIndexJson">,
-	packageAssets: PetSuitePackageManifestAssets,
-): Promise<Record<string, { assetId: string; src: string }> | null> {
-	try {
-		const index = await loadAppDataAssetStoreIndex(driver);
-		const packageAssetEntries = Object.entries(packageAssets);
-		const packageIds = new Set(
-			index.assets.flatMap((asset) =>
-				asset.source === "imported" && asset.packageId ? [asset.packageId] : [],
-			),
-		);
-
-		for (const packageId of packageIds) {
-			const packageEntries = index.assets.filter(
-				(asset) => asset.source === "imported" && asset.packageId === packageId,
-			);
-
-			if (packageEntries.length !== packageAssetEntries.length) {
-				continue;
-			}
-
-			const installedAssets: Record<string, { assetId: string; src: string }> =
-				{};
-			const isSamePackage = packageAssetEntries.every(
-				([packageAssetId, packageAsset]) => {
-					const assetId = `user:imported/${packageId}/${packageAssetId}`;
-					const matchingEntry = packageEntries.find(
-						(entry) => entry.assetId === assetId,
-					);
-
-					if (
-						!matchingEntry ||
-						matchingEntry.mime !== packageAsset.mime ||
-						matchingEntry.size !== packageAsset.size ||
-						matchingEntry.sha256?.toLowerCase() !==
-							packageAsset.sha256.toLowerCase()
-					) {
-						return false;
-					}
-
-					installedAssets[packageAssetId] = {
-						assetId: matchingEntry.assetId,
-						src: matchingEntry.src,
-					};
-
-					return true;
-				},
-			);
-
-			if (isSamePackage) {
-				return installedAssets;
-			}
-		}
-	} catch {
-		return null;
-	}
-
-	return null;
-}
-
-function hasMatchingImportedSuite(
-	preferences: PetPreferences,
-	packageAppearanceRefs: PetSuitePackageAppearanceRefs,
-	installedAssets: Record<string, { assetId: string; src: string }>,
-): boolean {
-	const rewrittenRefs = rewritePackageAppearanceRefs(
-		packageAppearanceRefs,
-		Object.fromEntries(
-			Object.entries(installedAssets).map(([assetId, installedAsset]) => [
-				assetId,
-				installedAsset.assetId,
-			]),
-		),
-	);
-
-	return preferences.suiteLibrary.suites.some((suite) =>
-		areSuiteAppearanceRefsEqual(suite.appearanceRefs, rewrittenRefs),
-	);
-}
-
-function rewritePackageAppearanceRefs(
-	appearanceRefs: PetSuitePackageAppearanceRefs,
-	installedAssetIds: Record<string, string>,
-): SuiteAppearanceRefs {
-	return Object.entries(appearanceRefs).reduce<SuiteAppearanceRefs>(
-		(refs, [slot, ref]) => {
-			const rewrittenRef = rewritePackageAssetRef(ref, installedAssetIds);
-
-			if (rewrittenRef) {
-				refs[slot as PetVisualSlot] = rewrittenRef;
-			}
-
-			return refs;
-		},
-		{},
-	);
-}
-
-function areSuiteAppearanceRefsEqual(
-	left: SuiteAppearanceRefs,
-	right: SuiteAppearanceRefs,
-): boolean {
-	const leftEntries = Object.entries(left);
-	const rightEntries = Object.entries(right);
-
-	return (
-		leftEntries.length === rightEntries.length &&
-		leftEntries.every(([slot, leftRef]) => {
-			const rightRef = right[slot as PetVisualSlot];
-			return areSuiteAssetRefsEqual(leftRef, rightRef);
-		})
-	);
-}
-
-function areSuiteAssetRefsEqual(
-	left: SuiteAssetRef | undefined,
-	right: SuiteAssetRef | undefined,
-): boolean {
-	return left?.type === right?.type && left?.assetId === right?.assetId;
 }
 
 function createImportedInstalledAssetRegistry(
@@ -473,8 +308,8 @@ function createImportedSuiteGalleryItemFromManifest({
     name: item.name,
     originalImageName: item.originalImageName,
     userImageName: item.userImageName,
-    src: item.src,
-    ...(item.assetId ? { assetId: item.assetId } : {}),
+    src: "",
+    ...(item.assetRef?.type === "system" ? { assetId: `system:${item.assetRef.assetId}` } : {}),
     suiteId,
   };
 }
@@ -569,4 +404,10 @@ function rewritePackageActionGroups<
 
 function isSafePackageId(packageId: string): boolean {
 	return /^[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(packageId);
+}
+
+function createImportedPackageInstanceId(): string {
+	const timestamp = Math.max(0, Math.floor(Date.now()));
+	const random = Math.random().toString(36).slice(2, 10);
+	return `imported-${timestamp}-${random || "zpet"}`;
 }

@@ -22,10 +22,18 @@ export function exportActivePetSuitePackage(preferences: PetPreferences): PetSui
   const activeSuite = preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId)
     ?? preferences.suiteLibrary.suites[0]
     ?? createFallbackSuite(preferences);
+  const packageName = activeSuite.name.trim() || 'Z-Pet Suite';
 
   return {
-    format: 'z-pet-suite',
+    format: 'zpet',
     version: 1,
+    metadata: {
+      id: createPackageMetadataId(packageName),
+      name: packageName,
+      author: '',
+      version: '',
+      description: '',
+    },
     suite: createPortableSuite(activeSuite),
   };
 }
@@ -62,4 +70,15 @@ export function importPetSuitePackage(
     },
     localAppState: preferences.localAppState,
   });
+}
+
+function createPackageMetadataId(name: string): string {
+  const normalizedName = name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._~-]+/gu, '-')
+    .replace(/^-+|-+$/gu, '')
+    .slice(0, 80);
+
+  return normalizedName || 'zpet-suite';
 }

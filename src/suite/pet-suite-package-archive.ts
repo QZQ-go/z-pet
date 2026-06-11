@@ -10,6 +10,7 @@ import {
   parsePetSuitePackageManifestJson,
   serializePetSuitePackageManifest,
 } from './pet-suite-package-manifest';
+import { ZPET_PACKAGE_LIMITS } from './pet-suite-package-format';
 
 const MANIFEST_ARCHIVE_PATH = 'manifest.json';
 const ASSET_ARCHIVE_PATH_PREFIX = 'assets/';
@@ -46,22 +47,24 @@ export async function serializePetSuitePackageArchive(bundle: PetSuitePackageBun
 }
 
 export async function parsePetSuitePackageArchive(archiveBytes: Uint8Array): Promise<PetSuitePackageBundle | null> {
+  if (archiveBytes.byteLength === 0 || archiveBytes.byteLength > ZPET_PACKAGE_LIMITS.archiveMaxBytes) {
+    return null;
+  }
+
   let files: Record<string, Uint8Array>;
 
   try {
-    files = unzipSync(archiveBytes, {
-      filter(file) {
-        return file.name === MANIFEST_ARCHIVE_PATH
-          || file.name.startsWith(ASSET_ARCHIVE_PATH_PREFIX)
-          || file.name === PREVIEW_ARCHIVE_PATH;
-      },
-    });
+    files = unzipSync(archiveBytes);
   } catch {
     return null;
   }
 
+  if (!areArchiveEntriesAllowed(files)) {
+    return null;
+  }
+
   const manifestBytes = files[MANIFEST_ARCHIVE_PATH];
-  if (!manifestBytes) {
+  if (!manifestBytes || manifestBytes.byteLength > ZPET_PACKAGE_LIMITS.manifestMaxBytes) {
     return null;
   }
 
@@ -108,10 +111,11 @@ export async function parsePetSuitePackageArchive(archiveBytes: Uint8Array): Pro
 function isSafeArchiveAssetPath(path: string): boolean {
   return path.startsWith(ASSET_ARCHIVE_PATH_PREFIX)
     && !path.startsWith('/')
-    && !path.includes('://')
-    && !path.includes('..')
     && !path.includes('\\')
-    && !path.includes('\0');
+    && !path.includes('\0')
+    && path.length <= ZPET_PACKAGE_LIMITS.pathMaxLength
+    && !/^[A-Za-z][A-Za-z0-9+.-]*:/u.test(path)
+    && path.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
 function createPreviewPayload(bytes: Uint8Array | undefined): PetSuitePackagePreviewPayload | undefined {
@@ -125,4 +129,18 @@ function createPreviewPayload(bytes: Uint8Array | undefined): PetSuitePackagePre
     size: bytes.byteLength,
     bytes,
   };
+}
+
+function areArchiveEntriesAllowed(files: Record<string, Uint8Array>): boolean {
+  const paths = Object.keys(files);
+  const totalBytes = Object.values(files).reduce((total, bytes) => total + bytes.byteLength, 0);
+  if (totalBytes > ZPET_PACKAGE_LIMITS.archiveMaxBytes) {
+    return false;
+  }
+
+  return paths.every((path) =>
+    path === MANIFEST_ARCHIVE_PATH
+    || path === PREVIEW_ARCHIVE_PATH
+    || isSafeArchiveAssetPath(path),
+  );
 }

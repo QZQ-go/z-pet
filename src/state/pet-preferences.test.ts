@@ -1948,8 +1948,15 @@ describe("pet-preferences", () => {
 		});
 
 		expect(exportActivePetSuitePackage(preferences)).toEqual({
-			format: "z-pet-suite",
+			format: "zpet",
 			version: 1,
+			metadata: {
+				id: "suite-b",
+				name: "Suite B",
+				author: "",
+				version: "",
+				description: "",
+			},
 				suite: {
 					name: "Suite B",
 				provenance: {
@@ -2120,7 +2127,7 @@ describe("pet-preferences", () => {
 		});
 
 		const imported = importPetSuitePackage(preferences, {
-			format: "z-pet-suite",
+			format: "zpet",
 			version: 1,
 			suite: {
 				name: "  Imported Pet  ",
@@ -2214,7 +2221,7 @@ describe("pet-preferences", () => {
 	it("can explicitly trust imported suite persona for controlled imports", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 		const imported = importPetSuitePackage(preferences, {
-			format: "z-pet-suite",
+			format: "zpet",
 			version: 1,
 			suite: {
 				name: "Persona Pet",
@@ -2250,7 +2257,7 @@ describe("pet-preferences", () => {
 		});
 
 		const imported = importPetSuitePackage(preferences, {
-			format: "z-pet-suite",
+			format: "zpet",
 			version: 1,
 			suite: {
 				name: "Imported Refs",
@@ -2286,7 +2293,7 @@ describe("pet-preferences", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 
 		expect(importPetSuitePackage(preferences, null)).toBeNull();
-		expect(importPetSuitePackage(preferences, { format: "z-pet-suite", version: 999 })).toBeNull();
+		expect(importPetSuitePackage(preferences, { format: "zpet", version: 999 })).toBeNull();
 		expect(importPetSuitePackage(preferences, { format: "wrong", version: 1, suite: {} })).toBeNull();
 		expect(preferences.suiteLibrary.suites).toHaveLength(1);
 	});

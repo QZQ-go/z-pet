@@ -22,8 +22,15 @@ const {
 function createParsedReviewBundle() {
 	return {
 		manifest: {
-			format: "z-pet-suite",
+			format: "zpet",
 			version: 1,
+			metadata: {
+				id: "hatch-xiao-z",
+				name: "Hatch 小Z",
+				author: "Z-Pet",
+				version: "1.0.0",
+				description: "",
+			},
 			suite: {
 				name: "Hatch 小Z",
 				schedulerConfig: {
@@ -46,13 +53,11 @@ function createParsedReviewBundle() {
 				idle: {
 					path: "assets/idle.webp",
 					mime: "image/webp",
-					sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 					size: 4,
 				},
 				working: {
 					path: "assets/working.webp",
 					mime: "image/webp",
-					sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 					size: 4,
 				},
 			},
@@ -61,14 +66,12 @@ function createParsedReviewBundle() {
 			idle: {
 				path: "assets/idle.webp",
 				mime: "image/webp",
-				sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 				size: 4,
 				bytes: new Uint8Array([1, 2, 3, 4]),
 			},
 			working: {
 				path: "assets/working.webp",
 				mime: "image/webp",
-				sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
 				size: 4,
 				bytes: new Uint8Array([4, 3, 2, 1]),
 			},
@@ -329,6 +332,10 @@ describe("suite-package-actions", () => {
 				packageId: "imported-123-secret",
 				bytes: archiveBytes,
 				summary: {
+					packageName: "Hatch 小Z",
+					packageId: "hatch-xiao-z",
+					author: "Z-Pet",
+					version: "1.0.0",
 					suiteName: "Hatch 小Z",
 					assetCount: 2,
 					galleryItemCount: 2,
@@ -420,10 +427,10 @@ describe("suite-package-actions", () => {
 			latestPreferences,
 			archiveBytes,
 			expect.anything(),
-			{
-				packageId: "imported-123-secret",
+			expect.objectContaining({
+				createPackageInstanceId: expect.any(Function),
 				requiredAppearanceSlots: ["idle", "working"],
-			},
+			}),
 		);
 		expect(result).toEqual({
 			status: "imported",
@@ -488,10 +495,10 @@ describe("suite-package-actions", () => {
 			latestPreferences,
 			new Uint8Array([1]),
 			expect.anything(),
-			{
-				packageId: "imported-123-secret",
+			expect.objectContaining({
+				createPackageInstanceId: expect.any(Function),
 				requiredAppearanceSlots: ["idle", "working"],
-			},
+			}),
 		);
 		expect(result).toEqual({
 			status: "imported",
@@ -521,7 +528,7 @@ describe("suite-package-actions", () => {
 		);
 	});
 
-	it("records a low-sensitivity diagnostic when suite import is duplicate", async () => {
+	it("records a low-sensitivity diagnostic when repeated suite imports create a new copy", async () => {
 		const preferences = createDefaultPetPreferences();
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
@@ -530,7 +537,7 @@ describe("suite-package-actions", () => {
 			packageId: "imported-123-secret",
 		});
 		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
-			status: "duplicate",
+			status: "imported",
 			preferences,
 			summary: {
 				suiteName: "Hatch 小Z",
@@ -545,7 +552,7 @@ describe("suite-package-actions", () => {
 		);
 
 		expect(result).toEqual({
-			status: "duplicate",
+			status: "imported",
 			preferences,
 			summary: {
 				suiteName: "Hatch 小Z",
@@ -556,9 +563,9 @@ describe("suite-package-actions", () => {
 		});
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
-			category: "suite-package-import-duplicate",
+			category: "suite-package-imported",
 			severity: "info",
-			message: "pet suite package import matched an existing imported suite",
+			message: "pet suite package import installed a new suite",
 			payload: {
 				packageId: "imported-123-secret",
 				suiteName: "Hatch 小Z",

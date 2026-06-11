@@ -11,12 +11,37 @@ import type {
   PetSuitePackageManifestAsset,
 } from './pet-suite-package-manifest';
 
-const SHA256 = 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd';
+function createWebpBytes(width = 1, height = 1): Uint8Array {
+  return new Uint8Array([
+    0x52, 0x49, 0x46, 0x46,
+    0x16, 0x00, 0x00, 0x00,
+    0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x58,
+    0x0a, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    (width - 1) & 0xff,
+    ((width - 1) >> 8) & 0xff,
+    ((width - 1) >> 16) & 0xff,
+    (height - 1) & 0xff,
+    ((height - 1) >> 8) & 0xff,
+    ((height - 1) >> 16) & 0xff,
+  ]);
+}
+
+const WEBP_BYTES = createWebpBytes();
+const WEBP_SIZE = WEBP_BYTES.byteLength;
 
 function createManifest(): PetSuitePackageManifest {
   return {
-    format: 'z-pet-suite',
+    format: 'zpet',
     version: 1,
+    metadata: {
+      id: 'bundle-pet',
+      name: 'Bundle Pet',
+      author: '',
+      version: '',
+      description: '',
+    },
     suite: {
       name: 'Bundle Pet',
       restConfig: DEFAULT_PET_REST_CONFIG,
@@ -33,8 +58,7 @@ function createManifest(): PetSuitePackageManifest {
       idle: {
         path: 'assets/idle.webp',
         mime: 'image/webp',
-        sha256: SHA256,
-        size: 4,
+        size: WEBP_SIZE,
       },
     },
   };
@@ -47,9 +71,8 @@ describe('pet-suite-package-bundle', () => {
       idle: {
         path: 'assets/idle.webp',
         mime: 'image/webp' as const,
-        sha256: SHA256,
-        size: 4,
-        bytes: new Uint8Array([1, 2, 3, 4]),
+        size: WEBP_SIZE,
+        bytes: WEBP_BYTES,
       },
     };
 
@@ -65,9 +88,8 @@ describe('pet-suite-package-bundle', () => {
       idle: {
         path: 'assets/idle.webp',
         mime: 'image/webp' as const,
-        sha256: SHA256,
-        size: 4,
-        bytes: new Uint8Array([1, 2, 3, 4]),
+        size: WEBP_SIZE,
+        bytes: WEBP_BYTES,
       },
     };
     const preview = {
@@ -96,15 +118,13 @@ describe('pet-suite-package-bundle', () => {
         name: 'Alt candidate',
         originalImageName: 'alt.webp',
         userImageName: '',
-        src: 'asset://local/alt.webp',
         assetRef: { type: 'package', assetId: 'alt' },
       },
     ];
     manifest.assets.alt = {
       path: 'assets/alt.webp',
       mime: 'image/webp',
-      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-      size: 4,
+      size: WEBP_SIZE,
     };
 
     expect(listPackageAssetRefs(manifest)).toEqual(['idle', 'alt']);
@@ -125,8 +145,7 @@ describe('pet-suite-package-bundle', () => {
     manifest.assets['rest-phone'] = {
       path: 'assets/rest-phone.webp',
       mime: 'image/webp',
-      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-      size: 4,
+      size: WEBP_SIZE,
     };
 
     expect(listPackageAssetRefs(manifest)).toEqual(['idle', 'rest-phone']);
@@ -160,16 +179,14 @@ describe('pet-suite-package-bundle', () => {
       idle: {
         path: 'assets/idle.webp',
         mime: 'image/webp',
-        sha256: SHA256,
-        size: 4,
-        bytes: new Uint8Array([1, 2, 3, 4]),
+        size: WEBP_SIZE,
+        bytes: WEBP_BYTES,
       },
       unused: {
         path: 'assets/unused.webp',
         mime: 'image/webp',
-        sha256: SHA256,
-        size: 4,
-        bytes: new Uint8Array([1, 2, 3, 4]),
+        size: WEBP_SIZE,
+        bytes: WEBP_BYTES,
       },
     })).toBeNull();
   });
@@ -186,9 +203,8 @@ describe('pet-suite-package-bundle', () => {
       idle: {
         path: 'assets/idle.webp',
         mime: 'image/webp',
-        sha256: SHA256,
-        size: 4,
-        bytes: new Uint8Array([1, 2, 3, 4]),
+        size: WEBP_SIZE,
+        bytes: WEBP_BYTES,
       },
     })).not.toBeNull();
   });
@@ -198,17 +214,15 @@ describe('pet-suite-package-bundle', () => {
     manifest.assets.unused = {
       path: 'assets/unused.webp',
       mime: 'image/webp',
-      sha256: SHA256,
-      size: 4,
+      size: WEBP_SIZE,
     };
 
     expect(createPetSuitePackageBundle(manifest, {
       idle: {
         path: 'assets/idle.webp',
         mime: 'image/webp',
-        sha256: SHA256,
-        size: 4,
-        bytes: new Uint8Array([1, 2, 3, 4]),
+        size: WEBP_SIZE,
+        bytes: WEBP_BYTES,
       },
     })).toBeNull();
   });
@@ -217,55 +231,41 @@ describe('pet-suite-package-bundle', () => {
     const asset: PetSuitePackageManifestAsset = {
       path: 'assets/idle.webp',
       mime: 'image/webp',
-      sha256: SHA256,
-      size: 4,
+      size: WEBP_SIZE,
     };
 
     expect(validatePackageAssetPayload(asset, {
       path: 'assets/idle.webp',
       mime: 'image/webp',
-      sha256: SHA256,
-      size: 4,
-      bytes: new Uint8Array([1, 2, 3, 4]),
+      size: WEBP_SIZE,
+      bytes: WEBP_BYTES,
     })).toBe(true);
 
     expect(validatePackageAssetPayload(asset, {
       path: 'assets/wrong.webp',
       mime: 'image/webp',
-      sha256: SHA256,
-      size: 4,
-      bytes: new Uint8Array([1, 2, 3, 4]),
+      size: WEBP_SIZE,
+      bytes: WEBP_BYTES,
     })).toBe(false);
 
     expect(validatePackageAssetPayload(asset, {
       path: 'assets/idle.webp',
       mime: 'image/png',
-      sha256: SHA256,
-      size: 4,
-      bytes: new Uint8Array([1, 2, 3, 4]),
+      size: WEBP_SIZE,
+      bytes: WEBP_BYTES,
     })).toBe(false);
 
     expect(validatePackageAssetPayload(asset, {
       path: 'assets/idle.webp',
       mime: 'image/webp',
-      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-      size: 4,
-      bytes: new Uint8Array([1, 2, 3, 4]),
+      size: WEBP_SIZE + 1,
+      bytes: new Uint8Array([...WEBP_BYTES, 0]),
     })).toBe(false);
 
     expect(validatePackageAssetPayload(asset, {
       path: 'assets/idle.webp',
       mime: 'image/webp',
-      sha256: SHA256,
-      size: 5,
-      bytes: new Uint8Array([1, 2, 3, 4, 5]),
-    })).toBe(false);
-
-    expect(validatePackageAssetPayload(asset, {
-      path: 'assets/idle.webp',
-      mime: 'image/webp',
-      sha256: SHA256,
-      size: 4,
+      size: WEBP_SIZE,
       bytes: new Uint8Array([1, 2, 3]),
     })).toBe(false);
   });

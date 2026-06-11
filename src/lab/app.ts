@@ -935,15 +935,6 @@ async function runLabPackageInstallAction({
 			setMessage(null);
 			return;
 		}
-		if (result.status === "duplicate") {
-			setMessage({
-				tone: "info",
-				text: "这只 Hatch 桌宠已经安装过，没有重复写入。",
-			});
-			onInstalled();
-			return;
-		}
-
 		preferencesService.replacePreferences(result.preferences);
 		setMessage({
 			tone: "success",

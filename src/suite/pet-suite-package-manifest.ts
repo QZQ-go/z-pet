@@ -21,6 +21,11 @@ import {
   sanitizeSuiteAssetRefs,
 } from '../state/pet-preferences';
 import { sanitizePetSuiteProvenance } from '../state/pet-suite-policy';
+import {
+  ZPET_PACKAGE_FORMAT,
+  ZPET_PACKAGE_LIMITS,
+  ZPET_PACKAGE_VERSION,
+} from './pet-suite-package-format';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
 
@@ -31,7 +36,11 @@ export type PetSuitePackageAssetRef = SuiteAssetRef | {
 
 export type PetSuitePackageAppearanceRefs = Partial<Record<PetVisualSlot, PetSuitePackageAssetRef>>;
 
-export interface PetSuitePackageManifestGalleryItem extends PetGalleryItem {
+export interface PetSuitePackageManifestGalleryItem {
+  id: string;
+  name: string;
+  originalImageName: string;
+  userImageName: string;
   assetRef?: PetSuitePackageAssetRef;
 }
 
@@ -46,13 +55,20 @@ export type PetSuitePackageManifestSuiteActionGroup = Omit<PetActionEditorSuiteA
 export interface PetSuitePackageManifestAsset {
   path: string;
   mime: PetSuitePackageAssetMime;
-  sha256: string;
   size: number;
 }
 
 export type PetSuitePackageManifestAssets = Record<string, PetSuitePackageManifestAsset>;
 
-export interface PetSuitePackageManifestSuite extends Omit<PetPortableSuite, 'appearanceRefs' | 'actionGroups' | 'createdActionGroups'> {
+export interface PetSuitePackageMetadata {
+  id: string;
+  name: string;
+  author: string;
+  version: string;
+  description: string;
+}
+
+export interface PetSuitePackageManifestSuite extends Omit<PetPortableSuite, 'appearanceRefs' | 'actionGroups' | 'createdActionGroups' | 'galleryItems'> {
   appearanceRefs: PetSuitePackageAppearanceRefs;
   actionGroups?: PetSuitePackageManifestSuiteActionGroup[];
   createdActionGroups: PetSuitePackageManifestCreatedActionGroup[];
@@ -60,17 +76,18 @@ export interface PetSuitePackageManifestSuite extends Omit<PetPortableSuite, 'ap
 }
 
 export interface PetSuitePackageManifest {
-  format: 'z-pet-suite';
+  format: 'zpet';
   version: 1;
+  metadata: PetSuitePackageMetadata;
   suite: PetSuitePackageManifestSuite;
   assets: PetSuitePackageManifestAssets;
 }
 
-const MANIFEST_FORMAT = 'z-pet-suite';
-const MANIFEST_VERSION = 1;
-const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
 const PACKAGE_ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 const PACKAGE_ASSET_PATH_PATTERN = /^assets\/[A-Za-z0-9][A-Za-z0-9._~/-]*\.(?:png|webp)$/i;
+const PACKAGE_METADATA_ID_PATTERN = /^[A-Za-z0-9._~-]+$/;
+const URL_PROTOCOL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+const ABSOLUTE_PATH_PATTERN = /^(?:\/|[A-Za-z]:[\\/])/;
 const SUPPORTED_VISUAL_SLOTS = [
   'idle',
   'working',
@@ -99,6 +116,7 @@ export function createPetSuitePackageManifest(
   return sanitizePetSuitePackageManifest({
     format: suitePackage.format,
     version: suitePackage.version,
+    metadata: suitePackage.metadata,
     suite: {
       ...suitePackage.suite,
       appearanceSources: {},
@@ -130,8 +148,13 @@ export function sanitizePetSuitePackageManifest(value: unknown): PetSuitePackage
     return null;
   }
 
-  const candidate = value as { format?: unknown; version?: unknown; suite?: unknown; assets?: unknown };
-  if (candidate.format !== MANIFEST_FORMAT || candidate.version !== MANIFEST_VERSION) {
+  const candidate = value as { format?: unknown; version?: unknown; metadata?: unknown; suite?: unknown; assets?: unknown };
+  if (candidate.format !== ZPET_PACKAGE_FORMAT || candidate.version !== ZPET_PACKAGE_VERSION) {
+    return null;
+  }
+
+  const metadata = sanitizePackageMetadata(candidate.metadata);
+  if (!metadata) {
     return null;
   }
 
@@ -146,11 +169,60 @@ export function sanitizePetSuitePackageManifest(value: unknown): PetSuitePackage
   }
 
   return {
-    format: MANIFEST_FORMAT,
-    version: MANIFEST_VERSION,
+    format: ZPET_PACKAGE_FORMAT,
+    version: ZPET_PACKAGE_VERSION,
+    metadata,
     suite,
     assets,
   };
+}
+
+export function sanitizePackageMetadata(value: unknown): PetSuitePackageMetadata | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+
+  const candidate = value as Partial<Record<keyof PetSuitePackageMetadata, unknown>>;
+  const id = sanitizePackageMetadataText(candidate.id, ZPET_PACKAGE_LIMITS.metadataTextMaxLength);
+  const name = sanitizePackageMetadataText(candidate.name, ZPET_PACKAGE_LIMITS.metadataTextMaxLength);
+  if (!id || !name || !PACKAGE_METADATA_ID_PATTERN.test(id)) {
+    return null;
+  }
+
+  return {
+    id,
+    name,
+    author: sanitizePackageMetadataText(candidate.author, ZPET_PACKAGE_LIMITS.metadataTextMaxLength) ?? '',
+    version: sanitizePackageMetadataText(candidate.version, ZPET_PACKAGE_LIMITS.metadataVersionMaxLength) ?? '',
+    description: sanitizePackageMetadataText(candidate.description, ZPET_PACKAGE_LIMITS.metadataDescriptionMaxLength) ?? '',
+  };
+}
+
+function sanitizePackageMetadataText(value: unknown, maxLength: number): string | null {
+  if (value === undefined) {
+    return null;
+  }
+  if (typeof value !== 'string') {
+    return null;
+  }
+
+  const text = value.trim();
+  if (
+    text.length === 0 ||
+    text.length > maxLength ||
+    containsUnsafePortableText(text)
+  ) {
+    return null;
+  }
+
+  return text;
+}
+
+function containsUnsafePortableText(value: string): boolean {
+  return /[\u0000-\u001f\u007f]/u.test(value)
+    || URL_PROTOCOL_PATTERN.test(value)
+    || ABSOLUTE_PATH_PATTERN.test(value)
+    || /(?:api[_-]?key|access[_-]?token|bearer\s+|password\s*=|secret[_-]?key)/iu.test(value);
 }
 
 function rewriteUserRefsToPackageRefs(
@@ -415,25 +487,18 @@ function sanitizeManifestGalleryItem(
   const name = typeof candidate.name === 'string' ? candidate.name.trim() : '';
   const originalImageName = typeof candidate.originalImageName === 'string' ? candidate.originalImageName.trim() : '';
   const userImageName = typeof candidate.userImageName === 'string' ? candidate.userImageName.trim() : '';
-  const src = typeof candidate.src === 'string' ? candidate.src.trim() : '';
-  const suiteId = typeof candidate.suiteId === 'string' ? candidate.suiteId.trim() : '';
-  const assetId = typeof candidate.assetId === 'string' ? candidate.assetId.trim() : '';
-  const assetRef = sanitizeManifestGalleryAssetRef(candidate.assetRef, assets)
-    ?? sanitizeManifestGalleryLegacyAssetId(assetId);
+  const assetRef = sanitizeManifestGalleryAssetRef(candidate.assetRef, assets);
 
-  if (id.length === 0 || name.length === 0 || originalImageName.length === 0 || (!assetRef && src.length === 0)) {
+  if (id.length === 0 || name.length === 0 || originalImageName.length === 0 || !assetRef) {
     return null;
   }
 
   return {
     id,
-    ...(assetId.length > 0 ? { assetId } : {}),
     name,
     originalImageName,
     userImageName,
-    src,
-    ...(suiteId.length > 0 ? { suiteId } : {}),
-    ...(assetRef ? { assetRef } : {}),
+    assetRef,
   };
 }
 
@@ -453,14 +518,6 @@ function sanitizeManifestGalleryAssetRef(
   return ref;
 }
 
-function sanitizeManifestGalleryLegacyAssetId(assetId: string): PetSuitePackageAssetRef | undefined {
-  if (assetId.startsWith('system:')) {
-    return { type: 'system', assetId: assetId.slice('system:'.length) };
-  }
-
-  return undefined;
-}
-
 function sanitizeManifestAppearanceRefs(
   value: unknown,
   assets: PetSuitePackageManifestAssets,
@@ -470,8 +527,6 @@ function sanitizeManifestAppearanceRefs(
   }
 
   const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
-  const sanitizedSystemAndUserRefs = sanitizeSuiteAssetRefs(value);
-
   return SUPPORTED_VISUAL_SLOTS.reduce<PetSuitePackageAppearanceRefs | null>((refs, slot) => {
     if (refs === null) {
       return null;
@@ -491,9 +546,7 @@ function sanitizeManifestAppearanceRefs(
       return null;
     }
 
-    refs[slot] = ref.type === 'package'
-      ? ref
-      : sanitizedSystemAndUserRefs[slot] ?? ref;
+    refs[slot] = ref;
     return refs;
   }, {});
 }
@@ -509,7 +562,12 @@ function sanitizeManifestAppearanceRef(value: unknown): PetSuitePackageAssetRef 
     return isSafePackageAssetId(assetId) ? { type: 'package', assetId } : undefined;
   }
 
-  return sanitizeSuiteAssetRefs({ idle: candidate }).idle;
+  if (candidate.type === 'system') {
+    const assetId = typeof candidate.assetId === 'string' ? candidate.assetId.trim() : '';
+    return sanitizeSuiteAssetRefs({ idle: { type: 'system', assetId } }).idle;
+  }
+
+  return undefined;
 }
 
 function sanitizeManifestAssets(value: unknown): PetSuitePackageManifestAssets | null {
@@ -540,7 +598,6 @@ function sanitizeManifestAsset(value: unknown): PetSuitePackageManifestAsset | n
 
   const candidate = value as Partial<PetSuitePackageManifestAsset>;
   const path = typeof candidate.path === 'string' ? candidate.path.trim() : '';
-  const sha256 = typeof candidate.sha256 === 'string' ? candidate.sha256.trim().toLowerCase() : '';
 
   if (!isSafePackageAssetPath(path)) {
     return null;
@@ -551,10 +608,6 @@ function sanitizeManifestAsset(value: unknown): PetSuitePackageManifestAsset | n
   }
 
   if (!isMatchingPackageAssetMime(path, candidate.mime)) {
-    return null;
-  }
-
-  if (!SHA256_PATTERN.test(sha256)) {
     return null;
   }
 
@@ -570,13 +623,12 @@ function sanitizeManifestAsset(value: unknown): PetSuitePackageManifestAsset | n
   return {
     path,
     mime: candidate.mime,
-    sha256,
     size,
   };
 }
 
 function isSafePackageAssetId(assetId: string): boolean {
-  if (assetId.length === 0 || assetId.length > 128) {
+  if (assetId.length === 0 || assetId.length > ZPET_PACKAGE_LIMITS.assetIdMaxLength) {
     return false;
   }
 
@@ -584,11 +636,16 @@ function isSafePackageAssetId(assetId: string): boolean {
 }
 
 function isSafePackageAssetPath(path: string): boolean {
-  if (path.length === 0 || path.length > 512 || path.includes('\0')) {
+  if (path.length === 0 || path.length > ZPET_PACKAGE_LIMITS.pathMaxLength || path.includes('\0')) {
     return false;
   }
 
-  if (path.startsWith('/') || path.includes('://') || path.includes('..')) {
+  if (
+    path.startsWith('/')
+    || URL_PROTOCOL_PATTERN.test(path)
+    || path.includes('\\')
+    || path.split('/').some((segment) => segment.length === 0 || segment === '.' || segment === '..')
+  ) {
     return false;
   }
 

@@ -33,11 +33,6 @@ export type PetSuitePackageImportResult =
 			preferences: PetPreferences;
 			summary?: ImportedPetSuitePackageSummary;
 	  }
-	| {
-			status: "duplicate";
-			preferences: PetPreferences;
-			summary?: ImportedPetSuitePackageSummary;
-	  }
 	| { status: "cancelled" }
 	| {
 			status: "failed";
@@ -47,7 +42,12 @@ export type PetSuitePackageImportResult =
 export interface OpenedPetSuitePackageReview {
 	packageId: string;
 	bytes: Uint8Array;
-	summary: ImportedPetSuitePackageSummary;
+	summary: ImportedPetSuitePackageSummary & {
+		packageName?: string;
+		packageId?: string;
+		author?: string;
+		version?: string;
+	};
 	preview?: {
 		mime: "image/webp";
 		bytes: Uint8Array;
@@ -228,8 +228,8 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 			openedPackage.bytes,
 			driver,
 			{
-				packageId: openedPackage.packageId,
 				requiredAppearanceSlots: context?.requiredAppearanceSlots,
+				createPackageInstanceId: () => createImportedSuitePackageInstanceId(),
 			},
 		);
 
@@ -253,19 +253,6 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 					category: "suite-package-imported",
 					severity: "info",
 					message: "pet suite package import installed a new suite",
-					payload: createSuitePackageImportDiagnosticPayload({
-						packageId: openedPackage.packageId,
-						summary: importResult.summary,
-					}),
-				});
-			}
-
-			if (importResult.status === "duplicate") {
-				recordRendererDiagnostic({
-					surface: "console",
-					category: "suite-package-import-duplicate",
-					severity: "info",
-					message: "pet suite package import matched an existing imported suite",
 					payload: createSuitePackageImportDiagnosticPayload({
 						packageId: openedPackage.packageId,
 						summary: importResult.summary,
@@ -326,6 +313,10 @@ export async function createOpenedPetSuitePackageReviewFromArchive(
 			packageId: openedPackage.packageId,
 			bytes: openedPackage.bytes,
 			summary: {
+				packageName: bundle.manifest.metadata.name,
+				packageId: bundle.manifest.metadata.id,
+				author: bundle.manifest.metadata.author,
+				version: bundle.manifest.metadata.version,
 				suiteName: bundle.manifest.suite.name,
 				assetCount: Object.keys(bundle.manifest.assets).length,
 				galleryItemCount: bundle.manifest.suite.galleryItems.length > 0
@@ -350,6 +341,12 @@ function resolvePackageImportFailureReason(
 	reason: "required-appearance-missing" | undefined,
 ): Exclude<PetSuitePackageImportFailureReason, "open-failed"> {
 	return reason ?? "archive-invalid";
+}
+
+function createImportedSuitePackageInstanceId(): string {
+	const timestamp = Math.max(0, Math.floor(Date.now()));
+	const random = Math.random().toString(36).slice(2, 10);
+	return `imported-${timestamp}-${random || "zpet"}`;
 }
 
 function createSuitePackageImportDiagnosticPayload({

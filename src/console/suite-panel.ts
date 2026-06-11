@@ -268,18 +268,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			if (importResult.status === "duplicate") {
-				setOpenSuiteMenuId(null);
-				setPendingDeleteSuiteId(null);
-				syncMarkup();
-				toastController.show({
-					title: copy.duplicateTitle,
-					message: copy.duplicateMessageWithSummary(importResult.summary),
-				});
-				return;
-			}
-
-			const importedSuite = resolveNewImportedSuite(
+				const importedSuite = resolveNewImportedSuite(
 				preferencesBeforeImport,
 				importResult.preferences,
 			);
@@ -359,19 +348,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			if (importResult.status === "duplicate") {
-				closeHatchPackageReview();
-				setOpenSuiteMenuId(null);
-				setPendingDeleteSuiteId(null);
-				syncMarkup();
-				toastController.show({
-					title: copy.duplicateTitle,
-					message: copy.duplicateMessageWithSummary(importResult.summary),
-				});
-				return;
-			}
-
-			if (importResult.status === "cancelled") {
+				if (importResult.status === "cancelled") {
 				return;
 			}
 

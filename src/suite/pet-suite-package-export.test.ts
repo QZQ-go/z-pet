@@ -7,9 +7,28 @@ import {
   type PetSuitePackageExportDriver,
 } from './pet-suite-package-export';
 
+function createWebpBytes(width = 1, height = 1): Uint8Array {
+  return new Uint8Array([
+    0x52, 0x49, 0x46, 0x46,
+    0x16, 0x00, 0x00, 0x00,
+    0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x58,
+    0x0a, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    (width - 1) & 0xff,
+    ((width - 1) >> 8) & 0xff,
+    ((width - 1) >> 16) & 0xff,
+    (height - 1) & 0xff,
+    ((height - 1) >> 8) & 0xff,
+    ((height - 1) >> 16) & 0xff,
+  ]);
+}
+
+const WEBP_BYTES = createWebpBytes();
+
 function createDriver(): PetSuitePackageExportDriver {
   const bytesByAssetId: Record<string, Uint8Array> = {
-    'user:upload/custom-idle': new Uint8Array([1, 2, 3, 4]),
+    'user:upload/custom-idle': WEBP_BYTES,
   };
 
   return {
@@ -21,7 +40,7 @@ function createDriver(): PetSuitePackageExportDriver {
             assetId: 'user:upload/custom-idle',
             src: 'asset://local/uploads/custom-idle.webp',
             mime: 'image/webp',
-            size: 4,
+            size: WEBP_BYTES.byteLength,
             source: 'upload',
           },
         ],
@@ -106,11 +125,14 @@ describe('pet-suite-package-export', () => {
       idle: {
         path: 'assets/idle.webp',
         mime: 'image/webp',
-        sha256: '9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a',
-        size: 4,
+        size: WEBP_BYTES.byteLength,
       },
     });
-    expect(bundle?.assets.idle.bytes).toEqual(new Uint8Array([1, 2, 3, 4]));
+    expect(bundle?.assets.idle.bytes).toEqual(WEBP_BYTES);
+    expect(bundle?.manifest.metadata).toMatchObject({
+      id: 'custom-export-pet',
+      name: 'Custom Export Pet',
+    });
   });
 
   it('returns null without producing an archive when a referenced user asset is missing', async () => {
@@ -207,10 +229,12 @@ describe('pet-suite-package-export', () => {
       'custom-idle': {
         path: 'assets/custom-idle.webp',
         mime: 'image/webp',
-        sha256: '9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a',
-        size: 4,
+        size: WEBP_BYTES.byteLength,
       },
     });
+    expect(bundle?.manifest.suite.galleryItems[0]).not.toHaveProperty('src');
+    expect(bundle?.manifest.suite.galleryItems[0]).not.toHaveProperty('assetId');
+    expect(bundle?.manifest.suite.galleryItems[0]).not.toHaveProperty('suiteId');
   });
 
   it('packages created action group asset refs even when gallery membership is missing', async () => {
@@ -269,8 +293,7 @@ describe('pet-suite-package-export', () => {
       'custom-idle': {
         path: 'assets/custom-idle.webp',
         mime: 'image/webp',
-        sha256: '9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a',
-        size: 4,
+        size: WEBP_BYTES.byteLength,
       },
     });
   });

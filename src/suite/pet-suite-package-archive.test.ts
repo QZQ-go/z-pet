@@ -8,7 +8,6 @@ import {
 } from './pet-suite-package-archive';
 import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
 
-const SHA256 = 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd';
 const IDLE_ACTION_GROUP = {
   id: 'idle',
   stateGroupId: 'idle',
@@ -17,11 +16,37 @@ const IDLE_ACTION_GROUP = {
   selectedAppliedActionId: null,
 };
 
+function createWebpBytes(width = 1, height = 1): Uint8Array {
+  return new Uint8Array([
+    0x52, 0x49, 0x46, 0x46,
+    0x16, 0x00, 0x00, 0x00,
+    0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x58,
+    0x0a, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    (width - 1) & 0xff,
+    ((width - 1) >> 8) & 0xff,
+    ((width - 1) >> 16) & 0xff,
+    (height - 1) & 0xff,
+    ((height - 1) >> 8) & 0xff,
+    ((height - 1) >> 16) & 0xff,
+  ]);
+}
+
 function createBundle(): PetSuitePackageBundle {
+  const idleBytes = createWebpBytes();
+
   return {
     manifest: {
-      format: 'z-pet-suite',
+      format: 'zpet',
       version: 1,
+      metadata: {
+        id: 'archive-pet',
+        name: 'Archive Pet',
+        author: '',
+        version: '',
+        description: '',
+      },
       suite: {
         name: 'Archive Pet',
         schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
@@ -38,8 +63,7 @@ function createBundle(): PetSuitePackageBundle {
         idle: {
           path: 'assets/idle.webp',
           mime: 'image/webp',
-          sha256: SHA256,
-          size: 4,
+          size: idleBytes.byteLength,
         },
       },
     },
@@ -47,9 +71,8 @@ function createBundle(): PetSuitePackageBundle {
       idle: {
         path: 'assets/idle.webp',
         mime: 'image/webp',
-        sha256: SHA256,
-        size: 4,
-        bytes: new Uint8Array([1, 2, 3, 4]),
+        size: idleBytes.byteLength,
+        bytes: idleBytes,
       },
     },
   };
@@ -116,6 +139,17 @@ describe('pet-suite-package-archive', () => {
       'manifest.json': strToU8(JSON.stringify(bundle.manifest)),
       'assets/idle.webp': bundle.assets.idle.bytes,
       'assets/unused.webp': new Uint8Array([9, 9, 9]),
+    });
+
+    await expect(parsePetSuitePackageArchive(archiveBytes)).resolves.toBeNull();
+  });
+
+  it('rejects archives with extra non-package entries', async () => {
+    const bundle = createBundle();
+    const archiveBytes = zipSync({
+      'manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+      'assets/idle.webp': bundle.assets.idle.bytes,
+      'notes/readme.txt': strToU8('extra'),
     });
 
     await expect(parsePetSuitePackageArchive(archiveBytes)).resolves.toBeNull();

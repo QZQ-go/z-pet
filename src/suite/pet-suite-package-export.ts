@@ -112,6 +112,7 @@ export async function exportActivePetSuitePackageArchive(
   const manifest = sanitizePetSuitePackageManifest({
     format: suitePackage.format,
     version: suitePackage.version,
+    metadata: suitePackage.metadata,
     suite: {
       ...suitePackage.suite,
       appearanceSources: {},
@@ -179,7 +180,6 @@ async function packageActionGroups<T extends NonNullable<PetPortableSuite['actio
 
     packagedActionGroups.push({
       ...portableActionGroup,
-      ...(!assetRef && actionGroup.imageSrc ? { imageSrc: actionGroup.imageSrc } : {}),
       ...(assetRef ? { assetRef } : {}),
     } as PackagedActionGroup<T>);
   }
@@ -278,7 +278,10 @@ async function packageGalleryItems({
     }
 
     manifestGalleryItems.push({
-      ...item,
+      id: item.id,
+      name: item.name,
+      originalImageName: item.originalImageName,
+      userImageName: item.userImageName,
       ...(assetRef ? { assetRef } : {}),
     });
   }
@@ -356,11 +359,9 @@ async function packageUserAsset({
 
   const uniquePackageAssetId = createUniquePackageAssetId(packageAssetId, manifestAssets);
   const path = `assets/${uniquePackageAssetId}.${extensionForMime(installedAsset.mime)}`;
-  const sha256 = await sha256Hex(bytes);
   const manifestAsset = {
     path,
     mime: installedAsset.mime,
-    sha256,
     size: bytes.byteLength,
   };
 
@@ -398,11 +399,4 @@ function createUniquePackageAssetId(
 
 function extensionForMime(mime: InstalledUserAssetEntry['mime']): 'png' | 'webp' {
   return mime === 'image/png' ? 'png' : 'webp';
-}
-
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
 }

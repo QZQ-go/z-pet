@@ -81,8 +81,15 @@ export interface PetWindowPosition {
 }
 
 export interface PetSuitePackage {
-  format: 'z-pet-suite';
+  format: 'zpet';
   version: 1;
+  metadata: {
+    id: string;
+    name: string;
+    author: string;
+    version: string;
+    description: string;
+  };
   suite: PetPortableSuite;
 }
 

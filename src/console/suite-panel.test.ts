@@ -1147,18 +1147,33 @@ describe("suite-panel", () => {
 		});
 	});
 
-	it("reports duplicate suite package imports without replacing preferences", async () => {
+	it("imports repeated suite packages as new local copies", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const preferencesBeforeImport = loadPetPreferences(storage);
+		const importedPreferences = {
+			...preferencesBeforeImport,
+			suiteLibrary: {
+				activeSuiteId: preferencesBeforeImport.suiteLibrary.activeSuiteId,
+				suites: [
+					...preferencesBeforeImport.suiteLibrary.suites,
+					{
+						...preferencesBeforeImport.suiteLibrary.suites[0],
+						id: "suite-1",
+						name: "Imported Copy",
+						provenance: { type: "imported" as const },
+					},
+				],
+			},
+		};
 		const importSuitePackage = vi.fn(async () => ({
-			status: "duplicate" as const,
-			preferences: {
-				...preferencesBeforeImport,
-				suiteLibrary: {
-					activeSuiteId: "should-not-apply",
-					suites: [],
-				},
+			status: "imported" as const,
+			preferences: importedPreferences,
+			summary: {
+				suiteName: "Imported Copy",
+				assetCount: 1,
+				galleryItemCount: 1,
+				hasPreview: false,
 			},
 		}));
 
@@ -1173,34 +1188,42 @@ describe("suite-panel", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 
-		expect(loadPetPreferences(storage).suiteLibrary).toEqual(
-			preferencesBeforeImport.suiteLibrary,
-		);
+		expect(loadPetPreferences(storage).suiteLibrary).toEqual(importedPreferences.suiteLibrary);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "套组已存在",
-			message: "没有重复导入，也没有修改当前桌宠。",
+			title: "套组已导入",
+			message: "已导入：Imported Copy。含 1 个素材、1 个图库项；当前桌宠未切换。",
+			tone: "success",
 		});
 	});
 
-	it("reports duplicate hatch package installs without replacing preferences", async () => {
+	it("installs repeated hatch packages as new local copies", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const preferencesBeforeImport = loadPetPreferences(storage);
+		const importedPreferences = {
+			...preferencesBeforeImport,
+			suiteLibrary: {
+				activeSuiteId: preferencesBeforeImport.suiteLibrary.activeSuiteId,
+				suites: [
+					...preferencesBeforeImport.suiteLibrary.suites,
+					{
+						...preferencesBeforeImport.suiteLibrary.suites[0],
+						id: "suite-1",
+						name: "Hatch 小Z",
+						provenance: { type: "imported" as const },
+					},
+				],
+			},
+		};
 		const importSuitePackage = vi.fn(async () => ({
-			status: "duplicate" as const,
+			status: "imported" as const,
 			summary: {
 				suiteName: "Hatch 小Z",
 				assetCount: 17,
 				galleryItemCount: 18,
 				hasPreview: true,
 			},
-			preferences: {
-				...preferencesBeforeImport,
-				suiteLibrary: {
-					activeSuiteId: "should-not-apply",
-					suites: [],
-				},
-			},
+			preferences: importedPreferences,
 		}));
 
 		mountPetConsoleApp(root, {
@@ -1214,13 +1237,12 @@ describe("suite-panel", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 
-		expect(loadPetPreferences(storage).suiteLibrary).toEqual(
-			preferencesBeforeImport.suiteLibrary,
-		);
+		expect(loadPetPreferences(storage).suiteLibrary).toEqual(importedPreferences.suiteLibrary);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "Hatch 桌宠已存在",
+			title: "Hatch 桌宠已安装",
 			message:
-				"Hatch 桌宠已存在：Hatch 小Z。含 17 个素材、18 个图库项、含预览图；没有修改当前桌宠。",
+				"已安装：Hatch 小Z。含 17 个素材、18 个图库项、含预览图；当前桌宠未切换。",
+			tone: "success",
 		});
 	});
 
