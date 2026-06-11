@@ -130,6 +130,35 @@ describe('pet-suite-package-archive', () => {
     expect(parsedBundle?.preview).toBeUndefined();
   });
 
+  it('parses archives wrapped in a single top-level directory', async () => {
+    const bundle = createBundle();
+    const archiveBytes = zipSync({
+      'my-pet/manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+      'my-pet/assets/idle.webp': bundle.assets.idle.bytes,
+    });
+
+    const parsedBundle = await parsePetSuitePackageArchive(archiveBytes);
+
+    expect(parsedBundle?.manifest.metadata.name).toBe('Archive Pet');
+    expect(parsedBundle?.assets).toEqual(bundle.assets);
+  });
+
+  it('rejects wrapper archives with outside entries or multiple top-level directories', async () => {
+    const bundle = createBundle();
+
+    await expect(parsePetSuitePackageArchive(zipSync({
+      'my-pet/manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+      'my-pet/assets/idle.webp': bundle.assets.idle.bytes,
+      'README.md': strToU8('outside'),
+    }))).resolves.toBeNull();
+
+    await expect(parsePetSuitePackageArchive(zipSync({
+      'my-pet/manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+      'my-pet/assets/idle.webp': bundle.assets.idle.bytes,
+      'other/assets/idle.webp': bundle.assets.idle.bytes,
+    }))).resolves.toBeNull();
+  });
+
   it('returns null for archives that are not valid zpet bundles', async () => {
     await expect(parsePetSuitePackageArchive(new Uint8Array([1, 2, 3]))).resolves.toBeNull();
   });

@@ -1068,7 +1068,7 @@ describe("suite-panel", () => {
 		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "导入失败",
-			message: "导入套组失败，请确认文件完整后重试。",
+			message: "导入桌宠包失败，请确认文件完整后重试。",
 		});
 	});
 
@@ -1093,7 +1093,7 @@ describe("suite-panel", () => {
 
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "导入失败",
-			message: "无法读取 .zpet 文件，请确认文件未损坏后重试。",
+			message: "无法读取桌宠包文件，请确认文件未损坏后重试。",
 		});
 	});
 

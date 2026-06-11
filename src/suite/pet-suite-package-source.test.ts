@@ -113,6 +113,54 @@ describe('pet-suite-package-source', () => {
     });
   });
 
+  it('normalizes a single top-level wrapper directory before creating a bundle', () => {
+    const manifest = createManifest();
+    const bundle = createPetSuitePackageBundleFromEntries({
+      'my-pet/manifest.json': strToU8(JSON.stringify(manifest)),
+      'my-pet/assets/idle.webp': createWebpBytes(),
+    });
+
+    expect(bundle?.manifest.metadata.name).toBe('Source Pet');
+    expect(bundle?.assets.idle.path).toBe('assets/idle.webp');
+  });
+
+  it('normalizes wrapper directory preview payloads', () => {
+    const previewBytes = createWebpBytes();
+    const bundle = createPetSuitePackageBundleFromEntries({
+      'my-pet/manifest.json': strToU8(JSON.stringify(createManifest())),
+      'my-pet/assets/idle.webp': createWebpBytes(),
+      'my-pet/thumbnails/preview.webp': previewBytes,
+    });
+
+    expect(bundle?.preview).toEqual({
+      path: 'thumbnails/preview.webp',
+      mime: 'image/webp',
+      size: previewBytes.byteLength,
+      bytes: previewBytes,
+    });
+  });
+
+  it('rejects wrapper archives with multiple top-level directories or outside entries', () => {
+    expect(createPetSuitePackageBundleFromEntries({
+      'my-pet/manifest.json': strToU8(JSON.stringify(createManifest())),
+      'my-pet/assets/idle.webp': createWebpBytes(),
+      'other/assets/idle.webp': createWebpBytes(),
+    })).toBeNull();
+
+    expect(createPetSuitePackageBundleFromEntries({
+      'my-pet/manifest.json': strToU8(JSON.stringify(createManifest())),
+      'my-pet/assets/idle.webp': createWebpBytes(),
+      'README.md': strToU8('outside'),
+    })).toBeNull();
+  });
+
+  it('rejects mixed root and wrapper packages', () => {
+    expect(createPetSuitePackageBundleFromEntries(createEntries({
+      'my-pet/manifest.json': strToU8(JSON.stringify(createManifest())),
+      'my-pet/assets/idle.webp': createWebpBytes(),
+    }))).toBeNull();
+  });
+
   it('rejects entries without a manifest', () => {
     expect(createPetSuitePackageBundleFromEntries({
       'assets/idle.webp': createWebpBytes(),

@@ -25,7 +25,7 @@ describe("pet-suite-package-open", () => {
 		openMock.mockReset();
 	});
 
-	it("asks the user for one zpet package and reads archive bytes", async () => {
+	it("asks the user for one package file and reads archive bytes", async () => {
 		openMock.mockResolvedValue("/Users/qzq/Downloads/棉花兔.zpet");
 		invokeMock.mockResolvedValue([1, 2, 3]);
 
@@ -37,22 +37,22 @@ describe("pet-suite-package-open", () => {
 
 		expect(openMock).toHaveBeenCalledWith({
 			multiple: false,
-			filters: [{ name: "z-pet suite", extensions: ["zpet"] }],
+			filters: [{ name: "z-pet package", extensions: ["zpet", "zip"] }],
 		});
 		expect(invokeMock).toHaveBeenCalledWith("read_suite_package_file", {
 			path: "/Users/qzq/Downloads/棉花兔.zpet",
 		});
 	});
 
-	it("returns an opened result with package metadata for a readable zpet package", async () => {
-		openMock.mockResolvedValue("/Users/qzq/Downloads/pet.zpet");
+	it("returns an opened result with package metadata for a readable zip package", async () => {
+		openMock.mockResolvedValue("/Users/qzq/Downloads/pet.zip");
 		invokeMock.mockResolvedValue([1, 2, 3]);
 
 		await expect(
 			openPetSuitePackageArchiveWithResult({ now: () => 1714200000000 }),
 		).resolves.toEqual({
 			status: "opened",
-			path: "/Users/qzq/Downloads/pet.zpet",
+			path: "/Users/qzq/Downloads/pet.zip",
 			bytes: new Uint8Array([1, 2, 3]),
 			packageId: "imported-1714200000000-pet",
 		});
@@ -122,6 +122,9 @@ describe("pet-suite-package-open", () => {
 			"imported-1714200000000-zpet",
 		);
 		expect(createImportedSuitePackageId("/tmp/Default Pet.zpet", 1714200000000)).toBe(
+			"imported-1714200000000-default-pet",
+		);
+		expect(createImportedSuitePackageId("/tmp/Default Pet.zip", 1714200000000)).toBe(
 			"imported-1714200000000-default-pet",
 		);
 	});

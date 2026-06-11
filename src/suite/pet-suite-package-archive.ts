@@ -8,10 +8,10 @@ import { ZPET_PACKAGE_LIMITS } from './pet-suite-package-format';
 import {
   createPetSuitePackageBundleFromEntries,
   isSafePackageSourceAssetPath,
+  isSafePackageSourceEntryPath,
 } from './pet-suite-package-source';
 
 const MANIFEST_ARCHIVE_PATH = 'manifest.json';
-const PREVIEW_ARCHIVE_PATH = 'thumbnails/preview.webp';
 const FIXED_ARCHIVE_MTIME = new Date('1980-01-01T00:00:00Z');
 
 export async function serializePetSuitePackageArchive(bundle: PetSuitePackageBundle): Promise<Uint8Array> {
@@ -75,8 +75,6 @@ function areArchiveEntriesAllowed(files: Record<string, Uint8Array>): boolean {
   }
 
   return paths.every((path) =>
-    path === MANIFEST_ARCHIVE_PATH
-    || path === PREVIEW_ARCHIVE_PATH
-    || isSafeArchiveAssetPath(path),
+    isSafePackageSourceEntryPath(path),
   );
 }

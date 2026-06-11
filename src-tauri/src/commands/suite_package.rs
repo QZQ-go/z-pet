@@ -72,7 +72,9 @@ fn record_suite_package_command_diagnostic(
 fn classify_suite_package_error(error: &str) -> &'static str {
     if error.starts_with("Invalid suite package") {
         "invalid-input"
-    } else if error.contains("must end with .zpet") {
+    } else if error.contains("must end with .zpet")
+        || error.contains("must end with .zpet or .zip")
+    {
         "invalid-extension"
     } else if error.contains("symlink") || error.contains("escaped") {
         "unsafe-path"
@@ -130,13 +132,8 @@ fn resolve_suite_package_read_path(path: &str) -> Result<PathBuf, String> {
     }
 
     let package_path = Path::new(path);
-    if !matches!(
-        package_path
-            .extension()
-            .and_then(|extension| extension.to_str()),
-        Some("zpet")
-    ) {
-        return Err("Suite package import path must end with .zpet".to_string());
+    if !is_supported_suite_package_import_extension(package_path) {
+        return Err("Suite package import path must end with .zpet or .zip".to_string());
     }
 
     let metadata = package_path.metadata().map_err(|error| error.to_string())?;
@@ -158,6 +155,15 @@ fn resolve_suite_package_read_path(path: &str) -> Result<PathBuf, String> {
     package_path
         .canonicalize()
         .map_err(|error| error.to_string())
+}
+
+fn is_supported_suite_package_import_extension(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|extension| extension.to_str())
+            .map(|extension| extension.to_ascii_lowercase()),
+        Some(extension) if extension == "zpet" || extension == "zip"
+    )
 }
 
 #[cfg(test)]
@@ -246,10 +252,12 @@ mod tests {
     }
 
     #[test]
-    fn suite_package_read_path_accepts_existing_zpet_file() {
+    fn suite_package_read_path_accepts_existing_zpet_and_zip_files() {
         let root = create_test_root();
         let package_path = root.join("pet.zpet");
         fs::write(&package_path, b"package").expect("package file should be written");
+        let zip_path = root.join("pet.zip");
+        fs::write(&zip_path, b"package").expect("zip package file should be written");
 
         let resolved = resolve_suite_package_read_path(
             package_path
@@ -263,6 +271,20 @@ mod tests {
             package_path
                 .canonicalize()
                 .expect("package should canonicalize")
+        );
+
+        let resolved_zip = resolve_suite_package_read_path(
+            zip_path
+                .to_str()
+                .expect("test path should be valid unicode"),
+        )
+        .expect("valid zip package should resolve");
+
+        assert_eq!(
+            resolved_zip,
+            zip_path
+                .canonicalize()
+                .expect("zip package should canonicalize")
         );
 
         let _ = fs::remove_dir_all(root);

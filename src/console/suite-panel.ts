@@ -397,11 +397,11 @@ export function mountSuitePanelInteractions({
 	importAction.addEventListener("click", () => {
 		void runSuitePackageImport({
 			failedTitle: "导入失败",
-			failedMessage: "导入套组失败，请确认文件完整后重试。",
-			failedOpenMessage: "无法读取 .zpet 文件，请确认文件未损坏后重试。",
-			failedArchiveMessage: "套组包内容无效，请确认文件完整后重试。",
+			failedMessage: "导入桌宠包失败，请确认文件完整后重试。",
+			failedOpenMessage: "无法读取桌宠包文件，请确认文件未损坏后重试。",
+			failedArchiveMessage: "桌宠包内容无效，请确认文件完整后重试。",
 			failedRequiredAppearanceMessage:
-				"套组包缺少必需素材槽位，请确认文件完整后重试。",
+				"桌宠包缺少必需素材槽位，请确认文件完整后重试。",
 			pendingAction: "import",
 			pendingActionLabel: "导入中…",
 			duplicateTitle: "套组已存在",

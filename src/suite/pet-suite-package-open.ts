@@ -38,7 +38,7 @@ export async function openPetSuitePackageArchiveWithResult(
 ): Promise<OpenPetSuitePackageArchiveDialogResult> {
 	const path = await open({
 		multiple: false,
-		filters: [{ name: "z-pet suite", extensions: ["zpet"] }],
+		filters: [{ name: "z-pet package", extensions: ["zpet", "zip"] }],
 	});
 
 	if (typeof path !== "string") {
@@ -73,14 +73,14 @@ export async function openPetSuitePackageArchiveWithResult(
 
 export function createImportedSuitePackageId(path: string, timestamp: number): string {
 	const fileName = path.split(/[\\/]/u).pop() ?? "suite";
-	const stem = fileName.replace(/\.zpet$/iu, "");
+	const stem = fileName.replace(/\.(?:zpet|zip)$/iu, "");
 	const safeStem = stem
 		.toLowerCase()
 		.replace(/[^a-z0-9._~-]+/gu, "-")
 		.replace(/^-+|-+$/gu, "")
 		.slice(0, 48);
 
-	const fallbackStem = fileName.toLowerCase().endsWith(".zpet") ? "zpet" : "suite";
+	const fallbackStem = /\.(?:zpet|zip)$/iu.test(fileName) ? "zpet" : "suite";
 
 	return `imported-${Math.max(0, Math.floor(timestamp))}-${safeStem || fallbackStem}`;
 }

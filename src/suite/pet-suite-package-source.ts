@@ -24,11 +24,12 @@ const PREVIEW_SOURCE_PATH = 'thumbnails/preview.webp';
 export function createPetSuitePackageBundleFromEntries(
   entries: PetSuitePackageSourceEntries,
 ): PetSuitePackageBundle | null {
-  if (!areSourceEntriesAllowed(entries)) {
+  const normalizedEntries = normalizePetSuitePackageSourceEntries(entries);
+  if (!normalizedEntries || !areSourceEntriesAllowed(normalizedEntries)) {
     return null;
   }
 
-  const manifestBytes = entries[MANIFEST_SOURCE_PATH];
+  const manifestBytes = normalizedEntries[MANIFEST_SOURCE_PATH];
   if (!manifestBytes || manifestBytes.byteLength > ZPET_PACKAGE_LIMITS.manifestMaxBytes) {
     return null;
   }
@@ -38,7 +39,7 @@ export function createPetSuitePackageBundleFromEntries(
     return null;
   }
 
-  const sourceAssetPaths = Object.keys(entries).filter((path) => path.startsWith(ASSET_SOURCE_PATH_PREFIX));
+  const sourceAssetPaths = Object.keys(normalizedEntries).filter((path) => path.startsWith(ASSET_SOURCE_PATH_PREFIX));
   const manifestAssetPaths = Object.values(manifest.assets).map((asset) => asset.path);
   if (
     sourceAssetPaths.length !== manifestAssetPaths.length
@@ -52,7 +53,7 @@ export function createPetSuitePackageBundleFromEntries(
       return null;
     }
 
-    const bytes = entries[asset.path];
+    const bytes = normalizedEntries[asset.path];
     if (!bytes) {
       return null;
     }
@@ -71,8 +72,44 @@ export function createPetSuitePackageBundleFromEntries(
   return createPetSuitePackageBundle(
     manifest,
     assets,
-    createPreviewPayload(entries[PREVIEW_SOURCE_PATH]),
+    createPreviewPayload(normalizedEntries[PREVIEW_SOURCE_PATH]),
   );
+}
+
+export function normalizePetSuitePackageSourceEntries(
+  entries: PetSuitePackageSourceEntries,
+): PetSuitePackageSourceEntries | null {
+  if (entries[MANIFEST_SOURCE_PATH]) {
+    return entries;
+  }
+
+  const paths = Object.keys(entries);
+  const topLevelNames = new Set(paths.map((path) => path.split('/')[0]).filter(Boolean));
+  if (topLevelNames.size !== 1) {
+    return null;
+  }
+
+  const [wrapperName] = Array.from(topLevelNames);
+  if (!wrapperName || !isSafePackageSourceEntryPath(wrapperName)) {
+    return null;
+  }
+
+  const wrapperPrefix = `${wrapperName}/`;
+  const normalizedEntries: PetSuitePackageSourceEntries = {};
+  for (const [path, bytes] of Object.entries(entries)) {
+    if (!path.startsWith(wrapperPrefix)) {
+      return null;
+    }
+
+    const normalizedPath = path.slice(wrapperPrefix.length);
+    if (!isSafePackageSourceEntryPath(normalizedPath)) {
+      return null;
+    }
+
+    normalizedEntries[normalizedPath] = bytes;
+  }
+
+  return normalizedEntries[MANIFEST_SOURCE_PATH] ? normalizedEntries : null;
 }
 
 export function isSafePackageSourceEntryPath(path: string): boolean {

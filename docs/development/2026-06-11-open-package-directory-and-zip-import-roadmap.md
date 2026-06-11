@@ -195,7 +195,7 @@ entry root normalization 负责把不同载体整理成同一套 package facts�
 
 ### Wave 2：`.zip` 文件导入
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
