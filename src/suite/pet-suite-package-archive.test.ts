@@ -143,6 +143,37 @@ describe('pet-suite-package-archive', () => {
     expect(parsedBundle?.assets).toEqual(bundle.assets);
   });
 
+  it('ignores explicit directory entries that belong to package paths', async () => {
+    const bundle = createBundle();
+
+    await expect(parsePetSuitePackageArchive(zipSync({
+      'assets/': new Uint8Array(),
+      'manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+      'assets/idle.webp': bundle.assets.idle.bytes,
+    }))).resolves.toEqual(expect.objectContaining({
+      assets: bundle.assets,
+    }));
+
+    await expect(parsePetSuitePackageArchive(zipSync({
+      'my-pet/': new Uint8Array(),
+      'my-pet/assets/': new Uint8Array(),
+      'my-pet/manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+      'my-pet/assets/idle.webp': bundle.assets.idle.bytes,
+    }))).resolves.toEqual(expect.objectContaining({
+      assets: bundle.assets,
+    }));
+  });
+
+  it('rejects directory entries that do not contain package files', async () => {
+    const bundle = createBundle();
+
+    await expect(parsePetSuitePackageArchive(zipSync({
+      'manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+      'assets/idle.webp': bundle.assets.idle.bytes,
+      'notes/': new Uint8Array(),
+    }))).resolves.toBeNull();
+  });
+
   it('rejects wrapper archives with outside entries or multiple top-level directories', async () => {
     const bundle = createBundle();
 
@@ -182,6 +213,28 @@ describe('pet-suite-package-archive', () => {
       'notes/readme.txt': strToU8('extra'),
     });
 
+    await expect(parsePetSuitePackageArchive(archiveBytes)).resolves.toBeNull();
+  });
+
+  it('rejects archives whose central directory declares oversized inflated entries', async () => {
+    const bundle = createBundle();
+    const oversizedBytes = new Uint8Array(81 * 1024 * 1024);
+    oversizedBytes.set(bundle.assets.idle.bytes);
+    const oversizedManifest = {
+      ...bundle.manifest,
+      assets: {
+        idle: {
+          ...bundle.manifest.assets.idle,
+          size: oversizedBytes.byteLength,
+        },
+      },
+    };
+    const archiveBytes = zipSync({
+      'manifest.json': strToU8(JSON.stringify(oversizedManifest)),
+      'assets/idle.webp': oversizedBytes,
+    }, { level: 9 });
+
+    expect(archiveBytes.byteLength).toBeLessThan(1024 * 1024);
     await expect(parsePetSuitePackageArchive(archiveBytes)).resolves.toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import type { Zippable } from 'fflate';
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { strToU8, unzip, zipSync, type UnzipFileInfo } from 'fflate';
 import {
   type PetSuitePackageBundle,
 } from './pet-suite-package-bundle';
@@ -48,11 +48,8 @@ export async function parsePetSuitePackageArchive(archiveBytes: Uint8Array): Pro
     return null;
   }
 
-  let files: Record<string, Uint8Array>;
-
-  try {
-    files = unzipSync(archiveBytes);
-  } catch {
+  const files = await unzipPackageArchiveWithLimits(archiveBytes);
+  if (!files) {
     return null;
   }
 
@@ -77,4 +74,89 @@ function areArchiveEntriesAllowed(files: Record<string, Uint8Array>): boolean {
   return paths.every((path) =>
     isSafePackageSourceEntryPath(path),
   );
+}
+
+function unzipPackageArchiveWithLimits(
+  archiveBytes: Uint8Array,
+): Promise<Record<string, Uint8Array> | null> {
+  return new Promise((resolve) => {
+    let totalOriginalBytes = 0;
+    let shouldReject = false;
+    const directoryPaths: string[] = [];
+    const filePaths: string[] = [];
+
+    const terminate = unzip(
+      archiveBytes,
+      {
+        filter(file) {
+          if (shouldReject) {
+            return false;
+          }
+
+          if (isZipDirectoryEntry(file.name)) {
+            directoryPaths.push(file.name);
+            return false;
+          }
+
+          if (!isArchiveFileEntryAllowedBeforeInflate(file)) {
+            shouldReject = true;
+            return false;
+          }
+
+          totalOriginalBytes += file.originalSize;
+          if (totalOriginalBytes > ZPET_PACKAGE_LIMITS.archiveMaxBytes) {
+            shouldReject = true;
+            return false;
+          }
+
+          filePaths.push(file.name);
+          return true;
+        },
+      },
+      (error, files) => {
+        if (
+          error
+          || shouldReject
+          || !files
+          || !areArchiveDirectoryEntriesAllowed(directoryPaths, filePaths)
+        ) {
+          resolve(null);
+          return;
+        }
+
+        resolve(files);
+      },
+    );
+
+    if (shouldReject) {
+      terminate();
+    }
+  });
+}
+
+function isArchiveFileEntryAllowedBeforeInflate(file: UnzipFileInfo): boolean {
+  return isSafePackageSourceEntryPath(file.name)
+    && Number.isSafeInteger(file.originalSize)
+    && file.originalSize > 0
+    && file.originalSize <= ZPET_PACKAGE_LIMITS.archiveMaxBytes
+    && (file.compression === 0 || file.compression === 8);
+}
+
+function isZipDirectoryEntry(path: string): boolean {
+  return path.endsWith('/');
+}
+
+function areArchiveDirectoryEntriesAllowed(
+  directoryPaths: readonly string[],
+  filePaths: readonly string[],
+): boolean {
+  return directoryPaths.every((directoryPath) => {
+    const normalizedDirectory = directoryPath.replace(/\/+$/u, '');
+    if (!isSafePackageSourceEntryPath(normalizedDirectory)) {
+      return false;
+    }
+
+    const directoryPrefix = `${normalizedDirectory}/`;
+    return filePaths.some((filePath) => filePath.startsWith(directoryPrefix));
+  });
 }

@@ -1,10 +1,11 @@
+#[cfg(unix)]
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::{
-    fs,
+    fs::{self, File},
+    io::Read,
     path::{Component, Path, PathBuf},
     time::Instant,
 };
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
 
 use serde::Serialize;
 use tauri::ipc::Response;
@@ -106,8 +107,7 @@ fn record_suite_package_command_diagnostic(
 fn classify_suite_package_error(error: &str) -> &'static str {
     if error.starts_with("Invalid suite package") {
         "invalid-input"
-    } else if error.contains("must end with .zpet")
-        || error.contains("must end with .zpet or .zip")
+    } else if error.contains("must end with .zpet") || error.contains("must end with .zpet or .zip")
     {
         "invalid-extension"
     } else if error.contains("symlink") || error.contains("escaped") {
@@ -307,7 +307,9 @@ fn validate_package_directory_child(
     }
 
     let full_path = package_path.join(&normalized_path);
-    let symlink_metadata = full_path.symlink_metadata().map_err(|error| error.to_string())?;
+    let symlink_metadata = full_path
+        .symlink_metadata()
+        .map_err(|error| error.to_string())?;
     if symlink_metadata.file_type().is_symlink() {
         return Err("Suite package directory entries must not be symlinks".to_string());
     }
@@ -316,7 +318,9 @@ fn validate_package_directory_child(
         return Err("Suite package directory entries must not be hardlinks".to_string());
     }
 
-    let canonical_path = full_path.canonicalize().map_err(|error| error.to_string())?;
+    let canonical_path = full_path
+        .canonicalize()
+        .map_err(|error| error.to_string())?;
     if !canonical_path.starts_with(package_path) {
         return Err("Suite package directory entry escaped package root".to_string());
     }
@@ -329,9 +333,16 @@ fn read_allowed_package_file(
     relative_path: &Path,
     entries: &mut Vec<SuitePackageDirectoryEntry>,
 ) -> Result<(), String> {
-    let metadata = validate_package_directory_child(package_path, relative_path)?;
+    validate_package_directory_child(package_path, relative_path)?;
+    let normalized_path = normalize_package_directory_entry_path(relative_path)?;
+    let full_path = package_path.join(&normalized_path);
+    let mut file = open_package_directory_file_without_following_symlinks(&full_path)?;
+    let metadata = file.metadata().map_err(|error| error.to_string())?;
     if !metadata.is_file() || metadata.len() == 0 {
         return Err("Invalid suite package directory file".to_string());
+    }
+    if is_hardlink(&metadata) {
+        return Err("Suite package directory entries must not be hardlinks".to_string());
     }
 
     let byte_len = usize::try_from(metadata.len())
@@ -340,8 +351,7 @@ fn read_allowed_package_file(
         return Err("Invalid suite package directory file".to_string());
     }
 
-    let normalized_path = normalize_package_directory_entry_path(relative_path)?;
-    let bytes = fs::read(package_path.join(&normalized_path)).map_err(|error| error.to_string())?;
+    let bytes = read_bounded_package_directory_file(&mut file, byte_len)?;
     entries.push(SuitePackageDirectoryEntry {
         path: normalized_path
             .to_str()
@@ -359,6 +369,40 @@ fn read_allowed_package_file(
     }
 
     Ok(())
+}
+
+fn read_bounded_package_directory_file(
+    file: &mut File,
+    expected_len: usize,
+) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::with_capacity(expected_len);
+    let byte_limit = u64::try_from(expected_len)
+        .map_err(|_| "Invalid suite package directory file".to_string())?
+        .saturating_add(1);
+    let read_len = file
+        .take(byte_limit)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+
+    if read_len != expected_len || bytes.len() != expected_len {
+        return Err("Invalid suite package directory file".to_string());
+    }
+
+    Ok(bytes)
+}
+
+#[cfg(unix)]
+fn open_package_directory_file_without_following_symlinks(path: &Path) -> Result<File, String> {
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(path)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(unix))]
+fn open_package_directory_file_without_following_symlinks(path: &Path) -> Result<File, String> {
+    File::open(path).map_err(|error| error.to_string())
 }
 
 fn normalize_package_directory_entry_path(relative_path: &Path) -> Result<PathBuf, String> {
@@ -575,7 +619,8 @@ mod tests {
     fn suite_package_directory_read_returns_allowed_entries() {
         let root = create_test_root();
         fs::create_dir_all(root.join("assets")).expect("assets directory should be created");
-        fs::create_dir_all(root.join("thumbnails")).expect("thumbnails directory should be created");
+        fs::create_dir_all(root.join("thumbnails"))
+            .expect("thumbnails directory should be created");
         fs::write(root.join("manifest.json"), br#"{"format":"zpet"}"#)
             .expect("manifest should be written");
         fs::write(root.join("assets").join("idle.webp"), b"asset")
@@ -584,9 +629,7 @@ mod tests {
             .expect("preview should be written");
 
         let entries = read_suite_package_directory_entries(
-            &root
-                .canonicalize()
-                .expect("test root should canonicalize"),
+            &root.canonicalize().expect("test root should canonicalize"),
         )
         .expect("valid directory should read");
 
@@ -595,7 +638,14 @@ mod tests {
             .map(|entry| entry.path.as_str())
             .collect::<Vec<_>>();
         paths.sort_unstable();
-        assert_eq!(paths, vec!["assets/idle.webp", "manifest.json", "thumbnails/preview.webp"]);
+        assert_eq!(
+            paths,
+            vec![
+                "assets/idle.webp",
+                "manifest.json",
+                "thumbnails/preview.webp"
+            ]
+        );
 
         let _ = fs::remove_dir_all(root);
     }
@@ -608,9 +658,7 @@ mod tests {
         fs::write(root.join("README.md"), b"extra").expect("extra file should be written");
 
         assert!(read_suite_package_directory_entries(
-            &root
-                .canonicalize()
-                .expect("test root should canonicalize"),
+            &root.canonicalize().expect("test root should canonicalize"),
         )
         .is_err());
 
@@ -619,9 +667,7 @@ mod tests {
             .expect("empty directory should be created");
 
         assert!(read_suite_package_directory_entries(
-            &root
-                .canonicalize()
-                .expect("test root should canonicalize"),
+            &root.canonicalize().expect("test root should canonicalize"),
         )
         .is_err());
 
@@ -647,11 +693,26 @@ mod tests {
             .expect("symlink should be created");
 
         assert!(read_suite_package_directory_entries(
-            &root
-                .canonicalize()
-                .expect("test root should canonicalize"),
+            &root.canonicalize().expect("test root should canonicalize"),
         )
         .is_err());
+
+        let _ = fs::remove_file(outside_file);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn suite_package_directory_file_open_does_not_follow_symlinks() {
+        let root = create_test_root();
+        let outside_file = root.with_file_name("z-pet-outside-open-entry.webp");
+        fs::write(&outside_file, b"outside").expect("outside file should be written");
+        let symlink_path = root.join("linked.webp");
+
+        std::os::unix::fs::symlink(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+
+        assert!(open_package_directory_file_without_following_symlinks(&symlink_path).is_err());
 
         let _ = fs::remove_file(outside_file);
         let _ = fs::remove_dir_all(root);
@@ -670,9 +731,7 @@ mod tests {
             .expect("hardlink should be created");
 
         assert!(read_suite_package_directory_entries(
-            &root
-                .canonicalize()
-                .expect("test root should canonicalize"),
+            &root.canonicalize().expect("test root should canonicalize"),
         )
         .is_err());
 
