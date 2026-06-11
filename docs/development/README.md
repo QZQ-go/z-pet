@@ -25,7 +25,6 @@
 ## Active
 
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
-- [Open Package Directory and Zip Import Roadmap](./2026-06-11-open-package-directory-and-zip-import-roadmap.md)
 - [Chat Window Cherry Studio Sizing Roadmap](./2026-06-10-chat-window-cherry-studio-sizing-roadmap.md)
 - [Agentic UI Development Governance Roadmap](./2026-06-09-agentic-ui-development-governance-roadmap.md)
 - [Control Console UI Refactor Blueprint Roadmap](./2026-06-08-control-console-ui-refactor-blueprint-roadmap.md)
@@ -43,6 +42,7 @@
 
 ## Done
 
+- [Open Package Directory and Zip Import Roadmap](./done/2026-06-11-open-package-directory-and-zip-import-roadmap.md)（Wave 0-4 已完成；主应用已支持 authoring directory、`.zip` 与 `.zpet` 三种载体导入，三者复用同一套 package validation / import service，普通导入 review 展示来源类型、metadata、素材数量、图库项数量与 preview 状态，README / 产品 / 架构文档已回填 `.zpet` 是 branded zip extension 的定位）
 - [Pet Resize Scale State Boundary Roadmap](./done/2026-06-08-pet-resize-scale-state-boundary-roadmap.md)（Wave 0-4 已完成；主窗口 resize scale 已拆分 configured / effective / draft / canvas 语义，configured 写入入口、native echo 防线、回归测试与长期架构文档回填已收口）
 - [Lab UI Hardening and Visual Direction Roadmap](./done/2026-06-07-lab-ui-hardening-visual-direction-roadmap.md)（Wave 0-6 已完成；Lab 主参考收敛、visual translation table、standalone blueprint、硬 UI primitive、蓝图和真实 Lab hardened workspace 迁移、三档视觉 QA 与长期设计文档回填已收口）
 - [UI Modernization, Conversation / Settings Reference, and Lab Blueprint Roadmap](./done/2026-06-07-ui-modernization-and-lab-blueprint-roadmap.md)（Wave 0-7 已完成；外部源码调研、长期设计文档提升、Lab Blueprint、真实 Lab shared primitive 迁移、conversation / settings workspace showcase、三档视觉 baseline 与归档收口已完成）

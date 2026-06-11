@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-11
-> 状态：active
+> 状态：completed（2026-06-11 已归档）
 > 相关长期文档：`docs/product/开放桌宠包格式.md`、`docs/product/桌宠套组产品说明.md`、`docs/architecture/assets/pet-suite-package-and-asset-store.done.md`
 > 相关迁移文档：`docs/development/2026-06-10-open-zpet-format-v1-migration-roadmap.md`
 
