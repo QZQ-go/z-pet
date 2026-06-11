@@ -34,6 +34,22 @@ const METADATA = {
   description: '',
 };
 
+const MINIMAL_MANIFEST = {
+  format: 'zpet',
+  version: 1,
+  metadata: METADATA,
+  suite: {
+    name: 'Example Pet',
+    restConfig: DEFAULT_PET_REST_CONFIG,
+    appearanceSources: {},
+    appearanceRefs: {},
+    actionEditorActionGroupSettings: {},
+    createdActionGroups: [],
+    galleryItems: [],
+  },
+  assets: {},
+};
+
 describe('pet-suite-package-manifest', () => {
   it('creates a versioned manifest from a portable suite package and asset metadata', () => {
     expect(createPetSuitePackageManifest({
@@ -354,6 +370,63 @@ describe('pet-suite-package-manifest', () => {
       durationMs: 6_500,
       selectedAppliedActionId: 'stretch-pop',
     });
+  });
+
+  it('rejects explicit invalid portable refs in action groups and gallery items', () => {
+    const unsafeRefs = [
+      { type: 'user', assetId: 'user:upload/working' },
+      { type: 'package', assetId: 'missing' },
+      { type: 'system', assetId: 'missing/system-asset' },
+    ];
+
+    for (const assetRef of unsafeRefs) {
+      expect(parsePetSuitePackageManifestJson(JSON.stringify({
+        ...MINIMAL_MANIFEST,
+        suite: {
+          ...MINIMAL_MANIFEST.suite,
+          actionGroups: [
+            {
+              ...WORKING_ACTION_GROUP,
+              assetRef,
+            },
+          ],
+        },
+      }))).toBeNull();
+
+      expect(parsePetSuitePackageManifestJson(JSON.stringify({
+        ...MINIMAL_MANIFEST,
+        suite: {
+          ...MINIMAL_MANIFEST.suite,
+          createdActionGroups: [
+            {
+              id: 'custom-working',
+              source: 'user',
+              stateGroupId: 'working',
+              visualSlot: 'working',
+              durationMs: 5000,
+              selectedAppliedActionId: null,
+              assetRef,
+            },
+          ],
+        },
+      }))).toBeNull();
+
+      expect(parsePetSuitePackageManifestJson(JSON.stringify({
+        ...MINIMAL_MANIFEST,
+        suite: {
+          ...MINIMAL_MANIFEST.suite,
+          galleryItems: [
+            {
+              id: 'gallery-working',
+              name: 'Working',
+              originalImageName: 'working.webp',
+              userImageName: '',
+              assetRef,
+            },
+          ],
+        },
+      }))).toBeNull();
+    }
   });
 
   it('rejects unsafe manifests without producing partial data', () => {

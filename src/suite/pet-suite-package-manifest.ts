@@ -283,6 +283,9 @@ function sanitizeManifestSuite(
     candidate.createdActionGroups,
     assets,
   );
+  if (!createdActionGroups) {
+    return null;
+  }
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds);
   const fallbackCreatedActionGroups = createdActionGroups.flatMap((group) => {
     if (group.assetRef?.type === 'package') {
@@ -297,6 +300,19 @@ function sanitizeManifestSuite(
     createdActionGroups: fallbackCreatedActionGroups,
     removedActionEditorActionGroupIds,
   }).filter((group) => group.id === 'idle' || group.source === 'user');
+  const actionGroups = sanitizeManifestActionGroups(
+    sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
+    candidate.actionGroups,
+    assets,
+  );
+  if (!actionGroups) {
+    return null;
+  }
+
+  const galleryItems = sanitizeManifestGalleryItems(candidate.galleryItems, assets);
+  if (!galleryItems) {
+    return null;
+  }
 
   return {
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
@@ -309,15 +325,11 @@ function sanitizeManifestSuite(
     appearanceSources: {},
     appearanceRefs,
     actionEditorActionGroupSettings,
-    actionGroups: sanitizeManifestActionGroups(
-      sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
-      candidate.actionGroups,
-      assets,
-    ),
+    actionGroups,
     createdActionGroups,
     removedActionEditorActionGroupIds,
     triggerBindings: sanitizePetTriggerBindings(candidate.triggerBindings),
-    galleryItems: sanitizeManifestGalleryItems(candidate.galleryItems, assets),
+    galleryItems,
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
   };
 }
@@ -419,7 +431,7 @@ function sanitizeManifestActionGroups<T extends PetActionEditorCreatedActionGrou
   actionGroups: T[],
   rawActionGroups: unknown,
   assets: PetSuitePackageManifestAssets,
-): Array<Omit<T, 'assetRef'> & { assetRef?: PetSuitePackageAssetRef }> {
+): Array<Omit<T, 'assetRef'> & { assetRef?: PetSuitePackageAssetRef }> | null {
   const rawActionGroupById = Array.isArray(rawActionGroups)
     ? new Map(rawActionGroups.flatMap((rawActionGroup) => {
         if (typeof rawActionGroup !== 'object' || rawActionGroup === null) {
@@ -431,18 +443,30 @@ function sanitizeManifestActionGroups<T extends PetActionEditorCreatedActionGrou
       }))
     : new Map<string, unknown>();
 
-  return actionGroups.map((actionGroup) => {
+  return actionGroups.reduce<Array<Omit<T, 'assetRef'> & { assetRef?: PetSuitePackageAssetRef }> | null>((groups, actionGroup) => {
+    if (groups === null) {
+      return null;
+    }
+
     const rawActionGroup = rawActionGroupById.get(actionGroup.id);
-    const rawAssetRef = typeof rawActionGroup === 'object' && rawActionGroup !== null
+    const hasRawActionGroup = typeof rawActionGroup === 'object' && rawActionGroup !== null;
+    const hasRawAssetRef = hasRawActionGroup && Object.prototype.hasOwnProperty.call(rawActionGroup, 'assetRef');
+    const rawAssetRef = hasRawAssetRef
       ? (rawActionGroup as { assetRef?: unknown }).assetRef
       : actionGroup.assetRef;
     const assetRef = sanitizeManifestActionAssetRef(rawAssetRef, assets);
 
-    return {
+    if (hasRawAssetRef && !assetRef) {
+      return null;
+    }
+
+    groups.push({
       ...actionGroup,
       ...(assetRef ? { assetRef } : {}),
-    };
-  });
+    });
+
+    return groups;
+  }, []);
 }
 
 function sanitizeManifestActionAssetRef(
@@ -464,15 +488,27 @@ function sanitizeManifestActionAssetRef(
 function sanitizeManifestGalleryItems(
   value: unknown,
   assets: PetSuitePackageManifestAssets,
-): PetSuitePackageManifestGalleryItem[] {
+): PetSuitePackageManifestGalleryItem[] | null {
   if (!Array.isArray(value)) {
     return [];
   }
 
-  return value.flatMap((item) => {
+  return value.reduce<PetSuitePackageManifestGalleryItem[] | null>((items, item) => {
+    if (items === null) {
+      return null;
+    }
+
+    const hasRawAssetRef = typeof item === 'object'
+      && item !== null
+      && Object.prototype.hasOwnProperty.call(item, 'assetRef');
     const sanitizedItem = sanitizeManifestGalleryItem(item, assets);
-    return sanitizedItem ? [sanitizedItem] : [];
-  });
+    if (!sanitizedItem) {
+      return hasRawAssetRef ? null : items;
+    }
+
+    items.push(sanitizedItem);
+    return items;
+  }, []);
 }
 
 function sanitizeManifestGalleryItem(

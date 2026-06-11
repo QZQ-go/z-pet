@@ -268,7 +268,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-				const importedSuite = resolveNewImportedSuite(
+			const importedSuite = resolveNewImportedSuite(
 				preferencesBeforeImport,
 				importResult.preferences,
 			);
@@ -348,7 +348,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-				if (importResult.status === "cancelled") {
+			if (importResult.status === "cancelled") {
 				return;
 			}
 
