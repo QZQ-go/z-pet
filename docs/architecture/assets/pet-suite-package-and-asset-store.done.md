@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-10
-> 更新触发：开放 `.zpet` 桌宠包格式产品定位变化，补充图片文件 + manifest JSON、外部工具生成和桌宠实验室未来读写同一包格式的架构边界
+> 更新触发：开放桌宠包格式产品定位变化，补充图片文件 + manifest JSON、外部工具生成和桌宠实验室未来读写同一包格式的架构边界
 
 ## 职责
 
@@ -25,9 +25,9 @@
 
 产品层已经明确：导出套组时用户预期拿到的是一份可以分享的完整桌宠；导入套组时，这份文件应直接变成自己的一只新桌宠，不需要手动补齐原作者本机才有的素材或设置。
 
-产品层也明确：`.zpet` 应被理解为开放桌宠包格式，而不是某个 App 内编辑器的私有项目文件。用户、社区脚本、外部 Agent skill、Hatch 工具链和未来恢复的桌宠实验室都应通过同一套包格式生成可导入桌宠。
+产品层也明确：开放桌宠包格式的本体是 `manifest.json + assets/ + thumbnails/` 目录结构，而不是某个 App 内编辑器的私有项目文件，也不是只能由 `.zpet` 后缀承载的私有格式。用户、社区脚本、外部 Agent skill、Hatch 工具链和未来恢复的桌宠实验室都应通过同一套包格式生成可导入桌宠。
 
-因此，从架构上看，**“把素材放进 `src/assets` 并改 TypeScript import”只能用于官方内置套组，不能作为用户导入/导出机制。** 同样，桌宠实验室也不应拥有另一套只在 Lab 内部可读写的项目格式；它未来恢复时应读写 portable `.zpet` 或可打包为 `.zpet` 的同构源目录。
+因此，从架构上看，**“把素材放进 `src/assets` 并改 TypeScript import”只能用于官方内置套组，不能作为用户导入/导出机制。** 同样，桌宠实验室也不应拥有另一套只在 Lab 内部可读写的项目格式；它未来恢复时应读写同一开放包目录结构，并按需要导出为 `.zip` 或 `.zpet`。
 
 ## 当前问题
 
@@ -139,7 +139,7 @@ interface PetSuitePolicy {
 
 ### Portable Suite Package
 
-`Portable Suite Package` 表示用户导出的 `.zpet` 类套组文件。
+`Portable Suite Package` 表示用户导出的开放套组包事实。
 
 长期推荐它采用：
 
@@ -154,11 +154,11 @@ interface PetSuitePolicy {
     preview.webp
 ```
 
-这里的 `.zpet` 可以是 zip 容器；关键不是扩展名本身，而是固定入口 manifest、包内相对资源路径和可校验资产描述。
+这里的目录结构是格式事实；`.zip` 是标准 zip 分发形态，`.zpet` 是 Z-Pet branded zip extension。关键不是扩展名本身，而是固定入口 manifest、包内相对资源路径和可校验资产描述。主应用导出默认仍生成 `.zpet`，但导入时应让 directory、`.zip` 与 `.zpet` 进入同一套 package validation 和 import service。
 
 ### Open Package Authoring Shape
 
-开放包格式允许创作者先以普通目录维护一只桌宠，再打包成 `.zpet`。这个 authoring source directory 不是 runtime 直接消费对象，而是 portable package 的可读写来源：
+开放包格式允许创作者先以普通目录维护一只桌宠，再打包成 `.zip` 或 `.zpet`。这个 authoring source directory 不是 runtime 直接消费对象，而是 portable package 的可读写来源：
 
 ```text
 my-pet/
@@ -178,7 +178,7 @@ my-pet/
 - `manifest.json` 是开放包格式的入口，不是 preferences 大对象的未清洗 dump。
 - `assets/` 中的图片只能通过包内相对路径被 manifest 引用，不能依赖作者本机绝对路径。
 - 打包器、校验器、预览器和未来编辑器都应复用同一套 manifest 语义，而不是分别定义自己的槽位协议。
-- 主应用可以支持“选择 `.zpet` 文件导入”，也可以后续支持“选择目录并打包/校验”，但两者都必须先进入 package validation，再安装为本机 suite。
+- 主应用可以支持“选择文件导入”和“选择目录导入”，但 directory、`.zip` 与 `.zpet` 都必须先进入同一套 package validation，再安装为本机 suite。
 - Runtime、Pet Image Manager、Scheduler 和 Orchestrator 永远不直接读取 authoring directory 或 zip entries。
 
 开放格式的目标是让外部工具可以生产包，而不是让外部工具绕过导入安装边界直接写 preferences、asset store 或 runtime state。
@@ -446,7 +446,7 @@ User suite 中引用的 user asset 应通过 installed asset store 恢复；引�
 
 ### Imported Suite
 
-Imported suite 是从 `.zpet` portable package 导入后创建的本地套组。
+Imported suite 是从开放桌宠包导入后创建的本地套组。
 
 它可以保留 `provenance: "imported"`，用于 UI 表示“来自导入包”或后续审计来源。但从能力上看，它通常接近 user suite：
 
@@ -522,7 +522,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/state/pet-preferences.ts`：当前 `SuiteAssetRef`、`PetSuite`、`PetSuiteLibrary`、`PetGalleryItem`、`PetSuitePackage`、`PetPortableSuite`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。preferences / package 层已经保留 `appearanceRefs`、动作组 refs、suite gallery membership 和 AI persona；runtime 仍通过解析后的运行时配置消费可加载 URL。
 - `src/asset-store/pet-asset-registry.ts`：当前最小 `AssetRegistry` / resolver 位置，负责把 `default-pet/<slot>` 这类 system asset id 解析成 bundled runtime URL；也支持通过调用方传入的 installed user asset registry 解析 `user:*` 逻辑 ID。真实 user asset registry 由 app data asset store 读取 index 后投影产生。
 - `src/asset-store/pet-installed-asset-store.ts`：installed user asset index 的最小纯数据边界，负责整理本机 user asset 条目、校验 user asset id / mime / size / image size，并投影出 resolver 可消费的 installed user asset registry；文件落盘、Tauri 文件 URL 转换和引用清理由 app data asset store 与 Tauri driver 承接。
-- `src/suite/pet-suite-package-manifest.ts`：portable suite package manifest 的最小纯数据边界，负责创建、解析、序列化和清洗 `.zpet` manifest，校验 package asset refs / assets / suite metadata / suite gallery membership，并把可分享套组包与本机 installed asset registry 的边界固定下来。
+- `src/suite/pet-suite-package-manifest.ts`：portable suite package manifest 的最小纯数据边界，负责创建、解析、序列化和清洗 open package manifest，校验 package asset refs / assets / suite metadata / suite gallery membership，并把可分享套组包与本机 installed asset registry 的边界固定下来。
 - `src/suite/pet-suite-package-bundle.ts`：portable suite package bundle 的纯 TypeScript 校验层，负责在 zip、Tauri filesystem 或 UI 介入前，把已清洗的 manifest 与内存中的 package asset payload 对齐，校验 package refs、metadata 与 payload 一致性，并可保留可选 package preview payload，返回确定性的 bundle 结果或 `null`；它不读取文件、不计算 hash、不安装素材，也不触碰 suite library 状态。
 - `src/suite/pet-suite-package-archive.ts`：portable `.zpet` archive 的纯 TypeScript zip reader / writer，负责把 `PetSuitePackageBundle` 序列化为包含 `manifest.json`、`assets/*` 与可选 `thumbnails/preview.webp` 的 archive bytes，并从 archive bytes 读回 manifest、asset payload 与 preview payload 后复用 manifest / bundle 层校验；它不负责文件选择、Tauri 文件系统、导入 staging、hash 计算或安装到 app data asset store。
 - `src/suite/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，为本次导入生成新的 package instance id，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-instance-id>/<asset-id>`，把 appearance refs、动作组 refs 与 gallery items 重写成本机 user refs，再追加为新的本地 suite。当前已保证无效 archive 或安装异常会返回 `null`，不会改变 active suite；若导入过程中后续 asset 安装失败，会清理本次已经写入的 imported asset。重复导入同内容包会继续追加新的本地副本。
@@ -557,7 +557,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 长期维护时必须守住以下规则：
 
 - 用户导入别人分享的套组不得要求改代码或重新构建应用。
-- `.zpet` 是开放桌宠包格式；图片文件、manifest JSON、外部工具和未来桌宠实验室都必须回到同一 package/import 边界。
+- 开放桌宠包格式的本体是目录结构与 manifest；`.zpet` 只是 Z-Pet branded zip extension，图片文件、manifest JSON、外部工具和未来桌宠实验室都必须回到同一 package/import 边界。
 - Portable package 必须能恢复当前套组核心表现和 suite gallery space。
 - Suite 中记录的是稳定 asset ref，不是本机构建 URL 或作者私有路径。
 - Built-in assets 通过 system asset id 恢复。
@@ -575,8 +575,8 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/state/pet-preferences.ts` 是否仍是 suite library 的持久化边界。
 - 是否已经引入独立 `AssetRegistry`；若有，代码位置是否补充到本文。
 - 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
-- `.zpet` 导入是否仍先 staging、校验、再安装。
-- 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 `.zpet` package validation 直接写 suite library / preferences / runtime。
+- open package 导入是否仍先 staging、校验、再安装。
+- 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 package validation 直接写 suite library / preferences / runtime。
 - suite export 是否仍打包当前 suite gallery space 中的 user/imported assets，并补充打包历史数据中实际使用但缺少 gallery item 的 user assets。
 - System Suite Template 与用户 working suite 是否仍保持 seed / reset 关系，而不是把模板本体作为用户日常编辑套组暴露。
 - template-seeded/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。

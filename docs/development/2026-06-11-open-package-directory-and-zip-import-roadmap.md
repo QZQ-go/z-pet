@@ -160,7 +160,7 @@ entry root normalization 负责把不同载体整理成同一套 package facts�
 
 ### Wave 0：开发文档与长期文档对齐
 
-状态：进行中。
+状态：已完成。
 
 目标：
 
