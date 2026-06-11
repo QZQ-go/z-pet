@@ -76,7 +76,8 @@ export function validatePackagePreviewPayload(
   return preview.path === 'thumbnails/preview.webp'
     && preview.mime === 'image/webp'
     && preview.size > 0
-    && preview.bytes.byteLength === preview.size;
+    && preview.bytes.byteLength === preview.size
+    && isValidPackageImagePayload(preview.bytes, preview.mime);
 }
 
 export function createPetSuitePackageBundle(

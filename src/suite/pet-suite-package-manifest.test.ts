@@ -364,6 +364,20 @@ describe('pet-suite-package-manifest', () => {
       {
         format: 'zpet',
         version: 1,
+        metadata: METADATA,
+        suite: {
+          name: 'Missing System Asset',
+          restConfig: DEFAULT_PET_REST_CONFIG,
+          appearanceSources: {},
+          appearanceRefs: { idle: { type: 'system', assetId: 'missing/system-asset' } },
+          actionEditorActionGroupSettings: {},
+          createdActionGroups: [],
+        },
+        assets: {},
+      },
+      {
+        format: 'zpet',
+        version: 1,
         suite: {
           name: 'Unsafe Path',
           restConfig: DEFAULT_PET_REST_CONFIG,

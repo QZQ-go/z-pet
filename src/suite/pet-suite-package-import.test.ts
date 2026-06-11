@@ -310,13 +310,14 @@ describe("pet-suite-package-import", () => {
 	it("reports when imported packages include a preview thumbnail", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
+		const previewBytes = createWebpBytes();
 		const archiveBytes = await serializePetSuitePackageArchive({
 			...createBundle(),
 			preview: {
 				path: "thumbnails/preview.webp",
 				mime: "image/webp",
-				size: 3,
-				bytes: new Uint8Array([1, 2, 3]),
+				size: previewBytes.byteLength,
+				bytes: previewBytes,
 			},
 		});
 

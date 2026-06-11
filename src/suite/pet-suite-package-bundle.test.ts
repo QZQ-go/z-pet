@@ -95,8 +95,8 @@ describe('pet-suite-package-bundle', () => {
     const preview = {
       path: 'thumbnails/preview.webp' as const,
       mime: 'image/webp' as const,
-      size: 3,
-      bytes: new Uint8Array([5, 6, 7]),
+      size: WEBP_SIZE,
+      bytes: WEBP_BYTES,
     };
 
     expect(createPetSuitePackageBundle(manifest, assets, preview)).toEqual({
@@ -274,14 +274,14 @@ describe('pet-suite-package-bundle', () => {
     expect(validatePackagePreviewPayload({
       path: 'thumbnails/preview.webp',
       mime: 'image/webp',
-      size: 3,
-      bytes: new Uint8Array([1, 2, 3]),
+      size: WEBP_SIZE,
+      bytes: WEBP_BYTES,
     })).toBe(true);
 
     expect(validatePackagePreviewPayload({
       path: 'thumbnails/preview.webp',
       mime: 'image/webp',
-      size: 4,
+      size: WEBP_SIZE + 1,
       bytes: new Uint8Array([1, 2, 3]),
     })).toBe(false);
 
@@ -290,6 +290,13 @@ describe('pet-suite-package-bundle', () => {
       mime: 'image/webp',
       size: 0,
       bytes: new Uint8Array(),
+    })).toBe(false);
+
+    expect(validatePackagePreviewPayload({
+      path: 'thumbnails/preview.webp',
+      mime: 'image/webp',
+      size: 3,
+      bytes: new Uint8Array([1, 2, 3]),
     })).toBe(false);
   });
 });

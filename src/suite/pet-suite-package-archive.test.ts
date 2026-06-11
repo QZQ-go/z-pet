@@ -100,13 +100,14 @@ describe('pet-suite-package-archive', () => {
   });
 
   it('serializes and parses an optional package preview thumbnail', async () => {
+    const previewBytes = createWebpBytes();
     const bundle: PetSuitePackageBundle = {
       ...createBundle(),
       preview: {
         path: 'thumbnails/preview.webp',
         mime: 'image/webp',
-        size: 3,
-        bytes: new Uint8Array([7, 8, 9]),
+        size: previewBytes.byteLength,
+        bytes: previewBytes,
       },
     };
 

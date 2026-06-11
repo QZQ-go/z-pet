@@ -20,6 +20,7 @@ import {
   sanitizePetTriggerBindings,
   sanitizeSuiteAssetRefs,
 } from '../state/pet-preferences';
+import { BUILT_IN_ASSET_REGISTRY } from '../asset-store/pet-asset-registry';
 import { sanitizePetSuiteProvenance } from '../state/pet-suite-policy';
 import {
   ZPET_PACKAGE_FORMAT,
@@ -564,6 +565,9 @@ function sanitizeManifestAppearanceRef(value: unknown): PetSuitePackageAssetRef 
 
   if (candidate.type === 'system') {
     const assetId = typeof candidate.assetId === 'string' ? candidate.assetId.trim() : '';
+    if (!BUILT_IN_ASSET_REGISTRY[assetId]) {
+      return undefined;
+    }
     return sanitizeSuiteAssetRefs({ idle: { type: 'system', assetId } }).idle;
   }
 
