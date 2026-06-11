@@ -178,7 +178,7 @@ entry root normalization 负责把不同载体整理成同一套 package facts�
 
 ### Wave 1：Package Source Entry 抽象
 
-状态：待开始。
+状态：已完成。
 
 目标：
 

@@ -20,6 +20,7 @@ import {
 	type PetPreferences,
 } from "../state/pet-preferences";
 import { parsePetSuitePackageArchive } from "./pet-suite-package-archive";
+import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
 import type {
 	PetSuitePackageAppearanceRefs,
 	PetSuitePackageAssetRef,
@@ -28,11 +29,13 @@ import type {
 	PetSuitePackageManifestSuiteActionGroup,
 } from "./pet-suite-package-manifest";
 
-export interface ImportPetSuitePackageArchiveOptions {
+export interface ImportPetSuitePackageBundleOptions {
 	createPackageInstanceId?: () => string;
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 }
+
+export interface ImportPetSuitePackageArchiveOptions extends ImportPetSuitePackageBundleOptions {}
 
 export interface ImportedPetSuitePackageSummary {
 	suiteName: string;
@@ -44,7 +47,7 @@ export interface ImportedPetSuitePackageSummary {
 export type ImportPetSuitePackageArchiveFailureReason =
 	"required-appearance-missing";
 
-export type ImportPetSuitePackageArchiveResult =
+export type ImportPetSuitePackageBundleResult =
 	| {
 			status: "imported";
 			preferences: PetPreferences;
@@ -54,6 +57,8 @@ export type ImportPetSuitePackageArchiveResult =
 			status: "failed";
 			reason?: ImportPetSuitePackageArchiveFailureReason;
 	  };
+
+export type ImportPetSuitePackageArchiveResult = ImportPetSuitePackageBundleResult;
 
 export async function importPetSuitePackageArchive(
 	preferences: PetPreferences,
@@ -71,6 +76,22 @@ export async function importPetSuitePackageArchive(
 	return result.status === "failed" ? null : result.preferences;
 }
 
+export async function importPetSuitePackageBundle(
+	preferences: PetPreferences,
+	bundle: PetSuitePackageBundle,
+	driver: AppDataAssetStoreDriver,
+	options: ImportPetSuitePackageBundleOptions,
+): Promise<PetPreferences | null> {
+	const result = await importPetSuitePackageBundleWithResult(
+		preferences,
+		bundle,
+		driver,
+		options,
+	);
+
+	return result.status === "failed" ? null : result.preferences;
+}
+
 export async function importPetSuitePackageArchiveWithResult(
 	preferences: PetPreferences,
 	archiveBytes: Uint8Array,
@@ -78,9 +99,27 @@ export async function importPetSuitePackageArchiveWithResult(
 	options: ImportPetSuitePackageArchiveOptions,
 ): Promise<ImportPetSuitePackageArchiveResult> {
 	const bundle = await parsePetSuitePackageArchive(archiveBytes);
+	if (!bundle) {
+		return { status: "failed" };
+	}
+
+	return importPetSuitePackageBundleWithResult(
+		preferences,
+		bundle,
+		driver,
+		options,
+	);
+}
+
+export async function importPetSuitePackageBundleWithResult(
+	preferences: PetPreferences,
+	bundle: PetSuitePackageBundle,
+	driver: AppDataAssetStoreDriver,
+	options: ImportPetSuitePackageBundleOptions,
+): Promise<ImportPetSuitePackageBundleResult> {
 	const packageInstanceId = options.createPackageInstanceId?.()
 		?? createImportedPackageInstanceId();
-	if (!bundle || !isSafePackageId(packageInstanceId)) {
+	if (!isSafePackageId(packageInstanceId)) {
 		return { status: "failed" };
 	}
 	if (

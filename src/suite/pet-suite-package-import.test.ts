@@ -8,6 +8,7 @@ import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
 import {
 	importPetSuitePackageArchive,
 	importPetSuitePackageArchiveWithResult,
+	importPetSuitePackageBundleWithResult,
 } from "./pet-suite-package-import";
 
 function withPackageInstanceId(packageId: string) {
@@ -305,6 +306,46 @@ describe("pet-suite-package-import", () => {
 				hasPreview: false,
 			},
 		});
+	});
+
+	it("imports an already parsed package bundle through the shared import service", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+
+		const result = await importPetSuitePackageBundleWithResult(
+			preferences,
+			createBundle(),
+			driver,
+			withPackageInstanceId("pkg-1"),
+		);
+
+		expect(result).toMatchObject({
+			status: "imported",
+			summary: {
+				suiteName: "Imported Archive Pet",
+				assetCount: 1,
+				galleryItemCount: 1,
+				hasPreview: false,
+			},
+			preferences: {
+				suiteLibrary: {
+					activeSuiteId: preferences.suiteLibrary.activeSuiteId,
+					suites: [
+						expect.any(Object),
+						expect.objectContaining({
+							id: "suite-1",
+							appearanceRefs: {
+								idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+								working: { type: "system", assetId: "default-pet/working" },
+							},
+						}),
+					],
+				},
+			},
+		});
+		expect(driver.assetWrites).toEqual([
+			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+		]);
 	});
 
 	it("reports when imported packages include a preview thumbnail", async () => {
