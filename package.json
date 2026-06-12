@@ -16,6 +16,7 @@
     "check:submodules": "node ops/check-submodules.mjs",
     "docs:check": "node ops/check-docs-health.mjs",
     "ops:convert-legacy-zpet": "node ops/convert-legacy-zpet.mjs",
+    "ops:zpet-to-directory": "node ops/zpet-to-directory.mjs",
     "ops:prune-empty-chat-sessions": "node ops/prune-empty-chat-sessions.mjs",
     "ops:build-ganyu-suite": "node ops/build-character-suite.mjs --character ganyu",
     "ops:build-firefly-suite": "node ops/build-character-suite.mjs --character firefly",

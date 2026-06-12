@@ -34,6 +34,12 @@ git submodule update --init --recursive
 
 三种载体导入时都会进入同一套 manifest、素材、preview 和 ref 校验，并在确认后创建新的本地套组；当前桌宠不会自动切换。格式心智和长期边界见 `docs/product/开放桌宠包格式.md` 与 `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`。
 
+运维侧可以把现有 `.zpet` / `.zip` 转成可检查的目录形态：
+
+```bash
+npm run ops:zpet-to-directory -- /path/Pet.zpet --output /path/Pet
+```
+
 ## 运行项目
 
 ### 仅预览前端页面

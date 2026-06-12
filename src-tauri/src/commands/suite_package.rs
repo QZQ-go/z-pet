@@ -14,6 +14,7 @@ use super::diagnostics;
 
 const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
 const ALLOWED_DIRECTORY_ENTRY_ROOTS: [&str; 2] = ["assets", "thumbnails"];
+const IGNORED_DIRECTORY_METADATA_FILES: [&str; 2] = [".DS_Store", ".localized"];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -257,6 +258,10 @@ fn validate_package_directory_root_entries(package_path: &Path) -> Result<(), St
             .to_str()
             .ok_or_else(|| "Invalid suite package directory entry".to_string())?;
 
+        if is_ignored_package_directory_metadata_file(root_name) {
+            continue;
+        }
+
         if root_name != "manifest.json" && !ALLOWED_DIRECTORY_ENTRY_ROOTS.contains(&root_name) {
             return Err("Invalid suite package directory entry".to_string());
         }
@@ -275,9 +280,13 @@ fn read_package_directory_recursive(
     let directory = package_path.join(relative_directory);
     let mut has_child = false;
     for entry in fs::read_dir(&directory).map_err(|error| error.to_string())? {
-        has_child = true;
         let entry = entry.map_err(|error| error.to_string())?;
         let file_name = entry.file_name();
+        if is_ignored_package_directory_metadata_file_name(&file_name) {
+            continue;
+        }
+
+        has_child = true;
         let relative_path = relative_directory.join(file_name);
         let metadata = validate_package_directory_child(package_path, &relative_path)?;
 
@@ -445,6 +454,18 @@ fn is_hardlink(metadata: &fs::Metadata) -> bool {
 #[cfg(not(unix))]
 fn is_hardlink(_metadata: &fs::Metadata) -> bool {
     false
+}
+
+fn is_ignored_package_directory_metadata_file_name(file_name: &std::ffi::OsStr) -> bool {
+    file_name
+        .to_str()
+        .map(is_ignored_package_directory_metadata_file)
+        .unwrap_or(false)
+}
+
+fn is_ignored_package_directory_metadata_file(file_name: &str) -> bool {
+    IGNORED_DIRECTORY_METADATA_FILES.contains(&file_name)
+        || (file_name.starts_with("._") && file_name.len() > 2)
 }
 
 #[cfg(test)]
@@ -670,6 +691,50 @@ mod tests {
             &root.canonicalize().expect("test root should canonicalize"),
         )
         .is_err());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn suite_package_directory_read_ignores_finder_metadata_files() {
+        let root = create_test_root();
+        fs::create_dir_all(root.join("assets")).expect("assets directory should be created");
+        fs::create_dir_all(root.join("thumbnails"))
+            .expect("thumbnails directory should be created");
+        fs::write(root.join("manifest.json"), br#"{"format":"zpet"}"#)
+            .expect("manifest should be written");
+        fs::write(root.join(".DS_Store"), b"finder").expect("root finder metadata should be written");
+        fs::write(root.join("._manifest.json"), b"appledouble")
+            .expect("root appledouble metadata should be written");
+        fs::write(root.join("assets").join("idle.webp"), b"asset")
+            .expect("asset should be written");
+        fs::write(root.join("assets").join(".DS_Store"), b"finder")
+            .expect("asset finder metadata should be written");
+        fs::write(root.join("assets").join("._idle.webp"), b"appledouble")
+            .expect("asset appledouble metadata should be written");
+        fs::write(root.join("thumbnails").join("preview.webp"), b"preview")
+            .expect("preview should be written");
+        fs::write(root.join("thumbnails").join(".localized"), b"localized")
+            .expect("localized metadata should be written");
+
+        let entries = read_suite_package_directory_entries(
+            &root.canonicalize().expect("test root should canonicalize"),
+        )
+        .expect("valid directory with finder metadata should read");
+
+        let mut paths = entries
+            .iter()
+            .map(|entry| entry.path.as_str())
+            .collect::<Vec<_>>();
+        paths.sort_unstable();
+        assert_eq!(
+            paths,
+            vec![
+                "assets/idle.webp",
+                "manifest.json",
+                "thumbnails/preview.webp"
+            ]
+        );
 
         let _ = fs::remove_dir_all(root);
     }

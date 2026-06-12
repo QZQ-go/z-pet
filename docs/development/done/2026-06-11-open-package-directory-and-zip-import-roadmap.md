@@ -280,7 +280,7 @@ entry root normalization 负责把不同载体整理成同一套 package facts�
 
 - 已存在 `.zpet` 包继续可导入。
 - 主应用导出默认仍为 `.zpet`，避免破坏已有用户心智和未来文件关联。
-- 运维脚本 `ops/convert-legacy-zpet.mjs` 当前继续输出 `.v1.zpet`；后续可以增加 `--output-format zip|zpet|directory`，但不阻塞主应用支持目录 / zip 导入。
+- 运维脚本 `ops/convert-legacy-zpet.mjs` 继续输出 `.v1.zpet`；另有 `ops/zpet-to-directory.mjs` 可把开放 `.zpet` / `.zip` 或旧 `z-pet-suite` v1 包转换为 authoring directory，用于存量包目录化查看与后续素材运维。
 - 旧 `format: "z-pet-suite"` 包仍不作为主应用长期兼容目标；继续通过转换脚本或完整 CLI 迁移。
 
 ## 开放问题
