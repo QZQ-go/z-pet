@@ -651,8 +651,8 @@ describe('chat styles contract', () => {
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage,\n.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-subject-frame', [
       /width:\s*var\(--pet-subject-frame-width\);/,
       /height:\s*var\(--pet-subject-frame-height\);/,
-      /max-width:\s*none;/,
-      /max-height:\s*none;/,
+      /max-width:\s*100%;/,
+      /max-height:\s*100%;/,
     ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage', [
       /justify-self:\s*center;/,
