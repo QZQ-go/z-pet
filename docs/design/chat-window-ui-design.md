@@ -22,7 +22,7 @@
 
 - 左侧为白色可切换 rail：顶部只保留新建会话和搜索；桌宠舞台卡片右上角用轻量双图标按钮切到“聊天记录”，聊天记录标题右侧只保留单个“回到桌宠”图标按钮；内容区在最近会话列表和 companion stage 之间切换；桌宠舞台模式下 rail 可临时放宽，切回聊天记录时恢复紧凑宽度；展开态顶部内容需给 macOS overlay 交通灯和窗口级 toolbar 保留安全距离。
 - 桌宠舞台模式下，左侧 rail 应优先给桌宠主体让空间：不展示 `z-pet` 品牌块或其它占位标题，内容标题使用简短的“桌宠”，聊天记录作为舞台右上角工具入口而不是并列文字 tab；切回聊天记录时继续保持完整的可读会话管理侧栏。
-- 桌宠舞台模式下，embedded stage 不应使用固定缩放值；应根据 rail 内容区的实际宽高自适应计算桌宠 frame 尺寸，让桌宠主体吃到大部分可用舞台面积，同时保持宽高约束避免动作或阴影被裁切。
+- 桌宠舞台模式下，embedded stage 不应使用固定缩放值；应根据 rail 内容区的实际宽高自适应计算桌宠 frame 尺寸，让桌宠主体吃到大部分可用舞台面积，同时保持宽高约束避免动作或阴影被裁切。当前 `rail-stage` 的缩放、subject frame、offset 和 fit 状态由共享 `PetStageViewport` contract 计算后投影到 CSS 变量，聊天 CSS 只提供外部容器、背景、floor 和响应式约束，不直接拥有桌宠内部缩放事实。
 - 中间为浅灰聊天工作区：顶部常驻当前桌宠头像、名称、连接和能力摘要，中部消息时间线，底部 composer。
 - 左侧桌宠舞台只显示当前激活桌宠的 embedded runtime 舞台，承接 idle、thinking、emotion、action feedback、基础触摸反馈和本体右键菜单；它不展示连接 / 能力摘要，也不是动作编辑器、素材设置面板或控制台入口。
 - companion stage 不提供局部三点菜单、工具按钮或控制台导航。右键入口来自桌宠本体，菜单应复用 `.pet-context-menu` 的轻量系统菜单语言，并通过聊天态 action adapter 改写动作语义，避免聊天内舞台变成第二控制面。
@@ -40,6 +40,7 @@
 - `src/chat/pet-chat-app.ts`：聊天状态、主要 DOM view model 组装与交互绑定。
 - `src/chat/pet-chat-layout.ts`：当前 `rail-stage` 默认布局 renderer、保留的 `classic` renderer，以及后续聊天布局 variant 的扩展入口。
 - `src/chat/pet-chat-layout-variant.ts`：聊天布局 variant 解析，支持 `?chatLayout=classic`、`?chatLayout=rail-stage` 与本地记忆。
+- `src/chat/pet-chat-companion-stage.ts`：聊天内 embedded runtime mount、`PetStageViewport` 消费、debug stage diagnostics 导出和 presence handoff ready / failed emit。
 - `src/chat/pet-chat-message-rendering.ts`：消息气泡、Markdown、代码块、图片附件和消息分支控件渲染。
 - `src/chat/pet-chat-composer-rendering.ts`：composer 附件草稿和模型切换菜单渲染。
 - `src/styles/chat.css`：聊天窗口视觉、布局和响应式规则。
@@ -191,7 +192,7 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 - companion stage 不为局部工具栏、品牌区或占位标题预留顶部点击区；舞台视觉重心应落在桌宠主体、floor 和阴影上，桌宠 frame 应随 rail 内容区放大或缩小，避免桌宠主体、floor 或阴影被裁切。右键菜单应在触发点附近打开，并在窗口边界内保持可用，不遮挡 composer 到不可输入。
 - 消息、会话标题、更新时间、route chip 和代码块都必须处理长文本溢出。
 - 代码块应横向滚动，不应撑破消息列或窗口。
-- companion stage 内的 embedded pet stage 必须服从左侧 rail 或窄窗口上方 rail 的容器尺寸，不得按固定 subject frame 宽度撑出窗口或裁切主体。
+- companion stage 内的 embedded pet stage 必须服从左侧 rail 或窄窗口上方 rail 的容器尺寸，不得按固定 subject frame 宽度撑出窗口或裁切主体。窗口放大、rail 拖宽后再缩小这类组合路径必须重新计算 viewport fit；visual rect 应保持在 runtime 可用区域内，subject frame 可以因透明边界安全区局部超出但不能导致可见主体被裁切。
 
 Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控制；样式仍需要能在浏览器 `?view=chat` 和窗口尺寸变化下保持布局稳定。
 

@@ -24,7 +24,6 @@
 
 ## Active
 
-- [Embedded Pet Stage Viewport and Diagnostics Roadmap](./2026-06-12-embedded-pet-stage-viewport-roadmap.md)
 - [Suite Library Asset Card Roadmap](./2026-06-12-suite-library-asset-card-roadmap.md)
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
 - [Chat Window Cherry Studio Sizing Roadmap](./2026-06-10-chat-window-cherry-studio-sizing-roadmap.md)
@@ -44,6 +43,7 @@
 
 ## Done
 
+- [Embedded Pet Stage Viewport and Diagnostics Roadmap](./done/2026-06-12-embedded-pet-stage-viewport-roadmap.md)（Wave 0-4 已完成；聊天 rail-stage 已接入共享 `PetStageViewport` contract，stage fit / health diagnostics、debug copy、复现路径浏览器 QA、长期聊天设计和 runtime / asset geometry 架构文档回填已收口）
 - [Open Package Directory and Zip Import Roadmap](./done/2026-06-11-open-package-directory-and-zip-import-roadmap.md)（Wave 0-4 已完成；主应用已支持 authoring directory、`.zip` 与 `.zpet` 三种载体导入，三者复用同一套 package validation / import service，普通导入 review 展示来源类型、metadata、素材数量、图库项数量与 preview 状态，README / 产品 / 架构文档已回填 `.zpet` 是 branded zip extension 的定位）
 - [Pet Resize Scale State Boundary Roadmap](./done/2026-06-08-pet-resize-scale-state-boundary-roadmap.md)（Wave 0-4 已完成；主窗口 resize scale 已拆分 configured / effective / draft / canvas 语义，configured 写入入口、native echo 防线、回归测试与长期架构文档回填已收口）
 - [Lab UI Hardening and Visual Direction Roadmap](./done/2026-06-07-lab-ui-hardening-visual-direction-roadmap.md)（Wave 0-6 已完成；Lab 主参考收敛、visual translation table、standalone blueprint、硬 UI primitive、蓝图和真实 Lab hardened workspace 迁移、三档视觉 QA 与长期设计文档回填已收口）

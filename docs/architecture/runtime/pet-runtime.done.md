@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-01
-> 更新触发：模式模型、动作切换、applied action lifecycle、休息循环、素材选择规则、AI presence trigger binding、alert-pop 终帧姿态或运行时命令变化
+> 最后更新：2026-06-12
+> 更新触发：聊天 rail-stage 接入共享 PetStageViewport contract 与 stage diagnostics，明确舞台 fit 不属于 runtime 行为调度
 
 ## 职责
 
@@ -29,6 +29,8 @@
 - `src/runtime/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
 - `src/runtime/pet-runtime-contract.ts`：运行时命令和默认节奏配置
 - `src/runtime/pet-state.ts`：模式类型与基础状态工具
+- `src/runtime/pet-stage-viewport.ts`：嵌入式桌宠舞台的纯 viewport fit contract，输入为外部可用矩形、subject base size、visual bounds、insets、min/max scale 和 anchor，输出 scale、subject frame、offset、visual rect 与 overflow / unfit 诊断事实
+- `src/runtime/pet-stage-diagnostics.ts`：stage fit trace、layout health snapshot、最近 100 条 ring buffer 与低敏 diagnostics copy；只记录白名单 CSS 变量和结构化 rect 数值，不记录素材 URL、data URL、本机路径、聊天正文或 provider payload
 - `src/asset-store/pet-appearance.ts`：按模式解析素材；`src/pet-appearance.ts` 仅保留旧路径兼容 re-export
 - `src/runtime/pet-feedback-target.ts`：点击反馈语义判断
 - `src/runtime/pet-stage.ts`：把运行时结果渲染到舞台
@@ -85,6 +87,8 @@
 - 跨窗口共享配置的同步策略
 - 双面翻牌 DOM class 与图片节点同步细节
 - resize overlay 的视觉框架测量与 CSS 变量写入
+- 聊天窗口、动作预览或图库预览的外部容器布局策略；这些 surface 只应把可用矩形和 visual bounds 交给 `PetStageViewport`，不应让 runtime 行为层理解 rail/sidebar/window CSS
+- stage diagnostics 的普通用户 UI；diagnostics 只作为 debug / 本机排障能力保留，并必须遵守低敏字段白名单
 - Tauri 窗口 API 的直接封装
 - AI provider 通信和响应协议
 

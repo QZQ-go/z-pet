@@ -346,7 +346,7 @@ interface PetStageLayoutHealthSnapshot {
 
 ### Wave 4：共享接入与长期文档回填
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -359,7 +359,13 @@ interface PetStageLayoutHealthSnapshot {
 - `docs/design/chat-window-ui-design.md` 明确聊天 stage 只消费稳定 viewport contract。
 - 如抽象进入长期架构，新增或更新 `docs/architecture/runtime/**` / `docs/architecture/assets/**` 对应文档。
 - `docs/development/README.md` Active / Done 状态同步。
-- `npm run build`
+- `npm run build`（2026-06-12 通过）
+
+记录：
+
+- 当前完成接入范围限定为聊天 `rail-stage` embedded stage；动作编辑 preview、图库 preview 仍保留现状，后续若出现相同 viewport 稳定性问题，应复用 `src/runtime/pet-stage-viewport.ts` 和 `src/runtime/pet-stage-diagnostics.ts`，不在本波次扩大 UI 行为面。
+- 已回填 `docs/design/chat-window-ui-design.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`。
+- 本 roadmap 已移入 `docs/development/done/`，并同步 `docs/development/README.md`。
 
 ## 风险与注意事项
 

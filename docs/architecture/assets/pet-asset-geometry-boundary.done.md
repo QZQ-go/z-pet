@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-09
-> 更新触发：桌宠素材尺寸、透明边界、hit-test 几何、resize overlay、套组素材解析或 asset store metadata 变化
+> 最后更新：2026-06-12
+> 更新触发：PetStageViewport 开始消费 visual bounds / geometry status，聊天 rail-stage 以 fallback geometry 接入共享 viewport fit
 
 ## 职责
 
@@ -58,6 +58,8 @@ PetVisualSlot
 - `src/asset-store/pet-asset-geometry.ts`：定义 `PetAssetGeometrySnapshot`、resolver 边界、ready geometry 内存 cache、runtime computed callback 与 fallback snapshot。
 - `src/asset-store/pet-geometry.ts`：读取图片、计算 alpha bounds、计算 contained image rect，并保留 loader 层缓存。
 - `src/asset-store/pet-visual-frame.ts`：把 geometry 写入 CSS vars，控制 pending / unavailable 状态。
+- `src/runtime/pet-stage-viewport.ts`：消费 visual bounds ratio 与 visual geometry status，计算嵌入式舞台的 available rect、scale、subject frame、offset、visual rect、overflow 和 unfit reason；它不读取素材 URL、不查询 DOM、不直接解析图片。
+- `src/runtime/pet-stage-diagnostics.ts`：记录 stage fit trace 与 layout health snapshot，用于验证 geometry fallback / ready 状态下 visual rect 是否仍在 viewport 内。
 - `src/pet-app.ts`：在 mode、appearance、scale 变化后触发 visual bounds refresh。
 - `src/asset-store/pet-image-manager.ts`：从 visual slot 解析当前 `src` / `hitTestSrc` snapshot。
 - `src/asset-store/pet-asset-registry.ts`：把 suite refs 解析成 runtime-facing image URLs。
@@ -117,6 +119,8 @@ interface PetAssetGeometrySnapshot {
 - `fallback` 必须提供完整 subject frame geometry，控制面仍可继续操作；若 installed asset registry 提供 `imageSize` metadata，fallback 应保留真实图片宽高，只把 bounds 设为完整 frame。
 - `pending` 不允许隐藏 resize UI；消费方应保留上一帧或使用 fallback。
 - `failed` 是诊断状态，不直接决定 UI 隐藏。
+
+`PetStageViewport` 消费的是 `geometry.bounds` 的 ratio 形状和 `status` 摘要，而不是图片 URL 或 resolver 内部来源。当前聊天 `rail-stage` 先使用 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` 作为 fallback visual bounds，并在 diagnostics 中标记 `visualGeometryStatus: "fallback"`；后续如把当前可见素材的 ready geometry snapshot 接入聊天内嵌舞台，也应只替换输入 bounds / status，不改变聊天布局或 runtime 行为语义。
 
 ## Geometry Resolver / Cache
 
