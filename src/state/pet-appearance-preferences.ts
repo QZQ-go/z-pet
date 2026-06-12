@@ -31,7 +31,8 @@ export const PET_VISUAL_SLOTS: PetVisualSlot[] = [
 	'expression-confused',
 ];
 
-const PET_EXPRESSION_VISUAL_SLOTS = [
+const PET_SUITE_SCOPED_OPTIONAL_VISUAL_SLOTS = [
+	'feedback-thinking',
 	'expression',
 	'expression-singing',
 	'expression-crying',
@@ -60,7 +61,7 @@ export function createSuiteScopedAppearanceSources({
 		return scopedSources;
 	}
 
-	PET_EXPRESSION_VISUAL_SLOTS.forEach((slot) => {
+	PET_SUITE_SCOPED_OPTIONAL_VISUAL_SLOTS.forEach((slot) => {
 		if (scopedSources[slot] === undefined) {
 			scopedSources[slot] = '';
 		}

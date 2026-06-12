@@ -105,6 +105,8 @@
 
 它表达的是“这组表演需要哪类图片语义”，而不是直接写死具体图片文件路径。具体素材 key、素材条目和最终解析快照由 `image manager` 承接。
 
+动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
+
 ### 4. Motion Contract
 
 - `motion` / `animationKey`：该动作组对应的动作表现语义或引用

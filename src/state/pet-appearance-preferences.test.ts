@@ -50,7 +50,7 @@ describe('pet-appearance-preferences', () => {
 		});
 	});
 
-	it('leaves missing expression slots blank for non-default suites instead of using system fallback images', () => {
+	it('leaves missing optional suite-scoped slots blank for non-default suites instead of using system fallback images', () => {
 		const sources = createSuiteScopedAppearanceSources({
 			appearanceSources: {
 				idle: 'data:image/png;base64,ganyu-idle',
@@ -86,6 +86,7 @@ describe('pet-appearance-preferences', () => {
 
 		expect(sources).toMatchObject({
 			idle: 'data:image/png;base64,ganyu-idle',
+			'feedback-thinking': '',
 			expression: '',
 			'expression-singing': '',
 			'expression-crying': '',
@@ -97,6 +98,7 @@ describe('pet-appearance-preferences', () => {
 				applySavedAppearanceSources(createAppearance(), sources),
 			),
 		).toMatchObject({
+			'feedback-thinking': '',
 			expression: '',
 			'expression-singing': '',
 			'expression-crying': '',

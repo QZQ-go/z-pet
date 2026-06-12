@@ -172,7 +172,7 @@ describe("action-editor-card", () => {
     expect(expressionSingingCard.textContent).toContain("唱歌表情组");
   });
 
-  it("renders non-default suite blank expression action previews as an empty state", () => {
+  it("renders non-default suite blank optional action previews as empty states", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
     seedTwoSuitePreferences(storage, "suite-bunny");
@@ -185,16 +185,26 @@ describe("action-editor-card", () => {
     openActionEditorAssetsPanel(root);
 
     const expressionCard = getActionEditorActionCard(root, "expression");
+    const thinkingCard = getActionEditorActionCard(root, "feedback-thinking");
     const expressionImage = expressionCard.querySelector(
       'img[data-settings-preview="expression"]',
+    );
+    const thinkingImage = thinkingCard.querySelector(
+      'img[data-settings-preview="feedback-thinking"]',
     );
     const emptyPreview = expressionCard.querySelector<HTMLElement>(
       '[data-action-editor-empty-preview="expression"]',
     );
+    const thinkingEmptyPreview = thinkingCard.querySelector<HTMLElement>(
+      '[data-action-editor-empty-preview="feedback-thinking"]',
+    );
 
     expect(expressionImage).toBeNull();
+    expect(thinkingImage).toBeNull();
     expect(emptyPreview).not.toBeNull();
+    expect(thinkingEmptyPreview).not.toBeNull();
     expect(emptyPreview?.textContent).toContain("未配置素材");
+    expect(thinkingEmptyPreview?.textContent).toContain("未配置素材");
   });
 
   it("paginates the actionEditor action-group list to five visible cards per page", () => {

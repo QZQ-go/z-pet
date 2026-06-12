@@ -71,7 +71,7 @@ describe("appearance-snapshot", () => {
 		});
 	});
 
-	it("preserves non-default suite blank expression fallbacks", () => {
+	it("preserves non-default suite blank optional fallbacks", () => {
 		const preferences = createAppearanceSnapshotPreferences({
 			appearanceSources: {
 				idle: "/ganyu-idle.webp",
@@ -112,6 +112,7 @@ describe("appearance-snapshot", () => {
 
 		expect(snapshot.appearanceSources).toMatchObject({
 			idle: "/ganyu-idle.webp",
+			"feedback-thinking": "",
 			expression: "",
 			"expression-singing": "",
 			"expression-crying": "",
@@ -119,6 +120,7 @@ describe("appearance-snapshot", () => {
 		});
 		expect(createAppearancePreviewSources(snapshot.appearance)).toMatchObject({
 			idle: "/ganyu-idle.webp",
+			"feedback-thinking": "",
 			expression: "",
 			"expression-singing": "",
 			"expression-crying": "",
