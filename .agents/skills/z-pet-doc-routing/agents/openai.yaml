@@ -1,0 +1,4 @@
+interface:
+  display_name: "Z-Pet Doc Routing"
+  short_description: "Route z-pet tasks to the right docs"
+  default_prompt: "Use $z-pet-doc-routing to choose the z-pet docs to read before this change."

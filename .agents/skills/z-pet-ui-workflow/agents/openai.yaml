@@ -1,0 +1,4 @@
+interface:
+  display_name: "Z-Pet UI Workflow"
+  short_description: "Follow z-pet UI and visual QA rules"
+  default_prompt: "Use $z-pet-ui-workflow for this z-pet UI or visual change."
