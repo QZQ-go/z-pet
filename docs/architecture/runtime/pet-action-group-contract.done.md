@@ -107,6 +107,14 @@
 
 动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
 
+动作组存在也不等于动作组处于 runtime 激活态。长期边界是：
+
+- `idle` / fallback anchor 始终保持激活，用作静息回退目标；
+- 非 `idle` 动作组只有在当前 active suite 的 runtime-facing visual 能解析到非空素材时，才进入 `actionGroups`、`availableActionGroupModes`、trigger binding 和 scheduler pool；
+- 如果某个动作组被 suite-scoped optional source 标记为空素材，runtime projection 应把它视为非激活；
+- 指向非激活动作组的触发绑定应解析为 `null`，调用该动作组应无响应并保持当前态或回到静息，而不是进入空素材行为态；
+- 这条规则适用于聊天 thinking presence、AI 表情 / 动作、点击反馈和自动自由活动，不应只在某一个入口做特判。
+
 ### 4. Motion Contract
 
 - `motion` / `animationKey`：该动作组对应的动作表现语义或引用

@@ -110,6 +110,13 @@
 - 控制面和控制台不直接改运行时内部状态，而是通过命令或配置更新进入运行时
 - 偏好设置的持久化结构变化，不应倒逼运行时理解 JSON 结构或 UI 表单结构
 
+当前 `src/pet-app/runtime-projection.ts` 还负责把当前 active suite 的动作组整理成 runtime 激活态集合。这里必须区分“动作组定义存在”和“动作组可执行”：
+
+- `idle` / fallback anchor 始终进入 runtime projection；
+- 非 `idle` 动作组如果当前 suite-scoped visual source 是空素材，就不进入 `actionGroups`、`availableActionGroupModes`、`freeActivityActionGroups` 和 `selectedAppliedActionIds`；
+- trigger binding 只能指向 runtime 激活动作组，指向空素材动作组时应投影为 `null`；
+- 这让缺少 `feedback-thinking` 等可选素材的非默认套组在聊天 thinking presence 到来时保持静息，而不是切入无素材动作态。
+
 当前 AI / 聊天相关 trigger binding 包括：
 
 - `ai.action.*`：explicit AI 动作建议入口；

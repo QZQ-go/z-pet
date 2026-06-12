@@ -22,6 +22,7 @@ import type {
   PetSchedulerConfig,
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
+import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
 
 export interface PetRuntimeProjection {
   actionGroups: PetActionEditorActionGroup[];
@@ -55,29 +56,33 @@ export function createPetRuntimeProjection({
     createdActionGroups,
     removedActionEditorActionGroupIds,
   });
+  const runtimeActionGroups = actionEditorModel.actionGroups.filter(
+    (actionGroup) =>
+      isRuntimeActiveActionGroup(actionGroup, appearanceSources),
+  );
 
   const availableActionGroupModes = Array.from(
     new Set(
-      actionEditorModel.actionGroups.map((actionGroup) => actionGroup.slot),
+      runtimeActionGroups.map((actionGroup) => actionGroup.slot),
     ),
   );
   const availableActionGroupIds = new Set(
-    actionEditorModel.actionGroups.map((actionGroup) => actionGroup.id),
+    runtimeActionGroups.map((actionGroup) => actionGroup.id),
   );
   const actionGroupModeById = new Map(
-    actionEditorModel.actionGroups.map((actionGroup) => [
+    runtimeActionGroups.map((actionGroup) => [
       actionGroup.id,
       actionGroup.slot as PetRuntimeActionGroupMode,
     ]),
   );
 
   return {
-    actionGroups: actionEditorModel.actionGroups,
-    freeActivityActionGroups: actionEditorModel.actionGroups.filter(
+    actionGroups: runtimeActionGroups,
+    freeActivityActionGroups: runtimeActionGroups.filter(
       (actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
     ),
     availableActionGroupModes,
-    selectedAppliedActionIds: actionEditorModel.actionGroups.reduce<
+    selectedAppliedActionIds: runtimeActionGroups.reduce<
       Partial<Record<PetVisualSlot, string | null>>
     >((selectedAppliedActionIds, actionGroup) => {
       selectedAppliedActionIds[actionGroup.slot] =
@@ -90,6 +95,22 @@ export function createPetRuntimeProjection({
       actionGroupModeById,
     ),
   };
+}
+
+function isRuntimeActiveActionGroup(
+  actionGroup: PetActionEditorActionGroup,
+  appearanceSources: Partial<Record<PetVisualSlot, string>>,
+): boolean {
+  if (actionGroup.definition.isFallbackAnchor || actionGroup.slot === "idle") {
+    return true;
+  }
+
+  const groupVisualSrc = actionGroup.resolvedVisual?.src.trim();
+  if (groupVisualSrc) {
+    return true;
+  }
+
+  return appearanceSources[actionGroup.slot] !== "";
 }
 
 function resolveRuntimeTriggerBindings(
@@ -231,10 +252,16 @@ export function createPetRuntimeProjectionFromPreferences(
     | "actionGroups"
     | "createdActionGroups"
     | "removedActionEditorActionGroupIds"
+    | "suiteLibrary"
   > & { triggerBindings?: PetPreferences["triggerBindings"] },
 ): PetRuntimeProjection {
-  return createPetRuntimeProjection({
+  const appearanceSources = createSuiteScopedAppearanceSources({
     appearanceSources: preferences.appearanceSources,
+    suiteLibrary: preferences.suiteLibrary,
+  });
+
+  return createPetRuntimeProjection({
+    appearanceSources,
     actionEditorActionGroupSettings:
       preferences.actionEditorActionGroupSettings,
     actionGroups: preferences.actionGroups,

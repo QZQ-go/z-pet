@@ -3,6 +3,7 @@ import {
   createPetRuntimeProjection,
   createPetRuntimeProjectionFromPreferences,
 } from "./runtime-projection";
+import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
@@ -217,6 +218,42 @@ describe("createPetRuntimeProjection", () => {
     });
   });
 
+  it("treats non-idle action groups with blank runtime visuals as inactive", () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {
+        "feedback-thinking": "",
+      },
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      triggerBindings: {
+        "pet-click.head": "feedback-head-pat",
+        "pet-click.body": "feedback-shy",
+        "context-menu.feedback": "feedback-phone-call",
+        "scheduler.free-activity": null,
+        "ai.action.expression": "expression",
+        "ai.action.expression-singing": "expression-singing",
+        "ai.action.expression-crying": "expression-crying",
+        "ai.action.expression-angry": "expression-angry",
+        "ai.action.expression-happy": "expression-happy",
+        "ai.action.expression-sleepy": "expression-sleepy",
+        "ai.action.expression-smug": "expression-smug",
+        "ai.action.expression-confused": "expression-confused",
+        "ai.expression.happy": "expression-happy",
+        "ai.expression.shy": "feedback-shy",
+        "ai.presence.thinking": "feedback-thinking",
+      },
+    });
+
+    expect(projection.actionGroups.map((group) => group.id)).not.toContain(
+      "feedback-thinking",
+    );
+    expect(projection.availableActionGroupModes).not.toContain(
+      "feedback-thinking",
+    );
+    expect(projection.selectedAppliedActionIds["feedback-thinking"]).toBeUndefined();
+    expect(projection.triggerBindings["ai.presence.thinking"]).toBeNull();
+  });
+
   it("keeps custom action group ids while projecting their runtime action token", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
@@ -367,6 +404,23 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
         },
       ],
       removedActionEditorActionGroupIds: undefined,
+      suiteLibrary: {
+        activeSuiteId: "default-suite",
+        suites: [
+          {
+            id: "default-suite",
+            name: "Default",
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {
+              "feedback-shy": "/custom-shy.webp",
+            },
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+          },
+        ],
+      },
     };
 
     expect(createPetRuntimeProjectionFromPreferences(preferences)).toEqual(
@@ -379,5 +433,78 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
         removedActionEditorActionGroupIds: [],
       }),
     );
+  });
+
+  it("disables missing optional action groups for non-default suites", () => {
+    const preferences: Parameters<
+      typeof createPetRuntimeProjectionFromPreferences
+    >[0] = {
+      appearanceSources: {
+        idle: "/firefly-idle.webp",
+        "feedback-shy": "/firefly-shy.webp",
+      },
+      actionEditorActionGroupSettings: {},
+      actionGroups: undefined,
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: [],
+      triggerBindings: {
+        "pet-click.head": "feedback-head-pat",
+        "pet-click.body": "feedback-shy",
+        "context-menu.feedback": "feedback-phone-call",
+        "scheduler.free-activity": null,
+        "ai.action.expression": "expression",
+        "ai.action.expression-singing": "expression-singing",
+        "ai.action.expression-crying": "expression-crying",
+        "ai.action.expression-angry": "expression-angry",
+        "ai.action.expression-happy": "expression-happy",
+        "ai.action.expression-sleepy": "expression-sleepy",
+        "ai.action.expression-smug": "expression-smug",
+        "ai.action.expression-confused": "expression-confused",
+        "ai.expression.happy": "expression-happy",
+        "ai.expression.shy": "feedback-shy",
+        "ai.presence.thinking": "feedback-thinking",
+      },
+      suiteLibrary: {
+        activeSuiteId: "user-firefly-suite",
+        suites: [
+          {
+            id: "default-suite",
+            name: "Default",
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+          },
+          {
+            id: "user-firefly-suite",
+            name: "Q Firefly",
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {
+              idle: "/firefly-idle.webp",
+              "feedback-shy": "/firefly-shy.webp",
+            },
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+          },
+        ],
+      },
+    };
+
+    const projection = createPetRuntimeProjectionFromPreferences(preferences);
+
+    expect(projection.availableActionGroupModes).toContain("idle");
+    expect(projection.availableActionGroupModes).toContain("feedback-shy");
+    expect(projection.availableActionGroupModes).not.toContain(
+      "feedback-thinking",
+    );
+    expect(projection.triggerBindings["ai.presence.thinking"]).toBeNull();
+    expect(projection.triggerBindings["ai.expression.shy"]).toEqual({
+      actionGroupId: "feedback-shy",
+      actionToken: "feedback-shy",
+    });
   });
 });
