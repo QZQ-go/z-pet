@@ -2,8 +2,8 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-12
-> 状态：active
-> 关联问题：`docs/issue/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`
+> 状态：done
+> 关联问题：`docs/issue/closed/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`
 > 相关调研文档：`docs/navigation/2026-06-12-cherry-studio-chat-resize-and-stage-fit-reference.md`
 > 相关长期文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/design/ui-governance.md`
 > 相关历史路线：`docs/development/done/2026-06-12-embedded-pet-stage-viewport-roadmap.md`、`docs/development/2026-06-10-chat-window-cherry-studio-sizing-roadmap.md`
@@ -376,11 +376,11 @@ type PetStageViewportMinScalePolicy =
 
 ### Wave 6：QA 矩阵与长期文档回填
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
-- 完成浏览器与 Tauri 真机 resize QA。
+- 完成浏览器 resize QA，并用前端 / Rust 合同测试确认 Tauri 聊天窗口尺寸配置一致；Tauri 真机 outer / inner 记录若无法自动执行，则明确保留为后续人工补充风险。
 - 回填长期设计文档中的 resize / stage fit 规则。
 - 更新 issue 状态，完成后归档或标记剩余风险。
 
@@ -398,9 +398,38 @@ type PetStageViewportMinScalePolicy =
 文档回填：
 
 - `docs/design/chat-window-ui-design.md`：记录最小尺寸、stage 降级和 resize 合同。
-- `docs/issue/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`：补实现结论和验证记录。
-- 如 `PetStageViewport` minScale policy 成为长期架构事实，同步更新 runtime / asset geometry 架构文档。
-- 完成后将本文移入 `docs/development/done/` 并更新 README。
+- `docs/issue/closed/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`：补实现结论和验证记录。
+- `PetStageViewport` minScale policy、reserved insets、diagnostics 和 asset geometry fallback 边界已在 `docs/architecture/runtime/pet-runtime.done.md` 与 `docs/architecture/assets/pet-asset-geometry-boundary.done.md` 中保持当前事实。
+- 本文已移入 `docs/development/done/`，`docs/development/README.md` 已更新。
+
+实现 / 回填记录：
+
+- 长期聊天设计文档已记录独立聊天窗口默认约 `1040 x 640`、最小约 `760 x 560`、最大约 `1080 x 780`，以及低于完整舞台可用高度时 rail-stage 应进入 compact / hidden，不能展示被裁切的完整桌宠。
+- runtime 架构文档已把 `PetStageViewport` 记录为纯 viewport fit contract，并明确聊天窗口等外部 surface 只提交可用矩形、visual bounds 和 insets，不让 runtime 行为层理解 rail / sidebar / window CSS。
+- asset geometry 架构文档已记录 `PetStageViewport` 消费 visual bounds / geometry status，当前聊天 rail-stage 先使用 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` fallback，后续真实 visual slot asset geometry snapshot 只替换输入 bounds / status。
+- issue 已移入 `docs/issue/closed/`，保留原始复现、调查、实现结论、QA 和剩余非阻塞风险。
+
+浏览器 DOM QA 记录（2026-06-12，入口 `http://127.0.0.1:1421/?view=chat&chatLayout=rail-stage&debugStage=1`，DPR 1；`1420` 当时被已有主仓库 Vite 进程占用，因此本 worktree 使用 `1421` 临时端口；不提交截图）：
+
+| 场景 | 结果 |
+| --- | --- |
+| `1040 x 640` 默认浏览器窗口 | composer 可见并在 viewport 内，messages 高约 `418.5px`，stage `fit / height`，mode `full`，scale `0.868`，image / subject bottom overflow `0px` |
+| `760 x 560` 新最小浏览器窗口 | composer 可见并可输入，messages 高约 `338.5px`，stage `fit / height`，mode `full`，scale `0.707`，image / subject bottom overflow `0px` |
+| `1020 x 520` 矮宽压力 | composer 可见并可输入，messages 高约 `298.5px`，stage `fit / height`，mode `full`，scale `0.627`，image / subject bottom overflow `0px` |
+| `1040 x 440` 浏览器风险区 | composer 可见并可输入，messages 高约 `218.5px`，stage `fit / height`，mode `compact`，below min scale `true`，scale `0.466`，image / subject bottom overflow `0px`，不再展示被裁切的 full-stage |
+| `1200 x 640 -> rail keyboard resize to 352px -> 1040 x 440` | rail 宽约 `352px` 后缩高，stage 重新计算为 `compact`，scale `0.466`，composer 仍可见，image / subject bottom overflow `0px` |
+| `1040 x 440` composer 多行输入压力 | textarea 填入四行草稿后 composer 仍在 viewport 内，stage 保持 `compact`，image / subject bottom overflow `0px` |
+
+补充说明：
+
+- 当前本地默认状态没有可切换模型列表，因此 route menu 未渲染，浏览器 QA 未覆盖 route menu 打开态；`src/chat/pet-chat-app.test.ts` 已覆盖模型切换菜单的 DOM 行为，`npm test` 全量通过。
+- Tauri 真机 `outerSize -> innerSize / visualViewport` 未在本轮自动执行：当前机器 `1420` 端口已有主仓库 Vite 进程占用，且仓库没有现成的 Tauri 尺寸诊断命令。本轮通过 Rust `ToolWindowKind::Chat` 合同测试和前端 `WebviewWindow` 创建参数测试确认 native / frontend 的 `760 x 560` 最小尺寸一致；后续如继续怀疑 macOS overlay titlebar 口径差异，可在真机临时打开 devtools 后按本路线的尺寸模板补记外框与 Web 内容区差异。
+
+验证记录：
+
+- 2026-06-12：`npm test` 通过，178 个测试文件、1653 个用例通过。
+- 2026-06-12：`cargo test chat_window_config_matches_frontend_helper_contract --manifest-path src-tauri/Cargo.toml` 通过。
+- 2026-06-12：`npm run build` 通过。
 
 ## 风险与注意事项
 

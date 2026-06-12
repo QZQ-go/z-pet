@@ -151,16 +151,16 @@ function createUnfitLayout(
 		offsetY: availableRect.y,
 		visualRect,
 		fits: false,
-			overflow: {
-				x: visualRect.width - availableRect.width > PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
-				y: visualRect.height - availableRect.height > PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
-			},
-			isConstrainedBy: "unfit",
-			unfitReason,
-			visualGeometryStatus: input.visualGeometryStatus,
-			isBelowMinScale: false,
-		};
-	}
+		overflow: {
+			x: visualRect.width - availableRect.width > PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
+			y: visualRect.height - availableRect.height > PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
+		},
+		isConstrainedBy: "unfit",
+		unfitReason,
+		visualGeometryStatus: input.visualGeometryStatus,
+		isBelowMinScale: false,
+	};
+}
 
 function resolveConstrainedBy({
 	widthScale,
@@ -265,8 +265,8 @@ export function resolvePetStageViewportLayout(
 			scale,
 			minScale: input.minScale,
 			maxScale: input.maxScale,
-			}),
-			visualGeometryStatus: input.visualGeometryStatus,
-			isBelowMinScale,
-		};
-	}
+		}),
+		visualGeometryStatus: input.visualGeometryStatus,
+		isBelowMinScale,
+	};
+}

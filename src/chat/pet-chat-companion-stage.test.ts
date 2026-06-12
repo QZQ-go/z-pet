@@ -41,13 +41,13 @@ describe("pet-chat-companion-stage", () => {
 		});
 
 		expect(fit?.scale).toBeCloseTo(1.6, 3);
-			expect(fit).toEqual({
-				scale: fit?.scale,
-				subjectFrameWidth: 512,
-				subjectFrameHeight: 704,
-				layout: fit?.layout,
-				stageMode: "full",
-			});
+		expect(fit).toEqual({
+			scale: fit?.scale,
+			subjectFrameWidth: 512,
+			subjectFrameHeight: 704,
+			layout: fit?.layout,
+			stageMode: "full",
+		});
 		expect(fit?.layout.isConstrainedBy).toBe("max-scale");
 
 		expect(resolvePetChatCompanionStageFit({
@@ -186,45 +186,45 @@ describe("pet-chat-companion-stage", () => {
 			},
 		});
 
-			const stage = host.querySelector<HTMLElement>(".pet-stage--embedded");
-			expect(stage?.style.getPropertyValue("--pet-scale")).toBe("1.600");
-			expect(shell.getAttribute("data-chat-companion-stage-mode")).toBe("full");
+		const stage = host.querySelector<HTMLElement>(".pet-stage--embedded");
+		expect(stage?.style.getPropertyValue("--pet-scale")).toBe("1.600");
+		expect(shell.getAttribute("data-chat-companion-stage-mode")).toBe("full");
 
-			hostRect = {
+		hostRect = {
 			x: 0,
 			y: 0,
 			top: 0,
-				right: 220,
-				bottom: 220,
-				left: 0,
-				width: 220,
-				height: 220,
-				toJSON: () => ({}),
-			} as DOMRect;
-			window.dispatchEvent(new Event("resize"));
+			right: 220,
+			bottom: 220,
+			left: 0,
+			width: 220,
+			height: 220,
+			toJSON: () => ({}),
+		} as DOMRect;
+		window.dispatchEvent(new Event("resize"));
 
-			expect(Number(stage?.style.getPropertyValue("--pet-scale"))).toBeLessThan(0.62);
-			expect(shell.getAttribute("data-pet-stage-fit-status")).toBe("fit");
-			expect(shell.getAttribute("data-pet-stage-fit-below-min-scale")).toBe("true");
-			expect(shell.getAttribute("data-chat-companion-stage-mode")).toBe("compact");
+		expect(Number(stage?.style.getPropertyValue("--pet-scale"))).toBeLessThan(0.62);
+		expect(shell.getAttribute("data-pet-stage-fit-status")).toBe("fit");
+		expect(shell.getAttribute("data-pet-stage-fit-below-min-scale")).toBe("true");
+		expect(shell.getAttribute("data-chat-companion-stage-mode")).toBe("compact");
 
-			hostRect = {
-				x: 0,
-				y: 0,
-				top: 0,
-				right: 48,
-				bottom: 48,
-				left: 0,
-				width: 48,
-				height: 48,
-				toJSON: () => ({}),
-			} as DOMRect;
-			window.dispatchEvent(new Event("resize"));
+		hostRect = {
+			x: 0,
+			y: 0,
+			top: 0,
+			right: 48,
+			bottom: 48,
+			left: 0,
+			width: 48,
+			height: 48,
+			toJSON: () => ({}),
+		} as DOMRect;
+		window.dispatchEvent(new Event("resize"));
 
-			expect(shell.getAttribute("data-chat-companion-stage-mode")).toBe("hidden");
+		expect(shell.getAttribute("data-chat-companion-stage-mode")).toBe("hidden");
 
-			controller?.destroy();
-		});
+		controller?.destroy();
+	});
 
 	it("exports recent debug stage diagnostics without sensitive payloads", async () => {
 		const host = document.createElement("aside");

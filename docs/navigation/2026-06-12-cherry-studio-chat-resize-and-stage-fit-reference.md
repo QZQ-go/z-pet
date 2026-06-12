@@ -4,7 +4,7 @@
 > 调查日期：2026-06-12
 > 适用范围：为 `z-pet` 聊天窗口在矮宽 resize、composer 可达性、消息区滚动和左侧 rail-stage 桌宠舞台 fit 方向提供外部成熟客户端对照
 > 状态：research
-> 关联问题：`docs/issue/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`
+> 关联问题：`docs/issue/closed/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`
 > 前置调研：`docs/navigation/2026-06-10-cherry-studio-chat-window-sizing-reference.md`
 
 ## 结论摘要
@@ -52,7 +52,7 @@ Cherry Studio 源码：
 - `docs/product/AI桌宠聊天产品说明.md`
 - `docs/design/chat-window-ui-design.md`
 - `docs/development/done/2026-06-12-embedded-pet-stage-viewport-roadmap.md`
-- `docs/issue/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`
+- `docs/issue/closed/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`
 - `src/shell/pet-chat-window.ts`
 - `src-tauri/src/platform/windowing.rs`
 - `src/chat/pet-chat-layout.ts`
@@ -324,8 +324,7 @@ final clip overflow:
 ## 文档落点建议
 
 - 本文只作为 `navigation` 证据层，不直接承诺实现。
-- 当前问题继续记录在 `docs/issue/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`。
-- 如果下一轮只做一个修复，应在 issue 中引用本文并补充验证事实。
-- 如果决定提高最小窗口、加入 compact stage 或调整 viewport policy，应新建 `docs/development/` roadmap。
-- 如果 compact stage 成为长期交互，应回填 `docs/design/chat-window-ui-design.md`。
+- 当前问题已关闭并保留在 `docs/issue/closed/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`。
+- 提高最小窗口、加入 compact stage 和调整 viewport policy 的实现已收口到 `docs/development/done/2026-06-12-chat-window-resize-stage-fit-roadmap.md`。
+- compact stage 与聊天窗口 resize 合同已回填到 `docs/design/chat-window-ui-design.md`；后续复查应以长期设计 / 架构文档为当前事实源，本文只保留 Cherry Studio 对照证据。
 - 如果 viewport policy 或 geometry source 发生长期变化，应回填 `docs/architecture/runtime/` 或 `docs/architecture/assets/` 对应文档。

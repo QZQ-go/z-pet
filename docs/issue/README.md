@@ -4,12 +4,6 @@
 
 ## Active
 
-### [Chat Window Resize Cropping and Stage Fit](./2026-06-12-chat-window-resize-cropping-and-stage-fit.md)
-
-- 适用场景：聊天窗口被拉到矮宽比例后，左侧 rail-stage 桌宠舞台底部被裁切，同时聊天主工作区 / composer 也出现被裁剪或不可达风险。
-- 先读当前事实来源：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/development/done/2026-06-12-embedded-pet-stage-viewport-roadmap.md`。
-- 当前判断：问题已从桌宠舞台观感升级为聊天窗口整体 resize 策略问题；下一轮应先学习 Cherry Studio 等成熟聊天客户端的窗口拉伸策略，再决定是否新建 `docs/navigation/` 调查文档和 `docs/development/` 实施 roadmap。
-
 ### [Pet Traits Panel Suite Persona Fallback](./2026-06-12-pet-traits-panel-suite-persona-fallback.md)
 
 - 适用场景：当前桌宠套组已切换到流萤或其他非默认套组，但控制台 `桌宠属性` 面板仍显示默认 `猫娘小Z` 的名称、头像和灵魂设定。
@@ -49,6 +43,12 @@
 ## Closed
 
 Closed issue 是历史诊断与防复发记录。复查同类问题时可以先读，但不要把文中的旧文件路径直接当成当前代码地图。
+
+### [Chat Window Resize Cropping and Stage Fit](./closed/2026-06-12-chat-window-resize-cropping-and-stage-fit.md)
+
+- 适用场景：复查聊天窗口被拉到矮宽比例后，rail-stage 桌宠舞台底部裁切、composer 可达性或 stage fit diagnostics 的收口历史。
+- 先读当前事实来源：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`。
+- 当前代码入口：`src/shell/pet-chat-window.ts`、`src-tauri/src/platform/windowing.rs`、`src/chat/pet-chat-companion-stage.ts`、`src/runtime/pet-stage-viewport.ts`、`src/runtime/pet-stage-diagnostics.ts`、`src/styles/app-shell.css`、`src/styles/chat.css`。
 
 ### [AI Chat Thinking Feedback Observability Gap](./closed/2026-06-01-ai-chat-thinking-feedback-observability-gap.md)
 

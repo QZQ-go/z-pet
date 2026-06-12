@@ -260,18 +260,18 @@ export function createPetStageFitTraceEntry({
 	reason,
 	viewportRect,
 	layout,
-		previousScale,
-		runtimeRect,
-		subjectFrameRect,
-		imageRect,
-		postTransformVisualRect,
-		stageMode,
-		composerRect,
-		messagesRect,
-		messagesScrollHeight,
-		messagesClientHeight,
-		viewportHeight,
-	}: CreatePetStageFitTraceEntryInput): PetStageFitTraceEntry {
+	previousScale,
+	runtimeRect,
+	subjectFrameRect,
+	imageRect,
+	postTransformVisualRect,
+	stageMode,
+	composerRect,
+	messagesRect,
+	messagesScrollHeight,
+	messagesClientHeight,
+	viewportHeight,
+}: CreatePetStageFitTraceEntryInput): PetStageFitTraceEntry {
 	const sanitizedViewportRect = sanitizeRect(viewportRect);
 	const sanitizedRuntimeRect = isFiniteRect(runtimeRect) ? sanitizeRect(runtimeRect) : undefined;
 	const sanitizedSubjectFrameRect = isFiniteRect(subjectFrameRect) ? sanitizeRect(subjectFrameRect) : undefined;
