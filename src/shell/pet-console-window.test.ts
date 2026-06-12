@@ -107,10 +107,10 @@ describe('pet-console-window', () => {
     expect(webviewWindowConstructorMock.mock.calls[0]?.[0]).toBe(PET_CONSOLE_WINDOW_LABEL);
     expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
       title: 'z-pet Control Console',
-      width: 1267,
-      height: 810,
-      minWidth: 1080,
-      minHeight: 640,
+      width: 1180,
+      height: 720,
+      minWidth: 960,
+      minHeight: 600,
       center: true,
       decorations: true,
       titleBarStyle: 'overlay',
@@ -123,7 +123,7 @@ describe('pet-console-window', () => {
     });
   });
 
-  it('keeps the console window inside the existing minimum size floor on smaller screens', async () => {
+  it('keeps the console window within smaller screens without falling below the minimum size', async () => {
     getByLabelMock.mockResolvedValue(null);
 
     Object.defineProperty(window.screen, 'availWidth', {
@@ -139,10 +139,33 @@ describe('pet-console-window', () => {
 
     expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
     expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
-      width: 1080,
-      height: 640,
-      minWidth: 1080,
-      minHeight: 640,
+      width: 960,
+      height: 600,
+      minWidth: 960,
+      minHeight: 600,
+    });
+  });
+
+  it('keeps the initial console window below a full workspace size on high-resolution displays', async () => {
+    getByLabelMock.mockResolvedValue(null);
+
+    Object.defineProperty(window.screen, 'availWidth', {
+      configurable: true,
+      value: 2560,
+    });
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 1440,
+    });
+
+    await openPetConsoleWindow();
+
+    expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
+    expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
+      width: 1180,
+      height: 720,
+      minWidth: 960,
+      minHeight: 600,
     });
   });
 

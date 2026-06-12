@@ -9,14 +9,15 @@ import {
 
 export const PET_CONSOLE_WINDOW_LABEL = 'pet-console';
 
-const PET_CONSOLE_WINDOW_MIN_WIDTH = 1080;
-const PET_CONSOLE_WINDOW_MIN_HEIGHT = 640;
-const PET_CONSOLE_WINDOW_DEFAULT_WIDTH = 1120;
-const PET_CONSOLE_WINDOW_DEFAULT_HEIGHT = 760;
-const PET_CONSOLE_WINDOW_MAX_WIDTH = 1480;
-const PET_CONSOLE_WINDOW_MAX_HEIGHT = 1040;
-const PET_CONSOLE_WINDOW_WIDTH_RATIO = 0.88;
-const PET_CONSOLE_WINDOW_HEIGHT_RATIO = 0.9;
+const PET_CONSOLE_WINDOW_MIN_WIDTH = 960;
+const PET_CONSOLE_WINDOW_MIN_HEIGHT = 600;
+const PET_CONSOLE_WINDOW_DEFAULT_WIDTH = 1180;
+const PET_CONSOLE_WINDOW_DEFAULT_HEIGHT = 720;
+const PET_CONSOLE_WINDOW_MAX_WIDTH = 1280;
+const PET_CONSOLE_WINDOW_MAX_HEIGHT = 860;
+const PET_CONSOLE_WINDOW_SMALL_SCREEN_WIDTH_RATIO = 0.92;
+const PET_CONSOLE_WINDOW_TARGET_ASPECT_RATIO = 1.6389;
+const PET_CONSOLE_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetConsoleWindowOptions {
   section?: 'overview' | 'suite' | 'traits' | 'ai' | 'assets' | 'gallery' | 'divider';
@@ -64,23 +65,38 @@ function resolvePetConsoleWindowSize(): { width: number; height: number } {
     window.innerHeight,
   );
 
+  if (availableWidth === null) {
+    return {
+      width: PET_CONSOLE_WINDOW_DEFAULT_WIDTH,
+      height: PET_CONSOLE_WINDOW_DEFAULT_HEIGHT,
+    };
+  }
+
+  const targetWidth = Math.min(
+    PET_CONSOLE_WINDOW_DEFAULT_WIDTH,
+    Math.round(availableWidth * PET_CONSOLE_WINDOW_SMALL_SCREEN_WIDTH_RATIO),
+  );
+  const width = clampWindowDimension(
+    targetWidth,
+    PET_CONSOLE_WINDOW_MIN_WIDTH,
+    PET_CONSOLE_WINDOW_MAX_WIDTH,
+  );
+  const maxHeightForScreen =
+    availableHeight === null
+      ? PET_CONSOLE_WINDOW_MAX_HEIGHT
+      : clampWindowDimension(
+          Math.round(availableHeight * PET_CONSOLE_WINDOW_AVAILABLE_HEIGHT_RATIO),
+          PET_CONSOLE_WINDOW_MIN_HEIGHT,
+          PET_CONSOLE_WINDOW_MAX_HEIGHT,
+        );
+
   return {
-    width:
-      availableWidth === null
-        ? PET_CONSOLE_WINDOW_DEFAULT_WIDTH
-        : clampWindowDimension(
-            Math.round(availableWidth * PET_CONSOLE_WINDOW_WIDTH_RATIO),
-            PET_CONSOLE_WINDOW_MIN_WIDTH,
-            PET_CONSOLE_WINDOW_MAX_WIDTH,
-          ),
-    height:
-      availableHeight === null
-        ? PET_CONSOLE_WINDOW_DEFAULT_HEIGHT
-        : clampWindowDimension(
-            Math.round(availableHeight * PET_CONSOLE_WINDOW_HEIGHT_RATIO),
-            PET_CONSOLE_WINDOW_MIN_HEIGHT,
-            PET_CONSOLE_WINDOW_MAX_HEIGHT,
-          ),
+    width,
+    height: clampWindowDimension(
+      Math.round(width / PET_CONSOLE_WINDOW_TARGET_ASPECT_RATIO),
+      PET_CONSOLE_WINDOW_MIN_HEIGHT,
+      maxHeightForScreen,
+    ),
   };
 }
 

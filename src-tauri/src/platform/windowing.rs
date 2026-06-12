@@ -24,12 +24,12 @@ const PET_CHAT_WINDOW_MIN_HEIGHT: u32 = 500;
 const PET_CHAT_WINDOW_MAX_WIDTH: u32 = 1080;
 const PET_CHAT_WINDOW_MAX_HEIGHT: u32 = 780;
 
-const PET_CONSOLE_WINDOW_DEFAULT_WIDTH: u32 = 1120;
-const PET_CONSOLE_WINDOW_DEFAULT_HEIGHT: u32 = 760;
-const PET_CONSOLE_WINDOW_MIN_WIDTH: u32 = 1080;
-const PET_CONSOLE_WINDOW_MIN_HEIGHT: u32 = 640;
-const PET_CONSOLE_WINDOW_MAX_WIDTH: u32 = 1480;
-const PET_CONSOLE_WINDOW_MAX_HEIGHT: u32 = 1040;
+const PET_CONSOLE_WINDOW_DEFAULT_WIDTH: u32 = 1180;
+const PET_CONSOLE_WINDOW_DEFAULT_HEIGHT: u32 = 720;
+const PET_CONSOLE_WINDOW_MIN_WIDTH: u32 = 960;
+const PET_CONSOLE_WINDOW_MIN_HEIGHT: u32 = 600;
+const PET_CONSOLE_WINDOW_MAX_WIDTH: u32 = 1280;
+const PET_CONSOLE_WINDOW_MAX_HEIGHT: u32 = 860;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -824,12 +824,12 @@ mod tests {
         assert_eq!(config.handoff_id, None);
         assert_eq!(config.section, None);
         assert_eq!(config.title, "z-pet Control Console");
-        assert_eq!(config.default_width, 1120);
-        assert_eq!(config.default_height, 760);
-        assert_eq!(config.min_width, 1080);
-        assert_eq!(config.min_height, 640);
-        assert_eq!(config.max_width, 1480);
-        assert_eq!(config.max_height, 1040);
+        assert_eq!(config.default_width, 1180);
+        assert_eq!(config.default_height, 720);
+        assert_eq!(config.min_width, 960);
+        assert_eq!(config.min_height, 600);
+        assert_eq!(config.max_width, 1280);
+        assert_eq!(config.max_height, 860);
         assert!(config.center);
         assert!(config.resizable);
         assert!(config.decorations);
