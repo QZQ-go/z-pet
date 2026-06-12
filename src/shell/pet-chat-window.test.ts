@@ -119,7 +119,7 @@ describe('pet-chat-window', () => {
       width: 1040,
       height: 640,
       minWidth: 760,
-      minHeight: 500,
+      minHeight: 560,
       center: true,
       resizable: true,
       decorations: true,
@@ -158,9 +158,34 @@ describe('pet-chat-window', () => {
 
     expect(getPetChatWindowOptions()).toMatchObject({
       width: 902,
-      height: 555,
+      height: 560,
       minWidth: 760,
-      minHeight: 500,
+      minHeight: 560,
+    });
+  });
+
+  it('keeps short-screen chat windows at the raised stage-fit minimum height', async () => {
+    getByLabelMock.mockResolvedValue(null);
+
+    Object.defineProperty(window.screen, 'availWidth', {
+      configurable: true,
+      value: 900,
+    });
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 580,
+    });
+
+    await openPetChatWindow({
+      handoffController: { beginHandoff: beginHandoffMock },
+      createHandoffId: createHandoffIdMock,
+    });
+
+    expect(getPetChatWindowOptions()).toMatchObject({
+      width: 828,
+      height: 560,
+      minWidth: 760,
+      minHeight: 560,
     });
   });
 
@@ -185,7 +210,7 @@ describe('pet-chat-window', () => {
       width: 1040,
       height: 640,
       minWidth: 760,
-      minHeight: 500,
+      minHeight: 560,
     });
   });
 

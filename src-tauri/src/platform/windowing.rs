@@ -20,7 +20,7 @@ const PET_PRESENCE_COMMAND_EVENT: &str = "z-pet://presence/command";
 const PET_CHAT_WINDOW_DEFAULT_WIDTH: u32 = 1040;
 const PET_CHAT_WINDOW_DEFAULT_HEIGHT: u32 = 640;
 const PET_CHAT_WINDOW_MIN_WIDTH: u32 = 760;
-const PET_CHAT_WINDOW_MIN_HEIGHT: u32 = 500;
+const PET_CHAT_WINDOW_MIN_HEIGHT: u32 = 560;
 const PET_CHAT_WINDOW_MAX_WIDTH: u32 = 1080;
 const PET_CHAT_WINDOW_MAX_HEIGHT: u32 = 780;
 
@@ -801,7 +801,7 @@ mod tests {
         assert_eq!(config.default_width, 1040);
         assert_eq!(config.default_height, 640);
         assert_eq!(config.min_width, 760);
-        assert_eq!(config.min_height, 500);
+        assert_eq!(config.min_height, 560);
         assert_eq!(config.max_width, 1080);
         assert_eq!(config.max_height, 780);
         assert!(config.center);
