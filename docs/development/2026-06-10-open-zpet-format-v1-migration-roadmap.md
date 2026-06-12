@@ -1,6 +1,6 @@
 # Open Zpet Format v1 Migration Roadmap
 
-> 状态：active（主应用 v1 迁移、目录 / `.zip` / `.zpet` 导入与审阅体验已落地；完整创作者 CLI 与示例包仍待推进）
+> 状态：active（主应用 v1 迁移、目录 / `.zip` / `.zpet` 导入与审阅体验，以及 `tools/z-pet-tool` 创作者 CLI 已落地；示例包与公开 authoring 说明仍待推进）
 > 维护人：qzq
 > 创建日期：2026-06-10
 > 结论：新的开放桌宠包格式只维护一套 authoring directory 结构；目录、`.zip` 和 `.zpet` 是同一结构的不同载体，其中 `.zpet` 是 Z-Pet branded zip extension。v1 移除 `sha256`、允许重复导入创建新副本、保留 PNG/WebP 白名单，并通过工具链处理打包、校验、预览和旧格式转换。主应用和 Hatch package builder 必须同步切换到 v1，不能留下主应用只认新格式而 Hatch 仍写旧格式的中间状态。
@@ -280,7 +280,7 @@ npm run ops:convert-legacy-zpet -- OldPet.zpet --output-format directory --outpu
 npm run ops:zpet-to-directory -- NewPet.zpet --output ./dist/authoring/NewPet
 ```
 
-`ops/convert-legacy-zpet.mjs` 用于 best-effort 将旧 `format: "z-pet-suite"` / `version: 1` 包转换为当前开放 v1，并可通过 `--output-format zpet|zip|directory` 写出 `.zpet`、标准 `.zip` 或 authoring directory 三种载体；`ops/zpet-to-directory.mjs` 用于把开放 `.zpet` / `.zip` 或旧 `z-pet-suite` v1 包转换为 authoring directory。它们不替代后续 `tools/z-pet-tool` 中面向创作者的完整 CLI，但可作为仓库运维和存量包迁移的当前事实入口。
+`ops/convert-legacy-zpet.mjs` 用于 best-effort 将旧 `format: "z-pet-suite"` / `version: 1` 包转换为当前开放 v1，并可通过 `--output-format zpet|zip|directory` 写出 `.zpet`、标准 `.zip` 或 authoring directory 三种载体；`ops/zpet-to-directory.mjs` 用于把开放 `.zpet` / `.zip` 或旧 `z-pet-suite` v1 包转换为 authoring directory。它们仍作为仓库运维和存量包迁移入口保留；面向创作者的日常入口已经落到 `tools/z-pet-tool` 的 `zpet` CLI。
 
 v1 工具优先放在 `tools/z-pet-tool`，主应用 runtime 不直接依赖该子模块。
 
@@ -296,7 +296,7 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 工具职责：
 
 - `package`：从 v1 authoring directory 打包 `.zpet`。
-- 写出策略：CLI package 和 App 导出器允许读取未知字段，但默认只写出 v1 明确支持字段，避免把本机状态或未来草稿字段重新传播。
+- 写出策略：CLI package 会先按主应用当前 v1 规则校验 authoring directory，再把校验后的 package entries 写成 `.zpet` / `.zip` 载体；App 导出器继续只写出 v1 明确支持字段，避免把本机状态或未来草稿字段重新传播。
 - `validate`：输出面向创作者的错误，例如缺少素材、路径非法、MIME 不匹配、图片尺寸超限或 package ref 找不到。
 - `preview`：读取 metadata、suite name、素材数量、图库项数量和 preview 状态。
 - `convert-legacy`：best-effort 把旧 `z-pet-suite` 包或旧目录转换为 v1 authoring directory；失败时不修改源文件。
@@ -342,7 +342,7 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 
 ### Wave 2：CLI
 
-实现状态：部分完成。仓库 `ops/convert-legacy-zpet.mjs` 已覆盖 legacy `.zpet` 到开放 v1 `.zpet` / `.zip` / authoring directory 三种载体的运维转换，并通过当前 v1 manifest / asset package 校验语义回归；`ops/zpet-to-directory.mjs` 已覆盖 `.zpet` / `.zip` 到 authoring directory 的运维转换，并会先把 legacy 包升级为开放 v1 目录。完整创作者 CLI（package / validate / preview / convert-legacy）仍待在 `tools/z-pet-tool` 落地。
+实现状态：已完成。仓库 `ops/convert-legacy-zpet.mjs` 已覆盖 legacy `.zpet` 到开放 v1 `.zpet` / `.zip` / authoring directory 三种载体的运维转换，并通过当前 v1 manifest / asset package 校验语义回归；`ops/zpet-to-directory.mjs` 已覆盖 `.zpet` / `.zip` 到 authoring directory 的运维转换，并会先把 legacy 包升级为开放 v1 目录。`tools/z-pet-tool` 已新增面向创作者的 `zpet package / validate / preview / convert-legacy` CLI，复用同一套 v1 package source、manifest、asset payload、preview 和 legacy conversion 规则。
 
 - 在 `tools/z-pet-tool` 增加 `zpet package / validate / preview / convert-legacy`。
 - validate 错误面向创作者，而不是暴露内部 sanitizer 细节。
