@@ -341,7 +341,7 @@ type PetStageViewportMinScalePolicy =
 
 ### Wave 5：真实素材 geometry 与最终裁切 diagnostics
 
-状态：待开始。
+状态：已完成低敏最终裁切 diagnostics；真实素材 geometry 优先级仍待后续接入 asset snapshot。
 
 目标：
 
@@ -362,6 +362,17 @@ type PetStageViewportMinScalePolicy =
   - messages scrollability
 - 不记录素材 URL、data URL、本机路径、聊天正文、provider payload 或凭据。
 - 几何 pending / failed 不会比真实素材更乐观地宣布 full-stage fit。
+
+实现记录：
+
+- diagnostics trace 增加 `clipContainerRect`、`postTransformVisualRect`、`finalClipOverflow`、`isBelowMinScale`、`stageMode` 和 `chatCore`。
+- `chatCore` 只记录 `composerInViewport` 与 `messagesScrollable` 这类低敏布尔事实，不记录聊天正文、附件内容、provider payload 或凭据。
+- chat rail-stage debug trace 在开启 `debugStage=1` 时采集 composer / messages DOM rect 与 scroll 度量，用于区分 stage 裁切和聊天核心可达性。
+- 当前真实素材 geometry 仍未从 visual slot asset snapshot 接入；rail-stage 继续使用 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` fallback，并通过后续 asset geometry 边界扩展。
+
+验证记录：
+
+- 2026-06-12：`npx vitest run src/runtime/pet-stage-diagnostics.test.ts src/chat/pet-chat-companion-stage.test.ts` 通过。
 
 ### Wave 6：QA 矩阵与长期文档回填
 

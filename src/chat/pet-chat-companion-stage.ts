@@ -241,19 +241,29 @@ function createCompanionStageFitController(
 			stageShell?.setAttribute("data-pet-stage-fit-below-min-scale", fit.layout.isBelowMinScale ? "true" : "false");
 			stageShell?.setAttribute("data-chat-companion-stage-mode", fit.stageMode);
 
-		if (resolveStageDebugEnabled()) {
-			const subjectFrame = stage.querySelector<HTMLElement>("[data-pet-subject-frame]");
-			const image = stage.querySelector<HTMLImageElement>(".pet-card__face--front .pet-image:not([hidden]), .pet-card__face--back .pet-image:not([hidden]), .pet-image");
-			const entry = createPetStageFitTraceEntry({
-				surface: "chat-rail-stage",
-				reason,
-				viewportRect: rectFromDomRect(rect),
-				layout: fit.layout,
-				previousScale,
-				runtimeRect: rectFromDomRect(stage.getBoundingClientRect()),
-				subjectFrameRect: subjectFrame ? rectFromDomRect(subjectFrame.getBoundingClientRect()) : undefined,
-				imageRect: image ? rectFromDomRect(image.getBoundingClientRect()) : undefined,
-			});
+			if (resolveStageDebugEnabled()) {
+				const subjectFrame = stage.querySelector<HTMLElement>("[data-pet-subject-frame]");
+				const image = stage.querySelector<HTMLImageElement>(".pet-card__face--front .pet-image:not([hidden]), .pet-card__face--back .pet-image:not([hidden]), .pet-image");
+				const shell = stageShell?.closest<HTMLElement>("[data-chat-sidebar-collapsed]");
+				const composer = shell?.querySelector<HTMLElement>("[data-chat-composer]");
+				const messages = shell?.querySelector<HTMLElement>("[data-chat-messages]");
+				const entry = createPetStageFitTraceEntry({
+					surface: "chat-rail-stage",
+					reason,
+					viewportRect: rectFromDomRect(rect),
+					layout: fit.layout,
+					previousScale,
+					runtimeRect: rectFromDomRect(stage.getBoundingClientRect()),
+					subjectFrameRect: subjectFrame ? rectFromDomRect(subjectFrame.getBoundingClientRect()) : undefined,
+					imageRect: image ? rectFromDomRect(image.getBoundingClientRect()) : undefined,
+					postTransformVisualRect: image ? rectFromDomRect(image.getBoundingClientRect()) : undefined,
+					stageMode: fit.stageMode,
+					composerRect: composer ? rectFromDomRect(composer.getBoundingClientRect()) : undefined,
+					messagesRect: messages ? rectFromDomRect(messages.getBoundingClientRect()) : undefined,
+					messagesScrollHeight: messages?.scrollHeight,
+					messagesClientHeight: messages?.clientHeight,
+					viewportHeight: window.visualViewport?.height ?? window.innerHeight,
+				});
 			traceStore.append(entry);
 			stageShell?.setAttribute("data-pet-stage-last-fit-reason", reason);
 			stageShell?.setAttribute("data-pet-stage-last-fit-scale", fit.scale.toFixed(3));

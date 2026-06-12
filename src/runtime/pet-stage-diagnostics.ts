@@ -37,9 +37,13 @@ export interface PetStageFitTraceEntry {
 	subjectFrameRect?: PetStageViewportRect;
 	imageRect?: PetStageViewportRect;
 	visualRect?: PetStageViewportRect;
+	clipContainerRect: PetStageViewportRect;
+	postTransformVisualRect?: PetStageViewportRect;
 	visualGeometryStatus?: PetStageViewportInput["visualGeometryStatus"];
 	previousScale?: number;
 	nextScale: number;
+	isBelowMinScale?: boolean;
+	stageMode?: string;
 	fits: boolean;
 	constrainedBy: PetStageViewportLayout["isConstrainedBy"];
 	unfitReason?: PetStageViewportLayout["unfitReason"];
@@ -47,6 +51,15 @@ export interface PetStageFitTraceEntry {
 		subjectFrame: boolean;
 		image: boolean;
 		visual: boolean;
+	};
+	finalClipOverflow: {
+		subjectFrame: boolean;
+		image: boolean;
+		visual: boolean;
+	};
+	chatCore?: {
+		composerInViewport?: boolean;
+		messagesScrollable?: boolean;
 	};
 }
 
@@ -78,6 +91,13 @@ export interface CreatePetStageFitTraceEntryInput {
 	runtimeRect?: PetStageViewportRect;
 	subjectFrameRect?: PetStageViewportRect;
 	imageRect?: PetStageViewportRect;
+	postTransformVisualRect?: PetStageViewportRect;
+	stageMode?: string;
+	composerRect?: PetStageViewportRect;
+	messagesRect?: PetStageViewportRect;
+	messagesScrollHeight?: number;
+	messagesClientHeight?: number;
+	viewportHeight?: number;
 }
 
 export interface PetStageDiagnosticsStore {
@@ -240,17 +260,46 @@ export function createPetStageFitTraceEntry({
 	reason,
 	viewportRect,
 	layout,
-	previousScale,
-	runtimeRect,
-	subjectFrameRect,
-	imageRect,
-}: CreatePetStageFitTraceEntryInput): PetStageFitTraceEntry {
+		previousScale,
+		runtimeRect,
+		subjectFrameRect,
+		imageRect,
+		postTransformVisualRect,
+		stageMode,
+		composerRect,
+		messagesRect,
+		messagesScrollHeight,
+		messagesClientHeight,
+		viewportHeight,
+	}: CreatePetStageFitTraceEntryInput): PetStageFitTraceEntry {
 	const sanitizedViewportRect = sanitizeRect(viewportRect);
 	const sanitizedRuntimeRect = isFiniteRect(runtimeRect) ? sanitizeRect(runtimeRect) : undefined;
 	const sanitizedSubjectFrameRect = isFiniteRect(subjectFrameRect) ? sanitizeRect(subjectFrameRect) : undefined;
 	const sanitizedImageRect = isFiniteRect(imageRect) ? sanitizeRect(imageRect) : undefined;
+	const sanitizedPostTransformVisualRect = isFiniteRect(postTransformVisualRect)
+		? sanitizeRect(postTransformVisualRect)
+		: sanitizedImageRect;
+	const sanitizedComposerRect = isFiniteRect(composerRect) ? sanitizeRect(composerRect) : undefined;
 	const visualRect = translateRect(sanitizeRect(layout.visualRect), sanitizedViewportRect);
 	const overflowContainer = sanitizedRuntimeRect ?? sanitizedViewportRect;
+	const effectiveViewportHeight = Number.isFinite(viewportHeight) && viewportHeight !== undefined
+		? viewportHeight
+		: undefined;
+	const composerInViewport = sanitizedComposerRect && effectiveViewportHeight !== undefined
+		? sanitizedComposerRect.y >= 0
+			&& sanitizedComposerRect.y + sanitizedComposerRect.height <= effectiveViewportHeight
+		: undefined;
+	const messagesScrollable = Number.isFinite(messagesScrollHeight)
+		&& Number.isFinite(messagesClientHeight)
+		&& messagesScrollHeight !== undefined
+		&& messagesClientHeight !== undefined
+		? messagesScrollHeight >= messagesClientHeight
+		: isFiniteRect(messagesRect);
+	const finalClipOverflow = {
+		subjectFrame: rectOverflows(overflowContainer, sanitizedSubjectFrameRect),
+		image: rectOverflows(overflowContainer, sanitizedImageRect),
+		visual: rectOverflows(overflowContainer, sanitizedPostTransformVisualRect ?? visualRect),
+	};
 
 	return {
 		timestamp,
@@ -261,9 +310,13 @@ export function createPetStageFitTraceEntry({
 		subjectFrameRect: sanitizedSubjectFrameRect,
 		imageRect: sanitizedImageRect,
 		visualRect,
+		clipContainerRect: overflowContainer,
+		postTransformVisualRect: sanitizedPostTransformVisualRect,
 		visualGeometryStatus: layout.visualGeometryStatus,
 		previousScale,
 		nextScale: layout.scale,
+		isBelowMinScale: layout.isBelowMinScale === true,
+		stageMode,
 		fits: layout.fits,
 		constrainedBy: layout.isConstrainedBy,
 		unfitReason: layout.unfitReason,
@@ -272,6 +325,13 @@ export function createPetStageFitTraceEntry({
 			image: rectOverflows(overflowContainer, sanitizedImageRect),
 			visual: rectOverflows(overflowContainer, visualRect),
 		},
+		finalClipOverflow,
+		chatCore: composerInViewport !== undefined || messagesScrollable !== undefined
+			? {
+				composerInViewport,
+				messagesScrollable,
+			}
+			: undefined,
 	};
 }
 

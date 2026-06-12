@@ -75,7 +75,14 @@ describe("pet stage diagnostics", () => {
 			fits: true,
 			constrainedBy: "height",
 			visualGeometryStatus: "ready",
+			isBelowMinScale: false,
+			clipContainerRect: { x: 0, y: 0, width: 240, height: 240 },
 			overflow: {
+				subjectFrame: true,
+				image: false,
+				visual: false,
+			},
+			finalClipOverflow: {
 				subjectFrame: true,
 				image: false,
 				visual: false,
@@ -104,6 +111,44 @@ describe("pet stage diagnostics", () => {
 			height: 240,
 		});
 		expect(entry.overflow.visual).toBe(false);
+	});
+
+	it("records post-transform clipping and chat core availability without sensitive content", () => {
+		const entry = createPetStageFitTraceEntry({
+			timestamp: 44,
+			surface: "chat-rail-stage",
+			reason: "window-resize",
+			viewportRect: { x: 0, y: 0, width: 240, height: 240 },
+			runtimeRect: { x: 0, y: 0, width: 240, height: 240 },
+			postTransformVisualRect: { x: 20, y: 210, width: 200, height: 60 },
+			stageMode: "compact",
+			composerRect: { x: 260, y: 420, width: 500, height: 96 },
+			messagesRect: { x: 260, y: 72, width: 500, height: 320 },
+			messagesScrollHeight: 640,
+			messagesClientHeight: 320,
+			viewportHeight: 560,
+			layout: {
+				...fittingLayout,
+				isBelowMinScale: true,
+			},
+		});
+
+		expect(entry).toMatchObject({
+			stageMode: "compact",
+			isBelowMinScale: true,
+			postTransformVisualRect: { x: 20, y: 210, width: 200, height: 60 },
+			finalClipOverflow: {
+				subjectFrame: false,
+				image: false,
+				visual: true,
+			},
+			chatCore: {
+				composerInViewport: true,
+				messagesScrollable: true,
+			},
+		});
+		expect(JSON.stringify(entry)).not.toContain("今天想聊什么");
+		expect(JSON.stringify(entry)).not.toContain("sk-secret");
 	});
 
 	it("creates a bounded diagnostic copy without asset URLs or secrets", () => {
