@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	collectPetStageCssVariables,
 	createPetStageDiagnosticsStore,
+	createPetStageDiagnosticsCopy,
 	createPetStageFitTraceEntry,
 	createPetStageLayoutHealthSnapshot,
 	isPetStageDebugEnabled,
@@ -84,6 +85,32 @@ describe("pet stage diagnostics", () => {
 		expect(JSON.stringify(entry)).not.toContain("data:image");
 		expect(JSON.stringify(entry)).not.toContain("/Users/");
 		expect(JSON.stringify(entry)).not.toContain("sk-secret");
+	});
+
+	it("creates a bounded diagnostic copy without asset URLs or secrets", () => {
+		const store = createPetStageDiagnosticsStore({ capacity: 4 });
+		store.append(createPetStageFitTraceEntry({
+			timestamp: 12,
+			surface: "chat-rail-stage",
+			reason: "manual-debug",
+			viewportRect: { x: 0, y: 0, width: 240, height: 240 },
+			layout: fittingLayout,
+		}));
+
+		const copy = createPetStageDiagnosticsCopy({
+			store,
+			surface: "chat-rail-stage",
+		});
+		const parsed = JSON.parse(copy);
+
+		expect(parsed.kind).toBe("pet-stage-diagnostics");
+		expect(parsed.surface).toBe("chat-rail-stage");
+		expect(parsed.entries).toHaveLength(1);
+		expect(parsed.entries[0].reason).toBe("manual-debug");
+		expect(copy).not.toContain("asset://");
+		expect(copy).not.toContain("data:image");
+		expect(copy).not.toContain("/Users/");
+		expect(copy).not.toContain("sk-secret");
 	});
 
 	it("creates health snapshots that detect runtime and visual overflow", () => {

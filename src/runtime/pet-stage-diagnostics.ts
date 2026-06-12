@@ -290,6 +290,27 @@ export function createPetStageDiagnosticsStore(
 	};
 }
 
+export function createPetStageDiagnosticsCopy({
+	store,
+	surface,
+	limit = 100,
+}: {
+	store: PetStageDiagnosticsStore;
+	surface?: PetStageDiagnosticsSurface;
+	limit?: number;
+}): string {
+	const entries = store.listRecent(limit)
+		.filter((entry) => !surface || entry.surface === surface);
+
+	return JSON.stringify({
+		kind: "pet-stage-diagnostics",
+		version: 1,
+		createdAt: new Date().toISOString(),
+		surface: surface ?? "all",
+		entries,
+	}, null, 2);
+}
+
 export function isPetStageDebugEnabled({
 	search = globalThis.location?.search ?? "",
 	storage,

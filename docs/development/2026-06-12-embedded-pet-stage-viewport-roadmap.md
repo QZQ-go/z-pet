@@ -247,7 +247,7 @@ interface PetStageLayoutHealthSnapshot {
 
 ### Wave 0：诊断基线与失败路径记录
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -263,6 +263,13 @@ interface PetStageLayoutHealthSnapshot {
 - 记录至少这些字段：window size、history rail rect、runtime rect、subject frame rect、image rect、`--pet-scale`、`--pet-subject-frame-*`、overflow 状态。
 - 记录 visual bounds 来源、geometry status 和白名单 CSS 变量；不得记录素材 URL、data URL、本机路径、聊天正文或 provider 数据。
 - 不提交截图 baseline。
+
+记录：
+
+- 诊断基线通过 Wave 3 的 debug-only browser QA 采集，入口为 `?view=chat&chatLayout=rail-stage&debugStage=1`。
+- 已记录 window / viewport size、stage host / runtime / subject frame / image / visual rect、`--pet-scale`、`--pet-subject-frame-*`、`--pet-stage-offset-*`、fit status、constrained by、geometry status 和 overflow 状态。
+- 当前 visual bounds 来源为 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` fallback；geometry status 在聊天 rail-stage 诊断中标记为 `fallback`，后续如接入 asset geometry ready snapshot 应继续沿用同一 viewport contract。
+- 未提交截图 baseline，未记录素材 URL、data URL、本机路径、聊天正文或 provider 数据。
 
 ### Wave 1：抽出纯 Stage Viewport 算法
 
@@ -302,7 +309,7 @@ interface PetStageLayoutHealthSnapshot {
 
 ### Wave 3：聊天 rail-stage 接入 Viewport Contract
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -327,7 +334,15 @@ interface PetStageLayoutHealthSnapshot {
   - `760x500`
   - 以及复现路径 `wide -> rail drag wider -> shrink`
 - 记录 URL、viewport、DPR、DOM / overflow 度量和人工观察，不提交截图。
-- `npm run build`
+- `npm run build`（2026-06-12 通过）
+
+浏览器 QA 记录（2026-06-12）：
+
+- URL：`http://127.0.0.1:1420/?view=chat&chatLayout=rail-stage&debugStage=1`；DPR：1。
+- `1040x640`：stage ready，fit status `fit`，constrained by `height`，`--pet-scale=0.933`；`documentX=false`，`runtimeInHost=false`，`visualInRuntime=false`；subject frame 因透明边界安全区可超出 runtime，但 visual rect 未溢出。
+- `900x560`：stage ready，fit status `fit`，constrained by `height`，`--pet-scale=0.760`；`documentX=false`，`runtimeInHost=false`，`visualInRuntime=false`。
+- `760x500`：stage ready，fit status `fit`，constrained by `height`，`--pet-scale=0.630`；`documentX=false`，`runtimeInHost=false`，`subjectInRuntime=false`，`visualInRuntime=false`。
+- 复现路径：`1280x760` 宽窗口下拖动 sidebar resizer 后，stage host 宽度约 `420px`，`--pet-scale=1.192`，`visualInRuntime=false`；随后缩小到 `760x500`，`--pet-scale=0.630`，`documentX=false`，`runtimeInHost=false`，`subjectInRuntime=false`，`visualInRuntime=false`。人工观察：桌宠主体、floor 与聊天 composer 未互相遮挡，没有只露头或上半身的裁切现象。
 
 ### Wave 4：共享接入与长期文档回填
 

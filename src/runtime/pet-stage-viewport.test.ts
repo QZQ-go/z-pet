@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	resolvePetStageViewportLayout,
 	type PetStageViewportInput,
+	type PetStageViewportVisualBounds,
 } from "./pet-stage-viewport";
 
 const baseInput = {
@@ -22,7 +23,11 @@ const baseInput = {
 	anchor: "bottom-center",
 } satisfies PetStageViewportInput;
 
-function resolveLayout(overrides: Partial<PetStageViewportInput> = {}) {
+type PetStageViewportInputOverrides = Omit<Partial<PetStageViewportInput>, "visualBounds"> & {
+	visualBounds?: Partial<PetStageViewportVisualBounds>;
+};
+
+function resolveLayout(overrides: PetStageViewportInputOverrides = {}) {
 	return resolvePetStageViewportLayout({
 		...baseInput,
 		...overrides,
