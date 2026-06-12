@@ -275,10 +275,12 @@ MVP 校验常量需要在实现中集中定义，并被主应用、Hatch、CLI �
 ```text
 npm run ops:convert-legacy-zpet -- OldPet.zpet
 npm run ops:convert-legacy-zpet -- OldA.zpet OldB.zpet --output-dir ./dist/converted-zpet
-npm run ops:zpet-to-directory -- OldPet.zpet --output ./dist/authoring/OldPet
+npm run ops:convert-legacy-zpet -- OldPet.zpet --output-format zip --output ./dist/converted-zpet/OldPet.v1.zip
+npm run ops:convert-legacy-zpet -- OldPet.zpet --output-format directory --output ./dist/authoring/OldPet
+npm run ops:zpet-to-directory -- NewPet.zpet --output ./dist/authoring/NewPet
 ```
 
-`ops/convert-legacy-zpet.mjs` 用于 best-effort 将旧 `format: "z-pet-suite"` / `version: 1` 包转换为当前开放 v1 `.zpet` 包；`ops/zpet-to-directory.mjs` 用于把开放 `.zpet` / `.zip` 或旧 `z-pet-suite` v1 包转换为 authoring directory。它们不替代后续 `tools/z-pet-tool` 中面向创作者的完整 CLI，但可作为仓库运维和存量包迁移的当前事实入口。
+`ops/convert-legacy-zpet.mjs` 用于 best-effort 将旧 `format: "z-pet-suite"` / `version: 1` 包转换为当前开放 v1，并可通过 `--output-format zpet|zip|directory` 写出 `.zpet`、标准 `.zip` 或 authoring directory 三种载体；`ops/zpet-to-directory.mjs` 用于把开放 `.zpet` / `.zip` 或旧 `z-pet-suite` v1 包转换为 authoring directory。它们不替代后续 `tools/z-pet-tool` 中面向创作者的完整 CLI，但可作为仓库运维和存量包迁移的当前事实入口。
 
 v1 工具优先放在 `tools/z-pet-tool`，主应用 runtime 不直接依赖该子模块。
 
@@ -340,7 +342,7 @@ zpet convert-legacy OldPet.zpet --output ./my-pet
 
 ### Wave 2：CLI
 
-实现状态：部分完成。仓库 `ops/convert-legacy-zpet.mjs` 已覆盖 legacy `.zpet` 到开放 v1 `.zpet` 的运维转换；`ops/zpet-to-directory.mjs` 已覆盖 `.zpet` / `.zip` 到 authoring directory 的运维转换，并会先把 legacy 包升级为开放 v1 目录。完整创作者 CLI（package / validate / preview / convert-legacy）仍待在 `tools/z-pet-tool` 落地。
+实现状态：部分完成。仓库 `ops/convert-legacy-zpet.mjs` 已覆盖 legacy `.zpet` 到开放 v1 `.zpet` / `.zip` / authoring directory 三种载体的运维转换，并通过当前 v1 manifest / asset package 校验语义回归；`ops/zpet-to-directory.mjs` 已覆盖 `.zpet` / `.zip` 到 authoring directory 的运维转换，并会先把 legacy 包升级为开放 v1 目录。完整创作者 CLI（package / validate / preview / convert-legacy）仍待在 `tools/z-pet-tool` 落地。
 
 - 在 `tools/z-pet-tool` 增加 `zpet package / validate / preview / convert-legacy`。
 - validate 错误面向创作者，而不是暴露内部 sanitizer 细节。

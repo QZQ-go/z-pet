@@ -6,9 +6,10 @@
  *   node ops/convert-legacy-zpet.mjs /path/Old.zpet
  *   node ops/convert-legacy-zpet.mjs /path/A.zpet /path/B.zpet --output-dir /tmp/zpet-v1
  *   node ops/convert-legacy-zpet.mjs /path/Old.zpet --output /path/New.v1.zpet
+ *   node ops/convert-legacy-zpet.mjs /path/Old.zpet --output-format directory --output /tmp/OldPet
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -20,6 +21,7 @@ const MANIFEST_ARCHIVE_PATH = 'manifest.json';
 const ASSET_ARCHIVE_PATH_PREFIX = 'assets/';
 const PREVIEW_ARCHIVE_PATH = 'thumbnails/preview.webp';
 const FIXED_ARCHIVE_MTIME = new Date('1980-01-01T00:00:00Z');
+const OUTPUT_FORMATS = new Set(['zpet', 'zip', 'directory']);
 
 const LIMITS = {
   manifestMaxBytes: 256 * 1024,
@@ -59,6 +61,16 @@ const PACKAGE_ASSET_PATH_PATTERN = /^assets\/[A-Za-z0-9][A-Za-z0-9._~/-]*\.(?:pn
 const URL_PROTOCOL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 
 export function convertLegacyZpetArchive(archiveBytes, options = {}) {
+  const converted = convertLegacyZpetArchiveToDirectoryEntries(archiveBytes, options);
+
+  return {
+    bytes: serializeConvertedArchiveEntries(converted.entries),
+    manifest: converted.manifest,
+    summary: converted.summary,
+  };
+}
+
+export function convertLegacyZpetArchiveToDirectoryEntries(archiveBytes, options = {}) {
   if (archiveBytes.byteLength === 0 || archiveBytes.byteLength > LIMITS.archiveMaxBytes) {
     throw new Error('Archive is empty or too large.');
   }
@@ -73,18 +85,12 @@ export function convertLegacyZpetArchive(archiveBytes, options = {}) {
   validateArchiveEntries(files);
   const legacyManifest = readLegacyManifest(files);
   const converted = convertLegacyManifest(legacyManifest, files, options);
+  const entries = createConvertedDirectoryEntries(converted, files);
 
   return {
-    bytes: serializeConvertedArchive(converted, files),
+    entries,
     manifest: converted.manifest,
-    summary: {
-      packageName: converted.manifest.metadata.name,
-      suiteName: converted.manifest.suite.name,
-      assetCount: Object.keys(converted.manifest.assets).length,
-      galleryItemCount: converted.manifest.suite.galleryItems.length,
-      appearanceSlotCount: Object.keys(converted.manifest.suite.appearanceRefs).length,
-      hasPreview: Boolean(converted.previewPath),
-    },
+    summary: createConvertedSummary(converted),
   };
 }
 
@@ -391,32 +397,49 @@ function validateConvertedAssets(assets, assetRecords, usedAssetIds) {
   }
 }
 
-function serializeConvertedArchive(converted, files) {
+function createConvertedSummary(converted) {
+  return {
+    packageName: converted.manifest.metadata.name,
+    suiteName: converted.manifest.suite.name,
+    assetCount: Object.keys(converted.manifest.assets).length,
+    galleryItemCount: converted.manifest.suite.galleryItems.length,
+    appearanceSlotCount: Object.keys(converted.manifest.suite.appearanceRefs).length,
+    hasPreview: Boolean(converted.previewPath),
+  };
+}
+
+function createConvertedDirectoryEntries(converted, files) {
   const entries = {
-    [MANIFEST_ARCHIVE_PATH]: [
-      strToU8(JSON.stringify(converted.manifest, null, 2)),
-      { level: 6, mtime: FIXED_ARCHIVE_MTIME },
-    ],
+    [MANIFEST_ARCHIVE_PATH]: strToU8(JSON.stringify(converted.manifest, null, 2)),
   };
 
   for (const [assetId, asset] of Object.entries(converted.manifest.assets)) {
-    entries[asset.path] = [
-      files[asset.path],
-      { level: 0, mtime: FIXED_ARCHIVE_MTIME },
-    ];
-    if (!entries[asset.path]?.[0]) {
+    entries[asset.path] = files[asset.path];
+    if (!entries[asset.path]) {
       throw new Error(`Missing asset bytes while serializing: ${assetId}`);
     }
   }
 
   if (converted.previewPath) {
-    entries[converted.previewPath] = [
-      files[converted.previewPath],
-      { level: 0, mtime: FIXED_ARCHIVE_MTIME },
+    entries[converted.previewPath] = files[converted.previewPath];
+  }
+
+  return entries;
+}
+
+function serializeConvertedArchiveEntries(entries) {
+  const archiveEntries = {};
+  for (const [path, bytes] of Object.entries(entries)) {
+    archiveEntries[path] = [
+      bytes,
+      {
+        level: path === MANIFEST_ARCHIVE_PATH ? 6 : 0,
+        mtime: FIXED_ARCHIVE_MTIME,
+      },
     ];
   }
 
-  return zipSync(entries, { level: 6, mtime: FIXED_ARCHIVE_MTIME });
+  return zipSync(archiveEntries, { level: 6, mtime: FIXED_ARCHIVE_MTIME });
 }
 
 function convertSchedulerConfig(restConfig) {
@@ -664,6 +687,7 @@ function parseArgs(argv) {
     inputs: [],
     output: null,
     outputDir: null,
+    outputFormat: 'zpet',
     force: false,
     dryRun: false,
     help: false,
@@ -681,6 +705,10 @@ function parseArgs(argv) {
       args.outputDir = resolve(argv[++index]);
     } else if (arg.startsWith('--output-dir=')) {
       args.outputDir = resolve(arg.slice('--output-dir='.length));
+    } else if (arg === '--output-format' && index + 1 < argv.length) {
+      args.outputFormat = argv[++index];
+    } else if (arg.startsWith('--output-format=')) {
+      args.outputFormat = arg.slice('--output-format='.length);
     } else if (arg === '--force') {
       args.force = true;
     } else if (arg === '--dry-run') {
@@ -698,11 +726,14 @@ function parseArgs(argv) {
   if (args.output && args.inputs.length !== 1) {
     throw new Error('--output can only be used with exactly one input package.');
   }
+  if (!OUTPUT_FORMATS.has(args.outputFormat)) {
+    throw new Error(`Unsupported --output-format: ${args.outputFormat}. Use zpet, zip, or directory.`);
+  }
 
   return args;
 }
 
-function resolveOutputPath(inputPath, args) {
+function resolveOutputTarget(inputPath, args) {
   if (args.output) {
     return args.output;
   }
@@ -710,7 +741,43 @@ function resolveOutputPath(inputPath, args) {
   const inputDirectory = dirname(inputPath);
   const outputDirectory = args.outputDir ?? inputDirectory;
   const inputBaseName = basename(inputPath, extname(inputPath));
-  return join(outputDirectory, `${inputBaseName}.v1.zpet`);
+  if (args.outputFormat === 'directory') {
+    return join(outputDirectory, inputBaseName);
+  }
+
+  return join(outputDirectory, `${inputBaseName}.v1.${args.outputFormat}`);
+}
+
+function writeOutput(result, outputTarget, args) {
+  if (args.outputFormat === 'directory') {
+    writeDirectory(result.entries, outputTarget, args);
+    return;
+  }
+
+  if (existsSync(outputTarget) && !args.force) {
+    throw new Error(`Output already exists: ${outputTarget}. Use --force to overwrite.`);
+  }
+
+  mkdirSync(dirname(outputTarget), { recursive: true });
+  writeFileSync(outputTarget, serializeConvertedArchiveEntries(result.entries));
+}
+
+function writeDirectory(entries, outputDirectory, args) {
+  if (existsSync(outputDirectory)) {
+    if (!args.force) {
+      throw new Error(`Output directory already exists: ${outputDirectory}. Use --force to overwrite.`);
+    }
+    if (!statSync(outputDirectory).isDirectory()) {
+      throw new Error(`Output path exists but is not a directory: ${outputDirectory}`);
+    }
+    rmSync(outputDirectory, { recursive: true, force: true });
+  }
+
+  for (const [path, bytes] of Object.entries(entries)) {
+    const outputPath = join(outputDirectory, path);
+    mkdirSync(dirname(outputPath), { recursive: true });
+    writeFileSync(outputPath, bytes);
+  }
 }
 
 function printUsage() {
@@ -718,12 +785,14 @@ function printUsage() {
   node ops/convert-legacy-zpet.mjs <legacy.zpet> [...more.zpet]
   node ops/convert-legacy-zpet.mjs <legacy.zpet> --output <converted.v1.zpet>
   node ops/convert-legacy-zpet.mjs <legacy.zpet> [...more.zpet] --output-dir <dir>
+  node ops/convert-legacy-zpet.mjs <legacy.zpet> --output-format directory --output <authoring-dir>
 
 Options:
   --dry-run       Validate and print the conversion summary without writing files.
   --force         Overwrite existing output files.
-  --output        Output file path for a single input package.
-  --output-dir    Output directory for one or more input packages.
+  --output        Output path for a single input package.
+  --output-dir    Parent output directory for one or more input packages.
+  --output-format Output carrier: zpet, zip, or directory. Defaults to zpet.
 `);
 }
 
@@ -740,20 +809,17 @@ function run() {
       throw new Error(`Input package does not exist: ${inputPath}`);
     }
 
-    const outputPath = resolveOutputPath(inputPath, args);
-    if (!args.dryRun && existsSync(outputPath) && !args.force) {
-      throw new Error(`Output already exists: ${outputPath}. Use --force to overwrite.`);
-    }
+    const outputTarget = resolveOutputTarget(inputPath, args);
 
-    const result = convertLegacyZpetArchive(readFileSync(inputPath), { inputPath });
+    const result = convertLegacyZpetArchiveToDirectoryEntries(readFileSync(inputPath), { inputPath });
     console.log(`${inputPath}`);
     console.log(`  suite: ${result.summary.suiteName}`);
     console.log(`  assets: ${result.summary.assetCount}, gallery: ${result.summary.galleryItemCount}, appearance slots: ${result.summary.appearanceSlotCount}`);
+    console.log(`  output format: ${args.outputFormat}`);
 
     if (!args.dryRun) {
-      mkdirSync(dirname(outputPath), { recursive: true });
-      writeFileSync(outputPath, result.bytes);
-      console.log(`  wrote: ${outputPath}`);
+      writeOutput(result, outputTarget, args);
+      console.log(`  wrote: ${outputTarget}`);
     }
   }
 }
