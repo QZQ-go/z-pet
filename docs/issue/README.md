@@ -4,6 +4,12 @@
 
 ## Active
 
+### [Pet Traits Panel Suite Persona Fallback](./2026-06-12-pet-traits-panel-suite-persona-fallback.md)
+
+- 适用场景：当前桌宠套组已切换到流萤或其他非默认套组，但控制台 `桌宠属性` 面板仍显示默认 `猫娘小Z` 的名称、头像和灵魂设定。
+- 先读当前事实来源：`docs/product/桌宠套组产品说明.md`、`docs/product/AI桌宠个性产品说明.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/architecture/ai/ai-pet-persona.done.md`、`docs/design/control-console-ui-design.md`。
+- 当前判断：属性面板应随 active suite persona / suite identity 切换；流萤导入器当前只写外观资产而缺少 suite-scoped persona，sanitize / projection 链路会回填默认猫娘 persona。
+
 ### [AI Chat Companion Identity Suite Asset Sync](./2026-06-12-ai-chat-companion-identity-suite-asset-sync.md)
 
 - 适用场景：当前桌宠套组已切换到流萤或其他自定义套组，但聊天窗口顶部名称、头像和 assistant 消息头像仍显示默认 `猫娘小Z`。
