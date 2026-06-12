@@ -25,6 +25,10 @@ export type PetStageViewportVisualGeometryStatus =
 	| "pending"
 	| "failed";
 
+export type PetStageViewportMinScalePolicy =
+	| "report-unfit"
+	| "prefer-contain";
+
 export interface PetStageViewportInput {
 	viewportWidth: number;
 	viewportHeight: number;
@@ -34,6 +38,7 @@ export interface PetStageViewportInput {
 	visualGeometryStatus?: PetStageViewportVisualGeometryStatus;
 	minScale: number;
 	maxScale: number;
+	minScalePolicy?: PetStageViewportMinScalePolicy;
 	fitMode: "contain";
 	anchor: "bottom-center" | "center";
 	reservedInsets?: PetStageViewportInsets;
@@ -63,6 +68,7 @@ export interface PetStageViewportLayout {
 		| "invalid-visual-bounds"
 		| "viewport-too-small";
 	visualGeometryStatus?: PetStageViewportVisualGeometryStatus;
+	isBelowMinScale?: boolean;
 }
 
 function isPositiveFinite(value: number): boolean {
@@ -147,11 +153,12 @@ function createUnfitLayout(
 			x: visualRect.width > availableRect.width,
 			y: visualRect.height > availableRect.height,
 		},
-		isConstrainedBy: "unfit",
-		unfitReason,
-		visualGeometryStatus: input.visualGeometryStatus,
-	};
-}
+			isConstrainedBy: "unfit",
+			unfitReason,
+			visualGeometryStatus: input.visualGeometryStatus,
+			isBelowMinScale: false,
+		};
+	}
 
 function resolveConstrainedBy({
 	widthScale,
@@ -208,12 +215,14 @@ export function resolvePetStageViewportLayout(
 	const heightScale = availableRect.height / visualBaseHeight;
 	const containScale = Math.min(widthScale, heightScale);
 	const targetScale = Math.min(input.maxScale, containScale);
+	const isBelowMinScale = targetScale < input.minScale;
+	const minScalePolicy = input.minScalePolicy ?? "report-unfit";
 
-	if (targetScale < input.minScale) {
+	if (isBelowMinScale && minScalePolicy === "report-unfit") {
 		return createUnfitLayout(input, availableRect, "viewport-too-small");
 	}
 
-	const scale = Math.max(input.minScale, targetScale);
+	const scale = isBelowMinScale ? targetScale : Math.max(input.minScale, targetScale);
 	const subjectFrameWidth = input.subjectBaseWidth * scale;
 	const subjectFrameHeight = input.subjectBaseHeight * scale;
 	const visualWidth = visualBaseWidth * scale;
@@ -254,7 +263,8 @@ export function resolvePetStageViewportLayout(
 			scale,
 			minScale: input.minScale,
 			maxScale: input.maxScale,
-		}),
-		visualGeometryStatus: input.visualGeometryStatus,
-	};
-}
+			}),
+			visualGeometryStatus: input.visualGeometryStatus,
+			isBelowMinScale,
+		};
+	}

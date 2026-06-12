@@ -227,7 +227,7 @@ PET_CHAT_WINDOW_MIN_HEIGHT = 560
 
 ### Wave 2：Stage Viewport 支持 rail-stage contain 优先
 
-状态：待开始。
+状态：已完成算法层实现；rail-stage 显式接入留到 Wave 3。
 
 目标：
 
@@ -246,7 +246,7 @@ type PetStageViewportMinScalePolicy =
 行为：
 
 - `report-unfit`：保持当前语义，contain scale 低于 `minScale` 时输出 `fits=false`、`isConstrainedBy="unfit"`。
-- `prefer-contain`：rail-stage 可继续缩小到 contain scale，输出 `fits=true` 且不产生 visual overflow；同时必须给下游一个确定字段标记“低于 full 舒适阈值”，例如 `isBelowMinScale: true` 或 `fitSeverity: "compact"`。
+- `prefer-contain`：rail-stage 可继续缩小到 contain scale，输出 `fits=true` 且不产生 visual overflow；同时给下游 `isBelowMinScale: true` 标记“低于 full 舒适阈值”。
 - `isConstrainedBy` 继续表达几何约束来源（`width` / `height` / `max-scale` / `unfit`），不要把 compact 候选塞进这个字段导致语义混杂。
 
 验收：
@@ -256,6 +256,10 @@ type PetStageViewportMinScalePolicy =
 - 测试覆盖极矮 viewport 下 `prefer-contain` 会输出 compact 候选字段。
 - 测试覆盖 `report-unfit` 仍保留旧行为。
 - Wave 2 只验收 viewport 算法层不裁切；最终 DOM 不裁切仍依赖 Wave 4 移除 post-fit translate / nudge 裁切来源。
+
+验证记录：
+
+- 2026-06-12：`npx vitest run src/runtime/pet-stage-viewport.test.ts` 通过，覆盖默认 `report-unfit`、显式 `report-unfit`、`prefer-contain` 低于 `minScale` 时无 visual overflow 且输出 `isBelowMinScale=true`。
 
 ### Wave 3：rail-stage full / compact / hidden 状态机
 

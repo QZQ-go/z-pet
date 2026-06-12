@@ -159,6 +159,41 @@ describe("resolvePetStageViewportLayout", () => {
 		expect(layout.isConstrainedBy).toBe("unfit");
 		expect(layout.unfitReason).toBe("viewport-too-small");
 		expect(layout.overflow.x || layout.overflow.y).toBe(true);
+		expect(layout.isBelowMinScale).toBe(false);
+	});
+
+	it("keeps report-unfit policy strict when minScale cannot fit", () => {
+		const layout = resolveLayout({
+			viewportWidth: 80,
+			viewportHeight: 80,
+			minScale: 1,
+			maxScale: 2,
+			minScalePolicy: "report-unfit",
+		});
+
+		expect(layout.fits).toBe(false);
+		expect(layout.isConstrainedBy).toBe("unfit");
+		expect(layout.unfitReason).toBe("viewport-too-small");
+		expect(layout.isBelowMinScale).toBe(false);
+	});
+
+	it("can prefer contain below minScale without visual overflow", () => {
+		const layout = resolveLayout({
+			viewportWidth: 80,
+			viewportHeight: 80,
+			minScale: 1,
+			maxScale: 2,
+			minScalePolicy: "prefer-contain",
+		});
+
+		expect(layout.fits).toBe(true);
+		expect(layout.unfitReason).toBeUndefined();
+		expect(layout.scale).toBeLessThan(1);
+		expect(layout.isBelowMinScale).toBe(true);
+		expect(layout.isConstrainedBy).toBe("height");
+		expect(layout.visualRect.width).toBeLessThanOrEqual(layout.availableRect.width);
+		expect(layout.visualRect.height).toBeCloseTo(layout.availableRect.height, 6);
+		expect(layout.overflow).toEqual({ x: false, y: false });
 	});
 
 	it("reports invalid viewport for non-positive dimensions", () => {
