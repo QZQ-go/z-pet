@@ -25,7 +25,7 @@ describe('chat styles contract', () => {
       /--pet-chat-sidebar-open-width:\s*var\(--pet-ui-shell-chat-sidebar-open-width\);/,
       /--pet-chat-rail-stage-width:\s*var\(--pet-chat-sidebar-open-width\);/,
       /--pet-chat-rail-stage-nudge-x:\s*0px;/,
-      /--pet-chat-rail-stage-nudge-y:\s*clamp\(12px,\s*2vh,\s*22px\);/,
+      /--pet-chat-rail-stage-nudge-y:\s*0px;/,
       /--pet-chat-sidebar-width:\s*var\(--pet-chat-sidebar-user-width,\s*var\(--pet-chat-sidebar-open-width\)\);/,
       /--pet-chat-sidebar-resizer-width:\s*10px;/,
       /--pet-chat-companion-stage-width:\s*clamp\(260px,\s*24vw,\s*340px\);/,

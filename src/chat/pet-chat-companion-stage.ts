@@ -79,7 +79,8 @@ export type PetChatCompanionStageMode = "full" | "compact" | "hidden";
 
 const CHAT_COMPANION_STAGE_FIT = {
 	reservedInsetRatioX: 0.1,
-	reservedInsetRatioY: 0.14,
+	reservedInsetTopRatio: 0.04,
+	reservedInsetBottomRatio: 0.16,
 	minScale: 0.62,
 	maxScale: 1.6,
 	hiddenScaleThreshold: 0.36,
@@ -114,13 +115,13 @@ export function resolvePetChatCompanionStageFit({
 			minScalePolicy: "prefer-contain",
 			fitMode: "contain",
 			anchor: "bottom-center",
-		reservedInsets: {
-			left: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
-			right: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
-			top: containerHeight * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioY / 2),
-			bottom: containerHeight * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioY / 2),
-		},
-	});
+			reservedInsets: {
+				left: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
+				right: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
+				top: containerHeight * CHAT_COMPANION_STAGE_FIT.reservedInsetTopRatio,
+				bottom: containerHeight * CHAT_COMPANION_STAGE_FIT.reservedInsetBottomRatio,
+			},
+		});
 
 	return {
 		scale: layout.scale,

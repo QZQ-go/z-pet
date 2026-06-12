@@ -71,6 +71,8 @@ export interface PetStageViewportLayout {
 	isBelowMinScale?: boolean;
 }
 
+const PET_STAGE_VIEWPORT_OVERFLOW_EPSILON = 0.001;
+
 function isPositiveFinite(value: number): boolean {
 	return Number.isFinite(value) && value > 0;
 }
@@ -149,10 +151,10 @@ function createUnfitLayout(
 		offsetY: availableRect.y,
 		visualRect,
 		fits: false,
-		overflow: {
-			x: visualRect.width > availableRect.width,
-			y: visualRect.height > availableRect.height,
-		},
+			overflow: {
+				x: visualRect.width - availableRect.width > PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
+				y: visualRect.height - availableRect.height > PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
+			},
 			isConstrainedBy: "unfit",
 			unfitReason,
 			visualGeometryStatus: input.visualGeometryStatus,
@@ -240,10 +242,10 @@ export function resolvePetStageViewportLayout(
 		height: visualHeight,
 	};
 	const overflow = {
-		x: visualRect.x < availableRect.x
-			|| visualRect.x + visualRect.width > availableRect.x + availableRect.width,
-		y: visualRect.y < availableRect.y
-			|| visualRect.y + visualRect.height > availableRect.y + availableRect.height,
+		x: visualRect.x < availableRect.x - PET_STAGE_VIEWPORT_OVERFLOW_EPSILON
+			|| visualRect.x + visualRect.width > availableRect.x + availableRect.width + PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
+		y: visualRect.y < availableRect.y - PET_STAGE_VIEWPORT_OVERFLOW_EPSILON
+			|| visualRect.y + visualRect.height > availableRect.y + availableRect.height + PET_STAGE_VIEWPORT_OVERFLOW_EPSILON,
 	};
 
 	return {

@@ -306,7 +306,7 @@ type PetStageViewportMinScalePolicy =
 
 ### Wave 4：移除 post-fit 裁切来源
 
-状态：待开始。
+状态：已完成第一轮收口。
 
 目标：
 
@@ -327,6 +327,17 @@ type PetStageViewportMinScalePolicy =
 - `debugStage=1` 的 final clip overflow 与 viewport fit status 一致。
 - `1040 x 440` 下不会出现 viewport 认为 fit、DOM 最终视觉却被 CSS translate 裁掉的情况。
 - `1040 x 440` 下 rail-stage 不展示被底部裁掉的 full-stage，应进入 compact 或 hidden。
+
+实现记录：
+
+- rail-stage `--pet-chat-rail-stage-nudge-y` 已归零；viewport 输出后的 CSS fallback 不再额外下推主体。
+- rail-stage fit input 改为独立 `reservedInsetTopRatio` / `reservedInsetBottomRatio`，bottom safety 明确纳入 viewport available rect，用于承接 floor / shadow 空间。
+- `PetStageViewport` overflow 判定加入极小 epsilon，避免 contain 贴边时被浮点尾差误判为 overflow。
+- compact / hidden floor runtime CSS 已纳入样式契约测试。
+
+验证记录：
+
+- 2026-06-12：`npx vitest run src/runtime/pet-stage-viewport.test.ts src/chat/pet-chat-companion-stage.test.ts src/styles-chat.test.ts src/styles.test.ts` 通过。
 
 ### Wave 5：真实素材 geometry 与最终裁切 diagnostics
 

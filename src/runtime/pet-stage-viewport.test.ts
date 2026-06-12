@@ -196,6 +196,40 @@ describe("resolvePetStageViewportLayout", () => {
 		expect(layout.overflow).toEqual({ x: false, y: false });
 	});
 
+	it("does not report overflow for contain fits that only differ by floating point precision", () => {
+		const layout = resolvePetStageViewportLayout({
+			viewportWidth: 260,
+			viewportHeight: 360,
+			subjectBaseWidth: 320,
+			subjectBaseHeight: 440,
+			visualBounds: {
+				left: 316 / 1529,
+				top: 127 / 2048,
+				right: 1203 / 1529,
+				bottom: 1981 / 2048,
+			},
+			visualGeometryStatus: "fallback",
+			minScale: 0.62,
+			maxScale: 1.6,
+			minScalePolicy: "prefer-contain",
+			fitMode: "contain",
+			anchor: "bottom-center",
+			reservedInsets: {
+				left: 13,
+				right: 13,
+				top: 14.4,
+				bottom: 57.6,
+			},
+		});
+
+		expect(layout.fits).toBe(true);
+		expect(layout.overflow).toEqual({ x: false, y: false });
+		expect(layout.visualRect.y + layout.visualRect.height).toBeCloseTo(
+			layout.availableRect.y + layout.availableRect.height,
+			6,
+		);
+	});
+
 	it("reports invalid viewport for non-positive dimensions", () => {
 		const layout = resolveLayout({
 			viewportWidth: 0,

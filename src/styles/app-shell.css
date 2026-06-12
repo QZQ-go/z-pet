@@ -82,7 +82,7 @@
   --pet-chat-sidebar-open-width: var(--pet-ui-shell-chat-sidebar-open-width);
   --pet-chat-rail-stage-width: var(--pet-chat-sidebar-open-width);
   --pet-chat-rail-stage-nudge-x: 0px;
-  --pet-chat-rail-stage-nudge-y: clamp(12px, 2vh, 22px);
+  --pet-chat-rail-stage-nudge-y: 0px;
   --pet-chat-sidebar-width: var(--pet-chat-sidebar-user-width, var(--pet-chat-sidebar-open-width));
   --pet-chat-sidebar-resizer-width: 10px;
   --pet-chat-companion-stage-width: clamp(260px, 24vw, 340px);
