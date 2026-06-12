@@ -284,7 +284,7 @@ interface PetStageLayoutHealthSnapshot {
 
 ### Wave 2：Diagnostics 底座
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -295,7 +295,7 @@ interface PetStageLayoutHealthSnapshot {
 
 验收：
 
-- `npx vitest run src/runtime/pet-stage-diagnostics.test.ts`
+- `npx vitest run src/runtime/pet-stage-diagnostics.test.ts`（2026-06-12 通过）
 - health snapshot 能判定 subject / image / visual 是否溢出 runtime。
 - trace entry 不包含 API key、本机敏感路径、asset URL / data URL、provider payload 或聊天正文。
 - diagnostics collector 只输出白名单 CSS 变量；测试覆盖非白名单变量不会被复制。
