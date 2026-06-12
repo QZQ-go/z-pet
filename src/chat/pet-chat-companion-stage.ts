@@ -109,10 +109,6 @@ export function resolvePetChatCompanionStageFit({
 		},
 	});
 
-	if (!layout.fits) {
-		return undefined;
-	}
-
 	return {
 		scale: layout.scale,
 		subjectFrameWidth: Math.round(layout.subjectFrameWidth),

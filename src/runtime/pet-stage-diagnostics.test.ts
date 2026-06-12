@@ -87,6 +87,25 @@ describe("pet stage diagnostics", () => {
 		expect(JSON.stringify(entry)).not.toContain("sk-secret");
 	});
 
+	it("translates layout visual rect into DOM coordinates for overflow checks", () => {
+		const entry = createPetStageFitTraceEntry({
+			timestamp: 43,
+			surface: "chat-rail-stage",
+			reason: "resize-observer",
+			viewportRect: { x: 100, y: 50, width: 240, height: 240 },
+			runtimeRect: { x: 100, y: 50, width: 240, height: 240 },
+			layout: fittingLayout,
+		});
+
+		expect(entry.visualRect).toEqual({
+			x: 130,
+			y: 50,
+			width: 180,
+			height: 240,
+		});
+		expect(entry.overflow.visual).toBe(false);
+	});
+
 	it("creates a bounded diagnostic copy without asset URLs or secrets", () => {
 		const store = createPetStageDiagnosticsStore({ capacity: 4 });
 		store.append(createPetStageFitTraceEntry({

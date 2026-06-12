@@ -150,6 +150,15 @@ function rectOverflowsY(container: PetStageViewportRect, rect: PetStageViewportR
 	return rect.y < container.y || rect.y + rect.height > container.y + container.height;
 }
 
+function translateRect(rect: PetStageViewportRect, offset: Pick<PetStageViewportRect, "x" | "y">): PetStageViewportRect {
+	return {
+		x: rect.x + offset.x,
+		y: rect.y + offset.y,
+		width: rect.width,
+		height: rect.height,
+	};
+}
+
 export function collectPetStageCssVariables(
 	values: Record<string, string | null | undefined>,
 ): PetStageCssVariableSnapshot {
@@ -240,7 +249,7 @@ export function createPetStageFitTraceEntry({
 	const sanitizedRuntimeRect = isFiniteRect(runtimeRect) ? sanitizeRect(runtimeRect) : undefined;
 	const sanitizedSubjectFrameRect = isFiniteRect(subjectFrameRect) ? sanitizeRect(subjectFrameRect) : undefined;
 	const sanitizedImageRect = isFiniteRect(imageRect) ? sanitizeRect(imageRect) : undefined;
-	const visualRect = sanitizeRect(layout.visualRect);
+	const visualRect = translateRect(sanitizeRect(layout.visualRect), sanitizedViewportRect);
 	const overflowContainer = sanitizedRuntimeRect ?? sanitizedViewportRect;
 
 	return {

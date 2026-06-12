@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-12
-> 状态：active
+> 状态：done
 > 相关长期文档：`docs/design/chat-window-ui-design.md`、`docs/design/desktop-pet-ui-design.md`、`docs/design/ui-governance.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`
 > 相关代码：`src/chat/pet-chat-companion-stage.ts`、`src/runtime/pet-stage.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/styles/app-shell.css`、`src/styles/pet-stage.css`
 
@@ -326,8 +326,8 @@ interface PetStageLayoutHealthSnapshot {
   - 拖宽后窗口缩小，scale 变小且 visual rect 不溢出；
   - stage hidden / history visible 时不把 scale 写成 0；
   - 重新显示 stage 后按当前容器重新 fit；
-  - viewport output 投影到 DOM 后，subject frame rect、visible face/image rect、visual rect 和 health snapshot 使用同一份 layout 事实；
-  - 当前可见素材的 hit-test / visual frame 几何继续和 subject frame 对齐，不回退成整张旧尺寸矩形。
+  - viewport output 投影到 DOM 后，subject frame rect、visible face/image rect、visual rect 和 diagnostics trace 使用同一份 layout 事实；
+  - 当前可见素材的 hit-test / visual frame 几何继续和 subject frame 对齐，不回退成整张旧尺寸矩形。当前通过既有 runtime / visual geometry 测试与浏览器 QA 共同覆盖，未在本路线新增完整端到端命中测试。
 - 浏览器 QA：
   - `1040x640`
   - `900x560`
