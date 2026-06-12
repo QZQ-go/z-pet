@@ -55,6 +55,7 @@
 
 - 定义 `PetStageViewport` / `EmbeddedPetStageViewport` 的长期 contract。
 - 把“桌宠如何稳定放进一个给定矩形”从聊天窗口里抽离成共享能力。
+- 明确 viewport fit 消费的视觉边界来自 asset geometry snapshot，而不是聊天组件里的硬编码素材比例。
 - 建立 stage layout diagnostics，能在用户截图以外拿到结构化尺寸事实。
 - 用测试覆盖“窗口放大 -> 侧栏拖宽 -> 窗口缩小”这类组合路径。
 - 在真实聊天窗口 `rail-stage` 中落地新 viewport，并保持动作、翻牌和 hit-test 边界不退化。
@@ -78,12 +79,15 @@
 interface PetStageViewportInput {
   viewportWidth: number;
   viewportHeight: number;
+  subjectBaseWidth: number;
+  subjectBaseHeight: number;
   visualBounds: {
     leftRatio: number;
     topRatio: number;
     rightRatio: number;
     bottomRatio: number;
   };
+  visualGeometryStatus?: "ready" | "fallback" | "pending" | "failed";
   minScale: number;
   maxScale: number;
   fitMode: "contain";
@@ -97,12 +101,24 @@ interface PetStageViewportInput {
 }
 ```
 
+输入约束：
+
+- `subjectBaseWidth` / `subjectBaseHeight` 默认应来自 `PET_STAGE_BASE_WIDTH_PX` / `PET_STAGE_BASE_HEIGHT_PX`，但 contract 不应把常量藏在算法内部，方便后续其它舞台或 preview 明确传入。
+- `visualBounds` 是相对 subject frame 的比例边界，长期来源应是 `PetAssetGeometrySnapshot.geometry` 里的透明视觉边界；在 geometry pending / failed 时可以使用 full-frame fallback 或上一帧 ready geometry，但不能在聊天组件中继续硬编码某个素材的视觉比例。
+- `visualGeometryStatus` 用来诊断当前 fit 是基于精确几何、fallback 几何、pending 保底还是失败保底；它不直接决定 UI 隐藏。
+
 ### 输出
 
 候选类型：
 
 ```ts
 interface PetStageViewportLayout {
+  availableRect: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
   scale: number;
   subjectFrameWidth: number;
   subjectFrameHeight: number;
@@ -114,17 +130,30 @@ interface PetStageViewportLayout {
     width: number;
     height: number;
   };
-  isConstrainedBy: "width" | "height" | "min-scale" | "max-scale";
+  fits: boolean;
+  overflow: {
+    x: boolean;
+    y: boolean;
+  };
+  isConstrainedBy:
+    | "width"
+    | "height"
+    | "min-scale"
+    | "max-scale"
+    | "unfit";
+  unfitReason?: "invalid-viewport" | "invalid-visual-bounds" | "viewport-too-small";
 }
 ```
 
 ### 规则
 
-- `fitMode: "contain"` 必须保证 visual rect 不超出 viewport 的可用区域。
+- `fitMode: "contain"` 必须在可 fit 时保证 visual rect 不超出 viewport 的可用区域。
 - 外部窗口变小，viewport 输出必须同步变小；外部窗口变大，可以平滑放大但不能超过 `maxScale`。
-- `minScale` 不能强行导致 visual rect 溢出；如果最小尺度也放不下，应输出 constrained / overflow diagnostic，而不是静默裁切。
+- `minScale` 不能强行导致 visual rect 溢出；如果最小尺度也放不下，应输出 `fits: false`、`isConstrainedBy: "unfit"`、`overflow` 和 `unfitReason`，而不是静默裁切。
 - floor / shadow / nudge 属于 stage 内部附属物，应通过 `reservedInsets` 或 stage 内部布局处理，不由聊天 CSS 单独推导。
 - CSS 变量只是输出投影，不是事实来源。
+- `availableRect` 必须反映扣除 `reservedInsets` 后的可用矩形，diagnostics 与 DOM health snapshot 均以它作为 overflow 判定基准。
+- viewport 算法只处理几何 fit，不读取 DOM、不查询 computed style、不直接决定 runtime visual slot。
 
 ## Diagnostics Contract 草案
 
@@ -150,9 +179,12 @@ interface PetStageFitTraceEntry {
   subjectFrameRect?: RectLike;
   imageRect?: RectLike;
   visualRect?: RectLike;
+  visualGeometryStatus?: PetStageViewportInput["visualGeometryStatus"];
   previousScale?: number;
   nextScale: number;
+  fits: boolean;
   constrainedBy: PetStageViewportLayout["isConstrainedBy"];
+  unfitReason?: PetStageViewportLayout["unfitReason"];
   overflow: {
     subjectFrame: boolean;
     image: boolean;
@@ -174,7 +206,14 @@ interface PetStageLayoutHealthSnapshot {
   imageRect?: RectLike;
   visualRect?: RectLike;
   scale: number;
-  cssVariables: Record<string, string>;
+  cssVariables: {
+    "--pet-scale"?: string;
+    "--pet-subject-frame-width"?: string;
+    "--pet-subject-frame-height"?: string;
+    "--pet-chat-companion-fit-width"?: string;
+    "--pet-chat-companion-fit-height"?: string;
+    "--pet-chat-companion-fit-scale"?: string;
+  };
   overflow: {
     documentX: boolean;
     runtimeX: boolean;
@@ -192,6 +231,7 @@ interface PetStageLayoutHealthSnapshot {
 - debug flag 候选：`?debugStage=1` 或 `localStorage["z-pet.debugStage"] = "1"`。
 - Debug overlay 只显示短状态：`scale`、viewport 宽高、overflow 状态、最近 reason。
 - 提供复制 diagnostics JSON 的内部入口，优先放在开发/debug 模式，不进入普通用户主层。
+- diagnostics 只能采集白名单 CSS 变量和结构化 rect 数值；禁止直接 dump computed style、DOM outerHTML、图片 data URL、asset URL、本机绝对路径、provider payload、聊天正文或凭据。
 
 ## 推荐代码落点
 
@@ -213,6 +253,7 @@ interface PetStageLayoutHealthSnapshot {
 
 - 在不继续声称修复的前提下，记录当前失败路径的尺寸事实。
 - 明确现有聊天 rail stage 中哪些 CSS 变量、DOM rect 和 observer 事件参与尺寸计算。
+- 明确当前 visual bounds 是硬编码比例、DOM 观测结果、还是 asset geometry / fallback geometry。
 - 保留当前 CSS 安全护栏，但不扩大临时补丁。
 
 验收：
@@ -220,6 +261,7 @@ interface PetStageLayoutHealthSnapshot {
 - 用 debug-only 脚本或临时本地手段记录一次复现路径：
   `large window -> drag rail wider -> shrink window`。
 - 记录至少这些字段：window size、history rail rect、runtime rect、subject frame rect、image rect、`--pet-scale`、`--pet-subject-frame-*`、overflow 状态。
+- 记录 visual bounds 来源、geometry status 和白名单 CSS 变量；不得记录素材 URL、data URL、本机路径、聊天正文或 provider 数据。
 - 不提交截图 baseline。
 
 ### Wave 1：抽出纯 Stage Viewport 算法
@@ -229,13 +271,15 @@ interface PetStageLayoutHealthSnapshot {
 目标：
 
 - 新增 `pet-stage-viewport.ts`，把 fit 计算从聊天组件中抽离。
-- 明确 visual bounds、reserved insets、anchor、min / max scale 和 constrained reason。
-- 用纯单元测试覆盖宽度限制、高度限制、极窄容器、极矮容器、窗口缩小和 max scale。
+- 明确 visual bounds 来源、reserved insets、anchor、min / max scale、fits / overflow 和 constrained / unfit reason。
+- 用纯单元测试覆盖宽度限制、高度限制、极窄容器、极矮容器、窗口缩小、max scale、min scale 放不下和 invalid viewport / bounds。
 
 验收：
 
 - `npx vitest run src/runtime/pet-stage-viewport.test.ts`
 - 测试包含“先大 viewport 后小 viewport，输出 scale 必须变小”的确定性用例。
+- 测试包含“minScale 也放不下时不静默裁切，而是输出 `fits: false` 和 `unfitReason`”的确定性用例。
+- 测试使用传入的 visual bounds 计算 visual rect，不依赖聊天组件当前的硬编码视觉比例。
 - 不改聊天 UI 行为，除非只是接入类型或无行为 helper。
 
 ### Wave 2：Diagnostics 底座
@@ -253,7 +297,8 @@ interface PetStageLayoutHealthSnapshot {
 
 - `npx vitest run src/runtime/pet-stage-diagnostics.test.ts`
 - health snapshot 能判定 subject / image / visual 是否溢出 runtime。
-- trace entry 不包含 API key、本机敏感路径或 provider payload。
+- trace entry 不包含 API key、本机敏感路径、asset URL / data URL、provider payload 或聊天正文。
+- diagnostics collector 只输出白名单 CSS 变量；测试覆盖非白名单变量不会被复制。
 
 ### Wave 3：聊天 rail-stage 接入 Viewport Contract
 
@@ -273,13 +318,16 @@ interface PetStageLayoutHealthSnapshot {
   - 侧栏拖宽后 fit；
   - 拖宽后窗口缩小，scale 变小且 visual rect 不溢出；
   - stage hidden / history visible 时不把 scale 写成 0；
-  - 重新显示 stage 后按当前容器重新 fit。
+  - 重新显示 stage 后按当前容器重新 fit；
+  - viewport output 投影到 DOM 后，subject frame rect、visible face/image rect、visual rect 和 health snapshot 使用同一份 layout 事实；
+  - 当前可见素材的 hit-test / visual frame 几何继续和 subject frame 对齐，不回退成整张旧尺寸矩形。
 - 浏览器 QA：
   - `1040x640`
   - `900x560`
   - `760x500`
   - 以及复现路径 `wide -> rail drag wider -> shrink`
 - 记录 URL、viewport、DPR、DOM / overflow 度量和人工观察，不提交截图。
+- `npm run build`
 
 ### Wave 4：共享接入与长期文档回填
 
@@ -296,6 +344,7 @@ interface PetStageLayoutHealthSnapshot {
 - `docs/design/chat-window-ui-design.md` 明确聊天 stage 只消费稳定 viewport contract。
 - 如抽象进入长期架构，新增或更新 `docs/architecture/runtime/**` / `docs/architecture/assets/**` 对应文档。
 - `docs/development/README.md` Active / Done 状态同步。
+- `npm run build`
 
 ## 风险与注意事项
 
@@ -304,4 +353,3 @@ interface PetStageLayoutHealthSnapshot {
 - 不要把聊天窗口的侧栏宽度策略误认为桌宠舞台的内部缩放策略。
 - 不要绕过 `pet-runtime-renderer` 的翻牌和视觉语义 contract。
 - hit-test、visual frame 和可见素材必须继续对齐；如果 viewport 改变 frame，后续命中几何也必须消费同一份结果。
-
