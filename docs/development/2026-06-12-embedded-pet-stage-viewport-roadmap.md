@@ -266,7 +266,7 @@ interface PetStageLayoutHealthSnapshot {
 
 ### Wave 1：抽出纯 Stage Viewport 算法
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -276,7 +276,7 @@ interface PetStageLayoutHealthSnapshot {
 
 验收：
 
-- `npx vitest run src/runtime/pet-stage-viewport.test.ts`
+- `npx vitest run src/runtime/pet-stage-viewport.test.ts`（2026-06-12 通过）
 - 测试包含“先大 viewport 后小 viewport，输出 scale 必须变小”的确定性用例。
 - 测试包含“minScale 也放不下时不静默裁切，而是输出 `fits: false` 和 `unfitReason`”的确定性用例。
 - 测试使用传入的 visual bounds 计算 visual rect，不依赖聊天组件当前的硬编码视觉比例。
