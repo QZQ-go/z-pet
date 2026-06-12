@@ -4,6 +4,12 @@
 
 ## Active
 
+### [AI Chat Companion Identity Suite Asset Sync](./2026-06-12-ai-chat-companion-identity-suite-asset-sync.md)
+
+- 适用场景：当前桌宠套组已切换到流萤或其他自定义套组，但聊天窗口顶部名称、头像和 assistant 消息头像仍显示默认 `猫娘小Z`。
+- 先读当前事实来源：`docs/product/AI桌宠聊天产品说明.md`、`docs/product/AI桌宠个性产品说明.md`、`docs/architecture/ai/ai-pet-persona.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/design/chat-window-ui-design.md`。
+- 当前判断：应抽出 active suite companion identity resolver，优先使用 active suite persona / suite name / suite asset 派生头像，并让聊天窗口打开期间订阅套组身份变化；流萤导入器可补 suite-scoped persona 作为短期修复。
+
 ### [Pet Resize Interaction Strategy Unification](./2026-06-09-pet-resize-interaction-strategy-unification.md)
 
 - 适用场景：评估主桌宠 resize 是否继续维护 macOS 四角拖拽与 Windows slider 两套体验，或统一到 slider / 百分比输入 / 保存 / 取消的共同主路径。
