@@ -365,6 +365,63 @@ describe("pet-chat-app", () => {
 		});
 	});
 
+	it("rerenders header and assistant message avatars when companion identity changes", async () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			sessions: [
+				{
+					id: "session-1",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-1",
+					messages: [
+						{
+							id: "message-1",
+							role: "assistant",
+							content: "我在这里。",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+		const controller = mountPetChatApp(root, {
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			companionIdentity: {
+				name: "阿桃",
+				avatarSrc: "data:image/png;base64,AVATAR",
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(
+				root
+					.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img')
+					?.getAttribute("src"),
+			).toBe("data:image/png;base64,AVATAR");
+		});
+
+		controller.setCompanionIdentity({
+			name: "Q版流萤",
+			avatarSrc: "",
+		});
+
+		expect(root.querySelector("[data-chat-companion-name]")?.textContent).toContain(
+			"Q版流萤",
+		);
+		expect(root.querySelector(".pet-chat-header__avatar img")).toBeNull();
+		expect(
+			root
+				.querySelector('[data-chat-message="pet"] .pet-chat-avatar__fallback')
+				?.textContent,
+		).toBe("Q");
+		expect(
+			root.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img'),
+		).toBeNull();
+	});
+
 	it("moves the companion identity into the stage until the stage is folded", async () => {
 		const root = document.createElement("div");
 		const storage = { getItem: vi.fn(() => null) };

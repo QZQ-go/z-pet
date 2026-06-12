@@ -1,6 +1,6 @@
 # AI Chat Companion Identity Suite Asset Sync Issue
 
-> 状态：active（暂缓开发；已确认根因与建议方向）
+> 状态：closed（已修复；2026-06-12）
 > 日期：2026-06-12
 > 关联产品 / 架构 / 设计：`docs/product/AI桌宠聊天产品说明.md`、`docs/product/AI桌宠个性产品说明.md`、`docs/architecture/ai/ai-pet-persona.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/design/chat-window-ui-design.md`
 > 触发场景：当前激活桌宠已切换到 `Q版流萤`，聊天窗口左侧 embedded stage 显示流萤，但聊天顶部名称、头像和 assistant 消息头像仍显示默认 `猫娘小Z`
@@ -77,7 +77,25 @@ const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
 
 因此即使聊天窗口打开后 active suite 发生变化，聊天身份也不会实时刷新。当前主窗口重新 handoff 可以刷新 embedded stage，但不能更新聊天文字身份层。
 
-## 建议处理方向
+## 处理结果
+
+2026-06-12 已完成：
+
+- 新增 `src/state/pet-suite-companion-identity.ts` 作为 active suite companion identity resolver。
+- 聊天 bootstrap 不再优先消费顶层 `preferences.aiPersona` 作为展示身份，而是通过 active suite resolver 获取名称与头像。
+- user / imported suite 缺少显式 persona 时，聊天展示名和 responder persona 使用 suite name；头像按当前产品决策暂时留空，不派生素材头像，也不回退默认猫娘头像。
+- 默认 template-seeded suite 仍使用默认 `猫娘小Z` persona。
+- `mountPetChatApp()` 返回 `setCompanionIdentity()` controller，身份变化后可重渲染 header、assistant 历史消息头像、typing 头像和 classic companion stage identity summary。
+- `mountDefaultPetChatApp()` 在默认 localStorage 路径上监听 `z-pet:preferences` storage event，用于跨 WebView / 多窗口套组切换后的聊天身份刷新。
+- `createDefaultPetChatAiResponder()` 改用同一 active suite resolver，避免 UI 已显示当前套组但 system prompt 仍注入默认猫娘 persona。
+- `Q版流萤` 本机导入器写入 suite-scoped persona：`identity.name = "Q版流萤"`，头像字段保持空。
+
+验证：
+
+- `npx vitest run src/chat/pet-chat-bootstrap.test.ts src/chat/pet-chat-app.test.ts src/chat/pet-chat-ai-responder.test.ts src/suite/pet-firefly-suite-import.test.ts`
+- `npm run build`
+
+## 原建议处理方向
 
 ### 1. 抽出统一 active suite companion identity resolver
 
@@ -91,8 +109,9 @@ resolveActiveSuiteCompanionIdentity(preferences)
 
 1. active suite 显式 `aiPersona.identity.name` / `avatarSrc`；
 2. active suite `name`；
-3. active suite 当前资产派生头像，优先 `idle`，再 `expression` / `working` / 其他稳定可展示槽位；
-4. 默认 persona fallback。
+3. 默认 template-seeded suite 使用默认 persona fallback。
+
+说明：本次修复根据当前需求把 user / imported suite 的头像 fallback 收敛为“暂时留空”，不从 active suite 资产派生头像，也不回退默认猫娘头像。
 
 这个 resolver 应服务聊天 UI、后续 persona 面板 summary 和可能的 companion identity diagnostics，避免每个 surface 自己拼 fallback。
 
@@ -136,13 +155,13 @@ resolveActiveSuiteCompanionIdentity(preferences)
 
 ## 验收标准
 
-- [ ] 激活 `Q版流萤` 后打开聊天，顶部名称显示 `Q版流萤` 或该套组显式 persona 名称。
-- [ ] 激活 `Q版流萤` 后打开聊天，header / assistant message / typing avatar 使用流萤套组资产或显式 persona avatar，不再使用默认 `pet-xiaoz-avatar.webp`。
-- [ ] 聊天窗口已打开时切换 active suite，聊天身份层能随当前套组刷新。
-- [ ] active suite 有显式 persona 时，显式 persona 优先于资产派生 fallback。
-- [ ] user / imported suite 缺少 persona 时，不被默认 `猫娘小Z` 静默覆盖。
-- [ ] 默认 template-seeded suite 仍能显示默认 `猫娘小Z` persona。
-- [ ] AI responder 读取当前 active suite persona / identity，不出现 UI 已切换但 prompt 仍使用旧桌宠身份的情况。
+- [x] 激活 `Q版流萤` 后打开聊天，顶部名称显示 `Q版流萤` 或该套组显式 persona 名称。
+- [x] 激活 `Q版流萤` 后打开聊天，header / assistant message / typing avatar 不再使用默认 `pet-xiaoz-avatar.webp`；缺显式头像时暂时显示名称首字 fallback。
+- [x] 聊天窗口已打开时切换 active suite，聊天身份层可通过 `setCompanionIdentity()` 刷新；默认 bootstrap 已接入跨窗口 storage event。
+- [x] active suite 有显式 persona 时，显式 persona 优先。
+- [x] user / imported suite 缺少 persona 时，不被默认 `猫娘小Z` 静默覆盖。
+- [x] 默认 template-seeded suite 仍能显示默认 `猫娘小Z` persona。
+- [x] AI responder 读取当前 active suite persona / identity，不出现 UI 已切换但 prompt 仍使用旧桌宠身份的情况。
 
 ## 建议测试
 

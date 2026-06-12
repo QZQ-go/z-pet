@@ -1,5 +1,4 @@
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
-import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import {
 	createDefaultAiSettingsSnapshot,
@@ -10,6 +9,7 @@ import {
 import { createTauriAppScopedAiSettingsStore } from "../ai/ai-settings-persistence";
 import {
 	mountPetChatApp,
+	type PetChatAppController,
 	type PetChatResponder,
 	type PetChatResponderFactory,
 	type PetChatRouteCapability,
@@ -26,7 +26,8 @@ import {
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
-import { loadPetPreferences } from "../state/pet-preferences";
+import { loadPetPreferences, PREFERENCES_KEY } from "../state/pet-preferences";
+import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companion-identity";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 
 export type PetChatBootstrapMode = "ai" | "mock";
@@ -203,34 +204,55 @@ function resolveDefaultPetPreferencesStorage(
 }
 
 function resolveDefaultCompanionIdentity(options: MountDefaultPetChatAppOptions) {
-	const fallbackPersona = createDefaultPetAiPersona();
 	const storage = resolveDefaultPetPreferencesStorage(options.petPreferencesStorage);
 
 	if (!storage) {
-		return {
-			name: fallbackPersona.identity.name,
-			avatarSrc: fallbackPersona.identity.avatarSrc,
-		};
+		return undefined;
 	}
 
 	try {
 		const preferences = loadPetPreferences(storage);
-		const activeSuite =
-			preferences.suiteLibrary.suites.find(
-				(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
-			) ?? preferences.suiteLibrary.suites[0];
-		const aiPersona = preferences.aiPersona ?? activeSuite?.aiPersona ?? fallbackPersona;
+		const companionIdentity = resolveActiveSuiteCompanionIdentity(preferences);
 
 		return {
-			name: aiPersona.identity.name || activeSuite?.name || fallbackPersona.identity.name,
-			avatarSrc: aiPersona.identity.avatarSrc || fallbackPersona.identity.avatarSrc,
+			name: companionIdentity.name,
+			avatarSrc: companionIdentity.avatarSrc,
 		};
 	} catch {
-		return {
-			name: fallbackPersona.identity.name,
-			avatarSrc: fallbackPersona.identity.avatarSrc,
-		};
+		return undefined;
 	}
+}
+
+function subscribeDefaultCompanionIdentity(
+	options: MountDefaultPetChatAppOptions,
+	controller: PetChatAppController,
+): (() => void) | undefined {
+	const storage = resolveDefaultPetPreferencesStorage(options.petPreferencesStorage);
+
+	if (
+		!storage
+		|| typeof window === "undefined"
+		|| options.petPreferencesStorage
+	) {
+		return undefined;
+	}
+
+	const handleStorage = (event: StorageEvent) => {
+		if (event.key !== PREFERENCES_KEY) {
+			return;
+		}
+
+		const companionIdentity = resolveDefaultCompanionIdentity(options);
+		if (companionIdentity) {
+			controller.setCompanionIdentity(companionIdentity);
+		}
+	};
+
+	window.addEventListener("storage", handleStorage);
+
+	return () => {
+		window.removeEventListener("storage", handleStorage);
+	};
 }
 
 function resolveDefaultCompanionStageSnapshot(options: MountDefaultPetChatAppOptions): PetChatCompanionStageSnapshot | undefined {
@@ -311,7 +333,7 @@ export async function mountDefaultPetChatApp(
 				}
 			: undefined;
 
-		mountPetChatApp(root, {
+		const controller = mountPetChatApp(root, {
 			respond: dynamicCreateResponder ? undefined : respond,
 			createResponder: dynamicCreateResponder,
 			aiSettingsStore,
@@ -326,10 +348,11 @@ export async function mountDefaultPetChatApp(
 			attachmentStorage,
 			companionStageSnapshot,
 		});
+		subscribeDefaultCompanionIdentity(options, controller);
 
 		return { mode: "ai" };
 	} catch {
-		mountPetChatApp(root, {
+		const controller = mountPetChatApp(root, {
 			routeCapability: "text-only",
 			companionIdentity,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
@@ -340,6 +363,7 @@ export async function mountDefaultPetChatApp(
 			attachmentStorage,
 			companionStageSnapshot,
 		});
+		subscribeDefaultCompanionIdentity(options, controller);
 
 		return { mode: "mock" };
 	}

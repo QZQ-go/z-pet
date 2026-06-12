@@ -21,6 +21,7 @@ import {
 } from '../ai/pet-ai-persona';
 import type { PetChatResponder } from './pet-chat-app';
 import { loadPetPreferences } from '../state/pet-preferences';
+import { resolveActiveSuiteCompanionIdentity } from '../state/pet-suite-companion-identity';
 
 export type PetChatIdFactory = () => string;
 
@@ -112,6 +113,9 @@ export async function createDefaultPetChatAiResponder(
   const petPreferences = input.aiPersona
     ? undefined
     : loadPetPreferences(resolvePetPreferencesStorage(input.petPreferencesStorage));
+  const companionIdentity = petPreferences
+    ? resolveActiveSuiteCompanionIdentity(petPreferences)
+    : undefined;
 
   return createPetChatAiResponder({
     service,
@@ -122,8 +126,8 @@ export async function createDefaultPetChatAiResponder(
     credentialRef: aiSettings.credentialRef,
     credentialPolicy: getAiCredentialPolicyForSettings(aiSettings),
     baseURL: input.baseURL ?? aiSettings.baseURL,
-    suiteId: input.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
-    aiPersona: input.aiPersona ?? petPreferences?.aiPersona,
+    suiteId: input.suiteId ?? companionIdentity?.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
+    aiPersona: input.aiPersona ?? companionIdentity?.aiPersona,
     createId: input.createId,
   });
 }

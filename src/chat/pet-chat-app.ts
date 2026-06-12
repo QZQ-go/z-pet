@@ -152,6 +152,10 @@ export interface MountPetChatAppOptions {
 	visibilityReasonController?: PetVisibilityReasonController;
 }
 
+export interface PetChatAppController {
+  setCompanionIdentity(companionIdentity: PetChatCompanionIdentity): void;
+}
+
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
 const CHAT_SIDEBAR_RESIZE_MIN_WIDTH = 216;
@@ -161,8 +165,15 @@ const CHAT_SIDEBAR_RESIZE_KEYBOARD_STEP = 16;
 
 function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): ResolvedPetChatCompanionIdentity {
   const defaultPersona = createDefaultPetAiPersona();
-  const name = input?.name?.trim() || defaultPersona.identity.name || '当前桌宠';
-  const avatarSrc = input?.avatarSrc?.trim() || defaultPersona.identity.avatarSrc || '';
+  if (!input) {
+    return {
+      name: defaultPersona.identity.name || '当前桌宠',
+      avatarSrc: defaultPersona.identity.avatarSrc || '',
+    };
+  }
+
+  const name = input.name?.trim() || defaultPersona.identity.name || '当前桌宠';
+  const avatarSrc = input.avatarSrc?.trim() ?? '';
 
   return { name, avatarSrc };
 }
@@ -366,7 +377,7 @@ function renderDeleteDialog(session: PetChatSession | undefined, activeSessionId
 	`.trim();
 }
 
-export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptions = {}): void {
+export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptions = {}): PetChatAppController {
 	let nextMessageId = 1;
 	let nextSessionId = 1;
 	let nextAttachmentId = 1;
@@ -394,7 +405,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const traceStore = options.traceStore ?? defaultAiChatTraceStore;
 	const visibilityReasonController =
 		options.visibilityReasonController ?? tauriPetVisibilityReasonController;
-  const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
+  let companionIdentity = resolveCompanionIdentity(options.companionIdentity);
   let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({
     hasResponder: Boolean(respond || createResponder),
     routeCapability: getActiveRouteCapability(),
@@ -2036,4 +2047,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	companionStageLifecycle.ensureStageRequestListener(options.companionStageSnapshot);
   render();
   void hydrateFromConversationStore();
+
+  return {
+    setCompanionIdentity(nextCompanionIdentity) {
+      companionIdentity = resolveCompanionIdentity(nextCompanionIdentity);
+      render();
+    },
+  };
 }

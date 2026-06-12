@@ -171,6 +171,19 @@ export function applyFireflySuiteImport(
 	const fireflySuite: PetSuite = {
 		id: FIREFLY_SUITE_ID,
 		name: FIREFLY_SUITE_NAME,
+		aiPersona: {
+			schemaVersion: 1,
+			identity: {
+				name: FIREFLY_SUITE_NAME,
+				shortDescription: "一只来自当前流萤套组的桌面陪伴小宠物。",
+			},
+			soul: {
+				coreTraits: [],
+			},
+			speechStyle: {
+				tone: "",
+			},
+		},
 		schedulerConfig: sourceSuite.schedulerConfig ? { ...sourceSuite.schedulerConfig } : undefined,
 		appearanceSources: Object.entries(SLOT_FILE_NAMES).reduce<
 			PetSuite["appearanceSources"]

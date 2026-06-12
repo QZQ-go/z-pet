@@ -220,6 +220,36 @@ describe('pet chat bootstrap', () => {
     expect(root.querySelector('.pet-chat-header__avatar img')?.getAttribute('src')).toBe(avatarSrc);
   });
 
+  it('falls back to active suite name with a blank avatar when a user suite has no explicit persona', async () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    storage.setItem(PREFERENCES_KEY, JSON.stringify({
+      suiteLibrary: {
+        activeSuiteId: 'firefly-suite',
+        suites: [
+          {
+            id: 'firefly-suite',
+            name: 'Q版流萤',
+            provenance: { type: 'user' },
+            appearanceSources: {
+              idle: '/uploads/firefly-idle.webp',
+            },
+          },
+        ],
+      },
+    }));
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
+
+    await expect(mountDefaultPetChatApp(root, {
+      createResponder,
+      petPreferencesStorage: storage,
+    })).resolves.toEqual({ mode: 'ai' });
+
+    expect(root.querySelector('[data-chat-companion-name]')?.textContent).toContain('Q版流萤');
+    expect(root.querySelector('.pet-chat-header__avatar img')).toBeNull();
+    expect(root.textContent).not.toContain('猫娘小Z');
+  });
+
   it('threads pet action suggestions from the mounted chat app to the host callback', async () => {
     const root = document.createElement('div');
     const onPetActionSuggested = vi.fn();

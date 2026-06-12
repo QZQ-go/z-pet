@@ -354,6 +354,68 @@ describe('pet chat AI responder', () => {
     expect(runnerRequests[0]?.messages[1]).toEqual({ role: 'user', content: 'hello' });
   });
 
+  it('uses active user suite name as responder persona when the suite has no explicit persona', async () => {
+    const storage = createStorageStub();
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      galleryItems: [],
+      gallerySystemItemNames: {},
+      dividerPercent: 50,
+      suiteLibrary: {
+        activeSuiteId: 'firefly-suite',
+        suites: [
+          {
+            id: 'firefly-suite',
+            name: 'Q版流萤',
+            provenance: { type: 'user' },
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+          },
+        ],
+      },
+      localAppState: {
+        petScale: 1,
+        galleryItems: [],
+        gallerySystemItemNames: {},
+        dividerPercent: 50,
+      },
+    });
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const responder = await createDefaultPetChatAiResponder({
+      petPreferencesStorage: storage,
+      aiSettingsStore: createMemoryAiSettingsStore({
+        providerId: 'openai-compatible',
+        modelId: 'local-model',
+        baseURL: 'http://localhost:11434/v1',
+      }),
+      credentialStore: createMemoryAiCredentialStore({
+        'openai-compatible': 'stored-compatible-key',
+      }),
+      runTextStream(request) {
+        runnerRequests.push(request);
+        return textDeltas('hello');
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: 'hello' }] }));
+
+    expect(runnerRequests[0]?.messages[0]?.content).toContain('Name: Q版流萤');
+    expect(runnerRequests[0]?.messages[0]?.content).not.toContain('猫娘小Z');
+  });
+
   it('uses the default AI settings snapshot outside the browser when no AI settings store is provided', async () => {
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({

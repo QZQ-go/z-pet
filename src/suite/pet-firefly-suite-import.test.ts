@@ -243,6 +243,12 @@ describe("pet-firefly-suite-import", () => {
 		expect(fireflySuite?.appearanceSources["expression-angry"]).toBe(
 			"/uploads/firefly-expression-angry.webp",
 		);
+		expect(fireflySuite?.aiPersona).toMatchObject({
+			identity: {
+				name: "Q版流萤",
+			},
+		});
+		expect(fireflySuite?.aiPersona?.identity.avatarSrc).toBeUndefined();
 		expect(fireflySuite?.galleryItems).toHaveLength(33);
 		expect(sanitizedPreferences.galleryItems).toEqual([]);
 	});
