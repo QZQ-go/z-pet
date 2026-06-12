@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-12
-> 状态：active
+> 状态：done
 > 相关长期文档：`docs/design/chat-window-ui-design.md`、`docs/design/desktop-pet-ui-design.md`、`docs/design/ui-governance.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`
 > 相关代码：`src/chat/pet-chat-companion-stage.ts`、`src/runtime/pet-stage.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/styles/app-shell.css`、`src/styles/pet-stage.css`
 
@@ -247,7 +247,7 @@ interface PetStageLayoutHealthSnapshot {
 
 ### Wave 0：诊断基线与失败路径记录
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -264,9 +264,16 @@ interface PetStageLayoutHealthSnapshot {
 - 记录 visual bounds 来源、geometry status 和白名单 CSS 变量；不得记录素材 URL、data URL、本机路径、聊天正文或 provider 数据。
 - 不提交截图 baseline。
 
+记录：
+
+- 诊断基线通过 Wave 3 的 debug-only browser QA 采集，入口为 `?view=chat&chatLayout=rail-stage&debugStage=1`。
+- 已记录 window / viewport size、stage host / runtime / subject frame / image / visual rect、`--pet-scale`、`--pet-subject-frame-*`、`--pet-stage-offset-*`、fit status、constrained by、geometry status 和 overflow 状态。
+- 当前 visual bounds 来源为 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` fallback；geometry status 在聊天 rail-stage 诊断中标记为 `fallback`，后续如接入 asset geometry ready snapshot 应继续沿用同一 viewport contract。
+- 未提交截图 baseline，未记录素材 URL、data URL、本机路径、聊天正文或 provider 数据。
+
 ### Wave 1：抽出纯 Stage Viewport 算法
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -276,7 +283,7 @@ interface PetStageLayoutHealthSnapshot {
 
 验收：
 
-- `npx vitest run src/runtime/pet-stage-viewport.test.ts`
+- `npx vitest run src/runtime/pet-stage-viewport.test.ts`（2026-06-12 通过）
 - 测试包含“先大 viewport 后小 viewport，输出 scale 必须变小”的确定性用例。
 - 测试包含“minScale 也放不下时不静默裁切，而是输出 `fits: false` 和 `unfitReason`”的确定性用例。
 - 测试使用传入的 visual bounds 计算 visual rect，不依赖聊天组件当前的硬编码视觉比例。
@@ -284,7 +291,7 @@ interface PetStageLayoutHealthSnapshot {
 
 ### Wave 2：Diagnostics 底座
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -295,14 +302,14 @@ interface PetStageLayoutHealthSnapshot {
 
 验收：
 
-- `npx vitest run src/runtime/pet-stage-diagnostics.test.ts`
+- `npx vitest run src/runtime/pet-stage-diagnostics.test.ts`（2026-06-12 通过）
 - health snapshot 能判定 subject / image / visual 是否溢出 runtime。
 - trace entry 不包含 API key、本机敏感路径、asset URL / data URL、provider payload 或聊天正文。
 - diagnostics collector 只输出白名单 CSS 变量；测试覆盖非白名单变量不会被复制。
 
 ### Wave 3：聊天 rail-stage 接入 Viewport Contract
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -319,19 +326,27 @@ interface PetStageLayoutHealthSnapshot {
   - 拖宽后窗口缩小，scale 变小且 visual rect 不溢出；
   - stage hidden / history visible 时不把 scale 写成 0；
   - 重新显示 stage 后按当前容器重新 fit；
-  - viewport output 投影到 DOM 后，subject frame rect、visible face/image rect、visual rect 和 health snapshot 使用同一份 layout 事实；
-  - 当前可见素材的 hit-test / visual frame 几何继续和 subject frame 对齐，不回退成整张旧尺寸矩形。
+  - viewport output 投影到 DOM 后，subject frame rect、visible face/image rect、visual rect 和 diagnostics trace 使用同一份 layout 事实；
+  - 当前可见素材的 hit-test / visual frame 几何继续和 subject frame 对齐，不回退成整张旧尺寸矩形。当前通过既有 runtime / visual geometry 测试与浏览器 QA 共同覆盖，未在本路线新增完整端到端命中测试。
 - 浏览器 QA：
   - `1040x640`
   - `900x560`
   - `760x500`
   - 以及复现路径 `wide -> rail drag wider -> shrink`
 - 记录 URL、viewport、DPR、DOM / overflow 度量和人工观察，不提交截图。
-- `npm run build`
+- `npm run build`（2026-06-12 通过）
+
+浏览器 QA 记录（2026-06-12）：
+
+- URL：`http://127.0.0.1:1420/?view=chat&chatLayout=rail-stage&debugStage=1`；DPR：1。
+- `1040x640`：stage ready，fit status `fit`，constrained by `height`，`--pet-scale=0.933`；`documentX=false`，`runtimeInHost=false`，`visualInRuntime=false`；subject frame 因透明边界安全区可超出 runtime，但 visual rect 未溢出。
+- `900x560`：stage ready，fit status `fit`，constrained by `height`，`--pet-scale=0.760`；`documentX=false`，`runtimeInHost=false`，`visualInRuntime=false`。
+- `760x500`：stage ready，fit status `fit`，constrained by `height`，`--pet-scale=0.630`；`documentX=false`，`runtimeInHost=false`，`subjectInRuntime=false`，`visualInRuntime=false`。
+- 复现路径：`1280x760` 宽窗口下拖动 sidebar resizer 后，stage host 宽度约 `420px`，`--pet-scale=1.192`，`visualInRuntime=false`；随后缩小到 `760x500`，`--pet-scale=0.630`，`documentX=false`，`runtimeInHost=false`，`subjectInRuntime=false`，`visualInRuntime=false`。人工观察：桌宠主体、floor 与聊天 composer 未互相遮挡，没有只露头或上半身的裁切现象。
 
 ### Wave 4：共享接入与长期文档回填
 
-状态：待开始。
+状态：已完成。
 
 目标：
 
@@ -344,7 +359,13 @@ interface PetStageLayoutHealthSnapshot {
 - `docs/design/chat-window-ui-design.md` 明确聊天 stage 只消费稳定 viewport contract。
 - 如抽象进入长期架构，新增或更新 `docs/architecture/runtime/**` / `docs/architecture/assets/**` 对应文档。
 - `docs/development/README.md` Active / Done 状态同步。
-- `npm run build`
+- `npm run build`（2026-06-12 通过）
+
+记录：
+
+- 当前完成接入范围限定为聊天 `rail-stage` embedded stage；动作编辑 preview、图库 preview 仍保留现状，后续若出现相同 viewport 稳定性问题，应复用 `src/runtime/pet-stage-viewport.ts` 和 `src/runtime/pet-stage-diagnostics.ts`，不在本波次扩大 UI 行为面。
+- 已回填 `docs/design/chat-window-ui-design.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`。
+- 本 roadmap 已移入 `docs/development/done/`，并同步 `docs/development/README.md`。
 
 ## 风险与注意事项
 

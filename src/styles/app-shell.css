@@ -310,9 +310,9 @@
 }
 
 .pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-stage--embedded {
-  min-height: 260px;
-  align-items: center;
-  justify-content: center;
+  min-height: 0;
+  align-items: start;
+  justify-content: start;
 }
 
 .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__runtime {
@@ -370,8 +370,9 @@
 }
 
 .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage {
-  justify-self: center;
-  translate: var(--pet-chat-rail-stage-nudge-x) var(--pet-chat-rail-stage-nudge-y);
+  justify-self: start;
+  align-self: start;
+  translate: var(--pet-stage-offset-x, var(--pet-chat-rail-stage-nudge-x)) var(--pet-stage-offset-y, var(--pet-chat-rail-stage-nudge-y));
 }
 
 .pet-chat-companion-stage .pet-card {

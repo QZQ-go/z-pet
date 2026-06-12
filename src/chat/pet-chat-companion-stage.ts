@@ -21,6 +21,22 @@ import {
 	PET_STAGE_BASE_HEIGHT_PX,
 	PET_STAGE_BASE_WIDTH_PX,
 } from "../pet-app/layout";
+import { DEFAULT_PET_VISUAL_GEOMETRY } from "../asset-store/pet-geometry";
+import {
+	collectPetStageCssVariables,
+	createPetStageDiagnosticsCopy,
+	createPetStageDiagnosticsStore,
+	createPetStageFitTraceEntry,
+	isPetStageDebugEnabled,
+	type PetStageDiagnosticsStore,
+	type PetStageFitTraceReason,
+} from "../runtime/pet-stage-diagnostics";
+import {
+	resolvePetStageViewportLayout,
+	type PetStageViewportLayout,
+	type PetStageViewportRect,
+	type PetStageViewportVisualBounds,
+} from "../runtime/pet-stage-viewport";
 
 export interface PetChatCompanionStageSnapshot {
 	handoffId?: string;
@@ -34,59 +50,70 @@ export interface PetChatCompanionStageController {
 	emitReady(handoffId: string): Promise<void>;
 	getAvailableActionTokens(): readonly string[];
 	getTriggerBindings(): PetRuntimeTriggerBindings;
+	copyStageDiagnostics(): string;
 	destroy(): void;
 }
 
 export interface MountPetChatCompanionStageOptions {
 	snapshot?: PetChatCompanionStageSnapshot;
 	emit?: PetChatHandoffEmit;
+	stageDiagnosticsStore?: PetStageDiagnosticsStore;
+	isStageDebugEnabled?: () => boolean;
 }
 
 export interface PetChatCompanionStageFitInput {
 	containerWidth: number;
 	containerHeight: number;
+	visualBounds?: PetStageViewportVisualBounds;
 }
 
 export interface PetChatCompanionStageFit {
 	scale: number;
 	subjectFrameWidth: number;
 	subjectFrameHeight: number;
+	layout: PetStageViewportLayout;
 }
 
 const CHAT_COMPANION_STAGE_FIT = {
-	widthFillRatio: 0.9,
-	heightFillRatio: 0.86,
-	railStageScaleRatio: 0.8,
+	reservedInsetRatioX: 0.1,
+	reservedInsetRatioY: 0.14,
 	minScale: 0.62,
-	maxBaseScale: 1.8,
 	maxScale: 1.6,
-	visualWidthRatio: 0.786789 - 0.206671,
-	visualHeightRatio: 0.955199 - 0.07334,
 };
 
 export function resolvePetChatCompanionStageFit({
 	containerWidth,
 	containerHeight,
+	visualBounds = DEFAULT_PET_VISUAL_GEOMETRY.bounds,
 }: PetChatCompanionStageFitInput): PetChatCompanionStageFit | undefined {
 	if (containerWidth <= 0 || containerHeight <= 0) {
 		return undefined;
 	}
 
-	const widthScale = (containerWidth * CHAT_COMPANION_STAGE_FIT.widthFillRatio)
-		/ (PET_STAGE_BASE_WIDTH_PX * CHAT_COMPANION_STAGE_FIT.visualWidthRatio);
-	const heightScale = (containerHeight * CHAT_COMPANION_STAGE_FIT.heightFillRatio)
-		/ (PET_STAGE_BASE_HEIGHT_PX * CHAT_COMPANION_STAGE_FIT.visualHeightRatio);
-	const baseScale = Math.min(CHAT_COMPANION_STAGE_FIT.maxBaseScale, Math.min(widthScale, heightScale));
-	const fittedScale = baseScale * CHAT_COMPANION_STAGE_FIT.railStageScaleRatio;
-	const scale = Math.min(
-		CHAT_COMPANION_STAGE_FIT.maxScale,
-		Math.max(CHAT_COMPANION_STAGE_FIT.minScale, fittedScale),
-	);
+	const layout = resolvePetStageViewportLayout({
+		viewportWidth: containerWidth,
+		viewportHeight: containerHeight,
+		subjectBaseWidth: PET_STAGE_BASE_WIDTH_PX,
+		subjectBaseHeight: PET_STAGE_BASE_HEIGHT_PX,
+		visualBounds,
+		visualGeometryStatus: "fallback",
+		minScale: CHAT_COMPANION_STAGE_FIT.minScale,
+		maxScale: CHAT_COMPANION_STAGE_FIT.maxScale,
+		fitMode: "contain",
+		anchor: "bottom-center",
+		reservedInsets: {
+			left: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
+			right: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
+			top: containerHeight * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioY / 2),
+			bottom: containerHeight * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioY / 2),
+		},
+	});
 
 	return {
-		scale,
-		subjectFrameWidth: Math.round(PET_STAGE_BASE_WIDTH_PX * scale),
-		subjectFrameHeight: Math.round(PET_STAGE_BASE_HEIGHT_PX * scale),
+		scale: layout.scale,
+		subjectFrameWidth: Math.round(layout.subjectFrameWidth),
+		subjectFrameHeight: Math.round(layout.subjectFrameHeight),
+		layout,
 	};
 }
 
@@ -123,10 +150,58 @@ function createNoopWindowController() {
 	};
 }
 
-function createCompanionStageFitController(host: HTMLElement, stage: HTMLElement) {
-	const stageShell = host.closest<HTMLElement>("[data-chat-companion-stage]");
+const defaultStageDiagnosticsStore = createPetStageDiagnosticsStore();
 
-	function applyFit(): void {
+function rectFromDomRect(rect: DOMRect): PetStageViewportRect {
+	return {
+		x: rect.x,
+		y: rect.y,
+		width: rect.width,
+		height: rect.height,
+	};
+}
+
+function readStageCssVariables(stage: HTMLElement, stageShell: HTMLElement | null): Record<string, string> {
+	const values: Record<string, string> = {};
+	const stageStyle = window.getComputedStyle(stage);
+	const shellStyle = stageShell ? window.getComputedStyle(stageShell) : undefined;
+
+	for (const name of [
+		"--pet-scale",
+		"--pet-subject-frame-width",
+		"--pet-subject-frame-height",
+	] as const) {
+		values[name] = stageStyle.getPropertyValue(name);
+	}
+
+	for (const name of [
+		"--pet-chat-companion-fit-width",
+		"--pet-chat-companion-fit-height",
+		"--pet-chat-companion-fit-scale",
+	] as const) {
+		values[name] = shellStyle?.getPropertyValue(name) ?? "";
+	}
+
+	return values;
+}
+
+function createCompanionStageFitController(
+	host: HTMLElement,
+	stage: HTMLElement,
+	{
+		traceStore = defaultStageDiagnosticsStore,
+		isStageDebugEnabled: resolveStageDebugEnabled = () => isPetStageDebugEnabled({ storage: window.localStorage }),
+	}: {
+		traceStore?: PetStageDiagnosticsStore;
+		isStageDebugEnabled?: () => boolean;
+	} = {},
+) {
+	const stageShell = host.closest<HTMLElement>("[data-chat-companion-stage]");
+	let previousScale: number | undefined;
+	let lastFitReason: PetStageFitTraceReason = "mount";
+
+	function applyFit(reason: PetStageFitTraceReason = lastFitReason): void {
+		lastFitReason = reason;
 		const rect = host.getBoundingClientRect();
 		const fit = resolvePetChatCompanionStageFit({
 			containerWidth: rect.width,
@@ -140,27 +215,66 @@ function createCompanionStageFitController(host: HTMLElement, stage: HTMLElement
 		stage.style.setProperty("--pet-scale", fit.scale.toFixed(3));
 		stage.style.setProperty("--pet-subject-frame-width", `${fit.subjectFrameWidth}px`);
 		stage.style.setProperty("--pet-subject-frame-height", `${fit.subjectFrameHeight}px`);
+		stage.style.setProperty("--pet-stage-offset-x", `${fit.layout.offsetX.toFixed(3)}px`);
+		stage.style.setProperty("--pet-stage-offset-y", `${fit.layout.offsetY.toFixed(3)}px`);
 		stageShell?.style.setProperty("--pet-chat-companion-fit-width", `${fit.subjectFrameWidth}px`);
 		stageShell?.style.setProperty("--pet-chat-companion-fit-height", `${fit.subjectFrameHeight}px`);
 		stageShell?.style.setProperty("--pet-chat-companion-fit-scale", fit.scale.toFixed(3));
+		stageShell?.setAttribute("data-pet-stage-fit-status", fit.layout.fits ? "fit" : "unfit");
+		stageShell?.setAttribute("data-pet-stage-fit-constrained-by", fit.layout.isConstrainedBy);
+		stageShell?.setAttribute("data-pet-stage-visual-geometry-status", fit.layout.visualGeometryStatus ?? "fallback");
+
+		if (resolveStageDebugEnabled()) {
+			const subjectFrame = stage.querySelector<HTMLElement>("[data-pet-subject-frame]");
+			const image = stage.querySelector<HTMLImageElement>(".pet-card__face--front .pet-image:not([hidden]), .pet-card__face--back .pet-image:not([hidden]), .pet-image");
+			const entry = createPetStageFitTraceEntry({
+				surface: "chat-rail-stage",
+				reason,
+				viewportRect: rectFromDomRect(rect),
+				layout: fit.layout,
+				previousScale,
+				runtimeRect: rectFromDomRect(stage.getBoundingClientRect()),
+				subjectFrameRect: subjectFrame ? rectFromDomRect(subjectFrame.getBoundingClientRect()) : undefined,
+				imageRect: image ? rectFromDomRect(image.getBoundingClientRect()) : undefined,
+			});
+			traceStore.append(entry);
+			stageShell?.setAttribute("data-pet-stage-last-fit-reason", reason);
+			stageShell?.setAttribute("data-pet-stage-last-fit-scale", fit.scale.toFixed(3));
+			stageShell?.setAttribute(
+				"data-pet-stage-css-variable-count",
+				Object.keys(collectPetStageCssVariables(readStageCssVariables(stage, stageShell))).length.toString(),
+			);
+		}
+
+		previousScale = fit.scale;
 	}
 
-	applyFit();
+	applyFit("mount");
+
+	function handleWindowResize() {
+		applyFit("window-resize");
+	}
 
 	if (typeof ResizeObserver === "undefined") {
+		window.addEventListener("resize", handleWindowResize);
 		return {
-			destroy() {},
+			destroy() {
+				window.removeEventListener("resize", handleWindowResize);
+			},
 		};
 	}
 
 	const observer = new ResizeObserver(() => {
-		applyFit();
+		applyFit("resize-observer");
 	});
 	observer.observe(host);
+
+	window.addEventListener("resize", handleWindowResize);
 
 	return {
 		destroy() {
 			observer.disconnect();
+			window.removeEventListener("resize", handleWindowResize);
 		},
 	};
 }
@@ -187,6 +301,8 @@ export async function mountPetChatCompanionStage(
 	{
 		snapshot,
 		emit,
+		stageDiagnosticsStore = defaultStageDiagnosticsStore,
+		isStageDebugEnabled: isStageDebugEnabledOption,
 	}: MountPetChatCompanionStageOptions = {},
 ): Promise<PetChatCompanionStageController | null> {
 	if (!snapshot) {
@@ -239,7 +355,10 @@ export async function mountPetChatCompanionStage(
 			throw new Error("embedded-stage-dom-missing");
 		}
 
-		const fitController = createCompanionStageFitController(host, stage);
+		const fitController = createCompanionStageFitController(host, stage, {
+			traceStore: stageDiagnosticsStore,
+			isStageDebugEnabled: isStageDebugEnabledOption,
+		});
 
 		const runtime = createPetRuntime({
 			stage,
@@ -283,6 +402,12 @@ export async function mountPetChatCompanionStage(
 			},
 			getTriggerBindings() {
 				return runtimeProjection.triggerBindings;
+			},
+			copyStageDiagnostics() {
+				return createPetStageDiagnosticsCopy({
+					store: stageDiagnosticsStore,
+					surface: "chat-rail-stage",
+				});
 			},
 			destroy() {
 				fitController.destroy();
