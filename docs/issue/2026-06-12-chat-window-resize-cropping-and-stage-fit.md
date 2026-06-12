@@ -23,6 +23,68 @@
 1. rail-stage 内嵌桌宠舞台在矮宽窗口下不得裁切可见主体、floor 或阴影。
 2. 聊天工作区必须保留可用消息区和 composer；当高度不足时，应明确选择压缩、滚动、折叠或约束窗口最小尺寸，而不是静默裁掉关键功能区。
 
+## 调查记录（2026-06-12）
+
+### Cherry Studio 对照
+
+本轮通过 `127.0.0.1:7890` 代理重新克隆 Cherry Studio 当前源码到本机临时目录 `/tmp/cherry-studio-investigation`，调查 HEAD 为 `628d5aa`（2026-06-12，`Daily Auto I18N Sync: Jun 12, 2026 (#16001)`）。此前已有 `docs/navigation/2026-06-10-cherry-studio-chat-window-sizing-reference.md` 可复用，本轮重点复核窗口最小尺寸和矮窗口下的布局策略。
+
+关键事实：
+
+- Cherry Studio 主窗口常量仍为 `MIN_WINDOW_WIDTH = 960`、`SECOND_MIN_WINDOW_WIDTH = 520`、`MIN_WINDOW_HEIGHT = 600`，位置在 `src/shared/config/constant.ts`。
+- main window registry 把主窗口 `width / height / minWidth / minHeight` 都设置为 `960 x 600`，位置在 `src/main/core/window/windowRegistry.ts`。
+- `MainWindowService` 使用 `electron-window-state` 记住用户窗口尺寸，但 reset minimum size 时会恢复 `960 x 600`；renderer 也可以通过 IPC 动态调整最小尺寸。
+- renderer 根布局使用 `body { min-height: 100vh; overflow: hidden; }`，home/chat 主容器使用 `flex: 1`、`min-height: 0`、`overflow: hidden`。
+- 输入区 `InputbarCore` 使用 `rows={2}`、`autoSize={ minRows: 2, maxRows: 20 }`，textarea `line-height: 1.4`，bottom bar 固定 `40px` 且 `flex-shrink: 0`。
+
+对 `z-pet` 的直接启发不是照抄 Cherry 的像素，而是：成熟桌面聊天主窗口通常不会允许主聊天 surface 低于 `600px` 高；输入区和工具条保留固定可达性，消息列表在剩余空间里滚动。
+
+### z-pet 当前实现事实
+
+当前 `src/shell/pet-chat-window.ts` 已把聊天窗口默认 / 上限校准为：
+
+- 默认：`1040 x 640`；
+- 最小：`760 x 500`；
+- 最大：`1080 x 780`；
+- 目标比例：`1.625`；
+- 小屏宽度按可用屏幕 `0.92` clamp。
+
+当前 `src/styles/app-shell.css` 的聊天主工作区使用 `grid-template-rows: auto minmax(0, 1fr) auto`，消息区 `.pet-chat-messages` 是 `overflow: auto`，composer 是固定底部 grid row。也就是说，在浏览器有效 viewport 足够时，主聊天区本身具备“header / messages / composer”三段式保护。
+
+左侧 rail-stage 的高度竞争来自：
+
+- `.pet-chat-sidebar__actions` 顶部新建 / 搜索按钮区；
+- `.pet-chat-rail-mode-header`；
+- `.pet-chat-companion-stage`；
+- `.pet-stage--embedded` 和 viewport 输出的 subject frame；
+- `CHAT_COMPANION_STAGE_FIT.minScale = 0.62`；
+- `DEFAULT_PET_VISUAL_GEOMETRY.bounds` fallback；
+- CSS post-fit `translate: var(--pet-stage-offset-x, var(--pet-chat-rail-stage-nudge-x)) var(--pet-stage-offset-y, var(--pet-chat-rail-stage-nudge-y))`。
+
+### 浏览器 DOM QA
+
+入口：`http://127.0.0.1:1420/?view=chat&chatLayout=rail-stage&debugStage=1`；DPR：1；日期：2026-06-12。本轮只记录 DOM / overflow 指标，不提交截图。
+
+| Viewport | composer | messages 高度 | stage fit | stage scale | image / subject 底部溢出 |
+| --- | --- | ---: | --- | ---: | ---: |
+| `1040 x 640` | 可见，`y=509-620` | `418.5px` | `fit / height` | `0.933` | `0px / 0px` |
+| `760 x 500` | 可见，`y=369-480` | `278.5px` | `fit / height` | `0.630` | `0px / 0px` |
+| `1017 x 679` | 可见，`y=548-659` | `457.5px` | `fit / height` | `1.017` | `0px / 0px` |
+| `2034 x 1358` | 可见，`y=1227-1338` | `1136.5px` | `fit / width` | `1.202` | `0px / 0px` |
+| `1020 x 520` | 可见，`y=389-500` | `298.5px` | `fit / height` | `0.674` | `0px / 0px` |
+| `1040 x 440` | 可见，`y=309-420` | `218.5px` | `unfit` | `0.620` | `58.9px / 57.2px` |
+
+这轮浏览器 QA 没有在当前 Tauri 最小合同附近的 `760 x 500` 或 `1020 x 520` 复现 composer 裁切；消息区也按预期在 header 和 composer 之间滚动。真正稳定复现的是当有效 CSS viewport 高度下降到约 `440px` 时，rail-stage 进入 `unfit`，但仍投影 `0.62` minScale，导致主体 / 图片底部被 stage clip container 裁切。
+
+用户截图的像素尺寸如果是 macOS Retina 物理像素，`2034 x 1358` 可能约等于 CSS `1017 x 679`，该尺寸在浏览器里没有复现裁切；如果截图包含外层截图缩放、Tauri 内容区小于截图框、系统 titlebar / overlay / 截图裁边或窗口实际 CSS viewport 低于 `500px`，就仍可能落入上述 `unfit` 风险区。因此后续不能只用截图像素判断，应把 Tauri 内容区 `innerWidth / innerHeight` 和 DOM rect 一起记录。
+
+### 本轮结论
+
+1. 主聊天工作区当前 CSS 结构方向正确：composer 是底部 row，消息区独立滚动；在 `500px+` 有效高度下没有观察到 composer 不可达。
+2. 左侧 rail-stage 的真正危险点是“有效高度不足时 minScale 继续投影”，不是 observer 没重新计算。
+3. Cherry Studio 的 `600px` 最小高说明 `z-pet` 当前 `500px` 最小高偏激进；考虑 `z-pet` 额外承载桌宠舞台，后续应重新评估是否提高 Tauri 最小高，或在低于某个高度时自动进入 compact / collapsed stage。
+4. 用户报告仍应视为有效产品问题，因为 Tauri 内容区、macOS overlay、DPR 和截图尺寸之间可能不一致；后续验收必须记录真实 `window.innerHeight`、`visualViewport.height`、窗口外框尺寸、composer rect 和 stage final clip rect。
+
 ## 已知线索
 
 ### 1. rail-stage fit 仍有裁切风险
@@ -89,6 +151,8 @@ minScalePolicy: "prefer-contain" | "report-unfit"
 
 rail-stage 使用 `prefer-contain`，动作编辑或主桌宠预览再按各自需求选择。
 
+如果保持当前全局 `minScale` 语义，则 rail-stage 至少需要在 `data-pet-stage-fit-status="unfit"` 时隐藏 / 折叠舞台主体或切换 compact floor，而不是继续让被裁切的主体停留在用户可见区域。
+
 ### 3. 把 post-fit 位移纳入 viewport contract
 
 取消 rail-stage 下独立的 CSS nudge，或把 nudge / floor / shadow 所需空间统一作为 `reservedInsets` 输入 viewport 算法。viewport 输出之后，CSS 不应再移动主体造成新的溢出。
@@ -105,12 +169,21 @@ rail-stage 使用 `prefer-contain`，动作编辑或主桌宠预览再按各自�
 - composer rect 是否在 viewport 内；
 - message workspace 是否可滚动且未被遮挡。
 
+### 5. 重新评估 Tauri 最小高度
+
+基于本轮 Cherry Studio 对照和浏览器 QA，候选策略：
+
+- 主窗口最小高从 `500` 小幅提高到 `520` 或 `560`，再用 Tauri 真机验证是否仍能覆盖 13/14 英寸 MacBook 的可用屏幕；
+- 若保持 `500`，则把 `500px` 作为“完整 rail-stage 最小可用高度”，低于这个有效内容高度时 rail-stage 自动 compact / collapse；
+- 不建议允许有效聊天内容区落到 `440px` 仍展示完整桌宠舞台，因为当前已经确定会进入 `unfit` 并裁切主体。
+
 ## 验收标准
 
 - [ ] 在类似图 2 的矮宽窗口中，composer 可见且可输入。
 - [ ] 消息区不会被窗口底部静默裁切；高度不足时消息区自己滚动。
 - [ ] rail-stage 桌宠主体、脚部、floor / shadow 不被裁切；空间不足时进入压缩或折叠策略。
 - [ ] 浏览器 QA 覆盖默认尺寸、最小尺寸、矮宽尺寸和 `wide -> drag rail -> shrink height` 路径。
+- [ ] Tauri 真机 QA 记录 `outerSize / innerSize / visualViewport / DOM rect`，确认 macOS titlebar overlay 与浏览器 viewport 口径差异。
 - [ ] diagnostics 能区分 viewport 算法 fit、CSS post-transform 后 fit、真实裁切层 fit 和 composer 可达性。
 - [ ] 如调查 Cherry Studio，结论沉淀到本 issue 或 `docs/navigation/`，再决定是否创建 development roadmap。
 
