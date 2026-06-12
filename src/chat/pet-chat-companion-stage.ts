@@ -72,14 +72,26 @@ export interface PetChatCompanionStageFit {
 	subjectFrameWidth: number;
 	subjectFrameHeight: number;
 	layout: PetStageViewportLayout;
+	stageMode: PetChatCompanionStageMode;
 }
+
+export type PetChatCompanionStageMode = "full" | "compact" | "hidden";
 
 const CHAT_COMPANION_STAGE_FIT = {
 	reservedInsetRatioX: 0.1,
 	reservedInsetRatioY: 0.14,
 	minScale: 0.62,
 	maxScale: 1.6,
+	hiddenScaleThreshold: 0.36,
 };
+
+function resolvePetChatCompanionStageMode(layout: PetStageViewportLayout): PetChatCompanionStageMode {
+	if (!layout.fits || layout.scale < CHAT_COMPANION_STAGE_FIT.hiddenScaleThreshold) {
+		return "hidden";
+	}
+
+	return layout.isBelowMinScale ? "compact" : "full";
+}
 
 export function resolvePetChatCompanionStageFit({
 	containerWidth,
@@ -96,11 +108,12 @@ export function resolvePetChatCompanionStageFit({
 		subjectBaseWidth: PET_STAGE_BASE_WIDTH_PX,
 		subjectBaseHeight: PET_STAGE_BASE_HEIGHT_PX,
 		visualBounds,
-		visualGeometryStatus: "fallback",
-		minScale: CHAT_COMPANION_STAGE_FIT.minScale,
-		maxScale: CHAT_COMPANION_STAGE_FIT.maxScale,
-		fitMode: "contain",
-		anchor: "bottom-center",
+			visualGeometryStatus: "fallback",
+			minScale: CHAT_COMPANION_STAGE_FIT.minScale,
+			maxScale: CHAT_COMPANION_STAGE_FIT.maxScale,
+			minScalePolicy: "prefer-contain",
+			fitMode: "contain",
+			anchor: "bottom-center",
 		reservedInsets: {
 			left: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
 			right: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
@@ -111,11 +124,12 @@ export function resolvePetChatCompanionStageFit({
 
 	return {
 		scale: layout.scale,
-		subjectFrameWidth: Math.round(layout.subjectFrameWidth),
-		subjectFrameHeight: Math.round(layout.subjectFrameHeight),
-		layout,
-	};
-}
+			subjectFrameWidth: Math.round(layout.subjectFrameWidth),
+			subjectFrameHeight: Math.round(layout.subjectFrameHeight),
+			layout,
+			stageMode: resolvePetChatCompanionStageMode(layout),
+		};
+	}
 
 function createNoopControlSurface() {
 	return {
@@ -219,10 +233,12 @@ function createCompanionStageFitController(
 		stage.style.setProperty("--pet-stage-offset-y", `${fit.layout.offsetY.toFixed(3)}px`);
 		stageShell?.style.setProperty("--pet-chat-companion-fit-width", `${fit.subjectFrameWidth}px`);
 		stageShell?.style.setProperty("--pet-chat-companion-fit-height", `${fit.subjectFrameHeight}px`);
-		stageShell?.style.setProperty("--pet-chat-companion-fit-scale", fit.scale.toFixed(3));
-		stageShell?.setAttribute("data-pet-stage-fit-status", fit.layout.fits ? "fit" : "unfit");
-		stageShell?.setAttribute("data-pet-stage-fit-constrained-by", fit.layout.isConstrainedBy);
-		stageShell?.setAttribute("data-pet-stage-visual-geometry-status", fit.layout.visualGeometryStatus ?? "fallback");
+			stageShell?.style.setProperty("--pet-chat-companion-fit-scale", fit.scale.toFixed(3));
+			stageShell?.setAttribute("data-pet-stage-fit-status", fit.layout.fits ? "fit" : "unfit");
+			stageShell?.setAttribute("data-pet-stage-fit-constrained-by", fit.layout.isConstrainedBy);
+			stageShell?.setAttribute("data-pet-stage-visual-geometry-status", fit.layout.visualGeometryStatus ?? "fallback");
+			stageShell?.setAttribute("data-pet-stage-fit-below-min-scale", fit.layout.isBelowMinScale ? "true" : "false");
+			stageShell?.setAttribute("data-chat-companion-stage-mode", fit.stageMode);
 
 		if (resolveStageDebugEnabled()) {
 			const subjectFrame = stage.querySelector<HTMLElement>("[data-pet-subject-frame]");

@@ -309,6 +309,23 @@
   height: clamp(38px, calc(var(--pet-chat-companion-fit-height, 440px) * 0.1), 72px);
 }
 
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage][data-chat-companion-stage-mode="compact"] .pet-chat-companion-stage__floor {
+  height: clamp(18px, calc(var(--pet-chat-companion-fit-height, 440px) * 0.06), 34px);
+  opacity: 0.44;
+  transform: translateX(-50%) scaleX(0.64);
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage][data-chat-companion-stage-mode="hidden"] .pet-chat-companion-stage__runtime {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.92);
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage][data-chat-companion-stage-mode="hidden"] .pet-chat-companion-stage__floor {
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.42);
+}
+
 .pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-stage--embedded {
   min-height: 0;
   align-items: start;

@@ -629,19 +629,33 @@ describe('chat styles contract', () => {
       /border-top:\s*1px\s+solid\s+rgba\(29,\s*29,\s*31,\s*0\.06\);/,
       /linear-gradient\(180deg,\s*rgba\(29,\s*29,\s*31,\s*0\.035\),\s*transparent\s+22px\)/,
     ]);
-    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__floor', [
-      /width:\s*min\(calc\(var\(--pet-chat-companion-fit-width,\s*320px\)\s*\*\s*0\.66\),\s*86%\);/,
-      /height:\s*clamp\(38px,\s*calc\(var\(--pet-chat-companion-fit-height,\s*440px\)\s*\*\s*0\.1\),\s*72px\);/,
-    ]);
+	    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__floor', [
+	      /width:\s*min\(calc\(var\(--pet-chat-companion-fit-width,\s*320px\)\s*\*\s*0\.66\),\s*86%\);/,
+	      /height:\s*clamp\(38px,\s*calc\(var\(--pet-chat-companion-fit-height,\s*440px\)\s*\*\s*0\.1\),\s*72px\);/,
+	    ]);
+	    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage][data-chat-companion-stage-mode="compact"] .pet-chat-companion-stage__floor', [
+	      /height:\s*clamp\(18px,\s*calc\(var\(--pet-chat-companion-fit-height,\s*440px\)\s*\*\s*0\.06\),\s*34px\);/,
+	      /opacity:\s*0\.44;/,
+	      /transform:\s*translateX\(-50%\)\s+scaleX\(0\.64\);/,
+	    ]);
+	    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage][data-chat-companion-stage-mode="hidden"] .pet-chat-companion-stage__runtime', [
+	      /opacity:\s*0;/,
+	      /pointer-events:\s*none;/,
+	      /transform:\s*scale\(0\.92\);/,
+	    ]);
+	    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage][data-chat-companion-stage-mode="hidden"] .pet-chat-companion-stage__floor', [
+	      /opacity:\s*0;/,
+	      /transform:\s*translateX\(-50%\)\s+scaleX\(0\.42\);/,
+	    ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-subject-frame', [
       /transform:\s*none;/,
       /transform-origin:\s*bottom\s+center;/,
     ]);
-    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-stage--embedded', [
-      /min-height:\s*260px;/,
-      /align-items:\s*center;/,
-      /justify-content:\s*center;/,
-    ]);
+	    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] [data-chat-companion-stage] .pet-stage--embedded', [
+	      /min-height:\s*0;/,
+	      /align-items:\s*start;/,
+	      /justify-content:\s*start;/,
+	    ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__runtime', [
       /width:\s*100%;/,
       /height:\s*100%;/,
@@ -654,10 +668,10 @@ describe('chat styles contract', () => {
       /max-width:\s*100%;/,
       /max-height:\s*100%;/,
     ]);
-    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage', [
-      /justify-self:\s*center;/,
-      /translate:\s*var\(--pet-chat-rail-stage-nudge-x\)\s+var\(--pet-chat-rail-stage-nudge-y\);/,
-    ]);
+	    expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-central-stage', [
+	      /justify-self:\s*start;/,
+	      /translate:\s*var\(--pet-stage-offset-x,\s*var\(--pet-chat-rail-stage-nudge-x\)\)\s+var\(--pet-stage-offset-y,\s*var\(--pet-chat-rail-stage-nudge-y\)\);/,
+	    ]);
     expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage .pet-subject-frame', [
       /align-items:\s*center;/,
     ]);

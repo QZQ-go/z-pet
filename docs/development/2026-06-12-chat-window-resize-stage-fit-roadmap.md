@@ -263,7 +263,7 @@ type PetStageViewportMinScalePolicy =
 
 ### Wave 3：rail-stage full / compact / hidden 状态机
 
-状态：待开始。
+状态：已完成基础状态机与视觉投影；自动切回 history-first 的更强联动保留为后续增强。
 
 目标：
 
@@ -291,6 +291,18 @@ type PetStageViewportMinScalePolicy =
 - `data-chat-companion-stage-mode`、`data-chat-rail-stage-view` 和 `data-chat-sidebar-collapsed` 三者语义互不覆盖。
 - 切换 history / stage、折叠 sidebar、窗口 resize 后状态会重新计算。
 - 触摸反馈、右键菜单和 runtime bridge 在 full / compact 下仍使用同一套聊天态 Presence 边界。
+
+实现记录：
+
+- rail-stage 已显式使用 `minScalePolicy: "prefer-contain"`，`PetStageViewport` 低于 `minScale` 时通过 `isBelowMinScale` 驱动 `data-chat-companion-stage-mode`。
+- `full`：viewport fit 且 scale 未低于 full 舒适阈值。
+- `compact`：viewport fit、低于 full 舒适阈值但仍高于隐藏阈值；CSS 弱化 / 缩短 floor。
+- `hidden`：viewport 仍不 fit 或 contain scale 低于隐藏阈值；CSS 隐藏 runtime / floor，但不把 `data-chat-sidebar-collapsed` 误标为 `true`。
+- 当前实现先完成 stage 自身模式投影；自动切 `data-chat-rail-stage-view="history"` 需要和聊天 app view state 更深联动，保留到 Wave 4/6 QA 后按实际风险决定是否继续推进。
+
+验证记录：
+
+- 2026-06-12：`npx vitest run src/chat/pet-chat-companion-stage.test.ts src/chat/pet-chat-app.test.ts src/styles-chat.test.ts` 通过。
 
 ### Wave 4：移除 post-fit 裁切来源
 

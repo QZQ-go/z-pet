@@ -229,7 +229,7 @@ function renderCompanionStageShell({
 	connectionSummary: string;
 }): string {
   return `
-    <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" data-chat-companion-stage-folded="${isFolded ? 'true' : 'false'}" aria-label="聊天桌宠舞台" aria-hidden="${isFolded ? 'true' : 'false'}"${isFolded ? ' inert' : ''}>
+	    <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" data-chat-companion-stage-folded="${isFolded ? 'true' : 'false'}" data-chat-companion-stage-mode="full" aria-label="聊天桌宠舞台" aria-hidden="${isFolded ? 'true' : 'false'}"${isFolded ? ' inert' : ''}>
       ${shouldShowIdentitySummary ? `
         <div class="pet-chat-companion-stage__top" data-chat-companion-stage-identity data-tauri-drag-region>
           <div class="pet-chat-companion-stage__identity">

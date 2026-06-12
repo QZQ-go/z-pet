@@ -190,10 +190,11 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root);
 
-		expect(root.querySelector(".pet-chat-shell")).not.toBeNull();
-		expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-layout-variant")).toBe("rail-stage");
-		expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-rail-stage-view")).toBe("stage");
-		const titlebarToolbar = root.querySelector("[data-chat-titlebar-toolbar]");
+			expect(root.querySelector(".pet-chat-shell")).not.toBeNull();
+			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-layout-variant")).toBe("rail-stage");
+			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-rail-stage-view")).toBe("stage");
+			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-sidebar-collapsed")).toBe("false");
+			const titlebarToolbar = root.querySelector("[data-chat-titlebar-toolbar]");
 		expect(titlebarToolbar).not.toBeNull();
 		expect(titlebarToolbar?.getAttribute("data-tauri-drag-region")).toBe("false");
 		expect(root.querySelector("[data-chat-titlebar-new-session]")?.getAttribute("data-tauri-drag-region")).toBe("false");
@@ -246,9 +247,10 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector(".pet-ui-borderless-textarea.pet-chat-input")).not.toBeNull();
 		expect(root.querySelector(".pet-ui-route-chip.pet-chat-composer__route-chip")).not.toBeNull();
 		expect(root.querySelector(".pet-ui-icon-button.pet-chat-send")).not.toBeNull();
-		expect(root.querySelector("[data-chat-companion-stage]")).not.toBeNull();
-		expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-chat-companion-stage-enabled")).toBe("false");
-		expect(root.querySelector("[data-chat-companion-stage-identity]")).toBeNull();
+			expect(root.querySelector("[data-chat-companion-stage]")).not.toBeNull();
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-chat-companion-stage-enabled")).toBe("false");
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-chat-companion-stage-mode")).toBe("full");
+			expect(root.querySelector("[data-chat-companion-stage-identity]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage-summary]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-menu-trigger]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-action]")).toBeNull();
