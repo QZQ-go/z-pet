@@ -1,6 +1,6 @@
 # AI Chat Thinking Feedback Observability Gap Issue
 
-> 状态：active（2026-06-02：Issue A/B/C/D 与真实 dev/prod 多窗口 smoke 已收口；thinking UX acceptance 仍待收口）
+> 状态：closed（2026-06-12：Issue A/B/C/D、真实 dev/prod 多窗口 smoke 与 thinking UX acceptance 均已收口）
 > 日期：2026-06-01
 > 关联架构：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/runtime/pet-orchestrator-design.done.md`、`docs/architecture/state/preferences-state.done.md`
 > 触发场景：聊天窗口已经展示“正在想怎么回答…”，但主桌宠窗口没有切到 `feedback-thinking` 思考反馈动作
@@ -152,7 +152,7 @@
 - [x] trace 能明确定位失败发生在 chat lifecycle、transport、bridge、adapter、runtime command、mode change 或 asset render。
 - [x] 至少有一个端到端测试覆盖 chat window -> main window -> runtime command 的真实 transport 行为。
 - [x] active suite 的 trigger binding 和 action group availability 可以在诊断里直接看到。
-- [ ] thinking 姿态的用户可见行为有明确验收标准，不再只看代码映射。
+- [x] thinking 姿态的用户可见行为有明确验收标准，不再只看代码映射。
 
 ## 2026-06-01 阶段回填
 
@@ -169,3 +169,20 @@
 ## 2026-06-03 阶段回填
 
 聊天 thinking presence 已新增 scoped cancel 运行时语义：`presence-ended/thinking` 不再只停留在聊天本地状态，而会经 adapter 转成 `stop-action-group`，并只在当前 runtime 仍播放同一 `ai.presence.thinking` 绑定动作组时取消 thinking、回到主线状态。这样首个 `chat-text-delta` 到达后不会继续按完整 thinking action duration 播放，同时避免误打断用户点击反馈、assistant emoji 表情或其他 AI action。
+
+## 2026-06-12 阶段回填
+
+Issue E 已收口。新增 `src/chat/pet-chat-thinking-presence-visibility.ts` 作为聊天 thinking presence 的最短可见时长控制器，当前常量为 700ms。聊天内 companion stage bridge 与 main-window fallback bridge 都复用该控制器：只有 `presence-started/thinking` 被 runtime adapter 接受后，后续过快到达的 `presence-ended/thinking` 才会延迟到最短可见时长后再转成 scoped `stop-action-group`；如果 `ai.presence.thinking` 被禁用、绑定动作不可用或套组缺少 `feedback-thinking` 素材，则不会排延迟 stop，继续保持 rejected / idle 回落。
+
+新增测试覆盖：
+
+- `src/chat/pet-chat-thinking-presence-visibility.test.ts`：accepted thinking start 后的最短可见时长、start rejected 时不延迟、跨轮取消 pending stop；
+- `src/chat/pet-chat-companion-stage-runtime-bridge.test.ts`：聊天内 embedded runtime 的快速 delta 延迟 stop；
+- `src/pet-app/chat-action-bridge.test.ts`：main-window fallback 的快速 delta 延迟 stop，以及 thinking action unavailable 时不排延迟 stop。
+
+验证：
+
+```bash
+npx vitest run src/chat/pet-chat-thinking-presence-visibility.test.ts src/chat/pet-chat-companion-stage-runtime-bridge.test.ts src/pet-app/chat-action-bridge.test.ts
+npm run build
+```

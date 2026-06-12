@@ -174,7 +174,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 1. 用户发送消息后立即进入本地 thinking 生命周期，presence router 产生 thinking start signal；真实 AI Gateway `chat-started` 到达后用同一轮 id 去重。
 2. 收到文本 delta 后，聊天 UI 逐步展示回复。
-3. 首个文本 delta、`chat-completed` 或 `chat-failed` 结束本地 thinking 状态；presence adapter 会把 `presence-ended/thinking` 转成 scoped runtime stop，只在当前仍播放同一 `ai.presence.thinking` 绑定动作组时取消 thinking 并回到主线状态，避免 AI 已经吐字后桌宠继续思考。
+3. 首个文本 delta、`chat-completed` 或 `chat-failed` 结束本地 thinking 状态；presence adapter 会把 `presence-ended/thinking` 转成 scoped runtime stop，只在当前仍播放同一 `ai.presence.thinking` 绑定动作组时取消 thinking 并回到主线状态，避免 AI 已经吐字后桌宠继续思考。为了避免快响应模型让 thinking 姿态一闪而过，聊天 companion stage 与 main-window fallback 都会在 thinking start 被 runtime adapter 接受后保证约 700ms 最短可见时长；若 `ai.presence.thinking` 被禁用、绑定动作不可用或套组缺少 thinking 素材，则不进入延迟 stop，保持拒绝 / 静息回落语义。
 4. 如果 assistant 回复中出现可信 emoji 情绪标记，或 provider 通过明确结构化通道给出情绪或动作建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。
 5. 如果建议动作可用，runtime 触发短动作；不可用时回退到结构化 intent 中携带的 fallback emotion。
 6. 结束后发送 `chat-completed`，桌宠回到 idle 或日常状态。
@@ -217,6 +217,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 - Runtime 只消费应用级事件和受控动作建议
 - Provider tool call、structured output、assistant emoji signal、MCP request 和 OpenClaw payload 不能直接进入 Runtime；它们必须先被规范化为应用级事件或 `PetActionIntent`
 - 本地 thinking presence 只能来自聊天生命周期，不得被 provider 私有 reasoning 字段或普通文本关键词替代
+- 已被 runtime adapter 接受的 thinking presence 应有最短可见时长；缺少 thinking 绑定或素材时不得为了满足最短时长而强行切入空动作态
 - LLM 不能无限制改写动作配置、套组数据或应用设置
 - 缺少动作素材时优先 fallback，不阻塞基础聊天
 - 错误事件必须脱敏，并能转成桌宠可感知的困惑或委屈表现

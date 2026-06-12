@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
 import { createAiChatTraceStore } from "./pet-chat-observability";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import { createPetChatCompanionRuntimeBridge } from "./pet-chat-companion-stage-runtime-bridge";
+import { PET_CHAT_THINKING_MIN_VISIBLE_MS } from "./pet-chat-thinking-presence-visibility";
 import type { PetRuntimeTriggerBindings } from "../runtime/pet-runtime-contract";
 
 function createTriggerBindings(): PetRuntimeTriggerBindings {
@@ -40,6 +41,10 @@ function createTraceStore() {
 }
 
 describe("pet-chat-companion-stage-runtime-bridge", () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
 	it("dispatches thinking presence directly to the embedded runtime", async () => {
 		const traceStore = createTraceStore();
 		const dispatchRuntimeCommand = vi.fn(async () => ({
@@ -97,6 +102,74 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 				}),
 			}),
 		]);
+	});
+
+	it("keeps accepted thinking presence visible for a minimum duration before stopping", async () => {
+		vi.useFakeTimers();
+		const dispatchRuntimeCommand = vi.fn(async (command) => {
+			if (command.type === "play-action-group") {
+				return {
+					status: "accepted" as const,
+					mode: "feedback-thinking" as const,
+					actionToken: "feedback-thinking" as const,
+					actionGroupId: "thinking-group",
+					snapshot: {
+						mode: "feedback-thinking" as const,
+						visualSlot: "feedback-thinking" as const,
+						actionToken: "feedback-thinking" as const,
+						actionGroupId: "thinking-group",
+						assetKey: "feedback-thinking",
+						assetSrcKind: "system" as const,
+						updatedAt: "2026-06-02T00:00:00.000Z",
+					},
+				};
+			}
+
+			return {
+				status: "accepted" as const,
+				mode: "idle" as const,
+				actionToken: "feedback-thinking" as const,
+				actionGroupId: "thinking-group",
+				snapshot: {
+					mode: "idle" as const,
+					visualSlot: "idle" as const,
+					assetKey: "idle",
+					assetSrcKind: "system" as const,
+					updatedAt: "2026-06-02T00:00:00.000Z",
+				},
+			};
+		});
+		const bridge = createPetChatCompanionRuntimeBridge({
+			getAvailableActionTokens: () => ["feedback-thinking"],
+			getTriggerBindings: createTriggerBindings,
+			dispatchRuntimeCommand,
+		});
+
+		await expect(bridge.dispatchPresenceFeedback({
+			type: "presence-started",
+			slot: "thinking",
+			conversationId: "conversation-1",
+			messageId: "reply-1",
+		})).resolves.toBe("handled");
+		await vi.advanceTimersByTimeAsync(100);
+		await expect(bridge.dispatchPresenceFeedback({
+			type: "presence-ended",
+			slot: "thinking",
+			conversationId: "conversation-1",
+			messageId: "reply-1",
+			reason: "first-text-delta",
+		})).resolves.toBe("handled");
+
+		expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(PET_CHAT_THINKING_MIN_VISIBLE_MS - 101);
+		expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(2);
+		expect(dispatchRuntimeCommand).toHaveBeenLastCalledWith({
+			type: "stop-action-group",
+			actionGroupId: "thinking-group",
+			actionToken: "feedback-thinking",
+		});
 	});
 
 	it("stops thinking presence directly in the embedded runtime", async () => {

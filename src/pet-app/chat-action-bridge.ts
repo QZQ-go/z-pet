@@ -6,6 +6,7 @@ import type { PetChatTransportReceipt } from "../chat/pet-chat-action-transport"
 import {
 	dispatchPetChatActionSuggestedToRuntime,
 	dispatchPetChatPresenceFeedbackToRuntime,
+	type PetChatPresenceFeedbackDispatchResult,
 } from "../chat/pet-chat-action-runtime-adapter";
 import {
 	createAiChatRoundTraceId,
@@ -14,6 +15,11 @@ import {
 	type AiChatTraceStep,
 	type AiChatTraceStore,
 } from "../chat/pet-chat-observability";
+import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
+import {
+	createAiChatThinkingPresenceVisibilityController,
+	PET_CHAT_THINKING_MIN_VISIBLE_MS,
+} from "../chat/pet-chat-thinking-presence-visibility";
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeCommand,
@@ -51,6 +57,7 @@ export function attachPetChatActionRuntimeBridge({
 	traceStore = defaultAiChatTraceStore,
 }: AttachPetChatActionRuntimeBridgeOptions): void {
 	let lastAssistantEmojiActionAtMs: number | undefined;
+	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
 	const payloadsTracedByTransportReceipt = new WeakSet<object>();
 
 	function appendTrace(input: {
@@ -257,6 +264,60 @@ export function attachPetChatActionRuntimeBridge({
 		});
 	}
 
+	const thinkingVisibilityController = createAiChatThinkingPresenceVisibilityController({
+		minVisibleMs: PET_CHAT_THINKING_MIN_VISIBLE_MS,
+		isAcceptedResult: (result: PetChatPresenceFeedbackDispatchResult) => result.status === "accepted",
+		async dispatchSignal(event) {
+			pendingPresenceRuntimeResult = undefined;
+			const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
+				availableActionTokens: getAvailableActionTokens(),
+				triggerBindings: getTriggerBindings(),
+				async dispatchRuntimeCommand(command) {
+					const dispatchResult = await dispatchRuntimeCommand(command);
+					if (isRuntimeCommandResult(dispatchResult)) {
+						pendingPresenceRuntimeResult = dispatchResult;
+					}
+					return dispatchResult;
+				},
+			});
+			return result;
+		},
+		onDelayedDispatch(event, result) {
+			const summary = summarizePresenceSignal(event);
+			const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
+			appendTrace({
+				traceId,
+				step: "adapter-dispatch",
+				conversationId: summary.conversationId,
+				messageId: summary.messageId,
+				payloadSummary: {
+					...summary.payloadSummary,
+					status: result.status,
+				},
+				result: result.status === "accepted" ? "ok" : result.status,
+				reason: result.reason,
+			});
+			appendRuntimeResultTrace({
+				traceId,
+				conversationId: summary.conversationId,
+				messageId: summary.messageId,
+				runtimeResult: pendingPresenceRuntimeResult,
+			});
+		},
+		onDelayedDispatchError(event, error) {
+			const summary = summarizePresenceSignal(event);
+			appendTrace({
+				traceId: createAiChatRoundTraceId(summary.conversationId, summary.messageId),
+				step: "adapter-dispatch",
+				conversationId: summary.conversationId,
+				messageId: summary.messageId,
+				payloadSummary: summary.payloadSummary,
+				result: "failed",
+				reason: error instanceof Error ? error.message : "delayed-presence-dispatch-failed",
+			});
+		},
+	});
+
 	void listenToPetChatActionSuggestions((event) => {
 		const summary = summarizeActionEvent(event);
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
@@ -360,18 +421,10 @@ export function attachPetChatActionRuntimeBridge({
 			});
 			return;
 		}
-		void dispatchPetChatPresenceFeedbackToRuntime(event, {
-			availableActionTokens: getAvailableActionTokens(),
-			triggerBindings: getTriggerBindings(),
-			async dispatchRuntimeCommand(command) {
-				const result = await dispatchRuntimeCommand(command);
-				if (isRuntimeCommandResult(result)) {
-					runtimeResult = result;
-				}
-				return result;
-			},
-		})
-			.then((result) => {
+		void thinkingVisibilityController.handle(event as AiChatPresenceFeedbackSignal)
+			.then((visibilityResult) => {
+				runtimeResult = pendingPresenceRuntimeResult;
+				const result = visibilityResult.status === "dispatched" ? visibilityResult.result : undefined;
 				appendTrace({
 					traceId,
 					step: "adapter-dispatch",
@@ -379,10 +432,11 @@ export function attachPetChatActionRuntimeBridge({
 					messageId: summary.messageId,
 					payloadSummary: {
 						...summary.payloadSummary,
-						status: result.status,
+						status: result?.status ?? "scheduled",
+						...(visibilityResult.status === "scheduled" ? { delayMs: visibilityResult.delayMs } : {}),
 					},
-					result: result.status === "accepted" ? "ok" : result.status,
-					reason: result.reason,
+					result: result ? (result.status === "accepted" ? "ok" : result.status) : "ok",
+					reason: result?.reason ?? (visibilityResult.status === "scheduled" ? "min-visible-duration" : undefined),
 				});
 				appendRuntimeResultTrace({
 					traceId,
