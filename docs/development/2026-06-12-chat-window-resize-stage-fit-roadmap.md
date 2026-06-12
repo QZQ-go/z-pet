@@ -1,0 +1,345 @@
+# Chat Window Resize and Stage Fit Roadmap
+
+> 类型：development task plan
+> 创建日期：2026-06-12
+> 状态：active
+> 关联问题：`docs/issue/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`
+> 相关调研文档：`docs/navigation/2026-06-12-cherry-studio-chat-resize-and-stage-fit-reference.md`
+> 相关长期文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/design/ui-governance.md`
+> 相关历史路线：`docs/development/done/2026-06-12-embedded-pet-stage-viewport-roadmap.md`、`docs/development/2026-06-10-chat-window-cherry-studio-sizing-roadmap.md`
+
+## 背景
+
+2026-06-12 用户复现了聊天窗口在矮宽比例下的布局问题：
+
+- 左侧 `rail-stage` 桌宠舞台底部被裁切，桌宠主体、脚部或 floor / shadow 可能不可见。
+- 聊天主工作区和 composer 也出现被裁剪或不可达风险。
+- 问题触发于宽度仍然较充足、但高度明显降低的窗口形态，不属于普通窄窗口 responsive 问题。
+
+上一轮 `Embedded Pet Stage Viewport and Diagnostics Roadmap` 已完成共享 `PetStageViewport` contract，解决了“放大窗口 -> 拖宽 rail -> 缩小窗口后沿用旧大尺寸”的尺寸事实来源问题。但新的 issue 说明，当前仍缺少产品级 resize strategy：
+
+- `PetStageViewport` 可以诊断 `unfit`，但 rail-stage 还没有定义 `unfit` 时应继续缩小、compact、折叠还是阻止窗口继续缩小。
+- 当前聊天窗口最小高为 `500px`，低于 Cherry Studio 等成熟聊天客户端常见的 `600px` 主窗口最小高。
+- `z-pet` 还比普通聊天客户端多出全身桌宠舞台、floor / shadow、stage header、切换按钮和 macOS overlay titlebar safe area 等高度竞争项。
+
+本路线用于把问题从“局部裁切修补”升级为稳定的聊天窗口 resize / stage fit 合同。
+
+## 核心判断
+
+本轮采用混合策略：
+
+**宿主窗口先提高最小高度，聊天主工作区继续保持三段式滚动保护，rail-stage 在高度不足时主动从完整舞台降级为 compact / collapsed，而不是展示被裁切的完整桌宠。**
+
+三条原则：
+
+1. 聊天核心功能优先：composer 必须可见、可 focus、可输入；消息区必须在 header 与 composer 之间独立滚动。
+2. 桌宠陪伴感不能靠裁切维持：完整舞台下桌宠主体、脚部、floor / shadow 不得被 stage clip container 裁掉。
+3. 高度不足应有明确状态：`full-stage -> compact-stage -> history-first / collapsed`，而不是只留下 debug 里的 `fit / unfit`。
+
+## 目标
+
+- 定义聊天核心可用合同，守住 header / messages / composer 三段式布局。
+- 重新评估并提高 Tauri 聊天窗口最小高度，避免主聊天 surface 进入已知风险高度。
+- 为 rail-stage 定义完整、临界和不足三档舞台行为。
+- 让 rail-stage 的 stage fit 使用 contain 优先策略，避免 `minScale` 强行导致可见主体裁切。
+- 把 floor / shadow / nudge 等 post-fit 空间纳入 viewport contract 或 stage 状态，而不是在 CSS 中二次推移主体。
+- 补充真实素材 geometry 与最终 DOM 裁切诊断，避免 fallback bounds 过度乐观。
+- 建立浏览器和 Tauri 真机 resize QA 矩阵，覆盖矮宽窗口和组合 resize 路径。
+- 稳定后回填长期设计文档和 issue 状态。
+
+## 非目标
+
+- 不重做聊天消息、会话历史、附件、AI Gateway、provider 设置或聊天数据库。
+- 不把聊天窗口改成通用 AI 工作台。
+- 不移除 rail-stage 默认布局。
+- 不恢复外置主桌宠 companion 路线。
+- 不把聊天内桌宠舞台变成动作编辑器、素材设置面板或控制台入口。
+- 不提交本地视觉 QA 截图。
+
+## UI Shape Brief
+
+```text
+Surface lane: companion conversation workspace
+Current object: 当前桌宠的聊天窗口与左侧 rail-stage 舞台
+Primary user task: 在可 resize 桌面窗口中继续阅读、输入并看到当前桌宠陪伴表现
+Main layout: 左侧可切换 rail-stage / history，右侧 header + scrollable messages + composer
+Information hierarchy: composer 可达性 > 消息可读性 > 当前桌宠完整舞台 > compact presence
+State expression: stage fit status、full / compact / collapsed stage、debug-only diagnostics
+Action area: composer send / stop；rail 右上角 stage/history toggle；窗口级 titlebar toolbar
+Density budget: 保持 14px 聊天正文、两行 composer、252-276px history rail、约 328-352px stage rail
+Card / surface budget: 不新增卡片堆；stage 仍是 rail 内容区里的安静舞台
+Typography budget: 顶部身份区不是 hero；stage compact 状态不新增大文案
+Anti-pattern to avoid: 裁切完整桌宠、让 composer 被挤出、靠截图物理像素判断真实 CSS 高度
+Standalone QA URL: http://localhost:1420/?view=chat&chatLayout=rail-stage&debugStage=1
+```
+
+## Resize Contracts
+
+### 聊天核心可用合同
+
+聊天主工作区继续采用：
+
+```text
+header
+messages: minmax(0, 1fr), overflow auto
+composer
+```
+
+合同要求：
+
+- chat shell / workspace / messages 必须处于 `min-height: 0` 的受控高度上下文中。
+- composer 是底部固定 grid row / flex item，不被消息列表推走。
+- 消息区是唯一主滚动层，不能让 document 或 chat shell 整体滚动来暴露 composer。
+- 附件 tray、错误 notice、route menu 打开时，composer 仍需可见并可 focus。
+- 有效内容高度低于合同底线时，优先阻止窗口继续缩小或进入 stage 降级，而不是静默裁切。
+
+建议底线：
+
+- 完整 rail-stage 模式 Web `innerHeight` 目标不低于 `520px`。
+- Tauri `minHeight` 第一轮从 `500px` 提高到 `560px`。
+- 若真机记录显示 `outerHeight=560` 时 Web `innerHeight` 仍不足，再提升到 `600px`。
+
+### rail-stage 舞台可用合同
+
+完整舞台下必须满足：
+
+- 可见 subject visual 不超出 stage runtime clip container。
+- 脚部、floor / shadow 不被底部裁掉。
+- `PetStageViewport` 输出 `fits: false` 时，UI 不继续展示一个明显被裁切的 full-stage。
+- viewport 之后不再通过 CSS nudge / translate 把主体推入裁切区。
+- geometry pending / failed 时使用保守 bounds，不比真实素材更乐观。
+
+建议状态：
+
+| 状态 | 触发 | 行为 |
+| --- | --- | --- |
+| `full-stage` | stage host 高度足够，viewport `fits=true` | 完整桌宠、floor、shadow、触摸反馈和右键菜单 |
+| `compact-stage` | 高度临界，或 contain scale 低于 full-stage 舒适下限 | 继续 contain 缩小，弱化 / 隐藏 floor，保留小型 presence 和基本交互 |
+| `history-first` / `collapsed` | 高度严重不足，或 compact 仍会破坏 composer / 消息区 | 自动切回聊天记录或折叠舞台，把聊天核心功能放到最高优先级 |
+
+状态阈值应由 DOM rect 和 viewport fit 结果共同驱动，不只按窗口外框像素判断。
+
+## 推荐代码落点
+
+- `src/shell/pet-chat-window.ts`：聊天窗口默认 / 最小 / 最大尺寸。
+- `src-tauri/src/platform/windowing.rs`：系统级入口 / native recovery surface 的聊天窗口尺寸同步。
+- `src/chat/pet-chat-companion-stage.ts`：rail-stage fit policy、stage 状态投影、diagnostics。
+- `src/runtime/pet-stage-viewport.ts`：新增或扩展 minScale policy / contain-first 行为。
+- `src/runtime/pet-stage-viewport.test.ts`：fit policy 单元测试。
+- `src/runtime/pet-stage-diagnostics.ts`：最终裁切诊断字段补充。
+- `src/styles/app-shell.css`：聊天 shell grid、rail-stage stage host、floor / nudge 约束。
+- `src/styles/chat.css`：stage / history toggle、compact stage、窄窗口和矮窗口 fallback。
+- `src/chat/pet-chat-app.test.ts`、`src/chat/pet-chat-companion-stage.test.ts`、`src/styles-chat.test.ts`：DOM contract 和样式契约测试。
+
+## 波次计划
+
+### Wave 0：真实尺寸基线与合同确认
+
+状态：待开始。
+
+目标：
+
+- 记录当前 Tauri 与浏览器在默认、最小、矮宽窗口下的真实尺寸事实。
+- 确认 `outerSize`、`innerWidth / innerHeight`、`visualViewport`、macOS overlay titlebar safe area 和 DOM rect 的差异。
+- 明确 `500px` 最小高在 Tauri 真机里是否会把 Web 内容区推入风险高度。
+- 确认当前 stage unfit 和 composer 可达性的复现路径。
+
+验收：
+
+- 记录至少这些场景：
+  - Tauri 默认 `1040 x 640`
+  - Tauri 当前最小 `760 x 500`
+  - 浏览器 `1020 x 520`
+  - 浏览器已知风险 `1040 x 440`
+  - `wide -> rail drag wider -> shrink height`
+- 每条记录包含：
+
+```text
+date:
+entry:
+DPR:
+outerSize:
+innerWidth / innerHeight:
+visualViewport width / height:
+chat shell rect:
+workspace rect:
+messages rect / scrollHeight / clientHeight:
+composer rect:
+rail rect:
+stage host rect:
+stage fit status / constrainedBy / scale:
+subject rect:
+image rect:
+visual rect:
+final clip overflow:
+```
+
+- 不提交截图。
+
+### Wave 1：提高宿主聊天窗口最小高度
+
+状态：待开始。
+
+目标：
+
+- 将聊天窗口最小高度从 `500px` 提高到 `560px`。
+- 同步前端 helper 与 Rust native helper，避免系统级入口和前端入口再次漂移。
+- 保持默认 `1040 x 640` 和最大 `1080 x 780` 的现有方向。
+
+候选实现：
+
+```text
+PET_CHAT_WINDOW_MIN_WIDTH = 760
+PET_CHAT_WINDOW_MIN_HEIGHT = 560
+```
+
+如 Wave 0 证明 Tauri `560px` 外框仍不足，再评估提升到 `600px`。
+
+验收：
+
+- `npx vitest run src/shell/pet-chat-window.test.ts`
+- Rust windowing 相关单元测试通过。
+- 系统级入口、右键菜单入口、前端 fallback 打开的尺寸合同一致。
+- 13 / 14 英寸 MacBook 可用屏幕下仍可打开并完整显示默认窗口。
+
+### Wave 2：Stage Viewport 支持 rail-stage contain 优先
+
+状态：待开始。
+
+目标：
+
+- 为 `PetStageViewport` 增加 rail-stage 可用的 minScale 策略。
+- 避免 `minScale` 在过矮容器中强行投影导致可见主体裁切。
+- 保留其它 surface 可以选择严格 `report-unfit` 的能力。
+
+候选类型：
+
+```ts
+type PetStageViewportMinScalePolicy =
+  | "report-unfit"
+  | "prefer-contain";
+```
+
+行为：
+
+- `report-unfit`：保持当前语义，contain scale 低于 `minScale` 时输出 `fits=false`。
+- `prefer-contain`：rail-stage 可继续缩小到 contain scale，但输出 `isConstrainedBy` / diagnostics 标记为 compact 候选。
+
+验收：
+
+- `npx vitest run src/runtime/pet-stage-viewport.test.ts`
+- 测试覆盖极矮 viewport 下 `prefer-contain` 不产生 visual overflow。
+- 测试覆盖 `report-unfit` 仍保留旧行为。
+- rail-stage 不再在 `1040 x 440` 风险区展示被底部裁掉的 full-stage。
+
+### Wave 3：rail-stage full / compact / collapsed 状态机
+
+状态：待开始。
+
+目标：
+
+- 在聊天 companion stage 中投影 `data-chat-companion-stage-mode="full|compact|collapsed"`。
+- 高度不足时从完整舞台降级，不再把 `unfit` 只作为 debug attribute。
+- compact 状态优先保留当前桌宠 presence，而不是完整 floor 舞台。
+
+候选规则：
+
+- `full`：`fits=true`，scale >= 舒适阈值，composer contract 通过。
+- `compact`：contain 后不裁切，但 scale 低于舒适阈值或 stage host 高度不足以显示完整 floor。
+- `collapsed`：compact 后仍会影响 composer / messages，或有效高度低于严重阈值。
+
+候选视觉：
+
+- compact 下可隐藏或缩短 floor / shadow。
+- compact 下不新增局部工具栏、不新增解释文案。
+- collapsed 下自动切回 history-first，保留用户手动回到舞台的入口，但如果仍不足则继续保持折叠。
+
+验收：
+
+- `npx vitest run src/chat/pet-chat-companion-stage.test.ts src/chat/pet-chat-app.test.ts`
+- DOM attribute 能反映 stage 模式。
+- 切换 history / stage、折叠 sidebar、窗口 resize 后状态会重新计算。
+- 触摸反馈、右键菜单和 runtime bridge 在 full / compact 下仍使用同一套聊天态 Presence 边界。
+
+### Wave 4：移除 post-fit 裁切来源
+
+状态：待开始。
+
+目标：
+
+- 取消 rail-stage 下独立 CSS nudge，或把它并入 viewport input 的 reserved insets。
+- floor / shadow / bottom safety 与 viewport fit 使用同一份尺寸事实。
+- viewport 输出后 CSS 不再二次移动主体造成裁切。
+
+候选实现：
+
+- 移除或归零 `--pet-chat-rail-stage-nudge-y`。
+- 将 floor / shadow 所需空间折算为 `reservedInsets.bottom`。
+- compact 模式下降低 / 隐藏 floor，并同步减少 reserved bottom。
+
+验收：
+
+- `npx vitest run src/styles-chat.test.ts src/styles.test.ts`
+- `debugStage=1` 的 final clip overflow 与 viewport fit status 一致。
+- `1040 x 440` 下不会出现 viewport 认为 fit、DOM 最终视觉却被 CSS translate 裁掉的情况。
+
+### Wave 5：真实素材 geometry 与最终裁切 diagnostics
+
+状态：待开始。
+
+目标：
+
+- rail-stage fit 优先消费当前 visual slot 的 asset geometry snapshot。
+- pending / failed 时采用保守 fallback bounds。
+- diagnostics 能区分 viewport 算法 fit、post-transform DOM fit 和真实裁切层 fit。
+
+验收：
+
+- diagnostics JSON 增加：
+  - clip container rect
+  - subject frame rect
+  - image rect
+  - visual rect
+  - post-transform visual rect
+  - final clip overflow
+  - composer in viewport
+  - messages scrollability
+- 不记录素材 URL、data URL、本机路径、聊天正文、provider payload 或凭据。
+- 几何 pending / failed 不会比真实素材更乐观地宣布 full-stage fit。
+
+### Wave 6：QA 矩阵与长期文档回填
+
+状态：待开始。
+
+目标：
+
+- 完成浏览器与 Tauri 真机 resize QA。
+- 回填长期设计文档中的 resize / stage fit 规则。
+- 更新 issue 状态，完成后归档或标记剩余风险。
+
+验收矩阵：
+
+| 场景 | 目标 |
+| --- | --- |
+| `1040 x 640` 默认窗口 | 完整舞台、消息区和 composer 均可用 |
+| `760 x 560` 新最小窗口 | composer 可输入，桌宠不裁切 |
+| `1020 x 520` 矮宽压力 | full 或 compact，不裁脚，不遮 composer |
+| `1040 x 440` 浏览器风险区 | 不展示被裁完整舞台，应 compact / collapsed |
+| `wide -> rail drag wider -> shrink height` | scale / mode 重新计算，不只露头 |
+| 附件 + 错误 notice + route menu | composer 仍可达，route menu 不越界到不可用 |
+
+文档回填：
+
+- `docs/design/chat-window-ui-design.md`：记录最小尺寸、stage 降级和 resize 合同。
+- `docs/issue/2026-06-12-chat-window-resize-cropping-and-stage-fit.md`：补实现结论和验证记录。
+- 如 `PetStageViewport` minScale policy 成为长期架构事实，同步更新 runtime / asset geometry 架构文档。
+- 完成后将本文移入 `docs/development/done/` 并更新 README。
+
+## 风险与注意事项
+
+- 不要只根据用户截图物理像素判断 CSS viewport；必须记录 `innerHeight`、`visualViewport.height` 和 DOM rect。
+- 不要只提高 `minHeight` 后宣称完成；仍需处理 rail-stage 在浏览器 debug / 小屏 fallback 下的 unfit 行为。
+- 不要让 compact stage 变成第二控制面；它仍只是当前桌宠的聊天态 Presence。
+- 不要让 stage 降级影响主桌宠 runtime 的动作语义、trigger binding 或 handoff 边界。
+- 不要把 `docs/navigation/` 调研结论直接提升为长期事实；实现稳定后再回填 `docs/design/` 或 `docs/architecture/`。
+
