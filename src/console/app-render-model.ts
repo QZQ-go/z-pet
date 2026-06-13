@@ -43,6 +43,7 @@ export function createConsoleRenderModel({
 			preferences.actionEditorActionGroupSettings,
 		actionGroups: preferences.actionGroups,
 		createdActionGroups: preferences.createdActionGroups,
+		actionGroupMaterialPools: preferences.actionGroupMaterialPools,
 		removedActionEditorActionGroupIds:
 			preferences.removedActionEditorActionGroupIds ?? [],
 		triggerBindings: preferences.triggerBindings,
@@ -80,6 +81,8 @@ export function createConsoleRenderModel({
 		activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
 		activeActionEditorPickerActionGroupId:
 			actionEditorPanelState.activePickerActionGroupId,
+		activeActionEditorMaterialManagerActionGroupId:
+			actionEditorPanelState.activeMaterialManagerActionGroupId,
 		activeActionEditorActionGroupFilter:
 			actionEditorPanelState.activeActionGroupFilter,
 		activeActionEditorActionGroupPage:

@@ -115,6 +115,7 @@ function isRuntimeActiveActionGroup(
   }
 
   if (
+    actionGroup.materialPool &&
     !actionGroup.materialPool.usesLegacySingleMaterial &&
     actionGroup.materialPool.enabledMaterials.some((material) => material.src)
   ) {
