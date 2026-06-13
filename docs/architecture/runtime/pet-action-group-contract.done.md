@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-24
-> 更新触发：动作组字段变化、scheduler / orchestrator / runtime / image-manager 边界变化、动作编辑动作卡片字段变化
+> 最后更新：2026-06-13
+> 更新触发：动作组素材池路线启动，明确动作组选择与素材选择是两层 contract；当前实现仍以单素材投影为主
 
 ## 职责
 
@@ -105,6 +105,15 @@
 
 它表达的是“这组表演需要哪类图片语义”，而不是直接写死具体图片文件路径。具体素材 key、素材条目和最终解析快照由 `image manager` 承接。
 
+随着动作组素材池路线推进，Visual Contract 需要明确分成两层：
+
+- `动作组选择`：scheduler / orchestrator / trigger binding 决定是否进入某个动作组。
+- `素材选择`：进入动作组后，image manager / runtime-facing projection 从该动作组当前启用的素材集合中选择一张表现素材。
+
+这两层不能互相污染。空闲自由活动、点击反馈或 AI 表情入口仍然先选择动作组；动作组被选中以后，才在这个动作组的素材池内选择雪糕、喝水、饼干或其他具体图片表现。素材池的存在不应让 scheduler 直接调度单张图片，也不应让某张图片反向变成独立行为触发条件。
+
+当前代码实现仍主要通过 `appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` 等单素材字段形成 runtime visual projection。素材池尚未完整落地时，旧单素材数据可以被投影成只含一张启用素材的素材池；素材池落地后，新结构应成为 suite-scoped visual data，并继续向 runtime 提供稳定、可降级的单次解析结果。
+
 动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
 
 动作组存在也不等于动作组处于 runtime 激活态。长期边界是：
@@ -148,7 +157,8 @@
 | `id` | 直接持有稳定主键 | 动作组 contract 自身 |
 | `behaviorState` | 直接持有父语义标签 | `orchestrator` / `runtime` 消费 |
 | `triggerConditions` | 条件描述符或引用 | `scheduler` 裁决 |
-| `visualSlot` | 图片语义引用 | `image manager` 解析 |
+| `visualSlot` | 图片语义引用 | `image manager` / runtime-facing projection 解析 |
+| `materialPool` / enabled material refs | suite-scoped 可编辑视觉数据；旧单素材字段可投影成单素材池 | `image manager` / runtime-facing projection 在动作组触发后选择具体素材 |
 | `motion` / `animationKey` | 动作表现语义 key / 引用 | `orchestrator` 组织，`runtime` 执行 |
 | `duration` / `loopMode` / `endCondition` | 持续 / 结束合同字段或引用 | `scheduler` 调度 |
 | `returnTarget` | 回退目标引用 | `orchestrator` 组织回退计划 |
@@ -194,12 +204,14 @@
 
 - 接住动作组引用的图片语义
 - 解析成素材 key、素材条目和最终快照
+- 在素材池路线落地后，承接动作组内素材集合到单次运行时表现素材的解析边界
 
 `image manager` 不负责：
 
 - 决定什么时候进入某个动作组
 - 决定动作组持续多久
 - 把图片资源反向当成行为触发条件
+- 让素材池里的某张图片绕过动作组选择，直接进入 scheduler 或 trigger binding
 
 ### Runtime
 
@@ -225,11 +237,10 @@
 
 其中当前 `动作编辑` 这条长期 authoring 表面，稳定负责的是动作组的**可编辑投影**，而不是动作组 contract 的全部字段。
 
-当前稳定开放给动作编辑的动作组层级编辑范围是：
+当前动作编辑的 Basic / Advanced 投影边界是：
 
-- `动作素材`：对应图片语义上的可编辑选择
-- `动作时长`：对应持续时间合同上的可编辑部分
-- `动作模板`：对应动作表现语义上的可编辑选择
+- Basic projection：动作组素材池，对应图片语义上的可编辑表现集合，包括添加素材、启用 / 禁用、移出素材、设置封面和恢复默认素材池。
+- Advanced projection：动作时长、动作模板和触发方式，对应持续时间、动作表现语义和触发绑定上的可编辑部分。
 
 动作编辑如果允许用户新增动作组，也只应发生在产品已经开放扩展的桌宠情境里。它表达的是“在既有行为主线下插入新的表演单元”，而不是让动作编辑拥有重新定义整体行为结构的权力。
 
@@ -252,7 +263,7 @@
 2. **current editable projection**：动作编辑当前稳定开放给用户编辑的子集
 3. **derived summary**：基于 runtime、scheduler 或 action editor model 计算出的摘要和候选信息
 
-其中第 2 层当前只应覆盖：素材、时长、动作模板。
+其中第 2 层应继续拆成 Basic 和 Advanced：Basic 只覆盖动作组素材池这类普通用户默认任务，Advanced 覆盖时长、动作模板和触发绑定等行为参数。
 
 这意味着动作编辑并不是在“编辑整个动作组”，而是在编辑动作组 contract 中**当前明确开放的一部分投影**。这层投影可以扩展，但不应默认等于 contract 全量字段。
 
@@ -264,7 +275,7 @@
 2. **derived summary**  
    例如：基于 runtime 的“当前是否正在播放这组动作”、基于 scheduler 的“当前是否可触发”、基于 action editor model 的“当前有哪些可切换候选项”。
 
-严格说，动作编辑当前还会在 canonical field 和 derived summary 之间，再插入一层“editable projection”。这几类字段必须分开展示，不能混成一句“当前动作”。
+严格说，动作编辑当前还会在 canonical field 和 derived summary 之间，再插入一层“editable projection”。素材池路线落地后，这层 editable projection 还必须区分“动作组当前拥有的素材集合”和“下一次运行时实际选中的某张素材”。这几类字段必须分开展示，不能混成一句“当前动作”。
 
 更具体地说：
 
@@ -319,7 +330,7 @@
 当前 `src/suite/pet-action-editor-model.ts` 已经把动作组 contract 拆成几层清晰投影：
 
 - `definition`：canonical contract 的动作组定义层，包含 `id`、`behaviorState`、`visualSlot`、展示名、状态组信息、fallback role 等长期事实。
-- `editable`：当前 action editor 稳定开放的编辑投影，包含 `durationMs`、`selectedAppliedActionId`、可选 `imageSrc` 与是否自定义素材。
+- `editable`：当前 action editor 稳定开放的编辑投影，包含 `durationMs`、`selectedAppliedActionId`、可选 `imageSrc` 与是否自定义素材；素材池完整落地前，`imageSrc` 仍代表 legacy 单素材投影。
 - `resolvedVisual`：用户创建或替换素材后，供 runtime / preview 直接消费的解析后视觉结果。
 - `summary`：基于 runtime action template catalog、默认模板、兼容性与 live playback resolver 推导出的摘要层；它回答“当前模板/可选模板/preview 会怎样表现”，不是新的 contract 字段来源。
 - `authoringPolicy`：当前动作组是否允许编辑素材、时长、模板、删除、绑定 trigger，以及模板 catalog scope；`idle` fallback 受保护，非 idle 动作组可编辑素材 / 时长 / 模板并可绑定 trigger，用户创建组或可移除的内置组才允许删除。
@@ -333,6 +344,8 @@
 - `working`：外部工作信号或控制面切换的工作展示动作组。
 
 当前新增动作组仍受控：`createdActionGroups` 不能挂到 `idle`，并且必须匹配已有 state group 与 visual slot 模板。也就是说，用户可以新增某类已开放情境下的动作组实例，但不能通过 action editor 创建新的行为状态图。
+
+素材池路线落地后，当前落地模型应继续保持这条边界：新增或编辑素材池是在某个动作组实例内部增加表现候选，而不是新增新的 scheduler 候选、trigger token 或行为状态图。
 
 runtime 消费的不是原始 UI 卡片，而是 `src/pet-app/runtime-projection.ts` 生成的投影：
 
@@ -364,7 +377,8 @@ runtime 消费的不是原始 UI 卡片，而是 `src/pet-app/runtime-projection
 - `orchestrator` 是否仍负责选择动作组与回退语义
 - `image manager` 是否仍通过语义引用而不是原始路径承接图片资源
 - `action editor / console` 是否仍只投影 contract，而没有重新定义动作组
-- `action editor / console` 当前稳定开放的编辑范围是否仍只限于素材、时长、动作模板
+- `action editor / console` 是否仍把 Basic 素材池管理和 Advanced 行为参数分开，而不是把所有字段压进同一张卡片
+- 动作组选择和素材选择是否仍是两层选择；素材池里的单张图片是否没有绕过动作组 contract
 - 动作组 preview 是否仍从同一份 contract / projection / runtime-consumable fact 推导，而没有额外私造平行动作语义
 - 新增动作组是否仍只允许发生在产品已经开放扩展的桌宠情境里
 - 本文是否仍停留在 contract / ownership 边界，而没有滑向 schema、持久化或 runtime 写入路径设计
@@ -373,4 +387,4 @@ runtime 消费的不是原始 UI 卡片，而是 `src/pet-app/runtime-projection
 
 动作组的长期定义应该是：**一个带有触发、图片、动作、持续与回退约束的具体表演单元**。
 
-它既不是 UI 卡片，也不是当前运行时快照，更不是下拉框是否有候选项的别名。只有先把这层 contract 收口，后续代码里的 scheduler、orchestrator、runtime 和 action editor UI 才有机会围绕同一份事实继续收敛。
+它既不是 UI 卡片，也不是当前运行时快照，更不是下拉框是否有候选项的别名。素材池路线进一步要求：动作组是被调度和触发的行为单元，素材池是这个单元内部的表现集合。只有先把这层 contract 收口，后续代码里的 scheduler、orchestrator、image manager、runtime 和 action editor UI 才有机会围绕同一份事实继续收敛。

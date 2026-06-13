@@ -152,6 +152,8 @@ type PetActionGroupMaterialRef = {
 
 ### Wave 0: Product Contract
 
+状态：已完成，2026-06-13。长期产品与 runtime contract 已回填；后续进入 read model / projection 前仍需核对当前代码事实。
+
 - 更新 `docs/product/动作编辑产品说明.md`：动作编辑 Basic 主任务从“替换素材”升级为“配置动作组素材池”。
 - 更新 `docs/product/桌宠编辑模型.md`：动作组是一组行为槽位，素材池是动作组的表现集合。
 - 更新 `docs/product/桌宠素材编辑流程.md`：把“替换当前图”扩展为“添加 / 管理动作素材”，保留单图替换作为兼容子流程。

@@ -149,6 +149,8 @@ type PetActionGroupMaterialBinding = {
 
 ### Wave 0: Product And Contract Cleanup
 
+状态：已完成，2026-06-13。产品文档已明确 Basic 素材池管理与 Advanced 行为参数拆分，runtime contract 已补充投影边界。
+
 - 更新 `docs/product/动作编辑产品说明.md`，把“当前稳定开放”改成基础层与高级层。
 - 更新 `docs/product/桌宠编辑模型.md`，明确普通用户优先管理动作素材池，高级参数后置。
 - 更新 `docs/architecture/runtime/pet-action-group-contract.done.md`，把 “current editable projection” 拆成 basic projection 与 advanced projection。
