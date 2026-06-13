@@ -5,6 +5,7 @@ import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 
 export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model";
 export type ConsoleAiSettingsFormStage = "provider-selection" | "connection-form";
+export type ConsoleAiSettingsPage = "connections" | "advanced";
 
 export type ConsoleAiSettingsFormDraft = AiSettingsSnapshot & {
 	modelIds: string[];
@@ -16,6 +17,7 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
+	aiSettingsPage: ConsoleAiSettingsPage;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -34,6 +36,7 @@ export interface ConsoleAiSettingsStateController {
 		editingConfigurationId?: string | null,
 	): void;
 	setAiSettingsFormStage(aiSettingsFormStage: ConsoleAiSettingsFormStage): void;
+	setAiSettingsPage(aiSettingsPage: ConsoleAiSettingsPage): void;
 	setAiSettingsFormHasDraftApiKey(aiSettingsFormHasDraftApiKey: boolean): void;
 	setAiConnectionDiagnostic(
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null,
@@ -104,6 +107,7 @@ export function createConsoleAiSettingsState(
 	let aiSettingsFormDraft = createConsoleAiSettingsFormDraft(initialAiSettings);
 	let aiSettingsFormMode: ConsoleAiSettingsFormMode = "closed";
 	let aiSettingsFormStage: ConsoleAiSettingsFormStage = "connection-form";
+	let aiSettingsPage: ConsoleAiSettingsPage = "connections";
 	let aiSettingsEditingConfigurationId: string | null = null;
 	let aiSettingsFormHasDraftApiKey = false;
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
@@ -119,6 +123,7 @@ export function createConsoleAiSettingsState(
 				aiSettingsFormDraft,
 				aiSettingsFormMode,
 				aiSettingsFormStage,
+				aiSettingsPage,
 				aiSettingsEditingConfigurationId,
 				aiSettingsFormHasDraftApiKey,
 				aiConnectionDiagnostic,
@@ -144,6 +149,9 @@ export function createConsoleAiSettingsState(
 		},
 		setAiSettingsFormStage(nextAiSettingsFormStage) {
 			aiSettingsFormStage = nextAiSettingsFormStage;
+		},
+		setAiSettingsPage(nextAiSettingsPage) {
+			aiSettingsPage = nextAiSettingsPage;
 		},
 		setAiSettingsFormHasDraftApiKey(nextAiSettingsFormHasDraftApiKey) {
 			aiSettingsFormHasDraftApiKey = nextAiSettingsFormHasDraftApiKey;

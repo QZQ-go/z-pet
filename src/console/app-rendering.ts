@@ -11,6 +11,7 @@ import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormMode,
 	ConsoleAiSettingsFormStage,
+	ConsoleAiSettingsPage,
 } from "./ai-settings-state";
 import type { ConsoleAiChatActionDiagnostic } from "./ai-chat-action-diagnostic";
 import {
@@ -94,6 +95,7 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
+	aiSettingsPage: ConsoleAiSettingsPage;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
@@ -126,6 +128,7 @@ export function renderConsoleMarkup({
 	aiSettingsFormDraft,
 	aiSettingsFormMode,
 	aiSettingsFormStage,
+	aiSettingsPage,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
@@ -210,6 +213,7 @@ export function renderConsoleMarkup({
 							aiSettings: aiSettingsFormDraft,
 							aiSettingsFormMode,
 							aiSettingsFormStage,
+							aiSettingsPage,
 							aiSettingsEditingConfigurationId,
 							aiSettingsFormHasDraftApiKey,
 							aiModelOptions,

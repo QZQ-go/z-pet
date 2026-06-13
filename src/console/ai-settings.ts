@@ -30,6 +30,7 @@ import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormMode,
+	ConsoleAiSettingsPage,
 	ConsoleAiSettingsFormStage,
 } from "./ai-settings-state";
 import type { ConsoleAiChatActionDiagnostic } from "./ai-chat-action-diagnostic";
@@ -450,21 +451,50 @@ function renderAiTitleTaskModelSetting({
 		})
 		.join("");
 	const hasOptions = options.length > 0;
+	const selectedSummary = titleTaskModel
+		? aiConfigurations
+			.flatMap((configuration) => getEnabledAiConfigurationModels(configuration).map((model) => ({
+				configuration,
+				model,
+			})))
+			.find(({ configuration, model }) => (
+				configuration.id === titleTaskModel.configurationId
+				&& model.id === titleTaskModel.modelId
+			))
+		: null;
+	const selectedServiceName = selectedSummary
+		? getAiServiceName(
+				selectedSummary.configuration.providerId,
+				selectedSummary.configuration.servicePresetId,
+				selectedSummary.configuration.serviceName,
+			)
+		: "";
+	const selectedModelLabel = selectedSummary
+		? `${selectedServiceName} / ${selectedSummary.model.displayName ?? selectedSummary.model.id}`
+		: "使用首条消息作为标题";
 
 	return `
-		<div class="pet-console-section__summary" data-ai-title-task-model-setting>
-			<div class="pet-console-summary-grid">
-				<div class="pet-console-summary-row" data-console-summary-row>
-					<span>标题优化模型</span>
-					<label class="pet-ai-config-mini-field" for="console-ai-title-task-model">
-						<select id="console-ai-title-task-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-title-task-model-select ${hasOptions ? "" : "disabled"}>
-							<option value="" ${titleTaskModel ? "" : "selected"}>不使用 AI 自动优化标题</option>
-							${options}
-						</select>
-					</label>
+		<section class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-ai-advanced-card" data-ai-title-task-model-setting>
+			<div class="pet-ai-advanced-card__main">
+				<div>
+					<h3>会话自动命名</h3>
+					<p>聊天会先用首条消息生成可识别标题；选择任务模型后，会在首轮回复完成后用轻量后台任务优化标题。</p>
 				</div>
+				<span class="pet-ui-tag">${escapeHtml(titleTaskModel ? "已启用 AI 优化" : "未启用 AI 优化")}</span>
 			</div>
-		</div>
+			<div class="pet-ai-advanced-setting-row">
+				<div class="pet-ai-advanced-setting-row__copy">
+					<strong>任务模型</strong>
+					<small>${escapeHtml(selectedModelLabel)}</small>
+				</div>
+				<label class="pet-ai-config-mini-field" for="console-ai-title-task-model">
+					<select id="console-ai-title-task-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-title-task-model-select ${hasOptions ? "" : "disabled"}>
+						<option value="" ${titleTaskModel ? "" : "selected"}>不使用 AI 自动优化</option>
+						${options}
+					</select>
+				</label>
+			</div>
+		</section>
 	`.trim();
 }
 
@@ -1895,6 +1925,7 @@ export function renderAiSettingsPanel({
 	aiSettings,
 	aiSettingsFormMode,
 	aiSettingsFormStage,
+	aiSettingsPage,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
@@ -1910,6 +1941,7 @@ export function renderAiSettingsPanel({
 	aiSettings: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
+	aiSettingsPage: ConsoleAiSettingsPage;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
@@ -1941,6 +1973,38 @@ export function renderAiSettingsPanel({
 			</div>
 		`.trim();
 
+	if (aiSettingsPage === "advanced") {
+		return `
+			<section class="pet-console-panel" data-console-panel="ai">
+				<div class="pet-console-section__header">
+					<div class="pet-console-section__heading">
+						<p class="pet-console-section__eyebrow">AI</p>
+						<h2>高级设置</h2>
+						<p class="pet-console-section__caption">放置低频、后台任务相关的 AI 行为；连接、凭据和默认聊天模型仍在主页面管理。</p>
+					</div>
+					<div class="pet-console-toolbar">
+						<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-ai-settings-page-back>返回 AI 设置</button>
+					</div>
+				</div>
+				<div class="pet-ai-advanced-list">
+					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel })}
+				</div>
+				${renderAiSettingsFormDialog({
+					aiSettings,
+					aiModelOptions,
+					aiModelDiscoveryResult,
+					isDiscoveringAiModels,
+					aiSettingsFormMode,
+					aiSettingsFormStage,
+					aiSettingsEditingConfigurationId,
+					aiCredentialStore,
+					aiConnectionDiagnostic,
+					hasDraftApiKey: aiSettingsFormHasDraftApiKey,
+				})}
+			</section>
+		`.trim();
+	}
+
 	return `
 		<section class="pet-console-panel" data-console-panel="ai">
 			<div class="pet-console-section__header">
@@ -1950,10 +2014,15 @@ export function renderAiSettingsPanel({
 					<p class="pet-console-section__caption">AI 设置只展示本机连接配置；一条连接可以保存多个模型，凭据只保存在本机。</p>
 				</div>
 				<div class="pet-console-toolbar">
+					<button class="pet-ui-icon-button pet-ai-settings-advanced-button" type="button" data-ai-settings-page-open="advanced" aria-label="打开 AI 高级设置" title="高级设置">
+						<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+							<path d="M12 15.25a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z" stroke="currentColor" stroke-width="1.7"/>
+							<path d="M19.4 13.4a7.7 7.7 0 0 0 0-2.8l1.55-1.2-1.5-2.6-1.9.76a7.2 7.2 0 0 0-2.42-1.4L14.85 4h-3.7l-.28 2.16a7.2 7.2 0 0 0-2.42 1.4l-1.9-.76-1.5 2.6 1.55 1.2a7.7 7.7 0 0 0 0 2.8l-1.55 1.2 1.5 2.6 1.9-.76a7.2 7.2 0 0 0 2.42 1.4l.28 2.16h3.7l.28-2.16a7.2 7.2 0 0 0 2.42-1.4l1.9.76 1.5-2.6-1.55-1.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+						</svg>
+					</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-ai-settings-form-open="create">新建连接</button>
 				</div>
 			</div>
-			${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel })}
 			<div class="pet-ai-config-list" data-ai-configuration-list>
 				${configurationCards}
 			</div>

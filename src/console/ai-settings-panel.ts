@@ -29,6 +29,7 @@ import {
 	createConsoleAiSettingsFormDraft,
 	type ConsoleAiSettingsFormDraft,
 	type ConsoleAiSettingsFormMode,
+	type ConsoleAiSettingsPage,
 	type ConsoleAiSettingsFormStage,
 } from "./ai-settings-state";
 import type { PetConsoleToastController } from "./pet-console-toast";
@@ -46,6 +47,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	) => Promise<AiModelDiscoveryResult>;
 	initialAiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	initialAiSettingsFormStage: ConsoleAiSettingsFormStage;
+	initialAiSettingsPage: ConsoleAiSettingsPage;
 	initialAiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	initialIsTestingAiConnection: boolean;
 	initialIsDiscoveringAiModels: boolean;
@@ -56,6 +58,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 		editingConfigurationId?: string | null,
 	) => void;
 	setAiSettingsFormStage: (aiSettingsFormStage: ConsoleAiSettingsFormStage) => void;
+	setAiSettingsPage: (aiSettingsPage: ConsoleAiSettingsPage) => void;
 	setAiSettingsFormHasDraftApiKey: (aiSettingsFormHasDraftApiKey: boolean) => void;
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
@@ -122,6 +125,7 @@ export function mountAiSettingsPanelInteractions({
 	aiModelDiscoverer,
 	initialAiSettingsFormDraft,
 	initialAiSettingsFormStage,
+	initialAiSettingsPage,
 	initialAiModelDiscoveryResult,
 	initialIsTestingAiConnection,
 	initialIsDiscoveringAiModels,
@@ -129,6 +133,7 @@ export function mountAiSettingsPanelInteractions({
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
 	setAiSettingsFormStage,
+	setAiSettingsPage,
 	setAiSettingsFormHasDraftApiKey,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
@@ -139,6 +144,7 @@ export function mountAiSettingsPanelInteractions({
 }: MountAiSettingsPanelInteractionsOptions): void {
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
 	let aiSettingsFormStage = initialAiSettingsFormStage;
+	let aiSettingsPage = initialAiSettingsPage;
 	let isTestingAiConnection = initialIsTestingAiConnection;
 	let isDiscoveringAiModels = initialIsDiscoveringAiModels;
 	let hasAutoDiscoveredDefaultModels = initialAiModelDiscoveryResult !== null;
@@ -222,6 +228,12 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const titleTaskModelSelect = root.querySelector<HTMLSelectElement>(
 		"[data-ai-title-task-model-select]",
+	);
+	const openAdvancedPageAction = root.querySelector<HTMLButtonElement>(
+		"[data-ai-settings-page-open=\"advanced\"]",
+	);
+	const backToConnectionsPageAction = root.querySelector<HTMLButtonElement>(
+		"[data-ai-settings-page-back]",
 	);
 	const defaultModelMenu = root.querySelector<HTMLElement>(
 		"[data-ai-default-model-menu]",
@@ -1466,6 +1478,18 @@ export function mountAiSettingsPanelInteractions({
 			menu,
 			select,
 		});
+	});
+
+	openAdvancedPageAction?.addEventListener("click", () => {
+		aiSettingsPage = "advanced";
+		setAiSettingsPage(aiSettingsPage);
+		syncMarkup();
+	});
+
+	backToConnectionsPageAction?.addEventListener("click", () => {
+		aiSettingsPage = "connections";
+		setAiSettingsPage(aiSettingsPage);
+		syncMarkup();
 	});
 
 	titleTaskModelSelect?.addEventListener("change", () => {

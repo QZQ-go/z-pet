@@ -19,6 +19,7 @@ import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormStage,
 	ConsoleAiSettingsStateController,
+	ConsoleAiSettingsPage,
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
@@ -101,6 +102,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiModelDiscoverer: PetConsoleAiModelDiscoverer;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
+	aiSettingsPage: ConsoleAiSettingsPage;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
@@ -108,6 +110,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: ConsoleAiSettingsStateController["setAiSettingsFormMode"];
 	setAiSettingsFormStage: ConsoleAiSettingsStateController["setAiSettingsFormStage"];
+	setAiSettingsPage: ConsoleAiSettingsStateController["setAiSettingsPage"];
 	setAiSettingsFormHasDraftApiKey: ConsoleAiSettingsStateController["setAiSettingsFormHasDraftApiKey"];
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
@@ -159,6 +162,7 @@ export function mountActiveConsoleSectionInteractions({
 	aiModelDiscoverer,
 	aiSettingsFormDraft,
 	aiSettingsFormStage,
+	aiSettingsPage,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
@@ -166,6 +170,7 @@ export function mountActiveConsoleSectionInteractions({
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
 	setAiSettingsFormStage,
+	setAiSettingsPage,
 	setAiSettingsFormHasDraftApiKey,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
@@ -265,6 +270,7 @@ export function mountActiveConsoleSectionInteractions({
 			aiModelDiscoverer,
 			initialAiSettingsFormDraft: aiSettingsFormDraft,
 			initialAiSettingsFormStage: aiSettingsFormStage,
+			initialAiSettingsPage: aiSettingsPage,
 			initialAiModelDiscoveryResult: aiModelDiscoveryResult,
 			initialIsTestingAiConnection: isTestingAiConnection,
 			initialIsDiscoveringAiModels: isDiscoveringAiModels,
@@ -272,6 +278,7 @@ export function mountActiveConsoleSectionInteractions({
 			setAiSettingsFormDraft,
 			setAiSettingsFormMode,
 			setAiSettingsFormStage,
+			setAiSettingsPage,
 			setAiSettingsFormHasDraftApiKey,
 			setAiConnectionDiagnostic,
 			setAiModelDiscoveryResult,

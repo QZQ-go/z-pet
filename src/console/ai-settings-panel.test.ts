@@ -613,6 +613,18 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 
+		expect(root.querySelector("[data-ai-title-task-model-select]")).toBeNull();
+		const advancedSettingsAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-settings-page-open=\"advanced\"]",
+		);
+		if (!advancedSettingsAction) {
+			throw new Error("Expected AI advanced settings action to mount");
+		}
+		advancedSettingsAction.click();
+		expect(root.querySelector("[data-console-panel=\"ai\"]")?.textContent).toContain(
+			"会话自动命名",
+		);
+
 		const titleTaskModelSelect = root.querySelector<HTMLSelectElement>(
 			"[data-ai-title-task-model-select]",
 		);
@@ -621,7 +633,7 @@ describe("ai-settings-panel", () => {
 		}
 
 		expect(titleTaskModelSelect.value).toBe("");
-		expect(titleTaskModelSelect.textContent).toContain("不使用 AI 自动优化标题");
+		expect(titleTaskModelSelect.textContent).toContain("不使用 AI 自动优化");
 
 		const titleTaskOption = Array.from(titleTaskModelSelect.options).find(
 			(option) => option.dataset.aiTitleTaskModelId === "gpt-5.4-mini",
@@ -656,6 +668,16 @@ describe("ai-settings-panel", () => {
 		);
 
 		expect(aiSettingsStore.getTitleTaskModel()).toBeNull();
+
+		const backAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-settings-page-back]",
+		);
+		if (!backAction) {
+			throw new Error("Expected AI settings back action to mount");
+		}
+		backAction.click();
+		expect(root.querySelector("[data-ai-title-task-model-select]")).toBeNull();
+		expect(root.querySelector("[data-ai-settings-page-open=\"advanced\"]")).not.toBeNull();
 	});
 
 	it("creates one AI connection with a manually entered default model from the first dialog", async () => {

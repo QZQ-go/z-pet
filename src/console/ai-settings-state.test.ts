@@ -16,6 +16,7 @@ describe("console AI settings state", () => {
 			aiSettingsFormDraft: createConsoleAiSettingsFormDraft(initialAiSettings),
 			aiSettingsFormMode: "closed",
 			aiSettingsFormStage: "connection-form",
+			aiSettingsPage: "connections",
 			aiSettingsEditingConfigurationId: null,
 			aiSettingsFormHasDraftApiKey: false,
 			aiConnectionDiagnostic: null,
@@ -58,6 +59,7 @@ describe("console AI settings state", () => {
 		});
 
 		controller.setAiSettingsFormMode("edit", "configuration-1");
+		controller.setAiSettingsPage("advanced");
 		controller.setAiSettingsFormHasDraftApiKey(true);
 		controller.setAiConnectionDiagnostic(diagnostic);
 		controller.setAiFailureDiagnostics([
@@ -74,6 +76,7 @@ describe("console AI settings state", () => {
 			aiSettingsFormDraft: nextFormDraft,
 			aiSettingsFormMode: "edit",
 			aiSettingsFormStage: "connection-form",
+			aiSettingsPage: "advanced",
 			aiSettingsEditingConfigurationId: "configuration-1",
 			aiSettingsFormHasDraftApiKey: true,
 			aiConnectionDiagnostic: diagnostic,
