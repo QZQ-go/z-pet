@@ -447,6 +447,11 @@ export function mountActionEditorPanelInteractions({
       return [...pools, nextPool];
     });
   };
+  const removeActionGroupMaterialPool = (actionGroupId: string): void => {
+    persistActionGroupMaterialPools((pools) =>
+      pools.filter((pool) => pool.actionGroupId !== actionGroupId),
+    );
+  };
   const addActionGroupMaterial = ({
     actionGroupId,
     item,
@@ -750,6 +755,7 @@ export function mountActionEditorPanelInteractions({
       });
 
       resetAction.addEventListener("click", () => {
+        removeActionGroupMaterialPool(actionGroup.id);
         if (actionGroup.source === "user") {
           persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => {
             const {
