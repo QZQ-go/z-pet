@@ -2014,11 +2014,12 @@ export function renderAiSettingsPanel({
 					<p class="pet-console-section__caption">AI 设置只展示本机连接配置；一条连接可以保存多个模型，凭据只保存在本机。</p>
 				</div>
 				<div class="pet-console-toolbar">
-					<button class="pet-ui-icon-button pet-ai-settings-advanced-button" type="button" data-ai-settings-page-open="advanced" aria-label="打开 AI 高级设置" title="高级设置">
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-settings-advanced-button" type="button" data-ai-settings-page-open="advanced" aria-label="打开 AI 高级设置" title="高级设置">
 						<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
 							<path d="M12 15.25a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z" stroke="currentColor" stroke-width="1.7"/>
 							<path d="M19.4 13.4a7.7 7.7 0 0 0 0-2.8l1.55-1.2-1.5-2.6-1.9.76a7.2 7.2 0 0 0-2.42-1.4L14.85 4h-3.7l-.28 2.16a7.2 7.2 0 0 0-2.42 1.4l-1.9-.76-1.5 2.6 1.55 1.2a7.7 7.7 0 0 0 0 2.8l-1.55 1.2 1.5 2.6 1.9-.76a7.2 7.2 0 0 0 2.42 1.4l.28 2.16h3.7l.28-2.16a7.2 7.2 0 0 0 2.42-1.4l1.9.76 1.5-2.6-1.55-1.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
 						</svg>
+						<span>高级设置</span>
 					</button>
 				</div>
 			</div>

@@ -461,13 +461,22 @@
 }
 
 .pet-ai-settings-advanced-button {
-  --pet-ui-icon-button-size: 36px;
-  --pet-ui-icon-button-radius: 8px;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--pet-console-muted);
 }
 
 .pet-ai-settings-advanced-button svg {
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.pet-ai-settings-advanced-button span {
+  font-size: 13px;
+  line-height: 1.2;
 }
 
 .pet-ai-advanced-list {
