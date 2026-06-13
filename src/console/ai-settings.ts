@@ -1969,7 +1969,7 @@ export function renderAiSettingsPanel({
 			: `
 			<div class="pet-ui-empty pet-ai-config-empty" data-ai-configuration-empty>
 				<p><strong>还没有保存的 AI 配置</strong></p>
-				<p>点击“新建连接”后填写服务商、认证和 API 地址；模型会作为连接下的可选项展示，可在连接卡片内继续管理。</p>
+				<p>使用下方的加号添加服务商连接；模型会作为连接下的可选项展示，可在连接卡片内继续管理。</p>
 			</div>
 		`.trim();
 
@@ -2020,11 +2020,15 @@ export function renderAiSettingsPanel({
 							<path d="M19.4 13.4a7.7 7.7 0 0 0 0-2.8l1.55-1.2-1.5-2.6-1.9.76a7.2 7.2 0 0 0-2.42-1.4L14.85 4h-3.7l-.28 2.16a7.2 7.2 0 0 0-2.42 1.4l-1.9-.76-1.5 2.6 1.55 1.2a7.7 7.7 0 0 0 0 2.8l-1.55 1.2 1.5 2.6 1.9-.76a7.2 7.2 0 0 0 2.42 1.4l.28 2.16h3.7l.28-2.16a7.2 7.2 0 0 0 2.42-1.4l1.9.76 1.5-2.6-1.55-1.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
 						</svg>
 					</button>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-ai-settings-form-open="create">新建连接</button>
 				</div>
 			</div>
 			<div class="pet-ai-config-list" data-ai-configuration-list>
 				${configurationCards}
+			</div>
+			<div class="pet-ai-config-create">
+				<button class="pet-ai-config-create__button" type="button" data-ai-settings-form-open="create" aria-label="新建 AI 连接" title="新建 AI 连接">
+					<span aria-hidden="true"></span>
+				</button>
 			</div>
 			${renderAiSettingsFormDialog({
 				aiSettings,

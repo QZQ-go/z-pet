@@ -3,6 +3,10 @@
     grid-template-columns: 1fr;
   }
 
+  .pet-ai-config-create {
+    left: 50%;
+  }
+
   .pet-console-sidebar {
     position: static;
     border-right: 0;
