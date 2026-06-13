@@ -291,7 +291,7 @@ describe("pet-app window layout", () => {
 		});
 	});
 
-	it("opens the Windows resize editor instead of entering main-window handle editing", async () => {
+	it("opens the isolated resize editor instead of entering main-window handle editing", async () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
 			value: {},
@@ -353,7 +353,7 @@ describe("pet-app window layout", () => {
 		});
 	});
 
-	it("temporarily moves the pet into the Windows resize editor safe area and restores it on cancel", async () => {
+	it("temporarily moves the pet into the isolated resize editor safe area and restores it on cancel", async () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
 			value: {},
@@ -436,7 +436,7 @@ describe("pet-app window layout", () => {
 		expect(windowController.showWindowCalls).toBeGreaterThan(0);
 	});
 
-	it("budgets the Windows resize editor entry position for the max editable scale even when the current pet is smaller", async () => {
+	it("budgets the isolated resize editor entry position for the max editable scale even when the current pet is smaller", async () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
 			value: {},
@@ -491,7 +491,7 @@ describe("pet-app window layout", () => {
 			surface: "main",
 			category: "resize-editor-handoff-geometry",
 			severity: "info",
-			message: "resolved Windows resize editor handoff geometry",
+			message: "resolved isolated resize editor handoff geometry",
 			payload: expect.objectContaining({
 				petScale: 0.57,
 				maxPetScale: 1,
@@ -506,7 +506,7 @@ describe("pet-app window layout", () => {
 		});
 	});
 
-	it("keeps the saved Windows resize editor result instead of restoring the temporary entry position", async () => {
+	it("keeps the saved isolated resize editor result instead of restoring the temporary entry position", async () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
 			value: {},
@@ -883,7 +883,7 @@ describe("pet-app window layout", () => {
 		expect(scaleLabel?.textContent).toBeTruthy();
 	});
 
-	it("keeps the main-window handle UI out of the Windows resize editor route", async () => {
+	it("keeps the main-window handle UI out of the isolated resize editor route", async () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
 			value: {},

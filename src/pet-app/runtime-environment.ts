@@ -1,11 +1,17 @@
+export function isTauriRuntime(): boolean {
+	if (typeof window === "undefined") {
+		return false;
+	}
+
+	return "__TAURI_INTERNALS__" in window || "__TAURI__" in window;
+}
+
 export function isWindowsTauriRuntime(): boolean {
 	if (typeof window === "undefined" || typeof navigator === "undefined") {
 		return false;
 	}
 
-	const tauriRuntimePresent =
-		"__TAURI_INTERNALS__" in window || "__TAURI__" in window;
-	if (!tauriRuntimePresent) {
+	if (!isTauriRuntime()) {
 		return false;
 	}
 

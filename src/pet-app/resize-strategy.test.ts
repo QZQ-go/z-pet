@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolvePetResizeStrategy } from "./resize-strategy";
+import {
+	PET_RESIZE_STRATEGY_OVERRIDE_STORAGE_KEY,
+	resolvePetResizeStrategy,
+} from "./resize-strategy";
 
 function enableTauriRuntime(): void {
 	Object.defineProperty(window, "__TAURI_INTERNALS__", {
@@ -25,35 +28,70 @@ describe("pet resize strategy", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+		window.localStorage.clear();
+		window.history.replaceState(null, "", "/");
 	});
 
-	it("uses the isolated resize editor only for Windows Tauri runtime", () => {
+	it("uses the isolated resize editor for Windows Tauri runtime", () => {
 		enableTauriRuntime();
 		mockNavigatorPlatform({
 			platform: "Win32",
 			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
 		});
 
-		expect(resolvePetResizeStrategy()).toBe("windows-resize-editor");
+		expect(resolvePetResizeStrategy()).toBe("isolated-resize-editor");
 	});
 
-	it("keeps macOS Tauri runtime on main-window corner handles", () => {
+	it("uses the isolated resize editor for macOS Tauri runtime by default", () => {
 		enableTauriRuntime();
 		mockNavigatorPlatform({
 			platform: "MacIntel",
 			userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)",
 		});
 
-		expect(resolvePetResizeStrategy()).toBe("main-window-corner-handles");
+		expect(resolvePetResizeStrategy()).toBe("isolated-resize-editor");
 	});
 
-	it("keeps browser-only Windows user agents on the main-window strategy", () => {
+	it("keeps browser-only Windows user agents on the corner-handle experiment", () => {
 		mockNavigatorPlatform({
 			platform: "Win32",
 			userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
 		});
 
-		expect(resolvePetResizeStrategy()).toBe("main-window-corner-handles");
+		expect(resolvePetResizeStrategy()).toBe("main-window-corner-handles-experiment");
+	});
+
+	it("allows a query override to re-enable the main-window corner-handle experiment", () => {
+		enableTauriRuntime();
+		mockNavigatorPlatform({
+			platform: "MacIntel",
+			userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)",
+		});
+		window.history.replaceState(
+			null,
+			"",
+			"/?resizeStrategy=main-window-corner-handles-experiment",
+		);
+
+		expect(resolvePetResizeStrategy()).toBe("main-window-corner-handles-experiment");
+	});
+
+	it("accepts the legacy corner-handle strategy name as an experiment override", () => {
+		enableTauriRuntime();
+		window.localStorage.setItem(
+			PET_RESIZE_STRATEGY_OVERRIDE_STORAGE_KEY,
+			"main-window-corner-handles",
+		);
+
+		expect(resolvePetResizeStrategy()).toBe("main-window-corner-handles-experiment");
+	});
+
+	it("accepts the legacy Windows editor strategy name as the isolated editor override", () => {
+		window.localStorage.setItem(
+			PET_RESIZE_STRATEGY_OVERRIDE_STORAGE_KEY,
+			"windows-resize-editor",
+		);
+
+		expect(resolvePetResizeStrategy()).toBe("isolated-resize-editor");
 	});
 });
-

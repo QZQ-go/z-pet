@@ -267,7 +267,7 @@ export function mountPetApp(
 		windowLayoutSync.setLastAppliedWindowLayout(nextLayout);
 	}
 
-	async function openWindowsResizeEditor(): Promise<void> {
+	async function openIsolatedResizeEditor(): Promise<void> {
 		const [outerPositionPhysicalPx, outerSizeLogicalPx, scaleFactor] =
 			await Promise.all([
 				windowController.getWindowOuterPosition(),
@@ -362,7 +362,7 @@ export function mountPetApp(
 			surface: "main",
 			category: "resize-editor-handoff-geometry",
 			severity: "info",
-			message: "resolved Windows resize editor handoff geometry",
+			message: "resolved isolated resize editor handoff geometry",
 			payload: {
 				petScale: currentEffectivePetScale,
 				maxPetScale,
@@ -564,7 +564,7 @@ export function mountPetApp(
 		windowController,
 		applyPetScale,
 		syncWindowLayout: windowLayoutSync.syncWindowLayout,
-		openResizeEditor: openWindowsResizeEditor,
+		openResizeEditor: openIsolatedResizeEditor,
 		dispatchRuntimeCommand(command) {
 			void runtime.dispatch(command);
 		},

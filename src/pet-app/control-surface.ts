@@ -738,7 +738,7 @@ export function createPetControlSurface({
   }
 
 	function handleResizeAction(): void {
-    if (openResizeEditor && resolvePetResizeStrategy() === "windows-resize-editor") {
+    if (openResizeEditor && resolvePetResizeStrategy() === "isolated-resize-editor") {
       clearDocumentSelection();
       closeContextMenu({ refreshRestCycle: false });
       isSettingsOpen = false;
