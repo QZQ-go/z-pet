@@ -1,5 +1,6 @@
 import type {
   PetActionEditorCreatedActionGroupInput,
+  PetActionEditorResolvedActionGroupMaterialPool,
   PetActionEditorSuiteActionGroupInput,
 } from './pet-action-editor-model';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
@@ -56,5 +57,27 @@ export function resolveActionGroupAssetSources<T extends PetActionEditorCreatedA
     const entry = resolveSuiteAssetRef(actionGroup.assetRef, installedAssetRegistry);
 
     return entry ? { ...actionGroup, imageSrc: entry.src } : actionGroup;
+  });
+}
+
+export function resolveActionGroupMaterialPoolSources(
+  pools: PetActionEditorResolvedActionGroupMaterialPool[],
+  installedAssetRegistry?: InstalledAssetRegistry,
+): PetActionEditorResolvedActionGroupMaterialPool[] {
+  return pools.map((pool) => {
+    const resolvedMaterialSources = pool.materialRefs.reduce<Partial<Record<string, string>>>(
+      (sources, materialRef) => {
+        const entry = resolveSuiteAssetRef(materialRef.assetRef, installedAssetRegistry);
+        if (entry) {
+          sources[materialRef.assetRef.assetId] = entry.src;
+        }
+        return sources;
+      },
+      {},
+    );
+
+    return Object.keys(resolvedMaterialSources).length > 0
+      ? { ...pool, resolvedMaterialSources }
+      : pool;
   });
 }

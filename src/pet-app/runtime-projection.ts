@@ -1,6 +1,7 @@
 import {
   createDesktopPetActionEditorModel,
   type PetActionEditorActionGroup,
+  type PetActionEditorResolvedActionGroupMaterialPool,
   type PetActionEditorCreatedActionGroupInput,
   type PetActionEditorSuiteActionGroupInput,
   type PetActionGroupSetting,
@@ -37,6 +38,7 @@ export function createPetRuntimeProjection({
   actionEditorActionGroupSettings,
   actionGroups,
   createdActionGroups = [],
+  actionGroupMaterialPools = [],
   removedActionEditorActionGroupIds = [],
   triggerBindings,
 }: {
@@ -46,6 +48,7 @@ export function createPetRuntimeProjection({
   >;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
+  actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
   removedActionEditorActionGroupIds?: string[];
   triggerBindings?: PetTriggerBindings;
 }): PetRuntimeProjection {
@@ -54,6 +57,7 @@ export function createPetRuntimeProjection({
     actionGroupSettings: actionEditorActionGroupSettings,
     actionGroups,
     createdActionGroups,
+    actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
   });
   const runtimeActionGroups = actionEditorModel.actionGroups.filter(
@@ -107,6 +111,13 @@ function isRuntimeActiveActionGroup(
 
   const groupVisualSrc = actionGroup.resolvedVisual?.src.trim();
   if (groupVisualSrc) {
+    return true;
+  }
+
+  if (
+    !actionGroup.materialPool.usesLegacySingleMaterial &&
+    actionGroup.materialPool.enabledMaterials.some((material) => material.src)
+  ) {
     return true;
   }
 
@@ -251,6 +262,7 @@ export function createPetRuntimeProjectionFromPreferences(
     | "actionEditorActionGroupSettings"
     | "actionGroups"
     | "createdActionGroups"
+    | "actionGroupMaterialPools"
     | "removedActionEditorActionGroupIds"
     | "suiteLibrary"
   > & { triggerBindings?: PetPreferences["triggerBindings"] },
@@ -266,6 +278,7 @@ export function createPetRuntimeProjectionFromPreferences(
       preferences.actionEditorActionGroupSettings,
     actionGroups: preferences.actionGroups,
     createdActionGroups: preferences.createdActionGroups,
+    actionGroupMaterialPools: preferences.actionGroupMaterialPools,
     removedActionEditorActionGroupIds:
       preferences.removedActionEditorActionGroupIds ?? [],
     triggerBindings: preferences.triggerBindings,

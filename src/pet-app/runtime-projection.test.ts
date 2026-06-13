@@ -254,6 +254,54 @@ describe("createPetRuntimeProjection", () => {
     expect(projection.triggerBindings["ai.presence.thinking"]).toBeNull();
   });
 
+  it("activates action groups from enabled material pool sources", () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {
+        "feedback-thinking": "",
+      },
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      actionGroupMaterialPools: [
+        {
+          actionGroupId: "feedback-thinking",
+          coverAssetRef: { type: "user", assetId: "user:thinking-a" },
+          materialRefs: [
+            {
+              assetRef: { type: "user", assetId: "user:thinking-a" },
+              enabled: true,
+            },
+          ],
+          resolvedMaterialSources: {
+            "user:thinking-a": "asset://local/thinking-a.webp",
+          },
+        },
+      ],
+      triggerBindings: {
+        "pet-click.head": "feedback-head-pat",
+        "pet-click.body": "feedback-shy",
+        "context-menu.feedback": "feedback-phone-call",
+        "scheduler.free-activity": null,
+        "ai.action.expression": "expression",
+        "ai.action.expression-singing": "expression-singing",
+        "ai.action.expression-crying": "expression-crying",
+        "ai.action.expression-angry": "expression-angry",
+        "ai.action.expression-happy": "expression-happy",
+        "ai.action.expression-sleepy": "expression-sleepy",
+        "ai.action.expression-smug": "expression-smug",
+        "ai.action.expression-confused": "expression-confused",
+        "ai.expression.happy": "expression-happy",
+        "ai.expression.shy": "feedback-shy",
+        "ai.presence.thinking": "feedback-thinking",
+      },
+    });
+
+    expect(projection.availableActionGroupModes).toContain("feedback-thinking");
+    expect(projection.triggerBindings["ai.presence.thinking"]).toEqual({
+      actionGroupId: "feedback-thinking",
+      actionToken: "feedback-thinking",
+    });
+  });
+
   it("keeps custom action group ids while projecting their runtime action token", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},

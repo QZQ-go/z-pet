@@ -19,6 +19,7 @@ import {
 } from '../runtime/pet-runtime-contract';
 import {
   resolveActionGroupAssetSources,
+  resolveActionGroupMaterialPoolSources,
   resolveSuiteAppearanceSources,
 } from '../suite/pet-suite-asset-resolver';
 import {
@@ -318,7 +319,10 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.installedAssetRegistry,
   );
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(preferences.removedActionEditorActionGroupIds);
-  const actionGroupMaterialPools = sanitizeActionGroupMaterialPools(preferences.actionGroupMaterialPools);
+  const actionGroupMaterialPools = resolveActionGroupMaterialPoolSources(
+    sanitizeActionGroupMaterialPools(preferences.actionGroupMaterialPools),
+    preferences.installedAssetRegistry,
+  );
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
     actionGroupSettings: actionGroupDurationSettings,
     createdActionGroups,
@@ -429,7 +433,10 @@ function sanitizeSuite(
     installedAssetRegistry,
   );
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds);
-  const actionGroupMaterialPools = sanitizeActionGroupMaterialPools(candidate.actionGroupMaterialPools);
+  const actionGroupMaterialPools = resolveActionGroupMaterialPoolSources(
+    sanitizeActionGroupMaterialPools(candidate.actionGroupMaterialPools),
+    installedAssetRegistry,
+  );
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
     actionGroupSettings: actionGroupDurationSettings,
     createdActionGroups,

@@ -301,14 +301,47 @@ export function createPetRuntime({
     activeRuntimeActionGroupId = undefined;
   }
 
+  function selectRuntimeMaterialForActionGroup(
+    actionGroup: PetActionEditorActionGroup | null,
+  ): PetActionEditorActionGroup | null {
+    if (!actionGroup || actionGroup.materialPool.usesLegacySingleMaterial) {
+      return actionGroup;
+    }
+
+    const candidates = actionGroup.materialPool.enabledMaterials.filter(
+      (material) => material.src,
+    );
+    if (candidates.length === 0) {
+      return actionGroup;
+    }
+
+    const index = Math.min(
+      candidates.length - 1,
+      Math.max(0, Math.floor(random() * candidates.length)),
+    );
+    const selectedMaterial = candidates[index];
+    if (!selectedMaterial.src) {
+      return actionGroup;
+    }
+
+    return {
+      ...actionGroup,
+      resolvedVisual: {
+        src: selectedMaterial.src,
+        hitTestSrc: selectedMaterial.src,
+        assetKey: selectedMaterial.id,
+      },
+    };
+  }
+
   function setActiveRuntimeActionGroup(
     actionToken: PetRuntimeActionGroupMode,
     actionGroup: PetActionEditorActionGroup | null,
     actionGroupId?: string,
   ): void {
     activeRuntimeActionToken = actionToken;
-    activeRuntimeActionGroup = actionGroup;
-    activeRuntimeActionGroupId = actionGroup?.id ?? actionGroupId;
+    activeRuntimeActionGroup = selectRuntimeMaterialForActionGroup(actionGroup);
+    activeRuntimeActionGroupId = activeRuntimeActionGroup?.id ?? actionGroupId;
   }
 
   function isActiveRuntimeActionGroupMatch(input: {
@@ -465,7 +498,9 @@ export function createPetRuntime({
     actionToken: PetRuntimeAvailableActionGroupMode,
   ): PetActionEditorActionGroup | null {
     if (!actionGroupId) {
-      return null;
+      return (
+        actionGroups.find((group) => group.slot === actionToken) ?? null
+      );
     }
 
     return (
