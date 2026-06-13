@@ -110,10 +110,10 @@ export const PET_CONSOLE_SECTIONS = [
 	},
 	{
 		id: "advanced",
-		group: "regular",
-		title: "高级",
-		eyebrow: "Advanced",
-		summary: "低频排障、诊断复制和开发辅助入口。",
+		group: "maintenance",
+		title: "诊断",
+		eyebrow: "Diagnostics",
+		summary: "复制脱敏排障摘要，清除本机诊断记录。",
 	},
 ] as const;
 
@@ -125,6 +125,7 @@ const PET_CONSOLE_SECTION_GROUPS: readonly {
 	title: string;
 }[] = [
 	{ id: "regular", title: "常规" },
+	{ id: "maintenance", title: "维护" },
 ];
 
 export interface PetSystemGalleryItem {

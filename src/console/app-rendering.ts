@@ -188,8 +188,8 @@ export function renderConsoleMarkup({
 				) ?? null);
 	const localDiagnosticCopy =
 		localDiagnosticSummary.eventCount > 0
-			? `最近 ${localDiagnosticSummary.eventCount} 条 renderer 诊断；native 诊断会在复制时读取。`
-			: "当前窗口还没有 renderer 诊断；复制时仍会尝试读取 native 诊断。";
+			? `最近 ${localDiagnosticSummary.eventCount} 条 renderer 诊断；复制时会合并 diagnostics SQLite 状态。`
+			: "当前窗口还没有 renderer 诊断；复制时仍会读取 diagnostics SQLite 状态。";
 	const aiDiagnosticsMarkup = [
 		renderSavedAiConfigurationDiagnostics({
 			aiConfigurations,
@@ -295,12 +295,12 @@ export function renderConsoleMarkup({
 						<div class="pet-console-section__header">
 							<div class="pet-console-section__heading">
 								<p class="pet-console-section__eyebrow">Advanced</p>
-								<h2>高级</h2>
-								<p class="pet-console-section__caption">低频排障入口集中放在这里，普通设置区只保留用户需要持续理解的配置。</p>
+								<h2>诊断</h2>
+								<p class="pet-console-section__caption">这里只保留低频排障摘要、脱敏复制和清除动作；完整事件不会作为常驻日志墙展示。</p>
 							</div>
 						</div>
 						<div class="pet-console-section__summary" data-local-diagnostic-summary>
-							<p><strong>诊断与排障</strong></p>
+							<p><strong>本机诊断摘要</strong></p>
 							<p>${escapeHtml(localDiagnosticCopy)}</p>
 							<div class="pet-ai-diagnostic-copy">
 								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制本机诊断</button>
@@ -309,7 +309,7 @@ export function renderConsoleMarkup({
 						</div>
 						<div class="pet-console-section__summary" data-ai-diagnostic-summary>
 							<p><strong>AI 诊断</strong></p>
-							<p>这里集中放置连接测试、聊天动作 trace 和最近聊天失败等脱敏排障信息。</p>
+							<p>连接测试、聊天动作 trace 和最近聊天失败只显示脱敏摘要；技术细节默认折叠。</p>
 						</div>
 						${aiDiagnosticsMarkup}
 					</section>

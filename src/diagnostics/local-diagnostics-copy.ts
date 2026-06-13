@@ -14,6 +14,7 @@ export interface ConsoleLocalDiagnosticSummary {
 	copyText: string;
 	eventCount: number;
 	nativeStatus: "unknown";
+	databaseStatus: "unknown";
 }
 
 export async function createConsoleLocalDiagnosticCopy(
@@ -97,5 +98,6 @@ export function createConsoleLocalDiagnosticSummary({
 		copyText: "",
 		eventCount,
 		nativeStatus: "unknown",
+		databaseStatus: "unknown",
 	};
 }
