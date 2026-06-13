@@ -1776,36 +1776,42 @@ export function renderActionEditorActionCardList({
 										<p class="pet-action-editor-action-card__material-summary" data-action-editor-material-summary="${actionGroupId}">${materialSummary}</p>
 									</div>
 									<div class="pet-action-editor-action-card__controls">
-										<div class="pet-action-editor-action-card__field-grid">
-											<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
-												<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
-											<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
-										</div>
-										<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
-										<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长；动作模板会在下次进入该动作组时生效。</span>
-									</label>
-										<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
-							<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">${actionFieldLabel}</span>
-							</div>
+										<details class="pet-action-editor-action-card__advanced" data-action-editor-advanced="${actionGroupId}">
+											<summary class="pet-action-editor-action-card__advanced-summary">
+												<span>高级参数</span>
+												<small>${formatDuration(editable.durationMs)} · ${actionSummary}</small>
+											</summary>
+											<div class="pet-action-editor-action-card__field-grid">
+												<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
+													<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+														<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
+														<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
+													</div>
+													<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
+													<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长；动作模板会在下次进入该动作组时生效。</span>
+												</label>
+												<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+													<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+														<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">${actionFieldLabel}</span>
+													</div>
 													<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-								${
-                  summary.availableAppliedActions.length === 0
-                    ? `<option value="" selected>该动作组尚未注册模板</option>`
-                    : `${idleDefaultOption}${summary.availableAppliedActions
-                        .map(
-                          (action) =>
-                            `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-                        )
-                        .join("")}`
-                }
-							</select>
+														${
+                              summary.availableAppliedActions.length === 0
+                                ? `<option value="" selected>该动作组尚未注册模板</option>`
+                                : `${idleDefaultOption}${summary.availableAppliedActions
+                                    .map(
+                                      (action) =>
+                                        `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+                                    )
+                                    .join("")}`
+                            }
+													</select>
 													<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
 												</label>
 												${triggerFieldMarkup}
 												${playbackFieldMarkup}
-										</div>
+											</div>
+										</details>
 									</div>
 								</div>
 							</article>

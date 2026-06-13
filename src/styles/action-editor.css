@@ -335,6 +335,61 @@
   gap: 14px;
 }
 
+.pet-action-editor-action-card__advanced {
+  border: 1px solid var(--pet-console-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
+}
+
+.pet-action-editor-action-card__advanced-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--pet-console-text);
+  cursor: pointer;
+  list-style: none;
+}
+
+.pet-action-editor-action-card__advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.pet-action-editor-action-card__advanced-summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 140ms ease;
+}
+
+.pet-action-editor-action-card__advanced[open] .pet-action-editor-action-card__advanced-summary::after {
+  transform: rotate(225deg);
+}
+
+.pet-action-editor-action-card__advanced-summary span {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pet-action-editor-action-card__advanced-summary small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pet-console-subtle);
+  font-size: 12px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-action-editor-action-card__advanced .pet-action-editor-action-card__field-grid {
+  padding: 0 12px 12px;
+}
+
 .pet-action-editor-action-card__toolbar {
   display: flex;
   align-items: center;

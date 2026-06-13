@@ -528,7 +528,7 @@ describe("action-editor-card", () => {
     );
   });
 
-  it("renders actionEditor action cards with always-visible controls instead of collapsed details", () => {
+  it("keeps actionEditor behavior controls inside an advanced disclosure", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -542,7 +542,12 @@ describe("action-editor-card", () => {
     expect(
       root.querySelectorAll("[data-action-editor-action-group]"),
     ).toHaveLength(0);
-    expect(actionCard.querySelector("details")).toBeNull();
+    const advancedDetails = actionCard.querySelector<HTMLDetailsElement>(
+      '[data-action-editor-advanced="rest-phone"]',
+    );
+
+    expect(advancedDetails).not.toBeNull();
+    expect(advancedDetails?.open).toBe(false);
     expect(
       actionCard.querySelector(
         '[data-action-editor-choose-library="rest-phone"]',
