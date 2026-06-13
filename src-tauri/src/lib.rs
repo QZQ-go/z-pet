@@ -31,6 +31,14 @@ pub fn run() {
             platform::windowing::handle_window_event(window, event);
         })
         .setup(|app| {
+            if let Err(error) = diagnostics::initialize_native_diagnostics(app.handle()) {
+                diagnostics::append_native_diagnostic_event(
+                    "startup-diagnostics-database",
+                    "warn",
+                    &error,
+                );
+                eprintln!("Failed to initialize diagnostics database: {error}");
+            }
             platform::windowing::init_visibility_state(app);
             if let Err(error) = platform::tray::setup_system_presence_tray_for_app(app) {
                 diagnostics::append_native_diagnostic_event(

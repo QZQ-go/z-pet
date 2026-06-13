@@ -32,6 +32,7 @@ pub(crate) struct LocalDiagnosticEvent {
 type DiagnosticBuffer = Vec<LocalDiagnosticEvent>;
 
 static DIAGNOSTIC_EVENTS: OnceLock<Mutex<DiagnosticBuffer>> = OnceLock::new();
+static DIAGNOSTICS_APP_HANDLE: OnceLock<tauri::AppHandle> = OnceLock::new();
 
 fn diagnostic_events() -> &'static Mutex<DiagnosticBuffer> {
     DIAGNOSTIC_EVENTS.get_or_init(|| Mutex::new(Vec::new()))
@@ -47,6 +48,21 @@ fn push_diagnostic_event(event: LocalDiagnosticEvent) {
         let overflow = events.len() - DIAGNOSTIC_CAPACITY;
         events.drain(0..overflow);
     }
+}
+
+pub(crate) fn initialize_native_diagnostics(app_handle: &tauri::AppHandle) -> Result<(), String> {
+    let _ = DIAGNOSTICS_APP_HANDLE.set(app_handle.clone());
+    diagnostics_database::retention_status(app_handle).map(|_| ())
+}
+
+fn append_sanitized_native_diagnostic_event(event: LocalDiagnosticEvent) {
+    if let Some(app_handle) = DIAGNOSTICS_APP_HANDLE.get() {
+        if diagnostics_database::append_event(app_handle, &event).is_ok() {
+            return;
+        }
+    }
+
+    push_diagnostic_event(event);
 }
 
 pub(crate) fn diagnostics_list_recent_buffer_events(
@@ -224,7 +240,7 @@ pub(crate) fn append_native_diagnostic_event_with_payload(
         stack: None,
         payload,
     };
-    push_diagnostic_event(sanitize_event(event));
+    append_sanitized_native_diagnostic_event(sanitize_event(event));
 }
 
 pub(crate) fn append_native_command_failure_diagnostic(
@@ -429,5 +445,19 @@ mod tests {
         diagnostics_clear_recent_buffer_events();
 
         assert!(diagnostics_list_recent_buffer_events(Some(10)).is_empty());
+    }
+
+    #[test]
+    fn native_append_keeps_ring_buffer_fallback_without_app_handle() {
+        let _guard = lock_diagnostic_tests();
+        clear_diagnostics();
+
+        append_native_diagnostic_event("fallback-test", "warn", "event");
+
+        let event = diagnostics_list_recent_buffer_events(Some(1))
+            .pop()
+            .expect("fallback event should be buffered");
+        assert_eq!(event.category, "fallback-test");
+        assert_eq!(event.severity, "warn");
     }
 }
