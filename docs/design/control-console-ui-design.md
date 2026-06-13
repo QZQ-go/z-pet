@@ -44,7 +44,7 @@
 
 控制台内短暂、非阻塞的保存、失败和状态反馈应优先使用全局 toast；需要用户停留比较或持续感知的状态，仍应放回对应 section summary、表单字段或详情面板内。
 
-诊断日志、脱敏本机诊断复制、开发排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频工具应集中放在控制台 `高级` section。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或复制诊断按钮作为普通设置入口平铺出来。
+诊断日志、脱敏本机诊断复制、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频工具应集中放在控制台低频维护区。当前 URL section id 继续兼容 `advanced`，但用户可见导航名降噪为 `诊断`，避免把它理解成核心高级功能区或常驻日志墙。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或复制诊断按钮作为普通设置入口平铺出来。
 
 AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态、模型数量和基础表情反馈。provider tool-call / 结构化动作建议属于内部或后续高级能力，不应在普通用户设置层大面积展示；`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
 
@@ -69,7 +69,7 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 - Credential section：API key / password 只展示保存状态、输入和保存 / 清除动作，不回填明文 secret。
 - Model manager：模型搜索、启用 / 禁用、默认模型、能力标签和手动添加应作为独立对象，而不是塞进连接表单中部。
 - Advanced disclosure：endpoint path、headers、协议兼容、请求格式 override 和 provider-specific 参数默认折叠。
-- Diagnostics panel：连接测试、最近错误、脱敏复制、兼容详情和刷新诊断集中在诊断区。
+- Diagnostics panel：连接测试、最近错误、diagnostics SQLite retention 状态、脱敏复制、兼容详情和刷新诊断集中在诊断区；完整事件列表不作为常驻 UI 展示。
 
 可借鉴但不照搬：
 
