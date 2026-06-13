@@ -539,6 +539,120 @@ describe("pet-action-editor-model", () => {
 		expect(idle?.definition.stateGroupRuleSummary).toContain("默认回到这里");
 	});
 
+	it("projects legacy built-in single images as read-only material pools", () => {
+		const model = createDesktopPetActionEditorModel({
+			appearanceSources: {
+				"rest-phone": "data:image/png;base64,phone",
+			},
+			actionGroupSettings: {},
+		});
+		const restPhone = model.actionGroups.find(
+			(group) => group.id === "rest-phone",
+		);
+
+		expect(restPhone?.materialPool).toEqual({
+			actionGroupId: "rest-phone",
+			coverMaterial: {
+				id: "rest-phone:legacy-single",
+				assetRef: null,
+				src: "data:image/png;base64,phone",
+				enabled: true,
+				label: "手机动作组",
+				isLegacySingleMaterial: true,
+			},
+			enabledMaterials: [
+				{
+					id: "rest-phone:legacy-single",
+					assetRef: null,
+					src: "data:image/png;base64,phone",
+					enabled: true,
+					label: "手机动作组",
+					isLegacySingleMaterial: true,
+				},
+			],
+			materials: [
+				{
+					id: "rest-phone:legacy-single",
+					assetRef: null,
+					src: "data:image/png;base64,phone",
+					enabled: true,
+					label: "手机动作组",
+					isLegacySingleMaterial: true,
+				},
+			],
+			usesLegacySingleMaterial: true,
+		});
+	});
+
+	it("keeps empty legacy built-in groups represented as empty material pools", () => {
+		const group = getActionGroupById("feedback-thinking");
+
+		expect(group.materialPool).toMatchObject({
+			actionGroupId: "feedback-thinking",
+			coverMaterial: {
+				id: "feedback-thinking:legacy-single",
+				assetRef: null,
+				src: null,
+				enabled: false,
+				isLegacySingleMaterial: true,
+			},
+			enabledMaterials: [],
+			usesLegacySingleMaterial: true,
+		});
+		expect(group.materialPool.materials).toHaveLength(1);
+	});
+
+	it("projects created action-group asset refs and images into single-material pools", () => {
+		const model = createModelWithCreatedActionGroups([
+			{
+				id: "user-rest-material",
+				name: "摸鱼伸展",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				assetRef: { type: "user", assetId: "gallery/rest-phone" },
+				imageSrc: " data:image/png;base64,user-rest ",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
+		const userGroup = model.actionGroups.find(
+			(group) => group.id === "user-rest-material",
+		);
+
+		expect(userGroup?.materialPool).toEqual({
+			actionGroupId: "user-rest-material",
+			coverMaterial: {
+				id: "user-rest-material:legacy-single",
+				assetRef: { type: "user", assetId: "gallery/rest-phone" },
+				src: "data:image/png;base64,user-rest",
+				enabled: true,
+				label: "摸鱼伸展",
+				isLegacySingleMaterial: true,
+			},
+			enabledMaterials: [
+				{
+					id: "user-rest-material:legacy-single",
+					assetRef: { type: "user", assetId: "gallery/rest-phone" },
+					src: "data:image/png;base64,user-rest",
+					enabled: true,
+					label: "摸鱼伸展",
+					isLegacySingleMaterial: true,
+				},
+			],
+			materials: [
+				{
+					id: "user-rest-material:legacy-single",
+					assetRef: { type: "user", assetId: "gallery/rest-phone" },
+					src: "data:image/png;base64,user-rest",
+					enabled: true,
+					label: "摸鱼伸展",
+					isLegacySingleMaterial: true,
+				},
+			],
+			usesLegacySingleMaterial: true,
+		});
+	});
+
 	it("exposes the full runtime template catalog for non-idle groups by default", () => {
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},

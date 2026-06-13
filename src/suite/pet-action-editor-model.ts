@@ -82,6 +82,23 @@ export interface PetActionEditorActionGroupResolvedVisual {
 	assetKey: string;
 }
 
+export interface PetActionGroupMaterialProjection {
+	id: string;
+	assetRef: PetActionEditorAssetRef | null;
+	src: string | null;
+	enabled: boolean;
+	label?: string;
+	isLegacySingleMaterial: boolean;
+}
+
+export interface PetActionGroupMaterialPoolProjection {
+	actionGroupId: PetActionEditorActionGroupId;
+	coverMaterial: PetActionGroupMaterialProjection | null;
+	enabledMaterials: PetActionGroupMaterialProjection[];
+	materials: PetActionGroupMaterialProjection[];
+	usesLegacySingleMaterial: boolean;
+}
+
 export interface PetActionEditorActionGroupSummary {
 	templateCatalogEntries: Array<{
 		id: string;
@@ -137,6 +154,7 @@ export interface PetActionEditorActionGroup {
 	slot: PetVisualSlot;
 	definition: PetActionEditorActionGroupDefinition;
 	editable: PetActionEditorActionGroupEditableProjection;
+	materialPool: PetActionGroupMaterialPoolProjection;
 	resolvedVisual?: PetActionEditorActionGroupResolvedVisual;
 	summary: PetActionEditorActionGroupSummary;
 	authoringPolicy: PetActionGroupAuthoringPolicy;
@@ -521,12 +539,19 @@ function createCreatedActionEditorActionGroup(
 		...editableProjection,
 		selectedAppliedActionId: summary.selectedAppliedActionId,
 	};
+	const materialPool = createLegacySingleMaterialPoolProjection({
+		actionGroupId: createdActionGroup.id,
+		src: imageSrc || null,
+		assetRef: createdActionGroup.assetRef ?? null,
+		label: createdActionGroup.name,
+	});
 
 	return {
 		id: createdActionGroup.id,
 		slot: createdActionGroup.visualSlot,
 		definition,
 		editable,
+		materialPool,
 		...(imageSrc
 			? {
 					resolvedVisual: {
@@ -571,12 +596,19 @@ function createBuiltInSuiteActionEditorActionGroup(
 			? null
 			: summary.selectedAppliedActionId,
 	};
+	const materialPool = createLegacySingleMaterialPoolProjection({
+		actionGroupId: definition.id,
+		src: appearanceSources[definition.visualSlot] ?? null,
+		assetRef: null,
+		label: definition.name,
+	});
 
 	return {
 		id: definition.id,
 		slot: definition.visualSlot,
 		definition,
 		editable,
+		materialPool,
 		summary,
 		authoringPolicy: createActionGroupAuthoringPolicy(definition),
 	};
@@ -659,6 +691,38 @@ function createEditableProjection(
 		durationMs: setting?.durationMs ?? DEFAULT_ACTION_DURATION_MS,
 		selectedAppliedActionId: setting?.selectedAppliedActionId ?? null,
 		isCustomized: typeof appearanceSources[slot] === "string",
+	};
+}
+
+function createLegacySingleMaterialPoolProjection({
+	actionGroupId,
+	src,
+	assetRef,
+	label,
+}: {
+	actionGroupId: PetActionEditorActionGroupId;
+	src: string | null;
+	assetRef: PetActionEditorAssetRef | null;
+	label?: string;
+}): PetActionGroupMaterialPoolProjection {
+	const normalizedSrc = typeof src === "string" && src.trim().length > 0
+		? src.trim()
+		: null;
+	const material: PetActionGroupMaterialProjection = {
+		id: `${actionGroupId}:legacy-single`,
+		assetRef,
+		src: normalizedSrc,
+		enabled: normalizedSrc !== null || assetRef !== null,
+		...(label ? { label } : {}),
+		isLegacySingleMaterial: true,
+	};
+
+	return {
+		actionGroupId,
+		coverMaterial: material,
+		enabledMaterials: material.enabled ? [material] : [],
+		materials: [material],
+		usesLegacySingleMaterial: true,
 	};
 }
 
@@ -886,12 +950,19 @@ function createActionEditorActionGroup(
 			? null
 			: summary.selectedAppliedActionId,
 	};
+	const materialPool = createLegacySingleMaterialPoolProjection({
+		actionGroupId: definition.id,
+		src: appearanceSources[slot] ?? null,
+		assetRef: null,
+		label: definition.name,
+	});
 
 	return {
 		id: definition.id,
 		slot,
 		definition,
 		editable,
+		materialPool,
 		summary,
 		authoringPolicy: createActionGroupAuthoringPolicy(definition),
 	};
