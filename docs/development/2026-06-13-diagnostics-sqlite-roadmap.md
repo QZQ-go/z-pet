@@ -123,6 +123,7 @@ CREATE INDEX idx_diagnostic_events_trace_id
 - `trace_id` 用于串起 AI chat trace、command failure 或一次用户动作链路；没有则为空。
 - `session_id` / `suite_id` 只能保存应用内低敏 id；不得反向暴露聊天正文或套组包路径。
 - `command` / `error_kind` 是 native command failure 的常用筛选字段，避免每次都解析 payload。
+- `trace_id` / `session_id` / `suite_id` / `command` / `error_kind` 只能从 redaction 后的 allowlist payload key 派生；不得把任意 payload key 自动提升为索引列。第一版 allowlist 建议只接受 `traceId`、`sessionId`、`suiteId`、`command`、`errorKind`，并继续对 string 长度做截断。
 
 后续如果日志量增长，再评估 `event_tags`、FTS 或分表；第一阶段不需要。
 
@@ -158,7 +159,31 @@ WHERE id NOT IN (
 );
 ```
 
-数量裁剪需要避免一次性大事务阻塞 UI。可以在 native command 中使用小批量删除，或只在启动 / 空闲时执行全量 prune。
+分 severity 数量裁剪必须按最新事件保留，而不是只依赖全库总量。例如第一版可以用窗口查询保留每组最新 N 条：
+
+```sql
+DELETE FROM diagnostic_events
+WHERE id IN (
+  SELECT id FROM (
+    SELECT
+      id,
+      ROW_NUMBER() OVER (
+        PARTITION BY
+          CASE WHEN severity IN ('error', 'warn') THEN 'problem' ELSE severity END
+        ORDER BY created_at DESC
+      ) AS severity_rank,
+      CASE
+        WHEN severity IN ('error', 'warn') THEN 5000
+        WHEN severity = 'info' THEN 1000
+        ELSE 1000
+      END AS severity_limit
+    FROM diagnostic_events
+  )
+  WHERE severity_rank > severity_limit
+);
+```
+
+数量裁剪需要避免一次性大事务阻塞 UI。可以在 native command 中使用小批量删除，或只在启动 / 空闲时执行全量 prune。持久写入一旦启用，至少必须同步启用全库总量上限和分 severity 数量上限；不能出现 diagnostics SQLite 已经落库但没有自动裁剪的可交付状态。
 
 ## Wave 0：边界确认与文档入轨
 
@@ -185,6 +210,7 @@ WHERE id NOT IN (
 - 新增 native diagnostics database module。
 - 创建 app local data `diagnostics/diagnostics.sqlite`。
 - 建立 migration registry 和 `diagnostic_meta.schema_version`。
+- 在 append path 启用最小 retention 护栏：全库最多 10000 条，`error` / `warn` 合计最多 5000 条，`info` 最多 1000 条。
 - 提供最小 Tauri command：
   - `diagnostics_database_initialize`
   - `diagnostics_append_event`
@@ -203,6 +229,8 @@ WHERE id NOT IN (
 - `cargo test diagnostics --manifest-path src-tauri/Cargo.toml`
 - native schema migration 测试覆盖 fresh database、旧 version 升级、newer version 拒绝。
 - 写入、读取、清除 command 均通过 redaction 测试。
+- append path 测试覆盖总量上限和 per-severity 数量上限，确保第一波持久化不会产生无界日志库。
+- 派生列测试覆盖 `traceId`、`sessionId`、`suiteId`、`command`、`errorKind` 只从 redaction 后 allowlist payload 提取。
 
 ## Wave 2：现有 producer 切换到持久诊断写入
 
@@ -218,17 +246,22 @@ WHERE id NOT IN (
 
 - `src/diagnostics/local-diagnostic-producer.ts`
 - `src-tauri/src/commands/diagnostics.rs`
-- `src-tauri/src/commands/chat_database.rs`
-- `src-tauri/src/commands/ai.rs`
-- `src-tauri/src/commands/window.rs`
-- `src-tauri/src/commands/app_data_assets.rs`
-- `src-tauri/src/commands/suite_package.rs`
+- 所有调用 `append_native_diagnostic_event`、`append_native_diagnostic_event_with_payload` 或 `append_native_command_failure_diagnostic` 的 native producer，包括但不限于：
+  - `src-tauri/src/commands/chat_database.rs`
+  - `src-tauri/src/commands/ai.rs`
+  - `src-tauri/src/commands/window.rs`
+  - `src-tauri/src/commands/app_data_assets.rs`
+  - `src-tauri/src/commands/suite_package.rs`
+  - `src-tauri/src/commands/hatch_tasks/diagnostics.rs`
+  - `src-tauri/src/platform/windowing.rs`
+  - `src-tauri/src/platform/tray.rs`
 
 验收：
 
 - 现有 local diagnostics 测试继续通过。
 - native command 失败后能在 diagnostics SQLite 查询到低敏摘要。
 - SQLite 写入失败时，业务 command 返回行为不变。
+- 现有 native producer 全部仍通过 facade 写入；不允许新增绕过 redaction / fallback 的直接 SQLite 写入路径。
 
 ## Wave 3：Retention、prune 与清理治理
 
@@ -253,6 +286,7 @@ WHERE id NOT IN (
 - 单测覆盖按时间裁剪。
 - 单测覆盖按总量裁剪。
 - 单测覆盖 `info` 与 `warn/error` 不同保留期。
+- 单测覆盖 `error` / `warn` 合计最多 5000 条、`info` 最多 1000 条，且被保留的是最新事件。
 - 手动清除后事件数归零，数据库仍可继续写入。
 
 ## Wave 4：控制台降噪与诊断入口重排
