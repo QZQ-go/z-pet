@@ -2,8 +2,8 @@ mod commands;
 mod platform;
 
 use commands::{
-    ai, app_data_assets, chat_database, diagnostics, gallery_import, hatch_tasks, presence,
-    suite_package, window,
+    ai, app_data_assets, chat_database, diagnostics, diagnostics_database, gallery_import,
+    hatch_tasks, presence, suite_package, window,
 };
 use tauri::{Manager, Url};
 
@@ -121,9 +121,12 @@ pub fn run() {
             chat_database::chat_list_action_events,
             chat_database::chat_get_local_storage_v1_imported_at,
             chat_database::chat_mark_local_storage_v1_imported,
+            diagnostics_database::diagnostics_database_initialize,
+            diagnostics_database::diagnostics_prune_events,
             diagnostics::diagnostics_append_event,
             diagnostics::diagnostics_list_events,
             diagnostics::diagnostics_clear_events,
+            diagnostics::diagnostics_retention_status,
             chat_database::chat_write_image_attachment_file,
             chat_database::chat_resolve_attachment_file_path,
             chat_database::chat_delete_session_attachment_files,

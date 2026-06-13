@@ -2,6 +2,7 @@ pub mod ai;
 pub mod app_data_assets;
 pub mod chat_database;
 pub mod diagnostics;
+pub mod diagnostics_database;
 pub mod gallery_import;
 pub mod hatch_tasks;
 pub mod presence;

@@ -7,6 +7,8 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::diagnostics_database;
+
 const DIAGNOSTIC_CAPACITY: usize = 200;
 const PAYLOAD_OBJECT_FIELD_LIMIT: usize = 32;
 const PAYLOAD_ARRAY_ITEM_LIMIT: usize = 16;
@@ -44,6 +46,24 @@ fn push_diagnostic_event(event: LocalDiagnosticEvent) {
     if events.len() > DIAGNOSTIC_CAPACITY {
         let overflow = events.len() - DIAGNOSTIC_CAPACITY;
         events.drain(0..overflow);
+    }
+}
+
+pub(crate) fn diagnostics_list_recent_buffer_events(
+    limit: Option<usize>,
+) -> Vec<LocalDiagnosticEvent> {
+    let Ok(events) = diagnostic_events().lock() else {
+        return Vec::new();
+    };
+    let normalized_limit = limit.unwrap_or(100).min(DIAGNOSTIC_CAPACITY);
+    let start = events.len().saturating_sub(normalized_limit);
+
+    events[start..].to_vec()
+}
+
+pub(crate) fn diagnostics_clear_recent_buffer_events() {
+    if let Ok(mut events) = diagnostic_events().lock() {
+        events.clear();
     }
 }
 
@@ -244,28 +264,38 @@ pub(crate) fn append_native_command_failure_diagnostic(
 }
 
 #[tauri::command]
-pub(crate) fn diagnostics_append_event(input: LocalDiagnosticEvent) {
-    push_diagnostic_event(sanitize_event(input));
+pub(crate) fn diagnostics_append_event(app_handle: tauri::AppHandle, input: LocalDiagnosticEvent) {
+    let event = sanitize_event(input);
+
+    if diagnostics_database::append_event(&app_handle, &event).is_err() {
+        push_diagnostic_event(event);
+    }
 }
 
 #[tauri::command]
-pub(crate) fn diagnostics_list_events(limit: Option<usize>) -> Vec<LocalDiagnosticEvent> {
-    let Ok(events) = diagnostic_events().lock() else {
-        return Vec::new();
-    };
-    let normalized_limit = limit.unwrap_or(100).min(DIAGNOSTIC_CAPACITY);
-    let start = events.len().saturating_sub(normalized_limit);
+pub(crate) fn diagnostics_list_events(
+    app_handle: tauri::AppHandle,
+    limit: Option<usize>,
+) -> Vec<LocalDiagnosticEvent> {
+    if let Ok(events) = diagnostics_database::list_events(&app_handle, limit) {
+        return events;
+    }
 
-    events[start..].to_vec()
+    diagnostics_list_recent_buffer_events(limit)
 }
 
 #[tauri::command]
-pub(crate) fn diagnostics_clear_events() {
-    let Ok(mut events) = diagnostic_events().lock() else {
-        return;
-    };
+pub(crate) fn diagnostics_clear_events(app_handle: tauri::AppHandle) {
+    let _ = diagnostics_database::clear_events(&app_handle);
 
-    events.clear();
+    diagnostics_clear_recent_buffer_events();
+}
+
+#[tauri::command]
+pub(crate) fn diagnostics_retention_status(
+    app_handle: tauri::AppHandle,
+) -> Result<diagnostics_database::DiagnosticsDatabaseRetentionStatus, String> {
+    diagnostics_database::retention_status(&app_handle)
 }
 
 #[cfg(test)]
@@ -306,7 +336,7 @@ mod tests {
             });
         }
 
-        let events = diagnostics_list_events(Some(DIAGNOSTIC_CAPACITY));
+        let events = diagnostics_list_recent_buffer_events(Some(DIAGNOSTIC_CAPACITY));
         assert_eq!(events.len(), DIAGNOSTIC_CAPACITY);
         assert_eq!(
             events.first().map(|event| event.id.as_str()),
@@ -319,7 +349,7 @@ mod tests {
         let _guard = lock_diagnostic_tests();
         clear_diagnostics();
 
-        diagnostics_append_event(LocalDiagnosticEvent {
+        push_diagnostic_event(sanitize_event(LocalDiagnosticEvent {
             id: "secret-event".to_string(),
             created_at: "2026-06-02T00:00:00Z".to_string(),
             source: "tauri".to_string(),
@@ -330,9 +360,9 @@ mod tests {
             reason: Some("Bearer token".to_string()),
             stack: Some("/Users/qzq/Project/z-pet/src-tauri/src/lib.rs".to_string()),
             payload: None,
-        });
+        }));
 
-        let event = diagnostics_list_events(Some(1)).remove(0);
+        let event = diagnostics_list_recent_buffer_events(Some(1)).remove(0);
         assert_eq!(event.message, "redacted");
         assert_eq!(event.reason.as_deref(), Some("redacted"));
         assert_eq!(event.stack.as_deref(), Some("redacted"));
@@ -343,7 +373,7 @@ mod tests {
         let _guard = lock_diagnostic_tests();
         clear_diagnostics();
 
-        diagnostics_append_event(LocalDiagnosticEvent {
+        push_diagnostic_event(sanitize_event(LocalDiagnosticEvent {
             id: "payload-secret-event".to_string(),
             created_at: "2026-06-02T00:00:00Z".to_string(),
             source: "tauri".to_string(),
@@ -366,9 +396,9 @@ mod tests {
                 "count": 2,
                 "ok": true
             })),
-        });
+        }));
 
-        let event = diagnostics_list_events(Some(1)).remove(0);
+        let event = diagnostics_list_recent_buffer_events(Some(1)).remove(0);
         let serialized = serde_json::to_string(&event).expect("event should serialize");
 
         assert_eq!(event.reason.as_deref(), Some("redacted"));
@@ -394,10 +424,10 @@ mod tests {
 
         append_native_diagnostic_event("test", "warn", "event");
 
-        assert_eq!(diagnostics_list_events(Some(10)).len(), 1);
+        assert_eq!(diagnostics_list_recent_buffer_events(Some(10)).len(), 1);
 
-        diagnostics_clear_events();
+        diagnostics_clear_recent_buffer_events();
 
-        assert!(diagnostics_list_events(Some(10)).is_empty());
+        assert!(diagnostics_list_recent_buffer_events(Some(10)).is_empty());
     }
 }

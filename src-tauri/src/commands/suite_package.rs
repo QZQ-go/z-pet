@@ -471,7 +471,9 @@ fn is_ignored_package_directory_metadata_file(file_name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::diagnostics::{diagnostics_list_events, lock_diagnostic_tests};
+    use crate::commands::diagnostics::{
+        diagnostics_list_recent_buffer_events, lock_diagnostic_tests,
+    };
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -703,7 +705,8 @@ mod tests {
             .expect("thumbnails directory should be created");
         fs::write(root.join("manifest.json"), br#"{"format":"zpet"}"#)
             .expect("manifest should be written");
-        fs::write(root.join(".DS_Store"), b"finder").expect("root finder metadata should be written");
+        fs::write(root.join(".DS_Store"), b"finder")
+            .expect("root finder metadata should be written");
         fs::write(root.join("._manifest.json"), b"appledouble")
             .expect("root appledouble metadata should be written");
         fs::write(root.join("assets").join("idle.webp"), b"asset")
@@ -819,7 +822,7 @@ mod tests {
         );
 
         assert!(result.is_err());
-        let events = diagnostics_list_events(None);
+        let events = diagnostics_list_recent_buffer_events(None);
         let event = events
             .iter()
             .rev()

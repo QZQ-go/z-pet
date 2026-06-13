@@ -784,7 +784,9 @@ fn apply_platform_tool_window_style<'a, R: Runtime, M: Manager<R>>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::diagnostics::{diagnostics_list_events, lock_diagnostic_tests};
+    use crate::commands::diagnostics::{
+        diagnostics_list_recent_buffer_events, lock_diagnostic_tests,
+    };
 
     #[test]
     fn chat_window_config_matches_frontend_helper_contract() {
@@ -847,7 +849,7 @@ mod tests {
 
         record_user_visibility_action("hide-pet", PetVisibilityReason::HiddenByUser);
 
-        let event = diagnostics_list_events(Some(1))
+        let event = diagnostics_list_recent_buffer_events(Some(1))
             .pop()
             .expect("visibility action should record a diagnostic event");
         let serialized = serde_json::to_string(&event).expect("event should serialize");

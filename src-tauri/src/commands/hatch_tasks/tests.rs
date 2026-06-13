@@ -4,7 +4,7 @@ use super::executor::{
 };
 use super::markers::{write_hatch_task_cancel_marker, write_hatch_task_pipeline_state};
 use super::*;
-use crate::commands::diagnostics::{diagnostics_list_events, lock_diagnostic_tests};
+use crate::commands::diagnostics::{diagnostics_list_recent_buffer_events, lock_diagnostic_tests};
 use serde_json::json;
 use std::cell::RefCell;
 use std::os::unix::process::ExitStatusExt;
@@ -1387,7 +1387,7 @@ mod diagnostics_contract {
             Instant::now(),
             "Hatch task run directory must be absolute",
         );
-        let events = diagnostics_list_events(None);
+        let events = diagnostics_list_recent_buffer_events(None);
         let event = events
             .iter()
             .rev()
