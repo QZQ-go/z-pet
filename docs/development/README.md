@@ -24,6 +24,7 @@
 
 ## Active
 
+- [Diagnostics SQLite Roadmap](./2026-06-13-diagnostics-sqlite-roadmap.md)
 - [Action Group Material Pool Roadmap](./2026-06-13-action-group-material-pool-roadmap.md)
 - [Action Editor Basic / Advanced Split Roadmap](./2026-06-13-action-editor-basic-advanced-split-roadmap.md)
 - [Suite Library Asset Card Roadmap](./2026-06-12-suite-library-asset-card-roadmap.md)
