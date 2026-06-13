@@ -33,7 +33,7 @@ export function createPetTraitsDraftFromPersona(
 ): PetTraitsDraft {
 	return {
 		name: aiPersona.identity.name,
-		avatarSrc: aiPersona.identity.avatarSrc ?? resolveDefaultPetTraitsAvatarSrc(),
+		avatarSrc: aiPersona.identity.avatarSrc ?? "",
 		identityBrief: createIdentityBrief(aiPersona),
 		soulPrompt: createSoulPrompt(aiPersona),
 		memorySummary: aiPersona.memorySummary ?? "",

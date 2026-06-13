@@ -7,6 +7,7 @@ import {
 	installGanyuSuiteAssets,
 } from "./pet-ganyu-suite-import";
 import { loadPetPreferences, type PetGalleryItem } from "../state/pet-preferences";
+import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 
 const GANYU_FILE_NAMES = [
 	"Q版甘雨.webp",
@@ -235,7 +236,58 @@ describe("pet-ganyu-suite-import", () => {
 			"/uploads/ganyu-expression-angry.webp",
 		);
 		expect(ganyuSuite?.galleryItems).toHaveLength(34);
+		expect(ganyuSuite).not.toHaveProperty("aiPersona");
 		expect(sanitizedPreferences.galleryItems).toEqual([]);
+	});
+
+	it("clears legacy default persona pollution when reimporting the Ganyu suite", () => {
+		const previousPreferences = loadPetPreferences(createStorage());
+		const pollutedPreferences = {
+			...previousPreferences,
+			suiteLibrary: {
+				activeSuiteId: "user-ganyu-suite",
+				suites: [
+					...previousPreferences.suiteLibrary.suites,
+					{
+						id: "user-ganyu-suite",
+						name: "Q版甘雨",
+						provenance: { type: "user" as const },
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						aiPersona: createDefaultPetAiPersona(),
+					},
+				],
+			},
+		};
+		const plan = createGanyuSuiteImportPlan(
+			GANYU_FILE_NAMES.map(createGalleryItem),
+		);
+		const installedAssets = Object.fromEntries(
+			plan.galleryItems.map((item) => [
+				item.originalImageName,
+				{
+					assetId: item.assetId,
+					src: `/uploads/${item.assetId.replace("user:upload/", "")}.webp`,
+				},
+			]),
+		);
+
+		const nextPreferences = applyGanyuSuiteImport(
+			pollutedPreferences,
+			plan,
+			installedAssets,
+			{ activate: true },
+		);
+
+		expect(nextPreferences.aiPersona).toBeUndefined();
+		expect(
+			nextPreferences.suiteLibrary.suites.find(
+				(suite) => suite.id === "user-ganyu-suite",
+			),
+		).not.toHaveProperty("aiPersona");
 	});
 
 	it("precomputes transparent bounds for installed Ganyu assets", async () => {

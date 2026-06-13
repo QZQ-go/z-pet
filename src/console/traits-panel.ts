@@ -1,4 +1,4 @@
-import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
+import { createEmptyPetAiPersona } from "../ai/pet-ai-persona";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import {
@@ -208,12 +208,12 @@ export function mountTraitsPanelInteractions({
 			preferencesService.setActiveSuitePersona(
 				createPetAiPersonaFromTraitsDraft(
 					nextTraitsDraft,
-					getPreferences().aiPersona ?? createDefaultPetAiPersona(),
+					getPreferences().aiPersona ?? createEmptyPetAiPersona(),
 				),
 			),
 		);
 		traitsDraft = createPetTraitsDraftFromPersona(
-			nextPreferences.aiPersona ?? createDefaultPetAiPersona(),
+			nextPreferences.aiPersona ?? createEmptyPetAiPersona(),
 		);
 		setTraitsDraft(traitsDraft);
 		syncTraitsPanel();

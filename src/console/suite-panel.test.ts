@@ -1357,6 +1357,8 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const preferencesBeforeImport = loadPetPreferences(storage);
+		const { aiPersona: _importedCopyPersona, ...importedCopyBase } =
+			preferencesBeforeImport.suiteLibrary.suites[0] ?? {};
 		const importedPreferences = {
 			...preferencesBeforeImport,
 			suiteLibrary: {
@@ -1364,7 +1366,7 @@ describe("suite-panel", () => {
 				suites: [
 					...preferencesBeforeImport.suiteLibrary.suites,
 					{
-						...preferencesBeforeImport.suiteLibrary.suites[0],
+						...importedCopyBase,
 						id: "suite-1",
 						name: "Imported Copy",
 						provenance: { type: "imported" as const },
@@ -1407,6 +1409,8 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const preferencesBeforeImport = loadPetPreferences(storage);
+		const { aiPersona: _hatchCopyPersona, ...hatchCopyBase } =
+			preferencesBeforeImport.suiteLibrary.suites[0] ?? {};
 		const importedPreferences = {
 			...preferencesBeforeImport,
 			suiteLibrary: {
@@ -1414,7 +1418,7 @@ describe("suite-panel", () => {
 				suites: [
 					...preferencesBeforeImport.suiteLibrary.suites,
 					{
-						...preferencesBeforeImport.suiteLibrary.suites[0],
+						...hatchCopyBase,
 						id: "suite-1",
 						name: "Hatch 小Z",
 						provenance: { type: "imported" as const },

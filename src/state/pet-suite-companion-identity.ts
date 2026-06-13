@@ -47,12 +47,10 @@ export function resolveActiveSuiteCompanionIdentity(
   }
 
   const suiteName = activeSuite.name.trim() || fallbackPersona.identity.name;
-  const suitePersona = createSuiteNameOnlyPersona(suiteName);
 
   return {
     name: suiteName,
     avatarSrc: '',
-    aiPersona: suitePersona,
     suiteId: activeSuite.id,
   };
 }
@@ -84,19 +82,4 @@ function resolveExplicitSuitePersona(suite: PetSuite): PetAiPersona | undefined 
   }
 
   return sanitizedPersona;
-}
-
-function createSuiteNameOnlyPersona(name: string): PetAiPersona {
-  return sanitizePetAiPersona({
-    schemaVersion: 1,
-    identity: {
-      name,
-    },
-    soul: {
-      coreTraits: [],
-    },
-    speechStyle: {
-      tone: '',
-    },
-  });
 }

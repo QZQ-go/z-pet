@@ -6,7 +6,6 @@ import {
 } from '../suite/pet-action-editor-model';
 import {
   clonePetAiPersona,
-  createDefaultPetAiPersona,
 } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
@@ -55,7 +54,6 @@ export function createBlankSuite(preferences: PetPreferences, name: string): Pet
     removedActionEditorActionGroupIds: [],
     triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
     galleryItems: [],
-    aiPersona: preferences.aiPersona,
   };
 }
 
@@ -216,7 +214,7 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
-    aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
+    ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
   };
 }
 
@@ -328,7 +326,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
     removedActionEditorActionGroupIds: [...(preferences.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(preferences.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(preferences.galleryItems),
-    aiPersona: clonePetAiPersona(preferences.aiPersona ?? createDefaultPetAiPersona()),
+    ...(preferences.aiPersona ? { aiPersona: clonePetAiPersona(preferences.aiPersona) } : {}),
     gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
     suiteLibrary: {
       activeSuiteId: preferences.suiteLibrary.activeSuiteId,
@@ -343,7 +341,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
         removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
         triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
         galleryItems: cloneGalleryItems(suite.galleryItems),
-        aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
+        ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
       })),
     },
     localAppState: cloneLocalAppState(preferences.localAppState),

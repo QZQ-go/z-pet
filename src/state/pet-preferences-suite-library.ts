@@ -7,7 +7,8 @@ import type {
 import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
 import {
   clonePetAiPersona,
-  createDefaultPetAiPersona,
+  isDefaultPetAiPersona,
+  sanitizeOptionalPetAiPersona,
   sanitizePetAiPersona,
 } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
@@ -222,6 +223,18 @@ function normalizeSuiteGalleryItems(galleryItems: unknown, suiteId: string): Pet
   }));
 }
 
+function createOptionalAiPersonaPatch(
+  value: unknown,
+  options: { dropDefaultPersona?: boolean } = {},
+): Pick<PetSuite, 'aiPersona'> | Record<string, never> {
+  const aiPersona = sanitizeOptionalPetAiPersona(value);
+  if (aiPersona && options.dropDefaultPersona && isDefaultPetAiPersona(aiPersona)) {
+    return {};
+  }
+
+  return aiPersona ? { aiPersona } : {};
+}
+
 function resolveLegacyRestDurationFallbackMs(value: unknown): number | undefined {
   if (typeof value !== 'object' || value === null) {
     return undefined;
@@ -421,6 +434,9 @@ function sanitizeSuite(
         [AI_THINKING_TRIGGER_TOKEN]: DEFAULT_AI_THINKING_ACTION_GROUP_ID,
       }
     : triggerBindings;
+  const fallbackAiPersona = candidate.aiPersona === undefined && fallback.id === id
+    ? fallback.aiPersona
+    : undefined;
 
   return {
     id,
@@ -447,7 +463,9 @@ function sanitizeSuite(
     galleryItems: galleryItems.length > 0
       ? galleryItems
       : cloneGalleryItems(fallback.galleryItems),
-    aiPersona: sanitizePetAiPersona(candidate.aiPersona ?? fallback.aiPersona),
+    ...createOptionalAiPersonaPatch(candidate.aiPersona ?? fallbackAiPersona, {
+      dropDefaultPersona: provenance.type !== 'template-seeded',
+    }),
   };
 }
 
@@ -540,7 +558,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
-    aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
+    ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
   };
 }
 
@@ -572,7 +590,6 @@ export function sanitizePetSuitePackage(
     removedActionEditorActionGroupIds: [],
     triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
     galleryItems: [],
-    aiPersona: createDefaultPetAiPersona(),
   };
   const sanitizedSuite = sanitizeSuite(
     typeof candidate.suite === 'object' && candidate.suite !== null
@@ -618,6 +635,8 @@ export function synchronizeSuiteLibraryInput(
               removedActionEditorActionGroupIds,
             });
 
+            const aiPersonaPatch = createOptionalAiPersonaPatch(preferences.aiPersona ?? suite.aiPersona);
+
             return {
               ...suite,
               schedulerConfig: preferences.schedulerConfig ?? suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
@@ -629,7 +648,7 @@ export function synchronizeSuiteLibraryInput(
               removedActionEditorActionGroupIds,
               triggerBindings: sanitizePetTriggerBindings(preferences.triggerBindings, suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
               galleryItems: normalizeSuiteGalleryItems(suite.galleryItems, suite.id),
-              aiPersona: sanitizePetAiPersona(preferences.aiPersona ?? suite.aiPersona),
+              ...aiPersonaPatch,
             };
           })()
         : suite,

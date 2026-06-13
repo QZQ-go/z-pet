@@ -354,7 +354,7 @@ describe('pet chat AI responder', () => {
     expect(runnerRequests[0]?.messages[1]).toEqual({ role: 'user', content: 'hello' });
   });
 
-  it('uses active user suite name as responder persona when the suite has no explicit persona', async () => {
+  it('does not synthesize a responder persona when the active user suite has no explicit persona', async () => {
     const storage = createStorageStub();
     savePetPreferences(storage, {
       petScale: 1,
@@ -412,7 +412,8 @@ describe('pet chat AI responder', () => {
 
     await collectEvents(responder({ messages: [{ role: 'user', content: 'hello' }] }));
 
-    expect(runnerRequests[0]?.messages[0]?.content).toContain('Name: Q版流萤');
+    expect(runnerRequests[0]?.messages[0]?.content).toContain('You are the current desktop pet');
+    expect(runnerRequests[0]?.messages[0]?.content).not.toContain('Name: Q版流萤');
     expect(runnerRequests[0]?.messages[0]?.content).not.toContain('猫娘小Z');
   });
 

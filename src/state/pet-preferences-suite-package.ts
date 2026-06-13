@@ -1,7 +1,4 @@
 import {
-  createDefaultPetAiPersona,
-} from '../ai/pet-ai-persona';
-import {
   sanitizePetPreferences,
 } from './pet-preferences-migration';
 import {
@@ -49,13 +46,14 @@ export function importPetSuitePackage(
     return null;
   }
 
+  const { aiPersona, ...portableSuiteWithoutPersona } = portableSuite;
   const importedSuite: PetSuite = {
     id: createNextImportedSuiteId(preferences.suiteLibrary.suites),
-    ...portableSuite,
+    ...portableSuiteWithoutPersona,
     provenance: { type: 'imported' },
-    aiPersona: options.trustImportedPersona
-      ? portableSuite.aiPersona
-      : createDefaultPetAiPersona(),
+    ...(options.trustImportedPersona && aiPersona
+      ? { aiPersona }
+      : {}),
     galleryItems: cloneGalleryItems(portableSuite.galleryItems),
   };
 

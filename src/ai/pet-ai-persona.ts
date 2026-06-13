@@ -56,6 +56,25 @@ export function createDefaultPetAiPersona(): PetAiPersona {
   };
 }
 
+export function createEmptyPetAiPersona(): PetAiPersona {
+  return {
+    schemaVersion: 1,
+    identity: {
+      name: '',
+    },
+    soul: {
+      coreTraits: [],
+    },
+    speechStyle: {
+      tone: '',
+    },
+  };
+}
+
+export function sanitizeOptionalPetAiPersona(value: unknown): PetAiPersona | undefined {
+  return value === undefined ? undefined : sanitizePetAiPersona(value);
+}
+
 export function sanitizePetAiPersona(value: unknown): PetAiPersona {
   if (typeof value !== 'object' || value === null) {
     return createDefaultPetAiPersona();
@@ -106,6 +125,27 @@ export function sanitizePetAiPersona(value: unknown): PetAiPersona {
 
 export function clonePetAiPersona(persona: PetAiPersona): PetAiPersona {
   return sanitizePetAiPersona(persona);
+}
+
+export function isDefaultPetAiPersona(persona: PetAiPersona): boolean {
+  const sanitizedPersona = sanitizePetAiPersona(persona);
+  const defaultPersona = createDefaultPetAiPersona();
+  const hasDefaultIdentity =
+    sanitizedPersona.identity.name === defaultPersona.identity.name
+    && sanitizedPersona.identity.shortDescription === defaultPersona.identity.shortDescription
+    && !sanitizedPersona.identity.species
+    && !sanitizedPersona.identity.role;
+  const hasDefaultPrompt =
+    sanitizedPersona.soul.coreTraits.join('\n') === defaultPersona.soul.coreTraits.join('\n')
+    && sanitizedPersona.speechStyle.tone === defaultPersona.speechStyle.tone
+    && !sanitizedPersona.soul.boundaries?.length
+    && !sanitizedPersona.soul.relationshipToUser
+    && !sanitizedPersona.speechStyle.catchphrases?.length
+    && !sanitizedPersona.speechStyle.exampleLines?.length
+    && !sanitizedPersona.behaviorHints
+    && !sanitizedPersona.memorySummary;
+
+  return hasDefaultIdentity && hasDefaultPrompt;
 }
 
 export function createPetAiRuntimeCapabilityPrompt(): string {

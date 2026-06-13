@@ -1,6 +1,5 @@
 import {
   clonePetAiPersona,
-  createDefaultPetAiPersona,
 } from '../ai/pet-ai-persona';
 import {
   clampDividerPercent,
@@ -76,7 +75,7 @@ export function projectPreferencesFromSuiteLibrary(
     removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(activeSuite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(activeSuiteGalleryItems),
-    aiPersona: clonePetAiPersona(activeSuite.aiPersona ?? createDefaultPetAiPersona()),
+    ...(activeSuite.aiPersona ? { aiPersona: clonePetAiPersona(activeSuite.aiPersona) } : {}),
     gallerySystemItemNames: { ...projectedLocalAppState.gallerySystemItemNames },
     dividerPercent: projectedLocalAppState.dividerPercent,
     suiteLibrary,

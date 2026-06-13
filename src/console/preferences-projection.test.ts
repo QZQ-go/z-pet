@@ -56,20 +56,33 @@ describe("preferences-projection", () => {
 		});
 	});
 
-	it("uses the default persona fallback when preferences omit AI persona", () => {
+	it("uses an empty traits draft when preferences omit AI persona", () => {
 		const projection = createConsolePreferencesProjection({
 			appearance: createProjectionTestAppearance(),
-			preferences: sanitizePetPreferences({}),
+			preferences: sanitizePetPreferences({
+				suiteLibrary: {
+					activeSuiteId: "suite-user",
+					suites: [
+						{
+							id: "suite-user",
+							name: "Q版流萤",
+							provenance: { type: "user" },
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			}),
 		});
 
 		expect(projection.traitsDraft).toMatchObject({
-			name: "猫娘小Z",
-			avatarSrc: expect.stringContaining("pet-xiaoz-avatar.webp"),
-			identityBrief:
-				"一只猫娘；主人的桌面陪伴小宠物，最喜欢主人了；银白双马尾、黑猫、蝴蝶结饰件、可爱的小短裙和皮鞋；",
-			soulPrompt: expect.stringContaining(
-				"性格：元气，开朗，傲娇，温柔，可爱",
-			),
+			name: "",
+			avatarSrc: "",
+			identityBrief: "",
+			soulPrompt: "",
 			memorySummary: "",
 		});
 	});

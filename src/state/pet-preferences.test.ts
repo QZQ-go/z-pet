@@ -275,6 +275,9 @@ describe("pet-preferences", () => {
 						name: "Persona pet",
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:upload/ganyu-idle" },
+						},
 						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						aiPersona: {
@@ -295,6 +298,75 @@ describe("pet-preferences", () => {
 			memorySummary: "用户喜欢被叫小 Q",
 		});
 		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
+	});
+
+	it("leaves user suites without explicit AI persona empty instead of falling back to the default persona", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "firefly-suite",
+				suites: [
+					{
+						id: "firefly-suite",
+						name: "Q版流萤",
+						provenance: { type: "user" },
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:upload/ganyu-idle" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		expect(preferences.aiPersona).toBeUndefined();
+		expect(preferences.suiteLibrary.suites[0]).not.toHaveProperty("aiPersona");
+	});
+
+	it("drops legacy default AI persona pollution from non-template suites", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "user-ganyu-suite",
+				suites: [
+					{
+						id: "user-ganyu-suite",
+						name: "Q版甘雨",
+						provenance: { type: "user" },
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:upload/ganyu-idle" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						aiPersona: createDefaultPetAiPersona(),
+					},
+				],
+			},
+		});
+
+		expect(preferences.aiPersona).toBeUndefined();
+		expect(preferences.suiteLibrary.suites[0]).not.toHaveProperty("aiPersona");
 	});
 
 	it("migrates legacy top-level AI persona into the fallback suite", () => {
@@ -1927,9 +1999,9 @@ describe("pet-preferences", () => {
 								selectedAppliedActionId: null,
 							},
 						},
-					createdActionGroups: [
-				{
-					id: "created-1",
+						createdActionGroups: [
+							{
+								id: "created-1",
 								stateGroupId: "free-activity",
 								visualSlot: "rest-phone",
 								durationMs: 6_400,
@@ -1957,8 +2029,8 @@ describe("pet-preferences", () => {
 				version: "",
 				description: "",
 			},
-				suite: {
-					name: "Suite B",
+			suite: {
+				name: "Suite B",
 				provenance: {
 					type: "user",
 				},
@@ -1981,20 +2053,19 @@ describe("pet-preferences", () => {
 					expect.objectContaining({ id: "created-1", source: "user" }),
 					expect.objectContaining({ id: "working", durationMs: 6_500 }),
 				]),
-					createdActionGroups: [
+				createdActionGroups: [
 					{
 						id: "created-1",
 						stateGroupId: "free-activity",
 						visualSlot: "rest-phone",
 						durationMs: 6_400,
 						selectedAppliedActionId: null,
-				},
+					},
 				],
 				removedActionEditorActionGroupIds: [],
 				triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
 				galleryItems: [],
-					aiPersona: createDefaultPetAiPersona(),
-				},
+			},
 		});
 	});
 
@@ -2215,7 +2286,7 @@ describe("pet-preferences", () => {
 			soul: { coreTraits: ["温柔"] },
 			speechStyle: { tone: "元气" },
 		});
-		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toEqual(createDefaultPetAiPersona());
+		expect(imported?.suiteLibrary.suites[1]).not.toHaveProperty("aiPersona");
 	});
 
 	it("can explicitly trust imported suite persona for controlled imports", () => {
