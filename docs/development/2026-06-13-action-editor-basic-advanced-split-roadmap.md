@@ -2,7 +2,8 @@
 
 > 状态：active
 > 创建：2026-06-13
-> 背景：动作编辑主表面暴露了过多底层行为参数，普通用户只想替换或补充动作素材时需要面对时长、模板和触发映射。
+> 背景：动作编辑主表面暴露了过多底层行为参数，普通用户只想配置动作组素材时需要面对时长、模板和触发映射。
+> 定位：本文只处理 Basic / Advanced 信息架构拆分；动作组一对多素材池由 `2026-06-13-action-group-material-pool-roadmap.md` 作为主路线推进。
 
 ## Problem
 
@@ -13,7 +14,9 @@
 - 触发映射：点击、空闲调度、AI 情绪等入口如何绑定到动作组。
 - 系统摘要：状态组、触发标签、运行时模板摘要、默认 / 自定义状态。
 
-这导致普通用户进入动作编辑时，会把“换一张图”误解成“编辑行为系统”。以自由活动里的 `rest-popsicle` 为例，用户的真实目标可能是把“吃冰棍”这类槽位扩展成“喝水、吃饼干、吃蛋糕”等素材表现；底层仍由空闲后的随机自由活动机制选择是否触发，不需要用户先理解 `scheduler.free-activity`、持续时长、动作模板和回退规则。
+这导致普通用户进入动作编辑时，会把“配置动作素材”误解成“编辑行为系统”。以自由活动里的 `rest-popsicle` 为例，用户的真实目标可能是把“吃冰棍”这类槽位扩展成“喝水、吃饼干、吃蛋糕”等素材表现；底层仍由空闲后的随机自由活动机制选择是否触发，不需要用户先理解 `scheduler.free-activity`、持续时长、动作模板和回退规则。
+
+本文不把“多素材随机表现”当成附属优化。它是动作编辑 Basic 层的目标形态，单独由素材池路线图定义数据结构、运行时选择和导入导出边界。本文负责确保这些素材能力不会继续和高级行为参数挤在同一张卡片里。
 
 ## Current Code Facts
 
@@ -46,9 +49,9 @@
 默认入口面向大多数用户，只回答：
 
 - 这是什么动作组。
-- 触发这组动作时会使用哪些图片素材。
-- 当前生效的是哪张图片。
-- 如何更换、恢复默认、添加候选素材或进入轻量图片选择器。
+- 触发这组动作时会使用哪些动作素材。
+- 这个动作组当前有多少启用素材，以及卡片封面是哪张。
+- 如何管理素材池、恢复默认素材或进入轻量图片选择器。
 - 当前动作组是否未配置素材。
 
 Basic layer 不默认展示或编辑：
@@ -128,7 +131,9 @@ Advanced layer 是“调行为表现参数”，不是普通用户的首屏主�
 - `actionEditorActionGroupSettings` 继续保存 `durationMs` 和 `selectedAppliedActionId`。
 - `triggerBindings` 继续保存 suite-scoped 触发映射。
 
-中期可以增加更贴近产品心智的动作组素材集合：
+动作组一对多素材池需要新增 first-class suite data，不在本文展开。主路线见 `2026-06-13-action-group-material-pool-roadmap.md`，本文只保留信息架构拆分所需的兼容前提。
+
+素材池方向的最小形态类似：
 
 ```ts
 type PetActionGroupMaterialBinding = {
@@ -138,15 +143,16 @@ type PetActionGroupMaterialBinding = {
 };
 ```
 
-这层不是立即必须。当前每个动作组实际只绑定一个素材，候选素材可以先来自 suite gallery space。等“一个动作组可塞多张素材，触发时随机选一张表现素材”的需求明确后，再把候选素材变成 suite-scoped first-class data。
+具体字段、兼容策略、runtime 随机选择和 `.zpet` 打包规则以素材池路线图为准。
 
 ## Development Waves
 
 ### Wave 0: Product And Contract Cleanup
 
 - 更新 `docs/product/动作编辑产品说明.md`，把“当前稳定开放”改成基础层与高级层。
-- 更新 `docs/product/桌宠编辑模型.md`，明确普通用户优先编辑动作素材，高级参数后置。
+- 更新 `docs/product/桌宠编辑模型.md`，明确普通用户优先管理动作素材池，高级参数后置。
 - 更新 `docs/architecture/runtime/pet-action-group-contract.done.md`，把 “current editable projection” 拆成 basic projection 与 advanced projection。
+- 与 `2026-06-13-action-group-material-pool-roadmap.md` 对齐：Basic 层目标形态是素材池，不是单图替换。
 
 ### Wave 1: UI Split Without Schema Migration
 
@@ -172,18 +178,19 @@ type PetActionGroupMaterialBinding = {
 - 对自由活动食物类动作组评估是否泛化命名，例如把“冰棍动作组”产品展示为“吃东西动作组”。
 - 评估新增动作组表单是否也拆为基础字段和高级字段：基础先填名称与图片，高级再选状态组、基准槽位、模板、时长。
 
-### Wave 4: Multi-Material Action Groups
+### Wave 4: Material Pool Integration
 
-仅在产品明确需要“一个动作组下多张素材随机表现”时启动：
+对接素材池主路线，而不是在本文内重新定义多素材能力：
 
-- 定义 action-group-scoped candidate material refs。
-- 明确 primary / candidate / random selection 的 runtime projection。
-- 导入导出 `.zpet` 时打包 candidate assets。
-- 明确 UI 中“添加素材”和“更换当前素材”的区别。
+- 默认卡片展示素材数量和素材池状态。
+- `管理素材` 入口跳转到素材池管理视图。
+- 高级区继续只承接动作组级时长、模板、触发绑定等行为参数。
+- 确保单素材 legacy projection 与多素材池 projection 在 Basic 卡片里表达一致。
 
 ## Acceptance Criteria
 
-- 普通用户进入动作编辑，首屏主要任务是选择动作组并替换 / 恢复图片。
+- 在 legacy 单素材阶段，普通用户进入动作编辑，首屏主要任务是选择动作组并替换 / 恢复图片。
+- 素材池路线落地后，首屏主要任务升级为选择动作组并管理 / 恢复动作素材池。
 - 默认卡片不出现可编辑触发控件、时长 slider、动作模板 select。
 - 高级用户仍可通过明确的高级入口调整时长、模板和触发映射。
 - 现有 preferences 和 `.zpet` 包无需迁移即可继续工作。
@@ -194,12 +201,13 @@ type PetActionGroupMaterialBinding = {
 
 - Basic layer 是否应该允许“添加动作组”，还是只允许“添加素材候选”？
 - “冰棍动作组”是否立即改名为“吃东西动作组”，还是先保留内部名、只改展示名？
-- 一个动作组多素材随机表现应由 runtime 选，还是由 image manager 在同一 visual slot 下解析？
 - 高级入口是每张卡片一个折叠区，还是页面级“高级模式”开关？
 - 触发绑定是否应该完全移到独立“高级行为”页面，而不是留在动作卡片里？
+- 本文第一波 UI 拆分是否应等待素材池 read model，还是先以 legacy 单素材 projection 落地？
 
 ## Related Files
 
+- `docs/development/2026-06-13-action-group-material-pool-roadmap.md`
 - `src/suite/pet-action-editor-model.ts`
 - `src/console/action-editor.ts`
 - `src/console/action-editor-panel.ts`
