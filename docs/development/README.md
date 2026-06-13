@@ -24,6 +24,7 @@
 
 ## Active
 
+- [Action Editor Basic / Advanced Split Roadmap](./2026-06-13-action-editor-basic-advanced-split-roadmap.md)
 - [Suite Library Asset Card Roadmap](./2026-06-12-suite-library-asset-card-roadmap.md)
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
 - [Chat Window Cherry Studio Sizing Roadmap](./2026-06-10-chat-window-cherry-studio-sizing-roadmap.md)
