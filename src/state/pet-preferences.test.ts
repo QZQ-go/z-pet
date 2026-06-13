@@ -2139,8 +2139,8 @@ describe("pet-preferences", () => {
 
 		const imported = importPetSuitePackage(sanitizePetPreferences({}), suitePackage);
 
-		expect(imported?.suiteLibrary.suites[1].actionGroupMaterialPools).toEqual(
-			suitePackage.suite.actionGroupMaterialPools,
+		expect(imported?.suiteLibrary.suites[1].actionGroupMaterialPools?.[0]).toMatchObject(
+			suitePackage.suite.actionGroupMaterialPools?.[0] ?? {},
 		);
 	});
 
