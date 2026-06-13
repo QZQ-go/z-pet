@@ -44,6 +44,7 @@ export interface ImportedPetSuitePackageSummary {
 	suiteName: string;
 	assetCount: number;
 	galleryItemCount: number;
+	materialPoolCount?: number;
 	hasPreview: boolean;
 	sourceKind?: "zpet" | "zip" | "directory";
 }
@@ -228,6 +229,7 @@ export async function importPetSuitePackageBundleWithResult(
 			suiteName: importedSuite.name,
 			assetCount: Object.keys(bundle.manifest.assets).length,
 			galleryItemCount: importedGalleryItems.length,
+			materialPoolCount: bundle.manifest.suite.actionGroupMaterialPools?.length,
 			hasPreview: Boolean(bundle.preview),
 			sourceKind: options.sourceKind,
 		}),
@@ -256,6 +258,7 @@ function createImportedPetSuitePackageSummary({
 	suiteName,
 	assetCount,
 	galleryItemCount,
+	materialPoolCount,
 	hasPreview,
 	sourceKind,
 }: ImportedPetSuitePackageSummary): ImportedPetSuitePackageSummary {
@@ -263,6 +266,7 @@ function createImportedPetSuitePackageSummary({
 		suiteName,
 		assetCount,
 		galleryItemCount,
+		...(materialPoolCount !== undefined ? { materialPoolCount } : {}),
 		hasPreview,
 		...(sourceKind ? { sourceKind } : {}),
 	};

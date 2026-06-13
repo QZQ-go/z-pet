@@ -959,11 +959,15 @@ function formatImportedSuitePackageSummary(
 	summary: ImportedPetSuitePackageSummary,
 ): string {
 	const previewCopy = summary.hasPreview ? "、含预览图" : "、无预览图";
+	const materialPoolCopy =
+		summary.materialPoolCount !== undefined && summary.materialPoolCount > 0
+			? `、${summary.materialPoolCount} 个素材池`
+			: "";
 	const sourceCopy = summary.sourceKind
 		? `来源：${formatSuitePackageSourceKind(summary.sourceKind)}；`
 		: "";
 
-	return `${sourceCopy}含 ${summary.assetCount} 个素材、${summary.galleryItemCount} 个图库项${previewCopy}`;
+	return `${sourceCopy}含 ${summary.assetCount} 个素材、${summary.galleryItemCount} 个图库项${materialPoolCopy}${previewCopy}`;
 }
 
 function formatSuitePackageSourceKind(sourceKind: NonNullable<ImportedPetSuitePackageSummary["sourceKind"]>): string {

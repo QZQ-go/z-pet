@@ -581,6 +581,7 @@ function createOpenedPetSuitePackageReviewFromBundle({
 				galleryItemCount: bundle.manifest.suite.galleryItems.length > 0
 					? bundle.manifest.suite.galleryItems.length
 					: Object.keys(bundle.manifest.assets).length,
+				materialPoolCount: bundle.manifest.suite.actionGroupMaterialPools?.length,
 				hasPreview: Boolean(bundle.preview),
 			},
 			...(bundle.preview
@@ -631,6 +632,9 @@ function createSuitePackageImportDiagnosticPayload({
 					suiteName: summary.suiteName,
 					assetCount: summary.assetCount,
 					galleryItemCount: summary.galleryItemCount,
+					...(summary.materialPoolCount !== undefined
+						? { materialPoolCount: summary.materialPoolCount }
+						: {}),
 					hasPreview: summary.hasPreview,
 				}
 			: {}),

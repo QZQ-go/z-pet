@@ -181,12 +181,12 @@ type PetActionGroupMaterialRef = {
 
 ### Wave 3: Persistence And Import / Export
 
-状态：已完成，2026-06-14。`PetPreferences` / `PetSuite` / `PetPortableSuite` 已持久化 `actionGroupMaterialPools`，包导入导出会打包素材池引用的 assets，并保持旧字段 fallback。
+状态：已完成，2026-06-14。`PetPreferences` / `PetSuite` / `PetPortableSuite` 已持久化 `actionGroupMaterialPools`，包导入导出会打包素材池引用的 assets，并保持旧字段 fallback；导入 review / 成功摘要会显示包内动作组素材池数量，避免多素材池包被误解为单图导入。
 
 - 在 `PetSuite` / `PetPortableSuite` 增加素材池字段。
 - 保存素材池编辑结果。
 - `.zpet` 导入导出打包素材池引用的 assets。
-- package validation 覆盖素材池；导入 review 仍沿用当前套组导入确认面板，后续可增加更细的素材池数量展示。
+- package validation 覆盖素材池；导入 review / 成功摘要显示素材池数量。
 - 明确旧字段 fallback 和新字段优先级。
 
 ### Wave 4: Runtime Random Material Selection

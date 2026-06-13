@@ -146,6 +146,19 @@ function createBundle(): PetSuitePackageBundle {
 					working: { type: "system", assetId: "default-pet/working" },
 				},
 				actionEditorActionGroupSettings: {},
+				actionGroupMaterialPools: [
+					{
+						actionGroupId: "user-rest-phone-custom",
+						coverAssetRef: { type: "package", assetId: "idle" },
+						materialRefs: [
+							{
+								assetRef: { type: "package", assetId: "idle" },
+								enabled: true,
+								label: "Phone idle",
+							},
+						],
+					},
+				],
 				createdActionGroups: [
 					{
 						id: "user-rest-phone-custom",
@@ -303,6 +316,7 @@ describe("pet-suite-package-import", () => {
 				suiteName: "Imported Archive Pet",
 				assetCount: 1,
 				galleryItemCount: 1,
+				materialPoolCount: 1,
 				hasPreview: false,
 			},
 		});
@@ -325,6 +339,7 @@ describe("pet-suite-package-import", () => {
 				suiteName: "Imported Archive Pet",
 				assetCount: 1,
 				galleryItemCount: 1,
+				materialPoolCount: 1,
 				hasPreview: false,
 			},
 			preferences: {

@@ -49,6 +49,19 @@ function createParsedReviewBundle() {
 					working: { type: "package", assetId: "working" },
 				},
 				actionEditorActionGroupSettings: {},
+				actionGroupMaterialPools: [
+					{
+						actionGroupId: "working",
+						coverAssetRef: { type: "package", assetId: "working" },
+						materialRefs: [
+							{
+								assetRef: { type: "package", assetId: "working" },
+								enabled: true,
+								label: "Working",
+							},
+						],
+					},
+				],
 				createdActionGroups: [],
 				galleryItems: [
 					{ id: "gallery-idle", name: "Idle", assetRef: { type: "package", assetId: "idle" } },
@@ -356,6 +369,7 @@ describe("suite-package-actions", () => {
 					suiteName: "Hatch 小Z",
 					assetCount: 2,
 					galleryItemCount: 2,
+					materialPoolCount: 1,
 					hasPreview: true,
 				},
 				preview: {
