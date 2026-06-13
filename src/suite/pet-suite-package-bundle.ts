@@ -45,6 +45,21 @@ export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[
     return assetIds;
   }, appearanceAssetIds);
 
+  const materialPoolAssetIds = (manifest.suite.actionGroupMaterialPools ?? []).reduce<string[]>((assetIds, pool) => {
+    const refs = [
+      pool.coverAssetRef,
+      ...pool.materialRefs.map((materialRef) => materialRef.assetRef),
+    ];
+
+    for (const ref of refs) {
+      if (ref?.type === 'package' && !assetIds.includes(ref.assetId)) {
+        assetIds.push(ref.assetId);
+      }
+    }
+
+    return assetIds;
+  }, galleryAssetIds);
+
   return [
     ...(manifest.suite.actionGroups ?? []),
     ...manifest.suite.createdActionGroups,
@@ -55,7 +70,7 @@ export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[
     }
 
     return assetIds;
-  }, galleryAssetIds);
+  }, materialPoolAssetIds);
 }
 
 export function validatePackageAssetPayload(

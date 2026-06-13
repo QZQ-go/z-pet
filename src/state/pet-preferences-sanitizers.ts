@@ -36,6 +36,8 @@ import {
   SUPPORTED_PET_VISUAL_SLOTS,
 } from './pet-preferences-types';
 import type {
+  PetActionGroupMaterialPool,
+  PetActionGroupMaterialRef,
   PetGalleryItem,
   PetWindowPosition,
   SuiteAppearanceRefs,
@@ -523,6 +525,72 @@ export function sanitizeCreatedActionGroups(value: unknown, fallbackDurationMs?:
 		}
 
 		return groups;
+	}, []);
+}
+
+function sanitizeActionGroupMaterialRef(value: unknown): PetActionGroupMaterialRef | undefined {
+	if (typeof value !== 'object' || value === null) {
+		return undefined;
+	}
+
+	const candidate = value as Partial<PetActionGroupMaterialRef>;
+	const assetRef = sanitizeSuiteAssetRef(candidate.assetRef);
+	if (!assetRef || typeof candidate.enabled !== 'boolean') {
+		return undefined;
+	}
+
+	const label = typeof candidate.label === 'string' ? candidate.label.trim() : '';
+	return {
+		assetRef,
+		enabled: candidate.enabled,
+		...(label.length > 0 ? { label } : {}),
+	};
+}
+
+function sanitizeActionGroupMaterialPool(value: unknown): PetActionGroupMaterialPool | undefined {
+	if (typeof value !== 'object' || value === null) {
+		return undefined;
+	}
+
+	const candidate = value as Partial<PetActionGroupMaterialPool>;
+	const actionGroupId = typeof candidate.actionGroupId === 'string'
+		? candidate.actionGroupId.trim()
+		: '';
+	if (actionGroupId.length === 0 || !Array.isArray(candidate.materialRefs)) {
+		return undefined;
+	}
+
+	const materialRefs = candidate.materialRefs.reduce<PetActionGroupMaterialRef[]>((refs, materialRef) => {
+		const sanitizedRef = sanitizeActionGroupMaterialRef(materialRef);
+		if (sanitizedRef) {
+			refs.push(sanitizedRef);
+		}
+		return refs;
+	}, []);
+	const coverAssetRef = candidate.coverAssetRef === null
+		? null
+		: sanitizeSuiteAssetRef(candidate.coverAssetRef) ?? null;
+
+	return {
+		actionGroupId,
+		coverAssetRef,
+		materialRefs,
+	};
+}
+
+export function sanitizeActionGroupMaterialPools(value: unknown): PetActionGroupMaterialPool[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+
+	const seenActionGroupIds = new Set<string>();
+	return value.reduce<PetActionGroupMaterialPool[]>((pools, candidate) => {
+		const sanitizedPool = sanitizeActionGroupMaterialPool(candidate);
+		if (sanitizedPool && !seenActionGroupIds.has(sanitizedPool.actionGroupId)) {
+			pools.push(sanitizedPool);
+			seenActionGroupIds.add(sanitizedPool.actionGroupId);
+		}
+		return pools;
 	}, []);
 }
 

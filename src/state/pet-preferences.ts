@@ -36,6 +36,7 @@ export {
   clampRestDurationMs,
   resolveActionEditorActionGroupSettingsValue,
   sanitizeActionEditorActionGroupSettings,
+  sanitizeActionGroupMaterialPools,
   sanitizeActionEditorSuiteActionGroups,
   sanitizeAppearanceSources,
   sanitizeCreatedActionGroups,
@@ -79,6 +80,8 @@ export {
 export type {
   ImportPetSuitePackageOptions,
   PetGalleryItem,
+  PetActionGroupMaterialPool,
+  PetActionGroupMaterialRef,
   PetLocalAppState,
   PetPortableSuite,
   PetPreferences,

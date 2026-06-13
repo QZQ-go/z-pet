@@ -51,6 +51,7 @@ export function createBlankSuite(preferences: PetPreferences, name: string): Pet
     actionEditorActionGroupSettings: {},
     actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
     createdActionGroups: [],
+    actionGroupMaterialPools: [],
     removedActionEditorActionGroupIds: [],
     triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
     galleryItems: [],

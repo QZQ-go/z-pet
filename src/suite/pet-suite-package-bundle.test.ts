@@ -52,6 +52,7 @@ function createManifest(): PetSuitePackageManifest {
       },
       actionEditorActionGroupSettings: {},
       createdActionGroups: [],
+      actionGroupMaterialPools: [],
       galleryItems: [],
     },
     assets: {
@@ -149,6 +150,47 @@ describe('pet-suite-package-bundle', () => {
     };
 
     expect(listPackageAssetRefs(manifest)).toEqual(['idle', 'rest-phone']);
+  });
+
+  it('lists package asset refs from action group material pools', () => {
+    const manifest = createManifest();
+    manifest.suite.actionGroupMaterialPools = [
+      {
+        actionGroupId: 'rest-popsicle',
+        coverAssetRef: { type: 'package', assetId: 'popsicle-a' },
+        materialRefs: [
+          {
+            assetRef: { type: 'package', assetId: 'popsicle-a' },
+            enabled: true,
+            label: 'Popsicle A',
+          },
+          {
+            assetRef: { type: 'package', assetId: 'popsicle-b' },
+            enabled: false,
+          },
+          {
+            assetRef: { type: 'system', assetId: 'default-pet/rest-popsicle' },
+            enabled: true,
+          },
+        ],
+      },
+    ];
+    manifest.assets['popsicle-a'] = {
+      path: 'assets/popsicle-a.webp',
+      mime: 'image/webp',
+      size: WEBP_SIZE,
+    };
+    manifest.assets['popsicle-b'] = {
+      path: 'assets/popsicle-b.webp',
+      mime: 'image/webp',
+      size: WEBP_SIZE,
+    };
+
+    expect(listPackageAssetRefs(manifest)).toEqual([
+      'idle',
+      'popsicle-a',
+      'popsicle-b',
+    ]);
   });
 
 

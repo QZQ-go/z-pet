@@ -70,6 +70,23 @@ describe('pet-suite-package-manifest', () => {
         actionEditorActionGroupSettings: {},
         actionGroups: [IDLE_ACTION_GROUP, WORKING_ACTION_GROUP],
         createdActionGroups: [],
+        actionGroupMaterialPools: [
+          {
+            actionGroupId: 'working',
+            coverAssetRef: { type: 'user', assetId: 'user:upload/working' },
+            materialRefs: [
+              {
+                assetRef: { type: 'user', assetId: 'user:upload/working' },
+                enabled: true,
+                label: 'Working',
+              },
+              {
+                assetRef: { type: 'user', assetId: 'user:upload/expression' },
+                enabled: false,
+              },
+            ],
+          },
+        ],
         removedActionEditorActionGroupIds: [],
         triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
         galleryItems: [
@@ -120,6 +137,23 @@ describe('pet-suite-package-manifest', () => {
         actionEditorActionGroupSettings: {},
         actionGroups: [IDLE_ACTION_GROUP, WORKING_ACTION_GROUP],
         createdActionGroups: [],
+        actionGroupMaterialPools: [
+          {
+            actionGroupId: 'working',
+            coverAssetRef: { type: 'package', assetId: 'working' },
+            materialRefs: [
+              {
+                assetRef: { type: 'package', assetId: 'working' },
+                enabled: true,
+                label: 'Working',
+              },
+              {
+                assetRef: { type: 'package', assetId: 'expression' },
+                enabled: false,
+              },
+            ],
+          },
+        ],
         removedActionEditorActionGroupIds: [],
         triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
         galleryItems: [
@@ -209,10 +243,11 @@ describe('pet-suite-package-manifest', () => {
           working: { type: 'system', assetId: 'default-pet/working' },
           expression: { type: 'package', assetId: 'expression' },
         },
-        actionEditorActionGroupSettings: {},
-        actionGroups: [IDLE_ACTION_GROUP],
-        createdActionGroups: [],
-        removedActionEditorActionGroupIds: [],
+	        actionEditorActionGroupSettings: {},
+	        actionGroups: [IDLE_ACTION_GROUP],
+	        createdActionGroups: [],
+	        actionGroupMaterialPools: [],
+	        removedActionEditorActionGroupIds: [],
         triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
         galleryItems: [],
       },

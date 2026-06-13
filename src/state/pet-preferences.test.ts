@@ -62,6 +62,7 @@ describe("pet-preferences", () => {
 				expect.objectContaining({ id: "working" }),
 			]),
 			createdActionGroups: [],
+			actionGroupMaterialPools: [],
 			removedActionEditorActionGroupIds: [],
 			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
 			galleryItems: [],
@@ -87,8 +88,9 @@ describe("pet-preferences", () => {
 						actionGroups: expect.arrayContaining([
 							expect.objectContaining({ id: "idle" }),
 							expect.objectContaining({ id: "working" }),
-						]),
+							]),
 							createdActionGroups: [],
+							actionGroupMaterialPools: [],
 							removedActionEditorActionGroupIds: [],
 							triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
 							galleryItems: [],
@@ -444,9 +446,9 @@ describe("pet-preferences", () => {
 						selectedAppliedActionId: null,
 					},
 				},
-				createdActionGroups: [
-					{
-						id: "user-free-activity-1",
+						createdActionGroups: [
+							{
+								id: "user-free-activity-1",
 						stateGroupId: "free-activity",
 						visualSlot: "rest-phone",
 						durationMs: 6_400,
@@ -511,9 +513,10 @@ describe("pet-preferences", () => {
 							visualSlot: "rest-phone",
 							durationMs: 6_400,
 							selectedAppliedActionId: null,
-						},
-					],
-					removedActionEditorActionGroupIds: [],
+							},
+						],
+						actionGroupMaterialPools: [],
+						removedActionEditorActionGroupIds: [],
 					triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
 					aiPersona: createDefaultPetAiPersona(),
 					galleryItems: [
@@ -2062,11 +2065,83 @@ describe("pet-preferences", () => {
 						selectedAppliedActionId: null,
 					},
 				],
+				actionGroupMaterialPools: [],
 				removedActionEditorActionGroupIds: [],
 				triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
 				galleryItems: [],
 			},
 		});
+	});
+
+	it("exports and imports action group material pools", () => {
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			actionGroupMaterialPools: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-custom",
+				suites: [
+					{
+						id: "suite-custom",
+						name: "Custom Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						actionGroupMaterialPools: [
+							{
+								actionGroupId: "rest-popsicle",
+								coverAssetRef: { type: "user", assetId: "user:upload/popsicle-a" },
+								materialRefs: [
+									{
+										assetRef: { type: "user", assetId: "user:upload/popsicle-a" },
+										enabled: true,
+										label: "雪糕 A",
+									},
+									{
+										assetRef: { type: "system", assetId: "default-pet/rest-popsicle" },
+										enabled: false,
+									},
+								],
+							},
+						],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		const suitePackage = exportActivePetSuitePackage(preferences);
+
+		expect(suitePackage.suite.actionGroupMaterialPools).toEqual([
+			{
+				actionGroupId: "rest-popsicle",
+				coverAssetRef: { type: "user", assetId: "user:upload/popsicle-a" },
+				materialRefs: [
+					{
+						assetRef: { type: "user", assetId: "user:upload/popsicle-a" },
+						enabled: true,
+						label: "雪糕 A",
+					},
+					{
+						assetRef: { type: "system", assetId: "default-pet/rest-popsicle" },
+						enabled: false,
+					},
+				],
+			},
+		]);
+
+		const imported = importPetSuitePackage(sanitizePetPreferences({}), suitePackage);
+
+		expect(imported?.suiteLibrary.suites[1].actionGroupMaterialPools).toEqual(
+			suitePackage.suite.actionGroupMaterialPools,
+		);
 	});
 
 	it("exports the active suite stable asset refs without local app state", () => {
