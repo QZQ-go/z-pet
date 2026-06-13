@@ -1,4 +1,7 @@
-import { createEmptyPetAiPersona } from "../ai/pet-ai-persona";
+import {
+	createDefaultPetAiPersona,
+	createEmptyPetAiPersona,
+} from "../ai/pet-ai-persona";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import {
 	applySavedAppearanceSources,
@@ -22,6 +25,10 @@ export function createConsolePreferencesProjection({
 	appearance: PetAppearanceConfig;
 	preferences: PetPreferences;
 }): ConsolePreferencesProjection {
+	const traitsDraft = createPetTraitsDraftFromPersona(
+		preferences.aiPersona ?? createEmptyPetAiPersona(),
+	);
+
 	return {
 		appearanceConfig: applySavedAppearanceSources(
 			appearance,
@@ -30,8 +37,22 @@ export function createConsolePreferencesProjection({
 				suiteLibrary: preferences.suiteLibrary,
 			}),
 		),
-		traitsDraft: createPetTraitsDraftFromPersona(
-			preferences.aiPersona ?? createEmptyPetAiPersona(),
-		),
+		traitsDraft: normalizeTraitsDraftAvatarFallback(traitsDraft),
 	};
+}
+
+function normalizeTraitsDraftAvatarFallback(
+	traitsDraft: PetTraitsDraft,
+): PetTraitsDraft {
+	const defaultAvatarSrc = createDefaultPetAiPersona().identity.avatarSrc?.trim();
+	const normalizedAvatarSrc = traitsDraft.avatarSrc.trim();
+
+	if (defaultAvatarSrc && normalizedAvatarSrc === defaultAvatarSrc) {
+		return {
+			...traitsDraft,
+			avatarSrc: "",
+		};
+	}
+
+	return traitsDraft;
 }

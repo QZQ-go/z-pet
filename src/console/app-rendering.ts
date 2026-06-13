@@ -204,7 +204,7 @@ export function renderConsoleMarkup({
 					openMenuId: openSuiteMenuId,
 				})
 			: activeSection === "traits"
-				? renderPetTraitsPanel({ dividerPercent, traitsDraft })
+				? renderPetTraitsPanel({ appearance, dividerPercent, traitsDraft })
 				: activeSection === "ai"
 					? renderAiSettingsPanel({
 							aiSettings: aiSettingsFormDraft,

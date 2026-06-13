@@ -4,7 +4,6 @@ import type { PetPreferencesService } from "../state/pet-preferences-service";
 import {
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
-	resolveDefaultPetTraitsAvatarSrc,
 	resolvePetTraitsAvatarSrc,
 	resolvePetTraitsDisplayName,
 	type PetTraitsDraft,
@@ -141,6 +140,12 @@ export function mountTraitsPanelInteractions({
 		const readAvatar = root.querySelector<HTMLImageElement>(
 			"[data-traits-read-avatar]",
 		);
+		const readAvatarBlank = root.querySelector<HTMLElement>(
+			"[data-traits-read-avatar-blank]",
+		);
+		const avatarPreviewBlank = root.querySelector<HTMLElement>(
+			"[data-traits-avatar-preview-blank]",
+		);
 		const readName = root.querySelector<HTMLElement>(
 			'[data-traits-read-value="name"]',
 		);
@@ -155,19 +160,38 @@ export function mountTraitsPanelInteractions({
 		);
 		const displayName = resolvePetTraitsDisplayName(traitsDraft);
 		const avatarSrc = resolvePetTraitsAvatarSrc(traitsDraft);
+		const hasAvatarSrc = avatarSrc.length > 0;
 
 		if (nameDisplay) {
 			nameDisplay.textContent = displayName;
 		}
 
 		avatarPreviews.forEach((preview) => {
-			preview.src = avatarSrc;
+			if (hasAvatarSrc) {
+				preview.src = avatarSrc;
+			} else {
+				preview.removeAttribute("src");
+			}
 			preview.alt = `${displayName}头像`;
+			preview.hidden = !hasAvatarSrc;
 		});
 
 		if (readAvatar) {
-			readAvatar.src = avatarSrc;
+			if (hasAvatarSrc) {
+				readAvatar.src = avatarSrc;
+			} else {
+				readAvatar.removeAttribute("src");
+			}
 			readAvatar.alt = `${displayName}头像`;
+			readAvatar.hidden = !hasAvatarSrc;
+		}
+
+		if (readAvatarBlank) {
+			readAvatarBlank.hidden = hasAvatarSrc;
+		}
+
+		if (avatarPreviewBlank) {
+			avatarPreviewBlank.hidden = hasAvatarSrc;
 		}
 
 		if (readName) {
@@ -267,7 +291,7 @@ export function mountTraitsPanelInteractions({
 		avatarStatus.textContent = "";
 		commitTraitsDraft({
 			...traitsDraft,
-			avatarSrc: resolveDefaultPetTraitsAvatarSrc(),
+			avatarSrc: "",
 		});
 	});
 	modeAction.addEventListener("click", () => {

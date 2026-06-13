@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPetPreferences, PREFERENCES_KEY } from "../state/pet-preferences";
+import {
+	loadPetPreferences,
+	PREFERENCES_KEY,
+	savePetPreferences,
+} from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 
@@ -57,8 +61,16 @@ describe("traits-panel", () => {
 			root.querySelector('[data-traits-setting="avatarSrc"]'),
 		).not.toBeNull();
 		expect(
-			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.src,
-		).toContain("pet-xiaoz-avatar.webp");
+			root
+				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")
+				?.getAttribute("src"),
+		).toBeNull();
+		expect(
+			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
+		).toBe(true);
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
+		).toBe(false);
 		expect(root.querySelector<HTMLElement>("[data-traits-read]")?.hidden).toBe(
 			false,
 		);
@@ -125,7 +137,6 @@ describe("traits-panel", () => {
 		expect(savedPreferences.aiPersona).toMatchObject({
 			identity: {
 				name: "阿桃",
-				avatarSrc: expect.stringContaining("pet-xiaoz-avatar.webp"),
 				shortDescription: "一只桃子味的桌面陪伴者。",
 			},
 			soul: {
@@ -244,9 +255,12 @@ describe("traits-panel", () => {
 		expect(root.querySelector("[data-traits-avatar-status]")?.textContent).toBe(
 			"头像必须是方形图片。",
 		);
-		expect(loadPetPreferences(storage).aiPersona?.identity.avatarSrc).toContain(
-			"pet-xiaoz-avatar.webp",
-		);
+		expect(
+			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
+		).toBe(true);
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
+		).toBe(false);
 
 		Object.defineProperty(avatarInput, "files", {
 			value: [new File(["square"], "square.webp", { type: "image/webp" })],
@@ -264,6 +278,48 @@ describe("traits-panel", () => {
 		expect(
 			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.src,
 		).toBe("data:image/webp;base64,SQUARE");
+		expect(
+			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
+		).toBe(false);
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
+		).toBe(true);
+
+		root.querySelector<HTMLButtonElement>("[data-traits-avatar-reset]")?.click();
+
+		expect(loadPetPreferences(storage).aiPersona?.identity.avatarSrc).toBeUndefined();
+		expect(
+			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
+		).toBe(true);
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
+		).toBe(false);
+	});
+
+	it("renders the active suite idle visual in the traits preview stage", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			appearanceSources: {
+				idle: "/ganyu-idle.webp",
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTraitsPanel(root);
+
+		expect(
+			root.querySelector<HTMLImageElement>(
+				".pet-console-traits-preview__image",
+			)?.src,
+		).toContain("/ganyu-idle.webp");
 	});
 
 	it("folds existing sectioned AI persona data into compact editable text", () => {

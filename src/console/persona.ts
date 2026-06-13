@@ -1,9 +1,11 @@
 import {
-	createDefaultPetAiPersona,
-	type PetAiPersona,
 	sanitizePetAiPersona,
+	type PetAiPersona,
 } from "../ai/pet-ai-persona";
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
+import {
+	resolveAssetForSlot,
+	type PetAppearanceConfig,
+} from "../asset-store/pet-appearance";
 import { renderPetMotionLayerStack } from "../runtime/pet-stage";
 import { renderDividerEditor } from "./divider-panel";
 import { escapeHtml } from "./rendering";
@@ -69,15 +71,8 @@ export function resolvePetTraitsDisplayName(
 	return normalizedName.length > 0 ? normalizedName : "未命名桌宠";
 }
 
-export function resolveDefaultPetTraitsAvatarSrc(): string {
-	return createDefaultPetAiPersona().identity.avatarSrc ?? "";
-}
-
 export function resolvePetTraitsAvatarSrc(traitsDraft: PetTraitsDraft): string {
-	const normalizedAvatarSrc = traitsDraft.avatarSrc.trim();
-	return normalizedAvatarSrc.length > 0
-		? normalizedAvatarSrc
-		: resolveDefaultPetTraitsAvatarSrc();
+	return traitsDraft.avatarSrc.trim();
 }
 
 export function resolvePetTraitsPreferencePreview(
@@ -104,14 +99,18 @@ function resolvePetTraitsDetailValue(value: string): string {
 }
 
 export function renderPetTraitsPanel({
+	appearance,
 	dividerPercent,
 	traitsDraft,
 }: {
+	appearance: PetAppearanceConfig;
 	dividerPercent: number;
 	traitsDraft: PetTraitsDraft;
 }): string {
 	const escapedName = escapeHtml(traitsDraft.name);
-	const escapedAvatarSrc = escapeHtml(resolvePetTraitsAvatarSrc(traitsDraft));
+	const avatarSrc = resolvePetTraitsAvatarSrc(traitsDraft);
+	const hasAvatarSrc = avatarSrc.length > 0;
+	const escapedAvatarSrc = escapeHtml(avatarSrc);
 	const escapedIdentityBrief = escapeHtml(traitsDraft.identityBrief);
 	const escapedSoulPrompt = escapeHtml(traitsDraft.soulPrompt);
 	const escapedMemorySummary = escapeHtml(traitsDraft.memorySummary);
@@ -124,8 +123,9 @@ export function renderPetTraitsPanel({
 	const memoryDetail = escapeHtml(
 		resolvePetTraitsDetailValue(traitsDraft.memorySummary),
 	);
+	const idlePreviewAsset = resolveAssetForSlot(appearance, "idle");
 	const idlePreviewMarkup = renderPetMotionLayerStack(
-		`<img class="pet-image pet-console-traits-preview__image" src="${DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle}" alt="默认桌宠静息状态预览" draggable="false" />`,
+		`<img class="pet-image pet-console-traits-preview__image" src="${escapeHtml(idlePreviewAsset.src)}" alt="${displayName}静息状态预览" draggable="false" />`,
 	);
 
 	return `
@@ -177,7 +177,8 @@ export function renderPetTraitsPanel({
 						<div class="pet-console-traits-read__row">
 							<span class="pet-console-traits-read__label">头像</span>
 							<div class="pet-console-traits-read__avatar">
-								<img data-traits-read-avatar src="${escapedAvatarSrc}" alt="${avatarAlt}" draggable="false" />
+								<img data-traits-read-avatar${hasAvatarSrc ? ` src="${escapedAvatarSrc}"` : ""} alt="${avatarAlt}" draggable="false"${hasAvatarSrc ? "" : " hidden"} />
+								<span class="pet-console-traits-read__avatar-blank" data-traits-read-avatar-blank${hasAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
 							</div>
 						</div>
 						<div class="pet-console-traits-read__row">
@@ -207,10 +208,12 @@ export function renderPetTraitsPanel({
 								<img
 									class="pet-console-traits-avatar-editor__preview"
 									data-traits-avatar-preview
-									src="${escapedAvatarSrc}"
+									${hasAvatarSrc ? `src="${escapedAvatarSrc}"` : ""}
 									alt="${avatarAlt}"
 									draggable="false"
+									${hasAvatarSrc ? "" : "hidden"}
 								/>
+								<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
 								<div class="pet-console-traits-avatar-editor__controls">
 									<label class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" for="console-pet-traits-avatar">
 										上传头像
@@ -221,7 +224,7 @@ export function renderPetTraitsPanel({
 											accept="image/png,image/webp,image/jpeg"
 										/>
 									</label>
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>恢复默认</button>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
 									<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
 								</div>
 							</div>
