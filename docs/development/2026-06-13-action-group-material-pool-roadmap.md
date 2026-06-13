@@ -208,7 +208,12 @@ type PetActionGroupMaterialRef = {
 
 ### Wave 6: AI Generation Intake
 
-状态：待产品决策。当前实现已经支持把“带 `SuiteAssetRef` 的图库素材”加入素材池，因此 AI 生图结果一旦进入当前套组图库即可被素材池管理器接收；但仓库当前没有独立 AI 生图结果托盘或直接生图入口，是否在动作编辑里直接调用 AI 生图仍对应下方 open question。
+状态：待产品决策，2026-06-14 已复核 Hatch / authoring pipeline。当前实现已经支持把“带 `SuiteAssetRef` 的图库素材”加入素材池，因此 AI 生图结果一旦进入当前套组图库即可被素材池管理器接收；但仓库当前没有独立 AI 生图结果托盘或直接生图入口，是否在动作编辑里直接调用 AI 生图仍对应下方 open question。
+
+Hatch 现有边界也不能直接替代这个入口：当前 package builder 只把 required active slot 写入 `appearanceRefs` / action groups，把 optional `gallery-candidate` 写入 `galleryItems`；它不写 `actionGroupMaterialPools`，App 入口也只通过 `.zpet` 导入链路消费 Hatch package，不读取 run folder 或 provider 结果。要完成本 wave 需要先二选一确定产品方向：
+
+- 动作编辑内新增 AI 生成结果托盘 / 批量 intake，把生成结果先安装为当前套组图库素材，再批量加入素材池。
+- Hatch / authoring pipeline 在 `.zpet` manifest 中直接写入 `actionGroupMaterialPools`，把 profile 中的多候选素材预置到对应动作组素材池。
 
 - AI 生图结果支持批量加入某个动作组素材池。
 - 支持对一组生成图批量命名、筛选、启用和丢弃。
@@ -232,7 +237,7 @@ type PetActionGroupMaterialRef = {
 - 封面素材是否默认参与随机，还是允许“仅作封面不参与运行时”？
 - `appearanceSources` 与素材池双写期要持续多久？
 - 用户新增动作组的素材池是否必须至少一张启用素材才能保存？
-- “添加素材”是否应允许直接调用 AI 生图，还是先进入独立 AI 生成结果托盘？
+- “添加素材”是否应允许直接调用 AI 生图，还是先进入独立 AI 生成结果托盘，或由 Hatch `.zpet` package 预置 `actionGroupMaterialPools`？
 - 默认套组是否要立刻把 `rest-popsicle` 展示名泛化为“吃东西”？
 
 ## Related Roadmaps
