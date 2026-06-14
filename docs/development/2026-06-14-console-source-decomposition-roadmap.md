@@ -150,6 +150,7 @@ npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts
 阶段记录：
 
 - 2026-06-14：已拆出 `src/console/ai-settings-form-draft.ts`，承接表单 draft 读取、API format guard、模型列表解析、配置读取、配置快照转换、配置 draft 创建、credential policy 与 model discovery 解析 helper；`mountAiSettingsPanelInteractions` 继续作为唯一 public interactions 入口。
+- 2026-06-14：已拆出 `src/console/ai-settings-select-menu-interactions.ts`，承接默认模型与配置卡片自定义 select menu 的打开、关闭、键盘与选项同步逻辑。
 - 已验证：`npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts`、`npx tsc --noEmit`。
 
 ## 完成条件
