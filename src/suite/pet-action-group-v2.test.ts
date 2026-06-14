@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { projectPetSuiteActionGroupsV2 } from "./pet-action-group-v2";
+import {
+	mergePetSuiteActionGroupsV2FromLegacy,
+	projectPetSuiteActionGroupsV2,
+	projectPetTriggerBindingsFromActionGroupsV2,
+} from "./pet-action-group-v2";
 
 describe("projectPetSuiteActionGroupsV2", () => {
 	it("projects built-in action groups with behavior contract and legacy appearance material", () => {
@@ -208,5 +212,113 @@ describe("projectPetSuiteActionGroupsV2", () => {
 				returnTarget: { type: "previous" },
 			},
 		});
+	});
+
+	it("merges legacy material edits into existing v2 material identities and metadata", () => {
+		const projection = mergePetSuiteActionGroupsV2FromLegacy({
+			existingActionGroupsV2: {
+				version: 2,
+				groups: [
+					{
+						id: "rest-phone",
+						source: "system",
+						lifecycle: { state: "active" },
+						display: { name: "手机动作组" },
+						behavior: {
+							stateGroupId: "free-activity",
+							trigger: { triggerRef: "scheduler.free-activity" },
+							motion: { selectedAppliedActionId: null },
+							duration: { type: "fixed", durationMs: 5_000 },
+							returnTarget: { type: "idle" },
+						},
+						visual: {
+							slotRef: "rest-phone",
+							materialPool: {
+								coverMaterialId: "mat_existing",
+								materials: [
+									{
+										id: "mat_existing",
+										assetRef: { type: "user", assetId: "user:phone-a" },
+										enabled: true,
+										label: "A",
+										weight: 2,
+										tags: ["warmup"],
+									},
+								],
+							},
+						},
+					},
+				],
+			},
+			appearanceRefs: {},
+			actionEditorActionGroupSettings: {},
+			actionGroupMaterialPools: [
+				{
+					actionGroupId: "rest-phone",
+					coverAssetRef: { type: "user", assetId: "user:phone-a" },
+					materialRefs: [
+						{
+							assetRef: { type: "user", assetId: "user:phone-a" },
+							enabled: false,
+							label: "Phone A",
+						},
+						{
+							assetRef: { type: "user", assetId: "user:phone-b" },
+							enabled: true,
+							label: "Phone B",
+						},
+					],
+				},
+			],
+			materializeLegacyMaterialIds: true,
+		});
+
+		const restPhone = projection.groups.find((group) => group.id === "rest-phone");
+
+		expect(restPhone?.visual.materialPool.materials).toEqual([
+			{
+				id: "mat_existing",
+				assetRef: { type: "user", assetId: "user:phone-a" },
+				enabled: false,
+				label: "Phone A",
+				weight: 2,
+				tags: ["warmup"],
+			},
+			{
+				id: expect.stringMatching(/^mat_/),
+				assetRef: { type: "user", assetId: "user:phone-b" },
+				enabled: true,
+				label: "Phone B",
+			},
+		]);
+		expect(restPhone?.visual.materialPool.coverMaterialId).toBe("mat_existing");
+	});
+
+	it("can project trigger bindings from v2 behavior triggers", () => {
+		const projection = projectPetTriggerBindingsFromActionGroupsV2({
+			version: 2,
+			groups: [
+				{
+					id: "feedback-shy",
+					source: "system",
+					lifecycle: { state: "active" },
+					display: {},
+					behavior: {
+						stateGroupId: "user-feedback",
+						trigger: { triggerRef: "pet-click.head" },
+						motion: { selectedAppliedActionId: null },
+						duration: { type: "fixed", durationMs: 5_000 },
+						returnTarget: { type: "previous" },
+					},
+					visual: {
+						slotRef: "feedback-shy",
+						materialPool: { materials: [] },
+					},
+				},
+			],
+		});
+
+		expect(projection?.["pet-click.head"]).toBe("feedback-shy");
+		expect(projection?.["pet-click.body"]).toBeNull();
 	});
 });

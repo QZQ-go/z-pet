@@ -112,7 +112,7 @@
 
 这两层不能互相污染。空闲自由活动、点击反馈或 AI 表情入口仍然先选择动作组；动作组被选中以后，才在这个动作组的素材池内选择雪糕、喝水、饼干或其他具体图片表现。素材池的存在不应让 scheduler 直接调度单张图片，也不应让某张图片反向变成独立行为触发条件。
 
-当前代码已经新增 `PetSuite.actionGroupsV2` / `PetPreferences.actionGroupsV2` 作为 suite-scoped canonical action group 容器，显式带 `version: 2`。它把动作组 identity、source、lifecycle、trigger、motion、duration、return target、visual slot ref 与 material pool 放在同一份 action group contract 中。`appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` 仍保留为 legacy input、v1 package compatibility 和旧 UI 写入兼容字段；保存路径会把这些字段投影为 `actionGroupsV2`，runtime-facing projection 优先从 v2 adapter 进入现有 action editor read model。
+当前代码已经新增 `PetSuite.actionGroupsV2` / `PetPreferences.actionGroupsV2` 作为 suite-scoped canonical action group 容器，显式带 `version: 2`。它把动作组 identity、source、lifecycle、trigger、motion、duration、return target、visual slot ref 与 material pool 放在同一份 action group contract 中。`appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` 仍保留为 legacy input、v1 package compatibility 和旧 UI 写入兼容字段；保存路径会把这些字段合并进 `actionGroupsV2`，保留已有 v2 material identity / metadata，并从 v2 派生 runtime-facing 与 v1 package compatibility projection。
 
 动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
 

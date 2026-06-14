@@ -9,7 +9,7 @@ import {
   type PetPreferencesCandidate,
 } from './pet-preferences-suite-library';
 import {
-  projectPetSuiteActionGroupsV2,
+  mergePetSuiteActionGroupsV2FromLegacy,
 } from '../suite/pet-action-group-v2';
 import type {
   PetPreferences,
@@ -17,6 +17,7 @@ import type {
   PetPreferencesInput,
   PetPreferencesLoadOptions,
 } from './pet-preferences-types';
+import type { PetTriggerBindings } from './pet-trigger-bindings';
 
 interface StoredPetPreferencesValue {
   petScale?: unknown;
@@ -121,7 +122,12 @@ export function createPetPreferencesSaveCandidate(
   const activeSuite = currentPreferences.suiteLibrary.suites.find(
     (suite) => suite.id === currentPreferences.suiteLibrary.activeSuiteId,
   );
-  const actionGroupsV2 = projectPetSuiteActionGroupsV2({
+  const actionGroupsV2 = mergePetSuiteActionGroupsV2FromLegacy({
+    existingActionGroupsV2: preferences.actionGroupsV2 ?? currentPreferences.actionGroupsV2,
+    materializeLegacyMaterialIds: true,
+    preserveExistingTriggers:
+      (preferences.actionGroupsV2 ?? currentPreferences.actionGroupsV2) !== undefined &&
+      !didTriggerBindingsChange(triggerBindings, currentPreferences.triggerBindings),
     provenance: activeSuite?.provenance,
     appearanceRefs,
     actionEditorActionGroupSettings,
@@ -146,4 +152,13 @@ export function createPetPreferencesSaveCandidate(
     suiteLibrary: synchronizeSuiteLibraryInput(nextPreferences, createdActionGroups, removedActionEditorActionGroupIds),
     localAppState: synchronizeLocalAppStateInput(nextPreferences, currentPreferences.localAppState),
   };
+}
+
+function didTriggerBindingsChange(
+  nextBindings: PetTriggerBindings,
+  previousBindings: PetTriggerBindings,
+): boolean {
+  return Object.entries(nextBindings).some(([token, actionGroupId]) =>
+    previousBindings[token as keyof PetTriggerBindings] !== actionGroupId,
+  );
 }

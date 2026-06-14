@@ -102,6 +102,12 @@ export interface ProjectPetSuiteActionGroupsV2Input {
 	triggerBindings?: PetTriggerBindings;
 }
 
+export interface MergePetSuiteActionGroupsV2FromLegacyInput extends ProjectPetSuiteActionGroupsV2Input {
+	existingActionGroupsV2?: PetSuiteActionGroupsV2;
+	materializeLegacyMaterialIds?: boolean;
+	preserveExistingTriggers?: boolean;
+}
+
 const DEFAULT_ACTION_GROUP_DURATION_MS = 5_000;
 const ACTION_GROUP_V2_STATE_GROUP_IDS = [
 	"idle",
@@ -506,7 +512,12 @@ export function projectPetActionEditorInputsFromActionGroupsV2(
 			visualSlot: group.visual.slotRef,
 			durationMs: group.behavior.duration.durationMs,
 			selectedAppliedActionId: group.behavior.motion.selectedAppliedActionId,
-			...(!isBuiltInActionEditorActionGroupId(group.id) ? { source: "user" as const } : {}),
+			...(!isBuiltInActionEditorActionGroupId(group.id)
+				? {
+						source: "user" as const,
+						assetRef: group.visual.materialPool.materials[0]?.assetRef,
+					}
+				: {}),
 		}));
 	const createdActionGroups = actionGroupsV2.groups
 		.filter((group) => group.lifecycle.state === "active" && !isBuiltInActionEditorActionGroupId(group.id))
@@ -538,6 +549,110 @@ export function projectPetActionEditorInputsFromActionGroupsV2(
 			.filter((group) => group.lifecycle.state === "removed" && isBuiltInActionEditorActionGroupId(group.id))
 			.map((group) => group.id),
 	};
+}
+
+export function projectPetTriggerBindingsFromActionGroupsV2(
+	actionGroupsV2: PetSuiteActionGroupsV2 | undefined,
+	fallbackBindings: PetTriggerBindings = DEFAULT_PET_TRIGGER_BINDINGS,
+): PetTriggerBindings | undefined {
+	if (!actionGroupsV2) {
+		return undefined;
+	}
+
+	const nextBindings: PetTriggerBindings = { ...fallbackBindings };
+	for (const token of PET_TRIGGER_TOKENS) {
+		const activeGroups = actionGroupsV2.groups.filter(
+			(group) =>
+				group.lifecycle.state === "active" &&
+				group.behavior.trigger.triggerRef === token,
+		);
+
+		if (activeGroups.length === 0) {
+			nextBindings[token] = null;
+			continue;
+		}
+
+		nextBindings[token] =
+			token === "scheduler.free-activity" && activeGroups.length > 1
+				? SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+				: activeGroups[0].id;
+	}
+
+	return nextBindings;
+}
+
+export function materializePetSuiteActionGroupsV2(
+	actionGroupsV2: PetSuiteActionGroupsV2,
+): PetSuiteActionGroupsV2 {
+	return {
+		version: 2,
+		groups: actionGroupsV2.groups.map((group) => {
+			const materialIdMap = new Map<string, string>();
+			const materials = group.visual.materialPool.materials.map((material, index) => {
+				const id = material.id.startsWith("legacy:")
+					? createPersistedMaterialId(group.id, material.assetRef, index)
+					: material.id;
+				materialIdMap.set(material.id, id);
+				return {
+					...material,
+					id,
+					assetRef: { ...material.assetRef },
+					...(material.tags ? { tags: [...material.tags] } : {}),
+				};
+			});
+			const coverMaterialId = group.visual.materialPool.coverMaterialId
+				? materialIdMap.get(group.visual.materialPool.coverMaterialId) ??
+					group.visual.materialPool.coverMaterialId
+				: undefined;
+
+			return {
+				...group,
+				lifecycle: { ...group.lifecycle },
+				display: { ...group.display },
+				behavior: {
+					stateGroupId: group.behavior.stateGroupId,
+					trigger: { ...group.behavior.trigger },
+					motion: { ...group.behavior.motion },
+					duration: { ...group.behavior.duration },
+					returnTarget: { ...group.behavior.returnTarget },
+				},
+				visual: {
+					slotRef: group.visual.slotRef,
+					materialPool: {
+						...(coverMaterialId ? { coverMaterialId } : {}),
+						materials,
+					},
+				},
+			};
+		}),
+	};
+}
+
+export function mergePetSuiteActionGroupsV2FromLegacy({
+	existingActionGroupsV2,
+	materializeLegacyMaterialIds = false,
+	preserveExistingTriggers = false,
+	...legacyInput
+}: MergePetSuiteActionGroupsV2FromLegacyInput): PetSuiteActionGroupsV2 {
+	const projectedActionGroupsV2 = projectPetSuiteActionGroupsV2(legacyInput);
+	const existingGroupsById = new Map(
+		(existingActionGroupsV2?.groups ?? []).map((group) => [group.id, group]),
+	);
+	const mergedActionGroupsV2: PetSuiteActionGroupsV2 = {
+		version: 2,
+		groups: projectedActionGroupsV2.groups.map((projectedGroup) => {
+			const existingGroup = existingGroupsById.get(projectedGroup.id);
+			return existingGroup
+				? mergePetSuiteActionGroupV2(existingGroup, projectedGroup, {
+						preserveExistingTriggers,
+					})
+				: projectedGroup;
+		}),
+	};
+
+	return materializeLegacyMaterialIds
+		? materializePetSuiteActionGroupsV2(mergedActionGroupsV2)
+		: mergedActionGroupsV2;
 }
 
 function createRemovedBuiltInActionGroup(
@@ -720,6 +835,103 @@ function createLegacyMaterialId(
 	assetRef: SuiteAssetRef,
 ): string {
 	return `legacy:${actionGroupId}:${hashStableString(`${assetRef.type}:${assetRef.assetId}`)}`;
+}
+
+function createPersistedMaterialId(
+	actionGroupId: string,
+	assetRef: SuiteAssetRef,
+	index: number,
+): string {
+	return `mat_${hashStableString(`${actionGroupId}:${assetRef.type}:${assetRef.assetId}:${index}`)}`;
+}
+
+function mergePetSuiteActionGroupV2(
+	existingGroup: PetSuiteActionGroupV2,
+	projectedGroup: PetSuiteActionGroupV2,
+	options: { preserveExistingTriggers: boolean },
+): PetSuiteActionGroupV2 {
+	return {
+		...projectedGroup,
+		source: projectedGroup.source,
+		display: {
+			...existingGroup.display,
+			...projectedGroup.display,
+		},
+		behavior: {
+			...projectedGroup.behavior,
+			trigger: {
+				...(options.preserveExistingTriggers
+					? existingGroup.behavior.trigger
+					: projectedGroup.behavior.trigger),
+				...(existingGroup.behavior.trigger.eligibilityRef
+					? { eligibilityRef: existingGroup.behavior.trigger.eligibilityRef }
+					: {}),
+			},
+			returnTarget: existingGroup.behavior.returnTarget,
+		},
+		visual: {
+			slotRef: projectedGroup.visual.slotRef,
+			materialPool: mergeActionGroupMaterialPoolV2(
+				existingGroup.visual.materialPool,
+				projectedGroup.visual.materialPool,
+				projectedGroup.id,
+			),
+		},
+	};
+}
+
+function mergeActionGroupMaterialPoolV2(
+	existingPool: PetActionGroupMaterialPoolV2,
+	projectedPool: PetActionGroupMaterialPoolV2,
+	actionGroupId: string,
+): PetActionGroupMaterialPoolV2 {
+	const existingMaterialsByAssetRef = new Map(
+		existingPool.materials.map((material) => [
+			createAssetRefKey(material.assetRef),
+			material,
+		]),
+	);
+	const materials = projectedPool.materials.map((projectedMaterial, index) => {
+		const existingMaterial = existingMaterialsByAssetRef.get(
+			createAssetRefKey(projectedMaterial.assetRef),
+		);
+		const id = existingMaterial?.id ??
+			(projectedMaterial.id.startsWith("legacy:")
+				? createPersistedMaterialId(actionGroupId, projectedMaterial.assetRef, index)
+				: projectedMaterial.id);
+
+		return {
+			...projectedMaterial,
+			id,
+			...(existingMaterial?.weight !== undefined
+				? { weight: existingMaterial.weight }
+				: projectedMaterial.weight !== undefined
+					? { weight: projectedMaterial.weight }
+					: {}),
+			...(existingMaterial?.tags ? { tags: [...existingMaterial.tags] } : {}),
+		};
+	});
+	const projectedCoverMaterial = projectedPool.coverMaterialId
+		? projectedPool.materials.find((material) => material.id === projectedPool.coverMaterialId)
+		: undefined;
+	const coverMaterial = projectedCoverMaterial
+		? materials.find((material) =>
+				areSuiteAssetRefsEqual(material.assetRef, projectedCoverMaterial.assetRef),
+			)
+		: undefined;
+
+	return {
+		...(coverMaterial
+			? { coverMaterialId: coverMaterial.id }
+			: materials[0]
+				? { coverMaterialId: materials[0].id }
+				: {}),
+		materials,
+	};
+}
+
+function createAssetRefKey(assetRef: SuiteAssetRef): string {
+	return `${assetRef.type}:${assetRef.assetId}`;
 }
 
 function hashStableString(value: string): string {

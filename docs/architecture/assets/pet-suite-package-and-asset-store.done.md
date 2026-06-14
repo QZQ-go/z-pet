@@ -281,7 +281,7 @@ my-pet/
 - `aiPersona`
 - `appearanceRefs`、action group `assetRef` 和 gallery item `assetRef` 中的 `{ type: "package", assetId }`
 
-当前公开 package format 仍保持 `version: 1`，不会在 manifest 中输出内部 `actionGroupsV2` storage。导出时继续从本机 suite 生成 v1-compatible `actionGroups`、`createdActionGroups` 和 `actionGroupMaterialPools`；导入 v1 manifest 时，安装后的本机 suite 会同时保留这些兼容字段，并生成 `actionGroupsV2` canonical action group data。Open Zpet Format v2 是否把 canonical action groups 直接提升为公开 manifest 字段，留给独立格式路线评估。
+当前公开 package format 仍保持 `version: 1`，不会在 manifest 中输出内部 `actionGroupsV2` storage。导出时从本机 suite 的 canonical `actionGroupsV2` 优先派生 v1-compatible `actionGroups`、`createdActionGroups`、`actionGroupMaterialPools` 和 `triggerBindings`；导入 v1 manifest 时，安装后的本机 suite 会同时保留这些兼容字段，并生成 `actionGroupsV2` canonical action group data。Open Zpet Format v2 是否把 canonical action groups 直接提升为公开 manifest 字段，留给独立格式路线评估。
 
 Manifest 中禁止出现：
 

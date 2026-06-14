@@ -29,6 +29,7 @@ const WEBP_BYTES = createWebpBytes();
 function createDriver(): PetSuitePackageExportDriver {
   const bytesByAssetId: Record<string, Uint8Array> = {
     'user:upload/custom-idle': WEBP_BYTES,
+    'user:upload/v2-rest': WEBP_BYTES,
   };
 
   return {
@@ -39,6 +40,13 @@ function createDriver(): PetSuitePackageExportDriver {
           {
             assetId: 'user:upload/custom-idle',
             src: 'asset://local/uploads/custom-idle.webp',
+            mime: 'image/webp',
+            size: WEBP_BYTES.byteLength,
+            source: 'upload',
+          },
+          {
+            assetId: 'user:upload/v2-rest',
+            src: 'asset://local/uploads/v2-rest.webp',
             mime: 'image/webp',
             size: WEBP_BYTES.byteLength,
             source: 'upload',
@@ -163,6 +171,106 @@ describe('pet-suite-package-export', () => {
     });
 
     await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
+  });
+
+  it('exports v1 compatibility action-group fields from canonical v2 storage', async () => {
+    const preferences = sanitizePetPreferences({
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      galleryItems: [],
+      gallerySystemItemNames: {},
+      dividerPercent: 35,
+      suiteLibrary: {
+        activeSuiteId: 'suite-v2',
+        suites: [
+          {
+            id: 'suite-v2',
+            name: 'V2 Export Pet',
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            actionGroups: [],
+            createdActionGroups: [],
+            actionGroupMaterialPools: [],
+            actionGroupsV2: {
+              version: 2,
+              groups: [
+                {
+                  id: 'user-rest-v2',
+                  source: 'user',
+                  lifecycle: { state: 'active' },
+                  display: { name: 'V2 Rest' },
+                  behavior: {
+                    stateGroupId: 'free-activity',
+                    trigger: { triggerRef: 'scheduler.free-activity' },
+                    motion: { selectedAppliedActionId: 'paw-tap' },
+                    duration: { type: 'fixed', durationMs: 6_500 },
+                    returnTarget: { type: 'idle' },
+                  },
+                  visual: {
+                    slotRef: 'rest-phone',
+                    materialPool: {
+                      coverMaterialId: 'mat_v2_rest',
+                      materials: [
+                        {
+                          id: 'mat_v2_rest',
+                          assetRef: { type: 'user', assetId: 'user:upload/v2-rest' },
+                          enabled: true,
+                          label: 'V2 Rest Image',
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
+
+    expect(archiveBytes).not.toBeNull();
+    if (archiveBytes === null) {
+      throw new Error('Expected export archive bytes');
+    }
+
+    const bundle = await parsePetSuitePackageArchive(archiveBytes);
+
+    expect(bundle?.manifest.suite.createdActionGroups).toEqual([
+      expect.objectContaining({
+        id: 'user-rest-v2',
+        name: 'V2 Rest',
+        stateGroupId: 'free-activity',
+        visualSlot: 'rest-phone',
+        durationMs: 6_500,
+        selectedAppliedActionId: 'paw-tap',
+        assetRef: { type: 'package', assetId: 'v2-rest' },
+      }),
+    ]);
+    expect(bundle?.manifest.suite.actionGroupMaterialPools).toEqual([
+      {
+        actionGroupId: 'user-rest-v2',
+        coverAssetRef: { type: 'package', assetId: 'v2-rest' },
+        materialRefs: [
+          {
+            assetRef: { type: 'package', assetId: 'v2-rest' },
+            enabled: true,
+            label: 'V2 Rest Image',
+          },
+        ],
+      },
+    ]);
+    expect(bundle?.manifest.suite.triggerBindings?.['scheduler.free-activity']).toBe('user-rest-v2');
+    expect(bundle?.manifest.assets['v2-rest']).toEqual({
+      path: 'assets/v2-rest.webp',
+      mime: 'image/webp',
+      size: WEBP_BYTES.byteLength,
+    });
   });
 
   it('packages unused suite gallery candidate assets into portable package manifests', async () => {

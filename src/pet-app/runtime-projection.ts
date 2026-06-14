@@ -8,6 +8,7 @@ import {
 } from "../suite/pet-action-editor-model";
 import {
   projectPetActionEditorInputsFromActionGroupsV2,
+  projectPetTriggerBindingsFromActionGroupsV2,
 } from "../suite/pet-action-group-v2";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
@@ -279,6 +280,10 @@ export function createPetRuntimeProjectionFromPreferences(
   const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(
     preferences.actionGroupsV2,
   );
+  const triggerBindings = projectPetTriggerBindingsFromActionGroupsV2(
+    preferences.actionGroupsV2,
+    preferences.triggerBindings,
+  ) ?? preferences.triggerBindings;
 
   return createPetRuntimeProjection({
     appearanceSources,
@@ -295,7 +300,7 @@ export function createPetRuntimeProjectionFromPreferences(
       actionGroupsV2Projection?.removedActionEditorActionGroupIds ??
       preferences.removedActionEditorActionGroupIds ??
       [],
-    triggerBindings: preferences.triggerBindings,
+    triggerBindings,
   });
 }
 

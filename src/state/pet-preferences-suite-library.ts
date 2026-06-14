@@ -8,6 +8,8 @@ import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-acti
 import {
   clonePetSuiteActionGroupsV2,
   sanitizePetSuiteActionGroupsV2,
+  projectPetActionEditorInputsFromActionGroupsV2,
+  projectPetTriggerBindingsFromActionGroupsV2,
 } from '../suite/pet-action-group-v2';
 import {
   clonePetAiPersona,
@@ -582,6 +584,12 @@ export function sanitizeSuiteLibrary(
 }
 
 export function createPortableSuite(suite: PetSuite): PetPortableSuite {
+  const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(suite.actionGroupsV2);
+  const triggerBindings = projectPetTriggerBindingsFromActionGroupsV2(
+    suite.actionGroupsV2,
+    suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS,
+  );
+
   return {
     name: suite.name,
     provenance: suite.provenance ? { ...suite.provenance } : undefined,
@@ -589,15 +597,15 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
-    actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
+    actionGroups: cloneActionEditorSuiteActionGroups(actionGroupsV2Projection?.actionGroups ?? suite.actionGroups),
     ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
-    createdActionGroups: suite.createdActionGroups.map((group) => ({
+    createdActionGroups: (actionGroupsV2Projection?.createdActionGroups ?? suite.createdActionGroups).map((group) => ({
       ...group,
       ...(group.assetRef ? { assetRef: cloneActionEditorAssetRef(group.assetRef) } : {}),
     })),
-    actionGroupMaterialPools: cloneActionGroupMaterialPools(suite.actionGroupMaterialPools ?? []),
-    removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
-    triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
+    actionGroupMaterialPools: cloneActionGroupMaterialPools(actionGroupsV2Projection?.actionGroupMaterialPools ?? suite.actionGroupMaterialPools ?? []),
+    removedActionEditorActionGroupIds: [...(actionGroupsV2Projection?.removedActionEditorActionGroupIds ?? suite.removedActionEditorActionGroupIds ?? [])],
+    triggerBindings: clonePetTriggerBindings(triggerBindings ?? suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
     ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
   };

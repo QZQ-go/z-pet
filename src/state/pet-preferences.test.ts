@@ -169,6 +169,94 @@ describe("pet-preferences", () => {
 		});
 	});
 
+	it("preserves canonical v2 material identity and trigger contract across legacy saves", () => {
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			appearanceRefs: {},
+			actionEditorActionGroupSettings: {},
+			actionGroupsV2: {
+				version: 2,
+				groups: [
+					{
+						id: "feedback-shy",
+						source: "system",
+						lifecycle: { state: "active" },
+						display: { name: "害羞" },
+						behavior: {
+							stateGroupId: "user-feedback",
+							trigger: { triggerRef: "pet-click.head" },
+							motion: { selectedAppliedActionId: null },
+							duration: { type: "fixed", durationMs: 5_000 },
+							returnTarget: { type: "previous" },
+						},
+						visual: {
+							slotRef: "feedback-shy",
+							materialPool: {
+								coverMaterialId: "mat_shy_a",
+								materials: [
+									{
+										id: "mat_shy_a",
+										assetRef: { type: "user", assetId: "user:shy-a" },
+										enabled: true,
+										label: "Shy A",
+										weight: 3,
+										tags: ["favorite"],
+									},
+								],
+							},
+						},
+					},
+				],
+			},
+			actionGroupMaterialPools: [
+				{
+					actionGroupId: "feedback-shy",
+					coverAssetRef: { type: "user", assetId: "user:shy-a" },
+					materialRefs: [
+						{
+							assetRef: { type: "user", assetId: "user:shy-a" },
+							enabled: true,
+							label: "Shy A renamed",
+						},
+					],
+				},
+			],
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		savePetPreferences(storage, {
+			...loadPetPreferences(storage),
+			actionEditorActionGroupSettings: {
+				"feedback-shy": {
+					durationMs: 6_000,
+					selectedAppliedActionId: null,
+				},
+			},
+		});
+
+		const preferences = loadPetPreferences(storage);
+		const feedbackShy = preferences.actionGroupsV2?.groups.find(
+			(group) => group.id === "feedback-shy",
+		);
+
+		expect(feedbackShy?.behavior.trigger.triggerRef).toBe("pet-click.head");
+		expect(feedbackShy?.visual.materialPool.materials[0]).toEqual({
+			id: "mat_shy_a",
+			assetRef: { type: "user", assetId: "user:shy-a" },
+			enabled: true,
+			label: "Shy A renamed",
+			weight: 3,
+			tags: ["favorite"],
+		});
+	});
+
 	it("backfills thinking presence binding for old default template-seeded suites", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1,
