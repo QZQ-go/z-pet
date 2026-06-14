@@ -35,7 +35,13 @@ pub(crate) struct DiagnosticsDatabaseStatus {
 pub(crate) fn diagnostics_database_initialize(
     app_handle: tauri::AppHandle,
 ) -> Result<DiagnosticsDatabaseStatus, String> {
-    let database_path = diagnostics_database_path(&app_handle)?;
+    initialize_database(&app_handle)
+}
+
+pub(crate) fn initialize_database(
+    app_handle: &tauri::AppHandle,
+) -> Result<DiagnosticsDatabaseStatus, String> {
+    let database_path = diagnostics_database_path(app_handle)?;
     initialize_diagnostics_database_at_path(&database_path)
 }
 

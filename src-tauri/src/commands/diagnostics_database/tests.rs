@@ -169,6 +169,42 @@ fn append_list_and_clear_round_trip_redacted_events() {
 }
 
 #[test]
+fn initialize_prunes_stale_events_before_returning_status() {
+    let root = create_test_root();
+    let database_path = root.join("diagnostics.sqlite");
+    let connection = connection::open_diagnostics_database_connection_at_path(&database_path)
+        .expect("database should open");
+
+    events::append_diagnostic_event(
+        &connection,
+        &test_event("old-info", "2026-01-01T00:00:00Z", "info"),
+    )
+    .expect("old info should append");
+    events::append_diagnostic_event(
+        &connection,
+        &test_event("recent-warn", &chrono::Utc::now().to_rfc3339(), "warn"),
+    )
+    .expect("recent warn should append");
+    drop(connection);
+
+    let status = initialize_diagnostics_database_at_path(&database_path)
+        .expect("diagnostics database should initialize and prune");
+    let connection = Connection::open(&database_path).expect("database should reopen");
+    let old_count: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM diagnostic_events WHERE id = 'old-info'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("old count should read");
+
+    assert_eq!(status.event_count, 1);
+    assert_eq!(old_count, 0);
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn startup_prune_applies_time_and_count_retention() {
     let root = create_test_root();
     let database_path = root.join("diagnostics.sqlite");

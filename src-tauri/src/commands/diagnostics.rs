@@ -52,7 +52,7 @@ fn push_diagnostic_event(event: LocalDiagnosticEvent) {
 
 pub(crate) fn initialize_native_diagnostics(app_handle: &tauri::AppHandle) -> Result<(), String> {
     let _ = DIAGNOSTICS_APP_HANDLE.set(app_handle.clone());
-    diagnostics_database::retention_status(app_handle).map(|_| ())
+    diagnostics_database::initialize_database(app_handle).map(|_| ())
 }
 
 fn append_sanitized_native_diagnostic_event(event: LocalDiagnosticEvent) {
