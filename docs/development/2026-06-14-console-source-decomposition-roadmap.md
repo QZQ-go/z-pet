@@ -126,7 +126,7 @@ npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.te
 
 ## Wave 3：AI Settings Interaction 分片
 
-状态：planned。
+状态：进行中。
 
 建议落点：
 
@@ -146,6 +146,11 @@ npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.te
 ```bash
 npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts
 ```
+
+阶段记录：
+
+- 2026-06-14：已拆出 `src/console/ai-settings-form-draft.ts`，承接表单 draft 读取、API format guard、模型列表解析、配置读取、配置快照转换、配置 draft 创建、credential policy 与 model discovery 解析 helper；`mountAiSettingsPanelInteractions` 继续作为唯一 public interactions 入口。
+- 已验证：`npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts`、`npx tsc --noEmit`。
 
 ## 完成条件
 

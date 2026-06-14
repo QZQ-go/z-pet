@@ -11,20 +11,16 @@ import {
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
-import type { AiApiFormat } from "../ai/ai-model-routing";
 import {
 	formatSafeAiModelDiscoveryEndpointPath,
 	type AiModelDiscoveryResult,
 } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import {
-	inferAiServicePresetId,
 	getAiServicePreset,
-	getAiCredentialPolicyForSettings,
 	isAiServicePresetId,
 	type AiCredentialPolicy,
 } from "../ai/ai-service-preset-catalog";
-import { sanitizeAiSettingsSnapshot } from "../ai/ai-settings-store";
 import {
 	createConsoleAiSettingsFormDraft,
 	type ConsoleAiSettingsFormDraft,
@@ -32,6 +28,17 @@ import {
 	type ConsoleAiSettingsPage,
 	type ConsoleAiSettingsFormStage,
 } from "./ai-settings-state";
+import {
+	createDraftFromConfiguration,
+	createSnapshotFromConfiguration,
+	getAiConnectionModelMetadata,
+	getCredentialPolicyForSnapshot,
+	getModelDiscoveryForSnapshot,
+	isAiApiFormat,
+	parseAiModelListInput,
+	readAiSettingsFormDraft,
+	readConfigurationById,
+} from "./ai-settings-form-draft";
 import type { PetConsoleToastController } from "./pet-console-toast";
 
 export interface MountAiSettingsPanelInteractionsOptions {
@@ -70,50 +77,6 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	setIsDiscoveringAiModels: (isDiscoveringAiModels: boolean) => void;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
-}
-
-function readAiSettingsFormDraft({
-	serviceNameInput,
-	providerSelect,
-	modelInput,
-	modelItems,
-	modelMetadata,
-	servicePresetInput,
-	apiFormatSelect,
-	baseUrlInput,
-}: {
-	serviceNameInput: HTMLInputElement | null;
-	providerSelect: HTMLSelectElement | HTMLInputElement;
-	modelInput: HTMLInputElement;
-	modelItems: readonly string[];
-	modelMetadata: readonly AiConnectionModel[];
-	servicePresetInput?: HTMLSelectElement | HTMLInputElement | null;
-	apiFormatSelect?: HTMLSelectElement | HTMLInputElement | null;
-	baseUrlInput: HTMLInputElement | null;
-}): ConsoleAiSettingsFormDraft {
-	const snapshot = sanitizeAiSettingsSnapshot({
-		serviceName: serviceNameInput?.value,
-		providerId: providerSelect.value,
-		servicePresetId: servicePresetInput?.value,
-		modelId: modelInput.value,
-		modelIds: modelItems,
-		models: modelMetadata,
-		credentialRef: modelInput.dataset.aiCredentialRef,
-		apiFormat: apiFormatSelect instanceof HTMLSelectElement && apiFormatSelect.disabled
-			? undefined
-			: apiFormatSelect?.value,
-		baseURL: baseUrlInput?.value,
-	});
-
-	return createConsoleAiSettingsFormDraft(snapshot, modelItems, modelMetadata);
-}
-
-function isAiApiFormat(value: string): value is AiApiFormat {
-	return value === "openai-responses"
-		|| value === "openai-chat-completions"
-		|| value === "anthropic-messages"
-		|| value === "gemini-generate-content"
-		|| value === "ai-sdk-adapter-fallback";
 }
 
 export function mountAiSettingsPanelInteractions({
@@ -1635,100 +1598,4 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
-}
-
-function getModelDiscoveryForSnapshot(
-	snapshot: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL">,
-) {
-	const servicePresetId = snapshot.servicePresetId && isAiServicePresetId(snapshot.servicePresetId)
-		? snapshot.servicePresetId
-		: inferAiServicePresetId({
-				providerId: snapshot.providerId,
-				baseURL: snapshot.baseURL,
-			});
-	const servicePreset = getAiServicePreset(servicePresetId);
-
-	return servicePreset.providerId === snapshot.providerId
-		? servicePreset.modelDiscovery
-		: undefined;
-}
-
-function getCredentialPolicyForSnapshot(
-	snapshot: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL">,
-): AiCredentialPolicy {
-	return getAiCredentialPolicyForSettings({
-		providerId: snapshot.providerId,
-		servicePresetId: snapshot.servicePresetId,
-		baseURL: snapshot.baseURL,
-	});
-}
-
-function readConfigurationById({
-	aiSettingsStore,
-	configurationId,
-}: {
-	aiSettingsStore: AiSettingsStore;
-	configurationId: string | undefined;
-}): AiSettingsConfiguration | null {
-	if (!configurationId) {
-		return null;
-	}
-
-	return (
-		aiSettingsStore
-			.getConfigurations()
-			.find((candidate) => candidate.id === configurationId) ?? null
-	);
-}
-
-function createSnapshotFromConfiguration(
-	configuration: AiSettingsConfiguration,
-): AiSettingsSnapshot {
-	const snapshot: AiSettingsSnapshot = {
-		providerId: configuration.providerId,
-		servicePresetId: configuration.servicePresetId,
-		serviceName: configuration.serviceName,
-		modelId: configuration.modelId,
-		credentialRef: configuration.credentialRef,
-	};
-
-	if (configuration.apiFormat) {
-		snapshot.apiFormat = configuration.apiFormat;
-	}
-
-	if (configuration.baseURL) {
-		snapshot.baseURL = configuration.baseURL;
-	}
-
-	if (configuration.modelDiscovery) {
-		snapshot.modelDiscovery = { ...configuration.modelDiscovery };
-	}
-
-	return snapshot;
-}
-
-function getAiConnectionModelMetadata(
-	configuration: AiSettingsConfiguration,
-	modelId: string,
-): AiConnectionModel | null {
-	return configuration.models.find((model) => model.id === modelId) ?? null;
-}
-
-function createDraftFromConfiguration(
-	configuration: AiSettingsConfiguration,
-): ConsoleAiSettingsFormDraft {
-	return createConsoleAiSettingsFormDraft(
-		createSnapshotFromConfiguration(configuration),
-		configuration.modelIds,
-		configuration.models,
-	);
-}
-
-function parseAiModelListInput(value: string): string[] {
-	return value
-		.split(/[\n,，]+/)
-		.map((modelId) => modelId.trim())
-		.filter((modelId, index, modelIds) => (
-			modelId.length > 0 && modelIds.indexOf(modelId) === index
-		));
 }
