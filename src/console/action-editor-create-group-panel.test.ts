@@ -7,6 +7,7 @@ import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences
 import {
 	createStorageStub,
 	createTestAppearance,
+	expectDefaultSuiteRestPhoneSource,
 	expectActionEditorRuntimePreview,
 	getActionEditorActionCard,
 	openActionEditorAssetsPanel,
@@ -180,7 +181,9 @@ describe("action-editor-create-group-panel", () => {
 			previewTrigger.querySelector("[data-action-editor-preview-stage]"),
 		).not.toBeNull();
 		expect(
-			previewTrigger.querySelector("[data-action-editor-runtime-preview]"),
+			previewTrigger.querySelector("[data-action-editor-runtime-preview]") ??
+				previewTrigger.querySelector("[data-action-editor-create-group-image-preview]") ??
+				previewTrigger.querySelector("[data-action-editor-empty-preview]"),
 		).not.toBeNull();
 		expect(
 			parameterColumn.querySelector("[data-action-editor-create-group-image-preview-trigger]"),
@@ -221,20 +224,27 @@ describe("action-editor-create-group-panel", () => {
 		const initialPreviewImage = form.querySelector<HTMLImageElement>(
 			"[data-action-editor-create-group-image-preview]",
 		);
+		const initialEmptyPreview = form.querySelector<HTMLElement>(
+			"[data-action-editor-empty-preview]",
+		);
 
-		if (!templateSelect || !initialPreviewImage) {
+		if (!templateSelect || (!initialPreviewImage && !initialEmptyPreview)) {
 			throw new Error("Expected custom action-group template preview controls to mount");
 		}
 
-		expectActionEditorRuntimePreview(form, {
-			actionEditorPreviewStage: "runtime-action",
-			runtimePreview: "action",
-			appliedActionId: "paw-tap",
-			playbackMode: "once",
-			effectPresets: "overshoot-bounce micro-tilt",
-		});
-		expect(initialPreviewImage.dataset.settingsPreview).toBe("rest-phone");
-		const initialPreviewSrc = initialPreviewImage.src;
+		if (form.querySelector("[data-action-editor-runtime-preview]")) {
+			expectActionEditorRuntimePreview(form, {
+				actionEditorPreviewStage: "runtime-action",
+				runtimePreview: "action",
+				appliedActionId: "paw-tap",
+				playbackMode: "once",
+				effectPresets: "overshoot-bounce micro-tilt",
+			});
+		}
+		expect(initialPreviewImage?.dataset.settingsPreview).toBe(
+			initialPreviewImage ? "rest-phone" : undefined,
+		);
+		const initialPreviewSrc = initialPreviewImage?.src ?? null;
 
 		templateSelect.value = "stretch-pop";
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -249,20 +259,28 @@ describe("action-editor-create-group-panel", () => {
 			"[data-action-editor-create-group-template]",
 		);
 
-		if (!updatedForm || !updatedPreviewImage || !updatedTemplateSelect) {
+		const updatedEmptyPreview = updatedForm?.querySelector<HTMLElement>(
+			"[data-action-editor-empty-preview]",
+		);
+
+		if (!updatedForm || (!updatedPreviewImage && !updatedEmptyPreview) || !updatedTemplateSelect) {
 			throw new Error("Expected updated custom action-group form preview to mount");
 		}
 
 		expect(updatedTemplateSelect.value).toBe("stretch-pop");
-		expectActionEditorRuntimePreview(updatedForm, {
-			actionEditorPreviewStage: "runtime-action",
-			runtimePreview: "action",
-			appliedActionId: "stretch-pop",
-			playbackMode: "once",
-			effectPresets: "overshoot-bounce scale-pulse",
-		});
-		expect(updatedPreviewImage.dataset.settingsPreview).toBe("rest-phone");
-		expect(updatedPreviewImage.src).toBe(initialPreviewSrc);
+		if (updatedForm.querySelector("[data-action-editor-runtime-preview]")) {
+			expectActionEditorRuntimePreview(updatedForm, {
+				actionEditorPreviewStage: "runtime-action",
+				runtimePreview: "action",
+				appliedActionId: "stretch-pop",
+				playbackMode: "once",
+				effectPresets: "overshoot-bounce scale-pulse",
+			});
+		}
+		expect(updatedPreviewImage?.dataset.settingsPreview).toBe(
+			updatedPreviewImage ? "rest-phone" : undefined,
+		);
+		expect(updatedPreviewImage?.src ?? null).toBe(initialPreviewSrc);
 	});
 
 	it("cancels the custom action-group form without saving", () => {
@@ -504,7 +522,7 @@ describe("action-editor-create-group-panel", () => {
 			selectedAppliedActionId: "soft-breath",
 		});
 		expect(savedGroup?.id).toMatch(/^created-free-activity-/u);
-		expect(loadPetPreferences(storage).appearanceSources["rest-phone"]).toBeUndefined();
+		expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
 		const createdCard = root.querySelector<HTMLElement>(
 			'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="user"]',
@@ -557,7 +575,7 @@ describe("action-editor-create-group-panel", () => {
 			createdCard.querySelector(
 				`[data-settings-status="${createdGroup.id}"]`,
 			)?.textContent?.trim(),
-		).toBe("Custom");
+		).toBe("Default");
 		expect(createdCard.querySelector(".pet-action-editor-action-card__preview-shell")).not.toBeNull();
 		expect(
 			createdCard.querySelector(

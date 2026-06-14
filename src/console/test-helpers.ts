@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { savePetPreferences } from "../state/pet-preferences";
+import { savePetPreferences, type PetPreferences } from "../state/pet-preferences";
 
 export function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -40,6 +40,17 @@ export function createTestAppearance() {
 		"feedback-shy": "/feedback-shy.webp",
 		"feedback-phone-call": "/feedback-phone-call.webp",
 	});
+}
+
+export function expectDefaultSuiteRestPhoneSource(
+	preferences: PetPreferences,
+): void {
+	expect(preferences.appearanceSources["rest-phone"]).toBe(
+		"/src/assets/pet-xiaoz-rest-phone.webp",
+	);
+	expect(preferences.suiteLibrary.suites[0]?.appearanceSources["rest-phone"]).toBe(
+		"/src/assets/pet-xiaoz-rest-phone.webp",
+	);
 }
 
 export function openSuitePanel(root: HTMLElement): void {

@@ -152,20 +152,22 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			return nextPreferences;
 		});
 	};
-	const createGroupOpenButton = root.querySelector<HTMLButtonElement>(
-		"[data-action-editor-create-group-open]",
-	);
+	if (state.activeAssetsPage === "list") {
+		const createGroupOpenButton = root.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-open]",
+		);
 
-	if (!createGroupOpenButton) {
-		throw new Error("Console actionEditor create group entry failed to mount");
+		if (!createGroupOpenButton) {
+			throw new Error("Console actionEditor create group entry failed to mount");
+		}
+
+		createGroupOpenButton.addEventListener("click", () => {
+			state.customActionGroupDraft = createDefaultDraft();
+			state.activeAssetsPage = "create-group";
+			resetActionEditorCreateGroupPickerState(state);
+			syncMarkup();
+		});
 	}
-
-	createGroupOpenButton.addEventListener("click", () => {
-		state.customActionGroupDraft = createDefaultDraft();
-		state.activeAssetsPage = "create-group";
-		resetActionEditorCreateGroupPickerState(state);
-		syncMarkup();
-	});
 
 	if (state.activeAssetsPage === "create-group") {
 		const createGroupForm = root.querySelector<HTMLFormElement>(
@@ -373,7 +375,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 					stateGroupId: draft.stateGroupId,
 					visualSlot: draft.visualSlot,
 					...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
-					imageSrc: draft.imageSrc,
+					...(draft.imageSrc.trim().length > 0
+						? { imageSrc: draft.imageSrc }
+						: {}),
 					durationMs: draft.durationMs,
 					selectedAppliedActionId: draft.selectedAppliedActionId,
 				},

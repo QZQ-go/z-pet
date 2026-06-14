@@ -15,6 +15,7 @@ import {
   createStorageStub,
   createTestAppearance,
   expectActionEditorRuntimePreview,
+  expectDefaultSuiteRestPhoneSource,
   getActionEditorActionCard,
   getVisibleActionEditorActionCards,
   openActionEditorAssetsPanel,
@@ -600,9 +601,7 @@ describe("action-editor-card", () => {
 
     resetButton.click();
 
-    expect(
-      loadPetPreferences(storage).appearanceSources["rest-phone"],
-    ).toBeUndefined();
+    expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "已恢复当前动作组图片",
       message: "手机动作组",
@@ -677,7 +676,7 @@ describe("action-editor-card", () => {
         (pool) => pool.actionGroupId,
       ),
     ).toEqual(["feedback-shy"]);
-    expect(preferences.appearanceSources["rest-phone"]).toBeUndefined();
+    expectDefaultSuiteRestPhoneSource(preferences);
   });
 
   it("shows runtime-applied action labels in flat actionEditor cards and removes legacy action-type copy", () => {
