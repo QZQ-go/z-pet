@@ -1,5 +1,4 @@
 import type {
-	AiConnectionModel,
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
 	AiSettingsStore,
@@ -7,7 +6,6 @@ import type {
 import {
 	type AiConnectionDiagnostic,
 	getAiConnectionApiFormat,
-	getAiConnectionEndpointKind,
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
@@ -19,7 +17,6 @@ import { listAiProviders } from "../ai/ai-provider-registry";
 import {
 	getAiServicePreset,
 	isAiServicePresetId,
-	type AiCredentialPolicy,
 } from "../ai/ai-service-preset-catalog";
 import {
 	createConsoleAiSettingsFormDraft,
@@ -31,14 +28,16 @@ import {
 import {
 	createDraftFromConfiguration,
 	createSnapshotFromConfiguration,
-	getAiConnectionModelMetadata,
 	getCredentialPolicyForSnapshot,
 	getModelDiscoveryForSnapshot,
-	isAiApiFormat,
-	parseAiModelListInput,
 	readAiSettingsFormDraft,
 	readConfigurationById,
 } from "./ai-settings-form-draft";
+import {
+	createAiSettingsConnectionTestFailureDiagnostic,
+	createAiSettingsConnectionTestSnapshot,
+} from "./ai-settings-connection-test-actions";
+import { createAiSettingsModelManagerController } from "./ai-settings-model-manager-interactions";
 import { createAiSettingsSelectMenuController } from "./ai-settings-select-menu-interactions";
 import type { PetConsoleToastController } from "./pet-console-toast";
 
@@ -396,151 +395,27 @@ export function mountAiSettingsPanelInteractions({
 		setAiSettingsFormHasDraftApiKey(Boolean(apiKeyInput?.value.trim()));
 	};
 
-	const ensureModelMetadata = (
-		modelId: string,
-		metadata: Partial<AiConnectionModel> = {},
-	): void => {
-		const trimmedModelId = modelId.trim();
-
-		if (!trimmedModelId) {
-			return;
-		}
-
-		const existingIndex = modelMetadata.findIndex((model) => model.id === trimmedModelId);
-		const nextModel: AiConnectionModel = {
-			id: trimmedModelId,
-			enabled: true,
-			source: metadata.source ?? "manual",
-			...metadata,
-		};
-
-		if (existingIndex >= 0) {
-			const existingModel = modelMetadata[existingIndex];
-			modelMetadata[existingIndex] = {
-				...existingModel,
-				...nextModel,
-				enabled: existingModel.enabled || nextModel.enabled,
-				source: nextModel.source === "legacy" && existingModel.source !== "legacy"
-					? existingModel.source
-					: nextModel.source,
-			};
-			return;
-		}
-
-		modelMetadata.push(nextModel);
-	};
-
-	const disableModelMetadata = (modelId: string): void => {
-		modelMetadata = modelMetadata.map((model) => (
-			model.id === modelId ? { ...model, enabled: false } : model
-		));
-	};
-
-	const updateModelApiFormat = (modelId: string, apiFormat: string): void => {
-		const trimmedModelId = modelId.trim();
-
-		if (!trimmedModelId) {
-			return;
-		}
-
-		ensureModelMetadata(trimmedModelId, {
-			enabled: true,
-			source: "manual",
-			apiFormat: isAiApiFormat(apiFormat) ? apiFormat : undefined,
-		});
-	};
-
-	const addDraftModels = (rawValue: string): boolean => {
-		const incomingModelIds = parseAiModelListInput(rawValue);
-
-		if (!incomingModelIds.length || !modelInput) {
-			return false;
-		}
-
-		const previousModelCount = modelItems.length;
-		incomingModelIds.forEach((modelId) => {
-			if (!modelItems.includes(modelId)) {
-				modelItems.push(modelId);
-			}
-			ensureModelMetadata(modelId, { source: "manual", enabled: true });
-		});
-
-		if (!modelInput.value.trim()) {
-			modelInput.value = modelItems[0] ?? incomingModelIds[0] ?? "";
-		}
-
-		updateFormDraft();
-		return modelItems.length !== previousModelCount;
-	};
-
-	const syncSelectedModel = (
-		modelId: string,
-		checked: boolean,
-		source: AiConnectionModel["source"],
-	): boolean => {
-		if (!modelInput || !modelId) {
-			return false;
-		}
-
-		if (checked) {
-			if (!modelItems.includes(modelId)) {
-				modelItems.push(modelId);
-			}
-			ensureModelMetadata(modelId, { source, enabled: true });
-
-			if (!modelInput.value.trim()) {
-				modelInput.value = modelId;
-			}
-
-			updateFormDraft();
-			return true;
-		}
-
-		if (!modelItems.includes(modelId) || modelItems.length <= 1) {
-			return false;
-		}
-
-		modelItems = modelItems.filter((candidate) => candidate !== modelId);
-		disableModelMetadata(modelId);
-
-		if (modelInput.value === modelId) {
-			modelInput.value = modelItems[0] ?? "";
-		}
-
-		updateFormDraft();
-		return true;
-	};
-
-	const selectDefaultModel = (
-		modelId: string,
-		source: AiConnectionModel["source"],
-	): boolean => {
-		if (!modelInput) {
-			return false;
-		}
-
-		const trimmedModelId = modelId.trim();
-		if (!trimmedModelId) {
-			return false;
-		}
-
-		if (!modelItems.includes(trimmedModelId)) {
-			modelItems.push(trimmedModelId);
-		}
-		ensureModelMetadata(trimmedModelId, { source, enabled: true });
-		modelInput.value = trimmedModelId;
-		updateFormDraft();
-		return true;
-	};
-
-	const getSelectedDefaultModelSource = (): AiConnectionModel["source"] => {
-		const selectedOption = defaultModelSelect?.selectedOptions[0];
-		const source = selectedOption?.dataset.aiModelSource;
-
-		return source === "remote" || source === "recommended" || source === "manual"
-			? source
-			: "manual";
-	};
+	const {
+		ensureModelMetadata,
+		disableModelMetadata,
+		updateModelApiFormat,
+		addDraftModels,
+		syncSelectedModel,
+		selectDefaultModel,
+		getSelectedDefaultModelSource,
+	} = createAiSettingsModelManagerController({
+		getModelInput: () => modelInput,
+		getDefaultModelSelect: () => defaultModelSelect,
+		getModelItems: () => modelItems,
+		setModelItems: (nextModelItems) => {
+			modelItems = nextModelItems;
+		},
+		getModelMetadata: () => modelMetadata,
+		setModelMetadata: (nextModelMetadata) => {
+			modelMetadata = nextModelMetadata;
+		},
+		updateFormDraft,
+	});
 
 	const triggerModelDiscovery = (mode: "manual" | "auto"): void => {
 		if (!providerSelect || !modelInput || isDiscoveringAiModels) {
@@ -1199,48 +1074,14 @@ export function mountAiSettingsPanelInteractions({
 				});
 		};
 
-		const createConnectionTestFailureDiagnostic = (
-			configuration: AiSettingsConfiguration,
-		): AiConnectionDiagnostic => ({
-			ok: false,
-			providerId: configuration.providerId,
-			modelId: configuration.modelId,
-			baseURL: redactAiConnectionBaseURL(configuration.baseURL),
-			apiFormat: getAiConnectionApiFormat(
-				configuration.providerId,
-				configuration.modelId,
-				configuration.apiFormat,
-				getAiConnectionModelMetadata(configuration, configuration.modelId),
-			),
-			endpointKind: getAiConnectionEndpointKind(
-				configuration.providerId,
-				configuration.modelId,
-				configuration.apiFormat,
-				getAiConnectionModelMetadata(configuration, configuration.modelId),
-			),
-			credentialSource: "missing",
-			errorKind: "provider-unavailable",
-		});
-
 		const testSavedConfiguration = (
 			configuration: AiSettingsConfiguration,
 		): Promise<AiConnectionDiagnostic> => {
-			const connectionTestSnapshot: AiSettingsSnapshot & { credentialPolicy?: AiCredentialPolicy } = {
-				providerId: configuration.providerId,
-				servicePresetId: configuration.servicePresetId,
-				modelId: configuration.modelId,
-				apiFormat: configuration.apiFormat,
-				credentialRef: configuration.credentialRef,
-				credentialPolicy: getCredentialPolicyForSnapshot(configuration),
-				models: configuration.models,
-			};
-
-			if (configuration.baseURL) {
-				connectionTestSnapshot.baseURL = configuration.baseURL;
-			}
-
-			return aiConnectionTester(connectionTestSnapshot)
-				.catch(() => createConnectionTestFailureDiagnostic(configuration));
+			return aiConnectionTester(
+				createAiSettingsConnectionTestSnapshot(configuration),
+			).catch(() =>
+				createAiSettingsConnectionTestFailureDiagnostic(configuration),
+			);
 		};
 
 		const testAndSaveConfiguration = (): void => {
@@ -1455,47 +1296,16 @@ export function mountAiSettingsPanelInteractions({
 			isTestingAiConnection = true;
 			setIsTestingAiConnection(true);
 			syncMarkup();
-			const connectionTestSnapshot: AiSettingsSnapshot & { credentialPolicy?: AiCredentialPolicy } = {
-				providerId: configuration.providerId,
-				servicePresetId: configuration.servicePresetId,
-				modelId: configuration.modelId,
-				apiFormat: configuration.apiFormat,
-				credentialRef: configuration.credentialRef,
-				credentialPolicy: getCredentialPolicyForSnapshot(configuration),
-				models: configuration.models,
-			};
-
-			if (configuration.baseURL) {
-				connectionTestSnapshot.baseURL = configuration.baseURL;
-			}
-
-			void aiConnectionTester(connectionTestSnapshot)
+			void aiConnectionTester(
+				createAiSettingsConnectionTestSnapshot(configuration),
+			)
 				.then((diagnostic) => {
 					setAiConnectionDiagnostic(diagnostic);
 				})
 				.catch(() => {
-					const diagnostic: AiConnectionDiagnostic = {
-						ok: false,
-						providerId: configuration.providerId,
-						modelId: configuration.modelId,
-						baseURL: redactAiConnectionBaseURL(configuration.baseURL),
-						apiFormat: getAiConnectionApiFormat(
-							configuration.providerId,
-							configuration.modelId,
-							configuration.apiFormat,
-							getAiConnectionModelMetadata(configuration, configuration.modelId),
-						),
-						endpointKind: getAiConnectionEndpointKind(
-							configuration.providerId,
-							configuration.modelId,
-							configuration.apiFormat,
-							getAiConnectionModelMetadata(configuration, configuration.modelId),
-						),
-						credentialSource: "missing",
-						errorKind: "provider-unavailable",
-					};
-
-					setAiConnectionDiagnostic(diagnostic);
+					setAiConnectionDiagnostic(
+						createAiSettingsConnectionTestFailureDiagnostic(configuration),
+					);
 				})
 				.finally(() => {
 					isTestingAiConnection = false;
