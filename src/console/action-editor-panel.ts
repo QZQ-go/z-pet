@@ -276,6 +276,7 @@ function syncActionEditorActionGroupPanel({
   const {
     durationMs,
     statusLabel,
+    stateGroupName,
     runtimeActionSummary,
     selectedAppliedActionId,
     selectedTemplatePlaybackLabel,
@@ -310,9 +311,7 @@ function syncActionEditorActionGroupPanel({
       runtimeActionSummary,
     );
     summaryMeta.textContent = formatActionEditorActionSummaryMeta({
-      durationMs,
-      runtimeActionSummary,
-      statusLabel,
+      stateGroupName,
       materialSummary,
     });
   }

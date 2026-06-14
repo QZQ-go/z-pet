@@ -238,7 +238,7 @@ describe("action-editor-duration-template", () => {
 		expect(
 			restPhoneCard.querySelector('[data-action-editor-summary-meta="rest-phone"]')
 				?.textContent,
-		).toContain("当前模板：爪爪轻点");
+		).not.toContain("当前模板：爪爪轻点");
 		expect(
 			restPhoneCard.querySelector("[data-action-editor-applied-action]"),
 		).toBeNull();
@@ -401,7 +401,7 @@ describe("action-editor-duration-template", () => {
 		actionEditorMain.scrollTop = 240;
 		actionEditorMain.scrollLeft = 12;
 
-		expect(summaryMeta.textContent).toContain("当前模板：得意歪头");
+		expect(summaryMeta.textContent).not.toContain("当前模板：得意歪头");
 		expect(
 			actionCard.querySelector("[data-action-editor-applied-action]"),
 		).toBeNull();
@@ -451,7 +451,7 @@ describe("action-editor-duration-template", () => {
 		expect(updatedPlaybackOutput).toBe(playbackOutput);
 		expect(updatedActionEditorMain?.scrollTop).toBe(240);
 		expect(updatedActionEditorMain?.scrollLeft).toBe(12);
-		expect(updatedSummaryMeta?.textContent).toContain("当前模板：害羞抖动");
+		expect(updatedSummaryMeta?.textContent).not.toContain("当前模板：害羞抖动");
 		expect(
 			updatedActionCard.querySelector("[data-action-editor-applied-action]"),
 		).toBeNull();

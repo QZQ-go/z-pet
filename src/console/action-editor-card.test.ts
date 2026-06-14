@@ -751,6 +751,6 @@ describe("action-editor-card", () => {
     expect(
       idleCard.querySelector('[data-action-editor-summary-meta="idle"]')
         ?.textContent,
-    ).toContain("可选模板：静息");
+    ).not.toContain("可选模板：静息");
   });
 });

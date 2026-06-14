@@ -283,7 +283,7 @@ runtime 不应直接读取 `appearanceRefs`、`appearanceSources`、`createdActi
 
 ## Related Roadmaps
 
-- `done/2026-06-13-action-group-material-pool-roadmap.md`
+- `2026-06-13-action-group-material-pool-roadmap.md`
 - `2026-06-10-open-zpet-format-v1-migration-roadmap.md`
 - `2026-06-13-action-editor-basic-advanced-split-roadmap.md`
 - `2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md`

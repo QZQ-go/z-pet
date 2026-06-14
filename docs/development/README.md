@@ -24,7 +24,6 @@
 
 ## Active
 
-- [Action Editor Basic / Advanced Split Roadmap](./2026-06-13-action-editor-basic-advanced-split-roadmap.md)
 - [Suite Library Asset Card Roadmap](./2026-06-12-suite-library-asset-card-roadmap.md)
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
 - [Chat Window Cherry Studio Sizing Roadmap](./2026-06-10-chat-window-cherry-studio-sizing-roadmap.md)
@@ -46,6 +45,7 @@
 
 - [Action Group Data Model v2 Roadmap](./done/2026-06-14-action-group-data-model-v2-roadmap.md)（Wave 0-5 已完成；新增 `actionGroupsV2` canonical projection / storage、v2 sanitize / clone / save 双写、runtime v2 adapter、v1 `.zpet` import -> local v2 projection 与 v1 export compatibility，长期 action group / preferences / package 文档已回填）
 - [Diagnostics SQLite Roadmap](./done/2026-06-13-diagnostics-sqlite-roadmap.md)（Wave 0-5 已完成；native diagnostics 已升级为独立 `diagnostics/diagnostics.sqlite`，renderer / native producer 复用统一 redaction facade，SQLite 不可用时回退进程内 ring buffer，retention / prune / clear vacuum / copy status 已落地，控制台入口降噪为“诊断”，长期架构与控制台设计文档已回填）
+- [Action Editor Basic / Advanced Split Roadmap](./done/2026-06-13-action-editor-basic-advanced-split-roadmap.md)（Wave 0-4 已完成；动作编辑默认卡片聚焦预览、素材摘要和素材池管理，时长、动作模板、播放类型与触发绑定已迁入卡片高级参数折叠区，主摘要已从行为参数降噪为状态组与素材状态）
 - [Action Group Material Pool Roadmap](./done/2026-06-13-action-group-material-pool-roadmap.md)（Wave 0-5 与 import / review polish 已完成；动作编辑已支持动作组素材池 read model、管理 UI、持久化、`.zpet` 导入导出、运行时随机素材选择、默认恢复和高级参数折叠；AI 生成结果批量 intake 按产品决策暂缓到 post-MVP，当前 MVP 以图库素材加入素材池为收口边界）
 - [Chat Window Resize and Stage Fit Roadmap](./done/2026-06-12-chat-window-resize-stage-fit-roadmap.md)（Wave 0-6 已完成；聊天窗口最小高度提升到 `760 x 560` 合同，rail-stage 接入 contain-first `PetStageViewport` policy、full / compact / hidden stage mode、reserved inset floor safety、最终裁切 diagnostics、浏览器矮宽 QA 与长期聊天设计 / issue 回填已收口；Tauri 真机 outer / inner 尺寸记录作为后续人工补充风险保留）
 - [Embedded Pet Stage Viewport and Diagnostics Roadmap](./done/2026-06-12-embedded-pet-stage-viewport-roadmap.md)（Wave 0-4 已完成；聊天 rail-stage 已接入共享 `PetStageViewport` contract，stage fit / health diagnostics、debug copy、复现路径浏览器 QA、长期聊天设计和 runtime / asset geometry 架构文档回填已收口）

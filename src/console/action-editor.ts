@@ -1374,22 +1374,13 @@ function createCustomActionGroupStateGroupOptions(
 }
 
 export function formatActionEditorActionSummaryMeta({
-  durationMs,
-  runtimeActionSummary,
-  statusLabel,
+  stateGroupName,
   materialSummary,
 }: {
-  durationMs: number;
-  runtimeActionSummary: string;
-  statusLabel: string;
+  stateGroupName: string;
   materialSummary?: string;
 }): string {
-  return [
-    formatDuration(durationMs),
-    runtimeActionSummary,
-    statusLabel,
-    materialSummary,
-  ].filter(Boolean).join(" · ");
+  return [stateGroupName, materialSummary].filter(Boolean).join(" · ");
 }
 
 export function resolveActionEditorActionGroupStatusLabel(
@@ -1419,6 +1410,7 @@ export function resolveActionEditorActionGroupPanelState({
 }): {
   durationMs: number;
   statusLabel: string;
+  stateGroupName: string;
   runtimeActionSummary: string;
   selectedAppliedActionId: string | null;
   selectedTemplatePlaybackLabel: string | null;
@@ -1450,6 +1442,7 @@ export function resolveActionEditorActionGroupPanelState({
   return {
     durationMs: actionGroup.editable.durationMs,
     statusLabel: resolveActionEditorActionGroupStatusLabel(actionGroup),
+    stateGroupName: actionGroup.definition.stateGroupName,
     runtimeActionSummary: actionGroup.summary.runtimeActionSummary,
     selectedAppliedActionId: actionGroup.summary.selectedAppliedActionId,
     selectedTemplatePlaybackLabel:
@@ -1725,7 +1718,7 @@ export function renderActionEditorActionCardList({
             : "";
           const materialSummary =
             formatActionEditorMaterialPoolSummary(actionGroup);
-          const cardSummaryMeta = `${groupDefinition.stateGroupName} · ${formatDuration(editable.durationMs)} · ${actionSummary} · ${materialSummary}`;
+          const cardSummaryMeta = `${groupDefinition.stateGroupName} · ${materialSummary}`;
           const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
           const escapedExplanation = escapeHtml(explanation);
           const canDelete = canDeleteActionGroup(actionGroup);
