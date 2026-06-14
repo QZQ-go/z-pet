@@ -95,7 +95,7 @@ npx vitest run src/console/action-editor-panel.test.ts src/console/action-editor
 
 ## Wave 2：AI Settings Markup 分片
 
-状态：进行中。
+状态：done。
 
 建议落点：
 
@@ -121,6 +121,7 @@ npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.te
 
 - 2026-06-14：已拆出 `src/console/ai-settings-diagnostics.ts` 与 `src/console/ai-settings-render-utils.ts`；连接诊断、聊天动作诊断、最近聊天失败诊断、已保存连接诊断，以及跨 AI 设置渲染共享的服务名 / model route / API format / credential surface helper 已离开 `ai-settings.ts`，`ai-settings.ts` 继续 re-export 既有 diagnostics public helper。
 - 2026-06-14：已拆出 `src/console/ai-settings-model-selector.ts` 与 `src/console/ai-settings-configuration-card.ts`；默认模型 selector / select menu、远端模型刷新提示、配置卡片分组与卡片 markup 已离开 `ai-settings.ts`。
+- 2026-06-14：已拆出 `src/console/ai-settings-form-dialog.ts`；服务商选择、连接表单、模型管理 dialog、测试保存 blocker、表单反馈和模型管理页 markup 已离开 `ai-settings.ts`，`renderAiSettingsPanel` 仅保留页面组合入口。
 - 已验证：`npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.test.ts src/styles-console.test.ts`、`npx tsc --noEmit`。
 
 ## Wave 3：AI Settings Interaction 分片
