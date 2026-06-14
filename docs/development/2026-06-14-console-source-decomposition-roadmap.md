@@ -85,6 +85,7 @@ npx vitest run src/console/action-editor-panel.test.ts src/console/action-editor
 阶段记录：
 
 - 2026-06-14：已拆出 `src/console/action-editor-preview-lifecycle.ts`，`action-editor.ts` 继续 re-export `createActionEditorOncePreviewLifecycleController` 与 `ActionEditorOncePreviewLifecycleController`，调用方无需一次性改导入路径。
+- 2026-06-14：已拆出 `src/console/action-editor-picker.ts`，承接 picker view model、图片项解析、picker markup 与 picker DOM interactions；`action-editor.ts` 继续 re-export 既有 picker helper，保持调用方兼容。
 - 同步修复 / 回填 action editor 现有测试漂移：create-group 子页交互挂载不再依赖列表页入口按钮；无图库时新增动作组提交不会写入空 `imageSrc`；测试断言更新为当前 default suite bundled asset 投影事实。
 - 已验证：`npx vitest run src/console/action-editor-preview.test.ts src/console/action-editor-panel.test.ts src/console/action-editor-card.test.ts src/console/action-editor-create-group-panel.test.ts src/styles-action-editor.test.ts`、`npx tsc --noEmit`。
 
