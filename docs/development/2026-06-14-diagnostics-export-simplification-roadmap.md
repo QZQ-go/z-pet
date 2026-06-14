@@ -43,7 +43,7 @@
 - 诊断页第一层只保留统一 `导出诊断` 主操作。
 - 统一导出 JSON 明确分组，不再像历史 blob 直接拼接。
 - 把 AI chat trace、最近聊天失败、连接测试诊断、保存连接兼容摘要等纳入统一导出物的 section。
-- 将局部“复制某类诊断”按钮降级为折叠详情内的调试辅助，或完全移除。
+- 普通生产 UI 不再提供局部“复制某类诊断”按钮；如确需保留旧入口，只能放在明确的开发 / 测试门禁后。
 - 更新测试，确保诊断页不会重新出现多个同级复制入口。
 
 ## 非目标
@@ -75,7 +75,9 @@
   "app": {
     "view": "console"
   },
-  "diagnosticsDatabase": {},
+  "diagnosticsDatabase": {
+    "status": "ok"
+  },
   "events": {
     "renderer": [],
     "native": []
@@ -83,8 +85,11 @@
   "ai": {
     "chatTrace": {},
     "recentFailures": [],
-    "connectionDiagnostics": {},
-    "savedConfigurationDiagnostics": {}
+    "connectionDiagnostics": null,
+    "savedConfigurationDiagnostics": {
+      "status": "ok",
+      "items": []
+    }
   },
   "notes": []
 }
@@ -96,7 +101,8 @@
 - `events.renderer` / `events.native` 保持最近 100 条上限。
 - `ai.chatTrace` 保持最近 50 条上限，继续不包含聊天正文、provider payload 或 raw stream。
 - `ai.recentFailures` 放聊天历史中的低敏 failure metadata。
-- `ai.connectionDiagnostics` 只放最近一次连接测试的脱敏结果；没有就为 `null` 或 omitted。
+- `diagnosticsDatabase` 不应使用空对象表达状态；可用时至少包含 `status: "ok"`，不可用时包含 `status: "unavailable"` 与可行动 `notes`。
+- `ai.connectionDiagnostics` 只放最近一次连接测试的脱敏结果；没有就为 `null`，不可用时使用带 `status` 的对象。
 - `ai.savedConfigurationDiagnostics` 放已保存连接的脱敏兼容摘要，但不展示 secret 或 raw endpoint。
 - `notes` 用于提示“当前没有读到最近本机诊断事件”“native diagnostics unavailable”等可行动信息。
 
@@ -125,13 +131,14 @@
 - 在 `src/diagnostics/local-diagnostics-copy.ts` 中新增或重命名统一报告生成入口，例如 `createConsoleDiagnosticReportCopy()`。
 - 保留 `createConsoleLocalDiagnosticCopy()` 兼容入口，直到调用方迁移完成。
 - 把当前 base diagnostic + AI chat trace 拼接结构整理为稳定 schema。
-- 为最近 AI failure diagnostics 与当前 AI connection diagnostic 预留可选 section。
+- 为最近 AI failure diagnostics、当前 AI connection diagnostic 与已保存连接兼容摘要建立可选 section，并定义空状态 / unavailable 状态表达。
 
 建议代码位置：
 
 - `src/diagnostics/local-diagnostics-copy.ts`
 - `src/diagnostics/local-diagnostics.test.ts`
 - `src/console/app-render-model.ts`
+- `src/console/ai-settings.ts`
 - `src/console/ai-chat-action-diagnostic.ts`
 
 验收：
@@ -145,6 +152,7 @@ npx vitest run src/diagnostics/local-diagnostics.test.ts src/console/app.test.ts
 - 导出 `kind` / `schemaVersion` / `summary`。
 - renderer / native / AI trace 计数正确。
 - native 或 diagnostics SQLite unavailable 时报告仍能生成。
+- 最近 AI failure diagnostics、当前 AI connection diagnostic 与已保存连接兼容摘要能进入统一报告；没有数据时使用明确空状态而不是 `{}`。
 - 导出 JSON 不包含明显 secret-like value 或本机路径。
 
 ## Wave 2：诊断页 UI 收敛
@@ -186,7 +194,7 @@ npx vitest run src/console/app.test.ts src/styles-console.test.ts
 目标：
 
 - 审计 AI 设置、模型管理、连接测试、聊天失败摘要中的局部诊断复制入口。
-- 保留必要的“详情”展示，但把复制动作统一指向诊断页导出，或只在开发模式 / 折叠高级详情中保留。
+- 保留必要的“详情”展示，但普通生产 UI 的复制动作统一指向诊断页导出；旧的局部复制入口只允许在明确开发 / 测试门禁后保留。
 - 确认用户不需要在普通设置路径判断复制哪类诊断。
 
 建议代码位置：
@@ -205,6 +213,7 @@ npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts
 测试应覆盖：
 
 - AI 设置页普通主层没有独立“复制聊天动作诊断”“复制最近失败诊断”等按钮。
+- 折叠详情内也不会在普通生产 UI 暴露局部复制按钮；如存在开发 / 测试门禁，测试需覆盖默认关闭。
 - 连接测试失败仍能指出可修正字段：API Key、API 地址、默认模型或兼容模式。
 - 统一导出报告仍包含必要 AI 排障 section。
 
