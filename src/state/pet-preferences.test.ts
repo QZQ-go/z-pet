@@ -2522,4 +2522,80 @@ describe("pet-preferences", () => {
 		expect(preferences.actionGroupsV2).toBeUndefined();
 		expect(preferences.suiteLibrary.suites[0]?.actionGroupsV2).toBeUndefined();
 	});
+
+	it("writes actionGroupsV2 from legacy editing fields while preserving v1 compatibility fields", () => {
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			appearanceRefs: {
+				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+			},
+			actionEditorActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6400,
+					selectedAppliedActionId: "soft-breath",
+				},
+			},
+			createdActionGroups: [],
+			actionGroupMaterialPools: [
+				{
+					actionGroupId: "rest-phone",
+					coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+					materialRefs: [
+						{
+							assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+							enabled: true,
+							label: "Phone",
+						},
+					],
+				},
+			],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		const preferences = loadPetPreferences(storage);
+		const restPhoneV2 = preferences.actionGroupsV2?.groups.find(
+			(group) => group.id === "rest-phone",
+		);
+
+		expect(preferences.actionGroupMaterialPools).toEqual([
+			{
+				actionGroupId: "rest-phone",
+				coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+				materialRefs: [
+					{
+						assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+						enabled: true,
+						label: "Phone",
+					},
+				],
+			},
+		]);
+		expect(preferences.actionGroupsV2?.version).toBe(2);
+		expect(restPhoneV2).toMatchObject({
+			behavior: {
+				duration: { type: "fixed", durationMs: 6400 },
+				motion: { selectedAppliedActionId: "soft-breath" },
+			},
+			visual: {
+				materialPool: {
+					materials: [
+						{
+							assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+							enabled: true,
+							label: "Phone",
+						},
+					],
+				},
+			},
+		});
+		expect(preferences.suiteLibrary.suites[0]?.actionGroupsV2).toEqual(
+			preferences.actionGroupsV2,
+		);
+	});
 });

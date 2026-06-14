@@ -6,6 +6,9 @@ import {
   type PetActionEditorSuiteActionGroupInput,
   type PetActionGroupSetting,
 } from "../suite/pet-action-editor-model";
+import {
+  projectPetActionEditorInputsFromActionGroupsV2,
+} from "../suite/pet-action-group-v2";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
   clampRestDurationMs,
@@ -262,6 +265,7 @@ export function createPetRuntimeProjectionFromPreferences(
     | "appearanceSources"
     | "actionEditorActionGroupSettings"
     | "actionGroups"
+    | "actionGroupsV2"
     | "createdActionGroups"
     | "actionGroupMaterialPools"
     | "removedActionEditorActionGroupIds"
@@ -272,16 +276,25 @@ export function createPetRuntimeProjectionFromPreferences(
     appearanceSources: preferences.appearanceSources,
     suiteLibrary: preferences.suiteLibrary,
   });
+  const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(
+    preferences.actionGroupsV2,
+  );
 
   return createPetRuntimeProjection({
     appearanceSources,
     actionEditorActionGroupSettings:
       preferences.actionEditorActionGroupSettings,
-    actionGroups: preferences.actionGroups,
-    createdActionGroups: preferences.createdActionGroups,
-    actionGroupMaterialPools: preferences.actionGroupMaterialPools,
+    actionGroups: actionGroupsV2Projection?.actionGroups ?? preferences.actionGroups,
+    createdActionGroups:
+      actionGroupsV2Projection?.createdActionGroups ??
+      preferences.createdActionGroups,
+    actionGroupMaterialPools:
+      actionGroupsV2Projection?.actionGroupMaterialPools ??
+      preferences.actionGroupMaterialPools,
     removedActionEditorActionGroupIds:
-      preferences.removedActionEditorActionGroupIds ?? [],
+      actionGroupsV2Projection?.removedActionEditorActionGroupIds ??
+      preferences.removedActionEditorActionGroupIds ??
+      [],
     triggerBindings: preferences.triggerBindings,
   });
 }

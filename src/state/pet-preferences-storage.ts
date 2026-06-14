@@ -8,6 +8,9 @@ import {
   synchronizeSuiteLibraryInput,
   type PetPreferencesCandidate,
 } from './pet-preferences-suite-library';
+import {
+  projectPetSuiteActionGroupsV2,
+} from '../suite/pet-action-group-v2';
 import type {
   PetPreferences,
   PetPreferencesDiagnosticEvent,
@@ -110,12 +113,29 @@ export function createPetPreferencesSaveCandidate(
   currentPreferences: PetPreferences,
 ): PetPreferencesCandidate {
   const createdActionGroups = preferences.createdActionGroups ?? currentPreferences.createdActionGroups;
-  const actionGroupsV2 = preferences.actionGroupsV2 ?? currentPreferences.actionGroupsV2;
   const actionGroupMaterialPools = preferences.actionGroupMaterialPools ?? currentPreferences.actionGroupMaterialPools;
   const removedActionEditorActionGroupIds = preferences.removedActionEditorActionGroupIds ?? currentPreferences.removedActionEditorActionGroupIds ?? [];
   const triggerBindings = preferences.triggerBindings ?? currentPreferences.triggerBindings;
+  const actionEditorActionGroupSettings = preferences.actionEditorActionGroupSettings ?? currentPreferences.actionEditorActionGroupSettings;
+  const appearanceRefs = preferences.appearanceRefs ?? currentPreferences.appearanceRefs;
+  const activeSuite = currentPreferences.suiteLibrary.suites.find(
+    (suite) => suite.id === currentPreferences.suiteLibrary.activeSuiteId,
+  );
+  const actionGroupsV2 = projectPetSuiteActionGroupsV2({
+    provenance: activeSuite?.provenance,
+    appearanceRefs,
+    actionEditorActionGroupSettings,
+    actionGroups: preferences.actionGroups,
+    createdActionGroups,
+    actionGroupMaterialPools,
+    removedActionEditorActionGroupIds,
+    triggerBindings,
+  });
   const nextPreferences = {
     ...preferences,
+    appearanceRefs,
+    actionEditorActionGroupSettings,
+    ...(preferences.actionGroups ? { actionGroups: preferences.actionGroups } : {}),
     actionGroupsV2,
     actionGroupMaterialPools,
   };

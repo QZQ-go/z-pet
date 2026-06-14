@@ -483,6 +483,78 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
     );
   });
 
+  it("prefers actionGroupsV2 when projecting active suite runtime groups", () => {
+    const preferences: Parameters<
+      typeof createPetRuntimeProjectionFromPreferences
+    >[0] = {
+      appearanceSources: {
+        "feedback-shy": "/legacy-shy.webp",
+      },
+      actionEditorActionGroupSettings: {
+        "feedback-shy": {
+          durationMs: 7_000,
+          selectedAppliedActionId: "panic-shake",
+        },
+      },
+      actionGroups: [
+        {
+          id: "feedback-shy",
+          stateGroupId: "user-feedback",
+          visualSlot: "feedback-shy",
+          durationMs: 7_000,
+          selectedAppliedActionId: "panic-shake",
+        },
+      ],
+      actionGroupsV2: {
+        version: 2,
+        groups: [
+          {
+            id: "feedback-shy",
+            source: "system",
+            lifecycle: { state: "removed" },
+            display: { name: "Shy" },
+            behavior: {
+              stateGroupId: "user-feedback",
+              trigger: { triggerRef: "pet-click.body" },
+              motion: { selectedAppliedActionId: null },
+              duration: { type: "fixed", durationMs: 5_000 },
+              returnTarget: { type: "previous" },
+            },
+            visual: {
+              slotRef: "feedback-shy",
+              materialPool: { materials: [] },
+            },
+          },
+        ],
+      },
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: [],
+      suiteLibrary: {
+        activeSuiteId: "default-suite",
+        suites: [
+          {
+            id: "default-suite",
+            name: "Default",
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {
+              "feedback-shy": "/legacy-shy.webp",
+            },
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+          },
+        ],
+      },
+    };
+
+    const projection = createPetRuntimeProjectionFromPreferences(preferences);
+
+    expect(projection.availableActionGroupModes).not.toContain("feedback-shy");
+    expect(projection.selectedAppliedActionIds["feedback-shy"]).toBeUndefined();
+    expect(projection.triggerBindings["pet-click.body"]).toBeNull();
+  });
+
   it("disables missing optional action groups for non-default suites", () => {
     const preferences: Parameters<
       typeof createPetRuntimeProjectionFromPreferences

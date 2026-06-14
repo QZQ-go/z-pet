@@ -485,6 +485,61 @@ export function projectPetSuiteActionGroupsV2({
 	};
 }
 
+export function projectPetActionEditorInputsFromActionGroupsV2(
+	actionGroupsV2: PetSuiteActionGroupsV2 | undefined,
+): {
+	actionGroups?: PetActionEditorSuiteActionGroupInput[];
+	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+	actionGroupMaterialPools: PetActionGroupMaterialPool[];
+	removedActionEditorActionGroupIds: string[];
+} | undefined {
+	if (!actionGroupsV2) {
+		return undefined;
+	}
+
+	const actionGroups = actionGroupsV2.groups
+		.filter((group) => group.lifecycle.state === "active")
+		.map((group) => ({
+			id: group.id,
+			...(group.display.name ? { name: group.display.name } : {}),
+			stateGroupId: group.behavior.stateGroupId,
+			visualSlot: group.visual.slotRef,
+			durationMs: group.behavior.duration.durationMs,
+			selectedAppliedActionId: group.behavior.motion.selectedAppliedActionId,
+			...(!isBuiltInActionEditorActionGroupId(group.id) ? { source: "user" as const } : {}),
+		}));
+	const createdActionGroups = actionGroupsV2.groups
+		.filter((group) => group.lifecycle.state === "active" && !isBuiltInActionEditorActionGroupId(group.id))
+		.map((group) => ({
+			id: group.id,
+			...(group.display.name ? { name: group.display.name } : {}),
+			stateGroupId: group.behavior.stateGroupId,
+			visualSlot: group.visual.slotRef,
+			assetRef: group.visual.materialPool.materials[0]?.assetRef,
+			durationMs: group.behavior.duration.durationMs,
+			selectedAppliedActionId: group.behavior.motion.selectedAppliedActionId,
+		}));
+
+	return {
+		actionGroups,
+		createdActionGroups,
+		actionGroupMaterialPools: actionGroupsV2.groups.map((group) => ({
+			actionGroupId: group.id,
+			coverAssetRef: group.visual.materialPool.materials.find(
+				(material) => material.id === group.visual.materialPool.coverMaterialId,
+			)?.assetRef ?? null,
+			materialRefs: group.visual.materialPool.materials.map((material) => ({
+				assetRef: { ...material.assetRef },
+				enabled: material.enabled,
+				...(material.label ? { label: material.label } : {}),
+			})),
+		})),
+		removedActionEditorActionGroupIds: actionGroupsV2.groups
+			.filter((group) => group.lifecycle.state === "removed" && isBuiltInActionEditorActionGroupId(group.id))
+			.map((group) => group.id),
+	};
+}
+
 function createRemovedBuiltInActionGroup(
 	actionGroupId: string,
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
