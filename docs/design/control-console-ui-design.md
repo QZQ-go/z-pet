@@ -84,6 +84,14 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 - 普通用户设置页直接展示 `providerId`、`apiFormat`、HTTP status、credential source、原始响应和内部请求路径。
 - 把诊断按钮、日志复制和兼容详情放回普通设置主层，或重新引入概览作为默认中转页。
 
+## Suite Library Surface
+
+`桌宠套组` section 是控制台里的本机资源库表面，而不是普通字段表单或营销式展示页。当前长期形态为顶部紧凑 active suite summary toolbar 加下方横向 suite asset row list；导入、导出、安装 Hatch 结果等主操作集中在 toolbar，单个套组行只承接当前状态、切换和更多菜单。
+
+套组行卡应保持资源管理器式密度：固定预览列、主内容列和操作列，避免回到小竖卡网格、hero 区或卡片套卡片。第一层信息用于扫读和比较：预览、名称、当前使用状态、图片数量、图库项数量、新增动作组数量、估算体积、来源、格式、最大边尺寸和核心素材完整度。体积、格式与尺寸只从 installed asset index 中可解析的 user asset 推导；legacy data URL 或缺失 index 时显示 `未估算大小`，不能阻塞切换、导出或删除。
+
+预览区默认保持静态首帧或 contact sheet；只有当一张卡片被 hover 或 focus-within 且存在多张预览源时，才启动轻量 cycle。cycle 不接 runtime scheduler，不改变卡片尺寸，不让整个列表常驻运动，并必须尊重 `prefers-reduced-motion: reduce`。
+
 ## 窗口顶部
 
 控制台窗口顶部不应展示一条独立的原生标题栏标题。macOS 上应使用系统交通灯按钮 + overlay titlebar，让控制台自身的浅色侧栏和主内容表面延伸到窗口最上方；这样既保留系统窗口行为，也避免 `z-pet Control Console` 这类原生标题文字破坏当前 Apple-inspired 的低噪音表面语言。

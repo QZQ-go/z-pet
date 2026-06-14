@@ -24,7 +24,6 @@
 
 ## Active
 
-- [Suite Library Asset Card Roadmap](./2026-06-12-suite-library-asset-card-roadmap.md)
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
 - [Chat Window Cherry Studio Sizing Roadmap](./2026-06-10-chat-window-cherry-studio-sizing-roadmap.md)
 - [Agentic UI Development Governance Roadmap](./2026-06-09-agentic-ui-development-governance-roadmap.md)
@@ -43,6 +42,7 @@
 
 ## Done
 
+- [Suite Library Asset Card Roadmap](./done/2026-06-12-suite-library-asset-card-roadmap.md)（Wave 0-4 已完成；控制台套组页已升级为 active suite summary toolbar + 横向资产行卡，支持静态 / hover 动态预览、installed asset index 体积 / PNG-WebP / 最大边尺寸统计、三档浏览器 QA 与长期控制台设计文档回填）
 - [Action Group Data Model v2 Roadmap](./done/2026-06-14-action-group-data-model-v2-roadmap.md)（Wave 0-5 已完成；新增 `actionGroupsV2` canonical projection / storage、v2 sanitize / clone / save 双写、runtime v2 adapter、v1 `.zpet` import -> local v2 projection 与 v1 export compatibility，长期 action group / preferences / package 文档已回填）
 - [Diagnostics SQLite Roadmap](./done/2026-06-13-diagnostics-sqlite-roadmap.md)（Wave 0-5 已完成；native diagnostics 已升级为独立 `diagnostics/diagnostics.sqlite`，renderer / native producer 复用统一 redaction facade，SQLite 不可用时回退进程内 ring buffer，retention / prune / clear vacuum / copy status 已落地，控制台入口降噪为“诊断”，长期架构与控制台设计文档已回填）
 - [Action Editor Basic / Advanced Split Roadmap](./done/2026-06-13-action-editor-basic-advanced-split-roadmap.md)（Wave 0-4 已完成；动作编辑默认卡片聚焦预览、素材摘要和素材池管理，时长、动作模板、播放类型与触发绑定已迁入卡片高级参数折叠区，主摘要已从行为参数降噪为状态组与素材状态）
