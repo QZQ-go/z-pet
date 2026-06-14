@@ -8,6 +8,9 @@ import {
   createPortableSuite,
   sanitizePetSuitePackage,
 } from './pet-preferences-suite-library';
+import {
+  projectPetSuiteActionGroupsV2,
+} from '../suite/pet-action-group-v2';
 import type {
   ImportPetSuitePackageOptions,
   PetPreferences,
@@ -47,10 +50,21 @@ export function importPetSuitePackage(
   }
 
   const { aiPersona, ...portableSuiteWithoutPersona } = portableSuite;
+  const importedSuiteId = createNextImportedSuiteId(preferences.suiteLibrary.suites);
   const importedSuite: PetSuite = {
-    id: createNextImportedSuiteId(preferences.suiteLibrary.suites),
+    id: importedSuiteId,
     ...portableSuiteWithoutPersona,
     provenance: { type: 'imported' },
+    actionGroupsV2: projectPetSuiteActionGroupsV2({
+      provenance: { type: 'imported' },
+      appearanceRefs: portableSuite.appearanceRefs,
+      actionEditorActionGroupSettings: portableSuite.actionEditorActionGroupSettings,
+      actionGroups: portableSuite.actionGroups,
+      createdActionGroups: portableSuite.createdActionGroups,
+      actionGroupMaterialPools: portableSuite.actionGroupMaterialPools,
+      removedActionEditorActionGroupIds: portableSuite.removedActionEditorActionGroupIds,
+      triggerBindings: portableSuite.triggerBindings,
+    }),
     ...(options.trustImportedPersona && aiPersona
       ? { aiPersona }
       : {}),

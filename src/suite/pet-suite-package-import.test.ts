@@ -293,6 +293,36 @@ describe("pet-suite-package-import", () => {
 				(group) => group.id,
 			),
 		).toEqual(["idle", "feedback-thinking", "user-rest-phone-custom"]);
+		const importedActionGroupsV2 =
+			importedPreferences?.suiteLibrary.suites[1].actionGroupsV2;
+		const importedUserGroup = importedActionGroupsV2?.groups.find(
+			(group) => group.id === "user-rest-phone-custom",
+		);
+		expect(importedActionGroupsV2?.version).toBe(2);
+		expect(importedActionGroupsV2?.groups.map((group) => group.id)).toEqual([
+			"idle",
+			"feedback-thinking",
+			"user-rest-phone-custom",
+		]);
+		expect(importedUserGroup).toMatchObject({
+			id: "user-rest-phone-custom",
+			source: "imported",
+			visual: {
+				slotRef: "rest-phone",
+				materialPool: {
+					materials: [
+						{
+							assetRef: {
+								type: "user",
+								assetId: "user:imported/pkg-1/idle",
+							},
+							enabled: true,
+							label: "Phone idle",
+						},
+					],
+				},
+			},
+		});
 		expect(driver.assetWrites).toEqual([
 			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
 		]);

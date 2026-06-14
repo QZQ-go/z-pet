@@ -289,6 +289,7 @@ describe('pet-suite-package-export', () => {
       }),
     ]);
     expect(bundle?.manifest.suite.createdActionGroups[0]).not.toHaveProperty('imageSrc');
+    expect(bundle?.manifest.suite).not.toHaveProperty('actionGroupsV2');
     expect(bundle?.manifest.assets).toEqual({
       'custom-idle': {
         path: 'assets/custom-idle.webp',
