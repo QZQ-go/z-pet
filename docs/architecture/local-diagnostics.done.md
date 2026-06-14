@@ -2,12 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-03
-> 更新触发：Local Diagnostics Foundation 当前范围收口，补充 producer、native command 失败摘要、导出治理、清除入口与 AI chat trace 分组
+> 最后更新：2026-06-13
+> 更新触发：Diagnostics SQLite Roadmap 收口，native diagnostics 从进程内 ring buffer 升级为独立 SQLite + fallback ring buffer，并同步控制台低噪音诊断入口
 
 ## 边界定义
 
-本机诊断是开发 / 排障用的低敏 recent buffer。它负责把 renderer 全局异常、renderer producer 摘要和 native command 失败摘要整理成可复制 JSON，帮助定位最近现场；它不是远程遥测、用户行为分析或完整日志平台。
+本机诊断是开发 / Agent 排障用的低敏本机记录能力。它负责把 renderer 全局异常、renderer producer 摘要和 native command 失败摘要整理成可复制 JSON，帮助定位最近现场；它不是远程遥测、用户行为分析或完整日志平台。
 
 本机诊断可以记录：
 
@@ -55,24 +55,47 @@ renderer 侧实现允许 payload 使用低敏 scalar。native 侧 command 边界
 
 renderer 侧落点是 `src/diagnostics/local-diagnostics.ts`。native 侧落点是 `src-tauri/src/commands/diagnostics.rs`。任何新增 producer 都必须进入这些统一 redaction 通道；如果 producer 能避免传入敏感字段，应优先在 producer 处避免。
 
-## Buffer 与导出
+## 存储、Retention 与导出
 
 renderer 侧使用 `src/diagnostics/local-diagnostics.ts` 的 in-memory + localStorage best-effort recent buffer。localStorage 不可用时仍保留进程内最近事件；写入失败不能影响业务流程。
 
-native 侧使用 `src-tauri/src/commands/diagnostics.rs` 的进程内 ring buffer，并暴露：
+native 侧默认使用独立 SQLite 诊断库，路径位于 app local data 的 `diagnostics/diagnostics.sqlite`。它与聊天数据库 `chat/chat.sqlite` 分离，生命周期也不同：聊天库是用户数据，诊断库是短保留排障数据。
+
+native diagnostics 的 SQLite 实现落在 `src-tauri/src/commands/diagnostics_database/`：
+
+- `diagnostic_meta` 保存 schema version、retention policy、last prune / vacuum 和 write count 等元数据。
+- `diagnostic_events` 保存 redaction 后的事件字段，以及从 allowlist payload 派生的 `trace_id`、`session_id`、`suite_id`、`command` 和 `error_kind` 索引列。
+- 启动初始化会运行 migration，并执行一次 prune。
+- 写入计数每 100 条触发一次轻量 prune。
+- 手动清除会删除事件并低频执行 `VACUUM`。
+
+当前 retention 护栏：
+
+- `error` / `warn` 合计最多保留 5000 条，按时间保留最近 14 天。
+- `info` 最多保留 1000 条，按时间保留最近 3 天。
+- 全库最多保留 10000 条。
+- 数量裁剪保留最新事件，避免 SQLite 诊断库无界增长。
+
+`src-tauri/src/commands/diagnostics.rs` 仍是 native diagnostics facade，负责 redaction、producer helper 和 Tauri command 兼容。App 启动后 native producer 会优先写入 diagnostics SQLite；如果数据库不可用，才回退到进程内 ring buffer。fallback ring buffer 不跨重启，只用于 SQLite 失败时保留最近现场。
+
+Tauri command 边界暴露：
 
 - `diagnostics_append_event`
 - `diagnostics_list_events`
 - `diagnostics_clear_events`
+- `diagnostics_retention_status`
+- `diagnostics_database_initialize`
+- `diagnostics_prune_events`
 
-控制台复制入口通过 `src/diagnostics/local-diagnostics-copy.ts` 和 `src/console/app.ts` 生成脱敏 JSON，合并 renderer recent buffer、native ring buffer 与 AI chat trace 独立分组。native 不可用时导出应标明 unavailable，而不是阻断复制。
+控制台复制入口通过 `src/diagnostics/local-diagnostics-copy.ts` 和 `src/console/app.ts` 生成脱敏 JSON，合并 renderer recent buffer、native diagnostics SQLite 最近事件 / fallback ring buffer、diagnostics database retention status 与 AI chat trace 独立分组。native 或数据库不可用时导出应标明 unavailable，而不是阻断复制。
 
 当前导出治理边界：
 
 - renderer diagnostics 导出最近 100 条，存储边界是 in-memory + localStorage best-effort。
-- native diagnostics 导出最近 100 条，存储边界是进程内 ring buffer，不跨重启持久化。
+- native diagnostics 导出最近 100 条，优先来自 `diagnostics/diagnostics.sqlite`；SQLite 不可用时回退进程内 ring buffer。
+- diagnostics database status 导出事件数、上限、write prune interval、last pruned / vacuumed 和 retention policy version。
 - AI chat trace 导出最近 50 条，存储边界沿用 `src/chat/pet-chat-observability.ts` 的 trace store。
-- 控制台“清除本机诊断”入口会清空 renderer diagnostics、AI chat trace，并 best-effort 调用 `diagnostics_clear_events` 清空 native ring buffer。
+- 控制台“清除本机诊断”入口会清空 renderer diagnostics、AI chat trace，并 best-effort 调用 `diagnostics_clear_events` 清空 native SQLite / fallback ring buffer。
 
 ## Producer 边界
 
@@ -104,17 +127,18 @@ native producer 通过 `src-tauri/src/commands/diagnostics.rs` 写入。当前�
 
 AI chat observability 的 action / presence trace 仍是聊天动作链路的专用 trace store，落点在 `src/chat/pet-chat-observability.ts` 与控制台 AI 设置诊断入口。它记录 traceId、transport、adapter、runtime command result 与 render snapshot 等链路步骤。
 
-本机诊断是项目级 recent buffer。控制台本机诊断复制 JSON 会把 AI chat trace 作为 `aiChatTrace` 独立分组并入导出，但不把 chat trace 的 provider raw payload、聊天正文或更细粒度 stream 内容迁入本机诊断事件。当前两者的共同约束是：只导出低敏摘要，并通过各自 redaction contract 防止 secret 和本机路径泄露。
+本机诊断是项目级本机排障记录。控制台本机诊断复制 JSON 会把 AI chat trace 作为 `aiChatTrace` 独立分组并入导出，但不把 chat trace 的 provider raw payload、聊天正文或更细粒度 stream 内容迁入本机诊断事件。当前两者的共同约束是：只导出低敏摘要，并通过各自 redaction contract 防止 secret 和本机路径泄露。
 
 ## 代码位置
 
-- `src/diagnostics/local-diagnostics.ts`：renderer event store、redaction、global error capture、native append/list/clear adapter、合并导出
+- `src/diagnostics/local-diagnostics.ts`：renderer event store、redaction、global error capture、native append/list/clear/status adapter、合并导出
 - `src/diagnostics/local-diagnostic-producer.ts`：renderer producer helper
 - `src/diagnostics/local-diagnostics-copy.ts`：控制台复制入口适配
 - `src/main.ts`：按 view 安装 renderer diagnostics
 - `src/pet-app/window-listeners.ts`：resize 纠偏失败 producer
 - `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台本机诊断摘要、复制按钮与清除按钮
 - `src/state/pet-preferences.ts`、`src/state/pet-preferences-storage.ts`、`src/state/pet-preferences-service.ts`：偏好 storage 失败 diagnostics hook
-- `src-tauri/src/commands/diagnostics.rs`：native ring buffer、redaction、append/list command
-- `src-tauri/src/lib.rs`：diagnostics command 注册与启动期 native producer
+- `src-tauri/src/commands/diagnostics.rs`：native diagnostics facade、redaction、producer helper、SQLite 优先写入与 ring buffer fallback
+- `src-tauri/src/commands/diagnostics_database/`：native diagnostics SQLite path、schema migration、event CRUD、retention、status 与测试
+- `src-tauri/src/lib.rs`：diagnostics command 注册、启动期 diagnostics database 初始化 / prune 与 native producer
 - `src-tauri/src/commands/app_data_assets.rs`、`src-tauri/src/commands/chat_database.rs`、`src-tauri/src/commands/ai.rs`、`src-tauri/src/commands/window.rs`、`src-tauri/src/commands/suite_package.rs`：native command 失败摘要 producer

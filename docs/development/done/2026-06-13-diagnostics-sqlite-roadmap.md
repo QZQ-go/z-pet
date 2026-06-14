@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-13
-> 状态：active
+> 状态：done（2026-06-13；Wave 1-5 已完成，长期架构 / 设计文档已回填）
 > 关联背景：控制台 `高级` 入口当前集中承接本机诊断、AI 失败摘要和排障复制入口；用户讨论后决定把日志能力下沉为开发 / Agent 排障基础设施，而不是继续把日志墙作为显眼产品入口。
 > 关联长期文档：`docs/architecture/local-diagnostics.done.md`、`docs/design/control-console-ui-design.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`
 
@@ -203,7 +203,7 @@ WHERE id IN (
 
 ## Wave 1：Native diagnostics database foundation
 
-状态：planned。
+状态：done（2026-06-13；新增 `src-tauri/src/commands/diagnostics_database/`，注册独立 diagnostics SQLite command，并覆盖 schema / retention / derived column 测试）。
 
 目标：
 
@@ -234,7 +234,7 @@ WHERE id IN (
 
 ## Wave 2：现有 producer 切换到持久诊断写入
 
-状态：planned。
+状态：done（2026-06-13；renderer command 和 native producer facade 均优先写入 diagnostics SQLite，SQLite 不可用时回退进程内 ring buffer）。
 
 目标：
 
@@ -265,7 +265,7 @@ WHERE id IN (
 
 ## Wave 3：Retention、prune 与清理治理
 
-状态：planned。
+状态：done（2026-06-13；启动初始化 prune、写入计数 prune、手动 clear vacuum 和 copy JSON retention status 已落地）。
 
 目标：
 
@@ -291,7 +291,7 @@ WHERE id IN (
 
 ## Wave 4：控制台降噪与诊断入口重排
 
-状态：planned。
+状态：done（2026-06-13；控制台用户可见入口降噪为 `诊断`，保留 `advanced` section id 兼容 URL，只展示摘要 / 复制 / 清除，不展示常驻日志墙）。
 
 目标：
 
@@ -315,7 +315,7 @@ WHERE id IN (
 
 ## Wave 5：长期文档回填与旧 recent buffer 收口
 
-状态：planned。
+状态：done（2026-06-13；`local-diagnostics.done.md`、`architecture/INDEX.md`、`architecture/overview.md` 和 `control-console-ui-design.md` 已回填，本文移入 `docs/development/done/`）。
 
 目标：
 

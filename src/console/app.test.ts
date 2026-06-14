@@ -47,6 +47,7 @@ vi.mock("../diagnostics/local-diagnostics-copy", () => ({
 		copyText: "",
 		eventCount: 0,
 		nativeStatus: "unknown",
+		databaseStatus: "unknown",
 	}),
 }));
 
@@ -87,7 +88,7 @@ describe("console app", () => {
 			Array.from(root.querySelectorAll("[data-console-nav-group]")).map(
 				(group) => group.textContent?.trim(),
 			),
-		).toEqual([expect.stringContaining("常规")]);
+		).toEqual([expect.stringContaining("常规"), expect.stringContaining("维护")]);
 		expect(
 			root.querySelector(".pet-console-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
@@ -150,7 +151,7 @@ describe("console app", () => {
 			"AI 设置",
 			"动作编辑",
 			"图片库",
-			"高级",
+			"诊断",
 		]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
 		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
@@ -206,7 +207,7 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("keeps local diagnostics under the advanced section", () => {
+	it("keeps local diagnostics behind the low-frequency diagnostics section", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -230,6 +231,12 @@ describe("console app", () => {
 		expect(root.querySelector("[data-local-diagnostic-summary]")).not.toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-copy]")).not.toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-clear]")).not.toBeNull();
+		expect(root.querySelector('[data-console-nav="advanced"]')?.textContent).toContain(
+			"诊断",
+		);
+		expect(root.querySelector('[data-console-panel="advanced"]')?.textContent).toContain(
+			"完整事件不会作为常驻日志墙展示",
+		);
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 

@@ -14,6 +14,7 @@ export interface ConsoleLocalDiagnosticSummary {
 	copyText: string;
 	eventCount: number;
 	nativeStatus: "unknown";
+	databaseStatus: "unknown";
 }
 
 export async function createConsoleLocalDiagnosticCopy(
@@ -53,7 +54,11 @@ export async function createConsoleLocalDiagnosticCopy(
 				rendererRecentLimit: 100,
 				nativeRecentLimit: 100,
 				aiChatTraceRecentLimit: 50,
-				nativePersistence: "process-ring-buffer",
+				nativePersistence:
+					(baseDiagnostic as { diagnosticsDatabase?: { status?: string } })
+						.diagnosticsDatabase?.status === "ok"
+						? "diagnostics-sqlite"
+						: "process-ring-buffer-fallback",
 				rendererPersistence: "localStorage-best-effort",
 			},
 		},
@@ -93,5 +98,6 @@ export function createConsoleLocalDiagnosticSummary({
 		copyText: "",
 		eventCount,
 		nativeStatus: "unknown",
+		databaseStatus: "unknown",
 	};
 }

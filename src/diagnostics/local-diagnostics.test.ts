@@ -193,7 +193,24 @@ describe("local diagnostics", () => {
 			surface: "console",
 			store,
 			generatedAt: "2026-06-02T00:00:02.000Z",
-			invoke: async <T>() => [nativeEvent] as T,
+			invoke: async <T>(command: string) => {
+				if (command === "diagnostics_retention_status") {
+					return {
+						status: "ok",
+						eventCount: 1,
+						maxTotalEvents: 10000,
+						maxProblemEvents: 5000,
+						maxInfoEvents: 1000,
+						writePruneInterval: 100,
+						writeCountSincePrune: 1,
+						lastPrunedAt: "2026-06-02T00:00:00Z",
+						lastVacuumedAt: null,
+						retentionPolicyVersion: "diagnostics-retention-v1",
+					} as T;
+				}
+
+				return [nativeEvent] as T;
+			},
 		});
 		const parsed = JSON.parse(copy);
 
@@ -201,6 +218,12 @@ describe("local diagnostics", () => {
 		expect(parsed.renderer.eventCount).toBe(1);
 		expect(parsed.native.status).toBe("ok");
 		expect(parsed.native.events[0].id).toBe("native-event-1");
+		expect(parsed.diagnosticsDatabase).toMatchObject({
+			status: "ok",
+			eventCount: 1,
+			maxTotalEvents: 10000,
+			retentionPolicyVersion: "diagnostics-retention-v1",
+		});
 	});
 
 	it("adds AI chat trace and retention governance to the console diagnostic copy", async () => {
@@ -237,7 +260,7 @@ describe("local diagnostics", () => {
 			rendererRecentLimit: 100,
 			nativeRecentLimit: 100,
 			aiChatTraceRecentLimit: 50,
-			nativePersistence: "process-ring-buffer",
+			nativePersistence: "process-ring-buffer-fallback",
 			rendererPersistence: "localStorage-best-effort",
 		});
 	});

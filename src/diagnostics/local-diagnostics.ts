@@ -30,6 +30,19 @@ export interface LocalDiagnosticEvent {
 	payload?: LocalDiagnosticPayload;
 }
 
+export interface DiagnosticsRetentionStatus {
+	status: "ok";
+	eventCount: number;
+	maxTotalEvents: number;
+	maxProblemEvents: number;
+	maxInfoEvents: number;
+	writePruneInterval: number;
+	writeCountSincePrune: number;
+	lastPrunedAt?: string | null;
+	lastVacuumedAt?: string | null;
+	retentionPolicyVersion?: string | null;
+}
+
 export type AppendLocalDiagnosticEventInput = Omit<
 	LocalDiagnosticEvent,
 	"id" | "createdAt"
@@ -347,6 +360,12 @@ export async function clearNativeLocalDiagnosticEvents(
 	await invoke("diagnostics_clear_events");
 }
 
+export async function readNativeDiagnosticsRetentionStatus(
+	invoke: NativeDiagnosticInvoke = tauriInvoke,
+): Promise<DiagnosticsRetentionStatus> {
+	return invoke<DiagnosticsRetentionStatus>("diagnostics_retention_status");
+}
+
 export function installRendererDiagnostics({
 	surface,
 	store = defaultLocalDiagnosticStore,
@@ -437,11 +456,17 @@ export async function createLocalDiagnosticCopy({
 	const rendererEvents = store.listRecent(100);
 	let nativeEvents: LocalDiagnosticEvent[] = [];
 	let nativeStatus: "ok" | "unavailable" = "ok";
+	let diagnosticsDatabase: DiagnosticsRetentionStatus | { status: "unavailable" };
 
 	try {
 		nativeEvents = await listNativeLocalDiagnosticEvents(100, invoke);
 	} catch {
 		nativeStatus = "unavailable";
+	}
+	try {
+		diagnosticsDatabase = await readNativeDiagnosticsRetentionStatus(invoke);
+	} catch {
+		diagnosticsDatabase = { status: "unavailable" };
 	}
 
 	return JSON.stringify(
@@ -458,6 +483,7 @@ export async function createLocalDiagnosticCopy({
 				eventCount: nativeEvents.length,
 				events: nativeEvents,
 			},
+			diagnosticsDatabase,
 			notes:
 				rendererEvents.length === 0 && nativeEvents.length === 0
 					? ["当前没有读到最近本机诊断事件。"]
