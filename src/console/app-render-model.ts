@@ -1,6 +1,7 @@
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import { createConsoleLocalDiagnosticSummary } from "../diagnostics/local-diagnostics-copy";
 import { createConsoleAiChatActionDiagnostic } from "./ai-chat-action-diagnostic";
 import type { ActionEditorPanelState } from "./action-editor-panel";
@@ -18,6 +19,7 @@ export interface CreateConsoleRenderModelOptions {
 	aiSettingsStore: AiSettingsStore;
 	aiCredentialStore: AiCredentialStore;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
+	installedAssetStoreIndex: InstalledAssetStoreIndex;
 }
 
 export function createConsoleRenderModel({
@@ -28,6 +30,7 @@ export function createConsoleRenderModel({
 	aiSettingsStore,
 	aiCredentialStore,
 	bundledGalleryItems,
+	installedAssetStoreIndex,
 }: CreateConsoleRenderModelOptions): RenderConsoleMarkupOptions {
 	const preferences = preferencesState.getPreferences();
 	const aiState = aiSettingsState.getSnapshot();
@@ -39,6 +42,7 @@ export function createConsoleRenderModel({
 		appearanceSources: preferences.appearanceSources,
 		gallerySystemItemNames: preferences.gallerySystemItemNames,
 		suiteLibrary: preferences.suiteLibrary,
+		installedAssetStoreIndex,
 		actionEditorActionGroupSettings:
 			preferences.actionEditorActionGroupSettings,
 		actionGroups: preferences.actionGroups,

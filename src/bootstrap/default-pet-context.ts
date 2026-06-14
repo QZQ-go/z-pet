@@ -5,8 +5,10 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import {
+	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	buildInstalledUserAssetRegistry,
 	resolveInstalledUserAssetPath,
+	type InstalledAssetStoreIndex,
 } from "../asset-store/pet-installed-asset-store";
 import {
 	createTauriAppDataAssetStoreDriver,
@@ -18,12 +20,18 @@ import { resolveWithBootstrapTimeout } from "./bootstrap-timeout";
 export interface DefaultPetBootstrapContext {
 	appearance: ReturnType<typeof createDefaultPetAppearanceConfig>;
 	appDataAssetStoreDriver: TauriAppDataAssetStoreDriver;
+	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	installedAssetRegistry: InstalledAssetRegistry;
 }
 
-async function loadInstalledAssetRegistry(
+interface LoadedInstalledAssets {
+	index: InstalledAssetStoreIndex;
+	registry: InstalledAssetRegistry;
+}
+
+async function loadInstalledAssets(
 	driver: TauriAppDataAssetStoreDriver,
-): Promise<InstalledAssetRegistry> {
+): Promise<LoadedInstalledAssets> {
 	try {
 		const index = await loadAppDataAssetStoreIndex(driver);
 		const runtimeSrcByAssetId = new Map<string, string>();
@@ -56,9 +64,12 @@ async function loadInstalledAssetRegistry(
 			}),
 		);
 
-		return buildInstalledUserAssetRegistry(index, {
-			resolveAssetSrc: (asset) => runtimeSrcByAssetId.get(asset.assetId),
-		});
+		return {
+			index,
+			registry: buildInstalledUserAssetRegistry(index, {
+				resolveAssetSrc: (asset) => runtimeSrcByAssetId.get(asset.assetId),
+			}),
+		};
 	} catch (error) {
 		recordRendererDiagnostic({
 			surface: "main",
@@ -67,7 +78,10 @@ async function loadInstalledAssetRegistry(
 			message: "failed to load installed asset registry",
 			error,
 		});
-		return {};
+		return {
+			index: DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+			registry: {},
+		};
 	}
 }
 
@@ -79,14 +93,18 @@ export async function createDefaultPetBootstrapContext({
 	const appearance = createDefaultPetAppearanceConfig({
 		...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 	});
-	const installedAssetRegistry = await resolveWithBootstrapTimeout(
-		loadInstalledAssetRegistry(appDataAssetStoreDriver),
-		{},
+	const installedAssets = await resolveWithBootstrapTimeout(
+		loadInstalledAssets(appDataAssetStoreDriver),
+		{
+			index: DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+			registry: {},
+		},
 	);
 
 	return {
 		appearance,
 		appDataAssetStoreDriver,
-		installedAssetRegistry,
+		installedAssetStoreIndex: installedAssets.index,
+		installedAssetRegistry: installedAssets.registry,
 	};
 }

@@ -30,6 +30,7 @@ export async function mountConsoleView(root: HTMLElement): Promise<void> {
 	await mountDefaultPetConsoleApp(root, {
 		appearance: context.appearance,
 		bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
+		installedAssetStoreIndex: context.installedAssetStoreIndex,
 		installedAssetRegistry: context.installedAssetRegistry,
 	});
 

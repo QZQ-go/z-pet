@@ -20,6 +20,10 @@ import {
 	type PetSuiteLibrary,
 	projectPetSuitePolicy,
 } from "../state/pet-preferences";
+import {
+	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+	type InstalledAssetStoreIndex,
+} from "../asset-store/pet-installed-asset-store";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { renderPetMotionLayerStack } from "../runtime/pet-stage";
 import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
@@ -346,9 +350,11 @@ export function renderSuiteDeleteConfirmation({
 
 export function renderPetSuitePanel({
 	suiteLibrary,
+	installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	openMenuId,
 }: {
 	suiteLibrary: PetSuiteLibrary;
+	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	openMenuId: string | null;
 }): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
@@ -356,6 +362,7 @@ export function renderPetSuitePanel({
 	const activeSummary = projectPetSuiteCardSummary({
 		suite: activeSuite,
 		activeSuiteId: activeSuite.id,
+		installedAssetStoreIndex,
 	});
 	const activeSizeLabel = formatSuiteSizeLabel(activeSummary.totalAssetBytes);
 
@@ -389,6 +396,7 @@ export function renderPetSuitePanel({
 						const summary = projectPetSuiteCardSummary({
 							suite,
 							activeSuiteId: activeSuite.id,
+							installedAssetStoreIndex,
 						});
 						const suiteId = escapeHtml(suite.id);
 						const suiteName = escapeHtml(suite.name);

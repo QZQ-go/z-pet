@@ -30,6 +30,7 @@ import type {
 	PetActionGroupMaterialPool,
 	PetSuiteLibrary,
 } from "../state/pet-preferences";
+import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
 import {
 	renderActionEditorActionCardList,
@@ -97,6 +98,7 @@ export interface RenderConsoleMarkupOptions {
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	gallerySystemItemNames: Record<string, string>;
 	suiteLibrary: PetSuiteLibrary;
+	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	traitsDraft: PetTraitsDraft;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
@@ -131,6 +133,7 @@ export function renderConsoleMarkup({
 	bundledGalleryItems,
 	gallerySystemItemNames,
 	suiteLibrary,
+	installedAssetStoreIndex,
 	traitsDraft,
 	aiSettingsFormDraft,
 	aiSettingsFormMode,
@@ -220,6 +223,7 @@ export function renderConsoleMarkup({
 		activeSection === "suite"
 			? renderPetSuitePanel({
 					suiteLibrary,
+					installedAssetStoreIndex,
 					openMenuId: openSuiteMenuId,
 				})
 			: activeSection === "traits"

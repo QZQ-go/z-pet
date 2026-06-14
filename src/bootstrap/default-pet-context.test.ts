@@ -50,6 +50,10 @@ describe("default pet bootstrap context", () => {
 			appDataAssetStoreDriver: driver,
 		});
 
+		expect(context.installedAssetStoreIndex).toEqual({
+			version: 1,
+			assets: [],
+		});
 		expect(context.installedAssetRegistry).toEqual({});
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "main",
@@ -101,5 +105,44 @@ describe("default pet bootstrap context", () => {
 		expect(recordRendererDiagnosticMock.mock.calls[0]?.[0].payload).not.toHaveProperty(
 			"path",
 		);
+	});
+
+	it("keeps the sanitized installed asset index for console metadata", async () => {
+		const driver = createDriverStub({
+			readIndexJson: vi.fn(async () =>
+				JSON.stringify({
+					version: 1,
+					assets: [
+						{
+							assetId: "user:imported/pkg-1/idle",
+							src: "asset://imported/pkg-1/idle.webp",
+							mime: "image/webp",
+							size: 2048,
+							imageSize: { width: 512, height: 384 },
+							source: "imported",
+							packageId: "pkg-1",
+						},
+					],
+				}),
+			),
+		});
+
+		const context = await createDefaultPetBootstrapContext({
+			appDataAssetStoreDriver: driver,
+		});
+
+		expect(context.installedAssetStoreIndex.assets).toEqual([
+			expect.objectContaining({
+				assetId: "user:imported/pkg-1/idle",
+				mime: "image/webp",
+				size: 2048,
+				imageSize: { width: 512, height: 384 },
+			}),
+		]);
+		expect(context.installedAssetRegistry["user:imported/pkg-1/idle"]).toMatchObject({
+			type: "user",
+			assetId: "user:imported/pkg-1/idle",
+			src: "asset:///Users/qzq/imported/pkg-1/idle.webp",
+		});
 	});
 });

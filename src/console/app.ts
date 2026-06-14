@@ -16,6 +16,10 @@ import {
 } from "../chat/pet-chat-history-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import {
+	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+	type InstalledAssetStoreIndex,
+} from "../asset-store/pet-installed-asset-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import { PREFERENCES_KEY } from "../state/pet-preferences";
@@ -79,6 +83,7 @@ interface MountPetConsoleAppOptions {
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
 	suitePackageExporter?: PetSuitePackageExporter;
 	suitePackageImporter?: PetSuitePackageImporter;
+	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
@@ -111,6 +116,7 @@ export function mountPetConsoleApp(
 		bundledGalleryItems = [],
 		suitePackageExporter = createDefaultSuitePackageExporter(),
 		suitePackageImporter = createDefaultSuitePackageImporter(),
+		installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 		installedAssetRegistry,
 	}: MountPetConsoleAppOptions,
 ): () => void {
@@ -176,6 +182,7 @@ export function mountPetConsoleApp(
 				aiSettingsStore,
 				aiCredentialStore,
 				bundledGalleryItems,
+				installedAssetStoreIndex,
 			}),
 		);
 		actionEditorOncePreviewLifecycle.arm();

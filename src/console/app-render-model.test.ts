@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import { DEFAULT_INSTALLED_ASSET_STORE_INDEX } from "../asset-store/pet-installed-asset-store";
 import { savePetPreferences } from "../state/pet-preferences";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import {
@@ -84,6 +85,7 @@ describe("console app render model", () => {
 			aiSettingsStore,
 			aiCredentialStore: createMemoryAiCredentialStore(),
 			bundledGalleryItems: [],
+			installedAssetStoreIndex: DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 		});
 
 		expect(model.dividerPercent).toBe(42);
@@ -91,6 +93,9 @@ describe("console app render model", () => {
 		expect(model.appearanceSources).toEqual({
 			idle: "data:image/png;base64,idle",
 		});
+		expect(model.installedAssetStoreIndex).toBe(
+			DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+		);
 		expect(model.activeSection).toBe("gallery");
 		expect(model.openGalleryMenuId).toBe("gallery-item-1");
 		expect(model.openActionGroupMenuId).toBe("rest-phone");

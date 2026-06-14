@@ -266,6 +266,8 @@ preview cycle 可以先用 CSS / JS 定时切换 `previewSources` 中的 `img`�
 
 ### Wave 2：体积、格式和尺寸统计
 
+> 进度：2026-06-14 已完成第二阶段实现与验证。bootstrap 现在保留 sanitized installed asset index 并传入控制台渲染模型；`projectPetSuiteCardSummary` 已基于 suite 引用到的 user assets 去重统计 `size`、`mime` 和 `imageSize`，卡片会展示 `PNG` / `WebP` 与最大边尺寸。legacy data URL 仍按 MVP 策略不估算，缺失 index 时继续显示 `未估算大小`。
+
 - 将 installed asset index 或 installed asset registry 作为 summary 输入。
 - 对 suite 引用到的 user assets 去重统计 `size`、`mime`、`imageSize`。
 - 处理 legacy `appearanceSources` data URL：MVP 可不估算，后续再从 data URL 长度粗略估算。
@@ -323,6 +325,8 @@ preview cycle 可以先用 CSS / JS 定时切换 `previewSources` 中的 `img`�
 - `1100x760`：suite panel mounted，`document/body/main` 均无横向溢出，suite card `800x142`，最大字号 `24px`，card-like 节点 1，shadow 节点 3；当前单套组默认数据展示 empty preview、来源与完整度，主操作集中在 toolbar / row action。
 - `820x620`：无横向溢出，suite card `740x170`，最大字号 `24px`，action 区折到内容列下方，未观察到文本重叠。
 - `560x420`：无横向溢出，suite card `520x192`，最大字号 `24px`，preview 保持固定尺寸，row action 折到底部，未观察到卡片套卡片或装饰性渐变。
+- 2026-06-14 Wave 2 测试 QA：`npx vitest run src/console/suite-card-summary.test.ts src/console/suite-panel.test.ts src/console/app-render-model.test.ts src/bootstrap/default-pet-context.test.ts` 通过；`npm run build` 通过。
+- 2026-06-14 Wave 2 浏览器 QA：入口 `http://localhost:1420/?view=console&section=suite`，DPR 1。本机默认数据无 installed assets，页面正确显示 `未估算大小`；`1100x760`、`820x620`、`560x420` 均无横向溢出，最大字号 `24px`，suite card 尺寸分别约 `800x142`、`740x170`、`520x192`。
 
 ## 风险与取舍
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
@@ -1610,6 +1611,28 @@ describe("suite-panel", () => {
 	it("renders a pet suite module that lists the active suite and switches through preferences service", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+		const installedAssetStoreIndex: InstalledAssetStoreIndex = {
+			version: 1,
+			assets: [
+				{
+					assetId: "user:upload/bunny-gallery",
+					src: "data:image/png;base64,bunny-gallery",
+					mime: "image/png",
+					size: 2048,
+					imageSize: { width: 256, height: 128 },
+					source: "upload",
+				},
+				{
+					assetId: "user:imported/fox-pack/fox-gallery",
+					src: "data:image/webp;base64,fox-gallery",
+					mime: "image/webp",
+					size: 4096,
+					imageSize: { width: 512, height: 384 },
+					source: "imported",
+					packageId: "fox-pack",
+				},
+			],
+		};
 
 		savePetPreferences(storage, {
 			petScale: 1,
@@ -1636,6 +1659,7 @@ describe("suite-panel", () => {
 			galleryItems: [
 				{
 					id: "bunny-gallery",
+					assetId: "user:upload/bunny-gallery",
 					name: "棉花兔图库",
 					originalImageName: "bunny.png",
 					userImageName: "bunny.png",
@@ -1673,6 +1697,7 @@ describe("suite-panel", () => {
 						galleryItems: [
 							{
 								id: "bunny-gallery",
+								assetId: "user:upload/bunny-gallery",
 								name: "棉花兔图库",
 								originalImageName: "bunny.png",
 								userImageName: "bunny.png",
@@ -1705,10 +1730,11 @@ describe("suite-panel", () => {
 						galleryItems: [
 							{
 								id: "fox-gallery",
+								assetId: "user:imported/fox-pack/fox-gallery",
 								name: "夜巡狐图库",
 								originalImageName: "fox.png",
 								userImageName: "fox.png",
-								src: "data:image/png;base64,fox-gallery",
+								src: "data:image/webp;base64,fox-gallery",
 							},
 						],
 						aiPersona: {
@@ -1726,6 +1752,7 @@ describe("suite-panel", () => {
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
+			installedAssetStoreIndex,
 		});
 		openSuitePanel(root);
 
@@ -1754,8 +1781,14 @@ describe("suite-panel", () => {
 		expect(bunnyCard.textContent).toContain("1 个新增动作组");
 		expect(bunnyCard.textContent).toContain("本地创建");
 		expect(bunnyCard.textContent).toContain("2 / 6 核心素材");
+		expect(bunnyCard.textContent).toContain("2 KB");
+		expect(bunnyCard.textContent).toContain("PNG");
+		expect(bunnyCard.textContent).toContain("最大 256px");
 		expect(foxCard.textContent).toContain("导入包");
 		expect(foxCard.textContent).toContain("1 / 6 核心素材");
+		expect(foxCard.textContent).toContain("4 KB");
+		expect(foxCard.textContent).toContain("WebP");
+		expect(foxCard.textContent).toContain("最大 512px");
 
 		root
 			.querySelector<HTMLButtonElement>('[data-suite-switch="suite-fox"]')

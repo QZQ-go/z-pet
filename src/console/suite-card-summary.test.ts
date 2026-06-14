@@ -72,7 +72,7 @@ describe("projectPetSuiteCardSummary", () => {
 				name: "导入狐",
 				provenance: { type: "imported", packageId: "pkg-fox" },
 				appearanceRefs: {
-					idle: { type: "user", assetId: "user:pkg-fox/idle" },
+					idle: { type: "user", assetId: "user:imported/pkg-fox/idle" },
 				},
 				appearanceSources: {
 					working: "data:image/png;base64,working",
@@ -90,7 +90,7 @@ describe("projectPetSuiteCardSummary", () => {
 				galleryItems: [
 					{
 						id: "gallery-idle",
-						assetId: "user:pkg-fox/idle",
+						assetId: "user:imported/pkg-fox/idle",
 						name: "Idle",
 						originalImageName: "idle.png",
 						userImageName: "idle.png",
@@ -107,12 +107,26 @@ describe("projectPetSuiteCardSummary", () => {
 			}),
 			activeSuiteId: "suite-default",
 			installedAssetRegistry: {
-				"user:pkg-fox/idle": {
+				"user:imported/pkg-fox/idle": {
 					type: "user",
-					assetId: "user:pkg-fox/idle",
+					assetId: "user:imported/pkg-fox/idle",
 					src: "asset://idle.webp",
 					hitTestSrc: "asset://idle.webp",
 				},
+			},
+			installedAssetStoreIndex: {
+				version: 1,
+				assets: [
+					{
+						assetId: "user:imported/pkg-fox/idle",
+						src: "asset://idle.webp",
+						mime: "image/webp",
+						size: 2048,
+						imageSize: { width: 512, height: 384 },
+						source: "imported",
+						packageId: "pkg-fox",
+					},
+				],
 			},
 		});
 
@@ -127,7 +141,103 @@ describe("projectPetSuiteCardSummary", () => {
 		expect(summary.imageCount).toBe(4);
 		expect(summary.galleryItemCount).toBe(2);
 		expect(summary.createdActionGroupCount).toBe(1);
+		expect(summary.totalAssetBytes).toBe(2048);
+		expect(summary.formatLabels).toEqual(["WebP"]);
+		expect(summary.maxImageSizeLabel).toBe("最大 512px");
 		expect(summary.completeness.label).toBe("2 / 6 核心素材");
+	});
+
+	it("deduplicates installed assets and combines format and size labels", () => {
+		const summary = projectPetSuiteCardSummary({
+			suite: createSuite({
+				id: "suite-mixed",
+				name: "混合素材",
+				provenance: { type: "imported", packageId: "pkg-mixed" },
+				appearanceRefs: {
+					idle: { type: "user", assetId: "user:imported/pkg-mixed/idle" },
+				},
+				createdActionGroups: [
+					{
+						id: "created-wave",
+						name: "挥手",
+						stateGroupId: "user-feedback",
+						visualSlot: "feedback-shy",
+						assetRef: { type: "user", assetId: "user:imported/pkg-mixed/alt" },
+						durationMs: 1200,
+						selectedAppliedActionId: null,
+					},
+				],
+				galleryItems: [
+					{
+						id: "gallery-idle",
+						assetId: "user:imported/pkg-mixed/idle",
+						name: "Idle",
+						originalImageName: "idle.webp",
+						userImageName: "idle.webp",
+						src: "asset://idle.webp",
+					},
+					{
+						id: "gallery-alt",
+						assetId: "user:imported/pkg-mixed/alt",
+						name: "Alt",
+						originalImageName: "alt.png",
+						userImageName: "alt.png",
+						src: "asset://alt.png",
+					},
+				],
+			}),
+			activeSuiteId: "suite-default",
+			installedAssetStoreIndex: {
+				version: 1,
+				assets: [
+					{
+						assetId: "user:imported/pkg-mixed/idle",
+						src: "asset://idle.webp",
+						mime: "image/webp",
+						size: 2048,
+						imageSize: { width: 512, height: 384 },
+						source: "imported",
+						packageId: "pkg-mixed",
+					},
+					{
+						assetId: "user:imported/pkg-mixed/alt",
+						src: "asset://alt.png",
+						mime: "image/png",
+						size: 1024,
+						imageSize: { width: 128, height: 768 },
+						source: "imported",
+						packageId: "pkg-mixed",
+					},
+				],
+			},
+		});
+
+		expect(summary.totalAssetBytes).toBe(3072);
+		expect(formatSuiteSizeLabel(summary.totalAssetBytes)).toBe("3 KB");
+		expect(summary.formatLabels).toEqual(["PNG", "WebP"]);
+		expect(summary.maxImageSizeLabel).toBe("最大 768px");
+	});
+
+	it("keeps size unknown when a referenced installed asset is missing", () => {
+		const summary = projectPetSuiteCardSummary({
+			suite: createSuite({
+				id: "suite-missing",
+				name: "缺失素材",
+				appearanceRefs: {
+					idle: { type: "user", assetId: "user:imported/pkg-missing/idle" },
+				},
+			}),
+			activeSuiteId: "suite-default",
+			installedAssetStoreIndex: {
+				version: 1,
+				assets: [],
+			},
+		});
+
+		expect(summary.totalAssetBytes).toBeNull();
+		expect(summary.formatLabels).toEqual([]);
+		expect(summary.maxImageSizeLabel).toBeNull();
+		expect(formatSuiteSizeLabel(summary.totalAssetBytes)).toBe("未估算大小");
 	});
 
 	it("keeps empty suites stable and labels unknown size", () => {

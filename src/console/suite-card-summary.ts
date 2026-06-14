@@ -2,6 +2,12 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetSuite, SuiteAssetRef } from "../state/pet-preferences";
+import {
+	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+	type InstalledAssetStoreIndex,
+	type InstalledUserAssetEntry,
+	isUserAssetId,
+} from "../asset-store/pet-installed-asset-store";
 
 export interface PetSuiteCardSummary {
 	suiteId: string;
@@ -49,15 +55,18 @@ const CORE_SLOT_LABELS = {
 export function projectPetSuiteCardSummary({
 	suite,
 	activeSuiteId,
+	installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	installedAssetRegistry = {},
 }: {
 	suite: PetSuite;
 	activeSuiteId: string;
+	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
 }): PetSuiteCardSummary {
 	const configuredSlots = collectConfiguredSlots(suite);
 	const previewSources = collectPreviewSources(suite, installedAssetRegistry);
 	const imageCount = collectImageKeys(suite).size;
+	const assetStats = projectInstalledAssetStats(suite, installedAssetStoreIndex);
 	const createdActionGroupCount = suite.createdActionGroups.length;
 	const configuredCoreSlotLabels = PET_SUITE_CARD_CORE_APPEARANCE_SLOTS
 		.filter((slot) => configuredSlots.has(slot))
@@ -76,9 +85,9 @@ export function projectPetSuiteCardSummary({
 		configuredSlotCount: configuredSlots.size,
 		actionGroupCount: countActionGroups(suite),
 		createdActionGroupCount,
-		totalAssetBytes: null,
-		formatLabels: [],
-		maxImageSizeLabel: null,
+		totalAssetBytes: assetStats.totalAssetBytes,
+		formatLabels: assetStats.formatLabels,
+		maxImageSizeLabel: assetStats.maxImageSizeLabel,
 		configuredCoreSlotLabels,
 		completeness,
 	};
@@ -186,6 +195,112 @@ function collectImageKeys(suite: PetSuite): Set<string> {
 	});
 
 	return imageKeys;
+}
+
+function projectInstalledAssetStats(
+	suite: PetSuite,
+	installedAssetStoreIndex: InstalledAssetStoreIndex,
+): Pick<PetSuiteCardSummary, "totalAssetBytes" | "formatLabels" | "maxImageSizeLabel"> {
+	const installedAssetsById = new Map(
+		installedAssetStoreIndex.assets.map((asset) => [asset.assetId, asset]),
+	);
+	const installedAssetIdBySrc = new Map(
+		installedAssetStoreIndex.assets.map((asset) => [asset.src, asset.assetId]),
+	);
+	const referencedAssetIds = collectReferencedUserAssetIds(suite, installedAssetIdBySrc);
+	const installedAssets: InstalledUserAssetEntry[] = [];
+
+	for (const assetId of referencedAssetIds) {
+		const installedAsset = installedAssetsById.get(assetId);
+		if (!installedAsset) {
+			return {
+				totalAssetBytes: null,
+				formatLabels: [],
+				maxImageSizeLabel: null,
+			};
+		}
+
+		installedAssets.push(installedAsset);
+	}
+
+	if (installedAssets.length === 0) {
+		return {
+			totalAssetBytes: null,
+			formatLabels: [],
+			maxImageSizeLabel: null,
+		};
+	}
+
+	const totalAssetBytes = installedAssets.reduce(
+		(total, asset) => total + asset.size,
+		0,
+	);
+	const formatLabels = Array.from(new Set(
+		installedAssets.map((asset) => formatInstalledAssetMime(asset.mime)),
+	)).sort();
+	const maxImageEdge = installedAssets.reduce<number | null>((maxEdge, asset) => {
+		if (!asset.imageSize) {
+			return maxEdge;
+		}
+
+		const assetMaxEdge = Math.max(asset.imageSize.width, asset.imageSize.height);
+		return maxEdge === null ? assetMaxEdge : Math.max(maxEdge, assetMaxEdge);
+	}, null);
+
+	return {
+		totalAssetBytes,
+		formatLabels,
+		maxImageSizeLabel: maxImageEdge === null ? null : `最大 ${maxImageEdge}px`,
+	};
+}
+
+function collectReferencedUserAssetIds(
+	suite: PetSuite,
+	installedAssetIdBySrc: Map<string, string>,
+): Set<string> {
+	const assetIds = new Set<string>();
+	const addRef = (ref: SuiteAssetRef | null | undefined): void => {
+		if (ref?.type === "user") {
+			assetIds.add(ref.assetId);
+		}
+	};
+	const addSrc = (src: string | null | undefined): void => {
+		const normalizedSrc = typeof src === "string" ? src.trim() : "";
+		const assetId = normalizedSrc.length > 0 ? installedAssetIdBySrc.get(normalizedSrc) : undefined;
+		if (assetId) {
+			assetIds.add(assetId);
+		}
+	};
+
+	Object.values(suite.appearanceRefs).forEach(addRef);
+	Object.values(suite.appearanceSources).forEach(addSrc);
+	suite.createdActionGroups.forEach((group) => {
+		addRef(group.assetRef);
+		addSrc(group.imageSrc);
+	});
+	(suite.actionGroups ?? []).forEach((group) => {
+		addRef(group.assetRef);
+		addSrc(group.imageSrc);
+	});
+	(suite.actionGroupMaterialPools ?? []).forEach((pool) => {
+		addRef(pool.coverAssetRef);
+		pool.materialRefs.forEach((materialRef) => addRef(materialRef.assetRef));
+	});
+	suite.galleryItems.forEach((item) => {
+		const assetId = item.assetId?.trim();
+		if (assetId && isUserAssetId(assetId)) {
+			assetIds.add(assetId);
+			return;
+		}
+
+		addSrc(item.src);
+	});
+
+	return assetIds;
+}
+
+function formatInstalledAssetMime(mime: InstalledUserAssetEntry["mime"]): string {
+	return mime === "image/png" ? "PNG" : "WebP";
 }
 
 function countActionGroups(suite: PetSuite): number {
