@@ -90,7 +90,7 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 
 套组行卡应保持资源管理器式密度：固定预览列、主内容列和操作列，避免回到小竖卡网格、hero 区或卡片套卡片。第一层信息用于扫读和比较：预览、名称、当前使用状态、图片数量、图库项数量、新增动作组数量、估算体积、来源、格式、最大边尺寸和核心素材完整度。体积、格式与尺寸只从 installed asset index 中可解析的 user asset 推导；legacy data URL 或缺失 index 时显示 `未估算大小`，不能阻塞切换、导出或删除。
 
-预览区默认保持静态首帧或 contact sheet；只有当一张卡片被 hover 或 focus-within 且存在多张预览源时，才启动轻量 cycle。cycle 不接 runtime scheduler，不改变卡片尺寸，不让整个列表常驻运动，并必须尊重 `prefers-reduced-motion: reduce`。
+预览区应使用静态桌宠展示舞台，而不是小缩略图轮播或 contact sheet。舞台消费当前套组的核心静息预览素材，保持纵向桌宠比例，并复用控制台内的 runtime motion layer / pet card 结构；它不接 runtime scheduler，不在列表中常驻运动，尺寸应足够看清桌宠姿态，同时仍服务资源管理器式扫读。
 
 ## 窗口顶部
 

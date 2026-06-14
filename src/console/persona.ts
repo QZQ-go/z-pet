@@ -6,8 +6,8 @@ import {
 	resolveAssetForSlot,
 	type PetAppearanceConfig,
 } from "../asset-store/pet-appearance";
-import { renderPetMotionLayerStack } from "../runtime/pet-stage";
 import { renderDividerEditor } from "./divider-panel";
+import { renderConsolePetPreviewStage } from "./pet-preview-stage";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
@@ -124,9 +124,16 @@ export function renderPetTraitsPanel({
 		resolvePetTraitsDetailValue(traitsDraft.memorySummary),
 	);
 	const idlePreviewAsset = resolveAssetForSlot(appearance, "idle");
-	const idlePreviewMarkup = renderPetMotionLayerStack(
-		`<img class="pet-image pet-console-traits-preview__image" src="${escapeHtml(idlePreviewAsset.src)}" alt="${displayName}静息状态预览" draggable="false" />`,
-	);
+	const idlePreviewMarkup = renderConsolePetPreviewStage({
+		slot: "idle",
+		name: `${displayName}静息状态预览`,
+		previewSrc: idlePreviewAsset.src,
+		stageClassName: "pet-console-traits-preview__pet",
+		stageAttributes: {
+			"data-traits-preview-stage": "idle",
+		},
+		imageClassName: "pet-console-traits-preview__image",
+	});
 
 	return `
 		<section class="pet-console-panel" data-console-panel="traits">
@@ -153,9 +160,7 @@ export function renderPetTraitsPanel({
 						<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-traits-preview__menu" data-traits-preview-menu role="menu" hidden>
 							<button class="pet-context-menu__action" type="button" role="menuitem" data-traits-divider-open>调整分割线</button>
 						</div>
-						<div class="pet-console-traits-preview__pet">
-							${idlePreviewMarkup}
-						</div>
+						${idlePreviewMarkup}
 						${renderDividerEditor({ dividerPercent })}
 					</div>
 					<div class="pet-console-traits-summary">

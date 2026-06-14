@@ -25,7 +25,6 @@ import {
 	type InstalledAssetStoreIndex,
 } from "../asset-store/pet-installed-asset-store";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
-import { renderPetMotionLayerStack } from "../runtime/pet-stage";
 import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
 import { escapeHtml } from "./rendering";
 import {
@@ -33,6 +32,7 @@ import {
 	projectPetSuiteCardSummary,
 	type PetSuiteCardSummary,
 } from "./suite-card-summary";
+import { renderConsolePetPreviewStage } from "./pet-preview-stage";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 type PetGalleryOrigin = "system" | "user";
@@ -242,74 +242,22 @@ export function formatSuiteCardMeta(suite: PetSuite): string {
 }
 
 function renderSuitePreview(summary: PetSuiteCardSummary): string {
-	const previewSources = summary.previewSources.slice(0, 6);
-
-	if (
-		summary.configuredSlotCount === 0 &&
-		summary.galleryItemCount > 1 &&
-		previewSources.length > 1
-	) {
-		const cycleSources = [...previewSources, previewSources[0]];
-		const cycleStyle = formatSuitePreviewCycleStyle(
-			previewSources.length,
-			cycleSources.length,
-		);
-
-		return `
-			<div class="pet-console-suite-card__preview pet-console-suite-card__preview--sheet pet-console-suite-card__preview--cycle" data-suite-preview data-suite-preview-cycle="${previewSources.length}" style="${cycleStyle}">
-				<div class="pet-console-suite-card__preview-sheet" aria-hidden="true">
-					${previewSources
-					.slice(0, 4)
-					.map((src, index) => `
-						<img src="${escapeHtml(src)}" alt="" loading="lazy" data-suite-preview-sheet-frame="${index + 1}">
-					`.trim())
-					.join("")}
-				</div>
-				<div class="pet-console-suite-card__preview-track" aria-label="${escapeHtml(summary.name)} 动态预览">
-					${cycleSources
-						.map((src, index) => renderSuitePreviewFrame({
-							src,
-							alt: `${summary.name} 预览 ${(index % previewSources.length) + 1}`,
-							index,
-							isCycleDuplicate: index === cycleSources.length - 1,
-						}))
-						.join("")}
-				</div>
-			</div>
-		`.trim();
-	}
-
-	if (previewSources.length > 1) {
-		const cycleSources = [...previewSources, previewSources[0]];
-		const cycleStyle = formatSuitePreviewCycleStyle(
-			previewSources.length,
-			cycleSources.length,
-		);
-
-		return `
-			<div class="pet-console-suite-card__preview pet-console-suite-card__preview--cycle" data-suite-preview data-suite-preview-cycle="${previewSources.length}" style="${cycleStyle}">
-				<div class="pet-console-suite-card__preview-track" aria-label="${escapeHtml(summary.name)} 动态预览">
-					${cycleSources
-						.map((src, index) => renderSuitePreviewFrame({
-							src,
-							alt: `${summary.name} 预览 ${(index % previewSources.length) + 1}`,
-							index,
-							isCycleDuplicate: index === cycleSources.length - 1,
-						}))
-						.join("")}
-				</div>
-			</div>
-		`.trim();
-	}
-
-	if (previewSources[0]) {
+	if (summary.primaryPreviewSrc) {
 		return `
 			<div class="pet-console-suite-card__preview" data-suite-preview>
-				${renderSuitePreviewFrame({
-					src: previewSources[0],
-					alt: `${summary.name} 预览`,
-					index: 0,
-					isCycleDuplicate: false,
+				${renderConsolePetPreviewStage({
+					slot: "idle",
+					name: `${summary.name} 静息状态预览`,
+					previewSrc: summary.primaryPreviewSrc,
+					stageClassName: "pet-console-suite-card__preview-stage",
+					stageAttributes: {
+						"data-suite-preview-stage": summary.suiteId,
+					},
+					imageClassName: "pet-console-suite-card__preview-image",
+					imageAttributes: {
+						"data-suite-preview-frame": true,
+						"data-suite-preview-frame-index": "0",
+					},
 				})}
 			</div>
 		`.trim();
@@ -320,35 +268,6 @@ function renderSuitePreview(summary: PetSuiteCardSummary): string {
 			<span>无预览</span>
 		</div>
 	`.trim();
-}
-
-function formatSuitePreviewCycleStyle(sourceCount: number, frameCount: number): string {
-	const cycleDistance = -((sourceCount / frameCount) * 100);
-
-	return [
-		`--suite-preview-frame-count: ${frameCount}`,
-		`--suite-preview-track-width: ${frameCount * 100}%`,
-		`--suite-preview-frame-width: ${(100 / frameCount).toFixed(4)}%`,
-		`--suite-preview-cycle-distance: ${cycleDistance.toFixed(4)}%`,
-		`--suite-preview-cycle-steps: ${sourceCount}`,
-	].join("; ");
-}
-
-function renderSuitePreviewFrame({
-	src,
-	alt,
-	index,
-	isCycleDuplicate,
-}: {
-	src: string;
-	alt: string;
-	index: number;
-	isCycleDuplicate: boolean;
-}): string {
-	const duplicateAttribute = isCycleDuplicate ? ' aria-hidden="true"' : "";
-	const escapedAlt = isCycleDuplicate ? "" : escapeHtml(alt);
-
-	return `<img src="${escapeHtml(src)}" alt="${escapedAlt}" loading="lazy" data-suite-preview-frame data-suite-preview-frame-index="${index}"${duplicateAttribute}>`;
 }
 
 function renderSuiteCardTags(summary: PetSuiteCardSummary): string {
@@ -717,73 +636,38 @@ export function renderActionEditorRuntimePreview({
 	imageMarkerAttribute?: "data-action-editor-create-group-image-preview";
 }): string {
 	const runtimePreviewType = appliedActionId !== null ? "action" : "idle";
-	const escapedSlot = escapeHtml(slot);
-	const escapedName = escapeHtml(name);
-	const escapedPreviewSrc = escapeHtml(previewSrc);
 
 	if (previewSrc.trim().length === 0) {
 		return renderActionEditorEmptyPreview({ slot, label: name });
 	}
 
-	const appliedActionAttribute =
-		appliedActionId === null
-			? ""
-			: `data-pet-applied-action-id="${escapeHtml(appliedActionId)}"`;
-	const playbackModeAttribute =
-		playbackMode === null
-			? ""
-			: `data-pet-playback-mode="${escapeHtml(playbackMode)}"`;
-	const effectPresetsAttribute =
-		effectPresets.length === 0
-			? ""
-			: `data-pet-effect-presets="${escapeHtml(effectPresets)}"`;
-	const previewActionAttribute =
-		appliedActionId === null || playbackMode !== "once"
-			? ""
-			: `data-action-editor-preview-action-id="${escapeHtml(appliedActionId)}"`;
-	const previewEffectPresetsAttribute =
-		appliedActionId === null ||
-		playbackMode !== "once" ||
-		effectPresets.length === 0
-			? ""
-			: `data-action-editor-preview-effect-presets="${escapeHtml(effectPresets)}"`;
-	const imageMarkerAttributeMarkup = imageMarkerAttribute
-		? ` ${imageMarkerAttribute}`
-		: "";
-
-	return `
-		<span
-			class="pet-stage pet-action-editor-action-card__runtime-preview-stage"
-			data-action-editor-runtime-preview="${runtimePreviewType}"
-			${appliedActionAttribute}
-			${playbackModeAttribute}
-			${effectPresetsAttribute}
-			${previewActionAttribute}
-			${previewEffectPresetsAttribute}
-		>
-			<span class="pet-card pet-card--idle pet-card--front-visible">
-				<span class="pet-card__flip-layer">
-					<span
-						class="pet-card__face pet-card__face--front pet-card__face--idle"
-						data-pet-face-visibility="visible"
-					>
-						${renderPetMotionLayerStack(
-							`
-							<img
-								class="pet-image pet-console-asset-card__preview pet-action-editor-action-card__preview pet-card__image pet-card__image--front"
-								data-settings-preview="${escapedSlot}"
-								${imageMarkerAttributeMarkup}
-								src="${escapedPreviewSrc}"
-								alt="${escapedName}"
-								draggable="false"
-							/>
-						`.trim(),
-						)}
-					</span>
-				</span>
-			</span>
-		</span>
-	`.trim();
+	return renderConsolePetPreviewStage({
+		slot,
+		name,
+		previewSrc,
+		stageClassName: "pet-action-editor-action-card__runtime-preview-stage",
+		stageAttributes: {
+			"data-action-editor-runtime-preview": runtimePreviewType,
+			"data-action-editor-preview-action-id":
+				appliedActionId === null || playbackMode !== "once"
+					? null
+					: appliedActionId,
+			"data-action-editor-preview-effect-presets":
+				appliedActionId === null ||
+				playbackMode !== "once" ||
+				effectPresets.length === 0
+					? null
+					: effectPresets,
+		},
+		imageClassName:
+			"pet-console-asset-card__preview pet-action-editor-action-card__preview",
+		imageAttributes: {
+			...(imageMarkerAttribute ? { [imageMarkerAttribute]: true } : {}),
+		},
+		appliedActionId,
+		playbackMode,
+		effectPresets,
+	});
 }
 
 export function resolveUserGalleryItemLabel(item: PetGalleryItem): string {
