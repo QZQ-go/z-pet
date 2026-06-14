@@ -386,10 +386,6 @@
   white-space: nowrap;
 }
 
-.pet-action-editor-action-card__advanced .pet-action-editor-action-card__field-grid {
-  padding: 0 12px 12px;
-}
-
 .pet-action-editor-action-card__toolbar {
   display: flex;
   align-items: center;
@@ -401,6 +397,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
+}
+
+.pet-action-editor-action-card__advanced .pet-action-editor-action-card__field-grid {
+  padding: 0 12px 12px;
 }
 
 .pet-action-editor-action-card__trigger-field {

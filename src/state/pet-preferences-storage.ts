@@ -131,18 +131,16 @@ export function createPetPreferencesSaveCandidate(
     removedActionEditorActionGroupIds,
     triggerBindings,
   });
-  const nextPreferences = {
+  const nextPreferences: PetPreferencesInput = {
     ...preferences,
-    appearanceRefs,
-    actionEditorActionGroupSettings,
     ...(preferences.actionGroups ? { actionGroups: preferences.actionGroups } : {}),
     actionGroupsV2,
-    actionGroupMaterialPools,
   };
 
   return {
     ...nextPreferences,
     createdActionGroups,
+    ...(preferences.actionGroupMaterialPools ? { actionGroupMaterialPools } : {}),
     removedActionEditorActionGroupIds,
     triggerBindings,
     suiteLibrary: synchronizeSuiteLibraryInput(nextPreferences, createdActionGroups, removedActionEditorActionGroupIds),

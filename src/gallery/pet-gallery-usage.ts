@@ -135,6 +135,25 @@ export function collectGalleryAssetUsage(
 				}
 			}
 
+			for (const group of suite.actionGroupsV2?.groups ?? []) {
+				const lockedState = createLockedGalleryAssetUsageState({
+					active: isActiveSuite,
+					suiteId: suite.id,
+					suiteName: suite.name,
+					kind: "action-group",
+					slot: group.visual.slotRef,
+					actionGroupId: group.id,
+					actionGroupName: group.display.name,
+				});
+
+				for (const material of group.visual.materialPool.materials) {
+					usage.byAssetId[material.assetRef.assetId] = mergeGalleryAssetUsageState(
+						usage.byAssetId[material.assetRef.assetId],
+						lockedState,
+					);
+				}
+			}
+
 			return usage;
 		},
 		{ byAssetId: {}, bySrc: {} },

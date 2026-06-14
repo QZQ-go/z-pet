@@ -92,6 +92,7 @@ describe('pet-suite-package-archive', () => {
         suite: {
           ...bundle.manifest.suite,
           actionGroups: [IDLE_ACTION_GROUP],
+          actionGroupMaterialPools: [],
           removedActionEditorActionGroupIds: [],
           triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
         },

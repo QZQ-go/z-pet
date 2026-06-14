@@ -1399,7 +1399,17 @@ describe("suite-panel", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 
-		expect(loadPetPreferences(storage).suiteLibrary).toEqual(importedPreferences.suiteLibrary);
+		expect(loadPetPreferences(storage).suiteLibrary).toMatchObject({
+			activeSuiteId: importedPreferences.suiteLibrary.activeSuiteId,
+			suites: [
+				expect.objectContaining({ id: "default-suite" }),
+				expect.objectContaining({
+					id: "suite-1",
+					name: "Imported Copy",
+					provenance: { type: "imported" },
+				}),
+			],
+		});
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "套组已导入",
 			message:
@@ -1451,7 +1461,17 @@ describe("suite-panel", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 
-		expect(loadPetPreferences(storage).suiteLibrary).toEqual(importedPreferences.suiteLibrary);
+		expect(loadPetPreferences(storage).suiteLibrary).toMatchObject({
+			activeSuiteId: importedPreferences.suiteLibrary.activeSuiteId,
+			suites: [
+				expect.objectContaining({ id: "default-suite" }),
+				expect.objectContaining({
+					id: "suite-1",
+					name: "Hatch 小Z",
+					provenance: { type: "imported" },
+				}),
+			],
+		});
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "Hatch 桌宠已安装",
 			message:

@@ -1405,7 +1405,7 @@ export function resolveActionEditorActionGroupPanelState({
   actionGroupSettings,
   actionGroups,
   actionGroupMaterialPools,
-  createdActionGroups,
+  createdActionGroups = [],
   removedActionEditorActionGroupIds,
 }: {
   actionGroupId: string;
@@ -1414,7 +1414,7 @@ export function resolveActionEditorActionGroupPanelState({
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
-  createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds: string[];
 }): {
   durationMs: number;
@@ -1442,7 +1442,7 @@ export function resolveActionEditorActionGroupPanelState({
   }
   const slot = actionGroup.slot;
   const previewSrc =
-    actionGroup.materialPool.coverMaterial?.src ??
+    actionGroup.materialPool?.coverMaterial?.src ??
     (actionGroup.source === "user" && actionGroup.resolvedVisual?.src
       ? actionGroup.resolvedVisual.src
       : resolveAssetForSlot(appearance, slot).src);

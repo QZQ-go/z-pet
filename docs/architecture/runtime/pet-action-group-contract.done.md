@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-13
-> 更新触发：动作组素材池路线启动，明确动作组选择与素材选择是两层 contract；当前实现仍以单素材投影为主
+> 最后更新：2026-06-14
+> 更新触发：Action Group Data Model v2 落地，`actionGroupsV2` 成为 suite-scoped canonical action group projection / storage，旧单素材字段降级为兼容输入
 
 ## 职责
 
@@ -112,7 +112,7 @@
 
 这两层不能互相污染。空闲自由活动、点击反馈或 AI 表情入口仍然先选择动作组；动作组被选中以后，才在这个动作组的素材池内选择雪糕、喝水、饼干或其他具体图片表现。素材池的存在不应让 scheduler 直接调度单张图片，也不应让某张图片反向变成独立行为触发条件。
 
-当前代码实现仍主要通过 `appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` 等单素材字段形成 runtime visual projection。素材池尚未完整落地时，旧单素材数据可以被投影成只含一张启用素材的素材池；素材池落地后，新结构应成为 suite-scoped visual data，并继续向 runtime 提供稳定、可降级的单次解析结果。
+当前代码已经新增 `PetSuite.actionGroupsV2` / `PetPreferences.actionGroupsV2` 作为 suite-scoped canonical action group 容器，显式带 `version: 2`。它把动作组 identity、source、lifecycle、trigger、motion、duration、return target、visual slot ref 与 material pool 放在同一份 action group contract 中。`appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` 仍保留为 legacy input、v1 package compatibility 和旧 UI 写入兼容字段；保存路径会把这些字段投影为 `actionGroupsV2`，runtime-facing projection 优先从 v2 adapter 进入现有 action editor read model。
 
 动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
 
@@ -158,7 +158,7 @@
 | `behaviorState` | 直接持有父语义标签 | `orchestrator` / `runtime` 消费 |
 | `triggerConditions` | 条件描述符或引用 | `scheduler` 裁决 |
 | `visualSlot` | 图片语义引用 | `image manager` / runtime-facing projection 解析 |
-| `materialPool` / enabled material refs | suite-scoped 可编辑视觉数据；旧单素材字段可投影成单素材池 | `image manager` / runtime-facing projection 在动作组触发后选择具体素材 |
+| `materialPool` / enabled material refs | `actionGroupsV2.groups[].visual.materialPool` 中的 canonical visual data；旧单素材字段和 v1 `actionGroupMaterialPools` 只作为兼容输入 | `image manager` / runtime-facing projection 在动作组触发后选择具体素材 |
 | `motion` / `animationKey` | 动作表现语义 key / 引用 | `orchestrator` 组织，`runtime` 执行 |
 | `duration` / `loopMode` / `endCondition` | 持续 / 结束合同字段或引用 | `scheduler` 调度 |
 | `returnTarget` | 回退目标引用 | `orchestrator` 组织回退计划 |

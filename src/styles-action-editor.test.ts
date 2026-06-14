@@ -333,16 +333,16 @@ describe('action editor styles contract', () => {
       /gap:\s*8px;/,
     ]);
     expectNoRule('.pet-action-editor-action-card__hint');
-	    expectRuleContains('.pet-action-editor-action-card__field-grid', [
-	      /display:\s*grid;/,
-	      /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
-	      /gap:\s*16px;/,
-	    ]);
-		    expectRuleContains('.pet-action-editor-action-card__trigger-rules', [
-		      /display:\s*flex;/,
-		      /flex-direction:\s*column;/,
-		      /gap:\s*10px;/,
-		    ]);
+    expectRuleContains('.pet-action-editor-action-card__field-grid', [
+      /display:\s*grid;/,
+      /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+      /gap:\s*16px;/,
+    ]);
+    expectRuleContains('.pet-action-editor-action-card__trigger-rules', [
+      /display:\s*flex;/,
+      /flex-direction:\s*column;/,
+      /gap:\s*10px;/,
+    ]);
 		    expectRuleContains('.pet-action-editor-action-card__trigger-rule', [
 		      /display:\s*grid;/,
 		      /grid-template-columns:\s*minmax\(0,\s*0\.82fr\)\s+minmax\(0,\s*1fr\);/,

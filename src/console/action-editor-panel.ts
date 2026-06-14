@@ -262,6 +262,7 @@ function syncActionEditorActionGroupPanel({
     appearance: appearanceConfig,
     appearanceSources: preferences.appearanceSources,
     actionGroupSettings: preferences.actionEditorActionGroupSettings,
+    actionGroups: preferences.actionGroups,
     actionGroupMaterialPools: preferences.actionGroupMaterialPools,
     createdActionGroups: preferences.createdActionGroups,
     removedActionEditorActionGroupIds:

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-08
-> 更新触发：明确 petScale 的 configured / effective 状态边界，避免 resize 临时值污染持久化配置
+> 最后更新：2026-06-14
+> 更新触发：Action Group Data Model v2 落地，补充 `actionGroupsV2` canonical storage 与 legacy action group 字段兼容边界
 
 ## 职责
 
@@ -25,7 +25,9 @@
 - `restConfig`（旧数据兼容投影；新保存 / 新导出的 suite schema 不再写入）
 - `appearanceSources`
 - `actionEditorActionGroupSettings`
+- `actionGroupsV2`（动作组 v2 canonical storage，显式 `version: 2`）
 - `createdActionGroups`
+- `actionGroupMaterialPools`（v1 / legacy compatibility；保存时会投影进 `actionGroupsV2`）
 - `galleryItems`（长期应视为 active suite gallery space 的投影或旧数据迁移入口）
 - `gallerySystemItemNames`
 - `dividerPercent`
@@ -44,6 +46,8 @@
 特别地，长期事实源不应是“全局 `galleryItems`”。每只桌宠套组应拥有自己的 suite gallery space；顶层 `PetPreferences.galleryItems` 或 `PetLocalAppState.galleryItems` 只能作为当前 active suite 的投影、旧数据迁移来源或跨窗口 UI 同步辅助。
 
 同样，长期事实源不应再是 suite-level `restConfig`。自动自由活动触发时机归 `PetSuite.schedulerConfig`；动作停留时长归动作组 `durationMs`；`PetPreferences.restConfig` 仅作为旧控制面桥接、旧存储和旧包读取的兼容投影。
+
+动作组当前的长期 suite-scoped 事实源是 `actionGroupsV2`。`createdActionGroups`、`actionEditorActionGroupSettings`、`removedActionEditorActionGroupIds`、`appearanceRefs` 和 `actionGroupMaterialPools` 仍会被读取和保存，用于旧 preferences、旧 `.zpet` v1 manifest、当前 UI 兼容写入和 export compatibility；保存与导入边界会把这些 legacy / v1 字段投影成带显式版本的 v2 action group contract。运行时入口不应重新理解这些旧字段组合，而应优先消费 v2 adapter 产生的统一 action group projection。
 
 ## 当前代码位置
 

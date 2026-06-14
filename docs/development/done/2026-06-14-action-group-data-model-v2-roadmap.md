@@ -1,6 +1,6 @@
 # Action Group Data Model v2 Roadmap
 
-> 状态：active
+> 状态：done
 > 创建：2026-06-14
 > 最近更新：2026-06-14
 > 背景：动作组素材池 MVP 已完成，但当前底层仍是旧单图字段与 `actionGroupMaterialPools` 并存。下一阶段需要把“动作组是一份完整表演合同，且拥有素材池”提升为 canonical suite data，避免多素材动作组长期依赖兼容投影。
@@ -195,7 +195,7 @@ runtime 不应直接读取 `appearanceRefs`、`appearanceSources`、`createdActi
 
 ### Wave 0: Contract And Current-State Audit
 
-状态：pending。
+状态：done。
 
 - 在本路线中固定 v2 数据模型目标与 legacy 边界，尤其确认 trigger / motion / duration / return / visual 的字段落点。
 - 核对当前 `PetPreferences`、`PetSuite`、`PetPortableSuite`、package manifest、action editor model 和 runtime projection 的字段事实。
@@ -204,7 +204,7 @@ runtime 不应直接读取 `appearanceRefs`、`appearanceSources`、`createdActi
 
 ### Wave 1: Canonical Projection Layer
 
-状态：pending。
+状态：done。
 
 - 新增 v2 action group projection helper，把 active suite 的旧字段、v1 素材池、动作设置、移除状态和默认 trigger / return 规则统一投影成 canonical action groups。
 - 为内置动作组、用户新增动作组、旧单图字段、旧 settings、removed ids、空素材池、禁用全部素材和缺失 asset ref 建立测试。
@@ -213,7 +213,7 @@ runtime 不应直接读取 `appearanceRefs`、`appearanceSources`、`createdActi
 
 ### Wave 2: Persistence And Editing Writes
 
-状态：pending。
+状态：done。
 
 - 在 `PetSuite` / `PetPreferences` 中新增 `actionGroupsV2` storage，包含显式 `version: 2`。
 - 动作编辑的素材池、恢复默认、启用 / 禁用、设置封面、时长、模板修改和删除 / 恢复动作组优先写入 v2 action groups。
@@ -222,7 +222,7 @@ runtime 不应直接读取 `appearanceRefs`、`appearanceSources`、`createdActi
 
 ### Wave 3: Runtime-Facing Projection Cleanup
 
-状态：pending。
+状态：done。
 
 - 让 runtime projection 只接收 canonical action group projection。
 - 把旧字段读取限制在 state / suite migration 或 compatibility helper 内。
@@ -232,7 +232,7 @@ runtime 不应直接读取 `appearanceRefs`、`appearanceSources`、`createdActi
 
 ### Wave 4: Package Import / Export Compatibility
 
-状态：pending。
+状态：done。
 
 - 导出时从 v2 canonical action groups 生成当前 v1 manifest 兼容字段。
 - 导入 v1 manifest 时，把 `appearanceRefs`、`createdActionGroups`、`actionEditorActionGroupSettings`、`removedActionEditorActionGroupIds` 和 `actionGroupMaterialPools` 合成为 v2 canonical suite data。
@@ -241,7 +241,7 @@ runtime 不应直接读取 `appearanceRefs`、`appearanceSources`、`createdActi
 
 ### Wave 5: Legacy Field De-emphasis
 
-状态：pending。
+状态：done。
 
 - 把旧单图字段从新写入主路径降级为 legacy fallback。
 - 清理 action editor model 中围绕 legacy single material 的命名，让兼容逻辑集中在少数 helper。
@@ -251,18 +251,18 @@ runtime 不应直接读取 `appearanceRefs`、`appearanceSources`、`createdActi
 
 ## Acceptance Criteria
 
-- [ ] 新的 active suite canonical projection 可以表达内置动作组、用户动作组、素材池和动作组级 behavior contract。
-- [ ] `actionGroupsV2` storage 带显式 `version: 2`，load / sanitize / migration 不靠字段猜测。
-- [ ] v2 action group 可以表达 identity、source、lifecycle、trigger、motion、duration、return target 和 visual material pool。
-- [ ] 素材池中的素材拥有稳定 material id，不再依赖数组 index 作为长期身份。
-- [ ] `PetVisualSlot` 不再作为动作组身份、settings 主键或 trigger binding 目标的 canonical key，只作为 visual slot ref / legacy compatibility key。
-- [ ] 旧 preferences 无需用户手动迁移即可投影为 v2 action groups。
-- [ ] 旧 `.zpet` v1 包可以导入，并完整恢复为 v2 canonical suite data。
-- [ ] 新保存路径以 v2 action group data 为主，旧字段只作为兼容层或导出兼容产物。
-- [ ] runtime projection 不直接组合旧单图字段，而是消费统一 action group projection。
-- [ ] 动作组选择和素材选择仍是两层：scheduler / trigger 选择动作组，runtime 进入动作组后选择素材。
-- [ ] `npm test` 和 `npm run build` 通过。
-- [ ] 长期文档已回填，development README 已更新，本文完成后移入 `done/`。
+- [x] 新的 active suite canonical projection 可以表达内置动作组、用户动作组、素材池和动作组级 behavior contract。
+- [x] `actionGroupsV2` storage 带显式 `version: 2`，load / sanitize / migration 不靠字段猜测。
+- [x] v2 action group 可以表达 identity、source、lifecycle、trigger、motion、duration、return target 和 visual material pool。
+- [x] 素材池中的素材拥有稳定 material id，不再依赖数组 index 作为长期身份。
+- [x] `PetVisualSlot` 不再作为动作组身份、settings 主键或 trigger binding 目标的 canonical key，只作为 visual slot ref / legacy compatibility key。
+- [x] 旧 preferences 无需用户手动迁移即可投影为 v2 action groups。
+- [x] 旧 `.zpet` v1 包可以导入，并完整恢复为 v2 canonical suite data。
+- [x] 新保存路径以 v2 action group data 为主，旧字段只作为兼容层或导出兼容产物。
+- [x] runtime projection 不直接组合旧单图字段，而是消费统一 action group projection。
+- [x] 动作组选择和素材选择仍是两层：scheduler / trigger 选择动作组，runtime 进入动作组后选择素材。
+- [x] `npm test` 和 `npm run build` 通过。
+- [x] 长期文档已回填，development README 已更新，本文完成后移入 `done/`。
 
 ## Non-Goals
 

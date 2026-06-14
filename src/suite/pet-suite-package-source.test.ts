@@ -84,6 +84,7 @@ describe('pet-suite-package-source', () => {
         suite: {
           ...createManifest().suite,
           actionGroups: [IDLE_ACTION_GROUP],
+          actionGroupMaterialPools: [],
           removedActionEditorActionGroupIds: [],
           triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
         },
