@@ -59,7 +59,7 @@ npm run build
 
 ## Wave 1：Action Editor 渲染与交互分片
 
-状态：进行中。
+状态：done。
 
 建议落点：
 
@@ -88,6 +88,8 @@ npx vitest run src/console/action-editor-panel.test.ts src/console/action-editor
 - 2026-06-14：已拆出 `src/console/action-editor-picker.ts`，承接 picker view model、图片项解析、picker markup 与 picker DOM interactions；`action-editor.ts` 继续 re-export 既有 picker helper，保持调用方兼容。
 - 2026-06-14：已拆出 `src/console/action-editor-material-pool.ts`，承接素材池 catalog、素材项渲染和素材池管理页 markup；`action-editor.ts` 继续 re-export `renderActionEditorMaterialPoolPage`。
 - 2026-06-14：已拆出 `src/console/action-editor-custom-group-form.ts`，承接新增动作组 draft 类型、图片选择子页、表单 markup 与 slot/template option helper；`action-editor.ts` 继续 re-export 既有新增动作组 helper。
+- 2026-06-14：已拆出 `src/console/action-editor-action-card-list.ts`，承接动作组列表筛选、分页、卡片 markup、状态标签与素材池摘要；`action-editor.ts` 继续 re-export 列表 public helper。
+- 2026-06-14：已拆出 `src/console/action-editor-trigger-field.ts`，承接 trigger token 分类、触发匹配与触发方式字段 markup；卡片列表仅组合触发 tag 与字段渲染。
 - 同步修复 / 回填 action editor 现有测试漂移：create-group 子页交互挂载不再依赖列表页入口按钮；无图库时新增动作组提交不会写入空 `imageSrc`；测试断言更新为当前 default suite bundled asset 投影事实。
 - 已验证：`npx vitest run src/console/action-editor-preview.test.ts src/console/action-editor-panel.test.ts src/console/action-editor-card.test.ts src/console/action-editor-create-group-panel.test.ts src/styles-action-editor.test.ts`、`npx tsc --noEmit`。
 
