@@ -1,0 +1,333 @@
+import {
+  createDesktopPetActionEditorModel,
+  type PetActionEditorActionGroup,
+  type PetActionEditorStateGroupId,
+  type PetActionGroupSetting,
+} from "../suite/pet-action-editor-model";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
+import {
+  type PetGalleryItem,
+  type PetPreferences,
+  type SuiteAssetRef,
+} from "../state/pet-preferences";
+import {
+  renderActionEditorActionGroupPreviewMedia,
+  type PetSystemGalleryItem,
+} from "./panels";
+import { escapeHtml, formatDuration } from "./rendering";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+import {
+  createActionEditorPickerItems,
+  renderActionEditorPickerItemsMarkup,
+  resolveActionEditorPickerAppliedItemIdBySrc,
+  resolveActionEditorPickerDefaultCurrentItemId,
+} from "./action-editor-picker";
+
+export interface CustomActionGroupDraft {
+  name: string;
+  stateGroupId: PetActionEditorStateGroupId;
+  visualSlot: PetVisualSlot;
+  imageItemId: string | null;
+  assetRef?: SuiteAssetRef;
+  imageSrc: string;
+  durationMs: number;
+  selectedAppliedActionId: string | null;
+}
+
+export function renderCustomActionGroupImagePickerPage({
+  draft,
+  systemItems,
+  galleryItems,
+  searchQuery,
+  currentItemId,
+  preferencesSnapshot,
+}: {
+  draft: CustomActionGroupDraft;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
+  searchQuery: string;
+  currentItemId: string | null;
+  preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+}): string {
+  const pickerItems = createActionEditorPickerItems({
+    systemItems,
+    galleryItems,
+    searchQuery,
+    preferencesSnapshot,
+  });
+  const appliedItemId = resolveActionEditorPickerAppliedItemIdBySrc({
+    imageSrc: draft.imageSrc,
+    systemItems,
+    galleryItems,
+  });
+  const activeCurrentItemId =
+    currentItemId ??
+    resolveActionEditorPickerDefaultCurrentItemId({
+      pickerItems,
+      galleryItems,
+      appliedItemId,
+    });
+
+  return `
+		<div class="pet-action-editor-picker-page" data-action-editor-create-group-picker-page="${draft.visualSlot}">
+			<div class="pet-action-editor-picker-page__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Add Action Group / Image</p>
+					<h2>选择动作组图片</h2>
+					<p class="pet-console-section__caption">点击图片素材即可选中并返回增加动作组表单；所选图片只保存到这个新动作组。</p>
+				</div>
+			</div>
+			<section class="pet-action-editor-picker" data-action-editor-picker data-action-editor-picker-applied-item="${escapeHtml(appliedItemId ?? "")}">
+				<div class="pet-action-editor-picker__header">
+					<div class="pet-console-section__heading">
+						<p class="pet-console-section__eyebrow">Picker / ${draft.visualSlot}</p>
+						<h3>轻量图片选择器</h3>
+						<p class="pet-console-section__caption">当前增加动作组：${escapeHtml(draft.name)}</p>
+					</div>
+					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回增加动作组</button>
+				</div>
+				<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-picker-search-${draft.visualSlot}">
+					<svg class="pet-action-editor-picker__search-icon" data-action-editor-picker-search-icon viewBox="0 0 18 18" fill="none" aria-hidden="true">
+						<circle cx="8" cy="8" r="4.75" stroke="currentColor" stroke-width="1.5" />
+						<path d="M11.5 11.5L14.25 14.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+					</svg>
+					<input id="action-editor-create-group-picker-search-${draft.visualSlot}" data-action-editor-picker-search type="search" placeholder="" aria-label="Search images" value="${escapeHtml(searchQuery)}" />
+				</label>
+				<div class="pet-action-editor-picker__grid">
+					${renderActionEditorPickerItemsMarkup({
+            pickerItems,
+            appliedItemId,
+            activeCurrentItemId,
+            preferencesSnapshot,
+          })}
+				</div>
+			</section>
+		</div>
+	`.trim();
+}
+
+export function createActionEditorCreatedActionGroupId(): string {
+  return `created-free-activity-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+}
+
+export function getCustomActionGroupSlotOptions(
+  _actionGroups: readonly PetActionEditorActionGroup[],
+  actionGroupSettings: Partial<
+    Record<PetVisualSlot, PetActionGroupSetting>
+  > = {},
+  stateGroupId?: PetActionEditorStateGroupId,
+): PetActionEditorActionGroup[] {
+  return createDesktopPetActionEditorModel({
+    appearanceSources: {},
+    actionGroupSettings,
+  }).actionGroups.filter(
+    (actionGroup) =>
+      actionGroup.definition.behaviorState !== "idle" &&
+      (!stateGroupId ||
+        actionGroup.definition.behaviorState === stateGroupId) &&
+      actionGroup.source !== "user",
+  );
+}
+
+function renderCustomActionGroupTemplateOptions(
+  selectedAppliedActionId: string | null,
+): string {
+  return getFreeActivityActionTemplateCatalog()
+    .map((action) => {
+      const selected = action.reviewActionId === selectedAppliedActionId;
+
+      return `
+				<option value="${escapeHtml(action.reviewActionId)}"${selected ? " selected" : ""}>${escapeHtml(action.label)}</option>
+			`.trim();
+    })
+    .join("");
+}
+
+export function renderCustomActionGroupForm({
+  actionGroups,
+  actionGroupSettings,
+  imageItems,
+  draft,
+}: {
+  actionGroups: readonly PetActionEditorActionGroup[];
+  actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  imageItems: readonly (PetGalleryItem | PetSystemGalleryItem)[];
+  draft: CustomActionGroupDraft | null;
+}): string {
+  const slotOptions = getCustomActionGroupSlotOptions(
+    actionGroups,
+    actionGroupSettings,
+  );
+  const stateGroupOptions =
+    createCustomActionGroupStateGroupOptions(slotOptions);
+  const initialStateGroupId =
+    draft?.stateGroupId ?? stateGroupOptions[0]?.value ?? "free-activity";
+  const visibleSlotOptions = getCustomActionGroupSlotOptions(
+    actionGroups,
+    actionGroupSettings,
+    initialStateGroupId,
+  );
+  const initialActionGroup = slotOptions[0];
+  const initialSlot =
+    draft?.visualSlot ??
+    visibleSlotOptions[0]?.slot ??
+    initialActionGroup?.slot ??
+    "rest-phone";
+  const initialSlotActionGroup =
+    visibleSlotOptions.find(
+      (actionGroup) => actionGroup.slot === initialSlot,
+    ) ??
+    visibleSlotOptions[0] ??
+    initialActionGroup;
+  const initialName =
+    draft?.name ??
+    (initialSlotActionGroup
+      ? `${initialSlotActionGroup.definition.name} 副本`
+      : "新增动作组");
+  const initialImageSrc =
+    draft?.imageSrc ??
+    imageItems[0]?.src ??
+    initialSlotActionGroup?.materialPool.coverMaterial?.src ??
+    "";
+  const selectedImageItem = imageItems.find(
+    (item) => item.src === initialImageSrc,
+  );
+  const selectedImageLabel = selectedImageItem
+    ? "name" in selectedImageItem
+      ? selectedImageItem.name
+      : selectedImageItem.title
+    : "默认图片";
+  const initialSelectedAppliedActionId =
+    draft?.selectedAppliedActionId ??
+    initialSlotActionGroup?.editable.selectedAppliedActionId ??
+    getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
+    null;
+  const initialPreviewAction =
+    initialSelectedAppliedActionId === null
+      ? null
+      : (getFreeActivityActionTemplateCatalog().find(
+          (action) => action.reviewActionId === initialSelectedAppliedActionId,
+        ) ?? null);
+  const initialDurationMs =
+    draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
+
+  return `
+		<form class="pet-action-editor-picker-page pet-action-editor-create-group-page" data-action-editor-create-group-form>
+			<div class="pet-action-editor-picker-page__header">
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-cancel>返回动作编辑</button>
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Add Action Group</p>
+					<h3>增加动作组</h3>
+					<p class="pet-console-section__caption">添加一个非静息动作组；素材、模板和时长会保存到这条用户动作组记录中。</p>
+				</div>
+			</div>
+			<div class="pet-action-editor-create-group-page__body" data-action-editor-create-group-layout>
+				<div class="pet-action-editor-create-group-page__preview-column" data-action-editor-create-group-preview-column>
+					<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-create-group-image-preview-trigger aria-label="选择新增动作组图片：${escapeHtml(selectedImageLabel)}">
+						<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
+							<span class="pet-console-asset-card__preview-label">Preview</span>
+							${renderActionEditorActionGroupPreviewMedia({
+                slot: initialSlot,
+                name: initialName,
+                previewSrc: initialImageSrc,
+                usesSystemDefault: false,
+                previewAppliedActionId:
+                  initialPreviewAction?.reviewActionId ?? null,
+                previewRuntimePlaybackType:
+                  initialPreviewAction?.playbackMode ?? null,
+                previewAppliedActionEffectPresets:
+                  initialPreviewAction?.effectPresets.join(" ") ?? "",
+                imageMarkerAttribute:
+                  "data-action-editor-create-group-image-preview",
+              })}
+						</span>
+					</button>
+					<p class="pet-action-editor-create-group-page__preview-note">点击左侧预览即可从当前套组图库更换图片；它不会覆盖同槽位的系统动作组。</p>
+				</div>
+				<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
+					<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作组名称</span>
+						</div>
+						<input id="action-editor-create-group-name" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">这个名称只属于新建的动作组。</span>
+					</label>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-state-group">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">归属状态组</span>
+						</div>
+						<select id="action-editor-create-group-state-group" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-create-group-state-group>
+							${stateGroupOptions
+                .map((option) =>
+                  `
+										<option value="${escapeHtml(option.value)}"${option.value === initialStateGroupId ? " selected" : ""}>${escapeHtml(option.label)}</option>
+									`.trim(),
+                )
+                .join("")}
+						</select>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">静息状态组作为系统兜底，不参与新增。</span>
+					</label>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-slot">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准动作槽位</span>
+						</div>
+						<select id="action-editor-create-group-slot" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-create-group-slot>
+							${visibleSlotOptions
+                .map((actionGroup) =>
+                  `
+										<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
+									`.trim(),
+                )
+                .join("")}
+						</select>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">新动作组会复用这个槽位的运行时语义，但拥有自己的图片、模板和时长。</span>
+					</label>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-template">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
+						</div>
+						<select id="action-editor-create-group-template" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-create-group-template>
+							${renderCustomActionGroupTemplateOptions(initialSelectedAppliedActionId)}
+						</select>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">可从所有运行时动作模板中选择，提交后会成为这组动作的默认模板。</span>
+					</label>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-duration">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作时长</span>
+							<output data-action-editor-create-group-duration-output>${formatDuration(initialDurationMs)}</output>
+						</div>
+						<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">沿用动作编辑卡片的时长范围。</span>
+					</label>
+				</div>
+			</div>
+			<div class="pet-console-toolbar">
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-cancel>取消</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-action-editor-create-group-submit>提交动作组</button>
+			</div>
+		</form>
+	`.trim();
+}
+
+function createCustomActionGroupStateGroupOptions(
+  slotOptions: readonly PetActionEditorActionGroup[],
+): Array<{ value: PetActionEditorStateGroupId; label: string }> {
+  const options: Array<{ value: PetActionEditorStateGroupId; label: string }> =
+    [];
+
+  for (const actionGroup of slotOptions) {
+    const value = actionGroup.definition.behaviorState;
+
+    if (options.some((option) => option.value === value)) {
+      continue;
+    }
+
+    options.push({
+      value,
+      label: actionGroup.definition.stateGroupTag,
+    });
+  }
+
+  return options;
+}

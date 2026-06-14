@@ -10,6 +10,7 @@ import {
 import {
   createStorageStub,
   createTestAppearance,
+  expectDefaultSuiteRestPhoneSource,
   getActionEditorActionCard,
   openActionEditorAssetsPanel,
   openRestPhoneActionEditorPicker,
@@ -77,9 +78,7 @@ describe("action-editor-panel", () => {
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
     expect(root.querySelector("[data-gallery-selection-slot]")).toBeNull();
     expect(root.querySelector("[data-gallery-apply]")).toBeNull();
-    expect(
-      loadPetPreferences(storage).appearanceSources["rest-phone"],
-    ).toBeUndefined();
+    expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
     expect(
       root.querySelector("[data-action-editor-state-group-entry]"),
     ).toBeNull();

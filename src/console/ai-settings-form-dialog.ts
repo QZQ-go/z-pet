@@ -1,0 +1,872 @@
+import { type AiConnectionDiagnostic, formatAiConnectionEndpointPath, redactAiConnectionBaseURL } from "../ai/ai-connection-diagnostic";
+import type { AiCredentialStore } from "../ai/ai-credential-store";
+import { formatSafeAiModelDiscoveryEndpointPath, type AiModelDiscoveryResult } from "../ai/ai-model-discovery";
+import { listAiProviders } from "../ai/ai-provider-registry";
+import { listAiServicePresets, type AiCredentialPolicy, type AiServicePresetDescriptor } from "../ai/ai-service-preset-catalog";
+import type { AiApiFormat } from "../ai/ai-model-routing";
+import type { AiConnectionModel, AiConnectionModelSource } from "../ai/ai-settings-store";
+import type { ConsoleAiSettingsFormDraft, ConsoleAiSettingsFormMode, ConsoleAiSettingsFormStage } from "./ai-settings-state";
+import {
+	formatAiApiFormatLabel,
+	formatAiBasicEmotionFeedbackCapability,
+	getAiApiFormatOptions,
+	getAiConnectionModelMetadata,
+	getAiServiceName,
+	getAiSettingsModelRoute,
+	getDefaultApiBaseURLForSettings,
+	getServicePresetForSettings,
+	shouldRenderApiAddressField,
+} from "./ai-settings-render-utils";
+import { renderAiDefaultModelSelector } from "./ai-settings-model-selector";
+import { escapeHtml } from "./rendering";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+
+function formatAiConnectionModelSource(source: AiConnectionModelSource): string {
+	if (source === "recommended") {
+		return "推荐";
+	}
+	if (source === "remote") {
+		return "远端";
+	}
+	if (source === "manual") {
+		return "手动";
+	}
+	return "旧配置";
+}
+
+function formatAiConnectionModelCapabilityTags(
+	model: AiConnectionModel | null,
+): string[] {
+	const tags = ["文本", "基础表情"];
+
+	if (model?.supportsVision === true) {
+		tags.push("视觉");
+	}
+
+	if (model?.contextWindowTokens) {
+		tags.push(`上下文 ${model.contextWindowTokens}`);
+	}
+
+	if (model?.maxOutputTokens) {
+		tags.push(`输出 ${model.maxOutputTokens}`);
+	}
+
+	return tags;
+}
+
+function renderAiConnectionModelBadges(
+	model: AiConnectionModel | null,
+): string {
+	const badges = [
+		model ? formatAiConnectionModelSource(model.source) : "旧配置",
+		...formatAiConnectionModelCapabilityTags(model),
+		...(model?.lastSeenAt ? [`发现 ${model.lastSeenAt}`] : []),
+	];
+
+	return `
+		<div class="pet-ai-config-model-badges" data-ai-model-metadata>
+			${badges.map((badge) => `<span class="${PET_CONSOLE_UI_CLASSES.tag}">${escapeHtml(badge)}</span>`).join("")}
+		</div>
+	`.trim();
+}
+
+function getAiModelHintCopy(
+	provider: ReturnType<typeof listAiProviders>[number] | undefined,
+	apiFormat: AiApiFormat,
+	servicePreset: AiServicePresetDescriptor | undefined,
+): string {
+	if (servicePreset) {
+		return `${servicePreset.displayName} 推荐模型：${servicePreset.recommendedModelIds.join(" / ")}`;
+	}
+
+	if (!provider) {
+		return "模型默认值跟随服务商模板。";
+	}
+
+	const recommendedModelIds: readonly string[] =
+		provider.recommendedModelIdsByApiFormat?.[apiFormat]
+		?? provider.recommendedModelIds
+		?? [];
+
+	if (provider.id === "openai-compatible" && apiFormat === "openai-chat-completions") {
+		return `当前服务常用模型：${recommendedModelIds.join(" / ")}`;
+	}
+
+	if (provider.id === "openai-compatible" && apiFormat === "openai-responses") {
+		return `当前服务推荐模型：${recommendedModelIds.join(" / ")}`;
+	}
+
+	if (recommendedModelIds.length > 0) {
+		return `推荐模型：${recommendedModelIds.join(" / ")}`;
+	}
+
+	return "模型默认值跟随服务商模板。";
+}
+
+function getAiServicePresetSummary(preset: AiServicePresetDescriptor): string {
+	if (preset.id === "openai") {
+		return "适合通用聊天、推理和桌宠日常对话。";
+	}
+	if (preset.id === "anthropic") {
+		return "适合长上下文对话和稳重的文字回应。";
+	}
+	if (preset.id === "gemini") {
+		return "适合 Google Gemini 模型和轻量多模态路线。";
+	}
+	if (preset.id === "openrouter") {
+		return "适合通过一个账号连接多个上游模型。";
+	}
+	if (preset.id === "deepseek") {
+		return "适合 DeepSeek 官方模型和高命中国内聊天路线。";
+	}
+	if (preset.id === "qwen-dashscope") {
+		return "适合阿里云百炼 DashScope 千问模型。";
+	}
+	if (preset.id === "moonshot-kimi") {
+		return "适合 Moonshot Kimi 模型和长上下文对话。";
+	}
+	if (preset.id === "siliconflow") {
+		return "适合通过 SiliconFlow 连接多种开源和商业模型。";
+	}
+	if (preset.id === "groq") {
+		return "适合 Groq 官方高速推理和 OpenAI 兼容聊天。";
+	}
+	if (preset.id === "mistral") {
+		return "适合 Mistral 官方模型和欧洲云服务路线。";
+	}
+	if (preset.id === "perplexity") {
+		return "适合 Perplexity Sonar 搜索增强聊天。";
+	}
+	if (preset.id === "minimax") {
+		return "适合 MiniMax 官方模型和兼容接口。";
+	}
+	if (preset.id === "xai") {
+		return "适合 xAI Grok 模型和 Responses 兼容接口。";
+	}
+	if (preset.id === "custom-openai-compatible") {
+		return "适合本机模型、私有网关或其他兼容 OpenAI 的服务。";
+	}
+	return "适合使用 OpenCode Go 订阅模型服务。";
+}
+
+function renderAiServicePresetChooser(): string {
+	const cards = listAiServicePresets()
+		.map((preset) => {
+			const recommendedModels = preset.recommendedModelIds.slice(0, 2);
+			const modelBadges = recommendedModels
+				.map((modelId) => `<span class="${PET_CONSOLE_UI_CLASSES.tag}">${escapeHtml(modelId)}</span>`)
+				.join("");
+			const summary = escapeHtml(getAiServicePresetSummary(preset));
+			const helpLink = preset.helpURL
+				? `<a href="${escapeHtml(preset.helpURL)}" target="_blank" rel="noreferrer">查看服务文档</a>`
+				: "";
+
+			return `
+				<div class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-ai-service-preset-card">
+					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(preset.displayName.slice(0, 1).toUpperCase())}</span>
+					<span class="pet-ai-service-preset-card__body">
+						<strong>${escapeHtml(preset.displayName)}</strong>
+						<small>${summary}${helpLink ? ` <span class="pet-ai-service-preset-card__link">· ${helpLink}</span>` : ""}</small>
+						<span class="pet-ai-service-preset-card__models">${modelBadges}</span>
+					</span>
+					<span class="pet-ai-service-preset-card__actions">
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-service-preset-choose="${escapeHtml(preset.id)}">选择</button>
+					</span>
+				</div>
+			`;
+		})
+		.join("");
+
+	return `
+		<section class="pet-ai-config-form-section" data-ai-service-preset-chooser>
+			<div class="pet-ai-service-preset-heading">
+				<h4>选择服务商</h4>
+				<p>先确定这条连接来自哪个 AI 服务，下一步只填写它真正需要的 Key、地址和默认模型。</p>
+			</div>
+			<div class="pet-ai-service-preset-grid">
+				${cards}
+			</div>
+		</section>
+	`.trim();
+}
+
+type AiConnectionFormFeedbackField = "credential" | "baseURL" | "modelId" | "advanced" | "summary";
+
+type AiConnectionFormFeedback = Partial<Record<AiConnectionFormFeedbackField, string>>;
+
+type AiTestSaveBlocker = {
+	field: "credential" | "baseURL" | "modelId";
+	message: string;
+} | null;
+
+function renderAiFieldFeedback(
+	field: AiConnectionFormFeedbackField,
+	message: string | undefined,
+): string {
+	return `<small class="pet-ai-config-field-feedback" data-ai-field-feedback="${field}" ${message ? "" : "hidden"}>${escapeHtml(message ?? "")}</small>`;
+}
+
+function getAiConnectionFormFeedback(
+	diagnostic: AiConnectionDiagnostic | null,
+	blocker: AiTestSaveBlocker,
+): AiConnectionFormFeedback {
+	if (!diagnostic) {
+		return blocker ? { [blocker.field]: blocker.message } : {};
+	}
+
+	if (diagnostic.ok) {
+		return {};
+	}
+
+	if (diagnostic.errorKind === "missing-credential") {
+		return { credential: "需要填写 API Key 后才能测试。" };
+	}
+
+	if (diagnostic.errorKind === "invalid-credential") {
+		return { credential: "Key 被服务商拒绝，请检查账号或重新生成后再试。" };
+	}
+
+	if (diagnostic.errorKind === "model-unavailable") {
+		return { modelId: "当前模型不可用，请切换推荐模型、刷新模型或手动输入可用模型。" };
+	}
+
+	if (diagnostic.errorKind === "provider-unavailable") {
+		return { baseURL: "服务暂不可用；自定义服务请检查 API 地址。" };
+	}
+
+	if (diagnostic.errorKind === "request-timeout") {
+		return { baseURL: "请求超时，请稍后重试或检查网络 / API 地址。" };
+	}
+
+	if (diagnostic.errorKind === "unsupported-capability") {
+		return { advanced: "当前兼容模式不支持这次连接测试，请检查高级兼容设置。" };
+	}
+
+	if (diagnostic.errorKind === "rate-limited") {
+		return { summary: "服务商正在限流，请稍后重试。" };
+	}
+
+	return { summary: "连接测试失败，请检查 Key、模型和 API 地址。" };
+}
+
+function getAiConnectionTestSaveBlocker({
+	aiSettings,
+	aiCredentialStore,
+	shouldShowApiAddressField,
+	defaultBaseURL,
+	hasDraftApiKey,
+	credentialPolicy,
+}: {
+	aiSettings: ConsoleAiSettingsFormDraft;
+	aiCredentialStore: AiCredentialStore;
+	shouldShowApiAddressField: boolean;
+	defaultBaseURL: string | undefined;
+	hasDraftApiKey: boolean;
+	credentialPolicy: AiCredentialPolicy;
+}): AiTestSaveBlocker {
+	const credentialRef = aiSettings.credentialRef ?? aiSettings.providerId;
+	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		credentialRef,
+		aiSettings.providerId,
+	).status;
+
+	if (credentialPolicy === "required" && credentialStatus !== "configured" && !hasDraftApiKey) {
+		return {
+			field: "credential",
+			message: "缺少 API Key，填写后才能测试连接。",
+		};
+	}
+
+	if (shouldShowApiAddressField && !aiSettings.baseURL?.trim() && !defaultBaseURL?.trim()) {
+		return {
+			field: "baseURL",
+			message: "缺少 API 地址，填写服务商 API 根地址后才能测试。",
+		};
+	}
+
+	if (!aiSettings.modelId.trim()) {
+		return {
+			field: "modelId",
+			message: "需要选择或输入默认模型后才能测试。",
+		};
+	}
+
+	return null;
+}
+
+function formatAiCredentialPolicyLabel(policy: AiCredentialPolicy): string {
+	if (policy === "none") {
+		return "无需 API 密钥";
+	}
+
+	if (policy === "optional") {
+		return "API 密钥可选";
+	}
+
+	return "API 密钥 *";
+}
+
+function formatAiCredentialPolicyHelp(
+	policy: AiCredentialPolicy,
+	envVarCopy: string,
+): string {
+	if (policy === "none") {
+		return "当前服务默认不需要 API Key；应用不会保存空 Key，也不会阻塞测试连接。";
+	}
+
+	if (policy === "optional") {
+		return `如果服务启动时配置了鉴权，请填写并保存 Key；否则可留空。环境变量：${envVarCopy}`;
+	}
+
+	return `只保存在本机凭据存储中。环境变量：${envVarCopy}`;
+}
+
+function renderAiSettingsModelEditor({
+	aiSettings,
+	modelDiscovery,
+	aiModelOptions,
+	aiModelDiscoveryResult,
+	isDiscoveringAiModels,
+	modelOptionsListId,
+	modelHintCopy,
+}: {
+	aiSettings: ConsoleAiSettingsFormDraft;
+	modelDiscovery: ConsoleAiSettingsFormDraft["modelDiscovery"];
+	aiModelOptions: readonly string[];
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	isDiscoveringAiModels: boolean;
+	modelOptionsListId: string;
+	modelHintCopy: string;
+}): string {
+	const modelIds = aiSettings.modelIds.length > 0
+		? aiSettings.modelIds
+		: [aiSettings.modelId];
+	const escapedCurrentModelId = escapeHtml(aiSettings.modelId);
+	const modelOptions = aiModelOptions
+		.map((modelId) => `<option value="${escapeHtml(modelId)}"></option>`)
+		.join("");
+	const modelRows = modelIds
+		.map((modelId) => {
+			const escapedModelId = escapeHtml(modelId);
+			const isDefault = modelId === aiSettings.modelId;
+			const model = getAiConnectionModelMetadata(aiSettings.models, modelId);
+			const modelApiFormat = model?.apiFormat ?? "";
+			const modelApiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, getServicePresetForSettings(aiSettings));
+			const formatSelectId = `console-ai-model-api-format-${escapedModelId}`;
+
+			return `
+				<li class="pet-ai-config-model-item" data-ai-model-list-item="${escapedModelId}">
+					<div class="pet-ai-config-model-item__main">
+						<strong>${escapeHtml(model?.displayName ?? modelId)}</strong>
+						<span>${escapedModelId}${isDefault ? " · 默认模型" : ""}</span>
+						${renderAiConnectionModelBadges(model)}
+						<details class="pet-ai-config-model-item__advanced">
+							<summary>高级模型设置</summary>
+							<label class="pet-ai-config-mini-field" for="${formatSelectId}">
+								<span>兼容模式</span>
+								<select id="${formatSelectId}" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-model-list-api-format="${escapedModelId}">
+									<option value="" ${modelApiFormat ? "" : "selected"}>跟随连接</option>
+									${modelApiFormatOptions.map((format) => `<option value="${escapeHtml(format)}" ${format === modelApiFormat ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel(format))}</option>`).join("")}
+									${
+										aiSettings.providerId === "openai-compatible"
+											? `<option value="anthropic-messages" ${modelApiFormat === "anthropic-messages" ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel("anthropic-messages"))}</option>`
+											: ""
+									}
+								</select>
+								<small>仅当该模型要求不同 API 兼容模式时修改。</small>
+							</label>
+						</details>
+					</div>
+					<div class="pet-ai-config-model-item__actions">
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-default="${escapedModelId}" ${isDefault ? "disabled" : ""}>设为默认</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-remove="${escapedModelId}" ${modelIds.length <= 1 ? "disabled" : ""}>移除</button>
+					</div>
+				</li>
+			`;
+		})
+		.join("");
+
+	return `
+		<div class="pet-ai-config-form-row pet-ai-config-form-row--models">
+			<span class="pet-ai-config-form-row__label">模型列表 *</span>
+			<div class="pet-ai-config-form-row__control">
+				<input id="console-ai-model" data-ai-setting="modelId" data-ai-credential-ref="${escapeHtml(aiSettings.credentialRef ?? "")}" type="hidden" value="${escapedCurrentModelId}" />
+				<div class="pet-ai-config-recommended-models" data-ai-recommended-models>
+					${renderAiRecommendedModelOptions({
+						aiModelOptions,
+						modelIds,
+						currentModelId: aiSettings.modelId,
+					})}
+				</div>
+				${renderAiDiscoveredModelOptions({
+					aiModelDiscoveryResult,
+					modelIds,
+					currentModelId: aiSettings.modelId,
+					isDiscoveringAiModels,
+					modelDiscovery,
+				})}
+				<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
+				<small>${escapeHtml(modelHintCopy)}</small>
+				<details class="pet-ai-config-manual-models" data-ai-manual-models>
+					<summary>手动添加模型 ID</summary>
+					<div class="pet-ai-config-model-entry">
+						<textarea id="console-ai-model-entry" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-add>添加</button>
+					</div>
+				</details>
+				<ul class="pet-ai-config-model-list" data-ai-model-list>
+					${modelRows}
+				</ul>
+			</div>
+		</div>
+	`.trim();
+}
+
+function renderAiDiscoveredModelOptions({
+	aiModelDiscoveryResult,
+	modelIds,
+	currentModelId,
+	isDiscoveringAiModels,
+	modelDiscovery,
+}: {
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	modelIds: readonly string[];
+	currentModelId: string;
+	isDiscoveringAiModels: boolean;
+	modelDiscovery: ConsoleAiSettingsFormDraft["modelDiscovery"];
+}): string {
+	const discoveredModels = aiModelDiscoveryResult?.ok
+		? aiModelDiscoveryResult.models
+		: [];
+	const discoveryUnsupported = modelDiscovery?.type === "none";
+	const discoveryEndpointPath = aiModelDiscoveryResult
+		? aiModelDiscoveryResult.endpointPath
+		: formatSafeAiModelDiscoveryEndpointPath(modelDiscovery);
+	const discoverySummary = aiModelDiscoveryResult
+		? aiModelDiscoveryResult.ok
+			? `上次刷新：${aiModelDiscoveryResult.lastSeenAt ?? "刚刚"}，发现 ${discoveredModels.length} 个模型。`
+			: "刷新失败，已有模型和手动模型会保留。"
+		: discoveryUnsupported
+			? (modelDiscovery.reason ?? "当前服务暂不支持自动刷新模型，请手动管理模型 ID。")
+			: "从当前连接拉取远端模型列表，已有模型和手动模型会保留。";
+	const modelOptions = discoveredModels
+		.map((model) => {
+			const escapedModelId = escapeHtml(model.id);
+			const checked = modelIds.includes(model.id) ? "checked" : "";
+			const isDefault = model.id === currentModelId;
+
+			return `
+				<label class="pet-ai-config-discovered-model">
+					<input type="checkbox" data-ai-discovered-model="${escapedModelId}" value="${escapedModelId}" ${checked} />
+					<span>${escapeHtml(model.displayName ?? model.id)}${isDefault ? " · 默认" : ""}</span>
+				</label>
+			`;
+		})
+		.join("");
+
+	return `
+		<div class="pet-ai-config-discovery" data-ai-model-discovery>
+			<div class="pet-ai-config-discovery__header">
+				<div>
+					<strong>远端模型</strong>
+					<small>${escapeHtml(discoverySummary)}</small>
+					${
+						discoveryEndpointPath || aiModelDiscoveryResult?.errorKind
+							? `
+					<details class="pet-ai-config-discovery__diagnostic">
+						<summary>刷新诊断</summary>
+						${
+							discoveryEndpointPath
+								? `<small>Endpoint：${escapeHtml(discoveryEndpointPath)}</small>`
+								: ""
+						}
+						${
+							aiModelDiscoveryResult?.errorKind
+								? `<small>Error kind：${escapeHtml(aiModelDiscoveryResult.errorKind)}</small>`
+								: ""
+						}
+					</details>
+					`
+							: ""
+					}
+				</div>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels || discoveryUnsupported ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : discoveryUnsupported ? "手动管理" : "刷新模型"}</button>
+			</div>
+			${
+				modelOptions
+					? `<div class="pet-ai-config-discovered-models">${modelOptions}</div>`
+					: ""
+			}
+		</div>
+	`.trim();
+}
+
+function renderAiRecommendedModelOptions({
+	aiModelOptions,
+	modelIds,
+	currentModelId,
+}: {
+	aiModelOptions: readonly string[];
+	modelIds: readonly string[];
+	currentModelId: string;
+}): string {
+	if (!aiModelOptions.length) {
+		return '<p class="pet-ai-config-recommended-models__empty">暂无内置推荐模型，可手动添加。</p>';
+	}
+
+	return aiModelOptions
+		.map((modelId) => {
+			const escapedModelId = escapeHtml(modelId);
+			const checked = modelIds.includes(modelId) ? "checked" : "";
+			const isDefault = modelId === currentModelId;
+
+			return `
+				<label class="pet-ai-config-recommended-model">
+					<input type="checkbox" data-ai-recommended-model="${escapedModelId}" value="${escapedModelId}" ${checked} />
+					<span>${escapedModelId}${isDefault ? " · 默认" : ""}</span>
+				</label>
+			`;
+		})
+		.join("");
+}
+
+export function renderAiSettingsFormDialog({
+	aiSettings,
+	aiModelOptions,
+	aiModelDiscoveryResult,
+	isDiscoveringAiModels,
+	aiSettingsFormMode,
+	aiSettingsFormStage,
+	aiSettingsEditingConfigurationId,
+	aiCredentialStore,
+	aiConnectionDiagnostic,
+	hasDraftApiKey = false,
+}: {
+	aiSettings: ConsoleAiSettingsFormDraft;
+	aiModelOptions: readonly string[];
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	isDiscoveringAiModels: boolean;
+	aiSettingsFormMode: ConsoleAiSettingsFormMode;
+	aiSettingsFormStage: ConsoleAiSettingsFormStage;
+	aiSettingsEditingConfigurationId: string | null;
+	aiCredentialStore: AiCredentialStore;
+	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	hasDraftApiKey?: boolean;
+}): string {
+	if (aiSettingsFormMode === "closed") {
+		return "";
+	}
+
+	const provider = listAiProviders().find(
+		(candidate) => candidate.id === aiSettings.providerId,
+	);
+	const servicePreset = getServicePresetForSettings(aiSettings);
+	const modelDiscovery = aiSettings.modelDiscovery ?? servicePreset.modelDiscovery;
+	const escapedServiceName = escapeHtml(
+		getAiServiceName(aiSettings.providerId, aiSettings.servicePresetId, aiSettings.serviceName),
+	);
+	const escapedBaseURL = escapeHtml(aiSettings.baseURL ?? "");
+	const modelOptionsListId = `console-ai-model-options-${servicePreset.id}`;
+	const servicePresetOptions = listAiServicePresets()
+		.map(
+			(candidate) => `
+			<option value="${candidate.id}" ${candidate.id === servicePreset.id ? "selected" : ""}>${escapeHtml(candidate.displayName)}</option>
+		`,
+		)
+		.join("");
+	const defaultApiBaseURL = getDefaultApiBaseURLForSettings(provider, servicePreset);
+	const shouldShowApiAddressField = shouldRenderApiAddressField({
+		aiSettings,
+		servicePreset,
+		defaultBaseURL: defaultApiBaseURL,
+	});
+	const credentialPolicy = servicePreset.credentialPolicy;
+	const testSaveBlocker = aiSettingsFormMode === "add-model"
+		? null
+		: getAiConnectionTestSaveBlocker({
+				aiSettings,
+				aiCredentialStore,
+				shouldShowApiAddressField,
+				defaultBaseURL: defaultApiBaseURL,
+				hasDraftApiKey,
+				credentialPolicy,
+			});
+	const fieldFeedback = getAiConnectionFormFeedback(
+		aiSettingsFormMode === "add-model" ? null : aiConnectionDiagnostic,
+		testSaveBlocker,
+	);
+	const baseUrlPlaceholder = shouldShowApiAddressField
+		? (servicePreset.baseURLPlaceholder ?? defaultApiBaseURL ?? "https://api.example.com/v1")
+		: "";
+	const envVarCopy = provider?.credentialEnvVars.length
+		? provider.credentialEnvVars.join(" / ")
+		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
+	const shouldRenderCredentialInput = credentialPolicy !== "none";
+	const credentialPolicyHelp = formatAiCredentialPolicyHelp(credentialPolicy, envVarCopy);
+	const route = getAiSettingsModelRoute(aiSettings);
+	const modelHintCopy = getAiModelHintCopy(provider, route.apiFormat, servicePreset);
+	const endpointKind = route.endpointKind;
+	const endpointPath = formatAiConnectionEndpointPath(endpointKind);
+	const servicePresetHelpLink = servicePreset.helpURL
+		? `<a href="${escapeHtml(servicePreset.helpURL)}" target="_blank" rel="noreferrer">查看服务文档</a>`
+		: "";
+	const servicePresetNote = [escapeHtml("选择要连接的 AI 服务商。"), servicePresetHelpLink]
+		.filter(Boolean)
+		.join(" ");
+	const advancedServicePresetNote = servicePreset.note
+		? `
+			<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
+				<span class="pet-ai-config-form-row__label">服务兼容说明</span>
+				<span class="pet-ai-config-form-row__control">
+					<small>${escapeHtml(servicePreset.note)}</small>
+				</span>
+			</div>
+		`
+		: "";
+	const redactedDefaultApiBaseURL = redactAiConnectionBaseURL(defaultApiBaseURL);
+	const defaultApiAddressCopy = redactedDefaultApiBaseURL
+		? `使用 ${provider?.displayName ?? aiSettings.providerId} 默认 API 地址：${redactedDefaultApiBaseURL}`
+		: `使用 ${provider?.displayName ?? aiSettings.providerId} 内建默认 API 地址。`;
+	const defaultApiAddressSummary = !shouldShowApiAddressField
+		? `
+			<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
+				<span class="pet-ai-config-form-row__label">API 地址</span>
+				<span class="pet-ai-config-form-row__control">
+					<small>${escapeHtml(defaultApiAddressCopy)}</small>
+					${renderAiFieldFeedback("baseURL", fieldFeedback.baseURL)}
+				</span>
+			</div>
+		`
+		: redactedDefaultApiBaseURL
+			? `
+				<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
+					<span class="pet-ai-config-form-row__label">默认 API 地址</span>
+					<span class="pet-ai-config-form-row__control">
+						<small>${escapeHtml(redactedDefaultApiBaseURL)}</small>
+						${renderAiFieldFeedback("baseURL", fieldFeedback.baseURL)}
+					</span>
+				</div>
+			`
+			: "";
+	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, servicePreset);
+	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
+	const apiFormatOptionsMarkup = apiFormatOptions
+		.map(
+			(apiFormat) => `
+			<option value="${escapeHtml(apiFormat)}" ${apiFormat === route.apiFormat ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel(apiFormat))}</option>
+		`,
+		)
+		.join("");
+	const dialogTitle =
+		aiSettingsFormMode === "edit"
+			? "编辑 AI 连接"
+			: aiSettingsFormMode === "add-model"
+				? "管理模型"
+				: "新建 AI 连接";
+	const editingAttribute = aiSettingsEditingConfigurationId
+		? ` data-ai-editing-configuration="${escapeHtml(aiSettingsEditingConfigurationId)}"`
+		: "";
+	const modelEditor = renderAiSettingsModelEditor({
+		aiSettings,
+		modelDiscovery,
+		aiModelOptions,
+		aiModelDiscoveryResult,
+		isDiscoveringAiModels,
+		modelOptionsListId,
+		modelHintCopy,
+	});
+	const defaultModelSelector = renderAiDefaultModelSelector({
+		aiSettings,
+		modelDiscovery,
+		aiModelOptions,
+		aiModelDiscoveryResult,
+		isDiscoveringAiModels,
+		modelHintCopy,
+		fieldFeedback: fieldFeedback.modelId,
+	});
+
+	if (aiSettingsFormMode === "add-model") {
+		return `
+			<div class="pet-ui-modal pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
+				<button class="pet-ui-modal__scrim pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 模型管理" data-ai-settings-form-cancel></button>
+				<form class="pet-ui-dialog pet-ai-config-dialog" data-ai-settings-form>
+					<div class="pet-ai-config-dialog__topbar">
+						<div>
+							<p class="pet-console-section__eyebrow">AI 模型</p>
+							<h3>${dialogTitle}</h3>
+						</div>
+						<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
+					</div>
+					<div class="pet-ai-config-dialog__body">
+						<section class="pet-ai-config-form-section" data-ai-model-management-section>
+							<h4>${escapedServiceName}</h4>
+							<div class="pet-ai-config-model-management-summary">
+								<span>${escapeHtml(provider?.displayName ?? aiSettings.providerId)}</span>
+								<span>${escapeHtml(`${aiSettings.modelIds.length || 1} 个模型`)}</span>
+								<span>${escapeHtml(formatAiBasicEmotionFeedbackCapability())}</span>
+							</div>
+							<details class="pet-ai-diagnostic-details">
+								<summary>诊断详情</summary>
+								<div class="pet-console-summary-grid">
+									<div class="pet-console-summary-row" data-console-summary-row>
+										<span>兼容模式</span>
+										<strong>${escapeHtml(formatAiApiFormatLabel(route.apiFormat))}</strong>
+									</div>
+									<div class="pet-console-summary-row" data-console-summary-row>
+										<span>Endpoint</span>
+										<strong>${escapeHtml(formatAiConnectionEndpointPath(endpointKind))}</strong>
+									</div>
+								</div>
+							</details>
+							<div class="pet-ai-config-form-table">
+								<input data-ai-setting="serviceName" type="hidden" value="${escapedServiceName}" />
+								<input data-ai-setting="servicePresetId" type="hidden" value="${escapeHtml(aiSettings.servicePresetId ?? "")}" />
+								<input data-ai-model-provider-id type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
+								${aiSettings.baseURL ? `<input data-ai-model-base-url type="hidden" value="${escapedBaseURL}" />` : ""}
+								<input data-ai-model-api-format type="hidden" value="${escapeHtml(route.apiFormat)}" />
+								${modelEditor}
+							</div>
+						</section>
+					</div>
+					<div class="pet-ai-config-dialog__footer">
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-cancel>取消</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-ai-configuration-save>保存模型</button>
+					</div>
+				</form>
+			</div>
+		`.trim();
+	}
+
+	if (aiSettingsFormMode === "create" && aiSettingsFormStage === "provider-selection") {
+		return `
+			<div class="pet-ui-modal pet-ai-config-modal" data-ai-settings-dialog>
+				<button class="pet-ui-modal__scrim pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 服务商选择" data-ai-settings-form-cancel></button>
+				<div class="pet-ui-dialog pet-ai-config-dialog" role="dialog" aria-modal="true" aria-labelledby="console-ai-service-preset-title">
+					<div class="pet-ai-config-dialog__topbar">
+						<div>
+							<p class="pet-console-section__eyebrow">AI 服务</p>
+							<h3 id="console-ai-service-preset-title">新建 AI 连接</h3>
+						</div>
+						<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
+					</div>
+					<div class="pet-ai-config-dialog__body">
+						${renderAiServicePresetChooser()}
+					</div>
+					<div class="pet-ai-config-dialog__footer">
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-cancel>取消</button>
+					</div>
+				</div>
+			</div>
+		`.trim();
+	}
+
+	return `
+		<div class="pet-ui-modal pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
+			<button class="pet-ui-modal__scrim pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 配置表单" data-ai-settings-form-cancel></button>
+			<form class="pet-ui-dialog pet-ai-config-dialog" data-ai-settings-form>
+				<div class="pet-ai-config-dialog__topbar">
+					<div>
+						<p class="pet-console-section__eyebrow">AI 服务</p>
+						<h3>${dialogTitle}</h3>
+					</div>
+					<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
+				</div>
+				<div class="pet-ai-config-dialog__body">
+					<section class="pet-ai-config-form-section" data-ai-settings-basic-section>
+						<h4>连接</h4>
+						<div class="pet-ai-config-form-table">
+							<label class="pet-ai-config-form-row" for="console-ai-service-name">
+								<span class="pet-ai-config-form-row__label">连接名称 *</span>
+								<span class="pet-ai-config-form-row__control">
+									<input id="console-ai-service-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-setting="serviceName" type="text" value="${escapedServiceName}" placeholder="例如：工作用 OpenAI" />
+									<small>用于在本机区分这条连接。</small>
+								</span>
+							</label>
+							<label class="pet-ai-config-form-row" for="console-ai-service-preset">
+								<span class="pet-ai-config-form-row__label">服务商 *</span>
+								<span class="pet-ai-config-form-row__control">
+									<select id="console-ai-service-preset" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-setting="servicePresetId">
+										${servicePresetOptions}
+									</select>
+									<small>${servicePresetNote}</small>
+									<input data-ai-setting="providerId" type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
+								</span>
+							</label>
+							${
+								shouldRenderCredentialInput
+									? `
+										<label class="pet-ai-config-form-row" for="console-ai-api-key">
+											<span class="pet-ai-config-form-row__label">${escapeHtml(formatAiCredentialPolicyLabel(credentialPolicy))}</span>
+											<span class="pet-ai-config-form-row__control">
+												<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="输入您的 API Key" />
+												<small>${escapeHtml(credentialPolicyHelp)}</small>
+												${renderAiFieldFeedback("credential", fieldFeedback.credential)}
+											</span>
+										</label>
+									`
+									: `
+										<div class="pet-ai-config-form-row">
+											<span class="pet-ai-config-form-row__label">${escapeHtml(formatAiCredentialPolicyLabel(credentialPolicy))}</span>
+											<span class="pet-ai-config-form-row__control">
+												<small>${escapeHtml(credentialPolicyHelp)}</small>
+												${renderAiFieldFeedback("credential", fieldFeedback.credential)}
+											</span>
+										</div>
+									`
+							}
+							${
+								shouldShowApiAddressField
+									? `
+										<div class="pet-ai-config-form-row" data-ai-api-address-row>
+											<span class="pet-ai-config-form-row__label">API 地址</span>
+											<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
+												<input id="console-ai-base-url" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="${escapeHtml(baseUrlPlaceholder)}" />
+												<small>可粘贴服务商给出的 API 地址，保存时会自动规整为根地址；留空会恢复默认地址。</small>
+												${renderAiFieldFeedback("baseURL", fieldFeedback.baseURL)}
+											</span>
+										</div>
+									`
+									: ""
+							}
+							${defaultModelSelector}
+						</div>
+					</section>
+					<details class="pet-ai-config-form-section pet-ai-config-form-section--advanced" data-ai-settings-advanced-section>
+						<summary>高级兼容设置</summary>
+						<p>通常不需要修改。仅当自定义服务要求特定 API 兼容模式或排查连接问题时使用。</p>
+						<label class="pet-ai-config-form-row pet-ai-config-form-row--advanced" for="console-ai-request-format">
+							<span class="pet-ai-config-form-row__label">兼容模式</span>
+							<span class="pet-ai-config-form-row__control">
+								<select id="console-ai-request-format" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-setting="apiFormat" ${apiFormatSelectDisabled ? "disabled" : ""}>
+									${apiFormatOptionsMarkup}
+								</select>
+								<small>${escapeHtml(apiFormatSelectDisabled ? "此服务商只有一个可用兼容模式。" : "切换后会按该兼容模式更新模型推荐和连接诊断。")}</small>
+								${renderAiFieldFeedback("advanced", fieldFeedback.advanced)}
+							</span>
+						</label>
+						<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
+							<span class="pet-ai-config-form-row__label">实际请求路径</span>
+							<span class="pet-ai-config-form-row__control">
+								<small>${escapeHtml(endpointPath)}</small>
+							</span>
+						</div>
+						${defaultApiAddressSummary}
+						${advancedServicePresetNote}
+					</details>
+				</div>
+				<div class="pet-ai-config-dialog__footer">
+					${fieldFeedback.summary ? `<p class="pet-ai-config-dialog__footer-note">${escapeHtml(fieldFeedback.summary)}</p>` : ""}
+					${
+						aiSettingsFormMode === "create"
+							? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-service-preset-back>返回选择服务商</button>`
+							: ""
+					}
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-cancel>取消</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-save>仅保存</button>
+					<span class="pet-ai-config-test-save-status" data-ai-test-save-disabled-reason ${testSaveBlocker ? "" : "hidden"}>${escapeHtml(testSaveBlocker?.message ?? "")}</span>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-ai-configuration-test-save ${testSaveBlocker ? "disabled" : ""}>测试并保存</button>
+				</div>
+			</form>
+		</div>
+	`.trim();
+}

@@ -34,7 +34,7 @@
 
 ## Wave 0：控制台 CSS Surface 分片
 
-状态：进行中。
+状态：done。
 
 目标：
 
@@ -52,9 +52,14 @@ npx vitest run src/styles.test.ts src/styles-console.test.ts
 npm run build
 ```
 
+阶段记录：
+
+- 2026-06-14：已在当前代码中完成 CSS surface 分片，`console.css` 收窄为控制台 shell / navigation / 通用 panel / section / summary / slider grid；AI settings、divider、traits、suite 与 responsive 覆盖已进入对应 `console-*.css` 分片。
+- 已验证：`npx vitest run src/styles.test.ts src/styles-console.test.ts`。
+
 ## Wave 1：Action Editor 渲染与交互分片
 
-状态：planned。
+状态：done。
 
 建议落点：
 
@@ -77,9 +82,20 @@ npm run build
 npx vitest run src/console/action-editor-panel.test.ts src/console/action-editor-card.test.ts src/console/action-editor-create-group-panel.test.ts src/styles-action-editor.test.ts
 ```
 
+阶段记录：
+
+- 2026-06-14：已拆出 `src/console/action-editor-preview-lifecycle.ts`，`action-editor.ts` 继续 re-export `createActionEditorOncePreviewLifecycleController` 与 `ActionEditorOncePreviewLifecycleController`，调用方无需一次性改导入路径。
+- 2026-06-14：已拆出 `src/console/action-editor-picker.ts`，承接 picker view model、图片项解析、picker markup 与 picker DOM interactions；`action-editor.ts` 继续 re-export 既有 picker helper，保持调用方兼容。
+- 2026-06-14：已拆出 `src/console/action-editor-material-pool.ts`，承接素材池 catalog、素材项渲染和素材池管理页 markup；`action-editor.ts` 继续 re-export `renderActionEditorMaterialPoolPage`。
+- 2026-06-14：已拆出 `src/console/action-editor-custom-group-form.ts`，承接新增动作组 draft 类型、图片选择子页、表单 markup 与 slot/template option helper；`action-editor.ts` 继续 re-export 既有新增动作组 helper。
+- 2026-06-14：已拆出 `src/console/action-editor-action-card-list.ts`，承接动作组列表筛选、分页、卡片 markup、状态标签与素材池摘要；`action-editor.ts` 继续 re-export 列表 public helper。
+- 2026-06-14：已拆出 `src/console/action-editor-trigger-field.ts`，承接 trigger token 分类、触发匹配与触发方式字段 markup；卡片列表仅组合触发 tag 与字段渲染。
+- 同步修复 / 回填 action editor 现有测试漂移：create-group 子页交互挂载不再依赖列表页入口按钮；无图库时新增动作组提交不会写入空 `imageSrc`；测试断言更新为当前 default suite bundled asset 投影事实。
+- 已验证：`npx vitest run src/console/action-editor-preview.test.ts src/console/action-editor-panel.test.ts src/console/action-editor-card.test.ts src/console/action-editor-create-group-panel.test.ts src/styles-action-editor.test.ts`、`npx tsc --noEmit`。
+
 ## Wave 2：AI Settings Markup 分片
 
-状态：planned。
+状态：done。
 
 建议落点：
 
@@ -101,9 +117,16 @@ npx vitest run src/console/action-editor-panel.test.ts src/console/action-editor
 npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.test.ts src/styles-console.test.ts
 ```
 
+阶段记录：
+
+- 2026-06-14：已拆出 `src/console/ai-settings-diagnostics.ts` 与 `src/console/ai-settings-render-utils.ts`；连接诊断、聊天动作诊断、最近聊天失败诊断、已保存连接诊断，以及跨 AI 设置渲染共享的服务名 / model route / API format / credential surface helper 已离开 `ai-settings.ts`，`ai-settings.ts` 继续 re-export 既有 diagnostics public helper。
+- 2026-06-14：已拆出 `src/console/ai-settings-model-selector.ts` 与 `src/console/ai-settings-configuration-card.ts`；默认模型 selector / select menu、远端模型刷新提示、配置卡片分组与卡片 markup 已离开 `ai-settings.ts`。
+- 2026-06-14：已拆出 `src/console/ai-settings-form-dialog.ts`；服务商选择、连接表单、模型管理 dialog、测试保存 blocker、表单反馈和模型管理页 markup 已离开 `ai-settings.ts`，`renderAiSettingsPanel` 仅保留页面组合入口。
+- 已验证：`npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.test.ts src/styles-console.test.ts`、`npx tsc --noEmit`。
+
 ## Wave 3：AI Settings Interaction 分片
 
-状态：planned。
+状态：done。
 
 建议落点：
 
@@ -123,6 +146,13 @@ npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.te
 ```bash
 npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts
 ```
+
+阶段记录：
+
+- 2026-06-14：已拆出 `src/console/ai-settings-form-draft.ts`，承接表单 draft 读取、API format guard、模型列表解析、配置读取、配置快照转换、配置 draft 创建、credential policy 与 model discovery 解析 helper；`mountAiSettingsPanelInteractions` 继续作为唯一 public interactions 入口。
+- 2026-06-14：已拆出 `src/console/ai-settings-select-menu-interactions.ts`，承接默认模型与配置卡片自定义 select menu 的打开、关闭、键盘与选项同步逻辑。
+- 2026-06-14：已拆出 `src/console/ai-settings-connection-test-actions.ts` 与 `src/console/ai-settings-model-manager-interactions.ts`，承接连接测试 snapshot / 失败诊断构造，以及模型元数据、默认模型、推荐/远端/手动模型选择和单模型 API format override helper；`ai-settings-panel.ts` 保留事件编排与 store 状态同步入口。
+- 已验证：`npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts`、`npx tsc --noEmit`。
 
 ## 完成条件
 

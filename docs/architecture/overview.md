@@ -164,11 +164,11 @@
 - `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
 - `src/console/app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责跨面板状态串联、偏好设置订阅与控制台各 panel helper 的组合
 - `src/lab/app.ts`：Hatch / 桌宠实验室 authoring workspace 的冻结实现；当前不再由控制台产品导航挂载，独立 `view=lab` 仅保留为开发 fallback / 历史验证入口
-- `src/console/action-editor.ts`：控制台动作编辑面板 helper，承接动作组列表卡片、图片 picker、创建动作组表单 HTML、picker / 列表子树交互、once preview 生命周期和局部 view model / panel state 推导
+- `src/console/action-editor.ts`：控制台动作编辑面板 helper 聚合入口，保留 picker page 与 panel state 推导，并通过共置模块 re-export once preview lifecycle、图片 picker、素材池、创建动作组表单、动作组卡片列表和 trigger field helper
 - `src/console/action-editor-panel.ts`：控制台动作编辑面板交互 helper，承接 assets 页状态机、动作组卡片设置保存和图库 catalog 适配
 - `src/console/action-editor-create-group-panel.ts`：控制台动作编辑创建动作组支线交互 helper，承接创建动作组入口、表单、create-group picker、提交与偏好写回
-- `src/console/ai-settings.ts`：控制台 AI 设置面板 HTML helper，负责 provider / 模型 / 本机凭据状态 / 连接诊断的界面投影
-- `src/console/ai-settings-panel.ts`：控制台 AI 设置面板交互 helper，承接 provider / 模型草稿、配置保存 / 激活 / 删除、连接测试与本机 key 写入入口
+- `src/console/ai-settings.ts`：控制台 AI 设置面板 HTML 聚合入口，保留 `renderAiSettingsPanel` 页面组合，并通过共置模块承接 diagnostics、配置卡片、模型 selector、连接表单 dialog 与渲染共享 helper
+- `src/console/ai-settings-panel.ts`：控制台 AI 设置面板交互装配入口，承接 DOM 事件编排、配置保存 / 激活 / 删除、连接测试与本机 key 写入 glue code；form draft、模型管理、select menu 与连接测试 helper 已下沉到 `src/console/ai-settings-*.ts`
 - `src/console/divider-panel.ts`：控制台高级分割线面板交互 helper，承接预览拖拽、键盘调整、ARIA 标签同步与拖拽清理
 - `src/console/gallery-panel.ts`：控制台图库面板交互 helper，承接图库详情预览、上传、删除与菜单收合
 - `src/console/panels.ts`：控制台套组、图库、导航与动作预览等面板级 HTML / view model helper
@@ -216,10 +216,10 @@
 - `src/playground/pet-playground-app.ts`：浏览器 playground 入口；不由 Tauri window helper 打开，也不属于控制面默认导航目标
 - `src/pet-app.ts`：把主窗口控制入口接到运行时与共享配置
 - `src/console/app.ts`：独立控制台窗口的长期 authoring 交互装配
-- `src/console/action-editor.ts`：控制台动作编辑面板的卡片、picker、创建动作组 HTML、列表子树交互与 preview 生命周期 helper
+- `src/console/action-editor.ts`：控制台动作编辑面板聚合入口，具体卡片、picker、创建动作组、素材池、trigger field 与 preview 生命周期 helper 已拆入 `src/console/action-editor-*.ts`
 - `src/console/action-editor-panel.ts`：控制台动作编辑面板的 assets 页状态机、卡片设置保存与图库 catalog 适配 helper
 - `src/console/action-editor-create-group-panel.ts`：控制台动作编辑创建动作组支线的入口、表单、picker 与提交 helper
-- `src/console/ai-settings-panel.ts`：控制台 AI 设置面板保存、切换、删除与连接测试交互 helper
+- `src/console/ai-settings.ts`、`src/console/ai-settings-panel.ts`：控制台 AI 设置渲染与交互聚合入口，复杂 render / draft / model manager / connection test helper 已拆入 `src/console/ai-settings-*.ts`
 - `src/console/gallery-panel.ts`：控制台图库面板预览、上传、删除与菜单交互 helper
 - `src/console/panels.ts`：控制台 suite / gallery / nav 等已下沉的面板渲染 helper
 - `src/console/suite-panel.ts`：控制台套组面板导入 / 导出 / 切换 / 删除交互 helper

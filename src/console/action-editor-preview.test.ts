@@ -151,7 +151,9 @@ describe("action-editor-preview", () => {
 			playbackMode: "loop",
 			effectPresets: "micro-tilt scale-pulse",
 		});
-		expect(previewImage?.getAttribute("src")).toBe("/feedback-shy.webp");
+		expect(previewImage?.getAttribute("src")).toContain(
+			"pet-xiaoz-feedback-shy.webp",
+		);
 		expect(previewImage?.getAttribute("alt")).toBe("害羞反馈组");
 	});
 
