@@ -25,7 +25,6 @@
 ## Active
 
 - [Diagnostics SQLite Roadmap](./2026-06-13-diagnostics-sqlite-roadmap.md)
-- [Action Group Material Pool Roadmap](./2026-06-13-action-group-material-pool-roadmap.md)
 - [Action Editor Basic / Advanced Split Roadmap](./2026-06-13-action-editor-basic-advanced-split-roadmap.md)
 - [Suite Library Asset Card Roadmap](./2026-06-12-suite-library-asset-card-roadmap.md)
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
@@ -46,6 +45,7 @@
 
 ## Done
 
+- [Action Group Material Pool Roadmap](./done/2026-06-13-action-group-material-pool-roadmap.md)（Wave 0-5 与 import / review polish 已完成；动作编辑已支持动作组素材池 read model、管理 UI、持久化、`.zpet` 导入导出、运行时随机素材选择、默认恢复和高级参数折叠；AI 生成结果批量 intake 按产品决策暂缓到 post-MVP，当前 MVP 以图库素材加入素材池为收口边界）
 - [Chat Window Resize and Stage Fit Roadmap](./done/2026-06-12-chat-window-resize-stage-fit-roadmap.md)（Wave 0-6 已完成；聊天窗口最小高度提升到 `760 x 560` 合同，rail-stage 接入 contain-first `PetStageViewport` policy、full / compact / hidden stage mode、reserved inset floor safety、最终裁切 diagnostics、浏览器矮宽 QA 与长期聊天设计 / issue 回填已收口；Tauri 真机 outer / inner 尺寸记录作为后续人工补充风险保留）
 - [Embedded Pet Stage Viewport and Diagnostics Roadmap](./done/2026-06-12-embedded-pet-stage-viewport-roadmap.md)（Wave 0-4 已完成；聊天 rail-stage 已接入共享 `PetStageViewport` contract，stage fit / health diagnostics、debug copy、复现路径浏览器 QA、长期聊天设计和 runtime / asset geometry 架构文档回填已收口）
 - [Open Package Directory and Zip Import Roadmap](./done/2026-06-11-open-package-directory-and-zip-import-roadmap.md)（Wave 0-4 已完成；主应用已支持 authoring directory、`.zip` 与 `.zpet` 三种载体导入，三者复用同一套 package validation / import service，普通导入 review 展示来源类型、metadata、素材数量、图库项数量与 preview 状态，README / 产品 / 架构文档已回填 `.zpet` 是 branded zip extension 的定位）

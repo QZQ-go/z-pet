@@ -1,9 +1,10 @@
 # Action Group Material Pool Roadmap
 
-> 状态：implementation-partial
+> 状态：done
 > 创建：2026-06-13
 > 最近更新：2026-06-14
 > 背景：动作编辑的长期价值不只是替换某一张动作图，而是让一个稳定动作组拥有多张可随机使用的动作素材，提升桌宠表现变化性。
+> 收口：Wave 0-5 与 import / review polish 已完成；Wave 6 AI 生成结果 intake 按产品决策暂缓到 post-MVP，后续另开独立路线。
 
 ## Problem
 
@@ -208,9 +209,9 @@ type PetActionGroupMaterialRef = {
 
 ### Wave 6: AI Generation Intake
 
-状态：待产品决策，2026-06-14 已复核 Hatch / authoring pipeline。当前实现已经支持把“带 `SuiteAssetRef` 的图库素材”加入素材池，因此 AI 生图结果一旦进入当前套组图库即可被素材池管理器接收；但仓库当前没有独立 AI 生图结果托盘或直接生图入口，是否在动作编辑里直接调用 AI 生图仍对应下方 open question。
+状态：deferred / post-MVP，2026-06-14 产品决策。当前素材池 MVP 以“当前套组图库 / 系统素材可加入素材池”为收口边界；AI 生图结果一旦进入当前套组图库即可被素材池管理器接收。仓库当前没有独立 AI 生图结果托盘或直接生图入口，因此直接生图 / 结果托盘 / Hatch 预置多素材候选不进入本轮 MVP。
 
-Hatch 现有边界也不能直接替代这个入口：当前 package builder 只把 required active slot 写入 `appearanceRefs` / action groups，把 optional `gallery-candidate` 写入 `galleryItems`；它不写 `actionGroupMaterialPools`，App 入口也只通过 `.zpet` 导入链路消费 Hatch package，不读取 run folder 或 provider 结果。要完成本 wave 需要先二选一确定产品方向：
+Hatch 现有边界也不能直接替代这个入口：当前 package builder 只把 required active slot 写入 `appearanceRefs` / action groups，把 optional `gallery-candidate` 写入 `galleryItems`；它不写 `actionGroupMaterialPools`，App 入口也只通过 `.zpet` 导入链路消费 Hatch package，不读取 run folder 或 provider 结果。后续恢复本 wave 时需要另开路线并先确认产品方向：
 
 - 动作编辑内新增 AI 生成结果托盘 / 批量 intake，把生成结果先安装为当前套组图库素材，再批量加入素材池。
 - Hatch / authoring pipeline 在 `.zpet` manifest 中直接写入 `actionGroupMaterialPools`，把 profile 中的多候选素材预置到对应动作组素材池。
@@ -229,7 +230,7 @@ Hatch 现有边界也不能直接替代这个入口：当前 package builder 只
 - [x] 新 `.zpet` 包能携带动作组素材池并完整导入导出。
 - [x] 默认动作编辑卡片不把触发 token、时长和动作模板作为首屏主任务。
 - [x] “恢复默认”语义明确：清空该动作组素材池并恢复默认单素材 fallback，不影响其他动作组。
-- [ ] AI 生图结果批量加入素材池：当前已具备图库素材 intake 基础，直接生图 / 结果托盘仍待产品决策。
+- [x] AI 生图结果批量加入素材池：MVP 决策为 deferred；当前已具备图库素材 intake 基础，直接生图 / 结果托盘 / Hatch 预置多候选另开 post-MVP 路线。
 
 ## Open Questions
 
@@ -242,9 +243,9 @@ Hatch 现有边界也不能直接替代这个入口：当前 package builder 只
 
 ## Related Roadmaps
 
-- `docs/development/2026-06-13-action-editor-basic-advanced-split-roadmap.md`
-- `docs/development/2026-06-10-open-zpet-format-v1-migration-roadmap.md`
-- `docs/development/2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md`
+- `../2026-06-13-action-editor-basic-advanced-split-roadmap.md`
+- `../2026-06-10-open-zpet-format-v1-migration-roadmap.md`
+- `../2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md`
 
 ## Related Files
 
