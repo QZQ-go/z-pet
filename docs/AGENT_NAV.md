@@ -6,7 +6,25 @@
 
 1. 先在这里按任务类型定位入口。
 2. 再读对应长期文档，确认产品、架构或视觉边界。
-3. 最后进入代码；不要从历史 `superpowers/` 或 `learning/` 路径直接推断当前实现。
+3. 最后进入代码；不要从 `learning/` 等历史排障材料直接推断当前实现。
+
+## 默认搜索建议
+
+Agent 做全仓库检索时，默认排除生成物、本机临时目录和已完成历史任务正文；只有追溯历史、排查旧问题或明确需要验证完成记录时，才主动打开这些范围。
+
+推荐命令形态：
+
+```bash
+rg "关键词" \
+  --glob '!dist/**' \
+  --glob '!src-tauri/target/**' \
+  --glob '!src-tauri/gen/schemas/**' \
+  --glob '!.worktrees/**' \
+  --glob '!docs/development/done/**' \
+  --glob '!local/reference/**'
+```
+
+如果需要搜索所有当前事实文档，优先查 `docs/README.md`、`docs/AGENT_NAV.md`、`docs/architecture/`、`docs/product/`、`docs/design/`、`docs/development/README.md`、`docs/issue/README.md` 和 `docs/learning/README.md`。
 
 ## 通用入口
 
@@ -38,7 +56,6 @@
 
 ## 避免误读
 
-- `docs/superpowers/` 是历史 specs / plans，不是默认长期事实源。
 - `docs/learning/` 是排障经验，适合找线索；当前代码位置仍以 architecture 与 codebase organization 为准。
 - `docs/development/` 是任务推进记录；结论稳定后应回填到 product / architecture / design，并把完成文档移入 `docs/development/done/`。
 - `tools/z-pet-tool` 是独立素材生产工具链子模块，不是当前 Tauri 运行时依赖。

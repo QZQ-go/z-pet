@@ -21,9 +21,24 @@ Use this skill as the project-specific document router. It complements `AGENTS.m
 - Active implementation plans, migrations, or wave-based work: read `docs/development/README.md`, then the relevant active task document.
 - External ecosystem research or future direction: read `docs/navigation/` documents as research input only; do not treat them as current product or architecture commitments.
 - Draft ideas: treat `docs/draft/` as uncommitted collaboration notes until promoted to product, architecture, design, or development docs.
-- Historical agent specs: treat `docs/superpowers/` as trace history, not a default source of truth.
 - Troubleshooting history: use `docs/learning/` for clues, then verify against current code and architecture docs.
 - Open issues: use `docs/issue/` as known-risk records; if a fix is completed, update or move the issue only after verifying the current fact.
+
+## Default Search Hygiene
+
+For broad `rg` searches, exclude generated output, local references, worktrees, and completed development history by default:
+
+```bash
+rg "pattern" \
+  --glob '!dist/**' \
+  --glob '!src-tauri/target/**' \
+  --glob '!src-tauri/gen/schemas/**' \
+  --glob '!.worktrees/**' \
+  --glob '!docs/development/done/**' \
+  --glob '!local/reference/**'
+```
+
+Search `docs/development/done/**`, `docs/learning/**`, or `docs/issue/closed/**` only when the task explicitly needs historical context or regression archaeology.
 
 ## After Implementation
 

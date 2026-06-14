@@ -23,7 +23,7 @@
 - 部分 `.done.md` 文档已经和当前代码事实不完全一致。
 - 非 architecture 文档缺少轻量状态分组，已完成任务仍可能占据“当前任务”。
 - `issue/`、`learning/` 对排障有价值，但没有索引，旧路径也容易误导定位。
-- `superpowers/` 和 learning 中大量历史路径不能再作为当前代码地图使用。
+- learning 中大量历史路径不能再作为当前代码地图使用，早期 agent specs / plans 已从仓库删除。
 
 这份 development 文档用于把本轮 docs 整理拆成可分步推进的任务，避免一次性重写文档系统。
 
@@ -38,7 +38,7 @@
 
 ## 非目标
 
-- 不把所有历史 `superpowers/` specs / plans 改写成当前事实源。
+- 不把所有早期历史 specs / plans 改写成当前事实源。
 - 不要求 learning 文档重写历史过程；只补当前事实来源或当前路径提示。
 - 不在本任务中改变运行时代码、产品能力或 UI 行为。
 - 不把所有文档都套用 architecture 的文件名状态规则。
@@ -120,14 +120,14 @@
 验收：
 
 - Agent 从顶层 docs 入口能在 1-2 次跳转内定位到目标代码区域。
-- 快速导航只引用长期事实源，不把 `superpowers/` 当作默认入口。
+- 快速导航只引用长期事实源，不把早期历史计划当作默认入口。
 
 完成记录：
 
 - 已新增 `docs/AGENT_NAV.md`，按任务类型映射长期文档与当前代码区域。
 - `docs/README.md` 已把 `AGENT_NAV.md` 列为 Agent 开工前入口。
 - `docs/architecture/INDEX.md` 已增加架构层“按任务查找”短表，并明确 `codebase-organization.done.md` 是找源码目录和组合根的快捷入口。
-- 快速导航只链接 `architecture/`、`product/`、`design/`、`development/README.md` 等当前事实入口；`superpowers/`、`learning/` 仅作为避免误读说明出现。
+- 快速导航只链接 `architecture/`、`product/`、`design/`、`development/README.md` 等当前事实入口；`learning/` 仅作为避免误读说明出现。
 
 ## 波次 2：Runtime 行为链路文档修复
 
@@ -276,7 +276,7 @@
 
 - 已新增 `ops/check-docs-health.mjs` 和 `npm run docs:check`。
 - 当前检查覆盖：长期事实入口中的 `src/...` / `src-tauri/...` / `docs/...` 路径存在性、失效架构状态链接、development done 文档分组、docs 下 `.DS_Store`、architecture `.done.md` 中残留的“当前已知漂移”段落。
-- 检查范围刻意排除 `superpowers/`、`draft/`、历史 issue 正文与 learning 正文的路径硬失败，只让这些历史资料通过新索引和顶部提示指向当前事实来源。
+- 检查范围刻意排除 `draft/`、历史 issue 正文与 learning 正文的路径硬失败，只让这些历史资料通过新索引和顶部提示指向当前事实来源。
 - 已删除 docs 目录下残留的 `.DS_Store`。
 - `npm run docs:check` 已通过。
 
@@ -289,7 +289,7 @@
 - `docs/development/README.md` 当前 `Active` 为空，本文已列入 `Done`。
 - `package.json` 暴露 `npm run docs:check`，实际执行 `node ops/check-docs-health.mjs`。
 - `npm run docs:check` 当前通过，未发现 active facts 入口中的缺失路径、失效架构状态链接、`.DS_Store` 残留、done development 文档误挂 active，或 architecture `.done.md` 中残留的“当前已知漂移”段落。
-- `ops/check-docs-health.mjs` 的检查范围继续只覆盖当前事实入口；`docs/superpowers/`、`docs/draft/`、历史 issue 正文与 learning 正文仍作为追溯资料，不做路径硬失败。
+- `ops/check-docs-health.mjs` 的检查范围继续只覆盖当前事实入口；`docs/draft/`、历史 issue 正文与 learning 正文仍作为追溯资料，不做路径硬失败。
 
 后续推进方式：
 

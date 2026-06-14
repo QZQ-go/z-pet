@@ -14,7 +14,7 @@
 - 默认新建 AI 配置使用 OpenAI 官方 provider；`openai-compatible` 只作为高级用户手动填写兼容 endpoint 的通用入口
 - `openai-compatible` 可显式选择 OpenAI Responses API：`POST {baseURL}/responses`，或 OpenAI-compatible `chat/completions`
 - OpenAI、OpenRouter 与部分兼容 provider 仍可通过 AI SDK fallback 发起请求；Anthropic 和 Gemini 已有 native format 路线，后续仍需继续收口设置体验和高级方言边界
-- WeCode、OpenCode Go 这类测试期/小众服务商已经从内置 provider catalog、默认配置和设置页移除；历史 superpowers 计划只保留为追溯资料
+- WeCode、OpenCode Go 这类测试期/小众服务商已经从内置 provider catalog、默认配置和设置页移除；早期历史计划已删除，不再作为当前事实来源
 
 BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它明面上支持 5 种请求格式：
 

@@ -167,7 +167,7 @@ OpenCode Go 的第一阶段策略可以是：
 验收：
 
 - 本文档加入 `docs/development/README.md` 当前任务列表。
-- 后续实现前优先参考本文档，而不是历史 superpowers 计划。
+- 后续实现前优先参考本文档，而不是早期已删除的历史计划。
 
 ## 波次 1：服务预设层与 OpenCode Go 预设
 

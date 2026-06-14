@@ -29,7 +29,7 @@
 - resize overlay 如何消费几何状态。
 - suite switching 如何只切换套组事实而不重置 local app state。
 
-因此本问题应作为架构边界处理，而不是放入 `docs/learning/` 或 `docs/superpowers/`。
+因此本问题应作为架构边界处理，而不是放入 `docs/learning/` 或临时历史计划。
 
 ## 长期目标
 

@@ -11,7 +11,6 @@
 - `navigation/`：外部项目、生态方案或未来方向的调查报告；用于路线判断，不作为当前产品承诺或长期架构事实
 - `draft/`：尚未进入正式路线的协作草稿、方案假设与待评审设计；稳定后应提升到 product / architecture / design / development
 - `development/`：正在推进或准备分波次推进的开发任务、迁移路线与验收清单
-- `superpowers/`：agent 生成的 specs / plans，保留为历史追溯资料，而不是默认长期事实来源
 - `learning/`：疑难问题、排障经验与后续可复用的经验记录
 - `issue/`：已发现但尚未彻底系统化解决的问题记录，作为后续架构或产品修复入口
 
@@ -27,7 +26,7 @@
 - 能被当前代码事实验证
 - 需要表达架构方案的落地进度
 
-`product/`、`design/`、`navigation/`、`draft/`、`development/`、`learning/` 和 `superpowers/` 不使用该命名规则；`issue/` 继续通过目录位置（如 `issue/closed/`）表达问题状态。
+`product/`、`design/`、`navigation/`、`draft/`、`development/` 和 `learning/` 不使用该命名规则；`issue/` 继续通过目录位置（如 `issue/closed/`）表达问题状态。
 
 状态命名格式为：
 
@@ -129,18 +128,6 @@ ai-gateway.planned.md
 
 本地视觉 QA 截图、baseline PNG 和浏览器验证截图不提交到 Git。需要长期追溯时，在 development 文档中记录入口 URL、尺寸、DPR、日期、DOM / overflow 度量和人工观察结论；图片文件仅作为本机临时产物保留。
 
-### `superpowers/`
-
-该目录由 agent workflow 产生（通常是在设计某个大组件、写实现计划或保留设计演化记录时）。
-
-该目录的文档主要用于：
-
-- 追溯某次需求或设计是如何形成的
-- 保留 specs / plans 的历史上下文
-- 为后续正式提升到 `product/`、`architecture/` 或 `design/` 提供来源
-
-它不是默认的长期事实来源；若某条结论已经变成稳定规范，应把长期版本沉淀到前三条主线目录中。
-
 ### `learning/`
 
 存放一些攻关疑难杂症的成功经验，供后续参考。
@@ -201,7 +188,6 @@ npm run check:submodules
 - 先读对应目录索引，再读具体文档。
 - Agent 开工前可先读 `docs/AGENT_NAV.md`，再按任务跳到长期事实源；如果任务是研究外部生态、方案对比或未来路线判断，再查 `docs/navigation/`。
 - 产品问题先找 `product/`，架构边界先找 `architecture/`，UI / 视觉问题先找 `design/`。
-- 如果只在 `superpowers/` 找到内容，默认把它当作历史 spec，而不是已经完成提升的长期规范。
 - 如果你要理解“桌宠套组是什么、动作编辑为什么存在、用户在里面编辑什么、素材替换怎么走”，建议先按 `docs/product/INDEX.md` -> `桌宠套组产品说明.md` -> `动作编辑产品说明.md` -> `桌宠编辑模型.md` -> `桌宠素材编辑流程.md` 的顺序阅读。
 
 ## 额外要求

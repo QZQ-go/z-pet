@@ -17,7 +17,6 @@ const activeDocRoots = [
 ];
 
 const excludedPathRoots = [
-  'docs/superpowers',
   'docs/draft',
 ];
 
