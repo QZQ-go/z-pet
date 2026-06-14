@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-14
-> 状态：active
+> 状态：done（2026-06-14）
 > 长期事实源：`docs/architecture/local-diagnostics.done.md`、`docs/design/control-console-ui-design.md`、`docs/design/ui-governance.md`
 > 目标代码：`src/diagnostics/local-diagnostics-copy.ts`、`src/diagnostics/local-diagnostics.ts`、`src/console/app-rendering.ts`、`src/console/app.ts`、`src/console/ai-settings.ts`
 
@@ -124,7 +124,7 @@
 
 ## Wave 1：统一报告结构
 
-状态：planned。
+状态：done（2026-06-14；提交 `5520329 feat: structure console diagnostics report`）。
 
 目标：
 
@@ -157,7 +157,7 @@ npx vitest run src/diagnostics/local-diagnostics.test.ts src/console/app.test.ts
 
 ## Wave 2：诊断页 UI 收敛
 
-状态：planned。
+状态：done（2026-06-14；提交 `0352957 feat: unify diagnostics export entry`）。
 
 目标：
 
@@ -189,7 +189,7 @@ npx vitest run src/console/app.test.ts src/styles-console.test.ts
 
 ## Wave 3：局部诊断入口归并
 
-状态：planned。
+状态：done（2026-06-14；提交 `0352957 feat: unify diagnostics export entry`）。
 
 目标：
 
@@ -219,7 +219,7 @@ npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts
 
 ## Wave 4：长期文档回填与完成归档
 
-状态：planned。
+状态：done（2026-06-14；长期文档已回填，本文已移入 `docs/development/done/`）。
 
 目标：
 
@@ -242,3 +242,24 @@ npm run build
 - 导出物包含 renderer、native、diagnostics database retention、AI chat trace 和最近 AI failure / connection diagnostics 的低敏摘要。
 - 不再要求用户判断应复制哪一种诊断。
 - 长期设计 / 架构文档已同步最新事实。
+
+## 完成记录
+
+- 新增 `createConsoleDiagnosticReportCopy()`，统一导出 `kind: "z-pet-diagnostic-report"`、`schemaVersion: 1`、`summary`、`events`、`ai`、`diagnosticsDatabase` 和 `notes`。
+- 保留 `createConsoleLocalDiagnosticCopy()` 作为兼容包装，调用方已迁移到统一导出入口。
+- 诊断页主按钮改为 `导出诊断`，清除动作改为 `清除诊断记录`。
+- AI 连接、聊天动作和最近失败诊断保留摘要 / 折叠详情，但生产 UI 不再暴露局部复制按钮。
+- 统一报告纳入 AI chat trace、最近 AI failure、最近连接测试诊断和已保存连接兼容摘要；API 根地址脱敏为 origin + path，不导出 query、hash 或 secret。
+- 长期事实已同步到 `docs/architecture/local-diagnostics.done.md` 与 `docs/design/control-console-ui-design.md`。
+
+## 验证记录
+
+2026-06-14 已通过：
+
+```bash
+npx vitest run src/diagnostics/local-diagnostics.test.ts
+npx vitest run src/diagnostics/local-diagnostics.test.ts src/console/app.test.ts src/console/ai-settings-panel.test.ts
+npx vitest run src/styles-console.test.ts
+npx vitest run src/diagnostics/local-diagnostics.test.ts src/console/app.test.ts src/console/ai-settings-panel.test.ts src/styles-console.test.ts
+npm run build
+```
