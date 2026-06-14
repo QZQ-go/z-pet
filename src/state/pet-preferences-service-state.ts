@@ -4,6 +4,7 @@ import {
   type PetActionGroupSetting,
   type PetActionEditorSuiteActionGroupInput,
 } from '../suite/pet-action-editor-model';
+import { clonePetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
 import {
   clonePetAiPersona,
 } from '../ai/pet-ai-persona';
@@ -24,6 +25,7 @@ import type {
   PetLocalAppState,
   PetPreferences,
   PetSuite,
+  PetActionGroupMaterialPool,
   SuiteAssetRef,
 } from './pet-preferences-types';
 import {
@@ -211,7 +213,9 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     appearanceRefs: { ...suite.appearanceRefs },
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
+    ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+    actionGroupMaterialPools: cloneActionGroupMaterialPools(suite.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
@@ -323,7 +327,9 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
     appearanceSources: { ...preferences.appearanceSources },
     appearanceRefs: { ...preferences.appearanceRefs },
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(preferences.actionEditorActionGroupSettings),
+    ...(preferences.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(preferences.actionGroupsV2) } : {}),
     createdActionGroups: preferences.createdActionGroups.map((group) => ({ ...group })),
+    actionGroupMaterialPools: cloneActionGroupMaterialPools(preferences.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(preferences.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(preferences.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(preferences.galleryItems),
@@ -338,7 +344,9 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
         appearanceRefs: { ...suite.appearanceRefs },
         actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
         actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
+        ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+        actionGroupMaterialPools: cloneActionGroupMaterialPools(suite.actionGroupMaterialPools ?? []),
         removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
         triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
         galleryItems: cloneGalleryItems(suite.galleryItems),
@@ -406,7 +414,24 @@ function cloneActionEditorActionGroupSettings(
 function cloneActionEditorSuiteActionGroups(
   actionGroups: PetActionEditorSuiteActionGroupInput[] | undefined,
 ): PetActionEditorSuiteActionGroupInput[] {
-  return (actionGroups ?? []).map((group) => ({ ...group }));
+  return (actionGroups ?? []).map((group) => ({
+    ...group,
+    ...(group.assetRef ? { assetRef: { ...group.assetRef } } : {}),
+  }));
+}
+
+function cloneActionGroupMaterialPools(
+  pools: PetActionGroupMaterialPool[],
+): PetActionGroupMaterialPool[] {
+  return pools.map((pool) => ({
+    actionGroupId: pool.actionGroupId,
+    coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
+    materialRefs: pool.materialRefs.map((materialRef) => ({
+      assetRef: { ...materialRef.assetRef },
+      enabled: materialRef.enabled,
+      ...(materialRef.label ? { label: materialRef.label } : {}),
+    })),
+  }));
 }
 
 function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryItem[] {

@@ -9,6 +9,9 @@ import {
   sanitizePetWindowPosition,
 } from './pet-preferences-sanitizers';
 import {
+  clonePetSuiteActionGroupsV2,
+} from '../suite/pet-action-group-v2';
+import {
   cloneActionEditorActionGroupSettings,
   cloneActionEditorSuiteActionGroups,
   cloneActionGroupMaterialPools,
@@ -72,6 +75,7 @@ export function projectPreferencesFromSuiteLibrary(
     appearanceRefs: cloneSuiteAssetRefs(activeSuite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(activeSuite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(activeSuite.actionGroups),
+    ...(activeSuite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(activeSuite.actionGroupsV2) } : {}),
     createdActionGroups: activeSuite.createdActionGroups.map((group) => ({ ...group })),
     actionGroupMaterialPools: cloneActionGroupMaterialPools(activeSuite.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],

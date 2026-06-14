@@ -25,6 +25,8 @@ interface StoredPetPreferencesValue {
   appearanceRefs?: unknown;
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
+  actionGroupsV2?: unknown;
+  actionGroupMaterialPools?: unknown;
   createdActionGroups?: unknown;
   removedActionEditorActionGroupIds?: unknown;
   triggerBindings?: unknown;
@@ -54,7 +56,9 @@ export function parseStoredPetPreferencesCandidate(
       appearanceRefs: parsed.appearanceRefs,
       actionEditorActionGroupSettings: resolveActionEditorActionGroupSettingsValue(parsed),
       actionGroups: parsed.actionGroups,
+      actionGroupsV2: parsed.actionGroupsV2,
       createdActionGroups: parsed.createdActionGroups,
+      actionGroupMaterialPools: parsed.actionGroupMaterialPools,
       removedActionEditorActionGroupIds: parsed.removedActionEditorActionGroupIds,
       triggerBindings: parsed.triggerBindings,
       galleryItems: parsed.galleryItems,
@@ -106,15 +110,22 @@ export function createPetPreferencesSaveCandidate(
   currentPreferences: PetPreferences,
 ): PetPreferencesCandidate {
   const createdActionGroups = preferences.createdActionGroups ?? currentPreferences.createdActionGroups;
+  const actionGroupsV2 = preferences.actionGroupsV2 ?? currentPreferences.actionGroupsV2;
+  const actionGroupMaterialPools = preferences.actionGroupMaterialPools ?? currentPreferences.actionGroupMaterialPools;
   const removedActionEditorActionGroupIds = preferences.removedActionEditorActionGroupIds ?? currentPreferences.removedActionEditorActionGroupIds ?? [];
   const triggerBindings = preferences.triggerBindings ?? currentPreferences.triggerBindings;
+  const nextPreferences = {
+    ...preferences,
+    actionGroupsV2,
+    actionGroupMaterialPools,
+  };
 
   return {
-    ...preferences,
+    ...nextPreferences,
     createdActionGroups,
     removedActionEditorActionGroupIds,
     triggerBindings,
-    suiteLibrary: synchronizeSuiteLibraryInput(preferences, createdActionGroups, removedActionEditorActionGroupIds),
-    localAppState: synchronizeLocalAppStateInput(preferences, currentPreferences.localAppState),
+    suiteLibrary: synchronizeSuiteLibraryInput(nextPreferences, createdActionGroups, removedActionEditorActionGroupIds),
+    localAppState: synchronizeLocalAppStateInput(nextPreferences, currentPreferences.localAppState),
   };
 }

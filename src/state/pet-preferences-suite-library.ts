@@ -6,6 +6,10 @@ import type {
 } from '../suite/pet-action-editor-model';
 import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
 import {
+  clonePetSuiteActionGroupsV2,
+  sanitizePetSuiteActionGroupsV2,
+} from '../suite/pet-action-group-v2';
+import {
   clonePetAiPersona,
   isDefaultPetAiPersona,
   sanitizeOptionalPetAiPersona,
@@ -71,6 +75,7 @@ export interface PetPreferencesCandidate {
   appearanceRefs?: unknown;
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
+  actionGroupsV2?: unknown;
   createdActionGroups?: unknown;
   actionGroupMaterialPools?: unknown;
   removedActionEditorActionGroupIds?: unknown;
@@ -297,6 +302,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.appearanceRefs === undefined &&
     preferences.actionEditorActionGroupSettings === undefined &&
     preferences.actionGroups === undefined &&
+    preferences.actionGroupsV2 === undefined &&
     preferences.createdActionGroups === undefined &&
     preferences.actionGroupMaterialPools === undefined &&
     preferences.removedActionEditorActionGroupIds === undefined &&
@@ -332,6 +338,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
     preferences.installedAssetRegistry,
   );
+  const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(preferences.actionGroupsV2);
 
   return {
     id: DEFAULT_PET_SUITE_ID,
@@ -347,6 +354,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     appearanceRefs,
     actionEditorActionGroupSettings,
     actionGroups,
+    ...(actionGroupsV2 ? { actionGroupsV2 } : {}),
     createdActionGroups,
     actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
@@ -446,6 +454,7 @@ function sanitizeSuite(
     sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
     installedAssetRegistry,
   );
+  const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(candidate.actionGroupsV2);
   const provenance = sanitizePetSuiteProvenance(candidate.provenance, id);
   const triggerBindings = resolveSuiteTriggerBindings(candidate.triggerBindings, actionGroups, {
     migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(candidate.triggerBindings, candidate.actionGroups),
@@ -485,6 +494,7 @@ function sanitizeSuite(
     appearanceRefs,
     actionEditorActionGroupSettings,
     actionGroups,
+    ...(actionGroupsV2 ? { actionGroupsV2 } : {}),
     createdActionGroups,
     actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
@@ -580,6 +590,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
+    ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
     createdActionGroups: suite.createdActionGroups.map((group) => ({
       ...group,
       ...(group.assetRef ? { assetRef: cloneActionEditorAssetRef(group.assetRef) } : {}),
@@ -675,6 +686,11 @@ export function synchronizeSuiteLibraryInput(
               appearanceRefs: preferences.appearanceRefs ?? suite.appearanceRefs,
               actionEditorActionGroupSettings,
               actionGroups: sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups),
+              ...(preferences.actionGroupsV2
+                ? { actionGroupsV2: sanitizePetSuiteActionGroupsV2(preferences.actionGroupsV2) }
+                : suite.actionGroupsV2
+                  ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) }
+                  : {}),
               createdActionGroups,
               actionGroupMaterialPools: sanitizeActionGroupMaterialPools(preferences.actionGroupMaterialPools ?? suite.actionGroupMaterialPools ?? []),
               removedActionEditorActionGroupIds,

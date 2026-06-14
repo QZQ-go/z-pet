@@ -1,0 +1,212 @@
+import { describe, expect, it } from "vitest";
+import { projectPetSuiteActionGroupsV2 } from "./pet-action-group-v2";
+
+describe("projectPetSuiteActionGroupsV2", () => {
+	it("projects built-in action groups with behavior contract and legacy appearance material", () => {
+		const projection = projectPetSuiteActionGroupsV2({
+			appearanceRefs: {
+				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+			},
+			actionEditorActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6400,
+					selectedAppliedActionId: "soft-breath",
+				},
+			},
+		});
+
+		const restPhone = projection.groups.find((group) => group.id === "rest-phone");
+
+		expect(projection.version).toBe(2);
+		expect(restPhone).toMatchObject({
+			id: "rest-phone",
+			source: "system",
+			lifecycle: { state: "active" },
+			behavior: {
+				stateGroupId: "free-activity",
+				trigger: { triggerRef: "scheduler.free-activity" },
+				motion: { selectedAppliedActionId: "soft-breath" },
+				duration: { type: "fixed", durationMs: 6400 },
+				returnTarget: { type: "idle" },
+			},
+			visual: {
+				slotRef: "rest-phone",
+				materialPool: {
+					materials: [
+						{
+							assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+							enabled: true,
+							label: "手机动作组",
+						},
+					],
+				},
+			},
+		});
+		expect(restPhone?.visual.materialPool.coverMaterialId).toMatch(
+			/^legacy:rest-phone:/,
+		);
+		expect(restPhone?.visual.materialPool.materials[0]?.id).toBe(
+			restPhone?.visual.materialPool.coverMaterialId,
+		);
+	});
+
+	it("projects v1 material pools as visual contract materials with stable ids", () => {
+		const firstProjection = projectPetSuiteActionGroupsV2({
+			appearanceRefs: {},
+			actionEditorActionGroupSettings: {},
+			actionGroupMaterialPools: [
+				{
+					actionGroupId: "feedback-thinking",
+					coverAssetRef: { type: "user", assetId: "user:thinking-b" },
+					materialRefs: [
+						{
+							assetRef: { type: "user", assetId: "user:thinking-a" },
+							enabled: false,
+							label: "A",
+						},
+						{
+							assetRef: { type: "user", assetId: "user:thinking-b" },
+							enabled: true,
+						},
+					],
+				},
+			],
+		});
+		const secondProjection = projectPetSuiteActionGroupsV2({
+			appearanceRefs: {},
+			actionEditorActionGroupSettings: {},
+			actionGroupMaterialPools: [
+				{
+					actionGroupId: "feedback-thinking",
+					coverAssetRef: { type: "user", assetId: "user:thinking-b" },
+					materialRefs: [
+						{
+							assetRef: { type: "user", assetId: "user:thinking-a" },
+							enabled: false,
+							label: "A",
+						},
+						{
+							assetRef: { type: "user", assetId: "user:thinking-b" },
+							enabled: true,
+						},
+					],
+				},
+			],
+		});
+
+		const thinking = firstProjection.groups.find(
+			(group) => group.id === "feedback-thinking",
+		);
+		const nextThinking = secondProjection.groups.find(
+			(group) => group.id === "feedback-thinking",
+		);
+
+		expect(thinking?.visual.materialPool.materials).toEqual([
+			{
+				id: expect.stringMatching(/^legacy:feedback-thinking:/),
+				assetRef: { type: "user", assetId: "user:thinking-a" },
+				enabled: false,
+				label: "A",
+			},
+			{
+				id: expect.stringMatching(/^legacy:feedback-thinking:/),
+				assetRef: { type: "user", assetId: "user:thinking-b" },
+				enabled: true,
+			},
+		]);
+		expect(thinking?.visual.materialPool.coverMaterialId).toBe(
+			thinking?.visual.materialPool.materials[1]?.id,
+		);
+		expect(nextThinking?.visual.materialPool.materials.map((material) => material.id)).toEqual(
+			thinking?.visual.materialPool.materials.map((material) => material.id),
+		);
+	});
+
+	it("projects created action groups and explicit trigger bindings by action group id", () => {
+		const projection = projectPetSuiteActionGroupsV2({
+			provenance: { type: "user" },
+			appearanceRefs: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [
+				{
+					id: "user-rest-phone",
+					name: "Phone Alt",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-phone",
+					assetRef: { type: "user", assetId: "user:phone-alt" },
+					durationMs: 7200,
+					selectedAppliedActionId: "soft-breath",
+				},
+			],
+			triggerBindings: {
+				"pet-click.head": "feedback-head-pat",
+				"pet-click.body": "feedback-shy",
+				"context-menu.feedback": "feedback-phone-call",
+				"scheduler.free-activity": "user-rest-phone",
+				"ai.action.expression": "expression",
+				"ai.action.expression-singing": "expression-singing",
+				"ai.action.expression-crying": "expression-crying",
+				"ai.action.expression-angry": "expression-angry",
+				"ai.action.expression-happy": "expression-happy",
+				"ai.action.expression-sleepy": "expression-sleepy",
+				"ai.action.expression-smug": "expression-smug",
+				"ai.action.expression-confused": "expression-confused",
+				"ai.expression.happy": "expression-happy",
+				"ai.expression.shy": "feedback-shy",
+				"ai.presence.thinking": "feedback-thinking",
+			},
+		});
+
+		const created = projection.groups.find(
+			(group) => group.id === "user-rest-phone",
+		);
+
+		expect(created).toMatchObject({
+			source: "user",
+			display: {
+				name: "Phone Alt",
+			},
+			behavior: {
+				stateGroupId: "free-activity",
+				trigger: { triggerRef: "scheduler.free-activity" },
+				motion: { selectedAppliedActionId: "soft-breath" },
+				duration: { type: "fixed", durationMs: 7200 },
+			},
+			visual: {
+				slotRef: "rest-phone",
+				materialPool: {
+					materials: [
+						{
+							assetRef: { type: "user", assetId: "user:phone-alt" },
+							enabled: true,
+							label: "Phone Alt",
+						},
+					],
+				},
+			},
+		});
+	});
+
+	it("keeps removed built-in action groups as inactive lifecycle records", () => {
+		const projection = projectPetSuiteActionGroupsV2({
+			appearanceRefs: {},
+			actionEditorActionGroupSettings: {},
+			removedActionEditorActionGroupIds: ["feedback-shy", "idle"],
+		});
+
+		const feedbackShy = projection.groups.find(
+			(group) => group.id === "feedback-shy",
+		);
+
+		expect(projection.groups.map((group) => group.id)).toContain("idle");
+		expect(feedbackShy).toMatchObject({
+			id: "feedback-shy",
+			source: "system",
+			lifecycle: { state: "removed" },
+			behavior: {
+				stateGroupId: "user-feedback",
+				returnTarget: { type: "previous" },
+			},
+		});
+	});
+});

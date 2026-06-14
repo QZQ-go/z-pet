@@ -1,4 +1,5 @@
 import type { PetActionEditorCreatedActionGroupInput, PetActionEditorSuiteActionGroupInput, PetActionGroupSetting } from '../suite/pet-action-editor-model';
+import type { PetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
 import type { PetAiPersona } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
@@ -13,6 +14,7 @@ export interface PetPreferences {
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  actionGroupsV2?: PetSuiteActionGroupsV2;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
   removedActionEditorActionGroupIds?: string[];
@@ -35,6 +37,7 @@ export interface PetSuite {
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  actionGroupsV2?: PetSuiteActionGroupsV2;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
   removedActionEditorActionGroupIds?: string[];
@@ -116,6 +119,7 @@ export interface PetPortableSuite {
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  actionGroupsV2?: PetSuiteActionGroupsV2;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
   removedActionEditorActionGroupIds?: string[];
@@ -134,12 +138,13 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
   actionEditorActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  actionGroupsV2?: PetSuiteActionGroupsV2;
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   actionGroupMaterialPools?: PetActionGroupMaterialPool[];
   removedActionEditorActionGroupIds?: string[];

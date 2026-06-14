@@ -2443,4 +2443,83 @@ describe("pet-preferences", () => {
 		expect(importPetSuitePackage(preferences, { format: "wrong", version: 1, suite: {} })).toBeNull();
 		expect(preferences.suiteLibrary.suites).toHaveLength(1);
 	});
+
+	it("loads explicit actionGroupsV2 storage from legacy top-level input", () => {
+		const storage = createStorageStub();
+		storage.setItem(PREFERENCES_KEY, JSON.stringify({
+			petScale: 1,
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			actionGroupsV2: {
+				version: 2,
+				groups: [
+					{
+						id: "feedback-shy",
+						source: "system",
+						lifecycle: { state: "active" },
+						display: { name: "Shy" },
+						behavior: {
+							stateGroupId: "user-feedback",
+							trigger: { triggerRef: "pet-click.body" },
+							motion: { selectedAppliedActionId: null },
+							duration: { type: "fixed", durationMs: 4321 },
+							returnTarget: { type: "previous" },
+						},
+						visual: {
+							slotRef: "feedback-shy",
+							materialPool: {
+								coverMaterialId: "mat_shy",
+								materials: [
+									{
+										id: "mat_shy",
+										assetRef: {
+											type: "system",
+											assetId: "default-pet/feedback-shy",
+										},
+										enabled: true,
+									},
+								],
+							},
+						},
+					},
+				],
+			},
+		}));
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.actionGroupsV2).toEqual({
+			version: 2,
+			groups: [
+				expect.objectContaining({
+					id: "feedback-shy",
+					behavior: expect.objectContaining({
+						trigger: { triggerRef: "pet-click.body" },
+						duration: { type: "fixed", durationMs: 4321 },
+					}),
+				}),
+			],
+		});
+		expect(preferences.suiteLibrary.suites[0]?.actionGroupsV2).toEqual(
+			preferences.actionGroupsV2,
+		);
+	});
+
+	it("drops unsupported actionGroupsV2 versions instead of inferring by fields", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			actionGroupsV2: {
+				version: 3,
+				groups: [],
+			},
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect(preferences.actionGroupsV2).toBeUndefined();
+		expect(preferences.suiteLibrary.suites[0]?.actionGroupsV2).toBeUndefined();
+	});
 });
