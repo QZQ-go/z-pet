@@ -1,6 +1,6 @@
 # Windows Resize Dual-window Preview Route Issue
 
-> 状态：active（失败路线存档；当前不建议继续沿用）
+> 状态：closed（失败路线存档；当前不建议继续沿用）
 > 日期：2026-06-08
 > 关联开发文档：`docs/development/2026-06-05-windows-resize-slider-mvp-roadmap.md`
 > 关联架构：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`

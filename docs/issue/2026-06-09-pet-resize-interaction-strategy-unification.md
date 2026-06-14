@@ -31,7 +31,7 @@
 
 相关问题记录：
 
-- `docs/issue/2026-06-08-windows-resize-dual-window-preview-route.md`
+- `docs/issue/closed/2026-06-08-windows-resize-dual-window-preview-route.md`
 - `docs/issue/2026-06-09-resize-native-drag-click-through-stale-interactivity.md`
 - `docs/issue/closed/2026-06-08-pet-resize-scale-config-boundary.md`
 

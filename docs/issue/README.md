@@ -4,23 +4,11 @@
 
 ## Active
 
-### [Pet Traits Panel Suite Persona Fallback](./2026-06-12-pet-traits-panel-suite-persona-fallback.md)
-
-- 适用场景：当前桌宠套组已切换到流萤或其他非默认套组，但控制台 `桌宠属性` 面板仍显示默认 `猫娘小Z` 的名称、头像和灵魂设定。
-- 先读当前事实来源：`docs/product/桌宠套组产品说明.md`、`docs/product/AI桌宠个性产品说明.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/architecture/ai/ai-pet-persona.done.md`、`docs/design/control-console-ui-design.md`。
-- 当前判断：属性面板应随 active suite persona / suite identity 切换；流萤导入器当前只写外观资产而缺少 suite-scoped persona，sanitize / projection 链路会回填默认猫娘 persona。
-
-### [AI Chat Companion Identity Suite Asset Sync](./2026-06-12-ai-chat-companion-identity-suite-asset-sync.md)
-
-- 适用场景：当前桌宠套组已切换到流萤或其他自定义套组，但聊天窗口顶部名称、头像和 assistant 消息头像仍显示默认 `猫娘小Z`。
-- 先读当前事实来源：`docs/product/AI桌宠聊天产品说明.md`、`docs/product/AI桌宠个性产品说明.md`、`docs/architecture/ai/ai-pet-persona.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/design/chat-window-ui-design.md`。
-- 当前判断：应抽出 active suite companion identity resolver，优先使用 active suite persona / suite name / suite asset 派生头像，并让聊天窗口打开期间订阅套组身份变化；流萤导入器可补 suite-scoped persona 作为短期修复。
-
 ### [Pet Resize Interaction Strategy Unification](./2026-06-09-pet-resize-interaction-strategy-unification.md)
 
 - 适用场景：评估主桌宠 resize 是否继续维护 macOS 四角拖拽与 Windows slider 两套体验，或统一到 slider / 百分比输入 / 保存 / 取消的共同主路径。
 - 先读当前事实来源：`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/preferences-state.done.md`。
-- 当前判断：暂缓本轮实现；后续应先统一产品交互主路径，四角拖拽可降级为 deferred experiment，避免半成品继续占据默认路径。
+- 当前判断：Tauri runtime 默认 resize 主路径已统一为 slider / 百分比 / 保存 / 取消；本文仍保留为 active，是为了继续跟踪主窗口四角拖拽实验的重启 / 删除条件，以及独立 resize editor 是否作为长期唯一默认路径。
 
 ### [Resize Native Drag Leaves Click-through Temporarily Stale](./2026-06-09-resize-native-drag-click-through-stale-interactivity.md)
 
@@ -28,27 +16,39 @@
 - 先读当前事实来源：`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`。
 - 当前判断：不建议本轮用 timer 盲补；后续应确认 native drag 结束时 Web 侧是否丢失 mouseup / focus 事件，再决定是加受控 cleanup watcher，还是在 resize 编辑态禁用桌宠本体拖拽。
 
-### [Windows Resize Dual-window Preview Route](./2026-06-08-windows-resize-dual-window-preview-route.md)
-
-- 适用场景：Windows resize editor 尝试拆成 preview 窗口与 controls 小窗后，出现 controls 不跟随、取消后两个桌宠、click-through 与拖拽互相拉扯等问题。
-- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/development/2026-06-05-windows-resize-slider-mvp-roadmap.md`。
-- 当前判断：不建议继续沿用双窗口 preview 路线；后续应优先保证桌面上只有一个桌宠实例。
-
-### [Suite-scoped Gallery Storage Boundary](./2026-04-28-suite-scoped-gallery-storage-boundary.md)
-
-- 适用场景：重复导入 `.zpet`、suite gallery membership、历史重复 imported suite / imported asset group 清理。
-- 先读当前事实来源：`docs/architecture/state/pet-suite-gallery-space.done.md`、`docs/architecture/assets/pet-suite-package-and-asset-store.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`。
-- 当前代码入口：`src/state/pet-preferences.ts`、`src/state/pet-preferences-service.ts`、`src/suite/`、`src/gallery/`、`src/asset-store/`、`src-tauri/src/commands/suite_package.rs`。
-
 ## Closed
 
 Closed issue 是历史诊断与防复发记录。复查同类问题时可以先读，但不要把文中的旧文件路径直接当成当前代码地图。
+
+### [Suite-scoped Gallery Storage Boundary](./closed/2026-04-28-suite-scoped-gallery-storage-boundary.md)
+
+- 适用场景：复查 suite gallery membership 从全局图库收口到 `PetSuite.galleryItems` 的历史，以及为什么重复导入 `.zpet` 当前会创建新的本地 suite 副本。
+- 先读当前事实来源：`docs/architecture/state/pet-suite-gallery-space.done.md`、`docs/architecture/assets/pet-suite-package-and-asset-store.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`。
+- 当前处理：suite-scoped gallery boundary 已落地；重复导入创建副本是当前确认的产品语义，历史 storage-level dedupe / 自动合并不再作为 active issue 跟踪。
+
+### [Pet Traits Panel Suite Persona Fallback](./closed/2026-06-12-pet-traits-panel-suite-persona-fallback.md)
+
+- 适用场景：复查控制台 `桌宠属性` 面板曾经在切换到流萤或其他非默认套组后仍显示默认 `猫娘小Z` 的历史问题。
+- 先读当前事实来源：`docs/product/桌宠套组产品说明.md`、`docs/product/AI桌宠个性产品说明.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/architecture/ai/ai-pet-persona.done.md`、`docs/design/control-console-ui-design.md`。
+- 当前处理：已按缺显式 persona 回落空、默认小Z历史污染清理、属性面板保存写回 active suite 的规则修复。
+
+### [AI Chat Companion Identity Suite Asset Sync](./closed/2026-06-12-ai-chat-companion-identity-suite-asset-sync.md)
+
+- 适用场景：复查聊天窗口顶部名称、头像、assistant 消息头像曾经在切换到流萤或其他自定义套组后仍显示默认 `猫娘小Z` 的历史问题。
+- 先读当前事实来源：`docs/product/AI桌宠聊天产品说明.md`、`docs/product/AI桌宠个性产品说明.md`、`docs/architecture/ai/ai-pet-persona.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/design/chat-window-ui-design.md`。
+- 当前处理：已抽出 active suite companion identity resolver，聊天 bootstrap / responder / identity refresh 共享同一套 active suite 身份解析。
 
 ### [Chat Window Resize Cropping and Stage Fit](./closed/2026-06-12-chat-window-resize-cropping-and-stage-fit.md)
 
 - 适用场景：复查聊天窗口被拉到矮宽比例后，rail-stage 桌宠舞台底部裁切、composer 可达性或 stage fit diagnostics 的收口历史。
 - 先读当前事实来源：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`。
 - 当前代码入口：`src/shell/pet-chat-window.ts`、`src-tauri/src/platform/windowing.rs`、`src/chat/pet-chat-companion-stage.ts`、`src/runtime/pet-stage-viewport.ts`、`src/runtime/pet-stage-diagnostics.ts`、`src/styles/app-shell.css`、`src/styles/chat.css`。
+
+### [Windows Resize Dual-window Preview Route](./closed/2026-06-08-windows-resize-dual-window-preview-route.md)
+
+- 适用场景：复查 Windows resize editor 曾尝试拆成 preview 窗口与 controls 小窗后暴露的 controls 不跟随、取消后两个桌宠、click-through 与拖拽互相拉扯等问题。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/development/2026-06-05-windows-resize-slider-mvp-roadmap.md`。
+- 当前处理：该路线已判定为失败路线存档，后续默认不再沿用；新方案应优先保证桌面上只有一个桌宠实例。
 
 ### [AI Chat Thinking Feedback Observability Gap](./closed/2026-06-01-ai-chat-thinking-feedback-observability-gap.md)
 

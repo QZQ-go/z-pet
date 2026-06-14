@@ -1,6 +1,6 @@
 # Pet Traits Panel Suite Persona Fallback Issue
 
-> 状态：fixed（2026-06-12；已按“缺显式 persona 回落空”修复投影与保存链路）
+> 状态：closed（已修复；2026-06-12；已按“缺显式 persona 回落空”修复投影与保存链路）
 > 日期：2026-06-12
 > 关联产品 / 架构 / 设计：`docs/product/桌宠套组产品说明.md`、`docs/product/AI桌宠个性产品说明.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/architecture/ai/ai-pet-persona.done.md`、`docs/design/control-console-ui-design.md`
 > 触发场景：用户切换到 `Q版流萤` 套组后，控制台 `桌宠属性` 面板仍显示默认 `猫娘小Z` 的名称、头像和灵魂设定
@@ -47,7 +47,7 @@
 
 ## 相关问题
 
-这条 issue 与 `docs/issue/2026-06-12-ai-chat-companion-identity-suite-asset-sync.md` 相关，但表面不同：
+这条 issue 与 `docs/issue/closed/2026-06-12-ai-chat-companion-identity-suite-asset-sync.md` 相关，但表面不同：
 
 - 本 issue 聚焦控制台 `桌宠属性` 面板；
 - 关联 issue 聚焦聊天窗口顶部身份、消息头像和 companion identity；
