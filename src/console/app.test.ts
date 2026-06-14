@@ -305,26 +305,47 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=advanced",
 		);
 
+		let aiFailureDiagnosticsRequestCount = 0;
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
 			aiCredentialStore,
-			aiFailureDiagnosticsProvider: async () => [
-				{
-					errorCode: "model-unavailable",
-					providerId: "openai-compatible",
-					modelId: "local-model",
-					apiFormat: "openai-chat-completions",
-					endpointKind: "chat-completions",
-					baseURLOrigin: "https://api.example.com/v1",
-					credentialSource: "stored",
-					statusCode: 404,
-					failureStage: "chat-request",
-					count: 2,
-					latestCreatedAt: "2026-06-02T01:02:03.000Z",
-				},
-			],
+			aiFailureDiagnosticsProvider: async () => {
+				aiFailureDiagnosticsRequestCount += 1;
+				return [
+					{
+						errorCode: "model-unavailable",
+						providerId: "openai-compatible",
+						modelId: "local-model",
+						apiFormat: "openai-chat-completions",
+						endpointKind: "chat-completions",
+						baseURLOrigin: "https://api.example.com/v1",
+						credentialSource: "stored",
+						statusCode: 404,
+						failureStage: "chat-request",
+						count: 2,
+						latestCreatedAt: "2026-06-02T01:02:03.000Z",
+					},
+					{
+						errorCode: "provider-unavailable",
+						providerId: "openai-compatible",
+						modelId: "backup-model",
+						apiFormat: "openai-chat-completions",
+						endpointKind: "chat-completions",
+						baseURLOrigin: "https://api.example.com/v1",
+						credentialSource: "stored",
+						statusCode: 503,
+						failureStage: "chat-request",
+						count: 1,
+						latestCreatedAt: "2026-06-02T01:01:03.000Z",
+					},
+				];
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(aiFailureDiagnosticsRequestCount).toBeGreaterThan(0);
 		});
 
 		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-copy]")?.click();
@@ -339,6 +360,10 @@ describe("console app", () => {
 					expect.objectContaining({
 						errorCode: "model-unavailable",
 						count: 2,
+					}),
+					expect.objectContaining({
+						errorCode: "provider-unavailable",
+						count: 1,
 					}),
 				],
 				savedConfigurationDiagnostics: expect.objectContaining({
@@ -355,6 +380,7 @@ describe("console app", () => {
 				}),
 			}),
 		);
+		expect(aiFailureDiagnosticsRequestCount).toBe(2);
 		expect(writeText).toHaveBeenCalledWith("{}");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "诊断已导出",

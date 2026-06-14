@@ -280,11 +280,9 @@ export function mountPetConsoleApp(
 
 			const provider = aiFailureDiagnosticsProvider
 				?? (() => createDefaultAiFailureDiagnosticsProvider(preferencesStorage));
-			const currentAiState = aiSettingsState.getSnapshot();
-			const aiFailureDiagnosticsPromise =
-				currentAiState.aiFailureDiagnostics === null
-					? provider().then((diagnostics) => [...diagnostics])
-					: Promise.resolve([...currentAiState.aiFailureDiagnostics]);
+			const aiFailureDiagnosticsPromise = provider().then((diagnostics) => [
+				...diagnostics,
+			]);
 
 			void aiFailureDiagnosticsPromise
 				.then((aiFailureDiagnostics) =>
