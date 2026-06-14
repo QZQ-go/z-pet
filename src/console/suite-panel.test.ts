@@ -1775,6 +1775,17 @@ describe("suite-panel", () => {
 			bunnyCard.getAttribute("data-suite-active"),
 		).toBe("true");
 		expect(bunnyCard.querySelector("[data-suite-preview-frame]")).not.toBeNull();
+		expect(
+			bunnyCard
+				.querySelector("[data-suite-preview]")
+				?.getAttribute("data-suite-preview-cycle"),
+		).toBe("3");
+		expect(
+			bunnyCard.querySelectorAll("[data-suite-preview-frame]"),
+		).toHaveLength(4);
+		expect(
+			bunnyCard.querySelector('[data-suite-preview-frame-index="3"]')?.getAttribute("aria-hidden"),
+		).toBe("true");
 		expect(bunnyCard.textContent).toContain("当前使用");
 		expect(bunnyCard.textContent).toContain("3 张图片");
 		expect(bunnyCard.textContent).toContain("1 个图库项");

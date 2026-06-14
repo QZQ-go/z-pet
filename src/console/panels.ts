@@ -242,27 +242,75 @@ export function formatSuiteCardMeta(suite: PetSuite): string {
 }
 
 function renderSuitePreview(summary: PetSuiteCardSummary): string {
+	const previewSources = summary.previewSources.slice(0, 6);
+
 	if (
 		summary.configuredSlotCount === 0 &&
 		summary.galleryItemCount > 1 &&
-		summary.previewSources.length > 0
+		previewSources.length > 1
 	) {
+		const cycleSources = [...previewSources, previewSources[0]];
+		const cycleStyle = formatSuitePreviewCycleStyle(
+			previewSources.length,
+			cycleSources.length,
+		);
+
 		return `
-			<div class="pet-console-suite-card__preview pet-console-suite-card__preview--sheet" data-suite-preview>
-				${summary.previewSources
+			<div class="pet-console-suite-card__preview pet-console-suite-card__preview--sheet pet-console-suite-card__preview--cycle" data-suite-preview data-suite-preview-cycle="${previewSources.length}" style="${cycleStyle}">
+				<div class="pet-console-suite-card__preview-sheet" aria-hidden="true">
+					${previewSources
 					.slice(0, 4)
 					.map((src, index) => `
-						<img src="${escapeHtml(src)}" alt="${escapeHtml(summary.name)} 预览 ${index + 1}" loading="lazy" data-suite-preview-frame>
+						<img src="${escapeHtml(src)}" alt="" loading="lazy" data-suite-preview-sheet-frame="${index + 1}">
 					`.trim())
 					.join("")}
+				</div>
+				<div class="pet-console-suite-card__preview-track" aria-label="${escapeHtml(summary.name)} 动态预览">
+					${cycleSources
+						.map((src, index) => renderSuitePreviewFrame({
+							src,
+							alt: `${summary.name} 预览 ${(index % previewSources.length) + 1}`,
+							index,
+							isCycleDuplicate: index === cycleSources.length - 1,
+						}))
+						.join("")}
+				</div>
 			</div>
 		`.trim();
 	}
 
-	if (summary.primaryPreviewSrc) {
+	if (previewSources.length > 1) {
+		const cycleSources = [...previewSources, previewSources[0]];
+		const cycleStyle = formatSuitePreviewCycleStyle(
+			previewSources.length,
+			cycleSources.length,
+		);
+
+		return `
+			<div class="pet-console-suite-card__preview pet-console-suite-card__preview--cycle" data-suite-preview data-suite-preview-cycle="${previewSources.length}" style="${cycleStyle}">
+				<div class="pet-console-suite-card__preview-track" aria-label="${escapeHtml(summary.name)} 动态预览">
+					${cycleSources
+						.map((src, index) => renderSuitePreviewFrame({
+							src,
+							alt: `${summary.name} 预览 ${(index % previewSources.length) + 1}`,
+							index,
+							isCycleDuplicate: index === cycleSources.length - 1,
+						}))
+						.join("")}
+				</div>
+			</div>
+		`.trim();
+	}
+
+	if (previewSources[0]) {
 		return `
 			<div class="pet-console-suite-card__preview" data-suite-preview>
-				<img src="${escapeHtml(summary.primaryPreviewSrc)}" alt="${escapeHtml(summary.name)} 预览" loading="lazy" data-suite-preview-frame>
+				${renderSuitePreviewFrame({
+					src: previewSources[0],
+					alt: `${summary.name} 预览`,
+					index: 0,
+					isCycleDuplicate: false,
+				})}
 			</div>
 		`.trim();
 	}
@@ -272,6 +320,35 @@ function renderSuitePreview(summary: PetSuiteCardSummary): string {
 			<span>无预览</span>
 		</div>
 	`.trim();
+}
+
+function formatSuitePreviewCycleStyle(sourceCount: number, frameCount: number): string {
+	const cycleDistance = -((sourceCount / frameCount) * 100);
+
+	return [
+		`--suite-preview-frame-count: ${frameCount}`,
+		`--suite-preview-track-width: ${frameCount * 100}%`,
+		`--suite-preview-frame-width: ${(100 / frameCount).toFixed(4)}%`,
+		`--suite-preview-cycle-distance: ${cycleDistance.toFixed(4)}%`,
+		`--suite-preview-cycle-steps: ${sourceCount}`,
+	].join("; ");
+}
+
+function renderSuitePreviewFrame({
+	src,
+	alt,
+	index,
+	isCycleDuplicate,
+}: {
+	src: string;
+	alt: string;
+	index: number;
+	isCycleDuplicate: boolean;
+}): string {
+	const duplicateAttribute = isCycleDuplicate ? ' aria-hidden="true"' : "";
+	const escapedAlt = isCycleDuplicate ? "" : escapeHtml(alt);
+
+	return `<img src="${escapeHtml(src)}" alt="${escapedAlt}" loading="lazy" data-suite-preview-frame data-suite-preview-frame-index="${index}"${duplicateAttribute}>`;
 }
 
 function renderSuiteCardTags(summary: PetSuiteCardSummary): string {

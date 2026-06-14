@@ -281,6 +281,8 @@ preview cycle 可以先用 CSS / JS 定时切换 `previewSources` 中的 `img`�
 
 ### Wave 3：Hover 动态预览
 
+> 进度：2026-06-14 已完成第三阶段实现与验证。套组卡片预览区现在会在多预览源时输出最多 6 帧的 cycle track，默认保持静态首帧或 contact sheet，只有 hover / focus-within 时启动 CSS steps 轮播；`prefers-reduced-motion: reduce` 下禁用动画并保持首帧。实现不接 runtime scheduler，不改变卡片尺寸。
+
 - 为卡片预览区增加 hover / focus-within cycle。
 - 每张卡最多取 4-6 张预览源。
 - 尊重 `prefers-reduced-motion`。
@@ -327,6 +329,8 @@ preview cycle 可以先用 CSS / JS 定时切换 `previewSources` 中的 `img`�
 - `560x420`：无横向溢出，suite card `520x192`，最大字号 `24px`，preview 保持固定尺寸，row action 折到底部，未观察到卡片套卡片或装饰性渐变。
 - 2026-06-14 Wave 2 测试 QA：`npx vitest run src/console/suite-card-summary.test.ts src/console/suite-panel.test.ts src/console/app-render-model.test.ts src/bootstrap/default-pet-context.test.ts` 通过；`npm run build` 通过。
 - 2026-06-14 Wave 2 浏览器 QA：入口 `http://localhost:1420/?view=console&section=suite`，DPR 1。本机默认数据无 installed assets，页面正确显示 `未估算大小`；`1100x760`、`820x620`、`560x420` 均无横向溢出，最大字号 `24px`，suite card 尺寸分别约 `800x142`、`740x170`、`520x192`。
+- 2026-06-14 Wave 3 测试 QA：`npx vitest run src/console/suite-panel.test.ts src/console/suite-card-summary.test.ts` 通过；`npm run build` 通过。DOM 测试覆盖 `data-suite-preview-cycle`、多帧 `data-suite-preview-frame` 与 duplicate frame `aria-hidden`。
+- 2026-06-14 Wave 3 浏览器 QA：入口 `http://localhost:1420/?view=console&section=suite`，DPR 1。默认数据无多帧预览源，页面保持静态 empty preview；CSS 源与构建产物包含 hover / focus cycle keyframes 与 `prefers-reduced-motion` 禁用规则；`1100x760`、`820x620`、`560x420` 均无横向溢出，最大字号 `24px`。
 
 ## 风险与取舍
 
