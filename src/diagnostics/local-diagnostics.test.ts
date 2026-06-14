@@ -9,6 +9,7 @@ import {
 } from "./local-diagnostics";
 import {
 	clearConsoleLocalDiagnostics,
+	createConsoleDiagnosticReportCopy,
 	createConsoleLocalDiagnosticCopy,
 } from "./local-diagnostics-copy";
 import { createAiChatTraceStore } from "../chat/pet-chat-observability";
@@ -226,7 +227,7 @@ describe("local diagnostics", () => {
 		});
 	});
 
-	it("adds AI chat trace and retention governance to the console diagnostic copy", async () => {
+	it("creates a unified console diagnostic report with AI sections", async () => {
 		const chatTraceStore = createAiChatTraceStore({
 			createId: () => "trace-event-1",
 			now: () => new Date("2026-06-02T00:00:03.000Z"),
@@ -242,27 +243,176 @@ describe("local diagnostics", () => {
 			},
 		});
 
-		const copy = await createConsoleLocalDiagnosticCopy("console", {
+		const copy = await createConsoleDiagnosticReportCopy("console", {
 			chatTraceStore,
+			generatedAt: "2026-06-02T00:00:04.000Z",
+			localDiagnosticCopy: async () =>
+				JSON.stringify({
+					kind: "z-pet-local-diagnostic",
+					generatedAt: "2026-06-02T00:00:02.000Z",
+					surface: "console",
+					renderer: {
+						eventCount: 1,
+						events: [
+							{
+								id: "renderer-event-1",
+								createdAt: "2026-06-02T00:00:01.000Z",
+								source: "renderer",
+								surface: "console",
+								category: "renderer-error",
+								severity: "error",
+								message: "boom",
+							},
+						],
+					},
+					native: {
+						status: "ok",
+						eventCount: 1,
+						events: [
+							{
+								id: "native-event-1",
+								createdAt: "2026-06-02T00:00:02.000Z",
+								source: "tauri",
+								surface: "unknown",
+								category: "startup",
+								severity: "warn",
+								message: "restore failed",
+							},
+						],
+					},
+					diagnosticsDatabase: {
+						status: "ok",
+						eventCount: 1,
+						maxTotalEvents: 10000,
+						maxProblemEvents: 5000,
+						maxInfoEvents: 1000,
+						writePruneInterval: 100,
+						writeCountSincePrune: 1,
+						retentionPolicyVersion: "diagnostics-retention-v1",
+					},
+					notes: [],
+				}),
+			aiFailureDiagnostics: [
+				{
+					errorCode: "model-unavailable",
+					providerId: "openai-compatible",
+					modelId: "local-model",
+					apiFormat: "openai-chat-completions",
+					endpointKind: "chat-completions",
+					baseURLOrigin: "https://api.example.com/v1",
+					credentialSource: "stored",
+					statusCode: 404,
+					failureStage: "chat-request",
+					count: 2,
+					latestCreatedAt: "2026-06-02T00:00:03.000Z",
+				},
+			],
+			aiConnectionDiagnostic: {
+				ok: false,
+				providerId: "openai-compatible",
+				modelId: "local-model",
+				baseURL: "https://api.example.com/v1",
+				apiFormat: "openai-chat-completions",
+				endpointKind: "chat-completions",
+				credentialSource: "stored",
+				statusCode: 404,
+				errorKind: "model-unavailable",
+			},
+			savedConfigurationDiagnostics: {
+				status: "ok",
+				items: [
+					{
+						id: "connection-1",
+						serviceName: "Local endpoint",
+						providerId: "openai-compatible",
+						modelId: "local-model",
+						apiFormat: "openai-chat-completions",
+						endpointKind: "chat-completions",
+						baseURL: "https://api.example.com/v1",
+						credentialStatus: "configured",
+						status: "active",
+					},
+				],
+			},
 		});
 		const parsed = JSON.parse(copy);
 
-		expect(parsed.kind).toBe("z-pet-local-diagnostic");
-		expect(parsed.aiChatTrace.eventCount).toBe(1);
-		expect(parsed.aiChatTrace.events[0].reason).toBe("redacted");
-		expect(parsed.aiChatTrace.events[0].payloadSummary.apiKey).toBe(
+		expect(parsed.kind).toBe("z-pet-diagnostic-report");
+		expect(parsed.schemaVersion).toBe(1);
+		expect(parsed.summary).toMatchObject({
+			rendererEventCount: 1,
+			nativeEventCount: 1,
+			nativeStatus: "ok",
+			aiChatTraceEventCount: 1,
+			recentAiFailureCount: 1,
+			diagnosticsDatabaseStatus: "ok",
+		});
+		expect(parsed.events.renderer[0].id).toBe("renderer-event-1");
+		expect(parsed.events.native[0].id).toBe("native-event-1");
+		expect(parsed.ai.chatTrace.eventCount).toBe(1);
+		expect(parsed.ai.chatTrace.events[0].reason).toBe("redacted");
+		expect(parsed.ai.chatTrace.events[0].payloadSummary.apiKey).toBe(
 			"[redacted]",
 		);
-		expect(parsed.aiChatTrace.events[0].payloadSummary.actionToken).toBe(
+		expect(parsed.ai.chatTrace.events[0].payloadSummary.actionToken).toBe(
 			"feedback-thinking",
 		);
-		expect(parsed.retention).toMatchObject({
-			rendererRecentLimit: 100,
-			nativeRecentLimit: 100,
-			aiChatTraceRecentLimit: 50,
-			nativePersistence: "process-ring-buffer-fallback",
-			rendererPersistence: "localStorage-best-effort",
+		expect(parsed.ai.recentFailures[0]).toMatchObject({
+			errorCode: "model-unavailable",
+			endpointKind: "chat-completions",
+			count: 2,
 		});
+		expect(parsed.ai.connectionDiagnostics).toMatchObject({
+			status: "failed",
+			errorKind: "model-unavailable",
+		});
+		expect(parsed.ai.savedConfigurationDiagnostics.items[0]).toMatchObject({
+			serviceName: "Local endpoint",
+			credentialStatus: "configured",
+		});
+		expect(JSON.stringify(parsed)).not.toContain("sk-secret123456");
+		expect(JSON.stringify(parsed)).not.toContain("/Users/");
+	});
+
+	it("keeps report generation available when native diagnostics are unavailable", async () => {
+		const copy = await createConsoleLocalDiagnosticCopy("console", {
+			generatedAt: "2026-06-02T00:00:04.000Z",
+			chatTraceStore: createAiChatTraceStore(),
+			localDiagnosticCopy: async () =>
+				JSON.stringify({
+					kind: "z-pet-local-diagnostic",
+					surface: "console",
+					renderer: {
+						eventCount: 0,
+						events: [],
+					},
+					native: {
+						status: "unavailable",
+						eventCount: 0,
+						events: [],
+					},
+					diagnosticsDatabase: { status: "unavailable" },
+					notes: ["native diagnostics unavailable"],
+				}),
+		});
+		const parsed = JSON.parse(copy);
+
+		expect(parsed.kind).toBe("z-pet-diagnostic-report");
+		expect(parsed.summary).toMatchObject({
+			nativeStatus: "unavailable",
+			diagnosticsDatabaseStatus: "unavailable",
+		});
+		expect(parsed.ai.connectionDiagnostics).toBeNull();
+		expect(parsed.ai.savedConfigurationDiagnostics).toEqual({
+			status: "ok",
+			items: [],
+		});
+		expect(parsed.notes).toEqual(
+			expect.arrayContaining([
+				"native diagnostics unavailable",
+				"diagnostics SQLite unavailable；native 可能正在使用进程内 fallback。",
+			]),
+		);
 	});
 
 	it("clears renderer diagnostics and AI chat trace even when native clear is unavailable", async () => {
