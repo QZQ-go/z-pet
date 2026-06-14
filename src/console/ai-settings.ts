@@ -10,400 +10,42 @@ import {
 } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import {
-	getAiServicePreset,
-	inferAiServicePresetId,
 	listAiServicePresets,
-	normalizeAiServiceBaseURL,
 	type AiServicePresetDescriptor,
 	type AiCredentialPolicy,
 } from "../ai/ai-service-preset-catalog";
-import { resolveAiModelRoute } from "../ai/ai-model-routing";
-import type { AiApiFormat, AiModelRoute } from "../ai/ai-model-routing";
+import type { AiApiFormat } from "../ai/ai-model-routing";
 import type {
 	AiConnectionModel,
 	AiConnectionModelSource,
 	AiSettingsConfiguration,
-	AiSettingsSnapshot,
 	AiTitleTaskModelConfig,
 } from "../ai/ai-settings-store";
-import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormMode,
 	ConsoleAiSettingsPage,
 	ConsoleAiSettingsFormStage,
 } from "./ai-settings-state";
-import type { ConsoleAiChatActionDiagnostic } from "./ai-chat-action-diagnostic";
+import {
+	formatAiApiFormatLabel,
+	formatAiBasicEmotionFeedbackCapability,
+	getAiApiFormatOptions,
+	getAiConnectionModelMetadata,
+	getAiServiceName,
+	getAiSettingsModelRoute,
+	getDefaultApiBaseURLForSettings,
+	getServicePresetForSettings,
+	shouldRenderApiAddressField,
+} from "./ai-settings-render-utils";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
-
-function formatAiConnectionDiagnosticTitle(
-	diagnostic: AiConnectionDiagnostic | null,
-): string {
-	if (!diagnostic) {
-		return "尚未测试连接";
-	}
-
-	return diagnostic.ok
-		? "连接正常"
-		: formatAiConnectionDiagnosticFailureTitle(diagnostic.errorKind);
-}
-
-function formatAiConnectionDiagnosticFailureTitle(
-	errorKind: AiConnectionDiagnostic["errorKind"],
-): string {
-	if (errorKind === "missing-credential") {
-		return "缺少 API Key";
-	}
-	if (errorKind === "invalid-credential") {
-		return "API Key 无效";
-	}
-	if (errorKind === "model-unavailable") {
-		return "模型不可用";
-	}
-	if (errorKind === "provider-unavailable") {
-		return "服务暂不可用";
-	}
-	if (errorKind === "request-timeout") {
-		return "请求超时";
-	}
-	if (errorKind === "rate-limited") {
-		return "AI 服务繁忙";
-	}
-	if (errorKind === "unsupported-capability") {
-		return "当前连接不支持此项能力";
-	}
-	return "连接失败";
-}
-
-function formatAiConnectionDiagnosticAdvice(
-	diagnostic: AiConnectionDiagnostic,
-): string {
-	if (diagnostic.ok) {
-		return "这条连接可以用于当前默认模型。";
-	}
-	if (diagnostic.errorKind === "missing-credential") {
-		return "请先填写并保存这条连接的 API Key。";
-	}
-	if (diagnostic.errorKind === "invalid-credential") {
-		return "请检查 API Key 是否正确，或重新生成后保存。";
-	}
-	if (diagnostic.errorKind === "model-unavailable") {
-		return "请确认模型 ID 可用，或切换为服务商推荐模型后再试。";
-	}
-	if (diagnostic.errorKind === "provider-unavailable") {
-		return "请检查 API 地址和服务商状态，稍后再测试。";
-	}
-	if (diagnostic.errorKind === "request-timeout") {
-		return "服务响应超时，请稍后重试或检查网络连接。";
-	}
-	if (diagnostic.errorKind === "rate-limited") {
-		return "服务当前限流，请稍等后再试。";
-	}
-	if (diagnostic.errorKind === "unsupported-capability") {
-		return "当前连接无法完成这项测试，请查看诊断详情确认兼容模式。";
-	}
-	return "请查看诊断详情确认服务商、模型、兼容模式和 API 地址。";
-}
-
-function createRedactedAiConnectionDiagnosticCopy(
-	diagnostic: AiConnectionDiagnostic,
-): string {
-	return JSON.stringify(
-		{
-			ok: diagnostic.ok,
-			provider: diagnostic.providerId,
-			model: diagnostic.modelId,
-			compatibilityMode: formatAiApiFormatLabel(diagnostic.apiFormat),
-			apiFormat: diagnostic.apiFormat,
-			endpoint: formatAiConnectionEndpointPath(diagnostic.endpointKind),
-			baseURL: redactAiConnectionBaseURL(diagnostic.baseURL) ?? null,
-			credential: diagnostic.credentialSource,
-			httpStatus: diagnostic.statusCode ?? null,
-			errorKind: diagnostic.errorKind ?? null,
-			petCapabilities: {
-				basicEmotionFeedback: true,
-			},
-		},
-		null,
-		2,
-	);
-}
-
-function formatAiFailureErrorTitle(errorCode: string): string {
-	return formatAiConnectionDiagnosticFailureTitle(errorCode as AiConnectionDiagnostic["errorKind"]);
-}
-
-function formatAiFailureStage(failureStage: string | undefined): string {
-	if (failureStage === "credential") {
-		return "凭据";
-	}
-	if (failureStage === "request-build") {
-		return "请求构造";
-	}
-	if (failureStage === "chat-request") {
-		return "聊天请求";
-	}
-	if (failureStage === "stream-parse") {
-		return "流解析";
-	}
-
-	return "缺少详细诊断";
-}
-
-function createRedactedAiFailureDiagnosticCopy(
-	diagnostic: AiFailureDiagnosticSummary,
-): string {
-	return JSON.stringify(
-		{
-			kind: "ai-chat-failure-diagnostic",
-			errorCode: diagnostic.errorCode,
-			provider: diagnostic.providerId ?? null,
-			model: diagnostic.modelId ?? null,
-			apiFormat: diagnostic.apiFormat ?? null,
-			endpointKind: diagnostic.endpointKind ?? null,
-			baseURLOrigin: diagnostic.baseURLOrigin ?? null,
-			credentialSource: diagnostic.credentialSource ?? null,
-			httpStatus: diagnostic.statusCode ?? null,
-			failureStage: diagnostic.failureStage ?? null,
-			count: diagnostic.count,
-			latestCreatedAt: diagnostic.latestCreatedAt,
-		},
-		null,
-		2,
-	);
-}
-
-export function renderRecentAiFailureDiagnostic(
-	diagnostics: readonly AiFailureDiagnosticSummary[] | null,
-): string {
-	if (diagnostics === null) {
-		return `
-			<div class="pet-console-section__summary" data-ai-chat-failure-diagnostic>
-				<p><strong>最近聊天失败诊断</strong></p>
-				<p>正在读取本机聊天失败摘要。</p>
-			</div>
-		`.trim();
-	}
-
-	const diagnostic = diagnostics[0];
-	if (!diagnostic) {
-		return `
-			<div class="pet-console-section__summary" data-ai-chat-failure-diagnostic>
-				<p><strong>最近聊天失败诊断</strong></p>
-				<p>暂无聊天失败诊断。</p>
-			</div>
-		`.trim();
-	}
-
-	const rows = [
-		["错误", diagnostic.errorCode],
-		...(diagnostic.providerId ? [["Provider", diagnostic.providerId]] : []),
-		...(diagnostic.modelId ? [["Model", diagnostic.modelId]] : []),
-		...(diagnostic.apiFormat ? [["兼容模式", diagnostic.apiFormat]] : []),
-		...(diagnostic.endpointKind ? [["Endpoint", diagnostic.endpointKind]] : []),
-		...(diagnostic.baseURLOrigin ? [["API 地址", diagnostic.baseURLOrigin]] : []),
-		...(diagnostic.credentialSource ? [["Credential", diagnostic.credentialSource]] : []),
-		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
-		["阶段", formatAiFailureStage(diagnostic.failureStage)],
-		["次数", String(diagnostic.count)],
-		["最近时间", diagnostic.latestCreatedAt],
-	];
-	const hasDetailedDiagnostic = Boolean(
-		diagnostic.providerId
-			&& diagnostic.modelId
-			&& diagnostic.apiFormat
-			&& diagnostic.endpointKind
-			&& diagnostic.failureStage,
-	);
-	const diagnosticCopy = createRedactedAiFailureDiagnosticCopy(diagnostic);
-
-	return `
-		<div class="pet-console-section__summary" data-ai-chat-failure-diagnostic>
-			<p><strong>最近聊天失败诊断：${escapeHtml(formatAiFailureErrorTitle(diagnostic.errorCode))}</strong></p>
-			<p>${escapeHtml(hasDetailedDiagnostic ? "来自本机聊天历史的脱敏摘要。" : "这条失败来自旧历史或 metadata 不完整，缺少详细诊断。")}</p>
-			<details class="pet-ai-diagnostic-details">
-				<summary>诊断详情</summary>
-				<div class="pet-console-summary-grid">
-					${rows
-						.map(
-							([label, value]) => `
-						<div class="pet-console-summary-row" data-console-summary-row>
-							<span>${escapeHtml(label)}</span>
-							<strong>${escapeHtml(value)}</strong>
-						</div>
-					`,
-						)
-						.join("")}
-				</div>
-				<div class="pet-ai-diagnostic-copy">
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-chat-failure-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制最近失败诊断</button>
-					<pre>${escapeHtml(diagnosticCopy)}</pre>
-				</div>
-			</details>
-		</div>
-	`.trim();
-}
-
-function getAiProviderDisplayName(providerId: string): string {
-	return listAiProviders().find((candidate) => candidate.id === providerId)
-		?.displayName ?? providerId;
-}
-
-function getAiServiceName(
-	providerId: string,
-	servicePresetId: string | undefined,
-	serviceName: string | undefined,
-): string {
-	if (serviceName?.trim()) {
-		return serviceName.trim();
-	}
-
-	const servicePreset = listAiServicePresets().find((candidate) => candidate.id === servicePresetId);
-	return servicePreset?.displayName ?? getAiProviderDisplayName(providerId);
-}
-
-export function renderAiConnectionDiagnostic(
-	diagnostic: AiConnectionDiagnostic | null,
-): string {
-	if (!diagnostic) {
-		return "";
-	}
-
-	const redactedBaseURL = redactAiConnectionBaseURL(diagnostic.baseURL);
-	const rows = [
-		["Provider", diagnostic.providerId],
-		["Model", diagnostic.modelId],
-		["兼容模式", formatAiApiFormatLabel(diagnostic.apiFormat)],
-		["Endpoint", formatAiConnectionEndpointPath(diagnostic.endpointKind)],
-		["Credential", diagnostic.credentialSource],
-		...(redactedBaseURL ? [["API 地址", redactedBaseURL]] : []),
-		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
-	];
-	const diagnosticCopy = createRedactedAiConnectionDiagnosticCopy(diagnostic);
-
-	return `
-		<div class="pet-console-section__summary" data-ai-connection-diagnostic>
-			<p><strong>${escapeHtml(formatAiConnectionDiagnosticTitle(diagnostic))}</strong></p>
-			<p>${escapeHtml(formatAiConnectionDiagnosticAdvice(diagnostic))}</p>
-			<p>${escapeHtml(formatAiBasicEmotionFeedbackCapability())}</p>
-			<details class="pet-ai-diagnostic-details">
-				<summary>诊断详情</summary>
-				<div class="pet-console-summary-grid">
-					${rows
-						.map(
-							([label, value]) => `
-						<div class="pet-console-summary-row" data-console-summary-row>
-							<span>${escapeHtml(label)}</span>
-							<strong>${escapeHtml(value)}</strong>
-						</div>
-					`,
-						)
-						.join("")}
-				</div>
-				<div class="pet-ai-diagnostic-copy">
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-connection-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制脱敏诊断</button>
-					<pre>${escapeHtml(diagnosticCopy)}</pre>
-				</div>
-			</details>
-		</div>
-	`.trim();
-}
-
-export function renderAiChatActionDiagnostic(
-	diagnostic: ConsoleAiChatActionDiagnostic,
-): string {
-	const diagnosticCopy = diagnostic.copyText;
-	const traceSummary = diagnostic.traceEventCount > 0
-		? `最近 ${diagnostic.traceEventCount} 条聊天动作 trace。`
-		: "暂无聊天动作 trace，复现一次聊天后再复制会更有用。";
-
-	return `
-		<div class="pet-console-section__summary" data-ai-chat-action-diagnostic>
-			<p><strong>聊天动作诊断</strong></p>
-			<p>${escapeHtml(traceSummary)}</p>
-			<details class="pet-ai-diagnostic-details">
-				<summary>诊断详情</summary>
-				<div class="pet-console-summary-grid">
-					<div class="pet-console-summary-row" data-console-summary-row>
-						<span>thinking 绑定</span>
-						<strong>${escapeHtml(diagnostic.thinkingTriggerBinding)}</strong>
-					</div>
-					<div class="pet-console-summary-row" data-console-summary-row>
-						<span>thinking 动作</span>
-						<strong>${escapeHtml(diagnostic.thinkingActionAvailable ? "可用" : "不可用")}</strong>
-					</div>
-					<div class="pet-console-summary-row" data-console-summary-row>
-						<span>可用动作 token</span>
-						<strong>${escapeHtml(String(diagnostic.availableActionTokenCount))}</strong>
-					</div>
-				</div>
-				<div class="pet-ai-diagnostic-copy">
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-chat-action-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制聊天动作诊断</button>
-					<pre>${escapeHtml(diagnosticCopy)}</pre>
-				</div>
-			</details>
-		</div>
-	`.trim();
-}
-
-export function renderSavedAiConfigurationDiagnostics({
-	aiConfigurations,
-	activeConfigurationId,
-	aiCredentialStore,
-}: {
-	aiConfigurations: readonly AiSettingsConfiguration[];
-	activeConfigurationId: string | null;
-	aiCredentialStore: AiCredentialStore;
-}): string {
-	if (aiConfigurations.length === 0) {
-		return "";
-	}
-
-	const rows = aiConfigurations.map((configuration) => {
-		const route = getAiSettingsModelRoute(configuration);
-		const serviceName = getAiServiceName(
-			configuration.providerId,
-			configuration.servicePresetId,
-			configuration.serviceName,
-		);
-		const credentialStatus = aiCredentialStore.getCredentialStatus(
-			configuration.credentialRef,
-			configuration.providerId,
-		).status;
-		const credentialLabel =
-			credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
-		const baseURLCopy =
-			redactAiConnectionBaseURL(configuration.baseURL) ?? "默认 API 地址";
-		const statusLabel =
-			configuration.id === activeConfigurationId ? "使用中" : "未使用";
-
-		return `
-			<div class="pet-console-summary-row" data-console-summary-row data-ai-saved-configuration-diagnostic="${escapeHtml(configuration.id)}">
-				<span>${escapeHtml(serviceName)}</span>
-				<strong>${escapeHtml([
-					statusLabel,
-					configuration.providerId,
-					configuration.modelId,
-					formatAiApiFormatLabel(route.apiFormat),
-					formatAiConnectionEndpointPath(route.endpointKind),
-					baseURLCopy,
-					credentialLabel,
-				].join(" · "))}</strong>
-			</div>
-		`;
-	}).join("");
-
-	return `
-		<div class="pet-console-section__summary" data-ai-saved-configuration-diagnostics>
-			<p><strong>已保存连接诊断</strong></p>
-			<p>以下为脱敏后的连接兼容信息，用于排查服务商、模型和请求路径。</p>
-			<div class="pet-console-summary-grid">
-				${rows}
-			</div>
-		</div>
-	`.trim();
-}
+export {
+	renderAiChatActionDiagnostic,
+	renderAiConnectionDiagnostic,
+	renderRecentAiFailureDiagnostic,
+	renderSavedAiConfigurationDiagnostics,
+} from "./ai-settings-diagnostics";
 
 function getEnabledAiConfigurationModels(
 	configuration: AiSettingsConfiguration,
@@ -496,50 +138,6 @@ function renderAiTitleTaskModelSetting({
 			</div>
 		</section>
 	`.trim();
-}
-
-function getAiSettingsModelRoute(
-	aiSettings: Pick<AiSettingsSnapshot, "providerId" | "modelId" | "apiFormat"> & {
-		models?: readonly AiConnectionModel[];
-	},
-	modelId = aiSettings.modelId,
-): AiModelRoute {
-	return resolveAiModelRoute({
-		providerId: aiSettings.providerId,
-		modelId,
-		apiFormat: aiSettings.apiFormat,
-		model: getAiConnectionModelMetadata(aiSettings.models ?? [], modelId),
-	});
-}
-
-function formatAiBasicEmotionFeedbackCapability(): string {
-	return "基础表情反馈可用";
-}
-
-function formatAiApiFormatLabel(apiFormat: AiApiFormat | undefined): string {
-	if (apiFormat === "openai-responses") {
-		return "OpenAI Responses";
-	}
-	if (apiFormat === "openai-chat-completions") {
-		return "OpenAI Chat Completions";
-	}
-	if (apiFormat === "anthropic-messages") {
-		return "Anthropic Messages";
-	}
-	if (apiFormat === "gemini-generate-content") {
-		return "Gemini GenerateContent";
-	}
-	if (apiFormat === "ai-sdk-adapter-fallback") {
-		return "SDK 兼容模式";
-	}
-	return "跟随服务商";
-}
-
-function getAiConnectionModelMetadata(
-	models: readonly AiConnectionModel[],
-	modelId: string,
-): AiConnectionModel | null {
-	return models.find((model) => model.id === modelId) ?? null;
 }
 
 function formatAiConnectionModelSource(source: AiConnectionModelSource): string {
@@ -784,18 +382,6 @@ function renderAiConfigurationCard({
 	`.trim();
 }
 
-function getAiApiFormatOptions(
-	providerId: AiSettingsSnapshot["providerId"],
-	servicePreset: AiServicePresetDescriptor | undefined,
-): readonly AiApiFormat[] {
-	if (servicePreset && servicePreset.providerId === providerId) {
-		return servicePreset.supportedApiFormats;
-	}
-
-	return listAiProviders().find((candidate) => candidate.id === providerId)
-		?.supportedApiFormats ?? ["ai-sdk-adapter-fallback"];
-}
-
 function getAiModelHintCopy(
 	provider: ReturnType<typeof listAiProviders>[number] | undefined,
 	apiFormat: AiApiFormat,
@@ -914,56 +500,6 @@ function renderAiServicePresetChooser(): string {
 			</div>
 		</section>
 	`.trim();
-}
-
-function getServicePresetForSettings(
-	aiSettings: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL">,
-): AiServicePresetDescriptor {
-	const inferredPresetId = inferAiServicePresetId({
-		providerId: aiSettings.providerId,
-		baseURL: aiSettings.baseURL,
-	});
-	const servicePresetId = aiSettings.servicePresetId ?? inferredPresetId;
-	const servicePreset = getAiServicePreset(servicePresetId);
-
-	return servicePreset.providerId === aiSettings.providerId
-		? servicePreset
-		: getAiServicePreset(inferredPresetId);
-}
-
-function getDefaultApiBaseURLForSettings(
-	provider: ReturnType<typeof listAiProviders>[number] | undefined,
-	servicePreset: AiServicePresetDescriptor,
-): string | undefined {
-	return servicePreset.defaultBaseURL ?? provider?.defaultBaseURL;
-}
-
-function hasCustomApiBaseURL(
-	baseURL: string | undefined,
-	defaultBaseURL: string | undefined,
-): boolean {
-	const normalizedBaseURL = normalizeAiServiceBaseURL(baseURL);
-	if (!normalizedBaseURL) {
-		return false;
-	}
-
-	const normalizedDefaultBaseURL = normalizeAiServiceBaseURL(defaultBaseURL);
-	return normalizedBaseURL !== normalizedDefaultBaseURL;
-}
-
-function shouldRenderApiAddressField({
-	aiSettings,
-	servicePreset,
-	defaultBaseURL,
-}: {
-	aiSettings: Pick<AiSettingsSnapshot, "baseURL">;
-	servicePreset: AiServicePresetDescriptor;
-	defaultBaseURL: string | undefined;
-}): boolean {
-	return servicePreset.id === "custom-openai-compatible"
-		|| servicePreset.id === "opencode-go"
-		|| servicePreset.credentialPolicy !== "required"
-		|| hasCustomApiBaseURL(aiSettings.baseURL, defaultBaseURL);
 }
 
 type AiDefaultModelOptionSource = "enabled" | "remote" | "recommended" | "manual";
