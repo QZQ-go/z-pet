@@ -1,0 +1,132 @@
+# Console Source Decomposition Roadmap
+
+> 类型：development task plan
+> 创建日期：2026-06-14
+> 状态：active
+> 长期事实源：`docs/design/control-console-ui-design.md`、`docs/design/ui-governance.md`、`docs/architecture/codebase-organization.done.md`
+> 目标代码：`src/styles/console*.css`、`src/console/action-editor.ts`、`src/console/ai-settings.ts`、`src/console/ai-settings-panel.ts`
+
+## 背景
+
+控制台已经成为当前最大的前端 surface。代码体检显示：
+
+- `src/console/` 约 28k 行，是最大前端域。
+- `src/styles/console.css` 拆分前约 2400 行，同时承接控制台壳层、AI 设置、divider 预览、traits / persona、suite / hatch review 等多个 surface。
+- `src/console/action-editor.ts` 约 2100 行，混合 preview lifecycle、picker、material pool、custom action group form、action card list 和 trigger field。
+- `src/console/ai-settings.ts` 与 `src/console/ai-settings-panel.ts` 分别承接 AI 设置 markup 和 interactions，后续小改动容易需要读取整个 provider / model / diagnostics / form flow。
+
+当前路线只做结构拆分，不改变控制台产品行为、DOM contract、CSS selector、可见文案、AI provider 语义或动作编辑数据模型。
+
+## 目标
+
+- 把控制台样式按 surface lane 拆分，降低 Agent 查找成本。
+- 保留 `console.css` 作为控制台 shell、导航、通用 section 和 summary row 样式。
+- 为后续 action editor 与 AI settings TypeScript 拆分记录安全波次。
+- 每一波都能单独验证，避免把视觉、交互和数据模型行为混进同一轮。
+
+## 非目标
+
+- 不重做控制台 UI 视觉。
+- 不修改 action editor、AI settings 或 suite panel 的用户行为。
+- 不迁移到框架组件或引入新的 UI 库。
+- 不把 shared primitive、adapter 和 surface-specific CSS 混成新的大文件。
+- 不删除历史兼容入口或改动 Tauri 窗口行为。
+
+## Wave 0：控制台 CSS Surface 分片
+
+状态：进行中。
+
+目标：
+
+- `console.css` 只保留控制台壳层、导航、通用 panel / section / summary / slider grid。
+- 新增 `console-ai-settings.css` 承接 `.pet-ai-*` 与 AI 设置表单响应式规则。
+- 新增 `console-divider.css` 承接 divider preview / editor 样式。
+- 新增 `console-traits.css` 承接 traits / persona preview 与 inspector 样式。
+- 新增 `console-suite.css` 承接 suite toolbar、hatch review、suite list card 与 suite 响应式规则。
+- 新增 `console-responsive.css` 保留原 `console.css` 尾部响应式覆盖顺序，避免 feature 分片提前改写 cascade。
+
+验收：
+
+```bash
+npx vitest run src/styles.test.ts src/styles-console.test.ts
+npm run build
+```
+
+## Wave 1：Action Editor 渲染与交互分片
+
+状态：planned。
+
+建议落点：
+
+- `src/console/action-editor-preview-lifecycle.ts`
+- `src/console/action-editor-picker.ts`
+- `src/console/action-editor-material-pool.ts`
+- `src/console/action-editor-custom-group-form.ts`
+- `src/console/action-editor-action-card-list.ts`
+- `src/console/action-editor-trigger-field.ts`
+
+边界：
+
+- 保持现有 exported helper 名称或通过 `action-editor.ts` re-export，避免测试和调用方一次性大改。
+- 不改变 DOM class、data attribute、pagination、trigger matching 或 preview once lifecycle。
+- 每次只移动一个职责块，补跑对应 action editor 测试。
+
+建议验证：
+
+```bash
+npx vitest run src/console/action-editor-panel.test.ts src/console/action-editor-card.test.ts src/console/action-editor-create-group-panel.test.ts src/styles-action-editor.test.ts
+```
+
+## Wave 2：AI Settings Markup 分片
+
+状态：planned。
+
+建议落点：
+
+- `src/console/ai-settings-diagnostics.ts`
+- `src/console/ai-settings-configuration-card.ts`
+- `src/console/ai-settings-form-dialog.ts`
+- `src/console/ai-settings-model-selector.ts`
+- `src/console/ai-settings-panel-render.ts`
+
+边界：
+
+- `renderAiSettingsPanel` 继续作为 public render surface。
+- 不改变 provider card grouping、model option collection、diagnostic redaction、credential policy copy 或 form feedback 语义。
+- 先拆纯 render / formatter helper，再拆依赖完整 snapshot 的 dialog 逻辑。
+
+建议验证：
+
+```bash
+npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.test.ts src/styles-console.test.ts
+```
+
+## Wave 3：AI Settings Interaction 分片
+
+状态：planned。
+
+建议落点：
+
+- `src/console/ai-settings-form-draft.ts`
+- `src/console/ai-settings-dialog-interactions.ts`
+- `src/console/ai-settings-model-manager-interactions.ts`
+- `src/console/ai-settings-connection-test-actions.ts`
+
+边界：
+
+- `mountAiSettingsPanelInteractions` 继续作为 interactions public entry。
+- 不改变 test/save block、remote model discovery、manual model parsing、credential save / clear、default model selection 或 toast 行为。
+- 避免把 interaction 拆分和 markup 重排混在同一提交。
+
+建议验证：
+
+```bash
+npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts
+```
+
+## 完成条件
+
+- `console.css` 不再承接大型 feature-specific selector 家族。
+- `action-editor.ts` 保留 aggregator / re-export 或小型组合职责，主要 feature helper 已按职责拆出。
+- `ai-settings.ts` 与 `ai-settings-panel.ts` 分别收窄到 render / interaction 入口，复杂 helper 已进入共置模块。
+- `docs/architecture/codebase-organization.done.md` 如需更新代码地图，应在最后一波完成后回填。

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	styles,
 	uiPrimitiveAdaptersStyles,
-	consoleStyles,
+	consoleSuiteStyles,
 	expectRuleContainsFrom,
 	expectRuleOmitsFrom,
 	expectNoRuleIn,
@@ -12,17 +12,17 @@ import {
 
 describe('console styles contract', () => {
 	it('keeps pet-suite delete menus in the suite card action cluster', () => {
-		expectRuleContainsFrom(consoleStyles, '.pet-console-suite-menu-trigger', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-menu-trigger', [
 			/position:\s*relative;/,
 		]);
-		expectRuleOmitsFrom(consoleStyles, '.pet-console-suite-menu-trigger', [
+		expectRuleOmitsFrom(consoleSuiteStyles, '.pet-console-suite-menu-trigger', [
 			/position:\s*absolute;/,
 		]);
 		expectRuleContains('.pet-console-suite-menu-wrap', [
 			/position:\s*relative;/,
 			/display:\s*inline-flex;/,
 		]);
-		expectRuleContainsFrom(consoleStyles, '.pet-console-suite-menu', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-menu', [
 			/position:\s*absolute;/,
 			/top:\s*calc\(100%\s*\+\s*6px\);/,
 			/right:\s*0;/,
@@ -37,12 +37,12 @@ describe('console styles contract', () => {
 			/padding:\s*4px;/,
 			/border-radius:\s*12px;/,
 		]);
-		expectRuleOmitsFrom(consoleStyles, '.pet-console-suite-menu-trigger', [
+		expectRuleOmitsFrom(consoleSuiteStyles, '.pet-console-suite-menu-trigger', [
 			/width:\s*30px;/,
 			/min-height:\s*30px;/,
 			/backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
 		]);
-		expectRuleOmitsFrom(consoleStyles, '.pet-console-suite-menu', [
+		expectRuleOmitsFrom(consoleSuiteStyles, '.pet-console-suite-menu', [
 			/min-width:\s*132px;/,
 			/padding:\s*4px;/,
 			/border-radius:\s*12px;/,
@@ -51,8 +51,9 @@ describe('console styles contract', () => {
 	});
 
 	it('keeps pet-suite switch actions on one line inside suite cards', () => {
-		expectRuleContains('.pet-console-suite-card__copy', [
-			/flex:\s*1\s+1\s+auto;/,
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__content', [
+			/display:\s*grid;/,
+			/align-self:\s*center;/,
 			/min-width:\s*0;/,
 		]);
 		expectRuleContains('.pet-console-suite-card .pet-console-button:not(.pet-console-suite-menu-trigger)', [
@@ -69,29 +70,29 @@ describe('console styles contract', () => {
 	});
 
 	it('keeps the hatch package review as a preview-left confirmation surface', () => {
-		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(240px,\s*0\.92fr\)\s+minmax\(260px,\s*1fr\);/,
 			/gap:\s*18px;/,
 			/border-radius:\s*18px;/,
 		]);
-		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review__media', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__media', [
 			/display:\s*grid;/,
 			/place-items:\s*center;/,
 			/min-height:\s*220px;/,
 			/overflow:\s*hidden;/,
 		]);
-		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review__image', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__image', [
 			/max-width:\s*100%;/,
 			/max-height:\s*360px;/,
 			/object-fit:\s*contain;/,
 		]);
-		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review__meta', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__meta', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
 			/gap:\s*8px\s+12px;/,
 		]);
-		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review__meta dd', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__meta dd', [
 			/overflow-wrap:\s*anywhere;/,
 			/font-size:\s*13px;/,
 		]);

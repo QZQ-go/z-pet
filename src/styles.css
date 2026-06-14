@@ -6,6 +6,11 @@
 @import "./styles/design-drafts.css";
 @import "./styles/pet-stage.css";
 @import "./styles/console.css";
+@import "./styles/console-ai-settings.css";
+@import "./styles/console-divider.css";
+@import "./styles/console-traits.css";
+@import "./styles/console-suite.css";
+@import "./styles/console-responsive.css";
 @import "./styles/action-editor.css";
 @import "./styles/console-assets-gallery.css";
 @import "./styles/playground.css";
