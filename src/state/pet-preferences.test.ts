@@ -5,6 +5,7 @@ import {
 } from "../suite/pet-action-editor-model";
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
+import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import {
 	DEFAULT_DIVIDER_PERCENT,
 	DEFAULT_PET_SCALE,
@@ -22,6 +23,11 @@ import {
 	savePetPreferences,
 } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
+import {
+	createDefaultSystemSuiteActionGroups,
+	createDefaultSystemSuiteAppearanceRefs,
+	createDefaultSystemSuiteGalleryItems,
+} from "./pet-system-suite-template";
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -50,22 +56,22 @@ function createStorageStub(): Storage {
 
 describe("pet-preferences", () => {
 	it("returns the default scale when storage is empty", () => {
+		const defaultAppearanceRefs = createDefaultSystemSuiteAppearanceRefs();
+		const defaultGalleryItems = createDefaultSystemSuiteGalleryItems();
+
 		expect(loadPetPreferences(createStorageStub())).toEqual({
 			petScale: DEFAULT_PET_SCALE,
 			schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			appearanceRefs: {},
+			appearanceRefs: defaultAppearanceRefs,
 			actionEditorActionGroupSettings: {},
-			actionGroups: expect.arrayContaining([
-				expect.objectContaining({ id: "idle" }),
-				expect.objectContaining({ id: "working" }),
-			]),
+			actionGroups: createDefaultSystemSuiteActionGroups({ actionGroupSettings: {} }),
 			createdActionGroups: [],
 			actionGroupMaterialPools: [],
 			removedActionEditorActionGroupIds: [],
 			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-			galleryItems: [],
+			galleryItems: defaultGalleryItems,
 			aiPersona: createDefaultPetAiPersona(),
 			gallerySystemItemNames: {},
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
@@ -83,24 +89,21 @@ describe("pet-preferences", () => {
 						schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
-						appearanceRefs: {},
+						appearanceRefs: defaultAppearanceRefs,
 						actionEditorActionGroupSettings: {},
-						actionGroups: expect.arrayContaining([
-							expect.objectContaining({ id: "idle" }),
-							expect.objectContaining({ id: "working" }),
-							]),
+						actionGroups: createDefaultSystemSuiteActionGroups({ actionGroupSettings: {} }),
 							createdActionGroups: [],
 							actionGroupMaterialPools: [],
 							removedActionEditorActionGroupIds: [],
 							triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-							galleryItems: [],
+							galleryItems: defaultGalleryItems,
 						aiPersona: createDefaultPetAiPersona(),
 					},
 				],
 			},
 			localAppState: {
 				petScale: DEFAULT_PET_SCALE,
-				galleryItems: [],
+				galleryItems: defaultGalleryItems,
 				gallerySystemItemNames: {},
 				dividerPercent: DEFAULT_DIVIDER_PERCENT,
 			},
@@ -167,6 +170,56 @@ describe("pet-preferences", () => {
 				idle: "data:image/png;base64,custom-idle",
 			},
 		});
+	});
+
+	it("backfills legacy added default template suites outside the default id", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-imported",
+				suites: [
+					{
+						id: "suite-1",
+						name: "猫娘小Z",
+						provenance: {
+							type: "template-seeded",
+							templateId: "default-pet",
+							templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+						},
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+					{
+						id: "suite-imported",
+						name: "Imported",
+						provenance: { type: "imported" },
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+		const defaultSuite = preferences.suiteLibrary.suites[0];
+
+		expect(defaultSuite.appearanceRefs).toEqual(createDefaultSystemSuiteAppearanceRefs());
+		expect(defaultSuite.galleryItems).toEqual(createDefaultSystemSuiteGalleryItems("suite-1"));
+		expect(defaultSuite.actionGroups).toEqual(createDefaultSystemSuiteActionGroups({
+			actionGroupSettings: {},
+		}));
+		expect(preferences.appearanceRefs).toEqual({});
 	});
 
 	it("preserves canonical v2 material identity and trigger contract across legacy saves", () => {
@@ -1802,9 +1855,12 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				idle: "data:image/png;base64,legacy-idle",
 			},
+			appearanceRefs: {
+				working: { type: "system", assetId: DEFAULT_SYSTEM_ASSET_IDS.working },
+			},
 			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
-			galleryItems: [],
+			galleryItems: createDefaultSystemSuiteGalleryItems(),
 			gallerySystemItemNames: {},
 		});
 	});
@@ -2520,7 +2576,7 @@ describe("pet-preferences", () => {
 				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
 			},
 		});
-		expect(imported?.appearanceRefs).toEqual({});
+		expect(imported?.appearanceRefs).toEqual(createDefaultSystemSuiteAppearanceRefs());
 	});
 
 	it("fails safely for incompatible portable suite packages", () => {

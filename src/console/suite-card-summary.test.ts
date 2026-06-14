@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import type { PetSuite } from "../state/pet-preferences";
+import { createDefaultTemplateSeededSuite } from "../state/pet-system-suite-template";
 import {
 	formatSuiteSizeLabel,
 	projectPetSuiteCardSummary,
@@ -26,6 +27,23 @@ function createSuite(overrides: Partial<PetSuite> = {}): PetSuite {
 }
 
 describe("projectPetSuiteCardSummary", () => {
+	it("summarizes the default template suite as a complete system-backed suite", () => {
+		const summary = projectPetSuiteCardSummary({
+			suite: createDefaultTemplateSeededSuite(),
+			activeSuiteId: "suite-imported",
+		});
+
+		expect(summary.primaryPreviewSrc).toBe("/src/assets/pet-xiaoz-idle.webp");
+		expect(summary.imageCount).toBe(18);
+		expect(summary.galleryItemCount).toBe(18);
+		expect(summary.completeness).toMatchObject({
+			configured: 6,
+			expected: 6,
+			label: "6 / 6 核心素材",
+			tone: "success",
+		});
+	});
+
 	it("summarizes a template-seeded suite with system preview refs", () => {
 		const summary = projectPetSuiteCardSummary({
 			suite: createSuite({

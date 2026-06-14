@@ -183,6 +183,11 @@ function collectImageKeys(suite: PetSuite): Set<string> {
 	});
 
 	suite.galleryItems.forEach((item) => {
+		if (item.assetId?.startsWith("default-pet/")) {
+			imageKeys.add(`system:${item.assetId}`);
+			return;
+		}
+
 		if (item.assetId?.trim()) {
 			imageKeys.add(`gallery-asset:${item.assetId.trim()}`);
 			return;

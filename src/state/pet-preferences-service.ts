@@ -99,8 +99,14 @@ export function createPetPreferencesService({
 
   function commit(updateSnapshot: (currentSnapshot: PetPreferences) => PetPreferences): PetPreferences {
     const currentSnapshot = loadPetPreferences(storage, loadOptions);
+    const nextSnapshot = updateSnapshot(currentSnapshot);
+
+    if (nextSnapshot === currentSnapshot) {
+      return clonePreferences(snapshot);
+    }
+
     snapshot = sanitizePetPreferences({
-      ...updateSnapshot(currentSnapshot),
+      ...nextSnapshot,
       installedAssetRegistry,
     });
     savePetPreferences(storage, {

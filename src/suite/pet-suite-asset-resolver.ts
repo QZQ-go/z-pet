@@ -54,6 +54,10 @@ export function resolveActionGroupAssetSources<T extends PetActionEditorCreatedA
   installedAssetRegistry?: InstalledAssetRegistry,
 ): T[] {
   return actionGroups.map((actionGroup) => {
+    if (actionGroup.assetRef?.type !== 'user') {
+      return actionGroup;
+    }
+
     const entry = resolveSuiteAssetRef(actionGroup.assetRef, installedAssetRegistry);
 
     return entry ? { ...actionGroup, imageSrc: entry.src } : actionGroup;

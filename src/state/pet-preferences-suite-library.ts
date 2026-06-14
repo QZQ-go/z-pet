@@ -43,7 +43,12 @@ import {
   sanitizePetTriggerBindings,
 } from './pet-trigger-bindings';
 import { sanitizePetSuiteProvenance } from './pet-suite-policy';
-import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
+import {
+  createDefaultSystemSuiteActionGroups,
+  createDefaultSystemSuiteAppearanceRefs,
+  createDefaultSystemSuiteGalleryItems,
+  createDefaultTemplateSeededSuite,
+} from './pet-system-suite-template';
 import {
   resolveActionEditorActionGroupSettingsValue,
   clampRestDurationMs,
@@ -227,6 +232,15 @@ export function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryIte
   return galleryItems.map((item) => ({ ...item }));
 }
 
+function clonePetSuiteActionGroup(
+  group: PetActionEditorSuiteActionGroupInput,
+): PetActionEditorSuiteActionGroupInput {
+  return {
+    ...group,
+    ...(group.assetRef ? { assetRef: cloneActionEditorAssetRef(group.assetRef) } : {}),
+  };
+}
+
 export function cloneActionGroupMaterialPools(
   pools: PetActionGroupMaterialPool[],
 ): PetActionGroupMaterialPool[] {
@@ -246,6 +260,55 @@ function normalizeSuiteGalleryItems(galleryItems: unknown, suiteId: string): Pet
     ...item,
     suiteId,
   }));
+}
+
+function isDefaultTemplateSeededSuite(
+  provenance: ReturnType<typeof sanitizePetSuiteProvenance>,
+): boolean {
+  return provenance.type === 'template-seeded' &&
+    provenance.templateId === DEFAULT_SYSTEM_SUITE_TEMPLATE_ID;
+}
+
+function backfillDefaultSystemAppearanceRefs(
+  appearanceRefs: SuiteAppearanceRefs,
+  appearanceSources: Partial<Record<PetVisualSlot, string>>,
+): SuiteAppearanceRefs {
+  const defaultRefs = createDefaultSystemSuiteAppearanceRefs();
+  return Object.entries(defaultRefs).reduce<SuiteAppearanceRefs>((nextRefs, [slot, ref]) => {
+    const visualSlot = slot as PetVisualSlot;
+
+    if (!nextRefs[visualSlot] && !appearanceSources[visualSlot]) {
+      nextRefs[visualSlot] = { ...ref };
+    }
+
+    return nextRefs;
+  }, { ...appearanceRefs });
+}
+
+function backfillDefaultSystemActionGroupRefs(
+  actionGroups: PetActionEditorSuiteActionGroupInput[],
+  actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+  createdActionGroups: PetActionEditorCreatedActionGroupInput[],
+  removedActionEditorActionGroupIds: string[],
+): PetActionEditorSuiteActionGroupInput[] {
+  const defaultActionGroupsById = new Map(
+    createDefaultSystemSuiteActionGroups({
+      actionGroupSettings,
+      createdActionGroups,
+      removedActionEditorActionGroupIds,
+    }).map((group) => [group.id, group]),
+  );
+
+  return actionGroups.map((group) => {
+    if (group.assetRef) {
+      return clonePetSuiteActionGroup(group);
+    }
+
+    const defaultGroup = defaultActionGroupsById.get(group.id);
+    return defaultGroup?.assetRef
+      ? { ...group, assetRef: cloneActionEditorAssetRef(defaultGroup.assetRef) }
+      : clonePetSuiteActionGroup(group);
+  });
 }
 
 function createOptionalAiPersonaPatch(
@@ -411,6 +474,7 @@ function sanitizeSuite(
   value: unknown,
   fallback: PetSuite,
   installedAssetRegistry?: InstalledAssetRegistry,
+  options: { backfillDefaultSystemAssets?: boolean } = {},
 ): PetSuite | undefined {
   if (typeof value !== 'object' || value === null) {
     return undefined;
@@ -458,6 +522,19 @@ function sanitizeSuite(
   );
   const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(candidate.actionGroupsV2);
   const provenance = sanitizePetSuiteProvenance(candidate.provenance, id);
+  const shouldBackfillDefaultSystemAssets = options.backfillDefaultSystemAssets !== false &&
+    isDefaultTemplateSeededSuite(provenance);
+  const nextAppearanceRefs = shouldBackfillDefaultSystemAssets
+    ? backfillDefaultSystemAppearanceRefs(appearanceRefs, appearanceSources)
+    : appearanceRefs;
+  const nextActionGroups = shouldBackfillDefaultSystemAssets
+    ? backfillDefaultSystemActionGroupRefs(
+        actionGroups,
+        actionEditorActionGroupSettings,
+        createdActionGroups,
+        removedActionEditorActionGroupIds,
+      )
+    : actionGroups;
   const triggerBindings = resolveSuiteTriggerBindings(candidate.triggerBindings, actionGroups, {
     migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(candidate.triggerBindings, candidate.actionGroups),
   });
@@ -465,7 +542,7 @@ function sanitizeSuite(
     id,
     provenance,
     triggerBindings,
-    actionGroups,
+    nextActionGroups,
   );
   const nextTriggerBindings = shouldBackfillThinkingBinding
     ? {
@@ -489,13 +566,13 @@ function sanitizeSuite(
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: resolveSuiteAppearanceSources({
-      appearanceRefs,
+      appearanceRefs: nextAppearanceRefs,
       appearanceSources,
       installedAssetRegistry,
     }),
-    appearanceRefs,
+    appearanceRefs: nextAppearanceRefs,
     actionEditorActionGroupSettings,
-    actionGroups,
+    actionGroups: nextActionGroups,
     ...(actionGroupsV2 ? { actionGroupsV2 } : {}),
     createdActionGroups,
     actionGroupMaterialPools,
@@ -503,7 +580,9 @@ function sanitizeSuite(
     triggerBindings: nextTriggerBindings,
     galleryItems: galleryItems.length > 0
       ? galleryItems
-      : cloneGalleryItems(fallback.galleryItems),
+      : shouldBackfillDefaultSystemAssets
+        ? createDefaultSystemSuiteGalleryItems(id)
+        : cloneGalleryItems(fallback.galleryItems),
     ...createOptionalAiPersonaPatch(candidate.aiPersona ?? fallbackAiPersona, {
       dropDefaultPersona: provenance.type !== 'template-seeded',
     }),
@@ -647,6 +726,7 @@ export function sanitizePetSuitePackage(
       : candidate.suite,
     fallbackSuite,
     installedAssetRegistry,
+    { backfillDefaultSystemAssets: false },
   );
 
   return sanitizedSuite ? createPortableSuite(sanitizedSuite) : null;

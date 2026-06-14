@@ -6,6 +6,10 @@ import {
 } from './pet-preferences-service';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION } from './pet-preferences-types';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
+import {
+  createDefaultSystemSuiteAppearanceRefs,
+  createDefaultSystemSuiteGalleryItems,
+} from './pet-system-suite-template';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -42,9 +46,10 @@ describe('createPetPreferencesService', () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
+			appearanceRefs: createDefaultSystemSuiteAppearanceRefs(),
 			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
-			galleryItems: [],
+			galleryItems: createDefaultSystemSuiteGalleryItems(),
 			gallerySystemItemNames: {},
 			dividerPercent: 50,
 		});
@@ -95,10 +100,10 @@ describe('createPetPreferencesService', () => {
 			},
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			appearanceRefs: {},
+			appearanceRefs: createDefaultSystemSuiteAppearanceRefs(),
 			createdActionGroups: [],
 			removedActionEditorActionGroupIds: [],
-			galleryItems: [],
+			galleryItems: createDefaultSystemSuiteGalleryItems('suite-2'),
 		});
 		expect(added.restConfig).toEqual({
 			...DEFAULT_PET_REST_CONFIG,
@@ -234,7 +239,7 @@ describe('createPetPreferencesService', () => {
       reason: 'Error',
       payload: {
         suiteCount: 1,
-        galleryItemCount: 0,
+        galleryItemCount: 18,
       },
     });
   });
@@ -730,10 +735,10 @@ describe('createPetPreferencesService', () => {
 			},
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			appearanceRefs: {},
+			appearanceRefs: createDefaultSystemSuiteAppearanceRefs(),
 			createdActionGroups: [],
 			removedActionEditorActionGroupIds: [],
-			galleryItems: [],
+			galleryItems: createDefaultSystemSuiteGalleryItems(),
 		});
 		expect(updated.dividerPercent).toBe(35);
 		expect(updated.localAppState.dividerPercent).toBe(35);

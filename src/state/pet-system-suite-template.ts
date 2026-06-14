@@ -1,14 +1,54 @@
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
-import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
+import {
+  createDefaultPetActionEditorSuiteActionGroups,
+  isBuiltInActionEditorActionGroupId,
+  type PetActionEditorSuiteActionGroupInput,
+} from '../suite/pet-action-editor-model';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_SYSTEM_ASSET_IDS } from '../asset-store/pet-asset-registry';
 import {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
   DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
   DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+  type SuiteAppearanceRefs,
 } from './pet-preferences-types';
 import { DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
-import type { PetSuite } from './pet-preferences-types';
+import type { PetGalleryItem, PetSuite } from './pet-preferences-types';
+
+export function createDefaultSystemSuiteAppearanceRefs(): SuiteAppearanceRefs {
+  return Object.fromEntries(
+    Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => [
+      slot,
+      { type: 'system', assetId },
+    ]),
+  ) as SuiteAppearanceRefs;
+}
+
+export function createDefaultSystemSuiteActionGroups(
+  options: Parameters<typeof createDefaultPetActionEditorSuiteActionGroups>[0],
+): PetActionEditorSuiteActionGroupInput[] {
+  return createDefaultPetActionEditorSuiteActionGroups(options).map((group) => (
+    isBuiltInActionEditorActionGroupId(group.id)
+      ? {
+          ...group,
+          assetRef: { type: 'system', assetId: DEFAULT_SYSTEM_ASSET_IDS[group.visualSlot] },
+        }
+      : group
+  ));
+}
+
+export function createDefaultSystemSuiteGalleryItems(suiteId = DEFAULT_PET_SUITE_ID): PetGalleryItem[] {
+  return Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => ({
+    id: `${suiteId}-system-${slot}`,
+    assetId,
+    name: slot,
+    originalImageName: `${slot}.webp`,
+    userImageName: '',
+    src: '',
+    suiteId,
+  }));
+}
 
 export interface SystemSuiteTemplate {
   id: string;
@@ -31,14 +71,14 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
       restConfig: { ...DEFAULT_PET_REST_CONFIG },
       appearanceSources: {},
-      appearanceRefs: {},
+      appearanceRefs: createDefaultSystemSuiteAppearanceRefs(),
       actionEditorActionGroupSettings: {},
-      actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
+      actionGroups: createDefaultSystemSuiteActionGroups({ actionGroupSettings: {} }),
       createdActionGroups: [],
       actionGroupMaterialPools: [],
       removedActionEditorActionGroupIds: [],
       triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
-      galleryItems: [],
+      galleryItems: createDefaultSystemSuiteGalleryItems(overrides.id ?? DEFAULT_PET_SUITE_ID),
       aiPersona: createDefaultPetAiPersona(),
     };
   },
