@@ -2123,8 +2123,6 @@ describe("ai-settings-panel", () => {
 	it("activates, tests, and deletes saved AI configurations from the configuration list", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
-		vi.stubGlobal("navigator", { clipboard: { writeText } });
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
@@ -2265,53 +2263,16 @@ describe("ai-settings-panel", () => {
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("https://api.anthropic.com/v1");
 		expect(root.textContent).not.toContain("secret");
-
-		const copyDiagnosticAction = root.querySelector<HTMLButtonElement>(
-			"[data-ai-connection-diagnostic-copy]",
-		);
-		if (!copyDiagnosticAction) {
-			throw new Error("Expected redacted diagnostic copy action to mount");
-		}
-		copyDiagnosticAction.click();
-
-		await vi.waitFor(() => {
-			expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"ok": true'));
-		});
-		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
-		expect(copiedDiagnostic).toMatchObject({
-			ok: true,
-			provider: "anthropic",
-			model: "claude-sonnet-4-5",
-			compatibilityMode: "Anthropic Messages",
-			endpoint: "POST /messages",
-			baseURL: "https://api.anthropic.com/v1",
-			credential: "z-pet-local-file",
-			httpStatus: 200,
-			errorKind: null,
-			petCapabilities: {
-				basicEmotionFeedback: true,
-			},
-		});
-		expect(copiedDiagnostic.petCapabilities).not.toHaveProperty("structuredActionSuggestions");
-		expect(writeText.mock.calls[0]?.[0]).not.toContain("secret");
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "诊断已复制",
-			message: "已复制脱敏后的连接诊断。",
-			tone: "success",
-		});
+		expect(root.querySelector("[data-ai-connection-diagnostic-copy]")).toBeNull();
 
 		openAiPanel(root);
 		findConfigurationAction("data-ai-configuration-delete")?.click();
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
 	});
 
-	it("copies a redacted chat action diagnostic from the AI settings panel", async () => {
+	it("shows chat action diagnostic details without a local copy action", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
-			Promise.resolve(),
-		);
-		vi.stubGlobal("navigator", { clipboard: { writeText } });
 		defaultAiChatTraceStore.clear();
 		defaultAiChatTraceStore.append({
 			traceId: "chat:conversation-1:message-1",
@@ -2342,51 +2303,12 @@ describe("ai-settings-panel", () => {
 		expect(diagnostic?.textContent).toContain("feedback-thinking");
 		expect(diagnostic?.textContent).toContain("可用");
 		expect(diagnostic?.textContent).not.toContain("sk-secret-value");
-
-		const copyAction = root.querySelector<HTMLButtonElement>(
-			"[data-ai-chat-action-diagnostic-copy]",
-		);
-		if (!copyAction) {
-			throw new Error("Expected chat action diagnostic copy action to mount");
-		}
-		copyAction.click();
-
-		await vi.waitFor(() => {
-			expect(writeText).toHaveBeenCalledWith(
-				expect.stringContaining('"kind": "ai-chat-action-diagnostic"'),
-			);
-		});
-		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
-
-		expect(copiedDiagnostic).toMatchObject({
-			kind: "ai-chat-action-diagnostic",
-			appSurface: "console-ai-settings",
-			appMode: "console",
-			runtimeProjection: {
-				hasFeedbackThinkingAction: true,
-			},
-		});
-		expect(copiedDiagnostic.trace.events[0].payloadSummary.actionToken).toBe(
-			"feedback-thinking",
-		);
-		expect(copiedDiagnostic.trace.events[0].payloadSummary.apiKey).toBe(
-			"[redacted]",
-		);
-		expect(writeText.mock.calls[0]?.[0]).not.toContain("sk-secret-value");
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "诊断已复制",
-			message: "已复制脱敏后的聊天动作诊断。",
-			tone: "success",
-		});
+		expect(root.querySelector("[data-ai-chat-action-diagnostic-copy]")).toBeNull();
 	});
 
-	it("shows and copies the recent AI chat failure diagnostic", async () => {
+	it("shows the recent AI chat failure diagnostic without a local copy action", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
-			Promise.resolve(),
-		);
-		vi.stubGlobal("navigator", { clipboard: { writeText } });
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -2425,34 +2347,7 @@ describe("ai-settings-panel", () => {
 		expect(diagnostic?.textContent).toContain("responses");
 		expect(diagnostic?.textContent).toContain("404");
 		expect(diagnostic?.textContent).not.toContain("sk-secret-value");
-
-		const copyAction = root.querySelector<HTMLButtonElement>(
-			"[data-ai-chat-failure-diagnostic-copy]",
-		);
-		if (!copyAction) {
-			throw new Error("Expected chat failure diagnostic copy action to mount");
-		}
-		copyAction.click();
-
-		await vi.waitFor(() => {
-			expect(writeText).toHaveBeenCalledWith(
-				expect.stringContaining('"kind": "ai-chat-failure-diagnostic"'),
-			);
-		});
-		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
-
-		expect(copiedDiagnostic).toMatchObject({
-			kind: "ai-chat-failure-diagnostic",
-			errorCode: "model-unavailable",
-			baseURLOrigin: "https://api.example.com/v1",
-			httpStatus: 404,
-			failureStage: "chat-request",
-		});
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "诊断已复制",
-			message: "已复制最近聊天失败诊断。",
-			tone: "success",
-		});
+		expect(root.querySelector("[data-ai-chat-failure-diagnostic-copy]")).toBeNull();
 	});
 
 	it("shows an empty or compatibility state for recent AI chat failures", async () => {
@@ -2495,11 +2390,9 @@ describe("ai-settings-panel", () => {
 		});
 	});
 
-	it("renders failed connection diagnostics as user-facing summaries with redacted copy", async () => {
+	it("renders failed connection diagnostics as user-facing summaries without a local copy action", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
-		vi.stubGlobal("navigator", { clipboard: { writeText } });
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			modelId: "gpt-4o-mini",
@@ -2541,25 +2434,7 @@ describe("ai-settings-panel", () => {
 		expect(diagnostic?.textContent).toContain("HTTP");
 		expect(diagnostic?.textContent).toContain("401");
 		expect(root.textContent).not.toContain("secret");
-
-		root.querySelector<HTMLButtonElement>("[data-ai-connection-diagnostic-copy]")?.click();
-
-		await vi.waitFor(() => {
-			expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"errorKind": "invalid-credential"'));
-		});
-		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
-		expect(copiedDiagnostic).toMatchObject({
-			ok: false,
-			provider: "openai-compatible",
-			model: "gpt-4o-mini",
-			compatibilityMode: "OpenAI Responses",
-			endpoint: "POST /responses",
-			baseURL: "https://api.example.com/v1",
-			credential: "stored",
-			httpStatus: 401,
-			errorKind: "invalid-credential",
-		});
-		expect(writeText.mock.calls[0]?.[0]).not.toContain("secret");
+		expect(root.querySelector("[data-ai-connection-diagnostic-copy]")).toBeNull();
 	});
 
 	it("refreshes remote models in model management and preserves manual models", async () => {

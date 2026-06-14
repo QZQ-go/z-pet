@@ -61,10 +61,11 @@ import {
 } from "./suite-package-actions";
 import {
 	clearConsoleLocalDiagnostics,
-	createConsoleLocalDiagnosticCopy,
+	createConsoleDiagnosticReportCopy,
 } from "../diagnostics/local-diagnostics-copy";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import type { PetPreferencesDiagnosticEvent } from "../state/pet-preferences";
+import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
 
@@ -94,13 +95,13 @@ async function createDefaultAiFailureDiagnosticsProvider(
 		const driver = createConversationTauriSqliteDriver();
 		await driver.initialize();
 		return createConversationTauriSqliteStore(driver).getAiFailureDiagnostics({
-			limit: 1,
+			limit: 10,
 		});
 	}
 
 	return createConversationStoreFromPetChatHistoryStore(
 		createStoragePetChatHistoryStore(storage),
-	).getAiFailureDiagnostics({ limit: 1 });
+	).getAiFailureDiagnostics({ limit: 10 });
 }
 
 export function mountPetConsoleApp(
@@ -224,7 +225,6 @@ export function mountPetConsoleApp(
 
 		mountLocalDiagnosticCopyAction();
 		mountLocalDiagnosticClearAction();
-		mountAiDiagnosticCopyActions();
 		refreshAiFailureDiagnosticsForAiPanel();
 	}
 
@@ -261,61 +261,6 @@ export function mountPetConsoleApp(
 		});
 	}
 
-	function mountAiDiagnosticCopyActions(): void {
-		const copyActions = [
-			...Array.from(
-				root.querySelectorAll<HTMLButtonElement>(
-					"[data-ai-connection-diagnostic-copy]",
-				),
-			).map((action) => ({
-				action,
-				diagnostic: action.dataset.aiConnectionDiagnosticCopy,
-				successMessage: "已复制脱敏后的连接诊断。",
-			})),
-			...Array.from(
-				root.querySelectorAll<HTMLButtonElement>(
-					"[data-ai-chat-action-diagnostic-copy]",
-				),
-			).map((action) => ({
-				action,
-				diagnostic: action.dataset.aiChatActionDiagnosticCopy,
-				successMessage: "已复制脱敏后的聊天动作诊断。",
-			})),
-			...Array.from(
-				root.querySelectorAll<HTMLButtonElement>(
-					"[data-ai-chat-failure-diagnostic-copy]",
-				),
-			).map((action) => ({
-				action,
-				diagnostic: action.dataset.aiChatFailureDiagnosticCopy,
-				successMessage: "已复制最近聊天失败诊断。",
-			})),
-		];
-
-		copyActions.forEach(({ action, diagnostic, successMessage }) => {
-			action.addEventListener("click", () => {
-				const clipboard = navigator.clipboard;
-
-				if (!diagnostic || !clipboard?.writeText) {
-					toastController.show({
-						title: "无法复制诊断",
-						message: "当前环境不可用剪贴板写入。",
-						tone: "neutral",
-					});
-					return;
-				}
-
-				void clipboard.writeText(diagnostic).then(() => {
-					toastController.show({
-						title: "诊断已复制",
-						message: successMessage,
-						tone: "success",
-					});
-				});
-			});
-		});
-	}
-
 	function mountLocalDiagnosticCopyAction(): void {
 		const copyAction = root.querySelector<HTMLButtonElement>(
 			"[data-local-diagnostic-copy]",
@@ -326,26 +271,46 @@ export function mountPetConsoleApp(
 
 			if (!clipboard?.writeText) {
 				toastController.show({
-					title: "无法复制诊断",
+					title: "无法导出诊断",
 					message: "当前环境不可用剪贴板写入。",
 					tone: "neutral",
 				});
 				return;
 			}
 
-			void createConsoleLocalDiagnosticCopy("console")
+			const provider = aiFailureDiagnosticsProvider
+				?? (() => createDefaultAiFailureDiagnosticsProvider(preferencesStorage));
+			const currentAiState = aiSettingsState.getSnapshot();
+			const aiFailureDiagnosticsPromise =
+				currentAiState.aiFailureDiagnostics === null
+					? provider().then((diagnostics) => [...diagnostics])
+					: Promise.resolve([...currentAiState.aiFailureDiagnostics]);
+
+			void aiFailureDiagnosticsPromise
+				.then((aiFailureDiagnostics) =>
+					createConsoleDiagnosticReportCopy("console", {
+						aiConnectionDiagnostic:
+							aiSettingsState.getSnapshot().aiConnectionDiagnostic,
+						aiFailureDiagnostics,
+						savedConfigurationDiagnostics: createSavedAiConfigurationDiagnostics({
+							aiConfigurations: aiSettingsStore.getConfigurations(),
+							activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
+							aiCredentialStore,
+						}),
+					}),
+				)
 				.then((diagnostic) => clipboard.writeText(diagnostic))
 				.then(() => {
 					toastController.show({
-						title: "诊断已复制",
-						message: "已复制脱敏后的本机诊断。",
+						title: "诊断已导出",
+						message: "已导出脱敏诊断报告到剪贴板。",
 						tone: "success",
 					});
 				})
 				.catch(() => {
 					toastController.show({
-						title: "诊断复制失败",
-						message: "本机诊断生成或剪贴板写入失败。",
+						title: "诊断导出失败",
+						message: "诊断报告生成或剪贴板写入失败。",
 						tone: "neutral",
 					});
 				});

@@ -12,7 +12,10 @@ import {
 	type AiChatTraceEvent,
 	type AiChatTraceStore,
 } from "../chat/pet-chat-observability";
-import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import {
+	redactAiConnectionBaseURL,
+	type AiConnectionDiagnostic,
+} from "../ai/ai-connection-diagnostic";
 import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 
 export interface ConsoleLocalDiagnosticSummary {
@@ -187,7 +190,7 @@ function normalizeAiConnectionDiagnostic(
 		status: diagnostic.ok ? "ok" : "failed",
 		providerId: diagnostic.providerId,
 		modelId: diagnostic.modelId,
-		baseURL: diagnostic.baseURL ?? null,
+		baseURL: redactAiConnectionBaseURL(diagnostic.baseURL) ?? null,
 		apiFormat: diagnostic.apiFormat,
 		endpointKind: diagnostic.endpointKind,
 		credentialSource: diagnostic.credentialSource,

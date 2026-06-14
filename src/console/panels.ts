@@ -122,7 +122,7 @@ export const PET_CONSOLE_SECTIONS = [
 		group: "maintenance",
 		title: "诊断",
 		eyebrow: "Diagnostics",
-		summary: "复制脱敏排障摘要，清除本机诊断记录。",
+		summary: "导出脱敏诊断报告，清除本机诊断记录。",
 	},
 ] as const;
 
