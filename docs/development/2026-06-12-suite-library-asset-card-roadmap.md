@@ -249,6 +249,8 @@ preview cycle 可以先用 CSS / JS 定时切换 `previewSources` 中的 `img`�
 
 ### Wave 1：摘要投影与静态横向卡
 
+> 进度：2026-06-14 已完成第一阶段实现与验证。新增 `src/console/suite-card-summary.ts` 作为纯 UI 投影，控制台套组页已改为 summary toolbar + 横向 suite asset row list，保留既有导入 / 导出 / 切换 / 菜单 data attributes；体积、格式和最大尺寸仍按 Wave 2 接 installed asset index。
+
 - 新增 `projectPetSuiteCardSummary` 纯函数，建议与 `renderPetSuitePanel` 共置或拆入 `src/console/suite-card-summary.ts`。
 - `renderPetSuitePanel` 改用横向 suite row list。
 - 用静态 `idle` / contact sheet / empty preview 填充预览区。
@@ -310,9 +312,17 @@ preview cycle 可以先用 CSS / JS 定时切换 `previewSources` 中的 `img`�
 - `npm test`
 - `npm run build`
 - `npx vitest run src/console/suite-panel.test.ts`
+- `npx vitest run src/console/suite-card-summary.test.ts`
 - `npx vitest run src/tauri-config.test.ts` 仅在触碰 Tauri 配置时需要，本路线默认不需要。
 - 浏览器 QA：`http://localhost:1420/?view=console&section=suite`
 - 三档 viewport 无横向溢出：`1100x760`、`820x620`、`560x420`
+
+## QA 记录
+
+- 2026-06-14 Wave 1 浏览器 QA：入口 `http://localhost:1420/?view=console&section=suite`，DPR 1。
+- `1100x760`：suite panel mounted，`document/body/main` 均无横向溢出，suite card `800x142`，最大字号 `24px`，card-like 节点 1，shadow 节点 3；当前单套组默认数据展示 empty preview、来源与完整度，主操作集中在 toolbar / row action。
+- `820x620`：无横向溢出，suite card `740x170`，最大字号 `24px`，action 区折到内容列下方，未观察到文本重叠。
+- `560x420`：无横向溢出，suite card `520x192`，最大字号 `24px`，preview 保持固定尺寸，row action 折到底部，未观察到卡片套卡片或装饰性渐变。
 
 ## 风险与取舍
 

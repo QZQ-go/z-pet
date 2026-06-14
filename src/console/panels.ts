@@ -24,6 +24,11 @@ import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { renderPetMotionLayerStack } from "../runtime/pet-stage";
 import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
 import { escapeHtml } from "./rendering";
+import {
+	formatSuiteSizeLabel,
+	projectPetSuiteCardSummary,
+	type PetSuiteCardSummary,
+} from "./suite-card-summary";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 type PetGalleryOrigin = "system" | "user";
@@ -223,10 +228,76 @@ export function resolveActivePetSuite(suiteLibrary: PetSuiteLibrary): PetSuite {
 }
 
 export function formatSuiteCardMeta(suite: PetSuite): string {
-	const overrideCount = Object.keys(suite.appearanceSources).length;
+	const overrideCount = new Set([
+		...Object.keys(suite.appearanceRefs),
+		...Object.keys(suite.appearanceSources),
+	]).size;
 	const createdActionGroupCount = suite.createdActionGroups.length;
 
 	return `${overrideCount} 个图片覆盖 · ${createdActionGroupCount} 个新增动作组`;
+}
+
+function renderSuitePreview(summary: PetSuiteCardSummary): string {
+	if (
+		summary.configuredSlotCount === 0 &&
+		summary.galleryItemCount > 1 &&
+		summary.previewSources.length > 0
+	) {
+		return `
+			<div class="pet-console-suite-card__preview pet-console-suite-card__preview--sheet" data-suite-preview>
+				${summary.previewSources
+					.slice(0, 4)
+					.map((src, index) => `
+						<img src="${escapeHtml(src)}" alt="${escapeHtml(summary.name)} 预览 ${index + 1}" loading="lazy" data-suite-preview-frame>
+					`.trim())
+					.join("")}
+			</div>
+		`.trim();
+	}
+
+	if (summary.primaryPreviewSrc) {
+		return `
+			<div class="pet-console-suite-card__preview" data-suite-preview>
+				<img src="${escapeHtml(summary.primaryPreviewSrc)}" alt="${escapeHtml(summary.name)} 预览" loading="lazy" data-suite-preview-frame>
+			</div>
+		`.trim();
+	}
+
+	return `
+		<div class="pet-console-suite-card__preview pet-console-suite-card__preview--empty" data-suite-preview>
+			<span>无预览</span>
+		</div>
+	`.trim();
+}
+
+function renderSuiteCardTags(summary: PetSuiteCardSummary): string {
+	const tags = summary.configuredCoreSlotLabels.slice(0, 3);
+
+	if (tags.length === 0) {
+		return `<span class="pet-console-suite-card__muted">核心素材待配置</span>`;
+	}
+
+	return tags
+		.map((label) => `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-card__chip">${escapeHtml(label)}</span>`)
+		.join("");
+}
+
+function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
+	const sizeLabel = formatSuiteSizeLabel(summary.totalAssetBytes);
+	const secondaryItems = [
+		summary.provenanceLabel,
+		...summary.formatLabels,
+		summary.maxImageSizeLabel,
+	].filter((item): item is string => Boolean(item));
+
+	return `
+		<p class="pet-console-suite-card__meta">
+			${summary.imageCount} 张图片 · ${summary.galleryItemCount} 个图库项 · ${summary.createdActionGroupCount} 个新增动作组 · ${escapeHtml(sizeLabel)}
+		</p>
+		<p class="pet-console-suite-card__meta pet-console-suite-card__meta--secondary">
+			${escapeHtml(secondaryItems.length > 0 ? secondaryItems.join(" · ") : summary.provenanceLabel)}
+		</p>
+	`.trim();
 }
 
 export function canShowSuiteDeleteAction(
@@ -282,6 +353,11 @@ export function renderPetSuitePanel({
 }): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const suiteCountLabel = `${suiteLibrary.suites.length} 个本机套组`;
+	const activeSummary = projectPetSuiteCardSummary({
+		suite: activeSuite,
+		activeSuiteId: activeSuite.id,
+	});
+	const activeSizeLabel = formatSuiteSizeLabel(activeSummary.totalAssetBytes);
 
 	return `
 		<section class="pet-console-panel" data-console-panel="suite">
@@ -292,14 +368,13 @@ export function renderPetSuitePanel({
 					<p class="pet-console-section__caption">切换当前正在使用的完整桌宠；窗口状态、图库浏览习惯和本机凭据不会跟随套组切换。</p>
 				</div>
 			</div>
-			<div class="pet-console-suite-hero" data-suite-library>
-				<div>
+			<div class="pet-console-suite-toolbar" data-suite-library>
+				<div class="pet-console-suite-toolbar__summary">
 					<p class="pet-console-section__eyebrow">Active Suite</p>
 					<h3 data-suite-active-name>${escapeHtml(activeSuite.name)}</h3>
-					<p>${suiteCountLabel} · ${escapeHtml(formatSuiteCardMeta(activeSuite))}</p>
+					<p>当前使用：${escapeHtml(activeSuite.name)} · ${suiteCountLabel} · ${activeSummary.imageCount} 张图片 · ${escapeHtml(activeSizeLabel)}</p>
 				</div>
-				<div class="pet-console-suite-hero__actions">
-					<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-hero__status">当前使用</span>
+				<div class="pet-console-suite-toolbar__actions">
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-add-default>添加默认套组</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-import>导入文件</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-import-directory>导入目录</button>
@@ -311,9 +386,12 @@ export function renderPetSuitePanel({
 				${suiteLibrary.suites
 					.map((suite) => {
 						const isActiveSuite = suite.id === activeSuite.id;
+						const summary = projectPetSuiteCardSummary({
+							suite,
+							activeSuiteId: activeSuite.id,
+						});
 						const suiteId = escapeHtml(suite.id);
 						const suiteName = escapeHtml(suite.name);
-						const suiteMeta = escapeHtml(formatSuiteCardMeta(suite));
 						const switchCopy = isActiveSuite ? "当前使用" : "切换到此套组";
 						const canDeleteSuite = canShowSuiteDeleteAction(
 							suite,
@@ -326,12 +404,23 @@ export function renderPetSuitePanel({
 
 						return `
 							<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}">
-								<div class="pet-console-suite-card__copy">
-									<p class="pet-console-section__eyebrow">Pet Suite</p>
-									<h3>${suiteName}</h3>
-									<p>${suiteMeta}</p>
+								${renderSuitePreview(summary)}
+								<div class="pet-console-suite-card__content">
+									<div class="pet-console-suite-card__title-row">
+										<h3>${suiteName}</h3>
+										${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-card__status">当前使用</span>` : ""}
+									</div>
+									${renderSuiteMetadata(summary)}
+									<div class="pet-console-suite-card__footer">
+										<div class="pet-console-suite-card__chips" aria-label="核心素材槽位">
+											${renderSuiteCardTags(summary)}
+										</div>
+										<span class="pet-console-suite-card__completeness" data-suite-completeness-tone="${summary.completeness.tone}">
+											${escapeHtml(summary.completeness.label)}
+										</span>
+									</div>
 								</div>
-								<div class="pet-console-suite-hero__actions">
+								<div class="pet-console-suite-card__actions">
 									<button
 										class="${isActiveSuite ? PET_CONSOLE_UI_CLASSES.buttonGhost : PET_CONSOLE_UI_CLASSES.buttonPrimary}"
 										type="button"

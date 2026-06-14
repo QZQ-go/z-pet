@@ -1620,8 +1620,28 @@ describe("suite-panel", () => {
 			},
 			appearanceSources: {
 				idle: "data:image/png;base64,bunny-idle",
+				working: "data:image/png;base64,bunny-working",
 			},
 			actionEditorActionGroupSettings: {},
+			createdActionGroups: [
+				{
+					id: "bunny-wave",
+					name: "挥手",
+					stateGroupId: "user-feedback",
+					visualSlot: "feedback-shy",
+					durationMs: 1500,
+					selectedAppliedActionId: null,
+				},
+			],
+			galleryItems: [
+				{
+					id: "bunny-gallery",
+					name: "棉花兔图库",
+					originalImageName: "bunny.png",
+					userImageName: "bunny.png",
+					src: "data:image/png;base64,bunny-gallery",
+				},
+			],
 			dividerPercent: 50,
 			suiteLibrary: {
 				activeSuiteId: "suite-bunny",
@@ -1636,11 +1656,29 @@ describe("suite-panel", () => {
 						},
 						appearanceSources: {
 							idle: "data:image/png;base64,bunny-idle",
+							working: "data:image/png;base64,bunny-working",
 						},
 						appearanceRefs: {},
 						actionEditorActionGroupSettings: {},
-						createdActionGroups: [],
-						galleryItems: [],
+						createdActionGroups: [
+							{
+								id: "bunny-wave",
+								name: "挥手",
+								stateGroupId: "user-feedback",
+								visualSlot: "feedback-shy",
+								durationMs: 1500,
+								selectedAppliedActionId: null,
+							},
+						],
+						galleryItems: [
+							{
+								id: "bunny-gallery",
+								name: "棉花兔图库",
+								originalImageName: "bunny.png",
+								userImageName: "bunny.png",
+								src: "data:image/png;base64,bunny-gallery",
+							},
+						],
 						aiPersona: {
 							schemaVersion: 1,
 							identity: { name: "棉花兔" },
@@ -1652,6 +1690,7 @@ describe("suite-panel", () => {
 					{
 						id: "suite-fox",
 						name: "夜巡狐",
+						provenance: { type: "imported", packageId: "fox-pack" },
 						restConfig: {
 							...DEFAULT_PET_REST_CONFIG,
 							idleRestDelayMs: 30_000,
@@ -1663,7 +1702,15 @@ describe("suite-panel", () => {
 						appearanceRefs: {},
 						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
-						galleryItems: [],
+						galleryItems: [
+							{
+								id: "fox-gallery",
+								name: "夜巡狐图库",
+								originalImageName: "fox.png",
+								userImageName: "fox.png",
+								src: "data:image/png;base64,fox-gallery",
+							},
+						],
 						aiPersona: {
 							schemaVersion: 1,
 							identity: { name: "夜巡狐" },
@@ -1688,14 +1735,27 @@ describe("suite-panel", () => {
 			"棉花兔",
 		);
 		expect(root.querySelectorAll("[data-suite-card]")).toHaveLength(2);
+		const bunnyCard = root.querySelector<HTMLElement>(
+			'[data-suite-card="suite-bunny"]',
+		);
+		const foxCard = root.querySelector<HTMLElement>(
+			'[data-suite-card="suite-fox"]',
+		);
+		if (!bunnyCard || !foxCard) {
+			throw new Error("Expected suite asset rows to mount");
+		}
 		expect(
-			root
-				.querySelector('[data-suite-card="suite-bunny"]')
-				?.getAttribute("data-suite-active"),
+			bunnyCard.getAttribute("data-suite-active"),
 		).toBe("true");
-		expect(
-			root.querySelector('[data-suite-card="suite-bunny"]')?.textContent,
-		).toContain("当前使用");
+		expect(bunnyCard.querySelector("[data-suite-preview-frame]")).not.toBeNull();
+		expect(bunnyCard.textContent).toContain("当前使用");
+		expect(bunnyCard.textContent).toContain("3 张图片");
+		expect(bunnyCard.textContent).toContain("1 个图库项");
+		expect(bunnyCard.textContent).toContain("1 个新增动作组");
+		expect(bunnyCard.textContent).toContain("本地创建");
+		expect(bunnyCard.textContent).toContain("2 / 6 核心素材");
+		expect(foxCard.textContent).toContain("导入包");
+		expect(foxCard.textContent).toContain("1 / 6 核心素材");
 
 		root
 			.querySelector<HTMLButtonElement>('[data-suite-switch="suite-fox"]')
