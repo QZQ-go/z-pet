@@ -25,6 +25,8 @@ import type {
 	PetSuitePackageAppearanceRefs,
 	PetSuitePackageAssetRef,
 	PetSuitePackageManifestCreatedActionGroup,
+	PetSuitePackageManifestActionGroupMaterialPool,
+	PetSuitePackageManifestActionGroupMaterialRef,
 	PetSuitePackageManifestGalleryItem,
 	PetSuitePackageManifestSuiteActionGroup,
 } from "./pet-suite-package-manifest";
@@ -42,6 +44,7 @@ export interface ImportedPetSuitePackageSummary {
 	suiteName: string;
 	assetCount: number;
 	galleryItemCount: number;
+	materialPoolCount?: number;
 	hasPreview: boolean;
 	sourceKind?: "zpet" | "zip" | "directory";
 }
@@ -192,6 +195,10 @@ export async function importPetSuitePackageBundleWithResult(
 					bundle.manifest.suite.createdActionGroups,
 					installedAssetIds,
 				),
+				actionGroupMaterialPools: rewritePackageActionGroupMaterialPools(
+					bundle.manifest.suite.actionGroupMaterialPools ?? [],
+					installedAssetIds,
+				),
 			},
 		},
 		{
@@ -222,6 +229,7 @@ export async function importPetSuitePackageBundleWithResult(
 			suiteName: importedSuite.name,
 			assetCount: Object.keys(bundle.manifest.assets).length,
 			galleryItemCount: importedGalleryItems.length,
+			materialPoolCount: bundle.manifest.suite.actionGroupMaterialPools?.length,
 			hasPreview: Boolean(bundle.preview),
 			sourceKind: options.sourceKind,
 		}),
@@ -250,6 +258,7 @@ function createImportedPetSuitePackageSummary({
 	suiteName,
 	assetCount,
 	galleryItemCount,
+	materialPoolCount,
 	hasPreview,
 	sourceKind,
 }: ImportedPetSuitePackageSummary): ImportedPetSuitePackageSummary {
@@ -257,6 +266,7 @@ function createImportedPetSuitePackageSummary({
 		suiteName,
 		assetCount,
 		galleryItemCount,
+		...(materialPoolCount !== undefined ? { materialPoolCount } : {}),
 		hasPreview,
 		...(sourceKind ? { sourceKind } : {}),
 	};
@@ -444,6 +454,34 @@ function rewritePackageActionGroups<
 			assetRef: rewrittenRef,
 		};
 	});
+}
+
+function rewritePackageActionGroupMaterialPools(
+	pools: PetSuitePackageManifestActionGroupMaterialPool[],
+	installedAssetIds: Record<string, string>,
+) {
+	return pools.map((pool) => ({
+		actionGroupId: pool.actionGroupId,
+		coverAssetRef: rewritePackageAssetRef(pool.coverAssetRef ?? undefined, installedAssetIds) ?? null,
+		materialRefs: pool.materialRefs.flatMap((materialRef) => {
+			const rewrittenRef = rewritePackageActionGroupMaterialRef(materialRef, installedAssetIds);
+			return rewrittenRef ? [rewrittenRef] : [];
+		}),
+	}));
+}
+
+function rewritePackageActionGroupMaterialRef(
+	materialRef: PetSuitePackageManifestActionGroupMaterialRef,
+	installedAssetIds: Record<string, string>,
+) {
+	const assetRef = rewritePackageAssetRef(materialRef.assetRef, installedAssetIds);
+	return assetRef
+		? {
+				assetRef,
+				enabled: materialRef.enabled,
+				...(materialRef.label ? { label: materialRef.label } : {}),
+			}
+		: null;
 }
 
 function isSafePackageId(packageId: string): boolean {

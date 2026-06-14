@@ -18,10 +18,12 @@ import {
   MAX_REST_DURATION_MS,
   MIN_REST_DURATION_MS,
   type PetGalleryItem,
+  type PetActionGroupMaterialPool,
   type PetPreferences,
   type PetTriggerToken,
   SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
   savePetPreferences,
+  type SuiteAssetRef,
 } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import {
@@ -52,12 +54,14 @@ import { formatDuration } from "./rendering";
 export type PetActionEditorAssetsPage =
   | "list"
   | "picker"
+  | "material-manager"
   | "create-group"
   | "create-group-picker";
 
 export interface ActionEditorPanelState {
   activeAssetsPage: PetActionEditorAssetsPage;
   activePickerActionGroupId: string | null;
+  activeMaterialManagerActionGroupId: string | null;
   activeActionGroupFilter: PetActionEditorActionGroupFilter;
   activeActionGroupPage: number;
   pickerSearchQuery: string;
@@ -76,6 +80,7 @@ export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
   return {
     activeAssetsPage: "list",
     activePickerActionGroupId: null,
+    activeMaterialManagerActionGroupId: null,
     activeActionGroupFilter: "all",
     activeActionGroupPage: 1,
     pickerSearchQuery: "",
@@ -89,8 +94,83 @@ export function resetActionEditorPickerState(
   state: ActionEditorPanelState,
 ): void {
   state.activePickerActionGroupId = null;
+  state.activeMaterialManagerActionGroupId = null;
   state.pickerSearchQuery = "";
   state.pickerCurrentItemId = null;
+}
+
+function areSuiteAssetRefsEqual(
+  left: SuiteAssetRef | null | undefined,
+  right: SuiteAssetRef | null | undefined,
+): boolean {
+  return Boolean(
+    left &&
+      right &&
+      left.type === right.type &&
+      left.assetId === right.assetId,
+  );
+}
+
+function formatSuiteAssetRefKey(assetRef: SuiteAssetRef): string {
+  return `${assetRef.type}:${assetRef.assetId}`;
+}
+
+function parseSuiteAssetRefKey(key: string | undefined): SuiteAssetRef | null {
+  if (!key) {
+    return null;
+  }
+
+  const separatorIndex = key.indexOf(":");
+  if (separatorIndex <= 0) {
+    return null;
+  }
+
+  const type = key.slice(0, separatorIndex);
+  const assetId = key.slice(separatorIndex + 1);
+
+  if ((type !== "system" && type !== "user") || assetId.trim().length === 0) {
+    return null;
+  }
+
+  return { type, assetId };
+}
+
+function cloneActionGroupMaterialPool(
+  pool: PetActionGroupMaterialPool,
+): PetActionGroupMaterialPool {
+  return {
+    actionGroupId: pool.actionGroupId,
+    coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
+    materialRefs: pool.materialRefs.map((materialRef) => ({
+      assetRef: { ...materialRef.assetRef },
+      enabled: materialRef.enabled,
+      ...(materialRef.label ? { label: materialRef.label } : {}),
+    })),
+  };
+}
+
+function updateActiveSuiteActionGroupMaterialPools({
+  preferences,
+  actionGroupMaterialPools,
+}: {
+  preferences: PetPreferences;
+  actionGroupMaterialPools: PetActionGroupMaterialPool[];
+}): PetPreferences {
+  return {
+    ...preferences,
+    actionGroupMaterialPools,
+    suiteLibrary: {
+      ...preferences.suiteLibrary,
+      suites: preferences.suiteLibrary.suites.map((suite) =>
+        suite.id === preferences.suiteLibrary.activeSuiteId
+          ? {
+              ...suite,
+              actionGroupMaterialPools,
+            }
+          : suite,
+      ),
+    },
+  };
 }
 
 export function createActionEditorPickerCatalog({
@@ -182,6 +262,7 @@ function syncActionEditorActionGroupPanel({
     appearance: appearanceConfig,
     appearanceSources: preferences.appearanceSources,
     actionGroupSettings: preferences.actionEditorActionGroupSettings,
+    actionGroupMaterialPools: preferences.actionGroupMaterialPools,
     createdActionGroups: preferences.createdActionGroups,
     removedActionEditorActionGroupIds:
       preferences.removedActionEditorActionGroupIds ?? [],
@@ -198,6 +279,7 @@ function syncActionEditorActionGroupPanel({
     selectedAppliedActionId,
     selectedTemplatePlaybackLabel,
     previewMediaMarkup,
+    materialSummary,
   } = panelState;
   const summaryMeta = root.querySelector<HTMLElement>(
     `[data-action-editor-summary-meta="${actionGroupId}"]`,
@@ -230,6 +312,7 @@ function syncActionEditorActionGroupPanel({
       durationMs,
       runtimeActionSummary,
       statusLabel,
+      materialSummary,
     });
   }
 
@@ -299,9 +382,117 @@ export function mountActionEditorPanelInteractions({
   ): void => {
     state.activeAssetsPage = "picker";
     state.activePickerActionGroupId = actionGroupId;
+    state.activeMaterialManagerActionGroupId = null;
     state.pickerSearchQuery = "";
     state.pickerCurrentItemId = null;
     syncMarkup();
+  };
+  const openActionEditorMaterialManagerForActionGroup = (
+    actionGroupId: string,
+  ): void => {
+    state.activeAssetsPage = "material-manager";
+    state.activePickerActionGroupId = null;
+    state.activeMaterialManagerActionGroupId = actionGroupId;
+    state.pickerSearchQuery = "";
+    state.pickerCurrentItemId = null;
+    syncMarkup();
+  };
+  const persistActionGroupMaterialPools = (
+    updatePools: (
+      pools: PetActionGroupMaterialPool[],
+    ) => PetActionGroupMaterialPool[],
+  ): void => {
+    applyLocalPreferenceUpdate(() => {
+      const preferences = getPreferences();
+      const nextActionGroupMaterialPools = updatePools(
+        (preferences.actionGroupMaterialPools ?? []).map(
+          cloneActionGroupMaterialPool,
+        ),
+      );
+      const nextPreferences = updateActiveSuiteActionGroupMaterialPools({
+        preferences,
+        actionGroupMaterialPools: nextActionGroupMaterialPools,
+      });
+
+      savePetPreferences(preferencesStorage, nextPreferences);
+      return nextPreferences;
+    });
+  };
+  const upsertActionGroupMaterialPool = (
+    actionGroupId: string,
+    updatePool: (
+      pool: PetActionGroupMaterialPool,
+    ) => PetActionGroupMaterialPool,
+  ): void => {
+    persistActionGroupMaterialPools((pools) => {
+      const existingIndex = pools.findIndex(
+        (pool) => pool.actionGroupId === actionGroupId,
+      );
+      const existingPool =
+        existingIndex >= 0
+          ? pools[existingIndex]
+          : {
+              actionGroupId,
+              coverAssetRef: null,
+              materialRefs: [],
+            };
+      const nextPool = updatePool(existingPool);
+
+      if (existingIndex >= 0) {
+        return pools.map((pool, index) =>
+          index === existingIndex ? nextPool : pool,
+        );
+      }
+
+      return [...pools, nextPool];
+    });
+  };
+  const removeActionGroupMaterialPool = (actionGroupId: string): void => {
+    persistActionGroupMaterialPools((pools) =>
+      pools.filter((pool) => pool.actionGroupId !== actionGroupId),
+    );
+  };
+  const addActionGroupMaterial = ({
+    actionGroupId,
+    item,
+  }: {
+    actionGroupId: string;
+    item: PetGalleryItem | PetSystemGalleryItem;
+  }): boolean => {
+    const assetRef = resolveActionEditorPickerItemAssetRef(item);
+
+    if (!assetRef) {
+      return false;
+    }
+
+    const label = resolveGalleryItemLabel(item, {
+      gallerySystemItemNames: getPreferences().gallerySystemItemNames,
+    });
+
+    upsertActionGroupMaterialPool(actionGroupId, (pool) => {
+      if (
+        pool.materialRefs.some((materialRef) =>
+          areSuiteAssetRefsEqual(materialRef.assetRef, assetRef),
+        )
+      ) {
+        return pool;
+      }
+
+      return {
+        ...pool,
+        coverAssetRef: pool.coverAssetRef ?? { ...assetRef },
+        materialRefs: [
+          ...pool.materialRefs,
+          {
+            assetRef: { ...assetRef },
+            enabled: true,
+            label,
+          },
+        ],
+      };
+    });
+
+    return true;
   };
   const persistCreatedActionGroups = (
     nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
@@ -461,6 +652,9 @@ export function mountActionEditorPanelInteractions({
       const chooseLibraryAction = actionCard.querySelector<HTMLButtonElement>(
         `[data-action-editor-choose-library="${actionGroupId}"]`,
       );
+      const manageMaterialsAction = actionCard.querySelector<HTMLButtonElement>(
+        `[data-action-editor-manage-materials="${actionGroupId}"]`,
+      );
       const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
         `[data-action-editor-preview-trigger="${actionGroupId}"]`,
       );
@@ -476,6 +670,7 @@ export function mountActionEditorPanelInteractions({
 
       if (
         !chooseLibraryAction ||
+        !manageMaterialsAction ||
         !previewTrigger ||
         !resetAction ||
         !durationInput ||
@@ -551,11 +746,16 @@ export function mountActionEditorPanelInteractions({
         openActionEditorPickerForActionGroup(actionGroup.id);
       });
 
+      manageMaterialsAction.addEventListener("click", () => {
+        openActionEditorMaterialManagerForActionGroup(actionGroup.id);
+      });
+
       previewTrigger.addEventListener("click", () => {
         openActionEditorPickerForActionGroup(actionGroup.id);
       });
 
       resetAction.addEventListener("click", () => {
+        removeActionGroupMaterialPool(actionGroup.id);
         if (actionGroup.source === "user") {
           persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => {
             const {
@@ -775,6 +975,186 @@ export function mountActionEditorPanelInteractions({
           previousToken,
           nextToken,
           nextActionGroupId: actionGroupId,
+        });
+      });
+    });
+  } else if (
+    state.activeAssetsPage === "material-manager" &&
+    state.activeMaterialManagerActionGroupId
+  ) {
+    const actionGroup = actionEditorModel.actionGroups.find(
+      (candidate) => candidate.id === state.activeMaterialManagerActionGroupId,
+    );
+
+    if (!actionGroup) {
+      state.activeAssetsPage = "list";
+      resetActionEditorPickerState(state);
+      syncMarkup();
+      return;
+    }
+
+    const backAction = root.querySelector<HTMLElement>(
+      "[data-action-editor-material-back]",
+    );
+    const addActions = Array.from(
+      root.querySelectorAll<HTMLButtonElement>(
+        "[data-action-editor-material-add]",
+      ),
+    );
+    const toggleActions = Array.from(
+      root.querySelectorAll<HTMLButtonElement>(
+        "[data-action-editor-material-toggle]",
+      ),
+    );
+    const coverActions = Array.from(
+      root.querySelectorAll<HTMLButtonElement>(
+        "[data-action-editor-material-cover]",
+      ),
+    );
+    const removeActions = Array.from(
+      root.querySelectorAll<HTMLButtonElement>(
+        "[data-action-editor-material-remove]",
+      ),
+    );
+
+    if (!backAction) {
+      throw new Error(
+        `Console actionEditor material manager for ${actionGroup.id} failed to mount`,
+      );
+    }
+
+    backAction.addEventListener("click", () => {
+      state.activeAssetsPage = "list";
+      resetActionEditorPickerState(state);
+      syncMarkup();
+    });
+
+    addActions.forEach((action) => {
+      action.addEventListener("click", () => {
+        const actionGroupId = action.dataset.actionEditorMaterialAdd;
+        const itemId = action.dataset.actionEditorMaterialCatalogItem;
+        const pickerCatalog = refreshPickerCatalog();
+        const resolvedItem = findActionEditorPickerItemById(
+          pickerCatalog.allItems,
+          itemId ?? null,
+        );
+
+        if (!actionGroupId || !resolvedItem) {
+          toastController.show({
+            title: "加入失败",
+            message: "所选素材已无法解析，请重新选择。",
+          });
+          return;
+        }
+
+        if (!addActionGroupMaterial({ actionGroupId, item: resolvedItem })) {
+          toastController.show({
+            title: "加入失败",
+            message: "该素材没有可保存的套组引用。",
+          });
+          return;
+        }
+
+        syncMarkup();
+        toastController.show({
+          title: "素材已加入",
+          message: resolveGalleryItemLabel(resolvedItem, {
+            gallerySystemItemNames: getPreferences().gallerySystemItemNames,
+          }),
+          tone: "success",
+        });
+      });
+    });
+
+    toggleActions.forEach((action) => {
+      action.addEventListener("click", () => {
+        const actionGroupId = action.dataset.actionEditorMaterialToggle;
+        const assetRef = parseSuiteAssetRefKey(
+          action.dataset.actionEditorMaterialRef,
+        );
+
+        if (!actionGroupId || !assetRef) {
+          return;
+        }
+
+        upsertActionGroupMaterialPool(actionGroupId, (pool) => ({
+          ...pool,
+          materialRefs: pool.materialRefs.map((materialRef) =>
+            areSuiteAssetRefsEqual(materialRef.assetRef, assetRef)
+              ? {
+                  ...materialRef,
+                  enabled: !materialRef.enabled,
+                }
+              : materialRef,
+          ),
+        }));
+        syncMarkup();
+        toastController.show({
+          title: "素材状态已更新",
+          message: formatSuiteAssetRefKey(assetRef),
+          tone: "success",
+        });
+      });
+    });
+
+    coverActions.forEach((action) => {
+      action.addEventListener("click", () => {
+        const actionGroupId = action.dataset.actionEditorMaterialCover;
+        const assetRef = parseSuiteAssetRefKey(
+          action.dataset.actionEditorMaterialRef,
+        );
+
+        if (!actionGroupId || !assetRef) {
+          return;
+        }
+
+        upsertActionGroupMaterialPool(actionGroupId, (pool) => ({
+          ...pool,
+          coverAssetRef: { ...assetRef },
+        }));
+        syncMarkup();
+        toastController.show({
+          title: "封面素材已更新",
+          message: formatSuiteAssetRefKey(assetRef),
+          tone: "success",
+        });
+      });
+    });
+
+    removeActions.forEach((action) => {
+      action.addEventListener("click", () => {
+        const actionGroupId = action.dataset.actionEditorMaterialRemove;
+        const assetRef = parseSuiteAssetRefKey(
+          action.dataset.actionEditorMaterialRef,
+        );
+
+        if (!actionGroupId || !assetRef) {
+          return;
+        }
+
+        upsertActionGroupMaterialPool(actionGroupId, (pool) => {
+          const materialRefs = pool.materialRefs.filter(
+            (materialRef) =>
+              !areSuiteAssetRefsEqual(materialRef.assetRef, assetRef),
+          );
+          const coverAssetRef = areSuiteAssetRefsEqual(
+            pool.coverAssetRef,
+            assetRef,
+          )
+            ? materialRefs[0]?.assetRef ?? null
+            : pool.coverAssetRef;
+
+          return {
+            ...pool,
+            coverAssetRef: coverAssetRef ? { ...coverAssetRef } : null,
+            materialRefs,
+          };
+        });
+        syncMarkup();
+        toastController.show({
+          title: "素材已移除",
+          message: formatSuiteAssetRefKey(assetRef),
+          tone: "success",
         });
       });
     });

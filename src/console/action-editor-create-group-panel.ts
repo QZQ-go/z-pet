@@ -32,6 +32,7 @@ import { formatDuration } from "./rendering";
 type ActionEditorCreateGroupAssetsPage =
 	| "list"
 	| "picker"
+	| "material-manager"
 	| "create-group"
 	| "create-group-picker";
 
@@ -44,6 +45,7 @@ interface ActionEditorPickerCatalog {
 interface ActionEditorCreateGroupPanelState {
 	activeAssetsPage: ActionEditorCreateGroupAssetsPage;
 	activePickerActionGroupId: string | null;
+	activeMaterialManagerActionGroupId: string | null;
 	activeActionGroupFilter: PetActionEditorActionGroupFilter;
 	activeActionGroupPage: number;
 	pickerSearchQuery: string;

@@ -19,6 +19,7 @@ import {
 } from '../runtime/pet-runtime-contract';
 import {
   resolveActionGroupAssetSources,
+  resolveActionGroupMaterialPoolSources,
   resolveSuiteAppearanceSources,
 } from '../suite/pet-suite-asset-resolver';
 import {
@@ -40,6 +41,7 @@ import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
 import {
   resolveActionEditorActionGroupSettingsValue,
   clampRestDurationMs,
+  sanitizeActionGroupMaterialPools,
   sanitizeActionEditorActionGroupSettings,
   sanitizeActionEditorSuiteActionGroups,
   sanitizeAppearanceSources,
@@ -51,6 +53,7 @@ import {
   sanitizeSuiteAssetRefs,
 } from './pet-preferences-sanitizers';
 import type {
+  PetActionGroupMaterialPool,
   PetGalleryItem,
   PetPortableSuite,
   PetPreferencesInput,
@@ -69,6 +72,7 @@ export interface PetPreferencesCandidate {
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
   createdActionGroups?: unknown;
+  actionGroupMaterialPools?: unknown;
   removedActionEditorActionGroupIds?: unknown;
   triggerBindings?: unknown;
   galleryItems?: unknown;
@@ -216,6 +220,20 @@ export function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryIte
   return galleryItems.map((item) => ({ ...item }));
 }
 
+export function cloneActionGroupMaterialPools(
+  pools: PetActionGroupMaterialPool[],
+): PetActionGroupMaterialPool[] {
+  return pools.map((pool) => ({
+    actionGroupId: pool.actionGroupId,
+    coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
+    materialRefs: pool.materialRefs.map((materialRef) => ({
+      assetRef: { ...materialRef.assetRef },
+      enabled: materialRef.enabled,
+      ...(materialRef.label ? { label: materialRef.label } : {}),
+    })),
+  }));
+}
+
 function normalizeSuiteGalleryItems(galleryItems: unknown, suiteId: string): PetGalleryItem[] {
   return sanitizeGalleryItems(galleryItems).map((item) => ({
     ...item,
@@ -280,6 +298,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.actionEditorActionGroupSettings === undefined &&
     preferences.actionGroups === undefined &&
     preferences.createdActionGroups === undefined &&
+    preferences.actionGroupMaterialPools === undefined &&
     preferences.removedActionEditorActionGroupIds === undefined &&
     preferences.galleryItems === undefined &&
     preferences.aiPersona === undefined
@@ -300,6 +319,10 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.installedAssetRegistry,
   );
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(preferences.removedActionEditorActionGroupIds);
+  const actionGroupMaterialPools = resolveActionGroupMaterialPoolSources(
+    sanitizeActionGroupMaterialPools(preferences.actionGroupMaterialPools),
+    preferences.installedAssetRegistry,
+  );
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
     actionGroupSettings: actionGroupDurationSettings,
     createdActionGroups,
@@ -325,6 +348,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     actionEditorActionGroupSettings,
     actionGroups,
     createdActionGroups,
+    actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
     triggerBindings: resolveSuiteTriggerBindings(preferences.triggerBindings, actionGroups, {
       migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(preferences.triggerBindings, preferences.actionGroups),
@@ -409,6 +433,10 @@ function sanitizeSuite(
     installedAssetRegistry,
   );
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds);
+  const actionGroupMaterialPools = resolveActionGroupMaterialPoolSources(
+    sanitizeActionGroupMaterialPools(candidate.actionGroupMaterialPools),
+    installedAssetRegistry,
+  );
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
     actionGroupSettings: actionGroupDurationSettings,
     createdActionGroups,
@@ -458,6 +486,7 @@ function sanitizeSuite(
     actionEditorActionGroupSettings,
     actionGroups,
     createdActionGroups,
+    actionGroupMaterialPools,
     removedActionEditorActionGroupIds,
     triggerBindings: nextTriggerBindings,
     galleryItems: galleryItems.length > 0
@@ -555,6 +584,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
       ...group,
       ...(group.assetRef ? { assetRef: cloneActionEditorAssetRef(group.assetRef) } : {}),
     })),
+    actionGroupMaterialPools: cloneActionGroupMaterialPools(suite.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
@@ -587,6 +617,7 @@ export function sanitizePetSuitePackage(
     actionEditorActionGroupSettings: {},
     actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
     createdActionGroups: [],
+    actionGroupMaterialPools: [],
     removedActionEditorActionGroupIds: [],
     triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
     galleryItems: [],
@@ -645,6 +676,7 @@ export function synchronizeSuiteLibraryInput(
               actionEditorActionGroupSettings,
               actionGroups: sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups),
               createdActionGroups,
+              actionGroupMaterialPools: sanitizeActionGroupMaterialPools(preferences.actionGroupMaterialPools ?? suite.actionGroupMaterialPools ?? []),
               removedActionEditorActionGroupIds,
               triggerBindings: sanitizePetTriggerBindings(preferences.triggerBindings, suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
               galleryItems: normalizeSuiteGalleryItems(suite.galleryItems, suite.id),

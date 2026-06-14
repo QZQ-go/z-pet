@@ -26,10 +26,14 @@ import {
 } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
-import type { PetSuiteLibrary } from "../state/pet-preferences";
+import type {
+	PetActionGroupMaterialPool,
+	PetSuiteLibrary,
+} from "../state/pet-preferences";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
 import {
 	renderActionEditorActionCardList,
+	renderActionEditorMaterialPoolPage,
 	renderActionEditorPickerPage,
 	renderCustomActionGroupForm,
 	renderCustomActionGroupImagePickerPage,
@@ -74,6 +78,7 @@ export interface RenderConsoleMarkupOptions {
 	>;
 	actionGroups?: PetActionEditorSuiteActionGroupInput[];
 	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+	actionGroupMaterialPools?: PetActionGroupMaterialPool[];
 	removedActionEditorActionGroupIds: string[];
 	triggerBindings: PetTriggerBindings;
 	activeSection: PetConsoleSection;
@@ -83,6 +88,7 @@ export interface RenderConsoleMarkupOptions {
 	pendingDeleteSuiteId: string | null;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	activeActionEditorPickerActionGroupId: string | null;
+	activeActionEditorMaterialManagerActionGroupId: string | null;
 	activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter;
 	activeActionEditorActionGroupPage: number;
 	actionEditorPickerSearchQuery: string;
@@ -119,6 +125,7 @@ export function renderConsoleMarkup({
 	actionEditorActionGroupSettings,
 	actionGroups,
 	createdActionGroups,
+	actionGroupMaterialPools,
 	removedActionEditorActionGroupIds,
 	triggerBindings,
 	bundledGalleryItems,
@@ -150,6 +157,7 @@ export function renderConsoleMarkup({
 	pendingDeleteSuiteId,
 	activeActionEditorAssetsPage,
 	activeActionEditorPickerActionGroupId,
+	activeActionEditorMaterialManagerActionGroupId,
 	activeActionEditorActionGroupFilter,
 	activeActionEditorActionGroupPage,
 	actionEditorPickerSearchQuery,
@@ -177,6 +185,7 @@ export function renderConsoleMarkup({
 		actionGroupSettings: actionEditorActionGroupSettings,
 		actionGroups,
 		createdActionGroups,
+		actionGroupMaterialPools,
 		removedActionEditorActionGroupIds,
 	});
 	const activeActionEditorPickerActionGroup =
@@ -185,6 +194,13 @@ export function renderConsoleMarkup({
 			: (actionEditorModel.actionGroups.find(
 					(actionGroup) =>
 						actionGroup.id === activeActionEditorPickerActionGroupId,
+				) ?? null);
+	const activeActionEditorMaterialManagerActionGroup =
+		activeActionEditorMaterialManagerActionGroupId === null
+			? null
+			: (actionEditorModel.actionGroups.find(
+					(actionGroup) =>
+						actionGroup.id === activeActionEditorMaterialManagerActionGroupId,
 				) ?? null);
 	const localDiagnosticCopy =
 		localDiagnosticSummary.eventCount > 0
@@ -250,6 +266,14 @@ export function renderConsoleMarkup({
 										currentItemId: actionEditorPickerCurrentItemId,
 										preferencesSnapshot: { gallerySystemItemNames },
 									})
+								: activeActionEditorMaterialManagerActionGroup &&
+									  activeActionEditorAssetsPage === "material-manager"
+									? renderActionEditorMaterialPoolPage({
+											actionGroup: activeActionEditorMaterialManagerActionGroup,
+											systemItems: systemGalleryItems,
+											galleryItems: scopedGalleryItems,
+											preferencesSnapshot: { gallerySystemItemNames },
+										})
 								: activeActionEditorAssetsPage === "create-group-picker" &&
 									  customActionGroupDraft
 									? renderCustomActionGroupImagePickerPage({

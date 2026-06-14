@@ -35,6 +35,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       actionEditorActionGroupSettings: {},
       actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
       createdActionGroups: [],
+      actionGroupMaterialPools: [],
       removedActionEditorActionGroupIds: [],
       triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
       galleryItems: [],

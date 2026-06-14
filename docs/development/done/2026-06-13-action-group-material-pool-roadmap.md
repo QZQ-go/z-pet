@@ -1,8 +1,10 @@
 # Action Group Material Pool Roadmap
 
-> 状态：active
+> 状态：done
 > 创建：2026-06-13
+> 最近更新：2026-06-14
 > 背景：动作编辑的长期价值不只是替换某一张动作图，而是让一个稳定动作组拥有多张可随机使用的动作素材，提升桌宠表现变化性。
+> 收口：Wave 0-5 与 import / review polish 已完成；Wave 6 AI 生成结果 intake 按产品决策暂缓到 post-MVP，后续另开独立路线。
 
 ## Problem
 
@@ -161,6 +163,8 @@ type PetActionGroupMaterialRef = {
 
 ### Wave 1: Read Model And Single-Source Projection
 
+状态：已完成，2026-06-14。`PetActionEditorActionGroup.materialPool` 已成为 action editor read model 的一等投影；旧单素材字段会被投影为只读 legacy 单素材池。
+
 - 在 action editor model 中新增 material pool projection。
 - 对没有素材池数据的动作组，从现有单素材字段投影出一个只读单素材池。
 - 区分 `coverMaterial`、`enabledMaterials`、`usesLegacySingleMaterial`。
@@ -168,21 +172,27 @@ type PetActionGroupMaterialRef = {
 
 ### Wave 2: Basic UI Material Pool Manager
 
+状态：已完成，2026-06-14。动作卡片展示素材摘要与 `管理素材池` 入口；素材池子页支持从当前套组图库 / 系统素材加入、启用 / 禁用、移出、设置封面与恢复该动作组默认素材池。
+
 - 动作卡片默认展示素材数量、封面预览和 `管理素材`。
 - 新增动作组素材管理视图或子页。
 - 从 picker 添加素材到素材池，不再默认替换已有素材。
 - 支持启用 / 禁用、移出素材池、设置封面。
-- 单素材旧动作组进入管理页时可一键添加更多素材。
+- 单素材旧动作组进入管理页时可继续添加更多素材；旧单图替换入口保留为兼容流程。
 
 ### Wave 3: Persistence And Import / Export
+
+状态：已完成，2026-06-14。`PetPreferences` / `PetSuite` / `PetPortableSuite` 已持久化 `actionGroupMaterialPools`，包导入导出会打包素材池引用的 assets，并保持旧字段 fallback；导入 review / 成功摘要会显示包内动作组素材池数量，避免多素材池包被误解为单图导入。
 
 - 在 `PetSuite` / `PetPortableSuite` 增加素材池字段。
 - 保存素材池编辑结果。
 - `.zpet` 导入导出打包素材池引用的 assets。
-- 导入 review 和 package validation 覆盖素材池。
+- package validation 覆盖素材池；导入 review / 成功摘要显示素材池数量。
 - 明确旧字段 fallback 和新字段优先级。
 
 ### Wave 4: Runtime Random Material Selection
+
+状态：已完成，2026-06-14。运行时进入动作组时会从启用素材中均匀随机选择一张，并在同一次动作播放期间保持稳定；无可用素材时继续走旧单素材 / 默认降级。
 
 - 在动作组触发到 runtime action projection 时选择素材。
 - MVP 使用均匀随机，并保证同一次动作播放期间素材稳定。
@@ -191,11 +201,20 @@ type PetActionGroupMaterialRef = {
 
 ### Wave 5: Advanced Behavior Editor Alignment
 
+状态：已完成，2026-06-14。动作卡片首屏聚焦封面、素材摘要和素材池管理；时长、动作模板、播放类型和触发绑定已迁入卡片内的高级参数折叠区。
+
 - 把时长、动作模板、触发绑定迁入高级区或高级页。
 - 保留动作组级参数，不在第一阶段引入素材级时长 / 模板。
 - 后续评估素材级权重、冷却、标签和批量调参。
 
 ### Wave 6: AI Generation Intake
+
+状态：deferred / post-MVP，2026-06-14 产品决策。当前素材池 MVP 以“当前套组图库 / 系统素材可加入素材池”为收口边界；AI 生图结果一旦进入当前套组图库即可被素材池管理器接收。仓库当前没有独立 AI 生图结果托盘或直接生图入口，因此直接生图 / 结果托盘 / Hatch 预置多素材候选不进入本轮 MVP。
+
+Hatch 现有边界也不能直接替代这个入口：当前 package builder 只把 required active slot 写入 `appearanceRefs` / action groups，把 optional `gallery-candidate` 写入 `galleryItems`；它不写 `actionGroupMaterialPools`，App 入口也只通过 `.zpet` 导入链路消费 Hatch package，不读取 run folder 或 provider 结果。后续恢复本 wave 时需要另开路线并先确认产品方向：
+
+- 动作编辑内新增 AI 生成结果托盘 / 批量 intake，把生成结果先安装为当前套组图库素材，再批量加入素材池。
+- Hatch / authoring pipeline 在 `.zpet` manifest 中直接写入 `actionGroupMaterialPools`，把 profile 中的多候选素材预置到对应动作组素材池。
 
 - AI 生图结果支持批量加入某个动作组素材池。
 - 支持对一组生成图批量命名、筛选、启用和丢弃。
@@ -204,13 +223,14 @@ type PetActionGroupMaterialRef = {
 
 ## Acceptance Criteria
 
-- 一个动作组可以拥有多张启用素材。
-- 普通用户可以从动作组上下文添加多张图片，而不是只能替换当前图片。
-- 运行时触发该动作组时，会从启用素材中选择一张表现。
-- 旧 preferences 和旧 `.zpet` 包无需迁移即可继续工作。
-- 新 `.zpet` 包能携带动作组素材池并完整导入导出。
-- 默认动作编辑卡片不把触发 token、时长和动作模板作为首屏主任务。
-- “恢复默认”语义明确：恢复该动作组默认素材池或默认单素材 fallback，不影响其他动作组。
+- [x] 一个动作组可以拥有多张启用素材。
+- [x] 普通用户可以从动作组上下文添加多张图片，而不是只能替换当前图片。
+- [x] 运行时触发该动作组时，会从启用素材中选择一张表现。
+- [x] 旧 preferences 和旧 `.zpet` 包无需迁移即可继续工作。
+- [x] 新 `.zpet` 包能携带动作组素材池并完整导入导出。
+- [x] 默认动作编辑卡片不把触发 token、时长和动作模板作为首屏主任务。
+- [x] “恢复默认”语义明确：清空该动作组素材池并恢复默认单素材 fallback，不影响其他动作组。
+- [x] AI 生图结果批量加入素材池：MVP 决策为 deferred；当前已具备图库素材 intake 基础，直接生图 / 结果托盘 / Hatch 预置多候选另开 post-MVP 路线。
 
 ## Open Questions
 
@@ -218,14 +238,14 @@ type PetActionGroupMaterialRef = {
 - 封面素材是否默认参与随机，还是允许“仅作封面不参与运行时”？
 - `appearanceSources` 与素材池双写期要持续多久？
 - 用户新增动作组的素材池是否必须至少一张启用素材才能保存？
-- “添加素材”是否应允许直接调用 AI 生图，还是先进入独立 AI 生成结果托盘？
+- “添加素材”是否应允许直接调用 AI 生图，还是先进入独立 AI 生成结果托盘，或由 Hatch `.zpet` package 预置 `actionGroupMaterialPools`？
 - 默认套组是否要立刻把 `rest-popsicle` 展示名泛化为“吃东西”？
 
 ## Related Roadmaps
 
-- `docs/development/2026-06-13-action-editor-basic-advanced-split-roadmap.md`
-- `docs/development/2026-06-10-open-zpet-format-v1-migration-roadmap.md`
-- `docs/development/2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md`
+- `../2026-06-13-action-editor-basic-advanced-split-roadmap.md`
+- `../2026-06-10-open-zpet-format-v1-migration-roadmap.md`
+- `../2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md`
 
 ## Related Files
 

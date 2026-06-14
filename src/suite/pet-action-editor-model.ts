@@ -1,4 +1,5 @@
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import type { PetActionGroupMaterialPool } from "../state/pet-preferences-types";
 import {
 	adaptAppliedPetActionForMode,
 	adaptAppliedPetActionForModeResult,
@@ -25,6 +26,7 @@ export interface PetActionEditorModelInput {
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	actionGroups?: PetActionEditorSuiteActionGroupInput[];
 	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
+	actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
 	removedActionEditorActionGroupIds?: string[];
 }
 
@@ -82,6 +84,28 @@ export interface PetActionEditorActionGroupResolvedVisual {
 	assetKey: string;
 }
 
+export interface PetActionGroupMaterialProjection {
+	id: string;
+	assetRef: PetActionEditorAssetRef | null;
+	src: string | null;
+	enabled: boolean;
+	label?: string;
+	isLegacySingleMaterial: boolean;
+}
+
+export interface PetActionGroupMaterialPoolProjection {
+	actionGroupId: PetActionEditorActionGroupId;
+	coverMaterial: PetActionGroupMaterialProjection | null;
+	enabledMaterials: PetActionGroupMaterialProjection[];
+	materials: PetActionGroupMaterialProjection[];
+	usesLegacySingleMaterial: boolean;
+}
+
+export interface PetActionEditorResolvedActionGroupMaterialPool
+	extends PetActionGroupMaterialPool {
+	resolvedMaterialSources?: Partial<Record<string, string>>;
+}
+
 export interface PetActionEditorActionGroupSummary {
 	templateCatalogEntries: Array<{
 		id: string;
@@ -137,6 +161,7 @@ export interface PetActionEditorActionGroup {
 	slot: PetVisualSlot;
 	definition: PetActionEditorActionGroupDefinition;
 	editable: PetActionEditorActionGroupEditableProjection;
+	materialPool: PetActionGroupMaterialPoolProjection;
 	resolvedVisual?: PetActionEditorActionGroupResolvedVisual;
 	summary: PetActionEditorActionGroupSummary;
 	authoringPolicy: PetActionGroupAuthoringPolicy;
@@ -500,6 +525,7 @@ function createCreatedActionGroupDefinition(
 function createCreatedActionEditorActionGroup(
 	createdActionGroup: PetActionEditorCreatedActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
+	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
 ): PetActionEditorActionGroup {
 	const definition = createCreatedActionGroupDefinition(createdActionGroup);
 	const imageSrc = createdActionGroup.imageSrc?.trim();
@@ -521,12 +547,24 @@ function createCreatedActionEditorActionGroup(
 		...editableProjection,
 		selectedAppliedActionId: summary.selectedAppliedActionId,
 	};
+	const materialPool = createLegacySingleMaterialPoolProjection({
+		actionGroupId: createdActionGroup.id,
+		src: imageSrc || null,
+		assetRef: createdActionGroup.assetRef ?? null,
+		label: createdActionGroup.name,
+	});
+	const resolvedMaterialPool = createMaterialPoolProjection(
+		createdActionGroup.id,
+		materialPoolsByActionGroupId,
+		materialPool,
+	);
 
 	return {
 		id: createdActionGroup.id,
 		slot: createdActionGroup.visualSlot,
 		definition,
 		editable,
+		materialPool: resolvedMaterialPool,
 		...(imageSrc
 			? {
 					resolvedVisual: {
@@ -548,6 +586,7 @@ function createCreatedActionEditorActionGroup(
 function createBuiltInSuiteActionEditorActionGroup(
 	suiteActionGroup: PetActionEditorSuiteActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
+	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
 ): PetActionEditorActionGroup | null {
 	const definition = ACTION_EDITOR_ACTION_GROUP_DEFINITION_BY_ID[suiteActionGroup.id];
 
@@ -571,12 +610,24 @@ function createBuiltInSuiteActionEditorActionGroup(
 			? null
 			: summary.selectedAppliedActionId,
 	};
+	const materialPool = createLegacySingleMaterialPoolProjection({
+		actionGroupId: definition.id,
+		src: appearanceSources[definition.visualSlot] ?? null,
+		assetRef: null,
+		label: definition.name,
+	});
+	const resolvedMaterialPool = createMaterialPoolProjection(
+		definition.id,
+		materialPoolsByActionGroupId,
+		materialPool,
+	);
 
 	return {
 		id: definition.id,
 		slot: definition.visualSlot,
 		definition,
 		editable,
+		materialPool: resolvedMaterialPool,
 		summary,
 		authoringPolicy: createActionGroupAuthoringPolicy(definition),
 	};
@@ -585,11 +636,13 @@ function createBuiltInSuiteActionEditorActionGroup(
 function createSuiteActionEditorActionGroup(
 	suiteActionGroup: PetActionEditorSuiteActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
+	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
 ): PetActionEditorActionGroup | null {
 	if (isBuiltInActionEditorActionGroupId(suiteActionGroup.id)) {
 		return createBuiltInSuiteActionEditorActionGroup(
 			suiteActionGroup,
 			appearanceSources,
+			materialPoolsByActionGroupId,
 		);
 	}
 
@@ -597,7 +650,11 @@ function createSuiteActionEditorActionGroup(
 		return null;
 	}
 
-	return createCreatedActionEditorActionGroup(suiteActionGroup, appearanceSources);
+	return createCreatedActionEditorActionGroup(
+		suiteActionGroup,
+		appearanceSources,
+		materialPoolsByActionGroupId,
+	);
 }
 
 export function resolvePetActionEditorActionGroupSlot(
@@ -659,6 +716,78 @@ function createEditableProjection(
 		durationMs: setting?.durationMs ?? DEFAULT_ACTION_DURATION_MS,
 		selectedAppliedActionId: setting?.selectedAppliedActionId ?? null,
 		isCustomized: typeof appearanceSources[slot] === "string",
+	};
+}
+
+function createLegacySingleMaterialPoolProjection({
+	actionGroupId,
+	src,
+	assetRef,
+	label,
+}: {
+	actionGroupId: PetActionEditorActionGroupId;
+	src: string | null;
+	assetRef: PetActionEditorAssetRef | null;
+	label?: string;
+}): PetActionGroupMaterialPoolProjection {
+	const normalizedSrc = typeof src === "string" && src.trim().length > 0
+		? src.trim()
+		: null;
+	const material: PetActionGroupMaterialProjection = {
+		id: `${actionGroupId}:legacy-single`,
+		assetRef,
+		src: normalizedSrc,
+		enabled: normalizedSrc !== null || assetRef !== null,
+		...(label ? { label } : {}),
+		isLegacySingleMaterial: true,
+	};
+
+	return {
+		actionGroupId,
+		coverMaterial: material,
+		enabledMaterials: material.enabled ? [material] : [],
+		materials: [material],
+		usesLegacySingleMaterial: true,
+	};
+}
+
+function createMaterialPoolsByActionGroupId(
+	pools: PetActionEditorResolvedActionGroupMaterialPool[] | undefined,
+): ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool> {
+	return new Map((pools ?? []).map((pool) => [pool.actionGroupId, pool]));
+}
+
+function createMaterialPoolProjection(
+	actionGroupId: PetActionEditorActionGroupId,
+	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
+	legacyProjection: PetActionGroupMaterialPoolProjection,
+): PetActionGroupMaterialPoolProjection {
+	const pool = materialPoolsByActionGroupId.get(actionGroupId);
+	if (!pool) {
+		return legacyProjection;
+	}
+
+	const materials = pool.materialRefs.map((materialRef, index) => ({
+		id: `${actionGroupId}:material-${index + 1}`,
+		assetRef: { ...materialRef.assetRef },
+		src: pool.resolvedMaterialSources?.[materialRef.assetRef.assetId] ?? null,
+		enabled: materialRef.enabled,
+		...(materialRef.label ? { label: materialRef.label } : {}),
+		isLegacySingleMaterial: false,
+	}));
+	const coverMaterial = pool.coverAssetRef
+		? (materials.find((material) =>
+				material.assetRef?.type === pool.coverAssetRef?.type &&
+				material.assetRef?.assetId === pool.coverAssetRef?.assetId,
+			) ?? null)
+		: null;
+
+	return {
+		actionGroupId,
+		coverMaterial: coverMaterial ?? materials[0] ?? null,
+		enabledMaterials: materials.filter((material) => material.enabled),
+		materials,
+		usesLegacySingleMaterial: false,
 	};
 }
 
@@ -868,6 +997,7 @@ function createActionEditorActionGroup(
 	definition: PetActionEditorActionGroupDefinition,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+	materialPoolsByActionGroupId: ReadonlyMap<string, PetActionEditorResolvedActionGroupMaterialPool>,
 ): PetActionEditorActionGroup {
 	const slot = resolvePetActionEditorActionGroupSlot(definition.id);
 	const editableProjection = createEditableProjection(
@@ -886,12 +1016,24 @@ function createActionEditorActionGroup(
 			? null
 			: summary.selectedAppliedActionId,
 	};
+	const materialPool = createLegacySingleMaterialPoolProjection({
+		actionGroupId: definition.id,
+		src: appearanceSources[slot] ?? null,
+		assetRef: null,
+		label: definition.name,
+	});
+	const resolvedMaterialPool = createMaterialPoolProjection(
+		definition.id,
+		materialPoolsByActionGroupId,
+		materialPool,
+	);
 
 	return {
 		id: definition.id,
 		slot,
 		definition,
 		editable,
+		materialPool: resolvedMaterialPool,
 		summary,
 		authoringPolicy: createActionGroupAuthoringPolicy(definition),
 	};
@@ -902,8 +1044,13 @@ export function createDesktopPetActionEditorModel({
 	actionGroupSettings,
 	actionGroups,
 	createdActionGroups = [],
+	actionGroupMaterialPools = [],
 	removedActionEditorActionGroupIds = [],
 }: PetActionEditorModelInput): PetActionEditorModel {
+	const materialPoolsByActionGroupId = createMaterialPoolsByActionGroupId(
+		actionGroupMaterialPools,
+	);
+
 	if (actionGroups) {
 		const suiteActionGroups = actionGroups.some((actionGroup) => actionGroup.id === "idle")
 			? actionGroups
@@ -919,6 +1066,7 @@ export function createDesktopPetActionEditorModel({
 				const actionGroup = createSuiteActionEditorActionGroup(
 					suiteActionGroup,
 					appearanceSources,
+					materialPoolsByActionGroupId,
 				);
 				return actionGroup ? [actionGroup] : [];
 			}),
@@ -939,6 +1087,7 @@ export function createDesktopPetActionEditorModel({
 				definition,
 				appearanceSources,
 				actionGroupSettings,
+				materialPoolsByActionGroupId,
 			),
 	);
 	const idleGroupCount = visibleActionGroupDefinitions.filter(
@@ -950,6 +1099,7 @@ export function createDesktopPetActionEditorModel({
 			createCreatedActionEditorActionGroup(
 				createdActionGroup,
 				appearanceSources,
+				materialPoolsByActionGroupId,
 			),
 		);
 

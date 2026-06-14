@@ -11,6 +11,7 @@ import {
 import {
   cloneActionEditorActionGroupSettings,
   cloneActionEditorSuiteActionGroups,
+  cloneActionGroupMaterialPools,
   cloneGalleryItems,
   cloneSuiteAssetRefs,
 } from './pet-preferences-suite-library';
@@ -72,6 +73,7 @@ export function projectPreferencesFromSuiteLibrary(
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(activeSuite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(activeSuite.actionGroups),
     createdActionGroups: activeSuite.createdActionGroups.map((group) => ({ ...group })),
+    actionGroupMaterialPools: cloneActionGroupMaterialPools(activeSuite.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(activeSuite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(activeSuiteGalleryItems),

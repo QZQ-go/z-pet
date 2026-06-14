@@ -155,6 +155,161 @@ describe("action-editor-panel", () => {
     expect(root.textContent).toContain("当前模板：害羞抖动");
   });
 
+  it("manages action group material pools from the actionEditor child page", () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      galleryItems: [
+        {
+          id: "gallery-1",
+          name: "Quiet idle",
+          originalImageName: "quiet-idle.png",
+          userImageName: "",
+          src: "data:image/png;base64,gallery-idle",
+        },
+        {
+          id: "gallery-2",
+          assetId: "user:gallery-2",
+          name: "Happy pose",
+          originalImageName: "happy-pose.png",
+          userImageName: "",
+          src: "data:image/png;base64,gallery-happy",
+        },
+      ],
+      dividerPercent: 50,
+    });
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    openActionEditorAssetsPanel(root);
+
+    getActionEditorActionCard(root, "rest-phone")
+      .querySelector<HTMLButtonElement>(
+        '[data-action-editor-manage-materials="rest-phone"]',
+      )
+      ?.click();
+
+    expect(
+      root.querySelector('[data-action-editor-material-manager="rest-phone"]'),
+    ).not.toBeNull();
+    expect(
+      root.querySelector('[data-action-editor-material-empty="rest-phone"]'),
+    ).not.toBeNull();
+
+    const clickMaterialAction = (selector: string): void => {
+      const action = root.querySelector<HTMLButtonElement>(selector);
+
+      if (!action) {
+        const availableActions = Array.from(
+          root.querySelectorAll<HTMLButtonElement>(
+            "[data-action-editor-material-add]",
+          ),
+        )
+          .map(
+            (candidate) =>
+              `${candidate.dataset.actionEditorMaterialAdd}:${candidate.dataset.actionEditorMaterialCatalogItem}`,
+          )
+          .join(", ");
+        throw new Error(
+          `Expected material action ${selector} to mount. Available: ${availableActions}`,
+        );
+      }
+
+      action.click();
+    };
+
+    clickMaterialAction(
+      '[data-action-editor-material-add="rest-phone"][data-action-editor-material-catalog-item="gallery-2"]',
+    );
+    clickMaterialAction(
+      '[data-action-editor-material-add="rest-phone"][data-action-editor-material-catalog-item="rest-phone"]',
+    );
+
+    let preferences = loadPetPreferences(storage);
+
+    expect(preferences.actionGroupMaterialPools).toEqual([
+      {
+        actionGroupId: "rest-phone",
+        coverAssetRef: { type: "user", assetId: "user:gallery-2" },
+        materialRefs: [
+          {
+            assetRef: { type: "user", assetId: "user:gallery-2" },
+            enabled: true,
+            label: "Happy pose",
+          },
+          {
+            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+            enabled: true,
+            label: "自由活动 · 手机",
+          },
+        ],
+      },
+    ]);
+    expect(
+      preferences.suiteLibrary.suites[0]?.actionGroupMaterialPools?.[0],
+    ).toMatchObject({
+      actionGroupId: "rest-phone",
+      coverAssetRef: { type: "user", assetId: "user:gallery-2" },
+      materialRefs: preferences.actionGroupMaterialPools?.[0]?.materialRefs,
+    });
+
+    clickMaterialAction(
+      '[data-action-editor-material-cover="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
+    );
+    clickMaterialAction(
+      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:default-pet/rest-phone"]',
+    );
+
+    preferences = loadPetPreferences(storage);
+
+    expect(preferences.actionGroupMaterialPools?.[0]?.coverAssetRef).toEqual({
+      type: "user",
+      assetId: "user:gallery-2",
+    });
+    expect(
+      preferences.actionGroupMaterialPools?.[0]?.materialRefs.find(
+        (materialRef) => materialRef.assetRef.assetId === "user:gallery-1",
+      )?.enabled,
+    ).toBeUndefined();
+    expect(
+      preferences.actionGroupMaterialPools?.[0]?.materialRefs.find(
+        (materialRef) =>
+          materialRef.assetRef.assetId === "default-pet/rest-phone",
+      )?.enabled,
+    ).toBe(false);
+
+    clickMaterialAction(
+      '[data-action-editor-material-remove="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
+    );
+
+    preferences = loadPetPreferences(storage);
+
+    expect(preferences.actionGroupMaterialPools?.[0]).toEqual({
+      actionGroupId: "rest-phone",
+      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      materialRefs: [
+        {
+          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          enabled: false,
+          label: "自由活动 · 手机",
+        },
+      ],
+    });
+    expect(toastControllerShowMock).toHaveBeenCalledWith({
+      title: "素材已移除",
+      message: "user:user:gallery-2",
+      tone: "success",
+    });
+  });
+
   it("renders and persists suite trigger bindings from action-group cards", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();

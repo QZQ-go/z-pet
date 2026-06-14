@@ -3,7 +3,7 @@
 > 状态：active
 > 创建：2026-06-13
 > 背景：动作编辑主表面暴露了过多底层行为参数，普通用户只想配置动作组素材时需要面对时长、模板和触发映射。
-> 定位：本文只处理 Basic / Advanced 信息架构拆分；动作组一对多素材池由 `2026-06-13-action-group-material-pool-roadmap.md` 作为主路线推进。
+> 定位：本文只处理 Basic / Advanced 信息架构拆分；动作组一对多素材池由 `done/2026-06-13-action-group-material-pool-roadmap.md` 作为已收口主路线追溯。
 
 ## Problem
 
@@ -131,7 +131,7 @@ Advanced layer 是“调行为表现参数”，不是普通用户的首屏主�
 - `actionEditorActionGroupSettings` 继续保存 `durationMs` 和 `selectedAppliedActionId`。
 - `triggerBindings` 继续保存 suite-scoped 触发映射。
 
-动作组一对多素材池需要新增 first-class suite data，不在本文展开。主路线见 `2026-06-13-action-group-material-pool-roadmap.md`，本文只保留信息架构拆分所需的兼容前提。
+动作组一对多素材池需要新增 first-class suite data，不在本文展开。主路线见 `done/2026-06-13-action-group-material-pool-roadmap.md`，本文只保留信息架构拆分所需的兼容前提。
 
 素材池方向的最小形态类似：
 
@@ -154,7 +154,7 @@ type PetActionGroupMaterialBinding = {
 - 更新 `docs/product/动作编辑产品说明.md`，把“当前稳定开放”改成基础层与高级层。
 - 更新 `docs/product/桌宠编辑模型.md`，明确普通用户优先管理动作素材池，高级参数后置。
 - 更新 `docs/architecture/runtime/pet-action-group-contract.done.md`，把 “current editable projection” 拆成 basic projection 与 advanced projection。
-- 与 `2026-06-13-action-group-material-pool-roadmap.md` 对齐：Basic 层目标形态是素材池，不是单图替换。
+- 与 `done/2026-06-13-action-group-material-pool-roadmap.md` 对齐：Basic 层目标形态是素材池，不是单图替换。
 
 ### Wave 1: UI Split Without Schema Migration
 
@@ -209,7 +209,7 @@ type PetActionGroupMaterialBinding = {
 
 ## Related Files
 
-- `docs/development/2026-06-13-action-group-material-pool-roadmap.md`
+- `docs/development/done/2026-06-13-action-group-material-pool-roadmap.md`
 - `src/suite/pet-action-editor-model.ts`
 - `src/console/action-editor.ts`
 - `src/console/action-editor-panel.ts`

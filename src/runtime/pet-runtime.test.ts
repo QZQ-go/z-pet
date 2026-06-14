@@ -1160,6 +1160,74 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
+  it("selects one enabled material when an action group starts", async () => {
+    const harness = createRuntimeHarness();
+    const actionEditorModel = createDesktopPetActionEditorModel({
+      appearanceSources: {},
+      actionGroupSettings: {},
+      actionGroupMaterialPools: [
+        {
+          actionGroupId: "expression-happy",
+          coverAssetRef: { type: "user", assetId: "user:happy-a" },
+          materialRefs: [
+            {
+              assetRef: { type: "user", assetId: "user:happy-a" },
+              enabled: true,
+            },
+            {
+              assetRef: { type: "user", assetId: "user:happy-b" },
+              enabled: true,
+            },
+            {
+              assetRef: { type: "user", assetId: "user:happy-disabled" },
+              enabled: false,
+            },
+          ],
+          resolvedMaterialSources: {
+            "user:happy-a": "asset://local/happy-a.webp",
+            "user:happy-b": "asset://local/happy-b.webp",
+            "user:happy-disabled": "asset://local/happy-disabled.webp",
+          },
+        },
+      ],
+    });
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      actionGroups: actionEditorModel.actionGroups,
+      availableActionGroupModes: ["idle", "expression-happy"],
+      random: () => 0.75,
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: "play-action-group",
+      actionToken: "expression-happy",
+    });
+
+    expect(harness.stage.className).toBe("pet-stage pet--expression-happy");
+    expect(
+      harness.backFace
+        .querySelector<HTMLImageElement>(".pet-image")
+        ?.getAttribute("src"),
+    ).toBe("asset://local/happy-b.webp");
+    expect(runtime.getDiagnosticSnapshot()).toMatchObject({
+      mode: "expression-happy",
+      visualSlot: "expression-happy",
+      actionGroupId: "expression-happy",
+      assetKey: "expression-happy:material-2",
+      assetSrcKind: "app-data",
+    });
+  });
+
   it("returns ignored result for unavailable play-action-group commands", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({

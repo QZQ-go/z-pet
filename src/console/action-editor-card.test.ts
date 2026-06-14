@@ -528,7 +528,7 @@ describe("action-editor-card", () => {
     );
   });
 
-  it("renders actionEditor action cards with always-visible controls instead of collapsed details", () => {
+  it("keeps actionEditor behavior controls inside an advanced disclosure", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -542,7 +542,12 @@ describe("action-editor-card", () => {
     expect(
       root.querySelectorAll("[data-action-editor-action-group]"),
     ).toHaveLength(0);
-    expect(actionCard.querySelector("details")).toBeNull();
+    const advancedDetails = actionCard.querySelector<HTMLDetailsElement>(
+      '[data-action-editor-advanced="rest-phone"]',
+    );
+
+    expect(advancedDetails).not.toBeNull();
+    expect(advancedDetails?.open).toBe(false);
     expect(
       actionCard.querySelector(
         '[data-action-editor-choose-library="rest-phone"]',
@@ -603,6 +608,76 @@ describe("action-editor-card", () => {
       message: "手机动作组",
       tone: "success",
     });
+  });
+
+  it("clears only the current action group material pool when resetting to default", () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {
+        "rest-phone": "data:image/png;base64,custom-rest-phone",
+      },
+      actionEditorActionGroupSettings: {},
+      actionGroupMaterialPools: [
+        {
+          actionGroupId: "rest-phone",
+          coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          materialRefs: [
+            {
+              assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+              enabled: true,
+              label: "自由活动 · 手机",
+            },
+          ],
+        },
+        {
+          actionGroupId: "feedback-shy",
+          coverAssetRef: { type: "system", assetId: "default-pet/feedback-shy" },
+          materialRefs: [
+            {
+              assetRef: { type: "system", assetId: "default-pet/feedback-shy" },
+              enabled: true,
+              label: "交互反馈 · 害羞",
+            },
+          ],
+        },
+      ],
+      dividerPercent: 50,
+    });
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    const actionCard = openRestPhoneActionEditorCard(root);
+    const resetButton = actionCard.querySelector<HTMLButtonElement>(
+      '[data-action="reset-action-editor-asset"][data-slot="rest-phone"]',
+    );
+
+    if (!resetButton) {
+      throw new Error("Expected rest-phone reset button to mount");
+    }
+
+    resetButton.click();
+
+    const preferences = loadPetPreferences(storage);
+
+    expect(preferences.actionGroupMaterialPools).toEqual([
+      expect.objectContaining({
+        actionGroupId: "feedback-shy",
+        coverAssetRef: { type: "system", assetId: "default-pet/feedback-shy" },
+      }),
+    ]);
+    expect(
+      preferences.suiteLibrary.suites[0]?.actionGroupMaterialPools?.map(
+        (pool) => pool.actionGroupId,
+      ),
+    ).toEqual(["feedback-shy"]);
+    expect(preferences.appearanceSources["rest-phone"]).toBeUndefined();
   });
 
   it("shows runtime-applied action labels in flat actionEditor cards and removes legacy action-type copy", () => {
