@@ -107,7 +107,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 - 请求 payload 尽量小，避免消耗大量 token。
 - 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
 - 控制台第一层只展示普通摘要和下一步建议，例如“连接正常”“缺少 API Key”“API Key 无效”“模型不可用”“服务暂不可用”“请求超时”；provider、model、兼容模式、endpoint、credential source 和 HTTP status 放入折叠诊断详情。
-- 允许用户复制诊断，但复制内容必须是由应用生成的脱敏结构化摘要，只能包含下列允许字段和桌宠能力摘要，不能复制 provider 原始响应或任何 secret。
+- 诊断详情可展示由应用生成的脱敏结构化摘要，字段只能来自下列允许清单和桌宠能力摘要，不能展示 provider 原始响应或任何 secret；复制 / 导出动作统一由控制台诊断页的 `导出诊断` 承接，普通 AI 设置页不保留局部复制按钮。
 
 诊断字段允许包含：
 

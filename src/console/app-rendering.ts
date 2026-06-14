@@ -207,8 +207,8 @@ export function renderConsoleMarkup({
 				) ?? null);
 	const localDiagnosticCopy =
 		localDiagnosticSummary.eventCount > 0
-			? `最近 ${localDiagnosticSummary.eventCount} 条 renderer 诊断；复制时会合并 diagnostics SQLite 状态。`
-			: "当前窗口还没有 renderer 诊断；复制时仍会读取 diagnostics SQLite 状态。";
+			? `最近 ${localDiagnosticSummary.eventCount} 条 renderer 诊断；导出时会合并 diagnostics SQLite、AI trace 与最近失败摘要。`
+			: "当前窗口还没有 renderer 诊断；导出时仍会读取 diagnostics SQLite、AI trace 与最近失败摘要。";
 	const aiDiagnosticsMarkup = [
 		renderSavedAiConfigurationDiagnostics({
 			aiConfigurations,
@@ -331,8 +331,8 @@ export function renderConsoleMarkup({
 							<p><strong>本机诊断摘要</strong></p>
 							<p>${escapeHtml(localDiagnosticCopy)}</p>
 							<div class="pet-ai-diagnostic-copy">
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制本机诊断</button>
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-clear>清除本机诊断</button>
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断</button>
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-clear>清除诊断记录</button>
 							</div>
 						</div>
 						<div class="pet-console-section__summary" data-ai-diagnostic-summary>

@@ -2,12 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-13
-> 更新触发：Diagnostics SQLite Roadmap 收口，native diagnostics 从进程内 ring buffer 升级为独立 SQLite + fallback ring buffer，并同步控制台低噪音诊断入口
+> 最后更新：2026-06-14
+> 更新触发：Diagnostics Export Simplification Roadmap 收口，控制台诊断入口统一为结构化脱敏诊断报告导出
 
 ## 边界定义
 
-本机诊断是开发 / Agent 排障用的低敏本机记录能力。它负责把 renderer 全局异常、renderer producer 摘要和 native command 失败摘要整理成可复制 JSON，帮助定位最近现场；它不是远程遥测、用户行为分析或完整日志平台。
+本机诊断是开发 / Agent 排障用的低敏本机记录能力。它负责把 renderer 全局异常、renderer producer 摘要和 native command 失败摘要整理成统一脱敏诊断报告，帮助定位最近现场；它不是远程遥测、用户行为分析或完整日志平台。
 
 本机诊断可以记录：
 
@@ -87,7 +87,7 @@ Tauri command 边界暴露：
 - `diagnostics_database_initialize`
 - `diagnostics_prune_events`
 
-控制台复制入口通过 `src/diagnostics/local-diagnostics-copy.ts` 和 `src/console/app.ts` 生成脱敏 JSON，合并 renderer recent buffer、native diagnostics SQLite 最近事件 / fallback ring buffer、diagnostics database retention status 与 AI chat trace 独立分组。native 或数据库不可用时导出应标明 unavailable，而不是阻断复制。
+控制台诊断入口通过 `src/diagnostics/local-diagnostics-copy.ts` 和 `src/console/app.ts` 生成剪贴板 JSON 诊断报告。报告的稳定外壳是 `kind: "z-pet-diagnostic-report"`、`schemaVersion: 1`、`summary`、`events`、`ai`、`diagnosticsDatabase` 和 `notes`，合并 renderer recent buffer、native diagnostics SQLite 最近事件 / fallback ring buffer、diagnostics database retention status、AI chat trace、最近 AI failure、最近连接测试诊断和已保存连接兼容摘要。native 或数据库不可用时导出应标明 unavailable，而不是阻断导出。
 
 当前导出治理边界：
 
@@ -95,7 +95,11 @@ Tauri command 边界暴露：
 - native diagnostics 导出最近 100 条，优先来自 `diagnostics/diagnostics.sqlite`；SQLite 不可用时回退进程内 ring buffer。
 - diagnostics database status 导出事件数、上限、write prune interval、last pruned / vacuumed 和 retention policy version。
 - AI chat trace 导出最近 50 条，存储边界沿用 `src/chat/pet-chat-observability.ts` 的 trace store。
-- 控制台“清除本机诊断”入口会清空 renderer diagnostics、AI chat trace，并 best-effort 调用 `diagnostics_clear_events` 清空 native SQLite / fallback ring buffer。
+- 最近 AI failure 导出低敏 summary 字段，例如 errorCode、provider / model、apiFormat、endpointKind、baseURLOrigin、credentialSource、HTTP status、failureStage、count 和 latestCreatedAt；不导出聊天正文或 provider payload。
+- 最近连接测试诊断导出 ok / failed 状态、provider / model、脱敏 API 根地址、apiFormat、endpointKind、credentialSource、HTTP status 和 errorKind。
+- 已保存连接兼容摘要导出 serviceName、provider、model、apiFormat、endpointKind、脱敏 API 根地址、credentialStatus 和 active / inactive 状态；不导出 secret。
+- 控制台“清除诊断记录”入口会清空 renderer diagnostics、AI chat trace，并 best-effort 调用 `diagnostics_clear_events` 清空 native SQLite / fallback ring buffer。
+- 当前导出能力只落在剪贴板 JSON；`.json` 文件或 `.zip` 诊断包属于后续候选能力，不是已落地事实。
 
 ## Producer 边界
 
@@ -127,7 +131,7 @@ native producer 通过 `src-tauri/src/commands/diagnostics.rs` 写入。当前�
 
 AI chat observability 的 action / presence trace 仍是聊天动作链路的专用 trace store，落点在 `src/chat/pet-chat-observability.ts` 与控制台 AI 设置诊断入口。它记录 traceId、transport、adapter、runtime command result 与 render snapshot 等链路步骤。
 
-本机诊断是项目级本机排障记录。控制台本机诊断复制 JSON 会把 AI chat trace 作为 `aiChatTrace` 独立分组并入导出，但不把 chat trace 的 provider raw payload、聊天正文或更细粒度 stream 内容迁入本机诊断事件。当前两者的共同约束是：只导出低敏摘要，并通过各自 redaction contract 防止 secret 和本机路径泄露。
+本机诊断是项目级本机排障记录。控制台统一诊断报告会把 AI chat trace 放入 `ai.chatTrace` 分组，但不把 chat trace 的 provider raw payload、聊天正文或更细粒度 stream 内容迁入本机诊断事件。当前两者的共同约束是：只导出低敏摘要，并通过各自 redaction contract 防止 secret 和本机路径泄露。
 
 ## 代码位置
 
@@ -136,7 +140,7 @@ AI chat observability 的 action / presence trace 仍是聊天动作链路的专
 - `src/diagnostics/local-diagnostics-copy.ts`：控制台复制入口适配
 - `src/main.ts`：按 view 安装 renderer diagnostics
 - `src/pet-app/window-listeners.ts`：resize 纠偏失败 producer
-- `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台本机诊断摘要、复制按钮与清除按钮
+- `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台统一诊断摘要、导出按钮与清除按钮
 - `src/state/pet-preferences.ts`、`src/state/pet-preferences-storage.ts`、`src/state/pet-preferences-service.ts`：偏好 storage 失败 diagnostics hook
 - `src-tauri/src/commands/diagnostics.rs`：native diagnostics facade、redaction、producer helper、SQLite 优先写入与 ring buffer fallback
 - `src-tauri/src/commands/diagnostics_database/`：native diagnostics SQLite path、schema migration、event CRUD、retention、status 与测试

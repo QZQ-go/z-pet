@@ -28,6 +28,10 @@ import type {
 } from "../ai/ai-settings-store";
 import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 import type {
+	ConsoleSavedAiConfigurationDiagnosticItem,
+	ConsoleSavedAiConfigurationDiagnostics,
+} from "../diagnostics/local-diagnostics-copy";
+import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormMode,
 	ConsoleAiSettingsPage,
@@ -106,30 +110,6 @@ function formatAiConnectionDiagnosticAdvice(
 	return "请查看诊断详情确认服务商、模型、兼容模式和 API 地址。";
 }
 
-function createRedactedAiConnectionDiagnosticCopy(
-	diagnostic: AiConnectionDiagnostic,
-): string {
-	return JSON.stringify(
-		{
-			ok: diagnostic.ok,
-			provider: diagnostic.providerId,
-			model: diagnostic.modelId,
-			compatibilityMode: formatAiApiFormatLabel(diagnostic.apiFormat),
-			apiFormat: diagnostic.apiFormat,
-			endpoint: formatAiConnectionEndpointPath(diagnostic.endpointKind),
-			baseURL: redactAiConnectionBaseURL(diagnostic.baseURL) ?? null,
-			credential: diagnostic.credentialSource,
-			httpStatus: diagnostic.statusCode ?? null,
-			errorKind: diagnostic.errorKind ?? null,
-			petCapabilities: {
-				basicEmotionFeedback: true,
-			},
-		},
-		null,
-		2,
-	);
-}
-
 function formatAiFailureErrorTitle(errorCode: string): string {
 	return formatAiConnectionDiagnosticFailureTitle(errorCode as AiConnectionDiagnostic["errorKind"]);
 }
@@ -149,29 +129,6 @@ function formatAiFailureStage(failureStage: string | undefined): string {
 	}
 
 	return "缺少详细诊断";
-}
-
-function createRedactedAiFailureDiagnosticCopy(
-	diagnostic: AiFailureDiagnosticSummary,
-): string {
-	return JSON.stringify(
-		{
-			kind: "ai-chat-failure-diagnostic",
-			errorCode: diagnostic.errorCode,
-			provider: diagnostic.providerId ?? null,
-			model: diagnostic.modelId ?? null,
-			apiFormat: diagnostic.apiFormat ?? null,
-			endpointKind: diagnostic.endpointKind ?? null,
-			baseURLOrigin: diagnostic.baseURLOrigin ?? null,
-			credentialSource: diagnostic.credentialSource ?? null,
-			httpStatus: diagnostic.statusCode ?? null,
-			failureStage: diagnostic.failureStage ?? null,
-			count: diagnostic.count,
-			latestCreatedAt: diagnostic.latestCreatedAt,
-		},
-		null,
-		2,
-	);
 }
 
 export function renderRecentAiFailureDiagnostic(
@@ -216,7 +173,6 @@ export function renderRecentAiFailureDiagnostic(
 			&& diagnostic.endpointKind
 			&& diagnostic.failureStage,
 	);
-	const diagnosticCopy = createRedactedAiFailureDiagnosticCopy(diagnostic);
 
 	return `
 		<div class="pet-console-section__summary" data-ai-chat-failure-diagnostic>
@@ -235,10 +191,6 @@ export function renderRecentAiFailureDiagnostic(
 					`,
 						)
 						.join("")}
-				</div>
-				<div class="pet-ai-diagnostic-copy">
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-chat-failure-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制最近失败诊断</button>
-					<pre>${escapeHtml(diagnosticCopy)}</pre>
 				</div>
 			</details>
 		</div>
@@ -280,7 +232,6 @@ export function renderAiConnectionDiagnostic(
 		...(redactedBaseURL ? [["API 地址", redactedBaseURL]] : []),
 		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
 	];
-	const diagnosticCopy = createRedactedAiConnectionDiagnosticCopy(diagnostic);
 
 	return `
 		<div class="pet-console-section__summary" data-ai-connection-diagnostic>
@@ -301,10 +252,6 @@ export function renderAiConnectionDiagnostic(
 						)
 						.join("")}
 				</div>
-				<div class="pet-ai-diagnostic-copy">
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-connection-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制脱敏诊断</button>
-					<pre>${escapeHtml(diagnosticCopy)}</pre>
-				</div>
 			</details>
 		</div>
 	`.trim();
@@ -313,7 +260,6 @@ export function renderAiConnectionDiagnostic(
 export function renderAiChatActionDiagnostic(
 	diagnostic: ConsoleAiChatActionDiagnostic,
 ): string {
-	const diagnosticCopy = diagnostic.copyText;
 	const traceSummary = diagnostic.traceEventCount > 0
 		? `最近 ${diagnostic.traceEventCount} 条聊天动作 trace。`
 		: "暂无聊天动作 trace，复现一次聊天后再复制会更有用。";
@@ -338,13 +284,49 @@ export function renderAiChatActionDiagnostic(
 						<strong>${escapeHtml(String(diagnostic.availableActionTokenCount))}</strong>
 					</div>
 				</div>
-				<div class="pet-ai-diagnostic-copy">
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-chat-action-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制聊天动作诊断</button>
-					<pre>${escapeHtml(diagnosticCopy)}</pre>
-				</div>
 			</details>
 		</div>
 	`.trim();
+}
+
+export function createSavedAiConfigurationDiagnostics({
+	aiConfigurations,
+	activeConfigurationId,
+	aiCredentialStore,
+}: {
+	aiConfigurations: readonly AiSettingsConfiguration[];
+	activeConfigurationId: string | null;
+	aiCredentialStore: AiCredentialStore;
+}): ConsoleSavedAiConfigurationDiagnostics {
+	return {
+		status: "ok",
+		items: aiConfigurations.map((configuration) => {
+			const route = getAiSettingsModelRoute(configuration);
+			const serviceName = getAiServiceName(
+				configuration.providerId,
+				configuration.servicePresetId,
+				configuration.serviceName,
+			);
+			const credentialStatus = aiCredentialStore.getCredentialStatus(
+				configuration.credentialRef,
+				configuration.providerId,
+			).status;
+
+			return {
+				id: configuration.id,
+				serviceName,
+				providerId: configuration.providerId,
+				modelId: configuration.modelId,
+				apiFormat: route.apiFormat,
+				endpointKind: route.endpointKind,
+				baseURL: redactAiConnectionBaseURL(configuration.baseURL) ?? null,
+				credentialStatus:
+					credentialStatus === "configured" ? "configured" : "missing",
+				status:
+					configuration.id === activeConfigurationId ? "active" : "inactive",
+			} satisfies ConsoleSavedAiConfigurationDiagnosticItem;
+		}),
+	};
 }
 
 export function renderSavedAiConfigurationDiagnostics({
@@ -360,33 +342,32 @@ export function renderSavedAiConfigurationDiagnostics({
 		return "";
 	}
 
-	const rows = aiConfigurations.map((configuration) => {
-		const route = getAiSettingsModelRoute(configuration);
-		const serviceName = getAiServiceName(
-			configuration.providerId,
-			configuration.servicePresetId,
-			configuration.serviceName,
-		);
-		const credentialStatus = aiCredentialStore.getCredentialStatus(
-			configuration.credentialRef,
-			configuration.providerId,
-		).status;
+	const diagnostics = createSavedAiConfigurationDiagnostics({
+		aiConfigurations,
+		activeConfigurationId,
+		aiCredentialStore,
+	});
+	const rows = diagnostics.items.map((item) => {
 		const credentialLabel =
-			credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
-		const baseURLCopy =
-			redactAiConnectionBaseURL(configuration.baseURL) ?? "默认 API 地址";
-		const statusLabel =
-			configuration.id === activeConfigurationId ? "使用中" : "未使用";
+			item.credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
+		const baseURLCopy = item.baseURL ?? "默认 API 地址";
+		const statusLabel = item.status === "active" ? "使用中" : "未使用";
 
 		return `
-			<div class="pet-console-summary-row" data-console-summary-row data-ai-saved-configuration-diagnostic="${escapeHtml(configuration.id)}">
-				<span>${escapeHtml(serviceName)}</span>
+			<div class="pet-console-summary-row" data-console-summary-row data-ai-saved-configuration-diagnostic="${escapeHtml(item.id)}">
+				<span>${escapeHtml(item.serviceName)}</span>
 				<strong>${escapeHtml([
 					statusLabel,
-					configuration.providerId,
-					configuration.modelId,
-					formatAiApiFormatLabel(route.apiFormat),
-					formatAiConnectionEndpointPath(route.endpointKind),
+					item.providerId,
+					item.modelId,
+					item.apiFormat
+						? formatAiApiFormatLabel(item.apiFormat as AiApiFormat)
+						: "默认兼容模式",
+					item.endpointKind
+						? formatAiConnectionEndpointPath(
+								item.endpointKind as AiConnectionDiagnostic["endpointKind"],
+							)
+						: "默认 Endpoint",
 					baseURLCopy,
 					credentialLabel,
 				].join(" · "))}</strong>

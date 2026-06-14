@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
+import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
@@ -10,13 +12,13 @@ import {
 
 const {
 	clearConsoleLocalDiagnosticsMock,
-	createConsoleLocalDiagnosticCopyMock,
+	createConsoleDiagnosticReportCopyMock,
 	toastControllerShowMock,
 	createPetConsoleToastControllerMock,
 	toastControllerDestroyMock,
 } = vi.hoisted(() => {
 	const clearConsoleLocalDiagnosticsMock = vi.fn(() => Promise.resolve("ok"));
-	const createConsoleLocalDiagnosticCopyMock = vi.fn(() =>
+	const createConsoleDiagnosticReportCopyMock = vi.fn(() =>
 		Promise.resolve("{}"),
 	);
 	const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
@@ -24,7 +26,7 @@ const {
 
 	return {
 		clearConsoleLocalDiagnosticsMock,
-		createConsoleLocalDiagnosticCopyMock,
+		createConsoleDiagnosticReportCopyMock,
 		toastControllerShowMock,
 		createPetConsoleToastControllerMock: vi.fn(() => ({
 			show: toastControllerShowMock,
@@ -42,7 +44,7 @@ vi.mock("./pet-console-toast", () => ({
 
 vi.mock("../diagnostics/local-diagnostics-copy", () => ({
 	clearConsoleLocalDiagnostics: clearConsoleLocalDiagnosticsMock,
-	createConsoleLocalDiagnosticCopy: createConsoleLocalDiagnosticCopyMock,
+	createConsoleDiagnosticReportCopy: createConsoleDiagnosticReportCopyMock,
 	createConsoleLocalDiagnosticSummary: () => ({
 		copyText: "",
 		eventCount: 0,
@@ -56,7 +58,7 @@ describe("console app", () => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		clearConsoleLocalDiagnosticsMock.mockClear();
-		createConsoleLocalDiagnosticCopyMock.mockClear();
+		createConsoleDiagnosticReportCopyMock.mockClear();
 		toastControllerShowMock.mockClear();
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerDestroyMock.mockClear();
@@ -231,6 +233,15 @@ describe("console app", () => {
 		expect(root.querySelector("[data-local-diagnostic-summary]")).not.toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-copy]")).not.toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-clear]")).not.toBeNull();
+		expect(
+			root.querySelector("[data-local-diagnostic-copy]")?.textContent,
+		).toContain("导出诊断");
+		expect(
+			root.querySelector("[data-local-diagnostic-clear]")?.textContent,
+		).toContain("清除诊断记录");
+		expect(
+			root.querySelectorAll("[data-ai-connection-diagnostic-copy], [data-ai-chat-action-diagnostic-copy], [data-ai-chat-failure-diagnostic-copy]"),
+		).toHaveLength(0);
 		expect(root.querySelector('[data-console-nav="advanced"]')?.textContent).toContain(
 			"诊断",
 		);
@@ -262,6 +273,118 @@ describe("console app", () => {
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "诊断已清除",
 			message: "已清除最近本机诊断。",
+			tone: "success",
+		});
+	});
+
+	it("exports one unified diagnostic report from the diagnostics section", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
+			Promise.resolve(),
+		);
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			serviceName: "Local endpoint",
+			modelId: "local-model",
+			baseURL: "https://api.example.com/v1?api_key=secret",
+		});
+		const savedConfiguration = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "Local endpoint",
+			modelId: "local-model",
+			baseURL: "https://api.example.com/v1?api_key=secret",
+		});
+		aiSettingsStore.activateConfiguration(savedConfiguration.id);
+		const aiCredentialStore = createMemoryAiCredentialStore();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=advanced",
+		);
+
+		let aiFailureDiagnosticsRequestCount = 0;
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiFailureDiagnosticsProvider: async () => {
+				aiFailureDiagnosticsRequestCount += 1;
+				return [
+					{
+						errorCode: "model-unavailable",
+						providerId: "openai-compatible",
+						modelId: "local-model",
+						apiFormat: "openai-chat-completions",
+						endpointKind: "chat-completions",
+						baseURLOrigin: "https://api.example.com/v1",
+						credentialSource: "stored",
+						statusCode: 404,
+						failureStage: "chat-request",
+						count: 2,
+						latestCreatedAt: "2026-06-02T01:02:03.000Z",
+					},
+					{
+						errorCode: "provider-unavailable",
+						providerId: "openai-compatible",
+						modelId: "backup-model",
+						apiFormat: "openai-chat-completions",
+						endpointKind: "chat-completions",
+						baseURLOrigin: "https://api.example.com/v1",
+						credentialSource: "stored",
+						statusCode: 503,
+						failureStage: "chat-request",
+						count: 1,
+						latestCreatedAt: "2026-06-02T01:01:03.000Z",
+					},
+				];
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(aiFailureDiagnosticsRequestCount).toBeGreaterThan(0);
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-copy]")?.click();
+		await vi.waitFor(() => {
+			expect(createConsoleDiagnosticReportCopyMock).toHaveBeenCalledTimes(1);
+		});
+
+		expect(createConsoleDiagnosticReportCopyMock).toHaveBeenCalledWith(
+			"console",
+			expect.objectContaining({
+				aiFailureDiagnostics: [
+					expect.objectContaining({
+						errorCode: "model-unavailable",
+						count: 2,
+					}),
+					expect.objectContaining({
+						errorCode: "provider-unavailable",
+						count: 1,
+					}),
+				],
+				savedConfigurationDiagnostics: expect.objectContaining({
+					status: "ok",
+					items: [
+						expect.objectContaining({
+							serviceName: "Local endpoint",
+							providerId: "openai-compatible",
+							modelId: "local-model",
+							baseURL: "https://api.example.com/v1",
+							status: "active",
+						}),
+					],
+				}),
+			}),
+		);
+		expect(aiFailureDiagnosticsRequestCount).toBe(2);
+		expect(writeText).toHaveBeenCalledWith("{}");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断已导出",
+			message: "已导出脱敏诊断报告到剪贴板。",
 			tone: "success",
 		});
 	});
