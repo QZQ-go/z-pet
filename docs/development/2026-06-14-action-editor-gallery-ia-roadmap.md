@@ -39,6 +39,7 @@
 - `src/console/action-editor-panel.ts`
   - `ActionEditorPanelState.activeAssetsPage` 已支持 `list`、`picker`、`material-manager`、`create-group`、`create-group-picker`。
   - 素材池写入、恢复默认、时长、模板和触发映射保存逻辑已经拆在 action editor panel 交互层。
+  - 现有素材池交互仍主要通过 legacy compatibility 字段 `actionGroupMaterialPools` 写入，再由偏好保存 / 套组投影流程同步生成或保留 `actionGroupsV2`；新增入口必须显式守住 v2 canonical 与 legacy projection 的同步不变量。
 - `src/styles/action-editor.css`
   - 仍以 card、preview shell、advanced disclosure 和 picker / material pool 子页样式为主。
   - 当前圆角、gap、shadow 和大 preview 更接近上一版 card-based authoring，而不是资源管理器式素材画廊。
@@ -169,7 +170,8 @@ Standalone QA URL: http://localhost:1420/?view=console with action editor sectio
 - 新增或替换 `renderActionEditorActionCardList()` 的一级渲染结构。
 - 每个动作组行展示 material pool 中的素材 tile、封面、启用状态、数量摘要。
 - 在每行动作组素材轨末尾加入 `+ 添加素材` tile。
-- 保留 filter / pagination 或改为更适合行列表的滚动与分组；第一波可继续复用 filter，优先取消每页 5 大卡心智。
+- 保留 filter，但一级默认不再按 5 个动作组截断用户第一眼认知；优先改为按状态组分段 + 垂直滚动，只有当动作组数量明显膨胀或性能需要时再引入虚拟化 / 分页。
+- 如果第一波因实现范围必须暂保分页，分页必须改成行列表语义并提高默认可见数量，同时把“不能继续每页 5 张大卡心智”作为临时验收门槛。
 
 ### Wave 2: Add-Material Entry Rewire
 
@@ -179,6 +181,7 @@ Standalone QA URL: http://localhost:1420/?view=console with action editor sectio
 - 弱化或移除一级 `更换图片` 文案。
 - 保留 legacy 单图 picker 兼容路径，但不作为默认视觉主操作。
 - 添加成功后回到动作组画廊行，并更新素材 tile / 数量摘要。
+- 写入路径必须验证 active suite 的 `actionGroupsV2.groups[].visual.materialPool` 与 legacy `actionGroupMaterialPools` compatibility projection 同步；如果实现仍复用 legacy write helper，应在同一交互后通过当前偏好快照或保存后的 sanitize 结果确认 v2 material pool 已更新。
 
 ### Wave 3: Detail Page / Advanced Parameter Move
 
@@ -208,15 +211,21 @@ Standalone QA URL: http://localhost:1420/?view=console with action editor sectio
   - 断言多素材池、单素材 legacy、空素材状态都能正确呈现。
 - 更新 `action-editor-panel.test.ts`：
   - 断言从一级添加 tile 添加素材会写入 action group material pool。
+  - 断言同一次添加会保持 active suite `actionGroupsV2` material pool 与 legacy `actionGroupMaterialPools` 投影一致。
   - 断言详情页仍能保存时长、模板和触发绑定。
+- 更新 `action-editor-duration-template.test.ts`：
+  - 不再依赖一级动作组卡片内的时长 / 模板控件。
+  - 断言详情页 inspector 中的时长、动作模板、播放类型摘要和回退原因仍按原语义保存与展示。
 - 需要时更新 `docs/design/` 或 `docs/product/`，把稳定后的一级画廊形态提升为长期 UI / 产品事实。
 - 完成实现和文档回填后，将本文移入 `docs/development/done/`。
 
 ## Acceptance Criteria
 
 - [ ] 用户进入动作编辑一级页时，第一眼能看到动作组与其多张素材，而不是只看到一张 preview 卡片。
+- [ ] 一级页默认不再沿用每页 5 张大卡的截断心智；动作组行应支持按状态组扫读，或在临时分页下显著提高行列表可见性并保留后续滚动 / 分组迁移记录。
 - [ ] 每个动作组行都有可见的 `+ 添加素材` tile，不依赖 hover 才能发现主操作。
 - [ ] 添加素材默认加入当前动作组素材池，不移除已有素材。
+- [ ] 添加素材后，active suite 的 `actionGroupsV2` canonical material pool 与 legacy `actionGroupMaterialPools` compatibility projection 保持一致。
 - [ ] 封面素材、启用素材、停用素材和空素材状态能被清楚区分。
 - [ ] 时长、动作模板和触发方式位于二级详情 / 高级调参层，不再成为一级主表单。
 - [ ] 旧单素材 preferences 和旧 `.zpet` 包仍可投影为单素材画廊行。
