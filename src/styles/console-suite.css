@@ -159,6 +159,7 @@
 
 .pet-console-suite-card {
   --pet-console-suite-preview-width: clamp(156px, 11vw, 184px);
+  --pet-ui-card-radius: 8px;
   display: grid;
   grid-template-columns: var(--pet-console-suite-preview-width) minmax(0, 1fr) minmax(152px, auto);
   align-items: stretch;
