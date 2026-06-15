@@ -39,6 +39,8 @@ navigation research
 
 `2026-06-14-console-source-decomposition-roadmap.md` 是代码拆分路线，目标是降低文件体积和查找成本；本路线会复用拆分后的结构，但允许改变真实 UI markup / CSS / layout。两条路线不能混在同一提交里：源码纯拆分不改 UI，framework refactor 可以改 UI，但必须按本路线验收。
 
+本路线属于较大的 UI framework 重构，真实布局、scroll owner、断点和 section markup 变化都在预期范围内。布局方向以 `docs/navigation/2026-06-15-control-console-settings-ui-framework-research.md` 中的 Cherry Studio provider settings workspace 调研为 primary reference：settings shell 先稳定导航、当前对象、list / detail 或 preview / inspector，再迁移具体业务内容。限制边界是：可以改变 UI 组织和视觉布局，但不能在 framework wave 改偏好设置、AI provider、动作编辑、图库、套组或 Tauri windowing 的业务语义。
+
 ## UI Shape Brief
 
 ```text
@@ -96,6 +98,8 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 
 - 宽窗口使用 sidebar；窄窗口使用 compact nav，隐藏长说明和完整分组说明。
 - `.pet-console-main` 是页面滚动所有者。
+- `.pet-console-workspace__header` 是每个 workspace 的必选当前对象区，承接 section 标题、短摘要和主操作。
+- `.pet-console-workspace__status` 是 framework-owned 状态槽。存在持续状态、错误、连接摘要、覆盖率或诊断摘要时，应在这里使用 `pet-ui-status-strip`、短 row 或 tag；没有持续状态时可保留空 anchor 并标记 empty，不允许各页面重新发明大块 summary card 作为状态区。
 - workspace body 可以按 lane 使用 `preview / inspector`、`list / detail`、`row group / disclosure`。
 - 所有 workspace 直接子项默认 `min-width: 0`。
 - 页面级横向 overflow 视为失败。
@@ -159,6 +163,7 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 - 增加 compact nav markup / CSS。
 - 固定 `.pet-console-main` 作为主滚动域。
 - 去除窄窗口下完整 sidebar 大块压在主内容上方的策略。
+- 按 Cherry Studio settings workspace 方向调整 shell 级布局、scroll owner 和断点；这些布局影响是本路线预期结果，但不得改变 section 的数据流、存储、保存语义或 Tauri windowing 配置。
 
 建议修改：
 
@@ -179,6 +184,7 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 验收：
 
 - DOM 存在稳定锚点：`data-console-workspace`、`data-console-main-scroll`、`data-console-compact-nav`。
+- 每个 section 进入统一 scaffold：workspace header、status anchor 和 body anchor 存在，旧 `data-console-panel="<section>"` 保留在可兼容位置。
 - 宽窗口仍使用 sidebar；窄窗口 CSS 明确进入 compact nav。
 - 现有 section navigation 行为不变。
 - 运行：
@@ -193,32 +199,37 @@ npx vitest run src/console/app.test.ts src/console/navigation.test.ts src/styles
 
 目标：
 
-- 给真实控制台建立最小自动化门禁，先检测结构与 CSS 合同，再逐步加入浏览器 DOM 度量。
+- 给真实控制台建立最小自动化门禁，先检测结构与 CSS 合同，再加入浏览器 DOM 度量。
 - 防止后续页面继续引入 page-level horizontal overflow、导航覆盖主内容、card-in-card 或大字号回退。
+- 本 wave 是后续页面迁移的前置门禁；不能把真实控制台三档 viewport 检查推迟到 Wave 7。
 
 建议修改：
 
 - `src/styles-agentic-ui-gates.test.ts`
 - `src/styles-console.test.ts`
-- 如有浏览器测试入口，再新增真实控制台三档 viewport smoke。
+- 新增或固化真实控制台三档 viewport smoke；如果暂时没有自动浏览器测试入口，必须用 in-app Browser 完成同等 DOM 度量并把记录写回本文。
 
 第一版静态门禁：
 
-- 检查控制台 CSS 中 compact nav / main scroll / workspace selector 存在。
+- `src/styles-agentic-ui-gates.test.ts` 不能只覆盖 playground blueprint；必须把真实控制台 CSS / markup 纳入 targets，至少包括 `src/styles/app-shell.css`、`src/styles/console*.css`、`src/styles/responsive.css`、`src/styles/console-responsive.css`、`src/console/app-rendering.ts` 和相关 section render 文件。
+- 检查真实控制台 CSS 中 compact nav / main scroll / workspace selector 存在。
 - 检查工具 surface 常规标题字号、gap、padding、radius 不超过预算。
 - 检查 `radial-gradient`、大阴影、section card stack 只在已知豁免处出现。
 
-第二版浏览器门禁：
+浏览器 / DOM 门禁：
 
 - `document.scrollingElement.scrollWidth <= clientWidth`。
 - nav rect 不与 main workspace rect 重叠。
 - button / row / chip 文本不溢出 bounding box。
+- 三档 viewport 固定为 `1100x760`、`820x620`、`560x420`，入口至少覆盖 `?view=console&section=traits`、`?view=console&section=ai` 和 `?view=console&section=suite`；后续页面迁移时补齐各自 section。
 
 验收：
 
 ```bash
 npx vitest run src/styles-agentic-ui-gates.test.ts src/styles-console.test.ts
 ```
+
+并完成真实控制台三档 viewport DOM 记录：DPR、横向 overflow、Nav / Main overlap、workspace anchor 和人工观察。
 
 ## Wave 4：Traits Object Detail Workspace
 
@@ -244,6 +255,7 @@ npx vitest run src/styles-agentic-ui-gates.test.ts src/styles-console.test.ts
 - `1100x760`：preview / inspector 并排可读。
 - `820x620`：不出现页面级横向 overflow。
 - `560x420`：单列可滚动，sidebar / compact nav 不覆盖内容。
+- 三档 viewport DOM 记录必须更新到本文或对应 development QA 记录，不能只依赖 Vitest。
 - 运行：
 
 ```bash
@@ -274,6 +286,7 @@ npx vitest run src/console/traits-panel.test.ts src/console/app.test.ts src/styl
 - AI 设置不再表现为单个大表单或卡片堆。
 - provider list 和 selected detail 在宽窗口可并排，在窄窗口可顺序堆叠。
 - 连接测试失败优先回到可修正字段。
+- 三档 viewport DOM 记录必须覆盖 `?view=console&section=ai`，确认 provider list / selected detail 没有页面级横向 overflow。
 - 运行：
 
 ```bash
@@ -305,6 +318,8 @@ npx vitest run src/console/suite-panel.test.ts src/console/action-editor-panel.t
 npx vitest run src/styles-console.test.ts src/styles-action-editor.test.ts
 ```
 
+每个独立提交都必须补充对应 section 的三档 viewport DOM 记录；如果一个提交只迁移 Suite，则记录 `section=suite`，不要等全部 section 完成后再统一补。
+
 ## Wave 7：Full QA and Build Gate
 
 状态：待开始。
@@ -314,6 +329,7 @@ npx vitest run src/styles-console.test.ts src/styles-action-editor.test.ts
 - 完成三档真实控制台视觉 QA。
 - 补齐 development 文档中的 QA 记录。
 - 必要时回填长期设计文档。
+- 复核 Wave 3-6 已记录的每个 section，确认最终状态没有因为后续页面迁移再次回退。
 
 固定尺寸：
 
@@ -329,6 +345,8 @@ npx vitest run src/styles-console.test.ts src/styles-action-editor.test.ts
 | `?view=console` | `820x620` | TBD | TBD | TBD | TBD | TBD |
 | `?view=console` | `560x420` | TBD | TBD | TBD | TBD | TBD |
 
+最终 QA 应按 section 展开记录：`traits`、`ai`、`suite`、`assets`、`gallery`、`advanced` 至少各有三档 viewport 记录；上表只作为汇总模板。
+
 最终验证：
 
 ```bash
@@ -340,7 +358,7 @@ npm run build
 
 - 每一波只改一个层级：design contract、shell、gate、traits、AI settings、suite / authoring / gallery / diagnostics 不混在一起。
 - 保留现有 data attribute，新增 anchor 可以追加，不能无理由删除测试依赖的旧 anchor。
-- 不在 shell wave 改业务状态和存储。
+- Shell wave 可以改布局、scroll owner、compact nav 和 workspace scaffold；不改业务状态、存储、保存语义或 Tauri windowing 配置。
 - 不在 page migration wave 改 provider routing、action editor data model、suite package format 或 gallery storage。
 - 不提交视觉 QA 截图；只在文档记录 URL、viewport、DPR、DOM / overflow 指标和观察。
 - 如果发现现有 `console-blueprint` 与真实迁移冲突，先更新 development 文档和蓝图，再改真实页面。
@@ -352,4 +370,3 @@ npm run build
 - 三档桌面窗口下无页面级横向 overflow，导航不覆盖主内容。
 - 普通用户主层不展示内部协议、原始诊断或敏感路径。
 - `npm test` 与 `npm run build` 通过。
-
