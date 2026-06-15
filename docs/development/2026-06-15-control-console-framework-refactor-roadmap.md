@@ -205,7 +205,7 @@ npx vitest run src/console/app.test.ts src/console/navigation.test.ts src/styles
 
 ## Wave 3：Overflow and Overlap Gate
 
-状态：待开始。
+状态：done。
 
 目标：
 
@@ -240,6 +240,26 @@ npx vitest run src/styles-agentic-ui-gates.test.ts src/styles-console.test.ts
 ```
 
 并完成真实控制台三档 viewport DOM 记录：DPR、横向 overflow、Nav / Main overlap、workspace anchor 和人工观察。
+
+阶段记录：
+
+- 2026-06-15：`src/styles-agentic-ui-gates.test.ts` 已把真实控制台 CSS / markup 纳入 targets，覆盖 `src/styles/app-shell.css`、`src/styles/console*.css`、`src/styles/responsive.css`、`src/console/app-rendering.ts` 和主要 section render 文件；现有页面迁移债务用带 Wave 理由的 allowlist 固定，新增漂移会失败。
+- 2026-06-15：新增 `?view=console-smoke` 作为浏览器 QA 专用入口，用内存 store 和 bundled assets 挂载真实控制台；默认 `?view=console` 产品入口不变。
+- 已验证：`npx vitest run src/styles-agentic-ui-gates.test.ts src/styles-console.test.ts`、`npx vitest run src/console/app.test.ts src/styles-agentic-ui-gates.test.ts src/styles-console.test.ts`、`npx tsc --noEmit`。
+
+Wave 3 浏览器 DOM 记录：
+
+| 入口 | 尺寸 | DPR | 横向 overflow | Nav / Main overlap | Workspace anchor | 人工观察 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `?view=console-smoke&section=traits` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | 宽窗口使用 sidebar；main scroll、panel 和 compact nav anchor 存在。 |
+| `?view=console-smoke&section=traits` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 接管；桌宠属性可滚动，无导航覆盖。 |
+| `?view=console-smoke&section=traits` | `560x420` | 1 | false (`560 <= 560`) | false | true | 极小桌面 fallback 单列滚动；未检测到按钮 / tag 文本溢出。 |
+| `?view=console-smoke&section=ai` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | 宽窗口使用 sidebar；AI panel 保留在 workspace body 内。 |
+| `?view=console-smoke&section=ai` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 接管；无页面级横向 overflow。 |
+| `?view=console-smoke&section=ai` | `560x420` | 1 | false (`560 <= 560`) | false | true | 极小桌面 fallback 可滚动；未检测到按钮 / tag 文本溢出。 |
+| `?view=console-smoke&section=suite` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | 宽窗口使用 sidebar；suite panel 保留旧业务 anchor。 |
+| `?view=console-smoke&section=suite` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 接管；suite workspace 无导航覆盖。 |
+| `?view=console-smoke&section=suite` | `560x420` | 1 | false (`560 <= 560`) | false | true | 极小桌面 fallback 可滚动；未检测到按钮 / tag 文本溢出。 |
 
 ## Wave 4：Traits Object Detail Workspace
 

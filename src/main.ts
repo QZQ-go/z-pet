@@ -51,6 +51,14 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 		return mountConsoleView;
 	}
 
+	if (view === "console-smoke") {
+		const { mountConsoleSmokeView } = await import(
+			"./bootstrap/console-smoke-view"
+		);
+
+		return mountConsoleSmokeView;
+	}
+
 	if (view === "pet-resize-editor") {
 		const { mountResizeEditorView } = await import("./bootstrap/resize-editor-view");
 

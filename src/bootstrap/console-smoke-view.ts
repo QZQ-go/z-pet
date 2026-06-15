@@ -1,0 +1,28 @@
+import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
+import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import {
+	BUNDLED_SYSTEM_GALLERY_ITEMS,
+	DEFAULT_BUNDLED_PET_ASSET_SOURCES,
+} from "../asset-store/pet-bundled-assets";
+import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
+import {
+	BUILT_IN_ASSET_REGISTRY,
+} from "../asset-store/pet-asset-registry";
+import {
+	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+} from "../asset-store/pet-installed-asset-store";
+import { mountPetConsoleApp } from "../console/app";
+
+export function mountConsoleSmokeView(root: HTMLElement): void {
+	mountPetConsoleApp(root, {
+		appearance: createDefaultPetAppearanceConfig({
+			...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
+		}),
+		aiCredentialStore: createMemoryAiCredentialStore(),
+		aiSettingsStore: createMemoryAiSettingsStore(),
+		bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
+		installedAssetRegistry: BUILT_IN_ASSET_REGISTRY,
+		installedAssetStoreIndex: DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+		storage: window.localStorage,
+	});
+}
