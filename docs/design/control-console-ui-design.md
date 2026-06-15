@@ -67,22 +67,24 @@
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
 - `.pet-console-workspace__header` 是每个 section 必选的当前对象区，承接 section 标题、短摘要和主操作。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
-- `.pet-console-workspace__body` 按 section lane 承接 `preview / inspector`、`list / detail`、`row group / disclosure`。
+- `.pet-console-workspace__body` 承接 section 自己的业务结构；`preview / inspector`、`list / detail`、`row group / disclosure` 只是可选模式，不能为了统一而把原本自然的全宽列表、表单或资源行硬拆成两半。
 - 所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。
 - `1100x760`、`820x620`、`560x420` 是固定桌面窗口 QA 档位；这些规则是缩小桌面窗口保护，不是移动端产品承诺。
 
 控制台迁移时应保留旧测试依赖的 section anchor，例如 `data-console-panel="<section>"`，并在兼容位置外层追加 `data-console-workspace`、header、status 和 body anchor。
 
-## Workspace Lane
+## Workspace Layout Modes
 
-| Section | Lane | 默认结构 |
+Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是强制版式模板。控制台应统一 shell、header、status、scroll owner 和窄窗口导航；页面内部布局必须服从业务对象和真实信息层级。
+
+| Section | Lane | 推荐形态 |
 | --- | --- | --- |
-| `traits` | object detail workspace | selected pet summary + preview / inspector + field rows |
-| `ai` | provider settings workspace | provider list + selected detail + credential section + model manager + advanced disclosure |
-| `suite` | resource library workspace | active suite toolbar + suite row list + selected actions |
-| `assets` | authoring workspace | action group row list + preview / inspector + coverage rows |
-| `gallery` | asset library workspace | asset list / grid + preview detail + usage rows |
-| `advanced` | diagnostics workspace | export action + grouped disclosure rows |
+| `traits` | object detail workspace | 有真实预览需求时使用 selected pet summary + preview / inspector + field rows |
+| `ai` | provider settings workspace | 连接管理优先使用全宽连接列表、行内摘要、编辑 / 模型管理 dialog 或折叠区；只有出现真正 selected provider detail 时才使用 list / detail |
+| `suite` | resource library workspace | active suite toolbar + 资源管理器式 suite row list；详情区必须服务真实比较或预览，不做装饰性第二栏 |
+| `assets` | authoring workspace | action group row list 为主；preview / inspector 只在编辑具体动作组或素材时出现 |
+| `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
+| `advanced` | diagnostics workspace | export action + grouped disclosure rows；低频说明不强行拆成 inspector |
 
 通用层级：
 
@@ -112,7 +114,7 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 
 - Settings shell：控制台 sidebar、main scroll region、titlebar safe area 和 toast host 使用共享 app shell。
 - Section metadata：设置 section 的标题、说明、排序、可见状态和入口文案应尽量由 metadata 投影，避免分散硬编码。
-- Provider list / detail：连接列表和当前连接详情应分层；列表用于选择和扫读，详情用于编辑凭据、默认模型和连接摘要。
+- Provider list / detail：连接列表和当前连接详情可以分层，但只有在存在真实“当前选中连接详情”时才使用双栏；普通连接管理默认保持全宽 row / card list，让名称、默认模型、Key 状态、测试和启用动作在同一信息块中完成扫读。
 - Connection summary：第一层只展示用户可理解状态，例如已连接、缺少 API Key、模型不可用、仅文本聊天或文本与 AI 动作。
 - Credential section：API key / password 只展示保存状态、输入和保存 / 清除动作，不回填明文 secret。
 - Model manager：模型搜索、启用 / 禁用、默认模型、能力标签和手动添加应作为独立对象，而不是塞进连接表单中部。

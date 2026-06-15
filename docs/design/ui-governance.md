@@ -152,13 +152,13 @@ docs/development/ui-governance-screenshots/
 控制台内部子表面可以复用 shared card、menu、tag、field、button 等基础节奏，但仍保留各自领域结构：
 
 - 桌宠属性保留 selected pet summary、preview stage、persona draft、保存语义和属性字段。
-- AI 设置保留 provider list / detail、credential section、model manager 和高级诊断分层。
+- AI 设置保留连接列表、credential section、model manager 和高级诊断分层；只有存在真实选中对象详情时才使用 provider list / detail，不并排渲染 overview 列表和重复详情列表。
 - 套组管理保留 active suite toolbar、资源 row list、导入 / 导出和套组状态语义。
 - 动作编辑保留 action group list、preview / inspector、动作字段网格和 picker。
 - 图库保留图片比例、资源 grid / row、preview detail、lock badge 和素材语义。
 - 诊断区保留脱敏导出、兼容摘要、低频 disclosure 和维护动作。
 
-这些真实控制台 section 都应进入统一 workspace scaffold：workspace header 表达当前对象和主操作，status anchor 承接持续状态或空锚点，body 承接对应 lane。各 section 不应重新发明 shell 级 padding、scroll owner、窄窗口导航或大块 summary card。
+这些真实控制台 section 都应进入统一 workspace scaffold：workspace header 表达当前对象和主操作，status anchor 承接持续状态或空锚点，body 承接 section 自己的业务结构。Scaffold 统一不等于版式统一；各 section 不应重新发明 shell 级 padding、scroll owner、窄窗口导航或大块 summary card，也不应为了套用 lane 把自然的全宽列表或表单硬拆成两栏。
 
 聊天窗口可以复用 sidebar、row、search input、menu、route chip、composer surface、dialog、pill action 和 branch button，但消息气泡、Markdown、代码块、typing / error 状态、消息时间线和 companion opening empty state 仍由 `chat-window-ui-design.md` 约束。
 

@@ -400,7 +400,7 @@
 
 .pet-console-diagnostics-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(204px, 248px);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 12px;
   min-width: 0;
@@ -419,10 +419,13 @@
 }
 
 .pet-console-diagnostics-inspector {
-  position: sticky;
-  top: 0;
-  display: grid;
-  gap: 7px;
+  position: static;
+  order: -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   min-width: 0;
   padding: 12px;
   border: 1px solid var(--pet-console-border);
@@ -442,6 +445,7 @@
 }
 
 .pet-console-diagnostics-inspector span {
+  min-width: 0;
   overflow: hidden;
   color: var(--pet-console-muted);
   font-family: var(--pet-console-font-body);
@@ -449,17 +453,6 @@
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@media (max-width: 960px) {
-  .pet-console-diagnostics-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pet-console-diagnostics-inspector {
-    position: static;
-    order: -1;
-  }
 }
 
 .pet-console-slider-grid {

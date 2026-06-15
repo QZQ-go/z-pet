@@ -75,15 +75,6 @@ export function resolvePetTraitsAvatarSrc(traitsDraft: PetTraitsDraft): string {
 	return traitsDraft.avatarSrc.trim();
 }
 
-export function resolvePetTraitsPreferencePreview(
-	traitsDraft: PetTraitsDraft,
-): string {
-	const normalizedPreference = traitsDraft.soulPrompt.trim();
-	return normalizedPreference.length > 0
-		? normalizedPreference
-		: "还没有填写灵魂设定；用几句话写下它的性格、语气、关系和边界就够了。";
-}
-
 export function resolvePetTraitsIdentitySummary(
 	traitsDraft: PetTraitsDraft,
 ): string {
@@ -117,7 +108,6 @@ export function renderPetTraitsPanel({
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
 	const avatarAlt = `${displayName}头像`;
 	const identitySummary = escapeHtml(resolvePetTraitsIdentitySummary(traitsDraft));
-	const soulPreview = escapeHtml(resolvePetTraitsPreferencePreview(traitsDraft));
 	const identityDetail = escapeHtml(
 		resolvePetTraitsDetailValue(traitsDraft.identityBrief),
 	);
@@ -161,10 +151,6 @@ export function renderPetTraitsPanel({
 						<strong>当前套组</strong>
 					</div>
 				</div>
-			</div>
-			<div class="pet-ui-status-strip pet-console-traits-status" data-traits-status>
-				<span class="${PET_CONSOLE_UI_CLASSES.tag}">AI Persona</span>
-				<p>${soulPreview}</p>
 			</div>
 			<div class="pet-console-traits-detail">
 				<aside class="pet-console-traits-preview" data-traits-summary>

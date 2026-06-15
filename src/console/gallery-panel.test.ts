@@ -120,10 +120,7 @@ describe("gallery-panel", () => {
 		const galleryToolbarSummary = root.querySelector<HTMLElement>(
 			"[data-gallery-toolbar-summary]",
 		);
-		const galleryMeta = root.querySelector<HTMLElement>("[data-gallery-meta]");
-		const galleryStatus = root.querySelector<HTMLElement>("[data-gallery-status]");
 		const galleryLibrary = root.querySelector<HTMLElement>("[data-gallery-library]");
-		const galleryInspector = root.querySelector<HTMLElement>("[data-gallery-inspector]");
 		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
 		const idleMenuTrigger = root.querySelector<HTMLButtonElement>(
 			'[data-gallery-menu-trigger="idle"]',
@@ -139,10 +136,9 @@ describe("gallery-panel", () => {
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(galleryToolbar).not.toBeNull();
 		expect(galleryToolbarSummary).toBeNull();
-		expect(galleryMeta).toBe(galleryInspector);
-		expect(galleryStatus).not.toBeNull();
 		expect(galleryLibrary).not.toBeNull();
-		expect(galleryInspector?.textContent).toContain("System 18 · User 1");
+		expect(root.querySelector("[data-gallery-meta]")).toBeNull();
+		expect(root.querySelector("[data-gallery-inspector]")).toBeNull();
 		expect(galleryGrid).not.toBeNull();
 		expect(root.querySelector("[data-gallery-actions]")).toBeNull();
 		expect(root.querySelector("[data-gallery-content]")).toBeNull();
@@ -194,7 +190,6 @@ describe("gallery-panel", () => {
 		).toBe("默认待机姿势");
 		expect(userPreview?.getAttribute("aria-label")).toBe("预览 安静待机");
 		expect(root.querySelector(".pet-gallery-card__status")).toBeNull();
-		expect(galleryInspector?.textContent).toContain("System 18 · User 1");
 		expect(galleryToolbar?.textContent).toContain(
 			"系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。",
 		);
@@ -203,7 +198,6 @@ describe("gallery-panel", () => {
 			"轻点图片可查看预览；更多操作暂为 UI 占位。",
 		);
 		expect(root.textContent).not.toContain("点击预览");
-		expect(root.textContent).toContain("统一平铺浏览 · 预览与详情共用独立窗口");
 		expect(
 			root.querySelector(
 				'[data-gallery-origin="user"] [data-gallery-system-badge]',
@@ -448,9 +442,8 @@ describe("gallery-panel", () => {
 				'[data-gallery-action="delete"][data-gallery-item-id="bundled-greeting-phone-call"]',
 			),
 		).toBeNull();
-		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 19 · User 0",
-		);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(19);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(0);
 		expect(
 			root.querySelector<HTMLImageElement>(
 				'[data-gallery-item-id="bundled-greeting-phone-call"] .pet-gallery-card__image',
@@ -647,14 +640,16 @@ describe("gallery-panel", () => {
 		const galleryHeader = root.querySelector<HTMLElement>(
 			"[data-gallery-toolbar]",
 		);
+		const galleryLibrary = root.querySelector<HTMLElement>("[data-gallery-library]");
 		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
 
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(galleryPanel?.textContent).toContain("Gallery");
-		expect(galleryPanel?.textContent).toContain("图片库");
 		expect(root.querySelector('[data-console-summary="gallery"]')).toBeNull();
 		expect(galleryHeader).not.toBeNull();
+		expect(galleryLibrary).not.toBeNull();
+		expect(root.querySelector("[data-gallery-inspector]")).toBeNull();
 		expect(galleryGrid).not.toBeNull();
 		expect(root.querySelector("[data-gallery-actions]")).toBeNull();
 		expect(root.querySelector("[data-gallery-content]")).toBeNull();
@@ -725,9 +720,6 @@ describe("gallery-panel", () => {
 				'[data-gallery-card][data-gallery-origin="system"]',
 			),
 		).toHaveLength(18);
-		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 18 · User 1",
-		);
 		expect(root.querySelector("[data-gallery-delete]")).toBeNull();
 
 		const uploadedItemId = uploadedUserItems[0]?.id;
@@ -855,9 +847,7 @@ describe("gallery-panel", () => {
 		expect(root.querySelector('[data-gallery-item-id="idle"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="working"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-origin="system"]')).toBeNull();
-		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 0 · User 0",
-		);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(0);
 	});
 
 
@@ -949,9 +939,8 @@ describe("gallery-panel", () => {
 		expect(
 			root.querySelector('[data-gallery-item-id="bundled-xiaowu-phone-call"]'),
 		).toBeNull();
-		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 0 · User 1",
-		);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(0);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
 	});
 
 
@@ -1028,9 +1017,8 @@ describe("gallery-panel", () => {
 		expect(
 			root.querySelector('[data-gallery-item-id="gallery-default-idle"]'),
 		).toBeNull();
-		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 0 · User 1",
-		);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(0);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
 	});
 
 
@@ -1101,9 +1089,8 @@ describe("gallery-panel", () => {
 		).not.toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="a-idle"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-origin="system"]')).toBeNull();
-		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 0 · User 1",
-		);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(0);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
 	});
 
 
@@ -1435,9 +1422,8 @@ describe("gallery-panel", () => {
 				'[data-gallery-origin="system"][data-gallery-item-id="working"]',
 			),
 		).toBeNull();
-		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 0 · User 2",
-		);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(0);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(2);
 	});
 
 });

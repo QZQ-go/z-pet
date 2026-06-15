@@ -40,12 +40,6 @@
   min-width: 0;
 }
 
-.pet-console-suite-status p {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .pet-console-suite-toolbar__actions,
 .pet-console-suite-hero__actions {
   display: flex;
@@ -57,7 +51,7 @@
 
 .pet-console-suite-workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 12px;
   min-width: 0;
@@ -72,9 +66,11 @@
 }
 
 .pet-console-suite-detail {
-  position: sticky;
-  top: 0;
+  position: static;
+  order: -1;
   display: grid;
+  grid-template-columns: minmax(112px, 0.18fr) minmax(0, 1fr);
+  align-items: center;
   gap: 10px;
   min-width: 0;
   padding: 12px;
@@ -91,7 +87,7 @@
 }
 
 .pet-console-suite-detail__preview .pet-console-suite-card__preview {
-  width: min(100%, 180px);
+  width: min(100%, 132px);
 }
 
 .pet-console-suite-detail__body {

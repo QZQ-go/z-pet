@@ -87,7 +87,7 @@ describe('action editor styles contract', () => {
 	it('styles the actionEditor as compact material gallery rows with visible add tiles', () => {
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-workspace', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(204px,\s*248px\);/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
 			/align-items:\s*start;/,
 			/gap:\s*12px;/,
 			/min-width:\s*0;/,
@@ -97,12 +97,7 @@ describe('action editor styles contract', () => {
 			/gap:\s*10px;/,
 			/min-width:\s*0;/,
 		]);
-		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-inspector', [
-			/position:\s*sticky;/,
-			/top:\s*0;/,
-			/display:\s*grid;/,
-			/border-radius:\s*8px;/,
-		]);
+		expectNoRuleIn(actionEditorStyles, '.pet-action-editor-inspector');
 		expectRuleContains('.pet-action-editor-list-controls', [
 			/display:\s*flex;/,
 			/align-items:\s*center;/,

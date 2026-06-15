@@ -84,18 +84,6 @@
   font-weight: 600;
 }
 
-.pet-console-traits-status {
-  align-items: center;
-  min-width: 0;
-}
-
-.pet-console-traits-status p {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .pet-console-traits-detail {
   display: grid;
   grid-template-columns: minmax(260px, 0.82fr) minmax(380px, 1.18fr);

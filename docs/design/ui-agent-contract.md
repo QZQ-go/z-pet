@@ -31,10 +31,10 @@ UI 任务在写代码前先读：
 
 | Surface | Lane | 默认结构 | 禁止默认 |
 | --- | --- | --- | --- |
-| 控制台 | desktop settings workspace | sidebar / compact nav + workspace header + status strip + detail workspace | hero、section card stack、营销式概览、完整 sidebar 堆到窄窗口首屏 |
+| 控制台 | desktop settings workspace | sidebar / compact nav + workspace header + status strip + section-owned body layout | hero、section card stack、营销式概览、完整 sidebar 堆到窄窗口首屏、为统一而强拆双栏 |
 | Lab / Hatch | desktop authoring tool | task toolbar + canvas + inspector + coverage rows | 大表单卡片、说明卡片、tag pile |
 | 聊天窗口 | companion conversation workspace | history sidebar + message list + composer + optional context pane | 通用 AI admin workspace、RAG / pipeline 常驻 |
-| AI 设置 | provider settings workspace | provider list/detail + credential section + model manager + advanced disclosure | 单个巨型表单、HTTP / payload 主层平铺 |
+| AI 设置 | provider settings workspace | 全宽连接列表 + credential section + model manager + advanced disclosure；只有真实 selected provider detail 才使用 list/detail | 单个巨型表单、HTTP / payload 主层平铺、overview 列表和重复详情列表并排 |
 | 右键菜单 | compact system menu | Chrome-like menu rows | app shell、card、large CTA |
 | 主桌宠 | object / runtime surface | pet stage / runtime card | settings shell、dashboard |
 

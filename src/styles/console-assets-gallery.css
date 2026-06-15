@@ -141,12 +141,6 @@
   line-height: 1.5;
 }
 
-.pet-gallery-panel__status p {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .pet-gallery-feedback {
   min-height: 18px;
   margin: 0;
@@ -158,7 +152,7 @@
 
 .pet-gallery-library {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(204px, 248px);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 12px;
   min-width: 0;
@@ -166,39 +160,6 @@
 
 .pet-gallery-library__main {
   min-width: 0;
-}
-
-.pet-gallery-library__inspector {
-  position: sticky;
-  top: 0;
-  display: grid;
-  gap: 7px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 8px;
-  background: var(--pet-console-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-
-.pet-gallery-library__inspector strong {
-  overflow: hidden;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
-  font-size: 18px;
-  line-height: 1.16;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pet-gallery-library__inspector span {
-  overflow: hidden;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
-  font-size: 12px;
-  line-height: 1.45;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pet-gallery-grid {
@@ -367,25 +328,13 @@
   text-overflow: ellipsis;
 }
 
-@media (max-width: 960px) {
-  .pet-gallery-library {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .pet-gallery-library__inspector {
-    position: static;
-    order: -1;
-  }
-}
-
 @media (max-width: 760px) {
   .pet-gallery-panel__toolbar {
     flex-direction: column;
     align-items: stretch;
   }
 
-  .pet-gallery-panel__toolbar-copy span,
-  .pet-gallery-panel__status p {
+  .pet-gallery-panel__toolbar-copy span {
     overflow: visible;
     text-overflow: clip;
     white-space: normal;

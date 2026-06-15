@@ -1758,7 +1758,6 @@ describe("suite-panel", () => {
 
 		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
 		expect(root.querySelector("[data-suite-library]")).not.toBeNull();
-		expect(root.querySelector("[data-suite-status]")).not.toBeNull();
 		expect(root.querySelector("[data-suite-workspace]")).not.toBeNull();
 		expect(root.querySelector("[data-suite-list]")).not.toBeNull();
 		expect(root.querySelector("[data-suite-detail]")?.textContent).toContain(

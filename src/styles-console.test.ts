@@ -243,11 +243,7 @@ describe('console styles contract', () => {
 			/gap:\s*10px;/,
 			/border-radius:\s*8px;/,
 		]);
-		expectRuleContains('.pet-console-traits-status p', [
-			/overflow:\s*hidden;/,
-			/text-overflow:\s*ellipsis;/,
-			/white-space:\s*nowrap;/,
-		]);
+		expectNoRule('.pet-console-traits-status p');
 		expectRuleContains('.pet-console-traits-detail', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(260px,\s*0\.82fr\)\s+minmax\(380px,\s*1\.18fr\);/,
@@ -444,14 +440,15 @@ describe('console styles contract', () => {
     ]);
     expectRuleContains('.pet-console-diagnostics-workspace', [
       /display:\s*grid;/,
-      /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(204px,\s*248px\);/,
+      /grid-template-columns:\s*minmax\(0,\s*1fr\);/,
       /gap:\s*12px;/,
       /min-width:\s*0;/,
     ]);
     expectRuleContains('.pet-console-diagnostics-inspector', [
-      /position:\s*sticky;/,
-      /top:\s*0;/,
-      /display:\s*grid;/,
+      /position:\s*static;/,
+      /order:\s*-1;/,
+      /display:\s*flex;/,
+      /flex-wrap:\s*wrap;/,
       /border-radius:\s*8px;/,
     ]);
     expectRuleContains('details[data-console-advanced]', [

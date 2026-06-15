@@ -110,7 +110,7 @@ Agent 修改 `z-pet` UI 前必须遵守的短契约。
 
 - 说明控制面板当前直接引用 `docs/design/DESIGN.md` 作为视觉参考来源
 - 约束控制面板应保持 Apple-leaning、低噪音、summary-first 的整体方向
-- 定义 settings workspace、provider list/detail、credential section、model manager、advanced disclosure 和 diagnostics panel 的分层边界
+- 定义 settings workspace、连接列表、credential section、model manager、advanced disclosure 和 diagnostics panel 的分层边界，并说明 list/detail 只是有真实选中详情时的可选模式
 - 说明这份参考目前只适用于菜单中 Settings 打开的独立控制面板
 - 明确这份文档只负责控制台的视觉与信息组织，不负责偏好设置的持久化边界
 

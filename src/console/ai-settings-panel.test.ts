@@ -378,8 +378,10 @@ describe("ai-settings-panel", () => {
 			root.querySelector("[data-ai-settings-summary]"),
 		).not.toBeNull();
 		expect(root.querySelector("[data-ai-provider-workspace]")).not.toBeNull();
-		expect(root.querySelector("[data-ai-provider-list]")?.textContent).toContain(
-			"1 个连接组",
+		expect(root.querySelector("[data-ai-provider-list]")).toBeNull();
+		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+		expect(root.querySelector("[data-ai-configuration-list]")?.textContent).toContain(
+			"local-model",
 		);
 
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
@@ -870,7 +872,8 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).not.toContain("产品运行时暂未启用");
 		expect(root.textContent).toContain("推荐模型：gpt-4o-mini / gpt-4.1-mini");
-		expect(root.textContent).toContain("连接名称、默认模型、Key 状态");
+		expect(root.querySelector("[data-ai-provider-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-settings-status]")).toBeNull();
 		expect(root.textContent).toContain("OPENAI_API_KEY");
 		expect(root.textContent).toContain("连接名称");
 	});

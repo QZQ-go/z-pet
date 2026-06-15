@@ -78,10 +78,10 @@ research evidence
 
 | Surface | Lane | 默认结构 | 禁止默认 |
 | --- | --- | --- | --- |
-| 控制台 | desktop settings workspace | sidebar + toolbar + status strip + detail workspace | hero、section card stack、营销式概览 |
+| 控制台 | desktop settings workspace | sidebar / compact nav + workspace header + status strip + section-owned body layout | hero、section card stack、营销式概览、强制双栏 |
 | Lab / Hatch | desktop authoring tool | task toolbar + canvas + inspector + coverage rows | 大表单卡片、说明卡片、tag pile |
 | 聊天窗口 | companion conversation workspace | history sidebar + message list + composer + optional context pane | 通用 AI admin workspace、RAG / pipeline 常驻 |
-| AI 设置 | provider settings workspace | provider list/detail + credential section + model manager + advanced disclosure | 单个巨型表单、HTTP / payload 主层平铺 |
+| AI 设置 | provider settings workspace | 全宽连接列表 + credential section + model manager + advanced disclosure；只有真实 selected provider detail 才使用 list/detail | 单个巨型表单、HTTP / payload 主层平铺、重复 overview/detail 双列表 |
 | 右键菜单 | compact system menu | Chrome-like menu rows | app shell、card、large CTA |
 | 主桌宠 | object / runtime surface | pet stage / runtime card | settings shell、dashboard |
 
@@ -324,7 +324,7 @@ Workspace split 建议：
 
 - 与 `docs/development/2026-06-08-control-console-ui-refactor-blueprint-roadmap.md` 对齐。
 - 先让 console blueprint 和真实 console 迁移遵守 UI Agent Contract。
-- AI settings workspace 采用 provider list/detail、credential section、model manager、advanced disclosure。
+- AI settings workspace 采用全宽连接管理列表、credential section、model manager、advanced disclosure；只有真实 selected provider detail 才使用 list/detail。
 - 低频诊断不进入普通主层。
 
 验收：

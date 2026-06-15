@@ -323,12 +323,7 @@ describe("action-editor-panel", () => {
 
     expect(root.querySelector("[data-action-editor-workspace]")).not.toBeNull();
     expect(root.querySelector("[data-action-editor-list-workspace]")).not.toBeNull();
-    expect(root.querySelector("[data-action-editor-status]")?.textContent).toContain(
-      "素材画廊",
-    );
-    expect(root.querySelector("[data-action-editor-inspector]")?.textContent).toContain(
-      "动作组",
-    );
+    expect(root.querySelector("[data-action-editor-inspector]")).toBeNull();
     expect(
       root.querySelector("[data-action-editor-trigger-bindings]"),
     ).toBeNull();

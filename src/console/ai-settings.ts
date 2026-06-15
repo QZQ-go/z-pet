@@ -123,59 +123,6 @@ function renderAiTitleTaskModelSetting({
 	`.trim();
 }
 
-function renderAiProviderList({
-	groups,
-	activeConfigurationId,
-}: {
-	groups: ReturnType<typeof groupAiConfigurations>;
-	activeConfigurationId: string | null;
-}): string {
-	if (groups.length === 0) {
-		return `
-			<aside class="pet-ai-provider-list" data-ai-provider-list>
-				<div class="pet-ai-provider-list__header">
-					<p class="pet-console-section__eyebrow">Connections</p>
-					<strong>AI 连接</strong>
-				</div>
-				<div class="pet-ai-provider-list__empty">暂无连接</div>
-			</aside>
-		`.trim();
-	}
-
-	return `
-		<aside class="pet-ai-provider-list" data-ai-provider-list aria-label="AI 连接列表">
-			<div class="pet-ai-provider-list__header">
-				<p class="pet-console-section__eyebrow">Connections</p>
-				<strong>${groups.length} 个连接组</strong>
-			</div>
-			<div class="pet-ai-provider-list__rows">
-				${groups.map((group) => {
-					const configuration =
-						group.configurations.find((item) => item.id === activeConfigurationId)
-						?? group.configurations[0];
-					const isActive = group.configurations.some(
-						(item) => item.id === activeConfigurationId,
-					);
-					const modelCount = configuration.modelIds.length > 0
-						? configuration.modelIds.length
-						: 1;
-
-					return `
-						<div class="pet-ai-provider-list__row" data-ai-provider-row="${escapeHtml(configuration.id)}" data-ai-provider-row-active="${isActive ? "true" : "false"}">
-							<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(group.serviceName.slice(0, 1).toUpperCase())}</span>
-							<div class="pet-ai-provider-list__copy">
-								<strong>${escapeHtml(group.serviceName)}</strong>
-								<small>${escapeHtml(configuration.modelId)} · ${modelCount} 个模型</small>
-							</div>
-							<span class="${PET_CONSOLE_UI_CLASSES.tag}">${isActive ? "使用中" : "可选"}</span>
-						</div>
-					`.trim();
-				}).join("")}
-			</div>
-		</aside>
-	`.trim();
-}
-
 export function renderAiSettingsPanel({
 	aiSettings,
 	aiSettingsFormMode,
@@ -282,16 +229,9 @@ export function renderAiSettingsPanel({
 					</button>
 				</div>
 			</div>
-			<div class="pet-ui-status-strip pet-ai-settings-status" data-ai-settings-status>
-				<span class="${PET_CONSOLE_UI_CLASSES.tag}">本机凭据</span>
-				<p>连接名称、默认模型、Key 状态和可修正字段。</p>
-			</div>
 			<div class="pet-ai-provider-workspace" data-ai-provider-workspace>
-				${renderAiProviderList({ groups: configurationGroups, activeConfigurationId })}
-				<div class="pet-ai-provider-detail" data-ai-provider-detail>
-					<div class="pet-ai-config-list" data-ai-configuration-list>
-						${configurationCards}
-					</div>
+				<div class="pet-ai-config-list" data-ai-configuration-list aria-label="AI 连接配置">
+					${configurationCards}
 				</div>
 			</div>
 			<div class="pet-ai-config-create">

@@ -6,6 +6,7 @@ import {
 	expectRuleContainsFrom,
 	expectRuleOmitsFrom,
 	expectRuleContains,
+	expectNoRuleIn,
 } from './styles-contract-test-helper';
 
 describe('gallery styles contract', () => {
@@ -19,16 +20,11 @@ describe('gallery styles contract', () => {
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library', [
 	      /display:\s*grid;/,
-	      /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(204px,\s*248px\);/,
+	      /grid-template-columns:\s*minmax\(0,\s*1fr\);/,
 	      /gap:\s*12px;/,
 	      /min-width:\s*0;/,
 	    ]);
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__inspector', [
-	      /position:\s*sticky;/,
-	      /top:\s*0;/,
-	      /display:\s*grid;/,
-	      /border-radius:\s*8px;/,
-	    ]);
+	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-library__inspector');
 	    expectRuleContains('.pet-gallery-panel__selection', [
 	      /padding-left:\s*10px;/,
 	      /border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,

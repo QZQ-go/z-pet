@@ -7,7 +7,6 @@ import {
 	resolvePetTraitsAvatarSrc,
 	resolvePetTraitsDisplayName,
 	resolvePetTraitsIdentitySummary,
-	resolvePetTraitsPreferencePreview,
 	type PetTraitsDraft,
 } from "./persona";
 
@@ -142,9 +141,6 @@ export function mountTraitsPanelInteractions({
 		const identityDisplay = root.querySelector<HTMLElement>(
 			'[data-traits-display="identity"]',
 		);
-		const statusCopy = root.querySelector<HTMLElement>(
-			"[data-traits-status] p",
-		);
 		const avatarMeta = root.querySelector<HTMLElement>(
 			'[data-traits-meta="avatar"]',
 		);
@@ -189,10 +185,6 @@ export function mountTraitsPanelInteractions({
 
 		if (identityDisplay) {
 			identityDisplay.textContent = resolvePetTraitsIdentitySummary(traitsDraft);
-		}
-
-		if (statusCopy) {
-			statusCopy.textContent = resolvePetTraitsPreferencePreview(traitsDraft);
 		}
 
 		if (avatarMeta) {

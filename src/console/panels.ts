@@ -388,10 +388,6 @@ export function renderPetSuitePanel({
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-export>导出套组</button>
 				</div>
 			</div>
-			<div class="pet-ui-status-strip pet-console-suite-status" data-suite-status>
-				<span class="${PET_CONSOLE_UI_CLASSES.tag}">套组切换</span>
-				<p>切换完整桌宠；窗口状态、图库浏览习惯和本机凭据保持本机设置。</p>
-			</div>
 			<div class="pet-console-suite-workspace" data-suite-workspace>
 				<div class="pet-console-suite-list" data-suite-list aria-label="桌宠套组列表">
 					${suiteLibrary.suites
@@ -1080,10 +1076,8 @@ export function renderGalleryPanel({
 		...galleryItems.map((item) => ({ item, origin: "user" as const })),
 		...systemItems.map((item) => ({ item, origin: "system" as const })),
 	];
-	const countsLabel = `System ${systemItems.length} · User ${galleryItems.length}`;
 	const caption =
 		"系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。";
-	const metaSummary = "统一平铺浏览 · 预览与详情共用独立窗口";
 
 	return `
 		<section class="pet-console-panel" data-console-panel="gallery">
@@ -1094,10 +1088,6 @@ export function renderGalleryPanel({
 					<span>${caption}</span>
 				</div>
 				<label class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}"><span>上传图片</span><input data-gallery-upload type="file" accept="image/*" multiple /></label>
-			</div>
-			<div class="pet-ui-status-strip pet-gallery-panel__status" data-gallery-status>
-				<span class="${PET_CONSOLE_UI_CLASSES.tag}">图片库</span>
-				<p>${metaSummary}</p>
 			</div>
 			<div class="pet-gallery-library" data-gallery-library>
 				<div class="pet-gallery-library__main" data-gallery-library-main>
@@ -1115,11 +1105,6 @@ export function renderGalleryPanel({
 							.join("")}
 					</div>
 				</div>
-				<aside class="pet-gallery-library__inspector" data-gallery-inspector data-gallery-meta aria-label="图片库摘要">
-					<p class="pet-console-section__eyebrow">Library</p>
-					<strong>${countsLabel}</strong>
-					<span>${metaSummary}</span>
-				</aside>
 			</div>
 		</section>
 	`.trim();

@@ -39,7 +39,7 @@ navigation research
 
 `2026-06-14-console-source-decomposition-roadmap.md` 是代码拆分路线，目标是降低文件体积和查找成本；本路线会复用拆分后的结构，但允许改变真实 UI markup / CSS / layout。两条路线不能混在同一提交里：源码纯拆分不改 UI，framework refactor 可以改 UI，但必须按本路线验收。
 
-本路线属于较大的 UI framework 重构，真实布局、scroll owner、断点和 section markup 变化都在预期范围内。布局方向以 `docs/navigation/2026-06-15-control-console-settings-ui-framework-research.md` 中的 Cherry Studio provider settings workspace 调研为 primary reference：settings shell 先稳定导航、当前对象、list / detail 或 preview / inspector，再迁移具体业务内容。限制边界是：可以改变 UI 组织和视觉布局，但不能在 framework wave 改偏好设置、AI provider、动作编辑、图库、套组或 Tauri windowing 的业务语义。
+本路线属于较大的 UI framework 重构，真实布局、scroll owner、断点和 section markup 变化都在预期范围内。布局方向以 `docs/navigation/2026-06-15-control-console-settings-ui-framework-research.md` 中的 Cherry Studio provider settings workspace 调研为参考：settings shell 先稳定导航、当前对象和可扫读工作区，再迁移具体业务内容。限制边界是：可以改变 UI 组织和视觉布局，但不能在 framework wave 改偏好设置、AI provider、动作编辑、图库、套组或 Tauri windowing 的业务语义。`list / detail`、`preview / inspector` 和 `row group / disclosure` 是可选 layout mode，不是每个 section 必须硬套的版式。
 
 ## UI Shape Brief
 
@@ -100,16 +100,16 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 - `.pet-console-main` 是页面滚动所有者。
 - `.pet-console-workspace__header` 是每个 workspace 的必选当前对象区，承接 section 标题、短摘要和主操作。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽。存在持续状态、错误、连接摘要、覆盖率或诊断摘要时，应在这里使用 `pet-ui-status-strip`、短 row 或 tag；没有持续状态时可保留空 anchor 并标记 empty，不允许各页面重新发明大块 summary card 作为状态区。
-- workspace body 可以按 lane 使用 `preview / inspector`、`list / detail`、`row group / disclosure`。
+- workspace body 可以按 section 需要使用 `preview / inspector`、`list / detail`、`row group / disclosure`，也可以保留全宽列表、表单或资源行；不能为了统一而把自然的信息结构硬拆成两半。
 - 所有 workspace 直接子项默认 `min-width: 0`。
 - 页面级横向 overflow 视为失败。
 
-## Workspace Lane
+## Workspace Layout Modes
 
 | Section | Lane | 迁移目标 | 首批代码落点 |
 | --- | --- | --- | --- |
 | `traits` | object detail workspace | selected pet summary + preview / inspector + field rows | `src/console/persona.ts`、`src/styles/console-traits.css` |
-| `ai` | provider settings workspace | provider list + selected detail + credential section + model manager + advanced disclosure | `src/console/ai-settings*.ts`、`src/styles/console-ai-settings.css` |
+| `ai` | provider settings workspace | 全宽连接管理列表 + credential section + model manager + advanced disclosure；仅在真实选中详情存在时使用 list / detail | `src/console/ai-settings*.ts`、`src/styles/console-ai-settings.css` |
 | `suite` | resource library workspace | active suite toolbar + suite row list + selected actions | `src/console/suite-panel.ts`、`src/styles/console-suite.css` |
 | `assets` | authoring workspace | action group row list + preview / inspector + coverage rows | `src/console/action-editor*.ts`、`src/styles/action-editor.css` |
 | `gallery` | asset library workspace | asset list / grid + preview detail + usage rows | `src/console/gallery-panel.ts`、`src/styles/console-assets-gallery.css` |
@@ -312,7 +312,7 @@ Wave 4 浏览器 DOM 记录：
 
 目标：
 
-- 把 AI 设置迁移到 provider list / selected detail / credential section / model manager / advanced disclosure。
+- 把 AI 设置迁移到全宽连接管理列表 / credential section / model manager / advanced disclosure；只有真实选中详情存在时才使用 provider list / selected detail。
 - 普通主层只展示连接名称、服务商、默认模型、API Key 状态、模型数量和可修正字段。
 - providerId、apiFormat、endpoint path、credential source、HTTP status、原始响应和诊断复制进入高级兼容或诊断区。
 
@@ -327,10 +327,10 @@ Wave 4 浏览器 DOM 记录：
 
 验收：
 
-- AI 设置不再表现为单个大表单或卡片堆。
-- provider list 和 selected detail 在宽窗口可并排，在窄窗口可顺序堆叠。
+- AI 设置不再表现为单个大表单、卡片堆或重复的 overview / detail 双列表。
+- 连接名称、默认模型、Key 状态和主要操作在同一全宽连接块内可扫读；只有真实 selected provider detail 存在时才使用 list / detail。
 - 连接测试失败优先回到可修正字段。
-- 三档 viewport DOM 记录必须覆盖 `?view=console&section=ai`，确认 provider list / selected detail 没有页面级横向 overflow。
+- 三档 viewport DOM 记录必须覆盖 `?view=console&section=ai`，确认连接管理列表没有页面级横向 overflow。
 - 运行：
 
 ```bash
@@ -339,17 +339,30 @@ npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.te
 
 阶段记录：
 
-- 2026-06-15：AI 设置主层已迁移为 provider settings workspace：顶部连接摘要、status strip、provider list 和 selected detail；现有连接卡片、激活、测试、编辑、删除、模型管理和 dialog 语义保持不变。
-- 2026-06-15：`?view=console-smoke` 预置一条本机 OpenAI-compatible 连接，用于覆盖 provider list / selected detail 的浏览器 QA。
+- 2026-06-15：AI 设置主层已迁移为 provider settings workspace：顶部连接摘要、全宽连接管理列表；现有连接卡片、激活、测试、编辑、删除、模型管理和 dialog 语义保持不变。静态说明型 status strip 已取消，只有真实持续状态、错误或诊断摘要才进入 status slot。
+- 2026-06-15：`?view=console-smoke` 预置一条本机 OpenAI-compatible 连接，用于覆盖连接管理列表的浏览器 QA。
 - 已验证：`npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.test.ts src/styles-console.test.ts src/styles-agentic-ui-gates.test.ts`、`npx tsc --noEmit`。
+- 2026-06-15：根据真实页面审阅反馈，保留 shell / compact nav / overflow gate，但取消 AI 主层的硬拆双栏；删除重复 provider overview 列，让连接卡片作为自然的全宽管理列表。同步回填 `docs/design/control-console-ui-design.md`、`docs/design/ui-agent-contract.md` 与 `docs/design/ui-governance.md`，明确 workspace lane 不是强制版式模板。
 
-Wave 5 浏览器 DOM 记录：
+Wave 5 浏览器 DOM 记录（原 provider list/detail 版本）：
 
 | 入口 | 尺寸 | DPR | 横向 overflow | Nav / Main overlap | Workspace anchor | 人工观察 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `?view=console-smoke&section=ai` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；provider list 约 220px、detail 约 568px，selected detail 可读。 |
 | `?view=console-smoke&section=ai` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；provider list 约 220px、detail 约 493px，并排可读。 |
 | `?view=console-smoke&section=ai` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；provider list / detail 各约 505px，未检测到按钮 / tag 文本溢出。 |
+
+Wave 5 设计纠偏记录：
+
+- 2026-06-15：AI 主层取消 provider overview 左栏，连接卡片成为全宽列表；已验证 `npx vitest run src/console/ai-settings-panel.test.ts src/styles-console.test.ts src/styles-agentic-ui-gates.test.ts`。后续浏览器 QA 应以全宽连接管理列表为准，重新记录三档 viewport，不再复用上方 provider list/detail 宽度观察。
+
+Wave 5 纠偏后浏览器 DOM 记录：
+
+| 入口 | 尺寸 | DPR | 横向 overflow | Nav / Main overlap | Workspace anchor | 人工观察 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `?view=console-smoke&section=ai` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；无重复 provider overview 左栏，连接列表宽约 800px，连接卡片内部自然分成连接信息与模型区。 |
+| `?view=console-smoke&section=ai` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；连接卡片宽约 725px，卡片内部折为单列，无按钮 / tag 文本溢出。 |
+| `?view=console-smoke&section=ai` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；连接卡片宽约 505px，未检测到按钮 / tag 文本溢出。 |
 
 ## Wave 6：Suite, Authoring, Gallery, Diagnostics Migration
 
@@ -380,12 +393,12 @@ npx vitest run src/styles-console.test.ts src/styles-action-editor.test.ts
 
 阶段记录：
 
-- 2026-06-15：Suite 主层已迁移为 resource library workspace：顶部套组摘要、status strip、套组列表和 selected suite detail；原有切换、导入、导出、Hatch 安装、恢复默认、删除确认和菜单 data selector 保持不变。
+- 2026-06-15：Suite 主层已迁移为 resource library workspace：顶部套组摘要、套组列表和 selected suite detail；原有切换、导入、导出、Hatch 安装、恢复默认、删除确认和菜单 data selector 保持不变。无动态状态时不渲染静态说明型 status strip。
 - 2026-06-15：Suite / Hatch 审阅 CSS 收紧到 8px 半径、12px 级间距，并移除 `console-suite-css` 在 agentic UI gate 中的 spacing / radius 例外。
 - 已验证：`npx vitest run src/console/suite-panel.test.ts src/styles-console.test.ts src/styles-agentic-ui-gates.test.ts`、`npx tsc --noEmit`。
-- 2026-06-15：Action editor list 主层已迁移为 authoring workspace：动作组列表 main lane、素材画廊 status strip、右侧 inspector summary；picker、material manager、create group 子页保持原行为入口。
+- 2026-06-15：Action editor list 主层已迁移为 authoring workspace：动作组列表 main lane；picker、material manager、create group 子页保持原行为入口。动作组主列表不再渲染仅用于说明的 status strip 或 inspector summary。
 - 已验证：`npx vitest run src/console/action-editor-panel.test.ts src/styles-action-editor.test.ts src/styles-agentic-ui-gates.test.ts src/console/app.test.ts`、`npx tsc --noEmit`。
-- 2026-06-15：Gallery 主层已迁移为 asset library workspace：上传 toolbar、library status strip、asset grid main lane 和 inspector summary；preview、details、delete、locked system item 语义和旧 `data-gallery-meta` anchor 保持兼容。
+- 2026-06-15：Gallery 主层已迁移为 asset library workspace：上传 toolbar 和 asset grid main lane；preview、details、delete、locked system item 语义保持不变。图库页不再渲染静态说明型 status strip、inspector summary 或旧 `data-gallery-meta` 摘要 anchor。
 - 2026-06-15：Gallery CSS 已移除 decorative radial backgrounds，并把 gallery preview / inspector / tooltip 常规半径收敛到 8px；同步移除 `console-assets-gallery-css` 在 agentic UI gate 中的 radius / decorative-background 例外。
 - 已验证：`npx vitest run src/console/gallery-panel.test.ts src/styles-gallery.test.ts src/styles-agentic-ui-gates.test.ts src/console/app.test.ts`、`npx tsc --noEmit`。
 - 2026-06-15：Advanced 主层已迁移为 diagnostics workspace：低频排障 status、diagnostics main lane 和 inspector summary；本机诊断导出 / 清除、AI 诊断摘要和脱敏 details 语义保持不变。
@@ -423,6 +436,28 @@ Advanced 浏览器 DOM 记录：
 | `?view=console-smoke&section=advanced` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；diagnostics main 约 540px、inspector 约 248px，本机诊断摘要可读。 |
 | `?view=console-smoke&section=advanced` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；inspector 在 main 上方，main / local summary 宽约 740px。 |
 | `?view=console-smoke&section=advanced` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；main / local summary 宽约 520px，未检测到按钮 / tag 文本溢出。 |
+
+Wave 6 设计纠偏记录：
+
+- 2026-06-15：根据真实页面审阅反馈，保留 workspace scaffold、compact nav 和 overflow gate，但取消 Suite / Action editor / Gallery / Advanced 默认常驻右侧 detail / inspector。Suite 的当前套组摘要改为全宽顺序摘要块；Action editor、Gallery 和 Advanced 的 inspector 改为紧凑全宽摘要条，不再把页面硬切成左右两半。
+- 已验证：`npx vitest run src/styles-console.test.ts src/styles-agentic-ui-gates.test.ts src/console/app.test.ts src/console/suite-panel.test.ts src/console/action-editor-panel.test.ts src/console/gallery-panel.test.ts`。
+
+Wave 6 纠偏后浏览器 DOM 记录：
+
+| 入口 | 尺寸 | DPR | 横向 overflow | Nav / Main overlap | Workspace anchor | 人工观察 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `?view=console-smoke&section=suite` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；当前套组摘要与套组列表均为全宽顺序内容，未检测到按钮 / tag 文本溢出。 |
+| `?view=console-smoke&section=suite` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；当前套组摘要宽约 725px，列表保持全宽扫读。 |
+| `?view=console-smoke&section=suite` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；当前套组摘要和套组卡片均未触发横向 overflow。 |
+| `?view=console-smoke&section=assets` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；动作编辑摘要为全宽紧凑条，动作组列表不再被右侧 inspector 挤压。 |
+| `?view=console-smoke&section=assets` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；动作编辑摘要宽约 725px，无导航覆盖。 |
+| `?view=console-smoke&section=assets` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；动作编辑摘要宽约 505px，未检测到按钮 / tag 文本溢出。 |
+| `?view=console-smoke&section=gallery` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；图库摘要为全宽紧凑条，图片 grid 不再被右侧 inspector 挤压。 |
+| `?view=console-smoke&section=gallery` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；图库摘要宽约 725px，无页面级横向 overflow。 |
+| `?view=console-smoke&section=gallery` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；图库摘要宽约 505px，未检测到按钮 / tag 文本溢出。 |
+| `?view=console-smoke&section=advanced` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；诊断摘要为全宽紧凑条，主诊断内容不再被右侧 inspector 挤压。 |
+| `?view=console-smoke&section=advanced` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；诊断摘要宽约 725px，无导航覆盖。 |
+| `?view=console-smoke&section=advanced` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；诊断摘要宽约 505px，未检测到按钮 / tag 文本溢出。 |
 
 ## Wave 7：Full QA and Build Gate
 
