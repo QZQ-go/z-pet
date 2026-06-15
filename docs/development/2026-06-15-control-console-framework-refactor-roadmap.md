@@ -426,7 +426,7 @@ Advanced 浏览器 DOM 记录：
 
 ## Wave 7：Full QA and Build Gate
 
-状态：待开始。
+状态：done。
 
 目标：
 
@@ -457,6 +457,11 @@ Advanced 浏览器 DOM 记录：
 npm test
 npm run build
 ```
+
+阶段记录：
+
+- 2026-06-15：已复核 `traits`、`ai`、`suite`、`assets`、`gallery`、`advanced` 的三档 `?view=console-smoke&section=...` DOM 记录；页面级横向 overflow 均为 false，compact nav / main 未重叠，workspace anchors 均存在。
+- 2026-06-15：全量验证通过：`npm test`（180 个 test files，1693 个 tests）与 `npm run build`（`tsc && vite build`）均成功。
 
 ## Implementation Guardrails
 
