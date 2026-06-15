@@ -48,8 +48,16 @@
   }
 
   .pet-ai-service-preset-grid,
+  .pet-ai-provider-workspace,
   .pet-ai-config-model-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-ai-settings-status p,
+  .pet-console-traits-status p {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
   }
 
   .pet-ai-advanced-card__main,

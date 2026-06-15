@@ -308,7 +308,7 @@ Wave 4 浏览器 DOM 记录：
 
 ## Wave 5：AI Settings Provider Workspace
 
-状态：待开始。
+状态：done。
 
 目标：
 
@@ -336,6 +336,20 @@ Wave 4 浏览器 DOM 记录：
 ```bash
 npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.test.ts src/styles-console.test.ts
 ```
+
+阶段记录：
+
+- 2026-06-15：AI 设置主层已迁移为 provider settings workspace：顶部连接摘要、status strip、provider list 和 selected detail；现有连接卡片、激活、测试、编辑、删除、模型管理和 dialog 语义保持不变。
+- 2026-06-15：`?view=console-smoke` 预置一条本机 OpenAI-compatible 连接，用于覆盖 provider list / selected detail 的浏览器 QA。
+- 已验证：`npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.test.ts src/styles-console.test.ts src/styles-agentic-ui-gates.test.ts`、`npx tsc --noEmit`。
+
+Wave 5 浏览器 DOM 记录：
+
+| 入口 | 尺寸 | DPR | 横向 overflow | Nav / Main overlap | Workspace anchor | 人工观察 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `?view=console-smoke&section=ai` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；provider list 约 220px、detail 约 568px，selected detail 可读。 |
+| `?view=console-smoke&section=ai` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；provider list 约 220px、detail 约 493px，并排可读。 |
+| `?view=console-smoke&section=ai` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；provider list / detail 各约 505px，未检测到按钮 / tag 文本溢出。 |
 
 ## Wave 6：Suite, Authoring, Gallery, Diagnostics Migration
 

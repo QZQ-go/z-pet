@@ -376,7 +376,11 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector('[data-console-panel="ai"]')).not.toBeNull();
 		expect(
 			root.querySelector("[data-ai-settings-summary]"),
-		).toBeNull();
+		).not.toBeNull();
+		expect(root.querySelector("[data-ai-provider-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-provider-list]")?.textContent).toContain(
+			"1 个连接组",
+		);
 
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		openAiProviderSelection(root);
@@ -866,7 +870,7 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).not.toContain("产品运行时暂未启用");
 		expect(root.textContent).toContain("推荐模型：gpt-4o-mini / gpt-4.1-mini");
-		expect(root.textContent).toContain("AI 设置只展示本机连接配置");
+		expect(root.textContent).toContain("连接名称、默认模型、Key 状态");
 		expect(root.textContent).toContain("OPENAI_API_KEY");
 		expect(root.textContent).toContain("连接名称");
 	});
@@ -2185,7 +2189,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
-		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
+		expect(root.querySelector("[data-ai-settings-summary]")).not.toBeNull();
 		expect(
 			findConfigurationCard()?.dataset.aiConfigurationActive,
 		).toBe("true");
