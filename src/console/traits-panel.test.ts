@@ -118,17 +118,11 @@ describe("traits-panel", () => {
 		preferenceInput.dispatchEvent(new Event("input", { bubbles: true }));
 
 		expect(
-			root.querySelector('[data-traits-display="name"]')?.textContent,
-		).toContain("阿桃");
-		expect(
-			root.querySelector('[data-traits-display="identity"]'),
-		).not.toBeNull();
-		expect(
-			root.querySelector('[data-traits-display="identity"]')?.textContent,
-		).toContain("一只桃子味的桌面陪伴者。");
-		expect(
-			root.querySelector('[data-traits-display="preference"]'),
+			root.querySelector('[data-traits-object-summary]'),
 		).toBeNull();
+		expect(
+			root.querySelector('[data-traits-preview-name]')?.textContent,
+		).toContain("阿桃");
 		expect(
 			root.querySelector('[data-traits-read-value="identityBrief"]')?.textContent,
 		).toContain("一只桃子味的桌面陪伴者。");

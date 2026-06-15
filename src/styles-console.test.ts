@@ -237,12 +237,7 @@ describe('console styles contract', () => {
   });
 
 	it('adds a compact traits detail layout with a live preview and aligned form controls', () => {
-		expectRuleContains('.pet-console-traits-object', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(260px,\s*auto\);/,
-			/gap:\s*10px;/,
-			/border-radius:\s*8px;/,
-		]);
+		expectNoRule('.pet-console-traits-object');
 		expectNoRule('.pet-console-traits-status p');
 		expectRuleContains('.pet-console-traits-detail', [
 			/display:\s*grid;/,
