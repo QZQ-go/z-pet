@@ -146,16 +146,6 @@ const ALLOWLIST: AllowlistEntry[] = [
 		reason: 'Wave 6 will tighten suite resource library radius during suite workspace migration.',
 	},
 	{
-		ruleId: 'loose-tool-spacing',
-		targetId: 'console-traits-css',
-		reason: 'Wave 4 will tighten traits preview and inspector spacing during object detail migration.',
-	},
-	{
-		ruleId: 'large-radius',
-		targetId: 'console-traits-css',
-		reason: 'Wave 4 will tighten traits preview and inspector radius during object detail migration.',
-	},
-	{
 		ruleId: 'showcase-intro',
 		targetId: 'console-panels-ts',
 		reason: 'Wave 3 keeps the wide sidebar intro while compact nav hides it in narrow windows.',

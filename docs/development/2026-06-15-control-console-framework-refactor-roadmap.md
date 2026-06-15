@@ -263,7 +263,7 @@ Wave 3 浏览器 DOM 记录：
 
 ## Wave 4：Traits Object Detail Workspace
 
-状态：待开始。
+状态：done。
 
 目标：
 
@@ -291,6 +291,20 @@ Wave 3 浏览器 DOM 记录：
 ```bash
 npx vitest run src/console/traits-panel.test.ts src/console/app.test.ts src/styles-console.test.ts
 ```
+
+阶段记录：
+
+- 2026-06-15：`桌宠属性` 已迁移为 object detail workspace 样板：顶部 selected pet summary、framework status row、preview / inspector body 和紧凑 field rows；保留 traits draft、保存、avatar、preview stage、divider editor 和旧 `data-console-panel="traits"` anchor。
+- 2026-06-15：`src/styles/console-traits.css` 已移除 Wave 3 中记录的 traits 大 spacing / 大 radius 债务；`src/styles-agentic-ui-gates.test.ts` 同步移除对应 allowlist。
+- 已验证：`npx vitest run src/console/traits-panel.test.ts src/console/app.test.ts src/styles-console.test.ts src/styles-agentic-ui-gates.test.ts`、`npx tsc --noEmit`。
+
+Wave 4 浏览器 DOM 记录：
+
+| 入口 | 尺寸 | DPR | 横向 overflow | Nav / Main overlap | Workspace anchor | 人工观察 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `?view=console-smoke&section=traits` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；preview 约 330px、inspector 约 437px，并排可读。 |
+| `?view=console-smoke&section=traits` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；preview 约 280px、inspector 约 420px，并排可读。 |
+| `?view=console-smoke&section=traits` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；preview / inspector 各约 505px，未检测到按钮 / tag 文本溢出。 |
 
 ## Wave 5：AI Settings Provider Workspace
 

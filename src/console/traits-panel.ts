@@ -6,6 +6,8 @@ import {
 	createPetTraitsDraftFromPersona,
 	resolvePetTraitsAvatarSrc,
 	resolvePetTraitsDisplayName,
+	resolvePetTraitsIdentitySummary,
+	resolvePetTraitsPreferencePreview,
 	type PetTraitsDraft,
 } from "./persona";
 
@@ -131,8 +133,23 @@ export function mountTraitsPanelInteractions({
 		});
 
 	const syncTraitsPanel = (): void => {
-		const nameDisplay = root.querySelector<HTMLElement>(
+		const nameDisplays = root.querySelectorAll<HTMLElement>(
 			'[data-traits-display="name"]',
+		);
+		const previewName = root.querySelector<HTMLElement>(
+			"[data-traits-preview-name]",
+		);
+		const identityDisplay = root.querySelector<HTMLElement>(
+			'[data-traits-display="identity"]',
+		);
+		const statusCopy = root.querySelector<HTMLElement>(
+			"[data-traits-status] p",
+		);
+		const avatarMeta = root.querySelector<HTMLElement>(
+			'[data-traits-meta="avatar"]',
+		);
+		const memoryMeta = root.querySelector<HTMLElement>(
+			'[data-traits-meta="memory"]',
 		);
 		const avatarPreviews = root.querySelectorAll<HTMLImageElement>(
 			"[data-traits-avatar-preview]",
@@ -162,8 +179,29 @@ export function mountTraitsPanelInteractions({
 		const avatarSrc = resolvePetTraitsAvatarSrc(traitsDraft);
 		const hasAvatarSrc = avatarSrc.length > 0;
 
-		if (nameDisplay) {
+		nameDisplays.forEach((nameDisplay) => {
 			nameDisplay.textContent = displayName;
+		});
+
+		if (previewName) {
+			previewName.textContent = displayName;
+		}
+
+		if (identityDisplay) {
+			identityDisplay.textContent = resolvePetTraitsIdentitySummary(traitsDraft);
+		}
+
+		if (statusCopy) {
+			statusCopy.textContent = resolvePetTraitsPreferencePreview(traitsDraft);
+		}
+
+		if (avatarMeta) {
+			avatarMeta.textContent = hasAvatarSrc ? "已设置" : "未设置";
+		}
+
+		if (memoryMeta) {
+			memoryMeta.textContent =
+				traitsDraft.memorySummary.trim().length > 0 ? "已填写" : "未填写";
 		}
 
 		avatarPreviews.forEach((preview) => {

@@ -122,7 +122,10 @@ describe("traits-panel", () => {
 		).toContain("阿桃");
 		expect(
 			root.querySelector('[data-traits-display="identity"]'),
-		).toBeNull();
+		).not.toBeNull();
+		expect(
+			root.querySelector('[data-traits-display="identity"]')?.textContent,
+		).toContain("一只桃子味的桌面陪伴者。");
 		expect(
 			root.querySelector('[data-traits-display="preference"]'),
 		).toBeNull();

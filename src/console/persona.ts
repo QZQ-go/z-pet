@@ -116,6 +116,8 @@ export function renderPetTraitsPanel({
 	const escapedMemorySummary = escapeHtml(traitsDraft.memorySummary);
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
 	const avatarAlt = `${displayName}头像`;
+	const identitySummary = escapeHtml(resolvePetTraitsIdentitySummary(traitsDraft));
+	const soulPreview = escapeHtml(resolvePetTraitsPreferencePreview(traitsDraft));
 	const identityDetail = escapeHtml(
 		resolvePetTraitsDetailValue(traitsDraft.identityBrief),
 	);
@@ -137,12 +139,32 @@ export function renderPetTraitsPanel({
 
 	return `
 		<section class="pet-console-panel" data-console-panel="traits">
-			<div class="pet-console-section__header">
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Traits</p>
-					<h2>桌宠属性</h2>
-					<p class="pet-console-section__caption">像写角色卡一样定义这只桌宠是谁，不需要拆成很多参数。</p>
+			<div class="pet-console-traits-object" data-traits-object-summary>
+				<div class="pet-console-traits-object__identity">
+					<span class="${PET_CONSOLE_UI_CLASSES.tag}">当前对象</span>
+					<div>
+						<h2 data-traits-display="name">${displayName}</h2>
+						<p data-traits-display="identity">${identitySummary}</p>
+					</div>
 				</div>
+				<div class="pet-console-traits-object__meta" aria-label="桌宠属性摘要">
+					<div>
+						<span>头像</span>
+						<strong data-traits-meta="avatar">${hasAvatarSrc ? "已设置" : "未设置"}</strong>
+					</div>
+					<div>
+						<span>记忆</span>
+						<strong data-traits-meta="memory">${traitsDraft.memorySummary.trim().length > 0 ? "已填写" : "未填写"}</strong>
+					</div>
+					<div>
+						<span>编辑</span>
+						<strong>当前套组</strong>
+					</div>
+				</div>
+			</div>
+			<div class="pet-ui-status-strip pet-console-traits-status" data-traits-status>
+				<span class="${PET_CONSOLE_UI_CLASSES.tag}">AI Persona</span>
+				<p>${soulPreview}</p>
 			</div>
 			<div class="pet-console-traits-detail">
 				<aside class="pet-console-traits-preview" data-traits-summary>
@@ -166,7 +188,7 @@ export function renderPetTraitsPanel({
 					<div class="pet-console-traits-summary">
 						<div class="pet-console-traits-summary__headline">
 							<p class="pet-console-section__eyebrow">Identity</p>
-							<h3 data-traits-display="name">${displayName}</h3>
+							<h3 data-traits-preview-name>${displayName}</h3>
 						</div>
 					</div>
 				</aside>
