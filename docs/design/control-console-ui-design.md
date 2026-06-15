@@ -44,6 +44,54 @@
 
 控制台内短暂、非阻塞的保存、失败和状态反馈应优先使用全局 toast；需要用户停留比较或持续感知的状态，仍应放回对应 section summary、表单字段或详情面板内。
 
+## Framework Contract
+
+控制台真实界面采用统一 desktop settings workspace，而不是 `sidebar + 任意 section markup`。长期结构为：
+
+```text
+.pet-console-shell
+  .pet-shell-titlebar-drag-region
+  .pet-console-sidebar
+  .pet-console-compact-nav[data-console-compact-nav]
+  .pet-console-main[data-console-main-scroll]
+    .pet-console-workspace[data-console-workspace="<section>"]
+      .pet-console-workspace__header
+      .pet-console-workspace__status
+      .pet-console-workspace__body
+  dialog / toast / confirmation hosts
+```
+
+要求：
+
+- 宽窗口使用 sidebar，窄桌面窗口使用 compact nav；compact nav 只保留当前 section 和短导航，不展示完整 sidebar intro 或长说明。
+- `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
+- `.pet-console-workspace__header` 是每个 section 必选的当前对象区，承接 section 标题、短摘要和主操作。
+- `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
+- `.pet-console-workspace__body` 按 section lane 承接 `preview / inspector`、`list / detail`、`row group / disclosure`。
+- 所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。
+- `1100x760`、`820x620`、`560x420` 是固定桌面窗口 QA 档位；这些规则是缩小桌面窗口保护，不是移动端产品承诺。
+
+控制台迁移时应保留旧测试依赖的 section anchor，例如 `data-console-panel="<section>"`，并在兼容位置外层追加 `data-console-workspace`、header、status 和 body anchor。
+
+## Workspace Lane
+
+| Section | Lane | 默认结构 |
+| --- | --- | --- |
+| `traits` | object detail workspace | selected pet summary + preview / inspector + field rows |
+| `ai` | provider settings workspace | provider list + selected detail + credential section + model manager + advanced disclosure |
+| `suite` | resource library workspace | active suite toolbar + suite row list + selected actions |
+| `assets` | authoring workspace | action group row list + preview / inspector + coverage rows |
+| `gallery` | asset library workspace | asset list / grid + preview detail + usage rows |
+| `advanced` | diagnostics workspace | export action + grouped disclosure rows |
+
+通用层级：
+
+- 当前对象优先于页面说明。
+- 状态摘要优先于低频诊断。
+- 可修正字段优先于内部协议、路径、payload 或原始响应。
+- 主操作集中在 workspace header、toolbar 或极小窗口 sticky action row。
+- 低频维护信息进入 disclosure 或诊断区，不重新进入普通主层。
+
 诊断日志、脱敏诊断报告导出、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频工具应集中放在控制台低频维护区。当前 URL section id 继续兼容 `advanced`，但用户可见导航名降噪为 `诊断`，避免把它理解成核心高级功能区或常驻日志墙。诊断页第一层主路径只有一个 `导出诊断`，导出一份剪贴板 JSON 脱敏诊断报告；`清除诊断记录` 保留为低权重维护动作。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
 
 AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态、模型数量和基础表情反馈。provider tool-call / 结构化动作建议属于内部或后续高级能力，不应在普通用户设置层大面积展示；`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。

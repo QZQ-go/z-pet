@@ -31,7 +31,7 @@ UI 任务在写代码前先读：
 
 | Surface | Lane | 默认结构 | 禁止默认 |
 | --- | --- | --- | --- |
-| 控制台 | desktop settings workspace | sidebar + toolbar + status strip + detail workspace | hero、section card stack、营销式概览 |
+| 控制台 | desktop settings workspace | sidebar / compact nav + workspace header + status strip + detail workspace | hero、section card stack、营销式概览、完整 sidebar 堆到窄窗口首屏 |
 | Lab / Hatch | desktop authoring tool | task toolbar + canvas + inspector + coverage rows | 大表单卡片、说明卡片、tag pile |
 | 聊天窗口 | companion conversation workspace | history sidebar + message list + composer + optional context pane | 通用 AI admin workspace、RAG / pipeline 常驻 |
 | AI 设置 | provider settings workspace | provider list/detail + credential section + model manager + advanced disclosure | 单个巨型表单、HTTP / payload 主层平铺 |
@@ -53,6 +53,9 @@ Action area:
 Density budget:
 Card / surface budget:
 Typography budget:
+Scroll owner:
+Compact nav behavior:
+Narrow fallback:
 Anti-pattern to avoid:
 Standalone QA URL:
 ```
@@ -150,6 +153,16 @@ UI hardening、blueprint 和真实 surface 迁移必须做三档桌面窗口 QA�
 - 人工观察：第一眼是否能识别当前对象，主操作是否集中，低频诊断是否折叠，文本和控件是否溢出。
 
 截图文件不提交到 Git。需要追溯时只记录 URL、尺寸、DPR、DOM 指标和人工观察。
+
+真实控制台迁移还必须记录：
+
+- `.pet-console-main[data-console-main-scroll]` 是否为页面主滚动域。
+- 当前 section 是否存在 `data-console-workspace`、workspace header、status anchor 和 body anchor。
+- `data-console-compact-nav` 是否在窄桌面窗口接管导航。
+- navigation rect 与 main workspace rect 是否重叠。
+- `document.scrollingElement.scrollWidth <= clientWidth` 是否成立。
+
+这些窄窗口规则是桌面窗口保护，不是移动端产品承诺；目标是控制台在缩小后的 Tauri / browser 诊断窗口中仍可读、可滚动、可操作。
 
 ## 测试门禁
 

@@ -64,13 +64,30 @@ motion-keyframes.css
 
 当前共享 shell 包括：
 
-- 控制台 shell、sidebar、main scroll region、markup host 和 toast host。
+- 控制台 shell、sidebar、compact nav、main scroll region、workspace scaffold、markup host 和 toast host。
 - 聊天窗口 shell、history sidebar、workspace grid、零宽折叠状态和窗口级 titlebar toolbar 定位。
 - macOS overlay titlebar 所需的顶部安全区 token。
 
 控制台是标准长期设置表面，应完整接入共享 shell。聊天窗口只共享窗口骨架、会话栏和工作区 grid；消息区仍按 companion chat 设计文档维护。
 
 新增长期设置窗口时，应先判断是否可以复用 app shell。只有在该窗口确实需要独立信息架构或独立交互模型时，才新增页面 shell。
+
+真实控制台 shell 的长期 DOM 合同是：
+
+```text
+.pet-console-shell
+  .pet-console-sidebar
+  .pet-console-compact-nav[data-console-compact-nav]
+  .pet-console-main[data-console-main-scroll]
+    .pet-console-workspace[data-console-workspace="<section>"]
+      .pet-console-workspace__header
+      .pet-console-workspace__status
+      .pet-console-workspace__body
+```
+
+`.pet-console-main` 是页面主滚动域；section 内部只有明确的 list、preview 或 inspector 才能拥有局部滚动。所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。
+
+宽窗口使用完整 sidebar；窄桌面窗口使用 compact nav 承接 section 切换，隐藏长说明和完整分组 intro。这个 fallback 只保护可缩放桌面窗口，不表示移动端产品兼容目标。
 
 ## Primitive 与 Adapter
 
@@ -102,6 +119,7 @@ motion-keyframes.css
 - Lab canvas / inspector / task summary / slot coverage 的领域布局。
 - conversation context pane、artifact preview、attachment tray 的完整业务形态。
 - settings provider detail、model manager 和 diagnostics panel 的完整信息架构。
+- 控制台 workspace header、compact nav、preview / inspector、list / detail 和 section lane 布局。
 
 这些可以先作为 surface-specific layout 或 playground blueprint 样本存在，等跨 surface 复用边界明确后再提升。
 
@@ -133,10 +151,14 @@ docs/development/ui-governance-screenshots/
 
 控制台内部子表面可以复用 shared card、menu、tag、field、button 等基础节奏，但仍保留各自领域结构：
 
-- 动作编辑保留 preview、runtime pet stage、动作字段网格和 picker。
-- 图库保留图片比例、网格密度、lock badge 和素材语义。
-- AI 设置保留 summary-first 连接表面、模型管理和高级诊断分层。
-- 套组管理保留 active 高亮、导入 / 导出和套组状态语义。
+- 桌宠属性保留 selected pet summary、preview stage、persona draft、保存语义和属性字段。
+- AI 设置保留 provider list / detail、credential section、model manager 和高级诊断分层。
+- 套组管理保留 active suite toolbar、资源 row list、导入 / 导出和套组状态语义。
+- 动作编辑保留 action group list、preview / inspector、动作字段网格和 picker。
+- 图库保留图片比例、资源 grid / row、preview detail、lock badge 和素材语义。
+- 诊断区保留脱敏导出、兼容摘要、低频 disclosure 和维护动作。
+
+这些真实控制台 section 都应进入统一 workspace scaffold：workspace header 表达当前对象和主操作，status anchor 承接持续状态或空锚点，body 承接对应 lane。各 section 不应重新发明 shell 级 padding、scroll owner、窄窗口导航或大块 summary card。
 
 聊天窗口可以复用 sidebar、row、search input、menu、route chip、composer surface、dialog、pill action 和 branch button，但消息气泡、Markdown、代码块、typing / error 状态、消息时间线和 companion opening empty state 仍由 `chat-window-ui-design.md` 约束。
 

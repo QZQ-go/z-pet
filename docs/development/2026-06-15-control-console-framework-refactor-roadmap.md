@@ -133,7 +133,7 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 
 ## Wave 1：Framework Contract Promotion
 
-状态：待开始。
+状态：done。
 
 目标：
 
@@ -152,6 +152,10 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 
 - 后续 Agent 不需要先读 navigation research 才知道控制台 framework 规则。
 - 设计文档明确窄窗口 fallback 是桌面窗口保护，不是移动端产品承诺。
+
+阶段记录：
+
+- 2026-06-15：已把真实控制台 framework contract、workspace lane、main scroll owner、compact nav 和三档 QA 规则回填到 `docs/design/control-console-ui-design.md`、`docs/design/ui-agent-contract.md` 与 `docs/design/ui-governance.md`。
 
 ## Wave 2：Shell Scaffold and Compact Navigation
 
