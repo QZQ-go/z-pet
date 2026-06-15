@@ -1,7 +1,7 @@
 .pet-console-divider-grid {
   display: grid;
   grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-  gap: 16px;
+  gap: 12px;
   align-items: start;
 }
 
@@ -12,7 +12,7 @@
   z-index: 4;
   display: block;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 8px;
   pointer-events: none;
 }
 
@@ -37,9 +37,9 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px;
+  padding: 12px;
   border: 1px solid var(--pet-console-border);
-  border-radius: 18px;
+  border-radius: 8px;
   background: var(--pet-console-surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
@@ -68,7 +68,7 @@
   width: 24px;
   height: 24px;
   border: 1px solid rgba(29, 29, 31, 0.12);
-  border-radius: 9999px;
+  border-radius: var(--pet-ui-radius-pill);
   background: rgba(255, 255, 255, 0.86);
   color: var(--pet-console-subtle);
   font-family: var(--pet-console-font-display);
@@ -99,7 +99,7 @@
   z-index: 7;
   width: min(250px, calc(100% - 24px));
   padding: 10px 12px;
-  border-radius: 14px;
+  border-radius: 8px;
   background: rgba(29, 29, 31, 0.88);
   color: #ffffff;
   font-family: var(--pet-console-font-body);
@@ -135,13 +135,10 @@
 .pet-console-divider-preview__frame {
   position: relative;
   min-height: 280px;
-  padding: 18px 18px 0;
+  padding: 12px 12px 0;
   border: 1px solid var(--pet-console-border);
-  border-radius: 16px;
-  background:
-    radial-gradient(circle at top, rgba(0, 113, 227, 0.08), transparent 72%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.6)),
-    var(--pet-console-bg);
+  border-radius: 8px;
+  background: var(--pet-console-surface-soft);
   overflow: hidden;
   isolation: isolate;
 }
@@ -215,7 +212,7 @@
   top: -4px;
   width: 44px;
   height: 8px;
-  border-radius: 9999px;
+  border-radius: var(--pet-ui-radius-pill);
   background: rgba(255, 255, 255, 0.86);
   box-shadow: inset 0 0 0 1px rgba(29, 29, 31, 0.16), 0 4px 12px rgba(0, 0, 0, 0.12);
   transform: translateX(-50%);
@@ -247,7 +244,7 @@
   gap: 8px;
   padding: 6px 10px;
   border: 1px solid var(--pet-console-border);
-  border-radius: 9999px;
+  border-radius: var(--pet-ui-radius-pill);
   background: rgba(255, 255, 255, 0.9);
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.08);
   color: var(--pet-console-text);

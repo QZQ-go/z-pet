@@ -276,6 +276,14 @@ describe("console app", () => {
 				?.getAttribute("aria-current"),
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="advanced"]')).not.toBeNull();
+		expect(root.querySelector("[data-diagnostics-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-diagnostics-main]")).not.toBeNull();
+		expect(root.querySelector("[data-diagnostics-status]")?.textContent).toContain(
+			"低频排障",
+		);
+		expect(root.querySelector("[data-diagnostics-inspector]")?.textContent).toContain(
+			"脱敏报告",
+		);
 		expect(root.querySelector("[data-local-diagnostic-summary]")).not.toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-copy]")).not.toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-clear]")).not.toBeNull();

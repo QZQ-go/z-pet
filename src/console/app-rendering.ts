@@ -149,6 +149,45 @@ function renderActionEditorListWorkspace({
 	`.trim();
 }
 
+function renderAdvancedDiagnosticsWorkspace({
+	localDiagnosticCopy,
+	aiDiagnosticsMarkup,
+}: {
+	localDiagnosticCopy: string;
+	aiDiagnosticsMarkup: string;
+}): string {
+	return `
+		<section class="pet-console-panel" data-console-panel="advanced">
+			<div class="pet-console-diagnostics-workspace" data-diagnostics-workspace>
+				<div class="pet-console-diagnostics-workspace__main" data-diagnostics-main>
+					<div class="pet-ui-status-strip pet-console-diagnostics-status" data-diagnostics-status>
+						<span class="${PET_CONSOLE_UI_CLASSES.tag}">低频排障</span>
+						<p>这里只保留低频排障摘要、脱敏复制和清除动作；完整事件不会作为常驻日志墙展示。</p>
+					</div>
+					<div class="pet-console-section__summary" data-local-diagnostic-summary>
+						<p><strong>本机诊断摘要</strong></p>
+						<p>${escapeHtml(localDiagnosticCopy)}</p>
+						<div class="pet-ai-diagnostic-copy">
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断</button>
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-clear>清除诊断记录</button>
+						</div>
+					</div>
+					<div class="pet-console-section__summary" data-ai-diagnostic-summary>
+						<p><strong>AI 诊断</strong></p>
+						<p>连接测试、聊天动作 trace 和最近聊天失败只显示脱敏摘要；技术细节默认折叠。</p>
+					</div>
+					${aiDiagnosticsMarkup}
+				</div>
+				<aside class="pet-console-diagnostics-inspector" data-diagnostics-inspector aria-label="诊断摘要">
+					<p class="pet-console-section__eyebrow">Diagnostics</p>
+					<strong>脱敏报告</strong>
+					<span>导出会合并本机 diagnostics、AI trace 和最近失败摘要。</span>
+				</aside>
+			</div>
+		</section>
+	`.trim();
+}
+
 function renderConsoleWorkspace({
 	activeSection,
 	panelMarkup,
@@ -377,30 +416,10 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 									})
 								: activeSection === "advanced"
-									? `
-					<section class="pet-console-panel" data-console-panel="advanced">
-						<div class="pet-console-section__header">
-							<div class="pet-console-section__heading">
-								<p class="pet-console-section__eyebrow">Advanced</p>
-								<h2>诊断</h2>
-								<p class="pet-console-section__caption">这里只保留低频排障摘要、脱敏复制和清除动作；完整事件不会作为常驻日志墙展示。</p>
-							</div>
-						</div>
-						<div class="pet-console-section__summary" data-local-diagnostic-summary>
-							<p><strong>本机诊断摘要</strong></p>
-							<p>${escapeHtml(localDiagnosticCopy)}</p>
-							<div class="pet-ai-diagnostic-copy">
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断</button>
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-clear>清除诊断记录</button>
-							</div>
-						</div>
-						<div class="pet-console-section__summary" data-ai-diagnostic-summary>
-							<p><strong>AI 诊断</strong></p>
-							<p>连接测试、聊天动作 trace 和最近聊天失败只显示脱敏摘要；技术细节默认折叠。</p>
-						</div>
-						${aiDiagnosticsMarkup}
-					</section>
-				`.trim()
+									? renderAdvancedDiagnosticsWorkspace({
+											localDiagnosticCopy,
+											aiDiagnosticsMarkup,
+										})
 									: "";
 
 	return `

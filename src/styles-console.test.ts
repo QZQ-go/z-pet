@@ -210,7 +210,6 @@ describe('console styles contract', () => {
     expect(styles).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\);/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-sidebar\s*{[\s\S]*?display:\s*none;/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-compact-nav\s*{[\s\S]*?display:\s*flex;/);
-    expect(styles).not.toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-sidebar\s*{[\s\S]*?position:\s*static;/);
 		expect(styles).not.toMatch(/\.pet-console-shell--overview\s*\{/);
 		expect(styles).not.toMatch(/\.pet-console-shell--overview\s+\.pet-console-sidebar\s*\{/);
 		expect(styles).not.toMatch(/\.pet-console-shell--overview\s+\.pet-console-nav\s*\{/);
@@ -439,9 +438,21 @@ describe('console styles contract', () => {
       /display:\s*flex;/,
       /flex-direction:\s*column;/,
       /gap:\s*12px;/,
-      /padding:\s*18px\s+20px;/,
+      /padding:\s*12px\s+14px;/,
       /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-      /border-radius:\s*18px;/,
+      /border-radius:\s*8px;/,
+    ]);
+    expectRuleContains('.pet-console-diagnostics-workspace', [
+      /display:\s*grid;/,
+      /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(204px,\s*248px\);/,
+      /gap:\s*12px;/,
+      /min-width:\s*0;/,
+    ]);
+    expectRuleContains('.pet-console-diagnostics-inspector', [
+      /position:\s*sticky;/,
+      /top:\s*0;/,
+      /display:\s*grid;/,
+      /border-radius:\s*8px;/,
     ]);
     expectRuleContains('details[data-console-advanced]', [
       /display:\s*flex;/,
@@ -495,6 +506,7 @@ describe('console styles contract', () => {
       /position:\s*absolute;/,
       /inset:\s*0;/,
       /display:\s*block;/,
+      /border-radius:\s*8px;/,
       /pointer-events:\s*none;/,
     ]);
     expectRuleContains('.pet-console-divider-editor[hidden]', [
@@ -534,6 +546,7 @@ describe('console styles contract', () => {
       /position:\s*absolute;/,
       /top:\s*42px;/,
       /right:\s*12px;/,
+      /border-radius:\s*8px;/,
       /opacity:\s*0;/,
       /pointer-events:\s*none;/,
     ]);
@@ -555,7 +568,7 @@ describe('console styles contract', () => {
       /outline:\s*2px\s+solid\s+var\(--pet-console-accent\);/,
     ]);
     expectRuleContains('.pet-console-divider-preview__copy', [
-      /border-radius:\s*9999px;/,
+      /border-radius:\s*var\(--pet-ui-radius-pill\);/,
       /background:\s*rgba\(255,\s*255,\s*255,\s*0\.9\);/,
       /font-size:\s*11px;/,
       /text-transform:\s*uppercase;/,

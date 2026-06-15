@@ -116,16 +116,6 @@ const ALLOWLIST: AllowlistEntry[] = [
 		reason: 'Wave 5 will tighten AI settings regular panel radius during provider workspace migration.',
 	},
 	{
-		ruleId: 'large-radius',
-		targetId: 'console-divider-css',
-		reason: 'Wave 6 keeps divider legacy diagnostics styling until advanced diagnostics migration.',
-	},
-	{
-		ruleId: 'decorative-background',
-		targetId: 'console-divider-css',
-		reason: 'Wave 6 keeps divider legacy decorative preview treatment until diagnostics migration.',
-	},
-	{
 		ruleId: 'showcase-intro',
 		targetId: 'console-panels-ts',
 		reason: 'Wave 3 keeps the wide sidebar intro while compact nav hides it in narrow windows.',
