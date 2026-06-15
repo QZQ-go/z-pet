@@ -54,6 +54,8 @@ import {
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
 	isDefaultPetSuite,
+	getPetConsoleSectionMeta,
+	renderConsoleCompactNav,
 	renderConsoleSidebar,
 	renderGalleryPanel,
 	renderPetSuitePanel,
@@ -118,6 +120,32 @@ export interface RenderConsoleMarkupOptions {
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
+}
+
+function renderConsoleWorkspace({
+	activeSection,
+	panelMarkup,
+}: {
+	activeSection: PetConsoleSection;
+	panelMarkup: string;
+}): string {
+	const sectionMeta = getPetConsoleSectionMeta(activeSection);
+
+	return `
+		<section class="pet-console-workspace" data-console-workspace="${sectionMeta.id}" aria-labelledby="pet-console-workspace-title">
+			<header class="pet-console-workspace__header" data-console-workspace-header>
+				<div class="pet-console-workspace__heading">
+					<p class="pet-console-section__eyebrow">${escapeHtml(sectionMeta.eyebrow)}</p>
+					<h1 id="pet-console-workspace-title">${escapeHtml(sectionMeta.title)}</h1>
+					<p>${escapeHtml(sectionMeta.summary)}</p>
+				</div>
+			</header>
+			<div class="pet-console-workspace__status pet-console-workspace__status--empty" data-console-workspace-status aria-hidden="true"></div>
+			<div class="pet-console-workspace__body" data-console-workspace-body>
+				${panelMarkup}
+			</div>
+		</section>
+	`.trim();
 }
 
 export function renderConsoleMarkup({
@@ -348,8 +376,9 @@ export function renderConsoleMarkup({
 	    <div class="pet-console-shell">
 	      <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
 	      ${renderConsoleSidebar({ activeSection })}
-	      <main class="pet-console-main">
-	        ${panelMarkup}
+	      ${renderConsoleCompactNav({ activeSection })}
+	      <main class="pet-console-main" data-console-main-scroll>
+	        ${renderConsoleWorkspace({ activeSection, panelMarkup })}
 	      </main>
 	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
 	    </div>

@@ -42,7 +42,13 @@
   overflow: auto;
 }
 
+.pet-console-compact-nav {
+  display: none;
+  min-width: 0;
+}
+
 .pet-console-main {
+  min-width: 0;
   min-height: 0;
   padding: var(--pet-ui-shell-main-padding);
   display: flex;

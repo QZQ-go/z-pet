@@ -159,7 +159,7 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 
 ## Wave 2：Shell Scaffold and Compact Navigation
 
-状态：待开始。
+状态：done。
 
 目标：
 
@@ -196,6 +196,12 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 ```bash
 npx vitest run src/console/app.test.ts src/console/navigation.test.ts src/styles-console.test.ts
 ```
+
+阶段记录：
+
+- 2026-06-15：真实控制台已新增 `data-console-main-scroll`、`data-console-compact-nav`、`data-console-workspace`、workspace header、status anchor 和 body anchor；旧 `data-console-panel="<section>"` 仍保留在 workspace body 内。
+- 2026-06-15：`max-width: 980px` fallback 已从完整 sidebar 堆叠改为 compact top nav，sidebar 在窄窗口隐藏，main 继续作为滚动域。
+- 已验证：`npx vitest run src/console/app.test.ts src/console/navigation.test.ts src/styles-console.test.ts`、`npx tsc --noEmit`。
 
 ## Wave 3：Overflow and Overlap Gate
 

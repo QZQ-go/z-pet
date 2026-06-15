@@ -86,6 +86,14 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
 		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
+		expect(root.querySelector("[data-console-compact-nav]")).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-main-scroll]")?.tagName,
+		).toBe("MAIN");
+		expect(root.querySelector('[data-console-workspace="traits"]')).not.toBeNull();
+		expect(root.querySelector("[data-console-workspace-header]")).not.toBeNull();
+		expect(root.querySelector("[data-console-workspace-status]")).not.toBeNull();
+		expect(root.querySelector("[data-console-workspace-body]")).not.toBeNull();
 		expect(
 			Array.from(root.querySelectorAll("[data-console-nav-group]")).map(
 				(group) => group.textContent?.trim(),
@@ -104,6 +112,44 @@ describe("console app", () => {
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
 		expect(root.textContent).toContain("Control Panel");
+	});
+
+	it("renders the unified workspace scaffold and compact navigation for every section", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=ai",
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(root.querySelector("[data-console-main-scroll]")).not.toBeNull();
+		expect(root.querySelector('[data-console-workspace="ai"]')).not.toBeNull();
+		expect(root.querySelector("[data-console-workspace-header]")?.textContent).toContain(
+			"AI 设置",
+		);
+		expect(root.querySelector("[data-console-workspace-status]")).not.toBeNull();
+		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='ai']")).not.toBeNull();
+		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(
+			"AI 设置",
+		);
+		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(6);
+
+		root
+			.querySelector<HTMLElement>("[data-console-compact-nav-item='suite']")
+			?.click();
+
+		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
+		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(
+			"桌宠套组",
+		);
+		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
 	});
 
 	it("mounts one persistent toast host outside the rerendered console markup", () => {

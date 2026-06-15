@@ -831,6 +831,13 @@ export function isPetConsoleSection(
 	return PET_CONSOLE_SECTIONS.some((section) => section.id === value);
 }
 
+export function getPetConsoleSectionMeta(sectionId: PetConsoleSection): (typeof PET_CONSOLE_SECTIONS)[number] {
+	return (
+		PET_CONSOLE_SECTIONS.find((section) => section.id === sectionId) ??
+		PET_CONSOLE_SECTIONS[0]
+	);
+}
+
 export function renderConsoleNav({
 	activeSection,
 }: {
@@ -862,6 +869,39 @@ export function renderConsoleNav({
 					</div>
 				`;
 			}).join("")}
+		</nav>
+	`.trim();
+}
+
+export function renderConsoleCompactNav({
+	activeSection,
+}: {
+	activeSection: PetConsoleSection;
+}): string {
+	const activeMeta = getPetConsoleSectionMeta(activeSection);
+
+	return `
+		<nav class="pet-console-compact-nav" data-console-compact-nav aria-label="Control panel compact sections">
+			<div class="pet-console-compact-nav__current">
+				<p class="pet-console-sidebar__eyebrow">z-pet</p>
+				<strong data-console-compact-current>${escapeHtml(activeMeta.title)}</strong>
+			</div>
+			<div class="pet-console-compact-nav__actions" role="list">
+				${PET_CONSOLE_SECTIONS.map(
+					(section) => `
+						<button
+							class="pet-console-compact-nav__action"
+							type="button"
+							data-console-compact-nav-item="${section.id}"
+							data-console-target="${section.id}"
+							aria-current="${activeSection === section.id ? "page" : "false"}"
+							role="listitem"
+						>
+							<span>${section.title}</span>
+						</button>
+					`,
+				).join("")}
+			</div>
 		</nav>
 	`.trim();
 }
