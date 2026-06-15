@@ -385,6 +385,9 @@ npx vitest run src/styles-console.test.ts src/styles-action-editor.test.ts
 - 已验证：`npx vitest run src/console/suite-panel.test.ts src/styles-console.test.ts src/styles-agentic-ui-gates.test.ts`、`npx tsc --noEmit`。
 - 2026-06-15：Action editor list 主层已迁移为 authoring workspace：动作组列表 main lane、素材画廊 status strip、右侧 inspector summary；picker、material manager、create group 子页保持原行为入口。
 - 已验证：`npx vitest run src/console/action-editor-panel.test.ts src/styles-action-editor.test.ts src/styles-agentic-ui-gates.test.ts src/console/app.test.ts`、`npx tsc --noEmit`。
+- 2026-06-15：Gallery 主层已迁移为 asset library workspace：上传 toolbar、library status strip、asset grid main lane 和 inspector summary；preview、details、delete、locked system item 语义和旧 `data-gallery-meta` anchor 保持兼容。
+- 2026-06-15：Gallery CSS 已移除 decorative radial backgrounds，并把 gallery preview / inspector / tooltip 常规半径收敛到 8px；同步移除 `console-assets-gallery-css` 在 agentic UI gate 中的 radius / decorative-background 例外。
+- 已验证：`npx vitest run src/console/gallery-panel.test.ts src/styles-gallery.test.ts src/styles-agentic-ui-gates.test.ts src/console/app.test.ts`、`npx tsc --noEmit`。
 
 Suite 浏览器 DOM 记录：
 
@@ -401,6 +404,14 @@ Assets 浏览器 DOM 记录：
 | `?view=console-smoke&section=assets` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；list lane 约 540px、inspector 约 248px，动作组 row 保持紧凑。 |
 | `?view=console-smoke&section=assets` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；inspector 在 list 上方，list / card 宽约 740px。 |
 | `?view=console-smoke&section=assets` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；list / card 宽约 520px，未检测到按钮 / tag 文本溢出。 |
+
+Gallery 浏览器 DOM 记录：
+
+| 入口 | 尺寸 | DPR | 横向 overflow | Nav / Main overlap | Workspace anchor | 人工观察 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `?view=console-smoke&section=gallery` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；library main 约 540px、inspector 约 248px，asset tile 约 126px。 |
+| `?view=console-smoke&section=gallery` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；inspector 在 grid 上方，grid 宽约 740px。 |
+| `?view=console-smoke&section=gallery` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；grid 宽约 520px，未检测到按钮 / tag 文本溢出。 |
 
 ## Wave 7：Full QA and Build Gate
 

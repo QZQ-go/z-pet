@@ -117,16 +117,6 @@ const ALLOWLIST: AllowlistEntry[] = [
 	},
 	{
 		ruleId: 'large-radius',
-		targetId: 'console-assets-gallery-css',
-		reason: 'Wave 6 will migrate gallery from legacy card surfaces to asset library workspace rows.',
-	},
-	{
-		ruleId: 'decorative-background',
-		targetId: 'console-assets-gallery-css',
-		reason: 'Wave 6 will remove gallery decorative radial backgrounds during asset library migration.',
-	},
-	{
-		ruleId: 'large-radius',
 		targetId: 'console-divider-css',
 		reason: 'Wave 6 keeps divider legacy diagnostics styling until advanced diagnostics migration.',
 	},

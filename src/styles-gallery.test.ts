@@ -10,11 +10,24 @@ import {
 
 describe('gallery styles contract', () => {
 	it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
-	    expectRuleContains('.pet-gallery-panel__toolbar', [
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-panel__toolbar', [
 	      /display:\s*flex;/,
 	      /align-items:\s*flex-start;/,
 	      /justify-content:\s*space-between;/,
-	      /gap:\s*16px;/,
+	      /gap:\s*12px;/,
+	      /border-radius:\s*8px;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library', [
+	      /display:\s*grid;/,
+	      /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(204px,\s*248px\);/,
+	      /gap:\s*12px;/,
+	      /min-width:\s*0;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__inspector', [
+	      /position:\s*sticky;/,
+	      /top:\s*0;/,
+	      /display:\s*grid;/,
+	      /border-radius:\s*8px;/,
 	    ]);
 	    expectRuleContains('.pet-gallery-panel__selection', [
 	      /padding-left:\s*10px;/,
@@ -31,8 +44,8 @@ describe('gallery styles contract', () => {
 	    ]);
 	    expectRuleContains('.pet-gallery-grid', [
 	      /display:\s*grid;/,
-	      /grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\);/,
-	      /gap:\s*16px;/,
+	      /grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(112px,\s*1fr\)\);/,
+	      /gap:\s*12px;/,
 	    ]);
 	    expectRuleContains('.pet-gallery-card', [
 	      /position:\s*relative;/,
@@ -52,7 +65,7 @@ describe('gallery styles contract', () => {
 	      /--pet-gallery-card-image-scale:\s*1\.12;/,
 	      /aspect-ratio:\s*1\s*\/\s*1;/,
 	      /overflow:\s*hidden;/,
-	      /border-radius:\s*14px;/,
+	      /border-radius:\s*8px;/,
 	    ]);
 	    expectRuleContains('.pet-gallery-card__preview-button', [
 	      /position:\s*absolute;/,

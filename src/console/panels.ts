@@ -1089,29 +1089,38 @@ export function renderGalleryPanel({
 	return `
 		<section class="pet-console-panel" data-console-panel="gallery">
 			<div class="pet-gallery-panel__toolbar" data-gallery-toolbar>
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Gallery</p>
-					<h2>图片库</h2>
-					<p class="pet-console-section__caption">${caption}</p>
+				<div class="pet-gallery-panel__toolbar-copy">
+					<p class="pet-console-section__eyebrow">Gallery / Asset Library</p>
+					<strong>系统与用户图片</strong>
+					<span>${caption}</span>
 				</div>
 				<label class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}"><span>上传图片</span><input data-gallery-upload type="file" accept="image/*" multiple /></label>
 			</div>
-			<div class="pet-gallery-panel__meta" data-gallery-meta>
-				<span>${countsLabel}</span>
-				<span>${metaSummary}</span>
+			<div class="pet-ui-status-strip pet-gallery-panel__status" data-gallery-status>
+				<span class="${PET_CONSOLE_UI_CLASSES.tag}">图片库</span>
+				<p>${metaSummary}</p>
 			</div>
-			<div class="pet-gallery-grid" data-gallery-grid>
-				${combinedItems
-					.map(({ item, origin }) =>
-						renderGalleryCards({
-							items: [item],
-							origin,
-							usage,
-							openMenuId,
-							preferencesSnapshot,
-						}),
-					)
-					.join("")}
+			<div class="pet-gallery-library" data-gallery-library>
+				<div class="pet-gallery-library__main" data-gallery-library-main>
+					<div class="pet-gallery-grid" data-gallery-grid>
+						${combinedItems
+							.map(({ item, origin }) =>
+								renderGalleryCards({
+									items: [item],
+									origin,
+									usage,
+									openMenuId,
+									preferencesSnapshot,
+								}),
+							)
+							.join("")}
+					</div>
+				</div>
+				<aside class="pet-gallery-library__inspector" data-gallery-inspector data-gallery-meta aria-label="图片库摘要">
+					<p class="pet-console-section__eyebrow">Library</p>
+					<strong>${countsLabel}</strong>
+					<span>${metaSummary}</span>
+				</aside>
 			</div>
 		</section>
 	`.trim();

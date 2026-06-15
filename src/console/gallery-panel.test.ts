@@ -121,6 +121,9 @@ describe("gallery-panel", () => {
 			"[data-gallery-toolbar-summary]",
 		);
 		const galleryMeta = root.querySelector<HTMLElement>("[data-gallery-meta]");
+		const galleryStatus = root.querySelector<HTMLElement>("[data-gallery-status]");
+		const galleryLibrary = root.querySelector<HTMLElement>("[data-gallery-library]");
+		const galleryInspector = root.querySelector<HTMLElement>("[data-gallery-inspector]");
 		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
 		const idleMenuTrigger = root.querySelector<HTMLButtonElement>(
 			'[data-gallery-menu-trigger="idle"]',
@@ -136,7 +139,10 @@ describe("gallery-panel", () => {
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(galleryToolbar).not.toBeNull();
 		expect(galleryToolbarSummary).toBeNull();
-		expect(galleryMeta).not.toBeNull();
+		expect(galleryMeta).toBe(galleryInspector);
+		expect(galleryStatus).not.toBeNull();
+		expect(galleryLibrary).not.toBeNull();
+		expect(galleryInspector?.textContent).toContain("System 18 · User 1");
 		expect(galleryGrid).not.toBeNull();
 		expect(root.querySelector("[data-gallery-actions]")).toBeNull();
 		expect(root.querySelector("[data-gallery-content]")).toBeNull();
@@ -188,7 +194,7 @@ describe("gallery-panel", () => {
 		).toBe("默认待机姿势");
 		expect(userPreview?.getAttribute("aria-label")).toBe("预览 安静待机");
 		expect(root.querySelector(".pet-gallery-card__status")).toBeNull();
-		expect(galleryMeta?.textContent).toContain("System 18 · User 1");
+		expect(galleryInspector?.textContent).toContain("System 18 · User 1");
 		expect(galleryToolbar?.textContent).toContain(
 			"系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。",
 		);
