@@ -8,6 +8,7 @@ import {
 } from "./pet-ganyu-suite-import";
 import { loadPetPreferences, type PetGalleryItem } from "../state/pet-preferences";
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
+import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 
 const GANYU_FILE_NAMES = [
 	"Q版甘雨.webp",
@@ -125,6 +126,14 @@ function createWebpBytes(width = 1, height = 1): Uint8Array {
 	]);
 }
 
+function expectActiveDefaultSuiteGalleryProjection(
+	galleryItems: readonly PetGalleryItem[] | undefined,
+): void {
+	expect(galleryItems?.map((item) => item.assetId)).toEqual(
+		Object.values(DEFAULT_SYSTEM_ASSET_IDS),
+	);
+}
+
 describe("pet-ganyu-suite-import", () => {
 	it("classifies all source images and binds primary files to runtime slots", () => {
 		const plan = createGanyuSuiteImportPlan(
@@ -237,7 +246,7 @@ describe("pet-ganyu-suite-import", () => {
 		);
 		expect(ganyuSuite?.galleryItems).toHaveLength(34);
 		expect(ganyuSuite).not.toHaveProperty("aiPersona");
-		expect(sanitizedPreferences.galleryItems).toEqual([]);
+		expectActiveDefaultSuiteGalleryProjection(sanitizedPreferences.galleryItems);
 	});
 
 	it("clears legacy default persona pollution when reimporting the Ganyu suite", () => {

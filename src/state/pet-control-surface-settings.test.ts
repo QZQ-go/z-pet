@@ -4,6 +4,20 @@ import { describe, expect, it } from 'vitest';
 import { createPetControlSurfaceSettings } from './pet-control-surface-settings';
 import { createPetPreferencesService } from './pet-preferences-service';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
+import type { PetVisualSlot } from '../asset-store/pet-appearance';
+
+const defaultPreviewSources: Partial<Record<PetVisualSlot, string>> = {
+	idle: '/idle.webp',
+	working: '/working.webp',
+	'rest-phone': '/rest-phone.webp',
+	'rest-tiptoe': '/rest-tiptoe.webp',
+	'rest-popsicle': '/rest-popsicle.webp',
+	'rest-looking': '/rest-looking.webp',
+	'feedback-head-pat': '/feedback-head-pat.webp',
+	'feedback-shy': '/feedback-shy.webp',
+	'feedback-phone-call': '/feedback-phone-call.webp',
+};
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -53,24 +67,14 @@ describe('pet-control-surface-settings', () => {
 		const settings = createPetControlSurfaceSettings({
 			preferencesService,
 			resolveAppearancePreviewSources() {
-				return {
-				idle: '/idle.webp',
-				working: '/working.webp',
-				'rest-phone': '/rest-phone.webp',
-				'rest-tiptoe': '/rest-tiptoe.webp',
-				'rest-popsicle': '/rest-popsicle.webp',
-				'rest-looking': '/rest-looking.webp',
-				'feedback-head-pat': '/feedback-head-pat.webp',
-				'feedback-shy': '/feedback-shy.webp',
-				'feedback-phone-call': '/feedback-phone-call.webp',
-				};
+				return defaultPreviewSources;
 			},
 		});
 
 		settings.reset();
 
 		expect(settings.getRestConfig()).toEqual(DEFAULT_PET_REST_CONFIG);
-		expect(settings.getAppearanceSources()).toEqual({});
+		expect(settings.getAppearanceSources()).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
 		expect(preferencesService.getSnapshot().dividerPercent).toBe(35);
 		expect(preferencesService.getSnapshot().galleryItems).toEqual([
 			{
@@ -89,7 +93,7 @@ describe('pet-control-surface-settings', () => {
 			},
 		});
 		expect(preferencesService.getSnapshot().restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
-		expect(preferencesService.getSnapshot().appearanceSources).toEqual({});
+		expect(preferencesService.getSnapshot().appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
 	});
 
 	it('updates appearance overrides and preview sources together', () => {
@@ -100,23 +104,14 @@ describe('pet-control-surface-settings', () => {
 		const settings = createPetControlSurfaceSettings({
 			preferencesService,
 			resolveAppearancePreviewSources() {
-				return {
-				idle: '/idle.webp',
-				working: '/working.webp',
-				'rest-phone': '/rest-phone.webp',
-				'rest-tiptoe': '/rest-tiptoe.webp',
-				'rest-popsicle': '/rest-popsicle.webp',
-				'rest-looking': '/rest-looking.webp',
-				'feedback-head-pat': '/feedback-head-pat.webp',
-				'feedback-shy': '/feedback-shy.webp',
-				'feedback-phone-call': '/feedback-phone-call.webp',
-				};
+				return defaultPreviewSources;
 			},
 		});
 
 		settings.setAppearanceSource('idle', 'data:image/png;base64,next-idle');
 
 		expect(settings.getAppearanceSources()).toEqual({
+			...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 			idle: 'data:image/png;base64,next-idle',
 		});
 		expect(settings.getAppearancePreviewSources().idle).toBe('data:image/png;base64,next-idle');
@@ -129,17 +124,7 @@ describe('pet-control-surface-settings', () => {
 		const settings = createPetControlSurfaceSettings({
 			preferencesService,
 			resolveAppearancePreviewSources() {
-				return {
-				idle: '/idle.webp',
-				working: '/working.webp',
-				'rest-phone': '/rest-phone.webp',
-				'rest-tiptoe': '/rest-tiptoe.webp',
-				'rest-popsicle': '/rest-popsicle.webp',
-				'rest-looking': '/rest-looking.webp',
-				'feedback-head-pat': '/feedback-head-pat.webp',
-				'feedback-shy': '/feedback-shy.webp',
-				'feedback-phone-call': '/feedback-phone-call.webp',
-				};
+				return defaultPreviewSources;
 			},
 		});
 
@@ -172,7 +157,7 @@ describe('pet-control-surface-settings', () => {
 		const preferencesService = createPetPreferencesService({
 			storage: createStorageStub(),
 		});
-		let previewSources = {
+		let previewSources: Partial<Record<PetVisualSlot, string>> = {
 			idle: 'data:image/png;base64,boot-custom-idle',
 			working: '/working.webp',
 			'rest-phone': '/rest-phone.webp',
@@ -199,7 +184,7 @@ describe('pet-control-surface-settings', () => {
 
 		settings.resetAppearanceSource('idle');
 
-		expect(settings.getAppearanceSources()).toEqual({});
-		expect(settings.getAppearancePreviewSources().idle).toBe('/idle.webp');
+		expect(settings.getAppearanceSources()).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
+		expect(settings.getAppearancePreviewSources().idle).toBe(DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle);
 	});
 });

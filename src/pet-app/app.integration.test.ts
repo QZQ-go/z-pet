@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { savePetPreferences } from '../state/pet-preferences';
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import type { PetHitTester } from '../runtime/pet-hit-test';
 import {
   DEFAULT_PET_REST_CONFIG,
@@ -203,7 +204,7 @@ describe('pet-app', () => {
 
     expect(card?.classList.contains('pet-card--flipping')).toBe(false);
     expect(card?.classList.contains('pet-card--back-visible')).toBe(true);
-    expect(getVisiblePetImage(root)?.getAttribute('src')).toBe('/src/assets/pet-feedback-shy.webp');
+    expect(getVisiblePetImage(root)?.getAttribute('src')).toBe(DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-shy']);
   });
 
   it('starts dragging from the pet card without flipping when movement crosses the drag threshold', async () => {

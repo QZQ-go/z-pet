@@ -10,6 +10,9 @@ import {
 	openGalleryPanel,
 	openSuitePanel,
 } from "./test-helpers";
+import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
+import type { PetGalleryItem } from "../state/pet-preferences";
 
 const {
 	openPetGalleryPreviewWindowMock,
@@ -52,6 +55,18 @@ function openSystemGalleryPreview(
 
 	trigger.click();
 	return trigger;
+}
+
+function expectActiveDefaultSuiteGalleryProjection(
+	galleryItems: readonly PetGalleryItem[] | undefined,
+): void {
+	expect(galleryItems?.map((item) => item.assetId)).toEqual(
+		Object.values(DEFAULT_SYSTEM_ASSET_IDS),
+	);
+}
+
+function getUserGalleryItems(galleryItems: readonly PetGalleryItem[]): PetGalleryItem[] {
+	return galleryItems.filter((item) => !item.assetId);
 }
 
 describe("gallery-panel", () => {
@@ -255,8 +270,8 @@ describe("gallery-panel", () => {
 
 		deleteAction?.click();
 
-		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
-		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
+		expectActiveDefaultSuiteGalleryProjection(loadPetPreferences(storage).galleryItems);
+		expect(loadPetPreferences(storage).appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
 		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
 		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
@@ -676,10 +691,11 @@ describe("gallery-panel", () => {
 		await Promise.resolve();
 
 		const uploadedPreferences = loadPetPreferences(storage);
+		const uploadedUserItems = getUserGalleryItems(uploadedPreferences.galleryItems);
 
-		expect(uploadedPreferences.appearanceSources).toEqual({});
-		expect(uploadedPreferences.galleryItems).toHaveLength(1);
-		expect(uploadedPreferences.galleryItems[0]).toMatchObject({
+		expect(uploadedPreferences.appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
+		expect(uploadedUserItems).toHaveLength(1);
+		expect(uploadedUserItems[0]).toMatchObject({
 			name: "quiet-room",
 			originalImageName: "quiet-room.png",
 			userImageName: "",
@@ -687,7 +703,7 @@ describe("gallery-panel", () => {
 		});
 		expect(
 			root.querySelector<HTMLElement>(
-				`[data-gallery-item-id="${uploadedPreferences.galleryItems[0]?.id}"] [data-gallery-caption]`,
+				`[data-gallery-item-id="${uploadedUserItems[0]?.id}"] [data-gallery-caption]`,
 			)?.textContent,
 		).toBe("quiet-room");
 		expect(
@@ -708,7 +724,7 @@ describe("gallery-panel", () => {
 		);
 		expect(root.querySelector("[data-gallery-delete]")).toBeNull();
 
-		const uploadedItemId = uploadedPreferences.galleryItems[0]?.id;
+		const uploadedItemId = uploadedUserItems[0]?.id;
 
 		if (!uploadedItemId) {
 			throw new Error("Expected uploaded gallery item to have an id");
@@ -736,8 +752,8 @@ describe("gallery-panel", () => {
 			originalImageName: "quiet-room.png",
 			editable: true,
 		});
-		expect(loadPetPreferences(storage).galleryItems).toHaveLength(1);
-		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
+		expect(getUserGalleryItems(loadPetPreferences(storage).galleryItems)).toHaveLength(1);
+		expect(loadPetPreferences(storage).appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
 		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
 		expect(
 			root
@@ -1257,7 +1273,7 @@ describe("gallery-panel", () => {
 		expect(
 			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
 		).toBeNull();
-		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
+		expect(getUserGalleryItems(loadPetPreferences(storage).galleryItems)).toEqual([]);
 			expect(
 				loadPetPreferences(storage).suiteLibrary.suites[0]?.galleryItems,
 			).toEqual([]);
@@ -1323,7 +1339,7 @@ describe("gallery-panel", () => {
 			await Promise.resolve();
 			await new Promise((resolve) => setTimeout(resolve, 0));
 
-			expect(loadPetPreferences(storage).galleryItems).toHaveLength(1);
+			expect(getUserGalleryItems(loadPetPreferences(storage).galleryItems)).toHaveLength(1);
 			expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).not.toBeNull();
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "上传失败",

@@ -5,6 +5,7 @@ import {
 	uiPrimitivesStyles,
 	uiPrimitiveAdaptersStyles,
 	consoleStyles,
+	consoleAiSettingsStyles,
 	consoleControlsStyles,
 	chatStyles,
 	labStyles,
@@ -419,13 +420,13 @@ describe('shared UI styles contract', () => {
 		expectNoRuleIn(chatStyles, '.pet-chat-dialog__copy p:not(.pet-chat-dialog__eyebrow)');
 		expectNoRuleIn(chatStyles, '.pet-chat-code-block__copy,\n.pet-chat-message__action');
 		expectNoRuleIn(chatStyles, '.pet-chat-message__branch');
-		expectRuleOmitsFrom(consoleStyles, '.pet-ai-config-card', [
+		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-config-card', [
 			/display:\s*grid;/,
 			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/border-radius:\s*18px;/,
 			/box-shadow:\s*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.04\);/,
 		]);
-		expectRuleOmitsFrom(consoleStyles, '.pet-ai-service-preset-card', [
+		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-service-preset-card', [
 			/display:\s*grid;/,
 			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/border-radius:\s*12px;/,

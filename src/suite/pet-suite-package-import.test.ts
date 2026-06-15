@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { sanitizePetPreferences } from "../state/pet-preferences";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
+import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { serializePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
@@ -68,6 +69,14 @@ function createDriver(): AppDataAssetStoreDriver & {
 			return `asset://local/${path}`;
 		},
 	};
+}
+
+function expectActiveDefaultSuiteGalleryProjection(
+	galleryItems: readonly { assetId?: string }[] | undefined,
+): void {
+	expect(galleryItems?.map((item) => item.assetId)).toEqual(
+		Object.values(DEFAULT_SYSTEM_ASSET_IDS),
+	);
 }
 
 function createFailingWriteDriver(): AppDataAssetStoreDriver {
@@ -540,8 +549,8 @@ describe("pet-suite-package-import", () => {
 				suiteId: "suite-1",
 			}),
 		]);
-		expect(importedPreferences?.galleryItems).toEqual([]);
-		expect(importedPreferences?.localAppState.galleryItems).toEqual([]);
+		expectActiveDefaultSuiteGalleryProjection(importedPreferences?.galleryItems);
+		expectActiveDefaultSuiteGalleryProjection(importedPreferences?.localAppState.galleryItems);
 	});
 
 	it("creates a new suite copy when importing the same package again", async () => {
@@ -582,8 +591,8 @@ describe("pet-suite-package-import", () => {
 			type: "user",
 			assetId: "user:imported/pkg-2/idle",
 		});
-		expect(secondImportPreferences?.galleryItems).toEqual([]);
-		expect(secondImportPreferences?.localAppState.galleryItems).toEqual([]);
+		expectActiveDefaultSuiteGalleryProjection(secondImportPreferences?.galleryItems);
+		expectActiveDefaultSuiteGalleryProjection(secondImportPreferences?.localAppState.galleryItems);
 	});
 
 	it("returns a low-sensitivity summary for repeated package imports", async () => {

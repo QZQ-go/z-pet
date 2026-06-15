@@ -3,6 +3,7 @@ import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { DEFAULT_INSTALLED_ASSET_STORE_INDEX } from "../asset-store/pet-installed-asset-store";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import { savePetPreferences } from "../state/pet-preferences";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import {
@@ -91,6 +92,7 @@ describe("console app render model", () => {
 		expect(model.dividerPercent).toBe(42);
 		expect(model.appearance).toEqual(preferencesState.getAppearanceConfig());
 		expect(model.appearanceSources).toEqual({
+			...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 			idle: "data:image/png;base64,idle",
 		});
 		expect(model.installedAssetStoreIndex).toBe(

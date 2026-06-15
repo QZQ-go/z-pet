@@ -340,6 +340,128 @@ describe("action-editor-card", () => {
     expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
   });
 
+  it("keeps long actionEditor copy inside the info column instead of covering material tiles", () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+
+    createDesktopPetActionEditorModelMock.mockImplementation(() => ({
+      actionGroups: [
+        {
+          id: "feedback-shy",
+          slot: "feedback-shy",
+          definition: {
+            id: "feedback-shy",
+            behaviorState: "user-feedback",
+            visualSlot: "feedback-shy",
+            name: "非常长的动作组名称用于验证动作编辑素材画廊行不会被标题撑破",
+            description:
+              "这是一段非常长的动作组描述，用于验证动作编辑一级页在说明文字很长时仍然保持左侧信息、中间素材池和右侧操作区的稳定布局。",
+            stateGroupName: "用户反馈状态组",
+            stateGroupTag: "用户反馈",
+            stateGroupRuleSummary:
+              "结束后回到原状态，并且这段规则摘要同样很长，不能覆盖素材卡片。",
+          },
+          editable: {
+            durationMs: 7000,
+            selectedAppliedActionId: "smug-tilt",
+            isCustomized: true,
+          },
+          summary: {
+            availableAppliedActions: [
+              { id: "smug-tilt", label: "得意歪头" },
+            ],
+            defaultAppliedActionId: "smug-tilt",
+            selectedAppliedActionId: "smug-tilt",
+            previewAppliedActionId: "smug-tilt",
+            selectedAppliedActionLabel: "得意歪头",
+            runtimeActionLabels: ["得意歪头"],
+            runtimeActionSummary: "当前模板：得意歪头",
+            canSwitchAction: true,
+            selectedTemplatePlaybackType: "loop",
+            selectedTemplatePlaybackLabel: "循环播放",
+            selectedAppliedActionEffectPresets: "micro-tilt",
+            previewTemplatePlaybackType: "loop",
+            previewAppliedActionEffectPresets: "micro-tilt",
+            hasRuntimeAction: true,
+            stateGroupId: "user-feedback",
+            stateGroupName: "用户反馈状态组",
+            stateGroupTag: "用户反馈",
+            stateGroupRuleSummary:
+              "结束后回到原状态，并且这段规则摘要同样很长，不能覆盖素材卡片。",
+          },
+          materialPool: {
+            materials: [
+              {
+                id: "feedback-shy-cover",
+                src: "data:image/png;base64,feedback-shy-cover",
+                label: "封面素材",
+                enabled: true,
+                assetRef: { type: "system", assetId: "default-pet/feedback-shy" },
+              },
+            ],
+            coverMaterial: {
+              id: "feedback-shy-cover",
+              src: "data:image/png;base64,feedback-shy-cover",
+              label: "封面素材",
+              enabled: true,
+              assetRef: { type: "system", assetId: "default-pet/feedback-shy" },
+            },
+            enabledMaterials: [
+              {
+                id: "feedback-shy-cover",
+                src: "data:image/png;base64,feedback-shy-cover",
+                label: "封面素材",
+                enabled: true,
+                assetRef: { type: "system", assetId: "default-pet/feedback-shy" },
+              },
+            ],
+          },
+        },
+      ],
+      freeActivityActionGroups: [],
+    }));
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    openActionEditorAssetsPanel(root);
+
+    const actionCard = getActionEditorActionCard(root, "feedback-shy");
+    const info = actionCard.querySelector<HTMLElement>(
+      ".pet-action-editor-gallery-row__info",
+    );
+    const materials = actionCard.querySelector<HTMLElement>(
+      ".pet-action-editor-gallery-row__materials",
+    );
+    const actions = actionCard.querySelector<HTMLElement>(
+      ".pet-action-editor-gallery-row__actions",
+    );
+    const title = actionCard.querySelector<HTMLElement>(
+      ".pet-action-editor-action-card__copy h3",
+    );
+    const description = actionCard.querySelector<HTMLElement>(
+      ".pet-action-editor-action-card__description",
+    );
+    const summaryMeta = actionCard.querySelector<HTMLElement>(
+      ".pet-action-editor-action-card__summary-meta",
+    );
+
+    expect(info).not.toBeNull();
+    expect(materials).not.toBeNull();
+    expect(actions).not.toBeNull();
+    expect(title?.textContent).toContain("非常长的动作组名称");
+    expect(description?.getAttribute("title")).toContain(
+      "这是一段非常长的动作组描述",
+    );
+    expect(summaryMeta?.textContent).toContain("当前模板：得意歪头");
+    expect(actions?.querySelector('[data-action-editor-manage-materials="feedback-shy"]')).not.toBeNull();
+    expect(
+      actionCard.querySelector('[data-action-editor-material-tile="feedback-shy"]'),
+    ).not.toBeNull();
+  });
+
   it("renders actionEditor cards and picker copy from layered action-group fields without flat aliases", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();

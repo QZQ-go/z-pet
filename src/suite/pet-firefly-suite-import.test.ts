@@ -8,6 +8,7 @@ import {
 	validateFireflySuiteImportPlan,
 } from "./pet-firefly-suite-import";
 import { loadPetPreferences, type PetGalleryItem } from "../state/pet-preferences";
+import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 
 const FIREFLY_FILE_NAMES = [
 	"Q版流萤（休息态-吃冰棍-3）.webp",
@@ -122,6 +123,14 @@ function createWebpBytes(width = 1, height = 1): Uint8Array {
 		((height - 1) >> 8) & 0xff,
 		((height - 1) >> 16) & 0xff,
 	]);
+}
+
+function expectActiveDefaultSuiteGalleryProjection(
+	galleryItems: readonly PetGalleryItem[] | undefined,
+): void {
+	expect(galleryItems?.map((item) => item.assetId)).toEqual(
+		Object.values(DEFAULT_SYSTEM_ASSET_IDS),
+	);
 }
 
 describe("pet-firefly-suite-import", () => {
@@ -250,7 +259,7 @@ describe("pet-firefly-suite-import", () => {
 		});
 		expect(fireflySuite?.aiPersona?.identity.avatarSrc).toBeUndefined();
 		expect(fireflySuite?.galleryItems).toHaveLength(33);
-		expect(sanitizedPreferences.galleryItems).toEqual([]);
+		expectActiveDefaultSuiteGalleryProjection(sanitizedPreferences.galleryItems);
 	});
 
 	it("precomputes transparent bounds for installed Firefly assets", async () => {

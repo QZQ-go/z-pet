@@ -56,10 +56,11 @@
 
 .pet-action-editor-gallery-row {
   display: grid;
-  grid-template-columns: minmax(168px, 220px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(220px, 0.95fr) minmax(220px, 1.35fr) minmax(184px, max-content);
   align-items: center;
   gap: 12px;
   min-width: 0;
+  overflow: hidden;
   padding: 10px 12px;
   border: 1px solid var(--pet-console-border);
   border-radius: 8px;
@@ -70,16 +71,21 @@
   display: grid;
   gap: 7px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .pet-action-editor-gallery-row__materials {
   display: flex;
   align-items: stretch;
   gap: 8px;
+  inline-size: 100%;
   min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
   padding: 2px;
   scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
 }
 
 .pet-action-editor-gallery-row__material-tile,
@@ -199,8 +205,10 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
-  min-width: max-content;
+  min-width: 0;
+  max-width: 232px;
 }
 
 .pet-action-editor-action-card__header {
@@ -214,6 +222,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .pet-action-editor-action-card__meta-stack {
@@ -248,16 +257,20 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  justify-content: flex-end;
+  justify-content: flex-start;
+  min-width: 0;
 }
 
 .pet-action-editor-action-card__copy h3 {
   margin: 0;
+  overflow: hidden;
   font-family: var(--pet-console-font-display);
   font-size: 18px;
   line-height: 1.2;
   letter-spacing: -0.02em;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pet-action-editor-action-card__description {
@@ -273,12 +286,14 @@
 
 .pet-action-editor-action-card__summary-meta {
   margin: 0;
+  overflow: hidden;
   color: var(--pet-console-subtle);
   font-family: var(--pet-console-font-mono);
   font-size: 12px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  text-align: right;
+  text-align: left;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

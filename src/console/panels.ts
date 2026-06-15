@@ -24,7 +24,10 @@ import {
 	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	type InstalledAssetStoreIndex,
 } from "../asset-store/pet-installed-asset-store";
-import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
+import {
+	BUILT_IN_ASSET_REGISTRY,
+	DEFAULT_SYSTEM_ASSET_IDS,
+} from "../asset-store/pet-asset-registry";
 import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
 import { escapeHtml } from "./rendering";
 import {
@@ -803,10 +806,16 @@ export function shouldHideUserGalleryDuplicateSystemItem({
 export function createSuiteScopedGalleryItems(
 	activeSuite: PetSuite,
 ): PetGalleryItem[] {
-	return activeSuite.galleryItems.map((item) => ({
-		...item,
-		suiteId: activeSuite.id,
-	}));
+	return activeSuite.galleryItems
+		.filter((item) => !isSystemSuiteGalleryItem(item))
+		.map((item) => ({
+			...item,
+			suiteId: activeSuite.id,
+		}));
+}
+
+function isSystemSuiteGalleryItem(item: PetGalleryItem): boolean {
+	return typeof item.assetId === "string" && BUILT_IN_ASSET_REGISTRY[item.assetId]?.type === "system";
 }
 
 export function createSuiteScopedBundledGalleryItems(

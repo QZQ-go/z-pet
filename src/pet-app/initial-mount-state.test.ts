@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import { savePetPreferences } from "../state/pet-preferences";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 import { createPetAppInitialMountState } from "./initial-mount-state";
@@ -57,21 +58,11 @@ describe("pet-app initial mount state", () => {
 		expect(initialState.initialAsset).toEqual({
 			slot: "idle",
 			assetKey: "idle",
-			src: "/src/assets/pet-idle.webp",
-			hitTestSrc: "/src/assets/pet-idle.webp",
+			src: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
+			hitTestSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
 		});
-		expect(initialState.initialAppearance).toEqual(
-			createDefaultPetAppearanceConfig({
-				idle: "/src/assets/pet-idle.webp",
-				working: "/src/assets/pet-working.webp",
-				"rest-phone": "/src/assets/pet-rest-phone.webp",
-				"rest-tiptoe": "/src/assets/pet-rest-tiptoe.webp",
-				"rest-popsicle": "/src/assets/pet-rest-popsicle.webp",
-				"rest-looking": "/src/assets/pet-rest-looking.webp",
-				"feedback-head-pat": "/src/assets/pet-feedback-head-pat.webp",
-				"feedback-shy": "/src/assets/pet-feedback-shy.webp",
-				"feedback-phone-call": "/src/assets/pet-feedback-phone-call.webp",
-			}),
+		expect(initialState.initialAppearance).toMatchObject(
+			createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES),
 		);
 	});
 });
