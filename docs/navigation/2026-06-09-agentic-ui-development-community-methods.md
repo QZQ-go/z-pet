@@ -111,7 +111,7 @@ Impeccable 的 detector 思路最值得迁移。`z-pet` 不需要完整外部工
 
 ### Flow A：新 UI / 蓝图
 
-1. 读 `docs/design/DESIGN.md`、`docs/design/ui-governance.md` 和目标 surface 文档。
+1. 读 `docs/design/ui-north-star.md`、`docs/design/ui-agent-contract.md`、`docs/design/ui-governance.md` 和目标 surface 文档。
 2. 写 8-12 行 UI shape brief：
    - surface lane
    - 当前对象
@@ -140,7 +140,7 @@ Impeccable 的 detector 思路最值得迁移。`z-pet` 不需要完整外部工
 
 ```text
 这是 z-pet 的 desktop product tool surface，不是 landing page。
-先按 docs/design/DESIGN.md 和 docs/design/ui-governance.md 做 UI shape brief。
+先按 docs/design/ui-north-star.md、docs/design/ui-agent-contract.md 和 docs/design/ui-governance.md 做 UI shape brief。
 本页面第一眼应看到当前对象和主操作，不要 intro/hero。
 默认字号 12-14px，工作区标题最多 21px；避免 28px+。
 主 grid gap 8-12px，窗口 padding 12-16px。
@@ -189,4 +189,3 @@ Impeccable 的 detector 思路最值得迁移。`z-pet` 不需要完整外部工
 - 不把 Figma / 企业多 agent 框架作为当前必要前置。
 - 不继续扩大 navigation 调研来替代本地 detector 和浏览器 QA。
 - 不让 playground showcase 继续作为真实 UI 的主要验收环境。
-

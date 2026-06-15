@@ -9,6 +9,7 @@
 如果你是从产品叫法进入文档，可以先按下面这组对应关系找：
 
 - 共享 UI token / shell / primitive / playground 审阅入口：对应 `ui-governance.md`
+- 当前 UI 最高层产品气质、参考组合和逐页治理原则：对应 `ui-north-star.md`
 - Agent 做 UI 前的开工契约、surface lane、密度预算和 anti-pattern 门禁：对应 `ui-agent-contract.md`
 - 长期设置 / authoring / 工具窗口的现代桌面工具气质：对应 `modern-desktop-tool-ui-design.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
@@ -16,7 +17,7 @@
 - Hatch 生成 / `.zpet` 安装前审阅：对应 `hatch-generation-ui-design.md`；App 内 Lab 产品入口已冻结，当前只保留控制台套组面板的 `.zpet` / Hatch 结果导入审阅
 - 桌宠卡片本体：对应 `desktop-pet-ui-design.md`
 - 聊天窗口：对应 `chat-window-ui-design.md`
-- 通用视觉语言：对应 `DESIGN.md`
+- 早期 Apple-inspired 视觉参考历史归档：对应 `history/apple-inspired-design-reference.md`
 
 如果你找的是这些问题，请不要优先从 `design/` 开始：
 
@@ -45,15 +46,27 @@
 
 ## 文档索引
 
-### [DESIGN.md](./DESIGN.md)
+### [ui-north-star.md](./ui-north-star.md)
 
-当前项目内收口后的通用视觉参考文档。
+当前项目 UI 设计的最高层视觉 / 交互事实源。
 
 主要内容：
 
-- 保存当前采用的 Apple-inspired 设计语言，作为控制面板视觉语言的事实来源
-- 用于回查配色、氛围、层级、排版与组件气质
-- 明确通用视觉参考中的响应式规则只是窄桌面窗口 fallback，不是移动端产品规范
+- 定义 `z-pet` 是轻巧、有陪伴感的桌面创作工具，而不是官网、后台或通用 AI 工作台
+- 明确 Notion、Figma、Airtable、Intercom、Raycast、Primer / Polaris / Atlassian 等参考各自的证据层用途
+- 规定色彩和 token 应从 `z-pet` 自身产品气质反推，不再默认继承 Apple Blue
+- 给出控制台、Hatch / 动作编辑、图库 / 套组、聊天窗口、主桌宠 / 右键菜单的 surface 方向
+- 固定逐页治理流程和全局禁止模式
+
+### [history/apple-inspired-design-reference.md](./history/apple-inspired-design-reference.md)
+
+早期 Apple-inspired 视觉参考的历史归档。
+
+主要内容：
+
+- 保存曾经从 getdesign.md 提取的 Apple 官网式视觉语言
+- 用于追溯旧 token、蓝色强调、hero、产品展示页节奏等来源
+- 不再作为当前 UI 事实源，不决定 token、强调色、排版比例或页面构图
 
 ### [ui-governance.md](./ui-governance.md)
 
@@ -85,7 +98,8 @@ Agent 修改 `z-pet` UI 前必须遵守的短契约。
 
 主要内容：
 
-- 把 `getdesign.md` 中 Apple、Linear、Raycast、Vercel、Cal 等样本的可借鉴视觉规律转译成 `z-pet` 自己的 UI 判断标准
+- 把 `ui-north-star.md` 的产品气质转译为长期设置、authoring 和工具窗口的结构、密度与状态表达规则
+- 记录 getdesign.md、开源桌面工具和成熟产品样本中可借鉴的视觉规律，但不再让 Apple-inspired 旧文档作为主参考
 - 约束工具窗口应优先呈现可操作工作区，而不是营销式 hero 或 provider 调试台
 - 定义短标题、摘要、状态 chip、toolbar、inspector / canvas / summary 分区、empty / loading / error 和窄窗口 fallback 的规则
 - 补充 conversation workspace、settings workspace、Lab authoring workspace 的结构规则和反模式
@@ -108,8 +122,8 @@ Agent 修改 `z-pet` UI 前必须遵守的短契约。
 
 主要内容：
 
-- 说明控制面板当前直接引用 `docs/design/DESIGN.md` 作为视觉参考来源
-- 约束控制面板应保持 Apple-leaning、低噪音、summary-first 的整体方向
+- 说明控制面板当前应先服从 `ui-north-star.md`，再按控制台自身 settings workspace 规则落地
+- 约束控制面板应保持轻桌面创作工具、summary-first、低噪音且有 `z-pet` 自身识别度的整体方向
 - 定义 settings workspace、连接列表、credential section、model manager、advanced disclosure 和 diagnostics panel 的分层边界，并说明 list/detail 只是有真实选中详情时的可选模式
 - 说明这份参考目前只适用于菜单中 Settings 打开的独立控制面板
 - 明确这份文档只负责控制台的视觉与信息组织，不负责偏好设置的持久化边界
@@ -163,32 +177,34 @@ AI 桌宠聊天窗口的 UI 设计规范。
 
 如果你涉及控制面板 UI，建议先读：
 
-1. `ui-agent-contract.md`：先确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
-2. `control-console-ui-design.md`：确认当前控制面板采用哪一份参考，以及适用范围
-3. `ui-governance.md`：再确认共享 token、shell、primitive 和 adapter 边界
-4. `DESIGN.md`：最后回看当前收口后的设计资料本身
+1. `ui-north-star.md`：先确认当前产品气质、参考组合、色彩原则和逐页治理流程
+2. `ui-agent-contract.md`：确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
+3. `control-console-ui-design.md`：确认控制面板的 settings workspace 结构和适用范围
+4. `ui-governance.md`：再确认共享 token、shell、primitive 和 adapter 边界
 
 如果你涉及 Hatch 生成入口或安装前 review，建议先读：
 
-1. `ui-agent-contract.md`：先确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
-2. `hatch-generation-ui-design.md`：确认生成输入、任务状态和 review 的界面边界
-3. `modern-desktop-tool-ui-design.md`：确认它作为 authoring 工具窗口应遵守的现代桌面工具结构、密度和状态表达
-4. `control-console-ui-design.md`：再确认它作为控制台功能区应遵守的整体信息组织
-5. `../product/Hatch一键生成桌宠产品说明.md`：确认用户目标和产品范围
-6. `../architecture/assets/zpet-hatch-authoring-pipeline.done.md`：如果涉及 task runner、snapshot 或 native 边界，再进入架构文档
+1. `ui-north-star.md`：先确认 Hatch / 动作编辑作为 authoring surface 的产品气质
+2. `ui-agent-contract.md`：确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
+3. `hatch-generation-ui-design.md`：确认生成输入、任务状态和 review 的界面边界
+4. `modern-desktop-tool-ui-design.md`：确认它作为 authoring 工具窗口应遵守的现代桌面工具结构、密度和状态表达
+5. `control-console-ui-design.md`：再确认它作为控制台功能区应遵守的整体信息组织
+6. `../product/Hatch一键生成桌宠产品说明.md`：确认用户目标和产品范围
+7. `../architecture/assets/zpet-hatch-authoring-pipeline.done.md`：如果涉及 task runner、snapshot 或 native 边界，再进入架构文档
 
 如果你涉及聊天窗口 UI，建议先读：
 
-1. `ui-agent-contract.md`：先确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
-2. `chat-window-ui-design.md`：确认聊天窗口布局、交互、状态反馈和代码落点
-3. `ui-governance.md`：确认聊天窗口哪些控件共享 primitive，哪些消息区样式保持专属
-4. `../product/AI桌宠聊天产品说明.md`：再确认 companion chat 产品定位
-5. `../architecture/ai/ai-chat-runtime-events.done.md`：如果涉及事件、错误或动作建议边界，再进入架构文档
+1. `ui-north-star.md`：先确认聊天窗口作为 companion conversation surface 的气质
+2. `ui-agent-contract.md`：确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
+3. `chat-window-ui-design.md`：确认聊天窗口布局、交互、状态反馈和代码落点
+4. `ui-governance.md`：确认聊天窗口哪些控件共享 primitive，哪些消息区样式保持专属
+5. `../product/AI桌宠聊天产品说明.md`：再确认 companion chat 产品定位
+6. `../architecture/ai/ai-chat-runtime-events.done.md`：如果涉及事件、错误或动作建议边界，再进入架构文档
 
 如果你涉及主桌宠窗口右键菜单，建议先读：
 
 1. `context-menu-ui-design.md`：先确认菜单应保持的定位、层级与交互边界
-2. `DESIGN.md`：如需统一整体气质，再回看当前视觉参考
+2. `ui-north-star.md`：如需统一整体气质，再回看当前产品气质与右键菜单 surface 方向
 
 如果你同时涉及桌宠视觉表现和素材结构，建议先读：
 

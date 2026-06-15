@@ -50,7 +50,7 @@ Cherry Studio 源码：
 `z-pet` 对照文件：
 
 - `docs/README.md`
-- `docs/design/DESIGN.md`
+- `docs/design/ui-north-star.md`
 - `docs/design/chat-window-ui-design.md`
 - `src/shell/pet-chat-window.ts`
 - `src/shell/pet-chat-window.test.ts`

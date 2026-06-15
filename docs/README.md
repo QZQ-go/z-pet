@@ -80,7 +80,8 @@ ai-gateway.planned.md
 
 当前示例：
 
-- `DESIGN.md`：项目当前收口后的通用视觉参考
+- `ui-north-star.md`：项目当前 UI 设计的最高层视觉 / 交互事实源
+- `history/apple-inspired-design-reference.md`：早期 Apple-inspired 视觉参考的历史归档
 - `desktop-pet-ui-design.md`：桌宠卡片 UI 设计
 - `control-console-ui-design.md`：独立控制台 UI 设计
 - `context-menu-ui-design.md`：右键菜单 UI 设计
@@ -192,4 +193,4 @@ npm run check:submodules
 
 ## 额外要求
 
-如无特殊要求，项目的 UI 设计首先读取 `docs/design/DESIGN.md`，遵从该文件的设计理念；若是控制面板，再补充阅读 `docs/design/control-console-ui-design.md` 确认适用范围。
+如无特殊要求，项目的 UI 设计首先读取 `docs/design/ui-north-star.md`，遵从该文件的产品气质、参考组合和逐页治理原则；若是控制面板，再补充阅读 `docs/design/control-console-ui-design.md` 确认适用范围。旧的 Apple-inspired 资料只保留在 `docs/design/history/apple-inspired-design-reference.md` 作为历史追溯，不再作为当前 UI 事实源。

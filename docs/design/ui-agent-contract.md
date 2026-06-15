@@ -2,7 +2,7 @@
 
 ## 文档目的
 
-这份文档是 Agent 修改 `z-pet` UI 前必须遵守的短契约。它不替代 `DESIGN.md`、`modern-desktop-tool-ui-design.md` 或具体 surface 文档；它只把最容易被 Agent 忘掉的执行规则压缩成开工门禁。
+这份文档是 Agent 修改 `z-pet` UI 前必须遵守的短契约。它不替代 `ui-north-star.md`、`modern-desktop-tool-ui-design.md` 或具体 surface 文档；它只把最容易被 Agent 忘掉的执行规则压缩成开工门禁。
 
 长证据链和社区方法保留在 `docs/navigation/2026-06-09-agentic-ui-development-community-methods.md`。执行时以本文、`docs/design/` 具体 surface 文档和 active development 文档为准。
 
@@ -17,7 +17,7 @@ Agent 做 UI 时应优先呈现用户可操作的当前对象、当前任务、�
 UI 任务在写代码前先读：
 
 1. `docs/design/ui-agent-contract.md`
-2. `docs/design/DESIGN.md`
+2. `docs/design/ui-north-star.md`
 3. `docs/design/ui-governance.md`
 4. `docs/design/modern-desktop-tool-ui-design.md`
 5. 目标 surface 文档，例如 `control-console-ui-design.md`、`hatch-generation-ui-design.md` 或 `chat-window-ui-design.md`

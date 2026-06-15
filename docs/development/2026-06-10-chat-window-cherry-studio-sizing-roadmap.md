@@ -3,7 +3,7 @@
 > 类型：development task plan
 > 创建日期：2026-06-10
 > 状态：active
-> 相关长期文档：`docs/design/DESIGN.md`、`docs/design/chat-window-ui-design.md`、`docs/design/ui-governance.md`
+> 相关长期文档：`docs/design/ui-north-star.md`、`docs/design/chat-window-ui-design.md`、`docs/design/ui-governance.md`
 > 相关调研文档：`docs/navigation/2026-06-10-cherry-studio-chat-window-sizing-reference.md`
 
 ## 背景

@@ -2,7 +2,7 @@
 
 ## 文档目的
 
-这份文档只说明独立控制面板（通过菜单里的 Settings 打开的窗口）当前采用的视觉参考来源，避免后续继续在实现文件里反复猜测设计方向。
+这份文档说明独立控制面板（通过菜单里的 Settings 打开的窗口）当前采用的视觉方向和信息组织规则，避免后续继续在实现文件里反复猜测设计方向。
 
 如果讨论里提到“控制面板”，当前默认就是指这个独立窗口，而不是右键菜单本身。
 
@@ -10,14 +10,14 @@
 
 ## 参考来源
 
-控制面板 UI 当前直接参考仓库内的 `docs/design/DESIGN.md`，这份文档承载了本项目当前采用的 Apple-inspired 设计语言，不再默认回看旧的 Cursor 参考目录。
+控制面板 UI 当前首先服从 `docs/design/ui-north-star.md`。旧的 Apple-inspired `DESIGN.md` 已归档为 `docs/design/history/apple-inspired-design-reference.md`，只作为历史追溯，不再作为控制台视觉事实源。
 
 本项目在落地时主要吸收其中这几类特征：
 
-- **更克制、更安静、更有层级** 的整体气质
-- 以 `#f5f5f7` / `#1d1d1f` 为核心的浅色主表面，而不是偏暖的 Cursor 风格面板
-- 更依赖留白、排版与信息顺序，而不是厚重卡片和多层描边
-- 单一蓝色强调色（`#0071e3`）与更收敛的按钮表现
+- **轻巧、有陪伴感的桌面创作工具**，而不是官网、后台或 provider 调试台
+- 以当前桌宠、套组、资源、连接或任务为第一视觉锚点
+- 更依赖 workspace header、状态行、row list、preview / inspector 和 disclosure，而不是厚重卡片和多层描边
+- 强调色、状态色和 surface ladder 应从 `z-pet` 自身产品气质和 token 治理反推，不默认继承 Apple Blue
 
 ## 适用范围
 
@@ -36,7 +36,7 @@
 
 ## 使用约定
 
-如果后续继续调整控制面板 UI，应优先回看 `docs/design/DESIGN.md`，再判断实现是否仍然保持当前这版 **Apple-leaning、summary-first、低噪音** 的目标；涉及共享 token、app shell、primitive、adapter 或 playground 审阅入口时，还应同步核对 `docs/design/ui-governance.md`，确认实现仍遵守共享 UI 治理边界。若出现明显不同的新方向，应继续更新本文，而不是让实现和参考文档再次漂移。
+如果后续继续调整控制面板 UI，应优先回看 `docs/design/ui-north-star.md`，再判断实现是否仍然保持 **轻桌面创作工具、summary-first、低噪音、当前对象优先** 的目标；涉及共享 token、app shell、primitive、adapter 或 playground 审阅入口时，还应同步核对 `docs/design/ui-governance.md`，确认实现仍遵守共享 UI 治理边界。若出现明显不同的新方向，应继续更新本文，而不是让实现和参考文档再次漂移。
 
 当前还应额外保持一条长期规则：控制台是主要的长期设置表面，因此更适合承接可停留、可比较、需要分 section 的配置；如果主窗口出现局部设置面板，它也不应在定位上与控制台竞争“默认设置中心”。
 
@@ -144,6 +144,6 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 
 ## 窗口顶部
 
-控制台窗口顶部不应展示一条独立的原生标题栏标题。macOS 上应使用系统交通灯按钮 + overlay titlebar，让控制台自身的浅色侧栏和主内容表面延伸到窗口最上方；这样既保留系统窗口行为，也避免 `z-pet Control Console` 这类原生标题文字破坏当前 Apple-inspired 的低噪音表面语言。
+控制台窗口顶部不应展示一条独立的原生标题栏标题。macOS 上应使用系统交通灯按钮 + overlay titlebar，让控制台自身的侧栏和主内容表面延伸到窗口最上方；这样既保留系统窗口行为，也避免 `z-pet Control Console` 这类原生标题文字破坏当前低噪音的桌面工具表面语言。
 
 这部分的实现事实以 `src/shell/pet-console-window.ts` 为准：保留 `decorations: true`，并通过 `titleBarStyle: "overlay"`、`hiddenTitle: true` 与 `trafficLightPosition` 调整顶部观感。不要为了视觉统一而改成完全自绘交通灯按钮，除非后续同时补齐拖拽、关闭、最小化、最大化、无障碍和跨平台退化策略。

@@ -2,7 +2,7 @@
 
 ## 文档目的
 
-这份文档补充 `docs/design/DESIGN.md` 中偏 Apple-inspired 的通用视觉参考，专门约束 `z-pet` 中长期设置、authoring 和工具型桌面窗口的现代桌面工具气质。
+这份文档补充 `docs/design/ui-north-star.md`，专门约束 `z-pet` 中长期设置、authoring 和工具型桌面窗口的现代桌面工具气质。
 
 它不是新的第三方设计系统，也不是要求把项目改成某个品牌的克隆。它的作用是把 `getdesign.md` 样本中的可借鉴视觉规律转译成 `z-pet` 自己的 UI 判断标准，让 Agent 在调整控制台、聊天共享控件、桌宠实验室和后续工具窗口时有更具体的方向。
 
@@ -16,7 +16,7 @@
 - `vercel`：近白画布、精细灰阶、hairline + 极轻阴影、技术标签和清晰状态色。
 - `cal`：白底现代 SaaS、真实产品 UI 片段、轻灰卡片、直接清楚的表单和预约工作流表达。
 
-这些样本主要提供视觉语言、token 和组件外壳。它们不能替代 `z-pet` 自己的产品信息架构：例如桌宠实验室应该分成人设图、槽位素材、安装前审阅和配置页，这类结构必须由 `z-pet` 的产品和设计文档定义。
+这些样本主要提供视觉语言、token 和组件外壳。它们不能替代 `z-pet` 自己的产品气质和信息架构：例如桌宠实验室应该分成人设图、槽位素材、安装前审阅和配置页，这类结构必须由 `z-pet` 的 product、`ui-north-star.md` 和具体 surface 文档定义。
 
 ## 适用范围
 
@@ -42,7 +42,7 @@
 
 稳定关键词：
 
-- 浅色为主，低噪音，少量蓝色交互强调。
+- 浅色为主，低噪音，少量有 `z-pet` 识别度的交互强调；不默认继承 Apple Blue。
 - 信息密度适中，标题短，摘要短，状态明确。
 - 用真实对象或当前任务作为视觉锚点，而不是装饰性背景。
 - 分区清晰：sidebar / toolbar / inspector / canvas / task summary / review。
@@ -51,11 +51,10 @@
 
 ## 可借鉴模式
 
-### Apple
+### Apple（历史参考）
 
-保留：
+旧 Apple-inspired 文档已经归档，不再作为主视觉事实源。可保留的只是很小一部分纪律：
 
-- 单一蓝色作为主要交互强调。
 - 浅色 surface、充足留白和克制文本层级。
 - UI chrome 服务内容，不喧宾夺主。
 
@@ -64,6 +63,7 @@
 - 把桌面工具做成营销式 full-viewport hero。
 - 让大标题和空白占据工具窗口的第一屏。
 - 用产品发布页式文案代替可操作工作区。
+- 无条件沿用单一 Apple Blue、官网 CTA、产品发布页排版或大面积黑白场景节奏。
 
 ### Linear
 
@@ -366,9 +366,9 @@ Hardened Lab 验收时还应检查：
 
 后续修改工具型 UI 时，应按顺序核对：
 
-1. 具体 surface 文档，例如 `hatch-generation-ui-design.md` 或 `chat-window-ui-design.md`。
-2. 本文：现代桌面工具的结构、密度和状态表达是否符合。
-3. `ui-governance.md`：是否应复用 shared shell / primitive / adapter。
-4. `DESIGN.md`：通用色彩、字体、低噪音与单一强调色是否仍一致。
+1. `ui-north-star.md`：当前页面是否仍符合轻巧、有陪伴感的桌面创作工具气质。
+2. 具体 surface 文档，例如 `hatch-generation-ui-design.md` 或 `chat-window-ui-design.md`。
+3. 本文：现代桌面工具的结构、密度和状态表达是否符合。
+4. `ui-governance.md`：是否应复用 shared shell / primitive / adapter。
 
 如果某条 getdesign 样本中的规则被长期采用，应先转译成本项目语言，再进入本文或对应 surface 文档；不要把外部品牌 markdown 直接复制为仓库事实。

@@ -1,3 +1,11 @@
+# Historical Apple-Inspired Design Reference
+
+> 状态：历史参考。
+>
+> 这份文档来自早期 getdesign.md 风格提取，用于记录曾经采用过的 Apple-inspired 视觉方向。它不再是 `z-pet` 当前 UI 设计事实源，不再决定 token、强调色、排版比例或页面构图。
+>
+> 当前 UI 事实源请先读 `docs/design/ui-north-star.md`，再按 surface 读取 `ui-agent-contract.md`、`ui-governance.md`、`modern-desktop-tool-ui-design.md` 与具体 surface 文档。
+
 # Design System Inspired by Apple
 
 ## 0. Project UI Scope

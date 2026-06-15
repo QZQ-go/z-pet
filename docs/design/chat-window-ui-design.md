@@ -14,7 +14,7 @@
 
 - **当前桌宠优先**：窗口标题和头像优先表达当前桌宠身份，而不是泛化的 Chat / Assistant 标题。
 - **成熟聊天交互**：会话搜索、消息操作、Markdown、重试、编辑和分支切换应具备正式聊天产品的基本完整度。
-- **低噪音陪伴感**：界面采用 Apple-like 浅色、玻璃感和克制蓝色强调，不把聊天窗口做成后台控制台或重工具面板。
+- **低噪音陪伴感**：界面采用 `ui-north-star.md` 定义的轻桌面 companion surface 气质，不把聊天窗口做成后台控制台、provider 设置页或重工具面板。
 
 ## 整体布局
 
@@ -158,12 +158,12 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 
 ## 视觉边界
 
-聊天窗口沿用 `docs/design/DESIGN.md` 的 Apple-inspired 方向，但比营销页更偏工具表面：
+聊天窗口沿用 `docs/design/ui-north-star.md` 的 companion conversation surface 方向：
 
-- 背景以 `#f5f5f7`、白色 surface、浅灰选中态和单一 `#0071e3` 强调色为主。
+- 背景、surface、选中态和强调色应从 shared token 与 `z-pet` 自身气质反推，不默认继承 Apple Blue。
 - 窗口整体不再把分栏做成漂浮卡片；左侧 rail 应贴边白底，中间聊天工作区应是整块浅灰背景，companion stage 应作为 rail 内容区里的安静舞台出现。
 - 信息层级依赖排版、间距、浅色面和少量阴影，而不是厚重描边或多色状态。
-- 会话栏和顶部区域可以使用轻度 blur / glass 质感，但不应加入装饰性渐变、纹理或大面积插画。
+- 会话栏和顶部区域可以使用轻度材质感，但不应加入装饰性渐变、纹理或大面积插画。
 - 卡片、气泡、菜单和弹窗应保持紧凑，避免把聊天窗口变成大卡片堆叠页面。
 - `.pet-context-menu` 视觉 primitive 服务会话行菜单、composer route menu、主桌宠右键菜单、聊天态桌宠本体右键菜单和其它明确菜单表面；companion stage 不恢复局部三点菜单或舞台工具栏。
 - 交互按钮优先保持低噪音：默认透明或浅灰，hover / focus 时才出现更明确的边框、蓝色 ring 或浅蓝混合底。
@@ -177,7 +177,7 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 - Composer 是底部输入栏，不是大卡片；textarea 默认应呈现接近两行的高度，输入文字约 `14px / 1.4`，发送、附件和 route chip 控件约 `32px`；composer surface 可有轻微玻璃感和阴影，但不应显得像悬浮大卡片。
 - 会话列表滚动条不应深色常驻；默认应隐藏或接近透明，只在 hover / focus / 滚动交互时以低对比浅灰出现。
 
-当前 CSS 变量集中定义在 `.pet-chat-shell`，样式测试位于 `src/styles.test.ts`，其中已经约束聊天窗口保持安静的 Apple-like companion surface。
+当前 CSS 变量集中定义在 `.pet-chat-shell`，样式测试位于 `src/styles.test.ts`，其中应约束聊天窗口保持安静、可陪伴、不过度控制台化的 companion surface。
 
 ## 响应式与可读性
 
@@ -216,7 +216,7 @@ Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控
 后续修改聊天 UI 时，应先核对：
 
 1. `docs/product/AI桌宠聊天产品说明.md`：产品定位是否仍是 companion chat。
-2. `docs/design/DESIGN.md`：视觉语言是否仍保持 Apple-like、低噪音、单一蓝色强调。
+2. `docs/design/ui-north-star.md`：视觉语言是否仍保持轻桌面 companion surface、当前桌宠优先和低噪音陪伴感。
 3. `docs/design/ui-governance.md`：sidebar、history row、search input、menu、dialog、route chip、composer surface、icon button、pill action 和 branch button 是否应继续复用共享 primitive；消息气泡、Markdown、typing / error 和时间线布局是否仍保持聊天专属。
 4. `src/chat/pet-chat-app.ts`、`src/chat/pet-chat-layout.ts`、`src/chat/pet-chat-layout-variant.ts`、聊天 rendering helper 与 `src/styles/chat.css`：当前 DOM class、状态反馈和响应式实现是否仍与本文一致。
 5. `docs/architecture/ai/ai-chat-runtime-events.done.md`：如果状态、动作建议或错误展示涉及事件边界，确认 UI 只消费应用级事件。

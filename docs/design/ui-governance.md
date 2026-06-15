@@ -2,7 +2,7 @@
 
 ## 文档目的
 
-这份文档沉淀当前已经落地的共享 UI 治理规则，用来连接 `docs/design/DESIGN.md` 的视觉方向与前端实现中的 token、shell、primitive 和 playground 审阅入口。
+这份文档沉淀当前已经落地的共享 UI 治理规则，用来连接 `docs/design/ui-north-star.md` 的产品气质与前端实现中的 token、shell、primitive 和 playground 审阅入口。
 
 它不是新的产品界面规范，也不替代控制面板、聊天窗口、右键菜单、桌宠卡片等具体 surface 文档。它只回答一件事：当一个界面属于长期设置表面或需要复用项目基础 UI 时，应优先使用哪些共享层，哪些边界不能被误用。
 
@@ -182,7 +182,7 @@ Conversation workspace 和 settings workspace 属于后续现代化方向，但�
 
 后续修改长期设置表面 UI 时，应先核对：
 
-1. `docs/design/DESIGN.md`：整体视觉方向是否仍保持 Apple-inspired、低噪音、单一蓝色强调。
+1. `docs/design/ui-north-star.md`：整体视觉方向是否仍保持轻巧、有陪伴感的桌面创作工具气质，token 与强调色是否从 `z-pet` 自身反推。
 2. 本文：该改动是否应该使用共享 token、app shell、primitive 或 adapter。
 3. `docs/design/modern-desktop-tool-ui-design.md`：长期设置、authoring 或工具型窗口是否仍符合现代桌面工具的结构、密度、状态表达和窄窗口 fallback。
 4. 具体 surface 文档：控制台、聊天窗口、右键菜单、桌宠卡片或缩放 toolbar 是否有独立边界。

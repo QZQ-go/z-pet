@@ -3,7 +3,7 @@
 > 类型：development task plan
 > 创建日期：2026-06-09
 > 状态：active
-> 相关长期文档：`docs/design/DESIGN.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/hatch-generation-ui-design.md`、`docs/design/chat-window-ui-design.md`
+> 相关长期文档：`docs/design/ui-north-star.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/hatch-generation-ui-design.md`、`docs/design/chat-window-ui-design.md`
 > 相关调研文档：`docs/navigation/2026-06-09-agentic-ui-development-community-methods.md`、`docs/navigation/2026-06-07-lab-ui-hardening-visual-reference.md`、`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`
 > 关联开发路线：`docs/development/2026-06-08-control-console-ui-refactor-blueprint-roadmap.md`
 

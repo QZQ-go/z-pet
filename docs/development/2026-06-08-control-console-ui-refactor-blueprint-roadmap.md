@@ -3,7 +3,7 @@
 > 类型：development task plan
 > 创建日期：2026-06-08
 > 状态：active
-> 相关长期文档：`docs/design/DESIGN.md`、`docs/design/control-console-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/modern-desktop-tool-ui-design.md`
+> 相关长期文档：`docs/design/ui-north-star.md`、`docs/design/control-console-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/modern-desktop-tool-ui-design.md`
 > 相关调研文档：`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`、`docs/navigation/2026-06-07-lab-ui-hardening-visual-reference.md`
 > 蓝图入口：`?view=playground&demo=console-blueprint&frame=standalone`
 
@@ -54,7 +54,7 @@ Lab / Hatch 的 UI hardening 已经把项目推进到一套更清楚的现代桌
 | 维度 | 主参考 | 证据类型 | 参考观察 | `z-pet` 控制台目标 | 首个落点 | 不可复制内容 | 验收方式 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | settings shell / sidebar | Chatbox / Cherry Studio / hardened Lab | source + local blueprint | sidebar 是工作区 chrome，row 高度紧凑，选中态低饱和 | 控制台 sidebar 继续作为长期设置导航，避免营销式入口 | `console-blueprint` sidebar | 可拖拽会话栏、provider marketplace | 三档 viewport 下 sidebar 不挤压主操作 |
-| default traits entry | LobeHub / Apple-inspired console design | source + design doc | 用户打开 settings 后优先看到可编辑对象 | 控制台不保留独立概览页，默认进入桌宠属性；诊断仍由高级承接 | `console-blueprint` pet state | 后台 dashboard 密度、统计图堆叠 | 首屏可直接编辑桌宠身份与属性 |
+| default traits entry | Notion / Airtable / z-pet north star | source + design doc | 用户打开 settings 后优先看到可编辑对象 | 控制台不保留独立概览页，默认进入桌宠属性；诊断仍由高级承接 | `console-blueprint` pet state | 后台 dashboard 密度、统计图堆叠 | 首屏可直接编辑桌宠身份与属性 |
 | AI provider workspace | Cherry Studio / Open WebUI | source | provider list + selected detail + credential section + model manager | AI 设置从大表单收敛为连接列表、当前连接详情、模型摘要和高级折叠 | `console-blueprint` AI state | 多 key、批量健康检查、admin 权限 | 主层不出现 providerId、HTTP status、payload |
 | gallery / action editor | hardened Lab / Open WebUI artifact pane | source + local blueprint | 可视对象应成为工作区重心，列表和 inspector 辅助 | 图库和动作编辑使用 preview + row list / inspector，而不是卡片同级堆叠 | `console-blueprint` authoring state | 完整素材批处理后台、动作 IDE | preview 明确，行列表可扫读 |
 | suite / traits | control console design | design doc | 控制台是可停留、可比较的长期设置表面 | 套组、属性和外观放进 summary + detail 分层，其中属性作为默认入口 | `console-blueprint` pet state | 把主桌宠卡片嵌进控制台主层 | 当前套组和身份摘要第一眼可识别 |

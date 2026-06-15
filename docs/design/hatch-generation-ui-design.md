@@ -112,7 +112,7 @@ Hatch 表面本身不应扩展成完整动作编辑器。生成结果的后续�
 
 App 内 Lab / Hatch authoring surface 当前已冻结，不再作为控制台内的产品功能区继续开发。控制台侧边栏不显示 `实验室 / 生成桌宠`，右键菜单和聊天态菜单也不显示“桌宠实验室”。当前仍有效的产品 UI 是控制台套组面板中的 `.zpet` / Hatch 结果导入与安装前审阅。
 
-它应遵守 `control-console-ui-design.md` 与 `DESIGN.md` 的低噪音方向：
+它应遵守 `ui-north-star.md` 与 `control-console-ui-design.md` 的低噪音 authoring surface 方向：
 
 - 使用浅色、克制、信息密度适中的表面；
 - 避免营销式 hero、装饰性大图和夸张渐变；

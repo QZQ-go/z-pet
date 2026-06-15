@@ -11,7 +11,7 @@ Use this skill for UI-facing z-pet changes. It complements `$z-pet-doc-routing`;
 
 1. Read `docs/README.md`.
 2. Read `docs/design/INDEX.md`.
-3. Read `docs/design/ui-agent-contract.md`, `docs/design/DESIGN.md`, and `docs/design/ui-governance.md`.
+3. Read `docs/design/ui-north-star.md`, `docs/design/ui-agent-contract.md`, and `docs/design/ui-governance.md`.
 4. For control console work, also read `docs/design/modern-desktop-tool-ui-design.md` and `docs/design/control-console-ui-design.md`.
 5. For desktop pet card or stage work, read `docs/design/desktop-pet-ui-design.md`.
 6. For context menu or resize controls, read the matching documents listed in `docs/AGENT_NAV.md`.
