@@ -905,7 +905,7 @@ export function renderConsoleCompactNav({
 				<p class="pet-console-sidebar__eyebrow">z-pet</p>
 				<strong data-console-compact-current>${escapeHtml(activeMeta.title)}</strong>
 			</div>
-			<div class="pet-console-compact-nav__actions" role="list">
+			<div class="pet-console-compact-nav__actions">
 				${PET_CONSOLE_SECTIONS.map(
 					(section) => `
 						<button
@@ -914,7 +914,6 @@ export function renderConsoleCompactNav({
 							data-console-compact-nav-item="${section.id}"
 							data-console-target="${section.id}"
 							aria-current="${activeSection === section.id ? "page" : "false"}"
-							role="listitem"
 						>
 							<span>${section.title}</span>
 						</button>

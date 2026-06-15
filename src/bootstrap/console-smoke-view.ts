@@ -13,6 +13,31 @@ import {
 } from "../asset-store/pet-installed-asset-store";
 import { mountPetConsoleApp } from "../console/app";
 
+function createConsoleSmokeStorage(): Storage {
+	const map = new Map<string, string>();
+
+	return {
+		get length() {
+			return map.size;
+		},
+		clear() {
+			map.clear();
+		},
+		getItem(key: string) {
+			return map.get(key) ?? null;
+		},
+		key(index: number) {
+			return Array.from(map.keys())[index] ?? null;
+		},
+		removeItem(key: string) {
+			map.delete(key);
+		},
+		setItem(key: string, value: string) {
+			map.set(key, value);
+		},
+	};
+}
+
 export function mountConsoleSmokeView(root: HTMLElement): void {
 	mountPetConsoleApp(root, {
 		appearance: createDefaultPetAppearanceConfig({
@@ -29,6 +54,6 @@ export function mountConsoleSmokeView(root: HTMLElement): void {
 		bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
 		installedAssetRegistry: BUILT_IN_ASSET_REGISTRY,
 		installedAssetStoreIndex: DEFAULT_INSTALLED_ASSET_STORE_INDEX,
-		storage: window.localStorage,
+		storage: createConsoleSmokeStorage(),
 	});
 }
