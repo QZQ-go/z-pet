@@ -1,0 +1,355 @@
+# Control Console Framework Refactor Roadmap
+
+> 类型：development task plan
+> 创建日期：2026-06-15
+> 状态：active
+> 相关调研文档：`docs/navigation/2026-06-15-control-console-settings-ui-framework-research.md`、`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`
+> 相关设计文档：`docs/design/ui-agent-contract.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/modern-desktop-tool-ui-design.md`
+> 相关既有路线：`docs/development/2026-06-08-control-console-ui-refactor-blueprint-roadmap.md`、`docs/development/2026-06-14-console-source-decomposition-roadmap.md`
+> 目标代码：`src/console/`、`src/styles/app-shell.css`、`src/styles/console*.css`、`src/styles/responsive.css`、`src/styles/ui-primitives.css`、`src/styles/ui-primitive-adapters.css`
+
+## 背景
+
+控制台缩小窗口后出现 sidebar、页面标题、预览和设置内容互相挤压的问题。该现象不只出现在 `桌宠属性` 页面，也会在 AI 设置、套组、图库、动作编辑等页面以不同形式复现。
+
+这说明问题不是某个页面的局部 CSS，而是控制台缺少统一的 framework contract：
+
+- shell、sidebar、main scroll region 和窄窗口 fallback 没有统一所有权；
+- 每个 section 各自组织 header、summary、grid、preview、form 和 action row；
+- 真实页面和 `console-blueprint` 之间缺少迁移路径；
+- 当前响应式规则在 `max-width: 980px` 把 sidebar 放到主内容上方，但没有降级成紧凑导航，导致第一屏被导航和说明占满；
+- 控制台页面缺少固定的 overflow / overlap 验收门禁。
+
+本路线把 `docs/navigation/2026-06-15-control-console-settings-ui-framework-research.md` 提升为真实代码重构计划。目标不是重画单页，而是先建立控制台 framework，再逐页迁移。
+
+## 和既有路线的关系
+
+`2026-06-08-control-console-ui-refactor-blueprint-roadmap.md` 是蓝图路线，负责把外部参考转成可审阅样板。当前 `console-blueprint` 已经提供了 sidebar、topbar、status strip、traits、suite、AI settings、authoring 和 advanced 等样板状态。
+
+本路线接续蓝图路线，负责真实控制台迁移：
+
+```text
+navigation research
+  -> console blueprint
+  -> framework contract
+  -> real shell migration
+  -> page-by-page workspace migration
+  -> overflow / overlap gate
+```
+
+`2026-06-14-console-source-decomposition-roadmap.md` 是代码拆分路线，目标是降低文件体积和查找成本；本路线会复用拆分后的结构，但允许改变真实 UI markup / CSS / layout。两条路线不能混在同一提交里：源码纯拆分不改 UI，framework refactor 可以改 UI，但必须按本路线验收。
+
+## UI Shape Brief
+
+```text
+Surface lane: desktop settings workspace
+Current object: 当前控制台 section / selected object
+Primary user task: 在窄桌面窗口下仍能识别对象、修改设置、执行主操作
+Main layout: console shell + navigation rail / compact nav + workspace header + workspace body
+Information hierarchy: 当前对象 > 状态摘要 > 可修正字段 > 低频诊断
+State expression: status strip + list row value + short tag + disclosure
+Action area: workspace header / toolbar / sticky action row
+Density budget: main padding 12-16px, main gap 8-12px, row height 32-44px
+Card / surface budget: no section card stack, no card-in-card
+Typography budget: window / object title <= 24px, tool title 17-21px, body/control 12-14px
+Scroll owner: .pet-console-main owns page scroll; list / preview / inspector may own local scroll only when explicit
+Compact nav behavior: narrow desktop window hides sidebar intro and uses compact top navigation
+Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-level horizontal overflow
+```
+
+## 目标
+
+- 建立真实控制台 framework contract：shell、navigation、workspace header、workspace body、status strip、scroll owner 和 compact nav。
+- 把控制台窄窗口 fallback 从“完整 sidebar 堆在顶部”改为紧凑可扫读导航。
+- 为每个控制台 section 指定 workspace lane，并让页面迁移按 lane 进行。
+- 先迁移 `桌宠属性` 作为 object detail workspace 样板，再迁移 AI 设置、套组、动作编辑、图库和诊断。
+- 给真实控制台补 overflow / overlap 验收，沿用三档桌面窗口：`1100x760`、`820x620`、`560x420`。
+- 在设计文档稳定后回填长期规则，避免 research / development 结论孤立。
+
+## 非目标
+
+- 不引入 React、Vue、MUI、Mantine、Ant Design 或新的 UI 框架。
+- 不改变偏好设置、AI provider、动作编辑、图库、套组或 Tauri windowing 的业务语义。
+- 不把控制台做成移动端产品。
+- 不把 AI 设置扩成 Open WebUI 级后台或 Cherry Studio 完整 provider marketplace。
+- 不在普通主层展示 provider payload、HTTP 原始响应、prompt、本机敏感路径、Authorization token 或未脱敏 URL。
+- 不一次性重写所有 section。
+
+## Target Framework
+
+真实控制台目标结构：
+
+```text
+.pet-console-shell
+  .pet-shell-titlebar-drag-region
+  .pet-console-sidebar
+  .pet-console-compact-nav
+  .pet-console-main[data-console-main-scroll]
+    .pet-console-workspace[data-console-workspace="<section>"]
+      .pet-console-workspace__header
+      .pet-console-workspace__status
+      .pet-console-workspace__body
+  dialog / toast / confirmation hosts
+```
+
+要求：
+
+- 宽窗口使用 sidebar；窄窗口使用 compact nav，隐藏长说明和完整分组说明。
+- `.pet-console-main` 是页面滚动所有者。
+- workspace body 可以按 lane 使用 `preview / inspector`、`list / detail`、`row group / disclosure`。
+- 所有 workspace 直接子项默认 `min-width: 0`。
+- 页面级横向 overflow 视为失败。
+
+## Workspace Lane
+
+| Section | Lane | 迁移目标 | 首批代码落点 |
+| --- | --- | --- | --- |
+| `traits` | object detail workspace | selected pet summary + preview / inspector + field rows | `src/console/persona.ts`、`src/styles/console-traits.css` |
+| `ai` | provider settings workspace | provider list + selected detail + credential section + model manager + advanced disclosure | `src/console/ai-settings*.ts`、`src/styles/console-ai-settings.css` |
+| `suite` | resource library workspace | active suite toolbar + suite row list + selected actions | `src/console/suite-panel.ts`、`src/styles/console-suite.css` |
+| `assets` | authoring workspace | action group row list + preview / inspector + coverage rows | `src/console/action-editor*.ts`、`src/styles/action-editor.css` |
+| `gallery` | asset library workspace | asset list / grid + preview detail + usage rows | `src/console/gallery-panel.ts`、`src/styles/console-assets-gallery.css` |
+| `advanced` | diagnostics workspace | export action + grouped disclosure rows | `src/console/app-rendering.ts`、`src/console/ai-settings-diagnostics.ts` |
+
+## Wave 0：Development Plan 与长期规则回填入口
+
+状态：进行中。
+
+目标：
+
+- 新增本文。
+- 更新 `docs/development/README.md` Active 列表。
+- 明确本路线接续 `console-blueprint`，负责真实代码重构。
+
+验收：
+
+- 本文存在于 `docs/development/` 根目录。
+- README Active 列表包含本文。
+- 本文明确目标代码、波次、验收和非目标。
+
+## Wave 1：Framework Contract Promotion
+
+状态：待开始。
+
+目标：
+
+- 把 research 中稳定规则提升到长期设计文档。
+- 更新控制台 UI 设计：settings workspace、compact nav、scroll owner、workspace lane、三档 QA。
+- 更新 UI Agent Contract：控制台 UI shape brief 增加 `scroll owner`、`compact nav behavior`、`narrow fallback`。
+- 更新 UI governance：明确真实控制台可以复用哪些 shared primitive，哪些仍是 console-specific layout。
+
+建议修改：
+
+- `docs/design/control-console-ui-design.md`
+- `docs/design/ui-agent-contract.md`
+- `docs/design/ui-governance.md`
+
+验收：
+
+- 后续 Agent 不需要先读 navigation research 才知道控制台 framework 规则。
+- 设计文档明确窄窗口 fallback 是桌面窗口保护，不是移动端产品承诺。
+
+## Wave 2：Shell Scaffold and Compact Navigation
+
+状态：待开始。
+
+目标：
+
+- 在真实控制台中引入 workspace scaffold，不改各 section 内部业务。
+- 增加 compact nav markup / CSS。
+- 固定 `.pet-console-main` 作为主滚动域。
+- 去除窄窗口下完整 sidebar 大块压在主内容上方的策略。
+
+建议修改：
+
+- `src/console/app-rendering.ts`
+- `src/console/panels.ts`
+- `src/console/navigation.ts`
+- `src/styles/app-shell.css`
+- `src/styles/console.css`
+- `src/styles/responsive.css`
+- `src/styles/console-responsive.css`
+
+建议新增或扩展测试：
+
+- `src/console/app.test.ts`
+- `src/console/navigation.test.ts`
+- `src/styles-console.test.ts`
+
+验收：
+
+- DOM 存在稳定锚点：`data-console-workspace`、`data-console-main-scroll`、`data-console-compact-nav`。
+- 宽窗口仍使用 sidebar；窄窗口 CSS 明确进入 compact nav。
+- 现有 section navigation 行为不变。
+- 运行：
+
+```bash
+npx vitest run src/console/app.test.ts src/console/navigation.test.ts src/styles-console.test.ts
+```
+
+## Wave 3：Overflow and Overlap Gate
+
+状态：待开始。
+
+目标：
+
+- 给真实控制台建立最小自动化门禁，先检测结构与 CSS 合同，再逐步加入浏览器 DOM 度量。
+- 防止后续页面继续引入 page-level horizontal overflow、导航覆盖主内容、card-in-card 或大字号回退。
+
+建议修改：
+
+- `src/styles-agentic-ui-gates.test.ts`
+- `src/styles-console.test.ts`
+- 如有浏览器测试入口，再新增真实控制台三档 viewport smoke。
+
+第一版静态门禁：
+
+- 检查控制台 CSS 中 compact nav / main scroll / workspace selector 存在。
+- 检查工具 surface 常规标题字号、gap、padding、radius 不超过预算。
+- 检查 `radial-gradient`、大阴影、section card stack 只在已知豁免处出现。
+
+第二版浏览器门禁：
+
+- `document.scrollingElement.scrollWidth <= clientWidth`。
+- nav rect 不与 main workspace rect 重叠。
+- button / row / chip 文本不溢出 bounding box。
+
+验收：
+
+```bash
+npx vitest run src/styles-agentic-ui-gates.test.ts src/styles-console.test.ts
+```
+
+## Wave 4：Traits Object Detail Workspace
+
+状态：待开始。
+
+目标：
+
+- 先迁移 `桌宠属性`，作为 object detail workspace 样板。
+- 保留现有 traits draft、保存、avatar、preview stage 和字段语义。
+- 重新组织页面为 selected pet summary + preview / inspector + field rows。
+- 窄窗口单列时，当前对象和可修正字段优先，预览缩小或下移。
+
+建议修改：
+
+- `src/console/persona.ts`
+- `src/console/traits-panel.test.ts`
+- `src/styles/console-traits.css`
+- `src/styles/console-responsive.css`
+
+验收：
+
+- `data-console-panel="traits"` 仍存在。
+- `1100x760`：preview / inspector 并排可读。
+- `820x620`：不出现页面级横向 overflow。
+- `560x420`：单列可滚动，sidebar / compact nav 不覆盖内容。
+- 运行：
+
+```bash
+npx vitest run src/console/traits-panel.test.ts src/console/app.test.ts src/styles-console.test.ts
+```
+
+## Wave 5：AI Settings Provider Workspace
+
+状态：待开始。
+
+目标：
+
+- 把 AI 设置迁移到 provider list / selected detail / credential section / model manager / advanced disclosure。
+- 普通主层只展示连接名称、服务商、默认模型、API Key 状态、模型数量和可修正字段。
+- providerId、apiFormat、endpoint path、credential source、HTTP status、原始响应和诊断复制进入高级兼容或诊断区。
+
+建议修改：
+
+- `src/console/ai-settings.ts`
+- `src/console/ai-settings-configuration-card.ts`
+- `src/console/ai-settings-form-dialog.ts`
+- `src/console/ai-settings-panel.ts`
+- `src/styles/console-ai-settings.css`
+- `src/console/ai-settings-panel.test.ts`
+
+验收：
+
+- AI 设置不再表现为单个大表单或卡片堆。
+- provider list 和 selected detail 在宽窗口可并排，在窄窗口可顺序堆叠。
+- 连接测试失败优先回到可修正字段。
+- 运行：
+
+```bash
+npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.test.ts src/styles-console.test.ts
+```
+
+## Wave 6：Suite, Authoring, Gallery, Diagnostics Migration
+
+状态：待开始。
+
+目标：
+
+- `suite` 迁移为 resource library workspace。
+- `assets` 迁移为 authoring workspace。
+- `gallery` 迁移为 asset library workspace。
+- `advanced` 迁移为 diagnostics workspace，低频信息用 disclosure / row group 收纳。
+
+建议拆成独立提交：
+
+1. Suite workspace。
+2. Action editor shell / list / inspector。
+3. Gallery asset library。
+4. Advanced diagnostics。
+
+建议验证：
+
+```bash
+npx vitest run src/console/suite-panel.test.ts src/console/action-editor-panel.test.ts src/console/gallery-panel.test.ts src/console/app.test.ts
+npx vitest run src/styles-console.test.ts src/styles-action-editor.test.ts
+```
+
+## Wave 7：Full QA and Build Gate
+
+状态：待开始。
+
+目标：
+
+- 完成三档真实控制台视觉 QA。
+- 补齐 development 文档中的 QA 记录。
+- 必要时回填长期设计文档。
+
+固定尺寸：
+
+- `1100x760`
+- `820x620`
+- `560x420`
+
+记录模板：
+
+| 入口 | 尺寸 | DPR | 横向 overflow | Nav / Main overlap | Workspace anchor | 人工观察 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `?view=console` | `1100x760` | TBD | TBD | TBD | TBD | TBD |
+| `?view=console` | `820x620` | TBD | TBD | TBD | TBD | TBD |
+| `?view=console` | `560x420` | TBD | TBD | TBD | TBD | TBD |
+
+最终验证：
+
+```bash
+npm test
+npm run build
+```
+
+## Implementation Guardrails
+
+- 每一波只改一个层级：design contract、shell、gate、traits、AI settings、suite / authoring / gallery / diagnostics 不混在一起。
+- 保留现有 data attribute，新增 anchor 可以追加，不能无理由删除测试依赖的旧 anchor。
+- 不在 shell wave 改业务状态和存储。
+- 不在 page migration wave 改 provider routing、action editor data model、suite package format 或 gallery storage。
+- 不提交视觉 QA 截图；只在文档记录 URL、viewport、DPR、DOM / overflow 指标和观察。
+- 如果发现现有 `console-blueprint` 与真实迁移冲突，先更新 development 文档和蓝图，再改真实页面。
+
+## Completion Criteria
+
+- 控制台真实 shell 有稳定 workspace scaffold 和 compact nav。
+- `桌宠属性`、`AI 设置`、`桌宠套组`、`动作编辑`、`图片库`、`诊断` 都声明并遵守 workspace lane。
+- 三档桌面窗口下无页面级横向 overflow，导航不覆盖主内容。
+- 普通用户主层不展示内部协议、原始诊断或敏感路径。
+- `npm test` 与 `npm run build` 通过。
+

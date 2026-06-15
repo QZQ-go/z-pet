@@ -24,6 +24,7 @@
 
 ## Active
 
+- [Control Console Framework Refactor Roadmap](./2026-06-15-control-console-framework-refactor-roadmap.md)
 - [Desktop Pet Global Shortcut Roadmap](./2026-06-15-desktop-pet-global-shortcut-roadmap.md)
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
 - [Chat Window Cherry Studio Sizing Roadmap](./2026-06-10-chat-window-cherry-studio-sizing-roadmap.md)

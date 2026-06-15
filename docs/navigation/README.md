@@ -23,6 +23,7 @@
 - [Cherry Studio Chat Resize and Stage Fit Reference](./2026-06-12-cherry-studio-chat-resize-and-stage-fit-reference.md)
 - [Cherry Studio Chat Window Sizing Reference](./2026-06-10-cherry-studio-chat-window-sizing-reference.md)
 - [Agentic UI Development Community Methods](./2026-06-09-agentic-ui-development-community-methods.md)
+- [Control Console Settings UI Framework Research](./2026-06-15-control-console-settings-ui-framework-research.md)
 - [Lab UI Hardening Visual Reference](./2026-06-07-lab-ui-hardening-visual-reference.md)
 - [Modern AI Conversation and Settings UI Reference](./2026-06-07-modern-ai-conversation-and-settings-ui-reference.md)
 - [AI Provider Settings UI Reference](./2026-05-27-ai-provider-settings-ui-reference.md)
