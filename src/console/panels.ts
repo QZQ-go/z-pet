@@ -125,7 +125,7 @@ export const PET_CONSOLE_SECTIONS = [
 		group: "maintenance",
 		title: "诊断",
 		eyebrow: "Diagnostics",
-		summary: "导出脱敏诊断报告，清除本机诊断记录。",
+		summary: "导出一份统一的脱敏诊断日志。",
 	},
 ] as const;
 

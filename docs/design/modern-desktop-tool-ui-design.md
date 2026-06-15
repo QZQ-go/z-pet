@@ -230,7 +230,7 @@ AI 聊天类窗口可以借鉴现代 conversation workspace，但 `z-pet` 的长
 - Credential section：API key / 凭据状态独立承接，只展示保存状态和可修正字段。
 - Model manager：模型搜索、启用 / 禁用、默认模型和能力标签是独立对象。
 - Advanced disclosure：endpoint path、headers、协议兼容和 provider-specific override 默认折叠。
-- Diagnostics panel：连接测试、最近错误、脱敏复制和兼容详情集中展示，不进入概览主层。
+- Diagnostics panel：只展示统一脱敏导出动作；连接测试、最近错误和兼容详情进入导出物，不作为常驻 UI 模块。
 
 不应采用：
 

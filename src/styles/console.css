@@ -399,42 +399,30 @@
 }
 
 .pet-console-diagnostics-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  gap: 12px;
-  min-width: 0;
-}
-
-.pet-console-diagnostics-workspace__main {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-}
-
-.pet-console-diagnostics-status p {
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-}
-
-.pet-console-diagnostics-inspector {
-  position: static;
-  order: -1;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 12px;
   min-width: 0;
-  padding: 12px;
+}
+
+.pet-console-diagnostics-export {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 14px;
   border: 1px solid var(--pet-console-border);
   border-radius: 8px;
   background: var(--pet-console-surface);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
-.pet-console-diagnostics-inspector strong {
+.pet-console-diagnostics-export strong {
   overflow: hidden;
   color: var(--pet-console-text);
   font-family: var(--pet-console-font-display);
@@ -444,7 +432,8 @@
   white-space: nowrap;
 }
 
-.pet-console-diagnostics-inspector span {
+.pet-console-diagnostics-export span {
+  flex: 1 1 260px;
   min-width: 0;
   overflow: hidden;
   color: var(--pet-console-muted);
@@ -453,6 +442,10 @@
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pet-console-diagnostics-export button {
+  flex: 0 0 auto;
 }
 
 .pet-console-slider-grid {

@@ -113,7 +113,7 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 | `suite` | resource library workspace | active suite toolbar + suite row list + selected actions | `src/console/suite-panel.ts`、`src/styles/console-suite.css` |
 | `assets` | authoring workspace | action group row list + preview / inspector + coverage rows | `src/console/action-editor*.ts`、`src/styles/action-editor.css` |
 | `gallery` | asset library workspace | asset list / grid + preview detail + usage rows | `src/console/gallery-panel.ts`、`src/styles/console-assets-gallery.css` |
-| `advanced` | diagnostics workspace | export action + grouped disclosure rows | `src/console/app-rendering.ts`、`src/console/ai-settings-diagnostics.ts` |
+| `advanced` | diagnostics workspace | single export action | `src/console/app-rendering.ts` |
 
 ## Wave 0：Development Plan 与长期规则回填入口
 
@@ -373,7 +373,7 @@ Wave 5 纠偏后浏览器 DOM 记录：
 - `suite` 迁移为 resource library workspace。
 - `assets` 迁移为 authoring workspace。
 - `gallery` 迁移为 asset library workspace。
-- `advanced` 迁移为 diagnostics workspace，低频信息用 disclosure / row group 收纳。
+- `advanced` 迁移为 diagnostics workspace，低频信息进入统一导出的诊断日志，不在页面内拆成 disclosure / row group。
 
 建议拆成独立提交：
 

@@ -439,16 +439,18 @@ describe('console styles contract', () => {
       /border-radius:\s*8px;/,
     ]);
     expectRuleContains('.pet-console-diagnostics-workspace', [
-      /display:\s*grid;/,
-      /grid-template-columns:\s*minmax\(0,\s*1fr\);/,
-      /gap:\s*12px;/,
+      /display:\s*flex;/,
+      /align-items:\s*center;/,
+      /justify-content:\s*space-between;/,
+      /flex-wrap:\s*wrap;/,
       /min-width:\s*0;/,
     ]);
-    expectRuleContains('.pet-console-diagnostics-inspector', [
-      /position:\s*static;/,
-      /order:\s*-1;/,
+    expectRuleContains('.pet-console-diagnostics-export', [
       /display:\s*flex;/,
+      /align-items:\s*center;/,
+      /justify-content:\s*space-between;/,
       /flex-wrap:\s*wrap;/,
+      /width:\s*100%;/,
       /border-radius:\s*8px;/,
     ]);
     expectRuleContains('details[data-console-advanced]', [

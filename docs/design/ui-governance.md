@@ -156,7 +156,7 @@ docs/development/ui-governance-screenshots/
 - 套组管理保留 active suite toolbar、资源 row list、导入 / 导出和套组状态语义。
 - 动作编辑保留 action group list、preview / inspector、动作字段网格和 picker。
 - 图库保留图片比例、资源 grid / row、preview detail、lock badge 和素材语义。
-- 诊断区保留脱敏导出、兼容摘要、低频 disclosure 和维护动作。
+- 诊断区只保留统一脱敏导出动作；兼容摘要、低频细节和维护信息进入导出物，不作为常驻 UI 模块。
 
 这些真实控制台 section 都应进入统一 workspace scaffold：workspace header 表达当前对象和主操作，status anchor 承接持续状态或空锚点，body 承接 section 自己的业务结构。Scaffold 统一不等于版式统一；各 section 不应重新发明 shell 级 padding、scroll owner、窄窗口导航或大块 summary card，也不应为了套用 lane 把自然的全宽列表或表单硬拆成两栏。
 

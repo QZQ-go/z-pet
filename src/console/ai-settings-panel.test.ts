@@ -1864,7 +1864,8 @@ describe("ai-settings-panel", () => {
 		);
 		expect(root.textContent).not.toContain("OpenAI Chat Completions");
 		openAdvancedPanel(root);
-		expect(root.textContent).toContain("OpenAI Chat Completions");
+		expect(root.textContent).not.toContain("OpenAI Chat Completions");
+		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
 	});
 
 	it("normalizes pasted OpenCode Go endpoint URLs to the API root path", async () => {
@@ -1914,8 +1915,9 @@ describe("ai-settings-panel", () => {
 		);
 		expect(root.textContent).not.toContain("https://opencode.ai/zen/go/v1");
 		openAdvancedPanel(root);
-		expect(root.textContent).toContain("https://opencode.ai/zen/go/v1");
+		expect(root.textContent).not.toContain("https://opencode.ai/zen/go/v1");
 		expect(root.textContent).not.toContain("https://opencode.ai/zen/go/v1/chat/completions");
+		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
 	});
 
 	it("reports OpenAI credential persistence failures without leaking the key", async () => {
@@ -2249,35 +2251,23 @@ describe("ai-settings-panel", () => {
 				baseURL: "https://api.anthropic.com/v1",
 				models: expect.any(Array),
 			}),
-		]);
-		openAdvancedPanel(root);
-		expect(
-			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("Anthropic Messages");
-		expect(
-			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("POST /messages");
-		expect(
-			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("基础表情反馈可用");
-		expect(
-			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).not.toContain("结构化动作建议");
-		expect(
-			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("z-pet-local-file");
-		expect(
-			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("https://api.anthropic.com/v1");
-		expect(root.textContent).not.toContain("secret");
-		expect(root.querySelector("[data-ai-connection-diagnostic-copy]")).toBeNull();
+			]);
+			openAdvancedPanel(root);
+			expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
+			expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
+			expect(root.textContent).not.toContain("Anthropic Messages");
+			expect(root.textContent).not.toContain("POST /messages");
+			expect(root.textContent).not.toContain("z-pet-local-file");
+			expect(root.textContent).not.toContain("https://api.anthropic.com/v1");
+			expect(root.textContent).not.toContain("secret");
+			expect(root.querySelector("[data-ai-connection-diagnostic-copy]")).toBeNull();
 
 		openAiPanel(root);
 		findConfigurationAction("data-ai-configuration-delete")?.click();
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
 	});
 
-	it("shows chat action diagnostic details without a local copy action", async () => {
+	it("keeps chat action diagnostics out of the visible diagnostics page", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		defaultAiChatTraceStore.clear();
@@ -2303,17 +2293,14 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-chat-action-diagnostic]")).toBeNull();
 		openAdvancedPanel(root);
 
-		const diagnostic = root.querySelector<HTMLElement>(
-			"[data-ai-chat-action-diagnostic]",
-		);
-		expect(diagnostic?.textContent).toContain("聊天动作诊断");
-		expect(diagnostic?.textContent).toContain("feedback-thinking");
-		expect(diagnostic?.textContent).toContain("可用");
-		expect(diagnostic?.textContent).not.toContain("sk-secret-value");
+		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-chat-action-diagnostic]")).toBeNull();
 		expect(root.querySelector("[data-ai-chat-action-diagnostic-copy]")).toBeNull();
+		expect(root.textContent).not.toContain("feedback-thinking");
+		expect(root.textContent).not.toContain("sk-secret-value");
 	});
 
-	it("shows the recent AI chat failure diagnostic without a local copy action", async () => {
+	it("keeps recent AI chat failure diagnostics out of the visible diagnostics page", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -2341,23 +2328,15 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-chat-failure-diagnostic]")).toBeNull();
 		openAdvancedPanel(root);
 
-		await vi.waitFor(() => {
-			expect(
-				root.querySelector("[data-ai-chat-failure-diagnostic]")?.textContent,
-			).toContain("最近聊天失败诊断：模型不可用");
-		});
-
-		const diagnostic = root.querySelector<HTMLElement>(
-			"[data-ai-chat-failure-diagnostic]",
-		);
-		expect(diagnostic?.textContent).toContain("openai-compatible");
-		expect(diagnostic?.textContent).toContain("responses");
-		expect(diagnostic?.textContent).toContain("404");
-		expect(diagnostic?.textContent).not.toContain("sk-secret-value");
+		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-chat-failure-diagnostic]")).toBeNull();
 		expect(root.querySelector("[data-ai-chat-failure-diagnostic-copy]")).toBeNull();
+		expect(root.textContent).not.toContain("最近聊天失败诊断");
+		expect(root.textContent).not.toContain("openai/gpt-5.5");
+		expect(root.textContent).not.toContain("404");
 	});
 
-	it("shows an empty or compatibility state for recent AI chat failures", async () => {
+	it("does not show empty or compatibility states for recent AI chat failures", async () => {
 		const emptyRoot = document.createElement("div");
 		mountPetConsoleApp(emptyRoot, {
 			appearance: createTestAppearance(),
@@ -2367,12 +2346,8 @@ describe("ai-settings-panel", () => {
 		openAiPanel(emptyRoot);
 		expect(emptyRoot.querySelector("[data-ai-chat-failure-diagnostic]")).toBeNull();
 		openAdvancedPanel(emptyRoot);
-
-		await vi.waitFor(() => {
-			expect(
-				emptyRoot.querySelector("[data-ai-chat-failure-diagnostic]")?.textContent,
-			).toContain("暂无聊天失败诊断");
-		});
+		expect(emptyRoot.querySelector("[data-ai-chat-failure-diagnostic]")).toBeNull();
+		expect(emptyRoot.textContent).not.toContain("暂无聊天失败诊断");
 
 		const partialRoot = document.createElement("div");
 		mountPetConsoleApp(partialRoot, {
@@ -2389,15 +2364,11 @@ describe("ai-settings-panel", () => {
 		openAiPanel(partialRoot);
 		expect(partialRoot.querySelector("[data-ai-chat-failure-diagnostic]")).toBeNull();
 		openAdvancedPanel(partialRoot);
-
-		await vi.waitFor(() => {
-			expect(
-				partialRoot.querySelector("[data-ai-chat-failure-diagnostic]")?.textContent,
-			).toContain("缺少详细诊断");
-		});
+		expect(partialRoot.querySelector("[data-ai-chat-failure-diagnostic]")).toBeNull();
+		expect(partialRoot.textContent).not.toContain("缺少详细诊断");
 	});
 
-	it("renders failed connection diagnostics as user-facing summaries without a local copy action", async () => {
+	it("keeps failed connection diagnostics out of the visible diagnostics page", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -2434,12 +2405,11 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
 		openAdvancedPanel(root);
 
-		const diagnostic = root.querySelector("[data-ai-connection-diagnostic]");
-		expect(diagnostic?.textContent).toContain("请检查 API Key 是否正确，或重新生成后保存。");
-		expect(diagnostic?.textContent).toContain("基础表情反馈可用");
-		expect(diagnostic?.textContent).not.toContain("结构化动作建议");
-		expect(diagnostic?.textContent).toContain("HTTP");
-		expect(diagnostic?.textContent).toContain("401");
+		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
+		expect(root.textContent).not.toContain("请检查 API Key 是否正确，或重新生成后保存。");
+		expect(root.textContent).not.toContain("HTTP");
+		expect(root.textContent).not.toContain("401");
 		expect(root.textContent).not.toContain("secret");
 		expect(root.querySelector("[data-ai-connection-diagnostic-copy]")).toBeNull();
 	});

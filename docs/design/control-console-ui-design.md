@@ -84,7 +84,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `suite` | resource library workspace | active suite toolbar + 资源管理器式 suite row list；详情区必须服务真实比较或预览，不做装饰性第二栏 |
 | `assets` | authoring workspace | action group row list 为主；preview / inspector 只在编辑具体动作组或素材时出现 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
-| `advanced` | diagnostics workspace | export action + grouped disclosure rows；低频说明不强行拆成 inspector |
+| `advanced` | diagnostics workspace | single export action；不展示常驻摘要、inspector 或日志墙 |
 
 通用层级：
 
@@ -94,7 +94,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 主操作集中在 workspace header、toolbar 或极小窗口 sticky action row。
 - 低频维护信息进入 disclosure 或诊断区，不重新进入普通主层。
 
-诊断日志、脱敏诊断报告导出、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频工具应集中放在控制台低频维护区。当前 URL section id 继续兼容 `advanced`，但用户可见导航名降噪为 `诊断`，避免把它理解成核心高级功能区或常驻日志墙。诊断页第一层主路径只有一个 `导出诊断`，导出一份剪贴板 JSON 脱敏诊断报告；`清除诊断记录` 保留为低权重维护动作。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
+诊断日志、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频信息不在控制台里拆成多个可见模块。当前 URL section id 继续兼容 `advanced`，但用户可见导航名降噪为 `诊断`，避免把它理解成核心高级功能区或常驻日志墙。诊断页第一层也只保留一个主路径：`导出诊断日志`，导出一份剪贴板 JSON 脱敏诊断报告；清除、局部复制、连接诊断摘要、聊天动作摘要、最近失败摘要和已保存连接兼容摘要都不作为普通生产 UI 入口展示。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
 
 AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态、模型数量和基础表情反馈。provider tool-call / 结构化动作建议属于内部或后续高级能力，不应在普通用户设置层大面积展示；`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
 
@@ -104,7 +104,7 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 
 默认模型在新建 / 编辑连接表单中表现为一个选择器，候选来源可以合并当前连接模型、远端发现模型、服务商推荐模型和手动模型；打开选择器或点击刷新可以触发远端模型发现。测试连接失败时，错误应优先回到可修正字段：API Key、API 地址、默认模型或高级兼容设置；底部按钮区只保留简短阻塞原因。
 
-模型管理弹窗也应遵循同一规则：主层只展示当前连接名称、服务商、模型数量、推荐模型、远端模型、手动添加入口、启用模型列表和默认模型。模型级兼容模式、刷新 endpoint、错误类别等排障信息应进入“高级模型设置”“刷新诊断”或“诊断详情”，避免让用户把模型管理理解成协议路由配置。所有用户可见 API 地址都必须使用脱敏后的 API 根路径，不能展示 query、hash、Authorization token 或 provider 原始响应内容。连接测试、聊天动作 trace、最近聊天失败和已保存连接兼容摘要可以在诊断页以摘要 row 或折叠详情呈现，但普通生产 UI 不提供“复制连接诊断”“复制聊天动作诊断”“复制最近失败诊断”等局部复制按钮；复制 / 导出动作统一由诊断页的 `导出诊断` 承接。
+模型管理弹窗也应遵循同一规则：主层只展示当前连接名称、服务商、模型数量、推荐模型、远端模型、手动添加入口、启用模型列表和默认模型。模型级兼容模式、刷新 endpoint、错误类别等排障信息应进入“高级模型设置”“刷新诊断”或“诊断详情”，避免让用户把模型管理理解成协议路由配置。所有用户可见 API 地址都必须使用脱敏后的 API 根路径，不能展示 query、hash、Authorization token 或 provider 原始响应内容。连接测试、聊天动作 trace、最近聊天失败和已保存连接兼容摘要进入统一导出的诊断日志，不在普通生产 UI 中提供摘要 row、折叠详情或局部复制按钮；导出动作统一由诊断页的 `导出诊断日志` 承接。
 
 ## Settings Workspace 结构
 
@@ -119,7 +119,7 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 - Credential section：API key / password 只展示保存状态、输入和保存 / 清除动作，不回填明文 secret。
 - Model manager：模型搜索、启用 / 禁用、默认模型、能力标签和手动添加应作为独立对象，而不是塞进连接表单中部。
 - Advanced disclosure：endpoint path、headers、协议兼容、请求格式 override 和 provider-specific 参数默认折叠。
-- Diagnostics panel：连接测试、最近错误、diagnostics SQLite retention 状态、统一脱敏导出、兼容详情和刷新诊断集中在诊断区；完整事件列表不作为常驻 UI 展示。
+- Diagnostics panel：只展示统一脱敏导出动作；连接测试、最近错误、diagnostics SQLite retention 状态、兼容详情和刷新诊断进入导出物，不作为常驻 UI 展示。
 
 可借鉴但不照搬：
 

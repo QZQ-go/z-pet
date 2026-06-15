@@ -60,7 +60,6 @@ import {
 	type PetSuitePackageImporter,
 } from "./suite-package-actions";
 import {
-	clearConsoleLocalDiagnostics,
 	createConsoleDiagnosticReportCopy,
 } from "../diagnostics/local-diagnostics-copy";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
@@ -156,7 +155,6 @@ export function mountPetConsoleApp(
 		createEmptyMountedConsoleSectionInteractions();
 	const actionEditorOncePreviewLifecycle =
 		createActionEditorOncePreviewLifecycleController(root);
-	let aiFailureDiagnosticsRequestId = 0;
 
 	const unsubscribePreferences = preferencesService.subscribe(
 		(nextPreferences) => {
@@ -224,41 +222,6 @@ export function mountPetConsoleApp(
 		);
 
 		mountLocalDiagnosticCopyAction();
-		mountLocalDiagnosticClearAction();
-		refreshAiFailureDiagnosticsForAiPanel();
-	}
-
-	function refreshAiFailureDiagnosticsForAiPanel(): void {
-		const activeSection = surfaceState.getSnapshot().activeSection;
-		if (activeSection !== "ai" && activeSection !== "advanced") {
-			return;
-		}
-
-		if (aiSettingsState.getSnapshot().aiFailureDiagnostics !== null) {
-			return;
-		}
-
-		const requestId = ++aiFailureDiagnosticsRequestId;
-		const provider = aiFailureDiagnosticsProvider
-			?? (() => createDefaultAiFailureDiagnosticsProvider(preferencesStorage));
-
-		void provider()
-			.then((diagnostics) => {
-				if (requestId !== aiFailureDiagnosticsRequestId) {
-					return;
-				}
-
-				aiSettingsState.setAiFailureDiagnostics([...diagnostics].slice(0, 1));
-				syncMarkup();
-			})
-			.catch(() => {
-				if (requestId !== aiFailureDiagnosticsRequestId) {
-					return;
-				}
-
-				aiSettingsState.setAiFailureDiagnostics([]);
-				syncMarkup();
-		});
 	}
 
 	function mountLocalDiagnosticCopyAction(): void {
@@ -309,34 +272,6 @@ export function mountPetConsoleApp(
 					toastController.show({
 						title: "诊断导出失败",
 						message: "诊断报告生成或剪贴板写入失败。",
-						tone: "neutral",
-					});
-				});
-		});
-	}
-
-	function mountLocalDiagnosticClearAction(): void {
-		const clearAction = root.querySelector<HTMLButtonElement>(
-			"[data-local-diagnostic-clear]",
-		);
-
-		clearAction?.addEventListener("click", () => {
-			void clearConsoleLocalDiagnostics()
-				.then((status) => {
-					syncMarkup();
-					toastController.show({
-						title: "诊断已清除",
-						message:
-							status === "ok"
-								? "已清除最近本机诊断。"
-								: "已清除前端本机诊断；native 诊断当前不可用。",
-						tone: status === "ok" ? "success" : "neutral",
-					});
-				})
-				.catch(() => {
-					toastController.show({
-						title: "诊断清除失败",
-						message: "本机诊断清除时发生错误。",
 						tone: "neutral",
 					});
 				});

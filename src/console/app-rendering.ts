@@ -1,19 +1,16 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
-import type { ConsoleLocalDiagnosticSummary } from "../diagnostics/local-diagnostics-copy";
 import type {
 	AiSettingsConfiguration,
 	AiTitleTaskModelConfig,
 } from "../ai/ai-settings-store";
-import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormMode,
 	ConsoleAiSettingsFormStage,
 	ConsoleAiSettingsPage,
 } from "./ai-settings-state";
-import type { ConsoleAiChatActionDiagnostic } from "./ai-chat-action-diagnostic";
 import {
 	createDesktopPetActionEditorModel,
 	type PetActionEditorCreatedActionGroupInput,
@@ -42,13 +39,7 @@ import {
 	type PetActionEditorActionGroupFilter,
 } from "./action-editor";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
-import {
-	renderAiChatActionDiagnostic,
-	renderAiConnectionDiagnostic,
-	renderAiSettingsPanel,
-	renderSavedAiConfigurationDiagnostics,
-	renderRecentAiFailureDiagnostic,
-} from "./ai-settings";
+import { renderAiSettingsPanel } from "./ai-settings";
 import {
 	createSuiteScopedBundledGalleryItems,
 	createSuiteScopedGalleryItems,
@@ -114,9 +105,6 @@ export interface RenderConsoleMarkupOptions {
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
-	aiChatActionDiagnostic: ConsoleAiChatActionDiagnostic;
-	aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null;
-	localDiagnosticSummary: ConsoleLocalDiagnosticSummary;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
@@ -136,40 +124,16 @@ function renderActionEditorListWorkspace({
 	`.trim();
 }
 
-function renderAdvancedDiagnosticsWorkspace({
-	localDiagnosticCopy,
-	aiDiagnosticsMarkup,
-}: {
-	localDiagnosticCopy: string;
-	aiDiagnosticsMarkup: string;
-}): string {
+function renderAdvancedDiagnosticsWorkspace(): string {
 	return `
 		<section class="pet-console-panel" data-console-panel="advanced">
 			<div class="pet-console-diagnostics-workspace" data-diagnostics-workspace>
-				<div class="pet-console-diagnostics-workspace__main" data-diagnostics-main>
-					<div class="pet-ui-status-strip pet-console-diagnostics-status" data-diagnostics-status>
-						<span class="${PET_CONSOLE_UI_CLASSES.tag}">低频排障</span>
-						<p>这里只保留低频排障摘要、脱敏复制和清除动作；完整事件不会作为常驻日志墙展示。</p>
-					</div>
-					<div class="pet-console-section__summary" data-local-diagnostic-summary>
-						<p><strong>本机诊断摘要</strong></p>
-						<p>${escapeHtml(localDiagnosticCopy)}</p>
-						<div class="pet-ai-diagnostic-copy">
-							<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断</button>
-							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-clear>清除诊断记录</button>
-						</div>
-					</div>
-					<div class="pet-console-section__summary" data-ai-diagnostic-summary>
-						<p><strong>AI 诊断</strong></p>
-						<p>连接测试、聊天动作 trace 和最近聊天失败只显示脱敏摘要；技术细节默认折叠。</p>
-					</div>
-					${aiDiagnosticsMarkup}
-				</div>
-				<aside class="pet-console-diagnostics-inspector" data-diagnostics-inspector aria-label="诊断摘要">
+				<div class="pet-console-diagnostics-export" data-diagnostics-export>
 					<p class="pet-console-section__eyebrow">Diagnostics</p>
-					<strong>脱敏报告</strong>
-					<span>导出会合并本机 diagnostics、AI trace 和最近失败摘要。</span>
-				</aside>
+					<strong>导出诊断日志</strong>
+					<span>生成一份脱敏剪贴板 JSON，包含本机 diagnostics、AI trace 和最近失败摘要。</span>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断日志</button>
+				</div>
 			</div>
 		</section>
 	`.trim();
@@ -228,9 +192,6 @@ export function renderConsoleMarkup({
 	titleTaskModel,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
-	aiChatActionDiagnostic,
-	aiFailureDiagnostics,
-	localDiagnosticSummary,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
@@ -286,20 +247,6 @@ export function renderConsoleMarkup({
 					(actionGroup) =>
 						actionGroup.id === activeActionEditorMaterialManagerActionGroupId,
 				) ?? null);
-	const localDiagnosticCopy =
-		localDiagnosticSummary.eventCount > 0
-			? `最近 ${localDiagnosticSummary.eventCount} 条 renderer 诊断；导出时会合并 diagnostics SQLite、AI trace 与最近失败摘要。`
-			: "当前窗口还没有 renderer 诊断；导出时仍会读取 diagnostics SQLite、AI trace 与最近失败摘要。";
-	const aiDiagnosticsMarkup = [
-		renderSavedAiConfigurationDiagnostics({
-			aiConfigurations,
-			activeConfigurationId,
-			aiCredentialStore,
-		}),
-		renderAiChatActionDiagnostic(aiChatActionDiagnostic),
-		renderRecentAiFailureDiagnostic(aiFailureDiagnostics),
-		renderAiConnectionDiagnostic(aiConnectionDiagnostic),
-	].filter(Boolean).join("");
 	const panelMarkup =
 		activeSection === "suite"
 			? renderPetSuitePanel({
@@ -401,10 +348,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 									})
 								: activeSection === "advanced"
-									? renderAdvancedDiagnosticsWorkspace({
-											localDiagnosticCopy,
-											aiDiagnosticsMarkup,
-										})
+									? renderAdvancedDiagnosticsWorkspace()
 									: "";
 
 	return `

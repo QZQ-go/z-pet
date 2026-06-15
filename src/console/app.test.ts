@@ -11,13 +11,11 @@ import {
 } from "./test-helpers";
 
 const {
-	clearConsoleLocalDiagnosticsMock,
 	createConsoleDiagnosticReportCopyMock,
 	toastControllerShowMock,
 	createPetConsoleToastControllerMock,
 	toastControllerDestroyMock,
 } = vi.hoisted(() => {
-	const clearConsoleLocalDiagnosticsMock = vi.fn(() => Promise.resolve("ok"));
 	const createConsoleDiagnosticReportCopyMock = vi.fn(() =>
 		Promise.resolve("{}"),
 	);
@@ -25,7 +23,6 @@ const {
 	const toastControllerDestroyMock = vi.fn();
 
 	return {
-		clearConsoleLocalDiagnosticsMock,
 		createConsoleDiagnosticReportCopyMock,
 		toastControllerShowMock,
 		createPetConsoleToastControllerMock: vi.fn(() => ({
@@ -43,7 +40,6 @@ vi.mock("./pet-console-toast", () => ({
 }));
 
 vi.mock("../diagnostics/local-diagnostics-copy", () => ({
-	clearConsoleLocalDiagnostics: clearConsoleLocalDiagnosticsMock,
 	createConsoleDiagnosticReportCopy: createConsoleDiagnosticReportCopyMock,
 	createConsoleLocalDiagnosticSummary: () => ({
 		copyText: "",
@@ -57,7 +53,6 @@ describe("console app", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
-		clearConsoleLocalDiagnosticsMock.mockClear();
 		createConsoleDiagnosticReportCopyMock.mockClear();
 		toastControllerShowMock.mockClear();
 		createPetConsoleToastControllerMock.mockClear();
@@ -255,7 +250,7 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("keeps local diagnostics behind the low-frequency diagnostics section", () => {
+	it("keeps diagnostics as a single export action", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -277,58 +272,34 @@ describe("console app", () => {
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="advanced"]')).not.toBeNull();
 		expect(root.querySelector("[data-diagnostics-workspace]")).not.toBeNull();
-		expect(root.querySelector("[data-diagnostics-main]")).not.toBeNull();
-		expect(root.querySelector("[data-diagnostics-status]")?.textContent).toContain(
-			"低频排障",
-		);
-		expect(root.querySelector("[data-diagnostics-inspector]")?.textContent).toContain(
-			"脱敏报告",
-		);
-		expect(root.querySelector("[data-local-diagnostic-summary]")).not.toBeNull();
-		expect(root.querySelector("[data-local-diagnostic-copy]")).not.toBeNull();
-		expect(root.querySelector("[data-local-diagnostic-clear]")).not.toBeNull();
+		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
+		expect(root.querySelectorAll("[data-local-diagnostic-copy]")).toHaveLength(1);
 		expect(
 			root.querySelector("[data-local-diagnostic-copy]")?.textContent,
-		).toContain("导出诊断");
+		).toContain("导出诊断日志");
 		expect(
-			root.querySelector("[data-local-diagnostic-clear]")?.textContent,
-		).toContain("清除诊断记录");
-		expect(
-			root.querySelectorAll("[data-ai-connection-diagnostic-copy], [data-ai-chat-action-diagnostic-copy], [data-ai-chat-failure-diagnostic-copy]"),
+			root.querySelectorAll(
+				[
+					"[data-local-diagnostic-summary]",
+					"[data-local-diagnostic-clear]",
+					"[data-ai-diagnostic-summary]",
+					"[data-ai-saved-configuration-diagnostics]",
+					"[data-ai-chat-action-diagnostic]",
+					"[data-ai-chat-failure-diagnostic]",
+					"[data-ai-connection-diagnostic]",
+					"[data-ai-connection-diagnostic-copy]",
+					"[data-ai-chat-action-diagnostic-copy]",
+					"[data-ai-chat-failure-diagnostic-copy]",
+				].join(", "),
+			),
 		).toHaveLength(0);
 		expect(root.querySelector('[data-console-nav="advanced"]')?.textContent).toContain(
 			"诊断",
 		);
 		expect(root.querySelector('[data-console-panel="advanced"]')?.textContent).toContain(
-			"完整事件不会作为常驻日志墙展示",
+			"生成一份脱敏剪贴板 JSON",
 		);
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-	});
-
-	it("clears local diagnostics from the advanced section", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-
-		window.history.replaceState(
-			{},
-			"",
-			"http://localhost:3000/?view=console&section=advanced",
-		);
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-clear]")?.click();
-		await Promise.resolve();
-
-		expect(clearConsoleLocalDiagnosticsMock).toHaveBeenCalledTimes(1);
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "诊断已清除",
-			message: "已清除最近本机诊断。",
-			tone: "success",
-		});
 	});
 
 	it("exports one unified diagnostic report from the diagnostics section", async () => {
@@ -398,9 +369,7 @@ describe("console app", () => {
 			},
 		});
 
-		await vi.waitFor(() => {
-			expect(aiFailureDiagnosticsRequestCount).toBeGreaterThan(0);
-		});
+		expect(aiFailureDiagnosticsRequestCount).toBe(0);
 
 		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-copy]")?.click();
 		await vi.waitFor(() => {
@@ -434,7 +403,7 @@ describe("console app", () => {
 				}),
 			}),
 		);
-		expect(aiFailureDiagnosticsRequestCount).toBe(2);
+		expect(aiFailureDiagnosticsRequestCount).toBe(1);
 		expect(writeText).toHaveBeenCalledWith("{}");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "诊断已导出",

@@ -224,7 +224,7 @@ export function renderAiChatActionDiagnostic(
 ): string {
 	const traceSummary = diagnostic.traceEventCount > 0
 		? `最近 ${diagnostic.traceEventCount} 条聊天动作 trace。`
-		: "暂无聊天动作 trace，复现一次聊天后再复制会更有用。";
+		: "暂无聊天动作 trace，复现一次聊天后再导出会更有用。";
 
 	return `
 		<div class="pet-console-section__summary" data-ai-chat-action-diagnostic>

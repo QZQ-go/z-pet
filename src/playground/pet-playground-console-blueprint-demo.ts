@@ -310,37 +310,18 @@ function renderAdvancedContent(): string {
 				<div class="pet-console-blueprint__object-header">
 					<div>
 						<p class="pet-console-blueprint__kicker">Advanced</p>
-						<h3 id="console-blueprint-advanced-title">诊断与兼容</h3>
-						<span>低频工具集中到高级区，普通设置页只保留可修正摘要。</span>
+						<h3 id="console-blueprint-advanced-title">诊断日志</h3>
+						<span>低频排障信息统一进入导出物，页面不展示常驻摘要。</span>
 					</div>
-					${renderChip('脱敏复制', 'info')}
+					${renderChip('单一入口', 'info')}
 				</div>
 				<div class="pet-console-blueprint__diagnostic-grid">
 					<div class="pet-console-blueprint__diagnostic-card">
-						<strong>本机诊断</strong>
-						<span>renderer 3 条 · native ready</span>
-						<button class="pet-ui-button pet-ui-button--ghost" type="button">复制</button>
-					</div>
-					<div class="pet-console-blueprint__diagnostic-card">
-						<strong>AI 连接兼容</strong>
-						<span>兼容模式、endpoint path 和最近错误</span>
-						<button class="pet-ui-button pet-ui-button--ghost" type="button">查看详情</button>
-					</div>
-					<div class="pet-console-blueprint__diagnostic-card">
-						<strong>聊天动作 trace</strong>
-						<span>只展示脱敏摘要，不展示 provider payload</span>
-						<button class="pet-ui-button pet-ui-button--ghost" type="button">复制</button>
+						<strong>导出诊断日志</strong>
+						<span>生成脱敏 JSON，合并本机 diagnostics、AI trace 和最近失败摘要。</span>
+						<button class="pet-ui-button pet-ui-button--primary" type="button">导出诊断日志</button>
 					</div>
 				</div>
-				<details class="pet-ui-disclosure" open>
-					<summary class="pet-ui-disclosure__summary">诊断详情边界</summary>
-					<div class="pet-ui-disclosure__body">
-						<ul class="pet-console-blueprint__row-list">
-							<li class="pet-ui-list-row"><span class="pet-ui-list-row__copy"><span class="pet-ui-list-row__title">不展示</span><span class="pet-ui-list-row__meta">Authorization、query、hash、provider 原始响应</span></span>${renderChip('blocked', 'danger')}</li>
-							<li class="pet-ui-list-row"><span class="pet-ui-list-row__copy"><span class="pet-ui-list-row__title">可展示</span><span class="pet-ui-list-row__meta">脱敏 API 根路径、错误类别、可修正字段</span></span>${renderChip('allowed', 'success')}</li>
-						</ul>
-					</div>
-				</details>
 			</div>
 		</section>
 	`;
@@ -421,12 +402,12 @@ const CONSOLE_BLUEPRINT_STATES: ConsoleBlueprintState[] = [
 		navLabel: '高级',
 		navMeta: 'diagnostics',
 		title: 'Advanced Diagnostics',
-		summary: '诊断日志、兼容详情、聊天动作 trace 和脱敏复制集中在高级区。',
+		summary: '诊断页只保留导出诊断日志一个入口。',
 		status: '低频工具',
 		statusTone: 'info',
 		reference: 'Open WebUI advanced',
-		primaryAction: '复制诊断',
-		secondaryAction: '清理记录',
+		primaryAction: '导出诊断日志',
+		secondaryAction: '返回设置',
 		activeSuite: '小智默认套组',
 		aiStatus: 'OpenAI Compatible',
 		assetCoverage: '14 / 18',

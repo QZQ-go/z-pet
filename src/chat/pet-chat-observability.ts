@@ -417,7 +417,7 @@ export function createRedactedAiChatDiagnosticCopy({
       runtimeProjection: runtimeProjection ?? null,
       runtimeSnapshot: runtimeSnapshot ?? null,
       notes: recentTraceEvents.length === 0
-        ? ["当前窗口没有读到最近聊天动作 trace。请先复现一次聊天动作链路后再复制诊断。"]
+        ? ["当前窗口没有读到最近聊天动作 trace。请先复现一次聊天动作链路后再导出诊断。"]
         : [],
     }) ?? {},
     null,
