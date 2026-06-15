@@ -11,7 +11,6 @@ import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
 	createTestAppearance,
-	expectActionEditorRuntimePreview,
 	getActionEditorActionCard,
 	openActionEditorAssetsPanel,
 	openRestPhoneActionEditorCard,
@@ -20,6 +19,24 @@ import {
 type CreateDesktopPetActionEditorModel = (
 	input: PetActionEditorModelInput,
 ) => PetActionEditorModel;
+
+function openActionGroupDetail(root: HTMLElement, actionGroupId: string): HTMLElement {
+	getActionEditorActionCard(root, actionGroupId)
+		.querySelector<HTMLButtonElement>(
+			`[data-action-editor-manage-materials="${actionGroupId}"]`,
+		)
+		?.click();
+
+	const detail = root.querySelector<HTMLElement>(
+		`[data-action-editor-material-manager="${actionGroupId}"]`,
+	);
+
+	if (!detail) {
+		throw new Error(`Expected ${actionGroupId} action-group detail to mount`);
+	}
+
+	return detail;
+}
 
 const {
 	createDesktopPetActionEditorModelMock,
@@ -88,14 +105,15 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		const actionCard = openRestPhoneActionEditorCard(root);
-		const chooseButton = actionCard.querySelector<HTMLButtonElement>(
+		const actionRow = openRestPhoneActionEditorCard(root);
+		const chooseButton = actionRow.querySelector<HTMLButtonElement>(
 			'[data-action-editor-choose-library="rest-phone"]',
 		);
-		const durationInput = actionCard.querySelector<HTMLInputElement>(
+		const detail = openActionGroupDetail(root, "rest-phone");
+		const durationInput = detail.querySelector<HTMLInputElement>(
 			'[data-action-editor-duration="rest-phone"]',
 		);
-		const actionTemplateSelect = actionCard.querySelector<HTMLSelectElement>(
+		const actionTemplateSelect = detail.querySelector<HTMLSelectElement>(
 			'[data-action-editor-action-template="rest-phone"]',
 		);
 
@@ -103,7 +121,7 @@ describe("action-editor-duration-template", () => {
 			throw new Error("Expected rest-phone actionEditor card controls to mount");
 		}
 
-		expect(chooseButton.textContent).toContain("更换图片");
+		expect(chooseButton.textContent).toContain("添加素材");
 		expect(actionTemplateSelect.disabled).toBe(false);
 		expect(
 			Array.from(actionTemplateSelect.options).map((option) =>
@@ -124,7 +142,7 @@ describe("action-editor-duration-template", () => {
 			selectedAppliedActionId: "paw-tap",
 		});
 		expect(
-			root.querySelector('[data-action-editor-action-card="rest-phone"]'),
+			root.querySelector('[data-action-editor-material-manager="rest-phone"]'),
 		).not.toBeNull();
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(1, {
 			title: "停留时长已保存",
@@ -148,8 +166,9 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		const actionCard = openRestPhoneActionEditorCard(root);
-		const durationInput = actionCard.querySelector<HTMLInputElement>(
+		openRestPhoneActionEditorCard(root);
+		const detail = openActionGroupDetail(root, "rest-phone");
+		const durationInput = detail.querySelector<HTMLInputElement>(
 			'[data-action-editor-duration="rest-phone"]',
 		);
 
@@ -179,8 +198,9 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		const actionCard = openRestPhoneActionEditorCard(root);
-		const durationInput = actionCard.querySelector<HTMLInputElement>(
+		openRestPhoneActionEditorCard(root);
+		const detail = openActionGroupDetail(root, "rest-phone");
+		const durationInput = detail.querySelector<HTMLInputElement>(
 			'[data-action-editor-duration="rest-phone"]',
 		);
 
@@ -238,7 +258,7 @@ describe("action-editor-duration-template", () => {
 		expect(
 			restPhoneCard.querySelector('[data-action-editor-summary-meta="rest-phone"]')
 				?.textContent,
-		).not.toContain("当前模板：爪爪轻点");
+		).toContain("当前模板：爪爪轻点");
 		expect(
 			restPhoneCard.querySelector("[data-action-editor-applied-action]"),
 		).toBeNull();
@@ -370,7 +390,7 @@ describe("action-editor-duration-template", () => {
 		expect(select.value).toBe("smug-tilt");
 		expect(actionCard.textContent).toContain("missing-action");
 		expect(actionCard.textContent).toContain("feedback-shy");
-		expect(actionCard.textContent).toContain("当前模板：得意歪头");
+		expect(actionCard.textContent).toContain("得意歪头");
 	});
 
 
@@ -384,44 +404,24 @@ describe("action-editor-duration-template", () => {
 		});
 
 		openActionEditorAssetsPanel(root);
+		const detail = openActionGroupDetail(root, "feedback-shy");
 
 		const actionEditorMain = root.querySelector<HTMLElement>(".pet-console-main");
-		const actionCard = getActionEditorActionCard(root, "feedback-shy");
-		const select = actionCard.querySelector<HTMLSelectElement>(
+		const select = detail.querySelector<HTMLSelectElement>(
 			'[data-action-editor-action-template="feedback-shy"]',
 		);
-		const summaryMeta = actionCard.querySelector<HTMLElement>(
-			'[data-action-editor-summary-meta="feedback-shy"]',
+		const playbackOutput = detail.querySelector<HTMLOutputElement>(
+			'[data-action-editor-template-playback="feedback-shy"]',
 		);
 
-		if (!actionEditorMain || !select || !summaryMeta) {
-			throw new Error("Expected feedback-shy actionEditor card controls to mount");
+		if (!actionEditorMain || !select || !playbackOutput) {
+			throw new Error("Expected feedback-shy actionEditor detail controls to mount");
 		}
 
 		actionEditorMain.scrollTop = 240;
 		actionEditorMain.scrollLeft = 12;
 
-		expect(summaryMeta.textContent).not.toContain("当前模板：得意歪头");
-		expect(
-			actionCard.querySelector("[data-action-editor-applied-action]"),
-		).toBeNull();
-		const runtimePreview = expectActionEditorRuntimePreview(actionCard, {
-			actionEditorPreviewStage: "runtime-action",
-			runtimePreview: "action",
-			appliedActionId: "smug-tilt",
-			playbackMode: "loop",
-			effectPresets: "micro-tilt scale-pulse",
-		});
-		const playbackOutput = actionCard.querySelector<HTMLOutputElement>(
-			'[data-action-editor-template-playback="feedback-shy"]',
-		);
-
-		if (!playbackOutput) {
-			throw new Error("Expected template playback output to mount");
-		}
-
 		expect(playbackOutput.textContent).toBe("循环播放");
-		const previousEffectPresets = runtimePreview.dataset.petEffectPresets;
 
 		select.value = "panic-shake";
 		select.focus();
@@ -429,15 +429,14 @@ describe("action-editor-duration-template", () => {
 
 		const updatedActionEditorMain =
 			root.querySelector<HTMLElement>(".pet-console-main");
-		const updatedActionCard = getActionEditorActionCard(root, "feedback-shy");
-		const updatedSelect = updatedActionCard.querySelector<HTMLSelectElement>(
+		const updatedDetail = root.querySelector<HTMLElement>(
+			'[data-action-editor-material-manager="feedback-shy"]',
+		);
+		const updatedSelect = updatedDetail?.querySelector<HTMLSelectElement>(
 			'[data-action-editor-action-template="feedback-shy"]',
 		);
-		const updatedSummaryMeta = updatedActionCard.querySelector<HTMLElement>(
-			'[data-action-editor-summary-meta="feedback-shy"]',
-		);
 		const updatedPlaybackOutput =
-			updatedActionCard.querySelector<HTMLOutputElement>(
+			updatedDetail?.querySelector<HTMLOutputElement>(
 				'[data-action-editor-template-playback="feedback-shy"]',
 			);
 
@@ -446,28 +445,11 @@ describe("action-editor-duration-template", () => {
 		}
 
 		expect(updatedActionEditorMain).toBe(actionEditorMain);
-		expect(updatedActionCard).toBe(actionCard);
+		expect(updatedDetail).toBe(detail);
 		expect(updatedSelect).toBe(select);
 		expect(updatedPlaybackOutput).toBe(playbackOutput);
 		expect(updatedActionEditorMain?.scrollTop).toBe(240);
 		expect(updatedActionEditorMain?.scrollLeft).toBe(12);
-		expect(updatedSummaryMeta?.textContent).not.toContain("当前模板：害羞抖动");
-		expect(
-			updatedActionCard.querySelector("[data-action-editor-applied-action]"),
-		).toBeNull();
-		const updatedRuntimePreview = expectActionEditorRuntimePreview(
-			updatedActionCard,
-			{
-				actionEditorPreviewStage: "runtime-action",
-				runtimePreview: "action",
-				appliedActionId: "panic-shake",
-				playbackMode: "once",
-				effectPresets: "alert-pop micro-tilt",
-			},
-		);
-		expect(updatedRuntimePreview.dataset.petEffectPresets).not.toBe(
-			previousEffectPresets,
-		);
 		expect(updatedPlaybackOutput.textContent).toBe("单次播放");
 	});
 
@@ -664,7 +646,7 @@ describe("action-editor-duration-template", () => {
 			"true",
 		);
 		expect(idleCard.textContent).not.toContain("当前没有可选动作");
-		expect(idleCard.textContent).toContain("可选模板：静息");
+		expect(idleCard.textContent).toContain("默认待机");
 	});
 
 

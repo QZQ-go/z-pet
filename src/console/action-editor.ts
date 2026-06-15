@@ -95,7 +95,7 @@ export function renderActionEditorPickerPage({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Action Editor / ${groupDefinition.behaviorState}</p>
 					<h2>${groupDefinition.name}</h2>
-					<p class="pet-console-section__caption">为 ${slot} 选择图片。${actionSummary}。搜索、当前项、已应用项与失败反馈继续在这个子页内完成；返回后回到动作组平铺列表。</p>
+					<p class="pet-console-section__caption">为 ${slot} 添加素材。${actionSummary}。点击素材会加入当前动作组素材池，不会移除已有素材；返回后回到动作组素材画廊。</p>
 				</div>
 			</div>
 			${renderActionEditorPicker({

@@ -79,6 +79,7 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-gallery-selection-slot]")).toBeNull();
     expect(root.querySelector("[data-gallery-apply]")).toBeNull();
     expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
+    expect(loadPetPreferences(storage).actionGroupMaterialPools).toEqual([]);
     expect(
       root.querySelector("[data-action-editor-state-group-entry]"),
     ).toBeNull();
@@ -503,6 +504,7 @@ describe("action-editor-panel", () => {
         },
         {
           id: "gallery-2",
+          assetId: "user:gallery-2",
           name: "Happy pose",
           originalImageName: "happy-pose.png",
           userImageName: "",
@@ -548,7 +550,7 @@ describe("action-editor-panel", () => {
     expect(
       root.querySelector<HTMLElement>("[data-action-editor-picker-back]")
         ?.textContent,
-    ).toContain("返回动作组列表");
+    ).toContain("返回素材画廊");
     expect(
       root.querySelector("[data-action-editor-picker-back] svg"),
     ).toBeNull();
@@ -556,7 +558,7 @@ describe("action-editor-panel", () => {
       root.querySelector("[data-action-editor-picker-feedback]"),
     ).toBeNull();
     expect(pickerHeading?.textContent).toContain("Picker / rest-phone");
-    expect(pickerHeading?.textContent).toContain("轻量图片选择器");
+    expect(pickerHeading?.textContent).toContain("添加动作素材");
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
     expect(
       root.querySelector('[data-action-editor-picker-page="rest-phone"]'),
@@ -585,6 +587,7 @@ describe("action-editor-panel", () => {
         },
         {
           id: "gallery-2",
+          assetId: "user:gallery-2",
           name: "Happy pose",
           originalImageName: "happy-pose.png",
           userImageName: "",
@@ -657,6 +660,7 @@ describe("action-editor-panel", () => {
         },
         {
           id: "gallery-2",
+          assetId: "user:gallery-2",
           name: "Happy pose",
           originalImageName: "happy-pose.png",
           userImageName: "",
@@ -943,6 +947,7 @@ describe("action-editor-panel", () => {
         },
         {
           id: "gallery-2",
+          assetId: "user:gallery-2",
           name: "Happy pose",
           originalImageName: "happy-pose.png",
           userImageName: "",
@@ -969,15 +974,38 @@ describe("action-editor-panel", () => {
 
     item.click();
 
-    expect(loadPetPreferences(storage).appearanceSources["rest-phone"]).toBe(
-      "data:image/png;base64,gallery-happy",
-    );
+    const preferences = loadPetPreferences(storage);
+    expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
+    expect(preferences.actionGroupMaterialPools).toEqual([
+      {
+        actionGroupId: "rest-phone",
+        coverAssetRef: { type: "user", assetId: "user:gallery-2" },
+        materialRefs: [
+          {
+            assetRef: { type: "user", assetId: "user:gallery-2" },
+            enabled: true,
+            label: "Happy pose",
+          },
+        ],
+      },
+    ]);
+    expect(
+      preferences.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find(
+        (group) => group.id === "rest-phone",
+      )?.visual.materialPool.materials,
+    ).toEqual([
+      expect.objectContaining({
+        assetRef: { type: "user", assetId: "user:gallery-2" },
+        enabled: true,
+        label: "Happy pose",
+      }),
+    ]);
     expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
     expect(
       root.querySelector('[data-action-editor-action-card="rest-phone"]'),
     ).not.toBeNull();
     expect(toastControllerShowMock).toHaveBeenCalledWith({
-      title: "图片已应用",
+      title: "素材已加入",
       message: "Happy pose",
       tone: "success",
     });

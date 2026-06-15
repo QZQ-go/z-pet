@@ -392,7 +392,7 @@ export function renderActionEditorPicker({
 			<div class="pet-action-editor-picker__header">
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Picker / ${slot}</p>
-					<h3>轻量图片选择器</h3>
+					<h3>添加动作素材</h3>
 					<p class="pet-console-section__caption">${actionSummary}</p>
 				</div>
 				<button
@@ -400,7 +400,7 @@ export function renderActionEditorPicker({
 					type="button"
 					data-action-editor-picker-back
 				>
-					返回动作组列表
+					返回素材画廊
 				</button>
 			</div>
 			<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-picker-search-${slot}">

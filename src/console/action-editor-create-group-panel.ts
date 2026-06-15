@@ -93,7 +93,9 @@ function createDefaultCustomActionGroupDraft({
 	const initialActionGroup = slotOptions[0];
 	const stateGroupId = initialActionGroup?.definition.behaviorState ?? "free-activity";
 	const visualSlot = initialActionGroup?.slot ?? "rest-phone";
-	const initialImageItem = createPickerCatalog().allItems[0] ?? null;
+	const initialImageItem =
+		createPickerCatalog().allItems.find((item) => item.src.trim().length > 0) ??
+		null;
 	const selectedAppliedActionId =
 		initialActionGroup?.editable.selectedAppliedActionId ??
 		getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
@@ -106,6 +108,9 @@ function createDefaultCustomActionGroupDraft({
 		stateGroupId,
 		visualSlot,
 		imageItemId: initialImageItem?.id ?? null,
+		assetRef: initialImageItem
+			? resolveActionEditorPickerItemAssetRef(initialImageItem)
+			: undefined,
 		imageSrc: initialImageItem?.src ?? "",
 		durationMs: initialActionGroup?.editable.durationMs ?? 5_000,
 		selectedAppliedActionId,

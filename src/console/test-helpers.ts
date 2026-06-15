@@ -300,7 +300,7 @@ export function openRestPhoneActionEditorPicker(
 
 	const selector =
 		triggerType === "preview"
-			? '[data-action-editor-preview-trigger="rest-phone"]'
+			? '[data-action-editor-add-material="rest-phone"]'
 			: '[data-action-editor-choose-library="rest-phone"]';
 	const trigger = root.querySelector<HTMLButtonElement>(selector);
 

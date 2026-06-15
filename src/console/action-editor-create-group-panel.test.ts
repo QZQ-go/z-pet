@@ -429,6 +429,7 @@ describe("action-editor-create-group-panel", () => {
 				{
 					id: "gallery-custom-rest",
 					name: "自定义摸鱼图",
+					assetId: "user:gallery-custom-rest",
 					originalImageName: "custom-rest.webp",
 					userImageName: "",
 					src: "data:image/png;base64,custom-rest",
@@ -517,12 +518,13 @@ describe("action-editor-create-group-panel", () => {
 			name: "摸鱼伸展",
 			stateGroupId: "free-activity",
 			visualSlot: "rest-phone",
+			assetRef: { type: "user", assetId: "user:gallery-custom-rest" },
 			imageSrc: "data:image/png;base64,custom-rest",
 			durationMs: 7500,
 			selectedAppliedActionId: "soft-breath",
 		});
 		expect(savedGroup?.id).toMatch(/^created-free-activity-/u);
-		expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
+			expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
 		const createdCard = root.querySelector<HTMLElement>(
 			'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="user"]',
@@ -575,18 +577,14 @@ describe("action-editor-create-group-panel", () => {
 			createdCard.querySelector(
 				`[data-settings-status="${createdGroup.id}"]`,
 			)?.textContent?.trim(),
-		).toBe("Default");
-		expect(createdCard.querySelector(".pet-action-editor-action-card__preview-shell")).not.toBeNull();
+		).toBe("Custom");
+		expect(createdCard.classList.contains("pet-action-editor-gallery-row")).toBe(true);
+		expect(createdCard.querySelector(".pet-action-editor-action-card__preview-shell")).toBeNull();
 		expect(
 			createdCard.querySelector(
-				`[data-action-editor-duration="${createdGroup.id}"]`,
-			),
-		).not.toBeNull();
-		expect(
-			createdCard.querySelector(
-				`[data-action-editor-action-template="${createdGroup.id}"]`,
-			),
-		).not.toBeNull();
+				`[data-action-editor-detail-controls="${createdGroup.id}"]`,
+			)?.hasAttribute("hidden"),
+		).toBe(true);
 		expect(
 			createdCard.querySelector(
 				`[data-action-editor-choose-library="${createdGroup.id}"]`,
@@ -627,6 +625,7 @@ describe("action-editor-create-group-panel", () => {
 				{
 					id: "gallery-user-rest-phone-next",
 					name: "用户手机新图",
+					assetId: "user:gallery-user-rest-phone-next",
 					originalImageName: "user-rest-phone-next.webp",
 					userImageName: "",
 					src: "data:image/png;base64,user-rest-phone-next",
@@ -685,9 +684,27 @@ describe("action-editor-create-group-panel", () => {
 			expect.objectContaining({
 				id: "user-rest-phone-edit-test",
 				visualSlot: "rest-phone",
-				imageSrc: "data:image/png;base64,user-rest-phone-next",
+				imageSrc: "data:image/png;base64,user-rest-phone-initial",
 				durationMs: 8500,
 				selectedAppliedActionId: "panic-shake",
+			}),
+		]);
+		expect(savedPreferences.actionGroupMaterialPools).toEqual([
+			expect.objectContaining({
+				actionGroupId: "user-rest-phone-edit-test",
+				coverAssetRef: {
+					type: "user",
+					assetId: "user:gallery-user-rest-phone-next",
+				},
+				materialRefs: [
+					expect.objectContaining({
+						assetRef: {
+							type: "user",
+							assetId: "user:gallery-user-rest-phone-next",
+						},
+						enabled: true,
+					}),
+				],
 			}),
 		]);
 		expect(savedPreferences.actionEditorActionGroupSettings["rest-phone"]).toEqual({
@@ -699,7 +716,12 @@ describe("action-editor-create-group-panel", () => {
 		);
 		expect(
 			root.querySelector(
-				'[data-action-editor-action-card-id="user-rest-phone-edit-test"] img[src="data:image/png;base64,user-rest-phone-next"]',
+				'[data-action-editor-action-card-id="user-rest-phone-edit-test"] [data-action-editor-material-tile="user-rest-phone-edit-test"]',
+			)?.textContent,
+		).toContain("用户手机新图");
+		expect(
+			root.querySelector(
+				'[data-action-editor-action-card-id="user-rest-phone-edit-test"] [data-action-editor-material-cover="true"]',
 			),
 		).not.toBeNull();
 	});

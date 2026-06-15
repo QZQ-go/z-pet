@@ -1,6 +1,6 @@
 # Action Editor Gallery IA Roadmap
 
-> 状态：active
+> 状态：done
 > 创建：2026-06-14
 > 最近更新：2026-06-14
 > 背景：动作组素材池和 `actionGroupsV2` 底层能力已经落地，但动作编辑 UI 仍主要呈现为动作参数卡片列表，用户第一眼不容易理解“一个动作组可以拥有多个动作素材”。
@@ -91,7 +91,7 @@ Density budget: resource-manager density, 8-12px gaps, 12-14px body controls
 Card / surface budget: no large section cards; repeated rows and material tiles only
 Typography budget: row title 15-17px, labels 12-13px, no hero typography
 Anti-pattern to avoid: card stack, hidden hover-only primary action, single-image replacement wording
-Standalone QA URL: http://localhost:1420/?view=console with action editor section
+Standalone QA URL: http://localhost:1420/?view=console with action editor section; if the main worktree already owns 1420, use a worktree-local fallback port and record it in Verification Notes.
 ```
 
 ## Proposed UX
@@ -156,13 +156,15 @@ Standalone QA URL: http://localhost:1420/?view=console with action editor sectio
 
 ### Wave 0: Roadmap And UI Contract
 
-状态：active。
+状态：done。
 
 - 新增本文，固定一级素材画廊与二级调参的方向。
 - 与现有产品文档对齐 Basic / Advanced 边界。
 - 明确本轮不改 action group v2 storage、不改 runtime random material selection。
 
 ### Wave 1: Level-1 Gallery Read Model And Markup
+
+状态：done。
 
 目标：把一级页从 action card list 改为 action-group gallery rows。
 
@@ -175,6 +177,8 @@ Standalone QA URL: http://localhost:1420/?view=console with action editor sectio
 
 ### Wave 2: Add-Material Entry Rewire
 
+状态：done。
+
 目标：让一级主操作变成添加素材，而不是替换当前图。
 
 - 将一级 `+ 添加素材` 接到现有素材池 add flow。
@@ -185,6 +189,8 @@ Standalone QA URL: http://localhost:1420/?view=console with action editor sectio
 
 ### Wave 3: Detail Page / Advanced Parameter Move
 
+状态：done。
+
 目标：把行为参数从一级行移出，进入动作组详情。
 
 - 新增 `activeAssetsPage` 状态，例如 `action-group-detail`，或复用并扩展 `material-manager`。
@@ -194,6 +200,8 @@ Standalone QA URL: http://localhost:1420/?view=console with action editor sectio
 
 ### Wave 4: Visual Hardening
 
+状态：done；浏览器三档 QA 记录见下方 Verification Notes。
+
 目标：让动作编辑符合控制台 desktop authoring 工具气质。
 
 - CSS 从 large card / preview shell 收敛到 resource-manager row + gallery tile。
@@ -202,6 +210,8 @@ Standalone QA URL: http://localhost:1420/?view=console with action editor sectio
 - 检查窄窗口 fallback：`1100x760`、`820x620`、`560x420`。
 
 ### Wave 5: Tests And Documentation Backfill
+
+状态：done。
 
 目标：替换旧卡片断言，补齐新 IA 行为测试。
 
@@ -221,16 +231,27 @@ Standalone QA URL: http://localhost:1420/?view=console with action editor sectio
 
 ## Acceptance Criteria
 
-- [ ] 用户进入动作编辑一级页时，第一眼能看到动作组与其多张素材，而不是只看到一张 preview 卡片。
-- [ ] 一级页默认不再沿用每页 5 张大卡的截断心智；动作组行应支持按状态组扫读，或在临时分页下显著提高行列表可见性并保留后续滚动 / 分组迁移记录。
-- [ ] 每个动作组行都有可见的 `+ 添加素材` tile，不依赖 hover 才能发现主操作。
-- [ ] 添加素材默认加入当前动作组素材池，不移除已有素材。
-- [ ] 添加素材后，active suite 的 `actionGroupsV2` canonical material pool 与 legacy `actionGroupMaterialPools` compatibility projection 保持一致。
-- [ ] 封面素材、启用素材、停用素材和空素材状态能被清楚区分。
-- [ ] 时长、动作模板和触发方式位于二级详情 / 高级调参层，不再成为一级主表单。
-- [ ] 旧单素材 preferences 和旧 `.zpet` 包仍可投影为单素材画廊行。
-- [ ] 非默认 / 导入套组缺少 optional action material 时继续显示空态，不借用默认角色素材。
-- [ ] 运行时行为、action group v2 storage 和 package compatibility 不因本轮 UI IA 调整发生语义变化。
+- [x] 用户进入动作编辑一级页时，第一眼能看到动作组与其多张素材，而不是只看到一张 preview 卡片。
+- [x] 一级页默认不再沿用每页 5 张大卡的截断心智；当前默认每页 24 条行式动作组，内置动作组可在一页扫读，后续动作组数量明显膨胀时再引入分组滚动或虚拟化。
+- [x] 每个动作组行都有可见的 `+ 添加素材` tile，不依赖 hover 才能发现主操作。
+- [x] 添加素材默认加入当前动作组素材池，不移除已有素材。
+- [x] 添加素材后，active suite 的 `actionGroupsV2` canonical material pool 与 legacy `actionGroupMaterialPools` compatibility projection 保持一致。
+- [x] 封面素材、启用素材、停用素材和空素材状态能被清楚区分。
+- [x] 时长、动作模板和触发方式位于二级详情 / 高级调参层，不再成为一级主表单。
+- [x] 旧单素材 preferences 和旧 `.zpet` 包仍可投影为单素材画廊行。
+- [x] 非默认 / 导入套组缺少 optional action material 时继续显示空态，不借用默认角色素材。
+- [x] 运行时行为、action group v2 storage 和 package compatibility 不因本轮 UI IA 调整发生语义变化。
+
+## Verification Notes
+
+- `2026-06-14`：`npx vitest run src/console/action-editor-preview.test.ts src/console/action-editor-create-group-panel.test.ts src/styles-action-editor.test.ts src/console/action-editor-card.test.ts src/console/action-editor-panel.test.ts src/console/action-editor-duration-template.test.ts` 通过，共 68 个动作编辑相关测试，覆盖一级素材画廊、添加素材写入、详情 inspector 保存、新建动作组、样式合约和 v2 / legacy material pool 同步。
+- `2026-06-14`：`npm run build` 通过。
+- `2026-06-14`：`npm test` 已执行；动作编辑相关测试全部通过，但完整套件仍有 14 个失败，集中在默认套组图库投影、旧 `appearanceSources` 期望和 AI shared UI 样式合约（如 `src/console/gallery-panel.test.ts`、`src/suite/pet-suite-package-import.test.ts`、`src/pet-app/app.integration.test.ts`、`src/state/pet-control-surface-settings.test.ts`、`src/styles-shared-ui.test.ts`、`src/console/app-render-model.test.ts`）。这些失败不在本轮修改文件范围内，作为独立验证残留记录。
+- `2026-06-14` 浏览器 QA：在独立工作树服务 `http://127.0.0.1:1421/?view=console` 打开控制台并进入 `动作编辑` section；主工作区当时占用 1420，因此本次用 1421 作为 fallback 端口。
+- `2026-06-14` 浏览器 QA 视口记录：
+  - `1100x760 @ DPR 1`：17 条动作组行、17 个可见 `+ 添加素材` 入口、17 个 hidden detail controls；`scrollWidth=clientWidth=1100`，无横向溢出；首行动作组高 138px，添加 tile 86x112，hidden detail controls computed `display: none`。
+  - `820x620 @ DPR 1`：17 条动作组行、17 个可见 `+ 添加素材` 入口、17 个 hidden detail controls；`scrollWidth=clientWidth=820`，无横向溢出；主内容区内部滚动可达。
+  - `560x420 @ DPR 1`：17 条动作组行、17 个可见 `+ 添加素材` 入口、17 个 hidden detail controls；`scrollWidth=clientWidth=560`，无横向溢出；主内容区内部滚动后首行可进入视口，hidden detail controls computed `display: none`。
 
 ## Non-Goals
 

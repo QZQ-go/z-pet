@@ -14,7 +14,6 @@ import { mountPetConsoleApp } from "./app";
 import {
   createStorageStub,
   createTestAppearance,
-  expectActionEditorRuntimePreview,
   expectDefaultSuiteRestPhoneSource,
   getActionEditorActionCard,
   getVisibleActionEditorActionCards,
@@ -86,7 +85,7 @@ describe("action-editor-card", () => {
     window.history.replaceState({}, "", "http://localhost:3000/");
   });
 
-  it("renders 动作编辑 as a flat action-group card list with tags in the right-side meta stack", () => {
+  it("renders 动作编辑 as action-group material gallery rows with visible add tiles", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -109,7 +108,7 @@ describe("action-editor-card", () => {
     expect(
       root.querySelectorAll("[data-action-editor-action-card]"),
     ).toHaveLength(17);
-    expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
+    expect(getVisibleActionEditorActionCards(root)).toHaveLength(17);
     const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
     const headPatCard = getActionEditorActionCard(root, "feedback-head-pat");
     const expressionCard = getActionEditorActionCard(root, "expression");
@@ -120,20 +119,15 @@ describe("action-editor-card", () => {
     const restPhoneTag = restPhoneCard.querySelector<HTMLElement>(
       '[data-action-editor-state-tag="free-activity"]',
     );
-    const restPhoneMetaStack = restPhoneCard.querySelector<HTMLElement>(
-      ".pet-action-editor-action-card__meta-stack",
-    );
 
     expect(restPhoneTag).not.toBeNull();
-    expect(restPhoneCard.classList.contains("pet-ui-surface-card")).toBe(true);
+    expect(restPhoneCard.classList.contains("pet-action-editor-gallery-row")).toBe(true);
     expect(restPhoneTag?.classList.contains("pet-ui-tag")).toBe(true);
     expect(restPhoneTag?.textContent).toBe("自由活动");
-    expect(restPhoneMetaStack?.contains(restPhoneTag as Node)).toBe(true);
+    expect(restPhoneCard.querySelector('[data-action-editor-add-material="rest-phone"]')?.textContent).toContain("添加素材");
     expect(
-      restPhoneCard
-        .querySelector(".pet-action-editor-action-card__copy")
-        ?.contains(restPhoneTag as Node),
-    ).toBe(false);
+      restPhoneCard.querySelector('[data-action-editor-material-tile="rest-phone"], [data-action-editor-gallery-empty="rest-phone"]'),
+    ).not.toBeNull();
     expect(
       restPhoneCard.querySelector(".pet-action-editor-action-card__state-meta"),
     ).toBeNull();
@@ -157,13 +151,18 @@ describe("action-editor-card", () => {
       )?.textContent,
     ).toBe("星星眼时播放");
     expect(
-      restPhoneMetaStack?.querySelector('[data-settings-status="rest-phone"]'),
+      restPhoneCard.querySelector('[data-settings-status="rest-phone"]'),
     ).not.toBeNull();
     expect(
-      root.querySelector(
-        '[data-action-editor-action-card="rest-phone"] [data-action-editor-duration="rest-phone"]',
-      ),
-    ).not.toBeNull();
+      root.querySelector('[data-action-editor-detail-controls="rest-phone"]')?.hasAttribute("hidden"),
+    ).toBe(true);
+    expect(
+      getComputedStyle(
+        root.querySelector<HTMLElement>(
+          '[data-action-editor-detail-controls="rest-phone"]',
+        ) as HTMLElement,
+      ).display,
+    ).toBe("none");
     expect(
       expressionCard.querySelector<HTMLElement>(
         '[data-action-editor-state-tag="expression"]',
@@ -173,7 +172,7 @@ describe("action-editor-card", () => {
     expect(expressionSingingCard.textContent).toContain("唱歌表情组");
   });
 
-  it("renders non-default suite blank optional action previews as empty states", () => {
+  it("renders non-default suite blank optional action materials as empty states", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
     seedTwoSuitePreferences(storage, "suite-bunny");
@@ -187,28 +186,20 @@ describe("action-editor-card", () => {
 
     const expressionCard = getActionEditorActionCard(root, "expression");
     const thinkingCard = getActionEditorActionCard(root, "feedback-thinking");
-    const expressionImage = expressionCard.querySelector(
-      'img[data-settings-preview="expression"]',
-    );
-    const thinkingImage = thinkingCard.querySelector(
-      'img[data-settings-preview="feedback-thinking"]',
-    );
     const emptyPreview = expressionCard.querySelector<HTMLElement>(
-      '[data-action-editor-empty-preview="expression"]',
+      '[data-action-editor-gallery-empty="expression"], [data-action-editor-empty-preview="expression"]',
     );
     const thinkingEmptyPreview = thinkingCard.querySelector<HTMLElement>(
-      '[data-action-editor-empty-preview="feedback-thinking"]',
+      '[data-action-editor-gallery-empty="feedback-thinking"], [data-action-editor-empty-preview="feedback-thinking"]',
     );
 
-    expect(expressionImage).toBeNull();
-    expect(thinkingImage).toBeNull();
     expect(emptyPreview).not.toBeNull();
     expect(thinkingEmptyPreview).not.toBeNull();
     expect(emptyPreview?.textContent).toContain("未配置素材");
     expect(thinkingEmptyPreview?.textContent).toContain("未配置素材");
   });
 
-  it("paginates the actionEditor action-group list to five visible cards per page", () => {
+  it("renders the actionEditor gallery without five-card pagination truncation", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -232,62 +223,9 @@ describe("action-editor-card", () => {
     expect(
       root.querySelector("[data-action-editor-list-toolbar]"),
     ).not.toBeNull();
-    expect(
-      getVisibleActionEditorActionCards(root).map(
-        (card) => card.dataset.actionEditorActionCard,
-      ),
-    ).toEqual([
-      "idle",
-      "rest-phone",
-      "rest-tiptoe",
-      "rest-popsicle",
-      "feedback-head-pat",
-    ]);
-    expect(pageStatus?.textContent).toBe("第 1/4 页");
+    expect(getVisibleActionEditorActionCards(root)).toHaveLength(17);
+    expect(pageStatus?.textContent).toBe("第 1/1 页");
     expect(previousPage?.disabled).toBe(true);
-    expect(nextPage?.disabled).toBe(false);
-
-    nextPage?.click();
-
-    expect(
-      getVisibleActionEditorActionCards(root).map(
-        (card) => card.dataset.actionEditorActionCard,
-      ),
-    ).toEqual([
-      "feedback-shy",
-      "feedback-phone-call",
-      "feedback-thinking",
-      "expression",
-      "expression-singing",
-    ]);
-    expect(pageStatus?.textContent).toBe("第 2/4 页");
-    expect(previousPage?.disabled).toBe(false);
-    expect(nextPage?.disabled).toBe(false);
-
-    nextPage?.click();
-
-    expect(
-      getVisibleActionEditorActionCards(root).map(
-        (card) => card.dataset.actionEditorActionCard,
-      ),
-    ).toEqual([
-      "expression-crying",
-      "expression-angry",
-      "expression-happy",
-      "expression-sleepy",
-      "expression-smug",
-    ]);
-    expect(pageStatus?.textContent).toBe("第 3/4 页");
-    expect(nextPage?.disabled).toBe(false);
-
-    nextPage?.click();
-
-    expect(
-      getVisibleActionEditorActionCards(root).map(
-        (card) => card.dataset.actionEditorActionCard,
-      ),
-    ).toEqual(["expression-confused", "working"]);
-    expect(pageStatus?.textContent).toBe("第 4/4 页");
     expect(nextPage?.disabled).toBe(true);
   });
 
@@ -349,31 +287,30 @@ describe("action-editor-card", () => {
     expressionFilter?.click();
 
     expect(expressionFilter?.getAttribute("aria-pressed")).toBe("true");
-    expect(
-      getVisibleActionEditorActionCards(root).map(
-        (card) => card.dataset.actionEditorActionCard,
-      ),
-    ).toEqual([
+    expect(getVisibleActionEditorActionCards(root).map((card) => card.dataset.actionEditorActionCard)).toEqual([
       "expression",
       "expression-singing",
       "expression-crying",
       "expression-angry",
       "expression-happy",
+      "expression-sleepy",
+      "expression-smug",
+      "expression-confused",
     ]);
     expect(resultSummary?.textContent).toBe("表情 · 8 项");
 
     allFilter?.click();
 
     expect(allFilter?.getAttribute("aria-pressed")).toBe("true");
-    expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
+    expect(getVisibleActionEditorActionCards(root)).toHaveLength(17);
     expect(resultSummary?.textContent).toBe("全部 · 17 项");
-    expect(pageStatus?.textContent).toBe("第 1/4 页");
+    expect(pageStatus?.textContent).toBe("第 1/1 页");
     expect(
       root.querySelector('[data-action-editor-state-filter^="trigger:"]'),
     ).toBeNull();
   });
 
-  it("places actionEditor card reset beside the preview image action inside the hover overlay", () => {
+  it("places actionEditor reset and detail actions in the gallery row action area", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -385,31 +322,21 @@ describe("action-editor-card", () => {
     openActionEditorAssetsPanel(root);
 
     const card = getActionEditorActionCard(root, "idle");
-    const previewActions = card.querySelector<HTMLElement>(
-      "[data-action-editor-preview-actions]",
-    );
     const chooseLibrary = card.querySelector<HTMLButtonElement>(
       '[data-action-editor-choose-library="idle"]',
     );
     const reset = card.querySelector<HTMLButtonElement>(
       '[data-action="reset-action-editor-asset"][data-slot="idle"]',
     );
-    const toolbar = card.querySelector<HTMLElement>(
-      ".pet-action-editor-action-card__toolbar",
+    const rowActions = card.querySelector<HTMLElement>(
+      ".pet-action-editor-gallery-row__actions",
     );
 
-    expect(previewActions).not.toBeNull();
     expect(chooseLibrary).not.toBeNull();
     expect(reset).not.toBeNull();
-    expect(previewActions?.contains(chooseLibrary)).toBe(true);
-    expect(previewActions?.contains(reset)).toBe(true);
-    expect(toolbar?.contains(chooseLibrary)).not.toBe(true);
-    expect(toolbar?.contains(reset)).not.toBe(true);
-    expect(
-      card
-        .querySelector(".pet-action-editor-action-card__preview-shell")
-        ?.contains(previewActions),
-    ).toBe(true);
+    expect(card.querySelector('[data-action-editor-manage-materials="idle"]')?.textContent).toContain("详情");
+    expect(rowActions?.contains(reset)).toBe(true);
+    expect(rowActions?.contains(chooseLibrary)).not.toBe(true);
     expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
   });
 
@@ -472,28 +399,15 @@ describe("action-editor-card", () => {
     openActionEditorAssetsPanel(root);
 
     const actionCard = getActionEditorActionCard(root, "feedback-shy");
-    const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
-      '[data-action-editor-preview-trigger="feedback-shy"]',
-    );
-
-    if (!previewTrigger) {
-      throw new Error("Expected feedback-shy preview trigger to mount");
-    }
-
     const stateTag = actionCard.querySelector<HTMLElement>(
       '[data-action-editor-state-tag="user-feedback"]',
     );
-    const metaStack = actionCard.querySelector<HTMLElement>(
-      ".pet-action-editor-action-card__meta-stack",
+    const addTile = actionCard.querySelector<HTMLButtonElement>(
+      '[data-action-editor-add-material="feedback-shy"]',
     );
 
     expect(stateTag?.textContent).toBe("用户反馈");
-    expect(metaStack?.contains(stateTag as Node)).toBe(true);
-    expect(
-      actionCard
-        .querySelector(".pet-action-editor-action-card__copy")
-        ?.contains(stateTag as Node),
-    ).toBe(false);
+    expect(addTile?.textContent).toContain("添加素材");
     expect(actionCard.textContent).toContain("害羞反馈组");
     expect(
       actionCard.querySelector(".pet-action-editor-action-card__description")
@@ -502,20 +416,10 @@ describe("action-editor-card", () => {
     expect(
       actionCard.querySelector(".pet-action-editor-action-card__rule-summary"),
     ).toBeNull();
-    expect(actionCard.textContent).toContain("7s");
-    expect(actionCard.textContent).toContain("当前动作：害羞抖动");
-    expect(actionCard.textContent).toContain("播放类型");
-    expect(actionCard.textContent).toContain("单次播放");
+    expect(actionCard.textContent).toContain("未配置素材");
     expect(actionCard.textContent).toContain("Custom");
-    expectActionEditorRuntimePreview(actionCard, {
-      actionEditorPreviewStage: "runtime-action",
-      runtimePreview: "action",
-      appliedActionId: "panic-shake",
-      playbackMode: "once",
-      effectPresets: "micro-tilt",
-    });
 
-    previewTrigger.click();
+    addTile?.click();
 
     const pickerPage = root.querySelector<HTMLElement>(
       '[data-action-editor-picker-page="feedback-shy"]',
@@ -525,11 +429,11 @@ describe("action-editor-card", () => {
     expect(pickerPage?.querySelector("h2")?.textContent).toBe("害羞反馈组");
     expect(pickerPage?.textContent).toContain("Action Editor / user-feedback");
     expect(pickerPage?.textContent).toContain(
-      "为 feedback-shy 选择图片。当前动作：害羞抖动。",
+      "为 feedback-shy 添加素材。当前动作：害羞抖动。",
     );
   });
 
-  it("keeps actionEditor behavior controls inside an advanced disclosure", () => {
+  it("moves actionEditor behavior controls into the detail inspector", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -539,34 +443,36 @@ describe("action-editor-card", () => {
     });
 
     const actionCard = openRestPhoneActionEditorCard(root);
+    actionCard
+      .querySelector<HTMLButtonElement>('[data-action-editor-manage-materials="rest-phone"]')
+      ?.click();
 
     expect(
       root.querySelectorAll("[data-action-editor-action-group]"),
     ).toHaveLength(0);
-    const advancedDetails = actionCard.querySelector<HTMLDetailsElement>(
-      '[data-action-editor-advanced="rest-phone"]',
+    const inspector = root.querySelector<HTMLElement>(
+      '[data-action-editor-detail-inspector="rest-phone"]',
     );
 
-    expect(advancedDetails).not.toBeNull();
-    expect(advancedDetails?.open).toBe(false);
+    expect(inspector).not.toBeNull();
     expect(
-      actionCard.querySelector(
+      root.querySelector(
         '[data-action-editor-choose-library="rest-phone"]',
       ),
-    ).not.toBeNull();
+    ).toBeNull();
     expect(
-      actionCard.querySelector(
+      inspector?.querySelector(
         '[data-action-editor-action-template="rest-phone"]',
       ),
     ).not.toBeNull();
     expect(
-      actionCard.querySelector(
+      inspector?.querySelector(
         '[data-action-editor-trigger-rule="rest-phone"][data-action-editor-trigger-current-token="scheduler.free-activity"] [data-action-editor-trigger-source]',
       ),
     ).not.toBeNull();
-    expect(actionCard.textContent).toContain("随机自由活动");
-    expect(actionCard.textContent).toContain("触发方式");
-    expect(actionCard.textContent).toContain(
+    expect(inspector?.textContent).toContain("随机自由活动");
+    expect(inspector?.textContent).toContain("触发方式");
+    expect(inspector?.textContent).toContain(
       "修改后会在下次进入该动作组时生效",
     );
   });
@@ -750,6 +656,6 @@ describe("action-editor-card", () => {
     expect(
       idleCard.querySelector('[data-action-editor-summary-meta="idle"]')
         ?.textContent,
-    ).not.toContain("可选模板：静息");
+    ).toContain("可选模板：静息");
   });
 });

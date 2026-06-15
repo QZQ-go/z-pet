@@ -23,6 +23,7 @@
 ## One-line Index
 
 - [Diagnostics Export Simplification Roadmap](./2026-06-14-diagnostics-export-simplification-roadmap.md): diagnostics panel now has one clipboard JSON export report with structured renderer/native/AI sections and no local AI diagnostic copy buttons in production UI.
+- [Action Editor Gallery IA Roadmap](./2026-06-14-action-editor-gallery-ia-roadmap.md): action editor level-1 moved to action-group material gallery rows with visible add-material tiles, detail inspector ownership and responsive QA.
 - [Action Group Data Model v2 Roadmap](./2026-06-14-action-group-data-model-v2-roadmap.md): actionGroupsV2 canonical projection / storage, runtime adapter, import projection and v1 export compatibility landed.
 - [Diagnostics SQLite Roadmap](./2026-06-13-diagnostics-sqlite-roadmap.md): native diagnostics moved to SQLite with redaction facade, retention, fallback ring buffer and console diagnostics entry.
 - [Action Editor Basic / Advanced Split Roadmap](./2026-06-13-action-editor-basic-advanced-split-roadmap.md): action editor default cards focus on preview/material summary, with duration/template/playback/trigger moved into advanced controls.

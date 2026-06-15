@@ -84,15 +84,15 @@ describe('action editor styles contract', () => {
 		expect(styles).not.toContain('pet-action-editor-preview-alert-once-cadence');
 	});
 
-	it('styles the actionEditor as flat action cards with right-side quiet tag metadata', () => {
+	it('styles the actionEditor as compact material gallery rows with visible add tiles', () => {
 		expectRuleContains('.pet-action-editor-list-controls', [
 			/display:\s*flex;/,
 			/align-items:\s*center;/,
 			/justify-content:\s*space-between;/,
-			/gap:\s*16px;/,
-			/padding:\s*12px;/,
+			/gap:\s*12px;/,
+			/padding:\s*10px\s+12px;/,
 			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-			/border-radius:\s*16px;/,
+			/border-radius:\s*8px;/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*82%,\s*transparent\);/,
 		]);
 		expectRuleContains('.pet-action-editor-list-controls__filters', [
@@ -127,33 +127,39 @@ describe('action editor styles contract', () => {
 		]);
     expectRuleContains('.pet-action-editor-action-card-list', [
       /display:\s*grid;/,
-      /gap:\s*16px;/,
+      /gap:\s*8px;/,
     ]);
-    expectRuleContainsFrom(styles, '.pet-ui-surface-card', [
+    expectRuleContains('.pet-action-editor-gallery-row', [
       /display:\s*grid;/,
-      /padding:\s*var\(--pet-ui-card-padding,\s*18px\);/,
-      /border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
-      /border-radius:\s*var\(--pet-ui-card-radius,\s*var\(--pet-ui-radius-panel\)\);/,
-      /background:\s*var\(--pet-ui-surface\);/,
+      /grid-template-columns:\s*minmax\(168px,\s*220px\)\s+minmax\(0,\s*1fr\)\s+auto;/,
+      /align-items:\s*center;/,
+      /gap:\s*12px;/,
+      /padding:\s*10px\s+12px;/,
+      /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+      /border-radius:\s*8px;/,
+    ]);
+    expectRuleContains('.pet-action-editor-gallery-row__materials', [
+      /display:\s*flex;/,
+      /align-items:\s*stretch;/,
+      /gap:\s*8px;/,
+      /overflow-x:\s*auto;/,
+    ]);
+    expectRuleContains('.pet-action-editor-gallery-row__material-tile,\n.pet-action-editor-gallery-row__add-tile,\n.pet-action-editor-gallery-row__empty', [
+      /flex:\s*0\s+0\s+86px;/,
+      /width:\s*86px;/,
+      /min-height:\s*112px;/,
+      /border-radius:\s*8px;/,
+    ]);
+    expectRuleContains('.pet-action-editor-gallery-row__add-tile', [
+      /display:\s*grid;/,
+      /place-items:\s*center;/,
+      /color:\s*var\(--pet-console-accent\);/,
     ]);
     expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-action-card', [
       /--pet-ui-card-gap:\s*14px;/,
     ]);
     expectRuleOmits('.pet-action-editor-action-card', [
       /box-shadow:\s*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.04\);/,
-    ]);
-    expectRuleContains('.pet-action-editor-action-card__header', [
-      /display:\s*grid;/,
-      /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
-      /gap:\s*16px;/,
-      /align-items:\s*start;/,
-    ]);
-    expectRuleContains('.pet-action-editor-action-card__meta-stack', [
-      /display:\s*flex;/,
-      /flex-direction:\s*column;/,
-      /align-items:\s*flex-end;/,
-      /gap:\s*8px;/,
-      /min-width:\s*max-content;/,
     ]);
     expectRuleContains('.pet-action-editor-action-card__tag-row', [
       /display:\s*flex;/,

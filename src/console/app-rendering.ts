@@ -253,7 +253,7 @@ export function renderConsoleMarkup({
 							<div class="pet-console-section__heading">
 								<p class="pet-console-section__eyebrow">Assets</p>
 								<h2>动作编辑</h2>
-								<p class="pet-console-section__caption">默认直接展示动作组平铺卡片；图片覆盖继续即时写入偏好并同步到当前桌宠外观，选择器返回后回到同一平铺列表。</p>
+								<p class="pet-console-section__caption">默认展示动作组素材画廊；从每行动作组末尾添加素材会加入当前素材池，详情页承接行为参数和完整素材管理。</p>
 							</div>
 							<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-create-group-open>增加动作组</button>
 						</div>
@@ -277,6 +277,7 @@ export function renderConsoleMarkup({
 											systemItems: systemGalleryItems,
 											galleryItems: scopedGalleryItems,
 											preferencesSnapshot: { gallerySystemItemNames },
+											triggerBindings,
 										})
 								: activeActionEditorAssetsPage === "create-group-picker" &&
 									  customActionGroupDraft
@@ -300,7 +301,6 @@ export function renderConsoleMarkup({
 											})
 										: renderActionEditorActionCardList({
 												actionGroups: actionEditorModel.actionGroups,
-												appearance,
 												triggerBindings,
 												activeFilter: activeActionEditorActionGroupFilter,
 												activePage: activeActionEditorActionGroupPage,

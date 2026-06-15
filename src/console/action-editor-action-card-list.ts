@@ -1,13 +1,10 @@
 import type {
   PetActionEditorActionGroup,
   PetActionEditorStateGroupId,
+  PetActionGroupMaterialProjection,
 } from "../suite/pet-action-editor-model";
-import {
-  type PetAppearanceConfig,
-  resolveAssetForSlot,
-} from "../asset-store/pet-appearance";
 import type { PetTriggerBindings } from "../state/pet-preferences";
-import { renderActionEditorActionGroupPreviewMedia } from "./panels";
+import { renderActionEditorEmptyPreview } from "./panels";
 import { escapeHtml, formatDuration } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import {
@@ -20,7 +17,7 @@ export type PetActionEditorActionGroupFilter =
   | "all"
   | PetActionEditorStateGroupId;
 
-export const ACTION_EDITOR_ACTION_GROUPS_PER_PAGE = 5;
+export const ACTION_EDITOR_ACTION_GROUPS_PER_PAGE = 24;
 
 export function mountActionEditorActionGroupListInteractions({
   root,
@@ -277,6 +274,102 @@ export function formatActionEditorMaterialPoolSummary(
   return `${enabledCount}/${materialCount} 张素材启用`;
 }
 
+function formatActionEditorMaterialStatus(material: {
+  enabled: boolean;
+  isLegacySingleMaterial: boolean;
+}): string {
+  if (material.isLegacySingleMaterial) {
+    return "单素材";
+  }
+
+  return material.enabled ? "启用" : "停用";
+}
+
+function resolveActionEditorMaterialLabel(
+  material: {
+    assetRef: PetActionGroupMaterialProjection["assetRef"];
+    label?: string;
+  },
+  fallbackLabel: string,
+): string {
+  const assetIdParts = material.assetRef?.assetId.split("/") ?? [];
+
+  return (
+    material.label ??
+    assetIdParts[assetIdParts.length - 1] ??
+    fallbackLabel
+  );
+}
+
+function renderActionEditorGalleryMaterialTile({
+  actionGroup,
+  material,
+  isCover,
+}: {
+  actionGroup: PetActionEditorActionGroup;
+  material: PetActionGroupMaterialProjection;
+  isCover: boolean;
+}): string {
+  const label = escapeHtml(
+    resolveActionEditorMaterialLabel(material, actionGroup.definition.name),
+  );
+  const status = formatActionEditorMaterialStatus(material);
+  const stateAttribute = material.enabled ? "enabled" : "disabled";
+
+  return `
+		<div
+			class="pet-action-editor-gallery-row__material-tile"
+			data-action-editor-material-tile="${escapeHtml(actionGroup.id)}"
+			data-action-editor-material-state="${stateAttribute}"
+			data-action-editor-material-cover="${isCover ? "true" : "false"}"
+		>
+			<div class="pet-action-editor-gallery-row__material-thumb">
+				${
+          material.src
+            ? `<img src="${escapeHtml(material.src)}" alt="${label}" />`
+            : renderActionEditorEmptyPreview({
+                slot: actionGroup.slot,
+                label: "未配置素材",
+              })
+        }
+			</div>
+			<div class="pet-action-editor-gallery-row__material-meta">
+				<span>${label}</span>
+				<small>${isCover ? "封面" : status}</small>
+			</div>
+		</div>
+	`.trim();
+}
+
+function formatActionEditorMaterialCountSummary(
+  actionGroup: PetActionEditorActionGroup,
+): string {
+  if (!actionGroup.materialPool) {
+    return "未配置素材";
+  }
+
+  const persistentMaterialCount = actionGroup.materialPool.materials.filter(
+    (material) => !material.isLegacySingleMaterial,
+  ).length;
+  const persistentEnabledCount = actionGroup.materialPool.enabledMaterials.filter(
+    (material) => !material.isLegacySingleMaterial,
+  ).length;
+
+  if (persistentMaterialCount > 0) {
+    return `${persistentMaterialCount} 张素材 · ${persistentEnabledCount} 张启用`;
+  }
+
+  if (actionGroup.materialPool.usesLegacySingleMaterial) {
+    const legacyMaterial = actionGroup.materialPool.materials.find(
+      (material) => material.isLegacySingleMaterial && material.enabled,
+    );
+
+    return legacyMaterial ? "1 张旧单素材 · 1 张启用" : "未配置素材";
+  }
+
+  return "未配置素材";
+}
+
 function getActionEditorStateGroupFilterOptions(
   actionGroups: readonly PetActionEditorActionGroup[],
 ): Array<{
@@ -385,14 +478,12 @@ function renderActionEditorActionGroupListToolbar({
 
 export function renderActionEditorActionCardList({
   actionGroups,
-  appearance,
   triggerBindings,
   activeFilter,
   activePage,
   openMenuId,
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
-  appearance: PetAppearanceConfig;
   triggerBindings: PetTriggerBindings;
   activeFilter: PetActionEditorActionGroupFilter;
   activePage: number;
@@ -430,7 +521,7 @@ export function renderActionEditorActionCardList({
       activeFilter,
       activePage,
     })}
-		<div class="pet-action-editor-action-card-list" aria-label="Action Editor action groups">
+		<div class="pet-action-editor-action-card-list pet-action-editor-gallery" aria-label="Action Editor action groups">
 			${actionGroups
         .map((actionGroup) => {
           const groupDefinition = actionGroup.definition;
@@ -439,26 +530,6 @@ export function renderActionEditorActionCardList({
           const actionGroupId = escapeHtml(actionGroup.id);
           const actionGroupSlot = escapeHtml(actionGroup.slot);
           const actionGroupSource = actionGroup.source ?? "system";
-          const previewSrc = resolveAssetForSlot(
-            appearance,
-            actionGroup.slot,
-          ).src;
-          const previewMediaSrc =
-            actionGroup.materialPool?.coverMaterial?.src ??
-            actionGroup.resolvedVisual?.src ??
-            previewSrc;
-          const previewMedia = renderActionEditorActionGroupPreviewMedia({
-            slot: actionGroup.slot,
-            name: groupDefinition.name,
-            previewSrc: previewMediaSrc,
-            usesSystemDefault: summary.usesSystemDefault,
-            previewAppliedActionId: summary.previewAppliedActionId,
-            previewRuntimePlaybackType:
-              summary.previewRuntimePlaybackType ??
-              summary.previewTemplatePlaybackType,
-            previewAppliedActionEffectPresets:
-              summary.previewAppliedActionEffectPresets,
-          });
           const statusLabel =
             resolveActionEditorActionGroupStatusLabel(actionGroup);
           const actionSummary = summary.runtimeActionSummary;
@@ -507,9 +578,31 @@ export function renderActionEditorActionCardList({
           const idleDefaultOption = summary.usesSystemDefault
             ? '<option value="" selected>默认待机</option>'
             : "";
-          const materialSummary =
-            formatActionEditorMaterialPoolSummary(actionGroup);
-          const cardSummaryMeta = `${groupDefinition.stateGroupName} · ${materialSummary}`;
+          const gallerySummary = formatActionEditorMaterialCountSummary(actionGroup);
+          const visibleMaterials = (actionGroup.materialPool?.materials ?? []).filter(
+            (material) =>
+              !material.isLegacySingleMaterial ||
+              material.enabled ||
+              material.src ||
+              material.assetRef,
+          );
+          const materialTilesMarkup =
+            visibleMaterials.length === 0
+              ? `
+									<div class="pet-action-editor-gallery-row__empty" data-action-editor-gallery-empty="${actionGroupId}">
+										未配置素材
+									</div>
+								`.trim()
+              : visibleMaterials
+                  .map((material) =>
+                    renderActionEditorGalleryMaterialTile({
+                      actionGroup,
+                      material,
+                      isCover:
+                        material.id === actionGroup.materialPool?.coverMaterial?.id,
+                    }),
+                  )
+                  .join("");
           const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
           const escapedExplanation = escapeHtml(explanation);
           const canDelete = canDeleteActionGroup(actionGroup);
@@ -519,87 +612,63 @@ export function renderActionEditorActionCardList({
               : `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${editable.isCustomized ? "" : " disabled"}`;
 
           return `
-					<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-action-editor-action-card" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
-								<div class="pet-action-editor-action-card__header">
-									<div class="pet-action-editor-action-card__copy">
-										<h3>${groupDefinition.name}</h3>
-										<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
-									</div>
-									<div class="pet-action-editor-action-card__meta-stack">
-										<div class="pet-action-editor-action-card__menu-row">
-											<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
-												<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
-												${triggerTagsMarkup}
-												<strong class="${PET_CONSOLE_UI_CLASSES.tag}" data-settings-status="${actionGroupId}">${statusLabel}</strong>
-											</div>
-											${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete })}
-										</div>
-										<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
-									</div>
+						<article class="pet-action-editor-action-card pet-action-editor-gallery-row" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
+							<div class="pet-action-editor-gallery-row__info">
+								<div class="pet-action-editor-action-card__copy">
+									<h3>${groupDefinition.name}</h3>
+									<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
 								</div>
-								<div class="pet-action-editor-action-card__body">
-									<div class="pet-action-editor-action-card__preview-column">
-										<div class="pet-action-editor-action-card__preview-shell">
-											<button
-												class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger"
-												type="button"
-												data-action-editor-preview-trigger="${actionGroupId}"
-												aria-label="预览 ${groupDefinition.name}"
-											>
-												<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
-													<span class="pet-console-asset-card__preview-label">Preview</span>
-													${previewMedia}
-												</span>
-											</button>
-											<div class="pet-action-editor-action-card__preview-actions" data-action-editor-preview-actions>
-												<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-choose-library="${actionGroupId}">更换图片</button>
-												<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-manage-materials="${actionGroupId}">管理素材池</button>
-												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" ${resetImageAttributes}>恢复默认</button>
-											</div>
-										</div>
-										<p class="pet-action-editor-action-card__material-summary" data-action-editor-material-summary="${actionGroupId}">${materialSummary}</p>
-									</div>
-									<div class="pet-action-editor-action-card__controls">
-										<details class="pet-action-editor-action-card__advanced" data-action-editor-advanced="${actionGroupId}">
-											<summary class="pet-action-editor-action-card__advanced-summary">
-												<span>高级参数</span>
-												<small>${formatDuration(editable.durationMs)} · ${actionSummary}</small>
-											</summary>
-											<div class="pet-action-editor-action-card__field-grid">
-												<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
-													<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-														<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
-														<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
-													</div>
-													<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
-													<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长；动作模板会在下次进入该动作组时生效。</span>
-												</label>
-												<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
-													<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-														<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">${actionFieldLabel}</span>
-													</div>
-													<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-														${
-                              summary.availableAppliedActions.length === 0
-                                ? `<option value="" selected>该动作组尚未注册模板</option>`
-                                : `${idleDefaultOption}${summary.availableAppliedActions
-                                    .map(
-                                      (action) =>
-                                        `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-                                    )
-                                    .join("")}`
-                            }
-													</select>
-													<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
-												</label>
-												${triggerFieldMarkup}
-												${playbackFieldMarkup}
-											</div>
-										</details>
-									</div>
+								<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
+									<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+									${triggerTagsMarkup}
+									<strong class="${PET_CONSOLE_UI_CLASSES.tag}" data-settings-status="${actionGroupId}">${statusLabel}</strong>
 								</div>
-							</article>
-						`;
+								<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${actionSummary}">${escapeHtml(`${gallerySummary} · ${actionSummary}`)}</p>
+							</div>
+							<div class="pet-action-editor-gallery-row__materials" data-action-editor-material-summary="${actionGroupId}" aria-label="${escapeHtml(groupDefinition.name)}素材">
+								${materialTilesMarkup}
+								<button class="pet-action-editor-gallery-row__add-tile" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}" aria-label="为${escapeHtml(groupDefinition.name)}添加素材">
+									<span aria-hidden="true">+</span>
+									<strong>添加素材</strong>
+								</button>
+							</div>
+							<div class="pet-action-editor-gallery-row__actions">
+								<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-manage-materials="${actionGroupId}">详情</button>
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" ${resetImageAttributes}>恢复默认</button>
+								${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete })}
+							</div>
+							<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}" hidden>
+								<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
+									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
+										<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
+									</div>
+									<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
+									<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长。</span>
+								</label>
+								<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">${actionFieldLabel}</span>
+									</div>
+									<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
+										${
+                      summary.availableAppliedActions.length === 0
+                        ? `<option value="" selected>该动作组尚未注册模板</option>`
+                        : `${idleDefaultOption}${summary.availableAppliedActions
+                            .map(
+                              (action) =>
+                                `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+                            )
+                            .join("")}`
+                    }
+									</select>
+									<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
+								</label>
+								${triggerFieldMarkup}
+								${playbackFieldMarkup}
+							</div>
+						</article>
+							`;
         })
         .join("")}
 		</div>

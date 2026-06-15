@@ -41,7 +41,6 @@ import {
   mountActionEditorActionGroupListInteractions,
   mountActionEditorPickerInteractions,
   resolveActionEditorActionGroupPanelState,
-  resolveActionEditorPickerGalleryMembership,
   resolveActionEditorPickerItemAssetRef,
   resolveActionEditorPickerViewModel,
   type ActionEditorOncePreviewLifecycleController,
@@ -536,12 +535,123 @@ export function mountActionEditorPanelInteractions({
     persistCreatedActionGroups(nextCreatedActionGroups);
   };
 
+  const mountActionGroupAdvancedControls = ({
+    actionGroup,
+    container,
+    title,
+  }: {
+    actionGroup: ReturnType<typeof createDesktopPetActionEditorModel>["actionGroups"][number];
+    container: ParentNode;
+    title: string;
+  }): void => {
+    const durationInput = container.querySelector<HTMLInputElement>(
+      `[data-action-editor-duration="${actionGroup.id}"]`,
+    );
+    const actionTemplateSelect = container.querySelector<HTMLSelectElement>(
+      `[data-action-editor-action-template="${actionGroup.id}"]`,
+    );
+
+    if (!durationInput || !actionTemplateSelect) {
+      return;
+    }
+
+    const persistActionGroupSettings = (): void => {
+      if (actionGroup.source === "user") {
+        persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => ({
+          ...createdActionGroup,
+          durationMs: clampRestDurationMs(Number(durationInput.value)),
+          selectedAppliedActionId: actionTemplateSelect.value || null,
+        }));
+        return;
+      }
+
+      applyLocalPreferenceUpdate(() =>
+        preferencesService.setActionEditorActionGroupSetting(actionGroup.slot, {
+          durationMs: clampRestDurationMs(Number(durationInput.value)),
+          selectedAppliedActionId: actionTemplateSelect.value || null,
+        }),
+      );
+    };
+
+    let lastCommittedDurationToastMs = clampRestDurationMs(
+      Number(durationInput.value),
+    );
+    let lastDurationWasCorrected = false;
+    let pendingDurationCorrectionToast = false;
+
+    const readDurationInputMs = (): number => {
+      const rawDurationMs = Number(durationInput.value);
+      const nextDurationMs = clampRestDurationMs(rawDurationMs);
+      lastDurationWasCorrected =
+        !Number.isFinite(rawDurationMs) ||
+        rawDurationMs < MIN_REST_DURATION_MS ||
+        rawDurationMs > MAX_REST_DURATION_MS ||
+        Math.round(rawDurationMs) !== nextDurationMs;
+      pendingDurationCorrectionToast ||= lastDurationWasCorrected;
+      durationInput.value = String(nextDurationMs);
+      return nextDurationMs;
+    };
+
+    const persistDurationSettings = (): void => {
+      readDurationInputMs();
+      persistActionGroupSettings();
+      syncActionEditorActionGroupPanel({
+        root,
+        actionEditorOncePreviewLifecycle,
+        appearanceConfig: getAppearanceConfig(),
+        preferences: getPreferences(),
+        actionGroupId: actionGroup.id,
+      });
+    };
+
+    const persistSelectedAction = (): void => {
+      persistActionGroupSettings();
+      syncActionEditorActionGroupPanel({
+        root,
+        actionEditorOncePreviewLifecycle,
+        appearanceConfig: getAppearanceConfig(),
+        preferences: getPreferences(),
+        actionGroupId: actionGroup.id,
+      });
+    };
+
+    durationInput.addEventListener("input", persistDurationSettings);
+    durationInput.addEventListener("change", () => {
+      const nextDurationMs = readDurationInputMs();
+      const shouldReportCorrection = pendingDurationCorrectionToast;
+      pendingDurationCorrectionToast = false;
+
+      if (!shouldReportCorrection && nextDurationMs === lastCommittedDurationToastMs) {
+        return;
+      }
+
+      lastCommittedDurationToastMs = nextDurationMs;
+      toastController.show({
+        title: shouldReportCorrection ? "停留时长已修正" : "停留时长已保存",
+        message: `${title} · ${formatDuration(nextDurationMs)}`,
+        tone: "success",
+      });
+    });
+
+    actionTemplateSelect.addEventListener("change", () => {
+      persistSelectedAction();
+      toastController.show({
+        title: "动作模板已保存",
+        message:
+          actionTemplateSelect.selectedOptions[0]?.textContent?.trim() ??
+          title,
+        tone: "success",
+      });
+    });
+  };
+
   const preferences = getPreferences();
   const actionEditorModel = createDesktopPetActionEditorModel({
     appearanceSources: preferences.appearanceSources,
     actionGroupSettings: preferences.actionEditorActionGroupSettings,
     actionGroups: preferences.actionGroups,
     createdActionGroups: preferences.createdActionGroups,
+    actionGroupMaterialPools: preferences.actionGroupMaterialPools,
     removedActionEditorActionGroupIds:
       preferences.removedActionEditorActionGroupIds ?? [],
   });
@@ -655,92 +765,23 @@ export function mountActionEditorPanelInteractions({
       const manageMaterialsAction = actionCard.querySelector<HTMLButtonElement>(
         `[data-action-editor-manage-materials="${actionGroupId}"]`,
       );
-      const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
-        `[data-action-editor-preview-trigger="${actionGroupId}"]`,
-      );
       const resetAction = actionCard.querySelector<HTMLButtonElement>(
         `[data-action-editor-reset-action-group-image="${actionGroupId}"]`,
-      );
-      const durationInput = actionCard.querySelector<HTMLInputElement>(
-        `[data-action-editor-duration="${actionGroupId}"]`,
-      );
-      const actionTemplateSelect = actionCard.querySelector<HTMLSelectElement>(
-        `[data-action-editor-action-template="${actionGroupId}"]`,
       );
 
       if (
         !chooseLibraryAction ||
         !manageMaterialsAction ||
-        !previewTrigger ||
-        !resetAction ||
-        !durationInput ||
-        !actionTemplateSelect
+        !resetAction
       ) {
         throw new Error(
           `Console actionEditor controls for ${slot} failed to mount`,
         );
       }
 
-      const persistActionGroupSettings = (): void => {
-        if (actionGroup.source === "user") {
-          persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => ({
-            ...createdActionGroup,
-            durationMs: clampRestDurationMs(Number(durationInput.value)),
-            selectedAppliedActionId: actionTemplateSelect.value || null,
-          }));
-          return;
-        }
-
-        applyLocalPreferenceUpdate(() =>
-          preferencesService.setActionEditorActionGroupSetting(slot, {
-            durationMs: clampRestDurationMs(Number(durationInput.value)),
-            selectedAppliedActionId: actionTemplateSelect.value || null,
-          }),
-        );
-      };
-
-      const persistDurationSettings = (): void => {
-        readDurationInputMs();
-        persistActionGroupSettings();
-        syncActionEditorActionGroupPanel({
-          root,
-          actionEditorOncePreviewLifecycle,
-          appearanceConfig: getAppearanceConfig(),
-          preferences: getPreferences(),
-          actionGroupId: actionGroup.id,
-        });
-      };
-
-      const persistSelectedAction = (): void => {
-        persistActionGroupSettings();
-        syncActionEditorActionGroupPanel({
-          root,
-          actionEditorOncePreviewLifecycle,
-          appearanceConfig: getAppearanceConfig(),
-          preferences: getPreferences(),
-          actionGroupId: actionGroup.id,
-        });
-      };
       const actionGroupTitle =
         actionCard.querySelector<HTMLElement>("h3")?.textContent?.trim() ??
         slot;
-      let lastCommittedDurationToastMs = clampRestDurationMs(
-        Number(durationInput.value),
-      );
-      let lastDurationWasCorrected = false;
-      let pendingDurationCorrectionToast = false;
-
-      const readDurationInputMs = (): number => {
-        const rawDurationMs = Number(durationInput.value);
-        const nextDurationMs = clampRestDurationMs(rawDurationMs);
-        lastDurationWasCorrected = !Number.isFinite(rawDurationMs) ||
-          rawDurationMs < MIN_REST_DURATION_MS ||
-          rawDurationMs > MAX_REST_DURATION_MS ||
-          Math.round(rawDurationMs) !== nextDurationMs;
-        pendingDurationCorrectionToast ||= lastDurationWasCorrected;
-        durationInput.value = String(nextDurationMs);
-        return nextDurationMs;
-      };
 
       chooseLibraryAction.addEventListener("click", () => {
         openActionEditorPickerForActionGroup(actionGroup.id);
@@ -748,10 +789,6 @@ export function mountActionEditorPanelInteractions({
 
       manageMaterialsAction.addEventListener("click", () => {
         openActionEditorMaterialManagerForActionGroup(actionGroup.id);
-      });
-
-      previewTrigger.addEventListener("click", () => {
-        openActionEditorPickerForActionGroup(actionGroup.id);
       });
 
       resetAction.addEventListener("click", () => {
@@ -779,32 +816,10 @@ export function mountActionEditorPanelInteractions({
         });
       });
 
-      durationInput.addEventListener("input", persistDurationSettings);
-      durationInput.addEventListener("change", () => {
-        const nextDurationMs = readDurationInputMs();
-        const shouldReportCorrection = pendingDurationCorrectionToast;
-        pendingDurationCorrectionToast = false;
-
-        if (!shouldReportCorrection && nextDurationMs === lastCommittedDurationToastMs) {
-          return;
-        }
-
-        lastCommittedDurationToastMs = nextDurationMs;
-        toastController.show({
-          title: shouldReportCorrection ? "停留时长已修正" : "停留时长已保存",
-          message: `${actionGroupTitle} · ${formatDuration(nextDurationMs)}`,
-          tone: "success",
-        });
-      });
-      actionTemplateSelect.addEventListener("change", () => {
-        persistSelectedAction();
-        toastController.show({
-          title: "动作模板已保存",
-          message:
-            actionTemplateSelect.selectedOptions[0]?.textContent?.trim() ??
-            actionGroupTitle,
-          tone: "success",
-        });
+      mountActionGroupAdvancedControls({
+        actionGroup,
+        container: actionCard,
+        title: actionGroupTitle,
       });
     });
 
@@ -1022,6 +1037,12 @@ export function mountActionEditorPanelInteractions({
         `Console actionEditor material manager for ${actionGroup.id} failed to mount`,
       );
     }
+
+    mountActionGroupAdvancedControls({
+      actionGroup,
+      container: root,
+      title: actionGroup.definition.name,
+    });
 
     backAction.addEventListener("click", () => {
       state.activeAssetsPage = "list";
@@ -1248,25 +1269,18 @@ export function mountActionEditorPanelInteractions({
           gallerySystemItemNames: getPreferences().gallerySystemItemNames,
         });
 
-        if (actionGroup.source === "user") {
-          applyLocalPreferenceUpdate(() =>
-            preferencesService.setCreatedActionGroupAsset(actionGroup.id, {
-              assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
-              imageSrc: resolvedItem.src,
-              galleryItem:
-                resolveActionEditorPickerGalleryMembership(resolvedItem),
-            }),
-          );
-        } else {
-          applyLocalPreferenceUpdate(() =>
-            preferencesService.setAppearanceSource(slot, resolvedItem.src),
-          );
+        if (!addActionGroupMaterial({ actionGroupId: actionGroup.id, item: resolvedItem })) {
+          toastController.show({
+            title: "加入失败",
+            message: "该素材没有可保存的套组引用。",
+          });
+          return;
         }
         state.activeAssetsPage = "list";
         resetActionEditorPickerState(state);
         syncMarkup();
         toastController.show({
-          title: "图片已应用",
+          title: "素材已加入",
           message: resolvedItemTitle,
           tone: "success",
         });

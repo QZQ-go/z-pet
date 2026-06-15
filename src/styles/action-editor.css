@@ -2,10 +2,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px;
+  gap: 12px;
+  padding: 10px 12px;
   border: 1px solid var(--pet-console-border);
-  border-radius: 16px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--pet-console-surface) 82%, transparent);
 }
 
@@ -43,7 +43,7 @@
 
 .pet-action-editor-action-card-list {
   display: grid;
-  gap: 16px;
+  gap: 8px;
 }
 
 .pet-action-editor-action-card[hidden] {
@@ -52,6 +52,155 @@
 
 .pet-action-editor-action-card {
   --pet-ui-card-gap: 14px;
+}
+
+.pet-action-editor-gallery-row {
+  display: grid;
+  grid-template-columns: minmax(168px, 220px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, #ffffff 76%, var(--pet-console-surface));
+}
+
+.pet-action-editor-gallery-row__info {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.pet-action-editor-gallery-row__materials {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+
+.pet-action-editor-gallery-row__material-tile,
+.pet-action-editor-gallery-row__add-tile,
+.pet-action-editor-gallery-row__empty {
+  flex: 0 0 86px;
+  width: 86px;
+  min-height: 112px;
+  box-sizing: border-box;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
+}
+
+.pet-action-editor-gallery-row__material-tile {
+  display: grid;
+  grid-template-rows: 70px minmax(0, 1fr);
+  gap: 5px;
+  padding: 6px;
+  color: var(--pet-console-text);
+}
+
+.pet-action-editor-gallery-row__material-tile[data-action-editor-material-state="disabled"] {
+  opacity: 0.54;
+}
+
+.pet-action-editor-gallery-row__material-tile[data-action-editor-material-cover="true"] {
+  border-color: rgba(0, 113, 227, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(0, 113, 227, 0.08);
+}
+
+.pet-action-editor-gallery-row__material-thumb {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--pet-console-surface-strong);
+}
+
+.pet-action-editor-gallery-row__material-thumb img {
+  width: 100%;
+  height: 100%;
+  padding: 6px;
+  box-sizing: border-box;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.pet-action-editor-gallery-row__material-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pet-action-editor-gallery-row__material-meta span,
+.pet-action-editor-gallery-row__material-meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-action-editor-gallery-row__material-meta span {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pet-action-editor-gallery-row__material-meta small {
+  color: var(--pet-console-subtle);
+  font-size: 11px;
+}
+
+.pet-action-editor-gallery-row__add-tile {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: 8px;
+  color: var(--pet-console-accent);
+  font-family: var(--pet-console-font-body);
+  cursor: pointer;
+}
+
+.pet-action-editor-gallery-row__add-tile span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(0, 113, 227, 0.1);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.pet-action-editor-gallery-row__add-tile strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pet-action-editor-gallery-row__add-tile:hover,
+.pet-action-editor-gallery-row__add-tile:focus-visible {
+  border-color: rgba(0, 113, 227, 0.38);
+  outline: none;
+}
+
+.pet-action-editor-gallery-row__empty {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  color: var(--pet-console-subtle);
+  font-size: 12px;
+  text-align: center;
+  border-style: dashed;
+}
+
+.pet-action-editor-gallery-row__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: max-content;
 }
 
 .pet-action-editor-action-card__header {
@@ -333,6 +482,10 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.pet-action-editor-action-card__controls[hidden] {
+  display: none;
 }
 
 .pet-action-editor-action-card__advanced {

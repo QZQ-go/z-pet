@@ -6,6 +6,7 @@ import {
   type PetActionGroupMaterialRef,
   type PetGalleryItem,
   type PetPreferences,
+  type PetTriggerBindings,
   type SuiteAssetRef,
 } from "../state/pet-preferences";
 import {
@@ -13,9 +14,10 @@ import {
   resolveGalleryItemLabel,
   type PetSystemGalleryItem,
 } from "./panels";
-import { escapeHtml } from "./rendering";
+import { escapeHtml, formatDuration } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { resolveActionEditorPickerItemAssetRef } from "./action-editor-picker";
+import { renderActionEditorTriggerField } from "./action-editor-trigger-field";
 
 export interface ActionEditorMaterialPoolCatalogItem {
   id: string;
@@ -121,11 +123,13 @@ export function renderActionEditorMaterialPoolPage({
   systemItems,
   galleryItems,
   preferencesSnapshot,
+  triggerBindings,
 }: {
   actionGroup: PetActionEditorActionGroup;
   systemItems: readonly PetSystemGalleryItem[];
   galleryItems: readonly PetGalleryItem[];
   preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  triggerBindings: PetTriggerBindings;
 }): string {
   const catalogItems = createActionEditorMaterialPoolCatalogItems({
     systemItems,
@@ -176,47 +180,107 @@ export function renderActionEditorMaterialPoolPage({
       .filter((assetRef): assetRef is SuiteAssetRef => assetRef !== null)
       .map(formatActionEditorAssetRefId),
   );
+  const actionGroupId = escapeHtml(actionGroup.id);
+  const editable = actionGroup.editable;
+  const summary = actionGroup.summary;
+  const selectDisabled =
+    !summary.canSwitchAction ||
+    !(actionGroup.authoringPolicy?.canEditTemplate ?? true);
+  const actionFieldHint =
+    summary.selectedTemplateFailureReason ??
+    (summary.availableAppliedActions.length === 0
+      ? "该动作组尚未注册模板。"
+      : "修改后会在下次进入该动作组时生效。");
+  const playbackFieldMarkup =
+    summary.selectedTemplatePlaybackLabel === null
+      ? ""
+      : `
+				<label class="${PET_CONSOLE_UI_CLASSES.field}">
+					<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">播放类型</span>
+					</div>
+					<output data-action-editor-template-playback="${actionGroupId}">${summary.selectedTemplatePlaybackLabel}</output>
+					<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">播放类型由当前动作模板决定，不在这里单独修改。</span>
+				</label>
+			`.trim();
+  const idleDefaultOption = summary.usesSystemDefault
+    ? '<option value="" selected>默认待机</option>'
+    : "";
 
   return `
-		<div class="pet-action-editor-picker-page pet-action-editor-material-pool-page" data-action-editor-material-manager="${escapeHtml(actionGroup.id)}">
+		<div class="pet-action-editor-picker-page pet-action-editor-material-pool-page" data-action-editor-material-manager="${actionGroupId}">
 			<div class="pet-action-editor-picker-page__header">
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Material Pool / ${escapeHtml(actionGroup.slot)}</p>
 					<h2>${escapeHtml(actionGroup.definition.name)}</h2>
 					<p class="pet-console-section__caption">管理这个动作组的多张素材；运行时会从启用素材中随机挑选，封面用于卡片预览。</p>
 				</div>
-				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-material-back>返回动作组列表</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-material-back>返回素材画廊</button>
 			</div>
-			<section class="pet-action-editor-material-pool">
-				<div class="pet-action-editor-material-pool__summary">
-					<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-count="${escapeHtml(actionGroup.id)}">${persistentMaterials.length} 张素材</span>
-					<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-enabled-count="${escapeHtml(actionGroup.id)}">${actionGroup.materialPool.enabledMaterials.filter((material) => !material.isLegacySingleMaterial).length} 张启用</span>
+			<div class="pet-action-editor-detail-page__layout">
+				<div class="pet-action-editor-detail-page__materials">
+					<section class="pet-action-editor-material-pool">
+						<div class="pet-action-editor-material-pool__summary">
+							<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-count="${actionGroupId}">${persistentMaterials.length} 张素材</span>
+							<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-enabled-count="${actionGroupId}">${actionGroup.materialPool.enabledMaterials.filter((material) => !material.isLegacySingleMaterial).length} 张启用</span>
+						</div>
+						${materialListMarkup}
+					</section>
+					<section class="pet-action-editor-material-pool__catalog" aria-label="可加入素材">
+						<div class="pet-console-section__heading">
+							<p class="pet-console-section__eyebrow">Add Material</p>
+							<h3>从当前套组图库加入</h3>
+						</div>
+						<div class="pet-action-editor-material-pool__catalog-grid">
+							${catalogItems
+                .filter((item) => item.assetRef)
+                .map((item) => {
+                  const assetRef = item.assetRef as SuiteAssetRef;
+                  const refId = formatActionEditorAssetRefId(assetRef);
+                  const isAdded = existingRefIds.has(refId);
+                  return `
+										<button class="pet-action-editor-material-pool__catalog-item" type="button" data-action-editor-material-add="${actionGroupId}" data-action-editor-material-catalog-item="${escapeHtml(item.id)}"${isAdded ? " disabled" : ""}>
+											<img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.title)}" />
+											<span>${escapeHtml(item.title)}</span>
+											<strong>${isAdded ? "已加入" : "加入"}</strong>
+										</button>
+									`.trim();
+                })
+                .join("")}
+						</div>
+					</section>
 				</div>
-				${materialListMarkup}
-			</section>
-			<section class="pet-action-editor-material-pool__catalog" aria-label="可加入素材">
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Add Material</p>
-					<h3>从当前套组图库加入</h3>
-				</div>
-				<div class="pet-action-editor-material-pool__catalog-grid">
-					${catalogItems
-            .filter((item) => item.assetRef)
-            .map((item) => {
-              const assetRef = item.assetRef as SuiteAssetRef;
-              const refId = formatActionEditorAssetRefId(assetRef);
-              const isAdded = existingRefIds.has(refId);
-              return `
-								<button class="pet-action-editor-material-pool__catalog-item" type="button" data-action-editor-material-add="${escapeHtml(actionGroup.id)}" data-action-editor-material-catalog-item="${escapeHtml(item.id)}"${isAdded ? " disabled" : ""}>
-									<img src="${escapeHtml(item.src)}" alt="${escapeHtml(item.title)}" />
-									<span>${escapeHtml(item.title)}</span>
-									<strong>${isAdded ? "已加入" : "加入"}</strong>
-								</button>
-							`.trim();
-            })
-            .join("")}
-				</div>
-			</section>
+				<aside class="pet-action-editor-detail-page__inspector" data-action-editor-detail-inspector="${actionGroupId}">
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
+							<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
+						</div>
+						<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长。</span>
+					</label>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
+						</div>
+						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
+							${
+                summary.availableAppliedActions.length === 0
+                  ? `<option value="" selected>该动作组尚未注册模板</option>`
+                  : `${idleDefaultOption}${summary.availableAppliedActions
+                      .map(
+                        (action) =>
+                          `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+                      )
+                      .join("")}`
+              }
+						</select>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
+					</label>
+					${renderActionEditorTriggerField({ actionGroup, triggerBindings })}
+					${playbackFieldMarkup}
+				</aside>
+			</div>
 		</div>
 	`.trim();
 }
