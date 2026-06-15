@@ -118,8 +118,13 @@ describe("traits-panel", () => {
 		preferenceInput.dispatchEvent(new Event("input", { bubbles: true }));
 
 		expect(
-			root.querySelector('[data-traits-object-summary]'),
-		).toBeNull();
+			root.querySelector('[data-traits-object-summary]')?.textContent,
+		).toContain("当前桌宠");
+		expect(
+			root.querySelector('[data-traits-object-summary]')?.textContent,
+		).toContain("静息预览");
+		expect(root.querySelector(".pet-console-traits-read .pet-ui-list-row"))
+			.toBeNull();
 		expect(
 			root.querySelector('[data-traits-preview-name]')?.textContent,
 		).toContain("阿桃");

@@ -106,6 +106,12 @@
     grid-template-columns: 1fr;
   }
 
+  .pet-console-traits-inspector {
+    padding: 14px 0 0;
+    border-top: 1px solid var(--pet-console-border);
+    border-left: 0;
+  }
+
   .pet-console-traits-inspector__header [data-traits-mode-action] {
     justify-self: start;
   }
@@ -183,11 +189,12 @@
   }
 
   .pet-console-traits-preview {
-    padding: 14px;
+    padding: 0;
   }
 
   .pet-console-traits-inspector {
-    padding: 14px;
+    padding: 0;
+    border-left: 0;
   }
 
   .pet-console-traits-preview__stage {

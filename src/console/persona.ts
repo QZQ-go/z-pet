@@ -140,8 +140,12 @@ export function renderPetTraitsPanel({
 					</div>
 					<div class="pet-console-traits-summary">
 						<div class="pet-console-traits-summary__headline">
-							<p class="pet-console-section__eyebrow">Identity</p>
 							<h3 data-traits-preview-name>${displayName}</h3>
+							<p>${identityDetail}</p>
+						</div>
+						<div class="pet-console-traits-status" data-traits-object-summary>
+							<span class="pet-console-traits-status__label">当前桌宠</span>
+							<span class="pet-console-traits-status__meta">${hasAvatarSrc ? "头像已设置" : "使用套组默认头像"} · 静息预览</span>
 						</div>
 					</div>
 				</aside>
@@ -149,32 +153,48 @@ export function renderPetTraitsPanel({
 					<div class="pet-console-traits-inspector__header">
 						<div class="pet-console-traits-inspector__copy">
 							<p class="pet-console-section__eyebrow">Profile</p>
-							<h3>属性详情</h3>
+							<h3>身份与人设</h3>
+							<p>这些内容会保存到当前套组，供聊天和后续 AI 动作建议理解这只桌宠。</p>
 						</div>
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
 					</div>
 					<div class="pet-console-traits-read" data-traits-read>
-						<div class="pet-console-traits-read__row">
-							<span class="pet-console-traits-read__label">头像</span>
+						<div class="pet-console-traits-read__row pet-console-traits-read__row--avatar">
+							<div class="pet-console-traits-read__copy">
+								<span class="pet-console-traits-read__label">头像</span>
+								<span class="pet-console-traits-read__meta">用于聊天窗口和桌宠身份摘要</span>
+							</div>
 							<div class="pet-console-traits-read__avatar">
 								<img data-traits-read-avatar${hasAvatarSrc ? ` src="${escapedAvatarSrc}"` : ""} alt="${avatarAlt}" draggable="false"${hasAvatarSrc ? "" : " hidden"} />
 								<span class="pet-console-traits-read__avatar-blank" data-traits-read-avatar-blank${hasAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
 							</div>
 						</div>
 						<div class="pet-console-traits-read__row">
-							<span class="pet-console-traits-read__label">名称</span>
+							<div class="pet-console-traits-read__copy">
+								<span class="pet-console-traits-read__label">名称</span>
+								<span class="pet-console-traits-read__meta">用户看到的当前桌宠名字</span>
+							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="name">${displayName}</p>
 						</div>
-						<div class="pet-console-traits-read__row">
-							<span class="pet-console-traits-read__label">身份简介</span>
+						<div class="pet-console-traits-read__row pet-console-traits-read__row--block">
+							<div class="pet-console-traits-read__copy">
+								<span class="pet-console-traits-read__label">身份简介</span>
+								<span class="pet-console-traits-read__meta">一句话定义它是谁</span>
+							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="identityBrief">${identityDetail}</p>
 						</div>
 						<div class="pet-console-traits-read__row pet-console-traits-read__row--block">
-							<span class="pet-console-traits-read__label">灵魂设定</span>
+							<div class="pet-console-traits-read__copy">
+								<span class="pet-console-traits-read__label">灵魂设定</span>
+								<span class="pet-console-traits-read__meta">性格、语气、关系和边界</span>
+							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="soulPrompt">${soulDetail}</p>
 						</div>
 						<div class="pet-console-traits-read__row pet-console-traits-read__row--block">
-							<span class="pet-console-traits-read__label">记忆 / 偏好</span>
+							<div class="pet-console-traits-read__copy">
+								<span class="pet-console-traits-read__label">记忆 / 偏好</span>
+								<span class="pet-console-traits-read__meta">非敏感、长期有效的相处摘要</span>
+							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="memorySummary">${memoryDetail}</p>
 						</div>
 					</div>
