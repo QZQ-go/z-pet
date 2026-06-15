@@ -353,7 +353,7 @@ Wave 5 浏览器 DOM 记录：
 
 ## Wave 6：Suite, Authoring, Gallery, Diagnostics Migration
 
-状态：待开始。
+状态：进行中。
 
 目标：
 
@@ -377,6 +377,20 @@ npx vitest run src/styles-console.test.ts src/styles-action-editor.test.ts
 ```
 
 每个独立提交都必须补充对应 section 的三档 viewport DOM 记录；如果一个提交只迁移 Suite，则记录 `section=suite`，不要等全部 section 完成后再统一补。
+
+阶段记录：
+
+- 2026-06-15：Suite 主层已迁移为 resource library workspace：顶部套组摘要、status strip、套组列表和 selected suite detail；原有切换、导入、导出、Hatch 安装、恢复默认、删除确认和菜单 data selector 保持不变。
+- 2026-06-15：Suite / Hatch 审阅 CSS 收紧到 8px 半径、12px 级间距，并移除 `console-suite-css` 在 agentic UI gate 中的 spacing / radius 例外。
+- 已验证：`npx vitest run src/console/suite-panel.test.ts src/styles-console.test.ts src/styles-agentic-ui-gates.test.ts`、`npx tsc --noEmit`。
+
+Suite 浏览器 DOM 记录：
+
+| 入口 | 尺寸 | DPR | 横向 overflow | Nav / Main overlap | Workspace anchor | 人工观察 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `?view=console-smoke&section=suite` | `1100x760` | 1 | false (`1100 <= 1100`) | false | true | sidebar 模式；suite list 约 508px、detail 约 280px，当前套组详情固定在右侧。 |
+| `?view=console-smoke&section=suite` | `820x620` | 1 | false (`820 <= 820`) | false | true | compact nav 模式；detail 先于 list 呈现，宽约 740px，列表卡片保持可读。 |
+| `?view=console-smoke&section=suite` | `560x420` | 1 | false (`560 <= 560`) | false | true | compact nav 单列滚动；detail / list 各约 520px，未检测到按钮 / tag 文本溢出。 |
 
 ## Wave 7：Full QA and Build Gate
 

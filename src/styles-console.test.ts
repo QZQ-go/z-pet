@@ -73,8 +73,8 @@ describe('console styles contract', () => {
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(240px,\s*0\.92fr\)\s+minmax\(260px,\s*1fr\);/,
-			/gap:\s*18px;/,
-			/border-radius:\s*18px;/,
+			/gap:\s*12px;/,
+			/border-radius:\s*8px;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__media', [
 			/display:\s*grid;/,

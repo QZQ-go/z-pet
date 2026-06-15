@@ -136,16 +136,6 @@ const ALLOWLIST: AllowlistEntry[] = [
 		reason: 'Wave 6 keeps divider legacy decorative preview treatment until diagnostics migration.',
 	},
 	{
-		ruleId: 'loose-tool-spacing',
-		targetId: 'console-suite-css',
-		reason: 'Wave 6 will tighten suite resource library spacing during suite workspace migration.',
-	},
-	{
-		ruleId: 'large-radius',
-		targetId: 'console-suite-css',
-		reason: 'Wave 6 will tighten suite resource library radius during suite workspace migration.',
-	},
-	{
 		ruleId: 'showcase-intro',
 		targetId: 'console-panels-ts',
 		reason: 'Wave 3 keeps the wide sidebar intro while compact nav hides it in narrow windows.',

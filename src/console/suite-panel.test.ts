@@ -1758,6 +1758,12 @@ describe("suite-panel", () => {
 
 		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
 		expect(root.querySelector("[data-suite-library]")).not.toBeNull();
+		expect(root.querySelector("[data-suite-status]")).not.toBeNull();
+		expect(root.querySelector("[data-suite-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-suite-list]")).not.toBeNull();
+		expect(root.querySelector("[data-suite-detail]")?.textContent).toContain(
+			"2 KB",
+		);
 		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
 			"棉花兔",
 		);
@@ -1810,6 +1816,9 @@ describe("suite-panel", () => {
 			working: "data:image/png;base64,fox-working",
 		});
 		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
+			"夜巡狐",
+		);
+		expect(root.querySelector("[data-suite-detail]")?.textContent).toContain(
 			"夜巡狐",
 		);
 		expect(

@@ -7,6 +7,21 @@
     justify-content: flex-start;
   }
 
+  .pet-console-suite-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-console-suite-detail {
+    position: static;
+    order: -1;
+    grid-template-columns: minmax(112px, 0.28fr) minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .pet-console-suite-detail__preview .pet-console-suite-card__preview {
+    width: min(100%, 132px);
+  }
+
   .pet-console-suite-card {
     --pet-console-suite-preview-width: 148px;
     grid-template-columns: var(--pet-console-suite-preview-width) minmax(0, 1fr);
@@ -36,6 +51,10 @@
     min-height: 178px;
   }
 
+  .pet-console-suite-detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .pet-console-suite-card__footer {
     align-items: flex-start;
     flex-direction: column;
@@ -54,6 +73,7 @@
   }
 
   .pet-ai-settings-status p,
+  .pet-console-suite-status p,
   .pet-console-traits-status p {
     overflow: visible;
     text-overflow: clip;
