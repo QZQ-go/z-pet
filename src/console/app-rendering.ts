@@ -122,6 +122,33 @@ export interface RenderConsoleMarkupOptions {
 	isDiscoveringAiModels: boolean;
 }
 
+function renderActionEditorListWorkspace({
+	actionGroupCount,
+	visiblePage,
+	listMarkup,
+}: {
+	actionGroupCount: number;
+	visiblePage: number;
+	listMarkup: string;
+}): string {
+	return `
+		<div class="pet-action-editor-workspace" data-action-editor-workspace>
+			<div class="pet-action-editor-workspace__main" data-action-editor-list-workspace>
+				<div class="pet-ui-status-strip pet-action-editor-status" data-action-editor-status>
+					<span class="${PET_CONSOLE_UI_CLASSES.tag}">素材画廊</span>
+					<p>动作组列表、素材池入口和触发绑定集中在当前工作区。</p>
+				</div>
+				${listMarkup}
+			</div>
+			<aside class="pet-action-editor-inspector" data-action-editor-inspector aria-label="动作编辑摘要">
+				<p class="pet-console-section__eyebrow">Inspector</p>
+				<strong>${actionGroupCount} 个动作组</strong>
+				<span>第 ${visiblePage} 页 · 详情按钮进入完整素材管理。</span>
+			</aside>
+		</div>
+	`.trim();
+}
+
 function renderConsoleWorkspace({
 	activeSection,
 	panelMarkup,
@@ -327,12 +354,16 @@ export function renderConsoleMarkup({
 												],
 												draft: customActionGroupDraft,
 											})
-										: renderActionEditorActionCardList({
-												actionGroups: actionEditorModel.actionGroups,
-												triggerBindings,
-												activeFilter: activeActionEditorActionGroupFilter,
-												activePage: activeActionEditorActionGroupPage,
-												openMenuId: openActionGroupMenuId,
+										: renderActionEditorListWorkspace({
+												actionGroupCount: actionEditorModel.actionGroups.length,
+												visiblePage: activeActionEditorActionGroupPage,
+												listMarkup: renderActionEditorActionCardList({
+													actionGroups: actionEditorModel.actionGroups,
+													triggerBindings,
+													activeFilter: activeActionEditorActionGroupFilter,
+													activePage: activeActionEditorActionGroupPage,
+													openMenuId: openActionGroupMenuId,
+												}),
 											})
 						}
 					</section>
