@@ -12,6 +12,8 @@
 
 Agent 做 UI 时应优先呈现用户可操作的当前对象、当前任务、状态和主操作；不要用大标题、长说明、展示页 intro 或卡片墙来解释功能。
 
+正式 UI 默认遵守“界面自明优先”：能通过对象名、字段 label、状态 chip、控件形态、布局位置和操作反馈表达的内容，不再额外写说明。helper、空状态和错误提示只在能消除真实误解或给出下一步时出现。
+
 ## 开工顺序
 
 UI 任务在写代码前先读：
@@ -123,6 +125,7 @@ Standalone QA URL:
 - 装饰性 `radial-gradient`、orbs、blob、mesh background。
 - 过大的圆角和大阴影。
 - 灰字长说明替代结构层级。
+- 用长说明、引导段落或功能介绍补救本应由对象、状态和控件表达的信息。
 - provider id、HTTP raw response、payload、prompt、本机敏感路径进入普通主层。
 - 在 playground shell 中完成视觉验收后就直接迁移真实页面。
 
