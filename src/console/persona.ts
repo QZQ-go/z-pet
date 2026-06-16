@@ -20,6 +20,12 @@ export interface PetTraitsDraft {
 	memorySummary: string;
 }
 
+export const PET_TRAITS_READ_VALUE_LIMITS = {
+	identityBrief: 42,
+	soulPrompt: 96,
+	memorySummary: 28,
+} as const;
+
 export function joinPersonaList(values: string[] | undefined): string {
 	return values?.join("\n") ?? "";
 }
@@ -91,6 +97,30 @@ function resolvePetTraitsDetailValue(value: string): string {
 	return normalizedValue.length > 0 ? normalizedValue : "未填写";
 }
 
+export function formatPetTraitsReadValue(
+	value: string,
+	maxChars: number,
+): string {
+	const detailValue = resolvePetTraitsDetailValue(value);
+	const characters = Array.from(detailValue);
+	if (characters.length <= maxChars) {
+		return detailValue;
+	}
+
+	return `${characters.slice(0, maxChars).join("")}...`;
+}
+
+export function formatPetTraitsCopyText(traitsDraft: PetTraitsDraft): string {
+	const displayName = resolvePetTraitsDisplayName(traitsDraft);
+	return [
+		`名称：${displayName}`,
+		`身份简介：${resolvePetTraitsDetailValue(traitsDraft.identityBrief)}`,
+		"灵魂设定：",
+		resolvePetTraitsDetailValue(traitsDraft.soulPrompt),
+		`记忆 / 偏好：${resolvePetTraitsDetailValue(traitsDraft.memorySummary)}`,
+	].join("\n");
+}
+
 export function renderPetTraitsPanel({
 	appearance,
 	dividerPercent,
@@ -110,11 +140,22 @@ export function renderPetTraitsPanel({
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
 	const avatarAlt = `${displayName}头像`;
 	const identityDetail = escapeHtml(
-		resolvePetTraitsDetailValue(traitsDraft.identityBrief),
+		formatPetTraitsReadValue(
+			traitsDraft.identityBrief,
+			PET_TRAITS_READ_VALUE_LIMITS.identityBrief,
+		),
 	);
-	const soulDetail = escapeHtml(resolvePetTraitsDetailValue(traitsDraft.soulPrompt));
+	const soulDetail = escapeHtml(
+		formatPetTraitsReadValue(
+			traitsDraft.soulPrompt,
+			PET_TRAITS_READ_VALUE_LIMITS.soulPrompt,
+		),
+	);
 	const memoryDetail = escapeHtml(
-		resolvePetTraitsDetailValue(traitsDraft.memorySummary),
+		formatPetTraitsReadValue(
+			traitsDraft.memorySummary,
+			PET_TRAITS_READ_VALUE_LIMITS.memorySummary,
+		),
 	);
 	const idlePreviewAsset = resolveAssetForSlot(appearance, "idle");
 	const idlePreviewMarkup = renderConsolePetPreviewStage({
@@ -151,38 +192,36 @@ export function renderPetTraitsPanel({
 					</div>
 				</aside>
 				<div class="pet-console-traits-inspector" data-traits-inspector data-traits-mode="read">
-					<div class="pet-console-traits-inspector__header">
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
+					<div class="pet-console-traits-inspector__header" data-traits-object-header>
+						<div class="pet-console-traits-inspector__identity">
+							<div class="pet-console-traits-inspector__avatar">
+								<img data-traits-read-avatar${hasDisplayAvatarSrc ? ` src="${escapedDisplayAvatarSrc}"` : ""} alt="${avatarAlt}" draggable="false"${hasDisplayAvatarSrc ? "" : " hidden"} />
+								<span class="pet-console-traits-inspector__avatar-blank" data-traits-read-avatar-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
+							</div>
+							<div class="pet-console-traits-inspector__identity-text">
+								<span class="pet-console-traits-inspector__identity-kicker">当前桌宠</span>
+								<p class="pet-console-traits-inspector__identity-name" data-traits-read-value="name">${displayName}</p>
+							</div>
+						</div>
+						<div class="pet-console-traits-inspector__actions">
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-copy-persona>复制人设</button>
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
+						</div>
 					</div>
 					<div class="pet-console-traits-read" data-traits-read>
-						<div class="pet-console-traits-read__row pet-console-traits-read__row--avatar">
-							<div class="pet-console-traits-read__copy">
-								<span class="pet-console-traits-read__label">头像</span>
-							</div>
-							<div class="pet-console-traits-read__avatar">
-								<img data-traits-read-avatar${hasDisplayAvatarSrc ? ` src="${escapedDisplayAvatarSrc}"` : ""} alt="${avatarAlt}" draggable="false"${hasDisplayAvatarSrc ? "" : " hidden"} />
-								<span class="pet-console-traits-read__avatar-blank" data-traits-read-avatar-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
-							</div>
-						</div>
-						<div class="pet-console-traits-read__row">
-							<div class="pet-console-traits-read__copy">
-								<span class="pet-console-traits-read__label">名称</span>
-							</div>
-							<p class="pet-console-traits-read__value" data-traits-read-value="name">${displayName}</p>
-						</div>
-						<div class="pet-console-traits-read__row pet-console-traits-read__row--block">
+						<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--identity">
 							<div class="pet-console-traits-read__copy">
 								<span class="pet-console-traits-read__label">身份简介</span>
 							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="identityBrief">${identityDetail}</p>
 						</div>
-						<div class="pet-console-traits-read__row pet-console-traits-read__row--block">
+						<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--soul">
 							<div class="pet-console-traits-read__copy">
 								<span class="pet-console-traits-read__label">灵魂设定</span>
 							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="soulPrompt">${soulDetail}</p>
 						</div>
-						<div class="pet-console-traits-read__row pet-console-traits-read__row--block">
+						<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--memory">
 							<div class="pet-console-traits-read__copy">
 								<span class="pet-console-traits-read__label">记忆 / 偏好</span>
 							</div>

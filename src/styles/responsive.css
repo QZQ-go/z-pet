@@ -102,9 +102,12 @@
     width: 80px;
   }
 
-  .pet-console-traits-inspector__header,
   .pet-console-traits-read__row {
     grid-template-columns: 1fr;
+  }
+
+  .pet-console-traits-inspector__header {
+    flex-wrap: wrap;
   }
 
   .pet-console-traits-inspector {
@@ -118,7 +121,7 @@
   }
 
   .pet-console-traits-preview__stage {
-    min-height: 300px;
+    width: min(86%, 420px);
   }
 
   .pet-ai-config-card__actions {
@@ -195,7 +198,7 @@
   }
 
   .pet-console-traits-preview__stage {
-    min-height: 260px;
+    width: min(86%, 340px);
   }
 
   .pet-ai-config-modal {

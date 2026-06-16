@@ -206,6 +206,7 @@ export function mountActiveConsoleSectionInteractions({
 			getPreferences,
 			initialTraitsDraft: traitsDraft,
 			setTraitsDraft,
+			toastController,
 		});
 		const dividerPreviewFrame = root.querySelector<HTMLElement>(
 			"[data-divider-preview-frame]",

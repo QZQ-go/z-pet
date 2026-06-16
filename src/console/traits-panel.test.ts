@@ -9,14 +9,20 @@ import {
 import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 
-const { createPetConsoleToastControllerMock } = vi.hoisted(() => ({
-	createPetConsoleToastControllerMock: vi.fn(() => ({
-		show: vi.fn(() => "pet-console-toast-0"),
-		dismiss: vi.fn(),
-		clear: vi.fn(),
-		destroy: vi.fn(),
-	})),
-}));
+const { createPetConsoleToastControllerMock, toastControllerShowMock } =
+	vi.hoisted(() => {
+		const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
+
+		return {
+			createPetConsoleToastControllerMock: vi.fn(() => ({
+				show: toastControllerShowMock,
+				dismiss: vi.fn(),
+				clear: vi.fn(),
+				destroy: vi.fn(),
+			})),
+			toastControllerShowMock,
+		};
+	});
 
 vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
@@ -31,6 +37,7 @@ describe("traits-panel", () => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		createPetConsoleToastControllerMock.mockClear();
+		toastControllerShowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
@@ -163,6 +170,80 @@ describe("traits-panel", () => {
 				'[data-traits-setting="name"]',
 			)?.value,
 		).toBe("阿桃");
+	});
+
+	it("copies the current persona text from the traits inspector", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
+			Promise.resolve(),
+		);
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTraitsPanel(root);
+
+		const copyAction = root.querySelector<HTMLButtonElement>(
+			"[data-traits-copy-persona]",
+		);
+		expect(copyAction).not.toBeNull();
+		expect(copyAction?.hidden).toBe(false);
+
+		copyAction?.click();
+		await Promise.resolve();
+
+		expect(writeText).toHaveBeenCalledWith(
+			expect.stringContaining("名称：猫娘小Z"),
+		);
+		expect(writeText.mock.calls[0]?.[0]).toContain("身份简介：");
+		expect(writeText.mock.calls[0]?.[0]).toContain("灵魂设定：");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "已复制人设",
+			message: "可以粘贴到聊天、提示词或备份文档里。",
+			tone: "success",
+		});
+
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')
+			?.click();
+		expect(copyAction?.hidden).toBe(true);
+	});
+
+	it("renders long read-only persona fields as truncated text and restores short text when edited", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTraitsPanel(root);
+
+		const soulValue = root.querySelector<HTMLElement>(
+			'[data-traits-read-value="soulPrompt"]',
+		);
+		expect(soulValue?.textContent).toMatch(/\.\.\.$/u);
+		expect(soulValue?.classList.contains(
+			"pet-console-traits-read__value--clamped",
+		)).toBe(false);
+
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')
+			?.click();
+		const soulInput = root.querySelector<HTMLTextAreaElement>(
+			'[data-traits-setting="soulPrompt"]',
+		);
+		if (!soulInput) {
+			throw new Error("Expected soul prompt input to mount");
+		}
+
+		soulInput.value = "短人设";
+		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(soulValue?.textContent).toBe("短人设");
 	});
 
 	it("saves uploaded square avatars and rejects non-square images", async () => {

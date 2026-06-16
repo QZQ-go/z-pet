@@ -2,12 +2,16 @@ import { createEmptyPetAiPersona } from "../ai/pet-ai-persona";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import {
+	PET_TRAITS_READ_VALUE_LIMITS,
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
+	formatPetTraitsReadValue,
+	formatPetTraitsCopyText,
 	resolvePetTraitsDisplayAvatarSrc,
 	resolvePetTraitsDisplayName,
 	type PetTraitsDraft,
 } from "./persona";
+import type { PetConsoleToastController } from "./pet-console-toast";
 
 export interface MountTraitsPanelInteractionsOptions {
 	root: HTMLElement;
@@ -18,6 +22,7 @@ export interface MountTraitsPanelInteractionsOptions {
 	getPreferences: () => PetPreferences;
 	initialTraitsDraft: PetTraitsDraft;
 	setTraitsDraft: (traitsDraft: PetTraitsDraft) => void;
+	toastController: PetConsoleToastController;
 }
 
 export function mountTraitsPanelInteractions({
@@ -27,6 +32,7 @@ export function mountTraitsPanelInteractions({
 	getPreferences,
 	initialTraitsDraft,
 	setTraitsDraft,
+	toastController,
 }: MountTraitsPanelInteractionsOptions): void {
 	let traitsDraft = initialTraitsDraft;
 	let isEditingTraits = false;
@@ -60,6 +66,9 @@ export function mountTraitsPanelInteractions({
 	const modeAction = root.querySelector<HTMLButtonElement>(
 		"[data-traits-mode-action]",
 	);
+	const copyPersonaAction = root.querySelector<HTMLButtonElement>(
+		"[data-traits-copy-persona]",
+	);
 
 	if (
 		!nameInput ||
@@ -72,14 +81,22 @@ export function mountTraitsPanelInteractions({
 		!traitsInspector ||
 		!traitsReadPanel ||
 		!traitsForm ||
-		!modeAction
+		!modeAction ||
+		!copyPersonaAction
 	) {
 		throw new Error("Console pet traits controls failed to mount");
 	}
 
-	const resolveReadValue = (value: string): string => {
-		const normalizedValue = value.trim();
-		return normalizedValue.length > 0 ? normalizedValue : "未填写";
+	const setReadValue = (
+		element: HTMLElement | null,
+		value: string,
+		maxChars: number,
+	): void => {
+		if (!element) {
+			return;
+		}
+
+		element.textContent = formatPetTraitsReadValue(value, maxChars);
 	};
 
 	const readFileAsDataUrl = (file: File): Promise<string> =>
@@ -191,21 +208,21 @@ export function mountTraitsPanelInteractions({
 			readName.textContent = displayName;
 		}
 
-		if (readIdentityBrief) {
-			readIdentityBrief.textContent = resolveReadValue(
-				traitsDraft.identityBrief,
-			);
-		}
-
-		if (readSoulPrompt) {
-			readSoulPrompt.textContent = resolveReadValue(traitsDraft.soulPrompt);
-		}
-
-		if (readMemorySummary) {
-			readMemorySummary.textContent = resolveReadValue(
-				traitsDraft.memorySummary,
-			);
-		}
+		setReadValue(
+			readIdentityBrief,
+			traitsDraft.identityBrief,
+			PET_TRAITS_READ_VALUE_LIMITS.identityBrief,
+		);
+		setReadValue(
+			readSoulPrompt,
+			traitsDraft.soulPrompt,
+			PET_TRAITS_READ_VALUE_LIMITS.soulPrompt,
+		);
+		setReadValue(
+			readMemorySummary,
+			traitsDraft.memorySummary,
+			PET_TRAITS_READ_VALUE_LIMITS.memorySummary,
+		);
 	};
 
 	const syncTraitsMode = (): void => {
@@ -218,6 +235,7 @@ export function mountTraitsPanelInteractions({
 		modeAction.classList.toggle("pet-console-button--ghost", !isEditingTraits);
 		modeAction.classList.toggle("pet-ui-button--primary", isEditingTraits);
 		modeAction.classList.toggle("pet-ui-button--ghost", !isEditingTraits);
+		copyPersonaAction.hidden = isEditingTraits;
 	};
 
 	const commitTraitsDraft = (nextTraitsDraft: PetTraitsDraft): void => {
@@ -286,6 +304,34 @@ export function mountTraitsPanelInteractions({
 			...traitsDraft,
 			avatarSrc: "",
 		});
+	});
+	copyPersonaAction.addEventListener("click", () => {
+		const clipboard = navigator.clipboard;
+
+		if (!clipboard?.writeText) {
+			toastController.show({
+				title: "无法复制人设",
+				message: "当前环境不可用剪贴板写入。",
+				tone: "neutral",
+			});
+			return;
+		}
+
+		void clipboard.writeText(formatPetTraitsCopyText(traitsDraft))
+			.then(() => {
+				toastController.show({
+					title: "已复制人设",
+					message: "可以粘贴到聊天、提示词或备份文档里。",
+					tone: "success",
+				});
+			})
+			.catch(() => {
+				toastController.show({
+					title: "复制人设失败",
+					message: "请检查当前环境的剪贴板权限。",
+					tone: "neutral",
+				});
+			});
 	});
 	modeAction.addEventListener("click", () => {
 		isEditingTraits = !isEditingTraits;
