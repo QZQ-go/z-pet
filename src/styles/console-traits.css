@@ -16,7 +16,7 @@
 
 .pet-console-traits-detail {
   display: grid;
-  grid-template-columns: minmax(300px, 0.9fr) minmax(380px, 1.1fr);
+  grid-template-columns: minmax(320px, 0.92fr) minmax(380px, 1.08fr);
   gap: 14px;
   align-items: stretch;
 }
@@ -28,7 +28,7 @@
 .pet-console-traits-preview {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -39,9 +39,9 @@
 .pet-console-traits-preview__stage {
   position: relative;
   box-sizing: border-box;
-  width: min(86%, 520px);
+  width: 100%;
   min-height: 0;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 7 / 8;
   display: grid;
   place-items: center;
   padding: 12px;
@@ -108,7 +108,8 @@
 }
 
 .pet-console-traits-preview__pet {
-  width: min(62%, 240px);
+  width: min(62%, 274px);
+  height: auto;
   aspect-ratio: 320 / 440;
   display: grid;
   place-items: center;
@@ -194,7 +195,7 @@
   flex-direction: column;
   gap: 0;
   min-height: 0;
-  padding: 0 0 0 18px;
+  padding: 0 0 0 20px;
   border: 0;
   border-left: 1px solid var(--pet-console-border);
   border-radius: 0;
@@ -207,7 +208,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 68px;
+  min-height: 56px;
   padding-bottom: 12px;
   border-bottom: 1px solid var(--pet-console-border);
 }
@@ -221,16 +222,7 @@
 
 .pet-console-traits-inspector__identity-text {
   display: grid;
-  gap: 2px;
   min-width: 0;
-}
-
-.pet-console-traits-inspector__identity-kicker {
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-display);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
 }
 
 .pet-console-traits-inspector__identity-name {
@@ -265,13 +257,14 @@
 .pet-console-traits-read {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   gap: 0;
   border-top: 0;
 }
 
 .pet-console-traits-read__row {
   display: grid;
-  grid-template-columns: minmax(118px, 0.28fr) minmax(0, 1fr);
+  grid-template-columns: minmax(108px, 0.24fr) minmax(0, 1fr);
   align-items: start;
   gap: 12px;
   min-height: var(--pet-console-traits-row-min-height, 36px);
@@ -287,13 +280,15 @@
 }
 
 .pet-console-traits-read__row--soul {
-  --pet-console-traits-row-clamp: 5;
-  --pet-console-traits-row-min-height: calc(12px * 2 + 13px * 1.5 * 5);
+  --pet-console-traits-row-clamp: 4;
+  --pet-console-traits-row-min-height: calc(12px * 2 + 13px * 1.5 * 4);
+  flex: 1.2 1 auto;
 }
 
 .pet-console-traits-read__row--memory {
-  --pet-console-traits-row-clamp: 1;
-  --pet-console-traits-row-min-height: calc(12px * 2 + 13px * 1.5);
+  --pet-console-traits-row-clamp: 3;
+  --pet-console-traits-row-min-height: calc(12px * 2 + 13px * 1.5 * 3);
+  flex: 0.8 1 auto;
 }
 
 .pet-console-traits-read__row--block {
@@ -352,7 +347,7 @@
 
 .pet-console-field--inline {
   display: grid;
-  grid-template-columns: minmax(118px, 0.28fr) minmax(0, 1fr);
+  grid-template-columns: minmax(108px, 0.24fr) minmax(0, 1fr);
   align-items: start;
   gap: 12px;
   padding: 11px 0;

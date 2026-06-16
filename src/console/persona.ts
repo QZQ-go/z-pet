@@ -199,7 +199,6 @@ export function renderPetTraitsPanel({
 								<span class="pet-console-traits-inspector__avatar-blank" data-traits-read-avatar-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
 							</div>
 							<div class="pet-console-traits-inspector__identity-text">
-								<span class="pet-console-traits-inspector__identity-kicker">当前桌宠</span>
 								<p class="pet-console-traits-inspector__identity-name" data-traits-read-value="name">${displayName}</p>
 							</div>
 						</div>

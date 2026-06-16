@@ -134,6 +134,10 @@ describe("traits-panel", () => {
 			.toBeNull();
 		expect(root.querySelector("[data-traits-preview-name]")).toBeNull();
 		expect(
+			root.querySelector(".pet-console-traits-inspector__identity-text")
+				?.textContent,
+		).not.toContain("当前桌宠");
+		expect(
 			root.querySelector('[data-traits-read-value="identityBrief"]')?.textContent,
 		).toContain("一只桃子味的桌面陪伴者。");
 		expect(
