@@ -281,7 +281,8 @@ describe('console styles contract', () => {
 			/background:\s*transparent;/,
 		]);
 		expectRuleContains('.pet-console-traits-inspector__header', [
-			/display:\s*flex;/,
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
 			/align-items:\s*center;/,
 			/justify-content:\s*space-between;/,
 			/gap:\s*12px;/,
@@ -291,22 +292,33 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-console-traits-inspector__identity', [
 			/display:\s*flex;/,
 			/align-items:\s*center;/,
-			/gap:\s*10px;/,
+			/gap:\s*14px;/,
 			/min-width:\s*0;/,
+		]);
+		expectRuleContains('.pet-console-traits-inspector__identity-text', [
+			/display:\s*grid;/,
+			/gap:\s*0;/,
+			/align-items:\s*center;/,
+			/min-width:\s*0;/,
+			/min-height:\s*36px;/,
 		]);
 		expectRuleContains('.pet-console-traits-inspector__identity-name', [
 			/overflow:\s*hidden;/,
-			/font-size:\s*15px;/,
+			/font-size:\s*17px;/,
+			/line-height:\s*1\.2;/,
 			/text-overflow:\s*ellipsis;/,
 			/white-space:\s*nowrap;/,
 		]);
+		expectNoRule('.pet-console-traits-inspector__identity-summary');
 		expectNoRule('.pet-console-traits-inspector__identity-kicker');
 		expectRuleContains('.pet-console-traits-inspector__actions', [
-			/display:\s*flex;/,
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
 			/align-items:\s*center;/,
 			/justify-content:\s*flex-end;/,
 			/flex:\s*0\s+0\s+auto;/,
 			/gap:\s*8px;/,
+			/min-width:\s*0;/,
 		]);
 		expectNoRule('.pet-console-traits-inspector__copy');
 		expectNoRule('.pet-console-traits-read__meta');
@@ -350,8 +362,10 @@ describe('console styles contract', () => {
 			/white-space:\s*nowrap;/,
 		]);
 		expect(styles).not.toMatch(/\.pet-console-traits-read__row:not\(\.pet-console-traits-read__row--block\)\s+\.pet-console-traits-read__value\s*\{[^}]*text-align:\s*right;/);
-		expectRuleContains('.pet-console-traits-form[hidden],\n.pet-console-traits-read[hidden]', [
-			/display:\s*none;/,
+		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-form,\n.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-read', [
+			/opacity:\s*0;/,
+			/pointer-events:\s*none;/,
+			/visibility:\s*hidden;/,
 		]);
 		expectRuleContains('.pet-console-traits-form', [
 			/display:\s*flex;/,
@@ -369,16 +383,26 @@ describe('console styles contract', () => {
 			/background:\s*transparent;/,
 		]);
 		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-avatar-editor__preview--header,\n.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-avatar-editor__blank--header,\n.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-name-input,\n.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls]', [
-			/display:\s*none;/,
+			/opacity:\s*0;/,
+			/pointer-events:\s*none;/,
+			/visibility:\s*hidden;/,
+		]);
+		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls]', [
+			/width:\s*0;/,
+			/max-width:\s*0;/,
+			/max-height:\s*0;/,
+			/overflow:\s*hidden;/,
 		]);
 		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-read-avatar],\n.pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-read-avatar-blank],\n.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-inspector__identity-name,\n.pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-copy-persona]', [
-			/display:\s*none;/,
+			/opacity:\s*0;/,
+			/pointer-events:\s*none;/,
+			/visibility:\s*hidden;/,
 		]);
 		expectRuleContains('.pet-console-traits-name-input', [
 			/border-color:\s*transparent;/,
 			/border-radius:\s*8px;/,
 			/background:\s*transparent;/,
-			/font-size:\s*15px;/,
+			/font-size:\s*17px;/,
 		]);
 		expectRuleContains('.pet-console-traits-name-input:focus-visible', [
 			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*24%,\s*var\(--pet-console-border\)\);/,

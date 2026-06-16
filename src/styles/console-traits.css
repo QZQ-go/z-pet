@@ -208,6 +208,13 @@
   visibility: hidden;
 }
 
+.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls] {
+  width: 0;
+  max-width: 0;
+  max-height: 0;
+  overflow: hidden;
+}
+
 .pet-console-traits-form {
   display: flex;
   flex-direction: column;
@@ -230,7 +237,8 @@
 }
 
 .pet-console-traits-inspector__header {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -242,7 +250,7 @@
 .pet-console-traits-inspector__identity {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -254,27 +262,24 @@
   min-height: 36px;
 }
 
-.pet-console-traits-inspector__identity-name,
-.pet-console-traits-name-input {
-  grid-area: 1 / 1;
-  transition:
-    opacity 150ms ease,
-    visibility 150ms ease,
-    border-color 150ms ease,
-    background-color 150ms ease;
-}
-
 .pet-console-traits-inspector__identity-name {
+  grid-column: 1;
+  grid-row: 1;
   min-width: 0;
   margin: 0;
   overflow: hidden;
   color: var(--pet-console-text);
   font-family: var(--pet-console-font-display);
-  font-size: 15px;
+  font-size: 17px;
   font-weight: 650;
-  line-height: 1.3;
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition:
+    opacity 150ms ease,
+    visibility 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
 }
 
 .pet-console-traits-inspector__header [data-traits-mode-action] {
@@ -288,7 +293,7 @@
   justify-content: flex-end;
   flex: 0 0 auto;
   gap: 8px;
-  min-width: min(460px, 52%);
+  min-width: 0;
 }
 
 .pet-console-traits-mode-stack {
@@ -307,8 +312,10 @@
 }
 
 .pet-console-traits-name-input {
-  --pet-ui-control-font-size: 15px;
-  width: min(260px, 100%);
+  --pet-ui-control-font-size: 17px;
+  grid-column: 1;
+  grid-row: 1;
+  width: min(280px, 100%);
   min-height: 36px;
   padding: 0 10px;
   border-color: transparent;
@@ -317,7 +324,12 @@
   color: var(--pet-console-text);
   font-family: var(--pet-console-font-display);
   font-weight: 650;
-  line-height: 1.3;
+  line-height: 1.2;
+  transition:
+    opacity 150ms ease,
+    visibility 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
 }
 
 .pet-console-traits-name-input:hover {
