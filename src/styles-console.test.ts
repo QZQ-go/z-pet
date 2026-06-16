@@ -249,6 +249,7 @@ describe('console styles contract', () => {
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
 			/align-items:\s*stretch;/,
+			/min-height:\s*0;/,
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 			/box-shadow:\s*none;/,
@@ -256,6 +257,7 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-console-traits-preview__stage', [
 			/box-sizing:\s*border-box;/,
 			/width:\s*100%;/,
+			/height:\s*100%;/,
 			/min-height:\s*0;/,
 			/aspect-ratio:\s*7\s*\/\s*8;/,
 			/display:\s*grid;/,
@@ -276,6 +278,7 @@ describe('console styles contract', () => {
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
 			/gap:\s*0;/,
+			/height:\s*100%;/,
 			/border:\s*0;/,
 			/border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/background:\s*transparent;/,
@@ -323,10 +326,11 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-traits-inspector__copy');
 		expectNoRule('.pet-console-traits-read__meta');
 		expectRuleContains('.pet-console-traits-read', [
-			/display:\s*flex;/,
-			/flex-direction:\s*column;/,
+			/display:\s*grid;/,
+			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
 			/flex:\s*1\s+1\s+auto;/,
 			/gap:\s*0;/,
+			/min-height:\s*0;/,
 			/border-top:\s*0;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row', [
@@ -345,12 +349,11 @@ describe('console styles contract', () => {
 		]);
 		expectRuleContains('.pet-console-traits-read__row--soul', [
 			/--pet-console-traits-row-clamp:\s*4;/,
-			/flex:\s*1\.2\s+1\s+auto;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row--memory', [
 			/--pet-console-traits-row-clamp:\s*3;/,
-			/flex:\s*0\.8\s+1\s+auto;/,
 		]);
+		expect(styles).not.toMatch(/\.pet-console-traits-read__row--(?:soul|memory)\s*\{[^}]*flex:/);
 		expectRuleContains('.pet-console-traits-read__row--block .pet-console-traits-read__value', [
 			/max-height:\s*calc\(13px\s*\*\s*1\.5\s*\*\s*var\(--pet-console-traits-row-clamp,\s*3\)\);/,
 			/overflow:\s*hidden;/,
@@ -368,9 +371,10 @@ describe('console styles contract', () => {
 			/visibility:\s*hidden;/,
 		]);
 		expectRuleContains('.pet-console-traits-form', [
-			/display:\s*flex;/,
-			/flex-direction:\s*column;/,
+			/display:\s*grid;/,
+			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
 			/gap:\s*0;/,
+			/min-height:\s*0;/,
 			/border-top:\s*0;/,
 		]);
 		expectRuleContains('.pet-console-field--inline', [
@@ -445,6 +449,7 @@ describe('console styles contract', () => {
 			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*22%,\s*var\(--pet-console-border\)\);/,
 			/outline:\s*2px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-console-text\)\s*9%,\s*transparent\);/,
 		]);
+		expect(styles).not.toMatch(/\.pet-console-traits-form\s+\.pet-console-field--textarea:nth-of-type\([23]\)\s*\{[^}]*flex:/);
 		expectRuleContains('.pet-ui-text-input,\n.pet-ui-textarea,\n.pet-ui-select', [
 			/box-sizing:\s*border-box;/,
 			/width:\s*100%;/,
