@@ -1760,13 +1760,16 @@ describe("suite-panel", () => {
 		expect(root.querySelector("[data-suite-library]")).not.toBeNull();
 		expect(root.querySelector("[data-suite-workspace]")).not.toBeNull();
 		expect(root.querySelector("[data-suite-list]")).not.toBeNull();
-		expect(root.querySelector("[data-suite-detail]")?.textContent).toContain(
-			"2 KB",
-		);
+		expect(root.querySelector("[data-suite-detail]")).toBeNull();
 		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
 			"棉花兔",
 		);
-		expect(root.querySelectorAll("[data-suite-card]")).toHaveLength(2);
+		const suiteCards = Array.from(root.querySelectorAll("[data-suite-card]"));
+		expect(suiteCards).toHaveLength(2);
+		expect(suiteCards.map((card) => card.getAttribute("data-suite-card"))).toEqual([
+			"suite-bunny",
+			"suite-fox",
+		]);
 		const bunnyCard = root.querySelector<HTMLElement>(
 			'[data-suite-card="suite-bunny"]',
 		);
@@ -1798,6 +1801,11 @@ describe("suite-panel", () => {
 		expect(bunnyCard.textContent).toContain("2 KB");
 		expect(bunnyCard.textContent).toContain("PNG");
 		expect(bunnyCard.textContent).toContain("最大 256px");
+		expect(
+			bunnyCard.querySelector<HTMLButtonElement>(
+				'[data-suite-switch="suite-bunny"]',
+			),
+		).toBeNull();
 		expect(foxCard.textContent).toContain("导入包");
 		expect(foxCard.textContent).toContain("1 / 6 核心素材");
 		expect(foxCard.textContent).toContain("4 KB");
@@ -1817,9 +1825,12 @@ describe("suite-panel", () => {
 		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
 			"夜巡狐",
 		);
-		expect(root.querySelector("[data-suite-detail]")?.textContent).toContain(
-			"夜巡狐",
-		);
+		expect(root.querySelector("[data-suite-detail]")).toBeNull();
+		expect(
+			Array.from(root.querySelectorAll("[data-suite-card]")).map((card) =>
+				card.getAttribute("data-suite-card")
+			),
+		).toEqual(["suite-fox", "suite-bunny"]);
 		expect(
 			root
 				.querySelector('[data-suite-card="suite-fox"]')
