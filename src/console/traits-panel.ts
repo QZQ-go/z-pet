@@ -2,7 +2,6 @@ import { createEmptyPetAiPersona } from "../ai/pet-ai-persona";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import {
-	PET_TRAITS_READ_VALUE_LIMITS,
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
 	formatPetTraitsReadValue,
@@ -25,6 +24,9 @@ export interface MountTraitsPanelInteractionsOptions {
 	toastController: PetConsoleToastController;
 }
 
+const PET_TRAITS_READ_VALUE_LINE_HEIGHT_PX = 13 * 1.5;
+const PET_TRAITS_READ_ROW_VERTICAL_PADDING_PX = 24;
+
 export function mountTraitsPanelInteractions({
 	root,
 	preferencesService,
@@ -33,7 +35,7 @@ export function mountTraitsPanelInteractions({
 	initialTraitsDraft,
 	setTraitsDraft,
 	toastController,
-}: MountTraitsPanelInteractionsOptions): void {
+}: MountTraitsPanelInteractionsOptions): () => void {
 	let traitsDraft = initialTraitsDraft;
 	let isEditingTraits = false;
 
@@ -72,6 +74,7 @@ export function mountTraitsPanelInteractions({
 	const copyPersonaAction = root.querySelector<HTMLButtonElement>(
 		"[data-traits-copy-persona]",
 	);
+	const traitsFields = root.querySelector<HTMLElement>("[data-traits-fields]");
 
 	if (
 		!nameInput ||
@@ -86,7 +89,8 @@ export function mountTraitsPanelInteractions({
 		!traitsReadPanel ||
 		!traitsForm ||
 		!modeAction ||
-		!copyPersonaAction
+		!copyPersonaAction ||
+		!traitsFields
 	) {
 		throw new Error("Console pet traits controls failed to mount");
 	}
@@ -94,14 +98,43 @@ export function mountTraitsPanelInteractions({
 	const setReadValue = (
 		element: HTMLElement | null,
 		value: string,
-		maxChars: number,
 	): void => {
 		if (!element) {
 			return;
 		}
 
-		element.textContent = formatPetTraitsReadValue(value, maxChars);
+		element.textContent = formatPetTraitsReadValue(value);
 	};
+
+	const syncReadValueClamp = (): void => {
+		for (const row of root.querySelectorAll<HTMLElement>(
+			".pet-console-traits-read__row--block",
+		)) {
+			const availableHeight = Math.max(
+				0,
+				row.getBoundingClientRect().height - PET_TRAITS_READ_ROW_VERTICAL_PADDING_PX,
+			);
+			const visibleLines = Math.max(
+				1,
+				Math.floor(availableHeight / PET_TRAITS_READ_VALUE_LINE_HEIGHT_PX),
+			);
+
+			row.style.setProperty(
+				"--pet-console-traits-row-clamp",
+				String(visibleLines),
+			);
+		}
+	};
+	const resizeObserver =
+		typeof ResizeObserver === "undefined"
+			? null
+			: new ResizeObserver(syncReadValueClamp);
+
+	if (resizeObserver) {
+		resizeObserver.observe(traitsFields);
+	} else {
+		window.addEventListener("resize", syncReadValueClamp);
+	}
 
 	const readFileAsDataUrl = (file: File): Promise<string> =>
 		new Promise((resolve, reject) => {
@@ -212,21 +245,10 @@ export function mountTraitsPanelInteractions({
 			readName.textContent = displayName;
 		}
 
-		setReadValue(
-			readIdentityBrief,
-			traitsDraft.identityBrief,
-			PET_TRAITS_READ_VALUE_LIMITS.identityBrief,
-		);
-		setReadValue(
-			readSoulPrompt,
-			traitsDraft.soulPrompt,
-			PET_TRAITS_READ_VALUE_LIMITS.soulPrompt,
-		);
-		setReadValue(
-			readMemorySummary,
-			traitsDraft.memorySummary,
-			PET_TRAITS_READ_VALUE_LIMITS.memorySummary,
-		);
+		setReadValue(readIdentityBrief, traitsDraft.identityBrief);
+		setReadValue(readSoulPrompt, traitsDraft.soulPrompt);
+		setReadValue(readMemorySummary, traitsDraft.memorySummary);
+		syncReadValueClamp();
 	};
 
 	const syncTraitsMode = (): void => {
@@ -370,4 +392,13 @@ export function mountTraitsPanelInteractions({
 
 	syncTraitsPanel();
 	syncTraitsMode();
+	syncReadValueClamp();
+
+	return () => {
+		if (resizeObserver) {
+			resizeObserver.disconnect();
+		} else {
+			window.removeEventListener("resize", syncReadValueClamp);
+		}
+	};
 }

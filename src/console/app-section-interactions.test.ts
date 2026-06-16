@@ -8,11 +8,13 @@ describe("app-section-interactions", () => {
 	it("cleans up mounted section interaction controllers and resets references", () => {
 		const mounted = createEmptyMountedConsoleSectionInteractions();
 		const dividerPanelCleanup = vi.fn();
+		const traitsPanelCleanup = vi.fn();
 
 		mounted.galleryRootEventsController = new AbortController();
 		mounted.suiteRootEventsController = new AbortController();
 		mounted.actionEditorPanelRootEventsController = new AbortController();
 		mounted.dividerPanelCleanup = dividerPanelCleanup;
+		mounted.traitsPanelCleanup = traitsPanelCleanup;
 
 		const gallerySignal = mounted.galleryRootEventsController.signal;
 		const suiteSignal = mounted.suiteRootEventsController.signal;
@@ -25,6 +27,7 @@ describe("app-section-interactions", () => {
 		expect(suiteSignal.aborted).toBe(true);
 		expect(actionEditorSignal.aborted).toBe(true);
 		expect(dividerPanelCleanup).toHaveBeenCalledTimes(1);
+		expect(traitsPanelCleanup).toHaveBeenCalledTimes(1);
 		expect(mounted).toEqual(createEmptyMountedConsoleSectionInteractions());
 	});
 

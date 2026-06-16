@@ -470,10 +470,12 @@
 }
 
 .pet-console-traits-read__row--block .pet-console-traits-read__value {
-  max-height: calc(13px * 1.5 * var(--pet-console-traits-row-clamp, 3));
   overflow: hidden;
+  display: -webkit-box;
   font-family: var(--pet-console-font-body);
   font-weight: 400;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--pet-console-traits-row-clamp, 3);
   white-space: normal;
 }
 

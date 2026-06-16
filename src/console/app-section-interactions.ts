@@ -45,6 +45,7 @@ export interface MountedConsoleSectionInteractions {
 	suiteRootEventsController: AbortController | null;
 	actionEditorPanelRootEventsController: AbortController | null;
 	dividerPanelCleanup: (() => void) | null;
+	traitsPanelCleanup: (() => void) | null;
 	labCleanup: (() => void) | null;
 }
 
@@ -55,6 +56,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		suiteRootEventsController: null,
 		actionEditorPanelRootEventsController: null,
 		dividerPanelCleanup: null,
+		traitsPanelCleanup: null,
 		labCleanup: null,
 	};
 }
@@ -67,6 +69,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.suiteRootEventsController?.abort();
 	mounted.actionEditorPanelRootEventsController?.abort();
 	mounted.dividerPanelCleanup?.();
+	mounted.traitsPanelCleanup?.();
 	mounted.labCleanup?.();
 
 	mounted.aiRootEventsController = null;
@@ -74,6 +77,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.suiteRootEventsController = null;
 	mounted.actionEditorPanelRootEventsController = null;
 	mounted.dividerPanelCleanup = null;
+	mounted.traitsPanelCleanup = null;
 	mounted.labCleanup = null;
 }
 
@@ -199,7 +203,7 @@ export function mountActiveConsoleSectionInteractions({
 	const mounted = createEmptyMountedConsoleSectionInteractions();
 
 	if (activeSection === "traits") {
-		mountTraitsPanelInteractions({
+		mounted.traitsPanelCleanup = mountTraitsPanelInteractions({
 			root,
 			preferencesService,
 			applyLocalPreferenceUpdate,

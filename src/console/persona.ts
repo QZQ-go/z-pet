@@ -20,12 +20,6 @@ export interface PetTraitsDraft {
 	memorySummary: string;
 }
 
-export const PET_TRAITS_READ_VALUE_LIMITS = {
-	identityBrief: 42,
-	soulPrompt: 96,
-	memorySummary: 28,
-} as const;
-
 export function joinPersonaList(values: string[] | undefined): string {
 	return values?.join("\n") ?? "";
 }
@@ -97,17 +91,8 @@ function resolvePetTraitsDetailValue(value: string): string {
 	return normalizedValue.length > 0 ? normalizedValue : "未填写";
 }
 
-export function formatPetTraitsReadValue(
-	value: string,
-	maxChars: number,
-): string {
-	const detailValue = resolvePetTraitsDetailValue(value);
-	const characters = Array.from(detailValue);
-	if (characters.length <= maxChars) {
-		return detailValue;
-	}
-
-	return `${characters.slice(0, maxChars).join("")}...`;
+export function formatPetTraitsReadValue(value: string): string {
+	return resolvePetTraitsDetailValue(value);
 }
 
 export function formatPetTraitsCopyText(traitsDraft: PetTraitsDraft): string {
@@ -140,22 +125,13 @@ export function renderPetTraitsPanel({
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
 	const avatarAlt = `${displayName}头像`;
 	const identityDetail = escapeHtml(
-		formatPetTraitsReadValue(
-			traitsDraft.identityBrief,
-			PET_TRAITS_READ_VALUE_LIMITS.identityBrief,
-		),
+		formatPetTraitsReadValue(traitsDraft.identityBrief),
 	);
 	const soulDetail = escapeHtml(
-		formatPetTraitsReadValue(
-			traitsDraft.soulPrompt,
-			PET_TRAITS_READ_VALUE_LIMITS.soulPrompt,
-		),
+		formatPetTraitsReadValue(traitsDraft.soulPrompt),
 	);
 	const memoryDetail = escapeHtml(
-		formatPetTraitsReadValue(
-			traitsDraft.memorySummary,
-			PET_TRAITS_READ_VALUE_LIMITS.memorySummary,
-		),
+		formatPetTraitsReadValue(traitsDraft.memorySummary),
 	);
 	const idlePreviewAsset = resolveAssetForSlot(appearance, "idle");
 	const idlePreviewMarkup = renderConsolePetPreviewStage({

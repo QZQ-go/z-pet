@@ -224,9 +224,24 @@ describe("traits-panel", () => {
 		expect(copyAction?.disabled).toBe(true);
 	});
 
-	it("renders long read-only persona fields as truncated text and restores short text when edited", () => {
+	it("renders full read-only persona fields and clamps them to the available row height", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+		const getBoundingClientRectSpy = vi
+			.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+			.mockImplementation(function getMockRect(this: HTMLElement) {
+				const classList = this.classList;
+				if (classList.contains("pet-console-traits-read__row--identity")) {
+					return { height: 63 } as DOMRect;
+				}
+				if (classList.contains("pet-console-traits-read__row--soul")) {
+					return { height: 258 } as DOMRect;
+				}
+				if (classList.contains("pet-console-traits-read__row--memory")) {
+					return { height: 102 } as DOMRect;
+				}
+				return { height: 0 } as DOMRect;
+			});
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -238,10 +253,27 @@ describe("traits-panel", () => {
 		const soulValue = root.querySelector<HTMLElement>(
 			'[data-traits-read-value="soulPrompt"]',
 		);
-		expect(soulValue?.textContent).toMatch(/\.\.\.$/u);
+		expect(soulValue?.textContent).not.toMatch(/\.\.\.$/u);
+		expect(soulValue?.textContent).toContain("先给有用结论");
 		expect(soulValue?.classList.contains(
 			"pet-console-traits-read__value--clamped",
 		)).toBe(false);
+		expect(
+			root
+				.querySelector<HTMLElement>(".pet-console-traits-read__row--identity")
+				?.style.getPropertyValue("--pet-console-traits-row-clamp"),
+		).toBe("2");
+		expect(
+			root
+				.querySelector<HTMLElement>(".pet-console-traits-read__row--soul")
+				?.style.getPropertyValue("--pet-console-traits-row-clamp"),
+		).toBe("12");
+		expect(
+			root
+				.querySelector<HTMLElement>(".pet-console-traits-read__row--memory")
+				?.style.getPropertyValue("--pet-console-traits-row-clamp"),
+		).toBe("4");
+		expect(getBoundingClientRectSpy).toHaveBeenCalled();
 
 		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')
 			?.click();

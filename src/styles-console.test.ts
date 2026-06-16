@@ -355,8 +355,10 @@ describe('console styles contract', () => {
 		]);
 		expect(styles).not.toMatch(/\.pet-console-traits-read__row--(?:soul|memory)\s*\{[^}]*flex:/);
 		expectRuleContains('.pet-console-traits-read__row--block .pet-console-traits-read__value', [
-			/max-height:\s*calc\(13px\s*\*\s*1\.5\s*\*\s*var\(--pet-console-traits-row-clamp,\s*3\)\);/,
 			/overflow:\s*hidden;/,
+			/display:\s*-webkit-box;/,
+			/-webkit-box-orient:\s*vertical;/,
+			/-webkit-line-clamp:\s*var\(--pet-console-traits-row-clamp,\s*3\);/,
 			/white-space:\s*normal;/,
 		]);
 		expectNoRule('.pet-console-traits-read__value--clamped::after');
