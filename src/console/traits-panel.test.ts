@@ -64,13 +64,18 @@ describe("traits-panel", () => {
 			root
 				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")
 				?.getAttribute("src"),
-		).toBeNull();
+		).toContain("pet-xiaoz-avatar");
 		expect(
 			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
-		).toBe(true);
+		).toBe(false);
 		expect(
 			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
-		).toBe(false);
+		).toBe(true);
+		expect(
+			root
+				.querySelector<HTMLImageElement>("[data-traits-read-avatar]")
+				?.getAttribute("src"),
+		).toContain("pet-xiaoz-avatar");
 		expect(root.querySelector<HTMLElement>("[data-traits-read]")?.hidden).toBe(
 			false,
 		);
@@ -117,17 +122,10 @@ describe("traits-panel", () => {
 		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
 		preferenceInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(
-			root.querySelector('[data-traits-object-summary]')?.textContent,
-		).toContain("当前桌宠");
-		expect(
-			root.querySelector('[data-traits-object-summary]')?.textContent,
-		).toContain("静息预览");
+		expect(root.querySelector("[data-traits-object-summary]")).toBeNull();
 		expect(root.querySelector(".pet-console-traits-read .pet-ui-list-row"))
 			.toBeNull();
-		expect(
-			root.querySelector('[data-traits-preview-name]')?.textContent,
-		).toContain("阿桃");
+		expect(root.querySelector("[data-traits-preview-name]")).toBeNull();
 		expect(
 			root.querySelector('[data-traits-read-value="identityBrief"]')?.textContent,
 		).toContain("一只桃子味的桌面陪伴者。");
@@ -259,10 +257,10 @@ describe("traits-panel", () => {
 		);
 		expect(
 			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
-		).toBe(true);
+		).toBe(false);
 		expect(
 			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
-		).toBe(false);
+		).toBe(true);
 
 		Object.defineProperty(avatarInput, "files", {
 			value: [new File(["square"], "square.webp", { type: "image/webp" })],
@@ -291,11 +289,16 @@ describe("traits-panel", () => {
 
 		expect(loadPetPreferences(storage).aiPersona?.identity.avatarSrc).toBeUndefined();
 		expect(
+			root
+				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")
+				?.getAttribute("src"),
+		).toContain("pet-xiaoz-avatar");
+		expect(
 			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
-		).toBe(true);
+		).toBe(false);
 		expect(
 			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
-		).toBe(false);
+		).toBe(true);
 	});
 
 	it("renders the active suite idle visual in the traits preview stage", () => {

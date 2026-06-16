@@ -97,7 +97,8 @@
     grid-template-columns: 80px minmax(0, 1fr);
   }
 
-  .pet-console-traits-avatar-editor__preview {
+  .pet-console-traits-avatar-editor__preview,
+  .pet-console-traits-avatar-editor__blank {
     width: 80px;
   }
 
@@ -162,10 +163,6 @@
 @media (max-width: 520px) {
   .pet-console-main {
     padding: 16px;
-  }
-
-  .pet-console-traits-summary {
-    align-items: start;
   }
 
   .pet-console-traits-avatar-editor {

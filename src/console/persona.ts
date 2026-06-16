@@ -1,4 +1,5 @@
 import {
+	createDefaultPetAiPersona,
 	sanitizePetAiPersona,
 	type PetAiPersona,
 } from "../ai/pet-ai-persona";
@@ -75,6 +76,16 @@ export function resolvePetTraitsAvatarSrc(traitsDraft: PetTraitsDraft): string {
 	return traitsDraft.avatarSrc.trim();
 }
 
+export function resolvePetTraitsDisplayAvatarSrc(
+	traitsDraft: PetTraitsDraft,
+): string {
+	return (
+		resolvePetTraitsAvatarSrc(traitsDraft) ||
+		createDefaultPetAiPersona().identity.avatarSrc?.trim() ||
+		""
+	);
+}
+
 function resolvePetTraitsDetailValue(value: string): string {
 	const normalizedValue = value.trim();
 	return normalizedValue.length > 0 ? normalizedValue : "未填写";
@@ -90,9 +101,9 @@ export function renderPetTraitsPanel({
 	traitsDraft: PetTraitsDraft;
 }): string {
 	const escapedName = escapeHtml(traitsDraft.name);
-	const avatarSrc = resolvePetTraitsAvatarSrc(traitsDraft);
-	const hasAvatarSrc = avatarSrc.length > 0;
-	const escapedAvatarSrc = escapeHtml(avatarSrc);
+	const displayAvatarSrc = resolvePetTraitsDisplayAvatarSrc(traitsDraft);
+	const hasDisplayAvatarSrc = displayAvatarSrc.length > 0;
+	const escapedDisplayAvatarSrc = escapeHtml(displayAvatarSrc);
 	const escapedIdentityBrief = escapeHtml(traitsDraft.identityBrief);
 	const escapedSoulPrompt = escapeHtml(traitsDraft.soulPrompt);
 	const escapedMemorySummary = escapeHtml(traitsDraft.memorySummary);
@@ -118,7 +129,7 @@ export function renderPetTraitsPanel({
 	});
 
 	return `
-		<section class="pet-console-panel" data-console-panel="traits">
+		<section class="pet-console-panel pet-console-traits-panel" data-console-panel="traits">
 			<div class="pet-console-traits-detail">
 				<aside class="pet-console-traits-preview" data-traits-summary>
 					<div class="pet-console-traits-preview__stage">
@@ -138,62 +149,42 @@ export function renderPetTraitsPanel({
 						${idlePreviewMarkup}
 						${renderDividerEditor({ dividerPercent })}
 					</div>
-					<div class="pet-console-traits-summary">
-						<div class="pet-console-traits-summary__headline">
-							<h3 data-traits-preview-name>${displayName}</h3>
-							<p>${identityDetail}</p>
-						</div>
-						<div class="pet-console-traits-status" data-traits-object-summary>
-							<span class="pet-console-traits-status__label">当前桌宠</span>
-							<span class="pet-console-traits-status__meta">${hasAvatarSrc ? "头像已设置" : "使用套组默认头像"} · 静息预览</span>
-						</div>
-					</div>
 				</aside>
 				<div class="pet-console-traits-inspector" data-traits-inspector data-traits-mode="read">
 					<div class="pet-console-traits-inspector__header">
-						<div class="pet-console-traits-inspector__copy">
-							<p class="pet-console-section__eyebrow">Profile</p>
-							<h3>身份与人设</h3>
-							<p>这些内容会保存到当前套组，供聊天和后续 AI 动作建议理解这只桌宠。</p>
-						</div>
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
 					</div>
 					<div class="pet-console-traits-read" data-traits-read>
 						<div class="pet-console-traits-read__row pet-console-traits-read__row--avatar">
 							<div class="pet-console-traits-read__copy">
 								<span class="pet-console-traits-read__label">头像</span>
-								<span class="pet-console-traits-read__meta">用于聊天窗口和桌宠身份摘要</span>
 							</div>
 							<div class="pet-console-traits-read__avatar">
-								<img data-traits-read-avatar${hasAvatarSrc ? ` src="${escapedAvatarSrc}"` : ""} alt="${avatarAlt}" draggable="false"${hasAvatarSrc ? "" : " hidden"} />
-								<span class="pet-console-traits-read__avatar-blank" data-traits-read-avatar-blank${hasAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
+								<img data-traits-read-avatar${hasDisplayAvatarSrc ? ` src="${escapedDisplayAvatarSrc}"` : ""} alt="${avatarAlt}" draggable="false"${hasDisplayAvatarSrc ? "" : " hidden"} />
+								<span class="pet-console-traits-read__avatar-blank" data-traits-read-avatar-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
 							</div>
 						</div>
 						<div class="pet-console-traits-read__row">
 							<div class="pet-console-traits-read__copy">
 								<span class="pet-console-traits-read__label">名称</span>
-								<span class="pet-console-traits-read__meta">用户看到的当前桌宠名字</span>
 							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="name">${displayName}</p>
 						</div>
 						<div class="pet-console-traits-read__row pet-console-traits-read__row--block">
 							<div class="pet-console-traits-read__copy">
 								<span class="pet-console-traits-read__label">身份简介</span>
-								<span class="pet-console-traits-read__meta">一句话定义它是谁</span>
 							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="identityBrief">${identityDetail}</p>
 						</div>
 						<div class="pet-console-traits-read__row pet-console-traits-read__row--block">
 							<div class="pet-console-traits-read__copy">
 								<span class="pet-console-traits-read__label">灵魂设定</span>
-								<span class="pet-console-traits-read__meta">性格、语气、关系和边界</span>
 							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="soulPrompt">${soulDetail}</p>
 						</div>
 						<div class="pet-console-traits-read__row pet-console-traits-read__row--block">
 							<div class="pet-console-traits-read__copy">
 								<span class="pet-console-traits-read__label">记忆 / 偏好</span>
-								<span class="pet-console-traits-read__meta">非敏感、长期有效的相处摘要</span>
 							</div>
 							<p class="pet-console-traits-read__value" data-traits-read-value="memorySummary">${memoryDetail}</p>
 						</div>
@@ -208,12 +199,12 @@ export function renderPetTraitsPanel({
 								<img
 									class="pet-console-traits-avatar-editor__preview"
 									data-traits-avatar-preview
-									${hasAvatarSrc ? `src="${escapedAvatarSrc}"` : ""}
+									${hasDisplayAvatarSrc ? `src="${escapedDisplayAvatarSrc}"` : ""}
 									alt="${avatarAlt}"
 									draggable="false"
-									${hasAvatarSrc ? "" : "hidden"}
+									${hasDisplayAvatarSrc ? "" : "hidden"}
 								/>
-								<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
+								<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
 								<div class="pet-console-traits-avatar-editor__controls">
 									<label class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" for="console-pet-traits-avatar">
 										上传头像

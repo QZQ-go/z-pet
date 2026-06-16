@@ -4,7 +4,7 @@ import type { PetPreferencesService } from "../state/pet-preferences-service";
 import {
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
-	resolvePetTraitsAvatarSrc,
+	resolvePetTraitsDisplayAvatarSrc,
 	resolvePetTraitsDisplayName,
 	type PetTraitsDraft,
 } from "./persona";
@@ -131,9 +131,6 @@ export function mountTraitsPanelInteractions({
 		});
 
 	const syncTraitsPanel = (): void => {
-		const previewName = root.querySelector<HTMLElement>(
-			"[data-traits-preview-name]",
-		);
 		const avatarPreviews = root.querySelectorAll<HTMLImageElement>(
 			"[data-traits-avatar-preview]",
 		);
@@ -159,12 +156,8 @@ export function mountTraitsPanelInteractions({
 			'[data-traits-read-value="memorySummary"]',
 		);
 		const displayName = resolvePetTraitsDisplayName(traitsDraft);
-		const avatarSrc = resolvePetTraitsAvatarSrc(traitsDraft);
+		const avatarSrc = resolvePetTraitsDisplayAvatarSrc(traitsDraft);
 		const hasAvatarSrc = avatarSrc.length > 0;
-
-		if (previewName) {
-			previewName.textContent = displayName;
-		}
 
 		avatarPreviews.forEach((preview) => {
 			if (hasAvatarSrc) {

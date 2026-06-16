@@ -241,71 +241,69 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-traits-status p');
 		expectRuleContains('.pet-console-traits-detail', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(300px,\s*0\.9fr\)\s+minmax\(460px,\s*1\.1fr\);/,
-			/gap:\s*12px;/,
-			/align-items:\s*start;/,
+			/grid-template-columns:\s*minmax\(300px,\s*0\.9fr\)\s+minmax\(380px,\s*1\.1fr\);/,
+			/gap:\s*14px;/,
+			/align-items:\s*stretch;/,
 		]);
 		expectRuleContains('.pet-console-traits-preview', [
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
-			/gap:\s*12px;/,
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 			/box-shadow:\s*none;/,
 		]);
 		expectRuleContains('.pet-console-traits-preview__stage', [
-			/min-height:\s*360px;/,
+			/min-height:\s*clamp\(316px,\s*48vh,\s*430px\);/,
 			/display:\s*grid;/,
 			/place-items:\s*center;/,
 			/overflow:\s*hidden;/,
 		]);
 		expectRuleContains('.pet-console-traits-preview__pet', [
-			/width:\s*min\(76%,\s*268px\);/,
+			/width:\s*min\(72%,\s*246px\);/,
 			/aspect-ratio:\s*320\s*\/\s*440;/,
 		]);
-		expectRuleContains('.pet-console-traits-summary', [
-			/display:\s*grid;/,
-			/gap:\s*10px;/,
-		]);
-		expectRuleContains('.pet-console-traits-summary__headline h3', [
-			/font-size:\s*20px;/,
-			/font-weight:\s*600;/,
-		]);
-		expectRuleContains('.pet-console-traits-status', [
-			/display:\s*flex;/,
-			/border-top:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-		]);
+		expectNoRule('.pet-console-traits-summary');
+		expectNoRule('.pet-console-traits-summary__headline');
+		expectNoRule('.pet-console-traits-status');
 		expectNoRule('.pet-console-traits-summary__preference');
 		expectRuleContains('.pet-console-traits-inspector', [
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
-			/gap:\s*14px;/,
+			/gap:\s*0;/,
 			/border:\s*0;/,
 			/border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/background:\s*transparent;/,
 		]);
 		expectRuleContains('.pet-console-traits-inspector__header', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(132px,\s*0\.42fr\)\s+minmax\(0,\s*1fr\);/,
+			/display:\s*flex;/,
+			/justify-content:\s*flex-end;/,
+			/min-height:\s*36px;/,
 			/border-bottom:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 		]);
+		expectNoRule('.pet-console-traits-inspector__copy');
+		expectNoRule('.pet-console-traits-read__meta');
 		expectRuleContains('.pet-console-traits-read', [
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
 			/gap:\s*0;/,
-			/border-top:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-top:\s*0;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(132px,\s*0\.34fr\)\s+minmax\(0,\s*1fr\);/,
+			/grid-template-columns:\s*minmax\(118px,\s*0\.28fr\)\s+minmax\(0,\s*1fr\);/,
 			/align-items:\s*start;/,
 			/border-bottom:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/background:\s*transparent;/,
-			/min-height:\s*42px;/,
+			/min-height:\s*36px;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__value', [
 			/white-space:\s*pre-wrap;/,
 		]);
+		expectRuleContains('.pet-console-traits-read__row:not(.pet-console-traits-read__row--block) .pet-console-traits-read__value', [
+			/text-overflow:\s*ellipsis;/,
+			/white-space:\s*nowrap;/,
+		]);
+		expect(styles).not.toMatch(/\.pet-console-traits-read__row:not\(\.pet-console-traits-read__row--block\)\s+\.pet-console-traits-read__value\s*\{[^}]*text-align:\s*right;/);
 		expectRuleContains('.pet-console-traits-form[hidden],\n.pet-console-traits-read[hidden]', [
 			/display:\s*none;/,
 		]);
@@ -313,12 +311,12 @@ describe('console styles contract', () => {
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
 			/gap:\s*0;/,
-			/border-top:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-top:\s*0;/,
 		]);
 		expectRuleContains('.pet-console-field--inline', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(132px,\s*0\.42fr\)\s+minmax\(0,\s*1fr\);/,
-			/padding:\s*14px\s+0;/,
+			/grid-template-columns:\s*minmax\(118px,\s*0\.28fr\)\s+minmax\(0,\s*1fr\);/,
+			/padding:\s*11px\s+0;/,
 			/border-bottom:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/border-radius:\s*0;/,
 			/background:\s*transparent;/,
