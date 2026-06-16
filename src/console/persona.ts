@@ -221,68 +221,72 @@ export function renderPetTraitsPanel({
 							</div>
 						</div>
 						<div class="pet-console-traits-inspector__actions">
-							<div class="pet-console-traits-avatar-editor__controls" data-traits-avatar-controls>
-								<label class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" for="console-pet-traits-avatar">
-									上传头像
-									<input
-										id="console-pet-traits-avatar"
-										data-traits-setting="avatarSrc"
-										type="file"
-										accept="image/png,image/webp,image/jpeg"
-									/>
-								</label>
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
-								<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
+							<div class="pet-console-traits-mode-stack" data-traits-mode-stack>
+								<div class="pet-console-traits-avatar-editor__controls" data-traits-avatar-controls>
+									<label class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" for="console-pet-traits-avatar">
+										上传头像
+										<input
+											id="console-pet-traits-avatar"
+											data-traits-setting="avatarSrc"
+											type="file"
+											accept="image/png,image/webp,image/jpeg"
+										/>
+									</label>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
+									<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
+								</div>
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-copy-persona>复制人设</button>
 							</div>
-							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-copy-persona>复制人设</button>
 							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
 						</div>
 					</div>
-					<div class="pet-console-traits-read" data-traits-read>
-						<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--identity">
-							<div class="pet-console-traits-read__copy">
-								<span class="pet-console-traits-read__label">身份简介</span>
+					<div class="pet-console-traits-fields" data-traits-fields>
+						<div class="pet-console-traits-read" data-traits-read>
+							<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--identity">
+								<div class="pet-console-traits-read__copy">
+									<span class="pet-console-traits-read__label">身份简介</span>
+								</div>
+								<p class="pet-console-traits-read__value" data-traits-read-value="identityBrief">${identityDetail}</p>
 							</div>
-							<p class="pet-console-traits-read__value" data-traits-read-value="identityBrief">${identityDetail}</p>
+							<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--soul">
+								<div class="pet-console-traits-read__copy">
+									<span class="pet-console-traits-read__label">灵魂设定</span>
+								</div>
+								<p class="pet-console-traits-read__value" data-traits-read-value="soulPrompt">${soulDetail}</p>
+							</div>
+							<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--memory">
+								<div class="pet-console-traits-read__copy">
+									<span class="pet-console-traits-read__label">记忆 / 偏好</span>
+								</div>
+								<p class="pet-console-traits-read__value" data-traits-read-value="memorySummary">${memoryDetail}</p>
+							</div>
 						</div>
-						<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--soul">
-							<div class="pet-console-traits-read__copy">
-								<span class="pet-console-traits-read__label">灵魂设定</span>
-							</div>
-							<p class="pet-console-traits-read__value" data-traits-read-value="soulPrompt">${soulDetail}</p>
+						<div class="pet-console-traits-form" data-traits-form aria-label="桌宠属性表单">
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea" for="console-pet-traits-identity">
+								<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+									<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">身份简介</span>
+								</div>
+								<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--compact" data-traits-setting="identityBrief" rows="2" placeholder="一句话说明它是谁。">${escapedIdentityBrief}</textarea>
+							</label>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea" for="console-pet-traits-soul">
+								<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+									<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">灵魂设定</span>
+								</div>
+								<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--large" data-traits-setting="soulPrompt" rows="7" placeholder="性格、说话方式、和用户的关系。">${escapedSoulPrompt}</textarea>
+							</label>
+							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea" for="console-pet-traits-memory">
+								<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+									<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">记忆 / 偏好</span>
+								</div>
+								<textarea
+									id="console-pet-traits-memory"
+									class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--compact"
+									data-traits-setting="memorySummary"
+									rows="3"
+									placeholder="记录称呼、长期约定或偏好的互动方式。"
+								>${escapedMemorySummary}</textarea>
+							</label>
 						</div>
-						<div class="pet-console-traits-read__row pet-console-traits-read__row--block pet-console-traits-read__row--memory">
-							<div class="pet-console-traits-read__copy">
-								<span class="pet-console-traits-read__label">记忆 / 偏好</span>
-							</div>
-							<p class="pet-console-traits-read__value" data-traits-read-value="memorySummary">${memoryDetail}</p>
-						</div>
-					</div>
-					<div class="pet-console-traits-form" data-traits-form aria-label="桌宠属性表单" hidden>
-						<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea" for="console-pet-traits-identity">
-							<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">身份简介</span>
-							</div>
-							<textarea id="console-pet-traits-identity" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--compact" data-traits-setting="identityBrief" rows="2" placeholder="一句话说明它是谁。">${escapedIdentityBrief}</textarea>
-						</label>
-						<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea" for="console-pet-traits-soul">
-							<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">灵魂设定</span>
-							</div>
-							<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--large" data-traits-setting="soulPrompt" rows="7" placeholder="性格、说话方式、和用户的关系。">${escapedSoulPrompt}</textarea>
-						</label>
-						<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea" for="console-pet-traits-memory">
-							<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
-								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">记忆 / 偏好</span>
-							</div>
-							<textarea
-								id="console-pet-traits-memory"
-								class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--compact"
-								data-traits-setting="memorySummary"
-								rows="3"
-								placeholder="记录称呼、长期约定或偏好的互动方式。"
-							>${escapedMemorySummary}</textarea>
-						</label>
 					</div>
 				</div>
 			</div>

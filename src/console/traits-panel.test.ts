@@ -83,19 +83,27 @@ describe("traits-panel", () => {
 				.querySelector<HTMLImageElement>("[data-traits-read-avatar]")
 				?.getAttribute("src"),
 		).toContain("pet-xiaoz-avatar");
-		expect(root.querySelector<HTMLElement>("[data-traits-read]")?.hidden).toBe(
-			false,
-		);
-		expect(root.querySelector<HTMLElement>("[data-traits-form]")?.hidden).toBe(
-			true,
-		);
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-read]")?.getAttribute(
+				"aria-hidden",
+			),
+		).toBe("false");
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-form]")?.getAttribute(
+				"aria-hidden",
+			),
+		).toBe("true");
 		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
-		expect(root.querySelector<HTMLElement>("[data-traits-read]")?.hidden).toBe(
-			true,
-		);
-		expect(root.querySelector<HTMLElement>("[data-traits-form]")?.hidden).toBe(
-			false,
-		);
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-read]")?.getAttribute(
+				"aria-hidden",
+			),
+		).toBe("true");
+		expect(
+			root.querySelector<HTMLElement>("[data-traits-form]")?.getAttribute(
+				"aria-hidden",
+			),
+		).toBe("false");
 
 		const nameInput = root.querySelector<HTMLInputElement>(
 			'[data-traits-setting="name"]',
@@ -195,7 +203,7 @@ describe("traits-panel", () => {
 			"[data-traits-copy-persona]",
 		);
 		expect(copyAction).not.toBeNull();
-		expect(copyAction?.hidden).toBe(false);
+		expect(copyAction?.disabled).toBe(false);
 
 		copyAction?.click();
 		await Promise.resolve();
@@ -213,7 +221,7 @@ describe("traits-panel", () => {
 
 		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')
 			?.click();
-		expect(copyAction?.hidden).toBe(true);
+		expect(copyAction?.disabled).toBe(true);
 	});
 
 	it("renders long read-only persona fields as truncated text and restores short text when edited", () => {

@@ -49,6 +49,9 @@ export function mountTraitsPanelInteractions({
 	const avatarStatus = root.querySelector<HTMLElement>(
 		"[data-traits-avatar-status]",
 	);
+	const avatarControls = root.querySelector<HTMLElement>(
+		"[data-traits-avatar-controls]",
+	);
 	const identityBriefInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="identityBrief"]',
 	);
@@ -75,6 +78,7 @@ export function mountTraitsPanelInteractions({
 		!avatarInput ||
 		!avatarReset ||
 		!avatarStatus ||
+		!avatarControls ||
 		!identityBriefInput ||
 		!soulPromptInput ||
 		!memorySummaryInput ||
@@ -226,16 +230,38 @@ export function mountTraitsPanelInteractions({
 	};
 
 	const syncTraitsMode = (): void => {
+		const editableControls = [
+			nameInput,
+			avatarInput,
+			avatarReset,
+			identityBriefInput,
+			soulPromptInput,
+			memorySummaryInput,
+		];
+
 		traitsInspector.dataset.traitsMode = isEditingTraits ? "edit" : "read";
-		traitsReadPanel.hidden = isEditingTraits;
-		traitsForm.hidden = !isEditingTraits;
+		traitsReadPanel.hidden = false;
+		traitsForm.hidden = false;
+		traitsReadPanel.setAttribute("aria-hidden", isEditingTraits ? "true" : "false");
+		traitsForm.setAttribute("aria-hidden", isEditingTraits ? "false" : "true");
 		modeAction.dataset.traitsModeAction = isEditingTraits ? "done" : "edit";
 		modeAction.textContent = isEditingTraits ? "完成" : "编辑";
 		modeAction.classList.toggle("pet-console-button--primary", isEditingTraits);
 		modeAction.classList.toggle("pet-console-button--ghost", !isEditingTraits);
 		modeAction.classList.toggle("pet-ui-button--primary", isEditingTraits);
 		modeAction.classList.toggle("pet-ui-button--ghost", !isEditingTraits);
-		copyPersonaAction.hidden = isEditingTraits;
+		copyPersonaAction.disabled = isEditingTraits;
+		copyPersonaAction.setAttribute(
+			"aria-hidden",
+			isEditingTraits ? "true" : "false",
+		);
+		avatarControls.setAttribute(
+			"aria-hidden",
+			isEditingTraits ? "false" : "true",
+		);
+		editableControls.forEach((control) => {
+			control.disabled = !isEditingTraits;
+		});
 	};
 
 	const commitTraitsDraft = (nextTraitsDraft: PetTraitsDraft): void => {

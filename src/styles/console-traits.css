@@ -157,16 +157,22 @@
 }
 
 .pet-console-traits-inspector__avatar {
-  display: flex;
+  display: grid;
   align-items: center;
   justify-content: center;
   min-width: 0;
+  width: 54px;
+  min-height: 54px;
 }
 
 .pet-console-traits-inspector__avatar img,
 .pet-console-traits-inspector__avatar-blank {
+  grid-area: 1 / 1;
   width: 54px;
   border-radius: 8px;
+  transition:
+    opacity 150ms ease,
+    visibility 150ms ease;
 }
 
 .pet-console-traits-avatar-editor__preview--header,
@@ -192,15 +198,14 @@
 .pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-avatar-editor__preview--header,
 .pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-avatar-editor__blank--header,
 .pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-name-input,
-.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls] {
-  display: none;
-}
-
+.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls],
 .pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-read-avatar],
 .pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-read-avatar-blank],
 .pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-inspector__identity-name,
 .pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-copy-persona] {
-  display: none;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
 }
 
 .pet-console-traits-form {
@@ -244,7 +249,19 @@
 .pet-console-traits-inspector__identity-text {
   display: grid;
   gap: 0;
+  align-items: center;
   min-width: 0;
+  min-height: 36px;
+}
+
+.pet-console-traits-inspector__identity-name,
+.pet-console-traits-name-input {
+  grid-area: 1 / 1;
+  transition:
+    opacity 150ms ease,
+    visibility 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
 }
 
 .pet-console-traits-inspector__identity-name {
@@ -265,15 +282,28 @@
 }
 
 .pet-console-traits-inspector__actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   justify-content: flex-end;
   flex: 0 0 auto;
   gap: 8px;
+  min-width: min(460px, 52%);
 }
 
-.pet-console-traits-inspector__actions [hidden] {
-  display: none;
+.pet-console-traits-mode-stack {
+  display: grid;
+  align-items: center;
+  justify-items: end;
+  min-width: 0;
+  min-height: 30px;
+}
+
+.pet-console-traits-mode-stack > * {
+  grid-area: 1 / 1;
+  transition:
+    opacity 150ms ease,
+    visibility 150ms ease;
 }
 
 .pet-console-traits-name-input {
@@ -325,6 +355,36 @@
   flex: 1 1 auto;
   gap: 0;
   border-top: 0;
+}
+
+.pet-console-traits-fields {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: calc(12px * 6 + 13px * 1.5 * 12);
+  border-top: 0;
+}
+
+.pet-console-traits-read,
+.pet-console-traits-form {
+  grid-area: 1 / 1;
+  min-width: 0;
+  transition:
+    opacity 150ms ease,
+    visibility 150ms ease;
+}
+
+.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-form,
+.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-read {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-read,
+.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-form {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
 }
 
 .pet-console-traits-read__row {
@@ -405,11 +465,6 @@
   content: "未填写";
 }
 
-.pet-console-traits-form[hidden],
-.pet-console-traits-read[hidden] {
-  display: none;
-}
-
 .pet-console-field--inline {
   display: grid;
   grid-template-columns: minmax(108px, 0.24fr) minmax(0, 1fr);
@@ -461,6 +516,9 @@
   gap: 6px;
   min-width: 0;
   max-width: min(360px, 100%);
+  transition:
+    opacity 150ms ease,
+    visibility 150ms ease;
 }
 
 .pet-console-traits-avatar-editor__controls .pet-console-button {
