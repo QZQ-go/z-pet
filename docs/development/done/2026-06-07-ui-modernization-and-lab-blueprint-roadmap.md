@@ -8,7 +8,7 @@
 
 ## 背景
 
-当前仓库已经完成一轮 UI governance：共享 token、app shell、primitive、adapter、playground 审阅入口和人工截图 baseline 已经落地，长期规则也沉淀在 `docs/design/ui-governance.md`。
+当前仓库已经完成一轮 UI governance：共享 token、app shell、primitive、adapter、playground 审阅入口和人工视觉 QA 记录已经落地，长期规则也沉淀在 `docs/design/ui-governance.md`。
 
 但开发过程中仍暴露出两个问题：
 
@@ -298,14 +298,14 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 建议动作：
 
-- 对比当前 `wave5-lab-desktop.png` 与真实 `?view=lab` 页面，记录主要问题：信息层级、密度、卡片使用、按钮层级、窄窗口行为。
+- 对比 Wave 5 Lab 视觉 QA 记录与真实 `?view=lab` 页面，记录主要问题：信息层级、密度、卡片使用、按钮层级、窄窗口行为。
 - 明确 Lab 应接入 shared shell / primitive 的范围。
 - 核对 `docs/design/modern-desktop-tool-ui-design.md`，记录 Lab 具体采用和放弃的模式。
 - 暂不改真实业务 UI。
 
 验收：
 
-- 本文新增 `Lab audit findings` 小节或等价表格，记录 `wave5-lab-desktop.png`、真实 `?view=lab` 和 Lab Blueprint 的主要差异。
+- 本文新增 `Lab audit findings` 小节或等价表格，记录 Wave 5 Lab 视觉 QA、真实 `?view=lab` 和 Lab Blueprint 的主要差异。
 - 明确 `shared primitive adoption scope`：哪些使用 `.pet-ui-*`，哪些保留 Lab 领域 class，哪些暂缓。
 - 明确 `approved layout modes`：标准、紧凑、极小三档下的 shell、canvas、inspector、task summary 和 action row 行为。
 - 明确 `do-not-copy patterns`：例如 section 全卡片化、大段首屏解释、provider 调试主层、日志 / payload 主层。
@@ -313,7 +313,7 @@ Lab 至少应固定三档桌面窗口验收尺寸：
 
 #### Lab audit findings
 
-本轮先完成源码 / DOM / CSS 审计；`wave5-lab-desktop.png` 的人工截图对比仍留到 Wave 6 baseline。
+本轮先完成源码 / DOM / CSS 审计；Wave 5 Lab 人工视觉对比仍留到 Wave 6 baseline。
 
 | 对象 | 当前观察 | 影响 | 后续动作 |
 | --- | --- | --- | --- |

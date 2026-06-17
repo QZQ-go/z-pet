@@ -139,13 +139,7 @@ http://localhost:1420/?view=playground&demo=ui-governance
 
 showcase 应保持静态、可预测、无真实业务副作用。新增或迁移 token、shell、primitive、控制台子表面或聊天共享控件时，应同步补充 demo 样本，让人工审阅能在一个入口比较状态、密度和边界。
 
-截图 baseline 当前保存在：
-
-```text
-docs/development/ui-governance-screenshots/
-```
-
-推荐固定桌面审阅尺寸为 `1280x720`，DPR 1。截图可以辅助人工比较，但 playground 不能替代真实业务页面和 Tauri 窗口验证。
+推荐固定桌面审阅尺寸为 `1280x720`，DPR 1。截图可以作为本机临时 QA 产物辅助人工比较，但不提交到 Git。需要长期追溯时，只在对应 development 文档中记录入口 URL、viewport、DPR、DOM / overflow 指标和人工观察结论；playground 不能替代真实业务页面和 Tauri 窗口验证。
 
 ## 迁移边界
 

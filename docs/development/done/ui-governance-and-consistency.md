@@ -103,9 +103,9 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 - 列出当前所有 UI 表面和 view 入口，并标记治理策略：主桌宠、右键菜单、缩放底部 toolbar、控制台、聊天窗口、lab、playground、gallery preview、design drafts。
 - 统计各 CSS 文件中重复定义的颜色、字体、半径、阴影、按钮高度、sidebar 宽度、内容 padding。
-- 对控制台、聊天窗口、lab 至少各保留一组桌面窗口截图。
+- 对控制台、聊天窗口、lab 至少各做一组桌面窗口截图检查。
 - 将 Wave 0 inventory 直接记录在本路线文档的“执行记录”小节中；如果内容明显膨胀，再拆出 `docs/development/ui-governance-inventory.md`。
-- 截图 baseline 暂存到 `docs/development/ui-governance-screenshots/`，按 `wave0-<view>-<size>.png` 命名，例如 `wave0-console-desktop.png`、`wave0-chat-desktop.png`、`wave0-lab-desktop.png`。
+- 截图作为本机临时 QA 产物，不提交到 Git；长期追溯只保留入口、尺寸、DPR、日期和人工观察记录。
 - 建立 `ui-governance` playground demo 的初始空壳或占位入口，记录后续每波要追加的展示项。
 - 记录明显漂移项，例如侧栏宽度、标题区高度、section header 间距、按钮样式、卡片半径、modal 层级。
 
@@ -113,7 +113,7 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 - 有一份 UI inventory 记录，能说明哪些表面优先进入治理。
 - inventory 至少包含表面名称、入口 URL、治理策略、当前主要 CSS 文件、是否需要截图 baseline、首轮迁移波次。
-- 截图 baseline 记录了窗口尺寸、系统缩放或像素比、截图日期，避免后续人工对比时失去上下文。
+- 视觉 QA 记录了窗口尺寸、系统缩放或像素比、截图日期，避免后续人工对比时失去上下文。
 - 每个 UI 表面都有治理策略：纳入共享 shell、仅消费 token、保持独立设计边界，或暂不处理。
 - playground 中能打开 `ui-governance` demo，即使 Wave 0 只展示 inventory / placeholder。
 - 明确 Wave 1 只提取 token，不改变用户可感知布局。
@@ -223,17 +223,17 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 建议动作：
 
-- 第一阶段使用现有浏览器验证方式和人工截图 baseline，为控制台、聊天窗口、lab / gallery preview、`ui-governance` playground demo 建立固定尺寸截图记录。
-- 暂不默认引入 Playwright；只有当人工 baseline 已稳定且需要自动阈值拦截时，再单独评估是否新增依赖、脚本、截图目录和更新命令。
-- 固定截图命名和记录格式应沿用 Wave 0 约定；如果截图数量增加到难以在 development 文档中维护，应将索引迁移到独立 inventory 文档，并在本路线文档中保留链接。
+- 第一阶段使用现有浏览器验证方式和人工截图检查，为控制台、聊天窗口、lab / gallery preview、`ui-governance` playground demo 建立固定尺寸视觉 QA 记录。
+- 暂不默认引入 Playwright；只有当人工视觉 QA 已稳定且需要自动阈值拦截时，再单独评估是否新增依赖、脚本和更新命令。
+- 固定视觉 QA 记录格式应沿用 Wave 0 约定；如果记录数量增加到难以在 development 文档中维护，应将索引迁移到独立 inventory 文档，并在本路线文档中保留链接。
 - 更新 `docs/design/INDEX.md`，说明共享 UI governance 文档和各表面文档的关系。
 - 新增或更新长期设计文档，沉淀 token、shell、primitive、迁移边界和禁止事项。
 - 在本 development 文档中记录完成波次和验证命令。
 
 验收：
 
-- 主要用户表面有稳定截图 baseline。
-- playground `ui-governance` demo 有固定审阅地址、推荐窗口尺寸和截图记录。
+- 主要用户表面有稳定视觉 QA 记录。
+- playground `ui-governance` demo 有固定审阅地址、推荐窗口尺寸和人工观察记录。
 - 未来新增用户表面时，有明确文档说明应使用哪些 token / shell / primitive。
 - development 文档中的稳定结论已经同步到 `docs/design/`。
 
@@ -269,18 +269,18 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 - `src/styles/ui-primitives.css` 中纯 `.pet-ui-*` primitive 已清理旧页面 token fallback，不再引用 `--pet-console-*`、`--pet-chat-*`、`--pet-lab-*`、`--pet-context-menu-*` 或 `--pet-menu-*`；页面旧 token 仍允许留在 app shell、adapter 和领域样式中作为兼容边界。
 - `src/styles.test.ts` 更新 Wave 2B primitive 契约，新增 pure primitive 不引用旧页面 token 的防回流检查，并避免继续把旧 alias fallback 锁死在 shared primitive 测试里。
-- `?view=playground&demo=ui-governance` 更新为 Wave 5B 审阅入口，baseline 列表固定展示 Wave 5 截图文件、入口 route、推荐尺寸 `1280x720`、DPR 1 和页面类型。
-- 新增 Wave 5 固定截图 baseline：`wave5-console-desktop.png`、`wave5-chat-desktop.png`、`wave5-lab-desktop.png`、`wave5-gallery-preview-desktop.png`、`wave5-playground-ui-governance-desktop.png`。
+- `?view=playground&demo=ui-governance` 更新为 Wave 5B 审阅入口，baseline 列表曾展示 Wave 5 截图文件、入口 route、推荐尺寸 `1280x720`、DPR 1 和页面类型；截图文件后续已清理出 Git，只保留文字记录口径。
+- 完成 Wave 5 固定视觉 QA：控制台、聊天窗口、Lab、图库详情预览和 playground UI governance demo 都记录了入口、推荐尺寸 `1280x720` 和 DPR 1。
 - `docs/design/control-console-ui-design.md` 与 `docs/design/chat-window-ui-design.md` 的维护约定已补充 `docs/design/ui-governance.md`，明确涉及共享 token / shell / primitive / adapter 时应同步核对共享治理边界。
 - 验证：`npx vitest run src/styles.test.ts` 通过；完整 `npm test` 与 `npm run build` 需在本波最终收口后再次执行。
 
 补充说明：
 
-- 截图文件沿用历史 `.png` 命名约定；当前浏览器截图管线产出的文件内容可被 `file` 识别为 JPEG 数据，Wave 0 / Wave 3A / Wave 5 baseline 均保持一致。若后续需要严格二进制格式一致，应单独做截图格式转换或命名规范迁移。
+- 历史截图文件曾沿用 `.png` 命名约定；这些图片文件已清理出 Git。后续视觉 QA 只提交文字记录，不再提交截图 blob。
 
 ### Wave 5A Design Governance Backfill
 
-- 新增 `docs/design/ui-governance.md`，把已落地的共享 UI token、app shell、primitive、adapter、playground 审阅入口、截图 baseline 位置和迁移边界提升为长期设计规范。
+- 新增 `docs/design/ui-governance.md`，把已落地的共享 UI token、app shell、primitive、adapter、playground 审阅入口、视觉 QA 记录口径和迁移边界提升为长期设计规范。
 - 更新 `docs/design/INDEX.md`，将 UI governance 加入设计文档入口，并把控制台 / 聊天窗口 UI 的建议阅读顺序调整为先确认 surface 文档，再确认共享治理边界。
 - 本波只做文档回填，不改运行时代码或视觉样式；后续 UI 迁移仍应同步维护 `?view=playground&demo=ui-governance` 和 `src/styles.test.ts` 中的低成本样式契约。
 
@@ -392,13 +392,13 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ### Wave 0 Inventory
 
-| 表面 | 入口 URL | 治理策略 | 主要 CSS | 截图 baseline | 首轮迁移波次 | 备注 |
+| 表面 | 入口 URL | 治理策略 | 主要 CSS | 视觉 QA 记录 | 首轮迁移波次 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 控制台 | `?view=console` | 纳入共享 shell / primitive | `console.css`、`action-editor.css`、`console-assets-gallery.css`、`console-controls.css` | `ui-governance-screenshots/wave0-console-desktop.png` | Wave 1 / 2 | 长期设置表面的主样本，优先迁移。 |
-| 聊天窗口 | `?view=chat` | 纳入共享 shell，消息区保持专属 | `chat.css` | `ui-governance-screenshots/wave0-chat-desktop.png` | Wave 1 / 4 | 已复用 `--pet-console-*` 命名，后续需要改为 `--pet-ui-*` alias。 |
-| lab | `?view=lab` | 仅消费 token，暂不强制接入 shell | `lab.css` | `ui-governance-screenshots/wave0-lab-desktop.png` | Wave 1 / 4 | 开发诊断表面，有一套近似 console 的 `--pet-lab-*` token。 |
-| playground | `?view=playground&demo=ui-governance` | 审阅入口，消费共享 UI | `playground.css`、`playground-card-refactor.css` | `ui-governance-screenshots/wave0-playground-ui-governance-desktop.png` | Wave 0+ | Wave 0 已新增固定 demo；每波追加静态样本。 |
-| 图库详情预览 | `?view=gallery-preview` | 先消费 token，后续按用户表面评估 shell | `gallery-preview.css` | `ui-governance-screenshots/wave5-gallery-preview-desktop.png` | Wave 4 / 5 | 独立工具型窗口，Wave 5 冻结 baseline，但不强制套控制台 shell。 |
+| 控制台 | `?view=console` | 纳入共享 shell / primitive | `console.css`、`action-editor.css`、`console-assets-gallery.css`、`console-controls.css` | Wave 0：1280x720 / DPR 1 / 2026-05-30 | Wave 1 / 2 | 长期设置表面的主样本，优先迁移。 |
+| 聊天窗口 | `?view=chat` | 纳入共享 shell，消息区保持专属 | `chat.css` | Wave 0：1280x720 / DPR 1 / 2026-05-30 | Wave 1 / 4 | 已复用 `--pet-console-*` 命名，后续需要改为 `--pet-ui-*` alias。 |
+| lab | `?view=lab` | 仅消费 token，暂不强制接入 shell | `lab.css` | Wave 0：1280x720 / DPR 1 / 2026-05-30 | Wave 1 / 4 | 开发诊断表面，有一套近似 console 的 `--pet-lab-*` token。 |
+| playground | `?view=playground&demo=ui-governance` | 审阅入口，消费共享 UI | `playground.css`、`playground-card-refactor.css` | Wave 0：1280x720 / DPR 1 / 2026-05-30 | Wave 0+ | Wave 0 已新增固定 demo；每波追加静态样本。 |
+| 图库详情预览 | `?view=gallery-preview` | 先消费 token，后续按用户表面评估 shell | `gallery-preview.css` | Wave 5：1280x720 / DPR 1 / 2026-05-31 | Wave 4 / 5 | 独立工具型窗口，Wave 5 冻结 baseline，但不强制套控制台 shell。 |
 | 主桌宠 | 默认入口 | 保持独立设计边界 | `base.css`、`pet-stage.css` | 按桌宠变更单独维护 | 不纳入 | 卡片与动作运行时不接受设置表面 shell。 |
 | 右键菜单 | 桌宠窗口右键 | 保持独立设计边界 | `console.css` 中 context menu 段落 | 按菜单变更单独维护 | 仅共享 token | 继续遵守 `context-menu-ui-design.md`。 |
 | 缩放底部 toolbar | 桌宠缩放编辑态 | 保持独立设计边界 | `pet-stage.css`、`responsive.css` | 按缩放变更单独维护 | 仅共享 token | 继续遵守 `resize-bottom-toolbar-design.md`。 |
@@ -411,26 +411,26 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 - `console.css` 仍承担控制台 shell、基础按钮、modal、toast、context menu 等多类职责；Wave 2 拆 shell / primitive 前应保持导入顺序测试。
 - 主桌宠、右键菜单和缩放底部 toolbar 已确认保持独立设计边界，不进入共享设置表面 shell。
 
-### Wave 0 截图 baseline
+### Wave 0 视觉 QA 记录
 
-截图目录：`docs/development/ui-governance-screenshots/`
+历史截图文件已清理出 Git；这里只保留入口、尺寸、DPR、日期和观察备注。
 
-- `wave0-console-desktop.png`：`?view=console`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认控制台挂载状态。
-- `wave0-chat-desktop.png`：`?view=chat`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认聊天窗口挂载状态。
-- `wave0-lab-desktop.png`：`?view=lab`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认 lab 挂载状态。
-- `wave0-playground-ui-governance-desktop.png`：`?view=playground&demo=ui-governance`，视口 1280x720，DPR 1，日期 2026-05-30，备注：Wave 0 UI governance demo，inventory 8 个表面。
+- `?view=console`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认控制台挂载状态。
+- `?view=chat`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认聊天窗口挂载状态。
+- `?view=lab`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认 lab 挂载状态。
+- `?view=playground&demo=ui-governance`，视口 1280x720，DPR 1，日期 2026-05-30，备注：Wave 0 UI governance demo，inventory 8 个表面。
 
-### Wave 5 截图 baseline
+### Wave 5 视觉 QA 记录
 
-截图目录：`docs/development/ui-governance-screenshots/`
+历史截图文件已清理出 Git；这里只保留入口、尺寸、DPR、日期和观察备注。
 
-- `wave5-console-desktop.png`：`?view=console`，视口 1280x720，DPR 1，日期 2026-05-31，备注：Wave 5 控制台最终设置表面 baseline。
-- `wave5-chat-desktop.png`：`?view=chat`，视口 1280x720，DPR 1，日期 2026-05-31，备注：Wave 5 聊天窗口共享控件与消息边界 baseline。
-- `wave5-lab-desktop.png`：`?view=lab`，视口 1280x720，DPR 1，日期 2026-05-31，备注：开发诊断表面，仅消费 token / baseline，不强制接入设置 shell。
-- `wave5-gallery-preview-desktop.png`：`?view=gallery-preview`，视口 1280x720，DPR 1，日期 2026-05-31，备注：图库详情预览工具型窗口 baseline，不强制套控制台 shell。
-- `wave5-playground-ui-governance-desktop.png`：`?view=playground&demo=ui-governance`，视口 1280x720，DPR 1，日期 2026-05-31，备注：Wave 5B UI governance demo，覆盖 token、shell、primitive、控制台子表面、聊天共享控件和 baseline 列表。
+- `?view=console`，视口 1280x720，DPR 1，日期 2026-05-31，备注：Wave 5 控制台最终设置表面 baseline。
+- `?view=chat`，视口 1280x720，DPR 1，日期 2026-05-31，备注：Wave 5 聊天窗口共享控件与消息边界 baseline。
+- `?view=lab`，视口 1280x720，DPR 1，日期 2026-05-31，备注：开发诊断表面，仅消费 token / baseline，不强制接入设置 shell。
+- `?view=gallery-preview`，视口 1280x720，DPR 1，日期 2026-05-31，备注：图库详情预览工具型窗口 baseline，不强制套控制台 shell。
+- `?view=playground&demo=ui-governance`，视口 1280x720，DPR 1，日期 2026-05-31，备注：Wave 5B UI governance demo，覆盖 token、shell、primitive、控制台子表面、聊天共享控件和 baseline 列表。
 
-说明：截图文件沿用历史 `.png` 命名约定；当前浏览器截图管线产出的文件内容可被 `file` 识别为 JPEG 数据，Wave 0 / Wave 3A / Wave 5 baseline 均保持一致。
+说明：历史截图文件已清理出 Git。后续视觉 QA 继续按文字记录入口、尺寸、DPR、日期和观察结论。
 
 ### Wave 0 实现记录
 
