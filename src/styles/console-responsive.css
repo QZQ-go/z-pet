@@ -1,8 +1,4 @@
 @media (max-width: 960px) {
-  .pet-console-suite-toolbar__actions {
-    justify-content: flex-end;
-  }
-
   .pet-console-suite-card {
     --pet-console-suite-preview-width: 148px;
     grid-template-columns: var(--pet-console-suite-preview-width) minmax(0, 1fr);

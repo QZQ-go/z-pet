@@ -1,0 +1,96 @@
+import { escapeHtml } from "./rendering";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+
+export interface ConsoleWorkspaceHeaderAction {
+	label: string;
+	title?: string;
+	attributes?: Record<string, string | null | undefined>;
+	ariaExpanded?: boolean;
+	ariaControls?: string;
+}
+
+export interface ConsoleWorkspaceHeaderMenuAction extends ConsoleWorkspaceHeaderAction {
+	menuId: string;
+	menuDataAttribute: string;
+	menuItemsMarkup: string;
+}
+
+function renderAttributes(
+	attributes: Record<string, string | null | undefined> = {},
+): string {
+	return Object.entries(attributes)
+		.map(([name, value]) => {
+			const escapedName = escapeHtml(name);
+			if (value === null || value === undefined) {
+				return ` ${escapedName}`;
+			}
+
+			return ` ${escapedName}="${escapeHtml(value)}"`;
+		})
+		.join("");
+}
+
+function renderGearIcon(): string {
+	return `<span class="pet-console-workspace-actions__gear" aria-hidden="true">⚙</span>`;
+}
+
+export function renderConsoleWorkspaceHeaderAction({
+	label,
+	title = label,
+	attributes,
+	ariaExpanded,
+	ariaControls,
+}: ConsoleWorkspaceHeaderAction): string {
+	const expandedAttribute = ariaExpanded === undefined
+		? ""
+		: ` aria-expanded="${ariaExpanded ? "true" : "false"}"`;
+	const controlsAttribute = ariaControls
+		? ` aria-controls="${escapeHtml(ariaControls)}"`
+		: "";
+
+	return `
+		<button
+			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-workspace-actions__trigger"
+			type="button"
+			aria-label="${escapeHtml(label)}"
+			title="${escapeHtml(title)}"
+			${controlsAttribute}${expandedAttribute}${renderAttributes(attributes)}
+		>
+			${renderGearIcon()}
+		</button>
+	`.trim();
+}
+
+export function renderConsoleWorkspaceHeaderMenuAction({
+	label,
+	title = label,
+	attributes,
+	ariaExpanded = false,
+	menuId,
+	menuDataAttribute,
+	menuItemsMarkup,
+}: ConsoleWorkspaceHeaderMenuAction): string {
+	return `
+		<div class="pet-console-workspace-actions" data-console-workspace-actions>
+			${renderConsoleWorkspaceHeaderAction({
+				label,
+				title,
+				attributes: {
+					...attributes,
+					"aria-haspopup": "menu",
+				},
+				ariaExpanded,
+				ariaControls: menuId,
+			})}
+			<div
+				class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-workspace-actions__menu"
+				id="${escapeHtml(menuId)}"
+				${escapeHtml(menuDataAttribute)}
+				role="menu"
+				${ariaExpanded ? "" : "hidden"}
+			>
+				${menuItemsMarkup}
+			</div>
+		</div>
+	`.trim();
+}

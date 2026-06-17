@@ -131,6 +131,10 @@ describe("console app", () => {
 		);
 		expect(root.querySelector("[data-console-workspace-status]")).not.toBeNull();
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='ai']")).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-ai-settings-page-open=\"advanced\"]"),
+		).not.toBeNull();
+		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
 		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(
 			"AI 设置",
 		);
@@ -145,6 +149,9 @@ describe("console app", () => {
 			"桌宠套组",
 		);
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
+		).not.toBeNull();
 	});
 
 	it("mounts one persistent toast host outside the rerendered console markup", () => {

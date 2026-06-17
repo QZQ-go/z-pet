@@ -82,45 +82,10 @@
   padding-bottom: 72px;
 }
 
-.pet-ai-settings-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 86%, transparent);
-}
-
-.pet-ai-settings-summary > div:first-child {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-}
-
-.pet-ai-settings-summary strong {
-  overflow: hidden;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pet-ai-settings-summary span {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
 .pet-ai-provider-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  margin-top: 8px;
   min-width: 0;
 }
 
@@ -200,25 +165,6 @@
 
 .pet-ai-config-create__button:active {
   transform: translateY(0);
-}
-
-.pet-ai-settings-advanced-button {
-  gap: 7px;
-  min-height: 34px;
-  padding: 0 12px;
-  border-radius: 8px;
-  color: var(--pet-console-muted);
-}
-
-.pet-ai-settings-advanced-button svg {
-  width: 15px;
-  height: 15px;
-  flex: 0 0 auto;
-}
-
-.pet-ai-settings-advanced-button span {
-  font-size: 13px;
-  line-height: 1.2;
 }
 
 .pet-ai-advanced-list {

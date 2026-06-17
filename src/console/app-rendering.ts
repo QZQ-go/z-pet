@@ -61,6 +61,10 @@ import {
 } from "./persona";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+import {
+	renderConsoleWorkspaceHeaderAction,
+	renderConsoleWorkspaceHeaderMenuAction,
+} from "./workspace-header-actions";
 
 export interface RenderConsoleMarkupOptions {
 	petScale?: number;
@@ -142,14 +146,17 @@ function renderAdvancedDiagnosticsWorkspace(): string {
 function renderConsoleWorkspace({
 	activeSection,
 	panelMarkup,
+	aiSettingsPage,
 }: {
 	activeSection: PetConsoleSection;
 	panelMarkup: string;
+	aiSettingsPage: ConsoleAiSettingsPage;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
-	const headerActions = activeSection === "suite"
-		? renderSuiteWorkspaceHeaderActions()
-		: "";
+	const headerActions = renderConsoleWorkspaceHeaderActions({
+		activeSection,
+		aiSettingsPage,
+	});
 
 	return `
 		<section class="pet-console-workspace" data-console-workspace="${sectionMeta.id}" aria-labelledby="pet-console-workspace-title">
@@ -169,34 +176,48 @@ function renderConsoleWorkspace({
 	`.trim();
 }
 
-function renderSuiteWorkspaceHeaderActions(): string {
+function renderConsoleWorkspaceHeaderActions({
+	activeSection,
+	aiSettingsPage,
+}: {
+	activeSection: PetConsoleSection;
+	aiSettingsPage: ConsoleAiSettingsPage;
+}): string {
+	if (activeSection === "ai" && aiSettingsPage !== "advanced") {
+		return `
+			<div class="pet-console-workspace-actions" data-console-workspace-actions>
+				${renderConsoleWorkspaceHeaderAction({
+					label: "打开 AI 高级设置",
+					title: "高级设置",
+					attributes: {
+						"data-ai-settings-page-open": "advanced",
+					},
+				})}
+			</div>
+		`.trim();
+	}
+
+	if (activeSection !== "suite") {
+		return "";
+	}
+
 	return `
-		<div class="pet-console-suite-toolbar__actions" data-suite-library>
-			<button
-				class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-suite-toolbar__trigger"
-				type="button"
-				data-suite-toolbar-menu-trigger
-				aria-haspopup="menu"
-				aria-controls="suite-toolbar-menu"
-				aria-expanded="false"
-				aria-label="套组操作"
-				title="套组操作"
-			>
-				<span aria-hidden="true">⚙</span>
-			</button>
-			<div
-				class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-suite-toolbar__menu"
-				id="suite-toolbar-menu"
-				data-suite-toolbar-menu
-				role="menu"
-				hidden
-			>
+		<div data-suite-library>
+			${renderConsoleWorkspaceHeaderMenuAction({
+				label: "套组操作",
+				menuId: "suite-toolbar-menu",
+				menuDataAttribute: "data-suite-toolbar-menu",
+				attributes: {
+					"data-suite-toolbar-menu-trigger": null,
+				},
+				menuItemsMarkup: `
 				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-add-default>添加默认套组</button>
 				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-import>导入文件</button>
 				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-import-directory>导入目录</button>
 				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-hatch-import>安装 Hatch 结果</button>
 				<button class="pet-context-menu__action pet-console-suite-toolbar__primary-action" type="button" role="menuitem" data-suite-export>导出套组</button>
-			</div>
+				`.trim(),
+			})}
 		</div>
 	`.trim();
 }
@@ -393,7 +414,7 @@ export function renderConsoleMarkup({
 	      ${renderConsoleSidebar({ activeSection })}
 	      ${renderConsoleCompactNav({ activeSection })}
 	      <main class="pet-console-main" data-console-main-scroll>
-	        ${renderConsoleWorkspace({ activeSection, panelMarkup })}
+	        ${renderConsoleWorkspace({ activeSection, panelMarkup, aiSettingsPage })}
 	      </main>
 	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
 	    </div>

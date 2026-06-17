@@ -376,6 +376,9 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector('[data-console-panel="ai"]')).not.toBeNull();
 		expect(
 			root.querySelector("[data-ai-settings-summary]"),
+		).toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-ai-settings-page-open=\"advanced\"]"),
 		).not.toBeNull();
 		expect(root.querySelector("[data-ai-provider-workspace]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-provider-list]")).toBeNull();
@@ -626,6 +629,9 @@ describe("ai-settings-panel", () => {
 		if (!advancedSettingsAction) {
 			throw new Error("Expected AI advanced settings action to mount");
 		}
+		expect(
+			advancedSettingsAction.closest("[data-console-workspace-actions]"),
+		).not.toBeNull();
 		advancedSettingsAction.click();
 		expect(root.querySelector("[data-console-panel=\"ai\"]")?.textContent).toContain(
 			"会话自动命名",
@@ -2194,7 +2200,8 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
-		expect(root.querySelector("[data-ai-settings-summary]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
+		expect(root.querySelector("[data-ai-provider-workspace]")).not.toBeNull();
 		expect(
 			findConfigurationCard()?.dataset.aiConfigurationActive,
 		).toBe("true");

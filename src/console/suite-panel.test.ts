@@ -107,6 +107,9 @@ describe("suite-panel", () => {
 		}
 
 		expect(defaultCard.classList.contains("pet-ui-surface-card")).toBe(true);
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
+		).not.toBeNull();
 
 		const defaultTrigger = defaultCard.querySelector<HTMLButtonElement>(
 			'[data-suite-menu-trigger="default-suite"]',

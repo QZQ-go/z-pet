@@ -213,22 +213,6 @@ export function renderAiSettingsPanel({
 
 	return `
 		<section class="pet-console-panel" data-console-panel="ai">
-			<div class="pet-ai-settings-summary" data-ai-settings-summary>
-				<div>
-					<p class="pet-console-section__eyebrow">Provider Workspace</p>
-					<strong>连接、凭据和模型</strong>
-					<span>${aiConfigurations.length > 0 ? `${aiConfigurations.length} 条连接配置` : "还没有保存的 AI 配置"}</span>
-				</div>
-				<div class="pet-console-toolbar">
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-ai-settings-advanced-button" type="button" data-ai-settings-page-open="advanced" aria-label="打开 AI 高级设置" title="高级设置">
-						<svg viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-							<path d="M12 15.25a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z" stroke="currentColor" stroke-width="1.7"/>
-							<path d="M19.4 13.4a7.7 7.7 0 0 0 0-2.8l1.55-1.2-1.5-2.6-1.9.76a7.2 7.2 0 0 0-2.42-1.4L14.85 4h-3.7l-.28 2.16a7.2 7.2 0 0 0-2.42 1.4l-1.9-.76-1.5 2.6 1.55 1.2a7.7 7.7 0 0 0 0 2.8l-1.55 1.2 1.5 2.6 1.9-.76a7.2 7.2 0 0 0 2.42 1.4l.28 2.16h3.7l.28-2.16a7.2 7.2 0 0 0 2.42-1.4l1.9.76 1.5-2.6-1.55-1.2Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-						</svg>
-						<span>高级设置</span>
-					</button>
-				</div>
-			</div>
 			<div class="pet-ai-provider-workspace" data-ai-provider-workspace>
 				<div class="pet-ai-config-list" data-ai-configuration-list aria-label="AI 连接配置">
 					${configurationCards}
