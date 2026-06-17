@@ -147,6 +147,9 @@ function renderConsoleWorkspace({
 	panelMarkup: string;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
+	const headerActions = activeSection === "suite"
+		? renderSuiteWorkspaceHeaderActions()
+		: "";
 
 	return `
 		<section class="pet-console-workspace" data-console-workspace="${sectionMeta.id}" aria-labelledby="pet-console-workspace-title">
@@ -156,12 +159,45 @@ function renderConsoleWorkspace({
 					<h1 id="pet-console-workspace-title">${escapeHtml(sectionMeta.title)}</h1>
 					<p>${escapeHtml(sectionMeta.summary)}</p>
 				</div>
+				${headerActions}
 			</header>
 			<div class="pet-console-workspace__status pet-console-workspace__status--empty" data-console-workspace-status aria-hidden="true"></div>
 			<div class="pet-console-workspace__body" data-console-workspace-body>
 				${panelMarkup}
 			</div>
 		</section>
+	`.trim();
+}
+
+function renderSuiteWorkspaceHeaderActions(): string {
+	return `
+		<div class="pet-console-suite-toolbar__actions" data-suite-library>
+			<button
+				class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-suite-toolbar__trigger"
+				type="button"
+				data-suite-toolbar-menu-trigger
+				aria-haspopup="menu"
+				aria-controls="suite-toolbar-menu"
+				aria-expanded="false"
+				aria-label="套组操作"
+				title="套组操作"
+			>
+				<span aria-hidden="true">⚙</span>
+			</button>
+			<div
+				class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-suite-toolbar__menu"
+				id="suite-toolbar-menu"
+				data-suite-toolbar-menu
+				role="menu"
+				hidden
+			>
+				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-add-default>添加默认套组</button>
+				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-import>导入文件</button>
+				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-import-directory>导入目录</button>
+				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-hatch-import>安装 Hatch 结果</button>
+				<button class="pet-context-menu__action pet-console-suite-toolbar__primary-action" type="button" role="menuitem" data-suite-export>导出套组</button>
+			</div>
+		</div>
 	`.trim();
 }
 

@@ -313,6 +313,12 @@ export function mountActiveConsoleSectionInteractions({
 		const exportAction = root.querySelector<HTMLButtonElement>(
 			"[data-suite-export]",
 		);
+		const toolbarMenuTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-suite-toolbar-menu-trigger]",
+		);
+		const toolbarMenu = root.querySelector<HTMLElement>(
+			"[data-suite-toolbar-menu]",
+		);
 		const switchActions = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-suite-switch]"),
 		);
@@ -341,7 +347,9 @@ export function mountActiveConsoleSectionInteractions({
 			!exportAction ||
 			!importAction ||
 			!importDirectoryAction ||
-			!hatchImportAction
+			!hatchImportAction ||
+			!toolbarMenuTrigger ||
+			!toolbarMenu
 		) {
 			throw new Error("Console pet suite controls failed to mount");
 		}
@@ -355,6 +363,8 @@ export function mountActiveConsoleSectionInteractions({
 			importDirectoryAction,
 			hatchImportAction,
 			exportAction,
+			toolbarMenuTrigger,
+			toolbarMenu,
 			switchActions,
 			suiteMenuTriggers,
 			suiteMenus,

@@ -357,7 +357,6 @@ export function renderPetSuitePanel({
 	openMenuId: string | null;
 }): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
-	const suiteCountLabel = `${suiteLibrary.suites.length} 个本机套组`;
 	const orderedSuites = [
 		activeSuite,
 		...suiteLibrary.suites.filter((suite) => suite.id !== activeSuite.id),
@@ -365,20 +364,6 @@ export function renderPetSuitePanel({
 
 	return `
 		<section class="pet-console-panel" data-console-panel="suite">
-			<div class="pet-console-suite-toolbar" data-suite-library>
-				<div class="pet-console-suite-toolbar__summary">
-					<p class="pet-console-section__eyebrow">Suite Workspace</p>
-					<strong data-suite-active-name>${escapeHtml(activeSuite.name)}</strong>
-					<span>当前使用 · ${suiteCountLabel}</span>
-				</div>
-				<div class="pet-console-suite-toolbar__actions">
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-add-default>添加默认套组</button>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-import>导入文件</button>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-import-directory>导入目录</button>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-hatch-import>安装 Hatch 结果</button>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-export>导出套组</button>
-				</div>
-			</div>
 			<div class="pet-console-suite-workspace" data-suite-workspace>
 				<div class="pet-console-suite-list" data-suite-list aria-label="桌宠套组列表">
 					${orderedSuites
@@ -405,7 +390,7 @@ export function renderPetSuitePanel({
 									${renderSuitePreview(summary)}
 									<div class="pet-console-suite-card__content">
 										<div class="pet-console-suite-card__title-row">
-											<h3>${suiteName}</h3>
+											<h3 ${isActiveSuite ? "data-suite-active-name" : ""}>${suiteName}</h3>
 											${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-card__status">当前使用</span>` : ""}
 										</div>
 										${renderSuiteMetadata(summary)}

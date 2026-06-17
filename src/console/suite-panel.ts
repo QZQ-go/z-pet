@@ -53,6 +53,8 @@ export interface MountSuitePanelInteractionsOptions {
 	importDirectoryAction: HTMLButtonElement;
 	hatchImportAction: HTMLButtonElement;
 	exportAction: HTMLButtonElement;
+	toolbarMenuTrigger: HTMLButtonElement;
+	toolbarMenu: HTMLElement;
 	switchActions: HTMLButtonElement[];
 	suiteMenuTriggers: HTMLButtonElement[];
 	suiteMenus: HTMLElement[];
@@ -92,6 +94,8 @@ export function mountSuitePanelInteractions({
 	importDirectoryAction,
 	hatchImportAction,
 	exportAction,
+	toolbarMenuTrigger,
+	toolbarMenu,
 	switchActions,
 	suiteMenuTriggers,
 	suiteMenus,
@@ -121,6 +125,7 @@ export function mountSuitePanelInteractions({
 	refreshPreferences,
 }: MountSuitePanelInteractionsOptions): void {
 	let hatchPackageReview: HatchPackageReviewState | null = null;
+	let isToolbarMenuOpen = false;
 
 	const closeHatchPackageReview = (): void => {
 		if (hatchPackageReview?.previewUrl) {
@@ -150,12 +155,18 @@ export function mountSuitePanelInteractions({
 		review.innerHTML = renderHatchPackageReview(openedPackage, previewUrl, copy);
 
 		root
-			.querySelector<HTMLElement>("[data-suite-library]")
-			?.insertAdjacentElement("afterend", review);
+			.querySelector<HTMLElement>("[data-suite-workspace]")
+			?.insertAdjacentElement("beforebegin", review);
 		review.querySelector<HTMLElement>("[data-suite-hatch-confirm]")?.focus();
 	};
 
 	const syncSuiteMenuState = (): void => {
+		toolbarMenuTrigger.setAttribute(
+			"aria-expanded",
+			isToolbarMenuOpen ? "true" : "false",
+		);
+		toolbarMenu.hidden = !isToolbarMenuOpen;
+
 		suiteMenuTriggers.forEach((trigger) => {
 			const targetId = trigger.dataset.suiteMenuTrigger;
 			trigger.setAttribute(
@@ -174,17 +185,23 @@ export function mountSuitePanelInteractions({
 		(event) => {
 			const target = event.target;
 
-			if (!(target instanceof Element) || getOpenSuiteMenuId() === null) {
+			if (
+				!(target instanceof Element) ||
+				(getOpenSuiteMenuId() === null && !isToolbarMenuOpen)
+			) {
 				return;
 			}
 
 			if (
 				target.closest("[data-suite-menu]") ||
-				target.closest("[data-suite-menu-trigger]")
+				target.closest("[data-suite-menu-trigger]") ||
+				target.closest("[data-suite-toolbar-menu]") ||
+				target.closest("[data-suite-toolbar-menu-trigger]")
 			) {
 				return;
 			}
 
+			isToolbarMenuOpen = false;
 			setOpenSuiteMenuId(null);
 			syncSuiteMenuState();
 		},
@@ -204,15 +221,34 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			if (getOpenSuiteMenuId() === null) {
+			if (getOpenSuiteMenuId() === null && !isToolbarMenuOpen) {
 				return;
 			}
 
+			isToolbarMenuOpen = false;
 			setOpenSuiteMenuId(null);
 			syncSuiteMenuState();
 		},
 		{ signal },
 	);
+
+	toolbarMenuTrigger.addEventListener("click", () => {
+		isToolbarMenuOpen = !isToolbarMenuOpen;
+		setOpenSuiteMenuId(null);
+		syncSuiteMenuState();
+	});
+
+	toolbarMenu.addEventListener("click", (event) => {
+		if (
+			!(event.target instanceof Element) ||
+			!event.target.closest("[role='menuitem']")
+		) {
+			return;
+		}
+
+		isToolbarMenuOpen = false;
+		syncSuiteMenuState();
+	});
 
 	addDefaultAction.addEventListener("click", () => {
 		const nextPreferences = applyLocalPreferenceUpdate(() =>
@@ -725,6 +761,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			isToolbarMenuOpen = false;
 			setOpenSuiteMenuId(getOpenSuiteMenuId() === targetId ? null : targetId);
 			syncSuiteMenuState();
 		});
