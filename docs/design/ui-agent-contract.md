@@ -161,7 +161,7 @@ UI hardening、blueprint 和真实 surface 迁移必须做三档桌面窗口 QA�
 
 - `.pet-console-main[data-console-main-scroll]` 是否为页面主滚动域。
 - 当前 section 是否存在 `data-console-workspace`、workspace header、status anchor 和 body anchor。
-- `data-console-compact-nav` 是否在窄桌面窗口接管导航。
+- `data-console-compact-nav` 是否只在低于正式最小宽度的 fallback 中接管导航。
 - navigation rect 与 main workspace rect 是否重叠。
 - `document.scrollingElement.scrollWidth <= clientWidth` 是否成立。
 

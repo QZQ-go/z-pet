@@ -63,13 +63,13 @@
 
 要求：
 
-- 宽窗口使用 sidebar，窄桌面窗口使用 compact nav；compact nav 只保留当前 section 和短导航，不展示完整 sidebar intro 或长说明。
+- 正式控制台窗口使用 sidebar。compact nav 只作为低于正式最小宽度的浏览器 / 异常小 viewport fallback，保留当前 section 和短导航，不展示完整 sidebar intro 或长说明。
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
 - `.pet-console-workspace__header` 是每个 section 必选的当前对象区，承接 section 标题、短摘要和主操作。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
 - `.pet-console-workspace__body` 承接 section 自己的业务结构；`preview / inspector`、`list / detail`、`row group / disclosure` 只是可选模式，不能为了统一而把原本自然的全宽列表、表单或资源行硬拆成两半。
 - 所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。
-- `1100x760`、`820x620`、`560x420` 是固定桌面窗口 QA 档位；这些规则是缩小桌面窗口保护，不是移动端产品承诺。
+- `1100x760` 和 `960x600` 是正式控制台窗口 QA 档位；`760px` 以下 viewport 只验证浏览器 / 异常小窗口 fallback 的可读性，不作为 MVP 产品适配承诺。
 
 控制台迁移时应保留旧测试依赖的 section anchor，例如 `data-console-panel="<section>"`，并在兼容位置外层追加 `data-console-workspace`、header、status 和 body anchor。
 
@@ -100,7 +100,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 
 通用规则：
 
-- 每个 pattern 都使用统一 framework contract：workspace header、status slot、body、主滚动域和窄窗口 compact nav 不重新发明。
+- 每个 pattern 都使用统一 framework contract：workspace header、status slot、body、主滚动域和低于正式最小宽度的 compact nav fallback 不重新发明。
 - 页面首屏优先回答“用户正在操作什么对象”和“现在能做什么”，不使用介绍性 hero、功能说明卡片或概览中转页。
 - Body 内部只保留真实任务需要的布局：preview / inspector、row list、toolbar、dialog、disclosure 都是工具，不是为了统一而套用的装饰。
 - 视觉层级优先使用 hairline、surface ladder、紧凑间距和短状态文本；常规 panel 圆角保持 6 到 8px，preview / canvas 可到 8 到 10px。

@@ -289,7 +289,6 @@ export function createPetControlSurface({
   let isResizeScaleInputEditing = false;
   let resizeScaleLabelValue: HTMLElement | null = null;
   let resizeHitTestDebugOverlay: HTMLElement | null = null;
-  let isSettingsWindowOpenCached = false;
 	let isAttached = false;
 	const initialPreferenceSnapshotScale = clampPetScale(
 		preferencesService.getSnapshot().petScale,
@@ -882,13 +881,12 @@ export function createPetControlSurface({
   }
 
   async function handleSettingsAction(): Promise<void> {
-    if (openSettingsWindow) {
-      closeContextMenu();
-      await openSettingsWindow();
-      isSettingsWindowOpenCached = true;
-      void syncUi(captureUiState(), { syncWindow: false });
-      return;
-    }
+		if (openSettingsWindow) {
+			closeContextMenu();
+			await openSettingsWindow();
+			void syncUi(captureUiState(), { syncWindow: false });
+			return;
+		}
 
     if (settingsPanel) {
       openLocalSettingsPanel();
@@ -1180,9 +1178,9 @@ export function createPetControlSurface({
       return;
     }
 
-    isSettingsWindowOpenCached = await isSettingsWindowOpen();
-    await syncUi(captureUiState(), { syncWindow: false });
-  }
+		await isSettingsWindowOpen();
+		await syncUi(captureUiState(), { syncWindow: false });
+	}
 
   function handleResizeHandleMouseDown(event: MouseEvent, handle: HTMLElement): void {
     if (event.button !== 0) {

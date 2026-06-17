@@ -294,8 +294,8 @@ describe('agentic UI blueprint gates', () => {
 		expect(consoleCss).toMatch(/\.pet-console-workspace\s*{[\s\S]*?min-width:\s*0;/);
 		expect(consoleCss).toMatch(/\.pet-console-workspace\s*>\s*\*\s*{[\s\S]*?min-width:\s*0;/);
 		expect(consoleCss).toMatch(/\.pet-console-compact-nav__actions\s*{[\s\S]*?overflow-x:\s*auto;/);
-		expect(responsiveCss).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-sidebar\s*{[\s\S]*?display:\s*none;/);
-		expect(responsiveCss).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-compact-nav\s*{[\s\S]*?display:\s*flex;/);
+		expect(responsiveCss).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-sidebar\s*{[\s\S]*?display:\s*none;/);
+		expect(responsiveCss).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-compact-nav\s*{[\s\S]*?display:\s*flex;/);
 	});
 
 	it('keeps real console CSS within UI budgets except documented migration debt', () => {

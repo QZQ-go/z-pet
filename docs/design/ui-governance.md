@@ -87,7 +87,7 @@ motion-keyframes.css
 
 `.pet-console-main` 是页面主滚动域；section 内部只有明确的 list、preview 或 inspector 才能拥有局部滚动。所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。
 
-宽窗口使用完整 sidebar；窄桌面窗口使用 compact nav 承接 section 切换，隐藏长说明和完整分组 intro。这个 fallback 只保护可缩放桌面窗口，不表示移动端产品兼容目标。
+正式控制台窗口使用完整 sidebar；compact nav 只在低于正式最小宽度的浏览器 / 异常小 viewport 中承接 section 切换，隐藏长说明和完整分组 intro。这个 fallback 不表示移动端产品兼容目标。
 
 ## Primitive 与 Adapter
 
