@@ -94,6 +94,118 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 主操作集中在 workspace header、toolbar 或极小窗口 sticky action row。
 - 低频维护信息进入 disclosure 或诊断区，不重新进入普通主层。
 
+## Console Page Patterns
+
+控制台后续页面治理不应把 `桌宠属性` 的版式机械复制到所有 section，而应把它当成第一块已验证的现代简约基准：当前对象清楚、状态位置稳定、主体轻边界、操作集中、低频信息降噪。每个 section 进入 UI 改造前，先选择一个 page pattern，再写 8 到 12 行 UI shape brief。
+
+通用规则：
+
+- 每个 pattern 都使用统一 framework contract：workspace header、status slot、body、主滚动域和窄窗口 compact nav 不重新发明。
+- 页面首屏优先回答“用户正在操作什么对象”和“现在能做什么”，不使用介绍性 hero、功能说明卡片或概览中转页。
+- Body 内部只保留真实任务需要的布局：preview / inspector、row list、toolbar、dialog、disclosure 都是工具，不是为了统一而套用的装饰。
+- 视觉层级优先使用 hairline、surface ladder、紧凑间距和短状态文本；常规 panel 圆角保持 6 到 8px，preview / canvas 可到 8 到 10px。
+- 主路径动作集中在 header、toolbar、inspector action row 或极小窗口 sticky action row；危险操作和低频维护操作降权到 menu、disclosure 或确认 dialog。
+- 正式 UI 不用长说明、灰字段落或多张 summary card 弥补结构不清。若用户需要读一段话才理解页面，先重排对象、状态和控件。
+
+### Object Detail Workspace
+
+已验证样板是 `桌宠属性`。适用于当前对象明确、需要查看和轻量编辑属性的 section，例如桌宠属性、当前套组详情、选中资源详情或模型详情。
+
+结构：
+
+- Header 表达当前对象类别和短状态，不做大标题 hero。
+- Status slot 承接保存状态、可持续错误或对象摘要；没有持续状态时保持空 anchor。
+- Body 在有真实视觉对象时使用 `preview + inspector + field rows`；没有真实预览需求时改成全宽属性行或 selected detail，不强行双栏。
+- Preview 只展示当前对象本身，例如桌宠静息舞台、资源预览或模型能力摘要；它不是宣传图、缩略图墙或装饰背景。
+- Inspector 优先提供读态摘要，再通过局部编辑态或 dialog 展开可修正字段。
+
+视觉与交互：
+
+- 主体可以透明或轻 surface，避免每个字段套卡片。
+- Preview 与 inspector 之间用 hairline 或轻分隔建立层级，不使用大阴影。
+- 字段行保持 36px 左右的可扫读密度；长文本用稳定高度、line clamp 或编辑态 textarea，不能把主操作挤出首屏。
+- 编辑态只打开当前对象的可修正字段；复制、重置、校准等低频动作进入 menu、ghost action 或 disclosure。
+
+禁止：
+
+- 把对象详情改成 summary card stack。
+- 在 preview 旁边放与当前对象无关的说明卡。
+- 为了“高级感”使用大圆角、大阴影或装饰渐变。
+- 读态和编辑态同时堆满一屏，导致用户不知道当前是否正在修改。
+
+### Provider Settings Workspace
+
+适用于 `AI 设置`、模型管理和后续 provider 连接配置。它应像连接工作台，而不是 provider 调试台或单个巨型表单。
+
+结构：
+
+- Header 表达当前连接范围和主路径，例如新增连接、管理模型或测试当前连接。
+- Status slot 展示连接摘要、API Key 状态、测试中 / 测试失败 / 模型不可用等用户可修正状态。
+- Body 默认使用全宽连接 row list、credential section、model manager 入口和 advanced disclosure。
+- 只有存在真正选中的连接详情，并且详情会持续停留供比较时，才使用 list / detail；不要并排渲染 overview 列表和重复详情列表。
+- 新建连接先选择服务商，再进入连接表单；编辑已有连接直接进入连接表单。
+
+视觉与交互：
+
+- 连接 row 第一层只展示连接名称、服务商、默认模型、Key 状态、模型数量、测试摘要和启用 / 编辑动作。
+- API Key、API 地址、默认模型和兼容模式是可修正字段；provider id、HTTP status、credential source、原始响应和实际请求路径默认进入高级兼容设置或诊断导出。
+- 模型管理作为独立对象处理，主层展示推荐模型、远端模型、手动模型、启用状态和默认模型。
+
+禁止：
+
+- 把所有 provider 参数平铺在主层。
+- 常驻展示 payload、prompt、endpoint path、原始 response 或本机敏感路径。
+- 用多张同级大卡片分别放“连接”“模型”“诊断”“兼容”，让主路径动作分散。
+
+### Resource Library Workspace
+
+适用于 `桌宠套组`、图片库和本机资源管理。它应像资源管理器，而不是营销式展示页。
+
+结构：
+
+- Header 或 toolbar 表达当前 active suite、导入 / 导出 / 安装等主操作。
+- Status slot 展示当前使用状态、缺失素材、估算体积失败或导入错误。
+- Body 以 row list、asset grid 或 resource table 为主；详情区只在选择对象后用于真实预览、比较或修复。
+- 套组行保持固定预览列、主内容列和操作列；图库可用 grid，但仍要保留使用状态、锁定状态和当前套组关系。
+
+禁止：
+
+- 回到小竖卡营销网格。
+- 把套组或资源详情做成卡片套卡片。
+- 用缩略图轮播、contact sheet 或大展示舞台取代可扫读的资源行。
+
+### Authoring Workspace
+
+适用于 `动作编辑`、Hatch 和素材生成 / 审阅这类创作任务。它应呈现任务、预览、覆盖率和下一步，而不是大表单。
+
+结构：
+
+- Header / toolbar 承接任务名称、阶段和主操作。
+- Status slot 展示生成中、失败、等待审阅、覆盖率或安装状态。
+- Body 优先使用 task toolbar + canvas / preview + inspector + coverage rows；空间不足时顺序折为单列。
+- Action group、slot coverage、素材 picker 和安装前 review 都应保持 row / inspector 密度，避免卡片墙。
+
+禁止：
+
+- 首屏是长说明和一个生成按钮。
+- 每个槽位一张大卡片并各自放主按钮。
+- 把 provider job id、run folder、本机路径或 prompt 放进普通主层。
+
+### Diagnostics Workspace
+
+适用于 `诊断`。它只承接统一导出和必要恢复动作，不是日志墙。
+
+结构：
+
+- Header 说明诊断范围即可，不需要概览统计。
+- Status slot 只展示导出成功 / 失败等短状态。
+- Body 第一层保留 `导出诊断日志` 这一个主路径；低频细节进入导出物或明确的 disclosure。
+
+禁止：
+
+- 常驻展示最近错误摘要、连接 trace、聊天动作 trace、局部复制按钮或原始日志。
+- 重新引入高级概览页作为控制台入口。
+
 诊断日志、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频信息不在控制台里拆成多个可见模块。当前 URL section id 继续兼容 `advanced`，但用户可见导航名降噪为 `诊断`，避免把它理解成核心高级功能区或常驻日志墙。诊断页第一层也只保留一个主路径：`导出诊断日志`，导出一份剪贴板 JSON 脱敏诊断报告；清除、局部复制、连接诊断摘要、聊天动作摘要、最近失败摘要和已保存连接兼容摘要都不作为普通生产 UI 入口展示。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
 
 AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态、模型数量和基础表情反馈。provider tool-call / 结构化动作建议属于内部或后续高级能力，不应在普通用户设置层大面积展示；`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
