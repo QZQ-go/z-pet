@@ -22,6 +22,7 @@
 
 ## One-line Index
 
+- [Agentic UI Development Governance Roadmap](./2026-06-09-agentic-ui-development-governance-roadmap.md): UI Agent Contract, governance docs and agentic UI gates landed; later Lab / Hatch migration waves were frozen, with real console migration handed to the 2026-06-15 framework roadmap.
 - [Diagnostics Export Simplification Roadmap](./2026-06-14-diagnostics-export-simplification-roadmap.md): diagnostics panel now has one clipboard JSON export report with structured renderer/native/AI sections and no local AI diagnostic copy buttons in production UI.
 - [Action Editor Gallery IA Roadmap](./2026-06-14-action-editor-gallery-ia-roadmap.md): action editor level-1 moved to action-group material gallery rows with visible add-material tiles, detail inspector ownership and responsive QA.
 - [Action Group Data Model v2 Roadmap](./2026-06-14-action-group-data-model-v2-roadmap.md): actionGroupsV2 canonical projection / storage, runtime adapter, import projection and v1 export compatibility landed.

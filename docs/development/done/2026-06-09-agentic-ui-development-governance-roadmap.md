@@ -2,10 +2,16 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-09
-> 状态：active
+> 状态：frozen / historical
 > 相关长期文档：`docs/design/ui-north-star.md`、`docs/design/modern-desktop-tool-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/hatch-generation-ui-design.md`、`docs/design/chat-window-ui-design.md`
 > 相关调研文档：`docs/navigation/2026-06-09-agentic-ui-development-community-methods.md`、`docs/navigation/2026-06-07-lab-ui-hardening-visual-reference.md`、`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`
-> 关联开发路线：`docs/development/2026-06-08-control-console-ui-refactor-blueprint-roadmap.md`
+> 后续接手路线：`docs/development/2026-06-15-control-console-framework-refactor-roadmap.md`
+
+## 冻结说明
+
+本文已从 active development 路线冻结为历史追溯资料。其长期有效产物已经提升到 `docs/design/ui-agent-contract.md`、`docs/design/ui-governance.md`、`docs/design/INDEX.md`、`docs/AGENT_NAV.md` 和 `src/styles-agentic-ui-gates.test.ts`。
+
+本文后半段的真实 UI 迁移计划不再作为当前执行入口：App 内 Lab / Hatch UI 已冻结，桌宠生成默认转向外部 Agent skill / toolchain，App 只保留 `.zpet` / Hatch 结果导入与安装前审阅；真实控制台迁移由 `docs/development/2026-06-15-control-console-framework-refactor-roadmap.md` 接手。当前 UI 改造事实应以长期 design 文档、当前代码和 active development 文档为准。
 
 ## 背景
 
