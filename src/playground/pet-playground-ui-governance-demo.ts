@@ -57,25 +57,25 @@ const UI_GOVERNANCE_COLOR_TOKENS: UiGovernanceTokenItem[] = [
 	{
 		label: '主文本',
 		token: '--pet-ui-text',
-		value: '#1d1d1f',
+		value: '#242421',
 		role: '标题和主要内容。',
 	},
 	{
 		label: '弱文本',
 		token: '--pet-ui-text-muted',
-		value: 'rgba(29, 29, 31, 0.68)',
+		value: 'rgba(36, 36, 33, 0.66)',
 		role: '说明、摘要和次级信息。',
 	},
 	{
 		label: '边框',
 		token: '--pet-ui-border',
-		value: 'rgba(29, 29, 31, 0.08)',
+		value: 'rgba(36, 36, 33, 0.09)',
 		role: '轻分隔和控件边界。',
 	},
 	{
 		label: '强调',
 		token: '--pet-ui-accent',
-		value: '#0071e3',
+		value: '#1fa99a',
 		role: '可交互强调与 focus。',
 	},
 ];

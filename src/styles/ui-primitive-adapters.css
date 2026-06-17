@@ -38,7 +38,7 @@
 }
 .pet-console-button--subtle-danger,
 .pet-chat-dialog__button--danger {
-  --pet-ui-button-color: var(--pet-menu-danger-hover, var(--pet-ui-danger));
+  --pet-ui-button-color: var(--pet-ui-danger);
 }
 .pet-console-button input[type="file"] {
   position: absolute;
@@ -51,7 +51,7 @@
   --pet-ui-icon-button-border: var(--pet-console-border-strong, var(--pet-ui-border-strong));
   --pet-ui-icon-button-bg: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 94%, var(--pet-console-surface-soft, var(--pet-ui-surface-soft)) 6%);
   --pet-ui-icon-button-color: var(--pet-console-text, var(--pet-ui-text));
-  --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 86%, rgba(0, 113, 227, 0.12));
+  --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 86%, var(--pet-ui-accent) 12%);
   --pet-ui-icon-button-hover-color: var(--pet-console-text, var(--pet-ui-text));
   --pet-ui-icon-button-hover-border: color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 24%, var(--pet-console-border-strong, var(--pet-ui-border-strong)));
   --pet-ui-icon-button-hover-shadow: var(--pet-ui-focus-ring);
@@ -59,7 +59,7 @@
 }
 .pet-chat-composer__icon-button {
   --pet-ui-icon-button-color: var(--pet-console-muted, var(--pet-ui-text-muted));
-  --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 78%, rgba(0, 113, 227, 0.12));
+  --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 78%, var(--pet-ui-accent) 12%);
   --pet-ui-icon-button-hover-color: var(--pet-console-text, var(--pet-ui-text));
   --pet-ui-icon-button-hover-border: color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 24%, var(--pet-console-border-strong, var(--pet-ui-border-strong)));
   --pet-ui-icon-button-hover-shadow: var(--pet-ui-focus-ring);
@@ -68,7 +68,7 @@
 .pet-chat-send {
   --pet-ui-icon-button-bg: var(--pet-console-text, var(--pet-ui-text));
   --pet-ui-icon-button-color: #fff;
-  --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 78%, rgba(0, 113, 227, 0.12));
+  --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 78%, var(--pet-ui-accent) 12%);
   --pet-ui-icon-button-hover-color: var(--pet-console-text, var(--pet-ui-text));
   --pet-ui-icon-button-hover-border: color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 24%, var(--pet-console-border-strong, var(--pet-ui-border-strong)));
   --pet-ui-icon-button-hover-shadow: var(--pet-ui-focus-ring);
@@ -249,8 +249,8 @@
   background: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 92%, transparent);
 }
 .pet-console-toast[data-tone="success"] {
-  border-color: rgba(0, 113, 227, 0.18);
-  background: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 90%, rgba(0, 113, 227, 0.08));
+  border-color: color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 18%, transparent);
+  background: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 90%, var(--pet-console-accent, var(--pet-ui-accent)) 8%);
 }
 .pet-console-toast__copy {
   display: grid;

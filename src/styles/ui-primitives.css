@@ -44,7 +44,7 @@
   --pet-ui-button-hover-border: transparent;
   --pet-ui-button-focus-bg: var(--pet-ui-accent-hover);
   --pet-ui-button-focus-border: transparent;
-  --pet-ui-button-focus-shadow: 0 0 0 1px rgba(0, 113, 227, 0.2);
+  --pet-ui-button-focus-shadow: var(--pet-ui-focus-ring);
 }
 .pet-ui-button--ghost {
   --pet-ui-button-color: var(--pet-ui-text);
@@ -54,12 +54,13 @@
 .pet-ui-button--danger {
   --pet-ui-button-color: var(--pet-ui-danger);
   --pet-ui-button-bg: var(--pet-ui-danger-soft);
-  --pet-ui-button-border: rgba(207, 45, 86, 0.18);
-  --pet-ui-button-hover-bg: rgba(207, 45, 86, 0.12);
-  --pet-ui-button-hover-border: rgba(207, 45, 86, 0.24);
-  --pet-ui-button-focus-bg: rgba(207, 45, 86, 0.12);
-  --pet-ui-button-focus-border: rgba(207, 45, 86, 0.24);
-  --pet-ui-button-focus-shadow: 0 0 0 3px rgba(207, 45, 86, 0.08);
+  --pet-ui-button-border: var(--pet-ui-danger-border);
+  --pet-ui-button-hover-color: var(--pet-ui-danger-hover);
+  --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-ui-danger-soft) 72%, transparent);
+  --pet-ui-button-hover-border: var(--pet-ui-danger-border-strong);
+  --pet-ui-button-focus-bg: color-mix(in srgb, var(--pet-ui-danger-soft) 72%, transparent);
+  --pet-ui-button-focus-border: var(--pet-ui-danger-border-strong);
+  --pet-ui-button-focus-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-danger) 10%, transparent);
 }
 .pet-ui-button:disabled {
   opacity: 0.42;
@@ -182,7 +183,7 @@
 .pet-ui-search-input:focus,
 .pet-ui-search-input:focus-visible {
   border-color: var(--pet-ui-search-input-focus-border, color-mix(in srgb, var(--pet-ui-accent) 36%, var(--pet-ui-border)));
-  box-shadow: var(--pet-ui-search-input-focus-shadow, 0 0 0 3px rgba(0, 113, 227, 0.12));
+  box-shadow: var(--pet-ui-search-input-focus-shadow, var(--pet-ui-focus-ring));
   outline: none;
 }
 .pet-ui-compact-empty {
@@ -261,7 +262,7 @@
 .pet-ui-route-chip:hover:not(:disabled),
 .pet-ui-route-chip:focus-visible {
   border-color: var(--pet-ui-route-chip-hover-border, color-mix(in srgb, var(--pet-ui-accent) 24%, var(--pet-ui-border-strong)));
-  background: var(--pet-ui-route-chip-hover-bg, color-mix(in srgb, var(--pet-ui-surface) 78%, rgba(0, 113, 227, 0.12)));
+  background: var(--pet-ui-route-chip-hover-bg, color-mix(in srgb, var(--pet-ui-surface) 78%, var(--pet-ui-accent) 12%));
   color: var(--pet-ui-route-chip-hover-color, var(--pet-ui-text));
   box-shadow: var(--pet-ui-route-chip-hover-shadow, var(--pet-ui-focus-ring));
   outline: none;
@@ -289,7 +290,7 @@
 .pet-ui-pill-action:hover:not(:disabled),
 .pet-ui-pill-action:focus-visible {
   border-color: var(--pet-ui-pill-action-hover-border, color-mix(in srgb, var(--pet-ui-accent) 28%, var(--pet-ui-border)));
-  background: var(--pet-ui-pill-action-hover-bg, color-mix(in srgb, var(--pet-ui-surface) 78%, rgba(0, 113, 227, 0.12)));
+  background: var(--pet-ui-pill-action-hover-bg, color-mix(in srgb, var(--pet-ui-surface) 78%, var(--pet-ui-accent) 12%));
   color: var(--pet-ui-pill-action-hover-color, var(--pet-ui-text));
   box-shadow: var(--pet-ui-pill-action-hover-shadow, var(--pet-ui-focus-ring));
   outline: none;
@@ -313,7 +314,7 @@
 .pet-ui-branch-button:hover:not(:disabled),
 .pet-ui-branch-button:focus-visible {
   border-color: var(--pet-ui-branch-button-hover-border, color-mix(in srgb, var(--pet-ui-accent) 28%, var(--pet-ui-border)));
-  background: var(--pet-ui-branch-button-hover-bg, color-mix(in srgb, var(--pet-ui-surface) 78%, rgba(0, 113, 227, 0.12)));
+  background: var(--pet-ui-branch-button-hover-bg, color-mix(in srgb, var(--pet-ui-surface) 78%, var(--pet-ui-accent) 12%));
   color: var(--pet-ui-branch-button-hover-color, var(--pet-ui-text));
   box-shadow: var(--pet-ui-branch-button-hover-shadow, var(--pet-ui-focus-ring));
   outline: none;
@@ -456,7 +457,7 @@
 .pet-ui-select-menu__trigger[aria-expanded="true"] {
   border-color: color-mix(in srgb, var(--pet-ui-accent) 36%, var(--pet-ui-border));
   background: color-mix(in srgb, var(--pet-ui-surface) 82%, var(--pet-ui-surface-soft) 18%);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.12);
+  box-shadow: var(--pet-ui-focus-ring);
   outline: none;
 }
 .pet-ui-select-menu__list {

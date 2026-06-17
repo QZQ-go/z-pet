@@ -1,3 +1,13 @@
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace="ai"]),
+.pet-console-workspace[data-console-workspace="ai"] {
+  --pet-ai-accent-soft: rgba(31, 169, 154, 0.1);
+  --pet-ai-accent-softer: rgba(31, 169, 154, 0.06);
+  --pet-ai-accent-border: rgba(31, 169, 154, 0.24);
+  --pet-ai-accent-border-strong: rgba(31, 169, 154, 0.36);
+  --pet-ai-focus-ring: 0 0 0 3px rgba(31, 169, 154, 0.12);
+  --pet-ai-danger-focus-ring: 0 0 0 3px rgba(159, 75, 67, 0.1);
+}
+
 .pet-ai-config-card h3,
 .pet-ai-config-dialog h3,
 .pet-ai-config-form-section h4 {
@@ -180,10 +190,10 @@
 
 .pet-ai-config-create__button:hover,
 .pet-ai-config-create__button:focus-visible {
-  border-color: rgba(0, 113, 227, 0.24);
-  background: color-mix(in srgb, var(--pet-console-surface) 88%, #0071e3 7%);
+  border-color: var(--pet-ai-accent-border);
+  background: color-mix(in srgb, var(--pet-console-surface) 88%, var(--pet-console-accent) 7%);
   color: var(--pet-console-hover);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.14);
+  box-shadow: var(--pet-ai-focus-ring), 0 10px 24px rgba(36, 36, 33, 0.12);
   outline: none;
   transform: translateY(-1px);
 }
@@ -277,8 +287,8 @@
 }
 
 .pet-ai-config-card[data-ai-configuration-active="true"] {
-  border-color: rgba(0, 113, 227, 0.22);
-  background: color-mix(in srgb, var(--pet-console-surface) 92%, rgba(0, 113, 227, 0.08));
+  border-color: var(--pet-ai-accent-border);
+  background: color-mix(in srgb, var(--pet-console-surface) 92%, var(--pet-ai-accent-soft));
 }
 
 .pet-ai-config-card__main,
@@ -315,8 +325,8 @@
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: var(--pet-console-surface-strong);
-  color: var(--pet-console-text);
+  background: color-mix(in srgb, var(--pet-console-surface-strong) 82%, var(--pet-ai-accent-soft));
+  color: var(--pet-console-accent);
   font-family: var(--pet-console-font-display);
   font-size: 17px;
   font-weight: 600;
@@ -365,6 +375,18 @@
   gap: 8px;
   min-width: 0;
   min-height: 38px;
+}
+
+.pet-console-workspace[data-console-workspace="ai"] [data-ai-configuration-delete] {
+  --pet-ui-button-color: var(--pet-ui-danger);
+  --pet-ui-button-bg: color-mix(in srgb, var(--pet-console-surface) 94%, var(--pet-ai-danger-soft));
+  --pet-ui-button-border: var(--pet-console-border);
+  --pet-ui-button-hover-color: var(--pet-ui-danger-hover);
+  --pet-ui-button-hover-bg: color-mix(in srgb, var(--pet-console-surface) 86%, var(--pet-ai-danger-soft));
+  --pet-ui-button-hover-border: var(--pet-ui-danger-border);
+  --pet-ui-button-focus-bg: color-mix(in srgb, var(--pet-console-surface) 84%, var(--pet-ai-danger-soft));
+  --pet-ui-button-focus-border: var(--pet-ui-danger-border-strong);
+  --pet-ui-button-focus-shadow: var(--pet-ai-danger-focus-ring);
 }
 
 .pet-ai-diagnostic-modal[hidden] {
@@ -570,8 +592,8 @@
 
 .pet-ai-service-preset-card:hover,
 .pet-ai-service-preset-card:focus-within {
-  border-color: rgba(0, 113, 227, 0.36);
-  background: color-mix(in srgb, var(--pet-console-surface) 82%, #0071e3 6%);
+  border-color: var(--pet-ai-accent-border-strong);
+  background: color-mix(in srgb, var(--pet-console-surface) 82%, var(--pet-ai-accent-softer));
   outline: none;
 }
 

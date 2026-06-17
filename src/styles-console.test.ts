@@ -553,7 +553,8 @@ describe('console styles contract', () => {
 			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
 		]);
 		expectRuleContains('.pet-console-toast[data-tone="success"]', [
-			/border-color:\s*rgba\(0,\s*113,\s*227,\s*0\.18\);/,
+			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\)\s*18%,\s*transparent\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*90%,\s*var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\)\s*8%\);/,
 		]);
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*data-action-editor-runtime-preview/);
 		expect(styles).not.toMatch(/\[data-action-review-preview-stage\][^\n]*pet-action-editor-action-card__/);

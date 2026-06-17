@@ -47,7 +47,7 @@
 .pet-playground-nav__eyebrow,
 .pet-playground-demo__eyebrow {
 	margin: 0;
-	color: #0071e3;
+	color: var(--pet-ui-accent);
 	font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
 	font-size: 11px;
 	font-weight: 600;

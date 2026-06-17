@@ -183,7 +183,7 @@
 }
 
 .pet-console-suite-card[data-suite-active="true"] {
-  border-color: rgba(0, 113, 227, 0.18);
+  border-color: color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 18%, transparent);
   background: var(--pet-console-surface);
 }
 

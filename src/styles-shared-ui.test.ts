@@ -17,16 +17,19 @@ import {
 
 describe('shared UI styles contract', () => {
 	it('defines the Wave 1 shared UI token baseline', () => {
-		expect(styles).toMatch(/--pet-ui-bg:\s*#f5f5f7;/);
-		expect(styles).toMatch(/--pet-ui-sidebar-bg:\s*#fbfbfd;/);
+		expect(styles).toMatch(/--pet-ui-bg:\s*#f6f6f3;/);
+		expect(styles).toMatch(/--pet-ui-sidebar-bg:\s*#fbfbf8;/);
 		expect(styles).toMatch(/--pet-ui-surface:\s*#ffffff;/);
-		expect(styles).toMatch(/--pet-ui-surface-strong:\s*#ededf2;/);
-		expect(styles).toMatch(/--pet-ui-border:\s*rgba\(29,\s*29,\s*31,\s*0\.08\);/);
-		expect(styles).toMatch(/--pet-ui-text:\s*#1d1d1f;/);
-		expect(styles).toMatch(/--pet-ui-text-muted:\s*rgba\(29,\s*29,\s*31,\s*0\.68\);/);
-		expect(styles).toMatch(/--pet-ui-text-subtle:\s*rgba\(29,\s*29,\s*31,\s*0\.48\);/);
-		expect(styles).toMatch(/--pet-ui-accent:\s*#0071e3;/);
-		expect(styles).toMatch(/--pet-ui-accent-hover:\s*#0066cc;/);
+		expect(styles).toMatch(/--pet-ui-surface-strong:\s*#eeeee9;/);
+		expect(styles).toMatch(/--pet-ui-surface-soft:\s*#f0f0ec;/);
+		expect(styles).toMatch(/--pet-ui-border:\s*rgba\(36,\s*36,\s*33,\s*0\.09\);/);
+		expect(styles).toMatch(/--pet-ui-text:\s*#242421;/);
+		expect(styles).toMatch(/--pet-ui-text-muted:\s*rgba\(36,\s*36,\s*33,\s*0\.66\);/);
+		expect(styles).toMatch(/--pet-ui-text-subtle:\s*rgba\(36,\s*36,\s*33,\s*0\.46\);/);
+		expect(styles).toMatch(/--pet-ui-accent:\s*#1fa99a;/);
+		expect(styles).toMatch(/--pet-ui-accent-hover:\s*#168c81;/);
+		expect(styles).toMatch(/--pet-ui-danger:\s*#9f4b43;/);
+		expect(styles).toMatch(/--pet-ui-danger-hover:\s*#873d37;/);
 		expect(styles).toMatch(/--pet-ui-font-display:\s*"SF Pro Display",\s*"SF Pro Text",\s*-apple-system,\s*BlinkMacSystemFont,\s*sans-serif;/);
 		expect(styles).toMatch(/--pet-ui-font-body:\s*"SF Pro Text",\s*-apple-system,\s*BlinkMacSystemFont,\s*sans-serif;/);
 		expect(styles).toMatch(/--pet-ui-shell-sidebar-width:\s*220px;/);
@@ -155,7 +158,9 @@ describe('shared UI styles contract', () => {
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--danger', [
 			/--pet-ui-button-color:\s*var\(--pet-ui-danger\);/,
-			/--pet-ui-button-focus-shadow:\s*0\s+0\s+0\s+3px\s+rgba\(207,\s*45,\s*86,\s*0\.08\);/,
+			/--pet-ui-button-border:\s*var\(--pet-ui-danger-border\);/,
+			/--pet-ui-button-hover-color:\s*var\(--pet-ui-danger-hover\);/,
+			/--pet-ui-button-focus-shadow:\s*0\s+0\s+0\s+3px\s+color-mix\(in srgb,\s*var\(--pet-ui-danger\)\s+10%,\s*transparent\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-icon-button', [
 			/display:\s*inline-grid;/,
