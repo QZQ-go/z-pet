@@ -21,6 +21,18 @@
   }
 }
 
+@media (max-width: 980px) {
+  .pet-console-traits-detail {
+    grid-template-columns: 1fr;
+  }
+
+  .pet-console-traits-inspector {
+    padding: 14px 0 0;
+    border-top: 1px solid var(--pet-console-border);
+    border-left: 0;
+  }
+}
+
 @media (max-width: 780px) {
   .pet-console-main {
     padding: 20px;
@@ -60,7 +72,6 @@
 
   .pet-console-slider-grid,
   .pet-console-slider-grid[data-ai-settings-form],
-  .pet-console-traits-detail,
   .pet-console-metrics,
   .pet-console-asset-grid,
   .pet-ai-config-card,
@@ -94,34 +105,21 @@
   }
 
   .pet-console-traits-avatar-editor {
-    grid-template-columns: 80px minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .pet-console-traits-avatar-editor__preview,
   .pet-console-traits-avatar-editor__blank {
-    width: 80px;
+    width: 48px;
   }
 
   .pet-console-traits-read__row {
     grid-template-columns: 1fr;
   }
 
-  .pet-console-traits-inspector__header {
-    flex-wrap: wrap;
-  }
-
-  .pet-console-traits-inspector {
-    padding: 14px 0 0;
-    border-top: 1px solid var(--pet-console-border);
-    border-left: 0;
-  }
-
-  .pet-console-traits-inspector__header [data-traits-mode-action] {
-    justify-self: start;
-  }
-
   .pet-console-traits-preview__stage {
-    width: min(86%, 420px);
+    width: min(100%, 420px, calc((100vh - 180px) * 7 / 8));
+    max-height: min(480px, calc(100vh - 180px));
   }
 
   .pet-ai-config-card__actions {

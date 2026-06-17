@@ -141,10 +141,10 @@ describe("traits-panel", () => {
 		expect(root.querySelector(".pet-console-traits-read .pet-ui-list-row"))
 			.toBeNull();
 		expect(root.querySelector("[data-traits-preview-name]")).toBeNull();
+		expect(root.querySelector("[data-traits-object-header]")).toBeNull();
 		expect(
-			root.querySelector(".pet-console-traits-inspector__identity-text")
-				?.textContent,
-		).not.toContain("当前桌宠");
+			root.querySelector('[data-traits-read-value="name"]')?.textContent,
+		).toContain("阿桃");
 		expect(
 			root.querySelector('[data-traits-read-value="identityBrief"]')?.textContent,
 		).toContain("一只桃子味的桌面陪伴者。");

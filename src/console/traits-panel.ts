@@ -386,7 +386,16 @@ export function mountTraitsPanelInteractions({
 		syncTraitsMode();
 
 		if (isEditingTraits) {
-			nameInput.focus();
+			const focusNameInput = (): void => {
+				nameInput.scrollIntoView?.({ block: "center", inline: "nearest" });
+				nameInput.focus({ preventScroll: true });
+			};
+
+			if (typeof window.requestAnimationFrame === "function") {
+				window.requestAnimationFrame(focusNameInput);
+			} else {
+				focusNameInput();
+			}
 		}
 	});
 

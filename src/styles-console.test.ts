@@ -69,6 +69,11 @@ describe('console styles contract', () => {
 		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-suite-hero__actions\s*{[\s\S]*?width:\s*100%;[\s\S]*?justify-content:\s*flex-start;/);
 	});
 
+	it('stacks the traits preview and inspector before compact console fallback', () => {
+		expect(styles).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-traits-detail\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*980px\)\s*{[\s\S]*?\.pet-console-traits-inspector\s*{[\s\S]*?border-left:\s*0;/);
+	});
+
 	it('keeps the hatch package review as a preview-left confirmation surface', () => {
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review', [
 			/display:\s*grid;/,
@@ -243,12 +248,12 @@ describe('console styles contract', () => {
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(320px,\s*0\.92fr\)\s+minmax\(380px,\s*1\.08fr\);/,
 			/gap:\s*14px;/,
-			/align-items:\s*stretch;/,
+			/align-items:\s*start;/,
 		]);
 		expectRuleContains('.pet-console-traits-preview', [
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
-			/align-items:\s*stretch;/,
+			/align-items:\s*center;/,
 			/min-height:\s*0;/,
 			/border:\s*0;/,
 			/background:\s*transparent;/,
@@ -256,8 +261,8 @@ describe('console styles contract', () => {
 		]);
 		expectRuleContains('.pet-console-traits-preview__stage', [
 			/box-sizing:\s*border-box;/,
-			/width:\s*100%;/,
-			/height:\s*100%;/,
+			/width:\s*min\(100%,\s*560px,\s*calc\(\(100vh\s*-\s*220px\)\s*\*\s*7\s*\/\s*8\)\);/,
+			/max-height:\s*min\(640px,\s*calc\(100vh\s*-\s*220px\)\);/,
 			/min-height:\s*0;/,
 			/aspect-ratio:\s*7\s*\/\s*8;/,
 			/display:\s*grid;/,
@@ -278,56 +283,23 @@ describe('console styles contract', () => {
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
 			/gap:\s*0;/,
-			/height:\s*100%;/,
 			/border:\s*0;/,
 			/border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/background:\s*transparent;/,
 		]);
-		expectRuleContains('.pet-console-traits-inspector__header', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
-			/align-items:\s*center;/,
-			/justify-content:\s*space-between;/,
-			/gap:\s*12px;/,
-			/min-height:\s*56px;/,
-			/border-bottom:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-		]);
-		expectRuleContains('.pet-console-traits-inspector__identity', [
-			/display:\s*flex;/,
-			/align-items:\s*center;/,
-			/gap:\s*14px;/,
-			/min-width:\s*0;/,
-		]);
-		expectRuleContains('.pet-console-traits-inspector__identity-text', [
-			/display:\s*grid;/,
-			/gap:\s*0;/,
-			/align-items:\s*center;/,
-			/min-width:\s*0;/,
-			/min-height:\s*36px;/,
-		]);
-		expectRuleContains('.pet-console-traits-inspector__identity-name', [
-			/overflow:\s*hidden;/,
-			/font-size:\s*17px;/,
-			/line-height:\s*1\.2;/,
-			/text-overflow:\s*ellipsis;/,
-			/white-space:\s*nowrap;/,
-		]);
+		expectNoRule('.pet-console-traits-inspector__header');
+		expectNoRule('.pet-console-traits-inspector__identity');
+		expectNoRule('.pet-console-traits-inspector__identity-text');
+		expectNoRule('.pet-console-traits-inspector__identity-name');
 		expectNoRule('.pet-console-traits-inspector__identity-summary');
 		expectNoRule('.pet-console-traits-inspector__identity-kicker');
-		expectRuleContains('.pet-console-traits-inspector__actions', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
-			/align-items:\s*center;/,
-			/justify-content:\s*flex-end;/,
-			/flex:\s*0\s+0\s+auto;/,
-			/gap:\s*8px;/,
-			/min-width:\s*0;/,
-		]);
+		expectNoRule('.pet-console-traits-inspector__actions');
 		expectNoRule('.pet-console-traits-inspector__copy');
 		expectNoRule('.pet-console-traits-read__meta');
 		expectRuleContains('.pet-console-traits-read', [
 			/display:\s*grid;/,
-			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
+			/grid-template-rows:\s*repeat\(5,\s*auto\);/,
+			/align-content:\s*start;/,
 			/flex:\s*1\s+1\s+auto;/,
 			/gap:\s*0;/,
 			/min-height:\s*0;/,
@@ -341,8 +313,20 @@ describe('console styles contract', () => {
 			/background:\s*transparent;/,
 			/min-height:\s*var\(--pet-console-traits-row-min-height,\s*36px\);/,
 		]);
+		expectRuleContains('.pet-console-traits-read__row--avatar,\n.pet-console-traits-read__row--name,\n.pet-console-traits-name-field,\n.pet-console-traits-avatar-field', [
+			/align-items:\s*center;/,
+		]);
 		expectRuleContains('.pet-console-traits-read__value', [
 			/white-space:\s*pre-wrap;/,
+		]);
+		expectRuleContains('.pet-console-traits-read__value--strong', [
+			/color:\s*var\(--pet-console-text\);/,
+			/font-weight:\s*500;/,
+		]);
+		expectRuleContains('.pet-console-traits-avatar-value', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/min-width:\s*0;/,
 		]);
 		expectRuleContains('.pet-console-traits-read__row--identity', [
 			/--pet-console-traits-row-clamp:\s*2;/,
@@ -368,13 +352,21 @@ describe('console styles contract', () => {
 		]);
 		expect(styles).not.toMatch(/\.pet-console-traits-read__row:not\(\.pet-console-traits-read__row--block\)\s+\.pet-console-traits-read__value\s*\{[^}]*text-align:\s*right;/);
 		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-form,\n.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-read', [
+			/display:\s*none;/,
 			/opacity:\s*0;/,
 			/pointer-events:\s*none;/,
 			/visibility:\s*hidden;/,
 		]);
+		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-read,\n.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-form', [
+			/display:\s*grid;/,
+			/opacity:\s*1;/,
+			/pointer-events:\s*auto;/,
+			/visibility:\s*visible;/,
+		]);
 		expectRuleContains('.pet-console-traits-form', [
 			/display:\s*grid;/,
-			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
+			/grid-template-rows:\s*repeat\(5,\s*auto\);/,
+			/align-content:\s*start;/,
 			/gap:\s*0;/,
 			/min-height:\s*0;/,
 			/border-top:\s*0;/,
@@ -388,7 +380,7 @@ describe('console styles contract', () => {
 			/border-radius:\s*0;/,
 			/background:\s*transparent;/,
 		]);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-avatar-editor__preview--header,\n.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-avatar-editor__blank--header,\n.pet-console-traits-inspector[data-traits-mode="read"] .pet-console-traits-name-input,\n.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls]', [
+		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="read"] [data-traits-avatar-controls],\n.pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-copy-persona]', [
 			/opacity:\s*0;/,
 			/pointer-events:\s*none;/,
 			/visibility:\s*hidden;/,
@@ -399,22 +391,44 @@ describe('console styles contract', () => {
 			/max-height:\s*0;/,
 			/overflow:\s*hidden;/,
 		]);
-		expectRuleContains('.pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-read-avatar],\n.pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-read-avatar-blank],\n.pet-console-traits-inspector[data-traits-mode="edit"] .pet-console-traits-inspector__identity-name,\n.pet-console-traits-inspector[data-traits-mode="edit"] [data-traits-copy-persona]', [
-			/opacity:\s*0;/,
-			/pointer-events:\s*none;/,
-			/visibility:\s*hidden;/,
-		]);
 		expectRuleContains('.pet-console-traits-name-input', [
 			/border-color:\s*transparent;/,
 			/border-radius:\s*8px;/,
 			/background:\s*transparent;/,
-			/font-size:\s*17px;/,
+			/--pet-ui-control-font-size:\s*13px;/,
+			/font-weight:\s*500;/,
 		]);
 		expectRuleContains('.pet-console-traits-name-input:focus-visible', [
 			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*24%,\s*var\(--pet-console-border\)\);/,
 			/outline:\s*2px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-console-text\)\s*10%,\s*transparent\);/,
 		]);
-		expectRuleContains('.pet-console-traits-inspector [data-traits-mode-action="done"]', [
+		expectRuleContains('.pet-console-traits-avatar-editor', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\);/,
+			/align-items:\s*center;/,
+			/gap:\s*10px;/,
+		]);
+		expectRuleContains('.pet-console-traits-avatar-editor__controls', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/justify-content:\s*flex-start;/,
+			/flex-wrap:\s*wrap;/,
+		]);
+		expectRuleContains('.pet-console-traits-actions', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/justify-content:\s*flex-end;/,
+			/gap:\s*8px;/,
+			/padding-top:\s*12px;/,
+		]);
+		expectRuleContains('.pet-console-traits-actions .pet-console-button', [
+			/--pet-ui-button-min-height:\s*30px;/,
+			/--pet-ui-button-padding:\s*4px\s+10px;/,
+			/--pet-ui-button-radius:\s*8px;/,
+			/--pet-ui-button-font-size:\s*13px;/,
+			/box-sizing:\s*border-box;/,
+		]);
+		expectRuleContains('.pet-console-traits-actions [data-traits-mode-action="done"]', [
 			/--pet-ui-button-min-height:\s*30px;/,
 			/--pet-ui-button-padding:\s*4px\s+10px;/,
 			/--pet-ui-button-radius:\s*8px;/,
