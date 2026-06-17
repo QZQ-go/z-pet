@@ -111,7 +111,7 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 该入口的长期职责只包含少量全局窗口动作：
 
 - 显示 / 隐藏主桌宠窗口；原生菜单按主窗口当前状态合并为单个 `显示桌宠` 或 `隐藏桌宠` 项，主窗口不可用时该项置灰
-- 打开 / 聚焦或关闭 AI 聊天窗口；原生菜单按 `pet-chat` 窗口是否存在合并为单个 `打开聊天` 或 `关闭聊天` 项
+- 打开 / 聚焦 AI 聊天窗口；原生菜单固定显示 `打开聊天窗口`，如果 `pet-chat` 已存在则显示并聚焦既有窗口
 - 打开 / 聚焦控制台
 - 打开 / 聚焦控制台的 AI 设置分区
 - 显式退出应用
@@ -143,7 +143,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 
 此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标迁移到该 shell 状态中，但启动恢复优先以 shell 状态为准。
 
-Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`close-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 与 `close-chat` 也互斥显示：`pet-chat` 窗口存在时显示 `关闭聊天`，否则显示 `打开聊天`。
+Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 固定显示为 `打开聊天窗口`，如果 `pet-chat` 已存在则显示并聚焦既有窗口，不切换成关闭聊天。
 
 当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs` 与 `src-tauri/src/platform/windowing.rs`：前者负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；后者负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。聊天窗口默认尺寸同样在这里落地，当前应与前端 helper 保持 `1040 × 640` 默认、`760 × 560` 最小、`1080 × 780` 最大。控制台窗口尺寸也必须保持前端 helper 与 Rust recovery surface 等价，当前为 `1180 × 720` 默认、`960 × 600` 最小、`1280 × 860` 最大；前端 helper 只把屏幕尺寸用于小屏保护，不再按大屏比例放大初始控制台。`src-tauri/src/commands/presence.rs` 只把可见性 reason、presence snapshot 和恢复动作暴露给前端 handoff / 诊断，不承接业务配置。
 

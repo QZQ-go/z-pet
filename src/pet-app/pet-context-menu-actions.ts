@@ -41,7 +41,7 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 		actions: [
 			{
 				id: "open-chat",
-				desktopLabel: "聊天",
+				desktopLabel: "打开聊天窗口",
 				surfaces: ["desktop"],
 			},
 			{

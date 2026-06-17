@@ -1,6 +1,6 @@
 use crate::platform::windowing::{
-    dispatch_shell_presence_action, is_pet_console_window_open, read_pet_presence_snapshot,
-    PetPresenceSnapshot, PetPresenceTarget, PetVisibilityReason, ShellPresenceAction,
+    dispatch_shell_presence_action, read_pet_presence_snapshot, PetPresenceSnapshot,
+    PetPresenceTarget, PetVisibilityReason, ShellPresenceAction,
 };
 use tauri::{
     image::Image,
@@ -13,9 +13,7 @@ pub(crate) const TRAY_ID: &str = "z-pet-presence";
 pub(crate) const SHOW_PET_ID: &str = "show-pet";
 pub(crate) const HIDE_PET_ID: &str = "hide-pet";
 pub(crate) const OPEN_CHAT_ID: &str = "open-chat";
-pub(crate) const CLOSE_CHAT_ID: &str = "close-chat";
 pub(crate) const OPEN_CONSOLE_ID: &str = "open-console";
-pub(crate) const CLOSE_CONSOLE_ID: &str = "close-console";
 pub(crate) const QUIT_ID: &str = "quit";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -88,31 +86,17 @@ pub(crate) fn pet_visibility_menu_action(
     }
 }
 
-pub(crate) fn chat_menu_action(is_chat_open: bool) -> ChatMenuAction {
-    if is_chat_open {
-        ChatMenuAction {
-            id: CLOSE_CHAT_ID,
-            text: "关闭聊天",
-        }
-    } else {
-        ChatMenuAction {
-            id: OPEN_CHAT_ID,
-            text: "打开聊天",
-        }
+pub(crate) fn chat_menu_action() -> ChatMenuAction {
+    ChatMenuAction {
+        id: OPEN_CHAT_ID,
+        text: "打开聊天窗口",
     }
 }
 
-pub(crate) fn console_menu_action(is_console_open: bool) -> ConsoleMenuAction {
-    if is_console_open {
-        ConsoleMenuAction {
-            id: CLOSE_CONSOLE_ID,
-            text: "关闭控制台",
-        }
-    } else {
-        ConsoleMenuAction {
-            id: OPEN_CONSOLE_ID,
-            text: "打开控制台",
-        }
+pub(crate) fn console_menu_action() -> ConsoleMenuAction {
+    ConsoleMenuAction {
+        id: OPEN_CONSOLE_ID,
+        text: "打开控制台",
     }
 }
 
@@ -121,9 +105,7 @@ pub(crate) fn shell_presence_action_from_menu_id(menu_id: &MenuId) -> Option<She
         SHOW_PET_ID => Some(ShellPresenceAction::ShowPet),
         HIDE_PET_ID => Some(ShellPresenceAction::HidePet),
         OPEN_CHAT_ID => Some(ShellPresenceAction::OpenChat),
-        CLOSE_CHAT_ID => Some(ShellPresenceAction::CloseChat),
         OPEN_CONSOLE_ID => Some(ShellPresenceAction::OpenConsole),
-        CLOSE_CONSOLE_ID => Some(ShellPresenceAction::CloseConsole),
         QUIT_ID => Some(ShellPresenceAction::Quit),
         _ => None,
     }
@@ -134,8 +116,8 @@ fn build_system_presence_menu<R: Runtime>(
     snapshot: PetPresenceSnapshot,
 ) -> tauri::Result<Menu<R>> {
     let visibility_action = pet_visibility_menu_action(snapshot);
-    let chat_action = chat_menu_action(snapshot.chat_window_open);
-    let console_action = console_menu_action(is_pet_console_window_open(manager));
+    let chat_action = chat_menu_action();
+    let console_action = console_menu_action();
 
     MenuBuilder::new(manager)
         .item(
@@ -240,16 +222,8 @@ mod tests {
             Some(ShellPresenceAction::OpenChat),
         );
         assert_eq!(
-            shell_presence_action_from_menu_id(&menu_id(CLOSE_CHAT_ID)),
-            Some(ShellPresenceAction::CloseChat),
-        );
-        assert_eq!(
             shell_presence_action_from_menu_id(&menu_id(OPEN_CONSOLE_ID)),
             Some(ShellPresenceAction::OpenConsole),
-        );
-        assert_eq!(
-            shell_presence_action_from_menu_id(&menu_id(CLOSE_CONSOLE_ID)),
-            Some(ShellPresenceAction::CloseConsole),
         );
         assert_eq!(
             shell_presence_action_from_menu_id(&menu_id(QUIT_ID)),
@@ -261,6 +235,14 @@ mod tests {
     fn ignores_unknown_menu_item_ids() {
         assert_eq!(
             shell_presence_action_from_menu_id(&menu_id("open-provider-form")),
+            None,
+        );
+        assert_eq!(
+            shell_presence_action_from_menu_id(&menu_id("close-chat")),
+            None,
+        );
+        assert_eq!(
+            shell_presence_action_from_menu_id(&menu_id("close-console")),
             None,
         );
     }
@@ -404,21 +386,21 @@ mod tests {
     #[test]
     fn uses_open_chat_item_when_chat_window_is_missing() {
         assert_eq!(
-            chat_menu_action(false),
+            chat_menu_action(),
             ChatMenuAction {
                 id: OPEN_CHAT_ID,
-                text: "打开聊天",
+                text: "打开聊天窗口",
             },
         );
     }
 
     #[test]
-    fn uses_close_chat_item_when_chat_window_is_open() {
+    fn uses_open_chat_item_when_chat_window_is_open() {
         assert_eq!(
-            chat_menu_action(true),
+            chat_menu_action(),
             ChatMenuAction {
-                id: CLOSE_CHAT_ID,
-                text: "关闭聊天",
+                id: OPEN_CHAT_ID,
+                text: "打开聊天窗口",
             },
         );
     }
@@ -426,21 +408,10 @@ mod tests {
     #[test]
     fn uses_open_console_item_when_console_window_is_missing() {
         assert_eq!(
-            console_menu_action(false),
+            console_menu_action(),
             ConsoleMenuAction {
                 id: OPEN_CONSOLE_ID,
                 text: "打开控制台",
-            },
-        );
-    }
-
-    #[test]
-    fn uses_close_console_item_when_console_window_is_open() {
-        assert_eq!(
-            console_menu_action(true),
-            ConsoleMenuAction {
-                id: CLOSE_CONSOLE_ID,
-                text: "关闭控制台",
             },
         );
     }

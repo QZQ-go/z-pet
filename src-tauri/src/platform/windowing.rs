@@ -88,9 +88,7 @@ pub(crate) enum ShellPresenceAction {
     ShowPet,
     HidePet,
     OpenChat,
-    CloseChat,
     OpenConsole,
-    CloseConsole,
     Quit,
 }
 
@@ -207,12 +205,6 @@ pub(crate) fn is_pet_chat_window_open<R: Runtime>(manager: &impl Manager<R>) -> 
     manager.get_webview_window(PET_CHAT_WINDOW_LABEL).is_some()
 }
 
-pub(crate) fn is_pet_console_window_open<R: Runtime>(manager: &impl Manager<R>) -> bool {
-    manager
-        .get_webview_window(PET_CONSOLE_WINDOW_LABEL)
-        .is_some()
-}
-
 pub(crate) fn resolve_pet_presence_snapshot(
     visibility_reason: PetVisibilityReason,
     main_window_visible: Option<bool>,
@@ -261,11 +253,9 @@ pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
         ShellPresenceAction::ShowPet => show_main_pet_window(manager),
         ShellPresenceAction::HidePet => hide_main_pet_window(manager),
         ShellPresenceAction::OpenChat => open_or_focus_tool_window(manager, ToolWindowKind::Chat),
-        ShellPresenceAction::CloseChat => close_chat_window(manager),
         ShellPresenceAction::OpenConsole => {
             open_or_focus_tool_window(manager, ToolWindowKind::Console)
         }
-        ShellPresenceAction::CloseConsole => close_console_window(manager),
         ShellPresenceAction::Quit => {
             close_resize_editor_window(manager);
             manager.app_handle().exit(0);
@@ -281,26 +271,6 @@ fn close_resize_editor_window<R: Runtime>(manager: &impl Manager<R>) {
 
     let _ = window.set_ignore_cursor_events(true);
     let _ = window.close();
-}
-
-pub(crate) fn close_chat_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
-    let Some(window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) else {
-        refresh_shell_presence_menu(manager);
-        return Ok(());
-    };
-
-    window.close().map_err(|error| error.to_string())?;
-    Ok(())
-}
-
-pub(crate) fn close_console_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
-    let Some(window) = manager.get_webview_window(PET_CONSOLE_WINDOW_LABEL) else {
-        refresh_shell_presence_menu(manager);
-        return Ok(());
-    };
-
-    window.close().map_err(|error| error.to_string())?;
-    Ok(())
 }
 
 pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {

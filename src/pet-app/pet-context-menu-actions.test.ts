@@ -22,7 +22,7 @@ describe("pet context menu action model", () => {
 			"close-window",
 		]);
 		expect(flattenLabels("desktop")).toEqual([
-			"聊天",
+			"打开聊天窗口",
 			"打开控制台",
 			"调整大小",
 			"隐藏桌宠",
