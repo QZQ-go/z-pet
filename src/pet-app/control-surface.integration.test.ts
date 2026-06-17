@@ -22,7 +22,6 @@ import {
 
 const {
 	openPetConsoleWindowMock,
-	closePetConsoleWindowMock,
 	isPetConsoleWindowOpenMock,
 	openPetChatWindowMock,
 	listenMock,
@@ -33,7 +32,6 @@ const {
 	closePetResizeEditorWindowMock,
 } = vi.hoisted(() => ({
 	openPetConsoleWindowMock: vi.fn(async () => undefined),
-	closePetConsoleWindowMock: vi.fn(async () => undefined),
 	isPetConsoleWindowOpenMock: vi.fn(async () => false),
 	openPetChatWindowMock: vi.fn(async () => undefined),
 	listenMock: vi.fn(async () => vi.fn()),
@@ -63,7 +61,6 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 vi.mock("../shell/pet-console-window", () => ({
 	openPetConsoleWindow: openPetConsoleWindowMock,
-	closePetConsoleWindow: closePetConsoleWindowMock,
 	isPetConsoleWindowOpen: isPetConsoleWindowOpenMock,
 }));
 
@@ -82,7 +79,6 @@ describe("pet-app control surface", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		openPetConsoleWindowMock.mockClear();
-		closePetConsoleWindowMock.mockClear();
 		isPetConsoleWindowOpenMock.mockClear();
 		isPetConsoleWindowOpenMock.mockResolvedValue(false);
 		openPetChatWindowMock.mockClear();
@@ -100,7 +96,6 @@ describe("pet-app control surface", () => {
 		vi.unstubAllGlobals();
 		document.body.innerHTML = "";
 		openPetConsoleWindowMock.mockClear();
-		closePetConsoleWindowMock.mockClear();
 		isPetConsoleWindowOpenMock.mockClear();
 		openPetChatWindowMock.mockClear();
 		listenMock.mockClear();
@@ -316,7 +311,7 @@ describe("pet-app control surface", () => {
 		expect(openPetConsoleWindowMock).not.toHaveBeenCalled();
 	});
 
-	it("closes the control console from the custom menu when it is already open", async () => {
+	it("focuses the control console from the custom menu when it is already open", async () => {
 		const root = document.createElement("div");
 		isPetConsoleWindowOpenMock.mockResolvedValue(true);
 
@@ -329,8 +324,7 @@ describe("pet-app control surface", () => {
 		openSettingsConsole(root);
 		await Promise.resolve();
 
-		expect(openPetConsoleWindowMock).not.toHaveBeenCalled();
-		expect(closePetConsoleWindowMock).toHaveBeenCalledTimes(1);
+		expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("opens the chat window from the custom menu chat action", async () => {

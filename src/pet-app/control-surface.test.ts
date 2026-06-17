@@ -989,10 +989,9 @@ describe('pet-control-surface', () => {
     expect(elements.contextMenu.hidden).toBe(true);
   });
 
-  it('closes the management console from the context menu when it is already open', async () => {
+  it('focuses the management console from the context menu when it is already open', async () => {
     const elements = createElements();
     const openSettingsWindow = vi.fn(async () => undefined);
-    const closeSettingsWindow = vi.fn(async () => undefined);
 
     const controlSurface = createPetControlSurface({
       ...elements,
@@ -1002,7 +1001,6 @@ describe('pet-control-surface', () => {
       windowController: createWindowControllerSpy(),
       applyPetScale() {},
       openSettingsWindow,
-      closeSettingsWindow,
       isSettingsWindowOpen: vi.fn(async () => true),
       dispatchRuntimeCommand() {},
     });
@@ -1018,8 +1016,7 @@ describe('pet-control-surface', () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(openSettingsWindow).not.toHaveBeenCalled();
-    expect(closeSettingsWindow).toHaveBeenCalledOnce();
+    expect(openSettingsWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
     expect(elements.settingsAction.textContent).toBe('打开控制台');
   });

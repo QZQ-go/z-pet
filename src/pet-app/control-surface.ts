@@ -14,7 +14,7 @@ import {
   type PetRuntimeRestConfig,
 } from '../runtime/pet-runtime-contract';
 import { openPetChatWindow } from '../shell/pet-chat-window';
-import { closePetConsoleWindow, isPetConsoleWindowOpen, openPetConsoleWindow } from '../shell/pet-console-window';
+import { isPetConsoleWindowOpen, openPetConsoleWindow } from '../shell/pet-console-window';
 import type { PetWindowController } from '../shell/pet-window';
 import { MAX_RESIZE_CONFIGURABLE_PET_SCALE } from './layout';
 import type { MountedPetAppElements } from "./mounted-elements";
@@ -102,7 +102,6 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
   openResizeEditor?: () => void | Promise<void>;
-  closeSettingsWindow?: () => void | Promise<void>;
   isSettingsWindowOpen?: () => boolean | Promise<boolean>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
@@ -260,7 +259,6 @@ export function createPetControlSurface({
   openLabWindow,
   openSettingsWindow,
   openResizeEditor,
-  closeSettingsWindow,
   isSettingsWindowOpen,
   dispatchRuntimeCommand,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
@@ -470,10 +468,6 @@ export function createPetControlSurface({
 			settings.getAppearancePreviewSources();
 
 		settingsPanel?.toggleAttribute('hidden', !isSettingsOpen);
-
-    if (settingsAction && openSettingsWindow) {
-      settingsAction.textContent = isSettingsWindowOpenCached ? '关闭控制台' : '打开控制台';
-    }
 
     if (idleRestDelayInput) {
       idleRestDelayInput.value = String(activeRestConfig.idleRestDelayMs);
@@ -890,14 +884,6 @@ export function createPetControlSurface({
   async function handleSettingsAction(): Promise<void> {
     if (openSettingsWindow) {
       closeContextMenu();
-      isSettingsWindowOpenCached = await (isSettingsWindowOpen?.() ?? isSettingsWindowOpenCached);
-      if (isSettingsWindowOpenCached) {
-        await closeSettingsWindow?.();
-        isSettingsWindowOpenCached = false;
-        void syncUi(captureUiState(), { syncWindow: false });
-        return;
-      }
-
       await openSettingsWindow();
       isSettingsWindowOpenCached = true;
       void syncUi(captureUiState(), { syncWindow: false });
@@ -1461,9 +1447,6 @@ export function createMountedPetControlSurface({
 			return openPetConsoleWindow();
 		},
 		openResizeEditor,
-		closeSettingsWindow() {
-			return closePetConsoleWindow();
-		},
 		isSettingsWindowOpen() {
 			return isPetConsoleWindowOpen();
 		},
