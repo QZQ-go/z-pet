@@ -415,11 +415,17 @@ describe('console styles contract', () => {
 			/flex-wrap:\s*wrap;/,
 		]);
 		expectRuleContains('.pet-console-traits-actions', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(108px,\s*0\.24fr\)\s+minmax\(0,\s*1fr\);/,
+			/align-items:\s*center;/,
+			/min-height:\s*54px;/,
+			/padding:\s*12px\s+0\s+0;/,
+		]);
+		expectRuleContains('.pet-console-traits-actions__controls', [
 			/display:\s*flex;/,
 			/align-items:\s*center;/,
 			/justify-content:\s*flex-end;/,
 			/gap:\s*8px;/,
-			/padding-top:\s*12px;/,
 		]);
 		expectRuleContains('.pet-console-traits-actions .pet-console-button', [
 			/--pet-ui-button-min-height:\s*30px;/,
@@ -460,6 +466,16 @@ describe('console styles contract', () => {
 			/background:\s*transparent;/,
 			/font-size:\s*13px;/,
 			/line-height:\s*1\.5;/,
+		]);
+		expectRuleContains('.pet-console-traits-form .pet-console-field--textarea:nth-of-type(2)', [
+			/--pet-console-traits-row-min-height:\s*calc\(12px\s*\*\s*2\s*\+\s*13px\s*\*\s*1\.5\s*\*\s*4\);/,
+		]);
+		expectRuleContains('.pet-console-traits-form .pet-console-textarea.pet-console-textarea--large', [
+			/--pet-console-traits-editor-min-height:\s*98px;/,
+		]);
+		expect(styles).not.toMatch(/(^|\n)\.pet-console-field--inline\s+\.pet-console-textarea--large\s*\{/);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-panel .pet-console-field--inline .pet-console-textarea--large', [
+			/min-height:\s*188px;/,
 		]);
 		expectRuleContains('.pet-console-traits-form .pet-console-textarea:focus-visible', [
 			/border-color:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*22%,\s*var\(--pet-console-border\)\);/,

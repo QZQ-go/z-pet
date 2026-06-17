@@ -441,7 +441,7 @@
 }
 
 .pet-console-traits-form .pet-console-field--textarea:nth-of-type(2) {
-  --pet-console-traits-row-min-height: calc(12px * 2 + 13px * 1.5 * 7);
+  --pet-console-traits-row-min-height: calc(12px * 2 + 13px * 1.5 * 4);
 }
 
 .pet-console-traits-form .pet-console-field--textarea:nth-of-type(3) {
@@ -575,16 +575,29 @@
 }
 
 .pet-console-traits-form .pet-console-textarea.pet-console-textarea--large {
-  --pet-console-traits-editor-min-height: 156px;
+  --pet-console-traits-editor-min-height: 98px;
 }
 
 .pet-console-traits-actions {
+  display: grid;
+  grid-template-columns: minmax(108px, 0.24fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 54px;
+  padding: 12px 0 0;
+}
+
+.pet-console-traits-actions__label {
+  min-width: 0;
+}
+
+.pet-console-traits-actions__controls {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   min-width: 0;
-  padding-top: 12px;
 }
 
 .pet-console-traits-actions .pet-console-button {

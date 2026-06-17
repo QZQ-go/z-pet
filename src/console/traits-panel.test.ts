@@ -126,6 +126,7 @@ describe("traits-panel", () => {
 		) {
 			throw new Error("Expected pet traits controls to mount");
 		}
+		expect(soulInput.rows).toBe(4);
 
 		nameInput.value = "阿桃";
 		identityInput.value = "一只桃子味的桌面陪伴者。";

@@ -262,7 +262,7 @@ export function renderPetTraitsPanel({
 								<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 									<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">灵魂设定</span>
 								</div>
-								<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--large" data-traits-setting="soulPrompt" rows="7" placeholder="性格、说话方式、和用户的关系。">${escapedSoulPrompt}</textarea>
+								<textarea id="console-pet-traits-soul" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-console-textarea--large" data-traits-setting="soulPrompt" rows="4" placeholder="性格、说话方式、和用户的关系。">${escapedSoulPrompt}</textarea>
 							</label>
 							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-field--textarea" for="console-pet-traits-memory">
 								<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
@@ -279,8 +279,11 @@ export function renderPetTraitsPanel({
 						</div>
 					</div>
 					<div class="pet-console-traits-actions" data-traits-actions>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-copy-persona>复制人设</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
+						<span class="pet-console-traits-actions__label" aria-hidden="true"></span>
+						<div class="pet-console-traits-actions__controls">
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-copy-persona>复制人设</button>
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
+						</div>
 					</div>
 				</div>
 			</div>
