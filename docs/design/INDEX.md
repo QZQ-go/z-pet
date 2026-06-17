@@ -10,7 +10,7 @@
 
 - 共享 UI token / shell / primitive / playground 审阅入口：对应 `ui-governance.md`
 - 当前 UI 最高层产品气质、参考组合和逐页治理原则：对应 `ui-north-star.md`
-- Agent 做 UI 前的开工契约、surface lane、密度预算和 anti-pattern 门禁：对应 `ui-agent-contract.md`
+- Agent 做 UI 前的开工契约、现代简约原则、surface lane、密度预算和 anti-pattern 门禁：对应 `ui-agent-contract.md`
 - 长期设置 / authoring / 工具窗口的现代桌面工具气质：对应 `modern-desktop-tool-ui-design.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
 - 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
@@ -87,6 +87,7 @@ Agent 修改 `z-pet` UI 前必须遵守的短契约。
 主要内容：
 
 - 固定 UI 任务的开工阅读顺序，避免直接从 navigation 调研或历史 spec 推断当前规则
+- 明确 Agent 做 UI 时默认追求现代简约，删除不服务当前对象、状态或操作的元素
 - 定义控制台、Lab / Hatch、聊天窗口、AI 设置、右键菜单和主桌宠的 surface lane
 - 提供 UI shape brief 模板，要求先明确当前对象、主任务、层级、状态、操作区和视觉禁区
 - 约束工具 surface 的字号、间距、圆角、阴影、卡片和 blueprint standalone QA 规则
