@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-10
-> 更新触发：隐藏桌宠实验室产品入口，保留 Lab 开发 fallback
+> 最后更新：2026-06-18
+> 更新触发：新增桌宠显示 / 隐藏全局快捷键 Host Shell 入口
 
 ## 职责
 
@@ -118,6 +118,8 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 
 系统级常驻入口不承载 provider 表单、模型切换、动作编辑、套组管理或其它需要停留比较的设置内容；这些仍归独立控制台和对应产品表面承接。它也不复用主桌宠窗口的自定义右键菜单 DOM / CSS primitive：菜单栏 / 托盘菜单是原生菜单，主桌宠右键菜单是桌宠附近的 Web UI 浮层。
 
+全局快捷键同属系统级 recovery surface 的轻量输入来源。当前 MVP 默认注册 `CommandOrControl+Alt+P`：macOS 上等价为 `Cmd+Option+P`，Windows / Linux 上等价为 `Ctrl+Alt+P`。快捷键只负责切换当前桌宠 Presence 的显示 / 隐藏，不打开控制台、不进入设置，也不直接调用前端 `window.hide()` / `window.show()`；它必须先读取 Rust 侧 `PetPresenceSnapshot`，再复用 Host Shell 的 `ShellPresenceAction::ShowPet` / `ShellPresenceAction::HidePet` 分派。
+
 常驻入口必须能够在主窗口隐藏、被聊天 companion stage handoff 隐藏、或尚未完成首屏显示时工作。因此托盘 / 菜单栏动作优先在 Rust setup 附近注册，并走 Rust native window helper 创建或聚焦 `main`、`pet-chat` 与 `pet-console`。不要让 recovery surface 依赖一个可能正不可见、未加载或已销毁的 WebView 来转发事件。
 
 隐藏 / 显示当前桌宠 Presence 时，Host Shell 需要保存最小可见性意图：`visible`、`hidden-by-user`、`hidden-by-chat-handoff`。用户通过系统级入口显式隐藏时写入 `hidden-by-user`；用户显式显示时按当前 active presence 处理。聊天 handoff 只能写入和恢复 `hidden-by-chat-handoff`，不得覆盖用户显式隐藏。
@@ -143,9 +145,9 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 
 此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标迁移到该 shell 状态中，但启动恢复优先以 shell 状态为准。
 
-Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 固定显示为 `打开聊天窗口`，如果 `pet-chat` 已存在则显示并聚焦既有窗口，不切换成关闭聊天。
+Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 固定显示为 `打开聊天窗口`，如果 `pet-chat` 已存在则显示并聚焦既有窗口，不切换成关闭聊天。全局快捷键通过 Tauri v2 `global-shortcut` Rust plugin 初始化，并在 visibility state 与 tray setup 后注册；注册失败只能写入低敏 native diagnostics，不能阻止应用启动。
 
-当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs` 与 `src-tauri/src/platform/windowing.rs`：前者负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；后者负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。聊天窗口默认尺寸同样在这里落地，当前应与前端 helper 保持 `1040 × 640` 默认、`760 × 560` 最小、`1080 × 780` 最大。控制台窗口尺寸也必须保持前端 helper 与 Rust recovery surface 等价，当前为 `1180 × 720` 默认、`960 × 600` 最小、`1280 × 860` 最大；前端 helper 只把屏幕尺寸用于小屏保护，不再按大屏比例放大初始控制台。`src-tauri/src/commands/presence.rs` 只把可见性 reason、presence snapshot 和恢复动作暴露给前端 handoff / 诊断，不承接业务配置。
+当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs`、`src-tauri/src/platform/shortcuts.rs` 与 `src-tauri/src/platform/windowing.rs`：`tray.rs` 负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；`shortcuts.rs` 负责注册 `CommandOrControl+Alt+P`，只在 `ShortcutState::Pressed` 时把当前 `PetPresenceSnapshot` 投影成 `ShowPet` / `HidePet`；`windowing.rs` 负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。聊天窗口默认尺寸同样在这里落地，当前应与前端 helper 保持 `1040 × 640` 默认、`760 × 560` 最小、`1080 × 780` 最大。控制台窗口尺寸也必须保持前端 helper 与 Rust recovery surface 等价，当前为 `1180 × 720` 默认、`960 × 600` 最小、`1280 × 860` 最大；前端 helper 只把屏幕尺寸用于小屏保护，不再按大屏比例放大初始控制台。`src-tauri/src/commands/presence.rs` 只把可见性 reason、presence snapshot 和恢复动作暴露给前端 handoff / 诊断，不承接业务配置。
 
 同一文件还承接本机素材读写、套组包读写和 AI credential / connection test 等命令。它们属于 Rust 原生命令层，但其领域归属分别由 assets、state/profile 和 AI Gateway 文档约束；不要因为它们同在 `lib.rs` 就把业务职责并入 Host Shell。
 
@@ -202,7 +204,7 @@ Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id �
 - 是否改动了 `src-tauri/tauri.conf.json` 的窗口默认形态或 asset protocol scope
 - 是否新增、删除或重命名了窗口 label
 - 是否需要同步 `src-tauri/capabilities/default.json` 的 `windows` 或 `permissions`
-- 是否新增或调整了系统菜单栏 / 托盘菜单动作、item id、图标或窗口 helper
+- 是否新增或调整了系统菜单栏 / 托盘菜单动作、全局快捷键、item id、图标或窗口 helper
 - 是否新增了 `src-tauri/src/commands/window.rs` 中的原生命令，或者需要同步 `src-tauri/src/lib.rs` 的 handler 注册
 - 是否把窗口 API 细节泄漏进 runtime、AI、偏好设置或素材业务层
 - 是否需要更新 `docs/architecture/overview.md` 和本文件的代码地图

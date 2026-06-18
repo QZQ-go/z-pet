@@ -210,13 +210,18 @@ fn startup_prune_applies_time_and_count_retention() {
     let database_path = root.join("diagnostics.sqlite");
     let connection = connection::open_diagnostics_database_connection_at_path(&database_path)
         .expect("database should open");
+    let now = chrono::Utc::now();
+    let recent_info_created_at = (now - chrono::Duration::hours(12)).to_rfc3339();
+    let recent_problem_created_at = (now - chrono::Duration::hours(6)).to_rfc3339();
+    let old_info_created_at = (now - chrono::Duration::days(10)).to_rfc3339();
+    let old_warn_created_at = (now - chrono::Duration::days(20)).to_rfc3339();
 
     for index in 0..(retention::DIAGNOSTICS_MAX_INFO_EVENTS + 5) {
         events::append_diagnostic_event(
             &connection,
             &test_event(
                 &format!("info-{index:04}"),
-                &format!("2026-06-13T00:{:02}:00Z", index % 60),
+                &recent_info_created_at,
                 "info",
             ),
         )
@@ -228,7 +233,7 @@ fn startup_prune_applies_time_and_count_retention() {
             &connection,
             &test_event(
                 &format!("problem-{index:04}"),
-                &format!("2026-06-13T01:{:02}:00Z", index % 60),
+                &recent_problem_created_at,
                 severity,
             ),
         )
@@ -236,21 +241,16 @@ fn startup_prune_applies_time_and_count_retention() {
     }
     events::append_diagnostic_event(
         &connection,
-        &test_event("old-info", "2026-06-01T00:00:00Z", "info"),
+        &test_event("old-info", &old_info_created_at, "info"),
     )
     .expect("old info should append");
     events::append_diagnostic_event(
         &connection,
-        &test_event("old-warn", "2026-05-01T00:00:00Z", "warn"),
+        &test_event("old-warn", &old_warn_created_at, "warn"),
     )
     .expect("old warn should append");
 
-    retention::prune_diagnostic_events_with_now(
-        &connection,
-        chrono::DateTime::parse_from_rfc3339("2026-06-13T12:00:00Z")
-            .expect("now should parse")
-            .with_timezone(&chrono::Utc),
-    )
+    retention::prune_diagnostic_events_with_now(&connection, now)
     .expect("prune should succeed");
 
     let info_count: i64 = connection

@@ -150,17 +150,17 @@ MVP 不需要安装 `@tauri-apps/plugin-global-shortcut` JS 绑定，也不需�
 
 ### Wave 1：Rust 全局快捷键 MVP
 
-状态：待开始。
+状态：已实现，验证中。
 
 任务：
 
-- [ ] 增加 `tauri-plugin-global-shortcut` Rust 依赖。
-- [ ] 新增 `src-tauri/src/platform/shortcuts.rs`。
-- [ ] 在 `lib.rs` setup 中初始化 plugin 并注册快捷键。
-- [ ] 只在 shortcut pressed 时触发一次。
-- [ ] 复用现有 shell presence action 显示 / 隐藏桌宠。
-- [ ] 注册失败和 action 失败都写入低敏 native diagnostics。
-- [ ] 增加 Rust 单元测试覆盖 snapshot 到 action 的 resolver。
+- [x] 增加 `tauri-plugin-global-shortcut` Rust 依赖。
+- [x] 新增 `src-tauri/src/platform/shortcuts.rs`。
+- [x] 在 `lib.rs` setup 中初始化 plugin 并注册快捷键。
+- [x] 只在 shortcut pressed 时触发一次。
+- [x] 复用现有 shell presence action 显示 / 隐藏桌宠。
+- [x] 注册失败和 action 失败都写入低敏 native diagnostics。
+- [x] 增加 Rust 单元测试覆盖 snapshot 到 action 的 resolver。
 
 验收：
 
@@ -188,13 +188,13 @@ MVP 不需要安装 `@tauri-apps/plugin-global-shortcut` JS 绑定，也不需�
 
 ### Wave 3：长期文档回填与收尾
 
-状态：待开始。
+状态：部分完成。
 
 任务：
 
-- [ ] 更新 `docs/architecture/host-shell-windowing.done.md`。
-- [ ] 更新 `docs/architecture/state/control-surface.done.md`。
-- [ ] 如新增诊断事件，确认 `docs/architecture/local-diagnostics.done.md` 是否需要补充 producer。
+- [x] 更新 `docs/architecture/host-shell-windowing.done.md`。
+- [x] 更新 `docs/architecture/state/control-surface.done.md`。
+- [x] 如新增诊断事件，确认 `docs/architecture/local-diagnostics.done.md` 是否需要补充 producer。
 - [ ] 完成后把本文移入 `docs/development/done/`，并更新 `docs/development/README.md` 与 `docs/development/done/README.md`。
 
 验收：

@@ -27,6 +27,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .on_window_event(|window, event| {
             platform::windowing::handle_window_event(window, event);
         })
@@ -47,6 +48,14 @@ pub fn run() {
                     &error.to_string(),
                 );
                 eprintln!("Failed to setup system presence tray: {error}");
+            }
+            if let Err(error) = platform::shortcuts::register_system_presence_shortcuts(app) {
+                diagnostics::append_native_diagnostic_event(
+                    "system-presence-shortcut-register",
+                    "warn",
+                    &error,
+                );
+                eprintln!("Failed to register system presence shortcut: {error}");
             }
             if should_run_chat_transport_smoke() {
                 if let Some(main_window) = app.get_webview_window("main") {
