@@ -72,6 +72,11 @@ describe('shared UI styles contract', () => {
 			/padding:\s*var\(--pet-ui-shell-main-padding\);/,
 			/gap:\s*var\(--pet-ui-shell-main-gap\);/,
 			/overflow:\s*auto;/,
+			/scrollbar-width:\s*none;/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-console-main::-webkit-scrollbar', [
+			/width:\s*0;/,
+			/height:\s*0;/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell', [
 			/--pet-chat-sidebar-open-width:\s*var\(--pet-ui-shell-chat-sidebar-open-width\);/,
