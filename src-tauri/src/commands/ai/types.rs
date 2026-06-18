@@ -100,7 +100,7 @@ pub(crate) struct OpenAiResponsesTool {
 pub(crate) struct OpenAiConnectionTestResponsesRequest {
     pub(crate) model: String,
     pub(crate) instructions: String,
-    pub(crate) input: Vec<AiTextOnlyChatMessage>,
+    pub(crate) input: Vec<OpenAiMessage>,
     pub(crate) store: bool,
     pub(crate) stream: bool,
 }

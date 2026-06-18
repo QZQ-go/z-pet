@@ -14,9 +14,9 @@ use super::routing::{
     wecode_model_candidates,
 };
 use super::types::{
-    is_ai_credential_required, AiConnectionDiagnostic, AiTextOnlyChatMessage, AnthropicContentPart,
-    AnthropicMessage, AnthropicMessagesRequest, GeminiContent, GeminiGenerateContentRequest,
-    GeminiGenerationConfig, GeminiPart, OpenAiChatCompletionsRequest, OpenAiChatCompletionsResponse,
+    is_ai_credential_required, AiConnectionDiagnostic, AnthropicContentPart, AnthropicMessage,
+    AnthropicMessagesRequest, GeminiContent, GeminiGenerateContentRequest, GeminiGenerationConfig,
+    GeminiPart, OpenAiChatCompletionsRequest, OpenAiChatCompletionsResponse,
     OpenAiConnectionTestResponsesRequest, OpenAiMessage, AI_CONNECTION_TEST_TIMEOUT,
     AI_HTTP_USER_AGENT, ANTHROPIC_VERSION,
 };
@@ -472,10 +472,12 @@ pub(crate) async fn test_openai_compatible_connection(
         let request_body = OpenAiConnectionTestResponsesRequest {
             model: candidate_model_id.to_string(),
             instructions: "You are a z-pet connection test responder.".to_string(),
-            input: vec![AiTextOnlyChatMessage {
+            input: vec![OpenAiMessage {
                 role: "user".to_string(),
-                content: "z-pet connection test".to_string(),
-                ..Default::default()
+                content: serde_json::json!([{
+                    "type": "input_text",
+                    "text": "z-pet connection test",
+                }]),
             }],
             store: false,
             stream: false,

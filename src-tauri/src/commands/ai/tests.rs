@@ -1962,7 +1962,13 @@ fn openai_compatible_connection_test_uses_minimal_responses_payload() {
         "You are a z-pet connection test responder."
     );
     assert_eq!(request.body["input"][0]["role"], "user");
-    assert_eq!(request.body["input"][0]["content"], "z-pet connection test");
+    assert_eq!(
+        request.body["input"][0]["content"][0],
+        serde_json::json!({
+            "type": "input_text",
+            "text": "z-pet connection test",
+        })
+    );
     assert_eq!(request.body["store"], false);
     assert_eq!(request.body["stream"], false);
     assert!(request.body.get("reasoning").is_none());
