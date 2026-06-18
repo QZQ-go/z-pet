@@ -35,13 +35,14 @@ function createTestAppearance() {
 
 describe("pet-chat-companion-stage", () => {
 	it("fits the embedded pet frame to the available chat rail stage area", () => {
+		const containerHeight = 820;
 		const fit = resolvePetChatCompanionStageFit({
 			containerWidth: 640,
-			containerHeight: 820,
+			containerHeight,
 		});
 
 		expect(fit?.scale).toBeCloseTo(1.6, 3);
-		expect(fit).toEqual({
+		expect(fit).toMatchObject({
 			scale: fit?.scale,
 			subjectFrameWidth: 512,
 			subjectFrameHeight: 704,
@@ -49,6 +50,18 @@ describe("pet-chat-companion-stage", () => {
 			stageMode: "full",
 		});
 		expect(fit?.layout.isConstrainedBy).toBe("max-scale");
+		expect(fit).toBeDefined();
+		if (!fit) {
+			return;
+		}
+		const visualBottom = fit.layout.visualRect.y + fit.layout.visualRect.height;
+		const visualCenterX = fit.layout.visualRect.x + fit.layout.visualRect.width / 2;
+
+		expect(fit.floor.visualBottom).toBeCloseTo(visualBottom, 6);
+		expect(fit.floor.centerX).toBeCloseTo(visualCenterX, 6);
+		expect(fit.floor.top).toBeLessThan(fit.floor.visualBottom);
+		expect(fit.floor.height).toBeGreaterThan(0);
+		expect(fit.floor.top + fit.floor.height).toBeCloseTo(containerHeight - 6, 0);
 
 		expect(resolvePetChatCompanionStageFit({
 			containerWidth: 0,
@@ -137,6 +150,10 @@ describe("pet-chat-companion-stage", () => {
 		expect(stage?.style.getPropertyValue("--pet-subject-frame-height")).toBe("704px");
 		expect(stage?.style.getPropertyValue("--pet-stage-offset-x")).toMatch(/px$/);
 		expect(stage?.style.getPropertyValue("--pet-stage-offset-y")).toMatch(/px$/);
+		expect(host.style.getPropertyValue("--pet-chat-companion-floor-x")).toMatch(/px$/);
+		expect(host.style.getPropertyValue("--pet-chat-companion-floor-y")).toMatch(/px$/);
+		expect(host.style.getPropertyValue("--pet-chat-companion-floor-height")).toMatch(/px$/);
+		expect(host.style.getPropertyValue("--pet-chat-companion-visual-bottom")).toMatch(/px$/);
 		expect(host.querySelector(".pet-card__face--front .pet-image")?.getAttribute("src")).toBe("/pet-idle.webp");
 		expect(host.querySelector(".pet-context-menu")).toBeNull();
 		expect(host.querySelector(".pet-resize-overlay")).toBeNull();

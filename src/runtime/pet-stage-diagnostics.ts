@@ -24,7 +24,11 @@ export type PetStageCssVariableName =
 	| "--pet-subject-frame-height"
 	| "--pet-chat-companion-fit-width"
 	| "--pet-chat-companion-fit-height"
-	| "--pet-chat-companion-fit-scale";
+	| "--pet-chat-companion-fit-scale"
+	| "--pet-chat-companion-floor-x"
+	| "--pet-chat-companion-floor-y"
+	| "--pet-chat-companion-floor-height"
+	| "--pet-chat-companion-visual-bottom";
 
 export type PetStageCssVariableSnapshot = Partial<Record<PetStageCssVariableName, string>>;
 
@@ -117,6 +121,10 @@ export const PET_STAGE_DIAGNOSTIC_CSS_VARIABLES: readonly PetStageCssVariableNam
 	"--pet-chat-companion-fit-width",
 	"--pet-chat-companion-fit-height",
 	"--pet-chat-companion-fit-scale",
+	"--pet-chat-companion-floor-x",
+	"--pet-chat-companion-floor-y",
+	"--pet-chat-companion-floor-height",
+	"--pet-chat-companion-visual-bottom",
 ];
 
 const DEFAULT_STAGE_DIAGNOSTICS_CAPACITY = 100;

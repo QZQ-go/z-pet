@@ -207,6 +207,10 @@ describe("pet stage diagnostics", () => {
 			"--pet-scale": " 0.75 ",
 			"--pet-subject-frame-width": "240px",
 			"--pet-chat-companion-fit-scale": "0.75",
+			"--pet-chat-companion-floor-x": "130px",
+			"--pet-chat-companion-floor-y": "320px",
+			"--pet-chat-companion-floor-height": "42px",
+			"--pet-chat-companion-visual-bottom": "335px",
 			"--asset-url": "asset://local/private.webp",
 			"--provider-payload": "sk-secret-value",
 			"background-image": "url(data:image/png;base64,secret)",
@@ -216,6 +220,10 @@ describe("pet stage diagnostics", () => {
 			"--pet-scale": "0.75",
 			"--pet-subject-frame-width": "240px",
 			"--pet-chat-companion-fit-scale": "0.75",
+			"--pet-chat-companion-floor-x": "130px",
+			"--pet-chat-companion-floor-y": "320px",
+			"--pet-chat-companion-floor-height": "42px",
+			"--pet-chat-companion-visual-bottom": "335px",
 		});
 		expect(JSON.stringify(variables)).not.toContain("asset://");
 		expect(JSON.stringify(variables)).not.toContain("data:image");

@@ -71,6 +71,12 @@ export interface PetChatCompanionStageFit {
 	scale: number;
 	subjectFrameWidth: number;
 	subjectFrameHeight: number;
+	floor: {
+		centerX: number;
+		top: number;
+		height: number;
+		visualBottom: number;
+	};
 	layout: PetStageViewportLayout;
 	stageMode: PetChatCompanionStageMode;
 }
@@ -80,11 +86,29 @@ export type PetChatCompanionStageMode = "full" | "compact" | "hidden";
 const CHAT_COMPANION_STAGE_FIT = {
 	reservedInsetRatioX: 0.1,
 	reservedInsetTopRatio: 0.04,
-	reservedInsetBottomRatio: 0.16,
 	minScale: 0.62,
 	maxScale: 1.6,
 	hiddenScaleThreshold: 0.36,
 };
+
+const CHAT_COMPANION_STAGE_FLOOR = {
+	full: {
+		minHeight: 38,
+		heightRatio: 0.1,
+		maxHeight: 72,
+	},
+	compact: {
+		minHeight: 18,
+		heightRatio: 0.06,
+		maxHeight: 34,
+	},
+	visualBottomOverlapRatio: 0.35,
+	bottomMarginPx: 6,
+};
+
+function clampNumber(value: number, min: number, max: number): number {
+	return Math.min(max, Math.max(min, value));
+}
 
 function resolvePetChatCompanionStageMode(layout: PetStageViewportLayout): PetChatCompanionStageMode {
 	if (!layout.fits || layout.scale < CHAT_COMPANION_STAGE_FIT.hiddenScaleThreshold) {
@@ -92,6 +116,36 @@ function resolvePetChatCompanionStageMode(layout: PetStageViewportLayout): PetCh
 	}
 
 	return layout.isBelowMinScale ? "compact" : "full";
+}
+
+function resolvePetChatCompanionStageFloor(
+	layout: PetStageViewportLayout,
+	stageMode: PetChatCompanionStageMode,
+): PetChatCompanionStageFit["floor"] {
+	const floorSize = stageMode === "compact"
+		? CHAT_COMPANION_STAGE_FLOOR.compact
+		: CHAT_COMPANION_STAGE_FLOOR.full;
+	const height = clampNumber(
+		layout.subjectFrameHeight * floorSize.heightRatio,
+		floorSize.minHeight,
+		floorSize.maxHeight,
+	);
+	const visualBottom = layout.visualRect.y + layout.visualRect.height;
+
+	return {
+		centerX: layout.visualRect.x + layout.visualRect.width / 2,
+		top: visualBottom - height * CHAT_COMPANION_STAGE_FLOOR.visualBottomOverlapRatio,
+		height,
+		visualBottom,
+	};
+}
+
+function resolvePetChatCompanionStageReservedBottom(layout: PetStageViewportLayout): number {
+	const stageMode = resolvePetChatCompanionStageMode(layout);
+	const floor = resolvePetChatCompanionStageFloor(layout, stageMode);
+	const floorBelowVisualBottom = floor.height * (1 - CHAT_COMPANION_STAGE_FLOOR.visualBottomOverlapRatio);
+
+	return floorBelowVisualBottom + CHAT_COMPANION_STAGE_FLOOR.bottomMarginPx;
 }
 
 export function resolvePetChatCompanionStageFit({
@@ -103,32 +157,42 @@ export function resolvePetChatCompanionStageFit({
 		return undefined;
 	}
 
-	const layout = resolvePetStageViewportLayout({
+	const baseLayoutInput = {
 		viewportWidth: containerWidth,
 		viewportHeight: containerHeight,
 		subjectBaseWidth: PET_STAGE_BASE_WIDTH_PX,
 		subjectBaseHeight: PET_STAGE_BASE_HEIGHT_PX,
 		visualBounds,
-		visualGeometryStatus: "fallback",
+		visualGeometryStatus: "fallback" as const,
 		minScale: CHAT_COMPANION_STAGE_FIT.minScale,
 		maxScale: CHAT_COMPANION_STAGE_FIT.maxScale,
-		minScalePolicy: "prefer-contain",
-		fitMode: "contain",
-		anchor: "bottom-center",
+		minScalePolicy: "prefer-contain" as const,
+		fitMode: "contain" as const,
+		anchor: "bottom-center" as const,
 		reservedInsets: {
 			left: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
 			right: containerWidth * (CHAT_COMPANION_STAGE_FIT.reservedInsetRatioX / 2),
 			top: containerHeight * CHAT_COMPANION_STAGE_FIT.reservedInsetTopRatio,
-			bottom: containerHeight * CHAT_COMPANION_STAGE_FIT.reservedInsetBottomRatio,
+			bottom: 0,
+		},
+	};
+	const initialLayout = resolvePetStageViewportLayout(baseLayoutInput);
+	const layout = resolvePetStageViewportLayout({
+		...baseLayoutInput,
+		reservedInsets: {
+			...baseLayoutInput.reservedInsets,
+			bottom: resolvePetChatCompanionStageReservedBottom(initialLayout),
 		},
 	});
+	const stageMode = resolvePetChatCompanionStageMode(layout);
 
 	return {
 		scale: layout.scale,
 		subjectFrameWidth: Math.round(layout.subjectFrameWidth),
 		subjectFrameHeight: Math.round(layout.subjectFrameHeight),
+		floor: resolvePetChatCompanionStageFloor(layout, stageMode),
 		layout,
-		stageMode: resolvePetChatCompanionStageMode(layout),
+		stageMode,
 	};
 }
 
@@ -193,6 +257,10 @@ function readStageCssVariables(stage: HTMLElement, stageShell: HTMLElement | nul
 		"--pet-chat-companion-fit-width",
 		"--pet-chat-companion-fit-height",
 		"--pet-chat-companion-fit-scale",
+		"--pet-chat-companion-floor-x",
+		"--pet-chat-companion-floor-y",
+		"--pet-chat-companion-floor-height",
+		"--pet-chat-companion-visual-bottom",
 	] as const) {
 		values[name] = shellStyle?.getPropertyValue(name) ?? "";
 	}
@@ -212,6 +280,7 @@ function createCompanionStageFitController(
 	} = {},
 ) {
 	const stageShell = host.closest<HTMLElement>("[data-chat-companion-stage]");
+	const fitStyleTarget = stageShell ?? host;
 	let previousScale: number | undefined;
 	let lastFitReason: PetStageFitTraceReason = "mount";
 
@@ -232,9 +301,16 @@ function createCompanionStageFitController(
 		stage.style.setProperty("--pet-subject-frame-height", `${fit.subjectFrameHeight}px`);
 		stage.style.setProperty("--pet-stage-offset-x", `${fit.layout.offsetX.toFixed(3)}px`);
 		stage.style.setProperty("--pet-stage-offset-y", `${fit.layout.offsetY.toFixed(3)}px`);
-		stageShell?.style.setProperty("--pet-chat-companion-fit-width", `${fit.subjectFrameWidth}px`);
-		stageShell?.style.setProperty("--pet-chat-companion-fit-height", `${fit.subjectFrameHeight}px`);
-		stageShell?.style.setProperty("--pet-chat-companion-fit-scale", fit.scale.toFixed(3));
+		fitStyleTarget.style.setProperty("--pet-chat-companion-fit-width", `${fit.subjectFrameWidth}px`);
+		fitStyleTarget.style.setProperty("--pet-chat-companion-fit-height", `${fit.subjectFrameHeight}px`);
+		fitStyleTarget.style.setProperty("--pet-chat-companion-fit-scale", fit.scale.toFixed(3));
+		const floorOffsetRect = stageShell?.getBoundingClientRect();
+		const floorOffsetX = floorOffsetRect ? rect.x - floorOffsetRect.x : 0;
+		const floorOffsetY = floorOffsetRect ? rect.y - floorOffsetRect.y : 0;
+		fitStyleTarget.style.setProperty("--pet-chat-companion-floor-x", `${(fit.floor.centerX + floorOffsetX).toFixed(3)}px`);
+		fitStyleTarget.style.setProperty("--pet-chat-companion-floor-y", `${(fit.floor.top + floorOffsetY).toFixed(3)}px`);
+		fitStyleTarget.style.setProperty("--pet-chat-companion-floor-height", `${fit.floor.height.toFixed(3)}px`);
+		fitStyleTarget.style.setProperty("--pet-chat-companion-visual-bottom", `${(fit.floor.visualBottom + floorOffsetY).toFixed(3)}px`);
 		stageShell?.setAttribute("data-pet-stage-fit-status", fit.layout.fits ? "fit" : "unfit");
 		stageShell?.setAttribute("data-pet-stage-fit-constrained-by", fit.layout.isConstrainedBy);
 		stageShell?.setAttribute("data-pet-stage-visual-geometry-status", fit.layout.visualGeometryStatus ?? "fallback");
