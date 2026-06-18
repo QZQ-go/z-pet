@@ -300,6 +300,7 @@
   position: relative;
   display: inline-grid;
   place-items: center;
+  box-sizing: border-box;
   width: 44px;
   height: 44px;
   min-width: 44px;
@@ -311,9 +312,11 @@
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.11);
   cursor: pointer;
   pointer-events: auto;
+  opacity: 0.62;
   backdrop-filter: blur(18px) saturate(140%);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   transition:
+    opacity 140ms ease,
     background-color 140ms ease,
     border-color 140ms ease,
     color 140ms ease,
@@ -361,6 +364,7 @@
   color: var(--pet-console-hover);
   box-shadow: var(--pet-ai-focus-ring), 0 10px 24px rgba(36, 36, 33, 0.12);
   outline: none;
+  opacity: 1;
   transform: translateY(-1px);
 }
 

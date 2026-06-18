@@ -212,6 +212,17 @@ describe('console styles contract', () => {
     expectRuleContains('.pet-console-workspace__body', [
       /min-width:\s*0;/,
     ]);
+    expectRuleContains('.pet-console-floating-action', [
+      /box-sizing:\s*border-box;/,
+      /width:\s*44px;/,
+      /height:\s*44px;/,
+      /min-width:\s*44px;/,
+      /opacity:\s*0\.62;/,
+      /transition:[\s\S]*opacity\s+140ms\s+ease,/,
+    ]);
+    expectRuleContains('.pet-console-floating-action:hover,\n.pet-console-floating-action:focus-visible,\n.pet-console-floating-action:focus-within', [
+      /opacity:\s*1;/,
+    ]);
     expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\);/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-sidebar\s*{[\s\S]*?display:\s*none;/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-compact-nav\s*{[\s\S]*?display:\s*flex;/);
