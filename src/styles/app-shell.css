@@ -48,10 +48,9 @@
 }
 
 .pet-console-main {
-  --pet-console-main-padding: var(--pet-ui-shell-main-padding);
   min-width: 0;
   min-height: 0;
-  padding: var(--pet-console-main-padding);
+  padding: var(--pet-ui-shell-main-padding);
   display: flex;
   flex-direction: column;
   gap: var(--pet-ui-shell-main-gap);

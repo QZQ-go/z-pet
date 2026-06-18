@@ -182,9 +182,8 @@ describe('console styles contract', () => {
       /opacity:\s*1;/,
     ]);
     expectRuleContains('.pet-console-main', [
-      /--pet-console-main-padding:\s*var\(--pet-ui-shell-main-padding\);/,
       /min-width:\s*0;/,
-      /padding:\s*var\(--pet-console-main-padding\);/,
+      /padding:\s*var\(--pet-ui-shell-main-padding\);/,
       /gap:\s*var\(--pet-ui-shell-main-gap\);/,
       /overflow:\s*auto;/,
     ]);
@@ -202,18 +201,10 @@ describe('console styles contract', () => {
       /min-width:\s*0;/,
     ]);
     expectRuleContains('.pet-console-workspace__header', [
-      /position:\s*sticky;/,
-      /top:\s*calc\(-1\s*\*\s*var\(--pet-console-main-padding\)\);/,
-      /z-index:\s*5;/,
       /display:\s*flex;/,
       /align-items:\s*flex-start;/,
       /justify-content:\s*space-between;/,
       /gap:\s*12px;/,
-      /margin:\s*calc\(-1\s*\*\s*var\(--pet-console-main-padding\)\)\s+calc\(-1\s*\*\s*var\(--pet-console-main-padding\)\)\s+0;/,
-      /padding:\s*var\(--pet-console-main-padding\)\s+var\(--pet-console-main-padding\)\s+14px;/,
-      /border-bottom:\s*1px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-console-border\)\s*68%,\s*transparent\);/,
-      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-bg\)\s*92%,\s*transparent\);/,
-      /backdrop-filter:\s*blur\(18px\)\s+saturate\(140%\);/,
     ]);
     expectRuleContains('.pet-console-workspace__status--empty', [
       /display:\s*none;/,

@@ -35,7 +35,7 @@
 
 @media (max-width: 780px) {
   .pet-console-main {
-    --pet-console-main-padding: 20px;
+    padding: 20px;
   }
 
   .pet-gallery-preview-window__preview-pane {
@@ -162,7 +162,7 @@
 
 @media (max-width: 520px) {
   .pet-console-main {
-    --pet-console-main-padding: 16px;
+    padding: 16px;
   }
 
   .pet-console-traits-avatar-editor {
