@@ -129,6 +129,7 @@ motion-keyframes.css
 - `pet-ui-status-strip`：连接、任务、streaming、error、route 能力等低噪音状态行。
 - `pet-ui-list-row`：provider、model、slot coverage、attachment mini-row 等可扫读行密度。
 - `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航。
+- `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。
 
 以下内容不应直接进入 shared primitive：
 

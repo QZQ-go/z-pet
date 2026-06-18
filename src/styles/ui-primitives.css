@@ -448,11 +448,14 @@
   min-width: 0;
 }
 .pet-ui-select-menu--compact {
-  --pet-ui-select-menu-trigger-height: 34px;
+  --pet-ui-select-menu-trigger-height: 30px;
   --pet-ui-select-menu-option-height: 28px;
   --pet-ui-select-menu-font-size: 13px;
-  --pet-ui-select-menu-trigger-radius: 10px;
-  --pet-ui-select-menu-list-radius: 10px;
+  --pet-ui-select-menu-trigger-radius: 7px;
+  --pet-ui-select-menu-list-radius: 8px;
+  --pet-ui-select-menu-trigger-x-padding: 10px;
+  --pet-ui-select-menu-caret-height: 4px;
+  --pet-ui-select-menu-caret-width: 4px;
 }
 .pet-ui-select-menu__trigger {
   box-sizing: border-box;
@@ -488,16 +491,16 @@
   border-left: var(--pet-ui-select-menu-caret-width, 5px) solid transparent;
 }
 .pet-ui-select-menu--compact .pet-ui-select-menu__trigger {
-  --pet-ui-select-menu-trigger-x-padding: 11px;
-  --pet-ui-select-menu-caret-height: 5px;
-  --pet-ui-select-menu-caret-width: 4px;
+  border-color: var(--pet-ui-border);
+  background: color-mix(in srgb, var(--pet-ui-surface) 74%, transparent);
+  box-shadow: none;
 }
 .pet-ui-select-menu__trigger:hover,
 .pet-ui-select-menu__trigger:focus-visible,
 .pet-ui-select-menu__trigger[aria-expanded="true"] {
-  border-color: color-mix(in srgb, var(--pet-ui-accent) 36%, var(--pet-ui-border));
-  background: color-mix(in srgb, var(--pet-ui-surface) 82%, var(--pet-ui-surface-soft) 18%);
-  box-shadow: var(--pet-ui-focus-ring);
+  border-color: var(--pet-ui-border-strong);
+  background: var(--pet-ui-surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-ui-accent) 9%, transparent);
   outline: none;
 }
 .pet-ui-select-menu__list {
