@@ -3,7 +3,7 @@ import { expect } from 'vitest';
 import {
 	type PetActionEffectPreset,
 } from './runtime/pet-motion-contract';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './playground/pet-playground-action-review-model';
+import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './runtime/pet-action-template-catalog';
 import { readStylesheet } from './stylesheet-test-helper';
 
 export const styles = readStylesheet(new URL('./styles.css', import.meta.url));

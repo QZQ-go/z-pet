@@ -72,7 +72,7 @@ Closed issue 是历史诊断与防复发记录。复查同类问题时可以先�
 
 - 适用场景：动作结束后抽帧、突然回正、motion layer ownership 或 once action cleanup 问题。
 - 先读当前事实来源：`docs/architecture/runtime/pet-action-handoff-stability.done.md`、`docs/architecture/runtime/pet-action-motion-semantics.done.md`、`docs/architecture/runtime/pet-runtime.done.md`。
-- 当前代码入口：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/playground/pet-playground-action-review-model.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`。
+- 当前代码入口：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/runtime/pet-action-template-catalog.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`。
 
 ### [Pet Blurry After Display Scale Change](./closed/2026-04-24-pet-blurry-after-display-scale-change.md)
 

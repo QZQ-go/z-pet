@@ -52,7 +52,7 @@
 
 - 适用场景：once action 完成后接基础持续动效时立刻左跳、关键帧终帧与接管姿态不一致。
 - 先读当前事实来源：`docs/architecture/runtime/pet-action-handoff-stability.done.md`、`docs/architecture/runtime/pet-action-motion-semantics.done.md`、`docs/architecture/runtime/pet-runtime.done.md`。
-- 当前代码入口：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/playground/pet-playground-action-review-model.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`。
+- 当前代码入口：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/runtime/pet-action-template-catalog.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`。
 
 ### [电话反馈“嘿！”动作交接抽帧复盘](./2026-05-13-phone-call-double-take-motion-layer-handoff-lessons.md)
 

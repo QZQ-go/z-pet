@@ -10,6 +10,7 @@ import {
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG, type PetRuntimeRestConfig, type PetSchedulerConfig } from "../runtime/pet-runtime-contract";
 import type { RenderPetStageOptions } from "../runtime/pet-stage";
 import type { PetMode } from "../runtime/pet-state";
+import { getPetContextMenuGroups } from "./pet-context-menu-actions";
 
 export interface CreateInitialPetAppStageViewModelOptions {
 	mode: PetMode;
@@ -44,6 +45,7 @@ export function createInitialPetAppStageViewModel({
 			backAssetSrc,
 		}),
 		petScale,
+		contextMenuGroups: getPetContextMenuGroups("desktop"),
 		settingsUi: {
 			isOpen: false,
 			idleRestDelayMs: effectiveSchedulerConfig.freeActivityDelayMs,

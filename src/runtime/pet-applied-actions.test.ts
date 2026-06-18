@@ -10,7 +10,7 @@ import {
 	PET_APPLIED_PET_ACTIONS,
 	resolveDefaultAppliedActionIdForMode,
 } from './pet-applied-actions';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from '../playground/pet-playground-action-review-model';
+import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './pet-action-template-catalog';
 
 describe('pet-applied-actions', () => {
 	it('maps the reviewed applied actions onto existing runtime modes', () => {

@@ -36,6 +36,28 @@ function renderStageDocument(markup: string): HTMLElement {
   return root;
 }
 
+const desktopContextMenuGroups = [
+  {
+    label: 'Chat',
+    actions: [{ id: 'open-chat', label: '打开聊天窗口' }],
+  },
+  {
+    label: 'Pet settings',
+    actions: [
+      { id: 'open-settings', label: '打开控制台' },
+      { id: 'resize', label: '调整大小' },
+    ],
+  },
+  {
+    label: 'Session exit',
+    kind: 'danger' as const,
+    actions: [
+      { id: 'hide-pet', label: '隐藏桌宠' },
+      { id: 'close-window', label: '关闭桌宠', destructive: true },
+    ],
+  },
+] as const;
+
 function expectFaceMotionLayerStack(root: HTMLElement, faceSelector: string): void {
   const face = root.querySelector(faceSelector);
   const image = face?.querySelector('.pet-image');
@@ -203,6 +225,7 @@ describe('pet-stage', () => {
         backAssetSrc: '/src/assets/pet-idle.webp',
       }),
       petScale: 1.25,
+      contextMenuGroups: desktopContextMenuGroups,
       resizeUi: {
         isMenuOpen: true,
         menuX: 24,

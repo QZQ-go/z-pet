@@ -1,10 +1,22 @@
 import type { PetStageVisualSnapshot, PetVisualSlot } from '../asset-store/pet-appearance';
-import { getPetContextMenuGroups } from '../pet-app/pet-context-menu-actions';
 import { getPetModeClass, type PetMode } from './pet-state';
+
+export interface PetStageContextMenuAction {
+  id: string;
+  label: string;
+  destructive?: boolean;
+}
+
+export interface PetStageContextMenuGroup {
+  label: string;
+  kind?: 'danger';
+  actions: readonly PetStageContextMenuAction[];
+}
 
 export interface RenderPetStageOptions {
   visualSnapshot: PetStageVisualSnapshot;
   petScale?: number;
+  contextMenuGroups?: readonly PetStageContextMenuGroup[];
   resizeUi?: {
     isMenuOpen: boolean;
     menuX: number;
@@ -104,8 +116,8 @@ export function renderPetMotionLayerStack(imageMarkup: string): string {
 	`.trim();
 }
 
-function renderPetContextMenuGroups(): string {
-  return getPetContextMenuGroups('desktop').map((group, index) => `
+function renderPetContextMenuGroups(groups: readonly PetStageContextMenuGroup[] = []): string {
+  return groups.map((group, index) => `
         ${index > 0 ? '<div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>' : ''}
         <div class="pet-context-menu__group${group.kind === 'danger' ? ' pet-context-menu__group--danger' : ''}" role="group" aria-label="${group.label}">
           ${group.actions.map((action) => `<button class="pet-context-menu__action" role="menuitem" type="button" data-action="${action.id}"${action.destructive ? ' data-destructive="true"' : ''}>${action.label}</button>`).join('')}
@@ -146,6 +158,7 @@ export function renderPetSubjectStage({
 export function renderPetStage({
   visualSnapshot,
   petScale = 1,
+  contextMenuGroups,
   resizeUi,
   settingsUi,
 }: RenderPetStageOptions): string {
@@ -163,7 +176,7 @@ export function renderPetStage({
   return `
     <div class="pet-shell">
       <div class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"${isMenuOpen ? '' : ' hidden'} style="left: ${menuX}px; top: ${menuY}px;">
-        ${renderPetContextMenuGroups()}
+        ${renderPetContextMenuGroups(contextMenuGroups)}
       </div>
       <div class="pet-stage ${getPetModeClass(visualSnapshot)}" data-tauri-drag-region style="${stageStyle}">
         <section class="pet-settings-panel"${isSettingsOpen ? '' : ' hidden'}>

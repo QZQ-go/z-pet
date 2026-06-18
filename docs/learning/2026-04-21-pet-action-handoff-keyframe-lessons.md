@@ -1,7 +1,7 @@
 # 桌宠动作交接关键帧错位问题复盘（action handoff hitch）
 
 > 当前事实来源：`docs/architecture/runtime/pet-action-handoff-stability.done.md`、`docs/architecture/runtime/pet-action-motion-semantics.done.md`、`docs/architecture/runtime/pet-runtime.done.md`
-> 当前对应代码路径：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/playground/pet-playground-action-review-model.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`
+> 当前对应代码路径：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/runtime/pet-action-template-catalog.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`
 > 提示：本文是历史复盘，且部分结论已被后续 motion layer ownership 修正；进入实现前以当前事实来源和当前代码路径为准。
 
 > 2026-05-13 补充：本文记录的是当时排查“终帧与后续基础动画起点不一致”的经验。当前 runtime 已经引入 motion layer ownership：基础 `.pet-image` 持续拥有 `pet-breathe` / `pet-sway`，外层 once sublayer 在清理前应回到自身中性值，而不是复制基础层的 `rotate: -1deg`。当前长期事实以 `docs/architecture/runtime/pet-action-handoff-stability.done.md` 和 `docs/issue/closed/2026-04-24-pet-action-handoff-motion-layer-reset.md` 为准。

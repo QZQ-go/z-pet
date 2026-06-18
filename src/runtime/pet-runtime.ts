@@ -48,7 +48,13 @@ import {
   type PetMode,
   type PetState,
 } from "./pet-state";
-import type { PetWindowController } from "../shell/pet-window";
+
+interface PetRuntimeWindowController {
+  setInteractive(interactive: boolean): Promise<void>;
+  getCursorPosition(): Promise<{ x: number; y: number } | null>;
+  getWindowOuterPosition(): Promise<{ x: number; y: number } | null>;
+  getScaleFactor(): Promise<number>;
+}
 
 interface PetRuntimeControlSurface {
   hasActivePointerGesture(): boolean;
@@ -75,13 +81,7 @@ interface CreatePetRuntimeOptions {
   backFace?: HTMLElement;
   controlSurface: PetRuntimeControlSurface;
   hitTester: PetHitTester;
-  windowController: Pick<
-    PetWindowController,
-    | "setInteractive"
-    | "getCursorPosition"
-    | "getWindowOuterPosition"
-    | "getScaleFactor"
-  >;
+  windowController: PetRuntimeWindowController;
   state: PetState;
   appearance?: PetAppearanceConfig;
   imageManager?: Pick<

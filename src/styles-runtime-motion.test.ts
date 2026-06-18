@@ -4,7 +4,7 @@ import {
 	PET_MOTION_PRESET_ONCE_DURATIONS_MS,
 	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
 } from './runtime/pet-motion-contract';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './playground/pet-playground-action-review-model';
+import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './runtime/pet-action-template-catalog';
 import {
 	styles,
 	runtimeOnceActionPresets,

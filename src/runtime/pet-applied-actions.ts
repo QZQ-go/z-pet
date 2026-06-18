@@ -10,7 +10,7 @@ import {
 	type PetActionEffectPreset,
 	type PetActionReviewCanonicalItem,
 	type PetActionReviewDefinition,
-} from '../playground/pet-playground-action-review-model';
+} from './pet-action-template-catalog';
 import type { PetMode } from './pet-state';
 
 export type PetAppliedActionTriggerType = 'automatic' | 'manual';
