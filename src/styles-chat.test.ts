@@ -169,6 +169,17 @@ describe('chat styles contract', () => {
       /padding:\s*28px\s+32px\s+20px;/,
       /background:\s*var\(--pet-console-bg\);/,
     ]);
+    expectRuleContains('.pet-chat-messages', [
+      /overflow:\s*auto;/,
+      /scrollbar-width:\s*none;/,
+    ]);
+    expectRuleContains('.pet-chat-messages::-webkit-scrollbar', [
+      /width:\s*0;/,
+      /height:\s*0;/,
+    ]);
+    expectRuleOmits('.pet-chat-messages', [
+      /scrollbar-gutter:\s*stable;/,
+    ]);
     expectRuleContains('.pet-chat-companion-stage', [
       /box-sizing:\s*border-box;/,
       /display:\s*grid;/,

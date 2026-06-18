@@ -766,7 +766,12 @@
   overflow: auto;
   padding: 2px 0 8px;
   scroll-behavior: smooth;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
+}
+
+.pet-chat-messages::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 
 .pet-chat-empty {
