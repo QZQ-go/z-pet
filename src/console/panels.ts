@@ -38,8 +38,24 @@ import {
 import { renderConsolePetPreviewStage } from "./pet-preview-stage";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { renderConsoleFloatingAction } from "./workspace-header-actions";
+import {
+	formatPaginatedListRangeLabel,
+	paginateListItems,
+} from "./paginated-list";
 
 type PetGalleryOrigin = "system" | "user";
+export type PetGalleryUsageFilter =
+	| "all"
+	| "action-group-used"
+	| "action-group-unused";
+
+export const GALLERY_ITEMS_PER_PAGE = 24;
+
+interface PetGalleryRenderableItem {
+	item: PetGalleryItem | PetSystemGalleryItem;
+	origin: PetGalleryOrigin;
+	usage: GalleryAssetUsageState | null;
+}
 
 function resolveGalleryUsageSlotLabel(slot: PetVisualSlot): string {
 	return getPetActionEditorActionGroupDefinition(slot)?.name ?? slot;
@@ -1023,41 +1039,145 @@ export function renderGalleryCards({
 		.join("");
 }
 
+function isGalleryItemUsedByActionGroup(
+	item: PetGalleryRenderableItem,
+): boolean {
+	return item.usage?.references.some((reference) => reference.kind === "action-group") ?? false;
+}
+
+function filterGalleryItemsByUsage({
+	items,
+	filter,
+}: {
+	items: readonly PetGalleryRenderableItem[];
+	filter: PetGalleryUsageFilter;
+}): PetGalleryRenderableItem[] {
+	if (filter === "action-group-used") {
+		return items.filter(isGalleryItemUsedByActionGroup);
+	}
+
+	if (filter === "action-group-unused") {
+		return items.filter((item) => !isGalleryItemUsedByActionGroup(item));
+	}
+
+	return [...items];
+}
+
+function getGalleryUsageFilterLabel(filter: PetGalleryUsageFilter): string {
+	if (filter === "action-group-used") {
+		return "动作组使用";
+	}
+
+	if (filter === "action-group-unused") {
+		return "未被动作组使用";
+	}
+
+	return "全部图片";
+}
+
+function renderGalleryLibraryToolbar({
+	filter,
+	pagination,
+}: {
+	filter: PetGalleryUsageFilter;
+	pagination: ReturnType<typeof paginateListItems<PetGalleryRenderableItem>>;
+}): string {
+	return `
+		<div class="pet-ui-list-toolbar pet-gallery-library__toolbar" data-gallery-toolbar>
+			<label class="pet-gallery-library__filter" for="gallery-usage-filter">
+				<span>筛选</span>
+				<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-gallery-library__filter-select" data-gallery-usage-filter>
+					<option value="all"${filter === "all" ? " selected" : ""}>全部图片</option>
+					<option value="action-group-used"${filter === "action-group-used" ? " selected" : ""}>动作组使用</option>
+					<option value="action-group-unused"${filter === "action-group-unused" ? " selected" : ""}>未被动作组使用</option>
+				</select>
+			</label>
+			<div class="pet-ui-list-toolbar__meta pet-gallery-library__meta">
+				<span data-gallery-list-summary>${escapeHtml(getGalleryUsageFilterLabel(filter))} · ${formatPaginatedListRangeLabel(pagination)}</span>
+				<div class="pet-ui-pagination pet-gallery-pagination" data-gallery-pagination-controls>
+					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-ui-pagination__action" type="button" data-gallery-pagination="previous"${pagination.page <= 1 ? " disabled" : ""}>上一页</button>
+					<span class="pet-ui-pagination__status" data-gallery-pagination-status>第 ${pagination.page}/${pagination.pageCount} 页</span>
+					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-ui-pagination__action" type="button" data-gallery-pagination="next"${pagination.page >= pagination.pageCount ? " disabled" : ""}>下一页</button>
+				</div>
+			</div>
+		</div>
+	`.trim();
+}
+
+function renderGalleryEmptyState(filter: PetGalleryUsageFilter): string {
+	return `
+		<div class="pet-gallery-library__empty" data-gallery-empty>
+			${escapeHtml(filter === "action-group-used" ? "暂无动作组使用的图片" : "暂无图片")}
+		</div>
+	`.trim();
+}
+
 export function renderGalleryPanel({
 	systemItems,
 	galleryItems,
 	usage,
 	openMenuId,
+	usageFilter,
+	activePage,
 	preferencesSnapshot,
 }: {
 	systemItems: readonly PetSystemGalleryItem[];
 	galleryItems: readonly PetGalleryItem[];
 	usage: GalleryAssetUsageMap;
 	openMenuId: string | null;
+	usageFilter: PetGalleryUsageFilter;
+	activePage: number;
 	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 }): string {
 	const combinedItems = [
-		...galleryItems.map((item) => ({ item, origin: "user" as const })),
-		...systemItems.map((item) => ({ item, origin: "system" as const })),
+		...galleryItems.map((item) => ({
+			item,
+			origin: "user" as const,
+			usage: resolveGalleryItemUsage(item, usage),
+		})),
+		...systemItems.map((item) => ({
+			item,
+			origin: "system" as const,
+			usage: null,
+		})),
 	];
+	const filteredItems = filterGalleryItemsByUsage({
+		items: combinedItems,
+		filter: usageFilter,
+	});
+	const pagination = paginateListItems({
+		items: filteredItems,
+		page: activePage,
+		itemsPerPage: GALLERY_ITEMS_PER_PAGE,
+	});
 
 	return `
 		<section class="pet-console-panel" data-console-panel="gallery">
 			<div class="pet-gallery-library" data-gallery-library>
+				${renderGalleryLibraryToolbar({
+					filter: usageFilter,
+					pagination,
+				})}
 				<div class="pet-gallery-library__main" data-gallery-library-main>
-					<div class="pet-gallery-grid" data-gallery-grid>
-						${combinedItems
-							.map(({ item, origin }) =>
-								renderGalleryCards({
-									items: [item],
-									origin,
-									usage,
-									openMenuId,
-									preferencesSnapshot,
-								}),
-							)
-							.join("")}
-					</div>
+					${
+						pagination.pageItems.length === 0
+							? renderGalleryEmptyState(usageFilter)
+							: `
+								<div class="pet-gallery-grid" data-gallery-grid>
+									${pagination.pageItems
+										.map(({ item, origin }) =>
+											renderGalleryCards({
+												items: [item],
+												origin,
+												usage,
+												openMenuId,
+												preferencesSnapshot,
+											}),
+										)
+										.join("")}
+								</div>
+							`.trim()
+					}
 				</div>
 				<div class="pet-gallery-library__floating-action" data-gallery-upload-action>
 					${renderConsoleFloatingAction({

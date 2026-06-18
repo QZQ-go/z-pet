@@ -74,6 +74,8 @@ export function createConsoleRenderModel({
 		bundledGalleryItems,
 		activeSection: surfaceSnapshot.activeSection,
 		openGalleryMenuId: surfaceSnapshot.openGalleryMenuId,
+		galleryUsageFilter: surfaceSnapshot.galleryUsageFilter,
+		galleryPage: surfaceSnapshot.galleryPage,
 		openSuiteMenuId: surfaceSnapshot.openSuiteMenuId,
 		openActionGroupMenuId: actionEditorPanelState.openActionGroupMenuId,
 		pendingDeleteSuiteId: surfaceSnapshot.pendingDeleteSuiteId,

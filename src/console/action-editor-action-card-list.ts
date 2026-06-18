@@ -12,6 +12,7 @@ import {
   isActionEditorActionGroupMatchedByTrigger,
   renderActionEditorTriggerField,
 } from "./action-editor-trigger-field";
+import { getPaginatedListPageCount } from "./paginated-list";
 
 export type PetActionEditorActionGroupFilter =
   | "all"
@@ -420,9 +421,9 @@ function getActionEditorFilteredActionGroupCount({
 }
 
 export function getActionEditorActionGroupPageCount(itemCount: number): number {
-  return Math.max(
-    1,
-    Math.ceil(itemCount / ACTION_EDITOR_ACTION_GROUPS_PER_PAGE),
+  return getPaginatedListPageCount(
+    itemCount,
+    ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
   );
 }
 

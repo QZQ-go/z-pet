@@ -23,7 +23,7 @@ import type {
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
-import type { PetConsoleSection } from "./panels";
+import type { PetConsoleSection, PetGalleryUsageFilter } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import type {
 	PetSuitePackageExporter,
@@ -133,6 +133,10 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	) => ReturnType<typeof createActionEditorGalleryCatalog>;
 	getOpenGalleryMenuId: () => string | null;
 	setOpenGalleryMenuId: (menuId: string | null) => void;
+	getGalleryUsageFilter: () => PetGalleryUsageFilter;
+	setGalleryUsageFilter: (filter: PetGalleryUsageFilter) => void;
+	getGalleryPage: () => number;
+	setGalleryPage: (page: number) => void;
 	getOpenSuiteMenuId: () => string | null;
 	setOpenSuiteMenuId: (menuId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
@@ -191,6 +195,10 @@ export function mountActiveConsoleSectionInteractions({
 	createGalleryCatalog,
 	getOpenGalleryMenuId,
 	setOpenGalleryMenuId,
+	getGalleryUsageFilter,
+	setGalleryUsageFilter,
+	getGalleryPage,
+	setGalleryPage,
 	getOpenSuiteMenuId,
 	setOpenSuiteMenuId,
 	getPendingDeleteSuiteId,
@@ -439,6 +447,15 @@ export function mountActiveConsoleSectionInteractions({
 		const menuActions = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-gallery-action]"),
 		);
+		const usageFilterSelect = root.querySelector<HTMLSelectElement>(
+			"[data-gallery-usage-filter]",
+		);
+		const previousPageAction = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-pagination="previous"]',
+		);
+		const nextPageAction = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-pagination="next"]',
+		);
 		if (!galleryPanel) {
 			throw new Error("Console gallery controls failed to mount");
 		}
@@ -461,6 +478,13 @@ export function mountActiveConsoleSectionInteractions({
 			createGalleryCatalog,
 			getOpenGalleryMenuId,
 			setOpenGalleryMenuId,
+			usageFilterSelect,
+			previousPageAction,
+			nextPageAction,
+			getGalleryUsageFilter,
+			setGalleryUsageFilter,
+			getGalleryPage,
+			setGalleryPage,
 			syncMarkup,
 			toastController,
 		});

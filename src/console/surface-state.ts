@@ -1,11 +1,14 @@
 import {
 	type PetConsoleSection,
+	type PetGalleryUsageFilter,
 	isPetConsoleSection,
 } from "./panels";
 
 export interface ConsoleSurfaceStateSnapshot {
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
+	galleryUsageFilter: PetGalleryUsageFilter;
+	galleryPage: number;
 	openSuiteMenuId: string | null;
 	pendingDeleteSuiteId: string | null;
 	recentlyImportedSuiteId: string | null;
@@ -17,6 +20,8 @@ export interface ConsoleSurfaceStateController {
 	getSnapshot(): ConsoleSurfaceStateSnapshot;
 	setActiveSection(activeSection: PetConsoleSection): void;
 	setOpenGalleryMenuId(menuId: string | null): void;
+	setGalleryUsageFilter(filter: PetGalleryUsageFilter): void;
+	setGalleryPage(page: number): void;
 	setOpenSuiteMenuId(menuId: string | null): void;
 	setPendingDeleteSuiteId(suiteId: string | null): void;
 	setRecentlyImportedSuiteId(suiteId: string | null): void;
@@ -33,6 +38,8 @@ export function createConsoleSurfaceState({
 		? initialSection
 		: "traits";
 	let openGalleryMenuId: string | null = null;
+	let galleryUsageFilter: PetGalleryUsageFilter = "all";
+	let galleryPage = 1;
 	let openSuiteMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
 	let recentlyImportedSuiteId: string | null = null;
@@ -44,6 +51,8 @@ export function createConsoleSurfaceState({
 			return {
 				activeSection,
 				openGalleryMenuId,
+				galleryUsageFilter,
+				galleryPage,
 				openSuiteMenuId,
 				pendingDeleteSuiteId,
 				recentlyImportedSuiteId,
@@ -56,6 +65,12 @@ export function createConsoleSurfaceState({
 		},
 		setOpenGalleryMenuId(menuId) {
 			openGalleryMenuId = menuId;
+		},
+		setGalleryUsageFilter(filter) {
+			galleryUsageFilter = filter;
+		},
+		setGalleryPage(page) {
+			galleryPage = Math.max(1, Math.trunc(page) || 1);
 		},
 		setOpenSuiteMenuId(menuId) {
 			openSuiteMenuId = menuId;

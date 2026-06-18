@@ -107,6 +107,14 @@ describe("gallery-panel", () => {
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
+			installedAssetRegistry: {
+				"user:gallery-27": {
+					type: "user",
+					assetId: "user:gallery-27",
+					src: "data:image/png;base64,gallery-27",
+					hitTestSrc: "data:image/png;base64,gallery-27",
+				},
+			},
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
@@ -134,8 +142,11 @@ describe("gallery-panel", () => {
 
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-		expect(root.querySelector("[data-gallery-toolbar]")).toBeNull();
+		expect(root.querySelector("[data-gallery-toolbar]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-toolbar-summary]")).toBeNull();
+		expect(root.querySelector("[data-gallery-usage-filter]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-pagination-controls]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-19 / 19 项");
 		expect(galleryToolbarMenuTrigger).not.toBeNull();
 		expect(galleryUploadAction).not.toBeNull();
 		expect(galleryUploadAction?.querySelector("[data-gallery-upload]")).not.toBeNull();
@@ -647,8 +658,10 @@ describe("gallery-panel", () => {
 
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-		expect(root.querySelector("[data-gallery-toolbar]")).toBeNull();
+		expect(root.querySelector("[data-gallery-toolbar]")).not.toBeNull();
 		expect(root.querySelector('[data-console-summary="gallery"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-usage-filter]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-18 / 18 项");
 		expect(galleryUploadAction).not.toBeNull();
 		expect(galleryLibrary).not.toBeNull();
 		expect(root.querySelector("[data-gallery-inspector]")).toBeNull();
@@ -1426,6 +1439,124 @@ describe("gallery-panel", () => {
 		).toBeNull();
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(0);
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(2);
+	});
+
+	it("paginates gallery items and filters by action group usage with a select", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const galleryItems = Array.from({ length: 30 }, (_, index) => {
+			const itemNumber = index + 1;
+
+			return {
+				id: `gallery-${itemNumber}`,
+				name: `Gallery ${itemNumber}`,
+				originalImageName: `gallery-${itemNumber}.webp`,
+				userImageName: "",
+				src: `data:image/png;base64,gallery-${itemNumber}`,
+				assetId: `user:gallery-${itemNumber}`,
+				suiteId: "suite-1",
+			};
+		});
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [
+							{
+								id: "rest-phone",
+								name: "手机动作",
+								stateGroupId: "free-activity",
+								visualSlot: "rest-phone",
+								assetRef: {
+									type: "user",
+									assetId: "user:gallery-27",
+								},
+								imageSrc: "data:image/png;base64,gallery-27",
+								durationMs: 7000,
+								selectedAppliedActionId: null,
+							},
+						],
+						actionGroupMaterialPools: [
+							{
+								actionGroupId: "rest-phone",
+								coverAssetRef: {
+									type: "user",
+									assetId: "user:gallery-27",
+								},
+								materialRefs: [
+									{
+										assetRef: {
+											type: "user",
+											assetId: "user:gallery-27",
+										},
+										enabled: true,
+										label: "Gallery 27",
+									},
+								],
+							},
+						],
+						galleryItems,
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openGalleryPanel(root);
+
+		const filterSelect = root.querySelector<HTMLSelectElement>(
+			"[data-gallery-usage-filter]",
+		);
+		const nextPageAction = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-pagination="next"]',
+		);
+
+		expect(filterSelect).not.toBeNull();
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(24);
+		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-24 / 30 项");
+		expect(root.querySelector("[data-gallery-pagination-status]")?.textContent).toBe("第 1/2 页");
+
+		nextPageAction?.click();
+
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(6);
+		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).not.toBeNull();
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 25-30 / 30 项");
+		expect(root.querySelector("[data-gallery-pagination-status]")?.textContent).toBe("第 2/2 页");
+
+		const updatedFilterSelect = root.querySelector<HTMLSelectElement>(
+			"[data-gallery-usage-filter]",
+		);
+
+		if (!updatedFilterSelect) {
+			throw new Error("Expected gallery usage filter to mount");
+		}
+
+		updatedFilterSelect.value = "action-group-used";
+		updatedFilterSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
+		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).not.toBeNull();
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("动作组使用 · 1-1 / 1 项");
+		expect(root.querySelector("[data-gallery-pagination-status]")?.textContent).toBe("第 1/1 页");
 	});
 
 });

@@ -11,18 +11,73 @@ import {
 
 describe('gallery styles contract', () => {
 	it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-panel__toolbar', [
+	    expectRuleContainsFrom(styles, '.pet-ui-list-toolbar', [
 	      /display:\s*flex;/,
-	      /align-items:\s*flex-start;/,
+	      /align-items:\s*center;/,
 	      /justify-content:\s*space-between;/,
 	      /gap:\s*12px;/,
 	      /border-radius:\s*8px;/,
+	    ]);
+	    expectRuleContainsFrom(styles, '.pet-ui-pagination', [
+	      /display:\s*inline-flex;/,
+	      /align-items:\s*center;/,
+	      /gap:\s*8px;/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library', [
 	      /display:\s*grid;/,
 	      /grid-template-columns:\s*minmax\(0,\s*1fr\);/,
 	      /gap:\s*12px;/,
 	      /min-width:\s*0;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__toolbar', [
+	      /padding:\s*8px\s+10px;/,
+	      /border-radius:\s*10px;/,
+	      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*68%,\s*transparent\);/,
+	      /box-shadow:\s*none;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter', [
+	      /display:\s*flex;/,
+	      /align-items:\s*center;/,
+	      /gap:\s*7px;/,
+	      /font-size:\s*12px;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select', [
+	      /width:\s*148px;/,
+	      /min-height:\s*32px;/,
+	      /padding:\s*0\s+30px\s+0\s+10px;/,
+	      /border-radius:\s*8px;/,
+	      /background-color:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*84%,\s*var\(--pet-console-surface-strong\)\);/,
+	      /background-size:\s*5px\s+5px,\s*5px\s+5px;/,
+	      /font-size:\s*13px;/,
+	      /box-shadow:\s*none;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select:hover,\n.pet-gallery-library__filter-select:focus-visible', [
+	      /border-color:\s*var\(--pet-console-border-strong\);/,
+	      /background-color:\s*var\(--pet-console-surface\);/,
+	      /box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-console-accent\)\s*10%,\s*transparent\);/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__meta', [
+	      /gap:\s*10px;/,
+	      /justify-content:\s*flex-end;/,
+	      /color:\s*var\(--pet-console-subtle\);/,
+	      /font-size:\s*13px;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination', [
+	      /gap:\s*4px;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination > .pet-ui-button', [
+	      /--pet-ui-button-min-height:\s*30px;/,
+	      /--pet-ui-button-padding:\s*0\s+8px;/,
+	      /--pet-ui-button-radius:\s*8px;/,
+	      /--pet-ui-button-hover-bg:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*6%,\s*transparent\);/,
+	      /box-shadow:\s*none;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-pagination .pet-ui-pagination__status', [
+	      /min-width:\s*62px;/,
+	      /font-family:\s*var\(--pet-console-font-body\);/,
+	      /font-size:\s*13px;/,
+	      /letter-spacing:\s*0;/,
+	      /text-align:\s*center;/,
 	    ]);
 	    expectNoRuleIn(consoleAssetsGalleryStyles, '.pet-gallery-library__inspector');
 	    expectRuleContains('.pet-gallery-panel__selection', [

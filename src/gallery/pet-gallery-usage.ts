@@ -1,5 +1,9 @@
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetGalleryItem, PetSuiteLibrary } from "../state/pet-preferences";
+import {
+	getPetActionEditorActionGroupDefinition,
+	type PetActionEditorActionGroupId,
+} from "../suite/pet-action-editor-model";
 
 export interface GalleryAssetUsageState {
 	active: boolean;
@@ -154,6 +158,24 @@ export function collectGalleryAssetUsage(
 				}
 			}
 
+			for (const pool of suite.actionGroupMaterialPools ?? []) {
+				const lockedState = createLockedGalleryAssetUsageState(
+					resolveActionGroupUsageReference({
+						suite,
+						actionGroupId: pool.actionGroupId,
+						active: isActiveSuite,
+					}),
+				);
+
+				for (const materialRef of pool.materialRefs) {
+					usage.byAssetId[materialRef.assetRef.assetId] =
+						mergeGalleryAssetUsageState(
+							usage.byAssetId[materialRef.assetRef.assetId],
+							lockedState,
+						);
+				}
+			}
+
 			return usage;
 		},
 		{ byAssetId: {}, bySrc: {} },
@@ -174,6 +196,56 @@ function createLockedGalleryAssetUsageState(
 		active,
 		locked: true,
 		references: [normalizedReference],
+	};
+}
+
+function getBuiltInActionGroupDefinition(actionGroupId: string):
+	| ReturnType<typeof getPetActionEditorActionGroupDefinition>
+	| undefined {
+	try {
+		return getPetActionEditorActionGroupDefinition(
+			actionGroupId as PetActionEditorActionGroupId,
+		);
+	} catch {
+		return undefined;
+	}
+}
+
+function resolveActionGroupUsageReference({
+	suite,
+	actionGroupId,
+	active,
+}: {
+	suite: PetSuiteLibrary["suites"][number];
+	actionGroupId: string;
+	active: boolean;
+}): GalleryAssetUsageReference & { active: boolean } {
+	const legacyGroup = [
+		...(suite.createdActionGroups ?? []),
+		...(suite.actionGroups ?? []),
+	].find((group) => group.id === actionGroupId);
+	const v2Group = suite.actionGroupsV2?.groups.find(
+		(group) => group.id === actionGroupId,
+	);
+	const builtInDefinition = getBuiltInActionGroupDefinition(actionGroupId);
+	const slot =
+		legacyGroup?.visualSlot ??
+		v2Group?.visual.slotRef ??
+		builtInDefinition?.visualSlot ??
+		"idle";
+	const actionGroupName =
+		legacyGroup?.name ??
+		v2Group?.display.name ??
+		builtInDefinition?.name;
+
+	return {
+		active,
+		suiteId: suite.id,
+		suiteName: suite.name,
+		kind: "action-group",
+		slot,
+		actionGroupId,
+		...(actionGroupName ? { actionGroupName } : {}),
 	};
 }
 

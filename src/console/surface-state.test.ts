@@ -18,6 +18,8 @@ describe("console surface state", () => {
 		});
 		state.setActiveSection("gallery");
 		state.setOpenGalleryMenuId("gallery-item-1");
+		state.setGalleryUsageFilter("action-group-used");
+		state.setGalleryPage(3);
 		state.setOpenSuiteMenuId("suite-1");
 		state.setPendingDeleteSuiteId("suite-2");
 		state.setIsExportingSuitePackage(true);
@@ -26,6 +28,8 @@ describe("console surface state", () => {
 		expect(state.getSnapshot()).toEqual({
 			activeSection: "gallery",
 			openGalleryMenuId: "gallery-item-1",
+			galleryUsageFilter: "action-group-used",
+			galleryPage: 3,
 			openSuiteMenuId: "suite-1",
 			pendingDeleteSuiteId: "suite-2",
 			recentlyImportedSuiteId: null,

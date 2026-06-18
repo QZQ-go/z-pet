@@ -226,6 +226,72 @@ describe("pet-gallery-usage", () => {
 		});
 	});
 
+	it("marks actionGroupsV2 material pool refs as action group usage", () => {
+		const usage = collectGalleryAssetUsage({
+			activeSuiteId: "suite-1",
+			suites: [
+				{
+					id: "suite-1",
+					name: "Active Pet",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {},
+					appearanceRefs: {},
+					actionEditorActionGroupSettings: {},
+					createdActionGroups: [],
+					galleryItems: [],
+					actionGroupsV2: {
+						version: 2,
+						groups: [
+							{
+								id: "feedback-shy",
+								source: "system",
+								lifecycle: { state: "active" },
+								display: { name: "害羞反馈" },
+								behavior: {
+									stateGroupId: "user-feedback",
+									trigger: { triggerRef: "pet-click.head" },
+									motion: { selectedAppliedActionId: null },
+									duration: { type: "fixed", durationMs: 5000 },
+									returnTarget: { type: "previous" },
+								},
+								visual: {
+									slotRef: "feedback-shy",
+									materialPool: {
+										materials: [
+											{
+												id: "mat-shy",
+												assetRef: {
+													type: "user",
+													assetId: "user:gallery-shy",
+												},
+												enabled: true,
+											},
+										],
+									},
+								},
+							},
+						],
+					},
+				},
+			],
+		});
+
+		expect(usage.byAssetId["user:gallery-shy"]).toEqual({
+			active: true,
+			locked: true,
+			references: [
+				{
+					suiteId: "suite-1",
+					suiteName: "Active Pet",
+					kind: "action-group",
+					slot: "feedback-shy",
+					actionGroupId: "feedback-shy",
+					actionGroupName: "害羞反馈",
+				},
+			],
+		});
+	});
+
 	it("deduplicates references when stable asset id and legacy src point to the same action group", () => {
 		const usage = collectGalleryAssetUsage({
 			activeSuiteId: "suite-1",

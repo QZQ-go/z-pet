@@ -3,6 +3,7 @@ import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import { findActionEditorPickerItemById } from "./action-editor";
 import type { PetConsoleToastController } from "./pet-console-toast";
+import type { PetGalleryUsageFilter } from "./panels";
 import {
 	createGalleryDetailWindowOptions,
 	createGalleryItemId,
@@ -23,6 +24,9 @@ export interface MountGalleryPanelInteractionsOptions {
 	menuTriggers: HTMLButtonElement[];
 	menus: HTMLElement[];
 	menuActions: HTMLButtonElement[];
+	usageFilterSelect: HTMLSelectElement | null;
+	previousPageAction: HTMLButtonElement | null;
+	nextPageAction: HTMLButtonElement | null;
 	preferencesService: PetPreferencesService;
 	applyLocalPreferenceUpdate: (
 		update: () => PetPreferences,
@@ -33,6 +37,10 @@ export interface MountGalleryPanelInteractionsOptions {
 	};
 	getOpenGalleryMenuId: () => string | null;
 	setOpenGalleryMenuId: (menuId: string | null) => void;
+	getGalleryUsageFilter: () => PetGalleryUsageFilter;
+	setGalleryUsageFilter: (filter: PetGalleryUsageFilter) => void;
+	getGalleryPage: () => number;
+	setGalleryPage: (page: number) => void;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
 }
@@ -73,12 +81,19 @@ export function mountGalleryPanelInteractions({
 	menuTriggers,
 	menus,
 	menuActions,
+	usageFilterSelect,
+	previousPageAction,
+	nextPageAction,
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
 	createGalleryCatalog,
 	getOpenGalleryMenuId,
 	setOpenGalleryMenuId,
+	getGalleryUsageFilter,
+	setGalleryUsageFilter,
+	getGalleryPage,
+	setGalleryPage,
 	syncMarkup,
 	toastController,
 }: MountGalleryPanelInteractionsOptions): void {
@@ -201,6 +216,41 @@ export function mountGalleryPanelInteractions({
 			setOpenGalleryMenuId(null);
 			syncGalleryMenuState();
 			uploadInput?.click();
+		},
+		{ signal },
+	);
+
+	usageFilterSelect?.addEventListener(
+		"change",
+		() => {
+			const nextFilter = usageFilterSelect.value as PetGalleryUsageFilter;
+
+			if (nextFilter !== getGalleryUsageFilter()) {
+				setGalleryUsageFilter(nextFilter);
+				setGalleryPage(1);
+				setOpenGalleryMenuId(null);
+				syncMarkup();
+			}
+		},
+		{ signal },
+	);
+
+	previousPageAction?.addEventListener(
+		"click",
+		() => {
+			setGalleryPage(getGalleryPage() - 1);
+			setOpenGalleryMenuId(null);
+			syncMarkup();
+		},
+		{ signal },
+	);
+
+	nextPageAction?.addEventListener(
+		"click",
+		() => {
+			setGalleryPage(getGalleryPage() + 1);
+			setOpenGalleryMenuId(null);
+			syncMarkup();
 		},
 		{ signal },
 	);

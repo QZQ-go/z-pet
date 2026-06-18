@@ -81,6 +81,8 @@ export interface RenderConsoleMarkupOptions {
 	triggerBindings: PetTriggerBindings;
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
+	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
+	galleryPage: number;
 	openSuiteMenuId: string | null;
 	openActionGroupMenuId: string | null;
 	pendingDeleteSuiteId: string | null;
@@ -272,6 +274,8 @@ export function renderConsoleMarkup({
 	isDiscoveringAiModels,
 	activeSection,
 	openGalleryMenuId,
+	galleryUsageFilter,
+	galleryPage,
 	openSuiteMenuId,
 	openActionGroupMenuId,
 	pendingDeleteSuiteId,
@@ -422,6 +426,8 @@ export function renderConsoleMarkup({
 										galleryItems: scopedGalleryItems,
 										usage: galleryUsage,
 										openMenuId: openGalleryMenuId,
+										usageFilter: galleryUsageFilter,
+										activePage: galleryPage,
 										preferencesSnapshot: { gallerySystemItemNames },
 									})
 								: activeSection === "advanced"
