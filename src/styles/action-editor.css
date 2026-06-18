@@ -49,6 +49,10 @@
   box-shadow: none;
 }
 
+.pet-action-editor-list-controls__filter-menu {
+  width: 148px;
+}
+
 .pet-action-editor-list-controls__filter-select:hover,
 .pet-action-editor-list-controls__filter-select:focus-visible {
   border-color: var(--pet-console-border-strong);

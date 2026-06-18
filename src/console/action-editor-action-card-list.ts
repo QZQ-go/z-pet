@@ -17,6 +17,11 @@ import {
   getPaginatedListPageCount,
   paginateListItems,
 } from "./paginated-list";
+import {
+  createSelectMenuController,
+  renderSelectMenu,
+  syncSelectMenuFromSelect,
+} from "./select-menu";
 
 export type PetActionEditorActionGroupFilter =
   | "all"
@@ -63,6 +68,13 @@ export function mountActionEditorActionGroupListInteractions({
   setOpenMenuId: (menuId: string | null) => void;
   onDeleteActionGroup: (actionGroupId: string) => void;
 }): void {
+  const filterMenu = root.querySelector<HTMLElement>(
+    "[data-action-editor-state-filter-menu]",
+  );
+  const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
+    menus: filterMenu ? [filterMenu] : [],
+  });
+
   const syncActionGroupMenuState = (): void => {
     const openMenuId = getOpenMenuId();
 
@@ -115,6 +127,7 @@ export function mountActionEditorActionGroupListInteractions({
     if (filterSelect) {
       filterSelect.value = getActiveFilter();
     }
+    syncSelectMenuFromSelect({ menu: filterMenu, select: filterSelect });
 
     if (resultSummary) {
       resultSummary.textContent = `${getActiveFilterLabel()} · ${formatPaginatedListRangeLabel(pagination)}`;
@@ -153,19 +166,24 @@ export function mountActionEditorActionGroupListInteractions({
     (event) => {
       const target = event.target;
 
-      if (!(target instanceof Element) || getOpenMenuId() === null) {
+      if (!(target instanceof Element)) {
         return;
       }
 
       if (
         target.closest("[data-action-editor-action-group-menu]") ||
-        target.closest("[data-action-editor-action-group-menu-trigger]")
+        target.closest("[data-action-editor-action-group-menu-trigger]") ||
+        target.closest("[data-action-editor-state-filter-menu]")
       ) {
         return;
       }
 
-      setOpenMenuId(null);
-      syncActionGroupMenuState();
+      closeSelectMenus();
+
+      if (getOpenMenuId() !== null) {
+        setOpenMenuId(null);
+        syncActionGroupMenuState();
+      }
     },
     { signal },
   );
@@ -173,12 +191,16 @@ export function mountActionEditorActionGroupListInteractions({
   root.addEventListener(
     "keydown",
     (event) => {
-      if (event.key !== "Escape" || getOpenMenuId() === null) {
+      if (event.key !== "Escape") {
         return;
       }
 
-      setOpenMenuId(null);
-      syncActionGroupMenuState();
+      closeSelectMenus();
+
+      if (getOpenMenuId() !== null) {
+        setOpenMenuId(null);
+        syncActionGroupMenuState();
+      }
     },
     { signal },
   );
@@ -191,6 +213,7 @@ export function mountActionEditorActionGroupListInteractions({
         return;
       }
 
+      closeSelectMenus();
       setOpenMenuId(getOpenMenuId() === targetId ? null : targetId);
       syncActionGroupMenuState();
     });
@@ -218,6 +241,14 @@ export function mountActionEditorActionGroupListInteractions({
     setActiveFilter(filterSelect.value as PetActionEditorActionGroupFilter);
     setActivePage(1);
     syncListView();
+  });
+  mountSelectMenu({
+    menu: filterMenu,
+    select: filterSelect,
+    onBeforeOpen: () => {
+      setOpenMenuId(null);
+      syncActionGroupMenuState();
+    },
   });
 
   previousPageAction?.addEventListener("click", () => {
@@ -441,14 +472,24 @@ function renderActionEditorActionGroupListToolbar({
 		<div class="pet-action-editor-list-controls" data-action-editor-list-toolbar>
 			<label class="pet-action-editor-list-controls__filter" for="action-editor-state-filter">
 				<span>筛选</span>
-				<select id="action-editor-state-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-list-controls__filter-select" data-action-editor-state-filter>
+				<select id="action-editor-state-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-list-controls__filter-select pet-ui-native-select-proxy" data-action-editor-state-filter aria-label="动作组筛选" aria-hidden="true" tabindex="-1">
 					${filterOptions
             .map(
               (option) =>
-                `<option value="${option.id}"${option.id === activeOption.id ? " selected" : ""}>${option.label}</option>`,
+        `<option value="${option.id}"${option.id === activeOption.id ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
             )
             .join("")}
 				</select>
+				${renderSelectMenu({
+          options: filterOptions.map((option) => ({
+            value: option.id,
+            label: option.label,
+          })),
+          currentValue: activeOption.id,
+          ariaLabel: "动作组筛选",
+          menuAttribute: "data-action-editor-state-filter-menu",
+          className: "pet-action-editor-list-controls__filter-menu",
+        })}
 			</label>
 			<div class="pet-action-editor-list-controls__meta">
 				<span data-action-editor-list-summary>${activeOption.label} · ${formatPaginatedListRangeLabel(pagination)}</span>

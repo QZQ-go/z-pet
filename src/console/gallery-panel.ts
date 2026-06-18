@@ -10,6 +10,7 @@ import {
 	formatGalleryItemName,
 	type PetSystemGalleryItem,
 } from "./panels";
+import { createSelectMenuController } from "./select-menu";
 
 type GalleryCatalogItem = PetGalleryItem | PetSystemGalleryItem;
 
@@ -98,6 +99,12 @@ export function mountGalleryPanelInteractions({
 	toastController,
 }: MountGalleryPanelInteractionsOptions): void {
 	let isToolbarMenuOpen = false;
+	const usageFilterMenu = root.querySelector<HTMLElement>(
+		"[data-gallery-usage-filter-menu]",
+	);
+	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
+		menus: usageFilterMenu ? [usageFilterMenu] : [],
+	});
 
 	const syncGalleryMenuState = (): void => {
 		toolbarMenuTrigger?.setAttribute(
@@ -153,10 +160,7 @@ export function mountGalleryPanelInteractions({
 		(event) => {
 			const target = event.target;
 
-			if (
-				!(target instanceof Element) ||
-				(getOpenGalleryMenuId() === null && !isToolbarMenuOpen)
-			) {
+			if (!(target instanceof Element)) {
 				return;
 			}
 
@@ -164,11 +168,13 @@ export function mountGalleryPanelInteractions({
 				target.closest("[data-gallery-menu]") ||
 				target.closest("[data-gallery-menu-trigger]") ||
 				target.closest("[data-gallery-toolbar-menu]") ||
-				target.closest("[data-gallery-toolbar-menu-trigger]")
+				target.closest("[data-gallery-toolbar-menu-trigger]") ||
+				target.closest("[data-gallery-usage-filter-menu]")
 			) {
 				return;
 			}
 
+			closeSelectMenus();
 			closeAllMenus();
 		},
 		{ signal },
@@ -177,13 +183,11 @@ export function mountGalleryPanelInteractions({
 	root.addEventListener(
 		"keydown",
 		(event) => {
-			if (
-				event.key !== "Escape" ||
-				(getOpenGalleryMenuId() === null && !isToolbarMenuOpen)
-			) {
+			if (event.key !== "Escape") {
 				return;
 			}
 
+			closeSelectMenus();
 			closeAllMenus();
 		},
 		{ signal },
@@ -202,6 +206,7 @@ export function mountGalleryPanelInteractions({
 	toolbarMenuTrigger?.addEventListener(
 		"click",
 		() => {
+			closeSelectMenus();
 			isToolbarMenuOpen = !isToolbarMenuOpen;
 			setOpenGalleryMenuId(null);
 			syncGalleryMenuState();
@@ -212,6 +217,7 @@ export function mountGalleryPanelInteractions({
 	toolbarUploadAction?.addEventListener(
 		"click",
 		() => {
+			closeSelectMenus();
 			isToolbarMenuOpen = false;
 			setOpenGalleryMenuId(null);
 			syncGalleryMenuState();
@@ -234,6 +240,13 @@ export function mountGalleryPanelInteractions({
 		},
 		{ signal },
 	);
+	mountSelectMenu({
+		menu: usageFilterMenu,
+		select: usageFilterSelect,
+		onBeforeOpen: () => {
+			closeAllMenus();
+		},
+	});
 
 	previousPageAction?.addEventListener(
 		"click",
@@ -314,6 +327,7 @@ export function mountGalleryPanelInteractions({
 					return;
 				}
 
+				closeSelectMenus();
 				isToolbarMenuOpen = false;
 				setOpenGalleryMenuId(
 					getOpenGalleryMenuId() === targetId ? null : targetId,

@@ -37,6 +37,7 @@ import {
 } from "./suite-card-summary";
 import { renderConsolePetPreviewStage } from "./pet-preview-stage";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+import { renderSelectMenu } from "./select-menu";
 import { renderConsoleFloatingAction } from "./workspace-header-actions";
 import {
 	formatPaginatedListRangeLabel,
@@ -50,6 +51,15 @@ export type PetGalleryUsageFilter =
 	| "action-group-unused";
 
 export const GALLERY_ITEMS_PER_PAGE = 24;
+
+const PET_GALLERY_USAGE_FILTER_OPTIONS: readonly {
+	value: PetGalleryUsageFilter;
+	label: string;
+}[] = [
+	{ value: "all", label: "全部图片" },
+	{ value: "action-group-used", label: "动作组使用" },
+	{ value: "action-group-unused", label: "未被动作组使用" },
+];
 
 interface PetGalleryRenderableItem {
 	item: PetGalleryItem | PetSystemGalleryItem;
@@ -1086,11 +1096,21 @@ function renderGalleryLibraryToolbar({
 		<div class="pet-ui-list-toolbar pet-gallery-library__toolbar" data-gallery-toolbar>
 			<label class="pet-gallery-library__filter" for="gallery-usage-filter">
 				<span>筛选</span>
-				<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-gallery-library__filter-select" data-gallery-usage-filter>
-					<option value="all"${filter === "all" ? " selected" : ""}>全部图片</option>
-					<option value="action-group-used"${filter === "action-group-used" ? " selected" : ""}>动作组使用</option>
-					<option value="action-group-unused"${filter === "action-group-unused" ? " selected" : ""}>未被动作组使用</option>
+				<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-gallery-library__filter-select pet-ui-native-select-proxy" data-gallery-usage-filter aria-label="图片库筛选" aria-hidden="true" tabindex="-1">
+					${PET_GALLERY_USAGE_FILTER_OPTIONS
+						.map(
+							(option) =>
+								`<option value="${option.value}"${filter === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
+						)
+						.join("")}
 				</select>
+				${renderSelectMenu({
+					options: PET_GALLERY_USAGE_FILTER_OPTIONS,
+					currentValue: filter,
+					ariaLabel: "图片库筛选",
+					menuAttribute: "data-gallery-usage-filter-menu",
+					className: "pet-gallery-library__filter-menu",
+				})}
 			</label>
 			<div class="pet-ui-list-toolbar__meta pet-gallery-library__meta">
 				<span data-gallery-list-summary>${escapeHtml(getGalleryUsageFilterLabel(filter))} · ${formatPaginatedListRangeLabel(pagination)}</span>

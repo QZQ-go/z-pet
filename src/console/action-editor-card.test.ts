@@ -257,15 +257,31 @@ describe("action-editor-card", () => {
     );
 
     expect(filterSelect).not.toBeNull();
+    expect(
+      root.querySelector("[data-action-editor-state-filter-menu]"),
+    ).not.toBeNull();
 
     if (!filterSelect) {
       throw new Error("Expected actionEditor state filter select to mount");
     }
 
-    filterSelect.value = "free-activity";
-    filterSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    root
+      .querySelector<HTMLButtonElement>(
+        "[data-action-editor-state-filter-menu] [data-select-menu-trigger]",
+      )
+      ?.click();
+    root
+      .querySelector<HTMLButtonElement>(
+        '[data-action-editor-state-filter-menu] [data-select-menu-value="free-activity"]',
+      )
+      ?.click();
 
     expect(filterSelect.value).toBe("free-activity");
+    expect(
+      root.querySelector<HTMLElement>(
+        "[data-action-editor-state-filter-menu] [data-select-menu-trigger]",
+      )?.textContent,
+    ).toContain("自由活动");
     expect(
       getVisibleActionEditorActionCards(root).map(
         (card) => card.dataset.actionEditorActionCard,

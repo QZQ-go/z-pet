@@ -43,7 +43,7 @@ import {
 	formatAiConnectionDiagnosticToastTitle,
 } from "./ai-settings-diagnostics";
 import { createAiSettingsModelManagerController } from "./ai-settings-model-manager-interactions";
-import { createAiSettingsSelectMenuController } from "./ai-settings-select-menu-interactions";
+import { createSelectMenuController } from "./select-menu";
 import type { PetConsoleToastController } from "./pet-console-toast";
 
 export interface MountAiSettingsPanelInteractionsOptions {
@@ -360,9 +360,8 @@ export function mountAiSettingsPanelInteractions({
 		"[data-ai-settings-dialog]",
 	)?.dataset.aiEditingConfiguration ?? null;
 
-	const { closeSelectMenus, mountSelectMenu } = createAiSettingsSelectMenuController({
-		modelSelectMenus,
-		defaultModelMenu,
+	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
+		menus: [...modelSelectMenus, ...(defaultModelMenu ? [defaultModelMenu] : [])],
 	});
 
 	if (aiConfigurationOverviewId && overviewDialog) {

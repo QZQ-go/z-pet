@@ -145,6 +145,7 @@ describe("gallery-panel", () => {
 		expect(root.querySelector("[data-gallery-toolbar]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-toolbar-summary]")).toBeNull();
 		expect(root.querySelector("[data-gallery-usage-filter]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-usage-filter-menu]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-pagination-controls]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-19 / 19 项");
 		expect(galleryToolbarMenuTrigger).not.toBeNull();
@@ -1528,6 +1529,7 @@ describe("gallery-panel", () => {
 		);
 
 		expect(filterSelect).not.toBeNull();
+		expect(root.querySelector("[data-gallery-usage-filter-menu]")).not.toBeNull();
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(24);
 		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).not.toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).toBeNull();
@@ -1550,9 +1552,22 @@ describe("gallery-panel", () => {
 			throw new Error("Expected gallery usage filter to mount");
 		}
 
-		updatedFilterSelect.value = "action-group-used";
-		updatedFilterSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		const updatedFilterTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-gallery-usage-filter-menu] [data-select-menu-trigger]",
+		);
+		updatedFilterTrigger?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-usage-filter-menu] [data-select-menu-value="action-group-used"]',
+			)
+			?.click();
 
+		expect(updatedFilterSelect.value).toBe("action-group-used");
+		expect(
+			root.querySelector<HTMLElement>(
+				"[data-gallery-usage-filter-menu] [data-select-menu-trigger]",
+			)?.textContent,
+		).toContain("动作组使用");
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
 		expect(root.querySelector('[data-gallery-item-id="gallery-27"]')).not.toBeNull();
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("动作组使用 · 1-1 / 1 项");

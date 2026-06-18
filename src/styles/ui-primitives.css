@@ -388,6 +388,19 @@
     6px 6px;
   background-repeat: no-repeat;
 }
+.pet-ui-native-select-proxy {
+  position: absolute;
+  width: 1px;
+  min-width: 1px;
+  height: 1px;
+  min-height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
 .pet-ui-textarea {
   resize: vertical;
   min-height: 140px;

@@ -155,6 +155,10 @@
   box-shadow: none;
 }
 
+.pet-gallery-library__filter-menu {
+  width: 148px;
+}
+
 .pet-gallery-library__filter-select:hover,
 .pet-gallery-library__filter-select:focus-visible {
   border-color: var(--pet-console-border-strong);
