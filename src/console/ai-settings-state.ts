@@ -18,6 +18,8 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	openAiConfigurationMenuId: string | null;
+	aiConfigurationOverviewId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -37,6 +39,8 @@ export interface ConsoleAiSettingsStateController {
 	): void;
 	setAiSettingsFormStage(aiSettingsFormStage: ConsoleAiSettingsFormStage): void;
 	setAiSettingsPage(aiSettingsPage: ConsoleAiSettingsPage): void;
+	setOpenAiConfigurationMenuId(openAiConfigurationMenuId: string | null): void;
+	setAiConfigurationOverviewId(aiConfigurationOverviewId: string | null): void;
 	setAiSettingsFormHasDraftApiKey(aiSettingsFormHasDraftApiKey: boolean): void;
 	setAiConnectionDiagnostic(
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null,
@@ -108,6 +112,8 @@ export function createConsoleAiSettingsState(
 	let aiSettingsFormMode: ConsoleAiSettingsFormMode = "closed";
 	let aiSettingsFormStage: ConsoleAiSettingsFormStage = "connection-form";
 	let aiSettingsPage: ConsoleAiSettingsPage = "connections";
+	let openAiConfigurationMenuId: string | null = null;
+	let aiConfigurationOverviewId: string | null = null;
 	let aiSettingsEditingConfigurationId: string | null = null;
 	let aiSettingsFormHasDraftApiKey = false;
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
@@ -124,6 +130,8 @@ export function createConsoleAiSettingsState(
 				aiSettingsFormMode,
 				aiSettingsFormStage,
 				aiSettingsPage,
+				openAiConfigurationMenuId,
+				aiConfigurationOverviewId,
 				aiSettingsEditingConfigurationId,
 				aiSettingsFormHasDraftApiKey,
 				aiConnectionDiagnostic,
@@ -146,12 +154,22 @@ export function createConsoleAiSettingsState(
 			aiSettingsEditingConfigurationId =
 				nextAiSettingsFormMode === "edit" ? editingConfigurationId : null;
 			aiSettingsFormHasDraftApiKey = false;
+			openAiConfigurationMenuId = null;
 		},
 		setAiSettingsFormStage(nextAiSettingsFormStage) {
 			aiSettingsFormStage = nextAiSettingsFormStage;
 		},
 		setAiSettingsPage(nextAiSettingsPage) {
 			aiSettingsPage = nextAiSettingsPage;
+			openAiConfigurationMenuId = null;
+			aiConfigurationOverviewId = null;
+		},
+		setOpenAiConfigurationMenuId(nextOpenAiConfigurationMenuId) {
+			openAiConfigurationMenuId = nextOpenAiConfigurationMenuId;
+		},
+		setAiConfigurationOverviewId(nextAiConfigurationOverviewId) {
+			aiConfigurationOverviewId = nextAiConfigurationOverviewId;
+			openAiConfigurationMenuId = null;
 		},
 		setAiSettingsFormHasDraftApiKey(nextAiSettingsFormHasDraftApiKey) {
 			aiSettingsFormHasDraftApiKey = nextAiSettingsFormHasDraftApiKey;

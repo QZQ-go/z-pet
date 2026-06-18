@@ -100,11 +100,13 @@ export function renderAiConfigurationCard({
 	activeConfigurationId,
 	isTestingAiConnection,
 	aiCredentialStore,
+	openMenuId,
 }: {
 	group: AiConfigurationCardGroup;
 	activeConfigurationId: string | null;
 	isTestingAiConnection: boolean;
 	aiCredentialStore: AiCredentialStore;
+	openMenuId: string | null;
 }): string {
 	const configuration = getSelectedConfigurationForGroup(
 		group,
@@ -123,7 +125,6 @@ export function renderAiConfigurationCard({
 		configuration.credentialRef,
 		configuration.providerId,
 	).status;
-	const credentialChip = credentialStatus === "configured" ? "Key 已保存" : "缺少 Key";
 	const modelIds = configuration.modelIds.length > 0
 		? configuration.modelIds
 		: [configuration.modelId];
@@ -158,6 +159,11 @@ export function renderAiConfigurationCard({
 				className: PET_CONSOLE_UI_CLASSES.buttonPrimary,
 				label: "激活使用",
 			};
+	const isMenuOpen = openMenuId === configuration.id;
+	const menuId = `ai-configuration-menu-${escapedConfigurationId}`;
+	const overviewLabel = credentialStatus === "configured"
+		? `${isActive ? "使用中" : "未使用"} · Key 已保存 · ${modelIds.length} 个模型`
+		: `${isActive ? "使用中" : "未使用"} · 缺少 Key · ${modelIds.length} 个模型`;
 
 	return `
 		<div class="pet-ai-config-card-set">
@@ -171,16 +177,10 @@ export function renderAiConfigurationCard({
 						<p>${escapeHtml(servicePreset.displayName || providerName)}</p>
 					</div>
 				</div>
-				<div class="pet-ai-config-card__meta">
-					<span class="${PET_CONSOLE_UI_CLASSES.tag}">${escapeHtml(isActive ? "使用中" : "未使用")}</span>
-					<span class="${PET_CONSOLE_UI_CLASSES.tag}">${escapeHtml(credentialChip)}</span>
-					<span class="${PET_CONSOLE_UI_CLASSES.tag}">${escapeHtml(formatAiBasicEmotionFeedbackCapability())}</span>
-					<span class="${PET_CONSOLE_UI_CLASSES.tag}">${escapeHtml(`${modelIds.length} 个模型`)}</span>
-				</div>
+				<p class="pet-ai-config-card__summary">${escapeHtml(overviewLabel)}</p>
 			</div>
 			<div class="pet-ai-config-card__model">
 				<label class="pet-ai-config-mini-field" for="console-ai-model-${escapedConfigurationId}">
-					<span>默认模型</span>
 					<select id="console-ai-model-${escapedConfigurationId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ai-config-native-select" data-ai-configuration-model-select="${escapedConfigurationId}" aria-label="${escapedServiceName} 默认模型" aria-hidden="true" tabindex="-1">
 						${modelOptions}
 					</select>
@@ -190,16 +190,139 @@ export function renderAiConfigurationCard({
 						ariaLabel: `${group.serviceName} 默认模型`,
 						menuAttribute: `data-ai-configuration-model-menu="${escapedConfigurationId}"`,
 						optionAttribute: "data-ai-configuration-model-option",
+						prefixLabel: "默认",
 					})}
 				</label>
 			</div>
 			<div class="pet-ai-config-card__actions">
 				<button class="${activationAction.className}" type="button" ${activationAction.attribute}="${escapedConfigurationId}">${activationAction.label}</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试连接"}</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-add-model="${escapedConfigurationId}">管理模型</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostDanger}" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除</button>
+				<span class="pet-ai-config-menu-wrap">
+					<button
+						class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-ai-config-menu-trigger"
+						type="button"
+						data-ai-configuration-menu-trigger="${escapedConfigurationId}"
+						aria-haspopup="menu"
+						aria-controls="${menuId}"
+						aria-expanded="${isMenuOpen ? "true" : "false"}"
+						aria-label="${escapedServiceName} 更多操作"
+					>⋯</button>
+					<div
+						class="${PET_CONSOLE_UI_CLASSES.menu} pet-ai-config-menu"
+						id="${menuId}"
+						data-ai-configuration-menu="${escapedConfigurationId}"
+						role="menu"
+						${isMenuOpen ? "" : "hidden"}
+					>
+						<button class="pet-context-menu__action" type="button" role="menuitem" data-ai-configuration-overview="${escapedConfigurationId}">查看概览</button>
+						<button class="pet-context-menu__action" type="button" role="menuitem" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试连接"}</button>
+						<button class="pet-context-menu__action" type="button" role="menuitem" data-ai-configuration-edit="${escapedConfigurationId}">编辑</button>
+						<button class="pet-context-menu__action" type="button" role="menuitem" data-ai-configuration-add-model="${escapedConfigurationId}">管理模型</button>
+						<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-ai-configuration-delete="${escapedConfigurationId}">删除</button>
+					</div>
+				</span>
 			</div>
+			</div>
+		</div>
+	`.trim();
+}
+
+function formatAiConfigurationOverviewRows({
+	configuration,
+	activeConfigurationId,
+	aiCredentialStore,
+}: {
+	configuration: AiSettingsConfiguration;
+	activeConfigurationId: string | null;
+	aiCredentialStore: AiCredentialStore;
+}): Array<[string, string]> {
+	const provider = listAiProviders().find(
+		(candidate) => candidate.id === configuration.providerId,
+	);
+	const servicePreset = getServicePresetForSettings(configuration);
+	const serviceName = getAiServiceName(
+		configuration.providerId,
+		configuration.servicePresetId,
+		configuration.serviceName,
+	);
+	const modelIds = configuration.modelIds.length > 0
+		? configuration.modelIds
+		: [configuration.modelId];
+	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		configuration.credentialRef,
+		configuration.providerId,
+	).status;
+	const route = getAiSettingsModelRoute(configuration);
+	const model = getAiConnectionModelMetadata(configuration.models, configuration.modelId);
+
+	return [
+		["连接名称", serviceName],
+		["服务商", servicePreset.displayName || provider?.displayName || configuration.providerId],
+		["使用状态", configuration.id === activeConfigurationId ? "使用中" : "未使用"],
+		["凭据状态", credentialStatus === "configured" ? "Key 已保存" : "缺少 Key"],
+		["默认模型", model?.displayName ?? configuration.modelId],
+		["模型数量", `${modelIds.length} 个模型`],
+		["基础表情反馈", formatAiBasicEmotionFeedbackCapability()],
+		["结构化动作建议", route.toolCalls ? "当前路线支持" : "当前路线不支持"],
+	];
+}
+
+export function renderAiConfigurationOverviewDialog({
+	configurationId,
+	aiConfigurations,
+	activeConfigurationId,
+	aiCredentialStore,
+}: {
+	configurationId: string | null;
+	aiConfigurations: readonly AiSettingsConfiguration[];
+	activeConfigurationId: string | null;
+	aiCredentialStore: AiCredentialStore;
+}): string {
+	if (!configurationId) {
+		return "";
+	}
+
+	const configuration = aiConfigurations.find(
+		(candidate) => candidate.id === configurationId,
+	);
+
+	if (!configuration) {
+		return "";
+	}
+
+	const serviceName = getAiServiceName(
+		configuration.providerId,
+		configuration.servicePresetId,
+		configuration.serviceName,
+	);
+	const rows = formatAiConfigurationOverviewRows({
+		configuration,
+		activeConfigurationId,
+		aiCredentialStore,
+	});
+
+	return `
+		<div class="pet-ui-modal pet-ai-overview-modal" data-ai-configuration-overview-modal>
+			<div class="pet-ui-modal__scrim pet-ai-overview-modal__scrim" data-ai-configuration-overview-close></div>
+			<div class="pet-ui-dialog pet-ai-overview-dialog" role="dialog" aria-modal="true" aria-labelledby="ai-configuration-overview-title" tabindex="-1">
+				<div class="pet-ui-dialog__header">
+					<div class="pet-ui-dialog__copy">
+						<p class="pet-ui-dialog__eyebrow">AI 连接概览</p>
+						<h3 id="ai-configuration-overview-title">${escapeHtml(serviceName)}</h3>
+					</div>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-overview-close>关闭</button>
+				</div>
+				<div class="pet-ui-dialog__body">
+					<dl class="pet-ai-overview-list">
+						${rows
+							.map(([label, value]) => `
+								<div>
+									<dt>${escapeHtml(label)}</dt>
+									<dd>${escapeHtml(value)}</dd>
+								</div>
+							`.trim())
+							.join("")}
+					</dl>
+				</div>
 			</div>
 		</div>
 	`.trim();

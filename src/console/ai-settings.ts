@@ -18,6 +18,7 @@ import {
 import {
 	groupAiConfigurations,
 	renderAiConfigurationCard,
+	renderAiConfigurationOverviewDialog,
 } from "./ai-settings-configuration-card";
 import { renderAiSettingsFormDialog } from "./ai-settings-form-dialog";
 import { escapeHtml } from "./rendering";
@@ -128,6 +129,8 @@ export function renderAiSettingsPanel({
 	aiSettingsFormMode,
 	aiSettingsFormStage,
 	aiSettingsPage,
+	openAiConfigurationMenuId,
+	aiConfigurationOverviewId,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
@@ -144,6 +147,8 @@ export function renderAiSettingsPanel({
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	openAiConfigurationMenuId: string | null;
+	aiConfigurationOverviewId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
@@ -169,6 +174,7 @@ export function renderAiSettingsPanel({
 							activeConfigurationId,
 							isTestingAiConnection,
 							aiCredentialStore,
+							openMenuId: openAiConfigurationMenuId,
 						}),
 					)
 					.join("")
@@ -218,6 +224,12 @@ export function renderAiSettingsPanel({
 					${configurationCards}
 				</div>
 			</div>
+			${renderAiConfigurationOverviewDialog({
+				configurationId: aiConfigurationOverviewId,
+				aiConfigurations,
+				activeConfigurationId,
+				aiCredentialStore,
+			})}
 			<div class="pet-ai-config-create">
 				<button class="pet-console-floating-action pet-ai-config-create__button" type="button" data-ai-settings-form-open="create" aria-label="新建 AI 连接" title="新建 AI 连接">
 					<span class="pet-console-floating-action__plus" aria-hidden="true"></span>

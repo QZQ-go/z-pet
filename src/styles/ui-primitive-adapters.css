@@ -201,6 +201,7 @@
 }
 .pet-action-editor-action-card__menu-trigger,
 .pet-gallery-card__menu-trigger,
+.pet-ai-config-menu-trigger,
 .pet-console-suite-menu-trigger {
   border-color: var(--pet-context-menu-border, var(--pet-ui-border));
   background: color-mix(in srgb, var(--pet-context-menu-fill, var(--pet-ui-surface)) 92%, transparent);
@@ -208,6 +209,7 @@
 }
 .pet-action-editor-action-card__menu,
 .pet-gallery-card__menu,
+.pet-ai-config-menu,
 .pet-console-suite-menu,
 .pet-chat-history__menu,
 .pet-chat-composer__route-menu {

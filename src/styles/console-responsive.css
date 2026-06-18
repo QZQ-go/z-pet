@@ -12,7 +12,11 @@
   }
 
   .pet-ai-config-card {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .pet-ai-config-card__model {
+    grid-column: 1 / -1;
   }
 
   .pet-ai-config-card__actions {
@@ -51,6 +55,11 @@
   }
 
   .pet-ai-diagnostic-list div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .pet-ai-overview-list div {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }

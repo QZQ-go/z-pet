@@ -74,7 +74,6 @@
   .pet-console-slider-grid[data-ai-settings-form],
   .pet-console-metrics,
   .pet-console-asset-grid,
-  .pet-ai-config-card,
   .pet-ai-config-model-entry,
   .pet-ai-config-model-item,
   .pet-ai-config-form-row,
@@ -123,7 +122,7 @@
   }
 
   .pet-ai-config-card__actions {
-    justify-content: flex-start;
+    justify-content: flex-end;
   }
 
   .pet-ai-config-model-item__actions {

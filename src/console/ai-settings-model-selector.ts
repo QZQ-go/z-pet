@@ -153,14 +153,19 @@ export function renderDefaultModelSelectMenu({
 	ariaLabel,
 	menuAttribute,
 	optionAttribute,
+	prefixLabel,
 }: {
 	groups: readonly AiDefaultModelOptionGroup[];
 	currentModelId: string;
 	ariaLabel: string;
 	menuAttribute: string;
 	optionAttribute: string;
+	prefixLabel?: string;
 }): string {
 	const selectedLabel = getCurrentDefaultModelLabel(groups, currentModelId);
+	const triggerLabel = prefixLabel
+		? `${prefixLabel} · ${selectedLabel}`
+		: selectedLabel;
 	const optionMarkup = groups
 		.filter((group) => group.options.length > 0)
 		.map((group) => `
@@ -179,7 +184,7 @@ export function renderDefaultModelSelectMenu({
 	return `
 		<div class="pet-ui-select-menu pet-ui-select-menu--compact pet-ai-config-model-select-menu" ${menuAttribute}>
 			<button class="pet-ui-select-menu__trigger" type="button" aria-haspopup="listbox" aria-expanded="false" data-ai-select-menu-trigger>
-				<span>${escapeHtml(selectedLabel)}</span>
+				<span>${escapeHtml(triggerLabel)}</span>
 			</button>
 			<div class="pet-ui-select-menu__list" role="listbox" aria-label="${escapeHtml(ariaLabel)}" hidden>
 				${optionMarkup}

@@ -55,6 +55,8 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	initialAiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	initialAiSettingsFormStage: ConsoleAiSettingsFormStage;
 	initialAiSettingsPage: ConsoleAiSettingsPage;
+	initialOpenAiConfigurationMenuId: string | null;
+	initialAiConfigurationOverviewId: string | null;
 	initialAiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	initialIsTestingAiConnection: boolean;
 	initialIsDiscoveringAiModels: boolean;
@@ -66,6 +68,8 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	) => void;
 	setAiSettingsFormStage: (aiSettingsFormStage: ConsoleAiSettingsFormStage) => void;
 	setAiSettingsPage: (aiSettingsPage: ConsoleAiSettingsPage) => void;
+	setOpenAiConfigurationMenuId: (openAiConfigurationMenuId: string | null) => void;
+	setAiConfigurationOverviewId: (aiConfigurationOverviewId: string | null) => void;
 	setAiSettingsFormHasDraftApiKey: (aiSettingsFormHasDraftApiKey: boolean) => void;
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
@@ -89,6 +93,8 @@ export function mountAiSettingsPanelInteractions({
 	initialAiSettingsFormDraft,
 	initialAiSettingsFormStage,
 	initialAiSettingsPage,
+	initialOpenAiConfigurationMenuId,
+	initialAiConfigurationOverviewId,
 	initialAiModelDiscoveryResult,
 	initialIsTestingAiConnection,
 	initialIsDiscoveringAiModels,
@@ -97,6 +103,8 @@ export function mountAiSettingsPanelInteractions({
 	setAiSettingsFormMode,
 	setAiSettingsFormStage,
 	setAiSettingsPage,
+	setOpenAiConfigurationMenuId,
+	setAiConfigurationOverviewId,
 	setAiSettingsFormHasDraftApiKey,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
@@ -108,6 +116,8 @@ export function mountAiSettingsPanelInteractions({
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
 	let aiSettingsFormStage = initialAiSettingsFormStage;
 	let aiSettingsPage = initialAiSettingsPage;
+	let openAiConfigurationMenuId = initialOpenAiConfigurationMenuId;
+	let aiConfigurationOverviewId = initialAiConfigurationOverviewId;
 	let isTestingAiConnection = initialIsTestingAiConnection;
 	let isDiscoveringAiModels = initialIsDiscoveringAiModels;
 	let hasAutoDiscoveredDefaultModels = initialAiModelDiscoveryResult !== null;
@@ -244,6 +254,19 @@ export function mountAiSettingsPanelInteractions({
 	const editConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-edit]"),
 	);
+	const configurationMenuTriggers = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-menu-trigger]"),
+	);
+	const configurationMenus = Array.from(
+		root.querySelectorAll<HTMLElement>("[data-ai-configuration-menu]"),
+	);
+	const overviewConfigurationActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-overview]"),
+	);
+	const overviewCloseActions = Array.from(
+		root.querySelectorAll<HTMLElement>("[data-ai-configuration-overview-close]"),
+	);
+	const overviewDialog = root.querySelector<HTMLElement>(".pet-ai-overview-dialog");
 	const addModelActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-add-model]"),
 	);
@@ -294,6 +317,32 @@ export function mountAiSettingsPanelInteractions({
 		modelSelectMenus,
 		defaultModelMenu,
 	});
+
+	if (aiConfigurationOverviewId && overviewDialog) {
+		overviewDialog.focus();
+	}
+
+	const setOpenConfigurationMenu = (configurationId: string | null): void => {
+		openAiConfigurationMenuId = configurationId;
+		setOpenAiConfigurationMenuId(configurationId);
+	};
+
+	const openConfigurationOverview = (configurationId: string): void => {
+		aiConfigurationOverviewId = configurationId;
+		setAiConfigurationOverviewId(configurationId);
+		setOpenConfigurationMenu(null);
+		syncMarkup();
+	};
+
+	const closeConfigurationOverview = (): void => {
+		if (!aiConfigurationOverviewId) {
+			return;
+		}
+
+		aiConfigurationOverviewId = null;
+		setAiConfigurationOverviewId(null);
+		syncMarkup();
+	};
 
 	const updateFormDraft = (): void => {
 		if (!providerSelect || !modelInput) {
@@ -535,6 +584,7 @@ export function mountAiSettingsPanelInteractions({
 
 	openFormActions.forEach((action) => {
 		action.addEventListener("click", () => {
+			setOpenConfigurationMenu(null);
 			const mode =
 				action.dataset.aiSettingsFormOpen === "edit" ? "edit" : "create";
 			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(
@@ -556,6 +606,7 @@ export function mountAiSettingsPanelInteractions({
 
 	editConfigurationActions.forEach((action) => {
 		action.addEventListener("click", () => {
+			setOpenConfigurationMenu(null);
 			const configuration = readConfigurationById({
 				aiSettingsStore,
 				configurationId: action.dataset.aiConfigurationEdit,
@@ -581,6 +632,7 @@ export function mountAiSettingsPanelInteractions({
 
 	addModelActions.forEach((action) => {
 		action.addEventListener("click", () => {
+			setOpenConfigurationMenu(null);
 			const configuration = readConfigurationById({
 				aiSettingsStore,
 				configurationId: action.dataset.aiConfigurationAddModel,
@@ -622,9 +674,54 @@ export function mountAiSettingsPanelInteractions({
 		},
 		{ signal },
 	);
+	configurationMenuTriggers.forEach((trigger) => {
+		trigger.addEventListener("click", () => {
+			const configurationId = trigger.dataset.aiConfigurationMenuTrigger;
+
+			if (!configurationId) {
+				return;
+			}
+
+			setOpenConfigurationMenu(
+				openAiConfigurationMenuId === configurationId ? null : configurationId,
+			);
+			closeSelectMenus();
+			syncMarkup();
+		});
+	});
+	overviewConfigurationActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			const configurationId = action.dataset.aiConfigurationOverview;
+
+			if (!configurationId) {
+				return;
+			}
+
+			openConfigurationOverview(configurationId);
+		});
+	});
+	overviewCloseActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			closeConfigurationOverview();
+		});
+	});
 	document.addEventListener(
 		"pointerdown",
 		(event) => {
+			if (
+				event.target instanceof Node
+				&& [...configurationMenus, ...configurationMenuTriggers]
+					.some((element) => element.contains(event.target as Node))
+			) {
+				return;
+			}
+
+			if (openAiConfigurationMenuId) {
+				setOpenConfigurationMenu(null);
+				syncMarkup();
+				return;
+			}
+
 			if (
 				event.target instanceof Node
 				&& [...modelSelectMenus, ...(defaultModelMenu ? [defaultModelMenu] : [])]
@@ -641,6 +738,19 @@ export function mountAiSettingsPanelInteractions({
 		"keydown",
 		(event) => {
 			if (event.key !== "Escape") {
+				return;
+			}
+
+			if (aiConfigurationOverviewId) {
+				event.preventDefault();
+				closeConfigurationOverview();
+				return;
+			}
+
+			if (openAiConfigurationMenuId) {
+				event.preventDefault();
+				setOpenConfigurationMenu(null);
+				syncMarkup();
 				return;
 			}
 
@@ -1192,12 +1302,14 @@ export function mountAiSettingsPanelInteractions({
 	});
 
 	openAdvancedPageAction?.addEventListener("click", () => {
+		setOpenConfigurationMenu(null);
 		aiSettingsPage = "advanced";
 		setAiSettingsPage(aiSettingsPage);
 		syncMarkup();
 	});
 
 	backToConnectionsPageAction?.addEventListener("click", () => {
+		setOpenConfigurationMenu(null);
 		aiSettingsPage = "connections";
 		setAiSettingsPage(aiSettingsPage);
 		syncMarkup();
@@ -1260,6 +1372,7 @@ export function mountAiSettingsPanelInteractions({
 
 	deleteConfigurationActions.forEach((action) => {
 		action.addEventListener("click", () => {
+			setOpenConfigurationMenu(null);
 			const configurationId = action.dataset.aiConfigurationDelete;
 
 			if (!configurationId) {
@@ -1283,6 +1396,7 @@ export function mountAiSettingsPanelInteractions({
 			if (isTestingAiConnection) {
 				return;
 			}
+			setOpenConfigurationMenu(null);
 
 			const configurationId = action.dataset.aiConfigurationTest;
 			const configuration = aiSettingsStore
