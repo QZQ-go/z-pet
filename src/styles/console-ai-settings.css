@@ -256,27 +256,7 @@
 }
 
 .pet-ai-config-card .pet-ai-config-model-select-menu {
-  --pet-ui-select-menu-trigger-height: 32px;
-  --pet-ui-select-menu-option-height: 28px;
-  --pet-ui-select-menu-font-size: 13px;
-  --pet-ui-select-menu-trigger-radius: 8px;
-  --pet-ui-select-menu-list-radius: 8px;
-  --pet-ui-select-menu-trigger-x-padding: 10px;
   width: min(100%, 264px);
-}
-
-.pet-ai-config-card .pet-ui-select-menu__trigger {
-  border-color: var(--pet-console-border);
-  background: color-mix(in srgb, var(--pet-console-surface) 84%, var(--pet-console-surface-strong));
-  box-shadow: none;
-}
-
-.pet-ai-config-card .pet-ui-select-menu__trigger:hover,
-.pet-ai-config-card .pet-ui-select-menu__trigger:focus-visible,
-.pet-ai-config-card .pet-ui-select-menu__trigger[aria-expanded="true"] {
-  border-color: var(--pet-console-border-strong);
-  background: var(--pet-console-surface);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-console-accent) 10%, transparent);
 }
 
 .pet-ai-config-card .pet-ui-select-menu__list {

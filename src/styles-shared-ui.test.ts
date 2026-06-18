@@ -461,6 +461,16 @@ describe('shared UI styles contract', () => {
 			/border-radius:\s*12px;/,
 			/background:\s*var\(--pet-console-surface\);/,
 		]);
+		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ai-config-model-select-menu', [
+			/width:\s*min\(100%,\s*264px\);/,
+		]);
+		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ai-config-model-select-menu', [
+			/--pet-ui-select-menu-trigger-height:/,
+			/--pet-ui-select-menu-trigger-radius:/,
+			/--pet-ui-select-menu-list-radius:/,
+		]);
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ui-select-menu__trigger');
+		expectNoRuleIn(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ui-select-menu__trigger:hover,\n.pet-ai-config-card .pet-ui-select-menu__trigger:focus-visible,\n.pet-ai-config-card .pet-ui-select-menu__trigger[aria-expanded="true"]');
 	});
 
 	it('keeps legacy page tokens as aliases to the shared UI baseline', () => {
