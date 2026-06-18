@@ -165,9 +165,11 @@ async function checkDoneDocsHaveNoDriftSection(markdownFiles) {
 
 async function checkDevelopmentReadmeGrouping(markdownFiles) {
   const readmePath = path.join(repoRoot, 'docs/development/README.md');
+  const doneReadmePath = path.join(repoRoot, 'docs/development/done/README.md');
   const content = await readFile(readmePath, 'utf8');
+  const doneContent = await readFile(doneReadmePath, 'utf8');
   const activeSection = content.split('## Active')[1]?.split('## Done')[0] ?? '';
-  const doneSection = content.split('## Done')[1]?.split('## Deferred')[0] ?? '';
+  const doneSection = doneContent.split('## One-line Index')[1] ?? '';
 
   for (const filePath of markdownFiles) {
     const relativePath = path.relative(repoRoot, filePath);
@@ -189,7 +191,7 @@ async function checkDevelopmentReadmeGrouping(markdownFiles) {
     }
 
     if (status.startsWith('done') && !doneSection.includes(fileName)) {
-      failures.push(`done development doc is missing from Done: ${relativePath}`);
+      failures.push(`done development doc is missing from Done index: ${relativePath}`);
     }
   }
 }
