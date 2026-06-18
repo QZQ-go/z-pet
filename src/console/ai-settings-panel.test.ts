@@ -8,6 +8,7 @@ import {
 } from "../ai/ai-settings-store";
 import { defaultAiChatTraceStore } from "../chat/pet-chat-observability";
 import { mountPetConsoleApp } from "./app";
+import type { PetConsoleToastOptions } from "./pet-console-toast";
 import {
 	createStorageStub,
 	createTestAppearance,
@@ -2249,6 +2250,22 @@ describe("ai-settings-panel", () => {
 			expect(calls).toHaveLength(1);
 		});
 		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "正在测试 AI 连接",
+			message: "anthropic / claude-sonnet-4-5",
+			durationMs: 2200,
+		});
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "连接正常",
+				message: "anthropic / claude-sonnet-4-5 可以使用。",
+				tone: "success",
+				durationMs: 5200,
+				action: expect.objectContaining({
+					label: "复制摘要",
+				}),
+			}),
+		);
 
 		expect(withoutCredentialRefs(calls)).toEqual([
 			expect.objectContaining({
@@ -2259,15 +2276,15 @@ describe("ai-settings-panel", () => {
 				models: expect.any(Array),
 			}),
 			]);
-			openAdvancedPanel(root);
-			expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
-			expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
-			expect(root.textContent).not.toContain("Anthropic Messages");
-			expect(root.textContent).not.toContain("POST /messages");
-			expect(root.textContent).not.toContain("z-pet-local-file");
-			expect(root.textContent).not.toContain("https://api.anthropic.com/v1");
-			expect(root.textContent).not.toContain("secret");
-			expect(root.querySelector("[data-ai-connection-diagnostic-copy]")).toBeNull();
+		openAdvancedPanel(root);
+		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
+		expect(root.textContent).not.toContain("Anthropic Messages");
+		expect(root.textContent).not.toContain("POST /messages");
+		expect(root.textContent).not.toContain("z-pet-local-file");
+		expect(root.textContent).not.toContain("https://api.anthropic.com/v1");
+		expect(root.textContent).not.toContain("secret");
+		expect(root.querySelector("[data-ai-connection-diagnostic-copy]")).toBeNull();
 
 		openAiPanel(root);
 		findConfigurationAction("data-ai-configuration-delete")?.click();
@@ -2378,6 +2395,10 @@ describe("ai-settings-panel", () => {
 	it("keeps failed connection diagnostics out of the visible diagnostics page", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+		const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+		vi.stubGlobal("navigator", {
+			clipboard: { writeText },
+		});
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			modelId: "gpt-4o-mini",
@@ -2410,6 +2431,42 @@ describe("ai-settings-panel", () => {
 			expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.disabled).toBe(false);
 		});
 		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "正在测试 AI 连接",
+			message: "openai-compatible / gpt-4o-mini",
+			durationMs: 2200,
+		});
+		const toastOptions = toastControllerShowMock.mock.calls
+			.map((call) => (call as unknown as [PetConsoleToastOptions])[0]);
+		const resultToast = toastOptions
+			.find((options) => options.title === "API Key 无效");
+		expect(resultToast).toEqual(
+			expect.objectContaining({
+				message: "请检查 API Key 是否正确，或重新生成后保存。",
+				tone: "neutral",
+				durationMs: 5200,
+				action: expect.objectContaining({
+					label: "复制摘要",
+				}),
+			}),
+		);
+		if (!resultToast?.action) {
+			throw new Error("Expected failed connection toast to provide a copy action");
+		}
+		resultToast.action.onClick();
+		await vi.waitFor(() => {
+			expect(writeText).toHaveBeenCalledWith(expect.stringContaining("结果: API Key 无效"));
+		});
+		const copiedSummary = String(writeText.mock.calls[0]?.[0] ?? "");
+		expect(copiedSummary).toContain("HTTP: 401");
+		expect(copiedSummary).toContain("API 地址: https://api.example.com/v1");
+		expect(copiedSummary).not.toContain("api_key");
+		expect(copiedSummary).not.toContain("secret");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "测试摘要已复制",
+			message: "已复制脱敏后的连接测试结果。",
+			tone: "success",
+		});
 		openAdvancedPanel(root);
 
 		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();

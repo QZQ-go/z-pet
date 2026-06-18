@@ -259,6 +259,11 @@
   gap: 4px;
   min-width: 0;
 }
+.pet-console-toast__actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
 .pet-console-toast__eyebrow,
 .pet-console-toast__title,
 .pet-console-toast__message {
@@ -296,9 +301,26 @@
   font-weight: 500;
   cursor: pointer;
 }
+.pet-console-toast__action {
+  min-height: 24px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 24%, var(--pet-console-border, var(--pet-ui-border)));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 78%, var(--pet-console-accent, var(--pet-ui-accent)) 10%);
+  color: var(--pet-console-text, var(--pet-ui-text));
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pet-console-toast__action:hover {
+  border-color: color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 34%, var(--pet-console-border, var(--pet-ui-border)));
+  background: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 70%, var(--pet-console-accent, var(--pet-ui-accent)) 16%);
+}
 .pet-console-toast__dismiss:hover {
   color: var(--pet-console-text, var(--pet-ui-text));
 }
+.pet-console-toast__action:focus-visible,
 .pet-console-toast__dismiss:focus-visible {
   border-radius: 6px;
   outline: 2px solid var(--pet-console-accent, var(--pet-ui-accent));

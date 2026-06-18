@@ -61,4 +61,36 @@ describe('pet-console-toast', () => {
 		controller.destroy();
 		expect(host.innerHTML).toBe('');
 	});
+
+	it('supports a compact toast action without dismissing the toast', () => {
+		const host = document.createElement('div');
+		document.body.append(host);
+		const controller = createPetConsoleToastController(host, { defaultDurationMs: 0 });
+		const onClick = vi.fn();
+
+		const toastId = controller.show({
+			title: '连接正常',
+			message: 'OpenAI / gpt-4o-mini 可以使用。',
+			tone: 'success',
+			action: {
+				label: '复制摘要',
+				onClick,
+			},
+		});
+
+		const actionButton = host.querySelector<HTMLButtonElement>(
+			`[data-console-toast-action="${toastId}"]`,
+		);
+
+		if (!actionButton) {
+			throw new Error('Missing toast action button');
+		}
+
+		actionButton.click();
+
+		expect(onClick).toHaveBeenCalledTimes(1);
+		expect(host.querySelector(`[data-console-toast-item="${toastId}"]`)).not.toBeNull();
+
+		controller.destroy();
+	});
 });

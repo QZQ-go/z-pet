@@ -37,6 +37,11 @@ import {
 	createAiSettingsConnectionTestFailureDiagnostic,
 	createAiSettingsConnectionTestSnapshot,
 } from "./ai-settings-connection-test-actions";
+import {
+	formatAiConnectionDiagnosticClipboardSummary,
+	formatAiConnectionDiagnosticToastMessage,
+	formatAiConnectionDiagnosticToastTitle,
+} from "./ai-settings-diagnostics";
 import { createAiSettingsModelManagerController } from "./ai-settings-model-manager-interactions";
 import { createAiSettingsSelectMenuController } from "./ai-settings-select-menu-interactions";
 import type { PetConsoleToastController } from "./pet-console-toast";
@@ -176,6 +181,48 @@ export function mountAiSettingsPanelInteractions({
 	const readDraftApiKey = (): string | undefined => {
 		const apiKey = apiKeyInput?.value.trim();
 		return apiKey ? apiKey : undefined;
+	};
+
+	const copyTextToClipboard = (text: string): Promise<void> => {
+		const clipboard = navigator.clipboard;
+
+		if (!clipboard?.writeText) {
+			return Promise.reject(new Error("Clipboard API unavailable"));
+		}
+
+		return clipboard.writeText(text);
+	};
+
+	const showAiConnectionTestResultToast = (
+		diagnostic: AiConnectionDiagnostic,
+	): void => {
+		const summary = formatAiConnectionDiagnosticClipboardSummary(diagnostic);
+
+		toastController.show({
+			title: formatAiConnectionDiagnosticToastTitle(diagnostic),
+			message: formatAiConnectionDiagnosticToastMessage(diagnostic),
+			tone: diagnostic.ok ? "success" : "neutral",
+			durationMs: 5200,
+			action: {
+				label: "复制摘要",
+				onClick() {
+					void copyTextToClipboard(summary)
+						.then(() => {
+							toastController.show({
+								title: "测试摘要已复制",
+								message: "已复制脱敏后的连接测试结果。",
+								tone: "success",
+							});
+						})
+						.catch(() => {
+							toastController.show({
+								title: "复制失败",
+								message: "当前环境无法访问剪贴板，请稍后重试。",
+							});
+						});
+				},
+			},
+		});
 	};
 
 	const openFormActions = Array.from(
@@ -1409,17 +1456,23 @@ export function mountAiSettingsPanelInteractions({
 
 			isTestingAiConnection = true;
 			setIsTestingAiConnection(true);
+			toastController.show({
+				title: "正在测试 AI 连接",
+				message: `${configuration.providerId} / ${configuration.modelId}`,
+				durationMs: 2200,
+			});
 			syncMarkup();
 			void aiConnectionTester(
 				createAiSettingsConnectionTestSnapshot(configuration),
 			)
 				.then((diagnostic) => {
 					setAiConnectionDiagnostic(diagnostic);
+					showAiConnectionTestResultToast(diagnostic);
 				})
 				.catch(() => {
-					setAiConnectionDiagnostic(
-						createAiSettingsConnectionTestFailureDiagnostic(configuration),
-					);
+					const diagnostic = createAiSettingsConnectionTestFailureDiagnostic(configuration);
+					setAiConnectionDiagnostic(diagnostic);
+					showAiConnectionTestResultToast(diagnostic);
 				})
 				.finally(() => {
 					isTestingAiConnection = false;

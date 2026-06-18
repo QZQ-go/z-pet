@@ -60,6 +60,12 @@ function formatAiConnectionDiagnosticFailureTitle(
 	return "连接失败";
 }
 
+export function formatAiConnectionDiagnosticToastTitle(
+	diagnostic: AiConnectionDiagnostic,
+): string {
+	return formatAiConnectionDiagnosticTitle(diagnostic);
+}
+
 function formatAiConnectionDiagnosticAdvice(
 	diagnostic: AiConnectionDiagnostic,
 ): string {
@@ -88,6 +94,37 @@ function formatAiConnectionDiagnosticAdvice(
 		return "当前连接无法完成这项测试，请查看诊断详情确认兼容模式。";
 	}
 	return "请查看诊断详情确认服务商、模型、兼容模式和 API 地址。";
+}
+
+export function formatAiConnectionDiagnosticToastMessage(
+	diagnostic: AiConnectionDiagnostic,
+): string {
+	if (diagnostic.ok) {
+		return `${diagnostic.providerId} / ${diagnostic.modelId} 可以使用。`;
+	}
+
+	return formatAiConnectionDiagnosticAdvice(diagnostic);
+}
+
+export function formatAiConnectionDiagnosticClipboardSummary(
+	diagnostic: AiConnectionDiagnostic,
+): string {
+	const redactedBaseURL = redactAiConnectionBaseURL(diagnostic.baseURL);
+	const rows = [
+		["结果", formatAiConnectionDiagnosticTitle(diagnostic)],
+		["Provider", diagnostic.providerId],
+		["Model", diagnostic.modelId],
+		["兼容模式", formatAiApiFormatLabel(diagnostic.apiFormat)],
+		["Endpoint", formatAiConnectionEndpointPath(diagnostic.endpointKind)],
+		["Credential", diagnostic.credentialSource],
+		...(redactedBaseURL ? [["API 地址", redactedBaseURL]] : []),
+		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
+		...(diagnostic.ok ? [] : [["错误类别", diagnostic.errorKind]]),
+	];
+
+	return rows
+		.map(([label, value]) => `${label}: ${value}`)
+		.join("\n");
 }
 
 function formatAiFailureErrorTitle(errorCode: string): string {

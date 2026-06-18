@@ -7,6 +7,10 @@ export interface PetConsoleToastOptions {
 	message?: string;
 	tone?: PetConsoleToastTone;
 	durationMs?: number;
+	action?: {
+		label: string;
+		onClick(): void;
+	};
 }
 
 export interface PetConsoleToastController {
@@ -22,6 +26,10 @@ interface StoredPetConsoleToast {
 	message: string;
 	tone: PetConsoleToastTone;
 	durationMs: number;
+	action?: {
+		label: string;
+		onClick(): void;
+	};
 }
 
 const PET_CONSOLE_TOAST_DEFAULT_DURATION_MS = 2800;
@@ -46,6 +54,7 @@ function formatAnnouncement(toast: StoredPetConsoleToast): string {
 function renderToastMarkup(toast: StoredPetConsoleToast): string {
 	const escapedTitle = escapeHtml(toast.title);
 	const escapedMessage = escapeHtml(toast.message);
+	const escapedActionLabel = toast.action ? escapeHtml(toast.action.label) : '';
 
 	return `
 		<li class="${PET_CONSOLE_UI_CLASSES.toast}" data-console-toast-item="${toast.id}" data-tone="${toast.tone}">
@@ -54,14 +63,29 @@ function renderToastMarkup(toast: StoredPetConsoleToast): string {
 				<p class="pet-console-toast__title">${escapedTitle}</p>
 				${toast.message.length > 0 ? `<p class="pet-console-toast__message">${escapedMessage}</p>` : ''}
 			</div>
-			<button
-				class="pet-console-toast__dismiss"
-				type="button"
-				data-console-toast-dismiss="${toast.id}"
-				aria-label="关闭通知：${escapedTitle}"
-			>
-				关闭
-			</button>
+			<div class="pet-console-toast__actions">
+				${
+					toast.action
+						? `
+							<button
+								class="pet-console-toast__action"
+								type="button"
+								data-console-toast-action="${toast.id}"
+							>
+								${escapedActionLabel}
+							</button>
+						`
+						: ''
+				}
+				<button
+					class="pet-console-toast__dismiss"
+					type="button"
+					data-console-toast-dismiss="${toast.id}"
+					aria-label="关闭通知：${escapedTitle}"
+				>
+					关闭
+				</button>
+			</div>
 		</li>
 	`.trim();
 }
@@ -132,6 +156,15 @@ export function createPetConsoleToastController(
 			return;
 		}
 
+		const actionButton = target.closest<HTMLButtonElement>('[data-console-toast-action]');
+		if (actionButton) {
+			const toastId = actionButton.dataset.consoleToastAction;
+			const toast = toasts.find((candidate) => candidate.id === toastId);
+
+			toast?.action?.onClick();
+			return;
+		}
+
 		const button = target.closest<HTMLButtonElement>('[data-console-toast-dismiss]');
 
 		if (!button) {
@@ -151,7 +184,7 @@ export function createPetConsoleToastController(
 	render();
 
 	return {
-		show({ title, message = '', tone = 'neutral', durationMs = defaultDurationMs }: PetConsoleToastOptions): string {
+		show({ title, message = '', tone = 'neutral', durationMs = defaultDurationMs, action }: PetConsoleToastOptions): string {
 			const normalizedTitle = title.trim().length > 0 ? title.trim() : '设置已更新';
 			const normalizedMessage = message.trim();
 			const toast: StoredPetConsoleToast = {
@@ -160,6 +193,7 @@ export function createPetConsoleToastController(
 				message: normalizedMessage,
 				tone,
 				durationMs,
+				...(action ? { action } : {}),
 			};
 
 			nextToastId += 1;
