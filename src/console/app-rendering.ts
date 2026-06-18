@@ -197,6 +197,20 @@ function renderConsoleWorkspaceHeaderActions({
 		`.trim();
 	}
 
+	if (activeSection === "gallery") {
+		return renderConsoleWorkspaceHeaderMenuAction({
+			label: "图片库操作",
+			menuId: "gallery-toolbar-menu",
+			menuDataAttribute: "data-gallery-toolbar-menu",
+			attributes: {
+				"data-gallery-toolbar-menu-trigger": null,
+			},
+			menuItemsMarkup: `
+				<button class="pet-context-menu__action" type="button" role="menuitem" data-gallery-toolbar-upload>上传图片</button>
+			`.trim(),
+		});
+	}
+
 	if (activeSection !== "suite") {
 		return "";
 	}

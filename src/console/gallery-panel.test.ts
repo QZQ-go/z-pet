@@ -114,11 +114,11 @@ describe("gallery-panel", () => {
 		const galleryPanel = root.querySelector<HTMLElement>(
 			'[data-console-panel="gallery"]',
 		);
-		const galleryToolbar = root.querySelector<HTMLElement>(
-			"[data-gallery-toolbar]",
+		const galleryToolbarMenuTrigger = root.querySelector<HTMLElement>(
+			"[data-gallery-toolbar-menu-trigger]",
 		);
-		const galleryToolbarSummary = root.querySelector<HTMLElement>(
-			"[data-gallery-toolbar-summary]",
+		const galleryUploadAction = root.querySelector<HTMLElement>(
+			"[data-gallery-upload-action]",
 		);
 		const galleryLibrary = root.querySelector<HTMLElement>("[data-gallery-library]");
 		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
@@ -134,8 +134,11 @@ describe("gallery-panel", () => {
 
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-		expect(galleryToolbar).not.toBeNull();
-		expect(galleryToolbarSummary).toBeNull();
+		expect(root.querySelector("[data-gallery-toolbar]")).toBeNull();
+		expect(root.querySelector("[data-gallery-toolbar-summary]")).toBeNull();
+		expect(galleryToolbarMenuTrigger).not.toBeNull();
+		expect(galleryUploadAction).not.toBeNull();
+		expect(galleryUploadAction?.querySelector("[data-gallery-upload]")).not.toBeNull();
 		expect(galleryLibrary).not.toBeNull();
 		expect(root.querySelector("[data-gallery-meta]")).toBeNull();
 		expect(root.querySelector("[data-gallery-inspector]")).toBeNull();
@@ -190,10 +193,9 @@ describe("gallery-panel", () => {
 		).toBe("默认待机姿势");
 		expect(userPreview?.getAttribute("aria-label")).toBe("预览 安静待机");
 		expect(root.querySelector(".pet-gallery-card__status")).toBeNull();
-		expect(galleryToolbar?.textContent).toContain(
+		expect(root.textContent).not.toContain(
 			"系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。",
 		);
-		expect(galleryToolbar?.textContent).toContain("上传图片");
 		expect(root.textContent).not.toContain(
 			"轻点图片可查看预览；更多操作暂为 UI 占位。",
 		);
@@ -637,17 +639,17 @@ describe("gallery-panel", () => {
 		const galleryPanel = root.querySelector<HTMLElement>(
 			'[data-console-panel="gallery"]',
 		);
-		const galleryHeader = root.querySelector<HTMLElement>(
-			"[data-gallery-toolbar]",
+		const galleryUploadAction = root.querySelector<HTMLElement>(
+			"[data-gallery-upload-action]",
 		);
 		const galleryLibrary = root.querySelector<HTMLElement>("[data-gallery-library]");
 		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
 
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-		expect(galleryPanel?.textContent).toContain("Gallery");
+		expect(root.querySelector("[data-gallery-toolbar]")).toBeNull();
 		expect(root.querySelector('[data-console-summary="gallery"]')).toBeNull();
-		expect(galleryHeader).not.toBeNull();
+		expect(galleryUploadAction).not.toBeNull();
 		expect(galleryLibrary).not.toBeNull();
 		expect(root.querySelector("[data-gallery-inspector]")).toBeNull();
 		expect(galleryGrid).not.toBeNull();
@@ -669,8 +671,8 @@ describe("gallery-panel", () => {
 		);
 		expect(root.querySelector("[data-gallery-caption]")).not.toBeNull();
 
-		if (!galleryHeader || !galleryGrid) {
-			throw new Error("Expected gallery toolbar and grid to mount");
+		if (!galleryUploadAction || !galleryGrid) {
+			throw new Error("Expected gallery upload action and grid to mount");
 		}
 
 		const uploadInput = root.querySelector<HTMLInputElement>(

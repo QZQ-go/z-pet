@@ -37,6 +37,7 @@ import {
 } from "./suite-card-summary";
 import { renderConsolePetPreviewStage } from "./pet-preview-stage";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+import { renderConsoleFloatingAction } from "./workspace-header-actions";
 
 type PetGalleryOrigin = "system" | "user";
 
@@ -1039,19 +1040,9 @@ export function renderGalleryPanel({
 		...galleryItems.map((item) => ({ item, origin: "user" as const })),
 		...systemItems.map((item) => ({ item, origin: "system" as const })),
 	];
-	const caption =
-		"系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。";
 
 	return `
 		<section class="pet-console-panel" data-console-panel="gallery">
-			<div class="pet-gallery-panel__toolbar" data-gallery-toolbar>
-				<div class="pet-gallery-panel__toolbar-copy">
-					<p class="pet-console-section__eyebrow">Gallery / Asset Library</p>
-					<strong>系统与用户图片</strong>
-					<span>${caption}</span>
-				</div>
-				<label class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}"><span>上传图片</span><input data-gallery-upload type="file" accept="image/*" multiple /></label>
-			</div>
 			<div class="pet-gallery-library" data-gallery-library>
 				<div class="pet-gallery-library__main" data-gallery-library-main>
 					<div class="pet-gallery-grid" data-gallery-grid>
@@ -1067,6 +1058,15 @@ export function renderGalleryPanel({
 							)
 							.join("")}
 					</div>
+				</div>
+				<div class="pet-gallery-library__floating-action" data-gallery-upload-action>
+					${renderConsoleFloatingAction({
+						label: "上传图片",
+						title: "上传图片",
+						as: "label",
+						childrenMarkup: '<input data-gallery-upload type="file" accept="image/*" multiple />',
+						extraClassName: "pet-gallery-library__upload-action",
+					})}
 				</div>
 			</div>
 		</section>

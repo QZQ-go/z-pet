@@ -152,6 +152,15 @@ describe("console app", () => {
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
 		).not.toBeNull();
+
+		root
+			.querySelector<HTMLElement>("[data-console-compact-nav-item='gallery']")
+			?.click();
+
+		expect(root.querySelector('[data-console-workspace="gallery"]')).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-gallery-toolbar-menu-trigger]"),
+		).not.toBeNull();
 	});
 
 	it("mounts one persistent toast host outside the rerendered console markup", () => {

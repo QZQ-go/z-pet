@@ -17,6 +17,9 @@ export interface MountGalleryPanelInteractionsOptions {
 	signal: AbortSignal;
 	previewActions: HTMLButtonElement[];
 	uploadInput: HTMLInputElement | null;
+	toolbarMenuTrigger: HTMLButtonElement | null;
+	toolbarMenu: HTMLElement | null;
+	toolbarUploadAction: HTMLButtonElement | null;
 	menuTriggers: HTMLButtonElement[];
 	menus: HTMLElement[];
 	menuActions: HTMLButtonElement[];
@@ -64,6 +67,9 @@ export function mountGalleryPanelInteractions({
 	signal,
 	previewActions,
 	uploadInput,
+	toolbarMenuTrigger,
+	toolbarMenu,
+	toolbarUploadAction,
 	menuTriggers,
 	menus,
 	menuActions,
@@ -76,7 +82,17 @@ export function mountGalleryPanelInteractions({
 	syncMarkup,
 	toastController,
 }: MountGalleryPanelInteractionsOptions): void {
+	let isToolbarMenuOpen = false;
+
 	const syncGalleryMenuState = (): void => {
+		toolbarMenuTrigger?.setAttribute(
+			"aria-expanded",
+			isToolbarMenuOpen ? "true" : "false",
+		);
+		if (toolbarMenu) {
+			toolbarMenu.hidden = !isToolbarMenuOpen;
+		}
+
 		menuTriggers.forEach((trigger) => {
 			const targetId = trigger.dataset.galleryMenuTrigger;
 			trigger.setAttribute(
@@ -111,24 +127,34 @@ export function mountGalleryPanelInteractions({
 		);
 	};
 
+	const closeAllMenus = (): void => {
+		isToolbarMenuOpen = false;
+		setOpenGalleryMenuId(null);
+		syncGalleryMenuState();
+	};
+
 	root.addEventListener(
 		"click",
 		(event) => {
 			const target = event.target;
 
-			if (!(target instanceof Element) || getOpenGalleryMenuId() === null) {
+			if (
+				!(target instanceof Element) ||
+				(getOpenGalleryMenuId() === null && !isToolbarMenuOpen)
+			) {
 				return;
 			}
 
 			if (
 				target.closest("[data-gallery-menu]") ||
-				target.closest("[data-gallery-menu-trigger]")
+				target.closest("[data-gallery-menu-trigger]") ||
+				target.closest("[data-gallery-toolbar-menu]") ||
+				target.closest("[data-gallery-toolbar-menu-trigger]")
 			) {
 				return;
 			}
 
-			setOpenGalleryMenuId(null);
-			syncGalleryMenuState();
+			closeAllMenus();
 		},
 		{ signal },
 	);
@@ -136,12 +162,14 @@ export function mountGalleryPanelInteractions({
 	root.addEventListener(
 		"keydown",
 		(event) => {
-			if (event.key !== "Escape" || getOpenGalleryMenuId() === null) {
+			if (
+				event.key !== "Escape" ||
+				(getOpenGalleryMenuId() === null && !isToolbarMenuOpen)
+			) {
 				return;
 			}
 
-			setOpenGalleryMenuId(null);
-			syncGalleryMenuState();
+			closeAllMenus();
 		},
 		{ signal },
 	);
@@ -155,6 +183,27 @@ export function mountGalleryPanelInteractions({
 			{ signal },
 		);
 	});
+
+	toolbarMenuTrigger?.addEventListener(
+		"click",
+		() => {
+			isToolbarMenuOpen = !isToolbarMenuOpen;
+			setOpenGalleryMenuId(null);
+			syncGalleryMenuState();
+		},
+		{ signal },
+	);
+
+	toolbarUploadAction?.addEventListener(
+		"click",
+		() => {
+			isToolbarMenuOpen = false;
+			setOpenGalleryMenuId(null);
+			syncGalleryMenuState();
+			uploadInput?.click();
+		},
+		{ signal },
+	);
 
 	uploadInput?.addEventListener(
 		"change",
@@ -184,6 +233,7 @@ export function mountGalleryPanelInteractions({
 					]),
 				);
 				setOpenGalleryMenuId(null);
+				isToolbarMenuOpen = false;
 				uploadInput.value = "";
 				syncMarkup();
 				toastController.show({
@@ -214,6 +264,7 @@ export function mountGalleryPanelInteractions({
 					return;
 				}
 
+				isToolbarMenuOpen = false;
 				setOpenGalleryMenuId(
 					getOpenGalleryMenuId() === targetId ? null : targetId,
 				);

@@ -219,8 +219,8 @@ export function renderAiSettingsPanel({
 				</div>
 			</div>
 			<div class="pet-ai-config-create">
-				<button class="pet-ai-config-create__button" type="button" data-ai-settings-form-open="create" aria-label="新建 AI 连接" title="新建 AI 连接">
-					<span aria-hidden="true"></span>
+				<button class="pet-console-floating-action pet-ai-config-create__button" type="button" data-ai-settings-form-open="create" aria-label="新建 AI 连接" title="新建 AI 连接">
+					<span class="pet-console-floating-action__plus" aria-hidden="true"></span>
 				</button>
 			</div>
 			${renderAiSettingsFormDialog({

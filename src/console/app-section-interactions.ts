@@ -406,6 +406,15 @@ export function mountActiveConsoleSectionInteractions({
 		const galleryUploadInput = root.querySelector<HTMLInputElement>(
 			"[data-gallery-upload]",
 		);
+		const galleryToolbarMenuTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-gallery-toolbar-menu-trigger]",
+		);
+		const galleryToolbarMenu = root.querySelector<HTMLElement>(
+			"[data-gallery-toolbar-menu]",
+		);
+		const galleryToolbarUploadAction = root.querySelector<HTMLButtonElement>(
+			"[data-gallery-toolbar-upload]",
+		);
 		const previewActions = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview-open]"),
 		);
@@ -428,6 +437,9 @@ export function mountActiveConsoleSectionInteractions({
 			signal: mounted.galleryRootEventsController.signal,
 			previewActions,
 			uploadInput: galleryUploadInput,
+			toolbarMenuTrigger: galleryToolbarMenuTrigger,
+			toolbarMenu: galleryToolbarMenu,
+			toolbarUploadAction: galleryToolbarUploadAction,
 			menuTriggers,
 			menus,
 			menuActions,

@@ -15,6 +15,15 @@ export interface ConsoleWorkspaceHeaderMenuAction extends ConsoleWorkspaceHeader
 	menuItemsMarkup: string;
 }
 
+export interface ConsoleFloatingAction {
+	label: string;
+	title?: string;
+	attributes?: Record<string, string | null | undefined>;
+	as?: "button" | "label";
+	childrenMarkup?: string;
+	extraClassName?: string;
+}
+
 function renderAttributes(
 	attributes: Record<string, string | null | undefined> = {},
 ): string {
@@ -32,6 +41,10 @@ function renderAttributes(
 
 function renderGearIcon(): string {
 	return `<span class="pet-console-workspace-actions__gear" aria-hidden="true">⚙</span>`;
+}
+
+function renderPlusIcon(): string {
+	return `<span class="pet-console-floating-action__plus" aria-hidden="true"></span>`;
 }
 
 export function renderConsoleWorkspaceHeaderAction({
@@ -59,6 +72,29 @@ export function renderConsoleWorkspaceHeaderAction({
 			${renderGearIcon()}
 		</button>
 	`.trim();
+}
+
+export function renderConsoleFloatingAction({
+	label,
+	title = label,
+	attributes,
+	as = "button",
+	childrenMarkup = "",
+	extraClassName = "",
+}: ConsoleFloatingAction): string {
+	const className = [
+		"pet-console-floating-action",
+		extraClassName,
+	]
+		.filter(Boolean)
+		.join(" ");
+	const commonAttributes = `class="${className}" aria-label="${escapeHtml(label)}" title="${escapeHtml(title)}"${renderAttributes(attributes)}`;
+
+	if (as === "label") {
+		return `<label ${commonAttributes}>${renderPlusIcon()}${childrenMarkup}</label>`;
+	}
+
+	return `<button ${commonAttributes} type="button">${renderPlusIcon()}${childrenMarkup}</button>`;
 }
 
 export function renderConsoleWorkspaceHeaderMenuAction({
