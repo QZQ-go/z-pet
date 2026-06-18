@@ -12,7 +12,11 @@ import {
   isActionEditorActionGroupMatchedByTrigger,
   renderActionEditorTriggerField,
 } from "./action-editor-trigger-field";
-import { getPaginatedListPageCount } from "./paginated-list";
+import {
+  formatPaginatedListRangeLabel,
+  getPaginatedListPageCount,
+  paginateListItems,
+} from "./paginated-list";
 
 export type PetActionEditorActionGroupFilter =
   | "all"
@@ -24,7 +28,7 @@ export function mountActionEditorActionGroupListInteractions({
   root,
   signal,
   actionCards,
-  filterActions,
+  filterSelect,
   previousPageAction,
   nextPageAction,
   resultSummary,
@@ -43,7 +47,7 @@ export function mountActionEditorActionGroupListInteractions({
   root: HTMLElement;
   signal: AbortSignal;
   actionCards: readonly HTMLElement[];
-  filterActions: readonly HTMLButtonElement[];
+  filterSelect: HTMLSelectElement | null;
   previousPageAction: HTMLButtonElement | null;
   nextPageAction: HTMLButtonElement | null;
   resultSummary: HTMLElement | null;
@@ -76,12 +80,11 @@ export function mountActionEditorActionGroupListInteractions({
   };
 
   const getActiveFilterLabel = (): string => {
-    const activeFilter = getActiveFilter();
-    const activeAction = filterActions.find(
-      (action) => action.dataset.actionEditorStateFilter === activeFilter,
+    const activeOption = Array.from(filterSelect?.options ?? []).find(
+      (option) => option.value === getActiveFilter(),
     );
 
-    return activeAction?.textContent?.trim() ?? "全部";
+    return activeOption?.textContent?.trim() ?? "全部";
   };
 
   const getVisibleCardCandidates = (): HTMLElement[] => {
@@ -96,45 +99,37 @@ export function mountActionEditorActionGroupListInteractions({
 
   const syncListView = (): void => {
     const candidates = getVisibleCardCandidates();
-    const pageCount = getActionEditorActionGroupPageCount(candidates.length);
-    const activePage = Math.min(Math.max(getActivePage(), 1), pageCount);
-    setActivePage(activePage);
+    const pagination = paginateListItems({
+      items: candidates,
+      page: getActivePage(),
+      itemsPerPage: ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
+    });
+    setActivePage(pagination.page);
 
-    const startIndex = (activePage - 1) * ACTION_EDITOR_ACTION_GROUPS_PER_PAGE;
-    const visibleCards = new Set(
-      candidates.slice(
-        startIndex,
-        startIndex + ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
-      ),
-    );
+    const visibleCards = new Set(pagination.pageItems);
 
     actionCards.forEach((card) => {
       card.hidden = !visibleCards.has(card);
     });
 
-    filterActions.forEach((action) => {
-      action.setAttribute(
-        "aria-pressed",
-        action.dataset.actionEditorStateFilter === getActiveFilter()
-          ? "true"
-          : "false",
-      );
-    });
+    if (filterSelect) {
+      filterSelect.value = getActiveFilter();
+    }
 
     if (resultSummary) {
-      resultSummary.textContent = `${getActiveFilterLabel()} · ${candidates.length} 项`;
+      resultSummary.textContent = `${getActiveFilterLabel()} · ${formatPaginatedListRangeLabel(pagination)}`;
     }
 
     if (paginationStatus) {
-      paginationStatus.textContent = `第 ${activePage}/${pageCount} 页`;
+      paginationStatus.textContent = `第 ${pagination.page}/${pagination.pageCount} 页`;
     }
 
     if (previousPageAction) {
-      previousPageAction.disabled = activePage <= 1;
+      previousPageAction.disabled = pagination.page <= 1;
     }
 
     if (nextPageAction) {
-      nextPageAction.disabled = activePage >= pageCount;
+      nextPageAction.disabled = pagination.page >= pagination.pageCount;
     }
 
     const openMenuId = getOpenMenuId();
@@ -219,18 +214,10 @@ export function mountActionEditorActionGroupListInteractions({
     });
   });
 
-  filterActions.forEach((action) => {
-    action.addEventListener("click", () => {
-      const nextFilter = action.dataset.actionEditorStateFilter;
-
-      if (!nextFilter) {
-        return;
-      }
-
-      setActiveFilter(nextFilter as PetActionEditorActionGroupFilter);
-      setActivePage(1);
-      syncListView();
-    });
+  filterSelect?.addEventListener("change", () => {
+    setActiveFilter(filterSelect.value as PetActionEditorActionGroupFilter);
+    setActivePage(1);
+    syncListView();
   });
 
   previousPageAction?.addEventListener("click", () => {
@@ -444,33 +431,31 @@ function renderActionEditorActionGroupListToolbar({
     actionGroups,
     filter: activeOption.id,
   });
-  const pageCount = getActionEditorActionGroupPageCount(filteredCount);
-  const clampedPage = Math.min(Math.max(activePage, 1), pageCount);
+  const pagination = paginateListItems({
+    items: Array.from({ length: filteredCount }),
+    page: activePage,
+    itemsPerPage: ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
+  });
 
   return `
 		<div class="pet-action-editor-list-controls" data-action-editor-list-toolbar>
-			<div class="pet-action-editor-list-controls__filters" role="group" aria-label="按状态组筛选动作组">
-				${filterOptions
-          .map(
-            (option) => `
-							<button
-								class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-list-controls__filter"
-								type="button"
-								data-action-editor-state-filter="${option.id}"
-								aria-pressed="${option.id === activeOption.id ? "true" : "false"}"
-							>
-								${option.label}
-							</button>
-						`,
-          )
-          .join("")}
-			</div>
+			<label class="pet-action-editor-list-controls__filter" for="action-editor-state-filter">
+				<span>筛选</span>
+				<select id="action-editor-state-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-list-controls__filter-select" data-action-editor-state-filter>
+					${filterOptions
+            .map(
+              (option) =>
+                `<option value="${option.id}"${option.id === activeOption.id ? " selected" : ""}>${option.label}</option>`,
+            )
+            .join("")}
+				</select>
+			</label>
 			<div class="pet-action-editor-list-controls__meta">
-				<span data-action-editor-list-summary>${activeOption.label} · ${filteredCount} 项</span>
+				<span data-action-editor-list-summary>${activeOption.label} · ${formatPaginatedListRangeLabel(pagination)}</span>
 				<div class="pet-action-editor-pagination" data-action-editor-pagination-controls>
-					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-pagination__action" type="button" data-action-editor-pagination="previous"${clampedPage <= 1 ? " disabled" : ""}>上一页</button>
-					<span class="pet-action-editor-pagination__status" data-action-editor-pagination-status>第 ${clampedPage}/${pageCount} 页</span>
-					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-pagination__action" type="button" data-action-editor-pagination="next"${clampedPage >= pageCount ? " disabled" : ""}>下一页</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-pagination__action" type="button" data-action-editor-pagination="previous"${pagination.page <= 1 ? " disabled" : ""}>上一页</button>
+					<span class="pet-action-editor-pagination__status" data-action-editor-pagination-status>第 ${pagination.page}/${pagination.pageCount} 页</span>
+					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-pagination__action" type="button" data-action-editor-pagination="next"${pagination.page >= pagination.pageCount ? " disabled" : ""}>下一页</button>
 				</div>
 			</div>
 		</div>

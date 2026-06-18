@@ -673,10 +673,8 @@ export function mountActionEditorPanelInteractions({
     const actionCards = Array.from(
       root.querySelectorAll<HTMLElement>("[data-action-editor-action-card]"),
     );
-    const filterActions = Array.from(
-      root.querySelectorAll<HTMLButtonElement>(
-        "[data-action-editor-state-filter]",
-      ),
+    const filterSelect = root.querySelector<HTMLSelectElement>(
+      "[data-action-editor-state-filter]",
     );
     const previousPageAction = root.querySelector<HTMLButtonElement>(
       '[data-action-editor-pagination="previous"]',
@@ -719,7 +717,7 @@ export function mountActionEditorPanelInteractions({
       root,
       signal,
       actionCards,
-      filterActions,
+      filterSelect,
       previousPageAction,
       nextPageAction,
       resultSummary,

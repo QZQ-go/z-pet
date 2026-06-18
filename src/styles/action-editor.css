@@ -23,16 +23,38 @@
   background: color-mix(in srgb, var(--pet-console-surface) 82%, transparent);
 }
 
-.pet-action-editor-list-controls__filters {
+.pet-action-editor-list-controls__filter {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--pet-console-subtle);
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
 }
 
-.pet-action-editor-list-controls__filter[aria-pressed="true"] {
-  background: var(--pet-console-surface-strong);
+.pet-action-editor-list-controls__filter-select {
+  --pet-ui-control-font-size: 13px;
+  --pet-ui-control-radius: 8px;
+  width: 148px;
+  min-height: 32px;
+  padding: 0 30px 0 10px;
+  border-color: var(--pet-console-border);
+  border-radius: 8px;
+  background-color: color-mix(in srgb, var(--pet-console-surface) 84%, var(--pet-console-surface-strong));
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
   color: var(--pet-console-text);
+  font-size: 13px;
+  box-shadow: none;
+}
+
+.pet-action-editor-list-controls__filter-select:hover,
+.pet-action-editor-list-controls__filter-select:focus-visible {
   border-color: var(--pet-console-border-strong);
+  background-color: var(--pet-console-surface);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-console-accent) 10%, transparent);
+  outline: none;
 }
 
 .pet-action-editor-list-controls__meta {

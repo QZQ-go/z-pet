@@ -246,14 +246,8 @@ describe("action-editor-card", () => {
       )
       ?.click();
 
-    const freeActivityFilter = root.querySelector<HTMLButtonElement>(
-      '[data-action-editor-state-filter="free-activity"]',
-    );
-    const expressionFilter = root.querySelector<HTMLButtonElement>(
-      '[data-action-editor-state-filter="expression"]',
-    );
-    const allFilter = root.querySelector<HTMLButtonElement>(
-      '[data-action-editor-state-filter="all"]',
+    const filterSelect = root.querySelector<HTMLSelectElement>(
+      "[data-action-editor-state-filter]",
     );
     const pageStatus = root.querySelector<HTMLElement>(
       "[data-action-editor-pagination-status]",
@@ -262,17 +256,23 @@ describe("action-editor-card", () => {
       "[data-action-editor-list-summary]",
     );
 
-    freeActivityFilter?.click();
+    expect(filterSelect).not.toBeNull();
 
-    expect(freeActivityFilter?.getAttribute("aria-pressed")).toBe("true");
-    expect(allFilter?.getAttribute("aria-pressed")).toBe("false");
+    if (!filterSelect) {
+      throw new Error("Expected actionEditor state filter select to mount");
+    }
+
+    filterSelect.value = "free-activity";
+    filterSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+    expect(filterSelect.value).toBe("free-activity");
     expect(
       getVisibleActionEditorActionCards(root).map(
         (card) => card.dataset.actionEditorActionCard,
       ),
     ).toEqual(["rest-phone", "rest-tiptoe", "rest-popsicle"]);
     expect(pageStatus?.textContent).toBe("第 1/1 页");
-    expect(resultSummary?.textContent).toBe("自由活动 · 3 项");
+    expect(resultSummary?.textContent).toBe("自由活动 · 1-3 / 3 项");
     expect(
       root.querySelector<HTMLButtonElement>(
         '[data-action-editor-pagination="previous"]',
@@ -284,9 +284,10 @@ describe("action-editor-card", () => {
       )?.disabled,
     ).toBe(true);
 
-    expressionFilter?.click();
+    filterSelect.value = "expression";
+    filterSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-    expect(expressionFilter?.getAttribute("aria-pressed")).toBe("true");
+    expect(filterSelect.value).toBe("expression");
     expect(getVisibleActionEditorActionCards(root).map((card) => card.dataset.actionEditorActionCard)).toEqual([
       "expression",
       "expression-singing",
@@ -297,16 +298,22 @@ describe("action-editor-card", () => {
       "expression-smug",
       "expression-confused",
     ]);
-    expect(resultSummary?.textContent).toBe("表情 · 8 项");
+    expect(resultSummary?.textContent).toBe("表情 · 1-8 / 8 项");
 
-    allFilter?.click();
+    filterSelect.value = "all";
+    filterSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-    expect(allFilter?.getAttribute("aria-pressed")).toBe("true");
+    expect(filterSelect.value).toBe("all");
     expect(getVisibleActionEditorActionCards(root)).toHaveLength(17);
-    expect(resultSummary?.textContent).toBe("全部 · 17 项");
+    expect(resultSummary?.textContent).toBe("全部 · 1-17 / 17 项");
     expect(pageStatus?.textContent).toBe("第 1/1 页");
     expect(
-      root.querySelector('[data-action-editor-state-filter^="trigger:"]'),
+      Array.from(filterSelect.options).some((option) =>
+        option.value.startsWith("trigger:"),
+      ),
+    ).toBe(false);
+    expect(
+      root.querySelector('[data-action-editor-state-filter][value^="trigger:"]'),
     ).toBeNull();
   });
 
