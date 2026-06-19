@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
+import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
@@ -67,6 +68,10 @@ function expectActiveDefaultSuiteGalleryProjection(
 
 function getUserGalleryItems(galleryItems: readonly PetGalleryItem[]): PetGalleryItem[] {
 	return galleryItems.filter((item) => !item.assetId);
+}
+
+function createDefaultBundledTestAppearance() {
+	return createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
 }
 
 describe("gallery-panel", () => {
@@ -423,7 +428,7 @@ describe("gallery-panel", () => {
 		const storage = createStorageStub();
 
 		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
+			appearance: createDefaultBundledTestAppearance(),
 			storage,
 			bundledGalleryItems: [
 				{
@@ -468,6 +473,44 @@ describe("gallery-panel", () => {
 				'[data-gallery-item-id="bundled-greeting-phone-call"] [data-gallery-caption]',
 			)?.textContent,
 		).toBe("Q版小舞（触发态-打电话）");
+	});
+
+	it("hides bundled system images that duplicate runtime slot sources", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createDefaultBundledTestAppearance(),
+			storage,
+			bundledGalleryItems: [
+				{
+					id: "bundled-xiaoz-rest-phone",
+					title: "小Z（休息态-玩手机）",
+					description: "系统内置小 Z 素材。",
+					src: DEFAULT_BUNDLED_PET_ASSET_SOURCES["rest-phone"],
+				},
+				{
+					id: "bundled-xiaoz-rest-phone-2",
+					title: "小Z（休息态-玩手机-2）",
+					description: "系统内置小 Z 素材。",
+					src: "/pet-xiaoz-rest-phone-2.webp",
+				},
+			],
+		});
+
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector('[data-gallery-preview-open="rest-phone"]'),
+		).not.toBeNull();
+		expect(
+			root.querySelector('[data-gallery-preview-open="bundled-xiaoz-rest-phone"]'),
+		).toBeNull();
+		expect(
+			root.querySelector('[data-gallery-preview-open="bundled-xiaoz-rest-phone-2"]'),
+		).not.toBeNull();
+		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(19);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
 	});
 
 	it("dismisses an open gallery menu on outside click and Escape", () => {

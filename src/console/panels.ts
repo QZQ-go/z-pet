@@ -764,10 +764,23 @@ export function createSystemGalleryItems(
 				title: copy.title,
 				description: copy.description,
 				src: resolveAssetForSlot(appearance, visualSlot).src,
-		};
-	});
+			};
+		});
 
-	return [...slotItems, ...bundledGalleryItems.map((item) => ({ ...item }))];
+	const seenSources = new Set(slotItems.map((item) => item.src.trim()));
+	const uniqueBundledItems = bundledGalleryItems
+		.filter((item) => {
+			const source = item.src.trim();
+			if (seenSources.has(source)) {
+				return false;
+			}
+
+			seenSources.add(source);
+			return true;
+		})
+		.map((item) => ({ ...item }));
+
+	return [...slotItems, ...uniqueBundledItems];
 }
 
 export function isDefaultPetSuite(suite: PetSuite): boolean {
