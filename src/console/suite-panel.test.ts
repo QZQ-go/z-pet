@@ -1800,7 +1800,11 @@ describe("suite-panel", () => {
 		expect(bunnyCard.textContent).toContain("1 个图库项");
 		expect(bunnyCard.textContent).toContain("1 个新增动作组");
 		expect(bunnyCard.textContent).toContain("本地创建");
-		expect(bunnyCard.textContent).toContain("2 / 6 核心素材");
+		expect(bunnyCard.textContent).not.toContain("核心素材");
+		expect(bunnyCard.querySelector(".pet-console-suite-card__chips")).toBeNull();
+		expect(
+			bunnyCard.querySelector(".pet-console-suite-card__completeness"),
+		).toBeNull();
 		expect(bunnyCard.textContent).toContain("2 KB");
 		expect(bunnyCard.textContent).toContain("PNG");
 		expect(bunnyCard.textContent).toContain("最大 256px");
@@ -1810,7 +1814,7 @@ describe("suite-panel", () => {
 			),
 		).toBeNull();
 		expect(foxCard.textContent).toContain("导入包");
-		expect(foxCard.textContent).toContain("1 / 6 核心素材");
+		expect(foxCard.textContent).not.toContain("核心素材");
 		expect(foxCard.textContent).toContain("4 KB");
 		expect(foxCard.textContent).toContain("WebP");
 		expect(foxCard.textContent).toContain("最大 512px");

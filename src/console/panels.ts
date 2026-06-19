@@ -300,18 +300,6 @@ function renderSuitePreview(summary: PetSuiteCardSummary): string {
 	`.trim();
 }
 
-function renderSuiteCardTags(summary: PetSuiteCardSummary): string {
-	const tags = summary.configuredCoreSlotLabels.slice(0, 3);
-
-	if (tags.length === 0) {
-		return `<span class="pet-console-suite-card__muted">核心素材待配置</span>`;
-	}
-
-	return tags
-		.map((label) => `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-card__chip">${escapeHtml(label)}</span>`)
-		.join("");
-}
-
 function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 	const sizeLabel = formatSuiteSizeLabel(summary.totalAssetBytes);
 	const secondaryItems = [
@@ -421,14 +409,6 @@ export function renderPetSuitePanel({
 											${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-card__status">当前使用</span>` : ""}
 										</div>
 										${renderSuiteMetadata(summary)}
-										<div class="pet-console-suite-card__footer">
-											<div class="pet-console-suite-card__chips" aria-label="核心素材槽位">
-												${renderSuiteCardTags(summary)}
-											</div>
-											<span class="pet-console-suite-card__completeness" data-suite-completeness-tone="${summary.completeness.tone}">
-												${escapeHtml(summary.completeness.label)}
-											</span>
-										</div>
 									</div>
 									<div class="pet-console-suite-card__actions">
 										${isActiveSuite ? "" : `

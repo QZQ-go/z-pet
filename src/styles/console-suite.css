@@ -256,38 +256,6 @@
   font-size: 12px !important;
 }
 
-.pet-console-suite-card__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  min-width: 0;
-}
-
-.pet-console-suite-card__chip {
-  min-height: 22px;
-  font-size: 11px;
-}
-
-.pet-console-suite-card__muted,
-.pet-console-suite-card__completeness {
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
-  font-size: 12px;
-  line-height: 1.35;
-}
-
-.pet-console-suite-card__completeness {
-  flex: 0 0 auto;
-}
-
-.pet-console-suite-card__completeness[data-suite-completeness-tone="warning"] {
-  color: #8a5a00;
-}
-
-.pet-console-suite-card__completeness[data-suite-completeness-tone="success"] {
-  color: #1f7a3a;
-}
-
 .pet-console-suite-card__actions {
   display: flex;
   align-items: center;
