@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 import {
   BUNDLED_SYSTEM_GALLERY_ITEMS,
@@ -29,5 +32,35 @@ describe('pet-bundled-assets', () => {
     expect(BUNDLED_SYSTEM_GALLERY_ITEMS.map((item) => item.title)).toContain(
       '小Z（反馈-思考-2）',
     );
+  });
+
+  it('does not keep duplicate bundled bitmap payloads under different file names', () => {
+    const assetsDirectory = join(process.cwd(), 'src/assets');
+    const hashesByDigest = new Map<string, string[]>();
+
+    for (const fileName of readdirSync(assetsDirectory).sort()) {
+      if (!/\.(?:png|webp)$/iu.test(fileName)) {
+        continue;
+      }
+
+      const filePath = join(assetsDirectory, fileName);
+      if (!statSync(filePath).isFile()) {
+        continue;
+      }
+
+      const digest = createHash('sha256')
+        .update(readFileSync(filePath))
+        .digest('hex');
+      hashesByDigest.set(digest, [
+        ...(hashesByDigest.get(digest) ?? []),
+        fileName,
+      ]);
+    }
+
+    const duplicates = Array.from(hashesByDigest.values())
+      .filter((fileNames) => fileNames.length > 1)
+      .map((fileNames) => fileNames.join(', '));
+
+    expect(duplicates).toEqual([]);
   });
 });
