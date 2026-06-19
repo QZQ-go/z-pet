@@ -20,6 +20,8 @@
 
 ## 当前报告
 
+- [OpenPets Deep Dive](./2026-06-19-openpets-deep-dive.md)
+- [Desktop Pet Competitor Research](./2026-06-19-desktop-pet-competitor-research.md)
 - [Cherry Studio Chat Resize and Stage Fit Reference](./2026-06-12-cherry-studio-chat-resize-and-stage-fit-reference.md)
 - [Cherry Studio Chat Window Sizing Reference](./2026-06-10-cherry-studio-chat-window-sizing-reference.md)
 - [Agentic UI Development Community Methods](./2026-06-09-agentic-ui-development-community-methods.md)
