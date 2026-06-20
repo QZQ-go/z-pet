@@ -164,6 +164,20 @@ export function openActionEditorAssetsPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
 }
 
+export function openActionEditorAdvancedEditor(root: HTMLElement): void {
+	openActionEditorAssetsPanel(root);
+
+	const openButton = root.querySelector<HTMLButtonElement>(
+		"[data-action-editor-advanced-open]",
+	);
+
+	if (!openButton) {
+		throw new Error("Expected action editor advanced entry to mount");
+	}
+
+	openButton.click();
+}
+
 export function getActionEditorActionCard(
 	root: HTMLElement,
 	slot: string,
@@ -194,7 +208,7 @@ export function openRestPhoneActionEditorCard(root: HTMLElement): HTMLElement {
 export function openActionEditorCreateGroupForm(
 	root: HTMLElement,
 ): HTMLFormElement {
-	openActionEditorAssetsPanel(root);
+	openActionEditorAdvancedEditor(root);
 
 	const openButton = root.querySelector<HTMLButtonElement>(
 		"[data-action-editor-create-group-open]",

@@ -17,6 +17,7 @@ import {
   expectDefaultSuiteRestPhoneSource,
   getActionEditorActionCard,
   getVisibleActionEditorActionCards,
+  openActionEditorAdvancedEditor,
   openActionEditorAssetsPanel,
   openRestPhoneActionEditorCard,
   seedTwoSuitePreferences,
@@ -154,15 +155,8 @@ describe("action-editor-card", () => {
       restPhoneCard.querySelector('[data-settings-status="rest-phone"]'),
     ).not.toBeNull();
     expect(
-      root.querySelector('[data-action-editor-detail-controls="rest-phone"]')?.hasAttribute("hidden"),
-    ).toBe(true);
-    expect(
-      getComputedStyle(
-        root.querySelector<HTMLElement>(
-          '[data-action-editor-detail-controls="rest-phone"]',
-        ) as HTMLElement,
-      ).display,
-    ).toBe("none");
+      root.querySelector('[data-action-editor-detail-controls="rest-phone"]'),
+    ).toBeNull();
     expect(
       expressionCard.querySelector<HTMLElement>(
         '[data-action-editor-state-tag="expression"]',
@@ -357,7 +351,7 @@ describe("action-editor-card", () => {
 
     expect(chooseLibrary).not.toBeNull();
     expect(reset).not.toBeNull();
-    expect(card.querySelector('[data-action-editor-manage-materials="idle"]')?.textContent).toContain("详情");
+    expect(card.querySelector('[data-action-editor-manage-materials="idle"]')?.textContent).toContain("管理素材");
     expect(rowActions?.contains(reset)).toBe(true);
     expect(rowActions?.contains(chooseLibrary)).not.toBe(true);
     expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
@@ -578,7 +572,7 @@ describe("action-editor-card", () => {
     );
   });
 
-  it("moves actionEditor behavior controls into the detail inspector", () => {
+  it("keeps behavior controls out of the basic material manager", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -599,27 +593,14 @@ describe("action-editor-card", () => {
       '[data-action-editor-detail-inspector="rest-phone"]',
     );
 
-    expect(inspector).not.toBeNull();
+    expect(inspector).toBeNull();
     expect(
       root.querySelector(
         '[data-action-editor-choose-library="rest-phone"]',
       ),
     ).toBeNull();
-    expect(
-      inspector?.querySelector(
-        '[data-action-editor-action-template="rest-phone"]',
-      ),
-    ).not.toBeNull();
-    expect(
-      inspector?.querySelector(
-        '[data-action-editor-trigger-rule="rest-phone"][data-action-editor-trigger-current-token="scheduler.free-activity"] [data-action-editor-trigger-source]',
-      ),
-    ).not.toBeNull();
-    expect(inspector?.textContent).toContain("随机自由活动");
-    expect(inspector?.textContent).toContain("触发方式");
-    expect(inspector?.textContent).toContain(
-      "修改后会在下次进入该动作组时生效",
-    );
+    expect(root.textContent).not.toContain("触发方式");
+    expect(root.textContent).not.toContain("修改后会在下次进入该动作组时生效");
   });
 
   it("shows a scoped toast when resetting a actionEditor asset back to default", () => {
@@ -752,7 +733,7 @@ describe("action-editor-card", () => {
       storage,
     });
 
-    openActionEditorAssetsPanel(root);
+    openActionEditorAdvancedEditor(root);
 
     expect(
       getActionEditorActionCard(root, "rest-tiptoe").textContent,

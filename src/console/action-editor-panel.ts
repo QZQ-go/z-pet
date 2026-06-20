@@ -52,6 +52,7 @@ import { formatDuration } from "./rendering";
 
 export type PetActionEditorAssetsPage =
   | "list"
+  | "advanced-editor"
   | "picker"
   | "material-manager"
   | "create-group"
@@ -61,6 +62,7 @@ export interface ActionEditorPanelState {
   activeAssetsPage: PetActionEditorAssetsPage;
   activePickerActionGroupId: string | null;
   activeMaterialManagerActionGroupId: string | null;
+  activeMaterialManagerReturnPage: "list" | "advanced-editor";
   activeActionGroupFilter: PetActionEditorActionGroupFilter;
   activeActionGroupPage: number;
   pickerSearchQuery: string;
@@ -80,6 +82,7 @@ export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
     activeAssetsPage: "list",
     activePickerActionGroupId: null,
     activeMaterialManagerActionGroupId: null,
+    activeMaterialManagerReturnPage: "list",
     activeActionGroupFilter: "all",
     activeActionGroupPage: 1,
     pickerSearchQuery: "",
@@ -389,11 +392,18 @@ export function mountActionEditorPanelInteractions({
   const openActionEditorMaterialManagerForActionGroup = (
     actionGroupId: string,
   ): void => {
+    state.activeMaterialManagerReturnPage =
+      state.activeAssetsPage === "advanced-editor" ? "advanced-editor" : "list";
     state.activeAssetsPage = "material-manager";
     state.activePickerActionGroupId = null;
     state.activeMaterialManagerActionGroupId = actionGroupId;
     state.pickerSearchQuery = "";
     state.pickerCurrentItemId = null;
+    syncMarkup();
+  };
+  const openActionEditorAdvancedEditor = (): void => {
+    state.activeAssetsPage = "advanced-editor";
+    resetActionEditorPickerState(state);
     syncMarkup();
   };
   const persistActionGroupMaterialPools = (
@@ -669,7 +679,13 @@ export function mountActionEditorPanelInteractions({
     preferencesStorage,
   });
 
-  if (state.activeAssetsPage === "list") {
+  if (state.activeAssetsPage === "list" || state.activeAssetsPage === "advanced-editor") {
+    const openAdvancedEditorAction = root.querySelector<HTMLButtonElement>(
+      "[data-action-editor-advanced-open]",
+    );
+    const backToMaterialsAction = root.querySelector<HTMLButtonElement>(
+      "[data-action-editor-materials-back]",
+    );
     const actionCards = Array.from(
       root.querySelectorAll<HTMLElement>("[data-action-editor-action-card]"),
     );
@@ -713,6 +729,13 @@ export function mountActionEditorPanelInteractions({
         "[data-action-editor-trigger-target]",
       ),
     );
+    openAdvancedEditorAction?.addEventListener("click", openActionEditorAdvancedEditor);
+    backToMaterialsAction?.addEventListener("click", () => {
+      state.activeAssetsPage = "list";
+      resetActionEditorPickerState(state);
+      syncMarkup();
+    });
+
     mountActionEditorActionGroupListInteractions({
       root,
       signal,
@@ -814,11 +837,13 @@ export function mountActionEditorPanelInteractions({
         });
       });
 
-      mountActionGroupAdvancedControls({
-        actionGroup,
-        container: actionCard,
-        title: actionGroupTitle,
-      });
+      if (state.activeAssetsPage === "advanced-editor") {
+        mountActionGroupAdvancedControls({
+          actionGroup,
+          container: actionCard,
+          title: actionGroupTitle,
+        });
+      }
     });
 
     const resolveDefaultTriggerToken = (
@@ -1036,14 +1061,20 @@ export function mountActionEditorPanelInteractions({
       );
     }
 
-    mountActionGroupAdvancedControls({
-      actionGroup,
-      container: root,
-      title: actionGroup.definition.name,
-    });
+    if (
+      root.querySelector(
+        `[data-action-editor-detail-inspector="${actionGroup.id}"]`,
+      )
+    ) {
+      mountActionGroupAdvancedControls({
+        actionGroup,
+        container: root,
+        title: actionGroup.definition.name,
+      });
+    }
 
     backAction.addEventListener("click", () => {
-      state.activeAssetsPage = "list";
+      state.activeAssetsPage = state.activeMaterialManagerReturnPage;
       resetActionEditorPickerState(state);
       syncMarkup();
     });

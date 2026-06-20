@@ -89,6 +89,7 @@ export interface RenderConsoleMarkupOptions {
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	activeActionEditorPickerActionGroupId: string | null;
 	activeActionEditorMaterialManagerActionGroupId: string | null;
+	activeActionEditorMaterialManagerReturnPage: "list" | "advanced-editor";
 	activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter;
 	activeActionEditorActionGroupPage: number;
 	actionEditorPickerSearchQuery: string;
@@ -120,12 +121,15 @@ export interface RenderConsoleMarkupOptions {
 
 function renderActionEditorListWorkspace({
 	listMarkup,
+	toolbarMarkup = "",
 }: {
 	listMarkup: string;
+	toolbarMarkup?: string;
 }): string {
 	return `
 		<div class="pet-action-editor-workspace" data-action-editor-workspace>
 			<div class="pet-action-editor-workspace__main" data-action-editor-list-workspace>
+				${toolbarMarkup}
 				${listMarkup}
 			</div>
 		</div>
@@ -282,6 +286,7 @@ export function renderConsoleMarkup({
 	activeActionEditorAssetsPage,
 	activeActionEditorPickerActionGroupId,
 	activeActionEditorMaterialManagerActionGroupId,
+	activeActionEditorMaterialManagerReturnPage,
 	activeActionEditorActionGroupFilter,
 	activeActionEditorActionGroupPage,
 	actionEditorPickerSearchQuery,
@@ -357,15 +362,28 @@ export function renderConsoleMarkup({
 						})
 						: activeSection === "assets"
 							? `
-					<section class="pet-console-panel" data-console-panel="assets">
-						<div class="pet-console-section__header">
-							<div class="pet-console-section__heading">
-								<p class="pet-console-section__eyebrow">Assets</p>
-								<h2>动作编辑</h2>
-								<p class="pet-console-section__caption">默认展示动作组素材画廊；从每行动作组末尾添加素材会加入当前素材池，详情页承接行为参数和完整素材管理。</p>
+						<section class="pet-console-panel" data-console-panel="assets">
+							<div class="pet-console-section__header">
+								<div class="pet-console-section__heading">
+									<p class="pet-console-section__eyebrow">Assets</p>
+									<h2>${activeActionEditorAssetsPage === "advanced-editor" ? "高级动作编辑" : "动作素材"}</h2>
+									<p class="pet-console-section__caption">${
+										activeActionEditorAssetsPage === "advanced-editor"
+											? "调整动作组时长、动作模板和触发方式；新增动作组也从这里进入。"
+											: "给现有动作组添加多张素材；运行时会从启用素材中选择一张表现。"
+									}</p>
+								</div>
+								${
+									activeActionEditorAssetsPage === "advanced-editor"
+										? `<div class="pet-console-section__actions">
+											<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-materials-back>返回动作素材</button>
+											<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-create-group-open>增加动作组</button>
+										</div>`
+										: activeActionEditorAssetsPage === "list"
+											? `<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-advanced-open>高级动作编辑</button>`
+											: ""
+								}
 							</div>
-							<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-create-group-open>增加动作组</button>
-						</div>
 						${
 							activeActionEditorPickerActionGroup &&
 							activeActionEditorAssetsPage === "picker"
@@ -387,6 +405,9 @@ export function renderConsoleMarkup({
 											galleryItems: scopedGalleryItems,
 											preferencesSnapshot: { gallerySystemItemNames },
 											triggerBindings,
+											showAdvancedInspector:
+												activeActionEditorMaterialManagerReturnPage ===
+												"advanced-editor",
 										})
 								: activeActionEditorAssetsPage === "create-group-picker" &&
 									  customActionGroupDraft
@@ -409,12 +430,22 @@ export function renderConsoleMarkup({
 												draft: customActionGroupDraft,
 											})
 										: renderActionEditorListWorkspace({
+												toolbarMarkup:
+													activeActionEditorAssetsPage === "advanced-editor"
+														? `<div class="pet-action-editor-mode-strip" data-action-editor-advanced-strip>
+															<span>高级参数只影响动作组行为；素材添加仍从每行的素材池进入。</span>
+														</div>`
+														: "",
 												listMarkup: renderActionEditorActionCardList({
 													actionGroups: actionEditorModel.actionGroups,
 													triggerBindings,
 													activeFilter: activeActionEditorActionGroupFilter,
 													activePage: activeActionEditorActionGroupPage,
 													openMenuId: openActionGroupMenuId,
+													mode:
+														activeActionEditorAssetsPage === "advanced-editor"
+															? "advanced"
+															: "materials",
 												}),
 											})
 						}

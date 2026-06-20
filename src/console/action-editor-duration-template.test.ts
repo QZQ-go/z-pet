@@ -12,7 +12,7 @@ import {
 	createStorageStub,
 	createTestAppearance,
 	getActionEditorActionCard,
-	openActionEditorAssetsPanel,
+	openActionEditorAdvancedEditor,
 	openRestPhoneActionEditorCard,
 } from "./test-helpers";
 
@@ -21,6 +21,15 @@ type CreateDesktopPetActionEditorModel = (
 ) => PetActionEditorModel;
 
 function openActionGroupDetail(root: HTMLElement, actionGroupId: string): HTMLElement {
+	const existingCard = root.querySelector(
+		`[data-action-editor-action-card-id="${actionGroupId}"]`,
+	);
+	if (
+		!existingCard ||
+		!existingCard.querySelector(`[data-action-editor-duration="${actionGroupId}"]`)
+	) {
+		openActionEditorAdvancedEditor(root);
+	}
 	getActionEditorActionCard(root, actionGroupId)
 		.querySelector<HTMLButtonElement>(
 			`[data-action-editor-manage-materials="${actionGroupId}"]`,
@@ -105,11 +114,10 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		const actionRow = openRestPhoneActionEditorCard(root);
-		const chooseButton = actionRow.querySelector<HTMLButtonElement>(
-			'[data-action-editor-choose-library="rest-phone"]',
-		);
 		const detail = openActionGroupDetail(root, "rest-phone");
+		const addMaterialButton = detail.querySelector<HTMLButtonElement>(
+			'[data-action-editor-material-add="rest-phone"]',
+		);
 		const durationInput = detail.querySelector<HTMLInputElement>(
 			'[data-action-editor-duration="rest-phone"]',
 		);
@@ -117,11 +125,11 @@ describe("action-editor-duration-template", () => {
 			'[data-action-editor-action-template="rest-phone"]',
 		);
 
-		if (!chooseButton || !durationInput || !actionTemplateSelect) {
+		if (!addMaterialButton || !durationInput || !actionTemplateSelect) {
 			throw new Error("Expected rest-phone actionEditor card controls to mount");
 		}
 
-		expect(chooseButton.textContent).toContain("添加素材");
+		expect(addMaterialButton.textContent).toMatch(/加入|已加入/);
 		expect(actionTemplateSelect.disabled).toBe(false);
 		expect(
 			Array.from(actionTemplateSelect.options).map((option) =>
@@ -243,7 +251,7 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 
 		const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
 		const select = restPhoneCard.querySelector<HTMLSelectElement>(
@@ -279,7 +287,7 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 
 		const select = getActionEditorActionCard(
 			root,
@@ -376,7 +384,7 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 
 		const actionCard = getActionEditorActionCard(root, "feedback-shy");
 		const select = actionCard.querySelector<HTMLSelectElement>(
@@ -403,7 +411,7 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 		const detail = openActionGroupDetail(root, "feedback-shy");
 
 		const actionEditorMain = root.querySelector<HTMLElement>(".pet-console-main");
@@ -463,7 +471,7 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 
 		const select = getActionEditorActionCard(
 			root,
@@ -505,7 +513,7 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 
 		const select = getActionEditorActionCard(
 			root,
@@ -594,7 +602,7 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 
 		const actionCard = getActionEditorActionCard(root, "feedback-shy");
 		const durationInput = actionCard.querySelector<HTMLInputElement>(
@@ -626,7 +634,7 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 
 		const idleCard = getActionEditorActionCard(root, "idle");
 		const select = idleCard.querySelector<HTMLSelectElement>(
@@ -660,7 +668,7 @@ describe("action-editor-duration-template", () => {
 			storage,
 		});
 
-		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		openActionEditorAdvancedEditor(root);
 
 		const actionCard = root.querySelector<HTMLElement>(
 			'[data-action-editor-action-card="rest-phone"]',

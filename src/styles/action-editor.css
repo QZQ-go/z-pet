@@ -24,6 +24,27 @@
   box-shadow: none;
 }
 
+.pet-action-editor-mode-strip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--pet-console-accent) 24%, var(--pet-console-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pet-console-accent) 8%, transparent);
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 13px;
+}
+
+.pet-action-editor-mode-strip span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pet-action-editor-list-controls__filter {
   display: flex;
   align-items: center;
@@ -182,8 +203,8 @@
 }
 
 .pet-action-editor-gallery-row__material-tile[data-action-editor-material-cover="true"] {
-  border-color: rgba(0, 113, 227, 0.34);
-  box-shadow: inset 0 0 0 1px rgba(0, 113, 227, 0.08);
+  border-color: color-mix(in srgb, var(--pet-console-accent) 42%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pet-console-accent) 11%, transparent);
 }
 
 .pet-action-editor-gallery-row__material-thumb {
@@ -244,7 +265,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: rgba(0, 113, 227, 0.1);
+  background: color-mix(in srgb, var(--pet-console-accent) 12%, transparent);
   font-size: 22px;
   line-height: 1;
 }
@@ -256,7 +277,7 @@
 
 .pet-action-editor-gallery-row__add-tile:hover,
 .pet-action-editor-gallery-row__add-tile:focus-visible {
-  border-color: rgba(0, 113, 227, 0.38);
+  border-color: color-mix(in srgb, var(--pet-console-accent) 42%, transparent);
   outline: none;
 }
 
@@ -688,7 +709,11 @@
 }
 
 .pet-action-editor-picker-page__header {
-  display: block;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
 }
 
 .pet-action-editor-picker-page__back {
@@ -698,6 +723,10 @@
   background: color-mix(in srgb, var(--pet-context-menu-fill) 88%, transparent);
   border-color: var(--pet-context-menu-border);
   color: var(--pet-console-accent);
+}
+
+.pet-action-editor-detail-page__layout--materials-only {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .pet-action-editor-create-group-page__body {

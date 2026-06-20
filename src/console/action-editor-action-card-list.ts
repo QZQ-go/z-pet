@@ -27,6 +27,8 @@ export type PetActionEditorActionGroupFilter =
   | "all"
   | PetActionEditorStateGroupId;
 
+export type PetActionEditorActionCardListMode = "materials" | "advanced";
+
 export const ACTION_EDITOR_ACTION_GROUPS_PER_PAGE = 24;
 
 export function mountActionEditorActionGroupListInteractions({
@@ -509,13 +511,16 @@ export function renderActionEditorActionCardList({
   activeFilter,
   activePage,
   openMenuId,
+  mode = "materials",
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
   triggerBindings: PetTriggerBindings;
   activeFilter: PetActionEditorActionGroupFilter;
   activePage: number;
   openMenuId: string | null;
+  mode?: PetActionEditorActionCardListMode;
 }): string {
+  const isAdvancedMode = mode === "advanced";
   const canDeleteActionGroup = (
     actionGroup: PetActionEditorActionGroup,
   ): boolean => actionGroup.authoringPolicy?.canDelete ?? true;
@@ -660,11 +665,11 @@ export function renderActionEditorActionCardList({
 								</button>
 							</div>
 							<div class="pet-action-editor-gallery-row__actions">
-								<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-manage-materials="${actionGroupId}">详情</button>
+								<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-manage-materials="${actionGroupId}">${isAdvancedMode ? "素材池" : "管理素材"}</button>
 								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" ${resetImageAttributes}>恢复默认</button>
 								${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete })}
 							</div>
-							<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}" hidden>
+							${isAdvancedMode ? `<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
 								<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
 									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
 										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
@@ -693,7 +698,7 @@ export function renderActionEditorActionCardList({
 								</label>
 								${triggerFieldMarkup}
 								${playbackFieldMarkup}
-							</div>
+							</div>` : ""}
 						</article>
 							`;
         })
