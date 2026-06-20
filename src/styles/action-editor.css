@@ -260,37 +260,37 @@
   width: min(100%, 240px);
 }
 
-.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-tile,
-.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__add-tile,
-.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__empty {
-  flex: 0 0 280px;
-  width: 280px;
-  min-height: 430px;
+.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile,
+.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,
+.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty {
+  flex: 0 0 150px;
+  width: 150px;
+  min-height: 240px;
 }
 
-.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-tile {
-  grid-template-rows: 354px minmax(0, 1fr);
-  padding: 12px;
+.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile {
+  grid-template-rows: 180px minmax(0, 1fr);
+  padding: 8px;
 }
 
-.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb img {
-  padding: 0;
-  transform: scale(1.18);
-  transform-origin: center bottom;
+.pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb img {
+  padding: 4px;
+  transform: none;
+  transform-origin: center center;
 }
 
-.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-meta span {
-  font-size: 16px;
+.pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-meta span {
+  font-size: 14px;
 }
 
-.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-meta small {
-  font-size: 13px;
+.pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-meta small {
+  font-size: 12px;
 }
 
-.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__add-tile span {
-  width: 42px;
-  height: 42px;
-  font-size: 30px;
+.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile span {
+  width: 30px;
+  height: 30px;
+  font-size: 23px;
 }
 
 .pet-action-editor-action-card[hidden] {

@@ -10,6 +10,30 @@ import {
 	responsiveStyles,
 } from './styles-contract-test-helper';
 
+function selectorSpecificity(selector: string): [number, number, number] {
+	const idCount = (selector.match(/#[\w-]+/g) ?? []).length;
+	const classAttributePseudoCount = (selector.match(/(\.[\w-]+|\[[^\]]+\]|:(?!:)[\w-]+)/g) ?? []).length;
+	const typeCount = selector
+		.replace(/#[\w-]+/g, ' ')
+		.replace(/(\.[\w-]+|\[[^\]]+\]|:{1,2}[\w-]+)/g, ' ')
+		.split(/[\s>+~]+/)
+		.filter((part) => part.trim().length > 0 && part.trim() !== '*')
+		.length;
+
+	return [idCount, classAttributePseudoCount, typeCount];
+}
+
+function expectSelectorToOutrank(selector: string, overriddenSelector: string): void {
+	const actual = selectorSpecificity(selector);
+	const overridden = selectorSpecificity(overriddenSelector);
+	const outranks =
+		actual[0] > overridden[0] ||
+		(actual[0] === overridden[0] && actual[1] > overridden[1]) ||
+		(actual[0] === overridden[0] && actual[1] === overridden[1] && actual[2] > overridden[2]);
+
+	expect(outranks).toBe(true);
+}
+
 describe('action editor styles contract', () => {
 	it('centers actionEditor action-card preview media instead of bottom-anchoring the character', () => {
 		expectRuleContains('.pet-action-editor-action-card__preview-stage .pet-action-editor-action-card__preview', [
@@ -168,19 +192,23 @@ describe('action editor styles contract', () => {
       /overflow-y:\s*hidden;/,
       /overscroll-behavior-inline:\s*contain;/,
     ]);
-    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-tile,\n.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__add-tile,\n.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__empty', [
-      /flex:\s*0\s+0\s+280px;/,
-      /width:\s*280px;/,
-      /min-height:\s*430px;/,
+    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty', [
+      /flex:\s*0\s+0\s+150px;/,
+      /width:\s*150px;/,
+      /min-height:\s*240px;/,
     ]);
-    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-tile', [
-      /grid-template-rows:\s*354px\s+minmax\(0,\s*1fr\);/,
-      /padding:\s*12px;/,
+    expectSelectorToOutrank(
+      '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile',
+      '.pet-action-editor-gallery-row--materials .pet-action-editor-gallery-row__material-tile',
+    );
+    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile', [
+      /grid-template-rows:\s*180px\s+minmax\(0,\s*1fr\);/,
+      /padding:\s*8px;/,
     ]);
-    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb img', [
-      /padding:\s*0;/,
-      /transform:\s*scale\(1\.18\);/,
-      /transform-origin:\s*center\s+bottom;/,
+    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb img', [
+      /padding:\s*4px;/,
+      /transform:\s*none;/,
+      /transform-origin:\s*center\s+center;/,
     ]);
     expectRuleContainsFrom(responsiveStyles, '.pet-action-editor-material-preview__stage-shell', [
       /justify-self:\s*center;/,
