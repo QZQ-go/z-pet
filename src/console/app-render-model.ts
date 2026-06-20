@@ -84,6 +84,8 @@ export function createConsoleRenderModel({
 			actionEditorPanelState.activePickerActionGroupId,
 		activeActionEditorMaterialManagerActionGroupId:
 			actionEditorPanelState.activeMaterialManagerActionGroupId,
+		activeActionEditorMaterialManagerReturnPage:
+			actionEditorPanelState.activeMaterialManagerReturnPage,
 		activeActionEditorActionGroupFilter:
 			actionEditorPanelState.activeActionGroupFilter,
 		activeActionEditorActionGroupPage:

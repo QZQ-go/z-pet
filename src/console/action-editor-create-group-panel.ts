@@ -31,6 +31,7 @@ import { formatDuration } from "./rendering";
 
 type ActionEditorCreateGroupAssetsPage =
 	| "list"
+	| "advanced-editor"
 	| "picker"
 	| "material-manager"
 	| "create-group"
@@ -157,7 +158,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			return nextPreferences;
 		});
 	};
-	if (state.activeAssetsPage === "list") {
+	if (state.activeAssetsPage === "advanced-editor") {
 		const createGroupOpenButton = root.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-open]",
 		);
@@ -247,7 +248,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 
 		const returnToActionEditorList = (): void => {
 			state.customActionGroupDraft = null;
-			state.activeAssetsPage = "list";
+			state.activeAssetsPage = "advanced-editor";
 			syncMarkup();
 		};
 		const syncCustomActionGroupDraftFromControls =

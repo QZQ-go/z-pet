@@ -124,12 +124,14 @@ export function renderActionEditorMaterialPoolPage({
   galleryItems,
   preferencesSnapshot,
   triggerBindings,
+  showAdvancedInspector = false,
 }: {
   actionGroup: PetActionEditorActionGroup;
   systemItems: readonly PetSystemGalleryItem[];
   galleryItems: readonly PetGalleryItem[];
   preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
   triggerBindings: PetTriggerBindings;
+  showAdvancedInspector?: boolean;
 }): string {
   const catalogItems = createActionEditorMaterialPoolCatalogItems({
     systemItems,
@@ -207,6 +209,41 @@ export function renderActionEditorMaterialPoolPage({
     ? '<option value="" selected>默认待机</option>'
     : "";
 
+  const advancedInspectorMarkup = showAdvancedInspector
+    ? `
+				<aside class="pet-action-editor-detail-page__inspector" data-action-editor-detail-inspector="${actionGroupId}">
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
+							<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
+						</div>
+						<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长。</span>
+					</label>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
+						</div>
+						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
+							${
+                summary.availableAppliedActions.length === 0
+                  ? `<option value="" selected>该动作组尚未注册模板</option>`
+                  : `${idleDefaultOption}${summary.availableAppliedActions
+                      .map(
+                        (action) =>
+                          `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+                      )
+                      .join("")}`
+              }
+						</select>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
+					</label>
+					${renderActionEditorTriggerField({ actionGroup, triggerBindings })}
+					${playbackFieldMarkup}
+				</aside>
+			`.trim()
+    : "";
+
   return `
 		<div class="pet-action-editor-picker-page pet-action-editor-material-pool-page" data-action-editor-material-manager="${actionGroupId}">
 			<div class="pet-action-editor-picker-page__header">
@@ -215,9 +252,9 @@ export function renderActionEditorMaterialPoolPage({
 					<h2>${escapeHtml(actionGroup.definition.name)}</h2>
 					<p class="pet-console-section__caption">管理这个动作组的多张素材；运行时会从启用素材中随机挑选，封面用于卡片预览。</p>
 				</div>
-				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-material-back>返回素材画廊</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-material-back>${showAdvancedInspector ? "返回高级动作编辑" : "返回动作素材"}</button>
 			</div>
-			<div class="pet-action-editor-detail-page__layout">
+			<div class="pet-action-editor-detail-page__layout${showAdvancedInspector ? "" : " pet-action-editor-detail-page__layout--materials-only"}">
 				<div class="pet-action-editor-detail-page__materials">
 					<section class="pet-action-editor-material-pool">
 						<div class="pet-action-editor-material-pool__summary">
@@ -250,36 +287,7 @@ export function renderActionEditorMaterialPoolPage({
 						</div>
 					</section>
 				</div>
-				<aside class="pet-action-editor-detail-page__inspector" data-action-editor-detail-inspector="${actionGroupId}">
-					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
-						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
-							<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
-						</div>
-						<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
-						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长。</span>
-					</label>
-					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
-						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
-						</div>
-						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-							${
-                summary.availableAppliedActions.length === 0
-                  ? `<option value="" selected>该动作组尚未注册模板</option>`
-                  : `${idleDefaultOption}${summary.availableAppliedActions
-                      .map(
-                        (action) =>
-                          `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-                      )
-                      .join("")}`
-              }
-						</select>
-						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
-					</label>
-					${renderActionEditorTriggerField({ actionGroup, triggerBindings })}
-					${playbackFieldMarkup}
-				</aside>
+				${advancedInspectorMarkup}
 			</div>
 		</div>
 	`.trim();

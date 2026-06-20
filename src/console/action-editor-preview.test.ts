@@ -9,7 +9,7 @@ import {
 	createTestAppearance,
 	expectActionEditorRuntimePreview,
 	getActionEditorActionCard,
-	openActionEditorAssetsPanel,
+	openActionEditorAdvancedEditor,
 	openActionEditorCreateGroupForm,
 	openRestPhoneActionEditorCard,
 } from "./test-helpers";
@@ -66,7 +66,7 @@ describe("action-editor-preview", () => {
 		expect(actionCard.querySelector("[data-action-editor-runtime-preview]")).toBeNull();
 		expect(addTile).not.toBeNull();
 		expect(addTile?.textContent).toContain("添加素材");
-		expect(detailsButton?.textContent).toContain("详情");
+		expect(detailsButton?.textContent).toContain("管理素材");
 		expect(actionCard.querySelector("[data-action-editor-preview-overlay]")).toBeNull();
 	});
 
@@ -92,7 +92,7 @@ describe("action-editor-preview", () => {
 			storage,
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 		const shyCard = getActionEditorActionCard(root, "feedback-shy");
 
 		expect(shyCard.textContent).toContain("循环播放");

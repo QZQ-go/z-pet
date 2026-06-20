@@ -12,6 +12,7 @@ import {
   createTestAppearance,
   expectDefaultSuiteRestPhoneSource,
   getActionEditorActionCard,
+  openActionEditorAdvancedEditor,
   openActionEditorAssetsPanel,
   openRestPhoneActionEditorPicker,
 } from "./test-helpers";
@@ -189,7 +190,7 @@ describe("action-editor-panel", () => {
       storage,
     });
 
-    openActionEditorAssetsPanel(root);
+    openActionEditorAdvancedEditor(root);
 
     getActionEditorActionCard(root, "rest-phone")
       .querySelector<HTMLButtonElement>(
@@ -319,7 +320,7 @@ describe("action-editor-panel", () => {
       storage,
     });
 
-    openActionEditorAssetsPanel(root);
+    openActionEditorAdvancedEditor(root);
 
     expect(root.querySelector("[data-action-editor-workspace]")).not.toBeNull();
     expect(root.querySelector("[data-action-editor-list-workspace]")).not.toBeNull();

@@ -10,6 +10,7 @@ import {
 	expectDefaultSuiteRestPhoneSource,
 	expectActionEditorRuntimePreview,
 	getActionEditorActionCard,
+	openActionEditorAdvancedEditor,
 	openActionEditorAssetsPanel,
 	openActionEditorCreateGroupForm,
 } from "./test-helpers";
@@ -51,7 +52,7 @@ describe("action-editor-create-group-panel", () => {
 			storage: createStorageStub(),
 		});
 
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 		const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
 
 		expect(
@@ -78,7 +79,7 @@ describe("action-editor-create-group-panel", () => {
 			appearance: createTestAppearance(),
 			storage,
 		});
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 
 		const openButton = root.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-open]",
@@ -137,7 +138,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(
 			root.querySelector('[data-action-editor-action-card-source="user"]'),
 		).not.toBeNull();
-		expect(root.textContent).toContain("自由活动 · 1 项");
+		expect(root.textContent).toContain("自由活动 · 1-1 / 1 项");
 	});
 
 	it("renders the custom action-group form as left preview, right parameters, and bottom submit", () => {
@@ -583,8 +584,8 @@ describe("action-editor-create-group-panel", () => {
 		expect(
 			createdCard.querySelector(
 				`[data-action-editor-detail-controls="${createdGroup.id}"]`,
-			)?.hasAttribute("hidden"),
-		).toBe(true);
+			),
+		).not.toBeNull();
 		expect(
 			createdCard.querySelector(
 				`[data-action-editor-choose-library="${createdGroup.id}"]`,
@@ -638,7 +639,7 @@ describe("action-editor-create-group-panel", () => {
 			appearance: createTestAppearance(),
 			storage,
 		});
-		openActionEditorAssetsPanel(root);
+		openActionEditorAdvancedEditor(root);
 
 		const systemCard = root.querySelector<HTMLElement>(
 			'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="system"]',
