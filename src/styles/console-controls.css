@@ -1,6 +1,5 @@
 .pet-console-suite-card .pet-console-button:not(.pet-console-suite-menu-trigger) {
-  flex: 0 0 auto;
-  min-width: 112px;
+  min-width: 96px;
   white-space: nowrap;
 }
 

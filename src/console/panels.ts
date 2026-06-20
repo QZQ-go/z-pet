@@ -315,11 +315,26 @@ function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 		...summary.formatLabels,
 		summary.maxImageSizeLabel,
 	].filter((item): item is string => Boolean(item));
+	const metricItems = [
+		{ label: "图片", value: `${summary.imageCount} 张` },
+		{ label: "图库", value: `${summary.galleryItemCount} 项` },
+		{ label: "新动作", value: `${summary.createdActionGroupCount} 个` },
+		{ label: "大小", value: sizeLabel },
+	];
 
 	return `
-		<p class="pet-console-suite-card__meta">
-			${summary.imageCount} 张图片 · ${summary.galleryItemCount} 个图库项 · ${summary.createdActionGroupCount} 个新增动作组 · ${escapeHtml(sizeLabel)}
-		</p>
+		<div class="pet-console-suite-card__metrics" aria-label="${escapeHtml(summary.name)} 套组统计">
+			${metricItems
+				.map(
+					(item) => `
+						<span class="pet-console-suite-card__metric">
+							<strong>${escapeHtml(item.value)}</strong>
+							<span>${escapeHtml(item.label)}</span>
+						</span>
+					`.trim(),
+				)
+				.join("")}
+		</div>
 		<p class="pet-console-suite-card__meta pet-console-suite-card__meta--secondary">
 			${escapeHtml(secondaryItems.length > 0 ? secondaryItems.join(" · ") : summary.provenanceLabel)}
 		</p>
@@ -425,7 +440,7 @@ export function renderPetSuitePanel({
 													type="button"
 													data-suite-switch="${suiteId}"
 												>
-													切换到此套组
+													切换
 												</button>
 											`.trim()}
 										${

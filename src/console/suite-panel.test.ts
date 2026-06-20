@@ -1796,9 +1796,12 @@ describe("suite-panel", () => {
 				?.getAttribute("src"),
 		).toBe("data:image/png;base64,bunny-idle");
 		expect(bunnyCard.textContent).toContain("当前使用");
-		expect(bunnyCard.textContent).toContain("3 张图片");
-		expect(bunnyCard.textContent).toContain("1 个图库项");
-		expect(bunnyCard.textContent).toContain("1 个新增动作组");
+		expect(bunnyCard.textContent).toContain("3 张");
+		expect(bunnyCard.textContent).toContain("图片");
+		expect(bunnyCard.textContent).toContain("1 项");
+		expect(bunnyCard.textContent).toContain("图库");
+		expect(bunnyCard.textContent).toContain("1 个");
+		expect(bunnyCard.textContent).toContain("新动作");
 		expect(bunnyCard.textContent).toContain("本地创建");
 		expect(bunnyCard.textContent).not.toContain("核心素材");
 		expect(bunnyCard.querySelector(".pet-console-suite-card__chips")).toBeNull();
