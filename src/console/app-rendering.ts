@@ -84,7 +84,6 @@ export interface RenderConsoleMarkupOptions {
 	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
 	galleryPage: number;
 	openSuiteMenuId: string | null;
-	selectedSuiteId: string | null;
 	openActionGroupMenuId: string | null;
 	pendingDeleteSuiteId: string | null;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
@@ -278,7 +277,6 @@ export function renderConsoleMarkup({
 	galleryUsageFilter,
 	galleryPage,
 	openSuiteMenuId,
-	selectedSuiteId,
 	openActionGroupMenuId,
 	pendingDeleteSuiteId,
 	activeActionEditorAssetsPage,
@@ -334,7 +332,6 @@ export function renderConsoleMarkup({
 					suiteLibrary,
 					installedAssetStoreIndex,
 					openMenuId: openSuiteMenuId,
-					selectedSuiteId,
 				})
 			: activeSection === "traits"
 				? renderPetTraitsPanel({ appearance, dividerPercent, traitsDraft })

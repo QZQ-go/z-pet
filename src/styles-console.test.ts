@@ -64,8 +64,9 @@ describe('console styles contract', () => {
 		expectNoRule('.pet-console-suite-card .pet-console-button');
 	});
 
-	it('keeps the pet-suite stage actions reachable on compact console widths', () => {
-		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-suite-stage__actions\s*{[\s\S]*?width:\s*100%;[\s\S]*?justify-content:\s*flex-start;/);
+	it('stacks the pet-suite hero actions on compact console widths', () => {
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-suite-hero\s*{[\s\S]*?flex-direction:\s*column;[\s\S]*?align-items:\s*stretch;/);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-suite-hero__actions\s*{[\s\S]*?width:\s*100%;[\s\S]*?justify-content:\s*flex-start;/);
 	});
 
 	it('stacks the traits preview and inspector before compact console fallback', () => {

@@ -55,7 +55,6 @@ export interface MountSuitePanelInteractionsOptions {
 	exportAction: HTMLButtonElement;
 	toolbarMenuTrigger: HTMLButtonElement;
 	toolbarMenu: HTMLElement;
-	selectActions: HTMLButtonElement[];
 	switchActions: HTMLButtonElement[];
 	suiteMenuTriggers: HTMLButtonElement[];
 	suiteMenus: HTMLElement[];
@@ -70,7 +69,6 @@ export interface MountSuitePanelInteractionsOptions {
 	getPreferences: () => PetPreferences;
 	getOpenSuiteMenuId: () => string | null;
 	setOpenSuiteMenuId: (menuId: string | null) => void;
-	setSelectedSuiteId: (suiteId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
 	setPendingDeleteSuiteId: (suiteId: string | null) => void;
 	getRecentlyImportedSuiteId: () => string | null;
@@ -98,7 +96,6 @@ export function mountSuitePanelInteractions({
 	exportAction,
 	toolbarMenuTrigger,
 	toolbarMenu,
-	selectActions,
 	switchActions,
 	suiteMenuTriggers,
 	suiteMenus,
@@ -111,7 +108,6 @@ export function mountSuitePanelInteractions({
 	getPreferences,
 	getOpenSuiteMenuId,
 	setOpenSuiteMenuId,
-	setSelectedSuiteId,
 	getPendingDeleteSuiteId,
 	setPendingDeleteSuiteId,
 	getRecentlyImportedSuiteId,
@@ -333,7 +329,6 @@ export function mountSuitePanelInteractions({
 			clearGalleryMenu();
 			setOpenSuiteMenuId(null);
 			setPendingDeleteSuiteId(null);
-			setSelectedSuiteId(importedSuite?.id ?? null);
 			setRecentlyImportedSuiteId(importedSuite?.id ?? null);
 			syncMarkup();
 			focusImportedSuiteSwitchAction(root, importedSuite?.id ?? null);
@@ -484,7 +479,6 @@ export function mountSuitePanelInteractions({
 			clearGalleryMenu();
 			setOpenSuiteMenuId(null);
 			setPendingDeleteSuiteId(null);
-			setSelectedSuiteId(importedSuite?.id ?? null);
 			setRecentlyImportedSuiteId(importedSuite?.id ?? null);
 			syncMarkup();
 			focusImportedSuiteSwitchAction(root, importedSuite?.id ?? null);
@@ -729,20 +723,6 @@ export function mountSuitePanelInteractions({
 		}
 	});
 
-	selectActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			const suiteId = action.dataset.suiteSelect;
-
-			if (!suiteId) {
-				return;
-			}
-
-			setSelectedSuiteId(suiteId);
-			setOpenSuiteMenuId(null);
-			syncMarkup();
-		});
-	});
-
 	switchActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			const suiteId = action.dataset.suiteSwitch;
@@ -760,7 +740,6 @@ export function mountSuitePanelInteractions({
 			clearGalleryMenu();
 			setOpenSuiteMenuId(null);
 			setPendingDeleteSuiteId(null);
-			setSelectedSuiteId(null);
 			syncMarkup();
 			if (suiteId === getRecentlyImportedSuiteId()) {
 				setRecentlyImportedSuiteId(null);
@@ -813,7 +792,6 @@ export function mountSuitePanelInteractions({
 
 				setOpenSuiteMenuId(null);
 				setPendingDeleteSuiteId(null);
-				setSelectedSuiteId(null);
 				resetActionEditorPickerState();
 				clearGalleryMenu();
 				syncMarkup();
@@ -867,7 +845,6 @@ export function mountSuitePanelInteractions({
 		applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId));
 		setOpenSuiteMenuId(null);
 		setPendingDeleteSuiteId(null);
-		setSelectedSuiteId(null);
 		resetActionEditorPickerState();
 		syncMarkup();
 		toastController.show({

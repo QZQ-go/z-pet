@@ -77,7 +77,6 @@ export function createConsoleRenderModel({
 		galleryUsageFilter: surfaceSnapshot.galleryUsageFilter,
 		galleryPage: surfaceSnapshot.galleryPage,
 		openSuiteMenuId: surfaceSnapshot.openSuiteMenuId,
-		selectedSuiteId: surfaceSnapshot.selectedSuiteId,
 		openActionGroupMenuId: actionEditorPanelState.openActionGroupMenuId,
 		pendingDeleteSuiteId: surfaceSnapshot.pendingDeleteSuiteId,
 		activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
