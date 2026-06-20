@@ -167,6 +167,42 @@ describe("console app", () => {
 		).not.toBeNull();
 	});
 
+	it("renders action assets with a single workspace title", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=assets",
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const workspace = root.querySelector<HTMLElement>(
+			'[data-console-workspace="assets"]',
+		);
+		const workspaceHeader = workspace?.querySelector<HTMLElement>(
+			"[data-console-workspace-header]",
+		);
+		const panel = workspace?.querySelector<HTMLElement>(
+			'[data-console-panel="assets"]',
+		);
+
+		expect(workspace).not.toBeNull();
+		expect(workspaceHeader?.textContent).toContain("动作素材");
+		expect(workspace?.querySelectorAll("h1")).toHaveLength(1);
+		expect(workspace?.querySelectorAll("h2")).toHaveLength(0);
+		expect(panel?.querySelector(".pet-console-section__header")).toBeNull();
+		expect(panel?.textContent).not.toContain(
+			"给现有动作组添加多张素材；运行时会从启用素材中选择一张表现。",
+		);
+		expect(panel?.querySelector("[data-action-editor-workspace]")).not.toBeNull();
+	});
+
 	it("mounts one persistent toast host outside the rerendered console markup", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

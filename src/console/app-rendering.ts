@@ -191,10 +191,6 @@ function renderActionEditorPanelMarkup({
 						actionGroup.id ===
 						activeActionEditorMaterialManagerActionGroupId,
 				) ?? null);
-	const headerActionsMarkup =
-		isAdvancedSection && activeActionEditorAssetsPage === "advanced-editor"
-			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-create-group-open>增加动作组</button>`
-			: "";
 	const bodyMarkup =
 		activeActionEditorPickerActionGroup &&
 		activeActionEditorAssetsPage === "picker"
@@ -258,14 +254,6 @@ function renderActionEditorPanelMarkup({
 
 	return `
 		<section class="pet-console-panel" data-console-panel="${section}">
-			<div class="pet-console-section__header">
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">${isAdvancedSection ? "Actions" : "Assets"}</p>
-					<h2>${isAdvancedSection ? "动作编辑" : "动作素材"}</h2>
-					<p class="pet-console-section__caption">${isAdvancedSection ? "调整动作组时长、动作模板和触发方式；新增动作组也从这里进入。" : "给现有动作组添加多张素材；运行时会从启用素材中选择一张表现。"}</p>
-				</div>
-				${headerActionsMarkup}
-			</div>
 			${bodyMarkup}
 		</section>
 	`.trim();
@@ -290,15 +278,18 @@ function renderConsoleWorkspace({
 	activeSection,
 	panelMarkup,
 	aiSettingsPage,
+	activeActionEditorAssetsPage,
 }: {
 	activeSection: PetConsoleSection;
 	panelMarkup: string;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
 	const headerActions = renderConsoleWorkspaceHeaderActions({
 		activeSection,
 		aiSettingsPage,
+		activeActionEditorAssetsPage,
 	});
 
 	return `
@@ -322,9 +313,11 @@ function renderConsoleWorkspace({
 function renderConsoleWorkspaceHeaderActions({
 	activeSection,
 	aiSettingsPage,
+	activeActionEditorAssetsPage,
 }: {
 	activeSection: PetConsoleSection;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 }): string {
 	if (activeSection === "ai" && aiSettingsPage !== "advanced") {
 		return `
@@ -336,6 +329,17 @@ function renderConsoleWorkspaceHeaderActions({
 						"data-ai-settings-page-open": "advanced",
 					},
 				})}
+			</div>
+		`.trim();
+	}
+
+	if (
+		activeSection === "action-editor" &&
+		activeActionEditorAssetsPage === "advanced-editor"
+	) {
+		return `
+			<div class="pet-console-workspace-actions" data-console-workspace-actions>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-create-group-open>增加动作组</button>
 			</div>
 		`.trim();
 	}
@@ -523,7 +527,12 @@ export function renderConsoleMarkup({
 	      ${renderConsoleSidebar({ activeSection })}
 	      ${renderConsoleCompactNav({ activeSection })}
 	      <main class="pet-console-main" data-console-main-scroll>
-	        ${renderConsoleWorkspace({ activeSection, panelMarkup, aiSettingsPage })}
+	        ${renderConsoleWorkspace({
+						activeSection,
+						panelMarkup,
+						aiSettingsPage,
+						activeActionEditorAssetsPage,
+					})}
 	      </main>
 	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
 	    </div>
