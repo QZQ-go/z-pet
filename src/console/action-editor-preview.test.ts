@@ -66,7 +66,7 @@ describe("action-editor-preview", () => {
 		expect(actionCard.querySelector("[data-action-editor-runtime-preview]")).toBeNull();
 		expect(addTile).not.toBeNull();
 		expect(addTile?.textContent).toContain("添加素材");
-		expect(detailsButton?.textContent).toContain("管理素材");
+		expect(detailsButton?.textContent).toContain("管理");
 		expect(actionCard.querySelector("[data-action-editor-preview-overlay]")).toBeNull();
 	});
 

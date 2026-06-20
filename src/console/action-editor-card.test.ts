@@ -380,9 +380,9 @@ describe("action-editor-card", () => {
 
     expect(chooseLibrary).not.toBeNull();
     expect(reset).not.toBeNull();
-    expect(card.querySelector('[data-action-editor-manage-materials="idle"]')?.textContent).toContain("管理素材");
-    expect(rowActions?.contains(reset)).toBe(true);
-    expect(rowActions?.contains(chooseLibrary)).not.toBe(true);
+    expect(card.querySelector('[data-action-editor-manage-materials="idle"]')?.textContent).toContain("管理");
+    expect(rowActions?.contains(chooseLibrary)).toBe(true);
+    expect(card.querySelector(".pet-action-editor-action-card__menu")?.contains(reset)).toBe(true);
     expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
   });
 
@@ -495,7 +495,7 @@ describe("action-editor-card", () => {
     );
 
     expect(info).not.toBeNull();
-    expect(materials).not.toBeNull();
+    expect(materials).toBeNull();
     expect(actions).not.toBeNull();
     expect(title?.textContent).toContain("非常长的动作组名称");
     expect(description?.getAttribute("title")).toContain(
@@ -504,7 +504,9 @@ describe("action-editor-card", () => {
     expect(summaryMeta?.textContent).toContain("当前模板：得意歪头");
     expect(actions?.querySelector('[data-action-editor-manage-materials="feedback-shy"]')).not.toBeNull();
     expect(
-      actionCard.querySelector('[data-action-editor-material-tile="feedback-shy"]'),
+      actionCard.querySelector(
+        '[data-action-editor-material-preview] [data-action-editor-material-tile="feedback-shy"]',
+      ),
     ).not.toBeNull();
   });
 

@@ -803,7 +803,7 @@ export function mountActionEditorPanelInteractions({
       );
 
       if (
-        !chooseLibraryAction ||
+        (state.activeAssetsPage === "list" && !chooseLibraryAction) ||
         !manageMaterialsAction ||
         !resetAction
       ) {
@@ -834,7 +834,7 @@ export function mountActionEditorPanelInteractions({
         syncMarkupPreservingConsoleScroll();
       });
 
-      chooseLibraryAction.addEventListener("click", () => {
+      chooseLibraryAction?.addEventListener("click", () => {
         state.activePreviewActionGroupId = actionGroup.id;
         openActionEditorPickerForActionGroup(actionGroup.id);
       });

@@ -525,17 +525,24 @@ describe("action-editor-create-group-panel", () => {
 			selectedAppliedActionId: "soft-breath",
 		});
 		expect(savedGroup?.id).toMatch(/^created-free-activity-/u);
-			expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
+		expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
+		openActionEditorAssetsPanel(root);
 		const createdCard = root.querySelector<HTMLElement>(
-			'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="user"]',
+			`[data-action-editor-action-card-id="${savedGroup?.id ?? ""}"]`,
 		);
 
 		expect(createdCard).not.toBeNull();
 		expect(createdCard?.textContent).toContain("摸鱼伸展");
+		createdCard?.click();
+		const createdPreview = root.querySelector<HTMLElement>(
+			`[data-action-editor-material-preview-group="${savedGroup?.id ?? ""}"]`,
+		);
+
+		expect(createdPreview).not.toBeNull();
 		expect(
-			root.querySelector(
-				'[data-action-editor-action-card-source="user"] img[src="data:image/png;base64,custom-rest"]',
+			createdPreview?.querySelector(
+				'img[src="data:image/png;base64,custom-rest"]',
 			),
 		).not.toBeNull();
 	});
@@ -715,14 +722,28 @@ describe("action-editor-create-group-panel", () => {
 		expect(savedPreferences.appearanceSources["rest-phone"]).toBe(
 			"data:image/png;base64,system-rest-phone",
 		);
+		openActionEditorAssetsPanel(root);
+		const editedCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card-id="user-rest-phone-edit-test"]',
+		);
+
+		expect(editedCard).not.toBeNull();
+		editedCard?.click();
+		const editedPreview = root.querySelector<HTMLElement>(
+			'[data-action-editor-material-preview-group="user-rest-phone-edit-test"]',
+		);
+
+		expect(editedPreview).not.toBeNull();
 		expect(
-			root.querySelector(
-				'[data-action-editor-action-card-id="user-rest-phone-edit-test"] [data-action-editor-material-tile="user-rest-phone-edit-test"]',
-			)?.textContent,
+			editedPreview
+				?.querySelector(
+					'[data-action-editor-material-tile="user-rest-phone-edit-test"]',
+				)
+				?.textContent,
 		).toContain("用户手机新图");
 		expect(
-			root.querySelector(
-				'[data-action-editor-action-card-id="user-rest-phone-edit-test"] [data-action-editor-material-cover="true"]',
+			editedPreview?.querySelector(
+				'[data-action-editor-material-cover="true"]',
 			),
 		).not.toBeNull();
 	});

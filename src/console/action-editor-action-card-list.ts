@@ -376,13 +376,28 @@ function renderActionEditorGalleryMaterialTile({
 function getActionEditorPreviewableMaterials(
   actionGroup: PetActionEditorActionGroup,
 ): PetActionGroupMaterialProjection[] {
-  return (actionGroup.materialPool?.materials ?? []).filter(
+  const materials = (actionGroup.materialPool?.materials ?? []).filter(
     (material) =>
       !material.isLegacySingleMaterial ||
       material.enabled ||
       material.src ||
       material.assetRef,
   );
+
+  if (materials.length > 0 || !actionGroup.resolvedVisual?.src) {
+    return materials;
+  }
+
+  return [
+    {
+      id: `${actionGroup.id}:applied-visual`,
+      assetRef: null,
+      src: actionGroup.resolvedVisual.src,
+      enabled: true,
+      label: actionGroup.definition.name,
+      isLegacySingleMaterial: true,
+    },
+  ];
 }
 
 function resolveActionEditorSelectedMaterial({
@@ -432,7 +447,7 @@ function renderActionEditorMaterialPreviewPanel({
   const previewMarkup = renderActionEditorActionGroupPreviewMedia({
     slot: actionGroup.slot,
     name: actionGroup.definition.name,
-    previewSrc: selectedMaterial?.src ?? "",
+    previewSrc: selectedMaterial?.src ?? actionGroup.resolvedVisual?.src ?? "",
     usesSystemDefault: actionGroup.summary.usesSystemDefault,
     previewAppliedActionId: actionGroup.summary.selectedAppliedActionId,
     previewRuntimePlaybackType: actionGroup.summary.previewRuntimePlaybackType,
@@ -453,12 +468,14 @@ function renderActionEditorMaterialPreviewPanel({
 			</div>
 			<div class="pet-action-editor-material-preview__inspector">
 				<div class="pet-action-editor-material-preview__heading">
-					<span>${escapeHtml(actionGroup.definition.stateGroupTag)}</span>
-					<h2>${escapeHtml(actionGroup.definition.name)}</h2>
+					<div class="pet-action-editor-material-preview__title-row">
+						<span>${escapeHtml(actionGroup.definition.stateGroupTag)}</span>
+						<strong>${escapeHtml(actionGroup.definition.name)}</strong>
+					</div>
 					<p>${escapeHtml(`${formatActionEditorMaterialPoolSummary(actionGroup)} · ${actionGroup.summary.runtimeActionSummary}`)}</p>
 				</div>
-				<div class="pet-action-editor-material-preview__selected">
-					<span>当前素材</span>
+				<div class="pet-action-editor-material-preview__rail-head">
+					<span>素材</span>
 					<strong>${escapeHtml(selectedLabel)}</strong>
 				</div>
 				<div class="pet-action-editor-material-preview__rail" aria-label="${escapeHtml(actionGroup.definition.name)}预览素材">
@@ -692,9 +709,11 @@ export function renderActionEditorActionCardList({
   const renderActionGroupMenu = ({
     actionGroupId,
     canDelete,
+    resetImageAttributes,
   }: {
     actionGroupId: string;
     canDelete: boolean;
+    resetImageAttributes: string;
   }): string => {
     const menuOpen = openMenuId === actionGroupId;
     const menuId = `action-editor-action-group-menu-${actionGroupId}`;
@@ -706,6 +725,7 @@ export function renderActionEditorActionCardList({
 			<div class="pet-action-editor-action-card__menu-wrap">
 				<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroupId}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
 				<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroupId}" role="menu"${menuOpen ? "" : " hidden"}>
+					<button class="pet-context-menu__action" type="button" role="menuitem" ${resetImageAttributes}>恢复默认</button>
 					<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-action-editor-action-group-menu-action="delete" data-action-editor-delete-action-group="${actionGroupId}"${disabledDeleteAttributes}>删除动作组</button>
 				</div>
 			</div>
@@ -776,32 +796,6 @@ export function renderActionEditorActionCardList({
             ? '<option value="" selected>默认待机</option>'
             : "";
           const gallerySummary = formatActionEditorMaterialCountSummary(actionGroup);
-          const visibleMaterials =
-            getActionEditorPreviewableMaterials(actionGroup);
-          const selectedPreviewMaterial = resolveActionEditorSelectedMaterial({
-            actionGroup,
-            activeMaterialId: activePreviewMaterialId,
-          });
-          const materialTilesMarkup =
-            visibleMaterials.length === 0
-              ? `
-									<div class="pet-action-editor-gallery-row__empty" data-action-editor-gallery-empty="${actionGroupId}">
-										未配置素材
-									</div>
-								`.trim()
-              : visibleMaterials
-                  .map((material) =>
-                    renderActionEditorGalleryMaterialTile({
-                      actionGroup,
-                      material,
-                      isCover:
-                        material.id === actionGroup.materialPool?.coverMaterial?.id,
-                      isSelected:
-                        actionGroup.id === resolvedPreviewActionGroup?.id &&
-                        material.id === selectedPreviewMaterial?.id,
-                    }),
-                  )
-                  .join("");
           const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
           const escapedExplanation = escapeHtml(explanation);
           const canDelete = canDeleteActionGroup(actionGroup);
@@ -818,6 +812,10 @@ export function renderActionEditorActionCardList({
           const materialPoolLead = formatActionEditorMaterialPoolLead(actionGroup);
           const materialCoverSummary =
             formatActionEditorMaterialCoverSummary(actionGroup);
+          const compactMaterialLeadMarkup =
+            gallerySummary === "未配置素材"
+              ? `<strong data-action-editor-gallery-empty="${actionGroupId}">未配置素材</strong>`
+              : `<strong>${escapeHtml(materialPoolLead)}</strong>`;
 
           return `
 						<article class="pet-action-editor-action-card pet-action-editor-gallery-row ${rowModeClass}" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="${isPreviewSelected ? "true" : "false"}">
@@ -834,22 +832,18 @@ export function renderActionEditorActionCardList({
 								<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${actionSummary}">${escapeHtml(`${gallerySummary} · ${actionSummary}`)}</p>
 							</div>
 							<div class="pet-action-editor-gallery-row__pool">
-								<div class="pet-action-editor-gallery-row__pool-head">
-									<strong>${escapeHtml(materialPoolLead)}</strong>
-									<span>${escapeHtml(materialCoverSummary)}</span>
-								</div>
-								<div class="pet-action-editor-gallery-row__materials" data-action-editor-material-summary="${actionGroupId}" aria-label="${escapeHtml(groupDefinition.name)}素材">
-									${materialTilesMarkup}
-									<button class="pet-action-editor-gallery-row__add-tile" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}" aria-label="为${escapeHtml(groupDefinition.name)}添加素材">
-										<span aria-hidden="true">+</span>
-										<strong>添加素材</strong>
-									</button>
-								</div>
+								<span>素材</span>
+								${compactMaterialLeadMarkup}
+								<small>${escapeHtml(materialCoverSummary)}</small>
 							</div>
 							<div class="pet-action-editor-gallery-row__actions">
-								<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-manage-materials="${actionGroupId}">${isAdvancedMode ? "素材池" : "管理素材"}</button>
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" ${resetImageAttributes}>恢复默认</button>
-								${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete })}
+								<button class="${isAdvancedMode ? PET_CONSOLE_UI_CLASSES.buttonGhost : PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">添加素材</button>
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-manage-materials="${actionGroupId}">${isAdvancedMode ? "素材池" : "管理"}</button>
+								${renderActionGroupMenu({
+                  actionGroupId: actionGroup.id,
+                  canDelete,
+                  resetImageAttributes,
+                })}
 							</div>
 							${isPreviewSelected ? `<div class="pet-action-editor-gallery-row__inline-preview">
 								${renderActionEditorMaterialPreviewPanel({
