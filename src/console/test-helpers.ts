@@ -165,17 +165,7 @@ export function openActionEditorAssetsPanel(root: HTMLElement): void {
 }
 
 export function openActionEditorAdvancedEditor(root: HTMLElement): void {
-	openActionEditorAssetsPanel(root);
-
-	const openButton = root.querySelector<HTMLButtonElement>(
-		"[data-action-editor-advanced-open]",
-	);
-
-	if (!openButton) {
-		throw new Error("Expected action editor advanced entry to mount");
-	}
-
-	openButton.click();
+	root.querySelector<HTMLElement>('[data-console-nav="action-editor"]')?.click();
 }
 
 export function getActionEditorActionCard(

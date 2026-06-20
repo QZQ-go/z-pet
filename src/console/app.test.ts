@@ -80,7 +80,7 @@ describe("console app", () => {
 		).toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
 		expect(root.querySelector("[data-console-compact-nav]")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-main-scroll]")?.tagName,
@@ -93,7 +93,11 @@ describe("console app", () => {
 			Array.from(root.querySelectorAll("[data-console-nav-group]")).map(
 				(group) => group.textContent?.trim(),
 			),
-		).toEqual([expect.stringContaining("常规"), expect.stringContaining("维护")]);
+		).toEqual([
+			expect.stringContaining("常规"),
+			expect.stringContaining("动作编辑"),
+			expect.stringContaining("维护"),
+		]);
 		expect(
 			root.querySelector(".pet-console-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
@@ -138,7 +142,7 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(
 			"AI 设置",
 		);
-		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(7);
 
 		root
 			.querySelector<HTMLElement>("[data-console-compact-nav-item='suite']")
@@ -199,7 +203,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(6);
+		expect(navItems).toHaveLength(7);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -208,8 +212,9 @@ describe("console app", () => {
 			"桌宠属性",
 			"桌宠套组",
 			"AI 设置",
-			"动作编辑",
 			"图片库",
+			"动作素材",
+			"动作编辑",
 			"诊断",
 		]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
@@ -450,6 +455,34 @@ describe("console app", () => {
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+	});
+
+	it("renders the action editor section as its own advanced authoring page", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=action-editor",
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(
+			root
+				.querySelector('[data-console-nav="action-editor"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(root.querySelector('[data-console-workspace="action-editor"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="action-editor"]')).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-advanced-strip]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-create-group-open]")).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
+		expect(root.querySelector("[data-action-editor-advanced-open]")).toBeNull();
 	});
 
 	it("returns a cleanup function that unregisters the storage listener", () => {

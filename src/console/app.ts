@@ -156,6 +156,17 @@ export function mountPetConsoleApp(
 	const actionEditorOncePreviewLifecycle =
 		createActionEditorOncePreviewLifecycleController(root);
 
+	function syncActionEditorPageForSection(section: PetConsoleSection): void {
+		if (section === "assets") {
+			actionEditorPanelState.activeAssetsPage = "list";
+			return;
+		}
+
+		if (section === "action-editor") {
+			actionEditorPanelState.activeAssetsPage = "advanced-editor";
+		}
+	}
+
 	const unsubscribePreferences = preferencesService.subscribe(
 		(nextPreferences) => {
 			preferencesState.syncSnapshot(nextPreferences);
@@ -278,6 +289,7 @@ export function mountPetConsoleApp(
 		});
 	}
 
+	syncActionEditorPageForSection(surfaceState.getSnapshot().activeSection);
 	syncMarkup();
 
 	const consoleNavigationRequestUnlisten = hasTauriRuntime()
@@ -303,6 +315,7 @@ export function mountPetConsoleApp(
 							surfaceState.setPendingDeleteSuiteId(null);
 							actionEditorPanelState.openActionGroupMenuId = null;
 							resetActionEditorPickerState(actionEditorPanelState);
+							syncActionEditorPageForSection(section as PetConsoleSection);
 							syncMarkup();
 						},
 					),

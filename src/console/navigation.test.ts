@@ -10,6 +10,7 @@ describe("console navigation", () => {
 		const root = document.createElement("div");
 		root.innerHTML = `
 			<button type="button" data-console-target="assets">Assets</button>
+			<button type="button" data-console-target="action-editor">Action Editor</button>
 			<button type="button" data-console-target="gallery">Gallery</button>
 		`;
 		let activeSection: PetConsoleSection = "gallery";
@@ -55,6 +56,18 @@ describe("console navigation", () => {
 		expect(actionEditorPanelState.pickerSearchQuery).toBe("");
 		expect(actionEditorPanelState.pickerCurrentItemId).toBeNull();
 		expect(syncMarkup).toHaveBeenCalledTimes(1);
+
+		actionEditorPanelState.activeAssetsPage = "picker";
+		actionEditorPanelState.activePickerActionGroupId = "rest-phone";
+
+		root
+			.querySelector<HTMLElement>('[data-console-target="action-editor"]')
+			?.click();
+
+		expect(activeSection).toBe("action-editor");
+		expect(actionEditorPanelState.activeAssetsPage).toBe("advanced-editor");
+		expect(actionEditorPanelState.activePickerActionGroupId).toBeNull();
+		expect(syncMarkup).toHaveBeenCalledTimes(2);
 	});
 
 	it("ignores invalid or already active targets", () => {

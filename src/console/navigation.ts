@@ -43,6 +43,8 @@ export function mountConsoleNavigation({
 			resetActionEditorPickerState(actionEditorPanelState);
 			if (target === "assets") {
 				actionEditorPanelState.activeAssetsPage = "list";
+			} else if (target === "action-editor") {
+				actionEditorPanelState.activeAssetsPage = "advanced-editor";
 			}
 			syncMarkup();
 		});

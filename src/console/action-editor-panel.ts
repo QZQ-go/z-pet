@@ -61,6 +61,7 @@ export type PetActionEditorAssetsPage =
 export interface ActionEditorPanelState {
   activeAssetsPage: PetActionEditorAssetsPage;
   activePickerActionGroupId: string | null;
+  activePickerReturnPage: "list" | "advanced-editor";
   activeMaterialManagerActionGroupId: string | null;
   activeMaterialManagerReturnPage: "list" | "advanced-editor";
   activeActionGroupFilter: PetActionEditorActionGroupFilter;
@@ -81,6 +82,7 @@ export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
   return {
     activeAssetsPage: "list",
     activePickerActionGroupId: null,
+    activePickerReturnPage: "list",
     activeMaterialManagerActionGroupId: null,
     activeMaterialManagerReturnPage: "list",
     activeActionGroupFilter: "all",
@@ -382,6 +384,8 @@ export function mountActionEditorPanelInteractions({
   const openActionEditorPickerForActionGroup = (
     actionGroupId: string,
   ): void => {
+    state.activePickerReturnPage =
+      state.activeAssetsPage === "advanced-editor" ? "advanced-editor" : "list";
     state.activeAssetsPage = "picker";
     state.activePickerActionGroupId = actionGroupId;
     state.activeMaterialManagerActionGroupId = null;
@@ -399,11 +403,6 @@ export function mountActionEditorPanelInteractions({
     state.activeMaterialManagerActionGroupId = actionGroupId;
     state.pickerSearchQuery = "";
     state.pickerCurrentItemId = null;
-    syncMarkup();
-  };
-  const openActionEditorAdvancedEditor = (): void => {
-    state.activeAssetsPage = "advanced-editor";
-    resetActionEditorPickerState(state);
     syncMarkup();
   };
   const persistActionGroupMaterialPools = (
@@ -680,12 +679,6 @@ export function mountActionEditorPanelInteractions({
   });
 
   if (state.activeAssetsPage === "list" || state.activeAssetsPage === "advanced-editor") {
-    const openAdvancedEditorAction = root.querySelector<HTMLButtonElement>(
-      "[data-action-editor-advanced-open]",
-    );
-    const backToMaterialsAction = root.querySelector<HTMLButtonElement>(
-      "[data-action-editor-materials-back]",
-    );
     const actionCards = Array.from(
       root.querySelectorAll<HTMLElement>("[data-action-editor-action-card]"),
     );
@@ -729,13 +722,6 @@ export function mountActionEditorPanelInteractions({
         "[data-action-editor-trigger-target]",
       ),
     );
-    openAdvancedEditorAction?.addEventListener("click", openActionEditorAdvancedEditor);
-    backToMaterialsAction?.addEventListener("click", () => {
-      state.activeAssetsPage = "list";
-      resetActionEditorPickerState(state);
-      syncMarkup();
-    });
-
     mountActionEditorActionGroupListInteractions({
       root,
       signal,
@@ -1025,7 +1011,7 @@ export function mountActionEditorPanelInteractions({
     );
 
     if (!actionGroup) {
-      state.activeAssetsPage = "list";
+      state.activeAssetsPage = state.activeMaterialManagerReturnPage;
       resetActionEditorPickerState(state);
       syncMarkup();
       return;
@@ -1217,7 +1203,7 @@ export function mountActionEditorPanelInteractions({
     );
 
     if (!actionGroup) {
-      state.activeAssetsPage = "list";
+      state.activeAssetsPage = state.activePickerReturnPage;
       resetActionEditorPickerState(state);
       syncMarkup();
       return;
@@ -1246,7 +1232,7 @@ export function mountActionEditorPanelInteractions({
     }
 
     backAction.addEventListener("click", () => {
-      state.activeAssetsPage = "list";
+      state.activeAssetsPage = state.activePickerReturnPage;
       resetActionEditorPickerState(state);
       syncMarkup();
     });
@@ -1305,7 +1291,7 @@ export function mountActionEditorPanelInteractions({
           });
           return;
         }
-        state.activeAssetsPage = "list";
+        state.activeAssetsPage = state.activePickerReturnPage;
         resetActionEditorPickerState(state);
         syncMarkup();
         toastController.show({

@@ -490,7 +490,7 @@ export function mountActiveConsoleSectionInteractions({
 		});
 	}
 
-	if (activeSection === "assets") {
+	if (activeSection === "assets" || activeSection === "action-editor") {
 		mounted.actionEditorPanelRootEventsController = new AbortController();
 		mountActionEditorPanelInteractions({
 			root,

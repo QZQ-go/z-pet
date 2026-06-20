@@ -136,6 +136,141 @@ function renderActionEditorListWorkspace({
 	`.trim();
 }
 
+function renderActionEditorPanelMarkup({
+	section,
+	appearance,
+	actionEditorModel,
+	actionEditorActionGroupSettings,
+	triggerBindings,
+	systemGalleryItems,
+	scopedGalleryItems,
+	gallerySystemItemNames,
+	activeActionEditorAssetsPage,
+	activeActionEditorPickerActionGroupId,
+	activeActionEditorMaterialManagerActionGroupId,
+	activeActionEditorMaterialManagerReturnPage,
+	activeActionEditorActionGroupFilter,
+	activeActionEditorActionGroupPage,
+	openActionGroupMenuId,
+	actionEditorPickerSearchQuery,
+	actionEditorPickerCurrentItemId,
+	customActionGroupDraft,
+}: {
+	section: "assets" | "action-editor";
+	appearance: PetAppearanceConfig;
+	actionEditorModel: ReturnType<typeof createDesktopPetActionEditorModel>;
+	actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	triggerBindings: PetTriggerBindings;
+	systemGalleryItems: ReturnType<typeof createSystemGalleryItems>;
+	scopedGalleryItems: ReturnType<typeof createSuiteScopedGalleryItems>;
+	gallerySystemItemNames: Record<string, string>;
+	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
+	activeActionEditorPickerActionGroupId: string | null;
+	activeActionEditorMaterialManagerActionGroupId: string | null;
+	activeActionEditorMaterialManagerReturnPage: "list" | "advanced-editor";
+	activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter;
+	activeActionEditorActionGroupPage: number;
+	openActionGroupMenuId: string | null;
+	actionEditorPickerSearchQuery: string;
+	actionEditorPickerCurrentItemId: string | null;
+	customActionGroupDraft: CustomActionGroupDraft | null;
+}): string {
+	const isAdvancedSection = section === "action-editor";
+	const activeActionEditorPickerActionGroup =
+		activeActionEditorPickerActionGroupId === null
+			? null
+			: (actionEditorModel.actionGroups.find(
+					(actionGroup) =>
+						actionGroup.id === activeActionEditorPickerActionGroupId,
+				) ?? null);
+	const activeActionEditorMaterialManagerActionGroup =
+		activeActionEditorMaterialManagerActionGroupId === null
+			? null
+			: (actionEditorModel.actionGroups.find(
+					(actionGroup) =>
+						actionGroup.id ===
+						activeActionEditorMaterialManagerActionGroupId,
+				) ?? null);
+	const headerActionsMarkup =
+		isAdvancedSection && activeActionEditorAssetsPage === "advanced-editor"
+			? `<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-create-group-open>增加动作组</button>`
+			: "";
+	const bodyMarkup =
+		activeActionEditorPickerActionGroup &&
+		activeActionEditorAssetsPage === "picker"
+			? renderActionEditorPickerPage({
+					actionGroup: activeActionEditorPickerActionGroup,
+					slot: activeActionEditorPickerActionGroup.slot,
+					appearance,
+					systemItems: systemGalleryItems,
+					galleryItems: scopedGalleryItems,
+					searchQuery: actionEditorPickerSearchQuery,
+					currentItemId: actionEditorPickerCurrentItemId,
+					preferencesSnapshot: { gallerySystemItemNames },
+				})
+			: activeActionEditorMaterialManagerActionGroup &&
+				  activeActionEditorAssetsPage === "material-manager"
+				? renderActionEditorMaterialPoolPage({
+						actionGroup: activeActionEditorMaterialManagerActionGroup,
+						systemItems: systemGalleryItems,
+						galleryItems: scopedGalleryItems,
+						preferencesSnapshot: { gallerySystemItemNames },
+						triggerBindings,
+						showAdvancedInspector:
+							activeActionEditorMaterialManagerReturnPage ===
+							"advanced-editor",
+					})
+				: activeActionEditorAssetsPage === "create-group-picker" &&
+					  customActionGroupDraft
+					? renderCustomActionGroupImagePickerPage({
+							draft: customActionGroupDraft,
+							systemItems: systemGalleryItems,
+							galleryItems: scopedGalleryItems,
+							searchQuery: actionEditorPickerSearchQuery,
+							currentItemId: actionEditorPickerCurrentItemId,
+							preferencesSnapshot: { gallerySystemItemNames },
+						})
+					: activeActionEditorAssetsPage === "create-group"
+						? renderCustomActionGroupForm({
+								actionGroups: actionEditorModel.actionGroups,
+								actionGroupSettings: actionEditorActionGroupSettings,
+								imageItems: [
+									...scopedGalleryItems,
+									...systemGalleryItems,
+								],
+								draft: customActionGroupDraft,
+							})
+						: renderActionEditorListWorkspace({
+								toolbarMarkup: isAdvancedSection
+									? `<div class="pet-action-editor-mode-strip" data-action-editor-advanced-strip>
+										<span>高级参数只影响动作组行为；素材添加仍从每行的素材池进入。</span>
+									</div>`
+									: "",
+								listMarkup: renderActionEditorActionCardList({
+									actionGroups: actionEditorModel.actionGroups,
+									triggerBindings,
+									activeFilter: activeActionEditorActionGroupFilter,
+									activePage: activeActionEditorActionGroupPage,
+									openMenuId: openActionGroupMenuId,
+									mode: isAdvancedSection ? "advanced" : "materials",
+								}),
+							});
+
+	return `
+		<section class="pet-console-panel" data-console-panel="${section}">
+			<div class="pet-console-section__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">${isAdvancedSection ? "Actions" : "Assets"}</p>
+					<h2>${isAdvancedSection ? "动作编辑" : "动作素材"}</h2>
+					<p class="pet-console-section__caption">${isAdvancedSection ? "调整动作组时长、动作模板和触发方式；新增动作组也从这里进入。" : "给现有动作组添加多张素材；运行时会从启用素材中选择一张表现。"}</p>
+				</div>
+				${headerActionsMarkup}
+			</div>
+			${bodyMarkup}
+		</section>
+	`.trim();
+}
+
 function renderAdvancedDiagnosticsWorkspace(): string {
 	return `
 		<section class="pet-console-panel" data-console-panel="advanced">
@@ -317,20 +452,6 @@ export function renderConsoleMarkup({
 		actionGroupMaterialPools,
 		removedActionEditorActionGroupIds,
 	});
-	const activeActionEditorPickerActionGroup =
-		activeActionEditorPickerActionGroupId === null
-			? null
-			: (actionEditorModel.actionGroups.find(
-					(actionGroup) =>
-						actionGroup.id === activeActionEditorPickerActionGroupId,
-				) ?? null);
-	const activeActionEditorMaterialManagerActionGroup =
-		activeActionEditorMaterialManagerActionGroupId === null
-			? null
-			: (actionEditorModel.actionGroups.find(
-					(actionGroup) =>
-						actionGroup.id === activeActionEditorMaterialManagerActionGroupId,
-				) ?? null);
 	const panelMarkup =
 		activeSection === "suite"
 			? renderPetSuitePanel({
@@ -360,97 +481,28 @@ export function renderConsoleMarkup({
 							isTestingAiConnection,
 							isDiscoveringAiModels,
 						})
-						: activeSection === "assets"
-							? `
-						<section class="pet-console-panel" data-console-panel="assets">
-							<div class="pet-console-section__header">
-								<div class="pet-console-section__heading">
-									<p class="pet-console-section__eyebrow">Assets</p>
-									<h2>${activeActionEditorAssetsPage === "advanced-editor" ? "高级动作编辑" : "动作素材"}</h2>
-									<p class="pet-console-section__caption">${
-										activeActionEditorAssetsPage === "advanced-editor"
-											? "调整动作组时长、动作模板和触发方式；新增动作组也从这里进入。"
-											: "给现有动作组添加多张素材；运行时会从启用素材中选择一张表现。"
-									}</p>
-								</div>
-								${
-									activeActionEditorAssetsPage === "advanced-editor"
-										? `<div class="pet-console-section__actions">
-											<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-materials-back>返回动作素材</button>
-											<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-create-group-open>增加动作组</button>
-										</div>`
-										: activeActionEditorAssetsPage === "list"
-											? `<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-advanced-open>高级动作编辑</button>`
-											: ""
-								}
-							</div>
-						${
-							activeActionEditorPickerActionGroup &&
-							activeActionEditorAssetsPage === "picker"
-								? renderActionEditorPickerPage({
-										actionGroup: activeActionEditorPickerActionGroup,
-										slot: activeActionEditorPickerActionGroup.slot,
-										appearance,
-										systemItems: systemGalleryItems,
-										galleryItems: scopedGalleryItems,
-										searchQuery: actionEditorPickerSearchQuery,
-										currentItemId: actionEditorPickerCurrentItemId,
-										preferencesSnapshot: { gallerySystemItemNames },
-									})
-								: activeActionEditorMaterialManagerActionGroup &&
-									  activeActionEditorAssetsPage === "material-manager"
-									? renderActionEditorMaterialPoolPage({
-											actionGroup: activeActionEditorMaterialManagerActionGroup,
-											systemItems: systemGalleryItems,
-											galleryItems: scopedGalleryItems,
-											preferencesSnapshot: { gallerySystemItemNames },
-											triggerBindings,
-											showAdvancedInspector:
-												activeActionEditorMaterialManagerReturnPage ===
-												"advanced-editor",
-										})
-								: activeActionEditorAssetsPage === "create-group-picker" &&
-									  customActionGroupDraft
-									? renderCustomActionGroupImagePickerPage({
-											draft: customActionGroupDraft,
-											systemItems: systemGalleryItems,
-											galleryItems: scopedGalleryItems,
-											searchQuery: actionEditorPickerSearchQuery,
-											currentItemId: actionEditorPickerCurrentItemId,
-											preferencesSnapshot: { gallerySystemItemNames },
-										})
-									: activeActionEditorAssetsPage === "create-group"
-										? renderCustomActionGroupForm({
-												actionGroups: actionEditorModel.actionGroups,
-												actionGroupSettings: actionEditorActionGroupSettings,
-												imageItems: [
-													...scopedGalleryItems,
-													...systemGalleryItems,
-												],
-												draft: customActionGroupDraft,
-											})
-										: renderActionEditorListWorkspace({
-												toolbarMarkup:
-													activeActionEditorAssetsPage === "advanced-editor"
-														? `<div class="pet-action-editor-mode-strip" data-action-editor-advanced-strip>
-															<span>高级参数只影响动作组行为；素材添加仍从每行的素材池进入。</span>
-														</div>`
-														: "",
-												listMarkup: renderActionEditorActionCardList({
-													actionGroups: actionEditorModel.actionGroups,
-													triggerBindings,
-													activeFilter: activeActionEditorActionGroupFilter,
-													activePage: activeActionEditorActionGroupPage,
-													openMenuId: openActionGroupMenuId,
-													mode:
-														activeActionEditorAssetsPage === "advanced-editor"
-															? "advanced"
-															: "materials",
-												}),
-											})
-						}
-					</section>
-				`.trim()
+						: activeSection === "assets" ||
+							  activeSection === "action-editor"
+							? renderActionEditorPanelMarkup({
+									section: activeSection,
+									appearance,
+									actionEditorModel,
+									actionEditorActionGroupSettings,
+									triggerBindings,
+									systemGalleryItems,
+									scopedGalleryItems,
+									gallerySystemItemNames,
+									activeActionEditorAssetsPage,
+									activeActionEditorPickerActionGroupId,
+									activeActionEditorMaterialManagerActionGroupId,
+									activeActionEditorMaterialManagerReturnPage,
+									activeActionEditorActionGroupFilter,
+									activeActionEditorActionGroupPage,
+									openActionGroupMenuId,
+									actionEditorPickerSearchQuery,
+									actionEditorPickerCurrentItemId,
+									customActionGroupDraft,
+								})
 							: activeSection === "gallery"
 								? renderGalleryPanel({
 										systemItems: galleryPanelSystemItems,

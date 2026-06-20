@@ -135,10 +135,17 @@ export const PET_CONSOLE_SECTIONS = [
 	},
 	{
 		id: "assets",
-		group: "regular",
-		title: "动作编辑",
+		group: "action-editor",
+		title: "动作素材",
 		eyebrow: "Assets",
-		summary: "平铺查看并编辑动作组。",
+		summary: "给现有动作组添加和管理多张动作素材。",
+	},
+	{
+		id: "action-editor",
+		group: "action-editor",
+		title: "动作编辑",
+		eyebrow: "Actions",
+		summary: "调整动作组行为参数，并新增受控动作组。",
 	},
 	{
 		id: "gallery",
@@ -164,6 +171,7 @@ const PET_CONSOLE_SECTION_GROUPS: readonly {
 	title: string;
 }[] = [
 	{ id: "regular", title: "常规" },
+	{ id: "action-editor", title: "动作编辑" },
 	{ id: "maintenance", title: "维护" },
 ];
 
