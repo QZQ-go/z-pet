@@ -4,7 +4,10 @@ import type {
   PetActionGroupMaterialProjection,
 } from "../suite/pet-action-editor-model";
 import type { PetTriggerBindings } from "../state/pet-preferences";
-import { renderActionEditorEmptyPreview } from "./panels";
+import {
+  renderActionEditorActionGroupPreviewMedia,
+  renderActionEditorEmptyPreview,
+} from "./panels";
 import { escapeHtml, formatDuration } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import {
@@ -326,10 +329,12 @@ function renderActionEditorGalleryMaterialTile({
   actionGroup,
   material,
   isCover,
+  isSelected,
 }: {
   actionGroup: PetActionEditorActionGroup;
   material: PetActionGroupMaterialProjection;
   isCover: boolean;
+  isSelected: boolean;
 }): string {
   const label = escapeHtml(
     resolveActionEditorMaterialLabel(material, actionGroup.definition.name),
@@ -338,11 +343,17 @@ function renderActionEditorGalleryMaterialTile({
   const stateAttribute = material.enabled ? "enabled" : "disabled";
 
   return `
-		<div
+		<button
 			class="pet-action-editor-gallery-row__material-tile"
+			type="button"
 			data-action-editor-material-tile="${escapeHtml(actionGroup.id)}"
+			data-action-editor-preview-material="${escapeHtml(actionGroup.id)}"
+			data-action-editor-preview-material-id="${escapeHtml(material.id)}"
 			data-action-editor-material-state="${stateAttribute}"
 			data-action-editor-material-cover="${isCover ? "true" : "false"}"
+			data-action-editor-material-selected="${isSelected ? "true" : "false"}"
+			aria-pressed="${isSelected ? "true" : "false"}"
+			aria-label="预览${label}"
 		>
 			<div class="pet-action-editor-gallery-row__material-thumb">
 				${
@@ -358,7 +369,107 @@ function renderActionEditorGalleryMaterialTile({
 				<span>${label}</span>
 				<small>${isCover ? "封面" : status}</small>
 			</div>
-		</div>
+		</button>
+	`.trim();
+}
+
+function getActionEditorPreviewableMaterials(
+  actionGroup: PetActionEditorActionGroup,
+): PetActionGroupMaterialProjection[] {
+  return (actionGroup.materialPool?.materials ?? []).filter(
+    (material) =>
+      !material.isLegacySingleMaterial ||
+      material.enabled ||
+      material.src ||
+      material.assetRef,
+  );
+}
+
+function resolveActionEditorSelectedMaterial({
+  actionGroup,
+  activeMaterialId,
+}: {
+  actionGroup: PetActionEditorActionGroup;
+  activeMaterialId: string | null | undefined;
+}): PetActionGroupMaterialProjection | null {
+  const materials = getActionEditorPreviewableMaterials(actionGroup);
+
+  return (
+    materials.find((material) => material.id === activeMaterialId) ??
+    actionGroup.materialPool?.coverMaterial ??
+    materials.find((material) => material.enabled) ??
+    materials[0] ??
+    null
+  );
+}
+
+function renderActionEditorMaterialPreviewPanel({
+  actionGroup,
+  activeMaterialId,
+}: {
+  actionGroup: PetActionEditorActionGroup;
+  activeMaterialId: string | null;
+}): string {
+  const selectedMaterial = resolveActionEditorSelectedMaterial({
+    actionGroup,
+    activeMaterialId,
+  });
+  const selectedMaterialId = selectedMaterial?.id ?? null;
+  const visibleMaterials = getActionEditorPreviewableMaterials(actionGroup);
+  const materialTilesMarkup =
+    visibleMaterials.length === 0
+      ? `<div class="pet-action-editor-material-preview__empty">未配置素材</div>`
+      : visibleMaterials
+          .map((material) =>
+            renderActionEditorGalleryMaterialTile({
+              actionGroup,
+              material,
+              isCover: material.id === actionGroup.materialPool?.coverMaterial?.id,
+              isSelected: material.id === selectedMaterialId,
+            }),
+          )
+          .join("");
+  const previewMarkup = renderActionEditorActionGroupPreviewMedia({
+    slot: actionGroup.slot,
+    name: actionGroup.definition.name,
+    previewSrc: selectedMaterial?.src ?? "",
+    usesSystemDefault: actionGroup.summary.usesSystemDefault,
+    previewAppliedActionId: actionGroup.summary.selectedAppliedActionId,
+    previewRuntimePlaybackType: actionGroup.summary.previewRuntimePlaybackType,
+    previewAppliedActionEffectPresets:
+      actionGroup.summary.previewAppliedActionEffectPresets,
+  });
+  const selectedLabel = selectedMaterial
+    ? resolveActionEditorMaterialLabel(
+        selectedMaterial,
+        actionGroup.definition.name,
+      )
+    : "未配置素材";
+
+  return `
+		<section class="pet-action-editor-material-preview" data-action-editor-material-preview data-action-editor-material-preview-group="${escapeHtml(actionGroup.id)}">
+			<div class="pet-action-editor-material-preview__stage-shell" data-action-editor-material-preview-stage>
+				${previewMarkup}
+			</div>
+			<div class="pet-action-editor-material-preview__inspector">
+				<div class="pet-action-editor-material-preview__heading">
+					<span>${escapeHtml(actionGroup.definition.stateGroupTag)}</span>
+					<h2>${escapeHtml(actionGroup.definition.name)}</h2>
+					<p>${escapeHtml(`${formatActionEditorMaterialPoolSummary(actionGroup)} · ${actionGroup.summary.runtimeActionSummary}`)}</p>
+				</div>
+				<div class="pet-action-editor-material-preview__selected">
+					<span>当前素材</span>
+					<strong>${escapeHtml(selectedLabel)}</strong>
+				</div>
+				<div class="pet-action-editor-material-preview__rail" aria-label="${escapeHtml(actionGroup.definition.name)}预览素材">
+					${materialTilesMarkup}
+					<button class="pet-action-editor-gallery-row__add-tile pet-action-editor-material-preview__add" type="button" data-action-editor-choose-library="${escapeHtml(actionGroup.id)}" data-action-editor-add-material="${escapeHtml(actionGroup.id)}" aria-label="为${escapeHtml(actionGroup.definition.name)}添加素材">
+						<span aria-hidden="true">+</span>
+						<strong>添加素材</strong>
+					</button>
+				</div>
+			</div>
+		</section>
 	`.trim();
 }
 
@@ -555,6 +666,8 @@ export function renderActionEditorActionCardList({
   activeFilter,
   activePage,
   openMenuId,
+  activePreviewActionGroupId,
+  activePreviewMaterialId,
   mode = "materials",
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
@@ -562,9 +675,17 @@ export function renderActionEditorActionCardList({
   activeFilter: PetActionEditorActionGroupFilter;
   activePage: number;
   openMenuId: string | null;
+  activePreviewActionGroupId?: string | null;
+  activePreviewMaterialId?: string | null;
   mode?: PetActionEditorActionCardListMode;
 }): string {
   const isAdvancedMode = mode === "advanced";
+  const resolvedPreviewActionGroup =
+    actionGroups.find(
+      (actionGroup) => actionGroup.id === activePreviewActionGroupId,
+    ) ??
+    actionGroups[0] ??
+    null;
   const canDeleteActionGroup = (
     actionGroup: PetActionEditorActionGroup,
   ): boolean => actionGroup.authoringPolicy?.canDelete ?? true;
@@ -655,13 +776,12 @@ export function renderActionEditorActionCardList({
             ? '<option value="" selected>默认待机</option>'
             : "";
           const gallerySummary = formatActionEditorMaterialCountSummary(actionGroup);
-          const visibleMaterials = (actionGroup.materialPool?.materials ?? []).filter(
-            (material) =>
-              !material.isLegacySingleMaterial ||
-              material.enabled ||
-              material.src ||
-              material.assetRef,
-          );
+          const visibleMaterials =
+            getActionEditorPreviewableMaterials(actionGroup);
+          const selectedPreviewMaterial = resolveActionEditorSelectedMaterial({
+            actionGroup,
+            activeMaterialId: activePreviewMaterialId,
+          });
           const materialTilesMarkup =
             visibleMaterials.length === 0
               ? `
@@ -676,6 +796,9 @@ export function renderActionEditorActionCardList({
                       material,
                       isCover:
                         material.id === actionGroup.materialPool?.coverMaterial?.id,
+                      isSelected:
+                        actionGroup.id === resolvedPreviewActionGroup?.id &&
+                        material.id === selectedPreviewMaterial?.id,
                     }),
                   )
                   .join("");
@@ -690,12 +813,14 @@ export function renderActionEditorActionCardList({
           const rowModeClass = isAdvancedMode
             ? "pet-action-editor-gallery-row--advanced"
             : "pet-action-editor-gallery-row--materials";
+          const isPreviewSelected =
+            !isAdvancedMode && actionGroup.id === resolvedPreviewActionGroup?.id;
           const materialPoolLead = formatActionEditorMaterialPoolLead(actionGroup);
           const materialCoverSummary =
             formatActionEditorMaterialCoverSummary(actionGroup);
 
           return `
-						<article class="pet-action-editor-action-card pet-action-editor-gallery-row ${rowModeClass}" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
+						<article class="pet-action-editor-action-card pet-action-editor-gallery-row ${rowModeClass}" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="${isPreviewSelected ? "true" : "false"}">
 							<div class="pet-action-editor-gallery-row__info">
 								<div class="pet-action-editor-action-card__copy">
 									<h3>${groupDefinition.name}</h3>
@@ -726,6 +851,12 @@ export function renderActionEditorActionCardList({
 								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" ${resetImageAttributes}>恢复默认</button>
 								${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete })}
 							</div>
+							${isPreviewSelected ? `<div class="pet-action-editor-gallery-row__inline-preview">
+								${renderActionEditorMaterialPreviewPanel({
+                  actionGroup,
+                  activeMaterialId: activePreviewMaterialId ?? null,
+                })}
+							</div>` : ""}
 							${isAdvancedMode ? `<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
 								<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
 									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">

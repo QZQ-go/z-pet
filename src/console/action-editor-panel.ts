@@ -70,6 +70,8 @@ export interface ActionEditorPanelState {
   pickerCurrentItemId: string | null;
   customActionGroupDraft: CustomActionGroupDraft | null;
   openActionGroupMenuId: string | null;
+  activePreviewActionGroupId: string | null;
+  activePreviewMaterialId: string | null;
 }
 
 export interface ActionEditorPickerCatalog {
@@ -91,6 +93,8 @@ export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
     pickerCurrentItemId: null,
     customActionGroupDraft: null,
     openActionGroupMenuId: null,
+    activePreviewActionGroupId: null,
+    activePreviewMaterialId: null,
   };
 }
 
@@ -466,12 +470,13 @@ export function mountActionEditorPanelInteractions({
   }: {
     actionGroupId: string;
     item: PetGalleryItem | PetSystemGalleryItem;
-  }): boolean => {
+  }): { added: boolean; materialKey: string | null } => {
     const assetRef = resolveActionEditorPickerItemAssetRef(item);
 
     if (!assetRef) {
-      return false;
+      return { added: false, materialKey: null };
     }
+    const materialKey = formatSuiteAssetRefKey(assetRef);
 
     const label = resolveGalleryItemLabel(item, {
       gallerySystemItemNames: getPreferences().gallerySystemItemNames,
@@ -500,7 +505,7 @@ export function mountActionEditorPanelInteractions({
       };
     });
 
-    return true;
+    return { added: true, materialKey };
   };
   const persistCreatedActionGroups = (
     nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
@@ -664,6 +669,25 @@ export function mountActionEditorPanelInteractions({
     removedActionEditorActionGroupIds:
       preferences.removedActionEditorActionGroupIds ?? [],
   });
+  const syncMarkupPreservingConsoleScroll = (): void => {
+    const scrollHost = root.querySelector<HTMLElement>(
+      "[data-console-main-scroll]",
+    );
+    const scrollTop = scrollHost?.scrollTop ?? null;
+
+    syncMarkup();
+
+    if (scrollTop === null) {
+      return;
+    }
+
+    const nextScrollHost = root.querySelector<HTMLElement>(
+      "[data-console-main-scroll]",
+    );
+    if (nextScrollHost) {
+      nextScrollHost.scrollTop = scrollTop;
+    }
+  };
   mountActionEditorCreateGroupPanelInteractions({
     root,
     state,
@@ -754,6 +778,8 @@ export function mountActionEditorPanelInteractions({
         syncMarkup();
       },
     });
+    actionEditorOncePreviewLifecycle.clear();
+    actionEditorOncePreviewLifecycle.arm();
 
     actionCards.forEach((actionCard) => {
       const actionGroupId = actionCard.dataset.actionEditorActionCardId;
@@ -790,7 +816,26 @@ export function mountActionEditorPanelInteractions({
         actionCard.querySelector<HTMLElement>("h3")?.textContent?.trim() ??
         slot;
 
+      actionCard.addEventListener("click", (event) => {
+        const target = event.target;
+
+        if (!(target instanceof Element)) {
+          return;
+        }
+
+        if (
+          target.closest("button, a, input, select, textarea, [role='menu']")
+        ) {
+          return;
+        }
+
+        state.activePreviewActionGroupId = actionGroup.id;
+        state.activePreviewMaterialId = null;
+        syncMarkupPreservingConsoleScroll();
+      });
+
       chooseLibraryAction.addEventListener("click", () => {
+        state.activePreviewActionGroupId = actionGroup.id;
         openActionEditorPickerForActionGroup(actionGroup.id);
       });
 
@@ -800,6 +845,9 @@ export function mountActionEditorPanelInteractions({
 
       resetAction.addEventListener("click", () => {
         removeActionGroupMaterialPool(actionGroup.id);
+        if (state.activePreviewActionGroupId === actionGroup.id) {
+          state.activePreviewMaterialId = null;
+        }
         if (actionGroup.source === "user") {
           persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => {
             const {
@@ -831,6 +879,40 @@ export function mountActionEditorPanelInteractions({
         });
       }
     });
+
+    root
+      .querySelectorAll<HTMLButtonElement>("[data-action-editor-preview-material]")
+      .forEach((action) => {
+        action.addEventListener("click", () => {
+          const actionGroupId = action.dataset.actionEditorPreviewMaterial;
+          const materialId = action.dataset.actionEditorPreviewMaterialId;
+
+          if (!actionGroupId || !materialId) {
+            return;
+          }
+
+          state.activePreviewActionGroupId = actionGroupId;
+          state.activePreviewMaterialId = materialId;
+          syncMarkupPreservingConsoleScroll();
+        });
+      });
+
+    root
+      .querySelectorAll<HTMLButtonElement>(
+        "[data-action-editor-material-preview] [data-action-editor-choose-library]",
+      )
+      .forEach((action) => {
+        action.addEventListener("click", () => {
+          const actionGroupId = action.dataset.actionEditorChooseLibrary;
+
+          if (!actionGroupId) {
+            return;
+          }
+
+          state.activePreviewActionGroupId = actionGroupId;
+          openActionEditorPickerForActionGroup(actionGroupId);
+        });
+      });
 
     const resolveDefaultTriggerToken = (
       source: string,
@@ -1083,13 +1165,21 @@ export function mountActionEditorPanelInteractions({
           return;
         }
 
-        if (!addActionGroupMaterial({ actionGroupId, item: resolvedItem })) {
+        const result = addActionGroupMaterial({
+          actionGroupId,
+          item: resolvedItem,
+        });
+
+        if (!result.added) {
           toastController.show({
             title: "加入失败",
             message: "该素材没有可保存的套组引用。",
           });
           return;
         }
+
+        state.activePreviewActionGroupId = actionGroupId;
+        state.activePreviewMaterialId = null;
 
         syncMarkup();
         toastController.show({
@@ -1284,13 +1374,20 @@ export function mountActionEditorPanelInteractions({
           gallerySystemItemNames: getPreferences().gallerySystemItemNames,
         });
 
-        if (!addActionGroupMaterial({ actionGroupId: actionGroup.id, item: resolvedItem })) {
+        const result = addActionGroupMaterial({
+          actionGroupId: actionGroup.id,
+          item: resolvedItem,
+        });
+
+        if (!result.added) {
           toastController.show({
             title: "加入失败",
             message: "该素材没有可保存的套组引用。",
           });
           return;
         }
+        state.activePreviewActionGroupId = actionGroup.id;
+        state.activePreviewMaterialId = null;
         state.activeAssetsPage = state.activePickerReturnPage;
         resetActionEditorPickerState(state);
         syncMarkup();

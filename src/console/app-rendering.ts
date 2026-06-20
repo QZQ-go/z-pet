@@ -85,6 +85,8 @@ export interface RenderConsoleMarkupOptions {
 	galleryPage: number;
 	openSuiteMenuId: string | null;
 	openActionGroupMenuId: string | null;
+	activeActionEditorPreviewActionGroupId: string | null;
+	activeActionEditorPreviewMaterialId: string | null;
 	pendingDeleteSuiteId: string | null;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	activeActionEditorPickerActionGroupId: string | null;
@@ -152,6 +154,8 @@ function renderActionEditorPanelMarkup({
 	activeActionEditorActionGroupFilter,
 	activeActionEditorActionGroupPage,
 	openActionGroupMenuId,
+	activeActionEditorPreviewActionGroupId,
+	activeActionEditorPreviewMaterialId,
 	actionEditorPickerSearchQuery,
 	actionEditorPickerCurrentItemId,
 	customActionGroupDraft,
@@ -171,6 +175,8 @@ function renderActionEditorPanelMarkup({
 	activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter;
 	activeActionEditorActionGroupPage: number;
 	openActionGroupMenuId: string | null;
+	activeActionEditorPreviewActionGroupId: string | null;
+	activeActionEditorPreviewMaterialId: string | null;
 	actionEditorPickerSearchQuery: string;
 	actionEditorPickerCurrentItemId: string | null;
 	customActionGroupDraft: CustomActionGroupDraft | null;
@@ -248,6 +254,10 @@ function renderActionEditorPanelMarkup({
 									activeFilter: activeActionEditorActionGroupFilter,
 									activePage: activeActionEditorActionGroupPage,
 									openMenuId: openActionGroupMenuId,
+									activePreviewActionGroupId:
+										activeActionEditorPreviewActionGroupId,
+									activePreviewMaterialId:
+										activeActionEditorPreviewMaterialId,
 									mode: isAdvancedSection ? "advanced" : "materials",
 								}),
 							});
@@ -421,6 +431,8 @@ export function renderConsoleMarkup({
 	galleryPage,
 	openSuiteMenuId,
 	openActionGroupMenuId,
+	activeActionEditorPreviewActionGroupId,
+	activeActionEditorPreviewMaterialId,
 	pendingDeleteSuiteId,
 	activeActionEditorAssetsPage,
 	activeActionEditorPickerActionGroupId,
@@ -503,6 +515,8 @@ export function renderConsoleMarkup({
 									activeActionEditorActionGroupFilter,
 									activeActionEditorActionGroupPage,
 									openActionGroupMenuId,
+									activeActionEditorPreviewActionGroupId,
+									activeActionEditorPreviewMaterialId,
 									actionEditorPickerSearchQuery,
 									actionEditorPickerCurrentItemId,
 									customActionGroupDraft,

@@ -30,6 +30,19 @@
     grid-template-columns: 1fr;
   }
 
+  .pet-action-editor-material-preview {
+    grid-template-columns: 1fr;
+  }
+
+  .pet-action-editor-material-preview__stage-shell {
+    min-height: 220px;
+  }
+
+  .pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__preview-stage,
+  .pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage {
+    height: 220px;
+  }
+
   .pet-console-traits-inspector {
     padding: 14px 0 0;
     border-top: 1px solid var(--pet-console-border);
@@ -87,6 +100,7 @@
   }
 
   .pet-console-divider-grid,
+  .pet-action-editor-material-preview,
   .pet-action-editor-gallery-row--materials,
   .pet-action-editor-action-card__body,
   .pet-action-editor-create-group-page__body,

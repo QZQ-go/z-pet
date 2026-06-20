@@ -158,6 +158,35 @@ describe("action-editor-card", () => {
       root.querySelector('[data-action-editor-detail-controls="rest-phone"]'),
     ).toBeNull();
     expect(
+      root.querySelector("[data-action-editor-material-preview]"),
+    ).not.toBeNull();
+    expect(
+      getActionEditorActionCard(root, "idle").querySelector(
+        "[data-action-editor-material-preview]",
+      ),
+    ).not.toBeNull();
+    restPhoneCard.click();
+    expect(
+      root
+        .querySelector("[data-action-editor-material-preview]")
+        ?.getAttribute("data-action-editor-material-preview-group"),
+    ).toBe("rest-phone");
+    expect(
+      getActionEditorActionCard(root, "rest-phone").getAttribute(
+        "data-action-editor-preview-selected",
+      ),
+    ).toBe("true");
+    expect(
+      getActionEditorActionCard(root, "rest-phone").querySelector(
+        "[data-action-editor-material-preview]",
+      ),
+    ).not.toBeNull();
+    expect(
+      getActionEditorActionCard(root, "idle").querySelector(
+        "[data-action-editor-material-preview]",
+      ),
+    ).toBeNull();
+    expect(
       expressionCard.querySelector<HTMLElement>(
         '[data-action-editor-state-tag="expression"]',
       )?.textContent,
