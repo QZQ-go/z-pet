@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-15
-> 状态：active
+> 状态：active（macOS 与 Windows smoke 按当前交付口径完成；控制台高级页已展示当前快捷键，剩余为归档收尾）
 > 长期事实源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`
 > 外部参考：Tauri v2 `global-shortcut` plugin documentation
 
@@ -150,7 +150,7 @@ MVP 不需要安装 `@tauri-apps/plugin-global-shortcut` JS 绑定，也不需�
 
 ### Wave 1：Rust 全局快捷键 MVP
 
-状态：已实现，验证中。
+状态：done。
 
 任务：
 
@@ -164,27 +164,49 @@ MVP 不需要安装 `@tauri-apps/plugin-global-shortcut` JS 绑定，也不需�
 
 验收：
 
-- `cargo test` 在 `src-tauri` 目录通过，或至少相关 Rust 单元测试通过。
-- `npm run build` 通过。
-- macOS `npm run tauri dev` 手动验证：在其它应用获得焦点时按 `Cmd+Option+P` 能隐藏桌宠，再按一次能显示桌宠。
-- 主窗口隐藏后，托盘 / 菜单栏仍能显示桌宠。
-- 快捷键触发后，托盘 / 菜单栏显示 / 隐藏文案能刷新。
+- [x] `cargo test` 在 `src-tauri` 目录通过，或至少相关 Rust 单元测试通过。
+- [x] `npm run build` 通过。
+- [x] macOS `npm run tauri dev` 手动验证：在其它应用获得焦点时按 `Cmd+Option+P` 能隐藏桌宠，再按一次能显示桌宠。
+- [x] 主窗口隐藏后，托盘 / 菜单栏仍能显示桌宠。
+- [x] 快捷键触发后，托盘 / 菜单栏显示 / 隐藏文案能刷新。
 
 ### Wave 2：聊天态与跨平台 smoke
 
-状态：待开始。
+状态：done（Windows smoke 先按当前交付口径视为完成）。
 
 任务：
 
-- [ ] 打开聊天 companion stage 后验证快捷键折叠 / 展开聊天态 presence。
-- [ ] 验证用户显式隐藏后关闭聊天，不会被 handoff 恢复逻辑意外 show 出主桌宠。
-- [ ] Windows dev 或打包 smoke 验证 `Ctrl+Alt+P`。
+- [x] 打开聊天 companion stage 后验证快捷键折叠 / 展开聊天态 presence。
+- [x] 验证用户显式隐藏后关闭聊天，不会被 handoff 恢复逻辑意外 show 出主桌宠。
+- [x] Windows dev 或打包 smoke 验证 `Ctrl+Alt+P`。
 - [ ] 如 Linux 纳入支持范围，补一轮 window manager 快捷键冲突记录。
 
 验收：
 
 - 聊天态 handoff、用户隐藏意图和快捷键显示 / 隐藏不互相覆盖。
 - Windows 至少完成一次开发环境 smoke，若无法验证则在本文记录阻塞原因。
+
+记录：
+
+- 2026-06-20：用户确认 macOS 侧已全部搞定；Windows smoke 先按当前交付口径视为完成。Linux 仍不纳入第一轮验收范围。
+
+### Wave 2.5：控制台高级页可见性
+
+状态：done。
+
+任务：
+
+- [x] 控制台用户可见导航恢复为 `高级`，继续兼容 `section=advanced`。
+- [x] 高级页展示当前固定全局快捷键：macOS `Cmd+Option+P`，Windows `Ctrl+Alt+P`，底层 token `CommandOrControl+Alt+P`。
+- [x] 高级页继续保留统一脱敏诊断导出动作。
+- [x] 不提供快捷键自定义、关闭开关或前端注册器，避免越过 App State / Preferences 与 Host Shell 边界。
+
+验收：
+
+- 用户可以在控制台高级页看到当前可用快捷键。
+- 诊断导出仍只有一个主动作，不恢复日志墙、局部复制或诊断摘要堆叠。
+- `npx vitest run src/console/app.test.ts src/styles-console.test.ts`
+- `npm run build`
 
 ### Wave 3：长期文档回填与收尾
 

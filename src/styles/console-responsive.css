@@ -15,6 +15,14 @@
   .pet-ai-config-card__actions {
     justify-content: flex-start;
   }
+
+  .pet-console-advanced-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-console-advanced-section__actions {
+    justify-content: flex-start;
+  }
 }
 
 @media (max-width: 760px) {
@@ -71,5 +79,15 @@
 
   .pet-ai-config-dialog__footer > .pet-console-button {
     flex: 1 1 auto;
+  }
+
+  .pet-console-shortcut-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-console-shortcut-key,
+  .pet-console-shortcut-meta {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

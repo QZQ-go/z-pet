@@ -157,9 +157,9 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "advanced",
 		group: "maintenance",
-		title: "诊断",
-		eyebrow: "Diagnostics",
-		summary: "导出一份统一的脱敏诊断日志。",
+		title: "高级",
+		eyebrow: "Advanced",
+		summary: "查看系统级入口和低频维护动作。",
 	},
 ] as const;
 

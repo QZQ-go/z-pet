@@ -84,7 +84,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `suite` | resource library workspace | 右上角齿轮承接全局套组操作 + 舞台优先的 suite gallery；卡片只承接当前状态、切换和单卡低频菜单 |
 | `assets` | authoring workspace | action group row list 为主；preview / inspector 只在编辑具体动作组或素材时出现 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
-| `advanced` | diagnostics workspace | single export action；不展示常驻摘要、inspector 或日志墙 |
+| `advanced` | advanced maintenance workspace | 展示系统级快捷键等低频入口 + single diagnostic export action；不展示常驻日志墙 |
 
 通用层级：
 
@@ -191,22 +191,24 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 每个槽位一张大卡片并各自放主按钮。
 - 把 provider job id、run folder、本机路径或 prompt 放进普通主层。
 
-### Diagnostics Workspace
+### Advanced Maintenance Workspace
 
-适用于 `诊断`。它只承接统一导出和必要恢复动作，不是日志墙。
+适用于 `高级`。它承接低频系统级入口和必要维护动作，不是日志墙，也不是第二个控制台。
 
 结构：
 
-- Header 说明诊断范围即可，不需要概览统计。
+- Header 表达高级维护范围即可，不需要概览统计。
 - Status slot 只展示导出成功 / 失败等短状态。
-- Body 第一层保留 `导出诊断日志` 这一个主路径；低频细节进入导出物或明确的 disclosure。
+- Body 第一层可以展示少量稳定、可直接使用的系统级入口，例如当前全局显示 / 隐藏快捷键。
+- 诊断仍只保留 `导出诊断日志` 这一个主路径；低频细节进入导出物或明确的 disclosure。
 
 禁止：
 
 - 常驻展示最近错误摘要、连接 trace、聊天动作 trace、局部复制按钮或原始日志。
 - 重新引入高级概览页作为控制台入口。
+- 把快捷键展示扩成自定义快捷键、关闭开关或前端注册器；这类能力必须先进入 App State / Preferences 与 Host Shell 边界。
 
-诊断日志、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频信息不在控制台里拆成多个可见模块。当前 URL section id 继续兼容 `advanced`，但用户可见导航名降噪为 `诊断`，避免把它理解成核心高级功能区或常驻日志墙。诊断页第一层也只保留一个主路径：`导出诊断日志`，导出一份剪贴板 JSON 脱敏诊断报告；清除、局部复制、连接诊断摘要、聊天动作摘要、最近失败摘要和已保存连接兼容摘要都不作为普通生产 UI 入口展示。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
+诊断日志、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频信息不在控制台里拆成多个可见模块。当前 URL section id 继续兼容 `advanced`，用户可见导航名为 `高级`；该页可以展示当前固定的系统级显示 / 隐藏快捷键，但不提供快捷键自定义或开关。诊断区第一层也只保留一个主路径：`导出诊断日志`，导出一份剪贴板 JSON 脱敏诊断报告；清除、局部复制、连接诊断摘要、聊天动作摘要、最近失败摘要和已保存连接兼容摘要都不作为普通生产 UI 入口展示。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
 
 AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态、模型数量和基础表情反馈。provider tool-call / 结构化动作建议属于内部或后续高级能力，不应在普通用户设置层大面积展示；`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
 
@@ -231,7 +233,7 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 - Credential section：API key / password 只展示保存状态、输入和保存 / 清除动作，不回填明文 secret。
 - Model manager：模型搜索、启用 / 禁用、默认模型、能力标签和手动添加应作为独立对象，而不是塞进连接表单中部。
 - Advanced disclosure：endpoint path、headers、协议兼容、请求格式 override 和 provider-specific 参数默认折叠。
-- Diagnostics panel：只展示统一脱敏导出动作；连接测试、最近错误、diagnostics SQLite retention 状态、兼容详情和刷新诊断进入导出物，不作为常驻 UI 展示。
+- Advanced maintenance panel：展示当前系统级快捷键和统一脱敏导出动作；连接测试、最近错误、diagnostics SQLite retention 状态、兼容详情和刷新诊断进入导出物，不作为常驻 UI 展示。
 
 可借鉴但不照搬：
 

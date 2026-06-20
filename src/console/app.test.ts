@@ -251,7 +251,7 @@ describe("console app", () => {
 			"图片库",
 			"动作素材",
 			"动作编辑",
-			"诊断",
+			"高级",
 		]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
 		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
@@ -307,7 +307,7 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("keeps diagnostics as a single export action", () => {
+	it("renders advanced system shortcuts and keeps diagnostics as a single export action", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -328,6 +328,17 @@ describe("console app", () => {
 				?.getAttribute("aria-current"),
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="advanced"]')).not.toBeNull();
+		expect(root.querySelector("[data-advanced-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-system-presence-shortcut]")).not.toBeNull();
+		expect(root.querySelector("[data-system-presence-shortcut-mac]")?.textContent).toContain(
+			"Cmd+Option+P",
+		);
+		expect(root.querySelector("[data-system-presence-shortcut-windows]")?.textContent).toContain(
+			"Ctrl+Alt+P",
+		);
+		expect(root.querySelector("[data-system-presence-shortcut-token]")?.textContent).toContain(
+			"CommandOrControl+Alt+P",
+		);
 		expect(root.querySelector("[data-diagnostics-workspace]")).not.toBeNull();
 		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
 		expect(root.querySelectorAll("[data-local-diagnostic-copy]")).toHaveLength(1);
@@ -351,7 +362,7 @@ describe("console app", () => {
 			),
 		).toHaveLength(0);
 		expect(root.querySelector('[data-console-nav="advanced"]')?.textContent).toContain(
-			"诊断",
+			"高级",
 		);
 		expect(root.querySelector('[data-console-panel="advanced"]')?.textContent).toContain(
 			"生成一份脱敏剪贴板 JSON",
@@ -359,7 +370,7 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 
-	it("exports one unified diagnostic report from the diagnostics section", async () => {
+	it("exports one unified diagnostic report from the advanced section", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const writeText = vi.fn<(text: string) => Promise<void>>(() =>

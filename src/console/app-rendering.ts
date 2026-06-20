@@ -269,16 +269,48 @@ function renderActionEditorPanelMarkup({
 	`.trim();
 }
 
-function renderAdvancedDiagnosticsWorkspace(): string {
+const SYSTEM_PRESENCE_SHORTCUT_COPY = {
+	mac: "Cmd+Option+P",
+	windows: "Ctrl+Alt+P",
+	linux: "Ctrl+Alt+P",
+	token: "CommandOrControl+Alt+P",
+} as const;
+
+function renderAdvancedWorkspace(): string {
 	return `
 		<section class="pet-console-panel" data-console-panel="advanced">
-			<div class="pet-console-diagnostics-workspace" data-diagnostics-workspace>
-				<div class="pet-console-diagnostics-export" data-diagnostics-export>
-					<p class="pet-console-section__eyebrow">Diagnostics</p>
-					<strong>导出诊断日志</strong>
-					<span>生成一份脱敏剪贴板 JSON，包含本机 diagnostics、AI trace 和最近失败摘要。</span>
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断日志</button>
-				</div>
+			<div class="pet-console-advanced-workspace" data-advanced-workspace>
+				<section class="pet-console-advanced-section" data-system-presence-shortcut>
+					<div class="pet-console-advanced-section__heading">
+						<p class="pet-console-section__eyebrow">Shortcut</p>
+						<strong>显示 / 隐藏桌宠</strong>
+						<span>全局快捷键由系统层注册，当前用于切换桌宠显示状态。</span>
+					</div>
+					<div class="pet-console-shortcut-grid" aria-label="当前全局快捷键">
+						<div class="pet-console-shortcut-key" data-system-presence-shortcut-mac>
+							<span>macOS</span>
+							<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.mac)}</kbd>
+						</div>
+						<div class="pet-console-shortcut-key" data-system-presence-shortcut-windows>
+							<span>Windows</span>
+							<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.windows)}</kbd>
+						</div>
+					</div>
+					<div class="pet-console-shortcut-meta" data-system-presence-shortcut-token>
+						<span>Tauri</span>
+						<code>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.token)}</code>
+					</div>
+				</section>
+				<section class="pet-console-advanced-section" data-diagnostics-workspace>
+					<div class="pet-console-advanced-section__heading" data-diagnostics-export>
+						<p class="pet-console-section__eyebrow">Diagnostics</p>
+						<strong>导出诊断日志</strong>
+						<span>生成一份脱敏剪贴板 JSON，包含本机 diagnostics、AI trace 和最近失败摘要。</span>
+					</div>
+					<div class="pet-console-advanced-section__actions">
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断日志</button>
+					</div>
+				</section>
 			</div>
 		</section>
 	`.trim();
@@ -532,7 +564,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 									})
 								: activeSection === "advanced"
-									? renderAdvancedDiagnosticsWorkspace()
+									? renderAdvancedWorkspace()
 									: "";
 
 	return `
