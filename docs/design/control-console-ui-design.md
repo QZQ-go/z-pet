@@ -81,7 +81,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | --- | --- | --- |
 | `traits` | object detail workspace | 有真实预览需求时使用 selected pet summary + preview / inspector + field rows |
 | `ai` | provider settings workspace | 连接管理优先使用全宽连接列表、行内摘要、编辑 / 模型管理 dialog 或折叠区；只有出现真正 selected provider detail 时才使用 list / detail |
-| `suite` | resource library workspace | active suite toolbar + 资源管理器式 suite row list；详情区必须服务真实比较或预览，不做装饰性第二栏 |
+| `suite` | resource library workspace | 右上角齿轮承接全局套组操作 + 舞台优先的 suite gallery；卡片只承接当前状态、切换和单卡低频菜单 |
 | `assets` | authoring workspace | action group row list 为主；preview / inspector 只在编辑具体动作组或素材时出现 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
 | `advanced` | diagnostics workspace | single export action；不展示常驻摘要、inspector 或日志墙 |
@@ -248,11 +248,11 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 
 ## Suite Library Surface
 
-`桌宠套组` section 是控制台里的本机资源库表面，而不是普通字段表单或营销式展示页。当前长期形态为顶部紧凑 active suite summary toolbar 加下方横向 suite asset row list；导入、导出、安装 Hatch 结果等主操作集中在 toolbar，单个套组行只承接当前状态、切换和更多菜单。
+`桌宠套组` section 是控制台里的本机资源库表面，而不是普通字段表单或营销式展示页。当前长期形态为舞台优先的套组画廊：页面右上角齿轮菜单承接全局操作，例如添加默认套组、导入文件、导入目录、安装 Hatch 结果和导出当前套组；单个套组卡片只承接当前状态、就地切换和单卡低频菜单。
 
-套组行卡应保持资源管理器式密度：固定预览列、主内容列和操作列，避免回到小竖卡网格、hero 区或卡片套卡片。第一层信息用于扫读和比较：预览、名称、当前使用状态、图片数量、图库项数量、新增动作组数量、估算体积、来源、格式、最大边尺寸和核心素材完整度。体积、格式与尺寸只从 installed asset index 中可解析的 user asset 推导；legacy data URL 或缺失 index 时显示 `未估算大小`，不能阻塞切换、导出或删除。
+套组卡片应保持工具型资源库密度，而不是营销卡片墙。大窗口默认约三列，中等窗口两列，窄窗口单列；每张卡顶部使用静态桌宠展示舞台作为第一视觉锚点，下方展示名称、当前使用状态、图片数量、图库项数量、新增动作组数量、估算体积、来源、格式和最大边尺寸。体积、格式与尺寸只从 installed asset index 中可解析的 user asset 推导；legacy data URL 或缺失 index 时显示 `未估算大小`，不能阻塞切换、导出或删除。
 
-预览区应使用静态桌宠展示舞台，而不是小缩略图轮播或 contact sheet。舞台消费当前套组的核心静息预览素材，保持纵向桌宠比例，并复用控制台内的 runtime motion layer / pet card 结构；它不接 runtime scheduler，不在列表中常驻运动，尺寸应足够看清桌宠姿态，同时仍服务资源管理器式扫读。
+预览区应使用静态桌宠展示舞台，而不是小缩略图轮播或 contact sheet。舞台消费当前套组的核心静息预览素材，保持纵向桌宠比例，并复用控制台内的 runtime motion layer / pet card 结构；它不接 runtime scheduler，不在列表中常驻运动，尺寸应足够看清桌宠姿态，同时仍服务资源管理器式扫读。非当前套组可以在卡片底部露出 `切换` 主操作；当前套组只显示 `当前使用` 状态，不渲染禁用切换按钮。恢复默认、删除等低频或危险操作进入单卡更多菜单。
 
 ## 窗口顶部
 

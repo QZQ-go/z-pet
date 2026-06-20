@@ -384,10 +384,6 @@
 	grid-template-columns: 120px minmax(0, 1fr);
 }
 
-.pet-playground-ui-governance__console-preview .pet-console-suite-card {
-	grid-column: 1 / -1;
-}
-
 .pet-playground-ui-governance__console-preview .pet-ai-config-card {
 	grid-column: 1 / -1;
 	grid-template-columns: minmax(0, 1fr) minmax(188px, 232px) auto;
