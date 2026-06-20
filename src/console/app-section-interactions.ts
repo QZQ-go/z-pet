@@ -139,6 +139,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setGalleryPage: (page: number) => void;
 	getOpenSuiteMenuId: () => string | null;
 	setOpenSuiteMenuId: (menuId: string | null) => void;
+	setSelectedSuiteId: (suiteId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
 	setPendingDeleteSuiteId: (suiteId: string | null) => void;
 	getRecentlyImportedSuiteId: () => string | null;
@@ -201,6 +202,7 @@ export function mountActiveConsoleSectionInteractions({
 	setGalleryPage,
 	getOpenSuiteMenuId,
 	setOpenSuiteMenuId,
+	setSelectedSuiteId,
 	getPendingDeleteSuiteId,
 	setPendingDeleteSuiteId,
 	getRecentlyImportedSuiteId,
@@ -342,6 +344,9 @@ export function mountActiveConsoleSectionInteractions({
 		const switchActions = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-suite-switch]"),
 		);
+		const selectActions = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-suite-select]"),
+		);
 		const suiteMenuTriggers = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-suite-menu-trigger]"),
 		);
@@ -385,6 +390,7 @@ export function mountActiveConsoleSectionInteractions({
 			exportAction,
 			toolbarMenuTrigger,
 			toolbarMenu,
+			selectActions,
 			switchActions,
 			suiteMenuTriggers,
 			suiteMenus,
@@ -397,6 +403,7 @@ export function mountActiveConsoleSectionInteractions({
 			getPreferences,
 			getOpenSuiteMenuId,
 			setOpenSuiteMenuId,
+			setSelectedSuiteId,
 			getPendingDeleteSuiteId,
 			setPendingDeleteSuiteId,
 			getRecentlyImportedSuiteId,

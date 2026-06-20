@@ -127,6 +127,7 @@ export function createConsoleSectionInteractionMountOptions({
 		setGalleryPage: surfaceState.setGalleryPage,
 		getOpenSuiteMenuId: () => surfaceState.getSnapshot().openSuiteMenuId,
 		setOpenSuiteMenuId: surfaceState.setOpenSuiteMenuId,
+		setSelectedSuiteId: surfaceState.setSelectedSuiteId,
 		getPendingDeleteSuiteId: () =>
 			surfaceState.getSnapshot().pendingDeleteSuiteId,
 		setPendingDeleteSuiteId: surfaceState.setPendingDeleteSuiteId,

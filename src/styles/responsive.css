@@ -56,12 +56,7 @@
     align-items: stretch;
   }
 
-  .pet-console-suite-hero {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .pet-console-suite-hero__actions {
+  .pet-console-suite-stage__actions {
     width: 100%;
     justify-content: flex-start;
   }

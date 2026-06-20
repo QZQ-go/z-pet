@@ -271,19 +271,36 @@ export function formatSuiteCardMeta(suite: PetSuite): string {
 	return `${overrideCount} 个图片覆盖 · ${createdActionGroupCount} 个新增动作组`;
 }
 
-function renderSuitePreview(summary: PetSuiteCardSummary): string {
+function renderSuitePreview(
+	summary: PetSuiteCardSummary,
+	{
+		size = "card",
+	}: {
+		size?: "card" | "stage";
+	} = {},
+): string {
+	const previewClassName = size === "stage"
+		? "pet-console-suite-stage__preview"
+		: "pet-console-suite-card__preview";
+	const previewStageClassName = size === "stage"
+		? "pet-console-suite-stage__preview-stage"
+		: "pet-console-suite-card__preview-stage";
+	const previewImageClassName = size === "stage"
+		? "pet-console-suite-stage__preview-image"
+		: "pet-console-suite-card__preview-image";
+
 	if (summary.primaryPreviewSrc) {
 		return `
-			<div class="pet-console-suite-card__preview" data-suite-preview>
+			<div class="${previewClassName}" data-suite-preview>
 				${renderConsolePetPreviewStage({
 					slot: "idle",
 					name: `${summary.name} 静息状态预览`,
 					previewSrc: summary.primaryPreviewSrc,
-					stageClassName: "pet-console-suite-card__preview-stage",
+					stageClassName: previewStageClassName,
 					stageAttributes: {
 						"data-suite-preview-stage": summary.suiteId,
 					},
-					imageClassName: "pet-console-suite-card__preview-image",
+					imageClassName: previewImageClassName,
 					imageAttributes: {
 						"data-suite-preview-frame": true,
 						"data-suite-preview-frame-index": "0",
@@ -294,7 +311,7 @@ function renderSuitePreview(summary: PetSuiteCardSummary): string {
 	}
 
 	return `
-		<div class="pet-console-suite-card__preview pet-console-suite-card__preview--empty" data-suite-preview>
+		<div class="${previewClassName} ${previewClassName}--empty" data-suite-preview>
 			<span>无预览</span>
 		</div>
 	`.trim();
@@ -315,6 +332,117 @@ function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 		<p class="pet-console-suite-card__meta pet-console-suite-card__meta--secondary">
 			${escapeHtml(secondaryItems.length > 0 ? secondaryItems.join(" · ") : summary.provenanceLabel)}
 		</p>
+	`.trim();
+}
+
+function renderSuiteStageMetadata(summary: PetSuiteCardSummary): string {
+	const sizeLabel = formatSuiteSizeLabel(summary.totalAssetBytes);
+	const formatLabel = summary.formatLabels.length > 0
+		? summary.formatLabels.join(" / ")
+		: "未识别格式";
+	const maxSizeLabel = summary.maxImageSizeLabel ?? "未识别尺寸";
+
+	return `
+		<dl class="pet-console-suite-stage__stats" data-suite-stage-stats>
+			<div>
+				<dt>图片</dt>
+				<dd>${summary.imageCount}</dd>
+			</div>
+			<div>
+				<dt>图库项</dt>
+				<dd>${summary.galleryItemCount}</dd>
+			</div>
+			<div>
+				<dt>动作组</dt>
+				<dd>${summary.createdActionGroupCount}</dd>
+			</div>
+			<div>
+				<dt>大小</dt>
+				<dd>${escapeHtml(sizeLabel)}</dd>
+			</div>
+			<div>
+				<dt>来源</dt>
+				<dd>${escapeHtml(summary.provenanceLabel)}</dd>
+			</div>
+			<div>
+				<dt>格式</dt>
+				<dd>${escapeHtml(formatLabel)}</dd>
+			</div>
+			<div>
+				<dt>尺寸</dt>
+				<dd>${escapeHtml(maxSizeLabel)}</dd>
+			</div>
+		</dl>
+	`.trim();
+}
+
+function renderSuiteCardMenu({
+	suiteId,
+	canResetSuite,
+	canDeleteSuite,
+	isMenuOpen,
+}: {
+	suiteId: string;
+	canResetSuite: boolean;
+	canDeleteSuite: boolean;
+	isMenuOpen: boolean;
+}): string {
+	if (!canResetSuite && !canDeleteSuite) {
+		return "";
+	}
+
+	return `
+		<span class="pet-console-suite-menu-wrap">
+			<button
+				class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-suite-menu-trigger"
+				type="button"
+				data-suite-menu-trigger="${suiteId}"
+				aria-haspopup="menu"
+				aria-controls="suite-menu-${suiteId}"
+				aria-expanded="${isMenuOpen ? "true" : "false"}"
+				aria-label="更多操作"
+			>
+				⋯
+			</button>
+			<div
+				class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-suite-menu"
+				id="suite-menu-${suiteId}"
+				data-suite-menu="${suiteId}"
+				role="menu"
+				${isMenuOpen ? "" : "hidden"}
+			>
+				${
+					canResetSuite
+						? `
+							<button
+								class="pet-context-menu__action"
+								type="button"
+								data-suite-action="reset-from-template"
+								data-suite-id="${suiteId}"
+								role="menuitem"
+							>
+								恢复默认
+							</button>
+						`.trim()
+						: ""
+				}
+				${
+					canDeleteSuite
+						? `
+							<button
+								class="pet-context-menu__action"
+								type="button"
+								data-suite-action="delete"
+								data-suite-id="${suiteId}"
+								role="menuitem"
+							>
+								删除套组
+							</button>
+						`.trim()
+						: ""
+				}
+			</div>
+		</span>
 	`.trim();
 }
 
@@ -366,12 +494,25 @@ export function renderPetSuitePanel({
 	suiteLibrary,
 	installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	openMenuId,
+	selectedSuiteId,
 }: {
 	suiteLibrary: PetSuiteLibrary;
 	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	openMenuId: string | null;
+	selectedSuiteId: string | null;
 }): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
+	const selectedSuite = suiteLibrary.suites.find(
+		(suite) => suite.id === selectedSuiteId,
+	) ?? activeSuite;
+	const selectedSummary = projectPetSuiteCardSummary({
+		suite: selectedSuite,
+		activeSuiteId: activeSuite.id,
+		installedAssetStoreIndex,
+	});
+	const selectedSuiteIdEscaped = escapeHtml(selectedSuite.id);
+	const selectedSuiteName = escapeHtml(selectedSuite.name);
+	const isSelectedSuiteActive = selectedSuite.id === activeSuite.id;
 	const orderedSuites = [
 		activeSuite,
 		...suiteLibrary.suites.filter((suite) => suite.id !== activeSuite.id),
@@ -380,10 +521,36 @@ export function renderPetSuitePanel({
 	return `
 		<section class="pet-console-panel" data-console-panel="suite">
 			<div class="pet-console-suite-workspace" data-suite-workspace>
+				<section class="pet-console-suite-stage" data-suite-stage data-suite-selected="${selectedSuiteIdEscaped}">
+					<div class="pet-console-suite-stage__media">
+						${renderSuitePreview(selectedSummary, { size: "stage" })}
+					</div>
+					<div class="pet-console-suite-stage__footer">
+						<div class="pet-console-suite-stage__identity">
+							<div class="pet-console-suite-stage__title-row">
+								<h3 ${isSelectedSuiteActive ? "data-suite-active-name" : ""}>${selectedSuiteName}</h3>
+								${isSelectedSuiteActive ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-card__status">当前使用</span>` : ""}
+							</div>
+							${renderSuiteStageMetadata(selectedSummary)}
+						</div>
+						<div class="pet-console-suite-stage__actions">
+							${isSelectedSuiteActive ? "" : `
+									<button
+										class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}"
+										type="button"
+										data-suite-switch="${selectedSuiteIdEscaped}"
+									>
+										切换到此套组
+									</button>
+								`.trim()}
+						</div>
+					</div>
+				</section>
 				<div class="pet-console-suite-list" data-suite-list aria-label="桌宠套组列表">
 					${orderedSuites
 						.map((suite) => {
 							const isActiveSuite = suite.id === activeSuite.id;
+							const isSelectedSuite = suite.id === selectedSuite.id;
 							const summary = projectPetSuiteCardSummary({
 								suite,
 								activeSuiteId: activeSuite.id,
@@ -397,11 +564,10 @@ export function renderPetSuitePanel({
 							);
 							const suitePolicy = projectPetSuitePolicy(suite, suiteLibrary);
 							const canResetSuite = isActiveSuite && suitePolicy.canResetFromTemplate;
-							const hasMenuActions = canDeleteSuite || canResetSuite;
 							const isMenuOpen = openMenuId === suite.id;
 
 							return `
-								<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}">
+								<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}" data-suite-selected="${isSelectedSuite ? "true" : "false"}">
 									${renderSuitePreview(summary)}
 									<div class="pet-console-suite-card__content">
 										<div class="pet-console-suite-card__title-row">
@@ -411,6 +577,14 @@ export function renderPetSuitePanel({
 										${renderSuiteMetadata(summary)}
 									</div>
 									<div class="pet-console-suite-card__actions">
+										<button
+											class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-suite-card__select"
+											type="button"
+											data-suite-select="${suiteId}"
+											aria-pressed="${isSelectedSuite ? "true" : "false"}"
+										>
+											${isSelectedSuite ? "已查看" : "查看"}
+										</button>
 										${isActiveSuite ? "" : `
 												<button
 													class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}"
@@ -420,63 +594,12 @@ export function renderPetSuitePanel({
 													切换到此套组
 												</button>
 											`.trim()}
-										${
-											hasMenuActions
-												? `
-													<span class="pet-console-suite-menu-wrap">
-														<button
-															class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-suite-menu-trigger"
-															type="button"
-															data-suite-menu-trigger="${suiteId}"
-															aria-haspopup="menu"
-															aria-controls="suite-menu-${suiteId}"
-															aria-expanded="${isMenuOpen ? "true" : "false"}"
-															aria-label="更多操作"
-														>
-															⋯
-														</button>
-														<div
-															class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-suite-menu"
-															id="suite-menu-${suiteId}"
-															data-suite-menu="${suiteId}"
-															role="menu"
-															${isMenuOpen ? "" : "hidden"}
-														>
-															${
-																canResetSuite
-																	? `
-																		<button
-																			class="pet-context-menu__action"
-																			type="button"
-																			data-suite-action="reset-from-template"
-																			data-suite-id="${suiteId}"
-																			role="menuitem"
-																		>
-																			恢复默认
-																		</button>
-																	`.trim()
-																	: ""
-															}
-															${
-																canDeleteSuite
-																	? `
-															<button
-																class="pet-context-menu__action"
-																type="button"
-																data-suite-action="delete"
-																data-suite-id="${suiteId}"
-																role="menuitem"
-															>
-																删除套组
-															</button>
-																	`.trim()
-																	: ""
-															}
-														</div>
-													</span>
-												`.trim()
-												: ""
-										}
+										${renderSuiteCardMenu({
+											suiteId,
+											canResetSuite,
+											canDeleteSuite,
+											isMenuOpen,
+										})}
 									</div>
 								</article>
 							`;

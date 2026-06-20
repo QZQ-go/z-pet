@@ -10,6 +10,7 @@ export interface ConsoleSurfaceStateSnapshot {
 	galleryUsageFilter: PetGalleryUsageFilter;
 	galleryPage: number;
 	openSuiteMenuId: string | null;
+	selectedSuiteId: string | null;
 	pendingDeleteSuiteId: string | null;
 	recentlyImportedSuiteId: string | null;
 	isExportingSuitePackage: boolean;
@@ -23,6 +24,7 @@ export interface ConsoleSurfaceStateController {
 	setGalleryUsageFilter(filter: PetGalleryUsageFilter): void;
 	setGalleryPage(page: number): void;
 	setOpenSuiteMenuId(menuId: string | null): void;
+	setSelectedSuiteId(suiteId: string | null): void;
 	setPendingDeleteSuiteId(suiteId: string | null): void;
 	setRecentlyImportedSuiteId(suiteId: string | null): void;
 	setIsExportingSuitePackage(isExportingSuitePackage: boolean): void;
@@ -41,6 +43,7 @@ export function createConsoleSurfaceState({
 	let galleryUsageFilter: PetGalleryUsageFilter = "all";
 	let galleryPage = 1;
 	let openSuiteMenuId: string | null = null;
+	let selectedSuiteId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
 	let recentlyImportedSuiteId: string | null = null;
 	let isExportingSuitePackage = false;
@@ -54,6 +57,7 @@ export function createConsoleSurfaceState({
 				galleryUsageFilter,
 				galleryPage,
 				openSuiteMenuId,
+				selectedSuiteId,
 				pendingDeleteSuiteId,
 				recentlyImportedSuiteId,
 				isExportingSuitePackage,
@@ -74,6 +78,9 @@ export function createConsoleSurfaceState({
 		},
 		setOpenSuiteMenuId(menuId) {
 			openSuiteMenuId = menuId;
+		},
+		setSelectedSuiteId(suiteId) {
+			selectedSuiteId = suiteId;
 		},
 		setPendingDeleteSuiteId(suiteId) {
 			pendingDeleteSuiteId = suiteId;

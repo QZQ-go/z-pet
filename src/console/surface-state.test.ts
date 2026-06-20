@@ -21,6 +21,7 @@ describe("console surface state", () => {
 		state.setGalleryUsageFilter("action-group-used");
 		state.setGalleryPage(3);
 		state.setOpenSuiteMenuId("suite-1");
+		state.setSelectedSuiteId("suite-1");
 		state.setPendingDeleteSuiteId("suite-2");
 		state.setIsExportingSuitePackage(true);
 		state.setIsImportingSuitePackage(true);
@@ -31,6 +32,7 @@ describe("console surface state", () => {
 			galleryUsageFilter: "action-group-used",
 			galleryPage: 3,
 			openSuiteMenuId: "suite-1",
+			selectedSuiteId: "suite-1",
 			pendingDeleteSuiteId: "suite-2",
 			recentlyImportedSuiteId: null,
 			isExportingSuitePackage: true,

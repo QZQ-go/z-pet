@@ -1763,6 +1763,7 @@ describe("suite-panel", () => {
 		expect(root.querySelector("[data-suite-library]")).not.toBeNull();
 		expect(root.querySelector("[data-suite-workspace]")).not.toBeNull();
 		expect(root.querySelector("[data-suite-list]")).not.toBeNull();
+		expect(root.querySelector("[data-suite-stage]")).not.toBeNull();
 		expect(root.querySelector("[data-suite-detail]")).toBeNull();
 		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
 			"棉花兔",
@@ -1818,6 +1819,22 @@ describe("suite-panel", () => {
 		expect(foxCard.textContent).toContain("4 KB");
 		expect(foxCard.textContent).toContain("WebP");
 		expect(foxCard.textContent).toContain("最大 512px");
+
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-select="suite-fox"]')
+			?.click();
+
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe("suite-bunny");
+		expect(root.querySelector("[data-suite-stage]")?.getAttribute("data-suite-selected")).toBe("suite-fox");
+		expect(root.querySelector("[data-suite-stage]")?.textContent).toContain("夜巡狐");
+		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
+			"棉花兔",
+		);
+		expect(
+			root
+				.querySelector('[data-suite-card="suite-fox"]')
+				?.getAttribute("data-suite-selected"),
+		).toBe("true");
 
 		root
 			.querySelector<HTMLButtonElement>('[data-suite-switch="suite-fox"]')
