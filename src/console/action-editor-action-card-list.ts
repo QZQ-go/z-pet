@@ -391,6 +391,50 @@ function formatActionEditorMaterialCountSummary(
   return "未配置素材";
 }
 
+function formatActionEditorMaterialPoolLead(
+  actionGroup: PetActionEditorActionGroup,
+): string {
+  if (!actionGroup.materialPool) {
+    return "素材池未配置";
+  }
+
+  const persistentMaterialCount = actionGroup.materialPool.materials.filter(
+    (material) => !material.isLegacySingleMaterial,
+  ).length;
+  const persistentEnabledCount = actionGroup.materialPool.enabledMaterials.filter(
+    (material) => !material.isLegacySingleMaterial,
+  ).length;
+
+  if (persistentMaterialCount > 0) {
+    return `${persistentEnabledCount} 张启用`;
+  }
+
+  if (actionGroup.materialPool.usesLegacySingleMaterial) {
+    return "旧单素材";
+  }
+
+  return "等待添加";
+}
+
+function formatActionEditorMaterialCoverSummary(
+  actionGroup: PetActionEditorActionGroup,
+): string {
+  const coverMaterial = actionGroup.materialPool?.coverMaterial;
+
+  if (!coverMaterial) {
+    return "封面未设置";
+  }
+
+  if (coverMaterial.isLegacySingleMaterial) {
+    return "封面：单素材";
+  }
+
+  return `封面：${resolveActionEditorMaterialLabel(
+    coverMaterial,
+    actionGroup.definition.name,
+  )}`;
+}
+
 function getActionEditorStateGroupFilterOptions(
   actionGroups: readonly PetActionEditorActionGroup[],
 ): Array<{
@@ -643,8 +687,15 @@ export function renderActionEditorActionCardList({
               ? `data-action-editor-reset-action-group-image="${actionGroupId}"${actionGroup.resolvedVisual ? "" : " disabled"}`
               : `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${editable.isCustomized ? "" : " disabled"}`;
 
+          const rowModeClass = isAdvancedMode
+            ? "pet-action-editor-gallery-row--advanced"
+            : "pet-action-editor-gallery-row--materials";
+          const materialPoolLead = formatActionEditorMaterialPoolLead(actionGroup);
+          const materialCoverSummary =
+            formatActionEditorMaterialCoverSummary(actionGroup);
+
           return `
-						<article class="pet-action-editor-action-card pet-action-editor-gallery-row" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
+						<article class="pet-action-editor-action-card pet-action-editor-gallery-row ${rowModeClass}" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
 							<div class="pet-action-editor-gallery-row__info">
 								<div class="pet-action-editor-action-card__copy">
 									<h3>${groupDefinition.name}</h3>
@@ -657,12 +708,18 @@ export function renderActionEditorActionCardList({
 								</div>
 								<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${actionSummary}">${escapeHtml(`${gallerySummary} · ${actionSummary}`)}</p>
 							</div>
-							<div class="pet-action-editor-gallery-row__materials" data-action-editor-material-summary="${actionGroupId}" aria-label="${escapeHtml(groupDefinition.name)}素材">
-								${materialTilesMarkup}
-								<button class="pet-action-editor-gallery-row__add-tile" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}" aria-label="为${escapeHtml(groupDefinition.name)}添加素材">
-									<span aria-hidden="true">+</span>
-									<strong>添加素材</strong>
-								</button>
+							<div class="pet-action-editor-gallery-row__pool">
+								<div class="pet-action-editor-gallery-row__pool-head">
+									<strong>${escapeHtml(materialPoolLead)}</strong>
+									<span>${escapeHtml(materialCoverSummary)}</span>
+								</div>
+								<div class="pet-action-editor-gallery-row__materials" data-action-editor-material-summary="${actionGroupId}" aria-label="${escapeHtml(groupDefinition.name)}素材">
+									${materialTilesMarkup}
+									<button class="pet-action-editor-gallery-row__add-tile" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}" aria-label="为${escapeHtml(groupDefinition.name)}添加素材">
+										<span aria-hidden="true">+</span>
+										<strong>添加素材</strong>
+									</button>
+								</div>
 							</div>
 							<div class="pet-action-editor-gallery-row__actions">
 								<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-manage-materials="${actionGroupId}">${isAdvancedMode ? "素材池" : "管理素材"}</button>
