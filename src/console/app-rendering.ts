@@ -243,11 +243,6 @@ function renderActionEditorPanelMarkup({
 								draft: customActionGroupDraft,
 							})
 						: renderActionEditorListWorkspace({
-								toolbarMarkup: isAdvancedSection
-									? `<div class="pet-action-editor-mode-strip" data-action-editor-advanced-strip>
-										<span>高级参数只影响动作组行为；素材添加仍从每行的素材池进入。</span>
-									</div>`
-									: "",
 								listMarkup: renderActionEditorActionCardList({
 									actionGroups: actionEditorModel.actionGroups,
 									triggerBindings,

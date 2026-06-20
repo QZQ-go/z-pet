@@ -25,6 +25,7 @@ export const labStyles = readFileSync(new URL('./styles/lab.css', import.meta.ur
 export const playgroundUiGovernanceStyles = readFileSync(new URL('./styles/playground-ui-governance.css', import.meta.url), 'utf8');
 export const playgroundActionReviewStyles = readFileSync(new URL('./styles/playground-action-review.css', import.meta.url), 'utf8');
 export const chatStyles = readFileSync(new URL('./styles/chat.css', import.meta.url), 'utf8');
+export const responsiveStyles = readFileSync(new URL('./styles/responsive.css', import.meta.url), 'utf8');
 
 export const runtimeOnceActionPresets = Array.from(new Set(
 	PET_ACTION_REVIEW_CANONICAL_ITEMS

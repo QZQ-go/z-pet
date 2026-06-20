@@ -24,27 +24,6 @@
   box-shadow: none;
 }
 
-.pet-action-editor-mode-strip {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 34px;
-  padding: 0 10px;
-  border: 1px solid color-mix(in srgb, var(--pet-console-accent) 24%, var(--pet-console-border));
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-accent) 8%, transparent);
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
-  font-size: 13px;
-}
-
-.pet-action-editor-mode-strip span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .pet-action-editor-list-controls__filter {
   display: flex;
   align-items: center;
@@ -138,7 +117,7 @@
 
 .pet-action-editor-material-preview {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
   gap: 12px;
   min-width: 0;
   padding: 10px;
@@ -150,8 +129,11 @@
 .pet-action-editor-material-preview__stage-shell {
   display: grid;
   place-items: center;
+  justify-self: start;
+  width: min(100%, 300px);
+  aspect-ratio: 3 / 4;
   min-width: 0;
-  min-height: 420px;
+  min-height: 0;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--pet-console-border) 64%, transparent);
   border-radius: 8px;
@@ -245,21 +227,21 @@
 
 .pet-action-editor-material-preview__rail {
   display: flex;
-  align-content: flex-start;
+  flex-wrap: nowrap;
   align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
-  overflow: auto;
-  padding: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 8px;
+  overscroll-behavior-inline: contain;
   scrollbar-width: thin;
 }
 
 .pet-action-editor-material-preview__empty {
   display: grid;
   place-items: center;
-  flex: 0 0 136px;
-  min-height: 104px;
+  min-height: 150px;
   border: 1px dashed var(--pet-console-border);
   border-radius: 8px;
   color: var(--pet-console-subtle);
@@ -269,11 +251,46 @@
 .pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__preview-stage,
 .pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage {
   width: 100%;
-  height: 420px;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: 3 / 4;
 }
 
 .pet-action-editor-material-preview__stage-shell .pet-action-editor-empty-preview {
-  width: min(100%, 360px);
+  width: min(100%, 240px);
+}
+
+.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-tile,
+.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__add-tile,
+.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__empty {
+  flex: 0 0 280px;
+  width: 280px;
+  min-height: 430px;
+}
+
+.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-tile {
+  grid-template-rows: 354px minmax(0, 1fr);
+  padding: 12px;
+}
+
+.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb img {
+  padding: 0;
+  transform: scale(1.18);
+  transform-origin: center bottom;
+}
+
+.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-meta span {
+  font-size: 16px;
+}
+
+.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-meta small {
+  font-size: 13px;
+}
+
+.pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__add-tile span {
+  width: 42px;
+  height: 42px;
+  font-size: 30px;
 }
 
 .pet-action-editor-action-card[hidden] {
@@ -306,7 +323,7 @@
 }
 
 .pet-action-editor-gallery-row--advanced {
-  grid-template-columns: minmax(220px, 0.68fr) minmax(520px, 1.72fr) 88px;
+  grid-template-columns: minmax(210px, 0.62fr) minmax(0, 1.8fr) minmax(118px, max-content);
   grid-template-areas:
     "info controls actions"
     "pool controls actions";
@@ -604,6 +621,7 @@
   --pet-ui-button-radius: 7px;
   --pet-ui-button-font-size: 13px;
   justify-content: center;
+  min-width: 0;
   width: 100%;
 }
 
@@ -966,9 +984,9 @@
 .pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__controls {
   grid-area: controls;
   display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
-  column-gap: 18px;
+  column-gap: 22px;
   row-gap: 12px;
   min-width: 0;
 }
@@ -983,6 +1001,9 @@
 
 .pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__controls > .pet-console-field {
   min-width: 0;
+  display: grid;
+  grid-template-rows: 30px 34px auto;
+  align-items: start;
   gap: 8px;
   padding: 0;
   border: 0;
@@ -992,11 +1013,13 @@
 }
 
 .pet-action-editor-gallery-row--advanced .pet-action-editor-action-card__controls > .pet-console-field:not(:last-child) {
-  padding-bottom: 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--pet-console-border) 58%, transparent);
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .pet-action-editor-gallery-row--advanced .pet-console-field__header {
+  display: flex;
+  align-items: center;
   min-height: 30px;
 }
 
@@ -1022,6 +1045,7 @@
 
 .pet-action-editor-gallery-row--advanced input[type="range"] {
   height: 24px;
+  align-self: center;
   margin: 0;
 }
 
