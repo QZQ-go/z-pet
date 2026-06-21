@@ -123,7 +123,7 @@
   .pet-action-editor-gallery-row--materials,
   .pet-action-editor-action-card__body,
   .pet-action-editor-create-group-page__body,
-  .pet-action-editor-create-group-page__parameters {
+  .pet-action-editor-create-group-page__field--row {
     grid-template-columns: 1fr;
   }
 

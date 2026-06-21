@@ -67,7 +67,7 @@ describe('action editor styles contract', () => {
 	it('lays out the custom action-group form with a compact preview rail beside parameters', () => {
 		expectRuleContains('.pet-action-editor-create-group-page__body', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(220px,\s*300px\)\s+minmax\(0,\s*1fr\);/,
+			/grid-template-columns:\s*minmax\(220px,\s*300px\)\s+minmax\(320px,\s*520px\);/,
 			/align-items:\s*start;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__preview-column', [
@@ -76,25 +76,36 @@ describe('action editor styles contract', () => {
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__parameters', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
-			/align-items:\s*stretch;/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
+			/border-radius:\s*8px;/,
+			/background-clip:\s*padding-box;/,
 		]);
-		expectRuleContains('.pet-action-editor-create-group-page__name-field', [
-			/grid-column:\s*1\s*\/\s*-1;/,
+		expectRuleContains('.pet-action-editor-create-group-page__field', [
+			/padding:\s*10px\s+12px;/,
+			/border:\s*0;/,
+			/background:\s*transparent;/,
+			/box-shadow:\s*none;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__name-field .pet-console-field__title', [
-			/font-size:\s*16px;/,
+			/font-size:\s*13px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__name-field input', [
-			/font-size:\s*16px;/,
+			/min-height:\s*34px;/,
+			/--pet-ui-control-font-size:\s*14px;/,
 		]);
-		expectRuleContains('.pet-action-editor-create-group-page__parameters label[for="action-editor-create-group-duration"]', [
-			/grid-column:\s*1\s*\/\s*-1;/,
+		expectRuleContains('.pet-action-editor-create-group-page__field--row', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(92px,\s*0\.34fr\)\s+minmax\(0,\s*1fr\);/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__select-menu', [
+			/--pet-ui-select-menu-trigger-height:\s*30px;/,
+			/--pet-ui-select-menu-font-size:\s*13px;/,
+			/--pet-ui-select-menu-trigger-radius:\s*7px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__preview-column .pet-action-editor-action-card__preview-stage', [
 			/height:\s*240px;/,
 		]);
-		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*\.pet-action-editor-create-group-page__parameters\s*{[\s\S]*grid-template-columns:\s*1fr;/);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*\.pet-action-editor-create-group-page__field--row\s*{[\s\S]*grid-template-columns:\s*1fr;/);
 	});
 
 	it('does not pace actionEditor once previews with CSS infinite cadence keyframes', () => {

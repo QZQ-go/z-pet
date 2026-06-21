@@ -28,6 +28,10 @@ import {
 } from "./action-editor";
 import type { PetSystemGalleryItem } from "./panels";
 import { formatDuration } from "./rendering";
+import {
+	createSelectMenuController,
+	syncSelectMenuFromSelect,
+} from "./select-menu";
 
 type ActionEditorCreateGroupAssetsPage =
 	| "list"
@@ -174,8 +178,20 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const stateGroupSelect = root.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-state-group]",
 		);
+		const stateGroupMenu = root.querySelector<HTMLElement>(
+			"[data-action-editor-create-group-state-group-menu]",
+		);
+		const slotSelect = root.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-slot]",
+		);
+		const slotMenu = root.querySelector<HTMLElement>(
+			"[data-action-editor-create-group-slot-menu]",
+		);
 		const templateSelect = root.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-template]",
+		);
+		const templateMenu = root.querySelector<HTMLElement>(
+			"[data-action-editor-create-group-template-menu]",
 		);
 		const durationInput = root.querySelector<HTMLInputElement>(
 			"[data-action-editor-create-group-duration]",
@@ -203,6 +219,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			!nameInput ||
 			!imagePreviewTrigger ||
 			!stateGroupSelect ||
+			!slotSelect ||
 			!templateSelect ||
 			!durationInput ||
 			!durationOutput ||
@@ -211,6 +228,11 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		) {
 			throw new Error("Console actionEditor create group form failed to mount");
 		}
+		const { mountSelectMenu } = createSelectMenuController({
+			menus: [stateGroupMenu, slotMenu, templateMenu].filter(
+				(menu): menu is HTMLElement => menu !== null,
+			),
+		});
 
 		const resolveSelectedActionGroup =
 			(): PetActionEditorActionGroup | null => {
@@ -279,6 +301,10 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		});
 		templateSelect.addEventListener("change", () => {
 			syncCustomActionGroupDraftFromControls();
+			syncSelectMenuFromSelect({
+				menu: templateMenu,
+				select: templateSelect,
+			});
 			syncMarkup();
 		});
 		stateGroupSelect.addEventListener("change", () => {
@@ -309,31 +335,40 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			};
 			syncMarkup();
 		});
-		root
-			.querySelector<HTMLSelectElement>(
-				"[data-action-editor-create-group-slot]",
-			)
-			?.addEventListener("change", (event) => {
-				const selectedSlot = (event.currentTarget as HTMLSelectElement)
-					.value as PetVisualSlot;
-				const selectedActionGroup =
-					slotOptions.find((actionGroup) => actionGroup.slot === selectedSlot) ??
-					null;
+		slotSelect.addEventListener("change", () => {
+			const selectedSlot = slotSelect.value as PetVisualSlot;
+			const selectedActionGroup =
+				slotOptions.find((actionGroup) => actionGroup.slot === selectedSlot) ??
+				null;
 
-				if (!selectedActionGroup) {
-					return;
-				}
+			if (!selectedActionGroup) {
+				return;
+			}
 
-				const existingDraft = state.customActionGroupDraft ?? createDefaultDraft();
-				state.customActionGroupDraft = {
-					...existingDraft,
-					name: nameInput.value.trim() || `${selectedActionGroup.definition.name} 副本`,
-					stateGroupId: selectedActionGroup.definition.behaviorState,
-					visualSlot: selectedActionGroup.slot,
-					durationMs: clampRestDurationMs(Number(durationInput.value)),
-				};
-				syncMarkup();
-			});
+			const existingDraft = state.customActionGroupDraft ?? createDefaultDraft();
+			state.customActionGroupDraft = {
+				...existingDraft,
+				name:
+					nameInput.value.trim() ||
+					`${selectedActionGroup.definition.name} 副本`,
+				stateGroupId: selectedActionGroup.definition.behaviorState,
+				visualSlot: selectedActionGroup.slot,
+				durationMs: clampRestDurationMs(Number(durationInput.value)),
+			};
+			syncMarkup();
+		});
+		mountSelectMenu({
+			menu: stateGroupMenu,
+			select: stateGroupSelect,
+		});
+		mountSelectMenu({
+			menu: slotMenu,
+			select: slotSelect,
+		});
+		mountSelectMenu({
+			menu: templateMenu,
+			select: templateSelect,
+		});
 		imagePreviewTrigger.addEventListener("click", () => {
 			if (!syncCustomActionGroupDraftFromControls()) {
 				return;

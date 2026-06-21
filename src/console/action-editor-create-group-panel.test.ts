@@ -201,15 +201,41 @@ describe("action-editor-create-group-panel", () => {
 			parameterColumn.querySelector("[data-action-editor-create-group-name]"),
 		).not.toBeNull();
 		expect(
+			parameterColumn.querySelector('[data-action-editor-create-group-section="behavior"]'),
+		).not.toBeNull();
+		expect(
+			parameterColumn.querySelector('[data-action-editor-create-group-section="motion"]'),
+		).not.toBeNull();
+		expect(
 			parameterColumn
 				.querySelector('[for="action-editor-create-group-name"]')
 				?.classList.contains("pet-action-editor-create-group-page__name-field"),
 		).toBe(true);
 		expect(
+			parameterColumn
+				.querySelector('[for="action-editor-create-group-state-group"]')
+				?.classList.contains("pet-action-editor-create-group-page__field--row"),
+		).toBe(true);
+		expect(
 			parameterColumn.querySelector("[data-action-editor-create-group-state-group]"),
 		).not.toBeNull();
 		expect(
+			parameterColumn.querySelector(
+				"[data-action-editor-create-group-state-group-menu] .pet-ui-select-menu__trigger",
+			),
+		).not.toBeNull();
+		expect(
+			parameterColumn.querySelector(
+				"[data-action-editor-create-group-slot-menu] .pet-ui-select-menu__trigger",
+			),
+		).not.toBeNull();
+		expect(
 			parameterColumn.querySelector("[data-action-editor-create-group-template]"),
+		).not.toBeNull();
+		expect(
+			parameterColumn.querySelector(
+				"[data-action-editor-create-group-template-menu] .pet-ui-select-menu__trigger",
+			),
 		).not.toBeNull();
 		expect(
 			parameterColumn.querySelector("[data-action-editor-create-group-duration]"),
