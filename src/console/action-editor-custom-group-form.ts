@@ -212,16 +212,8 @@ export function renderCustomActionGroupForm({
   const initialDurationMs =
     draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
 
-  return `
-		<form class="pet-action-editor-picker-page pet-action-editor-create-group-page" data-action-editor-create-group-form>
-			<div class="pet-action-editor-picker-page__header">
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-cancel>返回动作编辑</button>
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Add Action Group</p>
-					<h3>增加动作组</h3>
-					<p class="pet-console-section__caption">添加一个非静息动作组；素材、模板和时长会保存到这条用户动作组记录中。</p>
-				</div>
-			</div>
+	return `
+		<form id="pet-action-editor-create-group-form" class="pet-action-editor-create-group-page" data-action-editor-create-group-form>
 			<div class="pet-action-editor-create-group-page__body" data-action-editor-create-group-layout>
 				<div class="pet-action-editor-create-group-page__preview-column" data-action-editor-create-group-preview-column>
 					<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-create-group-image-preview-trigger aria-label="选择新增动作组图片：${escapeHtml(selectedImageLabel)}">
@@ -302,9 +294,9 @@ export function renderCustomActionGroupForm({
 					</label>
 				</div>
 			</div>
-			<div class="pet-console-toolbar">
+			<div class="pet-console-toolbar pet-action-editor-create-group-page__footer">
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-cancel>取消</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-action-editor-create-group-submit>提交动作组</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-action-editor-create-group-submit>创建动作组</button>
 			</div>
 		</form>
 	`.trim();

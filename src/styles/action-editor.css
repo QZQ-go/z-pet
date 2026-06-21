@@ -561,6 +561,29 @@
   font-size: 11px;
 }
 
+.pet-action-editor-gallery-row__material-caption {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pet-action-editor-gallery-row__material-caption span,
+.pet-action-editor-gallery-row__material-caption small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-action-editor-gallery-row__material-caption span {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pet-action-editor-gallery-row__material-caption small {
+  color: var(--pet-console-subtle);
+  font-size: 11px;
+}
+
 .pet-action-editor-gallery-row__add-tile {
   display: grid;
   place-items: center;
@@ -1234,11 +1257,24 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+.pet-action-editor-create-group-page {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pet-action-editor-create-group-page__header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .pet-action-editor-create-group-page__body {
   display: grid;
-  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
   align-items: start;
-  gap: 20px;
+  gap: 16px;
 }
 
 .pet-action-editor-create-group-page__preview-column {
@@ -1294,6 +1330,11 @@
 
 .pet-action-editor-create-group-page__parameters label[for="action-editor-create-group-duration"] {
   grid-column: 1 / -1;
+}
+
+.pet-action-editor-create-group-page__footer {
+  justify-content: flex-end;
+  margin-top: 2px;
 }
 
 [data-action-editor-picker] {

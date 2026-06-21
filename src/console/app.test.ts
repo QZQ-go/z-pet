@@ -80,7 +80,7 @@ describe("console app", () => {
 		).toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(8);
 		expect(root.querySelector("[data-console-compact-nav]")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-main-scroll]")?.tagName,
@@ -142,7 +142,7 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(
 			"AI 设置",
 		);
-		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(7);
+		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(8);
 
 		root
 			.querySelector<HTMLElement>("[data-console-compact-nav-item='suite']")
@@ -239,7 +239,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(7);
+		expect(navItems).toHaveLength(8);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -251,6 +251,7 @@ describe("console app", () => {
 			"图片库",
 			"动作素材",
 			"动作编辑",
+			"新增动作",
 			"高级",
 		]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
@@ -527,9 +528,18 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-workspace="action-editor"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="action-editor"]')).not.toBeNull();
 		expect(root.querySelector("[data-action-editor-advanced-strip]")).not.toBeNull();
-		expect(root.querySelector("[data-action-editor-create-group-open]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-create-group-open]")).toBeNull();
+		expect(root.querySelector('[data-console-nav="action-create"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
 		expect(root.querySelector("[data-action-editor-advanced-open]")).toBeNull();
+
+		root.querySelector<HTMLButtonElement>('[data-console-target="action-create"]')?.click();
+
+		expect(root.querySelector("[data-action-editor-create-group-form]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
+		expect(root.querySelector("[data-console-workspace-header] h1")?.textContent).toContain(
+			"新增动作",
+		);
 	});
 
 	it("returns a cleanup function that unregisters the storage listener", () => {

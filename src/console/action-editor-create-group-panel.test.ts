@@ -71,7 +71,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(root.textContent).not.toContain("查看自由活动详情");
 	});
 
-	it("opens the custom action-group form from the assets page top action", () => {
+	it("opens the custom action-group form as an action editor subpage", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -81,20 +81,28 @@ describe("action-editor-create-group-panel", () => {
 		});
 		openActionEditorAdvancedEditor(root);
 
-		const openButton = root.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-open]",
+		expect(root.querySelector("[data-action-editor-create-group-open]")).toBeNull();
+
+		const createTab = root.querySelector<HTMLButtonElement>(
+			'[data-console-target="action-create"]',
 		);
 
-		expect(openButton).not.toBeNull();
-		expect(openButton?.textContent).toContain("增加动作组");
+		expect(createTab).not.toBeNull();
+		expect(createTab?.textContent).toContain("新增动作");
 
-		openButton?.click();
+		createTab?.click();
 
 		expect(
 			root.querySelector("[data-action-editor-create-group-form]"),
 		).not.toBeNull();
 		expect(
 			root.querySelector("[data-action-editor-create-group-state-group]"),
+		).not.toBeNull();
+		expect(
+			root.querySelector("[data-console-workspace-header] h1")?.textContent,
+		).toContain("新增动作");
+		expect(
+			root.querySelector("[data-console-workspace-header] [data-action-editor-create-group-submit]"),
 		).not.toBeNull();
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
 	});
@@ -207,7 +215,7 @@ describe("action-editor-create-group-panel", () => {
 			parameterColumn.querySelector("[data-action-editor-create-group-duration]"),
 		).not.toBeNull();
 		expect(form.lastElementChild).toBe(toolbar);
-		expect(submitButton.textContent?.trim()).toBe("提交动作组");
+		expect(submitButton.textContent?.trim()).toBe("创建动作组");
 	});
 
 	it("updates the custom action-group preview when changing an action template", () => {

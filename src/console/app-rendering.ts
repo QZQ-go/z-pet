@@ -162,7 +162,7 @@ function renderActionEditorPanelMarkup({
 	actionEditorPickerCurrentItemId,
 	customActionGroupDraft,
 }: {
-	section: "assets" | "action-editor";
+	section: "assets" | "action-editor" | "action-create";
 	appearance: PetAppearanceConfig;
 	actionEditorModel: ReturnType<typeof createDesktopPetActionEditorModel>;
 	actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
@@ -326,6 +326,16 @@ function renderConsoleWorkspace({
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
+	const workspaceMeta =
+		activeSection === "action-create" &&
+		activeActionEditorAssetsPage === "create-group-picker"
+				? {
+						...sectionMeta,
+						title: "选择初始图片",
+						eyebrow: "Actions / Image",
+						summary: "为新增动作选择一张初始表现素材。",
+					}
+				: sectionMeta;
 	const headerActions = renderConsoleWorkspaceHeaderActions({
 		activeSection,
 		aiSettingsPage,
@@ -336,9 +346,9 @@ function renderConsoleWorkspace({
 		<section class="pet-console-workspace" data-console-workspace="${sectionMeta.id}" aria-labelledby="pet-console-workspace-title">
 			<header class="pet-console-workspace__header" data-console-workspace-header>
 				<div class="pet-console-workspace__heading">
-					<p class="pet-console-section__eyebrow">${escapeHtml(sectionMeta.eyebrow)}</p>
-					<h1 id="pet-console-workspace-title">${escapeHtml(sectionMeta.title)}</h1>
-					<p>${escapeHtml(sectionMeta.summary)}</p>
+					<p class="pet-console-section__eyebrow">${escapeHtml(workspaceMeta.eyebrow)}</p>
+					<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
+					<p>${escapeHtml(workspaceMeta.summary)}</p>
 				</div>
 				${headerActions}
 			</header>
@@ -374,12 +384,12 @@ function renderConsoleWorkspaceHeaderActions({
 	}
 
 	if (
-		activeSection === "action-editor" &&
-		activeActionEditorAssetsPage === "advanced-editor"
+		activeSection === "action-create" &&
+		activeActionEditorAssetsPage === "create-group"
 	) {
 		return `
-			<div class="pet-console-workspace-actions" data-console-workspace-actions>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-create-group-open>增加动作组</button>
+			<div class="pet-console-workspace-actions pet-action-editor-create-group-page__header-actions" data-console-workspace-actions>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" form="pet-action-editor-create-group-form" data-action-editor-create-group-submit>创建动作组</button>
 			</div>
 		`.trim();
 	}
@@ -528,7 +538,8 @@ export function renderConsoleMarkup({
 							isDiscoveringAiModels,
 						})
 						: activeSection === "assets" ||
-							  activeSection === "action-editor"
+							  activeSection === "action-editor" ||
+							  activeSection === "action-create"
 							? renderActionEditorPanelMarkup({
 									section: activeSection,
 									appearance,

@@ -11,6 +11,7 @@ describe("console navigation", () => {
 		root.innerHTML = `
 			<button type="button" data-console-target="assets">Assets</button>
 			<button type="button" data-console-target="action-editor">Action Editor</button>
+			<button type="button" data-console-target="action-create">Create Action</button>
 			<button type="button" data-console-target="gallery">Gallery</button>
 		`;
 		let activeSection: PetConsoleSection = "gallery";
@@ -68,6 +69,14 @@ describe("console navigation", () => {
 		expect(actionEditorPanelState.activeAssetsPage).toBe("advanced-editor");
 		expect(actionEditorPanelState.activePickerActionGroupId).toBeNull();
 		expect(syncMarkup).toHaveBeenCalledTimes(2);
+
+		root
+			.querySelector<HTMLElement>('[data-console-target="action-create"]')
+			?.click();
+
+		expect(activeSection).toBe("action-create");
+		expect(actionEditorPanelState.activeAssetsPage).toBe("create-group");
+		expect(syncMarkup).toHaveBeenCalledTimes(3);
 	});
 
 	it("ignores invalid or already active targets", () => {

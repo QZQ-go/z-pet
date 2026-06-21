@@ -130,6 +130,7 @@ export function createConsoleSectionInteractionMountOptions({
 		getPendingDeleteSuiteId: () =>
 			surfaceState.getSnapshot().pendingDeleteSuiteId,
 		setPendingDeleteSuiteId: surfaceState.setPendingDeleteSuiteId,
+		setActiveSection: surfaceState.setActiveSection,
 		getRecentlyImportedSuiteId: () =>
 			surfaceState.getSnapshot().recentlyImportedSuiteId,
 		setRecentlyImportedSuiteId: surfaceState.setRecentlyImportedSuiteId,

@@ -67,7 +67,7 @@ describe('action editor styles contract', () => {
 	it('lays out the custom action-group form with a compact preview rail beside parameters', () => {
 		expectRuleContains('.pet-action-editor-create-group-page__body', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(200px,\s*260px\)\s+minmax\(0,\s*1fr\);/,
+			/grid-template-columns:\s*minmax\(220px,\s*300px\)\s+minmax\(0,\s*1fr\);/,
 			/align-items:\s*start;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__preview-column', [

@@ -198,17 +198,15 @@ export function openRestPhoneActionEditorCard(root: HTMLElement): HTMLElement {
 export function openActionEditorCreateGroupForm(
 	root: HTMLElement,
 ): HTMLFormElement {
-	openActionEditorAdvancedEditor(root);
-
-	const openButton = root.querySelector<HTMLButtonElement>(
-		"[data-action-editor-create-group-open]",
+	const navButton = root.querySelector<HTMLButtonElement>(
+		'[data-console-target="action-create"]',
 	);
 
-	if (!openButton) {
-		throw new Error("Expected custom action-group open button to mount");
+	if (!navButton) {
+		throw new Error("Expected action-create nav button to mount");
 	}
 
-	openButton.click();
+	navButton.click();
 
 	const form = root.querySelector<HTMLFormElement>(
 		"[data-action-editor-create-group-form]",

@@ -239,6 +239,7 @@ export interface MountActionEditorPanelInteractionsOptions {
   root: HTMLElement;
   signal: AbortSignal;
   state: ActionEditorPanelState;
+  navigateToActionEditor?: () => void;
   appearance: PetAppearanceConfig;
   getAppearanceConfig: () => PetAppearanceConfig;
   bundledGalleryItems: readonly BundledSystemGalleryItem[];
@@ -363,6 +364,7 @@ export function mountActionEditorPanelInteractions({
   root,
   signal,
   state,
+  navigateToActionEditor,
   appearance,
   getAppearanceConfig,
   bundledGalleryItems,
@@ -691,6 +693,7 @@ export function mountActionEditorPanelInteractions({
   mountActionEditorCreateGroupPanelInteractions({
     root,
     state,
+    navigateToActionEditor,
     actionGroups: actionEditorModel.actionGroups,
     actionGroupSettings: preferences.actionEditorActionGroupSettings,
     createPickerCatalog,

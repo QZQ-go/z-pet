@@ -164,6 +164,11 @@ export function mountPetConsoleApp(
 
 		if (section === "action-editor") {
 			actionEditorPanelState.activeAssetsPage = "advanced-editor";
+			return;
+		}
+
+		if (section === "action-create") {
+			actionEditorPanelState.activeAssetsPage = "create-group";
 		}
 	}
 

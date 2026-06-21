@@ -141,6 +141,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setOpenSuiteMenuId: (menuId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
 	setPendingDeleteSuiteId: (suiteId: string | null) => void;
+	setActiveSection: (section: PetConsoleSection) => void;
 	getRecentlyImportedSuiteId: () => string | null;
 	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
 	actionEditorPanelState: ActionEditorPanelState;
@@ -203,6 +204,7 @@ export function mountActiveConsoleSectionInteractions({
 	setOpenSuiteMenuId,
 	getPendingDeleteSuiteId,
 	setPendingDeleteSuiteId,
+	setActiveSection,
 	getRecentlyImportedSuiteId,
 	setRecentlyImportedSuiteId,
 	actionEditorPanelState,
@@ -490,12 +492,21 @@ export function mountActiveConsoleSectionInteractions({
 		});
 	}
 
-	if (activeSection === "assets" || activeSection === "action-editor") {
+	if (
+		activeSection === "assets" ||
+		activeSection === "action-editor" ||
+		activeSection === "action-create"
+	) {
 		mounted.actionEditorPanelRootEventsController = new AbortController();
 		mountActionEditorPanelInteractions({
 			root,
 			signal: mounted.actionEditorPanelRootEventsController.signal,
 			state: actionEditorPanelState,
+			navigateToActionEditor: () => {
+				setActiveSection("action-editor");
+				actionEditorPanelState.activeAssetsPage = "advanced-editor";
+				syncMarkup();
+			},
 			appearance,
 			getAppearanceConfig: () => appearanceConfig,
 			bundledGalleryItems,

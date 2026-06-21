@@ -57,6 +57,7 @@ interface ActionEditorCreateGroupPanelState {
 export interface MountActionEditorCreateGroupPanelInteractionsOptions {
 	root: HTMLElement;
 	state: ActionEditorCreateGroupPanelState;
+	navigateToActionEditor?: () => void;
 	actionGroups: readonly PetActionEditorActionGroup[];
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	createPickerCatalog: () => ActionEditorPickerCatalog;
@@ -121,6 +122,7 @@ function createDefaultCustomActionGroupDraft({
 export function mountActionEditorCreateGroupPanelInteractions({
 	root,
 	state,
+	navigateToActionEditor,
 	actionGroups,
 	actionGroupSettings,
 	createPickerCatalog,
@@ -158,24 +160,8 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			return nextPreferences;
 		});
 	};
-	if (state.activeAssetsPage === "advanced-editor") {
-		const createGroupOpenButton = root.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-open]",
-		);
-
-		if (!createGroupOpenButton) {
-			throw new Error("Console actionEditor create group entry failed to mount");
-		}
-
-		createGroupOpenButton.addEventListener("click", () => {
-			state.customActionGroupDraft = createDefaultDraft();
-			state.activeAssetsPage = "create-group";
-			resetActionEditorCreateGroupPickerState(state);
-			syncMarkup();
-		});
-	}
-
 	if (state.activeAssetsPage === "create-group") {
+		state.customActionGroupDraft ??= createDefaultDraft();
 		const createGroupForm = root.querySelector<HTMLFormElement>(
 			"[data-action-editor-create-group-form]",
 		);
@@ -197,8 +183,10 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const durationOutput = root.querySelector<HTMLOutputElement>(
 			"[data-action-editor-create-group-duration-output]",
 		);
-		const submitButton = root.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-submit]",
+		const submitButtons = Array.from(
+			root.querySelectorAll<HTMLButtonElement>(
+				"[data-action-editor-create-group-submit]",
+			),
 		);
 		const cancelButtons = Array.from(
 			root.querySelectorAll<HTMLButtonElement>(
@@ -218,7 +206,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			!templateSelect ||
 			!durationInput ||
 			!durationOutput ||
-			!submitButton ||
+			submitButtons.length === 0 ||
 			cancelButtons.length === 0
 		) {
 			throw new Error("Console actionEditor create group form failed to mount");
@@ -249,6 +237,10 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const returnToActionEditorList = (): void => {
 			state.customActionGroupDraft = null;
 			state.activeAssetsPage = "advanced-editor";
+			if (navigateToActionEditor) {
+				navigateToActionEditor();
+				return;
+			}
 			syncMarkup();
 		};
 		const syncCustomActionGroupDraftFromControls =
@@ -398,9 +390,11 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			event.preventDefault();
 			submitCustomActionGroup();
 		});
-		submitButton.addEventListener("click", (event) => {
-			event.preventDefault();
-			submitCustomActionGroup();
+		submitButtons.forEach((submitButton) => {
+			submitButton.addEventListener("click", (event) => {
+				event.preventDefault();
+				submitCustomActionGroup();
+			});
 		});
 
 		return;

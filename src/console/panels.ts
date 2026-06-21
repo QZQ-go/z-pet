@@ -145,7 +145,14 @@ export const PET_CONSOLE_SECTIONS = [
 		group: "action-editor",
 		title: "动作编辑",
 		eyebrow: "Actions",
-		summary: "调整动作组行为参数，并新增受控动作组。",
+		summary: "调整动作组行为参数。",
+	},
+	{
+		id: "action-create",
+		group: "action-editor",
+		title: "新增动作",
+		eyebrow: "Actions / New",
+		summary: "为当前桌宠创建一个新的非静息动作组。",
 	},
 	{
 		id: "gallery",

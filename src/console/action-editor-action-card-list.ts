@@ -356,8 +356,8 @@ function renderActionEditorGalleryMaterialTile({
 			aria-pressed="${isSelected ? "true" : "false"}"
 			aria-label="预览${tileLabel}"
 		>
-			<div class="pet-action-editor-gallery-row__material-thumb">
-				${
+				<div class="pet-action-editor-gallery-row__material-thumb">
+					${
           material.src
             ? `<img src="${escapeHtml(material.src)}" alt="${label}" />`
             : renderActionEditorEmptyPreview({
@@ -365,8 +365,12 @@ function renderActionEditorGalleryMaterialTile({
                 label: "未配置素材",
               })
         }
-			</div>
-		</button>
+				</div>
+				<div class="pet-action-editor-gallery-row__material-caption">
+					<span>${label}</span>
+					<small>${escapeHtml(isCover ? "封面" : status)}</small>
+				</div>
+			</button>
 	`.trim();
 }
 

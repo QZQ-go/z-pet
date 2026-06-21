@@ -45,6 +45,8 @@ export function mountConsoleNavigation({
 				actionEditorPanelState.activeAssetsPage = "list";
 			} else if (target === "action-editor") {
 				actionEditorPanelState.activeAssetsPage = "advanced-editor";
+			} else if (target === "action-create") {
+				actionEditorPanelState.activeAssetsPage = "create-group";
 			}
 			syncMarkup();
 		});
