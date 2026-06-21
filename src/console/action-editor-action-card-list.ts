@@ -418,9 +418,13 @@ function resolveActionEditorSelectedMaterial({
 function renderActionEditorMaterialPreviewPanel({
   actionGroup,
   activeMaterialId,
+  showHeading = true,
+  showRailSelectedLabel = true,
 }: {
   actionGroup: PetActionEditorActionGroup;
   activeMaterialId: string | null;
+  showHeading?: boolean;
+  showRailSelectedLabel?: boolean;
 }): string {
   const selectedMaterial = resolveActionEditorSelectedMaterial({
     actionGroup,
@@ -459,32 +463,32 @@ function renderActionEditorMaterialPreviewPanel({
     : "未配置素材";
 
   return `
-		<section class="pet-action-editor-material-preview" data-action-editor-material-preview data-action-editor-material-preview-group="${escapeHtml(actionGroup.id)}">
-			<div class="pet-action-editor-material-preview__stage-shell" data-action-editor-material-preview-stage>
-				${previewMarkup}
-			</div>
-			<div class="pet-action-editor-material-preview__inspector">
-				<div class="pet-action-editor-material-preview__heading">
-					<div class="pet-action-editor-material-preview__title-row">
-						<span>${escapeHtml(actionGroup.definition.stateGroupTag)}</span>
-						<strong>${escapeHtml(actionGroup.definition.name)}</strong>
+			<section class="pet-action-editor-material-preview" data-action-editor-material-preview data-action-editor-material-preview-group="${escapeHtml(actionGroup.id)}">
+				<div class="pet-action-editor-material-preview__stage-shell" data-action-editor-material-preview-stage>
+					${previewMarkup}
+				</div>
+				<div class="pet-action-editor-material-preview__inspector">
+					${showHeading ? `<div class="pet-action-editor-material-preview__heading">
+						<div class="pet-action-editor-material-preview__title-row">
+							<span>${escapeHtml(actionGroup.definition.stateGroupTag)}</span>
+							<strong>${escapeHtml(actionGroup.definition.name)}</strong>
+						</div>
+						<p>${escapeHtml(`${formatActionEditorMaterialPoolSummary(actionGroup)} · ${actionGroup.summary.runtimeActionSummary}`)}</p>
+					</div>` : ""}
+					<div class="pet-action-editor-material-preview__rail-head">
+						<span>素材</span>
+						${showRailSelectedLabel ? `<strong>${escapeHtml(selectedLabel)}</strong>` : ""}
 					</div>
-					<p>${escapeHtml(`${formatActionEditorMaterialPoolSummary(actionGroup)} · ${actionGroup.summary.runtimeActionSummary}`)}</p>
+					<div class="pet-action-editor-material-preview__rail" aria-label="${escapeHtml(actionGroup.definition.name)}预览素材">
+						${materialTilesMarkup}
+						<button class="pet-action-editor-gallery-row__add-tile pet-action-editor-material-preview__add" type="button" data-action-editor-choose-library="${escapeHtml(actionGroup.id)}" data-action-editor-add-material="${escapeHtml(actionGroup.id)}" aria-label="为${escapeHtml(actionGroup.definition.name)}添加素材">
+							<span aria-hidden="true">+</span>
+							<strong>添加素材</strong>
+						</button>
+					</div>
 				</div>
-				<div class="pet-action-editor-material-preview__rail-head">
-					<span>素材</span>
-					<strong>${escapeHtml(selectedLabel)}</strong>
-				</div>
-				<div class="pet-action-editor-material-preview__rail" aria-label="${escapeHtml(actionGroup.definition.name)}预览素材">
-					${materialTilesMarkup}
-					<button class="pet-action-editor-gallery-row__add-tile pet-action-editor-material-preview__add" type="button" data-action-editor-choose-library="${escapeHtml(actionGroup.id)}" data-action-editor-add-material="${escapeHtml(actionGroup.id)}" aria-label="为${escapeHtml(actionGroup.definition.name)}添加素材">
-						<span aria-hidden="true">+</span>
-						<strong>添加素材</strong>
-					</button>
-				</div>
-			</div>
-		</section>
-	`.trim();
+			</section>
+		`.trim();
 }
 
 function formatActionEditorMaterialCountSummary(
@@ -729,6 +733,30 @@ export function renderActionEditorActionCardList({
 		`.trim();
   };
 
+  const renderActionGroupActions = ({
+    actionGroup,
+    actionGroupId,
+    canDelete,
+    resetImageAttributes,
+    isAdvancedMode,
+  }: {
+    actionGroup: PetActionEditorActionGroup;
+    actionGroupId: string;
+    canDelete: boolean;
+    resetImageAttributes: string;
+    isAdvancedMode: boolean;
+  }): string => `
+		<div class="pet-action-editor-gallery-row__actions">
+			<button class="${isAdvancedMode ? PET_CONSOLE_UI_CLASSES.buttonGhost : PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">添加素材</button>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-manage-materials="${actionGroupId}">${isAdvancedMode ? "素材池" : "管理"}</button>
+			${renderActionGroupMenu({
+        actionGroupId: actionGroup.id,
+        canDelete,
+        resetImageAttributes,
+      })}
+		</div>
+	`.trim();
+
   return `
 		${renderActionEditorActionGroupListToolbar({
       actionGroups,
@@ -813,42 +841,52 @@ export function renderActionEditorActionCardList({
             gallerySummary === "未配置素材"
               ? `<strong data-action-editor-gallery-empty="${actionGroupId}">未配置素材</strong>`
               : `<strong>${escapeHtml(materialPoolLead)}</strong>`;
+          const infoMarkup = `
+						<div class="pet-action-editor-gallery-row__info">
+							<div class="pet-action-editor-action-card__copy">
+								<h3>${groupDefinition.name}</h3>
+								<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
+							</div>
+							<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
+								<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+								${triggerTagsMarkup}
+								<strong class="${PET_CONSOLE_UI_CLASSES.tag}" data-settings-status="${actionGroupId}">${statusLabel}</strong>
+							</div>
+							<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${actionSummary}">${escapeHtml(`${gallerySummary} · ${actionSummary}`)}</p>
+						</div>
+					`.trim();
+          const actionsMarkup = renderActionGroupActions({
+            actionGroup,
+            actionGroupId,
+            canDelete,
+            resetImageAttributes,
+            isAdvancedMode,
+          });
 
           return `
-						<article class="pet-action-editor-action-card pet-action-editor-gallery-row ${rowModeClass}" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="${isPreviewSelected ? "true" : "false"}">
-							<div class="pet-action-editor-gallery-row__info">
-								<div class="pet-action-editor-action-card__copy">
-									<h3>${groupDefinition.name}</h3>
-									<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
+							<article class="pet-action-editor-action-card pet-action-editor-gallery-row ${rowModeClass}" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="${isPreviewSelected ? "true" : "false"}">
+								${isPreviewSelected ? `
+								<div class="pet-action-editor-gallery-row__active-header">
+									${infoMarkup}
+									${actionsMarkup}
 								</div>
-								<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
-									<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
-									${triggerTagsMarkup}
-									<strong class="${PET_CONSOLE_UI_CLASSES.tag}" data-settings-status="${actionGroupId}">${statusLabel}</strong>
-								</div>
-								<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${actionSummary}">${escapeHtml(`${gallerySummary} · ${actionSummary}`)}</p>
-							</div>
-							<div class="pet-action-editor-gallery-row__pool">
+								<div class="pet-action-editor-gallery-row__inline-preview">
+									${renderActionEditorMaterialPreviewPanel({
+                    actionGroup,
+                    activeMaterialId: activePreviewMaterialId ?? null,
+                    showHeading: false,
+                    showRailSelectedLabel: false,
+                  })}
+								</div>` : `
+								${infoMarkup}
+								<div class="pet-action-editor-gallery-row__pool">
 								<span>素材</span>
 								${compactMaterialLeadMarkup}
 								<small>${escapeHtml(materialCoverSummary)}</small>
-							</div>
-							<div class="pet-action-editor-gallery-row__actions">
-								<button class="${isAdvancedMode ? PET_CONSOLE_UI_CLASSES.buttonGhost : PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">添加素材</button>
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-manage-materials="${actionGroupId}">${isAdvancedMode ? "素材池" : "管理"}</button>
-								${renderActionGroupMenu({
-                  actionGroupId: actionGroup.id,
-                  canDelete,
-                  resetImageAttributes,
-                })}
-							</div>
-							${isPreviewSelected ? `<div class="pet-action-editor-gallery-row__inline-preview">
-								${renderActionEditorMaterialPreviewPanel({
-                  actionGroup,
-                  activeMaterialId: activePreviewMaterialId ?? null,
-                })}
-							</div>` : ""}
-							${isAdvancedMode ? `<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
+								</div>
+								${actionsMarkup}
+								`}
+								${isAdvancedMode ? `<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
 								<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
 									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
 										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>

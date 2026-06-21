@@ -124,13 +124,15 @@ export interface RenderConsoleMarkupOptions {
 function renderActionEditorListWorkspace({
 	listMarkup,
 	toolbarMarkup = "",
+	advancedStripAnchor = false,
 }: {
 	listMarkup: string;
 	toolbarMarkup?: string;
+	advancedStripAnchor?: boolean;
 }): string {
 	return `
 		<div class="pet-action-editor-workspace" data-action-editor-workspace>
-			<div class="pet-action-editor-workspace__main" data-action-editor-list-workspace>
+			<div class="pet-action-editor-workspace__main" data-action-editor-list-workspace${advancedStripAnchor ? " data-action-editor-advanced-strip" : ""}>
 				${toolbarMarkup}
 				${listMarkup}
 			</div>
@@ -232,30 +234,31 @@ function renderActionEditorPanelMarkup({
 							currentItemId: actionEditorPickerCurrentItemId,
 							preferencesSnapshot: { gallerySystemItemNames },
 						})
-					: activeActionEditorAssetsPage === "create-group"
-						? renderCustomActionGroupForm({
-								actionGroups: actionEditorModel.actionGroups,
-								actionGroupSettings: actionEditorActionGroupSettings,
-								imageItems: [
-									...scopedGalleryItems,
-									...systemGalleryItems,
-								],
-								draft: customActionGroupDraft,
-							})
-						: renderActionEditorListWorkspace({
-								listMarkup: renderActionEditorActionCardList({
+						: activeActionEditorAssetsPage === "create-group"
+							? renderCustomActionGroupForm({
 									actionGroups: actionEditorModel.actionGroups,
-									triggerBindings,
-									activeFilter: activeActionEditorActionGroupFilter,
-									activePage: activeActionEditorActionGroupPage,
-									openMenuId: openActionGroupMenuId,
-									activePreviewActionGroupId:
-										activeActionEditorPreviewActionGroupId,
-									activePreviewMaterialId:
-										activeActionEditorPreviewMaterialId,
-									mode: isAdvancedSection ? "advanced" : "materials",
-								}),
-							});
+									actionGroupSettings: actionEditorActionGroupSettings,
+									imageItems: [
+										...scopedGalleryItems,
+										...systemGalleryItems,
+									],
+									draft: customActionGroupDraft,
+								})
+							: renderActionEditorListWorkspace({
+									listMarkup: renderActionEditorActionCardList({
+										actionGroups: actionEditorModel.actionGroups,
+										triggerBindings,
+										activeFilter: activeActionEditorActionGroupFilter,
+										activePage: activeActionEditorActionGroupPage,
+										openMenuId: openActionGroupMenuId,
+										activePreviewActionGroupId:
+											activeActionEditorPreviewActionGroupId,
+										activePreviewMaterialId:
+											activeActionEditorPreviewMaterialId,
+										mode: isAdvancedSection ? "advanced" : "materials",
+									}),
+									advancedStripAnchor: isAdvancedSection,
+								});
 
 	return `
 		<section class="pet-console-panel" data-console-panel="${section}">
