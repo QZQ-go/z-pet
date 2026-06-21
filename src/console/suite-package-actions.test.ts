@@ -373,6 +373,7 @@ describe("suite-package-actions", () => {
 					hasPreview: true,
 				},
 				preview: {
+					kind: "package-preview",
 					mime: "image/webp",
 					bytes: new Uint8Array([9, 8, 7]),
 					size: 3,
@@ -382,6 +383,39 @@ describe("suite-package-actions", () => {
 		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
 			"/Users/qzq",
+		);
+	});
+
+	it("opens suite package reviews with the first package asset when no preview thumbnail exists", async () => {
+		const archiveBytes = new Uint8Array([1, 2, 3]);
+		const { preview: _preview, ...bundleWithoutPreview } = createParsedReviewBundle();
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/secret.zpet",
+			bytes: archiveBytes,
+			packageId: "imported-123-secret",
+			sourceKind: "zpet",
+		});
+		parsePetSuitePackageArchiveMock.mockResolvedValue(bundleWithoutPreview);
+
+		const result = await createDefaultSuitePackageImporter().openSuitePackageForReview?.();
+
+		expect(result).toEqual(
+			expect.objectContaining({
+				status: "opened",
+				package: expect.objectContaining({
+					summary: expect.objectContaining({
+						hasPreview: false,
+					}),
+					preview: {
+						kind: "asset-fallback",
+						mime: "image/webp",
+						bytes: new Uint8Array([1, 2, 3, 4]),
+						size: 4,
+						assetId: "idle",
+					},
+				}),
+			}),
 		);
 	});
 

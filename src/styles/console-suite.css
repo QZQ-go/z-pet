@@ -50,33 +50,44 @@
   min-width: 0;
 }
 
-.pet-console-hatch-review {
+.pet-console-hatch-review-modal {
+  --pet-ui-secondary-window-width: min(840px, 100%);
+  --pet-ui-secondary-window-max-height: min(620px, calc(100vh - 48px));
+  --pet-ui-secondary-window-bg: var(--pet-console-bg);
+  --pet-ui-secondary-window-divider: var(--pet-console-border);
+  --pet-ui-secondary-window-body-gap: 12px;
+  --pet-ui-secondary-window-body-padding: 14px 16px 16px;
+  --pet-ui-secondary-window-footer-bg: color-mix(in srgb, var(--pet-console-surface) 82%, transparent);
+  --pet-ui-secondary-window-title-size: 21px;
+}
+
+.pet-console-hatch-review__body {
   display: grid;
-  grid-template-columns: minmax(240px, 0.92fr) minmax(260px, 1fr);
-  gap: 12px;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(260px, 1fr);
+  gap: 14px;
   align-items: stretch;
-  padding: 14px;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 8px;
-  background: var(--pet-console-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  min-width: 0;
 }
 
 .pet-console-hatch-review__media {
+  position: relative;
   display: grid;
   place-items: center;
-  min-height: 220px;
+  min-height: 300px;
   overflow: hidden;
   border: 1px solid var(--pet-console-border);
   border-radius: 8px;
-  background: var(--pet-console-surface-soft);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.76), rgba(255, 255, 255, 0)),
+    var(--pet-console-surface-soft);
 }
 
 .pet-console-hatch-review__image {
   display: block;
-  max-width: 100%;
-  max-height: 360px;
+  max-width: 92%;
+  max-height: 288px;
   object-fit: contain;
+  object-position: center bottom;
 }
 
 .pet-console-hatch-review__empty {
@@ -90,26 +101,12 @@
   text-align: center;
 }
 
-.pet-console-hatch-review__body {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 12px;
-  min-width: 0;
-}
-
 .pet-console-hatch-review__copy {
   display: grid;
-  gap: 8px;
-}
-
-.pet-console-hatch-review__copy h3 {
-  margin: 0;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
-  font-size: 20px;
-  line-height: 1.16;
-  font-weight: 600;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 2px 0 0;
 }
 
 .pet-console-hatch-review__meta {
@@ -149,10 +146,7 @@
 }
 
 .pet-console-hatch-review__actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .pet-console-suite-card {

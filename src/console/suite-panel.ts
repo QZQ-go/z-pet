@@ -17,9 +17,15 @@ import type {
 
 interface HatchPackageReviewState {
 	openedPackage: OpenedPetSuitePackageReview;
-	previewUrl: string | null;
+	previewUrl: HatchPackageReviewPreviewUrl | null;
 	copy: SuitePackageImportCopy;
 	cancelFocusAction: HTMLButtonElement;
+}
+
+interface HatchPackageReviewPreviewUrl {
+	url: string;
+	kind: NonNullable<OpenedPetSuitePackageReview["preview"]>["kind"];
+	assetId?: string;
 }
 
 interface SuitePackageImportCopy {
@@ -129,13 +135,19 @@ export function mountSuitePanelInteractions({
 
 	const closeHatchPackageReview = (): void => {
 		if (hatchPackageReview?.previewUrl) {
-			URL.revokeObjectURL(hatchPackageReview.previewUrl);
+			URL.revokeObjectURL(hatchPackageReview.previewUrl.url);
 		}
 
 		hatchPackageReview = null;
 		root
 			.querySelector<HTMLElement>("[data-suite-hatch-review]")
 			?.remove();
+	};
+
+	const cancelHatchPackageReview = (): void => {
+		const cancelFocusAction = hatchPackageReview?.cancelFocusAction;
+		closeHatchPackageReview();
+		cancelFocusAction?.focus();
 	};
 
 	const showHatchPackageReview = (
@@ -148,15 +160,13 @@ export function mountSuitePanelInteractions({
 		const previewUrl = createHatchPackageReviewPreviewUrl(openedPackage);
 		hatchPackageReview = { openedPackage, previewUrl, copy, cancelFocusAction };
 
-		const review = document.createElement("section");
-		review.className = "pet-console-hatch-review";
+		const review = document.createElement("div");
+		review.className = `${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-console-hatch-review-modal`;
 		review.dataset.suiteHatchReview = "true";
-		review.setAttribute("aria-label", "桌宠包导入前审阅");
+		review.setAttribute("role", "presentation");
 		review.innerHTML = renderHatchPackageReview(openedPackage, previewUrl, copy);
 
-		root
-			.querySelector<HTMLElement>("[data-suite-workspace]")
-			?.insertAdjacentElement("beforebegin", review);
+		root.append(review);
 		review.querySelector<HTMLElement>("[data-suite-hatch-confirm]")?.focus();
 	};
 
@@ -212,6 +222,11 @@ export function mountSuitePanelInteractions({
 		"keydown",
 		(event) => {
 			if (event.key !== "Escape") {
+				return;
+			}
+
+			if (hatchPackageReview) {
+				cancelHatchPackageReview();
 				return;
 			}
 
@@ -656,9 +671,7 @@ export function mountSuitePanelInteractions({
 			}
 
 			if (target.closest("[data-suite-hatch-cancel]")) {
-				const cancelFocusAction = hatchPackageReview?.cancelFocusAction;
-				closeHatchPackageReview();
-				cancelFocusAction?.focus();
+				cancelHatchPackageReview();
 				return;
 			}
 
@@ -995,7 +1008,7 @@ function formatDuplicateSuitePackageMessage({
 function formatImportedSuitePackageSummary(
 	summary: ImportedPetSuitePackageSummary,
 ): string {
-	const previewCopy = summary.hasPreview ? "、含预览图" : "、无预览图";
+	const previewCopy = summary.hasPreview ? "、含预览图" : "、使用素材预览";
 	const materialPoolCopy =
 		summary.materialPoolCount !== undefined && summary.materialPoolCount > 0
 			? `、${summary.materialPoolCount} 个素材池`
@@ -1017,21 +1030,25 @@ function formatSuitePackageSourceKind(sourceKind: NonNullable<ImportedPetSuitePa
 
 function createHatchPackageReviewPreviewUrl(
 	openedPackage: OpenedPetSuitePackageReview,
-): string | null {
+): HatchPackageReviewPreviewUrl | null {
 	if (!openedPackage.preview) {
 		return null;
 	}
 
-	return URL.createObjectURL(
-		new Blob([openedPackage.preview.bytes], {
-			type: openedPackage.preview.mime,
-		}),
-	);
+	return {
+		url: URL.createObjectURL(
+			new Blob([openedPackage.preview.bytes], {
+				type: openedPackage.preview.mime,
+			}),
+		),
+		kind: openedPackage.preview.kind,
+		assetId: openedPackage.preview.assetId,
+	};
 }
 
 function renderHatchPackageReview(
 	openedPackage: OpenedPetSuitePackageReview,
-	previewUrl: string | null,
+	previewUrl: HatchPackageReviewPreviewUrl | null,
 	copy: SuitePackageImportCopy,
 ): string {
 	const summary = openedPackage.summary;
@@ -1043,43 +1060,62 @@ function renderHatchPackageReview(
 	const sourceKind = summary.sourceKind
 		? formatSuitePackageSourceKind(summary.sourceKind)
 		: "桌宠包";
+	const previewAlt = previewUrl?.kind === "asset-fallback"
+		? `${suiteName} 的素材预览`
+		: `${suiteName} 的包预览`;
 	const previewMarkup = previewUrl
-		? `<img class="pet-console-hatch-review__image" src="${escapeHtml(previewUrl)}" alt="${escapeHtml(suiteName)} 的预览图" data-suite-hatch-preview />`
-		: `<div class="pet-console-hatch-review__empty" data-suite-hatch-preview-empty>这个桌宠包没有携带预览图。</div>`;
+		? `<img class="pet-console-hatch-review__image" src="${escapeHtml(previewUrl.url)}" alt="${escapeHtml(previewAlt)}" data-suite-hatch-preview />`
+		: `<div class="pet-console-hatch-review__empty" data-suite-hatch-preview-empty>这个桌宠包没有可显示的图片。</div>`;
 
 	return `
-		<div class="pet-console-hatch-review__media">
-			${previewMarkup}
-		</div>
-		<div class="pet-console-hatch-review__body">
-			<div class="pet-console-hatch-review__copy">
-				<p class="pet-console-section__eyebrow">Package Review</p>
-				<h3>${escapeHtml(suiteName)}</h3>
-				<dl class="pet-console-hatch-review__meta" data-suite-hatch-review-meta>
-					<div>
-						<dt>包名</dt>
-						<dd>${escapeHtml(packageName)}</dd>
-					</div>
-					<div>
-						<dt>作者</dt>
-						<dd>${escapeHtml(author)}</dd>
-					</div>
-					<div>
-						<dt>版本</dt>
-						<dd>${escapeHtml(version)}</dd>
-					</div>
-					<div>
-						<dt>来源</dt>
-						<dd>${escapeHtml(sourceKind)}</dd>
-					</div>
-				</dl>
-				<p data-suite-hatch-review-summary>${escapeHtml(formatImportedSuitePackageSummary(summary))}。确认后会安装为新的本地套组，当前桌宠不会自动切换。</p>
+		<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim}" type="button" aria-label="取消导入审阅" data-suite-hatch-cancel></button>
+		<section class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-console-hatch-review" role="dialog" aria-modal="true" aria-labelledby="suite-hatch-review-title" tabindex="-1">
+			<header class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader}">
+				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
+					<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow}">Package Review</p>
+					<h3 class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}" id="suite-hatch-review-title">${escapeHtml(suiteName)}</h3>
+				</div>
+				<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose}" type="button" aria-label="关闭导入审阅" data-suite-hatch-cancel>×</button>
+			</header>
+			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-console-hatch-review__body">
+				<div class="pet-console-hatch-review__media">
+					${previewMarkup}
+				</div>
+				<div class="pet-console-hatch-review__copy">
+					<dl class="pet-console-hatch-review__meta" data-suite-hatch-review-meta>
+						<div>
+							<dt>包名</dt>
+							<dd>${escapeHtml(packageName)}</dd>
+						</div>
+						<div>
+							<dt>作者</dt>
+							<dd>${escapeHtml(author)}</dd>
+						</div>
+						<div>
+							<dt>版本</dt>
+							<dd>${escapeHtml(version)}</dd>
+						</div>
+						<div>
+							<dt>来源</dt>
+							<dd>${escapeHtml(sourceKind)}</dd>
+						</div>
+						<div>
+							<dt>素材</dt>
+							<dd>${escapeHtml(`${summary.assetCount} 个素材`)}</dd>
+						</div>
+						<div>
+							<dt>图库</dt>
+							<dd>${escapeHtml(`${summary.galleryItemCount} 个图库项`)}</dd>
+						</div>
+					</dl>
+					<p data-suite-hatch-review-summary>${escapeHtml(formatImportedSuitePackageSummary(summary))}。确认后会安装为新的本地套组，当前桌宠不会自动切换。</p>
+				</div>
 			</div>
-			<div class="pet-console-hatch-review__actions">
+			<footer class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-console-hatch-review__actions">
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-hatch-cancel>取消</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-hatch-confirm>确认${actionVerb}</button>
-			</div>
-		</div>
+			</footer>
+		</section>
 	`.trim();
 }
 

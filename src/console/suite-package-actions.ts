@@ -12,6 +12,7 @@ import { openPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package
 import { openPetSuitePackageDirectoryWithResult } from "../suite/pet-suite-package-open-directory";
 import { parsePetSuitePackageArchive } from "../suite/pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "../suite/pet-suite-package-bundle";
+import type { PetSuitePackageAssetMime } from "../suite/pet-suite-package-manifest";
 import {
 	createPetSuitePackageBundleFromEntries,
 	type PetSuitePackageSourceEntries,
@@ -60,9 +61,11 @@ export interface OpenedPetSuitePackageReview {
 		version?: string;
 	};
 	preview?: {
-		mime: "image/webp";
+		kind: "package-preview" | "asset-fallback";
+		mime: PetSuitePackageAssetMime;
 		bytes: Uint8Array;
 		size: number;
+		assetId?: string;
 	};
 }
 
@@ -565,6 +568,8 @@ function createOpenedPetSuitePackageReviewFromBundle({
 	payload: { bytes: Uint8Array } | { entries: PetSuitePackageSourceEntries };
 	sourceKind?: ImportPetSuitePackageBundleOptions["sourceKind"];
 }): PetSuitePackageOpenForReviewResult {
+	const preview = resolveSuitePackageReviewPreview(bundle);
+
 	return {
 		status: "opened",
 		package: {
@@ -584,16 +589,38 @@ function createOpenedPetSuitePackageReviewFromBundle({
 				materialPoolCount: bundle.manifest.suite.actionGroupMaterialPools?.length,
 				hasPreview: Boolean(bundle.preview),
 			},
-			...(bundle.preview
+			...(preview
 				? {
-						preview: {
-							mime: bundle.preview.mime,
-							bytes: bundle.preview.bytes,
-							size: bundle.preview.size,
-						},
+						preview,
 					}
 				: {}),
 		},
+	};
+}
+
+function resolveSuitePackageReviewPreview(
+	bundle: PetSuitePackageBundle,
+): OpenedPetSuitePackageReview["preview"] | undefined {
+	if (bundle.preview) {
+		return {
+			kind: "package-preview",
+			mime: bundle.preview.mime,
+			bytes: bundle.preview.bytes,
+			size: bundle.preview.size,
+		};
+	}
+
+	const [assetId, asset] = Object.entries(bundle.assets)[0] ?? [];
+	if (!assetId || !asset) {
+		return undefined;
+	}
+
+	return {
+		kind: "asset-fallback",
+		mime: asset.mime,
+		bytes: asset.bytes,
+		size: asset.size,
+		assetId,
 	};
 }
 

@@ -58,6 +58,7 @@ function createOpenedHatchPackageReview(
 			hasPreview: true,
 		},
 		preview: {
+			kind: "package-preview",
 			mime: "image/webp",
 			bytes: new Uint8Array([7, 8, 9]),
 			size: 3,
@@ -832,6 +833,13 @@ describe("suite-panel", () => {
 
 		const review = root.querySelector<HTMLElement>("[data-suite-hatch-review]");
 		expect(review).not.toBeNull();
+		expect(review?.classList.contains("pet-ui-secondary-window-modal")).toBe(
+			true,
+		);
+		expect(review?.querySelector(".pet-ui-secondary-window")).not.toBeNull();
+		expect(
+			root.querySelector("[data-suite-workspace]")?.contains(review),
+		).toBe(false);
 		expect(openSuitePackageForReview).toHaveBeenCalledWith(
 			expect.objectContaining({
 				requiredAppearanceSlots: expect.arrayContaining([
@@ -845,6 +853,9 @@ describe("suite-panel", () => {
 		expect(
 			root.querySelector<HTMLImageElement>("[data-suite-hatch-preview]")?.src,
 		).toBe(objectUrl);
+		expect(
+			root.querySelector("[data-suite-hatch-preview-kind]"),
+		).toBeNull();
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-suite-hatch-review-summary]")
@@ -928,9 +939,62 @@ describe("suite-panel", () => {
 		expect(loadPetPreferences(storage).suiteLibrary.suites).toHaveLength(1);
 	});
 
-	it("shows a hatch package review summary when no package preview is present", async () => {
+	it("closes hatch package review with Escape without installing", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+		const objectUrl = "blob:hatch-preview";
+		const OriginalURL = URL;
+		const createObjectURL = vi.fn(() => objectUrl);
+		const revokeObjectURL = vi.fn();
+		class MockURL extends OriginalURL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		}
+		vi.stubGlobal("URL", MockURL);
+		const importOpenedSuitePackage = vi.fn(async () => ({
+			status: "cancelled" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
+				openSuitePackageForReview: vi.fn(async () => ({
+					status: "opened" as const,
+					package: createOpenedHatchPackageReview(),
+				})),
+				importOpenedSuitePackage,
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		root.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+		);
+
+		expect(importOpenedSuitePackage).not.toHaveBeenCalled();
+		expect(root.querySelector("[data-suite-hatch-review]")).toBeNull();
+		expect(revokeObjectURL).toHaveBeenCalledWith(objectUrl);
+		expect(loadPetPreferences(storage).suiteLibrary.suites).toHaveLength(1);
+	});
+
+	it("shows a package asset fallback when no package preview is present", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const objectUrl = "blob:hatch-asset-fallback";
+		const createObjectURL = vi.fn(() => objectUrl);
+		const revokeObjectURL = vi.fn();
+		const OriginalURL = URL;
+		class MockURL extends OriginalURL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		}
+		vi.stubGlobal("URL", MockURL);
 		const openSuitePackageForReview = vi.fn(async () => ({
 			status: "opened" as const,
 			package: createOpenedHatchPackageReview({
@@ -941,7 +1005,13 @@ describe("suite-panel", () => {
 					materialPoolCount: 0,
 					hasPreview: false,
 				},
-				preview: undefined,
+				preview: {
+					kind: "asset-fallback",
+					mime: "image/webp",
+					bytes: new Uint8Array([1, 2, 3]),
+					size: 3,
+					assetId: "idle",
+				},
 			}),
 		}));
 
@@ -962,15 +1032,17 @@ describe("suite-panel", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 
-		expect(root.querySelector("[data-suite-hatch-preview]")).toBeNull();
 		expect(
-			root.querySelector("[data-suite-hatch-preview-empty]")?.textContent,
-		).toContain("没有携带预览图");
+			root.querySelector<HTMLImageElement>("[data-suite-hatch-preview]")?.src,
+		).toBe(objectUrl);
+		expect(
+			root.querySelector("[data-suite-hatch-preview-kind]"),
+		).toBeNull();
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-suite-hatch-review-summary]")
 				?.textContent,
-		).toContain("来源：.zpet；含 17 个素材、17 个图库项、无预览图");
+		).toContain("来源：.zpet；含 17 个素材、17 个图库项、使用素材预览");
 	});
 
 	it("reviews package directory imports before creating a local suite", async () => {
@@ -1417,7 +1489,7 @@ describe("suite-panel", () => {
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "套组已导入",
 			message:
-				"已导入：Imported Copy。含 1 个素材、1 个图库项、无预览图；当前桌宠未切换。",
+				"已导入：Imported Copy。含 1 个素材、1 个图库项、使用素材预览；当前桌宠未切换。",
 			tone: "success",
 		});
 	});
