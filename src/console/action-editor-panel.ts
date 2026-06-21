@@ -749,6 +749,9 @@ export function mountActionEditorPanelInteractions({
         "[data-action-editor-trigger-target]",
       ),
     );
+    const currentActionSelect = root.querySelector<HTMLSelectElement>(
+      "[data-action-editor-current-action]",
+    );
     mountActionEditorActionGroupListInteractions({
       root,
       signal,
@@ -784,6 +787,12 @@ export function mountActionEditorPanelInteractions({
     actionEditorOncePreviewLifecycle.clear();
     actionEditorOncePreviewLifecycle.arm();
 
+    currentActionSelect?.addEventListener("change", () => {
+      state.activePreviewActionGroupId = currentActionSelect.value || null;
+      state.activePreviewMaterialId = null;
+      syncMarkupPreservingConsoleScroll();
+    });
+
     actionCards.forEach((actionCard) => {
       const actionGroupId = actionCard.dataset.actionEditorActionCardId;
       const actionGroup = actionEditorModel.actionGroups.find(
@@ -807,7 +816,7 @@ export function mountActionEditorPanelInteractions({
 
       if (
         (state.activeAssetsPage === "list" && !chooseLibraryAction) ||
-        !manageMaterialsAction ||
+        (state.activeAssetsPage === "list" && !manageMaterialsAction) ||
         !resetAction
       ) {
         throw new Error(
@@ -815,9 +824,7 @@ export function mountActionEditorPanelInteractions({
         );
       }
 
-      const actionGroupTitle =
-        actionCard.querySelector<HTMLElement>("h3")?.textContent?.trim() ??
-        slot;
+      const actionGroupTitle = actionGroup.definition.name;
 
       actionCard.addEventListener("click", (event) => {
         const target = event.target;
@@ -842,7 +849,7 @@ export function mountActionEditorPanelInteractions({
         openActionEditorPickerForActionGroup(actionGroup.id);
       });
 
-      manageMaterialsAction.addEventListener("click", () => {
+      manageMaterialsAction?.addEventListener("click", () => {
         openActionEditorMaterialManagerForActionGroup(actionGroup.id);
       });
 
@@ -1018,15 +1025,13 @@ export function mountActionEditorPanelInteractions({
         return nextPreferences;
       });
       syncMarkup();
+      const actionGroupTitle =
+        actionEditorModel.actionGroups.find(
+          (candidate) => candidate.id === actionGroupId,
+        )?.definition.name ?? actionGroupId;
       toastController.show({
         title: "触发映射已保存",
-        message: nextActionGroupId
-          ? (root
-              .querySelector(
-                `[data-action-editor-action-card-id="${actionGroupId}"] h3`,
-              )
-              ?.textContent?.trim() ?? actionGroupId)
-          : "无响应",
+        message: nextActionGroupId ? actionGroupTitle : "无响应",
         tone: "success",
       });
     };

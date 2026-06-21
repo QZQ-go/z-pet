@@ -774,33 +774,40 @@ describe("action-editor-card", () => {
 
     openActionEditorAdvancedEditor(root);
 
-    expect(
-      getActionEditorActionCard(root, "rest-tiptoe").textContent,
-    ).toContain("当前模板：跳一跳");
+    const tiptoeCard = getActionEditorActionCard(root, "rest-tiptoe");
+    const tiptoeSelect = tiptoeCard.querySelector<HTMLSelectElement>(
+      '[data-action-editor-action-template="rest-tiptoe"]',
+    );
+
+    expect(tiptoeSelect?.selectedOptions[0]?.textContent?.trim()).toBe(
+      "跳一跳",
+    );
     expect(
       getActionEditorActionCard(root, "rest-tiptoe").textContent,
     ).toContain("单次播放");
+    const shyCard = getActionEditorActionCard(root, "feedback-shy");
+    const shySelect = shyCard.querySelector<HTMLSelectElement>(
+      '[data-action-editor-action-template="feedback-shy"]',
+    );
+
+    expect(shySelect?.selectedOptions[0]?.textContent?.trim()).toBe(
+      "得意歪头",
+    );
+    expect(shyCard.textContent).toContain("循环播放");
+    expect(shyCard.textContent).toContain("动作模板");
+    expect(shyCard.textContent).toContain("播放类型");
+    expect(shyCard.textContent).toContain("修改后会在下次进入该动作组时生效");
+    expect(shyCard.textContent).toContain("静息");
     expect(
-      getActionEditorActionCard(root, "feedback-shy").textContent,
-    ).toContain("当前模板：得意歪头");
+      shyCard.querySelector('[data-action-editor-add-material="feedback-shy"]')
+        ?.textContent,
+    ).toContain("切换素材");
     expect(
-      getActionEditorActionCard(root, "feedback-shy").textContent,
-    ).toContain("循环播放");
-    expect(
-      getActionEditorActionCard(root, "feedback-shy").textContent,
-    ).toContain("动作模板");
-    expect(
-      getActionEditorActionCard(root, "feedback-shy").textContent,
-    ).toContain("播放类型");
-    expect(
-      getActionEditorActionCard(root, "feedback-shy").textContent,
-    ).toContain("修改后会在下次进入该动作组时生效");
-    expect(
-      getActionEditorActionCard(root, "feedback-shy").textContent,
-    ).toContain("静息");
-    expect(
-      getActionEditorActionCard(root, "feedback-shy").textContent,
-    ).not.toContain("动作类型（兼容字段）");
+      shyCard.querySelector('[data-action-editor-manage-materials="feedback-shy"]'),
+    ).toBeNull();
+    expect(shyCard.textContent).not.toContain("添加素材");
+    expect(shyCard.textContent).not.toContain("素材池");
+    expect(shyCard.textContent).not.toContain("动作类型（兼容字段）");
   });
 
   it("renders idle as unbound by default and keeps the card out of the empty-state branch", () => {

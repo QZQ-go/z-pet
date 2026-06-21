@@ -31,6 +31,7 @@ import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asse
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
 import {
 	renderActionEditorActionCardList,
+	renderActionEditorAdvancedWorkspace,
 	renderActionEditorMaterialPoolPage,
 	renderActionEditorPickerPage,
 	renderCustomActionGroupForm,
@@ -245,18 +246,29 @@ function renderActionEditorPanelMarkup({
 									draft: customActionGroupDraft,
 								})
 							: renderActionEditorListWorkspace({
-									listMarkup: renderActionEditorActionCardList({
-										actionGroups: actionEditorModel.actionGroups,
-										triggerBindings,
-										activeFilter: activeActionEditorActionGroupFilter,
-										activePage: activeActionEditorActionGroupPage,
-										openMenuId: openActionGroupMenuId,
-										activePreviewActionGroupId:
-											activeActionEditorPreviewActionGroupId,
-										activePreviewMaterialId:
-											activeActionEditorPreviewMaterialId,
-										mode: isAdvancedSection ? "advanced" : "materials",
-									}),
+									listMarkup: isAdvancedSection
+										? renderActionEditorAdvancedWorkspace({
+												actionGroups: actionEditorModel.actionGroups,
+												triggerBindings,
+												openMenuId: openActionGroupMenuId,
+												activeActionGroupId:
+													activeActionEditorPreviewActionGroupId,
+												activeMaterialId:
+													activeActionEditorPreviewMaterialId,
+											})
+										: renderActionEditorActionCardList({
+												actionGroups: actionEditorModel.actionGroups,
+												triggerBindings,
+												activeFilter:
+													activeActionEditorActionGroupFilter,
+												activePage: activeActionEditorActionGroupPage,
+												openMenuId: openActionGroupMenuId,
+												activePreviewActionGroupId:
+													activeActionEditorPreviewActionGroupId,
+												activePreviewMaterialId:
+													activeActionEditorPreviewMaterialId,
+												mode: "materials",
+											}),
 									advancedStripAnchor: isAdvancedSection,
 								});
 

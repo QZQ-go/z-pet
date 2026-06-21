@@ -172,9 +172,28 @@ export function getActionEditorActionCard(
 	root: HTMLElement,
 	slot: string,
 ): HTMLElement {
-	const card = root.querySelector<HTMLElement>(
+	let card = root.querySelector<HTMLElement>(
 		`[data-action-editor-action-card="${slot}"]`,
 	);
+
+	if (!card) {
+		const currentActionSelect = root.querySelector<HTMLSelectElement>(
+			"[data-action-editor-current-action]",
+		);
+
+		if (
+			currentActionSelect &&
+			Array.from(currentActionSelect.options).some(
+				(option) => option.value === slot,
+			)
+		) {
+			currentActionSelect.value = slot;
+			currentActionSelect.dispatchEvent(new Event("change", { bubbles: true }));
+			card = root.querySelector<HTMLElement>(
+				`[data-action-editor-action-card="${slot}"]`,
+			);
+		}
+	}
 
 	if (!card) {
 		throw new Error(`Expected ${slot} actionEditor card to mount`);

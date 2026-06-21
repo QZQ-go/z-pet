@@ -424,11 +424,13 @@ function renderActionEditorMaterialPreviewPanel({
   activeMaterialId,
   showHeading = true,
   showRailSelectedLabel = true,
+  addActionLabel = "添加素材",
 }: {
   actionGroup: PetActionEditorActionGroup;
   activeMaterialId: string | null;
   showHeading?: boolean;
   showRailSelectedLabel?: boolean;
+  addActionLabel?: string;
 }): string {
   const selectedMaterial = resolveActionEditorSelectedMaterial({
     actionGroup,
@@ -485,9 +487,9 @@ function renderActionEditorMaterialPreviewPanel({
 					</div>
 					<div class="pet-action-editor-material-preview__rail" aria-label="${escapeHtml(actionGroup.definition.name)}预览素材">
 						${materialTilesMarkup}
-						<button class="pet-action-editor-gallery-row__add-tile pet-action-editor-material-preview__add" type="button" data-action-editor-choose-library="${escapeHtml(actionGroup.id)}" data-action-editor-add-material="${escapeHtml(actionGroup.id)}" aria-label="为${escapeHtml(actionGroup.definition.name)}添加素材">
+						<button class="pet-action-editor-gallery-row__add-tile pet-action-editor-material-preview__add" type="button" data-action-editor-choose-library="${escapeHtml(actionGroup.id)}" data-action-editor-add-material="${escapeHtml(actionGroup.id)}" aria-label="${escapeHtml(addActionLabel)}：${escapeHtml(actionGroup.definition.name)}">
 							<span aria-hidden="true">+</span>
-							<strong>添加素材</strong>
+							<strong>${escapeHtml(addActionLabel)}</strong>
 						</button>
 					</div>
 				</div>
@@ -568,6 +570,148 @@ function formatActionEditorMaterialCoverSummary(
   )}`;
 }
 
+function renderActionEditorActionGroupMenu({
+  actionGroupId,
+  openMenuId,
+  canDelete,
+  resetImageAttributes,
+}: {
+  actionGroupId: string;
+  openMenuId: string | null;
+  canDelete: boolean;
+  resetImageAttributes: string;
+}): string {
+  const menuOpen = openMenuId === actionGroupId;
+  const menuId = `action-editor-action-group-menu-${actionGroupId}`;
+  const disabledDeleteAttributes = canDelete
+    ? ""
+    : ' disabled aria-disabled="true" title="默认待机动作组是系统兜底，始终保留。"';
+
+  return `
+			<div class="pet-action-editor-action-card__menu-wrap">
+				<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroupId}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
+				<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroupId}" role="menu"${menuOpen ? "" : " hidden"}>
+					<button class="pet-context-menu__action" type="button" role="menuitem" ${resetImageAttributes}>恢复默认</button>
+					<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-action-editor-action-group-menu-action="delete" data-action-editor-delete-action-group="${actionGroupId}"${disabledDeleteAttributes}>删除动作组</button>
+				</div>
+			</div>
+		`.trim();
+}
+
+function renderActionEditorActionGroupActions({
+  actionGroup,
+  actionGroupId,
+  openMenuId,
+  canDelete,
+  resetImageAttributes,
+  isAdvancedMode,
+}: {
+  actionGroup: PetActionEditorActionGroup;
+  actionGroupId: string;
+  openMenuId: string | null;
+  canDelete: boolean;
+  resetImageAttributes: string;
+  isAdvancedMode: boolean;
+}): string {
+  if (isAdvancedMode) {
+    return `
+		<div class="pet-action-editor-gallery-row__actions">
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">切换素材</button>
+			${renderActionEditorActionGroupMenu({
+        actionGroupId: actionGroup.id,
+        openMenuId,
+        canDelete,
+        resetImageAttributes,
+      })}
+		</div>
+	`.trim();
+  }
+
+  return `
+		<div class="pet-action-editor-gallery-row__actions">
+			<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">添加素材</button>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-manage-materials="${actionGroupId}">管理</button>
+			${renderActionEditorActionGroupMenu({
+        actionGroupId: actionGroup.id,
+        openMenuId,
+        canDelete,
+        resetImageAttributes,
+      })}
+		</div>
+	`.trim();
+}
+
+function renderActionEditorAdvancedControls({
+  actionGroup,
+  triggerBindings,
+}: {
+  actionGroup: PetActionEditorActionGroup;
+  triggerBindings: PetTriggerBindings;
+}): string {
+  const summary = actionGroup.summary;
+  const editable = actionGroup.editable;
+  const actionGroupId = escapeHtml(actionGroup.id);
+  const selectDisabled =
+    !summary.canSwitchAction ||
+    !(actionGroup.authoringPolicy?.canEditTemplate ?? true);
+  const actionFieldHint =
+    summary.selectedTemplateFailureReason ??
+    (summary.availableAppliedActions.length === 0
+      ? "该动作组尚未注册模板。"
+      : "修改后会在下次进入该动作组时生效。");
+  const playbackFieldMarkup =
+    summary.selectedTemplatePlaybackLabel === null
+      ? ""
+      : `
+								<label class="${PET_CONSOLE_UI_CLASSES.field}">
+									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">播放类型</span>
+									</div>
+									<output data-action-editor-template-playback="${actionGroupId}">${summary.selectedTemplatePlaybackLabel}</output>
+									<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">播放类型由当前动作模板决定，不在这里单独修改。</span>
+								</label>
+							`.trim();
+  const idleDefaultOption = summary.usesSystemDefault
+    ? '<option value="" selected>默认待机</option>'
+    : "";
+
+  return `
+		<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
+			<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
+				<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+					<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
+					<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
+				</div>
+				<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
+				<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长。</span>
+			</label>
+			<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+				<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+					<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
+				</div>
+				<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
+					${
+            summary.availableAppliedActions.length === 0
+              ? `<option value="" selected>该动作组尚未注册模板</option>`
+              : `${idleDefaultOption}${summary.availableAppliedActions
+                  .map(
+                    (action) =>
+                      `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+                  )
+                  .join("")}`
+          }
+				</select>
+				<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
+			</label>
+			${renderActionEditorTriggerField({
+        actionGroup,
+        triggerBindings,
+      })}
+			${playbackFieldMarkup}
+		</div>
+	`.trim();
+}
+
 function getActionEditorStateGroupFilterOptions(
   actionGroups: readonly PetActionEditorActionGroup[],
 ): Array<{
@@ -622,6 +766,103 @@ export function getActionEditorActionGroupPageCount(itemCount: number): number {
     itemCount,
     ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
   );
+}
+
+export function renderActionEditorAdvancedWorkspace({
+  actionGroups,
+  triggerBindings,
+  openMenuId,
+  activeActionGroupId,
+  activeMaterialId,
+}: {
+  actionGroups: readonly PetActionEditorActionGroup[];
+  triggerBindings: PetTriggerBindings;
+  openMenuId: string | null;
+  activeActionGroupId: string | null;
+  activeMaterialId?: string | null;
+}): string {
+  const selectedActionGroup =
+    actionGroups.find((actionGroup) => actionGroup.id === activeActionGroupId) ??
+    actionGroups.find((actionGroup) => !actionGroup.definition.isFallbackAnchor) ??
+    actionGroups[0] ??
+    null;
+
+  if (!selectedActionGroup) {
+    return `
+			<div class="pet-action-editor-advanced-workspace" data-action-editor-workspace data-action-editor-advanced-workspace>
+				<div class="pet-action-editor-advanced-empty">暂无可编辑动作</div>
+			</div>
+		`.trim();
+  }
+
+  const actionGroupId = escapeHtml(selectedActionGroup.id);
+  const actionGroupSlot = escapeHtml(selectedActionGroup.slot);
+  const actionGroupSource = selectedActionGroup.source ?? "system";
+  const groupDefinition = selectedActionGroup.definition;
+  const summary = selectedActionGroup.summary;
+  const statusLabel = resolveActionEditorActionGroupStatusLabel(selectedActionGroup);
+  const gallerySummary = formatActionEditorMaterialCountSummary(selectedActionGroup);
+  const canDelete = selectedActionGroup.authoringPolicy?.canDelete ?? true;
+  const resetImageAttributes =
+    selectedActionGroup.source === "user"
+      ? `data-action-editor-reset-action-group-image="${actionGroupId}"${selectedActionGroup.resolvedVisual ? "" : " disabled"}`
+      : `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${selectedActionGroup.editable.isCustomized ? "" : " disabled"}`;
+  const actionOptions = actionGroups
+    .map(
+      (actionGroup) =>
+        `<option value="${escapeHtml(actionGroup.id)}"${actionGroup.id === selectedActionGroup.id ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>`,
+    )
+    .join("");
+  const actionsMarkup = renderActionEditorActionGroupActions({
+    actionGroup: selectedActionGroup,
+    actionGroupId,
+    openMenuId,
+    canDelete,
+    resetImageAttributes,
+    isAdvancedMode: true,
+  });
+
+  return `
+		<div class="pet-action-editor-advanced-workspace" data-action-editor-workspace data-action-editor-advanced-workspace>
+			<div class="pet-action-editor-advanced-toolbar" data-action-editor-advanced-toolbar>
+				<label class="pet-action-editor-advanced-toolbar__picker" for="action-editor-current-action">
+					<span>当前动作</span>
+					<select id="action-editor-current-action" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-advanced-toolbar__select" data-action-editor-current-action>
+						${actionOptions}
+					</select>
+				</label>
+				<div class="pet-action-editor-advanced-toolbar__summary" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${escapeHtml(summary.runtimeActionSummary)}">
+					<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${escapeHtml(groupDefinition.behaviorState)}">${escapeHtml(groupDefinition.stateGroupTag)}</span>
+					<strong data-settings-status="${actionGroupId}">${statusLabel}</strong>
+					<small>${escapeHtml(`${gallerySummary} · ${summary.runtimeActionSummary}`)}</small>
+				</div>
+			</div>
+			<article class="pet-action-editor-action-card pet-action-editor-advanced-layout" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${escapeHtml(groupDefinition.behaviorState)}" data-action-editor-system-role="${escapeHtml(groupDefinition.systemRole ?? "")}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="true">
+				<section class="pet-action-editor-advanced-stage" aria-label="${escapeHtml(groupDefinition.name)}预览舞台">
+					${renderActionEditorMaterialPreviewPanel({
+            actionGroup: selectedActionGroup,
+            activeMaterialId: activeMaterialId ?? null,
+            showHeading: false,
+            showRailSelectedLabel: true,
+            addActionLabel: "切换素材",
+          })}
+				</section>
+				<aside class="pet-action-editor-advanced-inspector" data-action-editor-inspector>
+					<div class="pet-action-editor-advanced-inspector__header">
+						<div>
+							<h3>${escapeHtml(groupDefinition.name)}</h3>
+							<p>${escapeHtml(`${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`)}</p>
+						</div>
+						${actionsMarkup}
+					</div>
+					${renderActionEditorAdvancedControls({
+            actionGroup: selectedActionGroup,
+            triggerBindings,
+          })}
+				</aside>
+			</article>
+		</div>
+	`.trim();
 }
 
 function renderActionEditorActionGroupListToolbar({
@@ -711,55 +952,6 @@ export function renderActionEditorActionCardList({
   const canDeleteActionGroup = (
     actionGroup: PetActionEditorActionGroup,
   ): boolean => actionGroup.authoringPolicy?.canDelete ?? true;
-  const renderActionGroupMenu = ({
-    actionGroupId,
-    canDelete,
-    resetImageAttributes,
-  }: {
-    actionGroupId: string;
-    canDelete: boolean;
-    resetImageAttributes: string;
-  }): string => {
-    const menuOpen = openMenuId === actionGroupId;
-    const menuId = `action-editor-action-group-menu-${actionGroupId}`;
-    const disabledDeleteAttributes = canDelete
-      ? ""
-      : ' disabled aria-disabled="true" title="默认待机动作组是系统兜底，始终保留。"';
-
-    return `
-			<div class="pet-action-editor-action-card__menu-wrap">
-				<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroupId}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
-				<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroupId}" role="menu"${menuOpen ? "" : " hidden"}>
-					<button class="pet-context-menu__action" type="button" role="menuitem" ${resetImageAttributes}>恢复默认</button>
-					<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-action-editor-action-group-menu-action="delete" data-action-editor-delete-action-group="${actionGroupId}"${disabledDeleteAttributes}>删除动作组</button>
-				</div>
-			</div>
-		`.trim();
-  };
-
-  const renderActionGroupActions = ({
-    actionGroup,
-    actionGroupId,
-    canDelete,
-    resetImageAttributes,
-    isAdvancedMode,
-  }: {
-    actionGroup: PetActionEditorActionGroup;
-    actionGroupId: string;
-    canDelete: boolean;
-    resetImageAttributes: string;
-    isAdvancedMode: boolean;
-  }): string => `
-		<div class="pet-action-editor-gallery-row__actions">
-			<button class="${isAdvancedMode ? PET_CONSOLE_UI_CLASSES.buttonGhost : PET_CONSOLE_UI_CLASSES.button}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">添加素材</button>
-			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-manage-materials="${actionGroupId}">${isAdvancedMode ? "素材池" : "管理"}</button>
-			${renderActionGroupMenu({
-        actionGroupId: actionGroup.id,
-        canDelete,
-        resetImageAttributes,
-      })}
-		</div>
-	`.trim();
 
   return `
 		${renderActionEditorActionGroupListToolbar({
@@ -771,7 +963,6 @@ export function renderActionEditorActionCardList({
 			${actionGroups
         .map((actionGroup) => {
           const groupDefinition = actionGroup.definition;
-          const editable = actionGroup.editable;
           const summary = actionGroup.summary;
           const actionGroupId = escapeHtml(actionGroup.id);
           const actionGroupSlot = escapeHtml(actionGroup.slot);
@@ -779,9 +970,6 @@ export function renderActionEditorActionCardList({
           const statusLabel =
             resolveActionEditorActionGroupStatusLabel(actionGroup);
           const actionSummary = summary.runtimeActionSummary;
-          const selectDisabled =
-            !summary.canSwitchAction ||
-            !(actionGroup.authoringPolicy?.canEditTemplate ?? true);
           const boundTriggerOptions =
             ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.filter(({ token }) =>
               isActionEditorActionGroupMatchedByTrigger({
@@ -799,31 +987,6 @@ export function renderActionEditorActionCardList({
                       `<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-trigger-tag="${token}">${label}</span>`,
                   )
                   .join("");
-          const triggerFieldMarkup = renderActionEditorTriggerField({
-            actionGroup,
-            triggerBindings,
-          });
-          const actionFieldLabel = "动作模板";
-          const actionFieldHint =
-            summary.selectedTemplateFailureReason ??
-            (summary.availableAppliedActions.length === 0
-              ? "该动作组尚未注册模板。"
-              : "修改后会在下次进入该动作组时生效。");
-          const playbackFieldMarkup =
-            summary.selectedTemplatePlaybackLabel === null
-              ? ""
-              : `
-								<label class="${PET_CONSOLE_UI_CLASSES.field}">
-									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">播放类型</span>
-									</div>
-									<output data-action-editor-template-playback="${actionGroupId}">${summary.selectedTemplatePlaybackLabel}</output>
-									<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">播放类型由当前动作模板决定，不在这里单独修改。</span>
-								</label>
-							`.trim();
-          const idleDefaultOption = summary.usesSystemDefault
-            ? '<option value="" selected>默认待机</option>'
-            : "";
           const gallerySummary = formatActionEditorMaterialCountSummary(actionGroup);
           const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
           const escapedExplanation = escapeHtml(explanation);
@@ -831,7 +994,7 @@ export function renderActionEditorActionCardList({
           const resetImageAttributes =
             actionGroup.source === "user"
               ? `data-action-editor-reset-action-group-image="${actionGroupId}"${actionGroup.resolvedVisual ? "" : " disabled"}`
-              : `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${editable.isCustomized ? "" : " disabled"}`;
+              : `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${actionGroup.editable.isCustomized ? "" : " disabled"}`;
 
           const rowModeClass = isAdvancedMode
             ? "pet-action-editor-gallery-row--advanced"
@@ -859,9 +1022,10 @@ export function renderActionEditorActionCardList({
 							<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${actionSummary}">${escapeHtml(`${gallerySummary} · ${actionSummary}`)}</p>
 						</div>
 					`.trim();
-          const actionsMarkup = renderActionGroupActions({
+          const actionsMarkup = renderActionEditorActionGroupActions({
             actionGroup,
             actionGroupId,
+            openMenuId,
             canDelete,
             resetImageAttributes,
             isAdvancedMode,
@@ -890,36 +1054,7 @@ export function renderActionEditorActionCardList({
 								</div>
 								${actionsMarkup}
 								`}
-								${isAdvancedMode ? `<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
-								<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
-									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
-										<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
-									</div>
-									<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
-									<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长。</span>
-								</label>
-								<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
-									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">${actionFieldLabel}</span>
-									</div>
-									<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-										${
-                      summary.availableAppliedActions.length === 0
-                        ? `<option value="" selected>该动作组尚未注册模板</option>`
-                        : `${idleDefaultOption}${summary.availableAppliedActions
-                            .map(
-                              (action) =>
-                                `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-                            )
-                            .join("")}`
-                    }
-									</select>
-									<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
-								</label>
-								${triggerFieldMarkup}
-								${playbackFieldMarkup}
-							</div>` : ""}
+								${isAdvancedMode ? renderActionEditorAdvancedControls({ actionGroup, triggerBindings }) : ""}
 						</article>
 							`;
         })

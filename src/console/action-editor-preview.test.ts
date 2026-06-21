@@ -96,25 +96,17 @@ describe("action-editor-preview", () => {
 		const shyCard = getActionEditorActionCard(root, "feedback-shy");
 
 		expect(shyCard.textContent).toContain("循环播放");
-		expect(shyCard.querySelector("[data-action-editor-runtime-preview]")).toBeNull();
+		expect(
+			shyCard.querySelector("[data-action-editor-runtime-preview]"),
+		).not.toBeNull();
 
-		shyCard
-			.querySelector<HTMLButtonElement>(
-				'[data-action-editor-manage-materials="feedback-shy"]',
-			)
-			?.click();
-
-		const detailPage = root.querySelector<HTMLElement>(
-			'[data-action-editor-material-manager="feedback-shy"]',
-		);
-		const actionTemplateSelect = detailPage?.querySelector<HTMLSelectElement>(
+		const actionTemplateSelect = shyCard.querySelector<HTMLSelectElement>(
 			'[data-action-editor-action-template="feedback-shy"]',
 		);
-		const playback = detailPage?.querySelector<HTMLElement>(
+		const playback = shyCard.querySelector<HTMLElement>(
 			'[data-action-editor-template-playback="feedback-shy"]',
 		);
 
-		expect(detailPage).not.toBeNull();
 		expect(actionTemplateSelect?.value).toBe("smug-tilt");
 		expect(playback?.textContent).toContain("循环播放");
 	});

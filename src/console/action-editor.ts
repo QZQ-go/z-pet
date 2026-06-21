@@ -57,6 +57,7 @@ export {
   ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
   getActionEditorActionGroupPageCount,
   mountActionEditorActionGroupListInteractions,
+  renderActionEditorAdvancedWorkspace,
   renderActionEditorActionCardList,
   resolveActionEditorActionGroupStatusLabel,
   type PetActionEditorActionGroupFilter,

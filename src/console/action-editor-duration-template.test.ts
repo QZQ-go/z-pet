@@ -21,24 +21,8 @@ type CreateDesktopPetActionEditorModel = (
 ) => PetActionEditorModel;
 
 function openActionGroupDetail(root: HTMLElement, actionGroupId: string): HTMLElement {
-	const existingCard = root.querySelector(
-		`[data-action-editor-action-card-id="${actionGroupId}"]`,
-	);
-	if (
-		!existingCard ||
-		!existingCard.querySelector(`[data-action-editor-duration="${actionGroupId}"]`)
-	) {
-		openActionEditorAdvancedEditor(root);
-	}
-	getActionEditorActionCard(root, actionGroupId)
-		.querySelector<HTMLButtonElement>(
-			`[data-action-editor-manage-materials="${actionGroupId}"]`,
-		)
-		?.click();
-
-	const detail = root.querySelector<HTMLElement>(
-		`[data-action-editor-material-manager="${actionGroupId}"]`,
-	);
+	openActionEditorAdvancedEditor(root);
+	const detail = getActionEditorActionCard(root, actionGroupId);
 
 	if (!detail) {
 		throw new Error(`Expected ${actionGroupId} action-group detail to mount`);
@@ -115,8 +99,8 @@ describe("action-editor-duration-template", () => {
 		});
 
 		const detail = openActionGroupDetail(root, "rest-phone");
-		const addMaterialButton = detail.querySelector<HTMLButtonElement>(
-			'[data-action-editor-material-add="rest-phone"]',
+		const switchMaterialButton = detail.querySelector<HTMLButtonElement>(
+			'[data-action-editor-add-material="rest-phone"]',
 		);
 		const durationInput = detail.querySelector<HTMLInputElement>(
 			'[data-action-editor-duration="rest-phone"]',
@@ -125,11 +109,11 @@ describe("action-editor-duration-template", () => {
 			'[data-action-editor-action-template="rest-phone"]',
 		);
 
-		if (!addMaterialButton || !durationInput || !actionTemplateSelect) {
+		if (!switchMaterialButton || !durationInput || !actionTemplateSelect) {
 			throw new Error("Expected rest-phone actionEditor card controls to mount");
 		}
 
-		expect(addMaterialButton.textContent).toMatch(/加入|已加入/);
+		expect(switchMaterialButton.textContent).toContain("切换素材");
 		expect(actionTemplateSelect.disabled).toBe(false);
 		expect(
 			Array.from(actionTemplateSelect.options).map((option) =>
@@ -150,8 +134,11 @@ describe("action-editor-duration-template", () => {
 			selectedAppliedActionId: "paw-tap",
 		});
 		expect(
-			root.querySelector('[data-action-editor-material-manager="rest-phone"]'),
+			root.querySelector('[data-action-editor-action-card-id="rest-phone"]'),
 		).not.toBeNull();
+		expect(
+			root.querySelector('[data-action-editor-manage-materials="rest-phone"]'),
+		).toBeNull();
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(1, {
 			title: "停留时长已保存",
 			message: "手机动作组 · 6.5s",
@@ -264,16 +251,13 @@ describe("action-editor-duration-template", () => {
 
 		expect(restPhoneCard.textContent).toContain("动作模板");
 		expect(
-			restPhoneCard.querySelector('[data-action-editor-summary-meta="rest-phone"]')
-				?.textContent,
-		).toContain("当前模板：爪爪轻点");
-		expect(
 			restPhoneCard.querySelector("[data-action-editor-applied-action]"),
 		).toBeNull();
 		expect(restPhoneCard.textContent).not.toContain("当前没有可选动作");
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
 		).toEqual(expect.arrayContaining(["爪爪轻点", "静息", "害羞抖动"]));
+		expect(select.selectedOptions[0]?.textContent?.trim()).toBe("爪爪轻点");
 		expect(select.disabled).toBe(false);
 	});
 
@@ -438,7 +422,7 @@ describe("action-editor-duration-template", () => {
 		const updatedActionEditorMain =
 			root.querySelector<HTMLElement>(".pet-console-main");
 		const updatedDetail = root.querySelector<HTMLElement>(
-			'[data-action-editor-material-manager="feedback-shy"]',
+			'[data-action-editor-action-card-id="feedback-shy"]',
 		);
 		const updatedSelect = updatedDetail?.querySelector<HTMLSelectElement>(
 			'[data-action-editor-action-template="feedback-shy"]',

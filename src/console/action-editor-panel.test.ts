@@ -190,7 +190,7 @@ describe("action-editor-panel", () => {
       storage,
     });
 
-    openActionEditorAdvancedEditor(root);
+    openActionEditorAssetsPanel(root);
 
     getActionEditorActionCard(root, "rest-phone")
       .querySelector<HTMLButtonElement>(
@@ -324,66 +324,78 @@ describe("action-editor-panel", () => {
 
     expect(root.querySelector("[data-action-editor-workspace]")).not.toBeNull();
     expect(root.querySelector("[data-action-editor-list-workspace]")).not.toBeNull();
-    expect(root.querySelector("[data-action-editor-inspector]")).toBeNull();
+    expect(root.querySelector("[data-action-editor-advanced-toolbar]")).not.toBeNull();
+    expect(root.querySelector("[data-action-editor-inspector]")).not.toBeNull();
     expect(
       root.querySelector("[data-action-editor-trigger-bindings]"),
     ).toBeNull();
 
-    const headBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="feedback-head-pat"][data-action-editor-trigger-current-token="pet-click.head"] [data-action-editor-trigger-source]',
-    );
-    const bodyBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="feedback-shy"][data-action-editor-trigger-current-token="pet-click.body"] [data-action-editor-trigger-source]',
-    );
-    const contextMenuBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="feedback-phone-call"][data-action-editor-trigger-current-token="context-menu.feedback"] [data-action-editor-trigger-source]',
-    );
-    const schedulerRestPhoneSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="rest-phone"][data-action-editor-trigger-current-token="scheduler.free-activity"] [data-action-editor-trigger-source]',
-    );
-    const aiStarryBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression"][data-action-editor-trigger-current-token="ai.action.expression"] [data-action-editor-trigger-source]',
-    );
-    const aiSingingBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression-singing"][data-action-editor-trigger-current-token="ai.action.expression-singing"] [data-action-editor-trigger-source]',
-    );
-    const aiCryingBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression-crying"][data-action-editor-trigger-current-token="ai.action.expression-crying"] [data-action-editor-trigger-source]',
-    );
-    const aiAngryBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression-angry"][data-action-editor-trigger-current-token="ai.action.expression-angry"] [data-action-editor-trigger-source]',
-    );
-    const aiHappyBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression-happy"][data-action-editor-trigger-current-token="ai.action.expression-happy"] [data-action-editor-trigger-source]',
-    );
-    const aiSleepyBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression-sleepy"][data-action-editor-trigger-current-token="ai.action.expression-sleepy"] [data-action-editor-trigger-source]',
-    );
-    const aiSmugBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression-smug"][data-action-editor-trigger-current-token="ai.action.expression-smug"] [data-action-editor-trigger-source]',
-    );
-    const aiConfusedBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression-confused"][data-action-editor-trigger-current-token="ai.action.expression-confused"] [data-action-editor-trigger-source]',
-    );
-
-    if (
-      !headBindingSource ||
-      !bodyBindingSource ||
-      !contextMenuBindingSource ||
-      !schedulerRestPhoneSource ||
-      !aiStarryBindingSource ||
-      !aiSingingBindingSource ||
-      !aiCryingBindingSource ||
-      !aiAngryBindingSource ||
-      !aiHappyBindingSource ||
-      !aiSleepyBindingSource ||
-      !aiSmugBindingSource ||
-      !aiConfusedBindingSource
-    ) {
-      throw new Error(
-        "Expected action editor trigger binding controls to mount",
+    const getTriggerSource = (
+      actionGroupId: string,
+      token: string,
+    ): HTMLSelectElement => {
+      getActionEditorActionCard(root, actionGroupId);
+      const source = root.querySelector<HTMLSelectElement>(
+        `[data-action-editor-trigger-rule="${actionGroupId}"][data-action-editor-trigger-current-token="${token}"] [data-action-editor-trigger-source]`,
       );
-    }
+
+      if (!source) {
+        throw new Error(
+          `Expected ${actionGroupId} trigger binding control to mount`,
+        );
+      }
+
+      return source;
+    };
+
+    const headBindingSource = getTriggerSource(
+      "feedback-head-pat",
+      "pet-click.head",
+    );
+    const bodyBindingSource = getTriggerSource(
+      "feedback-shy",
+      "pet-click.body",
+    );
+    const contextMenuBindingSource = getTriggerSource(
+      "feedback-phone-call",
+      "context-menu.feedback",
+    );
+    const schedulerRestPhoneSource = getTriggerSource(
+      "rest-phone",
+      "scheduler.free-activity",
+    );
+    const aiStarryBindingSource = getTriggerSource(
+      "expression",
+      "ai.action.expression",
+    );
+    const aiSingingBindingSource = getTriggerSource(
+      "expression-singing",
+      "ai.action.expression-singing",
+    );
+    const aiCryingBindingSource = getTriggerSource(
+      "expression-crying",
+      "ai.action.expression-crying",
+    );
+    const aiAngryBindingSource = getTriggerSource(
+      "expression-angry",
+      "ai.action.expression-angry",
+    );
+    const aiHappyBindingSource = getTriggerSource(
+      "expression-happy",
+      "ai.action.expression-happy",
+    );
+    const aiSleepyBindingSource = getTriggerSource(
+      "expression-sleepy",
+      "ai.action.expression-sleepy",
+    );
+    const aiSmugBindingSource = getTriggerSource(
+      "expression-smug",
+      "ai.action.expression-smug",
+    );
+    const aiConfusedBindingSource = getTriggerSource(
+      "expression-confused",
+      "ai.action.expression-confused",
+    );
 
     expect(headBindingSource.value).toBe("user");
     expect(bodyBindingSource.value).toBe("user");
@@ -423,13 +435,10 @@ describe("action-editor-panel", () => {
       tone: "success",
     });
 
-    const nextExpressionHappyHeadSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression-happy"][data-action-editor-trigger-current-token="pet-click.head"] [data-action-editor-trigger-source]',
+    const nextExpressionHappyHeadSource = getTriggerSource(
+      "expression-happy",
+      "pet-click.head",
     );
-
-    if (!nextExpressionHappyHeadSource) {
-      throw new Error("Expected remounted trigger binding control");
-    }
 
     expect(nextExpressionHappyHeadSource.value).toBe("user");
     nextExpressionHappyHeadSource.value = "none";
