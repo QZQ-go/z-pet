@@ -687,17 +687,17 @@ export function renderAiSettingsFormDialog({
 
 	if (aiSettingsFormMode === "add-model") {
 		return `
-			<div class="pet-ui-modal pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
-				<button class="pet-ui-modal__scrim pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 模型管理" data-ai-settings-form-cancel></button>
-				<form class="pet-ui-dialog pet-ai-config-dialog" data-ai-settings-form>
-					<div class="pet-ai-config-dialog__topbar">
-						<div>
-							<p class="pet-console-section__eyebrow">AI 模型</p>
-							<h3>${dialogTitle}</h3>
+			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
+				<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim} pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 模型管理" data-ai-settings-form-cancel></button>
+				<form class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-ai-config-dialog" data-ai-settings-form>
+					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader} pet-ai-config-dialog__topbar">
+						<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
+							<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow} pet-console-section__eyebrow">AI 模型</p>
+							<h3 class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">${dialogTitle}</h3>
 						</div>
-						<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose} pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
 					</div>
-					<div class="pet-ai-config-dialog__body">
+					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-dialog__body">
 						<section class="pet-ai-config-form-section" data-ai-model-management-section>
 							<h4>${escapedServiceName}</h4>
 							<div class="pet-ai-config-model-management-summary">
@@ -728,7 +728,7 @@ export function renderAiSettingsFormDialog({
 							</div>
 						</section>
 					</div>
-					<div class="pet-ai-config-dialog__footer">
+					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-ai-config-dialog__footer">
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-cancel>取消</button>
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-ai-configuration-save>保存模型</button>
 					</div>
@@ -739,20 +739,20 @@ export function renderAiSettingsFormDialog({
 
 	if (aiSettingsFormMode === "create" && aiSettingsFormStage === "provider-selection") {
 		return `
-			<div class="pet-ui-modal pet-ai-config-modal" data-ai-settings-dialog>
-				<button class="pet-ui-modal__scrim pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 服务商选择" data-ai-settings-form-cancel></button>
-				<div class="pet-ui-dialog pet-ai-config-dialog" role="dialog" aria-modal="true" aria-labelledby="console-ai-service-preset-title">
-					<div class="pet-ai-config-dialog__topbar">
-						<div>
-							<p class="pet-console-section__eyebrow">AI 服务</p>
-							<h3 id="console-ai-service-preset-title">新建 AI 连接</h3>
+			<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog>
+				<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim} pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 服务商选择" data-ai-settings-form-cancel></button>
+				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-ai-config-dialog" role="dialog" aria-modal="true" aria-labelledby="console-ai-service-preset-title">
+					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader} pet-ai-config-dialog__topbar">
+						<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
+							<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow} pet-console-section__eyebrow">AI 服务</p>
+							<h3 id="console-ai-service-preset-title" class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">新建 AI 连接</h3>
 						</div>
-						<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose} pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
 					</div>
-					<div class="pet-ai-config-dialog__body">
+					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-dialog__body">
 						${renderAiServicePresetChooser()}
 					</div>
-					<div class="pet-ai-config-dialog__footer">
+					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-ai-config-dialog__footer">
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-settings-form-cancel>取消</button>
 					</div>
 				</div>
@@ -761,17 +761,17 @@ export function renderAiSettingsFormDialog({
 	}
 
 	return `
-		<div class="pet-ui-modal pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
-			<button class="pet-ui-modal__scrim pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 配置表单" data-ai-settings-form-cancel></button>
-			<form class="pet-ui-dialog pet-ai-config-dialog" data-ai-settings-form>
-				<div class="pet-ai-config-dialog__topbar">
-					<div>
-						<p class="pet-console-section__eyebrow">AI 服务</p>
-						<h3>${dialogTitle}</h3>
+		<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
+			<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim} pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 配置表单" data-ai-settings-form-cancel></button>
+			<form class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-ai-config-dialog" data-ai-settings-form>
+				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader} pet-ai-config-dialog__topbar">
+					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
+						<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow} pet-console-section__eyebrow">AI 服务</p>
+						<h3 class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}">${dialogTitle}</h3>
 					</div>
-					<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose} pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
 				</div>
-				<div class="pet-ai-config-dialog__body">
+				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-dialog__body">
 					<section class="pet-ai-config-form-section" data-ai-settings-basic-section>
 						<h4>连接</h4>
 						<div class="pet-ai-config-form-table">
@@ -854,8 +854,8 @@ export function renderAiSettingsFormDialog({
 						${advancedServicePresetNote}
 					</details>
 				</div>
-				<div class="pet-ai-config-dialog__footer">
-					${fieldFeedback.summary ? `<p class="pet-ai-config-dialog__footer-note">${escapeHtml(fieldFeedback.summary)}</p>` : ""}
+				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-ai-config-dialog__footer">
+					${fieldFeedback.summary ? `<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote} pet-ai-config-dialog__footer-note">${escapeHtml(fieldFeedback.summary)}</p>` : ""}
 					${
 						aiSettingsFormMode === "create"
 							? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-service-preset-back>返回选择服务商</button>`

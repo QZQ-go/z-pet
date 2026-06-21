@@ -167,6 +167,14 @@
     justify-content: flex-start;
   }
 
+  .pet-ui-secondary-window {
+    max-height: calc(100vh - 32px);
+  }
+
+  .pet-ui-secondary-window__body {
+    padding: 20px;
+  }
+
   .pet-ai-config-dialog {
     max-height: calc(100vh - 32px);
   }
@@ -238,6 +246,21 @@
 
   .pet-ai-config-modal {
     padding: 0;
+  }
+
+  .pet-ui-secondary-window-modal {
+    padding: 0;
+  }
+
+  .pet-ui-secondary-window {
+    width: 100%;
+    max-height: 100vh;
+    border-radius: 0;
+  }
+
+  .pet-ui-secondary-window__header,
+  .pet-ui-secondary-window__footer {
+    padding: 14px 16px;
   }
 
   .pet-ai-config-dialog {

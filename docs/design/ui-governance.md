@@ -116,7 +116,7 @@ motion-keyframes.css
 - search input、field、text input、textarea、select、compact field。
 - list row、status strip、disclosure、segmented control。
 - empty state、compact empty。
-- modal、dialog、dialog title / body、toast。
+- modal、dialog、secondary window、dialog title / body、toast。
 - surface card、menu trigger、menu、tag。
 - composer surface、borderless textarea、route chip。
 - pill action、branch button。
@@ -130,6 +130,7 @@ motion-keyframes.css
 - `pet-ui-list-row`：provider、model、slot coverage、attachment mini-row 等可扫读行密度。
 - `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航。
 - `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。
+- `pet-ui-secondary-window`：控制台内部二级窗口基线，适用于新建、编辑、模型管理、安装前审阅和需要短暂停留比较的配置弹窗。它使用 modal scrim + 桌面工具窗口面板 + header / body / footer 三段结构；AI 设置中的“新建 AI 连接”服务商选择与连接表单是当前真实样板。新二级窗口应复用 `pet-ui-secondary-window-modal`、`pet-ui-secondary-window-modal__scrim`、`pet-ui-secondary-window`、`pet-ui-secondary-window__header`、`pet-ui-secondary-window__body` 和 `pet-ui-secondary-window__footer`，业务 CSS 只通过变量或领域 class 覆盖宽度、内容布局和状态。
 
 以下内容不应直接进入 shared primitive：
 
@@ -137,6 +138,7 @@ motion-keyframes.css
 - conversation context pane、artifact preview、attachment tray 的完整业务形态。
 - settings provider detail、model manager 和 diagnostics panel 的完整信息架构。
 - 控制台 workspace header、compact nav、preview / inspector、list / detail 和 section lane 布局。
+- 二级窗口内部的具体业务内容，例如 provider 选择卡、模型列表、资源 review、slot coverage 或危险确认文案。
 
 这些可以先作为 surface-specific layout 或 playground blueprint 样本存在，等跨 surface 复用边界明确后再提升。
 

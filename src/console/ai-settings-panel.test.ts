@@ -103,6 +103,12 @@ describe("ai-settings-panel", () => {
 		openAiProviderSelection(root);
 
 		const chooser = root.querySelector("[data-ai-service-preset-chooser]");
+		const dialog = root.querySelector("[data-ai-settings-dialog]");
+		expect(dialog?.classList.contains("pet-ui-secondary-window-modal")).toBe(true);
+		expect(dialog?.querySelector(".pet-ui-secondary-window")).not.toBeNull();
+		expect(dialog?.querySelector(".pet-ui-secondary-window__header")).not.toBeNull();
+		expect(dialog?.querySelector(".pet-ui-secondary-window__body")).not.toBeNull();
+		expect(dialog?.querySelector(".pet-ui-secondary-window__footer")).not.toBeNull();
 		expect(chooser?.textContent).toContain("OpenAI");
 		expect(chooser?.textContent).toContain("Anthropic");
 		expect(chooser?.textContent).toContain("Google Gemini");

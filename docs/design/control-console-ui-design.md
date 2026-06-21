@@ -107,6 +107,31 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 主路径动作集中在 header、toolbar、inspector action row 或极小窗口 sticky action row；危险操作和低频维护操作降权到 menu、disclosure 或确认 dialog。
 - 正式 UI 不用长说明、灰字段落或多张 summary card 弥补结构不清。若用户需要读一段话才理解页面，先重排对象、状态和控件。
 
+## Secondary Window Pattern
+
+控制台内的二级窗口用于承接从当前 workspace 派生出来的短流程，而不是另一个完整设置中心。当前真实基准是 AI 设置中点击“新建 AI 连接”后出现的服务商选择和连接表单：用户先选择服务商，再进入紧凑表单；窗口有稳定 scrim、短 header、可滚动 body 和集中 footer action row。
+
+适用场景：
+
+- 新建或编辑一个有明确父对象的配置，例如 AI 连接、模型管理、资源安装前审阅、当前对象局部编辑。
+- 需要短暂停留比较、选择或确认，但不值得占用控制台主 workspace。
+- 需要遮罩当前页面以避免用户在半完成状态下切换上下文。
+
+结构规则：
+
+- 外层必须使用共享 `pet-ui-secondary-window-modal` / `pet-ui-secondary-window-modal__scrim` / `pet-ui-secondary-window` primitive；业务 class 只保留领域布局和变量覆盖。
+- Header 只放短 eyebrow、对象 / 任务标题和关闭按钮，不放介绍段落、统计卡或二级导航。
+- Body 是唯一主要滚动域，承接 provider 选择列表、表单、模型列表、review 内容或低频 disclosure。
+- Footer 集中主操作、取消和必要的阻塞原因；主路径动作放在最右，危险或返回动作降权。
+- 窄窗口 fallback 由 shared primitive 负责铺满窗口、收紧 padding；业务内容只处理自身 grid / row 折行。
+
+禁止：
+
+- 为每个二级窗口重新定义一套 modal / dialog / topbar / footer 外壳。
+- 把二级窗口做成 section card stack、营销式介绍页或完整控制台子应用。
+- 在 footer 之外散落多个同等权重的主按钮。
+- 常驻展示 provider id、payload、原始响应、本机路径或其他诊断信息；这些内容进入 disclosure、诊断导出或不展示。
+
 ### Object Detail Workspace
 
 已验证样板是 `桌宠属性`。适用于当前对象明确、需要查看和轻量编辑属性的 section，例如桌宠属性、当前套组详情、选中资源详情或模型详情。

@@ -322,6 +322,27 @@ describe('shared UI styles contract', () => {
 			/border-radius:\s*22px;/,
 			/box-shadow:\s*0\s+24px\s+60px\s+rgba\(0,\s*0,\s*0,\s*0\.22\);/,
 		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window', [
+			/gap:\s*0;/,
+			/width:\s*var\(--pet-ui-secondary-window-width,\s*min\(920px,\s*100%\)\);/,
+			/max-height:\s*var\(--pet-ui-secondary-window-max-height,\s*min\(860px,\s*calc\(100vh\s*-\s*48px\)\)\);/,
+			/padding:\s*0;/,
+			/overflow:\s*hidden;/,
+			/border-radius:\s*var\(--pet-ui-secondary-window-radius,\s*20px\);/,
+			/background:\s*var\(--pet-ui-secondary-window-bg,\s*var\(--pet-ui-bg\)\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window__header,\n.pet-ui-secondary-window__footer', [
+			/display:\s*flex;/,
+			/justify-content:\s*space-between;/,
+			/padding:\s*var\(--pet-ui-secondary-window-bar-padding,\s*16px\s+18px\);/,
+			/border-bottom:\s*1px\s+solid\s+var\(--pet-ui-secondary-window-divider,\s*var\(--pet-ui-border\)\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-secondary-window__body', [
+			/display:\s*grid;/,
+			/gap:\s*var\(--pet-ui-secondary-window-body-gap,\s*22px\);/,
+			/padding:\s*var\(--pet-ui-secondary-window-body-padding,\s*24px\s+28px\s+28px\);/,
+			/overflow:\s*auto;/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-dialog__title', [
 			/margin:\s*0;/,
 			/color:\s*var\(--pet-ui-text\);/,
