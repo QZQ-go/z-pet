@@ -339,8 +339,9 @@ function renderActionEditorGalleryMaterialTile({
   const label = escapeHtml(
     resolveActionEditorMaterialLabel(material, actionGroup.definition.name),
   );
-  const status = formatActionEditorMaterialStatus(material);
   const stateAttribute = material.enabled ? "enabled" : "disabled";
+  const status = formatActionEditorMaterialStatus(material);
+  const tileLabel = isCover ? `${label}，封面` : `${label}，${status}`;
 
   return `
 		<button
@@ -353,7 +354,7 @@ function renderActionEditorGalleryMaterialTile({
 			data-action-editor-material-cover="${isCover ? "true" : "false"}"
 			data-action-editor-material-selected="${isSelected ? "true" : "false"}"
 			aria-pressed="${isSelected ? "true" : "false"}"
-			aria-label="预览${label}"
+			aria-label="预览${tileLabel}"
 		>
 			<div class="pet-action-editor-gallery-row__material-thumb">
 				${
@@ -364,10 +365,6 @@ function renderActionEditorGalleryMaterialTile({
                 label: "未配置素材",
               })
         }
-			</div>
-			<div class="pet-action-editor-gallery-row__material-meta">
-				<span>${label}</span>
-				<small>${isCover ? "封面" : status}</small>
 			</div>
 		</button>
 	`.trim();

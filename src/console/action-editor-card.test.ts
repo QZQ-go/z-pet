@@ -503,11 +503,19 @@ describe("action-editor-card", () => {
     );
     expect(summaryMeta?.textContent).toContain("当前模板：得意歪头");
     expect(actions?.querySelector('[data-action-editor-manage-materials="feedback-shy"]')).not.toBeNull();
+    const previewMaterialTile = actionCard.querySelector<HTMLElement>(
+      '[data-action-editor-material-preview] [data-action-editor-material-tile="feedback-shy"]',
+    );
+
+    expect(previewMaterialTile).not.toBeNull();
     expect(
-      actionCard.querySelector(
-        '[data-action-editor-material-preview] [data-action-editor-material-tile="feedback-shy"]',
+      previewMaterialTile?.querySelector(
+        ".pet-action-editor-gallery-row__material-meta",
       ),
-    ).not.toBeNull();
+    ).toBeNull();
+    expect(previewMaterialTile?.getAttribute("aria-label")).toContain(
+      "封面素材，封面",
+    );
   });
 
   it("renders actionEditor cards and picker copy from layered action-group fields without flat aliases", () => {
