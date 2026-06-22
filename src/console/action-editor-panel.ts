@@ -552,6 +552,37 @@ export function mountActionEditorPanelInteractions({
 
     return { added: true, materialKey };
   };
+  const replaceActionGroupMaterial = ({
+    actionGroupId,
+    item,
+  }: {
+    actionGroupId: string;
+    item: PetGalleryItem | PetSystemGalleryItem;
+  }): { replaced: boolean; materialKey: string | null } => {
+    const assetRef = resolveActionEditorPickerItemAssetRef(item);
+
+    if (!assetRef) {
+      return { replaced: false, materialKey: null };
+    }
+    const materialKey = formatSuiteAssetRefKey(assetRef);
+    const label = resolveGalleryItemLabel(item, {
+      gallerySystemItemNames: getPreferences().gallerySystemItemNames,
+    });
+
+    upsertActionGroupMaterialPool(actionGroupId, (pool) => ({
+      ...pool,
+      coverAssetRef: { ...assetRef },
+      materialRefs: [
+        {
+          assetRef: { ...assetRef },
+          enabled: true,
+          label,
+        },
+      ],
+    }));
+
+    return { replaced: true, materialKey };
+  };
   const toggleActionGroupMaterial = ({
     actionGroupId,
     assetRef,
@@ -922,7 +953,7 @@ export function mountActionEditorPanelInteractions({
       const slot = actionGroup.slot;
 
       const chooseLibraryAction = actionCard.querySelector<HTMLButtonElement>(
-        `[data-action-editor-choose-library="${actionGroupId}"]`,
+        `[data-action-editor-choose-library="${actionGroupId}"], [data-action-editor-switch-material="${actionGroupId}"]`,
       );
       const resetAction = actionCard.querySelector<HTMLButtonElement>(
         `[data-action-editor-reset-action-group-image="${actionGroupId}"]`,
@@ -1605,14 +1636,26 @@ export function mountActionEditorPanelInteractions({
           gallerySystemItemNames: getPreferences().gallerySystemItemNames,
         });
 
-        const result = addActionGroupMaterial({
-          actionGroupId: actionGroup.id,
-          item: resolvedItem,
-        });
+        const result =
+          state.activePickerReturnPage === "advanced-editor"
+            ? replaceActionGroupMaterial({
+                actionGroupId: actionGroup.id,
+                item: resolvedItem,
+              })
+            : addActionGroupMaterial({
+                actionGroupId: actionGroup.id,
+                item: resolvedItem,
+              });
 
-        if (!result.added) {
+        if (
+          ("added" in result && !result.added) ||
+          ("replaced" in result && !result.replaced)
+        ) {
           toastController.show({
-            title: "加入失败",
+            title:
+              state.activePickerReturnPage === "advanced-editor"
+                ? "切换失败"
+                : "加入失败",
             message: "该素材没有可保存的套组引用。",
           });
           return;
@@ -1622,7 +1665,10 @@ export function mountActionEditorPanelInteractions({
         resetActionEditorPickerState(state);
         syncMarkup();
         toastController.show({
-          title: "素材已加入",
+          title:
+            state.activePickerReturnPage === "advanced-editor"
+              ? "素材已切换"
+              : "素材已加入",
           message: resolvedItemTitle,
           tone: "success",
         });

@@ -391,6 +391,129 @@ describe("action-editor-panel", () => {
     });
   });
 
+  it("switches the advanced editor material without adding extra pool operations", () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {
+        "rest-phone": "/rest-phone.webp",
+      },
+      actionEditorActionGroupSettings: {},
+      actionGroupMaterialPools: [
+        {
+          actionGroupId: "rest-phone",
+          coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          materialRefs: [
+            {
+              assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+              enabled: true,
+              label: "手机动作组",
+            },
+            {
+              assetRef: { type: "user", assetId: "user:gallery-1" },
+              enabled: true,
+              label: "Quiet idle",
+            },
+          ],
+        },
+      ],
+      galleryItems: [
+        {
+          id: "gallery-1",
+          assetId: "user:gallery-1",
+          name: "Quiet idle",
+          originalImageName: "quiet-idle.png",
+          userImageName: "",
+          src: "data:image/png;base64,gallery-idle",
+        },
+        {
+          id: "gallery-2",
+          assetId: "user:gallery-2",
+          name: "Happy pose",
+          originalImageName: "happy-pose.png",
+          userImageName: "",
+          src: "data:image/png;base64,gallery-happy",
+        },
+      ],
+      dividerPercent: 50,
+    });
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    openActionEditorAdvancedEditor(root);
+
+    const switchMaterialButton = root.querySelector<HTMLButtonElement>(
+      '[data-action-editor-switch-material="rest-phone"]',
+    );
+
+    if (!switchMaterialButton) {
+      throw new Error("Expected advanced action editor switch material action");
+    }
+
+    expect(switchMaterialButton.textContent).toContain("切换素材");
+    expect(
+      root.querySelector('[data-action-editor-add-material="rest-phone"]'),
+    ).toBeNull();
+    expect(
+      root.querySelector("[data-action-editor-material-menu-trigger]"),
+    ).toBeNull();
+    expect(
+      root.querySelector('[data-action-editor-manage-materials="rest-phone"]'),
+    ).toBeNull();
+
+    switchMaterialButton.click();
+
+    const item = root.querySelector<HTMLElement>(
+      '[data-action-editor-picker-item="gallery-2"]',
+    );
+
+    if (!item) {
+      throw new Error("Expected advanced action editor picker item to mount");
+    }
+
+    item.click();
+
+    const preferences = loadPetPreferences(storage);
+
+    expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
+    expect(preferences.actionGroupMaterialPools).toEqual([
+      {
+        actionGroupId: "rest-phone",
+        coverAssetRef: { type: "user", assetId: "user:gallery-2" },
+        materialRefs: [
+          {
+            assetRef: { type: "user", assetId: "user:gallery-2" },
+            enabled: true,
+            label: "Happy pose",
+          },
+        ],
+      },
+    ]);
+    expect(
+      preferences.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find(
+        (group) => group.id === "rest-phone",
+      )?.visual.materialPool.materials,
+    ).toEqual([
+      expect.objectContaining({
+        assetRef: { type: "user", assetId: "user:gallery-2" },
+        enabled: true,
+        label: "Happy pose",
+      }),
+    ]);
+    expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
+    expect(toastControllerShowMock).toHaveBeenCalledWith({
+      title: "素材已切换",
+      message: "Happy pose",
+      tone: "success",
+    });
+  });
+
   it("renders and persists suite trigger bindings from action-group cards", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();

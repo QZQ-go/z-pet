@@ -804,9 +804,15 @@ describe("action-editor-card", () => {
     expect(shyCard.textContent).toContain("修改后会在下次进入该动作组时生效");
     expect(shyCard.textContent).toContain("静息");
     expect(
-      shyCard.querySelector('[data-action-editor-add-material="feedback-shy"]')
+      shyCard.querySelector('[data-action-editor-switch-material="feedback-shy"]')
         ?.textContent,
     ).toContain("切换素材");
+    expect(
+      shyCard.querySelector('[data-action-editor-add-material="feedback-shy"]'),
+    ).toBeNull();
+    expect(
+      shyCard.querySelector("[data-action-editor-material-menu-trigger]"),
+    ).toBeNull();
     expect(
       shyCard.querySelector('[data-action-editor-manage-materials="feedback-shy"]'),
     ).toBeNull();

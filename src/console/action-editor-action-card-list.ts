@@ -366,12 +366,14 @@ function renderActionEditorGalleryMaterialTile({
   isCover,
   isSelected,
   openMaterialMenuId,
+  showMaterialMenu = true,
 }: {
   actionGroup: PetActionEditorActionGroup;
   material: PetActionGroupMaterialProjection;
   isCover: boolean;
   isSelected: boolean;
   openMaterialMenuId: string | null;
+  showMaterialMenu?: boolean;
 }): string {
   const label = escapeHtml(
     resolveActionEditorMaterialLabel(material, actionGroup.definition.name),
@@ -395,7 +397,7 @@ function renderActionEditorGalleryMaterialTile({
     ? ' disabled aria-disabled="true"'
     : "";
   const materialMenuMarkup =
-    materialRefKey === null || materialMenuId === null
+    !showMaterialMenu || materialRefKey === null || materialMenuId === null
       ? ""
       : `
 				<div class="pet-action-editor-gallery-row__material-menu-wrap">
@@ -494,6 +496,8 @@ function renderActionEditorMaterialPreviewPanel({
   activeMaterialId,
   showHeading = true,
   showRailSelectedLabel = true,
+  showAddAction = true,
+  showMaterialMenus = true,
   addActionLabel = "添加素材",
   stageVariant,
   openMaterialMenuId = null,
@@ -502,6 +506,8 @@ function renderActionEditorMaterialPreviewPanel({
   activeMaterialId: string | null;
   showHeading?: boolean;
   showRailSelectedLabel?: boolean;
+  showAddAction?: boolean;
+  showMaterialMenus?: boolean;
   addActionLabel?: string;
   stageVariant?: ConsolePetStageVariant;
   openMaterialMenuId?: string | null;
@@ -524,6 +530,7 @@ function renderActionEditorMaterialPreviewPanel({
               isCover: material.id === actionGroup.materialPool?.coverMaterial?.id,
               isSelected: material.id === selectedMaterialId,
               openMaterialMenuId,
+              showMaterialMenu: showMaterialMenus,
             }),
           )
           .join("");
@@ -570,10 +577,10 @@ function renderActionEditorMaterialPreviewPanel({
 					</div>
 					<div class="pet-action-editor-material-preview__rail" aria-label="${escapeHtml(actionGroup.definition.name)}预览素材">
 						${materialTilesMarkup}
-						<button class="pet-action-editor-gallery-row__add-tile pet-action-editor-material-preview__add" type="button" data-action-editor-choose-library="${escapeHtml(actionGroup.id)}" data-action-editor-add-material="${escapeHtml(actionGroup.id)}" aria-label="${escapeHtml(addActionLabel)}：${escapeHtml(actionGroup.definition.name)}">
+						${showAddAction ? `<button class="pet-action-editor-gallery-row__add-tile pet-action-editor-material-preview__add" type="button" data-action-editor-choose-library="${escapeHtml(actionGroup.id)}" data-action-editor-add-material="${escapeHtml(actionGroup.id)}" aria-label="${escapeHtml(addActionLabel)}：${escapeHtml(actionGroup.definition.name)}">
 							<span aria-hidden="true">+</span>
 							<strong>${escapeHtml(addActionLabel)}</strong>
-						</button>
+						</button>` : ""}
 					</div>
 				</div>
 			</section>
@@ -699,6 +706,7 @@ function renderActionEditorActionGroupActions({
   if (isAdvancedMode) {
     return `
 			<div class="pet-action-editor-gallery-row__actions">
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-switch-material="${actionGroupId}">切换素材</button>
 				${renderActionEditorActionGroupMenu({
         actionGroupId: actionGroup.id,
         openMenuId,
@@ -939,7 +947,8 @@ export function renderActionEditorAdvancedWorkspace({
             activeMaterialId: activeMaterialId ?? null,
             showHeading: false,
 	            showRailSelectedLabel: true,
-	            addActionLabel: "切换素材",
+	            showAddAction: false,
+	            showMaterialMenus: false,
 	            stageVariant: "authoring-main",
 	            openMaterialMenuId: openMaterialMenuId ?? null,
 	          })}

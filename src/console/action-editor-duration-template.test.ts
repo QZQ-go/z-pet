@@ -100,7 +100,7 @@ describe("action-editor-duration-template", () => {
 
 		const detail = openActionGroupDetail(root, "rest-phone");
 		const switchMaterialButton = detail.querySelector<HTMLButtonElement>(
-			'[data-action-editor-add-material="rest-phone"]',
+			'[data-action-editor-switch-material="rest-phone"]',
 		);
 		const durationInput = detail.querySelector<HTMLInputElement>(
 			'[data-action-editor-duration="rest-phone"]',
@@ -114,6 +114,12 @@ describe("action-editor-duration-template", () => {
 		}
 
 		expect(switchMaterialButton.textContent).toContain("切换素材");
+		expect(
+			detail.querySelector('[data-action-editor-add-material="rest-phone"]'),
+		).toBeNull();
+		expect(
+			detail.querySelector("[data-action-editor-material-menu-trigger]"),
+		).toBeNull();
 		expect(actionTemplateSelect.disabled).toBe(false);
 		expect(
 			Array.from(actionTemplateSelect.options).map((option) =>
