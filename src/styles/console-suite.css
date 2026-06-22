@@ -294,10 +294,11 @@
 }
 
 .pet-console-suite-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 3;
+  position: fixed;
+  top: var(--pet-console-suite-menu-top, 0);
+  left: var(--pet-console-suite-menu-left, 0);
+  z-index: 45;
+  max-width: calc(100vw - 16px);
 }
 
 .pet-console-suite-delete-dialog h3 {

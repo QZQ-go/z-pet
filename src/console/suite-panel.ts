@@ -133,6 +133,24 @@ export function mountSuitePanelInteractions({
 	let hatchPackageReview: HatchPackageReviewState | null = null;
 	let isToolbarMenuOpen = false;
 
+	const updateSuiteMenuPosition = (): void => {
+		suiteMenus.forEach((menu) => {
+			if (menu.hidden) {
+				clearSuiteMenuPosition(menu);
+				return;
+			}
+
+			const suiteId = menu.dataset.suiteMenu;
+			const trigger = suiteMenuTriggers.find(
+				(candidate) => candidate.dataset.suiteMenuTrigger === suiteId,
+			);
+
+			if (trigger) {
+				positionSuiteMenu(trigger, menu);
+			}
+		});
+	};
+
 	const closeHatchPackageReview = (): void => {
 		if (hatchPackageReview?.previewUrl) {
 			URL.revokeObjectURL(hatchPackageReview.previewUrl.url);
@@ -188,7 +206,15 @@ export function mountSuitePanelInteractions({
 		suiteMenus.forEach((menu) => {
 			menu.hidden = menu.dataset.suiteMenu !== getOpenSuiteMenuId();
 		});
+
+		updateSuiteMenuPosition();
 	};
+
+	root.addEventListener("scroll", updateSuiteMenuPosition, {
+		capture: true,
+		signal,
+	});
+	window.addEventListener("resize", updateSuiteMenuPosition, { signal });
 
 	root.addEventListener(
 		"click",
@@ -868,6 +894,53 @@ export function mountSuitePanelInteractions({
 	});
 
 	deleteDialog?.focus();
+}
+
+const SUITE_MENU_VIEWPORT_MARGIN = 8;
+const SUITE_MENU_TRIGGER_OFFSET = 6;
+
+function clearSuiteMenuPosition(menu: HTMLElement): void {
+	menu.style.removeProperty("--pet-console-suite-menu-left");
+	menu.style.removeProperty("--pet-console-suite-menu-top");
+}
+
+function positionSuiteMenu(trigger: HTMLElement, menu: HTMLElement): void {
+	const triggerRect = trigger.getBoundingClientRect();
+	const menuRect = menu.getBoundingClientRect();
+	const viewportWidth =
+		window.innerWidth || document.documentElement.clientWidth || 0;
+	const viewportHeight =
+		window.innerHeight || document.documentElement.clientHeight || 0;
+	const menuWidth = menuRect.width || menu.offsetWidth;
+	const menuHeight = menuRect.height || menu.offsetHeight;
+
+	const maxLeft = Math.max(
+		SUITE_MENU_VIEWPORT_MARGIN,
+		viewportWidth - menuWidth - SUITE_MENU_VIEWPORT_MARGIN,
+	);
+	const left = clamp(
+		triggerRect.right - menuWidth,
+		SUITE_MENU_VIEWPORT_MARGIN,
+		maxLeft,
+	);
+
+	const preferredTop = triggerRect.bottom + SUITE_MENU_TRIGGER_OFFSET;
+	const topAbove = triggerRect.top - menuHeight - SUITE_MENU_TRIGGER_OFFSET;
+	const maxTop = Math.max(
+		SUITE_MENU_VIEWPORT_MARGIN,
+		viewportHeight - menuHeight - SUITE_MENU_VIEWPORT_MARGIN,
+	);
+	const top =
+		preferredTop > maxTop && topAbove >= SUITE_MENU_VIEWPORT_MARGIN
+			? topAbove
+			: clamp(preferredTop, SUITE_MENU_VIEWPORT_MARGIN, maxTop);
+
+	menu.style.setProperty("--pet-console-suite-menu-left", `${Math.round(left)}px`);
+	menu.style.setProperty("--pet-console-suite-menu-top", `${Math.round(top)}px`);
+}
+
+function clamp(value: number, min: number, max: number): number {
+	return Math.min(Math.max(value, min), max);
 }
 
 function resolveNewImportedSuite(

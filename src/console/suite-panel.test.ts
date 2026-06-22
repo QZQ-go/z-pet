@@ -153,6 +153,64 @@ describe("suite-panel", () => {
 		).toBe("删除套组");
 	});
 
+	it("positions suite card menus inside the viewport", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const trigger = root.querySelector<HTMLButtonElement>(
+			'[data-suite-menu-trigger="suite-bunny"]',
+		);
+		const menu = root.querySelector<HTMLElement>(
+			'[data-suite-menu="suite-bunny"]',
+		);
+
+		if (!trigger || !menu) {
+			throw new Error("Expected suite menu controls to mount");
+		}
+
+		vi.spyOn(window, "innerWidth", "get").mockReturnValue(180);
+		vi.spyOn(window, "innerHeight", "get").mockReturnValue(160);
+		vi.spyOn(trigger, "getBoundingClientRect").mockReturnValue({
+			x: 0,
+			y: 118,
+			width: 30,
+			height: 30,
+			top: 118,
+			right: 30,
+			bottom: 148,
+			left: 0,
+			toJSON: () => ({}),
+		});
+		vi.spyOn(menu, "getBoundingClientRect").mockReturnValue({
+			x: 0,
+			y: 0,
+			width: 132,
+			height: 72,
+			top: 0,
+			right: 132,
+			bottom: 72,
+			left: 0,
+			toJSON: () => ({}),
+		});
+
+		trigger.click();
+
+		expect(menu.hidden).toBe(false);
+		expect(menu.style.getPropertyValue("--pet-console-suite-menu-left")).toBe(
+			"8px",
+		);
+		expect(menu.style.getPropertyValue("--pet-console-suite-menu-top")).toBe(
+			"40px",
+		);
+	});
+
 	it("resets the active template-seeded suite from the suite panel", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
