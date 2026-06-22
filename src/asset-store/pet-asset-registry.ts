@@ -1,6 +1,10 @@
 import type { PetVisualSlot } from './pet-appearance';
 import type { PetAssetGeometryMetadata } from './pet-asset-geometry';
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
+import {
+  BUNDLED_SYSTEM_GALLERY_ITEMS,
+  DEFAULT_BUNDLED_PET_ASSET_SOURCES,
+  resolveBundledSystemGalleryItemAssetId,
+} from './pet-bundled-assets';
 import type { SuiteAppearanceRefs } from '../state/pet-preferences';
 
 export interface AssetRegistryEntry {
@@ -34,21 +38,38 @@ export const DEFAULT_SYSTEM_ASSET_IDS = {
   'expression-confused': 'default-pet/expression-confused',
 } as const satisfies Record<PetVisualSlot, string>;
 
-export const BUILT_IN_ASSET_REGISTRY: Record<string, AssetRegistryEntry> = Object.fromEntries(
-  Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => {
-    const src = DEFAULT_BUNDLED_PET_ASSET_SOURCES[slot as PetVisualSlot];
+export const BUILT_IN_ASSET_REGISTRY: Record<string, AssetRegistryEntry> = {
+  ...Object.fromEntries(
+    Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => {
+      const src = DEFAULT_BUNDLED_PET_ASSET_SOURCES[slot as PetVisualSlot];
 
-    return [
-      assetId,
-      {
-        type: 'system',
+      return [
         assetId,
-        src,
-        hitTestSrc: src,
-      },
-    ];
-  }),
-);
+        {
+          type: 'system',
+          assetId,
+          src,
+          hitTestSrc: src,
+        },
+      ];
+    }),
+  ),
+  ...Object.fromEntries(
+    BUNDLED_SYSTEM_GALLERY_ITEMS.map((item) => {
+      const assetId = resolveBundledSystemGalleryItemAssetId(item).slice('system:'.length);
+
+      return [
+        assetId,
+        {
+          type: 'system',
+          assetId,
+          src: item.src,
+          hitTestSrc: item.src,
+        },
+      ];
+    }),
+  ),
+};
 
 export function resolveSuiteAppearanceSources({
   appearanceRefs,

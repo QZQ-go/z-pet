@@ -55,9 +55,25 @@ import type { PetVisualSlot } from "./pet-appearance";
 
 export interface BundledSystemGalleryItem {
 	id: string;
+	assetId?: `system:${string}`;
 	title: string;
 	description: string;
 	src: string;
+}
+
+export function resolveBundledSystemGalleryItemAssetId(
+	item: Pick<BundledSystemGalleryItem, "id" | "assetId">,
+): `system:${string}` {
+	return item.assetId ?? `system:bundled/${item.id.replace(/^bundled-/, "")}`;
+}
+
+function createBundledSystemGalleryItem(
+	item: Omit<BundledSystemGalleryItem, "assetId">,
+): BundledSystemGalleryItem {
+	return {
+		...item,
+		assetId: resolveBundledSystemGalleryItemAssetId(item),
+	};
 }
 
 export const DEFAULT_BUNDLED_PET_ASSET_SOURCES: Record<PetVisualSlot, string> =
@@ -401,4 +417,4 @@ export const BUNDLED_SYSTEM_GALLERY_ITEMS: BundledSystemGalleryItem[] = [
 		description: "系统内置小 Z 素材。",
 		src: petXiaozExpressionConfusedTilt3Url,
 	},
-];
+].map(createBundledSystemGalleryItem);

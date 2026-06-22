@@ -4,7 +4,10 @@ import {
 	type PetVisualSlot,
 	resolveAssetForSlot,
 } from "../asset-store/pet-appearance";
-import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import {
+	resolveBundledSystemGalleryItemAssetId,
+	type BundledSystemGalleryItem,
+} from "../asset-store/pet-bundled-assets";
 import {
 	type GalleryAssetUsageMap,
 	type GalleryAssetUsageReference,
@@ -801,7 +804,10 @@ export function createSystemGalleryItems(
 			seenSources.add(source);
 			return true;
 		})
-		.map((item) => ({ ...item }));
+		.map((item) => ({
+			...item,
+			assetId: resolveBundledSystemGalleryItemAssetId(item),
+		}));
 
 	return [...slotItems, ...uniqueBundledItems];
 }

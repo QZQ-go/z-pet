@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
+import {
+  BUNDLED_SYSTEM_GALLERY_ITEMS,
+  DEFAULT_BUNDLED_PET_ASSET_SOURCES,
+} from './pet-bundled-assets';
 import {
   BUILT_IN_ASSET_REGISTRY,
   resolveSuiteAppearanceSources,
@@ -16,6 +19,20 @@ describe('pet-asset-registry', () => {
     expect(BUILT_IN_ASSET_REGISTRY['default-pet/feedback-phone-call']?.src).toBe(
       DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-phone-call'],
     );
+  });
+
+  it('registers bundled system gallery additions by stable asset id', () => {
+    const phoneAlt = BUNDLED_SYSTEM_GALLERY_ITEMS.find(
+      (item) => item.id === 'bundled-xiaoz-rest-phone-2',
+    );
+
+    expect(phoneAlt).toBeDefined();
+    expect(BUILT_IN_ASSET_REGISTRY['bundled/xiaoz-rest-phone-2']).toEqual({
+      type: 'system',
+      assetId: 'bundled/xiaoz-rest-phone-2',
+      src: phoneAlt?.src,
+      hitTestSrc: phoneAlt?.src,
+    });
   });
 
   it('resolves system refs while preserving unresolved user sources', () => {

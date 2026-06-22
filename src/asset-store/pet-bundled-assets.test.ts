@@ -32,6 +32,11 @@ describe('pet-bundled-assets', () => {
     expect(BUNDLED_SYSTEM_GALLERY_ITEMS.map((item) => item.title)).toContain(
       '小Z（反馈-思考-2）',
     );
+    expect(
+      BUNDLED_SYSTEM_GALLERY_ITEMS.find(
+        (item) => item.id === 'bundled-xiaoz-rest-phone-2',
+      )?.assetId,
+    ).toBe('system:bundled/xiaoz-rest-phone-2');
   });
 
   it('does not keep duplicate bundled bitmap payloads under different file names', () => {

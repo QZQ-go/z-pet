@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
 import {
   loadPetPreferences,
   savePetPreferences,
@@ -1020,6 +1021,75 @@ describe("action-editor-panel", () => {
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "素材已加入",
       message: "Happy pose",
+      tone: "success",
+    });
+  });
+
+  it("adds bundled system gallery materials to the active action group pool", () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {
+        "rest-phone": "/rest-phone.webp",
+      },
+      actionEditorActionGroupSettings: {},
+      dividerPercent: 50,
+    });
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
+    });
+
+    openRestPhoneActionEditorPicker(root);
+
+    const item = root.querySelector<HTMLElement>(
+      '[data-action-editor-picker-item="bundled-xiaoz-rest-phone-2"]',
+    );
+
+    if (!item) {
+      throw new Error("Expected bundled rest-phone material to mount");
+    }
+
+    item.click();
+
+    const preferences = loadPetPreferences(storage);
+
+    expect(preferences.actionGroupMaterialPools).toEqual([
+      {
+        actionGroupId: "rest-phone",
+        coverAssetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+        materialRefs: [
+          {
+            assetRef: {
+              type: "system",
+              assetId: "bundled/xiaoz-rest-phone-2",
+            },
+            enabled: true,
+            label: "小Z（休息态-玩手机-2）",
+          },
+        ],
+      },
+    ]);
+    expect(
+      preferences.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find(
+        (group) => group.id === "rest-phone",
+      )?.visual.materialPool.materials,
+    ).toEqual([
+      expect.objectContaining({
+        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+        enabled: true,
+        label: "小Z（休息态-玩手机-2）",
+      }),
+    ]);
+    expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
+    expect(toastControllerShowMock).toHaveBeenCalledWith({
+      title: "素材已加入",
+      message: "小Z（休息态-玩手机-2）",
       tone: "success",
     });
   });
