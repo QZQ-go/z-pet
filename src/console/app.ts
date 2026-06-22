@@ -23,7 +23,10 @@ import {
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import { PREFERENCES_KEY } from "../state/pet-preferences";
-import { createPetPreferencesService } from "../state/pet-preferences-service";
+import {
+	createPetPreferencesService,
+	isPetWindowPositionOnlyPreferencesStorageChange,
+} from "../state/pet-preferences-service";
 import { renderConsoleMarkup } from "./app-rendering";
 import { createConsoleRenderModel } from "./app-render-model";
 import { createConsoleSectionInteractionMountOptions } from "./app-section-interaction-context";
@@ -184,11 +187,8 @@ export function mountPetConsoleApp(
 		},
 	);
 
-	function syncMarkup(): void {
-		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
-		actionEditorOncePreviewLifecycle.clear();
-
-		consoleMarkupHost.innerHTML = renderConsoleMarkup(
+	function renderCurrentConsoleMarkup(): string {
+		return renderConsoleMarkup(
 			createConsoleRenderModel({
 				preferencesState,
 				aiSettingsState,
@@ -200,6 +200,13 @@ export function mountPetConsoleApp(
 				installedAssetStoreIndex,
 			}),
 		);
+	}
+
+	function syncMarkup(): void {
+		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
+		actionEditorOncePreviewLifecycle.clear();
+
+		consoleMarkupHost.innerHTML = renderCurrentConsoleMarkup();
 		actionEditorOncePreviewLifecycle.arm();
 
 		mountConsoleNavigation({
@@ -331,6 +338,16 @@ export function mountPetConsoleApp(
 
 	const handleStorage = (event: StorageEvent): void => {
 		if (event.key && event.key !== PREFERENCES_KEY) {
+			return;
+		}
+
+		if (
+			isPetWindowPositionOnlyPreferencesStorageChange({
+				oldValue: event.oldValue,
+				newValue: event.newValue,
+				currentPreferences: preferencesState.getPreferences(),
+			})
+		) {
 			return;
 		}
 

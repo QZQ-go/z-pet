@@ -74,16 +74,25 @@ export function createActionEditorOncePreviewLifecycleController(
   root: HTMLElement,
 ): ActionEditorOncePreviewLifecycleController {
   const timers = new Set<ReturnType<typeof setTimeout>>();
+  const armedPreviews = new Set<HTMLElement>();
 
   const clear = (): void => {
     timers.forEach((timerId) => {
       clearTimeout(timerId);
     });
     timers.clear();
+    armedPreviews.clear();
   };
 
   const scheduleCycle = (preview: HTMLElement): void => {
+    if (armedPreviews.has(preview)) {
+      return;
+    }
+
+    armedPreviews.add(preview);
+
     if (!root.contains(preview)) {
+      armedPreviews.delete(preview);
       return;
     }
 
@@ -92,6 +101,7 @@ export function createActionEditorOncePreviewLifecycleController(
       timers.delete(actionTimerId);
 
       if (!root.contains(preview)) {
+        armedPreviews.delete(preview);
         return;
       }
 
@@ -105,10 +115,12 @@ export function createActionEditorOncePreviewLifecycleController(
         timers.delete(restartTimerId);
 
         if (!root.contains(preview)) {
+          armedPreviews.delete(preview);
           return;
         }
 
         setActionEditorPreviewActionState(preview);
+        armedPreviews.delete(preview);
         scheduleCycle(preview);
       }, idleHoldMs);
 

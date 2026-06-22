@@ -2,9 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import {
   createPetPreferencesService,
+  isPetWindowPositionOnlyPreferencesStorageChange,
   type PetPreferencesService,
 } from './pet-preferences-service';
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION } from './pet-preferences-types';
+import {
+  DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+  PREFERENCES_KEY,
+} from './pet-preferences-types';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   createDefaultSystemSuiteAppearanceRefs,
@@ -54,6 +58,44 @@ describe('createPetPreferencesService', () => {
 			dividerPercent: 50,
 		});
 	});
+
+  it('persists pet window position without changing suite authoring state', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    const beforePosition = service.getSnapshot();
+
+    service.setPetWindowPosition({ x: 120, y: 240 });
+
+    const storedPreferences = JSON.parse(
+      storage.getItem(PREFERENCES_KEY) ?? '{}',
+    ) as Record<string, unknown>;
+    const { localAppState: _beforeLocalAppState, ...beforeComparable } =
+      beforePosition;
+    const { localAppState: _afterLocalAppState, ...afterComparable } =
+      storedPreferences;
+
+    expect(storedPreferences.localAppState).toMatchObject({
+      petWindowPosition: { x: 120, y: 240 },
+    });
+    expect(afterComparable).toEqual(beforeComparable);
+  });
+
+  it('detects storage changes that only update pet window position', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    const currentPreferences = service.getSnapshot();
+    const oldValue = storage.getItem(PREFERENCES_KEY);
+
+    service.setPetWindowPosition({ x: 120, y: 240 });
+
+    expect(
+      isPetWindowPositionOnlyPreferencesStorageChange({
+        oldValue,
+        newValue: storage.getItem(PREFERENCES_KEY),
+        currentPreferences,
+      }),
+    ).toBe(true);
+  });
 
 	it('creates and duplicates suites as user-owned working copies', () => {
 		const service = createPetPreferencesService({ storage: createStorageStub() });

@@ -11,6 +11,7 @@ import {
 } from '../gallery/pet-gallery-usage';
 import {
   loadPetPreferences,
+  PREFERENCES_KEY,
   type PetGalleryItem,
   type PetPreferences,
   type PetPreferencesLoadOptions,
@@ -77,6 +78,92 @@ export interface PetPreferencesService {
   resetSurfaceEditablePreferences(): PetPreferences;
 }
 
+export interface PetPreferencesStorageChange {
+  oldValue: string | null;
+  newValue: string | null;
+  currentPreferences: PetPreferences;
+}
+
+function normalizeStoragePreferencesForLocalAppStateSync(
+  rawValue: string | null,
+): unknown {
+  if (!rawValue || rawValue.trim().length === 0) {
+    return {};
+  }
+
+  try {
+    const parsed = JSON.parse(rawValue) as Record<string, unknown>;
+    const localAppState =
+      typeof parsed.localAppState === 'object' && parsed.localAppState !== null
+        ? { ...(parsed.localAppState as Record<string, unknown>) }
+        : undefined;
+
+    if (localAppState) {
+      delete localAppState.petWindowPosition;
+    }
+
+    return {
+      ...parsed,
+      ...(localAppState ? { localAppState } : {}),
+    };
+  } catch {
+    return rawValue;
+  }
+}
+
+function normalizePreferencesForLocalAppStateSync(preferences: PetPreferences): unknown {
+  const localAppState = { ...preferences.localAppState };
+  delete localAppState.petWindowPosition;
+
+  return {
+    ...preferences,
+    localAppState,
+  };
+}
+
+function stableStringify(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableStringify(item)).join(',')}]`;
+  }
+
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
+      .join(',')}}`;
+  }
+
+  return JSON.stringify(value);
+}
+
+export function isPetWindowPositionOnlyPreferencesStorageChange({
+  oldValue,
+  newValue,
+  currentPreferences,
+}: PetPreferencesStorageChange): boolean {
+  if (!newValue) {
+    return false;
+  }
+
+  const normalizedNewValue = stableStringify(
+    normalizeStoragePreferencesForLocalAppStateSync(newValue),
+  );
+
+  if (
+    stableStringify(normalizeStoragePreferencesForLocalAppStateSync(oldValue)) ===
+    normalizedNewValue
+  ) {
+    return true;
+  }
+
+  return (
+    normalizedNewValue ===
+    stableStringify(normalizePreferencesForLocalAppStateSync(currentPreferences))
+  );
+}
+
 export function createPetPreferencesService({
   installedAssetRegistry,
   onDiagnostic,
@@ -121,6 +208,41 @@ export function createPetPreferencesService({
     snapshot = nextSnapshot;
     emit();
     return clonePreferences(snapshot);
+  }
+
+  function persistPetWindowPosition(position: PetWindowPosition): void {
+    try {
+      const rawValue = storage.getItem(PREFERENCES_KEY);
+      const storedValue =
+        rawValue && rawValue.trim().length > 0
+          ? JSON.parse(rawValue) as Record<string, unknown>
+          : snapshot as unknown as Record<string, unknown>;
+      const localAppState =
+        typeof storedValue.localAppState === 'object' &&
+        storedValue.localAppState !== null
+          ? storedValue.localAppState as Record<string, unknown>
+          : {};
+
+      storage.setItem(
+        PREFERENCES_KEY,
+        JSON.stringify({
+          ...storedValue,
+          localAppState: {
+            ...localAppState,
+            petWindowPosition: { ...position },
+          },
+        }),
+      );
+    } catch {
+      savePetPreferences(storage, {
+        ...snapshot,
+        localAppState: {
+          ...snapshot.localAppState,
+          petWindowPosition: { ...position },
+        },
+        installedAssetRegistry,
+      }, loadOptions);
+    }
   }
 
   return {
@@ -233,13 +355,16 @@ export function createPetPreferencesService({
       });
     },
     setPetWindowPosition(position) {
-      return commit((currentSnapshot) => ({
-        ...currentSnapshot,
+      snapshot = {
+        ...snapshot,
         localAppState: {
-          ...currentSnapshot.localAppState,
+          ...snapshot.localAppState,
           petWindowPosition: { ...position },
         },
-      }));
+      };
+      persistPetWindowPosition(position);
+      emit();
+      return clonePreferences(snapshot);
     },
     setConfiguredPetScale(petScale) {
       return commit((currentSnapshot) => ({
