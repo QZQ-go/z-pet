@@ -571,9 +571,9 @@
   aspect-ratio: 3 / 4;
 }
 
-.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-main"],
-.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-frame="authoring-main"],
-.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-variant="authoring-main"] {
+.pet-action-editor-material-preview__stage-shell > .pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-main"],
+.pet-action-editor-material-preview__stage-shell > .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-frame="authoring-main"],
+.pet-action-editor-material-preview__stage-shell > .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-variant="authoring-main"] {
   width: var(--pet-console-stage-subject-width);
   height: auto;
   aspect-ratio: var(--pet-console-stage-subject-ratio);

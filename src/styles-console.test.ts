@@ -626,6 +626,12 @@ describe('console styles contract', () => {
 			/width:\s*var\(--pet-console-stage-subject-width\);/,
 			/aspect-ratio:\s*var\(--pet-console-stage-subject-ratio\);/,
 		]);
+		expectRuleContains('.pet-console-pet-stage-frame > .pet-action-editor-action-card__preview-stage > .pet-action-editor-action-card__runtime-preview-stage.pet-stage', [
+			/width:\s*100%;/,
+			/height:\s*100%;/,
+			/min-height:\s*0;/,
+			/aspect-ratio:\s*var\(--pet-console-stage-subject-ratio\);/,
+		]);
 	});
 
 	it('uses the Leading rail state as the default console nav selection and removes compare-mode styles', () => {

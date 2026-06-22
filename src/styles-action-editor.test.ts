@@ -203,7 +203,7 @@ describe('action editor styles contract', () => {
       /height:\s*100%;/,
       /aspect-ratio:\s*3\s*\/\s*4;/,
     ]);
-    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-main"],\n.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-frame="authoring-main"],\n.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-variant="authoring-main"]', [
+    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview__stage-shell > .pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-main"],\n.pet-action-editor-material-preview__stage-shell > .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-frame="authoring-main"],\n.pet-action-editor-material-preview__stage-shell > .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-variant="authoring-main"]', [
       /width:\s*var\(--pet-console-stage-subject-width\);/,
       /height:\s*auto;/,
       /aspect-ratio:\s*var\(--pet-console-stage-subject-ratio\);/,
