@@ -160,6 +160,19 @@ function cloneActionGroupMaterialPool(
   };
 }
 
+function resolveActionGroupMaterialPoolCoverAssetRef(
+  pool: PetActionGroupMaterialPool,
+): SuiteAssetRef | null {
+  const enabledMaterialRef = pool.materialRefs.find(
+    (materialRef) => materialRef.enabled,
+  );
+  const fallbackMaterialRef = pool.materialRefs[0];
+  const coverAssetRef =
+    enabledMaterialRef?.assetRef ?? fallbackMaterialRef?.assetRef ?? null;
+
+  return coverAssetRef ? { ...coverAssetRef } : null;
+}
+
 function createInitialActionGroupMaterialPool(
   actionGroupId: string,
   actionGroup:
@@ -546,17 +559,28 @@ export function mountActionEditorPanelInteractions({
     actionGroupId: string;
     assetRef: SuiteAssetRef;
   }): void => {
-    upsertActionGroupMaterialPool(actionGroupId, (pool) => ({
-      ...pool,
-      materialRefs: pool.materialRefs.map((materialRef) =>
+    upsertActionGroupMaterialPool(actionGroupId, (pool) => {
+      const materialRefs = pool.materialRefs.map((materialRef) =>
         areSuiteAssetRefsEqual(materialRef.assetRef, assetRef)
           ? {
               ...materialRef,
               enabled: !materialRef.enabled,
             }
           : materialRef,
-      ),
-    }));
+      );
+      const coverAssetRef = areSuiteAssetRefsEqual(pool.coverAssetRef, assetRef)
+        ? resolveActionGroupMaterialPoolCoverAssetRef({
+            ...pool,
+            materialRefs,
+          })
+        : pool.coverAssetRef;
+
+      return {
+        ...pool,
+        coverAssetRef: coverAssetRef ? { ...coverAssetRef } : null,
+        materialRefs,
+      };
+    });
   };
   const setActionGroupMaterialCover = ({
     actionGroupId,
@@ -586,7 +610,10 @@ export function mountActionEditorPanelInteractions({
         pool.coverAssetRef,
         assetRef,
       )
-        ? materialRefs[0]?.assetRef ?? null
+        ? resolveActionGroupMaterialPoolCoverAssetRef({
+            ...pool,
+            materialRefs,
+          })
         : pool.coverAssetRef;
 
       return {

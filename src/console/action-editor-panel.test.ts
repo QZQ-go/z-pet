@@ -335,6 +335,39 @@ describe("action-editor-panel", () => {
 
     openMaterialMenu("user:user:gallery-2");
     clickMaterialAction(
+      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
+    );
+
+    preferences = loadPetPreferences(storage);
+
+    expect(preferences.actionGroupMaterialPools?.[0]?.coverAssetRef).toEqual({
+      type: "system",
+      assetId: "default-pet/rest-phone",
+    });
+    expect(
+      preferences.actionGroupMaterialPools?.[0]?.materialRefs.find(
+        (materialRef) => materialRef.assetRef.assetId === "user:gallery-2",
+      )?.enabled,
+    ).toBe(false);
+
+    openMaterialMenu("user:user:gallery-2");
+    clickMaterialAction(
+      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
+    );
+    openMaterialMenu("user:user:gallery-2");
+    clickMaterialAction(
+      '[data-action-editor-material-cover="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
+    );
+
+    preferences = loadPetPreferences(storage);
+
+    expect(preferences.actionGroupMaterialPools?.[0]?.coverAssetRef).toEqual({
+      type: "user",
+      assetId: "user:gallery-2",
+    });
+
+    openMaterialMenu("user:user:gallery-2");
+    clickMaterialAction(
       '[data-action-editor-material-remove="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
 

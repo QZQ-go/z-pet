@@ -859,7 +859,7 @@
   grid-template-rows: 62px minmax(0, 1fr);
 }
 
-.pet-action-editor-gallery-row__material-tile[data-action-editor-material-state="disabled"] {
+.pet-action-editor-gallery-row__material-tile[data-action-editor-material-state="disabled"] .pet-action-editor-gallery-row__material-preview-button {
   opacity: 0.54;
 }
 
