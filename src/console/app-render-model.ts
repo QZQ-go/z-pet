@@ -78,6 +78,7 @@ export function createConsoleRenderModel({
 		galleryPage: surfaceSnapshot.galleryPage,
 		openSuiteMenuId: surfaceSnapshot.openSuiteMenuId,
 		openActionGroupMenuId: actionEditorPanelState.openActionGroupMenuId,
+		openActionEditorMaterialMenuId: actionEditorPanelState.openMaterialMenuId,
 		activeActionEditorPreviewActionGroupId:
 			actionEditorPanelState.activePreviewActionGroupId,
 		activeActionEditorPreviewMaterialId:

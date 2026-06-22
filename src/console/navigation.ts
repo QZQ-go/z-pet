@@ -39,6 +39,7 @@ export function mountConsoleNavigation({
 			setOpenGalleryMenuId(null);
 			setOpenSuiteMenuId(null);
 			actionEditorPanelState.openActionGroupMenuId = null;
+			actionEditorPanelState.openMaterialMenuId = null;
 			setPendingDeleteSuiteId(null);
 			resetActionEditorPickerState(actionEditorPanelState);
 			if (target === "assets") {

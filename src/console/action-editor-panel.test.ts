@@ -186,7 +186,7 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("manages action group material pools from the actionEditor child page", () => {
+  it("manages action group material pools from inline material card menus", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -222,19 +222,6 @@ describe("action-editor-panel", () => {
 
     openActionEditorAssetsPanel(root);
 
-    getActionEditorActionCard(root, "rest-phone")
-      .querySelector<HTMLButtonElement>(
-        '[data-action-editor-manage-materials="rest-phone"]',
-      )
-      ?.click();
-
-    expect(
-      root.querySelector('[data-action-editor-material-manager="rest-phone"]'),
-    ).not.toBeNull();
-    expect(
-      root.querySelector('[data-action-editor-material-empty="rest-phone"]'),
-    ).not.toBeNull();
-
     const clickMaterialAction = (selector: string): void => {
       const action = root.querySelector<HTMLButtonElement>(selector);
 
@@ -257,12 +244,18 @@ describe("action-editor-panel", () => {
       action.click();
     };
 
-    clickMaterialAction(
-      '[data-action-editor-material-add="rest-phone"][data-action-editor-material-catalog-item="gallery-2"]',
-    );
-    clickMaterialAction(
-      '[data-action-editor-material-add="rest-phone"][data-action-editor-material-catalog-item="rest-phone"]',
-    );
+    getActionEditorActionCard(root, "rest-phone")
+      .querySelector<HTMLButtonElement>(
+        '[data-action-editor-add-material="rest-phone"]',
+      )
+      ?.click();
+    clickMaterialAction('[data-action-editor-picker-item="gallery-2"]');
+    getActionEditorActionCard(root, "rest-phone")
+      .querySelector<HTMLButtonElement>(
+        '[data-action-editor-add-material="rest-phone"]',
+      )
+      ?.click();
+    clickMaterialAction('[data-action-editor-picker-item="rest-phone"]');
 
     let preferences = loadPetPreferences(storage);
 
@@ -292,9 +285,32 @@ describe("action-editor-panel", () => {
       materialRefs: preferences.actionGroupMaterialPools?.[0]?.materialRefs,
     });
 
+    const openMaterialMenu = (materialRef: string): void => {
+      const trigger = root.querySelector<HTMLButtonElement>(
+        `[data-action-editor-material-menu-trigger="rest-phone:${materialRef}"]`,
+      );
+
+      if (!trigger) {
+        const availableTriggers = Array.from(
+          root.querySelectorAll<HTMLButtonElement>(
+            "[data-action-editor-material-menu-trigger]",
+          ),
+        )
+          .map((candidate) => candidate.dataset.actionEditorMaterialMenuTrigger)
+          .join(", ");
+        throw new Error(
+          `Expected material menu ${materialRef} to mount. Available: ${availableTriggers}`,
+        );
+      }
+
+      trigger.click();
+    };
+
+    openMaterialMenu("user:user:gallery-2");
     clickMaterialAction(
       '[data-action-editor-material-cover="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
+    openMaterialMenu("system:default-pet/rest-phone");
     clickMaterialAction(
       '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:default-pet/rest-phone"]',
     );
@@ -317,6 +333,7 @@ describe("action-editor-panel", () => {
       )?.enabled,
     ).toBe(false);
 
+    openMaterialMenu("user:user:gallery-2");
     clickMaterialAction(
       '[data-action-editor-material-remove="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );

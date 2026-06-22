@@ -380,7 +380,7 @@ describe("action-editor-card", () => {
 
     expect(chooseLibrary).not.toBeNull();
     expect(reset).not.toBeNull();
-    expect(card.querySelector('[data-action-editor-manage-materials="idle"]')?.textContent).toContain("管理");
+    expect(card.querySelector('[data-action-editor-manage-materials="idle"]')).toBeNull();
     expect(rowActions?.contains(chooseLibrary)).toBe(true);
     expect(card.querySelector(".pet-action-editor-action-card__menu")?.contains(reset)).toBe(true);
     expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
@@ -502,18 +502,27 @@ describe("action-editor-card", () => {
       "这是一段非常长的动作组描述",
     );
     expect(summaryMeta?.textContent).toContain("当前模板：得意歪头");
-    expect(actions?.querySelector('[data-action-editor-manage-materials="feedback-shy"]')).not.toBeNull();
+    expect(actions?.querySelector('[data-action-editor-manage-materials="feedback-shy"]')).toBeNull();
     const previewMaterialTile = actionCard.querySelector<HTMLElement>(
       '[data-action-editor-material-preview] [data-action-editor-material-tile="feedback-shy"]',
     );
+    const previewMaterialButton = actionCard.querySelector<HTMLElement>(
+      '[data-action-editor-material-preview] [data-action-editor-preview-material="feedback-shy"]',
+    );
 
     expect(previewMaterialTile).not.toBeNull();
+    expect(previewMaterialButton).not.toBeNull();
+    expect(
+      previewMaterialTile?.querySelector(
+        '[data-action-editor-material-menu-trigger]',
+      ),
+    ).not.toBeNull();
     expect(
       previewMaterialTile?.querySelector(
         ".pet-action-editor-gallery-row__material-meta",
       ),
     ).toBeNull();
-    expect(previewMaterialTile?.getAttribute("aria-label")).toContain(
+    expect(previewMaterialButton?.getAttribute("aria-label")).toContain(
       "封面素材，封面",
     );
   });
@@ -610,7 +619,7 @@ describe("action-editor-card", () => {
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("keeps behavior controls out of the basic material manager", () => {
+  it("keeps behavior controls out of the basic material workspace", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -619,10 +628,7 @@ describe("action-editor-card", () => {
       storage,
     });
 
-    const actionCard = openRestPhoneActionEditorCard(root);
-    actionCard
-      .querySelector<HTMLButtonElement>('[data-action-editor-manage-materials="rest-phone"]')
-      ?.click();
+    openRestPhoneActionEditorCard(root);
 
     expect(
       root.querySelectorAll("[data-action-editor-action-group]"),
@@ -634,7 +640,7 @@ describe("action-editor-card", () => {
     expect(inspector).toBeNull();
     expect(
       root.querySelector(
-        '[data-action-editor-choose-library="rest-phone"]',
+        '[data-action-editor-manage-materials="rest-phone"]',
       ),
     ).toBeNull();
     expect(root.textContent).not.toContain("触发方式");

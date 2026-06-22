@@ -545,7 +545,7 @@
 }
 
 .pet-action-editor-material-preview__rail {
-  --pet-action-editor-preview-tile-size: max(176px, calc((100% - 28px) / 3));
+  --pet-action-editor-preview-tile-size: calc((100% - 28px) / 3);
   display: flex;
   align-items: flex-start;
   gap: 14px;
@@ -605,7 +605,12 @@
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile {
-  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+}
+
+.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile > .pet-action-editor-gallery-row__material-preview-button {
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
   padding: 0;
 }
 
@@ -638,6 +643,7 @@
 .pet-action-editor-advanced-stage .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile,
 .pet-action-editor-advanced-stage .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,
 .pet-action-editor-advanced-stage .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty {
+  flex-basis: 92px;
   width: 92px;
   min-height: 104px;
   border-color: var(--pet-console-border);
@@ -645,8 +651,12 @@
 }
 
 .pet-action-editor-advanced-stage .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile {
-  grid-template-rows: 60px minmax(0, 1fr);
   padding: 6px;
+}
+
+.pet-action-editor-advanced-stage .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile > .pet-action-editor-gallery-row__material-preview-button {
+  grid-template-rows: 60px minmax(0, 1fr);
+  padding: 0;
 }
 
 .pet-action-editor-action-card[hidden] {
@@ -821,17 +831,31 @@
 }
 
 .pet-action-editor-gallery-row__material-tile {
+  position: relative;
+  display: block;
+  padding: 0;
+  color: var(--pet-console-text);
+  font: inherit;
+  text-align: left;
+}
+
+.pet-action-editor-gallery-row__material-preview-button {
   display: grid;
   grid-template-rows: 70px minmax(0, 1fr);
   gap: 5px;
+  width: 100%;
+  min-height: 100%;
   padding: 6px;
-  color: var(--pet-console-text);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
-.pet-action-editor-gallery-row--materials .pet-action-editor-gallery-row__material-tile {
+.pet-action-editor-gallery-row--materials .pet-action-editor-gallery-row__material-preview-button {
   grid-template-rows: 62px minmax(0, 1fr);
 }
 
@@ -851,9 +875,58 @@
 }
 
 .pet-action-editor-gallery-row__material-tile:hover,
-.pet-action-editor-gallery-row__material-tile:focus-visible {
+.pet-action-editor-gallery-row__material-tile:focus-within {
   border-color: color-mix(in srgb, var(--pet-console-accent) 46%, var(--pet-console-border-strong));
+}
+
+.pet-action-editor-gallery-row__material-preview-button:focus-visible,
+.pet-action-editor-gallery-row__material-menu-trigger:focus-visible {
   outline: none;
+}
+
+.pet-action-editor-gallery-row__material-menu-wrap {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  z-index: 3;
+}
+
+.pet-action-editor-gallery-row__material-menu-trigger {
+  --pet-ui-menu-trigger-size: 26px;
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-color: color-mix(in srgb, var(--pet-context-menu-border) 90%, transparent);
+  background: color-mix(in srgb, var(--pet-context-menu-fill) 88%, transparent);
+  color: var(--pet-console-muted);
+  opacity: 1;
+  transition:
+    opacity var(--pet-console-transition-fast),
+    background var(--pet-console-transition-fast),
+    border-color var(--pet-console-transition-fast);
+}
+
+.pet-action-editor-gallery-row__material-tile:hover .pet-action-editor-gallery-row__material-menu-trigger,
+.pet-action-editor-gallery-row__material-tile:focus-within .pet-action-editor-gallery-row__material-menu-trigger,
+.pet-action-editor-gallery-row__material-menu-trigger[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.pet-action-editor-gallery-row__material-menu-trigger:hover,
+.pet-action-editor-gallery-row__material-menu-trigger:focus-visible,
+.pet-action-editor-gallery-row__material-menu-trigger[aria-expanded="true"] {
+  border-color: var(--pet-context-menu-border-strong);
+  background: color-mix(in srgb, var(--pet-context-menu-fill) 96%, var(--pet-context-menu-hover-fill));
+  color: var(--pet-console-text);
+}
+
+.pet-action-editor-gallery-row__material-menu {
+  position: absolute;
+  top: 30px;
+  right: 0;
+  min-width: 116px;
 }
 
 .pet-action-editor-gallery-row__material-thumb {

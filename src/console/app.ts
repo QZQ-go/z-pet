@@ -319,6 +319,7 @@ export function mountPetConsoleApp(
 							surfaceState.setOpenSuiteMenuId(null);
 							surfaceState.setPendingDeleteSuiteId(null);
 							actionEditorPanelState.openActionGroupMenuId = null;
+							actionEditorPanelState.openMaterialMenuId = null;
 							resetActionEditorPickerState(actionEditorPanelState);
 							syncActionEditorPageForSection(section as PetConsoleSection);
 							syncMarkup();

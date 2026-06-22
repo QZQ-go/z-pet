@@ -87,6 +87,7 @@ export interface RenderConsoleMarkupOptions {
 	galleryPage: number;
 	openSuiteMenuId: string | null;
 	openActionGroupMenuId: string | null;
+	openActionEditorMaterialMenuId: string | null;
 	activeActionEditorPreviewActionGroupId: string | null;
 	activeActionEditorPreviewMaterialId: string | null;
 	pendingDeleteSuiteId: string | null;
@@ -158,6 +159,7 @@ function renderActionEditorPanelMarkup({
 	activeActionEditorActionGroupFilter,
 	activeActionEditorActionGroupPage,
 	openActionGroupMenuId,
+	openActionEditorMaterialMenuId,
 	activeActionEditorPreviewActionGroupId,
 	activeActionEditorPreviewMaterialId,
 	actionEditorPickerSearchQuery,
@@ -179,6 +181,7 @@ function renderActionEditorPanelMarkup({
 	activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter;
 	activeActionEditorActionGroupPage: number;
 	openActionGroupMenuId: string | null;
+	openActionEditorMaterialMenuId: string | null;
 	activeActionEditorPreviewActionGroupId: string | null;
 	activeActionEditorPreviewMaterialId: string | null;
 	actionEditorPickerSearchQuery: string;
@@ -267,6 +270,8 @@ function renderActionEditorPanelMarkup({
 												actionGroups: actionEditorModel.actionGroups,
 												triggerBindings,
 												openMenuId: openActionGroupMenuId,
+												openMaterialMenuId:
+													openActionEditorMaterialMenuId,
 												activeActionGroupId:
 													activeActionEditorPreviewActionGroupId,
 												activeMaterialId:
@@ -279,6 +284,8 @@ function renderActionEditorPanelMarkup({
 													activeActionEditorActionGroupFilter,
 												activePage: activeActionEditorActionGroupPage,
 												openMenuId: openActionGroupMenuId,
+												openMaterialMenuId:
+													openActionEditorMaterialMenuId,
 												activePreviewActionGroupId:
 													activeActionEditorPreviewActionGroupId,
 												activePreviewMaterialId:
@@ -500,6 +507,7 @@ export function renderConsoleMarkup({
 	galleryPage,
 	openSuiteMenuId,
 	openActionGroupMenuId,
+	openActionEditorMaterialMenuId,
 	activeActionEditorPreviewActionGroupId,
 	activeActionEditorPreviewMaterialId,
 	pendingDeleteSuiteId,
@@ -585,6 +593,7 @@ export function renderConsoleMarkup({
 									activeActionEditorActionGroupFilter,
 									activeActionEditorActionGroupPage,
 									openActionGroupMenuId,
+									openActionEditorMaterialMenuId,
 									activeActionEditorPreviewActionGroupId,
 									activeActionEditorPreviewMaterialId,
 									actionEditorPickerSearchQuery,
