@@ -58,10 +58,6 @@
     height: 100%;
   }
 
-  .pet-action-editor-material-preview__rail {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .pet-console-traits-inspector {
     padding: 14px 0 0;
     border-top: 1px solid var(--pet-console-border);
@@ -162,10 +158,6 @@
   .pet-action-editor-create-group-page__stage {
     width: min(100%, 420px, calc((100vh - 180px) * 7 / 8));
     max-height: min(480px, calc(100vh - 180px));
-  }
-
-  .pet-action-editor-material-preview__rail {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .pet-ai-config-card__actions {
