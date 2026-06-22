@@ -21,10 +21,12 @@ import {
 	PREFERENCES_KEY,
 	sanitizePetPreferences,
 	savePetPreferences,
+	type PetPreferences,
 } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	createDefaultSystemSuiteActionGroups,
+	createDefaultSystemSuiteActionGroupMaterialPools,
 	createDefaultSystemSuiteAppearanceRefs,
 	createDefaultSystemSuiteGalleryItems,
 } from "./pet-system-suite-template";
@@ -54,12 +56,33 @@ function createStorageStub(): Storage {
 	};
 }
 
+function getDefaultMaterialAssetIds(
+	preferences: PetPreferences,
+	actionGroupId: string,
+): string[] {
+	return preferences.actionGroupMaterialPools
+		?.find((pool) => pool.actionGroupId === actionGroupId)
+		?.materialRefs.map((materialRef) => materialRef.assetRef.assetId) ?? [];
+}
+
+function getDefaultV2MaterialAssetIds(
+	preferences: PetPreferences,
+	actionGroupId: string,
+): string[] {
+	return preferences.actionGroupsV2?.groups
+		.find((group) => group.id === actionGroupId)
+		?.visual.materialPool.materials.map((material) => material.assetRef.assetId) ?? [];
+}
+
 describe("pet-preferences", () => {
 	it("returns the default scale when storage is empty", () => {
 		const defaultAppearanceRefs = createDefaultSystemSuiteAppearanceRefs();
 		const defaultGalleryItems = createDefaultSystemSuiteGalleryItems();
+		const defaultActionGroupMaterialPools = createDefaultSystemSuiteActionGroupMaterialPools();
+		const preferences = loadPetPreferences(createStorageStub());
+		const defaultActionGroupsV2 = preferences.actionGroupsV2;
 
-		expect(loadPetPreferences(createStorageStub())).toEqual({
+		expect(preferences).toEqual({
 			petScale: DEFAULT_PET_SCALE,
 			schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
 			restConfig: DEFAULT_PET_REST_CONFIG,
@@ -67,8 +90,9 @@ describe("pet-preferences", () => {
 			appearanceRefs: defaultAppearanceRefs,
 			actionEditorActionGroupSettings: {},
 			actionGroups: createDefaultSystemSuiteActionGroups({ actionGroupSettings: {} }),
+			actionGroupsV2: defaultActionGroupsV2,
 			createdActionGroups: [],
-			actionGroupMaterialPools: [],
+			actionGroupMaterialPools: defaultActionGroupMaterialPools,
 			removedActionEditorActionGroupIds: [],
 			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
 			galleryItems: defaultGalleryItems,
@@ -92,8 +116,9 @@ describe("pet-preferences", () => {
 						appearanceRefs: defaultAppearanceRefs,
 						actionEditorActionGroupSettings: {},
 						actionGroups: createDefaultSystemSuiteActionGroups({ actionGroupSettings: {} }),
+						actionGroupsV2: defaultActionGroupsV2,
 							createdActionGroups: [],
-							actionGroupMaterialPools: [],
+							actionGroupMaterialPools: defaultActionGroupMaterialPools,
 							removedActionEditorActionGroupIds: [],
 							triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
 							galleryItems: defaultGalleryItems,
@@ -108,6 +133,152 @@ describe("pet-preferences", () => {
 				dividerPercent: DEFAULT_DIVIDER_PERCENT,
 			},
 		});
+		expect(preferences.actionGroupsV2?.version).toBe(2);
+		expect(preferences.suiteLibrary.suites[0]?.actionGroupsV2).toEqual(
+			preferences.actionGroupsV2,
+		);
+	});
+
+	it("seeds the default suite material pools with bundled variants", () => {
+		const preferences = loadPetPreferences(createStorageStub());
+
+		expect(getDefaultMaterialAssetIds(preferences, "rest-phone")).toEqual([
+			"default-pet/rest-phone",
+			"bundled/xiaoz-rest-phone-2",
+			"bundled/xiaoz-rest-phone-3",
+		]);
+		expect(getDefaultMaterialAssetIds(preferences, "rest-popsicle")).toEqual([
+			"default-pet/rest-popsicle",
+			"bundled/xiaoz-rest-popsicle-2",
+		]);
+		expect(getDefaultMaterialAssetIds(preferences, "feedback-shy")).toEqual([
+			"default-pet/feedback-shy",
+			"bundled/xiaoz-feedback-shy-2",
+			"bundled/xiaoz-feedback-shy-3",
+		]);
+		expect(getDefaultV2MaterialAssetIds(preferences, "rest-phone")).toEqual(
+			getDefaultMaterialAssetIds(preferences, "rest-phone"),
+		);
+		expect(getDefaultV2MaterialAssetIds(preferences, "rest-popsicle")).toEqual(
+			getDefaultMaterialAssetIds(preferences, "rest-popsicle"),
+		);
+		expect(getDefaultV2MaterialAssetIds(preferences, "feedback-shy")).toEqual(
+			getDefaultMaterialAssetIds(preferences, "feedback-shy"),
+		);
+	});
+
+	it("backfills old default suite actionGroupsV2 with bundled material variants", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: DEFAULT_PET_SUITE_ID,
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: DEFAULT_PET_SUITE_NAME,
+						provenance: {
+							type: "template-seeded",
+							templateId: "default-pet",
+							templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+						},
+						appearanceSources: {},
+						appearanceRefs: {
+							"rest-phone": {
+								type: "system",
+								assetId: "default-pet/rest-phone",
+							},
+						},
+						actionEditorActionGroupSettings: {},
+						actionGroups: [
+							{
+								id: "rest-phone",
+								stateGroupId: "free-activity",
+								visualSlot: "rest-phone",
+								assetRef: {
+									type: "system",
+									assetId: "default-pet/rest-phone",
+								},
+								durationMs: 5_000,
+								selectedAppliedActionId: null,
+							},
+						],
+						actionGroupsV2: {
+							version: 2,
+							groups: [
+								{
+									id: "rest-phone",
+									source: "system",
+									lifecycle: { state: "active" },
+									display: { name: "手机动作组" },
+									behavior: {
+										stateGroupId: "free-activity",
+										trigger: { triggerRef: "scheduler.free-activity" },
+										motion: { selectedAppliedActionId: null },
+										duration: { type: "fixed", durationMs: 5_000 },
+										returnTarget: { type: "idle" },
+									},
+									visual: {
+										slotRef: "rest-phone",
+										materialPool: {
+											coverMaterialId: "mat_existing_phone",
+											materials: [
+												{
+													id: "mat_existing_phone",
+													assetRef: {
+														type: "system",
+														assetId: "default-pet/rest-phone",
+													},
+													enabled: true,
+													weight: 2,
+												},
+											],
+										},
+									},
+								},
+							],
+						},
+						galleryItems: [],
+					},
+				],
+			},
+		});
+		const restPhoneV2 = preferences.actionGroupsV2?.groups.find(
+			(group) => group.id === "rest-phone",
+		);
+
+		expect(getDefaultMaterialAssetIds(preferences, "rest-phone")).toEqual([
+			"default-pet/rest-phone",
+			"bundled/xiaoz-rest-phone-2",
+			"bundled/xiaoz-rest-phone-3",
+		]);
+		expect(restPhoneV2?.visual.materialPool.materials.map((material) => ({
+			id: material.id,
+			assetId: material.assetRef.assetId,
+			weight: material.weight,
+		}))).toEqual([
+			{
+				id: "mat_existing_phone",
+				assetId: "default-pet/rest-phone",
+				weight: 2,
+			},
+			{
+				id: expect.any(String),
+				assetId: "bundled/xiaoz-rest-phone-2",
+				weight: undefined,
+			},
+			{
+				id: expect.any(String),
+				assetId: "bundled/xiaoz-rest-phone-3",
+				weight: undefined,
+			},
+		]);
 	});
 
 	it("records a low-sensitivity diagnostic when stored preferences cannot be parsed", () => {
@@ -2707,18 +2878,25 @@ describe("pet-preferences", () => {
 			(group) => group.id === "rest-phone",
 		);
 
-		expect(preferences.actionGroupMaterialPools).toEqual([
-			{
-				actionGroupId: "rest-phone",
-				coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
-				materialRefs: [
-					{
-						assetRef: { type: "system", assetId: "default-pet/rest-phone" },
-						enabled: true,
-						label: "Phone",
-					},
-				],
-			},
+		expect(preferences.actionGroupMaterialPools).toContainEqual({
+			actionGroupId: "rest-phone",
+			coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+			materialRefs: [
+				{
+					assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+					enabled: true,
+					label: "Phone",
+				},
+			],
+		});
+		expect(getDefaultMaterialAssetIds(preferences, "rest-popsicle")).toEqual([
+			"default-pet/rest-popsicle",
+			"bundled/xiaoz-rest-popsicle-2",
+		]);
+		expect(getDefaultMaterialAssetIds(preferences, "feedback-shy")).toEqual([
+			"default-pet/feedback-shy",
+			"bundled/xiaoz-feedback-shy-2",
+			"bundled/xiaoz-feedback-shy-3",
 		]);
 		expect(preferences.actionGroupsV2?.version).toBe(2);
 		expect(restPhoneV2).toMatchObject({

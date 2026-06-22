@@ -5,7 +5,11 @@ import {
   type PetActionEditorSuiteActionGroupInput,
 } from '../suite/pet-action-editor-model';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
-import { DEFAULT_SYSTEM_ASSET_IDS } from '../asset-store/pet-asset-registry';
+import {
+  DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS,
+  DEFAULT_SYSTEM_ASSET_IDS,
+} from '../asset-store/pet-asset-registry';
+import { projectPetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
 import {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
@@ -14,7 +18,7 @@ import {
   type SuiteAppearanceRefs,
 } from './pet-preferences-types';
 import { DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
-import type { PetGalleryItem, PetSuite } from './pet-preferences-types';
+import type { PetActionGroupMaterialPool, PetGalleryItem, PetSuite } from './pet-preferences-types';
 
 export function createDefaultSystemSuiteAppearanceRefs(): SuiteAppearanceRefs {
   return Object.fromEntries(
@@ -36,6 +40,17 @@ export function createDefaultSystemSuiteActionGroups(
         }
       : group
   ));
+}
+
+export function createDefaultSystemSuiteActionGroupMaterialPools(): PetActionGroupMaterialPool[] {
+  return Object.entries(DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS).map(([actionGroupId, assetIds]) => ({
+    actionGroupId,
+    coverAssetRef: { type: 'system', assetId: assetIds[0] },
+    materialRefs: assetIds.map((assetId) => ({
+      assetRef: { type: 'system', assetId },
+      enabled: true,
+    })),
+  }));
 }
 
 export function createDefaultSystemSuiteGalleryItems(suiteId = DEFAULT_PET_SUITE_ID): PetGalleryItem[] {
@@ -60,6 +75,13 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
   id: DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
   version: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   createWorkingSuite(overrides = {}) {
+    const appearanceRefs = createDefaultSystemSuiteAppearanceRefs();
+    const actionEditorActionGroupSettings = {};
+    const actionGroups = createDefaultSystemSuiteActionGroups({
+      actionGroupSettings: actionEditorActionGroupSettings,
+    });
+    const actionGroupMaterialPools = createDefaultSystemSuiteActionGroupMaterialPools();
+
     return {
       id: overrides.id ?? DEFAULT_PET_SUITE_ID,
       name: overrides.name ?? DEFAULT_PET_SUITE_NAME,
@@ -71,11 +93,23 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
       restConfig: { ...DEFAULT_PET_REST_CONFIG },
       appearanceSources: {},
-      appearanceRefs: createDefaultSystemSuiteAppearanceRefs(),
-      actionEditorActionGroupSettings: {},
-      actionGroups: createDefaultSystemSuiteActionGroups({ actionGroupSettings: {} }),
+      appearanceRefs,
+      actionEditorActionGroupSettings,
+      actionGroups,
+      actionGroupsV2: projectPetSuiteActionGroupsV2({
+        provenance: {
+          type: 'template-seeded',
+          templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
+          templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+        },
+        appearanceRefs,
+        actionEditorActionGroupSettings,
+        actionGroups,
+        actionGroupMaterialPools,
+        triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+      }),
       createdActionGroups: [],
-      actionGroupMaterialPools: [],
+      actionGroupMaterialPools,
       removedActionEditorActionGroupIds: [],
       triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
       galleryItems: createDefaultSystemSuiteGalleryItems(overrides.id ?? DEFAULT_PET_SUITE_ID),

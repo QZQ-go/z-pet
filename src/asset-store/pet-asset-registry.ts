@@ -38,6 +38,23 @@ export const DEFAULT_SYSTEM_ASSET_IDS = {
   'expression-confused': 'default-pet/expression-confused',
 } as const satisfies Record<PetVisualSlot, string>;
 
+export const DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS = {
+  'rest-phone': [
+    'default-pet/rest-phone',
+    'bundled/xiaoz-rest-phone-2',
+    'bundled/xiaoz-rest-phone-3',
+  ],
+  'rest-popsicle': [
+    'default-pet/rest-popsicle',
+    'bundled/xiaoz-rest-popsicle-2',
+  ],
+  'feedback-shy': [
+    'default-pet/feedback-shy',
+    'bundled/xiaoz-feedback-shy-2',
+    'bundled/xiaoz-feedback-shy-3',
+  ],
+} as const satisfies Partial<Record<PetVisualSlot, readonly string[]>>;
+
 export const BUILT_IN_ASSET_REGISTRY: Record<string, AssetRegistryEntry> = {
   ...Object.fromEntries(
     Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => {

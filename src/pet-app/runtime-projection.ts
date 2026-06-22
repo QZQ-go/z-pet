@@ -294,8 +294,12 @@ export function createPetRuntimeProjectionFromPreferences(
       actionGroupsV2Projection?.createdActionGroups ??
       preferences.createdActionGroups,
     actionGroupMaterialPools:
-      actionGroupsV2Projection?.actionGroupMaterialPools ??
-      preferences.actionGroupMaterialPools,
+      actionGroupsV2Projection?.actionGroupMaterialPools.filter((pool) => {
+        const actionGroup = actionGroupsV2Projection.actionGroups?.find(
+          (candidate) => candidate.id === pool.actionGroupId,
+        );
+        return !actionGroup || !appearanceSources[actionGroup.visualSlot];
+      }) ?? preferences.actionGroupMaterialPools,
     removedActionEditorActionGroupIds:
       actionGroupsV2Projection?.removedActionEditorActionGroupIds ??
       preferences.removedActionEditorActionGroupIds ??

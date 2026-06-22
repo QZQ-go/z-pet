@@ -746,17 +746,35 @@ describe("action-editor-card", () => {
 
     const preferences = loadPetPreferences(storage);
 
-    expect(preferences.actionGroupMaterialPools).toEqual([
+    expect(preferences.actionGroupMaterialPools).toContainEqual(
       expect.objectContaining({
         actionGroupId: "feedback-shy",
         coverAssetRef: { type: "system", assetId: "default-pet/feedback-shy" },
       }),
-    ]);
+    );
+    expect(preferences.actionGroupMaterialPools).toContainEqual({
+      actionGroupId: "rest-phone",
+      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      materialRefs: [
+        {
+          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          enabled: true,
+        },
+        {
+          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+          enabled: true,
+        },
+        {
+          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
+          enabled: true,
+        },
+      ],
+    });
     expect(
       preferences.suiteLibrary.suites[0]?.actionGroupMaterialPools?.map(
         (pool) => pool.actionGroupId,
       ),
-    ).toEqual(["feedback-shy"]);
+    ).toEqual(expect.arrayContaining(["feedback-shy", "rest-phone"]));
     expectDefaultSuiteRestPhoneSource(preferences);
   });
 

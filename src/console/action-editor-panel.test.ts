@@ -7,6 +7,7 @@ import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets"
 import {
   loadPetPreferences,
   savePetPreferences,
+  type PetPreferences,
 } from "../state/pet-preferences";
 import {
   createStorageStub,
@@ -36,6 +37,23 @@ const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 vi.mock("./pet-console-toast", () => ({
   createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
+
+function getActionGroupMaterialPool(
+  preferences: PetPreferences,
+  actionGroupId: string,
+) {
+  return preferences.actionGroupMaterialPools?.find(
+    (pool) => pool.actionGroupId === actionGroupId,
+  );
+}
+
+function getActionGroupMaterialAssetIds(
+  preferences: PetPreferences,
+  actionGroupId: string,
+): string[] {
+  return getActionGroupMaterialPool(preferences, actionGroupId)
+    ?.materialRefs.map((materialRef) => materialRef.assetRef.assetId) ?? [];
+}
 
 describe("action-editor-panel", () => {
   afterEach(() => {
@@ -87,7 +105,11 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-gallery-selection-slot]")).toBeNull();
     expect(root.querySelector("[data-gallery-apply]")).toBeNull();
     expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
-    expect(loadPetPreferences(storage).actionGroupMaterialPools).toEqual([]);
+    expect(getActionGroupMaterialAssetIds(loadPetPreferences(storage), "rest-phone")).toEqual([
+      "default-pet/rest-phone",
+      "bundled/xiaoz-rest-phone-2",
+      "bundled/xiaoz-rest-phone-3",
+    ]);
     expect(
       root.querySelector("[data-action-editor-state-group-entry]"),
     ).toBeNull();
@@ -259,30 +281,38 @@ describe("action-editor-panel", () => {
 
     let preferences = loadPetPreferences(storage);
 
-    expect(preferences.actionGroupMaterialPools).toEqual([
-      {
-        actionGroupId: "rest-phone",
-        coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
-        materialRefs: [
-          {
-            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
-            enabled: true,
-            label: "手机动作组",
-          },
-          {
-            assetRef: { type: "user", assetId: "user:gallery-2" },
-            enabled: true,
-            label: "Happy pose",
-          },
-        ],
-      },
-    ]);
+    const restPhonePool = getActionGroupMaterialPool(preferences, "rest-phone");
+    expect(restPhonePool).toEqual({
+      actionGroupId: "rest-phone",
+      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      materialRefs: [
+        {
+          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          enabled: true,
+        },
+        {
+          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+          enabled: true,
+        },
+        {
+          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
+          enabled: true,
+        },
+        {
+          assetRef: { type: "user", assetId: "user:gallery-2" },
+          enabled: true,
+          label: "Happy pose",
+        },
+      ],
+    });
     expect(
-      preferences.suiteLibrary.suites[0]?.actionGroupMaterialPools?.[0],
+      preferences.suiteLibrary.suites[0]?.actionGroupMaterialPools?.find(
+        (pool) => pool.actionGroupId === "rest-phone",
+      ),
     ).toMatchObject({
       actionGroupId: "rest-phone",
       coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
-      materialRefs: preferences.actionGroupMaterialPools?.[0]?.materialRefs,
+      materialRefs: restPhonePool?.materialRefs,
     });
 
     const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
@@ -308,17 +338,17 @@ describe("action-editor-panel", () => {
 
     preferences = loadPetPreferences(storage);
 
-    expect(preferences.actionGroupMaterialPools?.[0]?.coverAssetRef).toEqual({
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")?.coverAssetRef).toEqual({
       type: "user",
       assetId: "user:gallery-2",
     });
     expect(
-      preferences.actionGroupMaterialPools?.[0]?.materialRefs.find(
+      getActionGroupMaterialPool(preferences, "rest-phone")?.materialRefs.find(
         (materialRef) => materialRef.assetRef.assetId === "user:gallery-1",
       )?.enabled,
     ).toBeUndefined();
     expect(
-      preferences.actionGroupMaterialPools?.[0]?.materialRefs.find(
+      getActionGroupMaterialPool(preferences, "rest-phone")?.materialRefs.find(
         (materialRef) =>
           materialRef.assetRef.assetId === "default-pet/rest-phone",
       )?.enabled,
@@ -330,12 +360,12 @@ describe("action-editor-panel", () => {
 
     preferences = loadPetPreferences(storage);
 
-    expect(preferences.actionGroupMaterialPools?.[0]?.coverAssetRef).toEqual({
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")?.coverAssetRef).toEqual({
       type: "system",
-      assetId: "default-pet/rest-phone",
+      assetId: "bundled/xiaoz-rest-phone-2",
     });
     expect(
-      preferences.actionGroupMaterialPools?.[0]?.materialRefs.find(
+      getActionGroupMaterialPool(preferences, "rest-phone")?.materialRefs.find(
         (materialRef) => materialRef.assetRef.assetId === "user:gallery-2",
       )?.enabled,
     ).toBe(false);
@@ -349,7 +379,7 @@ describe("action-editor-panel", () => {
 
     preferences = loadPetPreferences(storage);
 
-    expect(preferences.actionGroupMaterialPools?.[0]?.coverAssetRef).toEqual({
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")?.coverAssetRef).toEqual({
       type: "user",
       assetId: "user:gallery-2",
     });
@@ -360,14 +390,21 @@ describe("action-editor-panel", () => {
 
     preferences = loadPetPreferences(storage);
 
-    expect(preferences.actionGroupMaterialPools?.[0]).toEqual({
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toEqual({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      coverAssetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
       materialRefs: [
           {
             assetRef: { type: "system", assetId: "default-pet/rest-phone" },
             enabled: false,
-            label: "手机动作组",
+          },
+          {
+            assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+            enabled: true,
+          },
+          {
+            assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
+            enabled: true,
           },
       ],
     });
@@ -469,24 +506,22 @@ describe("action-editor-panel", () => {
     const preferences = loadPetPreferences(storage);
 
     expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
-    expect(preferences.actionGroupMaterialPools).toEqual([
-      {
-        actionGroupId: "rest-phone",
-        coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
-        materialRefs: [
-          {
-            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
-            enabled: true,
-            label: "手机动作组",
-          },
-          {
-            assetRef: { type: "user", assetId: "user:gallery-1" },
-            enabled: true,
-            label: "Quiet idle",
-          },
-        ],
-      },
-    ]);
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toEqual({
+      actionGroupId: "rest-phone",
+      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      materialRefs: [
+        {
+          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          enabled: true,
+          label: "手机动作组",
+        },
+        {
+          assetRef: { type: "user", assetId: "user:gallery-1" },
+          enabled: true,
+          label: "Quiet idle",
+        },
+      ],
+    });
   });
 
   it("renders and persists suite trigger bindings from action-group cards", () => {
@@ -1168,24 +1203,22 @@ describe("action-editor-panel", () => {
 
     const preferences = loadPetPreferences(storage);
     expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
-    expect(preferences.actionGroupMaterialPools).toEqual([
-      {
-        actionGroupId: "rest-phone",
-        coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
-        materialRefs: [
-          {
-            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
-            enabled: true,
-            label: "手机动作组",
-          },
-          {
-            assetRef: { type: "user", assetId: "user:gallery-2" },
-            enabled: true,
-            label: "Happy pose",
-          },
-        ],
-      },
-    ]);
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toEqual({
+      actionGroupId: "rest-phone",
+      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      materialRefs: [
+        {
+          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          enabled: true,
+          label: "手机动作组",
+        },
+        {
+          assetRef: { type: "user", assetId: "user:gallery-2" },
+          enabled: true,
+          label: "Happy pose",
+        },
+      ],
+    });
     expect(
       preferences.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find(
         (group) => group.id === "rest-phone",
@@ -1247,30 +1280,28 @@ describe("action-editor-panel", () => {
 
     const preferences = loadPetPreferences(storage);
 
-    expect(preferences.actionGroupMaterialPools).toEqual([
-      {
-        actionGroupId: "rest-phone",
-        coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
-        materialRefs: [
-          {
-            assetRef: {
-              type: "system",
-              assetId: "default-pet/rest-phone",
-            },
-            enabled: true,
-            label: "手机动作组",
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toEqual({
+      actionGroupId: "rest-phone",
+      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      materialRefs: [
+        {
+          assetRef: {
+            type: "system",
+            assetId: "default-pet/rest-phone",
           },
-          {
-            assetRef: {
-              type: "system",
-              assetId: "bundled/xiaoz-rest-phone-2",
-            },
-            enabled: true,
-            label: "小Z（休息态-玩手机-2）",
+          enabled: true,
+          label: "手机动作组",
+        },
+        {
+          assetRef: {
+            type: "system",
+            assetId: "bundled/xiaoz-rest-phone-2",
           },
-        ],
-      },
-    ]);
+          enabled: true,
+          label: "小Z（休息态-玩手机-2）",
+        },
+      ],
+    });
     expect(
       preferences.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find(
         (group) => group.id === "rest-phone",

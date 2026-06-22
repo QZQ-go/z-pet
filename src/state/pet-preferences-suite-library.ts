@@ -7,8 +7,10 @@ import type {
 import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
 import {
   clonePetSuiteActionGroupsV2,
+  mergePetSuiteActionGroupsV2FromLegacy,
   sanitizePetSuiteActionGroupsV2,
   projectPetActionEditorInputsFromActionGroupsV2,
+  projectPetSuiteActionGroupsV2,
   projectPetTriggerBindingsFromActionGroupsV2,
 } from '../suite/pet-action-group-v2';
 import {
@@ -45,6 +47,7 @@ import {
 import { sanitizePetSuiteProvenance } from './pet-suite-policy';
 import {
   createDefaultSystemSuiteActionGroups,
+  createDefaultSystemSuiteActionGroupMaterialPools,
   createDefaultSystemSuiteAppearanceRefs,
   createDefaultSystemSuiteGalleryItems,
   createDefaultTemplateSeededSuite,
@@ -311,6 +314,40 @@ function backfillDefaultSystemActionGroupRefs(
   });
 }
 
+function backfillDefaultSystemActionGroupMaterialPools(
+  actionGroupMaterialPools: PetActionGroupMaterialPool[],
+  actionGroups: PetActionEditorSuiteActionGroupInput[],
+  appearanceSources: Partial<Record<PetVisualSlot, string>>,
+): PetActionGroupMaterialPool[] {
+  const activeActionGroupsById = new Map(actionGroups.map((group) => [group.id, group]));
+  const existingPoolsByActionGroupId = new Map(
+    actionGroupMaterialPools.map((pool) => [pool.actionGroupId, pool]),
+  );
+
+  return createDefaultSystemSuiteActionGroupMaterialPools().reduce<PetActionGroupMaterialPool[]>(
+    (nextPools, defaultPool) => {
+      const existingPool = existingPoolsByActionGroupId.get(defaultPool.actionGroupId);
+      const actionGroup = activeActionGroupsById.get(defaultPool.actionGroupId);
+      if (existingPool || !actionGroup || appearanceSources[actionGroup.visualSlot]) {
+        return nextPools;
+      }
+
+      const defaultCoverAssetRef = defaultPool.coverAssetRef;
+      if (
+        !defaultCoverAssetRef ||
+        !actionGroup.assetRef ||
+        actionGroup.assetRef.type !== defaultCoverAssetRef.type ||
+        actionGroup.assetRef.assetId !== defaultCoverAssetRef.assetId
+      ) {
+        return nextPools;
+      }
+
+      return [...nextPools, defaultPool];
+    },
+    cloneActionGroupMaterialPools(actionGroupMaterialPools),
+  );
+}
+
 function createOptionalAiPersonaPatch(
   value: unknown,
   options: { dropDefaultPersona?: boolean } = {},
@@ -535,6 +572,9 @@ function sanitizeSuite(
         removedActionEditorActionGroupIds,
       )
     : actionGroups;
+  const nextActionGroupMaterialPools = shouldBackfillDefaultSystemAssets
+    ? backfillDefaultSystemActionGroupMaterialPools(actionGroupMaterialPools, nextActionGroups, appearanceSources)
+    : actionGroupMaterialPools;
   const triggerBindings = resolveSuiteTriggerBindings(candidate.triggerBindings, actionGroups, {
     migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(candidate.triggerBindings, candidate.actionGroups),
   });
@@ -553,16 +593,45 @@ function sanitizeSuite(
   const fallbackAiPersona = candidate.aiPersona === undefined && fallback.id === id
     ? fallback.aiPersona
     : undefined;
+  const nextProvenance = resolveTemplateSeededProvenanceAfterDefaultBackfill(
+    provenance,
+    shouldBackfillThinkingBinding,
+  );
+  const nextActionGroupsV2 = actionGroupsV2
+    ? shouldBackfillDefaultSystemAssets
+      ? mergePetSuiteActionGroupsV2FromLegacy({
+          existingActionGroupsV2: actionGroupsV2,
+          materializeLegacyMaterialIds: true,
+          preserveExistingTriggers: true,
+          provenance: nextProvenance,
+          appearanceRefs: nextAppearanceRefs,
+          actionEditorActionGroupSettings,
+          actionGroups: nextActionGroups,
+          createdActionGroups,
+          actionGroupMaterialPools: nextActionGroupMaterialPools,
+          removedActionEditorActionGroupIds,
+          triggerBindings: nextTriggerBindings,
+        })
+      : actionGroupsV2
+    : shouldBackfillDefaultSystemAssets
+      ? projectPetSuiteActionGroupsV2({
+          provenance: nextProvenance,
+          appearanceRefs: nextAppearanceRefs,
+          actionEditorActionGroupSettings,
+          actionGroups: nextActionGroups,
+          createdActionGroups,
+          actionGroupMaterialPools: nextActionGroupMaterialPools,
+          removedActionEditorActionGroupIds,
+          triggerBindings: nextTriggerBindings,
+        })
+      : undefined;
 
   return {
     id,
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : fallback.name,
-    provenance: resolveTemplateSeededProvenanceAfterDefaultBackfill(
-      provenance,
-      shouldBackfillThinkingBinding,
-    ),
+    provenance: nextProvenance,
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: resolveSuiteAppearanceSources({
@@ -573,9 +642,9 @@ function sanitizeSuite(
     appearanceRefs: nextAppearanceRefs,
     actionEditorActionGroupSettings,
     actionGroups: nextActionGroups,
-    ...(actionGroupsV2 ? { actionGroupsV2 } : {}),
+    ...(nextActionGroupsV2 ? { actionGroupsV2: nextActionGroupsV2 } : {}),
     createdActionGroups,
-    actionGroupMaterialPools,
+    actionGroupMaterialPools: nextActionGroupMaterialPools,
     removedActionEditorActionGroupIds,
     triggerBindings: nextTriggerBindings,
     galleryItems: galleryItems.length > 0
