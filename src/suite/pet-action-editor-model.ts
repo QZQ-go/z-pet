@@ -1,4 +1,5 @@
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import { resolveSuiteAssetRef } from "./pet-suite-asset-resolver";
 import type { PetActionGroupMaterialPool } from "../state/pet-preferences-types";
 import {
 	adaptAppliedPetActionForMode,
@@ -770,7 +771,7 @@ function createMaterialPoolProjection(
 	const materials = pool.materialRefs.map((materialRef, index) => ({
 		id: `${actionGroupId}:material-${index + 1}`,
 		assetRef: { ...materialRef.assetRef },
-		src: pool.resolvedMaterialSources?.[materialRef.assetRef.assetId] ?? null,
+		src: resolveMaterialProjectionSrc(pool, materialRef.assetRef),
 		enabled: materialRef.enabled,
 		...(materialRef.label ? { label: materialRef.label } : {}),
 		isLegacySingleMaterial: false,
@@ -789,6 +790,33 @@ function createMaterialPoolProjection(
 		materials,
 		usesLegacySingleMaterial: false,
 	};
+}
+
+function resolveMaterialProjectionSrc(
+	pool: PetActionEditorResolvedActionGroupMaterialPool,
+	assetRef: PetActionEditorAssetRef,
+): string | null {
+	const resolvedSource = pool.resolvedMaterialSources?.[assetRef.assetId]?.trim();
+	if (resolvedSource) {
+		return resolvedSource;
+	}
+
+	const normalizedAssetRef = normalizeMaterialProjectionAssetRef(assetRef);
+	const entry = resolveSuiteAssetRef(normalizedAssetRef);
+	return entry?.src ?? null;
+}
+
+function normalizeMaterialProjectionAssetRef(
+	assetRef: PetActionEditorAssetRef,
+): PetActionEditorAssetRef {
+	if (assetRef.type === "system" && assetRef.assetId.startsWith("system:")) {
+		return {
+			type: "system",
+			assetId: assetRef.assetId.slice("system:".length),
+		};
+	}
+
+	return assetRef;
 }
 
 function createActionGroupSummary(

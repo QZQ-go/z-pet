@@ -602,6 +602,45 @@ describe("pet-action-editor-model", () => {
 		expect(group.materialPool.materials).toHaveLength(1);
 	});
 
+	it("resolves bundled system material refs without precomputed material sources", () => {
+		const model = createDesktopPetActionEditorModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+			actionGroupMaterialPools: [
+				{
+					actionGroupId: "rest-phone",
+					coverAssetRef: {
+						type: "system",
+						assetId: "bundled/xiaoz-rest-phone-2",
+					},
+					materialRefs: [
+						{
+							assetRef: {
+								type: "system",
+								assetId: "bundled/xiaoz-rest-phone-2",
+							},
+							enabled: true,
+							label: "小Z（休息态-玩手机-2）",
+						},
+					],
+				},
+			],
+		});
+		const restPhone = model.actionGroups.find(
+			(group) => group.id === "rest-phone",
+		);
+
+		expect(restPhone?.materialPool.coverMaterial).toMatchObject({
+			assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+			enabled: true,
+			label: "小Z（休息态-玩手机-2）",
+			isLegacySingleMaterial: false,
+		});
+		expect(restPhone?.materialPool.coverMaterial?.src).toContain(
+			"pet-xiaoz-rest-phone-2.webp",
+		);
+	});
+
 	it("projects created action-group asset refs and images into single-material pools", () => {
 		const model = createModelWithCreatedActionGroups([
 			{
