@@ -43,6 +43,7 @@ export function mountActionEditorActionGroupListInteractions({
   signal,
   actionCards,
   filterSelect,
+  currentActionSelect,
   previousPageAction,
   nextPageAction,
   resultSummary,
@@ -56,12 +57,14 @@ export function mountActionEditorActionGroupListInteractions({
   setActivePage,
   getOpenMenuId,
   setOpenMenuId,
+  onCurrentActionChange,
   onDeleteActionGroup,
 }: {
   root: HTMLElement;
   signal: AbortSignal;
   actionCards: readonly HTMLElement[];
   filterSelect: HTMLSelectElement | null;
+  currentActionSelect: HTMLSelectElement | null;
   previousPageAction: HTMLButtonElement | null;
   nextPageAction: HTMLButtonElement | null;
   resultSummary: HTMLElement | null;
@@ -75,13 +78,19 @@ export function mountActionEditorActionGroupListInteractions({
   setActivePage: (page: number) => void;
   getOpenMenuId: () => string | null;
   setOpenMenuId: (menuId: string | null) => void;
+  onCurrentActionChange: (actionGroupId: string | null) => void;
   onDeleteActionGroup: (actionGroupId: string) => void;
 }): void {
   const filterMenu = root.querySelector<HTMLElement>(
     "[data-action-editor-state-filter-menu]",
   );
+  const currentActionMenu = root.querySelector<HTMLElement>(
+    "[data-action-editor-current-action-menu]",
+  );
   const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
-    menus: filterMenu ? [filterMenu] : [],
+    menus: [filterMenu, currentActionMenu].filter(
+      (menu): menu is HTMLElement => menu !== null,
+    ),
   });
 
   const syncActionGroupMenuState = (): void => {
@@ -182,7 +191,8 @@ export function mountActionEditorActionGroupListInteractions({
       if (
         target.closest("[data-action-editor-action-group-menu]") ||
         target.closest("[data-action-editor-action-group-menu-trigger]") ||
-        target.closest("[data-action-editor-state-filter-menu]")
+        target.closest("[data-action-editor-state-filter-menu]") ||
+        target.closest("[data-action-editor-current-action-menu]")
       ) {
         return;
       }
@@ -254,6 +264,17 @@ export function mountActionEditorActionGroupListInteractions({
   mountSelectMenu({
     menu: filterMenu,
     select: filterSelect,
+    onBeforeOpen: () => {
+      setOpenMenuId(null);
+      syncActionGroupMenuState();
+    },
+  });
+  currentActionSelect?.addEventListener("change", () => {
+    onCurrentActionChange(currentActionSelect.value || null);
+  });
+  mountSelectMenu({
+    menu: currentActionMenu,
+    select: currentActionSelect,
     onBeforeOpen: () => {
       setOpenMenuId(null);
       syncActionGroupMenuState();
@@ -821,10 +842,14 @@ export function renderActionEditorAdvancedWorkspace({
     selectedActionGroup.source === "user"
       ? `data-action-editor-reset-action-group-image="${actionGroupId}"${selectedActionGroup.resolvedVisual ? "" : " disabled"}`
       : `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${selectedActionGroup.editable.isCustomized ? "" : " disabled"}`;
-  const actionOptions = actionGroups
+  const actionOptions = actionGroups.map((actionGroup) => ({
+    value: actionGroup.id,
+    label: actionGroup.definition.name,
+  }));
+  const nativeActionOptionsMarkup = actionOptions
     .map(
-      (actionGroup) =>
-        `<option value="${escapeHtml(actionGroup.id)}"${actionGroup.id === selectedActionGroup.id ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>`,
+      (option) =>
+        `<option value="${escapeHtml(option.value)}"${option.value === selectedActionGroup.id ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
     )
     .join("");
   const actionsMarkup = renderActionEditorActionGroupActions({
@@ -841,9 +866,16 @@ export function renderActionEditorAdvancedWorkspace({
 			<div class="pet-action-editor-advanced-toolbar" data-action-editor-advanced-toolbar>
 				<label class="pet-action-editor-advanced-toolbar__picker" for="action-editor-current-action">
 					<span>当前动作</span>
-					<select id="action-editor-current-action" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-advanced-toolbar__select" data-action-editor-current-action>
-						${actionOptions}
+					<select id="action-editor-current-action" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-advanced-toolbar__select pet-ui-native-select-proxy" data-action-editor-current-action aria-label="当前动作" aria-hidden="true" tabindex="-1">
+						${nativeActionOptionsMarkup}
 					</select>
+					${renderSelectMenu({
+            options: actionOptions,
+            currentValue: selectedActionGroup.id,
+            ariaLabel: "当前动作",
+            menuAttribute: "data-action-editor-current-action-menu",
+            className: "pet-action-editor-advanced-toolbar__select-menu",
+          })}
 				</label>
 				<div class="pet-action-editor-advanced-toolbar__summary" data-action-editor-summary-meta="${actionGroupId}" data-action-editor-runtime-action-summary="${escapeHtml(summary.runtimeActionSummary)}">
 					<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${escapeHtml(groupDefinition.behaviorState)}">${escapeHtml(groupDefinition.stateGroupTag)}</span>

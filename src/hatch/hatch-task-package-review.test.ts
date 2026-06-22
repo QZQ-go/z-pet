@@ -76,8 +76,11 @@ describe("hatch task package review", () => {
 					assetCount: 2,
 					galleryItemCount: 2,
 					hasPreview: true,
+					materialPoolCount: undefined,
+					sourceKind: undefined,
 				},
 				preview: {
+					kind: "package-preview",
 					mime: "image/webp",
 					bytes: new Uint8Array([9, 8, 7]),
 					size: 3,

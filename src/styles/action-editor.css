@@ -50,6 +50,10 @@
   font-size: 13px;
 }
 
+.pet-action-editor-advanced-toolbar__select-menu {
+  width: min(320px, 48vw);
+}
+
 .pet-action-editor-advanced-toolbar__summary {
   display: flex;
   align-items: center;

@@ -141,6 +141,9 @@ describe('action editor styles contract', () => {
 			/gap:\s*10px;/,
 			/min-width:\s*0;/,
 		]);
+		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-advanced-toolbar__select-menu', [
+			/width:\s*min\(320px,\s*48vw\);/,
+		]);
 		expectNoRuleIn(actionEditorStyles, '.pet-action-editor-inspector');
 		expectRuleContains('.pet-action-editor-list-controls', [
 			/display:\s*flex;/,

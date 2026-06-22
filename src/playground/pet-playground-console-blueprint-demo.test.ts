@@ -106,11 +106,10 @@ describe('pet-playground-console-blueprint-demo', () => {
 		root.querySelector<HTMLButtonElement>('[data-console-blueprint-state-nav="advanced"]')?.click();
 		expect(root.querySelector('[data-console-blueprint-state="advanced"]')).not.toBeNull();
 		expect(root.textContent).toContain('Advanced Diagnostics');
-		expect(root.textContent).toContain('诊断与兼容');
 		expect(root.textContent).toContain('不展示');
-		expect(root.textContent).toContain('provider 原始响应');
+		expect(root.textContent).toContain('导出诊断日志');
+		expect(root.textContent).not.toContain('provider 原始响应');
 		expect(root.querySelector('[data-console-blueprint-diagnostics]')).not.toBeNull();
-		expect(root.querySelector('.pet-ui-disclosure')).not.toBeNull();
 
 		cleanup();
 	});
@@ -127,8 +126,9 @@ describe('pet-playground-console-blueprint-demo', () => {
 		expect(root.querySelector('.pet-ui-disclosure')).not.toBeNull();
 
 		root.querySelector<HTMLButtonElement>('[data-console-blueprint-state-nav="advanced"]')?.click();
-		expect(root.querySelectorAll('.pet-ui-button')).toHaveLength(5);
-		expect(root.querySelectorAll('.pet-ui-list-row')).toHaveLength(2);
+		expect(root.querySelectorAll('.pet-ui-button')).toHaveLength(3);
+		expect(root.querySelectorAll('.pet-ui-list-row')).toHaveLength(0);
+		expect(root.querySelector('.pet-ui-disclosure')).toBeNull();
 
 		cleanup();
 	});

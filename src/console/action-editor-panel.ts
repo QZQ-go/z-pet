@@ -794,6 +794,7 @@ export function mountActionEditorPanelInteractions({
       signal,
       actionCards,
       filterSelect,
+      currentActionSelect,
       previousPageAction,
       nextPageAction,
       resultSummary,
@@ -813,6 +814,11 @@ export function mountActionEditorPanelInteractions({
       setOpenMenuId: (menuId) => {
         state.openActionGroupMenuId = menuId;
       },
+      onCurrentActionChange: (actionGroupId) => {
+        state.activePreviewActionGroupId = actionGroupId;
+        state.activePreviewMaterialId = null;
+        syncMarkupPreservingConsoleScroll();
+      },
       onDeleteActionGroup: (actionGroupId) => {
         applyLocalPreferenceUpdate(() =>
           preferencesService.deleteActionEditorActionGroup(actionGroupId),
@@ -823,12 +829,6 @@ export function mountActionEditorPanelInteractions({
     });
     actionEditorOncePreviewLifecycle.clear();
     actionEditorOncePreviewLifecycle.arm();
-
-    currentActionSelect?.addEventListener("change", () => {
-      state.activePreviewActionGroupId = currentActionSelect.value || null;
-      state.activePreviewMaterialId = null;
-      syncMarkupPreservingConsoleScroll();
-    });
 
     actionCards.forEach((actionCard) => {
       const actionGroupId = actionCard.dataset.actionEditorActionCardId;

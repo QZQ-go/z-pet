@@ -445,6 +445,64 @@ describe("action-editor-duration-template", () => {
 		expect(updatedPlaybackOutput.textContent).toBe("单次播放");
 	});
 
+	it("uses the shared select menu for the current action picker", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAdvancedEditor(root);
+
+		const currentActionSelect = root.querySelector<HTMLSelectElement>(
+			"[data-action-editor-current-action]",
+		);
+		const currentActionMenu = root.querySelector<HTMLElement>(
+			"[data-action-editor-current-action-menu]",
+		);
+		const currentActionTrigger =
+			currentActionMenu?.querySelector<HTMLButtonElement>(
+				".pet-ui-select-menu__trigger",
+			);
+		const feedbackShyOption =
+			currentActionMenu?.querySelector<HTMLButtonElement>(
+				'[data-select-menu-value="feedback-shy"]',
+			);
+
+		if (
+			!currentActionSelect ||
+			!currentActionMenu ||
+			!currentActionTrigger ||
+			!feedbackShyOption
+		) {
+			throw new Error("Expected current action shared select menu to mount");
+		}
+
+		expect(currentActionSelect.classList.contains("pet-ui-native-select-proxy")).toBe(
+			true,
+		);
+		expect(
+			currentActionMenu.classList.contains("pet-ui-select-menu--compact"),
+		).toBe(true);
+		expect(currentActionTrigger.getAttribute("aria-expanded")).toBe("false");
+
+		currentActionTrigger.click();
+		expect(currentActionTrigger.getAttribute("aria-expanded")).toBe("true");
+		expect(
+			currentActionMenu.querySelector<HTMLElement>(".pet-ui-select-menu__list")
+				?.hidden,
+		).toBe(false);
+
+		feedbackShyOption.click();
+
+		expect(currentActionSelect.value).toBe("feedback-shy");
+		expect(
+			root.querySelector('[data-action-editor-action-card-id="feedback-shy"]'),
+		).not.toBeNull();
+	});
+
 
 	it("renders a multi-action select as enabled and populated from available applied actions", () => {
 		const root = document.createElement("div");

@@ -42,19 +42,19 @@ describe('gallery styles contract', () => {
 	      /font-size:\s*12px;/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select', [
-	      /width:\s*148px;/,
-	      /min-height:\s*32px;/,
-	      /padding:\s*0\s+30px\s+0\s+10px;/,
-	      /border-radius:\s*8px;/,
-	      /background-color:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*84%,\s*var\(--pet-console-surface-strong\)\);/,
-	      /background-size:\s*5px\s+5px,\s*5px\s+5px;/,
+	      /width:\s*116px;/,
+	      /min-height:\s*var\(--pet-ui-select-menu-trigger-height,\s*30px\);/,
+	      /padding:\s*0\s+26px\s+0\s+10px;/,
+	      /border-radius:\s*7px;/,
+	      /background-color:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*74%,\s*transparent\);/,
+	      /background-size:\s*4px\s+4px,\s*4px\s+4px;/,
 	      /font-size:\s*13px;/,
 	      /box-shadow:\s*none;/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__filter-select:hover,\n.pet-gallery-library__filter-select:focus-visible', [
 	      /border-color:\s*var\(--pet-console-border-strong\);/,
 	      /background-color:\s*var\(--pet-console-surface\);/,
-	      /box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-console-accent\)\s*10%,\s*transparent\);/,
+	      /box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-console-accent\)\s*9%,\s*transparent\);/,
 	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__meta', [
 	      /gap:\s*10px;/,

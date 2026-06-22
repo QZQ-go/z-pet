@@ -146,7 +146,10 @@ describe("action-editor-create-group-panel", () => {
 		expect(
 			root.querySelector('[data-action-editor-action-card-source="user"]'),
 		).not.toBeNull();
-		expect(root.textContent).toContain("自由活动 · 1-1 / 1 项");
+		expect(root.querySelector("[data-action-editor-advanced-workspace]")).not.toBeNull();
+		expect(
+			root.querySelector("[data-action-editor-current-action]")?.textContent,
+		).toContain("手机动作组 副本");
 	});
 
 	it("renders the custom action-group form as left preview, right parameters, and bottom submit", () => {
@@ -340,7 +343,8 @@ describe("action-editor-create-group-panel", () => {
 
 		expect(loadPetPreferences(storage)).toEqual(beforePreferences);
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
-		expect(root.querySelector("[data-action-editor-list-toolbar]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-advanced-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
 	});
 
 	it("lets created action groups choose any non-idle state group and base slot", () => {
@@ -599,6 +603,7 @@ describe("action-editor-create-group-panel", () => {
 		}
 
 		submitButton.click();
+		openActionEditorAssetsPanel(root);
 
 		const createdCard = root.querySelector<HTMLElement>(
 			'[data-action-editor-action-card-source="user"]',
@@ -626,7 +631,7 @@ describe("action-editor-create-group-panel", () => {
 			createdCard.querySelector(
 				`[data-action-editor-detail-controls="${createdGroup.id}"]`,
 			),
-		).not.toBeNull();
+		).toBeNull();
 		expect(
 			createdCard.querySelector(
 				`[data-action-editor-choose-library="${createdGroup.id}"]`,
@@ -681,6 +686,14 @@ describe("action-editor-create-group-panel", () => {
 			storage,
 		});
 		openActionEditorAdvancedEditor(root);
+		const currentActionSelect = root.querySelector<HTMLSelectElement>(
+			"[data-action-editor-current-action]",
+		);
+		if (!currentActionSelect) {
+			throw new Error("Expected action editor current action picker to mount");
+		}
+		currentActionSelect.value = "user-rest-phone-edit-test";
+		currentActionSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		const systemCard = root.querySelector<HTMLElement>(
 			'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="system"]',
@@ -694,15 +707,11 @@ describe("action-editor-create-group-panel", () => {
 		const userTemplateSelect = userCard?.querySelector<HTMLSelectElement>(
 			'[data-action-editor-action-template="user-rest-phone-edit-test"]',
 		);
-		const userChooseButton = userCard?.querySelector<HTMLButtonElement>(
-			'[data-action-editor-choose-library="user-rest-phone-edit-test"]',
-		);
-
-		if (!systemCard || !userCard || !userDurationInput || !userTemplateSelect || !userChooseButton) {
-			throw new Error("Expected system and user rest-phone controls to mount");
+		if (!userCard || !userDurationInput || !userTemplateSelect) {
+			throw new Error("Expected user rest-phone advanced controls to mount");
 		}
 
-		expect(systemCard.querySelector('[data-action-editor-duration="rest-phone"]')).not.toBeNull();
+		expect(systemCard).toBeNull();
 		expect(userCard.dataset.actionEditorActionCard).toBe("rest-phone");
 		expect(userCard.dataset.actionEditorActionCardSource).toBe("user");
 
@@ -710,6 +719,17 @@ describe("action-editor-create-group-panel", () => {
 		userDurationInput.dispatchEvent(new Event("input", { bubbles: true }));
 		userTemplateSelect.value = "panic-shake";
 		userTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		openActionEditorAssetsPanel(root);
+		const userMaterialCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card-id="user-rest-phone-edit-test"][data-action-editor-action-card-source="user"]',
+		);
+		const userChooseButton = userMaterialCard?.querySelector<HTMLButtonElement>(
+			'[data-action-editor-choose-library="user-rest-phone-edit-test"]',
+		);
+		if (!userChooseButton) {
+			throw new Error("Expected user-created action group material action to mount");
+		}
 		userChooseButton.click();
 
 		const pickerItem = root.querySelector<HTMLButtonElement>(
