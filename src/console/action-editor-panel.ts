@@ -157,6 +157,37 @@ function cloneActionGroupMaterialPool(
   };
 }
 
+function createInitialActionGroupMaterialPool(
+  actionGroupId: string,
+  actionGroup:
+    | ReturnType<typeof createDesktopPetActionEditorModel>["actionGroups"][number]
+    | undefined,
+): PetActionGroupMaterialPool {
+  const legacyMaterial = actionGroup?.materialPool.usesLegacySingleMaterial
+    ? actionGroup.materialPool.coverMaterial
+    : null;
+
+  if (!legacyMaterial?.assetRef) {
+    return {
+      actionGroupId,
+      coverAssetRef: null,
+      materialRefs: [],
+    };
+  }
+
+  return {
+    actionGroupId,
+    coverAssetRef: { ...legacyMaterial.assetRef },
+    materialRefs: [
+      {
+        assetRef: { ...legacyMaterial.assetRef },
+        enabled: legacyMaterial.enabled,
+        ...(legacyMaterial.label ? { label: legacyMaterial.label } : {}),
+      },
+    ],
+  };
+}
+
 function updateActiveSuiteActionGroupMaterialPools({
   preferences,
   actionGroupMaterialPools,
@@ -445,11 +476,12 @@ export function mountActionEditorPanelInteractions({
       const existingPool =
         existingIndex >= 0
           ? pools[existingIndex]
-          : {
+          : createInitialActionGroupMaterialPool(
               actionGroupId,
-              coverAssetRef: null,
-              materialRefs: [],
-            };
+              actionEditorModel.actionGroups.find(
+                (actionGroup) => actionGroup.id === actionGroupId,
+              ),
+            );
       const nextPool = updatePool(existingPool);
 
       if (existingIndex >= 0) {

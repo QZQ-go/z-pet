@@ -614,7 +614,7 @@ function createBuiltInSuiteActionEditorActionGroup(
 	const materialPool = createLegacySingleMaterialPoolProjection({
 		actionGroupId: definition.id,
 		src: appearanceSources[definition.visualSlot] ?? null,
-		assetRef: null,
+		assetRef: suiteActionGroup.assetRef ?? null,
 		label: definition.name,
 	});
 	const resolvedMaterialPool = createMaterialPoolProjection(

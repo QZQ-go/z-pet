@@ -240,17 +240,17 @@ describe("action-editor-panel", () => {
     expect(preferences.actionGroupMaterialPools).toEqual([
       {
         actionGroupId: "rest-phone",
-        coverAssetRef: { type: "user", assetId: "user:gallery-2" },
+        coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
         materialRefs: [
+          {
+            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+            enabled: true,
+            label: "手机动作组",
+          },
           {
             assetRef: { type: "user", assetId: "user:gallery-2" },
             enabled: true,
             label: "Happy pose",
-          },
-          {
-            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
-            enabled: true,
-            label: "自由活动 · 手机",
           },
         ],
       },
@@ -259,7 +259,7 @@ describe("action-editor-panel", () => {
       preferences.suiteLibrary.suites[0]?.actionGroupMaterialPools?.[0],
     ).toMatchObject({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "user", assetId: "user:gallery-2" },
+      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
       materialRefs: preferences.actionGroupMaterialPools?.[0]?.materialRefs,
     });
 
@@ -301,7 +301,7 @@ describe("action-editor-panel", () => {
         {
           assetRef: { type: "system", assetId: "default-pet/rest-phone" },
           enabled: false,
-          label: "自由活动 · 手机",
+          label: "手机动作组",
         },
       ],
     });
@@ -940,7 +940,7 @@ describe("action-editor-panel", () => {
     ).toBeNull();
   });
 
-  it("writes the chosen thumbnail back into the active actionEditor slot and closes the picker", () => {
+  it("adds the chosen thumbnail to the active action group pool and keeps the existing default material", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -993,8 +993,13 @@ describe("action-editor-panel", () => {
     expect(preferences.actionGroupMaterialPools).toEqual([
       {
         actionGroupId: "rest-phone",
-        coverAssetRef: { type: "user", assetId: "user:gallery-2" },
+        coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
         materialRefs: [
+          {
+            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+            enabled: true,
+            label: "手机动作组",
+          },
           {
             assetRef: { type: "user", assetId: "user:gallery-2" },
             enabled: true,
@@ -1008,6 +1013,11 @@ describe("action-editor-panel", () => {
         (group) => group.id === "rest-phone",
       )?.visual.materialPool.materials,
     ).toEqual([
+      expect.objectContaining({
+        assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+        enabled: true,
+        label: "手机动作组",
+      }),
       expect.objectContaining({
         assetRef: { type: "user", assetId: "user:gallery-2" },
         enabled: true,
@@ -1062,8 +1072,16 @@ describe("action-editor-panel", () => {
     expect(preferences.actionGroupMaterialPools).toEqual([
       {
         actionGroupId: "rest-phone",
-        coverAssetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+        coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
         materialRefs: [
+          {
+            assetRef: {
+              type: "system",
+              assetId: "default-pet/rest-phone",
+            },
+            enabled: true,
+            label: "手机动作组",
+          },
           {
             assetRef: {
               type: "system",
@@ -1080,6 +1098,11 @@ describe("action-editor-panel", () => {
         (group) => group.id === "rest-phone",
       )?.visual.materialPool.materials,
     ).toEqual([
+      expect.objectContaining({
+        assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+        enabled: true,
+        label: "手机动作组",
+      }),
       expect.objectContaining({
         assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
         enabled: true,
