@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	actionEditorStyles,
 	labStyles,
 	stylesEntrypoint,
 } from './styles-contract-test-helper';
@@ -68,5 +69,11 @@ describe('styles entrypoint contract', () => {
 		for (const declaration of forbiddenBaseShellDeclarations) {
 			expect(labStyles).not.toMatch(declaration);
 		}
+	});
+
+	it('lets large action authoring stages show runtime motion without clipping', () => {
+		expect(actionEditorStyles).toMatch(
+			/\.pet-action-editor-action-card__runtime-preview-stage\.pet-stage\[data-console-pet-stage-variant="authoring-main"\]\s*\{[^}]*\boverflow:\s*visible;/,
+		);
 	});
 });

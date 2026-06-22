@@ -1356,6 +1356,10 @@
   background: transparent;
 }
 
+.pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-variant="authoring-main"] {
+  overflow: visible;
+}
+
 .pet-action-editor-action-card__runtime-preview-stage .pet-card {
   width: 100%;
   height: 100%;
