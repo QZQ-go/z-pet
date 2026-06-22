@@ -144,7 +144,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 
 四条 native 路线共享同一套业务 schema，只在外层转换 provider 方言；当前 `actionToken.enum` 由 Rust 侧 `PET_ACTION_TOOL_ACTION_TOKENS` 统一生成。SDK fallback 路线在 TypeScript 侧通过 `src/ai/pet-action-tool-schema.ts` 复用同一批可建议动作 token，OpenAI 官方 provider 与 OpenRouter 的 route capability 仍为 `toolCalls: true`；Anthropic / Gemini 显式 fallback 仍保持 `toolCalls: false`，不应被 UI 或诊断表达成支持结构化动作建议。
 
-结构化动作能力判断的事实来源是 route resolver 输出的 `AiModelRoute.toolCalls`，而运行时是否发送 / 消费 provider tool-call 的事实来源是 `AI_PET_ACTION_TOOL_CALLS_ENABLED`。设置页、连接诊断和 runner 都应消费同一条 route 结果并叠加 product runtime policy；用户可见诊断把 route endpoint kind 格式化为 `POST /responses`、`POST /chat/completions`、`POST /messages`、`POST /models/{model}:generateContent` 或 SDK adapter，并优先说明“基础表情反馈可用”，避免 native route 支持结构化动作但当前运行时暂未启用时出现 UI 误导。
+结构化动作能力判断的事实来源是 route resolver 输出的 `AiModelRoute.toolCalls`，而运行时是否发送 / 消费 provider tool-call 的事实来源是 `AI_PET_ACTION_TOOL_CALLS_ENABLED`。设置页、连接诊断和 runner 都应消费同一条 route 结果并叠加 product runtime policy；用户可见诊断把 route endpoint kind 格式化为 `POST /responses`、`POST /chat/completions`、`POST /messages`、`POST /models/{model}:generateContent` 或 SDK adapter。基础表情反馈来自文本聊天通用的本地生命周期与 assistant emoji 情绪路由，不由 `toolCalls` 决定；诊断和设置 UI 不应把 native route 支持结构化动作但当前运行时暂未启用误导成普通聊天没有桌宠反馈。
 
 ### Provider Transform
 

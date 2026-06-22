@@ -74,17 +74,17 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 - 在高级场景下为连接或少数模型覆盖兼容模式，但普通用户不应被要求理解底层协议差异；
 - 为当前桌宠配置不绑定具体 provider 的回复能力倾向；
 - 在当前服务需要本机 AI 凭据但尚未配置时，清楚知道需要补充连接设置；对无需 Key 的本地服务，不应用缺少凭据阻断首配流；
-- 在 AI 设置中看懂当前连接是否具备基础表情反馈、当前产品运行时是否启用结构化动作建议，并在诊断详情中查看当前兼容模式、实际请求路径摘要和 route-level 结构化动作能力；
+- 在 AI 设置中理解当前连接能否完成文本聊天、当前产品运行时是否启用结构化动作建议，并在诊断详情中查看当前兼容模式、实际请求路径摘要和 route-level 结构化动作能力；基础表情反馈是文本聊天通用的本地体验，不作为单条连接的 provider 能力比较项；
 - 在 AI 设置中查看最近聊天失败诊断；该入口只展示本机低敏摘要和脱敏复制文本，不把 provider 原始响应、API key、Authorization header 或完整请求 payload 暴露给普通聊天 UI；
 - 在不暴露敏感信息的前提下，把非敏感人格配置随桌宠套组保存和分享。
 
 这些能力的核心目标是：让聊天成为桌宠人格的一部分，而不是一个和桌宠运行时彼此独立的附加窗口。
 
-第一阶段默认连接应面向主流 provider、常见服务模板和高级用户可填写的兼容 endpoint。产品层只要求用户理解“我在连接哪个 AI 服务、需要填什么 Key 或地址、默认用哪个模型、测试失败后该改哪个字段、聊天是否有基础表情反馈、当前产品运行时是否启用结构化动作建议”；底层 provider preset、兼容模式、endpoint 规整、模型发现、runtime policy 和诊断字段由 `docs/architecture/ai/ai-provider-configuration.done.md` 与 `docs/architecture/ai/ai-provider-integration.done.md` 承接。
+第一阶段默认连接应面向主流 provider、常见服务模板和高级用户可填写的兼容 endpoint。产品层只要求用户理解“我在连接哪个 AI 服务、需要填什么 Key 或地址、默认用哪个模型、测试失败后该改哪个字段、文本聊天是否可用、当前产品运行时是否启用结构化动作建议”；底层 provider preset、兼容模式、endpoint 规整、模型发现、runtime policy 和诊断字段由 `docs/architecture/ai/ai-provider-configuration.done.md` 与 `docs/architecture/ai/ai-provider-integration.done.md` 承接。
 
 如果当前服务需要凭据，且用户已经在应用里保存了当前连接的凭据，聊天应优先使用本机连接凭据；旧配置和环境变量只能作为兼容 fallback。对无需 Key 的本地服务，产品应允许用户只填写或确认 API 地址和模型后完成测试保存。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。更具体的凭据归属和迁移规则由 `docs/architecture/ai/ai-credential-boundary.done.md` 定义。
 
-不同连接路线的结构化动作能力可以不同。产品界面可以在诊断或高级信息中表达当前 route 是否支持 provider-native / SDK tool-call，并同时说明 MVP 前产品运行时暂未启用结构化动作建议；普通用户的核心心智应逐步转向“聊天时是否有基础表情反馈”。MVP 前，基础生命感反馈来自本地聊天生命周期，例如用户发送消息后进入思考反馈；基础情绪反馈优先通过 assistant 回复中自然出现的 emoji 情绪标记触发。具体 route 判定、tool-call 方言、runtime policy 和 fallback 能力矩阵由 AI architecture 文档维护。
+不同连接路线的结构化动作能力可以不同。产品界面可以在诊断或高级信息中表达当前 route 是否支持 provider-native / SDK tool-call，并同时说明 MVP 前产品运行时暂未启用结构化动作建议；普通用户的核心心智应转向“文本聊天可用时就有基础桌宠反馈”。MVP 前，基础生命感反馈来自本地聊天生命周期，例如用户发送消息后进入思考反馈；基础情绪反馈优先通过 assistant 回复中自然出现的 emoji 情绪标记触发。具体 route 判定、tool-call 方言、runtime policy 和 fallback 能力矩阵由 AI architecture 文档维护。
 
 AI 明确建议的表情动作入口属于当前桌宠套组的触发绑定。用户可以在动作编辑中把这些 AI 动作入口重定向到其他动作组，或设为无响应；这让“这只桌宠如何回应 AI 建议”保持为套组 authoring 的一部分。emoji 触发出的情绪建议也应进入同一套受控入口，不能绕过用户对 AI 表情入口的禁用或重定向。本地聊天生命周期产生的思考反馈同样属于套组触发入口，当前稳定 token 为 `ai.presence.thinking`。
 

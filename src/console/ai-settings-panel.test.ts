@@ -1308,7 +1308,7 @@ describe("ai-settings-panel", () => {
 		);
 	});
 
-	it("shows basic emotion feedback while hiding structured action details for unverified SDK fallback routes", () => {
+	it("hides provider-specific action details for unverified SDK fallback routes", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -1331,7 +1331,7 @@ describe("ai-settings-panel", () => {
 		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(
 			root.querySelector("[data-ai-configuration-card]")?.textContent,
-		).toContain("基础表情反馈可用");
+		).not.toContain("基础表情反馈可用");
 		expect(root.textContent).not.toContain("结构化动作建议");
 	});
 
@@ -1356,12 +1356,12 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("此服务商只有一个可用兼容模式。");
-		expect(root.textContent).toContain("基础表情反馈可用");
+		expect(root.textContent).not.toContain("基础表情反馈可用");
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.querySelector("[data-ai-action-capability-warning]")).toBeNull();
 	});
 
-	it("marks saved configurations with basic emotion feedback before activation", () => {
+	it("keeps saved configuration cards focused on connection-specific status", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -1386,7 +1386,7 @@ describe("ai-settings-panel", () => {
 			root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"),
 		).find((card) => card.dataset.aiConfigurationCard === textOnlyConfig.id);
 
-		expect(textOnlyCard?.textContent).toContain("基础表情反馈可用");
+		expect(textOnlyCard?.textContent).not.toContain("基础表情反馈可用");
 		expect(textOnlyCard?.textContent).not.toContain("结构化动作建议");
 		expect(textOnlyCard?.textContent).not.toContain("emoji");
 	});
