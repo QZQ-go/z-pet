@@ -26,6 +26,8 @@ import {
   formatActionEditorMaterialPoolSummary,
   resolveActionEditorActionGroupStatusLabel,
 } from "./action-editor-action-card-list";
+import { escapeHtml } from "./rendering";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 export {
   createActionEditorOncePreviewLifecycleController,
   type ActionEditorOncePreviewLifecycleController,
@@ -110,6 +112,69 @@ export function renderActionEditorPickerPage({
         currentItemId,
         preferencesSnapshot,
       })}
+		</div>
+	`.trim();
+}
+
+export function renderActionEditorPickerSecondaryWindow({
+  actionGroup,
+  slot,
+  appearance,
+  systemItems,
+  galleryItems,
+  searchQuery,
+  currentItemId,
+  preferencesSnapshot,
+}: {
+  actionGroup: PetActionEditorActionGroup;
+  slot: PetVisualSlot;
+  appearance: PetAppearanceConfig;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
+  searchQuery: string;
+  currentItemId: string | null;
+  preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+}): string {
+  const actionSummary = actionGroup.summary.runtimeActionSummary;
+  const groupDefinition = actionGroup.definition;
+  const appliedImageSrc =
+    actionGroup.source === "user"
+      ? (actionGroup.resolvedVisual?.src ??
+        resolveAssetForSlot(appearance, slot).src)
+      : undefined;
+
+  return `
+		<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-action-editor-picker-modal" data-action-editor-picker-modal="${escapeHtml(actionGroup.id)}">
+			<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim} pet-action-editor-picker-modal__scrim" type="button" aria-label="关闭添加素材" data-action-editor-picker-close></button>
+			<section class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-action-editor-picker-dialog" role="dialog" aria-modal="true" aria-labelledby="action-editor-picker-dialog-title-${escapeHtml(actionGroup.id)}">
+				<header class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader}">
+					<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
+						<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow}">Action Material</p>
+						<h3 class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}" id="action-editor-picker-dialog-title-${escapeHtml(actionGroup.id)}">${escapeHtml(groupDefinition.name)}</h3>
+						<p class="pet-action-editor-picker-dialog__summary">${escapeHtml(actionSummary)}</p>
+					</div>
+					<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose}" type="button" aria-label="关闭添加素材" data-action-editor-picker-close>×</button>
+				</header>
+				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-action-editor-picker-dialog__body">
+					${renderActionEditorPicker({
+            slot,
+            actionSummary,
+            appearance,
+            appliedImageSrc,
+            systemItems,
+            galleryItems,
+            searchQuery,
+            currentItemId,
+            preferencesSnapshot,
+            variant: "secondary-window",
+            showHeader: false,
+          })}
+				</div>
+				<footer class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-action-editor-picker-dialog__footer">
+					<p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooterNote}">点击素材会直接加入当前动作组素材池。</p>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-picker-close>取消</button>
+				</footer>
+			</section>
 		</div>
 	`.trim();
 }

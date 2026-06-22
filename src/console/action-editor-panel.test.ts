@@ -47,7 +47,7 @@ describe("action-editor-panel", () => {
     window.history.replaceState({}, "", "http://localhost:3000/");
   });
 
-  it("opens the actionEditor picker as an assets child page instead of switching to gallery selection mode", () => {
+  it("opens the actionEditor picker as a secondary window without leaving the assets list", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -76,7 +76,13 @@ describe("action-editor-panel", () => {
     openRestPhoneActionEditorPicker(root);
 
     expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
-    expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
+    expect(
+      root.querySelector('[data-action-editor-picker-modal="rest-phone"]'),
+    ).not.toBeNull();
+    expect(
+      root.querySelector(".pet-ui-secondary-window"),
+    ).not.toBeNull();
+    expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
     expect(root.querySelector("[data-gallery-selection-slot]")).toBeNull();
     expect(root.querySelector("[data-gallery-apply]")).toBeNull();
@@ -87,7 +93,7 @@ describe("action-editor-panel", () => {
     ).toBeNull();
   });
 
-  it("opens the same actionEditor picker child page from the preview trigger without switching to gallery mode", () => {
+  it("opens the same actionEditor picker secondary window from the preview trigger without switching to gallery mode", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -117,15 +123,15 @@ describe("action-editor-panel", () => {
 
     expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
     expect(
-      root.querySelector('[data-action-editor-picker-page="rest-phone"]'),
+      root.querySelector('[data-action-editor-picker-modal="rest-phone"]'),
     ).not.toBeNull();
-    expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
+    expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
     expect(root.querySelector("[data-gallery-selection-slot]")).toBeNull();
     expect(root.querySelector("[data-gallery-apply]")).toBeNull();
   });
 
-  it("shows the selected action context on the actionEditor picker page", () => {
+  it("shows the selected action context on the actionEditor picker secondary window", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -155,6 +161,29 @@ describe("action-editor-panel", () => {
       ?.click();
 
     expect(root.textContent).toContain("当前模板：害羞抖动");
+  });
+
+  it("closes the actionEditor picker secondary window without leaving the assets list", () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    openRestPhoneActionEditorPicker(root);
+
+    expect(
+      root.querySelector('[data-action-editor-picker-modal="rest-phone"]'),
+    ).not.toBeNull();
+
+    root
+      .querySelector<HTMLButtonElement>("[data-action-editor-picker-close]")
+      ?.click();
+
+    expect(root.querySelector("[data-action-editor-picker-modal]")).toBeNull();
+    expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
   it("manages action group material pools from the actionEditor child page", () => {
@@ -298,11 +327,11 @@ describe("action-editor-panel", () => {
       actionGroupId: "rest-phone",
       coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
       materialRefs: [
-        {
-          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
-          enabled: false,
-          label: "手机动作组",
-        },
+          {
+            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+            enabled: false,
+            label: "手机动作组",
+          },
       ],
     });
     expect(toastControllerShowMock).toHaveBeenCalledWith({
@@ -452,7 +481,7 @@ describe("action-editor-panel", () => {
     ).toBeNull();
   });
 
-  it("returns from the actionEditor picker child page to the flat actionEditor action list", () => {
+  it("closes the actionEditor picker secondary window and keeps the flat actionEditor action list", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -480,15 +509,15 @@ describe("action-editor-panel", () => {
 
     openRestPhoneActionEditorPicker(root);
 
-    const backAction = root.querySelector<HTMLElement>(
-      "[data-action-editor-picker-back]",
+    const closeAction = root.querySelector<HTMLElement>(
+      "[data-action-editor-picker-close]",
     );
 
-    if (!backAction) {
-      throw new Error("Expected actionEditor picker back action to mount");
+    if (!closeAction) {
+      throw new Error("Expected actionEditor picker close action to mount");
     }
 
-    backAction.click();
+    closeAction.click();
 
     expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
     expect(
@@ -497,7 +526,7 @@ describe("action-editor-panel", () => {
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
   });
 
-  it("opens the actionEditor picker child page with lightweight picker chrome without switching to gallery mode", () => {
+  it("opens the actionEditor picker secondary window with lightweight picker chrome without switching to gallery mode", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -535,8 +564,8 @@ describe("action-editor-panel", () => {
 
     openRestPhoneActionEditorPicker(root);
 
-    const pickerHeading = root.querySelector<HTMLElement>(
-      "[data-action-editor-picker] .pet-console-section__heading",
+    const pickerDialog = root.querySelector<HTMLElement>(
+      '[data-action-editor-picker-modal="rest-phone"]',
     );
     const pickerSearch = root.querySelector<HTMLInputElement>(
       "[data-action-editor-picker-search]",
@@ -546,6 +575,7 @@ describe("action-editor-panel", () => {
     );
 
     expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
+    expect(pickerDialog).not.toBeNull();
     expect(
       root.querySelector("[data-action-editor-picker-preview]"),
     ).toBeNull();
@@ -553,31 +583,31 @@ describe("action-editor-panel", () => {
     expect(pickerSearchIcon).not.toBeNull();
     expect(
       root.querySelector(
-        "[data-action-editor-picker] .pet-action-editor-picker__header [data-action-editor-picker-back]",
+        ".pet-ui-secondary-window__header [data-action-editor-picker-close]",
       ),
     ).not.toBeNull();
     expect(
-      root.querySelector(
-        ".pet-action-editor-picker-page__header [data-action-editor-picker-back]",
-      ),
+      root.querySelector("[data-action-editor-picker-back]"),
     ).toBeNull();
     expect(
-      root.querySelector<HTMLElement>("[data-action-editor-picker-back]")
+      root.querySelector<HTMLElement>(
+        ".pet-ui-secondary-window__header [data-action-editor-picker-close]",
+      )
         ?.textContent,
-    ).toContain("返回素材画廊");
+    ).toContain("×");
     expect(
-      root.querySelector("[data-action-editor-picker-back] svg"),
+      root.querySelector("[data-action-editor-picker-close] svg"),
     ).toBeNull();
     expect(
       root.querySelector("[data-action-editor-picker-feedback]"),
     ).toBeNull();
-    expect(pickerHeading?.textContent).toContain("Picker / rest-phone");
-    expect(pickerHeading?.textContent).toContain("添加动作素材");
+    expect(pickerDialog?.textContent).toContain("Action Material");
+    expect(pickerDialog?.textContent).toContain("自由活动 · 手机");
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
     expect(
-      root.querySelector('[data-action-editor-picker-page="rest-phone"]'),
+      root.querySelector('[data-action-editor-picker-modal="rest-phone"]'),
     ).not.toBeNull();
-    expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
+    expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
   it("updates the lightweight picker current item on hover without restoring the removed preview block", () => {
@@ -1117,7 +1147,7 @@ describe("action-editor-panel", () => {
     });
   });
 
-  it("keeps the actionEditor picker child page open when apply fails after an external preference change", () => {
+  it("keeps the actionEditor picker secondary window open when apply fails after an external preference change", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -1180,7 +1210,7 @@ describe("action-editor-panel", () => {
     );
     expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
     expect(
-      root.querySelector('[data-action-editor-picker-page="rest-phone"]'),
+      root.querySelector('[data-action-editor-picker-modal="rest-phone"]'),
     ).not.toBeNull();
     expect(
       root.querySelector("[data-action-editor-picker-feedback]"),
@@ -1189,10 +1219,10 @@ describe("action-editor-panel", () => {
       title: "应用失败",
       message: "所选图片已无法解析，请重新选择。",
     });
-    expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
+    expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("shows uploaded and system assets together inside the actionEditor picker child page", () => {
+  it("shows uploaded and system assets together inside the actionEditor picker secondary window", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -1228,9 +1258,9 @@ describe("action-editor-panel", () => {
     ).not.toBeNull();
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
     expect(
-      root.querySelector('[data-action-editor-picker-page="rest-phone"]'),
+      root.querySelector('[data-action-editor-picker-modal="rest-phone"]'),
     ).not.toBeNull();
-    expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
+    expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
   it("clears the embedded actionEditor picker state on ordinary sidebar navigation", () => {

@@ -423,9 +423,14 @@ export function mountActionEditorPanelInteractions({
   ): void => {
     state.activePickerReturnPage =
       state.activeAssetsPage === "advanced-editor" ? "advanced-editor" : "list";
-    state.activeAssetsPage = "picker";
     state.activePickerActionGroupId = actionGroupId;
     state.activeMaterialManagerActionGroupId = null;
+    state.pickerSearchQuery = "";
+    state.pickerCurrentItemId = null;
+    syncMarkup();
+  };
+  const closeActionEditorPicker = (): void => {
+    state.activePickerActionGroupId = null;
     state.pickerSearchQuery = "";
     state.pickerCurrentItemId = null;
     syncMarkup();
@@ -1324,16 +1329,14 @@ export function mountActionEditorPanelInteractions({
         });
       });
     });
-  } else if (
-    state.activeAssetsPage === "picker" &&
-    state.activePickerActionGroupId
-  ) {
+  }
+
+  if (state.activePickerActionGroupId) {
     const actionGroup = actionEditorModel.actionGroups.find(
       (candidate) => candidate.id === state.activePickerActionGroupId,
     );
 
     if (!actionGroup) {
-      state.activeAssetsPage = state.activePickerReturnPage;
       resetActionEditorPickerState(state);
       syncMarkup();
       return;
@@ -1345,8 +1348,10 @@ export function mountActionEditorPanelInteractions({
         ? (actionGroup.resolvedVisual?.src ??
           resolveAssetForSlot(getAppearanceConfig(), slot).src)
         : undefined;
-    const backAction = root.querySelector<HTMLElement>(
-      "[data-action-editor-picker-back]",
+    const closeActions = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        "[data-action-editor-picker-close], [data-action-editor-picker-back]",
+      ),
     );
     const pickerSearchInput = root.querySelector<HTMLInputElement>(
       "[data-action-editor-picker-search]",
@@ -1355,17 +1360,25 @@ export function mountActionEditorPanelInteractions({
       "[data-action-editor-picker]",
     );
 
-    if (!backAction || !pickerSearchInput || !pickerRoot) {
+    if (!pickerSearchInput || !pickerRoot || closeActions.length === 0) {
       throw new Error(
-        `Console actionEditor picker page for ${slot} failed to mount`,
+        `Console actionEditor picker for ${slot} failed to mount`,
       );
     }
 
-    backAction.addEventListener("click", () => {
-      state.activeAssetsPage = state.activePickerReturnPage;
-      resetActionEditorPickerState(state);
-      syncMarkup();
+    closeActions.forEach((action) => {
+      action.addEventListener("click", closeActionEditorPicker);
     });
+
+    root.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          closeActionEditorPicker();
+        }
+      },
+      { signal },
+    );
 
     mountActionEditorPickerInteractions({
       pickerRoot,
@@ -1428,7 +1441,6 @@ export function mountActionEditorPanelInteractions({
         }
         state.activePreviewActionGroupId = actionGroup.id;
         state.activePreviewMaterialId = null;
-        state.activeAssetsPage = state.activePickerReturnPage;
         resetActionEditorPickerState(state);
         syncMarkup();
         toastController.show({

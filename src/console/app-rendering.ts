@@ -34,6 +34,7 @@ import {
 	renderActionEditorAdvancedWorkspace,
 	renderActionEditorMaterialPoolPage,
 	renderActionEditorPickerPage,
+	renderActionEditorPickerSecondaryWindow,
 	renderCustomActionGroupForm,
 	renderCustomActionGroupImagePickerPage,
 	type CustomActionGroupDraft,
@@ -199,7 +200,22 @@ function renderActionEditorPanelMarkup({
 					(actionGroup) =>
 						actionGroup.id ===
 						activeActionEditorMaterialManagerActionGroupId,
-				) ?? null);
+					) ?? null);
+	const pickerModalMarkup =
+		activeActionEditorPickerActionGroup &&
+		(activeActionEditorAssetsPage === "list" ||
+			activeActionEditorAssetsPage === "advanced-editor")
+			? renderActionEditorPickerSecondaryWindow({
+					actionGroup: activeActionEditorPickerActionGroup,
+					slot: activeActionEditorPickerActionGroup.slot,
+					appearance,
+					systemItems: systemGalleryItems,
+					galleryItems: scopedGalleryItems,
+					searchQuery: actionEditorPickerSearchQuery,
+					currentItemId: actionEditorPickerCurrentItemId,
+					preferencesSnapshot: { gallerySystemItemNames },
+				})
+			: "";
 	const bodyMarkup =
 		activeActionEditorPickerActionGroup &&
 		activeActionEditorAssetsPage === "picker"
@@ -275,6 +291,7 @@ function renderActionEditorPanelMarkup({
 	return `
 		<section class="pet-console-panel" data-console-panel="${section}">
 			${bodyMarkup}
+			${pickerModalMarkup}
 		</section>
 	`.trim();
 }

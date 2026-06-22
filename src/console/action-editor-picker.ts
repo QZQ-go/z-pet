@@ -365,6 +365,8 @@ export function renderActionEditorPicker({
   searchQuery,
   currentItemId,
   preferencesSnapshot,
+  variant = "page",
+  showHeader = true,
 }: {
   slot: PetVisualSlot;
   actionSummary: string;
@@ -375,6 +377,8 @@ export function renderActionEditorPicker({
   searchQuery: string;
   currentItemId: string | null;
   preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  variant?: "page" | "secondary-window";
+  showHeader?: boolean;
 }): string {
   const viewModel = resolveActionEditorPickerViewModel({
     slot,
@@ -388,8 +392,8 @@ export function renderActionEditorPicker({
   });
 
   return `
-		<section class="pet-action-editor-picker" data-action-editor-picker data-action-editor-picker-applied-item="${escapeHtml(viewModel.appliedItemId ?? "")}">
-			<div class="pet-action-editor-picker__header">
+		<section class="pet-action-editor-picker pet-action-editor-picker--${variant}" data-action-editor-picker data-action-editor-picker-applied-item="${escapeHtml(viewModel.appliedItemId ?? "")}">
+			${showHeader ? `<div class="pet-action-editor-picker__header">
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Picker / ${slot}</p>
 					<h3>添加动作素材</h3>
@@ -402,7 +406,7 @@ export function renderActionEditorPicker({
 				>
 					返回素材画廊
 				</button>
-			</div>
+			</div>` : ""}
 			<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-picker-search-${slot}">
 				<svg
 					class="pet-action-editor-picker__search-icon"

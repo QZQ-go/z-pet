@@ -197,16 +197,19 @@ describe('action editor styles contract', () => {
       /aspect-ratio:\s*3\s*\/\s*4;/,
     ]);
     expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-preview__rail/, [
-      /display:\s*grid;/,
-      /grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/,
-      /align-items:\s*flex-end;/,
+      /--pet-action-editor-preview-tile-size:\s*max\(176px,\s*calc\(\(100%\s*-\s*28px\)\s*\/\s*3\)\);/,
+      /display:\s*flex;/,
+      /align-items:\s*flex-start;/,
       /gap:\s*14px;/,
-      /overflow:\s*visible;/,
-      /padding:\s*0;/,
+      /overflow-x:\s*auto;/,
+      /overflow-y:\s*hidden;/,
+      /padding:\s*0\s+1px\s+5px;/,
+      /overscroll-behavior-inline:\s*contain;/,
+      /scrollbar-width:\s*thin;/,
     ]);
-    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty', [
-      /flex:\s*initial;/,
-      /width:\s*100%;/,
+    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-material-preview__empty,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty', [
+      /flex:\s*0\s+0\s+var\(--pet-action-editor-preview-tile-size\);/,
+      /width:\s*var\(--pet-action-editor-preview-tile-size\);/,
       /min-height:\s*230px;/,
       /background:\s*transparent;/,
       /box-shadow:\s*none;/,
@@ -223,9 +226,6 @@ describe('action editor styles contract', () => {
       /padding:\s*8px;/,
       /transform:\s*none;/,
       /transform-origin:\s*center\s+center;/,
-    ]);
-    expectRuleContainsFrom(responsiveStyles, '.pet-action-editor-material-preview__rail', [
-      /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
     ]);
     expectRuleContainsFrom(responsiveStyles, '.pet-action-editor-material-preview__stage-shell', [
       /justify-self:\s*center;/,

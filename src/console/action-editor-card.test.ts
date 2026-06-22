@@ -127,7 +127,7 @@ describe("action-editor-card", () => {
     expect(restPhoneTag?.textContent).toBe("自由活动");
     expect(restPhoneCard.querySelector('[data-action-editor-add-material="rest-phone"]')?.textContent).toContain("添加素材");
     expect(
-      restPhoneCard.querySelector('[data-action-editor-material-tile="rest-phone"], [data-action-editor-gallery-empty="rest-phone"]'),
+      restPhoneCard.querySelector(".pet-action-editor-gallery-row__pool strong, [data-action-editor-gallery-empty='rest-phone']"),
     ).not.toBeNull();
     expect(
       restPhoneCard.querySelector(".pet-action-editor-action-card__state-meta"),
@@ -599,16 +599,15 @@ describe("action-editor-card", () => {
 
     addTile?.click();
 
-    const pickerPage = root.querySelector<HTMLElement>(
-      '[data-action-editor-picker-page="feedback-shy"]',
+    const pickerModal = root.querySelector<HTMLElement>(
+      '[data-action-editor-picker-modal="feedback-shy"]',
     );
 
-    expect(pickerPage).not.toBeNull();
-    expect(pickerPage?.querySelector("h2")?.textContent).toBe("害羞反馈组");
-    expect(pickerPage?.textContent).toContain("Action Editor / user-feedback");
-    expect(pickerPage?.textContent).toContain(
-      "为 feedback-shy 添加素材。当前动作：害羞抖动。",
-    );
+    expect(pickerModal).not.toBeNull();
+    expect(pickerModal?.querySelector(".pet-ui-secondary-window__title")?.textContent).toBe("害羞反馈组");
+    expect(pickerModal?.textContent).toContain("Action Material");
+    expect(pickerModal?.textContent).toContain("当前动作：害羞抖动");
+    expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
   it("keeps behavior controls out of the basic material manager", () => {
