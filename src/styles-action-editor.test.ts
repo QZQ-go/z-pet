@@ -67,8 +67,9 @@ describe('action editor styles contract', () => {
 	it('lays out the custom action-group form with a unified stage beside parameters', () => {
 		expectRuleContains('.pet-action-editor-create-group-page__body', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(340px,\s*0\.88fr\)\s+minmax\(420px,\s*1\.12fr\);/,
+			/grid-template-columns:\s*minmax\(320px,\s*0\.92fr\)\s+minmax\(380px,\s*1\.08fr\);/,
 			/align-items:\s*start;/,
+			/gap:\s*14px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__preview-column', [
 			/display:\s*grid;/,
@@ -105,6 +106,12 @@ describe('action editor styles contract', () => {
 		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-create-group-page__stage/, [
 			/--pet-console-stage-frame-width:\s*min\(100%,\s*560px,\s*calc\(\(100vh\s*-\s*220px\)\s*\*\s*7\s*\/\s*8\)\);/,
 			/--pet-console-stage-frame-max-height:\s*min\(640px,\s*calc\(100vh\s*-\s*220px\)\);/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-create-group-page__stage .pet-action-editor-action-card__preview-stage > .pet-action-editor-action-card__preview', [
+			/width:\s*100%;/,
+			/height:\s*100%;/,
+			/min-height:\s*0;/,
+			/object-fit:\s*contain;/,
 		]);
 		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*\.pet-action-editor-create-group-page__field--row\s*{[\s\S]*grid-template-columns:\s*1fr;/);
 	});
@@ -195,6 +202,11 @@ describe('action editor styles contract', () => {
     expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__preview-stage,\n.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage', [
       /height:\s*100%;/,
       /aspect-ratio:\s*3\s*\/\s*4;/,
+    ]);
+    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-main"],\n.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-frame="authoring-main"],\n.pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage[data-console-pet-stage-variant="authoring-main"]', [
+      /width:\s*var\(--pet-console-stage-subject-width\);/,
+      /height:\s*auto;/,
+      /aspect-ratio:\s*var\(--pet-console-stage-subject-ratio\);/,
     ]);
     expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-preview__rail/, [
       /--pet-action-editor-preview-tile-size:\s*max\(176px,\s*calc\(\(100%\s*-\s*28px\)\s*\/\s*3\)\);/,

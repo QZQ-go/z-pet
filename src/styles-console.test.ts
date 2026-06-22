@@ -3,6 +3,7 @@ import {
 	styles,
 	uiPrimitiveAdaptersStyles,
 	consoleSuiteStyles,
+	actionEditorStyles,
 	expectRuleContainsFrom,
 	expectRuleOmitsFrom,
 	expectNoRuleIn,
@@ -97,21 +98,26 @@ describe('console styles contract', () => {
 	});
 
 	it('keeps the hatch package review as a preview-left confirmation surface', () => {
-		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review', [
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review-modal', [
+			/--pet-ui-secondary-window-width:\s*min\(840px,\s*100%\);/,
+			/--pet-ui-secondary-window-max-height:\s*min\(620px,\s*calc\(100vh\s*-\s*48px\)\);/,
+		]);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__body', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(240px,\s*0\.92fr\)\s+minmax\(260px,\s*1fr\);/,
-			/gap:\s*12px;/,
-			/border-radius:\s*8px;/,
+			/grid-template-columns:\s*minmax\(220px,\s*0\.9fr\)\s+minmax\(260px,\s*1fr\);/,
+			/gap:\s*14px;/,
+			/align-items:\s*stretch;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__media', [
 			/display:\s*grid;/,
 			/place-items:\s*center;/,
-			/min-height:\s*220px;/,
+			/min-height:\s*300px;/,
+			/border-radius:\s*8px;/,
 			/overflow:\s*hidden;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__image', [
-			/max-width:\s*100%;/,
-			/max-height:\s*360px;/,
+			/max-width:\s*92%;/,
+			/max-height:\s*288px;/,
 			/object-fit:\s*contain;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__meta', [
@@ -123,7 +129,7 @@ describe('console styles contract', () => {
 			/overflow-wrap:\s*anywhere;/,
 			/font-size:\s*13px;/,
 		]);
-		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-hatch-review\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-hatch-review__body\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
 	});
 
 	it('styles the console as a quiet Apple-leaning settings surface', () => {
@@ -605,6 +611,16 @@ describe('console styles contract', () => {
 		expectRuleContains('.pet-console-pet-stage-frame[data-console-pet-stage-frame="authoring-compact"],\n.pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-compact"]', [
 			/--pet-console-stage-frame-width:\s*100%;/,
 			/--pet-console-stage-subject-width:\s*min\(70%,\s*220px\);/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-advanced-layout/, [
+			/grid-template-columns:\s*minmax\(320px,\s*0\.92fr\)\s+minmax\(380px,\s*1\.08fr\);/,
+			/gap:\s*14px;/,
+		]);
+		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-advanced-stage\s+\.pet-action-editor-material-preview__stage-shell/, [
+			/--pet-console-stage-frame-width:\s*min\(100%,\s*560px,\s*calc\(\(100vh\s*-\s*220px\)\s*\*\s*7\s*\/\s*8\)\);/,
+			/--pet-console-stage-frame-max-height:\s*min\(640px,\s*calc\(100vh\s*-\s*220px\)\);/,
+			/justify-self:\s*center;/,
+			/border-radius:\s*10px;/,
 		]);
 		expectRuleContains('.pet-console-pet-stage-frame > .pet-console-pet-preview-stage,\n.pet-console-pet-stage-frame > .pet-action-editor-action-card__preview-stage,\n.pet-console-pet-preview-stage[data-console-pet-stage-variant="authoring-main"],\n.pet-console-pet-preview-stage[data-console-pet-stage-variant="object-detail"]', [
 			/width:\s*var\(--pet-console-stage-subject-width\);/,
