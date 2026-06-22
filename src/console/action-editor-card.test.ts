@@ -380,7 +380,7 @@ describe("action-editor-card", () => {
 
     expect(chooseLibrary).not.toBeNull();
     expect(reset).not.toBeNull();
-    expect(card.querySelector('[data-action-editor-manage-materials="idle"]')).toBeNull();
+    expect(card.querySelector('[data-action-editor-manage-materials="idle"]')).not.toBeNull();
     expect(rowActions?.contains(chooseLibrary)).toBe(true);
     expect(card.querySelector(".pet-action-editor-action-card__menu")?.contains(reset)).toBe(true);
     expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
@@ -502,7 +502,7 @@ describe("action-editor-card", () => {
       "这是一段非常长的动作组描述",
     );
     expect(summaryMeta?.textContent).toContain("当前模板：得意歪头");
-    expect(actions?.querySelector('[data-action-editor-manage-materials="feedback-shy"]')).toBeNull();
+    expect(actions?.querySelector('[data-action-editor-manage-materials="feedback-shy"]')).not.toBeNull();
     const previewMaterialTile = actionCard.querySelector<HTMLElement>(
       '[data-action-editor-material-preview] [data-action-editor-material-tile="feedback-shy"]',
     );
@@ -516,12 +516,17 @@ describe("action-editor-card", () => {
       previewMaterialTile?.querySelector(
         '[data-action-editor-material-menu-trigger]',
       ),
-    ).not.toBeNull();
+    ).toBeNull();
     expect(
       previewMaterialTile?.querySelector(
-        ".pet-action-editor-gallery-row__material-meta",
+        ".pet-action-editor-gallery-row__material-caption, .pet-action-editor-gallery-row__material-meta",
       ),
     ).toBeNull();
+    expect(
+      actionCard.querySelector('[data-action-editor-material-preview] [data-action-editor-add-material="feedback-shy"]'),
+    ).toBeNull();
+    expect(actionCard.querySelector("[data-action-editor-material-preview]")?.textContent).not.toContain("封面素材");
+    expect(actionCard.querySelector("[data-action-editor-material-preview]")?.textContent).not.toContain("素材");
     expect(previewMaterialButton?.getAttribute("aria-label")).toContain(
       "封面素材，封面",
     );
@@ -642,7 +647,7 @@ describe("action-editor-card", () => {
       root.querySelector(
         '[data-action-editor-manage-materials="rest-phone"]',
       ),
-    ).toBeNull();
+    ).not.toBeNull();
     expect(root.textContent).not.toContain("触发方式");
     expect(root.textContent).not.toContain("修改后会在下次进入该动作组时生效");
   });

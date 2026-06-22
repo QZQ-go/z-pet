@@ -453,6 +453,19 @@ export function mountActionEditorPanelInteractions({
     state.openMaterialMenuId = null;
     syncMarkup();
   };
+  const openActionEditorMaterialManagerForActionGroup = (
+    actionGroupId: string,
+  ): void => {
+    resetActionEditorPickerState(state);
+    state.activeMaterialManagerReturnPage =
+      state.activeAssetsPage === "advanced-editor" ? "advanced-editor" : "list";
+    state.activeAssetsPage = "material-manager";
+    state.activeMaterialManagerActionGroupId = actionGroupId;
+    state.activePickerActionGroupId = null;
+    state.openActionGroupMenuId = null;
+    state.openMaterialMenuId = null;
+    syncMarkup();
+  };
   const persistActionGroupMaterialPools = (
     updatePools: (
       pools: PetActionGroupMaterialPool[],
@@ -927,6 +940,9 @@ export function mountActionEditorPanelInteractions({
       const resetAction = actionCard.querySelector<HTMLButtonElement>(
         `[data-action-editor-reset-action-group-image="${actionGroupId}"]`,
       );
+      const manageMaterialsAction = actionCard.querySelector<HTMLButtonElement>(
+        `[data-action-editor-manage-materials="${actionGroupId}"]`,
+      );
 
       if (
         (state.activeAssetsPage === "list" && !chooseLibraryAction) ||
@@ -960,6 +976,11 @@ export function mountActionEditorPanelInteractions({
       chooseLibraryAction?.addEventListener("click", () => {
         state.activePreviewActionGroupId = actionGroup.id;
         openActionEditorPickerForActionGroup(actionGroup.id);
+      });
+
+      manageMaterialsAction?.addEventListener("click", () => {
+        state.activePreviewActionGroupId = actionGroup.id;
+        openActionEditorMaterialManagerForActionGroup(actionGroup.id);
       });
 
       resetAction.addEventListener("click", () => {

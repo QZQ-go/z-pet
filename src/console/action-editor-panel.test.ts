@@ -186,7 +186,7 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("manages action group material pools from inline material card menus", () => {
+  it("manages action group material pools from the material manager", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -285,32 +285,23 @@ describe("action-editor-panel", () => {
       materialRefs: preferences.actionGroupMaterialPools?.[0]?.materialRefs,
     });
 
-    const openMaterialMenu = (materialRef: string): void => {
-      const trigger = root.querySelector<HTMLButtonElement>(
-        `[data-action-editor-material-menu-trigger="rest-phone:${materialRef}"]`,
-      );
+    const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
 
-      if (!trigger) {
-        const availableTriggers = Array.from(
-          root.querySelectorAll<HTMLButtonElement>(
-            "[data-action-editor-material-menu-trigger]",
-          ),
-        )
-          .map((candidate) => candidate.dataset.actionEditorMaterialMenuTrigger)
-          .join(", ");
-        throw new Error(
-          `Expected material menu ${materialRef} to mount. Available: ${availableTriggers}`,
-        );
-      }
+    restPhoneCard.click();
+    getActionEditorActionCard(root, "rest-phone")
+      .querySelector<HTMLButtonElement>('[data-action-editor-action-group-menu-trigger="rest-phone"]')
+      ?.click();
+    getActionEditorActionCard(root, "rest-phone")
+      .querySelector<HTMLButtonElement>('[data-action-editor-manage-materials="rest-phone"]')
+      ?.click();
 
-      trigger.click();
-    };
+    expect(
+      root.querySelector('[data-action-editor-material-manager="rest-phone"]'),
+    ).not.toBeNull();
 
-    openMaterialMenu("user:user:gallery-2");
     clickMaterialAction(
       '[data-action-editor-material-cover="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
-    openMaterialMenu("system:default-pet/rest-phone");
     clickMaterialAction(
       '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:default-pet/rest-phone"]',
     );
@@ -333,7 +324,6 @@ describe("action-editor-panel", () => {
       )?.enabled,
     ).toBe(false);
 
-    openMaterialMenu("user:user:gallery-2");
     clickMaterialAction(
       '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
@@ -350,11 +340,9 @@ describe("action-editor-panel", () => {
       )?.enabled,
     ).toBe(false);
 
-    openMaterialMenu("user:user:gallery-2");
     clickMaterialAction(
       '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
-    openMaterialMenu("user:user:gallery-2");
     clickMaterialAction(
       '[data-action-editor-material-cover="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
@@ -366,7 +354,6 @@ describe("action-editor-panel", () => {
       assetId: "user:gallery-2",
     });
 
-    openMaterialMenu("user:user:gallery-2");
     clickMaterialAction(
       '[data-action-editor-material-remove="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
@@ -457,6 +444,22 @@ describe("action-editor-panel", () => {
     expect(
       root.querySelector("[data-action-editor-material-menu-trigger]"),
     ).toBeNull();
+    expect(
+      root.querySelector(".pet-action-editor-material-preview__rail-head"),
+    ).toBeNull();
+    expect(
+      root.querySelector(".pet-action-editor-gallery-row__material-caption"),
+    ).toBeNull();
+    expect(
+      root.querySelector(
+        ".pet-action-editor-gallery-row__material-tile--image-only",
+      ),
+    ).not.toBeNull();
+    expect(
+      root.querySelector(
+        ".pet-action-editor-gallery-row__material-tile--image-only [data-action-editor-preview-material]",
+      ),
+    ).not.toBeNull();
     expect(
       root.querySelector('[data-action-editor-manage-materials="rest-phone"]'),
     ).toBeNull();
