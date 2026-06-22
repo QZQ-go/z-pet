@@ -8,7 +8,10 @@ import {
 	type PetAppearanceConfig,
 } from "../asset-store/pet-appearance";
 import { renderDividerEditor } from "./divider-panel";
-import { renderConsolePetPreviewStage } from "./pet-preview-stage";
+import {
+	renderConsolePetPreviewStage,
+	renderConsolePetStageFrame,
+} from "./pet-preview-stage";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
@@ -144,28 +147,35 @@ export function renderPetTraitsPanel({
 		},
 		imageClassName: "pet-console-traits-preview__image",
 	});
+	const traitsPreviewActionsMarkup = `
+		<button
+			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-traits-preview__menu-trigger"
+			type="button"
+			data-traits-preview-menu-trigger
+			aria-label="更多操作"
+			aria-haspopup="menu"
+			aria-expanded="false"
+		>
+			⋯
+		</button>
+		<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-traits-preview__menu" data-traits-preview-menu role="menu" hidden>
+			<button class="pet-context-menu__action" type="button" role="menuitem" data-traits-divider-open>调整分割线</button>
+		</div>
+	`.trim();
+	const traitsPreviewStageMarkup = renderConsolePetStageFrame({
+		content: `
+			${idlePreviewMarkup}
+			${renderDividerEditor({ dividerPercent })}
+		`.trim(),
+		className: "pet-console-traits-preview__stage",
+		actionMarkup: traitsPreviewActionsMarkup,
+	});
 
 	return `
 		<section class="pet-console-panel pet-console-traits-panel" data-console-panel="traits">
 			<div class="pet-console-traits-detail">
 				<aside class="pet-console-traits-preview" data-traits-summary>
-					<div class="pet-console-traits-preview__stage">
-						<button
-							class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-traits-preview__menu-trigger"
-							type="button"
-							data-traits-preview-menu-trigger
-							aria-label="更多操作"
-							aria-haspopup="menu"
-							aria-expanded="false"
-						>
-							⋯
-						</button>
-						<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-traits-preview__menu" data-traits-preview-menu role="menu" hidden>
-							<button class="pet-context-menu__action" type="button" role="menuitem" data-traits-divider-open>调整分割线</button>
-						</div>
-						${idlePreviewMarkup}
-						${renderDividerEditor({ dividerPercent })}
-					</div>
+					${traitsPreviewStageMarkup}
 				</aside>
 				<div class="pet-console-traits-inspector" data-traits-inspector data-traits-mode="read">
 					<div class="pet-console-traits-fields" data-traits-fields>

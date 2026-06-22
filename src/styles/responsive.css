@@ -158,7 +158,8 @@
     grid-template-columns: 1fr;
   }
 
-  .pet-console-traits-preview__stage {
+  .pet-console-traits-preview__stage,
+  .pet-action-editor-create-group-page__stage {
     width: min(100%, 420px, calc((100vh - 180px) * 7 / 8));
     max-height: min(480px, calc(100vh - 180px));
   }
@@ -248,7 +249,8 @@
     border-left: 0;
   }
 
-  .pet-console-traits-preview__stage {
+  .pet-console-traits-preview__stage,
+  .pet-action-editor-create-group-page__stage {
     width: min(86%, 340px);
   }
 

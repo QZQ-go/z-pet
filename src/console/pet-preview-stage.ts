@@ -16,6 +16,14 @@ export interface RenderConsolePetPreviewStageOptions {
 	effectPresets?: string;
 }
 
+export interface RenderConsolePetStageFrameOptions {
+	content: string;
+	className?: string;
+	attributes?: Record<string, PreviewStageAttributeValue>;
+	actionMarkup?: string;
+	tagName?: "div" | "span";
+}
+
 function renderAttribute(
 	name: string,
 	value: PreviewStageAttributeValue,
@@ -99,5 +107,28 @@ export function renderConsolePetPreviewStage({
 				</span>
 			</span>
 		</span>
+	`.trim();
+}
+
+export function renderConsolePetStageFrame({
+	content,
+	className = "",
+	attributes,
+	actionMarkup = "",
+	tagName = "div",
+}: RenderConsolePetStageFrameOptions): string {
+	const normalizedClassName = className.trim();
+	const frameClassName = [
+		"pet-console-pet-stage-frame",
+		normalizedClassName,
+	]
+		.filter((value) => value.length > 0)
+		.join(" ");
+
+	return `
+		<${tagName} class="${frameClassName}"${renderAttributes(attributes)}>
+			${actionMarkup}
+			${content}
+		</${tagName}>
 	`.trim();
 }

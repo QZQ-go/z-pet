@@ -55,6 +55,55 @@
   text-transform: uppercase;
 }
 
+.pet-console-pet-stage-frame {
+  position: relative;
+  box-sizing: border-box;
+  width: min(100%, 560px, calc((100vh - 220px) * 7 / 8));
+  max-height: min(640px, calc(100vh - 220px));
+  min-height: 0;
+  aspect-ratio: 7 / 8;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  overflow: hidden;
+  border-radius: 10px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.18)),
+    color-mix(in srgb, var(--pet-console-surface-soft) 82%, var(--pet-console-surface) 18%);
+  box-shadow: inset 0 0 0 1px var(--pet-console-border);
+}
+
+.pet-console-pet-preview-stage .pet-card {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
+}
+
+.pet-console-pet-preview-stage .pet-card__flip-layer,
+.pet-console-pet-preview-stage .pet-card__face {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pet-console-pet-preview-stage :where(
+  .pet-motion-frame,
+  .pet-motion-frame-bob,
+  .pet-motion-frame-overshoot,
+  .pet-motion-frame-freeze,
+  .pet-motion-frame-alert,
+  .pet-motion-tilt,
+  .pet-motion-scale,
+  .pet-motion-mask
+) {
+  width: 100%;
+  height: 100%;
+}
+
 .pet-console-nav {
   display: flex;
   flex-direction: column;

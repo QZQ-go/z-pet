@@ -15,6 +15,7 @@ import {
   renderActionEditorActionGroupPreviewMedia,
   type PetSystemGalleryItem,
 } from "./panels";
+import { renderConsolePetStageFrame } from "./pet-preview-stage";
 import { escapeHtml, formatDuration } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import {
@@ -223,6 +224,28 @@ export function renderCustomActionGroupForm({
         ) ?? null);
   const initialDurationMs =
     draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
+  const previewMediaMarkup = renderActionEditorActionGroupPreviewMedia({
+    slot: initialSlot,
+    name: initialName,
+    previewSrc: initialImageSrc,
+    usesSystemDefault: false,
+    previewAppliedActionId:
+      initialPreviewAction?.reviewActionId ?? null,
+    previewRuntimePlaybackType:
+      initialPreviewAction?.playbackMode ?? null,
+    previewAppliedActionEffectPresets:
+      initialPreviewAction?.effectPresets.join(" ") ?? "",
+    imageMarkerAttribute:
+      "data-action-editor-create-group-image-preview",
+  });
+  const previewStageMarkup = renderConsolePetStageFrame({
+    content: previewMediaMarkup,
+    className: "pet-action-editor-create-group-page__stage",
+    tagName: "span",
+    attributes: {
+      "data-action-editor-create-group-stage": initialSlot,
+    },
+  });
 
 	return `
 		<form id="pet-action-editor-create-group-form" class="pet-action-editor-create-group-page" data-action-editor-create-group-form>
@@ -230,21 +253,7 @@ export function renderCustomActionGroupForm({
 				<div class="pet-action-editor-create-group-page__preview-column" data-action-editor-create-group-preview-column>
 					<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-create-group-image-preview-trigger aria-label="选择新增动作组图片：${escapeHtml(selectedImageLabel)}">
 						<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
-							<span class="pet-console-asset-card__preview-label">Preview</span>
-							${renderActionEditorActionGroupPreviewMedia({
-                slot: initialSlot,
-                name: initialName,
-                previewSrc: initialImageSrc,
-                usesSystemDefault: false,
-                previewAppliedActionId:
-                  initialPreviewAction?.reviewActionId ?? null,
-                previewRuntimePlaybackType:
-                  initialPreviewAction?.playbackMode ?? null,
-                previewAppliedActionEffectPresets:
-                  initialPreviewAction?.effectPresets.join(" ") ?? "",
-                imageMarkerAttribute:
-                  "data-action-editor-create-group-image-preview",
-              })}
+							${previewStageMarkup}
 						</span>
 					</button>
 					<p class="pet-action-editor-create-group-page__preview-note">点击左侧预览即可从当前套组图库更换图片；它不会覆盖同槽位的系统动作组。</p>
