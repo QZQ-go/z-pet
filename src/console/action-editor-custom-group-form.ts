@@ -237,10 +237,12 @@ export function renderCustomActionGroupForm({
       initialPreviewAction?.effectPresets.join(" ") ?? "",
     imageMarkerAttribute:
       "data-action-editor-create-group-image-preview",
+    stageVariant: "authoring-main",
   });
   const previewStageMarkup = renderConsolePetStageFrame({
     content: previewMediaMarkup,
     className: "pet-action-editor-create-group-page__stage",
+    variant: "authoring-main",
     tagName: "span",
     attributes: {
       "data-action-editor-create-group-stage": initialSlot,

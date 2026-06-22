@@ -38,7 +38,10 @@ import {
 	projectPetSuiteCardSummary,
 	type PetSuiteCardSummary,
 } from "./suite-card-summary";
-import { renderConsolePetPreviewStage } from "./pet-preview-stage";
+import {
+	renderConsolePetPreviewStage,
+	type ConsolePetStageVariant,
+} from "./pet-preview-stage";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { renderSelectMenu } from "./select-menu";
 import { renderConsoleFloatingAction } from "./workspace-header-actions";
@@ -539,6 +542,7 @@ export function renderActionEditorActionGroupPreviewMedia({
 	previewRuntimePlaybackType,
 	previewAppliedActionEffectPresets,
 	imageMarkerAttribute,
+	stageVariant = "authoring-compact",
 }: {
 	slot: PetVisualSlot;
 	name: string;
@@ -548,6 +552,7 @@ export function renderActionEditorActionGroupPreviewMedia({
 	previewRuntimePlaybackType: "once" | "loop" | null;
 	previewAppliedActionEffectPresets: string;
 	imageMarkerAttribute?: "data-action-editor-create-group-image-preview";
+	stageVariant?: ConsolePetStageVariant;
 }): string {
 	const escapedSlot = escapeHtml(slot);
 	const escapedName = escapeHtml(name);
@@ -561,6 +566,7 @@ export function renderActionEditorActionGroupPreviewMedia({
 		return renderActionEditorPreviewStage(
 			"runtime-idle",
 			renderActionEditorEmptyPreview({ slot, label: name }),
+			stageVariant,
 		);
 	}
 
@@ -577,12 +583,18 @@ export function renderActionEditorActionGroupPreviewMedia({
 				appliedActionId: null,
 				playbackMode: null,
 				effectPresets: "",
+				stageVariant,
 			}),
+			stageVariant,
 		);
 	}
 
 	if (previewAppliedActionId === null || previewRuntimePlaybackType === null) {
-		return `<img class="pet-console-asset-card__preview pet-action-editor-action-card__preview" data-settings-preview="${escapedSlot}"${imageMarkerAttributeMarkup} src="${escapedPreviewSrc}" alt="${escapedName}" />`;
+		return renderActionEditorPreviewStage(
+			"runtime-idle",
+			`<img class="pet-console-asset-card__preview pet-action-editor-action-card__preview" data-settings-preview="${escapedSlot}"${imageMarkerAttributeMarkup} src="${escapedPreviewSrc}" alt="${escapedName}" />`,
+			stageVariant,
+		);
 	}
 
 	return renderActionEditorPreviewStage(
@@ -595,7 +607,9 @@ export function renderActionEditorActionGroupPreviewMedia({
 			playbackMode: previewRuntimePlaybackType,
 			effectPresets: previewAppliedActionEffectPresets,
 			imageMarkerAttribute,
+			stageVariant,
 		}),
+		stageVariant,
 	);
 }
 
@@ -621,10 +635,12 @@ export function renderActionEditorEmptyPreview({
 export function renderActionEditorPreviewStage(
 	previewStageType: "runtime-action" | "runtime-idle",
 	previewContent: string,
+	stageVariant: ConsolePetStageVariant = "authoring-compact",
 ): string {
 	return `
 		<span
 			class="pet-action-editor-action-card__preview-stage"
+			data-console-pet-stage-frame="${stageVariant}"
 			data-action-editor-preview-stage="${previewStageType}"
 		>
 			${previewContent}
@@ -640,6 +656,7 @@ export function renderActionEditorRuntimePreview({
 	playbackMode,
 	effectPresets,
 	imageMarkerAttribute,
+	stageVariant = "authoring-compact",
 }: {
 	slot: string;
 	name: string;
@@ -648,6 +665,7 @@ export function renderActionEditorRuntimePreview({
 	playbackMode: "once" | "loop" | null;
 	effectPresets: string;
 	imageMarkerAttribute?: "data-action-editor-create-group-image-preview";
+	stageVariant?: ConsolePetStageVariant;
 }): string {
 	const runtimePreviewType = appliedActionId !== null ? "action" : "idle";
 
@@ -660,6 +678,7 @@ export function renderActionEditorRuntimePreview({
 		name,
 		previewSrc,
 		stageClassName: "pet-action-editor-action-card__runtime-preview-stage",
+		stageVariant,
 		stageAttributes: {
 			"data-action-editor-runtime-preview": runtimePreviewType,
 			"data-action-editor-preview-action-id":

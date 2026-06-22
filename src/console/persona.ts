@@ -142,6 +142,7 @@ export function renderPetTraitsPanel({
 		name: `${displayName}静息状态预览`,
 		previewSrc: idlePreviewAsset.src,
 		stageClassName: "pet-console-traits-preview__pet",
+		stageVariant: "object-detail",
 		stageAttributes: {
 			"data-traits-preview-stage": "idle",
 		},
@@ -168,6 +169,7 @@ export function renderPetTraitsPanel({
 			${renderDividerEditor({ dividerPercent })}
 		`.trim(),
 		className: "pet-console-traits-preview__stage",
+		variant: "object-detail",
 		actionMarkup: traitsPreviewActionsMarkup,
 	});
 

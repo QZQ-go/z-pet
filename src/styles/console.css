@@ -56,21 +56,34 @@
 }
 
 .pet-console-pet-stage-frame {
+  --pet-console-stage-frame-width: min(100%, 560px, calc((100vh - 220px) * 7 / 8));
+  --pet-console-stage-frame-max-height: min(640px, calc(100vh - 220px));
+  --pet-console-stage-frame-padding: 12px;
+  --pet-console-stage-subject-width: min(62%, 274px);
+  --pet-console-stage-subject-ratio: 320 / 440;
   position: relative;
   box-sizing: border-box;
-  width: min(100%, 560px, calc((100vh - 220px) * 7 / 8));
-  max-height: min(640px, calc(100vh - 220px));
+  width: var(--pet-console-stage-frame-width);
+  max-height: var(--pet-console-stage-frame-max-height);
   min-height: 0;
   aspect-ratio: 7 / 8;
   display: grid;
   place-items: center;
-  padding: 12px;
+  padding: var(--pet-console-stage-frame-padding);
   overflow: hidden;
   border-radius: 10px;
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.18)),
     color-mix(in srgb, var(--pet-console-surface-soft) 82%, var(--pet-console-surface) 18%);
   box-shadow: inset 0 0 0 1px var(--pet-console-border);
+}
+
+.pet-console-pet-stage-frame[data-console-pet-stage-frame="authoring-compact"],
+.pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-compact"] {
+  --pet-console-stage-frame-width: 100%;
+  --pet-console-stage-frame-max-height: none;
+  --pet-console-stage-frame-padding: 10px;
+  --pet-console-stage-subject-width: min(70%, 220px);
 }
 
 .pet-console-pet-preview-stage .pet-card {
@@ -102,6 +115,54 @@
 ) {
   width: 100%;
   height: 100%;
+}
+
+.pet-console-pet-preview-stage[data-console-pet-stage-variant],
+.pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame],
+.pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame] > .pet-action-editor-action-card__preview,
+.pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame] > .pet-action-editor-empty-preview {
+  display: grid;
+  place-items: center;
+}
+
+.pet-console-pet-stage-frame > .pet-console-pet-preview-stage,
+.pet-console-pet-stage-frame > .pet-action-editor-action-card__preview-stage,
+.pet-console-pet-preview-stage[data-console-pet-stage-variant="authoring-main"],
+.pet-console-pet-preview-stage[data-console-pet-stage-variant="object-detail"] {
+  width: var(--pet-console-stage-subject-width);
+  height: auto;
+  min-height: 0;
+  aspect-ratio: var(--pet-console-stage-subject-ratio);
+}
+
+.pet-console-pet-stage-frame > .pet-action-editor-action-card__preview-stage > .pet-action-editor-action-card__preview,
+.pet-console-pet-stage-frame > .pet-action-editor-action-card__preview-stage > .pet-action-editor-empty-preview {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  aspect-ratio: var(--pet-console-stage-subject-ratio);
+}
+
+.pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-compact"] {
+  box-sizing: border-box;
+  width: var(--pet-console-stage-frame-width);
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--pet-console-border) 64%, transparent);
+  border-radius: 8px;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--pet-console-surface-strong) 72%, transparent),
+      color-mix(in srgb, var(--pet-console-surface) 94%, transparent)
+    );
+}
+
+.pet-action-editor-action-card__preview-stage[data-console-pet-stage-frame="authoring-compact"] > .pet-action-editor-action-card__preview,
+.pet-console-pet-preview-stage[data-console-pet-stage-variant="authoring-compact"] {
+  width: var(--pet-console-stage-subject-width);
+  height: auto;
+  aspect-ratio: var(--pet-console-stage-subject-ratio);
 }
 
 .pet-console-nav {

@@ -2,12 +2,17 @@ import { renderPetMotionLayerStack } from "../runtime/pet-stage";
 import { escapeHtml } from "./rendering";
 
 type PreviewStageAttributeValue = string | boolean | null | undefined;
+export type ConsolePetStageVariant =
+	| "object-detail"
+	| "authoring-main"
+	| "authoring-compact";
 
 export interface RenderConsolePetPreviewStageOptions {
 	slot: string;
 	name: string;
 	previewSrc: string;
-	stageClassName: string;
+	stageClassName?: string;
+	stageVariant?: ConsolePetStageVariant;
 	stageAttributes?: Record<string, PreviewStageAttributeValue>;
 	imageClassName: string;
 	imageAttributes?: Record<string, PreviewStageAttributeValue>;
@@ -19,6 +24,7 @@ export interface RenderConsolePetPreviewStageOptions {
 export interface RenderConsolePetStageFrameOptions {
 	content: string;
 	className?: string;
+	variant?: ConsolePetStageVariant;
 	attributes?: Record<string, PreviewStageAttributeValue>;
 	actionMarkup?: string;
 	tagName?: "div" | "span";
@@ -55,7 +61,8 @@ export function renderConsolePetPreviewStage({
 	slot,
 	name,
 	previewSrc,
-	stageClassName,
+	stageClassName = "",
+	stageVariant,
 	stageAttributes,
 	imageClassName,
 	imageAttributes,
@@ -73,6 +80,7 @@ export function renderConsolePetPreviewStage({
 			normalizedEffectPresets.length > 0 ? normalizedEffectPresets : null,
 	};
 	const mergedStageAttributes = {
+		"data-console-pet-stage-variant": stageVariant,
 		...stageAttributes,
 		...petRuntimeAttributes,
 	};
@@ -81,9 +89,18 @@ export function renderConsolePetPreviewStage({
 		...imageAttributes,
 	};
 
+	const normalizedClassName = stageClassName.trim();
+	const stageClasses = [
+		"pet-stage",
+		"pet-console-pet-preview-stage",
+		normalizedClassName,
+	]
+		.filter((value) => value.length > 0)
+		.join(" ");
+
 	return `
 		<span
-			class="pet-stage pet-console-pet-preview-stage ${stageClassName}"
+			class="${stageClasses}"
 			${renderAttributes(mergedStageAttributes)}
 		>
 			<span class="pet-card pet-card--idle pet-card--front-visible">
@@ -113,6 +130,7 @@ export function renderConsolePetPreviewStage({
 export function renderConsolePetStageFrame({
 	content,
 	className = "",
+	variant = "authoring-main",
 	attributes,
 	actionMarkup = "",
 	tagName = "div",
@@ -126,7 +144,7 @@ export function renderConsolePetStageFrame({
 		.join(" ");
 
 	return `
-		<${tagName} class="${frameClassName}"${renderAttributes(attributes)}>
+		<${tagName} class="${frameClassName}" data-console-pet-stage-frame="${variant}"${renderAttributes(attributes)}>
 			${actionMarkup}
 			${content}
 		</${tagName}>

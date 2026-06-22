@@ -8,6 +8,10 @@ import {
   renderActionEditorActionGroupPreviewMedia,
   renderActionEditorEmptyPreview,
 } from "./panels";
+import {
+  renderConsolePetStageFrame,
+  type ConsolePetStageVariant,
+} from "./pet-preview-stage";
 import { escapeHtml, formatDuration } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import {
@@ -425,13 +429,16 @@ function renderActionEditorMaterialPreviewPanel({
   showHeading = true,
   showRailSelectedLabel = true,
   addActionLabel = "添加素材",
+  stageVariant,
 }: {
   actionGroup: PetActionEditorActionGroup;
   activeMaterialId: string | null;
   showHeading?: boolean;
   showRailSelectedLabel?: boolean;
   addActionLabel?: string;
+  stageVariant?: ConsolePetStageVariant;
 }): string {
+  const resolvedStageVariant = stageVariant ?? "authoring-compact";
   const selectedMaterial = resolveActionEditorSelectedMaterial({
     actionGroup,
     activeMaterialId,
@@ -460,6 +467,15 @@ function renderActionEditorMaterialPreviewPanel({
     previewRuntimePlaybackType: actionGroup.summary.previewRuntimePlaybackType,
     previewAppliedActionEffectPresets:
       actionGroup.summary.previewAppliedActionEffectPresets,
+    stageVariant: resolvedStageVariant,
+  });
+  const previewStageMarkup = renderConsolePetStageFrame({
+    content: previewMarkup,
+    className: "pet-action-editor-material-preview__stage-shell",
+    variant: resolvedStageVariant,
+    attributes: {
+      "data-action-editor-material-preview-stage": true,
+    },
   });
   const selectedLabel = selectedMaterial
     ? resolveActionEditorMaterialLabel(
@@ -470,9 +486,7 @@ function renderActionEditorMaterialPreviewPanel({
 
   return `
 			<section class="pet-action-editor-material-preview" data-action-editor-material-preview data-action-editor-material-preview-group="${escapeHtml(actionGroup.id)}">
-				<div class="pet-action-editor-material-preview__stage-shell" data-action-editor-material-preview-stage>
-					${previewMarkup}
-				</div>
+				${previewStageMarkup}
 				<div class="pet-action-editor-material-preview__gallery">
 					${showHeading ? `<div class="pet-action-editor-material-preview__heading">
 						<div class="pet-action-editor-material-preview__title-row">
@@ -845,6 +859,7 @@ export function renderActionEditorAdvancedWorkspace({
             showHeading: false,
             showRailSelectedLabel: true,
             addActionLabel: "切换素材",
+            stageVariant: "authoring-main",
           })}
 				</section>
 				<aside class="pet-action-editor-advanced-inspector" data-action-editor-inspector>
