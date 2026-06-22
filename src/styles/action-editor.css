@@ -652,12 +652,20 @@
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb {
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  box-sizing: border-box;
   border-radius: 7px;
   background: color-mix(in srgb, var(--pet-console-surface-strong) 54%, transparent);
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb img {
-  padding: 8px;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
   transform: none;
   transform-origin: center center;
 }
@@ -665,11 +673,16 @@
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-tile--image-only .pet-action-editor-gallery-row__material-thumb {
   width: 100%;
   height: 100%;
+  padding: 6px;
   border-radius: 7px;
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-tile--image-only .pet-action-editor-gallery-row__material-thumb img {
-  padding: 6px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  object-position: center;
 }
 
 .pet-action-editor-gallery-row__image-only-empty {
@@ -996,19 +1009,22 @@
 .pet-action-editor-gallery-row__material-thumb {
   display: grid;
   place-items: center;
+  width: 100%;
+  height: 100%;
   min-width: 0;
+  padding: 6px;
+  box-sizing: border-box;
   overflow: hidden;
   border-radius: 6px;
   background: var(--pet-console-surface-strong);
 }
 
 .pet-action-editor-gallery-row__material-thumb img {
+  display: block;
   width: 100%;
   height: 100%;
-  padding: 6px;
-  box-sizing: border-box;
   object-fit: contain;
-  object-position: center bottom;
+  object-position: center;
 }
 
 .pet-action-editor-gallery-row__material-meta {
@@ -2145,7 +2161,7 @@
     linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(245, 245, 247, 0.86)),
     var(--pet-console-bg);
   object-fit: contain;
-  object-position: center bottom;
+  object-position: center;
 }
 
 .pet-action-editor-material-pool-page {
@@ -2213,18 +2229,20 @@
   place-items: center;
   width: 80px;
   aspect-ratio: 1;
+  padding: 8px;
+  box-sizing: border-box;
   overflow: hidden;
   border-radius: 8px;
   background: var(--pet-console-surface-strong);
 }
 
 .pet-action-editor-material-pool__thumb img {
+  display: block;
   width: 100%;
-  height: 100%;
-  padding: 8px;
-  box-sizing: border-box;
+  height: auto;
+  aspect-ratio: 1 / 1;
   object-fit: contain;
-  object-position: center bottom;
+  object-position: center;
 }
 
 .pet-action-editor-material-pool__item-copy {
@@ -2295,7 +2313,7 @@
   border-radius: 8px;
   background: var(--pet-console-surface-strong);
   object-fit: contain;
-  object-position: center bottom;
+  object-position: center;
 }
 
 .pet-action-editor-material-pool__catalog-item span {
