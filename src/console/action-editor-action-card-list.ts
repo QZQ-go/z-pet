@@ -706,7 +706,6 @@ function renderActionEditorActionGroupActions({
   if (isAdvancedMode) {
     return `
 			<div class="pet-action-editor-gallery-row__actions">
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-switch-material="${actionGroupId}">切换素材</button>
 				${renderActionEditorActionGroupMenu({
         actionGroupId: actionGroup.id,
         openMenuId,

@@ -391,7 +391,7 @@ describe("action-editor-panel", () => {
     });
   });
 
-  it("switches the advanced editor material without adding extra pool operations", () => {
+  it("keeps the advanced editor free of material switching controls", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -448,15 +448,9 @@ describe("action-editor-panel", () => {
 
     openActionEditorAdvancedEditor(root);
 
-    const switchMaterialButton = root.querySelector<HTMLButtonElement>(
-      '[data-action-editor-switch-material="rest-phone"]',
-    );
-
-    if (!switchMaterialButton) {
-      throw new Error("Expected advanced action editor switch material action");
-    }
-
-    expect(switchMaterialButton.textContent).toContain("切换素材");
+    expect(
+      root.querySelector('[data-action-editor-switch-material="rest-phone"]'),
+    ).toBeNull();
     expect(
       root.querySelector('[data-action-editor-add-material="rest-phone"]'),
     ).toBeNull();
@@ -466,18 +460,8 @@ describe("action-editor-panel", () => {
     expect(
       root.querySelector('[data-action-editor-manage-materials="rest-phone"]'),
     ).toBeNull();
-
-    switchMaterialButton.click();
-
-    const item = root.querySelector<HTMLElement>(
-      '[data-action-editor-picker-item="gallery-2"]',
-    );
-
-    if (!item) {
-      throw new Error("Expected advanced action editor picker item to mount");
-    }
-
-    item.click();
+    expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
+    expect(root.textContent).not.toContain("切换素材");
 
     const preferences = loadPetPreferences(storage);
 
@@ -485,33 +469,21 @@ describe("action-editor-panel", () => {
     expect(preferences.actionGroupMaterialPools).toEqual([
       {
         actionGroupId: "rest-phone",
-        coverAssetRef: { type: "user", assetId: "user:gallery-2" },
+        coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
         materialRefs: [
           {
-            assetRef: { type: "user", assetId: "user:gallery-2" },
+            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
             enabled: true,
-            label: "Happy pose",
+            label: "手机动作组",
+          },
+          {
+            assetRef: { type: "user", assetId: "user:gallery-1" },
+            enabled: true,
+            label: "Quiet idle",
           },
         ],
       },
     ]);
-    expect(
-      preferences.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find(
-        (group) => group.id === "rest-phone",
-      )?.visual.materialPool.materials,
-    ).toEqual([
-      expect.objectContaining({
-        assetRef: { type: "user", assetId: "user:gallery-2" },
-        enabled: true,
-        label: "Happy pose",
-      }),
-    ]);
-    expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
-    expect(toastControllerShowMock).toHaveBeenCalledWith({
-      title: "素材已切换",
-      message: "Happy pose",
-      tone: "success",
-    });
   });
 
   it("renders and persists suite trigger bindings from action-group cards", () => {

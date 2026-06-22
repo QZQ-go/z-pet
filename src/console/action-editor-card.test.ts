@@ -805,8 +805,7 @@ describe("action-editor-card", () => {
     expect(shyCard.textContent).toContain("静息");
     expect(
       shyCard.querySelector('[data-action-editor-switch-material="feedback-shy"]')
-        ?.textContent,
-    ).toContain("切换素材");
+    ).toBeNull();
     expect(
       shyCard.querySelector('[data-action-editor-add-material="feedback-shy"]'),
     ).toBeNull();

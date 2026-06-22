@@ -99,9 +99,6 @@ describe("action-editor-duration-template", () => {
 		});
 
 		const detail = openActionGroupDetail(root, "rest-phone");
-		const switchMaterialButton = detail.querySelector<HTMLButtonElement>(
-			'[data-action-editor-switch-material="rest-phone"]',
-		);
 		const durationInput = detail.querySelector<HTMLInputElement>(
 			'[data-action-editor-duration="rest-phone"]',
 		);
@@ -109,11 +106,13 @@ describe("action-editor-duration-template", () => {
 			'[data-action-editor-action-template="rest-phone"]',
 		);
 
-		if (!switchMaterialButton || !durationInput || !actionTemplateSelect) {
+		if (!durationInput || !actionTemplateSelect) {
 			throw new Error("Expected rest-phone actionEditor card controls to mount");
 		}
 
-		expect(switchMaterialButton.textContent).toContain("切换素材");
+		expect(
+			detail.querySelector('[data-action-editor-switch-material="rest-phone"]'),
+		).toBeNull();
 		expect(
 			detail.querySelector('[data-action-editor-add-material="rest-phone"]'),
 		).toBeNull();
