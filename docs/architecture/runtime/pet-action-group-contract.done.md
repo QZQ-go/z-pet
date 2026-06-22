@@ -108,7 +108,7 @@
 随着动作组素材池路线推进，Visual Contract 需要明确分成两层：
 
 - `动作组选择`：scheduler / orchestrator / trigger binding 决定是否进入某个动作组。
-- `素材选择`：进入动作组后，image manager / runtime-facing projection 从该动作组当前启用的素材集合中选择一张表现素材。
+- `素材选择`：进入动作组后，runtime-facing projection / image manager 边界从该动作组当前启用的素材集合中选择一张表现素材；当前运行时对每个动作组使用内存态 shuffle bag，一轮内尽量用完所有启用素材后再重复，并避免跨轮首尾连续同一张。
 
 这两层不能互相污染。空闲自由活动、点击反馈或 AI 表情入口仍然先选择动作组；动作组被选中以后，才在这个动作组的素材池内选择雪糕、喝水、饼干或其他具体图片表现。素材池的存在不应让 scheduler 直接调度单张图片，也不应让某张图片反向变成独立行为触发条件。
 

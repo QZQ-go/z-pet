@@ -1,4 +1,5 @@
 import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-model";
+import type { PetActionGroupMaterialProjection } from "../suite/pet-action-editor-model";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { resolvePetFeedbackTarget } from "./pet-feedback-target";
 import type { PetHitTester } from "./pet-hit-test";
@@ -103,6 +104,12 @@ interface CreatePetRuntimeOptions {
   random?: () => number;
 }
 
+interface RuntimeMaterialShuffleBag {
+  signature: string;
+  remainingMaterialIds: string[];
+  lastMaterialId: string | null;
+}
+
 export interface PetRuntime {
   attach(): void;
   detach(): void;
@@ -165,6 +172,7 @@ export function createPetRuntime({
   let activeRuntimeActionGroup: PetActionEditorActionGroup | null = null;
   let activeRuntimeActionToken: PetRuntimeActionGroupMode | null = null;
   let activeRuntimeActionGroupId: string | undefined;
+  const materialShuffleBags = new Map<string, RuntimeMaterialShuffleBag>();
   let lastVisualSlot: PetMode = initialState.mode;
   let lastDiagnosticSnapshot: PetRuntimeDiagnosticSnapshot;
   let activeClickFeedbackTimer: {
@@ -315,11 +323,10 @@ export function createPetRuntime({
       return actionGroup;
     }
 
-    const index = Math.min(
-      candidates.length - 1,
-      Math.max(0, Math.floor(random() * candidates.length)),
-    );
-    const selectedMaterial = candidates[index];
+    const selectedMaterial = drawRuntimeMaterialFromShuffleBag({
+      actionGroupId: actionGroup.id,
+      candidates,
+    });
     if (!selectedMaterial.src) {
       return actionGroup;
     }
@@ -332,6 +339,83 @@ export function createPetRuntime({
         assetKey: selectedMaterial.id,
       },
     };
+  }
+
+  function drawRuntimeMaterialFromShuffleBag({
+    actionGroupId,
+    candidates,
+  }: {
+    actionGroupId: string;
+    candidates: PetActionGroupMaterialProjection[];
+  }): PetActionGroupMaterialProjection {
+    const candidateById = new Map(
+      candidates.map((material) => [material.id, material]),
+    );
+    const signature = createRuntimeMaterialPoolSignature(candidates);
+    const existingBag = materialShuffleBags.get(actionGroupId);
+    const bag =
+      existingBag && existingBag.signature === signature
+        ? existingBag
+        : {
+            signature,
+            remainingMaterialIds: [],
+            lastMaterialId: existingBag?.lastMaterialId ?? null,
+          };
+
+    if (bag.remainingMaterialIds.length === 0) {
+      bag.remainingMaterialIds = createShuffledRuntimeMaterialIds({
+        candidates,
+        previousMaterialId: bag.lastMaterialId,
+      });
+    }
+
+    const selectedMaterialId = bag.remainingMaterialIds.shift();
+    const selectedMaterial =
+      (selectedMaterialId ? candidateById.get(selectedMaterialId) : undefined) ??
+      candidates[0];
+
+    bag.lastMaterialId = selectedMaterial.id;
+    materialShuffleBags.set(actionGroupId, bag);
+
+    return selectedMaterial;
+  }
+
+  function createRuntimeMaterialPoolSignature(
+    candidates: PetActionGroupMaterialProjection[],
+  ): string {
+    return candidates
+      .map((material) => `${material.id}:${material.src ?? ""}`)
+      .join("|");
+  }
+
+  function createShuffledRuntimeMaterialIds({
+    candidates,
+    previousMaterialId,
+  }: {
+    candidates: PetActionGroupMaterialProjection[];
+    previousMaterialId: string | null;
+  }): string[] {
+    const materialIds = candidates.map((material) => material.id);
+    for (let index = materialIds.length - 1; index > 0; index -= 1) {
+      const swapIndex = Math.min(
+        index,
+        Math.max(0, Math.floor(random() * (index + 1))),
+      );
+      [materialIds[index], materialIds[swapIndex]] = [
+        materialIds[swapIndex],
+        materialIds[index],
+      ];
+    }
+
+    if (
+      materialIds.length > 1 &&
+      previousMaterialId !== null &&
+      materialIds[0] === previousMaterialId
+    ) {
+      [materialIds[0], materialIds[1]] = [materialIds[1], materialIds[0]];
+    }
+
+    return materialIds;
   }
 
   function setActiveRuntimeActionGroup(

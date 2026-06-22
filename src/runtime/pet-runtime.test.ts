@@ -1204,7 +1204,7 @@ describe("pet-runtime", () => {
       appearance: createTestAppearance(),
       actionGroups: actionEditorModel.actionGroups,
       availableActionGroupModes: ["idle", "expression-happy"],
-      random: () => 0.75,
+      random: () => 0,
     });
 
     runtime.attach();
@@ -1226,6 +1226,84 @@ describe("pet-runtime", () => {
       assetKey: "expression-happy:material-2",
       assetSrcKind: "app-data",
     });
+  });
+
+  it("rotates action group materials through a shuffled bag before repeating", async () => {
+    const harness = createRuntimeHarness();
+    const actionEditorModel = createDesktopPetActionEditorModel({
+      appearanceSources: {},
+      actionGroupSettings: {},
+      actionGroupMaterialPools: [
+        {
+          actionGroupId: "expression-happy",
+          coverAssetRef: { type: "user", assetId: "user:happy-a" },
+          materialRefs: [
+            {
+              assetRef: { type: "user", assetId: "user:happy-a" },
+              enabled: true,
+            },
+            {
+              assetRef: { type: "user", assetId: "user:happy-b" },
+              enabled: true,
+            },
+            {
+              assetRef: { type: "user", assetId: "user:happy-c" },
+              enabled: true,
+            },
+          ],
+          resolvedMaterialSources: {
+            "user:happy-a": "asset://local/happy-a.webp",
+            "user:happy-b": "asset://local/happy-b.webp",
+            "user:happy-c": "asset://local/happy-c.webp",
+          },
+        },
+      ],
+    });
+    const random = vi
+      .fn()
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.99)
+      .mockReturnValueOnce(0.99);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      actionGroups: actionEditorModel.actionGroups,
+      availableActionGroupModes: ["idle", "expression-happy"],
+      random,
+    });
+
+    runtime.attach();
+
+    const drawnAssetKeys: Array<string | undefined> = [];
+    for (let drawIndex = 0; drawIndex < 4; drawIndex += 1) {
+      await runtime.dispatch({
+        type: "play-action-group",
+        actionToken: "expression-happy",
+      });
+      drawnAssetKeys.push(runtime.getDiagnosticSnapshot().assetKey);
+      await runtime.dispatch({
+        type: "stop-action-group",
+        actionToken: "expression-happy",
+      });
+    }
+
+    expect(drawnAssetKeys).toEqual([
+      "expression-happy:material-3",
+      "expression-happy:material-2",
+      "expression-happy:material-1",
+      "expression-happy:material-3",
+    ]);
+    expect(new Set(drawnAssetKeys.slice(0, 3)).size).toBe(3);
+    expect(drawnAssetKeys[3]).not.toBe(drawnAssetKeys[2]);
   });
 
   it("returns ignored result for unavailable play-action-group commands", async () => {
