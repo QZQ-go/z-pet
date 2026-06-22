@@ -473,7 +473,7 @@ function renderActionEditorMaterialPreviewPanel({
 				<div class="pet-action-editor-material-preview__stage-shell" data-action-editor-material-preview-stage>
 					${previewMarkup}
 				</div>
-				<div class="pet-action-editor-material-preview__inspector">
+				<div class="pet-action-editor-material-preview__gallery">
 					${showHeading ? `<div class="pet-action-editor-material-preview__heading">
 						<div class="pet-action-editor-material-preview__title-row">
 							<span>${escapeHtml(actionGroup.definition.stateGroupTag)}</span>
@@ -615,9 +615,8 @@ function renderActionEditorActionGroupActions({
 }): string {
   if (isAdvancedMode) {
     return `
-		<div class="pet-action-editor-gallery-row__actions">
-			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-choose-library="${actionGroupId}" data-action-editor-add-material="${actionGroupId}">切换素材</button>
-			${renderActionEditorActionGroupMenu({
+			<div class="pet-action-editor-gallery-row__actions">
+				${renderActionEditorActionGroupMenu({
         actionGroupId: actionGroup.id,
         openMenuId,
         canDelete,
@@ -676,21 +675,21 @@ function renderActionEditorAdvancedControls({
     : "";
 
   return `
-		<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
-			<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
-				<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-					<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
-					<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
-				</div>
-				<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
-				<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长。</span>
-			</label>
-			<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
-				<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-					<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
-				</div>
-				<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
-					${
+			<div class="pet-action-editor-action-card__controls" data-action-editor-detail-controls="${actionGroupId}">
+				<div class="pet-action-editor-action-card__primary-controls">
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
+							<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
+						</div>
+						<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
+					</label>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
+						</div>
+						<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
+							${
             summary.availableAppliedActions.length === 0
               ? `<option value="" selected>该动作组尚未注册模板</option>`
               : `${idleDefaultOption}${summary.availableAppliedActions
@@ -698,12 +697,13 @@ function renderActionEditorAdvancedControls({
                     (action) =>
                       `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
                   )
-                  .join("")}`
+	                  .join("")}`
           }
-				</select>
-				<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
-			</label>
-			${renderActionEditorTriggerField({
+						</select>
+					</label>
+					<span class="${PET_CONSOLE_UI_CLASSES.fieldHint} pet-action-editor-action-card__primary-hint">${escapeHtml(`时长会同步保存；${actionFieldHint}`)}</span>
+				</div>
+				${renderActionEditorTriggerField({
         actionGroup,
         triggerBindings,
       })}
