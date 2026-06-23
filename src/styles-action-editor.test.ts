@@ -79,11 +79,19 @@ describe('action editor styles contract', () => {
 		expectRuleContains('.pet-action-editor-create-group-page__parameters', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
-			/border-radius:\s*8px;/,
-			/background-clip:\s*padding-box;/,
+			/align-content:\s*start;/,
+			/gap:\s*12px;/,
+			/padding-left:\s*16px;/,
+			/border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/background:\s*transparent;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__inspector-header', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+max-content;/,
+			/gap:\s*10px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field', [
-			/padding:\s*10px\s+12px;/,
+			/padding:\s*12px\s+0;/,
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 			/box-shadow:\s*none;/,
@@ -97,12 +105,17 @@ describe('action editor styles contract', () => {
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field--row', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(92px,\s*0\.34fr\)\s+minmax\(0,\s*1fr\);/,
+			/grid-template-columns:\s*minmax\(112px,\s*0\.4fr\)\s+minmax\(0,\s*1fr\);/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__select-menu', [
 			/--pet-ui-select-menu-trigger-height:\s*30px;/,
 			/--pet-ui-select-menu-font-size:\s*13px;/,
 			/--pet-ui-select-menu-trigger-radius:\s*7px;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__field input[type="range"]', [
+			/width:\s*100%;/,
+			/min-width:\s*0;/,
+			/margin:\s*0;/,
 		]);
 		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-create-group-page__stage/, [
 			/--pet-console-stage-frame-width:\s*min\(100%,\s*560px,\s*calc\(\(100vh\s*-\s*220px\)\s*\*\s*7\s*\/\s*8\)\);/,

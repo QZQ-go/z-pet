@@ -204,6 +204,9 @@ describe("action-editor-create-group-panel", () => {
 			parameterColumn.querySelector("[data-action-editor-create-group-name]"),
 		).not.toBeNull();
 		expect(
+			parameterColumn.querySelector(".pet-action-editor-create-group-page__inspector-header"),
+		).not.toBeNull();
+		expect(
 			parameterColumn.querySelector('[data-action-editor-create-group-section="behavior"]'),
 		).not.toBeNull();
 		expect(

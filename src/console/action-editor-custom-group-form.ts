@@ -261,14 +261,21 @@ export function renderCustomActionGroupForm({
 					<p class="pet-action-editor-create-group-page__preview-note">点击左侧预览即可从当前套组图库更换图片；它不会覆盖同槽位的系统动作组。</p>
 				</div>
 				<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
+					<div class="pet-action-editor-create-group-page__inspector-header">
+						<div>
+							<p>Action Setup</p>
+							<h3>${escapeHtml(initialName)}</h3>
+						</div>
+						<span>${escapeHtml(selectedImageLabel)}</span>
+					</div>
 					<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
 						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
 							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作组名称</span>
 						</div>
 						<input id="action-editor-create-group-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
-						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">这个名称只属于新建的动作组。</span>
 					</label>
 					<div class="pet-action-editor-create-group-page__field-section" data-action-editor-create-group-section="behavior">
+						<p class="pet-action-editor-create-group-page__section-label">行为身份</p>
 						<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-state-group">
 							<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
 								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">归属状态组</span>
@@ -290,7 +297,6 @@ export function renderCustomActionGroupForm({
                   menuAttribute: "data-action-editor-create-group-state-group-menu",
                   className: "pet-action-editor-create-group-page__select-menu",
                 })}
-								<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">静息状态组作为系统兜底，不参与新增。</span>
 							</div>
 						</label>
 						<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-slot">
@@ -317,11 +323,11 @@ export function renderCustomActionGroupForm({
                   menuAttribute: "data-action-editor-create-group-slot-menu",
                   className: "pet-action-editor-create-group-page__select-menu",
                 })}
-								<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">复用运行时语义，保留独立图片、模板和时长。</span>
 							</div>
 						</label>
 					</div>
 					<div class="pet-action-editor-create-group-page__field-section" data-action-editor-create-group-section="motion">
+						<p class="pet-action-editor-create-group-page__section-label">表演参数</p>
 						<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-template">
 							<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
 								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
@@ -340,7 +346,6 @@ export function renderCustomActionGroupForm({
                   menuAttribute: "data-action-editor-create-group-template-menu",
                   className: "pet-action-editor-create-group-page__select-menu",
                 })}
-								<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">提交后成为这组动作的默认模板。</span>
 							</div>
 						</label>
 						<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-duration">
@@ -350,7 +355,6 @@ export function renderCustomActionGroupForm({
 							</div>
 							<div class="pet-action-editor-create-group-page__control-stack">
 								<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
-								<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">沿用动作编辑卡片的时长范围。</span>
 							</div>
 						</label>
 					</div>

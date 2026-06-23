@@ -1879,27 +1879,75 @@
 .pet-action-editor-create-group-page__parameters {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
+  align-content: start;
+  gap: 12px;
   min-width: 0;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--pet-console-surface) 92%, transparent);
-  background-clip: padding-box;
+  padding-left: 16px;
+  border-left: 1px solid var(--pet-console-border);
+  background: transparent;
+}
+
+.pet-action-editor-create-group-page__inspector-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: start;
+  gap: 10px;
+  min-width: 0;
+  padding-bottom: 4px;
+}
+
+.pet-action-editor-create-group-page__inspector-header p {
+  margin: 0 0 4px;
+  color: var(--pet-console-subtle);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.pet-action-editor-create-group-page__inspector-header h3 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-display);
+  font-size: 19px;
+  line-height: 1.2;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-action-editor-create-group-page__inspector-header span {
+  max-width: 148px;
+  overflow: hidden;
+  padding: 3px 7px;
+  border: 1px solid color-mix(in srgb, var(--pet-console-accent) 24%, var(--pet-console-border));
+  border-radius: var(--pet-ui-radius-pill);
+  color: var(--pet-console-accent);
+  font-size: 12px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pet-action-editor-create-group-page__field-section {
   display: grid;
   min-width: 0;
+  border-top: 1px solid var(--pet-console-border);
 }
 
-.pet-action-editor-create-group-page__field-section + .pet-action-editor-create-group-page__field-section {
-  border-top: 1px solid var(--pet-console-border);
+.pet-action-editor-create-group-page__section-label {
+  margin: 0;
+  padding: 12px 0 2px;
+  color: var(--pet-console-subtle);
+  font-size: 12px;
+  font-weight: 650;
 }
 
 .pet-action-editor-create-group-page__field {
   min-width: 0;
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1912,14 +1960,12 @@
 
 .pet-action-editor-create-group-page__name-field {
   gap: 8px;
-  padding: 12px;
-  border-radius: 8px 8px 0 0;
-  background: color-mix(in srgb, var(--pet-console-surface) 82%, var(--pet-console-surface-soft));
+  padding: 0 0 14px;
 }
 
 .pet-action-editor-create-group-page__name-field .pet-console-field__title {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .pet-action-editor-create-group-page__name-field input {
@@ -1932,9 +1978,9 @@
 
 .pet-action-editor-create-group-page__field--row {
   display: grid;
-  grid-template-columns: minmax(92px, 0.34fr) minmax(0, 1fr);
+  grid-template-columns: minmax(112px, 0.4fr) minmax(0, 1fr);
   align-items: start;
-  gap: 10px;
+  gap: 12px;
 }
 
 .pet-action-editor-create-group-page__field--row .pet-console-field__header {
@@ -1957,6 +2003,12 @@
   --pet-ui-select-menu-trigger-x-padding: 10px;
 }
 
+.pet-action-editor-create-group-page__field input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
 .pet-action-editor-create-group-page__field .pet-console-field__hint {
   max-width: 58ch;
   font-size: 12px;
@@ -1971,6 +2023,13 @@
 @media (max-width: 980px) {
   .pet-action-editor-create-group-page__body {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-action-editor-create-group-page__parameters {
+    padding-top: 14px;
+    padding-left: 0;
+    border-top: 1px solid var(--pet-console-border);
+    border-left: 0;
   }
 
   .pet-action-editor-create-group-page__stage {
