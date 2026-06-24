@@ -199,7 +199,9 @@ describe('gallery styles contract', () => {
 	      /width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 	      /min-width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 	      /min-height:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
-	      /backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
+	      /border-color:\s*transparent;/,
+	      /background:\s*transparent;/,
+	      /backdrop-filter:\s*none;/,
 	    ]);
 	    expectRuleContainsFrom(styles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu,\n.pet-chat-history__menu,\n.pet-chat-composer__route-menu', [
 	      /min-width:\s*132px;/,

@@ -373,7 +373,17 @@ describe('shared UI styles contract', () => {
 			/width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 			/min-width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 			/min-height:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
-			/backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
+			/border-color:\s*transparent;/,
+			/background:\s*transparent;/,
+			/backdrop-filter:\s*none;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger:hover,\n.pet-ui-menu-trigger:focus-visible,\n.pet-ui-menu-trigger[aria-expanded="true"]', [
+			/border-color:\s*transparent;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-text\)\s*7%,\s*transparent\);/,
+			/outline:\s*none;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger:focus-visible', [
+			/box-shadow:\s*0\s+0\s+0\s+2px\s+color-mix\(in srgb,\s*var\(--pet-ui-accent\)\s*14%,\s*transparent\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu', [
 			/min-width:\s*132px;/,
@@ -416,7 +426,6 @@ describe('shared UI styles contract', () => {
 			/letter-spacing:\s*-0\.03em;/,
 		]);
 		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger,\n.pet-console-suite-menu-trigger', [
-			/border-color:\s*var\(--pet-context-menu-border,\s*var\(--pet-ui-border\)\);/,
 			/color:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu,\n.pet-chat-history__menu,\n.pet-chat-composer__route-menu', [

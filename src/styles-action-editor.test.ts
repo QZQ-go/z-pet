@@ -81,6 +81,8 @@ describe('action editor styles contract', () => {
 			/top:\s*10px;/,
 			/right:\s*10px;/,
 			/z-index:\s*5;/,
+			/background:\s*transparent;/,
+			/backdrop-filter:\s*none;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__menu', [
 			/position:\s*absolute;/,

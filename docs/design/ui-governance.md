@@ -117,7 +117,7 @@ motion-keyframes.css
 - list row、status strip、disclosure、segmented control。
 - empty state、compact empty。
 - modal、dialog、secondary window、dialog title / body、toast。
-- surface card、menu trigger、menu、tag。
+- surface card、menu trigger、menu、tag。`pet-ui-menu-trigger` 默认是低 chrome 的三点 / 更多入口：保持稳定点击热区，但不显示常驻边框或按钮底；hover、focus-visible 和展开态才显示弱背景反馈。菜单弹层本体继续保留白色 surface、边界和阴影。
 - composer surface、borderless textarea、route chip。
 - pill action、branch button。
 

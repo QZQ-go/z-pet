@@ -203,8 +203,6 @@
 .pet-gallery-card__menu-trigger,
 .pet-ai-config-menu-trigger,
 .pet-console-suite-menu-trigger {
-  border-color: var(--pet-context-menu-border, var(--pet-ui-border));
-  background: color-mix(in srgb, var(--pet-context-menu-fill, var(--pet-ui-surface)) 92%, transparent);
   color: var(--pet-console-text, var(--pet-ui-text));
 }
 .pet-action-editor-action-card__menu,

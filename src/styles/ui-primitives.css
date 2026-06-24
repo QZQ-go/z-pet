@@ -911,11 +911,24 @@
   min-width: var(--pet-ui-menu-trigger-size, 30px);
   min-height: var(--pet-ui-menu-trigger-size, 30px);
   padding: 0;
-  border-color: var(--pet-ui-border);
-  background: color-mix(in srgb, var(--pet-ui-surface) 92%, transparent);
+  border-color: transparent;
+  background: transparent;
   color: var(--pet-ui-text);
-  backdrop-filter: blur(14px) saturate(130%);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.pet-ui-menu-trigger:hover,
+.pet-ui-menu-trigger:focus-visible,
+.pet-ui-menu-trigger[aria-expanded="true"] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--pet-ui-text) 7%, transparent);
+  color: var(--pet-ui-text);
+  box-shadow: none;
+  outline: none;
+}
+.pet-ui-menu-trigger:focus-visible {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
 }
 .pet-ui-menu {
   z-index: 2;
