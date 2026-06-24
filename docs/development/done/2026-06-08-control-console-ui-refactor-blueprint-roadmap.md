@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-08
-> 状态：active
+> 状态：done（静态蓝图完成，真实控制台迁移已由 `docs/development/done/2026-06-15-control-console-framework-refactor-roadmap.md` 承接并完成）
 > 相关长期文档：`docs/design/ui-north-star.md`、`docs/design/control-console-ui-design.md`、`docs/design/ui-governance.md`、`docs/design/modern-desktop-tool-ui-design.md`
 > 相关调研文档：`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`、`docs/navigation/2026-06-07-lab-ui-hardening-visual-reference.md`
 > 蓝图入口：`?view=playground&demo=console-blueprint&frame=standalone`
@@ -118,7 +118,7 @@ Console shell
 
 ### Wave 0：开发文档与静态蓝图
 
-状态：进行中。
+状态：done。
 
 目标：
 
@@ -135,7 +135,7 @@ Console shell
 
 ### Wave 1：控制台现状审计
 
-状态：待开始。
+状态：由 `docs/development/done/2026-06-15-control-console-framework-refactor-roadmap.md` 承接并完成。
 
 目标：
 
@@ -150,7 +150,7 @@ Console shell
 
 ### Wave 2：真实控制台 Shell / Default Traits 迁移
 
-状态：待开始。
+状态：由 `docs/development/done/2026-06-15-control-console-framework-refactor-roadmap.md` 承接并完成。
 
 目标：
 
@@ -166,7 +166,7 @@ Console shell
 
 ### Wave 3：AI Settings Workspace 迁移
 
-状态：待开始。
+状态：由 `docs/development/done/2026-06-15-control-console-framework-refactor-roadmap.md` 承接并完成。
 
 目标：
 
@@ -182,7 +182,7 @@ Console shell
 
 ### Wave 4：图库、动作编辑、套组与高级区收敛
 
-状态：待开始。
+状态：由 `docs/development/done/2026-06-15-control-console-framework-refactor-roadmap.md` 承接并完成。
 
 目标：
 

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-13
-> 更新触发：动作模板播放方式、runtime renderer 写入策略、motion preset keyframes、applied action handoff 规则、alert-pop 终帧姿态或抽帧回归测试变化
+> 最后更新：2026-06-24
+> 更新触发：motion keyframes 从聚合入口 `src/styles.css` 拆到 `src/styles/motion-keyframes.css` 后同步代码落点
 
 ## 职责
 
@@ -64,7 +64,7 @@
 
 ### Layer 2: Motion Handoff Invariant
 
-`src/styles.css` 和 motion preset keyframes 负责最终视觉姿态。`src/runtime/pet-action-template-catalog.ts` 中的 action definition 只引用 `effectPresets`；`src/runtime/pet-motion-contract.ts` 才是 motion preset、handoff metadata、once duration、runtime-once safety 和 canonical layer 的共享事实源。真正视觉连续性由 motion contract、motion layer 和 keyframe 共同保证。
+`src/styles/motion-keyframes.css` 和 motion preset keyframes 负责最终视觉姿态；`src/styles.css` 只是样式聚合入口。`src/runtime/pet-action-template-catalog.ts` 中的 action definition 只引用 `effectPresets`；`src/runtime/pet-motion-contract.ts` 才是 motion preset、handoff metadata、once duration、runtime-once safety 和 canonical layer 的共享事实源。真正视觉连续性由 motion contract、motion layer 和 keyframe 共同保证。
 
 长期规则：
 
@@ -89,7 +89,7 @@
 - `runtime` 负责把语义结果交给 renderer，并在一次性 applied action 完成后清掉它。
 - `pet-motion-lifecycle` 负责 once action completion timer、stale completion token 和 live playback mode 投影。
 - `renderer` 负责 DOM 和图片同步，但必须保持幂等，不拥有 once action lifecycle。
-- `styles.css` / motion layer 负责视觉姿态连续。
+- `src/styles/motion-keyframes.css` / motion layer 负责视觉姿态连续。
 
 只有当 mode、visual slot、applied action 或 return target 本身错误时，才应回到 scheduler / orchestrator 排查。若语义状态正确而画面跳动，优先按 renderer idempotence 和 keyframe handoff 排查。
 
@@ -145,7 +145,7 @@
 
 - `src/runtime/pet-runtime-renderer.ts` 是否仍负责 face、图片和 applied action dataset 同步。
 - `src/runtime/pet-motion-lifecycle.ts` 是否仍负责 once action completion timer 与 live playback mode 投影。
-- `src/styles.css` 是否仍是 runtime motion keyframes 的主要执行位置。
+- `src/styles/motion-keyframes.css` 是否仍是 runtime motion keyframes 的主要执行位置，且 `src/styles.css` 是否仍正确导入它。
 - `src/runtime/pet-motion-contract.ts` 是否仍持有 preset semantics、handoff metadata、once duration 和 runtime-once safety rule。
 - `src/runtime/pet-action-template-catalog.ts` 是否仍持有 runtime action 的 `effectPresets`、`durationMs`、`playbackType`，并只引用 shared motion contract。
 - `src/styles.test.ts`、`src/runtime/pet-motion-lifecycle.test.ts`、`src/runtime/pet-runtime-renderer.test.ts`、`src/runtime/pet-runtime.test.ts` 是否仍覆盖关键 handoff 行为。

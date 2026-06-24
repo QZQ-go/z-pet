@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-14
-> 状态：active
+> 状态：done
 > 长期事实源：`docs/design/control-console-ui-design.md`、`docs/design/ui-governance.md`、`docs/architecture/codebase-organization.done.md`
 > 目标代码：`src/styles/console*.css`、`src/console/action-editor.ts`、`src/console/ai-settings.ts`、`src/console/ai-settings-panel.ts`
 
@@ -103,7 +103,7 @@ npx vitest run src/console/action-editor-panel.test.ts src/console/action-editor
 - `src/console/ai-settings-configuration-card.ts`
 - `src/console/ai-settings-form-dialog.ts`
 - `src/console/ai-settings-model-selector.ts`
-- `src/console/ai-settings-panel-render.ts`
+- 未单独新增 `ai-settings-panel-render.ts`；页面组合入口继续由 `src/console/ai-settings.ts` 承接，跨渲染 helper 进入 `src/console/ai-settings-render-utils.ts`
 
 边界：
 
@@ -131,7 +131,7 @@ npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-settings-store.te
 建议落点：
 
 - `src/console/ai-settings-form-draft.ts`
-- `src/console/ai-settings-dialog-interactions.ts`
+- 未单独新增 `ai-settings-dialog-interactions.ts`；表单 draft / 连接测试 / 模型管理 helper 分别进入下方已落地模块
 - `src/console/ai-settings-model-manager-interactions.ts`
 - `src/console/ai-settings-connection-test-actions.ts`
 
@@ -150,7 +150,7 @@ npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts
 阶段记录：
 
 - 2026-06-14：已拆出 `src/console/ai-settings-form-draft.ts`，承接表单 draft 读取、API format guard、模型列表解析、配置读取、配置快照转换、配置 draft 创建、credential policy 与 model discovery 解析 helper；`mountAiSettingsPanelInteractions` 继续作为唯一 public interactions 入口。
-- 2026-06-14：已拆出 `src/console/ai-settings-select-menu-interactions.ts`，承接默认模型与配置卡片自定义 select menu 的打开、关闭、键盘与选项同步逻辑。
+- 2026-06-14：已复用 `src/console/select-menu.ts` 的共享 select menu 交互能力，承接默认模型与配置卡片自定义 select menu 的打开、关闭、键盘与选项同步逻辑。
 - 2026-06-14：已拆出 `src/console/ai-settings-connection-test-actions.ts` 与 `src/console/ai-settings-model-manager-interactions.ts`，承接连接测试 snapshot / 失败诊断构造，以及模型元数据、默认模型、推荐/远端/手动模型选择和单模型 API format override helper；`ai-settings-panel.ts` 保留事件编排与 store 状态同步入口。
 - 已验证：`npx vitest run src/console/ai-settings-panel.test.ts src/console/app.test.ts`、`npx tsc --noEmit`。
 

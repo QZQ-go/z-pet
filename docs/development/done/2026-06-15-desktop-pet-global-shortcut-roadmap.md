@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-15
-> 状态：active（macOS 与 Windows smoke 按当前交付口径完成；控制台高级页已展示当前快捷键，剩余为归档收尾）
+> 状态：done（macOS 与 Windows smoke 按当前交付口径完成；控制台高级页已展示当前快捷键）
 > 长期事实源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`
 > 外部参考：Tauri v2 `global-shortcut` plugin documentation
 
@@ -134,7 +134,7 @@ MVP 不需要安装 `@tauri-apps/plugin-global-shortcut` JS 绑定，也不需�
 
 ### Wave 0：文档与默认键位
 
-状态：进行中。
+状态：done。
 
 任务：
 
@@ -210,14 +210,14 @@ MVP 不需要安装 `@tauri-apps/plugin-global-shortcut` JS 绑定，也不需�
 
 ### Wave 3：长期文档回填与收尾
 
-状态：部分完成。
+状态：done。
 
 任务：
 
 - [x] 更新 `docs/architecture/host-shell-windowing.done.md`。
 - [x] 更新 `docs/architecture/state/control-surface.done.md`。
 - [x] 如新增诊断事件，确认 `docs/architecture/local-diagnostics.done.md` 是否需要补充 producer。
-- [ ] 完成后把本文移入 `docs/development/done/`，并更新 `docs/development/README.md` 与 `docs/development/done/README.md`。
+- [x] 完成后把本文移入 `docs/development/done/`，并更新 `docs/development/README.md` 与 `docs/development/done/README.md`。
 
 验收：
 

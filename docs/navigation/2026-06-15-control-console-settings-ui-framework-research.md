@@ -394,7 +394,7 @@ low-frequency area
 - `docs/design/control-console-ui-design.md`：控制台 settings workspace 总框架、导航降级、页面 lane。
 - `docs/design/ui-governance.md`：shell / primitive / adapter 边界，尤其 list row、field row、status strip、disclosure。
 - `docs/design/ui-agent-contract.md`：控制台 UI shape brief 增加 `scroll owner`、`compact nav behavior`、`narrow fallback`。
-- `docs/development/2026-06-08-control-console-ui-refactor-blueprint-roadmap.md`：新增或调整波次，先做 framework blueprint，再迁移真实页面。
+- `docs/development/done/2026-06-08-control-console-ui-refactor-blueprint-roadmap.md`：历史蓝图路线已经完成，真实页面迁移由 `docs/development/done/2026-06-15-control-console-framework-refactor-roadmap.md` 承接。
 
 ## 非目标
 
@@ -403,4 +403,3 @@ low-frequency area
 - 本文不引入新的 UI 框架。
 - 本文不把控制台改成移动端响应式产品。
 - 本文不把 AI 设置升级成 Open WebUI 级后台，也不把控制台变成 Cherry Studio 完整工作台。
-

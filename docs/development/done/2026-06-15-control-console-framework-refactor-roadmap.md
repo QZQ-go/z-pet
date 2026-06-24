@@ -2,10 +2,10 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-15
-> 状态：active
+> 状态：done
 > 相关调研文档：`docs/navigation/2026-06-15-control-console-settings-ui-framework-research.md`、`docs/navigation/2026-06-07-modern-ai-conversation-and-settings-ui-reference.md`
 > 相关设计文档：`docs/design/ui-agent-contract.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/modern-desktop-tool-ui-design.md`
-> 相关既有路线：`docs/development/2026-06-08-control-console-ui-refactor-blueprint-roadmap.md`、`docs/development/2026-06-14-console-source-decomposition-roadmap.md`
+> 相关既有路线：`docs/development/done/2026-06-08-control-console-ui-refactor-blueprint-roadmap.md`、`docs/development/done/2026-06-14-console-source-decomposition-roadmap.md`
 > 目标代码：`src/console/`、`src/styles/app-shell.css`、`src/styles/console*.css`、`src/styles/responsive.css`、`src/styles/ui-primitives.css`、`src/styles/ui-primitive-adapters.css`
 
 ## 背景
@@ -24,7 +24,7 @@
 
 ## 和既有路线的关系
 
-`2026-06-08-control-console-ui-refactor-blueprint-roadmap.md` 是蓝图路线，负责把外部参考转成可审阅样板。当前 `console-blueprint` 已经提供了 sidebar、topbar、status strip、traits、suite、AI settings、authoring 和 advanced 等样板状态。
+`docs/development/done/2026-06-08-control-console-ui-refactor-blueprint-roadmap.md` 是蓝图路线，负责把外部参考转成可审阅样板。当前 `console-blueprint` 已经提供了 sidebar、topbar、status strip、traits、suite、AI settings、authoring 和 advanced 等样板状态。
 
 本路线接续蓝图路线，负责真实控制台迁移：
 
@@ -37,7 +37,7 @@ navigation research
   -> overflow / overlap gate
 ```
 
-`2026-06-14-console-source-decomposition-roadmap.md` 是代码拆分路线，目标是降低文件体积和查找成本；本路线会复用拆分后的结构，但允许改变真实 UI markup / CSS / layout。两条路线不能混在同一提交里：源码纯拆分不改 UI，framework refactor 可以改 UI，但必须按本路线验收。
+`docs/development/done/2026-06-14-console-source-decomposition-roadmap.md` 是代码拆分路线，目标是降低文件体积和查找成本；本路线会复用拆分后的结构，但允许改变真实 UI markup / CSS / layout。两条路线不能混在同一提交里：源码纯拆分不改 UI，framework refactor 可以改 UI，但必须按本路线验收。
 
 本路线属于较大的 UI framework 重构，真实布局、scroll owner、断点和 section markup 变化都在预期范围内。布局方向以 `docs/navigation/2026-06-15-control-console-settings-ui-framework-research.md` 中的 Cherry Studio provider settings workspace 调研为参考：settings shell 先稳定导航、当前对象和可扫读工作区，再迁移具体业务内容。限制边界是：可以改变 UI 组织和视觉布局，但不能在 framework wave 改偏好设置、AI provider、动作编辑、图库、套组或 Tauri windowing 的业务语义。`list / detail`、`preview / inspector` 和 `row group / disclosure` 是可选 layout mode，不是每个 section 必须硬套的版式。
 
@@ -117,7 +117,7 @@ Narrow fallback: 1100x760 / 820x620 / 560x420 must not overlap or cause page-lev
 
 ## Wave 0：Development Plan 与长期规则回填入口
 
-状态：进行中。
+状态：done。
 
 目标：
 

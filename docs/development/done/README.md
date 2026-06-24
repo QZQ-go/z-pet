@@ -22,6 +22,11 @@
 
 ## One-line Index
 
+- [Control Console Framework Refactor Roadmap](./2026-06-15-control-console-framework-refactor-roadmap.md): real console workspace scaffold, compact nav, page migrations, overflow gates and full control-console QA landed.
+- [Desktop Pet Global Shortcut Roadmap](./2026-06-15-desktop-pet-global-shortcut-roadmap.md): fixed global hide/show shortcut, Host Shell registration, diagnostics, chat handoff behavior and advanced-page visibility landed.
+- [Console Source Decomposition Roadmap](./2026-06-14-console-source-decomposition-roadmap.md): control-console CSS, action editor helpers and AI settings helpers were split into focused surface modules.
+- [Chat Window Cherry Studio Sizing Roadmap](./2026-06-10-chat-window-cherry-studio-sizing-roadmap.md): chat window default sizing, rail widths, composer density and native recovery window dimensions were aligned with the design docs.
+- [Control Console UI Refactor Blueprint Roadmap](./2026-06-08-control-console-ui-refactor-blueprint-roadmap.md): static console blueprint and migration target were completed, then superseded by the real console framework refactor.
 - [Agentic UI Development Governance Roadmap](./2026-06-09-agentic-ui-development-governance-roadmap.md): UI Agent Contract, governance docs and agentic UI gates landed; later Lab / Hatch migration waves were frozen, with real console migration handed to the 2026-06-15 framework roadmap.
 - [Diagnostics Export Simplification Roadmap](./2026-06-14-diagnostics-export-simplification-roadmap.md): diagnostics panel now has one clipboard JSON export report with structured renderer/native/AI sections and no local AI diagnostic copy buttons in production UI.
 - [Action Editor Gallery IA Roadmap](./2026-06-14-action-editor-gallery-ia-roadmap.md): action editor level-1 moved to action-group material gallery rows with visible add-material tiles, detail inspector ownership and responsive QA.
