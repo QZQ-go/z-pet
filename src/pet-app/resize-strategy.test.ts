@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	PET_RESIZE_STRATEGY_OVERRIDE_STORAGE_KEY,
 	resolvePetResizeStrategy,
@@ -24,12 +24,42 @@ function mockNavigatorPlatform({
 	vi.spyOn(window.navigator, "userAgent", "get").mockReturnValue(userAgent);
 }
 
+function createStorageStub(): Storage {
+	const map = new Map<string, string>();
+
+	return {
+		get length() {
+			return map.size;
+		},
+		clear() {
+			map.clear();
+		},
+		getItem(key: string) {
+			return map.get(key) ?? null;
+		},
+		key(index: number) {
+			return Array.from(map.keys())[index] ?? null;
+		},
+		removeItem(key: string) {
+			map.delete(key);
+		},
+		setItem(key: string, value: string) {
+			map.set(key, value);
+		},
+	};
+}
+
 describe("pet resize strategy", () => {
+	beforeEach(() => {
+		vi.stubGlobal("localStorage", createStorageStub());
+	});
+
 	afterEach(() => {
-		vi.restoreAllMocks();
-		delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
 		window.localStorage.clear();
 		window.history.replaceState(null, "", "/");
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+		delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
 	});
 
 	it("uses the isolated resize editor for Windows Tauri runtime", () => {

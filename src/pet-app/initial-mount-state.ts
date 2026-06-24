@@ -3,6 +3,7 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { createPetImageManager } from "../asset-store/pet-image-manager";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
+import { createAppearancePreviewSources } from "../state/pet-appearance-preferences";
 import {
 	clampPetScale,
 	type PetPreferences,
@@ -74,8 +75,6 @@ export function createPetAppInitialMountState({
 	const initialEffectivePetScale = clampPetScale(configuredPetScale, {
 		max: maxPetScale,
 	});
-	const initialRuntimeProjection =
-		createPetRuntimeProjectionFromPreferences(initialPreferences);
 	const {
 		appearance: initialAppearance,
 		appearanceSources: initialAppearanceSources,
@@ -83,6 +82,10 @@ export function createPetAppInitialMountState({
 		baseAppearance: appearance,
 		preferences: initialPreferences,
 	});
+	const initialRuntimeProjection =
+		createPetRuntimeProjectionFromPreferences(initialPreferences, {
+			appearanceSources: createAppearancePreviewSources(initialAppearance),
+		});
 	const activeImageManager = createPetImageManager({
 		appearance: initialAppearance,
 	});

@@ -272,11 +272,16 @@ export function createPetRuntimeProjectionFromPreferences(
     | "removedActionEditorActionGroupIds"
     | "suiteLibrary"
   > & { triggerBindings?: PetPreferences["triggerBindings"] },
+  options: {
+    appearanceSources?: Partial<Record<PetVisualSlot, string>>;
+  } = {},
 ): PetRuntimeProjection {
-  const appearanceSources = createSuiteScopedAppearanceSources({
-    appearanceSources: preferences.appearanceSources,
-    suiteLibrary: preferences.suiteLibrary,
-  });
+  const appearanceSources =
+    options.appearanceSources ??
+    createSuiteScopedAppearanceSources({
+      appearanceSources: preferences.appearanceSources,
+      suiteLibrary: preferences.suiteLibrary,
+    });
   const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(
     preferences.actionGroupsV2,
   );

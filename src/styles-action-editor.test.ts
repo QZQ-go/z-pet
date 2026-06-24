@@ -68,7 +68,7 @@ describe('action editor styles contract', () => {
 	it('lays out the custom action-group form with a unified stage beside parameters', () => {
 		expectRuleContains('.pet-action-editor-create-group-page__body', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(320px,\s*0\.92fr\)\s+minmax\(380px,\s*1\.08fr\);/,
+			/grid-template-columns:\s*minmax\(320px,\s*0\.9fr\)\s+minmax\(410px,\s*1\.1fr\);/,
 			/align-items:\s*start;/,
 			/gap:\s*14px;/,
 		]);
@@ -95,17 +95,19 @@ describe('action editor styles contract', () => {
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
 			/align-content:\s*start;/,
-			/gap:\s*12px;/,
+			/gap:\s*10px;/,
 			/padding-left:\s*16px;/,
 			/border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/background:\s*transparent;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__inspector-header', [
-			/display:\s*grid;/,
-			/gap:\s*10px;/,
+			/display:\s*flex;/,
+			/align-items:\s*end;/,
+			/justify-content:\s*space-between;/,
+			/gap:\s*12px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field', [
-			/padding:\s*12px\s+0;/,
+			/padding:\s*0;/,
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 			/box-shadow:\s*none;/,
@@ -119,7 +121,7 @@ describe('action editor styles contract', () => {
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field--row', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(112px,\s*0\.4fr\)\s+minmax\(0,\s*1fr\);/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__select-menu', [
 			/--pet-ui-select-menu-trigger-height:\s*30px;/,
@@ -129,7 +131,7 @@ describe('action editor styles contract', () => {
 		expectRuleContains('.pet-action-editor-create-group-page__field input[type="range"]', [
 			/width:\s*100%;/,
 			/min-width:\s*0;/,
-			/margin:\s*0;/,
+			/margin:\s*-2px\s+0\s+0;/,
 		]);
 		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-create-group-page__stage/, [
 			/--pet-console-stage-frame-width:\s*min\(100%,\s*560px,\s*calc\(\(100vh\s*-\s*220px\)\s*\*\s*7\s*\/\s*8\)\);/,
