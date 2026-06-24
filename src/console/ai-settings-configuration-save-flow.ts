@@ -1,0 +1,201 @@
+import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import type {
+	AiSettingsConfiguration,
+	AiSettingsSnapshot,
+	AiSettingsStore,
+} from "../ai/ai-settings-store";
+import type { AiCredentialStore } from "../ai/ai-credential-store";
+import {
+	createAiSettingsConnectionTestFailureDiagnostic,
+	createAiSettingsConnectionTestSnapshot,
+} from "./ai-settings-connection-test-actions";
+import type { ConsoleAiSettingsFormDraft } from "./ai-settings-state";
+import type { PetConsoleToastController } from "./pet-console-toast";
+
+export interface AiSettingsConfigurationSaveFlowController {
+	saveConfiguration(options: {
+		closeForm: boolean;
+		showToast: boolean;
+	}): Promise<AiSettingsConfiguration | null>;
+	testAndSaveConfiguration(): void;
+}
+
+export function createAiSettingsConfigurationSaveFlowController({
+	initialIsTestingAiConnection,
+	editingConfigurationId,
+	aiSettingsStore,
+	aiCredentialStore,
+	aiConnectionTester,
+	readDraft,
+	readApiKey,
+	clearApiKeyInput,
+	refreshDraftFromSettings,
+	hasTestSaveBlocker,
+	updateTestSaveControls,
+	setAiSettings,
+	setAiSettingsFormDraft,
+	setAiSettingsFormHasDraftApiKey,
+	setAiModelDiscoveryResult,
+	setAiConnectionDiagnostic,
+	setAiSettingsFormModeClosed,
+	setIsTestingAiConnection,
+	syncMarkup,
+	syncMarkupPreservingDialogScroll,
+	toastController,
+}: {
+	initialIsTestingAiConnection: boolean;
+	editingConfigurationId: string | null;
+	aiSettingsStore: AiSettingsStore;
+	aiCredentialStore: AiCredentialStore;
+	aiConnectionTester: (
+		input: AiSettingsSnapshot,
+	) => Promise<AiConnectionDiagnostic>;
+	readDraft: () => ConsoleAiSettingsFormDraft;
+	readApiKey: () => string;
+	clearApiKeyInput: () => void;
+	refreshDraftFromSettings: (
+		aiSettings: AiSettingsSnapshot,
+	) => ConsoleAiSettingsFormDraft;
+	hasTestSaveBlocker: () => boolean;
+	updateTestSaveControls: () => void;
+	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
+	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
+	setAiSettingsFormHasDraftApiKey: (aiSettingsFormHasDraftApiKey: boolean) => void;
+	setAiModelDiscoveryResult: (
+		aiModelDiscoveryResult: import("../ai/ai-model-discovery").AiModelDiscoveryResult | null,
+	) => void;
+	setAiConnectionDiagnostic: (
+		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
+	) => void;
+	setAiSettingsFormModeClosed: () => void;
+	setIsTestingAiConnection: (isTestingAiConnection: boolean) => void;
+	syncMarkup: () => void;
+	syncMarkupPreservingDialogScroll: () => void;
+	toastController: PetConsoleToastController;
+}): AiSettingsConfigurationSaveFlowController {
+	let isTestingAiConnection = initialIsTestingAiConnection;
+
+	const showSaveFailureToast = (): void => {
+		toastController.show({
+			title: "AI 配置保存失败",
+			message: "本机 key 暂时无法写入，请检查凭据存储权限后重试。",
+		});
+	};
+
+	const saveConfiguration = ({
+		closeForm,
+		showToast,
+	}: {
+		closeForm: boolean;
+		showToast: boolean;
+	}): Promise<AiSettingsConfiguration | null> => {
+		let savedConfiguration: AiSettingsConfiguration;
+		let saveCredential: Promise<void>;
+
+		try {
+			savedConfiguration = aiSettingsStore.saveConfiguration(readDraft());
+			const apiKey = readApiKey();
+			saveCredential =
+				apiKey.length > 0
+					? Promise.resolve(
+							aiCredentialStore.setCredential(
+								savedConfiguration.credentialRef,
+								apiKey,
+							),
+						)
+					: Promise.resolve();
+		} catch {
+			showSaveFailureToast();
+			return Promise.resolve(null);
+		}
+
+		return saveCredential
+			.then(() => {
+				if (editingConfigurationId && editingConfigurationId !== savedConfiguration.id) {
+					aiSettingsStore.deleteConfiguration(editingConfigurationId);
+				}
+				const nextAiSettings = aiSettingsStore.getSnapshot();
+				const nextDraft = refreshDraftFromSettings(nextAiSettings);
+				setAiSettings(nextAiSettings);
+				setAiSettingsFormDraft(nextDraft);
+				setAiSettingsFormHasDraftApiKey(false);
+				clearApiKeyInput();
+				setAiModelDiscoveryResult(null);
+				if (closeForm) {
+					setAiConnectionDiagnostic(null);
+					setAiSettingsFormModeClosed();
+					syncMarkup();
+				}
+				if (showToast) {
+					toastController.show({
+						title: "AI 配置已保存",
+						message: "已更新默认 provider、模型和本机 key 状态。",
+						tone: "success",
+					});
+				}
+				return savedConfiguration;
+			})
+			.catch(() => {
+				showSaveFailureToast();
+				return null;
+			});
+	};
+
+	const testSavedConfiguration = (
+		configuration: AiSettingsConfiguration,
+	): Promise<AiConnectionDiagnostic> => {
+		return aiConnectionTester(
+			createAiSettingsConnectionTestSnapshot(configuration),
+		).catch(() =>
+			createAiSettingsConnectionTestFailureDiagnostic(configuration),
+		);
+	};
+
+	const testAndSaveConfiguration = (): void => {
+		if (isTestingAiConnection) {
+			return;
+		}
+
+		if (hasTestSaveBlocker()) {
+			updateTestSaveControls();
+			return;
+		}
+
+		isTestingAiConnection = true;
+		setIsTestingAiConnection(true);
+		setAiConnectionDiagnostic(null);
+		syncMarkupPreservingDialogScroll();
+
+		void saveConfiguration({ closeForm: false, showToast: false })
+			.then((savedConfiguration) => (
+				savedConfiguration
+					? testSavedConfiguration(savedConfiguration)
+					: null
+			))
+			.then((diagnostic) => {
+				if (!diagnostic) {
+					return;
+				}
+
+				setAiConnectionDiagnostic(diagnostic);
+				if (diagnostic.ok) {
+					setAiSettingsFormModeClosed();
+					toastController.show({
+						title: "AI 连接已测试并保存",
+						message: "默认连接测试成功，可以开始使用。",
+						tone: "success",
+					});
+				}
+			})
+			.finally(() => {
+				isTestingAiConnection = false;
+				setIsTestingAiConnection(false);
+				syncMarkup();
+			});
+	};
+
+	return {
+		saveConfiguration,
+		testAndSaveConfiguration,
+	};
+}
