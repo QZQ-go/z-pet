@@ -190,6 +190,12 @@ describe("action-editor-create-group-panel", () => {
 		if (!layout || !previewColumn || !parameterColumn || !previewStage || !previewMenuTrigger || !previewMenu || !previewMenuAction || !toolbar || !submitButton) {
 			throw new Error("Expected custom action-group split form layout to mount");
 		}
+		const fieldGrid = parameterColumn.querySelector<HTMLElement>(
+			".pet-action-editor-create-group-page__field-grid",
+		);
+		if (!fieldGrid) {
+			throw new Error("Expected custom action-group field grid to mount");
+		}
 
 		expect(form.classList.contains("pet-action-editor-create-group-page")).toBe(true);
 		expect(layout.children[0]).toBe(previewColumn);
@@ -221,6 +227,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(
 			parameterColumn.querySelector(".pet-action-editor-create-group-page__inspector-header span"),
 		).toBeNull();
+		expect(parameterColumn.children[1]).toBe(fieldGrid);
 		expect(parameterColumn.textContent).not.toContain("待机默认");
 		expect(
 			parameterColumn.querySelector('[data-action-editor-create-group-section="behavior"]'),
@@ -262,7 +269,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(
 			parameterColumn.querySelector("[data-action-editor-create-group-duration]"),
 		).not.toBeNull();
-		expect(form.lastElementChild).toBe(toolbar);
+		expect(parameterColumn.lastElementChild).toBe(toolbar);
 		expect(submitButton.textContent?.trim()).toBe("创建动作组");
 	});
 
