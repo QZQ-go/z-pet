@@ -258,7 +258,6 @@ export function renderCustomActionGroupForm({
 							${previewStageMarkup}
 						</span>
 					</button>
-					<p class="pet-action-editor-create-group-page__preview-note">点击左侧预览即可从当前套组图库更换图片；它不会覆盖同槽位的系统动作组。</p>
 				</div>
 				<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
 					<div class="pet-action-editor-create-group-page__inspector-header">
@@ -266,7 +265,6 @@ export function renderCustomActionGroupForm({
 							<p>Action Setup</p>
 							<h3>${escapeHtml(initialName)}</h3>
 						</div>
-						<span>${escapeHtml(selectedImageLabel)}</span>
 					</div>
 					<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
 						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">

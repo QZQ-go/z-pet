@@ -103,7 +103,7 @@ describe("action-editor-create-group-panel", () => {
 		).toContain("新增动作");
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-action-editor-create-group-submit]"),
-		).not.toBeNull();
+		).toBeNull();
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
 	});
 
@@ -198,6 +198,9 @@ describe("action-editor-create-group-panel", () => {
 				previewTrigger.querySelector("[data-action-editor-empty-preview]"),
 		).not.toBeNull();
 		expect(
+			previewColumn.querySelector(".pet-action-editor-create-group-page__preview-note"),
+		).toBeNull();
+		expect(
 			parameterColumn.querySelector("[data-action-editor-create-group-image-preview-trigger]"),
 		).toBeNull();
 		expect(
@@ -206,6 +209,10 @@ describe("action-editor-create-group-panel", () => {
 		expect(
 			parameterColumn.querySelector(".pet-action-editor-create-group-page__inspector-header"),
 		).not.toBeNull();
+		expect(
+			parameterColumn.querySelector(".pet-action-editor-create-group-page__inspector-header span"),
+		).toBeNull();
+		expect(parameterColumn.textContent).not.toContain("待机默认");
 		expect(
 			parameterColumn.querySelector('[data-action-editor-create-group-section="behavior"]'),
 		).not.toBeNull();

@@ -375,7 +375,6 @@ function renderConsoleWorkspace({
 	const headerActions = renderConsoleWorkspaceHeaderActions({
 		activeSection,
 		aiSettingsPage,
-		activeActionEditorAssetsPage,
 	});
 
 	return `
@@ -399,11 +398,9 @@ function renderConsoleWorkspace({
 function renderConsoleWorkspaceHeaderActions({
 	activeSection,
 	aiSettingsPage,
-	activeActionEditorAssetsPage,
 }: {
 	activeSection: PetConsoleSection;
 	aiSettingsPage: ConsoleAiSettingsPage;
-	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 }): string {
 	if (activeSection === "ai" && aiSettingsPage !== "advanced") {
 		return `
@@ -415,17 +412,6 @@ function renderConsoleWorkspaceHeaderActions({
 						"data-ai-settings-page-open": "advanced",
 					},
 				})}
-			</div>
-		`.trim();
-	}
-
-	if (
-		activeSection === "action-create" &&
-		activeActionEditorAssetsPage === "create-group"
-	) {
-		return `
-			<div class="pet-console-workspace-actions pet-action-editor-create-group-page__header-actions" data-console-workspace-actions>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" form="pet-action-editor-create-group-form" data-action-editor-create-group-submit>创建动作组</button>
 			</div>
 		`.trim();
 	}

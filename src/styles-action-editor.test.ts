@@ -87,7 +87,6 @@ describe('action editor styles contract', () => {
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__inspector-header', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+max-content;/,
 			/gap:\s*10px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field', [
