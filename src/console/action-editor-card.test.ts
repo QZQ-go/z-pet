@@ -521,12 +521,13 @@ describe("action-editor-card", () => {
       previewMaterialTile?.querySelector(
         ".pet-action-editor-gallery-row__material-caption, .pet-action-editor-gallery-row__material-meta",
       ),
-    ).toBeNull();
+    ).not.toBeNull();
     expect(
       actionCard.querySelector('[data-action-editor-material-preview] [data-action-editor-add-material="feedback-shy"]'),
-    ).toBeNull();
-    expect(actionCard.querySelector("[data-action-editor-material-preview]")?.textContent).not.toContain("封面素材");
-    expect(actionCard.querySelector("[data-action-editor-material-preview]")?.textContent).not.toContain("素材");
+    ).not.toBeNull();
+    expect(actionCard.querySelector(".pet-action-editor-material-preview__rail-head")).not.toBeNull();
+    expect(actionCard.querySelector("[data-action-editor-material-preview]")?.textContent).toContain("封面素材");
+    expect(actionCard.querySelector("[data-action-editor-material-preview]")?.textContent).toContain("素材");
     expect(previewMaterialButton?.getAttribute("aria-label")).toContain(
       "封面素材，封面",
     );

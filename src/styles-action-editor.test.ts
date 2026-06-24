@@ -238,7 +238,7 @@ describe('action editor styles contract', () => {
       /aspect-ratio:\s*var\(--pet-console-stage-subject-ratio\);/,
     ]);
     expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-material-preview__rail/, [
-      /--pet-action-editor-preview-tile-size:\s*calc\(\(100%\s*-\s*28px\)\s*\/\s*3\);/,
+      /--pet-action-editor-preview-tile-size:\s*max\(176px,\s*calc\(\(100%\s*-\s*28px\)\s*\/\s*3\)\);/,
       /display:\s*flex;/,
       /align-items:\s*flex-start;/,
       /gap:\s*14px;/,
@@ -251,6 +251,7 @@ describe('action editor styles contract', () => {
     expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-material-preview__empty,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty', [
       /flex:\s*0\s+0\s+var\(--pet-action-editor-preview-tile-size\);/,
       /width:\s*var\(--pet-action-editor-preview-tile-size\);/,
+      /min-height:\s*230px;/,
       /background:\s*transparent;/,
       /box-shadow:\s*none;/,
     ]);
@@ -259,9 +260,12 @@ describe('action editor styles contract', () => {
       '.pet-action-editor-gallery-row--materials .pet-action-editor-gallery-row__material-tile',
     );
     expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile > .pet-action-editor-gallery-row__material-preview-button', [
-      /grid-template-rows:\s*minmax\(0,\s*1fr\);/,
+      /grid-template-rows:\s*minmax\(0,\s*1fr\)\s+auto;/,
       /height:\s*100%;/,
       /padding:\s*0;/,
+    ]);
+    expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,\n.pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty', [
+      /min-height:\s*230px;/,
     ]);
     expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-material-preview .pet-action-editor-material-preview__rail .pet-action-editor-gallery-row__material-thumb', [
       /width:\s*100%;/,

@@ -545,7 +545,7 @@
 }
 
 .pet-action-editor-material-preview__rail {
-  --pet-action-editor-preview-tile-size: calc((100% - 28px) / 3);
+  --pet-action-editor-preview-tile-size: max(176px, calc((100% - 28px) / 3));
   display: flex;
   align-items: flex-start;
   gap: 14px;
@@ -593,14 +593,14 @@
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty {
   flex: 0 0 var(--pet-action-editor-preview-tile-size);
   width: var(--pet-action-editor-preview-tile-size);
+  min-height: 230px;
   border-color: transparent;
   background: transparent;
   box-shadow: none;
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile {
-  aspect-ratio: 1 / 1;
-  min-height: 0;
+  min-height: 230px;
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile--image-only {
@@ -614,7 +614,7 @@
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__empty {
-  min-height: 96px;
+  min-height: 230px;
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__add-tile,
@@ -627,7 +627,7 @@
 }
 
 .pet-action-editor-material-preview .pet-action-editor-material-preview__rail > .pet-action-editor-gallery-row__material-tile > .pet-action-editor-gallery-row__material-preview-button {
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   height: 100%;
   padding: 0;
 }

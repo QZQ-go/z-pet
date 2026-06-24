@@ -1170,11 +1170,11 @@ export function renderActionEditorActionCardList({
                     actionGroup,
                     activeMaterialId: activePreviewMaterialId ?? null,
                     showHeading: false,
-                    showRailHeader: false,
-                    showAddAction: false,
+                    showRailHeader: true,
+                    showAddAction: true,
                     showMaterialMenus: false,
-                    showMaterialCaptions: false,
-                    showRailSelectedLabel: false,
+                    showMaterialCaptions: true,
+                    showRailSelectedLabel: true,
                     openMaterialMenuId: openMaterialMenuId ?? null,
                   })}
 								</div>` : `
