@@ -689,21 +689,30 @@ describe('console styles contract', () => {
       /border-radius:\s*8px;/,
     ]);
     expectRuleContains('.pet-console-advanced-workspace', [
-      /display:\s*grid;/,
-      /grid-template-columns:\s*minmax\(0,\s*1fr\);/,
-      /gap:\s*10px;/,
-      /min-width:\s*0;/,
+      /display:\s*flex;/,
+      /flex-direction:\s*column;/,
+      /gap:\s*28px;/,
+      /padding-top:\s*12px;/,
+      /width:\s*min\(100%,\s*760px\);/,
     ]);
-    expectRuleContains('.pet-console-advanced-section', [
-      /display:\s*grid;/,
-      /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
-      /gap:\s*12px;/,
+    expectRuleContains('.pet-console-advanced-block', [
+      /display:\s*flex;/,
+      /flex-direction:\s*column;/,
+      /overflow:\s*hidden;/,
+      /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
       /border-radius:\s*8px;/,
     ]);
-    expectRuleContains('.pet-console-shortcut-grid', [
+    expectRuleContains('.pet-console-advanced-row,\n.pet-console-advanced-section', [
       /display:\s*grid;/,
-      /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*150px\)\);/,
-      /gap:\s*8px;/,
+      /grid-template-columns:\s*minmax\(160px,\s*1fr\)\s+minmax\(0,\s*1\.05fr\);/,
+      /gap:\s*16px;/,
+      /min-height:\s*48px;/,
+      /border-radius:\s*0;/,
+    ]);
+    expectRuleContains('.pet-console-shortcut-cluster,\n.pet-console-shortcut-grid', [
+      /display:\s*grid;/,
+      /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+      /gap:\s*6px;/,
       /min-width:\s*0;/,
     ]);
     expectRuleContains('.pet-console-shortcut-key,\n.pet-console-shortcut-meta', [

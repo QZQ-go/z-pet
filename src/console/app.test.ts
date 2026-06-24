@@ -362,10 +362,17 @@ describe("console app", () => {
 				].join(", "),
 			),
 		).toHaveLength(0);
-		expect(root.querySelector('[data-console-nav="advanced"]')?.textContent).toContain(
-			"高级",
-		);
-		expect(root.querySelector('[data-console-panel="advanced"]')?.textContent).toContain(
+			expect(root.querySelector('[data-console-nav="advanced"]')?.textContent).toContain(
+				"高级",
+			);
+			expect(root.querySelector("[data-system-presence-shortcut] h2")?.textContent).toContain(
+				"快捷键",
+			);
+			expect(root.querySelectorAll(".pet-console-advanced-group")).toHaveLength(2);
+			expect(root.querySelectorAll(".pet-console-advanced-row")).toHaveLength(3);
+		expect(
+			root.querySelector('[data-console-panel="advanced"]')?.textContent,
+		).not.toContain(
 			"生成一份脱敏剪贴板 JSON",
 		);
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
