@@ -37,7 +37,11 @@
 - `src/pet-app/resize-strategy.ts`：桌宠 resize 的策略事实来源，默认把 Tauri runtime 统一到独立 resize editor，并通过显式 override 保留主窗口四角拉伸实验
 - `src/shell/pet-resize-editor-window.ts`：独立 resize editor 的 Tauri 窗口壳层与 handoff helper
 - `src/shell/pet-resize-editor-geometry.ts`：独立 resize editor 打开前的安全位置计算，负责在进入独立编辑器前把贴近屏幕边缘的主桌宠临时推回可容纳预览与底部控件的 work area
-- `src/resize-editor/app.ts`：独立 resize editor 的 slider 预览、保存和取消交互
+- `src/resize-editor/app.ts`：独立 resize editor 的装配入口，承接 slider / corner-handle mode 渲染、保存 / 取消事件、点击穿透命中和 handoff 事件接线
+- `src/resize-editor/scale.ts`：resize editor 共享的 scale clamp、百分比 label 与输入解析 helper
+- `src/resize-editor/slider-layout.ts`：独立 resize editor 默认 slider 模式的底部中心锚点、可见 overlay 尺寸、controls safe area 与 effective max scale 计算
+- `src/resize-editor/interactivity.ts`：独立 resize editor 透明 overlay 的控件 / 预览命中判断、DOMRect 合并和点击穿透交互区域计算
+- `src/resize-editor/corner-handles-experiment.ts`：保留的四角拉伸实验模式 helper，承接角点列表、拖拽 session、对角锚点与 anchored max scale 计算
 - `src/pet-app.ts`：把控制面与运行时、窗口控制器接起来
 
 说明：`src/state/pet-control-surface-settings.ts` 仍然存在，但它是主窗口内嵌设置残留路径的桥接协作者，不应再被当作控制面长期扩展方向的核心事实来源。

@@ -2,12 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
-import {
-  MAX_RESIZE_CONFIGURABLE_PET_SCALE,
-  resolvePetLayoutContract,
-} from "../pet-app/layout";
+import { resolvePetLayoutContract } from "../pet-app/layout";
 import { renderPetSubjectStage } from "../runtime/pet-stage";
-import { MIN_PET_SCALE, clampPetScale } from "../state/pet-preferences";
+import { clampPetScale } from "../state/pet-preferences";
 import {
   PET_RESIZE_EDITOR_APPLY_EVENT,
   PET_RESIZE_EDITOR_CANCEL_EVENT,
@@ -18,85 +15,42 @@ import {
   type PetResizeEditorInitPayload,
   type PetResizeEditorReadyPayload,
 } from "./events";
+import {
+  isPointInsideEditorInteractiveRegion,
+  resolveVisualGeometryForScale,
+} from "./interactivity";
+import type { ResizeEditorInteractionMode } from "./modes";
+import {
+  resizeCorners,
+  resolveManualResizeScaleFromScreenDelta,
+  resolveMaxAnchoredSubjectScale,
+  resolveSubjectAnchorPoint,
+  resolveSubjectPositionFromAnchor,
+  type ResizeCorner,
+  type ResizeCornerDragSession,
+} from "./corner-handles-experiment";
+import {
+  formatScaleLabel,
+  parseScaleLabel,
+  resolvePercentageFromScale,
+  resolveResizeEditableMaxScale,
+  resolveScaleFromPercentage,
+  type LogicalPoint,
+} from "./scale";
+import {
+  DEFAULT_SLIDER_CONTROLS_SAFE_AREA_LOGICAL_PX,
+  resolveBottomCenterSliderLayoutAnchor,
+  resolveMaxBottomCenterSliderScale,
+  resolveVisibleOverlaySizeLogicalPx,
+  type SliderControlsSafeAreaLogicalPx,
+} from "./slider-layout";
 
-type ResizeCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
-type ResizeEditorInteractionMode = "slider" | "corner-handles";
 type ResizeEditorDebugMode = "off" | "layout";
-
-type LogicalPoint = { x: number; y: number };
-type SliderControlsSafeAreaLogicalPx = {
-  bottomInset: number;
-  horizontalInset: number;
-  height: number;
-  topOffset: number;
-};
-type LogicalSize = { width: number; height: number };
 
 const DEFAULT_RESIZE_EDITOR_INTERACTION_MODE: ResizeEditorInteractionMode =
   "slider";
 const RESIZE_EDITOR_CURSOR_POLL_INTERVAL_MS = 80;
-const RESIZE_EDITOR_INTERACTIVE_REGION_GRACE_PX = 10;
-const RESIZE_EDITOR_CONTROL_COLUMN_HORIZONTAL_GRACE_PX = 18;
-const RESIZE_EDITOR_CONTROL_COLUMN_VERTICAL_GRACE_PX = 44;
 const RESIZE_EDITOR_POINTER_RELEASE_GRACE_MS = 120;
-const DEFAULT_SLIDER_CONTROLS_SAFE_AREA_LOGICAL_PX: SliderControlsSafeAreaLogicalPx = {
-  bottomInset: 12,
-  horizontalInset: 12,
-  height: 68,
-  topOffset: 12,
-};
-
-const resizeCorners: ResizeCorner[] = [
-  "top-left",
-  "top-right",
-  "bottom-left",
-  "bottom-right",
-];
-
-function resolveResizeEditableMaxScale(maxScale: number): number {
-  return Math.min(
-    MAX_RESIZE_CONFIGURABLE_PET_SCALE,
-    Math.max(MIN_PET_SCALE, maxScale),
-  );
-}
-
-function formatScaleLabel(scale: number, maxScale: number): string {
-  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
-  const clampedScale = clampPetScale(scale, { max: effectiveMaxScale });
-
-  return `${Math.round(clampedScale * 100)}%`;
-}
-
-function parseScaleLabel(text: string): number | null {
-  const normalized = text.replace("%", "").trim();
-
-  if (!/^\d{1,3}$/.test(normalized)) {
-    return null;
-  }
-
-  const percentage = Number(normalized);
-  return Number.isFinite(percentage) ? percentage : null;
-}
-
-function resolveScaleFromPercentage(
-  percentage: number,
-  maxScale: number,
-): number {
-  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
-  const clampedPercentage = Math.max(
-    MIN_PET_SCALE * 100,
-    Math.min(effectiveMaxScale * 100, percentage),
-  );
-
-  return clampPetScale(clampedPercentage / 100, { max: effectiveMaxScale });
-}
-
-function resolvePercentageFromScale(scale: number, maxScale: number): number {
-  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
-  const clampedScale = clampPetScale(scale, { max: effectiveMaxScale });
-
-  return Math.round(clampedScale * 100);
-}
 
 async function closeEditorWindow(): Promise<void> {
   try {
@@ -164,264 +118,12 @@ function resolveResizeEditorDebugMode(): ResizeEditorDebugMode {
   }
 }
 
-function resolveManualResizeScaleFromScreenDelta(
-  corner: ResizeCorner,
-  dragStart: {
-    startScreenX: number;
-    startScreenY: number;
-    startScale: number;
-    startSubjectFrameSize: { width: number; height: number };
-  },
-  pointerPosition: { x: number; y: number },
-  maxScale: number,
-): number {
-  const horizontalSign = corner.endsWith("left") ? -1 : 1;
-  const verticalSign = corner.startsWith("top") ? -1 : 1;
-  const pointerDelta = {
-    x: (pointerPosition.x - dragStart.startScreenX) * horizontalSign,
-    y: (pointerPosition.y - dragStart.startScreenY) * verticalSign,
-  };
-  const scaleDeltaFromWidth =
-    pointerDelta.x / dragStart.startSubjectFrameSize.width;
-  const scaleDeltaFromHeight =
-    pointerDelta.y / dragStart.startSubjectFrameSize.height;
-  const combinedScaleDelta =
-    Math.abs(scaleDeltaFromWidth) >= Math.abs(scaleDeltaFromHeight)
-      ? scaleDeltaFromWidth
-      : scaleDeltaFromHeight;
-
-  return clampPetScale(dragStart.startScale + combinedScaleDelta, {
-    max: resolveResizeEditableMaxScale(maxScale),
-  });
-}
-
 function clamp(value: number, min: number, max: number): number {
   if (max < min) {
     return min;
   }
 
   return Math.min(max, Math.max(min, value));
-}
-
-function resolveVisibleOverlaySizeLogicalPx(
-  payload: PetResizeEditorInitPayload,
-): LogicalSize {
-  const fallback = payload.overlay.sizeLogicalPx;
-  const viewportWidth =
-    typeof window === "undefined" ? fallback.width : window.innerWidth;
-  const viewportHeight =
-    typeof window === "undefined" ? fallback.height : window.innerHeight;
-
-  return {
-    width:
-      Number.isFinite(viewportWidth) && viewportWidth > 0
-        ? Math.min(fallback.width, viewportWidth)
-        : fallback.width,
-    height:
-      Number.isFinite(viewportHeight) && viewportHeight > 0
-        ? Math.min(fallback.height, viewportHeight)
-        : fallback.height,
-  };
-}
-
-function resolveSubjectPositionFromAnchor({
-  anchor,
-  corner,
-  scale,
-}: {
-  anchor: LogicalPoint;
-  corner: ResizeCorner;
-  scale: number;
-}): LogicalPoint {
-  const layout = resolvePetLayoutContract(scale, false);
-
-  return {
-    x: anchor.x - (corner.endsWith("left") ? layout.subjectFrameSize.width : 0),
-    y:
-      anchor.y -
-      (corner.startsWith("top") ? layout.subjectFrameSize.height : 0),
-  };
-}
-
-function canFitAnchoredSubjectScale({
-  anchor,
-  corner,
-  payload,
-  scale,
-}: {
-  anchor: LogicalPoint;
-  corner: ResizeCorner;
-  payload: PetResizeEditorInitPayload;
-  scale: number;
-}): boolean {
-  const layout = resolvePetLayoutContract(scale, false);
-  const editingLayout = resolvePetLayoutContract(scale, true);
-  const position = resolveSubjectPositionFromAnchor({ anchor, corner, scale });
-  const subjectRight = position.x + layout.subjectFrameSize.width;
-  const subjectBottom = position.y + layout.subjectFrameSize.height;
-  const controlBottom = subjectBottom + editingLayout.controlAllowance.height;
-
-  return (
-    position.x >= 0 &&
-    position.y >= 0 &&
-    subjectRight <= payload.overlay.sizeLogicalPx.width &&
-    controlBottom <= payload.overlay.sizeLogicalPx.height
-  );
-}
-
-function resolveMaxAnchoredSubjectScale({
-  anchor,
-  corner,
-  payload,
-  maxScale,
-}: {
-  anchor: LogicalPoint;
-  corner: ResizeCorner;
-  payload: PetResizeEditorInitPayload;
-  maxScale: number;
-}): number {
-  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
-
-  if (
-    canFitAnchoredSubjectScale({
-      anchor,
-      corner,
-      payload,
-      scale: effectiveMaxScale,
-    })
-  ) {
-    return effectiveMaxScale;
-  }
-
-  let low = MIN_PET_SCALE;
-  let high = effectiveMaxScale;
-
-  for (let iteration = 0; iteration < 24; iteration += 1) {
-    const candidate = (low + high) / 2;
-
-    if (
-      canFitAnchoredSubjectScale({
-        anchor,
-        corner,
-        payload,
-        scale: candidate,
-      })
-    ) {
-      low = candidate;
-      continue;
-    }
-
-    high = candidate;
-  }
-
-  return clampPetScale(low, { max: effectiveMaxScale });
-}
-
-function canFitBottomCenterSliderScale({
-  payload,
-  anchor,
-  scale,
-  controlsSafeAreaLogicalPx,
-}: {
-  payload: PetResizeEditorInitPayload;
-  anchor: LogicalPoint;
-  scale: number;
-  controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
-}): boolean {
-  const layout = resolvePetLayoutContract(scale, false);
-  const layoutAnchor = resolveBottomCenterSliderLayoutAnchor({
-    payload,
-    anchor,
-    controlsSafeAreaLogicalPx,
-  });
-  const subjectLeft = layoutAnchor.x - layout.subjectFrameSize.width / 2;
-  const subjectRight = layoutAnchor.x + layout.subjectFrameSize.width / 2;
-  const subjectTop = layoutAnchor.y - layout.subjectFrameSize.height;
-  const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
-  const safeControlsTop =
-    visibleOverlaySize.height -
-    controlsSafeAreaLogicalPx.bottomInset -
-    controlsSafeAreaLogicalPx.height -
-    controlsSafeAreaLogicalPx.topOffset;
-
-  return (
-    subjectLeft >= controlsSafeAreaLogicalPx.horizontalInset &&
-    subjectRight <=
-      visibleOverlaySize.width - controlsSafeAreaLogicalPx.horizontalInset &&
-    subjectTop >= 0 &&
-    layoutAnchor.y <= safeControlsTop
-  );
-}
-
-function resolveBottomCenterSliderLayoutAnchor({
-  payload,
-  anchor,
-  controlsSafeAreaLogicalPx,
-}: {
-  payload: PetResizeEditorInitPayload;
-  anchor: LogicalPoint;
-  controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
-}): LogicalPoint {
-  const visibleOverlaySize = resolveVisibleOverlaySizeLogicalPx(payload);
-  const safeControlsTop =
-    visibleOverlaySize.height -
-    controlsSafeAreaLogicalPx.bottomInset -
-    controlsSafeAreaLogicalPx.height -
-    controlsSafeAreaLogicalPx.topOffset;
-
-  return {
-    x: anchor.x,
-    y: Math.min(anchor.y, safeControlsTop),
-  };
-}
-
-function resolveMaxBottomCenterSliderScale({
-  payload,
-  anchor,
-  requestedMaxScale,
-  controlsSafeAreaLogicalPx,
-}: {
-  payload: PetResizeEditorInitPayload;
-  anchor: LogicalPoint;
-  requestedMaxScale: number;
-  controlsSafeAreaLogicalPx: SliderControlsSafeAreaLogicalPx;
-}): number {
-  const effectiveMaxScale =
-    resolveResizeEditableMaxScale(requestedMaxScale);
-
-  if (
-    canFitBottomCenterSliderScale({
-      payload,
-      anchor,
-      scale: effectiveMaxScale,
-      controlsSafeAreaLogicalPx,
-    })
-  ) {
-    return effectiveMaxScale;
-  }
-
-  let low = MIN_PET_SCALE;
-  let high = effectiveMaxScale;
-
-  for (let iteration = 0; iteration < 24; iteration += 1) {
-    const candidate = (low + high) / 2;
-
-    if (
-      canFitBottomCenterSliderScale({
-        payload,
-        anchor,
-        scale: candidate,
-        controlsSafeAreaLogicalPx,
-      })
-    ) {
-      low = candidate;
-      continue;
-    }
-
-    high = candidate;
-  }
-
-  return clampPetScale(low, { max: effectiveMaxScale });
 }
 
 export async function mountPetResizeEditorApp(
@@ -438,14 +140,7 @@ export async function mountPetResizeEditorApp(
   let pointerReleaseTimeoutId: number | null = null;
   const interactionMode = resolveResizeEditorInteractionMode();
   const debugMode = resolveResizeEditorDebugMode();
-  let activeResizeSession: {
-    corner: ResizeCorner;
-    startScreenX: number;
-    startScreenY: number;
-    startScale: number;
-    startSubjectFrameSize: { width: number; height: number };
-    anchor: LogicalPoint;
-  } | null = null;
+  let activeResizeSession: ResizeCornerDragSession | null = null;
 
   function resolveInitialBottomCenterAnchor(
     payload: PetResizeEditorInitPayload,
@@ -489,230 +184,6 @@ export async function mountPetResizeEditorApp(
     } catch {
       // Browser fallback: the standalone editor remains usable without native click-through.
     }
-  }
-
-  function resolveVisualGeometryForScale(
-    payload: PetResizeEditorInitPayload,
-    scale: number,
-  ): { left: number; top: number; right: number; bottom: number } {
-    const layout = resolvePetLayoutContract(scale, false);
-    const source = payload.visualGeometryLogicalPx;
-
-    if (!source || payload.petScale <= 0) {
-      return {
-        left: 0,
-        top: 0,
-        right: layout.subjectFrameSize.width,
-        bottom: layout.subjectFrameSize.height,
-      };
-    }
-
-    const scaleRatio = scale / payload.petScale;
-    const clampHorizontal = (value: number): number =>
-      clamp(value * scaleRatio, 0, layout.subjectFrameSize.width);
-    const clampVertical = (value: number): number =>
-      clamp(value * scaleRatio, 0, layout.subjectFrameSize.height);
-
-    return {
-      left: clampHorizontal(source.left),
-      top: clampVertical(source.top),
-      right: clampHorizontal(source.right),
-      bottom: clampVertical(source.bottom),
-    };
-  }
-
-  function isPointInsideDomRect(
-    point: LogicalPoint,
-    rect: Pick<DOMRect, "left" | "top" | "right" | "bottom">,
-    paddingX = 0,
-    paddingY = paddingX,
-  ): boolean {
-    return (
-      point.x >= rect.left - paddingX &&
-      point.x <= rect.right + paddingX &&
-      point.y >= rect.top - paddingY &&
-      point.y <= rect.bottom + paddingY
-    );
-  }
-
-  function isVisibleElement(
-    element: HTMLElement | undefined | null,
-  ): element is HTMLElement {
-    return Boolean(element && !element.hidden);
-  }
-
-  function getVisibleElementRect(
-    element: HTMLElement | undefined | null,
-  ): DOMRect | null {
-    return isVisibleElement(element) ? element.getBoundingClientRect() : null;
-  }
-
-  function mergeRects(
-    rects: Array<Pick<DOMRect, "left" | "top" | "right" | "bottom"> | null>,
-  ): Pick<DOMRect, "left" | "top" | "right" | "bottom"> | null {
-    const visibleRects = rects.filter(
-      (
-        rect,
-      ): rect is Pick<DOMRect, "left" | "top" | "right" | "bottom"> =>
-        Boolean(rect && rect.right > rect.left && rect.bottom > rect.top),
-    );
-
-    if (visibleRects.length === 0) {
-      return null;
-    }
-
-    return {
-      left: Math.min(...visibleRects.map((rect) => rect.left)),
-      top: Math.min(...visibleRects.map((rect) => rect.top)),
-      right: Math.max(...visibleRects.map((rect) => rect.right)),
-      bottom: Math.max(...visibleRects.map((rect) => rect.bottom)),
-    };
-  }
-
-  function isPointInsideElement(
-    element: HTMLElement | undefined | null,
-    point: LogicalPoint,
-    padding = RESIZE_EDITOR_INTERACTIVE_REGION_GRACE_PX,
-  ): boolean {
-    return (
-      isVisibleElement(element) &&
-      isPointInsideDomRect(point, element.getBoundingClientRect(), padding)
-    );
-  }
-
-  function getEditorControlColumnRect(): Pick<
-    DOMRect,
-    "left" | "top" | "right" | "bottom"
-  > | null {
-    const controls = root.querySelector<HTMLElement>(
-      "[data-resize-editor-controls]",
-    );
-    const slider = root.querySelector<HTMLElement>(
-      "[data-resize-editor-slider]",
-    );
-    const toolbar = root.querySelector<HTMLElement>(
-      "[data-resize-editor-toolbar]",
-    );
-    const scaleLabel = root.querySelector<HTMLElement>(
-      "[data-resize-scale-label]",
-    );
-    const applyAction = root.querySelector<HTMLElement>(
-      "[data-resize-editor-action='apply']",
-    );
-    const cancelAction = root.querySelector<HTMLElement>(
-      "[data-resize-editor-action='cancel']",
-    );
-
-    return mergeRects([
-      getVisibleElementRect(controls),
-      getVisibleElementRect(slider),
-      getVisibleElementRect(toolbar),
-      getVisibleElementRect(scaleLabel),
-      getVisibleElementRect(applyAction),
-      getVisibleElementRect(cancelAction),
-    ]);
-  }
-
-  function isPointInsideEditorControls(point: LogicalPoint): boolean {
-    const controls = root.querySelector<HTMLElement>(
-      "[data-resize-editor-controls]",
-    );
-    const controlColumn = getEditorControlColumnRect();
-
-    if (
-      controlColumn &&
-      isPointInsideDomRect(
-        point,
-        controlColumn,
-        RESIZE_EDITOR_CONTROL_COLUMN_HORIZONTAL_GRACE_PX,
-        RESIZE_EDITOR_CONTROL_COLUMN_VERTICAL_GRACE_PX,
-      )
-    ) {
-      return true;
-    }
-
-    if (
-      controls &&
-      !controls.hidden &&
-      isPointInsideDomRect(
-        point,
-        controls.getBoundingClientRect(),
-        RESIZE_EDITOR_INTERACTIVE_REGION_GRACE_PX,
-      )
-    ) {
-      return true;
-    }
-
-    if (interactionMode === "slider") {
-      return [
-        root.querySelector<HTMLElement>("[data-resize-editor-slider]"),
-        root.querySelector<HTMLElement>("[data-resize-editor-toolbar]"),
-        root.querySelector<HTMLElement>("[data-resize-scale-label]"),
-        root.querySelector<HTMLElement>(
-          "[data-resize-editor-action='apply']",
-        ),
-        root.querySelector<HTMLElement>(
-          "[data-resize-editor-action='cancel']",
-        ),
-      ].some((element) => isPointInsideElement(element, point));
-    }
-
-    if (interactionMode !== "corner-handles") {
-      return false;
-    }
-
-    return Array.from(
-      root.querySelectorAll<HTMLElement>(
-        "[data-resize-corner], [data-resize-editor-action], [data-resize-scale-label]",
-      ),
-    ).some((element) => {
-      if (element.hidden) {
-        return false;
-      }
-
-      return isPointInsideDomRect(
-        point,
-        element.getBoundingClientRect(),
-        RESIZE_EDITOR_INTERACTIVE_REGION_GRACE_PX,
-      );
-    });
-  }
-
-  function isPointInsidePreviewVisual(
-    point: LogicalPoint,
-    payload: PetResizeEditorInitPayload,
-  ): boolean {
-    const subject = root.querySelector<HTMLElement>(
-      "[data-resize-editor-subject]",
-    );
-
-    if (!subject) {
-      return false;
-    }
-
-    const subjectPosition = readSubjectPosition(subject);
-    const visualGeometry = resolveVisualGeometryForScale(payload, draftScale);
-
-    return isPointInsideDomRect(
-      point,
-      {
-        left: subjectPosition.x + visualGeometry.left,
-        top: subjectPosition.y + visualGeometry.top,
-        right: subjectPosition.x + visualGeometry.right,
-        bottom: subjectPosition.y + visualGeometry.bottom,
-      },
-      4,
-    );
-  }
-
-  function isPointInsideEditorInteractiveRegion(
-    point: LogicalPoint,
-    payload: PetResizeEditorInitPayload,
-  ): boolean {
-    return (
-      isPointInsideEditorControls(point) ||
-      isPointInsidePreviewVisual(point, payload)
-    );
   }
 
   async function syncEditorInteractivityFromCursor(): Promise<void> {
@@ -763,7 +234,14 @@ export async function mountPetResizeEditorApp(
       };
 
       await setEditorInteractive(
-        isPointInsideEditorInteractiveRegion(viewportPoint, activePayload),
+        isPointInsideEditorInteractiveRegion({
+          root,
+          interactionMode,
+          point: viewportPoint,
+          payload: activePayload,
+          draftScale,
+          readSubjectPosition,
+        }),
       );
     } finally {
       interactivityPollInFlight = false;
@@ -936,29 +414,6 @@ export async function mountPetResizeEditorApp(
         : "controls overflow n/a",
       `window ${formatDebugRect(windowRect)}`,
     ].join("\n");
-  }
-
-  function resolveSubjectAnchorPoint(
-    subjectPosition: LogicalPoint,
-    scale: number,
-    corner: ResizeCorner,
-  ): LogicalPoint {
-    const layout = resolvePetLayoutContract(scale, false);
-    const oppositeCorner = {
-      "top-left": "bottom-right",
-      "top-right": "bottom-left",
-      "bottom-left": "top-right",
-      "bottom-right": "top-left",
-    }[corner] as ResizeCorner;
-
-    return {
-      x:
-        subjectPosition.x +
-        (oppositeCorner.endsWith("left") ? 0 : layout.subjectFrameSize.width),
-      y:
-        subjectPosition.y +
-        (oppositeCorner.startsWith("top") ? 0 : layout.subjectFrameSize.height),
-    };
   }
 
   function resolveEffectiveScaleMax(

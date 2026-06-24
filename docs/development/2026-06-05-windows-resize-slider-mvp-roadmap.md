@@ -60,14 +60,19 @@ MVP 体验优先级应是：
 - `src/resize-editor/events.ts`
   - 现有事件名和 payload 类型
 - `src/resize-editor/app.ts`
-  - `formatScaleLabel`
-  - `parseScaleLabel`
-  - `resolveScaleFromPercentage`
-  - `resolvePercentageFromScale`
   - `resolveInitialBottomCenterAnchor`
   - `syncScaleUi`
+  - slider / corner-handle mode render branching
   - apply / cancel / close handlers
-  - existing corner resize helpers, retained for post-MVP
+  - pointer interactivity / click-through handoff
+- `src/resize-editor/scale.ts`
+  - 共享 scale clamp、百分比 label、百分比输入解析和 slider value 映射 helper
+- `src/resize-editor/slider-layout.ts`
+  - bottom-center slider anchor、visible overlay、controls safe area 和 effective max scale 纯函数
+- `src/resize-editor/interactivity.ts`
+  - slider controls、四角实验控件、可见桌宠预览几何和透明 overlay 点击穿透命中判断
+- `src/resize-editor/corner-handles-experiment.ts`
+  - post-MVP 四角实验模式的角点、拖拽 session、对角锚点和 anchored max scale helper
 - `src/runtime/pet-stage.ts`
   - `renderPetSubjectStage`
   - idle preview motion layer
@@ -271,7 +276,7 @@ function resolveMaxBottomCenterSliderScale(options: {
 
 任务：
 
-- [ ] 保留 corner-handle mode 测试。
+- [x] 保留 corner-handle mode 测试。
 - [ ] 如果需要调试入口，可用本地常量、query param 或 dev-only flag 打开四角模式。
 - [ ] 不在用户默认入口暴露四角模式。
 - [ ] 后续若统一跨平台策略，再决定 macOS 是否也迁移到 slider overlay。
