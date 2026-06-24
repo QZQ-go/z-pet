@@ -44,6 +44,7 @@ import {
 } from './pet-chat-composer-rendering';
 import { renderPetChatLayout, type PetChatLayoutVariant } from './pet-chat-layout';
 import { resolvePetChatLayoutVariant } from './pet-chat-layout-variant';
+import { createPetChatSidebarResizeController } from './pet-chat-sidebar-resize';
 import {
 	renderCompanionAvatar,
 	renderMessage,
@@ -67,12 +68,10 @@ import {
 import { createPetChatPersistenceController } from './pet-chat-persistence-controller';
 import { createPetChatSessionSearchController } from './pet-chat-session-search';
 import {
-	deleteSessionAndResolveActive,
 	findSessionMessageIndex,
 	getEditableUserMessage,
 	prepareSessionRegenerateFromMessage,
 	prepareSessionRetryFromMessage,
-	renameSession,
 	resolveNewSession,
 	switchSessionSiblingBranch,
 	type PetChatBranchDirection,
@@ -81,6 +80,7 @@ import {
 	createPetChatSessionDialogStateController,
 	type PetChatContextMenuPosition,
 } from './pet-chat-session-dialog-state';
+import { createPetChatSessionManagementController } from './pet-chat-session-management-controller';
 import { createMessageAttachmentsFromDrafts } from './pet-chat-attachment-flow';
 import {
 	getIdleRuntimeStatus,
@@ -158,10 +158,6 @@ export interface PetChatAppController {
 
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
-const CHAT_SIDEBAR_RESIZE_MIN_WIDTH = 216;
-const CHAT_SIDEBAR_RESIZE_MAX_WIDTH = 420;
-const CHAT_SIDEBAR_RESIZE_WORKSPACE_MIN_WIDTH = 520;
-const CHAT_SIDEBAR_RESIZE_KEYBOARD_STEP = 16;
 
 function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): ResolvedPetChatCompanionIdentity {
   const defaultPersona = createDefaultPetAiPersona();
@@ -188,16 +184,6 @@ function isComposingInputEvent(event: Event): boolean {
 
 function getAttachmentErrorMessage(errors: readonly { message: string }[]): string | undefined {
   return errors[0]?.message;
-}
-
-function clampChatSidebarWidth(width: number, containerWidth: number): number {
-	const workspaceLimitedMax = Math.max(
-		CHAT_SIDEBAR_RESIZE_MIN_WIDTH,
-		containerWidth - CHAT_SIDEBAR_RESIZE_WORKSPACE_MIN_WIDTH,
-	);
-	const maxWidth = Math.min(CHAT_SIDEBAR_RESIZE_MAX_WIDTH, workspaceLimitedMax);
-
-	return Math.min(Math.max(Math.round(width), CHAT_SIDEBAR_RESIZE_MIN_WIDTH), maxWidth);
 }
 
 function renderCompanionStageStatus(connectionSummary: string): string {
@@ -462,6 +448,49 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			isCompanionPresenceFolded = nextFolded;
 			syncCompanionPresenceFoldedState();
 		},
+	});
+	const sidebarResize = createPetChatSidebarResizeController({
+		root,
+		getIsCollapsed: () => isSidebarCollapsed,
+		getWidth: () => sidebarWidth,
+		setWidth: (width) => {
+			sidebarWidth = width;
+		},
+		closeTransientMenus,
+	});
+	const sessionManagement = createPetChatSessionManagementController({
+		root,
+		sessionDialogState,
+		sessions,
+		getActiveSessionId: () => activeSessionId,
+		setActiveSessionId: (sessionId) => {
+			activeSessionId = sessionId;
+		},
+		getIsThinking: () => Boolean(thinkingSessionId),
+		getSessionById,
+		createSession,
+		closeConversationManagement,
+		render,
+		resetCurrentDraft: () => {
+			draftText = '';
+			attachmentDrafts = [];
+			attachmentDraftNotice = undefined;
+		},
+		resetRuntimeStatus,
+		onDeletedActiveSessionResolved: (nextActiveSessionId) => {
+			const activeSession = getSessionById(nextActiveSessionId);
+			if (conversationStore && activeSession && !activeSession.isHydrated) {
+				historyLoadStatus = 'loading';
+				render();
+				void hydrateSessionOnDemand(activeSession.id).then((loaded) => {
+					historyLoadStatus = loaded ? 'ready' : 'failed';
+					render();
+				});
+				return;
+			}
+			render();
+		},
+		persistence,
 	});
 
   function maybeApplyFirstUserMessageFallbackTitle(session: PetChatSession, message: PetChatMessage): void {
@@ -914,11 +943,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 
 		bindHistory();
-		bindDialogs();
+		sessionManagement.bindDialogs();
 		bindMessageActions();
 		bindComposer();
-		syncSidebarResizeState();
-		bindSidebarResize();
+		sidebarResize.sync();
+		sidebarResize.bind();
 		bindCompanionPresenceInteractions();
 		bindTransientMenuDismiss();
 		companionStageLifecycle.ensurePresenceCommandListener(companionStageSnapshot);
@@ -944,52 +973,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		} else {
 			historyPanel?.removeAttribute('inert');
 		}
-		syncSidebarResizeState();
-	}
-
-	function getSidebarResizeShell(): HTMLElement | null {
-		return root.querySelector<HTMLElement>('[data-chat-sidebar-collapsed]');
-	}
-
-	function getSidebarResizeHandle(): HTMLElement | null {
-		return root.querySelector<HTMLElement>('[data-chat-sidebar-resizer]');
-	}
-
-	function getSidebarResizeContainerWidth(shell: HTMLElement): number {
-		return shell.getBoundingClientRect().width || root.getBoundingClientRect().width || window.innerWidth;
-	}
-
-	function setSidebarWidth(nextWidth: number, containerWidth: number): number {
-		const clampedWidth = clampChatSidebarWidth(nextWidth, containerWidth);
-		sidebarWidth = clampedWidth;
-		syncSidebarResizeState();
-		return clampedWidth;
-	}
-
-	function syncSidebarResizeState(): void {
-		const shell = getSidebarResizeShell();
-		const handle = getSidebarResizeHandle();
-		if (!shell) {
-			return;
-		}
-
-		if (sidebarWidth !== undefined) {
-			shell.style.setProperty('--pet-chat-sidebar-user-width', `${sidebarWidth}px`);
-			handle?.setAttribute('aria-valuenow', sidebarWidth.toString());
-		} else {
-			shell.style.removeProperty('--pet-chat-sidebar-user-width');
-			handle?.removeAttribute('aria-valuenow');
-		}
-
-		const isDisabled = isSidebarCollapsed;
-		handle?.setAttribute('aria-disabled', isDisabled ? 'true' : 'false');
-		if (isDisabled) {
-			handle?.setAttribute('tabindex', '-1');
-		} else {
-			handle?.setAttribute('tabindex', '0');
-			handle?.setAttribute('aria-valuemin', CHAT_SIDEBAR_RESIZE_MIN_WIDTH.toString());
-			handle?.setAttribute('aria-valuemax', CHAT_SIDEBAR_RESIZE_MAX_WIDTH.toString());
-		}
+		sidebarResize.sync();
 	}
 
 	function syncCompanionPresenceFoldedState(): void {
@@ -1233,158 +1217,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		});
 	}
 
-	function bindSidebarResize(): void {
-		const handle = getSidebarResizeHandle();
-		const shell = getSidebarResizeShell();
-		const historyPanel = root.querySelector<HTMLElement>('[data-chat-history-panel]');
-		if (!handle || !shell || !historyPanel) {
-			return;
-		}
-
-		const beginResize = (event: PointerEvent): void => {
-			if (isSidebarCollapsed || event.button !== 0) {
-				return;
-			}
-
-			event.preventDefault();
-			closeTransientMenus();
-			const containerWidth = getSidebarResizeContainerWidth(shell);
-			const startClientX = event.clientX;
-			const startWidth = sidebarWidth ?? historyPanel.getBoundingClientRect().width;
-			shell.setAttribute('data-chat-sidebar-resizing', 'true');
-
-			try {
-				handle.setPointerCapture(event.pointerId);
-			} catch {
-				// Pointer capture is unavailable in jsdom and some older embedded webviews.
-			}
-
-			const updateWidth = (clientX: number): void => {
-				setSidebarWidth(startWidth + clientX - startClientX, containerWidth);
-			};
-			const finishResize = (): void => {
-				shell.removeAttribute('data-chat-sidebar-resizing');
-				try {
-					handle.releasePointerCapture(event.pointerId);
-				} catch {
-					// Matching the setPointerCapture fallback above.
-				}
-				root.ownerDocument.removeEventListener('pointermove', onPointerMove);
-				root.ownerDocument.removeEventListener('pointerup', onPointerUp);
-				root.ownerDocument.removeEventListener('pointercancel', onPointerUp);
-			};
-			const onPointerMove = (moveEvent: PointerEvent): void => {
-				moveEvent.preventDefault();
-				updateWidth(moveEvent.clientX);
-			};
-			const onPointerUp = (upEvent: PointerEvent): void => {
-				upEvent.preventDefault();
-				updateWidth(upEvent.clientX);
-				finishResize();
-			};
-
-			root.ownerDocument.addEventListener('pointermove', onPointerMove);
-			root.ownerDocument.addEventListener('pointerup', onPointerUp);
-			root.ownerDocument.addEventListener('pointercancel', onPointerUp);
-		};
-
-		handle.addEventListener('pointerdown', beginResize);
-		handle.addEventListener('keydown', (event) => {
-			if (isSidebarCollapsed || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
-				return;
-			}
-
-			event.preventDefault();
-			const containerWidth = getSidebarResizeContainerWidth(shell);
-			const currentWidth = sidebarWidth ?? historyPanel.getBoundingClientRect().width;
-			if (event.key === 'Home') {
-				setSidebarWidth(CHAT_SIDEBAR_RESIZE_MIN_WIDTH, containerWidth);
-				return;
-			}
-			if (event.key === 'End') {
-				setSidebarWidth(CHAT_SIDEBAR_RESIZE_MAX_WIDTH, containerWidth);
-				return;
-			}
-
-			const direction = event.key === 'ArrowRight' ? 1 : -1;
-			setSidebarWidth(currentWidth + direction * CHAT_SIDEBAR_RESIZE_KEYBOARD_STEP, containerWidth);
-		});
-	}
-
-	function openRenameDialog(sessionId: string): void {
-		const session = getSessionById(sessionId);
-		if (!session || thinkingSessionId) {
-			return;
-		}
-
-		sessionDialogState.openRenameDialog(session.id, getSessionTitle(session, activeSessionId));
-		render();
-		const input = root.querySelector<HTMLInputElement>('[data-chat-rename-input]');
-		input?.focus();
-		input?.select();
-	}
-
-	function openDeleteDialog(sessionId: string): void {
-		const session = getSessionById(sessionId);
-		if (!session || thinkingSessionId) {
-			return;
-		}
-
-		sessionDialogState.openDeleteDialog(session.id);
-		render();
-		root.querySelector<HTMLElement>('[data-chat-delete-dialog] [role="dialog"]')?.focus();
-	}
-
-	function saveRenamedSession(input: HTMLInputElement): void {
-		const session = getSessionById(sessionDialogState.renameSessionId);
-		if (!session || !renameSession(session, input.value)) {
-			input.focus();
-			return;
-		}
-
-		closeConversationManagement();
-		persistence.persistSessionRenamed(session);
-		render();
-	}
-
-	function deletePendingSession(): void {
-		const result = deleteSessionAndResolveActive(sessions, {
-			deletedSessionId: sessionDialogState.deleteSessionId,
-			activeSessionId,
-			createSession,
-		});
-		if (!result) {
-			closeConversationManagement();
-			render();
-			return;
-		}
-
-		activeSessionId = result.activeSessionId;
-		if (result.createdSession) {
-			persistence.persistSessionCreated(result.createdSession);
-		}
-
-		if (result.wasActiveSession) {
-			draftText = '';
-      attachmentDrafts = [];
-      attachmentDraftNotice = undefined;
-      resetRuntimeStatus();
-		}
-		closeConversationManagement();
-		persistence.persistSessionDeleted(result.deletedSession.id, activeSessionId || undefined);
-		const activeSession = getSessionById(activeSessionId);
-		if (conversationStore && activeSession && !activeSession.isHydrated) {
-			historyLoadStatus = 'loading';
-			render();
-			void hydrateSessionOnDemand(activeSession.id).then((loaded) => {
-				historyLoadStatus = loaded ? 'ready' : 'failed';
-				render();
-			});
-			return;
-		}
-		render();
-	}
-
 	function activateSession(sessionId: string, options: {
 		closeSearchDialog?: boolean;
 	} = {}): void {
@@ -1501,7 +1333,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			button.addEventListener('click', () => {
 				const sessionId = button.dataset.chatSessionId;
 				if (sessionId) {
-					openRenameDialog(sessionId);
+					sessionManagement.openRenameDialog(sessionId);
 				}
 			});
 		});
@@ -1510,7 +1342,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			button.addEventListener('click', () => {
 				const sessionId = button.dataset.chatSessionId;
 				if (sessionId) {
-					openDeleteDialog(sessionId);
+					sessionManagement.openDeleteDialog(sessionId);
 				}
 			});
 		});
@@ -1601,43 +1433,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     resetRuntimeStatus();
     render();
   }
-
-	function bindDialogs(): void {
-		root.querySelectorAll<HTMLElement>('[data-chat-rename-cancel], [data-chat-delete-cancel]').forEach((control) => {
-			control.addEventListener('click', () => {
-				closeConversationManagement();
-				render();
-			});
-		});
-
-		const renameForm = root.querySelector<HTMLFormElement>('[data-chat-rename-form]');
-		renameForm?.addEventListener('submit', (event) => {
-			event.preventDefault();
-			const input = root.querySelector<HTMLInputElement>('[data-chat-rename-input]');
-			if (input) {
-				saveRenamedSession(input);
-			}
-		});
-		renameForm?.addEventListener('keydown', (event) => {
-			if (event.key === 'Escape') {
-				event.preventDefault();
-				closeConversationManagement();
-				render();
-			}
-		});
-
-		root.querySelector<HTMLButtonElement>('[data-chat-delete-confirm]')?.addEventListener('click', () => {
-			deletePendingSession();
-		});
-
-		root.querySelector<HTMLElement>('[data-chat-delete-dialog] [role="dialog"]')?.addEventListener('keydown', (event) => {
-			if (event.key === 'Escape') {
-				event.preventDefault();
-				closeConversationManagement();
-				render();
-			}
-		});
-	}
 
   function scrollMessagesToLatest(): void {
     const messagesElement = root.querySelector<HTMLElement>('[data-chat-messages]');
