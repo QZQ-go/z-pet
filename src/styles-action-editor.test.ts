@@ -76,6 +76,19 @@ describe('action editor styles contract', () => {
 			/display:\s*grid;/,
 			/gap:\s*10px;/,
 		]);
+		expectRuleContains('.pet-action-editor-create-group-page__menu-trigger', [
+			/position:\s*absolute;/,
+			/top:\s*10px;/,
+			/right:\s*10px;/,
+			/z-index:\s*5;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__menu', [
+			/position:\s*absolute;/,
+			/top:\s*54px;/,
+			/right:\s*10px;/,
+			/z-index:\s*6;/,
+			/min-width:\s*156px;/,
+		]);
 		expectRuleContains('.pet-action-editor-create-group-page__parameters', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,

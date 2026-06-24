@@ -172,8 +172,14 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		const nameInput = root.querySelector<HTMLInputElement>(
 			"[data-action-editor-create-group-name]",
 		);
-		const imagePreviewTrigger = root.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-image-preview-trigger]",
+		const imageMenuTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-menu-trigger]",
+		);
+		const imageMenu = root.querySelector<HTMLElement>(
+			"[data-action-editor-create-group-menu]",
+		);
+		const imagePickerOpenAction = root.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-image-picker-open]",
 		);
 		const stateGroupSelect = root.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-state-group]",
@@ -217,7 +223,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		if (
 			!createGroupForm ||
 			!nameInput ||
-			!imagePreviewTrigger ||
+			!imageMenuTrigger ||
+			!imageMenu ||
+			!imagePickerOpenAction ||
 			!stateGroupSelect ||
 			!slotSelect ||
 			!templateSelect ||
@@ -233,6 +241,10 @@ export function mountActionEditorCreateGroupPanelInteractions({
 				(menu): menu is HTMLElement => menu !== null,
 			),
 		});
+		const setImageMenuOpen = (isOpen: boolean): void => {
+			imageMenu.hidden = !isOpen;
+			imageMenuTrigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
+		};
 
 		const resolveSelectedActionGroup =
 			(): PetActionEditorActionGroup | null => {
@@ -369,14 +381,30 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			menu: templateMenu,
 			select: templateSelect,
 		});
-		imagePreviewTrigger.addEventListener("click", () => {
+		imageMenuTrigger.addEventListener("click", () => {
+			setImageMenuOpen(imageMenu.hidden);
+		});
+		imagePickerOpenAction.addEventListener("click", () => {
 			if (!syncCustomActionGroupDraftFromControls()) {
 				return;
 			}
 
+			setImageMenuOpen(false);
 			state.activeAssetsPage = "create-group-picker";
 			resetActionEditorCreateGroupPickerState(state);
 			syncMarkup();
+		});
+		root.addEventListener("click", (event) => {
+			if (
+				imageMenu.hidden ||
+				!(event.target instanceof Node) ||
+				imageMenu.contains(event.target) ||
+				imageMenuTrigger.contains(event.target)
+			) {
+				return;
+			}
+
+			setImageMenuOpen(false);
 		});
 		durationInput.addEventListener("input", () => {
 			durationOutput.textContent = formatDuration(

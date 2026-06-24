@@ -170,32 +170,41 @@ describe("action-editor-create-group-panel", () => {
 		const parameterColumn = form.querySelector<HTMLElement>(
 			"[data-action-editor-create-group-parameters]",
 		);
-		const previewTrigger = previewColumn?.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-image-preview-trigger]",
+		const previewStage = previewColumn?.querySelector<HTMLElement>(
+			"[data-action-editor-create-group-stage]",
+		);
+		const previewMenuTrigger = previewColumn?.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-menu-trigger]",
+		);
+		const previewMenu = previewColumn?.querySelector<HTMLElement>(
+			"[data-action-editor-create-group-menu]",
+		);
+		const previewMenuAction = previewMenu?.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-image-picker-open]",
 		);
 		const toolbar = form.querySelector<HTMLElement>(".pet-console-toolbar");
 		const submitButton = toolbar?.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-submit]",
 		);
 
-		if (!layout || !previewColumn || !parameterColumn || !previewTrigger || !toolbar || !submitButton) {
+		if (!layout || !previewColumn || !parameterColumn || !previewStage || !previewMenuTrigger || !previewMenu || !previewMenuAction || !toolbar || !submitButton) {
 			throw new Error("Expected custom action-group split form layout to mount");
 		}
 
 		expect(form.classList.contains("pet-action-editor-create-group-page")).toBe(true);
 		expect(layout.children[0]).toBe(previewColumn);
 		expect(layout.children[1]).toBe(parameterColumn);
-		expect(previewTrigger.classList.contains("pet-action-editor-action-card__preview-trigger")).toBe(true);
+		expect(previewColumn.querySelector("[data-action-editor-create-group-image-preview-trigger]")).toBeNull();
+		expect(previewMenuTrigger.classList.contains("pet-ui-menu-trigger")).toBe(true);
+		expect(previewMenu.hidden).toBe(true);
+		expect(previewMenuAction.textContent).toContain("替换图片素材");
 		expect(
-			previewTrigger.querySelector(".pet-action-editor-action-card__preview-wrap"),
+			previewStage.querySelector("[data-action-editor-preview-stage]"),
 		).not.toBeNull();
 		expect(
-			previewTrigger.querySelector("[data-action-editor-preview-stage]"),
-		).not.toBeNull();
-		expect(
-			previewTrigger.querySelector("[data-action-editor-runtime-preview]") ??
-				previewTrigger.querySelector("[data-action-editor-create-group-image-preview]") ??
-				previewTrigger.querySelector("[data-action-editor-empty-preview]"),
+			previewStage.querySelector("[data-action-editor-runtime-preview]") ??
+				previewStage.querySelector("[data-action-editor-create-group-image-preview]") ??
+				previewStage.querySelector("[data-action-editor-empty-preview]"),
 		).not.toBeNull();
 		expect(
 			previewColumn.querySelector(".pet-action-editor-create-group-page__preview-note"),
@@ -495,8 +504,11 @@ describe("action-editor-create-group-panel", () => {
 		const nameInput = form.querySelector<HTMLInputElement>(
 			"[data-action-editor-create-group-name]",
 		);
-		const imagePreviewTrigger = form.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-image-preview-trigger]",
+		const imageMenuTrigger = form.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-menu-trigger]",
+		);
+		const imagePickerOpenAction = form.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-image-picker-open]",
 		);
 		const stateGroupSelect = form.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-state-group]",
@@ -513,7 +525,8 @@ describe("action-editor-create-group-panel", () => {
 
 		if (
 			!nameInput ||
-			!imagePreviewTrigger ||
+			!imageMenuTrigger ||
+			!imagePickerOpenAction ||
 			!stateGroupSelect ||
 			!templateSelect ||
 			!durationInput ||
@@ -528,7 +541,11 @@ describe("action-editor-create-group-panel", () => {
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		durationInput.value = "7500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
-		imagePreviewTrigger.click();
+		imageMenuTrigger.click();
+		expect(
+			form.querySelector<HTMLElement>("[data-action-editor-create-group-menu]")?.hidden,
+		).toBe(false);
+		imagePickerOpenAction.click();
 
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
 		expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();

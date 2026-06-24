@@ -202,14 +202,6 @@ export function renderCustomActionGroupForm({
     imageItems[0]?.src ??
     initialSlotActionGroup?.materialPool.coverMaterial?.src ??
     "";
-  const selectedImageItem = imageItems.find(
-    (item) => item.src === initialImageSrc,
-  );
-  const selectedImageLabel = selectedImageItem
-    ? "name" in selectedImageItem
-      ? selectedImageItem.name
-      : selectedImageItem.title
-    : "默认图片";
   const initialSelectedAppliedActionId =
     draft?.selectedAppliedActionId ??
     initialSlotActionGroup?.editable.selectedAppliedActionId ??
@@ -239,10 +231,26 @@ export function renderCustomActionGroupForm({
       "data-action-editor-create-group-image-preview",
     stageVariant: "authoring-main",
   });
+  const previewActionMarkup = `
+		<button
+			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-action-editor-create-group-page__menu-trigger"
+			type="button"
+			data-action-editor-create-group-menu-trigger
+			aria-label="新增动作图片更多操作"
+			aria-haspopup="menu"
+			aria-expanded="false"
+		>
+			⋯
+		</button>
+		<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-create-group-page__menu" data-action-editor-create-group-menu role="menu" hidden>
+			<button class="pet-context-menu__action" type="button" role="menuitem" data-action-editor-create-group-image-picker-open>替换图片素材</button>
+		</div>
+	`.trim();
   const previewStageMarkup = renderConsolePetStageFrame({
     content: previewMediaMarkup,
     className: "pet-action-editor-create-group-page__stage",
     variant: "authoring-main",
+    actionMarkup: previewActionMarkup,
     tagName: "span",
     attributes: {
       "data-action-editor-create-group-stage": initialSlot,
@@ -253,11 +261,7 @@ export function renderCustomActionGroupForm({
 		<form id="pet-action-editor-create-group-form" class="pet-action-editor-create-group-page" data-action-editor-create-group-form>
 			<div class="pet-action-editor-create-group-page__body" data-action-editor-create-group-layout>
 				<div class="pet-action-editor-create-group-page__preview-column" data-action-editor-create-group-preview-column>
-					<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-create-group-image-preview-trigger aria-label="选择新增动作组图片：${escapeHtml(selectedImageLabel)}">
-						<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
-							${previewStageMarkup}
-						</span>
-					</button>
+					${previewStageMarkup}
 				</div>
 				<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
 					<div class="pet-action-editor-create-group-page__inspector-header">
