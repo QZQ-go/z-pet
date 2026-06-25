@@ -19,6 +19,7 @@ import type { PetWindowController } from '../shell/pet-window';
 import { MAX_RESIZE_CONFIGURABLE_PET_SCALE } from './layout';
 import type { MountedPetAppElements } from "./mounted-elements";
 import { resolvePetResizeStrategy } from "./resize-strategy";
+import { isMacOSTauriRuntime } from "./runtime-environment";
 
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
@@ -33,23 +34,8 @@ const RESIZE_HIT_TEST_DEBUG_STORAGE_KEY = 'z-pet:debug-resize-hit-test';
 
 export type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
-function isMacOSRuntime(): boolean {
-  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-    return false;
-  }
-
-  const tauriRuntimePresent = '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
-  if (!tauriRuntimePresent) {
-    return false;
-  }
-
-  const userAgent = navigator.userAgent || '';
-  const platform = navigator.platform || '';
-  return /mac/i.test(userAgent) || /mac/i.test(platform);
-}
-
 function shouldUseManualResize(): boolean {
-  return isMacOSRuntime();
+  return isMacOSTauriRuntime();
 }
 
 interface PetControlSurfaceElements {

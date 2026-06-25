@@ -3,12 +3,15 @@ import {
 	installRendererDiagnostics,
 	resolveDiagnosticSurfaceFromView,
 } from "./diagnostics/local-diagnostics";
+import { resolvePlatformOs } from "./pet-app/runtime-environment";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
 if (!app) {
 	throw new Error("App root #app was not found");
 }
+
+app.dataset.os = resolvePlatformOs();
 
 type ViewBootstrap = (root: HTMLElement) => Promise<void> | void;
 

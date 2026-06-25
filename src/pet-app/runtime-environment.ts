@@ -1,21 +1,63 @@
+export type PlatformOs = "windows" | "mac" | "linux" | "browser";
+
+function hasTauriRuntimeGlobals(): boolean {
+	return Boolean(
+		(globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ ||
+			(globalThis as { __TAURI__?: unknown }).__TAURI__,
+	);
+}
+
 export function isTauriRuntime(): boolean {
-	if (typeof window === "undefined") {
+	return hasTauriRuntimeGlobals();
+}
+
+function matchesPlatform(pattern: RegExp): boolean {
+	const navigatorRef =
+		(globalThis as { navigator?: Navigator }).navigator ??
+		(globalThis as { navigator?: { userAgent?: string; platform?: string } })
+			.navigator;
+
+	if (!navigatorRef) {
 		return false;
 	}
 
-	return "__TAURI_INTERNALS__" in window || "__TAURI__" in window;
+	const userAgent = navigatorRef.userAgent || "";
+	const platform = navigatorRef.platform || "";
+	return pattern.test(userAgent) || pattern.test(platform);
+}
+
+function resolveTauriPlatformOs(): PlatformOs {
+	if (!hasTauriRuntimeGlobals()) {
+		return "browser";
+	}
+
+	if (matchesPlatform(/win/i)) {
+		return "windows";
+	}
+
+	if (matchesPlatform(/mac/i)) {
+		return "mac";
+	}
+
+	if (matchesPlatform(/linux/i)) {
+		return "linux";
+	}
+
+	return "browser";
 }
 
 export function isWindowsTauriRuntime(): boolean {
-	if (typeof window === "undefined" || typeof navigator === "undefined") {
-		return false;
-	}
+	return resolveTauriPlatformOs() === "windows";
+}
 
-	if (!isTauriRuntime()) {
-		return false;
-	}
+export function isMacOSTauriRuntime(): boolean {
+	return resolveTauriPlatformOs() === "mac";
+}
 
-	const userAgent = navigator.userAgent || "";
-	const platform = navigator.platform || "";
-	return /win/i.test(userAgent) || /win/i.test(platform);
+export function isLinuxTauriRuntime(): boolean {
+	return resolveTauriPlatformOs() === "linux";
+}
+
+export function resolvePlatformOs(): PlatformOs {
+	return resolveTauriPlatformOs();
 }

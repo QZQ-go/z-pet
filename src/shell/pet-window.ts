@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalPosition, LogicalSize, PhysicalPosition } from '@tauri-apps/api/window';
+import { isMacOSTauriRuntime, isTauriRuntime } from '../pet-app/runtime-environment';
 
 export interface PhysicalPoint {
   x: number;
@@ -60,23 +61,6 @@ function resolveResizeDirection(corner: PetWindowResizeCorner): 'NorthWest' | 'N
     case 'bottom-right':
       return 'SouthEast';
   }
-}
-
-function isTauriRuntime(): boolean {
-  return Boolean(
-    (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
-      || (globalThis as { __TAURI__?: unknown }).__TAURI__,
-  );
-}
-
-function isMacOSRuntime(): boolean {
-  if (typeof navigator === 'undefined') {
-    return false;
-  }
-
-  const userAgent = navigator.userAgent || '';
-  const platform = navigator.platform || '';
-  return /mac/i.test(userAgent) || /mac/i.test(platform);
 }
 
 export function createPetWindowController(): PetWindowController {
@@ -201,7 +185,7 @@ export function createPetWindowController(): PetWindowController {
     position: LogicalPointValue;
     size: LogicalSizeValue;
   }): Promise<boolean> {
-    if (!isTauriRuntime() || !isMacOSRuntime()) {
+    if (!isTauriRuntime() || !isMacOSTauriRuntime()) {
       return false;
     }
 

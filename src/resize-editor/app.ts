@@ -3,6 +3,7 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import { resolvePetLayoutContract } from "../pet-app/layout";
+import { isTauriRuntime } from "../pet-app/runtime-environment";
 import { renderPetSubjectStage } from "../runtime/pet-stage";
 import { clampPetScale } from "../state/pet-preferences";
 import {
@@ -66,13 +67,6 @@ async function closeEditorWindow(): Promise<void> {
   } catch {
     window.close();
   }
-}
-
-function isTauriRuntime(): boolean {
-  return Boolean(
-    (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ ||
-      (globalThis as { __TAURI__?: unknown }).__TAURI__,
-  );
 }
 
 function isFinitePhysicalPoint(value: unknown): value is LogicalPoint {
