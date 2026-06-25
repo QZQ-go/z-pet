@@ -1,0 +1,209 @@
+# Windows Visible Pet Performance Roadmap
+
+> 状态：active
+> 创建日期：2026-06-25
+> 关联调查：`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`、`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`
+
+## 背景
+
+2026-06-25 的两份 navigation 调查确认：当前主桌宠窗口在 Windows 上存在持续 GPU 占用偏高的问题。直接原因不是单个渲染 bug，而是 `transparent: true` + `alwaysOnTop: true` + `decorations: false` 的透明置顶无边框窗口，在 Windows DWM 合成路径下遇到持续运行的桌宠动画后，会持续触发 WebView2 GPU 进程和桌面合成器工作。
+
+同时，桌宠的核心产品气质要求：**当用户能看到桌宠时，桌宠必须保持持续的生命感**。本路线不把“可见时完全停止 idle 动画”作为默认优化方向。优化目标应从“让 GPU 归零”调整为“在持续可见动画存在的前提下，减少透明合成面积、降低不必要的合成提交、减少复杂图层和昂贵 CSS 效果”。
+
+## 目标
+
+1. 在不破坏桌宠可见生命感的前提下，降低 Windows 端空闲可见态的 GPU / DWM 合成压力。
+2. 保持 Mac 与 Windows 的用户体验尽量一致：同一只桌宠、同一套动作语义、同一套 UI 心智。
+3. 避免演化成两套独立渲染框架。实现上应采用共享调度与共享 CSS/DOM 结构，通过平台 profile 调整参数和启用程度。
+4. 建立 Windows / Mac 的前后对比测量口径，让后续性能优化能复测、能回归。
+
+## 非目标
+
+- 不默认关闭可见 idle 动画。
+- 不把主桌宠默认窗口从透明置顶无边框改成不透明窗口。
+- 不在本路线内实现 VPet 式原生分层窗口或 chroma-key 低功耗模式；这类方案只能作为后续 Windows 可选低功耗模式单独评估。
+- 不为 Windows 和 Mac fork 两套独立 runtime、DOM 或动作系统。
+
+## 设计原则
+
+### 共享框架，平台参数
+
+优化实现应分成两层：
+
+1. **共享 performance policy**：描述动画目标帧率、是否启用视觉几何裁剪、是否启用复杂合成提示、是否启用交互态特效降级等策略。
+2. **平台 profile**：Windows、Mac 和浏览器开发环境只提供参数差异，例如 idle FPS、窗口透明安全边距、`will-change` 启用时机、Windows 是否降低 blur/filter 强度。
+
+这意味着 Windows 可以更激进，但代码结构仍然是一套。不要出现 `windows-pet-runtime` / `mac-pet-runtime` 这类长期分叉。
+
+### 可见态仍然持续动
+
+Windows 优化不能把可见 idle 桌宠变成静态图片。低频动画是允许的，间歇暂停只能作为明确的低功耗配置或不可见状态策略，不能是默认可见态行为。
+
+### 先做同体验优化
+
+优先推进不会明显改变两端观感的优化：
+
+- 缩小透明窗口合成面积；
+- 降低 idle 动画提交频率但保留持续运动；
+- 合并 transform，减少叠层动画；
+- 按状态启用 `perspective`、`will-change` 等合成提示。
+
+Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴影）可能改变质感，应放在后续低功耗 profile 或极轻量自动保护里。
+
+## 分波次
+
+### Wave 0：基线与策略骨架
+
+目标：先让后续优化有统一入口和同口径验证。
+
+工作项：
+
+- 增加或整理一个前端 performance profile 入口，能判断当前 shell 平台并输出共享策略参数。
+- 明确默认 profile：
+  - Mac：保持当前视觉质量，除非共享优化本身无视觉差异。
+  - Windows：启用更保守的合成预算，但仍保持可见 idle 持续动画。
+  - Browser dev：默认接近 Mac / neutral profile，避免浏览器预览被 Windows 桌面壳层问题污染。
+- 记录手动基线命令和观测口径：
+  - Windows：`Get-Counter '\GPU Engine(*)\Utilization Percentage'`，至少记录 z-pet 进程树 WebView2 GPU 子进程、`dwm.exe` 和 Intel iGPU 3D 总占用。
+  - Mac：`powermetrics --samplers tasks --show-process-gpu`、`powermetrics --samplers gpu_power`，同时记录 CPU ms/s 和 wakeups。
+
+验收：
+
+- 有单一策略入口，不需要业务代码到处判断 `isWindows`。
+- 文档记录优化前 Windows / Mac 的可复测基线。
+
+### Wave 1：低频但持续的 idle 动画
+
+目标：保留可见生命感，同时减少每秒合成提交次数。
+
+工作项：
+
+- 将 `.pet-image` 当前双 `infinite` CSS 动画替换为可控的 idle animation driver。
+- 默认目标建议：
+  - Windows idle：先试 `30fps`，如果收益不足再评估 `24fps`。
+  - Mac idle：可保持原效果或跟随共享 driver 的高质量参数。
+  - 触摸反馈、短动作和用户正在拖拽 / resize 时，不强行套用 idle 降频。
+- 观感要求：idle 呼吸和微摆必须持续存在，不能出现明显停顿、抽动或与动作切换冲突。
+
+实现提示：
+
+- 优先考虑单个共享 animation driver 统一写入 CSS 变量或 transform，避免多条 CSS animation 同时竞争 `transform` / `rotate`。
+- 如果使用 JS 调度，必须保证隐藏 / 销毁窗口时正确停掉 timer 或 animation frame。
+
+验收：
+
+- Windows 可见 idle 桌宠仍持续运动。
+- Windows WebView2 GPU 子进程和 / 或 DWM 合成负载相对基线下降。
+- Mac 端视觉不退化，CPU wakeups 不高于基线。
+
+### Wave 2：合并 transform 与减少合成层
+
+目标：减少合成器同时处理的动画层和属性竞争。
+
+工作项：
+
+- 将 idle 呼吸和摇摆合并为单一 transform 输出，而不是 `.pet-image` 同时挂 `pet-breathe` 与 `pet-sway`。
+- 梳理动作 preset 与 idle transform 的覆盖关系，确保：
+  - 动作执行时动作语义优先；
+  - idle driver 不覆盖 once 动作；
+  - loop 动作如果需要持续生命感，应由 action group 自己声明，而不是叠加默认 idle。
+- 避免在空闲态常驻多个 transform wrapper 同时变化。
+
+验收：
+
+- idle、触摸反馈、once 动作、loop 动作切换无视觉跳变。
+- 动作编辑 preview 与 runtime 表现一致。
+
+### Wave 3：透明窗口面积与安全边距收敛
+
+目标：减少 Windows DWM 需要持续 alpha-blend 的透明窗口面积。
+
+工作项：
+
+- 基于当前桌宠视觉几何，重新评估主窗口默认尺寸、安全边距、菜单弹出空间、resize overlay 空间。
+- 优先缩小长期空闲态窗口面积；菜单、resize editor 或特殊交互态可以临时扩大或使用独立窗口承载。
+- 确认多 DPI、窗口位置持久化、拖拽、点击穿透、右键菜单、resize editor 不被破坏。
+
+风险：
+
+- 这是 1-4 中风险最高的一项，会触碰 Host Shell / Windowing、visual geometry 和 control surface 的边界。
+- 若改变主窗口默认尺寸或长期窗口形态，需要同步 `docs/architecture/host-shell-windowing.done.md` 和 `src/tauri-config.test.ts`。
+
+验收：
+
+- Windows idle 合成面积减少，GPU / DWM 指标下降。
+- Mac 与 Windows 桌宠位置、拖拽和菜单心智保持一致。
+- 右键菜单、设置面板、resize 入口不会被裁切。
+
+### Wave 4：按状态启用合成提示
+
+目标：让 `perspective`、`will-change`、复杂视觉提示只在确实需要时出现。
+
+工作项：
+
+- `perspective` 只在翻转、3D 动作或对应 preview 需要时启用。
+- `will-change: transform, opacity, filter, clip-path` 只在动作即将发生或正在发生时启用，不在普通 idle 长期常驻。
+- 检查 resize、context menu、settings panel、action preview 是否依赖这些常驻提示。
+
+验收：
+
+- idle 状态 DOM/CSS 不再长期声明不必要的复杂合成提示。
+- 翻转、动作特效、预览仍然流畅。
+
+### Wave 5：Windows 低功耗 profile 预留
+
+目标：给对电池或温度敏感的 Windows 用户保留更激进选项，但不作为默认体验。
+
+可选项：
+
+- 降低 idle FPS 到 20fps 或 15fps。
+- 降低或关闭 Windows 上的 `backdrop-filter`、`filter` 和复杂阴影。
+- 限制部分高成本 loop effect。
+- 后续另开路线评估不透明 / chroma-key / 原生分层窗口模式。
+
+验收：
+
+- 默认体验不进入低功耗 profile。
+- 低功耗 profile 的视觉降级明确可感知，但可由用户选择。
+
+## 测量与验收口径
+
+### Windows
+
+至少记录三种状态：
+
+1. 空闲可见 idle。
+2. 触摸反馈或短动作。
+3. 打开右键菜单 / resize 控件等交互态。
+
+每种状态记录：
+
+- z-pet 进程树内 WebView2 GPU 子进程的 3D engine 利用率；
+- `dwm.exe` GPU 利用率；
+- Intel iGPU 3D 总占用；
+- 主观观感：是否仍有持续生命感，是否卡顿、抖动或边缘异常。
+
+### Mac
+
+至少记录：
+
+- z-pet 进程级 GPU ms/s；
+- CPU ms/s；
+- wakeups / deadlines；
+- 主观观感是否和 Windows 默认体验一致。
+
+## 长期文档回填
+
+实现稳定后需要同步：
+
+- `docs/architecture/host-shell-windowing.done.md`：如果窗口尺寸、安全边距、平台 profile 或 Windows 低功耗模式成为长期事实。
+- `docs/architecture/runtime/pet-runtime.done.md`：如果 idle animation driver 成为 runtime 行为边界的一部分。
+- `docs/design/desktop-pet-ui-design.md` 或相关 UI 文档：如果 Windows 低功耗 profile 引入可见视觉差异。
+- 两份 navigation 调查：只保留为证据来源，不继续作为当前实现事实源。
+
+## 当前开放问题
+
+- Windows idle 默认目标帧率应定为 30fps 还是 24fps，需要以真机观感和 GPU 降幅共同判断。
+- 主窗口透明安全边距能缩到多小，取决于右键菜单、resize overlay、动作溢出和多显示器 DPI 的实际表现。
+- `perspective` 和 `will-change` 的状态化是否会引入首次动作卡顿，需要在动作开始前一帧或短提前量内启用来验证。
+- Windows 低功耗 profile 是否需要用户设置入口，还是先通过内部 feature flag 验证。
