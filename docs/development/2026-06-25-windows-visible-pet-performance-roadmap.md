@@ -35,6 +35,8 @@
 
 这意味着 Windows 可以更激进，但代码结构仍然是一套。不要出现 `windows-pet-runtime` / `mac-pet-runtime` 这类长期分叉。
 
+平台识别也必须只有一个事实来源。若新增前端 performance profile，它应复用当前 shell / runtime 已经用于 `data-os="windows"`、Tauri runtime 判断和浏览器 fallback 的平台检测链路，不能让 CSS 侧与 TypeScript 侧各自推断平台。
+
 ### 可见态仍然持续动
 
 Windows 优化不能把可见 idle 桌宠变成静态图片。低频动画是允许的，间歇暂停只能作为明确的低功耗配置或不可见状态策略，不能是默认可见态行为。
@@ -58,14 +60,15 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 工作项：
 
-- 增加或整理一个前端 performance profile 入口，能判断当前 shell 平台并输出共享策略参数。
+- 增加或整理一个前端 performance profile 入口，复用现有 shell 平台事实并输出共享策略参数；业务代码不应到处分散判断 `isWindows`。
 - 明确默认 profile：
   - Mac：保持当前视觉质量，除非共享优化本身无视觉差异。
   - Windows：启用更保守的合成预算，但仍保持可见 idle 持续动画。
   - Browser dev：默认接近 Mac / neutral profile，避免浏览器预览被 Windows 桌面壳层问题污染。
 - 记录手动基线命令和观测口径：
-  - Windows：`Get-Counter '\GPU Engine(*)\Utilization Percentage'`，至少记录 z-pet 进程树 WebView2 GPU 子进程、`dwm.exe` 和 Intel iGPU 3D 总占用。
+  - Windows：`Get-Counter '\GPU Engine(*)\Utilization Percentage'`，至少记录 z-pet 进程树 WebView2 GPU 子进程、`dwm.exe` 和当前承载桌面合成的 GPU 3D 总占用。
   - Mac：`powermetrics --samplers tasks --show-process-gpu`、`powermetrics --samplers gpu_power`，同时记录 CPU ms/s 和 wakeups。
+  - 两端都记录 commit、运行方式（dev / production）、采样时长、采样间隔、窗口状态、桌宠 scale、打开的交互表面和主要外部干扰源；Windows 端如果采样终端本身带来 GPU 占用，应单独标注。
 
 验收：
 
@@ -78,7 +81,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 工作项：
 
-- 将 `.pet-image` 当前双 `infinite` CSS 动画替换为可控的 idle animation driver。
+- 引入可控的 idle animation driver，接管可见 idle 的动画节奏，并移除默认 idle 路径中 `.pet-image` 无条件双 `infinite` CSS 动画。
 - 默认目标建议：
   - Windows idle：先试 `30fps`，如果收益不足再评估 `24fps`。
   - Mac idle：可保持原效果或跟随共享 driver 的高质量参数。
@@ -87,7 +90,8 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 实现提示：
 
-- 优先考虑单个共享 animation driver 统一写入 CSS 变量或 transform，避免多条 CSS animation 同时竞争 `transform` / `rotate`。
+- Wave 1 重点是建立 driver、节流入口、生命周期和测量闭环；动作 preset 与 idle transform 的完整 ownership 清理放到 Wave 2。
+- 优先考虑单个共享 animation driver 写入 CSS 变量或单一 transform 输出；如果为了降低首波风险暂时保留局部 CSS 表达，也不能继续让默认 idle 永久挂两条独立 `infinite` animation。
 - 如果使用 JS 调度，必须保证隐藏 / 销毁窗口时正确停掉 timer 或 animation frame。
 
 验收：
@@ -95,6 +99,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - Windows 可见 idle 桌宠仍持续运动。
 - Windows WebView2 GPU 子进程和 / 或 DWM 合成负载相对基线下降。
 - Mac 端视觉不退化，CPU wakeups 不高于基线。
+- idle driver 在隐藏、销毁、重建和套组切换后不会留下重复 timer / animation frame。
 
 ### Wave 2：合并 transform 与减少合成层
 
@@ -102,7 +107,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 工作项：
 
-- 将 idle 呼吸和摇摆合并为单一 transform 输出，而不是 `.pet-image` 同时挂 `pet-breathe` 与 `pet-sway`。
+- 在 Wave 1 的 driver 基础上，把 idle 呼吸和摇摆收敛为单一 transform ownership，而不是由 `.pet-image`、motion wrapper 和动作 preset 分别竞争 `transform` / `rotate`。
 - 梳理动作 preset 与 idle transform 的覆盖关系，确保：
   - 动作执行时动作语义优先；
   - idle driver 不覆盖 once 动作；
@@ -121,8 +126,11 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 工作项：
 
 - 基于当前桌宠视觉几何，重新评估主窗口默认尺寸、安全边距、菜单弹出空间、resize overlay 空间。
+- 把现有布局合同作为显式输入：`PET_STAGE_BASE_WIDTH_PX = 320`、`PET_STAGE_BASE_HEIGHT_PX = 440`、`PET_LAYOUT_SAFE_INSET_PX = 72`、`resolvePetWindowLayout()` 的 effective window size，以及 `src-tauri/tauri.conf.json` 的隐藏启动默认窗口尺寸都需要一起核对。
 - 优先缩小长期空闲态窗口面积；菜单、resize editor 或特殊交互态可以临时扩大或使用独立窗口承载。
 - 确认多 DPI、窗口位置持久化、拖拽、点击穿透、右键菜单、resize editor 不被破坏。
+- 保持主窗口 resize / scale factor 回调的边界：观察到的窗口尺寸可以触发布局纠偏和草稿预览，但不能直接持久化为 `PetPreferences.petScale`。
+- 保持 asset geometry / resize overlay 的可用性边界：几何 pending、failed 或 fallback 不能隐藏 resize 操作，也不能让窗口面积收敛依赖某个素材一定能产出精确 transparent bounds。
 
 风险：
 
@@ -134,6 +142,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - Windows idle 合成面积减少，GPU / DWM 指标下降。
 - Mac 与 Windows 桌宠位置、拖拽和菜单心智保持一致。
 - 右键菜单、设置面板、resize 入口不会被裁切。
+- 现有窗口布局、resize handoff、visual geometry fallback 和 resize echo 相关测试继续通过。
 
 ### Wave 4：按状态启用合成提示
 
@@ -142,7 +151,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 工作项：
 
 - `perspective` 只在翻转、3D 动作或对应 preview 需要时启用。
-- `will-change: transform, opacity, filter, clip-path` 只在动作即将发生或正在发生时启用，不在普通 idle 长期常驻。
+- `will-change: transform, opacity, filter, clip-path` 当前主要跟随 `data-pet-effect-presets` 这类动作状态出现；优化目标是继续缩小启用窗口，让它只在动作即将发生、正在发生或 preview 明确需要时存在，不扩散成普通 idle 长期常驻提示。
 - 检查 resize、context menu、settings panel、action preview 是否依赖这些常驻提示。
 
 验收：
@@ -180,7 +189,9 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 - z-pet 进程树内 WebView2 GPU 子进程的 3D engine 利用率；
 - `dwm.exe` GPU 利用率；
-- Intel iGPU 3D 总占用；
+- 当前承载桌面合成的 GPU 3D 总占用（例如 Optimus 机器上的 Intel iGPU）；
+- 采样命令、采样间隔、样本数、是否包含采样终端自身占用；
+- 运行方式、commit、显示器/DPI、桌宠 scale、主窗口尺寸、是否打开控制台/终端/远程桌面等外部干扰项；
 - 主观观感：是否仍有持续生命感，是否卡顿、抖动或边缘异常。
 
 ### Mac
@@ -190,6 +201,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - z-pet 进程级 GPU ms/s；
 - CPU ms/s；
 - wakeups / deadlines；
+- 采样命令、采样间隔、样本数、运行方式、commit、桌宠 scale 和主要外部干扰项；
 - 主观观感是否和 Windows 默认体验一致。
 
 ## 长期文档回填
@@ -198,6 +210,8 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 - `docs/architecture/host-shell-windowing.done.md`：如果窗口尺寸、安全边距、平台 profile 或 Windows 低功耗模式成为长期事实。
 - `docs/architecture/runtime/pet-runtime.done.md`：如果 idle animation driver 成为 runtime 行为边界的一部分。
+- `docs/architecture/assets/pet-asset-geometry-boundary.done.md`：如果透明安全边距、visual geometry 或 resize overlay 对窗口面积收敛产生新的长期约束。
+- `docs/architecture/state/control-surface.done.md`：如果右键菜单、resize 入口或临时交互表面的承载方式发生变化。
 - `docs/design/desktop-pet-ui-design.md` 或相关 UI 文档：如果 Windows 低功耗 profile 引入可见视觉差异。
 - 两份 navigation 调查：只保留为证据来源，不继续作为当前实现事实源。
 
