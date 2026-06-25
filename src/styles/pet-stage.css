@@ -28,6 +28,10 @@
   align-self: start;
 }
 
+.pet-stage[data-os="windows"]:not(:has(.pet-card--flipping)) {
+  perspective: none;
+}
+
 .pet-central-stage {
   position: relative;
   width: var(--pet-subject-frame-width, var(--pet-stage-width));
