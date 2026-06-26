@@ -1,5 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { isWindowsTauriRuntime } from "../pet-app/runtime-environment";
+import {
+	DEFAULT_PET_IDLE_ANIMATION_POLICY,
+	type PetIdleAnimationPolicy,
+} from "../runtime/pet-performance-profile";
 import type { PetWindowController } from "./pet-window";
 
 export interface NativePetSurfaceSpikeSnapshot {
@@ -15,11 +19,27 @@ export interface NativePetSurfaceSpikeSnapshot {
 	lastError: string | null;
 }
 
-interface NativePetSurfaceSpikeFrame {
+export interface NativePetSurfaceSpikeFrame {
 	width: number;
 	height: number;
 	durationMs: number;
 	rgbaBase64: string;
+}
+
+export interface NativePetSurfaceIdleFramePose {
+	translateY: number;
+	rotateDeg: number;
+	scale: number;
+}
+
+export interface NativePetSurfaceIdleFramePlan {
+	width: number;
+	height: number;
+	drawWidth: number;
+	drawHeight: number;
+	centerX: number;
+	centerY: number;
+	poses: NativePetSurfaceIdleFramePose[];
 }
 
 interface NativePetSurfaceSpikeOpenRequest {
@@ -39,7 +59,9 @@ interface AttachNativePetSurfaceSpikeOptions {
 const QUERY_KEY = "nativePetSurface";
 const ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_SPIKE";
 const DEFAULT_SAMPLE_SIZE = 320;
-const DEFAULT_FRAME_DURATION_MS = 100;
+const DEFAULT_FRAME_DURATION_MS = 67;
+const DEFAULT_IDLE_FRAME_COUNT = 36;
+const FRAME_PADDING_PX = 4;
 
 export function shouldEnableNativePetSurfaceSpike(): boolean {
 	if (!import.meta.env.DEV || !isWindowsTauriRuntime()) {
@@ -72,7 +94,7 @@ export async function attachNativePetSurfaceSpike({
 		return null;
 	}
 
-	const [frameA, frameB] = await createNativePetSurfaceFrames(
+	const frames = await createNativePetSurfaceFrames(
 		image,
 		sampleSize,
 		frameDurationMs,
@@ -83,16 +105,16 @@ export async function attachNativePetSurfaceSpike({
 	const x = position?.x ?? 128;
 	const y = position?.y ?? 128;
 	const centeredX = windowSize
-		? Math.round(x + ((windowSize.width * scaleFactor) - frameA.width) / 2)
+		? Math.round(x + ((windowSize.width * scaleFactor) - frames[0].width) / 2)
 		: x;
 	const centeredY = windowSize
-		? Math.round(y + ((windowSize.height * scaleFactor) - frameA.height) / 2)
+		? Math.round(y + ((windowSize.height * scaleFactor) - frames[0].height) / 2)
 		: y;
 	const snapshot = await openNativePetSurfaceSpike({
 		x: centeredX,
 		y: centeredY,
 		alphaHitTestThreshold: 24,
-		frames: [frameA, frameB],
+		frames,
 	});
 
 	if (snapshot.supported && snapshot.visible) {
@@ -134,19 +156,84 @@ function resolveVisiblePetImage(root: HTMLElement): HTMLImageElement | null {
 	return root.querySelector<HTMLImageElement>(`${faceSelector} .pet-image`);
 }
 
-async function createNativePetSurfaceFrames(
+export async function createNativePetSurfaceFrames(
 	image: HTMLImageElement,
 	sampleSize: number,
 	durationMs: number,
-): Promise<[NativePetSurfaceSpikeFrame, NativePetSurfaceSpikeFrame]> {
+): Promise<NativePetSurfaceSpikeFrame[]> {
 	await ensureImageDecoded(image);
-	const baseFrame = rasterizeImage(image, sampleSize, 0);
-	const liftedFrame = rasterizeImage(image, sampleSize, -4);
+	const plan = createNativePetSurfaceIdleFramePlan({
+		naturalWidth: image.naturalWidth || sampleSize,
+		naturalHeight: image.naturalHeight || sampleSize,
+		sampleSize,
+		frameCount: DEFAULT_IDLE_FRAME_COUNT,
+		policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+	});
 
-	return [
-		{ ...baseFrame, durationMs },
-		{ ...liftedFrame, durationMs },
-	];
+	return plan.poses.map((pose) => ({
+		...rasterizeImageFrame(image, plan, pose),
+		durationMs,
+	}));
+}
+
+export function createNativePetSurfaceIdleFramePlan({
+	naturalWidth,
+	naturalHeight,
+	sampleSize,
+	frameCount = DEFAULT_IDLE_FRAME_COUNT,
+	policy = DEFAULT_PET_IDLE_ANIMATION_POLICY,
+}: {
+	naturalWidth: number;
+	naturalHeight: number;
+	sampleSize: number;
+	frameCount?: number;
+	policy?: PetIdleAnimationPolicy;
+}): NativePetSurfaceIdleFramePlan {
+	const safeNaturalWidth = Math.max(1, naturalWidth);
+	const safeNaturalHeight = Math.max(1, naturalHeight);
+	const safeSampleSize = Math.max(1, sampleSize);
+	const safeFrameCount = Math.max(2, Math.min(72, Math.round(frameCount)));
+	const imageScale = Math.min(
+		1,
+		safeSampleSize / Math.max(safeNaturalWidth, safeNaturalHeight),
+	);
+	const drawWidth = Math.max(1, Math.round(safeNaturalWidth * imageScale));
+	const drawHeight = Math.max(1, Math.round(safeNaturalHeight * imageScale));
+	const maxScale = 1 + Math.max(0, policy.scaleAmplitude);
+	const maxRotateRad = Math.abs(policy.rotateDeg) * Math.PI / 180;
+	const rotatedWidth =
+		Math.abs(drawWidth * maxScale * Math.cos(maxRotateRad)) +
+		Math.abs(drawHeight * maxScale * Math.sin(maxRotateRad));
+	const rotatedHeight =
+		Math.abs(drawWidth * maxScale * Math.sin(maxRotateRad)) +
+		Math.abs(drawHeight * maxScale * Math.cos(maxRotateRad));
+	const verticalTravel = Math.max(0, policy.translateYPx);
+	const width = Math.ceil(rotatedWidth + FRAME_PADDING_PX * 2);
+	const height = Math.ceil(rotatedHeight + verticalTravel + FRAME_PADDING_PX * 2);
+	const poses: NativePetSurfaceIdleFramePose[] = [];
+
+	for (let index = 0; index < safeFrameCount; index += 1) {
+		const phase = index / safeFrameCount;
+		const breathe = Math.sin((phase * Math.PI * 2) - (Math.PI / 2));
+		const sway = Math.sin(phase * Math.PI * 2);
+		const intensity = (breathe + 1) / 2;
+
+		poses.push({
+			translateY: -verticalTravel * intensity,
+			rotateDeg: policy.rotateDeg * sway,
+			scale: 1 + Math.max(0, policy.scaleAmplitude) * intensity,
+		});
+	}
+
+	return {
+		width,
+		height,
+		drawWidth,
+		drawHeight,
+		centerX: width / 2,
+		centerY: (height / 2) + (verticalTravel / 2),
+		poses,
+	};
 }
 
 async function ensureImageDecoded(image: HTMLImageElement): Promise<void> {
@@ -167,31 +254,37 @@ async function ensureImageDecoded(image: HTMLImageElement): Promise<void> {
 	});
 }
 
-function rasterizeImage(
+function rasterizeImageFrame(
 	image: HTMLImageElement,
-	maxSize: number,
-	offsetY: number,
+	plan: NativePetSurfaceIdleFramePlan,
+	pose: NativePetSurfaceIdleFramePose,
 ): Omit<NativePetSurfaceSpikeFrame, "durationMs"> {
-	const naturalWidth = image.naturalWidth || maxSize;
-	const naturalHeight = image.naturalHeight || maxSize;
-	const scale = Math.min(1, maxSize / Math.max(naturalWidth, naturalHeight));
-	const width = Math.max(1, Math.round(naturalWidth * scale));
-	const height = Math.max(1, Math.round(naturalHeight * scale));
 	const canvas = document.createElement("canvas");
-	canvas.width = width;
-	canvas.height = height;
+	canvas.width = plan.width;
+	canvas.height = plan.height;
 	const context = canvas.getContext("2d", { willReadFrequently: true });
 	if (!context) {
 		throw new Error("Canvas 2D context is not available");
 	}
 
-	context.clearRect(0, 0, width, height);
-	context.drawImage(image, 0, offsetY, width, height);
-	const rgba = context.getImageData(0, 0, width, height).data;
+	context.clearRect(0, 0, plan.width, plan.height);
+	context.imageSmoothingEnabled = true;
+	context.imageSmoothingQuality = "high";
+	context.translate(plan.centerX, plan.centerY + pose.translateY);
+	context.rotate((pose.rotateDeg * Math.PI) / 180);
+	context.scale(pose.scale, pose.scale);
+	context.drawImage(
+		image,
+		-(plan.drawWidth / 2),
+		-(plan.drawHeight / 2),
+		plan.drawWidth,
+		plan.drawHeight,
+	);
+	const rgba = context.getImageData(0, 0, plan.width, plan.height).data;
 
 	return {
-		width,
-		height,
+		width: plan.width,
+		height: plan.height,
 		rgbaBase64: uint8ArrayToBase64(rgba),
 	};
 }

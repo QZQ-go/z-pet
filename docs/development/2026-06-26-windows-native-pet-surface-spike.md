@@ -161,7 +161,7 @@ WebView 仍然是复杂 UI 和 authoring 的主场；native surface 只承载长
 
 - Rust 侧新增 `src-tauri/src/platform/native_pet_surface.rs` 与 `src-tauri/src/commands/native_pet_surface.rs`，提供 `open_native_pet_surface_spike`、`close_native_pet_surface_spike` 与 `read_native_pet_surface_spike_snapshot` 三个受控命令。
 - 第一版采用 Windows-only 原生 `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup window，并用 `UpdateLayeredWindow` 提交 premultiplied BGRA frame；非 Windows 平台返回 unsupported snapshot / error，不进入长期跨平台分支。
-- 素材输入暂不让 Rust 解析 `.zpet`、asset protocol、PNG 或 WebP。前端 `src/shell/native-pet-surface-spike.ts` 在显式 `?nativePetSurface=1` dev query 下，从当前可见 idle image rasterize 出两帧 RGBA，base64 传给 Rust。这个选择用于先验证 Windows window / alpha / frame stepping / hit-test，不把 spike 阻塞在格式与解码工程上。
+- 素材输入暂不让 Rust 解析 `.zpet`、asset protocol、PNG 或 WebP。前端 `src/shell/native-pet-surface-spike.ts` 在显式 `?nativePetSurface=1` dev query 下，从当前可见 idle image rasterize 出固定尺寸 RGBA 帧序列，base64 传给 Rust。2026-06-26 已从最初两帧上下抖动升级为 36 帧静息采样，把当前 idle motion 的轻位移、微旋转和轻缩放烘焙进原生 surface 输入。这个选择用于先验证 Windows window / alpha / frame stepping / hit-test 与基础静息质感，不把 spike 阻塞在格式与解码工程上。
 - 默认桌宠路径不变：只有 `import.meta.env.DEV`、Windows Tauri runtime 且 URL 显式带 `nativePetSurface=1` 时才会尝试打开原生 surface；只有 Rust 成功返回 supported + visible 后，前端才 transient hide 当前 WebView 主窗口。失败时仅记录低敏 renderer diagnostic，保留 WebView 路线。
 - 当前原型 snapshot 只记录低敏事实：supported、visible、frame count、尺寸、位置、当前 frame、右键计数与 lastError；不记录素材 URL、本机路径或套组内容。
 
@@ -173,7 +173,7 @@ WebView 仍然是复杂 UI 和 authoring 的主场；native surface 只承载长
 
 待补：
 
-- Windows 真机用 `$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev`，或等价 dev URL `?nativePetSurface=1`，打开原生 surface，人工确认透明边缘、两帧 idle 动势、拖动、alpha hit-test / 点击穿透、右键计数与退出清理。
+- Windows 真机用 `$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev`，或等价 dev URL `?nativePetSurface=1`，打开原生 surface，人工确认透明边缘、静息帧序列动势、拖动、alpha hit-test / 点击穿透、右键计数与退出清理。
 - 结合性能脚本跑 `3 x 30s` 对比；当前代码只证明原生命令和显式入口可编译，不提供性能结论。
 
 ### Wave 1：最小可见 surface
@@ -187,7 +187,7 @@ WebView 仍然是复杂 UI 和 authoring 的主场；native surface 只承载长
 当前实现范围：
 
 - 支持透明 layered window、置顶、无边框、tool window、不激活显示。
-- 支持固定尺寸 frame loop。第一版由前端 rasterize 两帧当前 idle image，并用 `WM_TIMER` 按 frame duration 推进。
+- 支持固定尺寸 frame loop。当前由前端 rasterize 36 帧当前 idle image 静息序列，并用 `WM_TIMER` 按 frame duration 推进。
 - 支持基础拖动：opaque hit-test 区域内左键按下后移动窗口。
 - 支持基础 per-pixel alpha hit-test：低于阈值的透明像素返回 `HTTRANSPARENT`，opaque 像素返回 `HTCLIENT`。
 - 支持右键 smoke：原生窗口暂不打开 WebView 菜单，只累计 `rightClickCount` 到 snapshot，用于验证右键入口事件可达。
