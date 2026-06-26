@@ -20,7 +20,7 @@ Supported scenarios:
 
 The script writes Markdown reports under `local/performance/visible-pet/` by default. `local/` is gitignored; keep raw machine samples there and copy only concise observations into the roadmap or relevant architecture docs.
 
-On Windows, the helper samples `\GPU Engine(*)\Utilization Percentage` with `Get-Counter` and records a process snapshot for `z-pet`, `msedgewebview2`, and `dwm`.
+On Windows, the helper samples `\GPU Engine(*)\Utilization Percentage` with `Get-Counter` and records a process snapshot for `z-pet`, `msedgewebview2`, and `dwm`. The report separates `msedgewebview2` rows that belong to the `z-pet` process tree from other WebView2 instances on the machine, while still showing the broader related-process table for interference checks.
 
 On macOS, the helper writes the required `powermetrics` commands into the report by default. Add `--run-powermetrics` when an interactive sudo prompt is acceptable:
 

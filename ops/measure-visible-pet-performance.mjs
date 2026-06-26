@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
@@ -214,7 +215,48 @@ function formatNumber(value) {
 	return number.toFixed(3).replace(/\.?0+$/, "");
 }
 
-function summarizeWindowsCounters(payload) {
+function collectDescendantProcessIds(processes, rootProcessIds) {
+	const childrenByParentPid = new Map();
+
+	for (const processInfo of processes) {
+		const parentPid = Number(
+			processInfo.ParentProcessId
+				?? processInfo.ParentId
+				?? processInfo.PPID
+				?? processInfo.Parent,
+		);
+		const pid = Number(processInfo.Id);
+
+		if (!Number.isFinite(parentPid) || !Number.isFinite(pid)) {
+			continue;
+		}
+
+		const children = childrenByParentPid.get(parentPid) ?? [];
+		children.push(pid);
+		childrenByParentPid.set(parentPid, children);
+	}
+
+	const descendants = new Set(rootProcessIds);
+	const queue = [...rootProcessIds];
+
+	while (queue.length > 0) {
+		const parentPid = queue.shift();
+		const children = childrenByParentPid.get(parentPid) ?? [];
+
+		for (const childPid of children) {
+			if (descendants.has(childPid)) {
+				continue;
+			}
+
+			descendants.add(childPid);
+			queue.push(childPid);
+		}
+	}
+
+	return descendants;
+}
+
+export function summarizeWindowsCounters(payload) {
 	const processes = normalizeArray(payload.Processes);
 	const rows = normalizeArray(payload.CounterRows);
 	const processNameByPid = new Map(
@@ -223,10 +265,15 @@ function summarizeWindowsCounters(payload) {
 			String(processInfo.ProcessName ?? "unknown"),
 		]),
 	);
-	const relatedNamePattern = /^(z-pet|z_pet|msedgewebview2|dwm)$/i;
+	const zPetProcessIds = processes
+		.filter((processInfo) => /^(z-pet|z_pet)$/i.test(String(processInfo.ProcessName ?? "")))
+		.map((processInfo) => Number(processInfo.Id))
+		.filter(Number.isFinite);
+	const zPetProcessTreeIds = collectDescendantProcessIds(processes, zPetProcessIds);
 	const rows3d = rows.filter(is3dCounterRow);
 	const timestamps = new Map();
 	const relatedByProcess = new Map();
+	const zPetTreeByProcess = new Map();
 	const byInstance = new Map();
 
 	for (const row of rows3d) {
@@ -239,7 +286,7 @@ function summarizeWindowsCounters(payload) {
 		timestamps.set(timestamp, (timestamps.get(timestamp) ?? 0) + value);
 		byInstance.set(instance, (byInstance.get(instance) ?? 0) + value);
 
-		if (processName && relatedNamePattern.test(processName)) {
+		if (processName && /^(z-pet|z_pet|msedgewebview2|dwm)$/i.test(processName)) {
 			const current = relatedByProcess.get(processName) ?? {
 				sum: 0,
 				count: 0,
@@ -249,6 +296,18 @@ function summarizeWindowsCounters(payload) {
 			current.count += 1;
 			current.max = Math.max(current.max, value);
 			relatedByProcess.set(processName, current);
+		}
+
+		if (pid !== null && processName && zPetProcessTreeIds.has(pid)) {
+			const current = zPetTreeByProcess.get(processName) ?? {
+				sum: 0,
+				count: 0,
+				max: 0,
+			};
+			current.sum += value;
+			current.count += 1;
+			current.max = Math.max(current.max, value);
+			zPetTreeByProcess.set(processName, current);
 		}
 	}
 
@@ -275,6 +334,9 @@ function summarizeWindowsCounters(payload) {
 		averageTotal3d,
 		maxTotal3d,
 		relatedByProcess,
+		zPetProcessIds,
+		zPetProcessTreeIds,
+		zPetTreeByProcess,
 		topInstances,
 		sampleCount: total3dValues.length,
 	};
@@ -284,9 +346,10 @@ function renderWindowsSummary(payload) {
 	const summary = summarizeWindowsCounters(payload);
 	const processRows = summary.processes.length > 0
 		? markdownTable(
-				["PID", "Process", "CPU", "Window title"],
+				["PID", "Parent PID", "Process", "CPU", "Window title"],
 				summary.processes.map((processInfo) => [
 					escapeCell(processInfo.Id),
+					escapeCell(processInfo.ParentProcessId ?? "n/a"),
 					escapeCell(processInfo.ProcessName),
 					escapeCell(processInfo.CPU ?? "n/a"),
 					escapeCell(processInfo.MainWindowTitle ?? ""),
@@ -304,6 +367,17 @@ function renderWindowsSummary(payload) {
 	const relatedTable = relatedRows.length > 0
 		? markdownTable(["Process", "Avg 3D row %", "Max 3D row %", "Rows"], relatedRows)
 		: "_No related process GPU Engine 3D rows were matched by PID._";
+	const zPetTreeRows = Array.from(summary.zPetTreeByProcess.entries())
+		.sort(([left], [right]) => left.localeCompare(right))
+		.map(([processName, stats]) => [
+			escapeCell(processName),
+			formatNumber(stats.sum / Math.max(1, stats.count)),
+			formatNumber(stats.max),
+			escapeCell(stats.count),
+		]);
+	const zPetTreeTable = zPetTreeRows.length > 0
+		? markdownTable(["Process", "Avg 3D row %", "Max 3D row %", "Rows"], zPetTreeRows)
+		: "_No z-pet process-tree GPU Engine 3D rows were matched by PID._";
 	const topTable = summary.topInstances.length > 0
 		? markdownTable(
 				["Counter instance", "Avg 3D % per sample"],
@@ -325,7 +399,14 @@ function renderWindowsSummary(payload) {
 
 ${processRows}
 
-#### Related Process 3D Rows
+#### z-pet Process Tree 3D Rows
+
+- z-pet root PIDs: ${summary.zPetProcessIds.length > 0 ? Array.from(summary.zPetProcessIds).join(", ") : "none"}
+- z-pet process-tree PIDs: ${summary.zPetProcessTreeIds.size > 0 ? Array.from(summary.zPetProcessTreeIds).join(", ") : "none"}
+
+${zPetTreeTable}
+
+#### All Related Process 3D Rows
 
 ${relatedTable}
 
@@ -342,7 +423,16 @@ async function collectWindowsCounters(options) {
 	);
 	const powershellScript = `
 $ErrorActionPreference = 'Stop'
-$processes = Get-Process | Where-Object { $_.ProcessName -match '^(z-pet|z_pet|msedgewebview2|dwm)$' } | Select-Object Id, ProcessName, CPU, MainWindowTitle
+$processes = Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(z-pet|z_pet|msedgewebview2|dwm)\\.exe$' } | ForEach-Object {
+  $process = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+  [pscustomobject]@{
+    Id = [int]$_.ProcessId
+    ParentProcessId = [int]$_.ParentProcessId
+    ProcessName = [System.IO.Path]::GetFileNameWithoutExtension($_.Name)
+    CPU = if ($process) { $process.CPU } else { $null }
+    MainWindowTitle = if ($process) { $process.MainWindowTitle } else { '' }
+  }
+}
 $counters = Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -SampleInterval ${options.sampleIntervalSeconds} -MaxSamples ${maxSamples}
 $rows = foreach ($sample in $counters) {
   foreach ($counter in $sample.CounterSamples) {
@@ -547,7 +637,9 @@ async function main() {
 	console.log(`Wrote performance measurement report: ${output}`);
 }
 
-main().catch((error) => {
-	console.error(error);
-	process.exitCode = 1;
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	main().catch((error) => {
+		console.error(error);
+		process.exitCode = 1;
+	});
+}
