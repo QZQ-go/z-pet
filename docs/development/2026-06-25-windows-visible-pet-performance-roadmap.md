@@ -171,6 +171,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - 早期宽口径采样捕获到旧版 `z-pet.exe` PID `30776`、新版 `z-pet.exe` PID `34364` 和对应 WebView2 子进程。相关进程 3D rows：`dwm` 平均从 `5.945%` / 最大 `20.818%` 变为 `0%` / `0%`；`msedgewebview2` 平均从 `1.717%` / 最大 `14.354%` 变为 `1.813%` / 最大 `14.247%`。summed total 3D 平均从 `43.109%` 变为 `24.487%`，但该口径尚未区分 z-pet 进程树内 WebView2 与同机其他 WebView2，且同机存在非 z-pet 3D counter 实例，不能当作桌宠独占收益。
 - 已用改进后的 z-pet process-tree 口径复测一轮：Wave 3 前运行态为 `.worktrees/perf-wave3-before-process-tree` 的 commit `3d77a1b`，窗口 `464 × 584`，报告 `local/performance/visible-pet/2026-06-26T01-49-00-windows-idle-wave3-before-process-tree.md`；Wave 3 后运行态为 commit `bacd250`，窗口 `392 × 512`，报告 `local/performance/visible-pet/2026-06-26T01-46-00-windows-idle-wave3-after-process-tree.md`。z-pet process-tree WebView2 3D rows 从平均 `2.794%` / 最大 `14.733%` 变为平均 `2.999%` / 最大 `11.26%`；all related `dwm` rows 从平均 `0.983%` / 最大 `10.72%` 变为平均 `4.53%` / 最大 `15.196%`。该复测没有稳定复现 DWM 下降，说明当前 Windows GPU counter 对外部桌面状态和采样时机很敏感；Wave 3 的确定收益应表述为“减少透明合成面积并降低 DWM 工作的理论与局部观测风险”，不能只凭单次 counter 断言稳定 GPU 降幅。
 - 已用 `--repeat-runs` 跑通一轮当前 runtime 短实测 smoke：commit `42344c4`，窗口 `392 × 512`，3 runs × 5s，报告 `local/performance/visible-pet/2026-06-26T01-57-00-windows-idle-repeat-current.md`。z-pet WebView avg row 的跨轮 mean / median / p95 / max 为 `2.601%` / `1.664%` / `4.608%` / `4.608%`；第三轮出现 `10.04%` p95 / max spike，证明后续正式验收应使用重复采样和分位数，而不是只看单轮平均值。该 smoke 采样时长短于正式建议的 30s，只用于验证重复采样链路。
+- 已补一轮更接近正式口径的当前默认 idle 实测：commit / runtime commit `2b6ff9d`，Tauri dev、idle visible、scale 1、窗口 `392 × 512`，3 runs × 20s / 1s，报告 `local/performance/visible-pet/2026-06-26T02-44-53-644Z-windows-idle.md`。z-pet process-tree WebView2 avg row 的跨轮 mean / median / p95 / max 为 `3.421%` / `2.856%` / `4.888%` / `4.888%`；z-pet WebView median sample mean / median / p95 / max 为 `2.373%` / `2.367%` / `2.387%` / `2.387%`；z-pet WebView p95 sample mean / median / p95 / max 为 `7.137%` / `2.839%` / `16.059%` / `16.059%`。该报告采样时同机仍存在非 z-pet WebView2 实例和其他非 z-pet 3D counter，适合记录当前默认 idle 进程树口径，不应单独解释为低功耗收益。
 - 待补：Windows context-menu / resize / settings 交互态采样、Mac 真机测量、生产包模式复测、多轮重复采样与中位数 / 分位数摘要；当前对比支持窗口面积已收敛，但 WebView2 进程树 3D rows 未明显下降，DWM rows 需要更多样本才可判断趋势。
 
 验收：
@@ -217,7 +218,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - 默认体验不进入低功耗 profile：`createPetPerformanceProfile("windows")` 仍返回 `powerMode: "default"`、Windows idle `30fps` 和默认视觉效果。
 - 已有显式低功耗预留：`createPetPerformanceProfile("windows", { powerMode: "low-power" })` 返回 `15fps`、更低 idle 位移 / 旋转 / 缩放幅度，并把 `visualEffects.mode` 设为 `reduced`；该 profile 还会在 loop playback 下禁用 `overshoot-bounce`、`freeze-then-release`、`peek-hide-reveal`、`alert-pop` 和 `soft-opacity-breath`，once 动作仍保留原 motion 语义。
 - 主桌宠 `.pet-stage` 已写入 `data-pet-performance-power-mode` 与 `data-pet-visual-effects`；用户可通过主桌宠右键菜单的 `省电模式` checkbox 或内嵌 settings panel 的 `性能模式` radio 持久化 `PetPreferences.performancePowerMode`，偏好变化会立即重新解析 performance profile 并更新 runtime idle policy / stage metadata。当前低功耗视觉降级只在 Windows 显式 `low-power + reduced` 时降低主桌宠 settings panel、context menu、resize actions 的 blur / shadow，不影响默认路径；Mac / Linux / Browser 即使保留已保存的 `low-power` 偏好，也会按平台 profile 回落为默认运行效果。
-- 待补：真实视觉验收和 Windows 真机性能数据。
+- 待补：真实视觉验收和 Windows 低功耗 profile 专门真机性能数据。
 
 ## 测量与验收口径
 
