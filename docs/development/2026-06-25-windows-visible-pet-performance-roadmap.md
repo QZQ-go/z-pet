@@ -164,8 +164,9 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - Control Surface 是主窗口 layout mode 的事实来源：无交互浮层时使用 `idle`，右键菜单 / 本地 settings panel 打开时使用 `interactive-overlay`，主窗口 resize chrome 或 resize exit settling 时使用 `resize-editing`。
 - idle 默认窗口位置、离屏 fallback、独立 resize editor handoff 和最终 bottom-center 回位均已随 `36px` idle safe inset 更新测试护栏。
 - 已跑自动验证：`npx vitest run src/pet-app/layout.test.ts src/pet-app/scale-style.test.ts src/pet-app/window-layout.integration.test.ts src/pet-app/app.integration.test.ts src/tauri-config.test.ts`。
-- 已补一轮 Windows post-change 单点采样：commit `8249d71`，Tauri dev，idle visible，scale 1，20s / 1s，原始报告写入本机 gitignored `local/performance/visible-pet/2026-06-26T01-30-03-395Z-windows-idle.md`。该轮捕获到 `z-pet.exe` PID `34364` 和 WebView2 子进程；相关进程 3D rows 中 `msedgewebview2` 平均 `1.813%`、最大 `14.247%`，`dwm` rows 为 `0%`。同机存在其他非 z-pet 3D counter 实例， summed total 3D 平均 `24.487%` 不应当作桌宠独占指标。
-- 待补：Windows pre-change / post-change 同机对比、context-menu / resize / settings 交互态采样、Mac 真机测量；当前单点采样只能证明采样链路可用，不能单独证明 GPU / DWM 收益。
+- 已补 Windows idle 同机前后对比采样，均为 Tauri dev、idle visible、scale 1、20s / 1s。Wave 3 前运行态为 `.worktrees/perf-wave3-before` 的 commit `3d77a1b`，scale 1 runtime window `464 × 584`，报告 `local/performance/visible-pet/2026-06-26T01-35-10-windows-idle-wave3-before.md`；Wave 3 后运行态为 commit `8249d71`，scale 1 idle runtime window `392 × 512`，报告 `local/performance/visible-pet/2026-06-26T01-30-03-395Z-windows-idle.md`。
+- 该轮捕获到旧版 `z-pet.exe` PID `30776`、新版 `z-pet.exe` PID `34364` 和对应 WebView2 子进程。相关进程 3D rows：`dwm` 平均从 `5.945%` / 最大 `20.818%` 变为 `0%` / `0%`；`msedgewebview2` 平均从 `1.717%` / 最大 `14.354%` 变为 `1.813%` / 最大 `14.247%`。summed total 3D 平均从 `43.109%` 变为 `24.487%`，但同机存在其他非 z-pet 3D counter 实例，不能当作桌宠独占收益。
+- 待补：Windows context-menu / resize / settings 交互态采样、Mac 真机测量、生产包模式复测；当前对比支持 idle 窗口面积收敛降低 DWM 相关 3D rows 的判断，但 WebView2 进程自身 3D rows 未明显下降。
 
 验收：
 
