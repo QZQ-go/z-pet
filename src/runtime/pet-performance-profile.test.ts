@@ -6,15 +6,45 @@ describe("pet performance profile", () => {
 		const profile = createPetPerformanceProfile("windows");
 
 		expect(profile.platform).toBe("windows");
+		expect(profile.powerMode).toBe("default");
 		expect(profile.idleAnimation.enabled).toBe(true);
 		expect(profile.idleAnimation.targetFps).toBe(30);
+		expect(profile.visualEffects.mode).toBe("default");
 	});
 
 	it("keeps browser preview on the neutral high quality cadence", () => {
 		const profile = createPetPerformanceProfile("browser");
 
 		expect(profile.platform).toBe("browser");
+		expect(profile.powerMode).toBe("default");
 		expect(profile.idleAnimation.enabled).toBe(true);
 		expect(profile.idleAnimation.targetFps).toBe(60);
+		expect(profile.visualEffects.mode).toBe("default");
+	});
+
+	it("reserves an explicit Windows low power profile without changing the default path", () => {
+		const profile = createPetPerformanceProfile("windows", {
+			powerMode: "low-power",
+		});
+
+		expect(profile.platform).toBe("windows");
+		expect(profile.powerMode).toBe("low-power");
+		expect(profile.idleAnimation.enabled).toBe(true);
+		expect(profile.idleAnimation.targetFps).toBe(15);
+		expect(profile.idleAnimation.translateYPx).toBeLessThan(4);
+		expect(profile.idleAnimation.rotateDeg).toBeLessThan(1.6);
+		expect(profile.idleAnimation.scaleAmplitude).toBeLessThan(0.018);
+		expect(profile.visualEffects.mode).toBe("reduced");
+	});
+
+	it("ignores low power requests on non-Windows platforms for now", () => {
+		const profile = createPetPerformanceProfile("mac", {
+			powerMode: "low-power",
+		});
+
+		expect(profile.platform).toBe("mac");
+		expect(profile.powerMode).toBe("default");
+		expect(profile.idleAnimation.targetFps).toBe(60);
+		expect(profile.visualEffects.mode).toBe("default");
 	});
 });

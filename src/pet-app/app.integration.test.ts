@@ -162,6 +162,22 @@ describe('pet-app', () => {
     expect(windowController.setInteractiveCalls).toEqual([false]);
   });
 
+  it('marks the mounted stage with the default performance profile metadata', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      windowController,
+    });
+
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+
+    expect(stage?.dataset.os).toBe('browser');
+    expect(stage?.dataset.petPerformancePowerMode).toBe('default');
+    expect(stage?.dataset.petVisualEffects).toBe('default');
+  });
+
   it('enters the shy feedback pose when the mounted pet card is clicked below the configured head area from preferences', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();

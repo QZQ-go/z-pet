@@ -75,7 +75,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 验收：
 
 - 已有单一策略入口：`src/runtime/pet-performance-profile.ts` 通过 `createPetPerformanceProfile(resolvePlatformOs())` 复用现有平台事实源；主桌宠装配把同一 profile 同步给 runtime，并把 `data-os` 写到 `.pet-stage`，避免 CSS 与业务代码各自推断平台。
-- 默认 profile 已明确：Windows idle driver 目标 `30fps`；Mac / Linux / Browser 保持 neutral / high quality `60fps`。
+- 默认 profile 已明确：Windows idle driver 目标 `30fps`；Mac / Linux / Browser 保持 neutral / high quality `60fps`。profile 还输出 `powerMode` 与 `visualEffects`，主桌宠装配把它们写到 `.pet-stage`，为低功耗视觉降级提供同一策略入口。
 - 待补：Windows / Mac 真机优化前后性能基线。当前提交只建立测量和策略入口，没有伪造本机 GPU / wakeups 数据。
 
 ### Wave 1：低频但持续的 idle 动画
@@ -183,6 +183,8 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 ### Wave 5：Windows 低功耗 profile 预留
 
+状态：内部 profile 预留已于 2026-06-26 落地；尚未暴露用户可选入口，也未限制高成本 loop effect。
+
 目标：给对电池或温度敏感的 Windows 用户保留更激进选项，但不作为默认体验。
 
 可选项：
@@ -194,8 +196,10 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 验收：
 
-- 默认体验不进入低功耗 profile。
-- 低功耗 profile 的视觉降级明确可感知，但可由用户选择。
+- 默认体验不进入低功耗 profile：`createPetPerformanceProfile("windows")` 仍返回 `powerMode: "default"`、Windows idle `30fps` 和默认视觉效果。
+- 已有显式低功耗预留：`createPetPerformanceProfile("windows", { powerMode: "low-power" })` 返回 `15fps`、更低 idle 位移 / 旋转 / 缩放幅度，并把 `visualEffects.mode` 设为 `reduced`。
+- 主桌宠 `.pet-stage` 已写入 `data-pet-performance-power-mode` 与 `data-pet-visual-effects`；当前低功耗视觉降级只在显式 `low-power + reduced` 时降低主桌宠 settings panel、context menu、resize actions 的 blur / shadow，不影响默认路径。
+- 待补：用户可选入口、真实视觉验收、loop effect 限制策略和 Windows 真机性能数据。
 
 ## 测量与验收口径
 

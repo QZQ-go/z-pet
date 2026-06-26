@@ -71,6 +71,14 @@
   display: none;
 }
 
+.pet-stage[data-pet-performance-power-mode="low-power"][data-pet-visual-effects="reduced"] .pet-settings-panel,
+.pet-stage[data-pet-performance-power-mode="low-power"][data-pet-visual-effects="reduced"] .pet-context-menu,
+.pet-stage[data-pet-performance-power-mode="low-power"][data-pet-visual-effects="reduced"] .pet-resize-actions {
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1);
+  backdrop-filter: blur(6px) saturate(110%);
+  -webkit-backdrop-filter: blur(6px) saturate(110%);
+}
+
 .pet-settings-panel__header,
 .pet-settings-panel__footer {
   display: flex;

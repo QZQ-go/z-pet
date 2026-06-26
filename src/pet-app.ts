@@ -118,6 +118,10 @@ export function mountPetApp(
 
 	const mountedElements = collectMountedPetAppElements(root);
 	mountedElements.stage.dataset.os = performanceProfile.platform;
+	mountedElements.stage.dataset.petPerformancePowerMode =
+		performanceProfile.powerMode;
+	mountedElements.stage.dataset.petVisualEffects =
+		performanceProfile.visualEffects.mode;
 	const windowLayoutSync = createPetWindowLayoutSyncController({
 		windowController,
 		initialWindowPosition: savedWindowPosition,
