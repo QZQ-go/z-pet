@@ -1,0 +1,553 @@
+import { execFile } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+
+const SCENARIOS = new Set([
+	"idle",
+	"action",
+	"context-menu",
+	"resize",
+	"settings",
+]);
+
+const SCENARIO_LABELS = {
+	idle: "Visible idle",
+	action: "Touch feedback or short action",
+	"context-menu": "Context menu open",
+	resize: "Resize controls open",
+	settings: "Local settings panel open",
+};
+
+function parseArgs(argv) {
+	const options = {
+		scenario: "idle",
+		durationSeconds: 30,
+		sampleIntervalSeconds: 1,
+		mode: "dev",
+		petScale: "unknown",
+		windowState: "visible",
+		output: null,
+		notes: "",
+		dryRun: false,
+		runPowermetrics: false,
+	};
+
+	for (let index = 0; index < argv.length; index += 1) {
+		const arg = argv[index];
+		if (arg === "--scenario") {
+			options.scenario = argv[index + 1];
+			index += 1;
+		} else if (arg === "--duration-seconds") {
+			options.durationSeconds = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--sample-interval-seconds") {
+			options.sampleIntervalSeconds = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--mode") {
+			options.mode = argv[index + 1];
+			index += 1;
+		} else if (arg === "--pet-scale") {
+			options.petScale = argv[index + 1];
+			index += 1;
+		} else if (arg === "--window-state") {
+			options.windowState = argv[index + 1];
+			index += 1;
+		} else if (arg === "--output") {
+			options.output = argv[index + 1];
+			index += 1;
+		} else if (arg === "--notes") {
+			options.notes = argv[index + 1];
+			index += 1;
+		} else if (arg === "--dry-run") {
+			options.dryRun = true;
+		} else if (arg === "--run-powermetrics") {
+			options.runPowermetrics = true;
+		} else if (arg === "--help" || arg === "-h") {
+			printHelp();
+			process.exit(0);
+		} else {
+			throw new Error(`Unknown argument: ${arg}`);
+		}
+	}
+
+	if (!SCENARIOS.has(options.scenario)) {
+		throw new Error(`Unsupported --scenario: ${options.scenario}`);
+	}
+
+	if (!Number.isFinite(options.durationSeconds) || options.durationSeconds <= 0) {
+		throw new Error(`Invalid --duration-seconds: ${options.durationSeconds}`);
+	}
+
+	if (
+		!Number.isFinite(options.sampleIntervalSeconds)
+		|| options.sampleIntervalSeconds <= 0
+	) {
+		throw new Error(
+			`Invalid --sample-interval-seconds: ${options.sampleIntervalSeconds}`,
+		);
+	}
+
+	return options;
+}
+
+function printHelp() {
+	console.log(`Usage:
+  npm run ops:measure-visible-pet-performance -- --scenario idle
+
+Options:
+  --scenario idle|action|context-menu|resize|settings
+  --duration-seconds 30
+  --sample-interval-seconds 1
+  --mode dev|production|manual
+  --pet-scale 1
+  --window-state visible
+  --notes "manual observation"
+  --output local/performance/visible-pet/report.md
+  --dry-run
+  --run-powermetrics       macOS only; attempts to run powermetrics instead of writing commands only
+`);
+}
+
+async function execText(command, args, options = {}) {
+	const result = await execFileAsync(command, args, {
+		encoding: "utf8",
+		maxBuffer: options.maxBuffer ?? 50 * 1024 * 1024,
+		timeout: options.timeout ?? 15_000,
+		cwd: options.cwd,
+	});
+
+	return {
+		stdout: result.stdout.trim(),
+		stderr: result.stderr.trim(),
+	};
+}
+
+async function getRepoRoot() {
+	try {
+		const result = await execText("git", ["rev-parse", "--show-toplevel"], {
+			cwd: process.cwd(),
+		});
+		return result.stdout;
+	} catch {
+		return process.cwd();
+	}
+}
+
+async function getGitCommit(repoRoot) {
+	try {
+		const result = await execText("git", ["rev-parse", "--short", "HEAD"], {
+			cwd: repoRoot,
+		});
+		return result.stdout;
+	} catch {
+		return "unknown";
+	}
+}
+
+function normalizeArray(value) {
+	if (!value) {
+		return [];
+	}
+
+	return Array.isArray(value) ? value : [value];
+}
+
+function parseJsonArrayOrObject(value) {
+	if (!value.trim()) {
+		return {};
+	}
+
+	return JSON.parse(value);
+}
+
+function defaultOutputPath(repoRoot, options) {
+	const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+	const platform = process.platform === "win32"
+		? "windows"
+		: process.platform === "darwin"
+			? "mac"
+			: process.platform;
+
+	return path.join(
+		repoRoot,
+		"local",
+		"performance",
+		"visible-pet",
+		`${timestamp}-${platform}-${options.scenario}.md`,
+	);
+}
+
+function markdownTable(headers, rows) {
+	const header = `| ${headers.join(" | ")} |`;
+	const divider = `| ${headers.map(() => "---").join(" | ")} |`;
+	const body = rows.map((row) => `| ${row.join(" | ")} |`);
+	return [header, divider, ...body].join("\n");
+}
+
+function escapeCell(value) {
+	return String(value ?? "")
+		.replace(/\r?\n/g, " ")
+		.replace(/\|/g, "\\|");
+}
+
+function extractPid(instanceName) {
+	const match = String(instanceName ?? "").match(/pid_(\d+)/i);
+	return match ? Number(match[1]) : null;
+}
+
+function is3dCounterRow(row) {
+	return String(row.Path ?? row.path ?? "").toLowerCase().includes("engtype_3d")
+		|| String(row.InstanceName ?? row.instanceName ?? "")
+			.toLowerCase()
+			.includes("engtype_3d");
+}
+
+function formatNumber(value) {
+	const number = Number(value);
+	if (!Number.isFinite(number)) {
+		return "n/a";
+	}
+
+	return number.toFixed(3).replace(/\.?0+$/, "");
+}
+
+function summarizeWindowsCounters(payload) {
+	const processes = normalizeArray(payload.Processes);
+	const rows = normalizeArray(payload.CounterRows);
+	const processNameByPid = new Map(
+		processes.map((processInfo) => [
+			Number(processInfo.Id),
+			String(processInfo.ProcessName ?? "unknown"),
+		]),
+	);
+	const relatedNamePattern = /^(z-pet|z_pet|msedgewebview2|dwm)$/i;
+	const rows3d = rows.filter(is3dCounterRow);
+	const timestamps = new Map();
+	const relatedByProcess = new Map();
+	const byInstance = new Map();
+
+	for (const row of rows3d) {
+		const timestamp = String(row.Timestamp ?? "unknown");
+		const value = Number(row.CookedValue ?? 0);
+		const pid = extractPid(row.InstanceName);
+		const processName = pid === null ? null : processNameByPid.get(pid);
+		const instance = String(row.InstanceName ?? row.Path ?? "unknown");
+
+		timestamps.set(timestamp, (timestamps.get(timestamp) ?? 0) + value);
+		byInstance.set(instance, (byInstance.get(instance) ?? 0) + value);
+
+		if (processName && relatedNamePattern.test(processName)) {
+			const current = relatedByProcess.get(processName) ?? {
+				sum: 0,
+				count: 0,
+				max: 0,
+			};
+			current.sum += value;
+			current.count += 1;
+			current.max = Math.max(current.max, value);
+			relatedByProcess.set(processName, current);
+		}
+	}
+
+	const total3dValues = Array.from(timestamps.values());
+	const averageTotal3d = total3dValues.length > 0
+		? total3dValues.reduce((sum, value) => sum + value, 0) / total3dValues.length
+		: 0;
+	const maxTotal3d = total3dValues.length > 0
+		? Math.max(...total3dValues)
+		: 0;
+	const topInstances = Array.from(byInstance.entries())
+		.map(([instance, sum]) => ({
+			instance,
+			average: rows3d.length > 0 ? sum / Math.max(1, total3dValues.length) : 0,
+		}))
+		.filter((item) => item.average > 0)
+		.sort((left, right) => right.average - left.average)
+		.slice(0, 12);
+
+	return {
+		processes,
+		rows,
+		rows3d,
+		averageTotal3d,
+		maxTotal3d,
+		relatedByProcess,
+		topInstances,
+		sampleCount: total3dValues.length,
+	};
+}
+
+function renderWindowsSummary(payload) {
+	const summary = summarizeWindowsCounters(payload);
+	const processRows = summary.processes.length > 0
+		? markdownTable(
+				["PID", "Process", "CPU", "Window title"],
+				summary.processes.map((processInfo) => [
+					escapeCell(processInfo.Id),
+					escapeCell(processInfo.ProcessName),
+					escapeCell(processInfo.CPU ?? "n/a"),
+					escapeCell(processInfo.MainWindowTitle ?? ""),
+				]),
+			)
+		: "_No z-pet, WebView2, or dwm process snapshot rows were captured._";
+	const relatedRows = Array.from(summary.relatedByProcess.entries())
+		.sort(([left], [right]) => left.localeCompare(right))
+		.map(([processName, stats]) => [
+			escapeCell(processName),
+			formatNumber(stats.sum / Math.max(1, stats.count)),
+			formatNumber(stats.max),
+			escapeCell(stats.count),
+		]);
+	const relatedTable = relatedRows.length > 0
+		? markdownTable(["Process", "Avg 3D row %", "Max 3D row %", "Rows"], relatedRows)
+		: "_No related process GPU Engine 3D rows were matched by PID._";
+	const topTable = summary.topInstances.length > 0
+		? markdownTable(
+				["Counter instance", "Avg 3D % per sample"],
+				summary.topInstances.map((item) => [
+					escapeCell(item.instance),
+					formatNumber(item.average),
+				]),
+			)
+		: "_No nonzero 3D counter rows were captured._";
+
+	return `### Windows Counter Summary
+
+- GPU Engine 3D samples: ${summary.sampleCount}
+- GPU Engine 3D counter rows: ${summary.rows3d.length}
+- Average summed 3D utilization across captured engine rows: ${formatNumber(summary.averageTotal3d)}%
+- Max summed 3D utilization across captured engine rows: ${formatNumber(summary.maxTotal3d)}%
+
+#### Related Process Snapshot
+
+${processRows}
+
+#### Related Process 3D Rows
+
+${relatedTable}
+
+#### Top Nonzero 3D Counter Instances
+
+${topTable}
+`;
+}
+
+async function collectWindowsCounters(options) {
+	const maxSamples = Math.max(
+		1,
+		Math.ceil(options.durationSeconds / options.sampleIntervalSeconds),
+	);
+	const powershellScript = `
+$ErrorActionPreference = 'Stop'
+$processes = Get-Process | Where-Object { $_.ProcessName -match '^(z-pet|z_pet|msedgewebview2|dwm)$' } | Select-Object Id, ProcessName, CPU, MainWindowTitle
+$counters = Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -SampleInterval ${options.sampleIntervalSeconds} -MaxSamples ${maxSamples}
+$rows = foreach ($sample in $counters) {
+  foreach ($counter in $sample.CounterSamples) {
+    [pscustomobject]@{
+      Timestamp = $sample.Timestamp.ToString('o')
+      Path = $counter.Path
+      InstanceName = $counter.InstanceName
+      CookedValue = [double]$counter.CookedValue
+    }
+  }
+}
+[pscustomobject]@{
+  Processes = $processes
+  CounterRows = $rows
+} | ConvertTo-Json -Depth 5
+`;
+
+	if (options.dryRun) {
+		return {
+			kind: "windows",
+			command: "Get-Counter '\\GPU Engine(*)\\Utilization Percentage'",
+			payload: null,
+			summary: "_Dry run: Windows GPU counters were not sampled._",
+		};
+	}
+
+	const result = await execText(
+		"powershell",
+		["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", powershellScript],
+		{
+			timeout: (options.durationSeconds + 30) * 1000,
+			maxBuffer: 100 * 1024 * 1024,
+		},
+	);
+	const payload = parseJsonArrayOrObject(result.stdout);
+
+	return {
+		kind: "windows",
+		command: powershellScript.trim(),
+		payload,
+		summary: renderWindowsSummary(payload),
+	};
+}
+
+function macPowermetricsCommands(options) {
+	const intervalMs = Math.round(options.sampleIntervalSeconds * 1000);
+	const sampleCount = Math.max(
+		1,
+		Math.ceil(options.durationSeconds / options.sampleIntervalSeconds),
+	);
+
+	return [
+		`sudo powermetrics --samplers tasks --show-process-gpu -i ${intervalMs} -n ${sampleCount}`,
+		`sudo powermetrics --samplers gpu_power -i ${intervalMs} -n ${sampleCount}`,
+	];
+}
+
+async function collectMacPowermetrics(options) {
+	const commands = macPowermetricsCommands(options);
+
+	if (options.dryRun || !options.runPowermetrics) {
+		return {
+			kind: "mac",
+			command: commands.join("\n"),
+			payload: null,
+			summary: options.dryRun
+				? "_Dry run: powermetrics was not sampled._"
+				: "_powermetrics was not run. Re-run with `--run-powermetrics` when an interactive sudo prompt is acceptable._",
+		};
+	}
+
+	const outputs = [];
+	for (const command of commands) {
+		const [binary, ...args] = command.split(" ");
+		const result = await execText(binary, args, {
+			timeout: (options.durationSeconds + 45) * 1000,
+			maxBuffer: 100 * 1024 * 1024,
+		});
+		outputs.push({
+			command,
+			stdout: result.stdout,
+			stderr: result.stderr,
+		});
+	}
+
+	return {
+		kind: "mac",
+		command: commands.join("\n"),
+		payload: outputs,
+		summary: `### macOS powermetrics Raw Output
+
+${outputs.map((output) => `#### \`${output.command}\`
+
+\`\`\`text
+${output.stdout.slice(0, 40_000)}
+\`\`\`
+`).join("\n")}
+`,
+	};
+}
+
+async function collectPlatformData(options) {
+	if (process.platform === "win32") {
+		return collectWindowsCounters(options);
+	}
+
+	if (process.platform === "darwin") {
+		return collectMacPowermetrics(options);
+	}
+
+	return {
+		kind: process.platform,
+		command: "n/a",
+		payload: null,
+		summary: `_Automatic sampling is not implemented for ${process.platform}. Use the checklist and record manual observations._`,
+	};
+}
+
+function renderReport({ options, repoRoot, commit, data }) {
+	const platformLabel = process.platform === "win32"
+		? "Windows"
+		: process.platform === "darwin"
+			? "macOS"
+			: process.platform;
+	const generatedAt = new Date().toISOString();
+	const commands = process.platform === "darwin"
+		? macPowermetricsCommands(options)
+		: ["Get-Counter '\\GPU Engine(*)\\Utilization Percentage'"];
+
+	return `# Visible Pet Performance Measurement
+
+- Generated at: ${generatedAt}
+- Platform: ${platformLabel}
+- Commit: ${commit}
+- Scenario: ${options.scenario} (${SCENARIO_LABELS[options.scenario]})
+- Run mode: ${options.mode}
+- Pet scale: ${options.petScale}
+- Window state: ${options.windowState}
+- Duration: ${options.durationSeconds}s
+- Sample interval: ${options.sampleIntervalSeconds}s
+- Dry run: ${options.dryRun ? "yes" : "no"}
+- Repo: ${repoRoot}
+
+## Operator Checklist
+
+Before sampling, place the desktop pet in the scenario named above.
+
+- idle: keep the pet visible and do not interact.
+- action: trigger a touch feedback or short applied action during the sample window.
+- context-menu: keep the desktop pet context menu open.
+- resize: keep resize controls or the resize editor visible.
+- settings: keep the local settings panel visible.
+
+Record any external interference here:
+
+- Console / terminal visible:
+- Remote desktop / screen sharing:
+- Display / DPI:
+- GPU mode, if known:
+- Subjective observation:
+
+## Commands
+
+\`\`\`text
+${commands.join("\n")}
+\`\`\`
+
+## Notes
+
+${options.notes || "_No manual notes supplied._"}
+
+## Captured Data
+
+${data.summary}
+
+## Raw Command
+
+\`\`\`text
+${data.command}
+\`\`\`
+`;
+}
+
+async function main() {
+	const options = parseArgs(process.argv.slice(2));
+	const repoRoot = await getRepoRoot();
+	const commit = await getGitCommit(repoRoot);
+	const output = path.resolve(
+		repoRoot,
+		options.output ?? defaultOutputPath(repoRoot, options),
+	);
+	const data = await collectPlatformData(options);
+	const report = renderReport({
+		options,
+		repoRoot,
+		commit,
+		data,
+	});
+
+	await mkdir(path.dirname(output), { recursive: true });
+	await writeFile(output, report, "utf8");
+	console.log(`Wrote performance measurement report: ${output}`);
+}
+
+main().catch((error) => {
+	console.error(error);
+	process.exitCode = 1;
+});

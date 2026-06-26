@@ -76,6 +76,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 - 已有单一策略入口：`src/runtime/pet-performance-profile.ts` 通过 `createPetPerformanceProfile(resolvePlatformOs())` 复用现有平台事实源；主桌宠装配把同一 profile 同步给 runtime，并把 `data-os` 写到 `.pet-stage`，避免 CSS 与业务代码各自推断平台。
 - 默认 profile 已明确：Windows idle driver 目标 `30fps`；Mac / Linux / Browser 保持 neutral / high quality `60fps`。profile 还输出 `powerMode` 与 `visualEffects`，主桌宠装配把它们写到 `.pet-stage`，为低功耗视觉降级提供同一策略入口。
+- 已有本机测量入口：`npm run ops:measure-visible-pet-performance -- --scenario idle` 会按当前 commit、平台、场景和采样参数生成 Markdown 报告草稿，默认输出到 gitignored 的 `local/performance/visible-pet/`；Windows 采样 `\GPU Engine(*)\Utilization Percentage`，macOS 记录 / 可运行 `powermetrics` 命令。
 - 待补：Windows / Mac 真机优化前后性能基线。当前提交只建立测量和策略入口，没有伪造本机 GPU / wakeups 数据。
 
 ### Wave 1：低频但持续的 idle 动画
@@ -106,7 +107,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - applied action / effect preset 存在时，idle driver 停止并清理 CSS 变量，避免和动作 preset 的 motion layer ownership 竞争。
 - driver 在 runtime `detach()` 与 `document.visibilitychange` hidden 时清理 animation frame；Tauri 原生 `window.hide()` / Rust tray 直接隐藏是否触发页面 visibility 仍需 Windows 真机确认，必要时后续补 shell-level rendering-active 信号。
 - 已跑自动验证：`npx vitest run src/runtime/pet-performance-profile.test.ts src/runtime/pet-idle-animation-driver.test.ts src/runtime/pet-runtime-renderer.test.ts src/runtime/pet-runtime.test.ts src/pet-app/runtime-environment.test.ts src/styles-pet-surface.test.ts src/styles-runtime-motion.test.ts`。
-- 待补：Windows WebView2 GPU 子进程 / `dwm.exe` 以及 Mac CPU wakeups 的真机对比数据。
+- 待补：使用 `npm run ops:measure-visible-pet-performance -- --scenario idle` 采集 Windows WebView2 GPU 子进程 / `dwm.exe` 以及 Mac CPU wakeups 的真机对比数据；`--dry-run` 仅用于脚本 smoke，不作为性能证据。
 
 ### Wave 2：合并 transform 与减少合成层
 
@@ -217,6 +218,16 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 2. 触摸反馈或短动作。
 3. 打开右键菜单 / resize 控件等交互态。
 
+推荐采样入口：
+
+```bash
+npm run ops:measure-visible-pet-performance -- --scenario idle --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --mode dev
+npm run ops:measure-visible-pet-performance -- --scenario action --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --mode dev
+npm run ops:measure-visible-pet-performance -- --scenario context-menu --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --mode dev
+```
+
+如果验证 resize 或本地 settings panel，也可用 `--scenario resize` 或 `--scenario settings`。原始报告默认写入 `local/performance/visible-pet/`，不要提交原始本机采样；只把 commit、场景、关键指标和人工观察摘要回填到本文或后续验收记录。
+
 每种状态记录：
 
 - z-pet 进程树内 WebView2 GPU 子进程的 3D engine 利用率；
@@ -227,6 +238,14 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - 主观观感：是否仍有持续生命感，是否卡顿、抖动或边缘异常。
 
 ### Mac
+
+推荐采样入口：
+
+```bash
+npm run ops:measure-visible-pet-performance -- --scenario idle --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --mode dev
+```
+
+默认报告会写入需要人工运行的 `powermetrics` 命令；如果当前终端允许交互式 sudo，可加 `--run-powermetrics` 直接采样。
 
 至少记录：
 

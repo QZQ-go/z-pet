@@ -32,6 +32,10 @@ const pathPattern = /\b(?:src|src-tauri|docs)\/[^\s`"'()[\]{}<>，。；：、]+
 
 const failures = [];
 
+function toPosixPath(value) {
+  return value.split(path.sep).join('/');
+}
+
 async function pathExists(filePath) {
   try {
     await stat(filePath);
@@ -52,7 +56,7 @@ async function collectFiles(root) {
   const entries = await readdir(absoluteRoot, { withFileTypes: true });
   for (const entry of entries) {
     const absolutePath = path.join(absoluteRoot, entry.name);
-    const relativePath = path.relative(repoRoot, absolutePath);
+    const relativePath = toPosixPath(path.relative(repoRoot, absolutePath));
 
     if (entry.isDirectory()) {
       results.push(...await collectFiles(relativePath));
@@ -107,14 +111,14 @@ async function checkNoDsStore() {
   const entries = await collectAllDocsEntries(docsRoot);
   for (const entry of entries) {
     if (path.basename(entry) === '.DS_Store') {
-      failures.push(`docs contains .DS_Store: ${path.relative(repoRoot, entry)}`);
+      failures.push(`docs contains .DS_Store: ${toPosixPath(path.relative(repoRoot, entry))}`);
     }
   }
 }
 
 async function checkMarkdownPathReferences(markdownFiles) {
   for (const filePath of markdownFiles) {
-    const docRelativePath = path.relative(repoRoot, filePath);
+    const docRelativePath = toPosixPath(path.relative(repoRoot, filePath));
     const content = await readFile(filePath, 'utf8');
     const lines = content.split('\n');
 
@@ -137,7 +141,7 @@ async function checkMarkdownPathReferences(markdownFiles) {
 
 async function checkPlannedLinks(markdownFiles) {
   for (const filePath of markdownFiles) {
-    const docRelativePath = path.relative(repoRoot, filePath);
+    const docRelativePath = toPosixPath(path.relative(repoRoot, filePath));
     const content = await readFile(filePath, 'utf8');
     if (docRelativePath === 'docs/architecture/INDEX.md' || docRelativePath === 'docs/README.md') {
       continue;
@@ -151,7 +155,7 @@ async function checkPlannedLinks(markdownFiles) {
 
 async function checkDoneDocsHaveNoDriftSection(markdownFiles) {
   for (const filePath of markdownFiles) {
-    const relativePath = path.relative(repoRoot, filePath);
+    const relativePath = toPosixPath(path.relative(repoRoot, filePath));
     if (!relativePath.startsWith('docs/architecture/') || !relativePath.endsWith('.done.md')) {
       continue;
     }
@@ -172,7 +176,7 @@ async function checkDevelopmentReadmeGrouping(markdownFiles) {
   const doneSection = doneContent.split('## One-line Index')[1] ?? '';
 
   for (const filePath of markdownFiles) {
-    const relativePath = path.relative(repoRoot, filePath);
+    const relativePath = toPosixPath(path.relative(repoRoot, filePath));
     if (!relativePath.startsWith('docs/development/') || relativePath === 'docs/development/README.md') {
       continue;
     }

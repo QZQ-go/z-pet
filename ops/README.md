@@ -1,0 +1,31 @@
+# Ops Scripts
+
+`ops/` contains local maintenance and verification helpers for this package.
+
+## Visible Pet Performance Measurement
+
+Use this helper when collecting evidence for `docs/development/2026-06-25-windows-visible-pet-performance-roadmap.md`.
+
+```bash
+npm run ops:measure-visible-pet-performance -- --scenario idle --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --mode dev
+```
+
+Supported scenarios:
+
+- `idle`
+- `action`
+- `context-menu`
+- `resize`
+- `settings`
+
+The script writes Markdown reports under `local/performance/visible-pet/` by default. `local/` is gitignored; keep raw machine samples there and copy only concise observations into the roadmap or relevant architecture docs.
+
+On Windows, the helper samples `\GPU Engine(*)\Utilization Percentage` with `Get-Counter` and records a process snapshot for `z-pet`, `msedgewebview2`, and `dwm`.
+
+On macOS, the helper writes the required `powermetrics` commands into the report by default. Add `--run-powermetrics` when an interactive sudo prompt is acceptable:
+
+```bash
+npm run ops:measure-visible-pet-performance -- --scenario idle --run-powermetrics
+```
+
+Use `--dry-run` to generate the report skeleton without collecting counters.
