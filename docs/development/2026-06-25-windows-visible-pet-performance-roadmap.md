@@ -1,6 +1,6 @@
 # Windows Visible Pet Performance Roadmap
 
-> 状态：active，已完成首轮工程化落地；Windows 默认可见 idle 已确定为持续 `30fps`，其 GPU / DWM 收益仍需生产包与重复采样继续验证
+> 状态：active，已完成首轮工程化落地；Windows 默认可见 idle 已确定为持续 `30fps`；本路线后续只做 Windows 验证，不再要求 Mac 对照；生产包 idle smoke 已补，但低功耗与交互态性能仍需重复采样
 > 创建日期：2026-06-25
 > 关联调查：`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`、`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`
 
@@ -12,12 +12,14 @@
 
 2026-06-26 首轮实现后需要修正判断：工程入口、driver、窗口面积收敛、测量脚本和 Windows 低功耗入口已经落地，但当前 Windows 采样尚未稳定证明默认 `30fps` 持续 idle 能显著降低 WebView2 / DWM 占用。后续推进必须先用同机 A/B 判断“持续可见 idle 动画”是否就是默认路线的性能天花板，不能继续把新增小优化等同于性能问题已经解决。
 
+2026-06-26 进一步决策：本路线不再追踪 Mac 对照数据，只保留 Windows 透明置顶窗口这条实际问题线。Mac 端如果未来出现独立性能问题，应另开任务，不再阻塞本文验收或归档。
+
 ## 目标
 
 1. 在不破坏桌宠可见生命感的前提下，降低 Windows 端空闲可见态的 GPU / DWM 合成压力。
-2. 保持 Mac 与 Windows 的用户体验尽量一致：同一只桌宠、同一套动作语义、同一套 UI 心智。
+2. 保持现有跨平台代码结构不分叉；本路线的测量和验收只覆盖 Windows。
 3. 避免演化成两套独立渲染框架。实现上应采用共享调度与共享 CSS/DOM 结构，通过平台 profile 调整参数和启用程度。
-4. 建立 Windows / Mac 的前后对比测量口径，让后续性能优化能复测、能回归。
+4. 建立 Windows 前后对比测量口径，让后续性能优化能复测、能回归。
 
 ## 非目标
 
@@ -90,7 +92,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - 已有本机测量入口：`npm run ops:measure-visible-pet-performance -- --scenario idle` 会按当前 commit、被测 runtime commit、窗口尺寸、平台、场景和采样参数生成 Markdown 报告草稿，默认输出到 gitignored 的 `local/performance/visible-pet/`；Windows 采样 `\GPU Engine(*)\Utilization Percentage`，macOS 记录 / 可运行 `powermetrics` 命令。
 - Windows 报告已区分 `z-pet` 进程树内的 WebView2 3D rows 与同机其他 WebView2 实例，避免把浏览器、其他 WebView2 应用或历史残留进程误算进桌宠指标；报告还为 z-pet 进程树输出 median / p95 sample 摘要，并保留 all related process 视图用于判断外部干扰。
 - Windows 报告已支持 `--repeat-runs` / `--repeat-gap-seconds`，可在同一场景下连续采多轮并输出跨轮 mean / median / p95 / max 摘要，降低单次桌面 GPU counter 波动对结论的影响。
-- 待补：Windows / Mac 真机优化前后性能基线。当前提交只建立测量和策略入口；已有 Windows idle 当前态样本可作记录，但不能替代完整 A/B 基线。
+- 待补：Windows 真机优化前后性能基线。当前提交只建立测量和策略入口；已有 Windows idle 当前态样本可作记录，但不能替代完整 A/B 基线。Mac 对照已退出本路线范围。
 
 ### Wave 1：低频但持续的 idle 动画
 
@@ -120,13 +122,14 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - applied action / effect preset 存在时，idle driver 停止并清理 CSS 变量，避免和动作 preset 的 motion layer ownership 竞争。
 - driver 在 runtime `detach()`、`document.visibilitychange` hidden 与 shell-level rendering-active false 时清理 animation frame；Rust presence / tray / shortcut 路径更新 `PetVisibilityReason` 时会广播 `z-pet://presence/visibility-changed`，前端 `PetWindowController.onVisibilityChanged()` 把可见性同步给 runtime，覆盖不一定触发页面 visibility 的原生 hide/show 路径。
 - 已跑自动验证：`npx vitest run src/runtime/pet-performance-profile.test.ts src/runtime/pet-idle-animation-driver.test.ts src/runtime/pet-runtime-renderer.test.ts src/runtime/pet-runtime.test.ts src/pet-app/runtime-environment.test.ts src/styles-pet-surface.test.ts src/styles-runtime-motion.test.ts`；补充 shell 信号验证已跑 `npx vitest run src/runtime/pet-idle-animation-driver.test.ts src/pet-app/window-listeners.test.ts src/shell/pet-window.test.ts`。
-- 待补：使用 `npm run ops:measure-visible-pet-performance -- --scenario idle` 采集 Windows WebView2 GPU 子进程 / `dwm.exe` 以及 Mac CPU wakeups 的真机对比数据；`--dry-run` 仅用于脚本 smoke，不作为性能证据。
+- 待补：使用 `npm run ops:measure-visible-pet-performance -- --scenario idle` 继续采集 Windows WebView2 GPU 子进程 / `dwm.exe` 的重复样本；`--dry-run` 仅用于脚本 smoke，不作为性能证据。Mac CPU wakeups 对比已退出本路线范围。
 - 已补：同机 A/B 对比默认持续 `30fps`、持续 `24fps`、持续 `15fps`、间歇式 idle 和静止 idle，报告位于 gitignored 的 `local/performance/visible-pet/ab2-2026-06-26-*.md`。本轮均为 Windows、Tauri dev、idle visible、scale 1、窗口 `392 × 512`、`3 runs × 30s / 1s`，无效 counter sample 为 0；当时运行代码包含本轮 dev-only idle experiment override。
 - A/B 结论：持续 `24fps` 与 `15fps` 没有稳定优于默认 `30fps`。默认 `30fps` 的 z-pet WebView median sample mean / DWM avg row mean 为 `1.969%` / `3.33%`；`24fps` 为 `2.102%` / `4.351%`；`15fps` 为 `1.321%` / `4.58%`，且 `15fps` 的 WebView p95 sample mean 升到 `18.707%`。这说明“只降持续帧率”不是当前样本里的可靠解。
 - A/B 结论：间歇式 idle（约 `8s` active / `12s` neutral rest）在指标上较低：z-pet WebView median sample mean / median 为 `0.592%` / `0%`，DWM avg row mean / max-row mean 为 `0.791%` / `8.651%`，总 3D 平均 mean 为 `20.996%`。但它的 rest 段等价于可见态完全不做图片动势，对依赖图片动画保持生命感的桌宠是产品灾难；该方向已拒绝，不再作为默认、低功耗或 dev experiment 候选。
 - A/B 结论：静止 idle 是 WebView2 下界，z-pet WebView median sample 为 `0%`，但 DWM 波动明显，DWM max-row mean 为 `19.164%`、p95 为 `56.959%`；因此它证明停止持续提交能压低 WebView2 中位数，但不能单独作为 DWM 稳定收益证据，也不作为默认体验承诺。
 - 待补：Windows 托盘 / 快捷键隐藏与恢复路径真机 smoke，确认 native visibility event 到达后 idle frame 在隐藏态稳定停止、恢复后可见生命感正常继续。
-- 待补：生产包复测、动作 handoff smoke、Windows 托盘 / 快捷键隐藏恢复 smoke 和 Mac CPU wakeups 对比；后续低功耗策略只能在持续动势前提下调整幅度、特效或窗口形态，不能使用周期性完全静止。
+- 已补：Windows production idle smoke。2026-06-26 在 commit / runtime commit `9125ddd` 运行 `src-tauri/target/release/z-pet.exe`，scale 1、窗口 `392 × 512`、默认持续 `30fps`、`2 runs × 15s / 1s`，报告 `local/performance/visible-pet/2026-06-26-windows-production-idle-default-30fps.md`。本轮因本机 `Get-Counter` 在 `3 × 20s` 下超过工具超时，降为短 smoke，不替代正式 `3 × 30s` 验收。结果：Total avg 3D mean / median / p95 为 `46.97%` / `43.18%` / `50.76%`；z-pet WebView avg row mean `8.149%`，median sample mean `4.167%`，p95 sample mean `34.784%`；DWM avg row mean `5.02%`，DWM max row mean `27.782%`。这说明 production 包可测且 WebView p95 尖峰仍明显，不能视为性能收敛。
+- 待补：动作 handoff smoke、Windows 托盘 / 快捷键隐藏恢复 smoke、production 正式 `3 × 30s` 复测；后续低功耗策略只能在持续动势前提下调整幅度、特效或窗口形态，不能使用周期性完全静止。Mac CPU wakeups 对比已退出本路线范围。
 
 ### Wave 2：合并 transform 与减少合成层
 
@@ -147,7 +150,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 - idle 基础态已由 `--pet-idle-transform` 单一 CSS 变量承接 `translateY(...) rotate(...) scale(...)`，只写到可见 face 的 `.pet-motion-frame`；不再同时驱动 image layer 或 idle-only scale wrapper。
 - action preset 存在时，`data-pet-effect-presets` 会让 idle selector 退出，由 runtime motion contract 的 frame / tilt / scale / mask layer 接管。
-- 待补：Windows / Mac 真机观察 idle 到 once / loop action handoff 是否有可见跳变；动作编辑 preview 与 runtime 的逐项视觉对齐仍按既有 motion contract 测试守护。
+- 待补：Windows 真机观察 idle 到 once / loop action handoff 是否有可见跳变；动作编辑 preview 与 runtime 的逐项视觉对齐仍按既有 motion contract 测试守护。
 
 ### Wave 3：透明窗口面积与安全边距收敛
 
@@ -188,7 +191,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - 已用改进后的 z-pet process-tree 口径复测一轮：Wave 3 前运行态为 `.worktrees/perf-wave3-before-process-tree` 的 commit `3d77a1b`，窗口 `464 × 584`，报告 `local/performance/visible-pet/2026-06-26T01-49-00-windows-idle-wave3-before-process-tree.md`；Wave 3 后运行态为 commit `bacd250`，窗口 `392 × 512`，报告 `local/performance/visible-pet/2026-06-26T01-46-00-windows-idle-wave3-after-process-tree.md`。z-pet process-tree WebView2 3D rows 从平均 `2.794%` / 最大 `14.733%` 变为平均 `2.999%` / 最大 `11.26%`；all related `dwm` rows 从平均 `0.983%` / 最大 `10.72%` 变为平均 `4.53%` / 最大 `15.196%`。该复测没有稳定复现 DWM 下降，说明当前 Windows GPU counter 对外部桌面状态和采样时机很敏感；Wave 3 的确定收益应表述为“减少透明合成面积并降低 DWM 工作的理论与局部观测风险”，不能只凭单次 counter 断言稳定 GPU 降幅。
 - 已用 `--repeat-runs` 跑通一轮当前 runtime 短实测 smoke：commit `42344c4`，窗口 `392 × 512`，3 runs × 5s，报告 `local/performance/visible-pet/2026-06-26T01-57-00-windows-idle-repeat-current.md`。z-pet WebView avg row 的跨轮 mean / median / p95 / max 为 `2.601%` / `1.664%` / `4.608%` / `4.608%`；第三轮出现 `10.04%` p95 / max spike，证明后续正式验收应使用重复采样和分位数，而不是只看单轮平均值。该 smoke 采样时长短于正式建议的 30s，只用于验证重复采样链路。
 - 已补一轮更接近正式口径的当前默认 idle 实测：commit / runtime commit `2b6ff9d`，Tauri dev、idle visible、scale 1、窗口 `392 × 512`，3 runs × 20s / 1s，报告 `local/performance/visible-pet/2026-06-26T02-44-53-644Z-windows-idle.md`。z-pet process-tree WebView2 avg row 的跨轮 mean / median / p95 / max 为 `3.421%` / `2.856%` / `4.888%` / `4.888%`；z-pet WebView median sample mean / median / p95 / max 为 `2.373%` / `2.367%` / `2.387%` / `2.387%`；z-pet WebView p95 sample mean / median / p95 / max 为 `7.137%` / `2.839%` / `16.059%` / `16.059%`。该报告采样时同机仍存在非 z-pet WebView2 实例和其他非 z-pet 3D counter，适合记录当前默认 idle 进程树口径，不应单独解释为低功耗收益。
-- 待补：Windows context-menu / resize / settings 交互态采样、Mac 真机测量、生产包模式复测、多轮重复采样与中位数 / 分位数摘要；当前对比支持窗口面积已收敛，但 WebView2 进程树 3D rows 未明显下降，DWM rows 需要更多样本才可判断趋势。
+- 待补：Windows context-menu / resize / settings 交互态采样、production 正式 `3 × 30s` 复测、多轮重复采样与中位数 / 分位数摘要；当前对比支持窗口面积已收敛，但 WebView2 进程树 3D rows 未明显下降，DWM rows 需要更多样本才可判断趋势。Mac 真机测量已退出本路线范围。
 - 决策约束：Wave 3 不能作为“性能问题已解决”的证据。它只能证明窗口面积合同已收敛，并降低了理论合成面积；是否带来可感知 GPU / DWM 降幅必须由后续重复采样证明。
 
 验收：
@@ -235,12 +238,12 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - 默认体验不进入低功耗 profile：`createPetPerformanceProfile("windows")` 仍返回 `powerMode: "default"`、Windows idle `30fps` 和默认视觉效果。
 - 已有显式低功耗预留：`createPetPerformanceProfile("windows", { powerMode: "low-power" })` 返回 `15fps`、更低 idle 位移 / 旋转 / 缩放幅度，并把 `visualEffects.mode` 设为 `reduced`；该 profile 还会在 loop playback 下禁用 `overshoot-bounce`、`freeze-then-release`、`peek-hide-reveal`、`alert-pop` 和 `soft-opacity-breath`，once 动作仍保留原 motion 语义。
 - 主桌宠 `.pet-stage` 已写入 `data-pet-performance-power-mode` 与 `data-pet-visual-effects`；用户可通过主桌宠右键菜单的 `省电模式` checkbox 或内嵌 settings panel 的 `性能模式` radio 持久化 `PetPreferences.performancePowerMode`，偏好变化会立即重新解析 performance profile 并更新 runtime idle policy / stage metadata。当前低功耗视觉降级只在 Windows 显式 `low-power + reduced` 时降低主桌宠 settings panel、context menu、resize actions 的 blur / shadow，不影响默认路径；Mac / Linux / Browser 即使保留已保存的 `low-power` 偏好，也会按平台 profile 回落为默认运行效果。
-- 待补：真实视觉验收和 Windows 低功耗 profile 专门真机性能数据。
+- 待补：真实视觉验收和 Windows 低功耗 profile 专门真机性能数据。当前只验证了低功耗 profile、偏好入口和 loop effect 限制的自动测试；production 性能采样未直接切换用户偏好，避免手写 WebView localStorage / LevelDB 干扰本机应用数据。
 - 待补：把低功耗 profile 纳入 A/B，单独比较 `default 30fps` 与 `low-power 15fps` 的 z-pet WebView2 median / p95、DWM rows、主观流畅度和动作语义损失。
 
 ## 下一步决策门槛
 
-2026-06-26 已完成第一轮 Windows idle A/B 决策采样。后续如果重跑，应保持同一台机器、同一显示器 / DPI、同一桌面干扰条件、同一运行方式，并分别采：
+2026-06-26 已完成第一轮 Windows idle A/B 决策采样，并补了一轮 production idle 短 smoke。后续如果重跑，应保持同一台机器、同一显示器 / DPI、同一桌面干扰条件、同一运行方式，并分别采：
 
 1. 当前默认：持续 idle `30fps`，窗口 `392 × 512`。
 2. 候选一：持续 idle `24fps`。
@@ -265,7 +268,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - `24fps` 与 `15fps` 没有稳定压过默认，不应继续围绕“持续动但更低 fps”做主要优化；`15fps` 仅保留为显式低功耗 profile 或 dev experiment 的验证参数。
 - 间歇式 idle 已拒绝：它在 rest 段让可见桌宠完全没有图片动势，违背项目对持续生命感的要求；对应 dev experiment 已移除，避免后续误用。
 - static 只保留为性能下界，不作为默认体验；如果持续 `30fps` 与低功耗持续策略无法达到目标，再重启 Windows 专属低功耗窗口形态或 WebView2 合成实验。
-- Mac 端至少补一次 CPU ms/s 与 wakeups 对比，避免 Windows 优化把 Mac 的低成本路径误伤。
+- Mac 对照已退出本路线范围；后续只用 Windows 数据判断本文是否归档或转向 Windows 专属窗口形态实验。
 
 ## 测量与验收口径
 
@@ -298,7 +301,9 @@ npm run ops:measure-visible-pet-performance -- --scenario context-menu --duratio
 
 ### Mac
 
-推荐采样入口：
+本路线已在 2026-06-26 决定不再要求 Mac 对照数据。以下命令只作为历史测量口径保留，不再阻塞本文验收、归档或 Windows 后续决策。
+
+历史推荐采样入口：
 
 ```bash
 npm run ops:measure-visible-pet-performance -- --scenario idle --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --mode dev
