@@ -16,6 +16,7 @@ const PET_CHAT_COMPANION_STAGE_FAILED_EVENT: &str = "z-pet://chat/companion-stag
 const PET_CHAT_COMPANION_STAGE_CLOSING_EVENT: &str = "z-pet://chat/companion-stage-closing";
 const PET_CHAT_HANDOFF_ID_QUERY_KEY: &str = "handoffId";
 const PET_PRESENCE_COMMAND_EVENT: &str = "z-pet://presence/command";
+const PET_VISIBILITY_CHANGED_EVENT: &str = "z-pet://presence/visibility-changed";
 
 const PET_CHAT_WINDOW_DEFAULT_WIDTH: u32 = 1040;
 const PET_CHAT_WINDOW_DEFAULT_HEIGHT: u32 = 640;
@@ -54,6 +55,13 @@ pub(crate) struct PetPresenceSnapshot {
     pub(crate) main_window_visible: Option<bool>,
     pub(crate) chat_window_open: bool,
     pub(crate) chat_presence_folded: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PetVisibilityChangedPayload {
+    reason: PetVisibilityReason,
+    visible: bool,
 }
 
 impl Default for PetVisibilityReason {
@@ -192,6 +200,7 @@ pub(crate) fn set_pet_visibility_reason<R: Runtime>(
     reason: PetVisibilityReason,
 ) {
     manager.state::<PetVisibilityState>().set_reason(reason);
+    emit_pet_visibility_changed(manager, reason);
     refresh_shell_presence_menu(manager);
 }
 
@@ -343,6 +352,23 @@ fn emit_chat_presence_command<R: Runtime>(
             },
         )
         .map_err(|error| error.to_string())
+}
+
+fn emit_pet_visibility_changed<R: Runtime>(manager: &impl Manager<R>, reason: PetVisibilityReason) {
+    let payload = PetVisibilityChangedPayload {
+        reason,
+        visible: reason == PetVisibilityReason::Visible,
+    };
+
+    if let Err(error) = manager.app_handle().emit(PET_VISIBILITY_CHANGED_EVENT, payload) {
+        crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+            "system-presence-visibility-event",
+            "warn",
+            "failed to emit pet visibility changed event",
+            Some(&error.to_string()),
+            None,
+        );
+    }
 }
 
 pub(crate) fn mark_main_pet_hidden_by_chat_handoff<R: Runtime>(manager: &impl Manager<R>) {

@@ -65,6 +65,9 @@ export function attachPetWindowListeners({
 	refreshVisualBounds,
 }: AttachPetWindowListenersOptions): void {
 	void windowController.onFocusChanged(() => {});
+	void windowController.onVisibilityChanged?.((visible) => {
+		runtime.setRenderingActive(visible);
+	});
 	void windowController.onMoved?.((position) => {
 		preferencesService.setPetWindowPosition(position);
 		void windowController.saveWindowOuterPosition?.(position);

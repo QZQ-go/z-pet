@@ -143,4 +143,50 @@ describe("pet window listeners", () => {
 		);
 		expect(preferencesService.setPetScale).not.toHaveBeenCalled();
 	});
+
+	it("forwards shell visibility changes to runtime rendering activity", async () => {
+		const windowController = createWindowControllerSpy();
+		const controlSurface = {
+			isResizeEditing: () => false,
+			hasActiveManualResizeSession: () => false,
+			getActiveResizeCorner: () => null,
+			getWindowLayoutMode: () => "idle",
+			syncResizePreviewScale: vi.fn(),
+		} satisfies Pick<
+			PetControlSurface,
+			| "isResizeEditing"
+			| "hasActiveManualResizeSession"
+			| "getActiveResizeCorner"
+			| "getWindowLayoutMode"
+			| "syncResizePreviewScale"
+		>;
+		const preferencesService = {
+			setPetWindowPosition: vi.fn(),
+			reloadFromStorage: vi.fn(),
+		} satisfies Pick<PetPreferencesService, "setPetWindowPosition" | "reloadFromStorage">;
+		const runtime = {
+			setRenderingActive: vi.fn(),
+			syncInteractivityFromCursor: vi.fn(async () => {}),
+		} satisfies Pick<PetRuntime, "setRenderingActive" | "syncInteractivityFromCursor">;
+
+		attachPetWindowListeners({
+			windowController,
+			preferencesService: preferencesService as unknown as PetPreferencesService,
+			runtime: runtime as unknown as PetRuntime,
+			controlSurface: controlSurface as unknown as PetControlSurface,
+			maxPetScale: 2,
+			shouldDeferNativeResizeCorrection: false,
+			getCurrentEffectivePetScale: () => 1,
+			getCurrentMode: () => "idle" as PetMode,
+			setLastAppliedWindowLayout: vi.fn(),
+			applyPetScale: vi.fn(),
+			refreshVisualBounds: vi.fn(),
+		});
+
+		await windowController.triggerVisibilityChange(false);
+		await windowController.triggerVisibilityChange(true);
+
+		expect(runtime.setRenderingActive).toHaveBeenNthCalledWith(1, false);
+		expect(runtime.setRenderingActive).toHaveBeenNthCalledWith(2, true);
+	});
 });

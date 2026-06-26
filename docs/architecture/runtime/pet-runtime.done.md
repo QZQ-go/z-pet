@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-26
-> 更新触发：Windows visible pet performance Wave 5 预留低功耗 profile
+> 更新触发：Windows visible pet performance Wave 1 shell-level rendering-active 信号
 
 ## 职责
 
@@ -27,7 +27,7 @@
 - `src/runtime/pet-orchestrator.ts`：把 scheduler / user / AI / control command intent 组织成 transition plan
 - `src/runtime/pet-runtime-renderer.ts`：把运行时给出的视觉结果落到 DOM 与双面翻牌结构上
 - `src/runtime/pet-performance-profile.ts`：定义跨平台 performance profile，当前承接基础 idle motion 的目标帧率 / 幅度参数、profile power mode 与主桌宠视觉效果降级策略
-- `src/runtime/pet-idle-animation-driver.ts`：驱动没有 applied action 时的基础持续生命感，把节奏写入 motion layer CSS 变量，并在 detach / hidden 时清理 frame
+- `src/runtime/pet-idle-animation-driver.ts`：驱动没有 applied action 时的基础持续生命感，把节奏写入 motion layer CSS 变量，并在 detach / hidden / shell rendering inactive 时清理 frame
 - `src/runtime/pet-motion-lifecycle.ts`：管理 applied action 的 live playback mode、once completion timer、stale completion token 和完成回调
 - `src/runtime/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
 - `src/runtime/pet-runtime-contract.ts`：运行时命令和默认节奏配置
@@ -78,6 +78,7 @@
 - 行为语义结果，例如模式切换、反馈目标、当前 visual slot
 - 对运行时渲染器的视觉切换请求，例如是否翻牌、切到哪个 visual slot、当前 applied action 与 live playback mode
 - 对基础 idle motion driver 的启停请求，例如 applied action 存在时暂停基础 motion，没有 applied action 时恢复 profile 控制的持续 motion
+- 对宿主可见性的渲染活动同步；装配层通过 `PetRuntime.setRenderingActive()` 告知主窗口隐藏 / 恢复，runtime 只据此暂停或恢复基础 idle frame，不改变行为状态
 - 对窗口交互性的同步请求，例如是否忽略鼠标事件
 - 最近一次低敏诊断快照，可通过 `getDiagnosticSnapshot()` 或 `dispatch()` 结果读取；字段包括 mode、visualSlot、actionToken、actionGroupId、appliedActionId、assetKey、assetSrcKind 和 updatedAt，不暴露本机完整素材路径
 
@@ -101,7 +102,7 @@
 
 当前 `src/runtime/pet-runtime.ts` 已经收敛为运行时核心：它继续装配调度器、编排器、applied action lifecycle、命中同步与运行时命令，但把 DOM 细节收敛到了 `src/runtime/pet-runtime-renderer.ts`，把 once action 完成计时收敛到了 `src/runtime/pet-motion-lifecycle.ts`，把点击区域解释收敛到了 `src/runtime/pet-feedback-target.ts`。后续如果新增行为规则，应优先扩展运行时契约、scheduler、orchestrator 或 lifecycle helper，而不是回到装配层或渲染层里用零散 DOM 逻辑硬接。
 
-基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入单一 `--pet-idle-transform` motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。Windows 低功耗 profile 目前只是内部预留，必须显式传入 `{ powerMode: "low-power" }` 才会降到 `15fps` 和更低 idle 幅度，并通过装配层写入 `.pet-stage` 的 `data-pet-performance-power-mode` / `data-pet-visual-effects` 触发主桌宠表面的轻量视觉降级；默认路径不进入低功耗，也不把平台识别逻辑下放给 runtime。
+基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入单一 `--pet-idle-transform` motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。driver 必须同时响应 DOM `visibilitychange` 与 shell-level rendering-active 信号：前者覆盖浏览器 / WebView 页面可见性，后者覆盖 Tauri 原生 `window.hide()`、托盘和快捷键路径。`setRenderingActive(false)` 只清理 idle frame 与 CSS 变量，不清空 scheduler / mode / applied action 语义；恢复为 true 后，如果仍处于可见基础 idle 条件，则继续按 profile 调度。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。Windows 低功耗 profile 目前只是内部预留，必须显式传入 `{ powerMode: "low-power" }` 才会降到 `15fps` 和更低 idle 幅度，并通过装配层写入 `.pet-stage` 的 `data-pet-performance-power-mode` / `data-pet-visual-effects` 触发主桌宠表面的轻量视觉降级；默认路径不进入低功耗，也不把平台识别逻辑下放给 runtime。
 
 当前 `PetMode` 由 `src/runtime/pet-state.ts` 定义，覆盖：
 

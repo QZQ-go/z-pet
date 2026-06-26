@@ -1,12 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getCurrentWindowMock, invokeMock } = vi.hoisted(() => ({
+const { getCurrentWindowMock, invokeMock, listenMock } = vi.hoisted(() => ({
   getCurrentWindowMock: vi.fn(),
   invokeMock: vi.fn(),
+  listenMock: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: invokeMock,
+}));
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: listenMock,
 }));
 
 vi.mock('@tauri-apps/api/window', () => ({
@@ -44,6 +49,7 @@ describe('pet-window', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.unstubAllGlobals();
+    listenMock.mockResolvedValue(() => {});
   });
 
   it('exits the tauri app when requested from the pet window controller', async () => {
@@ -164,6 +170,48 @@ describe('pet-window', () => {
 
     await expect(controller.isWindowVisible?.()).resolves.toBe(false);
     expect(isVisible).toHaveBeenCalledOnce();
+  });
+
+  it('listens for native pet visibility changes', async () => {
+    const unlisten = vi.fn();
+    let visibilityHandler: ((event: { payload: unknown }) => void) | null = null;
+    listenMock.mockImplementation(async (_eventName, handler) => {
+      visibilityHandler = handler;
+      return unlisten;
+    });
+
+    getCurrentWindowMock.mockReturnValue({
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+    const handler = vi.fn();
+    const stopListening = await controller.onVisibilityChanged?.(handler);
+    const emitNativeVisibilityChanged = (payload: unknown) => {
+      expect(visibilityHandler).not.toBeNull();
+      const activeHandler = visibilityHandler as (event: { payload: unknown }) => void;
+      activeHandler({ payload });
+    };
+
+    emitNativeVisibilityChanged({ visible: false, reason: 'hidden-by-user' });
+    emitNativeVisibilityChanged({ visible: true, reason: 'visible' });
+
+    expect(listenMock).toHaveBeenCalledWith(
+      'z-pet://presence/visibility-changed',
+      expect.any(Function),
+    );
+    expect(handler).toHaveBeenNthCalledWith(1, false);
+    expect(handler).toHaveBeenNthCalledWith(2, true);
+
+    stopListening?.();
+
+    expect(unlisten).toHaveBeenCalledOnce();
   });
 
   it('centers the current tauri window when no saved position can be restored', async () => {

@@ -24,6 +24,7 @@ export interface PetIdleAnimationDriver {
 	attach(): void;
 	detach(): void;
 	sync(input: SyncPetIdleAnimationInput): void;
+	setRenderingActive(active: boolean): void;
 }
 
 const IDLE_MOTION_ATTRIBUTE = "data-pet-idle-motion";
@@ -64,6 +65,7 @@ export function createPetIdleAnimationDriver({
 	let lastFrameAt = Number.NEGATIVE_INFINITY;
 	let startedAt = clock.now();
 	let currentMode: PetMode = "idle";
+	let renderingActive = true;
 
 	function clearFrame(): void {
 		if (frameHandle === null) {
@@ -102,7 +104,7 @@ export function createPetIdleAnimationDriver({
 	function tick(timestamp: number): void {
 		frameHandle = null;
 
-		if (!attached || !activeRequested || !isDocumentVisible(documentRef)) {
+		if (!attached || !activeRequested || !renderingActive || !isDocumentVisible(documentRef)) {
 			return;
 		}
 
@@ -115,7 +117,13 @@ export function createPetIdleAnimationDriver({
 	}
 
 	function ensureRunning(): void {
-		if (!attached || !activeRequested || !policy.enabled || !isDocumentVisible(documentRef)) {
+		if (
+			!attached ||
+			!activeRequested ||
+			!renderingActive ||
+			!policy.enabled ||
+			!isDocumentVisible(documentRef)
+		) {
 			return;
 		}
 
@@ -165,6 +173,20 @@ export function createPetIdleAnimationDriver({
 			activeRequested = policy.enabled && appliedAction === null;
 
 			if (!activeRequested) {
+				setInactive();
+				return;
+			}
+
+			ensureRunning();
+		},
+		setRenderingActive(active: boolean): void {
+			if (renderingActive === active) {
+				return;
+			}
+
+			renderingActive = active;
+
+			if (!renderingActive) {
 				setInactive();
 				return;
 			}

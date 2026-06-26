@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow, LogicalPosition, LogicalSize, PhysicalPosition } from '@tauri-apps/api/window';
 import { isMacOSTauriRuntime, isTauriRuntime } from '../pet-app/runtime-environment';
 
@@ -45,9 +46,25 @@ export interface PetWindowController {
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
   getScaleFactor(): Promise<number>;
   onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void>;
+  onVisibilityChanged?(handler: (visible: boolean) => void | Promise<void>): Promise<() => void>;
   onMoved?(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void>;
   onResized?(handler: (size: LogicalSizeValue) => void | Promise<void>): Promise<() => void>;
   onScaleChanged?(handler: (scaleFactor: number) => void | Promise<void>): Promise<() => void>;
+}
+
+const PET_VISIBILITY_CHANGED_EVENT = 'z-pet://presence/visibility-changed';
+
+interface PetVisibilityChangedPayload {
+  visible?: unknown;
+}
+
+function normalizeVisibilityChangedPayload(payload: unknown): boolean | null {
+  if (typeof payload !== 'object' || payload === null) {
+    return null;
+  }
+
+  const candidate = payload as PetVisibilityChangedPayload;
+  return typeof candidate.visible === 'boolean' ? candidate.visible : null;
 }
 
 function resolveResizeDirection(corner: PetWindowResizeCorner): 'NorthWest' | 'NorthEast' | 'SouthWest' | 'SouthEast' {
@@ -181,6 +198,16 @@ export function createPetWindowController(): PetWindowController {
     }
   }
 
+  function dispatchFallbackVisibilityChange(visible: boolean): void {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    window.dispatchEvent(new CustomEvent(PET_VISIBILITY_CHANGED_EVENT, {
+      detail: { visible },
+    }));
+  }
+
   async function syncWindowFrameNatively(options: {
     position: LogicalPointValue;
     size: LogicalSizeValue;
@@ -300,6 +327,7 @@ export function createPetWindowController(): PetWindowController {
       try {
         await currentWindow.show();
         await writeVisibilityReason('visible');
+        dispatchFallbackVisibilityChange(true);
       } catch (error) {
         logWindowControllerError('show window', error);
       }
@@ -312,6 +340,7 @@ export function createPetWindowController(): PetWindowController {
       try {
         await currentWindow.hide();
         await writeVisibilityReason('hidden-by-user');
+        dispatchFallbackVisibilityChange(false);
       } catch (error) {
         logWindowControllerError('hide window', error);
       }
@@ -323,6 +352,7 @@ export function createPetWindowController(): PetWindowController {
 
       try {
         await currentWindow.show();
+        dispatchFallbackVisibilityChange(true);
       } catch (error) {
         logWindowControllerError('transient show window', error);
       }
@@ -334,6 +364,7 @@ export function createPetWindowController(): PetWindowController {
 
       try {
         await currentWindow.hide();
+        dispatchFallbackVisibilityChange(false);
       } catch (error) {
         logWindowControllerError('transient hide window', error);
       }
@@ -505,6 +536,58 @@ export function createPetWindowController(): PetWindowController {
         logWindowControllerError('listen for focus changes', error);
         return () => {};
       }
+    },
+    async onVisibilityChanged(handler: (visible: boolean) => void | Promise<void>): Promise<() => void> {
+      if (!currentWindow) {
+        const handleFallbackVisibilityChange = (event: Event) => {
+          const visible = normalizeVisibilityChangedPayload(
+            event instanceof CustomEvent ? event.detail : null,
+          );
+
+          if (visible !== null) {
+            void handler(visible);
+          }
+        };
+
+        window.addEventListener(PET_VISIBILITY_CHANGED_EVENT, handleFallbackVisibilityChange);
+
+        return () => {
+          window.removeEventListener(PET_VISIBILITY_CHANGED_EVENT, handleFallbackVisibilityChange);
+        };
+      }
+
+      const unlistenFns: Array<() => void> = [];
+      const handleVisibilityPayload = (payload: unknown) => {
+        const visible = normalizeVisibilityChangedPayload(payload);
+
+        if (visible !== null) {
+          void handler(visible);
+        }
+      };
+
+      try {
+        unlistenFns.push(await listen(PET_VISIBILITY_CHANGED_EVENT, ({ payload }) => {
+          handleVisibilityPayload(payload);
+        }));
+      } catch (error) {
+        logWindowControllerError('listen for native visibility changes', error);
+      }
+
+      if (typeof window !== 'undefined') {
+        const handleFallbackVisibilityChange = (event: Event) => {
+          handleVisibilityPayload(event instanceof CustomEvent ? event.detail : null);
+        };
+        window.addEventListener(PET_VISIBILITY_CHANGED_EVENT, handleFallbackVisibilityChange);
+        unlistenFns.push(() => {
+          window.removeEventListener(PET_VISIBILITY_CHANGED_EVENT, handleFallbackVisibilityChange);
+        });
+      }
+
+      return () => {
+        for (const unlisten of unlistenFns) {
+          unlisten();
+        }
+      };
     },
     async onMoved(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void> {
       if (!currentWindow) {

@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-26
-> 更新触发：记录主桌宠 idle / interactive / resize 三档窗口布局契约
+> 更新触发：记录主桌宠可见性变化事件与 rendering-active 边界
 
 ## 职责
 
@@ -90,6 +90,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - 同步窗口尺寸，并按底部中心、中心、自定义点或命名锚点保持视觉位置
 - 设置与读取窗口位置、读取窗口尺寸、光标位置与 scale factor
 - 监听 focus、move、resize 与 scale factor 变化
+- 监听 shell 可见性变化，并把 `z-pet://presence/visibility-changed` 归一为 `onVisibilityChanged(visible)`，供装配层暂停或恢复 runtime rendering activity
 - 通过 `exit_app` 退出应用
 - 显示隐藏启动的主窗口
 - 通过 `read_pet_window_state` / `write_pet_window_state` 读取和写入 shell 层主窗口坐标状态
@@ -129,6 +130,8 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 隐藏 / 显示当前桌宠 Presence 时，Host Shell 需要保存最小可见性意图：`visible`、`hidden-by-user`、`hidden-by-chat-handoff`。用户通过系统级入口显式隐藏时写入 `hidden-by-user`；用户显式显示时按当前 active presence 处理。聊天 handoff 只能写入和恢复 `hidden-by-chat-handoff`，不得覆盖用户显式隐藏。
 
 Rust 侧的低敏 `PetPresenceSnapshot` 是系统入口当前可见性判断的事实摘要，包含 `activePresence`、`visibilityReason`、`mainWindowVisible`、`chatWindowOpen` 与 `chatPresenceFolded`。当 `pet-chat` 打开且 reason 表达聊天 handoff 或用户折叠聊天态时，active presence 为 `chatDocked`，系统入口的 `显示桌宠` / `隐藏桌宠` 不直接 show / hide `main`，而是向 `pet-chat` 发出 `z-pet://presence/command`，由聊天窗口展开或折叠 companion stage。只有聊天态不可用、窗口已关闭或恢复失败时，系统入口才回退到桌面主窗口。
+
+每次 Rust 侧 `PetVisibilityReason` 更新都会广播 `z-pet://presence/visibility-changed`，payload 包含 reason 与归一化 `visible` 布尔值。这个事件是主桌宠渲染活动的 shell-level 事实来源，用于覆盖原生 `window.hide()`、系统托盘和全局快捷键这类不一定触发页面 `visibilitychange` 的路径。前端 `src/shell/pet-window.ts` 同时在本窗口直接 show / hide 时发出同名 fallback DOM 事件，保证前端发起的 transient hide / show 也能立即同步到 runtime；runtime 只据此暂停或恢复基础 idle frame，不把它解释成新的桌宠行为状态。
 
 ### 5. Rust 原生命令与本机资源边界
 

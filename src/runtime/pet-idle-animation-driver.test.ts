@@ -117,4 +117,33 @@ describe("pet idle animation driver", () => {
 		expect(stage.hasAttribute("data-pet-idle-motion")).toBe(false);
 		expect(clock.cancelAnimationFrame).toHaveBeenCalled();
 	});
+
+	it("pauses and resumes idle frames from the shell rendering-active signal", () => {
+		const stage = document.createElement("div");
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+		driver.setRenderingActive(false);
+
+		expect(stage.hasAttribute("data-pet-idle-motion")).toBe(false);
+		expect(clock.cancelAnimationFrame).toHaveBeenCalled();
+		expect(clock.hasPendingFrame()).toBe(false);
+
+		clock.now = 120;
+		driver.setRenderingActive(true);
+
+		expect(stage.dataset.petIdleMotion).toBe("active");
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toContain("scale(");
+		expect(clock.hasPendingFrame()).toBe(true);
+	});
 });
