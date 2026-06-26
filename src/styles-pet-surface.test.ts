@@ -26,9 +26,10 @@ describe('pet surface styles contract', () => {
     expect(styles).not.toMatch(/\.pet-shell:has\(\.pet-resize-overlay:not\(\[hidden\]\)\)\s*{[^}]*padding-bottom:\s*72px;/);
   });
 
-  it('keeps the 3D perspective stage on by default but drops it on Windows when no flip is in flight', () => {
-    expect(styles).toMatch(/\.pet-stage\s*{[^}]*perspective:\s*1200px;/);
-    expect(styles).toMatch(/\.pet-stage\[data-os="windows"\]:not\(:has\(\.pet-card--flipping\)\)\s*{[^}]*perspective:\s*none;/);
+  it('enables the 3D perspective stage only while a flip is in flight', () => {
+    expect(styles).toMatch(/\.pet-stage\s*{[^}]*perspective:\s*none;/);
+    expect(styles).toMatch(/\.pet-stage:has\(\.pet-card--flipping\)\s*{[^}]*perspective:\s*1200px;/);
+    expect(styles).not.toMatch(/\.pet-stage\[data-os="windows"\]:not\(:has\(\.pet-card--flipping\)\)/);
   });
 
 	it('anchors the resize overlay and action bar to the centered subject frame', () => {

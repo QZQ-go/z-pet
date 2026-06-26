@@ -21,15 +21,15 @@
   display: grid;
   place-items: end center;
   background: transparent;
-  perspective: 1200px;
+  perspective: none;
 }
 
 .pet-stage[data-pet-resize-layout-active="true"] {
   align-self: start;
 }
 
-.pet-stage[data-os="windows"]:not(:has(.pet-card--flipping)) {
-  perspective: none;
+.pet-stage:has(.pet-card--flipping) {
+  perspective: 1200px;
 }
 
 .pet-central-stage {

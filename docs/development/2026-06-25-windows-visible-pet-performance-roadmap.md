@@ -164,6 +164,8 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 ### Wave 4：按状态启用合成提示
 
+状态：`perspective` 状态化已于 2026-06-26 落地；`will-change` 仍保持当前 action-state 范围，后续按真机卡顿继续收窄。
+
 目标：让 `perspective`、`will-change`、复杂视觉提示只在确实需要时出现。
 
 工作项：
@@ -174,8 +176,10 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 验收：
 
-- idle 状态 DOM/CSS 不再长期声明不必要的复杂合成提示。
-- 翻转、动作特效、预览仍然流畅。
+- idle 状态 `.pet-stage` 默认 `perspective: none`，不再长期打开 3D perspective。
+- 翻牌期间通过 `.pet-stage:has(.pet-card--flipping)` 恢复 `perspective: 1200px`，保留桌宠卡片翻牌身份。
+- `will-change` 目前仍跟随 `data-pet-effect-presets` 的动作状态；本阶段未把它扩散到普通 idle，也未改动 resize / context menu / settings panel。
+- 待补：真机观察首次翻牌是否因为 perspective 状态化出现卡顿；如果有，需要评估动作开始前一帧预启用策略。
 
 ### Wave 5：Windows 低功耗 profile 预留
 
