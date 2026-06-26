@@ -175,34 +175,6 @@ describe("pet idle animation driver", () => {
 		expect(clock.hasPendingFrame()).toBe(true);
 	});
 
-	it("holds a neutral pose during the rest window of intermittent idle motion", () => {
-		const stage = document.createElement("div");
-		const clock = createClock();
-		const driver = createPetIdleAnimationDriver({
-			stage,
-			policy: {
-				...DEFAULT_PET_IDLE_ANIMATION_POLICY,
-				cadence: "intermittent",
-				activeMs: 100,
-				restMs: 200,
-			},
-			clock: {
-				now: () => clock.now,
-				requestAnimationFrame: clock.requestAnimationFrame,
-				cancelAnimationFrame: clock.cancelAnimationFrame,
-			},
-		});
-
-		driver.sync({ mode: "idle", appliedAction: null });
-		driver.attach();
-		clock.flushFrame(150);
-
-		expect(stage.style.getPropertyValue("--pet-idle-transform")).toBe(
-			"translateY(0) rotate(0deg) scale(1)",
-		);
-		expect(clock.hasPendingFrame()).toBe(true);
-	});
-
 	it("writes a static idle pose once without keeping a frame loop", () => {
 		const stage = document.createElement("div");
 		const clock = createClock();

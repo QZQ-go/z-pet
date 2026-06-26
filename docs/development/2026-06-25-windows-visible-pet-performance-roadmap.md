@@ -21,7 +21,7 @@
 
 ## 非目标
 
-- 不默认关闭可见 idle 动画，除非同机 A/B 证明持续 idle 路线无法达到可接受的 Windows GPU / DWM 目标，且产品侧接受间歇式或低功耗默认策略。
+- 不默认关闭可见 idle 动画。间歇式 idle 的 rest 段会让桌宠在可见态完全停止视觉动势，已经判定不符合本项目依赖图片动画生命感的产品气质；低功耗策略也不能以“周期性完全静止”为默认手段。
 - 不把主桌宠默认窗口从透明置顶无边框改成不透明窗口。
 - 不在本路线内实现 VPet 式原生分层窗口或 chroma-key 低功耗模式；这类方案只能作为后续 Windows 可选低功耗模式单独评估。
 - 不为 Windows 和 Mac fork 两套独立 runtime、DOM 或动作系统。
@@ -41,7 +41,7 @@
 
 ### 可见态仍然持续动
 
-Windows 优化不应轻易把可见 idle 桌宠变成静态图片。Windows 默认可见 idle 固定为持续 `30fps`：这是当前兼顾生命感、可控调度和工程风险的默认策略。间歇暂停和静止 idle 只作为 A/B 验证、低功耗候选或后续产品评审输入，不直接替换默认体验。
+Windows 优化不应把可见 idle 桌宠变成静态图片。Windows 默认可见 idle 固定为持续 `30fps`：这是当前兼顾生命感、可控调度和工程风险的默认策略。间歇暂停已被拒绝作为产品候选，因为它的 rest 段等价于可见态零动画；静止 idle 只保留为性能下界测量，不作为体验方案。
 
 ### 先证明收益，再继续堆优化
 
@@ -50,7 +50,7 @@ Windows 优化不应轻易把可见 idle 桌宠变成静态图片。Windows 默�
 1. 同一台 Windows 机器、同一运行方式、同一桌面干扰条件下，当前默认 idle 与候选策略相比是否有稳定的 WebView2 / DWM 降幅。
 2. 候选策略的观感是否仍符合桌宠生命感，而不是只在指标上更低。
 
-如果 A/B 显示默认持续 `30fps` 的收益有限，不再继续围绕 `24fps` / `15fps` 这类持续帧率做默认路线的边际优化；应转向可选的间歇式 idle、低功耗 profile、WebView2 / DWM 实验或 Windows 专属窗口形态预研。
+如果 A/B 显示默认持续 `30fps` 的收益有限，不再继续围绕 `24fps` / `15fps` 这类持续帧率做默认路线的边际优化；应转向低功耗 profile 的视觉幅度 / 特效降级、WebView2 / DWM 实验或 Windows 专属窗口形态预研。间歇式 idle 不再作为候选。
 
 ### 先做同体验优化
 
@@ -94,7 +94,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 ### Wave 1：低频但持续的 idle 动画
 
-状态：shared driver 与 shell-level rendering-active 信号已于 2026-06-26 落地；生命周期收益已落地。Windows 默认可见 idle 已确定为持续 `30fps`。2026-06-26 Windows A/B 显示，仅把持续 idle 从 `30fps` 降到 `24fps` 或 `15fps` 没有稳定优于默认，间歇式 idle 明显更值得作为低功耗 / 可选策略继续验证。
+状态：shared driver 与 shell-level rendering-active 信号已于 2026-06-26 落地；生命周期收益已落地。Windows 默认可见 idle 已确定为持续 `30fps`。2026-06-26 Windows A/B 显示，仅把持续 idle 从 `30fps` 降到 `24fps` 或 `15fps` 没有稳定优于默认；间歇式 idle 虽然指标较低，但因 rest 段完全停止图片动势，已被产品侧拒绝。
 
 目标：保留可见生命感，同时减少每秒合成提交次数。
 
@@ -121,12 +121,12 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - driver 在 runtime `detach()`、`document.visibilitychange` hidden 与 shell-level rendering-active false 时清理 animation frame；Rust presence / tray / shortcut 路径更新 `PetVisibilityReason` 时会广播 `z-pet://presence/visibility-changed`，前端 `PetWindowController.onVisibilityChanged()` 把可见性同步给 runtime，覆盖不一定触发页面 visibility 的原生 hide/show 路径。
 - 已跑自动验证：`npx vitest run src/runtime/pet-performance-profile.test.ts src/runtime/pet-idle-animation-driver.test.ts src/runtime/pet-runtime-renderer.test.ts src/runtime/pet-runtime.test.ts src/pet-app/runtime-environment.test.ts src/styles-pet-surface.test.ts src/styles-runtime-motion.test.ts`；补充 shell 信号验证已跑 `npx vitest run src/runtime/pet-idle-animation-driver.test.ts src/pet-app/window-listeners.test.ts src/shell/pet-window.test.ts`。
 - 待补：使用 `npm run ops:measure-visible-pet-performance -- --scenario idle` 采集 Windows WebView2 GPU 子进程 / `dwm.exe` 以及 Mac CPU wakeups 的真机对比数据；`--dry-run` 仅用于脚本 smoke，不作为性能证据。
-- 已补：同机 A/B 对比默认持续 `30fps`、持续 `24fps`、持续 `15fps`、间歇式 idle 和静止 idle，报告位于 gitignored 的 `local/performance/visible-pet/ab2-2026-06-26-*.md`。本轮均为 Windows、Tauri dev、idle visible、scale 1、窗口 `392 × 512`、`3 runs × 30s / 1s`，无效 counter sample 为 0；运行代码包含本轮 dev-only idle experiment override。
+- 已补：同机 A/B 对比默认持续 `30fps`、持续 `24fps`、持续 `15fps`、间歇式 idle 和静止 idle，报告位于 gitignored 的 `local/performance/visible-pet/ab2-2026-06-26-*.md`。本轮均为 Windows、Tauri dev、idle visible、scale 1、窗口 `392 × 512`、`3 runs × 30s / 1s`，无效 counter sample 为 0；当时运行代码包含本轮 dev-only idle experiment override。
 - A/B 结论：持续 `24fps` 与 `15fps` 没有稳定优于默认 `30fps`。默认 `30fps` 的 z-pet WebView median sample mean / DWM avg row mean 为 `1.969%` / `3.33%`；`24fps` 为 `2.102%` / `4.351%`；`15fps` 为 `1.321%` / `4.58%`，且 `15fps` 的 WebView p95 sample mean 升到 `18.707%`。这说明“只降持续帧率”不是当前样本里的可靠解。
-- A/B 结论：间歇式 idle（约 `8s` active / `12s` neutral rest）在本轮里最稳定：z-pet WebView median sample mean / median 为 `0.592%` / `0%`，DWM avg row mean / max-row mean 为 `0.791%` / `8.651%`，总 3D 平均 mean 为 `20.996%`。它比默认 `30fps` 更像可继续产品化验证的候选。
+- A/B 结论：间歇式 idle（约 `8s` active / `12s` neutral rest）在指标上较低：z-pet WebView median sample mean / median 为 `0.592%` / `0%`，DWM avg row mean / max-row mean 为 `0.791%` / `8.651%`，总 3D 平均 mean 为 `20.996%`。但它的 rest 段等价于可见态完全不做图片动势，对依赖图片动画保持生命感的桌宠是产品灾难；该方向已拒绝，不再作为默认、低功耗或 dev experiment 候选。
 - A/B 结论：静止 idle 是 WebView2 下界，z-pet WebView median sample 为 `0%`，但 DWM 波动明显，DWM max-row mean 为 `19.164%`、p95 为 `56.959%`；因此它证明停止持续提交能压低 WebView2 中位数，但不能单独作为 DWM 稳定收益证据，也不作为默认体验承诺。
 - 待补：Windows 托盘 / 快捷键隐藏与恢复路径真机 smoke，确认 native visibility event 到达后 idle frame 在隐藏态稳定停止、恢复后可见生命感正常继续。
-- 待补：间歇式 idle 的人工观感验收、动作 handoff smoke、生产包复测和 Mac CPU wakeups 对比；如果观感可接受，应优先把它推进为 Windows 显式低功耗策略候选，而不是继续微调持续 `24fps` / `15fps` 或替换默认 `30fps`。
+- 待补：生产包复测、动作 handoff smoke、Windows 托盘 / 快捷键隐藏恢复 smoke 和 Mac CPU wakeups 对比；后续低功耗策略只能在持续动势前提下调整幅度、特效或窗口形态，不能使用周期性完全静止。
 
 ### Wave 2：合并 transform 与减少合成层
 
@@ -245,10 +245,9 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 1. 当前默认：持续 idle `30fps`，窗口 `392 × 512`。
 2. 候选一：持续 idle `24fps`。
 3. 候选二：低功耗持续 idle `15fps`。
-4. 候选三：间歇式 idle，例如动 6-8 秒、停 10-15 秒。
-5. 候选四：静止 idle 30 秒，用作性能下界，不作为默认体验承诺。
+4. 静止 idle 30 秒，用作性能下界，不作为默认体验承诺。
 
-每个候选至少 `3 runs × 30s / 1s`，记录 z-pet process-tree WebView2 median / p95 / max、all related `dwm` rows、系统总 3D rows、主观生命感、是否出现抽动 / 跳变 / 动作交接问题。
+每个候选至少 `3 runs × 30s / 1s`，记录 z-pet process-tree WebView2 median / p95 / max、all related `dwm` rows、系统总 3D rows、主观生命感、是否出现抽动 / 跳变 / 动作交接问题。间歇式 idle 已完成一次测量但被产品侧拒绝，后续不再重跑。
 
 第一轮结果：
 
@@ -257,15 +256,15 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 | default `30fps` | `25.441%` | `1.969%` | `10.887%` | `3.33%` | `18.371%` | 当前默认基线 |
 | continuous `24fps` | `26.412%` | `2.102%` | `12.935%` | `4.351%` | `15.824%` | 未稳定优于默认 |
 | continuous `15fps` | `26.451%` | `1.321%` | `18.707%` | `4.58%` | `19.281%` | 中位数略低但 p95 / DWM 更差 |
-| intermittent `8s/12s` | `20.996%` | `0.592%` | `14.324%` | `0.791%` | `8.651%` | 最值得继续验证 |
+| intermittent `8s/12s` | `20.996%` | `0.592%` | `14.324%` | `0.791%` | `8.651%` | 指标较低，但产品语义不成立，已拒绝 |
 | static lower bound | `24.231%` | `0%` | `7.04%` | `3.042%` | `19.164%` | WebView 下界，但 DWM 尖峰不稳 |
 
 当前决策：
 
 - Windows 默认可见 idle 固定为持续 `30fps`。它是当前默认体验的工程基线，不再用 `24fps` / `15fps` 作为默认路线替代候选。
 - `24fps` 与 `15fps` 没有稳定压过默认，不应继续围绕“持续动但更低 fps”做主要优化；`15fps` 仅保留为显式低功耗 profile 或 dev experiment 的验证参数。
-- 间歇式 idle 应进入下一轮产品化验证：先用 dev-only override 做人工观感、动作 handoff、context menu / resize 交互态 smoke，再决定是否纳入 Windows 低功耗 profile 或其它显式可选策略。
-- static 只保留为性能下界，不作为默认体验；如果后续间歇式观感不可接受，再重启 Windows 专属低功耗窗口形态或 WebView2 合成实验。
+- 间歇式 idle 已拒绝：它在 rest 段让可见桌宠完全没有图片动势，违背项目对持续生命感的要求；对应 dev experiment 已移除，避免后续误用。
+- static 只保留为性能下界，不作为默认体验；如果持续 `30fps` 与低功耗持续策略无法达到目标，再重启 Windows 专属低功耗窗口形态或 WebView2 合成实验。
 - Mac 端至少补一次 CPU ms/s 与 wakeups 对比，避免 Windows 优化把 Mac 的低成本路径误伤。
 
 ## 测量与验收口径
@@ -328,7 +327,7 @@ npm run ops:measure-visible-pet-performance -- --scenario idle --duration-second
 
 ## 当前开放问题
 
-- Windows idle 默认目标帧率已确定保持持续 `30fps`。后续开放问题转为：是否为 Windows 显式低功耗策略引入间歇式 idle，需要根据间歇式 idle 的人工观感、动作 handoff、生产包复测和 Mac wakeups 对比决定；本轮 A/B 不支持继续押注持续 `24fps` / `15fps`。
+- Windows idle 默认目标帧率已确定保持持续 `30fps`。间歇式 idle 因 rest 段零动画已拒绝；后续开放问题转为：Windows 显式低功耗策略是否应继续使用持续 `15fps`、更低动作幅度、特效降级或新的窗口形态实验。本轮 A/B 不支持继续押注持续 `24fps` / `15fps` 作为默认路线。
 - 主窗口透明安全边距能缩到多小，取决于右键菜单、resize overlay、动作溢出和多显示器 DPI 的实际表现。
 - `perspective` 和 `will-change` 的状态化是否会引入首次动作卡顿，需要在动作开始前一帧或短提前量内启用来验证。
 - Windows 低功耗 profile 已有用户入口，但它是否真的省电仍需真机数据证明；若收益不明显，应避免把它包装成已验证能力。

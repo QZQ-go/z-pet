@@ -138,7 +138,7 @@ Options:
   --runtime-commit abc1234
   --window-size 392x512
   --window-state visible
-  --idle-experiment default|continuous-24fps|continuous-15fps|intermittent|static
+  --idle-experiment default|continuous-24fps|continuous-15fps|static
   --repeat-runs 1
   --repeat-gap-seconds 3
   --notes "manual observation"

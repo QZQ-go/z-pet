@@ -79,7 +79,6 @@ export { PET_VISUAL_FRAME_ALPHA_THRESHOLD } from "./pet-app/visual-geometry";
 const PET_IDLE_ANIMATION_EXPERIMENTS = new Set<PetIdleAnimationExperiment>([
 	"continuous-24fps",
 	"continuous-15fps",
-	"intermittent",
 	"static",
 ]);
 

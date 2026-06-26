@@ -78,18 +78,6 @@ describe("pet performance profile", () => {
 		expect(profile.idleAnimation.targetFps).toBe(15);
 	});
 
-	it("can apply a Windows-only intermittent idle experiment", () => {
-		const profile = createPetPerformanceProfile("windows", {
-			idleExperiment: "intermittent",
-		});
-
-		expect(profile.idleAnimation.enabled).toBe(true);
-		expect(profile.idleAnimation.cadence).toBe("intermittent");
-		expect(profile.idleAnimation.targetFps).toBe(24);
-		expect(profile.idleAnimation.activeMs).toBe(8000);
-		expect(profile.idleAnimation.restMs).toBe(12000);
-	});
-
 	it("can apply a Windows-only static idle experiment", () => {
 		const profile = createPetPerformanceProfile("windows", {
 			idleExperiment: "static",
