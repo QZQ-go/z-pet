@@ -147,6 +147,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `activate_native_app`：在 macOS 上激活原生应用
 - `exit_app`：由前端窗口控制器触发应用退出
 - `read_pet_window_state` / `write_pet_window_state`：读写 app local data 中的主桌宠窗口坐标状态
+- `read_performance_power_mode_override`：读取进程环境变量中的本次启动诊断性能模式 override，供 Windows production 测量临时进入低功耗 profile；该命令不写入用户偏好，也不改变主窗口入口 URL 或窗口恢复流程
 - `read_pet_visibility_reason` / `write_pet_visibility_reason` / `mark_pet_hidden_by_chat_handoff` / `clear_pet_chat_handoff_visibility_reason`：读写 shell 层主桌宠可见性意图，供系统级入口与聊天 handoff 共享
 - `read_pet_presence_snapshot`：读取 shell 层低敏 presence fact，供前端诊断、未来 unified presence controller 和系统入口语义对齐使用
 

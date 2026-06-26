@@ -123,6 +123,14 @@ pub(crate) fn sync_pet_window_frame(
     result
 }
 
+#[tauri::command]
+pub(crate) fn read_performance_power_mode_override() -> Option<String> {
+    match std::env::var("Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE") {
+        Ok(value) if value == "low-power" => Some(value),
+        _ => None,
+    }
+}
+
 const PET_WINDOW_STATE_FILE: &str = "pet-window-state.json";
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]

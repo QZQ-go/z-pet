@@ -13,7 +13,10 @@ import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
-import { resolvePlatformOs } from "./pet-app/runtime-environment";
+import {
+	resolvePlatformOs,
+	resolveRuntimePerformancePowerModeOverride,
+} from "./pet-app/runtime-environment";
 import {
 	type PetWindowLayoutMode,
 	resolvePetLayoutContract,
@@ -27,6 +30,7 @@ import { DEFAULT_PET_SCHEDULER_CONFIG } from "./runtime/pet-runtime-contract";
 import {
 	createPetPerformanceProfile,
 	type PetIdleAnimationExperiment,
+	type PetPerformancePowerMode,
 } from "./runtime/pet-performance-profile";
 import type { PetMode } from "./runtime/pet-state";
 import type { PetControlSurface } from "./pet-app/control-surface";
@@ -65,6 +69,7 @@ interface MountPetAppOptions {
 	windowController?: PetWindowController;
 	storage?: Storage;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	performancePowerModeOverride?: PetPerformancePowerMode;
 	persistComputedAssetGeometry?: (event: {
 		assetId: string;
 		alphaThreshold: number;
@@ -99,6 +104,7 @@ export function mountPetApp(
 		appearance,
 		hitTester,
 		installedAssetRegistry,
+		performancePowerModeOverride: providedPerformancePowerModeOverride,
 		persistComputedAssetGeometry,
 		windowController = createPetWindowController(),
 		storage,
@@ -127,8 +133,17 @@ export function mountPetApp(
 	let currentMode: PetMode = state.mode;
 	const performancePlatform = resolvePlatformOs();
 	const idleExperiment = resolveDevIdleAnimationExperiment();
+	const performancePowerModeOverride =
+		providedPerformancePowerModeOverride ??
+		resolveRuntimePerformancePowerModeOverride();
+	const resolveEffectivePerformancePowerMode = (
+		powerMode: typeof initialPreferences.performancePowerMode,
+	): typeof initialPreferences.performancePowerMode =>
+		performancePowerModeOverride ?? powerMode;
 	const performanceProfile = createPetPerformanceProfile(performancePlatform, {
-		powerMode: initialPreferences.performancePowerMode,
+		powerMode: resolveEffectivePerformancePowerMode(
+			initialPreferences.performancePowerMode,
+		),
 		idleExperiment,
 	});
 
@@ -568,7 +583,9 @@ export function mountPetApp(
 			runtime: getRuntime(),
 			resolvePerformanceProfile: (preferences) =>
 				createPetPerformanceProfile(performancePlatform, {
-					powerMode: preferences.performancePowerMode,
+					powerMode: resolveEffectivePerformancePowerMode(
+						preferences.performancePowerMode,
+					),
 					idleExperiment,
 				}),
 			syncPerformanceProfile(profile) {

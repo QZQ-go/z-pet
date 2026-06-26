@@ -89,6 +89,7 @@ pub fn run() {
             window::read_pet_window_state,
             window::write_pet_window_state,
             window::sync_pet_window_frame,
+            window::read_performance_power_mode_override,
             presence::read_pet_visibility_reason,
             presence::read_pet_presence_snapshot,
             presence::write_pet_visibility_reason,

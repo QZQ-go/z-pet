@@ -7,6 +7,7 @@ import {
 	isTauriRuntime,
 	isWindowsTauriRuntime,
 	resolvePlatformOs,
+	resolveRuntimePerformancePowerModeOverride,
 } from "./runtime-environment";
 
 function enableTauriRuntime(): void {
@@ -194,6 +195,36 @@ describe("runtime environment platform detection", () => {
 			});
 
 			expect(resolvePlatformOs()).toBe("browser");
+		});
+	});
+
+	describe("resolveRuntimePerformancePowerModeOverride", () => {
+		it("reads the low-power override from Tauri main window query params", () => {
+			enableTauriRuntime();
+
+			expect(
+				resolveRuntimePerformancePowerModeOverride({
+					href: "tauri://localhost/index.html?zpetPerformancePowerMode=low-power",
+				}),
+			).toBe("low-power");
+		});
+
+		it("ignores the low-power override outside Tauri", () => {
+			expect(
+				resolveRuntimePerformancePowerModeOverride({
+					href: "http://localhost:1420/?zpetPerformancePowerMode=low-power",
+				}),
+			).toBeUndefined();
+		});
+
+		it("ignores unknown override values", () => {
+			enableTauriRuntime();
+
+			expect(
+				resolveRuntimePerformancePowerModeOverride({
+					href: "tauri://localhost/index.html?zpetPerformancePowerMode=default",
+				}),
+			).toBeUndefined();
 		});
 	});
 });

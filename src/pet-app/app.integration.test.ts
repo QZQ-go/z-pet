@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { savePetPreferences } from '../state/pet-preferences';
+import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import type { PetHitTester } from '../runtime/pet-hit-test';
 import {
@@ -213,6 +213,34 @@ describe('pet-app', () => {
     expect(stage?.dataset.os).toBe('windows');
     expect(stage?.dataset.petPerformancePowerMode).toBe('low-power');
     expect(stage?.dataset.petVisualEffects).toBe('reduced');
+  });
+
+  it('applies a transient Windows low power override without saving preferences', async () => {
+    enableWindowsTauriRuntime();
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      performancePowerModeOverride: 'low-power',
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+    const lowPowerAction = root.querySelector<HTMLButtonElement>(
+      '[data-action="toggle-low-power"]',
+    );
+    const lowPowerInput = root.querySelector<HTMLInputElement>(
+      'input[data-setting="performance-power-mode"][value="low-power"]',
+    );
+
+    expect(stage?.dataset.os).toBe('windows');
+    expect(stage?.dataset.petPerformancePowerMode).toBe('low-power');
+    expect(stage?.dataset.petVisualEffects).toBe('reduced');
+    expect(lowPowerAction?.getAttribute('aria-checked')).toBe('false');
+    expect(lowPowerInput?.checked).toBe(false);
+    expect(loadPetPreferences(storage).performancePowerMode).toBe('default');
   });
 
   it('updates Windows performance profile metadata when the context menu toggle changes', async () => {

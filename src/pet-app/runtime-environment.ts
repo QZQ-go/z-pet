@@ -1,4 +1,5 @@
 export type PlatformOs = "windows" | "mac" | "linux" | "browser";
+export type RuntimePerformancePowerModeOverride = "low-power";
 
 function hasTauriRuntimeGlobals(): boolean {
 	return Boolean(
@@ -60,4 +61,21 @@ export function isLinuxTauriRuntime(): boolean {
 
 export function resolvePlatformOs(): PlatformOs {
 	return resolveTauriPlatformOs();
+}
+
+export function resolveRuntimePerformancePowerModeOverride(
+	location: Pick<Location, "href"> = globalThis.location,
+): RuntimePerformancePowerModeOverride | undefined {
+	if (!hasTauriRuntimeGlobals()) {
+		return undefined;
+	}
+
+	try {
+		const params = new URL(location.href).searchParams;
+		return params.get("zpetPerformancePowerMode") === "low-power"
+			? "low-power"
+			: undefined;
+	} catch {
+		return undefined;
+	}
 }

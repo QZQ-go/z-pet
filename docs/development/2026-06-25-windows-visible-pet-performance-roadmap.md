@@ -1,6 +1,6 @@
 # Windows Visible Pet Performance Roadmap
 
-> 状态：active，已完成首轮工程化落地；Windows 默认可见 idle 已确定为持续 `30fps`；本路线后续只做 Windows 验证，不再要求 Mac 对照；生产包 idle smoke 已补，但低功耗与交互态性能仍需重复采样
+> 状态：active，已完成首轮工程化落地；Windows 默认可见 idle 已确定为持续 `30fps`；本路线后续只做 Windows 验证，不再要求 Mac 对照；production 默认 / 低功耗 idle 短 smoke 已补，但正式重复采样与交互态性能仍需补齐
 > 创建日期：2026-06-25
 > 关联调查：`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`、`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`
 
@@ -129,6 +129,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - A/B 结论：静止 idle 是 WebView2 下界，z-pet WebView median sample 为 `0%`，但 DWM 波动明显，DWM max-row mean 为 `19.164%`、p95 为 `56.959%`；因此它证明停止持续提交能压低 WebView2 中位数，但不能单独作为 DWM 稳定收益证据，也不作为默认体验承诺。
 - 待补：Windows 托盘 / 快捷键隐藏与恢复路径真机 smoke，确认 native visibility event 到达后 idle frame 在隐藏态稳定停止、恢复后可见生命感正常继续。
 - 已补：Windows production idle smoke。2026-06-26 在 commit / runtime commit `9125ddd` 运行 `src-tauri/target/release/z-pet.exe`，scale 1、窗口 `392 × 512`、默认持续 `30fps`、`2 runs × 15s / 1s`，报告 `local/performance/visible-pet/2026-06-26-windows-production-idle-default-30fps.md`。本轮因本机 `Get-Counter` 在 `3 × 20s` 下超过工具超时，降为短 smoke，不替代正式 `3 × 30s` 验收。结果：Total avg 3D mean / median / p95 为 `46.97%` / `43.18%` / `50.76%`；z-pet WebView avg row mean `8.149%`，median sample mean `4.167%`，p95 sample mean `34.784%`；DWM avg row mean `5.02%`，DWM max row mean `27.782%`。这说明 production 包可测且 WebView p95 尖峰仍明显，不能视为性能收敛。
+- 已补：Windows production low-power idle 短 smoke。2026-06-26 在 runtime `HEAD+low-power-override` 运行 `src-tauri/target/release/z-pet.exe`，通过 `Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE=low-power` 进入 transient 低功耗 profile，scale 1、窗口 `392 × 512`、持续 `15fps`、`2 runs × 15s / 1s`，报告 `local/performance/visible-pet/2026-06-26-windows-production-idle-low-power-15fps.md`。启动后人工 / Win32 枚举确认主窗口 `z-pet` 可见且尺寸为 `392 × 512`，不是隐藏窗口异常。结果：Total avg 3D mean / median / p95 为 `33.591%` / `31.673%` / `35.509%`；z-pet WebView avg row mean `5.543%`，median sample mean `1.945%`，p95 sample mean `25.56%`；DWM avg row mean `0%`，DWM max row mean `0%`。该短 smoke 显示 WebView median 低于默认 production 短 smoke，但样本仍太短且 p95 尖峰仍在，不能替代正式 `3 × 30s` A/B 验收。
 - 待补：动作 handoff smoke、Windows 托盘 / 快捷键隐藏恢复 smoke、production 正式 `3 × 30s` 复测；后续低功耗策略只能在持续动势前提下调整幅度、特效或窗口形态，不能使用周期性完全静止。Mac CPU wakeups 对比已退出本路线范围。
 
 ### Wave 2：合并 transform 与减少合成层
@@ -238,7 +239,9 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - 默认体验不进入低功耗 profile：`createPetPerformanceProfile("windows")` 仍返回 `powerMode: "default"`、Windows idle `30fps` 和默认视觉效果。
 - 已有显式低功耗预留：`createPetPerformanceProfile("windows", { powerMode: "low-power" })` 返回 `15fps`、更低 idle 位移 / 旋转 / 缩放幅度，并把 `visualEffects.mode` 设为 `reduced`；该 profile 还会在 loop playback 下禁用 `overshoot-bounce`、`freeze-then-release`、`peek-hide-reveal`、`alert-pop` 和 `soft-opacity-breath`，once 动作仍保留原 motion 语义。
 - 主桌宠 `.pet-stage` 已写入 `data-pet-performance-power-mode` 与 `data-pet-visual-effects`；用户可通过主桌宠右键菜单的 `省电模式` checkbox 或内嵌 settings panel 的 `性能模式` radio 持久化 `PetPreferences.performancePowerMode`，偏好变化会立即重新解析 performance profile 并更新 runtime idle policy / stage metadata。当前低功耗视觉降级只在 Windows 显式 `low-power + reduced` 时降低主桌宠 settings panel、context menu、resize actions 的 blur / shadow，不影响默认路径；Mac / Linux / Browser 即使保留已保存的 `low-power` 偏好，也会按平台 profile 回落为默认运行效果。
-- 待补：真实视觉验收和 Windows 低功耗 profile 专门真机性能数据。当前只验证了低功耗 profile、偏好入口和 loop effect 限制的自动测试；production 性能采样未直接切换用户偏好，避免手写 WebView localStorage / LevelDB 干扰本机应用数据。
+- 已补：Windows production 低功耗测量可通过进程级环境变量 `Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE=low-power` 进入 transient override。Rust 只通过 `read_performance_power_mode_override` command 暴露该诊断值；前端 bootstrap 读取后传入 `mountPetApp()`，不重写主窗口 URL、不触发 `navigate`、不写入 `PetPreferences`，因此不会污染用户本机设置或打断主窗口恢复 / reveal 流程。控制面仍显示用户真实保存的性能模式，stage / runtime 使用本次启动的有效 profile。
+- 已补：一轮 production 低功耗 profile 短 smoke，见 Wave 1 production low-power idle 记录。该 smoke 证明低功耗 profile 可以在生产包中通过 transient override 正常测量，且不会复现 URL `navigate` 方案导致的隐藏 / 异常窗口；但它仍不是正式性能验收。
+- 待补：真实视觉验收和 Windows 低功耗 profile 正式真机性能数据。当前已验证低功耗 profile、偏好入口、loop effect 限制、transient override 自动测试和一轮 production 短 smoke；后续仍需默认 `30fps` 与低功耗 `15fps` 的同机正式 `3 × 30s` A/B，避免把短采样波动当作省电结论。
 - 待补：把低功耗 profile 纳入 A/B，单独比较 `default 30fps` 与 `low-power 15fps` 的 z-pet WebView2 median / p95、DWM rows、主观流畅度和动作语义损失。
 
 ## 下一步决策门槛
