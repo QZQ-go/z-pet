@@ -1,6 +1,6 @@
 # Windows Visible Pet Performance Roadmap
 
-> 状态：active，已完成首轮工程化落地；Windows 默认可见 idle 已确定为持续 `30fps`；本路线后续只做 Windows 验证，不再要求 Mac 对照；production 默认 / 低功耗 idle 短 smoke 已补，但正式重复采样与交互态性能仍需补齐
+> 状态：active / WebView 路线收口中；已完成首轮工程化落地；Windows 默认可见 idle 已确定为持续 `30fps`；本路线后续不再继续围绕 `24fps` / `15fps` / CSS 微调作为主优化方向；下一阶段转向 `docs/development/2026-06-26-windows-native-pet-surface-spike.md` 验证 Windows 原生桌宠渲染面是否值得升级为可选低功耗后端
 > 创建日期：2026-06-25
 > 关联调查：`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`、`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`
 
@@ -14,12 +14,15 @@
 
 2026-06-26 进一步决策：本路线不再追踪 Mac 对照数据，只保留 Windows 透明置顶窗口这条实际问题线。Mac 端如果未来出现独立性能问题，应另开任务，不再阻塞本文验收或归档。
 
+2026-06-26 结合竞品 navigation 复盘后，路线判断再次收敛：BongoCat、OpenPets、ai-bubu 等同栈 Tauri / Electron 透明置顶 Web 窗口项目没有找到架构级低功耗解法，基本都在承受透明 WebView / Chromium 合成成本；NekoAI 的 canvas / rAF 低帧切图证明“移除 CSS infinite transform”是合理止血，但仍不能改变透明 WebView 常驻合成的上限；VPet 的 WPF 原生分层窗口与线程步进帧才是公开竞品中最接近结构性解决 Windows 桌宠功耗的路线。因此本文后续定位从“继续寻找 WebView 默认 idle 参数最优点”调整为“记录 WebView 路线已完成的收口工作，并把新的验证入口交给 Windows native pet surface spike”。
+
 ## 目标
 
 1. 在不破坏桌宠可见生命感的前提下，降低 Windows 端空闲可见态的 GPU / DWM 合成压力。
 2. 保持现有跨平台代码结构不分叉；本路线的测量和验收只覆盖 Windows。
 3. 避免演化成两套独立渲染框架。实现上应采用共享调度与共享 CSS/DOM 结构，通过平台 profile 调整参数和启用程度。
 4. 建立 Windows 前后对比测量口径，让后续性能优化能复测、能回归。
+5. 为后续 Windows 原生桌宠渲染面 spike 提供明确基线、边界和回退依据。
 
 ## 非目标
 
@@ -27,6 +30,7 @@
 - 不把主桌宠默认窗口从透明置顶无边框改成不透明窗口。
 - 不在本路线内实现 VPet 式原生分层窗口或 chroma-key 低功耗模式；这类方案只能作为后续 Windows 可选低功耗模式单独评估。
 - 不为 Windows 和 Mac fork 两套独立 runtime、DOM 或动作系统。
+- 不继续把更多 `24fps` / `15fps` 持续 idle、CSS 合成提示、普通 WebView2 flag 试验视为主线优化；这些只可作为后续 spike 或回归排查中的辅助对照。
 
 ## 设计原则
 
@@ -272,6 +276,8 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - 间歇式 idle 已拒绝：它在 rest 段让可见桌宠完全没有图片动势，违背项目对持续生命感的要求；对应 dev experiment 已移除，避免后续误用。
 - static 只保留为性能下界，不作为默认体验；如果持续 `30fps` 与低功耗持续策略无法达到目标，再重启 Windows 专属低功耗窗口形态或 WebView2 合成实验。
 - Mac 对照已退出本路线范围；后续只用 Windows 数据判断本文是否归档或转向 Windows 专属窗口形态实验。
+- WebView 透明窗口路线进入收口：当前默认体验保持 `30fps`，低功耗 profile 保留为用户可选但不包装成已验证根治；不再继续围绕 FPS / CSS 微调投入主要工程时间。
+- 下一步主线转入 `docs/development/2026-06-26-windows-native-pet-surface-spike.md`：用一个受限 Windows 原生桌宠渲染面原型验证是否能在保留现有套组 / 动作语义的前提下显著降低 DWM / WebView2 常驻成本。
 
 ## 测量与验收口径
 
@@ -331,11 +337,12 @@ npm run ops:measure-visible-pet-performance -- --scenario idle --duration-second
 - `docs/architecture/assets/pet-asset-geometry-boundary.done.md`：如果透明安全边距、visual geometry 或 resize overlay 对窗口面积收敛产生新的长期约束。
 - `docs/architecture/state/control-surface.done.md`：如果右键菜单、resize 入口或临时交互表面的承载方式发生变化。
 - `docs/design/desktop-pet-ui-design.md` 或相关 UI 文档：如果 Windows 低功耗 profile 引入可见视觉差异。
+- `docs/architecture/host-shell-windowing.done.md` 与 `docs/architecture/runtime/pet-runtime.done.md`：如果 Windows native pet surface spike 证明可行并升级为长期可选渲染后端，需要同步记录 WebView 控制面与原生桌宠渲染面的职责分界。
 - 两份 navigation 调查：只保留为证据来源，不继续作为当前实现事实源。
 
 ## 当前开放问题
 
-- Windows idle 默认目标帧率已确定保持持续 `30fps`。间歇式 idle 因 rest 段零动画已拒绝；后续开放问题转为：Windows 显式低功耗策略是否应继续使用持续 `15fps`、更低动作幅度、特效降级或新的窗口形态实验。本轮 A/B 不支持继续押注持续 `24fps` / `15fps` 作为默认路线。
+- Windows idle 默认目标帧率已确定保持持续 `30fps`。间歇式 idle 因 rest 段零动画已拒绝；后续开放问题转为：Windows 显式低功耗能力是否应由当前 WebView profile 继续承载，还是由新的 native pet surface 承载。本轮 A/B 不支持继续押注持续 `24fps` / `15fps` 作为默认路线。
 - 主窗口透明安全边距能缩到多小，取决于右键菜单、resize overlay、动作溢出和多显示器 DPI 的实际表现。
 - `perspective` 和 `will-change` 的状态化是否会引入首次动作卡顿，需要在动作开始前一帧或短提前量内启用来验证。
-- Windows 低功耗 profile 已有用户入口，但它是否真的省电仍需真机数据证明；若收益不明显，应避免把它包装成已验证能力。
+- Windows 低功耗 profile 已有用户入口，但它是否真的省电仍需真机数据证明；若收益不明显，应避免把它包装成已验证能力，并优先用 native pet surface spike 判断是否需要新的 Windows 专属渲染后端。

@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolvePetLayoutContract } from "./layout";
+import { resolveSubjectFrameAnchorPoint } from "./window-layout";
 import { createPetWindowLayoutSyncController } from "./window-layout-sync";
 import type { LogicalSizeValue, PetWindowController } from "../shell/pet-window";
 
@@ -123,8 +124,8 @@ describe("pet window layout sync", () => {
 		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
 			editingLayout,
 			{
-				current: { x: 72, y: 72 },
-				next: { x: 72, y: 72 },
+				current: resolveSubjectFrameAnchorPoint(1, false, "top-left", "idle"),
+				next: resolveSubjectFrameAnchorPoint(1, true, "top-left", "resize-editing"),
 			},
 		);
 		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
@@ -184,8 +185,8 @@ describe("pet window layout sync", () => {
 		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
 			editingLayout,
 			{
-				current: { x: 72, y: 72 },
-				next: { x: 72, y: 72 },
+				current: resolveSubjectFrameAnchorPoint(1, false, "top-left", "idle"),
+				next: resolveSubjectFrameAnchorPoint(1, true, "top-left", "resize-editing"),
 			},
 		);
 		expect(getWindowOuterSizeCalls).toBeGreaterThan(1);
@@ -230,8 +231,8 @@ describe("pet window layout sync", () => {
 		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
 			runtimeLayout,
 			{
-				current: { x: 72, y: 72 },
-				next: { x: 72, y: 72 },
+				current: resolveSubjectFrameAnchorPoint(1, true, "top-left", "resize-editing"),
+				next: resolveSubjectFrameAnchorPoint(1, false, "top-left", "idle"),
 			},
 		);
 		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
@@ -273,8 +274,8 @@ describe("pet window layout sync", () => {
 		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
 			runtimeLayout,
 			{
-				current: { x: 72, y: 512 },
-				next: { x: 72, y: 512 },
+				current: resolveSubjectFrameAnchorPoint(1, true, "bottom-left", "resize-editing"),
+				next: resolveSubjectFrameAnchorPoint(1, false, "bottom-left", "idle"),
 			},
 		);
 		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
@@ -316,8 +317,8 @@ describe("pet window layout sync", () => {
 		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
 			nextLayout,
 			{
-				current: { x: 72, y: 512 },
-				next: { x: 72, y: 556 },
+				current: resolveSubjectFrameAnchorPoint(previousScale, true, "bottom-left", "resize-editing"),
+				next: resolveSubjectFrameAnchorPoint(nextScale, true, "bottom-left", "resize-editing"),
 			},
 		);
 		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();

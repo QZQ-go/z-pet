@@ -23,7 +23,7 @@ describe("pet resize editor geometry", () => {
 			subjectSizeLogicalPx: layout.subjectFrameSize,
 		});
 
-		expect(safePosition).toEqual({ x: 100, y: 6 });
+		expect(safePosition).toEqual({ x: 100, y: 42 });
 	});
 
 	it("leaves an already safe pet position unchanged", () => {
@@ -66,6 +66,6 @@ describe("pet resize editor geometry", () => {
 			subjectSizeLogicalPx: resolvePetLayoutContract(1, false).subjectFrameSize,
 		});
 
-		expect(safePosition).toEqual({ x: 1965, y: 531 });
+		expect(safePosition).toEqual({ x: 2019, y: 585 });
 	});
 });

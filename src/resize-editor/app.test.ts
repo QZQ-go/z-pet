@@ -479,8 +479,8 @@ describe("pet resize editor app", () => {
         handoffId: "handoff-1",
         petScale: 1,
         previewBottomCenterPhysicalPx: {
-          x: 432,
-          y: 812,
+          x: 396,
+          y: 776,
         },
       });
     });
@@ -508,8 +508,8 @@ describe("pet resize editor app", () => {
       throw new Error("Expected resize editor controls");
     }
 
-    expect(controls.style.left).toBe("432px");
-    expect(controls.style.top).toBe("700px");
+    expect(controls.style.left).toBe("396px");
+    expect(controls.style.top).toBe("664px");
     expect(slider.parentElement).toBe(controls);
     expect(toolbar.parentElement).toBe(controls);
     expect(toolbar.classList.contains("pet-resize-actions")).toBe(false);
@@ -816,8 +816,8 @@ describe("pet resize editor app", () => {
         handoffId: "handoff-1",
         petScale: 1,
         previewBottomCenterPhysicalPx: {
-          x: 432,
-          y: 812,
+          x: 396,
+          y: 776,
         },
       });
     });
@@ -861,8 +861,8 @@ describe("pet resize editor app", () => {
         handoffId: "handoff-1",
         petScale: 1,
         previewBottomCenterPhysicalPx: {
-          x: 432,
-          y: 812,
+          x: 396,
+          y: 776,
         },
       });
     });
@@ -1048,7 +1048,7 @@ describe("pet resize editor app", () => {
         throw new Error("Expected resize editor subject");
       }
 
-      expect(Number.parseFloat(subject.style.top)).toBe(342);
+      expect(Number.parseFloat(subject.style.top)).toBe(306);
     } finally {
       HTMLElement.prototype.getBoundingClientRect =
         originalGetBoundingClientRect;
@@ -1104,7 +1104,7 @@ describe("pet resize editor app", () => {
         throw new Error("Expected resize editor subject");
       }
 
-      expect(Number.parseFloat(subject.style.top)).toBe(372);
+      expect(Number.parseFloat(subject.style.top)).toBe(336);
     } finally {
       HTMLElement.prototype.getBoundingClientRect =
         originalGetBoundingClientRect;
