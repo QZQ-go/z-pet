@@ -173,7 +173,7 @@ WebView 仍然是复杂 UI 和 authoring 的主场；native surface 只承载长
 
 待补：
 
-- Windows 真机用 `npm run tauri dev -- -- ?nativePetSurface=1` 或等价 dev URL 打开原生 surface，人工确认透明边缘、两帧 idle 动势、拖动、alpha hit-test / 点击穿透、右键计数与退出清理。
+- Windows 真机用 `$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev`，或等价 dev URL `?nativePetSurface=1`，打开原生 surface，人工确认透明边缘、两帧 idle 动势、拖动、alpha hit-test / 点击穿透、右键计数与退出清理。
 - 结合性能脚本跑 `3 x 30s` 对比；当前代码只证明原生命令和显式入口可编译，不提供性能结论。
 
 ### Wave 1：最小可见 surface
@@ -203,7 +203,7 @@ WebView 仍然是复杂 UI 和 authoring 的主场；native surface 只承载长
 下一步 smoke 建议：
 
 ```bash
-npm run tauri dev -- -- ?nativePetSurface=1
+$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev
 ```
 
 打开后记录：

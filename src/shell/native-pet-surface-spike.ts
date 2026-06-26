@@ -37,12 +37,17 @@ interface AttachNativePetSurfaceSpikeOptions {
 }
 
 const QUERY_KEY = "nativePetSurface";
+const ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_SPIKE";
 const DEFAULT_SAMPLE_SIZE = 320;
 const DEFAULT_FRAME_DURATION_MS = 100;
 
 export function shouldEnableNativePetSurfaceSpike(): boolean {
 	if (!import.meta.env.DEV || !isWindowsTauriRuntime()) {
 		return false;
+	}
+
+	if (import.meta.env[ENV_FLAG] === "1") {
+		return true;
 	}
 
 	try {
