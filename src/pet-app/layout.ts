@@ -15,19 +15,47 @@ export interface PetLayoutContract {
 	windowSize: LogicalSizeValue;
 }
 
+export type PetWindowLayoutMode =
+	| "idle"
+	| "interactive-overlay"
+	| "resize-editing";
+
 export const PET_STAGE_BASE_WIDTH_PX = 320;
 export const PET_STAGE_BASE_HEIGHT_PX = 440;
-export const PET_LAYOUT_SAFE_INSET_PX = 72;
+export const PET_IDLE_SAFE_INSET_PX = 36;
+export const PET_INTERACTIVE_OVERLAY_SAFE_INSET_PX = 72;
+export const PET_LAYOUT_SAFE_INSET_PX = PET_INTERACTIVE_OVERLAY_SAFE_INSET_PX;
 export const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
 export const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX = 44;
 export const PET_RESIZE_EDITOR_SLIDER_CONTROLS_HEIGHT_PX = 96;
 export const PET_RESIZE_EDITOR_SLIDER_CONTROLS_GAP_PX = 12;
 export const MAX_RESIZE_CONFIGURABLE_PET_SCALE = 1;
 
+export function resolvePetWindowLayoutMode(
+	isEditing: boolean,
+	hasInteractiveOverlay = false,
+): PetWindowLayoutMode {
+	if (isEditing) {
+		return "resize-editing";
+	}
+
+	return hasInteractiveOverlay ? "interactive-overlay" : "idle";
+}
+
+function resolveSafeInsetForWindowLayoutMode(
+	layoutMode: PetWindowLayoutMode,
+): number {
+	return layoutMode === "idle"
+		? PET_IDLE_SAFE_INSET_PX
+		: PET_INTERACTIVE_OVERLAY_SAFE_INSET_PX;
+}
+
 export function resolvePetLayoutContract(
 	petScale: number,
 	isEditing: boolean,
+	layoutMode: PetWindowLayoutMode = resolvePetWindowLayoutMode(isEditing),
 ): PetLayoutContract {
+	const safeInset = resolveSafeInsetForWindowLayoutMode(layoutMode);
 	const subjectFrameSize = {
 		width: Math.round(PET_STAGE_BASE_WIDTH_PX * petScale),
 		height: Math.round(PET_STAGE_BASE_HEIGHT_PX * petScale),
@@ -44,11 +72,11 @@ export function resolvePetLayoutContract(
 	const windowSize = {
 		width:
 			subjectFrameSize.width +
-			PET_LAYOUT_SAFE_INSET_PX * 2 +
+			safeInset * 2 +
 			controlAllowance.width,
 		height:
 			subjectFrameSize.height +
-			PET_LAYOUT_SAFE_INSET_PX * 2 +
+			safeInset * 2 +
 			controlAllowance.height,
 	} satisfies LogicalSizeValue;
 	const subjectFrameOffset = {
@@ -60,10 +88,10 @@ export function resolvePetLayoutContract(
 
 	return {
 		safeInsets: {
-			top: PET_LAYOUT_SAFE_INSET_PX,
-			right: PET_LAYOUT_SAFE_INSET_PX,
-			bottom: PET_LAYOUT_SAFE_INSET_PX,
-			left: PET_LAYOUT_SAFE_INSET_PX,
+			top: safeInset,
+			right: safeInset,
+			bottom: safeInset,
+			left: safeInset,
 		},
 		controlAllowance,
 		subjectFrameSize,
@@ -79,14 +107,19 @@ export function resolvePetLayoutContract(
 export function resolvePetWindowLayout(
 	petScale: number,
 	isEditing: boolean,
+	layoutMode: PetWindowLayoutMode = resolvePetWindowLayoutMode(isEditing),
 ): LogicalSizeValue {
-	return resolvePetLayoutContract(petScale, isEditing).windowSize;
+	return resolvePetLayoutContract(petScale, isEditing, layoutMode).windowSize;
 }
 
 export function resolvePetResizeEditorSliderWindowLayout(
 	petScale: number,
 ): LogicalSizeValue {
-	const baseLayout = resolvePetLayoutContract(petScale, false);
+	const baseLayout = resolvePetLayoutContract(
+		petScale,
+		false,
+		"interactive-overlay",
+	);
 
 	return {
 		width: baseLayout.windowSize.width,
@@ -138,12 +171,14 @@ export function resolvePetScaleFromWindowSize(
 	size: LogicalSizeValue,
 	maxPetScale: number,
 	isEditing: boolean,
+	layoutMode: PetWindowLayoutMode = resolvePetWindowLayoutMode(isEditing),
 ): number {
 	if (!Number.isFinite(size.width) || size.width <= 0) {
 		return 1;
 	}
 
-	const subjectFrameWidth = size.width - PET_LAYOUT_SAFE_INSET_PX * 2;
+	const subjectFrameWidth =
+		size.width - resolveSafeInsetForWindowLayoutMode(layoutMode) * 2;
 
 	if (subjectFrameWidth <= 0) {
 		return 1;
@@ -165,7 +200,11 @@ export function resolvePetScaleFromWindowSize(
 
 	for (let iteration = 0; iteration < 24; iteration += 1) {
 		const candidateScale = (minimumScale + maximumScale) / 2;
-		const candidateLayout = resolvePetWindowLayout(candidateScale, true);
+		const candidateLayout = resolvePetWindowLayout(
+			candidateScale,
+			true,
+			layoutMode,
+		);
 
 		if (candidateLayout.height <= size.height) {
 			minimumScale = candidateScale;

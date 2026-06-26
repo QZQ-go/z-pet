@@ -60,7 +60,7 @@ describe('tauri window config', () => {
     const effectiveRuntimeSize = resolvePetWindowLayout(1, false);
 
     expect(hiddenStartupSize).toEqual({ width: 360, height: 480 });
-    expect(effectiveRuntimeSize).toEqual({ width: 464, height: 584 });
+    expect(effectiveRuntimeSize).toEqual({ width: 392, height: 512 });
     expect(hiddenStartupSize).not.toEqual(effectiveRuntimeSize);
   });
 });

@@ -28,10 +28,10 @@ describe('pet-app', () => {
     it('returns the centered default layout contract at scale 1', () => {
       expect(resolvePetLayoutContract(1, false)).toEqual({
         safeInsets: {
-          top: 72,
-          right: 72,
-          bottom: 72,
-          left: 72,
+          top: 36,
+          right: 36,
+          bottom: 36,
+          left: 36,
         },
         controlAllowance: {
           width: 0,
@@ -42,22 +42,23 @@ describe('pet-app', () => {
           height: 440,
         },
         subjectFrameOffset: {
-          x: 72,
-          y: 72,
+          x: 36,
+          y: 36,
         },
         subjectFrameCenter: {
-          x: 232,
-          y: 292,
+          x: 196,
+          y: 256,
         },
         windowSize: {
-          width: 464,
-          height: 584,
+          width: 392,
+          height: 512,
         },
       });
     });
 
     it('adds edit-mode control allowance as reserved space below a stable subject frame', () => {
       const restingContract = resolvePetLayoutContract(1.5, false);
+      const overlayContract = resolvePetLayoutContract(1.5, false, 'interactive-overlay');
       const editingContract = resolvePetLayoutContract(1.5, true);
 
       expect(editingContract.safeInsets).toEqual({
@@ -84,11 +85,11 @@ describe('pet-app', () => {
         y: editingContract.safeInsets.top,
       });
       expect(editingContract.subjectFrameCenter).toEqual({
-        x: restingContract.subjectFrameCenter.x,
-        y: restingContract.subjectFrameCenter.y,
+        x: overlayContract.subjectFrameCenter.x,
+        y: overlayContract.subjectFrameCenter.y,
       });
-      expect(editingContract.subjectFrameOffset.x).toBe(restingContract.subjectFrameOffset.x);
-      expect(editingContract.subjectFrameOffset.y).toBe(restingContract.subjectFrameOffset.y);
+      expect(editingContract.subjectFrameOffset.x).toBe(overlayContract.subjectFrameOffset.x);
+      expect(editingContract.subjectFrameOffset.y).toBe(overlayContract.subjectFrameOffset.y);
       expect(
         editingContract.windowSize.height
           - (editingContract.subjectFrameOffset.y + editingContract.subjectFrameSize.height + editingContract.safeInsets.bottom),

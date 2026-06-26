@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-18
-> 更新触发：新增桌宠显示 / 隐藏全局快捷键 Host Shell 入口
+> 最后更新：2026-06-26
+> 更新触发：记录主桌宠 idle / interactive / resize 三档窗口布局契约
 
 ## 职责
 
@@ -47,6 +47,8 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - `height: 480`
 
 主桌宠窗口默认隐藏启动。Rust `setup` 会先尝试从 app local data 的 `pet-window-state.json` 读取上次桌面坐标并设置主窗口位置；该坐标必须与当前显示器工作区保持至少一小段可见重叠，否则会被视为过期离屏坐标并忽略。前端完成首轮布局、旧偏好坐标迁移和必要定位后，再通过 window API 显示窗口。这个顺序用于避免应用重启时先出现在桌面中心再跳到用户偏好位置，同时避免显示器布局变化后把桌宠恢复到屏幕外。
+
+`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；右键菜单、本地 settings panel 等主窗口内交互浮层使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
 
 `tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://localhost:1420`，生产构建从 `../dist` 读取前端产物。
 
@@ -93,6 +95,8 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - 通过 `read_pet_window_state` / `write_pet_window_state` 读取和写入 shell 层主窗口坐标状态
 
 主窗口 resize / scale factor change 回调只表达宿主窗口观察到的运行时事实。它们可以触发当前 effective scale 重新应用、resize 草稿预览更新、视觉几何刷新或窗口尺寸纠偏，但不能把观察到的窗口尺寸或屏幕约束值直接持久化为 `PetPreferences.petScale`。桌宠大小配置的保存资格属于 App State / Preferences 的 configured scale 写入入口，只有用户明确保存 resize 或控制台明确保存大小设置时才写入。
+
+主窗口尺寸同步还必须保留前端传入的 layout mode 语义。普通 idle 尺寸收缩是长期透明合成面积优化；打开右键菜单、本地 settings panel 或 resize chrome 时可以临时扩窗，避免 Web 浮层被透明窗口边界裁切。scale factor change、native resize echo 和离屏 fallback 都应使用对应模式的 layout contract 计算锚点，而不是假设单一全局 safe inset。
 
 `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。聊天窗口存在前端 helper 与 Rust 系统级入口两条创建链路；`src/shell/pet-chat-window.ts` 与 `src-tauri/src/platform/windowing.rs` 中 `ToolWindowKind::Chat` 的 label、入口 URL、默认尺寸、最小 / 最大尺寸、overlay titlebar 与交通灯位置必须保持等价。
 

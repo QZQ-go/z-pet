@@ -132,7 +132,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 ### Wave 3：透明窗口面积与安全边距收敛
 
-状态：2026-06-26 已补充尺寸事实护栏；尚未收缩窗口面积。当前评估结论是：在没有交互态扩窗或独立浮层承载 contract 前，不应直接缩小 idle 四边 safe inset。
+状态：idle / interactive / resize 三档 layout contract 已于 2026-06-26 落地；Windows 真机 DWM / GPU 收益待采样确认。
 
 目标：减少 Windows DWM 需要持续 alpha-blend 的透明窗口面积。
 
@@ -153,14 +153,18 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 当前尺寸事实：
 
 - `src-tauri/tauri.conf.json` 仍使用隐藏启动默认尺寸 `360 × 480`，用于启动阶段的透明隐藏窗口。
-- `resolvePetWindowLayout(1, false)` 的 scale 1 effective runtime window size 是 `464 × 584`，来自 `320 × 440` subject frame 加四边 `72px` safe inset。
-- `src/tauri-config.test.ts` 已显式记录这两者不同；后续真正收缩透明面积时必须同时核对 Tauri 隐藏启动尺寸、runtime layout contract、CSS `--pet-safe-inset`、resize editor handoff 和窗口位置持久化。
+- `resolvePetWindowLayout(1, false)` 的 scale 1 idle runtime window size 已收敛为 `392 × 512`，来自 `320 × 440` subject frame 加四边 `36px` idle safe inset。
+- `interactive-overlay` layout 仍保留四边 `72px` safe inset，scale 1 尺寸为 `464 × 584`，用于右键菜单、本地 settings panel 等主窗口内 Web 浮层。
+- `resize-editing` layout 仍保留四边 `72px` safe inset，并额外预留 `114px` resize control allowance；独立 resize editor 的 slider window 也继续按交互态 safe inset 预算底部控件空间。
+- `src/tauri-config.test.ts` 已显式记录隐藏启动尺寸和 idle runtime layout 不同；后续若继续收缩透明面积，必须同时核对 Tauri 隐藏启动尺寸、runtime layout contract、CSS `--pet-safe-inset`、resize editor handoff 和窗口位置持久化。
 
-当前阻塞边界：
+已落地边界：
 
-- `resolvePetLayoutContract()`、CSS `--pet-safe-inset`、`resolveSubjectFrameAnchorPoint()`、initial reveal / saved window position / resize correction 都共享当前 `72px` 四边安全区事实；单独改小常量会影响窗口锚点与 native resize echo 判断。
-- resize 已有主窗口扩窗与 isolated resize editor 两条受测路径，但右键菜单和本地 settings panel 仍由主透明窗口内的 Web 浮层承载；如果先缩小 idle 窗口，它们可能被透明窗口边界裁切。
-- 下一步需要先定一个明确方案：要么引入 `idle` / `interactive-overlay` 两档 window layout profile，并在打开 context menu / local settings / resize chrome 时临时扩窗；要么把 context menu 和 settings panel 迁移到独立窗口或原生菜单 / 控制台入口。选定方案后再动默认 idle 面积。
+- `resolvePetLayoutContract()`、CSS `--pet-safe-inset`、`resolveSubjectFrameAnchorPoint()`、initial reveal / saved window position / resize correction 已改为显式接收 window layout mode，避免单独改小常量破坏窗口锚点与 native resize echo 判断。
+- Control Surface 是主窗口 layout mode 的事实来源：无交互浮层时使用 `idle`，右键菜单 / 本地 settings panel 打开时使用 `interactive-overlay`，主窗口 resize chrome 或 resize exit settling 时使用 `resize-editing`。
+- idle 默认窗口位置、离屏 fallback、独立 resize editor handoff 和最终 bottom-center 回位均已随 `36px` idle safe inset 更新测试护栏。
+- 已跑自动验证：`npx vitest run src/pet-app/layout.test.ts src/pet-app/scale-style.test.ts src/pet-app/window-layout.integration.test.ts src/pet-app/app.integration.test.ts src/tauri-config.test.ts`。
+- 待补：Windows / Mac 真机测量，确认 idle 合成面积减少是否带来 WebView2 GPU / `dwm.exe` 指标下降，以及交互态临时扩窗是否符合观感预期。
 
 验收：
 

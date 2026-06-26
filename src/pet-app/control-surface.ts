@@ -20,6 +20,7 @@ import { MAX_RESIZE_CONFIGURABLE_PET_SCALE } from './layout';
 import type { MountedPetAppElements } from "./mounted-elements";
 import { resolvePetResizeStrategy } from "./resize-strategy";
 import { isMacOSTauriRuntime } from "./runtime-environment";
+import type { PetWindowLayoutMode } from "./layout";
 
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
@@ -75,6 +76,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     scale: number,
     options?: {
       resizeLayoutActive?: boolean;
+      layoutMode?: PetWindowLayoutMode;
     },
   ) => void;
   syncWindowLayout?: (layout: {
@@ -82,6 +84,8 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     previousPetScale: number;
     isEditing: boolean;
     wasEditing: boolean;
+    layoutMode?: PetWindowLayoutMode;
+    previousLayoutMode?: PetWindowLayoutMode;
     activeResizeCorner: ResizeCorner | null;
   }) => Promise<void> | void;
   openChatWindow?: () => void | Promise<void>;
@@ -98,6 +102,7 @@ export interface PetControlSurface {
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
   isResizeEditing(): boolean;
+  getWindowLayoutMode(): PetWindowLayoutMode;
   hasActiveManualResizeSession(): boolean;
   getActiveResizeCorner(): ResizeCorner | null;
   isResizeInteractiveAt(pointer: { x: number; y: number; cursorInsidePet: boolean }): boolean;
@@ -108,6 +113,7 @@ export interface PetControlSurface {
 interface UiStateSnapshot {
   activeScale: number;
   isResizeEditing: boolean;
+  layoutMode: PetWindowLayoutMode;
 }
 
 const supportedVisualSlots: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 'rest-tiptoe', 'rest-popsicle', 'rest-looking', 'feedback-head-pat', 'feedback-shy', 'feedback-phone-call', 'feedback-thinking', 'expression', 'expression-singing', 'expression-crying', 'expression-angry', 'expression-happy', 'expression-sleepy', 'expression-smug', 'expression-confused'];
@@ -315,10 +321,21 @@ export function createPetControlSurface({
     return isResizeEditing ? draftPetScale : savedPetScale;
   }
 
+  function getWindowLayoutMode(): PetWindowLayoutMode {
+    if (isResizeLayoutActive()) {
+      return 'resize-editing';
+    }
+
+    return isContextMenuOpen || isSettingsOpen
+      ? 'interactive-overlay'
+      : 'idle';
+  }
+
   function captureUiState(): UiStateSnapshot {
     return {
       activeScale: getActiveScale(),
       isResizeEditing,
+      layoutMode: getWindowLayoutMode(),
     };
   }
 
@@ -531,8 +548,10 @@ export function createPetControlSurface({
     const resizeControlsVisible = areResizeControlsVisible();
 
     const resizeLayoutActive = isResizeLayoutActive();
+    const layoutMode = getWindowLayoutMode();
     applyPetScale(nextScale, {
       resizeLayoutActive,
+      layoutMode,
     });
 
     contextMenu.hidden = !isContextMenuOpen;
@@ -564,6 +583,8 @@ export function createPetControlSurface({
 	        previousPetScale: previousState.activeScale,
 	        isEditing: isResizeEditing,
 	        wasEditing: previousState.isResizeEditing,
+	        layoutMode,
+	        previousLayoutMode: previousState.layoutMode,
 	        activeResizeCorner: windowSyncResizeCorner,
 	      });
 	    }
@@ -801,7 +822,7 @@ export function createPetControlSurface({
       await syncUi(captureUiState(), { syncWindow: false });
       await waitForResizeExitClosingAnimation();
       isResizeExitClosing = false;
-      await syncUi(captureUiState(), { syncWindow: false });
+      await syncUi(captureUiState());
     }
   }
 
@@ -1305,6 +1326,7 @@ export function createPetControlSurface({
     isResizeEditing(): boolean {
       return isResizeEditing;
     },
+    getWindowLayoutMode,
     hasActiveManualResizeSession(): boolean {
       return manualResizeSession !== null;
     },

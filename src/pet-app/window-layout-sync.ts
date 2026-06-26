@@ -1,6 +1,8 @@
 import {
 	areLogicalSizesEqual,
+	type PetWindowLayoutMode,
 	resolvePetWindowLayout,
+	resolvePetWindowLayoutMode,
 } from "./layout";
 import { MIN_PET_SCALE } from "../state/pet-preferences";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
@@ -41,6 +43,8 @@ export interface SyncPetWindowLayoutOptions {
 	previousPetScale?: number;
 	isEditing: boolean;
 	wasEditing: boolean;
+	layoutMode?: PetWindowLayoutMode;
+	previousLayoutMode?: PetWindowLayoutMode;
 	activeResizeCorner: ResizeCorner | null;
 }
 
@@ -141,14 +145,20 @@ export function createPetWindowLayoutSyncController({
 		previousPetScale,
 		isEditing,
 		wasEditing,
+		layoutMode = resolvePetWindowLayoutMode(isEditing),
+		previousLayoutMode = resolvePetWindowLayoutMode(wasEditing),
 		activeResizeCorner,
 	}: SyncPetWindowLayoutOptions): Promise<void> {
 		const previousScale = previousPetScale ?? petScale;
-		const nextLayout = resolvePetWindowLayout(petScale, isEditing);
+		const nextLayout = resolvePetWindowLayout(petScale, isEditing, layoutMode);
 		if (isEditing !== wasEditing) {
 			void windowController.setMinWindowSize?.(
 				isEditing
-					? resolvePetWindowLayout(MIN_PET_SCALE, true)
+					? resolvePetWindowLayout(
+							MIN_PET_SCALE,
+							true,
+							"resize-editing",
+						)
 					: null,
 			);
 		}
@@ -216,11 +226,13 @@ export function createPetWindowLayoutSyncController({
 							previousScale,
 							true,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+							"resize-editing",
 						),
 						next: resolveSubjectFrameAnchorPoint(
 							petScale,
 							false,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+							layoutMode,
 						),
 				})
 				: isEditing !== wasEditing &&
@@ -231,11 +243,13 @@ export function createPetWindowLayoutSyncController({
 							previousScale,
 							wasEditing,
 							"top-left",
+							previousLayoutMode,
 						),
 						next: resolveSubjectFrameAnchorPoint(
 							petScale,
 							isEditing,
 							"top-left",
+							layoutMode,
 						),
 					})
 				: isEditing &&
@@ -247,11 +261,13 @@ export function createPetWindowLayoutSyncController({
 							previousScale,
 							true,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+							"resize-editing",
 						),
 						next: resolveSubjectFrameAnchorPoint(
 							petScale,
 							isEditing,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+							layoutMode,
 						),
 					})
 				: isEditing &&

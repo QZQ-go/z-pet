@@ -232,10 +232,10 @@ describe("pet-app window layout", () => {
 			"show-window",
 		]);
 		expect(windowController.setWindowOuterPositionCalls).toEqual([
-			{ x: 488, y: 158 },
+			{ x: 524, y: 194 },
 		]);
 		expect(windowController.saveWindowOuterPositionCalls).toEqual([
-			{ x: 488, y: 158 },
+			{ x: 524, y: 194 },
 		]);
 		expect(windowController.centerWindowCalls).toBe(0);
 		expect(windowController.showWindowCalls).toBe(1);
@@ -259,10 +259,10 @@ describe("pet-app window layout", () => {
 			"show-window",
 		]);
 		expect(windowController.setWindowOuterPositionCalls).toEqual([
-			{ x: 488, y: 508 },
+			{ x: 524, y: 544 },
 		]);
 		expect(windowController.saveWindowOuterPositionCalls).toEqual([
-			{ x: 488, y: 508 },
+			{ x: 524, y: 544 },
 		]);
 		expect(windowController.centerWindowCalls).toBe(0);
 		expect(windowController.showWindowCalls).toBe(1);
@@ -410,16 +410,16 @@ describe("pet-app window layout", () => {
 
 		expect(windowController.setWindowOuterPositionCalls).toContainEqual({
 			x: 100,
-			y: 6,
+			y: 42,
 		});
 		expect(getFirstResizeEditorOpenOptions()).toEqual(expect.objectContaining({
 			mainWindow: expect.objectContaining({
-				outerPositionPhysicalPx: { x: 100, y: 6 },
+				outerPositionPhysicalPx: { x: 100, y: 42 },
 			}),
 		}));
 		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({
 			x: 100,
-			y: 6,
+			y: 42,
 		});
 
 		cancelListener?.({ payload: {} });
@@ -480,11 +480,11 @@ describe("pet-app window layout", () => {
 
 		expect(windowController.setWindowOuterPositionCalls).toContainEqual({
 			x: 100,
-			y: 195,
+			y: 231,
 		});
 		expect(getFirstResizeEditorOpenOptions()).toEqual(expect.objectContaining({
 			mainWindow: expect.objectContaining({
-				outerPositionPhysicalPx: { x: 100, y: 195 },
+				outerPositionPhysicalPx: { x: 100, y: 231 },
 			}),
 		}));
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
@@ -498,7 +498,7 @@ describe("pet-app window layout", () => {
 				originalWindowX: 100,
 				originalWindowY: 420,
 				visibleWindowX: 100,
-				visibleWindowY: 195,
+				visibleWindowY: 231,
 				visibleViewportInsetX: 42,
 				visibleViewportInsetY: 62,
 				didMove: true,
@@ -589,11 +589,11 @@ describe("pet-app window layout", () => {
 
 		expect(windowController.setWindowOuterPositionCalls).toContainEqual({
 			x: 100,
-			y: 6,
+			y: 42,
 		});
 		expect(getLastItem(windowController.setWindowOuterPositionCalls)).toEqual({
-			x: 150,
-			y: 96,
+			x: 186,
+			y: 132,
 		});
 		expect(windowController.setWindowOuterPositionCalls).not.toContainEqual({
 			x: 100,
@@ -926,7 +926,10 @@ describe("pet-app window layout", () => {
 				(handle) => handle.hidden,
 			),
 		).toBe(true);
-		expect(windowController.syncWindowSizeCalls).toHaveLength(initialSyncCallCount);
+		expect(windowController.syncWindowSizeCalls).toContainEqual(
+			resolvePetLayoutContract(1, false, "interactive-overlay").windowSize,
+		);
+		expect(windowController.syncWindowSizeCalls).toHaveLength(initialSyncCallCount + 2);
 		expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(1);
 		expect(windowController.startResizingCalls).toEqual([]);
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
@@ -1174,6 +1177,8 @@ describe("pet-app window layout", () => {
 		root
 			.querySelector<HTMLElement>('[data-action="cancel-resize"]')
 			?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		await vi.advanceTimersByTimeAsync(200);
+		await flushMicrotasks(4);
 
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(
 			externallyUpdatedScale,
@@ -1286,6 +1291,8 @@ describe("pet-app window layout", () => {
 		root
 			.querySelector<HTMLElement>('[data-action="cancel-resize"]')
 			?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		await vi.advanceTimersByTimeAsync(200);
+		await flushMicrotasks(4);
 
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
 		expect(stage?.className).toBe("pet-stage pet--idle");

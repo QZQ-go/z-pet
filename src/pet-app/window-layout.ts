@@ -1,5 +1,9 @@
 import type { ResizeCorner } from "./control-surface";
-import { resolvePetLayoutContract } from "./layout";
+import {
+	type PetWindowLayoutMode,
+	resolvePetLayoutContract,
+	resolvePetWindowLayoutMode,
+} from "./layout";
 import type {
 	LogicalPointValue,
 	LogicalSizeValue,
@@ -26,8 +30,9 @@ export function resolveSubjectFrameAnchorPoint(
 	petScale: number,
 	isEditing: boolean,
 	anchor: PetWindowResizeAnchor,
+	layoutMode: PetWindowLayoutMode = resolvePetWindowLayoutMode(isEditing),
 ): LogicalPointValue {
-	const contract = resolvePetLayoutContract(petScale, isEditing);
+	const contract = resolvePetLayoutContract(petScale, isEditing, layoutMode);
 	const left = contract.subjectFrameOffset.x;
 	const top = contract.subjectFrameOffset.y;
 	const right = left + contract.subjectFrameSize.width;

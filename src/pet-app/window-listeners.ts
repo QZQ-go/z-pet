@@ -1,4 +1,9 @@
-import { areLogicalSizesEqual, resolvePetScaleFromWindowSize, resolvePetWindowLayout } from "./layout";
+import {
+	areLogicalSizesEqual,
+	type PetWindowLayoutMode,
+	resolvePetScaleFromWindowSize,
+	resolvePetWindowLayout,
+} from "./layout";
 import type { PetControlSurface } from "./control-surface";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import type { PetRuntime } from "../runtime/pet-runtime";
@@ -36,7 +41,13 @@ interface AttachPetWindowListenersOptions {
 	getCurrentEffectivePetScale: () => number;
 	getCurrentMode: () => PetMode;
 	setLastAppliedWindowLayout: (layout: LogicalSizeValue | null) => void;
-	applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
+	applyPetScale: (
+		scale: number,
+		options?: {
+			resizeLayoutActive?: boolean;
+			layoutMode?: PetWindowLayoutMode;
+		},
+	) => void;
 	refreshVisualBounds: (mode?: PetMode) => void;
 }
 
@@ -62,6 +73,7 @@ export function attachPetWindowListeners({
 		const currentMode = getCurrentMode();
 		applyPetScale(getCurrentEffectivePetScale(), {
 			resizeLayoutActive: controlSurface.isResizeEditing(),
+			layoutMode: controlSurface.getWindowLayoutMode(),
 		});
 		refreshVisualBounds(currentMode);
 		window.dispatchEvent(new Event("resize"));
@@ -77,7 +89,11 @@ export function attachPetWindowListeners({
 
 		const activeResizeCorner = controlSurface.getActiveResizeCorner();
 		const currentEffectivePetScale = getCurrentEffectivePetScale();
-		const staleRuntimeLayout = resolvePetWindowLayout(currentEffectivePetScale, false);
+		const staleRuntimeLayout = resolvePetWindowLayout(
+			currentEffectivePetScale,
+			false,
+			"idle",
+		);
 		if (!activeResizeCorner && areLogicalSizesEqual(size, staleRuntimeLayout)) {
 			return;
 		}
@@ -86,10 +102,19 @@ export function attachPetWindowListeners({
 			return;
 		}
 
-		const observedDraftPetScale = resolvePetScaleFromWindowSize(size, maxPetScale, true);
+		const observedDraftPetScale = resolvePetScaleFromWindowSize(
+			size,
+			maxPetScale,
+			true,
+			"resize-editing",
+		);
 		controlSurface.syncResizePreviewScale(observedDraftPetScale);
 
-		const expectedLayout = resolvePetWindowLayout(observedDraftPetScale, true);
+		const expectedLayout = resolvePetWindowLayout(
+			observedDraftPetScale,
+			true,
+			"resize-editing",
+		);
 		if (areLogicalSizesEqual(size, expectedLayout)) {
 			setLastAppliedWindowLayout(expectedLayout);
 			return;

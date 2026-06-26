@@ -15,6 +15,7 @@ describe("scale-style", () => {
 
 		for (const element of [root, stage]) {
 			expect(element.style.getPropertyValue("--pet-scale")).toBe("1.25");
+			expect(element.style.getPropertyValue("--pet-safe-inset")).toBe("36px");
 			expect(
 				element.style.getPropertyValue("--pet-subject-frame-width"),
 			).toBe(`${subjectFrameSize.width}px`);
@@ -35,6 +36,7 @@ describe("scale-style", () => {
 		applyPetScaleStyle({ root, stage, scale, resizeLayoutActive: true });
 
 		expect(root.dataset.petResizeLayoutActive).toBe("true");
+		expect(root.style.getPropertyValue("--pet-safe-inset")).toBe("72px");
 		expect(root.style.getPropertyValue("--pet-resize-control-allowance-height")).toBe(`${controlAllowance.height}px`);
 		expect(stage.style.getPropertyValue("--pet-resize-control-allowance-height")).toBe(`${controlAllowance.height}px`);
 		expect(stage.style.getPropertyValue("--pet-subject-frame-width")).toBe(`${subjectFrameSize.width}px`);
@@ -88,5 +90,21 @@ describe("scale-style", () => {
 		expect(
 			stage.style.getPropertyValue("--pet-resize-preview-anchor-offset-y"),
 		).toBe("0px");
+	});
+
+	it("expands safe inset when a non-resize overlay owns the pet window", () => {
+		const root = document.createElement("div");
+		const stage = document.createElement("div");
+
+		applyPetScaleStyle({
+			root,
+			stage,
+			scale: 1,
+			layoutMode: "interactive-overlay",
+		});
+
+		expect(root.dataset.petResizeLayoutActive).toBeUndefined();
+		expect(root.style.getPropertyValue("--pet-safe-inset")).toBe("72px");
+		expect(stage.style.getPropertyValue("--pet-safe-inset")).toBe("72px");
 	});
 });

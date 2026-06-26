@@ -12,10 +12,10 @@ describe('pet-layout', () => {
 	it('returns the centered default layout contract at scale 1', () => {
 		expect(resolvePetLayoutContract(1, false)).toEqual({
 			safeInsets: {
-				top: 72,
-				right: 72,
-				bottom: 72,
-				left: 72,
+				top: 36,
+				right: 36,
+				bottom: 36,
+				left: 36,
 			},
 			controlAllowance: {
 				width: 0,
@@ -26,18 +26,43 @@ describe('pet-layout', () => {
 				height: 440,
 			},
 			subjectFrameOffset: {
-				x: 72,
-				y: 72,
+				x: 36,
+				y: 36,
 			},
 			subjectFrameCenter: {
-				x: 232,
-				y: 292,
+				x: 196,
+				y: 256,
 			},
 			windowSize: {
-				width: 464,
-				height: 584,
+				width: 392,
+				height: 512,
 			},
 		});
+	});
+
+	it('expands the layout contract while a local overlay needs safe room', () => {
+		expect(resolvePetLayoutContract(1, false, "interactive-overlay")).toEqual(
+			expect.objectContaining({
+				safeInsets: {
+					top: 72,
+					right: 72,
+					bottom: 72,
+					left: 72,
+				},
+				subjectFrameOffset: {
+					x: 72,
+					y: 72,
+				},
+				subjectFrameCenter: {
+					x: 232,
+					y: 292,
+				},
+				windowSize: {
+					width: 464,
+					height: 584,
+				},
+			}),
+		);
 	});
 
 	it('derives an editing scale from the outer window size while respecting min and max bounds', () => {
@@ -49,6 +74,7 @@ describe('pet-layout', () => {
 				},
 				2,
 				true,
+				"resize-editing",
 			),
 		).toBeCloseTo(1.5, 2);
 	});

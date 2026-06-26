@@ -1,10 +1,15 @@
-import { resolvePetLayoutContract } from "./layout";
+import {
+	type PetWindowLayoutMode,
+	resolvePetLayoutContract,
+	resolvePetWindowLayoutMode,
+} from "./layout";
 
 export interface ApplyPetScaleStyleOptions {
 	root: HTMLElement;
 	stage: HTMLElement;
 	scale: number;
 	resizeLayoutActive?: boolean;
+	layoutMode?: PetWindowLayoutMode;
 }
 
 export function applyPetScaleStyle({
@@ -12,13 +17,16 @@ export function applyPetScaleStyle({
 	stage,
 	scale,
 	resizeLayoutActive = false,
+	layoutMode = resolvePetWindowLayoutMode(resizeLayoutActive),
 }: ApplyPetScaleStyleOptions): void {
-	const { subjectFrameSize, controlAllowance } = resolvePetLayoutContract(
+	const { safeInsets, subjectFrameSize, controlAllowance } = resolvePetLayoutContract(
 		scale,
 		resizeLayoutActive,
+		layoutMode,
 	);
 	const styleProperties: Array<[string, string]> = [
 		["--pet-scale", String(scale)],
+		["--pet-safe-inset", `${safeInsets.top}px`],
 		["--pet-subject-frame-width", `${subjectFrameSize.width}px`],
 		["--pet-subject-frame-height", `${subjectFrameSize.height}px`],
 		["--pet-resize-canvas-frame-width", `${subjectFrameSize.width}px`],
