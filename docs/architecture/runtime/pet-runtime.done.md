@@ -101,7 +101,7 @@
 
 当前 `src/runtime/pet-runtime.ts` 已经收敛为运行时核心：它继续装配调度器、编排器、applied action lifecycle、命中同步与运行时命令，但把 DOM 细节收敛到了 `src/runtime/pet-runtime-renderer.ts`，把 once action 完成计时收敛到了 `src/runtime/pet-motion-lifecycle.ts`，把点击区域解释收敛到了 `src/runtime/pet-feedback-target.ts`。后续如果新增行为规则，应优先扩展运行时契约、scheduler、orchestrator 或 lifecycle helper，而不是回到装配层或渲染层里用零散 DOM 逻辑硬接。
 
-基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入 motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。
+基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入单一 `--pet-idle-transform` motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。
 
 当前 `PetMode` 由 `src/runtime/pet-state.ts` 定义，覆盖：
 

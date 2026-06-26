@@ -75,9 +75,7 @@ export function createPetIdleAnimationDriver({
 	}
 
 	function clearMotionVars(): void {
-		stage.style.removeProperty("--pet-idle-translate-y");
-		stage.style.removeProperty("--pet-idle-rotate");
-		stage.style.removeProperty("--pet-idle-scale");
+		stage.style.removeProperty("--pet-idle-transform");
 	}
 
 	function setInactive(): void {
@@ -95,9 +93,10 @@ export function createPetIdleAnimationDriver({
 		const scale = 1 + policy.scaleAmplitude * ((breathe + 1) / 2);
 		const rotate = policy.rotateDeg * sway;
 
-		stage.style.setProperty("--pet-idle-translate-y", `${formatCssNumber(translateY)}px`);
-		stage.style.setProperty("--pet-idle-rotate", `${formatCssNumber(rotate)}deg`);
-		stage.style.setProperty("--pet-idle-scale", formatCssNumber(scale));
+		stage.style.setProperty(
+			"--pet-idle-transform",
+			`translateY(${formatCssNumber(translateY)}px) rotate(${formatCssNumber(rotate)}deg) scale(${formatCssNumber(scale)})`,
+		);
 	}
 
 	function tick(timestamp: number): void {

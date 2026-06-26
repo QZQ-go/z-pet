@@ -60,12 +60,12 @@ describe("pet idle animation driver", () => {
 
 		expect(stage.dataset.petIdleMotion).toBe("active");
 		expect(stage.dataset.petIdleMotionMode).toBe("idle");
-		expect(stage.style.getPropertyValue("--pet-idle-scale")).not.toBe("");
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toContain("scale(");
 		expect(clock.requestAnimationFrame).toHaveBeenCalledTimes(1);
 
 		clock.flushFrame(34);
 
-		expect(stage.style.getPropertyValue("--pet-idle-translate-y")).toMatch(/px$/);
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toContain("translateY(");
 		expect(clock.hasPendingFrame()).toBe(true);
 	});
 
@@ -93,7 +93,7 @@ describe("pet idle animation driver", () => {
 		driver.sync({ mode: "feedback-head-pat", appliedAction });
 
 		expect(stage.hasAttribute("data-pet-idle-motion")).toBe(false);
-		expect(stage.style.getPropertyValue("--pet-idle-scale")).toBe("");
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toBe("");
 		expect(clock.cancelAnimationFrame).toHaveBeenCalled();
 	});
 

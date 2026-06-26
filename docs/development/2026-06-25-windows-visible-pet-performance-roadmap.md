@@ -110,6 +110,8 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 ### Wave 2：合并 transform 与减少合成层
 
+状态：idle 基础态 transform ownership 已于 2026-06-26 初步收敛；动作 preset 覆盖关系仍需真机和 preview 继续验证。
+
 目标：减少合成器同时处理的动画层和属性竞争。
 
 工作项：
@@ -123,8 +125,9 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 验收：
 
-- idle、触摸反馈、once 动作、loop 动作切换无视觉跳变。
-- 动作编辑 preview 与 runtime 表现一致。
+- idle 基础态已由 `--pet-idle-transform` 单一 CSS 变量承接 `translateY(...) rotate(...) scale(...)`，只写到可见 face 的 `.pet-motion-frame`；不再同时驱动 image layer 或 idle-only scale wrapper。
+- action preset 存在时，`data-pet-effect-presets` 会让 idle selector 退出，由 runtime motion contract 的 frame / tilt / scale / mask layer 接管。
+- 待补：Windows / Mac 真机观察 idle 到 once / loop action handoff 是否有可见跳变；动作编辑 preview 与 runtime 的逐项视觉对齐仍按既有 motion contract 测试守护。
 
 ### Wave 3：透明窗口面积与安全边距收敛
 
