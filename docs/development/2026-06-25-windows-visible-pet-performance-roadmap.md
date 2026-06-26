@@ -131,7 +131,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 ### Wave 3：透明窗口面积与安全边距收敛
 
-状态：2026-06-26 已补充尺寸事实护栏；尚未收缩窗口面积。
+状态：2026-06-26 已补充尺寸事实护栏；尚未收缩窗口面积。当前评估结论是：在没有交互态扩窗或独立浮层承载 contract 前，不应直接缩小 idle 四边 safe inset。
 
 目标：减少 Windows DWM 需要持续 alpha-blend 的透明窗口面积。
 
@@ -154,6 +154,12 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - `src-tauri/tauri.conf.json` 仍使用隐藏启动默认尺寸 `360 × 480`，用于启动阶段的透明隐藏窗口。
 - `resolvePetWindowLayout(1, false)` 的 scale 1 effective runtime window size 是 `464 × 584`，来自 `320 × 440` subject frame 加四边 `72px` safe inset。
 - `src/tauri-config.test.ts` 已显式记录这两者不同；后续真正收缩透明面积时必须同时核对 Tauri 隐藏启动尺寸、runtime layout contract、CSS `--pet-safe-inset`、resize editor handoff 和窗口位置持久化。
+
+当前阻塞边界：
+
+- `resolvePetLayoutContract()`、CSS `--pet-safe-inset`、`resolveSubjectFrameAnchorPoint()`、initial reveal / saved window position / resize correction 都共享当前 `72px` 四边安全区事实；单独改小常量会影响窗口锚点与 native resize echo 判断。
+- resize 已有主窗口扩窗与 isolated resize editor 两条受测路径，但右键菜单和本地 settings panel 仍由主透明窗口内的 Web 浮层承载；如果先缩小 idle 窗口，它们可能被透明窗口边界裁切。
+- 下一步需要先定一个明确方案：要么引入 `idle` / `interactive-overlay` 两档 window layout profile，并在打开 context menu / local settings / resize chrome 时临时扩窗；要么把 context menu 和 settings panel 迁移到独立窗口或原生菜单 / 控制台入口。选定方案后再动默认 idle 面积。
 
 验收：
 
