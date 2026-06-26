@@ -225,6 +225,39 @@ function formatNumber(value) {
 	return number.toFixed(3).replace(/\.?0+$/, "");
 }
 
+function summarizeNumberSeries(values) {
+	const finiteValues = values
+		.map((value) => Number(value))
+		.filter(Number.isFinite)
+		.sort((left, right) => left - right);
+
+	if (finiteValues.length === 0) {
+		return {
+			count: 0,
+			average: 0,
+			median: 0,
+			p95: 0,
+			max: 0,
+		};
+	}
+
+	const percentile = (rank) => {
+		const index = Math.min(
+			finiteValues.length - 1,
+			Math.max(0, Math.ceil((rank / 100) * finiteValues.length) - 1),
+		);
+		return finiteValues[index];
+	};
+
+	return {
+		count: finiteValues.length,
+		average: finiteValues.reduce((sum, value) => sum + value, 0) / finiteValues.length,
+		median: percentile(50),
+		p95: percentile(95),
+		max: finiteValues[finiteValues.length - 1],
+	};
+}
+
 function collectDescendantProcessIds(processes, rootProcessIds) {
 	const childrenByParentPid = new Map();
 
@@ -284,6 +317,7 @@ export function summarizeWindowsCounters(payload) {
 	const timestamps = new Map();
 	const relatedByProcess = new Map();
 	const zPetTreeByProcess = new Map();
+	const zPetTreeByProcessSamples = new Map();
 	const byInstance = new Map();
 
 	for (const row of rows3d) {
@@ -318,6 +352,12 @@ export function summarizeWindowsCounters(payload) {
 			current.count += 1;
 			current.max = Math.max(current.max, value);
 			zPetTreeByProcess.set(processName, current);
+
+			const sampleKey = `${processName}\0${timestamp}`;
+			zPetTreeByProcessSamples.set(
+				sampleKey,
+				(zPetTreeByProcessSamples.get(sampleKey) ?? 0) + value,
+			);
 		}
 	}
 
@@ -347,6 +387,7 @@ export function summarizeWindowsCounters(payload) {
 		zPetProcessIds,
 		zPetProcessTreeIds,
 		zPetTreeByProcess,
+		zPetTreeByProcessSamples,
 		topInstances,
 		sampleCount: total3dValues.length,
 	};
@@ -379,14 +420,23 @@ function renderWindowsSummary(payload) {
 		: "_No related process GPU Engine 3D rows were matched by PID._";
 	const zPetTreeRows = Array.from(summary.zPetTreeByProcess.entries())
 		.sort(([left], [right]) => left.localeCompare(right))
-		.map(([processName, stats]) => [
-			escapeCell(processName),
-			formatNumber(stats.sum / Math.max(1, stats.count)),
-			formatNumber(stats.max),
-			escapeCell(stats.count),
-		]);
+		.map(([processName, stats]) => {
+			const sampleValues = Array.from(summary.zPetTreeByProcessSamples.entries())
+				.filter(([sampleKey]) => sampleKey.startsWith(`${processName}\0`))
+				.map(([, value]) => value);
+			const sampleStats = summarizeNumberSeries(sampleValues);
+
+			return [
+				escapeCell(processName),
+				formatNumber(stats.sum / Math.max(1, stats.count)),
+				formatNumber(sampleStats.median),
+				formatNumber(sampleStats.p95),
+				formatNumber(stats.max),
+				escapeCell(stats.count),
+			];
+		});
 	const zPetTreeTable = zPetTreeRows.length > 0
-		? markdownTable(["Process", "Avg 3D row %", "Max 3D row %", "Rows"], zPetTreeRows)
+		? markdownTable(["Process", "Avg 3D row %", "Median sample %", "P95 sample %", "Max row %", "Rows"], zPetTreeRows)
 		: "_No z-pet process-tree GPU Engine 3D rows were matched by PID._";
 	const topTable = summary.topInstances.length > 0
 		? markdownTable(

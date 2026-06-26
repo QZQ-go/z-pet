@@ -53,10 +53,11 @@ describe('visible pet performance measurement ops script', () => {
 				{ Id: 300, ParentProcessId: 1, ProcessName: 'dwm' },
 			],
 			CounterRows: [
-				createCounterRow({ pid: 110, value: 2 }),
-				createCounterRow({ pid: 111, value: 3 }),
-				createCounterRow({ pid: 220, value: 11 }),
-				createCounterRow({ pid: 300, value: 7 }),
+				createCounterRow({ timestamp: '2026-06-26T00:00:00.000Z', pid: 110, value: 2 }),
+				createCounterRow({ timestamp: '2026-06-26T00:00:00.000Z', pid: 111, value: 3 }),
+				createCounterRow({ timestamp: '2026-06-26T00:00:01.000Z', pid: 110, value: 7 }),
+				createCounterRow({ timestamp: '2026-06-26T00:00:00.000Z', pid: 220, value: 11 }),
+				createCounterRow({ timestamp: '2026-06-26T00:00:00.000Z', pid: 300, value: 7 }),
 			],
 		});
 
@@ -66,14 +67,18 @@ describe('visible pet performance measurement ops script', () => {
 			111,
 		]);
 		expect(summary.zPetTreeByProcess.get('msedgewebview2')).toEqual({
-			sum: 5,
-			count: 2,
-			max: 3,
+			sum: 12,
+			count: 3,
+			max: 7,
 		});
+		expect(Array.from(summary.zPetTreeByProcessSamples.values()).sort((left, right) => left - right)).toEqual([
+			5,
+			7,
+		]);
 		expect(summary.zPetTreeByProcess.has('dwm')).toBe(false);
 		expect(summary.relatedByProcess.get('msedgewebview2')).toEqual({
-			sum: 16,
-			count: 3,
+			sum: 23,
+			count: 4,
 			max: 11,
 		});
 		expect(summary.relatedByProcess.get('dwm')).toEqual({
