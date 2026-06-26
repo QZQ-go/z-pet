@@ -13,10 +13,7 @@ import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
-import {
-	resolvePlatformOs,
-	resolveRuntimePerformancePowerModeOverride,
-} from "./pet-app/runtime-environment";
+import { resolvePlatformOs } from "./pet-app/runtime-environment";
 import {
 	type PetWindowLayoutMode,
 	resolvePetLayoutContract,
@@ -134,8 +131,7 @@ export function mountPetApp(
 	const performancePlatform = resolvePlatformOs();
 	const idleExperiment = resolveDevIdleAnimationExperiment();
 	const performancePowerModeOverride =
-		providedPerformancePowerModeOverride ??
-		resolveRuntimePerformancePowerModeOverride();
+		providedPerformancePowerModeOverride;
 	const resolveEffectivePerformancePowerMode = (
 		powerMode: typeof initialPreferences.performancePowerMode,
 	): typeof initialPreferences.performancePowerMode =>
