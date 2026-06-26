@@ -3,7 +3,7 @@ mod platform;
 
 use commands::{
     ai, app_data_assets, chat_database, diagnostics, diagnostics_database, gallery_import,
-    hatch_tasks, presence, suite_package, window,
+    hatch_tasks, native_pet_surface, presence, suite_package, window,
 };
 use tauri::{Manager, Url};
 
@@ -90,6 +90,9 @@ pub fn run() {
             window::write_pet_window_state,
             window::sync_pet_window_frame,
             window::read_performance_power_mode_override,
+            native_pet_surface::open_native_pet_surface_spike,
+            native_pet_surface::close_native_pet_surface_spike,
+            native_pet_surface::read_native_pet_surface_spike_snapshot,
             presence::read_pet_visibility_reason,
             presence::read_pet_presence_snapshot,
             presence::write_pet_visibility_reason,

@@ -48,6 +48,7 @@ import {
 	DEFAULT_RESIZE_EDITOR_VISIBLE_VIEWPORT_INSET_LOGICAL_PX,
 	resolveResizeEditorSafeMainWindowPosition,
 } from "./shell/pet-resize-editor-geometry";
+import { attachNativePetSurfaceSpike } from "./shell/native-pet-surface-spike";
 import { listen } from "@tauri-apps/api/event";
 import {
 	PET_RESIZE_EDITOR_APPLY_EVENT,
@@ -648,5 +649,18 @@ export function mountPetApp(
 		setLastAppliedWindowLayout: windowLayoutSync.setLastAppliedWindowLayout,
 		applyPetScale,
 		refreshVisualBounds,
+	});
+
+	void attachNativePetSurfaceSpike({
+		root,
+		windowController,
+	}).catch((error) => {
+		recordRendererDiagnostic({
+			surface: "main",
+			category: "native-pet-surface-spike",
+			severity: "warn",
+			message: "failed to attach native pet surface spike",
+			error,
+		});
 	});
 }

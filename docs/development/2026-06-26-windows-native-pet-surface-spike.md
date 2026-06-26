@@ -151,15 +151,69 @@ WebView 仍然是复杂 UI 和 authoring 的主场；native surface 只承载长
 
 ### Wave 0：原型设计与边界确认
 
+状态：首个工程切片已于 2026-06-26 落地；原型边界采用显式 dev-only 入口，不改变默认 WebView 主桌宠路线。
+
 - 确认 Tauri 主进程能否安全创建 Windows-only companion window，或是否需要独立 Rust module / sidecar prototype。
 - 选定第一版素材输入：固定 WebP spritesheet、当前 suite 导出的 idle frame，或临时测试 PNG strip。
 - 定义最小 runtime projection：`idle`、`once action`、`loop action`、`stop`。
 
+当前实现：
+
+- Rust 侧新增 `src-tauri/src/platform/native_pet_surface.rs` 与 `src-tauri/src/commands/native_pet_surface.rs`，提供 `open_native_pet_surface_spike`、`close_native_pet_surface_spike` 与 `read_native_pet_surface_spike_snapshot` 三个受控命令。
+- 第一版采用 Windows-only 原生 `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup window，并用 `UpdateLayeredWindow` 提交 premultiplied BGRA frame；非 Windows 平台返回 unsupported snapshot / error，不进入长期跨平台分支。
+- 素材输入暂不让 Rust 解析 `.zpet`、asset protocol、PNG 或 WebP。前端 `src/shell/native-pet-surface-spike.ts` 在显式 `?nativePetSurface=1` dev query 下，从当前可见 idle image rasterize 出两帧 RGBA，base64 传给 Rust。这个选择用于先验证 Windows window / alpha / frame stepping / hit-test，不把 spike 阻塞在格式与解码工程上。
+- 默认桌宠路径不变：只有 `import.meta.env.DEV`、Windows Tauri runtime 且 URL 显式带 `nativePetSurface=1` 时才会尝试打开原生 surface；只有 Rust 成功返回 supported + visible 后，前端才 transient hide 当前 WebView 主窗口。失败时仅记录低敏 renderer diagnostic，保留 WebView 路线。
+- 当前原型 snapshot 只记录低敏事实：supported、visible、frame count、尺寸、位置、当前 frame、右键计数与 lastError；不记录素材 URL、本机路径或套组内容。
+
+已验证：
+
+- `npm run build`
+- `cargo check`（`src-tauri/`）
+- `npx vitest run src/pet-app/app.integration.test.ts src/shell/pet-window.test.ts`
+
+待补：
+
+- Windows 真机用 `npm run tauri dev -- -- ?nativePetSurface=1` 或等价 dev URL 打开原生 surface，人工确认透明边缘、两帧 idle 动势、拖动、alpha hit-test / 点击穿透、右键计数与退出清理。
+- 结合性能脚本跑 `3 x 30s` 对比；当前代码只证明原生命令和显式入口可编译，不提供性能结论。
+
 ### Wave 1：最小可见 surface
+
+状态：最小可见 surface 的代码骨架已落地，真机可见 / 性能 smoke 待跑。
 
 - 创建透明置顶无边框 Windows 原生 pet window。
 - 播放 idle sprite / PNG 帧，支持 scale 1、基础透明和关闭。
 - 跑 idle `3 x 30s` 对比当前 WebView 路线。
+
+当前实现范围：
+
+- 支持透明 layered window、置顶、无边框、tool window、不激活显示。
+- 支持固定尺寸 frame loop。第一版由前端 rasterize 两帧当前 idle image，并用 `WM_TIMER` 按 frame duration 推进。
+- 支持基础拖动：opaque hit-test 区域内左键按下后移动窗口。
+- 支持基础 per-pixel alpha hit-test：低于阈值的透明像素返回 `HTTRANSPARENT`，opaque 像素返回 `HTCLIENT`。
+- 支持右键 smoke：原生窗口暂不打开 WebView 菜单，只累计 `rightClickCount` 到 snapshot，用于验证右键入口事件可达。
+- 支持关闭命令销毁原生窗口，窗口销毁时释放 `NativeWindowData` 并停止 timer。
+
+当前明确暂缓：
+
+- 原生右键菜单转发打开控制台 / WebView context menu。
+- 当前 suite / action runtime 的完整 action projection。
+- DPI-aware 多帧尺寸重采样、位置持久化、多显示器恢复。
+- WebView 隐藏后由原生 surface 继续承接系统托盘显示 / 隐藏 intent。
+
+下一步 smoke 建议：
+
+```bash
+npm run tauri dev -- -- ?nativePetSurface=1
+```
+
+打开后记录：
+
+- 原生 surface 是否可见，WebView 主窗口是否 transient hide；
+- 透明边缘是否有明显黑边 / 白边 / alpha 泄漏；
+- 左键拖动是否稳定，透明区是否点击穿透；
+- 右键点击后 `read_native_pet_surface_spike_snapshot` 的 `rightClickCount` 是否递增；
+- 退出应用后是否残留置顶窗口或后台线程；
+- 同机 idle `3 x 30s` 下 WebView2 process-tree 3D rows 是否接近消失，DWM rows 是否有稳定下降趋势。
 
 ### Wave 2：基础交互 smoke
 

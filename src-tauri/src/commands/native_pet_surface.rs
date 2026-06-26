@@ -1,0 +1,106 @@
+use serde::{Deserialize, Serialize};
+use std::time::Instant;
+
+use super::diagnostics;
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativePetSurfaceFrameInput {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) duration_ms: u32,
+    pub(crate) rgba_base64: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativePetSurfaceOpenRequest {
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) frames: Vec<NativePetSurfaceFrameInput>,
+    #[serde(default = "default_alpha_hit_test_threshold")]
+    pub(crate) alpha_hit_test_threshold: u8,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativePetSurfaceSnapshot {
+    pub(crate) supported: bool,
+    pub(crate) visible: bool,
+    pub(crate) frame_count: usize,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) current_frame_index: usize,
+    pub(crate) right_click_count: u32,
+    pub(crate) last_error: Option<String>,
+}
+
+pub(crate) fn default_alpha_hit_test_threshold() -> u8 {
+    24
+}
+
+#[tauri::command]
+pub(crate) fn open_native_pet_surface_spike(
+    request: NativePetSurfaceOpenRequest,
+) -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command(
+        "open_native_pet_surface_spike",
+        || crate::platform::native_pet_surface::open_native_pet_surface_spike(request),
+    )
+}
+
+#[tauri::command]
+pub(crate) fn close_native_pet_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("close_native_pet_surface_spike", || {
+        crate::platform::native_pet_surface::close_native_pet_surface_spike()
+    })
+}
+
+#[tauri::command]
+pub(crate) fn read_native_pet_surface_spike_snapshot(
+) -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("read_native_pet_surface_spike_snapshot", || {
+        crate::platform::native_pet_surface::read_native_pet_surface_spike_snapshot()
+    })
+}
+
+fn record_native_pet_surface_command<F>(
+    command: &'static str,
+    run: F,
+) -> Result<NativePetSurfaceSnapshot, String>
+where
+    F: FnOnce() -> Result<NativePetSurfaceSnapshot, String>,
+{
+    let started_at = Instant::now();
+    let result = run();
+
+    if let Err(error) = &result {
+        diagnostics::append_native_command_failure_diagnostic(
+            "native-pet-surface-spike",
+            "native pet surface spike command failed",
+            command,
+            started_at,
+            error,
+            classify_native_pet_surface_error(error),
+            None,
+        );
+    }
+
+    result
+}
+
+fn classify_native_pet_surface_error(error: &str) -> &'static str {
+    if error.contains("Windows-only") {
+        "unsupported-platform"
+    } else if error.contains("Invalid native pet surface") {
+        "invalid-input"
+    } else if error.contains("base64") || error.contains("rgba") {
+        "invalid-frame"
+    } else if error.contains("thread") || error.contains("channel") {
+        "surface-thread"
+    } else {
+        "native-window"
+    }
+}
