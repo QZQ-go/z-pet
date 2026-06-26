@@ -221,6 +221,7 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev
 - 已跑短性能 smoke：`local/performance/visible-pet/2026-06-26-windows-native-surface-smoke.md`，`3 runs × 10s / 1s`，window size 标记为 `native-surface-320`。该报告在 gitignored `local/` 中，仅把关键摘要回填本文。
 - 短 smoke 摘要：Total avg 3D mean / median / p95 / max 为 `7.909%` / `7.717%` / `8.331%` / `8.331%`；z-pet process-tree WebView avg row mean / median / p95 / max 为 `0.59%` / `0.382%` / `1.189%` / `1.189%`；z-pet WebView median sample 三轮均为 `0%`；z-pet WebView p95 sample mean / median / p95 / max 为 `3.462%` / `2.821%` / `6.149%` / `6.149%`；DWM avg row 与 max row 三轮均为 `0%`。
 - 清理 smoke：结束后手动停止 dev `z-pet` 与本轮 Tauri/Vite node 进程，复查没有残留 `z-pet` 进程或 `z-pet native pet surface spike` 置顶窗口。
+- 已尝试正式长度采样：2026-06-26 在最新 commit `7ab0fdf` 再次启动 dev 原型，窗口标题仍为 `z-pet native pet surface spike`；随后运行 `3 runs × 30s / 1s` 测量，但 `Get-Counter` 采样链路超过 180s 工具超时且未写出报告文件。已手动停止该轮 dev `z-pet`、Vite/Tauri node 与残留 PowerShell 采样进程，复查无 `z-pet` 残留。该轮不作为性能证据，只记录为正式采样入口仍需加长工具超时或拆成单轮运行。
 - 限制：本轮没有人工记录透明边缘质量、拖动手感、右键计数或透明区点击穿透，也不是正式 `3 × 30s` 决策样本。它只能证明原生 surface 可启动、WebView 主窗口可被隐藏、短样本下 WebView2 / DWM 3D rows 明显收敛；是否 Go 仍需补正式采样和交互 smoke。
 
 ### Wave 2：基础交互 smoke
