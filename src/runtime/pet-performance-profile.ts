@@ -2,15 +2,19 @@ import type { PetActionEffectPreset } from "./pet-motion-contract";
 
 export type PetPerformancePlatform = "windows" | "mac" | "linux" | "browser";
 export type PetPerformancePowerMode = "default" | "low-power";
+export type PetIdleAnimationCadence = "continuous" | "intermittent" | "static";
 
 export interface PetIdleAnimationPolicy {
 	enabled: boolean;
+	cadence: PetIdleAnimationCadence;
 	targetFps: number;
 	translateYPx: number;
 	rotateDeg: number;
 	scaleAmplitude: number;
 	breatheCycleMs: number;
 	swayCycleMs: number;
+	activeMs?: number;
+	restMs?: number;
 }
 
 export interface PetVisualEffectsPolicy {
@@ -27,10 +31,18 @@ export interface PetPerformanceProfile {
 
 export interface PetPerformanceProfileOptions {
 	powerMode?: PetPerformancePowerMode;
+	idleExperiment?: PetIdleAnimationExperiment;
 }
+
+export type PetIdleAnimationExperiment =
+	| "continuous-24fps"
+	| "continuous-15fps"
+	| "intermittent"
+	| "static";
 
 export const DEFAULT_PET_IDLE_ANIMATION_POLICY: PetIdleAnimationPolicy = {
 	enabled: true,
+	cadence: "continuous",
 	targetFps: 60,
 	translateYPx: 4,
 	rotateDeg: 1.6,
@@ -58,17 +70,56 @@ export function createPetPerformanceProfile(
 			? "low-power"
 			: "default";
 
+	const applyIdleExperiment = (
+		policy: PetIdleAnimationPolicy,
+	): PetIdleAnimationPolicy => {
+		if (platform !== "windows") {
+			return policy;
+		}
+
+		switch (options.idleExperiment) {
+			case "continuous-24fps":
+				return {
+					...policy,
+					cadence: "continuous",
+					targetFps: 24,
+				};
+			case "continuous-15fps":
+				return {
+					...policy,
+					cadence: "continuous",
+					targetFps: 15,
+				};
+			case "intermittent":
+				return {
+					...policy,
+					cadence: "intermittent",
+					targetFps: Math.min(policy.targetFps, 24),
+					activeMs: 8000,
+					restMs: 12000,
+				};
+			case "static":
+				return {
+					...policy,
+					cadence: "static",
+					targetFps: 1,
+				};
+			default:
+				return policy;
+		}
+	};
+
 	if (powerMode === "low-power") {
 		return {
 			platform,
 			powerMode,
-			idleAnimation: {
+			idleAnimation: applyIdleExperiment({
 				...DEFAULT_PET_IDLE_ANIMATION_POLICY,
 				targetFps: 15,
 				translateYPx: 2,
 				rotateDeg: 0.8,
 				scaleAmplitude: 0.01,
-			},
+			}),
 			visualEffects: {
 				mode: "reduced",
 				disabledLoopEffectPresets: [
@@ -86,10 +137,10 @@ export function createPetPerformanceProfile(
 		return {
 			platform,
 			powerMode,
-			idleAnimation: {
+			idleAnimation: applyIdleExperiment({
 				...DEFAULT_PET_IDLE_ANIMATION_POLICY,
 				targetFps: 30,
-			},
+			}),
 			visualEffects: {
 				mode: "default",
 				disabledLoopEffectPresets: [],
@@ -100,7 +151,7 @@ export function createPetPerformanceProfile(
 	return {
 		platform,
 		powerMode,
-		idleAnimation: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+		idleAnimation: applyIdleExperiment(DEFAULT_PET_IDLE_ANIMATION_POLICY),
 		visualEffects: {
 			mode: "default",
 			disabledLoopEffectPresets: [],

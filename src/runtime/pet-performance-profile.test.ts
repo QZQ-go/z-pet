@@ -57,4 +57,55 @@ describe("pet performance profile", () => {
 		expect(profile.visualEffects.mode).toBe("default");
 		expect(profile.visualEffects.disabledLoopEffectPresets).toEqual([]);
 	});
+
+	it("can apply a Windows-only continuous 24fps idle experiment", () => {
+		const profile = createPetPerformanceProfile("windows", {
+			idleExperiment: "continuous-24fps",
+		});
+
+		expect(profile.idleAnimation.enabled).toBe(true);
+		expect(profile.idleAnimation.cadence).toBe("continuous");
+		expect(profile.idleAnimation.targetFps).toBe(24);
+	});
+
+	it("can apply a Windows-only continuous 15fps idle experiment", () => {
+		const profile = createPetPerformanceProfile("windows", {
+			idleExperiment: "continuous-15fps",
+		});
+
+		expect(profile.idleAnimation.enabled).toBe(true);
+		expect(profile.idleAnimation.cadence).toBe("continuous");
+		expect(profile.idleAnimation.targetFps).toBe(15);
+	});
+
+	it("can apply a Windows-only intermittent idle experiment", () => {
+		const profile = createPetPerformanceProfile("windows", {
+			idleExperiment: "intermittent",
+		});
+
+		expect(profile.idleAnimation.enabled).toBe(true);
+		expect(profile.idleAnimation.cadence).toBe("intermittent");
+		expect(profile.idleAnimation.targetFps).toBe(24);
+		expect(profile.idleAnimation.activeMs).toBe(8000);
+		expect(profile.idleAnimation.restMs).toBe(12000);
+	});
+
+	it("can apply a Windows-only static idle experiment", () => {
+		const profile = createPetPerformanceProfile("windows", {
+			idleExperiment: "static",
+		});
+
+		expect(profile.idleAnimation.enabled).toBe(true);
+		expect(profile.idleAnimation.cadence).toBe("static");
+		expect(profile.idleAnimation.targetFps).toBe(1);
+	});
+
+	it("does not apply idle experiments outside Windows", () => {
+		const profile = createPetPerformanceProfile("browser", {
+			idleExperiment: "static",
+		});
+
+		expect(profile.idleAnimation.cadence).toBe("continuous");
+		expect(profile.idleAnimation.targetFps).toBe(60);
+	});
 });

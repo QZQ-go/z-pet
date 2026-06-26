@@ -86,10 +86,11 @@ describe('visible pet performance measurement ops script', () => {
 		});
 
 		expect(report).toContain('## Repeated Run Summary');
-		expect(report).toContain('| Run | Total avg 3D % | Total max 3D % | z-pet WebView avg row % |');
-		expect(report).toContain('| 1 | 3 | 4 | 3 | 2 | 4 | 4 |');
-		expect(report).toContain('| 2 | 7 | 8 | 7 | 6 | 8 | 8 |');
+		expect(report).toContain('| Run | Total avg 3D % | Total max 3D % | z-pet WebView avg row % | z-pet WebView median sample % | z-pet WebView p95 sample % | z-pet WebView max row % | DWM avg row % | DWM max row % |');
+		expect(report).toContain('| 1 | 3 | 4 | 3 | 2 | 4 | 4 | 0 | 0 |');
+		expect(report).toContain('| 2 | 7 | 8 | 7 | 6 | 8 | 8 | 0 | 0 |');
 		expect(report).toContain('| z-pet WebView avg row % | 2 | 5 | 3 | 7 | 7 |');
+		expect(report).toContain('| DWM avg row % | 2 | 0 | 0 | 0 | 0 |');
 	});
 
 	it('separates z-pet process-tree WebView2 rows from unrelated WebView2 rows', () => {

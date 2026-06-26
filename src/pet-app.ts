@@ -24,7 +24,10 @@ import { resolveSubjectFrameAnchorPoint } from "./pet-app/window-layout";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import type { PetRuntime } from "./runtime/pet-runtime";
 import { DEFAULT_PET_SCHEDULER_CONFIG } from "./runtime/pet-runtime-contract";
-import { createPetPerformanceProfile } from "./runtime/pet-performance-profile";
+import {
+	createPetPerformanceProfile,
+	type PetIdleAnimationExperiment,
+} from "./runtime/pet-performance-profile";
 import type { PetMode } from "./runtime/pet-state";
 import type { PetControlSurface } from "./pet-app/control-surface";
 import { clampPetScale } from "./state/pet-preferences";
@@ -73,6 +76,24 @@ export { resolvePetLayoutContract } from "./pet-app/layout";
 export { createPetRuntimeProjection } from "./pet-app/runtime-projection";
 export { PET_VISUAL_FRAME_ALPHA_THRESHOLD } from "./pet-app/visual-geometry";
 
+const PET_IDLE_ANIMATION_EXPERIMENTS = new Set<PetIdleAnimationExperiment>([
+	"continuous-24fps",
+	"continuous-15fps",
+	"intermittent",
+	"static",
+]);
+
+function resolveDevIdleAnimationExperiment(): PetIdleAnimationExperiment | undefined {
+	if (!import.meta.env.DEV) {
+		return undefined;
+	}
+
+	const value = import.meta.env.VITE_ZPET_IDLE_EXPERIMENT;
+	return PET_IDLE_ANIMATION_EXPERIMENTS.has(value as PetIdleAnimationExperiment)
+		? value as PetIdleAnimationExperiment
+		: undefined;
+}
+
 export function mountPetApp(
 	root: HTMLElement,
 	{
@@ -106,8 +127,10 @@ export function mountPetApp(
 	let currentEffectivePetScale = initialEffectivePetScale;
 	let currentMode: PetMode = state.mode;
 	const performancePlatform = resolvePlatformOs();
+	const idleExperiment = resolveDevIdleAnimationExperiment();
 	const performanceProfile = createPetPerformanceProfile(performancePlatform, {
 		powerMode: initialPreferences.performancePowerMode,
+		idleExperiment,
 	});
 
 	root.innerHTML = renderInitialPetAppStage({
@@ -547,6 +570,7 @@ export function mountPetApp(
 			resolvePerformanceProfile: (preferences) =>
 				createPetPerformanceProfile(performancePlatform, {
 					powerMode: preferences.performancePowerMode,
+					idleExperiment,
 				}),
 			syncPerformanceProfile(profile) {
 				mountedElements.stage.dataset.petPerformancePowerMode = profile.powerMode;

@@ -91,6 +91,29 @@ export function createPetIdleAnimationDriver({
 
 	function writeFrame(timestamp: number): void {
 		const elapsed = timestamp - startedAt;
+		if (activePolicy.cadence === "static") {
+			stage.style.setProperty(
+				"--pet-idle-transform",
+				"translateY(0) rotate(0deg) scale(1)",
+			);
+			return;
+		}
+
+		if (activePolicy.cadence === "intermittent") {
+			const activeMs = Math.max(1, activePolicy.activeMs ?? 8000);
+			const restMs = Math.max(0, activePolicy.restMs ?? 12000);
+			const cycleMs = activeMs + restMs;
+			const cycleElapsed = cycleMs > 0 ? elapsed % cycleMs : elapsed;
+
+			if (cycleElapsed >= activeMs) {
+				stage.style.setProperty(
+					"--pet-idle-transform",
+					"translateY(0) rotate(0deg) scale(1)",
+				);
+				return;
+			}
+		}
+
 		const breathe = Math.sin((elapsed / activePolicy.breatheCycleMs) * Math.PI * 2);
 		const sway = Math.sin((elapsed / activePolicy.swayCycleMs) * Math.PI * 2);
 		const translateY = -activePolicy.translateYPx * ((breathe + 1) / 2);
@@ -131,6 +154,12 @@ export function createPetIdleAnimationDriver({
 
 		stage.setAttribute(IDLE_MOTION_ATTRIBUTE, "active");
 		stage.setAttribute(IDLE_MOTION_MODE_ATTRIBUTE, currentMode);
+
+		if (activePolicy.cadence === "static") {
+			clearFrame();
+			writeFrame(clock.now());
+			return;
+		}
 
 		if (frameHandle !== null) {
 			return;

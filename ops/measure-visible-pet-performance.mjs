@@ -32,6 +32,7 @@ export function parseArgs(argv) {
 		runtimeCommit: null,
 		windowSize: "unknown",
 		windowState: "visible",
+		idleExperiment: "default",
 		repeatRuns: 1,
 		repeatGapSeconds: 3,
 		output: null,
@@ -65,6 +66,9 @@ export function parseArgs(argv) {
 			index += 1;
 		} else if (arg === "--window-state") {
 			options.windowState = argv[index + 1];
+			index += 1;
+		} else if (arg === "--idle-experiment") {
+			options.idleExperiment = argv[index + 1];
 			index += 1;
 		} else if (arg === "--repeat-runs") {
 			options.repeatRuns = Number(argv[index + 1]);
@@ -134,6 +138,7 @@ Options:
   --runtime-commit abc1234
   --window-size 392x512
   --window-state visible
+  --idle-experiment default|continuous-24fps|continuous-15fps|intermittent|static
   --repeat-runs 1
   --repeat-gap-seconds 3
   --notes "manual observation"
@@ -243,6 +248,11 @@ function is3dCounterRow(row) {
 			.includes("engtype_3d");
 }
 
+function isValidCounterRow(row) {
+	const status = row.Status ?? row.status;
+	return status === undefined || Number(status) === 0;
+}
+
 function formatNumber(value) {
 	const number = Number(value);
 	if (!Number.isFinite(number)) {
@@ -340,7 +350,7 @@ export function summarizeWindowsCounters(payload) {
 		.map((processInfo) => Number(processInfo.Id))
 		.filter(Number.isFinite);
 	const zPetProcessTreeIds = collectDescendantProcessIds(processes, zPetProcessIds);
-	const rows3d = rows.filter(is3dCounterRow);
+	const rows3d = rows.filter((row) => is3dCounterRow(row) && isValidCounterRow(row));
 	const timestamps = new Map();
 	const relatedByProcess = new Map();
 	const zPetTreeByProcess = new Map();
@@ -479,6 +489,7 @@ function renderWindowsSummary(payload) {
 
 - GPU Engine 3D samples: ${summary.sampleCount}
 - GPU Engine 3D counter rows: ${summary.rows3d.length}
+- Invalid / skipped counter samples: ${normalizeArray(payload.InvalidSamples).length}
 - Average summed 3D utilization across captured engine rows: ${formatNumber(summary.averageTotal3d)}%
 - Max summed 3D utilization across captured engine rows: ${formatNumber(summary.maxTotal3d)}%
 
@@ -520,20 +531,50 @@ $processes = Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(z-
     MainWindowTitle = if ($process) { $process.MainWindowTitle } else { '' }
   }
 }
-$counters = Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -SampleInterval ${options.sampleIntervalSeconds} -MaxSamples ${maxSamples}
-$rows = foreach ($sample in $counters) {
-  foreach ($counter in $sample.CounterSamples) {
-    [pscustomobject]@{
-      Timestamp = $sample.Timestamp.ToString('o')
-      Path = $counter.Path
-      InstanceName = $counter.InstanceName
-      CookedValue = [double]$counter.CookedValue
+$rows = @()
+$invalidSamples = @()
+for ($sampleIndex = 0; $sampleIndex -lt ${maxSamples}; $sampleIndex++) {
+  if ($sampleIndex -gt 0) {
+    Start-Sleep -Seconds ${options.sampleIntervalSeconds}
+  }
+
+  try {
+    $counters = Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -MaxSamples 1 -ErrorAction Stop
+    foreach ($sample in $counters) {
+      foreach ($counter in $sample.CounterSamples) {
+        if ($counter.Status -ne 0) {
+          $invalidSamples += [pscustomobject]@{
+            Timestamp = $sample.Timestamp.ToString('o')
+            Path = $counter.Path
+            InstanceName = $counter.InstanceName
+            Status = [int]$counter.Status
+          }
+          continue
+        }
+
+        $rows += [pscustomobject]@{
+          Timestamp = $sample.Timestamp.ToString('o')
+          Path = $counter.Path
+          InstanceName = $counter.InstanceName
+          CookedValue = [double]$counter.CookedValue
+          Status = [int]$counter.Status
+        }
+      }
+    }
+  } catch {
+    $invalidSamples += [pscustomobject]@{
+      Timestamp = (Get-Date).ToString('o')
+      Path = '\\GPU Engine(*)\\Utilization Percentage'
+      InstanceName = ''
+      Status = -1
+      Message = $_.Exception.Message
     }
   }
 }
 [pscustomobject]@{
   Processes = $processes
   CounterRows = $rows
+  InvalidSamples = $invalidSamples
 } | ConvertTo-Json -Depth 5
 `;
 
@@ -550,7 +591,7 @@ $rows = foreach ($sample in $counters) {
 		"powershell",
 		["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", powershellScript],
 		{
-			timeout: (options.durationSeconds + 30) * 1000,
+			timeout: (options.durationSeconds * 3 + 60) * 1000,
 			maxBuffer: 100 * 1024 * 1024,
 		},
 	);
@@ -653,10 +694,20 @@ function getWindowsProcessStats(summary, processName) {
 	};
 }
 
+function getRelatedWindowsProcessStats(summary, processName) {
+	const rowStats = summary.relatedByProcess.get(processName);
+
+	return {
+		rowAverage: rowStats ? rowStats.sum / Math.max(1, rowStats.count) : 0,
+		rowMax: rowStats?.max ?? 0,
+	};
+}
+
 function renderRepeatedWindowsSummary(runData) {
 	const rows = runData.map((data, index) => {
 		const summary = summarizeWindowsCounters(data.payload ?? {});
 		const webViewStats = getWindowsProcessStats(summary, "msedgewebview2");
+		const dwmStats = getRelatedWindowsProcessStats(summary, "dwm");
 
 		return {
 			run: index + 1,
@@ -666,6 +717,8 @@ function renderRepeatedWindowsSummary(runData) {
 			webViewMedian: webViewStats.sampleMedian,
 			webViewP95: webViewStats.sampleP95,
 			webViewMax: webViewStats.rowMax,
+			dwmAverage: dwmStats.rowAverage,
+			dwmMax: dwmStats.rowMax,
 		};
 	});
 	const aggregate = {
@@ -675,12 +728,14 @@ function renderRepeatedWindowsSummary(runData) {
 		webViewMedian: summarizeNumberSeries(rows.map((row) => row.webViewMedian)),
 		webViewP95: summarizeNumberSeries(rows.map((row) => row.webViewP95)),
 		webViewMax: summarizeNumberSeries(rows.map((row) => row.webViewMax)),
+		dwmAverage: summarizeNumberSeries(rows.map((row) => row.dwmAverage)),
+		dwmMax: summarizeNumberSeries(rows.map((row) => row.dwmMax)),
 	};
 
 	return `## Repeated Run Summary
 
 ${markdownTable(
-	["Run", "Total avg 3D %", "Total max 3D %", "z-pet WebView avg row %", "z-pet WebView median sample %", "z-pet WebView p95 sample %", "z-pet WebView max row %"],
+	["Run", "Total avg 3D %", "Total max 3D %", "z-pet WebView avg row %", "z-pet WebView median sample %", "z-pet WebView p95 sample %", "z-pet WebView max row %", "DWM avg row %", "DWM max row %"],
 	rows.map((row) => [
 		row.run,
 		formatNumber(row.totalAverage),
@@ -689,6 +744,8 @@ ${markdownTable(
 		formatNumber(row.webViewMedian),
 		formatNumber(row.webViewP95),
 		formatNumber(row.webViewMax),
+		formatNumber(row.dwmAverage),
+		formatNumber(row.dwmMax),
 	]),
 )}
 
@@ -701,6 +758,8 @@ ${markdownTable(
 		["z-pet WebView median sample %", aggregate.webViewMedian.count, formatNumber(aggregate.webViewMedian.average), formatNumber(aggregate.webViewMedian.median), formatNumber(aggregate.webViewMedian.p95), formatNumber(aggregate.webViewMedian.max)],
 		["z-pet WebView p95 sample %", aggregate.webViewP95.count, formatNumber(aggregate.webViewP95.average), formatNumber(aggregate.webViewP95.median), formatNumber(aggregate.webViewP95.p95), formatNumber(aggregate.webViewP95.max)],
 		["z-pet WebView max row %", aggregate.webViewMax.count, formatNumber(aggregate.webViewMax.average), formatNumber(aggregate.webViewMax.median), formatNumber(aggregate.webViewMax.p95), formatNumber(aggregate.webViewMax.max)],
+		["DWM avg row %", aggregate.dwmAverage.count, formatNumber(aggregate.dwmAverage.average), formatNumber(aggregate.dwmAverage.median), formatNumber(aggregate.dwmAverage.p95), formatNumber(aggregate.dwmAverage.max)],
+		["DWM max row %", aggregate.dwmMax.count, formatNumber(aggregate.dwmMax.average), formatNumber(aggregate.dwmMax.median), formatNumber(aggregate.dwmMax.p95), formatNumber(aggregate.dwmMax.max)],
 	],
 )}
 `;
@@ -745,6 +804,7 @@ export function renderReport({ options, repoRoot, commit, data }) {
 - Pet scale: ${options.petScale}
 - Window size: ${options.windowSize}
 - Window state: ${options.windowState}
+- Idle experiment: ${options.idleExperiment}
 - Duration: ${options.durationSeconds}s
 - Sample interval: ${options.sampleIntervalSeconds}s
 - Repeat runs: ${options.repeatRuns}
