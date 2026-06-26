@@ -131,6 +131,8 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 ### Wave 3：透明窗口面积与安全边距收敛
 
+状态：2026-06-26 已补充尺寸事实护栏；尚未收缩窗口面积。
+
 目标：减少 Windows DWM 需要持续 alpha-blend 的透明窗口面积。
 
 工作项：
@@ -146,6 +148,12 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 - 这是 1-4 中风险最高的一项，会触碰 Host Shell / Windowing、visual geometry 和 control surface 的边界。
 - 若改变主窗口默认尺寸或长期窗口形态，需要同步 `docs/architecture/host-shell-windowing.done.md` 和 `src/tauri-config.test.ts`。
+
+当前尺寸事实：
+
+- `src-tauri/tauri.conf.json` 仍使用隐藏启动默认尺寸 `360 × 480`，用于启动阶段的透明隐藏窗口。
+- `resolvePetWindowLayout(1, false)` 的 scale 1 effective runtime window size 是 `464 × 584`，来自 `320 × 440` subject frame 加四边 `72px` safe inset。
+- `src/tauri-config.test.ts` 已显式记录这两者不同；后续真正收缩透明面积时必须同时核对 Tauri 隐藏启动尺寸、runtime layout contract、CSS `--pet-safe-inset`、resize editor handoff 和窗口位置持久化。
 
 验收：
 
