@@ -909,14 +909,14 @@ ${markdownTable(
 `;
 }
 
-function renderRepeatedRunSummary(data) {
+function renderRepeatedRunSummary(data, platform = process.platform) {
 	const runs = normalizeArray(data.runs);
 
 	if (runs.length <= 1) {
 		return "";
 	}
 
-	if (process.platform === "win32" && runs.every((run) => run.payload)) {
+	if (platform === "win32" && runs.every((run) => run.payload)) {
 		return `\n${renderRepeatedWindowsSummary(runs)}`;
 	}
 
@@ -926,14 +926,14 @@ _Repeated summary aggregation is currently implemented for Windows counter paylo
 `;
 }
 
-export function renderReport({ options, repoRoot, commit, data }) {
-	const platformLabel = process.platform === "win32"
+export function renderReport({ options, repoRoot, commit, data, platform = process.platform }) {
+	const platformLabel = platform === "win32"
 		? "Windows"
-		: process.platform === "darwin"
+		: platform === "darwin"
 			? "macOS"
-			: process.platform;
+			: platform;
 	const generatedAt = new Date().toISOString();
-	const commands = process.platform === "darwin"
+	const commands = platform === "darwin"
 		? macPowermetricsCommands(options)
 		: ["Get-Counter '\\GPU Engine(*)\\Utilization Percentage'"];
 
@@ -988,7 +988,7 @@ ${options.notes || "_No manual notes supplied._"}
 ## Captured Data
 
 ${data.summary}
-${renderRepeatedRunSummary(data)}
+${renderRepeatedRunSummary(data, platform)}
 
 ## Raw Command
 

@@ -102,6 +102,7 @@ describe('visible pet performance measurement ops script', () => {
 			options,
 			repoRoot: '/repo',
 			commit: 'abc1234',
+			platform: 'win32',
 			data: {
 				...secondRun,
 				runs: [firstRun, secondRun],
