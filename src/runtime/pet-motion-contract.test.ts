@@ -8,6 +8,7 @@ import {
 	getPetMotionPresetLayer,
 	getRequiredMotionDurationMsForPresets,
 	checkRuntimeActionMotionContract,
+	filterPetActionEffectPresets,
 	isRuntimeOnceSafeEffectPreset,
 	validateRuntimeActionMotionContract,
 	type PetActionEffectPreset,
@@ -108,5 +109,19 @@ describe('pet motion contract', () => {
 	it('returns required duration for selected action presets', () => {
 		expect(getRequiredMotionDurationMsForPresets(['overshoot-bounce', 'scale-pulse'])).toBe(980);
 		expect(getRequiredMotionDurationMsForPresets(['peek-hide-reveal', 'alert-pop'])).toBe(1100);
+	});
+
+	it('filters only disabled loop presets while preserving once motion semantics', () => {
+		const presets: PetActionEffectPreset[] = ['peek-hide-reveal', 'micro-tilt', 'alert-pop'];
+
+		expect(filterPetActionEffectPresets(presets, {
+			playbackMode: 'loop',
+			disabledLoopEffectPresets: ['peek-hide-reveal', 'alert-pop'],
+		})).toEqual(['micro-tilt']);
+
+		expect(filterPetActionEffectPresets(presets, {
+			playbackMode: 'once',
+			disabledLoopEffectPresets: ['peek-hide-reveal', 'alert-pop'],
+		})).toEqual(presets);
 	});
 });

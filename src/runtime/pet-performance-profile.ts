@@ -1,3 +1,5 @@
+import type { PetActionEffectPreset } from "./pet-motion-contract";
+
 export type PetPerformancePlatform = "windows" | "mac" | "linux" | "browser";
 export type PetPerformancePowerMode = "default" | "low-power";
 
@@ -13,6 +15,7 @@ export interface PetIdleAnimationPolicy {
 
 export interface PetVisualEffectsPolicy {
 	mode: "default" | "reduced";
+	disabledLoopEffectPresets: readonly PetActionEffectPreset[];
 }
 
 export interface PetPerformanceProfile {
@@ -42,6 +45,7 @@ export const DEFAULT_PET_PERFORMANCE_PROFILE: PetPerformanceProfile = {
 	idleAnimation: DEFAULT_PET_IDLE_ANIMATION_POLICY,
 	visualEffects: {
 		mode: "default",
+		disabledLoopEffectPresets: [],
 	},
 };
 
@@ -67,6 +71,13 @@ export function createPetPerformanceProfile(
 			},
 			visualEffects: {
 				mode: "reduced",
+				disabledLoopEffectPresets: [
+					"overshoot-bounce",
+					"freeze-then-release",
+					"peek-hide-reveal",
+					"alert-pop",
+					"soft-opacity-breath",
+				],
 			},
 		};
 	}
@@ -81,6 +92,7 @@ export function createPetPerformanceProfile(
 			},
 			visualEffects: {
 				mode: "default",
+				disabledLoopEffectPresets: [],
 			},
 		};
 	}
@@ -91,6 +103,7 @@ export function createPetPerformanceProfile(
 		idleAnimation: DEFAULT_PET_IDLE_ANIMATION_POLICY,
 		visualEffects: {
 			mode: "default",
+			disabledLoopEffectPresets: [],
 		},
 	};
 }

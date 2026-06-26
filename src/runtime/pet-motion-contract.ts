@@ -151,6 +151,26 @@ export function isRuntimeOnceSafeEffectPreset(preset: PetActionEffectPreset): bo
 	return !unsafePresets.includes(preset);
 }
 
+export function filterPetActionEffectPresets(
+	presets: readonly PetActionEffectPreset[],
+	options: {
+		playbackMode: 'once' | 'loop' | null;
+		disabledLoopEffectPresets?: readonly PetActionEffectPreset[];
+	},
+): PetActionEffectPreset[] {
+	if (options.playbackMode !== 'loop') {
+		return [...presets];
+	}
+
+	const disabledPresets = options.disabledLoopEffectPresets ?? [];
+
+	if (disabledPresets.length === 0) {
+		return [...presets];
+	}
+
+	return presets.filter((preset) => !disabledPresets.includes(preset));
+}
+
 export function getRequiredMotionDurationMsForPresets(presets: readonly PetActionEffectPreset[]): number {
 	return presets.reduce((durationMs, preset) => {
 		return Math.max(durationMs, PET_MOTION_PRESET_ONCE_DURATIONS_MS[preset]);

@@ -1,5 +1,6 @@
 import type { PetAppliedPetAction } from './pet-applied-actions';
 import type { PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';
+import { filterPetActionEffectPresets, type PetActionEffectPreset } from './pet-motion-contract';
 import {
 	PET_FLIP_TO_IDLE_CLASS,
 	PET_FLIP_TO_WORKING_CLASS,
@@ -28,6 +29,7 @@ interface CreatePetRuntimeRendererOptions {
 	resolveSnapshot: (slot: PetMode) => PetResolvedAppearanceSnapshot | null;
 	getCurrentMode: () => PetMode;
 	resolveLivePlaybackMode: (appliedAction: PetAppliedPetAction | null) => 'once' | 'loop' | null;
+	resolveDisabledLoopEffectPresets?: () => readonly PetActionEffectPreset[];
 	syncIdleAnimation?: (input: { mode: PetMode; appliedAction: PetAppliedPetAction | null }) => void;
 }
 
@@ -41,6 +43,7 @@ export function createPetRuntimeRenderer({
 	resolveSnapshot,
 	getCurrentMode,
 	resolveLivePlaybackMode,
+	resolveDisabledLoopEffectPresets = () => [],
 	syncIdleAnimation,
 }: CreatePetRuntimeRendererOptions) {
 	const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
@@ -151,10 +154,16 @@ export function createPetRuntimeRenderer({
 			return;
 		}
 
+		const playbackMode = resolveLivePlaybackMode(appliedAction);
+		const effectPresets = filterPetActionEffectPresets(appliedAction.effectPresets, {
+			playbackMode,
+			disabledLoopEffectPresets: resolveDisabledLoopEffectPresets(),
+		});
+
 		syncAttribute(stage, 'data-pet-applied-action-id', appliedAction.reviewActionId);
 		syncAttribute(stage, 'data-pet-applied-action-label', appliedAction.label);
-		syncAttribute(stage, 'data-pet-effect-presets', appliedAction.effectPresets.join(' '));
-		syncAttribute(stage, 'data-pet-playback-mode', resolveLivePlaybackMode(appliedAction));
+		syncAttribute(stage, 'data-pet-effect-presets', effectPresets.length > 0 ? effectPresets.join(' ') : null);
+		syncAttribute(stage, 'data-pet-playback-mode', playbackMode);
 	}
 
 	function syncRenderedMode(mode: PetMode, slot: PetMode = mode, appliedAction: PetAppliedPetAction | null = null): void {

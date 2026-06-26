@@ -10,6 +10,7 @@ describe("pet performance profile", () => {
 		expect(profile.idleAnimation.enabled).toBe(true);
 		expect(profile.idleAnimation.targetFps).toBe(30);
 		expect(profile.visualEffects.mode).toBe("default");
+		expect(profile.visualEffects.disabledLoopEffectPresets).toEqual([]);
 	});
 
 	it("keeps browser preview on the neutral high quality cadence", () => {
@@ -20,6 +21,7 @@ describe("pet performance profile", () => {
 		expect(profile.idleAnimation.enabled).toBe(true);
 		expect(profile.idleAnimation.targetFps).toBe(60);
 		expect(profile.visualEffects.mode).toBe("default");
+		expect(profile.visualEffects.disabledLoopEffectPresets).toEqual([]);
 	});
 
 	it("reserves an explicit Windows low power profile without changing the default path", () => {
@@ -35,6 +37,13 @@ describe("pet performance profile", () => {
 		expect(profile.idleAnimation.rotateDeg).toBeLessThan(1.6);
 		expect(profile.idleAnimation.scaleAmplitude).toBeLessThan(0.018);
 		expect(profile.visualEffects.mode).toBe("reduced");
+		expect(profile.visualEffects.disabledLoopEffectPresets).toEqual([
+			"overshoot-bounce",
+			"freeze-then-release",
+			"peek-hide-reveal",
+			"alert-pop",
+			"soft-opacity-breath",
+		]);
 	});
 
 	it("ignores low power requests on non-Windows platforms for now", () => {
@@ -46,5 +55,6 @@ describe("pet performance profile", () => {
 		expect(profile.powerMode).toBe("default");
 		expect(profile.idleAnimation.targetFps).toBe(60);
 		expect(profile.visualEffects.mode).toBe("default");
+		expect(profile.visualEffects.disabledLoopEffectPresets).toEqual([]);
 	});
 });

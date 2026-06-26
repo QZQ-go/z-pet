@@ -197,6 +197,7 @@ export function createPetRuntime({
   });
   let renderedAppliedAction = orchestrator.getCurrentAppliedAction();
   let renderer: ReturnType<typeof createPetRuntimeRenderer>;
+  let activePerformanceProfile = performanceProfile;
   const idleAnimationDriver = createPetIdleAnimationDriver({
     stage,
     policy: performanceProfile.idleAnimation,
@@ -521,6 +522,8 @@ export function createPetRuntime({
     resolveSnapshot,
     getCurrentMode: () => state.mode,
     resolveLivePlaybackMode: motionLifecycle.resolveLivePlaybackMode,
+    resolveDisabledLoopEffectPresets: () =>
+      activePerformanceProfile.visualEffects.disabledLoopEffectPresets,
     syncIdleAnimation: idleAnimationDriver.sync,
   });
 
@@ -1341,7 +1344,15 @@ export function createPetRuntime({
       return { ...lastDiagnosticSnapshot };
     },
     setPerformanceProfile(profile: PetPerformanceProfile): void {
+      activePerformanceProfile = profile;
       idleAnimationDriver.setPolicy(profile.idleAnimation);
+      renderer.render({
+        mode: state.mode,
+        visualSlot: state.mode,
+        animateFlip: false,
+        from: state.mode,
+        appliedAction: renderedAppliedAction,
+      });
     },
     setRenderingActive(active: boolean): void {
       idleAnimationDriver.setRenderingActive(active);

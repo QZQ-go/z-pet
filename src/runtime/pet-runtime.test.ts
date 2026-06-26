@@ -6,6 +6,7 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import type { PetHitTester } from "./pet-hit-test";
 import { createPetImageManager } from "../asset-store/pet-image-manager";
 import { createPetRuntime } from "./pet-runtime";
+import { createPetPerformanceProfile } from "./pet-performance-profile";
 import {
   PET_FEEDBACK_DURATION_MS,
   PET_FLIP_TO_IDLE_CLASS,
@@ -468,6 +469,35 @@ describe("pet-runtime", () => {
     expect(harness.stage.dataset.petEffectPresets).toBe(
       "peek-hide-reveal micro-tilt",
     );
+  });
+
+  it("updates active loop effect presets when the performance profile changes", () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: { mode: "feedback-head-pat" },
+      appearance: createTestAppearance(),
+    });
+
+    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petEffectPresets).toBe(
+      "peek-hide-reveal micro-tilt",
+    );
+
+    runtime.setPerformanceProfile(
+      createPetPerformanceProfile("windows", { powerMode: "low-power" }),
+    );
+
+    expect(harness.stage.dataset.petAppliedActionId).toBe("peek-out");
+    expect(harness.stage.dataset.petEffectPresets).toBe("micro-tilt");
+    expect(harness.stage.dataset.petPlaybackMode).toBe("loop");
   });
 
   it("does not rerender the current stage when selected applied actions update mid-mode", async () => {

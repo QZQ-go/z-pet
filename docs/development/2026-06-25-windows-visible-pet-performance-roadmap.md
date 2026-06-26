@@ -201,7 +201,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 ### Wave 5：Windows 低功耗 profile 预留
 
-状态：内部 profile 与用户可选入口已于 2026-06-26 落地；尚未限制高成本 loop effect，真实视觉验收与真机性能数据仍待补。
+状态：内部 profile、用户可选入口与高成本 loop effect 限制已于 2026-06-26 落地；真实视觉验收与真机性能数据仍待补。
 
 目标：给对电池或温度敏感的 Windows 用户保留更激进选项，但不作为默认体验。
 
@@ -215,9 +215,9 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 验收：
 
 - 默认体验不进入低功耗 profile：`createPetPerformanceProfile("windows")` 仍返回 `powerMode: "default"`、Windows idle `30fps` 和默认视觉效果。
-- 已有显式低功耗预留：`createPetPerformanceProfile("windows", { powerMode: "low-power" })` 返回 `15fps`、更低 idle 位移 / 旋转 / 缩放幅度，并把 `visualEffects.mode` 设为 `reduced`。
+- 已有显式低功耗预留：`createPetPerformanceProfile("windows", { powerMode: "low-power" })` 返回 `15fps`、更低 idle 位移 / 旋转 / 缩放幅度，并把 `visualEffects.mode` 设为 `reduced`；该 profile 还会在 loop playback 下禁用 `overshoot-bounce`、`freeze-then-release`、`peek-hide-reveal`、`alert-pop` 和 `soft-opacity-breath`，once 动作仍保留原 motion 语义。
 - 主桌宠 `.pet-stage` 已写入 `data-pet-performance-power-mode` 与 `data-pet-visual-effects`；用户可通过主桌宠右键菜单的 `省电模式` checkbox 或内嵌 settings panel 的 `性能模式` radio 持久化 `PetPreferences.performancePowerMode`，偏好变化会立即重新解析 performance profile 并更新 runtime idle policy / stage metadata。当前低功耗视觉降级只在 Windows 显式 `low-power + reduced` 时降低主桌宠 settings panel、context menu、resize actions 的 blur / shadow，不影响默认路径；Mac / Linux / Browser 即使保留已保存的 `low-power` 偏好，也会按平台 profile 回落为默认运行效果。
-- 待补：真实视觉验收、loop effect 限制策略和 Windows 真机性能数据。
+- 待补：真实视觉验收和 Windows 真机性能数据。
 
 ## 测量与验收口径
 

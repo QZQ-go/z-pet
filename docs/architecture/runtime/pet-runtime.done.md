@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-26
-> 更新触发：Windows visible pet performance Wave 5 用户可选低功耗 profile
+> 更新触发：Windows visible pet performance Wave 5 low-power loop effect 限制
 
 ## 职责
 
@@ -102,7 +102,7 @@
 
 当前 `src/runtime/pet-runtime.ts` 已经收敛为运行时核心：它继续装配调度器、编排器、applied action lifecycle、命中同步与运行时命令，但把 DOM 细节收敛到了 `src/runtime/pet-runtime-renderer.ts`，把 once action 完成计时收敛到了 `src/runtime/pet-motion-lifecycle.ts`，把点击区域解释收敛到了 `src/runtime/pet-feedback-target.ts`。后续如果新增行为规则，应优先扩展运行时契约、scheduler、orchestrator 或 lifecycle helper，而不是回到装配层或渲染层里用零散 DOM 逻辑硬接。
 
-基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入单一 `--pet-idle-transform` motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。driver 必须同时响应 DOM `visibilitychange` 与 shell-level rendering-active 信号：前者覆盖浏览器 / WebView 页面可见性，后者覆盖 Tauri 原生 `window.hide()`、托盘和快捷键路径。`setRenderingActive(false)` 只清理 idle frame 与 CSS 变量，不清空 scheduler / mode / applied action 语义；恢复为 true 后，如果仍处于可见基础 idle 条件，则继续按 profile 调度。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。用户可通过 `PetPreferences.performancePowerMode` 请求低功耗；主桌宠装配层用 `createPetPerformanceProfile(platform, { powerMode })` 解析最终 profile，并在偏好变化时通过 `runtime.setPerformanceProfile(profile)` 即时更新 idle driver policy。只有 Windows 会实际进入 `low-power`、降到 `15fps` 和更低 idle 幅度，并通过装配层写入 `.pet-stage` 的 `data-pet-performance-power-mode` / `data-pet-visual-effects` 触发主桌宠表面的轻量视觉降级；默认路径不进入低功耗，也不把平台识别逻辑下放给 runtime。
+基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入单一 `--pet-idle-transform` motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。driver 必须同时响应 DOM `visibilitychange` 与 shell-level rendering-active 信号：前者覆盖浏览器 / WebView 页面可见性，后者覆盖 Tauri 原生 `window.hide()`、托盘和快捷键路径。`setRenderingActive(false)` 只清理 idle frame 与 CSS 变量，不清空 scheduler / mode / applied action 语义；恢复为 true 后，如果仍处于可见基础 idle 条件，则继续按 profile 调度。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。用户可通过 `PetPreferences.performancePowerMode` 请求低功耗；主桌宠装配层用 `createPetPerformanceProfile(platform, { powerMode })` 解析最终 profile，并在偏好变化时通过 `runtime.setPerformanceProfile(profile)` 即时更新 idle driver policy 与当前 applied action 渲染。只有 Windows 会实际进入 `low-power`、降到 `15fps` 和更低 idle 幅度，并通过装配层写入 `.pet-stage` 的 `data-pet-performance-power-mode` / `data-pet-visual-effects` 触发主桌宠表面的轻量视觉降级；默认路径不进入低功耗，也不把平台识别逻辑下放给 runtime。
 
 当前 `PetMode` 由 `src/runtime/pet-state.ts` 定义，覆盖：
 
@@ -212,7 +212,7 @@
 - `frame` 这类较宽的 canonical layer 可以在 runtime 内部继续细分为 `translate-y-bob`、`overshoot-bounce`、`freeze-then-release`、`alert-pop` 等 sublayer，但这些 sublayer 仍归属于同一个 canonical layer；
 - 若某个 preview 为了 authoring 可理解性故意偏离 runtime layer contract，必须被记录为受控 UX 例外。
 
-当前 runtime、action editor preview 和 playground review 已经共享 frame / tilt / scale / mask / image motion layer contract。runtime 通过 `src/runtime/pet-runtime-renderer.ts` 把 `data-pet-effect-presets` / `data-pet-playback-mode` 写到 `.pet-stage`，CSS 按 `src/runtime/pet-motion-contract.ts` 中的 preset-to-layer 语义落到对应 layer 或 sublayer。后续新增 preset 不应重新绕过 layer contract 回到直接 `.pet-image` 组合 selector。
+当前 runtime、action editor preview 和 playground review 已经共享 frame / tilt / scale / mask / image motion layer contract。runtime 通过 `src/runtime/pet-runtime-renderer.ts` 把 `data-pet-effect-presets` / `data-pet-playback-mode` 写到 `.pet-stage`，CSS 按 `src/runtime/pet-motion-contract.ts` 中的 preset-to-layer 语义落到对应 layer 或 sublayer。performance profile 可以通过 `visualEffects.disabledLoopEffectPresets` 在 loop playback 下过滤高成本 preset；过滤发生在 renderer 写 dataset 前，once 动作保持原 motion 语义。后续新增 preset 不应重新绕过 layer contract 回到直接 `.pet-image` 组合 selector。
 
 ## Applied Action Handoff Invariant
 
