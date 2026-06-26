@@ -1,10 +1,12 @@
 import type { PetStageVisualSnapshot, PetVisualSlot } from '../asset-store/pet-appearance';
+import type { PetPerformancePowerMode } from './pet-performance-profile';
 import { getPetModeClass, type PetMode } from './pet-state';
 
 export interface PetStageContextMenuAction {
   id: string;
   label: string;
   destructive?: boolean;
+  checked?: boolean;
 }
 
 export interface PetStageContextMenuGroup {
@@ -28,6 +30,7 @@ export interface RenderPetStageOptions {
     isOpen: boolean;
     idleRestDelayMs: number;
     restDurationMs: number;
+    performancePowerMode: PetPerformancePowerMode;
     appearancePreviewSources: Record<PetVisualSlot, string>;
     customizedSlots: Partial<Record<PetVisualSlot, boolean>>;
   };
@@ -120,7 +123,13 @@ function renderPetContextMenuGroups(groups: readonly PetStageContextMenuGroup[] 
   return groups.map((group, index) => `
         ${index > 0 ? '<div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>' : ''}
         <div class="pet-context-menu__group${group.kind === 'danger' ? ' pet-context-menu__group--danger' : ''}" role="group" aria-label="${group.label}">
-          ${group.actions.map((action) => `<button class="pet-context-menu__action" role="menuitem" type="button" data-action="${action.id}"${action.destructive ? ' data-destructive="true"' : ''}>${action.label}</button>`).join('')}
+          ${group.actions.map((action) => {
+            const role = typeof action.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem';
+            const checkedAttribute = typeof action.checked === 'boolean'
+              ? ` aria-checked="${action.checked ? 'true' : 'false'}" data-checked="${action.checked ? 'true' : 'false'}"`
+              : '';
+            return `<button class="pet-context-menu__action" role="${role}" type="button" data-action="${action.id}"${checkedAttribute}${action.destructive ? ' data-destructive="true"' : ''}>${action.label}</button>`;
+          }).join('')}
         </div>
       `.trim()).join('');
 }
@@ -206,6 +215,19 @@ export function renderPetStage({
                 <output data-setting-output="rest-duration">${formatDurationLabel(settingsUi?.restDurationMs ?? 5000)}</output>
               </span>
             </label>
+            <fieldset class="pet-settings-field pet-settings-field--segmented">
+              <legend>性能模式</legend>
+              <span class="pet-settings-segmented-control" role="radiogroup" aria-label="性能模式">
+                <label>
+                  <input data-setting="performance-power-mode" type="radio" name="performance-power-mode" value="default"${(settingsUi?.performancePowerMode ?? 'default') === 'default' ? ' checked' : ''} />
+                  <span>默认</span>
+                </label>
+                <label>
+                  <input data-setting="performance-power-mode" type="radio" name="performance-power-mode" value="low-power"${settingsUi?.performancePowerMode === 'low-power' ? ' checked' : ''} />
+                  <span>省电</span>
+                </label>
+              </span>
+            </fieldset>
           </section>
           <section class="pet-settings-panel__section">
             <div class="pet-settings-panel__section-copy">

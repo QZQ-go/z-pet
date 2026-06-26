@@ -43,6 +43,7 @@ export {
   sanitizeGalleryItems,
   sanitizeGallerySystemItemNames,
   sanitizePetWindowPosition,
+  sanitizePerformancePowerMode,
   sanitizeRemovedActionEditorActionGroupIds,
   sanitizeRestConfig,
   sanitizeSchedulerConfig,
@@ -62,6 +63,7 @@ export {
 } from './pet-suite-policy';
 export {
   DEFAULT_DIVIDER_PERCENT,
+  DEFAULT_PERFORMANCE_POWER_MODE,
   DEFAULT_PET_SCALE,
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,

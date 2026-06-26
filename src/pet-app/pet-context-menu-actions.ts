@@ -1,9 +1,12 @@
+import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
+
 export type PetContextMenuSurface = "desktop" | "chatDocked";
 
 export type PetContextMenuActionId =
 	| "open-chat"
 	| "close-chat"
 	| "open-settings"
+	| "toggle-low-power"
 	| "resize"
 	| "hide-pet"
 	| "show-pet"
@@ -13,6 +16,7 @@ export interface PetContextMenuAction {
 	id: PetContextMenuActionId;
 	label: string;
 	destructive?: boolean;
+	checked?: boolean;
 }
 
 export interface PetContextMenuGroup {
@@ -27,6 +31,7 @@ interface BasePetContextMenuAction {
 	chatDockedLabel?: string;
 	surfaces: readonly PetContextMenuSurface[];
 	destructive?: boolean;
+	checkable?: boolean;
 }
 
 interface BasePetContextMenuGroup {
@@ -59,6 +64,12 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 				desktopLabel: "打开控制台",
 				chatDockedLabel: "打开控制台",
 				surfaces: ["desktop", "chatDocked"],
+			},
+			{
+				id: "toggle-low-power",
+				desktopLabel: "省电模式",
+				surfaces: ["desktop"],
+				checkable: true,
 			},
 			{
 				id: "resize",
@@ -95,7 +106,10 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 
 export function getPetContextMenuGroups(
 	surface: PetContextMenuSurface,
-	options: { chatPresenceFolded?: boolean } = {},
+	options: {
+		chatPresenceFolded?: boolean;
+		performancePowerMode?: PetPerformancePowerMode;
+	} = {},
 ): PetContextMenuGroup[] {
 	return baseGroups
 		.map((group) => ({
@@ -125,6 +139,9 @@ export function getPetContextMenuGroups(
 					id: action.id,
 					label,
 					destructive: action.destructive,
+					checked: action.checkable
+						? options.performancePowerMode === "low-power"
+						: undefined,
 				}];
 			}),
 		}))

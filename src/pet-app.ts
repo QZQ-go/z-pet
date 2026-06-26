@@ -105,7 +105,10 @@ export function mountPetApp(
 	});
 	let currentEffectivePetScale = initialEffectivePetScale;
 	let currentMode: PetMode = state.mode;
-	const performanceProfile = createPetPerformanceProfile(resolvePlatformOs());
+	const performancePlatform = resolvePlatformOs();
+	const performanceProfile = createPetPerformanceProfile(performancePlatform, {
+		powerMode: initialPreferences.performancePowerMode,
+	});
 
 	root.innerHTML = renderInitialPetAppStage({
 		mode: state.mode,
@@ -113,6 +116,7 @@ export function mountPetApp(
 		backAssetSrc: initialAsset.src,
 		petScale: initialEffectivePetScale,
 		schedulerConfig: initialPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
+		performancePowerMode: initialPreferences.performancePowerMode,
 		appearance: initialAppearance,
 		appearanceSources: initialAppearanceSources,
 	});
@@ -540,6 +544,14 @@ export function mountPetApp(
 			imageManager: activeImageManager,
 			providedHitTester: hitTester,
 			runtime: getRuntime(),
+			resolvePerformanceProfile: (preferences) =>
+				createPetPerformanceProfile(performancePlatform, {
+					powerMode: preferences.performancePowerMode,
+				}),
+			syncPerformanceProfile(profile) {
+				mountedElements.stage.dataset.petPerformancePowerMode = profile.powerMode;
+				mountedElements.stage.dataset.petVisualEffects = profile.visualEffects.mode;
+			},
 			maxPetScale,
 			getCurrentEffectivePetScale: () => currentEffectivePetScale,
 			getCurrentMode: () => currentMode,

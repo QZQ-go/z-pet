@@ -8,6 +8,7 @@ import {
 	createCustomizedSlots,
 } from "../state/pet-appearance-preferences";
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG, type PetRuntimeRestConfig, type PetSchedulerConfig } from "../runtime/pet-runtime-contract";
+import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
 import type { RenderPetStageOptions } from "../runtime/pet-stage";
 import type { PetMode } from "../runtime/pet-state";
 import { getPetContextMenuGroups } from "./pet-context-menu-actions";
@@ -19,6 +20,7 @@ export interface CreateInitialPetAppStageViewModelOptions {
 	petScale: number;
 	schedulerConfig?: PetSchedulerConfig;
 	restConfig?: PetRuntimeRestConfig;
+	performancePowerMode?: PetPerformancePowerMode;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 }
@@ -30,6 +32,7 @@ export function createInitialPetAppStageViewModel({
 	petScale,
 	schedulerConfig,
 	restConfig,
+	performancePowerMode = "default",
 	appearance,
 	appearanceSources,
 }: CreateInitialPetAppStageViewModelOptions): RenderPetStageOptions {
@@ -45,11 +48,14 @@ export function createInitialPetAppStageViewModel({
 			backAssetSrc,
 		}),
 		petScale,
-		contextMenuGroups: getPetContextMenuGroups("desktop"),
+		contextMenuGroups: getPetContextMenuGroups("desktop", {
+			performancePowerMode,
+		}),
 		settingsUi: {
 			isOpen: false,
 			idleRestDelayMs: effectiveSchedulerConfig.freeActivityDelayMs,
 			restDurationMs: restConfig?.restDurationMs ?? DEFAULT_PET_REST_CONFIG.restDurationMs,
+			performancePowerMode,
 			appearancePreviewSources: createAppearancePreviewSources(appearance),
 			customizedSlots: createCustomizedSlots(appearanceSources),
 		},

@@ -69,6 +69,7 @@ function createElements() {
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
           <button type="button" data-action="open-settings">打开控制台</button>
+          <button type="button" data-action="toggle-low-power" role="menuitemcheckbox" aria-checked="false" data-checked="false">省电模式</button>
           <button type="button" data-action="resize">调整大小</button>
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
@@ -89,6 +90,14 @@ function createElements() {
           <output data-setting-output="idle-rest-delay">20 秒</output>
           <input data-setting="rest-duration" type="range" min="2000" max="20000" step="500" value="5000" />
           <output data-setting-output="rest-duration">5 秒</output>
+          <label>
+            <input data-setting="performance-power-mode" type="radio" name="performance-power-mode" value="default" checked />
+            <span>默认</span>
+          </label>
+          <label>
+            <input data-setting="performance-power-mode" type="radio" name="performance-power-mode" value="low-power" />
+            <span>省电</span>
+          </label>
           <button type="button" data-action="reset-settings">恢复全部默认</button>
         </section>
         <div class="pet-resize-overlay" hidden>
@@ -118,6 +127,7 @@ function createElements() {
   const chatAction = document.body.querySelector<HTMLElement>('[data-action="open-chat"]');
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
   const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
+  const performancePowerModeAction = document.body.querySelector<HTMLElement>('[data-action="toggle-low-power"]');
   const hidePetAction = document.body.querySelector<HTMLElement>('[data-action="hide-pet"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
@@ -132,6 +142,9 @@ function createElements() {
   const idleRestDelayOutput = document.body.querySelector<HTMLOutputElement>('[data-setting-output="idle-rest-delay"]');
   const restDurationInput = document.body.querySelector<HTMLInputElement>('[data-setting="rest-duration"]');
   const restDurationOutput = document.body.querySelector<HTMLOutputElement>('[data-setting-output="rest-duration"]');
+  const performancePowerModeInputs = Array.from(
+    document.body.querySelectorAll<HTMLInputElement>('[data-setting="performance-power-mode"]'),
+  );
 
   if (
     !centralStage
@@ -141,6 +154,7 @@ function createElements() {
     || !chatAction
     || !resizeAction
     || !settingsAction
+    || !performancePowerModeAction
     || !hidePetAction
     || !closeWindowAction
     || !resizeOverlay
@@ -154,6 +168,7 @@ function createElements() {
     || !idleRestDelayOutput
     || !restDurationInput
     || !restDurationOutput
+    || performancePowerModeInputs.length !== 2
     || resizeHandles.length !== 4
   ) {
     throw new Error('Failed to create test elements');
@@ -168,6 +183,7 @@ function createElements() {
     chatAction,
     resizeAction,
     settingsAction,
+    performancePowerModeAction,
     hidePetAction,
     closeWindowAction,
     resizeOverlay,
@@ -182,6 +198,7 @@ function createElements() {
     idleRestDelayOutput,
     restDurationInput,
     restDurationOutput,
+    performancePowerModeInputs,
   };
 }
 
@@ -266,6 +283,7 @@ describe('pet-control-surface', () => {
     expect(elements.resizeScaleLabel.hidden).toBe(true);
     await vi.advanceTimersByTimeAsync(220);
     await Promise.resolve();
+    await Promise.resolve();
 
     expect(elements.resizeOverlay.hidden).toBe(true);
     expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
@@ -276,11 +294,18 @@ describe('pet-control-surface', () => {
     const runtimeCommands: PetRuntimeCommand[] = [];
     const resizeLayoutStates: Array<boolean | undefined> = [];
     let resolveLayout!: () => void;
+    let deferNextLayout = true;
     const syncWindowLayout = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
+      () => {
+        if (!deferNextLayout) {
+          return Promise.resolve();
+        }
+
+        deferNextLayout = false;
+        return new Promise<void>((resolve) => {
           resolveLayout = resolve;
-        }),
+        });
+      },
     );
 
     const controlSurface = createPetControlSurface({
@@ -1101,6 +1126,68 @@ describe('pet-control-surface', () => {
 
     expect(loadPetPreferences(storage as Storage).restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
     expect(loadPetPreferences(storage as Storage).dividerPercent).toBe(35);
+  });
+
+  it('persists the embedded performance mode toggle and resets it with local settings', () => {
+    const elements = createElements();
+    const storage = createStorageStub();
+    const preferencesService = createPreferencesServiceStub(storage);
+    const lowPowerInput = elements.performancePowerModeInputs.find(
+      (input) => input.value === 'low-power',
+    );
+
+    if (!lowPowerInput) {
+      throw new Error('Expected low power input');
+    }
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      configuredPetScale: 1,
+      preferencesService,
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    lowPowerInput.checked = true;
+    lowPowerInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(loadPetPreferences(storage as Storage).performancePowerMode).toBe('low-power');
+
+    elements.resetSettingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(loadPetPreferences(storage as Storage).performancePowerMode).toBe('default');
+  });
+
+  it('toggles low power mode from the reachable context menu action', () => {
+    const elements = createElements();
+    const storage = createStorageStub();
+    const preferencesService = createPreferencesServiceStub(storage);
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      configuredPetScale: 1,
+      preferencesService,
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+
+    expect(elements.performancePowerModeAction.getAttribute('aria-checked')).toBe('false');
+
+    elements.performancePowerModeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(loadPetPreferences(storage as Storage).performancePowerMode).toBe('low-power');
+    expect(elements.performancePowerModeAction.getAttribute('aria-checked')).toBe('true');
+    expect(elements.performancePowerModeAction.dataset.checked).toBe('true');
+
+    elements.performancePowerModeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(loadPetPreferences(storage as Storage).performancePowerMode).toBe('default');
+    expect(elements.performancePowerModeAction.getAttribute('aria-checked')).toBe('false');
   });
 
   it('keeps the latest stored divider percentage when the pet window later saves unrelated preferences', () => {

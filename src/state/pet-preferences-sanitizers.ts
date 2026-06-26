@@ -23,6 +23,7 @@ import {
 } from '../runtime/pet-runtime-contract';
 import {
   DEFAULT_DIVIDER_PERCENT,
+  DEFAULT_PERFORMANCE_POWER_MODE,
   DEFAULT_PET_SCALE,
   MAX_DIVIDER_PERCENT,
   MAX_IDLE_REST_DELAY_MS,
@@ -35,6 +36,7 @@ import {
   SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS,
   SUPPORTED_PET_VISUAL_SLOTS,
 } from './pet-preferences-types';
+import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import type {
   PetActionGroupMaterialPool,
   PetActionGroupMaterialRef,
@@ -96,6 +98,10 @@ export function clampDividerPercent(value: unknown): number {
   }
 
   return Math.min(MAX_DIVIDER_PERCENT, Math.max(MIN_DIVIDER_PERCENT, Math.round(value)));
+}
+
+export function sanitizePerformancePowerMode(value: unknown): PetPerformancePowerMode {
+  return value === 'low-power' ? 'low-power' : DEFAULT_PERFORMANCE_POWER_MODE;
 }
 
 export function sanitizePetWindowPosition(value: unknown): PetWindowPosition | undefined {

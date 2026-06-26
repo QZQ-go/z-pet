@@ -23,6 +23,9 @@ import {
   DEFAULT_PET_TRIGGER_BINDINGS,
 } from './pet-trigger-bindings';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import {
+  DEFAULT_PERFORMANCE_POWER_MODE,
+} from './pet-preferences-types';
 import type {
   PetLocalAppState,
   PetPreferences,
@@ -84,6 +87,7 @@ export function projectPreferencesFromSuiteLibrary(
     ...(activeSuite.aiPersona ? { aiPersona: clonePetAiPersona(activeSuite.aiPersona) } : {}),
     gallerySystemItemNames: { ...projectedLocalAppState.gallerySystemItemNames },
     dividerPercent: projectedLocalAppState.dividerPercent,
+    performancePowerMode: DEFAULT_PERFORMANCE_POWER_MODE,
     suiteLibrary,
     localAppState: projectedLocalAppState,
   };

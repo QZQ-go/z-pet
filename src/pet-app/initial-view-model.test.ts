@@ -30,6 +30,7 @@ describe("initial-view-model", () => {
 				idleRestDelayMs: 12000,
 				restDurationMs: 4500,
 			},
+			performancePowerMode: "low-power",
 			appearance: createInitialViewModelAppearance(),
 			appearanceSources: {
 				idle: "/custom-idle.webp",
@@ -47,6 +48,7 @@ describe("initial-view-model", () => {
 			isOpen: false,
 			idleRestDelayMs: 12000,
 			restDurationMs: 4500,
+			performancePowerMode: "low-power",
 			customizedSlots: {
 				idle: true,
 			},
@@ -55,6 +57,14 @@ describe("initial-view-model", () => {
 			"/idle.webp",
 		);
 		expect(viewModel.settingsUi?.customizedSlots.expression).toBeUndefined();
+		expect(
+			viewModel.contextMenuGroups
+				?.flatMap((group) => group.actions)
+				.find((action) => action.id === "toggle-low-power"),
+		).toMatchObject({
+			label: "省电模式",
+			checked: true,
+		});
 		expect(viewModel.resizeUi).toEqual({
 			isMenuOpen: false,
 			menuX: 0,

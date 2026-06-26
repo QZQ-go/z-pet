@@ -8,6 +8,7 @@ import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-as
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import {
 	DEFAULT_DIVIDER_PERCENT,
+	DEFAULT_PERFORMANCE_POWER_MODE,
 	DEFAULT_PET_SCALE,
 	DEFAULT_PET_SUITE_ID,
 	DEFAULT_PET_SUITE_NAME,
@@ -99,6 +100,7 @@ describe("pet-preferences", () => {
 			aiPersona: createDefaultPetAiPersona(),
 			gallerySystemItemNames: {},
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
+			performancePowerMode: DEFAULT_PERFORMANCE_POWER_MODE,
 			suiteLibrary: {
 				activeSuiteId: DEFAULT_PET_SUITE_ID,
 				suites: [

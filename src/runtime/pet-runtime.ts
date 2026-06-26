@@ -121,6 +121,7 @@ export interface PetRuntime {
   detach(): void;
   dispatch(command: PetRuntimeCommand): Promise<PetRuntimeCommandResult>;
   getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot;
+  setPerformanceProfile(profile: PetPerformanceProfile): void;
   setRenderingActive(active: boolean): void;
   syncInteractivityFromCursor(): Promise<void>;
 }
@@ -1338,6 +1339,9 @@ export function createPetRuntime({
     },
     getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot {
       return { ...lastDiagnosticSnapshot };
+    },
+    setPerformanceProfile(profile: PetPerformanceProfile): void {
+      idleAnimationDriver.setPolicy(profile.idleAnimation);
     },
     setRenderingActive(active: boolean): void {
       idleAnimationDriver.setRenderingActive(active);

@@ -45,6 +45,7 @@ const desktopContextMenuGroups = [
     label: 'Pet settings',
     actions: [
       { id: 'open-settings', label: '打开控制台' },
+      { id: 'toggle-low-power', label: '省电模式', checked: true },
       { id: 'resize', label: '调整大小' },
     ],
   },
@@ -241,6 +242,8 @@ describe('pet-stage', () => {
     expect(markup).toContain('class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit"');
     expect(markup).toContain('聊天');
     expect(markup).toContain('打开控制台');
+    expect(markup).toContain('role="menuitemcheckbox" type="button" data-action="toggle-low-power" aria-checked="true" data-checked="true"');
+    expect(markup).toContain('省电模式');
     expect(markup).not.toContain('AI 设置');
     expect(markup).toContain('调整大小');
     expect(markup).toContain('隐藏桌宠');
@@ -250,7 +253,8 @@ describe('pet-stage', () => {
     expect(markup.match(/pet-context-menu__separator/g)).toHaveLength(2);
     expect(markup.indexOf('data-action="open-chat"')).toBeLessThan(markup.indexOf('data-action="open-settings"'));
     expect(markup).not.toContain('data-action="open-ai-settings"');
-    expect(markup.indexOf('data-action="open-settings"')).toBeLessThan(markup.indexOf('data-action="resize"'));
+    expect(markup.indexOf('data-action="open-settings"')).toBeLessThan(markup.indexOf('data-action="toggle-low-power"'));
+    expect(markup.indexOf('data-action="toggle-low-power"')).toBeLessThan(markup.indexOf('data-action="resize"'));
     expect(markup.indexOf('data-action="resize"')).toBeLessThan(markup.indexOf('data-action="hide-pet"'));
     expect(markup.indexOf('data-action="hide-pet"')).toBeLessThan(markup.indexOf('data-action="close-window"'));
     expect(markup).not.toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical" hidden');
@@ -315,6 +319,7 @@ describe('pet-stage', () => {
         isOpen: true,
         idleRestDelayMs: 20_000,
         restDurationMs: 5_000,
+        performancePowerMode: 'low-power',
         appearancePreviewSources: createStageAppearancePreviewSources(),
         customizedSlots: {},
       },
@@ -333,6 +338,8 @@ describe('pet-stage', () => {
     expect(markup).not.toContain('头部区域：35%');
     expect(markup).not.toContain('其他区域：65%');
     expect(markup).not.toContain('当前仅保存本地设置');
+    expect(markup).toContain('data-setting="performance-power-mode"');
+    expect(markup).toContain('value="low-power" checked');
     expect(markup).toContain('data-settings-preview="expression"');
     expect(markup).toContain('data-settings-input="expression"');
     expect(markup).toContain('data-settings-status="expression"');
@@ -355,6 +362,7 @@ describe('pet-stage', () => {
         isOpen: true,
         idleRestDelayMs: 20_000,
         restDurationMs: 5_000,
+        performancePowerMode: 'default',
         appearancePreviewSources: createStageAppearancePreviewSources({
           expression: '',
         }),

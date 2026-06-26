@@ -6,6 +6,7 @@ import {
 	clampPetScale,
 	clampRestDurationMs,
 	MIN_PET_SCALE,
+	sanitizePerformancePowerMode,
 } from '../state/pet-preferences';
 import type { PetPreferencesService } from '../state/pet-preferences-service';
 import {
@@ -46,6 +47,7 @@ interface PetControlSurfaceElements {
   labAction?: HTMLElement;
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
+  performancePowerModeAction?: HTMLElement;
   hidePetAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
@@ -60,6 +62,7 @@ interface PetControlSurfaceElements {
   idleRestDelayOutput?: HTMLOutputElement;
   restDurationInput?: HTMLInputElement;
   restDurationOutput?: HTMLOutputElement;
+  performancePowerModeInputs?: HTMLInputElement[];
   appearancePreviews?: Partial<Record<PetVisualSlot, HTMLImageElement>>;
   appearanceStatusTexts?: Partial<Record<PetVisualSlot, HTMLElement>>;
   appearanceInputs?: Partial<Record<PetVisualSlot, HTMLInputElement>>;
@@ -222,6 +225,7 @@ export function createPetControlSurface({
   labAction,
   resizeAction,
   settingsAction,
+  performancePowerModeAction,
   hidePetAction,
   closeWindowAction,
   resizeOverlay,
@@ -236,6 +240,7 @@ export function createPetControlSurface({
   idleRestDelayOutput,
   restDurationInput,
   restDurationOutput,
+  performancePowerModeInputs = [],
   appearancePreviews = {},
   appearanceStatusTexts = {},
   appearanceInputs = {},
@@ -485,6 +490,16 @@ export function createPetControlSurface({
 
     if (restDurationOutput) {
       restDurationOutput.textContent = formatDurationLabel(activeRestConfig.restDurationMs);
+    }
+
+    const performancePowerMode = preferencesService.getSnapshot().performancePowerMode;
+    performancePowerModeInputs.forEach((input) => {
+      input.checked = input.value === performancePowerMode;
+    });
+    if (performancePowerModeAction) {
+      const isLowPower = performancePowerMode === 'low-power';
+      performancePowerModeAction.setAttribute('aria-checked', isLowPower ? 'true' : 'false');
+      performancePowerModeAction.dataset.checked = isLowPower ? 'true' : 'false';
     }
 
     supportedVisualSlots.forEach((slot) => {
@@ -1230,6 +1245,27 @@ export function createPetControlSurface({
 
 	function resetLocalSettingsState(): void {
 		settings.reset();
+		preferencesService.setPerformancePowerMode('default');
+	}
+
+	function handlePerformancePowerModeChange(event: Event): void {
+		const input = event.currentTarget as HTMLInputElement;
+
+		if (!input.checked) {
+			return;
+		}
+
+		preferencesService.setPerformancePowerMode(
+			sanitizePerformancePowerMode(input.value),
+		);
+	}
+
+	function handlePerformancePowerModeAction(): void {
+		const currentPowerMode = preferencesService.getSnapshot().performancePowerMode;
+		preferencesService.setPerformancePowerMode(
+			currentPowerMode === 'low-power' ? 'default' : 'low-power',
+		);
+		void syncUi(captureUiState(), { syncWindow: false });
 	}
 
   async function handleAppearanceInputChange(slot: PetVisualSlot): Promise<void> {
@@ -1263,6 +1299,7 @@ export function createPetControlSurface({
       settingsAction?.addEventListener('click', () => {
         void handleSettingsAction();
       });
+      performancePowerModeAction?.addEventListener('click', handlePerformancePowerModeAction);
       hidePetAction?.addEventListener('click', handleHidePet);
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
@@ -1278,6 +1315,9 @@ export function createPetControlSurface({
       closeSettingsAction?.addEventListener('click', closeLocalSettingsPanel);
       resetSettingsAction?.addEventListener('click', () => {
         resetLocalSettingsState();
+      });
+      performancePowerModeInputs.forEach((input) => {
+        input.addEventListener('change', handlePerformancePowerModeChange);
       });
       idleRestDelayInput?.addEventListener('input', () => {
         updateRestConfig({ idleRestDelayMs: clampIdleRestDelayMs(Number(idleRestDelayInput.value)) });
@@ -1419,6 +1459,7 @@ export function createMountedPetControlSurface({
 		labAction: elements.labAction ?? undefined,
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
+		performancePowerModeAction: elements.performancePowerModeAction ?? undefined,
 		hidePetAction: elements.hidePetAction,
 		closeWindowAction: elements.closeWindowAction,
 		resizeOverlay: elements.resizeOverlay,
@@ -1433,6 +1474,7 @@ export function createMountedPetControlSurface({
 		idleRestDelayOutput: elements.idleRestDelayOutput ?? undefined,
 		restDurationInput: elements.restDurationInput ?? undefined,
 		restDurationOutput: elements.restDurationOutput ?? undefined,
+		performancePowerModeInputs: elements.performancePowerModeInputs,
 		appearancePreviews: elements.appearancePreviews,
 		appearanceStatusTexts: elements.appearanceStatusTexts,
 		appearanceInputs: elements.appearanceInputs,

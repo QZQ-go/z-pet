@@ -25,6 +25,7 @@ import {
   type PetRuntimeRestConfig,
   type PetSchedulerConfig,
 } from '../runtime/pet-runtime-contract';
+import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import {
   addDefaultSuiteFromTemplateToPreferences,
   canDeleteSuite,
@@ -59,6 +60,7 @@ export interface PetPreferencesService {
   setPetWindowPosition(position: PetWindowPosition): PetPreferences;
   setConfiguredPetScale(petScale: number): PetPreferences;
   setPetScale(petScale: number): PetPreferences;
+  setPerformancePowerMode(powerMode: PetPerformancePowerMode): PetPreferences;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): PetPreferences;
   setRestConfig(restConfig: PetRuntimeRestConfig): PetPreferences;
   setAppearanceSource(slot: PetVisualSlot, source: string): PetPreferences;
@@ -378,6 +380,12 @@ export function createPetPreferencesService({
     },
     setPetScale(petScale) {
       return this.setConfiguredPetScale(petScale);
+    },
+    setPerformancePowerMode(powerMode) {
+      return commit((currentSnapshot) => ({
+        ...currentSnapshot,
+        performancePowerMode: powerMode,
+      }));
     },
     setSchedulerConfig(schedulerConfig) {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {

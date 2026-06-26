@@ -333,6 +333,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
     removedActionEditorActionGroupIds: [...(preferences.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(preferences.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(preferences.galleryItems),
+    performancePowerMode: preferences.performancePowerMode,
     ...(preferences.aiPersona ? { aiPersona: clonePetAiPersona(preferences.aiPersona) } : {}),
     gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
     suiteLibrary: {

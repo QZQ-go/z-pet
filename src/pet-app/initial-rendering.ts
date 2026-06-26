@@ -1,4 +1,5 @@
 import type { PetAppearanceConfig, PetVisualSlot } from "../asset-store/pet-appearance";
+import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
 import type { PetSchedulerConfig } from "../runtime/pet-runtime-contract";
 import { renderPetStage } from "../runtime/pet-stage";
 import type { PetMode } from "../runtime/pet-state";
@@ -10,6 +11,7 @@ interface RenderInitialPetAppStageOptions {
 	backAssetSrc: string;
 	petScale: number;
 	schedulerConfig: PetSchedulerConfig;
+	performancePowerMode: PetPerformancePowerMode;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 }
@@ -20,6 +22,7 @@ export function renderInitialPetAppStage({
 	backAssetSrc,
 	petScale,
 	schedulerConfig,
+	performancePowerMode,
 	appearance,
 	appearanceSources,
 }: RenderInitialPetAppStageOptions): string {
@@ -29,6 +32,7 @@ export function renderInitialPetAppStage({
 		backAssetSrc,
 		petScale,
 		schedulerConfig,
+		performancePowerMode,
 		appearance,
 		appearanceSources,
 	}));

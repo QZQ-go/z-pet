@@ -24,6 +24,15 @@ import {
 } from './test-helpers';
 
 describe('pet-app', () => {
+  function enableWindowsTauriRuntime(): void {
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      configurable: true,
+      value: {},
+    });
+    vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32');
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+  }
+
   describe('resolvePetLayoutContract', () => {
     it('returns the centered default layout contract at scale 1', () => {
       expect(resolvePetLayoutContract(1, false)).toEqual({
@@ -111,6 +120,7 @@ describe('pet-app', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
   });
 
   it('enters the head-pat feedback pose when the mounted pet card is clicked within the configured head area', async () => {
@@ -177,6 +187,58 @@ describe('pet-app', () => {
     expect(stage?.dataset.os).toBe('browser');
     expect(stage?.dataset.petPerformancePowerMode).toBe('default');
     expect(stage?.dataset.petVisualEffects).toBe('default');
+  });
+
+  it('applies the saved Windows low power profile at mount', async () => {
+    enableWindowsTauriRuntime();
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      dividerPercent: 50,
+      performancePowerMode: 'low-power',
+    });
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+
+    expect(stage?.dataset.os).toBe('windows');
+    expect(stage?.dataset.petPerformancePowerMode).toBe('low-power');
+    expect(stage?.dataset.petVisualEffects).toBe('reduced');
+  });
+
+  it('updates Windows performance profile metadata when the context menu toggle changes', async () => {
+    enableWindowsTauriRuntime();
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+    const lowPowerAction = root.querySelector<HTMLButtonElement>(
+      '[data-action="toggle-low-power"]',
+    );
+
+    expect(lowPowerAction?.getAttribute('aria-checked')).toBe('false');
+
+    lowPowerAction!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushMicrotasks();
+
+    expect(stage?.dataset.petPerformancePowerMode).toBe('low-power');
+    expect(stage?.dataset.petVisualEffects).toBe('reduced');
+    expect(lowPowerAction?.getAttribute('aria-checked')).toBe('true');
   });
 
   it('enters the shy feedback pose when the mounted pet card is clicked below the configured head area from preferences', async () => {

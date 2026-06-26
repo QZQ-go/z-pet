@@ -56,7 +56,18 @@ describe('createPetPreferencesService', () => {
 			galleryItems: createDefaultSystemSuiteGalleryItems(),
 			gallerySystemItemNames: {},
 			dividerPercent: 50,
+			performancePowerMode: 'default',
 		});
+	});
+
+	it('persists the global performance power mode outside suite state', () => {
+		const storage = createStorageStub();
+		const service = createPetPreferencesService({ storage });
+
+		const updated = service.setPerformancePowerMode('low-power');
+
+		expect(updated.performancePowerMode).toBe('low-power');
+		expect(createPetPreferencesService({ storage }).getSnapshot().performancePowerMode).toBe('low-power');
 	});
 
   it('persists pet window position without changing suite authoring state', () => {

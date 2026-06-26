@@ -79,6 +79,26 @@
   -webkit-backdrop-filter: blur(6px) saturate(110%);
 }
 
+.pet-context-menu__action[role="menuitemcheckbox"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  gap: 12px;
+  align-items: center;
+}
+
+.pet-context-menu__action[role="menuitemcheckbox"]::after {
+  content: "";
+  width: 16px;
+  text-align: center;
+  color: rgba(15, 118, 110, 0.95);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pet-context-menu__action[role="menuitemcheckbox"][aria-checked="true"]::after {
+  content: "\2713";
+}
+
 .pet-settings-panel__header,
 .pet-settings-panel__footer {
   display: flex;
@@ -179,6 +199,57 @@
   font-size: 12px;
   font-weight: 600;
   text-align: right;
+}
+
+.pet-settings-field--segmented {
+  border: 0;
+  padding: 0;
+}
+
+.pet-settings-field--segmented legend {
+  padding: 0;
+}
+
+.pet-settings-segmented-control {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 180px;
+  padding: 3px;
+  border: 1px solid var(--pet-settings-border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.58);
+}
+
+.pet-settings-segmented-control label {
+  position: relative;
+  min-width: 0;
+}
+
+.pet-settings-segmented-control input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.pet-settings-segmented-control span {
+  display: grid;
+  min-height: 28px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--pet-settings-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pet-settings-segmented-control input:checked + span {
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--pet-ink);
+  box-shadow: 0 6px 14px rgba(35, 29, 22, 0.1);
+}
+
+.pet-settings-segmented-control input:focus-visible + span {
+  outline: 2px solid rgba(255, 186, 92, 0.52);
+  outline-offset: 1px;
 }
 
 .pet-settings-assets {

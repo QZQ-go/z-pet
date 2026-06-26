@@ -1,6 +1,7 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { createAlphaHitTester, type PetHitTester } from "../runtime/pet-hit-test";
 import type { PetRuntime } from "../runtime/pet-runtime";
+import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import { DEFAULT_PET_SCHEDULER_CONFIG, type PetSchedulerConfig } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import type { PetPreferences } from "../state/pet-preferences";
@@ -22,6 +23,8 @@ interface CreatePetAppPreferencesSnapshotControllerOptions {
 	imageManager: PetImageManager;
 	providedHitTester?: PetHitTester;
 	runtime: PetRuntime;
+	resolvePerformanceProfile: (preferences: PetPreferences) => PetPerformanceProfile;
+	syncPerformanceProfile: (profile: PetPerformanceProfile) => void;
 	maxPetScale: number;
 	getCurrentEffectivePetScale: () => number;
 	getCurrentMode: () => PetMode;
@@ -45,6 +48,8 @@ export function createPetAppPreferencesSnapshotController({
 	imageManager,
 	providedHitTester,
 	runtime,
+	resolvePerformanceProfile,
+	syncPerformanceProfile,
 	maxPetScale,
 	getCurrentEffectivePetScale,
 	getCurrentMode,
@@ -65,6 +70,7 @@ export function createPetAppPreferencesSnapshotController({
 		createAlphaHitTester({
 			resolveSnapshot: (slot) => imageManager.resolveSnapshot(slot),
 		});
+	let activePerformanceProfile = resolvePerformanceProfile(initialPreferences);
 
 	function refreshHitTester(): void {
 		if (providedHitTester) {
@@ -81,6 +87,7 @@ export function createPetAppPreferencesSnapshotController({
 		activeSchedulerConfig = { ...(nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) };
 		activeRuntimeProjection =
 			createPetRuntimeProjectionFromPreferences(nextPreferences);
+		const nextPerformanceProfile = resolvePerformanceProfile(nextPreferences);
 		const nextAppearance = createPetAppAppearanceSnapshotFromPreferences({
 			baseAppearance,
 			preferences: nextPreferences,
@@ -89,6 +96,12 @@ export function createPetAppPreferencesSnapshotController({
 		activeAppearance = nextAppearance;
 		imageManager.updateAppearance(nextAppearance);
 		refreshHitTester();
+
+		if (nextPerformanceProfile.powerMode !== activePerformanceProfile.powerMode) {
+			activePerformanceProfile = nextPerformanceProfile;
+			syncPerformanceProfile(nextPerformanceProfile);
+			runtime.setPerformanceProfile(nextPerformanceProfile);
+		}
 
 		syncPetRuntimePreferences({
 			runtime,

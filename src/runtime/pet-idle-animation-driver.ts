@@ -24,6 +24,7 @@ export interface PetIdleAnimationDriver {
 	attach(): void;
 	detach(): void;
 	sync(input: SyncPetIdleAnimationInput): void;
+	setPolicy(policy: PetIdleAnimationPolicy): void;
 	setRenderingActive(active: boolean): void;
 }
 
@@ -58,7 +59,8 @@ export function createPetIdleAnimationDriver({
 	documentRef = typeof document === "undefined" ? undefined : document,
 	clock = createDefaultClock(),
 }: CreatePetIdleAnimationDriverOptions): PetIdleAnimationDriver {
-	const frameIntervalMs = 1000 / Math.max(1, policy.targetFps);
+	let activePolicy = policy;
+	let frameIntervalMs = 1000 / Math.max(1, activePolicy.targetFps);
 	let attached = false;
 	let activeRequested = false;
 	let frameHandle: number | null = null;
@@ -89,11 +91,11 @@ export function createPetIdleAnimationDriver({
 
 	function writeFrame(timestamp: number): void {
 		const elapsed = timestamp - startedAt;
-		const breathe = Math.sin((elapsed / policy.breatheCycleMs) * Math.PI * 2);
-		const sway = Math.sin((elapsed / policy.swayCycleMs) * Math.PI * 2);
-		const translateY = -policy.translateYPx * ((breathe + 1) / 2);
-		const scale = 1 + policy.scaleAmplitude * ((breathe + 1) / 2);
-		const rotate = policy.rotateDeg * sway;
+		const breathe = Math.sin((elapsed / activePolicy.breatheCycleMs) * Math.PI * 2);
+		const sway = Math.sin((elapsed / activePolicy.swayCycleMs) * Math.PI * 2);
+		const translateY = -activePolicy.translateYPx * ((breathe + 1) / 2);
+		const scale = 1 + activePolicy.scaleAmplitude * ((breathe + 1) / 2);
+		const rotate = activePolicy.rotateDeg * sway;
 
 		stage.style.setProperty(
 			"--pet-idle-transform",
@@ -121,7 +123,7 @@ export function createPetIdleAnimationDriver({
 			!attached ||
 			!activeRequested ||
 			!renderingActive ||
-			!policy.enabled ||
+			!activePolicy.enabled ||
 			!isDocumentVisible(documentRef)
 		) {
 			return;
@@ -170,13 +172,25 @@ export function createPetIdleAnimationDriver({
 		},
 		sync({ mode, appliedAction }: SyncPetIdleAnimationInput): void {
 			currentMode = mode;
-			activeRequested = policy.enabled && appliedAction === null;
+			activeRequested = activePolicy.enabled && appliedAction === null;
 
 			if (!activeRequested) {
 				setInactive();
 				return;
 			}
 
+			ensureRunning();
+		},
+		setPolicy(policy: PetIdleAnimationPolicy): void {
+			activePolicy = policy;
+			frameIntervalMs = 1000 / Math.max(1, activePolicy.targetFps);
+
+			if (!activePolicy.enabled) {
+				setInactive();
+				return;
+			}
+
+			clearFrame();
 			ensureRunning();
 		},
 		setRenderingActive(active: boolean): void {

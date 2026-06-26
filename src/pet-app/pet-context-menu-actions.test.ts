@@ -17,6 +17,7 @@ describe("pet context menu action model", () => {
 		expect(flattenIds("desktop")).toEqual([
 			"open-chat",
 			"open-settings",
+			"toggle-low-power",
 			"resize",
 			"hide-pet",
 			"close-window",
@@ -24,6 +25,7 @@ describe("pet context menu action model", () => {
 		expect(flattenLabels("desktop")).toEqual([
 			"打开聊天窗口",
 			"打开控制台",
+			"省电模式",
 			"调整大小",
 			"隐藏桌宠",
 			"关闭桌宠",
@@ -43,6 +45,20 @@ describe("pet context menu action model", () => {
 			"折叠桌宠",
 			"关闭桌宠",
 		]);
+	});
+
+	it("marks the desktop low power action checked when the preference is active", () => {
+		const action = getPetContextMenuGroups("desktop", {
+			performancePowerMode: "low-power",
+		})
+			.flatMap((group) => group.actions)
+			.find((candidate) => candidate.id === "toggle-low-power");
+
+		expect(action).toMatchObject({
+			id: "toggle-low-power",
+			label: "省电模式",
+			checked: true,
+		});
 	});
 
 	it("maps hidden chat presence to an expand action", () => {

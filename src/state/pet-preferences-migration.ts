@@ -3,6 +3,7 @@ import {
   clampPetScale,
   sanitizeGalleryItems,
   sanitizeGallerySystemItemNames,
+  sanitizePerformancePowerMode,
 } from './pet-preferences-sanitizers';
 import {
   projectPreferencesFromSuiteLibrary,
@@ -35,5 +36,8 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     legacyGalleryItems,
   );
 
-  return projectPreferencesFromSuiteLibrary(suiteLibrary, localAppState);
+  return {
+    ...projectPreferencesFromSuiteLibrary(suiteLibrary, localAppState),
+    performancePowerMode: sanitizePerformancePowerMode(preferences.performancePowerMode),
+  };
 }

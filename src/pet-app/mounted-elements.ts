@@ -14,6 +14,7 @@ export interface MountedPetAppElements {
 	labAction: HTMLElement | null;
 	resizeAction: HTMLElement;
 	settingsAction: HTMLElement;
+	performancePowerModeAction: HTMLElement | null;
 	hidePetAction: HTMLElement;
 	closeWindowAction: HTMLElement;
 	resizeOverlay: HTMLElement;
@@ -28,6 +29,7 @@ export interface MountedPetAppElements {
 	idleRestDelayOutput: HTMLOutputElement | null;
 	restDurationInput: HTMLInputElement | null;
 	restDurationOutput: HTMLOutputElement | null;
+	performancePowerModeInputs: HTMLInputElement[];
 	appearancePreviews: Partial<Record<PetVisualSlot, HTMLImageElement>>;
 	appearanceStatusTexts: Partial<Record<PetVisualSlot, HTMLElement>>;
 	appearanceInputs: Partial<Record<PetVisualSlot, HTMLInputElement>>;
@@ -60,6 +62,9 @@ export function collectMountedPetAppElements(
 	);
 	const settingsAction = root.querySelector<HTMLElement>(
 		'[data-action="open-settings"]',
+	);
+	const performancePowerModeAction = root.querySelector<HTMLElement>(
+		'[data-action="toggle-low-power"]',
 	);
 	const hidePetAction = root.querySelector<HTMLElement>(
 		'[data-action="hide-pet"]',
@@ -98,6 +103,11 @@ export function collectMountedPetAppElements(
 	);
 	const restDurationOutput = root.querySelector<HTMLOutputElement>(
 		'[data-setting-output="rest-duration"]',
+	);
+	const performancePowerModeInputs = Array.from(
+		root.querySelectorAll<HTMLInputElement>(
+			'[data-setting="performance-power-mode"]',
+		),
 	);
 	const appearancePreviews = Object.fromEntries(
 		PET_VISUAL_SLOTS.map((slot) => [
@@ -158,6 +168,7 @@ export function collectMountedPetAppElements(
 		labAction,
 		resizeAction,
 		settingsAction,
+		performancePowerModeAction,
 		hidePetAction,
 		closeWindowAction,
 		resizeOverlay,
@@ -172,6 +183,7 @@ export function collectMountedPetAppElements(
 		idleRestDelayOutput,
 		restDurationInput,
 		restDurationOutput,
+		performancePowerModeInputs,
 		appearancePreviews,
 		appearanceStatusTexts,
 		appearanceInputs,
