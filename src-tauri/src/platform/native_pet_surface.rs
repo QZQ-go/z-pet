@@ -63,10 +63,10 @@ mod windows_surface {
             GetWindowRect, HTCLIENT, HTTRANSPARENT, KillTimer, MSG, PM_NOREMOVE,
             PeekMessageW, PostThreadMessageW, RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOSIZE,
             SWP_NOZORDER, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-            TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WINDOW_EX_STYLE, WM_APP,
-            WM_CREATE, WM_DESTROY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE,
-            WM_NCDESTROY, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
-            WS_EX_TOPMOST, WS_POPUP,
+            SetWindowTextW, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WINDOW_EX_STYLE,
+            WM_APP, WM_CREATE, WM_DESTROY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+            WM_NCCREATE, WM_NCDESTROY, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_LAYERED,
+            WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
         },
     };
 
@@ -458,6 +458,7 @@ mod windows_surface {
             WM_RBUTTONUP => {
                 if let Some(data) = window_data_mut(hwnd) {
                     data.right_click_count = data.right_click_count.saturating_add(1);
+                    update_window_title(hwnd, data.right_click_count);
                 }
                 0
             }
@@ -595,6 +596,12 @@ mod windows_surface {
         DeleteObject(bitmap);
         DeleteDC(memory_dc);
         ReleaseDC(null_mut(), screen_dc);
+    }
+
+    unsafe fn update_window_title(hwnd: HWND, right_click_count: u32) {
+        let title = format!("z-pet native pet surface spike rc={right_click_count}");
+        let wide_title = wide_null(&title);
+        SetWindowTextW(hwnd, wide_title.as_ptr());
     }
 
     unsafe fn point_hits_opaque_pixel(hwnd: HWND, lparam: LPARAM) -> bool {

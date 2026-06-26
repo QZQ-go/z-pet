@@ -225,9 +225,17 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev
 
 ### Wave 2：基础交互 smoke
 
+状态：部分 smoke hook 已落地，完整人工交互验证待补。
+
 - 支持拖动、右键入口、点击穿透 / 命中区域。
 - 支持窗口位置恢复、DPI / scale smoke。
 - 验证托盘隐藏 / 恢复不会残留动画线程。
+
+当前已落地：
+
+- 原生 surface 在 opaque alpha hit-test 区域支持左键拖动窗口。
+- 原生 surface 在透明像素返回 `HTTRANSPARENT`，用于验证透明区点击穿透。
+- 右键入口暂不打开 WebView 控制面，但会递增 `rightClickCount`；同时窗口标题会更新为 `z-pet native pet surface spike rc=<count>`，方便用普通进程 / 窗口枚举做 smoke 验证。
 
 ### Wave 3：动作语义接线
 
