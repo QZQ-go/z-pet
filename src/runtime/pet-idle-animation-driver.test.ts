@@ -1,0 +1,120 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it, vi } from "vitest";
+import { adaptAppliedPetActionForMode } from "./pet-applied-actions";
+import { createPetIdleAnimationDriver } from "./pet-idle-animation-driver";
+import { DEFAULT_PET_IDLE_ANIMATION_POLICY } from "./pet-performance-profile";
+
+function createClock() {
+	let now = 0;
+	let nextHandle = 1;
+	const callbacks = new Map<number, FrameRequestCallback>();
+
+	return {
+		get now() {
+			return now;
+		},
+		set now(value: number) {
+			now = value;
+		},
+		requestAnimationFrame: vi.fn((callback: FrameRequestCallback) => {
+			const handle = nextHandle;
+			nextHandle += 1;
+			callbacks.set(handle, callback);
+			return handle;
+		}),
+		cancelAnimationFrame: vi.fn((handle: number) => {
+			callbacks.delete(handle);
+		}),
+		flushFrame(timestamp: number) {
+			const [handle, callback] = callbacks.entries().next().value ?? [];
+			if (!handle || !callback) {
+				return;
+			}
+
+			callbacks.delete(handle);
+			callback(timestamp);
+		},
+		hasPendingFrame() {
+			return callbacks.size > 0;
+		},
+	};
+}
+
+describe("pet idle animation driver", () => {
+	it("activates continuous idle motion and writes motion CSS variables", () => {
+		const stage = document.createElement("div");
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: { ...DEFAULT_PET_IDLE_ANIMATION_POLICY, targetFps: 30 },
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+
+		expect(stage.dataset.petIdleMotion).toBe("active");
+		expect(stage.dataset.petIdleMotionMode).toBe("idle");
+		expect(stage.style.getPropertyValue("--pet-idle-scale")).not.toBe("");
+		expect(clock.requestAnimationFrame).toHaveBeenCalledTimes(1);
+
+		clock.flushFrame(34);
+
+		expect(stage.style.getPropertyValue("--pet-idle-translate-y")).toMatch(/px$/);
+		expect(clock.hasPendingFrame()).toBe(true);
+	});
+
+	it("stops and clears motion state while an applied action owns motion", () => {
+		const stage = document.createElement("div");
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+
+		driver.attach();
+		driver.sync({ mode: "idle", appliedAction: null });
+		const appliedAction = adaptAppliedPetActionForMode("peek-out", "feedback-head-pat");
+
+		if (!appliedAction) {
+			throw new Error("Expected test applied action to resolve");
+		}
+
+		driver.sync({ mode: "feedback-head-pat", appliedAction });
+
+		expect(stage.hasAttribute("data-pet-idle-motion")).toBe(false);
+		expect(stage.style.getPropertyValue("--pet-idle-scale")).toBe("");
+		expect(clock.cancelAnimationFrame).toHaveBeenCalled();
+	});
+
+	it("clears animation frames on detach", () => {
+		const stage = document.createElement("div");
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+		driver.detach();
+
+		expect(stage.hasAttribute("data-pet-idle-motion")).toBe(false);
+		expect(clock.cancelAnimationFrame).toHaveBeenCalled();
+	});
+});

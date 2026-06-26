@@ -28,6 +28,7 @@ interface CreatePetRuntimeRendererOptions {
 	resolveSnapshot: (slot: PetMode) => PetResolvedAppearanceSnapshot | null;
 	getCurrentMode: () => PetMode;
 	resolveLivePlaybackMode: (appliedAction: PetAppliedPetAction | null) => 'once' | 'loop' | null;
+	syncIdleAnimation?: (input: { mode: PetMode; appliedAction: PetAppliedPetAction | null }) => void;
 }
 
 export function createPetRuntimeRenderer({
@@ -40,6 +41,7 @@ export function createPetRuntimeRenderer({
 	resolveSnapshot,
 	getCurrentMode,
 	resolveLivePlaybackMode,
+	syncIdleAnimation,
 }: CreatePetRuntimeRendererOptions) {
 	const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
 	const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
@@ -231,6 +233,7 @@ export function createPetRuntimeRenderer({
 		},
 		render({ mode, visualSlot, animateFlip, from, appliedAction = null }: RenderPetRuntimeOptions): void {
 			const snapshot = resolveSnapshot(visualSlot);
+			syncIdleAnimation?.({ mode, appliedAction });
 
 			if (animateFlip && shouldAnimateFlip && from !== mode) {
 				syncAppliedActionDataset(appliedAction);

@@ -56,6 +56,8 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 ### Wave 0：基线与策略骨架
 
+状态：代码骨架已于 2026-06-26 落地，真机性能基线仍需按下方口径补采。
+
 目标：先让后续优化有统一入口和同口径验证。
 
 工作项：
@@ -72,10 +74,13 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 验收：
 
-- 有单一策略入口，不需要业务代码到处判断 `isWindows`。
-- 文档记录优化前 Windows / Mac 的可复测基线。
+- 已有单一策略入口：`src/runtime/pet-performance-profile.ts` 通过 `createPetPerformanceProfile(resolvePlatformOs())` 复用现有平台事实源；主桌宠装配把同一 profile 同步给 runtime，并把 `data-os` 写到 `.pet-stage`，避免 CSS 与业务代码各自推断平台。
+- 默认 profile 已明确：Windows idle driver 目标 `30fps`；Mac / Linux / Browser 保持 neutral / high quality `60fps`。
+- 待补：Windows / Mac 真机优化前后性能基线。当前提交只建立测量和策略入口，没有伪造本机 GPU / wakeups 数据。
 
 ### Wave 1：低频但持续的 idle 动画
+
+状态：首版 shared driver 已于 2026-06-26 落地，Windows 真机收益待采样确认。
 
 目标：保留可见生命感，同时减少每秒合成提交次数。
 
@@ -96,10 +101,12 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 
 验收：
 
-- Windows 可见 idle 桌宠仍持续运动。
-- Windows WebView2 GPU 子进程和 / 或 DWM 合成负载相对基线下降。
-- Mac 端视觉不退化，CPU wakeups 不高于基线。
-- idle driver 在隐藏、销毁、重建和套组切换后不会留下重复 timer / animation frame。
+- 代码侧已引入 `src/runtime/pet-idle-animation-driver.ts`：由 runtime renderer 在没有 applied action 时同步基础 idle motion，driver 通过 `requestAnimationFrame` 按 profile 目标帧率写入 `--pet-idle-translate-y`、`--pet-idle-rotate`、`--pet-idle-scale`。
+- 默认 `.pet-image` 上无条件 `pet-breathe` + `pet-sway` 双 `infinite` CSS 动画已移除；基础生命感改由 `.pet-stage[data-pet-idle-motion="active"]:not([data-pet-effect-presets])` 下的 motion layer CSS 变量承接。
+- applied action / effect preset 存在时，idle driver 停止并清理 CSS 变量，避免和动作 preset 的 motion layer ownership 竞争。
+- driver 在 runtime `detach()` 与 `document.visibilitychange` hidden 时清理 animation frame；Tauri 原生 `window.hide()` / Rust tray 直接隐藏是否触发页面 visibility 仍需 Windows 真机确认，必要时后续补 shell-level rendering-active 信号。
+- 已跑自动验证：`npx vitest run src/runtime/pet-performance-profile.test.ts src/runtime/pet-idle-animation-driver.test.ts src/runtime/pet-runtime-renderer.test.ts src/runtime/pet-runtime.test.ts src/pet-app/runtime-environment.test.ts src/styles-pet-surface.test.ts src/styles-runtime-motion.test.ts`。
+- 待补：Windows WebView2 GPU 子进程 / `dwm.exe` 以及 Mac CPU wakeups 的真机对比数据。
 
 ### Wave 2：合并 transform 与减少合成层
 

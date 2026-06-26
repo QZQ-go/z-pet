@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-12
-> 更新触发：聊天 rail-stage 接入共享 PetStageViewport contract 与 stage diagnostics，明确舞台 fit 不属于 runtime 行为调度
+> 最后更新：2026-06-26
+> 更新触发：Windows visible pet performance Wave 0/1 接入 performance profile 与 runtime idle animation driver
 
 ## 职责
 
@@ -18,6 +18,7 @@
 - 动作组、trigger binding、可用动作模式、动作时长与选中动作模板的运行时投影消费
 - 基于指针位置的交互性同步
 - 运行时配置变更后的重新调度
+- 可见基础态的 idle animation driver：在没有 applied action 接管 motion layer 时，按 performance profile 维持低频但持续的生命感
 
 ## 当前代码位置
 
@@ -25,6 +26,8 @@
 - `src/runtime/pet-scheduler.ts`：空闲后自由活动触发、rest target candidate、持续时间与 return timer 管理
 - `src/runtime/pet-orchestrator.ts`：把 scheduler / user / AI / control command intent 组织成 transition plan
 - `src/runtime/pet-runtime-renderer.ts`：把运行时给出的视觉结果落到 DOM 与双面翻牌结构上
+- `src/runtime/pet-performance-profile.ts`：定义跨平台 performance profile，当前主要承接基础 idle motion 的目标帧率和幅度参数
+- `src/runtime/pet-idle-animation-driver.ts`：驱动没有 applied action 时的基础持续生命感，把节奏写入 motion layer CSS 变量，并在 detach / hidden 时清理 frame
 - `src/runtime/pet-motion-lifecycle.ts`：管理 applied action 的 live playback mode、once completion timer、stale completion token 和完成回调
 - `src/runtime/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
 - `src/runtime/pet-runtime-contract.ts`：运行时命令和默认节奏配置
@@ -74,6 +77,7 @@
 
 - 行为语义结果，例如模式切换、反馈目标、当前 visual slot
 - 对运行时渲染器的视觉切换请求，例如是否翻牌、切到哪个 visual slot、当前 applied action 与 live playback mode
+- 对基础 idle motion driver 的启停请求，例如 applied action 存在时暂停基础 motion，没有 applied action 时恢复 profile 控制的持续 motion
 - 对窗口交互性的同步请求，例如是否忽略鼠标事件
 - 最近一次低敏诊断快照，可通过 `getDiagnosticSnapshot()` 或 `dispatch()` 结果读取；字段包括 mode、visualSlot、actionToken、actionGroupId、appliedActionId、assetKey、assetSrcKind 和 updatedAt，不暴露本机完整素材路径
 
@@ -90,11 +94,14 @@
 - 聊天窗口、动作预览或图库预览的外部容器布局策略；这些 surface 只应把可用矩形和 visual bounds 交给 `PetStageViewport`，不应让 runtime 行为层理解 rail/sidebar/window CSS
 - stage diagnostics 的普通用户 UI；diagnostics 只作为 debug / 本机排障能力保留，并必须遵守低敏字段白名单
 - Tauri 窗口 API 的直接封装
+- Windows / Mac 的平台识别细节；runtime 只消费由装配层传入的 performance profile，不自行推断 `isWindows`
 - AI provider 通信和响应协议
 
 ## 当前边界判断
 
 当前 `src/runtime/pet-runtime.ts` 已经收敛为运行时核心：它继续装配调度器、编排器、applied action lifecycle、命中同步与运行时命令，但把 DOM 细节收敛到了 `src/runtime/pet-runtime-renderer.ts`，把 once action 完成计时收敛到了 `src/runtime/pet-motion-lifecycle.ts`，把点击区域解释收敛到了 `src/runtime/pet-feedback-target.ts`。后续如果新增行为规则，应优先扩展运行时契约、scheduler、orchestrator 或 lifecycle helper，而不是回到装配层或渲染层里用零散 DOM 逻辑硬接。
+
+基础 idle motion 当前由 `src/runtime/pet-idle-animation-driver.ts` 承接。它不是新的行为状态，也不改变 `PetMode`；它只在当前渲染没有 applied action 时，根据 `src/runtime/pet-performance-profile.ts` 写入 motion layer CSS 变量，保持可见桌宠的持续生命感。动作组和 applied action 仍然优先拥有 motion preset 对应的 layer；只要 `data-pet-effect-presets` 存在，基础 idle driver 的 CSS selector 不参与竞争。平台差异只来自装配层传入的 profile：Windows 默认 `30fps`，Mac / Linux / Browser 默认保持 neutral `60fps`。
 
 当前 `PetMode` 由 `src/runtime/pet-state.ts` 定义，覆盖：
 

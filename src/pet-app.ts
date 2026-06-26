@@ -13,6 +13,7 @@ import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
+import { resolvePlatformOs } from "./pet-app/runtime-environment";
 import {
 	resolvePetLayoutContract,
 	resolvePetResizeEditorSliderWindowLayout,
@@ -22,6 +23,7 @@ import { resolveSubjectFrameAnchorPoint } from "./pet-app/window-layout";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import type { PetRuntime } from "./runtime/pet-runtime";
 import { DEFAULT_PET_SCHEDULER_CONFIG } from "./runtime/pet-runtime-contract";
+import { createPetPerformanceProfile } from "./runtime/pet-performance-profile";
 import type { PetMode } from "./runtime/pet-state";
 import type { PetControlSurface } from "./pet-app/control-surface";
 import { clampPetScale } from "./state/pet-preferences";
@@ -102,6 +104,7 @@ export function mountPetApp(
 	});
 	let currentEffectivePetScale = initialEffectivePetScale;
 	let currentMode: PetMode = state.mode;
+	const performanceProfile = createPetPerformanceProfile(resolvePlatformOs());
 
 	root.innerHTML = renderInitialPetAppStage({
 		mode: state.mode,
@@ -114,6 +117,7 @@ export function mountPetApp(
 	});
 
 	const mountedElements = collectMountedPetAppElements(root);
+	mountedElements.stage.dataset.os = performanceProfile.platform;
 	const windowLayoutSync = createPetWindowLayoutSyncController({
 		windowController,
 		initialWindowPosition: savedWindowPosition,
@@ -513,6 +517,7 @@ export function mountPetApp(
 		imageManager: activeImageManager,
 		initialPreferences,
 		initialRuntimeProjection,
+		performanceProfile,
 		getControlSurface,
 		getActiveHitTester: () =>
 			preferencesSnapshotController.getActiveHitTester(),

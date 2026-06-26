@@ -117,4 +117,14 @@ describe('pet surface styles contract', () => {
     expect(styles).not.toMatch(/\.pet-image\s*{[^}]*transform-origin:\s*center\s+bottom;/);
     expect(styles).not.toMatch(/\.pet-card__face--hidden\s*{/);
   });
+
+	it('drives base idle motion through the runtime idle driver instead of image-level infinite CSS', () => {
+		expect(styles).not.toMatch(/\.pet-image\s*{[^}]*animation:\s*pet-breathe[^}]*pet-sway[^}]*infinite;/);
+		expectRuleContains('.pet-stage[data-pet-idle-motion="active"]:not([data-pet-effect-presets]) .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame', [
+			/transform:\s*translateY\(var\(--pet-idle-translate-y,\s*0px\)\)\s+rotate\(var\(--pet-idle-rotate,\s*0deg\)\);/,
+		]);
+		expectRuleContains('.pet-stage[data-pet-idle-motion="active"]:not([data-pet-effect-presets]) .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-scale', [
+			/transform:\s*scale\(var\(--pet-idle-scale,\s*1\)\);/,
+		]);
+	});
 });

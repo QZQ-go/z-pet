@@ -727,9 +727,12 @@
   transform-origin: center;
 }
 
-.pet-image {
-  animation: pet-breathe var(--pet-breathe-duration) ease-in-out infinite,
-    pet-sway var(--pet-sway-duration) ease-in-out infinite;
+.pet-stage[data-pet-idle-motion="active"]:not([data-pet-effect-presets]) .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame {
+  transform: translateY(var(--pet-idle-translate-y, 0px)) rotate(var(--pet-idle-rotate, 0deg));
+}
+
+.pet-stage[data-pet-idle-motion="active"]:not([data-pet-effect-presets]) .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-scale {
+  transform: scale(var(--pet-idle-scale, 1));
 }
 
 .pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-bob {

@@ -8,6 +8,7 @@ import {
   type PetResolvedAppearanceSnapshot,
 } from "../asset-store/pet-image-manager";
 import { createPetMotionLifecycle } from "./pet-motion-lifecycle";
+import { createPetIdleAnimationDriver } from "./pet-idle-animation-driver";
 import {
   createPetOrchestrator,
   type PetTransitionPlan,
@@ -37,6 +38,10 @@ import {
   type PetRuntimeTriggerBindings,
   type PetRuntimeTriggerToken,
 } from "./pet-runtime-contract";
+import {
+  DEFAULT_PET_PERFORMANCE_PROFILE,
+  type PetPerformanceProfile,
+} from "./pet-performance-profile";
 import { createPetRuntimeRenderer } from "./pet-runtime-renderer";
 import {
   createPetScheduler,
@@ -100,6 +105,7 @@ interface CreatePetRuntimeOptions {
   availableActionGroupModes?: readonly PetRuntimeAvailableActionGroupMode[];
   dividerPercent?: number;
   enableCardClickFeedback?: boolean;
+  performanceProfile?: PetPerformanceProfile;
   onModeChanged?: (mode: PetMode) => void;
   random?: () => number;
 }
@@ -141,6 +147,7 @@ export function createPetRuntime({
   availableActionGroupModes: initialAvailableActionGroupModes,
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   enableCardClickFeedback = true,
+  performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
   onModeChanged,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
@@ -188,6 +195,10 @@ export function createPetRuntime({
   });
   let renderedAppliedAction = orchestrator.getCurrentAppliedAction();
   let renderer: ReturnType<typeof createPetRuntimeRenderer>;
+  const idleAnimationDriver = createPetIdleAnimationDriver({
+    stage,
+    policy: performanceProfile.idleAnimation,
+  });
 
   function resolveSnapshot(
     slot: PetMode = state.mode,
@@ -508,6 +519,7 @@ export function createPetRuntime({
     resolveSnapshot,
     getCurrentMode: () => state.mode,
     resolveLivePlaybackMode: motionLifecycle.resolveLivePlaybackMode,
+    syncIdleAnimation: idleAnimationDriver.sync,
   });
 
   function isRestCycleEligible(): boolean {
@@ -1021,6 +1033,7 @@ export function createPetRuntime({
 
   const runtime: PetRuntime = {
     attach(): void {
+      idleAnimationDriver.attach();
       if (enableCardClickFeedback) {
         card.addEventListener("click", handleCardClick);
       }
@@ -1032,6 +1045,7 @@ export function createPetRuntime({
       }
       scheduler.clear();
       motionLifecycle.clear();
+      idleAnimationDriver.detach();
       clearFeedbackReturnTimeout();
       clearContextMenuPoseReturnTimeout();
     },
