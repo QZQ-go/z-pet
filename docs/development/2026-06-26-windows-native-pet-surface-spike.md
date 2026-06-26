@@ -215,6 +215,14 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev
 - 退出应用后是否残留置顶窗口或后台线程；
 - 同机 idle `3 x 30s` 下 WebView2 process-tree 3D rows 是否接近消失，DWM rows 是否有稳定下降趋势。
 
+已补短 smoke：
+
+- 2026-06-26 在 Windows dev、commit / runtime commit `52bd751`，通过 `$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev` 启动原型。进程表显示 `z-pet` 主窗口标题为 `z-pet native pet surface spike`，`Responding=True`，说明原生 layered window 创建成功且消息循环可响应。前端成功 transient hide WebView 主窗口后，进程树仍包含 WebView2 子进程，但桌面可见窗口为原生 surface。
+- 已跑短性能 smoke：`local/performance/visible-pet/2026-06-26-windows-native-surface-smoke.md`，`3 runs × 10s / 1s`，window size 标记为 `native-surface-320`。该报告在 gitignored `local/` 中，仅把关键摘要回填本文。
+- 短 smoke 摘要：Total avg 3D mean / median / p95 / max 为 `7.909%` / `7.717%` / `8.331%` / `8.331%`；z-pet process-tree WebView avg row mean / median / p95 / max 为 `0.59%` / `0.382%` / `1.189%` / `1.189%`；z-pet WebView median sample 三轮均为 `0%`；z-pet WebView p95 sample mean / median / p95 / max 为 `3.462%` / `2.821%` / `6.149%` / `6.149%`；DWM avg row 与 max row 三轮均为 `0%`。
+- 清理 smoke：结束后手动停止 dev `z-pet` 与本轮 Tauri/Vite node 进程，复查没有残留 `z-pet` 进程或 `z-pet native pet surface spike` 置顶窗口。
+- 限制：本轮没有人工记录透明边缘质量、拖动手感、右键计数或透明区点击穿透，也不是正式 `3 × 30s` 决策样本。它只能证明原生 surface 可启动、WebView 主窗口可被隐藏、短样本下 WebView2 / DWM 3D rows 明显收敛；是否 Go 仍需补正式采样和交互 smoke。
+
 ### Wave 2：基础交互 smoke
 
 - 支持拖动、右键入口、点击穿透 / 命中区域。
