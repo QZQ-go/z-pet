@@ -22,13 +22,15 @@ const SCENARIO_LABELS = {
 	settings: "Local settings panel open",
 };
 
-function parseArgs(argv) {
+export function parseArgs(argv) {
 	const options = {
 		scenario: "idle",
 		durationSeconds: 30,
 		sampleIntervalSeconds: 1,
 		mode: "dev",
 		petScale: "unknown",
+		runtimeCommit: null,
+		windowSize: "unknown",
 		windowState: "visible",
 		output: null,
 		notes: "",
@@ -52,6 +54,12 @@ function parseArgs(argv) {
 			index += 1;
 		} else if (arg === "--pet-scale") {
 			options.petScale = argv[index + 1];
+			index += 1;
+		} else if (arg === "--runtime-commit") {
+			options.runtimeCommit = argv[index + 1];
+			index += 1;
+		} else if (arg === "--window-size") {
+			options.windowSize = argv[index + 1];
 			index += 1;
 		} else if (arg === "--window-state") {
 			options.windowState = argv[index + 1];
@@ -104,6 +112,8 @@ Options:
   --sample-interval-seconds 1
   --mode dev|production|manual
   --pet-scale 1
+  --runtime-commit abc1234
+  --window-size 392x512
   --window-state visible
   --notes "manual observation"
   --output local/performance/visible-pet/report.md
@@ -551,7 +561,7 @@ async function collectPlatformData(options) {
 	};
 }
 
-function renderReport({ options, repoRoot, commit, data }) {
+export function renderReport({ options, repoRoot, commit, data }) {
 	const platformLabel = process.platform === "win32"
 		? "Windows"
 		: process.platform === "darwin"
@@ -567,9 +577,11 @@ function renderReport({ options, repoRoot, commit, data }) {
 - Generated at: ${generatedAt}
 - Platform: ${platformLabel}
 - Commit: ${commit}
+- Runtime commit: ${options.runtimeCommit ?? commit}
 - Scenario: ${options.scenario} (${SCENARIO_LABELS[options.scenario]})
 - Run mode: ${options.mode}
 - Pet scale: ${options.petScale}
+- Window size: ${options.windowSize}
 - Window state: ${options.windowState}
 - Duration: ${options.durationSeconds}s
 - Sample interval: ${options.sampleIntervalSeconds}s

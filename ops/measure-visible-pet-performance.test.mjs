@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { summarizeWindowsCounters } from './measure-visible-pet-performance.mjs';
+import {
+	parseArgs,
+	renderReport,
+	summarizeWindowsCounters,
+} from './measure-visible-pet-performance.mjs';
 
 function createCounterRow({ timestamp = '2026-06-26T00:00:00.000Z', pid, value }) {
 	return {
@@ -11,6 +15,34 @@ function createCounterRow({ timestamp = '2026-06-26T00:00:00.000Z', pid, value }
 }
 
 describe('visible pet performance measurement ops script', () => {
+	it('keeps runtime metadata separate from the script checkout commit', () => {
+		const options = parseArgs([
+			'--scenario',
+			'idle',
+			'--runtime-commit',
+			'3d77a1b',
+			'--window-size',
+			'464x584',
+			'--pet-scale',
+			'1',
+			'--dry-run',
+		]);
+		const report = renderReport({
+			options,
+			repoRoot: '/repo',
+			commit: '18ef95b',
+			data: {
+				summary: '_No sample._',
+				command: 'dry-run',
+			},
+		});
+
+		expect(report).toContain('- Commit: 18ef95b');
+		expect(report).toContain('- Runtime commit: 3d77a1b');
+		expect(report).toContain('- Window size: 464x584');
+		expect(report).toContain('- Pet scale: 1');
+	});
+
 	it('separates z-pet process-tree WebView2 rows from unrelated WebView2 rows', () => {
 		const summary = summarizeWindowsCounters({
 			Processes: [
