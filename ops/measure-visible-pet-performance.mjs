@@ -32,6 +32,8 @@ export function parseArgs(argv) {
 		runtimeCommit: null,
 		windowSize: "unknown",
 		windowState: "visible",
+		repeatRuns: 1,
+		repeatGapSeconds: 3,
 		output: null,
 		notes: "",
 		dryRun: false,
@@ -63,6 +65,12 @@ export function parseArgs(argv) {
 			index += 1;
 		} else if (arg === "--window-state") {
 			options.windowState = argv[index + 1];
+			index += 1;
+		} else if (arg === "--repeat-runs") {
+			options.repeatRuns = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--repeat-gap-seconds") {
+			options.repeatGapSeconds = Number(argv[index + 1]);
 			index += 1;
 		} else if (arg === "--output") {
 			options.output = argv[index + 1];
@@ -99,6 +107,17 @@ export function parseArgs(argv) {
 		);
 	}
 
+	if (!Number.isInteger(options.repeatRuns) || options.repeatRuns <= 0) {
+		throw new Error(`Invalid --repeat-runs: ${options.repeatRuns}`);
+	}
+
+	if (
+		!Number.isFinite(options.repeatGapSeconds)
+		|| options.repeatGapSeconds < 0
+	) {
+		throw new Error(`Invalid --repeat-gap-seconds: ${options.repeatGapSeconds}`);
+	}
+
 	return options;
 }
 
@@ -115,6 +134,8 @@ Options:
   --runtime-commit abc1234
   --window-size 392x512
   --window-state visible
+  --repeat-runs 1
+  --repeat-gap-seconds 3
   --notes "manual observation"
   --output local/performance/visible-pet/report.md
   --dry-run
@@ -172,6 +193,12 @@ function parseJsonArrayOrObject(value) {
 	}
 
 	return JSON.parse(value);
+}
+
+function wait(milliseconds) {
+	return new Promise((resolve) => {
+		setTimeout(resolve, milliseconds);
+	});
 }
 
 function defaultOutputPath(repoRoot, options) {
@@ -611,6 +638,91 @@ async function collectPlatformData(options) {
 	};
 }
 
+function getWindowsProcessStats(summary, processName) {
+	const sampleValues = Array.from(summary.zPetTreeByProcessSamples.entries())
+		.filter(([sampleKey]) => sampleKey.startsWith(`${processName}\0`))
+		.map(([, value]) => value);
+	const sampleStats = summarizeNumberSeries(sampleValues);
+	const rowStats = summary.zPetTreeByProcess.get(processName);
+
+	return {
+		rowAverage: rowStats ? rowStats.sum / Math.max(1, rowStats.count) : 0,
+		rowMax: rowStats?.max ?? 0,
+		sampleMedian: sampleStats.median,
+		sampleP95: sampleStats.p95,
+	};
+}
+
+function renderRepeatedWindowsSummary(runData) {
+	const rows = runData.map((data, index) => {
+		const summary = summarizeWindowsCounters(data.payload ?? {});
+		const webViewStats = getWindowsProcessStats(summary, "msedgewebview2");
+
+		return {
+			run: index + 1,
+			totalAverage: summary.averageTotal3d,
+			totalMax: summary.maxTotal3d,
+			webViewAverage: webViewStats.rowAverage,
+			webViewMedian: webViewStats.sampleMedian,
+			webViewP95: webViewStats.sampleP95,
+			webViewMax: webViewStats.rowMax,
+		};
+	});
+	const aggregate = {
+		totalAverage: summarizeNumberSeries(rows.map((row) => row.totalAverage)),
+		totalMax: summarizeNumberSeries(rows.map((row) => row.totalMax)),
+		webViewAverage: summarizeNumberSeries(rows.map((row) => row.webViewAverage)),
+		webViewMedian: summarizeNumberSeries(rows.map((row) => row.webViewMedian)),
+		webViewP95: summarizeNumberSeries(rows.map((row) => row.webViewP95)),
+		webViewMax: summarizeNumberSeries(rows.map((row) => row.webViewMax)),
+	};
+
+	return `## Repeated Run Summary
+
+${markdownTable(
+	["Run", "Total avg 3D %", "Total max 3D %", "z-pet WebView avg row %", "z-pet WebView median sample %", "z-pet WebView p95 sample %", "z-pet WebView max row %"],
+	rows.map((row) => [
+		row.run,
+		formatNumber(row.totalAverage),
+		formatNumber(row.totalMax),
+		formatNumber(row.webViewAverage),
+		formatNumber(row.webViewMedian),
+		formatNumber(row.webViewP95),
+		formatNumber(row.webViewMax),
+	]),
+)}
+
+${markdownTable(
+	["Metric", "Runs", "Mean", "Median", "P95", "Max"],
+	[
+		["Total avg 3D %", aggregate.totalAverage.count, formatNumber(aggregate.totalAverage.average), formatNumber(aggregate.totalAverage.median), formatNumber(aggregate.totalAverage.p95), formatNumber(aggregate.totalAverage.max)],
+		["Total max 3D %", aggregate.totalMax.count, formatNumber(aggregate.totalMax.average), formatNumber(aggregate.totalMax.median), formatNumber(aggregate.totalMax.p95), formatNumber(aggregate.totalMax.max)],
+		["z-pet WebView avg row %", aggregate.webViewAverage.count, formatNumber(aggregate.webViewAverage.average), formatNumber(aggregate.webViewAverage.median), formatNumber(aggregate.webViewAverage.p95), formatNumber(aggregate.webViewAverage.max)],
+		["z-pet WebView median sample %", aggregate.webViewMedian.count, formatNumber(aggregate.webViewMedian.average), formatNumber(aggregate.webViewMedian.median), formatNumber(aggregate.webViewMedian.p95), formatNumber(aggregate.webViewMedian.max)],
+		["z-pet WebView p95 sample %", aggregate.webViewP95.count, formatNumber(aggregate.webViewP95.average), formatNumber(aggregate.webViewP95.median), formatNumber(aggregate.webViewP95.p95), formatNumber(aggregate.webViewP95.max)],
+		["z-pet WebView max row %", aggregate.webViewMax.count, formatNumber(aggregate.webViewMax.average), formatNumber(aggregate.webViewMax.median), formatNumber(aggregate.webViewMax.p95), formatNumber(aggregate.webViewMax.max)],
+	],
+)}
+`;
+}
+
+function renderRepeatedRunSummary(data) {
+	const runs = normalizeArray(data.runs);
+
+	if (runs.length <= 1) {
+		return "";
+	}
+
+	if (process.platform === "win32" && runs.every((run) => run.payload)) {
+		return `\n${renderRepeatedWindowsSummary(runs)}`;
+	}
+
+	return `\n## Repeated Run Summary
+
+_Repeated summary aggregation is currently implemented for Windows counter payloads. ${runs.length} runs were captured._
+`;
+}
+
 export function renderReport({ options, repoRoot, commit, data }) {
 	const platformLabel = process.platform === "win32"
 		? "Windows"
@@ -635,6 +747,8 @@ export function renderReport({ options, repoRoot, commit, data }) {
 - Window state: ${options.windowState}
 - Duration: ${options.durationSeconds}s
 - Sample interval: ${options.sampleIntervalSeconds}s
+- Repeat runs: ${options.repeatRuns}
+- Repeat gap: ${options.repeatGapSeconds}s
 - Dry run: ${options.dryRun ? "yes" : "no"}
 - Repo: ${repoRoot}
 
@@ -669,6 +783,7 @@ ${options.notes || "_No manual notes supplied._"}
 ## Captured Data
 
 ${data.summary}
+${renderRepeatedRunSummary(data)}
 
 ## Raw Command
 
@@ -686,7 +801,23 @@ async function main() {
 		repoRoot,
 		options.output ?? defaultOutputPath(repoRoot, options),
 	);
-	const data = await collectPlatformData(options);
+	const runs = [];
+	for (let runIndex = 0; runIndex < options.repeatRuns; runIndex += 1) {
+		if (options.repeatRuns > 1) {
+			console.log(`Collecting performance sample ${runIndex + 1}/${options.repeatRuns}...`);
+		}
+		runs.push(await collectPlatformData(options));
+
+		if (runIndex < options.repeatRuns - 1 && options.repeatGapSeconds > 0) {
+			await wait(options.repeatGapSeconds * 1000);
+		}
+	}
+	const lastRun = runs[runs.length - 1];
+	const data = {
+		...lastRun,
+		command: runs.map((run, index) => `# Run ${index + 1}\n${run.command}`).join("\n\n"),
+		runs,
+	};
 	const report = renderReport({
 		options,
 		repoRoot,

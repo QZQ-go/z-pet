@@ -78,6 +78,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - 默认 profile 已明确：Windows idle driver 目标 `30fps`；Mac / Linux / Browser 保持 neutral / high quality `60fps`。profile 还输出 `powerMode` 与 `visualEffects`，主桌宠装配把它们写到 `.pet-stage`，为低功耗视觉降级提供同一策略入口。
 - 已有本机测量入口：`npm run ops:measure-visible-pet-performance -- --scenario idle` 会按当前 commit、被测 runtime commit、窗口尺寸、平台、场景和采样参数生成 Markdown 报告草稿，默认输出到 gitignored 的 `local/performance/visible-pet/`；Windows 采样 `\GPU Engine(*)\Utilization Percentage`，macOS 记录 / 可运行 `powermetrics` 命令。
 - Windows 报告已区分 `z-pet` 进程树内的 WebView2 3D rows 与同机其他 WebView2 实例，避免把浏览器、其他 WebView2 应用或历史残留进程误算进桌宠指标；报告还为 z-pet 进程树输出 median / p95 sample 摘要，并保留 all related process 视图用于判断外部干扰。
+- Windows 报告已支持 `--repeat-runs` / `--repeat-gap-seconds`，可在同一场景下连续采多轮并输出跨轮 mean / median / p95 / max 摘要，降低单次桌面 GPU counter 波动对结论的影响。
 - 待补：Windows / Mac 真机优化前后性能基线。当前提交只建立测量和策略入口，没有伪造本机 GPU / wakeups 数据。
 
 ### Wave 1：低频但持续的 idle 动画
@@ -229,7 +230,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 推荐采样入口：
 
 ```bash
-npm run ops:measure-visible-pet-performance -- --scenario idle --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --window-size 392x512 --runtime-commit <commit> --mode dev
+npm run ops:measure-visible-pet-performance -- --scenario idle --duration-seconds 30 --sample-interval-seconds 1 --repeat-runs 3 --repeat-gap-seconds 5 --pet-scale 1 --window-size 392x512 --runtime-commit <commit> --mode dev
 npm run ops:measure-visible-pet-performance -- --scenario action --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --window-size 392x512 --runtime-commit <commit> --mode dev
 npm run ops:measure-visible-pet-performance -- --scenario context-menu --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --window-size 464x584 --runtime-commit <commit> --mode dev
 ```

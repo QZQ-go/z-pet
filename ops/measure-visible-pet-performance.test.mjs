@@ -14,6 +14,20 @@ function createCounterRow({ timestamp = '2026-06-26T00:00:00.000Z', pid, value }
 	};
 }
 
+function createWindowsPayload({ zPetPid = 100, webViewPid = 110, values }) {
+	return {
+		Processes: [
+			{ Id: zPetPid, ParentProcessId: 1, ProcessName: 'z-pet' },
+			{ Id: webViewPid, ParentProcessId: zPetPid, ProcessName: 'msedgewebview2' },
+		],
+		CounterRows: values.map((value, index) => createCounterRow({
+			timestamp: `2026-06-26T00:00:0${index}.000Z`,
+			pid: webViewPid,
+			value,
+		})),
+	};
+}
+
 describe('visible pet performance measurement ops script', () => {
 	it('keeps runtime metadata separate from the script checkout commit', () => {
 		const options = parseArgs([
@@ -41,6 +55,41 @@ describe('visible pet performance measurement ops script', () => {
 		expect(report).toContain('- Runtime commit: 3d77a1b');
 		expect(report).toContain('- Window size: 464x584');
 		expect(report).toContain('- Pet scale: 1');
+	});
+
+	it('renders a repeated-run summary for Windows payloads', () => {
+		const options = parseArgs([
+			'--scenario',
+			'idle',
+			'--repeat-runs',
+			'2',
+		]);
+		const firstRun = {
+			payload: createWindowsPayload({ values: [2, 4] }),
+			summary: 'first run',
+			command: 'first command',
+		};
+		const secondRun = {
+			payload: createWindowsPayload({ zPetPid: 200, webViewPid: 210, values: [6, 8] }),
+			summary: 'second run',
+			command: 'second command',
+		};
+		const report = renderReport({
+			options,
+			repoRoot: '/repo',
+			commit: 'abc1234',
+			data: {
+				...secondRun,
+				runs: [firstRun, secondRun],
+				command: '# Run 1\nfirst command\n\n# Run 2\nsecond command',
+			},
+		});
+
+		expect(report).toContain('## Repeated Run Summary');
+		expect(report).toContain('| Run | Total avg 3D % | Total max 3D % | z-pet WebView avg row % |');
+		expect(report).toContain('| 1 | 3 | 4 | 3 | 2 | 4 | 4 |');
+		expect(report).toContain('| 2 | 7 | 8 | 7 | 6 | 8 | 8 |');
+		expect(report).toContain('| z-pet WebView avg row % | 2 | 5 | 3 | 7 | 7 |');
 	});
 
 	it('separates z-pet process-tree WebView2 rows from unrelated WebView2 rows', () => {
