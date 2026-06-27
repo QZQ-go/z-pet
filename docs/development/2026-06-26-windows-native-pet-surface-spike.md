@@ -63,6 +63,7 @@ Windows WebView2 透明置顶无边框窗口在持续可见桌宠动画下会稳
 
 - Rust / Tauri 集成复杂度更高。
 - 输入、hit-test、DPI、窗口生命周期和资源释放的 spike 成本更大。
+- 当前竞品源码调研没有发现公开桌宠项目使用 DirectComposition 作为已验证低功耗渲染路线；在缺少生态背书时，不应继续把它作为主线投入。
 
 ### C. Chroma-key / shape region 低功耗窗口
 
@@ -82,7 +83,7 @@ Windows WebView2 透明置顶无边框窗口在持续可见桌宠动画下会稳
 
 1. 先做 A 的最小原型：Windows-only 原生 surface 播放当前 idle sprites / PNG，支持透明、置顶、拖动、右键入口和 scale 1。
 2. 如果 A 的性能明显优于 WebView 且视觉可接受，再补动作切换、DPI、位置持久化、点击穿透和低功耗 profile 接线。
-3. 如果 A 的视觉或 CPU copy 成本不可接受，再评估 B；不要在 A 未失败前直接投入 DirectComposition 的完整封装。
+3. 暂停 B / DirectComposition 主线：只有在 layered window 明确失败但仍保留性能希望，或后续找到维护良好的开源桌宠 / overlay 项目已经用 DirectComposition 成功承载低功耗透明动画时，才重启独立子 spike。
 4. C 只作为最后备选或极端低功耗模式验证，不作为默认候选。
 
 ## 职责边界假设
@@ -145,11 +146,18 @@ WebView 仍然是复杂 UI 和 authoring 的主场；native surface 只承载长
 
 ### Maybe：转 DirectComposition
 
-如果 layered window 原型有性能希望但视觉 / CPU copy 不足，且边界问题主要来自 blit 模型，可以再开 DirectComposition 子 spike。该子 spike 必须有独立验收，不应默认吞并本任务。
+DirectComposition 当前降级为暂停项，不再作为 layered window 失败后的默认下一步。只有满足以下任一条件，才考虑重启独立子 spike：
+
+- layered window 已证明方向有性能收益，但视觉 / CPU copy 问题明确来自 blit 模型，且没有更简单的原生分层窗口修复路径；
+- 后续调研发现维护良好的开源桌宠 / overlay 项目已经使用 DirectComposition 成功承载低功耗透明动画，并且其实现边界可借鉴。
+
+重启时也必须先通过最小纯色 surface 可见 smoke，再接 bitmap / alpha / transform；不得直接接管主桌宠可见性。
 
 当前状态：2026-06-26 已按人工观察反馈启动 B 子 spike。第一版 DComp 路径已编译通过，并接入 dev-only `dcomp` flag；待人工观察透明边缘、翻牌质感、窗口可见性和退出清理。2026-06-27 人工截图确认之前一次观察看到的是主 WebView 桌宠右键菜单，不是 DComp surface；已把 native spike 启用信号提前到主窗口 layout 阶段，让已通过可见 smoke 的 `idle` / `flip` layered native surface 先抑制 WebView 首次 reveal，只有 native surface attach 失败或不可见时才恢复 WebView fallback。同日复查又发现 dev reload / shell 流程可能把主 `Tauri Window` 重新 show；已加 native spike visibility guard，在 layered native surface attach 成功后持续把 WebView host window transient hide。
 
 2026-06-27 进一步排查结论：DComp HWND 本身可见，窗口标题 alpha 统计显示前后图输入均有约 3 万个非透明像素，但对 DComp HWND 区域截图只看到后方桌面内容，说明当前失败点在 Rust DirectComposition surface / visual 呈现层，而不是前端传图为空、窗口没创建或 WebView 仍覆盖。已尝试改为 D2D device 创建 DComp device、保留 target/root/surface 生命周期、静态 front surface 等排除项，仍输出透明。另一个用户可见问题是托盘“显示桌宠”仍按旧语义 show WebView 主窗口，随后被 native spike guard 隐藏，表现为桌宠闪一下消失；已改为用户 show 意图到达时释放 / close native spike 并允许 WebView 主桌宠恢复。因为 `dcomp` 当前还不是可见内容 smoke，现在它只打开诊断 companion window，不再接管 / 隐藏 WebView host；后续只有在 DComp 能画出最小纯色 surface 后，才应重新允许它参与主窗口可见性接管。
+
+2026-06-27 路线讨论结论：结合既有竞品源码调研与额外检索，BongoCat、OpenPets、NekoAI、ai-bubu 等 Web / Tauri / Electron 桌宠没有采用 DirectComposition，VPet 的成功参考也不是 DComp，而是更接近原生分层窗口与按帧步进。DComp 虽然理论上符合 Windows 高性能 composition 方向，但当前缺少桌宠生态背书，且本仓库实验已卡在 surface / visual 呈现链路。因此 DComp 暂停，不继续作为当前 native surface 主线；当前路线聚焦已可见、可测量且更贴近 VPet 低功耗哲学的 layered native surface。
 
 ## 建议波次
 
@@ -167,7 +175,7 @@ WebView 仍然是复杂 UI 和 authoring 的主场；native surface 只承载长
 - 第一版采用 Windows-only 原生 `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup window，并用 `UpdateLayeredWindow` 提交 premultiplied BGRA frame；非 Windows 平台返回 unsupported snapshot / error，不进入长期跨平台分支。
 - 素材输入暂不让 Rust 解析 `.zpet`、asset protocol、PNG 或 WebP。前端 `src/shell/native-pet-surface-spike.ts` 在显式 `?nativePetSurface=1` dev query 下，从当前可见 idle image rasterize 出固定尺寸 RGBA 帧序列，base64 传给 Rust。2026-06-26 已从最初两帧上下抖动升级为 36 帧静息采样，把当前 idle motion 的轻位移、微旋转和轻缩放烘焙进原生 surface 输入。这个选择用于先验证 Windows window / alpha / frame stepping / hit-test 与基础静息质感，不把 spike 阻塞在格式与解码工程上。
 - 2026-06-26 已补 dev-only 翻牌 smoke：`VITE_ZPET_NATIVE_SURFACE_SPIKE=flip` 或 `?nativePetSurface=flip` 会用 bundled idle 与 `feedback-head-pat` 素材生成 36 帧原生 flip 序列，用于人工观察 native surface 能否承载关键翻牌动画质感。该 smoke 仍是预烘焙帧输入，不代表 runtime 动作切换已经完整接入原生 surface。
-- 2026-06-26 已开 DirectComposition / D3D 子 spike：`VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp` 或 `?nativePetSurface=dcomp` 会从同一组 bundled idle / `feedback-head-pat` 图像生成 front/back 两张 alpha-cropped RGBA surface，传给 Rust Windows-only `native_pet_dcomp_surface`。Rust 侧创建 `WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup、D3D11 BGRA device、DirectComposition desktop target、DirectComposition surfaces，并用 Direct2D 把两张 premultiplied BGRA bitmap 上传到 GPU surface。当前 flip transform 已保留在 spike 代码里，但因 DComp surface 还没有通过可见内容 smoke，运行时先固定为静态 front surface，避免把 3D 变换问题和 surface 呈现问题混在一起。
+- 2026-06-26 已开 DirectComposition / D3D 子 spike：`VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp` 或 `?nativePetSurface=dcomp` 会从同一组 bundled idle / `feedback-head-pat` 图像生成 front/back 两张 alpha-cropped RGBA surface，传给 Rust Windows-only `native_pet_dcomp_surface`。Rust 侧创建 `WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup、D3D11 BGRA device、DirectComposition desktop target、DirectComposition surfaces，并用 Direct2D 把两张 premultiplied BGRA bitmap 上传到 GPU surface。当前 flip transform 已保留在 spike 代码里，但因 DComp surface 还没有通过可见内容 smoke，运行时先固定为静态 front surface，避免把 3D 变换问题和 surface 呈现问题混在一起。2026-06-27 已决定暂停该子 spike 的继续投入，保留 dev-only 诊断入口仅用于未来必要时复查。
 - 默认桌宠路径不变：只有 `import.meta.env.DEV`、Windows Tauri runtime 且显式设置 `VITE_ZPET_NATIVE_SURFACE_SPIKE=1|idle|flip|dcomp` 或 dev URL `?nativePetSurface=1|idle|flip|dcomp` 时才会尝试打开原生 surface。`idle` / `flip` layered native surface 会在主窗口 layout 阶段先抑制 WebView 首次 reveal，并在 attach 成功后用短周期 visibility guard 防止主 WebView 被 dev reload 或 shell 流程重新 show；只有 Rust attach 失败、返回 unsupported 或不可见时，才恢复 WebView fallback 并记录低敏 renderer diagnostic。`dcomp` 当前只作为诊断 companion window 打开，不接管 WebView host 可见性。这个约束用于避免把主 WebView 误判成 native surface，也避免失败的 DComp smoke 造成“桌宠消失”的误导。
 - 当前原型 snapshot 只记录低敏事实：supported、visible、frame count、尺寸、位置、当前 frame、右键计数与 lastError；不记录素材 URL、本机路径或套组内容。
 
@@ -203,8 +211,8 @@ WebView 仍然是复杂 UI 和 authoring 的主场；native surface 只承载长
 
 - 原生右键菜单转发打开控制台 / WebView context menu。
 - 当前 suite / action runtime 的完整 action projection；当前 `flip` 模式只验证预烘焙翻牌帧在 native surface 下的质感。
-- DirectComposition `dcomp` 模式目前只验证 idle/front 与 `feedback-head-pat`/back 双贴图翻面，不验证连续动作序列、命中区域、拖动或菜单接线。
-- DirectComposition `dcomp` 模式当前未通过可见内容 smoke：DComp HWND visible 且输入 alpha 非零，但截图仍为透明空 composition。下一步应改用更小的官方 sample 等价实现（例如先画纯色 D2D rectangle 到 DComp surface，再接 bitmap），不要再把该模式当作可人工验收的桌宠 surface。
+- DirectComposition `dcomp` 模式已暂停，不验证连续动作序列、命中区域、拖动或菜单接线，也不再作为当前可人工验收的桌宠 surface。
+- DirectComposition `dcomp` 模式当前未通过可见内容 smoke：DComp HWND visible 且输入 alpha 非零，但截图仍为透明空 composition。若未来重启，必须先用最小官方 sample 等价实现画出纯色 D2D rectangle 到 DComp surface，再接 bitmap；在此之前不得接管 / 隐藏 WebView host。
 - DPI-aware 多帧尺寸重采样、位置持久化、多显示器恢复。
 - WebView 隐藏后由 `idle` / `flip` layered native surface 继续承接系统托盘隐藏 intent；系统托盘“显示桌宠”当前会释放 native spike 并回到 WebView 主桌宠，避免用户 show intent 被 guard 抵消。
 
