@@ -277,7 +277,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - static 只保留为性能下界，不作为默认体验；如果持续 `30fps` 与低功耗持续策略无法达到目标，再重启 Windows 专属低功耗窗口形态或 WebView2 合成实验。
 - Mac 对照已退出本路线范围；后续只用 Windows 数据判断本文是否归档或转向 Windows 专属窗口形态实验。
 - WebView 透明窗口路线进入收口：当前默认体验保持 `30fps`，低功耗 profile 保留为用户可选但不包装成已验证根治；不再继续围绕 FPS / CSS 微调投入主要工程时间。
-- 下一步主线转入 `docs/development/2026-06-26-windows-native-pet-surface-spike.md`：用一个受限 Windows 原生桌宠渲染面原型验证是否能在保留现有套组 / 动作语义的前提下显著降低 DWM / WebView2 常驻成本。
+- 下一步主线已从 `docs/development/2026-06-26-windows-native-pet-surface-spike.md` 得出 Go 决策，并转入 `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`：把 layered native surface 正式化为 Windows 可选低功耗 renderer 后端，默认 WebView 主桌宠在正式验证完成前保持不变。
 
 ## 测量与验收口径
 

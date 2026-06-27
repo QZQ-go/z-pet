@@ -1,6 +1,6 @@
 # Windows Native Pet Surface Spike
 
-> 状态：active spike；layered native surface 已完成首轮可见 / 性能 / 输入对照，并补右键打开控制台入口；DirectComposition 已暂停；下一步评估 suite / action runtime projection 并决定是否升级为正式 Windows 可选低功耗渲染后端
+> 状态：Go decision recorded；layered native surface 已完成首轮可见 / 性能 / 输入对照，并补右键打开控制台入口；DirectComposition 已暂停；后续正式化进入 `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`
 > 创建日期：2026-06-26
 > 来源路线：`docs/development/2026-06-25-windows-visible-pet-performance-roadmap.md`
 > 关联调查：`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`、`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`、`docs/navigation/2026-06-19-openpets-deep-dive.md`、`docs/navigation/2026-05-24-codex-pets-research.md`
@@ -127,7 +127,7 @@ width * height * 4 bytes * fps
 
 补充 production 短 smoke 也支持 WebView 路线尚未收敛：默认 `30fps` release 包 `2 runs × 15s` 的 Total avg 3D mean 为 `46.97%`，z-pet WebView median sample mean 为 `4.167%`，p95 sample mean 为 `34.784%`，DWM avg row mean 为 `5.02%`；low-power `15fps` release 短 smoke 的 Total avg 3D mean 降到 `33.591%`、WebView median sample mean 降到 `1.945%`、DWM rows 为 `0%`，但 p95 sample mean 仍有 `25.56%`，且样本只有 `2 × 15s`，不能替代正式验收。
 
-当前结论：只调 WebView 持续 FPS 没有形成可靠结构性收益；已可见的 layered native surface 在 `320px`、`640px`、`30fps` 和 release-profile dev 口径下都显著压低 z-pet WebView2 median、p95 和 DWM rows，应继续推进为 Windows 可选低功耗渲染后端候选。Go 仍未最终确认，因为还缺透明边缘、拖动手感、透明区点击穿透和退出清理的人工 smoke，以及当前 suite / action runtime projection 的工程评估。
+当前结论：只调 WebView 持续 FPS 没有形成可靠结构性收益；已可见的 layered native surface 在 `320px`、`640px`、`30fps` 和 release-profile dev 口径下都显著压低 z-pet WebView2 median、p95 和 DWM rows。结合后续人工视觉 / 输入 smoke 与右键打开控制台 smoke，本文已做 Go 决策：升级为 Windows 可选低功耗 native renderer 正式路线，但不直接切换 Windows 默认后端。正式化工作转入 `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`。
 
 ## 推荐 spike 顺序
 
@@ -324,6 +324,8 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='3
 - 根据性能、视觉和工程复杂度写 go / no-go 结论。
 - 如果 go，另起正式 Windows native pet renderer roadmap。
 - 如果 no-go，回填当前 WebView roadmap：接受成本、保留低功耗 profile 和用户说明。
+
+状态：已 Go。2026-06-27 已新增 `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`，把后续工作定义为 Windows 可选 native renderer 后端正式化；默认 WebView 主桌宠仍保持不变，直到正式 roadmap 完成 renderer contract、runtime projection、DPI / position、性能和用户启用策略验证。
 
 ## 长期文档回填
 

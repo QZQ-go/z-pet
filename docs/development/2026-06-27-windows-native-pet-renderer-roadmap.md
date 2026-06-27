@@ -1,0 +1,226 @@
+# Windows Native Pet Renderer Roadmap
+
+> 状态：active roadmap；由 `2026-06-26-windows-native-pet-surface-spike.md` 的 Go 决策升级而来；目标是把 layered native surface 正式化为 Windows 可选低功耗渲染后端，不改变默认 WebView 主桌宠体验
+> 创建日期：2026-06-27
+> 来源路线：`docs/development/2026-06-26-windows-native-pet-surface-spike.md`、`docs/development/2026-06-25-windows-visible-pet-performance-roadmap.md`
+> 关联调查：`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`、`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`
+
+## 背景
+
+Windows WebView2 透明置顶主窗口的持续可见 idle 动画已经被证明存在结构性合成成本。前序 WebView 性能路线完成了 idle driver、窗口面积收敛、低功耗 profile 与测量脚本，但同机 A/B 显示，仅继续调整 WebView 持续 FPS 或 CSS 合成提示无法稳定解决 Windows 可见桌宠功耗问题。
+
+native surface spike 已验证 layered native surface 在 `30fps / 320px`、`30fps / 640px` 和 release-profile dev 口径下显著压低 z-pet WebView2 median / p95 与 DWM rows；人工 smoke 也确认透明边缘、拖动、透明区点击穿透、右键入口和退出清理可接受。DirectComposition 子 spike 暂停，原因是当前实现卡在 surface / visual 呈现层，且桌宠生态缺少 DComp 成功背书。
+
+因此本路线正式 Go 到 Windows 可选 native renderer 后端。Go 的含义是：把已验证的 layered native surface 从 dev-only spike 整理成受控可选后端，并逐步接入现有 suite / runtime projection。Go 不表示立即替换默认 WebView 主桌宠，也不表示复制一套新的 authoring 或素材格式。
+
+## 目标
+
+1. 把 Windows layered native surface 从 dev-only spike 升级为正式可选低功耗 renderer 后端。
+2. 复用现有套组、动作组、trigger binding、runtime duration 与素材语义，不引入新的用户可见桌宠格式。
+3. 保持 WebView 承担控制台、设置、动作编辑、聊天、导入审阅和复杂右键菜单能力。
+4. 在 native renderer 可用时，让 Windows 主桌宠本体使用原生透明 layered window 播放缓存帧，降低 WebView2 / DWM 常驻成本。
+5. 保留清晰 fallback：native renderer 初始化、素材投影、DPI、窗口生命周期或动作能力不满足时，回到当前 WebView 主桌宠路线。
+
+## 非目标
+
+- 不在首轮把 Windows 默认体验切换到 native renderer。
+- 不重写控制台、动作编辑、聊天窗口、`.zpet` packaging 或素材 authoring 工具链。
+- 不为 native renderer 新建一套和 runtime 分离的动作模型。
+- 不恢复 DirectComposition 主线；除非 layered window 后续明确失败且有新的 DComp 可见内容证据。
+- 不承诺 Mac / Linux 支持。native renderer 首版只面向 Windows。
+
+## Renderer 边界
+
+长期形态应收敛为两层：
+
+```text
+WebView main app / tool windows
+  -> preferences / suite state / action editor
+  -> runtime policy and action projection
+  -> console / chat / import / review surfaces
+  -> fallback visible pet renderer
+
+Windows native pet renderer
+  -> visible desktop pet body
+  -> premultiplied BGRA cached frame playback
+  -> pointer hit-test / drag / lightweight right-click entry
+  -> position / scale / DPI shell facts
+```
+
+native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 逻辑。它只消费已经整理好的 runtime-facing frame projection，并向 shell / control surface 报告低敏窗口事实。
+
+## Go 判断
+
+当前 Go 条件已经满足到“正式路线”级别：
+
+- 性能：layered native surface 在 `30fps` 和 `640px` 档仍显著优于 WebView baseline。
+- 视觉：透明边缘、idle 顺滑度和清晰度通过人工 smoke。
+- 输入：左键拖动、透明区点击穿透、右键打开 / 聚焦控制台和退出清理通过 smoke。
+- 工程边界：WebView 继续承担控制面，native surface 只承载桌宠本体。
+- 风险可控：当前实现已经有 attach failure / unsupported fallback 回 WebView 的路径。
+
+但还不满足“默认切换”级别：
+
+- 当前 native input 仍使用前端预烘焙帧，不是正式 suite / runtime frame projection。
+- 只有 idle / flip smoke，没有接入完整动作组、trigger binding 和 selected applied action。
+- DPI、位置持久化、多显示器恢复和用户设置入口尚未正式化。
+- 完整 WebView 本体右键菜单是否需要恢复，仍未定。
+
+## Wave 0：Renderer Contract 与 Feature Flag
+
+目标：从 dev-only spike 入口整理出正式 renderer 后端边界，但仍默认关闭。
+
+工作项：
+
+- 定义 renderer backend 枚举，例如 `webview`、`windows-native-layered`、`auto-low-power-experimental`。
+- 明确启用来源：开发 override、用户低功耗偏好、未来 Windows 设置入口；首版默认仍为 WebView。
+- 把 spike 命名从 `nativePetSurfaceSpike` 逐步迁移为正式 renderer API，同时保留 dev-only smoke 入口直到迁移完成。
+- 定义 renderer attach result：supported、visible、ownsHostVisibility、fallbackReason、diagnostics。
+- 让 native renderer 和 WebView host visibility guard 成为一个受控 controller，而不是分散在 `pet-app.ts` 的临时代码。
+
+验收：
+
+- 默认启动路径仍显示 WebView 主桌宠。
+- 显式启用 native renderer 时，WebView host 被隐藏且 native surface 接管可见桌宠本体。
+- attach 失败、unsupported 或不可见时，WebView 主桌宠稳定恢复。
+- 自动测试覆盖 default / native success / native fallback / user show intent release。
+
+## Wave 1：Frame Projection v0
+
+目标：把当前前端预烘焙帧输入替换为可复用的 runtime frame projection v0。
+
+第一版范围：
+
+- `idle` 基础态。
+- 一个 once feedback 动作，优先 `feedback-head-pat`。
+- 一个 loop action smoke，选择当前 suite 中已有且视觉风险低的动作。
+- `stop` / fallback 回 idle。
+
+工作项：
+
+- 从现有 active suite / image manager 解析当前 visual source，生成 renderer 可消费的 frame plan。
+- 首版可以继续在前端 rasterize image -> RGBA frame，但必须把 projection 边界命名清楚，避免它继续只是 smoke helper。
+- 明确 frame manifest 字段：mode / action token、playback kind、frame count、duration、logical size、alpha threshold、diagnostic source kind。
+- 避免每帧跨 JS/Rust 传输进入热路径：open / action switch 时提交缓存帧，播放时 Rust 只切换已缓存 bitmap。
+- projection 失败或动作不支持时回 WebView renderer，不能切入空 native 动作。
+
+验收：
+
+- native renderer 可以播放当前套组 idle，而不是只播放 bundled smoke image。
+- `feedback-head-pat` 可通过 runtime command 或 trigger binding 切到 native once frames，并按 duration 回 idle。
+- frame projection 只记录低敏摘要，不记录本机路径、data URL 或套组私有内容到 diagnostic。
+
+## Wave 2：Runtime / Renderer Coordination
+
+目标：让 runtime 仍然是行为事实来源，renderer 只承载可见表现。
+
+工作项：
+
+- 定义 `PetRendererAdapter` 或等价边界，接收 runtime render snapshot / action transition，而不是让 native surface 自己解释业务状态。
+- 将 `PetRuntime.setRenderingActive()` 与 native renderer host visibility 对齐：WebView host hidden 时，WebView runtime 不应继续驱动可见 idle；native renderer 自己承担播放。
+- 明确 native renderer 不支持的 effect preset 列表，并为这些动作选择 fallback 策略：跳过 native action、回 WebView、或降级为 idle。
+- 保持 AI / chat trigger binding 仍通过现有 runtime command 链路，不直接调用 native renderer。
+
+验收：
+
+- idle、once feedback、loop action 都通过 runtime-facing command 进入 renderer adapter。
+- unsupported action 不会造成桌宠消失或停留在旧帧。
+- runtime diagnostic 能表达当前 renderer backend 和低敏 action token / mode。
+
+## Wave 3：Window Lifecycle、Position 与 DPI
+
+目标：把原生窗口从 smoke companion window 变成稳定 shell surface。
+
+工作项：
+
+- 复用或扩展现有主窗口位置状态，记录 native surface 的桌面位置。
+- 明确 native surface 与 WebView 主窗口的位置同步规则：native 启用时哪个位置是 source of truth。
+- 支持 scale / DPI：至少在当前显示器 scale factor 下尺寸正确，跨显示器移动后不模糊或错位。
+- 处理系统托盘 / 全局快捷键 show / hide：native renderer active 时不应闪回 WebView，再被 guard 隐藏。
+- 应用退出、renderer 切换、dev reload 和 crash fallback 后不残留置顶窗口或 timer thread。
+
+验收：
+
+- 拖动 native surface 后重启仍能恢复合理位置。
+- 托盘显示 / 隐藏与快捷键在 native active 下语义稳定。
+- 多显示器 / DPI smoke 记录完成，失败时 fallback WebView。
+
+## Wave 4：Control Surface Strategy
+
+目标：确定 native renderer 下轻量控制入口的产品边界。
+
+首版已定：
+
+- native surface 右键打开 / 聚焦独立控制台。
+- 不在 native surface 上直接复刻隐藏 WebView 主窗口内的完整右键菜单。
+
+后续评估：
+
+- 是否需要在 native surface 右键时显示一个最小原生菜单：打开控制台、打开聊天、隐藏桌宠、退出。
+- 是否需要恢复 WebView 本体右键菜单作为 transient overlay。如果需要，应优先通过独立控制面窗口承载，而不是 show 隐藏的主 WebView pet。
+- resize 入口是否统一走独立 resize editor，而不是 native surface 内嵌编辑。
+
+验收：
+
+- 右键、托盘和控制台入口语义一致。
+- native renderer active 时，控制台、聊天和 resize editor 都能打开并不破坏 native pet visibility。
+- 不出现“显示桌宠”使 WebView 闪现又消失的体验。
+
+## Wave 5：Performance 与 Release Validation
+
+目标：证明正式化后的 native renderer 仍保留 spike 的性能收益。
+
+测量矩阵：
+
+- WebView default `30fps` baseline。
+- native renderer `30fps` 当前目标尺寸。
+- native renderer `30fps` 放大尺寸。
+- native renderer with one once action smoke。
+- production 或 release-profile dev。
+
+口径：
+
+- 至少 `3 runs × 30s / 1s`。
+- 记录 z-pet process-tree WebView2 median / p95、DWM rows、系统总 3D rows、z-pet CPU、内存。
+- 同时记录视觉、输入、退出清理观察。
+
+验收：
+
+- native renderer 在正式 projection 路径下仍显著低于 WebView baseline。
+- 不能因为 projection、DPI 或 action switching 引入高 CPU copy 成本。
+- 如果性能优势丢失，暂停默认化，只保留 spike / fallback。
+
+## Wave 6：User-Facing Enablement
+
+目标：在正式后端稳定后决定用户如何启用。
+
+候选策略：
+
+- 默认仍 WebView，Windows 设置中提供实验性“原生低功耗桌宠渲染”开关。
+- Windows 低功耗 profile 自动尝试 native renderer，失败回 WebView。
+- 后续经过 release 包和更多机器验证后，再讨论 Windows 默认启用。
+
+验收：
+
+- 用户可以明确知道当前是否使用低功耗 native renderer。
+- 切换 renderer 不丢失套组、位置、缩放或控制入口。
+- 失败 fallback 不需要用户手动恢复。
+
+## 长期文档回填
+
+Wave 0-3 稳定后，需要同步：
+
+- `docs/architecture/host-shell-windowing.done.md`：记录 Windows native renderer、窗口层级、host visibility、tray / shortcut 语义和 fallback。
+- `docs/architecture/runtime/pet-runtime.done.md`：记录 runtime 如何把动作语义投影到 renderer adapter。
+- `docs/architecture/state/control-surface.done.md`：记录 native 右键入口、控制台、resize 和 WebView 菜单的职责。
+- `docs/architecture/assets/pet-image-manager-design.done.md`：如果 frame projection 稳定依赖 image manager 或新增 frame manifest。
+- `docs/design/desktop-pet-ui-design.md`：如果 native renderer 可见质感、边缘或动效有平台差异。
+- `docs/development/2026-06-26-windows-native-pet-surface-spike.md`：在 roadmap Wave 0 落地并完成长期文档回填后移入 `done/`。
+
+## 当前开放问题
+
+- frame projection v0 是否继续由前端 rasterize，还是 Rust 侧直接解码 PNG/WebP / spritesheet。
+- native renderer 首版是否只支持低功耗 profile，还是提供独立 experimental renderer 开关。
+- 完整本体右键菜单是否值得恢复，还是右键打开控制台已经足够。
+- native surface 的位置是否复用主 WebView window state，还是建立 renderer-specific shell state。
+- 多宠物或聊天 companion stage 是否永远不进入 native renderer，还是作为 post-MVP 方向单独评估。
