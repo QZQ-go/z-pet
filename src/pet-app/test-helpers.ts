@@ -61,7 +61,7 @@ export type WindowControllerSpy = PetWindowController & {
 	windowOuterSize: { width: number; height: number };
 	scaleFactor: number;
 	triggerFocusChange: (focused: boolean) => Promise<void>;
-	triggerVisibilityChange: (visible: boolean) => Promise<void>;
+	triggerVisibilityChange: (visible: boolean, payload?: { reason?: string }) => Promise<void>;
 	triggerResize: (size: { width: number; height: number }) => Promise<void>;
 	triggerScaleChange: () => Promise<void>;
 	triggerMove: (position: PhysicalPoint) => Promise<void>;
@@ -73,7 +73,7 @@ export function createWindowControllerSpy(): WindowControllerSpy {
 		(focused: boolean) => void | Promise<void>
 	>();
 	const visibilityChangeHandlers = new Set<
-		(visible: boolean) => void | Promise<void>
+		(visible: boolean, payload?: { reason?: string }) => void | Promise<void>
 	>();
 	const resizeHandlers = new Set<
 		(size: { width: number; height: number }) => void | Promise<void>
@@ -227,7 +227,7 @@ export function createWindowControllerSpy(): WindowControllerSpy {
 			}
 		},
 		async onVisibilityChanged(
-			handler: (visible: boolean) => void | Promise<void>,
+			handler: (visible: boolean, payload?: { reason?: string }) => void | Promise<void>,
 		): Promise<() => void> {
 			visibilityChangeHandlers.add(handler);
 
@@ -235,9 +235,9 @@ export function createWindowControllerSpy(): WindowControllerSpy {
 				visibilityChangeHandlers.delete(handler);
 			};
 		},
-		async triggerVisibilityChange(visible: boolean): Promise<void> {
+		async triggerVisibilityChange(visible: boolean, payload?: { reason?: string }): Promise<void> {
 			for (const handler of visibilityChangeHandlers) {
-				await handler(visible);
+				await handler(visible, payload);
 			}
 		},
 		async onResized(

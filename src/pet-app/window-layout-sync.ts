@@ -56,11 +56,13 @@ export interface PetWindowLayoutSyncController {
 interface CreatePetWindowLayoutSyncControllerOptions {
 	windowController: PetWindowController;
 	initialWindowPosition?: PhysicalPoint;
+	suppressInitialWindowReveal?: boolean;
 }
 
 export function createPetWindowLayoutSyncController({
 	windowController,
 	initialWindowPosition,
+	suppressInitialWindowReveal = false,
 }: CreatePetWindowLayoutSyncControllerOptions): PetWindowLayoutSyncController {
 	let lastAppliedWindowLayout: LogicalSizeValue | null = null;
 	let pendingInitialWindowPosition = initialWindowPosition
@@ -87,7 +89,7 @@ export function createPetWindowLayoutSyncController({
 			}
 			return shellWindowPosition;
 		}) ?? Promise.resolve(null);
-	let pendingInitialWindowReveal = true;
+	let pendingInitialWindowReveal = !suppressInitialWindowReveal;
 
 	function setLastAppliedWindowLayout(layout: LogicalSizeValue | null): void {
 		lastAppliedWindowLayout = layout;

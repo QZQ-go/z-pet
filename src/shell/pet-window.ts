@@ -46,7 +46,7 @@ export interface PetWindowController {
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
   getScaleFactor(): Promise<number>;
   onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void>;
-  onVisibilityChanged?(handler: (visible: boolean) => void | Promise<void>): Promise<() => void>;
+  onVisibilityChanged?(handler: (visible: boolean, payload?: PetVisibilityChangedPayload) => void | Promise<void>): Promise<() => void>;
   onMoved?(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void>;
   onResized?(handler: (size: LogicalSizeValue) => void | Promise<void>): Promise<() => void>;
   onScaleChanged?(handler: (scaleFactor: number) => void | Promise<void>): Promise<() => void>;
@@ -54,17 +54,23 @@ export interface PetWindowController {
 
 const PET_VISIBILITY_CHANGED_EVENT = 'z-pet://presence/visibility-changed';
 
-interface PetVisibilityChangedPayload {
-  visible?: unknown;
+export interface PetVisibilityChangedPayload {
+  visible?: boolean;
+  reason?: unknown;
 }
 
-function normalizeVisibilityChangedPayload(payload: unknown): boolean | null {
+function normalizeVisibilityChangedPayload(payload: unknown): PetVisibilityChangedPayload | null {
   if (typeof payload !== 'object' || payload === null) {
     return null;
   }
 
   const candidate = payload as PetVisibilityChangedPayload;
-  return typeof candidate.visible === 'boolean' ? candidate.visible : null;
+  return typeof candidate.visible === 'boolean'
+    ? {
+        visible: candidate.visible,
+        reason: typeof candidate.reason === 'string' ? candidate.reason : undefined,
+      }
+    : null;
 }
 
 function resolveResizeDirection(corner: PetWindowResizeCorner): 'NorthWest' | 'NorthEast' | 'SouthWest' | 'SouthEast' {
@@ -537,15 +543,15 @@ export function createPetWindowController(): PetWindowController {
         return () => {};
       }
     },
-    async onVisibilityChanged(handler: (visible: boolean) => void | Promise<void>): Promise<() => void> {
+    async onVisibilityChanged(handler: (visible: boolean, payload?: PetVisibilityChangedPayload) => void | Promise<void>): Promise<() => void> {
       if (!currentWindow) {
         const handleFallbackVisibilityChange = (event: Event) => {
           const visible = normalizeVisibilityChangedPayload(
             event instanceof CustomEvent ? event.detail : null,
           );
 
-          if (visible !== null) {
-            void handler(visible);
+          if (visible?.visible !== undefined) {
+            void handler(visible.visible, visible);
           }
         };
 
@@ -560,8 +566,8 @@ export function createPetWindowController(): PetWindowController {
       const handleVisibilityPayload = (payload: unknown) => {
         const visible = normalizeVisibilityChangedPayload(payload);
 
-        if (visible !== null) {
-          void handler(visible);
+        if (visible?.visible !== undefined) {
+          void handler(visible.visible, visible);
         }
       };
 

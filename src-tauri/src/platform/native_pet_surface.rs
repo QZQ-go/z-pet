@@ -1,6 +1,4 @@
-use crate::commands::native_pet_surface::{
-    NativePetSurfaceOpenRequest, NativePetSurfaceSnapshot,
-};
+use crate::commands::native_pet_surface::{NativePetSurfaceOpenRequest, NativePetSurfaceSnapshot};
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn open_native_pet_surface_spike(
@@ -15,8 +13,7 @@ pub(crate) fn close_native_pet_surface_spike() -> Result<NativePetSurfaceSnapsho
 }
 
 #[cfg(not(target_os = "windows"))]
-pub(crate) fn read_native_pet_surface_spike_snapshot(
-) -> Result<NativePetSurfaceSnapshot, String> {
+pub(crate) fn read_native_pet_surface_spike_snapshot() -> Result<NativePetSurfaceSnapshot, String> {
     Ok(unsupported_snapshot())
 }
 
@@ -32,6 +29,8 @@ fn unsupported_snapshot() -> NativePetSurfaceSnapshot {
         y: 0,
         current_frame_index: 0,
         right_click_count: 0,
+        front_opaque_pixel_count: None,
+        back_opaque_pixel_count: None,
         last_error: None,
     }
 }
@@ -51,22 +50,21 @@ mod windows_surface {
     use windows_sys::Win32::{
         Foundation::{GetLastError, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
         Graphics::Gdi::{
-            AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
-            CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC,
-            ReleaseDC, SelectObject,
+            CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC,
+            SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+            BLENDFUNCTION, DIB_RGB_COLORS,
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
         UI::WindowsAndMessaging::{
-            CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW,
-            DestroyWindow, DispatchMessageW, GWLP_USERDATA, GetMessageW, GetWindowLongPtrW,
-            GetWindowRect, HTCLIENT, HTTRANSPARENT, KillTimer, MSG, PM_NOREMOVE,
-            PeekMessageW, PostThreadMessageW, RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOSIZE,
-            SWP_NOZORDER, SetTimer, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-            SetWindowTextW, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WINDOW_EX_STYLE,
-            WM_APP, WM_CREATE, WM_DESTROY, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-            WM_NCCREATE, WM_NCDESTROY, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_EX_LAYERED,
-            WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+            CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
+            GetWindowLongPtrW, GetWindowRect, KillTimer, PeekMessageW, PostThreadMessageW,
+            RegisterClassW, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
+            TranslateMessage, UpdateLayeredWindow, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
+            GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, MSG, PM_NOREMOVE, SWP_NOSIZE, SWP_NOZORDER,
+            SW_SHOWNOACTIVATE, ULW_ALPHA, WINDOW_EX_STYLE, WM_APP, WM_CREATE, WM_DESTROY,
+            WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_RBUTTONUP,
+            WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
         },
     };
 
@@ -83,7 +81,10 @@ mod windows_surface {
     }
 
     enum SurfaceCommand {
-        Open(SurfaceConfig, mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
+        Open(
+            SurfaceConfig,
+            mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>,
+        ),
         Close(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
         Snapshot(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
     }
@@ -186,7 +187,9 @@ mod windows_surface {
         Ok(controller)
     }
 
-    fn sanitize_open_request(request: NativePetSurfaceOpenRequest) -> Result<SurfaceConfig, String> {
+    fn sanitize_open_request(
+        request: NativePetSurfaceOpenRequest,
+    ) -> Result<SurfaceConfig, String> {
         if request.frames.is_empty() || request.frames.len() > MAX_FRAME_COUNT {
             return Err("Invalid native pet surface frame count".to_string());
         }
@@ -514,7 +517,8 @@ mod windows_surface {
         let screen_dc = GetDC(null_mut());
         let memory_dc = CreateCompatibleDC(screen_dc);
         if screen_dc.is_null() || memory_dc.is_null() {
-            data.last_error = Some("native pet surface failed to create device context".to_string());
+            data.last_error =
+                Some("native pet surface failed to create device context".to_string());
             return;
         }
 
@@ -625,12 +629,7 @@ mod windows_surface {
         }
 
         let index = ((y as u32 * frame.width + x as u32) as usize * 4) + 3;
-        frame
-            .bgra_premultiplied
-            .get(index)
-            .copied()
-            .unwrap_or(0)
-            >= data.alpha_hit_test_threshold
+        frame.bgra_premultiplied.get(index).copied().unwrap_or(0) >= data.alpha_hit_test_threshold
     }
 
     unsafe fn window_data_mut(hwnd: HWND) -> Option<&'static mut NativeWindowData> {
@@ -671,6 +670,8 @@ mod windows_surface {
                 y,
                 current_frame_index: data.current_frame_index,
                 right_click_count: data.right_click_count,
+                front_opaque_pixel_count: None,
+                back_opaque_pixel_count: None,
                 last_error: data.last_error.clone(),
             }
         }
@@ -687,6 +688,8 @@ mod windows_surface {
             y: 0,
             current_frame_index: 0,
             right_click_count: 0,
+            front_opaque_pixel_count: None,
+            back_opaque_pixel_count: None,
             last_error: None,
         }
     }
@@ -732,8 +735,7 @@ mod windows_surface {
 
         #[test]
         fn rejects_mixed_frame_sizes() {
-            let one_pixel =
-                general_purpose::STANDARD.encode([255u8, 0, 0, 255].as_slice());
+            let one_pixel = general_purpose::STANDARD.encode([255u8, 0, 0, 255].as_slice());
             let request = NativePetSurfaceOpenRequest {
                 x: 0,
                 y: 0,

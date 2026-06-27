@@ -417,4 +417,40 @@ describe("pet window layout sync", () => {
 			},
 		});
 	});
+
+	it("can suppress the initial WebView reveal for native pet surface spikes", async () => {
+		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
+		const windowController = {
+			loadSavedWindowOuterPosition: vi.fn(async () => null),
+			syncWindowSizeKeepingCenter: vi.fn(async () => {}),
+			syncWindowSizeKeepingBottomCenter: vi.fn(async () => {}),
+			showWindow: vi.fn(async () => {}),
+		} satisfies Pick<
+			PetWindowController,
+			| "loadSavedWindowOuterPosition"
+			| "syncWindowSizeKeepingCenter"
+			| "syncWindowSizeKeepingBottomCenter"
+			| "showWindow"
+		>;
+		const layoutSync = createPetWindowLayoutSyncController({
+			windowController: windowController as unknown as PetWindowController,
+			suppressInitialWindowReveal: true,
+		});
+
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		await layoutSync.syncWindowLayout({
+			petScale: 1,
+			isEditing: false,
+			wasEditing: false,
+			activeResizeCorner: null,
+		});
+
+		expect(windowController.syncWindowSizeKeepingCenter).toHaveBeenCalledWith(
+			runtimeLayout,
+		);
+		expect(windowController.showWindow).not.toHaveBeenCalled();
+	});
 });

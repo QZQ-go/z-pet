@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import { isWindowsTauriRuntime } from "../pet-app/runtime-environment";
 import {
 	DEFAULT_PET_IDLE_ANIMATION_POLICY,
@@ -16,7 +17,14 @@ export interface NativePetSurfaceSpikeSnapshot {
 	y: number;
 	currentFrameIndex: number;
 	rightClickCount: number;
+	frontOpaquePixelCount?: number;
+	backOpaquePixelCount?: number;
 	lastError: string | null;
+}
+
+interface NativePetDcompSurfaceInputDiagnostics {
+	frontOpaquePixelCount: number;
+	backOpaquePixelCount: number;
 }
 
 export interface NativePetSurfaceSpikeFrame {
@@ -42,6 +50,31 @@ export interface NativePetSurfaceIdleFramePlan {
 	poses: NativePetSurfaceIdleFramePose[];
 }
 
+export interface NativePetSurfaceFlipFramePose {
+	rotationDeg: number;
+	scaleX: number;
+	perspectiveOffsetX: number;
+	shadeOpacity: number;
+	highlightOpacity: number;
+	image: "front" | "back";
+}
+
+export interface NativePetSurfaceFlipFramePlan {
+	width: number;
+	height: number;
+	drawWidth: number;
+	drawHeight: number;
+	centerX: number;
+	centerY: number;
+	poses: NativePetSurfaceFlipFramePose[];
+}
+
+interface NativePetSurfaceFlipImageSource {
+	canvas: HTMLCanvasElement;
+	width: number;
+	height: number;
+}
+
 interface NativePetSurfaceSpikeOpenRequest {
 	x: number;
 	y: number;
@@ -49,11 +82,23 @@ interface NativePetSurfaceSpikeOpenRequest {
 	frames: NativePetSurfaceSpikeFrame[];
 }
 
+interface NativePetDcompSurfaceSpikeOpenRequest {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	frontRgbaBase64: string;
+	backRgbaBase64: string;
+	flipDurationMs: number;
+	diagnostics?: NativePetDcompSurfaceInputDiagnostics;
+}
+
 interface AttachNativePetSurfaceSpikeOptions {
 	root: HTMLElement;
 	windowController: PetWindowController;
 	sampleSize?: number;
 	frameDurationMs?: number;
+	suppressHostWindow?: boolean;
 }
 
 const QUERY_KEY = "nativePetSurface";
@@ -61,22 +106,61 @@ const ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_SPIKE";
 const DEFAULT_SAMPLE_SIZE = 320;
 const DEFAULT_FRAME_DURATION_MS = 67;
 const DEFAULT_IDLE_FRAME_COUNT = 36;
+const DEFAULT_FLIP_FRAME_COUNT = 36;
+const DEFAULT_FLIP_FRAME_DURATION_MS = 19;
+const DEFAULT_DCOMP_FLIP_DURATION_MS = 900;
 const FRAME_PADDING_PX = 4;
+const FLIP_EXTRA_PADDING_PX = 18;
+const FLIP_SLICE_COUNT = 56;
+const FLIP_MIN_SCALE_X = 0.055;
+const FLIP_PERSPECTIVE_OFFSET_RATIO = 0.18;
+const FLIP_MAX_SHADE_OPACITY = 0.42;
+const FLIP_MAX_HIGHLIGHT_OPACITY = 0.22;
+const FLIP_ALPHA_BOUNDS_THRESHOLD = 12;
+
+type NativePetSurfaceSpikeMode = "idle" | "flip" | "dcomp";
 
 export function shouldEnableNativePetSurfaceSpike(): boolean {
+	return resolveNativePetSurfaceSpikeMode() !== null;
+}
+
+export function shouldOwnHostVisibilityForNativePetSurfaceSpike(): boolean {
+	const spikeMode = resolveNativePetSurfaceSpikeMode();
+	return spikeMode === "idle" || spikeMode === "flip";
+}
+
+function resolveNativePetSurfaceSpikeMode(): NativePetSurfaceSpikeMode | null {
 	if (!import.meta.env.DEV || !isWindowsTauriRuntime()) {
-		return false;
+		return null;
 	}
 
-	if (import.meta.env[ENV_FLAG] === "1") {
-		return true;
+	const envValue = import.meta.env[ENV_FLAG];
+	if (envValue === "1" || envValue === "idle") {
+		return "idle";
+	}
+	if (envValue === "flip") {
+		return "flip";
+	}
+	if (envValue === "dcomp") {
+		return "dcomp";
 	}
 
 	try {
-		return new URLSearchParams(window.location.search).get(QUERY_KEY) === "1";
+		const queryValue = new URLSearchParams(window.location.search).get(QUERY_KEY);
+		if (queryValue === "1" || queryValue === "idle") {
+			return "idle";
+		}
+		if (queryValue === "flip") {
+			return "flip";
+		}
+		if (queryValue === "dcomp") {
+			return "dcomp";
+		}
 	} catch {
-		return false;
+		return null;
 	}
+
+	return null;
 }
 
 export async function attachNativePetSurfaceSpike({
@@ -84,8 +168,10 @@ export async function attachNativePetSurfaceSpike({
 	windowController,
 	sampleSize = DEFAULT_SAMPLE_SIZE,
 	frameDurationMs = DEFAULT_FRAME_DURATION_MS,
+	suppressHostWindow = true,
 }: AttachNativePetSurfaceSpikeOptions): Promise<NativePetSurfaceSpikeSnapshot | null> {
-	if (!shouldEnableNativePetSurfaceSpike()) {
+	const spikeMode = resolveNativePetSurfaceSpikeMode();
+	if (!spikeMode) {
 		return null;
 	}
 
@@ -94,35 +180,64 @@ export async function attachNativePetSurfaceSpike({
 		return null;
 	}
 
-	const frames = await createNativePetSurfaceFrames(
-		image,
-		sampleSize,
-		frameDurationMs,
-	);
+	const frontSrc = image.currentSrc || image.src || DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle;
+	const backSrc = DEFAULT_BUNDLED_PET_ASSET_SOURCES["feedback-head-pat"];
+	const surfaceSize = spikeMode === "dcomp"
+		? await createNativePetDcompSurfaceFlipInput({
+			frontSrc,
+			backSrc,
+			sampleSize,
+			flipDurationMs: DEFAULT_DCOMP_FLIP_DURATION_MS,
+		})
+		: null;
+	const frames = surfaceSize
+		? []
+		: spikeMode === "flip"
+			? await createNativePetSurfaceFlipFrames({
+				frontSrc,
+				backSrc,
+				sampleSize,
+				durationMs: DEFAULT_FLIP_FRAME_DURATION_MS,
+			})
+			: await createNativePetSurfaceFrames(
+				image,
+				sampleSize,
+				frameDurationMs,
+			);
 	const position = await windowController.getWindowOuterPosition();
 	const scaleFactor = await windowController.getScaleFactor();
 	const windowSize = await windowController.getWindowOuterSize?.();
 	const x = position?.x ?? 128;
 	const y = position?.y ?? 128;
+	const nativeWidth = surfaceSize?.width ?? frames[0].width;
+	const nativeHeight = surfaceSize?.height ?? frames[0].height;
 	const centeredX = windowSize
-		? Math.round(x + ((windowSize.width * scaleFactor) - frames[0].width) / 2)
+		? Math.round(x + ((windowSize.width * scaleFactor) - nativeWidth) / 2)
 		: x;
 	const centeredY = windowSize
-		? Math.round(y + ((windowSize.height * scaleFactor) - frames[0].height) / 2)
+		? Math.round(y + ((windowSize.height * scaleFactor) - nativeHeight) / 2)
 		: y;
-	const snapshot = await openNativePetSurfaceSpike({
-		x: centeredX,
-		y: centeredY,
-		alphaHitTestThreshold: 24,
-		frames,
-	});
+	const snapshot = surfaceSize
+		? await openNativePetDcompSurfaceSpike({
+			...surfaceSize,
+			x: centeredX,
+			y: centeredY,
+		})
+		: await openNativePetSurfaceSpike({
+			x: centeredX,
+			y: centeredY,
+			alphaHitTestThreshold: 24,
+			frames,
+		});
 
-	if (snapshot.supported && snapshot.visible) {
+	if (suppressHostWindow && snapshot.supported && snapshot.visible) {
 		await windowController.hideWindowTransient?.();
 	}
 
 	window.addEventListener("beforeunload", () => {
-		void closeNativePetSurfaceSpike();
+		void (surfaceSize
+			? closeNativePetDcompSurfaceSpike()
+			: closeNativePetSurfaceSpike());
 	}, { once: true });
 
 	return snapshot;
@@ -136,10 +251,26 @@ export async function readNativePetSurfaceSpikeSnapshot(): Promise<NativePetSurf
 	return invoke<NativePetSurfaceSpikeSnapshot>("read_native_pet_surface_spike_snapshot");
 }
 
+export async function closeNativePetDcompSurfaceSpike(): Promise<NativePetSurfaceSpikeSnapshot> {
+	return invoke<NativePetSurfaceSpikeSnapshot>("close_native_pet_dcomp_surface_spike");
+}
+
+export async function readNativePetDcompSurfaceSpikeSnapshot(): Promise<NativePetSurfaceSpikeSnapshot> {
+	return invoke<NativePetSurfaceSpikeSnapshot>("read_native_pet_dcomp_surface_spike_snapshot");
+}
+
 async function openNativePetSurfaceSpike(
 	request: NativePetSurfaceSpikeOpenRequest,
 ): Promise<NativePetSurfaceSpikeSnapshot> {
 	return invoke<NativePetSurfaceSpikeSnapshot>("open_native_pet_surface_spike", {
+		request,
+	});
+}
+
+async function openNativePetDcompSurfaceSpike(
+	request: NativePetDcompSurfaceSpikeOpenRequest,
+): Promise<NativePetSurfaceSpikeSnapshot> {
+	return invoke<NativePetSurfaceSpikeSnapshot>("open_native_pet_dcomp_surface_spike", {
 		request,
 	});
 }
@@ -236,6 +367,170 @@ export function createNativePetSurfaceIdleFramePlan({
 	};
 }
 
+export async function createNativePetSurfaceFlipFrames({
+	frontSrc,
+	backSrc,
+	sampleSize,
+	durationMs = DEFAULT_FLIP_FRAME_DURATION_MS,
+}: {
+	frontSrc: string;
+	backSrc: string;
+	sampleSize: number;
+	durationMs?: number;
+}): Promise<NativePetSurfaceSpikeFrame[]> {
+	const [frontImage, backImage] = await Promise.all([
+		loadImageElement(frontSrc),
+		loadImageElement(backSrc),
+	]);
+	const frontSource = createFlipImageSource(frontImage);
+	const backSource = createFlipImageSource(backImage);
+	const naturalWidth = Math.max(frontSource.width, backSource.width, 1);
+	const naturalHeight = Math.max(frontSource.height, backSource.height, 1);
+	const plan = createNativePetSurfaceFlipFramePlan({
+		naturalWidth,
+		naturalHeight,
+		sampleSize,
+		frameCount: DEFAULT_FLIP_FRAME_COUNT,
+	});
+
+	return plan.poses.map((pose) => ({
+		...rasterizeFlipFrame(
+			pose.image === "front" ? frontSource : backSource,
+			plan,
+			pose,
+		),
+		durationMs,
+	}));
+}
+
+async function createNativePetDcompSurfaceFlipInput({
+	frontSrc,
+	backSrc,
+	sampleSize,
+	flipDurationMs,
+}: {
+	frontSrc: string;
+	backSrc: string;
+	sampleSize: number;
+	flipDurationMs: number;
+}): Promise<Omit<NativePetDcompSurfaceSpikeOpenRequest, "x" | "y">> {
+	const [frontImage, backImage] = await Promise.all([
+		loadImageElement(frontSrc),
+		loadImageElement(backSrc),
+	]);
+	const frontSource = createFlipImageSource(frontImage);
+	const backSource = createFlipImageSource(backImage);
+	const naturalWidth = Math.max(frontSource.width, backSource.width, 1);
+	const naturalHeight = Math.max(frontSource.height, backSource.height, 1);
+	const plan = createNativePetSurfaceFlipFramePlan({
+		naturalWidth,
+		naturalHeight,
+		sampleSize,
+		frameCount: 2,
+	});
+
+	const frontSurface = rasterizeDcompFlipSurface(frontSource, plan);
+	const backSurface = rasterizeDcompFlipSurface(backSource, plan);
+
+	return {
+		width: plan.width,
+		height: plan.height,
+		frontRgbaBase64: frontSurface.rgbaBase64,
+		backRgbaBase64: backSurface.rgbaBase64,
+		flipDurationMs,
+		diagnostics: {
+			frontOpaquePixelCount: frontSurface.opaquePixelCount,
+			backOpaquePixelCount: backSurface.opaquePixelCount,
+		},
+	};
+}
+
+export function createNativePetSurfaceFlipFramePlan({
+	naturalWidth,
+	naturalHeight,
+	sampleSize,
+	frameCount = DEFAULT_FLIP_FRAME_COUNT,
+}: {
+	naturalWidth: number;
+	naturalHeight: number;
+	sampleSize: number;
+	frameCount?: number;
+}): NativePetSurfaceFlipFramePlan {
+	const safeNaturalWidth = Math.max(1, naturalWidth);
+	const safeNaturalHeight = Math.max(1, naturalHeight);
+	const safeSampleSize = Math.max(1, sampleSize);
+	const safeFrameCount = Math.max(2, Math.min(72, Math.round(frameCount)));
+	const imageScale = Math.min(
+		1,
+		safeSampleSize / Math.max(safeNaturalWidth, safeNaturalHeight),
+	);
+	const drawWidth = Math.max(1, Math.round(safeNaturalWidth * imageScale));
+	const drawHeight = Math.max(1, Math.round(safeNaturalHeight * imageScale));
+	const width = Math.ceil(drawWidth + (FRAME_PADDING_PX + FLIP_EXTRA_PADDING_PX) * 2);
+	const height = Math.ceil(drawHeight + FRAME_PADDING_PX * 2);
+	const poses: NativePetSurfaceFlipFramePose[] = [];
+
+	for (let index = 0; index < safeFrameCount; index += 1) {
+		const progress = safeFrameCount === 1 ? 1 : index / (safeFrameCount - 1);
+		const eased = easeOutCubic(progress);
+		const rotationDeg = eased * 180;
+		const rotationRad = (rotationDeg * Math.PI) / 180;
+		const rawScaleX = Math.abs(Math.cos(rotationRad));
+		const edgeIntensity = 1 - rawScaleX;
+		const facing = rotationDeg < 90 ? 1 : -1;
+
+		poses.push({
+			rotationDeg,
+			scaleX: Math.max(FLIP_MIN_SCALE_X, rawScaleX),
+			perspectiveOffsetX:
+				Math.sin(rotationRad) * drawWidth * FLIP_PERSPECTIVE_OFFSET_RATIO * facing,
+			shadeOpacity: FLIP_MAX_SHADE_OPACITY * edgeIntensity,
+			highlightOpacity: FLIP_MAX_HIGHLIGHT_OPACITY * edgeIntensity,
+			image: rotationDeg < 90 ? "front" : "back",
+		});
+	}
+
+	return {
+		width,
+		height,
+		drawWidth,
+		drawHeight,
+		centerX: width / 2,
+		centerY: height / 2,
+		poses,
+	};
+}
+
+function rasterizeDcompFlipSurface(
+	image: NativePetSurfaceFlipImageSource,
+	plan: NativePetSurfaceFlipFramePlan,
+): { rgbaBase64: string; opaquePixelCount: number } {
+	const canvas = document.createElement("canvas");
+	canvas.width = plan.width;
+	canvas.height = plan.height;
+	const context = canvas.getContext("2d", { willReadFrequently: true });
+	if (!context) {
+		throw new Error("Canvas 2D context is not available");
+	}
+
+	context.clearRect(0, 0, plan.width, plan.height);
+	context.imageSmoothingEnabled = true;
+	context.imageSmoothingQuality = "high";
+	context.drawImage(
+		image.canvas,
+		plan.centerX - (plan.drawWidth / 2),
+		plan.centerY - (plan.drawHeight / 2),
+		plan.drawWidth,
+		plan.drawHeight,
+	);
+
+	const rgba = context.getImageData(0, 0, plan.width, plan.height).data;
+	return {
+		rgbaBase64: uint8ArrayToBase64(rgba),
+		opaquePixelCount: countOpaquePixels(rgba),
+	};
+}
+
 async function ensureImageDecoded(image: HTMLImageElement): Promise<void> {
 	if (image.complete && image.naturalWidth > 0 && image.naturalHeight > 0) {
 		return;
@@ -252,6 +547,14 @@ async function ensureImageDecoded(image: HTMLImageElement): Promise<void> {
 			once: true,
 		});
 	});
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement> {
+	const image = new Image();
+	image.decoding = "async";
+	image.src = src;
+
+	return ensureImageDecoded(image).then(() => image);
 }
 
 function rasterizeImageFrame(
@@ -287,6 +590,198 @@ function rasterizeImageFrame(
 		height: plan.height,
 		rgbaBase64: uint8ArrayToBase64(rgba),
 	};
+}
+
+function rasterizeFlipFrame(
+	image: NativePetSurfaceFlipImageSource,
+	plan: NativePetSurfaceFlipFramePlan,
+	pose: NativePetSurfaceFlipFramePose,
+): Omit<NativePetSurfaceSpikeFrame, "durationMs"> {
+	const canvas = document.createElement("canvas");
+	canvas.width = plan.width;
+	canvas.height = plan.height;
+	const context = canvas.getContext("2d", { willReadFrequently: true });
+	if (!context) {
+		throw new Error("Canvas 2D context is not available");
+	}
+
+	context.clearRect(0, 0, plan.width, plan.height);
+	context.imageSmoothingEnabled = true;
+	context.imageSmoothingQuality = "high";
+	drawProjectedFlipImage(context, image, plan, pose);
+	drawFlipLighting(context, plan, pose);
+	const rgba = context.getImageData(0, 0, plan.width, plan.height).data;
+
+	return {
+		width: plan.width,
+		height: plan.height,
+		rgbaBase64: uint8ArrayToBase64(rgba),
+	};
+}
+
+function drawProjectedFlipImage(
+	context: CanvasRenderingContext2D,
+	image: NativePetSurfaceFlipImageSource,
+	plan: NativePetSurfaceFlipFramePlan,
+	pose: NativePetSurfaceFlipFramePose,
+): void {
+	const sliceCount = Math.max(8, Math.min(FLIP_SLICE_COUNT, plan.drawWidth));
+	const sourceSliceWidth = plan.drawWidth / sliceCount;
+	const compressedWidth = plan.drawWidth * pose.scaleX;
+
+	for (let index = 0; index < sliceCount; index += 1) {
+		const sourceX = index * sourceSliceWidth;
+		const localStart = sourceX / plan.drawWidth;
+		const localEnd = (sourceX + sourceSliceWidth) / plan.drawWidth;
+		const projectedStart = projectFlipX(localStart, pose);
+		const projectedEnd = projectFlipX(localEnd, pose);
+		const destinationX =
+			plan.centerX - (compressedWidth / 2) + (projectedStart * compressedWidth);
+		const destinationWidth = Math.max(
+			0.5,
+			(projectedEnd - projectedStart) * compressedWidth + 0.75,
+		);
+		const sourceSampleX = localStart * image.width;
+		const sourceSampleWidth = (localEnd - localStart) * image.width;
+
+		context.drawImage(
+			image.canvas,
+			sourceSampleX,
+			0,
+			sourceSampleWidth,
+			image.height,
+			destinationX + pose.perspectiveOffsetX,
+			plan.centerY - (plan.drawHeight / 2),
+			destinationWidth,
+			plan.drawHeight,
+		);
+	}
+}
+
+function createFlipImageSource(image: HTMLImageElement): NativePetSurfaceFlipImageSource {
+	const bounds = resolveImageAlphaBounds(image, FLIP_ALPHA_BOUNDS_THRESHOLD);
+	const width = bounds.right - bounds.left + 1;
+	const height = bounds.bottom - bounds.top + 1;
+	const canvas = document.createElement("canvas");
+	canvas.width = width;
+	canvas.height = height;
+	const context = canvas.getContext("2d", { willReadFrequently: true });
+	if (!context) {
+		throw new Error("Canvas 2D context is not available");
+	}
+
+	context.clearRect(0, 0, width, height);
+	context.drawImage(
+		image,
+		bounds.left,
+		bounds.top,
+		width,
+		height,
+		0,
+		0,
+		width,
+		height,
+	);
+
+	return {
+		canvas,
+		width,
+		height,
+	};
+}
+
+function resolveImageAlphaBounds(
+	image: HTMLImageElement,
+	alphaThreshold: number,
+): { left: number; top: number; right: number; bottom: number } {
+	const width = Math.max(1, image.naturalWidth);
+	const height = Math.max(1, image.naturalHeight);
+	const canvas = document.createElement("canvas");
+	canvas.width = width;
+	canvas.height = height;
+	const context = canvas.getContext("2d", { willReadFrequently: true });
+	if (!context) {
+		throw new Error("Canvas 2D context is not available");
+	}
+
+	context.clearRect(0, 0, width, height);
+	context.drawImage(image, 0, 0, width, height);
+	const pixels = context.getImageData(0, 0, width, height).data;
+	let left = width;
+	let top = height;
+	let right = -1;
+	let bottom = -1;
+
+	for (let y = 0; y < height; y += 1) {
+		for (let x = 0; x < width; x += 1) {
+			const alpha = pixels[((y * width + x) * 4) + 3];
+			if (alpha <= alphaThreshold) {
+				continue;
+			}
+
+			left = Math.min(left, x);
+			top = Math.min(top, y);
+			right = Math.max(right, x);
+			bottom = Math.max(bottom, y);
+		}
+	}
+
+	if (right < left || bottom < top) {
+		return {
+			left: 0,
+			top: 0,
+			right: width - 1,
+			bottom: height - 1,
+		};
+	}
+
+	return { left, top, right, bottom };
+}
+
+function projectFlipX(normalizedX: number, pose: NativePetSurfaceFlipFramePose): number {
+	const centered = normalizedX - 0.5;
+	const curvature = centered * centered * centered;
+	const side = pose.image === "front" ? -1 : 1;
+	const warpStrength = (1 - pose.scaleX) * 0.34;
+	return normalizedX + (curvature * warpStrength * side);
+}
+
+function drawFlipLighting(
+	context: CanvasRenderingContext2D,
+	plan: NativePetSurfaceFlipFramePlan,
+	pose: NativePetSurfaceFlipFramePose,
+): void {
+	const compressedWidth = plan.drawWidth * pose.scaleX;
+	const left = plan.centerX - (compressedWidth / 2) + pose.perspectiveOffsetX;
+	const top = plan.centerY - (plan.drawHeight / 2);
+	const width = Math.max(1, compressedWidth);
+	const gradient = context.createLinearGradient(left, top, left + width, top);
+	const shadeSide = pose.image === "front" ? 1 : 0;
+	const highlightSide = pose.image === "front" ? 0.22 : 0.78;
+
+	gradient.addColorStop(0, `rgba(0, 0, 0, ${shadeSide === 0 ? pose.shadeOpacity : 0})`);
+	gradient.addColorStop(highlightSide, `rgba(255, 255, 255, ${pose.highlightOpacity})`);
+	gradient.addColorStop(1, `rgba(0, 0, 0, ${shadeSide === 1 ? pose.shadeOpacity : 0})`);
+
+	context.save();
+	context.globalCompositeOperation = "source-atop";
+	context.fillStyle = gradient;
+	context.fillRect(left - 1, top, width + 2, plan.drawHeight);
+	context.restore();
+}
+
+function easeOutCubic(progress: number): number {
+	return 1 - Math.pow(1 - progress, 3);
+}
+
+function countOpaquePixels(rgba: Uint8ClampedArray): number {
+	let count = 0;
+	for (let index = 3; index < rgba.length; index += 4) {
+		if (rgba[index] > 12) {
+			count += 1;
+		}
+	}
+	return count;
 }
 
 function uint8ArrayToBase64(bytes: Uint8ClampedArray): string {

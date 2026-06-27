@@ -206,8 +206,14 @@ describe('pet-window', () => {
       'z-pet://presence/visibility-changed',
       expect.any(Function),
     );
-    expect(handler).toHaveBeenNthCalledWith(1, false);
-    expect(handler).toHaveBeenNthCalledWith(2, true);
+    expect(handler).toHaveBeenNthCalledWith(1, false, {
+      visible: false,
+      reason: "hidden-by-user",
+    });
+    expect(handler).toHaveBeenNthCalledWith(2, true, {
+      visible: true,
+      reason: "visible",
+    });
 
     stopListening?.();
 

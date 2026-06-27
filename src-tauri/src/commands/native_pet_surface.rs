@@ -22,6 +22,19 @@ pub(crate) struct NativePetSurfaceOpenRequest {
     pub(crate) alpha_hit_test_threshold: u8,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativePetDcompSurfaceOpenRequest {
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) front_rgba_base64: String,
+    pub(crate) back_rgba_base64: String,
+    #[serde(default = "default_flip_duration_ms")]
+    pub(crate) flip_duration_ms: u32,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NativePetSurfaceSnapshot {
@@ -34,6 +47,10 @@ pub(crate) struct NativePetSurfaceSnapshot {
     pub(crate) y: i32,
     pub(crate) current_frame_index: usize,
     pub(crate) right_click_count: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) front_opaque_pixel_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) back_opaque_pixel_count: Option<usize>,
     pub(crate) last_error: Option<String>,
 }
 
@@ -41,14 +58,17 @@ pub(crate) fn default_alpha_hit_test_threshold() -> u8 {
     24
 }
 
+pub(crate) fn default_flip_duration_ms() -> u32 {
+    900
+}
+
 #[tauri::command]
 pub(crate) fn open_native_pet_surface_spike(
     request: NativePetSurfaceOpenRequest,
 ) -> Result<NativePetSurfaceSnapshot, String> {
-    record_native_pet_surface_command(
-        "open_native_pet_surface_spike",
-        || crate::platform::native_pet_surface::open_native_pet_surface_spike(request),
-    )
+    record_native_pet_surface_command("open_native_pet_surface_spike", || {
+        crate::platform::native_pet_surface::open_native_pet_surface_spike(request)
+    })
 }
 
 #[tauri::command]
@@ -59,10 +79,33 @@ pub(crate) fn close_native_pet_surface_spike() -> Result<NativePetSurfaceSnapsho
 }
 
 #[tauri::command]
-pub(crate) fn read_native_pet_surface_spike_snapshot(
-) -> Result<NativePetSurfaceSnapshot, String> {
+pub(crate) fn read_native_pet_surface_spike_snapshot() -> Result<NativePetSurfaceSnapshot, String> {
     record_native_pet_surface_command("read_native_pet_surface_spike_snapshot", || {
         crate::platform::native_pet_surface::read_native_pet_surface_spike_snapshot()
+    })
+}
+
+#[tauri::command]
+pub(crate) fn open_native_pet_dcomp_surface_spike(
+    request: NativePetDcompSurfaceOpenRequest,
+) -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("open_native_pet_dcomp_surface_spike", || {
+        crate::platform::native_pet_dcomp_surface::open_native_pet_dcomp_surface_spike(request)
+    })
+}
+
+#[tauri::command]
+pub(crate) fn close_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("close_native_pet_dcomp_surface_spike", || {
+        crate::platform::native_pet_dcomp_surface::close_native_pet_dcomp_surface_spike()
+    })
+}
+
+#[tauri::command]
+pub(crate) fn read_native_pet_dcomp_surface_spike_snapshot(
+) -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("read_native_pet_dcomp_surface_spike_snapshot", || {
+        crate::platform::native_pet_dcomp_surface::read_native_pet_dcomp_surface_spike_snapshot()
     })
 }
 

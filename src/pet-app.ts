@@ -48,7 +48,13 @@ import {
 	DEFAULT_RESIZE_EDITOR_VISIBLE_VIEWPORT_INSET_LOGICAL_PX,
 	resolveResizeEditorSafeMainWindowPosition,
 } from "./shell/pet-resize-editor-geometry";
-import { attachNativePetSurfaceSpike } from "./shell/native-pet-surface-spike";
+import {
+	attachNativePetSurfaceSpike,
+	closeNativePetDcompSurfaceSpike,
+	closeNativePetSurfaceSpike,
+	shouldEnableNativePetSurfaceSpike,
+	shouldOwnHostVisibilityForNativePetSurfaceSpike,
+} from "./shell/native-pet-surface-spike";
 import { listen } from "@tauri-apps/api/event";
 import {
 	PET_RESIZE_EDITOR_APPLY_EVENT,
@@ -161,9 +167,13 @@ export function mountPetApp(
 		performanceProfile.powerMode;
 	mountedElements.stage.dataset.petVisualEffects =
 		performanceProfile.visualEffects.mode;
+	const nativePetSurfaceSpikeEnabled = shouldEnableNativePetSurfaceSpike();
+	const nativePetSurfaceShouldOwnHostVisibility =
+		shouldOwnHostVisibilityForNativePetSurfaceSpike();
 	const windowLayoutSync = createPetWindowLayoutSyncController({
 		windowController,
 		initialWindowPosition: savedWindowPosition,
+		suppressInitialWindowReveal: nativePetSurfaceShouldOwnHostVisibility,
 	});
 	const visualGeometryController = createPetAppVisualGeometryController({
 		root,
@@ -651,16 +661,158 @@ export function mountPetApp(
 		refreshVisualBounds,
 	});
 
-	void attachNativePetSurfaceSpike({
-		root,
-		windowController,
-	}).catch((error) => {
-		recordRendererDiagnostic({
-			surface: "main",
-			category: "native-pet-surface-spike",
-			severity: "warn",
-			message: "failed to attach native pet surface spike",
-			error,
+	if (nativePetSurfaceSpikeEnabled) {
+		let nativePetSurfaceOwnsVisibility = false;
+		let visibilityGuardInterval: number | null = null;
+
+		const hideNativeSurfaceHostWindow = (reason: string): void => {
+			void windowController.hideWindowTransient?.().catch((error) => {
+				recordRendererDiagnostic({
+					surface: "main",
+					category: "native-pet-surface-spike-host-hide",
+					severity: "warn",
+					message: "failed to hide WebView pet while native pet surface is active",
+					error,
+					payload: { reason },
+				});
+			});
+		};
+
+		const enforceNativeSurfaceHostHidden = (reason: string): void => {
+			if (!nativePetSurfaceOwnsVisibility) {
+				return;
+			}
+
+			if (!windowController.isWindowVisible) {
+				hideNativeSurfaceHostWindow(reason);
+				return;
+			}
+
+			void windowController.isWindowVisible()
+				.then((visible) => {
+					if (visible && nativePetSurfaceOwnsVisibility) {
+						hideNativeSurfaceHostWindow(reason);
+					}
+				})
+				.catch((error) => {
+					recordRendererDiagnostic({
+						surface: "main",
+						category: "native-pet-surface-spike-host-visibility",
+						severity: "warn",
+						message: "failed to observe WebView pet visibility while native pet surface is active",
+						error,
+						payload: { reason },
+					});
+				});
+		};
+
+		const releaseNativeSurfaceForWebView = (): void => {
+			if (!nativePetSurfaceOwnsVisibility) {
+				return;
+			}
+			nativePetSurfaceOwnsVisibility = false;
+			if (visibilityGuardInterval !== null) {
+				window.clearInterval(visibilityGuardInterval);
+				visibilityGuardInterval = null;
+			}
+			void Promise.allSettled([
+				closeNativePetSurfaceSpike(),
+				closeNativePetDcompSurfaceSpike(),
+			]);
+		};
+
+		void windowController.onVisibilityChanged?.((visible, payload) => {
+			if (visible && payload?.reason === "visible") {
+				releaseNativeSurfaceForWebView();
+				return;
+			}
+			if (visible) {
+				enforceNativeSurfaceHostHidden("visibility-changed");
+			}
+		}).catch((error) => {
+			recordRendererDiagnostic({
+				surface: "main",
+				category: "native-pet-surface-spike-host-visibility-listener",
+				severity: "warn",
+				message: "failed to listen for WebView pet visibility while native pet surface is active",
+				error,
+			});
 		});
-	});
+
+		visibilityGuardInterval = window.setInterval(() => {
+			enforceNativeSurfaceHostHidden("visibility-guard");
+		}, 250);
+		window.addEventListener("beforeunload", () => {
+			if (visibilityGuardInterval !== null) {
+				window.clearInterval(visibilityGuardInterval);
+			}
+		}, { once: true });
+
+		const restoreNativeSurfaceFallbackWindow = (): void => {
+			nativePetSurfaceOwnsVisibility = false;
+			void windowController.showWindow?.().catch((error) => {
+				recordRendererDiagnostic({
+					surface: "main",
+					category: "native-pet-surface-spike-fallback",
+					severity: "warn",
+					message: "failed to restore WebView pet after native pet surface fallback",
+					error,
+				});
+			});
+		};
+
+		void attachNativePetSurfaceSpike({
+			root,
+			windowController,
+			suppressHostWindow: nativePetSurfaceShouldOwnHostVisibility,
+		})
+			.then((snapshot) => {
+				if (snapshot?.supported && snapshot.visible) {
+					if (nativePetSurfaceShouldOwnHostVisibility) {
+						nativePetSurfaceOwnsVisibility = true;
+						enforceNativeSurfaceHostHidden("attached");
+					}
+					recordRendererDiagnostic({
+						surface: "main",
+						category: "native-pet-surface-spike",
+						severity: "info",
+						message: "attached native pet surface spike",
+						payload: {
+							width: snapshot.width,
+							height: snapshot.height,
+							frameCount: snapshot.frameCount,
+							currentFrameIndex: snapshot.currentFrameIndex,
+							x: snapshot.x,
+							y: snapshot.y,
+						},
+					});
+					return;
+				}
+
+				restoreNativeSurfaceFallbackWindow();
+				recordRendererDiagnostic({
+					surface: "main",
+					category: "native-pet-surface-spike-fallback",
+					severity: "warn",
+					message: "native pet surface spike was not visible; restored WebView pet",
+					payload: {
+						supported: snapshot?.supported ?? false,
+						visible: snapshot?.visible ?? false,
+						width: snapshot?.width ?? null,
+						height: snapshot?.height ?? null,
+						frameCount: snapshot?.frameCount ?? null,
+					},
+				});
+			})
+			.catch((error) => {
+				restoreNativeSurfaceFallbackWindow();
+				recordRendererDiagnostic({
+					surface: "main",
+					category: "native-pet-surface-spike",
+					severity: "warn",
+					message: "failed to attach native pet surface spike; restored WebView pet",
+					error,
+				});
+			});
+	}
 }

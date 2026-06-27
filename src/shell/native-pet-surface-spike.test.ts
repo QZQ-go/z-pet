@@ -2,7 +2,9 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	createNativePetSurfaceFlipFramePlan,
 	createNativePetSurfaceIdleFramePlan,
+	type NativePetSurfaceFlipFramePose,
 	type NativePetSurfaceIdleFramePose,
 } from "./native-pet-surface-spike";
 import { DEFAULT_PET_IDLE_ANIMATION_POLICY } from "../runtime/pet-performance-profile";
@@ -15,6 +17,10 @@ function uniquePoseCount(poses: NativePetSurfaceIdleFramePose[]): number {
 			pose.scale.toFixed(4),
 		].join("|")),
 	).size;
+}
+
+function minFlipScaleX(poses: NativePetSurfaceFlipFramePose[]): number {
+	return Math.min(...poses.map((pose) => pose.scaleX));
 }
 
 describe("native pet surface spike idle frame plan", () => {
@@ -49,5 +55,52 @@ describe("native pet surface spike idle frame plan", () => {
 		);
 		expect(plan.centerX).toBe(plan.width / 2);
 		expect(plan.centerY).toBeGreaterThan(plan.height / 2);
+	});
+});
+
+describe("native pet surface spike flip frame plan", () => {
+	it("samples a flip from front to back through a narrow midline pose", () => {
+		const plan = createNativePetSurfaceFlipFramePlan({
+			naturalWidth: 320,
+			naturalHeight: 440,
+			sampleSize: 320,
+			frameCount: 36,
+		});
+
+		expect(plan.poses).toHaveLength(36);
+		expect(plan.poses[0]).toMatchObject({
+			image: "front",
+			rotationDeg: 0,
+			scaleX: 1,
+			perspectiveOffsetX: 0,
+			shadeOpacity: 0,
+			highlightOpacity: 0,
+		});
+		expect(plan.poses[plan.poses.length - 1]).toMatchObject({
+			image: "back",
+			rotationDeg: 180,
+			scaleX: 1,
+		});
+		expect(plan.poses.some((pose) => pose.image === "front")).toBe(true);
+		expect(plan.poses.some((pose) => pose.image === "back")).toBe(true);
+		expect(minFlipScaleX(plan.poses)).toBeLessThan(0.12);
+		expect(plan.poses.some((pose) => Math.abs(pose.perspectiveOffsetX) > 12)).toBe(true);
+		expect(plan.poses.some((pose) => pose.shadeOpacity > 0.25)).toBe(true);
+		expect(plan.poses.some((pose) => pose.highlightOpacity > 0.12)).toBe(true);
+	});
+
+	it("keeps the flip smoke frames in one fixed transparent frame size", () => {
+		const plan = createNativePetSurfaceFlipFramePlan({
+			naturalWidth: 640,
+			naturalHeight: 480,
+			sampleSize: 320,
+			frameCount: 18,
+		});
+
+		expect(plan.width).toBeGreaterThanOrEqual(plan.drawWidth);
+		expect(plan.width).toBeGreaterThan(plan.drawWidth + 30);
+		expect(plan.height).toBeGreaterThanOrEqual(plan.drawHeight);
+		expect(plan.centerX).toBe(plan.width / 2);
+		expect(plan.centerY).toBe(plan.height / 2);
 	});
 });
