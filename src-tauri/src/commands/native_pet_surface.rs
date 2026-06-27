@@ -64,10 +64,11 @@ pub(crate) fn default_flip_duration_ms() -> u32 {
 
 #[tauri::command]
 pub(crate) fn open_native_pet_surface_spike(
+    app_handle: tauri::AppHandle,
     request: NativePetSurfaceOpenRequest,
 ) -> Result<NativePetSurfaceSnapshot, String> {
     record_native_pet_surface_command("open_native_pet_surface_spike", || {
-        crate::platform::native_pet_surface::open_native_pet_surface_spike(request)
+        crate::platform::native_pet_surface::open_native_pet_surface_spike(app_handle, request)
     })
 }
 

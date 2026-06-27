@@ -2,6 +2,7 @@ use crate::commands::native_pet_surface::{NativePetSurfaceOpenRequest, NativePet
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn open_native_pet_surface_spike(
+    _app_handle: tauri::AppHandle,
     _request: NativePetSurfaceOpenRequest,
 ) -> Result<NativePetSurfaceSnapshot, String> {
     Err("Windows-only native pet surface spike is not supported on this platform".to_string())
@@ -39,6 +40,7 @@ fn unsupported_snapshot() -> NativePetSurfaceSnapshot {
 mod windows_surface {
     use super::*;
     use base64::{engine::general_purpose, Engine as _};
+    use crate::platform::windowing::{open_or_focus_tool_window, ToolWindowKind};
     use std::{
         ffi::c_void,
         mem::{size_of, zeroed},
@@ -90,12 +92,14 @@ mod windows_surface {
     }
 
     struct SurfaceConfig {
+        app_handle: tauri::AppHandle,
         x: i32,
         y: i32,
         frames: Vec<NativeFrameSource>,
         alpha_hit_test_threshold: u8,
     }
 
+    #[derive(Debug)]
     struct NativeFrameSource {
         width: u32,
         height: u32,
@@ -121,15 +125,17 @@ mod windows_surface {
         drag_offset_y: i32,
         dragging: bool,
         right_click_count: u32,
+        app_handle: tauri::AppHandle,
         last_error: Option<String>,
     }
 
     static CONTROLLER: OnceLock<Mutex<Option<SurfaceController>>> = OnceLock::new();
 
     pub(crate) fn open_native_pet_surface_spike(
+        app_handle: tauri::AppHandle,
         request: NativePetSurfaceOpenRequest,
     ) -> Result<NativePetSurfaceSnapshot, String> {
-        let config = sanitize_open_request(request)?;
+        let config = sanitize_open_request(app_handle, request)?;
         let controller = ensure_controller()?;
         let (reply_tx, reply_rx) = mpsc::channel();
         controller
@@ -198,15 +204,34 @@ mod windows_surface {
     }
 
     fn sanitize_open_request(
+        app_handle: tauri::AppHandle,
         request: NativePetSurfaceOpenRequest,
     ) -> Result<SurfaceConfig, String> {
         if request.frames.is_empty() || request.frames.len() > MAX_FRAME_COUNT {
             return Err("Invalid native pet surface frame count".to_string());
         }
 
-        let mut frames = Vec::with_capacity(request.frames.len());
+        let frames = sanitize_frame_inputs(request.frames)?;
+
+        Ok(SurfaceConfig {
+            app_handle,
+            x: request.x.clamp(-100_000, 100_000),
+            y: request.y.clamp(-100_000, 100_000),
+            frames,
+            alpha_hit_test_threshold: request.alpha_hit_test_threshold,
+        })
+    }
+
+    fn sanitize_frame_inputs(
+        frame_inputs: Vec<crate::commands::native_pet_surface::NativePetSurfaceFrameInput>,
+    ) -> Result<Vec<NativeFrameSource>, String> {
+        if frame_inputs.is_empty() || frame_inputs.len() > MAX_FRAME_COUNT {
+            return Err("Invalid native pet surface frame count".to_string());
+        }
+
+        let mut frames = Vec::with_capacity(frame_inputs.len());
         let mut expected_size: Option<(u32, u32)> = None;
-        for frame in request.frames {
+        for frame in frame_inputs {
             if frame.width == 0
                 || frame.height == 0
                 || frame.width > MAX_FRAME_DIMENSION
@@ -239,12 +264,7 @@ mod windows_surface {
             });
         }
 
-        Ok(SurfaceConfig {
-            x: request.x.clamp(-100_000, 100_000),
-            y: request.y.clamp(-100_000, 100_000),
-            frames,
-            alpha_hit_test_threshold: request.alpha_hit_test_threshold,
-        })
+        Ok(frames)
     }
 
     fn rgba_to_premultiplied_bgra(rgba: &[u8]) -> Vec<u8> {
@@ -320,6 +340,7 @@ mod windows_surface {
                     drag_offset_y: 0,
                     dragging: false,
                     right_click_count: 0,
+                    app_handle: config.app_handle.clone(),
                     last_error: None,
                 });
                 let first = data
@@ -546,6 +567,17 @@ mod windows_surface {
                 if let Some(data) = window_data_mut(hwnd) {
                     data.right_click_count = data.right_click_count.saturating_add(1);
                     update_window_title(hwnd, data.right_click_count);
+                    if let Err(error) =
+                        open_or_focus_tool_window(&data.app_handle, ToolWindowKind::Console)
+                    {
+                        data.last_error =
+                            Some(format!("native pet surface console open failed: {error}"));
+                        crate::commands::diagnostics::append_native_diagnostic_event(
+                            "native-pet-surface-spike-right-click",
+                            "warn",
+                            &error,
+                        );
+                    }
                 }
                 0
             }
@@ -796,27 +828,20 @@ mod windows_surface {
         #[test]
         fn rejects_mixed_frame_sizes() {
             let one_pixel = general_purpose::STANDARD.encode([255u8, 0, 0, 255].as_slice());
-            let request = NativePetSurfaceOpenRequest {
-                x: 0,
-                y: 0,
-                alpha_hit_test_threshold: 24,
-                frames: vec![
-                    crate::commands::native_pet_surface::NativePetSurfaceFrameInput {
-                        width: 1,
-                        height: 1,
-                        duration_ms: 30,
-                        rgba_base64: one_pixel.clone(),
-                    },
-                    crate::commands::native_pet_surface::NativePetSurfaceFrameInput {
-                        width: 2,
-                        height: 1,
-                        duration_ms: 30,
-                        rgba_base64: one_pixel,
-                    },
-                ],
-            };
-
-            assert!(sanitize_open_request(request)
+            assert!(sanitize_frame_inputs(vec![
+                crate::commands::native_pet_surface::NativePetSurfaceFrameInput {
+                    width: 1,
+                    height: 1,
+                    duration_ms: 30,
+                    rgba_base64: one_pixel.clone(),
+                },
+                crate::commands::native_pet_surface::NativePetSurfaceFrameInput {
+                    width: 2,
+                    height: 1,
+                    duration_ms: 30,
+                    rgba_base64: one_pixel,
+                },
+            ])
                 .expect_err("mixed sizes should fail")
                 .contains("mixed frame dimensions"));
         }

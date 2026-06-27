@@ -1,6 +1,6 @@
 # Windows Native Pet Surface Spike
 
-> 状态：active spike；layered native surface 已完成首轮可见与性能对照，DirectComposition 已暂停；下一步补视觉 / 输入 smoke 并决定是否升级为正式 Windows 可选低功耗渲染后端
+> 状态：active spike；layered native surface 已完成首轮可见 / 性能 / 输入对照，并补右键打开控制台入口；DirectComposition 已暂停；下一步评估 suite / action runtime projection 并决定是否升级为正式 Windows 可选低功耗渲染后端
 > 创建日期：2026-06-26
 > 来源路线：`docs/development/2026-06-25-windows-visible-pet-performance-roadmap.md`
 > 关联调查：`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`、`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`、`docs/navigation/2026-06-19-openpets-deep-dive.md`、`docs/navigation/2026-05-24-codex-pets-research.md`
@@ -256,12 +256,12 @@ DirectComposition 当前降级为暂停项，不再作为 layered window 失败�
 - 支持 dev-only FPS / sample size 分档 smoke，用于同机比较 15fps、24fps、30fps 与 320 / 512 / 640px 放大尺寸下的观感和性能。
 - 支持基础拖动：opaque hit-test 区域内左键按下后移动窗口。
 - 支持基础 per-pixel alpha hit-test：低于阈值的透明像素返回 `HTTRANSPARENT`，opaque 像素返回 `HTCLIENT`。
-- 支持右键 smoke：原生窗口暂不打开 WebView 菜单，只累计 `rightClickCount` 到 snapshot，用于验证右键入口事件可达。
+- 支持右键入口：原生窗口右键会累计 `rightClickCount` 到 snapshot，并通过 Host Shell 复用系统级控制台 helper 打开 / 聚焦独立控制台；第一版不在隐藏的 WebView 主窗口内复刻本体右键菜单。
 - 支持关闭命令销毁原生窗口，窗口销毁时释放 `NativeWindowData` 并停止 timer。
 
 当前明确暂缓：
 
-- 原生右键菜单转发打开控制台 / WebView context menu。
+- 原生 surface 内完整复刻 WebView 本体右键菜单。
 - 当前 suite / action runtime 的完整 action projection；当前 `flip` 模式只验证预烘焙翻牌帧在 native surface 下的质感。
 - DirectComposition `dcomp` 模式已暂停，不验证连续动作序列、命中区域、拖动或菜单接线，也不再作为当前可人工验收的桌宠 surface。
 - DirectComposition `dcomp` 模式当前未通过可见内容 smoke：DComp HWND visible 且输入 alpha 非零，但截图仍为透明空 composition。若未来重启，必须先用最小官方 sample 等价实现画出纯色 D2D rectangle 到 DComp surface，再接 bitmap；在此之前不得接管 / 隐藏 WebView host。
@@ -279,7 +279,7 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='3
 - 原生 surface 是否可见，WebView 主窗口是否 transient hide；
 - 透明边缘是否有明显黑边 / 白边 / alpha 泄漏；
 - 左键拖动是否稳定，透明区是否点击穿透；
-- 右键点击后 `read_native_pet_surface_spike_snapshot` 的 `rightClickCount` 是否递增；
+- 右键点击后 `read_native_pet_surface_spike_snapshot` 的 `rightClickCount` 是否递增，并且独立控制台是否被打开 / 聚焦；
 - 退出应用后是否残留置顶窗口或后台线程；
 - 自动侧已完成，人工侧只需补视觉和输入观察；如需复测性能，可继续使用同机 idle `3 x 30s` 口径。
 
@@ -296,11 +296,13 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='3
 - 2026-06-27 自动右键 hook smoke：启动 `30fps / 640` native surface 后向 native HWND 投递 `WM_RBUTTONUP`，窗口标题从 `z-pet native pet surface spike` 更新为 `z-pet native pet surface spike rc=1`，进程仍 `Responding=True`。该项只证明原生右键事件可达和 `rightClickCount` hook 工作，不代表 WebView 右键菜单转发已经完成。
 - 2026-06-27 自动清理复查：上述性能和右键 smoke 结束后均手动停止对应 Tauri dev / Vite / `z-pet.exe` 进程；最终用窄口径枚举确认没有残留 `z-pet`、本仓库 `tauri dev` 或本仓库 Vite dev server 进程。
 - 2026-06-27 人工视觉 / 输入 smoke：在 commit `fa9ebe9`、`idle / 30fps / 640px` 档启动 `$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='30'; $env:VITE_ZPET_NATIVE_SURFACE_SIZE='640'; npm run tauri dev`。用户观察反馈透明边缘、idle 顺滑度、左键拖动、透明区点击穿透均无问题；用户右键后自动侧读到窗口标题 `z-pet native pet surface spike rc=6` 且进程 `Responding=True`，确认右键 hook 可达。用户从状态栏点击退出后，自动侧复查无 `z-pet` 残留进程、无 `1420` 端口占用，窄口径命令行枚举未发现本仓库 `tauri dev` / Vite 残留链路。
-- 限制：性能样本支持“隐藏 WebView 主窗口后，原生 surface 可见 idle 下 WebView2 median 和 DWM 3D rows 明显收敛”的判断，人工视觉 / 输入 smoke 也已补齐透明边缘、拖动、透明区点击穿透、右键 hook 与退出清理；结合前序 WebView 默认 `30fps` dev 对照，layered native surface 方向性已经清楚，但正式 Go 仍需补 suite / action runtime projection 评估，并明确 WebView 右键菜单转发或控制面打开策略。
+- 2026-06-27 右键入口接线补充：layered native surface 的 `WM_RBUTTONUP` 现在不只更新 `rightClickCount` 和窗口标题，还会复用 Host Shell 的 `open_or_focus_tool_window(Console)` 打开 / 聚焦独立控制台；失败时只记录低敏 native diagnostic 并写入 snapshot `lastError`。这个选择把第一版 native 右键语义收敛为“进入控制面”，暂不在隐藏的 WebView 主窗口里复刻本体右键菜单。
+- 2026-06-27 自动右键打开控制台 smoke：使用 `VITE_ZPET_NATIVE_SURFACE_SPIKE=idle`、`VITE_ZPET_NATIVE_SURFACE_FPS=30`、`VITE_ZPET_NATIVE_SURFACE_SIZE=640` 启动 dev native surface，自动侧确认 `z-pet native pet surface spike` visible / responding；向 HWND 投递 `WM_RBUTTONUP` 后，窗口标题更新为 `z-pet native pet surface spike rc=1`，并枚举到同一应用进程下出现 `z-pet Control Console` 窗口。结束后已手动停止本轮 Tauri dev / Vite / `z-pet.exe` 进程，窄口径复查无本仓库 dev 链路残留。
+- 限制：性能样本支持“隐藏 WebView 主窗口后，原生 surface 可见 idle 下 WebView2 median 和 DWM 3D rows 明显收敛”的判断，人工视觉 / 输入 smoke 也已补齐透明边缘、拖动、透明区点击穿透、右键 hook 与退出清理；结合前序 WebView 默认 `30fps` dev 对照，layered native surface 方向性已经清楚，右键入口也已具备进入控制台的最小可用路径，但正式 Go 仍需补 suite / action runtime projection 评估，并决定是否需要后续恢复完整 WebView 本体右键菜单体验。
 
 ### Wave 2：基础交互 smoke
 
-状态：右键计数 hook 已自动 smoke，完整人工交互验证待补。
+状态：右键计数 hook 与右键打开 / 聚焦独立控制台的工程接线已落地，并已通过自动 HWND smoke。
 
 - 支持拖动、右键入口、点击穿透 / 命中区域。
 - 支持窗口位置恢复、DPI / scale smoke。
@@ -310,7 +312,7 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='3
 
 - 原生 surface 在 opaque alpha hit-test 区域支持左键拖动窗口。
 - 原生 surface 在透明像素返回 `HTTRANSPARENT`，用于验证透明区点击穿透。
-- 右键入口暂不打开 WebView 控制面，但会递增 `rightClickCount`；同时窗口标题会更新为 `z-pet native pet surface spike rc=<count>`，2026-06-27 已通过自动投递 `WM_RBUTTONUP` 验证可达。
+- 右键入口会递增 `rightClickCount`，窗口标题会更新为 `z-pet native pet surface spike rc=<count>`，并复用 Host Shell 控制台窗口 helper 打开 / 聚焦独立控制台；2026-06-27 已通过自动投递 `WM_RBUTTONUP` 验证事件可达且控制台窗口出现。
 
 ### Wave 3：动作语义接线
 
@@ -338,5 +340,5 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='3
 - 原生 surface 第一版应该直接嵌入 Tauri 主进程，还是用独立 prototype 降低风险？
 - 当前 `.zpet` suite 的 runtime projection 是否足够支持原生 surface，还是需要先导出中间 frame manifest？
 - 点击命中应依赖 per-pixel alpha、bounding box，还是当前 visual geometry？
-- 右键菜单第一版是继续 WebView 主窗口承载，还是 native surface 只转发打开控制面的命令？
+- 原生右键第一版已选择转发为打开 / 聚焦独立控制台；后续是否需要恢复完整 WebView 本体右键菜单体验？
 - 如果 native surface 成功，Windows 默认体验是否仍保持 WebView，还是只在用户开启省电模式时切换？
