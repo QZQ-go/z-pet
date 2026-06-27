@@ -79,6 +79,38 @@ Windows WebView2 透明置顶无边框窗口在持续可见桌宠动画下会稳
 - 边缘抗锯齿和视觉质量风险最大。
 - 品红 / color-key 泄漏、阴影和半透明像素都可能破坏桌宠质感。
 
+## Layered window 性能预估与生态证据
+
+`UpdateLayeredWindow` 路线不能因为“原生”二字就默认胜出。`z-pet` 不是低分辨率像素风桌宠，当前目标也不是只播放少量关键帧；如果以 30fps 承载较大桌宠，CPU copy、内存带宽和 DWM 合成仍可能成为成本。因此本 spike 对 layered window 的判断必须同时包含启动前估算、生态证据边界和分档实测。
+
+第一版粗略成本按整窗 BGRA 帧提交估算：
+
+```text
+width * height * 4 bytes * fps
+```
+
+| Window size | 30fps submit volume | 30 cached frames |
+| --- | ---: | ---: |
+| `320 x 440` | about `16.9 MB/s` | about `16.9 MB` |
+| `392 x 512` | about `24.1 MB/s` | about `24.1 MB` |
+| `512 x 512` | about `31.5 MB/s` | about `31.5 MB` |
+| `640 x 640` | about `49.2 MB/s` | about `49.2 MB` |
+| `1024 x 1024` | about `126 MB/s` | about `126 MB` |
+
+这个量级对现代内存带宽不算夸张，但它只覆盖“缓存帧按原尺寸提交”的理想路径。真正风险来自窗口过大、多宠物、每帧实时缩放 / 旋转 / premultiply、每帧跨 JS/Rust 传输、或为了交互浮层保留过多透明空白。因此 layered window 原型必须保持桌宠本体窗口尽量贴合可见像素，预先缓存 premultiplied BGRA 帧，播放时只切换缓存帧，不把每帧 rasterize 或跨进程传输放进热路径。
+
+生态证据需要保守表述：当前没有找到高知名项目明确采用“Rust + `UpdateLayeredWindow` + 30fps 非像素风桌宠”的完整同构路线。已有背书来自同一类 Windows 桌宠低功耗哲学：VPet 避免 WPF `AllowsTransparency=true` 的低性能透明路径，保留原生分层窗口语义，并用工作线程按帧步进动画，不使用框架级 infinite animation。也就是说，VPet 支持的是“原生窗口 + 分层透明 + 按帧步进”方向，不等于证明本仓库的 `UpdateLayeredWindow` 实现已经胜出。
+
+因此本 spike 的 Go / No-go 不能只跑一个 30fps happy path。正式对照应至少覆盖：
+
+- 当前 WebView 默认路线，同机同干扰条件 baseline；
+- layered native surface 的 `15fps`、`24fps`、`30fps` 分档；
+- `320-400px` 当前目标尺寸，以及至少一个放大尺寸 smoke；
+- WebView2 process-tree GPU rows、DWM rows、系统总 3D rows、z-pet CPU 与内存；
+- 视觉质量、拖动、点击穿透、右键入口和退出清理。
+
+结论口径：layered surface 值得继续验证，但不能把 VPet 经验等同于 `UpdateLayeredWindow` 已胜出；是否升级为 Windows 可选低功耗渲染后端，必须由尺寸、FPS 和同机 WebView baseline 的实测共同决定。
+
 ## 推荐 spike 顺序
 
 1. 先做 A 的最小原型：Windows-only 原生 surface 播放当前 idle sprites / PNG，支持透明、置顶、拖动、右键入口和 scale 1。
