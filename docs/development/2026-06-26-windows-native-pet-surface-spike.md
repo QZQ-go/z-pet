@@ -1,6 +1,6 @@
 # Windows Native Pet Surface Spike
 
-> 状态：active spike，待实现
+> 状态：active spike；layered native surface 已完成首轮可见与性能对照，DirectComposition 已暂停；下一步补视觉 / 输入 smoke 并决定是否升级为正式 Windows 可选低功耗渲染后端
 > 创建日期：2026-06-26
 > 来源路线：`docs/development/2026-06-25-windows-visible-pet-performance-roadmap.md`
 > 关联调查：`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`、`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`、`docs/navigation/2026-06-19-openpets-deep-dive.md`、`docs/navigation/2026-05-24-codex-pets-research.md`
@@ -111,6 +111,21 @@ width * height * 4 bytes * fps
 
 结论口径：layered surface 值得继续验证，但不能把 VPet 经验等同于 `UpdateLayeredWindow` 已胜出；是否升级为 Windows 可选低功耗渲染后端，必须由尺寸、FPS 和同机 WebView baseline 的实测共同决定。
 
+## 2026-06-27 性能对照结论
+
+首轮性能对照已经跑完，报告位于 gitignored 的 `local/performance/visible-pet/`，长期文档只记录关键摘要。当前最有决策价值的是同机 Tauri dev `3 runs × 30s / 1s` 对照：WebView 默认 / 24fps / 15fps 均为 `392 × 512` WebView 主窗口，layered native surface 为 `native-surface-320` 且 WebView host transient hidden。两者不是最终发布口径的绝对同规格比较，但足以判断 native surface 是否值得继续推进。
+
+| 候选 | 运行方式 / 窗口 | Total avg 3D mean | WebView median sample mean | WebView p95 sample mean | DWM avg row mean | DWM max row mean | 判断 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| WebView default `30fps` | dev / `392 × 512` / `3 × 30s` | `25.441%` | `1.969%` | `10.887%` | `3.33%` | `18.371%` | 当前 WebView dev 基线 |
+| WebView continuous `24fps` | dev / `392 × 512` / `3 × 30s` | `26.412%` | `2.102%` | `12.935%` | `4.351%` | `15.824%` | 未稳定优于默认 |
+| WebView continuous `15fps` | dev / `392 × 512` / `3 × 30s` | `26.451%` | `1.321%` | `18.707%` | `4.58%` | `19.281%` | 中位数略低，但 p95 / DWM 不成立 |
+| Layered native surface | dev / `native-surface-320` / `3 × 30s` | `9.053%` | `0%` | `5.033%` | `0%` | `0%` | 性能信号明显优于 WebView 路线，值得进入下一轮 |
+
+补充 production 短 smoke 也支持 WebView 路线尚未收敛：默认 `30fps` release 包 `2 runs × 15s` 的 Total avg 3D mean 为 `46.97%`，z-pet WebView median sample mean 为 `4.167%`，p95 sample mean 为 `34.784%`，DWM avg row mean 为 `5.02%`；low-power `15fps` release 短 smoke 的 Total avg 3D mean 降到 `33.591%`、WebView median sample mean 降到 `1.945%`、DWM rows 为 `0%`，但 p95 sample mean 仍有 `25.56%`，且样本只有 `2 × 15s`，不能替代正式验收。
+
+当前结论：只调 WebView 持续 FPS 没有形成可靠结构性收益；已可见的 layered native surface 在首轮同机对照中显著压低 z-pet WebView2 median、p95 和 DWM rows，应继续推进为 Windows 可选低功耗渲染后端候选。Go 仍未最终确认，因为还缺 30fps / 640px native 正式分档、release-like native 采样、拖动 / 点击穿透 / 右键入口 / 退出清理的人工 smoke，以及当前 suite / action runtime projection 的工程评估。
+
 ## 推荐 spike 顺序
 
 1. 先做 A 的最小原型：Windows-only 原生 surface 播放当前 idle sprites / PNG，支持透明、置顶、拖动、右键入口和 scale 1。
@@ -220,12 +235,12 @@ DirectComposition 当前降级为暂停项，不再作为 layered window 失败�
 
 待补：
 
-- Windows 真机用 `$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev`，或等价 dev URL `?nativePetSurface=1`，打开原生 surface，人工确认透明边缘、静息帧序列动势、拖动、alpha hit-test / 点击穿透、右键计数与退出清理。
-- 结合性能脚本跑 `3 x 30s` 对比；当前代码只证明原生命令和显式入口可编译，不提供性能结论。
+- 补完整人工交互 smoke：透明边缘、拖动、alpha hit-test / 点击穿透、右键入口与退出清理。
+- 补 native surface `30fps` / `640px` 的正式性能分档，以及更接近 release 的采样口径；当前 `native-surface-320` dev 样本已经提供正向性能信号，但还不能单独构成最终 Go。
 
 ### Wave 1：最小可见 surface
 
-状态：最小可见 surface 的代码骨架已落地，真机可见 / 性能 smoke 待跑。
+状态：最小可见 layered surface 已落地，真机可见和首轮 `native-surface-320` 性能 smoke 已跑；下一步补 `30fps` / `640px` 分档与交互 smoke。
 
 - 创建透明置顶无边框 Windows 原生 pet window。
 - 播放 idle sprite / PNG 帧，支持 scale 1、基础透明和关闭。
@@ -253,7 +268,7 @@ DirectComposition 当前降级为暂停项，不再作为 layered window 失败�
 下一步 smoke 建议：
 
 ```bash
-$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev
+$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='30'; npm run tauri dev
 ```
 
 打开后记录：
@@ -263,7 +278,7 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev
 - 左键拖动是否稳定，透明区是否点击穿透；
 - 右键点击后 `read_native_pet_surface_spike_snapshot` 的 `rightClickCount` 是否递增；
 - 退出应用后是否残留置顶窗口或后台线程；
-- 同机 idle `3 x 30s` 下 WebView2 process-tree 3D rows 是否接近消失，DWM rows 是否有稳定下降趋势。
+- 同机 idle `3 x 30s` 下 `30fps` / `640px` native surface 是否仍保持 WebView2 process-tree 3D rows 和 DWM rows 的下降趋势。
 
 已补短 smoke：
 
@@ -273,7 +288,7 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev
 - 清理 smoke：结束后手动停止 dev `z-pet` 与本轮 Tauri/Vite node 进程，复查没有残留 `z-pet` 进程或 `z-pet native pet surface spike` 置顶窗口。
 - 已尝试正式长度采样：2026-06-26 在 commit `7ab0fdf` 再次启动 dev 原型，窗口标题仍为 `z-pet native pet surface spike`；第一次 `3 runs × 30s / 1s` 因外层工具 timeout 只给 180s，低于 Windows `Get-Counter` 多轮采样实际耗时而超时，且未写出报告文件。已清理该轮 dev 与采样进程。
 - 已补正式长度采样：2026-06-26 在 commit / runtime commit `ebbe596` 启动 dev 原型，通过向原生窗口投递 `WM_RBUTTONUP` 验证右键 smoke hook，窗口标题更新为 `z-pet native pet surface spike rc=1` 且 `Responding=True`。随后跑 `local/performance/visible-pet/2026-06-26-windows-native-surface-3x30.md`，`3 runs × 30s / 1s`，window size 标记为 `native-surface-320`。正式样本摘要：Total avg 3D mean / median / p95 / max 为 `9.053%` / `9.11%` / `9.782%` / `9.782%`；z-pet process-tree WebView avg row mean / median / p95 / max 为 `0.564%` / `0.543%` / `0.634%` / `0.634%`；z-pet WebView median sample 三轮均为 `0%`；z-pet WebView p95 sample mean / median / p95 / max 为 `5.033%` / `5.36%` / `5.439%` / `5.439%`；DWM avg row 与 max row 三轮均为 `0%`。结束后已手动停止 dev `z-pet`、Vite/Tauri node 与 PowerShell 采样进程，复查无 `z-pet` 残留。
-- 限制：当前仍没有人工记录透明边缘质量、拖动手感或透明区点击穿透。性能样本支持“隐藏 WebView 主窗口后，原生 surface 可见 idle 下 WebView2 median 和 DWM 3D rows 明显收敛”的判断，但是否 Go 仍需补视觉 / 输入 smoke，并和当前 WebView 默认 `30fps` 基线做同机同干扰条件下的正式对照表。
+- 限制：当前仍没有完整人工记录透明边缘质量、拖动手感或透明区点击穿透。性能样本支持“隐藏 WebView 主窗口后，原生 surface 可见 idle 下 WebView2 median 和 DWM 3D rows 明显收敛”的判断；结合前序 WebView 默认 `30fps` dev 对照，方向性已经清楚，但是否 Go 仍需补视觉 / 输入 smoke、`30fps` / `640px` native 分档和 release-like 采样。
 - 2026-06-27 本机人工 smoke 追加：使用 VS Build Tools 环境启动 `$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; npm run tauri dev`，自动侧确认 `z-pet native pet surface spike` layered window visible / responding，WebView host 无主窗口标题。用户观察反馈默认约 15fps 档“有种卡卡的感觉”，随后通过 `VITE_ZPET_NATIVE_SURFACE_FPS=30` 重启，反馈“相当丝滑，看样子不错”。再通过 `VITE_ZPET_NATIVE_SURFACE_SIZE=640` + 30fps 重启放大检查，用户反馈清晰度和观感 OK。这个结果支持把后续正式对照分成 15 / 24 / 30fps 与 320 / 640px 档位；默认低功耗 15fps 不宜直接代表最终用户观感。
 
 ### Wave 2：基础交互 smoke
