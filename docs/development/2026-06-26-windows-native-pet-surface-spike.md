@@ -204,8 +204,9 @@ DirectComposition 当前降级为暂停项，不再作为 layered window 失败�
 当前实现：
 
 - Rust 侧新增 `src-tauri/src/platform/native_pet_surface.rs` 与 `src-tauri/src/commands/native_pet_surface.rs`，提供 `open_native_pet_surface_spike`、`close_native_pet_surface_spike` 与 `read_native_pet_surface_spike_snapshot` 三个受控命令。
-- 第一版采用 Windows-only 原生 `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup window，并用 `UpdateLayeredWindow` 提交 premultiplied BGRA frame；非 Windows 平台返回 unsupported snapshot / error，不进入长期跨平台分支。
+- 第一版采用 Windows-only 原生 `WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup window，并用 `UpdateLayeredWindow` 提交 premultiplied BGRA frame；2026-06-27 已把 layered surface 播放热路径从每 tick 新建 DIB section 调整为 open / update 时预缓存每帧 GDI bitmap + memory DC，timer tick 只选择缓存帧并提交 layered window。非 Windows 平台返回 unsupported snapshot / error，不进入长期跨平台分支。
 - 素材输入暂不让 Rust 解析 `.zpet`、asset protocol、PNG 或 WebP。前端 `src/shell/native-pet-surface-spike.ts` 在显式 `?nativePetSurface=1` dev query 下，从当前可见 idle image rasterize 出固定尺寸 RGBA 帧序列，base64 传给 Rust。2026-06-26 已从最初两帧上下抖动升级为 36 帧静息采样，把当前 idle motion 的轻位移、微旋转和轻缩放烘焙进原生 surface 输入。这个选择用于先验证 Windows window / alpha / frame stepping / hit-test 与基础静息质感，不把 spike 阻塞在格式与解码工程上。
+- 2026-06-27 已补 dev-only FPS 与尺寸 override：`VITE_ZPET_NATIVE_SURFACE_FPS=24|30` / `?nativePetSurfaceFps=30` 控制 layered surface frame duration，`VITE_ZPET_NATIVE_SURFACE_SIZE=512|640` / `?nativePetSurfaceSize=640` 控制前端 rasterize sample size。默认仍保持 320px、约 15fps 低功耗 smoke；override 只用于同机视觉 / 性能分档验证，不改变默认桌宠路径。
 - 2026-06-26 已补 dev-only 翻牌 smoke：`VITE_ZPET_NATIVE_SURFACE_SPIKE=flip` 或 `?nativePetSurface=flip` 会用 bundled idle 与 `feedback-head-pat` 素材生成 36 帧原生 flip 序列，用于人工观察 native surface 能否承载关键翻牌动画质感。该 smoke 仍是预烘焙帧输入，不代表 runtime 动作切换已经完整接入原生 surface。
 - 2026-06-26 已开 DirectComposition / D3D 子 spike：`VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp` 或 `?nativePetSurface=dcomp` 会从同一组 bundled idle / `feedback-head-pat` 图像生成 front/back 两张 alpha-cropped RGBA surface，传给 Rust Windows-only `native_pet_dcomp_surface`。Rust 侧创建 `WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOPMOST | WS_EX_TOOLWINDOW` popup、D3D11 BGRA device、DirectComposition desktop target、DirectComposition surfaces，并用 Direct2D 把两张 premultiplied BGRA bitmap 上传到 GPU surface。当前 flip transform 已保留在 spike 代码里，但因 DComp surface 还没有通过可见内容 smoke，运行时先固定为静态 front surface，避免把 3D 变换问题和 surface 呈现问题混在一起。2026-06-27 已决定暂停该子 spike 的继续投入，保留 dev-only 诊断入口仅用于未来必要时复查。
 - 默认桌宠路径不变：只有 `import.meta.env.DEV`、Windows Tauri runtime 且显式设置 `VITE_ZPET_NATIVE_SURFACE_SPIKE=1|idle|flip|dcomp` 或 dev URL `?nativePetSurface=1|idle|flip|dcomp` 时才会尝试打开原生 surface。`idle` / `flip` layered native surface 会在主窗口 layout 阶段先抑制 WebView 首次 reveal，并在 attach 成功后用短周期 visibility guard 防止主 WebView 被 dev reload 或 shell 流程重新 show；只有 Rust attach 失败、返回 unsupported 或不可见时，才恢复 WebView fallback 并记录低敏 renderer diagnostic。`dcomp` 当前只作为诊断 companion window 打开，不接管 WebView host 可见性。这个约束用于避免把主 WebView 误判成 native surface，也避免失败的 DComp smoke 造成“桌宠消失”的误导。
@@ -233,7 +234,8 @@ DirectComposition 当前降级为暂停项，不再作为 layered window 失败�
 当前实现范围：
 
 - 支持透明 layered window、置顶、无边框、tool window、不激活显示。
-- 支持固定尺寸 frame loop。当前由前端 rasterize 36 帧当前 idle image 静息序列，并用 `WM_TIMER` 按 frame duration 推进。
+- 支持固定尺寸 frame loop。当前由前端 rasterize 36 帧当前 idle image 静息序列，Rust 侧预缓存每帧 DIB bitmap，并用 `WM_TIMER` 按 frame duration 推进。
+- 支持 dev-only FPS / sample size 分档 smoke，用于同机比较 15fps、24fps、30fps 与 320 / 512 / 640px 放大尺寸下的观感和性能。
 - 支持基础拖动：opaque hit-test 区域内左键按下后移动窗口。
 - 支持基础 per-pixel alpha hit-test：低于阈值的透明像素返回 `HTTRANSPARENT`，opaque 像素返回 `HTCLIENT`。
 - 支持右键 smoke：原生窗口暂不打开 WebView 菜单，只累计 `rightClickCount` 到 snapshot，用于验证右键入口事件可达。
@@ -272,6 +274,7 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='1'; npm run tauri dev
 - 已尝试正式长度采样：2026-06-26 在 commit `7ab0fdf` 再次启动 dev 原型，窗口标题仍为 `z-pet native pet surface spike`；第一次 `3 runs × 30s / 1s` 因外层工具 timeout 只给 180s，低于 Windows `Get-Counter` 多轮采样实际耗时而超时，且未写出报告文件。已清理该轮 dev 与采样进程。
 - 已补正式长度采样：2026-06-26 在 commit / runtime commit `ebbe596` 启动 dev 原型，通过向原生窗口投递 `WM_RBUTTONUP` 验证右键 smoke hook，窗口标题更新为 `z-pet native pet surface spike rc=1` 且 `Responding=True`。随后跑 `local/performance/visible-pet/2026-06-26-windows-native-surface-3x30.md`，`3 runs × 30s / 1s`，window size 标记为 `native-surface-320`。正式样本摘要：Total avg 3D mean / median / p95 / max 为 `9.053%` / `9.11%` / `9.782%` / `9.782%`；z-pet process-tree WebView avg row mean / median / p95 / max 为 `0.564%` / `0.543%` / `0.634%` / `0.634%`；z-pet WebView median sample 三轮均为 `0%`；z-pet WebView p95 sample mean / median / p95 / max 为 `5.033%` / `5.36%` / `5.439%` / `5.439%`；DWM avg row 与 max row 三轮均为 `0%`。结束后已手动停止 dev `z-pet`、Vite/Tauri node 与 PowerShell 采样进程，复查无 `z-pet` 残留。
 - 限制：当前仍没有人工记录透明边缘质量、拖动手感或透明区点击穿透。性能样本支持“隐藏 WebView 主窗口后，原生 surface 可见 idle 下 WebView2 median 和 DWM 3D rows 明显收敛”的判断，但是否 Go 仍需补视觉 / 输入 smoke，并和当前 WebView 默认 `30fps` 基线做同机同干扰条件下的正式对照表。
+- 2026-06-27 本机人工 smoke 追加：使用 VS Build Tools 环境启动 `$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; npm run tauri dev`，自动侧确认 `z-pet native pet surface spike` layered window visible / responding，WebView host 无主窗口标题。用户观察反馈默认约 15fps 档“有种卡卡的感觉”，随后通过 `VITE_ZPET_NATIVE_SURFACE_FPS=30` 重启，反馈“相当丝滑，看样子不错”。再通过 `VITE_ZPET_NATIVE_SURFACE_SIZE=640` + 30fps 重启放大检查，用户反馈清晰度和观感 OK。这个结果支持把后续正式对照分成 15 / 24 / 30fps 与 320 / 640px 档位；默认低功耗 15fps 不宜直接代表最终用户观感。
 
 ### Wave 2：基础交互 smoke
 

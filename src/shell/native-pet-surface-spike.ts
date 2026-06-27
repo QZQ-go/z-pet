@@ -102,7 +102,11 @@ interface AttachNativePetSurfaceSpikeOptions {
 }
 
 const QUERY_KEY = "nativePetSurface";
+const FPS_QUERY_KEY = "nativePetSurfaceFps";
+const SIZE_QUERY_KEY = "nativePetSurfaceSize";
 const ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_SPIKE";
+const FPS_ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_FPS";
+const SIZE_ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_SIZE";
 const DEFAULT_SAMPLE_SIZE = 320;
 const DEFAULT_FRAME_DURATION_MS = 67;
 const DEFAULT_IDLE_FRAME_COUNT = 36;
@@ -174,6 +178,10 @@ export async function attachNativePetSurfaceSpike({
 	if (!spikeMode) {
 		return null;
 	}
+	const resolvedSampleSize = resolveNativePetSurfaceSampleSize(sampleSize);
+	const resolvedFrameDurationMs = resolveNativePetSurfaceFrameDurationMs(
+		frameDurationMs,
+	);
 
 	const image = resolveVisiblePetImage(root);
 	if (!image) {
@@ -186,7 +194,7 @@ export async function attachNativePetSurfaceSpike({
 		? await createNativePetDcompSurfaceFlipInput({
 			frontSrc,
 			backSrc,
-			sampleSize,
+			sampleSize: resolvedSampleSize,
 			flipDurationMs: DEFAULT_DCOMP_FLIP_DURATION_MS,
 		})
 		: null;
@@ -196,13 +204,13 @@ export async function attachNativePetSurfaceSpike({
 			? await createNativePetSurfaceFlipFrames({
 				frontSrc,
 				backSrc,
-				sampleSize,
-				durationMs: DEFAULT_FLIP_FRAME_DURATION_MS,
+				sampleSize: resolvedSampleSize,
+				durationMs: resolvedFrameDurationMs,
 			})
 			: await createNativePetSurfaceFrames(
 				image,
-				sampleSize,
-				frameDurationMs,
+				resolvedSampleSize,
+				resolvedFrameDurationMs,
 			);
 	const position = await windowController.getWindowOuterPosition();
 	const scaleFactor = await windowController.getScaleFactor();
@@ -285,6 +293,78 @@ function resolveVisiblePetImage(root: HTMLElement): HTMLImageElement | null {
 		? ".pet-card__face--back"
 		: ".pet-card__face--front";
 	return root.querySelector<HTMLImageElement>(`${faceSelector} .pet-image`);
+}
+
+export function resolveNativePetSurfaceFrameDurationMs(
+	fallbackDurationMs = DEFAULT_FRAME_DURATION_MS,
+): number {
+	const fps = resolveNativePetSurfaceFps();
+	if (!fps) {
+		return fallbackDurationMs;
+	}
+
+	return Math.round(1000 / fps);
+}
+
+export function resolveNativePetSurfaceSampleSize(
+	fallbackSampleSize = DEFAULT_SAMPLE_SIZE,
+): number {
+	const sampleSize = resolveNativePetSurfaceSizeOverride();
+	return sampleSize ?? fallbackSampleSize;
+}
+
+function resolveNativePetSurfaceFps(): number | null {
+	const envValue = parseNativePetSurfaceFpsValue(import.meta.env[FPS_ENV_FLAG]);
+	if (envValue !== null) {
+		return envValue;
+	}
+
+	try {
+		const queryValue = new URLSearchParams(window.location.search).get(FPS_QUERY_KEY);
+		return parseNativePetSurfaceFpsValue(queryValue);
+	} catch {
+		return null;
+	}
+}
+
+function parseNativePetSurfaceFpsValue(value: unknown): number | null {
+	if (typeof value !== "string" || value.trim() === "") {
+		return null;
+	}
+
+	const parsed = Number(value);
+	if (!Number.isFinite(parsed)) {
+		return null;
+	}
+
+	return Math.max(10, Math.min(60, Math.round(parsed)));
+}
+
+function resolveNativePetSurfaceSizeOverride(): number | null {
+	const envValue = parseNativePetSurfaceSizeValue(import.meta.env[SIZE_ENV_FLAG]);
+	if (envValue !== null) {
+		return envValue;
+	}
+
+	try {
+		const queryValue = new URLSearchParams(window.location.search).get(SIZE_QUERY_KEY);
+		return parseNativePetSurfaceSizeValue(queryValue);
+	} catch {
+		return null;
+	}
+}
+
+function parseNativePetSurfaceSizeValue(value: unknown): number | null {
+	if (typeof value !== "string" || value.trim() === "") {
+		return null;
+	}
+
+	const parsed = Number(value);
+	if (!Number.isFinite(parsed)) {
+		return null;
+	}
+
+	return Math.max(160, Math.min(1024, Math.round(parsed)));
 }
 
 export async function createNativePetSurfaceFrames(

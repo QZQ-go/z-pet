@@ -52,7 +52,7 @@ mod windows_surface {
         Graphics::Gdi::{
             CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC,
             SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-            BLENDFUNCTION, DIB_RGB_COLORS,
+            BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ,
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
@@ -92,8 +92,15 @@ mod windows_surface {
     struct SurfaceConfig {
         x: i32,
         y: i32,
-        frames: Vec<NativeFrame>,
+        frames: Vec<NativeFrameSource>,
         alpha_hit_test_threshold: u8,
+    }
+
+    struct NativeFrameSource {
+        width: u32,
+        height: u32,
+        duration_ms: u32,
+        bgra_premultiplied: Vec<u8>,
     }
 
     struct NativeFrame {
@@ -101,6 +108,9 @@ mod windows_surface {
         height: u32,
         duration_ms: u32,
         bgra_premultiplied: Vec<u8>,
+        memory_dc: HDC,
+        bitmap: HBITMAP,
+        previous_object: HGDIOBJ,
     }
 
     struct NativeWindowData {
@@ -221,7 +231,7 @@ mod windows_surface {
                 return Err("Invalid native pet surface rgba frame length".to_string());
             }
 
-            frames.push(NativeFrame {
+            frames.push(NativeFrameSource {
                 width: frame.width,
                 height: frame.height,
                 duration_ms: frame.duration_ms.clamp(16, 1000),
@@ -301,8 +311,9 @@ mod windows_surface {
         unsafe {
             if (*hwnd).is_null() {
                 register_window_class()?;
+                let frames = create_cached_frames(config.frames)?;
                 let data = Box::new(NativeWindowData {
-                    frames: config.frames,
+                    frames,
                     current_frame_index: 0,
                     alpha_hit_test_threshold: config.alpha_hit_test_threshold,
                     drag_offset_x: 0,
@@ -341,10 +352,11 @@ mod windows_surface {
                     ));
                 }
             } else {
+                let frames = create_cached_frames(config.frames)?;
                 let Some(data) = window_data_mut(*hwnd) else {
                     return Err("native pet surface window data missing".to_string());
                 };
-                data.frames = config.frames;
+                data.frames = frames;
                 data.current_frame_index = 0;
                 data.alpha_hit_test_threshold = config.alpha_hit_test_threshold;
                 let Some(first) = data.frames.first() else {
@@ -366,6 +378,78 @@ mod windows_surface {
             restart_timer(*hwnd);
             Ok(())
         }
+    }
+
+    unsafe fn create_cached_frames(
+        sources: Vec<NativeFrameSource>,
+    ) -> Result<Vec<NativeFrame>, String> {
+        let screen_dc = GetDC(null_mut());
+        if screen_dc.is_null() {
+            return Err("native pet surface failed to acquire screen device context".to_string());
+        }
+
+        let mut frames = Vec::with_capacity(sources.len());
+        for source in sources {
+            let memory_dc = CreateCompatibleDC(screen_dc);
+            if memory_dc.is_null() {
+                ReleaseDC(null_mut(), screen_dc);
+                return Err("native pet surface failed to create frame device context".to_string());
+            }
+
+            let bitmap_info = BITMAPINFO {
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: source.width as i32,
+                    biHeight: -(source.height as i32),
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    biCompression: BI_RGB,
+                    ..zeroed()
+                },
+                ..zeroed()
+            };
+            let mut bits: *mut c_void = null_mut();
+            let bitmap = CreateDIBSection(
+                memory_dc,
+                &bitmap_info,
+                DIB_RGB_COLORS,
+                &mut bits,
+                null_mut(),
+                0,
+            );
+
+            if bitmap.is_null() || bits.is_null() {
+                DeleteDC(memory_dc);
+                ReleaseDC(null_mut(), screen_dc);
+                return Err("native pet surface failed to create cached frame bitmap".to_string());
+            }
+
+            std::ptr::copy_nonoverlapping(
+                source.bgra_premultiplied.as_ptr(),
+                bits.cast::<u8>(),
+                source.bgra_premultiplied.len(),
+            );
+            let previous_object = SelectObject(memory_dc, bitmap);
+            if previous_object.is_null() {
+                DeleteObject(bitmap);
+                DeleteDC(memory_dc);
+                ReleaseDC(null_mut(), screen_dc);
+                return Err("native pet surface failed to select cached frame bitmap".to_string());
+            }
+
+            frames.push(NativeFrame {
+                width: source.width,
+                height: source.height,
+                duration_ms: source.duration_ms,
+                bgra_premultiplied: source.bgra_premultiplied,
+                memory_dc,
+                bitmap,
+                previous_object,
+            });
+        }
+
+        ReleaseDC(null_mut(), screen_dc);
+        Ok(frames)
     }
 
     unsafe fn register_window_class() -> Result<(), String> {
@@ -515,48 +599,11 @@ mod windows_surface {
         };
 
         let screen_dc = GetDC(null_mut());
-        let memory_dc = CreateCompatibleDC(screen_dc);
-        if screen_dc.is_null() || memory_dc.is_null() {
+        if screen_dc.is_null() {
             data.last_error =
-                Some("native pet surface failed to create device context".to_string());
+                Some("native pet surface failed to acquire screen device context".to_string());
             return;
         }
-
-        let bitmap_info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: frame.width as i32,
-                biHeight: -(frame.height as i32),
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB,
-                ..zeroed()
-            },
-            ..zeroed()
-        };
-        let mut bits: *mut c_void = null_mut();
-        let bitmap = CreateDIBSection(
-            memory_dc,
-            &bitmap_info,
-            DIB_RGB_COLORS,
-            &mut bits,
-            null_mut(),
-            0,
-        );
-
-        if bitmap.is_null() || bits.is_null() {
-            data.last_error = Some("native pet surface failed to create DIB section".to_string());
-            DeleteDC(memory_dc);
-            ReleaseDC(null_mut(), screen_dc);
-            return;
-        }
-
-        std::ptr::copy_nonoverlapping(
-            frame.bgra_premultiplied.as_ptr(),
-            bits.cast::<u8>(),
-            frame.bgra_premultiplied.len(),
-        );
-        let previous = SelectObject(memory_dc, bitmap);
 
         let mut rect: RECT = zeroed();
         GetWindowRect(hwnd, &mut rect);
@@ -581,7 +628,7 @@ mod windows_surface {
             screen_dc,
             &destination,
             &size,
-            memory_dc,
+            frame.memory_dc,
             &source,
             0,
             &blend,
@@ -596,9 +643,6 @@ mod windows_surface {
             data.last_error = None;
         }
 
-        SelectObject(memory_dc, previous);
-        DeleteObject(bitmap);
-        DeleteDC(memory_dc);
         ReleaseDC(null_mut(), screen_dc);
     }
 
@@ -717,6 +761,22 @@ mod windows_surface {
             Self {
                 sender: self.sender.clone(),
                 thread_id: self.thread_id,
+            }
+        }
+    }
+
+    impl Drop for NativeFrame {
+        fn drop(&mut self) {
+            unsafe {
+                if !self.memory_dc.is_null() {
+                    if !self.previous_object.is_null() {
+                        SelectObject(self.memory_dc, self.previous_object);
+                    }
+                    if !self.bitmap.is_null() {
+                        DeleteObject(self.bitmap);
+                    }
+                    DeleteDC(self.memory_dc);
+                }
             }
         }
     }

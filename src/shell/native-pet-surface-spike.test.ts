@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
 	createNativePetSurfaceFlipFramePlan,
 	createNativePetSurfaceIdleFramePlan,
+	resolveNativePetSurfaceFrameDurationMs,
+	resolveNativePetSurfaceSampleSize,
 	type NativePetSurfaceFlipFramePose,
 	type NativePetSurfaceIdleFramePose,
 } from "./native-pet-surface-spike";
@@ -24,6 +26,30 @@ function minFlipScaleX(poses: NativePetSurfaceFlipFramePose[]): number {
 }
 
 describe("native pet surface spike idle frame plan", () => {
+	it("uses the default low-power idle frame duration without an fps override", () => {
+		window.history.replaceState(null, "", "/");
+		expect(resolveNativePetSurfaceFrameDurationMs()).toBe(67);
+	});
+
+	it("maps a dev fps query override to frame duration", () => {
+		window.history.replaceState(null, "", "/?nativePetSurfaceFps=30");
+		expect(resolveNativePetSurfaceFrameDurationMs()).toBe(33);
+
+		window.history.replaceState(null, "", "/?nativePetSurfaceFps=24");
+		expect(resolveNativePetSurfaceFrameDurationMs()).toBe(42);
+	});
+
+	it("maps a dev size query override to sample size", () => {
+		window.history.replaceState(null, "", "/");
+		expect(resolveNativePetSurfaceSampleSize()).toBe(320);
+
+		window.history.replaceState(null, "", "/?nativePetSurfaceSize=640");
+		expect(resolveNativePetSurfaceSampleSize()).toBe(640);
+
+		window.history.replaceState(null, "", "/?nativePetSurfaceSize=5000");
+		expect(resolveNativePetSurfaceSampleSize()).toBe(1024);
+	});
+
 	it("samples a multi-frame idle cycle with translate, rotate, and scale poses", () => {
 		const plan = createNativePetSurfaceIdleFramePlan({
 			naturalWidth: 320,
