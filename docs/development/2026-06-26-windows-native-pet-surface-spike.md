@@ -113,18 +113,21 @@ width * height * 4 bytes * fps
 
 ## 2026-06-27 性能对照结论
 
-首轮性能对照已经跑完，报告位于 gitignored 的 `local/performance/visible-pet/`，长期文档只记录关键摘要。当前最有决策价值的是同机 Tauri dev `3 runs × 30s / 1s` 对照：WebView 默认 / 24fps / 15fps 均为 `392 × 512` WebView 主窗口，layered native surface 为 `native-surface-320` 且 WebView host transient hidden。两者不是最终发布口径的绝对同规格比较，但足以判断 native surface 是否值得继续推进。
+首轮性能对照已经跑完，报告位于 gitignored 的 `local/performance/visible-pet/`，长期文档只记录关键摘要。当前最有决策价值的是同机 Tauri dev `3 runs × 30s / 1s` 对照：WebView 默认 / 24fps / 15fps 均为 `392 × 512` WebView 主窗口，layered native surface 为 `native-surface-320` 或 `native-surface-640` 且 WebView host transient hidden。两者不是最终发布口径的绝对同规格比较，但足以判断 native surface 是否值得继续推进。
 
 | 候选 | 运行方式 / 窗口 | Total avg 3D mean | WebView median sample mean | WebView p95 sample mean | DWM avg row mean | DWM max row mean | 判断 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | WebView default `30fps` | dev / `392 × 512` / `3 × 30s` | `25.441%` | `1.969%` | `10.887%` | `3.33%` | `18.371%` | 当前 WebView dev 基线 |
 | WebView continuous `24fps` | dev / `392 × 512` / `3 × 30s` | `26.412%` | `2.102%` | `12.935%` | `4.351%` | `15.824%` | 未稳定优于默认 |
 | WebView continuous `15fps` | dev / `392 × 512` / `3 × 30s` | `26.451%` | `1.321%` | `18.707%` | `4.58%` | `19.281%` | 中位数略低，但 p95 / DWM 不成立 |
-| Layered native surface | dev / `native-surface-320` / `3 × 30s` | `9.053%` | `0%` | `5.033%` | `0%` | `0%` | 性能信号明显优于 WebView 路线，值得进入下一轮 |
+| Layered native surface default | dev / `native-surface-320` / `3 × 30s` | `9.053%` | `0%` | `5.033%` | `0%` | `0%` | 首轮正向性能信号 |
+| Layered native surface `30fps` | dev / `native-surface-320` / `3 × 30s` | `5.603%` | `0%` | `2.565%` | `0.044%` | `3.943%` | 升到 30fps 后仍明显优于 WebView |
+| Layered native surface `30fps` large | dev / `native-surface-640` / `3 × 30s` | `5.889%` | `0%` | `2.565%` | `0%` | `0.027%` | 放大到 640px 后仍稳定 |
+| Layered native surface `30fps` large release-profile | `tauri dev --release` / `native-surface-640` / `3 × 30s` | `5.897%` | `0%` | `2.943%` | `0%` | `0.03%` | release-like 口径未退化 |
 
 补充 production 短 smoke 也支持 WebView 路线尚未收敛：默认 `30fps` release 包 `2 runs × 15s` 的 Total avg 3D mean 为 `46.97%`，z-pet WebView median sample mean 为 `4.167%`，p95 sample mean 为 `34.784%`，DWM avg row mean 为 `5.02%`；low-power `15fps` release 短 smoke 的 Total avg 3D mean 降到 `33.591%`、WebView median sample mean 降到 `1.945%`、DWM rows 为 `0%`，但 p95 sample mean 仍有 `25.56%`，且样本只有 `2 × 15s`，不能替代正式验收。
 
-当前结论：只调 WebView 持续 FPS 没有形成可靠结构性收益；已可见的 layered native surface 在首轮同机对照中显著压低 z-pet WebView2 median、p95 和 DWM rows，应继续推进为 Windows 可选低功耗渲染后端候选。Go 仍未最终确认，因为还缺 30fps / 640px native 正式分档、release-like native 采样、拖动 / 点击穿透 / 右键入口 / 退出清理的人工 smoke，以及当前 suite / action runtime projection 的工程评估。
+当前结论：只调 WebView 持续 FPS 没有形成可靠结构性收益；已可见的 layered native surface 在 `320px`、`640px`、`30fps` 和 release-profile dev 口径下都显著压低 z-pet WebView2 median、p95 和 DWM rows，应继续推进为 Windows 可选低功耗渲染后端候选。Go 仍未最终确认，因为还缺透明边缘、拖动手感、透明区点击穿透和退出清理的人工 smoke，以及当前 suite / action runtime projection 的工程评估。
 
 ## 推荐 spike 顺序
 
@@ -236,11 +239,11 @@ DirectComposition 当前降级为暂停项，不再作为 layered window 失败�
 待补：
 
 - 补完整人工交互 smoke：透明边缘、拖动、alpha hit-test / 点击穿透、右键入口与退出清理。
-- 补 native surface `30fps` / `640px` 的正式性能分档，以及更接近 release 的采样口径；当前 `native-surface-320` dev 样本已经提供正向性能信号，但还不能单独构成最终 Go。
+- 设计正式 renderer roadmap 前，评估当前 suite / action runtime projection 如何接入 native surface；当前 spike 仍只使用前端预烘焙帧输入。
 
 ### Wave 1：最小可见 surface
 
-状态：最小可见 layered surface 已落地，真机可见和首轮 `native-surface-320` 性能 smoke 已跑；下一步补 `30fps` / `640px` 分档与交互 smoke。
+状态：最小可见 layered surface 已落地，真机可见、`30fps` / `640px` 分档和 release-profile dev 性能 smoke 已跑；下一步补完整人工交互 smoke。
 
 - 创建透明置顶无边框 Windows 原生 pet window。
 - 播放 idle sprite / PNG 帧，支持 scale 1、基础透明和关闭。
@@ -278,7 +281,7 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='3
 - 左键拖动是否稳定，透明区是否点击穿透；
 - 右键点击后 `read_native_pet_surface_spike_snapshot` 的 `rightClickCount` 是否递增；
 - 退出应用后是否残留置顶窗口或后台线程；
-- 同机 idle `3 x 30s` 下 `30fps` / `640px` native surface 是否仍保持 WebView2 process-tree 3D rows 和 DWM rows 的下降趋势。
+- 自动侧已完成，人工侧只需补视觉和输入观察；如需复测性能，可继续使用同机 idle `3 x 30s` 口径。
 
 已补短 smoke：
 
@@ -288,12 +291,15 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='3
 - 清理 smoke：结束后手动停止 dev `z-pet` 与本轮 Tauri/Vite node 进程，复查没有残留 `z-pet` 进程或 `z-pet native pet surface spike` 置顶窗口。
 - 已尝试正式长度采样：2026-06-26 在 commit `7ab0fdf` 再次启动 dev 原型，窗口标题仍为 `z-pet native pet surface spike`；第一次 `3 runs × 30s / 1s` 因外层工具 timeout 只给 180s，低于 Windows `Get-Counter` 多轮采样实际耗时而超时，且未写出报告文件。已清理该轮 dev 与采样进程。
 - 已补正式长度采样：2026-06-26 在 commit / runtime commit `ebbe596` 启动 dev 原型，通过向原生窗口投递 `WM_RBUTTONUP` 验证右键 smoke hook，窗口标题更新为 `z-pet native pet surface spike rc=1` 且 `Responding=True`。随后跑 `local/performance/visible-pet/2026-06-26-windows-native-surface-3x30.md`，`3 runs × 30s / 1s`，window size 标记为 `native-surface-320`。正式样本摘要：Total avg 3D mean / median / p95 / max 为 `9.053%` / `9.11%` / `9.782%` / `9.782%`；z-pet process-tree WebView avg row mean / median / p95 / max 为 `0.564%` / `0.543%` / `0.634%` / `0.634%`；z-pet WebView median sample 三轮均为 `0%`；z-pet WebView p95 sample mean / median / p95 / max 为 `5.033%` / `5.36%` / `5.439%` / `5.439%`；DWM avg row 与 max row 三轮均为 `0%`。结束后已手动停止 dev `z-pet`、Vite/Tauri node 与 PowerShell 采样进程，复查无 `z-pet` 残留。
-- 限制：当前仍没有完整人工记录透明边缘质量、拖动手感或透明区点击穿透。性能样本支持“隐藏 WebView 主窗口后，原生 surface 可见 idle 下 WebView2 median 和 DWM 3D rows 明显收敛”的判断；结合前序 WebView 默认 `30fps` dev 对照，方向性已经清楚，但是否 Go 仍需补视觉 / 输入 smoke、`30fps` / `640px` native 分档和 release-like 采样。
 - 2026-06-27 本机人工 smoke 追加：使用 VS Build Tools 环境启动 `$env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; npm run tauri dev`，自动侧确认 `z-pet native pet surface spike` layered window visible / responding，WebView host 无主窗口标题。用户观察反馈默认约 15fps 档“有种卡卡的感觉”，随后通过 `VITE_ZPET_NATIVE_SURFACE_FPS=30` 重启，反馈“相当丝滑，看样子不错”。再通过 `VITE_ZPET_NATIVE_SURFACE_SIZE=640` + 30fps 重启放大检查，用户反馈清晰度和观感 OK。这个结果支持把后续正式对照分成 15 / 24 / 30fps 与 320 / 640px 档位；默认低功耗 15fps 不宜直接代表最终用户观感。
+- 2026-06-27 自动性能分档补充：在 commit / runtime commit `6f7f7c1` 分别跑 `local/performance/visible-pet/2026-06-27-windows-native-surface-30fps-320-3x30.md`、`local/performance/visible-pet/2026-06-27-windows-native-surface-30fps-640-3x30.md` 和 `local/performance/visible-pet/2026-06-27-windows-native-surface-30fps-640-dev-release-3x30.md`。三份均为 `3 runs × 30s / 1s`，前两份为 Tauri dev，第三份为 `tauri dev --release`；均设置 `VITE_ZPET_NATIVE_SURFACE_SPIKE=idle`、`VITE_ZPET_NATIVE_SURFACE_FPS=30`，640px 样本额外设置 `VITE_ZPET_NATIVE_SURFACE_SIZE=640`。`30fps / 320` 摘要：Total avg 3D mean `5.603%`，z-pet WebView median sample `0%`，p95 sample `2.565%`，DWM avg row `0.044%`，DWM max row `3.943%`。`30fps / 640` 摘要：Total avg 3D mean `5.889%`，z-pet WebView median sample `0%`，p95 sample `2.565%`，DWM avg row `0%`，DWM max row `0.027%`。`30fps / 640` release-profile dev 摘要：Total avg 3D mean `5.897%`，z-pet WebView median sample `0%`，p95 sample `2.943%`，DWM avg row `0%`，DWM max row `0.03%`。这说明尺寸放大和 30fps 没有破坏首轮 native surface 性能信号。
+- 2026-06-27 自动右键 hook smoke：启动 `30fps / 640` native surface 后向 native HWND 投递 `WM_RBUTTONUP`，窗口标题从 `z-pet native pet surface spike` 更新为 `z-pet native pet surface spike rc=1`，进程仍 `Responding=True`。该项只证明原生右键事件可达和 `rightClickCount` hook 工作，不代表 WebView 右键菜单转发已经完成。
+- 2026-06-27 自动清理复查：上述性能和右键 smoke 结束后均手动停止对应 Tauri dev / Vite / `z-pet.exe` 进程；最终用窄口径枚举确认没有残留 `z-pet`、本仓库 `tauri dev` 或本仓库 Vite dev server 进程。
+- 限制：当前仍没有完整人工记录透明边缘质量、拖动手感或透明区点击穿透。性能样本支持“隐藏 WebView 主窗口后，原生 surface 可见 idle 下 WebView2 median 和 DWM 3D rows 明显收敛”的判断；结合前序 WebView 默认 `30fps` dev 对照，方向性已经清楚，但是否 Go 仍需补视觉 / 输入 smoke 和 suite / action runtime projection 评估。
 
 ### Wave 2：基础交互 smoke
 
-状态：部分 smoke hook 已落地，完整人工交互验证待补。
+状态：右键计数 hook 已自动 smoke，完整人工交互验证待补。
 
 - 支持拖动、右键入口、点击穿透 / 命中区域。
 - 支持窗口位置恢复、DPI / scale smoke。
@@ -303,7 +309,7 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='3
 
 - 原生 surface 在 opaque alpha hit-test 区域支持左键拖动窗口。
 - 原生 surface 在透明像素返回 `HTTRANSPARENT`，用于验证透明区点击穿透。
-- 右键入口暂不打开 WebView 控制面，但会递增 `rightClickCount`；同时窗口标题会更新为 `z-pet native pet surface spike rc=<count>`，方便用普通进程 / 窗口枚举做 smoke 验证。
+- 右键入口暂不打开 WebView 控制面，但会递增 `rightClickCount`；同时窗口标题会更新为 `z-pet native pet surface spike rc=<count>`，2026-06-27 已通过自动投递 `WM_RBUTTONUP` 验证可达。
 
 ### Wave 3：动作语义接线
 
