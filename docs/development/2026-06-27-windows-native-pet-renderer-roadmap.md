@@ -68,26 +68,29 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 
 ## Wave 0：Renderer Contract 与 Feature Flag
 
-目标：从 dev-only spike 入口整理出正式 renderer 后端边界，但仍默认关闭。
+目标：从 dev-only spike 入口整理出正式 renderer 后端边界，并先建立最小 adapter / fallback / host visibility 合同，但仍默认关闭。
 
 工作项：
 
 - 定义 renderer backend 枚举，例如 `webview`、`windows-native-layered`、`auto-low-power-experimental`。
-- 明确启用来源：开发 override、用户低功耗偏好、未来 Windows 设置入口；首版默认仍为 WebView。
+- 明确启用来源：开发 override、独立 experimental renderer 设置、未来 Windows 低功耗自动尝试策略；首版默认仍为 WebView，不把现有 `performancePowerMode=low-power` 直接等同于 native renderer。
 - 把 spike 命名从 `nativePetSurfaceSpike` 逐步迁移为正式 renderer API，同时保留 dev-only smoke 入口直到迁移完成。
 - 定义 renderer attach result：supported、visible、ownsHostVisibility、fallbackReason、diagnostics。
 - 让 native renderer 和 WebView host visibility guard 成为一个受控 controller，而不是分散在 `pet-app.ts` 的临时代码。
+- 定义最小 `PetRendererAdapter` 或等价接口：runtime / pet-app 只向 adapter 提交低敏 render snapshot、action transition 和 fallback intent，不直接调用 native surface spike helper。
+- 明确 fallback 原子性：renderer attach、frame projection、action switch、window lifecycle 任一失败时，只能有一个可见桌宠本体，不能出现 WebView 与 native surface 同时可见或同时隐藏。
 
 验收：
 
 - 默认启动路径仍显示 WebView 主桌宠。
 - 显式启用 native renderer 时，WebView host 被隐藏且 native surface 接管可见桌宠本体。
 - attach 失败、unsupported 或不可见时，WebView 主桌宠稳定恢复。
-- 自动测试覆盖 default / native success / native fallback / user show intent release。
+- runtime / pet-app 到 native renderer 的接线只经过 adapter / controller，不再从业务路径直接调用 spike API。
+- 自动测试覆盖 default / native success / native fallback / user show intent release / one-visible-renderer invariant。
 
 ## Wave 1：Frame Projection v0
 
-目标：把当前前端预烘焙帧输入替换为可复用的 runtime frame projection v0。
+目标：把当前前端预烘焙 smoke 输入替换为可复用的 runtime frame projection v0。Wave 1 只定义和验证 projection / manifest / cache 提交流程；runtime dispatch 和 trigger binding 只通过 Wave 0 的 adapter 合同进入，不绕过 adapter 直连 native surface。
 
 第一版范围：
 
@@ -107,7 +110,8 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 验收：
 
 - native renderer 可以播放当前套组 idle，而不是只播放 bundled smoke image。
-- `feedback-head-pat` 可通过 runtime command 或 trigger binding 切到 native once frames，并按 duration 回 idle。
+- `feedback-head-pat` 的 once frame projection 可以提交给 adapter，并按 action duration 形成回 idle 的 projection plan。
+- loop action smoke 可以生成可缓存 frame plan；是否由 runtime command 触发播放由 Wave 2 的 coordination 验收统一确认。
 - frame projection 只记录低敏摘要，不记录本机路径、data URL 或套组私有内容到 diagnostic。
 
 ## Wave 2：Runtime / Renderer Coordination
@@ -116,7 +120,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 
 工作项：
 
-- 定义 `PetRendererAdapter` 或等价边界，接收 runtime render snapshot / action transition，而不是让 native surface 自己解释业务状态。
+- 完成 `PetRendererAdapter` 或等价边界与 runtime 的正式接线，接收 runtime render snapshot / action transition，而不是让 native surface 自己解释业务状态。
 - 将 `PetRuntime.setRenderingActive()` 与 native renderer host visibility 对齐：WebView host hidden 时，WebView runtime 不应继续驱动可见 idle；native renderer 自己承担播放。
 - 明确 native renderer 不支持的 effect preset 列表，并为这些动作选择 fallback 策略：跳过 native action、回 WebView、或降级为 idle。
 - 保持 AI / chat trigger binding 仍通过现有 runtime command 链路，不直接调用 native renderer。
@@ -175,19 +179,23 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - WebView default `30fps` baseline。
 - native renderer `30fps` 当前目标尺寸。
 - native renderer `30fps` 放大尺寸。
-- native renderer with one once action smoke。
+- native renderer with once action switch smoke。
+- native renderer repeated idle / once / loop / idle action switching soak。
 - production 或 release-profile dev。
 
 口径：
 
 - 至少 `3 runs × 30s / 1s`。
 - 记录 z-pet process-tree WebView2 median / p95、DWM rows、系统总 3D rows、z-pet CPU、内存。
+- 记录 Windows layered window 专项指标：GDI object count、USER object count、native renderer thread / timer cleanup、action switch 后 cached bitmap / memory DC 是否稳定释放。
+- 记录 frame cache replacement 成本：open、action switch、fallback 期间是否出现明显 CPU copy spike 或主线程卡顿。
 - 同时记录视觉、输入、退出清理观察。
 
 验收：
 
 - native renderer 在正式 projection 路径下仍显著低于 WebView baseline。
 - 不能因为 projection、DPI 或 action switching 引入高 CPU copy 成本。
+- repeated action switching 后不泄漏 GDI / USER object、timer thread、置顶窗口或 cached frame resources。
 - 如果性能优势丢失，暂停默认化，只保留 spike / fallback。
 
 ## Wave 6：User-Facing Enablement
@@ -197,7 +205,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 候选策略：
 
 - 默认仍 WebView，Windows 设置中提供实验性“原生低功耗桌宠渲染”开关。
-- Windows 低功耗 profile 自动尝试 native renderer，失败回 WebView。
+- Windows 低功耗 profile 后续可选择自动尝试 native renderer，失败回 WebView；该策略必须作为显式产品决策落地，不能让现有 `performancePowerMode=low-power` 在无提示下改变 renderer backend。
 - 后续经过 release 包和更多机器验证后，再讨论 Windows 默认启用。
 
 验收：
@@ -215,7 +223,7 @@ Wave 0-3 稳定后，需要同步：
 - `docs/architecture/state/control-surface.done.md`：记录 native 右键入口、控制台、resize 和 WebView 菜单的职责。
 - `docs/architecture/assets/pet-image-manager-design.done.md`：如果 frame projection 稳定依赖 image manager 或新增 frame manifest。
 - `docs/design/desktop-pet-ui-design.md`：如果 native renderer 可见质感、边缘或动效有平台差异。
-- `docs/development/2026-06-26-windows-native-pet-surface-spike.md`：在 roadmap Wave 0 落地并完成长期文档回填后移入 `done/`。
+- `docs/development/2026-06-26-windows-native-pet-surface-spike.md`：在 roadmap 不再依赖 spike 正文作为 active 验收记录、Wave 0-1 的正式合同已承接 Go 证据、并完成长期文档回填后移入 `done/`；移动时同步更新 `docs/development/README.md` 和仍引用该路径的 development 文档。
 
 ## 当前开放问题
 
