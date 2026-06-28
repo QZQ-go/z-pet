@@ -205,6 +205,13 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - native renderer active 时，控制台、聊天和 resize editor 都能打开并不破坏 native pet visibility。
 - 不出现“显示桌宠”使 WebView 闪现又消失的体验。
 
+阶段记录（2026-06-28）：
+
+- Windows layered native surface 的 `WM_RBUTTONUP` 路径已固定为打开 / 聚焦 `ToolWindowKind::Console`，并用单测约束“右键只进入独立控制台，不复刻 WebView 主窗口右键菜单”的首版策略。
+- native surface 右键失败只写入低敏错误摘要和 `native-pet-surface-spike-right-click` 诊断 category，不记录本机素材路径、窗口内容或业务状态。
+- Host Shell 架构文档已回填 native renderer 控制入口边界：native surface 仅承担桌宠本体轻量输入；聊天、控制台、显示 / 隐藏和 resize 继续由独立工具窗口、托盘 / 菜单栏、全局快捷键与独立 resize editor 承接。
+- Wave 3 已完成的 native presence hide/show 分派保证系统托盘和全局快捷键在 native active 下不通过显示主 WebView 来恢复桌宠；本阶段不新增 native surface 最小原生菜单，仍保留为后续产品评估项。
+
 ## Wave 5：Performance 与 Release Validation
 
 目标：证明正式化后的 native renderer 仍保留 spike 的性能收益。

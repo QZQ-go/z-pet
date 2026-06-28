@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-26
-> 更新触发：记录主桌宠可见性变化事件与 rendering-active 边界
+> 最后更新：2026-06-28
+> 更新触发：记录 Windows native renderer 的控制入口边界
 
 ## 职责
 
@@ -126,6 +126,8 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 全局快捷键同属系统级 recovery surface 的轻量输入来源。当前 MVP 默认注册 `CommandOrControl+Alt+P`：macOS 上等价为 `Cmd+Option+P`，Windows / Linux 上等价为 `Ctrl+Alt+P`。快捷键只负责切换当前桌宠 Presence 的显示 / 隐藏，不打开控制台、不进入设置，也不直接调用前端 `window.hide()` / `window.show()`；它必须先读取 Rust 侧 `PetPresenceSnapshot`，再复用 Host Shell 的 `ShellPresenceAction::ShowPet` / `ShellPresenceAction::HidePet` 分派。
 
 常驻入口必须能够在主窗口隐藏、被聊天 companion stage handoff 隐藏、或尚未完成首屏显示时工作。因此托盘 / 菜单栏动作优先在 Rust setup 附近注册，并走 Rust native window helper 创建或聚焦 `main`、`pet-chat` 与 `pet-console`。不要让 recovery surface 依赖一个可能正不可见、未加载或已销毁的 WebView 来转发事件。
+
+Windows native renderer 接管桌宠本体可见性时，主 WebView 窗口可能处于隐藏状态。此时 layered native surface 只是轻量桌宠本体输入表面：右键固定打开 / 聚焦 `pet-console`，不直接复刻隐藏 WebView 主窗口内的完整右键菜单，也不为了展示菜单而临时 show 主 WebView pet。聊天、控制台和系统显示 / 隐藏仍通过独立工具窗口、托盘 / 菜单栏和全局快捷键入口承接；resize 也应继续走独立 resize editor，而不是在 native surface 内嵌完整编辑 UI。
 
 隐藏 / 显示当前桌宠 Presence 时，Host Shell 需要保存最小可见性意图：`visible`、`hidden-by-user`、`hidden-by-chat-handoff`。用户通过系统级入口显式隐藏时写入 `hidden-by-user`；用户显式显示时按当前 active presence 处理。聊天 handoff 只能写入和恢复 `hidden-by-chat-handoff`，不得覆盖用户显式隐藏。
 

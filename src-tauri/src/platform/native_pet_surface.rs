@@ -39,8 +39,8 @@ fn unsupported_snapshot() -> NativePetSurfaceSnapshot {
 #[cfg(target_os = "windows")]
 mod windows_surface {
     use super::*;
-    use base64::{engine::general_purpose, Engine as _};
     use crate::platform::windowing::{open_or_focus_tool_window, ToolWindowKind};
+    use base64::{engine::general_purpose, Engine as _};
     use std::{
         ffi::c_void,
         mem::{size_of, zeroed},
@@ -76,6 +76,8 @@ mod windows_surface {
     const MAX_FRAME_COUNT: usize = 72;
     const MAX_FRAME_DIMENSION: u32 = 2048;
     const MAX_FRAME_BYTES: usize = 2048 * 2048 * 4;
+    const RIGHT_CLICK_DIAGNOSTIC_CATEGORY: &str = "native-pet-surface-spike-right-click";
+    const RIGHT_CLICK_CONSOLE_ERROR_PREFIX: &str = "native pet surface console open failed";
 
     struct SurfaceController {
         sender: mpsc::Sender<SurfaceCommand>,
@@ -567,13 +569,13 @@ mod windows_surface {
                 if let Some(data) = window_data_mut(hwnd) {
                     data.right_click_count = data.right_click_count.saturating_add(1);
                     update_window_title(hwnd, data.right_click_count);
-                    if let Err(error) =
-                        open_or_focus_tool_window(&data.app_handle, ToolWindowKind::Console)
-                    {
-                        data.last_error =
-                            Some(format!("native pet surface console open failed: {error}"));
+                    if let Err(error) = open_or_focus_tool_window(
+                        &data.app_handle,
+                        native_pet_surface_right_click_tool_window(),
+                    ) {
+                        data.last_error = Some(native_pet_surface_console_error(&error));
                         crate::commands::diagnostics::append_native_diagnostic_event(
-                            "native-pet-surface-spike-right-click",
+                            RIGHT_CLICK_DIAGNOSTIC_CATEGORY,
                             "warn",
                             &error,
                         );
@@ -788,6 +790,14 @@ mod windows_surface {
         ((value as u32 >> 16) & 0xffff) as u16 as i16
     }
 
+    fn native_pet_surface_right_click_tool_window() -> ToolWindowKind {
+        ToolWindowKind::Console
+    }
+
+    fn native_pet_surface_console_error(error: &str) -> String {
+        format!("{RIGHT_CLICK_CONSOLE_ERROR_PREFIX}: {error}")
+    }
+
     impl Clone for SurfaceController {
         fn clone(&self) -> Self {
             Self {
@@ -842,8 +852,28 @@ mod windows_surface {
                     rgba_base64: one_pixel,
                 },
             ])
-                .expect_err("mixed sizes should fail")
-                .contains("mixed frame dimensions"));
+            .expect_err("mixed sizes should fail")
+            .contains("mixed frame dimensions"));
+        }
+
+        #[test]
+        fn right_click_entry_targets_console_tool_window() {
+            assert_eq!(
+                native_pet_surface_right_click_tool_window(),
+                ToolWindowKind::Console,
+            );
+        }
+
+        #[test]
+        fn right_click_error_summary_uses_low_sensitive_context() {
+            assert_eq!(
+                RIGHT_CLICK_DIAGNOSTIC_CATEGORY,
+                "native-pet-surface-spike-right-click",
+            );
+            assert_eq!(
+                native_pet_surface_console_error("open failed"),
+                "native pet surface console open failed: open failed",
+            );
         }
     }
 }
