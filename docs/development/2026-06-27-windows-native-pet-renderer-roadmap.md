@@ -246,6 +246,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - Windows 采样的 process snapshot 已补充 z-pet / WebView2 / DWM 的 working set、private memory、handle count、thread count、GDI object count 与 USER object count；重复采样摘要会汇总 z-pet process tree 的 handles、threads、memory、GDI / USER objects，用于观察 layered native surface cached bitmap / timer thread 是否稳定释放。
 - 已新增 ops 单测覆盖 renderer backend 元数据、非法 backend 拒绝、重复采样资源摘要输出；`--dry-run --renderer-backend windows-native-layered --repeat-runs 2` 已通过，真实 GPU / GDI / USER 采样仍需在手工把桌宠置入对应场景后运行。
 - 本阶段只补齐 Wave 5 测量工具链，不把 dry-run 视为性能证据；正式 `3 runs × 30s / 1s` WebView baseline、native idle、native large、once / loop action switching 与 release-profile 样本仍待采集后回填。
+- 2026-06-28 已做一次自动短 smoke：用 `VITE_ZPET_NATIVE_SURFACE_SPIKE=idle`、`VITE_ZPET_NATIVE_SURFACE_FPS=30`、`VITE_ZPET_NATIVE_SURFACE_SIZE=640` 启动 dev native layered surface，确认 `z-pet native pet surface spike` 可见进程能被 `--renderer-backend windows-native-layered` 采样；gitignored 报告为 `local/performance/visible-pet/2026-06-28-native-renderer-short-smoke-2x10.md`。该样本只有 `2 runs × 10s`，且系统总 3D / DWM 受非 z-pet 进程干扰明显，只能证明启动与采样链路可用，不能作为正式性能优劣证据。
 
 ## Wave 6：User-Facing Enablement
 
