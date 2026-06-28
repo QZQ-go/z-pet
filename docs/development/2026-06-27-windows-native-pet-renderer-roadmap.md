@@ -263,6 +263,14 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - 切换 renderer 不丢失套组、位置、缩放或控制入口。
 - 失败 fallback 不需要用户手动恢复。
 
+阶段记录（2026-06-28）：
+
+- 已新增 app-scoped `PetPreferences.rendererPreference`，默认 `webview`，当前只接受 `webview` 与 `windows-native-layered-experimental`；非法或旧数据回退 WebView。
+- `PetPreferencesService.setRendererPreference()` 已提供局部写入入口，保存候选会在后续偏好写入中保留该字段；该偏好不进入 suite-scoped data，也不随 `.zpet` 套组导出。
+- renderer backend resolver 已把 `windows-native-layered-experimental` 映射到内部 `windows-native-layered` backend，但仍受 Windows Tauri dev/runtime 条件约束；`performancePowerMode=low-power` 继续不会隐式切换 renderer。
+- 主桌宠启动时会把初始 `rendererPreference` 传给 native renderer controller；当前阶段不做运行中即时切换 UI，后续控制台实验开关需要显式说明“重启或重新打开主桌宠后生效”或补完整 runtime switch lifecycle。
+- Preferences 架构文档已回填 `rendererPreference` 与 `performancePowerMode` 的 app-scoped 边界：它们不拥有套组、动作组、素材、缩放、位置或 fallback 清理逻辑。
+
 ## 长期文档回填
 
 Wave 0-3 稳定后，需要同步：

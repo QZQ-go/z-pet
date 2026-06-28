@@ -44,6 +44,7 @@ export {
   sanitizeGallerySystemItemNames,
   sanitizePetWindowPosition,
   sanitizePerformancePowerMode,
+  sanitizeRendererPreference,
   sanitizeRemovedActionEditorActionGroupIds,
   sanitizeRestConfig,
   sanitizeSchedulerConfig,
@@ -64,6 +65,7 @@ export {
 export {
   DEFAULT_DIVIDER_PERCENT,
   DEFAULT_PERFORMANCE_POWER_MODE,
+  DEFAULT_PET_RENDERER_PREFERENCE,
   DEFAULT_PET_SCALE,
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
@@ -89,6 +91,7 @@ export type {
   PetPreferences,
   PetPreferencesDiagnosticEvent,
   PetPreferencesInput,
+  PetRendererPreference,
   PetPreferencesLoadOptions,
   PetSuite,
   PetSuiteLibrary,

@@ -15,6 +15,7 @@ import {
   type PetGalleryItem,
   type PetPreferences,
   type PetPreferencesLoadOptions,
+  type PetRendererPreference,
   type PetWindowPosition,
   sanitizePetPreferences,
   savePetPreferences,
@@ -61,6 +62,7 @@ export interface PetPreferencesService {
   setConfiguredPetScale(petScale: number): PetPreferences;
   setPetScale(petScale: number): PetPreferences;
   setPerformancePowerMode(powerMode: PetPerformancePowerMode): PetPreferences;
+  setRendererPreference(rendererPreference: PetRendererPreference): PetPreferences;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): PetPreferences;
   setRestConfig(restConfig: PetRuntimeRestConfig): PetPreferences;
   setAppearanceSource(slot: PetVisualSlot, source: string): PetPreferences;
@@ -385,6 +387,12 @@ export function createPetPreferencesService({
       return commit((currentSnapshot) => ({
         ...currentSnapshot,
         performancePowerMode: powerMode,
+      }));
+    },
+    setRendererPreference(rendererPreference) {
+      return commit((currentSnapshot) => ({
+        ...currentSnapshot,
+        rendererPreference,
       }));
     },
     setSchedulerConfig(schedulerConfig) {

@@ -7,6 +7,10 @@ import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-ru
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
 
+export type PetRendererPreference =
+  | 'webview'
+  | 'windows-native-layered-experimental';
+
 export interface PetPreferences {
   petScale: number;
   schedulerConfig?: PetSchedulerConfig;
@@ -25,6 +29,7 @@ export interface PetPreferences {
   gallerySystemItemNames: Record<string, string>;
   dividerPercent: number;
   performancePowerMode: PetPerformancePowerMode;
+  rendererPreference: PetRendererPreference;
   suiteLibrary: PetSuiteLibrary;
   localAppState: PetLocalAppState;
 }
@@ -140,7 +145,7 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'suiteLibrary' | 'localAppState'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
@@ -155,6 +160,7 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
   aiPersona?: PetAiPersona;
   gallerySystemItemNames?: Record<string, string>;
   performancePowerMode?: PetPerformancePowerMode;
+  rendererPreference?: PetRendererPreference;
   suiteLibrary?: PetSuiteLibrary;
   localAppState?: PetLocalAppState;
   installedAssetRegistry?: InstalledAssetRegistry;
@@ -189,6 +195,7 @@ export const MIN_PET_SCALE = 0.5;
 export const MAX_PET_SCALE = 2;
 export const DEFAULT_DIVIDER_PERCENT = 50;
 export const DEFAULT_PERFORMANCE_POWER_MODE: PetPerformancePowerMode = 'default';
+export const DEFAULT_PET_RENDERER_PREFERENCE: PetRendererPreference = 'webview';
 export const MIN_DIVIDER_PERCENT = 0;
 export const MAX_DIVIDER_PERCENT = 100;
 export const MIN_IDLE_REST_DELAY_MS = 5_000;

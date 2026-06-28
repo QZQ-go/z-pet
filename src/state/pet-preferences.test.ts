@@ -9,6 +9,7 @@ import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import {
 	DEFAULT_DIVIDER_PERCENT,
 	DEFAULT_PERFORMANCE_POWER_MODE,
+	DEFAULT_PET_RENDERER_PREFERENCE,
 	DEFAULT_PET_SCALE,
 	DEFAULT_PET_SUITE_ID,
 	DEFAULT_PET_SUITE_NAME,
@@ -101,6 +102,7 @@ describe("pet-preferences", () => {
 			gallerySystemItemNames: {},
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
 			performancePowerMode: DEFAULT_PERFORMANCE_POWER_MODE,
+			rendererPreference: DEFAULT_PET_RENDERER_PREFERENCE,
 			suiteLibrary: {
 				activeSuiteId: DEFAULT_PET_SUITE_ID,
 				suites: [
@@ -139,6 +141,16 @@ describe("pet-preferences", () => {
 		expect(preferences.suiteLibrary.suites[0]?.actionGroupsV2).toEqual(
 			preferences.actionGroupsV2,
 		);
+	});
+
+	it("sanitizes the experimental renderer preference while defaulting to WebView", () => {
+		expect(sanitizePetPreferences({}).rendererPreference).toBe("webview");
+		expect(sanitizePetPreferences({
+			rendererPreference: "windows-native-layered-experimental",
+		}).rendererPreference).toBe("windows-native-layered-experimental");
+		expect(sanitizePetPreferences({
+			rendererPreference: "native-layered",
+		}).rendererPreference).toBe("webview");
 	});
 
 	it("seeds the default suite material pools with bundled variants", () => {

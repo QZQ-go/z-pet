@@ -334,6 +334,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
     triggerBindings: clonePetTriggerBindings(preferences.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(preferences.galleryItems),
     performancePowerMode: preferences.performancePowerMode,
+    rendererPreference: preferences.rendererPreference,
     ...(preferences.aiPersona ? { aiPersona: clonePetAiPersona(preferences.aiPersona) } : {}),
     gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
     suiteLibrary: {

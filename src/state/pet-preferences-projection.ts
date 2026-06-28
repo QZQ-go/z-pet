@@ -24,6 +24,7 @@ import {
 } from './pet-trigger-bindings';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import {
+  DEFAULT_PET_RENDERER_PREFERENCE,
   DEFAULT_PERFORMANCE_POWER_MODE,
 } from './pet-preferences-types';
 import type {
@@ -88,6 +89,7 @@ export function projectPreferencesFromSuiteLibrary(
     gallerySystemItemNames: { ...projectedLocalAppState.gallerySystemItemNames },
     dividerPercent: projectedLocalAppState.dividerPercent,
     performancePowerMode: DEFAULT_PERFORMANCE_POWER_MODE,
+    rendererPreference: DEFAULT_PET_RENDERER_PREFERENCE,
     suiteLibrary,
     localAppState: projectedLocalAppState,
   };

@@ -4,6 +4,7 @@ import {
   sanitizeGalleryItems,
   sanitizeGallerySystemItemNames,
   sanitizePerformancePowerMode,
+  sanitizeRendererPreference,
 } from './pet-preferences-sanitizers';
 import {
   projectPreferencesFromSuiteLibrary,
@@ -39,5 +40,6 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
   return {
     ...projectPreferencesFromSuiteLibrary(suiteLibrary, localAppState),
     performancePowerMode: sanitizePerformancePowerMode(preferences.performancePowerMode),
+    rendererPreference: sanitizeRendererPreference(preferences.rendererPreference),
   };
 }

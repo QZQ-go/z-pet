@@ -57,6 +57,7 @@ describe('createPetPreferencesService', () => {
 			gallerySystemItemNames: {},
 			dividerPercent: 50,
 			performancePowerMode: 'default',
+			rendererPreference: 'webview',
 		});
 	});
 
@@ -68,6 +69,21 @@ describe('createPetPreferencesService', () => {
 
 		expect(updated.performancePowerMode).toBe('low-power');
 		expect(createPetPreferencesService({ storage }).getSnapshot().performancePowerMode).toBe('low-power');
+	});
+
+	it('persists the experimental renderer preference outside suite state', () => {
+		const storage = createStorageStub();
+		const service = createPetPreferencesService({ storage });
+
+		const updated = service.setRendererPreference('windows-native-layered-experimental');
+		const storedPreferences = JSON.parse(
+			storage.getItem(PREFERENCES_KEY) ?? '{}',
+		) as Record<string, unknown>;
+
+		expect(updated.rendererPreference).toBe('windows-native-layered-experimental');
+		expect(createPetPreferencesService({ storage }).getSnapshot().rendererPreference).toBe('windows-native-layered-experimental');
+		expect(storedPreferences.rendererPreference).toBe('windows-native-layered-experimental');
+		expect(storedPreferences.suiteLibrary).not.toHaveProperty('rendererPreference');
 	});
 
   it('persists pet window position without changing suite authoring state', () => {

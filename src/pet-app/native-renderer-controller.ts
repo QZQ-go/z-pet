@@ -11,6 +11,7 @@ import {
 	resolvePetRendererBackend,
 	type PetRendererBackend,
 } from "./pet-renderer-backend";
+import type { PetRendererPreference } from "../state/pet-preferences";
 import {
 	createWindowsNativeLayeredRendererAdapter,
 	type NativeRendererAdapter,
@@ -52,6 +53,7 @@ interface AttachPetNativeRendererControllerOptions {
 	windowController: PetWindowController;
 	adapter?: NativeRendererAdapter | null;
 	frameProjection?: NativeRendererFrameProjectionResult | null;
+	rendererPreference?: PetRendererPreference;
 	setWebViewRenderingActive?: (active: boolean) => void;
 }
 
@@ -66,7 +68,8 @@ const NATIVE_POSITION_SYNC_INTERVAL_MS = 1000;
 export function attachPetNativeRendererController({
 	root,
 	windowController,
-	adapter = createInitialNativeRendererAdapter(),
+	rendererPreference = "webview",
+	adapter = createInitialNativeRendererAdapter(rendererPreference),
 	frameProjection = null,
 	setWebViewRenderingActive,
 }: AttachPetNativeRendererControllerOptions): PetNativeRendererController | null {
@@ -492,8 +495,12 @@ function resolveFrameProjectionPlans({
 	return null;
 }
 
-function createInitialNativeRendererAdapter(): NativeRendererAdapter | null {
-	const backend = resolvePetRendererBackend();
+function createInitialNativeRendererAdapter(
+	rendererPreference: PetRendererPreference,
+): NativeRendererAdapter | null {
+	const backend = resolvePetRendererBackend({
+		rendererPreference,
+	});
 	if (backend === "webview") {
 		return null;
 	}

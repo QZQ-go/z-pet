@@ -95,6 +95,7 @@ export interface PetPreferencesCandidate {
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
   performancePowerMode?: unknown;
+  rendererPreference?: unknown;
   suiteLibrary?: unknown;
   localAppState?: unknown;
   installedAssetRegistry?: InstalledAssetRegistry;

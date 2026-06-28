@@ -668,6 +668,7 @@ export function mountPetApp(
 	nativeRendererController = attachPetNativeRendererController({
 		root,
 		windowController,
+		rendererPreference: initialPreferences.rendererPreference,
 		setWebViewRenderingActive: (active) => {
 			runtime.setRenderingActive(active);
 		},

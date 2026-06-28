@@ -17,6 +17,14 @@ describe("pet renderer backend", () => {
 		})).toBe("windows-native-layered");
 	});
 
+	it("allows the Windows native layered backend from the experimental renderer preference", () => {
+		expect(resolvePetRendererBackendFromConfig({
+			dev: true,
+			isWindowsTauri: true,
+			rendererPreference: "windows-native-layered-experimental",
+		})).toBe("windows-native-layered");
+	});
+
 	it("ignores native layered requests outside Windows Tauri dev runtime", () => {
 		expect(resolvePetRendererBackendFromConfig({
 			dev: false,
@@ -27,6 +35,16 @@ describe("pet renderer backend", () => {
 			dev: true,
 			isWindowsTauri: false,
 			nativeLayeredRequested: true,
+		})).toBe("webview");
+		expect(resolvePetRendererBackendFromConfig({
+			dev: false,
+			isWindowsTauri: true,
+			rendererPreference: "windows-native-layered-experimental",
+		})).toBe("webview");
+		expect(resolvePetRendererBackendFromConfig({
+			dev: true,
+			isWindowsTauri: false,
+			rendererPreference: "windows-native-layered-experimental",
 		})).toBe("webview");
 	});
 

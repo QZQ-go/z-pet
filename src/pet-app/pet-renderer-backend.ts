@@ -3,6 +3,7 @@ import {
 	shouldOwnHostVisibilityForNativePetSurfaceSpike,
 } from "../shell/native-pet-surface-spike";
 import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
+import type { PetRendererPreference } from "../state/pet-preferences";
 import { isWindowsTauriRuntime } from "./runtime-environment";
 
 export type PetRendererBackend =
@@ -15,6 +16,7 @@ export interface ResolvePetRendererBackendConfig {
 	isWindowsTauri: boolean;
 	nativeLayeredRequested?: boolean;
 	performancePowerMode?: PetPerformancePowerMode;
+	rendererPreference?: PetRendererPreference;
 }
 
 export function resolvePetRendererBackendFromConfig({
@@ -22,19 +24,28 @@ export function resolvePetRendererBackendFromConfig({
 	isWindowsTauri,
 	nativeLayeredRequested = false,
 	performancePowerMode: _performancePowerMode,
+	rendererPreference = "webview",
 }: ResolvePetRendererBackendConfig): PetRendererBackend {
 	if (!dev || !isWindowsTauri) {
 		return "webview";
 	}
 
-	return nativeLayeredRequested ? "windows-native-layered" : "webview";
+	return nativeLayeredRequested ||
+		rendererPreference === "windows-native-layered-experimental"
+		? "windows-native-layered"
+		: "webview";
 }
 
-export function resolvePetRendererBackend(): PetRendererBackend {
+export function resolvePetRendererBackend({
+	rendererPreference,
+}: {
+	rendererPreference?: PetRendererPreference;
+} = {}): PetRendererBackend {
 	return resolvePetRendererBackendFromConfig({
 		dev: import.meta.env.DEV,
 		isWindowsTauri: isWindowsTauriRuntime(),
 		nativeLayeredRequested: shouldEnableNativePetSurfaceSpike(),
+		rendererPreference,
 	});
 }
 

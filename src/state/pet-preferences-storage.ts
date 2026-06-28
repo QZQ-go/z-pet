@@ -39,6 +39,7 @@ interface StoredPetPreferencesValue {
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
   performancePowerMode?: unknown;
+  rendererPreference?: unknown;
   suiteLibrary?: unknown;
   localAppState?: unknown;
 }
@@ -71,6 +72,7 @@ export function parseStoredPetPreferencesCandidate(
       gallerySystemItemNames: parsed.gallerySystemItemNames,
       dividerPercent: parsed.dividerPercent,
       performancePowerMode: parsed.performancePowerMode,
+      rendererPreference: parsed.rendererPreference,
       suiteLibrary: parsed.suiteLibrary,
       localAppState: parsed.localAppState,
       installedAssetRegistry: options.installedAssetRegistry,
@@ -142,6 +144,7 @@ export function createPetPreferencesSaveCandidate(
   const nextPreferences: PetPreferencesInput = {
     ...preferences,
     performancePowerMode: preferences.performancePowerMode ?? currentPreferences.performancePowerMode,
+    rendererPreference: preferences.rendererPreference ?? currentPreferences.rendererPreference,
     ...(preferences.actionGroups ? { actionGroups: preferences.actionGroups } : {}),
     actionGroupsV2,
   };
