@@ -9,8 +9,8 @@ import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import {
 	attachPetNativeRendererController,
-	shouldSuppressInitialWindowRevealForPetRenderer,
 } from "./pet-app/native-renderer-controller";
+import { shouldSuppressInitialWindowRevealForPetRenderer } from "./pet-app/pet-renderer-backend";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
 import { createMountedPetRuntime } from "./pet-app/runtime";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";

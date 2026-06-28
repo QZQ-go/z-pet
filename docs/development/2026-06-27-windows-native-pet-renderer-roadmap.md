@@ -94,6 +94,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - `src/pet-app.ts` 不再直接调用 native surface spike helper；组合根只负责决定初始 WebView reveal 是否抑制，并装配 native renderer controller。
 - 当前 adapter 仍薄包装 `src/shell/native-pet-surface-spike.ts`，spike helper 与 dev smoke query/env 入口继续保留；独立用户设置、auto-low-power 策略与命名迁移留给后续 Wave 0 子阶段。
 - 新增 `src/pet-app/native-renderer-controller.test.ts` 覆盖 native attach success、unsupported fallback、user show release、attach pending 后 user show 竞态，以及 non-owning diagnostics 不隐藏 WebView host。
+- 已新增 `src/pet-app/pet-renderer-backend.ts` 与纯函数测试，固定首版 renderer backend 策略：默认仍为 `webview`，只有 Windows Tauri dev 显式 native request 才选择 `windows-native-layered`，`performancePowerMode=low-power` 不会隐式切换 renderer。
 
 ## Wave 1：Frame Projection v0
 

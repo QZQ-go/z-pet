@@ -106,6 +106,16 @@ vi.mock("../shell/native-pet-surface-spike", () => ({
 		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
 }));
 
+vi.mock("./pet-renderer-backend", () => ({
+	resolvePetRendererBackend: () =>
+		shouldEnableNativePetSurfaceSpikeMock()
+			? "windows-native-layered"
+			: "webview",
+	shouldSuppressInitialWindowRevealForPetRenderer: () =>
+		shouldEnableNativePetSurfaceSpikeMock() &&
+		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock(),
+}));
+
 describe("pet-app window layout", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();

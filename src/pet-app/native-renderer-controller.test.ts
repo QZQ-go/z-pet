@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	attachPetNativeRendererController,
 	type NativeRendererAdapter,
-	type PetRendererBackend,
 } from "./native-renderer-controller";
+import type { PetRendererBackend } from "./pet-renderer-backend";
 import type { NativePetSurfaceSpikeSnapshot } from "../shell/native-pet-surface-spike";
 import { createWindowControllerSpy, flushMicrotasks } from "./test-helpers";
 

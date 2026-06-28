@@ -3,16 +3,15 @@ import {
 	attachNativePetSurfaceSpike,
 	closeNativePetDcompSurfaceSpike,
 	closeNativePetSurfaceSpike,
-	shouldEnableNativePetSurfaceSpike,
 	shouldOwnHostVisibilityForNativePetSurfaceSpike,
 	type NativePetSurfaceSpikeSnapshot,
 } from "../shell/native-pet-surface-spike";
 import type { PetWindowController } from "../shell/pet-window";
-
-export type PetRendererBackend =
-	| "webview"
-	| "windows-native-layered"
-	| "auto-low-power-experimental";
+import {
+	resolvePetRendererBackend,
+	type PetRendererBackend,
+} from "./pet-renderer-backend";
+export type { PetRendererBackend } from "./pet-renderer-backend";
 
 export type PetRendererFallbackReason =
 	| "disabled"
@@ -55,17 +54,6 @@ export interface NativeRendererAdapter {
 }
 
 const NATIVE_HOST_VISIBILITY_GUARD_INTERVAL_MS = 250;
-
-export function resolvePetRendererBackend(): PetRendererBackend {
-	return shouldEnableNativePetSurfaceSpike()
-		? "windows-native-layered"
-		: "webview";
-}
-
-export function shouldSuppressInitialWindowRevealForPetRenderer(): boolean {
-	return resolvePetRendererBackend() !== "webview" &&
-		shouldOwnHostVisibilityForNativePetSurfaceSpike();
-}
 
 export function attachPetNativeRendererController({
 	root,

@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { resolvePetRendererBackendFromConfig } from "./pet-renderer-backend";
+
+describe("pet renderer backend", () => {
+	it("keeps the default renderer on WebView", () => {
+		expect(resolvePetRendererBackendFromConfig({
+			dev: true,
+			isWindowsTauri: true,
+		})).toBe("webview");
+	});
+
+	it("allows the Windows native layered backend only from an explicit dev request", () => {
+		expect(resolvePetRendererBackendFromConfig({
+			dev: true,
+			isWindowsTauri: true,
+			nativeLayeredRequested: true,
+		})).toBe("windows-native-layered");
+	});
+
+	it("ignores native layered requests outside Windows Tauri dev runtime", () => {
+		expect(resolvePetRendererBackendFromConfig({
+			dev: false,
+			isWindowsTauri: true,
+			nativeLayeredRequested: true,
+		})).toBe("webview");
+		expect(resolvePetRendererBackendFromConfig({
+			dev: true,
+			isWindowsTauri: false,
+			nativeLayeredRequested: true,
+		})).toBe("webview");
+	});
+
+	it("does not treat the low-power performance profile as a renderer switch", () => {
+		expect(resolvePetRendererBackendFromConfig({
+			dev: true,
+			isWindowsTauri: true,
+			performancePowerMode: "low-power",
+		})).toBe("webview");
+	});
+});
