@@ -158,6 +158,44 @@ describe("native renderer controller", () => {
 		);
 	});
 
+	it("restores the WebView host when attach throws", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const error = new Error("native attach failed");
+		const adapter = createAdapter({
+			attach: async () => {
+				throw error;
+			},
+		});
+
+		attachPetNativeRendererController({ root, windowController, adapter });
+		await flushMicrotasks(4);
+
+		expect(windowController.windowOperationCalls).toContain("show-window");
+		expect(adapter.closeMock).toHaveBeenCalledOnce();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				category: "native-pet-renderer-fallback",
+				severity: "warn",
+				payload: expect.objectContaining({
+					fallbackReason: "attach-failed",
+					supported: false,
+					visible: false,
+				}),
+			}),
+		);
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				category: "native-pet-renderer",
+				severity: "warn",
+				error,
+				payload: expect.objectContaining({
+					backend: "windows-native-layered",
+				}),
+			}),
+		);
+	});
+
 	it("releases native visibility when the user explicitly shows the WebView pet", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
