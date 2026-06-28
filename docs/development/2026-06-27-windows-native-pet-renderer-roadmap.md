@@ -240,6 +240,13 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - repeated action switching 后不泄漏 GDI / USER object、timer thread、置顶窗口或 cached frame resources。
 - 如果性能优势丢失，暂停默认化，只保留 spike / fallback。
 
+阶段记录（2026-06-28）：
+
+- `ops/measure-visible-pet-performance.mjs` 已新增 `--renderer-backend` 元数据，可在同一脚本中区分 `webview`、`windows-native-layered`、`auto-low-power-experimental`、manual / unknown 采样，避免后续 WebView baseline 与 native renderer 样本混账。
+- Windows 采样的 process snapshot 已补充 z-pet / WebView2 / DWM 的 working set、private memory、handle count、thread count、GDI object count 与 USER object count；重复采样摘要会汇总 z-pet process tree 的 handles、threads、memory、GDI / USER objects，用于观察 layered native surface cached bitmap / timer thread 是否稳定释放。
+- 已新增 ops 单测覆盖 renderer backend 元数据、非法 backend 拒绝、重复采样资源摘要输出；`--dry-run --renderer-backend windows-native-layered --repeat-runs 2` 已通过，真实 GPU / GDI / USER 采样仍需在手工把桌宠置入对应场景后运行。
+- 本阶段只补齐 Wave 5 测量工具链，不把 dry-run 视为性能证据；正式 `3 runs × 30s / 1s` WebView baseline、native idle、native large、once / loop action switching 与 release-profile 样本仍待采集后回填。
+
 ## Wave 6：User-Facing Enablement
 
 目标：在正式后端稳定后决定用户如何启用。

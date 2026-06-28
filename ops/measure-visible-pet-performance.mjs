@@ -22,12 +22,21 @@ const SCENARIO_LABELS = {
 	settings: "Local settings panel open",
 };
 
+const RENDERER_BACKENDS = new Set([
+	"webview",
+	"windows-native-layered",
+	"auto-low-power-experimental",
+	"manual",
+	"unknown",
+]);
+
 export function parseArgs(argv) {
 	const options = {
 		scenario: "idle",
 		durationSeconds: 30,
 		sampleIntervalSeconds: 1,
 		mode: "dev",
+		rendererBackend: "webview",
 		petScale: "unknown",
 		runtimeCommit: null,
 		windowSize: "unknown",
@@ -54,6 +63,9 @@ export function parseArgs(argv) {
 			index += 1;
 		} else if (arg === "--mode") {
 			options.mode = argv[index + 1];
+			index += 1;
+		} else if (arg === "--renderer-backend") {
+			options.rendererBackend = argv[index + 1];
 			index += 1;
 		} else if (arg === "--pet-scale") {
 			options.petScale = argv[index + 1];
@@ -98,6 +110,10 @@ export function parseArgs(argv) {
 		throw new Error(`Unsupported --scenario: ${options.scenario}`);
 	}
 
+	if (!RENDERER_BACKENDS.has(options.rendererBackend)) {
+		throw new Error(`Unsupported --renderer-backend: ${options.rendererBackend}`);
+	}
+
 	if (!Number.isFinite(options.durationSeconds) || options.durationSeconds <= 0) {
 		throw new Error(`Invalid --duration-seconds: ${options.durationSeconds}`);
 	}
@@ -134,6 +150,7 @@ Options:
   --duration-seconds 30
   --sample-interval-seconds 1
   --mode dev|production|manual
+  --renderer-backend webview|windows-native-layered|auto-low-power-experimental|manual|unknown
   --pet-scale 1
   --runtime-commit abc1234
   --window-size 392x512
@@ -262,6 +279,15 @@ function formatNumber(value) {
 	return number.toFixed(3).replace(/\.?0+$/, "");
 }
 
+function formatMegabytes(value) {
+	const number = Number(value);
+	if (!Number.isFinite(number)) {
+		return "n/a";
+	}
+
+	return formatNumber(number / (1024 * 1024));
+}
+
 function summarizeNumberSeries(values) {
 	const finiteValues = values
 		.map((value) => Number(value))
@@ -334,6 +360,11 @@ function collectDescendantProcessIds(processes, rootProcessIds) {
 	}
 
 	return descendants;
+}
+
+function finiteNumberOrZero(value) {
+	const number = Number(value);
+	return Number.isFinite(number) ? number : 0;
 }
 
 export function summarizeWindowsCounters(payload) {
@@ -430,16 +461,51 @@ export function summarizeWindowsCounters(payload) {
 	};
 }
 
+function summarizeWindowsProcessResources(summary) {
+	const processRows = summary.processes.filter((processInfo) => {
+		const pid = Number(processInfo.Id);
+		return Number.isFinite(pid) && summary.zPetProcessTreeIds.has(pid);
+	});
+
+	return {
+		processCount: processRows.length,
+		handleCount: processRows.reduce((sum, processInfo) => sum + finiteNumberOrZero(processInfo.HandleCount), 0),
+		threadCount: processRows.reduce((sum, processInfo) => sum + finiteNumberOrZero(processInfo.ThreadCount), 0),
+		workingSetBytes: processRows.reduce((sum, processInfo) => sum + finiteNumberOrZero(processInfo.WorkingSet64), 0),
+		privateMemoryBytes: processRows.reduce((sum, processInfo) => sum + finiteNumberOrZero(processInfo.PrivateMemorySize64), 0),
+		gdiObjectCount: processRows.reduce((sum, processInfo) => sum + finiteNumberOrZero(processInfo.GdiObjectCount), 0),
+		userObjectCount: processRows.reduce((sum, processInfo) => sum + finiteNumberOrZero(processInfo.UserObjectCount), 0),
+	};
+}
+
 function renderWindowsSummary(payload) {
 	const summary = summarizeWindowsCounters(payload);
 	const processRows = summary.processes.length > 0
 		? markdownTable(
-				["PID", "Parent PID", "Process", "CPU", "Window title"],
+				[
+					"PID",
+					"Parent PID",
+					"Process",
+					"CPU",
+					"Working set MB",
+					"Private MB",
+					"Handles",
+					"Threads",
+					"GDI objects",
+					"USER objects",
+					"Window title",
+				],
 				summary.processes.map((processInfo) => [
 					escapeCell(processInfo.Id),
 					escapeCell(processInfo.ParentProcessId ?? "n/a"),
 					escapeCell(processInfo.ProcessName),
 					escapeCell(processInfo.CPU ?? "n/a"),
+					formatMegabytes(processInfo.WorkingSet64),
+					formatMegabytes(processInfo.PrivateMemorySize64),
+					escapeCell(processInfo.HandleCount ?? "n/a"),
+					escapeCell(processInfo.ThreadCount ?? "n/a"),
+					escapeCell(processInfo.GdiObjectCount ?? "n/a"),
+					escapeCell(processInfo.UserObjectCount ?? "n/a"),
 					escapeCell(processInfo.MainWindowTitle ?? ""),
 				]),
 			)
@@ -521,13 +587,37 @@ async function collectWindowsCounters(options) {
 	);
 	const powershellScript = `
 $ErrorActionPreference = 'Stop'
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class ZPetGuiResourceCounter {
+  [DllImport("user32.dll")]
+  public static extern int GetGuiResources(IntPtr hProcess, int uiFlags);
+}
+"@
 $processes = Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(z-pet|z_pet|msedgewebview2|dwm)\\.exe$' } | ForEach-Object {
   $process = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+  $handle = $null
+  if ($process) {
+    try { $handle = $process.Handle } catch { $handle = $null }
+  }
+  $gdiObjectCount = $null
+  $userObjectCount = $null
+  if ($null -ne $handle -and [IntPtr]::Zero -ne $handle) {
+    try { $gdiObjectCount = [ZPetGuiResourceCounter]::GetGuiResources($handle, 0) } catch { $gdiObjectCount = $null }
+    try { $userObjectCount = [ZPetGuiResourceCounter]::GetGuiResources($handle, 1) } catch { $userObjectCount = $null }
+  }
   [pscustomobject]@{
     Id = [int]$_.ProcessId
     ParentProcessId = [int]$_.ParentProcessId
     ProcessName = [System.IO.Path]::GetFileNameWithoutExtension($_.Name)
     CPU = if ($process) { $process.CPU } else { $null }
+    WorkingSet64 = if ($process) { [int64]$process.WorkingSet64 } else { $null }
+    PrivateMemorySize64 = if ($process) { [int64]$process.PrivateMemorySize64 } else { $null }
+    HandleCount = if ($process) { [int]$process.HandleCount } else { $null }
+    ThreadCount = if ($process) { [int]$process.Threads.Count } else { $null }
+    GdiObjectCount = $gdiObjectCount
+    UserObjectCount = $userObjectCount
     MainWindowTitle = if ($process) { $process.MainWindowTitle } else { '' }
   }
 }
@@ -708,6 +798,7 @@ function renderRepeatedWindowsSummary(runData) {
 		const summary = summarizeWindowsCounters(data.payload ?? {});
 		const webViewStats = getWindowsProcessStats(summary, "msedgewebview2");
 		const dwmStats = getRelatedWindowsProcessStats(summary, "dwm");
+		const resources = summarizeWindowsProcessResources(summary);
 
 		return {
 			run: index + 1,
@@ -719,6 +810,7 @@ function renderRepeatedWindowsSummary(runData) {
 			webViewMax: webViewStats.rowMax,
 			dwmAverage: dwmStats.rowAverage,
 			dwmMax: dwmStats.rowMax,
+			...resources,
 		};
 	});
 	const aggregate = {
@@ -730,6 +822,12 @@ function renderRepeatedWindowsSummary(runData) {
 		webViewMax: summarizeNumberSeries(rows.map((row) => row.webViewMax)),
 		dwmAverage: summarizeNumberSeries(rows.map((row) => row.dwmAverage)),
 		dwmMax: summarizeNumberSeries(rows.map((row) => row.dwmMax)),
+		handleCount: summarizeNumberSeries(rows.map((row) => row.handleCount)),
+		threadCount: summarizeNumberSeries(rows.map((row) => row.threadCount)),
+		workingSetBytes: summarizeNumberSeries(rows.map((row) => row.workingSetBytes)),
+		privateMemoryBytes: summarizeNumberSeries(rows.map((row) => row.privateMemoryBytes)),
+		gdiObjectCount: summarizeNumberSeries(rows.map((row) => row.gdiObjectCount)),
+		userObjectCount: summarizeNumberSeries(rows.map((row) => row.userObjectCount)),
 	};
 
 	return `## Repeated Run Summary
@@ -760,6 +858,34 @@ ${markdownTable(
 		["z-pet WebView max row %", aggregate.webViewMax.count, formatNumber(aggregate.webViewMax.average), formatNumber(aggregate.webViewMax.median), formatNumber(aggregate.webViewMax.p95), formatNumber(aggregate.webViewMax.max)],
 		["DWM avg row %", aggregate.dwmAverage.count, formatNumber(aggregate.dwmAverage.average), formatNumber(aggregate.dwmAverage.median), formatNumber(aggregate.dwmAverage.p95), formatNumber(aggregate.dwmAverage.max)],
 		["DWM max row %", aggregate.dwmMax.count, formatNumber(aggregate.dwmMax.average), formatNumber(aggregate.dwmMax.median), formatNumber(aggregate.dwmMax.p95), formatNumber(aggregate.dwmMax.max)],
+	],
+)}
+
+### z-pet Process Tree Resource Summary
+
+${markdownTable(
+	["Run", "Processes", "Handles", "Threads", "Working set MB", "Private MB", "GDI objects", "USER objects"],
+	rows.map((row) => [
+		row.run,
+		row.processCount,
+		formatNumber(row.handleCount),
+		formatNumber(row.threadCount),
+		formatMegabytes(row.workingSetBytes),
+		formatMegabytes(row.privateMemoryBytes),
+		formatNumber(row.gdiObjectCount),
+		formatNumber(row.userObjectCount),
+	]),
+)}
+
+${markdownTable(
+	["Metric", "Runs", "Mean", "Median", "P95", "Max"],
+	[
+		["Handles", aggregate.handleCount.count, formatNumber(aggregate.handleCount.average), formatNumber(aggregate.handleCount.median), formatNumber(aggregate.handleCount.p95), formatNumber(aggregate.handleCount.max)],
+		["Threads", aggregate.threadCount.count, formatNumber(aggregate.threadCount.average), formatNumber(aggregate.threadCount.median), formatNumber(aggregate.threadCount.p95), formatNumber(aggregate.threadCount.max)],
+		["Working set MB", aggregate.workingSetBytes.count, formatMegabytes(aggregate.workingSetBytes.average), formatMegabytes(aggregate.workingSetBytes.median), formatMegabytes(aggregate.workingSetBytes.p95), formatMegabytes(aggregate.workingSetBytes.max)],
+		["Private MB", aggregate.privateMemoryBytes.count, formatMegabytes(aggregate.privateMemoryBytes.average), formatMegabytes(aggregate.privateMemoryBytes.median), formatMegabytes(aggregate.privateMemoryBytes.p95), formatMegabytes(aggregate.privateMemoryBytes.max)],
+		["GDI objects", aggregate.gdiObjectCount.count, formatNumber(aggregate.gdiObjectCount.average), formatNumber(aggregate.gdiObjectCount.median), formatNumber(aggregate.gdiObjectCount.p95), formatNumber(aggregate.gdiObjectCount.max)],
+		["USER objects", aggregate.userObjectCount.count, formatNumber(aggregate.userObjectCount.average), formatNumber(aggregate.userObjectCount.median), formatNumber(aggregate.userObjectCount.p95), formatNumber(aggregate.userObjectCount.max)],
 	],
 )}
 `;
@@ -801,6 +927,7 @@ export function renderReport({ options, repoRoot, commit, data }) {
 - Runtime commit: ${options.runtimeCommit ?? commit}
 - Scenario: ${options.scenario} (${SCENARIO_LABELS[options.scenario]})
 - Run mode: ${options.mode}
+- Renderer backend: ${options.rendererBackend}
 - Pet scale: ${options.petScale}
 - Window size: ${options.windowSize}
 - Window state: ${options.windowState}

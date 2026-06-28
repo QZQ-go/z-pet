@@ -17,8 +17,28 @@ function createCounterRow({ timestamp = '2026-06-26T00:00:00.000Z', pid, value }
 function createWindowsPayload({ zPetPid = 100, webViewPid = 110, values }) {
 	return {
 		Processes: [
-			{ Id: zPetPid, ParentProcessId: 1, ProcessName: 'z-pet' },
-			{ Id: webViewPid, ParentProcessId: zPetPid, ProcessName: 'msedgewebview2' },
+			{
+				Id: zPetPid,
+				ParentProcessId: 1,
+				ProcessName: 'z-pet',
+				WorkingSet64: 100 * 1024 * 1024,
+				PrivateMemorySize64: 60 * 1024 * 1024,
+				HandleCount: 100,
+				ThreadCount: 10,
+				GdiObjectCount: 8,
+				UserObjectCount: 4,
+			},
+			{
+				Id: webViewPid,
+				ParentProcessId: zPetPid,
+				ProcessName: 'msedgewebview2',
+				WorkingSet64: 200 * 1024 * 1024,
+				PrivateMemorySize64: 120 * 1024 * 1024,
+				HandleCount: 200,
+				ThreadCount: 20,
+				GdiObjectCount: 2,
+				UserObjectCount: 1,
+			},
 		],
 		CounterRows: values.map((value, index) => createCounterRow({
 			timestamp: `2026-06-26T00:00:0${index}.000Z`,
@@ -35,6 +55,8 @@ describe('visible pet performance measurement ops script', () => {
 			'idle',
 			'--runtime-commit',
 			'3d77a1b',
+			'--renderer-backend',
+			'windows-native-layered',
 			'--window-size',
 			'464x584',
 			'--pet-scale',
@@ -53,6 +75,7 @@ describe('visible pet performance measurement ops script', () => {
 
 		expect(report).toContain('- Commit: 18ef95b');
 		expect(report).toContain('- Runtime commit: 3d77a1b');
+		expect(report).toContain('- Renderer backend: windows-native-layered');
 		expect(report).toContain('- Window size: 464x584');
 		expect(report).toContain('- Pet scale: 1');
 	});
@@ -91,6 +114,16 @@ describe('visible pet performance measurement ops script', () => {
 		expect(report).toContain('| 2 | 7 | 8 | 7 | 6 | 8 | 8 | 0 | 0 |');
 		expect(report).toContain('| z-pet WebView avg row % | 2 | 5 | 3 | 7 | 7 |');
 		expect(report).toContain('| DWM avg row % | 2 | 0 | 0 | 0 | 0 |');
+		expect(report).toContain('### z-pet Process Tree Resource Summary');
+		expect(report).toContain('| Run | Processes | Handles | Threads | Working set MB | Private MB | GDI objects | USER objects |');
+		expect(report).toContain('| 1 | 2 | 300 | 30 | 300 | 180 | 10 | 5 |');
+		expect(report).toContain('| GDI objects | 2 | 10 | 10 | 10 | 10 |');
+	});
+
+	it('rejects unknown renderer backend metadata', () => {
+		expect(() => parseArgs(['--renderer-backend', 'native-ish'])).toThrow(
+			'Unsupported --renderer-backend: native-ish',
+		);
 	});
 
 	it('separates z-pet process-tree WebView2 rows from unrelated WebView2 rows', () => {
