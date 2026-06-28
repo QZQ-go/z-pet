@@ -3,6 +3,7 @@ import {
 	buildMeasureArgs,
 	buildValidationCases,
 	defaultOutputDir,
+	findMatchingWindowProcess,
 	parseArgs,
 	renderRunPlan,
 } from "./run-native-renderer-validation.mjs";
@@ -53,6 +54,30 @@ describe("native renderer validation runner", () => {
 		expect(cases[0].env).toEqual({});
 		expect(cases[1].env.VITE_ZPET_NATIVE_SURFACE_SIZE).toBe("320");
 		expect(cases[2].env.VITE_ZPET_NATIVE_SURFACE_SIZE).toBe("640");
+		expect(cases.every((validationCase) => validationCase.tauriDevArgs.length === 0)).toBe(true);
+	});
+
+	it("builds the release-profile dev idle matrix", () => {
+		const options = parseArgs(["--matrix", "idle-release-dev"]);
+		const cases = buildValidationCases(options);
+		const plan = renderRunPlan({
+			cases,
+			outputDir: "C:/repo/local/performance/visible-pet/native-renderer-validation/release",
+		});
+
+		expect(cases).toHaveLength(1);
+		expect(cases[0]).toMatchObject({
+			id: "native-30fps-640-release-dev",
+			rendererBackend: "windows-native-layered",
+			mode: "release-profile-dev",
+			windowSize: "native-surface-640",
+			idleExperiment: "native-30fps-640-release-profile",
+			tauriDevArgs: ["--release"],
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "640",
+			},
+		});
+		expect(plan).toContain("Tauri dev args: --release");
 	});
 
 	it("builds the action-switch matrix with the dev validation sequence enabled", () => {
@@ -127,6 +152,24 @@ describe("native renderer validation runner", () => {
 		expect(args).toContain("windows-native-layered");
 		expect(args).toContain("--output");
 		expect(args).toContain("local/report.md");
+	});
+
+	it("matches native windows discovered outside MainWindowTitle", () => {
+		expect(
+			findMatchingWindowProcess(
+				[
+					{ Id: 1, MainWindowTitle: "", Windows: null },
+					{
+						Id: 2,
+						MainWindowTitle: "",
+						Windows: [
+							{ Title: "z-pet native pet surface spike", Visible: true },
+						],
+					},
+				],
+				"native pet surface",
+			),
+		).toMatchObject({ Id: 2 });
 	});
 
 	it("rejects unsupported matrices", () => {

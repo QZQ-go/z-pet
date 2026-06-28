@@ -9,6 +9,7 @@ const execFileAsync = promisify(execFile);
 const MATRICES = new Set([
 	"smoke",
 	"idle-dev",
+	"idle-release-dev",
 	"action-switch-dev",
 	"action-soak-dev",
 ]);
@@ -83,6 +84,26 @@ const VALIDATION_CASES = {
 			expectedWindowTitle: "z-pet native pet surface spike",
 			notes:
 				"Formal native idle candidate at large size. Keep the desktop quiet and do not interact during sampling.",
+		},
+	],
+	"idle-release-dev": [
+		{
+			id: "native-30fps-640-release-dev",
+			label: "Native layered release-profile dev idle candidate",
+			rendererBackend: "windows-native-layered",
+			scenario: "idle",
+			mode: "release-profile-dev",
+			windowSize: "native-surface-640",
+			idleExperiment: "native-30fps-640-release-profile",
+			tauriDevArgs: ["--release"],
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle",
+				VITE_ZPET_NATIVE_SURFACE_FPS: "30",
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "640",
+			},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			notes:
+				"Formal release-profile dev native idle candidate. Starts Tauri dev with --release while keeping the same native 640px 30fps renderer path.",
 		},
 	],
 	"action-switch-dev": [
@@ -205,7 +226,7 @@ function printHelp() {
   npm run ops:run-native-renderer-validation -- --matrix smoke --dry-run
 
 Options:
-  --matrix smoke|idle-dev|action-switch-dev|action-soak-dev
+  --matrix smoke|idle-dev|idle-release-dev|action-switch-dev|action-soak-dev
   --duration-seconds 30       Override matrix case duration
   --sample-interval-seconds 1
   --repeat-runs 3             Override matrix case repeat count
@@ -255,6 +276,7 @@ export function buildValidationCases(options) {
 		petScale: options.petScale,
 		startupSettleSeconds:
 			validationCase.startupSettleSeconds ?? options.startupSettleSeconds,
+		tauriDevArgs: validationCase.tauriDevArgs ?? [],
 	}));
 }
 
@@ -322,6 +344,7 @@ export function renderRunPlan({ cases, outputDir }) {
 		lines.push(`- Duration: ${validationCase.durationSeconds}s`);
 		lines.push(`- Repeat runs: ${validationCase.repeatRuns}`);
 		lines.push(`- Startup settle: ${validationCase.startupSettleSeconds}s`);
+		lines.push(`- Tauri dev args: ${validationCase.tauriDevArgs.length > 0 ? validationCase.tauriDevArgs.join(" ") : "_none_"}`);
 		lines.push("- Environment:");
 		for (const [key, value] of Object.entries(validationCase.env)) {
 			lines.push(`  - ${key}=${value}`);
@@ -393,6 +416,14 @@ async function wait(milliseconds) {
 	await new Promise((resolve) => {
 		setTimeout(resolve, milliseconds);
 	});
+}
+
+function normalizeArray(value) {
+	if (!value) {
+		return [];
+	}
+
+	return Array.isArray(value) ? value : [value];
 }
 
 async function readZPetProcesses(repoRoot) {
@@ -497,12 +528,7 @@ async function waitForWindow({ repoRoot, expectedWindowTitle, timeoutSeconds }) 
 	const deadline = Date.now() + timeoutSeconds * 1000;
 	while (Date.now() < deadline) {
 		const processes = await readZPetProcesses(repoRoot);
-		const match = processes.find((processInfo) =>
-			String(processInfo.MainWindowTitle ?? "").includes(expectedWindowTitle) ||
-			normalizeArray(processInfo.Windows).some((windowInfo) =>
-				String(windowInfo?.Title ?? "").includes(expectedWindowTitle)
-			)
-		);
+		const match = findMatchingWindowProcess(processes, expectedWindowTitle);
 		if (match) {
 			return match;
 		}
@@ -513,6 +539,15 @@ async function waitForWindow({ repoRoot, expectedWindowTitle, timeoutSeconds }) 
 	const diagnostics = await readAllZPetProcessDiagnostics(repoRoot);
 	throw new Error(
 		`Timed out waiting for z-pet window "${expectedWindowTitle}". Current z-pet windows: ${JSON.stringify(processes)}. Process diagnostics: ${JSON.stringify(diagnostics)}`,
+	);
+}
+
+export function findMatchingWindowProcess(processes, expectedWindowTitle) {
+	return processes.find((processInfo) =>
+		String(processInfo.MainWindowTitle ?? "").includes(expectedWindowTitle) ||
+		normalizeArray(processInfo.Windows).some((windowInfo) =>
+			String(windowInfo?.Title ?? "").includes(expectedWindowTitle)
+		)
 	);
 }
 
@@ -558,10 +593,16 @@ Get-Process -Name z-pet -ErrorAction SilentlyContinue | Where-Object {
 async function startTauriDevViaPowerShell({
 	repoRoot,
 	env,
+	tauriDevArgs,
 	stdoutPath,
 	stderrPath,
 }) {
-	const command = `${assignmentPowerShellCommand(env)} ${npmPowerShellCommand(["run", "tauri", "dev"])}`;
+	const command = `${assignmentPowerShellCommand(env)} ${npmPowerShellCommand([
+		"run",
+		"tauri",
+		"dev",
+		...(tauriDevArgs.length > 0 ? ["--", ...tauriDevArgs] : []),
+	])}`;
 	const script = `
 $ErrorActionPreference = 'Stop'
 $process = Start-Process -FilePath ${quotePowerShellArg(powershellCommand())} -ArgumentList @(
@@ -600,6 +641,7 @@ async function runValidationCase({ validationCase, repoRoot, outputDir, options 
 		childPid = await startTauriDevViaPowerShell({
 			repoRoot,
 			env: validationCase.env,
+			tauriDevArgs: validationCase.tauriDevArgs,
 			stdoutPath,
 			stderrPath,
 		});

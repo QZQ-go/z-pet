@@ -56,6 +56,14 @@ Formal dev idle candidate matrix:
 npm run ops:run-native-renderer-validation -- --matrix idle-dev --duration-seconds 30 --repeat-runs 3 --repeat-gap-seconds 5
 ```
 
+Release-profile dev idle candidate matrix:
+
+```bash
+npm run ops:run-native-renderer-validation -- --matrix idle-release-dev --duration-seconds 30 --repeat-runs 3 --repeat-gap-seconds 5
+```
+
+The release-profile matrix starts `tauri dev` with `--release` while preserving the native 640px / 30fps layered renderer path.
+
 Native action-switch candidate matrix:
 
 ```bash
