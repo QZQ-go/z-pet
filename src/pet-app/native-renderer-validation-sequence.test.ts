@@ -64,6 +64,33 @@ describe("native renderer validation sequence", () => {
 		);
 	});
 
+	it("resolves the repeated action-switch soak sequence from env", () => {
+		vi.stubEnv("DEV", true);
+		vi.stubEnv(
+			"VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE",
+			"idle-once-loop-idle-repeat",
+		);
+
+		const sequence = resolveNativeRendererValidationSequence();
+
+		expect(sequence?.id).toBe("idle-once-loop-idle-repeat");
+		expect(sequence?.steps).toHaveLength(18);
+		expect(sequence?.steps[0]).toMatchObject({
+			delayMs: 1_500,
+			command: {
+				type: "play-action-group",
+				actionToken: "feedback-head-pat",
+			},
+		});
+		expect(sequence?.steps[sequence.steps.length - 1]).toMatchObject({
+			delayMs: 49_500,
+			command: {
+				type: "stop-action-group",
+				actionToken: "rest-phone",
+			},
+		});
+	});
+
 	it("does not resolve outside dev", () => {
 		vi.stubEnv("DEV", false);
 		vi.stubEnv(

@@ -75,6 +75,36 @@ describe("native renderer validation runner", () => {
 		);
 	});
 
+	it("builds the repeated action-switch soak matrix", () => {
+		const options = parseArgs(["--matrix", "action-soak-dev"]);
+		const cases = buildValidationCases(options);
+
+		expect(cases).toHaveLength(1);
+		expect(cases[0]).toMatchObject({
+			id: "native-30fps-640-action-soak-dev",
+			scenario: "action",
+			rendererBackend: "windows-native-layered",
+			durationSeconds: 90,
+			repeatRuns: 3,
+			repeatGapSeconds: 5,
+			startupSettleSeconds: 1,
+			env: {
+				VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE:
+					"idle-once-loop-idle-repeat",
+			},
+		});
+		expect(buildMeasureArgs(cases[0], "local/action-soak.md")).toEqual(
+			expect.arrayContaining([
+				"--scenario",
+				"action",
+				"--duration-seconds",
+				"90",
+				"--repeat-runs",
+				"3",
+			]),
+		);
+	});
+
 	it("renders the npm measurement command in the run plan", () => {
 		const options = parseArgs(["--matrix", "smoke", "--pet-scale", "0.9"]);
 		const cases = buildValidationCases(options);

@@ -6,7 +6,12 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-const MATRICES = new Set(["smoke", "idle-dev", "action-switch-dev"]);
+const MATRICES = new Set([
+	"smoke",
+	"idle-dev",
+	"action-switch-dev",
+	"action-soak-dev",
+]);
 
 const VALIDATION_CASES = {
 	smoke: [
@@ -102,6 +107,31 @@ const VALIDATION_CASES = {
 				"Native renderer action-switch candidate. Dev validation sequence dispatches feedback-head-pat once, rest-phone loop, then stop back to idle during sampling.",
 		},
 	],
+	"action-soak-dev": [
+		{
+			id: "native-30fps-640-action-soak-dev",
+			label: "Native layered dev repeated action-switch soak",
+			rendererBackend: "windows-native-layered",
+			scenario: "action",
+			mode: "dev",
+			windowSize: "native-surface-640",
+			idleExperiment: "native-30fps-640-action-soak",
+			durationSeconds: 90,
+			repeatRuns: 3,
+			repeatGapSeconds: 5,
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle",
+				VITE_ZPET_NATIVE_SURFACE_FPS: "30",
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "640",
+				VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE:
+					"idle-once-loop-idle-repeat",
+			},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			startupSettleSeconds: 1,
+			notes:
+				"Native renderer repeated action-switch soak. Dev validation sequence cycles feedback-head-pat, rest-phone, and stop back to idle six times for cached frame replacement cleanup observation.",
+		},
+	],
 };
 
 export function parseArgs(argv) {
@@ -175,7 +205,7 @@ function printHelp() {
   npm run ops:run-native-renderer-validation -- --matrix smoke --dry-run
 
 Options:
-  --matrix smoke|idle-dev|action-switch-dev
+  --matrix smoke|idle-dev|action-switch-dev|action-soak-dev
   --duration-seconds 30       Override matrix case duration
   --sample-interval-seconds 1
   --repeat-runs 3             Override matrix case repeat count

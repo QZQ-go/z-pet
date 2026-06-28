@@ -64,4 +64,12 @@ npm run ops:run-native-renderer-validation -- --matrix action-switch-dev --durat
 
 The action-switch matrix enables the dev-only `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-once-loop-idle` hook. During each sample it dispatches `feedback-head-pat`, then `rest-phone`, then stops back to idle so native frame-cache replacement can be observed without manual clicking.
 
+Repeated action-switch soak matrix:
+
+```bash
+npm run ops:run-native-renderer-validation -- --matrix action-soak-dev
+```
+
+The soak matrix enables `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-once-loop-idle-repeat` and runs the repeated native action-switch candidate at `3 runs x 90s` by default. Use command-line duration and repeat overrides only for local smoke, not formal release evidence.
+
 The runner writes reports under `local/performance/visible-pet/native-renderer-validation/` by default. These reports remain gitignored; copy only concise, reviewed observations into the active roadmap. The helper does not replace manual observation for transparency, drag, click-through, right-click control entry, DPI / multi-display behavior, action-switch visual correctness, or release-package validation.
