@@ -13,6 +13,7 @@ export interface PetPresenceSnapshot {
 	mainWindowVisible: boolean | null;
 	chatWindowOpen: boolean;
 	chatPresenceFolded: boolean;
+	nativeDesktopRendererVisible: boolean;
 }
 
 export interface PetVisibilityReasonController {
@@ -22,6 +23,7 @@ export interface PetVisibilityReasonController {
 	markHiddenByChatHandoff(): Promise<void>;
 	clearChatHandoffReason(): Promise<void>;
 	showMainPet(): Promise<void>;
+	writeNativeDesktopRendererPresence(visible: boolean): Promise<void>;
 }
 
 function isPetVisibilityReason(value: unknown): value is PetVisibilityReason {
@@ -44,6 +46,7 @@ function normalizePetPresenceSnapshot(value: unknown): PetPresenceSnapshot {
 			mainWindowVisible: null,
 			chatWindowOpen: false,
 			chatPresenceFolded: false,
+			nativeDesktopRendererVisible: false,
 		};
 	}
 
@@ -64,6 +67,7 @@ function normalizePetPresenceSnapshot(value: unknown): PetPresenceSnapshot {
 		mainWindowVisible,
 		chatWindowOpen: candidate.chatWindowOpen === true,
 		chatPresenceFolded: candidate.chatPresenceFolded === true,
+		nativeDesktopRendererVisible: candidate.nativeDesktopRendererVisible === true,
 	};
 }
 
@@ -88,5 +92,8 @@ export const tauriPetVisibilityReasonController: PetVisibilityReasonController =
 	},
 	async showMainPet(): Promise<void> {
 		await invoke("show_main_pet_from_presence");
+	},
+	async writeNativeDesktopRendererPresence(visible: boolean): Promise<void> {
+		await invoke("write_native_desktop_renderer_presence", { visible });
 	},
 };

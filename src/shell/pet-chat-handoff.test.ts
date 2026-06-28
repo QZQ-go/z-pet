@@ -140,6 +140,7 @@ function createVisibilityReasonController(initialReason: "visible" | "hidden-by-
 				mainWindowVisible: reason === "visible",
 				chatWindowOpen: reason === "hidden-by-chat-handoff",
 				chatPresenceFolded: false,
+				nativeDesktopRendererVisible: false,
 			};
 		}),
 		writeReason: vi.fn(async (nextReason: typeof reason) => {
@@ -156,6 +157,7 @@ function createVisibilityReasonController(initialReason: "visible" | "hidden-by-
 		showMainPet: vi.fn(async () => {
 			reason = "visible";
 		}),
+		writeNativeDesktopRendererPresence: vi.fn(async () => undefined),
 		setReason(nextReason: typeof reason): void {
 			reason = nextReason;
 		},

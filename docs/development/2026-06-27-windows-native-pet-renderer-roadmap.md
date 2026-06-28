@@ -178,7 +178,9 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 
 - `WindowsNativeLayeredRendererAdapter` 已暴露 `readSnapshot()`，复用现有 native surface snapshot 的 `x/y` 作为低敏 shell 位置事实，不新增单独用户设置格式。
 - `attachPetNativeRendererController` 在 native renderer 拥有 host visibility 时会定时读取 native snapshot，并写回现有 `saveWindowOuterPosition` 状态；用户显式 show WebView、fallback 或 unload 时会尝试 flush 最后一次位置。
-- 当前阶段先复用主 WebView window state 作为 source of truth，使拖动 native surface 后下一次打开可用同一位置恢复；多显示器 / DPI smoke 与托盘 / 快捷键语义仍留在 Wave 3 后续子阶段。
+- 当前阶段先复用主 WebView window state 作为 source of truth，使拖动 native surface 后下一次打开可用同一位置恢复；多显示器 / DPI smoke 仍留在 Wave 3 后续子阶段。
+- Rust shell presence snapshot 已新增 `nativeDesktopRendererVisible` 低敏事实；native renderer 接管时前端写入该事实，使托盘菜单和全局快捷键在 WebView host hidden 但 native pet visible 时选择 `HidePet`，不再误触发 WebView show。
+- 系统 presence 对 native desktop renderer 的 hide 会经 `z-pet://presence/command` 分发到前端 controller，由 controller 关闭 native surface、保持 WebView 不闪回，并清理 native presence；chat-docked presence listener 会忽略 desktop target。
 
 ## Wave 4：Control Surface Strategy
 

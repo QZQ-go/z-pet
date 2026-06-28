@@ -432,6 +432,7 @@ describe("pet-chat-app", () => {
 			markHiddenByChatHandoff: vi.fn(async () => undefined),
 			clearChatHandoffReason: vi.fn(async () => undefined),
 			showMainPet: vi.fn(async () => undefined),
+			writeNativeDesktopRendererPresence: vi.fn(async () => undefined),
 		};
 
 		mountPetChatApp(root, {
@@ -493,6 +494,7 @@ describe("pet-chat-app", () => {
 			markHiddenByChatHandoff: vi.fn(async () => undefined),
 			clearChatHandoffReason: vi.fn(async () => undefined),
 			showMainPet: vi.fn(async () => undefined),
+			writeNativeDesktopRendererPresence: vi.fn(async () => undefined),
 		};
 
 		mountPetChatApp(root, {
@@ -2833,6 +2835,7 @@ describe("pet-chat-app", () => {
 			markHiddenByChatHandoff: vi.fn(async () => undefined),
 			clearChatHandoffReason: vi.fn(async () => undefined),
 			showMainPet: vi.fn(async () => undefined),
+			writeNativeDesktopRendererPresence: vi.fn(async () => undefined),
 		};
 
 		mountPetChatApp(root, {

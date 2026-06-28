@@ -1,5 +1,11 @@
+import { listen } from "@tauri-apps/api/event";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import type { PetRuntimeCommandResult } from "../runtime/pet-runtime-contract";
+import {
+	isPetPresenceCommandPayload,
+	PET_PRESENCE_COMMAND_EVENT,
+} from "../shell/pet-presence-command";
+import { tauriPetVisibilityReasonController } from "../shell/pet-visibility-reason";
 import type { PetWindowController } from "../shell/pet-window";
 import {
 	resolvePetRendererBackend,
@@ -73,6 +79,7 @@ export function attachPetNativeRendererController({
 	let visibilityGuardInterval: number | null = null;
 	let positionSyncInterval: number | null = null;
 	let positionSyncInFlight = false;
+	let presenceCommandUnlisten: (() => void) | null = null;
 
 	const clearVisibilityGuard = (): void => {
 		if (visibilityGuardInterval === null) {
@@ -94,6 +101,21 @@ export function attachPetNativeRendererController({
 
 	const closeNativeRenderer = (): void => {
 		void adapter.close();
+	};
+
+	const setNativeDesktopRendererPresence = (visible: boolean): void => {
+		void tauriPetVisibilityReasonController
+			.writeNativeDesktopRendererPresence(visible)
+			.catch((error) => {
+				recordRendererDiagnostic({
+					surface: "main",
+					category: "native-pet-renderer-presence",
+					severity: "warn",
+					message: "failed to sync native pet renderer presence",
+					error,
+					payload: { backend: adapter.backend, visible },
+				});
+			});
 	};
 
 	const syncNativeRendererPosition = async (reason: string): Promise<void> => {
@@ -218,7 +240,23 @@ export function attachPetNativeRendererController({
 		void syncNativeRendererPosition("user-show-intent")
 			.finally(clearPositionSync);
 		nativeRendererOwnsVisibility = false;
+		setNativeDesktopRendererPresence(false);
 		setHostRenderingActive(true);
+		clearVisibilityGuard();
+		closeNativeRenderer();
+	};
+
+	const hideNativeRendererFromSystemPresence = (): void => {
+		if (!nativeRendererOwnsVisibility) {
+			setNativeDesktopRendererPresence(false);
+			return;
+		}
+
+		void syncNativeRendererPosition("system-presence-hide")
+			.finally(clearPositionSync);
+		nativeRendererOwnsVisibility = false;
+		setNativeDesktopRendererPresence(false);
+		setHostRenderingActive(false);
 		clearVisibilityGuard();
 		closeNativeRenderer();
 	};
@@ -230,6 +268,7 @@ export function attachPetNativeRendererController({
 		void syncNativeRendererPosition(`fallback:${reason}`)
 			.finally(clearPositionSync);
 		nativeRendererOwnsVisibility = false;
+		setNativeDesktopRendererPresence(false);
 		setHostRenderingActive(true);
 		clearVisibilityGuard();
 		closeNativeRenderer();
@@ -273,6 +312,31 @@ export function attachPetNativeRendererController({
 		});
 	});
 
+	void listen(PET_PRESENCE_COMMAND_EVENT, (event) => {
+		if (!isPetPresenceCommandPayload(event.payload)) {
+			return;
+		}
+		if (
+			event.payload.targetPresence === "desktop"
+			&& event.payload.command === "hide"
+		) {
+			hideNativeRendererFromSystemPresence();
+		}
+	})
+		.then((unlisten) => {
+			presenceCommandUnlisten = unlisten;
+		})
+		.catch((error) => {
+			recordRendererDiagnostic({
+				surface: "main",
+				category: "native-pet-renderer-presence-command-listener",
+				severity: "warn",
+				message: "failed to listen for native pet renderer presence commands",
+				error,
+				payload: { backend: adapter.backend },
+			});
+		});
+
 	if (adapter.ownsHostVisibility) {
 		visibilityGuardInterval = window.setInterval(() => {
 			enforceHostHidden("visibility-guard");
@@ -281,8 +345,11 @@ export function attachPetNativeRendererController({
 
 	window.addEventListener("beforeunload", () => {
 		clearVisibilityGuard();
+		presenceCommandUnlisten?.();
+		presenceCommandUnlisten = null;
 		void syncNativeRendererPosition("beforeunload")
 			.finally(clearPositionSync);
+		setNativeDesktopRendererPresence(false);
 		setHostRenderingActive(true);
 		closeNativeRenderer();
 	}, { once: true });
@@ -311,6 +378,7 @@ export function attachPetNativeRendererController({
 			if (snapshot?.supported && snapshot.visible) {
 				if (adapter.ownsHostVisibility) {
 					nativeRendererOwnsVisibility = true;
+					setNativeDesktopRendererPresence(true);
 					setHostRenderingActive(false);
 					enforceHostHidden("attached");
 					startPositionSync();

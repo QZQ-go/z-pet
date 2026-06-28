@@ -9,8 +9,33 @@ import type {
 } from "./windows-native-layered-renderer-adapter";
 import { createWindowControllerSpy, flushMicrotasks } from "./test-helpers";
 
-const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
+const {
+	invokeMock,
+	listenMock,
+	presenceCommandHandlers,
+	recordRendererDiagnosticMock,
+} = vi.hoisted(() => ({
+	invokeMock: vi.fn(async () => undefined),
+	listenMock: vi.fn(async (
+		eventName: string,
+		handler: (event: { payload: unknown }) => void,
+	) => {
+		if (eventName === "z-pet://presence/command") {
+			presenceCommandHandlers.push(handler);
+		}
+		return vi.fn();
+	}),
+	presenceCommandHandlers: [] as Array<(event: { payload: unknown }) => void>,
 	recordRendererDiagnosticMock: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+	invoke: invokeMock,
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+	emit: vi.fn(async () => undefined),
+	listen: listenMock,
 }));
 
 vi.mock("../diagnostics/local-diagnostic-producer", () => ({
@@ -104,6 +129,9 @@ function createAdapter(options: {
 describe("native renderer controller", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+		invokeMock.mockClear();
+		listenMock.mockClear();
+		presenceCommandHandlers.length = 0;
 		recordRendererDiagnosticMock.mockClear();
 	});
 
@@ -381,6 +409,14 @@ describe("native renderer controller", () => {
 			y: 180,
 		});
 		expect(adapter.closeMock).toHaveBeenCalledOnce();
+		expect(invokeMock).toHaveBeenCalledWith(
+			"write_native_desktop_renderer_presence",
+			{ visible: true },
+		);
+		expect(invokeMock).toHaveBeenCalledWith(
+			"write_native_desktop_renderer_presence",
+			{ visible: false },
+		);
 		const hideCallsBefore = windowController.windowOperationCalls.filter(
 			(operation) => operation === "hide-window-transient",
 		).length;
@@ -391,6 +427,70 @@ describe("native renderer controller", () => {
 		expect(windowController.windowOperationCalls.filter(
 			(operation) => operation === "hide-window-transient",
 		)).toHaveLength(hideCallsBefore);
+	});
+
+	it("hides native visibility from a system presence desktop command", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const adapter = createAdapter();
+		const setWebViewRenderingActive = vi.fn();
+
+		attachPetNativeRendererController({
+			root,
+			windowController,
+			adapter,
+			setWebViewRenderingActive,
+		});
+		await flushMicrotasks(4);
+
+		expect(presenceCommandHandlers).toHaveLength(1);
+		presenceCommandHandlers[0]?.({
+			payload: {
+				command: "hide",
+				targetPresence: "desktop",
+				source: "system-presence",
+			},
+		});
+		await flushMicrotasks(4);
+
+		expect(adapter.closeMock).toHaveBeenCalledOnce();
+		expect(setWebViewRenderingActive).toHaveBeenLastCalledWith(false);
+		expect(windowController.windowOperationCalls).not.toContain("show-window");
+		expect(windowController.saveWindowOuterPositionCalls).toContainEqual({
+			x: 120,
+			y: 180,
+		});
+		expect(invokeMock).toHaveBeenCalledWith(
+			"write_native_desktop_renderer_presence",
+			{ visible: false },
+		);
+	});
+
+	it("ignores system presence desktop show commands while native visibility is active", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const adapter = createAdapter();
+
+		attachPetNativeRendererController({ root, windowController, adapter });
+		await flushMicrotasks(4);
+		const hideCallsBeforeCommand = windowController.windowOperationCalls.filter(
+			(operation) => operation === "hide-window-transient",
+		).length;
+
+		presenceCommandHandlers[0]?.({
+			payload: {
+				command: "show",
+				targetPresence: "desktop",
+				source: "system-presence",
+			},
+		});
+		await flushMicrotasks(4);
+
+		expect(adapter.closeMock).not.toHaveBeenCalled();
+		expect(windowController.windowOperationCalls).not.toContain("show-window");
+		expect(windowController.windowOperationCalls.filter(
+			(operation) => operation === "hide-window-transient",
+		)).toHaveLength(hideCallsBeforeCommand);
 	});
 
 	it("honors user show intent while attach is still pending", async () => {

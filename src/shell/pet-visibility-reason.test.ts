@@ -18,6 +18,7 @@ describe("tauriPetVisibilityReasonController", () => {
 			mainWindowVisible: false,
 			chatWindowOpen: true,
 			chatPresenceFolded: true,
+			nativeDesktopRendererVisible: true,
 		});
 
 		await expect(
@@ -28,6 +29,7 @@ describe("tauriPetVisibilityReasonController", () => {
 			mainWindowVisible: false,
 			chatWindowOpen: true,
 			chatPresenceFolded: true,
+			nativeDesktopRendererVisible: true,
 		});
 		expect(invokeMock).toHaveBeenCalledWith("read_pet_presence_snapshot");
 	});
@@ -49,6 +51,7 @@ describe("tauriPetVisibilityReasonController", () => {
 			mainWindowVisible: null,
 			chatWindowOpen: false,
 			chatPresenceFolded: false,
+			nativeDesktopRendererVisible: false,
 		});
 	});
 });

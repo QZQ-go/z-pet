@@ -38,6 +38,14 @@ pub(crate) struct ConsoleMenuAction {
 pub(crate) fn pet_visibility_menu_action(
     snapshot: PetPresenceSnapshot,
 ) -> PetVisibilityMenuAction {
+    if snapshot.native_desktop_renderer_visible {
+        return PetVisibilityMenuAction {
+            id: HIDE_PET_ID,
+            text: "隐藏桌宠",
+            enabled: true,
+        };
+    }
+
     if snapshot.active_presence == PetPresenceTarget::ChatDocked {
         return if snapshot.chat_presence_folded {
             PetVisibilityMenuAction {
@@ -197,6 +205,7 @@ mod tests {
         main_window_visible: Option<bool>,
         chat_window_open: bool,
         chat_presence_folded: bool,
+        native_desktop_renderer_visible: bool,
     ) -> PetPresenceSnapshot {
         PetPresenceSnapshot {
             active_presence,
@@ -204,6 +213,7 @@ mod tests {
             main_window_visible,
             chat_window_open,
             chat_presence_folded,
+            native_desktop_renderer_visible,
         }
     }
 
@@ -256,6 +266,7 @@ mod tests {
                 Some(true),
                 false,
                 false,
+                false,
             )),
             PetVisibilityMenuAction {
                 id: HIDE_PET_ID,
@@ -274,6 +285,7 @@ mod tests {
                 Some(false),
                 false,
                 false,
+                false,
             )),
             PetVisibilityMenuAction {
                 id: SHOW_PET_ID,
@@ -286,6 +298,7 @@ mod tests {
                 PetPresenceTarget::Desktop,
                 PetVisibilityReason::HiddenByChatHandoff,
                 Some(false),
+                false,
                 false,
                 false,
             )),
@@ -306,6 +319,7 @@ mod tests {
                 Some(false),
                 false,
                 false,
+                false,
             )),
             PetVisibilityMenuAction {
                 id: SHOW_PET_ID,
@@ -324,6 +338,7 @@ mod tests {
                 None,
                 false,
                 false,
+                false,
             )),
             PetVisibilityMenuAction {
                 id: HIDE_PET_ID,
@@ -336,6 +351,7 @@ mod tests {
                 PetPresenceTarget::Desktop,
                 PetVisibilityReason::HiddenByUser,
                 None,
+                false,
                 false,
                 false,
             )),
@@ -356,6 +372,7 @@ mod tests {
                 Some(false),
                 true,
                 false,
+                false,
             )),
             PetVisibilityMenuAction {
                 id: HIDE_PET_ID,
@@ -374,6 +391,7 @@ mod tests {
                 Some(false),
                 true,
                 true,
+                false,
             )),
             PetVisibilityMenuAction {
                 id: SHOW_PET_ID,
@@ -390,6 +408,25 @@ mod tests {
             ChatMenuAction {
                 id: OPEN_CHAT_ID,
                 text: "打开聊天窗口",
+            },
+        );
+    }
+
+    #[test]
+    fn uses_hide_item_when_native_desktop_renderer_is_visible() {
+        assert_eq!(
+            pet_visibility_menu_action(snapshot(
+                PetPresenceTarget::Desktop,
+                PetVisibilityReason::Visible,
+                Some(false),
+                false,
+                false,
+                true,
+            )),
+            PetVisibilityMenuAction {
+                id: HIDE_PET_ID,
+                text: "隐藏桌宠",
+                enabled: true,
             },
         );
     }

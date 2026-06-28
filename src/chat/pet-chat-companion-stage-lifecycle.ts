@@ -205,6 +205,9 @@ export function createPetChatCompanionStageLifecycleController({
 				if (!isPetPresenceCommandPayload(event.payload)) {
 					return;
 				}
+				if (event.payload.targetPresence !== 'chatDocked') {
+					return;
+				}
 
 				const nextFolded = event.payload.command === 'hide';
 				if (getIsPresenceFolded() === nextFolded) {
