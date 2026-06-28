@@ -128,6 +128,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - 已新增 `src/pet-app/native-renderer-frame-projection.ts`，先落地 runtime-facing frame projection v0 合同：从 `PetRuntimeProjection` 生成 `idle-loop`、`feedback-head-pat` once-then-idle 与一个 loop action 的可缓存 frame plan / manifest，明确 open 与 action-switch 时提交缓存，播放热路径不逐帧跨 JS/Rust 传输；manifest 同步记录低敏 `assetSrcKind`，不携带真实 source。
 - 已新增 `src/pet-app/native-renderer-frame-projection.test.ts`，覆盖 idle / once / loop manifest、缺 once action group 时 fallback、source kind 分类，以及 diagnostic manifest 不包含素材 src、data URL 或本机路径。
 - `WindowsNativeLayeredRendererAdapter` 已能消费 open 阶段的 idle projection plan，并把 visual source / logical size / alpha threshold 传给 native surface helper 生成 cached frames；无 projection 时仍保留旧 smoke helper 路径。
+- adapter 已为 `action-switch` projection plan 建立 JS 侧 frame cache 摘要边界，覆盖 `feedback-head-pat` once 与 loop action plan；当前只提交低敏 manifest / cache metadata，实际 Rust playback 切换仍留给 Wave 2。
 - `attachPetNativeRendererController` 已接收 projection result，projection 失败时不 attach native renderer，而是记录低敏 fallback diagnostic 并恢复 WebView。
 - `mountPetApp` 已用初始 `PetRuntimeProjection` 与 active image manager snapshot 生成首个 native renderer frame projection；runtime command / action switch dispatch 仍留给 Wave 2 coordination。
 

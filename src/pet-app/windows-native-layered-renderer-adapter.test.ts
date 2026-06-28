@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createWindowsNativeLayeredRendererAdapter } from "./windows-native-layered-renderer-adapter";
 import type { PetWindowController } from "../shell/pet-window";
+import type { NativeRendererFrameProjectionPlan } from "./native-renderer-frame-projection";
 
 const {
 	attachNativePetSurfaceSpikeMock,
@@ -34,6 +35,51 @@ vi.mock("../shell/native-pet-surface-spike", () => ({
 	shouldOwnHostVisibilityForNativePetSurfaceSpike:
 		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
 }));
+
+function createProjectionPlan(
+	overrides: {
+		id: string;
+		playbackKind: NativeRendererFrameProjectionPlan["manifest"]["playbackKind"];
+		submitOn: NativeRendererFrameProjectionPlan["cacheCommit"]["submitOn"];
+		actionToken: NativeRendererFrameProjectionPlan["manifest"]["actionToken"];
+		actionGroupId: string;
+		visualSrc?: string;
+	} = {
+		id: "idle:idle-loop",
+		playbackKind: "idle-loop",
+		submitOn: "open",
+		actionToken: "idle",
+		actionGroupId: "idle",
+	},
+): NativeRendererFrameProjectionPlan {
+	return {
+		id: overrides.id,
+		visualSource: {
+			src: overrides.visualSrc ?? `asset://suite/${overrides.id}.webp`,
+			hitTestSrc: `asset://suite/${overrides.id}-hit.webp`,
+			diagnosticSourceKind: "image-manager",
+		},
+		manifest: {
+			mode: overrides.actionToken === "idle" ? "idle" : "action",
+			actionToken: overrides.actionToken,
+			actionGroupId: overrides.actionGroupId,
+			playbackKind: overrides.playbackKind,
+			frameCount: 36,
+			durationMs: overrides.playbackKind === "idle-loop" ? 0 : 2_000,
+			logicalSize: { maxEdgePx: 384 },
+			alphaHitTestThreshold: 18,
+			diagnosticSourceKind: "image-manager",
+			assetSrcKind: "app-data",
+			selectedAppliedActionId: null,
+			effectPresets: [],
+			returnToActionToken: overrides.playbackKind === "idle-loop" ? null : "idle",
+		},
+		cacheCommit: {
+			submitOn: overrides.submitOn,
+			hotPathFrameTransfer: false,
+		},
+	};
+}
 
 describe("windows native layered renderer adapter", () => {
 	it("wraps the current native surface spike helpers behind the renderer adapter contract", async () => {
@@ -78,33 +124,14 @@ describe("windows native layered renderer adapter", () => {
 			windowController,
 			suppressHostWindow: true,
 			frameProjectionPlans: [
-				{
+				createProjectionPlan({
 					id: "idle:idle-loop",
-					visualSource: {
-						src: "asset://suite/idle.webp",
-						hitTestSrc: "asset://suite/idle-hit.webp",
-						diagnosticSourceKind: "image-manager",
-					},
-					manifest: {
-						mode: "idle",
-						actionToken: "idle",
-						actionGroupId: "idle",
-						playbackKind: "idle-loop",
-						frameCount: 36,
-						durationMs: 0,
-						logicalSize: { maxEdgePx: 384 },
-						alphaHitTestThreshold: 18,
-						diagnosticSourceKind: "image-manager",
-						assetSrcKind: "app-data",
-						selectedAppliedActionId: null,
-						effectPresets: [],
-						returnToActionToken: null,
-					},
-					cacheCommit: {
-						submitOn: "open",
-						hotPathFrameTransfer: false,
-					},
-				},
+					playbackKind: "idle-loop",
+					submitOn: "open",
+					actionToken: "idle",
+					actionGroupId: "idle",
+					visualSrc: "asset://suite/idle.webp",
+				}),
 			],
 		});
 
@@ -119,5 +146,72 @@ describe("windows native layered renderer adapter", () => {
 				alphaHitTestThreshold: 18,
 			},
 		});
+	});
+
+	it("caches action-switch projection manifests without exposing visual sources", async () => {
+		const adapter = createWindowsNativeLayeredRendererAdapter();
+
+		await adapter.attach({
+			root: document.createElement("div"),
+			windowController: {} as PetWindowController,
+			suppressHostWindow: true,
+			frameProjectionPlans: [
+				createProjectionPlan(),
+				createProjectionPlan({
+					id: "feedback-head-pat:once-then-idle",
+					playbackKind: "once-then-idle",
+					submitOn: "action-switch",
+					actionToken: "feedback-head-pat",
+					actionGroupId: "feedback-head-pat",
+					visualSrc: "asset://suite/private-head-pat.webp",
+				}),
+				createProjectionPlan({
+					id: "rest-phone:loop",
+					playbackKind: "loop",
+					submitOn: "action-switch",
+					actionToken: "rest-phone",
+					actionGroupId: "rest-phone",
+					visualSrc: "data:image/png;base64,secret",
+				}),
+			],
+		});
+
+		const cacheSnapshot = adapter.getFrameCacheSnapshot?.() ?? [];
+
+		expect(cacheSnapshot.map((entry) => ({
+			id: entry.id,
+			submitOn: entry.submitOn,
+			playbackKind: entry.manifest.playbackKind,
+			actionToken: entry.manifest.actionToken,
+			hasVisualSource: entry.hasVisualSource,
+		}))).toEqual([
+			{
+				id: "idle:idle-loop",
+				submitOn: "open",
+				playbackKind: "idle-loop",
+				actionToken: "idle",
+				hasVisualSource: true,
+			},
+			{
+				id: "feedback-head-pat:once-then-idle",
+				submitOn: "action-switch",
+				playbackKind: "once-then-idle",
+				actionToken: "feedback-head-pat",
+				hasVisualSource: true,
+			},
+			{
+				id: "rest-phone:loop",
+				submitOn: "action-switch",
+				playbackKind: "loop",
+				actionToken: "rest-phone",
+				hasVisualSource: true,
+			},
+		]);
+		expect(JSON.stringify(cacheSnapshot)).not.toContain("private-head-pat");
+		expect(JSON.stringify(cacheSnapshot)).not.toContain("data:image");
+
+		await adapter.close();
+
+		expect(adapter.getFrameCacheSnapshot?.()).toEqual([]);
 	});
 });
