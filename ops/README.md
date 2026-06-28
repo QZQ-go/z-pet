@@ -33,3 +33,27 @@ npm run ops:measure-visible-pet-performance -- --scenario idle --run-powermetric
 ```
 
 Use `--dry-run` to generate the report skeleton without collecting counters.
+
+## Native Renderer Validation Runner
+
+Use this Windows-only helper when collecting evidence for `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`. It starts the Tauri dev app for each matrix case, waits for the expected WebView or native layered window title, invokes the visible-pet measurement helper, and then stops the spawned process tree.
+
+Preview the commands first:
+
+```bash
+npm run ops:run-native-renderer-validation -- --matrix smoke --dry-run
+```
+
+Short startup / sampling smoke:
+
+```bash
+npm run ops:run-native-renderer-validation -- --matrix smoke
+```
+
+Formal dev idle candidate matrix:
+
+```bash
+npm run ops:run-native-renderer-validation -- --matrix idle-dev --duration-seconds 30 --repeat-runs 3 --repeat-gap-seconds 5
+```
+
+The runner writes reports under `local/performance/visible-pet/native-renderer-validation/` by default. These reports remain gitignored; copy only concise, reviewed observations into the active roadmap. The helper does not replace manual observation for transparency, drag, click-through, right-click control entry, DPI / multi-display behavior, action switching, or release-package validation.

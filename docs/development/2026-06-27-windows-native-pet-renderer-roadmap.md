@@ -247,6 +247,8 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - 已新增 ops 单测覆盖 renderer backend 元数据、非法 backend 拒绝、重复采样资源摘要输出；`--dry-run --renderer-backend windows-native-layered --repeat-runs 2` 已通过，真实 GPU / GDI / USER 采样仍需在手工把桌宠置入对应场景后运行。
 - 本阶段只补齐 Wave 5 测量工具链，不把 dry-run 视为性能证据；正式 `3 runs × 30s / 1s` WebView baseline、native idle、native large、once / loop action switching 与 release-profile 样本仍待采集后回填。
 - 2026-06-28 已做一次自动短 smoke：用 `VITE_ZPET_NATIVE_SURFACE_SPIKE=idle`、`VITE_ZPET_NATIVE_SURFACE_FPS=30`、`VITE_ZPET_NATIVE_SURFACE_SIZE=640` 启动 dev native layered surface，确认 `z-pet native pet surface spike` 可见进程能被 `--renderer-backend windows-native-layered` 采样；gitignored 报告为 `local/performance/visible-pet/2026-06-28-native-renderer-short-smoke-2x10.md`。该样本只有 `2 runs × 10s`，且系统总 3D / DWM 受非 z-pet 进程干扰明显，只能证明启动与采样链路可用，不能作为正式性能优劣证据。
+- 已新增 `ops/run-native-renderer-validation.mjs` 与 `npm run ops:run-native-renderer-validation`，把 Windows dev 验收里的启动 Tauri、等待 WebView / native window、调用采样脚本、保存 run plan 和清理进程树收成可复跑 helper；`--matrix smoke --dry-run` 会只写计划，`--matrix idle-dev` 会覆盖 WebView baseline、native 320 与 native 640 的 dev idle 候选矩阵。
+- 2026-06-28 runner 短 smoke 已通过：`npm run ops:run-native-renderer-validation -- --matrix smoke --output-dir local/performance/visible-pet/native-renderer-validation/smoke-runner-smoke` 成功启动 native layered surface、采样并清理进程，报告中 z-pet root window title 为 `z-pet native pet surface spike`，GDI objects 两轮均为 `130`，USER objects 为 `105` / `107`。该 runner smoke 同样只有 `2 runs × 10s`，且系统总 3D 仍受外部 PID 干扰，不替代正式 `3 runs × 30s / 1s` 安静桌面矩阵。
 
 ## Wave 6：User-Facing Enablement
 

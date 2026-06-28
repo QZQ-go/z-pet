@@ -1,0 +1,620 @@
+import { execFile } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
+
+const MATRICES = new Set(["smoke", "idle-dev"]);
+
+const VALIDATION_CASES = {
+	smoke: [
+		{
+			id: "native-30fps-640-dev-smoke",
+			label: "Native layered dev short smoke",
+			rendererBackend: "windows-native-layered",
+			mode: "dev",
+			windowSize: "native-surface-640",
+			idleExperiment: "native-30fps-640",
+			durationSeconds: 10,
+			repeatRuns: 2,
+			repeatGapSeconds: 3,
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle",
+				VITE_ZPET_NATIVE_SURFACE_FPS: "30",
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "640",
+			},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			notes:
+				"Automated short smoke for native renderer startup, sampling, and cleanup. Not a formal performance sample.",
+		},
+	],
+	"idle-dev": [
+		{
+			id: "webview-default-dev",
+			label: "WebView dev idle baseline",
+			rendererBackend: "webview",
+			mode: "dev",
+			windowSize: "webview-default",
+			idleExperiment: "default",
+			env: {},
+			expectedWindowTitle: "z-pet",
+			notes:
+				"Formal idle baseline candidate. Keep the desktop quiet and do not interact during sampling.",
+		},
+		{
+			id: "native-30fps-320-dev",
+			label: "Native layered dev 30fps current target size",
+			rendererBackend: "windows-native-layered",
+			mode: "dev",
+			windowSize: "native-surface-320",
+			idleExperiment: "native-30fps-320",
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle",
+				VITE_ZPET_NATIVE_SURFACE_FPS: "30",
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "320",
+			},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			notes:
+				"Formal native idle candidate at current target size. Keep the desktop quiet and do not interact during sampling.",
+		},
+		{
+			id: "native-30fps-640-dev",
+			label: "Native layered dev 30fps large size",
+			rendererBackend: "windows-native-layered",
+			mode: "dev",
+			windowSize: "native-surface-640",
+			idleExperiment: "native-30fps-640",
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle",
+				VITE_ZPET_NATIVE_SURFACE_FPS: "30",
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "640",
+			},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			notes:
+				"Formal native idle candidate at large size. Keep the desktop quiet and do not interact during sampling.",
+		},
+	],
+};
+
+export function parseArgs(argv) {
+	const options = {
+		matrix: "smoke",
+		durationSeconds: null,
+		sampleIntervalSeconds: 1,
+		repeatRuns: null,
+		repeatGapSeconds: null,
+		petScale: "1",
+		outputDir: null,
+		waitTimeoutSeconds: 120,
+		startupSettleSeconds: 5,
+		dryRun: false,
+	};
+
+	for (let index = 0; index < argv.length; index += 1) {
+		const arg = argv[index];
+		if (arg === "--matrix") {
+			options.matrix = argv[index + 1];
+			index += 1;
+		} else if (arg === "--duration-seconds") {
+			options.durationSeconds = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--sample-interval-seconds") {
+			options.sampleIntervalSeconds = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--repeat-runs") {
+			options.repeatRuns = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--repeat-gap-seconds") {
+			options.repeatGapSeconds = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--pet-scale") {
+			options.petScale = argv[index + 1];
+			index += 1;
+		} else if (arg === "--output-dir") {
+			options.outputDir = argv[index + 1];
+			index += 1;
+		} else if (arg === "--wait-timeout-seconds") {
+			options.waitTimeoutSeconds = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--startup-settle-seconds") {
+			options.startupSettleSeconds = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--dry-run") {
+			options.dryRun = true;
+		} else if (arg === "--help" || arg === "-h") {
+			printHelp();
+			process.exit(0);
+		} else {
+			throw new Error(`Unknown argument: ${arg}`);
+		}
+	}
+
+	if (!MATRICES.has(options.matrix)) {
+		throw new Error(`Unsupported --matrix: ${options.matrix}`);
+	}
+	assertPositiveIntegerOrNull("duration-seconds", options.durationSeconds);
+	assertPositiveInteger("sample-interval-seconds", options.sampleIntervalSeconds);
+	assertPositiveIntegerOrNull("repeat-runs", options.repeatRuns);
+	assertNonNegativeNumberOrNull("repeat-gap-seconds", options.repeatGapSeconds);
+	assertPositiveInteger("wait-timeout-seconds", options.waitTimeoutSeconds);
+	assertNonNegativeNumber("startup-settle-seconds", options.startupSettleSeconds);
+
+	return options;
+}
+
+function printHelp() {
+	console.log(`Usage:
+  npm run ops:run-native-renderer-validation -- --matrix smoke --dry-run
+
+Options:
+  --matrix smoke|idle-dev
+  --duration-seconds 30       Override matrix case duration
+  --sample-interval-seconds 1
+  --repeat-runs 3             Override matrix case repeat count
+  --repeat-gap-seconds 5      Override matrix case repeat gap
+  --pet-scale 1
+  --output-dir local/performance/visible-pet/native-renderer-validation/<run>
+  --wait-timeout-seconds 120
+  --startup-settle-seconds 5
+  --dry-run                   Render the run plan without launching Tauri
+`);
+}
+
+function assertPositiveInteger(name, value) {
+	if (!Number.isInteger(value) || value <= 0) {
+		throw new Error(`Invalid --${name}: ${value}`);
+	}
+}
+
+function assertPositiveIntegerOrNull(name, value) {
+	if (value === null) {
+		return;
+	}
+	assertPositiveInteger(name, value);
+}
+
+function assertNonNegativeNumber(name, value) {
+	if (!Number.isFinite(value) || value < 0) {
+		throw new Error(`Invalid --${name}: ${value}`);
+	}
+}
+
+function assertNonNegativeNumberOrNull(name, value) {
+	if (value === null) {
+		return;
+	}
+	assertNonNegativeNumber(name, value);
+}
+
+export function buildValidationCases(options) {
+	return VALIDATION_CASES[options.matrix].map((validationCase) => ({
+		...validationCase,
+		durationSeconds: options.durationSeconds ?? validationCase.durationSeconds ?? 30,
+		sampleIntervalSeconds: options.sampleIntervalSeconds,
+		repeatRuns: options.repeatRuns ?? validationCase.repeatRuns ?? 3,
+		repeatGapSeconds:
+			options.repeatGapSeconds ?? validationCase.repeatGapSeconds ?? 5,
+		petScale: options.petScale,
+	}));
+}
+
+export function defaultOutputDir(repoRoot, matrix) {
+	const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+	return path.join(
+		repoRoot,
+		"local",
+		"performance",
+		"visible-pet",
+		"native-renderer-validation",
+		`${timestamp}-${matrix}`,
+	);
+}
+
+export function buildMeasureArgs(validationCase, outputFile) {
+	return [
+		"run",
+		"ops:measure-visible-pet-performance",
+		"--",
+		"--scenario",
+		"idle",
+		"--duration-seconds",
+		String(validationCase.durationSeconds),
+		"--sample-interval-seconds",
+		String(validationCase.sampleIntervalSeconds),
+		"--mode",
+		validationCase.mode,
+		"--renderer-backend",
+		validationCase.rendererBackend,
+		"--pet-scale",
+		validationCase.petScale,
+		"--window-size",
+		validationCase.windowSize,
+		"--idle-experiment",
+		validationCase.idleExperiment,
+		"--repeat-runs",
+		String(validationCase.repeatRuns),
+		"--repeat-gap-seconds",
+		String(validationCase.repeatGapSeconds),
+		"--notes",
+		validationCase.notes,
+		"--output",
+		outputFile,
+	];
+}
+
+export function renderRunPlan({ cases, outputDir }) {
+	const lines = [
+		"# Native Renderer Validation Run Plan",
+		"",
+		`Output dir: ${outputDir}`,
+		"",
+	];
+
+	for (const validationCase of cases) {
+		const outputFile = path.join(outputDir, `${validationCase.id}.md`);
+		lines.push(`## ${validationCase.id}`);
+		lines.push("");
+		lines.push(`- Label: ${validationCase.label}`);
+		lines.push(`- Renderer backend: ${validationCase.rendererBackend}`);
+		lines.push(`- Window size: ${validationCase.windowSize}`);
+		lines.push(`- Expected window title: ${validationCase.expectedWindowTitle}`);
+		lines.push(`- Duration: ${validationCase.durationSeconds}s`);
+		lines.push(`- Repeat runs: ${validationCase.repeatRuns}`);
+		lines.push("- Environment:");
+		for (const [key, value] of Object.entries(validationCase.env)) {
+			lines.push(`  - ${key}=${value}`);
+		}
+		if (Object.keys(validationCase.env).length === 0) {
+			lines.push("  - _none_");
+		}
+		lines.push("- Measure command:");
+		lines.push("");
+		lines.push("```text");
+		lines.push(`npm ${buildMeasureArgs(validationCase, outputFile).join(" ")}`);
+		lines.push("```");
+		lines.push("");
+	}
+
+	return `${lines.join("\n")}\n`;
+}
+
+async function getRepoRoot() {
+	try {
+		const result = await execText("git", ["rev-parse", "--show-toplevel"], {
+			cwd: process.cwd(),
+		});
+		return result.stdout;
+	} catch {
+		return process.cwd();
+	}
+}
+
+async function execText(command, args, options = {}) {
+	const result = await execFileAsync(command, args, {
+		encoding: "utf8",
+		maxBuffer: options.maxBuffer ?? 50 * 1024 * 1024,
+		timeout: options.timeout ?? 15_000,
+		cwd: options.cwd,
+	});
+
+	return {
+		stdout: result.stdout.trim(),
+		stderr: result.stderr.trim(),
+	};
+}
+
+function npmCommand() {
+	return process.platform === "win32" ? "npm.cmd" : "npm";
+}
+
+function powershellCommand() {
+	return process.platform === "win32" ? "powershell" : "pwsh";
+}
+
+function quotePowerShellArg(value) {
+	return `'${String(value).replace(/'/g, "''")}'`;
+}
+
+function npmPowerShellCommand(args) {
+	return `& ${["npm", ...args].map(quotePowerShellArg).join(" ")}`;
+}
+
+function assignmentPowerShellCommand(env) {
+	return Object.entries(env)
+		.map(([key, value]) =>
+			`$env:${key}=${quotePowerShellArg(value)};`
+		)
+		.join(" ");
+}
+
+async function wait(milliseconds) {
+	await new Promise((resolve) => {
+		setTimeout(resolve, milliseconds);
+	});
+}
+
+async function readZPetProcesses(repoRoot) {
+	if (process.platform !== "win32") {
+		return [];
+	}
+
+	const escapedRepo = repoRoot.replace(/'/g, "''");
+	const command = `
+$repo = '${escapedRepo}'
+$repo = [System.IO.Path]::GetFullPath($repo).TrimEnd('\\', '/')
+$typeName = 'ZPetWindowEnumerator'
+if (-not ([System.Management.Automation.PSTypeName]$typeName).Type) {
+Add-Type @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class ZPetWindowEnumerator {
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")]
+  public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")]
+  public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+  [DllImport("user32.dll")]
+  public static extern int GetWindowThreadProcessId(IntPtr hWnd, out int processId);
+  [DllImport("user32.dll")]
+  public static extern bool IsWindowVisible(IntPtr hWnd);
+}
+"@
+}
+$windowsByPid = @{}
+[ZPetWindowEnumerator]::EnumWindows({
+  param($hWnd, $lParam)
+  $pid = 0
+  [void][ZPetWindowEnumerator]::GetWindowThreadProcessId($hWnd, [ref]$pid)
+  if ($pid -le 0) { return $true }
+  $text = New-Object System.Text.StringBuilder 512
+  [void][ZPetWindowEnumerator]::GetWindowText($hWnd, $text, $text.Capacity)
+  $title = $text.ToString()
+  if (-not $windowsByPid.ContainsKey($pid)) {
+    $windowsByPid[$pid] = @()
+  }
+  $windowsByPid[$pid] += [pscustomobject]@{
+    Title = $title
+    Visible = [ZPetWindowEnumerator]::IsWindowVisible($hWnd)
+  }
+  return $true
+}, [IntPtr]::Zero) | Out-Null
+$items = Get-CimInstance Win32_Process | Where-Object {
+  $_.Name -eq 'z-pet.exe' -and $_.ExecutablePath -and $_.ExecutablePath.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)
+} | ForEach-Object {
+  $process = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+  [pscustomobject]@{
+    Id = [int]$_.ProcessId
+    MainWindowTitle = if ($process) { $process.MainWindowTitle } else { '' }
+    Responding = if ($process) { $process.Responding } else { $null }
+    Path = $_.ExecutablePath
+    Windows = @($windowsByPid[[int]$_.ProcessId])
+  }
+}
+$items | ConvertTo-Json -Compress
+`;
+	const result = await execText(powershellCommand(), ["-NoProfile", "-Command", command], {
+		timeout: 10_000,
+	});
+	if (!result.stdout) {
+		return [];
+	}
+
+	const parsed = JSON.parse(result.stdout);
+	return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+async function readAllZPetProcessDiagnostics(repoRoot) {
+	if (process.platform !== "win32") {
+		return [];
+	}
+
+	const escapedRepo = repoRoot.replace(/'/g, "''");
+	const command = `
+$repo = '${escapedRepo}'
+$repo = [System.IO.Path]::GetFullPath($repo).TrimEnd('\\', '/')
+Get-CimInstance Win32_Process | Where-Object {
+  $_.Name -match '^(z-pet|z_pet|msedgewebview2|dwm)\\.exe$'
+} | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine, @{
+  Name='InRepo';
+  Expression={ $_.ExecutablePath -and $_.ExecutablePath.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase) }
+} | ConvertTo-Json -Compress
+`;
+	const result = await execText(powershellCommand(), ["-NoProfile", "-Command", command], {
+		timeout: 10_000,
+	});
+	if (!result.stdout) {
+		return [];
+	}
+
+	const parsed = JSON.parse(result.stdout);
+	return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+async function waitForWindow({ repoRoot, expectedWindowTitle, timeoutSeconds }) {
+	const deadline = Date.now() + timeoutSeconds * 1000;
+	while (Date.now() < deadline) {
+		const processes = await readZPetProcesses(repoRoot);
+		const match = processes.find((processInfo) =>
+			String(processInfo.MainWindowTitle ?? "").includes(expectedWindowTitle) ||
+			normalizeArray(processInfo.Windows).some((windowInfo) =>
+				String(windowInfo?.Title ?? "").includes(expectedWindowTitle)
+			)
+		);
+		if (match) {
+			return match;
+		}
+		await wait(2000);
+	}
+
+	const processes = await readZPetProcesses(repoRoot);
+	const diagnostics = await readAllZPetProcessDiagnostics(repoRoot);
+	throw new Error(
+		`Timed out waiting for z-pet window "${expectedWindowTitle}". Current z-pet windows: ${JSON.stringify(processes)}. Process diagnostics: ${JSON.stringify(diagnostics)}`,
+	);
+}
+
+async function stopProcessTree(pid) {
+	if (!pid) {
+		return;
+	}
+
+	if (process.platform === "win32") {
+		await execFileAsync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+			encoding: "utf8",
+			timeout: 20_000,
+		}).catch(() => {});
+		return;
+	}
+
+	try {
+		process.kill(pid, "SIGTERM");
+	} catch {
+		// Already exited.
+	}
+}
+
+async function stopRepoZPetProcesses(repoRoot) {
+	if (process.platform !== "win32") {
+		return;
+	}
+
+	const escapedRepo = repoRoot.replace(/'/g, "''");
+	const command = `
+$repo = '${escapedRepo}'
+$repo = [System.IO.Path]::GetFullPath($repo).TrimEnd('\\', '/')
+Get-Process -Name z-pet -ErrorAction SilentlyContinue | Where-Object {
+  $_.Path -and $_.Path.StartsWith($repo, [System.StringComparison]::OrdinalIgnoreCase)
+} | Stop-Process -Force
+`;
+	await execFileAsync(powershellCommand(), ["-NoProfile", "-Command", command], {
+		encoding: "utf8",
+		timeout: 20_000,
+	}).catch(() => {});
+}
+
+async function startTauriDevViaPowerShell({
+	repoRoot,
+	env,
+	stdoutPath,
+	stderrPath,
+}) {
+	const command = `${assignmentPowerShellCommand(env)} ${npmPowerShellCommand(["run", "tauri", "dev"])}`;
+	const script = `
+$ErrorActionPreference = 'Stop'
+$process = Start-Process -FilePath ${quotePowerShellArg(powershellCommand())} -ArgumentList @(
+  '-NoProfile',
+  '-ExecutionPolicy',
+  'Bypass',
+  '-Command',
+  ${quotePowerShellArg(command)}
+) -WorkingDirectory ${quotePowerShellArg(repoRoot)} -RedirectStandardOutput ${quotePowerShellArg(stdoutPath)} -RedirectStandardError ${quotePowerShellArg(stderrPath)} -WindowStyle Hidden -PassThru
+$process.Id
+`;
+	const result = await execText(powershellCommand(), [
+		"-NoProfile",
+		"-ExecutionPolicy",
+		"Bypass",
+		"-Command",
+		script,
+	], {
+		timeout: 20_000,
+	});
+	const pid = Number(result.stdout.trim().split(/\s+/).pop());
+	if (!Number.isInteger(pid) || pid <= 0) {
+		throw new Error(`Failed to start Tauri dev process: ${result.stdout}`);
+	}
+	return pid;
+}
+
+async function runValidationCase({ validationCase, repoRoot, outputDir, options }) {
+	const caseDir = path.join(outputDir, validationCase.id);
+	await mkdir(caseDir, { recursive: true });
+	const stdoutPath = path.join(caseDir, "tauri-dev.out.log");
+	const stderrPath = path.join(caseDir, "tauri-dev.err.log");
+	let childPid = null;
+
+	try {
+		childPid = await startTauriDevViaPowerShell({
+			repoRoot,
+			env: validationCase.env,
+			stdoutPath,
+			stderrPath,
+		});
+		await writeFile(path.join(caseDir, "tauri-dev.pid"), String(childPid), "utf8");
+
+		const windowInfo = await waitForWindow({
+			repoRoot,
+			expectedWindowTitle: validationCase.expectedWindowTitle,
+			timeoutSeconds: options.waitTimeoutSeconds,
+		});
+		await writeFile(
+			path.join(caseDir, "window.json"),
+			`${JSON.stringify(windowInfo, null, 2)}\n`,
+			"utf8",
+		);
+		if (options.startupSettleSeconds > 0) {
+			await wait(options.startupSettleSeconds * 1000);
+		}
+
+		const outputFile = path.join(outputDir, `${validationCase.id}.md`);
+		await execFileAsync(powershellCommand(), [
+			"-NoProfile",
+			"-ExecutionPolicy",
+			"Bypass",
+			"-Command",
+			npmPowerShellCommand(buildMeasureArgs(validationCase, outputFile)),
+		], {
+			cwd: repoRoot,
+			encoding: "utf8",
+			maxBuffer: 50 * 1024 * 1024,
+			timeout:
+				(validationCase.durationSeconds * validationCase.repeatRuns
+					+ validationCase.repeatGapSeconds * Math.max(0, validationCase.repeatRuns - 1)
+					+ 90) * 1000,
+		});
+	} finally {
+		await stopProcessTree(childPid);
+		await stopRepoZPetProcesses(repoRoot);
+	}
+}
+
+async function main() {
+	const options = parseArgs(process.argv.slice(2));
+	const repoRoot = await getRepoRoot();
+	const outputDir = path.resolve(
+		repoRoot,
+		options.outputDir ?? defaultOutputDir(repoRoot, options.matrix),
+	);
+	const cases = buildValidationCases(options);
+	const plan = renderRunPlan({ cases, outputDir });
+
+	await mkdir(outputDir, { recursive: true });
+	await writeFile(path.join(outputDir, "RUN_PLAN.md"), plan, "utf8");
+	console.log(plan);
+
+	if (options.dryRun) {
+		console.log(`Dry run wrote plan: ${path.join(outputDir, "RUN_PLAN.md")}`);
+		return;
+	}
+
+	if (process.platform !== "win32") {
+		throw new Error("Native renderer validation runner is currently Windows-only.");
+	}
+
+	for (const validationCase of cases) {
+		console.log(`Running ${validationCase.id}...`);
+		await runValidationCase({ validationCase, repoRoot, outputDir, options });
+	}
+
+	console.log(`Wrote native renderer validation reports under: ${outputDir}`);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	main().catch((error) => {
+		console.error(error);
+		process.exitCode = 1;
+	});
+}

@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import {
+	buildMeasureArgs,
+	buildValidationCases,
+	defaultOutputDir,
+	parseArgs,
+	renderRunPlan,
+} from "./run-native-renderer-validation.mjs";
+
+describe("native renderer validation runner", () => {
+	it("builds the short native smoke plan by default", () => {
+		const options = parseArgs([]);
+		const cases = buildValidationCases(options);
+
+		expect(options.matrix).toBe("smoke");
+		expect(cases).toHaveLength(1);
+		expect(cases[0]).toMatchObject({
+			id: "native-30fps-640-dev-smoke",
+			rendererBackend: "windows-native-layered",
+			durationSeconds: 10,
+			repeatRuns: 2,
+			windowSize: "native-surface-640",
+			expectedWindowTitle: "z-pet native pet surface spike",
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle",
+				VITE_ZPET_NATIVE_SURFACE_FPS: "30",
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "640",
+			},
+		});
+	});
+
+	it("builds the formal idle dev matrix with overrideable sample settings", () => {
+		const options = parseArgs([
+			"--matrix",
+			"idle-dev",
+			"--duration-seconds",
+			"45",
+			"--repeat-runs",
+			"4",
+			"--repeat-gap-seconds",
+			"7",
+		]);
+		const cases = buildValidationCases(options);
+
+		expect(cases.map((validationCase) => validationCase.id)).toEqual([
+			"webview-default-dev",
+			"native-30fps-320-dev",
+			"native-30fps-640-dev",
+		]);
+		expect(cases.every((validationCase) => validationCase.durationSeconds === 45)).toBe(true);
+		expect(cases.every((validationCase) => validationCase.repeatRuns === 4)).toBe(true);
+		expect(cases.every((validationCase) => validationCase.repeatGapSeconds === 7)).toBe(true);
+		expect(cases[0].env).toEqual({});
+		expect(cases[1].env.VITE_ZPET_NATIVE_SURFACE_SIZE).toBe("320");
+		expect(cases[2].env.VITE_ZPET_NATIVE_SURFACE_SIZE).toBe("640");
+	});
+
+	it("renders the npm measurement command in the run plan", () => {
+		const options = parseArgs(["--matrix", "smoke", "--pet-scale", "0.9"]);
+		const cases = buildValidationCases(options);
+		const outputDir = "C:/repo/local/performance/visible-pet/native-renderer-validation/run";
+		const plan = renderRunPlan({ cases, outputDir });
+
+		expect(plan).toContain("# Native Renderer Validation Run Plan");
+		expect(plan).toContain("VITE_ZPET_NATIVE_SURFACE_SPIKE=idle");
+		expect(plan).toContain("--renderer-backend windows-native-layered");
+		expect(plan).toContain("--pet-scale 0.9");
+		expect(plan).toContain("native-30fps-640-dev-smoke.md");
+	});
+
+	it("passes through measurement metadata and output path", () => {
+		const validationCase = buildValidationCases(parseArgs([]))[0];
+		const args = buildMeasureArgs(validationCase, "local/report.md");
+
+		expect(args).toContain("ops:measure-visible-pet-performance");
+		expect(args).toContain("--renderer-backend");
+		expect(args).toContain("windows-native-layered");
+		expect(args).toContain("--output");
+		expect(args).toContain("local/report.md");
+	});
+
+	it("rejects unsupported matrices", () => {
+		expect(() => parseArgs(["--matrix", "release-ish"])).toThrow(
+			"Unsupported --matrix: release-ish",
+		);
+	});
+
+	it("creates a local performance output directory by default", () => {
+		expect(defaultOutputDir("C:/repo", "smoke")).toContain(
+			"C:\\repo\\local\\performance\\visible-pet\\native-renderer-validation",
+		);
+	});
+});
