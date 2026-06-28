@@ -276,12 +276,17 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 
 Wave 0-3 稳定后，需要同步：
 
-- `docs/architecture/host-shell-windowing.done.md`：记录 Windows native renderer、窗口层级、host visibility、tray / shortcut 语义和 fallback。
-- `docs/architecture/runtime/pet-runtime.done.md`：记录 runtime 如何把动作语义投影到 renderer adapter。
-- `docs/architecture/state/control-surface.done.md`：记录 native 右键入口、控制台、resize 和 WebView 菜单的职责。
-- `docs/architecture/assets/pet-image-manager-design.done.md`：如果 frame projection 稳定依赖 image manager 或新增 frame manifest。
-- `docs/design/desktop-pet-ui-design.md`：如果 native renderer 可见质感、边缘或动效有平台差异。
+- `docs/architecture/host-shell-windowing.done.md`：记录 Windows native renderer、窗口层级、host visibility、tray / shortcut 语义和 fallback。（已回填）
+- `docs/architecture/runtime/pet-runtime.done.md`：记录 runtime 如何把动作语义投影到 renderer adapter。（已回填）
+- `docs/architecture/state/control-surface.done.md`：记录 native 右键入口、控制台、resize 和 WebView 菜单的职责。（已回填）
+- `docs/architecture/assets/pet-image-manager-design.done.md`：如果 frame projection 稳定依赖 image manager 或新增 frame manifest。（已回填）
+- `docs/design/desktop-pet-ui-design.md`：如果 native renderer 可见质感、边缘或动效有平台差异。（已回填 renderer 承载边界；真实平台视觉差异仍需随 release smoke 追加）
 - `docs/development/2026-06-26-windows-native-pet-surface-spike.md`：在 roadmap 不再依赖 spike 正文作为 active 验收记录、Wave 0-1 的正式合同已承接 Go 证据、并完成长期文档回填后移入 `done/`；移动时同步更新 `docs/development/README.md` 和仍引用该路径的 development 文档。
+
+阶段记录（2026-06-28）：
+
+- Runtime、Control Surface、Pet Image Manager 与 Desktop Pet UI 设计文档已回填 native renderer 正式化边界：native renderer 只消费 runtime projection / image manager snapshot，不建立第二套行为、素材或 UI 语义；控制入口保持独立控制台、系统 presence 和显式实验开关；无法等价表达的 native 动作需要受控 fallback 或记录平台差异。
+- `2026-06-26-windows-native-pet-surface-spike.md` 仍保留在 development 下作为 Go 证据与历史性能样本来源，待正式 renderer roadmap 的 release-profile 性能 / soak 样本回填后再移动到 done。
 
 ## 当前开放问题
 

@@ -327,6 +327,8 @@ $env:VITE_ZPET_NATIVE_SURFACE_SPIKE='idle'; $env:VITE_ZPET_NATIVE_SURFACE_FPS='3
 
 状态：已 Go。2026-06-27 已新增 `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`，把后续工作定义为 Windows 可选 native renderer 后端正式化；默认 WebView 主桌宠仍保持不变，直到正式 roadmap 完成 renderer contract、runtime projection、DPI / position、性能和用户启用策略验证。
 
+2026-06-28 handoff：正式 roadmap 已承接 renderer backend contract、runtime-facing frame projection、native controller / adapter、DPI / 位置同步、native 右键打开控制台、系统 presence 显示 / 隐藏语义与 app-scoped `rendererPreference` 实验开关。本文后续只作为 Go 证据、首轮性能摘要和 spike 决策背景保留；剩余 release-profile 性能矩阵、GDI / USER 资源 soak、真实 DPI / 多屏 smoke、用户启用路径和是否默认化的判断，统一在 `2026-06-27-windows-native-pet-renderer-roadmap.md` Wave 5 / Wave 6 回填。
+
 ## 长期文档回填
 
 如果 spike 成功并进入正式实现，需要同步：

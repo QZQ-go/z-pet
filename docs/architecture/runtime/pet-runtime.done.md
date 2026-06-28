@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-26
-> 更新触发：Windows visible pet performance Wave 5 low-power loop effect 限制
+> 最后更新：2026-06-28
+> 更新触发：记录 Windows native renderer runtime projection 边界
 
 ## 职责
 
@@ -40,6 +40,8 @@
 - `src/runtime/pet-hit-test.ts`：按透明度判断是否命中桌宠
 - `src/asset-store/pet-geometry.ts`：视觉边界和缩放相关几何数据
 - `src/pet-app/runtime-projection.ts`：把 suite / preferences / action editor model 投影成 runtime 可消费的 action groups、trigger bindings 与 selected applied actions
+- `src/pet-app/native-renderer-frame-projection.ts`：把 runtime projection 与 image manager snapshot 转成 Windows native renderer 可缓存的 idle / once / loop frame plan 与低敏 manifest
+- `src/pet-app/native-renderer-controller.ts`：在 native renderer 接管 host visibility 时，把 runtime command result 转交 adapter，并暂停 / 恢复 WebView runtime rendering activity
 
 ## 输入与输出
 
@@ -81,6 +83,7 @@
 - 对宿主可见性的渲染活动同步；装配层通过 `PetRuntime.setRenderingActive()` 告知主窗口隐藏 / 恢复，runtime 只据此暂停或恢复基础 idle frame，不改变行为状态
 - 对窗口交互性的同步请求，例如是否忽略鼠标事件
 - 最近一次低敏诊断快照，可通过 `getDiagnosticSnapshot()` 或 `dispatch()` 结果读取；字段包括 mode、visualSlot、actionToken、actionGroupId、appliedActionId、assetKey、assetSrcKind 和 updatedAt，不暴露本机完整素材路径
+- 对 Windows native renderer adapter 的动作切换输入。装配层只转交 `PetRuntimeCommandResult` 和 runtime-facing frame projection，runtime 不知道当前是否由 WebView DOM 或 native layered window 承载可见桌宠
 
 ## 不应承担的职责
 
@@ -96,6 +99,7 @@
 - stage diagnostics 的普通用户 UI；diagnostics 只作为 debug / 本机排障能力保留，并必须遵守低敏字段白名单
 - Tauri 窗口 API 的直接封装
 - Windows / Mac 的平台识别细节；runtime 只消费由装配层传入的 performance profile，不自行推断 `isWindows`
+- Windows native renderer backend 选择、host visibility guard、frame cache 提交、DPI / 位置同步或 fallback 清理；这些属于 `src/pet-app/native-renderer-controller.ts` 与 host shell / adapter 边界
 - AI provider 通信和响应协议
 
 ## 当前边界判断
@@ -128,6 +132,10 @@
 - 非 `idle` 动作组如果当前 suite-scoped visual source 是空素材，就不进入 `actionGroups`、`availableActionGroupModes`、`freeActivityActionGroups` 和 `selectedAppliedActionIds`；
 - trigger binding 只能指向 runtime 激活动作组，指向空素材动作组时应投影为 `null`；
 - 这让缺少 `feedback-thinking` 等可选素材的非默认套组在聊天 thinking presence 到来时保持静息，而不是切入无素材动作态。
+
+Windows native renderer 不建立第二套行为状态机。`src/pet-app/native-renderer-frame-projection.ts` 只消费已经整理好的 `PetRuntimeProjection` 和 image manager `resolveSnapshot()` 结果，生成 renderer 可缓存的 frame plan：首版包括 `idle-loop`、`once-then-idle` 和一个 `loop` action。frame plan 的 manifest 只记录 action token、action group id、playback kind、frame count、duration、logical size、hit-test threshold、effect preset token 和低敏 `assetSrcKind`；真实素材 `src` 只进入提交给 adapter 的 visual source，不进入 diagnostic manifest。projection 缺少 idle、once、loop action group 或对应 visual source 时，装配层必须 fallback 到 WebView renderer，不能让 native renderer 切入空动作。
+
+runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返回 accepted / ignored / failed 后，native renderer controller 只在 native renderer 可见且拥有 host visibility 时调用 adapter 的 `submitRuntimeActionTransition()`；adapter 根据已缓存的 projection plan 选择 open / action-switch frame cache，不让 runtime 直接知道 native window、GDI bitmap、timer thread 或 `UpdateLayeredWindow`。用户显式 show WebView、native fallback 或 unload 时，controller 会恢复 `setRenderingActive(true)`；native renderer 接管时则用 `setRenderingActive(false)` 暂停 WebView idle frame，避免隐藏 WebView 继续驱动可见 idle。
 
 当前 AI / 聊天相关 trigger binding 包括：
 
@@ -263,3 +271,4 @@ once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-l
 - 一次性 applied action 是否仍在完成后清掉自己，并把视觉连续性交给关键帧终帧对齐来保证
 - 动作编辑 / 控制面 preview 是否仍默认把 runtime 当作参照面；若存在偏差，是否已被记录为受控 UX 例外
 - runtime 与 preview 是否仍共享 motion preset 到 motion layer 的映射，而不是让 preset 直接绕过 layer contract 命中 `.pet-image`
+- Windows native renderer adapter 是否仍只消费 `PetRuntimeCommandResult` 与 runtime-facing frame projection，而没有让 runtime 直接理解 renderer backend、native window、GDI / USER resource 或 fallback lifecycle

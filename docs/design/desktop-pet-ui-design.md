@@ -154,6 +154,10 @@
 
 也就是说，卡片 UI 的消费边界不是“运行时直接改 DOM”，而是“运行时给出视觉语义，UI 层协作者负责落地到结构”。
 
+Windows native renderer 是这个边界的另一个承载面，而不是另一个桌宠 UI 语义系统。WebView renderer 继续以 `.pet-card` 双面 DOM 结构作为规范实现；native renderer 没有 DOM front/back 面，但它消费同一份 runtime projection 与 image manager snapshot，并把 `idle-loop`、`once-then-idle`、`loop` 等动作预烘焙成 frame plan 后提交给 Windows layered surface。也就是说，native surface 可以用缓存帧替代 DOM 翻牌结构，但不能绕过 runtime visual slot、action group duration、hit-test source 或 fallback 语义。
+
+如果 native renderer 某个动作暂时无法忠实表达 WebView 的翻牌、motion preset 或 once handoff，首版策略应是受控 fallback 到 WebView 或降级为已命名的 native 表现限制，而不是默默形成第三套视觉语言。任何被产品接受的平台视觉差异都需要记录清楚：差异在哪个动作 / preset 上、是否影响 hit-test、是否影响用户对当前状态的理解。
+
 ---
 
 ## 8. Non-Negotiable UI Rules
@@ -166,5 +170,6 @@
 4. 翻牌结束后必须停在稳定、自然的最终落面
 5. hit-test 必须与当前最终可见视觉保持一致
 6. 不允许为了某个视觉变体新增绕过通用结构的特例路径
+7. native renderer 不能定义独立于 runtime / image manager 的视觉切换事实；它只能用平台渲染方式承载同一份桌宠本体语义
 
 ---

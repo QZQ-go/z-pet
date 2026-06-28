@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-24
-> 更新触发：对齐 `PetVisualSlot = PetMode`、expression 扩展槽位、asset registry 与 suite appearance refs 链路
+> 最后更新：2026-06-28
+> 更新触发：记录 Windows native renderer frame projection 对 image manager snapshot 的消费边界
 
 ## 1. Purpose
 
@@ -131,6 +131,10 @@ SuiteAppearanceRefs / action group assetRef
 - `src/suite/pet-suite-asset-resolver.ts`：将 suite appearance refs 和 action group asset refs 投影成 runtime-facing image sources
 - `src/asset-store/pet-installed-asset-store.ts`：把 app data asset store index 构造成 installed user asset registry
 
+Windows native renderer 也必须沿用同一条解析链路。`src/pet-app/native-renderer-frame-projection.ts` 不绕过 image manager 读取本机路径或 suite package，而是用 `resolveSnapshot(slot)` 获得 runtime-facing `src` / `hitTestSrc`，再把它们整理成可提交给 native adapter 的 frame projection plan。frame projection 可以记录 `assetSrcKind`、action token、playback kind、frame count、duration 和 hit-test threshold 等低敏 manifest，但 diagnostic manifest 不应包含真实 `src`、data URL 或本机绝对路径。这个 manifest 是 renderer cache / diagnostics 的运行时摘要，不是新的 suite 持久化格式。
+
+native renderer frame projection 的职责是“把已解析视觉结果预烘焙成 native surface 可缓存帧计划”，不是新的图片管理器。图片层仍然只负责 slot 到 resolved snapshot 的事实；native adapter 负责缓存 / 提交帧，runtime 负责动作语义。`hitTestSrc` 与 alpha hit-test threshold 是 renderer 输入，不改变 image manager 的 resolved snapshot contract。若某个 action group 缺少可解析视觉源，projection 应失败并让装配层 fallback 到 WebView，而不是让 native renderer 自行猜测 fallback 图片。
+
 ---
 
 ## 6. Binding Rules
@@ -162,6 +166,7 @@ SuiteAppearanceRefs / action group assetRef
 - 自己维护一份槽位到文件路径的映射
 - 绕过图片层直接替换图片节点
 - 单独为 hit-test 维护另一套资源绑定
+- 为 native renderer 新建独立的素材 registry、suite 读取路径或 hit-test source 解析规则
 
 ---
 

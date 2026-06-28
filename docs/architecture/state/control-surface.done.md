@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-26
-> 更新触发：记录主桌宠低功耗模式快捷入口
+> 最后更新：2026-06-28
+> 更新触发：记录 Windows native renderer 控制入口与实验开关边界
 
 ## 职责
 
@@ -17,6 +17,7 @@
 - AI 聊天窗口和图库预览窗口这类辅助 surface
 - 与窗口打开、关闭和表面切换相关的流程
 - 系统菜单栏 / 系统托盘这类用于找回应用控制权的 recovery surface
+- Windows native renderer 接管桌宠本体时的轻量入口、显示 / 隐藏恢复语义与实验开关
 - 未来与桌宠套组切换、导入、导出和管理相关的入口
 
 它不再被视为偏好设置存储本身的事实来源。偏好设置的长期结构、默认值、sanitize、迁移与跨窗口共享，归 `App State / Preferences` 边界承接。
@@ -30,6 +31,7 @@
 - `src/chat/pet-chat-app.ts`：聊天窗口 companion stage 的桌宠本体右键 host、聊天态菜单动作分派和触摸事件 host
 - `src/pet-control-surface.ts`：旧路径兼容 re-export，不再承载主实现
 - `src/console/app.ts`：独立控制台界面，当前既是控制表面也是偏好设置编辑面
+- `src/console/app-rendering.ts` / `src/console/app-section-interactions.ts`：控制台 section 渲染与交互挂载，承接 renderer 实验开关、toast 和偏好写入
 - `src/shell/pet-console-window.ts`：打开或复用控制台窗口
 - `src/shell/pet-lab-window.ts`：实验室入口兼容 helper，当前无用户可见入口调用；历史 Lab route 不再作为产品导航目标
 - `src/shell/pet-chat-window.ts`：打开或复用 AI 聊天窗口
@@ -42,6 +44,8 @@
 - `src/resize-editor/slider-layout.ts`：独立 resize editor 默认 slider 模式的底部中心锚点、可见 overlay 尺寸、controls safe area 与 effective max scale 计算
 - `src/resize-editor/interactivity.ts`：独立 resize editor 透明 overlay 的控件 / 预览命中判断、DOMRect 合并和点击穿透交互区域计算
 - `src/resize-editor/corner-handles-experiment.ts`：保留的四角拉伸实验模式 helper，承接角点列表、拖拽 session、对角锚点与 anchored max scale 计算
+- `src/pet-app/native-renderer-controller.ts`：native renderer 接管桌宠本体时的 host visibility guard、presence hide command、WebView runtime rendering activity 和 fallback 协调
+- `src-tauri/src/platform/native_pet_surface.rs`：Windows layered native surface 的本体输入入口，首版右键只打开 / 聚焦独立控制台
 - `src/pet-app.ts`：把控制面与运行时、窗口控制器接起来
 
 说明：`src/state/pet-control-surface-settings.ts` 仍然存在，但它是主窗口内嵌设置残留路径的桥接协作者，不应再被当作控制面长期扩展方向的核心事实来源。
@@ -169,6 +173,8 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 动作编辑中的动作组 preview 默认应遵守“所见即所得优先”的原则：先对齐当前动作组参数，再尽量对齐 runtime；如果存在偏差，只能是被文档显式承认的受控 UX 例外。
 - 用户如果可以新增动作组，也只能发生在产品已经开放扩展的桌宠情境里；这属于受控扩展，而不是自由编排整只桌宠的行为结构。
 - 主窗口内嵌设置如果继续存在，也应被视为局部桥接或过渡路径，而不是与控制台并列竞争的主设置中心。
+- Windows native renderer active 时，桌宠本体的轻量控制入口收敛为 native surface 右键打开 / 聚焦独立控制台。它不在隐藏的 WebView 主桌宠窗口内复刻完整本体右键菜单，也不直接承接 resize、聊天、AI 设置或套组编辑。托盘 / 全局快捷键读取 Host Shell presence：native desktop renderer 可见时显示为 `隐藏桌宠`，隐藏 intent 经 presence command 回到前端 controller 关闭 native surface，避免先 show WebView 再被 guard 隐藏的闪烁路径。
+- 控制台高级页承接实验性 `Windows 原生低功耗渲染` 开关。这个开关只写入 app-scoped `PetPreferences.rendererPreference`，让用户在默认 WebView 与 `windows-native-layered-experimental` 之间显式选择；它不把 `performancePowerMode=low-power` 隐式解释为 renderer 切换，也不在运行中即时迁移当前可见 renderer。控制台必须提示重新打开主桌宠后生效，直到补齐完整 runtime switch lifecycle。
 
 后续如果新增快捷键或管理面板，应继续沿用“入口层发命令，应用状态层承接共享配置，运行时解释命令”的模式，而不是让新入口直接改运行时内部状态或直接拼整份偏好设置对象。
 
@@ -188,7 +194,10 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 右键菜单中的 `AI 设置` 是否仍路由到独立控制台的 `section=ai`，而没有在菜单内直接处理 AI 凭据
 - 右键菜单中的 `隐藏桌宠` 是否仍只调用 Host Shell 窗口隐藏能力，而没有在控制面内持久化额外可见性状态
 - 系统级 recovery surface 是否仍只承接显示 / 隐藏、打开或聚焦聊天、打开或聚焦控制台、打开 AI 设置和退出应用，且全局快捷键是否仍只负责显示 / 隐藏当前桌宠 Presence
+- native renderer active 时，系统级 recovery surface 是否仍按 native desktop renderer presence 判断显示 / 隐藏，而不是误把隐藏的 WebView host 当成桌宠不可见
 - 系统级 recovery surface 是否仍不拥有偏好设置、AI 凭据、动作编辑或套组事实
+- native surface 右键是否仍只打开 / 聚焦独立控制台，且没有在隐藏 WebView 主窗口里复刻完整菜单
+- 控制台 renderer 实验开关是否仍只写入 `rendererPreference`，并明确重开主桌宠后生效
 - 聊天态 companion stage 是否仍只承接本体菜单、触摸反馈和 runtime feedback，而没有恢复局部三点菜单或 provider / 控制台表单
 - 独立控制台是否仍被视为默认的长期 authoring 表面，而不是退回为普通 settings 面板
 - 控制面是否仍只投影当前稳定开放的动作组编辑范围：素材、时长、动作模板
