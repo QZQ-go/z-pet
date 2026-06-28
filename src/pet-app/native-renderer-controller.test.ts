@@ -196,6 +196,50 @@ describe("native renderer controller", () => {
 		);
 	});
 
+	it("restores the WebView host without attaching when frame projection fails", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const adapter = createAdapter();
+
+		attachPetNativeRendererController({
+			root,
+			windowController,
+			adapter,
+			frameProjection: {
+				ok: false,
+				fallbackReason: "missing-once-action-visual",
+				diagnostics: {
+					mode: "action",
+					actionToken: "feedback-head-pat",
+					actionGroupId: "feedback-head-pat",
+				},
+			},
+		});
+		await flushMicrotasks(4);
+
+		expect(adapter.attachMock).not.toHaveBeenCalled();
+		expect(adapter.closeMock).toHaveBeenCalledOnce();
+		expect(windowController.windowOperationCalls).toContain("show-window");
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				category: "native-pet-renderer-fallback",
+				payload: expect.objectContaining({
+					fallbackReason: "projection-failed",
+				}),
+			}),
+		);
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				category: "native-pet-renderer-projection",
+				severity: "warn",
+				payload: expect.objectContaining({
+					fallbackReason: "missing-once-action-visual",
+					actionToken: "feedback-head-pat",
+				}),
+			}),
+		);
+	});
+
 	it("releases native visibility when the user explicitly shows the WebView pet", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();

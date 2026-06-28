@@ -216,6 +216,15 @@ describe("pet-app window layout", () => {
 
 		expect(windowController.showWindowCalls).toBe(0);
 		expect(attachNativePetSurfaceSpikeMock).toHaveBeenCalledOnce();
+		expect(attachNativePetSurfaceSpikeMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				frameProjection: expect.objectContaining({
+					visualSrc: expect.any(String),
+					sampleSize: 320,
+					alphaHitTestThreshold: 24,
+				}),
+			}),
+		);
 
 		await windowController.triggerVisibilityChange(true);
 		await flushMicrotasks();

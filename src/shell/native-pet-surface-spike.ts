@@ -75,7 +75,7 @@ interface NativePetSurfaceFlipImageSource {
 	height: number;
 }
 
-interface NativePetSurfaceSpikeOpenRequest {
+export interface NativePetSurfaceSpikeOpenRequest {
 	x: number;
 	y: number;
 	alphaHitTestThreshold: number;
@@ -93,12 +93,21 @@ interface NativePetDcompSurfaceSpikeOpenRequest {
 	diagnostics?: NativePetDcompSurfaceInputDiagnostics;
 }
 
+export interface NativePetSurfaceFrameProjectionInput {
+	visualSrc: string;
+	sampleSize?: number;
+	frameDurationMs?: number;
+	frameCount?: number;
+	alphaHitTestThreshold?: number;
+}
+
 interface AttachNativePetSurfaceSpikeOptions {
 	root: HTMLElement;
 	windowController: PetWindowController;
 	sampleSize?: number;
 	frameDurationMs?: number;
 	suppressHostWindow?: boolean;
+	frameProjection?: NativePetSurfaceFrameProjectionInput | null;
 }
 
 const QUERY_KEY = "nativePetSurface";
@@ -109,6 +118,7 @@ const FPS_ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_FPS";
 const SIZE_ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_SIZE";
 const DEFAULT_SAMPLE_SIZE = 320;
 const DEFAULT_FRAME_DURATION_MS = 67;
+const DEFAULT_ALPHA_HIT_TEST_THRESHOLD = 24;
 const DEFAULT_IDLE_FRAME_COUNT = 36;
 const DEFAULT_FLIP_FRAME_COUNT = 36;
 const DEFAULT_FLIP_FRAME_DURATION_MS = 19;
@@ -173,22 +183,31 @@ export async function attachNativePetSurfaceSpike({
 	sampleSize = DEFAULT_SAMPLE_SIZE,
 	frameDurationMs = DEFAULT_FRAME_DURATION_MS,
 	suppressHostWindow = true,
+	frameProjection,
 }: AttachNativePetSurfaceSpikeOptions): Promise<NativePetSurfaceSpikeSnapshot | null> {
 	const spikeMode = resolveNativePetSurfaceSpikeMode();
 	if (!spikeMode) {
 		return null;
 	}
-	const resolvedSampleSize = resolveNativePetSurfaceSampleSize(sampleSize);
-	const resolvedFrameDurationMs = resolveNativePetSurfaceFrameDurationMs(
-		frameDurationMs,
+	const resolvedSampleSize = resolveNativePetSurfaceSampleSize(
+		frameProjection?.sampleSize ?? sampleSize,
 	);
+	const resolvedFrameDurationMs = resolveNativePetSurfaceFrameDurationMs(
+		frameProjection?.frameDurationMs ?? frameDurationMs,
+	);
+	const projectedImage = spikeMode === "idle" && frameProjection?.visualSrc.trim()
+		? await loadImageElement(frameProjection.visualSrc)
+		: null;
 
-	const image = resolveVisiblePetImage(root);
+	const image = projectedImage ?? resolveVisiblePetImage(root);
 	if (!image) {
 		return null;
 	}
 
-	const frontSrc = image.currentSrc || image.src || DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle;
+	const frontSrc =
+		projectedImage
+			? frameProjection?.visualSrc ?? DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle
+			: image.currentSrc || image.src || DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle;
 	const backSrc = DEFAULT_BUNDLED_PET_ASSET_SOURCES["feedback-head-pat"];
 	const surfaceSize = spikeMode === "dcomp"
 		? await createNativePetDcompSurfaceFlipInput({
@@ -211,6 +230,7 @@ export async function attachNativePetSurfaceSpike({
 				image,
 				resolvedSampleSize,
 				resolvedFrameDurationMs,
+				frameProjection?.frameCount,
 			);
 	const position = await windowController.getWindowOuterPosition();
 	const scaleFactor = await windowController.getScaleFactor();
@@ -234,7 +254,9 @@ export async function attachNativePetSurfaceSpike({
 		: await openNativePetSurfaceSpike({
 			x: centeredX,
 			y: centeredY,
-			alphaHitTestThreshold: 24,
+			alphaHitTestThreshold: resolveNativePetSurfaceAlphaHitTestThreshold(
+				frameProjection?.alphaHitTestThreshold,
+			),
 			frames,
 		});
 
@@ -267,7 +289,7 @@ export async function readNativePetDcompSurfaceSpikeSnapshot(): Promise<NativePe
 	return invoke<NativePetSurfaceSpikeSnapshot>("read_native_pet_dcomp_surface_spike_snapshot");
 }
 
-async function openNativePetSurfaceSpike(
+export async function openNativePetSurfaceSpike(
 	request: NativePetSurfaceSpikeOpenRequest,
 ): Promise<NativePetSurfaceSpikeSnapshot> {
 	return invoke<NativePetSurfaceSpikeSnapshot>("open_native_pet_surface_spike", {
@@ -367,17 +389,28 @@ function parseNativePetSurfaceSizeValue(value: unknown): number | null {
 	return Math.max(160, Math.min(1024, Math.round(parsed)));
 }
 
+function resolveNativePetSurfaceAlphaHitTestThreshold(
+	alphaHitTestThreshold = DEFAULT_ALPHA_HIT_TEST_THRESHOLD,
+): number {
+	if (!Number.isFinite(alphaHitTestThreshold)) {
+		return DEFAULT_ALPHA_HIT_TEST_THRESHOLD;
+	}
+
+	return Math.max(0, Math.min(255, Math.round(alphaHitTestThreshold)));
+}
+
 export async function createNativePetSurfaceFrames(
 	image: HTMLImageElement,
 	sampleSize: number,
 	durationMs: number,
+	frameCount = DEFAULT_IDLE_FRAME_COUNT,
 ): Promise<NativePetSurfaceSpikeFrame[]> {
 	await ensureImageDecoded(image);
 	const plan = createNativePetSurfaceIdleFramePlan({
 		naturalWidth: image.naturalWidth || sampleSize,
 		naturalHeight: image.naturalHeight || sampleSize,
 		sampleSize,
-		frameCount: DEFAULT_IDLE_FRAME_COUNT,
+		frameCount,
 		policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
 	});
 

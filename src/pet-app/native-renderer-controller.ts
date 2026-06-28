@@ -9,12 +9,17 @@ import {
 	type NativeRendererAdapter,
 	type NativeRendererSnapshot,
 } from "./windows-native-layered-renderer-adapter";
+import type {
+	NativeRendererFrameProjectionPlan,
+	NativeRendererFrameProjectionResult,
+} from "./native-renderer-frame-projection";
 export type { PetRendererBackend } from "./pet-renderer-backend";
 export type { NativeRendererAdapter } from "./windows-native-layered-renderer-adapter";
 
 export type PetRendererFallbackReason =
 	| "disabled"
 	| "attach-failed"
+	| "projection-failed"
 	| "unsupported"
 	| "not-visible"
 	| "user-show-intent";
@@ -39,6 +44,7 @@ interface AttachPetNativeRendererControllerOptions {
 	root: HTMLElement;
 	windowController: PetWindowController;
 	adapter?: NativeRendererAdapter | null;
+	frameProjection?: NativeRendererFrameProjectionResult | null;
 }
 
 const NATIVE_HOST_VISIBILITY_GUARD_INTERVAL_MS = 250;
@@ -47,6 +53,7 @@ export function attachPetNativeRendererController({
 	root,
 	windowController,
 	adapter = createInitialNativeRendererAdapter(),
+	frameProjection = null,
 }: AttachPetNativeRendererControllerOptions): void {
 	if (!adapter) {
 		return;
@@ -179,10 +186,20 @@ export function attachPetNativeRendererController({
 		closeNativeRenderer();
 	}, { once: true });
 
+	const resolvedFrameProjectionPlans = resolveFrameProjectionPlans({
+		adapter,
+		frameProjection,
+		restoreWebViewFallback,
+	});
+	if (resolvedFrameProjectionPlans === null) {
+		return;
+	}
+
 	void adapter.attach({
 		root,
 		windowController,
 		suppressHostWindow: false,
+		frameProjectionPlans: resolvedFrameProjectionPlans,
 	})
 		.then((snapshot) => {
 			if (userReleasedToWebView) {
@@ -221,6 +238,44 @@ export function attachPetNativeRendererController({
 				payload: { backend: adapter.backend },
 			});
 		});
+}
+
+function resolveFrameProjectionPlans({
+	adapter,
+	frameProjection,
+	restoreWebViewFallback,
+}: {
+	adapter: NativeRendererAdapter;
+	frameProjection: NativeRendererFrameProjectionResult | null;
+	restoreWebViewFallback: (
+		reason: Exclude<PetRendererFallbackReason, "disabled">,
+		snapshot?: NativeRendererSnapshot | null,
+	) => void;
+}): readonly NativeRendererFrameProjectionPlan[] | undefined | null {
+	if (!frameProjection) {
+		return undefined;
+	}
+
+	if (frameProjection.ok) {
+		return frameProjection.plans;
+	}
+
+	restoreWebViewFallback("projection-failed");
+	recordRendererDiagnostic({
+		surface: "main",
+		category: "native-pet-renderer-projection",
+		severity: "warn",
+		message: "native pet renderer frame projection failed",
+		payload: {
+			backend: adapter.backend,
+			fallbackReason: frameProjection.fallbackReason,
+			mode: frameProjection.diagnostics.mode,
+			actionToken: frameProjection.diagnostics.actionToken,
+			actionGroupId: frameProjection.diagnostics.actionGroupId,
+		},
+	});
+
+	return null;
 }
 
 function createInitialNativeRendererAdapter(): NativeRendererAdapter | null {

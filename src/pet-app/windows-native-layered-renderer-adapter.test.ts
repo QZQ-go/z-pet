@@ -54,6 +54,7 @@ describe("windows native layered renderer adapter", () => {
 			root,
 			windowController,
 			suppressHostWindow: false,
+			frameProjection: null,
 		});
 		expect(snapshot).toEqual(expect.objectContaining({
 			supported: true,
@@ -65,5 +66,58 @@ describe("windows native layered renderer adapter", () => {
 
 		expect(closeNativePetSurfaceSpikeMock).toHaveBeenCalledOnce();
 		expect(closeNativePetDcompSurfaceSpikeMock).toHaveBeenCalledOnce();
+	});
+
+	it("passes the open idle projection into the native surface helper", async () => {
+		const adapter = createWindowsNativeLayeredRendererAdapter();
+		const root = document.createElement("div");
+		const windowController = {} as PetWindowController;
+
+		await adapter.attach({
+			root,
+			windowController,
+			suppressHostWindow: true,
+			frameProjectionPlans: [
+				{
+					id: "idle:idle-loop",
+					visualSource: {
+						src: "asset://suite/idle.webp",
+						hitTestSrc: "asset://suite/idle-hit.webp",
+						diagnosticSourceKind: "image-manager",
+					},
+					manifest: {
+						mode: "idle",
+						actionToken: "idle",
+						actionGroupId: "idle",
+						playbackKind: "idle-loop",
+						frameCount: 36,
+						durationMs: 0,
+						logicalSize: { maxEdgePx: 384 },
+						alphaHitTestThreshold: 18,
+						diagnosticSourceKind: "image-manager",
+						assetSrcKind: "app-data",
+						selectedAppliedActionId: null,
+						effectPresets: [],
+						returnToActionToken: null,
+					},
+					cacheCommit: {
+						submitOn: "open",
+						hotPathFrameTransfer: false,
+					},
+				},
+			],
+		});
+
+		expect(attachNativePetSurfaceSpikeMock).toHaveBeenLastCalledWith({
+			root,
+			windowController,
+			suppressHostWindow: true,
+			frameProjection: {
+				visualSrc: "asset://suite/idle.webp",
+				sampleSize: 384,
+				frameCount: 36,
+				alphaHitTestThreshold: 18,
+			},
+		});
 	});
 });
