@@ -88,6 +88,13 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - runtime / pet-app 到 native renderer 的接线只经过 adapter / controller，不再从业务路径直接调用 spike API。
 - 自动测试覆盖 default / native success / native fallback / user show intent release / one-visible-renderer invariant。
 
+阶段记录（2026-06-28）：
+
+- 已新增 `src/pet-app/native-renderer-controller.ts`，把 renderer backend union、attach result 摘要、adapter 入口、host visibility guard、fallback restore 与 user show intent release 从 `src/pet-app.ts` 收拢到受控 controller。
+- `src/pet-app.ts` 不再直接调用 native surface spike helper；组合根只负责决定初始 WebView reveal 是否抑制，并装配 native renderer controller。
+- 当前 adapter 仍薄包装 `src/shell/native-pet-surface-spike.ts`，spike helper 与 dev smoke query/env 入口继续保留；独立用户设置、auto-low-power 策略与命名迁移留给后续 Wave 0 子阶段。
+- 新增 `src/pet-app/native-renderer-controller.test.ts` 覆盖 native attach success、unsupported fallback、user show release、attach pending 后 user show 竞态，以及 non-owning diagnostics 不隐藏 WebView host。
+
 ## Wave 1：Frame Projection v0
 
 目标：把当前前端预烘焙 smoke 输入替换为可复用的 runtime frame projection v0。Wave 1 只定义和验证 projection / manifest / cache 提交流程；runtime dispatch 和 trigger binding 只通过 Wave 0 的 adapter 合同进入，不绕过 adapter 直连 native surface。

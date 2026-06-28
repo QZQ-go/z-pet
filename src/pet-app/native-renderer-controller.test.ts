@@ -1,0 +1,229 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	attachPetNativeRendererController,
+	type NativeRendererAdapter,
+	type PetRendererBackend,
+} from "./native-renderer-controller";
+import type { NativePetSurfaceSpikeSnapshot } from "../shell/native-pet-surface-spike";
+import { createWindowControllerSpy, flushMicrotasks } from "./test-helpers";
+
+const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
+	recordRendererDiagnosticMock: vi.fn(),
+}));
+
+vi.mock("../diagnostics/local-diagnostic-producer", () => ({
+	recordRendererDiagnostic: recordRendererDiagnosticMock,
+}));
+
+function createSnapshot(
+	overrides: Partial<NativePetSurfaceSpikeSnapshot> = {},
+): NativePetSurfaceSpikeSnapshot {
+	return {
+		supported: true,
+		visible: true,
+		frameCount: 1,
+		width: 160,
+		height: 220,
+		x: 20,
+		y: 30,
+		currentFrameIndex: 0,
+		rightClickCount: 0,
+		lastError: null,
+		...overrides,
+	};
+}
+
+function createDeferred<T>(): {
+	promise: Promise<T>;
+	resolve: (value: T) => void;
+	reject: (error: unknown) => void;
+} {
+	let resolve: (value: T) => void = () => {};
+	let reject: (error: unknown) => void = () => {};
+	const promise = new Promise<T>((promiseResolve, promiseReject) => {
+		resolve = promiseResolve;
+		reject = promiseReject;
+	});
+
+	return { promise, resolve, reject };
+}
+
+function createAdapter(options: {
+	backend?: PetRendererBackend;
+	ownsHostVisibility?: boolean;
+	attach?: NativeRendererAdapter["attach"];
+} = {}): NativeRendererAdapter & {
+	attachMock: ReturnType<typeof vi.fn<NativeRendererAdapter["attach"]>>;
+	closeMock: ReturnType<typeof vi.fn<NativeRendererAdapter["close"]>>;
+} {
+	const attachMock = vi.fn<NativeRendererAdapter["attach"]>(
+		options.attach ??
+			(async () => createSnapshot()),
+	);
+	const closeMock = vi.fn<NativeRendererAdapter["close"]>(async () => undefined);
+
+	return {
+		backend: options.backend ?? "windows-native-layered",
+		ownsHostVisibility: options.ownsHostVisibility ?? true,
+		attach: attachMock,
+		close: closeMock,
+		attachMock,
+		closeMock,
+	};
+}
+
+describe("native renderer controller", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		recordRendererDiagnosticMock.mockClear();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it("leaves the WebView host alone when no native adapter is selected", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+
+		attachPetNativeRendererController({
+			root,
+			windowController,
+			adapter: null,
+		});
+		await flushMicrotasks(4);
+
+		expect(windowController.windowOperationCalls).toEqual([]);
+		expect(recordRendererDiagnosticMock).not.toHaveBeenCalled();
+	});
+
+	it("keeps the host hidden after a native renderer attaches", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const adapter = createAdapter();
+
+		attachPetNativeRendererController({ root, windowController, adapter });
+		await flushMicrotasks(4);
+
+		expect(adapter.attachMock).toHaveBeenCalledWith({
+			root,
+			windowController,
+			suppressHostWindow: false,
+		});
+		expect(windowController.showWindowCalls).toBe(0);
+
+		await windowController.triggerVisibilityChange(true);
+		await flushMicrotasks(4);
+
+		expect(windowController.windowOperationCalls).toContain("hide-window-transient");
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				category: "native-pet-renderer",
+				severity: "info",
+				payload: expect.objectContaining({
+					backend: "windows-native-layered",
+					ownsHostVisibility: true,
+					supported: true,
+					visible: true,
+				}),
+			}),
+		);
+	});
+
+	it("restores the WebView host when attach returns unsupported", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const adapter = createAdapter({
+			attach: async () => createSnapshot({ supported: false, visible: false }),
+		});
+
+		attachPetNativeRendererController({ root, windowController, adapter });
+		await flushMicrotasks(4);
+
+		expect(windowController.windowOperationCalls).toContain("show-window");
+		expect(adapter.closeMock).toHaveBeenCalledOnce();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				category: "native-pet-renderer-fallback",
+				severity: "warn",
+				payload: expect.objectContaining({
+					fallbackReason: "unsupported",
+					supported: false,
+					visible: false,
+				}),
+			}),
+		);
+	});
+
+	it("releases native visibility when the user explicitly shows the WebView pet", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const adapter = createAdapter();
+
+		attachPetNativeRendererController({ root, windowController, adapter });
+		await flushMicrotasks(4);
+
+		await windowController.triggerVisibilityChange(true, { reason: "visible" });
+		await flushMicrotasks(4);
+
+		expect(adapter.closeMock).toHaveBeenCalledOnce();
+		const hideCallsBefore = windowController.windowOperationCalls.filter(
+			(operation) => operation === "hide-window-transient",
+		).length;
+
+		await windowController.triggerVisibilityChange(true);
+		await flushMicrotasks(4);
+
+		expect(windowController.windowOperationCalls.filter(
+			(operation) => operation === "hide-window-transient",
+		)).toHaveLength(hideCallsBefore);
+	});
+
+	it("honors user show intent while attach is still pending", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const deferredAttach = createDeferred<NativePetSurfaceSpikeSnapshot | null>();
+		const adapter = createAdapter({
+			attach: async () => deferredAttach.promise,
+		});
+
+		attachPetNativeRendererController({ root, windowController, adapter });
+		await flushMicrotasks(2);
+
+		await windowController.triggerVisibilityChange(true, { reason: "visible" });
+		deferredAttach.resolve(createSnapshot());
+		await flushMicrotasks(6);
+
+		expect(adapter.closeMock).toHaveBeenCalledOnce();
+		expect(windowController.windowOperationCalls).toContain("show-window");
+		expect(windowController.windowOperationCalls).not.toContain("hide-window-transient");
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				category: "native-pet-renderer-fallback",
+				payload: expect.objectContaining({
+					fallbackReason: "user-show-intent",
+				}),
+			}),
+		);
+	});
+
+	it("does not hide the WebView host for non-owning diagnostics", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const adapter = createAdapter({ ownsHostVisibility: false });
+
+		attachPetNativeRendererController({ root, windowController, adapter });
+		await flushMicrotasks(4);
+		await windowController.triggerVisibilityChange(true);
+		await flushMicrotasks(4);
+
+		expect(adapter.attachMock).toHaveBeenCalledWith(
+			expect.objectContaining({ suppressHostWindow: false }),
+		);
+		expect(windowController.windowOperationCalls).not.toContain("hide-window-transient");
+		expect(windowController.showWindowCalls).toBe(0);
+	});
+});
