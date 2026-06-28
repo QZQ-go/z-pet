@@ -155,6 +155,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - `mountPetApp` 已把 chat bridge、control surface 与初始 interactivity dispatch 统一经过 `dispatchRuntimeCommand`，使 runtime-facing command result 可以转交 native renderer；普通 WebView 默认路径保持不创建 controller。
 - `WindowsNativeLayeredRendererAdapter` 已能从 JS 侧 frame cache 中解析 idle / action-switch transition，接受 `feedback-head-pat` 等已缓存 action plan，缺失 plan 时返回低敏 ignored reason，不直接解释业务状态；accepted transition 会复用现有 `open_native_pet_surface_spike` 的同 HWND update 路径提交新的 cached frames，不 close / reopen native surface。
 - native renderer attach success 且拥有 host visibility 时会暂停 WebView runtime idle rendering；fallback、用户显式 show WebView 或 unload 时恢复 WebView rendering active。
+- 已新增 dev-only `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-once-loop-idle` / `nativeRendererValidationSequence` 入口，只在 native renderer 可见后通过正常 `dispatchRuntimeCommand` 自动触发 `feedback-head-pat` once、`rest-phone` loop 和 stop 回 idle，用于验收 action-switch 路径；它不让 native renderer 直接解释业务动作，也不进入生产用户路径。
 
 ## Wave 3：Window Lifecycle、Position 与 DPI
 
@@ -249,6 +250,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - 2026-06-28 已做一次自动短 smoke：用 `VITE_ZPET_NATIVE_SURFACE_SPIKE=idle`、`VITE_ZPET_NATIVE_SURFACE_FPS=30`、`VITE_ZPET_NATIVE_SURFACE_SIZE=640` 启动 dev native layered surface，确认 `z-pet native pet surface spike` 可见进程能被 `--renderer-backend windows-native-layered` 采样；gitignored 报告为 `local/performance/visible-pet/2026-06-28-native-renderer-short-smoke-2x10.md`。该样本只有 `2 runs × 10s`，且系统总 3D / DWM 受非 z-pet 进程干扰明显，只能证明启动与采样链路可用，不能作为正式性能优劣证据。
 - 已新增 `ops/run-native-renderer-validation.mjs` 与 `npm run ops:run-native-renderer-validation`，把 Windows dev 验收里的启动 Tauri、等待 WebView / native window、调用采样脚本、保存 run plan 和清理进程树收成可复跑 helper；`--matrix smoke --dry-run` 会只写计划，`--matrix idle-dev` 会覆盖 WebView baseline、native 320 与 native 640 的 dev idle 候选矩阵。
 - 2026-06-28 runner 短 smoke 已通过：`npm run ops:run-native-renderer-validation -- --matrix smoke --output-dir local/performance/visible-pet/native-renderer-validation/smoke-runner-smoke` 成功启动 native layered surface、采样并清理进程，报告中 z-pet root window title 为 `z-pet native pet surface spike`，GDI objects 两轮均为 `130`，USER objects 为 `105` / `107`。该 runner smoke 同样只有 `2 runs × 10s`，且系统总 3D 仍受外部 PID 干扰，不替代正式 `3 runs × 30s / 1s` 安静桌面矩阵。
+- `ops/run-native-renderer-validation.mjs` 已新增 `--matrix action-switch-dev`，在 native 640 / 30fps dev surface 下开启 dev-only validation sequence，并把测量脚本场景标记为 `--scenario action`，用于复跑 idle -> once -> loop -> idle 的 frame cache replacement / GDI / USER 观察；`ops/README.md` 已补充对应命令。2026-06-28 短 smoke `npm run ops:run-native-renderer-validation -- --matrix action-switch-dev --duration-seconds 12 --repeat-runs 1 --repeat-gap-seconds 0 --output-dir local/performance/visible-pet/native-renderer-validation/action-switch-smoke` 通过，报告记录 root window title 为 `z-pet native pet surface spike`、GDI objects `98`、USER objects `55`；该样本只有 `1 run × 12s` 且仍受外部 GPU PID 干扰，只证明自动 action-switch 采样链路可用，不替代正式 soak / release-profile 性能证据。
 
 ## Wave 6：User-Facing Enablement
 

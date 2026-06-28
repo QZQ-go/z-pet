@@ -55,6 +55,26 @@ describe("native renderer validation runner", () => {
 		expect(cases[2].env.VITE_ZPET_NATIVE_SURFACE_SIZE).toBe("640");
 	});
 
+	it("builds the action-switch matrix with the dev validation sequence enabled", () => {
+		const options = parseArgs(["--matrix", "action-switch-dev"]);
+		const cases = buildValidationCases(options);
+
+		expect(cases).toHaveLength(1);
+		expect(cases[0]).toMatchObject({
+			id: "native-30fps-640-action-switch-dev",
+			scenario: "action",
+			rendererBackend: "windows-native-layered",
+			startupSettleSeconds: 1,
+			env: {
+				VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE:
+					"idle-once-loop-idle",
+			},
+		});
+		expect(buildMeasureArgs(cases[0], "local/action.md")).toEqual(
+			expect.arrayContaining(["--scenario", "action"]),
+		);
+	});
+
 	it("renders the npm measurement command in the run plan", () => {
 		const options = parseArgs(["--matrix", "smoke", "--pet-scale", "0.9"]);
 		const cases = buildValidationCases(options);

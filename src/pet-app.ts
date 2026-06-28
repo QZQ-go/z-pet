@@ -11,6 +11,10 @@ import {
 	attachPetNativeRendererController,
 	type PetNativeRendererController,
 } from "./pet-app/native-renderer-controller";
+import {
+	resolveNativeRendererValidationSequence,
+	startNativeRendererValidationSequence,
+} from "./pet-app/native-renderer-validation-sequence";
 import { createNativeRendererFrameProjection } from "./pet-app/native-renderer-frame-projection";
 import { shouldSuppressInitialWindowRevealForPetRenderer } from "./pet-app/pet-renderer-backend";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
@@ -676,5 +680,13 @@ export function mountPetApp(
 			runtimeProjection: initialRuntimeProjection,
 			resolveSnapshot: (slot) => activeImageManager.resolveSnapshot(slot),
 		}),
+	});
+	startNativeRendererValidationSequence({
+		sequence: resolveNativeRendererValidationSequence(),
+		isNativeRendererVisible: () =>
+			nativeRendererController?.isNativeRendererVisible() ?? false,
+		dispatchRuntimeCommand(command) {
+			return dispatchRuntimeCommand(command);
+		},
 	});
 }

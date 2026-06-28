@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
-const MATRICES = new Set(["smoke", "idle-dev"]);
+const MATRICES = new Set(["smoke", "idle-dev", "action-switch-dev"]);
 
 const VALIDATION_CASES = {
 	smoke: [
@@ -14,6 +14,7 @@ const VALIDATION_CASES = {
 			id: "native-30fps-640-dev-smoke",
 			label: "Native layered dev short smoke",
 			rendererBackend: "windows-native-layered",
+			scenario: "idle",
 			mode: "dev",
 			windowSize: "native-surface-640",
 			idleExperiment: "native-30fps-640",
@@ -35,6 +36,7 @@ const VALIDATION_CASES = {
 			id: "webview-default-dev",
 			label: "WebView dev idle baseline",
 			rendererBackend: "webview",
+			scenario: "idle",
 			mode: "dev",
 			windowSize: "webview-default",
 			idleExperiment: "default",
@@ -47,6 +49,7 @@ const VALIDATION_CASES = {
 			id: "native-30fps-320-dev",
 			label: "Native layered dev 30fps current target size",
 			rendererBackend: "windows-native-layered",
+			scenario: "idle",
 			mode: "dev",
 			windowSize: "native-surface-320",
 			idleExperiment: "native-30fps-320",
@@ -63,6 +66,7 @@ const VALIDATION_CASES = {
 			id: "native-30fps-640-dev",
 			label: "Native layered dev 30fps large size",
 			rendererBackend: "windows-native-layered",
+			scenario: "idle",
 			mode: "dev",
 			windowSize: "native-surface-640",
 			idleExperiment: "native-30fps-640",
@@ -74,6 +78,28 @@ const VALIDATION_CASES = {
 			expectedWindowTitle: "z-pet native pet surface spike",
 			notes:
 				"Formal native idle candidate at large size. Keep the desktop quiet and do not interact during sampling.",
+		},
+	],
+	"action-switch-dev": [
+		{
+			id: "native-30fps-640-action-switch-dev",
+			label: "Native layered dev action-switch sequence",
+			rendererBackend: "windows-native-layered",
+			scenario: "action",
+			mode: "dev",
+			windowSize: "native-surface-640",
+			idleExperiment: "native-30fps-640-action-switch",
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle",
+				VITE_ZPET_NATIVE_SURFACE_FPS: "30",
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "640",
+				VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE:
+					"idle-once-loop-idle",
+			},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			startupSettleSeconds: 1,
+			notes:
+				"Native renderer action-switch candidate. Dev validation sequence dispatches feedback-head-pat once, rest-phone loop, then stop back to idle during sampling.",
 		},
 	],
 };
@@ -149,7 +175,7 @@ function printHelp() {
   npm run ops:run-native-renderer-validation -- --matrix smoke --dry-run
 
 Options:
-  --matrix smoke|idle-dev
+  --matrix smoke|idle-dev|action-switch-dev
   --duration-seconds 30       Override matrix case duration
   --sample-interval-seconds 1
   --repeat-runs 3             Override matrix case repeat count
@@ -197,6 +223,8 @@ export function buildValidationCases(options) {
 		repeatGapSeconds:
 			options.repeatGapSeconds ?? validationCase.repeatGapSeconds ?? 5,
 		petScale: options.petScale,
+		startupSettleSeconds:
+			validationCase.startupSettleSeconds ?? options.startupSettleSeconds,
 	}));
 }
 
@@ -218,7 +246,7 @@ export function buildMeasureArgs(validationCase, outputFile) {
 		"ops:measure-visible-pet-performance",
 		"--",
 		"--scenario",
-		"idle",
+		validationCase.scenario,
 		"--duration-seconds",
 		String(validationCase.durationSeconds),
 		"--sample-interval-seconds",
@@ -258,10 +286,12 @@ export function renderRunPlan({ cases, outputDir }) {
 		lines.push("");
 		lines.push(`- Label: ${validationCase.label}`);
 		lines.push(`- Renderer backend: ${validationCase.rendererBackend}`);
+		lines.push(`- Scenario: ${validationCase.scenario}`);
 		lines.push(`- Window size: ${validationCase.windowSize}`);
 		lines.push(`- Expected window title: ${validationCase.expectedWindowTitle}`);
 		lines.push(`- Duration: ${validationCase.durationSeconds}s`);
 		lines.push(`- Repeat runs: ${validationCase.repeatRuns}`);
+		lines.push(`- Startup settle: ${validationCase.startupSettleSeconds}s`);
 		lines.push("- Environment:");
 		for (const [key, value] of Object.entries(validationCase.env)) {
 			lines.push(`  - ${key}=${value}`);
@@ -555,8 +585,8 @@ async function runValidationCase({ validationCase, repoRoot, outputDir, options 
 			`${JSON.stringify(windowInfo, null, 2)}\n`,
 			"utf8",
 		);
-		if (options.startupSettleSeconds > 0) {
-			await wait(options.startupSettleSeconds * 1000);
+		if (validationCase.startupSettleSeconds > 0) {
+			await wait(validationCase.startupSettleSeconds * 1000);
 		}
 
 		const outputFile = path.join(outputDir, `${validationCase.id}.md`);
