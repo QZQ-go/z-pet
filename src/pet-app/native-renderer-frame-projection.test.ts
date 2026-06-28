@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	classifyNativeRendererFrameAssetSrcKind,
 	createNativeRendererFrameProjection,
 	createNativeRendererFrameProjectionDiagnostic,
 	type NativeRendererFrameProjectionPlan,
@@ -66,6 +67,7 @@ describe("native renderer frame projection", () => {
 				logicalSize: { maxEdgePx: 384 },
 				alphaHitTestThreshold: 24,
 				diagnosticSourceKind: "image-manager",
+				assetSrcKind: "system",
 				selectedAppliedActionId: null,
 				returnToActionToken: null,
 			},
@@ -135,6 +137,7 @@ describe("native renderer frame projection", () => {
 		);
 		expect(result.diagnostics[1]).toEqual(expect.objectContaining({
 			diagnosticSourceKind: "action-group-material-pool",
+			assetSrcKind: "app-data",
 			hasVisualSource: true,
 			hasHitTestSource: true,
 		}));
@@ -189,6 +192,7 @@ describe("native renderer frame projection", () => {
 				logicalSize: { maxEdgePx: 320 },
 				alphaHitTestThreshold: 24,
 				diagnosticSourceKind: "action-group-resolved-visual",
+				assetSrcKind: "user",
 				selectedAppliedActionId: "soft-breath",
 				effectPresets: ["translate-y-bob"],
 				returnToActionToken: "idle",
@@ -208,5 +212,20 @@ describe("native renderer frame projection", () => {
 		});
 		expect(JSON.stringify(diagnostics)).not.toContain("data:image");
 		expect(JSON.stringify(diagnostics)).not.toContain("C:/Users");
+	});
+
+	it("classifies visual source kind without exposing the source value", () => {
+		expect(classifyNativeRendererFrameAssetSrcKind("asset://pet.webp")).toBe(
+			"app-data",
+		);
+		expect(classifyNativeRendererFrameAssetSrcKind("data:image/png;base64,abc")).toBe(
+			"user",
+		);
+		expect(classifyNativeRendererFrameAssetSrcKind("/pets/idle.webp")).toBe(
+			"system",
+		);
+		expect(classifyNativeRendererFrameAssetSrcKind("https://example.test/pet.webp")).toBe(
+			"unknown",
+		);
 	});
 });

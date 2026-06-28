@@ -125,8 +125,8 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 
 阶段记录（2026-06-28）：
 
-- 已新增 `src/pet-app/native-renderer-frame-projection.ts`，先落地 runtime-facing frame projection v0 合同：从 `PetRuntimeProjection` 生成 `idle-loop`、`feedback-head-pat` once-then-idle 与一个 loop action 的可缓存 frame plan / manifest，明确 open 与 action-switch 时提交缓存，播放热路径不逐帧跨 JS/Rust 传输。
-- 已新增 `src/pet-app/native-renderer-frame-projection.test.ts`，覆盖 idle / once / loop manifest、缺 once action group 时 fallback，以及 diagnostic manifest 不包含素材 src、data URL 或本机路径。
+- 已新增 `src/pet-app/native-renderer-frame-projection.ts`，先落地 runtime-facing frame projection v0 合同：从 `PetRuntimeProjection` 生成 `idle-loop`、`feedback-head-pat` once-then-idle 与一个 loop action 的可缓存 frame plan / manifest，明确 open 与 action-switch 时提交缓存，播放热路径不逐帧跨 JS/Rust 传输；manifest 同步记录低敏 `assetSrcKind`，不携带真实 source。
+- 已新增 `src/pet-app/native-renderer-frame-projection.test.ts`，覆盖 idle / once / loop manifest、缺 once action group 时 fallback、source kind 分类，以及 diagnostic manifest 不包含素材 src、data URL 或本机路径。
 - 当前 projection 仍停在前端 plan / manifest 层，尚未把 rasterized RGBA frame 提交接入 `WindowsNativeLayeredRendererAdapter`；该接线留给 Wave 1 下一子阶段。
 
 ## Wave 2：Runtime / Renderer Coordination
