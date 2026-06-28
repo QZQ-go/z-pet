@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	attachPetNativeRendererController,
-	type NativeRendererAdapter,
-} from "./native-renderer-controller";
+import { attachPetNativeRendererController } from "./native-renderer-controller";
 import type { PetRendererBackend } from "./pet-renderer-backend";
-import type { NativePetSurfaceSpikeSnapshot } from "../shell/native-pet-surface-spike";
+import type {
+	NativeRendererAdapter,
+	NativeRendererSnapshot,
+} from "./windows-native-layered-renderer-adapter";
 import { createWindowControllerSpy, flushMicrotasks } from "./test-helpers";
 
 const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
@@ -18,8 +18,8 @@ vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 }));
 
 function createSnapshot(
-	overrides: Partial<NativePetSurfaceSpikeSnapshot> = {},
-): NativePetSurfaceSpikeSnapshot {
+	overrides: Partial<NativeRendererSnapshot> = {},
+): NativeRendererSnapshot {
 	return {
 		supported: true,
 		visible: true,
@@ -185,7 +185,7 @@ describe("native renderer controller", () => {
 	it("honors user show intent while attach is still pending", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const deferredAttach = createDeferred<NativePetSurfaceSpikeSnapshot | null>();
+		const deferredAttach = createDeferred<NativeRendererSnapshot | null>();
 		const adapter = createAdapter({
 			attach: async () => deferredAttach.promise,
 		});

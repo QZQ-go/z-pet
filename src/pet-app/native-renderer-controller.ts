@@ -1,17 +1,16 @@
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
-import {
-	attachNativePetSurfaceSpike,
-	closeNativePetDcompSurfaceSpike,
-	closeNativePetSurfaceSpike,
-	shouldOwnHostVisibilityForNativePetSurfaceSpike,
-	type NativePetSurfaceSpikeSnapshot,
-} from "../shell/native-pet-surface-spike";
 import type { PetWindowController } from "../shell/pet-window";
 import {
 	resolvePetRendererBackend,
 	type PetRendererBackend,
 } from "./pet-renderer-backend";
+import {
+	createWindowsNativeLayeredRendererAdapter,
+	type NativeRendererAdapter,
+	type NativeRendererSnapshot,
+} from "./windows-native-layered-renderer-adapter";
 export type { PetRendererBackend } from "./pet-renderer-backend";
+export type { NativeRendererAdapter } from "./windows-native-layered-renderer-adapter";
 
 export type PetRendererFallbackReason =
 	| "disabled"
@@ -40,17 +39,6 @@ interface AttachPetNativeRendererControllerOptions {
 	root: HTMLElement;
 	windowController: PetWindowController;
 	adapter?: NativeRendererAdapter | null;
-}
-
-export interface NativeRendererAdapter {
-	backend: PetRendererBackend;
-	ownsHostVisibility: boolean;
-	attach(options: {
-		root: HTMLElement;
-		windowController: PetWindowController;
-		suppressHostWindow: boolean;
-	}): Promise<NativePetSurfaceSpikeSnapshot | null>;
-	close(): Promise<void>;
 }
 
 const NATIVE_HOST_VISIBILITY_GUARD_INTERVAL_MS = 250;
@@ -135,7 +123,7 @@ export function attachPetNativeRendererController({
 
 	const restoreWebViewFallback = (
 		reason: Exclude<PetRendererFallbackReason, "disabled">,
-		snapshot?: NativePetSurfaceSpikeSnapshot | null,
+		snapshot?: NativeRendererSnapshot | null,
 	): void => {
 		nativeRendererOwnsVisibility = false;
 		clearVisibilityGuard();
@@ -241,21 +229,11 @@ function createInitialNativeRendererAdapter(): NativeRendererAdapter | null {
 		return null;
 	}
 
-	return {
-		backend,
-		ownsHostVisibility: shouldOwnHostVisibilityForNativePetSurfaceSpike(),
-		attach: attachNativePetSurfaceSpike,
-		async close() {
-			await Promise.allSettled([
-				closeNativePetSurfaceSpike(),
-				closeNativePetDcompSurfaceSpike(),
-			]);
-		},
-	};
+	return createWindowsNativeLayeredRendererAdapter();
 }
 
 function createAttachDiagnostics(
-	snapshot: NativePetSurfaceSpikeSnapshot | null | undefined,
+	snapshot: NativeRendererSnapshot | null | undefined,
 ): PetRendererAttachResult["diagnostics"] | undefined {
 	if (!snapshot) {
 		return undefined;
