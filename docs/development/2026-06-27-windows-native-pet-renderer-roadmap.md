@@ -181,6 +181,8 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - 当前阶段先复用主 WebView window state 作为 source of truth，使拖动 native surface 后下一次打开可用同一位置恢复；多显示器 / DPI smoke 仍留在 Wave 3 后续子阶段。
 - Rust shell presence snapshot 已新增 `nativeDesktopRendererVisible` 低敏事实；native renderer 接管时前端写入该事实，使托盘菜单和全局快捷键在 WebView host hidden 但 native pet visible 时选择 `HidePet`，不再误触发 WebView show。
 - 系统 presence 对 native desktop renderer 的 hide 会经 `z-pet://presence/command` 分发到前端 controller，由 controller 关闭 native surface、保持 WebView 不闪回，并清理 native presence；chat-docked presence listener 会忽略 desktop target。
+- `resolveNativePetSurfacePosition()` 已把 WebView host 逻辑尺寸、当前 scale factor 与 native frame 物理尺寸统一换算成 native surface 物理坐标，并用 150% DPI 与负坐标 secondary display smoke 覆盖；Rust `window` command 单测也覆盖多 work area 下的负坐标恢复合法性。
+- Wave 3 当前以自动 smoke 记录 DPI / 多显示器基础坐标 contract；真实双屏拖动 / 跨 DPI 人工 smoke 可并入 Wave 6 performance / soak 或发布验收，不再阻塞本阶段代码接线。
 
 ## Wave 4：Control Surface Strategy
 

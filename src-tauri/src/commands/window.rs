@@ -493,4 +493,43 @@ mod tests {
             &desktop_areas,
         ));
     }
+
+    #[test]
+    fn pet_window_position_accepts_secondary_display_work_areas() {
+        let desktop_areas = [
+            DesktopRect {
+                x: 0.0,
+                y: 0.0,
+                width: 1440.0,
+                height: 900.0,
+            },
+            DesktopRect {
+                x: -1920.0,
+                y: 0.0,
+                width: 1920.0,
+                height: 1040.0,
+            },
+        ];
+        let window_size = WindowSize {
+            width: 464.0,
+            height: 584.0,
+        };
+
+        assert!(is_pet_window_position_visible(
+            PetWindowPosition {
+                x: -1720.0,
+                y: 96.0
+            },
+            window_size,
+            &desktop_areas,
+        ));
+        assert!(!is_pet_window_position_visible(
+            PetWindowPosition {
+                x: -2100.0,
+                y: 96.0
+            },
+            window_size,
+            &desktop_areas,
+        ));
+    }
 }

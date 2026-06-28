@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
 	createNativePetSurfaceFlipFramePlan,
 	createNativePetSurfaceIdleFramePlan,
+	resolveNativePetSurfacePosition,
 	resolveNativePetSurfaceFrameDurationMs,
 	resolveNativePetSurfaceSampleSize,
 	type NativePetSurfaceFlipFramePose,
@@ -26,6 +27,42 @@ function minFlipScaleX(poses: NativePetSurfaceFlipFramePose[]): number {
 }
 
 describe("native pet surface spike idle frame plan", () => {
+	it("centers native frames in physical pixels at the active scale factor", () => {
+		expect(resolveNativePetSurfacePosition({
+			hostPosition: { x: 100, y: 200 },
+			hostSize: { width: 360, height: 480 },
+			scaleFactor: 1.5,
+			surfaceSize: { width: 320, height: 420 },
+		})).toEqual({
+			x: 210,
+			y: 350,
+		});
+	});
+
+	it("keeps native frame positions on negative-coordinate displays", () => {
+		expect(resolveNativePetSurfacePosition({
+			hostPosition: { x: -1720, y: 96 },
+			hostSize: { width: 360, height: 480 },
+			scaleFactor: 1.25,
+			surfaceSize: { width: 320, height: 420 },
+		})).toEqual({
+			x: -1655,
+			y: 186,
+		});
+	});
+
+	it("falls back to a stable default native frame position without a host size", () => {
+		expect(resolveNativePetSurfacePosition({
+			hostPosition: null,
+			hostSize: null,
+			scaleFactor: 2,
+			surfaceSize: { width: 320, height: 420 },
+		})).toEqual({
+			x: 128,
+			y: 128,
+		});
+	});
+
 	it("uses the default low-power idle frame duration without an fps override", () => {
 		window.history.replaceState(null, "", "/");
 		expect(resolveNativePetSurfaceFrameDurationMs()).toBe(67);

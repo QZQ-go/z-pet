@@ -110,6 +110,13 @@ interface AttachNativePetSurfaceSpikeOptions {
 	frameProjection?: NativePetSurfaceFrameProjectionInput | null;
 }
 
+interface NativePetSurfacePositionInput {
+	hostPosition: { x: number; y: number } | null | undefined;
+	hostSize?: { width: number; height: number } | null;
+	scaleFactor: number;
+	surfaceSize: { width: number; height: number };
+}
+
 const QUERY_KEY = "nativePetSurface";
 const FPS_QUERY_KEY = "nativePetSurfaceFps";
 const SIZE_QUERY_KEY = "nativePetSurfaceSize";
@@ -118,6 +125,25 @@ const FPS_ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_FPS";
 const SIZE_ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_SIZE";
 const DEFAULT_SAMPLE_SIZE = 320;
 const DEFAULT_FRAME_DURATION_MS = 67;
+
+export function resolveNativePetSurfacePosition({
+	hostPosition,
+	hostSize,
+	scaleFactor,
+	surfaceSize,
+}: NativePetSurfacePositionInput): { x: number; y: number } {
+	const x = hostPosition?.x ?? 128;
+	const y = hostPosition?.y ?? 128;
+
+	if (!hostSize) {
+		return { x, y };
+	}
+
+	return {
+		x: Math.round(x + ((hostSize.width * scaleFactor) - surfaceSize.width) / 2),
+		y: Math.round(y + ((hostSize.height * scaleFactor) - surfaceSize.height) / 2),
+	};
+}
 const DEFAULT_ALPHA_HIT_TEST_THRESHOLD = 24;
 const DEFAULT_IDLE_FRAME_COUNT = 36;
 const DEFAULT_FLIP_FRAME_COUNT = 36;
@@ -235,25 +261,26 @@ export async function attachNativePetSurfaceSpike({
 	const position = await windowController.getWindowOuterPosition();
 	const scaleFactor = await windowController.getScaleFactor();
 	const windowSize = await windowController.getWindowOuterSize?.();
-	const x = position?.x ?? 128;
-	const y = position?.y ?? 128;
 	const nativeWidth = surfaceSize?.width ?? frames[0].width;
 	const nativeHeight = surfaceSize?.height ?? frames[0].height;
-	const centeredX = windowSize
-		? Math.round(x + ((windowSize.width * scaleFactor) - nativeWidth) / 2)
-		: x;
-	const centeredY = windowSize
-		? Math.round(y + ((windowSize.height * scaleFactor) - nativeHeight) / 2)
-		: y;
+	const nativePosition = resolveNativePetSurfacePosition({
+		hostPosition: position,
+		hostSize: windowSize,
+		scaleFactor,
+		surfaceSize: {
+			width: nativeWidth,
+			height: nativeHeight,
+		},
+	});
 	const snapshot = surfaceSize
 		? await openNativePetDcompSurfaceSpike({
 			...surfaceSize,
-			x: centeredX,
-			y: centeredY,
+			x: nativePosition.x,
+			y: nativePosition.y,
 		})
 		: await openNativePetSurfaceSpike({
-			x: centeredX,
-			y: centeredY,
+			x: nativePosition.x,
+			y: nativePosition.y,
 			alphaHitTestThreshold: resolveNativePetSurfaceAlphaHitTestThreshold(
 				frameProjection?.alphaHitTestThreshold,
 			),
@@ -296,20 +323,16 @@ export async function submitNativePetSurfaceFrameProjection({
 	const position = await windowController.getWindowOuterPosition();
 	const scaleFactor = await windowController.getScaleFactor();
 	const windowSize = await windowController.getWindowOuterSize?.();
-	const nativeWidth = frames[0].width;
-	const nativeHeight = frames[0].height;
-	const x = position?.x ?? 128;
-	const y = position?.y ?? 128;
-	const centeredX = windowSize
-		? Math.round(x + ((windowSize.width * scaleFactor) - nativeWidth) / 2)
-		: x;
-	const centeredY = windowSize
-		? Math.round(y + ((windowSize.height * scaleFactor) - nativeHeight) / 2)
-		: y;
+	const nativePosition = resolveNativePetSurfacePosition({
+		hostPosition: position,
+		hostSize: windowSize,
+		scaleFactor,
+		surfaceSize: frames[0],
+	});
 
 	return openNativePetSurfaceSpike({
-		x: centeredX,
-		y: centeredY,
+		x: nativePosition.x,
+		y: nativePosition.y,
 		alphaHitTestThreshold: resolveNativePetSurfaceAlphaHitTestThreshold(
 			frameProjection.alphaHitTestThreshold,
 		),
