@@ -36,6 +36,7 @@ export function createConsoleRenderModel({
 
 	return {
 		dividerPercent: preferences.dividerPercent,
+		rendererPreference: preferences.rendererPreference,
 		appearance: preferencesState.getAppearanceConfig(),
 		appearanceSources: preferences.appearanceSources,
 		gallerySystemItemNames: preferences.gallerySystemItemNames,

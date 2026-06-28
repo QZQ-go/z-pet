@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import { loadPetPreferences } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
@@ -341,6 +342,15 @@ describe("console app", () => {
 			"CommandOrControl+Alt+P",
 		);
 		expect(root.querySelector("[data-diagnostics-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-renderer-preference-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-renderer-preference-toggle]")?.textContent).toContain(
+			"启用实验",
+		);
+		expect(
+			root.querySelector("[data-renderer-preference-toggle]")?.getAttribute(
+				"data-renderer-preference",
+			),
+		).toBe("windows-native-layered-experimental");
 		expect(root.querySelector("[data-diagnostics-export]")).not.toBeNull();
 		expect(root.querySelectorAll("[data-local-diagnostic-copy]")).toHaveLength(1);
 		expect(
@@ -362,20 +372,54 @@ describe("console app", () => {
 				].join(", "),
 			),
 		).toHaveLength(0);
-			expect(root.querySelector('[data-console-nav="advanced"]')?.textContent).toContain(
-				"高级",
-			);
-			expect(root.querySelector("[data-system-presence-shortcut] h2")?.textContent).toContain(
-				"快捷键",
-			);
-			expect(root.querySelectorAll(".pet-console-advanced-group")).toHaveLength(2);
-			expect(root.querySelectorAll(".pet-console-advanced-row")).toHaveLength(3);
+		expect(root.querySelector('[data-console-nav="advanced"]')?.textContent).toContain(
+			"高级",
+		);
+		expect(root.querySelector("[data-system-presence-shortcut] h2")?.textContent).toContain(
+			"快捷键",
+		);
+		expect(root.querySelectorAll(".pet-console-advanced-group")).toHaveLength(3);
+		expect(root.querySelectorAll(".pet-console-advanced-row")).toHaveLength(4);
 		expect(
 			root.querySelector('[data-console-panel="advanced"]')?.textContent,
 		).not.toContain(
 			"生成一份脱敏剪贴板 JSON",
 		);
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+	});
+
+	it("persists the experimental native renderer preference from the advanced section", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=advanced",
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-renderer-preference-toggle]")?.click();
+
+		expect(loadPetPreferences(storage).rendererPreference).toBe(
+			"windows-native-layered-experimental",
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "渲染设置已保存",
+			message: "重新打开主桌宠后生效。",
+			tone: "success",
+		});
+		expect(root.querySelector("[data-renderer-preference-toggle]")?.textContent).toContain(
+			"使用 WebView",
+		);
+
+		root.querySelector<HTMLButtonElement>("[data-renderer-preference-toggle]")?.click();
+
+		expect(loadPetPreferences(storage).rendererPreference).toBe("webview");
 	});
 
 	it("exports one unified diagnostic report from the advanced section", async () => {
