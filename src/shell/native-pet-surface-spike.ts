@@ -273,6 +273,50 @@ export async function attachNativePetSurfaceSpike({
 	return snapshot;
 }
 
+export async function submitNativePetSurfaceFrameProjection({
+	windowController,
+	frameProjection,
+}: {
+	windowController: PetWindowController;
+	frameProjection: NativePetSurfaceFrameProjectionInput;
+}): Promise<NativePetSurfaceSpikeSnapshot> {
+	const resolvedSampleSize = resolveNativePetSurfaceSampleSize(
+		frameProjection.sampleSize,
+	);
+	const resolvedFrameDurationMs = resolveNativePetSurfaceFrameDurationMs(
+		frameProjection.frameDurationMs,
+	);
+	const image = await loadImageElement(frameProjection.visualSrc);
+	const frames = await createNativePetSurfaceFrames(
+		image,
+		resolvedSampleSize,
+		resolvedFrameDurationMs,
+		frameProjection.frameCount,
+	);
+	const position = await windowController.getWindowOuterPosition();
+	const scaleFactor = await windowController.getScaleFactor();
+	const windowSize = await windowController.getWindowOuterSize?.();
+	const nativeWidth = frames[0].width;
+	const nativeHeight = frames[0].height;
+	const x = position?.x ?? 128;
+	const y = position?.y ?? 128;
+	const centeredX = windowSize
+		? Math.round(x + ((windowSize.width * scaleFactor) - nativeWidth) / 2)
+		: x;
+	const centeredY = windowSize
+		? Math.round(y + ((windowSize.height * scaleFactor) - nativeHeight) / 2)
+		: y;
+
+	return openNativePetSurfaceSpike({
+		x: centeredX,
+		y: centeredY,
+		alphaHitTestThreshold: resolveNativePetSurfaceAlphaHitTestThreshold(
+			frameProjection.alphaHitTestThreshold,
+		),
+		frames,
+	});
+}
+
 export async function closeNativePetSurfaceSpike(): Promise<NativePetSurfaceSpikeSnapshot> {
 	return invoke<NativePetSurfaceSpikeSnapshot>("close_native_pet_surface_spike");
 }

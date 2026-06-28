@@ -55,6 +55,7 @@ export interface PetNativeRendererController {
 }
 
 const NATIVE_HOST_VISIBILITY_GUARD_INTERVAL_MS = 250;
+const NATIVE_POSITION_SYNC_INTERVAL_MS = 1000;
 
 export function attachPetNativeRendererController({
 	root,
@@ -70,6 +71,8 @@ export function attachPetNativeRendererController({
 	let nativeRendererOwnsVisibility = false;
 	let userReleasedToWebView = false;
 	let visibilityGuardInterval: number | null = null;
+	let positionSyncInterval: number | null = null;
+	let positionSyncInFlight = false;
 
 	const clearVisibilityGuard = (): void => {
 		if (visibilityGuardInterval === null) {
@@ -80,8 +83,73 @@ export function attachPetNativeRendererController({
 		visibilityGuardInterval = null;
 	};
 
+	const clearPositionSync = (): void => {
+		if (positionSyncInterval === null) {
+			return;
+		}
+
+		window.clearInterval(positionSyncInterval);
+		positionSyncInterval = null;
+	};
+
 	const closeNativeRenderer = (): void => {
 		void adapter.close();
+	};
+
+	const syncNativeRendererPosition = async (reason: string): Promise<void> => {
+		if (!nativeRendererOwnsVisibility || !adapter.readSnapshot) {
+			return;
+		}
+
+		if (positionSyncInFlight) {
+			return;
+		}
+
+		positionSyncInFlight = true;
+		try {
+			const snapshot = await adapter.readSnapshot();
+			if (!snapshot.supported || !snapshot.visible) {
+				return;
+			}
+
+			await windowController.saveWindowOuterPosition?.({
+				x: snapshot.x,
+				y: snapshot.y,
+			});
+			recordRendererDiagnostic({
+				surface: "main",
+				category: "native-pet-renderer-position-sync",
+				severity: "info",
+				message: "synced native pet renderer position into WebView window state",
+				payload: {
+					backend: adapter.backend,
+					reason,
+					x: snapshot.x,
+					y: snapshot.y,
+				},
+			});
+		} catch (error) {
+			recordRendererDiagnostic({
+				surface: "main",
+				category: "native-pet-renderer-position-sync",
+				severity: "warn",
+				message: "failed to sync native pet renderer position",
+				error,
+				payload: { backend: adapter.backend, reason },
+			});
+		} finally {
+			positionSyncInFlight = false;
+		}
+	};
+
+	const startPositionSync = (): void => {
+		if (!adapter.readSnapshot || positionSyncInterval !== null) {
+			return;
+		}
+
+		positionSyncInterval = window.setInterval(() => {
+			void syncNativeRendererPosition("interval");
+		}, NATIVE_POSITION_SYNC_INTERVAL_MS);
 	};
 
 	const setHostRenderingActive = (active: boolean): void => {
@@ -147,6 +215,8 @@ export function attachPetNativeRendererController({
 			return;
 		}
 
+		void syncNativeRendererPosition("user-show-intent")
+			.finally(clearPositionSync);
 		nativeRendererOwnsVisibility = false;
 		setHostRenderingActive(true);
 		clearVisibilityGuard();
@@ -157,6 +227,8 @@ export function attachPetNativeRendererController({
 		reason: Exclude<PetRendererFallbackReason, "disabled">,
 		snapshot?: NativeRendererSnapshot | null,
 	): void => {
+		void syncNativeRendererPosition(`fallback:${reason}`)
+			.finally(clearPositionSync);
 		nativeRendererOwnsVisibility = false;
 		setHostRenderingActive(true);
 		clearVisibilityGuard();
@@ -209,6 +281,8 @@ export function attachPetNativeRendererController({
 
 	window.addEventListener("beforeunload", () => {
 		clearVisibilityGuard();
+		void syncNativeRendererPosition("beforeunload")
+			.finally(clearPositionSync);
 		setHostRenderingActive(true);
 		closeNativeRenderer();
 	}, { once: true });
@@ -239,6 +313,7 @@ export function attachPetNativeRendererController({
 					nativeRendererOwnsVisibility = true;
 					setHostRenderingActive(false);
 					enforceHostHidden("attached");
+					startPositionSync();
 				}
 				recordAttachResult({
 					backend: adapter.backend,

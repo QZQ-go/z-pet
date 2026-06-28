@@ -153,7 +153,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 
 - `attachPetNativeRendererController` 已返回 `PetNativeRendererController`，在 native renderer 可见且拥有 host visibility 时接收 runtime command result，并通过 adapter 的 `submitRuntimeActionTransition` 解析 cached projection plan。
 - `mountPetApp` 已把 chat bridge、control surface 与初始 interactivity dispatch 统一经过 `dispatchRuntimeCommand`，使 runtime-facing command result 可以转交 native renderer；普通 WebView 默认路径保持不创建 controller。
-- `WindowsNativeLayeredRendererAdapter` 已能从 JS 侧 frame cache 中解析 idle / action-switch transition，接受 `feedback-head-pat` 等已缓存 action plan，缺失 plan 时返回低敏 ignored reason，不直接解释业务状态。
+- `WindowsNativeLayeredRendererAdapter` 已能从 JS 侧 frame cache 中解析 idle / action-switch transition，接受 `feedback-head-pat` 等已缓存 action plan，缺失 plan 时返回低敏 ignored reason，不直接解释业务状态；accepted transition 会复用现有 `open_native_pet_surface_spike` 的同 HWND update 路径提交新的 cached frames，不 close / reopen native surface。
 - native renderer attach success 且拥有 host visibility 时会暂停 WebView runtime idle rendering；fallback、用户显式 show WebView 或 unload 时恢复 WebView rendering active。
 
 ## Wave 3：Window Lifecycle、Position 与 DPI
@@ -173,6 +173,12 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - 拖动 native surface 后重启仍能恢复合理位置。
 - 托盘显示 / 隐藏与快捷键在 native active 下语义稳定。
 - 多显示器 / DPI smoke 记录完成，失败时 fallback WebView。
+
+阶段记录（2026-06-28）：
+
+- `WindowsNativeLayeredRendererAdapter` 已暴露 `readSnapshot()`，复用现有 native surface snapshot 的 `x/y` 作为低敏 shell 位置事实，不新增单独用户设置格式。
+- `attachPetNativeRendererController` 在 native renderer 拥有 host visibility 时会定时读取 native snapshot，并写回现有 `saveWindowOuterPosition` 状态；用户显式 show WebView、fallback 或 unload 时会尝试 flush 最后一次位置。
+- 当前阶段先复用主 WebView window state 作为 source of truth，使拖动 native surface 后下一次打开可用同一位置恢复；多显示器 / DPI smoke 与托盘 / 快捷键语义仍留在 Wave 3 后续子阶段。
 
 ## Wave 4：Control Surface Strategy
 

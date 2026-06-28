@@ -55,9 +55,13 @@ function createAdapter(options: {
 	ownsHostVisibility?: boolean;
 	attach?: NativeRendererAdapter["attach"];
 	submitRuntimeActionTransition?: NativeRendererAdapter["submitRuntimeActionTransition"];
+	readSnapshot?: NativeRendererAdapter["readSnapshot"];
 } = {}): NativeRendererAdapter & {
 	attachMock: ReturnType<typeof vi.fn<NativeRendererAdapter["attach"]>>;
 	closeMock: ReturnType<typeof vi.fn<NativeRendererAdapter["close"]>>;
+	readSnapshotMock: ReturnType<
+		typeof vi.fn<NonNullable<NativeRendererAdapter["readSnapshot"]>>
+	>;
 	submitRuntimeActionTransitionMock: ReturnType<
 		typeof vi.fn<NonNullable<NativeRendererAdapter["submitRuntimeActionTransition"]>>
 	>;
@@ -67,6 +71,9 @@ function createAdapter(options: {
 			(async () => createSnapshot()),
 	);
 	const closeMock = vi.fn<NativeRendererAdapter["close"]>(async () => undefined);
+	const readSnapshotMock = vi.fn<
+		NonNullable<NativeRendererAdapter["readSnapshot"]>
+	>(options.readSnapshot ?? (async () => createSnapshot({ x: 120, y: 180 })));
 	const submitRuntimeActionTransitionMock = vi.fn<
 		NonNullable<NativeRendererAdapter["submitRuntimeActionTransition"]>
 	>(
@@ -85,9 +92,11 @@ function createAdapter(options: {
 		ownsHostVisibility: options.ownsHostVisibility ?? true,
 		attach: attachMock,
 		submitRuntimeActionTransition: submitRuntimeActionTransitionMock,
+		readSnapshot: readSnapshotMock,
 		close: closeMock,
 		attachMock,
 		closeMock,
+		readSnapshotMock,
 		submitRuntimeActionTransitionMock,
 	};
 }
@@ -154,6 +163,37 @@ describe("native renderer controller", () => {
 					ownsHostVisibility: true,
 					supported: true,
 					visible: true,
+				}),
+			}),
+		);
+	});
+
+	it("syncs native renderer position into the saved WebView window state", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const adapter = createAdapter({
+			readSnapshot: async () => createSnapshot({ x: 420, y: 260 }),
+		});
+
+		attachPetNativeRendererController({ root, windowController, adapter });
+		await flushMicrotasks(4);
+
+		await vi.advanceTimersByTimeAsync(1000);
+		await flushMicrotasks(4);
+
+		expect(adapter.readSnapshotMock).toHaveBeenCalledOnce();
+		expect(windowController.saveWindowOuterPositionCalls).toContainEqual({
+			x: 420,
+			y: 260,
+		});
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				category: "native-pet-renderer-position-sync",
+				severity: "info",
+				payload: expect.objectContaining({
+					reason: "interval",
+					x: 420,
+					y: 260,
 				}),
 			}),
 		);
@@ -336,6 +376,10 @@ describe("native renderer controller", () => {
 
 		expect(setWebViewRenderingActive).toHaveBeenNthCalledWith(1, false);
 		expect(setWebViewRenderingActive).toHaveBeenNthCalledWith(2, true);
+		expect(windowController.saveWindowOuterPositionCalls).toContainEqual({
+			x: 120,
+			y: 180,
+		});
 		expect(adapter.closeMock).toHaveBeenCalledOnce();
 		const hideCallsBefore = windowController.windowOperationCalls.filter(
 			(operation) => operation === "hide-window-transient",

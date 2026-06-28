@@ -33,8 +33,10 @@ const {
 	closePetResizeEditorWindowMock,
 	recordRendererDiagnosticMock,
 	attachNativePetSurfaceSpikeMock,
+	readNativePetSurfaceSpikeSnapshotMock,
 	closeNativePetSurfaceSpikeMock,
 	closeNativePetDcompSurfaceSpikeMock,
+	submitNativePetSurfaceFrameProjectionMock,
 	shouldEnableNativePetSurfaceSpikeMock,
 	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
 } = vi.hoisted(() => ({
@@ -58,8 +60,19 @@ const {
 	closePetResizeEditorWindowMock: vi.fn(async () => undefined),
 	recordRendererDiagnosticMock: vi.fn(),
 	attachNativePetSurfaceSpikeMock: vi.fn(async (): Promise<unknown> => null),
+	readNativePetSurfaceSpikeSnapshotMock: vi.fn(async () => ({
+		supported: true,
+		visible: true,
+		x: 120,
+		y: 180,
+		width: 128,
+		height: 128,
+		frameCount: 1,
+		alphaHitTestThreshold: 24,
+	})),
 	closeNativePetSurfaceSpikeMock: vi.fn(async () => ({})),
 	closeNativePetDcompSurfaceSpikeMock: vi.fn(async () => ({})),
+	submitNativePetSurfaceFrameProjectionMock: vi.fn(async () => ({})),
 	shouldEnableNativePetSurfaceSpikeMock: vi.fn(() => false),
 	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock: vi.fn(() => false),
 }));
@@ -101,6 +114,8 @@ vi.mock("../shell/native-pet-surface-spike", () => ({
 	attachNativePetSurfaceSpike: attachNativePetSurfaceSpikeMock,
 	closeNativePetSurfaceSpike: closeNativePetSurfaceSpikeMock,
 	closeNativePetDcompSurfaceSpike: closeNativePetDcompSurfaceSpikeMock,
+	readNativePetSurfaceSpikeSnapshot: readNativePetSurfaceSpikeSnapshotMock,
+	submitNativePetSurfaceFrameProjection: submitNativePetSurfaceFrameProjectionMock,
 	shouldEnableNativePetSurfaceSpike: shouldEnableNativePetSurfaceSpikeMock,
 	shouldOwnHostVisibilityForNativePetSurfaceSpike:
 		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
@@ -133,6 +148,8 @@ describe("pet-app window layout", () => {
 		attachNativePetSurfaceSpikeMock.mockClear();
 		closeNativePetSurfaceSpikeMock.mockClear();
 		closeNativePetDcompSurfaceSpikeMock.mockClear();
+		readNativePetSurfaceSpikeSnapshotMock.mockClear();
+		submitNativePetSurfaceFrameProjectionMock.mockClear();
 		shouldEnableNativePetSurfaceSpikeMock.mockReset();
 		shouldEnableNativePetSurfaceSpikeMock.mockReturnValue(false);
 		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockReset();

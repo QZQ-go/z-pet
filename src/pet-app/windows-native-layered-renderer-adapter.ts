@@ -2,7 +2,9 @@ import {
 	attachNativePetSurfaceSpike,
 	closeNativePetDcompSurfaceSpike,
 	closeNativePetSurfaceSpike,
+	readNativePetSurfaceSpikeSnapshot,
 	shouldOwnHostVisibilityForNativePetSurfaceSpike,
+	submitNativePetSurfaceFrameProjection,
 	type NativePetSurfaceSpikeSnapshot,
 } from "../shell/native-pet-surface-spike";
 import type { PetWindowController } from "../shell/pet-window";
@@ -21,6 +23,15 @@ export interface NativeRendererFrameCacheEntry {
 	manifest: NativeRendererFrameProjectionManifest;
 	hasVisualSource: boolean;
 	hasHitTestSource: boolean;
+}
+
+interface NativeRendererFrameCacheRecord extends NativeRendererFrameCacheEntry {
+	frameProjection: {
+		visualSrc: string;
+		sampleSize: number;
+		frameCount: number;
+		alphaHitTestThreshold: number;
+	};
 }
 
 export type NativeRendererActionTransitionResult =
@@ -54,11 +65,13 @@ export interface NativeRendererAdapter {
 		result: PetRuntimeCommandResult,
 	): Promise<NativeRendererActionTransitionResult>;
 	getFrameCacheSnapshot?(): NativeRendererFrameCacheEntry[];
+	readSnapshot?(): Promise<NativeRendererSnapshot>;
 	close(): Promise<void>;
 }
 
 export function createWindowsNativeLayeredRendererAdapter(): NativeRendererAdapter {
-	const frameCache = new Map<string, NativeRendererFrameCacheEntry>();
+	const frameCache = new Map<string, NativeRendererFrameCacheRecord>();
+	let activeWindowController: PetWindowController | null = null;
 
 	return {
 		backend: "windows-native-layered",
@@ -69,6 +82,7 @@ export function createWindowsNativeLayeredRendererAdapter(): NativeRendererAdapt
 			suppressHostWindow,
 			frameProjectionPlans,
 		}) {
+			activeWindowController = windowController;
 			cacheFrameProjectionPlans(frameCache, frameProjectionPlans);
 			const openPlan = resolveOpenFrameProjectionPlan(frameProjectionPlans);
 
@@ -87,12 +101,26 @@ export function createWindowsNativeLayeredRendererAdapter(): NativeRendererAdapt
 			});
 		},
 		getFrameCacheSnapshot() {
-			return Array.from(frameCache.values());
+			return Array.from(frameCache.values()).map(
+				({ frameProjection: _frameProjection, ...entry }) => entry,
+			);
 		},
 		async submitRuntimeActionTransition(result) {
-			return resolveRuntimeActionTransition(frameCache, result);
+			const transition = resolveRuntimeActionTransition(frameCache, result);
+			if (transition.status === "accepted" && activeWindowController) {
+				const entry = frameCache.get(transition.cachePlanId);
+				if (entry) {
+					await submitNativePetSurfaceFrameProjection({
+						windowController: activeWindowController,
+						frameProjection: entry.frameProjection,
+					});
+				}
+			}
+			return transition;
 		},
+		readSnapshot: readNativePetSurfaceSpikeSnapshot,
 		async close() {
+			activeWindowController = null;
 			frameCache.clear();
 			await Promise.allSettled([
 				closeNativePetSurfaceSpike(),
@@ -103,7 +131,7 @@ export function createWindowsNativeLayeredRendererAdapter(): NativeRendererAdapt
 }
 
 function cacheFrameProjectionPlans(
-	frameCache: Map<string, NativeRendererFrameCacheEntry>,
+	frameCache: Map<string, NativeRendererFrameCacheRecord>,
 	plans: readonly NativeRendererFrameProjectionPlan[] | undefined,
 ): void {
 	frameCache.clear();
@@ -115,6 +143,12 @@ function cacheFrameProjectionPlans(
 			manifest: plan.manifest,
 			hasVisualSource: plan.visualSource.src.trim().length > 0,
 			hasHitTestSource: plan.visualSource.hitTestSrc.trim().length > 0,
+			frameProjection: {
+				visualSrc: plan.visualSource.src,
+				sampleSize: plan.manifest.logicalSize.maxEdgePx,
+				frameCount: plan.manifest.frameCount,
+				alphaHitTestThreshold: plan.manifest.alphaHitTestThreshold,
+			},
 		});
 	}
 }

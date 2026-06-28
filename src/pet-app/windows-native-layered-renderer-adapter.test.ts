@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createWindowsNativeLayeredRendererAdapter } from "./windows-native-layered-renderer-adapter";
 import type { PetWindowController } from "../shell/pet-window";
 import type { NativeRendererFrameProjectionPlan } from "./native-renderer-frame-projection";
@@ -9,6 +9,8 @@ const {
 	attachNativePetSurfaceSpikeMock,
 	closeNativePetSurfaceSpikeMock,
 	closeNativePetDcompSurfaceSpikeMock,
+	readNativePetSurfaceSpikeSnapshotMock,
+	submitNativePetSurfaceFrameProjectionMock,
 	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
 } = vi.hoisted(() => ({
 	attachNativePetSurfaceSpikeMock: vi.fn(async () => ({
@@ -25,6 +27,30 @@ const {
 	})),
 	closeNativePetSurfaceSpikeMock: vi.fn(async () => ({})),
 	closeNativePetDcompSurfaceSpikeMock: vi.fn(async () => ({})),
+	readNativePetSurfaceSpikeSnapshotMock: vi.fn(async () => ({
+		supported: true,
+		visible: true,
+		frameCount: 1,
+		width: 160,
+		height: 220,
+		x: 420,
+		y: 260,
+		currentFrameIndex: 0,
+		rightClickCount: 0,
+		lastError: null,
+	})),
+	submitNativePetSurfaceFrameProjectionMock: vi.fn(async () => ({
+		supported: true,
+		visible: true,
+		frameCount: 36,
+		width: 160,
+		height: 220,
+		x: 20,
+		y: 30,
+		currentFrameIndex: 0,
+		rightClickCount: 0,
+		lastError: null,
+	})),
 	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock: vi.fn(() => true),
 }));
 
@@ -32,6 +58,8 @@ vi.mock("../shell/native-pet-surface-spike", () => ({
 	attachNativePetSurfaceSpike: attachNativePetSurfaceSpikeMock,
 	closeNativePetSurfaceSpike: closeNativePetSurfaceSpikeMock,
 	closeNativePetDcompSurfaceSpike: closeNativePetDcompSurfaceSpikeMock,
+	readNativePetSurfaceSpikeSnapshot: readNativePetSurfaceSpikeSnapshotMock,
+	submitNativePetSurfaceFrameProjection: submitNativePetSurfaceFrameProjectionMock,
 	shouldOwnHostVisibilityForNativePetSurfaceSpike:
 		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
 }));
@@ -82,6 +110,15 @@ function createProjectionPlan(
 }
 
 describe("windows native layered renderer adapter", () => {
+	beforeEach(() => {
+		attachNativePetSurfaceSpikeMock.mockClear();
+		closeNativePetSurfaceSpikeMock.mockClear();
+		closeNativePetDcompSurfaceSpikeMock.mockClear();
+		readNativePetSurfaceSpikeSnapshotMock.mockClear();
+		submitNativePetSurfaceFrameProjectionMock.mockClear();
+		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockClear();
+	});
+
 	it("wraps the current native surface spike helpers behind the renderer adapter contract", async () => {
 		const adapter = createWindowsNativeLayeredRendererAdapter();
 		const root = document.createElement("div");
@@ -112,6 +149,17 @@ describe("windows native layered renderer adapter", () => {
 
 		expect(closeNativePetSurfaceSpikeMock).toHaveBeenCalledOnce();
 		expect(closeNativePetDcompSurfaceSpikeMock).toHaveBeenCalledOnce();
+	});
+
+	it("reads the latest native surface snapshot through the adapter", async () => {
+		const adapter = createWindowsNativeLayeredRendererAdapter();
+
+		await expect(adapter.readSnapshot?.()).resolves.toEqual(expect.objectContaining({
+			visible: true,
+			x: 420,
+			y: 260,
+		}));
+		expect(readNativePetSurfaceSpikeSnapshotMock).toHaveBeenCalledOnce();
 	});
 
 	it("passes the open idle projection into the native surface helper", async () => {
@@ -217,10 +265,11 @@ describe("windows native layered renderer adapter", () => {
 
 	it("resolves accepted runtime action transitions from cached projection manifests", async () => {
 		const adapter = createWindowsNativeLayeredRendererAdapter();
+		const windowController = {} as PetWindowController;
 
 		await adapter.attach({
 			root: document.createElement("div"),
-			windowController: {} as PetWindowController,
+			windowController,
 			suppressHostWindow: true,
 			frameProjectionPlans: [
 				createProjectionPlan(),
@@ -230,6 +279,7 @@ describe("windows native layered renderer adapter", () => {
 					submitOn: "action-switch",
 					actionToken: "feedback-head-pat",
 					actionGroupId: "feedback-head-pat",
+					visualSrc: "asset://suite/head-pat.webp",
 				}),
 			],
 		});
@@ -253,6 +303,16 @@ describe("windows native layered renderer adapter", () => {
 			actionGroupId: "feedback-head-pat",
 			playbackKind: "once-then-idle",
 		});
+		expect(submitNativePetSurfaceFrameProjectionMock).toHaveBeenCalledWith({
+			windowController,
+			frameProjection: {
+				visualSrc: "asset://suite/head-pat.webp",
+				sampleSize: 384,
+				frameCount: 36,
+				alphaHitTestThreshold: 18,
+			},
+		});
+		expect(closeNativePetSurfaceSpikeMock).not.toHaveBeenCalled();
 	});
 
 	it("ignores runtime action transitions without a cached projection plan", async () => {
@@ -283,5 +343,6 @@ describe("windows native layered renderer adapter", () => {
 			actionToken: "feedback-shy",
 			actionGroupId: "feedback-shy",
 		});
+		expect(submitNativePetSurfaceFrameProjectionMock).not.toHaveBeenCalled();
 	});
 });
