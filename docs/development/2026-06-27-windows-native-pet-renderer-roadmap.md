@@ -149,6 +149,13 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - unsupported action 不会造成桌宠消失或停留在旧帧。
 - runtime diagnostic 能表达当前 renderer backend 和低敏 action token / mode。
 
+阶段记录（2026-06-28）：
+
+- `attachPetNativeRendererController` 已返回 `PetNativeRendererController`，在 native renderer 可见且拥有 host visibility 时接收 runtime command result，并通过 adapter 的 `submitRuntimeActionTransition` 解析 cached projection plan。
+- `mountPetApp` 已把 chat bridge、control surface 与初始 interactivity dispatch 统一经过 `dispatchRuntimeCommand`，使 runtime-facing command result 可以转交 native renderer；普通 WebView 默认路径保持不创建 controller。
+- `WindowsNativeLayeredRendererAdapter` 已能从 JS 侧 frame cache 中解析 idle / action-switch transition，接受 `feedback-head-pat` 等已缓存 action plan，缺失 plan 时返回低敏 ignored reason，不直接解释业务状态。
+- native renderer attach success 且拥有 host visibility 时会暂停 WebView runtime idle rendering；fallback、用户显式 show WebView 或 unload 时恢复 WebView rendering active。
+
 ## Wave 3：Window Lifecycle、Position 与 DPI
 
 目标：把原生窗口从 smoke companion window 变成稳定 shell surface。

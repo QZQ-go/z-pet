@@ -54,23 +54,41 @@ function createAdapter(options: {
 	backend?: PetRendererBackend;
 	ownsHostVisibility?: boolean;
 	attach?: NativeRendererAdapter["attach"];
+	submitRuntimeActionTransition?: NativeRendererAdapter["submitRuntimeActionTransition"];
 } = {}): NativeRendererAdapter & {
 	attachMock: ReturnType<typeof vi.fn<NativeRendererAdapter["attach"]>>;
 	closeMock: ReturnType<typeof vi.fn<NativeRendererAdapter["close"]>>;
+	submitRuntimeActionTransitionMock: ReturnType<
+		typeof vi.fn<NonNullable<NativeRendererAdapter["submitRuntimeActionTransition"]>>
+	>;
 } {
 	const attachMock = vi.fn<NativeRendererAdapter["attach"]>(
 		options.attach ??
 			(async () => createSnapshot()),
 	);
 	const closeMock = vi.fn<NativeRendererAdapter["close"]>(async () => undefined);
+	const submitRuntimeActionTransitionMock = vi.fn<
+		NonNullable<NativeRendererAdapter["submitRuntimeActionTransition"]>
+	>(
+		options.submitRuntimeActionTransition ??
+			(async () => ({
+				status: "accepted",
+				cachePlanId: "feedback-head-pat:once-then-idle",
+				actionToken: "feedback-head-pat",
+				actionGroupId: "feedback-head-pat",
+				playbackKind: "once-then-idle",
+			})),
+	);
 
 	return {
 		backend: options.backend ?? "windows-native-layered",
 		ownsHostVisibility: options.ownsHostVisibility ?? true,
 		attach: attachMock,
+		submitRuntimeActionTransition: submitRuntimeActionTransitionMock,
 		close: closeMock,
 		attachMock,
 		closeMock,
+		submitRuntimeActionTransitionMock,
 	};
 }
 
@@ -104,15 +122,23 @@ describe("native renderer controller", () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		const adapter = createAdapter();
+		const setWebViewRenderingActive = vi.fn();
 
-		attachPetNativeRendererController({ root, windowController, adapter });
+		attachPetNativeRendererController({
+			root,
+			windowController,
+			adapter,
+			setWebViewRenderingActive,
+		});
 		await flushMicrotasks(4);
 
 		expect(adapter.attachMock).toHaveBeenCalledWith({
 			root,
 			windowController,
 			suppressHostWindow: false,
+			frameProjectionPlans: undefined,
 		});
+		expect(setWebViewRenderingActive).toHaveBeenCalledWith(false);
 		expect(windowController.showWindowCalls).toBe(0);
 
 		await windowController.triggerVisibilityChange(true);
@@ -133,16 +159,67 @@ describe("native renderer controller", () => {
 		);
 	});
 
+	it("submits accepted runtime action transitions only after native visibility is active", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const adapter = createAdapter();
+		const commandResult = {
+			status: "accepted",
+			mode: "feedback-head-pat",
+			actionToken: "feedback-head-pat",
+			actionGroupId: "feedback-head-pat",
+			snapshot: {
+				mode: "feedback-head-pat",
+				visualSlot: "feedback-head-pat",
+				actionToken: "feedback-head-pat",
+				actionGroupId: "feedback-head-pat",
+				updatedAt: "2026-06-28T00:00:00.000Z",
+			},
+		} as const;
+
+		const controller = attachPetNativeRendererController({
+			root,
+			windowController,
+			adapter,
+		});
+
+		await controller?.submitRuntimeCommandResult(commandResult);
+		expect(adapter.submitRuntimeActionTransitionMock).not.toHaveBeenCalled();
+
+		await flushMicrotasks(4);
+		await controller?.submitRuntimeCommandResult(commandResult);
+
+		expect(adapter.submitRuntimeActionTransitionMock).toHaveBeenCalledWith(commandResult);
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				category: "native-pet-renderer-action-transition",
+				severity: "info",
+				payload: expect.objectContaining({
+					actionToken: "feedback-head-pat",
+					cachePlanId: "feedback-head-pat:once-then-idle",
+					playbackKind: "once-then-idle",
+				}),
+			}),
+		);
+	});
+
 	it("restores the WebView host when attach returns unsupported", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
+		const setWebViewRenderingActive = vi.fn();
 		const adapter = createAdapter({
 			attach: async () => createSnapshot({ supported: false, visible: false }),
 		});
 
-		attachPetNativeRendererController({ root, windowController, adapter });
+		attachPetNativeRendererController({
+			root,
+			windowController,
+			adapter,
+			setWebViewRenderingActive,
+		});
 		await flushMicrotasks(4);
 
+		expect(setWebViewRenderingActive).toHaveBeenCalledWith(true);
 		expect(windowController.windowOperationCalls).toContain("show-window");
 		expect(adapter.closeMock).toHaveBeenCalledOnce();
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
@@ -244,13 +321,21 @@ describe("native renderer controller", () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		const adapter = createAdapter();
+		const setWebViewRenderingActive = vi.fn();
 
-		attachPetNativeRendererController({ root, windowController, adapter });
+		attachPetNativeRendererController({
+			root,
+			windowController,
+			adapter,
+			setWebViewRenderingActive,
+		});
 		await flushMicrotasks(4);
 
 		await windowController.triggerVisibilityChange(true, { reason: "visible" });
 		await flushMicrotasks(4);
 
+		expect(setWebViewRenderingActive).toHaveBeenNthCalledWith(1, false);
+		expect(setWebViewRenderingActive).toHaveBeenNthCalledWith(2, true);
 		expect(adapter.closeMock).toHaveBeenCalledOnce();
 		const hideCallsBefore = windowController.windowOperationCalls.filter(
 			(operation) => operation === "hide-window-transient",

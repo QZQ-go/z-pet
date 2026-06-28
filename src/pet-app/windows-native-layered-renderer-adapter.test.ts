@@ -214,4 +214,74 @@ describe("windows native layered renderer adapter", () => {
 
 		expect(adapter.getFrameCacheSnapshot?.()).toEqual([]);
 	});
+
+	it("resolves accepted runtime action transitions from cached projection manifests", async () => {
+		const adapter = createWindowsNativeLayeredRendererAdapter();
+
+		await adapter.attach({
+			root: document.createElement("div"),
+			windowController: {} as PetWindowController,
+			suppressHostWindow: true,
+			frameProjectionPlans: [
+				createProjectionPlan(),
+				createProjectionPlan({
+					id: "feedback-head-pat:once-then-idle",
+					playbackKind: "once-then-idle",
+					submitOn: "action-switch",
+					actionToken: "feedback-head-pat",
+					actionGroupId: "feedback-head-pat",
+				}),
+			],
+		});
+
+		await expect(adapter.submitRuntimeActionTransition?.({
+			status: "accepted",
+			mode: "feedback-head-pat",
+			actionToken: "feedback-head-pat",
+			actionGroupId: "feedback-head-pat",
+			snapshot: {
+				mode: "feedback-head-pat",
+				visualSlot: "feedback-head-pat",
+				actionToken: "feedback-head-pat",
+				actionGroupId: "feedback-head-pat",
+				updatedAt: "2026-06-28T00:00:00.000Z",
+			},
+		})).resolves.toEqual({
+			status: "accepted",
+			cachePlanId: "feedback-head-pat:once-then-idle",
+			actionToken: "feedback-head-pat",
+			actionGroupId: "feedback-head-pat",
+			playbackKind: "once-then-idle",
+		});
+	});
+
+	it("ignores runtime action transitions without a cached projection plan", async () => {
+		const adapter = createWindowsNativeLayeredRendererAdapter();
+
+		await adapter.attach({
+			root: document.createElement("div"),
+			windowController: {} as PetWindowController,
+			suppressHostWindow: true,
+			frameProjectionPlans: [createProjectionPlan()],
+		});
+
+		await expect(adapter.submitRuntimeActionTransition?.({
+			status: "accepted",
+			mode: "feedback-shy",
+			actionToken: "feedback-shy",
+			actionGroupId: "feedback-shy",
+			snapshot: {
+				mode: "feedback-shy",
+				visualSlot: "feedback-shy",
+				actionToken: "feedback-shy",
+				actionGroupId: "feedback-shy",
+				updatedAt: "2026-06-28T00:00:00.000Z",
+			},
+		})).resolves.toEqual({
+			status: "ignored",
+			reason: "missing-cache-plan",
+			actionToken: "feedback-shy",
+			actionGroupId: "feedback-shy",
+		});
+	});
 });

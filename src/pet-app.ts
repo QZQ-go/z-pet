@@ -9,6 +9,7 @@ import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import {
 	attachPetNativeRendererController,
+	type PetNativeRendererController,
 } from "./pet-app/native-renderer-controller";
 import { createNativeRendererFrameProjection } from "./pet-app/native-renderer-frame-projection";
 import { shouldSuppressInitialWindowRevealForPetRenderer } from "./pet-app/pet-renderer-backend";
@@ -557,8 +558,16 @@ export function mountPetApp(
 
 	let runtime: PetRuntime;
 	let controlSurface: PetControlSurface;
+	let nativeRendererController: PetNativeRendererController | null = null;
 	const getRuntime = (): PetRuntime => runtime;
 	const getControlSurface = (): PetControlSurface => controlSurface;
+	const dispatchRuntimeCommand = async (
+		command: Parameters<PetRuntime["dispatch"]>[0],
+	) => {
+		const result = await runtime.dispatch(command);
+		await nativeRendererController?.submitRuntimeCommandResult(result);
+		return result;
+	};
 
 	runtime = createMountedPetRuntime({
 		elements: mountedElements,
@@ -615,7 +624,7 @@ export function mountPetApp(
 			preferencesSnapshotController.getActiveRuntimeProjection()
 				.triggerBindings,
 		dispatchRuntimeCommand(command) {
-			return runtime.dispatch(command);
+			return dispatchRuntimeCommand(command);
 		},
 		isChatStageActive: () =>
 			defaultPetChatHandoffController.getState() === "chatDocked",
@@ -632,7 +641,7 @@ export function mountPetApp(
 		syncWindowLayout: windowLayoutSync.syncWindowLayout,
 		openResizeEditor: openIsolatedResizeEditor,
 		dispatchRuntimeCommand(command) {
-			void runtime.dispatch(command);
+			void dispatchRuntimeCommand(command);
 		},
 	});
 
@@ -641,7 +650,7 @@ export function mountPetApp(
 	visualGeometryController.applyDefaultVisualGeometry();
 	refreshVisualBounds(currentMode);
 
-	void runtime.dispatch({ type: "set-interactive", interactive: false });
+	void dispatchRuntimeCommand({ type: "set-interactive", interactive: false });
 	attachPetWindowListeners({
 		windowController,
 		preferencesService,
@@ -656,9 +665,12 @@ export function mountPetApp(
 		refreshVisualBounds,
 	});
 
-	attachPetNativeRendererController({
+	nativeRendererController = attachPetNativeRendererController({
 		root,
 		windowController,
+		setWebViewRenderingActive: (active) => {
+			runtime.setRenderingActive(active);
+		},
 		frameProjection: createNativeRendererFrameProjection({
 			runtimeProjection: initialRuntimeProjection,
 			resolveSnapshot: (slot) => activeImageManager.resolveSnapshot(slot),

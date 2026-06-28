@@ -22,6 +22,12 @@ const {
 	createPetRuntimeCallArgs,
 	createPetRuntimeDispatches,
 	createPetRuntimeImplementation,
+	attachNativePetSurfaceSpikeMock,
+	closeNativePetSurfaceSpikeMock,
+	closeNativePetDcompSurfaceSpikeMock,
+	shouldEnableNativePetSurfaceSpikeMock,
+	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
+	runtimeSetRenderingActiveCalls,
 } = vi.hoisted(() => ({
 	createPetRuntimeMock: vi.fn(),
 	createPetRuntimeCallArgs: [] as Array<Record<string, unknown>>,
@@ -29,6 +35,12 @@ const {
 	createPetRuntimeImplementation: {
 		current: null as null | ((options: any) => any),
 	},
+	attachNativePetSurfaceSpikeMock: vi.fn(async (): Promise<unknown> => null),
+	closeNativePetSurfaceSpikeMock: vi.fn(async () => ({})),
+	closeNativePetDcompSurfaceSpikeMock: vi.fn(async () => ({})),
+	shouldEnableNativePetSurfaceSpikeMock: vi.fn(() => false),
+	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock: vi.fn(() => false),
+	runtimeSetRenderingActiveCalls: [] as boolean[],
 }));
 
 vi.mock("../runtime/pet-runtime", async (importOriginal) => {
@@ -44,6 +56,10 @@ vi.mock("../runtime/pet-runtime", async (importOriginal) => {
 				createPetRuntimeDispatches.push(command);
 				return runtime.dispatch(command);
 			},
+			setRenderingActive(active: boolean) {
+				runtimeSetRenderingActiveCalls.push(active);
+				runtime.setRenderingActive(active);
+			},
 		};
 	};
 
@@ -54,6 +70,25 @@ vi.mock("../runtime/pet-runtime", async (importOriginal) => {
 		createPetRuntime: createPetRuntimeMock,
 	};
 });
+
+vi.mock("../shell/native-pet-surface-spike", () => ({
+	attachNativePetSurfaceSpike: attachNativePetSurfaceSpikeMock,
+	closeNativePetSurfaceSpike: closeNativePetSurfaceSpikeMock,
+	closeNativePetDcompSurfaceSpike: closeNativePetDcompSurfaceSpikeMock,
+	shouldEnableNativePetSurfaceSpike: shouldEnableNativePetSurfaceSpikeMock,
+	shouldOwnHostVisibilityForNativePetSurfaceSpike:
+		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
+}));
+
+vi.mock("./pet-renderer-backend", () => ({
+	resolvePetRendererBackend: () =>
+		shouldEnableNativePetSurfaceSpikeMock()
+			? "windows-native-layered"
+			: "webview",
+	shouldSuppressInitialWindowRevealForPetRenderer: () =>
+		shouldEnableNativePetSurfaceSpikeMock() &&
+		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock(),
+}));
 
 describe("pet-app runtime sync", () => {
 	beforeEach(() => {
@@ -77,6 +112,14 @@ describe("pet-app runtime sync", () => {
 		createPetRuntimeMock.mockClear();
 		createPetRuntimeCallArgs.length = 0;
 		createPetRuntimeDispatches.length = 0;
+		attachNativePetSurfaceSpikeMock.mockClear();
+		closeNativePetSurfaceSpikeMock.mockClear();
+		closeNativePetDcompSurfaceSpikeMock.mockClear();
+		shouldEnableNativePetSurfaceSpikeMock.mockReset();
+		shouldEnableNativePetSurfaceSpikeMock.mockReturnValue(false);
+		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockReset();
+		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockReturnValue(false);
+		runtimeSetRenderingActiveCalls.length = 0;
 	});
 
 	it("syncs appearance updates pushed from the external console storage", async () => {
@@ -522,6 +565,43 @@ describe("pet-app runtime sync", () => {
 				"rest-popsicle",
 			]),
 		});
+	});
+
+	it("pauses WebView runtime rendering while the native renderer owns visibility", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		shouldEnableNativePetSurfaceSpikeMock.mockReturnValue(true);
+		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockReturnValue(true);
+		attachNativePetSurfaceSpikeMock.mockResolvedValue({
+			supported: true,
+			visible: true,
+			frameCount: 1,
+			width: 160,
+			height: 220,
+			x: 20,
+			y: 30,
+			currentFrameIndex: 0,
+			rightClickCount: 0,
+			lastError: null,
+		});
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+			windowController,
+		});
+		await flushMicrotasks(6);
+
+		await windowController.triggerVisibilityChange(true, { reason: "visible" });
+		await flushMicrotasks(4);
+
+		expect(runtimeSetRenderingActiveCalls).toContain(false);
+		expect(runtimeSetRenderingActiveCalls).toContain(true);
+		expect(runtimeSetRenderingActiveCalls.indexOf(false)).toBeLessThan(
+			runtimeSetRenderingActiveCalls.lastIndexOf(true),
+		);
+		expect(closeNativePetSurfaceSpikeMock).toHaveBeenCalledOnce();
+		expect(closeNativePetDcompSurfaceSpikeMock).toHaveBeenCalledOnce();
 	});
 
 	it("restores custom sprite replacements on remount from persisted preferences", async () => {

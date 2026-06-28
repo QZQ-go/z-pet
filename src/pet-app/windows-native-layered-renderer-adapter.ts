@@ -6,6 +6,7 @@ import {
 	type NativePetSurfaceSpikeSnapshot,
 } from "../shell/native-pet-surface-spike";
 import type { PetWindowController } from "../shell/pet-window";
+import type { PetRuntimeCommandResult } from "../runtime/pet-runtime-contract";
 import type {
 	NativeRendererFrameProjectionManifest,
 	NativeRendererFrameProjectionPlan,
@@ -22,6 +23,24 @@ export interface NativeRendererFrameCacheEntry {
 	hasHitTestSource: boolean;
 }
 
+export type NativeRendererActionTransitionResult =
+	| {
+			status: "accepted";
+			cachePlanId: string;
+			actionToken: string;
+			actionGroupId: string;
+			playbackKind: NativeRendererFrameProjectionManifest["playbackKind"];
+	  }
+	| {
+			status: "ignored";
+			reason:
+				| "runtime-command-ignored"
+				| "missing-action-token"
+				| "missing-cache-plan";
+			actionToken?: string;
+			actionGroupId?: string;
+	  };
+
 export interface NativeRendererAdapter {
 	backend: PetRendererBackend;
 	ownsHostVisibility: boolean;
@@ -31,6 +50,9 @@ export interface NativeRendererAdapter {
 		suppressHostWindow: boolean;
 		frameProjectionPlans?: readonly NativeRendererFrameProjectionPlan[];
 	}): Promise<NativeRendererSnapshot | null>;
+	submitRuntimeActionTransition?(
+		result: PetRuntimeCommandResult,
+	): Promise<NativeRendererActionTransitionResult>;
 	getFrameCacheSnapshot?(): NativeRendererFrameCacheEntry[];
 	close(): Promise<void>;
 }
@@ -67,6 +89,9 @@ export function createWindowsNativeLayeredRendererAdapter(): NativeRendererAdapt
 		getFrameCacheSnapshot() {
 			return Array.from(frameCache.values());
 		},
+		async submitRuntimeActionTransition(result) {
+			return resolveRuntimeActionTransition(frameCache, result);
+		},
 		async close() {
 			frameCache.clear();
 			await Promise.allSettled([
@@ -101,4 +126,65 @@ function resolveOpenFrameProjectionPlan(
 		plan.cacheCommit.submitOn === "open" &&
 		plan.manifest.playbackKind === "idle-loop"
 	) ?? null;
+}
+
+function resolveRuntimeActionTransition(
+	frameCache: ReadonlyMap<string, NativeRendererFrameCacheEntry>,
+	result: PetRuntimeCommandResult,
+): NativeRendererActionTransitionResult {
+	if (result.status !== "accepted") {
+		return {
+			status: "ignored",
+			reason: "runtime-command-ignored",
+			actionToken: result.actionToken,
+			actionGroupId: result.actionGroupId,
+		};
+	}
+
+	if (result.mode === "idle" && result.snapshot.visualSlot === "idle") {
+		const idleEntry = Array.from(frameCache.values()).find((entry) =>
+			entry.submitOn === "open" &&
+			entry.manifest.playbackKind === "idle-loop"
+		);
+		if (idleEntry) {
+			return createAcceptedActionTransition(idleEntry);
+		}
+	}
+
+	const actionToken = result.actionToken ?? result.snapshot.actionToken;
+	if (!actionToken) {
+		return { status: "ignored", reason: "missing-action-token" };
+	}
+
+	const entry = Array.from(frameCache.values()).find((candidate) =>
+		candidate.submitOn === "action-switch" &&
+		candidate.manifest.actionToken === actionToken &&
+		(
+			!result.actionGroupId ||
+			candidate.manifest.actionGroupId === result.actionGroupId
+		)
+	);
+
+	if (!entry) {
+		return {
+			status: "ignored",
+			reason: "missing-cache-plan",
+			actionToken,
+			actionGroupId: result.actionGroupId,
+		};
+	}
+
+	return createAcceptedActionTransition(entry);
+}
+
+function createAcceptedActionTransition(
+	entry: NativeRendererFrameCacheEntry,
+): NativeRendererActionTransitionResult {
+	return {
+		status: "accepted",
+		cachePlanId: entry.id,
+		actionToken: entry.manifest.actionToken,
+		actionGroupId: entry.manifest.actionGroupId,
+		playbackKind: entry.manifest.playbackKind,
+	};
 }

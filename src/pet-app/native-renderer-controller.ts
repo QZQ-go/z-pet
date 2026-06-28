@@ -1,4 +1,5 @@
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import type { PetRuntimeCommandResult } from "../runtime/pet-runtime-contract";
 import type { PetWindowController } from "../shell/pet-window";
 import {
 	resolvePetRendererBackend,
@@ -45,6 +46,12 @@ interface AttachPetNativeRendererControllerOptions {
 	windowController: PetWindowController;
 	adapter?: NativeRendererAdapter | null;
 	frameProjection?: NativeRendererFrameProjectionResult | null;
+	setWebViewRenderingActive?: (active: boolean) => void;
+}
+
+export interface PetNativeRendererController {
+	submitRuntimeCommandResult(result: PetRuntimeCommandResult): Promise<void>;
+	isNativeRendererVisible(): boolean;
 }
 
 const NATIVE_HOST_VISIBILITY_GUARD_INTERVAL_MS = 250;
@@ -54,9 +61,10 @@ export function attachPetNativeRendererController({
 	windowController,
 	adapter = createInitialNativeRendererAdapter(),
 	frameProjection = null,
-}: AttachPetNativeRendererControllerOptions): void {
+	setWebViewRenderingActive,
+}: AttachPetNativeRendererControllerOptions): PetNativeRendererController | null {
 	if (!adapter) {
-		return;
+		return null;
 	}
 
 	let nativeRendererOwnsVisibility = false;
@@ -74,6 +82,21 @@ export function attachPetNativeRendererController({
 
 	const closeNativeRenderer = (): void => {
 		void adapter.close();
+	};
+
+	const setHostRenderingActive = (active: boolean): void => {
+		try {
+			setWebViewRenderingActive?.(active);
+		} catch (error) {
+			recordRendererDiagnostic({
+				surface: "main",
+				category: "native-pet-renderer-webview-rendering",
+				severity: "warn",
+				message: "failed to update WebView rendering activity for native pet renderer",
+				error,
+				payload: { backend: adapter.backend, active },
+			});
+		}
 	};
 
 	const hideHostWindow = (reason: string): void => {
@@ -120,10 +143,12 @@ export function attachPetNativeRendererController({
 	const releaseNativeRendererForWebView = (): void => {
 		userReleasedToWebView = true;
 		if (!nativeRendererOwnsVisibility) {
+			setHostRenderingActive(true);
 			return;
 		}
 
 		nativeRendererOwnsVisibility = false;
+		setHostRenderingActive(true);
 		clearVisibilityGuard();
 		closeNativeRenderer();
 	};
@@ -133,6 +158,7 @@ export function attachPetNativeRendererController({
 		snapshot?: NativeRendererSnapshot | null,
 	): void => {
 		nativeRendererOwnsVisibility = false;
+		setHostRenderingActive(true);
 		clearVisibilityGuard();
 		closeNativeRenderer();
 		void windowController.showWindow?.().catch((error) => {
@@ -183,6 +209,7 @@ export function attachPetNativeRendererController({
 
 	window.addEventListener("beforeunload", () => {
 		clearVisibilityGuard();
+		setHostRenderingActive(true);
 		closeNativeRenderer();
 	}, { once: true });
 
@@ -192,7 +219,7 @@ export function attachPetNativeRendererController({
 		restoreWebViewFallback,
 	});
 	if (resolvedFrameProjectionPlans === null) {
-		return;
+		return null;
 	}
 
 	void adapter.attach({
@@ -210,6 +237,7 @@ export function attachPetNativeRendererController({
 			if (snapshot?.supported && snapshot.visible) {
 				if (adapter.ownsHostVisibility) {
 					nativeRendererOwnsVisibility = true;
+					setHostRenderingActive(false);
 					enforceHostHidden("attached");
 				}
 				recordAttachResult({
@@ -238,6 +266,49 @@ export function attachPetNativeRendererController({
 				payload: { backend: adapter.backend },
 			});
 		});
+
+	return {
+		async submitRuntimeCommandResult(result) {
+			if (!nativeRendererOwnsVisibility) {
+				return;
+			}
+
+			const transitionResult =
+				await adapter.submitRuntimeActionTransition?.(result);
+			if (!transitionResult) {
+				return;
+			}
+
+			recordRendererDiagnostic({
+				surface: "main",
+				category: transitionResult.status === "accepted"
+					? "native-pet-renderer-action-transition"
+					: "native-pet-renderer-action-transition-ignored",
+				severity: transitionResult.status === "accepted" ? "info" : "warn",
+				message: transitionResult.status === "accepted"
+					? "submitted runtime action transition to native pet renderer"
+					: "ignored native pet renderer runtime action transition",
+				payload: {
+					backend: adapter.backend,
+					status: transitionResult.status,
+					reason: transitionResult.status === "ignored"
+						? transitionResult.reason
+						: null,
+					actionToken: transitionResult.actionToken ?? null,
+					actionGroupId: transitionResult.actionGroupId ?? null,
+					cachePlanId: transitionResult.status === "accepted"
+						? transitionResult.cachePlanId
+						: null,
+					playbackKind: transitionResult.status === "accepted"
+						? transitionResult.playbackKind
+						: null,
+				},
+			});
+		},
+		isNativeRendererVisible() {
+			return nativeRendererOwnsVisibility;
+		},
+	};
 }
 
 function resolveFrameProjectionPlans({
