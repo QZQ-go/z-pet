@@ -141,6 +141,24 @@ export function parseArgs(argv) {
 	return options;
 }
 
+export function calculateWindowsCounterTimeoutMs(options) {
+	const maxSamples = Math.max(
+		1,
+		Math.ceil(options.durationSeconds / options.sampleIntervalSeconds),
+	);
+	const samplingSeconds = options.durationSeconds;
+	const perSampleOverheadSeconds = maxSamples * 3;
+	const processSnapshotBudgetSeconds = 60;
+	const startupAndJsonBudgetSeconds = 120;
+
+	return (
+		samplingSeconds
+		+ perSampleOverheadSeconds
+		+ processSnapshotBudgetSeconds
+		+ startupAndJsonBudgetSeconds
+	) * 1000;
+}
+
 function printHelp() {
 	console.log(`Usage:
   npm run ops:measure-visible-pet-performance -- --scenario idle
@@ -681,7 +699,7 @@ for ($sampleIndex = 0; $sampleIndex -lt ${maxSamples}; $sampleIndex++) {
 		"powershell",
 		["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", powershellScript],
 		{
-			timeout: (options.durationSeconds * 3 + 60) * 1000,
+			timeout: calculateWindowsCounterTimeoutMs(options),
 			maxBuffer: 100 * 1024 * 1024,
 		},
 	);

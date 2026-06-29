@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	calculateWindowsCounterTimeoutMs,
 	parseArgs,
 	renderReport,
 	summarizeWindowsCounters,
@@ -123,6 +124,21 @@ describe('visible pet performance measurement ops script', () => {
 	it('rejects unknown renderer backend metadata', () => {
 		expect(() => parseArgs(['--renderer-backend', 'native-ish'])).toThrow(
 			'Unsupported --renderer-backend: native-ish',
+		);
+	});
+
+	it('budgets Windows counter timeout for long repeated soak samples', () => {
+		const options = parseArgs([
+			'--scenario',
+			'action',
+			'--duration-seconds',
+			'90',
+			'--sample-interval-seconds',
+			'1',
+		]);
+
+		expect(calculateWindowsCounterTimeoutMs(options)).toBe(
+			(90 + 90 * 3 + 60 + 120) * 1000,
 		);
 	});
 

@@ -194,7 +194,7 @@ describe("native renderer validation runner", () => {
 		]))[0];
 
 		expect(calculateMeasureTimeoutMs(validationCase)).toBe(
-			((30 * 3 + 60) * 3 + 5 * 2 + 90) * 1000,
+			((30 + 30 * 3 + 180) * 3 + 5 * 2 + 180) * 1000,
 		);
 	});
 

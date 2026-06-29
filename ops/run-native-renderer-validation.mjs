@@ -345,14 +345,20 @@ export function buildMeasureArgs(validationCase, outputFile) {
 }
 
 export function calculateMeasureTimeoutMs(validationCase) {
-	const perRunSeconds = validationCase.durationSeconds * 3 + 60;
+	const samplesPerRun = Math.max(
+		1,
+		Math.ceil(
+			validationCase.durationSeconds / validationCase.sampleIntervalSeconds,
+		),
+	);
+	const perRunSeconds = validationCase.durationSeconds + samplesPerRun * 3 + 180;
 	const gapSeconds = validationCase.repeatGapSeconds
 		* Math.max(0, validationCase.repeatRuns - 1);
-	const cleanupBudgetSeconds = 90;
+	const reportAndCleanupBudgetSeconds = 180;
 	return (
 		perRunSeconds * validationCase.repeatRuns
 		+ gapSeconds
-		+ cleanupBudgetSeconds
+		+ reportAndCleanupBudgetSeconds
 	) * 1000;
 }
 
