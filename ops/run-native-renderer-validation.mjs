@@ -166,6 +166,7 @@ export function parseArgs(argv) {
 		outputDir: null,
 		waitTimeoutSeconds: 120,
 		startupSettleSeconds: 5,
+		caseIds: [],
 		dryRun: false,
 	};
 
@@ -197,6 +198,9 @@ export function parseArgs(argv) {
 			index += 1;
 		} else if (arg === "--startup-settle-seconds") {
 			options.startupSettleSeconds = Number(argv[index + 1]);
+			index += 1;
+		} else if (arg === "--case-id") {
+			options.caseIds.push(argv[index + 1]);
 			index += 1;
 		} else if (arg === "--dry-run") {
 			options.dryRun = true;
@@ -235,6 +239,7 @@ Options:
   --output-dir local/performance/visible-pet/native-renderer-validation/<run>
   --wait-timeout-seconds 120
   --startup-settle-seconds 5
+  --case-id webview-default-dev  Run only the selected matrix case; repeatable
   --dry-run                   Render the run plan without launching Tauri
 `);
 }
@@ -266,7 +271,22 @@ function assertNonNegativeNumberOrNull(name, value) {
 }
 
 export function buildValidationCases(options) {
-	return VALIDATION_CASES[options.matrix].map((validationCase) => ({
+	const cases = VALIDATION_CASES[options.matrix];
+	const unknownCaseIds = options.caseIds.filter(
+		(caseId) => !cases.some((validationCase) => validationCase.id === caseId),
+	);
+	if (unknownCaseIds.length > 0) {
+		throw new Error(
+			`Unknown --case-id for ${options.matrix}: ${unknownCaseIds.join(", ")}`,
+		);
+	}
+
+	const selectedCaseIds = new Set(options.caseIds);
+	return cases
+		.filter((validationCase) =>
+			selectedCaseIds.size === 0 || selectedCaseIds.has(validationCase.id)
+		)
+		.map((validationCase) => ({
 		...validationCase,
 		durationSeconds: options.durationSeconds ?? validationCase.durationSeconds ?? 30,
 		sampleIntervalSeconds: options.sampleIntervalSeconds,
@@ -322,6 +342,18 @@ export function buildMeasureArgs(validationCase, outputFile) {
 		"--output",
 		outputFile,
 	];
+}
+
+export function calculateMeasureTimeoutMs(validationCase) {
+	const perRunSeconds = validationCase.durationSeconds * 3 + 60;
+	const gapSeconds = validationCase.repeatGapSeconds
+		* Math.max(0, validationCase.repeatRuns - 1);
+	const cleanupBudgetSeconds = 90;
+	return (
+		perRunSeconds * validationCase.repeatRuns
+		+ gapSeconds
+		+ cleanupBudgetSeconds
+	) * 1000;
 }
 
 export function renderRunPlan({ cases, outputDir }) {
@@ -672,10 +704,7 @@ async function runValidationCase({ validationCase, repoRoot, outputDir, options 
 			cwd: repoRoot,
 			encoding: "utf8",
 			maxBuffer: 50 * 1024 * 1024,
-			timeout:
-				(validationCase.durationSeconds * validationCase.repeatRuns
-					+ validationCase.repeatGapSeconds * Math.max(0, validationCase.repeatRuns - 1)
-					+ 90) * 1000,
+			timeout: calculateMeasureTimeoutMs(validationCase),
 		});
 	} finally {
 		await stopProcessTree(childPid);

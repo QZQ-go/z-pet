@@ -81,3 +81,9 @@ npm run ops:run-native-renderer-validation -- --matrix action-soak-dev
 The soak matrix enables `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-once-loop-idle-repeat` and runs the repeated native action-switch candidate at `3 runs x 90s` by default. Use command-line duration and repeat overrides only for local smoke, not formal release evidence.
 
 The runner writes reports under `local/performance/visible-pet/native-renderer-validation/` by default. These reports remain gitignored; copy only concise, reviewed observations into the active roadmap. The helper does not replace manual observation for transparency, drag, click-through, right-click control entry, DPI / multi-display behavior, action-switch visual correctness, or release-package validation.
+
+When a matrix is interrupted after some cases already wrote reports, resume the missing cases with repeated `--case-id` filters:
+
+```bash
+npm run ops:run-native-renderer-validation -- --matrix idle-dev --case-id native-30fps-320-dev --case-id native-30fps-640-dev --output-dir local/performance/visible-pet/native-renderer-validation/<existing-run>
+```

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildMeasureArgs,
 	buildValidationCases,
+	calculateMeasureTimeoutMs,
 	defaultOutputDir,
 	findMatchingWindowProcess,
 	parseArgs,
@@ -80,6 +81,36 @@ describe("native renderer validation runner", () => {
 		expect(plan).toContain("Tauri dev args: --release");
 	});
 
+	it("filters a matrix by repeatable case ids", () => {
+		const options = parseArgs([
+			"--matrix",
+			"idle-dev",
+			"--case-id",
+			"native-30fps-320-dev",
+			"--case-id",
+			"native-30fps-640-dev",
+		]);
+		const cases = buildValidationCases(options);
+
+		expect(cases.map((validationCase) => validationCase.id)).toEqual([
+			"native-30fps-320-dev",
+			"native-30fps-640-dev",
+		]);
+	});
+
+	it("rejects unknown case ids for the selected matrix", () => {
+		const options = parseArgs([
+			"--matrix",
+			"idle-dev",
+			"--case-id",
+			"native-30fps-640-action-soak-dev",
+		]);
+
+		expect(() => buildValidationCases(options)).toThrow(
+			"Unknown --case-id for idle-dev: native-30fps-640-action-soak-dev",
+		);
+	});
+
 	it("builds the action-switch matrix with the dev validation sequence enabled", () => {
 		const options = parseArgs(["--matrix", "action-switch-dev"]);
 		const cases = buildValidationCases(options);
@@ -152,6 +183,19 @@ describe("native renderer validation runner", () => {
 		expect(args).toContain("windows-native-layered");
 		expect(args).toContain("--output");
 		expect(args).toContain("local/report.md");
+	});
+
+	it("budgets measurement timeout for repeated Windows counter collection", () => {
+		const validationCase = buildValidationCases(parseArgs([
+			"--matrix",
+			"idle-dev",
+			"--case-id",
+			"native-30fps-320-dev",
+		]))[0];
+
+		expect(calculateMeasureTimeoutMs(validationCase)).toBe(
+			((30 * 3 + 60) * 3 + 5 * 2 + 90) * 1000,
+		);
 	});
 
 	it("matches native windows discovered outside MainWindowTitle", () => {
