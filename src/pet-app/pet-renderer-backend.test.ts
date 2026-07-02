@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { resolvePetRendererBackendFromConfig } from "./pet-renderer-backend";
+import {
+	resolvePetRendererBackendFromConfig,
+	shouldSuppressInitialWindowRevealForPetRendererFromConfig,
+} from "./pet-renderer-backend";
 
 describe("pet renderer backend", () => {
 	it("keeps the default renderer on WebView", () => {
@@ -25,21 +28,27 @@ describe("pet renderer backend", () => {
 		})).toBe("windows-native-layered");
 	});
 
-	it("ignores native layered requests outside Windows Tauri dev runtime", () => {
-		expect(resolvePetRendererBackendFromConfig({
-			dev: false,
-			isWindowsTauri: true,
-			nativeLayeredRequested: true,
-		})).toBe("webview");
-		expect(resolvePetRendererBackendFromConfig({
-			dev: true,
-			isWindowsTauri: false,
-			nativeLayeredRequested: true,
-		})).toBe("webview");
+	it("allows the experimental renderer preference in packaged Windows runtime", () => {
 		expect(resolvePetRendererBackendFromConfig({
 			dev: false,
 			isWindowsTauri: true,
 			rendererPreference: "windows-native-layered-experimental",
+		})).toBe("windows-native-layered");
+	});
+
+	it("keeps dev-only native layered requests out of packaged runtime", () => {
+		expect(resolvePetRendererBackendFromConfig({
+			dev: false,
+			isWindowsTauri: true,
+			nativeLayeredRequested: true,
+		})).toBe("webview");
+	});
+
+	it("ignores native layered requests outside Windows Tauri runtime", () => {
+		expect(resolvePetRendererBackendFromConfig({
+			dev: true,
+			isWindowsTauri: false,
+			nativeLayeredRequested: true,
 		})).toBe("webview");
 		expect(resolvePetRendererBackendFromConfig({
 			dev: true,
@@ -54,5 +63,13 @@ describe("pet renderer backend", () => {
 			isWindowsTauri: true,
 			performancePowerMode: "low-power",
 		})).toBe("webview");
+	});
+
+	it("suppresses initial WebView reveal for the explicit experimental native renderer preference", () => {
+		expect(shouldSuppressInitialWindowRevealForPetRendererFromConfig({
+			dev: false,
+			isWindowsTauri: true,
+			rendererPreference: "windows-native-layered-experimental",
+		})).toBe(true);
 	});
 });

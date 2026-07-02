@@ -258,7 +258,9 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - 2026-06-29 已完成 native action-switch 正式候选矩阵，报告位于 gitignored `local/performance/visible-pet/native-renderer-validation/action-switch-formal-2026-06-29`。矩阵使用 `idle-once-loop-idle` dev validation sequence，通过 runtime command 触发 `feedback-head-pat` once、`rest-phone` loop 和 stop 回 idle；关键摘要：total avg 3D mean `4.922`、z-pet WebView median / p95 sample mean `0` / `11.151`、DWM avg row mean `0.107`、GDI objects 三轮固定 `130`、USER objects mean `121.667`。
 - 2026-06-29 已完成 repeated action switching soak 正式候选矩阵，报告位于 gitignored `local/performance/visible-pet/native-renderer-validation/action-soak-formal-2026-06-29`。矩阵按默认 `3 runs × 90s / 1s` 使用 `idle-once-loop-idle-repeat` 重复 native cached frame replacement；关键摘要：total avg 3D mean `2.745`、z-pet WebView median / p95 sample mean `0` / `19.216`、DWM avg row mean `0`、GDI objects 三轮固定 `127`、USER objects `106` / `109` / `106`，handles、threads 与内存没有单调上升迹象。为了让该长 soak 完整写出报告，`ops/measure-visible-pet-performance.mjs` 与 `ops/run-native-renderer-validation.mjs` 已同步放宽 Windows counter / measurement timeout，并用 ops 单测覆盖。
 - 2026-07-02 已完成一轮人工 dev native 640 / 30fps smoke：用 `VITE_ZPET_NATIVE_SURFACE_SPIKE=idle`、`VITE_ZPET_NATIVE_SURFACE_FPS=30`、`VITE_ZPET_NATIVE_SURFACE_SIZE=640` 启动 `npm run tauri dev`，window snapshot 确认 root title 为 `z-pet native pet surface spike`。人工观察通过项包括桌宠视觉清晰度与透明边缘、透明区点击穿透、左键拖动、右键打开 / 聚焦独立控制台、控制台打开后 native 桌宠保持可见，以及退出 / 清理路径；主观视觉反馈为“桌宠视觉上还不错”。
-- 截至 2026-07-02，人工 smoke 前的自动证据链已覆盖 dev idle baseline / native 320 / native 640、release-profile dev native idle、一次 action switch 与 repeated action switching soak，人工 dev smoke 已覆盖基础视觉 / 输入 / 拖动 / 右键控制入口 / 退出观察。剩余发布验收项集中在多屏 DPI 实机观察，以及如需发布默认化决策时的 installed packaged app 采样。
+- 2026-07-02 packaged smoke 首轮发现安装版实验开关无法切入 native renderer：偏好能保存为 `windows-native-layered-experimental`，但 `resolvePetRendererBackend` 把 native backend 限定在 `import.meta.env.DEV`，且 native surface helper 仍只接受 dev env / query mode，导致 packaged runtime 重开后稳定回 WebView。已修复为：dev env / query override 继续只在 dev 生效，用户显式实验偏好可在 Windows Tauri packaged runtime 启用 idle layered native renderer，并在首屏 reveal 前抑制 WebView 闪现。
+- 2026-07-02 修复后重新构建 `npm run tauri:build:windows`，产物 `src-tauri/target/release/bundle/nsis/z-pet_0.1.0_x64-setup.exe` 覆盖安装后 packaged smoke 通过；用户反馈“这版也没什么问题”。该轮补齐 installed packaged app 的基础实验开关路径，但多屏 DPI 实机观察仍后置。
+- 截至 2026-07-02，自动证据链已覆盖 dev idle baseline / native 320 / native 640、release-profile dev native idle、一次 action switch 与 repeated action switching soak，人工 dev smoke 已覆盖基础视觉 / 输入 / 拖动 / 右键控制入口 / 退出观察，packaged smoke 已覆盖 Windows 安装包中显式实验开关启用 native renderer 的基础路径。剩余发布验收项集中在多屏 DPI 实机观察。
 
 ## Wave 6：User-Facing Enablement
 
@@ -280,7 +282,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 
 - 已新增 app-scoped `PetPreferences.rendererPreference`，默认 `webview`，当前只接受 `webview` 与 `windows-native-layered-experimental`；非法或旧数据回退 WebView。
 - `PetPreferencesService.setRendererPreference()` 已提供局部写入入口，保存候选会在后续偏好写入中保留该字段；该偏好不进入 suite-scoped data，也不随 `.zpet` 套组导出。
-- renderer backend resolver 已把 `windows-native-layered-experimental` 映射到内部 `windows-native-layered` backend，但仍受 Windows Tauri dev/runtime 条件约束；`performancePowerMode=low-power` 继续不会隐式切换 renderer。
+- renderer backend resolver 已把 `windows-native-layered-experimental` 映射到内部 `windows-native-layered` backend；dev env / query override 仍只在 Windows Tauri dev runtime 生效，用户显式实验偏好则可在 Windows Tauri packaged runtime 生效；`performancePowerMode=low-power` 继续不会隐式切换 renderer。
 - 主桌宠启动时会把初始 `rendererPreference` 传给 native renderer controller；当前阶段不做运行中即时切换 renderer，控制台高级页的实验开关会显式提示“重新打开主桌宠后生效”。
 - 控制台高级页已新增“Windows 原生低功耗渲染”实验开关：用户可以在默认 WebView 与 `windows-native-layered-experimental` 之间显式切换，设置通过 `PetPreferencesService.setRendererPreference()` 落盘，并由单测覆盖双向切换与 toast 提示。
 - Preferences 架构文档已回填 `rendererPreference` 与 `performancePowerMode` 的 app-scoped 边界：它们不拥有套组、动作组、素材、缩放、位置或 fallback 清理逻辑。

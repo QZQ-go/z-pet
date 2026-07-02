@@ -505,7 +505,11 @@ function createInitialNativeRendererAdapter(
 		return null;
 	}
 
-	return createWindowsNativeLayeredRendererAdapter();
+	return createWindowsNativeLayeredRendererAdapter(
+		rendererPreference === "windows-native-layered-experimental"
+			? { mode: "idle", ownsHostVisibility: true }
+			: undefined,
+	);
 }
 
 function createAttachDiagnostics(

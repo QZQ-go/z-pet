@@ -69,13 +69,21 @@ export interface NativeRendererAdapter {
 	close(): Promise<void>;
 }
 
-export function createWindowsNativeLayeredRendererAdapter(): NativeRendererAdapter {
+interface WindowsNativeLayeredRendererAdapterOptions {
+	mode?: "idle";
+	ownsHostVisibility?: boolean;
+}
+
+export function createWindowsNativeLayeredRendererAdapter({
+	mode,
+	ownsHostVisibility = mode ? true : shouldOwnHostVisibilityForNativePetSurfaceSpike(),
+}: WindowsNativeLayeredRendererAdapterOptions = {}): NativeRendererAdapter {
 	const frameCache = new Map<string, NativeRendererFrameCacheRecord>();
 	let activeWindowController: PetWindowController | null = null;
 
 	return {
 		backend: "windows-native-layered",
-		ownsHostVisibility: shouldOwnHostVisibilityForNativePetSurfaceSpike(),
+		ownsHostVisibility,
 		attach({
 			root,
 			windowController,
@@ -98,6 +106,7 @@ export function createWindowsNativeLayeredRendererAdapter(): NativeRendererAdapt
 							alphaHitTestThreshold: openPlan.manifest.alphaHitTestThreshold,
 						}
 					: null,
+				mode,
 			});
 		},
 		getFrameCacheSnapshot() {

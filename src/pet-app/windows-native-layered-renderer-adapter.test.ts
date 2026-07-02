@@ -138,6 +138,7 @@ describe("windows native layered renderer adapter", () => {
 			windowController,
 			suppressHostWindow: false,
 			frameProjection: null,
+			mode: undefined,
 		});
 		expect(snapshot).toEqual(expect.objectContaining({
 			supported: true,
@@ -193,6 +194,32 @@ describe("windows native layered renderer adapter", () => {
 				frameCount: 36,
 				alphaHitTestThreshold: 18,
 			},
+			mode: undefined,
+		});
+	});
+
+	it("can force idle mode for packaged experimental renderer preference", async () => {
+		const adapter = createWindowsNativeLayeredRendererAdapter({
+			mode: "idle",
+			ownsHostVisibility: true,
+		});
+		const root = document.createElement("div");
+		const windowController = {} as PetWindowController;
+
+		expect(adapter.ownsHostVisibility).toBe(true);
+
+		await adapter.attach({
+			root,
+			windowController,
+			suppressHostWindow: false,
+		});
+
+		expect(attachNativePetSurfaceSpikeMock).toHaveBeenCalledWith({
+			root,
+			windowController,
+			suppressHostWindow: false,
+			frameProjection: null,
+			mode: "idle",
 		});
 	});
 

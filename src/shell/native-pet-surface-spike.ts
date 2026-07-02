@@ -108,6 +108,7 @@ interface AttachNativePetSurfaceSpikeOptions {
 	frameDurationMs?: number;
 	suppressHostWindow?: boolean;
 	frameProjection?: NativePetSurfaceFrameProjectionInput | null;
+	mode?: NativePetSurfaceSpikeMode;
 }
 
 interface NativePetSurfacePositionInput {
@@ -210,8 +211,9 @@ export async function attachNativePetSurfaceSpike({
 	frameDurationMs = DEFAULT_FRAME_DURATION_MS,
 	suppressHostWindow = true,
 	frameProjection,
+	mode,
 }: AttachNativePetSurfaceSpikeOptions): Promise<NativePetSurfaceSpikeSnapshot | null> {
-	const spikeMode = resolveNativePetSurfaceSpikeMode();
+	const spikeMode = mode ?? resolveNativePetSurfaceSpikeMode();
 	if (!spikeMode) {
 		return null;
 	}

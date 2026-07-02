@@ -19,6 +19,11 @@ export interface ResolvePetRendererBackendConfig {
 	rendererPreference?: PetRendererPreference;
 }
 
+export interface ShouldSuppressInitialWindowRevealConfig
+	extends ResolvePetRendererBackendConfig {
+	ownsHostVisibilityForNativeLayered?: boolean;
+}
+
 export function resolvePetRendererBackendFromConfig({
 	dev,
 	isWindowsTauri,
@@ -26,14 +31,15 @@ export function resolvePetRendererBackendFromConfig({
 	performancePowerMode: _performancePowerMode,
 	rendererPreference = "webview",
 }: ResolvePetRendererBackendConfig): PetRendererBackend {
-	if (!dev || !isWindowsTauri) {
+	if (!isWindowsTauri) {
 		return "webview";
 	}
 
-	return nativeLayeredRequested ||
-		rendererPreference === "windows-native-layered-experimental"
-		? "windows-native-layered"
-		: "webview";
+	if (rendererPreference === "windows-native-layered-experimental") {
+		return "windows-native-layered";
+	}
+
+	return dev && nativeLayeredRequested ? "windows-native-layered" : "webview";
 }
 
 export function resolvePetRendererBackend({
@@ -49,7 +55,34 @@ export function resolvePetRendererBackend({
 	});
 }
 
-export function shouldSuppressInitialWindowRevealForPetRenderer(): boolean {
-	return resolvePetRendererBackend() !== "webview" &&
-		shouldOwnHostVisibilityForNativePetSurfaceSpike();
+export function shouldSuppressInitialWindowRevealForPetRenderer({
+	rendererPreference,
+}: {
+	rendererPreference?: PetRendererPreference;
+} = {}): boolean {
+	return shouldSuppressInitialWindowRevealForPetRendererFromConfig({
+		dev: import.meta.env.DEV,
+		isWindowsTauri: isWindowsTauriRuntime(),
+		nativeLayeredRequested: shouldEnableNativePetSurfaceSpike(),
+		rendererPreference,
+		ownsHostVisibilityForNativeLayered:
+			shouldOwnHostVisibilityForNativePetSurfaceSpike(),
+	});
+}
+
+export function shouldSuppressInitialWindowRevealForPetRendererFromConfig({
+	ownsHostVisibilityForNativeLayered = false,
+	rendererPreference = "webview",
+	...config
+}: ShouldSuppressInitialWindowRevealConfig): boolean {
+	const backend = resolvePetRendererBackendFromConfig({
+		...config,
+		rendererPreference,
+	});
+	if (backend === "webview") {
+		return false;
+	}
+
+	return rendererPreference === "windows-native-layered-experimental" ||
+		ownsHostVisibilityForNativeLayered;
 }

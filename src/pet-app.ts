@@ -173,7 +173,9 @@ export function mountPetApp(
 	const windowLayoutSync = createPetWindowLayoutSyncController({
 		windowController,
 		initialWindowPosition: savedWindowPosition,
-		suppressInitialWindowReveal: shouldSuppressInitialWindowRevealForPetRenderer(),
+		suppressInitialWindowReveal: shouldSuppressInitialWindowRevealForPetRenderer({
+			rendererPreference: initialPreferences.rendererPreference,
+		}),
 	});
 	const visualGeometryController = createPetAppVisualGeometryController({
 		root,
