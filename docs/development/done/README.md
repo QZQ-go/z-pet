@@ -22,6 +22,9 @@
 
 ## One-line Index
 
+- [Windows Performance and Native Renderer Asset Cleanup](./2026-07-03-windows-performance-and-native-renderer-asset-cleanup.md): Windows WebView performance, layered native renderer evidence, MVP product decision and local evidence retention rules were consolidated.
+- [Windows Native Pet Surface Spike](./2026-06-26-windows-native-pet-surface-spike.md): layered native surface beat WebView idle baselines, passed basic visual / input smoke, paused DirectComposition and handed formalization to the native renderer roadmap.
+- [Windows Visible Pet Performance Roadmap](./2026-06-25-windows-visible-pet-performance-roadmap.md): WebView idle driver, layout contraction, low-power profile and measurement tooling landed; FPS / CSS tuning was judged insufficient as a structural Windows power fix.
 - [Windows Native Renderer Packaged Validation](./2026-07-03-windows-native-renderer-packaged-validation.md): packaged native renderer smoke runner, dry-run / short smoke evidence, app data isolation deferral and packaged action automation decision landed.
 - [Control Console Framework Refactor Roadmap](./2026-06-15-control-console-framework-refactor-roadmap.md): real console workspace scaffold, compact nav, page migrations, overflow gates and full control-console QA landed.
 - [Desktop Pet Global Shortcut Roadmap](./2026-06-15-desktop-pet-global-shortcut-roadmap.md): fixed global hide/show shortcut, Host Shell registration, diagnostics, chat handoff behavior and advanced-page visibility landed.

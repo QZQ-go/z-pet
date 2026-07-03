@@ -1,8 +1,8 @@
 # Windows Native Renderer Packaged Validation
 
-> 状态：done；承接 `2026-06-27-windows-native-pet-renderer-roadmap.md` Wave 5 / Wave 6 中 packaged app 验证缺口
+> 状态：done；承接 `docs/development/deferred/2026-06-27-windows-native-pet-renderer-roadmap.md` Wave 5 / Wave 6 中 packaged app 验证缺口
 > 创建日期：2026-07-03
-> 关联路线：`docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`
+> 关联路线：`docs/development/deferred/2026-06-27-windows-native-pet-renderer-roadmap.md`
 
 ## 背景
 
@@ -131,7 +131,7 @@ Windows native renderer 的 dev 与 release-profile dev 证据链已经覆盖 id
 - `ops/run-native-renderer-validation.mjs` 至少支持 packaged idle smoke。
 - `ops/run-native-renderer-validation.test.mjs` 覆盖 packaged matrix、`--app-exe` 参数、run plan metadata 和 unsupported 参数错误。
 - `ops/README.md` 记录 packaged smoke 的前置条件与命令。
-- `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md` Wave 5 回填 packaged runner 的完成状态与首轮证据摘要。
+- `docs/development/deferred/2026-06-27-windows-native-pet-renderer-roadmap.md` Wave 5 回填 packaged runner 的完成状态与首轮证据摘要。
 - 如果 Wave 2 或 Wave 3 被判断暂缓，本文记录原因，并把剩余工作明确移到 deferred 或 native renderer roadmap 的开放问题中。
 
 最终状态（2026-07-03）：

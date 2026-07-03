@@ -1,6 +1,6 @@
 # Windows Visible Pet Performance Roadmap
 
-> 状态：active / WebView 路线收口中；已完成首轮工程化落地；Windows 默认可见 idle 已确定为持续 `30fps`；本路线后续不再继续围绕 `24fps` / `15fps` / CSS 微调作为主优化方向；下一阶段转向 `docs/development/2026-06-26-windows-native-pet-surface-spike.md` 验证 Windows 原生桌宠渲染面是否值得升级为可选低功耗后端
+> 状态：done；WebView 路线已收口并完成长期文档回填；Windows 默认可见 idle 已确定为持续 `30fps`；本路线不再继续围绕 `24fps` / `15fps` / CSS 微调作为主优化方向；后续 native 低功耗实验结论见 `docs/development/deferred/2026-06-27-windows-native-pet-renderer-roadmap.md`
 > 创建日期：2026-06-25
 > 关联调查：`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`、`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`
 
@@ -277,7 +277,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - static 只保留为性能下界，不作为默认体验；如果持续 `30fps` 与低功耗持续策略无法达到目标，再重启 Windows 专属低功耗窗口形态或 WebView2 合成实验。
 - Mac 对照已退出本路线范围；后续只用 Windows 数据判断本文是否归档或转向 Windows 专属窗口形态实验。
 - WebView 透明窗口路线进入收口：当前默认体验保持 `30fps`，低功耗 profile 保留为用户可选但不包装成已验证根治；不再继续围绕 FPS / CSS 微调投入主要工程时间。
-- 下一步主线曾从 `docs/development/2026-06-26-windows-native-pet-surface-spike.md` 得出 Go 决策，并转入 `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`：把 layered native surface 正式化为 Windows 可选低功耗 renderer 后端。2026-07-03 经过 flip parity 与动作 handoff 人工观察后，MVP 决策调整为：默认 WebView 主桌宠保持不变并作为发布主线继续打磨；native renderer 作为已验证但暂不默认化的 post-MVP 性能实验资产保留，后续若重启应优先评估 WebView 动作自动采样 / native frame 烘焙，而不是逐个动作手调。
+- 下一步主线曾从 `docs/development/done/2026-06-26-windows-native-pet-surface-spike.md` 得出 Go 决策，并转入 `docs/development/deferred/2026-06-27-windows-native-pet-renderer-roadmap.md`：把 layered native surface 正式化为 Windows 可选低功耗 renderer 后端。2026-07-03 经过 flip parity 与动作 handoff 人工观察后，MVP 决策调整为：默认 WebView 主桌宠保持不变并作为发布主线继续打磨；native renderer 作为已验证但暂不默认化的 post-MVP 性能实验资产保留，后续若重启应优先评估 WebView 动作自动采样 / native frame 烘焙，而不是逐个动作手调。
 
 ## 测量与验收口径
 

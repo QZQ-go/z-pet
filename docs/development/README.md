@@ -24,15 +24,13 @@
 
 ## Active
 
-- [Windows Visible Pet Performance Roadmap](./2026-06-25-windows-visible-pet-performance-roadmap.md)（MVP 决策已回到 WebView 默认主线；native 低功耗路线结论见 renderer roadmap）
-- [Windows Native Pet Surface Spike](./2026-06-26-windows-native-pet-surface-spike.md)（已完成 Go 证据记录；后续资产整理时评估移入 done）
-- [Windows Native Pet Renderer Roadmap](./2026-06-27-windows-native-pet-renderer-roadmap.md)（2026-07-03 已记录 MVP 前暂停结论：保留为 post-MVP 性能实验资产，不进入默认 renderer）
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Deferred / Post-MVP
 
+- [Windows Native Pet Renderer Roadmap](./deferred/2026-06-27-windows-native-pet-renderer-roadmap.md)（layered native renderer 已验证低功耗方向可行，但因 flip / action handoff authoring 成本暂缓为 post-MVP 性能实验资产；MVP 默认继续 WebView 主桌宠）
 - [Windows 透明 Overlay Resize Editor Roadmap](./deferred/2026-06-05-windows-resize-editor-roadmap.md)（四角 overlay editor 的平台边界和已实现能力保留为历史路线；Windows MVP 默认体验转向 slider overlay，后续如需恢复四角拖拽或统一跨平台 resize 策略再重启）
 - [Open Zpet Package Format Roadmap](./deferred/2026-06-10-open-zpet-package-format-roadmap.md)（历史路线资料；新的开放格式 v1 迁移已拆到 active 文档 `2026-06-10-open-zpet-format-v1-migration-roadmap.md`，旧文档继续保留用于追溯）
 - [Chat Window External Pet Companion Roadmap](./deferred/chat-window-external-pet-companion.md)（外置主桌宠编队方向暂缓到 post-MVP；多显示器、焦点层级、用户拖动接管和卡扣 / 重新吸附会扩大 MVP 发布风险，当前先走 embedded stage 精简路线）

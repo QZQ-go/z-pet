@@ -4,7 +4,7 @@
 
 ## Visible Pet Performance Measurement
 
-Use this helper when collecting evidence for `docs/development/2026-06-25-windows-visible-pet-performance-roadmap.md`.
+Use this helper when collecting Windows visible-pet performance evidence. The historical WebView optimization route is archived in `docs/development/done/2026-06-25-windows-visible-pet-performance-roadmap.md`; copy only concise observations into the relevant active, deferred, or done development record.
 
 ```bash
 npm run ops:measure-visible-pet-performance -- --scenario idle --duration-seconds 30 --sample-interval-seconds 1 --pet-scale 1 --mode dev
@@ -36,7 +36,7 @@ Use `--dry-run` to generate the report skeleton without collecting counters.
 
 ## Native Renderer Validation Runner
 
-Use this Windows-only helper when collecting evidence for `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`. It starts the Tauri dev app for each matrix case, waits for the expected WebView or native layered window title, invokes the visible-pet measurement helper, and then stops the spawned process tree.
+Use this Windows-only helper when collecting evidence for the deferred native renderer route in `docs/development/deferred/2026-06-27-windows-native-pet-renderer-roadmap.md`. It starts the Tauri dev app for each matrix case, waits for the expected WebView or native layered window title, invokes the visible-pet measurement helper, and then stops the spawned process tree.
 
 Preview the commands first:
 
