@@ -244,6 +244,36 @@ describe("native renderer validation runner", () => {
 		expect(plan).toContain("idle-working-idle-once-loop-idle");
 	});
 
+	it("builds the packaged manual flip parity smoke matrix", () => {
+		const options = parseArgs([
+			"--matrix",
+			"flip-parity-packaged-smoke",
+			"--app-exe",
+			"C:/Program Files/z-pet/z-pet.exe",
+		]);
+		const cases = buildValidationCases(options);
+		const plan = renderRunPlan({
+			cases,
+			outputDir: "C:/repo/local/performance/visible-pet/native-renderer-validation/flip-packaged",
+		});
+
+		expect(cases).toHaveLength(1);
+		expect(cases[0]).toMatchObject({
+			id: "native-30fps-640-flip-parity-packaged-smoke",
+			scenario: "action",
+			rendererBackend: "windows-native-layered",
+			mode: "production",
+			launchKind: "packaged-app",
+			env: {},
+			repeatRuns: 1,
+			repeatGapSeconds: 0,
+		});
+		expect(cases[0].appExe).toMatch(/z-pet\.exe$/);
+		expect(plan).toContain("Launch kind: packaged-app");
+		expect(plan).toContain("manual flip parity smoke");
+		expect(plan).toContain("--mode production");
+	});
+
 	it("renders the npm measurement command in the run plan", () => {
 		const options = parseArgs(["--matrix", "smoke", "--pet-scale", "0.9"]);
 		const cases = buildValidationCases(options);

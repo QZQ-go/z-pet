@@ -15,6 +15,7 @@ const MATRICES = new Set([
 	"action-soak-dev",
 	"flip-parity-dev",
 	"flip-parity-release-dev",
+	"flip-parity-packaged-smoke",
 ]);
 
 const VALIDATION_CASES = {
@@ -220,6 +221,25 @@ const VALIDATION_CASES = {
 				"Release-profile dev native renderer flip parity candidate. Starts Tauri dev with --release and exercises idle -> working -> idle plus once and loop handoffs through runtime commands.",
 		},
 	],
+	"flip-parity-packaged-smoke": [
+		{
+			id: "native-30fps-640-flip-parity-packaged-smoke",
+			label: "Native layered packaged app manual flip parity smoke",
+			rendererBackend: "windows-native-layered",
+			scenario: "action",
+			mode: "production",
+			launchKind: "packaged-app",
+			windowSize: "packaged-native-surface",
+			idleExperiment: "packaged-flip-parity-manual-smoke",
+			durationSeconds: 30,
+			repeatRuns: 1,
+			repeatGapSeconds: 0,
+			env: {},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			notes:
+				"Packaged app manual flip parity smoke. Requires experimental renderer preference to be enabled before launch; during sampling, manually observe or trigger idle -> working -> idle plus once / loop handoffs through available product controls. The packaged app does not use the dev-only validation sequence.",
+		},
+	],
 };
 
 export function parseArgs(argv) {
@@ -307,7 +327,7 @@ function printHelp() {
   npm run ops:run-native-renderer-validation -- --matrix smoke --dry-run
 
 Options:
-  --matrix smoke|idle-dev|idle-release-dev|packaged-smoke|action-switch-dev|action-soak-dev|flip-parity-dev|flip-parity-release-dev
+  --matrix smoke|idle-dev|idle-release-dev|packaged-smoke|action-switch-dev|action-soak-dev|flip-parity-dev|flip-parity-release-dev|flip-parity-packaged-smoke
   --duration-seconds 30       Override matrix case duration
   --sample-interval-seconds 1
   --repeat-runs 3             Override matrix case repeat count
@@ -323,7 +343,7 @@ Options:
 }
 
 function isPackagedMatrix(matrix) {
-	return matrix === "packaged-smoke";
+	return matrix === "packaged-smoke" || matrix === "flip-parity-packaged-smoke";
 }
 
 function assertPositiveInteger(name, value) {

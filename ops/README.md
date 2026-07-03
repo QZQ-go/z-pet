@@ -93,9 +93,10 @@ Flip parity candidate matrices:
 ```bash
 npm run ops:run-native-renderer-validation -- --matrix flip-parity-dev --duration-seconds 30 --repeat-runs 3 --repeat-gap-seconds 5
 npm run ops:run-native-renderer-validation -- --matrix flip-parity-release-dev --duration-seconds 30 --repeat-runs 3 --repeat-gap-seconds 5
+npm run ops:run-native-renderer-validation -- --matrix flip-parity-packaged-smoke --app-exe "C:\Program Files\z-pet\z-pet.exe"
 ```
 
-The flip parity matrices enable `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-working-idle-once-loop-idle`. The sequence dispatches `toggle-working` twice, then `feedback-head-pat`, `rest-phone`, and stop back to idle through the normal runtime command path. Use the reports for GDI / USER / timer / cached-frame cleanup evidence, and pair them with manual visual observation of idle -> working, working -> idle, once -> idle, and loop switch handoffs.
+The dev and release-profile flip parity matrices enable `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-working-idle-once-loop-idle`. The sequence dispatches `toggle-working` twice, then `feedback-head-pat`, `rest-phone`, and stop back to idle through the normal runtime command path. The packaged flip parity smoke starts the explicit packaged app path and records a manual action scenario; before running it, enable the experimental renderer preference in that app data profile, then manually observe or trigger idle -> working, working -> idle, once -> idle, and loop switch handoffs during the sample window. Use the reports for GDI / USER / timer / cached-frame cleanup evidence, and pair them with manual visual observations.
 
 The runner writes reports under `local/performance/visible-pet/native-renderer-validation/` by default. Each run includes a `RUN_PLAN.md`; each case writes `window.json`, launch stdout / stderr logs, and the measurement report. These reports remain gitignored; copy only concise, reviewed observations into the active roadmap. The helper does not replace manual observation for transparency, drag, click-through, right-click control entry, DPI / multi-display behavior, action-switch visual correctness, or release-package validation.
 
