@@ -13,6 +13,8 @@ const MATRICES = new Set([
 	"packaged-smoke",
 	"action-switch-dev",
 	"action-soak-dev",
+	"flip-parity-dev",
+	"flip-parity-release-dev",
 ]);
 
 const VALIDATION_CASES = {
@@ -173,6 +175,51 @@ const VALIDATION_CASES = {
 				"Native renderer repeated action-switch soak. Dev validation sequence cycles feedback-head-pat, rest-phone, and stop back to idle six times for cached frame replacement cleanup observation.",
 		},
 	],
+	"flip-parity-dev": [
+		{
+			id: "native-30fps-640-flip-parity-dev",
+			label: "Native layered dev flip parity sequence",
+			rendererBackend: "windows-native-layered",
+			scenario: "action",
+			mode: "dev",
+			windowSize: "native-surface-640",
+			idleExperiment: "native-30fps-640-flip-parity",
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle",
+				VITE_ZPET_NATIVE_SURFACE_FPS: "30",
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "640",
+				VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE:
+					"idle-working-idle-once-loop-idle",
+			},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			startupSettleSeconds: 1,
+			notes:
+				"Native renderer flip parity candidate. Dev validation sequence dispatches idle -> working -> idle, feedback-head-pat, rest-phone, then stop back to idle through runtime commands.",
+		},
+	],
+	"flip-parity-release-dev": [
+		{
+			id: "native-30fps-640-flip-parity-release-dev",
+			label: "Native layered release-profile dev flip parity sequence",
+			rendererBackend: "windows-native-layered",
+			scenario: "action",
+			mode: "release-profile-dev",
+			windowSize: "native-surface-640",
+			idleExperiment: "native-30fps-640-flip-parity-release-profile",
+			tauriDevArgs: ["--release"],
+			env: {
+				VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle",
+				VITE_ZPET_NATIVE_SURFACE_FPS: "30",
+				VITE_ZPET_NATIVE_SURFACE_SIZE: "640",
+				VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE:
+					"idle-working-idle-once-loop-idle",
+			},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			startupSettleSeconds: 1,
+			notes:
+				"Release-profile dev native renderer flip parity candidate. Starts Tauri dev with --release and exercises idle -> working -> idle plus once and loop handoffs through runtime commands.",
+		},
+	],
 };
 
 export function parseArgs(argv) {
@@ -260,7 +307,7 @@ function printHelp() {
   npm run ops:run-native-renderer-validation -- --matrix smoke --dry-run
 
 Options:
-  --matrix smoke|idle-dev|idle-release-dev|packaged-smoke|action-switch-dev|action-soak-dev
+  --matrix smoke|idle-dev|idle-release-dev|packaged-smoke|action-switch-dev|action-soak-dev|flip-parity-dev|flip-parity-release-dev
   --duration-seconds 30       Override matrix case duration
   --sample-interval-seconds 1
   --repeat-runs 3             Override matrix case repeat count

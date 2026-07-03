@@ -4,12 +4,18 @@ export interface NativeRendererValidationStep {
 	delayMs: number;
 	command: Extract<
 		PetRuntimeCommand,
-		{ type: "play-action-group" } | { type: "stop-action-group" }
+		| { type: "toggle-working" }
+		| { type: "play-action-group" }
+		| { type: "stop-action-group" }
 	>;
 }
 
 export interface NativeRendererValidationSequence {
-	id: "idle-once-loop-idle" | "idle-once-loop-idle-repeat";
+	id:
+		| "idle-once-loop-idle"
+		| "idle-once-loop-idle-repeat"
+		| "idle-working-idle-once-loop-idle"
+		| "idle-working-idle-once-loop-idle-repeat";
 	steps: readonly NativeRendererValidationStep[];
 }
 
@@ -28,6 +34,19 @@ const IDLE_ONCE_LOOP_IDLE_REPEAT_SEQUENCE: NativeRendererValidationSequence = {
 	steps: createIdleOnceLoopIdleSteps({ cycles: 6, cycleMs: 8_500 }),
 };
 
+const IDLE_WORKING_IDLE_ONCE_LOOP_IDLE_SEQUENCE: NativeRendererValidationSequence = {
+	id: "idle-working-idle-once-loop-idle",
+	steps: createIdleWorkingIdleOnceLoopIdleSteps({ cycles: 1, cycleMs: 12_500 }),
+};
+
+const IDLE_WORKING_IDLE_ONCE_LOOP_IDLE_REPEAT_SEQUENCE: NativeRendererValidationSequence = {
+	id: "idle-working-idle-once-loop-idle-repeat",
+	steps: createIdleWorkingIdleOnceLoopIdleSteps({
+		cycles: 4,
+		cycleMs: 12_500,
+	}),
+};
+
 export function resolveNativeRendererValidationSequence(): NativeRendererValidationSequence | null {
 	if (!import.meta.env.DEV) {
 		return null;
@@ -39,6 +58,12 @@ export function resolveNativeRendererValidationSequence(): NativeRendererValidat
 	}
 	if (value === "idle-once-loop-idle-repeat") {
 		return IDLE_ONCE_LOOP_IDLE_REPEAT_SEQUENCE;
+	}
+	if (value === "idle-working-idle-once-loop-idle") {
+		return IDLE_WORKING_IDLE_ONCE_LOOP_IDLE_SEQUENCE;
+	}
+	if (value === "idle-working-idle-once-loop-idle-repeat") {
+		return IDLE_WORKING_IDLE_ONCE_LOOP_IDLE_REPEAT_SEQUENCE;
 	}
 
 	return null;
@@ -73,6 +98,54 @@ function createIdleOnceLoopIdleSteps({
 			},
 			{
 				delayMs: offsetMs + 7_000,
+				command: {
+					type: "stop-action-group",
+					actionToken: "rest-phone",
+					actionGroupId: "rest-phone",
+				},
+			},
+		);
+	}
+	return steps;
+}
+
+function createIdleWorkingIdleOnceLoopIdleSteps({
+	cycles,
+	cycleMs,
+}: {
+	cycles: number;
+	cycleMs: number;
+}): NativeRendererValidationStep[] {
+	const steps: NativeRendererValidationStep[] = [];
+	for (let index = 0; index < cycles; index += 1) {
+		const offsetMs = index * cycleMs;
+		steps.push(
+			{
+				delayMs: offsetMs + 1_200,
+				command: { type: "toggle-working" },
+			},
+			{
+				delayMs: offsetMs + 3_000,
+				command: { type: "toggle-working" },
+			},
+			{
+				delayMs: offsetMs + 5_000,
+				command: {
+					type: "play-action-group",
+					actionToken: "feedback-head-pat",
+					actionGroupId: "feedback-head-pat",
+				},
+			},
+			{
+				delayMs: offsetMs + 8_000,
+				command: {
+					type: "play-action-group",
+					actionToken: "rest-phone",
+					actionGroupId: "rest-phone",
+				},
+			},
+			{
+				delayMs: offsetMs + 11_000,
 				command: {
 					type: "stop-action-group",
 					actionToken: "rest-phone",

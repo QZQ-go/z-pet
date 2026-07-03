@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-28
-> 更新触发：记录 Windows native renderer runtime projection 边界
+> 最后更新：2026-07-03
+> 更新触发：记录 Windows native renderer flip handoff projection 边界
 
 ## 职责
 
@@ -57,6 +57,7 @@
 当前与动作组相关的 runtime command 主要包括：
 
 - `play-action-group`
+- `toggle-working`
 - `update-trigger-bindings`
 - `update-action-groups`
 - `update-free-activity-action-groups`
@@ -133,9 +134,9 @@
 - trigger binding 只能指向 runtime 激活动作组，指向空素材动作组时应投影为 `null`；
 - 这让缺少 `feedback-thinking` 等可选素材的非默认套组在聊天 thinking presence 到来时保持静息，而不是切入无素材动作态。
 
-Windows native renderer 不建立第二套行为状态机。`src/pet-app/native-renderer-frame-projection.ts` 只消费已经整理好的 `PetRuntimeProjection` 和 image manager `resolveSnapshot()` 结果，生成 renderer 可缓存的 frame plan：首版包括 `idle-loop`、`once-then-idle` 和一个 `loop` action。frame plan 的 manifest 只记录 action token、action group id、playback kind、frame count、duration、logical size、hit-test threshold、effect preset token 和低敏 `assetSrcKind`；真实素材 `src` 只进入提交给 adapter 的 visual source，不进入 diagnostic manifest。projection 缺少 idle、once、loop action group 或对应 visual source 时，装配层必须 fallback 到 WebView renderer，不能让 native renderer 切入空动作。
+Windows native renderer 不建立第二套行为状态机。`src/pet-app/native-renderer-frame-projection.ts` 只消费已经整理好的 `PetRuntimeProjection` 和 image manager `resolveSnapshot()` 结果，生成 renderer 可缓存的 frame plan：首版包括 `idle-loop`、`once-then-idle`、一个 `loop` action，以及 `idle -> working` / `working -> idle` 的 `flip-handoff` transition plan。frame plan 的 manifest 只记录 action token、action group id、playback kind、frame count、duration、logical size、hit-test threshold、effect preset token、transition from / to token 和低敏 `assetSrcKind`；真实素材 `src` 只进入提交给 adapter 的 visual source，不进入 diagnostic manifest。projection 缺少 idle、once、loop action group 或对应 visual source 时，装配层必须 fallback 到 WebView renderer，不能让 native renderer 切入空动作；缺少 working flip visual source 时，native renderer 可以继续保留 idle / once / loop 实验能力，但不能把该状态视为通过翻牌 parity。
 
-runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返回 accepted / ignored / failed 后，native renderer controller 只在 native renderer 可见且拥有 host visibility 时调用 adapter 的 `submitRuntimeActionTransition()`；adapter 根据已缓存的 projection plan 选择 open / action-switch frame cache，不让 runtime 直接知道 native window、GDI bitmap、timer thread 或 `UpdateLayeredWindow`。用户显式 show WebView、native fallback 或 unload 时，controller 会恢复 `setRenderingActive(true)`；native renderer 接管时则用 `setRenderingActive(false)` 暂停 WebView idle frame，避免隐藏 WebView 继续驱动可见 idle。
+runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返回 accepted / ignored / failed 后，native renderer controller 只在 native renderer 可见且拥有 host visibility 时调用 adapter 的 `submitRuntimeActionTransition()`；adapter 根据已缓存的 projection plan 选择 open / action-switch / flip-handoff frame cache，不让 runtime 直接知道 native window、GDI bitmap、timer thread 或 `UpdateLayeredWindow`。`toggle-working` 是当前 `idle` / `working` 翻牌轴的 runtime command，WebView renderer 仍用双面 DOM flip 承载 baseline 表现；native renderer 只消费该 command result 和 projection manifest 中的 source / target visual source，不能自行解释工作态业务。用户显式 show WebView、native fallback 或 unload 时，controller 会恢复 `setRenderingActive(true)`；native renderer 接管时则用 `setRenderingActive(false)` 暂停 WebView idle frame，避免隐藏 WebView 继续驱动可见 idle。
 
 当前 AI / 聊天相关 trigger binding 包括：
 

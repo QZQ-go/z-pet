@@ -62,7 +62,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 但还不满足“默认切换”级别：
 
 - native renderer 当前正式验收覆盖 idle、once feedback、loop action 与 repeated action switch，但尚未把 WebView 主桌宠高度依赖的双面翻牌过渡纳入 native parity 验收。
-- WebView 的翻牌体验依赖 front / back face、`PET_FLIP_TRANSITION_CLASS`、`PET_FLIP_TO_WORKING_CLASS` / `PET_FLIP_TO_IDLE_CLASS` 与 runtime handoff 语义；当前 native frame projection 只有 `idle-loop`、`once-then-idle` 和 `loop`，不能默认视为等价承接了翻牌动画。
+- WebView 的翻牌体验依赖 front / back face、`PET_FLIP_TRANSITION_CLASS`、`PET_FLIP_TO_WORKING_CLASS` / `PET_FLIP_TO_IDLE_CLASS` 与 runtime handoff 语义；当前 native frame projection 已新增 `flip-handoff`，但还缺 WebView / native 对照人工观察与正式采样证据，不能默认视为等价承接了翻牌动画。
 - DPI、位置持久化、多显示器恢复和用户设置入口仍需要发布前实机验收。
 - 完整 WebView 本体右键菜单是否需要恢复，仍未定。
 
@@ -272,7 +272,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 背景：
 
 - 当前 WebView renderer 的切换质感依赖 `.pet-card` front / back 双面结构、`PET_FLIP_TRANSITION_CLASS`、`PET_FLIP_TO_WORKING_CLASS` / `PET_FLIP_TO_IDLE_CLASS` 和 runtime handoff timing。
-- 当前 native frame projection 只表达 `idle-loop`、`once-then-idle`、`loop` 三类缓存帧播放计划；它可以验证动作切换和 cached frame replacement，但不等价于验证 WebView 的翻牌过渡。
+- 当前 native frame projection 已表达 `idle-loop`、`once-then-idle`、`loop` 和 `flip-handoff` 四类缓存帧播放计划；`flip-handoff` 先覆盖 `idle -> working` 与 `working -> idle` 的 source / target 预烘焙帧，但仍需要自动采样和人工观察确认它足以承接 WebView 的翻牌语义。
 - 用户 smoke 已覆盖 native 基础可见性、拖动、右键和退出，但没有把桌宠模式切换时最重要的翻牌动画作为人工观察项。
 
 工作项：
@@ -290,6 +290,16 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - 快速连续触发 flip / once / loop / idle 后，renderer controller 仍保持 one-visible-renderer invariant，fallback 能稳定回 WebView。
 - flip validation 的性能采样覆盖至少 `3 runs × 30s / 1s` 或等价 soak；GDI / USER object、timer thread、cached frame resources 不出现单调泄漏。
 - 若 native renderer 选择弱化或取消翻牌，产品文档和控制台实验开关文案必须明确这是低功耗实验模式的视觉差异；该状态不能作为 Windows 默认 renderer。
+
+阶段记录（2026-07-03）：
+
+- 已新增 runtime command `toggle-working`，让 `idle -> working` / `working -> idle` 可通过正式 `PetRuntime.dispatch()` 进入 WebView baseline 和 native renderer controller；`src/runtime/pet-runtime.test.ts` 覆盖该命令会触发 WebView 双面 flip class、工作态素材和返回 idle 的 baseline 行为。
+- `src/pet-app/native-renderer-frame-projection.ts` 已为 `idle -> working` 和 `working -> idle` 生成 `flip-handoff` plans，manifest 记录低敏 `transitionFromActionToken` / `transitionToActionToken`，并分别携带 source / target visual source；真实素材路径仍不进入 diagnostic manifest。
+- `WindowsNativeLayeredRendererAdapter` 已能在 runtime command result 显示切到 working 或从 working 回 idle 时选择 cached `flip-handoff` plan，并复用 layered native surface 的预烘焙 flip frame helper 更新同一 native window；缺少匹配 source token 时仍回到 idle / action-switch 既有路径，避免反向切换错误。
+- 已新增 `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-working-idle-once-loop-idle` / `nativeRendererValidationSequence=idle-working-idle-once-loop-idle`，先通过 `toggle-working` 覆盖 idle / working flip，再触发 `feedback-head-pat` once、`rest-phone` loop 和 stop 回 idle；repeat 版本为 `idle-working-idle-once-loop-idle-repeat`。
+- `ops/run-native-renderer-validation.mjs` 已新增 `--matrix flip-parity-dev` 与 `--matrix flip-parity-release-dev`，用于采集 native 640 / 30fps 下 flip parity sequence 的 `3 runs × 30s / 1s` 候选证据；`ops/README.md` 已记录命令和人工观察要求。
+- 2026-07-03 dry-run 通过：`npm run ops:run-native-renderer-validation -- --matrix flip-parity-dev --dry-run --output-dir local/performance/visible-pet/native-renderer-validation/flip-parity-dry-run` 写出 run plan，确认 sequence、measurement metadata 和输出路径正确。该 dry-run 只证明 runner 计划链路，不替代正式采样或人工视觉确认。
+- Runtime 与 Pet Image Manager 架构文档已回填 `toggle-working`、`flip-handoff` 和 source / target visual source 仍来自同一 image manager / action group material resolution chain 的长期边界。
 
 ## Wave 6：User-Facing Enablement
 
@@ -322,9 +332,9 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 Wave 0-3 稳定后，需要同步：
 
 - `docs/architecture/host-shell-windowing.done.md`：记录 Windows native renderer、窗口层级、host visibility、tray / shortcut 语义和 fallback。（已回填）
-- `docs/architecture/runtime/pet-runtime.done.md`：记录 runtime 如何把动作语义投影到 renderer adapter。（已回填）
+- `docs/architecture/runtime/pet-runtime.done.md`：记录 runtime 如何把动作语义投影到 renderer adapter。（已回填；2026-07-03 已补 `toggle-working` / `flip-handoff`）
 - `docs/architecture/state/control-surface.done.md`：记录 native 右键入口、控制台、resize 和 WebView 菜单的职责。（已回填）
-- `docs/architecture/assets/pet-image-manager-design.done.md`：如果 frame projection 稳定依赖 image manager 或新增 frame manifest。（已回填）
+- `docs/architecture/assets/pet-image-manager-design.done.md`：如果 frame projection 稳定依赖 image manager 或新增 frame manifest。（已回填；2026-07-03 已补 flip handoff source / target visual source 边界）
 - `docs/design/desktop-pet-ui-design.md`：如果 native renderer 可见质感、边缘或动效有平台差异。（已回填 renderer 承载边界；真实平台视觉差异仍需随 release smoke 追加）
 - `docs/development/2026-06-26-windows-native-pet-surface-spike.md`：在 roadmap 不再依赖 spike 正文作为 active 验收记录、Wave 0-1 的正式合同已承接 Go 证据、并完成长期文档回填后移入 `done/`；移动时同步更新 `docs/development/README.md` 和仍引用该路径的 development 文档。
 
@@ -336,7 +346,7 @@ Wave 0-3 稳定后，需要同步：
 ## 当前开放问题
 
 - frame projection v0 是否继续由前端 rasterize，还是 Rust 侧直接解码 PNG/WebP / spritesheet。
-- native renderer 翻牌过渡应等价复现 WebView 双面 flip，还是作为实验性低功耗模式接受明确的弱化视觉差异。
+- native renderer `flip-handoff` 是否在人工视觉和正式采样中足以等价承接 WebView 双面 flip；若观察确认只是弱化过渡，则仍需把实验性视觉差异写入产品口径，且不能进入默认 renderer。
 - native renderer 首版是否只支持低功耗 profile，还是提供独立 experimental renderer 开关。
 - 完整本体右键菜单是否值得恢复，还是右键打开控制台已经足够。
 - native surface 的位置是否复用主 WebView window state，还是建立 renderer-specific shell state。

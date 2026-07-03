@@ -91,6 +91,76 @@ describe("native renderer validation sequence", () => {
 		});
 	});
 
+	it("resolves the flip parity sequence with working toggles before action handoffs", () => {
+		vi.stubEnv("DEV", true);
+		vi.stubEnv(
+			"VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE",
+			"idle-working-idle-once-loop-idle",
+		);
+
+		expect(resolveNativeRendererValidationSequence()).toMatchObject({
+			id: "idle-working-idle-once-loop-idle",
+			steps: [
+				{
+					delayMs: 1_200,
+					command: { type: "toggle-working" },
+				},
+				{
+					delayMs: 3_000,
+					command: { type: "toggle-working" },
+				},
+				{
+					delayMs: 5_000,
+					command: {
+						type: "play-action-group",
+						actionToken: "feedback-head-pat",
+						actionGroupId: "feedback-head-pat",
+					},
+				},
+				{
+					delayMs: 8_000,
+					command: {
+						type: "play-action-group",
+						actionToken: "rest-phone",
+						actionGroupId: "rest-phone",
+					},
+				},
+				{
+					delayMs: 11_000,
+					command: {
+						type: "stop-action-group",
+						actionToken: "rest-phone",
+						actionGroupId: "rest-phone",
+					},
+				},
+			],
+		});
+	});
+
+	it("resolves the repeated flip parity soak sequence from env", () => {
+		vi.stubEnv("DEV", true);
+		vi.stubEnv(
+			"VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE",
+			"idle-working-idle-once-loop-idle-repeat",
+		);
+
+		const sequence = resolveNativeRendererValidationSequence();
+
+		expect(sequence?.id).toBe("idle-working-idle-once-loop-idle-repeat");
+		expect(sequence?.steps).toHaveLength(20);
+		expect(sequence?.steps[0]).toMatchObject({
+			delayMs: 1_200,
+			command: { type: "toggle-working" },
+		});
+		expect(sequence?.steps[sequence.steps.length - 1]).toMatchObject({
+			delayMs: 48_500,
+			command: {
+				type: "stop-action-group",
+				actionToken: "rest-phone",
+			},
+		});
+	});
+
 	it("does not resolve outside dev", () => {
 		vi.stubEnv("DEV", false);
 		vi.stubEnv(

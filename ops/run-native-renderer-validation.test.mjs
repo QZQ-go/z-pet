@@ -199,6 +199,51 @@ describe("native renderer validation runner", () => {
 		);
 	});
 
+	it("builds the flip parity dev matrix with working handoff validation", () => {
+		const options = parseArgs(["--matrix", "flip-parity-dev"]);
+		const cases = buildValidationCases(options);
+
+		expect(cases).toHaveLength(1);
+		expect(cases[0]).toMatchObject({
+			id: "native-30fps-640-flip-parity-dev",
+			scenario: "action",
+			rendererBackend: "windows-native-layered",
+			mode: "dev",
+			startupSettleSeconds: 1,
+			env: {
+				VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE:
+					"idle-working-idle-once-loop-idle",
+			},
+		});
+		expect(buildMeasureArgs(cases[0], "local/flip.md")).toEqual(
+			expect.arrayContaining(["--scenario", "action"]),
+		);
+	});
+
+	it("builds the release-profile flip parity dev matrix", () => {
+		const options = parseArgs(["--matrix", "flip-parity-release-dev"]);
+		const cases = buildValidationCases(options);
+		const plan = renderRunPlan({
+			cases,
+			outputDir: "C:/repo/local/performance/visible-pet/native-renderer-validation/flip-release",
+		});
+
+		expect(cases).toHaveLength(1);
+		expect(cases[0]).toMatchObject({
+			id: "native-30fps-640-flip-parity-release-dev",
+			scenario: "action",
+			rendererBackend: "windows-native-layered",
+			mode: "release-profile-dev",
+			tauriDevArgs: ["--release"],
+			env: {
+				VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE:
+					"idle-working-idle-once-loop-idle",
+			},
+		});
+		expect(plan).toContain("Tauri dev args: --release");
+		expect(plan).toContain("idle-working-idle-once-loop-idle");
+	});
+
 	it("renders the npm measurement command in the run plan", () => {
 		const options = parseArgs(["--matrix", "smoke", "--pet-scale", "0.9"]);
 		const cases = buildValidationCases(options);

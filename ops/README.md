@@ -88,6 +88,15 @@ npm run ops:run-native-renderer-validation -- --matrix action-soak-dev
 
 The soak matrix enables `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-once-loop-idle-repeat` and runs the repeated native action-switch candidate at `3 runs x 90s` by default. Use command-line duration and repeat overrides only for local smoke, not formal release evidence.
 
+Flip parity candidate matrices:
+
+```bash
+npm run ops:run-native-renderer-validation -- --matrix flip-parity-dev --duration-seconds 30 --repeat-runs 3 --repeat-gap-seconds 5
+npm run ops:run-native-renderer-validation -- --matrix flip-parity-release-dev --duration-seconds 30 --repeat-runs 3 --repeat-gap-seconds 5
+```
+
+The flip parity matrices enable `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-working-idle-once-loop-idle`. The sequence dispatches `toggle-working` twice, then `feedback-head-pat`, `rest-phone`, and stop back to idle through the normal runtime command path. Use the reports for GDI / USER / timer / cached-frame cleanup evidence, and pair them with manual visual observation of idle -> working, working -> idle, once -> idle, and loop switch handoffs.
+
 The runner writes reports under `local/performance/visible-pet/native-renderer-validation/` by default. Each run includes a `RUN_PLAN.md`; each case writes `window.json`, launch stdout / stderr logs, and the measurement report. These reports remain gitignored; copy only concise, reviewed observations into the active roadmap. The helper does not replace manual observation for transparency, drag, click-through, right-click control entry, DPI / multi-display behavior, action-switch visual correctness, or release-package validation.
 
 When a matrix is interrupted after some cases already wrote reports, resume the missing cases with repeated `--case-id` filters:
