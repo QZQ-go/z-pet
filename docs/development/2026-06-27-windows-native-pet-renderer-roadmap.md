@@ -61,9 +61,9 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 
 但还不满足“默认切换”级别：
 
-- 当前 native input 仍使用前端预烘焙帧，不是正式 suite / runtime frame projection。
-- 只有 idle / flip smoke，没有接入完整动作组、trigger binding 和 selected applied action。
-- DPI、位置持久化、多显示器恢复和用户设置入口尚未正式化。
+- native renderer 当前正式验收覆盖 idle、once feedback、loop action 与 repeated action switch，但尚未把 WebView 主桌宠高度依赖的双面翻牌过渡纳入 native parity 验收。
+- WebView 的翻牌体验依赖 front / back face、`PET_FLIP_TRANSITION_CLASS`、`PET_FLIP_TO_WORKING_CLASS` / `PET_FLIP_TO_IDLE_CLASS` 与 runtime handoff 语义；当前 native frame projection 只有 `idle-loop`、`once-then-idle` 和 `loop`，不能默认视为等价承接了翻牌动画。
+- DPI、位置持久化、多显示器恢复和用户设置入口仍需要发布前实机验收。
 - 完整 WebView 本体右键菜单是否需要恢复，仍未定。
 
 ## Wave 0：Renderer Contract 与 Feature Flag
@@ -260,23 +260,50 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - 2026-07-02 已完成一轮人工 dev native 640 / 30fps smoke：用 `VITE_ZPET_NATIVE_SURFACE_SPIKE=idle`、`VITE_ZPET_NATIVE_SURFACE_FPS=30`、`VITE_ZPET_NATIVE_SURFACE_SIZE=640` 启动 `npm run tauri dev`，window snapshot 确认 root title 为 `z-pet native pet surface spike`。人工观察通过项包括桌宠视觉清晰度与透明边缘、透明区点击穿透、左键拖动、右键打开 / 聚焦独立控制台、控制台打开后 native 桌宠保持可见，以及退出 / 清理路径；主观视觉反馈为“桌宠视觉上还不错”。
 - 2026-07-02 packaged smoke 首轮发现安装版实验开关无法切入 native renderer：偏好能保存为 `windows-native-layered-experimental`，但 `resolvePetRendererBackend` 把 native backend 限定在 `import.meta.env.DEV`，且 native surface helper 仍只接受 dev env / query mode，导致 packaged runtime 重开后稳定回 WebView。已修复为：dev env / query override 继续只在 dev 生效，用户显式实验偏好可在 Windows Tauri packaged runtime 启用 idle layered native renderer，并在首屏 reveal 前抑制 WebView 闪现。
 - 2026-07-02 修复后重新构建 `npm run tauri:build:windows`，产物 `src-tauri/target/release/bundle/nsis/z-pet_0.1.0_x64-setup.exe` 覆盖安装后 packaged smoke 通过；用户反馈“这版也没什么问题”。该轮补齐 installed packaged app 的基础实验开关路径，但多屏 DPI 实机观察仍后置。
-- 截至 2026-07-02，自动证据链已覆盖 dev idle baseline / native 320 / native 640、release-profile dev native idle、一次 action switch 与 repeated action switching soak，人工 dev smoke 已覆盖基础视觉 / 输入 / 拖动 / 右键控制入口 / 退出观察，packaged smoke 已覆盖 Windows 安装包中显式实验开关启用 native renderer 的基础路径。剩余发布验收项集中在多屏 DPI 实机观察。
+- 截至 2026-07-02，自动证据链已覆盖 dev idle baseline / native 320 / native 640、release-profile dev native idle、一次 action switch 与 repeated action switching soak，人工 dev smoke 已覆盖基础视觉 / 输入 / 拖动 / 右键控制入口 / 退出观察，packaged smoke 已覆盖 Windows 安装包中显式实验开关启用 native renderer 的基础路径。剩余发布验收项集中在多屏 DPI 实机观察，以及新增的 WebView 翻牌动画 native parity 验收。
+
+## Wave 5.5：Flip Transition Parity
+
+目标：补齐 native renderer 对 WebView 主桌宠核心翻牌体验的等价性判断。这个阶段是当前路线的默认化门槛，不是新的产品方向；在通过前，native renderer 只能保持 Windows 实验性低功耗后端，不能默认替换 WebView 主桌宠。
+
+背景：
+
+- 当前 WebView renderer 的切换质感依赖 `.pet-card` front / back 双面结构、`PET_FLIP_TRANSITION_CLASS`、`PET_FLIP_TO_WORKING_CLASS` / `PET_FLIP_TO_IDLE_CLASS` 和 runtime handoff timing。
+- 当前 native frame projection 只表达 `idle-loop`、`once-then-idle`、`loop` 三类缓存帧播放计划；它可以验证动作切换和 cached frame replacement，但不等价于验证 WebView 的翻牌过渡。
+- 用户 smoke 已覆盖 native 基础可见性、拖动、右键和退出，但没有把桌宠模式切换时最重要的翻牌动画作为人工观察项。
+
+工作项：
+
+- 明确 native renderer 对翻牌的首版产品策略：等价复现 WebView 翻牌、以预烘焙 transition frame 表达，或明确降级为无翻牌 / 弱化过渡。若选择降级，必须作为实验模式限制写入产品口径，不能进入默认化。
+- 扩展 runtime-facing projection 或 adapter command，使 `idle -> working`、`working -> idle`、once action 完成回 idle、loop action 切换等路径能携带翻牌 / handoff intent，而不是只提交目标动作帧。
+- 确认 native 翻牌是否需要同时缓存 source frame、target frame、transition timing、return-to-idle timing 与 alpha hit-test source；避免在播放热路径逐帧跨 JS / Rust 传输。
+- 对快速连续触发、once action 未完成时再次切换、fallback 过程中用户 show WebView 等竞态定义原子性：不能抽帧、停旧帧、闪出 WebView 或同时显示两个桌宠本体。
+- 将 flip 场景纳入 ops runner 或等价手工脚本，至少覆盖 dev、release-profile dev 和 packaged smoke 的可复跑入口。
+
+验收：
+
+- WebView baseline 与 native renderer 分别记录 `idle -> working`、`working -> idle`、`feedback-head-pat -> idle` 和 loop action switch 的视觉表现，人工确认 native 表现不会破坏桌宠切换语义。
+- native renderer 在 flip / handoff 期间不出现空白、旧帧停留、反向切换错误、透明边缘破损或点击命中区域明显错位。
+- 快速连续触发 flip / once / loop / idle 后，renderer controller 仍保持 one-visible-renderer invariant，fallback 能稳定回 WebView。
+- flip validation 的性能采样覆盖至少 `3 runs × 30s / 1s` 或等价 soak；GDI / USER object、timer thread、cached frame resources 不出现单调泄漏。
+- 若 native renderer 选择弱化或取消翻牌，产品文档和控制台实验开关文案必须明确这是低功耗实验模式的视觉差异；该状态不能作为 Windows 默认 renderer。
 
 ## Wave 6：User-Facing Enablement
 
-目标：在正式后端稳定后决定用户如何启用。
+目标：在正式后端稳定后决定用户如何启用。Flip Transition Parity 未通过前，本阶段只能发布显式实验开关，不能推进 Windows 默认启用或低功耗 profile 自动切换。
 
 候选策略：
 
 - 默认仍 WebView，Windows 设置中提供实验性“原生低功耗桌宠渲染”开关。
 - Windows 低功耗 profile 后续可选择自动尝试 native renderer，失败回 WebView；该策略必须作为显式产品决策落地，不能让现有 `performancePowerMode=low-power` 在无提示下改变 renderer backend。
-- 后续经过 release 包和更多机器验证后，再讨论 Windows 默认启用。
+- 后续经过 release 包、更多机器验证、多屏 DPI 实机观察和翻牌 parity 验收后，再讨论 Windows 默认启用。
 
 验收：
 
 - 用户可以明确知道当前是否使用低功耗 native renderer。
 - 切换 renderer 不丢失套组、位置、缩放或控制入口。
 - 失败 fallback 不需要用户手动恢复。
+- 若 native renderer 尚未通过翻牌 parity，用户可见入口必须保持实验性表述，不能暗示它是 WebView 主桌宠的完整替代。
 
 阶段记录（2026-06-28）：
 
@@ -306,6 +333,7 @@ Wave 0-3 稳定后，需要同步：
 ## 当前开放问题
 
 - frame projection v0 是否继续由前端 rasterize，还是 Rust 侧直接解码 PNG/WebP / spritesheet。
+- native renderer 翻牌过渡应等价复现 WebView 双面 flip，还是作为实验性低功耗模式接受明确的弱化视觉差异。
 - native renderer 首版是否只支持低功耗 profile，还是提供独立 experimental renderer 开关。
 - 完整本体右键菜单是否值得恢复，还是右键打开控制台已经足够。
 - native surface 的位置是否复用主 WebView window state，还是建立 renderer-specific shell state。
