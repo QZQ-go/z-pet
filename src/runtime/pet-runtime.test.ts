@@ -334,6 +334,68 @@ describe("pet-runtime", () => {
     );
   });
 
+  it("toggles working mode through the same flip transition contract used by the renderer", async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+    });
+    const frontImage =
+      harness.frontFace.querySelector<HTMLImageElement>(".pet-image");
+    const backImage =
+      harness.backFace.querySelector<HTMLImageElement>(".pet-image");
+
+    runtime.attach();
+    const workingResult = await runtime.dispatch({ type: "toggle-working" });
+
+    expect(workingResult).toMatchObject({
+      status: "accepted",
+      mode: "working",
+      snapshot: {
+        mode: "working",
+        visualSlot: "working",
+        assetKey: "working",
+      },
+    });
+    expect(harness.stage.className).toBe("pet-stage pet--working");
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(
+      true,
+    );
+    expect(harness.card.classList.contains(PET_FLIP_TO_WORKING_CLASS)).toBe(
+      true,
+    );
+    expect(frontImage?.getAttribute("src")).toBe("/idle.png");
+    expect(backImage?.getAttribute("src")).toBe("/working.png");
+
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(
+      false,
+    );
+
+    const idleResult = await runtime.dispatch({ type: "toggle-working" });
+
+    expect(idleResult).toMatchObject({
+      status: "accepted",
+      mode: "idle",
+      snapshot: {
+        mode: "idle",
+        visualSlot: "idle",
+        assetKey: "idle",
+      },
+    });
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+    expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(true);
+    expect(frontImage?.getAttribute("src")).toBe("/idle.png");
+  });
+
   it("returns from the feedback pose back to the previous idle mode after the configured feedback duration", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({

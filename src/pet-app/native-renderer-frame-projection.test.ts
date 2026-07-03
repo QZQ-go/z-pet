@@ -49,6 +49,8 @@ describe("native renderer frame projection", () => {
 
 		expect(result.plans.map((plan) => plan.manifest.playbackKind)).toEqual([
 			"idle-loop",
+			"flip-handoff",
+			"flip-handoff",
 			"once-then-idle",
 			"loop",
 		]);
@@ -70,9 +72,33 @@ describe("native renderer frame projection", () => {
 				assetSrcKind: "system",
 				selectedAppliedActionId: null,
 				returnToActionToken: null,
+				transitionFromActionToken: null,
+				transitionToActionToken: null,
 			},
 		});
 		expect(result.plans[1].manifest).toEqual(expect.objectContaining({
+			mode: "action",
+			actionToken: "working",
+			actionGroupId: "working",
+			playbackKind: "flip-handoff",
+			transitionFromActionToken: "idle",
+			transitionToActionToken: "working",
+		}));
+		expect(result.plans[1].transitionFromVisualSource).toEqual(
+			expect.objectContaining({ src: "/assets/idle.webp" }),
+		);
+		expect(result.plans[2].manifest).toEqual(expect.objectContaining({
+			mode: "idle",
+			actionToken: "idle",
+			actionGroupId: "idle",
+			playbackKind: "flip-handoff",
+			transitionFromActionToken: "working",
+			transitionToActionToken: "idle",
+		}));
+		expect(result.plans[2].transitionFromVisualSource).toEqual(
+			expect.objectContaining({ src: "/assets/working.webp" }),
+		);
+		expect(result.plans[3].manifest).toEqual(expect.objectContaining({
 			mode: "action",
 			actionToken: "feedback-head-pat",
 			actionGroupId: "feedback-head-pat",
@@ -81,8 +107,10 @@ describe("native renderer frame projection", () => {
 			durationMs: 6_500,
 			selectedAppliedActionId: "peek-out",
 			returnToActionToken: "idle",
+			transitionFromActionToken: "idle",
+			transitionToActionToken: "feedback-head-pat",
 		}));
-		expect(result.plans[2].manifest).toEqual(expect.objectContaining({
+		expect(result.plans[4].manifest).toEqual(expect.objectContaining({
 			mode: "action",
 			actionToken: "rest-phone",
 			actionGroupId: "rest-phone",
@@ -91,6 +119,8 @@ describe("native renderer frame projection", () => {
 			selectedAppliedActionId: "soft-breath",
 			effectPresets: ["translate-y-bob", "micro-tilt"],
 			returnToActionToken: "idle",
+			transitionFromActionToken: "idle",
+			transitionToActionToken: "rest-phone",
 		}));
 	});
 
@@ -132,10 +162,17 @@ describe("native renderer frame projection", () => {
 			return;
 		}
 
-		expect(result.plans[1].visualSource.src).toBe(
+		const oncePlan = result.plans.find(
+			(plan) => plan.manifest.playbackKind === "once-then-idle",
+		);
+		const onceDiagnostic = result.diagnostics.find(
+			(diagnostic) => diagnostic.playbackKind === "once-then-idle",
+		);
+
+		expect(oncePlan?.visualSource.src).toBe(
 			"asset://local/private-head-pat.webp",
 		);
-		expect(result.diagnostics[1]).toEqual(expect.objectContaining({
+		expect(onceDiagnostic).toEqual(expect.objectContaining({
 			diagnosticSourceKind: "action-group-material-pool",
 			assetSrcKind: "app-data",
 			hasVisualSource: true,
@@ -196,6 +233,8 @@ describe("native renderer frame projection", () => {
 				selectedAppliedActionId: "soft-breath",
 				effectPresets: ["translate-y-bob"],
 				returnToActionToken: "idle",
+				transitionFromActionToken: "idle",
+				transitionToActionToken: "rest-phone",
 			},
 			cacheCommit: {
 				submitOn: "action-switch",

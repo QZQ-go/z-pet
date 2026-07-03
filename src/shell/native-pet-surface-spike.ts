@@ -101,6 +101,11 @@ export interface NativePetSurfaceFrameProjectionInput {
 	alphaHitTestThreshold?: number;
 }
 
+export interface NativePetSurfaceFlipFrameProjectionInput
+	extends NativePetSurfaceFrameProjectionInput {
+	fromVisualSrc: string;
+}
+
 interface AttachNativePetSurfaceSpikeOptions {
 	root: HTMLElement;
 	windowController: PetWindowController;
@@ -342,6 +347,46 @@ export async function submitNativePetSurfaceFrameProjection({
 	});
 }
 
+export async function submitNativePetSurfaceFlipFrameProjection({
+	windowController,
+	frameProjection,
+}: {
+	windowController: PetWindowController;
+	frameProjection: NativePetSurfaceFlipFrameProjectionInput;
+}): Promise<NativePetSurfaceSpikeSnapshot> {
+	const resolvedSampleSize = resolveNativePetSurfaceSampleSize(
+		frameProjection.sampleSize,
+	);
+	const resolvedFrameDurationMs = resolveNativePetSurfaceFrameDurationMs(
+		frameProjection.frameDurationMs ?? DEFAULT_FLIP_FRAME_DURATION_MS,
+	);
+	const frames = await createNativePetSurfaceFlipFrames({
+		frontSrc: frameProjection.fromVisualSrc,
+		backSrc: frameProjection.visualSrc,
+		sampleSize: resolvedSampleSize,
+		durationMs: resolvedFrameDurationMs,
+		frameCount: frameProjection.frameCount,
+	});
+	const position = await windowController.getWindowOuterPosition();
+	const scaleFactor = await windowController.getScaleFactor();
+	const windowSize = await windowController.getWindowOuterSize?.();
+	const nativePosition = resolveNativePetSurfacePosition({
+		hostPosition: position,
+		hostSize: windowSize,
+		scaleFactor,
+		surfaceSize: frames[0],
+	});
+
+	return openNativePetSurfaceSpike({
+		x: nativePosition.x,
+		y: nativePosition.y,
+		alphaHitTestThreshold: resolveNativePetSurfaceAlphaHitTestThreshold(
+			frameProjection.alphaHitTestThreshold,
+		),
+		frames,
+	});
+}
+
 export async function closeNativePetSurfaceSpike(): Promise<NativePetSurfaceSpikeSnapshot> {
 	return invoke<NativePetSurfaceSpikeSnapshot>("close_native_pet_surface_spike");
 }
@@ -554,11 +599,13 @@ export async function createNativePetSurfaceFlipFrames({
 	backSrc,
 	sampleSize,
 	durationMs = DEFAULT_FLIP_FRAME_DURATION_MS,
+	frameCount = DEFAULT_FLIP_FRAME_COUNT,
 }: {
 	frontSrc: string;
 	backSrc: string;
 	sampleSize: number;
 	durationMs?: number;
+	frameCount?: number;
 }): Promise<NativePetSurfaceSpikeFrame[]> {
 	const [frontImage, backImage] = await Promise.all([
 		loadImageElement(frontSrc),
@@ -572,7 +619,7 @@ export async function createNativePetSurfaceFlipFrames({
 		naturalWidth,
 		naturalHeight,
 		sampleSize,
-		frameCount: DEFAULT_FLIP_FRAME_COUNT,
+		frameCount,
 	});
 
 	return plan.poses.map((pose) => ({

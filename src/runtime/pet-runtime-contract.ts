@@ -112,6 +112,7 @@ export type PetRuntimeCommand =
   | { type: "refresh-interactivity" }
   | { type: "interrupt-rest-cycle" }
   | { type: "refresh-rest-cycle" }
+  | { type: "toggle-working" }
   | { type: "open-context-menu-pose" }
   | { type: "close-context-menu-pose"; delayMs: number }
   | { type: "update-scheduler-config"; schedulerConfig: PetSchedulerConfig }

@@ -1,4 +1,5 @@
 import type { PetResolvedAppearanceSnapshot } from "../asset-store/pet-image-manager";
+import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-model";
 import type { PetRuntimeDiagnosticAssetSrcKind } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
@@ -7,7 +8,8 @@ import type { PetRuntimeProjection } from "./runtime-projection";
 export type NativeRendererFramePlaybackKind =
 	| "idle-loop"
 	| "once-then-idle"
-	| "loop";
+	| "loop"
+	| "flip-handoff";
 
 export type NativeRendererFrameDiagnosticSourceKind =
 	| "image-manager"
@@ -32,6 +34,8 @@ export interface NativeRendererFrameProjectionManifest {
 	selectedAppliedActionId: string | null;
 	effectPresets: readonly string[];
 	returnToActionToken: PetMode | null;
+	transitionFromActionToken: PetMode | null;
+	transitionToActionToken: PetMode | null;
 }
 
 export interface NativeRendererFrameVisualSource {
@@ -43,6 +47,7 @@ export interface NativeRendererFrameVisualSource {
 export interface NativeRendererFrameProjectionPlan {
 	id: string;
 	visualSource: NativeRendererFrameVisualSource;
+	transitionFromVisualSource?: NativeRendererFrameVisualSource;
 	manifest: NativeRendererFrameProjectionManifest;
 	cacheCommit: {
 		submitOn: "open" | "action-switch";
@@ -97,6 +102,7 @@ const DEFAULT_NATIVE_RENDERER_ALPHA_HIT_TEST_THRESHOLD = 24;
 const DEFAULT_NATIVE_RENDERER_IDLE_FRAME_COUNT = 36;
 const DEFAULT_NATIVE_RENDERER_ACTION_FRAME_COUNT = 36;
 const DEFAULT_ONCE_ACTION_GROUP_ID = "feedback-head-pat";
+const DEFAULT_WORKING_ACTION_GROUP_ID = "working";
 
 export function createNativeRendererFrameProjection({
 	runtimeProjection,
@@ -125,6 +131,8 @@ export function createNativeRendererFrameProjection({
 		frameCount: idleFrameCount,
 		durationMs: 0,
 		returnToActionToken: null,
+		transitionFromActionToken: null,
+		transitionToActionToken: null,
 		submitOn: "open",
 		resolveSnapshot,
 		sampleSize,
@@ -156,6 +164,8 @@ export function createNativeRendererFrameProjection({
 		frameCount: actionFrameCount,
 		durationMs: onceGroup.editable.durationMs,
 		returnToActionToken: "idle",
+		transitionFromActionToken: "idle",
+		transitionToActionToken: "feedback-head-pat",
 		submitOn: "action-switch",
 		resolveSnapshot,
 		sampleSize,
@@ -185,6 +195,8 @@ export function createNativeRendererFrameProjection({
 		frameCount: actionFrameCount,
 		durationMs: loopGroup.editable.durationMs,
 		returnToActionToken: "idle",
+		transitionFromActionToken: "idle",
+		transitionToActionToken: loopGroup.slot,
 		submitOn: "action-switch",
 		resolveSnapshot,
 		sampleSize,
@@ -198,7 +210,13 @@ export function createNativeRendererFrameProjection({
 		});
 	}
 
-	const plans = [idlePlan, oncePlan, loopPlan];
+	const flipPlans = createNativeRendererFlipHandoffPlans({
+		actionGroups: runtimeProjection.actionGroups,
+		resolveSnapshot,
+		sampleSize,
+		alphaHitTestThreshold,
+	});
+	const plans = [idlePlan, ...flipPlans, oncePlan, loopPlan];
 
 	return {
 		ok: true,
@@ -224,6 +242,8 @@ function createProjectionPlan({
 	frameCount,
 	durationMs,
 	returnToActionToken,
+	transitionFromActionToken,
+	transitionToActionToken,
 	submitOn,
 	resolveSnapshot,
 	sampleSize,
@@ -235,6 +255,8 @@ function createProjectionPlan({
 	frameCount: number;
 	durationMs: number;
 	returnToActionToken: PetMode | null;
+	transitionFromActionToken: PetMode | null;
+	transitionToActionToken: PetMode | null;
 	submitOn: "open" | "action-switch";
 	resolveSnapshot: (slot: PetMode) => PetResolvedAppearanceSnapshot | null;
 	sampleSize: number;
@@ -266,12 +288,88 @@ function createProjectionPlan({
 					actionGroup.summary.previewAppliedActionEffectPresets,
 			),
 			returnToActionToken,
+			transitionFromActionToken,
+			transitionToActionToken,
 		},
 		cacheCommit: {
 			submitOn,
 			hotPathFrameTransfer: false,
 		},
 	};
+}
+
+function createNativeRendererFlipHandoffPlans({
+	actionGroups,
+	resolveSnapshot,
+	sampleSize,
+	alphaHitTestThreshold,
+}: {
+	actionGroups: readonly PetActionEditorActionGroup[];
+	resolveSnapshot: (slot: PetMode) => PetResolvedAppearanceSnapshot | null;
+	sampleSize: number;
+	alphaHitTestThreshold: number;
+}): NativeRendererFrameProjectionPlan[] {
+	const idleGroup = actionGroups.find(
+		(group) => group.id === "idle" || group.slot === "idle",
+	);
+	const workingGroup = actionGroups.find(
+		(group) =>
+			group.id === DEFAULT_WORKING_ACTION_GROUP_ID || group.slot === "working",
+	);
+	if (!idleGroup || !workingGroup) {
+		return [];
+	}
+
+	const idleVisualSource = resolveNativeRendererVisualSource(
+		idleGroup,
+		resolveSnapshot,
+	);
+	const workingVisualSource = resolveNativeRendererVisualSource(
+		workingGroup,
+		resolveSnapshot,
+	);
+	if (!idleVisualSource || !workingVisualSource) {
+		return [];
+	}
+
+	const idleToWorkingPlan = createProjectionPlan({
+		actionGroup: workingGroup,
+		mode: "action",
+		playbackKind: "flip-handoff",
+		frameCount: DEFAULT_NATIVE_RENDERER_ACTION_FRAME_COUNT,
+		durationMs: PET_FLIP_TRANSITION_MS,
+		returnToActionToken: null,
+		transitionFromActionToken: "idle",
+		transitionToActionToken: "working",
+		submitOn: "action-switch",
+		resolveSnapshot,
+		sampleSize,
+		alphaHitTestThreshold,
+	});
+	const workingToIdlePlan = createProjectionPlan({
+		actionGroup: idleGroup,
+		mode: "idle",
+		playbackKind: "flip-handoff",
+		frameCount: DEFAULT_NATIVE_RENDERER_ACTION_FRAME_COUNT,
+		durationMs: PET_FLIP_TRANSITION_MS,
+		returnToActionToken: null,
+		transitionFromActionToken: "working",
+		transitionToActionToken: "idle",
+		submitOn: "action-switch",
+		resolveSnapshot,
+		sampleSize,
+		alphaHitTestThreshold,
+	});
+
+	return [idleToWorkingPlan, workingToIdlePlan].filter(
+		(plan): plan is NativeRendererFrameProjectionPlan => plan !== null,
+	).map((plan) => ({
+		...plan,
+		transitionFromVisualSource:
+			plan.manifest.transitionFromActionToken === "idle"
+				? idleVisualSource
+				: workingVisualSource,
+	}));
 }
 
 function resolveNativeRendererVisualSource(

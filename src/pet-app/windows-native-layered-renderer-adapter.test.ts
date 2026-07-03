@@ -11,6 +11,7 @@ const {
 	closeNativePetDcompSurfaceSpikeMock,
 	readNativePetSurfaceSpikeSnapshotMock,
 	submitNativePetSurfaceFrameProjectionMock,
+	submitNativePetSurfaceFlipFrameProjectionMock,
 	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
 } = vi.hoisted(() => ({
 	attachNativePetSurfaceSpikeMock: vi.fn(async () => ({
@@ -51,6 +52,18 @@ const {
 		rightClickCount: 0,
 		lastError: null,
 	})),
+	submitNativePetSurfaceFlipFrameProjectionMock: vi.fn(async () => ({
+		supported: true,
+		visible: true,
+		frameCount: 36,
+		width: 160,
+		height: 220,
+		x: 20,
+		y: 30,
+		currentFrameIndex: 0,
+		rightClickCount: 0,
+		lastError: null,
+	})),
 	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock: vi.fn(() => true),
 }));
 
@@ -60,6 +73,8 @@ vi.mock("../shell/native-pet-surface-spike", () => ({
 	closeNativePetDcompSurfaceSpike: closeNativePetDcompSurfaceSpikeMock,
 	readNativePetSurfaceSpikeSnapshot: readNativePetSurfaceSpikeSnapshotMock,
 	submitNativePetSurfaceFrameProjection: submitNativePetSurfaceFrameProjectionMock,
+	submitNativePetSurfaceFlipFrameProjection:
+		submitNativePetSurfaceFlipFrameProjectionMock,
 	shouldOwnHostVisibilityForNativePetSurfaceSpike:
 		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
 }));
@@ -72,6 +87,9 @@ function createProjectionPlan(
 		actionToken: NativeRendererFrameProjectionPlan["manifest"]["actionToken"];
 		actionGroupId: string;
 		visualSrc?: string;
+		fromVisualSrc?: string;
+		transitionFromActionToken?: NativeRendererFrameProjectionPlan["manifest"]["transitionFromActionToken"];
+		transitionToActionToken?: NativeRendererFrameProjectionPlan["manifest"]["transitionToActionToken"];
 	} = {
 		id: "idle:idle-loop",
 		playbackKind: "idle-loop",
@@ -101,7 +119,18 @@ function createProjectionPlan(
 			selectedAppliedActionId: null,
 			effectPresets: [],
 			returnToActionToken: overrides.playbackKind === "idle-loop" ? null : "idle",
+			transitionFromActionToken: overrides.transitionFromActionToken ?? null,
+			transitionToActionToken: overrides.transitionToActionToken ?? null,
 		},
+		...(overrides.fromVisualSrc
+			? {
+					transitionFromVisualSource: {
+						src: overrides.fromVisualSrc,
+						hitTestSrc: overrides.fromVisualSrc,
+						diagnosticSourceKind: "image-manager" as const,
+					},
+				}
+			: {}),
 		cacheCommit: {
 			submitOn: overrides.submitOn,
 			hotPathFrameTransfer: false,
@@ -116,6 +145,7 @@ describe("windows native layered renderer adapter", () => {
 		closeNativePetDcompSurfaceSpikeMock.mockClear();
 		readNativePetSurfaceSpikeSnapshotMock.mockClear();
 		submitNativePetSurfaceFrameProjectionMock.mockClear();
+		submitNativePetSurfaceFlipFrameProjectionMock.mockClear();
 		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockClear();
 	});
 
@@ -340,6 +370,58 @@ describe("windows native layered renderer adapter", () => {
 			},
 		});
 		expect(closeNativePetSurfaceSpikeMock).not.toHaveBeenCalled();
+	});
+
+	it("submits cached flip handoff frames for working toggle transitions", async () => {
+		const adapter = createWindowsNativeLayeredRendererAdapter();
+		const windowController = {} as PetWindowController;
+
+		await adapter.attach({
+			root: document.createElement("div"),
+			windowController,
+			suppressHostWindow: true,
+			frameProjectionPlans: [
+				createProjectionPlan(),
+				createProjectionPlan({
+					id: "idle-to-working:flip-handoff",
+					playbackKind: "flip-handoff",
+					submitOn: "action-switch",
+					actionToken: "working",
+					actionGroupId: "working",
+					visualSrc: "asset://suite/working.webp",
+					fromVisualSrc: "asset://suite/idle.webp",
+					transitionFromActionToken: "idle",
+					transitionToActionToken: "working",
+				}),
+			],
+		});
+
+		await expect(adapter.submitRuntimeActionTransition?.({
+			status: "accepted",
+			mode: "working",
+			snapshot: {
+				mode: "working",
+				visualSlot: "working",
+				updatedAt: "2026-07-03T00:00:00.000Z",
+			},
+		})).resolves.toEqual({
+			status: "accepted",
+			cachePlanId: "idle-to-working:flip-handoff",
+			actionToken: "working",
+			actionGroupId: "working",
+			playbackKind: "flip-handoff",
+		});
+		expect(submitNativePetSurfaceFlipFrameProjectionMock).toHaveBeenCalledWith({
+			windowController,
+			frameProjection: {
+				visualSrc: "asset://suite/working.webp",
+				fromVisualSrc: "asset://suite/idle.webp",
+				sampleSize: 384,
+				frameCount: 36,
+				alphaHitTestThreshold: 18,
+			},
+		});
+		expect(submitNativePetSurfaceFrameProjectionMock).not.toHaveBeenCalled();
 	});
 
 	it("ignores runtime action transitions without a cached projection plan", async () => {

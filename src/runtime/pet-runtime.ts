@@ -1102,6 +1102,16 @@ export function createPetRuntime({
         return createAcceptedCommandResult();
       }
 
+      if (command.type === "toggle-working") {
+        clearFeedbackReturnTimeout();
+        clearContextMenuPoseReturnTimeout();
+        clearActiveRuntimeActionGroup();
+        scheduler.interrupt();
+        applyTransitionPlan(orchestrator.handleIntent({ type: "toggle-working" }));
+        scheduler.refresh();
+        return createAcceptedCommandResult();
+      }
+
       if (command.type === "open-context-menu-pose") {
         const target = resolveRuntimeTrigger("context-menu.feedback");
 
