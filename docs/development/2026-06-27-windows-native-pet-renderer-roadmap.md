@@ -302,6 +302,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - Runtime 与 Pet Image Manager 架构文档已回填 `toggle-working`、`flip-handoff` 和 source / target visual source 仍来自同一 image manager / action group material resolution chain 的长期边界。
 - 2026-07-03 人工 native flip 观察发现首版 `flip-handoff` 问题：最初 `idle -> working` / `working -> idle` 翻牌不明显，后续 `feedback-head-pat`、`rest-phone` 与回 idle 动作切换仍像直接切图；进一步修正为 native surface 支持 `once-hold-last` 播放模式，flip 帧播完停在目标最终帧，普通 action switch 先提交 source -> target flip，再进入目标 idle / once / loop 帧，避免动作切换绕过翻牌。
 - 2026-07-03 二轮人工观察确认动作切换已能看到翻牌，但原实现存在“从左边进、从右边出”的横向漂移感，以及接近匀速导致的僵硬感；已把 native flip 采样调整为原地中心翻，角度曲线改为前后慢、中间快，并让 flip frame duration 对齐 `PET_FLIP_TRANSITION_MS`，不再受 idle `VITE_ZPET_NATIVE_SURFACE_FPS=30` 覆盖而被后续动作帧中途打断。人工结论：当前 native 翻牌已有可接受雏形，证明路线可继续打磨，但灵动度仍低于 WebView 双面 DOM 翻牌，不能把 Flip Transition Parity 视为已通过或作为 Windows 默认 renderer 依据。
+- 2026-07-03 三轮调优把 native flip 曲线改为更强的前后慢 / 中段快 bezier，放宽中线压缩并让 flip raster frame 继承 native idle motion 相位，避免翻牌期间完全冻结；人工观察认为这一版“有模有样”，可确认 native 翻牌动画本身有机会达到较好效果。但当前 sequence 仍表现为动作一会停、一会翻牌，action handoff 连续性比较混乱；后续优化重点应转向 source / target 动作帧连续采样、flip 与 loop / once 播放相位衔接，而不是继续只调单段 flip 参数。
 
 ## Wave 6：User-Facing Enablement
 
@@ -348,7 +349,7 @@ Wave 0-3 稳定后，需要同步：
 ## 当前开放问题
 
 - frame projection v0 是否继续由前端 rasterize，还是 Rust 侧直接解码 PNG/WebP / spritesheet。
-- native renderer `flip-handoff` 已有原地翻牌雏形，但人工观察仍认为灵动度弱于 WebView 双面 DOM 翻牌；后续需要继续调中段压缩、光影、帧采样和动作 handoff 质感，并补正式 `flip-parity-dev` / `flip-parity-release-dev` 采样，未通过前仍不能进入默认 renderer。
+- native renderer `flip-handoff` 已有原地翻牌雏形，第三轮人工观察确认单段翻牌效果有机会达到较好水平；但 action handoff 仍有“先停、再翻、再恢复”的混乱衔接感。后续需要把 source / target 动作帧和 loop / once 播放相位纳入 flip 采样，再补正式 `flip-parity-dev` / `flip-parity-release-dev` 采样，未通过前仍不能进入默认 renderer。
 - native renderer 首版是否只支持低功耗 profile，还是提供独立 experimental renderer 开关。
 - 完整本体右键菜单是否值得恢复，还是右键打开控制台已经足够。
 - native surface 的位置是否复用主 WebView window state，还是建立 renderer-specific shell state。

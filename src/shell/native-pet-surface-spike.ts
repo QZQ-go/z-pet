@@ -59,6 +59,9 @@ export interface NativePetSurfaceFlipFramePose {
 	perspectiveOffsetX: number;
 	shadeOpacity: number;
 	highlightOpacity: number;
+	translateY: number;
+	rotateDeg: number;
+	scale: number;
 	image: "front" | "back";
 }
 
@@ -108,6 +111,12 @@ export interface NativePetSurfaceFrameProjectionInput {
 export interface NativePetSurfaceFlipFrameProjectionInput
 	extends NativePetSurfaceFrameProjectionInput {
 	fromVisualSrc: string;
+}
+
+interface NativePetSurfaceFlipMotionOptions {
+	motionStartFrameIndex?: number;
+	motionFrameCount?: number;
+	motionFrameStep?: number;
 }
 
 interface AttachNativePetSurfaceSpikeOptions {
@@ -162,10 +171,10 @@ const DEFAULT_DCOMP_FLIP_DURATION_MS = 900;
 const FRAME_PADDING_PX = 4;
 const FLIP_EXTRA_PADDING_PX = 18;
 const FLIP_SLICE_COUNT = 56;
-const FLIP_MIN_SCALE_X = 0.055;
+const FLIP_MIN_SCALE_X = 0.085;
 const FLIP_PERSPECTIVE_OFFSET_RATIO = 0;
-const FLIP_MAX_SHADE_OPACITY = 0.42;
-const FLIP_MAX_HIGHLIGHT_OPACITY = 0.22;
+const FLIP_MAX_SHADE_OPACITY = 0.38;
+const FLIP_MAX_HIGHLIGHT_OPACITY = 0.26;
 const FLIP_ALPHA_BOUNDS_THRESHOLD = 12;
 
 type NativePetSurfaceSpikeMode = "idle" | "flip" | "dcomp";
@@ -365,12 +374,19 @@ export async function submitNativePetSurfaceFlipFrameProjection({
 		frameDurationMs: frameProjection.frameDurationMs,
 		frameCount: frameProjection.frameCount,
 	});
+	const activeSurfaceSnapshot = await readNativePetSurfaceSpikeSnapshot().catch(
+		() => null,
+	);
+	const sourceFrameDurationMs = resolveNativePetSurfaceFrameDurationMs();
 	const frames = await createNativePetSurfaceFlipFrames({
 		frontSrc: frameProjection.fromVisualSrc,
 		backSrc: frameProjection.visualSrc,
 		sampleSize: resolvedSampleSize,
 		durationMs: resolvedFrameDurationMs,
 		frameCount: frameProjection.frameCount,
+		motionStartFrameIndex: activeSurfaceSnapshot?.currentFrameIndex,
+		motionFrameCount: activeSurfaceSnapshot?.frameCount,
+		motionFrameStep: resolvedFrameDurationMs / sourceFrameDurationMs,
 	});
 	const position = await windowController.getWindowOuterPosition();
 	const scaleFactor = await windowController.getScaleFactor();
@@ -621,13 +637,16 @@ export async function createNativePetSurfaceFlipFrames({
 	sampleSize,
 	durationMs = DEFAULT_FLIP_FRAME_DURATION_MS,
 	frameCount = DEFAULT_FLIP_FRAME_COUNT,
+	motionStartFrameIndex,
+	motionFrameCount,
+	motionFrameStep,
 }: {
 	frontSrc: string;
 	backSrc: string;
 	sampleSize: number;
 	durationMs?: number;
 	frameCount?: number;
-}): Promise<NativePetSurfaceSpikeFrame[]> {
+} & NativePetSurfaceFlipMotionOptions): Promise<NativePetSurfaceSpikeFrame[]> {
 	const [frontImage, backImage] = await Promise.all([
 		loadImageElement(frontSrc),
 		loadImageElement(backSrc),
@@ -641,6 +660,9 @@ export async function createNativePetSurfaceFlipFrames({
 		naturalHeight,
 		sampleSize,
 		frameCount,
+		motionStartFrameIndex,
+		motionFrameCount,
+		motionFrameStep,
 	});
 
 	return plan.poses.map((pose) => ({
@@ -700,24 +722,48 @@ export function createNativePetSurfaceFlipFramePlan({
 	naturalHeight,
 	sampleSize,
 	frameCount = DEFAULT_FLIP_FRAME_COUNT,
+	policy = DEFAULT_PET_IDLE_ANIMATION_POLICY,
+	motionStartFrameIndex = 0,
+	motionFrameCount,
+	motionFrameStep = 1,
 }: {
 	naturalWidth: number;
 	naturalHeight: number;
 	sampleSize: number;
 	frameCount?: number;
-}): NativePetSurfaceFlipFramePlan {
+	policy?: PetIdleAnimationPolicy;
+} & NativePetSurfaceFlipMotionOptions): NativePetSurfaceFlipFramePlan {
 	const safeNaturalWidth = Math.max(1, naturalWidth);
 	const safeNaturalHeight = Math.max(1, naturalHeight);
 	const safeSampleSize = Math.max(1, sampleSize);
 	const safeFrameCount = Math.max(2, Math.min(72, Math.round(frameCount)));
+	const safeMotionFrameCount = Math.max(
+		2,
+		Math.min(120, Math.round(motionFrameCount ?? safeFrameCount)),
+	);
+	const safeMotionStartFrameIndex = Number.isFinite(motionStartFrameIndex)
+		? motionStartFrameIndex
+		: 0;
+	const safeMotionFrameStep = Number.isFinite(motionFrameStep)
+		? Math.max(0, motionFrameStep)
+		: 1;
 	const imageScale = Math.min(
 		1,
 		safeSampleSize / Math.max(safeNaturalWidth, safeNaturalHeight),
 	);
 	const drawWidth = Math.max(1, Math.round(safeNaturalWidth * imageScale));
 	const drawHeight = Math.max(1, Math.round(safeNaturalHeight * imageScale));
-	const width = Math.ceil(drawWidth + (FRAME_PADDING_PX + FLIP_EXTRA_PADDING_PX) * 2);
-	const height = Math.ceil(drawHeight + FRAME_PADDING_PX * 2);
+	const maxScale = 1 + Math.max(0, policy.scaleAmplitude);
+	const maxRotateRad = Math.abs(policy.rotateDeg) * Math.PI / 180;
+	const rotatedWidth =
+		Math.abs(drawWidth * maxScale * Math.cos(maxRotateRad)) +
+		Math.abs(drawHeight * maxScale * Math.sin(maxRotateRad));
+	const rotatedHeight =
+		Math.abs(drawWidth * maxScale * Math.sin(maxRotateRad)) +
+		Math.abs(drawHeight * maxScale * Math.cos(maxRotateRad));
+	const verticalTravel = Math.max(0, policy.translateYPx);
+	const width = Math.ceil(rotatedWidth + (FRAME_PADDING_PX + FLIP_EXTRA_PADDING_PX) * 2);
+	const height = Math.ceil(rotatedHeight + verticalTravel + FRAME_PADDING_PX * 2);
 	const poses: NativePetSurfaceFlipFramePose[] = [];
 
 	for (let index = 0; index < safeFrameCount; index += 1) {
@@ -726,12 +772,21 @@ export function createNativePetSurfaceFlipFramePlan({
 			: index === Math.floor(safeFrameCount / 2)
 				? 0.5
 				: index / (safeFrameCount - 1);
-		const eased = easeInOutCubic(progress);
+		const eased = easeNativePetFlipProgress(progress);
 		const rotationDeg = eased * 180;
 		const rotationRad = (rotationDeg * Math.PI) / 180;
 		const rawScaleX = Math.abs(Math.cos(rotationRad));
-		const edgeIntensity = 1 - rawScaleX;
+		const edgeIntensity = Math.pow(Math.sin(rotationRad), 0.82);
+		const highlightIntensity = Math.pow(edgeIntensity, 1.35);
 		const facing = rotationDeg < 90 ? 1 : -1;
+		const motionPhase =
+			positiveModulo(
+				safeMotionStartFrameIndex + (index * safeMotionFrameStep),
+				safeMotionFrameCount,
+			) / safeMotionFrameCount;
+		const breathe = Math.sin((motionPhase * Math.PI * 2) - (Math.PI / 2));
+		const sway = Math.sin(motionPhase * Math.PI * 2);
+		const motionIntensity = (breathe + 1) / 2;
 
 		poses.push({
 			rotationDeg,
@@ -739,7 +794,10 @@ export function createNativePetSurfaceFlipFramePlan({
 			perspectiveOffsetX:
 				Math.sin(rotationRad) * drawWidth * FLIP_PERSPECTIVE_OFFSET_RATIO * facing,
 			shadeOpacity: FLIP_MAX_SHADE_OPACITY * edgeIntensity,
-			highlightOpacity: FLIP_MAX_HIGHLIGHT_OPACITY * edgeIntensity,
+			highlightOpacity: FLIP_MAX_HIGHLIGHT_OPACITY * highlightIntensity,
+			translateY: -verticalTravel * motionIntensity,
+			rotateDeg: policy.rotateDeg * sway,
+			scale: 1 + Math.max(0, policy.scaleAmplitude) * motionIntensity,
 			image: rotationDeg < 90 ? "front" : "back",
 		});
 	}
@@ -750,7 +808,7 @@ export function createNativePetSurfaceFlipFramePlan({
 		drawWidth,
 		drawHeight,
 		centerX: width / 2,
-		centerY: height / 2,
+		centerY: (height / 2) + (verticalTravel / 2),
 		poses,
 	};
 }
@@ -862,8 +920,14 @@ function rasterizeFlipFrame(
 	context.clearRect(0, 0, plan.width, plan.height);
 	context.imageSmoothingEnabled = true;
 	context.imageSmoothingQuality = "high";
+	context.save();
+	context.translate(plan.centerX, plan.centerY + pose.translateY);
+	context.rotate((pose.rotateDeg * Math.PI) / 180);
+	context.scale(pose.scale, pose.scale);
+	context.translate(-plan.centerX, -plan.centerY);
 	drawProjectedFlipImage(context, image, plan, pose);
 	drawFlipLighting(context, plan, pose);
+	context.restore();
 	const rgba = context.getImageData(0, 0, plan.width, plan.height).data;
 
 	return {
@@ -1024,10 +1088,51 @@ function drawFlipLighting(
 	context.restore();
 }
 
-function easeInOutCubic(progress: number): number {
-	return progress < 0.5
-		? 4 * progress * progress * progress
-		: 1 - Math.pow(-2 * progress + 2, 3) / 2;
+function easeNativePetFlipProgress(progress: number): number {
+	return cubicBezier(0.65, 0, 0.35, 1, progress);
+}
+
+function cubicBezier(
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	progress: number,
+): number {
+	const x = clamp(progress, 0, 1);
+	let t = x;
+
+	for (let iteration = 0; iteration < 8; iteration += 1) {
+		const slope = sampleCubicDerivative(x1, x2, t);
+		if (Math.abs(slope) < 0.000001) {
+			break;
+		}
+		t = clamp(t - ((sampleCubic(x1, x2, t) - x) / slope), 0, 1);
+	}
+
+	return sampleCubic(y1, y2, t);
+}
+
+function sampleCubic(a1: number, a2: number, t: number): number {
+	const a = 1 - (3 * a2) + (3 * a1);
+	const b = (3 * a2) - (6 * a1);
+	const c = 3 * a1;
+	return ((a * t + b) * t + c) * t;
+}
+
+function sampleCubicDerivative(a1: number, a2: number, t: number): number {
+	const a = 1 - (3 * a2) + (3 * a1);
+	const b = (3 * a2) - (6 * a1);
+	const c = 3 * a1;
+	return (3 * a * t + 2 * b) * t + c;
+}
+
+function clamp(value: number, min: number, max: number): number {
+	return Math.max(min, Math.min(max, value));
+}
+
+function positiveModulo(value: number, modulo: number): number {
+	return ((value % modulo) + modulo) % modulo;
 }
 
 function countOpaquePixels(rgba: Uint8ClampedArray): number {

@@ -158,7 +158,9 @@ describe("native pet surface spike flip frame plan", () => {
 		expect(plan.poses.some((pose) => pose.image === "front")).toBe(true);
 		expect(plan.poses.some((pose) => pose.image === "back")).toBe(true);
 		expect(minFlipScaleX(plan.poses)).toBeLessThan(0.12);
+		expect(minFlipScaleX(plan.poses)).toBeGreaterThan(0.07);
 		expect(plan.poses.every((pose) => pose.perspectiveOffsetX === 0)).toBe(true);
+		expect(uniquePoseCount(plan.poses)).toBeGreaterThan(20);
 		expect(plan.poses.some((pose) => pose.shadeOpacity > 0.25)).toBe(true);
 		expect(plan.poses.some((pose) => pose.highlightOpacity > 0.12)).toBe(true);
 	});
@@ -180,6 +182,8 @@ describe("native pet surface spike flip frame plan", () => {
 
 		expect(firstDelta).toBeLessThan(middleDelta);
 		expect(lastDelta).toBeLessThan(middleDelta);
+		expect(Math.abs(firstDelta - lastDelta)).toBeLessThan(0.001);
+		expect(middleDelta).toBeGreaterThan(firstDelta * 50);
 	});
 
 	it("keeps the flip smoke frames in one fixed transparent frame size", () => {
@@ -194,6 +198,6 @@ describe("native pet surface spike flip frame plan", () => {
 		expect(plan.width).toBeGreaterThan(plan.drawWidth + 30);
 		expect(plan.height).toBeGreaterThanOrEqual(plan.drawHeight);
 		expect(plan.centerX).toBe(plan.width / 2);
-		expect(plan.centerY).toBe(plan.height / 2);
+		expect(plan.centerY).toBeGreaterThan(plan.height / 2);
 	});
 });
