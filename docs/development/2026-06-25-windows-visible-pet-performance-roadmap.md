@@ -277,7 +277,7 @@ Windows 专属 CSS 降级（如关闭 `backdrop-filter`、`filter`、复杂阴�
 - static 只保留为性能下界，不作为默认体验；如果持续 `30fps` 与低功耗持续策略无法达到目标，再重启 Windows 专属低功耗窗口形态或 WebView2 合成实验。
 - Mac 对照已退出本路线范围；后续只用 Windows 数据判断本文是否归档或转向 Windows 专属窗口形态实验。
 - WebView 透明窗口路线进入收口：当前默认体验保持 `30fps`，低功耗 profile 保留为用户可选但不包装成已验证根治；不再继续围绕 FPS / CSS 微调投入主要工程时间。
-- 下一步主线已从 `docs/development/2026-06-26-windows-native-pet-surface-spike.md` 得出 Go 决策，并转入 `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`：把 layered native surface 正式化为 Windows 可选低功耗 renderer 后端，默认 WebView 主桌宠在正式验证完成前保持不变。
+- 下一步主线曾从 `docs/development/2026-06-26-windows-native-pet-surface-spike.md` 得出 Go 决策，并转入 `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`：把 layered native surface 正式化为 Windows 可选低功耗 renderer 后端。2026-07-03 经过 flip parity 与动作 handoff 人工观察后，MVP 决策调整为：默认 WebView 主桌宠保持不变并作为发布主线继续打磨；native renderer 作为已验证但暂不默认化的 post-MVP 性能实验资产保留，后续若重启应优先评估 WebView 动作自动采样 / native frame 烘焙，而不是逐个动作手调。
 
 ## 测量与验收口径
 
@@ -342,7 +342,7 @@ npm run ops:measure-visible-pet-performance -- --scenario idle --duration-second
 
 ## 当前开放问题
 
-- Windows idle 默认目标帧率已确定保持持续 `30fps`。间歇式 idle 因 rest 段零动画已拒绝；后续开放问题转为：Windows 显式低功耗能力是否应由当前 WebView profile 继续承载，还是由新的 native pet surface 承载。本轮 A/B 不支持继续押注持续 `24fps` / `15fps` 作为默认路线。
+- Windows idle 默认目标帧率已确定保持持续 `30fps`。间歇式 idle 因 rest 段零动画已拒绝；MVP 低功耗能力继续由 WebView profile 和现有默认体验承载，不再把 native pet surface 作为发布前默认化任务。本轮 A/B 不支持继续押注持续 `24fps` / `15fps` 作为默认路线。
 - 主窗口透明安全边距能缩到多小，取决于右键菜单、resize overlay、动作溢出和多显示器 DPI 的实际表现。
 - `perspective` 和 `will-change` 的状态化是否会引入首次动作卡顿，需要在动作开始前一帧或短提前量内启用来验证。
-- Windows 低功耗 profile 已有用户入口，但它是否真的省电仍需真机数据证明；若收益不明显，应避免把它包装成已验证能力，并优先用 native pet surface spike 判断是否需要新的 Windows 专属渲染后端。
+- Windows 低功耗 profile 已有用户入口，但它是否真的省电仍需真机数据证明；若收益不明显，应避免把它包装成已验证能力。native pet surface 已证明方向可行，但因动作 authoring / flip handoff parity 成本过高，暂缓到 post-MVP 性能优化资产整理。

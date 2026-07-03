@@ -24,9 +24,9 @@
 
 ## Active
 
-- [Windows Visible Pet Performance Roadmap](./2026-06-25-windows-visible-pet-performance-roadmap.md)
-- [Windows Native Pet Surface Spike](./2026-06-26-windows-native-pet-surface-spike.md)
-- [Windows Native Pet Renderer Roadmap](./2026-06-27-windows-native-pet-renderer-roadmap.md)
+- [Windows Visible Pet Performance Roadmap](./2026-06-25-windows-visible-pet-performance-roadmap.md)（MVP 决策已回到 WebView 默认主线；native 低功耗路线结论见 renderer roadmap）
+- [Windows Native Pet Surface Spike](./2026-06-26-windows-native-pet-surface-spike.md)（已完成 Go 证据记录；后续资产整理时评估移入 done）
+- [Windows Native Pet Renderer Roadmap](./2026-06-27-windows-native-pet-renderer-roadmap.md)（2026-07-03 已记录 MVP 前暂停结论：保留为 post-MVP 性能实验资产，不进入默认 renderer）
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)

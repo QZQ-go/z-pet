@@ -1,6 +1,6 @@
 # Windows Native Pet Renderer Roadmap
 
-> 状态：active roadmap；由 `2026-06-26-windows-native-pet-surface-spike.md` 的 Go 决策升级而来；目标是把 layered native surface 正式化为 Windows 可选低功耗渲染后端，不改变默认 WebView 主桌宠体验
+> 状态：MVP 前结论已记录，路线暂停为 post-MVP 性能实验；由 `2026-06-26-windows-native-pet-surface-spike.md` 的 Go 决策升级而来；layered native surface 已证明 Windows 低功耗方向可行，但不进入 MVP 默认 renderer，MVP 继续打磨 WebView 主桌宠体验
 > 创建日期：2026-06-27
 > 来源路线：`docs/development/2026-06-26-windows-native-pet-surface-spike.md`、`docs/development/2026-06-25-windows-visible-pet-performance-roadmap.md`
 > 关联调查：`docs/navigation/2026-06-25-competitor-windows-gpu-strategy.md`、`docs/navigation/2026-06-25-windows-vs-mac-gpu-investigation.md`
@@ -11,7 +11,9 @@ Windows WebView2 透明置顶主窗口的持续可见 idle 动画已经被证明
 
 native surface spike 已验证 layered native surface 在 `30fps / 320px`、`30fps / 640px` 和 release-profile dev 口径下显著压低 z-pet WebView2 median / p95 与 DWM rows；人工 smoke 也确认透明边缘、拖动、透明区点击穿透、右键入口和退出清理可接受。DirectComposition 子 spike 暂停，原因是当前实现卡在 surface / visual 呈现层，且桌宠生态缺少 DComp 成功背书。
 
-因此本路线正式 Go 到 Windows 可选 native renderer 后端。Go 的含义是：把已验证的 layered native surface 从 dev-only spike 整理成受控可选后端，并逐步接入现有 suite / runtime projection。Go 不表示立即替换默认 WebView 主桌宠，也不表示复制一套新的 authoring 或素材格式。
+因此本路线曾正式 Go 到 Windows 可选 native renderer 后端。Go 的含义是：把已验证的 layered native surface 从 dev-only spike 整理成受控可选后端，并逐步接入现有 suite / runtime projection。Go 不表示立即替换默认 WebView 主桌宠，也不表示复制一套新的 authoring 或素材格式。
+
+2026-07-03 经过 flip parity 与动作 handoff 人工观察后，MVP 决策重新收敛：native renderer 作为低功耗实验成果保留，但不继续作为 MVP 默认化路线推进。核心原因不是单段翻牌做不出来，而是 native frame playback 路线会把 WebView 原本天然叠加的 DOM / CSS motion、flip、once / loop handoff 拆成预烘焙帧和相位管理；如果继续沿这条路补齐所有动作 parity，动作设计和调试成本会显著高于当前 WebView authoring 体验。后续若重启，应优先研究“以 WebView renderer 作为动作事实源，自动采样 / 烘焙 native frame sequence”的路线，而不是逐个动作手调 native 参数。
 
 ## 目标
 
@@ -65,6 +67,13 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - WebView 的翻牌体验依赖 front / back face、`PET_FLIP_TRANSITION_CLASS`、`PET_FLIP_TO_WORKING_CLASS` / `PET_FLIP_TO_IDLE_CLASS` 与 runtime handoff 语义；当前 native frame projection 已新增 `flip-handoff`，但还缺 WebView / native 对照人工观察与正式采样证据，不能默认视为等价承接了翻牌动画。
 - DPI、位置持久化、多显示器恢复和用户设置入口仍需要发布前实机验收。
 - 完整 WebView 本体右键菜单是否需要恢复，仍未定。
+
+2026-07-03 MVP 路线结论：
+
+- WebView renderer 继续作为 MVP / 首版产品默认主桌宠 renderer，因为它完整承接现有动作编辑、CSS motion preset、双面翻牌、once / loop handoff 和用户可见 authoring 体验。
+- Windows native renderer 保留为已验证的实验性低功耗后端与 post-MVP 性能优化资产，不再作为 MVP 默认化门槛继续推进。
+- 当前代码和文档中已有的 native renderer controller、adapter、frame projection、packaged runner 与实验开关可以保留，作为后续性能实验和自动烘焙路线的基础；但产品口径上不能把它描述为 WebView 主桌宠的完整替代。
+- 后续若需要继续降低 Windows 常驻成本，优先级应是先发布并打磨 WebView 体验，再基于真实用户反馈和性能数据决定是否重启 native renderer；重启时应避免“每个动作手搓”，优先评估 WebView 动作录制 / 离屏采样 / spritesheet 自动烘焙。
 
 ## Wave 0：Renderer Contract 与 Feature Flag
 
@@ -306,7 +315,7 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 
 ## Wave 6：User-Facing Enablement
 
-目标：在正式后端稳定后决定用户如何启用。Flip Transition Parity 未通过前，本阶段只能发布显式实验开关，不能推进 Windows 默认启用或低功耗 profile 自动切换。
+目标：在正式后端稳定后决定用户如何启用。2026-07-03 MVP 决策后，本阶段暂停进入默认化产品路线；Flip Transition Parity 与动作 handoff 连续性未通过前，只能保留显式实验开关或开发验证入口，不能推进 Windows 默认启用或低功耗 profile 自动切换。
 
 候选策略：
 
@@ -349,8 +358,8 @@ Wave 0-3 稳定后，需要同步：
 ## 当前开放问题
 
 - frame projection v0 是否继续由前端 rasterize，还是 Rust 侧直接解码 PNG/WebP / spritesheet。
-- native renderer `flip-handoff` 已有原地翻牌雏形，第三轮人工观察确认单段翻牌效果有机会达到较好水平；但 action handoff 仍有“先停、再翻、再恢复”的混乱衔接感。后续需要把 source / target 动作帧和 loop / once 播放相位纳入 flip 采样，再补正式 `flip-parity-dev` / `flip-parity-release-dev` 采样，未通过前仍不能进入默认 renderer。
-- native renderer 首版是否只支持低功耗 profile，还是提供独立 experimental renderer 开关。
+- native renderer `flip-handoff` 已有原地翻牌雏形，第三轮人工观察确认单段翻牌效果有机会达到较好水平；但 action handoff 仍有“先停、再翻、再恢复”的混乱衔接感。MVP 不继续把每个动作手调到 native parity；post-MVP 若重启，需要把 source / target 动作帧和 loop / once 播放相位纳入自动采样 / 烘焙，再补正式 `flip-parity-dev` / `flip-parity-release-dev` 采样，未通过前仍不能进入默认 renderer。
+- native renderer 首版产品化策略已暂缓到 post-MVP：当前保留独立 experimental renderer 开关 / 开发入口，不接入默认低功耗 profile 自动切换。
 - 完整本体右键菜单是否值得恢复，还是右键打开控制台已经足够。
 - native surface 的位置是否复用主 WebView window state，还是建立 renderer-specific shell state。
 - 多宠物或聊天 companion stage 是否永远不进入 native renderer，还是作为 post-MVP 方向单独评估。
