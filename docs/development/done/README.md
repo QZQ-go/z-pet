@@ -22,6 +22,7 @@
 
 ## One-line Index
 
+- [Windows Native Renderer Packaged Validation](./2026-07-03-windows-native-renderer-packaged-validation.md): packaged native renderer smoke runner, dry-run / short smoke evidence, app data isolation deferral and packaged action automation decision landed.
 - [Control Console Framework Refactor Roadmap](./2026-06-15-control-console-framework-refactor-roadmap.md): real console workspace scaffold, compact nav, page migrations, overflow gates and full control-console QA landed.
 - [Desktop Pet Global Shortcut Roadmap](./2026-06-15-desktop-pet-global-shortcut-roadmap.md): fixed global hide/show shortcut, Host Shell registration, diagnostics, chat handoff behavior and advanced-page visibility landed.
 - [Console Source Decomposition Roadmap](./2026-06-14-console-source-decomposition-roadmap.md): control-console CSS, action editor helpers and AI settings helpers were split into focused surface modules.

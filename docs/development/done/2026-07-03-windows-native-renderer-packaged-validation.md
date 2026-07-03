@@ -1,6 +1,6 @@
 # Windows Native Renderer Packaged Validation
 
-> 状态：active task；承接 `2026-06-27-windows-native-pet-renderer-roadmap.md` Wave 5 / Wave 6 中 packaged app 验证缺口
+> 状态：done；承接 `2026-06-27-windows-native-pet-renderer-roadmap.md` Wave 5 / Wave 6 中 packaged app 验证缺口
 > 创建日期：2026-07-03
 > 关联路线：`docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md`
 
@@ -57,6 +57,17 @@ Windows native renderer 的 dev 与 release-profile dev 证据链已经覆盖 id
 - 报告中能看出这是 packaged app，而不是 `tauri dev --release`。
 - 没有要求用户重新构建或重新安装；这些仍由调用方在本波次前置完成。
 
+阶段记录（2026-07-03）：
+
+- 已新增 `ops/run-native-renderer-validation.mjs --matrix packaged-smoke --app-exe <path>`，packaged case 直接启动显式 exe，不走 `npm run tauri dev`，并在 `RUN_PLAN.md` 中记录 launch kind、app exe、expected process path、script commit、runtime commit、app version 与 `production` run mode。
+- packaged runner 会按 `--app-exe` 精确枚举 / 等待 Windows 进程窗口，并在 `window.json` 中保存本次匹配到的 process path；清理时只 `taskkill` 本次 `Start-Process` 返回的 process tree，不再额外扫描并停止用户其他安装版 `z-pet.exe`。
+- `ops/measure-visible-pet-performance.mjs` 继续复用现有报告格式，packaged smoke 通过 `--mode production`、`--renderer-backend windows-native-layered`、`--window-size packaged-native-surface` 与 `--idle-experiment packaged-explicit-renderer-preference` 区分 release-profile dev 与 packaged runtime。
+- `ops/run-native-renderer-validation.test.mjs` 已覆盖 packaged matrix、`--app-exe` 必填 / 非 packaged 矩阵拒绝、run plan metadata 和测量参数；`ops/README.md` 已补充 packaged smoke 命令、前置条件、证据位置和真实 app data 风险。
+- dry-run 验收通过：`npm run ops:run-native-renderer-validation -- --matrix packaged-smoke --dry-run --app-exe "C:\Program Files\z-pet\z-pet.exe" --output-dir local/performance/visible-pet/native-renderer-validation/packaged-smoke-dry-run-2` 写出准确 `RUN_PLAN.md`。
+- 首轮真实短 smoke 通过：使用既有 unpacked release exe `src-tauri/target/release/z-pet.exe`，命令为 `npm run ops:run-native-renderer-validation -- --matrix packaged-smoke --app-exe "C:\Users\QZQ\Project\z-pet\src-tauri\target\release\z-pet.exe" --output-dir local/performance/visible-pet/native-renderer-validation/packaged-smoke-2026-07-03 --duration-seconds 8 --repeat-runs 1 --repeat-gap-seconds 0 --wait-timeout-seconds 60`。`window.json` 记录 root title 为 `z-pet native pet surface spike`，process path 为 release exe；报告记录 `Run mode: production`、`Renderer backend: windows-native-layered`、`Commit / Runtime commit: 9db7398`。
+- 该短 smoke 的关键采样摘要：total avg 3D `4.334%`、DWM avg row `2.048%`、z-pet process-tree WebView median / p95 sample `0%` / `2.341%`、z-pet GDI / USER objects `98` / `44`。该样本只有 `1 run x 8s`，用于证明 packaged runner 启动、采样、窗口快照和清理链路可用，不替代正式发布性能矩阵。
+- 清理检查通过：runner 结束后未发现残留 `z-pet` 进程。
+
 ## Wave 2：偏好与 App Data 隔离
 
 目标：让 packaged smoke 不依赖用户手动打开实验开关，同时不污染真实用户数据。
@@ -74,6 +85,12 @@ Windows native renderer 的 dev 与 release-profile dev 证据链已经覆盖 id
 - 使用真实用户 app data 必须显式 opt in，默认不改用户现有偏好。
 - 失败时报告能区分：app 未启动、偏好未生效、native attach fallback、窗口枚举失败或采样失败。
 
+决策记录（2026-07-03）：
+
+- 暂缓实现隔离 validation profile。当前 packaged runtime 的 rendererPreference 由 WebView localStorage / app data profile 承载，不是单个低风险 JSON 文件；在没有可靠 Tauri / WebView data root 隔离方案前，runner 不自动写真实用户偏好。
+- 首版 packaged runner 明确要求调用方预先准备 app data profile，并在 `ops/README.md` 中标注：直到 validation-profile isolation 落地前，不应对真实用户数据运行该命令，除非操作者明确接受使用现有 app-scoped preferences。
+- 本任务把 Wave 2 剩余工作转为 native renderer roadmap 开放问题：需要后续设计 `--use-existing-app-data` / isolated profile / preference summary 的受控接口，再决定是否自动预置 `rendererPreference=windows-native-layered-experimental`。
+
 ## Wave 3：Packaged Action Flow Decision
 
 目标：决定是否需要把 action-switch / soak 也扩展到 packaged app。
@@ -89,6 +106,12 @@ Windows native renderer 的 dev 与 release-profile dev 证据链已经覆盖 id
 - 如果 packaged idle smoke 继续暴露安装包专属问题，优先补 action smoke 入口。
 - 如果 packaged idle smoke 稳定、release-profile dev action soak 稳定，且没有用户路径能在 packaged runtime 自动触发同类动作切换，则可以暂缓 packaged action automation。
 - 任何 packaged action hook 都不能成为普通生产用户可随意触发的隐藏后门。
+
+决策记录（2026-07-03）：
+
+- 暂缓 packaged action-switch / soak 自动化。现有 dev 与 release-profile dev 证据已经覆盖 action-switch 与 repeated action switching soak；packaged runtime 首轮风险集中在安装包偏好是否启用 native backend 和首屏是否进入 native layered surface。
+- packaged action hook 需要 validation profile 或内部 build flavor 之类的明确隔离边界，否则容易变成生产用户可触发的隐藏后门。本任务不新增 packaged action IPC。
+- 后续默认路线：packaged 自动化保持 idle smoke；发布前如需要 action 观察，先补人工 packaged action smoke。只有 packaged idle smoke 继续暴露安装包专属问题，或发布门槛要求自动 action soak 时，再重启 packaged-safe validation command / build flavor。
 
 ## 证据口径
 
@@ -111,3 +134,7 @@ Windows native renderer 的 dev 与 release-profile dev 证据链已经覆盖 id
 - `docs/development/2026-06-27-windows-native-pet-renderer-roadmap.md` Wave 5 回填 packaged runner 的完成状态与首轮证据摘要。
 - 如果 Wave 2 或 Wave 3 被判断暂缓，本文记录原因，并把剩余工作明确移到 deferred 或 native renderer roadmap 的开放问题中。
 
+最终状态（2026-07-03）：
+
+- 完成条件已满足。Wave 1 packaged idle smoke runner 已交付并通过 dry-run 与真实短 smoke；Wave 2 app data isolation 与 Wave 3 packaged action automation 已明确暂缓，并转入 native renderer roadmap 开放问题继续跟踪。
+- 本文移入 `docs/development/done/` 后仅作为历史追溯；后续若要实现 isolated validation profile 或 packaged action flow，应新建 / 恢复 active development 任务。
