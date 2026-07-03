@@ -64,6 +64,14 @@ npm run ops:run-native-renderer-validation -- --matrix idle-release-dev --durati
 
 The release-profile matrix starts `tauri dev` with `--release` while preserving the native 640px / 30fps layered renderer path.
 
+Packaged app idle smoke:
+
+```bash
+npm run ops:run-native-renderer-validation -- --matrix packaged-smoke --app-exe "C:\Program Files\z-pet\z-pet.exe"
+```
+
+The packaged smoke starts the explicit `--app-exe` directly instead of `tauri dev`, records the packaged launch path in `RUN_PLAN.md` and `window.json`, samples with `--mode production`, and only stops the process tree started by this run. Before running it, install or unpack the Windows package yourself and enable the experimental renderer preference in that app data profile. Until validation-profile isolation lands, do not use this command against real user data unless you intentionally accept that existing app-scoped preferences are being used.
+
 Native action-switch candidate matrix:
 
 ```bash
@@ -80,7 +88,7 @@ npm run ops:run-native-renderer-validation -- --matrix action-soak-dev
 
 The soak matrix enables `VITE_ZPET_NATIVE_RENDERER_VALIDATION_SEQUENCE=idle-once-loop-idle-repeat` and runs the repeated native action-switch candidate at `3 runs x 90s` by default. Use command-line duration and repeat overrides only for local smoke, not formal release evidence.
 
-The runner writes reports under `local/performance/visible-pet/native-renderer-validation/` by default. These reports remain gitignored; copy only concise, reviewed observations into the active roadmap. The helper does not replace manual observation for transparency, drag, click-through, right-click control entry, DPI / multi-display behavior, action-switch visual correctness, or release-package validation.
+The runner writes reports under `local/performance/visible-pet/native-renderer-validation/` by default. Each run includes a `RUN_PLAN.md`; each case writes `window.json`, launch stdout / stderr logs, and the measurement report. These reports remain gitignored; copy only concise, reviewed observations into the active roadmap. The helper does not replace manual observation for transparency, drag, click-through, right-click control entry, DPI / multi-display behavior, action-switch visual correctness, or release-package validation.
 
 When a matrix is interrupted after some cases already wrote reports, resume the missing cases with repeated `--case-id` filters:
 

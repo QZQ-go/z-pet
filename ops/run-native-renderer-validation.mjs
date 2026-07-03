@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -10,6 +10,7 @@ const MATRICES = new Set([
 	"smoke",
 	"idle-dev",
 	"idle-release-dev",
+	"packaged-smoke",
 	"action-switch-dev",
 	"action-soak-dev",
 ]);
@@ -106,6 +107,25 @@ const VALIDATION_CASES = {
 				"Formal release-profile dev native idle candidate. Starts Tauri dev with --release while keeping the same native 640px 30fps renderer path.",
 		},
 	],
+	"packaged-smoke": [
+		{
+			id: "native-30fps-640-packaged-smoke",
+			label: "Native layered packaged app idle smoke",
+			rendererBackend: "windows-native-layered",
+			scenario: "idle",
+			mode: "production",
+			launchKind: "packaged-app",
+			windowSize: "packaged-native-surface",
+			idleExperiment: "packaged-explicit-renderer-preference",
+			durationSeconds: 10,
+			repeatRuns: 2,
+			repeatGapSeconds: 3,
+			env: {},
+			expectedWindowTitle: "z-pet native pet surface spike",
+			notes:
+				"Packaged app idle smoke for the installed or unpacked Windows app. Requires experimental renderer preference to be enabled before Wave 2 adds validation-profile isolation.",
+		},
+	],
 	"action-switch-dev": [
 		{
 			id: "native-30fps-640-action-switch-dev",
@@ -167,6 +187,7 @@ export function parseArgs(argv) {
 		waitTimeoutSeconds: 120,
 		startupSettleSeconds: 5,
 		caseIds: [],
+		appExe: null,
 		dryRun: false,
 	};
 
@@ -202,6 +223,9 @@ export function parseArgs(argv) {
 		} else if (arg === "--case-id") {
 			options.caseIds.push(argv[index + 1]);
 			index += 1;
+		} else if (arg === "--app-exe") {
+			options.appExe = argv[index + 1];
+			index += 1;
 		} else if (arg === "--dry-run") {
 			options.dryRun = true;
 		} else if (arg === "--help" || arg === "-h") {
@@ -214,6 +238,12 @@ export function parseArgs(argv) {
 
 	if (!MATRICES.has(options.matrix)) {
 		throw new Error(`Unsupported --matrix: ${options.matrix}`);
+	}
+	if (isPackagedMatrix(options.matrix) && !options.appExe) {
+		throw new Error(`--app-exe is required for --matrix ${options.matrix}`);
+	}
+	if (!isPackagedMatrix(options.matrix) && options.appExe) {
+		throw new Error("--app-exe is only supported for packaged validation matrices");
 	}
 	assertPositiveIntegerOrNull("duration-seconds", options.durationSeconds);
 	assertPositiveInteger("sample-interval-seconds", options.sampleIntervalSeconds);
@@ -230,7 +260,7 @@ function printHelp() {
   npm run ops:run-native-renderer-validation -- --matrix smoke --dry-run
 
 Options:
-  --matrix smoke|idle-dev|idle-release-dev|action-switch-dev|action-soak-dev
+  --matrix smoke|idle-dev|idle-release-dev|packaged-smoke|action-switch-dev|action-soak-dev
   --duration-seconds 30       Override matrix case duration
   --sample-interval-seconds 1
   --repeat-runs 3             Override matrix case repeat count
@@ -240,8 +270,13 @@ Options:
   --wait-timeout-seconds 120
   --startup-settle-seconds 5
   --case-id webview-default-dev  Run only the selected matrix case; repeatable
+  --app-exe C:\\Path\\To\\z-pet.exe  Required for packaged-smoke
   --dry-run                   Render the run plan without launching Tauri
 `);
+}
+
+function isPackagedMatrix(matrix) {
+	return matrix === "packaged-smoke";
 }
 
 function assertPositiveInteger(name, value) {
@@ -296,7 +331,9 @@ export function buildValidationCases(options) {
 		petScale: options.petScale,
 		startupSettleSeconds:
 			validationCase.startupSettleSeconds ?? options.startupSettleSeconds,
+		launchKind: validationCase.launchKind ?? "tauri-dev",
 		tauriDevArgs: validationCase.tauriDevArgs ?? [],
+		appExe: options.appExe ? path.resolve(options.appExe) : null,
 	}));
 }
 
@@ -362,11 +399,20 @@ export function calculateMeasureTimeoutMs(validationCase) {
 	) * 1000;
 }
 
-export function renderRunPlan({ cases, outputDir }) {
+export function renderRunPlan({
+	cases,
+	outputDir,
+	scriptCommit = "unknown",
+	runtimeCommit = scriptCommit,
+	appVersion = "unknown",
+}) {
 	const lines = [
 		"# Native Renderer Validation Run Plan",
 		"",
 		`Output dir: ${outputDir}`,
+		`Script commit: ${scriptCommit}`,
+		`Runtime commit: ${runtimeCommit}`,
+		`App version: ${appVersion}`,
 		"",
 	];
 
@@ -375,10 +421,16 @@ export function renderRunPlan({ cases, outputDir }) {
 		lines.push(`## ${validationCase.id}`);
 		lines.push("");
 		lines.push(`- Label: ${validationCase.label}`);
+		lines.push(`- Launch kind: ${validationCase.launchKind}`);
+		lines.push(`- Run mode: ${validationCase.mode}`);
 		lines.push(`- Renderer backend: ${validationCase.rendererBackend}`);
 		lines.push(`- Scenario: ${validationCase.scenario}`);
 		lines.push(`- Window size: ${validationCase.windowSize}`);
 		lines.push(`- Expected window title: ${validationCase.expectedWindowTitle}`);
+		if (validationCase.appExe) {
+			lines.push(`- App exe: ${validationCase.appExe}`);
+			lines.push(`- Expected process path: ${validationCase.appExe}`);
+		}
 		lines.push(`- Duration: ${validationCase.durationSeconds}s`);
 		lines.push(`- Repeat runs: ${validationCase.repeatRuns}`);
 		lines.push(`- Startup settle: ${validationCase.startupSettleSeconds}s`);
@@ -409,6 +461,39 @@ async function getRepoRoot() {
 		return result.stdout;
 	} catch {
 		return process.cwd();
+	}
+}
+
+async function getGitCommit(repoRoot) {
+	try {
+		const result = await execText("git", ["rev-parse", "--short", "HEAD"], {
+			cwd: repoRoot,
+		});
+		return result.stdout;
+	} catch {
+		return "unknown";
+	}
+}
+
+async function getAppVersion(repoRoot) {
+	try {
+		const tauriConfig = JSON.parse(
+			await readFile(path.join(repoRoot, "src-tauri", "tauri.conf.json"), "utf8"),
+		);
+		if (typeof tauriConfig.version === "string" && tauriConfig.version) {
+			return tauriConfig.version;
+		}
+	} catch {
+		// Fall through to package.json.
+	}
+
+	try {
+		const packageJson = JSON.parse(
+			await readFile(path.join(repoRoot, "package.json"), "utf8"),
+		);
+		return packageJson.version ?? "unknown";
+	} catch {
+		return "unknown";
 	}
 }
 
@@ -462,6 +547,10 @@ function normalizeArray(value) {
 	}
 
 	return Array.isArray(value) ? value : [value];
+}
+
+function normalizeWindowsPathForComparison(value) {
+	return String(value ?? "").replace(/\//g, "\\").toLocaleLowerCase("en-US");
 }
 
 async function readZPetProcesses(repoRoot) {
@@ -535,6 +624,80 @@ $items | ConvertTo-Json -Compress
 	return Array.isArray(parsed) ? parsed : [parsed];
 }
 
+async function readZPetProcessesByExecutablePath(appExe) {
+	if (process.platform !== "win32") {
+		return [];
+	}
+
+	const escapedAppExe = appExe.replace(/'/g, "''");
+	const command = `
+$appExe = [System.IO.Path]::GetFullPath('${escapedAppExe}')
+$typeName = 'ZPetWindowEnumerator'
+if (-not ([System.Management.Automation.PSTypeName]$typeName).Type) {
+Add-Type @"
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class ZPetWindowEnumerator {
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+  [DllImport("user32.dll")]
+  public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+  [DllImport("user32.dll")]
+  public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
+  [DllImport("user32.dll")]
+  public static extern int GetWindowThreadProcessId(IntPtr hWnd, out int processId);
+  [DllImport("user32.dll")]
+  public static extern bool IsWindowVisible(IntPtr hWnd);
+}
+"@
+}
+$windowsByPid = @{}
+[ZPetWindowEnumerator]::EnumWindows({
+  param($hWnd, $lParam)
+  $pid = 0
+  [void][ZPetWindowEnumerator]::GetWindowThreadProcessId($hWnd, [ref]$pid)
+  if ($pid -le 0) { return $true }
+  $text = New-Object System.Text.StringBuilder 512
+  [void][ZPetWindowEnumerator]::GetWindowText($hWnd, $text, $text.Capacity)
+  $title = $text.ToString()
+  if (-not $windowsByPid.ContainsKey($pid)) {
+    $windowsByPid[$pid] = @()
+  }
+  $windowsByPid[$pid] += [pscustomobject]@{
+    Title = $title
+    Visible = [ZPetWindowEnumerator]::IsWindowVisible($hWnd)
+  }
+  return $true
+}, [IntPtr]::Zero) | Out-Null
+$items = Get-CimInstance Win32_Process | Where-Object {
+  $_.ExecutablePath -and [System.String]::Equals(
+    [System.IO.Path]::GetFullPath($_.ExecutablePath),
+    $appExe,
+    [System.StringComparison]::OrdinalIgnoreCase
+  )
+} | ForEach-Object {
+  $process = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue
+  [pscustomobject]@{
+    Id = [int]$_.ProcessId
+    MainWindowTitle = if ($process) { $process.MainWindowTitle } else { '' }
+    Responding = if ($process) { $process.Responding } else { $null }
+    Path = $_.ExecutablePath
+    Windows = @($windowsByPid[[int]$_.ProcessId])
+  }
+}
+$items | ConvertTo-Json -Compress
+`;
+	const result = await execText(powershellCommand(), ["-NoProfile", "-Command", command], {
+		timeout: 10_000,
+	});
+	if (!result.stdout) {
+		return [];
+	}
+
+	const parsed = JSON.parse(result.stdout);
+	return Array.isArray(parsed) ? parsed : [parsed];
+}
+
 async function readAllZPetProcessDiagnostics(repoRoot) {
 	if (process.platform !== "win32") {
 		return [];
@@ -562,10 +725,17 @@ Get-CimInstance Win32_Process | Where-Object {
 	return Array.isArray(parsed) ? parsed : [parsed];
 }
 
-async function waitForWindow({ repoRoot, expectedWindowTitle, timeoutSeconds }) {
+async function waitForWindow({
+	repoRoot,
+	expectedWindowTitle,
+	timeoutSeconds,
+	appExe = null,
+}) {
 	const deadline = Date.now() + timeoutSeconds * 1000;
 	while (Date.now() < deadline) {
-		const processes = await readZPetProcesses(repoRoot);
+		const processes = appExe
+			? await readZPetProcessesByExecutablePath(appExe)
+			: await readZPetProcesses(repoRoot);
 		const match = findMatchingWindowProcess(processes, expectedWindowTitle);
 		if (match) {
 			return match;
@@ -573,7 +743,9 @@ async function waitForWindow({ repoRoot, expectedWindowTitle, timeoutSeconds }) 
 		await wait(2000);
 	}
 
-	const processes = await readZPetProcesses(repoRoot);
+	const processes = appExe
+		? await readZPetProcessesByExecutablePath(appExe)
+		: await readZPetProcesses(repoRoot);
 	const diagnostics = await readAllZPetProcessDiagnostics(repoRoot);
 	throw new Error(
 		`Timed out waiting for z-pet window "${expectedWindowTitle}". Current z-pet windows: ${JSON.stringify(processes)}. Process diagnostics: ${JSON.stringify(diagnostics)}`,
@@ -668,28 +840,76 @@ $process.Id
 	return pid;
 }
 
+async function startPackagedAppViaPowerShell({
+	appExe,
+	stdoutPath,
+	stderrPath,
+}) {
+	const workingDirectory = path.dirname(appExe);
+	const script = `
+$ErrorActionPreference = 'Stop'
+$process = Start-Process -FilePath ${quotePowerShellArg(appExe)} -WorkingDirectory ${quotePowerShellArg(workingDirectory)} -RedirectStandardOutput ${quotePowerShellArg(stdoutPath)} -RedirectStandardError ${quotePowerShellArg(stderrPath)} -PassThru
+$process.Id
+`;
+	const result = await execText(powershellCommand(), [
+		"-NoProfile",
+		"-ExecutionPolicy",
+		"Bypass",
+		"-Command",
+		script,
+	], {
+		timeout: 20_000,
+	});
+	const pid = Number(result.stdout.trim().split(/\s+/).pop());
+	if (!Number.isInteger(pid) || pid <= 0) {
+		throw new Error(`Failed to start packaged app process: ${result.stdout}`);
+	}
+	return pid;
+}
+
 async function runValidationCase({ validationCase, repoRoot, outputDir, options }) {
 	const caseDir = path.join(outputDir, validationCase.id);
 	await mkdir(caseDir, { recursive: true });
-	const stdoutPath = path.join(caseDir, "tauri-dev.out.log");
-	const stderrPath = path.join(caseDir, "tauri-dev.err.log");
+	const launchLogPrefix = validationCase.launchKind === "packaged-app"
+		? "packaged-app"
+		: "tauri-dev";
+	const stdoutPath = path.join(caseDir, `${launchLogPrefix}.out.log`);
+	const stderrPath = path.join(caseDir, `${launchLogPrefix}.err.log`);
 	let childPid = null;
 
 	try {
-		childPid = await startTauriDevViaPowerShell({
-			repoRoot,
-			env: validationCase.env,
-			tauriDevArgs: validationCase.tauriDevArgs,
-			stdoutPath,
-			stderrPath,
-		});
-		await writeFile(path.join(caseDir, "tauri-dev.pid"), String(childPid), "utf8");
+		if (validationCase.launchKind === "packaged-app") {
+			childPid = await startPackagedAppViaPowerShell({
+				appExe: validationCase.appExe,
+				stdoutPath,
+				stderrPath,
+			});
+		} else {
+			childPid = await startTauriDevViaPowerShell({
+				repoRoot,
+				env: validationCase.env,
+				tauriDevArgs: validationCase.tauriDevArgs,
+				stdoutPath,
+				stderrPath,
+			});
+		}
+		await writeFile(path.join(caseDir, `${launchLogPrefix}.pid`), String(childPid), "utf8");
 
 		const windowInfo = await waitForWindow({
 			repoRoot,
 			expectedWindowTitle: validationCase.expectedWindowTitle,
 			timeoutSeconds: options.waitTimeoutSeconds,
+			appExe: validationCase.appExe,
 		});
+		if (
+			validationCase.appExe
+			&& normalizeWindowsPathForComparison(windowInfo.Path)
+				!== normalizeWindowsPathForComparison(validationCase.appExe)
+		) {
+			throw new Error(
+				`Packaged app window matched unexpected process path: ${windowInfo.Path}`,
+			);
+		}
 		await writeFile(
 			path.join(caseDir, "window.json"),
 			`${JSON.stringify(windowInfo, null, 2)}\n`,
@@ -714,7 +934,9 @@ async function runValidationCase({ validationCase, repoRoot, outputDir, options 
 		});
 	} finally {
 		await stopProcessTree(childPid);
-		await stopRepoZPetProcesses(repoRoot);
+		if (validationCase.launchKind !== "packaged-app") {
+			await stopRepoZPetProcesses(repoRoot);
+		}
 	}
 }
 
@@ -726,7 +948,15 @@ async function main() {
 		options.outputDir ?? defaultOutputDir(repoRoot, options.matrix),
 	);
 	const cases = buildValidationCases(options);
-	const plan = renderRunPlan({ cases, outputDir });
+	const scriptCommit = await getGitCommit(repoRoot);
+	const appVersion = await getAppVersion(repoRoot);
+	const plan = renderRunPlan({
+		cases,
+		outputDir,
+		scriptCommit,
+		runtimeCommit: scriptCommit,
+		appVersion,
+	});
 
 	await mkdir(outputDir, { recursive: true });
 	await writeFile(path.join(outputDir, "RUN_PLAN.md"), plan, "utf8");

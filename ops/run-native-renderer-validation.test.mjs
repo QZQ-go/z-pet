@@ -81,6 +81,44 @@ describe("native renderer validation runner", () => {
 		expect(plan).toContain("Tauri dev args: --release");
 	});
 
+	it("builds the packaged smoke matrix with explicit app exe metadata", () => {
+		const options = parseArgs([
+			"--matrix",
+			"packaged-smoke",
+			"--app-exe",
+			"C:/Program Files/z-pet/z-pet.exe",
+		]);
+		const cases = buildValidationCases(options);
+		const plan = renderRunPlan({
+			cases,
+			outputDir: "C:/repo/local/performance/visible-pet/native-renderer-validation/packaged",
+			scriptCommit: "abc1234",
+			runtimeCommit: "abc1234",
+			appVersion: "0.1.0",
+		});
+
+		expect(cases).toHaveLength(1);
+		expect(cases[0]).toMatchObject({
+			id: "native-30fps-640-packaged-smoke",
+			rendererBackend: "windows-native-layered",
+			mode: "production",
+			launchKind: "packaged-app",
+			windowSize: "packaged-native-surface",
+			idleExperiment: "packaged-explicit-renderer-preference",
+			tauriDevArgs: [],
+			env: {},
+		});
+		expect(cases[0].appExe).toMatch(/z-pet\.exe$/);
+		expect(plan).toContain("Script commit: abc1234");
+		expect(plan).toContain("Runtime commit: abc1234");
+		expect(plan).toContain("App version: 0.1.0");
+		expect(plan).toContain("Launch kind: packaged-app");
+		expect(plan).toContain("Run mode: production");
+		expect(plan).toContain("Expected process path:");
+		expect(plan).toContain("--mode production");
+		expect(plan).toContain("--idle-experiment packaged-explicit-renderer-preference");
+	});
+
 	it("filters a matrix by repeatable case ids", () => {
 		const options = parseArgs([
 			"--matrix",
@@ -220,6 +258,20 @@ describe("native renderer validation runner", () => {
 		expect(() => parseArgs(["--matrix", "release-ish"])).toThrow(
 			"Unsupported --matrix: release-ish",
 		);
+	});
+
+	it("requires app exe only for packaged matrices", () => {
+		expect(() => parseArgs(["--matrix", "packaged-smoke"])).toThrow(
+			"--app-exe is required for --matrix packaged-smoke",
+		);
+		expect(() =>
+			parseArgs([
+				"--matrix",
+				"idle-dev",
+				"--app-exe",
+				"C:/Program Files/z-pet/z-pet.exe",
+			]),
+		).toThrow("--app-exe is only supported for packaged validation matrices");
 	});
 
 	it("creates a local performance output directory by default", () => {
