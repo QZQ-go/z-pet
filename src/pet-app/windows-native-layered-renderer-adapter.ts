@@ -9,7 +9,10 @@ import {
 	type NativePetSurfaceSpikeSnapshot,
 } from "../shell/native-pet-surface-spike";
 import type { PetWindowController } from "../shell/pet-window";
-import type { PetRuntimeCommandResult } from "../runtime/pet-runtime-contract";
+import {
+	PET_FLIP_TRANSITION_MS,
+	type PetRuntimeCommandResult,
+} from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import type {
 	NativeRendererFrameProjectionManifest,
@@ -35,6 +38,11 @@ interface NativeRendererFrameCacheRecord extends NativeRendererFrameCacheEntry {
 		frameCount: number;
 		alphaHitTestThreshold: number;
 	};
+}
+
+interface RuntimeActionTransitionResolution {
+	result: NativeRendererActionTransitionResult;
+	entry?: NativeRendererFrameCacheRecord;
 }
 
 export type NativeRendererActionTransitionResult =
@@ -124,30 +132,16 @@ export function createWindowsNativeLayeredRendererAdapter({
 				result,
 				activeNativeActionToken,
 			);
-			if (transition.status === "accepted" && activeWindowController) {
-				const entry = frameCache.get(transition.cachePlanId);
-				if (entry) {
-					if (
-						entry.manifest.playbackKind === "flip-handoff" &&
-						entry.frameProjection.fromVisualSrc
-					) {
-						await submitNativePetSurfaceFlipFrameProjection({
-							windowController: activeWindowController,
-							frameProjection: {
-								...entry.frameProjection,
-								fromVisualSrc: entry.frameProjection.fromVisualSrc,
-							},
-						});
-					} else {
-						await submitNativePetSurfaceFrameProjection({
-							windowController: activeWindowController,
-							frameProjection: entry.frameProjection,
-						});
-					}
-				}
-				activeNativeActionToken = transition.actionToken as PetMode;
+			if (transition.result.status === "accepted" && activeWindowController) {
+				await submitAcceptedRuntimeActionTransition({
+					windowController: activeWindowController,
+					frameCache,
+					entry: transition.entry,
+					activeNativeActionToken,
+				});
+				activeNativeActionToken = transition.result.actionToken as PetMode;
 			}
-			return transition;
+			return transition.result;
 		},
 		readSnapshot: readNativePetSurfaceSpikeSnapshot,
 		async close() {
@@ -196,16 +190,18 @@ function resolveOpenFrameProjectionPlan(
 }
 
 function resolveRuntimeActionTransition(
-	frameCache: ReadonlyMap<string, NativeRendererFrameCacheEntry>,
+	frameCache: ReadonlyMap<string, NativeRendererFrameCacheRecord>,
 	result: PetRuntimeCommandResult,
 	activeNativeActionToken: PetMode,
-): NativeRendererActionTransitionResult {
+): RuntimeActionTransitionResolution {
 	if (result.status !== "accepted") {
 		return {
-			status: "ignored",
-			reason: "runtime-command-ignored",
-			actionToken: result.actionToken,
-			actionGroupId: result.actionGroupId,
+			result: {
+				status: "ignored",
+				reason: "runtime-command-ignored",
+				actionToken: result.actionToken,
+				actionGroupId: result.actionGroupId,
+			},
 		};
 	}
 
@@ -221,14 +217,19 @@ function resolveRuntimeActionTransition(
 			entry.manifest.playbackKind === "idle-loop"
 		);
 		if (idleEntry) {
-			return createAcceptedActionTransition(idleEntry);
+			return {
+				result: createAcceptedActionTransition(idleEntry),
+				entry: idleEntry,
+			};
 		}
 	}
 
 	const actionToken =
 		result.actionToken ?? result.snapshot.actionToken ?? result.snapshot.visualSlot;
 	if (!actionToken) {
-		return { status: "ignored", reason: "missing-action-token" };
+		return {
+			result: { status: "ignored", reason: "missing-action-token" },
+		};
 	}
 
 	const entry = Array.from(frameCache.values()).find((candidate) =>
@@ -248,14 +249,19 @@ function resolveRuntimeActionTransition(
 
 	if (!entry) {
 		return {
-			status: "ignored",
-			reason: "missing-cache-plan",
-			actionToken,
-			actionGroupId: result.actionGroupId,
+			result: {
+				status: "ignored",
+				reason: "missing-cache-plan",
+				actionToken,
+				actionGroupId: result.actionGroupId,
+			},
 		};
 	}
 
-	return createAcceptedActionTransition(entry);
+	return {
+		result: createAcceptedActionTransition(entry),
+		entry,
+	};
 }
 
 function createAcceptedActionTransition(
@@ -268,4 +274,71 @@ function createAcceptedActionTransition(
 		actionGroupId: entry.manifest.actionGroupId,
 		playbackKind: entry.manifest.playbackKind,
 	};
+}
+
+async function submitAcceptedRuntimeActionTransition({
+	windowController,
+	frameCache,
+	entry,
+	activeNativeActionToken,
+}: {
+	windowController: PetWindowController;
+	frameCache: ReadonlyMap<string, NativeRendererFrameCacheRecord>;
+	entry: NativeRendererFrameCacheRecord | undefined;
+	activeNativeActionToken: PetMode;
+}): Promise<void> {
+	if (!entry) {
+		return;
+	}
+
+	if (
+		entry.manifest.playbackKind === "flip-handoff" &&
+		entry.frameProjection.fromVisualSrc
+	) {
+		await submitNativePetSurfaceFlipFrameProjection({
+			windowController,
+			frameProjection: {
+				...entry.frameProjection,
+				fromVisualSrc: entry.frameProjection.fromVisualSrc,
+			},
+		});
+		return;
+	}
+
+	const sourceEntry = resolveCurrentNativeVisualEntry(
+		frameCache,
+		activeNativeActionToken,
+	);
+	if (sourceEntry?.frameProjection.visualSrc) {
+		await submitNativePetSurfaceFlipFrameProjection({
+			windowController,
+			frameProjection: {
+				...entry.frameProjection,
+				fromVisualSrc: sourceEntry.frameProjection.visualSrc,
+			},
+		});
+		await delay(PET_FLIP_TRANSITION_MS);
+	}
+
+	await submitNativePetSurfaceFrameProjection({
+		windowController,
+		frameProjection: entry.frameProjection,
+	});
+}
+
+function resolveCurrentNativeVisualEntry(
+	frameCache: ReadonlyMap<string, NativeRendererFrameCacheRecord>,
+	actionToken: PetMode,
+): NativeRendererFrameCacheRecord | undefined {
+	return Array.from(frameCache.values()).find((entry) =>
+		entry.manifest.actionToken === actionToken &&
+		(
+			entry.submitOn === "open" ||
+			entry.submitOn === "action-switch"
+		)
+	);
+}
+
+function delay(durationMs: number): Promise<void> {
+	return new Promise((resolve) => window.setTimeout(resolve, durationMs));
 }

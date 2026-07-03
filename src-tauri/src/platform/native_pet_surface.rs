@@ -1,4 +1,6 @@
-use crate::commands::native_pet_surface::{NativePetSurfaceOpenRequest, NativePetSurfaceSnapshot};
+use crate::commands::native_pet_surface::{
+    NativePetSurfaceOpenRequest, NativePetSurfacePlaybackMode, NativePetSurfaceSnapshot,
+};
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn open_native_pet_surface_spike(
@@ -98,6 +100,7 @@ mod windows_surface {
         x: i32,
         y: i32,
         frames: Vec<NativeFrameSource>,
+        playback_mode: NativePetSurfacePlaybackMode,
         alpha_hit_test_threshold: u8,
     }
 
@@ -121,6 +124,7 @@ mod windows_surface {
 
     struct NativeWindowData {
         frames: Vec<NativeFrame>,
+        playback_mode: NativePetSurfacePlaybackMode,
         current_frame_index: usize,
         alpha_hit_test_threshold: u8,
         drag_offset_x: i32,
@@ -220,6 +224,7 @@ mod windows_surface {
             x: request.x.clamp(-100_000, 100_000),
             y: request.y.clamp(-100_000, 100_000),
             frames,
+            playback_mode: request.playback_mode,
             alpha_hit_test_threshold: request.alpha_hit_test_threshold,
         })
     }
@@ -336,6 +341,7 @@ mod windows_surface {
                 let frames = create_cached_frames(config.frames)?;
                 let data = Box::new(NativeWindowData {
                     frames,
+                    playback_mode: config.playback_mode,
                     current_frame_index: 0,
                     alpha_hit_test_threshold: config.alpha_hit_test_threshold,
                     drag_offset_x: 0,
@@ -380,6 +386,7 @@ mod windows_surface {
                     return Err("native pet surface window data missing".to_string());
                 };
                 data.frames = frames;
+                data.playback_mode = config.playback_mode;
                 data.current_frame_index = 0;
                 data.alpha_hit_test_threshold = config.alpha_hit_test_threshold;
                 let Some(first) = data.frames.first() else {
@@ -618,10 +625,31 @@ mod windows_surface {
     unsafe fn advance_frame(hwnd: HWND) {
         if let Some(data) = window_data_mut(hwnd) {
             if !data.frames.is_empty() {
-                data.current_frame_index = (data.current_frame_index + 1) % data.frames.len();
+                data.current_frame_index = next_frame_index(
+                    data.current_frame_index,
+                    data.frames.len(),
+                    data.playback_mode,
+                );
             }
         }
         update_layered_frame(hwnd);
+    }
+
+    fn next_frame_index(
+        current_frame_index: usize,
+        frame_count: usize,
+        playback_mode: NativePetSurfacePlaybackMode,
+    ) -> usize {
+        if frame_count == 0 {
+            return 0;
+        }
+
+        match playback_mode {
+            NativePetSurfacePlaybackMode::Loop => (current_frame_index + 1) % frame_count,
+            NativePetSurfacePlaybackMode::OnceHoldLast => {
+                (current_frame_index + 1).min(frame_count - 1)
+            }
+        }
     }
 
     unsafe fn update_layered_frame(hwnd: HWND) {
@@ -873,6 +901,24 @@ mod windows_surface {
             assert_eq!(
                 native_pet_surface_console_error("open failed"),
                 "native pet surface console open failed: open failed",
+            );
+        }
+
+        #[test]
+        fn loop_playback_wraps_to_the_first_frame() {
+            assert_eq!(next_frame_index(0, 3, NativePetSurfacePlaybackMode::Loop), 1);
+            assert_eq!(next_frame_index(2, 3, NativePetSurfacePlaybackMode::Loop), 0);
+        }
+
+        #[test]
+        fn once_hold_last_playback_stays_on_the_final_frame() {
+            assert_eq!(
+                next_frame_index(0, 3, NativePetSurfacePlaybackMode::OnceHoldLast),
+                1,
+            );
+            assert_eq!(
+                next_frame_index(2, 3, NativePetSurfacePlaybackMode::OnceHoldLast),
+                2,
             );
         }
     }

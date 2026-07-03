@@ -140,6 +140,7 @@ function createProjectionPlan(
 
 describe("windows native layered renderer adapter", () => {
 	beforeEach(() => {
+		vi.useFakeTimers();
 		attachNativePetSurfaceSpikeMock.mockClear();
 		closeNativePetSurfaceSpikeMock.mockClear();
 		closeNativePetDcompSurfaceSpikeMock.mockClear();
@@ -341,7 +342,7 @@ describe("windows native layered renderer adapter", () => {
 			],
 		});
 
-		await expect(adapter.submitRuntimeActionTransition?.({
+		const transitionPromise = adapter.submitRuntimeActionTransition?.({
 			status: "accepted",
 			mode: "feedback-head-pat",
 			actionToken: "feedback-head-pat",
@@ -353,7 +354,23 @@ describe("windows native layered renderer adapter", () => {
 				actionGroupId: "feedback-head-pat",
 				updatedAt: "2026-06-28T00:00:00.000Z",
 			},
-		})).resolves.toEqual({
+		});
+
+		expect(submitNativePetSurfaceFlipFrameProjectionMock).toHaveBeenCalledWith({
+			windowController,
+			frameProjection: {
+				visualSrc: "asset://suite/head-pat.webp",
+				fromVisualSrc: "asset://suite/idle:idle-loop.webp",
+				sampleSize: 384,
+				frameCount: 36,
+				alphaHitTestThreshold: 18,
+			},
+		});
+		expect(submitNativePetSurfaceFrameProjectionMock).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(680);
+
+		await expect(transitionPromise).resolves.toEqual({
 			status: "accepted",
 			cachePlanId: "feedback-head-pat:once-then-idle",
 			actionToken: "feedback-head-pat",
@@ -422,6 +439,73 @@ describe("windows native layered renderer adapter", () => {
 			},
 		});
 		expect(submitNativePetSurfaceFrameProjectionMock).not.toHaveBeenCalled();
+	});
+
+	it("flips before submitting cached loop action frames", async () => {
+		const adapter = createWindowsNativeLayeredRendererAdapter();
+		const windowController = {} as PetWindowController;
+
+		await adapter.attach({
+			root: document.createElement("div"),
+			windowController,
+			suppressHostWindow: true,
+			frameProjectionPlans: [
+				createProjectionPlan(),
+				createProjectionPlan({
+					id: "rest-phone:loop",
+					playbackKind: "loop",
+					submitOn: "action-switch",
+					actionToken: "rest-phone",
+					actionGroupId: "rest-phone",
+					visualSrc: "asset://suite/rest-phone.webp",
+				}),
+			],
+		});
+
+		const transitionPromise = adapter.submitRuntimeActionTransition?.({
+			status: "accepted",
+			mode: "rest-phone",
+			actionToken: "rest-phone",
+			actionGroupId: "rest-phone",
+			snapshot: {
+				mode: "rest-phone",
+				visualSlot: "rest-phone",
+				actionToken: "rest-phone",
+				actionGroupId: "rest-phone",
+				updatedAt: "2026-07-03T00:00:00.000Z",
+			},
+		});
+
+		expect(submitNativePetSurfaceFlipFrameProjectionMock).toHaveBeenCalledWith({
+			windowController,
+			frameProjection: {
+				visualSrc: "asset://suite/rest-phone.webp",
+				fromVisualSrc: "asset://suite/idle:idle-loop.webp",
+				sampleSize: 384,
+				frameCount: 36,
+				alphaHitTestThreshold: 18,
+			},
+		});
+		expect(submitNativePetSurfaceFrameProjectionMock).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(680);
+
+		await expect(transitionPromise).resolves.toEqual({
+			status: "accepted",
+			cachePlanId: "rest-phone:loop",
+			actionToken: "rest-phone",
+			actionGroupId: "rest-phone",
+			playbackKind: "loop",
+		});
+		expect(submitNativePetSurfaceFrameProjectionMock).toHaveBeenCalledWith({
+			windowController,
+			frameProjection: {
+				visualSrc: "asset://suite/rest-phone.webp",
+				sampleSize: 384,
+				frameCount: 36,
+				alphaHitTestThreshold: 18,
+			},
+		});
 	});
 
 	it("ignores runtime action transitions without a cached projection plan", async () => {

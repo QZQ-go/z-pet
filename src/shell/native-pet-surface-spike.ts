@@ -5,6 +5,7 @@ import {
 	DEFAULT_PET_IDLE_ANIMATION_POLICY,
 	type PetIdleAnimationPolicy,
 } from "../runtime/pet-performance-profile";
+import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import type { PetWindowController } from "./pet-window";
 
 export interface NativePetSurfaceSpikeSnapshot {
@@ -33,6 +34,8 @@ export interface NativePetSurfaceSpikeFrame {
 	durationMs: number;
 	rgbaBase64: string;
 }
+
+type NativePetSurfacePlaybackMode = "loop" | "once-hold-last";
 
 export interface NativePetSurfaceIdleFramePose {
 	translateY: number;
@@ -80,6 +83,7 @@ export interface NativePetSurfaceSpikeOpenRequest {
 	y: number;
 	alphaHitTestThreshold: number;
 	frames: NativePetSurfaceSpikeFrame[];
+	playbackMode?: NativePetSurfacePlaybackMode;
 }
 
 interface NativePetDcompSurfaceSpikeOpenRequest {
@@ -159,7 +163,7 @@ const FRAME_PADDING_PX = 4;
 const FLIP_EXTRA_PADDING_PX = 18;
 const FLIP_SLICE_COUNT = 56;
 const FLIP_MIN_SCALE_X = 0.055;
-const FLIP_PERSPECTIVE_OFFSET_RATIO = 0.18;
+const FLIP_PERSPECTIVE_OFFSET_RATIO = 0;
 const FLIP_MAX_SHADE_OPACITY = 0.42;
 const FLIP_MAX_HIGHLIGHT_OPACITY = 0.22;
 const FLIP_ALPHA_BOUNDS_THRESHOLD = 12;
@@ -357,9 +361,10 @@ export async function submitNativePetSurfaceFlipFrameProjection({
 	const resolvedSampleSize = resolveNativePetSurfaceSampleSize(
 		frameProjection.sampleSize,
 	);
-	const resolvedFrameDurationMs = resolveNativePetSurfaceFrameDurationMs(
-		frameProjection.frameDurationMs ?? DEFAULT_FLIP_FRAME_DURATION_MS,
-	);
+	const resolvedFrameDurationMs = resolveNativePetSurfaceFlipFrameDurationMs({
+		frameDurationMs: frameProjection.frameDurationMs,
+		frameCount: frameProjection.frameCount,
+	});
 	const frames = await createNativePetSurfaceFlipFrames({
 		frontSrc: frameProjection.fromVisualSrc,
 		backSrc: frameProjection.visualSrc,
@@ -384,6 +389,7 @@ export async function submitNativePetSurfaceFlipFrameProjection({
 			frameProjection.alphaHitTestThreshold,
 		),
 		frames,
+		playbackMode: "once-hold-last",
 	});
 }
 
@@ -440,6 +446,21 @@ export function resolveNativePetSurfaceFrameDurationMs(
 	}
 
 	return Math.round(1000 / fps);
+}
+
+export function resolveNativePetSurfaceFlipFrameDurationMs({
+	frameDurationMs,
+	frameCount = DEFAULT_FLIP_FRAME_COUNT,
+}: {
+	frameDurationMs?: number;
+	frameCount?: number;
+} = {}): number {
+	if (typeof frameDurationMs === "number" && Number.isFinite(frameDurationMs)) {
+		return Math.max(16, Math.min(1000, Math.round(frameDurationMs)));
+	}
+
+	const safeFrameCount = Math.max(2, Math.min(72, Math.round(frameCount)));
+	return Math.max(16, Math.round(PET_FLIP_TRANSITION_MS / safeFrameCount));
 }
 
 export function resolveNativePetSurfaceSampleSize(
@@ -700,8 +721,12 @@ export function createNativePetSurfaceFlipFramePlan({
 	const poses: NativePetSurfaceFlipFramePose[] = [];
 
 	for (let index = 0; index < safeFrameCount; index += 1) {
-		const progress = safeFrameCount === 1 ? 1 : index / (safeFrameCount - 1);
-		const eased = easeOutCubic(progress);
+		const progress = safeFrameCount === 1
+			? 1
+			: index === Math.floor(safeFrameCount / 2)
+				? 0.5
+				: index / (safeFrameCount - 1);
+		const eased = easeInOutCubic(progress);
 		const rotationDeg = eased * 180;
 		const rotationRad = (rotationDeg * Math.PI) / 180;
 		const rawScaleX = Math.abs(Math.cos(rotationRad));
@@ -999,8 +1024,10 @@ function drawFlipLighting(
 	context.restore();
 }
 
-function easeOutCubic(progress: number): number {
-	return 1 - Math.pow(1 - progress, 3);
+function easeInOutCubic(progress: number): number {
+	return progress < 0.5
+		? 4 * progress * progress * progress
+		: 1 - Math.pow(-2 * progress + 2, 3) / 2;
 }
 
 function countOpaquePixels(rgba: Uint8ClampedArray): number {

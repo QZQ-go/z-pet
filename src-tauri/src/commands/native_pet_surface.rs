@@ -18,8 +18,18 @@ pub(crate) struct NativePetSurfaceOpenRequest {
     pub(crate) x: i32,
     pub(crate) y: i32,
     pub(crate) frames: Vec<NativePetSurfaceFrameInput>,
+    #[serde(default)]
+    pub(crate) playback_mode: NativePetSurfacePlaybackMode,
     #[serde(default = "default_alpha_hit_test_threshold")]
     pub(crate) alpha_hit_test_threshold: u8,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum NativePetSurfacePlaybackMode {
+    #[default]
+    Loop,
+    OnceHoldLast,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -146,5 +156,40 @@ fn classify_native_pet_surface_error(error: &str) -> &'static str {
         "surface-thread"
     } else {
         "native-window"
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_request_defaults_to_loop_playback() {
+        let request: NativePetSurfaceOpenRequest = serde_json::from_value(serde_json::json!({
+            "x": 10,
+            "y": 20,
+            "frames": [],
+            "alphaHitTestThreshold": 24
+        }))
+        .expect("request should deserialize");
+
+        assert!(matches!(request.playback_mode, NativePetSurfacePlaybackMode::Loop));
+    }
+
+    #[test]
+    fn open_request_accepts_once_hold_last_playback() {
+        let request: NativePetSurfaceOpenRequest = serde_json::from_value(serde_json::json!({
+            "x": 10,
+            "y": 20,
+            "frames": [],
+            "playbackMode": "once-hold-last",
+            "alphaHitTestThreshold": 24
+        }))
+        .expect("request should deserialize");
+
+        assert!(matches!(
+            request.playback_mode,
+            NativePetSurfacePlaybackMode::OnceHoldLast
+        ));
     }
 }

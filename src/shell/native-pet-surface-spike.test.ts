@@ -6,6 +6,7 @@ import {
 	createNativePetSurfaceIdleFramePlan,
 	resolveNativePetSurfacePosition,
 	resolveNativePetSurfaceFrameDurationMs,
+	resolveNativePetSurfaceFlipFrameDurationMs,
 	resolveNativePetSurfaceSampleSize,
 	type NativePetSurfaceFlipFramePose,
 	type NativePetSurfaceIdleFramePose,
@@ -74,6 +75,16 @@ describe("native pet surface spike idle frame plan", () => {
 
 		window.history.replaceState(null, "", "/?nativePetSurfaceFps=24");
 		expect(resolveNativePetSurfaceFrameDurationMs()).toBe(42);
+	});
+
+	it("keeps flip timing aligned with the WebView transition instead of idle fps overrides", () => {
+		window.history.replaceState(null, "", "/?nativePetSurfaceFps=30");
+
+		expect(resolveNativePetSurfaceFlipFrameDurationMs({ frameCount: 36 })).toBe(19);
+		expect(resolveNativePetSurfaceFlipFrameDurationMs({
+			frameCount: 36,
+			frameDurationMs: 33,
+		})).toBe(33);
 	});
 
 	it("maps a dev size query override to sample size", () => {
@@ -147,9 +158,28 @@ describe("native pet surface spike flip frame plan", () => {
 		expect(plan.poses.some((pose) => pose.image === "front")).toBe(true);
 		expect(plan.poses.some((pose) => pose.image === "back")).toBe(true);
 		expect(minFlipScaleX(plan.poses)).toBeLessThan(0.12);
-		expect(plan.poses.some((pose) => Math.abs(pose.perspectiveOffsetX) > 12)).toBe(true);
+		expect(plan.poses.every((pose) => pose.perspectiveOffsetX === 0)).toBe(true);
 		expect(plan.poses.some((pose) => pose.shadeOpacity > 0.25)).toBe(true);
 		expect(plan.poses.some((pose) => pose.highlightOpacity > 0.12)).toBe(true);
+	});
+
+	it("eases the flip with slower endpoints and a faster middle", () => {
+		const plan = createNativePetSurfaceFlipFramePlan({
+			naturalWidth: 320,
+			naturalHeight: 440,
+			sampleSize: 320,
+			frameCount: 37,
+		});
+		const rotations = plan.poses.map((pose) => pose.rotationDeg);
+		const deltas = rotations.slice(1).map((rotation, index) =>
+			rotation - rotations[index]
+		);
+		const firstDelta = deltas[0];
+		const middleDelta = deltas[Math.floor(deltas.length / 2)];
+		const lastDelta = deltas[deltas.length - 1];
+
+		expect(firstDelta).toBeLessThan(middleDelta);
+		expect(lastDelta).toBeLessThan(middleDelta);
 	});
 
 	it("keeps the flip smoke frames in one fixed transparent frame size", () => {

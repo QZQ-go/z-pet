@@ -300,6 +300,8 @@ native renderer 不拥有偏好设置、动作组 contract、套组事实或 AI 
 - `ops/run-native-renderer-validation.mjs` 已新增 `--matrix flip-parity-dev`、`--matrix flip-parity-release-dev` 与 `--matrix flip-parity-packaged-smoke`。dev / release-profile dev 矩阵用于采集 native 640 / 30fps 下 flip parity sequence 的 `3 runs × 30s / 1s` 候选证据；packaged smoke 矩阵直接启动显式 `--app-exe` 并记录 production/manual action 采样计划，用于配合人工触发 / 观察安装版 flip handoff；`ops/README.md` 已记录命令和人工观察要求。
 - 2026-07-03 dry-run 通过：`npm run ops:run-native-renderer-validation -- --matrix flip-parity-dev --dry-run --output-dir local/performance/visible-pet/native-renderer-validation/flip-parity-dry-run` 写出 run plan，确认 sequence、measurement metadata 和输出路径正确。该 dry-run 只证明 runner 计划链路，不替代正式采样或人工视觉确认。
 - Runtime 与 Pet Image Manager 架构文档已回填 `toggle-working`、`flip-handoff` 和 source / target visual source 仍来自同一 image manager / action group material resolution chain 的长期边界。
+- 2026-07-03 人工 native flip 观察发现首版 `flip-handoff` 问题：最初 `idle -> working` / `working -> idle` 翻牌不明显，后续 `feedback-head-pat`、`rest-phone` 与回 idle 动作切换仍像直接切图；进一步修正为 native surface 支持 `once-hold-last` 播放模式，flip 帧播完停在目标最终帧，普通 action switch 先提交 source -> target flip，再进入目标 idle / once / loop 帧，避免动作切换绕过翻牌。
+- 2026-07-03 二轮人工观察确认动作切换已能看到翻牌，但原实现存在“从左边进、从右边出”的横向漂移感，以及接近匀速导致的僵硬感；已把 native flip 采样调整为原地中心翻，角度曲线改为前后慢、中间快，并让 flip frame duration 对齐 `PET_FLIP_TRANSITION_MS`，不再受 idle `VITE_ZPET_NATIVE_SURFACE_FPS=30` 覆盖而被后续动作帧中途打断。人工结论：当前 native 翻牌已有可接受雏形，证明路线可继续打磨，但灵动度仍低于 WebView 双面 DOM 翻牌，不能把 Flip Transition Parity 视为已通过或作为 Windows 默认 renderer 依据。
 
 ## Wave 6：User-Facing Enablement
 
@@ -346,7 +348,7 @@ Wave 0-3 稳定后，需要同步：
 ## 当前开放问题
 
 - frame projection v0 是否继续由前端 rasterize，还是 Rust 侧直接解码 PNG/WebP / spritesheet。
-- native renderer `flip-handoff` 是否在人工视觉和正式采样中足以等价承接 WebView 双面 flip；若观察确认只是弱化过渡，则仍需把实验性视觉差异写入产品口径，且不能进入默认 renderer。
+- native renderer `flip-handoff` 已有原地翻牌雏形，但人工观察仍认为灵动度弱于 WebView 双面 DOM 翻牌；后续需要继续调中段压缩、光影、帧采样和动作 handoff 质感，并补正式 `flip-parity-dev` / `flip-parity-release-dev` 采样，未通过前仍不能进入默认 renderer。
 - native renderer 首版是否只支持低功耗 profile，还是提供独立 experimental renderer 开关。
 - 完整本体右键菜单是否值得恢复，还是右键打开控制台已经足够。
 - native surface 的位置是否复用主 WebView window state，还是建立 renderer-specific shell state。
