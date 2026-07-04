@@ -1,0 +1,233 @@
+# UI Interaction Source Decomposition Roadmap
+
+> 类型：development task plan
+> 创建日期：2026-07-04
+> 状态：active
+> 长期事实源：`docs/architecture/codebase-organization.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/design/control-console-ui-design.md`、`docs/design/ui-governance.md`
+> 目标代码：`src/styles/action-editor.css`、`src/console/action-editor-panel.ts`、`src/pet-app/control-surface.ts`
+
+## 背景
+
+2026-07-04 代码健康复核显示，仓库已经完成过一轮主要大文件治理，但当前 UI / 交互高频路径又出现新的膨胀信号：
+
+- `src/styles/action-editor.css`：约 2427 行，是当前最大的前端实现文件。
+- `src/console/action-editor-panel.ts`：约 1653 行，承接动作编辑 assets 页状态机、卡片设置保存、图库 catalog 适配和 picker / material manager 交互。
+- `src/pet-app/control-surface.ts`：约 1503 行，承接右键菜单、resize 编辑、设置入口、动作分发和主窗口控制入口装配。
+- `src/chat/pet-chat-app.ts` 仍有约 1852 行，但架构文档已明确它是聊天窗口组合根，当前不把它纳入第一波强拆。
+
+历史文档 `docs/development/deferred/large-source-file-parallel-decomposition.md` 已说明旧 scope 完成，后续再次膨胀时应新开局部拆分路线。本文只承接当前高频 UI / 交互路径的保守结构拆分，不恢复旧的大文件全仓库治理 scope。
+
+## 目标
+
+- 降低动作编辑、控制入口和 resize / 菜单交互的局部修改成本。
+- 把大型 CSS 与交互入口按已有职责边界拆成可测试、可命名的小模块。
+- 保留现有 DOM contract、CSS selector、data attribute、可见文案和用户行为。
+- 每一波拆分都能独立验证，避免把结构拆分、视觉重做和行为修复混在同一提交。
+- 拆分完成后回填长期代码地图，避免文档晚于代码。
+
+## 非目标
+
+- 不重做控制台或动作编辑 UI。
+- 不改变动作组数据模型、素材池语义、触发绑定或 runtime 行为。
+- 不修改 resize 产品策略或解决 active resize issue；如果拆分时发现真实 bug，另开 issue 或单独修复。
+- 不删除冻结的 Lab fallback。
+- 不把 Windows native renderer spike、ops 性能脚本或 Rust command 大文件纳入本文第一波。
+- 不强行缩短所有组合根；组合根只要保留装配顺序和 glue code，就不是必须拆分对象。
+
+## 拆分原则
+
+- 只做结构拆分，不改行为。
+- 优先移动已有函数、类型、样式块和测试 helper；新增逻辑必须是为了保留原行为或消除循环依赖。
+- 新模块按职责命名，不能按原文件行号、视觉位置或临时重构步骤命名。
+- 拆出的模块应尽量保持 module-private；只有现有测试或调用方确实需要时才 export。
+- 保留 `src/styles.css` 的 import 顺序语义，CSS 分片不应改变 cascade。
+- 每条 track 完成后记录实际拆出模块、验证命令和剩余风险。
+
+## Wave 0：Baseline 与测试护栏
+
+状态：planned。
+
+目标：
+
+- 固定当前行数、目标文件和测试入口，确认拆分基线。
+- 先修复或记录会影响拆分验证的红灯，避免结构拆分期间混入无关失败。
+
+建议动作：
+
+- 复跑并记录：
+
+```bash
+npm test
+npm run build
+npm run docs:check
+```
+
+- 如果 `npm test` 仍因 native renderer validation 路径断言或 integration mock unhandled rejection 失败，应先在独立修复中恢复测试绿灯，再进入 Wave 1。
+- 如果 `docs:check` 因本机 `.DS_Store` 失败，应先清理本机生成文件或完善检查排除策略；不要把 ignored 本机文件提交进仓库。
+
+验收：
+
+- 结构拆分开始前有明确的验证状态记录。
+- 已知非目标失败不会被误认为拆分引入的回归。
+
+## Wave 1：Action Editor CSS 分片
+
+状态：planned。
+
+目标文件：
+
+- `src/styles/action-editor.css`
+- `src/styles.css`
+- `src/styles-action-editor.test.ts`
+
+建议落点：
+
+- `src/styles/action-editor.css`：保留动作编辑整体布局、页面框架和共享 action editor 基础规则。
+- `src/styles/action-editor-card.css`：动作组卡片、预览、素材摘要和高级区。
+- `src/styles/action-editor-picker.css`：图片 picker、picker detail、图库选择子页。
+- `src/styles/action-editor-material-pool.css`：素材池列表、素材池管理页、candidate / primary 状态。
+- `src/styles/action-editor-create-group.css`：新增动作组表单、创建动作组 picker、空态。
+
+边界：
+
+- 不改变 class 名、data attribute、选择器语义或响应式断点。
+- 不把 shared console primitive 反向复制进 action editor 分片；共用能力仍放在现有 shared / console 分片。
+- 保持 `src/styles.css` import 顺序可解释，必要时补充 `styles-action-editor.test.ts` 的 import order 或 selector ownership 断言。
+
+建议验证：
+
+```bash
+npx vitest run src/styles.test.ts src/styles-action-editor.test.ts src/console/action-editor-card.test.ts
+npm run build
+```
+
+完成条件：
+
+- `action-editor.css` 不再承接所有 action editor feature-specific selector 家族。
+- 新增分片名称能直接解释其职责。
+- 样式契约测试仍覆盖关键 selector 和 cascade 顺序。
+
+## Wave 2：Action Editor Panel 交互 helper 下沉
+
+状态：planned。
+
+目标文件：
+
+- `src/console/action-editor-panel.ts`
+- `src/console/action-editor-create-group-panel.ts`
+- `src/console/action-editor-action-card-list.ts`
+- 相关 action editor 测试
+
+建议拆分方向：
+
+- assets 页状态机与局部 view state。
+- action group card setting save flow：图片替换、时长、模板、触发绑定、恢复默认。
+- picker / material manager DOM interaction glue。
+- gallery catalog / suite gallery projection adapter。
+- action editor toast / error normalization helper。
+
+建议落点示例：
+
+- `src/console/action-editor-assets-state.ts`
+- `src/console/action-editor-card-settings-actions.ts`
+- `src/console/action-editor-picker-interactions.ts`
+- `src/console/action-editor-gallery-catalog-adapter.ts`
+
+边界：
+
+- `mountActionEditorPanelInteractions` 或当前 public interaction entry 保持稳定。
+- 不改变卡片保存时机、picker 返回路径、素材池管理行为、toast 文案或 preferences 写回语义。
+- 不把 render helper 和 DOM interaction helper 重新混成新的大文件。
+- 拆分前先确认是否已有同职责模块，优先扩展已有文件而不是新增近义文件。
+
+建议验证：
+
+```bash
+npx vitest run src/console/action-editor-panel.test.ts src/console/action-editor-create-group-panel.test.ts src/console/action-editor-card.test.ts src/console/action-editor-duration-template.test.ts
+npm run build
+```
+
+完成条件：
+
+- `action-editor-panel.ts` 收窄为交互装配入口和跨 helper 编排。
+- 卡片设置保存、picker 交互和 gallery catalog 适配能分别定位到独立模块。
+- 现有 action editor 测试不需要依赖新的实现细节。
+
+## Wave 3：Control Surface 入口分层
+
+状态：planned。
+
+目标文件：
+
+- `src/pet-app/control-surface.ts`
+- `src/pet-app/control-surface.test.ts`
+- `src/pet-app/control-surface.integration.test.ts`
+
+建议拆分方向：
+
+- context menu model / DOM mount / menu action dispatch。
+- resize editor command flow：打开、初始化 payload、apply / cancel / teardown。
+- app control actions：打开控制台、聊天窗口、图库预览、设置入口。
+- runtime action dispatch bridge：用户反馈、AI / chat action 触发、可用性判断。
+- control surface diagnostic / cleanup helper。
+
+建议落点示例：
+
+- `src/pet-app/control-surface-menu.ts`
+- `src/pet-app/control-surface-resize-actions.ts`
+- `src/pet-app/control-surface-window-actions.ts`
+- `src/pet-app/control-surface-runtime-actions.ts`
+
+边界：
+
+- `createPetControlSurfaceController` 的 public contract 保持稳定。
+- 不改变右键菜单项、快捷入口、resize apply / cancel 行为、窗口打开 fallback 或 runtime command 语义。
+- 不在本文中解决 active resize issue；若拆分暴露 Web / native mouseup 或 click-through 问题，记录到对应 issue 或单独修复。
+
+建议验证：
+
+```bash
+npx vitest run src/pet-app/control-surface.test.ts src/pet-app/control-surface.integration.test.ts src/pet-app/window-layout.integration.test.ts
+npm run build
+```
+
+完成条件：
+
+- `control-surface.ts` 保留 controller 创建、生命周期和 glue code。
+- 菜单、resize、窗口入口和 runtime action dispatch 各自有明确模块边界。
+- active resize issue 的当前状态没有因为拆分变得更难排查。
+
+## Wave 4：观察项与后续拆分触发
+
+状态：planned。
+
+观察对象：
+
+- `src/chat/pet-chat-app.ts`
+- `src/runtime/pet-runtime.ts`
+- `src/shell/native-pet-surface-spike.ts`
+- `ops/run-native-renderer-validation.mjs`
+- `ops/measure-visible-pet-performance.mjs`
+
+当前判断：
+
+- `pet-chat-app.ts` 是已确认的组合根，只有当新增业务规则重新回流、测试难以定位或局部改动频繁触碰整文件时，才新开聊天拆分路线。
+- `pet-runtime.ts` 是核心运行时文件，拆分应以 scheduler / orchestrator / renderer 事实边界为前提，不能为了行数单独行动。
+- native renderer spike 与 ops 性能脚本更适合跟随 post-MVP native renderer 路线或性能验证路线治理，不放进本文。
+
+触发条件：
+
+- 单个文件再次超过约 2000 行，且处于高频改动路径。
+- 文件职责已经无法用现有 architecture / codebase organization 文档解释。
+- 新增测试必须理解大量无关状态才能覆盖局部行为。
+- 旧入口开始重新承接领域规则，而不是只做装配。
+
+如果满足触发条件，应新开局部 development 文档，而不是扩张本文 scope。
+
+## 完成条件
+
+- Wave 1-3 均完成，并记录实际拆出的模块与验证结果。
+- `src/styles/action-editor.css`、`src/console/action-editor-panel.ts`、`src/pet-app/control-surface.ts` 都收窄到可解释的入口职责。
+- `docs/architecture/codebase-organization.done.md` 中的代码地图如有落点变化，已同步更新。
+- `docs/development/README.md` 状态与本文状态一致；完成后本文移入 `docs/development/done/`。
+
