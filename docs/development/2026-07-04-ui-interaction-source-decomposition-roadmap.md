@@ -132,7 +132,7 @@ npm run build
 
 ## Wave 2：Action Editor Panel 交互 helper 下沉
 
-状态：planned。
+状态：completed（2026-07-05）。
 
 目标文件：
 
@@ -175,6 +175,18 @@ npm run build
 - `action-editor-panel.ts` 收窄为交互装配入口和跨 helper 编排。
 - 卡片设置保存、picker 交互和 gallery catalog 适配能分别定位到独立模块。
 - 现有 action editor 测试不需要依赖新的实现细节。
+
+实际记录（2026-07-05）：
+
+- `src/console/action-editor-panel.ts` 从 1653 行收窄到 1197 行，保留 action editor 主交互装配、页面切换、列表事件接线、picker / material manager 挂载编排和 trigger binding 接线。
+- 新增 `src/console/action-editor-assets-state.ts`，承接 assets 页状态类型、默认状态和 picker / material manager 重置 helper；`action-editor-panel.ts` 保留兼容 re-export。
+- 新增 `src/console/action-editor-gallery-catalog-adapter.ts`，承接 suite-scoped picker catalog 与 gallery catalog 投影；`action-editor-panel.ts` 保留兼容 re-export。
+- 新增 `src/console/action-editor-material-pool-actions.ts`，承接素材池 asset ref key、clone、cover fallback、legacy material pool 初始投影和 active suite 写回 helper。
+- 新增 `src/console/action-editor-card-settings-actions.ts`，承接动作组高级设置保存、用户创建动作组局部写回和 action-card panel 局部同步 helper。
+- 现有 action editor 测试继续通过，未要求测试依赖新 helper 内部实现。
+- 验证通过：`npx tsc --noEmit`。
+- 验证通过：`npx vitest run src/console/action-editor-panel.test.ts src/console/action-editor-create-group-panel.test.ts src/console/action-editor-card.test.ts src/console/action-editor-duration-template.test.ts`。
+- 验证通过：`npm run build`。
 
 ## Wave 3：Control Surface 入口分层
 
