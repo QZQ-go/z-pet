@@ -190,7 +190,7 @@ npm run build
 
 ## Wave 3：Control Surface 入口分层
 
-状态：planned。
+状态：completed（2026-07-05）。
 
 目标文件：
 
@@ -232,6 +232,18 @@ npm run build
 - `control-surface.ts` 保留 controller 创建、生命周期和 glue code。
 - 菜单、resize、窗口入口和 runtime action dispatch 各自有明确模块边界。
 - active resize issue 的当前状态没有因为拆分变得更难排查。
+
+实际记录（2026-07-05）：
+
+- `src/pet-app/control-surface.ts` 从 1503 行收窄到 1427 行，保留 `createPetControlSurface` public contract、controller 生命周期、右键菜单状态机、resize 编辑接线、窗口交互事件和 runtime command dispatch。
+- 新增 `src/pet-app/control-surface-menu.ts`，承接右键菜单 viewport safe inset 定位 helper。
+- 新增 `src/pet-app/control-surface-resize-actions.ts`，承接 `ResizeCorner`、主窗口 resize scale label / 百分比解析 / 可编辑范围 / 手动角点拖拽 scale 计算 helper；`control-surface.ts` 继续 re-export `ResizeCorner` 保持旧类型入口稳定。
+- 新增 `src/pet-app/control-surface-window-actions.ts`，承接默认聊天窗口、控制台窗口和控制台可见性查询的 shell adapter；`createPetControlSurface` 的可注入窗口 action contract 保持不变。
+- `src/pet-app/control-surface.ts` 未搬运 isolated resize editor 生命周期，仍只保留 `openResizeEditor` 入口接线。
+- 长期文档已同步 `docs/architecture/state/control-surface.done.md` 和 `docs/architecture/codebase-organization.done.md` 的代码落点。
+- 验证通过：`npx tsc --noEmit`。
+- 验证通过：`npx vitest run src/pet-app/control-surface.test.ts src/pet-app/control-surface.integration.test.ts src/pet-app/window-layout.integration.test.ts src/pet-app/resize-strategy.test.ts src/resize-editor/app.test.ts src/shell/pet-resize-editor-window.test.ts`。
+- 验证通过：`npm run build`。
 
 ## Wave 4：观察项与后续拆分触发
 

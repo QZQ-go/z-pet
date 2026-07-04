@@ -5,7 +5,6 @@ import {
 	clampIdleRestDelayMs,
 	clampPetScale,
 	clampRestDurationMs,
-	MIN_PET_SCALE,
 	sanitizePerformancePowerMode,
 } from '../state/pet-preferences';
 import type { PetPreferencesService } from '../state/pet-preferences-service';
@@ -14,19 +13,26 @@ import {
   type PetRuntimeCommand,
   type PetRuntimeRestConfig,
 } from '../runtime/pet-runtime-contract';
-import { openPetChatWindow } from '../shell/pet-chat-window';
-import { isPetConsoleWindowOpen, openPetConsoleWindow } from '../shell/pet-console-window';
 import type { PetWindowController } from '../shell/pet-window';
-import { MAX_RESIZE_CONFIGURABLE_PET_SCALE } from './layout';
 import type { MountedPetAppElements } from "./mounted-elements";
 import { resolvePetResizeStrategy } from "./resize-strategy";
 import { isMacOSTauriRuntime } from "./runtime-environment";
 import type { PetWindowLayoutMode } from "./layout";
+import { clampContextMenuAxis } from "./control-surface-menu";
+import {
+  clampConfiguredScaleForResizeEditing,
+  formatResizeScaleLabel,
+  parseResizeScalePercentage,
+  resolveManualResizeScaleFromScreenDelta,
+  resolveResizeEditableMaxScale,
+  resolveScaleFromResizePercentage,
+  type ResizeCorner,
+} from "./control-surface-resize-actions";
+import { createDefaultControlSurfaceWindowActions } from "./control-surface-window-actions";
 
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
 const CONTEXT_MENU_GRACE_PX = 8;
-const CONTEXT_MENU_SHADOW_SAFE_INSET_PX = 18;
 const RESIZE_EXIT_CLOSING_ANIMATION_MS = 200;
 const RESIZE_INTERACTIVE_REGION_GRACE_PX = 10;
 const RESIZE_CONTROL_COLUMN_HORIZONTAL_GRACE_PX = 18;
@@ -34,7 +40,7 @@ const RESIZE_CONTROL_COLUMN_VERTICAL_GRACE_PX = 44;
 const RESIZE_POINTER_RELEASE_GRACE_MS = 120;
 const RESIZE_HIT_TEST_DEBUG_STORAGE_KEY = 'z-pet:debug-resize-hit-test';
 
-export type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+export type { ResizeCorner };
 
 function shouldUseManualResize(): boolean {
   return isMacOSTauriRuntime();
@@ -125,68 +131,6 @@ const supportedVisualSlots: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 
 function formatDurationLabel(durationMs: number): string {
   const seconds = durationMs / 1000;
   return Number.isInteger(seconds) ? `${seconds} 秒` : `${seconds.toFixed(1)} 秒`;
-}
-
-function formatResizeScaleLabel(scale: number, maxScale: number): string {
-  return `${resolvePercentageFromResizeScale(scale, maxScale)}%`;
-}
-
-function parseResizeScalePercentage(value: string): number | null {
-  const normalizedValue = value.trim().replace(/%$/, '').trim();
-
-  if (!/^\d+(?:\.\d+)?$/.test(normalizedValue)) {
-    return null;
-  }
-
-  const percentage = Number(normalizedValue);
-  return Number.isFinite(percentage) ? percentage : null;
-}
-
-function resolveResizeEditableMaxScale(maxScale?: number): number {
-  const requestedMaxScale = typeof maxScale === 'number'
-    ? maxScale
-    : MAX_RESIZE_CONFIGURABLE_PET_SCALE;
-
-  return Math.min(
-    MAX_RESIZE_CONFIGURABLE_PET_SCALE,
-    Math.max(MIN_PET_SCALE, requestedMaxScale),
-  );
-}
-
-function resolveScaleFromResizePercentage(percentage: number, maxScale: number): number {
-  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
-  const clampedPercentage = Math.max(
-    MIN_PET_SCALE * 100,
-    Math.min(effectiveMaxScale * 100, percentage),
-  );
-
-  return clampPetScale(clampedPercentage / 100, { max: effectiveMaxScale });
-}
-
-function resolvePercentageFromResizeScale(scale: number, maxScale: number): number {
-  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
-  return Math.round(clampPetScale(scale, { max: effectiveMaxScale }) * 100);
-}
-
-function clampConfiguredScaleForResizeEditing(scale: number, maxScale?: number): number {
-  const effectiveMaxScale = resolveResizeEditableMaxScale(maxScale);
-  const clampedScale = clampPetScale(scale, { max: effectiveMaxScale });
-
-  return Math.abs(clampedScale - effectiveMaxScale) < 0.0001
-    ? effectiveMaxScale
-    : clampedScale;
-}
-
-function clampContextMenuAxis(position: number, size: number, viewportSize: number): number {
-  const shadowSafeInset = Math.min(CONTEXT_MENU_SHADOW_SAFE_INSET_PX, Math.max(0, (viewportSize - size) / 2));
-  const minPosition = shadowSafeInset;
-  const maxPosition = viewportSize - size - shadowSafeInset;
-
-  if (maxPosition < minPosition) {
-    return Math.max(0, Math.min(position, viewportSize - size));
-  }
-
-  return Math.max(minPosition, Math.min(position, maxPosition));
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -701,29 +645,6 @@ export function createPetControlSurface({
     }, RESIZE_POINTER_RELEASE_GRACE_MS);
   }
 
-  function resolveManualResizeScaleFromScreenDelta(
-    corner: ResizeCorner,
-    dragStart: { startScreenX: number; startScreenY: number; startScale: number },
-    pointerPosition: { x: number; y: number },
-  ): number {
-    const widthDelta = corner.endsWith('left')
-      ? dragStart.startScreenX - pointerPosition.x
-      : pointerPosition.x - dragStart.startScreenX;
-    const heightDelta = corner.startsWith('top')
-      ? dragStart.startScreenY - pointerPosition.y
-      : pointerPosition.y - dragStart.startScreenY;
-    const scaleDeltaFromWidth = widthDelta / 360;
-    const scaleDeltaFromHeight = heightDelta / 480;
-    const combinedScaleDelta = Math.abs(scaleDeltaFromWidth) >= Math.abs(scaleDeltaFromHeight)
-      ? scaleDeltaFromWidth
-      : scaleDeltaFromHeight;
-
-    return clampConfiguredScaleForResizeEditing(
-      dragStart.startScale + combinedScaleDelta,
-      maxPetScale,
-    );
-  }
-
   function startManualResizeSession(corner: ResizeCorner, event: MouseEvent): void {
     manualResizeSession = {
       corner,
@@ -1137,11 +1058,12 @@ export function createPetControlSurface({
   function handleWindowMouseMove(event: MouseEvent): void {
     if (manualResizeSession) {
       const previousState = captureUiState();
-      draftPetScale = resolveManualResizeScaleFromScreenDelta(
-        manualResizeSession.corner,
-        manualResizeSession,
-        { x: event.screenX, y: event.screenY },
-      );
+      draftPetScale = resolveManualResizeScaleFromScreenDelta({
+        corner: manualResizeSession.corner,
+        dragStart: manualResizeSession,
+        pointerPosition: { x: event.screenX, y: event.screenY },
+        maxPetScale,
+      });
       void syncUi(previousState);
       return;
     }
@@ -1452,6 +1374,8 @@ export function createMountedPetControlSurface({
 	dispatchRuntimeCommand,
 	openResizeEditor,
 }: CreateMountedPetControlSurfaceOptions): PetControlSurface {
+	const defaultWindowActions = createDefaultControlSurfaceWindowActions();
+
 	return createPetControlSurface({
 		card: elements.card,
 		contextMenu: elements.contextMenu,
@@ -1489,14 +1413,14 @@ export function createMountedPetControlSurface({
 		applyPetScale,
 		syncWindowLayout,
 		openChatWindow() {
-			return openPetChatWindow();
+			return defaultWindowActions.openChatWindow();
 		},
 		openSettingsWindow() {
-			return openPetConsoleWindow();
+			return defaultWindowActions.openSettingsWindow();
 		},
 		openResizeEditor,
 		isSettingsWindowOpen() {
-			return isPetConsoleWindowOpen();
+			return defaultWindowActions.isSettingsWindowOpen();
 		},
 		dispatchRuntimeCommand,
 	});

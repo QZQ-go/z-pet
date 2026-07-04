@@ -26,7 +26,7 @@
 
 当前 `src/` 的主要职责目录如下：
 
-- `pet-app/`：主桌宠窗口装配层 helper，包括初始状态派生、初始渲染、DOM 元素收集、preferences snapshot 应用、runtime 创建接线、runtime preference sync、scale style、layout contract、window layout sync、control surface controller、chat action bridge、visual geometry 和窗口事件接线
+- `pet-app/`：主桌宠窗口装配层 helper，包括初始状态派生、初始渲染、DOM 元素收集、preferences snapshot 应用、runtime 创建接线、runtime preference sync、scale style、layout contract、window layout sync、control surface controller 及其 menu / resize / window action helper、chat action bridge、visual geometry 和窗口事件接线
 - `console/`：独立控制台 surface，包括 markup 渲染、render model、section interaction context、导航、surface state、preferences state、AI settings state / wiring、suite / gallery / divider / action editor / persona / traits 面板交互、toast 和测试 helper
 - `lab/`：Hatch / 桌宠实验室 authoring workspace 的冻结实现，承接历史生成任务、内部人设图 / 槽位素材 / 配置页、provider 凭据和安装前审阅 UI；当前不作为产品入口挂载，独立 `?view=lab` 仅作为开发 fallback / 历史验证入口保留
 - `ai/`：AI Gateway、provider registry、AI SDK adapter、凭据边界、provider 设置与连接诊断、聊天运行事件和 AI 动作意图 dispatcher

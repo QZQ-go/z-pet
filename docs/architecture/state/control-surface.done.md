@@ -26,7 +26,10 @@
 
 ## 当前代码位置
 
-- `src/pet-app/control-surface.ts`：主桌宠窗口内的控制入口、缩放编辑、命令分发与 mount 装配接线
+- `src/pet-app/control-surface.ts`：主桌宠窗口内的控制入口 controller，保留右键菜单、缩放编辑、命令分发、窗口交互和 mount 装配接线
+- `src/pet-app/control-surface-menu.ts`：右键菜单定位与 viewport safe inset helper
+- `src/pet-app/control-surface-resize-actions.ts`：主窗口 resize 编辑的 scale label、百分比解析、可编辑范围、手动角点拖拽 scale 计算和 `ResizeCorner` 类型
+- `src/pet-app/control-surface-window-actions.ts`：主桌宠控制入口到默认聊天窗口、控制台窗口和控制台可见性查询的 shell action adapter
 - `src/pet-app/pet-context-menu-actions.ts`：桌面态与聊天态共用的菜单 action model、label 和 availability 映射
 - `src/chat/pet-chat-app.ts`：聊天窗口 companion stage 的桌宠本体右键 host、聊天态菜单动作分派和触摸事件 host
 - `src/pet-control-surface.ts`：旧路径兼容 re-export，不再承载主实现
