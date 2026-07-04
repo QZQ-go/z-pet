@@ -45,7 +45,7 @@
 
 ## Wave 0：Baseline 与测试护栏
 
-状态：planned。
+状态：completed（2026-07-04）。
 
 目标：
 
@@ -69,6 +69,14 @@ npm run docs:check
 
 - 结构拆分开始前有明确的验证状态记录。
 - 已知非目标失败不会被误认为拆分引入的回归。
+
+实际记录（2026-07-04）：
+
+- 基线行数：`src/styles/action-editor.css` 2427 行，`src/console/action-editor-panel.ts` 1653 行，`src/pet-app/control-surface.ts` 1503 行。
+- `npm test` 通过：194 个 test files，1866 个 tests。
+- `npm run build` 通过。
+- `npm run docs:check` 通过。
+- 观察到 Vitest worker 输出 `--localstorage-file` warning，但未导致失败；本轮不作为拆分阻塞项。
 
 ## Wave 1：Action Editor CSS 分片
 
