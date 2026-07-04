@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-07-04
-> 状态：active
+> 状态：done
 > 长期事实源：`docs/architecture/codebase-organization.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/design/control-console-ui-design.md`、`docs/design/ui-governance.md`
 > 目标代码：`src/styles/action-editor.css`、`src/console/action-editor-panel.ts`、`src/pet-app/control-surface.ts`
 
@@ -247,7 +247,7 @@ npm run build
 
 ## Wave 4：观察项与后续拆分触发
 
-状态：planned。
+状态：completed（2026-07-05，保留为后续触发规则）。
 
 观察对象：
 
@@ -272,9 +272,23 @@ npm run build
 
 如果满足触发条件，应新开局部 development 文档，而不是扩张本文 scope。
 
+实际记录（2026-07-05）：
+
+- 本轮未拆 `src/chat/pet-chat-app.ts`、`src/runtime/pet-runtime.ts`、`src/shell/native-pet-surface-spike.ts` 或 ops 性能脚本。
+- 观察对象和触发条件保持为后续新路线的判断规则，不继续扩大本文 scope。
+
 ## 完成条件
 
 - Wave 1-3 均完成，并记录实际拆出的模块与验证结果。
 - `src/styles/action-editor.css`、`src/console/action-editor-panel.ts`、`src/pet-app/control-surface.ts` 都收窄到可解释的入口职责。
 - `docs/architecture/codebase-organization.done.md` 中的代码地图如有落点变化，已同步更新。
 - `docs/development/README.md` 状态与本文状态一致；完成后本文移入 `docs/development/done/`。
+
+## 最终收尾记录
+
+状态：completed（2026-07-05）。
+
+- Wave 1-3 已完成并分别提交；Wave 4 保留为后续拆分触发规则，不再扩张本文 scope。
+- 长期代码地图已同步 `docs/architecture/codebase-organization.done.md` 和 `docs/architecture/state/control-surface.done.md`。
+- 本文已从 `docs/development/` 移入 `docs/development/done/`，并同步 active / done 索引。
+- 最终验证通过：`npm test`（194 个 test files，1866 个 tests）、`npm run build`、`npm run docs:check`。

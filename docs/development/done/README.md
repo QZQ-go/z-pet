@@ -22,6 +22,7 @@
 
 ## One-line Index
 
+- [UI Interaction Source Decomposition Roadmap](./2026-07-04-ui-interaction-source-decomposition-roadmap.md): action editor CSS, action editor panel helpers and control surface helpers were split, with code maps and focused verification recorded.
 - [Windows Performance and Native Renderer Asset Cleanup](./2026-07-03-windows-performance-and-native-renderer-asset-cleanup.md): Windows WebView performance, layered native renderer evidence, MVP product decision and local evidence retention rules were consolidated.
 - [Windows Native Pet Surface Spike](./2026-06-26-windows-native-pet-surface-spike.md): layered native surface beat WebView idle baselines, passed basic visual / input smoke, paused DirectComposition and handed formalization to the native renderer roadmap.
 - [Windows Visible Pet Performance Roadmap](./2026-06-25-windows-visible-pet-performance-roadmap.md): WebView idle driver, layout contraction, low-power profile and measurement tooling landed; FPS / CSS tuning was judged insufficient as a structural Windows power fix.
