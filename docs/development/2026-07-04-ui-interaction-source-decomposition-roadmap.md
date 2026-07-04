@@ -101,6 +101,8 @@ npx vitest run src/styles.test.ts src/styles-action-editor.test.ts src/console/a
 npm run build
 ```
 
+- 由于本波会调整 action editor 样式 import 与 cascade，完成时应补充一次轻量浏览器 / 人工 UI QA 记录：动作编辑入口，`1100x760`、`820x620`、`560x420` 三档桌面窗口，记录 DPR、页面级 overflow、明显重叠 / 裁切和第一屏可读性结论；截图只作为本机临时产物，不提交到 Git。
+
 完成条件：
 
 - `action-editor.css` 不再承接所有 action editor feature-specific selector 家族。
@@ -166,7 +168,7 @@ npm run build
 建议拆分方向：
 
 - context menu model / DOM mount / menu action dispatch。
-- resize editor command flow：打开、初始化 payload、apply / cancel / teardown。
+- resize 入口与旧 main-window handle editing 状态：从右键菜单进入 resize、策略判断、主窗口实验态草稿 scale / 保存 / 取消 / hit-test helper。
 - app control actions：打开控制台、聊天窗口、图库预览、设置入口。
 - runtime action dispatch bridge：用户反馈、AI / chat action 触发、可用性判断。
 - control surface diagnostic / cleanup helper。
@@ -180,14 +182,15 @@ npm run build
 
 边界：
 
-- `createPetControlSurfaceController` 的 public contract 保持稳定。
-- 不改变右键菜单项、快捷入口、resize apply / cancel 行为、窗口打开 fallback 或 runtime command 语义。
+- `createPetControlSurface` 的 public contract 保持稳定；旧路径兼容 re-export 不在本波新增实现。
+- 不改变右键菜单项、快捷入口、主窗口实验态 resize apply / cancel 行为、窗口打开 fallback 或 runtime command 语义。
+- isolated resize editor 的 handoff payload、ready / apply / cancel 事件、窗口创建和 teardown 属于现有 `src/resize-editor/`、`src/shell/pet-resize-editor-window.ts` 与 `src/pet-app/window-layout` 边界；本波只在 control surface 侧保留 `openResizeEditor` 入口接线，不把 isolated editor 生命周期搬进 `control-surface.ts` 拆分模块。
 - 不在本文中解决 active resize issue；若拆分暴露 Web / native mouseup 或 click-through 问题，记录到对应 issue 或单独修复。
 
 建议验证：
 
 ```bash
-npx vitest run src/pet-app/control-surface.test.ts src/pet-app/control-surface.integration.test.ts src/pet-app/window-layout.integration.test.ts
+npx vitest run src/pet-app/control-surface.test.ts src/pet-app/control-surface.integration.test.ts src/pet-app/window-layout.integration.test.ts src/pet-app/resize-strategy.test.ts src/resize-editor/app.test.ts src/shell/pet-resize-editor-window.test.ts
 npm run build
 ```
 
@@ -230,4 +233,3 @@ npm run build
 - `src/styles/action-editor.css`、`src/console/action-editor-panel.ts`、`src/pet-app/control-surface.ts` 都收窄到可解释的入口职责。
 - `docs/architecture/codebase-organization.done.md` 中的代码地图如有落点变化，已同步更新。
 - `docs/development/README.md` 状态与本文状态一致；完成后本文移入 `docs/development/done/`。
-
