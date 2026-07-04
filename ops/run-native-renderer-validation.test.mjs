@@ -350,8 +350,11 @@ describe("native renderer validation runner", () => {
 	});
 
 	it("creates a local performance output directory by default", () => {
-		expect(defaultOutputDir("C:/repo", "smoke")).toContain(
-			"C:\\repo\\local\\performance\\visible-pet\\native-renderer-validation",
+		const outputDir = defaultOutputDir("C:/repo", "smoke");
+
+		expect(outputDir.replaceAll("\\", "/")).toContain(
+			"C:/repo/local/performance/visible-pet/native-renderer-validation",
 		);
+		expect(outputDir).toContain("smoke");
 	});
 });

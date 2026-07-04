@@ -37,6 +37,7 @@ const {
 	closeNativePetSurfaceSpikeMock,
 	closeNativePetDcompSurfaceSpikeMock,
 	submitNativePetSurfaceFrameProjectionMock,
+	submitNativePetSurfaceFlipFrameProjectionMock,
 	shouldEnableNativePetSurfaceSpikeMock,
 	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
 } = vi.hoisted(() => ({
@@ -73,6 +74,7 @@ const {
 	closeNativePetSurfaceSpikeMock: vi.fn(async () => ({})),
 	closeNativePetDcompSurfaceSpikeMock: vi.fn(async () => ({})),
 	submitNativePetSurfaceFrameProjectionMock: vi.fn(async () => ({})),
+	submitNativePetSurfaceFlipFrameProjectionMock: vi.fn(async () => ({})),
 	shouldEnableNativePetSurfaceSpikeMock: vi.fn(() => false),
 	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock: vi.fn(() => false),
 }));
@@ -116,6 +118,8 @@ vi.mock("../shell/native-pet-surface-spike", () => ({
 	closeNativePetDcompSurfaceSpike: closeNativePetDcompSurfaceSpikeMock,
 	readNativePetSurfaceSpikeSnapshot: readNativePetSurfaceSpikeSnapshotMock,
 	submitNativePetSurfaceFrameProjection: submitNativePetSurfaceFrameProjectionMock,
+	submitNativePetSurfaceFlipFrameProjection:
+		submitNativePetSurfaceFlipFrameProjectionMock,
 	shouldEnableNativePetSurfaceSpike: shouldEnableNativePetSurfaceSpikeMock,
 	shouldOwnHostVisibilityForNativePetSurfaceSpike:
 		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
