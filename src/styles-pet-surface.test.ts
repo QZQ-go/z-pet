@@ -112,13 +112,23 @@ describe('pet surface styles contract', () => {
 	});
 
 	it('uses a dedicated flip layer with transient card classes instead of mode-tied rotation', () => {
-    expect(styles).toMatch(/\.pet-card--front-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*0deg;/);
-    expect(styles).toMatch(/\.pet-card--back-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*180deg;/);
-    expect(styles).toMatch(/\.pet-card__flip-layer\s*{[\s\S]*position:\s*relative;[\s\S]*width:\s*100%;[\s\S]*height:\s*100%;[\s\S]*transform-style:\s*preserve-3d;[\s\S]*transition:\s*transform\s+680ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\);/);
-    expect(styles).toMatch(/\.pet-card__flip-layer\s*{[\s\S]*transform:\s*rotateY\(var\(--pet-card-flip-rotation,\s*0deg\)\);/);
-    expect(styles).not.toMatch(/\.pet--working\s+\.pet-card__flip-layer\s*{[\s\S]*transform:\s*rotateY\(180deg\);/);
-    expect(styles).not.toMatch(/\.pet--working\s+\.pet-card\s*{[\s\S]*transform:\s*rotateY\(180deg\);/);
-  });
+		expectRuleContains('.pet-card--front-visible', [
+			/--pet-card-flip-rotation:\s*0deg;/,
+		]);
+		expectRuleContains('.pet-card--back-visible', [
+			/--pet-card-flip-rotation:\s*180deg;/,
+		]);
+		expectRuleContains('.pet-card__flip-layer', [
+			/position:\s*relative;/,
+			/width:\s*100%;/,
+			/height:\s*100%;/,
+			/transform-style:\s*preserve-3d;/,
+			/transition:\s*transform\s+680ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\);/,
+			/transform:\s*rotateY\(var\(--pet-card-flip-rotation,\s*0deg\)\);/,
+		]);
+		expectNoRule('.pet--working .pet-card__flip-layer');
+		expectNoRule('.pet--working .pet-card');
+	});
 
 	it('keeps the front and back faces on the shared flip layer for every material switch', () => {
     expect(styles).toMatch(/\.pet-card__face\s*{[^}]*position:\s*absolute;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*backface-visibility:\s*hidden;/);
