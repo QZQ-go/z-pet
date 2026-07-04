@@ -80,7 +80,7 @@ npm run docs:check
 
 ## Wave 1：Action Editor CSS 分片
 
-状态：planned。
+状态：completed（2026-07-04）。
 
 目标文件：
 
@@ -116,6 +116,19 @@ npm run build
 - `action-editor.css` 不再承接所有 action editor feature-specific selector 家族。
 - 新增分片名称能直接解释其职责。
 - 样式契约测试仍覆盖关键 selector 和 cascade 顺序。
+
+实际记录（2026-07-04）：
+
+- `src/styles/action-editor.css` 收窄为 action editor workspace、advanced workspace、列表工具栏和分页等基础 / 框架规则，行数从 2427 降至 434。
+- 新增 `src/styles/action-editor-card.css`，承接动作组卡片、素材 preview / gallery row、预览舞台、卡片设置与高级区。
+- 新增 `src/styles/action-editor-picker-page.css`，保留 picker / detail page 顶层页面壳规则在原 cascade 位置。
+- 新增 `src/styles/action-editor-create-group.css`，承接新增动作组表单、创建动作组预览舞台和响应式折叠。
+- 新增 `src/styles/action-editor-picker.css`，承接图片 picker modal / secondary window、搜索和 picker item。
+- 新增 `src/styles/action-editor-material-pool.css`，承接素材池管理页、已选素材列表、catalog item 和 picker item 末尾 caption。
+- `src/styles.css` 按原 action editor selector 顺序导入这些分片；`src/styles.test.ts` 继续断言分片位于 console responsive 之后、gallery 样式之前；`src/styles-contract-test-helper.ts` 按同一顺序拼接 action editor 分片供契约测试读取。
+- 验证通过：`npx vitest run src/styles.test.ts src/styles-action-editor.test.ts src/console/action-editor-card.test.ts`。
+- 验证通过：`npm run build`。
+- 轻量浏览器 QA：入口 `http://localhost:1420/?view=console&section=assets`，DPR 1，视口 `1100x760` / `820x620` / `560x420`；三档 `document.scrollingElement.scrollWidth <= clientWidth` 且 `.pet-console-main[data-console-main-scroll]` 无横向 overflow。人工观察：首屏能识别 `动作素材`，action editor body 未出现明显重叠、裁切或空白渲染。`560x420` 下 compact nav 内部存在横向内容样本，但页面根宽度未溢出，属于既有异常窄 viewport fallback 行为。
 
 ## Wave 2：Action Editor Panel 交互 helper 下沉
 

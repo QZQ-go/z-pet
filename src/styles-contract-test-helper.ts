@@ -19,7 +19,16 @@ export const consoleTraitsStyles = readFileSync(new URL('./styles/console-traits
 export const consoleSuiteStyles = readFileSync(new URL('./styles/console-suite.css', import.meta.url), 'utf8');
 export const consoleResponsiveStyles = readFileSync(new URL('./styles/console-responsive.css', import.meta.url), 'utf8');
 export const consoleAssetsGalleryStyles = readFileSync(new URL('./styles/console-assets-gallery.css', import.meta.url), 'utf8');
-export const actionEditorStyles = readFileSync(new URL('./styles/action-editor.css', import.meta.url), 'utf8');
+export const actionEditorStyles = [
+	'./styles/action-editor.css',
+	'./styles/action-editor-card.css',
+	'./styles/action-editor-picker-page.css',
+	'./styles/action-editor-create-group.css',
+	'./styles/action-editor-picker.css',
+	'./styles/action-editor-material-pool.css',
+]
+	.map((stylePath) => readFileSync(new URL(stylePath, import.meta.url), 'utf8'))
+	.join('\n');
 export const playgroundStyles = readFileSync(new URL('./styles/playground.css', import.meta.url), 'utf8');
 export const labStyles = readFileSync(new URL('./styles/lab.css', import.meta.url), 'utf8');
 export const playgroundUiGovernanceStyles = readFileSync(new URL('./styles/playground-ui-governance.css', import.meta.url), 'utf8');

@@ -1,0 +1,27 @@
+.pet-action-editor-picker-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: min(960px, 100%);
+}
+
+.pet-action-editor-picker-page__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pet-action-editor-picker-page__back {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--pet-context-menu-fill) 88%, transparent);
+  border-color: var(--pet-context-menu-border);
+  color: var(--pet-console-accent);
+}
+
+.pet-action-editor-detail-page__layout--materials-only {
+  grid-template-columns: minmax(0, 1fr);
+}
