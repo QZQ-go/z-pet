@@ -4,10 +4,14 @@ import {
 	buildProfileCases,
 	parseArgs,
 	parseProcessDiscovery,
+	parseGpuPowerSamples,
+	parsePowermetricsProcessRows,
 	parseTopSamples,
 	renderMatrixReport,
 	renderRunPlan,
 	selectProfileProcesses,
+	summarizeGpuPowerSamples,
+	summarizePowermetricsRows,
 	summarizeTopSamples,
 } from "./run-mac-idle-profile-matrix.mjs";
 
@@ -48,6 +52,12 @@ describe("mac idle profile matrix runner", () => {
 		).toThrow("Unknown --case-id: mystery-profile");
 	});
 
+	it("parses the opt-in powermetrics flag", () => {
+		const options = parseArgs(["--run-powermetrics"]);
+
+		expect(options.runPowermetrics).toBe(true);
+	});
+
 	it("renders launch commands with mac idle profile env", () => {
 		const profileCase = buildProfileCases(parseArgs([
 			"--case-id",
@@ -78,6 +88,20 @@ describe("mac idle profile matrix runner", () => {
 		expect(selected.webKitNetworking?.pid).toBe(103);
 	});
 
+	it("does not select a stale z-pet process from before the case launch", () => {
+		const before = [{ pid: 100 }];
+		const after = parseProcessDiscovery(`  PID  PPID  %CPU %MEM    RSS STARTED                  COMMAND
+ 100    90   8.2  0.7 118912 Sun Jul  5 16:44:34 2026 target/debug/z-pet
+ 101     1   2.5  0.6  99136 Sun Jul  5 16:45:36 2026 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU
+ 102     1   9.5  1.2 203104 Sun Jul  5 16:45:36 2026 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent`);
+		const selected = selectProfileProcesses(before, after, new Date("2026-07-05T08:45:00Z"));
+
+		expect(selected.zPet).toBeNull();
+		expect(selected.webKitGpu?.pid).toBe(101);
+		expect(selected.webContent?.pid).toBe(102);
+	});
+
+
 	it("parses top output and drops the first warmup sample", () => {
 		const samples = parseTopSamples(`PID    COMMAND          %CPU MEM   MEM   #TH STATE
 100    z-pet            0.0  32M   32M   15  sleeping
@@ -99,6 +123,36 @@ describe("mac idle profile matrix runner", () => {
 		expect(summary.totalCpu.average).toBe(25);
 	});
 
+	it("parses powermetrics process rows by selected pid", () => {
+		const selected = {
+			zPet: { pid: 100 },
+			webContent: { pid: 102 },
+			webKitGpu: { pid: 101 },
+			webKitNetworking: { pid: 103 },
+		};
+		const rows = parsePowermetricsProcessRows(`Name ID CPU ms/s GPU ms/s
+z-pet 100 CPU ms/s: 12.5 GPU ms/s: 0.1 Wakeups(Pkg idle): 4 Energy Impact: 7
+com.apple.WebKit.WebContent 102 CPU ms/s: 18 GPU ms/s: 0.2 Wakeups(Pkg idle): 6 Energy Impact: 9
+com.apple.WebKit.GPU 101 CPU ms/s: 3 GPU ms/s: 1.4 Wakeups(Pkg idle): 1 Energy Impact: 2
+other 999 CPU ms/s: 99 GPU ms/s: 99`, selected);
+		const summary = summarizePowermetricsRows(rows, selected);
+
+		expect(rows.map((row) => row.pid)).toEqual([100, 102, 101]);
+		expect(summary.processSummaries.get(100).cpuMsPerSecond.average).toBe(12.5);
+		expect(summary.processSummaries.get(102).packageIdleWakeups.average).toBe(6);
+		expect(summary.processSummaries.get(101).gpuMsPerSecond.average).toBe(1.4);
+	});
+
+	it("parses gpu power samples", () => {
+		const samples = parseGpuPowerSamples(`GPU Active Residency: 12.5%
+GPU Power: 345 mW`);
+		const summary = summarizeGpuPowerSamples(samples);
+
+		expect(summary.samples).toBe(2);
+		expect(summary.activeResidency.average).toBe(12.5);
+		expect(summary.powerMw.average).toBe(345);
+	});
+
 	it("renders a dry-run plan and summary table", () => {
 		const options = parseArgs(["--dry-run", "--duration-seconds", "10"]);
 		const cases = buildProfileCases(options);
@@ -111,6 +165,7 @@ describe("mac idle profile matrix runner", () => {
 		expect(plan).toContain("# macOS Idle Profile Matrix Run Plan");
 		expect(plan).toContain("low-power-24fps");
 		expect(plan).toContain("VITE_ZPET_IDLE_EXPERIMENT=continuous-24fps");
+		expect(plan).toContain("- Powermetrics: not sampled");
 
 		const report = renderMatrixReport({
 			cases: [cases[0]],
@@ -133,6 +188,39 @@ describe("mac idle profile matrix runner", () => {
 						]),
 						totalCpu: { average: 24.9 },
 					},
+					powermetrics: {
+						processSummary: {
+							processSummaries: new Map([
+								[
+									100,
+									{
+										cpuMsPerSecond: { average: 12 },
+										gpuMsPerSecond: { average: 0 },
+										wakeups: { average: 4 },
+									},
+								],
+								[
+									102,
+									{
+										cpuMsPerSecond: { average: 18 },
+										gpuMsPerSecond: { average: 0.2 },
+										wakeups: { average: 6 },
+									},
+								],
+								[
+									101,
+									{
+										cpuMsPerSecond: { average: 3 },
+										gpuMsPerSecond: { average: 1.4 },
+										wakeups: { average: 1 },
+									},
+								],
+							]),
+						},
+						gpuPowerSummary: {
+							activeResidency: { average: 12.5 },
+						},
+					},
 				},
 			],
 			repoRoot: "/repo",
@@ -141,6 +229,6 @@ describe("mac idle profile matrix runner", () => {
 			options,
 		});
 
-		expect(report).toContain("| default-60fps | 8.3 | 10.4 | 6.2 | 0 | 24.9 | default-60fps.md |");
+		expect(report).toContain("| default-60fps | 8.3 | 10.4 | 6.2 | 0 | 24.9 | 12 | 18 | 1.4 | 4 | 12.5 | default-60fps.md |");
 	});
 });

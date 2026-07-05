@@ -62,6 +62,14 @@ npm run ops:run-mac-idle-profile-matrix -- --case-id low-power-30fps --duration-
 
 The runner writes reports under `local/performance/visible-pet/mac-idle-profile-matrix/` by default. Keep the pet visible and avoid switching screens during sampling; macOS may pause or reduce WebKit work when the desktop pet is not visible. This helper uses non-sudo `top` CPU sampling only. Use the visible-pet performance helper with `--run-powermetrics` separately when GPU power, wakeups, or task GPU time are needed.
 
+For energy comparisons, prefer the opt-in powermetrics path:
+
+```bash
+npm run ops:run-mac-idle-profile-matrix -- --run-powermetrics
+```
+
+`--run-powermetrics` runs the same case matrix but also samples `powermetrics --samplers tasks --show-process-gpu --show-process-energy --show-process-samp-norm` and `powermetrics --samplers gpu_power` for each case. This requires an interactive sudo prompt. The per-case reports include raw powermetrics output, matched z-pet/WebKit process rows, CPU ms/s, GPU ms/s, wakeups, package idle wakeups, energy impact when available, and system GPU active residency. Treat the `top` CPU table as a smoke metric; it is not a complete power proxy on macOS.
+
 ## Native Renderer Validation Runner
 
 Use this Windows-only helper when collecting evidence for the deferred native renderer route in `docs/development/deferred/2026-06-27-windows-native-pet-renderer-roadmap.md`. It starts the Tauri dev app for each matrix case, waits for the expected WebView or native layered window title, invokes the visible-pet measurement helper, and then stops the spawned process tree.

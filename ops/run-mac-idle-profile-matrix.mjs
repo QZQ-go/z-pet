@@ -32,6 +32,13 @@ const PROFILE_CASES = [
 const WEBKIT_PROCESS_PATTERN =
 	/System\/Library\/Frameworks\/WebKit\.framework\/Versions\/A\/XPCServices\/com\.apple\.WebKit\.(WebContent|GPU|Networking)\.xpc/;
 
+const DEV_HELPER_PROCESS_PATTERNS = [
+	/node_modules\/\.bin\/vite(?:\s|$)/,
+	/node_modules\/@esbuild\/[^/]+\/bin\/esbuild(?:\s|$)/,
+	/npm(?:\s|$).*run(?:\s|$).*tauri(?:\s|$).*dev(?:\s|$)/,
+	/cargo(?:\s|$).*run(?:\s|$)/,
+];
+
 function wait(milliseconds) {
 	return new Promise((resolve) => {
 		setTimeout(resolve, milliseconds);
@@ -69,6 +76,7 @@ function parseNumber(value) {
 
 function summarize(values) {
 	const finiteValues = values
+		.filter((value) => value !== null && value !== undefined && value !== "")
 		.map(Number)
 		.filter(Number.isFinite)
 		.sort((left, right) => left - right);
@@ -103,6 +111,7 @@ export function parseArgs(argv) {
 		outputDir: null,
 		caseIds: [],
 		dryRun: false,
+		runPowermetrics: false,
 	};
 
 	for (let index = 0; index < argv.length; index += 1) {
@@ -127,6 +136,8 @@ export function parseArgs(argv) {
 			index += 1;
 		} else if (arg === "--dry-run") {
 			options.dryRun = true;
+		} else if (arg === "--run-powermetrics") {
+			options.runPowermetrics = true;
 		} else if (arg === "--help" || arg === "-h") {
 			printHelp();
 			process.exit(0);
@@ -183,6 +194,7 @@ Options:
   --case-id low-power-24fps
   --output-dir local/performance/visible-pet/mac-idle-profile-matrix/<run>
   --dry-run
+  --run-powermetrics       macOS only; samples tasks GPU/energy/wakeups with sudo
 `);
 }
 
@@ -229,6 +241,7 @@ function spawnCommand(command, args, options = {}) {
 		cwd: options.cwd,
 		env: options.env,
 		stdio: options.stdio ?? ["ignore", "pipe", "pipe"],
+		detached: options.detached ?? false,
 	});
 
 	return child;
@@ -301,6 +314,25 @@ function execCapture(command, args, options = {}) {
 	});
 }
 
+function runInteractiveCommand(command, args, options = {}) {
+	return new Promise((resolve, reject) => {
+		const child = spawnCommand(command, args, {
+			...options,
+			stdio: "inherit",
+		});
+
+		child.on("error", reject);
+		child.on("close", (code) => {
+			if (code === 0) {
+				resolve();
+				return;
+			}
+
+			reject(new Error(`${command} ${args.join(" ")} exited with code ${code}`));
+		});
+	});
+}
+
 async function getRepoRoot() {
 	try {
 		const result = await execCapture("git", ["rev-parse", "--show-toplevel"], {
@@ -365,7 +397,10 @@ export function selectProfileProcesses(
 ) {
 	const beforePids = new Set(beforeRows.map((row) => row.pid));
 	const candidates = afterRows.filter((row) => !beforePids.has(row.pid));
-	const zPet = candidates.find(isZPetProcess) ?? afterRows.find(isZPetProcess) ?? null;
+	const zPet =
+		candidates.find(isZPetProcess)
+		?? afterRows.find((row) => isZPetProcess(row) && processStartedAfter(row, startedAfter))
+		?? null;
 	const webKit = {};
 
 	for (const processInfo of candidates) {
@@ -441,6 +476,76 @@ async function collectProcessDiscovery(repoRoot) {
 	);
 
 	return parseProcessDiscovery(result.stdout);
+}
+
+function isDevHelperProcess(processInfo) {
+	return DEV_HELPER_PROCESS_PATTERNS.some((pattern) =>
+		pattern.test(processInfo.command),
+	);
+}
+
+function processStartedAfter(processInfo, startedAfter) {
+	if (!(processInfo.startedAt instanceof Date)) {
+		return false;
+	}
+
+	return processInfo.startedAt >= startedAfter;
+}
+
+async function terminatePids(pids) {
+	const uniquePids = [...new Set(pids.filter(Number.isFinite))];
+	if (uniquePids.length === 0) {
+		return;
+	}
+
+	for (const signal of ["SIGTERM", "SIGKILL"]) {
+		for (const pid of uniquePids) {
+			try {
+				process.kill(pid, signal);
+			} catch {
+				// Process already exited.
+			}
+		}
+
+		await wait(signal === "SIGTERM" ? 1500 : 250);
+	}
+}
+
+async function terminateLaunchedProcesses({ repoRoot, beforeRows, startedAfter, selected }) {
+	const beforePids = new Set(beforeRows.map((row) => row.pid));
+	const rows = await collectProcessDiscovery(repoRoot);
+	const selectedPids = processIdsForSelection(selected);
+	const helperPids = rows
+		.filter((row) => {
+			if (beforePids.has(row.pid)) {
+				return false;
+			}
+
+			if (!processStartedAfter(row, startedAfter)) {
+				return false;
+			}
+
+			return isZPetProcess(row) || getWebKitKind(row) || isDevHelperProcess(row);
+		})
+		.map((row) => row.pid);
+
+	await terminatePids([...selectedPids, ...helperPids]);
+}
+
+async function terminateExistingRepoDevProcesses(repoRoot) {
+	const rows = await collectProcessDiscovery(repoRoot);
+	const repoRootPrefix = `${repoRoot}/`;
+	const pids = rows
+		.filter((row) => {
+			if (!row.command.includes(repoRootPrefix)) {
+				return false;
+			}
+
+			return isZPetProcess(row) || isDevHelperProcess(row);
+		})
+		.map((row) => row.pid);
+
+	await terminatePids(pids);
 }
 
 async function waitForProfileProcesses({
@@ -539,6 +644,170 @@ export function summarizeTopSamples(samples, processIds, options = {}) {
 	};
 }
 
+function normalizeProcessName(value) {
+	return String(value ?? "").trim().replaceAll(/\s+/g, " ");
+}
+
+function extractNumberAfterLabel(line, labels) {
+	for (const label of labels) {
+		const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		const match = line.match(new RegExp(`${escaped}\\s*[:=]?\\s*([-+]?[0-9]*\\.?[0-9]+)`, "i"));
+		if (match) {
+			return Number(match[1]);
+		}
+	}
+
+	return null;
+}
+
+function extractFirstNumberBeforeUnit(line, units) {
+	for (const unit of units) {
+		const escaped = unit.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+		const match = line.match(new RegExp(`([-+]?[0-9]*\\.?[0-9]+)\\s*${escaped}`, "i"));
+		if (match) {
+			return Number(match[1]);
+		}
+	}
+
+	return null;
+}
+
+function numericTokensAfterPid(line, pid) {
+	const tokens = normalizeProcessName(line).split(" ");
+	const pidIndex = tokens.findIndex((token) => token === String(pid));
+	if (pidIndex === -1) {
+		return [];
+	}
+
+	return tokens
+		.slice(pidIndex + 1)
+		.map((token) => token.replace(/[,%;]$/g, ""))
+		.map(Number)
+		.filter(Number.isFinite);
+}
+
+export function parsePowermetricsProcessRows(output, selected) {
+	const processNames = [
+		["z-pet", selected.zPet?.pid],
+		["WebContent", selected.webContent?.pid],
+		["WebKit GPU", selected.webKitGpu?.pid],
+		["WebKit Networking", selected.webKitNetworking?.pid],
+	].filter(([, pid]) => Number.isFinite(pid));
+	const rows = [];
+
+	for (const line of output.split(/\r?\n/)) {
+		for (const [label, pid] of processNames) {
+			if (!line.includes(String(pid))) {
+				continue;
+			}
+
+			const cpuMsPerSecond = extractNumberAfterLabel(line, [
+				"CPU ms/s",
+				"CPU_ms/s",
+				"CPU",
+			]);
+			const gpuMsPerSecond = extractNumberAfterLabel(line, [
+				"GPU ms/s",
+				"GPU_ms/s",
+				"GPU",
+			]);
+			const wakeups = extractNumberAfterLabel(line, [
+				"Wakeups",
+				"wakeups",
+				"Intr wakeups",
+			]);
+			const packageIdleWakeups = extractNumberAfterLabel(line, [
+				"Wakeups(Pkg idle)",
+				"Pkg idle",
+				"Package idle",
+			]);
+			const energyImpact = extractNumberAfterLabel(line, [
+				"Energy Impact",
+				"energy",
+			]);
+			const fallbackNumbers = numericTokensAfterPid(line, pid);
+
+			rows.push({
+				label,
+				pid,
+				line: line.trim(),
+				cpuMsPerSecond: cpuMsPerSecond ?? fallbackNumbers[0] ?? null,
+				gpuMsPerSecond:
+					gpuMsPerSecond
+					?? (fallbackNumbers.length > 0
+						? fallbackNumbers[fallbackNumbers.length - 1]
+						: null),
+				wakeups,
+				packageIdleWakeups,
+				energyImpact,
+			});
+			break;
+		}
+	}
+
+	return rows;
+}
+
+export function summarizePowermetricsRows(rows, selected) {
+	const processIds = processIdsForSelection(selected);
+	const byPid = new Map(processIds.map((pid) => [pid, []]));
+
+	for (const row of rows) {
+		if (byPid.has(row.pid)) {
+			byPid.get(row.pid).push(row);
+		}
+	}
+
+	const processSummaries = new Map();
+	for (const [pid, pidRows] of byPid.entries()) {
+		processSummaries.set(pid, {
+			pid,
+			samples: pidRows.length,
+			cpuMsPerSecond: summarize(pidRows.map((row) => row.cpuMsPerSecond)),
+			gpuMsPerSecond: summarize(pidRows.map((row) => row.gpuMsPerSecond)),
+			wakeups: summarize(pidRows.map((row) => row.wakeups)),
+			packageIdleWakeups: summarize(
+				pidRows.map((row) => row.packageIdleWakeups),
+			),
+			energyImpact: summarize(pidRows.map((row) => row.energyImpact)),
+		});
+	}
+
+	return { processSummaries };
+}
+
+export function parseGpuPowerSamples(output) {
+	const samples = [];
+
+	for (const line of output.split(/\r?\n/)) {
+		const activeResidency = extractNumberAfterLabel(line, [
+			"GPU Active Residency",
+			"GPU active residency",
+		]) ?? extractFirstNumberBeforeUnit(line, ["%"]);
+		const powerMw = extractFirstNumberBeforeUnit(line, ["mW", "mw"]);
+
+		if (activeResidency === null && powerMw === null) {
+			continue;
+		}
+
+		samples.push({
+			line: line.trim(),
+			activeResidency,
+			powerMw,
+		});
+	}
+
+	return samples;
+}
+
+export function summarizeGpuPowerSamples(samples) {
+	return {
+		activeResidency: summarize(samples.map((sample) => sample.activeResidency)),
+		powerMw: summarize(samples.map((sample) => sample.powerMw)),
+		samples: samples.length,
+	};
+}
+
 function processIdsForSelection(selected) {
 	return [
 		selected.zPet?.pid,
@@ -596,27 +865,147 @@ async function collectTopSamples({ processIds, options, repoRoot }) {
 	};
 }
 
+function buildPowermetricsCommands(options) {
+	const intervalMs = Math.round(options.sampleIntervalSeconds * 1000);
+	const sampleCount = Math.max(
+		1,
+		Math.ceil(options.durationSeconds / options.sampleIntervalSeconds),
+	);
+
+	return {
+		tasks: {
+			args: [
+				"powermetrics",
+				"--samplers",
+				"tasks",
+				"--show-process-gpu",
+				"--show-process-energy",
+				"--show-process-samp-norm",
+				"-i",
+				String(intervalMs),
+				"-n",
+				String(sampleCount),
+			],
+		},
+		gpuPower: {
+			args: [
+				"powermetrics",
+				"--samplers",
+				"gpu_power",
+				"-i",
+				String(intervalMs),
+				"-n",
+				String(sampleCount),
+			],
+		},
+	};
+}
+
+function commandFromArgs(args) {
+	return args.map(shellQuote).join(" ");
+}
+
+async function collectPowermetricsSamples({ options, repoRoot, selected }) {
+	const commands = buildPowermetricsCommands(options);
+	const taskCommand = commandFromArgs(["sudo", ...commands.tasks.args]);
+	const gpuPowerCommand = commandFromArgs(["sudo", ...commands.gpuPower.args]);
+
+	if (!options.runPowermetrics) {
+		return {
+			enabled: false,
+			taskCommand,
+			gpuPowerCommand,
+			taskStdout: "",
+			taskStderr: "",
+			gpuPowerStdout: "",
+			gpuPowerStderr: "",
+			processRows: [],
+			processSummary: { processSummaries: new Map() },
+			gpuPowerSamples: [],
+			gpuPowerSummary: summarizeGpuPowerSamples([]),
+		};
+	}
+
+	const timeout =
+		(options.durationSeconds + options.sampleIntervalSeconds + 60) * 1000;
+	const taskResult = await execCapture("sudo", commands.tasks.args, {
+		cwd: repoRoot,
+		timeout,
+		maxBuffer: 100 * 1024 * 1024,
+	});
+	const gpuPowerResult = await execCapture("sudo", commands.gpuPower.args, {
+		cwd: repoRoot,
+		timeout,
+		maxBuffer: 100 * 1024 * 1024,
+	});
+	const processRows = parsePowermetricsProcessRows(taskResult.stdout, selected);
+	const gpuPowerSamples = parseGpuPowerSamples(gpuPowerResult.stdout);
+
+	return {
+		enabled: true,
+		taskCommand,
+		gpuPowerCommand,
+		taskStdout: taskResult.stdout,
+		taskStderr: taskResult.stderr,
+		gpuPowerStdout: gpuPowerResult.stdout,
+		gpuPowerStderr: gpuPowerResult.stderr,
+		processRows,
+		processSummary: summarizePowermetricsRows(processRows, selected),
+		gpuPowerSamples,
+		gpuPowerSummary: summarizeGpuPowerSamples(gpuPowerSamples),
+	};
+}
+
+async function ensureSudoCredentialsForPowermetrics() {
+	console.log("Preparing sudo credentials for powermetrics...");
+	await runInteractiveCommand("sudo", ["-v"]);
+}
+
 async function terminateProcess(child) {
 	if (!child || child.killed || child.exitCode !== null) {
 		return;
 	}
 
-	child.kill("SIGINT");
+	if (child.pid && child.spawnargs && child.spawnargs.length > 0) {
+		try {
+			process.kill(-child.pid, "SIGINT");
+		} catch {
+			child.kill("SIGINT");
+		}
+	} else {
+		child.kill("SIGINT");
+	}
+
 	await Promise.race([
 		new Promise((resolve) => {
 			child.once("close", resolve);
 		}),
 		wait(3000).then(() => {
 			if (!child.killed && child.exitCode === null) {
-				child.kill("SIGTERM");
+				if (child.pid) {
+					try {
+						process.kill(-child.pid, "SIGTERM");
+						return;
+					} catch {
+						// Fall through to killing the npm wrapper.
+					}
+				}
+
+				try {
+					child.kill("SIGTERM");
+				} catch {
+					// Process already exited.
+				}
 			}
 		}),
 	]);
 }
 
 async function runProfileCase({ profileCase, options, repoRoot, outputDir }) {
+	await terminateExistingRepoDevProcesses(repoRoot);
 	const beforeRows = await collectProcessDiscovery(repoRoot);
 	const startedAfter = new Date();
+	let selected = null;
 	const child = spawnCommand("npm", ["run", "tauri", "dev"], {
 		cwd: repoRoot,
 		env: {
@@ -624,6 +1013,7 @@ async function runProfileCase({ profileCase, options, repoRoot, outputDir }) {
 			...profileCase.env,
 		},
 		stdio: ["ignore", "pipe", "pipe"],
+		detached: true,
 	});
 	let stdout = "";
 	let stderr = "";
@@ -635,7 +1025,7 @@ async function runProfileCase({ profileCase, options, repoRoot, outputDir }) {
 	});
 
 	try {
-		const selected = await waitForProfileProcesses({
+		selected = await waitForProfileProcesses({
 			repoRoot,
 			beforeRows,
 			startedAfter,
@@ -643,7 +1033,10 @@ async function runProfileCase({ profileCase, options, repoRoot, outputDir }) {
 		});
 		await wait(options.startupSettleSeconds * 1000);
 		const processIds = processIdsForSelection(selected);
-		const topResult = await collectTopSamples({ processIds, options, repoRoot });
+		const [topResult, powermetrics] = await Promise.all([
+			collectTopSamples({ processIds, options, repoRoot }),
+			collectPowermetricsSamples({ options, repoRoot, selected }),
+		]);
 		const samples = parseTopSamples(topResult.stdout);
 		const summary = summarizeTopSamples(samples, processIds);
 		const result = {
@@ -655,6 +1048,7 @@ async function runProfileCase({ profileCase, options, repoRoot, outputDir }) {
 			topCommand: topResult.command,
 			topStdout: topResult.stdout,
 			topStderr: topResult.stderr,
+			powermetrics,
 			launchCommand: buildLaunchCommand(profileCase),
 			launchStdout: stdout,
 			launchStderr: stderr,
@@ -669,6 +1063,14 @@ async function runProfileCase({ profileCase, options, repoRoot, outputDir }) {
 		};
 	} finally {
 		await terminateProcess(child);
+		if (selected) {
+			await terminateLaunchedProcesses({
+				repoRoot,
+				beforeRows,
+				startedAfter,
+				selected,
+			});
+		}
 	}
 }
 
@@ -691,6 +1093,25 @@ export function renderCaseReport(result) {
 			selectedProcess ? formatNumber(selectedProcess.rssKb / 1024) : "n/a",
 		];
 	});
+	const energyRows = result.processIds.map((pid) => {
+		const processSummary =
+			result.powermetrics.processSummary.processSummaries.get(pid);
+
+		return [
+			processLabelForPid(result.selected, pid),
+			pid,
+			formatNumber(processSummary?.cpuMsPerSecond.average),
+			formatNumber(processSummary?.gpuMsPerSecond.average),
+			formatNumber(processSummary?.wakeups.average),
+			formatNumber(processSummary?.packageIdleWakeups.average),
+			formatNumber(processSummary?.energyImpact.average),
+			processSummary?.samples ?? 0,
+		];
+	});
+	const gpuPowerSummary = result.powermetrics.gpuPowerSummary;
+	const powermetricsStatus = result.powermetrics.enabled
+		? "sampled"
+		: "not sampled; re-run with `--run-powermetrics` when an interactive sudo prompt is acceptable";
 
 	return `# macOS Idle Profile Case
 
@@ -700,8 +1121,9 @@ export function renderCaseReport(result) {
 - Launch command: \`${result.launchCommand}\`
 - Top samples: ${result.summary.usedSampleCount}
 - Warmup samples dropped: 1
+- Powermetrics: ${powermetricsStatus}
 
-## Summary
+## CPU Summary
 
 ${markdownTable(
 	["Process", "PID", "Avg CPU %", "Median CPU %", "Max CPU %", "Initial RSS MB"],
@@ -709,6 +1131,30 @@ ${markdownTable(
 )}
 
 Total avg CPU: ${formatNumber(result.summary.totalCpu.average)}%
+
+## Energy Summary
+
+${markdownTable(
+	["Process", "PID", "CPU ms/s", "GPU ms/s", "Wakeups/s", "Pkg idle wakeups/s", "Energy impact", "Samples"],
+	energyRows,
+)}
+
+System GPU active residency avg: ${formatNumber(gpuPowerSummary.activeResidency.average)}%
+
+System GPU power avg: ${formatNumber(gpuPowerSummary.powerMw.average)} mW
+
+## Powermetrics Commands
+
+\`\`\`text
+${result.powermetrics.taskCommand}
+${result.powermetrics.gpuPowerCommand}
+\`\`\`
+
+## Matched Powermetrics Rows
+
+\`\`\`text
+${result.powermetrics.processRows.map((row) => row.line).join("\n") || "(none)"}
+\`\`\`
 
 ## Top Command
 
@@ -721,6 +1167,20 @@ ${result.topCommand}
 \`\`\`text
 ${result.topStdout.slice(0, 60_000)}
 \`\`\`
+
+## Raw Powermetrics Output
+
+### Tasks
+
+\`\`\`text
+${result.powermetrics.taskStdout.slice(0, 60_000) || "(not sampled)"}
+\`\`\`
+
+### GPU Power
+
+\`\`\`text
+${result.powermetrics.gpuPowerStdout.slice(0, 40_000) || "(not sampled)"}
+\`\`\`
 `;
 }
 
@@ -731,6 +1191,7 @@ export function renderRunPlan({ cases, outputDir, options }) {
 - Duration: ${options.durationSeconds}s
 - Sample interval: ${options.sampleIntervalSeconds}s
 - Startup settle: ${options.startupSettleSeconds}s
+- Powermetrics: ${options.runPowermetrics ? "sampled with sudo" : "not sampled"}
 - Dry run: ${options.dryRun ? "yes" : "no"}
 
 ${markdownTable(
@@ -753,6 +1214,11 @@ export function renderMatrixReport({ cases, results, repoRoot, commit, outputDir
 		const networking = result.selected.webKitNetworking?.pid;
 		const avgFor = (pid) =>
 			pid ? result.summary.processSummaries.get(pid)?.cpu.average ?? 0 : 0;
+		const energyAvgFor = (pid, key) =>
+			pid
+				? result.powermetrics.processSummary.processSummaries.get(pid)?.[key]
+						.average ?? 0
+				: 0;
 
 		return [
 			result.profileCase.id,
@@ -761,6 +1227,13 @@ export function renderMatrixReport({ cases, results, repoRoot, commit, outputDir
 			formatNumber(avgFor(webKitGpu)),
 			formatNumber(avgFor(networking)),
 			formatNumber(result.summary.totalCpu.average),
+			formatNumber(energyAvgFor(zPet, "cpuMsPerSecond")),
+			formatNumber(energyAvgFor(webContent, "cpuMsPerSecond")),
+			formatNumber(energyAvgFor(webKitGpu, "gpuMsPerSecond")),
+			formatNumber(energyAvgFor(zPet, "wakeups")),
+			formatNumber(
+				result.powermetrics.gpuPowerSummary.activeResidency.average,
+			),
 			path.basename(result.caseReportPath),
 		];
 	});
@@ -774,11 +1247,12 @@ export function renderMatrixReport({ cases, results, repoRoot, commit, outputDir
 - Duration: ${options.durationSeconds}s
 - Sample interval: ${options.sampleIntervalSeconds}s
 - Startup settle: ${options.startupSettleSeconds}s
+- Powermetrics: ${options.runPowermetrics ? "sampled with sudo" : "not sampled"}
 
 ## Summary
 
 ${markdownTable(
-	["Case", "z-pet avg CPU %", "WebContent avg CPU %", "WebKit GPU avg CPU %", "Networking avg CPU %", "Total avg CPU %", "Report"],
+	["Case", "z-pet avg CPU %", "WebContent avg CPU %", "WebKit GPU avg CPU %", "Networking avg CPU %", "Total avg CPU %", "z-pet CPU ms/s", "WebContent CPU ms/s", "WebKit GPU ms/s", "z-pet wakeups/s", "System GPU active %", "Report"],
 	summaryRows,
 )}
 
@@ -790,7 +1264,7 @@ ${cases.map((profileCase) => `- ${profileCase.id}: \`${buildLaunchCommand(profil
 
 - The runner drops the first top sample as warmup.
 - Keep the desktop pet visible and avoid switching away during each sample.
-- This runner uses non-sudo \`top\` CPU sampling. Use \`powermetrics\` separately when GPU power or wakeup counters are needed.
+- \`top\` CPU% is a smoke metric. Prefer \`--run-powermetrics\` for energy comparisons because it records CPU ms/s, GPU ms/s, wakeups, package idle wakeups, and system GPU active residency.
 `;
 }
 
@@ -814,6 +1288,10 @@ async function main() {
 
 	if (process.platform !== "darwin") {
 		throw new Error("mac idle profile matrix runner only supports macOS");
+	}
+
+	if (options.runPowermetrics) {
+		await ensureSudoCredentialsForPowermetrics();
 	}
 
 	const results = [];
