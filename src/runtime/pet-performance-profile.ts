@@ -37,6 +37,14 @@ export type PetIdleAnimationExperiment =
 	| "continuous-15fps"
 	| "static";
 
+const LOW_POWER_DISABLED_LOOP_EFFECT_PRESETS: readonly PetActionEffectPreset[] = [
+	"overshoot-bounce",
+	"freeze-then-release",
+	"peek-hide-reveal",
+	"alert-pop",
+	"soft-opacity-breath",
+];
+
 export const DEFAULT_PET_IDLE_ANIMATION_POLICY: PetIdleAnimationPolicy = {
 	enabled: true,
 	cadence: "continuous",
@@ -63,14 +71,15 @@ export function createPetPerformanceProfile(
 	options: PetPerformanceProfileOptions = {},
 ): PetPerformanceProfile {
 	const powerMode =
-		platform === "windows" && options.powerMode === "low-power"
+		(platform === "windows" || platform === "mac")
+			&& options.powerMode === "low-power"
 			? "low-power"
 			: "default";
 
 	const applyIdleExperiment = (
 		policy: PetIdleAnimationPolicy,
 	): PetIdleAnimationPolicy => {
-		if (platform !== "windows") {
+		if (platform !== "windows" && platform !== "mac") {
 			return policy;
 		}
 
@@ -82,12 +91,20 @@ export function createPetPerformanceProfile(
 					targetFps: 24,
 				};
 			case "continuous-15fps":
+				if (platform !== "windows") {
+					return policy;
+				}
+
 				return {
 					...policy,
 					cadence: "continuous",
 					targetFps: 15,
 				};
 			case "static":
+				if (platform !== "windows") {
+					return policy;
+				}
+
 				return {
 					...policy,
 					cadence: "static",
@@ -98,7 +115,7 @@ export function createPetPerformanceProfile(
 		}
 	};
 
-	if (powerMode === "low-power") {
+	if (platform === "windows" && powerMode === "low-power") {
 		return {
 			platform,
 			powerMode,
@@ -111,13 +128,25 @@ export function createPetPerformanceProfile(
 			}),
 			visualEffects: {
 				mode: "reduced",
-				disabledLoopEffectPresets: [
-					"overshoot-bounce",
-					"freeze-then-release",
-					"peek-hide-reveal",
-					"alert-pop",
-					"soft-opacity-breath",
-				],
+				disabledLoopEffectPresets: LOW_POWER_DISABLED_LOOP_EFFECT_PRESETS,
+			},
+		};
+	}
+
+	if (platform === "mac" && powerMode === "low-power") {
+		return {
+			platform,
+			powerMode,
+			idleAnimation: applyIdleExperiment({
+				...DEFAULT_PET_IDLE_ANIMATION_POLICY,
+				targetFps: 30,
+				translateYPx: 3,
+				rotateDeg: 1.2,
+				scaleAmplitude: 0.014,
+			}),
+			visualEffects: {
+				mode: "reduced",
+				disabledLoopEffectPresets: LOW_POWER_DISABLED_LOOP_EFFECT_PRESETS,
 			},
 		};
 	}
