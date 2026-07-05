@@ -726,20 +726,32 @@ export function parsePowermetricsProcessRows(output, selected) {
 				"energy",
 			]);
 			const fallbackNumbers = numericTokensAfterPid(line, pid);
+			const tableColumns = fallbackNumbers.length >= 9
+				? {
+					cpuMsPerSecond: fallbackNumbers[0],
+					deadlinesUnder2Ms: fallbackNumbers[3],
+					deadlines2To5Ms: fallbackNumbers[4],
+					wakeups: fallbackNumbers[5],
+					packageIdleWakeups: fallbackNumbers[6],
+					gpuMsPerSecond: fallbackNumbers[7],
+					energyImpact: fallbackNumbers[8],
+				}
+				: null;
 
 			rows.push({
 				label,
 				pid,
 				line: line.trim(),
-				cpuMsPerSecond: cpuMsPerSecond ?? fallbackNumbers[0] ?? null,
+				cpuMsPerSecond:
+					tableColumns?.cpuMsPerSecond ?? cpuMsPerSecond ?? fallbackNumbers[0] ?? null,
+				deadlinesUnder2Ms: tableColumns?.deadlinesUnder2Ms ?? null,
+				deadlines2To5Ms: tableColumns?.deadlines2To5Ms ?? null,
 				gpuMsPerSecond:
-					gpuMsPerSecond
-					?? (fallbackNumbers.length > 0
-						? fallbackNumbers[fallbackNumbers.length - 1]
-						: null),
-				wakeups,
-				packageIdleWakeups,
-				energyImpact,
+					tableColumns?.gpuMsPerSecond ?? gpuMsPerSecond ?? null,
+				wakeups: tableColumns?.wakeups ?? wakeups,
+				packageIdleWakeups:
+					tableColumns?.packageIdleWakeups ?? packageIdleWakeups,
+				energyImpact: tableColumns?.energyImpact ?? energyImpact,
 			});
 			break;
 		}
@@ -764,6 +776,12 @@ export function summarizePowermetricsRows(rows, selected) {
 			pid,
 			samples: pidRows.length,
 			cpuMsPerSecond: summarize(pidRows.map((row) => row.cpuMsPerSecond)),
+			deadlinesUnder2Ms: summarize(
+				pidRows.map((row) => row.deadlinesUnder2Ms),
+			),
+			deadlines2To5Ms: summarize(
+				pidRows.map((row) => row.deadlines2To5Ms),
+			),
 			gpuMsPerSecond: summarize(pidRows.map((row) => row.gpuMsPerSecond)),
 			wakeups: summarize(pidRows.map((row) => row.wakeups)),
 			packageIdleWakeups: summarize(
@@ -780,11 +798,10 @@ export function parseGpuPowerSamples(output) {
 	const samples = [];
 
 	for (const line of output.split(/\r?\n/)) {
-		const activeResidency = extractNumberAfterLabel(line, [
-			"GPU Active Residency",
-			"GPU active residency",
-		]) ?? extractFirstNumberBeforeUnit(line, ["%"]);
-		const powerMw = extractFirstNumberBeforeUnit(line, ["mW", "mw"]);
+		const activeMatch = line.match(/GPU (?:HW )?active residency:\s*([0-9.]+)%/i);
+		const powerMatch = line.match(/GPU Power:\s*([0-9.]+)\s*mW/i);
+		const activeResidency = activeMatch ? Number(activeMatch[1]) : null;
+		const powerMw = powerMatch ? Number(powerMatch[1]) : null;
 
 		if (activeResidency === null && powerMw === null) {
 			continue;
@@ -1102,6 +1119,8 @@ export function renderCaseReport(result) {
 			pid,
 			formatNumber(processSummary?.cpuMsPerSecond.average),
 			formatNumber(processSummary?.gpuMsPerSecond.average),
+			formatNumber(processSummary?.deadlinesUnder2Ms.average),
+			formatNumber(processSummary?.deadlines2To5Ms.average),
 			formatNumber(processSummary?.wakeups.average),
 			formatNumber(processSummary?.packageIdleWakeups.average),
 			formatNumber(processSummary?.energyImpact.average),
@@ -1135,7 +1154,7 @@ Total avg CPU: ${formatNumber(result.summary.totalCpu.average)}%
 ## Energy Summary
 
 ${markdownTable(
-	["Process", "PID", "CPU ms/s", "GPU ms/s", "Wakeups/s", "Pkg idle wakeups/s", "Energy impact", "Samples"],
+	["Process", "PID", "CPU ms/s", "GPU ms/s", "<2ms deadlines/s", "2-5ms deadlines/s", "Wakeups/s", "Pkg idle wakeups/s", "Energy impact", "Samples"],
 	energyRows,
 )}
 

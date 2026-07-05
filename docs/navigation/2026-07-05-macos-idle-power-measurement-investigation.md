@@ -87,6 +87,42 @@ npm run ops:run-mac-idle-profile-matrix -- --run-powermetrics --duration-seconds
 npm run ops:run-mac-idle-profile-matrix -- --duration-seconds 12
 ```
 
+## 2026-07-05 Powermetrics 实测
+
+在提交 `e861c36` 后，本机执行：
+
+```bash
+npm run ops:run-mac-idle-profile-matrix -- --run-powermetrics --duration-seconds 30 --sample-interval-seconds 2 --output-dir local/performance/visible-pet/mac-idle-profile-matrix/2026-07-05-powermetrics
+```
+
+原始报告保存在 `local/performance/visible-pet/mac-idle-profile-matrix/2026-07-05-powermetrics/`。该目录仍属于本机 gitignored 性能样本，不提交入库。
+
+注意：本轮首次生成的 `SUMMARY.md` 中 `WebKit GPU ms/s` 列存在脚本解析错列问题，出现 `33857` 这类不合理值；可信结论应以每个 case 的原始 `powermetrics` 表头重新对齐后计算。表头为：
+
+```text
+Name ID CPU ms/s samp ms/s User% Deadlines (<2 ms, 2-5 ms) Wakeups (Intr, Pkg idle) GPU ms/s Energy Impact
+```
+
+按原始表头重算后，`z-pet + WebContent + WebKit GPU` 三个主要进程结果如下：
+
+| Case | `top` total CPU | CPU ms/s 合计 | Energy Impact 合计 | System GPU active | GPU Power |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `default-60fps` | 28.56% | 291.94 | 70.27 | 30.81% | 55.53 mW |
+| `low-power-30fps` | 23.72% | 246.37 | 47.15 | 24.63% | 40.93 mW |
+| `low-power-24fps` | 24.09% | 246.45 | 49.02 | 21.04% | 40.87 mW |
+
+相对默认 60fps：
+
+- `low-power-30fps`：CPU ms/s 约下降 15.6%，Energy Impact 约下降 32.9%，System GPU active residency 约下降 20.1%，GPU Power 约下降 26.3%。
+- `low-power-24fps`：CPU ms/s 约下降 15.6%，Energy Impact 约下降 30.3%，System GPU active residency 约下降 31.7%，GPU Power 约下降 26.4%。
+
+本轮判断：
+
+- macOS low-power profile 确实带来可测的省电收益，旧 `top` smoke 低估了判断依据。
+- `low-power-24fps` 对系统 GPU active residency 更好，但 CPU ms/s 与 Energy Impact 并不明显优于 `low-power-30fps`；24fps 不应直接视为全面胜出。
+- 当前机器背景负载较高，`WindowServer`、`ToDesk`、`BaiduNetdisk` 等进程也在采样期间活跃。结论可作为同机连续 A/B 趋势，但更正式的 release evidence 应关闭高负载后台后重复采样。
+- 脚本已修正 `powermetrics` 表格解析：按固定列读取 CPU ms/s、deadlines、wakeups、package idle wakeups、GPU ms/s 和 Energy Impact，并只从 `GPU HW active residency` / `GPU Power` 行汇总系统 GPU 数据。
+
 ## 后续判断
 
 如果 `--run-powermetrics` 显示 30fps / 24fps 的 CPU ms/s、wakeups 或 package idle wakeups 没有明显下降，优先怀疑当前 idle driver 的 rAF 节流方式不足以降低唤醒，而不是先怀疑 `top` 采样。

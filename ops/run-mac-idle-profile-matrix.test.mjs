@@ -130,21 +130,26 @@ describe("mac idle profile matrix runner", () => {
 			webKitGpu: { pid: 101 },
 			webKitNetworking: { pid: 103 },
 		};
-		const rows = parsePowermetricsProcessRows(`Name ID CPU ms/s GPU ms/s
-z-pet 100 CPU ms/s: 12.5 GPU ms/s: 0.1 Wakeups(Pkg idle): 4 Energy Impact: 7
-com.apple.WebKit.WebContent 102 CPU ms/s: 18 GPU ms/s: 0.2 Wakeups(Pkg idle): 6 Energy Impact: 9
-com.apple.WebKit.GPU 101 CPU ms/s: 3 GPU ms/s: 1.4 Wakeups(Pkg idle): 1 Energy Impact: 2
-other 999 CPU ms/s: 99 GPU ms/s: 99`, selected);
+		const rows = parsePowermetricsProcessRows(`Name                               ID     CPU ms/s  samp ms/s  User%  Deadlines (<2 ms, 2-5 ms)  Wakeups (Intr, Pkg idle)  GPU ms/s  Energy Impact
+z-pet                              100    12.50     12.60      74.00  0.00    3.00               20.00   4.00              0.10      7.00
+com.apple.WebKit.WebContent        102    18.00     18.10      80.00  0.00    2.00               30.00   6.00              0.20      9.00
+com.apple.WebKit.GPU               101    3.00      3.10       30.00  0.00    1.00               10.00   1.00              1.40      2.00
+other                              999    99.00     99.00      90.00  0.00    0.00               99.00   99.00             99.00     99.00`, selected);
 		const summary = summarizePowermetricsRows(rows, selected);
 
 		expect(rows.map((row) => row.pid)).toEqual([100, 102, 101]);
 		expect(summary.processSummaries.get(100).cpuMsPerSecond.average).toBe(12.5);
+		expect(summary.processSummaries.get(100).deadlines2To5Ms.average).toBe(3);
+		expect(summary.processSummaries.get(100).wakeups.average).toBe(20);
 		expect(summary.processSummaries.get(102).packageIdleWakeups.average).toBe(6);
 		expect(summary.processSummaries.get(101).gpuMsPerSecond.average).toBe(1.4);
+		expect(summary.processSummaries.get(101).energyImpact.average).toBe(2);
 	});
 
 	it("parses gpu power samples", () => {
-		const samples = parseGpuPowerSamples(`GPU Active Residency: 12.5%
+		const samples = parseGpuPowerSamples(`GPU HW active residency: 12.5% (444 MHz: 12%)
+GPU SW requested state: (P1 : 100%)
+GPU idle residency: 87.5%
 GPU Power: 345 mW`);
 		const summary = summarizeGpuPowerSamples(samples);
 
