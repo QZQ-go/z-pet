@@ -143,7 +143,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - Body 在有真实视觉对象时使用 `preview + inspector + field rows`；没有真实预览需求时改成全宽属性行或 selected detail，不强行双栏。
 - Preview 只展示当前对象本身，例如桌宠静息舞台、资源预览或模型能力摘要；它不是宣传图、缩略图墙或装饰背景。
 - Inspector 优先提供读态摘要，再通过局部编辑态或 dialog 展开可修正字段。
-- Inspector 字段超过一组时使用与 `高级` 页一致的分组语言：group header（accent eyebrow + 13px 短标题）叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）和「人设与记忆」（灵魂设定 / 记忆 / 偏好）两组。
+- Inspector 字段超过一组时使用与 `高级` 页一致的分组语言：group header（accent eyebrow + 13px 短标题）叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）和「人设与记忆」（灵魂设定 / 记忆 / 偏好）两组。`新增动作` 创建表单已复用同一分组语言：preview 列带 `Preview / 预览` group header，inspector 分「基本资料」「行为身份」「表演参数」三组 hairline block，主操作集中在 inspector 底部 footer action row。
 - Inspector 主操作集中在顶部 action row，例如 `桌宠属性` 的 `复制人设` + `编辑 / 完成`；action row 横跨 preview + inspector 两列顶部并右对齐，让两列主体从同一水平线开始；不要把主操作藏进字段行末尾、伪装成字段 label 列，或只放在 inspector 列内导致左右列错位。
 - Preview 列使用与 inspector 分组一致的 group header（如 `桌宠属性` 的 `Preview / 预览`），让 preview 框体与 inspector 第一个 block 顶边对齐；header 宽度跟随 stage 宽度，窄窗口断点下两者同步收缩。
 

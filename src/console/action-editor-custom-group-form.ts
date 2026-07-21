@@ -73,21 +73,13 @@ export function renderCustomActionGroupImagePickerPage({
 
   return `
 		<div class="pet-action-editor-picker-page" data-action-editor-create-group-picker-page="${draft.visualSlot}">
-			<div class="pet-action-editor-picker-page__header">
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Add Action Group / Image</p>
-					<h2>选择动作组图片</h2>
-					<p class="pet-console-section__caption">点击图片素材即可选中并返回增加动作组表单；所选图片只保存到这个新动作组。</p>
-				</div>
-			</div>
 			<section class="pet-action-editor-picker" data-action-editor-picker data-action-editor-picker-applied-item="${escapeHtml(appliedItemId ?? "")}">
 				<div class="pet-action-editor-picker__header">
 					<div class="pet-console-section__heading">
-						<p class="pet-console-section__eyebrow">Picker / ${draft.visualSlot}</p>
-						<h3>轻量图片选择器</h3>
-						<p class="pet-console-section__caption">当前增加动作组：${escapeHtml(draft.name)}</p>
+						<p class="pet-console-section__eyebrow">New Action Group</p>
+						<h3>${escapeHtml(draft.name)}</h3>
 					</div>
-					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回增加动作组</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回新增动作</button>
 				</div>
 				<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-picker-search-${draft.visualSlot}">
 					<svg class="pet-action-editor-picker__search-icon" data-action-editor-picker-search-icon viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -261,6 +253,10 @@ export function renderCustomActionGroupForm({
 		<form id="pet-action-editor-create-group-form" class="pet-action-editor-create-group-page" data-action-editor-create-group-form>
 			<div class="pet-action-editor-create-group-page__body" data-action-editor-create-group-layout>
 				<div class="pet-action-editor-create-group-page__preview-column" data-action-editor-create-group-preview-column>
+					<div class="pet-action-editor-create-group-page__group-header pet-action-editor-create-group-page__preview-header">
+						<p class="pet-action-editor-create-group-page__group-eyebrow">Preview</p>
+						<h2>预览</h2>
+					</div>
 					${previewStageMarkup}
 				</div>
 					<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
@@ -271,52 +267,64 @@ export function renderCustomActionGroupForm({
 							</div>
 						</div>
 						<div class="pet-action-editor-create-group-page__field-grid">
-							<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
-								<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-									<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作组名称</span>
+							<section class="pet-action-editor-create-group-page__group" data-action-editor-create-group-section="identity">
+								<div class="pet-action-editor-create-group-page__group-header">
+									<p class="pet-action-editor-create-group-page__group-eyebrow">Identity</p>
+									<h2>基本资料</h2>
 								</div>
-								<input id="action-editor-create-group-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
-							</label>
-							<div class="pet-action-editor-create-group-page__field-section" data-action-editor-create-group-section="behavior">
-								<p class="pet-action-editor-create-group-page__section-label">行为身份</p>
-								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-state-group">
-									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">归属状态组</span>
-									</div>
-									<div class="pet-action-editor-create-group-page__control-stack">
-										<select id="action-editor-create-group-state-group" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-state-group aria-hidden="true" tabindex="-1">
-											${stateGroupOptions
+								<div class="pet-action-editor-create-group-page__block">
+									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
+										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作组名称</span>
+										</div>
+										<input id="action-editor-create-group-name" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
+									</label>
+								</div>
+							</section>
+							<section class="pet-action-editor-create-group-page__group" data-action-editor-create-group-section="behavior">
+								<div class="pet-action-editor-create-group-page__group-header">
+									<p class="pet-action-editor-create-group-page__group-eyebrow">Behavior</p>
+									<h2>行为身份</h2>
+								</div>
+								<div class="pet-action-editor-create-group-page__block">
+									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-state-group">
+										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">归属状态组</span>
+										</div>
+										<div class="pet-action-editor-create-group-page__control-stack">
+											<select id="action-editor-create-group-state-group" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-state-group aria-hidden="true" tabindex="-1">
+												${stateGroupOptions
                     .map((option) =>
                       `
 												<option value="${escapeHtml(option.value)}"${option.value === initialStateGroupId ? " selected" : ""}>${escapeHtml(option.label)}</option>
 											`.trim(),
                     )
                     .join("")}
-										</select>
-										${renderSelectMenu({
+											</select>
+											${renderSelectMenu({
                   options: stateGroupOptions,
                   currentValue: initialStateGroupId,
                   ariaLabel: "归属状态组",
                   menuAttribute: "data-action-editor-create-group-state-group-menu",
                   className: "pet-action-editor-create-group-page__select-menu",
                 })}
-									</div>
-								</label>
-								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-slot">
-									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准动作槽位</span>
-									</div>
-									<div class="pet-action-editor-create-group-page__control-stack">
-										<select id="action-editor-create-group-slot" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-slot aria-hidden="true" tabindex="-1">
-											${visibleSlotOptions
+										</div>
+									</label>
+									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-slot">
+										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准动作槽位</span>
+										</div>
+										<div class="pet-action-editor-create-group-page__control-stack">
+											<select id="action-editor-create-group-slot" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-slot aria-hidden="true" tabindex="-1">
+												${visibleSlotOptions
                     .map((actionGroup) =>
                       `
 												<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
 											`.trim(),
                     )
                     .join("")}
-										</select>
-										${renderSelectMenu({
+											</select>
+											${renderSelectMenu({
                   options: visibleSlotOptions.map((actionGroup) => ({
                     value: actionGroup.slot,
                     label: actionGroup.definition.name,
@@ -326,20 +334,25 @@ export function renderCustomActionGroupForm({
                   menuAttribute: "data-action-editor-create-group-slot-menu",
                   className: "pet-action-editor-create-group-page__select-menu",
                 })}
-									</div>
-								</label>
-							</div>
-							<div class="pet-action-editor-create-group-page__field-section" data-action-editor-create-group-section="motion">
-								<p class="pet-action-editor-create-group-page__section-label">表演参数</p>
-								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-template">
-									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
-									</div>
-									<div class="pet-action-editor-create-group-page__control-stack">
-										<select id="action-editor-create-group-template" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-template aria-hidden="true" tabindex="-1">
-											${renderCustomActionGroupTemplateOptions(initialSelectedAppliedActionId)}
-										</select>
-										${renderSelectMenu({
+										</div>
+									</label>
+								</div>
+							</section>
+							<section class="pet-action-editor-create-group-page__group" data-action-editor-create-group-section="motion">
+								<div class="pet-action-editor-create-group-page__group-header">
+									<p class="pet-action-editor-create-group-page__group-eyebrow">Motion</p>
+									<h2>表演参数</h2>
+								</div>
+								<div class="pet-action-editor-create-group-page__block">
+									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-template">
+										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
+										</div>
+										<div class="pet-action-editor-create-group-page__control-stack">
+											<select id="action-editor-create-group-template" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-ui-native-select-proxy" data-action-editor-create-group-template aria-hidden="true" tabindex="-1">
+												${renderCustomActionGroupTemplateOptions(initialSelectedAppliedActionId)}
+											</select>
+											${renderSelectMenu({
                   options: templateSelectOptions,
                   currentValue:
                     initialSelectedAppliedActionId ??
@@ -349,18 +362,21 @@ export function renderCustomActionGroupForm({
                   menuAttribute: "data-action-editor-create-group-template-menu",
                   className: "pet-action-editor-create-group-page__select-menu",
                 })}
-									</div>
-								</label>
-								<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-duration">
-									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
-										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作时长</span>
-										<output data-action-editor-create-group-duration-output>${formatDuration(initialDurationMs)}</output>
-									</div>
-									<div class="pet-action-editor-create-group-page__control-stack">
-										<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
-									</div>
-								</label>
-							</div>
+										</div>
+									</label>
+									<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__field pet-action-editor-create-group-page__field--row" for="action-editor-create-group-duration">
+										<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
+											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作时长</span>
+										</div>
+										<div class="pet-action-editor-create-group-page__control-stack">
+											<div class="pet-action-editor-create-group-page__duration-control">
+												<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
+												<output data-action-editor-create-group-duration-output>${formatDuration(initialDurationMs)}</output>
+											</div>
+										</div>
+									</label>
+								</div>
+							</section>
 						</div>
 						<div class="pet-console-toolbar pet-action-editor-create-group-page__footer">
 							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-cancel>取消</button>

@@ -154,7 +154,8 @@
     max-height: min(480px, calc(100vh - 180px));
   }
 
-  .pet-console-traits-preview__header {
+  .pet-console-traits-preview__header,
+  .pet-action-editor-create-group-page__preview-header {
     width: min(100%, 420px, calc((100vh - 180px) * 7 / 8));
   }
 
@@ -239,7 +240,8 @@
     width: min(86%, 340px);
   }
 
-  .pet-console-traits-preview__header {
+  .pet-console-traits-preview__header,
+  .pet-action-editor-create-group-page__preview-header {
     width: min(86%, 340px);
   }
 
