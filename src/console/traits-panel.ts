@@ -25,7 +25,7 @@ export interface MountTraitsPanelInteractionsOptions {
 }
 
 const PET_TRAITS_READ_VALUE_LINE_HEIGHT_PX = 13 * 1.5;
-const PET_TRAITS_READ_ROW_VERTICAL_PADDING_PX = 24;
+const PET_TRAITS_READ_ROW_VERTICAL_PADDING_PX = 20;
 
 export function mountTraitsPanelInteractions({
 	root,

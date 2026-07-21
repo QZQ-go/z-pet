@@ -57,12 +57,6 @@
   .pet-action-editor-material-preview__stage-shell .pet-action-editor-action-card__runtime-preview-stage.pet-stage {
     height: 100%;
   }
-
-  .pet-console-traits-inspector {
-    padding: 14px 0 0;
-    border-top: 1px solid var(--pet-console-border);
-    border-left: 0;
-  }
 }
 
 @media (max-width: 780px) {
@@ -160,6 +154,10 @@
     max-height: min(480px, calc(100vh - 180px));
   }
 
+  .pet-console-traits-preview__header {
+    width: min(100%, 420px, calc((100vh - 180px) * 7 / 8));
+  }
+
   .pet-ai-config-card__actions {
     justify-content: flex-end;
   }
@@ -236,13 +234,12 @@
     padding: 0;
   }
 
-  .pet-console-traits-inspector {
-    padding: 0;
-    border-left: 0;
-  }
-
   .pet-console-traits-preview__stage,
   .pet-action-editor-create-group-page__stage {
+    width: min(86%, 340px);
+  }
+
+  .pet-console-traits-preview__header {
     width: min(86%, 340px);
   }
 
