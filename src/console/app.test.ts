@@ -332,6 +332,9 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="advanced"]')).not.toBeNull();
 		expect(root.querySelector("[data-advanced-workspace]")).not.toBeNull();
 		expect(root.querySelector("[data-system-presence-shortcut]")).not.toBeNull();
+		expect(root.querySelector(".pet-console-shortcut-cluster")?.getAttribute("role")).toBe(
+			"group",
+		);
 		expect(root.querySelector("[data-system-presence-shortcut-mac]")?.textContent).toContain(
 			"Cmd+Option+P",
 		);
