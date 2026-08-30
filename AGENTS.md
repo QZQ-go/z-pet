@@ -40,3 +40,10 @@
 - 本仓库的可复用 Agent 流程位于 `.agents/skills/`；按任务需要使用这些 repo skills，例如文档路由、UI 工作流和子模块交付流程
 - 如果拥有调度子代理（subagent或子agent）的能力,那么如果工作需要调用子代理,就使用子代理进行协助，提升效率。
 - 如果无特殊说明，用户的“提交推送”都指的是在当前分支提交推送，不开新分支
+
+## 协作与仓库治理
+
+- `main` 是受保护的稳定集成分支。默认在任务分支上工作，通过 Pull Request 合并；不要直接推送 `main`，不要强制推送或重写共享历史。
+- Agent 可以创建分支、修改代码和文档、运行检查、提交并推送任务分支、创建 Pull Request 和处理 Review 意见，但不能自行修改成员权限、分支保护、CI Secret 或正式发布设置。
+- 涉及凭据、Tauri 权限、数据迁移、安全策略、大范围删除或正式发布的改动，必须在 Pull Request 中明确风险并等待仓库维护者人工确认。
+- 提交前至少运行 `npm test`、`npm run build`、`npm run docs:check` 和 `npm run check:submodules`；UI 改动还要遵守对应的 UI 工作流和视觉验证要求。
