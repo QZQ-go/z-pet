@@ -22,6 +22,7 @@
 
 - [竞品 Windows GPU 策略实证调查](./2026-06-25-competitor-windows-gpu-strategy.md)
 - [Windows vs Mac GPU 占用对比调查](./2026-06-25-windows-vs-mac-gpu-investigation.md)
+- [BitFun Agent Companion Resource Research](./2026-07-21-bitfun-agent-companion-resource-research.md)
 - [OpenPets Deep Dive](./2026-06-19-openpets-deep-dive.md)
 - [Desktop Pet Competitor Research](./2026-06-19-desktop-pet-competitor-research.md)
 - [Cherry Studio Chat Resize and Stage Fit Reference](./2026-06-12-cherry-studio-chat-resize-and-stage-fit-reference.md)

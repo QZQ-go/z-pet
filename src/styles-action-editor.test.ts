@@ -68,13 +68,18 @@ describe('action editor styles contract', () => {
 	it('lays out the custom action-group form with a unified stage beside parameters', () => {
 		expectRuleContains('.pet-action-editor-create-group-page__body', [
 			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(320px,\s*0\.9fr\)\s+minmax\(410px,\s*1\.1fr\);/,
+			/grid-template-columns:\s*minmax\(320px,\s*0\.92fr\)\s+minmax\(380px,\s*1\.08fr\);/,
 			/align-items:\s*start;/,
-			/gap:\s*14px;/,
+			/gap:\s*16px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__preview-column', [
 			/display:\s*grid;/,
-			/gap:\s*10px;/,
+			/gap:\s*8px;/,
+			/--pet-console-stage-frame-width:\s*min\(100%,\s*560px,\s*calc\(\(100vh\s*-\s*220px\)\s*\*\s*7\s*\/\s*8\)\);/,
+			/--pet-console-stage-frame-max-height:\s*min\(640px,\s*calc\(100vh\s*-\s*220px\)\);/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-header', [
+			/width:\s*var\(--pet-console-stage-frame-width\);/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__menu-trigger', [
 			/position:\s*absolute;/,
@@ -95,9 +100,7 @@ describe('action editor styles contract', () => {
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
 			/align-content:\s*start;/,
-			/gap:\s*10px;/,
-			/padding-left:\s*16px;/,
-			/border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/gap:\s*14px;/,
 			/background:\s*transparent;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__inspector-header', [
@@ -106,36 +109,46 @@ describe('action editor styles contract', () => {
 			/justify-content:\s*space-between;/,
 			/gap:\s*12px;/,
 		]);
+		expectRuleContains('.pet-action-editor-create-group-page__group-eyebrow', [
+			/color:\s*var\(--pet-console-accent\);/,
+			/font-size:\s*10px;/,
+			/letter-spacing:\s*0\.14em;/,
+			/text-transform:\s*uppercase;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__block', [
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-radius:\s*8px;/,
+		]);
 		expectRuleContains('.pet-action-editor-create-group-page__field', [
 			/padding:\s*0;/,
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 			/box-shadow:\s*none;/,
 		]);
-		expectRuleContains('.pet-action-editor-create-group-page__name-field .pet-console-field__title', [
+		expectRuleContains('.pet-action-editor-create-group-page__field--row', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(96px,\s*0\.24fr\)\s+minmax\(0,\s*1fr\);/,
+			/align-items:\s*center;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__field--row + .pet-action-editor-create-group-page__field--row', [
+			/border-top:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__field--row .pet-console-field__title', [
 			/font-size:\s*13px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__name-field input', [
-			/min-height:\s*34px;/,
-			/--pet-ui-control-font-size:\s*14px;/,
-		]);
-		expectRuleContains('.pet-action-editor-create-group-page__field--row', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
+			/min-height:\s*32px;/,
+			/--pet-ui-control-font-size:\s*13px;/,
 		]);
 		expectRuleContains('.pet-action-editor-create-group-page__select-menu', [
 			/--pet-ui-select-menu-trigger-height:\s*30px;/,
 			/--pet-ui-select-menu-font-size:\s*13px;/,
 			/--pet-ui-select-menu-trigger-radius:\s*7px;/,
 		]);
-		expectRuleContains('.pet-action-editor-create-group-page__field input[type="range"]', [
+		expectRuleContains('.pet-action-editor-create-group-page__duration-control input[type="range"]', [
 			/width:\s*100%;/,
 			/min-width:\s*0;/,
-			/margin:\s*-2px\s+0\s+0;/,
-		]);
-		expectRuleContainsFrom(actionEditorStyles, /(?:^|\n)\.pet-action-editor-create-group-page__stage/, [
-			/--pet-console-stage-frame-width:\s*min\(100%,\s*560px,\s*calc\(\(100vh\s*-\s*220px\)\s*\*\s*7\s*\/\s*8\)\);/,
-			/--pet-console-stage-frame-max-height:\s*min\(640px,\s*calc\(100vh\s*-\s*220px\)\);/,
+			/margin:\s*0;/,
 		]);
 		expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-create-group-page__stage .pet-action-editor-action-card__preview-stage > .pet-action-editor-action-card__preview', [
 			/width:\s*100%;/,

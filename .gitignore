@@ -29,3 +29,5 @@ docs/development/ui-governance-screenshots/*.png
 *.njsproj
 *.sln
 *.sw?
+.bitfun/
+/.bitfun/search/flashgrep-index/
