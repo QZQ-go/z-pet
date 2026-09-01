@@ -24,7 +24,6 @@ import {
 import {
   DEFAULT_DIVIDER_PERCENT,
   DEFAULT_PERFORMANCE_POWER_MODE,
-  DEFAULT_PET_RENDERER_PREFERENCE,
   DEFAULT_PET_SCALE,
   MAX_DIVIDER_PERCENT,
   MAX_IDLE_REST_DELAY_MS,
@@ -106,10 +105,8 @@ export function sanitizePerformancePowerMode(value: unknown): PetPerformancePowe
   return value === 'low-power' ? 'low-power' : DEFAULT_PERFORMANCE_POWER_MODE;
 }
 
-export function sanitizeRendererPreference(value: unknown): PetRendererPreference {
-  return value === 'windows-native-layered-experimental'
-    ? 'windows-native-layered-experimental'
-    : DEFAULT_PET_RENDERER_PREFERENCE;
+export function sanitizeRendererPreference(_value: unknown): PetRendererPreference {
+  return 'webview';
 }
 
 export function sanitizePetWindowPosition(value: unknown): PetWindowPosition | undefined {

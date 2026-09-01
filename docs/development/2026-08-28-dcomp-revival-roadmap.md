@@ -86,6 +86,45 @@ Wave 5 第二切片（2026-08-28 晚，用户验收通过）：
 
 仍留待后续：单击坐标转发 WebView 运行时（依赖共享事件管道，随 Wave 4/develop 汇合做，Wave 4 本身因新套组能力尚在规划而挂起）；托盘集成属 companion 模式非必需项。
 
+## 目标修订（2026-08-28 晚，用户决策）
+
+- **首要目标**：基于 DComp 模式追齐全部既有功能——接入原先的动画方式（翻牌、点击触发、AI 触发等），不再等待新套组能力规划。
+- **终局目标**：所有波次验证通过后，**完全剔除 WebView 渲染桌宠的代码路径**，渲染器精简为单一原生实现，避免双渲染路径代码膨胀与互相打架。WebView 保留为运行时"脑"（调度/编排/控制台/聊天/设置），不再承担桌宠显示。
+
+## Wave 4：功能追齐（解冻，进行中）
+
+原计划"经 develop 汇合后实现 adapter"调整为直接在既有运行时上追齐：
+
+- [x] 点击触发：DComp 单击以合成事件转发 pet-card（2026-08-28，Wave 4 首增量；坐标经宿主物理原点换算）。
+- [x] 双角色修复：静态模式不挂 back visual（恒等变换下裁剪不生效，内置背面素材会从正面透明像素透出，表现为"套组角色+猫娘叠加"）；背面跟随激活套组随动作接入一并处理。
+- [ ] 动作系统接入：运行时动作/素材投影驱动 DComp 表面（idle 呼吸、动作组切换、单次动作回 idle）。
+- [ ] 翻牌触发：翻面动画接到动作过渡（flip-handoff），背面素材跟随激活套组。
+- [ ] AI 触发：AI 动作意图经运行时动作通道生效（动作系统接入后自动获得）。
+- [ ] 背面素材套组跟随（替代写死的 bundled 摸头图）。
+- [x] Soak 与泄漏（2026-08-28 深夜，25 分钟 × 60s 采样）：句柄 716±2、线程 49-51、GDI +7/23min（缓存级，此前 +79 确认为一次性分配）、内存 133.4MB 恒定——零泄漏、零卡死。嵌套菜单卡死已修（TrackPopupMenu 再入护栏 + 弹出前追加条目的顺序 bug 修复）。
+- [x] 置顶丢失修复：根因是联合拖动每步调用 Tauri `set_position`（Win32 层等效 `HWND_TOP` 且不带 `SWP_NOZORDER`，逐步降级置顶宿主）。三重防护：DComp 窗 `WM_WINDOWPOSCHANGING` 置顶锁（任何 z 序变更强制回 TOPMOST）、按下时重新锚定置顶（点击自愈）、拖动结束重置宿主 always-on-top。
+- [x] 透明背景吞点击：挂载采样从固定 320 改为宠物图实际显示尺寸（物理像素），DComp sprite 与 WebView 卡片矩形对齐——运行时光标交互同步按卡片矩形判定，尺寸错位的差集即死区。
+
+## 分支策略（2026-08-28 深夜，用户决策）
+
+- Route A（`feature/native-frame-baking`，layered 路线）**搁置**：效果不及本路线；分支源码保留，**不合并进 main**。
+- 本路线（DComp）经 **develop 审计通过后合并进 main**；后续新功能走 feature → develop 流程。
+- WebView 宿主渲染代码的剔除**提级**：当前批次先进 develop，剔除工作在 dcomp 分支上继续进行。
+
+## WebView 宿主渲染剔除（进行中 2026-08-28 深夜）
+
+layered 路线搁置后整条链路成为死代码，第一批剔除已完成：
+
+- [x] dcomp 直接挂载：`pet-app.ts` 不再经由 layered adapter/controller（控制器、adapter、frame projection、validation sequence、pet-renderer-backend 五组文件删除）；启动 show-intent 竞态随控制器一并消失。
+- [x] Rust 侧删除 layered spike 模块（`platform/native_pet_surface.rs`）、三条 layered 命令与请求类型。
+- [x] spike TS 内 layered 帧烘焙全链路（idle/flip 计划、光栅化、fps/size 覆盖、layered 命令包装）删除；模式收敛为 webview | dcomp；启动器移除 native 模式。
+- 净效果：`native-pet-surface-spike.ts` 1500+ 行 → 816 行；删除 7 个 layered 专属测试文件（-92 测试）。
+- [x] Batch 2（b1bfeb5，-267 行）：PetRendererPreference 收敛为 webview 单值；控制台渲染器 toggle 删除；nativeDesktopRendererVisible presence 字段/写入方法删除。
+- [x] Batch 3（82d1c40，-164 行）：Rust 侧 write_native_desktop_renderer_presence 命令、PetVisibilityState 字段与方法、PetPresenceSnapshot 字段全链路删除；托盘/快捷方式分支简化。
+- [x] Batch 4：ops/run-native-renderer-validation.mjs（1054 行 layered 验证矩阵）+ package.json 脚本 + ops README 章节删除。
+- 四批累计：约 -9258 行 / +175 行。
+- 待续：resize 编辑器 WebView 卡片可见问题（功能修复，非纯删除）。
+
 ## Wave 4+：正式后端接入（仅 Wave 3 Go 后）
 
 - 经 develop 汇合 native-frame-baking 最终公共契约，实现 `windows-native-dcomp` adapter 消费统一投影；输入、窗口生命周期、soak 与验收沿路线图原文（Wave 5-7）执行。

@@ -7,9 +7,7 @@ import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-ru
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
 
-export type PetRendererPreference =
-  | 'webview'
-  | 'windows-native-layered-experimental';
+export type PetRendererPreference = 'webview';
 
 export interface PetPreferences {
   petScale: number;

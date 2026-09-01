@@ -74,7 +74,7 @@
 
 - 适用场景：dcomp dev spike 打开后看似无内容/全透明，或想在 cargo test 里做原生窗口可见性探针。
 - 先读当前事实来源：`docs/development/done/2026-06-26-windows-native-pet-surface-spike.md`（历史结论需按本文重评）、`docs/architecture/host-shell-windowing.done.md`。
-- 当前代码入口：`src-tauri/src/platform/native_pet_dcomp_surface.rs`、`src/shell/native-pet-surface-spike.ts`、`src/pet-app/native-renderer-controller.ts`。
+- 当前代码入口：`src-tauri/src/platform/native_pet_dcomp_surface.rs`、`src/shell/native-pet-surface-spike.ts`、（已随 layered 路线剔除，见 DComp roadmap）。
 
 ## Related Issue Entrypoints
 

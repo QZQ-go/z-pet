@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 显式选择桌宠渲染模式的开发启动器。
+// 显式选择桌宠渲染模式的开发启动器。两种模式互斥：webview（默认）/
+// dcomp（DComp 渲染，宿主窗口保留承载菜单与运行时）。
 // 三种模式互斥：webview（默认）/ native（layered spike，接管宿主可见性）/
 // dcomp（伴随诊断窗，宿主保持可见）。启动前检查 1420 端口，避免双分支或
 // 残留进程悄悄共享同一个 dev 实例。
@@ -12,10 +13,6 @@ const MODES = {
   webview: {
     env: {},
     label: "WebView 渲染（默认，无原生窗口）",
-  },
-  native: {
-    env: { VITE_ZPET_NATIVE_SURFACE_SPIKE: "idle" },
-    label: "原生分层窗口（layered spike，接管并隐藏 WebView 宿主）",
   },
   dcomp: {
     env: { VITE_ZPET_NATIVE_SURFACE_SPIKE: "dcomp" },

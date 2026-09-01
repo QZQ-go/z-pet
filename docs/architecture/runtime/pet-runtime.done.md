@@ -40,8 +40,8 @@
 - `src/runtime/pet-hit-test.ts`：按透明度判断是否命中桌宠
 - `src/asset-store/pet-geometry.ts`：视觉边界和缩放相关几何数据
 - `src/pet-app/runtime-projection.ts`：把 suite / preferences / action editor model 投影成 runtime 可消费的 action groups、trigger bindings 与 selected applied actions
-- `src/pet-app/native-renderer-frame-projection.ts`：把 runtime projection 与 image manager snapshot 转成 Windows native renderer 可缓存的 idle / once / loop frame plan 与低敏 manifest
-- `src/pet-app/native-renderer-controller.ts`：在 native renderer 接管 host visibility 时，把 runtime command result 转交 adapter，并暂停 / 恢复 WebView runtime rendering activity
+- native-renderer-frame-projection（2026-08-28 已剔除）：把 runtime projection 与 image manager snapshot 转成 Windows native renderer 可缓存的 idle / once / loop frame plan 与低敏 manifest
+- native-renderer-controller（2026-08-28 已剔除）：在 native renderer 接管 host visibility 时，把 runtime command result 转交 adapter，并暂停 / 恢复 WebView runtime rendering activity
 
 ## 输入与输出
 
@@ -100,7 +100,7 @@
 - stage diagnostics 的普通用户 UI；diagnostics 只作为 debug / 本机排障能力保留，并必须遵守低敏字段白名单
 - Tauri 窗口 API 的直接封装
 - Windows / Mac 的平台识别细节；runtime 只消费由装配层传入的 performance profile，不自行推断 `isWindows`
-- Windows native renderer backend 选择、host visibility guard、frame cache 提交、DPI / 位置同步或 fallback 清理；这些属于 `src/pet-app/native-renderer-controller.ts` 与 host shell / adapter 边界
+- Windows DComp surface 选择、host visibility、DPI / 位置同步或 fallback 清理；这些属于 `src/shell/native-pet-surface-spike.ts` 与 host shell 边界
 - AI provider 通信和响应协议
 
 ## 当前边界判断
@@ -134,7 +134,7 @@
 - trigger binding 只能指向 runtime 激活动作组，指向空素材动作组时应投影为 `null`；
 - 这让缺少 `feedback-thinking` 等可选素材的非默认套组在聊天 thinking presence 到来时保持静息，而不是切入无素材动作态。
 
-Windows native renderer 不建立第二套行为状态机。`src/pet-app/native-renderer-frame-projection.ts` 只消费已经整理好的 `PetRuntimeProjection` 和 image manager `resolveSnapshot()` 结果，生成 renderer 可缓存的 frame plan：首版包括 `idle-loop`、`once-then-idle`、一个 `loop` action，以及 `idle -> working` / `working -> idle` 的 `flip-handoff` transition plan。frame plan 的 manifest 只记录 action token、action group id、playback kind、frame count、duration、logical size、hit-test threshold、effect preset token、transition from / to token 和低敏 `assetSrcKind`；真实素材 `src` 只进入提交给 adapter 的 visual source，不进入 diagnostic manifest。projection 缺少 idle、once、loop action group 或对应 visual source 时，装配层必须 fallback 到 WebView renderer，不能让 native renderer 切入空动作；缺少 working flip visual source 时，native renderer 可以继续保留 idle / once / loop 实验能力，但不能把该状态视为通过翻牌 parity。
+Windows native renderer 不建立第二套行为状态机。native-renderer-frame-projection（2026-08-28 已剔除） 只消费已经整理好的 `PetRuntimeProjection` 和 image manager `resolveSnapshot()` 结果，生成 renderer 可缓存的 frame plan：首版包括 `idle-loop`、`once-then-idle`、一个 `loop` action，以及 `idle -> working` / `working -> idle` 的 `flip-handoff` transition plan。frame plan 的 manifest 只记录 action token、action group id、playback kind、frame count、duration、logical size、hit-test threshold、effect preset token、transition from / to token 和低敏 `assetSrcKind`；真实素材 `src` 只进入提交给 adapter 的 visual source，不进入 diagnostic manifest。projection 缺少 idle、once、loop action group 或对应 visual source 时，装配层必须 fallback 到 WebView renderer，不能让 native renderer 切入空动作；缺少 working flip visual source 时，native renderer 可以继续保留 idle / once / loop 实验能力，但不能把该状态视为通过翻牌 parity。
 
 runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返回 accepted / ignored / failed 后，native renderer controller 只在 native renderer 可见且拥有 host visibility 时调用 adapter 的 `submitRuntimeActionTransition()`；adapter 根据已缓存的 projection plan 选择 open / action-switch / flip-handoff frame cache，不让 runtime 直接知道 native window、GDI bitmap、timer thread 或 `UpdateLayeredWindow`。`toggle-working` 是当前 `idle` / `working` 翻牌轴的 runtime command，WebView renderer 仍用双面 DOM flip 承载 baseline 表现；native renderer 只消费该 command result 和 projection manifest 中的 source / target visual source，不能自行解释工作态业务。用户显式 show WebView、native fallback 或 unload 时，controller 会恢复 `setRenderingActive(true)`；native renderer 接管时则用 `setRenderingActive(false)` 暂停 WebView idle frame，避免隐藏 WebView 继续驱动可见 idle。
 

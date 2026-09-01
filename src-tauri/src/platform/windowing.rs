@@ -55,7 +55,6 @@ pub(crate) struct PetPresenceSnapshot {
     pub(crate) main_window_visible: Option<bool>,
     pub(crate) chat_window_open: bool,
     pub(crate) chat_presence_folded: bool,
-    pub(crate) native_desktop_renderer_visible: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -74,7 +73,6 @@ impl Default for PetVisibilityReason {
 #[derive(Default)]
 pub(crate) struct PetVisibilityState {
     reason: Mutex<PetVisibilityReason>,
-    native_desktop_renderer_visible: Mutex<bool>,
 }
 
 impl PetVisibilityState {
@@ -92,19 +90,6 @@ impl PetVisibilityState {
             .expect("pet visibility reason lock should not be poisoned") = reason;
     }
 
-    pub(crate) fn is_native_desktop_renderer_visible(&self) -> bool {
-        *self
-            .native_desktop_renderer_visible
-            .lock()
-            .expect("native desktop renderer visibility lock should not be poisoned")
-    }
-
-    pub(crate) fn set_native_desktop_renderer_visible(&self, visible: bool) {
-        *self
-            .native_desktop_renderer_visible
-            .lock()
-            .expect("native desktop renderer visibility lock should not be poisoned") = visible;
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -216,8 +201,7 @@ pub(crate) fn set_pet_visibility_reason<R: Runtime>(
     reason: PetVisibilityReason,
 ) {
     if reason != PetVisibilityReason::Visible {
-        set_native_desktop_renderer_visible(manager, false);
-    }
+        }
     manager.state::<PetVisibilityState>().set_reason(reason);
     emit_pet_visibility_changed(manager, reason);
     refresh_shell_presence_menu(manager);
@@ -229,23 +213,6 @@ pub(crate) fn get_pet_visibility_reason<R: Runtime>(
     manager.state::<PetVisibilityState>().get_reason()
 }
 
-pub(crate) fn set_native_desktop_renderer_visible<R: Runtime>(
-    manager: &impl Manager<R>,
-    visible: bool,
-) {
-    manager
-        .state::<PetVisibilityState>()
-        .set_native_desktop_renderer_visible(visible);
-    refresh_shell_presence_menu(manager);
-}
-
-pub(crate) fn is_native_desktop_renderer_visible<R: Runtime>(
-    manager: &impl Manager<R>,
-) -> bool {
-    manager
-        .state::<PetVisibilityState>()
-        .is_native_desktop_renderer_visible()
-}
 
 pub(crate) fn is_pet_chat_window_open<R: Runtime>(manager: &impl Manager<R>) -> bool {
     manager.get_webview_window(PET_CHAT_WINDOW_LABEL).is_some()
@@ -255,11 +222,8 @@ pub(crate) fn resolve_pet_presence_snapshot(
     visibility_reason: PetVisibilityReason,
     main_window_visible: Option<bool>,
     chat_window_open: bool,
-    native_desktop_renderer_visible: bool,
 ) -> PetPresenceSnapshot {
-    let active_presence = if native_desktop_renderer_visible {
-        PetPresenceTarget::Desktop
-    } else if chat_window_open
+    let active_presence = if chat_window_open
         && (matches!(
             visibility_reason,
             PetVisibilityReason::HiddenByChatHandoff | PetVisibilityReason::HiddenByUser
@@ -277,7 +241,6 @@ pub(crate) fn resolve_pet_presence_snapshot(
         chat_window_open,
         chat_presence_folded: active_presence == PetPresenceTarget::ChatDocked
             && visibility_reason == PetVisibilityReason::HiddenByUser,
-        native_desktop_renderer_visible,
     }
 }
 
@@ -292,7 +255,6 @@ pub(crate) fn read_pet_presence_snapshot<R: Runtime>(
         get_pet_visibility_reason(manager),
         main_window_visible,
         is_pet_chat_window_open(manager),
-        is_native_desktop_renderer_visible(manager),
     )
 }
 
@@ -353,14 +315,6 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
 
 pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
     let snapshot = read_pet_presence_snapshot(manager);
-    if snapshot.native_desktop_renderer_visible {
-        if let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) {
-            emit_desktop_presence_command(manager, &window, "hide")?;
-        }
-        set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
-        record_user_visibility_action("hide-native-pet", PetVisibilityReason::HiddenByUser);
-        return Ok(());
-    }
 
     if snapshot.active_presence == PetPresenceTarget::ChatDocked {
         if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
@@ -383,26 +337,6 @@ pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
     window.hide().map_err(|error| error.to_string())?;
     set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
     record_user_visibility_action("hide-pet", PetVisibilityReason::HiddenByUser);
-    Ok(())
-}
-
-fn emit_desktop_presence_command<R: Runtime>(
-    manager: &impl Manager<R>,
-    window: &tauri::WebviewWindow<R>,
-    command: &str,
-) -> Result<(), String> {
-    window
-        .emit(
-            PET_PRESENCE_COMMAND_EVENT,
-            json!({
-                "command": command,
-                "targetPresence": "desktop",
-                "source": "system-presence",
-                "reason": "native-desktop-renderer",
-            }),
-        )
-        .map_err(|error| error.to_string())?;
-    refresh_shell_presence_menu(manager);
     Ok(())
 }
 
@@ -976,7 +910,6 @@ mod tests {
                 PetVisibilityReason::HiddenByChatHandoff,
                 Some(false),
                 true,
-                false,
             ),
             PetPresenceSnapshot {
                 active_presence: PetPresenceTarget::ChatDocked,
@@ -984,7 +917,6 @@ mod tests {
                 main_window_visible: Some(false),
                 chat_window_open: true,
                 chat_presence_folded: false,
-                native_desktop_renderer_visible: false,
             },
         );
     }
@@ -996,7 +928,6 @@ mod tests {
                 PetVisibilityReason::Visible,
                 Some(false),
                 true,
-                false,
             ),
             PetPresenceSnapshot {
                 active_presence: PetPresenceTarget::ChatDocked,
@@ -1004,7 +935,6 @@ mod tests {
                 main_window_visible: Some(false),
                 chat_window_open: true,
                 chat_presence_folded: false,
-                native_desktop_renderer_visible: false,
             },
         );
     }
@@ -1016,7 +946,6 @@ mod tests {
                 PetVisibilityReason::HiddenByUser,
                 Some(false),
                 true,
-                false,
             ),
             PetPresenceSnapshot {
                 active_presence: PetPresenceTarget::ChatDocked,
@@ -1024,7 +953,6 @@ mod tests {
                 main_window_visible: Some(false),
                 chat_window_open: true,
                 chat_presence_folded: true,
-                native_desktop_renderer_visible: false,
             },
         );
     }
@@ -1036,7 +964,6 @@ mod tests {
                 PetVisibilityReason::HiddenByUser,
                 Some(false),
                 false,
-                false,
             ),
             PetPresenceSnapshot {
                 active_presence: PetPresenceTarget::Desktop,
@@ -1044,28 +971,8 @@ mod tests {
                 main_window_visible: Some(false),
                 chat_window_open: false,
                 chat_presence_folded: false,
-                native_desktop_renderer_visible: false,
             },
         );
     }
 
-    #[test]
-    fn presence_snapshot_keeps_native_desktop_renderer_as_desktop_presence() {
-        assert_eq!(
-            resolve_pet_presence_snapshot(
-                PetVisibilityReason::Visible,
-                Some(false),
-                true,
-                true,
-            ),
-            PetPresenceSnapshot {
-                active_presence: PetPresenceTarget::Desktop,
-                visibility_reason: PetVisibilityReason::Visible,
-                main_window_visible: Some(false),
-                chat_window_open: true,
-                chat_presence_folded: false,
-                native_desktop_renderer_visible: true,
-            },
-        );
     }
-}

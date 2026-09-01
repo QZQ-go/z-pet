@@ -10,9 +10,6 @@ pub(crate) const SYSTEM_PRESENCE_SHORTCUT: &str = "CommandOrControl+Alt+P";
 pub(crate) fn resolve_pet_visibility_shortcut_action(
     snapshot: PetPresenceSnapshot,
 ) -> ShellPresenceAction {
-    if snapshot.native_desktop_renderer_visible {
-        return ShellPresenceAction::HidePet;
-    }
 
     if snapshot.active_presence == PetPresenceTarget::ChatDocked {
         return if snapshot.chat_presence_folded {
@@ -62,7 +59,6 @@ mod tests {
         main_window_visible: Option<bool>,
         chat_window_open: bool,
         chat_presence_folded: bool,
-        native_desktop_renderer_visible: bool,
     ) -> PetPresenceSnapshot {
         PetPresenceSnapshot {
             active_presence,
@@ -70,7 +66,6 @@ mod tests {
             main_window_visible,
             chat_window_open,
             chat_presence_folded,
-            native_desktop_renderer_visible,
         }
     }
 
@@ -81,7 +76,6 @@ mod tests {
                 PetPresenceTarget::Desktop,
                 PetVisibilityReason::Visible,
                 Some(true),
-                false,
                 false,
                 false,
             )),
@@ -102,7 +96,6 @@ mod tests {
                     Some(false),
                     false,
                     false,
-                    false,
                 )),
                 ShellPresenceAction::ShowPet,
             );
@@ -116,7 +109,6 @@ mod tests {
                 PetPresenceTarget::Desktop,
                 PetVisibilityReason::Visible,
                 Some(false),
-                false,
                 false,
                 false,
             )),
@@ -133,7 +125,6 @@ mod tests {
                 None,
                 false,
                 false,
-                false,
             )),
             ShellPresenceAction::ShowPet,
         );
@@ -148,7 +139,6 @@ mod tests {
                 Some(false),
                 true,
                 false,
-                false,
             )),
             ShellPresenceAction::HidePet,
         );
@@ -159,24 +149,9 @@ mod tests {
                 Some(false),
                 true,
                 true,
-                false,
             )),
             ShellPresenceAction::ShowPet,
         );
     }
 
-    #[test]
-    fn hides_native_desktop_renderer_presence() {
-        assert_eq!(
-            resolve_pet_visibility_shortcut_action(snapshot(
-                PetPresenceTarget::Desktop,
-                PetVisibilityReason::Visible,
-                Some(false),
-                false,
-                false,
-                true,
-            )),
-            ShellPresenceAction::HidePet,
-        );
-    }
 }

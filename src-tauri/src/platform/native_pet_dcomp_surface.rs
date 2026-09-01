@@ -44,7 +44,7 @@ fn unsupported_snapshot() -> NativePetSurfaceSnapshot {
 #[cfg(target_os = "windows")]
 mod windows_surface {
     use super::*;
-    use crate::platform::windowing::{open_or_focus_tool_window, ToolWindowKind};
+    use tauri::{Emitter, Manager};
     use base64::{engine::general_purpose, Engine as _};
     use std::{
         ffi::c_void,
@@ -59,6 +59,7 @@ mod windows_surface {
             Foundation::{
                 GetLastError, HINSTANCE, HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
             },
+            UI::WindowsAndMessaging::GetCursorPos,
             Graphics::{
                 Direct2D::{
                     Common::{
@@ -94,16 +95,18 @@ mod windows_surface {
             },
             UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
             UI::WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-                GetWindowLongPtrW, GetWindowRect, LoadCursorW, PeekMessageW, PostThreadMessageW,
-                RegisterClassW, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
-                TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HTCLIENT,
-                HTTRANSPARENT, IDC_ARROW, MSG, PM_NOREMOVE, SWP_NOSIZE, SWP_NOZORDER,
-                SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WM_APP, WM_CREATE, WM_DESTROY,
+                AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
+                DestroyWindow, DispatchMessageW, GetMessageW, GetWindowLongPtrW, GetWindowRect,
+                HWND_TOPMOST, LoadCursorW, MF_SEPARATOR, MF_STRING, PeekMessageW,
+                PostThreadMessageW, RegisterClassW, SetWindowLongPtrW, SetWindowPos,
+                SetWindowTextW, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+                TrackPopupMenu, TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
+                GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, IDC_ARROW, MSG, PM_NOREMOVE,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
+                SW_SHOWNOACTIVATE, WINDOWPOS, WINDOW_EX_STYLE, WM_APP, WM_CREATE, WM_DESTROY,
                 WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE,
-                WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
-                WS_EX_NOREDIRECTIONBITMAP,
-                WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+                WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP, WM_TIMER, WM_WINDOWPOSCHANGING,
+                WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
             },
         },
     };
@@ -131,6 +134,7 @@ mod windows_surface {
             mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>,
         ),
         Close(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
+        Show(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
         Snapshot(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
     }
 
@@ -156,6 +160,10 @@ mod windows_surface {
         anchor_x: i32,
         anchor_y: i32,
         moved: bool,
+        window_anchor_x: i32,
+        window_anchor_y: i32,
+        host_anchor_x: Option<i32>,
+        host_anchor_y: Option<i32>,
     }
 
     struct DcompWindowData {
@@ -187,6 +195,8 @@ mod windows_surface {
     }
 
     static CONTROLLER: OnceLock<Mutex<Option<SurfaceController>>> = OnceLock::new();
+    static NATIVE_MENU_OPEN: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(false);
 
     pub(crate) fn open_native_pet_dcomp_surface_spike(
         app_handle: tauri::AppHandle,
@@ -198,6 +208,19 @@ mod windows_surface {
         controller
             .sender
             .send(SurfaceCommand::Open(config, reply_tx))
+            .map_err(|error| format!("native pet DComp surface channel send failed: {error}"))?;
+        wake_surface_thread(controller.thread_id);
+        reply_rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|error| format!("native pet DComp surface thread did not reply: {error}"))?
+    }
+
+    pub(crate) fn show_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+        let controller = ensure_controller()?;
+        let (reply_tx, reply_rx) = mpsc::channel();
+        controller
+            .sender
+            .send(SurfaceCommand::Show(reply_tx))
             .map_err(|error| format!("native pet DComp surface channel send failed: {error}"))?;
         wake_surface_thread(controller.thread_id);
         reply_rx
@@ -376,6 +399,14 @@ mod windows_surface {
                     }
                     let _ = reply.send(Ok(empty_snapshot()));
                 }
+                SurfaceCommand::Show(reply) => {
+                    unsafe {
+                        if !hwnd.0.is_null() {
+                            let _ = ShowWindow(*hwnd, SW_SHOWNOACTIVATE);
+                        }
+                    }
+                    let _ = reply.send(Ok(snapshot_for(*hwnd)));
+                }
                 SurfaceCommand::Snapshot(reply) => {
                     let _ = reply.send(Ok(snapshot_for(*hwnd)));
                 }
@@ -541,6 +572,17 @@ mod windows_surface {
                 }
                 LRESULT(0)
             }
+            WM_WINDOWPOSCHANGING => {
+                // 置顶锁：任何不带 SWP_NOZORDER 的 z 序变更都强制回到 TOPMOST，
+                // 防止外部 SetWindowPos(HWND_TOP) 之类调用把窗口逐步降级到普通层。
+                let window_pos = lparam.0 as *mut WINDOWPOS;
+                if !window_pos.is_null()
+                    && ((*window_pos).flags & SWP_NOZORDER).0 == 0
+                {
+                    (*window_pos).hwndInsertAfter = HWND_TOPMOST;
+                }
+                DefWindowProcW(hwnd, message, wparam, lparam)
+            }
             WM_NCHITTEST => {
                 if point_hits_opaque_pixel(hwnd, lparam) {
                     LRESULT(HTCLIENT as isize)
@@ -556,6 +598,39 @@ mod windows_surface {
                     data.drag.anchor_x = data.drag.offset_x;
                     data.drag.anchor_y = data.drag.offset_y;
                     data.drag.moved = false;
+                    // 拖动时 WebView 宿主窗口随动（菜单/交互宿主与 DComp 显示
+                    // 作为一对移动，右键菜单坐标映射因此始终对准点击处）。
+                    let host_anchor = data
+                        .config
+                        .app_handle
+                        .get_webview_window("main")
+                        .and_then(|window| window.outer_position().ok())
+                        .map(|position| (position.x, position.y));
+                    match host_anchor {
+                        Some((x, y)) => {
+                            data.drag.host_anchor_x = Some(x);
+                            data.drag.host_anchor_y = Some(y);
+                        }
+                        None => {
+                            data.drag.host_anchor_x = None;
+                            data.drag.host_anchor_y = None;
+                        }
+                    }
+                    let mut rect = RECT::default();
+                    if GetWindowRect(hwnd, &mut rect).is_ok() {
+                        data.drag.window_anchor_x = rect.left;
+                        data.drag.window_anchor_y = rect.top;
+                    }
+                    // 点击自愈：无论此前 z 序如何，重新锚定置顶。
+                    let _ = SetWindowPos(
+                        hwnd,
+                        Some(HWND_TOPMOST),
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                    );
                     let _ = SetCapture(hwnd);
                 }
                 LRESULT(0)
@@ -577,15 +652,33 @@ mod windows_surface {
                         data.drag.moved = true;
                         let mut rect = RECT::default();
                         if GetWindowRect(hwnd, &mut rect).is_ok() {
+                            let new_left = rect.left + client_x - data.drag.offset_x;
+                            let new_top = rect.top + client_y - data.drag.offset_y;
                             let _ = SetWindowPos(
                                 hwnd,
                                 None,
-                                rect.left + client_x - data.drag.offset_x,
-                                rect.top + client_y - data.drag.offset_y,
+                                new_left,
+                                new_top,
                                 0,
                                 0,
                                 SWP_NOSIZE | SWP_NOZORDER,
                             );
+                            if let (Some(host_x), Some(host_y)) =
+                                (data.drag.host_anchor_x, data.drag.host_anchor_y)
+                            {
+                                if let Some(host_window) = data
+                                    .config
+                                    .app_handle
+                                    .get_webview_window("main")
+                                {
+                                    let _ = host_window.set_position(
+                                        tauri::PhysicalPosition::new(
+                                            host_x + new_left - data.drag.window_anchor_x,
+                                            host_y + new_top - data.drag.window_anchor_y,
+                                        ),
+                                    );
+                                }
+                            }
                         }
                     }
                 }
@@ -598,26 +691,63 @@ mod windows_surface {
                         if !data.drag.moved {
                             data.left_click_count = data.left_click_count.saturating_add(1);
                             update_window_title(hwnd, data);
+                            // 单击转发给 WebView 运行时（表情/交互等由既有
+                            // 逻辑响应），与右键菜单同一事件通道。
+                            let mut cursor = POINT::default();
+                            if GetCursorPos(&mut cursor).is_ok() {
+                                let _ = data.config.app_handle.emit(
+                                    "native-pet-dcomp-surface:left-click",
+                                    serde_json::json!({ "x": cursor.x, "y": cursor.y }),
+                                );
+                            }
                         }
+                    }
+                }
+                // Tauri 的 set_position 在 Win32 层等效 HWND_TOP 且不带
+                // SWP_NOZORDER，会逐步降级置顶宿主；拖动结束时重置。
+                if let Some(data) = window_data_mut(hwnd) {
+                    if let Some(host_window) = data
+                        .config
+                        .app_handle
+                        .get_webview_window("main")
+                    {
+                        let _ = host_window.set_always_on_top(true);
                     }
                 }
                 let _ = ReleaseCapture();
                 LRESULT(0)
             }
             WM_RBUTTONUP => {
+                // TrackPopupMenu 是模态循环，期间 wnd_proc 仍会收到新的
+                // WM_RBUTTONUP；不加护栏会嵌套弹多层菜单直至输入卡死。
+                if NATIVE_MENU_OPEN.load(std::sync::atomic::Ordering::SeqCst) {
+                    return LRESULT(0);
+                }
                 if let Some(data) = window_data_mut(hwnd) {
                     data.right_click_count = data.right_click_count.saturating_add(1);
                     update_window_title(hwnd, data);
-                    if let Err(error) =
-                        open_or_focus_tool_window(&data.config.app_handle, ToolWindowKind::Console)
-                    {
-                        data.last_error =
-                            Some(format!("failed to open console from dcomp surface: {error}"));
-                        crate::commands::diagnostics::append_native_diagnostic_event(
-                            RIGHT_CLICK_DIAGNOSTIC_CATEGORY,
-                            "warn",
-                            &error,
-                        );
+                    // 原生菜单（TrackPopupMenu）：定位天然精确在光标处、独立置顶，
+                    // 不与 WebView 宿主窗口的布局管理互相拉扯；选中后把动作 id 发给
+                    // 前端，由前端点击 WebView 菜单里的对应按钮复用全部既有逻辑。
+                    let mut cursor = POINT::default();
+                    let _ = GetCursorPos(&mut cursor);
+                    if let Some(action_id) = show_native_context_menu(hwnd, cursor) {
+                        if let Err(error) = data.config.app_handle.emit(
+                            "native-pet-dcomp-surface:menu-action",
+                            serde_json::json!({ "id": action_id }),
+                        ) {
+                            data.last_error =
+                                Some(format!("failed to forward dcomp menu action: {error}"));
+                            crate::commands::diagnostics::append_native_diagnostic_event(
+                                RIGHT_CLICK_DIAGNOSTIC_CATEGORY,
+                                "warn",
+                                &error.to_string(),
+                            );
+                        } else if action_id == "hide-pet" || action_id == "close-window" {
+                            // 隐藏/关闭动作会隐藏 WebView 宿主，伴随窗随之下场；
+                            // spike 语义下恢复需重启实例（正式接线随 Wave 4 后端）。
+                            let _ = ShowWindow(hwnd, SW_HIDE);
+                        }
                     }
                 }
                 LRESULT(0)
@@ -762,10 +892,13 @@ mod windows_surface {
         let front_reference: IDCompositionVisual = front_visual
             .cast()
             .map_err(|error| format!("front reference visual3 -> visual: {error}"))?;
-        // back 插在 front 之下：静态（flip 关闭）时 front 朝向观察者置顶显示；
-        // 翻面超过 90° 后 front 被 backface visibility 裁掉，back 自然接替。
-        root.AddVisual(&back_child, false, Some(&front_reference))
-            .map_err(|error| format!("root AddVisual(back): {error}"))?;
+        // back 插在 front 之下：翻面超过 90° 后 front 被 backface visibility
+        // 裁掉，back 自然接替。静态模式不挂 back——恒等变换下裁剪不生效，
+        // back 会从 front 的透明像素后面透出（表现为套组角色+内置角色叠加）。
+        if flip_smoke_requested() {
+            root.AddVisual(&back_child, false, Some(&front_reference))
+                .map_err(|error| format!("root AddVisual(back): {error}"))?;
+        }
         target
             .SetRoot(&root)
             .map_err(|error| format!("target SetRoot: {error}"))?;
@@ -951,6 +1084,49 @@ mod windows_surface {
             Err(error) => {
                 data.last_error = Some(format!("DComp engine recovery failed: {error}"));
             }
+        }
+    }
+
+    unsafe fn show_native_context_menu(hwnd: HWND, cursor: POINT) -> Option<&'static str> {
+        // 条目与顺序镜像 pet-context-menu-actions.ts 的 desktop 分组。
+        let Ok(menu) = CreatePopupMenu() else {
+            return None;
+        };
+        let entries: &[(usize, &str)] = &[
+            (1, "打开聊天窗口"),
+            (2, "打开控制台"),
+            (3, "省电模式"),
+            (4, "调整大小"),
+            (5, "隐藏桌宠"),
+            (6, "关闭桌宠"),
+        ];
+        for (index, (id, label)) in entries.iter().enumerate() {
+            if index == 1 || index == 4 {
+                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+            }
+            let _ = AppendMenuW(menu, MF_STRING, *id, PCWSTR(wide_null(label).as_ptr()));
+        }
+        // 模态循环：护栏防止菜单期间的再次右键嵌套弹层（层层堆叠会输入卡死）。
+        NATIVE_MENU_OPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+        let command = TrackPopupMenu(
+            menu,
+            TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
+            cursor.x,
+            cursor.y,
+            None,
+            hwnd,
+            None,
+        );
+        NATIVE_MENU_OPEN.store(false, std::sync::atomic::Ordering::SeqCst);
+        let _ = DestroyMenu(menu);
+        match command.0 {
+            1 => Some("open-chat"),
+            2 => Some("open-settings"),
+            3 => Some("toggle-low-power"),
+            4 => Some("resize"),
+            5 => Some("hide-pet"),
+            6 => Some("close-window"),
+            _ => None,
         }
     }
 
@@ -1144,5 +1320,5 @@ mod windows_surface {
 #[cfg(target_os = "windows")]
 pub(crate) use windows_surface::{
     close_native_pet_dcomp_surface_spike, open_native_pet_dcomp_surface_spike,
-    read_native_pet_dcomp_surface_spike_snapshot,
+    read_native_pet_dcomp_surface_spike_snapshot, show_native_pet_dcomp_surface_spike,
 };

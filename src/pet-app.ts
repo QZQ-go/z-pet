@@ -7,16 +7,6 @@ import { createMountedPetControlSurface } from "./pet-app/control-surface";
 import { createPetAppInitialMountState } from "./pet-app/initial-mount-state";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
-import {
-	attachPetNativeRendererController,
-	type PetNativeRendererController,
-} from "./pet-app/native-renderer-controller";
-import {
-	resolveNativeRendererValidationSequence,
-	startNativeRendererValidationSequence,
-} from "./pet-app/native-renderer-validation-sequence";
-import { createNativeRendererFrameProjection } from "./pet-app/native-renderer-frame-projection";
-import { shouldSuppressInitialWindowRevealForPetRenderer } from "./pet-app/pet-renderer-backend";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
 import { createMountedPetRuntime } from "./pet-app/runtime";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
@@ -46,6 +36,10 @@ import {
 	createPetWindowController,
 	type PetWindowController,
 } from "./shell/pet-window";
+import {
+	attachNativePetSurfaceSpike,
+	isDcompNativePetSurfaceSpikeMode,
+} from "./shell/native-pet-surface-spike";
 import { defaultPetChatHandoffController } from "./shell/pet-chat-handoff";
 import {
 	closePetResizeEditorWindow,
@@ -173,9 +167,7 @@ export function mountPetApp(
 	const windowLayoutSync = createPetWindowLayoutSyncController({
 		windowController,
 		initialWindowPosition: savedWindowPosition,
-		suppressInitialWindowReveal: shouldSuppressInitialWindowRevealForPetRenderer({
-			rendererPreference: initialPreferences.rendererPreference,
-		}),
+		suppressInitialWindowReveal: false,
 	});
 	const visualGeometryController = createPetAppVisualGeometryController({
 		root,
@@ -564,14 +556,12 @@ export function mountPetApp(
 
 	let runtime: PetRuntime;
 	let controlSurface: PetControlSurface;
-	let nativeRendererController: PetNativeRendererController | null = null;
 	const getRuntime = (): PetRuntime => runtime;
 	const getControlSurface = (): PetControlSurface => controlSurface;
 	const dispatchRuntimeCommand = async (
 		command: Parameters<PetRuntime["dispatch"]>[0],
 	) => {
 		const result = await runtime.dispatch(command);
-		await nativeRendererController?.submitRuntimeCommandResult(result);
 		return result;
 	};
 
@@ -671,24 +661,7 @@ export function mountPetApp(
 		refreshVisualBounds,
 	});
 
-	nativeRendererController = attachPetNativeRendererController({
-		root,
-		windowController,
-		rendererPreference: initialPreferences.rendererPreference,
-		setWebViewRenderingActive: (active) => {
-			runtime.setRenderingActive(active);
-		},
-		frameProjection: createNativeRendererFrameProjection({
-			runtimeProjection: initialRuntimeProjection,
-			resolveSnapshot: (slot) => activeImageManager.resolveSnapshot(slot),
-		}),
-	});
-	startNativeRendererValidationSequence({
-		sequence: resolveNativeRendererValidationSequence(),
-		isNativeRendererVisible: () =>
-			nativeRendererController?.isNativeRendererVisible() ?? false,
-		dispatchRuntimeCommand(command) {
-			return dispatchRuntimeCommand(command);
-		},
-	});
+	if (isDcompNativePetSurfaceSpikeMode()) {
+		void attachNativePetSurfaceSpike({ root, windowController });
+	}
 }
