@@ -15,6 +15,10 @@ pub(crate) enum NativePetDcompFlipMode {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NativePetDcompSurfaceOpenRequest {
+    #[serde(default)]
+    pub(crate) renderer_session_id: String,
+    #[serde(default)]
+    pub(crate) generation: u64,
     pub(crate) x: i32,
     pub(crate) y: i32,
     pub(crate) width: u32,
@@ -33,12 +37,23 @@ pub(crate) struct NativePetSurfaceSnapshot {
     pub(crate) supported: bool,
     pub(crate) visible: bool,
     pub(crate) frame_count: usize,
+    pub(crate) attached_visual_count: usize,
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) x: i32,
     pub(crate) y: i32,
     pub(crate) current_frame_index: usize,
     pub(crate) right_click_count: u32,
+    pub(crate) last_applied_generation: u64,
+    pub(crate) timer_tick_count: u64,
+    pub(crate) commit_count: u64,
+    pub(crate) surface_swap_count: u64,
+    pub(crate) engine_recovery_count: u64,
+    pub(crate) stale_update_drop_count: u64,
+    pub(crate) commit_error_count: u64,
+    pub(crate) measurement_elapsed_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) last_commit_interval_micros: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) front_opaque_pixel_count: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -48,7 +63,7 @@ pub(crate) struct NativePetSurfaceSnapshot {
 
 
 pub(crate) fn default_flip_duration_ms() -> u32 {
-    900
+    680
 }
 
 

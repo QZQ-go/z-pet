@@ -2,11 +2,18 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	createBoundedPromiseCache,
+	createLatestWinsProjectionCoordinator,
 	createNativePetDcompSurfacePlan,
+	DEFAULT_DCOMP_FLIP_DURATION_MS,
 	resolveDcompFlipModeForProjection,
 	resolveDcompSurfaceContainDraw,
+	resolveNativePetSurfacePosition,
 } from "./native-pet-surface-spike";
-import type { PetRuntimeAnimationProjection } from "../runtime/pet-runtime-contract";
+import {
+	PET_FLIP_TRANSITION_MS,
+	type PetRuntimeAnimationProjection,
+} from "../runtime/pet-runtime-contract";
 
 
 function createProjection(
@@ -27,6 +34,172 @@ function createProjection(
 		...overrides,
 	};
 }
+
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+	let resolve!: () => void;
+	const promise = new Promise<void>((nextResolve) => {
+		resolve = nextResolve;
+	});
+	return { promise, resolve };
+}
+
+describe("latest-wins DComp projection coordinator", () => {
+	it("drops a stale projection after async raster work", async () => {
+		const firstRaster = deferred();
+		const submitted: number[] = [];
+		const started: number[] = [];
+		const coordinator = createLatestWinsProjectionCoordinator(
+			0,
+			async (projection, isCurrent) => {
+				started.push(projection.generation);
+				if (projection.generation === 1) {
+					await firstRaster.promise;
+				}
+				if (isCurrent()) {
+					submitted.push(projection.generation);
+				}
+			},
+		);
+
+		coordinator.enqueue(createProjection({ generation: 1 }));
+		await Promise.resolve();
+		coordinator.enqueue(createProjection({ generation: 2 }));
+		firstRaster.resolve();
+		await coordinator.waitForIdle();
+
+		expect(started).toEqual([1, 2]);
+		expect(submitted).toEqual([2]);
+	});
+
+	it("keeps only the newest pending generation during geometry work", async () => {
+		const geometry = deferred();
+		const submitted: number[] = [];
+		const coordinator = createLatestWinsProjectionCoordinator(
+			0,
+			async (projection, isCurrent) => {
+				if (projection.generation === 1) {
+					await geometry.promise;
+				}
+				if (isCurrent()) {
+					submitted.push(projection.generation);
+				}
+			},
+		);
+
+		coordinator.enqueue(createProjection({ generation: 1 }));
+		await Promise.resolve();
+		coordinator.enqueue(createProjection({ generation: 2 }));
+		coordinator.enqueue(createProjection({ generation: 3 }));
+		geometry.resolve();
+		await coordinator.waitForIdle();
+
+		expect(submitted).toEqual([3]);
+	});
+
+	it("ignores duplicate and older generations", async () => {
+		const submitted: number[] = [];
+		const coordinator = createLatestWinsProjectionCoordinator(
+			4,
+			async (projection) => {
+				submitted.push(projection.generation);
+			},
+		);
+
+		coordinator.enqueue(createProjection({ generation: 4 }));
+		coordinator.enqueue(createProjection({ generation: 3 }));
+		coordinator.enqueue(createProjection({ generation: 5 }));
+		coordinator.enqueue(createProjection({ generation: 5 }));
+		await coordinator.waitForIdle();
+
+		expect(submitted).toEqual([5]);
+	});
+
+	it("keeps only the newest resize revision for one generation", async () => {
+		const firstResize = deferred();
+		const submitted: number[] = [];
+		let callCount = 0;
+		const projection = createProjection({ generation: 7 });
+		const coordinator = createLatestWinsProjectionCoordinator(
+			7,
+			async (_projection, isCurrent) => {
+				callCount += 1;
+				const call = callCount;
+				if (call === 1) {
+					await firstResize.promise;
+				}
+				if (isCurrent()) {
+					submitted.push(call);
+				}
+			},
+		);
+
+		coordinator.refresh(projection);
+		await Promise.resolve();
+		coordinator.refresh(projection);
+		firstResize.resolve();
+		await coordinator.waitForIdle();
+
+		expect(submitted).toEqual([2]);
+	});
+
+	it("invalidates in-flight resize work when disposed", async () => {
+		const resize = deferred();
+		const submitted: number[] = [];
+		const projection = createProjection({ generation: 3 });
+		const coordinator = createLatestWinsProjectionCoordinator(
+			3,
+			async (_projection, isCurrent) => {
+				await resize.promise;
+				if (isCurrent()) {
+					submitted.push(3);
+				}
+			},
+		);
+
+		coordinator.refresh(projection);
+		await Promise.resolve();
+		coordinator.dispose();
+		resize.resolve();
+		await coordinator.waitForIdle();
+
+		expect(submitted).toEqual([]);
+	});
+});
+
+
+describe("dcomp timing and preparation", () => {
+	it("uses the WebView runtime flip duration", () => {
+		expect(DEFAULT_DCOMP_FLIP_DURATION_MS).toBe(PET_FLIP_TRANSITION_MS);
+	});
+
+	it("deduplicates in-flight work and evicts the least recently used entry", async () => {
+		const cache = createBoundedPromiseCache<number>(2);
+		let createCount = 0;
+		const create = (value: number) => async () => {
+			createCount += 1;
+			return value;
+		};
+
+		const first = cache.getOrCreate("a", create(1));
+		const duplicate = cache.getOrCreate("a", create(9));
+		expect(duplicate).toBe(first);
+		expect(await first).toBe(1);
+		expect(await cache.getOrCreate("b", create(2))).toBe(2);
+		expect(await cache.getOrCreate("a", create(9))).toBe(1);
+		expect(await cache.getOrCreate("c", create(3))).toBe(3);
+		expect(await cache.getOrCreate("b", create(4))).toBe(4);
+		expect(createCount).toBe(4);
+	});
+
+	it("retries preparation after a rejected cache entry", async () => {
+		const cache = createBoundedPromiseCache<number>(1);
+		await expect(
+			cache.getOrCreate("asset", async () => Promise.reject(new Error("decode failed"))),
+		).rejects.toThrow("decode failed");
+		await expect(cache.getOrCreate("asset", async () => 7)).resolves.toBe(7);
+	});
+});
 
 
 describe("dcomp projection mode", () => {
@@ -51,6 +224,31 @@ describe("dcomp projection mode", () => {
 	});
 });
 
+describe("dcomp surface positioning", () => {
+	it("keeps the visible sprite centered when vertical breathing headroom grows", () => {
+		const position = resolveNativePetSurfacePosition({
+			hostPosition: { x: 100, y: 200 },
+			hostSize: { width: 300, height: 300 },
+			scaleFactor: 1,
+			surfaceSize: { width: 208, height: 328 },
+		});
+
+		expect(position).toEqual({ x: 146, y: 186 });
+		expect(position.y + 328 / 2).toBe(350);
+	});
+
+	it("compensates breathing headroom when host size is unavailable", () => {
+		expect(
+			resolveNativePetSurfacePosition({
+				hostPosition: { x: 100, y: 200 },
+				scaleFactor: 1,
+				surfaceSize: { width: 208, height: 328 },
+			}),
+		).toEqual({ x: 100, y: 190 });
+	});
+});
+
+
 describe("dcomp surface plan", () => {
 	it("hugs the front face tightly in static mode", () => {
 		const plan = createNativePetDcompSurfacePlan({
@@ -65,10 +263,10 @@ describe("dcomp surface plan", () => {
 		expect(plan.drawWidth).toBe(160);
 		expect(plan.drawHeight).toBe(240);
 		expect(plan.width).toBe(160 + 8);
-		expect(plan.height).toBe(240 + 8);
+		expect(plan.height).toBe(240 + 28);
 	});
 
-	it("expands to the rotated diagonal in flip mode", () => {
+	it("uses the tight union draw box in flip mode", () => {
 		const plan = createNativePetDcompSurfacePlan({
 			frontWidth: 200,
 			frontHeight: 300,
@@ -77,13 +275,27 @@ describe("dcomp surface plan", () => {
 			sampleSize: 320,
 			flip: true,
 		});
-		// 联合 400x300 → scale 0.8 → draw 320x240；对角线 = hypot(320,240)=400。
+		// 联合 400x300 → scale 0.8 → draw 320x240；Y 轴翻牌不需要二维对角线包络。
 		expect(plan.drawWidth).toBe(320);
 		expect(plan.drawHeight).toBe(240);
-		expect(plan.width).toBe(Math.ceil(400 * 1.15) + 8);
-		expect(plan.height).toBe(240 + 8);
+		expect(plan.width).toBe(320 + 8);
+		expect(plan.height).toBe(240 + 28);
 		expect(plan.centerX).toBe(plan.width / 2);
 		expect(plan.centerY).toBe(plan.height / 2);
+	});
+
+	it("keeps static and flip geometry identical for equal-sized faces", () => {
+		const input = {
+			frontWidth: 1529,
+			frontHeight: 2048,
+			backWidth: 1529,
+			backHeight: 2048,
+			sampleSize: 238,
+		};
+		const staticPlan = createNativePetDcompSurfacePlan({ ...input, flip: false });
+		const flipPlan = createNativePetDcompSurfacePlan({ ...input, flip: true });
+
+		expect(flipPlan).toEqual(staticPlan);
 	});
 
 	it("keeps natural size when already below the sample cap", () => {
@@ -96,7 +308,7 @@ describe("dcomp surface plan", () => {
 			flip: false,
 		});
 		expect(plan.width).toBe(108);
-		expect(plan.height).toBe(128);
+		expect(plan.height).toBe(148);
 	});
 });
 

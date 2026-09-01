@@ -2,14 +2,23 @@
 
 状态：active。本文是 `feature/dcomp-revival` 与动画系统会话共享的总协议，不是任一会话的私有 roadmap。所有实现必须以当前代码、既有 runtime 契约和本文件的边界为准。
 
-## 当前验证记录（2026-08-29）
+## 当前验证记录（2026-08-30）
 
 - 已完成 runtime animation projection、DComp static/once/loop 映射、透明像素命中和直接 runtime click handoff。
 - 已修复 DComp 线程边界：`SurfaceConfig` 不再携带 `AppHandle`；Tauri 宿主窗口查询、移动、置顶和事件发射通过 `run_on_main_thread` 排队；拖动宿主锚点使用异步 generation 保护，避免 DComp 窗口过程阻塞等待 Tauri 主线程。
 - 已修复 once 翻牌完成后的静态收敛，避免完成后继续按 loop 逻辑报告或显示错误面。
-- 自动验证通过：前端完整测试 188 个文件 / 1,769 个测试，`npm run build`，`cargo check`，DComp Rust focused tests 6 个，`git diff --check`。
-- Rust 完整测试在当前 Windows 权限环境中为 148 通过、10 个 symlink 测试因 OS error 1314（客户端没有所需的特权）失败；该失败与本次 DComp 修改无关。
-- 现场验收暂缓：共享端口 `1420` 仍由另一工作区的 Vite PID `41876` 占用；未终止该实例、未绕过端口互斥，因此本次未宣称 DComp stability gate 已通过。
+- 本轮将 DComp engine 收敛为一个始终挂载的 pet visual 与两张预上传 source/target surface：once 在实际 `90°` 侧边点把 `SetContent(target)`、变换和呼吸偏移合并为一次 Commit，loop 在 `90°`/`270°` 切换内容；once settle 只归一化为静态目标，不再维护第二个 sibling visual，因此结构上无法再合成双角色。projection 更新仍保留旧 surface 直到新内容 Commit 成功，消除透明空窗路径。
+- 本轮新增高分辨率 one-shot waitable timer 与可泵 STA 消息循环，以单调 `16_666_667ns` deadline 驱动 static breathing、once flip 和 loop flip；snapshot 新增 `timerTickCount`、`commitCount`、`surfaceSwapCount`、`engineRecoveryCount`、`staleUpdateDropCount`、`commitErrorCount`、`lastCommitIntervalMicros` 与 `attachedVisualCount`，不再把 `frameCount` 当 FPS。
+- 本轮新增 latest-wins projection coordinator：异步 raster/宿主几何/invoke 前均检查 generation；同 generation 的 resize 使用 revision 覆盖；dispose 后不会重新打开 DComp。Rust request 追加 renderer session id，同 session 内严格拒绝旧 generation，不同 WebView renderer session 可从零开始；设备恢复失败后下一次 open 可重新建链。
+- static breathing、projection content swap、once/loop flip 与 once settle 现在共用一个持续的呼吸时钟；交换和收敛 Commit 均继承当时的 Y 偏移，不再先归零到默认位置后开始或结束翻牌。
+- 本轮消除翻牌启动时的几何顿挫：Y 轴旋转不再按二维对角线 `hypot(width, height) * 1.15` 扩张 surface，而是始终使用正反面紧联合绘制框；DComp 物理采样改取不参与动作 transform 的稳定 subject frame，原生透视深度统一提高到最长边的 `4.25` 倍，横向 4px / 纵向 14px padding 可覆盖最大 1024px 采样下的透视外扩与呼吸偏移，并有 Rust 边界测试保护。
+- 修复后现场真实 runtime 点击令标题计数 `lc=22 -> 23`，可见 HWND 仅由 `372x278` 变为 `379x283`；此前约 92px 的对角线扩宽已经消失，余下 `7x5px` 与两张动作素材不同的 threshold-12 alpha 轮廓一致。用户现场同时确认无第二个角色、无空白帧；该条只记录本次几何结论，不据此提前勾选完整稳定性 Gate。
+- 本轮将 DComp once/loop 翻牌时长与 WebView 共用 `PET_FLIP_TRANSITION_MS = 680`，原生侧改用 `cubic-bezier(0.22, 1, 0.36, 1)` 的 x 反解 evaluator，保留 `240..3000ms` 安全范围；projection 准备阶段并行读取宿主几何，并以有界 Promise cache 复用已完成的 alpha 边界和 surface raster，失败项自动淘汰。
+- 本轮为 DComp surface 保留横向 4px padding、纵向 14px padding，为原生 `+/-10px` 呼吸偏移提供上下余量；surface 仍按中心锚定，宿主尺寸缺失时向上补偿 10px，静止可见中心不变；命中测试同步扣除当前呼吸偏移。该几何调整仍待本轮现场目视确认，不据此提前勾选完整稳定性 Gate。
+- 自动验证通过：前端完整测试 188 个文件 / 1,780 个测试，DComp focused Vitest 18 个测试，`npm run build`，`cargo check`，DComp Rust focused tests 15 个，`git diff --check`。
+- Rust 完整测试此前为 152 通过、10 个 symlink 测试因 OS error 1314（客户端没有所需的特权）失败；该失败与本次 DComp 修改无关。当前 toolchain 未安装 `cargo-fmt.exe`，因此未执行 `cargo fmt --check`。
+- 上一轮现场验收在正常观察下确认初始 idle 可见并持续呼吸、Win32 点击可触发 transition 并落到目标静态姿态，且未见明显透明空窗、闪回或黑白边；后续慢放捕获到翻牌首个 Commit 中两个 sibling visual 同时朝向屏幕造成的局部双角色重影，本轮已改为单 visual/90°原子换图，等待新现场复验。此前一次 5 秒资源采样 handles `766 -> 766`、threads `52 -> 52`、working set `139.3 -> 139.4 MB`、CPU 时间约增加 `0.22s`。
+- 现场限制：WebView2 进程确实以 `--remote-debugging-port=9223` 启动，但当前 Browser Use 只有 IAB backend、无 CDP backend，无法读取 Tauri/DComp snapshot；因此本轮没有伪称取得现场 `timerTickCount`/`commitCount`，也没有把截图刷新、CPU 或 GPU 利用率当作 DWM Present FPS。真实 DWM Present cadence 仍需独立本机捕获/Present 证据。
 
 ## 目标与终局
 
@@ -115,9 +124,9 @@ tools/z-pet-tool/**
 
 ### Wave 4B：最小可见闭环
 
-- 初始 idle 使用当前激活套组的 idle 素材，静态时只挂正面 visual。
+- 初始 idle 使用当前激活套组的 idle 素材；DComp 始终只挂一个 pet visual，source/target 作为预上传 surface 保留。
 - DComp 点击直接换算到 runtime viewport 坐标并调用 `dispatchClickAtPoint()`。
-- `idle -> working` 与 `working -> idle` 触发一次 DComp 翻牌，翻牌完成后重建为稳定静态目标面。
+- `idle -> working` 与 `working -> idle` 触发一次 DComp 翻牌；单 visual 在实际 `90°` 侧边点原子换成目标 surface，完成时仅归一化为稳定静态目标面。
 - DComp 原生定时器保留一个平滑呼吸动作；不得与 WebView CSS 同时写同一可见变换。
 - 证据必须同时包含 runtime snapshot、DComp snapshot、用户目视结果和无双角色/无闪回/无黑白边结论。
 
@@ -133,7 +142,7 @@ tools/z-pet-tool/**
 - DComp 窗口成为唯一可见桌宠层，WebView 宿主只保留运行时与控制表面。
 - 隐藏/显示、关闭、托盘、always-on-top、拖动、跨屏 DPI 和设备丢失恢复必须不产生第二只桌宠。
 - resize editor 竞态暂不在本波次重做，继续保留 `isolated-resize-editor` 基线并登记为后续路线。
-- 原生右键菜单样式统一暂不阻塞本波次，登记为后续自绘菜单或稳定 WebView 菜单层级方案。
+- 原生右键菜单样式统一暂不阻塞本波次，登记为后续自绘菜单或稳定 WebView 菜单层级方案。当前 `TrackPopupMenu` 在 DComp STA 上进入模态循环，菜单保持打开时会暂停外层 waitable timer 与 command drain；普通选单后可恢复，但长时间悬停可能使 snapshot/open 请求超时，菜单生命周期重做前不得据此勾选完整稳定性 Gate。
 
 ### Wave 4E：性能与稳定性 Gate
 

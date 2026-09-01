@@ -2,7 +2,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import { isWindowsTauriRuntime } from "../pet-app/runtime-environment";
-import type { PetRuntimeAnimationProjection } from "../runtime/pet-runtime-contract";
+import {
+	PET_FLIP_TRANSITION_MS,
+	type PetRuntimeAnimationProjection,
+} from "../runtime/pet-runtime-contract";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetWindowController } from "./pet-window";
 
@@ -10,12 +13,22 @@ export interface NativePetSurfaceSpikeSnapshot {
 	supported: boolean;
 	visible: boolean;
 	frameCount: number;
+	attachedVisualCount: number;
 	width: number;
 	height: number;
 	x: number;
 	y: number;
 	currentFrameIndex: number;
 	rightClickCount: number;
+	lastAppliedGeneration: number;
+	timerTickCount: number;
+	commitCount: number;
+	surfaceSwapCount: number;
+	engineRecoveryCount: number;
+	staleUpdateDropCount: number;
+	commitErrorCount: number;
+	measurementElapsedMs: number;
+	lastCommitIntervalMicros?: number;
 	frontOpaquePixelCount?: number;
 	backOpaquePixelCount?: number;
 	lastError: string | null;
@@ -90,6 +103,8 @@ export interface NativePetSurfaceSpikeOpenRequest {
 type NativePetDcompFlipMode = "static" | "once" | "loop";
 
 interface NativePetDcompSurfaceSpikeOpenRequest {
+	rendererSessionId: string;
+	generation: number;
 	x: number;
 	y: number;
 	width: number;
@@ -115,6 +130,64 @@ export interface NativePetSurfaceFlipFrameProjectionInput
 }
 
 
+interface NativePetImageAlphaBounds {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+interface NativePetDcompRasterizedSurfaceInput {
+	width: number;
+	height: number;
+	frontRgbaBase64: string;
+	backRgbaBase64: string;
+	diagnostics: NativePetDcompSurfaceInputDiagnostics;
+}
+
+export interface BoundedPromiseCache<T> {
+	getOrCreate(key: string, create: () => Promise<T>): Promise<T>;
+	clear(): void;
+}
+
+export function createBoundedPromiseCache<T>(limit: number): BoundedPromiseCache<T> {
+	const entries = new Map<string, Promise<T>>();
+	const capacity = Math.max(1, Math.floor(limit));
+
+	return {
+		getOrCreate(key, create): Promise<T> {
+			const cached = entries.get(key);
+			if (cached) {
+				entries.delete(key);
+				entries.set(key, cached);
+				return cached;
+			}
+
+			let pending!: Promise<T>;
+			pending = Promise.resolve()
+				.then(create)
+				.catch((error) => {
+					if (entries.get(key) === pending) {
+						entries.delete(key);
+					}
+					throw error;
+				});
+			entries.set(key, pending);
+			while (entries.size > capacity) {
+				const oldestKey = entries.keys().next().value;
+				if (oldestKey === undefined) {
+					break;
+				}
+				entries.delete(oldestKey);
+			}
+			return pending;
+		},
+		clear(): void {
+			entries.clear();
+		},
+	};
+}
+
 interface AttachNativePetSurfaceSpikeOptions {
 	root: HTMLElement;
 	windowController: PetWindowController;
@@ -131,8 +204,113 @@ interface NativePetSurfacePositionInput {
 	surfaceSize: { width: number; height: number };
 }
 
+export interface LatestWinsProjectionCoordinator {
+	enqueue(projection: PetRuntimeAnimationProjection): void;
+	refresh(projection: PetRuntimeAnimationProjection): void;
+	dispose(): void;
+	waitForIdle(): Promise<void>;
+}
+
+interface PendingProjectionWork {
+	projection: PetRuntimeAnimationProjection;
+	revision: number;
+}
+
+export function createLatestWinsProjectionCoordinator(
+	initialGeneration: number,
+	process: (
+		projection: PetRuntimeAnimationProjection,
+		isCurrent: () => boolean,
+	) => Promise<void>,
+	onError: (error: unknown) => void = () => {},
+): LatestWinsProjectionCoordinator {
+	let latestGeneration = initialGeneration;
+	let latestRevision = 0;
+	let pending: PendingProjectionWork | null = null;
+	let draining = false;
+	let disposed = false;
+	let idleResolvers: Array<() => void> = [];
+
+	const finishIdle = (): void => {
+		if (draining || pending) {
+			return;
+		}
+		const resolvers = idleResolvers;
+		idleResolvers = [];
+		for (const resolve of resolvers) {
+			resolve();
+		}
+	};
+
+	const drain = async (): Promise<void> => {
+		if (draining || disposed) {
+			return;
+		}
+		draining = true;
+		try {
+			while (!disposed && pending) {
+				const work = pending;
+				pending = null;
+				await process(
+					work.projection,
+					() =>
+						!disposed &&
+						work.projection.generation === latestGeneration &&
+						work.revision === latestRevision,
+				);
+			}
+		} catch (error) {
+			onError(error);
+		} finally {
+			draining = false;
+			if (!disposed && pending) {
+				void drain();
+			} else {
+				finishIdle();
+			}
+		}
+	};
+
+	const schedule = (projection: PetRuntimeAnimationProjection): void => {
+		latestRevision += 1;
+		pending = { projection, revision: latestRevision };
+		void drain();
+	};
+
+	return {
+		enqueue(projection): void {
+			if (disposed || projection.generation <= latestGeneration) {
+				return;
+			}
+			latestGeneration = projection.generation;
+			schedule(projection);
+		},
+		refresh(projection): void {
+			if (disposed || projection.generation !== latestGeneration) {
+				return;
+			}
+			schedule(projection);
+		},
+		dispose(): void {
+			disposed = true;
+			latestRevision += 1;
+			pending = null;
+			finishIdle();
+		},
+		waitForIdle(): Promise<void> {
+			if (!draining && !pending) {
+				return Promise.resolve();
+			}
+			return new Promise((resolve) => idleResolvers.push(resolve));
+		},
+	};
+}
+
 const QUERY_KEY = "nativePetSurface";
 const ENV_FLAG = "VITE_ZPET_NATIVE_SURFACE_SPIKE";
+const DCOMP_RENDERER_SESSION_ID =
+	globalThis.crypto?.randomUUID?.() ??
+	`${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 
 export function resolveNativePetSurfacePosition({
 	hostPosition,
@@ -144,7 +322,7 @@ export function resolveNativePetSurfacePosition({
 	const y = hostPosition?.y ?? 128;
 
 	if (!hostSize) {
-		return { x, y };
+		return { x, y: y - BREATHING_HEADROOM_PX };
 	}
 
 	return {
@@ -152,9 +330,19 @@ export function resolveNativePetSurfacePosition({
 		y: Math.round(y + ((hostSize.height * scaleFactor) - surfaceSize.height) / 2),
 	};
 }
-const DEFAULT_DCOMP_FLIP_DURATION_MS = 900;
-const FRAME_PADDING_PX = 4;
+export const DEFAULT_DCOMP_FLIP_DURATION_MS = PET_FLIP_TRANSITION_MS;
+const FRAME_HORIZONTAL_PADDING_PX = 4;
+const BREATHING_HEADROOM_PX = 10;
+const FRAME_VERTICAL_PADDING_PX = FRAME_HORIZONTAL_PADDING_PX + BREATHING_HEADROOM_PX;
 const FLIP_ALPHA_BOUNDS_THRESHOLD = 12;
+const DCOMP_IMAGE_SOURCE_CACHE_LIMIT = 12;
+const DCOMP_SURFACE_CACHE_LIMIT = 4;
+const dcompImageAlphaBoundsCache = createBoundedPromiseCache<NativePetImageAlphaBounds>(
+	DCOMP_IMAGE_SOURCE_CACHE_LIMIT,
+);
+const dcompSurfaceCache = createBoundedPromiseCache<NativePetDcompRasterizedSurfaceInput>(
+	DCOMP_SURFACE_CACHE_LIMIT,
+);
 
 type NativePetSurfaceSpikeMode = "dcomp";
 
@@ -211,10 +399,11 @@ export async function attachNativePetSurfaceSpike({
 		DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle;
 	const initialBackSrc = projection.backSrc || initialFrontSrc;
 	const initialFlipMode = resolveDcompFlipModeForProjection(projection);
+	const subjectFrame = root.querySelector<HTMLElement>("[data-pet-subject-frame]") ?? image;
 	const surfaceSize = await createNativePetDcompSurfaceFlipInput({
 		frontSrc: initialFrontSrc,
 		backSrc: initialBackSrc,
-		sampleSize: resolveDcompDisplayedSampleSize(image),
+		sampleSize: resolveDcompDisplayedSampleSize(subjectFrame),
 		flipDurationMs: DEFAULT_DCOMP_FLIP_DURATION_MS,
 		flipMode: initialFlipMode,
 	});
@@ -232,6 +421,8 @@ export async function attachNativePetSurfaceSpike({
 	});
 	const snapshot = await openNativePetDcompSurfaceSpike({
 		...surfaceSize,
+		rendererSessionId: DCOMP_RENDERER_SESSION_ID,
+		generation: projection.generation,
 		x: nativePosition.x,
 		y: nativePosition.y,
 	});
@@ -243,7 +434,8 @@ export async function attachNativePetSurfaceSpike({
 			windowController,
 			runtime,
 			petImage: image,
-			projection,
+			projection: runtime.getAnimationProjection(),
+			appliedGeneration: snapshot.lastAppliedGeneration,
 			flipDurationMs: DEFAULT_DCOMP_FLIP_DURATION_MS,
 		});
 	}
@@ -270,6 +462,7 @@ function attachNativePetDcompSurfaceInteractions({
 	runtime,
 	petImage,
 	projection,
+	appliedGeneration,
 	flipDurationMs,
 }: {
 	root: HTMLElement;
@@ -277,6 +470,7 @@ function attachNativePetDcompSurfaceInteractions({
 	runtime: PetRuntime;
 	petImage: HTMLImageElement;
 	projection: PetRuntimeAnimationProjection;
+	appliedGeneration: number;
 	flipDurationMs: number;
 }): () => void {
 	const disposers: Array<() => void> = [];
@@ -309,55 +503,48 @@ function attachNativePetDcompSurfaceInteractions({
 	}).then((unlisten) => disposers.push(unlisten)).catch(() => {});
 
 	let latestProjection = projection;
-	let rasterGeneration = projection.generation;
-	const rerasterizeDcompSurface = (
-		nextProjection: PetRuntimeAnimationProjection,
-	): void => {
-		if (nextProjection.generation < rasterGeneration) {
-			return;
-		}
-		rasterGeneration = nextProjection.generation;
-		latestProjection = nextProjection;
-		void (async () => {
-			const rect = petImage.getBoundingClientRect();
-			const input = await createNativePetDcompSurfaceFlipInput({
-				frontSrc: nextProjection.frontSrc,
-				backSrc: nextProjection.backSrc,
-					sampleSize: Math.max(
-						64,
-						Math.min(
-							1024,
-							Math.round(
-								Math.max(rect.width, rect.height) *
-									(window.devicePixelRatio || 1),
-							),
-						),
-					),
-
-				flipDurationMs,
-				flipMode: resolveDcompFlipModeForProjection(nextProjection),
-			});
-			if (nextProjection.generation !== rasterGeneration) {
+	const projectionCoordinator = createLatestWinsProjectionCoordinator(
+		appliedGeneration,
+		async (nextProjection, isCurrent) => {
+			const subjectFrame =
+				root.querySelector<HTMLElement>("[data-pet-subject-frame]") ?? petImage;
+			const [input, [hostPosition, scaleFactor, windowSize]] = await Promise.all([
+				createNativePetDcompSurfaceFlipInput({
+					frontSrc: nextProjection.frontSrc,
+					backSrc: nextProjection.backSrc,
+					sampleSize: resolveDcompDisplayedSampleSize(subjectFrame),
+					flipDurationMs,
+					flipMode: resolveDcompFlipModeForProjection(nextProjection),
+				}),
+				Promise.all([
+					windowController.getWindowOuterPosition(),
+					windowController.getScaleFactor(),
+					windowController.getWindowOuterSize?.() ?? Promise.resolve(null),
+				]),
+			]);
+			if (!isCurrent()) {
 				return;
 			}
-			const [hostPosition, scaleFactor, windowSize] = await Promise.all([
-				windowController.getWindowOuterPosition(),
-				windowController.getScaleFactor(),
-				windowController.getWindowOuterSize?.() ?? Promise.resolve(null),
-			]);
 			const nativePosition = resolveNativePetSurfacePosition({
 				hostPosition,
 				hostSize: windowSize,
 				scaleFactor,
 				surfaceSize: { width: input.width, height: input.height },
 			});
+			if (!isCurrent()) {
+				return;
+			}
 			await openNativePetDcompSurfaceSpike({
 				...input,
+				rendererSessionId: DCOMP_RENDERER_SESSION_ID,
+				generation: nextProjection.generation,
 				x: nativePosition.x,
 				y: nativePosition.y,
 			});
-		})();
-	};
+		},
+	);
+	disposers.push(() => projectionCoordinator.dispose());
+	projectionCoordinator.enqueue(projection);
 
 	void listen<{ x: number; y: number }>(
 		"native-pet-dcomp-surface:left-click",
@@ -384,10 +571,15 @@ function attachNativePetDcompSurfaceInteractions({
 
 	const projectionListener = (event: Event): void => {
 			const nextProjection = (event as CustomEvent<PetRuntimeAnimationProjection>).detail;
-			if (!nextProjection || typeof nextProjection.generation !== "number") {
+			if (
+				!nextProjection ||
+				typeof nextProjection.generation !== "number" ||
+				nextProjection.generation <= latestProjection.generation
+			) {
 				return;
 			}
-			rerasterizeDcompSurface(nextProjection);
+			latestProjection = nextProjection;
+			projectionCoordinator.enqueue(nextProjection);
 		};
 	window.addEventListener(
 		"dcomp-animation-projection-changed",
@@ -437,11 +629,7 @@ function attachNativePetDcompSurfaceInteractions({
 		}
 		resizeRefreshTimer = window.setTimeout(() => {
 			resizeRefreshTimer = null;
-			void refreshDcompSurfaceAfterResize({
-				projection: latestProjection,
-				flipDurationMs,
-				displayedRect: entry.contentRect,
-			});
+			projectionCoordinator.refresh(latestProjection);
 		}, 250);
 	});
 	resizeObserver.observe(petImage);
@@ -458,47 +646,6 @@ function attachNativePetDcompSurfaceInteractions({
 		}
 	};
 }
-
-async function refreshDcompSurfaceAfterResize({
-	projection,
-	flipDurationMs,
-	displayedRect,
-}: {
-	projection: PetRuntimeAnimationProjection;
-	flipDurationMs: number;
-	displayedRect: DOMRectReadOnly;
-}): Promise<void> {
-	const dpr = window.devicePixelRatio || 1;
-	const sampleSize = Math.max(
-		64,
-		Math.min(
-			1024,
-			Math.round(
-				Math.max(displayedRect.width, displayedRect.height) * dpr,
-			),
-		),
-	);
-	const snapshot = await readNativePetDcompSurfaceSpikeSnapshot().catch(() => null);
-	if (!snapshot?.supported || !snapshot.visible) {
-		return;
-	}
-	const input = await createNativePetDcompSurfaceFlipInput({
-		frontSrc: projection.frontSrc,
-		backSrc: projection.backSrc,
-		sampleSize,
-		flipDurationMs,
-		flipMode: resolveDcompFlipModeForProjection(projection),
-	});
-	await openNativePetDcompSurfaceSpike({
-		...input,
-		x: snapshot.x + Math.round((snapshot.width - input.width) / 2),
-		y: snapshot.y + Math.round((snapshot.height - input.height) / 2),
-	});
-}
-
-
-
-
 
 export async function closeNativePetDcompSurfaceSpike(): Promise<NativePetSurfaceSpikeSnapshot> {
 	// dev-only 逃生门：VITE_ZPET_DCOMP_PERSIST=1 时忽略关闭调用（含启动期
@@ -558,38 +705,57 @@ async function createNativePetDcompSurfaceFlipInput({
 	sampleSize: number;
 	flipDurationMs: number;
 	flipMode: NativePetDcompFlipMode;
-}): Promise<Omit<NativePetDcompSurfaceSpikeOpenRequest, "x" | "y">> {
-	const [frontImage, backImage] = await Promise.all([
-		loadImageElement(frontSrc),
-		loadImageElement(backSrc),
-	]);
-	const frontSource = createFlipImageSource(frontImage);
-	const backSource = createFlipImageSource(backImage);
+}): Promise<
+	Omit<
+		NativePetDcompSurfaceSpikeOpenRequest,
+		"rendererSessionId" | "generation" | "x" | "y"
+	>
+> {
 	const flipSmoke = import.meta.env.VITE_ZPET_DCOMP_FLIP_SMOKE === "1";
 	const flipEnabled = flipMode !== "static" || flipSmoke;
-	const plan = createNativePetDcompSurfacePlan({
-		frontWidth: frontSource.width,
-		frontHeight: frontSource.height,
-		backWidth: backSource.width,
-		backHeight: backSource.height,
-		sampleSize,
-		flip: flipEnabled,
+	const cacheKey = JSON.stringify([frontSrc, backSrc, sampleSize, flipEnabled]);
+	const surfaceInput = await dcompSurfaceCache.getOrCreate(cacheKey, async () => {
+		const [frontImage, backImage] = await Promise.all([
+			loadImageElement(frontSrc),
+			loadImageElement(backSrc),
+		]);
+		const [frontBounds, backBounds] = await Promise.all([
+			dcompImageAlphaBoundsCache.getOrCreate(frontSrc, async () =>
+				resolveImageAlphaBounds(frontImage, FLIP_ALPHA_BOUNDS_THRESHOLD),
+			),
+			dcompImageAlphaBoundsCache.getOrCreate(backSrc, async () =>
+				resolveImageAlphaBounds(backImage, FLIP_ALPHA_BOUNDS_THRESHOLD),
+			),
+		]);
+		const frontSource = createFlipImageSource(frontImage, frontBounds);
+		const backSource = createFlipImageSource(backImage, backBounds);
+		const plan = createNativePetDcompSurfacePlan({
+			frontWidth: frontSource.width,
+			frontHeight: frontSource.height,
+			backWidth: backSource.width,
+			backHeight: backSource.height,
+			sampleSize,
+			flip: flipEnabled,
+		});
+		const frontSurface = rasterizeDcompFlipSurface(frontSource, plan);
+		const backSurface = rasterizeDcompFlipSurface(backSource, plan);
+
+		return {
+			width: frontSurface.width,
+			height: frontSurface.height,
+			frontRgbaBase64: uint8ArrayToBase64(frontSurface.rgba),
+			backRgbaBase64: uint8ArrayToBase64(backSurface.rgba),
+			diagnostics: {
+				frontOpaquePixelCount: frontSurface.opaquePixelCount,
+				backOpaquePixelCount: backSurface.opaquePixelCount,
+			},
+		};
 	});
 
-	const frontSurface = rasterizeDcompFlipSurface(frontSource, plan);
-	const backSurface = rasterizeDcompFlipSurface(backSource, plan);
-
 	return {
-		width: frontSurface.width,
-		height: frontSurface.height,
-		frontRgbaBase64: uint8ArrayToBase64(frontSurface.rgba),
-		backRgbaBase64: uint8ArrayToBase64(backSurface.rgba),
+		...surfaceInput,
 		flipDurationMs,
 		flipMode,
-		diagnostics: {
-			frontOpaquePixelCount: frontSurface.opaquePixelCount,
-			backOpaquePixelCount: backSurface.opaquePixelCount,
-		},
 	};
 }
 export function resolveDcompFlipModeForProjection(
@@ -677,9 +843,8 @@ export function resolveDcompDisplayedSampleSize(
 }
 
 // DComp 专用表面画布尺寸：窗口透明区域是点击死区（HTTRANSPARENT 只对同线程
-// 下层窗口生效），静态模式必须贴紧正面 sprite；翻面模式下绕 Y 轴旋转的卡片在中段
-// 投影宽度达到对角线长度，宽度需按对角线扩展（留 15% 透视余量），否则旋转中会被
-// 窗口边界切角。
+// 下层窗口生效），所以 surface 始终贴紧绘制框。翻牌只绕 Y 轴旋转，投影宽度不会达到
+// 二维对角线；透视产生的少量外扩由固定 padding 与原生侧的深度约束吸收。
 export function createNativePetDcompSurfacePlan({
 	frontWidth,
 	frontHeight,
@@ -709,11 +874,8 @@ export function createNativePetDcompSurfacePlan({
 	const scale = Math.min(1, sampleSize / Math.max(unionW, unionH));
 	const drawWidth = Math.max(1, Math.round((flip ? unionW : frontW) * scale));
 	const drawHeight = Math.max(1, Math.round((flip ? unionH : frontH) * scale));
-	const margin = FRAME_PADDING_PX;
-	const width = flip
-		? Math.ceil(Math.hypot(unionW, unionH) * scale * 1.15) + margin * 2
-		: drawWidth + margin * 2;
-	const height = drawHeight + margin * 2;
+	const width = drawWidth + FRAME_HORIZONTAL_PADDING_PX * 2;
+	const height = drawHeight + FRAME_VERTICAL_PADDING_PX * 2;
 	return {
 		width,
 		height,
@@ -799,8 +961,10 @@ function loadImageElement(src: string): Promise<HTMLImageElement> {
 
 
 
-function createFlipImageSource(image: HTMLImageElement): NativePetSurfaceFlipImageSource {
-	const bounds = resolveImageAlphaBounds(image, FLIP_ALPHA_BOUNDS_THRESHOLD);
+function createFlipImageSource(
+	image: HTMLImageElement,
+	bounds: NativePetImageAlphaBounds,
+): NativePetSurfaceFlipImageSource {
 	const width = bounds.right - bounds.left + 1;
 	const height = bounds.bottom - bounds.top + 1;
 	const canvas = document.createElement("canvas");

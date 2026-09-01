@@ -57,7 +57,8 @@ mod windows_surface {
         core::{Interface, Result as WindowsResult, PCWSTR},
         Win32::{
             Foundation::{
-                GetLastError, HINSTANCE, HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+                CloseHandle, GetLastError, HANDLE, HINSTANCE, HMODULE, HWND, LPARAM, LRESULT,
+                POINT, RECT, WAIT_FAILED, WAIT_OBJECT_0, WPARAM,
             },
             UI::WindowsAndMessaging::GetCursorPos,
             Graphics::{
@@ -91,22 +92,27 @@ mod windows_surface {
             System::{
                 Com::{CoInitializeEx, COINIT_APARTMENTTHREADED},
                 LibraryLoader::GetModuleHandleW,
-                Threading::GetCurrentThreadId,
+                Threading::{
+                    CancelWaitableTimer, CreateWaitableTimerExW, GetCurrentThreadId,
+                    SetWaitableTimer, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, INFINITE,
+                    TIMER_ALL_ACCESS,
+                },
             },
             UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
             UI::WindowsAndMessaging::{
                 AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-                DestroyWindow, DispatchMessageW, GetMessageW, GetWindowLongPtrW, GetWindowRect,
-                HWND_TOPMOST, LoadCursorW, MF_SEPARATOR, MF_STRING, PeekMessageW,
-                PostThreadMessageW, RegisterClassW, SetWindowLongPtrW, SetWindowPos,
+                DestroyWindow, DispatchMessageW, GetWindowLongPtrW, GetWindowRect,
+                HWND_TOPMOST, LoadCursorW, MF_SEPARATOR, MF_STRING, MsgWaitForMultipleObjectsEx,
+                PeekMessageW, PostThreadMessageW, RegisterClassW, SetWindowLongPtrW, SetWindowPos,
                 SetWindowTextW, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
                 TrackPopupMenu, TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
-                GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, IDC_ARROW, MSG, PM_NOREMOVE,
-                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE,
-                SW_SHOWNOACTIVATE, WINDOWPOS, WINDOW_EX_STYLE, WM_APP, WM_CREATE, WM_DESTROY,
-                WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE,
-                WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP, WM_TIMER, WM_WINDOWPOSCHANGING,
-                WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+                GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, IDC_ARROW, MSG, MWMO_INPUTAVAILABLE,
+                PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+                SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, WINDOWPOS, WINDOW_EX_STYLE, WM_APP,
+                WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+                WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST, WM_QUIT, WM_RBUTTONUP,
+                WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
+                WS_EX_TOPMOST, WS_POPUP,
             },
         },
     };
@@ -114,15 +120,16 @@ mod windows_surface {
 
     const CLASS_NAME: &str = "ZPetNativePetDcompSurfaceSpike";
     const WAKE_MESSAGE: u32 = WM_APP + 43;
-    const TIMER_ID: usize = 1;
-    const TIMER_MS: u32 = 16;
+    const TARGET_FRAME_INTERVAL: Duration = Duration::from_nanos(16_666_667);
+    const BREATHING_PERIOD: Duration = Duration::from_millis(3200);
+    const BREATHING_AMPLITUDE_PX: f32 = 10.0;
+    const DCOMP_ATTACHED_VISUAL_COUNT: usize = 1;
     const MAX_DIMENSION: u32 = 2048;
     const DRAG_THRESHOLD_PX: i32 = 4;
     const ALPHA_HIT_TEST_THRESHOLD: u8 = 12;
     const RIGHT_CLICK_DIAGNOSTIC_CATEGORY: &str = "native-pet-dcomp-surface-right-click";
     const MAIN_THREAD_DIAGNOSTIC_CATEGORY: &str = "native-pet-dcomp-main-thread";
     const MAX_FRAME_BYTES: usize = 2048 * 2048 * 4;
-    const DEFAULT_FLIP_DURATION_MS: u32 = 900;
 
     struct SurfaceController {
         sender: mpsc::Sender<SurfaceCommand>,
@@ -146,6 +153,8 @@ mod windows_surface {
 
     #[derive(Clone)]
     struct SurfaceConfig {
+        renderer_session_id: String,
+        generation: u64,
         x: i32,
         y: i32,
         width: u32,
@@ -176,15 +185,39 @@ mod windows_surface {
         position: Option<(i32, i32)>,
     }
 
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum DcompContentSide {
+        Source,
+        Target,
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    struct DcompPresentation {
+        content_side: DcompContentSide,
+        angle_degrees: f32,
+        completed: bool,
+    }
+
     struct DcompWindowData {
         width: u32,
         height: u32,
         flip_duration_ms: u32,
         flip_mode: NativePetDcompFlipMode,
+        active_content_side: DcompContentSide,
         started_at: Instant,
+        breathing_started_at: Instant,
+        measurement_started_at: Instant,
+        last_commit_at: Option<Instant>,
+        last_commit_interval_micros: Option<u64>,
+        timer_tick_count: u64,
+        commit_count: u64,
+        surface_swap_count: u64,
+        engine_recovery_count: u64,
+        stale_update_drop_count: u64,
+        commit_error_count: u64,
+        last_applied_generation: u64,
         right_click_count: u32,
         left_click_count: u32,
-        front_bgra_premultiplied: Vec<u8>,
         drag: DcompDragState,
         front_opaque_pixel_count: usize,
         back_opaque_pixel_count: usize,
@@ -199,12 +232,10 @@ mod windows_surface {
         _desktop_device: IDCompositionDesktopDevice,
         _target: IDCompositionTarget,
         _root: IDCompositionVisual2,
-        _front_surface: IDCompositionSurface,
-        _back_surface: IDCompositionSurface,
+        source_surface: IDCompositionSurface,
+        target_surface: IDCompositionSurface,
         dcomp_device: IDCompositionDevice2,
-        front_visual: IDCompositionVisual3,
-        back_visual: IDCompositionVisual3,
-        flip_mode: NativePetDcompFlipMode,
+        visual: IDCompositionVisual3,
     }
 
     static CONTROLLER: OnceLock<Mutex<Option<SurfaceController>>> = OnceLock::new();
@@ -345,7 +376,17 @@ mod windows_surface {
         let front_opaque_pixel_count = count_opaque_pixels(&front);
         let back_opaque_pixel_count = count_opaque_pixels(&back);
 
+        let renderer_session_id = if request.renderer_session_id.is_empty() {
+            "legacy".to_string()
+        } else if request.renderer_session_id.len() <= 128 {
+            request.renderer_session_id
+        } else {
+            return Err("Invalid native pet DComp renderer session id".to_string());
+        };
+
         Ok(SurfaceConfig {
+            renderer_session_id,
+            generation: request.generation,
             x: request.x.clamp(-100_000, 100_000),
             y: request.y.clamp(-100_000, 100_000),
             width: request.width,
@@ -354,12 +395,13 @@ mod windows_surface {
             back_bgra_premultiplied: rgba_to_premultiplied_bgra(&back),
             front_opaque_pixel_count,
             back_opaque_pixel_count,
-            flip_duration_ms: request
-                .flip_duration_ms
-                .clamp(240, 3000)
-                .max(DEFAULT_FLIP_DURATION_MS.min(3000)),
+            flip_duration_ms: sanitize_flip_duration_ms(request.flip_duration_ms),
             flip_mode: request.flip_mode,
         })
+    }
+
+    fn sanitize_flip_duration_ms(duration_ms: u32) -> u32 {
+        duration_ms.clamp(240, 3000)
     }
 
     fn decode_rgba_frame(
@@ -405,22 +447,123 @@ mod windows_surface {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let mut message: MSG = std::mem::zeroed();
             let _ = PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE);
+            let frame_timer = CreateWaitableTimerExW(
+                None,
+                PCWSTR::null(),
+                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                TIMER_ALL_ACCESS.0,
+            )
+            .or_else(|_| {
+                CreateWaitableTimerExW(None, PCWSTR::null(), 0, TIMER_ALL_ACCESS.0)
+            });
+            let Ok(frame_timer) = frame_timer else {
+                let _ = thread_id_tx.send(GetCurrentThreadId());
+                return;
+            };
             let _ = thread_id_tx.send(GetCurrentThreadId());
 
             let mut hwnd = HWND(null_mut());
-            loop {
+            let mut next_frame_deadline: Option<Instant> = None;
+            let mut running = true;
+            while running {
                 process_pending_commands(&command_rx, &mut hwnd, &app_handle);
-                let result = GetMessageW(&mut message, None, 0, 0);
-                if result.0 <= 0 {
+                running = drain_surface_messages(&mut message);
+                if !running {
                     break;
                 }
-                if message.message == WAKE_MESSAGE {
-                    continue;
+                process_pending_commands(&command_rx, &mut hwnd, &app_handle);
+
+                if hwnd.0.is_null() {
+                    if next_frame_deadline.take().is_some() {
+                        let _ = CancelWaitableTimer(frame_timer);
+                    }
+                } else if next_frame_deadline.is_none() {
+                    let deadline = Instant::now() + TARGET_FRAME_INTERVAL;
+                    if arm_frame_timer(frame_timer, deadline).is_err() {
+                        break;
+                    }
+                    next_frame_deadline = Some(deadline);
                 }
-                let _ = TranslateMessage(&message);
-                DispatchMessageW(&message);
+
+                let wait_handles = if hwnd.0.is_null() {
+                    None
+                } else {
+                    Some(std::slice::from_ref(&frame_timer))
+                };
+                let wait_result = MsgWaitForMultipleObjectsEx(
+                    wait_handles,
+                    INFINITE,
+                    QS_ALLINPUT,
+                    MWMO_INPUTAVAILABLE,
+                );
+                if wait_result == WAIT_FAILED {
+                    break;
+                }
+                if !hwnd.0.is_null() && wait_result == WAIT_OBJECT_0 {
+                    running = drain_surface_messages(&mut message);
+                    if !running {
+                        break;
+                    }
+                    process_pending_commands(&command_rx, &mut hwnd, &app_handle);
+                    if hwnd.0.is_null() {
+                        next_frame_deadline = None;
+                        continue;
+                    }
+                    if let Some(data) = window_data_mut(hwnd) {
+                        data.timer_tick_count = data.timer_tick_count.saturating_add(1);
+                    }
+                    update_flip_transform(hwnd);
+                    let deadline = advance_frame_deadline(
+                        next_frame_deadline.unwrap_or_else(Instant::now),
+                        Instant::now(),
+                    );
+                    if arm_frame_timer(frame_timer, deadline).is_err() {
+                        break;
+                    }
+                    next_frame_deadline = Some(deadline);
+                }
             }
+            let _ = CancelWaitableTimer(frame_timer);
+            let _ = CloseHandle(frame_timer);
         }
+    }
+
+    unsafe fn drain_surface_messages(message: &mut MSG) -> bool {
+        while PeekMessageW(message, None, 0, 0, PM_REMOVE).as_bool() {
+            if message.message == WM_QUIT {
+                return false;
+            }
+            if message.message == WAKE_MESSAGE {
+                continue;
+            }
+            let _ = TranslateMessage(message);
+            DispatchMessageW(message);
+        }
+        true
+    }
+
+    fn advance_frame_deadline(previous: Instant, now: Instant) -> Instant {
+        let mut next = previous + TARGET_FRAME_INTERVAL;
+        while next <= now {
+            next += TARGET_FRAME_INTERVAL;
+        }
+        next
+    }
+
+    fn is_stale_update(
+        candidate_session: &str,
+        candidate_generation: u64,
+        applied_session: &str,
+        applied_generation: u64,
+    ) -> bool {
+        candidate_session == applied_session && candidate_generation < applied_generation
+    }
+
+    unsafe fn arm_frame_timer(timer: HANDLE, deadline: Instant) -> WindowsResult<()> {
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let ticks_100ns = (remaining.as_nanos() / 100).clamp(1, i64::MAX as u128) as i64;
+        let due_time = -ticks_100ns;
+        SetWaitableTimer(timer, &due_time, 0, None, None, false)
     }
 
     fn process_pending_commands(
@@ -483,15 +626,27 @@ mod windows_surface {
         unsafe {
             if hwnd.0.is_null() {
                 register_window_class()?;
+                let now = Instant::now();
                 let data = Box::new(DcompWindowData {
                     width: config.width,
                     height: config.height,
                     flip_duration_ms: config.flip_duration_ms,
                     flip_mode: config.flip_mode,
-                    started_at: Instant::now(),
+                    active_content_side: DcompContentSide::Source,
+                    started_at: now,
+                    breathing_started_at: now,
+                    measurement_started_at: now,
+                    last_commit_at: None,
+                    last_commit_interval_micros: None,
+                    timer_tick_count: 0,
+                    commit_count: 0,
+                    surface_swap_count: 0,
+                    engine_recovery_count: 0,
+                    stale_update_drop_count: 0,
+                    commit_error_count: 0,
+                    last_applied_generation: config.generation,
                     right_click_count: 0,
                     left_click_count: 0,
-                    front_bgra_premultiplied: config.front_bgra_premultiplied.clone(),
                     drag: DcompDragState::default(),
                     front_opaque_pixel_count: config.front_opaque_pixel_count,
                     back_opaque_pixel_count: config.back_opaque_pixel_count,
@@ -525,21 +680,84 @@ mod windows_surface {
                         GetLastError()
                     )
                 })?;
+
+                let engine = match create_dcomp_engine(
+                    *hwnd,
+                    &config,
+                    initial_presentation(config.flip_mode),
+                    0.0,
+                ) {
+                    Ok(engine) => engine,
+                    Err(error) => {
+                        let message =
+                            format!("native pet DComp surface initialization failed: {error}");
+                        if let Some(data) = window_data_mut(*hwnd) {
+                            data.last_error = Some(message.clone());
+                            data.commit_error_count = data.commit_error_count.saturating_add(1);
+                        }
+                        return Err(message);
+                    }
+                };
+                if let Some(data) = window_data_mut(*hwnd) {
+                    data.engine = Some(engine);
+                    record_successful_commit(data);
+                    data.last_error = None;
+                    update_window_title(*hwnd, data);
+                }
+                let _ = ShowWindow(*hwnd, SW_SHOWNOACTIVATE);
             } else {
                 let Some(data) = window_data_mut(*hwnd) else {
                     return Err("native pet DComp surface window data missing".to_string());
                 };
+                if is_stale_update(
+                    &config.renderer_session_id,
+                    config.generation,
+                    &data.config.renderer_session_id,
+                    data.last_applied_generation,
+                ) {
+                    data.stale_update_drop_count =
+                        data.stale_update_drop_count.saturating_add(1);
+                    return Ok(());
+                }
+
+                if data.engine.is_none() {
+                    let engine = create_dcomp_engine(
+                        *hwnd,
+                        &config,
+                        initial_presentation(config.flip_mode),
+                        breathing_offset_at(data.breathing_started_at.elapsed()),
+                    )
+                    .map_err(|error| {
+                        let message = format!("native pet DComp surface recovery open failed: {error}");
+                        data.commit_error_count = data.commit_error_count.saturating_add(1);
+                        data.last_error = Some(message.clone());
+                        message
+                    })?;
+                    data.engine = Some(engine);
+                    data.engine_recovery_count = data.engine_recovery_count.saturating_add(1);
+                } else if let Err(error) = replace_dcomp_content_in_place(data, &config) {
+                    data.last_error = Some(error.clone());
+                    data.commit_error_count = data.commit_error_count.saturating_add(1);
+                    recover_engine_from_committed_config(*hwnd, data);
+                    return Err(error);
+                }
+
                 data.width = config.width;
                 data.height = config.height;
                 data.flip_duration_ms = config.flip_duration_ms;
                 data.flip_mode = config.flip_mode;
+                data.active_content_side = DcompContentSide::Source;
                 data.started_at = Instant::now();
                 data.front_opaque_pixel_count = config.front_opaque_pixel_count;
                 data.back_opaque_pixel_count = config.back_opaque_pixel_count;
-                data.front_bgra_premultiplied = config.front_bgra_premultiplied.clone();
                 data.drag = DcompDragState::default();
+                data.last_applied_generation = config.generation;
                 data.config = config.clone();
-                data.engine = None;
+                data.surface_swap_count = data.surface_swap_count.saturating_add(1);
+                record_successful_commit(data);
+                data.last_error = None;
+                update_window_title(*hwnd, data);
+
                 SetWindowPos(
                     *hwnd,
                     None,
@@ -550,39 +768,168 @@ mod windows_surface {
                     SWP_NOZORDER,
                 )
                 .map_err(|error| {
-                    format!("native pet DComp surface SetWindowPos failed: {error}")
+                    let message = format!("native pet DComp surface SetWindowPos failed: {error}");
+                    data.last_error = Some(message.clone());
+                    message
                 })?;
             }
 
-            let engine = match create_dcomp_engine(*hwnd, &config) {
-                Ok(engine) => engine,
-                Err(error) => {
-                    let message =
-                        format!("native pet DComp surface initialization failed: {error}");
-                    if let Some(data) = window_data_mut(*hwnd) {
-                        data.last_error = Some(message.clone());
-                    }
-                    return Err(message);
-                }
-            };
-            if let Some(data) = window_data_mut(*hwnd) {
-                data.engine = Some(engine);
-                data.last_error = None;
-                update_window_title(*hwnd, data);
-            }
-            let _ = ShowWindow(*hwnd, SW_SHOWNOACTIVATE);
-            // 静态模式不启动 16ms timer：内容只需 create_dcomp_engine 末尾的初始
-            // Commit，DComp 按保留模式持续合成，空闲期零再提交、零 timer 唤醒。
-            // 呼吸与翻面共用 16ms 定时器（flip_smoke 时翻面+呼吸，否则仅呼吸）。
-            let _ = windows::Win32::UI::WindowsAndMessaging::SetTimer(
-                Some(*hwnd),
-                TIMER_ID,
-                TIMER_MS,
-                None,
-            );
-            update_flip_transform(*hwnd);
             Ok(())
         }
+    }
+
+    unsafe fn replace_dcomp_content_in_place(
+        data: &mut DcompWindowData,
+        config: &SurfaceConfig,
+    ) -> Result<(), String> {
+        let breathing_offset = breathing_offset_at(data.breathing_started_at.elapsed());
+        let engine = data
+            .engine
+            .as_mut()
+            .ok_or_else(|| "native pet DComp surface engine missing".to_string())?;
+        let (source_surface, target_surface) =
+            create_dcomp_surface_pair(&engine.dcomp_device, config)?;
+
+        engine
+            .visual
+            .SetContent(&source_surface)
+            .map_err(|error| format!("visual SetContent(update): {error}"))?;
+        set_identity_transform(&engine.visual, breathing_offset)
+            .map_err(|error| format!("visual reset transform(update): {error}"))?;
+        engine
+            .dcomp_device
+            .Commit()
+            .map_err(|error| format!("DComp content swap Commit failed: {error}"))?;
+
+        engine.source_surface = source_surface;
+        engine.target_surface = target_surface;
+        Ok(())
+    }
+
+    fn initial_presentation(flip_mode: NativePetDcompFlipMode) -> DcompPresentation {
+        presentation_for_mode(flip_mode, Duration::ZERO, 1)
+    }
+
+    fn presentation_for_mode(
+        flip_mode: NativePetDcompFlipMode,
+        elapsed: Duration,
+        flip_duration_ms: u32,
+    ) -> DcompPresentation {
+        let duration_ms = flip_duration_ms.max(1) as f32;
+        let elapsed_ms = elapsed.as_secs_f32() * 1000.0;
+        match flip_mode {
+            NativePetDcompFlipMode::Static => DcompPresentation {
+                content_side: DcompContentSide::Source,
+                angle_degrees: 0.0,
+                completed: false,
+            },
+            NativePetDcompFlipMode::Once => {
+                let progress = (elapsed_ms / duration_ms).min(1.0);
+                once_presentation_for_angle(
+                    webview_flip_easing(progress) * 180.0,
+                    progress >= 1.0,
+                )
+            }
+            NativePetDcompFlipMode::Loop => {
+                let phase = (elapsed_ms % duration_ms) / duration_ms;
+                loop_presentation_for_angle(webview_flip_easing(phase) * 360.0)
+            }
+        }
+    }
+
+    fn once_presentation_for_angle(
+        conceptual_angle: f32,
+        completed: bool,
+    ) -> DcompPresentation {
+        if conceptual_angle < 90.0 {
+            DcompPresentation {
+                content_side: DcompContentSide::Source,
+                angle_degrees: conceptual_angle,
+                completed,
+            }
+        } else {
+            DcompPresentation {
+                content_side: DcompContentSide::Target,
+                angle_degrees: conceptual_angle - 180.0,
+                completed,
+            }
+        }
+    }
+
+    fn loop_presentation_for_angle(conceptual_angle: f32) -> DcompPresentation {
+        if conceptual_angle < 90.0 {
+            DcompPresentation {
+                content_side: DcompContentSide::Source,
+                angle_degrees: conceptual_angle,
+                completed: false,
+            }
+        } else if conceptual_angle < 270.0 {
+            DcompPresentation {
+                content_side: DcompContentSide::Target,
+                angle_degrees: conceptual_angle - 180.0,
+                completed: false,
+            }
+        } else {
+            DcompPresentation {
+                content_side: DcompContentSide::Source,
+                angle_degrees: conceptual_angle - 360.0,
+                completed: false,
+            }
+        }
+    }
+
+    fn surface_for_content_side<'a>(
+        content_side: DcompContentSide,
+        source_surface: &'a IDCompositionSurface,
+        target_surface: &'a IDCompositionSurface,
+    ) -> &'a IDCompositionSurface {
+        match content_side {
+            DcompContentSide::Source => source_surface,
+            DcompContentSide::Target => target_surface,
+        }
+    }
+
+    fn content_for_side(
+        config: &SurfaceConfig,
+        content_side: DcompContentSide,
+    ) -> &[u8] {
+        match content_side {
+            DcompContentSide::Source => &config.front_bgra_premultiplied,
+            DcompContentSide::Target => &config.back_bgra_premultiplied,
+        }
+    }
+
+    fn opaque_count_for_side(
+        config: &SurfaceConfig,
+        content_side: DcompContentSide,
+    ) -> usize {
+        match content_side {
+            DcompContentSide::Source => config.front_opaque_pixel_count,
+            DcompContentSide::Target => config.back_opaque_pixel_count,
+        }
+    }
+
+    unsafe fn set_identity_transform(
+        visual: &IDCompositionVisual3,
+        offset_y: f32,
+    ) -> WindowsResult<()> {
+        let identity = Matrix4x4::translation(0.0, 0.0, 0.0);
+        visual.SetTransform2(&identity)?;
+        visual.SetOffsetY2(offset_y)
+    }
+
+    fn breathing_offset_at(elapsed: Duration) -> f32 {
+        let phase = elapsed.as_secs_f32() / BREATHING_PERIOD.as_secs_f32();
+        (phase * std::f32::consts::TAU).sin() * BREATHING_AMPLITUDE_PX
+    }
+
+    fn record_successful_commit(data: &mut DcompWindowData) {
+        let now = Instant::now();
+        data.last_commit_interval_micros = data.last_commit_at.map(|previous| {
+            now.saturating_duration_since(previous).as_micros().min(u64::MAX as u128) as u64
+        });
+        data.last_commit_at = Some(now);
+        data.commit_count = data.commit_count.saturating_add(1);
     }
 
     unsafe fn register_window_class() -> Result<(), String> {
@@ -727,12 +1074,6 @@ mod windows_surface {
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
             WM_CREATE => LRESULT(0),
-            WM_TIMER => {
-                if wparam.0 == TIMER_ID {
-                    update_flip_transform(hwnd);
-                }
-                LRESULT(0)
-            }
             WM_WINDOWPOSCHANGING => {
                 // 置顶锁：任何不带 SWP_NOZORDER 的 z 序变更都强制回到 TOPMOST，
                 // 防止外部 SetWindowPos(HWND_TOP) 之类调用把窗口逐步降级到普通层。
@@ -926,10 +1267,7 @@ mod windows_surface {
                 }
                 LRESULT(0)
             }
-            WM_DESTROY => {
-                let _ = windows::Win32::UI::WindowsAndMessaging::KillTimer(Some(hwnd), TIMER_ID);
-                LRESULT(0)
-            }
+            WM_DESTROY => LRESULT(0),
             WM_NCDESTROY => {
                 let data_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut DcompWindowData;
                 if !data_ptr.is_null() {
@@ -945,6 +1283,8 @@ mod windows_surface {
     unsafe fn create_dcomp_engine(
         hwnd: HWND,
         config: &SurfaceConfig,
+        presentation: DcompPresentation,
+        breathing_offset: f32,
     ) -> Result<DcompEngine, String> {
         let mut d3d_device: Option<ID3D11Device> = None;
         let feature_levels: [D3D_FEATURE_LEVEL; 2] =
@@ -981,19 +1321,67 @@ mod windows_surface {
         let root = dcomp_device
             .CreateVisual()
             .map_err(|error| format!("CreateVisual(root): {error}"))?;
-        let front_visual_base = dcomp_device
+        let visual_base = dcomp_device
             .CreateVisual()
-            .map_err(|error| format!("CreateVisual(front): {error}"))?;
-        let back_visual_base = dcomp_device
-            .CreateVisual()
-            .map_err(|error| format!("CreateVisual(back): {error}"))?;
-        let front_visual: IDCompositionVisual3 = front_visual_base
+            .map_err(|error| format!("CreateVisual(pet): {error}"))?;
+        let visual: IDCompositionVisual3 = visual_base
             .cast()
-            .map_err(|error| format!("front visual -> IDCompositionVisual3: {error}"))?;
-        let back_visual: IDCompositionVisual3 = back_visual_base
-            .cast()
-            .map_err(|error| format!("back visual -> IDCompositionVisual3: {error}"))?;
+            .map_err(|error| format!("pet visual -> IDCompositionVisual3: {error}"))?;
 
+        let (source_surface, target_surface) = create_dcomp_surface_pair(&dcomp_device, config)?;
+        let initial_surface = surface_for_content_side(
+            presentation.content_side,
+            &source_surface,
+            &target_surface,
+        );
+        visual
+            .SetContent(initial_surface)
+            .map_err(|error| format!("pet SetContent: {error}"))?;
+        visual
+            .SetBackFaceVisibility(DCOMPOSITION_BACKFACE_VISIBILITY_HIDDEN)
+            .map_err(|error| format!("pet SetBackFaceVisibility: {error}"))?;
+        let center_x = config.width as f32 / 2.0;
+        let center_y = config.height as f32 / 2.0;
+        let depth = flip_perspective_depth(config.width, config.height);
+        let matrix = flip_matrix(
+            center_x,
+            center_y,
+            presentation.angle_degrees,
+            depth,
+        );
+        visual
+            .SetTransform2(&matrix)
+            .map_err(|error| format!("pet SetTransform2: {error}"))?;
+        visual
+            .SetOffsetY2(breathing_offset)
+            .map_err(|error| format!("pet SetOffsetY2: {error}"))?;
+        let visual_child: IDCompositionVisual = visual
+            .cast()
+            .map_err(|error| format!("pet visual3 -> visual: {error}"))?;
+        root.AddVisual(&visual_child, false, None)
+            .map_err(|error| format!("root AddVisual(pet): {error}"))?;
+        target
+            .SetRoot(&root)
+            .map_err(|error| format!("target SetRoot: {error}"))?;
+        dcomp_device
+            .Commit()
+            .map_err(|error| format!("initial Commit: {error}"))?;
+
+        Ok(DcompEngine {
+            _desktop_device: desktop_device,
+            _target: target,
+            _root: root,
+            source_surface,
+            target_surface,
+            dcomp_device,
+            visual,
+        })
+    }
+
+    unsafe fn create_dcomp_surface_pair(
+        dcomp_device: &IDCompositionDevice2,
+        config: &SurfaceConfig,
+    ) -> Result<(IDCompositionSurface, IDCompositionSurface), String> {
         let front_surface = dcomp_device
             .CreateSurface(
                 config.width,
@@ -1024,54 +1412,7 @@ mod windows_surface {
             &config.back_bgra_premultiplied,
         )
         .map_err(|error| format!("draw_surface_bitmap(back): {error}"))?;
-
-        front_visual
-            .SetContent(&front_surface)
-            .map_err(|error| format!("front SetContent: {error}"))?;
-        back_visual
-            .SetContent(&back_surface)
-            .map_err(|error| format!("back SetContent: {error}"))?;
-        front_visual
-            .SetBackFaceVisibility(DCOMPOSITION_BACKFACE_VISIBILITY_HIDDEN)
-            .map_err(|error| format!("front SetBackFaceVisibility: {error}"))?;
-        back_visual
-            .SetBackFaceVisibility(DCOMPOSITION_BACKFACE_VISIBILITY_HIDDEN)
-            .map_err(|error| format!("back SetBackFaceVisibility: {error}"))?;
-        let front_child: IDCompositionVisual = front_visual
-            .cast()
-            .map_err(|error| format!("front visual3 -> visual: {error}"))?;
-        let back_child: IDCompositionVisual = back_visual
-            .cast()
-            .map_err(|error| format!("back visual3 -> visual: {error}"))?;
-        root.AddVisual(&front_child, false, None)
-            .map_err(|error| format!("root AddVisual(front): {error}"))?;
-        let front_reference: IDCompositionVisual = front_visual
-            .cast()
-            .map_err(|error| format!("front reference visual3 -> visual: {error}"))?;
-        let flip_mode = config.flip_mode;
-        let flip_enabled = !matches!(flip_mode, NativePetDcompFlipMode::Static);
-        if flip_enabled {
-            root.AddVisual(&back_child, false, Some(&front_reference))
-                .map_err(|error| format!("root AddVisual(back): {error}"))?;
-        }
-        target
-            .SetRoot(&root)
-            .map_err(|error| format!("target SetRoot: {error}"))?;
-        dcomp_device
-            .Commit()
-            .map_err(|error| format!("initial Commit: {error}"))?;
-
-        Ok(DcompEngine {
-            _desktop_device: desktop_device,
-            _target: target,
-            _root: root,
-            _front_surface: front_surface,
-            _back_surface: back_surface,
-            dcomp_device,
-            front_visual,
-            back_visual,
-            flip_mode,
-        })
+        Ok((front_surface, back_surface))
     }
 
     unsafe fn create_d2d_device(dxgi_device: &IDXGIDevice) -> WindowsResult<ID2D1Device> {
@@ -1174,112 +1515,129 @@ mod windows_surface {
         let Some(data) = window_data_mut(hwnd) else {
             return;
         };
-        if matches!(data.flip_mode, NativePetDcompFlipMode::Once)
-            && data.started_at.elapsed().as_millis()
-                >= data.flip_duration_ms.max(1) as u128
-        {
-            settle_once_flip(hwnd, data);
-            return;
-        }
-        let Some(engine) = data.engine.as_ref() else {
-            return;
-        };
-        if matches!(engine.flip_mode, NativePetDcompFlipMode::Static) {
-            // 静态 idle 呼吸：只调 Y 位移，不启动翻面定时器之外的提交。
-            // idle 呼吸：约 3.2s 周期、±10px 平滑正弦浮动（不取整避免顿感）。
-            let elapsed_ms = data.started_at.elapsed().as_millis() as f32;
-            let breathe = (elapsed_ms / 3200.0 * std::f32::consts::TAU).sin() * 10.0;
-            let _ = engine.front_visual.SetOffsetY2(breathe);
-            if let Err(error) = engine.dcomp_device.Commit() {
-                data.last_error = Some(format!("DComp static commit failed: {error}"));
-                attempt_engine_recovery(hwnd);
-            }
+        let elapsed = data.started_at.elapsed();
+        let presentation = presentation_for_mode(
+            data.flip_mode,
+            elapsed,
+            data.flip_duration_ms,
+        );
+        let breathing_offset = breathing_offset_at(data.breathing_started_at.elapsed());
+        let content_changed = presentation.content_side != data.active_content_side;
+        if let Err(error) = commit_presentation(data, presentation, breathing_offset) {
+            data.commit_error_count = data.commit_error_count.saturating_add(1);
+            data.last_error = Some(error);
+            recover_engine_from_committed_config(hwnd, data);
             return;
         }
 
-        let elapsed_ms = data.started_at.elapsed().as_millis() as f32;
-        let duration_ms = data.flip_duration_ms.max(1) as f32;
-        let angle = match engine.flip_mode {
-            NativePetDcompFlipMode::Once => {
-                let progress = (elapsed_ms / duration_ms).min(1.0);
-                ease_in_out_sine(progress) * 180.0
-            }
-            NativePetDcompFlipMode::Loop => {
-                let phase = (elapsed_ms % duration_ms) / duration_ms;
-                // 整圈 0..360 旋转，回绕点 360≡0 矩阵一致，正反面无缝接续。
-                ease_in_out_sine(phase) * 360.0
-            }
-            NativePetDcompFlipMode::Static => unreachable!(),
-        };
-        let center_x = data.width as f32 / 2.0;
-        let center_y = data.height as f32 / 2.0;
-        let depth = (data.width.max(data.height) as f32 * 2.35).max(320.0);
+        if content_changed {
+            apply_committed_content_side(data, presentation.content_side);
+            data.surface_swap_count = data.surface_swap_count.saturating_add(1);
+            update_window_title(hwnd, data);
+        }
+        record_successful_commit(data);
+        data.last_error = None;
 
-        let front_matrix = flip_matrix(center_x, center_y, angle, depth);
-        let back_matrix = flip_matrix(center_x, center_y, angle + 180.0, depth);
-        // 呼吸：在翻面之上叠加周期性 Y 位移（约 1.6s 周期、±8px），把
-        // 连续翻面升级为 idle 微动画；两个面共用同一浮动。
-        let breathe = ((elapsed_ms / 1600.0).sin() * 8.0).round() as i32;
-        if let Err(error) = engine.front_visual.SetTransform2(&front_matrix) {
-            data.last_error = Some(format!("DComp front transform failed: {error}"));
-            return;
-        }
-        if let Err(error) = engine.back_visual.SetTransform2(&back_matrix) {
-            data.last_error = Some(format!("DComp back transform failed: {error}"));
-            return;
-        }
-        let _ = engine.front_visual.SetOffsetY2(breathe as f32);
-        let _ = engine.back_visual.SetOffsetY2(breathe as f32);
-        match engine.dcomp_device.Commit() {
-            Ok(()) => {
-                data.last_error = None;
-            }
-            Err(error) => {
-                data.last_error = Some(format!("DComp commit failed: {error}"));
-                // Commit 失败常见于设备丢失（驱动重置 / 睡眠恢复），用留存的
-                // config 重建整条 D3D/D2D/DComp 链；失败则记录并等下次 open。
-                attempt_engine_recovery(hwnd);
-            }
+        if matches!(data.flip_mode, NativePetDcompFlipMode::Once) && presentation.completed {
+            finalize_once_flip(data);
+            update_window_title(hwnd, data);
         }
     }
 
-    unsafe fn settle_once_flip(hwnd: HWND, data: &mut DcompWindowData) {
+    unsafe fn commit_presentation(
+        data: &mut DcompWindowData,
+        presentation: DcompPresentation,
+        breathing_offset: f32,
+    ) -> Result<(), String> {
+        let Some(engine) = data.engine.as_mut() else {
+            return Err("DComp presentation engine missing".to_string());
+        };
+        if presentation.content_side != data.active_content_side {
+            let surface = surface_for_content_side(
+                presentation.content_side,
+                &engine.source_surface,
+                &engine.target_surface,
+            );
+            engine
+                .visual
+                .SetContent(surface)
+                .map_err(|error| format!("DComp visual SetContent failed: {error}"))?;
+        }
+        let center_x = data.width as f32 / 2.0;
+        let center_y = data.height as f32 / 2.0;
+        let depth = flip_perspective_depth(data.width, data.height);
+        let matrix = flip_matrix(
+            center_x,
+            center_y,
+            presentation.angle_degrees,
+            depth,
+        );
+        engine
+            .visual
+            .SetTransform2(&matrix)
+            .map_err(|error| format!("DComp visual transform failed: {error}"))?;
+        engine
+            .visual
+            .SetOffsetY2(breathing_offset)
+            .map_err(|error| format!("DComp visual breathing offset failed: {error}"))?;
+        engine
+            .dcomp_device
+            .Commit()
+            .map_err(|error| format!("DComp presentation Commit failed: {error}"))
+    }
+
+    fn apply_committed_content_side(
+        data: &mut DcompWindowData,
+        content_side: DcompContentSide,
+    ) {
+        data.active_content_side = content_side;
+        data.front_opaque_pixel_count = opaque_count_for_side(&data.config, content_side);
+    }
+
+    fn finalize_once_flip(data: &mut DcompWindowData) {
+        if let Some(engine) = data.engine.as_mut() {
+            engine.source_surface = engine.target_surface.clone();
+        }
         let mut config = data.config.clone();
         config.front_bgra_premultiplied = config.back_bgra_premultiplied.clone();
         config.front_opaque_pixel_count = config.back_opaque_pixel_count;
         config.flip_mode = NativePetDcompFlipMode::Static;
-
         data.flip_mode = NativePetDcompFlipMode::Static;
+        data.active_content_side = DcompContentSide::Source;
         data.started_at = Instant::now();
-        data.front_bgra_premultiplied = config.front_bgra_premultiplied.clone();
         data.front_opaque_pixel_count = config.front_opaque_pixel_count;
-        data.config = config.clone();
-        data.engine = None;
+        data.config = config;
+    }
 
-        match create_dcomp_engine(hwnd, &config) {
+    unsafe fn recover_engine_from_committed_config(hwnd: HWND, data: &mut DcompWindowData) {
+        let config = data.config.clone();
+        let presentation = presentation_for_mode(
+            data.flip_mode,
+            data.started_at.elapsed(),
+            data.flip_duration_ms,
+        );
+        let breathing_offset = breathing_offset_at(data.breathing_started_at.elapsed());
+        data.engine = None;
+        match create_dcomp_engine(hwnd, &config, presentation, breathing_offset) {
             Ok(engine) => {
+                let content_changed = presentation.content_side != data.active_content_side;
                 data.engine = Some(engine);
+                data.engine_recovery_count = data.engine_recovery_count.saturating_add(1);
+                if content_changed {
+                    apply_committed_content_side(data, presentation.content_side);
+                    data.surface_swap_count = data.surface_swap_count.saturating_add(1);
+                }
+                record_successful_commit(data);
                 data.last_error = None;
+                if matches!(data.flip_mode, NativePetDcompFlipMode::Once)
+                    && presentation.completed
+                {
+                    finalize_once_flip(data);
+                }
                 update_window_title(hwnd, data);
             }
             Err(error) => {
-                data.last_error = Some(format!("DComp once-flip settle failed: {error}"));
-            }
-        }
-    }
-
-    unsafe fn attempt_engine_recovery(hwnd: HWND) {
-        let Some(data) = window_data_mut(hwnd) else {
-            return;
-        };
-        let config = data.config.clone();
-        data.engine = None;
-        match create_dcomp_engine(hwnd, &config) {
-            Ok(engine) => {
-                data.engine = Some(engine);
-                data.last_error = None;
-            }
-            Err(error) => {
+                data.commit_error_count = data.commit_error_count.saturating_add(1);
                 data.last_error = Some(format!("DComp engine recovery failed: {error}"));
             }
         }
@@ -1337,11 +1695,25 @@ mod windows_surface {
             return true;
         }
         let x = low_word_i16(lparam) as i32 - rect.left;
-        let y = high_word_i16(lparam) as i32 - rect.top;
-        // 命中按正面图判定（静态显示正面）；翻面过程中为近似值，spike 可接受。
-        bgra_alpha_at(&data.front_bgra_premultiplied, data.width, data.height, x, y)
-            .map(|alpha| alpha >= ALPHA_HIT_TEST_THRESHOLD)
-            .unwrap_or(false)
+        let y = hit_test_raster_y(
+            high_word_i16(lparam) as i32 - rect.top,
+            breathing_offset_at(data.breathing_started_at.elapsed()),
+        );
+        // 透视翻转过程仍使用近似像素坐标，但内容侧与最后一次成功
+        // DComp Commit 保持一致，90°换图后立即使用目标图透明度。
+        bgra_alpha_at(
+            content_for_side(&data.config, data.active_content_side),
+            data.width,
+            data.height,
+            x,
+            y,
+        )
+        .map(|alpha| alpha >= ALPHA_HIT_TEST_THRESHOLD)
+        .unwrap_or(false)
+    }
+
+    fn hit_test_raster_y(client_y: i32, breathing_offset: f32) -> i32 {
+        client_y - breathing_offset.round() as i32
     }
 
     fn bgra_alpha_at(bgra: &[u8], width: u32, height: u32, x: i32, y: i32) -> Option<u8> {
@@ -1381,8 +1753,31 @@ mod windows_surface {
             * Matrix4x4::translation(center_x, center_y, 0.0)
     }
 
-    fn ease_in_out_sine(progress: f32) -> f32 {
-        -(((progress * std::f32::consts::PI).cos() - 1.0) / 2.0)
+    fn flip_perspective_depth(width: u32, height: u32) -> f32 {
+        (width.max(height) as f32 * 4.25).max(320.0)
+    }
+
+    fn webview_flip_easing(progress: f32) -> f32 {
+        let progress = progress.clamp(0.0, 1.0);
+        let mut lower = 0.0;
+        let mut upper = 1.0;
+        for _ in 0..16 {
+            let parameter = (lower + upper) * 0.5;
+            let x = cubic_bezier_coordinate(parameter, 0.22, 0.36);
+            if x < progress {
+                lower = parameter;
+            } else {
+                upper = parameter;
+            }
+        }
+        cubic_bezier_coordinate((lower + upper) * 0.5, 1.0, 1.0)
+    }
+
+    fn cubic_bezier_coordinate(parameter: f32, control_1: f32, control_2: f32) -> f32 {
+        let inverse = 1.0 - parameter;
+        3.0 * inverse * inverse * parameter * control_1
+            + 3.0 * inverse * parameter * parameter * control_2
+            + parameter * parameter * parameter
     }
 
     unsafe fn window_data_mut(hwnd: HWND) -> Option<&'static mut DcompWindowData> {
@@ -1418,34 +1813,31 @@ mod windows_surface {
                 supported: true,
                 visible: true,
                 frame_count: if flip_enabled { 2 } else { 1 },
+                attached_visual_count: DCOMP_ATTACHED_VISUAL_COUNT,
                 width: data.width,
                 height: data.height,
                 x,
                 y,
-                current_frame_index: current_frame_index_for_mode(
-                    data.flip_mode,
-                    data.started_at.elapsed(),
-                    data.flip_duration_ms,
+                current_frame_index: usize::from(
+                    data.active_content_side == DcompContentSide::Target,
                 ),
                 right_click_count: data.right_click_count,
+                last_applied_generation: data.last_applied_generation,
+                timer_tick_count: data.timer_tick_count,
+                commit_count: data.commit_count,
+                surface_swap_count: data.surface_swap_count,
+                engine_recovery_count: data.engine_recovery_count,
+                stale_update_drop_count: data.stale_update_drop_count,
+                commit_error_count: data.commit_error_count,
+                measurement_elapsed_ms: data
+                    .measurement_started_at
+                    .elapsed()
+                    .as_millis()
+                    .min(u64::MAX as u128) as u64,
+                last_commit_interval_micros: data.last_commit_interval_micros,
                 front_opaque_pixel_count: Some(data.front_opaque_pixel_count),
                 back_opaque_pixel_count: Some(data.back_opaque_pixel_count),
                 last_error: data.last_error.clone(),
-            }
-        }
-    }
-
-    fn current_frame_index_for_mode(
-        flip_mode: NativePetDcompFlipMode,
-        elapsed: Duration,
-        flip_duration_ms: u32,
-    ) -> usize {
-        let duration_ms = flip_duration_ms.max(1) as u128;
-        match flip_mode {
-            NativePetDcompFlipMode::Static => 0,
-            NativePetDcompFlipMode::Once => usize::from(elapsed.as_millis() >= duration_ms / 2),
-            NativePetDcompFlipMode::Loop => {
-                usize::from(elapsed.as_millis() % duration_ms >= duration_ms / 2)
             }
         }
     }
@@ -1455,12 +1847,22 @@ mod windows_surface {
             supported: true,
             visible: false,
             frame_count: 0,
+            attached_visual_count: 0,
             width: 0,
             height: 0,
             x: 0,
             y: 0,
             current_frame_index: 0,
             right_click_count: 0,
+            last_applied_generation: 0,
+            timer_tick_count: 0,
+            commit_count: 0,
+            surface_swap_count: 0,
+            engine_recovery_count: 0,
+            stale_update_drop_count: 0,
+            commit_error_count: 0,
+            measurement_elapsed_ms: 0,
+            last_commit_interval_micros: None,
             front_opaque_pixel_count: None,
             back_opaque_pixel_count: None,
             last_error: None,
@@ -1504,8 +1906,23 @@ mod windows_surface {
         }
 
         #[test]
-        fn flip_ease_reaches_midpoint() {
-            assert!((ease_in_out_sine(0.5) - 0.5).abs() < 0.001);
+        fn webview_flip_easing_matches_fast_css_curve() {
+            assert!(webview_flip_easing(0.0).abs() < 0.001);
+            assert!((webview_flip_easing(1.0) - 1.0).abs() < 0.001);
+            assert!(webview_flip_easing(0.1) > 0.3);
+            assert!(webview_flip_easing(0.5) > 0.8);
+
+            let samples = [0.0, 0.1, 0.25, 0.5, 0.75, 1.0];
+            for pair in samples.windows(2) {
+                assert!(webview_flip_easing(pair[0]) <= webview_flip_easing(pair[1]));
+            }
+        }
+
+        #[test]
+        fn flip_duration_keeps_webview_speed_with_safety_bounds() {
+            assert_eq!(sanitize_flip_duration_ms(680), 680);
+            assert_eq!(sanitize_flip_duration_ms(120), 240);
+            assert_eq!(sanitize_flip_duration_ms(4_000), 3_000);
         }
 
         #[test]
@@ -1518,51 +1935,117 @@ mod windows_surface {
         }
 
         #[test]
-        fn finite_flip_snapshot_stays_on_back_face_after_completion() {
-            assert_eq!(
-                current_frame_index_for_mode(
-                    NativePetDcompFlipMode::Once,
-                    Duration::from_millis(449),
-                    900,
-                ),
-                0,
+        fn once_single_visual_swaps_content_at_ninety_degrees() {
+            let before = once_presentation_for_angle(89.0, false);
+            assert_eq!(before.content_side, DcompContentSide::Source);
+            assert!((before.angle_degrees - 89.0).abs() < 0.001);
+
+            let edge = once_presentation_for_angle(90.0, false);
+            assert_eq!(edge.content_side, DcompContentSide::Target);
+            assert!((edge.angle_degrees + 90.0).abs() < 0.001);
+
+            let after = once_presentation_for_angle(91.0, false);
+            assert_eq!(after.content_side, DcompContentSide::Target);
+            assert!((after.angle_degrees + 89.0).abs() < 0.001);
+
+            let completed = once_presentation_for_angle(180.0, true);
+            assert_eq!(completed.content_side, DcompContentSide::Target);
+            assert!(completed.angle_degrees.abs() < 0.001);
+            assert!(completed.completed);
+        }
+
+        #[test]
+        fn once_single_visual_does_not_require_an_exact_midpoint_tick() {
+            let before = presentation_for_mode(
+                NativePetDcompFlipMode::Once,
+                Duration::from_millis(68),
+                680,
             );
+            let after = presentation_for_mode(
+                NativePetDcompFlipMode::Once,
+                Duration::from_millis(102),
+                680,
+            );
+            assert_eq!(before.content_side, DcompContentSide::Source);
+            assert_eq!(after.content_side, DcompContentSide::Target);
+        }
+
+        #[test]
+        fn loop_single_visual_swaps_only_at_edge_on_angles() {
+            let source_front = loop_presentation_for_angle(89.0);
+            assert_eq!(source_front.content_side, DcompContentSide::Source);
+            assert!((source_front.angle_degrees - 89.0).abs() < 0.001);
+
+            let target_front = loop_presentation_for_angle(90.0);
+            assert_eq!(target_front.content_side, DcompContentSide::Target);
+            assert!((target_front.angle_degrees + 90.0).abs() < 0.001);
+
+            let target_back = loop_presentation_for_angle(269.0);
+            assert_eq!(target_back.content_side, DcompContentSide::Target);
+            assert!((target_back.angle_degrees - 89.0).abs() < 0.001);
+
+            let source_back = loop_presentation_for_angle(270.0);
+            assert_eq!(source_back.content_side, DcompContentSide::Source);
+            assert!((source_back.angle_degrees + 90.0).abs() < 0.001);
+        }
+
+        #[test]
+        fn dcomp_engine_attaches_only_one_visual() {
+            assert_eq!(DCOMP_ATTACHED_VISUAL_COUNT, 1);
+        }
+
+        #[test]
+        fn flip_perspective_stays_within_surface_padding() {
+            let surface_edge = 1032.0_f32 / 2.0;
+            let depth = flip_perspective_depth(1032, 1032);
+            let maximum_projected_edge =
+                surface_edge / (1.0 - (surface_edge / depth).powi(2)).sqrt();
+
+            assert!(maximum_projected_edge - surface_edge <= 4.0);
+        }
+
+        #[test]
+        fn frame_deadline_targets_sixty_hertz_without_catch_up_burst() {
+            let start = Instant::now();
             assert_eq!(
-                current_frame_index_for_mode(
-                    NativePetDcompFlipMode::Once,
-                    Duration::from_secs(10),
-                    900,
-                ),
-                1,
+                advance_frame_deadline(start, start),
+                start + TARGET_FRAME_INTERVAL,
+            );
+
+            let delayed = start + TARGET_FRAME_INTERVAL * 4 + Duration::from_millis(1);
+            let next = advance_frame_deadline(start, delayed);
+            assert!(next > delayed);
+            assert_eq!(next, start + TARGET_FRAME_INTERVAL * 5);
+        }
+
+        #[test]
+        fn breathing_offset_uses_one_continuous_cycle() {
+            assert!(breathing_offset_at(Duration::ZERO).abs() < 0.001);
+            assert!(
+                (breathing_offset_at(BREATHING_PERIOD / 4) - BREATHING_AMPLITUDE_PX).abs()
+                    < 0.001
+            );
+            assert!(breathing_offset_at(BREATHING_PERIOD / 2).abs() < 0.001);
+            assert!(
+                (breathing_offset_at(BREATHING_PERIOD * 3 / 4) + BREATHING_AMPLITUDE_PX).abs()
+                    < 0.001
             );
         }
 
         #[test]
-        fn loop_snapshot_wraps_while_static_stays_on_front() {
-            assert_eq!(
-                current_frame_index_for_mode(
-                    NativePetDcompFlipMode::Static,
-                    Duration::from_secs(10),
-                    900,
-                ),
-                0,
-            );
-            assert_eq!(
-                current_frame_index_for_mode(
-                    NativePetDcompFlipMode::Loop,
-                    Duration::from_millis(450),
-                    900,
-                ),
-                1,
-            );
-            assert_eq!(
-                current_frame_index_for_mode(
-                    NativePetDcompFlipMode::Loop,
-                    Duration::from_millis(900),
-                    900,
-                ),
-                0,
-            );
+        fn hit_test_tracks_vertical_breathing_offset() {
+            assert_eq!(hit_test_raster_y(24, 10.0), 14);
+            assert_eq!(hit_test_raster_y(24, -10.0), 34);
+            assert_eq!(hit_test_raster_y(24, 0.49), 24);
+            assert_eq!(hit_test_raster_y(24, 0.51), 23);
+        }
+
+        #[test]
+        fn generation_guard_is_scoped_to_renderer_session() {
+            assert!(is_stale_update("session-a", 4, "session-a", 5));
+            assert!(!is_stale_update("session-a", 5, "session-a", 5));
+            assert!(!is_stale_update("session-a", 6, "session-a", 5));
+            assert!(!is_stale_update("session-b", 1, "session-a", 5));
         }
 
         #[test]
@@ -1573,6 +2056,53 @@ mod windows_surface {
             assert_eq!(bgra_alpha_at(&bgra, 1, 2, 1, 0), None);
             assert_eq!(bgra_alpha_at(&bgra, 1, 2, 0, 2), None);
             assert_eq!(bgra_alpha_at(&bgra, 1, 2, -1, 0), None);
+        }
+
+        #[test]
+        fn content_side_selects_matching_alpha_and_opaque_count() {
+            let config = SurfaceConfig {
+                renderer_session_id: "test".to_string(),
+                generation: 1,
+                x: 0,
+                y: 0,
+                width: 1,
+                height: 1,
+                front_bgra_premultiplied: vec![0, 0, 0, 40],
+                back_bgra_premultiplied: vec![0, 0, 0, 220],
+                front_opaque_pixel_count: 3,
+                back_opaque_pixel_count: 7,
+                flip_duration_ms: 680,
+                flip_mode: NativePetDcompFlipMode::Once,
+            };
+
+            assert_eq!(
+                bgra_alpha_at(
+                    content_for_side(&config, DcompContentSide::Source),
+                    1,
+                    1,
+                    0,
+                    0,
+                ),
+                Some(40),
+            );
+            assert_eq!(
+                bgra_alpha_at(
+                    content_for_side(&config, DcompContentSide::Target),
+                    1,
+                    1,
+                    0,
+                    0,
+                ),
+                Some(220),
+            );
+            assert_eq!(
+                opaque_count_for_side(&config, DcompContentSide::Source),
+                3,
+            );
+            assert_eq!(
+                opaque_count_for_side(&config, DcompContentSide::Target),
+                7,
+            );
         }
 
     }
