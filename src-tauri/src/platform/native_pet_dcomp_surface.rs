@@ -44,6 +44,7 @@ fn unsupported_snapshot() -> NativePetSurfaceSnapshot {
 #[cfg(target_os = "windows")]
 mod windows_surface {
     use super::*;
+    use crate::platform::windowing::{open_or_focus_tool_window, ToolWindowKind};
     use base64::{engine::general_purpose, Engine as _};
     use std::{
         ffi::c_void,
@@ -91,14 +92,18 @@ mod windows_surface {
                 LibraryLoader::GetModuleHandleW,
                 Threading::GetCurrentThreadId,
             },
+            UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
             UI::WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
                 GetWindowLongPtrW, GetWindowRect, LoadCursorW, PeekMessageW, PostThreadMessageW,
                 RegisterClassW, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
-                TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, IDC_ARROW,
-                MSG, PM_NOREMOVE, SWP_NOZORDER, SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WM_APP,
-                WM_CREATE, WM_DESTROY, WM_NCCREATE, WM_NCDESTROY, WM_TIMER, WNDCLASSW,
-                WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+                TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HTCLIENT,
+                HTTRANSPARENT, IDC_ARROW, MSG, PM_NOREMOVE, SWP_NOSIZE, SWP_NOZORDER,
+                SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WM_APP, WM_CREATE, WM_DESTROY,
+                WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE,
+                WM_NCDESTROY, WM_NCHITTEST, WM_RBUTTONUP, WM_TIMER, WNDCLASSW,
+                WS_EX_NOREDIRECTIONBITMAP,
+                WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
             },
         },
     };
@@ -109,6 +114,9 @@ mod windows_surface {
     const TIMER_ID: usize = 1;
     const TIMER_MS: u32 = 16;
     const MAX_DIMENSION: u32 = 2048;
+    const DRAG_THRESHOLD_PX: i32 = 4;
+    const ALPHA_HIT_TEST_THRESHOLD: u8 = 12;
+    const RIGHT_CLICK_DIAGNOSTIC_CATEGORY: &str = "native-pet-dcomp-surface-right-click";
     const MAX_FRAME_BYTES: usize = 2048 * 2048 * 4;
     const DEFAULT_FLIP_DURATION_MS: u32 = 900;
 
@@ -126,6 +134,7 @@ mod windows_surface {
         Snapshot(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
     }
 
+    #[derive(Clone)]
     struct SurfaceConfig {
         x: i32,
         y: i32,
@@ -136,6 +145,17 @@ mod windows_surface {
         front_opaque_pixel_count: usize,
         back_opaque_pixel_count: usize,
         flip_duration_ms: u32,
+        app_handle: tauri::AppHandle,
+    }
+
+    #[derive(Default)]
+    struct DcompDragState {
+        dragging: bool,
+        offset_x: i32,
+        offset_y: i32,
+        anchor_x: i32,
+        anchor_y: i32,
+        moved: bool,
     }
 
     struct DcompWindowData {
@@ -144,9 +164,13 @@ mod windows_surface {
         flip_duration_ms: u32,
         started_at: Instant,
         right_click_count: u32,
+        left_click_count: u32,
+        front_bgra_premultiplied: Vec<u8>,
+        drag: DcompDragState,
         front_opaque_pixel_count: usize,
         back_opaque_pixel_count: usize,
         last_error: Option<String>,
+        config: SurfaceConfig,
         engine: Option<DcompEngine>,
     }
 
@@ -165,9 +189,10 @@ mod windows_surface {
     static CONTROLLER: OnceLock<Mutex<Option<SurfaceController>>> = OnceLock::new();
 
     pub(crate) fn open_native_pet_dcomp_surface_spike(
+        app_handle: tauri::AppHandle,
         request: NativePetDcompSurfaceOpenRequest,
     ) -> Result<NativePetSurfaceSnapshot, String> {
-        let config = sanitize_open_request(request)?;
+        let config = sanitize_open_request(app_handle, request)?;
         let controller = ensure_controller()?;
         let (reply_tx, reply_rx) = mpsc::channel();
         controller
@@ -237,6 +262,7 @@ mod windows_surface {
     }
 
     fn sanitize_open_request(
+        app_handle: tauri::AppHandle,
         request: NativePetDcompSurfaceOpenRequest,
     ) -> Result<SurfaceConfig, String> {
         if request.width == 0
@@ -270,6 +296,7 @@ mod windows_surface {
                 .flip_duration_ms
                 .clamp(240, 3000)
                 .max(DEFAULT_FLIP_DURATION_MS.min(3000)),
+            app_handle,
         })
     }
 
@@ -366,9 +393,13 @@ mod windows_surface {
                     flip_duration_ms: config.flip_duration_ms,
                     started_at: Instant::now(),
                     right_click_count: 0,
+                    left_click_count: 0,
+                    front_bgra_premultiplied: config.front_bgra_premultiplied.clone(),
+                    drag: DcompDragState::default(),
                     front_opaque_pixel_count: config.front_opaque_pixel_count,
                     back_opaque_pixel_count: config.back_opaque_pixel_count,
                     last_error: None,
+                    config: config.clone(),
                     engine: None,
                 });
                 let data_ptr = Box::into_raw(data);
@@ -405,6 +436,9 @@ mod windows_surface {
                 data.started_at = Instant::now();
                 data.front_opaque_pixel_count = config.front_opaque_pixel_count;
                 data.back_opaque_pixel_count = config.back_opaque_pixel_count;
+                data.front_bgra_premultiplied = config.front_bgra_premultiplied.clone();
+                data.drag = DcompDragState::default();
+                data.config = config.clone();
                 data.engine = None;
                 SetWindowPos(
                     *hwnd,
@@ -435,19 +469,24 @@ mod windows_surface {
                 data.engine = Some(engine);
                 data.last_error = None;
             }
-            let title = format!(
-                "z-pet native DComp pet surface spike f={} b={}",
-                config.front_opaque_pixel_count, config.back_opaque_pixel_count
-            );
-            let _ = SetWindowTextW(*hwnd, PCWSTR(wide_null(&title).as_ptr()));
+            if let Some(data) = window_data_mut(*hwnd) {
+                update_window_title(*hwnd, data);
+            }
             let _ = ShowWindow(*hwnd, SW_SHOWNOACTIVATE);
-            let _ = windows::Win32::UI::WindowsAndMessaging::SetTimer(
-                Some(*hwnd),
-                TIMER_ID,
-                TIMER_MS,
-                None,
-            );
-            update_flip_transform(*hwnd);
+            // 静态模式不启动 16ms timer：内容只需 create_dcomp_engine 末尾的初始
+            // Commit，DComp 按保留模式持续合成，空闲期零再提交、零 timer 唤醒。
+            if flip_smoke_requested() {
+                let _ = windows::Win32::UI::WindowsAndMessaging::SetTimer(
+                    Some(*hwnd),
+                    TIMER_ID,
+                    TIMER_MS,
+                    None,
+                );
+                update_flip_transform(*hwnd);
+            } else {
+                let _ =
+                    windows::Win32::UI::WindowsAndMessaging::KillTimer(Some(*hwnd), TIMER_ID);
+            }
             Ok(())
         }
     }
@@ -499,6 +538,105 @@ mod windows_surface {
             WM_TIMER => {
                 if wparam.0 == TIMER_ID {
                     update_flip_transform(hwnd);
+                }
+                LRESULT(0)
+            }
+            WM_NCHITTEST => {
+                if point_hits_opaque_pixel(hwnd, lparam) {
+                    LRESULT(HTCLIENT as isize)
+                } else {
+                    LRESULT(HTTRANSPARENT as isize)
+                }
+            }
+            WM_LBUTTONDOWN => {
+                if let Some(data) = window_data_mut(hwnd) {
+                    data.drag.dragging = true;
+                    data.drag.offset_x = low_word_i16(lparam) as i32;
+                    data.drag.offset_y = high_word_i16(lparam) as i32;
+                    data.drag.anchor_x = data.drag.offset_x;
+                    data.drag.anchor_y = data.drag.offset_y;
+                    data.drag.moved = false;
+                    let _ = SetCapture(hwnd);
+                }
+                LRESULT(0)
+            }
+            WM_MOUSEMOVE => {
+                if let Some(data) = window_data_mut(hwnd) {
+                    if data.drag.dragging {
+                        let client_x = low_word_i16(lparam) as i32;
+                        let client_y = high_word_i16(lparam) as i32;
+                        // 4px 阈值内不移动窗口，保留为一次单击；超过后判定为拖动。
+                        if !data.drag.moved
+                            && !drag_exceeds_threshold(
+                                client_x - data.drag.anchor_x,
+                                client_y - data.drag.anchor_y,
+                            )
+                        {
+                            return LRESULT(0);
+                        }
+                        data.drag.moved = true;
+                        let mut rect = RECT::default();
+                        if GetWindowRect(hwnd, &mut rect).is_ok() {
+                            let _ = SetWindowPos(
+                                hwnd,
+                                None,
+                                rect.left + client_x - data.drag.offset_x,
+                                rect.top + client_y - data.drag.offset_y,
+                                0,
+                                0,
+                                SWP_NOSIZE | SWP_NOZORDER,
+                            );
+                        }
+                    }
+                }
+                LRESULT(0)
+            }
+            WM_LBUTTONUP => {
+                if let Some(data) = window_data_mut(hwnd) {
+                    if data.drag.dragging {
+                        data.drag.dragging = false;
+                        if !data.drag.moved {
+                            data.left_click_count = data.left_click_count.saturating_add(1);
+                            update_window_title(hwnd, data);
+                        }
+                    }
+                }
+                let _ = ReleaseCapture();
+                LRESULT(0)
+            }
+            WM_RBUTTONUP => {
+                if let Some(data) = window_data_mut(hwnd) {
+                    data.right_click_count = data.right_click_count.saturating_add(1);
+                    update_window_title(hwnd, data);
+                    if let Err(error) =
+                        open_or_focus_tool_window(&data.config.app_handle, ToolWindowKind::Console)
+                    {
+                        data.last_error =
+                            Some(format!("failed to open console from dcomp surface: {error}"));
+                        crate::commands::diagnostics::append_native_diagnostic_event(
+                            RIGHT_CLICK_DIAGNOSTIC_CATEGORY,
+                            "warn",
+                            &error,
+                        );
+                    }
+                }
+                LRESULT(0)
+            }
+            WM_DPICHANGED => {
+                // DPI 变化（跨显示器拖动 / 系统缩放调整）时采用系统建议矩形，
+                // 保持视觉尺寸连续；表面像素与窗口 1:1，重光栅化留给正式后端。
+                let suggested = lparam.0 as *const RECT;
+                if !suggested.is_null() {
+                    let rect = *suggested;
+                    let _ = SetWindowPos(
+                        hwnd,
+                        None,
+                        rect.left,
+                        rect.top,
+                        rect.right - rect.left,
+                        rect.bottom - rect.top,
+                        SWP_NOZORDER,
+                    );
                 }
                 LRESULT(0)
             }
@@ -624,7 +762,9 @@ mod windows_surface {
         let front_reference: IDCompositionVisual = front_visual
             .cast()
             .map_err(|error| format!("front reference visual3 -> visual: {error}"))?;
-        root.AddVisual(&back_child, true, Some(&front_reference))
+        // back 插在 front 之下：静态（flip 关闭）时 front 朝向观察者置顶显示；
+        // 翻面超过 90° 后 front 被 backface visibility 裁掉，back 自然接替。
+        root.AddVisual(&back_child, false, Some(&front_reference))
             .map_err(|error| format!("root AddVisual(back): {error}"))?;
         target
             .SetRoot(&root)
@@ -642,7 +782,7 @@ mod windows_surface {
             dcomp_device,
             front_visual,
             back_visual,
-            flip_enabled: false,
+            flip_enabled: flip_smoke_requested(),
         })
     }
 
@@ -669,34 +809,59 @@ mod windows_surface {
         let context = surface
             .BeginDraw::<ID2D1DeviceContext>(Some(&update_rect), &mut update_offset)
             .map_err(|error| format!("BeginDraw(ID2D1DeviceContext): {error}"))?;
-        let source = create_d2d_source_bitmap(&context, width, height, bgra_premultiplied)
-            .map_err(|error| format!("CreateBitmap(source): {error}"))?;
-        let clear = D2D1_COLOR_F {
-            r: 0.0,
-            g: 0.0,
-            b: 0.0,
-            a: 0.0,
-        };
-        let destination = D2D_RECT_F {
-            left: update_offset.x as f32,
-            top: update_offset.y as f32,
-            right: update_offset.x as f32 + width as f32,
-            bottom: update_offset.y as f32 + height as f32,
-        };
 
-        context.Clear(Some(&clear));
-        context.DrawBitmap(
-            &source,
-            Some(&destination),
-            1.0,
-            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
-            None,
-            None,
-        );
+        // DComp BeginDraw 返回的 context 已处于打开的 D2D 批次中：不能再对它调用
+        // BeginDraw/EndDraw（EndDraw 返回 D2DERR_WRONG_STATE 0x88990001），
+        // 绘制命令由 IDCompositionSurface::EndDraw 统一提交。
+        if solid_smoke_requested() {
+            context.Clear(Some(&D2D1_COLOR_F {
+                r: 0.85,
+                g: 0.16,
+                b: 0.16,
+                a: 1.0,
+            }));
+        } else {
+            let source = create_d2d_source_bitmap(&context, width, height, bgra_premultiplied)
+                .map_err(|error| format!("CreateBitmap(source): {error}"))?;
+            let clear = D2D1_COLOR_F {
+                r: 0.0,
+                g: 0.0,
+                b: 0.0,
+                a: 0.0,
+            };
+            let destination = D2D_RECT_F {
+                left: update_offset.x as f32,
+                top: update_offset.y as f32,
+                right: update_offset.x as f32 + width as f32,
+                bottom: update_offset.y as f32 + height as f32,
+            };
+
+            context.Clear(Some(&clear));
+            context.DrawBitmap(
+                &source,
+                Some(&destination),
+                1.0,
+                D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+                None,
+                None,
+            );
+        }
         surface
             .EndDraw()
             .map_err(|error| format!("DComp surface EndDraw: {error}"))?;
         Ok(())
+    }
+
+    fn solid_smoke_requested() -> bool {
+        // dev-only 可见性 smoke：ZPET_DCOMP_SOLID_SMOKE=1 时跳过 bitmap 上传，
+        // 直接整面不透明纯色，用于把“批次提交问题”和“位图上传问题”拆开验证。
+        std::env::var("ZPET_DCOMP_SOLID_SMOKE").as_deref() == Ok("1")
+    }
+
+    fn flip_smoke_requested() -> bool {
+        // dev-only 翻面 smoke：ZPET_DCOMP_FLIP_SMOKE=1 时启用 3D 翻面变换，
+        // 验证 DComp 合成变换能否替代 layered 路线的帧烘焙（Wave 3）。
+        std::env::var("ZPET_DCOMP_FLIP_SMOKE").as_deref() == Ok("1")
     }
 
     unsafe fn create_d2d_source_bitmap(
@@ -733,6 +898,7 @@ mod windows_surface {
         if !engine.flip_enabled {
             if let Err(error) = engine.dcomp_device.Commit() {
                 data.last_error = Some(format!("DComp static commit failed: {error}"));
+                attempt_engine_recovery(hwnd);
             }
             return;
         }
@@ -740,7 +906,10 @@ mod windows_surface {
         let elapsed_ms = data.started_at.elapsed().as_millis() as f32;
         let duration_ms = data.flip_duration_ms.max(1) as f32;
         let phase = (elapsed_ms % duration_ms) / duration_ms;
-        let angle = ease_in_out_sine(phase) * 180.0;
+        // 整圈 0..360 旋转而不是每周期 0..180：back 在 angle+180 的相位上，
+        // 回绕点 360≡0 矩阵一致，正反面无缝接续；若只转 180，周期结束时 back
+        // 完全显示的瞬间会被硬切回 front（表现为“闪回”）。
+        let angle = ease_in_out_sine(phase) * 360.0;
         let center_x = data.width as f32 / 2.0;
         let center_y = data.height as f32 / 2.0;
         let depth = (data.width.max(data.height) as f32 * 2.35).max(320.0);
@@ -755,11 +924,80 @@ mod windows_surface {
             data.last_error = Some(format!("DComp back transform failed: {error}"));
             return;
         }
-        if let Err(error) = engine.dcomp_device.Commit() {
-            data.last_error = Some(format!("DComp commit failed: {error}"));
-        } else {
-            data.last_error = None;
+        match engine.dcomp_device.Commit() {
+            Ok(()) => {
+                data.last_error = None;
+            }
+            Err(error) => {
+                data.last_error = Some(format!("DComp commit failed: {error}"));
+                // Commit 失败常见于设备丢失（驱动重置 / 睡眠恢复），用留存的
+                // config 重建整条 D3D/D2D/DComp 链；失败则记录并等下次 open。
+                attempt_engine_recovery(hwnd);
+            }
         }
+    }
+
+    unsafe fn attempt_engine_recovery(hwnd: HWND) {
+        let Some(data) = window_data_mut(hwnd) else {
+            return;
+        };
+        let config = data.config.clone();
+        data.engine = None;
+        match create_dcomp_engine(hwnd, &config) {
+            Ok(engine) => {
+                data.engine = Some(engine);
+                data.last_error = None;
+            }
+            Err(error) => {
+                data.last_error = Some(format!("DComp engine recovery failed: {error}"));
+            }
+        }
+    }
+
+    unsafe fn point_hits_opaque_pixel(hwnd: HWND, lparam: LPARAM) -> bool {
+        let Some(data) = window_data_mut(hwnd) else {
+            return false;
+        };
+        let mut rect = RECT::default();
+        if !GetWindowRect(hwnd, &mut rect).is_ok() {
+            return true;
+        }
+        let x = low_word_i16(lparam) as i32 - rect.left;
+        let y = high_word_i16(lparam) as i32 - rect.top;
+        // 命中按正面图判定（静态显示正面）；翻面过程中为近似值，spike 可接受。
+        bgra_alpha_at(&data.front_bgra_premultiplied, data.width, data.height, x, y)
+            .map(|alpha| alpha >= ALPHA_HIT_TEST_THRESHOLD)
+            .unwrap_or(false)
+    }
+
+    fn bgra_alpha_at(bgra: &[u8], width: u32, height: u32, x: i32, y: i32) -> Option<u8> {
+        if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+            return None;
+        }
+        bgra.get((y as u32 * width + x as u32) as usize * 4 + 3).copied()
+    }
+
+    fn drag_exceeds_threshold(delta_x: i32, delta_y: i32) -> bool {
+        delta_x.abs() >= DRAG_THRESHOLD_PX || delta_y.abs() >= DRAG_THRESHOLD_PX
+    }
+
+    unsafe fn update_window_title(hwnd: HWND, data: &DcompWindowData) {
+        let title = format!(
+            "z-pet native DComp pet surface spike f={} b={} lc={} rc={}",
+            data.front_opaque_pixel_count,
+            data.back_opaque_pixel_count,
+            data.left_click_count,
+            data.right_click_count
+        );
+        let _ = SetWindowTextW(hwnd, PCWSTR(wide_null(&title).as_ptr()));
+    }
+
+    fn low_word_i16(value: LPARAM) -> i16 {
+        (value.0 as u32 & 0xffff) as u16 as i16
+    }
+
+    fn high_word_i16(value: LPARAM) -> i16 {
+        ((value.0 as u32 >> 16) & 0xffff) as u16 as i16
     }
 
     fn flip_matrix(center_x: f32, center_y: f32, angle: f32, depth: f32) -> Matrix4x4 {
@@ -880,6 +1118,26 @@ mod windows_surface {
         fn flip_ease_reaches_midpoint() {
             assert!((ease_in_out_sine(0.5) - 0.5).abs() < 0.001);
         }
+
+        #[test]
+        fn drag_threshold_distinguishes_click_from_drag() {
+            assert!(!drag_exceeds_threshold(3, 3));
+            assert!(!drag_exceeds_threshold(0, 3));
+            assert!(drag_exceeds_threshold(4, 0));
+            assert!(drag_exceeds_threshold(-5, 2));
+            assert!(drag_exceeds_threshold(2, -4));
+        }
+
+        #[test]
+        fn alpha_lookup_respects_bounds() {
+            let bgra = [10u8, 20, 30, 200, 1, 2, 3, 5];
+            assert_eq!(bgra_alpha_at(&bgra, 1, 2, 0, 0), Some(200));
+            assert_eq!(bgra_alpha_at(&bgra, 1, 2, 0, 1), Some(5));
+            assert_eq!(bgra_alpha_at(&bgra, 1, 2, 1, 0), None);
+            assert_eq!(bgra_alpha_at(&bgra, 1, 2, 0, 2), None);
+            assert_eq!(bgra_alpha_at(&bgra, 1, 2, -1, 0), None);
+        }
+
     }
 }
 

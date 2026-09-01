@@ -5,6 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:pet": "node ops/launch-dev-pet.mjs webview",
+    "dev:pet:native": "node ops/launch-dev-pet.mjs native",
+    "dev:pet:dcomp": "node ops/launch-dev-pet.mjs dcomp",
+    "dev:pet:dcomp:solid": "node ops/launch-dev-pet.mjs dcomp-solid",
+    "dev:pet:dcomp:flip": "node ops/launch-dev-pet.mjs dcomp-flip",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",

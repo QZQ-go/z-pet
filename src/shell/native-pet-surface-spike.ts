@@ -418,6 +418,12 @@ export async function readNativePetSurfaceSpikeSnapshot(): Promise<NativePetSurf
 }
 
 export async function closeNativePetDcompSurfaceSpike(): Promise<NativePetSurfaceSpikeSnapshot> {
+	// dev-only 逃生门：VITE_ZPET_DCOMP_PERSIST=1 时忽略关闭调用（含启动期
+	// user-show-intent 回退触发的释放），让伴随诊断窗在整个会话存活；进程退出
+	// 自然回收窗口。用于绕开共享控制器未区分 companion 模式的启动竞态。
+	if (import.meta.env.VITE_ZPET_DCOMP_PERSIST === "1") {
+		return readNativePetDcompSurfaceSpikeSnapshot();
+	}
 	return invoke<NativePetSurfaceSpikeSnapshot>("close_native_pet_dcomp_surface_spike");
 }
 
@@ -692,23 +698,24 @@ async function createNativePetDcompSurfaceFlipInput({
 	]);
 	const frontSource = createFlipImageSource(frontImage);
 	const backSource = createFlipImageSource(backImage);
-	const naturalWidth = Math.max(frontSource.width, backSource.width, 1);
-	const naturalHeight = Math.max(frontSource.height, backSource.height, 1);
-	const plan = createNativePetSurfaceFlipFramePlan({
-		naturalWidth,
-		naturalHeight,
+	const flipSmoke = import.meta.env.VITE_ZPET_DCOMP_FLIP_SMOKE === "1";
+	const plan = createNativePetDcompSurfacePlan({
+		frontWidth: frontSource.width,
+		frontHeight: frontSource.height,
+		backWidth: backSource.width,
+		backHeight: backSource.height,
 		sampleSize,
-		frameCount: 2,
+		flip: flipSmoke,
 	});
 
 	const frontSurface = rasterizeDcompFlipSurface(frontSource, plan);
 	const backSurface = rasterizeDcompFlipSurface(backSource, plan);
 
 	return {
-		width: plan.width,
-		height: plan.height,
-		frontRgbaBase64: frontSurface.rgbaBase64,
-		backRgbaBase64: backSurface.rgbaBase64,
+		width: frontSurface.width,
+		height: frontSurface.height,
+		frontRgbaBase64: uint8ArrayToBase64(frontSurface.rgba),
+		backRgbaBase64: uint8ArrayToBase64(backSurface.rgba),
 		flipDurationMs,
 		diagnostics: {
 			frontOpaquePixelCount: frontSurface.opaquePixelCount,
@@ -813,10 +820,42 @@ export function createNativePetSurfaceFlipFramePlan({
 	};
 }
 
+// plan.drawWidth/drawHeight 是正反两图联合外接框的尺寸；两张图宽高比不同，
+// 直接拉伸到联合框会把较高（或较宽）的一张压扁。按各自宽高比 contain 居中。
+export function resolveDcompSurfaceContainDraw(
+	image: { width: number; height: number },
+	plan: {
+		drawWidth: number;
+		drawHeight: number;
+		centerX: number;
+		centerY: number;
+	},
+): { width: number; height: number; x: number; y: number } {
+	const containScale = Math.min(
+		plan.drawWidth / Math.max(1, image.width),
+		plan.drawHeight / Math.max(1, image.height),
+	);
+	const width = Math.max(1, image.width * containScale);
+	const height = Math.max(1, image.height * containScale);
+	return {
+		width,
+		height,
+		x: plan.centerX - (width / 2),
+		y: plan.centerY - (height / 2),
+	};
+}
+
 function rasterizeDcompFlipSurface(
 	image: NativePetSurfaceFlipImageSource,
-	plan: NativePetSurfaceFlipFramePlan,
-): { rgbaBase64: string; opaquePixelCount: number } {
+	plan: {
+		width: number;
+		height: number;
+		drawWidth: number;
+		drawHeight: number;
+		centerX: number;
+		centerY: number;
+	},
+): { rgba: Uint8ClampedArray; width: number; height: number; opaquePixelCount: number } {
 	const canvas = document.createElement("canvas");
 	canvas.width = plan.width;
 	canvas.height = plan.height;
@@ -828,20 +867,114 @@ function rasterizeDcompFlipSurface(
 	context.clearRect(0, 0, plan.width, plan.height);
 	context.imageSmoothingEnabled = true;
 	context.imageSmoothingQuality = "high";
+	const contain = resolveDcompSurfaceContainDraw(image, plan);
 	context.drawImage(
 		image.canvas,
-		plan.centerX - (plan.drawWidth / 2),
-		plan.centerY - (plan.drawHeight / 2),
-		plan.drawWidth,
-		plan.drawHeight,
+		contain.x,
+		contain.y,
+		contain.width,
+		contain.height,
 	);
 
-	const rgba = context.getImageData(0, 0, plan.width, plan.height).data;
+	const imageData = context.getImageData(0, 0, plan.width, plan.height);
 	return {
-		rgbaBase64: uint8ArrayToBase64(rgba),
-		opaquePixelCount: countOpaquePixels(rgba),
+		rgba: imageData.data,
+		width: plan.width,
+		height: plan.height,
+		opaquePixelCount: countOpaquePixels(imageData.data),
 	};
 }
+
+// DComp 专用表面画布尺寸：窗口透明区域是点击死区（HTTRANSPARENT 只对同线程
+// 下层窗口生效），静态模式必须贴紧正面 sprite；翻面模式下绕 Y 轴旋转的卡片在中段
+// 投影宽度达到对角线长度，宽度需按对角线扩展（留 15% 透视余量），否则旋转中会被
+// 窗口边界切角。
+export function createNativePetDcompSurfacePlan({
+	frontWidth,
+	frontHeight,
+	backWidth,
+	backHeight,
+	sampleSize,
+	flip,
+}: {
+	frontWidth: number;
+	frontHeight: number;
+	backWidth: number;
+	backHeight: number;
+	sampleSize: number;
+	flip: boolean;
+}): {
+	width: number;
+	height: number;
+	drawWidth: number;
+	drawHeight: number;
+	centerX: number;
+	centerY: number;
+} {
+	const frontW = Math.max(1, frontWidth);
+	const frontH = Math.max(1, frontHeight);
+	const unionW = Math.max(frontW, Math.max(1, backWidth));
+	const unionH = Math.max(frontH, Math.max(1, backHeight));
+	const scale = Math.min(1, sampleSize / Math.max(unionW, unionH));
+	const drawWidth = Math.max(1, Math.round((flip ? unionW : frontW) * scale));
+	const drawHeight = Math.max(1, Math.round((flip ? unionH : frontH) * scale));
+	const margin = FRAME_PADDING_PX;
+	const width = flip
+		? Math.ceil(Math.hypot(unionW, unionH) * scale * 1.15) + margin * 2
+		: drawWidth + margin * 2;
+	const height = drawHeight + margin * 2;
+	return {
+		width,
+		height,
+		drawWidth,
+		drawHeight,
+		centerX: width / 2,
+		centerY: height / 2,
+	};
+}
+
+
+// 静态模式下把表面裁剪到 alpha 边界：DComp 窗口的透明区域点击既不能命中本窗口
+// （HTTRANSPARENT 只对同线程下层窗口生效），也不能穿透到其他线程的 WebView 宿主，
+// 形成死区；贴紧 sprite 后死区只剩 margin 发丝线。flip 模式保留动画预留空间，
+// 取正反两面的联合边界。
+export function resolveDcompSurfaceAlphaCrop(
+	surfaces: readonly { rgba: Uint8ClampedArray; width: number; height: number }[],
+	margin: number,
+	threshold: number,
+): { x: number; y: number; width: number; height: number } {
+	let left = Number.POSITIVE_INFINITY;
+	let top = Number.POSITIVE_INFINITY;
+	let right = Number.NEGATIVE_INFINITY;
+	let bottom = Number.NEGATIVE_INFINITY;
+	for (const surface of surfaces) {
+		for (let y = 0; y < surface.height; y += 1) {
+			for (let x = 0; x < surface.width; x += 1) {
+				if (surface.rgba[(y * surface.width + x) * 4 + 3] > threshold) {
+					left = Math.min(left, x);
+					top = Math.min(top, y);
+					right = Math.max(right, x);
+					bottom = Math.max(bottom, y);
+				}
+			}
+		}
+	}
+	if (right < left || bottom < top) {
+		return { x: 0, y: 0, width: 1, height: 1 };
+	}
+	const surface = surfaces[0];
+	const x = Math.max(0, left - margin);
+	const y = Math.max(0, top - margin);
+	const rightEdge = Math.min(surface.width - 1, right + margin);
+	const bottomEdge = Math.min(surface.height - 1, bottom + margin);
+	return {
+		x,
+		y,
+		width: Math.max(1, rightEdge - x + 1),
+		height: Math.max(1, bottomEdge - y + 1),
+	};
+}
+
 
 async function ensureImageDecoded(image: HTMLImageElement): Promise<void> {
 	if (image.complete && image.naturalWidth > 0 && image.naturalHeight > 0) {
@@ -864,6 +997,9 @@ async function ensureImageDecoded(image: HTMLImageElement): Promise<void> {
 function loadImageElement(src: string): Promise<HTMLImageElement> {
 	const image = new Image();
 	image.decoding = "async";
+	// asset.localhost 上的导入套组素材必须以 anonymous 加载，否则 canvas 会被
+	// 跨域污染，rasterize 时的 getImageData 直接抛 SecurityError。
+	image.crossOrigin = "anonymous";
 	image.src = src;
 
 	return ensureImageDecoded(image).then(() => image);

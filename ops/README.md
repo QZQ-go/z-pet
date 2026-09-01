@@ -2,6 +2,20 @@
 
 `ops/` contains local maintenance and verification helpers for this package.
 
+## Dev Pet Launcher
+
+Use this helper to launch the desktop pet dev instance with an explicit, mutually exclusive renderer mode instead of hand-assembled env vars. It refuses to start when port 1420 is already listening (another branch's instance or an orphaned vite process).
+
+```bash
+npm run dev:pet              # webview renderer (default)
+npm run dev:pet:native       # native layered window spike (owns host visibility)
+npm run dev:pet:dcomp        # dcomp companion diagnostic window (host stays visible)
+npm run dev:pet:dcomp:solid  # dcomp solid-color visibility smoke
+npm run dev:pet:dcomp:flip   # dcomp 3d flip smoke
+```
+
+Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Mode semantics are documented in `docs/development/2026-08-28-dcomp-revival-roadmap.md`.
+
 ## Visible Pet Performance Measurement
 
 Use this helper when collecting Windows visible-pet performance evidence. The historical WebView optimization route is archived in `docs/development/done/2026-06-25-windows-visible-pet-performance-roadmap.md`; copy only concise observations into the relevant active, deferred, or done development record.

@@ -98,10 +98,13 @@ pub(crate) fn read_native_pet_surface_spike_snapshot() -> Result<NativePetSurfac
 
 #[tauri::command]
 pub(crate) fn open_native_pet_dcomp_surface_spike(
+    app_handle: tauri::AppHandle,
     request: NativePetDcompSurfaceOpenRequest,
 ) -> Result<NativePetSurfaceSnapshot, String> {
     record_native_pet_surface_command("open_native_pet_dcomp_surface_spike", || {
-        crate::platform::native_pet_dcomp_surface::open_native_pet_dcomp_surface_spike(request)
+        crate::platform::native_pet_dcomp_surface::open_native_pet_dcomp_surface_spike(
+            app_handle, request,
+        )
     })
 }
 
