@@ -5,6 +5,7 @@ use crate::commands::native_pet_surface::{
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn open_native_pet_dcomp_surface_spike(
+    _app_handle: tauri::AppHandle,
     _request: NativePetDcompSurfaceOpenRequest,
 ) -> Result<NativePetSurfaceSnapshot, String> {
     Err(
@@ -48,6 +49,11 @@ pub(crate) fn inject_native_pet_dcomp_surface_device_loss(
 pub(crate) fn read_native_pet_dcomp_surface_spike_snapshot(
 ) -> Result<NativePetSurfaceSnapshot, String> {
     Ok(unsupported_snapshot())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn is_native_pet_dcomp_surface_open() -> bool {
+    false
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -137,6 +143,7 @@ mod windows_surface {
             },
             UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
             UI::WindowsAndMessaging::GetCursorPos,
+            UI::WindowsAndMessaging::GetMessagePos,
             UI::WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
                 GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
@@ -207,8 +214,10 @@ mod windows_surface {
     #[derive(Default)]
     struct DcompDragState {
         dragging: bool,
-        offset_x: i32,
-        offset_y: i32,
+        // 按下时刻光标相对窗口原点的抓取偏移（屏幕坐标系）。
+        grab_offset_x: i32,
+        grab_offset_y: i32,
+        // 按下时刻的光标屏幕坐标，仅用于点击/拖动阈值判定。
         anchor_x: i32,
         anchor_y: i32,
         moved: bool,
@@ -279,6 +288,13 @@ mod windows_surface {
     static CONTROLLER: OnceLock<Mutex<Option<SurfaceController>>> = OnceLock::new();
     static TOPMOST_ENFORCED: std::sync::atomic::AtomicBool =
         std::sync::atomic::AtomicBool::new(true);
+
+    pub(crate) fn is_native_pet_dcomp_surface_open() -> bool {
+        CONTROLLER
+            .get()
+            .and_then(|mutex| mutex.lock().ok())
+            .is_some_and(|guard| guard.is_some())
+    }
 
     pub(crate) fn open_native_pet_dcomp_surface_spike(
         app_handle: tauri::AppHandle,
@@ -1169,16 +1185,24 @@ mod windows_surface {
             WM_LBUTTONDOWN => {
                 if let Some(data) = window_data_mut(hwnd) {
                     data.drag.dragging = true;
-                    data.drag.offset_x = low_word_i16(lparam) as i32;
-                    data.drag.offset_y = high_word_i16(lparam) as i32;
-                    data.drag.anchor_x = data.drag.offset_x;
-                    data.drag.anchor_y = data.drag.offset_y;
-                    data.drag.moved = false;
+                    // 拖动定位统一用消息时刻的屏幕绝对坐标：排队中的
+                    // WM_MOUSEMOVE 若按 client 坐标 + 当前窗口矩形推算，
+                    // 会把中间位移重复累加导致越拖越偏。
+                    let press_screen = message_pos_screen(GetMessagePos());
+                    data.drag.anchor_x = press_screen.0;
+                    data.drag.anchor_y = press_screen.1;
                     let mut rect = RECT::default();
                     if GetWindowRect(hwnd, &mut rect).is_ok() {
                         data.drag.window_anchor_x = rect.left;
                         data.drag.window_anchor_y = rect.top;
+                        data.drag.grab_offset_x = press_screen.0 - rect.left;
+                        data.drag.grab_offset_y = press_screen.1 - rect.top;
+                    } else {
+                        // 无边框 popup 的 client 原点等价于窗口原点。
+                        data.drag.grab_offset_x = low_word_i16(lparam) as i32;
+                        data.drag.grab_offset_y = high_word_i16(lparam) as i32;
                     }
+                    data.drag.moved = false;
                     let anchor_generation = if let Ok(mut anchor) = data.host_drag_anchor.lock() {
                         anchor.generation = anchor.generation.wrapping_add(1);
                         anchor.position = None;
@@ -1212,46 +1236,46 @@ mod windows_surface {
             WM_MOUSEMOVE => {
                 if let Some(data) = window_data_mut(hwnd) {
                     if data.drag.dragging {
-                        let client_x = low_word_i16(lparam) as i32;
-                        let client_y = high_word_i16(lparam) as i32;
+                        let cursor_screen = message_pos_screen(GetMessagePos());
                         // 4px 阈值内不移动窗口，保留为一次单击；超过后判定为拖动。
                         if !data.drag.moved
                             && !drag_exceeds_threshold(
-                                client_x - data.drag.anchor_x,
-                                client_y - data.drag.anchor_y,
+                                cursor_screen.0 - data.drag.anchor_x,
+                                cursor_screen.1 - data.drag.anchor_y,
                             )
                         {
                             return LRESULT(0);
                         }
                         data.drag.moved = true;
-                        let mut rect = RECT::default();
-                        if GetWindowRect(hwnd, &mut rect).is_ok() {
-                            let new_left = rect.left + client_x - data.drag.offset_x;
-                            let new_top = rect.top + client_y - data.drag.offset_y;
-                            let _ = SetWindowPos(
-                                hwnd,
-                                None,
-                                new_left,
-                                new_top,
-                                0,
-                                0,
-                                SWP_NOSIZE | SWP_NOZORDER,
-                            );
-                            if let Some(host_position) = data
-                                .host_drag_anchor
-                                .lock()
-                                .ok()
-                                .and_then(|anchor| anchor.position)
-                            {
-                                let host_x = host_position.0;
-                                let host_y = host_position.1;
-                                if let Err(error) = dispatch_host_window_position(
-                                    &data.app_handle,
-                                    host_x + new_left - data.drag.window_anchor_x,
-                                    host_y + new_top - data.drag.window_anchor_y,
-                                ) {
-                                    data.last_error = Some(error);
-                                }
+                        // 幂等定位：新原点只依赖光标绝对位置与按下时抓取偏移，
+                        // 连续排队的移动事件不会叠加中间窗口位移。
+                        let (new_left, new_top) = drag_window_origin(
+                            (data.drag.grab_offset_x, data.drag.grab_offset_y),
+                            cursor_screen,
+                        );
+                        let _ = SetWindowPos(
+                            hwnd,
+                            None,
+                            new_left,
+                            new_top,
+                            0,
+                            0,
+                            SWP_NOSIZE | SWP_NOZORDER,
+                        );
+                        if let Some(host_position) = data
+                            .host_drag_anchor
+                            .lock()
+                            .ok()
+                            .and_then(|anchor| anchor.position)
+                        {
+                            let host_x = host_position.0;
+                            let host_y = host_position.1;
+                            if let Err(error) = dispatch_host_window_position(
+                                &data.app_handle,
+                                host_x + new_left - data.drag.window_anchor_x,
+                                host_y + new_top - data.drag.window_anchor_y,
+                            ) {
+                                data.last_error = Some(error);
                             }
                         }
                     }
@@ -1733,6 +1757,27 @@ mod windows_surface {
         delta_x.abs() >= DRAG_THRESHOLD_PX || delta_y.abs() >= DRAG_THRESHOLD_PX
     }
 
+    /// 解包 `GetMessagePos` 的打包屏幕坐标（有符号 16 位 x/y）。
+    fn message_pos_screen(value: u32) -> (i32, i32) {
+        (
+            (value & 0xffff) as u16 as i16 as i32,
+            ((value >> 16) & 0xffff) as u16 as i16 as i32,
+        )
+    }
+
+    /// 由按下时抓取偏移与光标屏幕坐标计算窗口新原点。
+    /// 结果只依赖绝对坐标，与窗口当前所处位置无关，因此对连续
+    /// 排队的移动事件幂等，不会累计漂移。
+    fn drag_window_origin(
+        grab_offset: (i32, i32),
+        cursor_screen: (i32, i32),
+    ) -> (i32, i32) {
+        (
+            cursor_screen.0 - grab_offset.0,
+            cursor_screen.1 - grab_offset.1,
+        )
+    }
+
     unsafe fn update_window_title(hwnd: HWND, data: &DcompWindowData) {
         let title = format!(
             "z-pet native DComp pet surface spike f={} b={} lc={} rc={}",
@@ -1962,6 +2007,24 @@ mod windows_surface {
         }
 
         #[test]
+        fn message_pos_unpacks_signed_screen_coords() {
+            assert_eq!(message_pos_screen(0x0046_002A), (42, 70));
+            assert_eq!(message_pos_screen(0xFFFB_FFF6), (-10, -5));
+        }
+
+        #[test]
+        fn drag_window_origin_is_idempotent_for_queued_moves() {
+            // 按下：光标屏幕 (110, 60)，窗口原点 (100, 50) → 抓取偏移 (10, 10)。
+            let grab_offset = (110 - 100, 60 - 50);
+            assert_eq!(drag_window_origin(grab_offset, (110, 60)), (100, 50));
+
+            // 两条连续排队的移动事件：无论窗口是否已在上一条事件里移动，
+            // 新原点都只由光标绝对位置决定，不叠加中间位移。
+            assert_eq!(drag_window_origin(grab_offset, (120, 70)), (110, 60));
+            assert_eq!(drag_window_origin(grab_offset, (130, 80)), (120, 70));
+        }
+
+        #[test]
         fn once_single_visual_swaps_content_at_ninety_degrees() {
             let before = once_presentation_for_angle(89.0, false);
             assert_eq!(before.content_side, DcompContentSide::Source);
@@ -2188,7 +2251,7 @@ mod windows_surface {
 #[cfg(target_os = "windows")]
 pub(crate) use windows_surface::{
     close_native_pet_dcomp_surface_spike, hide_native_pet_dcomp_surface_spike,
-    inject_native_pet_dcomp_surface_device_loss, open_native_pet_dcomp_surface_spike,
-    read_native_pet_dcomp_surface_spike_snapshot, set_native_pet_dcomp_surface_zorder,
-    show_native_pet_dcomp_surface_spike,
+    inject_native_pet_dcomp_surface_device_loss, is_native_pet_dcomp_surface_open,
+    open_native_pet_dcomp_surface_spike, read_native_pet_dcomp_surface_spike_snapshot,
+    set_native_pet_dcomp_surface_zorder, show_native_pet_dcomp_surface_spike,
 };

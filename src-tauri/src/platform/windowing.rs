@@ -286,6 +286,28 @@ fn close_resize_editor_window<R: Runtime>(manager: &impl Manager<R>) {
     let _ = window.close();
 }
 
+/// 主桌宠窗口显隐切换时同步独立 DComp 原生窗口的可见性，
+/// 避免托盘/快捷键只隐藏 WebView 而桌宠原生前端仍然可见。
+/// DComp spike 未开启时（含非 Windows 平台）是空操作。
+fn sync_native_dcomp_surface_with_pet_visibility(visible: bool) {
+    if !crate::platform::native_pet_dcomp_surface::is_native_pet_dcomp_surface_open() {
+        return;
+    }
+
+    let result = if visible {
+        crate::platform::native_pet_dcomp_surface::show_native_pet_dcomp_surface_spike()
+    } else {
+        crate::platform::native_pet_dcomp_surface::hide_native_pet_dcomp_surface_spike()
+    };
+    if let Err(error) = result {
+        crate::commands::diagnostics::append_native_diagnostic_event(
+            "system-presence-dcomp-visibility",
+            "warn",
+            &error,
+        );
+    }
+}
+
 pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
     let snapshot = read_pet_presence_snapshot(manager);
     if snapshot.active_presence == PetPresenceTarget::ChatDocked {
@@ -302,6 +324,7 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
 
     let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
         set_pet_visibility_reason(manager, PetVisibilityReason::Visible);
+        sync_native_dcomp_surface_with_pet_visibility(true);
         record_user_visibility_action("show-pet", PetVisibilityReason::Visible);
         return Ok(());
     };
@@ -309,6 +332,7 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
     show_and_focus_webview_window(manager, &window)?;
     let _ = window.set_always_on_top(true);
     set_pet_visibility_reason(manager, PetVisibilityReason::Visible);
+    sync_native_dcomp_surface_with_pet_visibility(true);
     record_user_visibility_action("show-pet", PetVisibilityReason::Visible);
     Ok(())
 }
@@ -330,12 +354,14 @@ pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
 
     let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
         set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
+        sync_native_dcomp_surface_with_pet_visibility(false);
         record_user_visibility_action("hide-pet", PetVisibilityReason::HiddenByUser);
         return Ok(());
     };
 
     window.hide().map_err(|error| error.to_string())?;
     set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
+    sync_native_dcomp_surface_with_pet_visibility(false);
     record_user_visibility_action("hide-pet", PetVisibilityReason::HiddenByUser);
     Ok(())
 }
@@ -618,7 +644,10 @@ fn register_native_chat_handoff<R: Runtime>(
 
         if let Some(window) = ready_handle.get_webview_window(MAIN_WINDOW_LABEL) {
             match window.hide() {
-                Ok(()) => mark_main_pet_hidden_by_chat_handoff(&ready_handle),
+                Ok(()) => {
+                    mark_main_pet_hidden_by_chat_handoff(&ready_handle);
+                    sync_native_dcomp_surface_with_pet_visibility(false);
+                }
                 Err(error) => {
                     crate::commands::diagnostics::append_native_diagnostic_event(
                         "system-presence-chat-handoff-hide",
