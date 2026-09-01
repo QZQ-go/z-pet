@@ -3,11 +3,53 @@
 import { describe, expect, it } from "vitest";
 import {
 	createNativePetDcompSurfacePlan,
+	resolveDcompFlipModeForProjection,
 	resolveDcompSurfaceContainDraw,
 } from "./native-pet-surface-spike";
+import type { PetRuntimeAnimationProjection } from "../runtime/pet-runtime-contract";
 
 
+function createProjection(
+	overrides: Partial<PetRuntimeAnimationProjection> = {},
+): PetRuntimeAnimationProjection {
+	return {
+		generation: 1,
+		actionId: null,
+		visualSlot: "idle",
+		fromVisualSlot: "idle",
+		frontSrc: "/idle.png",
+		backSrc: "/idle.png",
+		playbackMode: "loop",
+		durationMs: 2400,
+		effectPresets: ["translate-y-bob"],
+		transition: "static",
+		returnTarget: null,
+		...overrides,
+	};
+}
 
+
+describe("dcomp projection mode", () => {
+	it("keeps a static projection static", () => {
+		expect(resolveDcompFlipModeForProjection(createProjection())).toBe("static");
+	});
+
+	it("uses one finite flip for a runtime transition", () => {
+		expect(
+			resolveDcompFlipModeForProjection(
+				createProjection({
+					generation: 2,
+					visualSlot: "working",
+					fromVisualSlot: "idle",
+					frontSrc: "/idle.png",
+					backSrc: "/working.png",
+					playbackMode: "loop",
+					transition: "flip",
+				}),
+			),
+		).toBe("once");
+	});
+});
 
 describe("dcomp surface plan", () => {
 	it("hugs the front face tightly in static mode", () => {

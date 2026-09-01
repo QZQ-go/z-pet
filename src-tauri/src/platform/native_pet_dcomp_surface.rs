@@ -1,5 +1,5 @@
 use crate::commands::native_pet_surface::{
-    NativePetDcompSurfaceOpenRequest, NativePetSurfaceSnapshot,
+    NativePetDcompFlipMode, NativePetDcompSurfaceOpenRequest, NativePetSurfaceSnapshot,
 };
 
 #[cfg(not(target_os = "windows"))]
@@ -49,7 +49,7 @@ mod windows_surface {
     use std::{
         ffi::c_void,
         ptr::null_mut,
-        sync::{mpsc, Mutex, OnceLock},
+        sync::{mpsc, Arc, Mutex, OnceLock},
         thread,
         time::{Duration, Instant},
     };
@@ -120,12 +120,14 @@ mod windows_surface {
     const DRAG_THRESHOLD_PX: i32 = 4;
     const ALPHA_HIT_TEST_THRESHOLD: u8 = 12;
     const RIGHT_CLICK_DIAGNOSTIC_CATEGORY: &str = "native-pet-dcomp-surface-right-click";
+    const MAIN_THREAD_DIAGNOSTIC_CATEGORY: &str = "native-pet-dcomp-main-thread";
     const MAX_FRAME_BYTES: usize = 2048 * 2048 * 4;
     const DEFAULT_FLIP_DURATION_MS: u32 = 900;
 
     struct SurfaceController {
         sender: mpsc::Sender<SurfaceCommand>,
         thread_id: u32,
+        app_handle: Arc<tauri::AppHandle>,
     }
 
     enum SurfaceCommand {
@@ -135,6 +137,10 @@ mod windows_surface {
         ),
         Close(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
         Show(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
+        SetZOrder(
+            bool,
+            mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>,
+        ),
         Snapshot(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
     }
 
@@ -149,7 +155,7 @@ mod windows_surface {
         front_opaque_pixel_count: usize,
         back_opaque_pixel_count: usize,
         flip_duration_ms: u32,
-        app_handle: tauri::AppHandle,
+        flip_mode: NativePetDcompFlipMode,
     }
 
     #[derive(Default)]
@@ -162,14 +168,19 @@ mod windows_surface {
         moved: bool,
         window_anchor_x: i32,
         window_anchor_y: i32,
-        host_anchor_x: Option<i32>,
-        host_anchor_y: Option<i32>,
+    }
+
+    #[derive(Default)]
+    struct HostDragAnchor {
+        generation: u64,
+        position: Option<(i32, i32)>,
     }
 
     struct DcompWindowData {
         width: u32,
         height: u32,
         flip_duration_ms: u32,
+        flip_mode: NativePetDcompFlipMode,
         started_at: Instant,
         right_click_count: u32,
         left_click_count: u32,
@@ -178,6 +189,8 @@ mod windows_surface {
         front_opaque_pixel_count: usize,
         back_opaque_pixel_count: usize,
         last_error: Option<String>,
+        app_handle: Arc<tauri::AppHandle>,
+        host_drag_anchor: Arc<Mutex<HostDragAnchor>>,
         config: SurfaceConfig,
         engine: Option<DcompEngine>,
     }
@@ -191,19 +204,21 @@ mod windows_surface {
         dcomp_device: IDCompositionDevice2,
         front_visual: IDCompositionVisual3,
         back_visual: IDCompositionVisual3,
-        flip_enabled: bool,
+        flip_mode: NativePetDcompFlipMode,
     }
 
     static CONTROLLER: OnceLock<Mutex<Option<SurfaceController>>> = OnceLock::new();
     static NATIVE_MENU_OPEN: std::sync::atomic::AtomicBool =
         std::sync::atomic::AtomicBool::new(false);
+    static TOPMOST_ENFORCED: std::sync::atomic::AtomicBool =
+        std::sync::atomic::AtomicBool::new(true);
 
     pub(crate) fn open_native_pet_dcomp_surface_spike(
         app_handle: tauri::AppHandle,
         request: NativePetDcompSurfaceOpenRequest,
     ) -> Result<NativePetSurfaceSnapshot, String> {
-        let config = sanitize_open_request(app_handle, request)?;
-        let controller = ensure_controller()?;
+        let config = sanitize_open_request(request)?;
+        let controller = ensure_controller(Some(app_handle))?;
         let (reply_tx, reply_rx) = mpsc::channel();
         controller
             .sender
@@ -215,8 +230,23 @@ mod windows_surface {
             .map_err(|error| format!("native pet DComp surface thread did not reply: {error}"))?
     }
 
+    pub(crate) fn set_native_pet_dcomp_surface_zorder(
+        topmost: bool,
+    ) -> Result<NativePetSurfaceSnapshot, String> {
+        let controller = ensure_controller(None)?;
+        let (reply_tx, reply_rx) = mpsc::channel();
+        controller
+            .sender
+            .send(SurfaceCommand::SetZOrder(topmost, reply_tx))
+            .map_err(|error| format!("native pet DComp surface channel send failed: {error}"))?;
+        wake_surface_thread(controller.thread_id);
+        reply_rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|error| format!("native pet DComp surface thread did not reply: {error}"))?
+    }
+
     pub(crate) fn show_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
-        let controller = ensure_controller()?;
+        let controller = ensure_controller(None)?;
         let (reply_tx, reply_rx) = mpsc::channel();
         controller
             .sender
@@ -230,7 +260,7 @@ mod windows_surface {
 
     pub(crate) fn close_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String>
     {
-        let controller = ensure_controller()?;
+        let controller = ensure_controller(None)?;
         let (reply_tx, reply_rx) = mpsc::channel();
         controller
             .sender
@@ -244,7 +274,7 @@ mod windows_surface {
 
     pub(crate) fn read_native_pet_dcomp_surface_spike_snapshot(
     ) -> Result<NativePetSurfaceSnapshot, String> {
-        let controller = ensure_controller()?;
+        let controller = ensure_controller(None)?;
         let (reply_tx, reply_rx) = mpsc::channel();
         controller
             .sender
@@ -256,7 +286,9 @@ mod windows_surface {
             .map_err(|error| format!("native pet DComp surface thread did not reply: {error}"))?
     }
 
-    fn ensure_controller() -> Result<SurfaceController, String> {
+    fn ensure_controller(
+        app_handle: Option<tauri::AppHandle>,
+    ) -> Result<SurfaceController, String> {
         let mutex = CONTROLLER.get_or_init(|| Mutex::new(None));
         let mut guard = mutex
             .lock()
@@ -266,11 +298,18 @@ mod windows_surface {
             return Ok(controller.clone());
         }
 
+        let app_handle = app_handle.ok_or_else(|| {
+            "native pet DComp surface controller has not been opened".to_string()
+        })?;
+        let app_handle = Arc::new(app_handle);
+        let thread_app_handle = Arc::clone(&app_handle);
         let (command_tx, command_rx) = mpsc::channel::<SurfaceCommand>();
         let (thread_id_tx, thread_id_rx) = mpsc::channel::<u32>();
         thread::Builder::new()
             .name("z-pet-native-dcomp-surface-spike".to_string())
-            .spawn(move || run_surface_thread(command_rx, thread_id_tx))
+            .spawn(move || {
+                run_surface_thread(command_rx, thread_id_tx, thread_app_handle)
+            })
             .map_err(|error| format!("native pet DComp surface thread spawn failed: {error}"))?;
 
         let thread_id = thread_id_rx
@@ -279,13 +318,13 @@ mod windows_surface {
         let controller = SurfaceController {
             sender: command_tx,
             thread_id,
+            app_handle,
         };
         *guard = Some(controller.clone());
         Ok(controller)
     }
 
     fn sanitize_open_request(
-        app_handle: tauri::AppHandle,
         request: NativePetDcompSurfaceOpenRequest,
     ) -> Result<SurfaceConfig, String> {
         if request.width == 0
@@ -319,7 +358,7 @@ mod windows_surface {
                 .flip_duration_ms
                 .clamp(240, 3000)
                 .max(DEFAULT_FLIP_DURATION_MS.min(3000)),
-            app_handle,
+            flip_mode: request.flip_mode,
         })
     }
 
@@ -360,6 +399,7 @@ mod windows_surface {
     fn run_surface_thread(
         command_rx: mpsc::Receiver<SurfaceCommand>,
         thread_id_tx: mpsc::Sender<u32>,
+        app_handle: Arc<tauri::AppHandle>,
     ) {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
@@ -369,7 +409,7 @@ mod windows_surface {
 
             let mut hwnd = HWND(null_mut());
             loop {
-                process_pending_commands(&command_rx, &mut hwnd);
+                process_pending_commands(&command_rx, &mut hwnd, &app_handle);
                 let result = GetMessageW(&mut message, None, 0, 0);
                 if result.0 <= 0 {
                     break;
@@ -383,11 +423,16 @@ mod windows_surface {
         }
     }
 
-    fn process_pending_commands(command_rx: &mpsc::Receiver<SurfaceCommand>, hwnd: &mut HWND) {
+    fn process_pending_commands(
+        command_rx: &mpsc::Receiver<SurfaceCommand>,
+        hwnd: &mut HWND,
+        app_handle: &Arc<tauri::AppHandle>,
+    ) {
         while let Ok(command) = command_rx.try_recv() {
             match command {
                 SurfaceCommand::Open(config, reply) => {
-                    let result = open_or_update_surface(hwnd, config).map(|()| snapshot_for(*hwnd));
+                    let result = open_or_update_surface(hwnd, config, Arc::clone(app_handle))
+                        .map(|()| snapshot_for(*hwnd));
                     let _ = reply.send(result);
                 }
                 SurfaceCommand::Close(reply) => {
@@ -407,6 +452,22 @@ mod windows_surface {
                     }
                     let _ = reply.send(Ok(snapshot_for(*hwnd)));
                 }
+                SurfaceCommand::SetZOrder(enforce, reply) => {
+                    unsafe {
+                        TOPMOST_ENFORCED.store(enforce, std::sync::atomic::Ordering::SeqCst);
+                        // 恢复时推到置顶层最前；暂停时不降级——主窗口通过
+                        // setAlwaysOnTop(true) 在置顶层内排到 DComp 前面即可。
+                        if enforce && !hwnd.0.is_null() {
+                            let _ = SetWindowPos(
+                                *hwnd,
+                                Some(HWND_TOPMOST),
+                                0, 0, 0, 0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                            );
+                        }
+                    }
+                    let _ = reply.send(Ok(snapshot_for(*hwnd)));
+                }
                 SurfaceCommand::Snapshot(reply) => {
                     let _ = reply.send(Ok(snapshot_for(*hwnd)));
                 }
@@ -414,7 +475,11 @@ mod windows_surface {
         }
     }
 
-    fn open_or_update_surface(hwnd: &mut HWND, config: SurfaceConfig) -> Result<(), String> {
+    fn open_or_update_surface(
+        hwnd: &mut HWND,
+        config: SurfaceConfig,
+        app_handle: Arc<tauri::AppHandle>,
+    ) -> Result<(), String> {
         unsafe {
             if hwnd.0.is_null() {
                 register_window_class()?;
@@ -422,6 +487,7 @@ mod windows_surface {
                     width: config.width,
                     height: config.height,
                     flip_duration_ms: config.flip_duration_ms,
+                    flip_mode: config.flip_mode,
                     started_at: Instant::now(),
                     right_click_count: 0,
                     left_click_count: 0,
@@ -430,6 +496,8 @@ mod windows_surface {
                     front_opaque_pixel_count: config.front_opaque_pixel_count,
                     back_opaque_pixel_count: config.back_opaque_pixel_count,
                     last_error: None,
+                    app_handle,
+                    host_drag_anchor: Arc::new(Mutex::new(HostDragAnchor::default())),
                     config: config.clone(),
                     engine: None,
                 });
@@ -464,6 +532,7 @@ mod windows_surface {
                 data.width = config.width;
                 data.height = config.height;
                 data.flip_duration_ms = config.flip_duration_ms;
+                data.flip_mode = config.flip_mode;
                 data.started_at = Instant::now();
                 data.front_opaque_pixel_count = config.front_opaque_pixel_count;
                 data.back_opaque_pixel_count = config.back_opaque_pixel_count;
@@ -499,25 +568,19 @@ mod windows_surface {
             if let Some(data) = window_data_mut(*hwnd) {
                 data.engine = Some(engine);
                 data.last_error = None;
-            }
-            if let Some(data) = window_data_mut(*hwnd) {
                 update_window_title(*hwnd, data);
             }
             let _ = ShowWindow(*hwnd, SW_SHOWNOACTIVATE);
             // 静态模式不启动 16ms timer：内容只需 create_dcomp_engine 末尾的初始
             // Commit，DComp 按保留模式持续合成，空闲期零再提交、零 timer 唤醒。
-            if flip_smoke_requested() {
-                let _ = windows::Win32::UI::WindowsAndMessaging::SetTimer(
-                    Some(*hwnd),
-                    TIMER_ID,
-                    TIMER_MS,
-                    None,
-                );
-                update_flip_transform(*hwnd);
-            } else {
-                let _ =
-                    windows::Win32::UI::WindowsAndMessaging::KillTimer(Some(*hwnd), TIMER_ID);
-            }
+            // 呼吸与翻面共用 16ms 定时器（flip_smoke 时翻面+呼吸，否则仅呼吸）。
+            let _ = windows::Win32::UI::WindowsAndMessaging::SetTimer(
+                Some(*hwnd),
+                TIMER_ID,
+                TIMER_MS,
+                None,
+            );
+            update_flip_transform(*hwnd);
             Ok(())
         }
     }
@@ -550,6 +613,104 @@ mod windows_surface {
         Ok(())
     }
 
+    fn queue_host_drag_anchor(
+        app_handle: &Arc<tauri::AppHandle>,
+        host_drag_anchor: &Arc<Mutex<HostDragAnchor>>,
+        generation: u64,
+    ) -> Result<(), String> {
+        let main_app_handle = Arc::clone(app_handle);
+        let shared_anchor = Arc::clone(host_drag_anchor);
+        app_handle
+            .run_on_main_thread(move || {
+                let position = main_app_handle
+                    .get_webview_window("main")
+                    .and_then(|window| window.outer_position().ok())
+                    .map(|position| (position.x, position.y));
+                if let Ok(mut anchor) = shared_anchor.lock() {
+                    if anchor.generation == generation {
+                        anchor.position = position;
+                    }
+                }
+            })
+            .map_err(|error| format!("failed to queue DComp host position query: {error}"))
+    }
+
+    fn dispatch_host_window_position(
+        app_handle: &Arc<tauri::AppHandle>,
+        x: i32,
+        y: i32,
+    ) -> Result<(), String> {
+        let main_app_handle = Arc::clone(app_handle);
+        app_handle
+            .run_on_main_thread(move || {
+                let result = main_app_handle
+                    .get_webview_window("main")
+                    .ok_or_else(|| "main WebView window is unavailable".to_string())
+                    .and_then(|window| {
+                        window
+                            .set_position(tauri::PhysicalPosition::new(x, y))
+                            .map_err(|error| error.to_string())
+                    });
+                if let Err(error) = result {
+                    report_main_thread_error("move-host-window", &error);
+                }
+            })
+            .map_err(|error| format!("failed to queue DComp host move: {error}"))
+    }
+
+    fn dispatch_host_window_topmost(
+        app_handle: &Arc<tauri::AppHandle>,
+    ) -> Result<(), String> {
+        let main_app_handle = Arc::clone(app_handle);
+        app_handle
+            .run_on_main_thread(move || {
+                let result = main_app_handle
+                    .get_webview_window("main")
+                    .ok_or_else(|| "main WebView window is unavailable".to_string())
+                    .and_then(|window| {
+                        window
+                            .set_always_on_top(true)
+                            .map_err(|error| error.to_string())
+                    });
+                if let Err(error) = result {
+                    report_main_thread_error("restore-host-topmost", &error);
+                }
+            })
+            .map_err(|error| format!("failed to queue DComp host topmost restore: {error}"))
+    }
+
+    fn dispatch_tauri_event(
+        app_handle: &Arc<tauri::AppHandle>,
+        event: &'static str,
+        payload: serde_json::Value,
+    ) -> Result<(), String> {
+        let main_app_handle = Arc::clone(app_handle);
+        app_handle
+            .run_on_main_thread(move || {
+                if let Err(error) = main_app_handle.emit(event, payload) {
+                    let category = if event == "native-pet-dcomp-surface:menu-action" {
+                        RIGHT_CLICK_DIAGNOSTIC_CATEGORY
+                    } else {
+                        MAIN_THREAD_DIAGNOSTIC_CATEGORY
+                    };
+                    crate::commands::diagnostics::append_native_diagnostic_event(
+                        category,
+                        "warn",
+                        &format!("failed to emit {event}: {error}"),
+                    );
+                }
+            })
+            .map_err(|error| format!("failed to queue DComp event {event}: {error}"))
+    }
+
+    fn report_main_thread_error(operation: &str, error: &str) {
+        crate::commands::diagnostics::append_native_diagnostic_event(
+            MAIN_THREAD_DIAGNOSTIC_CATEGORY,
+            "warn",
+            &format!("DComp {operation} failed: {error}"),
+        );
+    }
+
     unsafe extern "system" fn native_pet_dcomp_surface_wnd_proc(
         hwnd: HWND,
         message: u32,
@@ -575,11 +736,14 @@ mod windows_surface {
             WM_WINDOWPOSCHANGING => {
                 // 置顶锁：任何不带 SWP_NOZORDER 的 z 序变更都强制回到 TOPMOST，
                 // 防止外部 SetWindowPos(HWND_TOP) 之类调用把窗口逐步降级到普通层。
-                let window_pos = lparam.0 as *mut WINDOWPOS;
-                if !window_pos.is_null()
-                    && ((*window_pos).flags & SWP_NOZORDER).0 == 0
-                {
-                    (*window_pos).hwndInsertAfter = HWND_TOPMOST;
+                // resize 编辑等场景可通过 SetZOrder 命令临时暂停锁定。
+                if TOPMOST_ENFORCED.load(std::sync::atomic::Ordering::SeqCst) {
+                    let window_pos = lparam.0 as *mut WINDOWPOS;
+                    if !window_pos.is_null()
+                        && ((*window_pos).flags & SWP_NOZORDER).0 == 0
+                    {
+                        (*window_pos).hwndInsertAfter = HWND_TOPMOST;
+                    }
                 }
                 DefWindowProcW(hwnd, message, wparam, lparam)
             }
@@ -598,28 +762,26 @@ mod windows_surface {
                     data.drag.anchor_x = data.drag.offset_x;
                     data.drag.anchor_y = data.drag.offset_y;
                     data.drag.moved = false;
-                    // 拖动时 WebView 宿主窗口随动（菜单/交互宿主与 DComp 显示
-                    // 作为一对移动，右键菜单坐标映射因此始终对准点击处）。
-                    let host_anchor = data
-                        .config
-                        .app_handle
-                        .get_webview_window("main")
-                        .and_then(|window| window.outer_position().ok())
-                        .map(|position| (position.x, position.y));
-                    match host_anchor {
-                        Some((x, y)) => {
-                            data.drag.host_anchor_x = Some(x);
-                            data.drag.host_anchor_y = Some(y);
-                        }
-                        None => {
-                            data.drag.host_anchor_x = None;
-                            data.drag.host_anchor_y = None;
-                        }
-                    }
                     let mut rect = RECT::default();
                     if GetWindowRect(hwnd, &mut rect).is_ok() {
                         data.drag.window_anchor_x = rect.left;
                         data.drag.window_anchor_y = rect.top;
+                    }
+                    let anchor_generation = if let Ok(mut anchor) = data.host_drag_anchor.lock() {
+                        anchor.generation = anchor.generation.wrapping_add(1);
+                        anchor.position = None;
+                        Some(anchor.generation)
+                    } else {
+                        None
+                    };
+                    if let Some(generation) = anchor_generation {
+                        if let Err(error) = queue_host_drag_anchor(
+                            &data.app_handle,
+                            &data.host_drag_anchor,
+                            generation,
+                        ) {
+                            data.last_error = Some(error);
+                        }
                     }
                     // 点击自愈：无论此前 z 序如何，重新锚定置顶。
                     let _ = SetWindowPos(
@@ -663,20 +825,20 @@ mod windows_surface {
                                 0,
                                 SWP_NOSIZE | SWP_NOZORDER,
                             );
-                            if let (Some(host_x), Some(host_y)) =
-                                (data.drag.host_anchor_x, data.drag.host_anchor_y)
+                            if let Some(host_position) = data
+                                .host_drag_anchor
+                                .lock()
+                                .ok()
+                                .and_then(|anchor| anchor.position)
                             {
-                                if let Some(host_window) = data
-                                    .config
-                                    .app_handle
-                                    .get_webview_window("main")
-                                {
-                                    let _ = host_window.set_position(
-                                        tauri::PhysicalPosition::new(
-                                            host_x + new_left - data.drag.window_anchor_x,
-                                            host_y + new_top - data.drag.window_anchor_y,
-                                        ),
-                                    );
+                                let host_x = host_position.0;
+                                let host_y = host_position.1;
+                                if let Err(error) = dispatch_host_window_position(
+                                    &data.app_handle,
+                                    host_x + new_left - data.drag.window_anchor_x,
+                                    host_y + new_top - data.drag.window_anchor_y,
+                                ) {
+                                    data.last_error = Some(error);
                                 }
                             }
                         }
@@ -695,10 +857,13 @@ mod windows_surface {
                             // 逻辑响应），与右键菜单同一事件通道。
                             let mut cursor = POINT::default();
                             if GetCursorPos(&mut cursor).is_ok() {
-                                let _ = data.config.app_handle.emit(
+                                if let Err(error) = dispatch_tauri_event(
+                                    &data.app_handle,
                                     "native-pet-dcomp-surface:left-click",
                                     serde_json::json!({ "x": cursor.x, "y": cursor.y }),
-                                );
+                                ) {
+                                    data.last_error = Some(error);
+                                }
                             }
                         }
                     }
@@ -706,12 +871,8 @@ mod windows_surface {
                 // Tauri 的 set_position 在 Win32 层等效 HWND_TOP 且不带
                 // SWP_NOZORDER，会逐步降级置顶宿主；拖动结束时重置。
                 if let Some(data) = window_data_mut(hwnd) {
-                    if let Some(host_window) = data
-                        .config
-                        .app_handle
-                        .get_webview_window("main")
-                    {
-                        let _ = host_window.set_always_on_top(true);
+                    if let Err(error) = dispatch_host_window_topmost(&data.app_handle) {
+                        data.last_error = Some(error);
                     }
                 }
                 let _ = ReleaseCapture();
@@ -732,17 +893,12 @@ mod windows_surface {
                     let mut cursor = POINT::default();
                     let _ = GetCursorPos(&mut cursor);
                     if let Some(action_id) = show_native_context_menu(hwnd, cursor) {
-                        if let Err(error) = data.config.app_handle.emit(
+                        if let Err(error) = dispatch_tauri_event(
+                            &data.app_handle,
                             "native-pet-dcomp-surface:menu-action",
                             serde_json::json!({ "id": action_id }),
                         ) {
-                            data.last_error =
-                                Some(format!("failed to forward dcomp menu action: {error}"));
-                            crate::commands::diagnostics::append_native_diagnostic_event(
-                                RIGHT_CLICK_DIAGNOSTIC_CATEGORY,
-                                "warn",
-                                &error.to_string(),
-                            );
+                            data.last_error = Some(error);
                         } else if action_id == "hide-pet" || action_id == "close-window" {
                             // 隐藏/关闭动作会隐藏 WebView 宿主，伴随窗随之下场；
                             // spike 语义下恢复需重启实例（正式接线随 Wave 4 后端）。
@@ -892,10 +1048,9 @@ mod windows_surface {
         let front_reference: IDCompositionVisual = front_visual
             .cast()
             .map_err(|error| format!("front reference visual3 -> visual: {error}"))?;
-        // back 插在 front 之下：翻面超过 90° 后 front 被 backface visibility
-        // 裁掉，back 自然接替。静态模式不挂 back——恒等变换下裁剪不生效，
-        // back 会从 front 的透明像素后面透出（表现为套组角色+内置角色叠加）。
-        if flip_smoke_requested() {
+        let flip_mode = config.flip_mode;
+        let flip_enabled = !matches!(flip_mode, NativePetDcompFlipMode::Static);
+        if flip_enabled {
             root.AddVisual(&back_child, false, Some(&front_reference))
                 .map_err(|error| format!("root AddVisual(back): {error}"))?;
         }
@@ -915,7 +1070,7 @@ mod windows_surface {
             dcomp_device,
             front_visual,
             back_visual,
-            flip_enabled: flip_smoke_requested(),
+            flip_mode,
         })
     }
 
@@ -991,12 +1146,6 @@ mod windows_surface {
         std::env::var("ZPET_DCOMP_SOLID_SMOKE").as_deref() == Ok("1")
     }
 
-    fn flip_smoke_requested() -> bool {
-        // dev-only 翻面 smoke：ZPET_DCOMP_FLIP_SMOKE=1 时启用 3D 翻面变换，
-        // 验证 DComp 合成变换能否替代 layered 路线的帧烘焙（Wave 3）。
-        std::env::var("ZPET_DCOMP_FLIP_SMOKE").as_deref() == Ok("1")
-    }
-
     unsafe fn create_d2d_source_bitmap(
         context: &ID2D1DeviceContext,
         width: u32,
@@ -1025,10 +1174,22 @@ mod windows_surface {
         let Some(data) = window_data_mut(hwnd) else {
             return;
         };
+        if matches!(data.flip_mode, NativePetDcompFlipMode::Once)
+            && data.started_at.elapsed().as_millis()
+                >= data.flip_duration_ms.max(1) as u128
+        {
+            settle_once_flip(hwnd, data);
+            return;
+        }
         let Some(engine) = data.engine.as_ref() else {
             return;
         };
-        if !engine.flip_enabled {
+        if matches!(engine.flip_mode, NativePetDcompFlipMode::Static) {
+            // 静态 idle 呼吸：只调 Y 位移，不启动翻面定时器之外的提交。
+            // idle 呼吸：约 3.2s 周期、±10px 平滑正弦浮动（不取整避免顿感）。
+            let elapsed_ms = data.started_at.elapsed().as_millis() as f32;
+            let breathe = (elapsed_ms / 3200.0 * std::f32::consts::TAU).sin() * 10.0;
+            let _ = engine.front_visual.SetOffsetY2(breathe);
             if let Err(error) = engine.dcomp_device.Commit() {
                 data.last_error = Some(format!("DComp static commit failed: {error}"));
                 attempt_engine_recovery(hwnd);
@@ -1038,17 +1199,27 @@ mod windows_surface {
 
         let elapsed_ms = data.started_at.elapsed().as_millis() as f32;
         let duration_ms = data.flip_duration_ms.max(1) as f32;
-        let phase = (elapsed_ms % duration_ms) / duration_ms;
-        // 整圈 0..360 旋转而不是每周期 0..180：back 在 angle+180 的相位上，
-        // 回绕点 360≡0 矩阵一致，正反面无缝接续；若只转 180，周期结束时 back
-        // 完全显示的瞬间会被硬切回 front（表现为“闪回”）。
-        let angle = ease_in_out_sine(phase) * 360.0;
+        let angle = match engine.flip_mode {
+            NativePetDcompFlipMode::Once => {
+                let progress = (elapsed_ms / duration_ms).min(1.0);
+                ease_in_out_sine(progress) * 180.0
+            }
+            NativePetDcompFlipMode::Loop => {
+                let phase = (elapsed_ms % duration_ms) / duration_ms;
+                // 整圈 0..360 旋转，回绕点 360≡0 矩阵一致，正反面无缝接续。
+                ease_in_out_sine(phase) * 360.0
+            }
+            NativePetDcompFlipMode::Static => unreachable!(),
+        };
         let center_x = data.width as f32 / 2.0;
         let center_y = data.height as f32 / 2.0;
         let depth = (data.width.max(data.height) as f32 * 2.35).max(320.0);
 
         let front_matrix = flip_matrix(center_x, center_y, angle, depth);
         let back_matrix = flip_matrix(center_x, center_y, angle + 180.0, depth);
+        // 呼吸：在翻面之上叠加周期性 Y 位移（约 1.6s 周期、±8px），把
+        // 连续翻面升级为 idle 微动画；两个面共用同一浮动。
+        let breathe = ((elapsed_ms / 1600.0).sin() * 8.0).round() as i32;
         if let Err(error) = engine.front_visual.SetTransform2(&front_matrix) {
             data.last_error = Some(format!("DComp front transform failed: {error}"));
             return;
@@ -1057,6 +1228,8 @@ mod windows_surface {
             data.last_error = Some(format!("DComp back transform failed: {error}"));
             return;
         }
+        let _ = engine.front_visual.SetOffsetY2(breathe as f32);
+        let _ = engine.back_visual.SetOffsetY2(breathe as f32);
         match engine.dcomp_device.Commit() {
             Ok(()) => {
                 data.last_error = None;
@@ -1066,6 +1239,31 @@ mod windows_surface {
                 // Commit 失败常见于设备丢失（驱动重置 / 睡眠恢复），用留存的
                 // config 重建整条 D3D/D2D/DComp 链；失败则记录并等下次 open。
                 attempt_engine_recovery(hwnd);
+            }
+        }
+    }
+
+    unsafe fn settle_once_flip(hwnd: HWND, data: &mut DcompWindowData) {
+        let mut config = data.config.clone();
+        config.front_bgra_premultiplied = config.back_bgra_premultiplied.clone();
+        config.front_opaque_pixel_count = config.back_opaque_pixel_count;
+        config.flip_mode = NativePetDcompFlipMode::Static;
+
+        data.flip_mode = NativePetDcompFlipMode::Static;
+        data.started_at = Instant::now();
+        data.front_bgra_premultiplied = config.front_bgra_premultiplied.clone();
+        data.front_opaque_pixel_count = config.front_opaque_pixel_count;
+        data.config = config.clone();
+        data.engine = None;
+
+        match create_dcomp_engine(hwnd, &config) {
+            Ok(engine) => {
+                data.engine = Some(engine);
+                data.last_error = None;
+                update_window_title(hwnd, data);
+            }
+            Err(error) => {
+                data.last_error = Some(format!("DComp once-flip settle failed: {error}"));
             }
         }
     }
@@ -1214,26 +1412,40 @@ mod windows_surface {
                     ..empty_snapshot()
                 };
             };
+            let flip_enabled =
+                !matches!(data.flip_mode, NativePetDcompFlipMode::Static);
             NativePetSurfaceSnapshot {
                 supported: true,
                 visible: true,
-                frame_count: 2,
+                frame_count: if flip_enabled { 2 } else { 1 },
                 width: data.width,
                 height: data.height,
                 x,
                 y,
-                current_frame_index: if data.started_at.elapsed().as_millis()
-                    % (data.flip_duration_ms.max(1) as u128)
-                    < (data.flip_duration_ms.max(1) as u128 / 2)
-                {
-                    0
-                } else {
-                    1
-                },
+                current_frame_index: current_frame_index_for_mode(
+                    data.flip_mode,
+                    data.started_at.elapsed(),
+                    data.flip_duration_ms,
+                ),
                 right_click_count: data.right_click_count,
                 front_opaque_pixel_count: Some(data.front_opaque_pixel_count),
                 back_opaque_pixel_count: Some(data.back_opaque_pixel_count),
                 last_error: data.last_error.clone(),
+            }
+        }
+    }
+
+    fn current_frame_index_for_mode(
+        flip_mode: NativePetDcompFlipMode,
+        elapsed: Duration,
+        flip_duration_ms: u32,
+    ) -> usize {
+        let duration_ms = flip_duration_ms.max(1) as u128;
+        match flip_mode {
+            NativePetDcompFlipMode::Static => 0,
+            NativePetDcompFlipMode::Once => usize::from(elapsed.as_millis() >= duration_ms / 2),
+            NativePetDcompFlipMode::Loop => {
+                usize::from(elapsed.as_millis() % duration_ms >= duration_ms / 2)
             }
         }
     }
@@ -1274,6 +1486,7 @@ mod windows_surface {
             Self {
                 sender: self.sender.clone(),
                 thread_id: self.thread_id,
+                app_handle: Arc::clone(&self.app_handle),
             }
         }
     }
@@ -1305,6 +1518,54 @@ mod windows_surface {
         }
 
         #[test]
+        fn finite_flip_snapshot_stays_on_back_face_after_completion() {
+            assert_eq!(
+                current_frame_index_for_mode(
+                    NativePetDcompFlipMode::Once,
+                    Duration::from_millis(449),
+                    900,
+                ),
+                0,
+            );
+            assert_eq!(
+                current_frame_index_for_mode(
+                    NativePetDcompFlipMode::Once,
+                    Duration::from_secs(10),
+                    900,
+                ),
+                1,
+            );
+        }
+
+        #[test]
+        fn loop_snapshot_wraps_while_static_stays_on_front() {
+            assert_eq!(
+                current_frame_index_for_mode(
+                    NativePetDcompFlipMode::Static,
+                    Duration::from_secs(10),
+                    900,
+                ),
+                0,
+            );
+            assert_eq!(
+                current_frame_index_for_mode(
+                    NativePetDcompFlipMode::Loop,
+                    Duration::from_millis(450),
+                    900,
+                ),
+                1,
+            );
+            assert_eq!(
+                current_frame_index_for_mode(
+                    NativePetDcompFlipMode::Loop,
+                    Duration::from_millis(900),
+                    900,
+                ),
+                0,
+            );
+        }
+
+        #[test]
         fn alpha_lookup_respects_bounds() {
             let bgra = [10u8, 20, 30, 200, 1, 2, 3, 5];
             assert_eq!(bgra_alpha_at(&bgra, 1, 2, 0, 0), Some(200));
@@ -1320,5 +1581,6 @@ mod windows_surface {
 #[cfg(target_os = "windows")]
 pub(crate) use windows_surface::{
     close_native_pet_dcomp_surface_spike, open_native_pet_dcomp_surface_spike,
-    read_native_pet_dcomp_surface_spike_snapshot, show_native_pet_dcomp_surface_spike,
+    read_native_pet_dcomp_surface_spike_snapshot, set_native_pet_dcomp_surface_zorder,
+    show_native_pet_dcomp_surface_spike,
 };

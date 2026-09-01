@@ -3,6 +3,15 @@ use std::time::Instant;
 
 use super::diagnostics;
 
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum NativePetDcompFlipMode {
+    #[default]
+    Static,
+    Once,
+    Loop,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NativePetDcompSurfaceOpenRequest {
@@ -14,6 +23,8 @@ pub(crate) struct NativePetDcompSurfaceOpenRequest {
     pub(crate) back_rgba_base64: String,
     #[serde(default = "default_flip_duration_ms")]
     pub(crate) flip_duration_ms: u32,
+    #[serde(default)]
+    pub(crate) flip_mode: NativePetDcompFlipMode,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -61,6 +72,16 @@ pub(crate) fn close_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceS
         crate::platform::native_pet_dcomp_surface::close_native_pet_dcomp_surface_spike()
     })
 }
+
+#[tauri::command]
+pub(crate) fn set_native_pet_dcomp_surface_zorder(
+    topmost: bool,
+) -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("set_native_pet_dcomp_surface_zorder", || {
+        crate::platform::native_pet_dcomp_surface::set_native_pet_dcomp_surface_zorder(topmost)
+    })
+}
+
 
 #[tauri::command]
 pub(crate) fn show_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {

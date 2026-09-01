@@ -17,6 +17,7 @@ import {
   PET_IDLE_REST_DELAY_MS,
   PET_REST_DURATION_JITTER_MS,
   PET_REST_DURATION_MS,
+  type PetRuntimeAnimationProjection,
   type PetRuntimeCommand,
   type PetRuntimeTriggerBindings,
 } from "./pet-runtime-contract";
@@ -394,6 +395,60 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
     expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(true);
     expect(frontImage?.getAttribute("src")).toBe("/idle.png");
+  });
+
+  it("publishes source and target faces for each working-mode flip", async () => {
+    const harness = createRuntimeHarness();
+    const projections: PetRuntimeAnimationProjection[] = [];
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      onAnimationProjectionChanged(projection) {
+        projections.push(projection);
+      },
+    });
+
+    expect(runtime.getAnimationProjection()).toMatchObject({
+      visualSlot: "idle",
+      fromVisualSlot: "idle",
+      frontSrc: "/idle.png",
+      backSrc: "/idle.png",
+      transition: "static",
+      playbackMode: null,
+    });
+
+    await runtime.dispatch({ type: "toggle-working" });
+    const workingProjection = projections[projections.length - 1];
+    expect(workingProjection).toMatchObject({
+      visualSlot: "working",
+      fromVisualSlot: "idle",
+      frontSrc: "/idle.png",
+      backSrc: "/working.png",
+      transition: "flip",
+      playbackMode: "once",
+    });
+
+    await runtime.dispatch({ type: "toggle-working" });
+    const idleProjection = projections[projections.length - 1];
+    expect(idleProjection).toMatchObject({
+      visualSlot: "idle",
+      fromVisualSlot: "working",
+      frontSrc: "/working.png",
+      backSrc: "/idle.png",
+      transition: "flip",
+      playbackMode: null,
+    });
+    expect(idleProjection?.generation).toBeGreaterThan(
+      workingProjection?.generation ?? -1,
+    );
   });
 
   it("returns from the feedback pose back to the previous idle mode after the configured feedback duration", async () => {

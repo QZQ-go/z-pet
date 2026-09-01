@@ -92,6 +92,7 @@ pub fn run() {
             window::read_performance_power_mode_override,
             native_pet_surface::open_native_pet_dcomp_surface_spike,
             native_pet_surface::close_native_pet_dcomp_surface_spike,
+            native_pet_surface::set_native_pet_dcomp_surface_zorder,
             native_pet_surface::show_native_pet_dcomp_surface_spike,
             native_pet_surface::read_native_pet_dcomp_surface_spike_snapshot,
             presence::read_pet_visibility_reason,

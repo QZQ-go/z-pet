@@ -30,6 +30,7 @@ interface CreateMountedPetRuntimeOptions {
 	getControlSurface: () => PetControlSurface;
 	getActiveHitTester: () => PetHitTester;
 	onModeChanged: (mode: PetMode) => void;
+	onAnimationProjectionChanged?: Parameters<typeof createPetRuntime>[0]["onAnimationProjectionChanged"];
 }
 
 export function createMountedPetRuntime({
@@ -43,6 +44,7 @@ export function createMountedPetRuntime({
 	getControlSurface,
 	getActiveHitTester,
 	onModeChanged,
+	onAnimationProjectionChanged,
 }: CreateMountedPetRuntimeOptions): PetRuntime {
 	return createPetRuntime({
 		stage: elements.stage,
@@ -86,5 +88,6 @@ export function createMountedPetRuntime({
 		dividerPercent: initialPreferences.dividerPercent,
 		performanceProfile,
 		onModeChanged,
+		onAnimationProjectionChanged,
 	});
 }

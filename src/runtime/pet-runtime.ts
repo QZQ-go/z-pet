@@ -8,6 +8,7 @@ import {
   type PetResolvedAppearanceSnapshot,
 } from "../asset-store/pet-image-manager";
 import { createPetMotionLifecycle } from "./pet-motion-lifecycle";
+import { filterPetActionEffectPresets } from "./pet-motion-contract";
 import { createPetIdleAnimationDriver } from "./pet-idle-animation-driver";
 import {
   createPetOrchestrator,
@@ -25,6 +26,7 @@ import {
   type PetRuntimeClickFeedbackDurationOverrides,
   type PetRuntimeClickFeedbackMode,
   type PetRuntimeActionGroupMode,
+  type PetRuntimeAnimationProjection,
   type PetRuntimeCommand,
   type PetRuntimeCommandResult,
   type PetRuntimeDiagnosticAssetSrcKind,
@@ -107,6 +109,7 @@ interface CreatePetRuntimeOptions {
   enableCardClickFeedback?: boolean;
   performanceProfile?: PetPerformanceProfile;
   onModeChanged?: (mode: PetMode) => void;
+  onAnimationProjectionChanged?: (projection: PetRuntimeAnimationProjection) => void;
   random?: () => number;
 }
 
@@ -120,6 +123,8 @@ export interface PetRuntime {
   attach(): void;
   detach(): void;
   dispatch(command: PetRuntimeCommand): Promise<PetRuntimeCommandResult>;
+  dispatchClickAtPoint(point: { x: number; y: number }): Promise<PetRuntimeCommandResult>;
+  getAnimationProjection(): PetRuntimeAnimationProjection;
   getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot;
   setPerformanceProfile(profile: PetPerformanceProfile): void;
   setRenderingActive(active: boolean): void;
@@ -151,6 +156,7 @@ export function createPetRuntime({
   enableCardClickFeedback = true,
   performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
   onModeChanged,
+  onAnimationProjectionChanged,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
   let state = initialState;
@@ -181,6 +187,7 @@ export function createPetRuntime({
   let activeRuntimeActionGroup: PetActionEditorActionGroup | null = null;
   let activeRuntimeActionToken: PetRuntimeActionGroupMode | null = null;
   let activeRuntimeActionGroupId: string | undefined;
+  let animationGeneration = 0;
   const materialShuffleBags = new Map<string, RuntimeMaterialShuffleBag>();
   let lastVisualSlot: PetMode = initialState.mode;
   let lastDiagnosticSnapshot: PetRuntimeDiagnosticSnapshot;
@@ -488,6 +495,8 @@ export function createPetRuntime({
           appliedAction: renderedAppliedAction,
         });
         updateDiagnosticSnapshot(state.mode);
+        animationGeneration += 1;
+        onAnimationProjectionChanged?.(createCurrentAnimationProjection());
         return;
       }
 
@@ -509,6 +518,8 @@ export function createPetRuntime({
         appliedAction: renderedAppliedAction,
       });
       updateDiagnosticSnapshot(state.mode);
+      animationGeneration += 1;
+      onAnimationProjectionChanged?.(createCurrentAnimationProjection());
     },
   });
 
@@ -554,7 +565,52 @@ export function createPetRuntime({
       appliedAction: renderedAppliedAction,
     });
     updateDiagnosticSnapshot(plan.visualSlot);
+    animationGeneration += 1;
+    onAnimationProjectionChanged?.(createAnimationProjection(plan));
     onModeChanged?.(state.mode);
+  }
+
+  function createAnimationProjection(
+    plan: PetTransitionPlan,
+  ): PetRuntimeAnimationProjection {
+    const targetSnapshot = resolveSnapshot(plan.visualSlot);
+    const sourceSnapshot = resolveSnapshot(plan.from);
+    const playbackMode = motionLifecycle.resolveLivePlaybackMode();
+    const effectPresets = renderedAppliedAction
+      ? filterPetActionEffectPresets(renderedAppliedAction.effectPresets, {
+          playbackMode,
+          disabledLoopEffectPresets:
+            activePerformanceProfile.visualEffects.disabledLoopEffectPresets,
+        })
+      : [];
+
+    return {
+      generation: animationGeneration,
+      actionId: renderedAppliedAction?.reviewActionId ?? null,
+      ...(activeRuntimeActionGroupId
+        ? { actionGroupId: activeRuntimeActionGroupId }
+        : {}),
+      visualSlot: plan.visualSlot,
+      fromVisualSlot: plan.from,
+      frontSrc: sourceSnapshot?.src ?? targetSnapshot?.src ?? "",
+      backSrc: targetSnapshot?.src ?? sourceSnapshot?.src ?? "",
+      playbackMode,
+      durationMs: renderedAppliedAction?.definition.durationMs ?? null,
+      effectPresets,
+      transition: plan.animateFlip && plan.from !== plan.to ? "flip" : "static",
+      returnTarget: plan.returnTo,
+    };
+  }
+
+  function createCurrentAnimationProjection(): PetRuntimeAnimationProjection {
+    return createAnimationProjection({
+      from: state.mode,
+      to: state.mode,
+      visualSlot: state.mode,
+      animateFlip: false,
+      returnTo: null,
+      appliedAction: renderedAppliedAction,
+    });
   }
 
   function createSchedulerRestTargetCandidates(
@@ -989,29 +1045,39 @@ export function createPetRuntime({
   }
 
   function handleCardClick(event: MouseEvent): void {
+    event.preventDefault();
+    void runtime.dispatchClickAtPoint({
+      x: event.clientX,
+      y: event.clientY,
+    });
+  }
+
+  async function dispatchClickAtPoint(point: {
+    x: number;
+    y: number;
+  }): Promise<PetRuntimeCommandResult> {
     if (
       controlSurface.isResizeEditing() ||
       controlSurface.hasActivePointerGesture()
     ) {
-      event.preventDefault();
-      return;
+      return createIgnoredCommandResult({ reason: "action-not-active" });
     }
 
     if (controlSurface.consumeSuppressedClick()) {
-      event.preventDefault();
-      return;
+      return createIgnoredCommandResult({ reason: "action-not-active" });
     }
 
     const triggerToken = resolvePetFeedbackTarget({
       cardRect: card.getBoundingClientRect(),
-      clientY: event.clientY,
+      clientY: point.y,
       dividerPercent,
     });
     const target = resolveRuntimeTrigger(triggerToken);
 
     if (!target) {
-      event.preventDefault();
-      return;
+      return createIgnoredCommandResult({
+        reason: "unavailable-action",
+      });
     }
 
     clearFeedbackReturnTimeout();
@@ -1023,6 +1089,10 @@ export function createPetRuntime({
       scheduleClickFeedbackReturn(target.actionToken);
     }
     scheduler.refresh();
+    return createAcceptedCommandResult({
+      actionToken: target.actionToken,
+      actionGroupId: target.actionGroupId,
+    });
   }
 
   motionLifecycle.syncAppliedAction(renderedAppliedAction);
@@ -1034,6 +1104,8 @@ export function createPetRuntime({
     appliedAction: renderedAppliedAction,
   });
   updateDiagnosticSnapshot(state.mode);
+  animationGeneration += 1;
+  onAnimationProjectionChanged?.(createCurrentAnimationProjection());
   onModeChanged?.(state.mode);
 
   const runtime: PetRuntime = {
@@ -1345,10 +1417,16 @@ export function createPetRuntime({
           appliedAction: renderedAppliedAction,
         });
         updateDiagnosticSnapshot(state.mode);
+        animationGeneration += 1;
+        onAnimationProjectionChanged?.(createCurrentAnimationProjection());
         return createAcceptedCommandResult();
       }
 
       return createIgnoredCommandResult({ reason: "unsupported-command" });
+    },
+    dispatchClickAtPoint,
+    getAnimationProjection(): PetRuntimeAnimationProjection {
+      return createCurrentAnimationProjection();
     },
     getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot {
       return { ...lastDiagnosticSnapshot };

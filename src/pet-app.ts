@@ -561,8 +561,7 @@ export function mountPetApp(
 	const dispatchRuntimeCommand = async (
 		command: Parameters<PetRuntime["dispatch"]>[0],
 	) => {
-		const result = await runtime.dispatch(command);
-		return result;
+		return runtime.dispatch(command);
 	};
 
 	runtime = createMountedPetRuntime({
@@ -580,7 +579,18 @@ export function mountPetApp(
 			currentMode = mode;
 			refreshVisualBounds(mode);
 		},
+		onAnimationProjectionChanged(projection) {
+			if (!isDcompNativePetSurfaceSpikeMode()) {
+				return;
+			}
+			window.dispatchEvent(
+				new CustomEvent("dcomp-animation-projection-changed", {
+					detail: projection,
+				}),
+			);
+		},
 	});
+
 	const preferencesSnapshotController =
 		createPetAppPreferencesSnapshotController({
 			baseAppearance: appearance,
@@ -662,6 +672,12 @@ export function mountPetApp(
 	});
 
 	if (isDcompNativePetSurfaceSpikeMode()) {
-		void attachNativePetSurfaceSpike({ root, windowController });
+		// DComp 直连挂载：不再经由 layered adapter/controller（该链路已随
+		// layered 路线搁置而移除），spike 自带定位、开窗、交互接线与清理。
+		void attachNativePetSurfaceSpike({
+			root,
+			windowController,
+			runtime,
+		});
 	}
 }

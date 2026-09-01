@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import { isWindowsTauriRuntime } from "../pet-app/runtime-environment";
+import type { PetRuntimeAnimationProjection } from "../runtime/pet-runtime-contract";
+import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetWindowController } from "./pet-window";
 
 export interface NativePetSurfaceSpikeSnapshot {
@@ -85,6 +87,8 @@ export interface NativePetSurfaceSpikeOpenRequest {
 	playbackMode?: NativePetSurfacePlaybackMode;
 }
 
+type NativePetDcompFlipMode = "static" | "once" | "loop";
+
 interface NativePetDcompSurfaceSpikeOpenRequest {
 	x: number;
 	y: number;
@@ -93,6 +97,7 @@ interface NativePetDcompSurfaceSpikeOpenRequest {
 	frontRgbaBase64: string;
 	backRgbaBase64: string;
 	flipDurationMs: number;
+	flipMode: NativePetDcompFlipMode;
 	diagnostics?: NativePetDcompSurfaceInputDiagnostics;
 }
 
@@ -113,7 +118,11 @@ export interface NativePetSurfaceFlipFrameProjectionInput
 interface AttachNativePetSurfaceSpikeOptions {
 	root: HTMLElement;
 	windowController: PetWindowController;
+	runtime: PetRuntime;
+	projection?: PetRuntimeAnimationProjection;
 }
+
+
 
 interface NativePetSurfacePositionInput {
 	hostPosition: { x: number; y: number } | null | undefined;
@@ -183,6 +192,7 @@ function resolveNativePetSurfaceSpikeMode(): NativePetSurfaceSpikeMode | null {
 export async function attachNativePetSurfaceSpike({
 	root,
 	windowController,
+	runtime,
 }: AttachNativePetSurfaceSpikeOptions): Promise<NativePetSurfaceSpikeSnapshot | null> {
 	const spikeMode = resolveNativePetSurfaceSpikeMode();
 	if (!spikeMode) {
@@ -193,13 +203,20 @@ export async function attachNativePetSurfaceSpike({
 		return null;
 	}
 
-	const frontSrc = image.currentSrc || image.src || DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle;
-	const backSrc = DEFAULT_BUNDLED_PET_ASSET_SOURCES["feedback-head-pat"];
+	const projection = runtime.getAnimationProjection();
+	const initialFrontSrc =
+		projection.frontSrc ||
+		image.currentSrc ||
+		image.src ||
+		DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle;
+	const initialBackSrc = projection.backSrc || initialFrontSrc;
+	const initialFlipMode = resolveDcompFlipModeForProjection(projection);
 	const surfaceSize = await createNativePetDcompSurfaceFlipInput({
-		frontSrc,
-		backSrc,
+		frontSrc: initialFrontSrc,
+		backSrc: initialBackSrc,
 		sampleSize: resolveDcompDisplayedSampleSize(image),
 		flipDurationMs: DEFAULT_DCOMP_FLIP_DURATION_MS,
+		flipMode: initialFlipMode,
 	});
 	const position = await windowController.getWindowOuterPosition();
 	const scaleFactor = await windowController.getScaleFactor();
@@ -224,17 +241,22 @@ export async function attachNativePetSurfaceSpike({
 		detachDcompInteractions = attachNativePetDcompSurfaceInteractions({
 			root,
 			windowController,
+			runtime,
 			petImage: image,
-			frontSrc,
-			backSrc,
+			projection,
 			flipDurationMs: DEFAULT_DCOMP_FLIP_DURATION_MS,
 		});
 	}
 
-	window.addEventListener("beforeunload", () => {
-		detachDcompInteractions?.();
-		void closeNativePetDcompSurfaceSpike();
-	}, { once: true });
+	window.addEventListener(
+		"beforeunload",
+		() => {
+			detachDcompInteractions?.();
+			void closeNativePetDcompSurfaceSpike();
+		},
+		{ once: true },
+	);
+
 
 	return snapshot;
 }
@@ -245,16 +267,16 @@ export async function attachNativePetSurfaceSpike({
 function attachNativePetDcompSurfaceInteractions({
 	root,
 	windowController,
+	runtime,
 	petImage,
-	frontSrc,
-	backSrc,
+	projection,
 	flipDurationMs,
 }: {
 	root: HTMLElement;
 	windowController: PetWindowController;
+	runtime: PetRuntime;
 	petImage: HTMLImageElement;
-	frontSrc: string;
-	backSrc: string;
+	projection: PetRuntimeAnimationProjection;
 	flipDurationMs: number;
 }): () => void {
 	const disposers: Array<() => void> = [];
@@ -286,36 +308,99 @@ function attachNativePetDcompSurfaceInteractions({
 		}
 	}).then((unlisten) => disposers.push(unlisten)).catch(() => {});
 
-	// 单击转发：DComp 窗口上的单击以合成事件派发到 pet-card（dispatchEvent
-	// 不受 visibility:hidden 影响），运行时的表情/交互反应由既有逻辑承担。
+	let latestProjection = projection;
+	let rasterGeneration = projection.generation;
+	const rerasterizeDcompSurface = (
+		nextProjection: PetRuntimeAnimationProjection,
+	): void => {
+		if (nextProjection.generation < rasterGeneration) {
+			return;
+		}
+		rasterGeneration = nextProjection.generation;
+		latestProjection = nextProjection;
+		void (async () => {
+			const rect = petImage.getBoundingClientRect();
+			const input = await createNativePetDcompSurfaceFlipInput({
+				frontSrc: nextProjection.frontSrc,
+				backSrc: nextProjection.backSrc,
+					sampleSize: Math.max(
+						64,
+						Math.min(
+							1024,
+							Math.round(
+								Math.max(rect.width, rect.height) *
+									(window.devicePixelRatio || 1),
+							),
+						),
+					),
+
+				flipDurationMs,
+				flipMode: resolveDcompFlipModeForProjection(nextProjection),
+			});
+			if (nextProjection.generation !== rasterGeneration) {
+				return;
+			}
+			const [hostPosition, scaleFactor, windowSize] = await Promise.all([
+				windowController.getWindowOuterPosition(),
+				windowController.getScaleFactor(),
+				windowController.getWindowOuterSize?.() ?? Promise.resolve(null),
+			]);
+			const nativePosition = resolveNativePetSurfacePosition({
+				hostPosition,
+				hostSize: windowSize,
+				scaleFactor,
+				surfaceSize: { width: input.width, height: input.height },
+			});
+			await openNativePetDcompSurfaceSpike({
+				...input,
+				x: nativePosition.x,
+				y: nativePosition.y,
+			});
+		})();
+	};
+
 	void listen<{ x: number; y: number }>(
 		"native-pet-dcomp-surface:left-click",
 		(event) => {
-			const card = root.querySelector<HTMLElement>(".pet-card");
-			if (!card) {
-				return;
-			}
 			void (async () => {
 				const [origin, scaleFactor] = await Promise.all([
 					windowController.getWindowOuterPosition(),
 					windowController.getScaleFactor(),
 				]);
 				const scale = scaleFactor || window.devicePixelRatio || 1;
-				const clientX = origin ? (event.payload.x - origin.x) / scale : event.payload.x / scale;
-				const clientY = origin ? (event.payload.y - origin.y) / scale : event.payload.y / scale;
-				const init: MouseEventInit = {
-					cancelable: true,
-					bubbles: true,
-					clientX: Math.round(clientX),
-					clientY: Math.round(clientY),
-					button: 0,
-				};
-				card.dispatchEvent(new MouseEvent("mousedown", init));
-				card.dispatchEvent(new MouseEvent("mouseup", init));
-				card.dispatchEvent(new MouseEvent("click", init));
+				const clientX = origin
+					? (event.payload.x - origin.x) / scale
+					: event.payload.x / scale;
+				const clientY = origin
+					? (event.payload.y - origin.y) / scale
+					: event.payload.y / scale;
+				await runtime.dispatchClickAtPoint({
+					x: Math.round(clientX),
+					y: Math.round(clientY),
+				});
 			})();
 		},
 	).then((unlisten) => disposers.push(unlisten));
+
+	const projectionListener = (event: Event): void => {
+			const nextProjection = (event as CustomEvent<PetRuntimeAnimationProjection>).detail;
+			if (!nextProjection || typeof nextProjection.generation !== "number") {
+				return;
+			}
+			rerasterizeDcompSurface(nextProjection);
+		};
+	window.addEventListener(
+		"dcomp-animation-projection-changed",
+		projectionListener,
+	);
+	disposers.push(() =>
+		window.removeEventListener(
+			"dcomp-animation-projection-changed",
+			projectionListener,
+		),
+	);
+
+
 
 	// Rust 侧弹原生菜单（定位精确、独立置顶）；选中后在此点击 WebView 菜单的
 	// 对应隐藏按钮，复用应用全部既有动作逻辑（聊天/控制台/省电/调整大小/隐藏/关闭）。
@@ -353,8 +438,7 @@ function attachNativePetDcompSurfaceInteractions({
 		resizeRefreshTimer = window.setTimeout(() => {
 			resizeRefreshTimer = null;
 			void refreshDcompSurfaceAfterResize({
-				frontSrc,
-				backSrc,
+				projection: latestProjection,
 				flipDurationMs,
 				displayedRect: entry.contentRect,
 			});
@@ -376,13 +460,11 @@ function attachNativePetDcompSurfaceInteractions({
 }
 
 async function refreshDcompSurfaceAfterResize({
-	frontSrc,
-	backSrc,
+	projection,
 	flipDurationMs,
 	displayedRect,
 }: {
-	frontSrc: string;
-	backSrc: string;
+	projection: PetRuntimeAnimationProjection;
 	flipDurationMs: number;
 	displayedRect: DOMRectReadOnly;
 }): Promise<void> {
@@ -401,10 +483,11 @@ async function refreshDcompSurfaceAfterResize({
 		return;
 	}
 	const input = await createNativePetDcompSurfaceFlipInput({
-		frontSrc,
-		backSrc,
+		frontSrc: projection.frontSrc,
+		backSrc: projection.backSrc,
 		sampleSize,
 		flipDurationMs,
+		flipMode: resolveDcompFlipModeForProjection(projection),
 	});
 	await openNativePetDcompSurfaceSpike({
 		...input,
@@ -468,11 +551,13 @@ async function createNativePetDcompSurfaceFlipInput({
 	backSrc,
 	sampleSize,
 	flipDurationMs,
+	flipMode,
 }: {
 	frontSrc: string;
 	backSrc: string;
 	sampleSize: number;
 	flipDurationMs: number;
+	flipMode: NativePetDcompFlipMode;
 }): Promise<Omit<NativePetDcompSurfaceSpikeOpenRequest, "x" | "y">> {
 	const [frontImage, backImage] = await Promise.all([
 		loadImageElement(frontSrc),
@@ -481,13 +566,14 @@ async function createNativePetDcompSurfaceFlipInput({
 	const frontSource = createFlipImageSource(frontImage);
 	const backSource = createFlipImageSource(backImage);
 	const flipSmoke = import.meta.env.VITE_ZPET_DCOMP_FLIP_SMOKE === "1";
+	const flipEnabled = flipMode !== "static" || flipSmoke;
 	const plan = createNativePetDcompSurfacePlan({
 		frontWidth: frontSource.width,
 		frontHeight: frontSource.height,
 		backWidth: backSource.width,
 		backHeight: backSource.height,
 		sampleSize,
-		flip: flipSmoke,
+		flip: flipEnabled,
 	});
 
 	const frontSurface = rasterizeDcompFlipSurface(frontSource, plan);
@@ -499,15 +585,22 @@ async function createNativePetDcompSurfaceFlipInput({
 		frontRgbaBase64: uint8ArrayToBase64(frontSurface.rgba),
 		backRgbaBase64: uint8ArrayToBase64(backSurface.rgba),
 		flipDurationMs,
+		flipMode,
 		diagnostics: {
 			frontOpaquePixelCount: frontSurface.opaquePixelCount,
 			backOpaquePixelCount: backSurface.opaquePixelCount,
 		},
 	};
 }
+export function resolveDcompFlipModeForProjection(
+	projection: PetRuntimeAnimationProjection,
+): NativePetDcompFlipMode {
+	if (import.meta.env.VITE_ZPET_DCOMP_FLIP_SMOKE === "1") {
+		return "loop";
+	}
 
-
-// plan.drawWidth/drawHeight 是正反两图联合外接框的尺寸；两张图宽高比不同，
+	return projection.transition === "flip" ? "once" : "static";
+}
 // 直接拉伸到联合框会把较高（或较宽）的一张压扁。按各自宽高比 contain 居中。
 export function resolveDcompSurfaceContainDraw(
 	image: { width: number; height: number },
