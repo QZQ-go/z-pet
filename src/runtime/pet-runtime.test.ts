@@ -6,7 +6,11 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import type { PetHitTester } from "./pet-hit-test";
 import { createPetImageManager } from "../asset-store/pet-image-manager";
 import { createPetRuntime } from "./pet-runtime";
-import { createPetPerformanceProfile } from "./pet-performance-profile";
+import {
+  createPetPerformanceProfile,
+  DEFAULT_PET_PERFORMANCE_PROFILE,
+  type PetPerformanceProfile,
+} from "./pet-performance-profile";
 import {
   PET_FEEDBACK_DURATION_MS,
   PET_FLIP_TO_IDLE_CLASS,
@@ -253,6 +257,17 @@ function createRuntimeFreeActivityGroups() {
   );
 }
 
+// 运行时契约测试不覆盖待机呼吸动画；关闭 idleAnimation 可以避免
+// vitest 3 默认 fake requestAnimationFrame 后，推进假时间时逐帧执行
+// 60fps 动画循环，把每个测试拖到秒级（慢速 CI runner 上会超过 5s 超时）。
+const RUNTIME_TEST_PERFORMANCE_PROFILE: PetPerformanceProfile = {
+  ...DEFAULT_PET_PERFORMANCE_PROFILE,
+  idleAnimation: {
+    ...DEFAULT_PET_PERFORMANCE_PROFILE.idleAnimation,
+    enabled: false,
+  },
+};
+
 describe("pet-runtime", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -269,6 +284,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       dividerPercent: 40,
     });
@@ -295,6 +311,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       dividerPercent: 20,
     });
@@ -345,6 +362,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -407,6 +425,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -456,6 +475,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -522,6 +542,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: { mode: "feedback-head-pat" },
       appearance: createTestAppearance(),
     });
@@ -544,6 +565,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: { mode: "feedback-head-pat" },
       appearance: createTestAppearance(),
     });
@@ -573,6 +595,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: { mode: "feedback-head-pat" },
       appearance: createTestAppearance(),
       selectedAppliedActionIds: {
@@ -603,6 +626,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -635,6 +659,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       feedbackDurationOverrides: {
@@ -667,6 +692,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       feedbackDurationOverrides: {
@@ -709,6 +735,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -754,6 +781,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       freeActivityActionGroups: createRuntimeFreeActivityGroups(),
@@ -808,6 +836,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       freeActivityActionGroups: [
@@ -855,6 +884,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       freeActivityActionGroups: [],
@@ -884,6 +914,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       actionGroups: actionEditorModel.actionGroups,
@@ -920,6 +951,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -967,6 +999,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       freeActivityActionGroups: createRuntimeFreeActivityGroups(),
@@ -1025,6 +1058,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       freeActivityActionGroups: createRuntimeFreeActivityGroups(),
@@ -1056,6 +1090,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -1090,6 +1125,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       onModeChanged() {
@@ -1120,6 +1156,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       availableActionGroupModes: ["idle", "feedback-shy"],
@@ -1151,6 +1188,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       triggerBindings: createTestTriggerBindings({
@@ -1185,6 +1223,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -1227,6 +1266,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -1292,6 +1332,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       actionGroups: actionEditorModel.actionGroups,
@@ -1366,6 +1407,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       actionGroups: actionEditorModel.actionGroups,
@@ -1409,6 +1451,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       availableActionGroupModes: ["idle", "expression"],
@@ -1464,6 +1507,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -1511,6 +1555,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -1559,6 +1604,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -1603,6 +1649,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       availableActionGroupModes: ["idle", "expression-singing"],
@@ -1635,6 +1682,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -1673,6 +1721,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
@@ -1721,6 +1770,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -1754,6 +1804,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -1799,6 +1850,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -1844,6 +1896,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       imageManager,
     });
@@ -1893,6 +1946,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
     });
 
@@ -1914,6 +1968,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
     });
 
@@ -1940,6 +1995,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
     });
 
@@ -1966,6 +2022,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
     });
 
@@ -1990,6 +2047,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
     });
 
@@ -2018,6 +2076,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -2058,6 +2117,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -2088,6 +2148,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -2123,6 +2184,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -2159,6 +2221,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -2188,6 +2251,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: { mode: "working" },
       appearance: createTestAppearance(),
       random,
@@ -2220,6 +2284,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -2259,6 +2324,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -2296,6 +2362,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       restDurationOverrides: {
@@ -2335,6 +2402,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       restDurationOverrides: {
@@ -2384,6 +2452,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       restDurationOverrides: {
@@ -2429,6 +2498,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
       random,
@@ -2463,6 +2533,7 @@ describe("pet-runtime", () => {
       controlSurface: harness.controlSurface,
       hitTester: harness.hitTester,
       windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
       state: harness.state,
       appearance: createTestAppearance(),
     });
