@@ -1,5 +1,6 @@
 use crate::commands::native_pet_surface::{
-    NativePetDcompFlipMode, NativePetDcompSurfaceOpenRequest, NativePetSurfaceSnapshot,
+    NativePetDcompFlipMode, NativePetDcompFrameStatistics, NativePetDcompSurfaceOpenRequest,
+    NativePetSurfaceSnapshot,
 };
 
 #[cfg(not(target_os = "windows"))]
@@ -18,6 +19,32 @@ pub(crate) fn close_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceS
 }
 
 #[cfg(not(target_os = "windows"))]
+pub(crate) fn set_native_pet_dcomp_surface_zorder(
+    _topmost: bool,
+) -> Result<NativePetSurfaceSnapshot, String> {
+    Ok(unsupported_snapshot())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn show_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+    Ok(unsupported_snapshot())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn hide_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+    Ok(unsupported_snapshot())
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn inject_native_pet_dcomp_surface_device_loss(
+) -> Result<NativePetSurfaceSnapshot, String> {
+    Err(
+        "Windows-only native pet DirectComposition surface spike is not supported on this platform"
+            .to_string(),
+    )
+}
+
+#[cfg(not(target_os = "windows"))]
 pub(crate) fn read_native_pet_dcomp_surface_spike_snapshot(
 ) -> Result<NativePetSurfaceSnapshot, String> {
     Ok(unsupported_snapshot())
@@ -29,14 +56,25 @@ fn unsupported_snapshot() -> NativePetSurfaceSnapshot {
         supported: false,
         visible: false,
         frame_count: 0,
+        attached_visual_count: 0,
         width: 0,
         height: 0,
         x: 0,
         y: 0,
         current_frame_index: 0,
         right_click_count: 0,
+        last_applied_generation: 0,
+        timer_tick_count: 0,
+        commit_count: 0,
+        surface_swap_count: 0,
+        engine_recovery_count: 0,
+        stale_update_drop_count: 0,
+        commit_error_count: 0,
+        measurement_elapsed_ms: 0,
+        last_commit_interval_micros: None,
         front_opaque_pixel_count: None,
         back_opaque_pixel_count: None,
+        frame_statistics: None,
         last_error: None,
     }
 }
@@ -44,7 +82,6 @@ fn unsupported_snapshot() -> NativePetSurfaceSnapshot {
 #[cfg(target_os = "windows")]
 mod windows_surface {
     use super::*;
-    use tauri::{Emitter, Manager};
     use base64::{engine::general_purpose, Engine as _};
     use std::{
         ffi::c_void,
@@ -53,6 +90,7 @@ mod windows_surface {
         thread,
         time::{Duration, Instant},
     };
+    use tauri::{Emitter, Manager};
     use windows::{
         core::{Interface, Result as WindowsResult, PCWSTR},
         Win32::{
@@ -60,7 +98,6 @@ mod windows_surface {
                 CloseHandle, GetLastError, HANDLE, HINSTANCE, HMODULE, HWND, LPARAM, LRESULT,
                 POINT, RECT, WAIT_FAILED, WAIT_OBJECT_0, WPARAM,
             },
-            UI::WindowsAndMessaging::GetCursorPos,
             Graphics::{
                 Direct2D::{
                     Common::{
@@ -84,7 +121,7 @@ mod windows_surface {
                     DCompositionCreateDevice2, IDCompositionDesktopDevice, IDCompositionDevice2,
                     IDCompositionSurface, IDCompositionTarget, IDCompositionVisual,
                     IDCompositionVisual2, IDCompositionVisual3,
-                    DCOMPOSITION_BACKFACE_VISIBILITY_HIDDEN,
+                    DCOMPOSITION_BACKFACE_VISIBILITY_HIDDEN, DCOMPOSITION_FRAME_STATISTICS,
                 },
                 Dxgi::Common::{DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM},
                 Dxgi::IDXGIDevice,
@@ -99,16 +136,17 @@ mod windows_surface {
                 },
             },
             UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
+            UI::WindowsAndMessaging::GetCursorPos,
             UI::WindowsAndMessaging::{
-                AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-                DestroyWindow, DispatchMessageW, GetWindowLongPtrW, GetWindowRect,
-                HWND_TOPMOST, LoadCursorW, MF_SEPARATOR, MF_STRING, MsgWaitForMultipleObjectsEx,
-                PeekMessageW, PostThreadMessageW, RegisterClassW, SetWindowLongPtrW, SetWindowPos,
-                SetWindowTextW, ShowWindow, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON,
-                TrackPopupMenu, TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
-                GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, IDC_ARROW, MSG, MWMO_INPUTAVAILABLE,
-                PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-                SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, WINDOWPOS, WINDOW_EX_STYLE, WM_APP,
+                CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+                GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
+                LoadCursorW, MsgWaitForMultipleObjectsEx, PeekMessageW, PostThreadMessageW,
+                RegisterClassW, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
+                TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
+                GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, HWND_TOPMOST, IDC_ARROW, MSG,
+                MWMO_INPUTAVAILABLE, PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT,
+                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
+                WINDOWPOS, WINDOW_EX_STYLE, WM_APP,
                 WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
                 WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST, WM_QUIT, WM_RBUTTONUP,
                 WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
@@ -144,10 +182,9 @@ mod windows_surface {
         ),
         Close(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
         Show(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
-        SetZOrder(
-            bool,
-            mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>,
-        ),
+        Hide(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
+        SetZOrder(bool, mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
+        InjectDeviceLoss(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
         Snapshot(mpsc::Sender<Result<NativePetSurfaceSnapshot, String>>),
     }
 
@@ -215,6 +252,7 @@ mod windows_surface {
         engine_recovery_count: u64,
         stale_update_drop_count: u64,
         commit_error_count: u64,
+        pending_commit_failure: bool,
         last_applied_generation: u64,
         right_click_count: u32,
         left_click_count: u32,
@@ -239,8 +277,6 @@ mod windows_surface {
     }
 
     static CONTROLLER: OnceLock<Mutex<Option<SurfaceController>>> = OnceLock::new();
-    static NATIVE_MENU_OPEN: std::sync::atomic::AtomicBool =
-        std::sync::atomic::AtomicBool::new(false);
     static TOPMOST_ENFORCED: std::sync::atomic::AtomicBool =
         std::sync::atomic::AtomicBool::new(true);
 
@@ -276,12 +312,41 @@ mod windows_surface {
             .map_err(|error| format!("native pet DComp surface thread did not reply: {error}"))?
     }
 
-    pub(crate) fn show_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+    pub(crate) fn show_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String>
+    {
         let controller = ensure_controller(None)?;
         let (reply_tx, reply_rx) = mpsc::channel();
         controller
             .sender
             .send(SurfaceCommand::Show(reply_tx))
+            .map_err(|error| format!("native pet DComp surface channel send failed: {error}"))?;
+        wake_surface_thread(controller.thread_id);
+        reply_rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|error| format!("native pet DComp surface thread did not reply: {error}"))?
+    }
+
+    pub(crate) fn hide_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String>
+    {
+        let controller = ensure_controller(None)?;
+        let (reply_tx, reply_rx) = mpsc::channel();
+        controller
+            .sender
+            .send(SurfaceCommand::Hide(reply_tx))
+            .map_err(|error| format!("native pet DComp surface channel send failed: {error}"))?;
+        wake_surface_thread(controller.thread_id);
+        reply_rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|error| format!("native pet DComp surface thread did not reply: {error}"))?
+    }
+
+    pub(crate) fn inject_native_pet_dcomp_surface_device_loss(
+    ) -> Result<NativePetSurfaceSnapshot, String> {
+        let controller = ensure_controller(None)?;
+        let (reply_tx, reply_rx) = mpsc::channel();
+        controller
+            .sender
+            .send(SurfaceCommand::InjectDeviceLoss(reply_tx))
             .map_err(|error| format!("native pet DComp surface channel send failed: {error}"))?;
         wake_surface_thread(controller.thread_id);
         reply_rx
@@ -329,18 +394,15 @@ mod windows_surface {
             return Ok(controller.clone());
         }
 
-        let app_handle = app_handle.ok_or_else(|| {
-            "native pet DComp surface controller has not been opened".to_string()
-        })?;
+        let app_handle = app_handle
+            .ok_or_else(|| "native pet DComp surface controller has not been opened".to_string())?;
         let app_handle = Arc::new(app_handle);
         let thread_app_handle = Arc::clone(&app_handle);
         let (command_tx, command_rx) = mpsc::channel::<SurfaceCommand>();
         let (thread_id_tx, thread_id_rx) = mpsc::channel::<u32>();
         thread::Builder::new()
             .name("z-pet-native-dcomp-surface-spike".to_string())
-            .spawn(move || {
-                run_surface_thread(command_rx, thread_id_tx, thread_app_handle)
-            })
+            .spawn(move || run_surface_thread(command_rx, thread_id_tx, thread_app_handle))
             .map_err(|error| format!("native pet DComp surface thread spawn failed: {error}"))?;
 
         let thread_id = thread_id_rx
@@ -453,9 +515,7 @@ mod windows_surface {
                 CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
                 TIMER_ALL_ACCESS.0,
             )
-            .or_else(|_| {
-                CreateWaitableTimerExW(None, PCWSTR::null(), 0, TIMER_ALL_ACCESS.0)
-            });
+            .or_else(|_| CreateWaitableTimerExW(None, PCWSTR::null(), 0, TIMER_ALL_ACCESS.0));
             let Ok(frame_timer) = frame_timer else {
                 let _ = thread_id_tx.send(GetCurrentThreadId());
                 return;
@@ -595,6 +655,14 @@ mod windows_surface {
                     }
                     let _ = reply.send(Ok(snapshot_for(*hwnd)));
                 }
+                SurfaceCommand::Hide(reply) => {
+                    unsafe {
+                        if !hwnd.0.is_null() {
+                            let _ = ShowWindow(*hwnd, SW_HIDE);
+                        }
+                    }
+                    let _ = reply.send(Ok(snapshot_for(*hwnd)));
+                }
                 SurfaceCommand::SetZOrder(enforce, reply) => {
                     unsafe {
                         TOPMOST_ENFORCED.store(enforce, std::sync::atomic::Ordering::SeqCst);
@@ -604,12 +672,28 @@ mod windows_surface {
                             let _ = SetWindowPos(
                                 *hwnd,
                                 Some(HWND_TOPMOST),
-                                0, 0, 0, 0,
+                                0,
+                                0,
+                                0,
+                                0,
                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
                             );
                         }
                     }
                     let _ = reply.send(Ok(snapshot_for(*hwnd)));
+                }
+                SurfaceCommand::InjectDeviceLoss(reply) => {
+                    let result = unsafe {
+                        if hwnd.0.is_null() {
+                            Err("native pet DComp surface window is not open".to_string())
+                        } else if let Some(data) = window_data_mut(*hwnd) {
+                            data.pending_commit_failure = true;
+                            Ok(snapshot_for(*hwnd))
+                        } else {
+                            Err("native pet DComp surface window data missing".to_string())
+                        }
+                    };
+                    let _ = reply.send(result);
                 }
                 SurfaceCommand::Snapshot(reply) => {
                     let _ = reply.send(Ok(snapshot_for(*hwnd)));
@@ -651,6 +735,7 @@ mod windows_surface {
                     front_opaque_pixel_count: config.front_opaque_pixel_count,
                     back_opaque_pixel_count: config.back_opaque_pixel_count,
                     last_error: None,
+                    pending_commit_failure: false,
                     app_handle,
                     host_drag_anchor: Arc::new(Mutex::new(HostDragAnchor::default())),
                     config: config.clone(),
@@ -715,8 +800,7 @@ mod windows_surface {
                     &data.config.renderer_session_id,
                     data.last_applied_generation,
                 ) {
-                    data.stale_update_drop_count =
-                        data.stale_update_drop_count.saturating_add(1);
+                    data.stale_update_drop_count = data.stale_update_drop_count.saturating_add(1);
                     return Ok(());
                 }
 
@@ -728,7 +812,8 @@ mod windows_surface {
                         breathing_offset_at(data.breathing_started_at.elapsed()),
                     )
                     .map_err(|error| {
-                        let message = format!("native pet DComp surface recovery open failed: {error}");
+                        let message =
+                            format!("native pet DComp surface recovery open failed: {error}");
                         data.commit_error_count = data.commit_error_count.saturating_add(1);
                         data.last_error = Some(message.clone());
                         message
@@ -825,10 +910,7 @@ mod windows_surface {
             },
             NativePetDcompFlipMode::Once => {
                 let progress = (elapsed_ms / duration_ms).min(1.0);
-                once_presentation_for_angle(
-                    webview_flip_easing(progress) * 180.0,
-                    progress >= 1.0,
-                )
+                once_presentation_for_angle(webview_flip_easing(progress) * 180.0, progress >= 1.0)
             }
             NativePetDcompFlipMode::Loop => {
                 let phase = (elapsed_ms % duration_ms) / duration_ms;
@@ -837,10 +919,7 @@ mod windows_surface {
         }
     }
 
-    fn once_presentation_for_angle(
-        conceptual_angle: f32,
-        completed: bool,
-    ) -> DcompPresentation {
+    fn once_presentation_for_angle(conceptual_angle: f32, completed: bool) -> DcompPresentation {
         if conceptual_angle < 90.0 {
             DcompPresentation {
                 content_side: DcompContentSide::Source,
@@ -889,20 +968,14 @@ mod windows_surface {
         }
     }
 
-    fn content_for_side(
-        config: &SurfaceConfig,
-        content_side: DcompContentSide,
-    ) -> &[u8] {
+    fn content_for_side(config: &SurfaceConfig, content_side: DcompContentSide) -> &[u8] {
         match content_side {
             DcompContentSide::Source => &config.front_bgra_premultiplied,
             DcompContentSide::Target => &config.back_bgra_premultiplied,
         }
     }
 
-    fn opaque_count_for_side(
-        config: &SurfaceConfig,
-        content_side: DcompContentSide,
-    ) -> usize {
+    fn opaque_count_for_side(config: &SurfaceConfig, content_side: DcompContentSide) -> usize {
         match content_side {
             DcompContentSide::Source => config.front_opaque_pixel_count,
             DcompContentSide::Target => config.back_opaque_pixel_count,
@@ -926,7 +999,9 @@ mod windows_surface {
     fn record_successful_commit(data: &mut DcompWindowData) {
         let now = Instant::now();
         data.last_commit_interval_micros = data.last_commit_at.map(|previous| {
-            now.saturating_duration_since(previous).as_micros().min(u64::MAX as u128) as u64
+            now.saturating_duration_since(previous)
+                .as_micros()
+                .min(u64::MAX as u128) as u64
         });
         data.last_commit_at = Some(now);
         data.commit_count = data.commit_count.saturating_add(1);
@@ -1005,9 +1080,7 @@ mod windows_surface {
             .map_err(|error| format!("failed to queue DComp host move: {error}"))
     }
 
-    fn dispatch_host_window_topmost(
-        app_handle: &Arc<tauri::AppHandle>,
-    ) -> Result<(), String> {
+    fn dispatch_host_window_topmost(app_handle: &Arc<tauri::AppHandle>) -> Result<(), String> {
         let main_app_handle = Arc::clone(app_handle);
         app_handle
             .run_on_main_thread(move || {
@@ -1080,9 +1153,7 @@ mod windows_surface {
                 // resize 编辑等场景可通过 SetZOrder 命令临时暂停锁定。
                 if TOPMOST_ENFORCED.load(std::sync::atomic::Ordering::SeqCst) {
                     let window_pos = lparam.0 as *mut WINDOWPOS;
-                    if !window_pos.is_null()
-                        && ((*window_pos).flags & SWP_NOZORDER).0 == 0
-                    {
+                    if !window_pos.is_null() && ((*window_pos).flags & SWP_NOZORDER).0 == 0 {
                         (*window_pos).hwndInsertAfter = HWND_TOPMOST;
                     }
                 }
@@ -1220,30 +1291,17 @@ mod windows_surface {
                 LRESULT(0)
             }
             WM_RBUTTONUP => {
-                // TrackPopupMenu 是模态循环，期间 wnd_proc 仍会收到新的
-                // WM_RBUTTONUP；不加护栏会嵌套弹多层菜单直至输入卡死。
-                if NATIVE_MENU_OPEN.load(std::sync::atomic::Ordering::SeqCst) {
-                    return LRESULT(0);
-                }
                 if let Some(data) = window_data_mut(hwnd) {
                     data.right_click_count = data.right_click_count.saturating_add(1);
                     update_window_title(hwnd, data);
-                    // 原生菜单（TrackPopupMenu）：定位天然精确在光标处、独立置顶，
-                    // 不与 WebView 宿主窗口的布局管理互相拉扯；选中后把动作 id 发给
-                    // 前端，由前端点击 WebView 菜单里的对应按钮复用全部既有逻辑。
                     let mut cursor = POINT::default();
-                    let _ = GetCursorPos(&mut cursor);
-                    if let Some(action_id) = show_native_context_menu(hwnd, cursor) {
+                    if GetCursorPos(&mut cursor).is_ok() {
                         if let Err(error) = dispatch_tauri_event(
                             &data.app_handle,
-                            "native-pet-dcomp-surface:menu-action",
-                            serde_json::json!({ "id": action_id }),
+                            "native-pet-dcomp-surface:right-click",
+                            serde_json::json!({ "x": cursor.x, "y": cursor.y }),
                         ) {
                             data.last_error = Some(error);
-                        } else if action_id == "hide-pet" || action_id == "close-window" {
-                            // 隐藏/关闭动作会隐藏 WebView 宿主，伴随窗随之下场；
-                            // spike 语义下恢复需重启实例（正式接线随 Wave 4 后端）。
-                            let _ = ShowWindow(hwnd, SW_HIDE);
                         }
                     }
                 }
@@ -1329,11 +1387,8 @@ mod windows_surface {
             .map_err(|error| format!("pet visual -> IDCompositionVisual3: {error}"))?;
 
         let (source_surface, target_surface) = create_dcomp_surface_pair(&dcomp_device, config)?;
-        let initial_surface = surface_for_content_side(
-            presentation.content_side,
-            &source_surface,
-            &target_surface,
-        );
+        let initial_surface =
+            surface_for_content_side(presentation.content_side, &source_surface, &target_surface);
         visual
             .SetContent(initial_surface)
             .map_err(|error| format!("pet SetContent: {error}"))?;
@@ -1343,12 +1398,7 @@ mod windows_surface {
         let center_x = config.width as f32 / 2.0;
         let center_y = config.height as f32 / 2.0;
         let depth = flip_perspective_depth(config.width, config.height);
-        let matrix = flip_matrix(
-            center_x,
-            center_y,
-            presentation.angle_degrees,
-            depth,
-        );
+        let matrix = flip_matrix(center_x, center_y, presentation.angle_degrees, depth);
         visual
             .SetTransform2(&matrix)
             .map_err(|error| format!("pet SetTransform2: {error}"))?;
@@ -1516,11 +1566,7 @@ mod windows_surface {
             return;
         };
         let elapsed = data.started_at.elapsed();
-        let presentation = presentation_for_mode(
-            data.flip_mode,
-            elapsed,
-            data.flip_duration_ms,
-        );
+        let presentation = presentation_for_mode(data.flip_mode, elapsed, data.flip_duration_ms);
         let breathing_offset = breathing_offset_at(data.breathing_started_at.elapsed());
         let content_changed = presentation.content_side != data.active_content_side;
         if let Err(error) = commit_presentation(data, presentation, breathing_offset) {
@@ -1544,11 +1590,16 @@ mod windows_surface {
         }
     }
 
+    fn take_commit_failure_injection(pending: &mut bool) -> bool {
+        std::mem::take(pending)
+    }
+
     unsafe fn commit_presentation(
         data: &mut DcompWindowData,
         presentation: DcompPresentation,
         breathing_offset: f32,
     ) -> Result<(), String> {
+        let inject_commit_failure = take_commit_failure_injection(&mut data.pending_commit_failure);
         let Some(engine) = data.engine.as_mut() else {
             return Err("DComp presentation engine missing".to_string());
         };
@@ -1566,12 +1617,7 @@ mod windows_surface {
         let center_x = data.width as f32 / 2.0;
         let center_y = data.height as f32 / 2.0;
         let depth = flip_perspective_depth(data.width, data.height);
-        let matrix = flip_matrix(
-            center_x,
-            center_y,
-            presentation.angle_degrees,
-            depth,
-        );
+        let matrix = flip_matrix(center_x, center_y, presentation.angle_degrees, depth);
         engine
             .visual
             .SetTransform2(&matrix)
@@ -1583,13 +1629,16 @@ mod windows_surface {
         engine
             .dcomp_device
             .Commit()
-            .map_err(|error| format!("DComp presentation Commit failed: {error}"))
+            .map_err(|error| format!("DComp presentation Commit failed: {error}"))?;
+        if inject_commit_failure {
+            return Err(
+                "DComp presentation Commit failed: injected device loss (dev smoke)".to_string(),
+            );
+        }
+        Ok(())
     }
 
-    fn apply_committed_content_side(
-        data: &mut DcompWindowData,
-        content_side: DcompContentSide,
-    ) {
+    fn apply_committed_content_side(data: &mut DcompWindowData, content_side: DcompContentSide) {
         data.active_content_side = content_side;
         data.front_opaque_pixel_count = opaque_count_for_side(&data.config, content_side);
     }
@@ -1629,8 +1678,7 @@ mod windows_surface {
                 }
                 record_successful_commit(data);
                 data.last_error = None;
-                if matches!(data.flip_mode, NativePetDcompFlipMode::Once)
-                    && presentation.completed
+                if matches!(data.flip_mode, NativePetDcompFlipMode::Once) && presentation.completed
                 {
                     finalize_once_flip(data);
                 }
@@ -1640,49 +1688,6 @@ mod windows_surface {
                 data.commit_error_count = data.commit_error_count.saturating_add(1);
                 data.last_error = Some(format!("DComp engine recovery failed: {error}"));
             }
-        }
-    }
-
-    unsafe fn show_native_context_menu(hwnd: HWND, cursor: POINT) -> Option<&'static str> {
-        // 条目与顺序镜像 pet-context-menu-actions.ts 的 desktop 分组。
-        let Ok(menu) = CreatePopupMenu() else {
-            return None;
-        };
-        let entries: &[(usize, &str)] = &[
-            (1, "打开聊天窗口"),
-            (2, "打开控制台"),
-            (3, "省电模式"),
-            (4, "调整大小"),
-            (5, "隐藏桌宠"),
-            (6, "关闭桌宠"),
-        ];
-        for (index, (id, label)) in entries.iter().enumerate() {
-            if index == 1 || index == 4 {
-                let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
-            }
-            let _ = AppendMenuW(menu, MF_STRING, *id, PCWSTR(wide_null(label).as_ptr()));
-        }
-        // 模态循环：护栏防止菜单期间的再次右键嵌套弹层（层层堆叠会输入卡死）。
-        NATIVE_MENU_OPEN.store(true, std::sync::atomic::Ordering::SeqCst);
-        let command = TrackPopupMenu(
-            menu,
-            TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
-            cursor.x,
-            cursor.y,
-            None,
-            hwnd,
-            None,
-        );
-        NATIVE_MENU_OPEN.store(false, std::sync::atomic::Ordering::SeqCst);
-        let _ = DestroyMenu(menu);
-        match command.0 {
-            1 => Some("open-chat"),
-            2 => Some("open-settings"),
-            3 => Some("toggle-low-power"),
-            4 => Some("resize"),
-            5 => Some("hide-pet"),
-            6 => Some("close-window"),
-            _ => None,
         }
     }
 
@@ -1720,7 +1725,8 @@ mod windows_surface {
         if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
             return None;
         }
-        bgra.get((y as u32 * width + x as u32) as usize * 4 + 3).copied()
+        bgra.get((y as u32 * width + x as u32) as usize * 4 + 3)
+            .copied()
     }
 
     fn drag_exceeds_threshold(delta_x: i32, delta_y: i32) -> bool {
@@ -1789,6 +1795,19 @@ mod windows_surface {
         }
     }
 
+    fn frame_statistics_snapshot(
+        statistics: &DCOMPOSITION_FRAME_STATISTICS,
+    ) -> NativePetDcompFrameStatistics {
+        NativePetDcompFrameStatistics {
+            last_frame_time: statistics.lastFrameTime,
+            composition_rate_numerator: statistics.currentCompositionRate.Numerator,
+            composition_rate_denominator: statistics.currentCompositionRate.Denominator,
+            current_time: statistics.currentTime,
+            time_frequency: statistics.timeFrequency,
+            next_estimated_frame_time: statistics.nextEstimatedFrameTime,
+        }
+    }
+
     fn snapshot_for(hwnd: HWND) -> NativePetSurfaceSnapshot {
         if hwnd.0.is_null() {
             return empty_snapshot();
@@ -1807,11 +1826,17 @@ mod windows_surface {
                     ..empty_snapshot()
                 };
             };
-            let flip_enabled =
-                !matches!(data.flip_mode, NativePetDcompFlipMode::Static);
+            let flip_enabled = !matches!(data.flip_mode, NativePetDcompFlipMode::Static);
+            let frame_statistics = data.engine.as_ref().and_then(|engine| {
+                engine
+                    .dcomp_device
+                    .GetFrameStatistics()
+                    .ok()
+                    .map(|statistics| frame_statistics_snapshot(&statistics))
+            });
             NativePetSurfaceSnapshot {
                 supported: true,
-                visible: true,
+                visible: IsWindowVisible(hwnd).as_bool(),
                 frame_count: if flip_enabled { 2 } else { 1 },
                 attached_visual_count: DCOMP_ATTACHED_VISUAL_COUNT,
                 width: data.width,
@@ -1837,6 +1862,7 @@ mod windows_surface {
                 last_commit_interval_micros: data.last_commit_interval_micros,
                 front_opaque_pixel_count: Some(data.front_opaque_pixel_count),
                 back_opaque_pixel_count: Some(data.back_opaque_pixel_count),
+                frame_statistics,
                 last_error: data.last_error.clone(),
             }
         }
@@ -1865,6 +1891,7 @@ mod windows_surface {
             last_commit_interval_micros: None,
             front_opaque_pixel_count: None,
             back_opaque_pixel_count: None,
+            frame_statistics: None,
             last_error: None,
         }
     }
@@ -1956,11 +1983,8 @@ mod windows_surface {
 
         #[test]
         fn once_single_visual_does_not_require_an_exact_midpoint_tick() {
-            let before = presentation_for_mode(
-                NativePetDcompFlipMode::Once,
-                Duration::from_millis(68),
-                680,
-            );
+            let before =
+                presentation_for_mode(NativePetDcompFlipMode::Once, Duration::from_millis(68), 680);
             let after = presentation_for_mode(
                 NativePetDcompFlipMode::Once,
                 Duration::from_millis(102),
@@ -1995,6 +2019,67 @@ mod windows_surface {
         }
 
         #[test]
+        fn commit_failure_injection_is_consumed_once() {
+            let mut pending = false;
+            assert!(!take_commit_failure_injection(&mut pending));
+
+            pending = true;
+            assert!(take_commit_failure_injection(&mut pending));
+            assert!(!pending);
+            assert!(!take_commit_failure_injection(&mut pending));
+        }
+
+        #[test]
+        fn frame_statistics_snapshot_maps_all_fields() {
+            let statistics = DCOMPOSITION_FRAME_STATISTICS {
+                lastFrameTime: 123_456,
+                currentCompositionRate: windows::Win32::Graphics::Dxgi::Common::DXGI_RATIONAL {
+                    Numerator: 60_000,
+                    Denominator: 1_001,
+                },
+                currentTime: 234_567,
+                timeFrequency: 10_000_000,
+                nextEstimatedFrameTime: 345_678,
+            };
+
+            let snapshot = frame_statistics_snapshot(&statistics);
+
+            assert_eq!(snapshot.last_frame_time, 123_456);
+            assert_eq!(snapshot.composition_rate_numerator, 60_000);
+            assert_eq!(snapshot.composition_rate_denominator, 1_001);
+            assert_eq!(snapshot.current_time, 234_567);
+            assert_eq!(snapshot.time_frequency, 10_000_000);
+            assert_eq!(snapshot.next_estimated_frame_time, 345_678);
+        }
+
+        #[test]
+        fn frame_statistics_serialization_is_atomic_and_optional() {
+            let empty = serde_json::to_value(empty_snapshot()).unwrap();
+            assert!(empty.get("frameStatistics").is_none());
+
+            let statistics = NativePetDcompFrameStatistics {
+                last_frame_time: 123_456,
+                composition_rate_numerator: 60,
+                composition_rate_denominator: 1,
+                current_time: 234_567,
+                time_frequency: 10_000_000,
+                next_estimated_frame_time: 345_678,
+            };
+            let snapshot = NativePetSurfaceSnapshot {
+                frame_statistics: Some(statistics),
+                ..empty_snapshot()
+            };
+            let serialized = serde_json::to_value(snapshot).unwrap();
+            let frame_statistics = serialized.get("frameStatistics").unwrap();
+            assert_eq!(frame_statistics["lastFrameTime"], 123_456);
+            assert_eq!(frame_statistics["compositionRateNumerator"], 60);
+            assert_eq!(frame_statistics["compositionRateDenominator"], 1);
+            assert_eq!(frame_statistics["currentTime"], 234_567);
+            assert_eq!(frame_statistics["timeFrequency"], 10_000_000);
+            assert_eq!(frame_statistics["nextEstimatedFrameTime"], 345_678);
+        }
+
+        #[test]
         fn flip_perspective_stays_within_surface_padding() {
             let surface_edge = 1032.0_f32 / 2.0;
             let depth = flip_perspective_depth(1032, 1032);
@@ -2022,8 +2107,7 @@ mod windows_surface {
         fn breathing_offset_uses_one_continuous_cycle() {
             assert!(breathing_offset_at(Duration::ZERO).abs() < 0.001);
             assert!(
-                (breathing_offset_at(BREATHING_PERIOD / 4) - BREATHING_AMPLITUDE_PX).abs()
-                    < 0.001
+                (breathing_offset_at(BREATHING_PERIOD / 4) - BREATHING_AMPLITUDE_PX).abs() < 0.001
             );
             assert!(breathing_offset_at(BREATHING_PERIOD / 2).abs() < 0.001);
             assert!(
@@ -2095,22 +2179,16 @@ mod windows_surface {
                 ),
                 Some(220),
             );
-            assert_eq!(
-                opaque_count_for_side(&config, DcompContentSide::Source),
-                3,
-            );
-            assert_eq!(
-                opaque_count_for_side(&config, DcompContentSide::Target),
-                7,
-            );
+            assert_eq!(opaque_count_for_side(&config, DcompContentSide::Source), 3,);
+            assert_eq!(opaque_count_for_side(&config, DcompContentSide::Target), 7,);
         }
-
     }
 }
 
 #[cfg(target_os = "windows")]
 pub(crate) use windows_surface::{
-    close_native_pet_dcomp_surface_spike, open_native_pet_dcomp_surface_spike,
+    close_native_pet_dcomp_surface_spike, hide_native_pet_dcomp_surface_spike,
+    inject_native_pet_dcomp_surface_device_loss, open_native_pet_dcomp_surface_spike,
     read_native_pet_dcomp_surface_spike_snapshot, set_native_pet_dcomp_surface_zorder,
     show_native_pet_dcomp_surface_spike,
 };

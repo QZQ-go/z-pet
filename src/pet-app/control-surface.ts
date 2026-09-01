@@ -54,6 +54,7 @@ interface PetControlSurfaceElements {
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
   performancePowerModeAction?: HTMLElement;
+  toggleWorkingAction?: HTMLElement;
   hidePetAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
@@ -107,9 +108,12 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
 
 export interface PetControlSurface {
   attach(): void;
+  syncWorkingState(isWorking: boolean): void;
   consumeSuppressedClick(): boolean;
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
+  openContextMenuAt(position: { x: number; y: number }): void;
+  onContextMenuVisibilityChange(listener: (isOpen: boolean) => void): () => void;
   isResizeEditing(): boolean;
   getWindowLayoutMode(): PetWindowLayoutMode;
   hasActiveManualResizeSession(): boolean;
@@ -170,6 +174,7 @@ export function createPetControlSurface({
   resizeAction,
   settingsAction,
   performancePowerModeAction,
+  toggleWorkingAction,
   hidePetAction,
   closeWindowAction,
   resizeOverlay,
@@ -230,8 +235,10 @@ export function createPetControlSurface({
   let isResizeScaleInputEditing = false;
   let resizeScaleLabelValue: HTMLElement | null = null;
   let resizeHitTestDebugOverlay: HTMLElement | null = null;
-	let isAttached = false;
-	const initialPreferenceSnapshotScale = clampPetScale(
+		let isAttached = false;
+		const contextMenuVisibilityListeners = new Set<(isOpen: boolean) => void>();
+		const initialPreferenceSnapshotScale = clampPetScale(
+
 		preferencesService.getSnapshot().petScale,
 	);
 	let shouldIgnorePreAttachPreferenceScale =
@@ -480,6 +487,16 @@ export function createPetControlSurface({
     });
   }
 
+  function syncWorkingState(isWorking: boolean): void {
+    if (!toggleWorkingAction) {
+      return;
+    }
+
+    toggleWorkingAction.textContent = isWorking ? '闲置模式' : '工作模式';
+    toggleWorkingAction.setAttribute('aria-checked', isWorking ? 'true' : 'false');
+    toggleWorkingAction.dataset.checked = isWorking ? 'true' : 'false';
+  }
+
   function isResizeChromeVisible(): boolean {
     return isResizeEditing || isResizeExitSettling || isResizeExitClosing;
   }
@@ -558,6 +575,15 @@ export function createPetControlSurface({
     contextMenuCloseTimeoutId = null;
   }
 
+  function notifyContextMenuVisibility(isOpen: boolean): void {
+    contextMenuVisibilityListeners.forEach((listener) => listener(isOpen));
+  }
+
+  function onContextMenuVisibilityChange(listener: (isOpen: boolean) => void): () => void {
+    contextMenuVisibilityListeners.add(listener);
+    return () => contextMenuVisibilityListeners.delete(listener);
+  }
+
   function closeContextMenu(options: { refreshRestCycle: boolean } = { refreshRestCycle: true }): void {
     cancelScheduledContextMenuClose();
 
@@ -565,9 +591,13 @@ export function createPetControlSurface({
       return;
     }
 
+    const wasContextMenuOpen = isContextMenuOpen;
     isContextMenuOpen = false;
     isContextMenuHovered = false;
     syncUi();
+    if (wasContextMenuOpen) {
+      notifyContextMenuVisibility(false);
+    }
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
     void dispatchRuntimeCommand({ type: 'close-context-menu-pose', delayMs: PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS });
 
@@ -614,6 +644,7 @@ export function createPetControlSurface({
     syncUi();
     clampContextMenuPosition();
     syncUi();
+    notifyContextMenuVisibility(true);
     void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
     void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
   }
@@ -834,6 +865,11 @@ export function createPetControlSurface({
     if (settingsPanel) {
       openLocalSettingsPanel();
     }
+  }
+
+  function handleToggleWorking(): void {
+    closeContextMenu({ refreshRestCycle: false });
+    void dispatchRuntimeCommand({ type: 'toggle-working' });
   }
 
   function handleChatAction(): void {
@@ -1222,6 +1258,7 @@ export function createPetControlSurface({
         void handleSettingsAction();
       });
       performancePowerModeAction?.addEventListener('click', handlePerformancePowerModeAction);
+      toggleWorkingAction?.addEventListener('click', handleToggleWorking);
       hidePetAction?.addEventListener('click', handleHidePet);
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
@@ -1282,9 +1319,12 @@ export function createPetControlSurface({
         || isResizeExitClosing
         || isSettingsOpen;
     },
+    syncWorkingState,
     isContextMenuOpen(): boolean {
       return isContextMenuOpen;
     },
+    openContextMenuAt,
+    onContextMenuVisibilityChange,
     isResizeEditing(): boolean {
       return isResizeEditing;
     },
@@ -1383,8 +1423,10 @@ export function createMountedPetControlSurface({
 		labAction: elements.labAction ?? undefined,
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
-		performancePowerModeAction: elements.performancePowerModeAction ?? undefined,
-		hidePetAction: elements.hidePetAction,
+			performancePowerModeAction: elements.performancePowerModeAction ?? undefined,
+			toggleWorkingAction: elements.toggleWorkingAction ?? undefined,
+			hidePetAction: elements.hidePetAction,
+
 		closeWindowAction: elements.closeWindowAction,
 		resizeOverlay: elements.resizeOverlay,
 		resizeScaleLabel: elements.resizeScaleLabel,

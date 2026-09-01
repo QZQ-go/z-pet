@@ -39,6 +39,8 @@ Use `--repeat-runs 3 --repeat-gap-seconds 5` when the machine is noisy. On Windo
 
 On Windows, the helper samples `\GPU Engine(*)\Utilization Percentage` with `Get-Counter` and records a process snapshot for `z-pet`, `msedgewebview2`, and `dwm`. The report separates `msedgewebview2` rows that belong to the `z-pet` process tree from other WebView2 instances on the machine, adds median / p95 sample summaries for the z-pet process tree, and still shows the broader related-process table for interference checks.
 
+For the unified performance-monitor entrypoint, use `npm run ops:perf-monitor -- doctor`. The internal module at `tools/z-pet-perf-monitor/` wraps this GPU sampler and adds DComp `frameStatistics` capture through CDP; it is currently an in-repo module, not a git submodule. A `memory-windows` sampler is registered as planned for future complex-animation monitoring.
+
 On macOS, the helper writes the required `powermetrics` commands into the report by default. Add `--run-powermetrics` when an interactive sudo prompt is acceptable:
 
 ```bash

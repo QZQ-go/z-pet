@@ -2,12 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import { getPetContextMenuGroups } from "./pet-context-menu-actions";
 
-function flattenLabels(surface: Parameters<typeof getPetContextMenuGroups>[0], options?: Parameters<typeof getPetContextMenuGroups>[1]) {
+function flattenLabels(
+	surface: Parameters<typeof getPetContextMenuGroups>[0],
+	options?: Parameters<typeof getPetContextMenuGroups>[1],
+) {
 	return getPetContextMenuGroups(surface, options)
 		.flatMap((group) => group.actions.map((action) => action.label));
 }
 
-function flattenIds(surface: Parameters<typeof getPetContextMenuGroups>[0], options?: Parameters<typeof getPetContextMenuGroups>[1]) {
+function flattenIds(
+	surface: Parameters<typeof getPetContextMenuGroups>[0],
+	options?: Parameters<typeof getPetContextMenuGroups>[1],
+) {
 	return getPetContextMenuGroups(surface, options)
 		.flatMap((group) => group.actions.map((action) => action.id));
 }
@@ -17,6 +23,7 @@ describe("pet context menu action model", () => {
 		expect(flattenIds("desktop")).toEqual([
 			"open-chat",
 			"open-settings",
+			"toggle-working",
 			"toggle-low-power",
 			"resize",
 			"hide-pet",
@@ -25,11 +32,24 @@ describe("pet context menu action model", () => {
 		expect(flattenLabels("desktop")).toEqual([
 			"打开聊天窗口",
 			"打开控制台",
+			"工作模式",
 			"省电模式",
 			"调整大小",
 			"隐藏桌宠",
 			"关闭桌宠",
 		]);
+	});
+
+	it("switches the working action copy to the target mode", () => {
+		const idleAction = getPetContextMenuGroups("desktop", { mode: "idle" })
+			.flatMap((group) => group.actions)
+			.find((action) => action.id === "toggle-working");
+		const workingAction = getPetContextMenuGroups("desktop", { mode: "working" })
+			.flatMap((group) => group.actions)
+			.find((action) => action.id === "toggle-working");
+
+		expect(idleAction).toMatchObject({ label: "工作模式", checked: false });
+		expect(workingAction).toMatchObject({ label: "闲置模式", checked: true });
 	});
 
 	it("adapts chat docked actions without offering a second open-chat or resize command", () => {

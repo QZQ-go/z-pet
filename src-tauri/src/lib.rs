@@ -94,6 +94,8 @@ pub fn run() {
             native_pet_surface::close_native_pet_dcomp_surface_spike,
             native_pet_surface::set_native_pet_dcomp_surface_zorder,
             native_pet_surface::show_native_pet_dcomp_surface_spike,
+            native_pet_surface::hide_native_pet_dcomp_surface_spike,
+            native_pet_surface::inject_native_pet_dcomp_surface_device_loss,
             native_pet_surface::read_native_pet_dcomp_surface_spike_snapshot,
             presence::read_pet_visibility_reason,
             presence::read_pet_presence_snapshot,

@@ -33,6 +33,17 @@ pub(crate) struct NativePetDcompSurfaceOpenRequest {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct NativePetDcompFrameStatistics {
+    pub(crate) last_frame_time: i64,
+    pub(crate) composition_rate_numerator: u32,
+    pub(crate) composition_rate_denominator: u32,
+    pub(crate) current_time: i64,
+    pub(crate) time_frequency: i64,
+    pub(crate) next_estimated_frame_time: i64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct NativePetSurfaceSnapshot {
     pub(crate) supported: bool,
     pub(crate) visible: bool,
@@ -58,16 +69,14 @@ pub(crate) struct NativePetSurfaceSnapshot {
     pub(crate) front_opaque_pixel_count: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) back_opaque_pixel_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) frame_statistics: Option<NativePetDcompFrameStatistics>,
     pub(crate) last_error: Option<String>,
 }
-
 
 pub(crate) fn default_flip_duration_ms() -> u32 {
     680
 }
-
-
-
 
 #[tauri::command]
 pub(crate) fn open_native_pet_dcomp_surface_spike(
@@ -97,11 +106,33 @@ pub(crate) fn set_native_pet_dcomp_surface_zorder(
     })
 }
 
-
 #[tauri::command]
 pub(crate) fn show_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
     record_native_pet_surface_command("show_native_pet_dcomp_surface_spike", || {
         crate::platform::native_pet_dcomp_surface::show_native_pet_dcomp_surface_spike()
+    })
+}
+
+#[tauri::command]
+pub(crate) fn hide_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("hide_native_pet_dcomp_surface_spike", || {
+        crate::platform::native_pet_dcomp_surface::hide_native_pet_dcomp_surface_spike()
+    })
+}
+
+#[tauri::command]
+pub(crate) fn inject_native_pet_dcomp_surface_device_loss(
+) -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("inject_native_pet_dcomp_surface_device_loss", || {
+        if !cfg!(debug_assertions)
+            || std::env::var("ZPET_DCOMP_DEVICE_LOSS_SMOKE").as_deref() != Ok("1")
+        {
+            return Err(
+                "native pet DComp device-loss injection disabled (debug build with ZPET_DCOMP_DEVICE_LOSS_SMOKE=1 required)"
+                    .to_string(),
+            );
+        }
+        crate::platform::native_pet_dcomp_surface::inject_native_pet_dcomp_surface_device_loss()
     })
 }
 

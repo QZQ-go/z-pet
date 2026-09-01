@@ -54,6 +54,7 @@ vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 import {
 	closePetResizeEditorWindow,
 	emitPetResizeEditorInitPayload,
+	isPetResizeEditorWindowOpen,
 	openPetResizeEditorWindow,
 	PET_RESIZE_EDITOR_INIT_EVENT,
 	PET_RESIZE_EDITOR_WINDOW_LABEL,
@@ -193,6 +194,17 @@ describe("pet-resize-editor-window", () => {
 			petScale: 0.9,
 		});
 		expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
+	});
+
+	it("reports whether the resize editor window is still open", async () => {
+		getByLabelMock.mockResolvedValueOnce({ close: closeMock });
+		await expect(isPetResizeEditorWindowOpen()).resolves.toBe(true);
+
+		getByLabelMock.mockResolvedValueOnce(null);
+		await expect(isPetResizeEditorWindowOpen()).resolves.toBe(false);
+
+		getByLabelMock.mockRejectedValueOnce(new Error("bridge unavailable"));
+		await expect(isPetResizeEditorWindowOpen()).resolves.toBe(false);
 	});
 
 	it("closes an existing resize editor window", async () => {

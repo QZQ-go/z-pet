@@ -20,6 +20,13 @@
 - 上一轮现场验收在正常观察下确认初始 idle 可见并持续呼吸、Win32 点击可触发 transition 并落到目标静态姿态，且未见明显透明空窗、闪回或黑白边；后续慢放捕获到翻牌首个 Commit 中两个 sibling visual 同时朝向屏幕造成的局部双角色重影，本轮已改为单 visual/90°原子换图，等待新现场复验。此前一次 5 秒资源采样 handles `766 -> 766`、threads `52 -> 52`、working set `139.3 -> 139.4 MB`、CPU 时间约增加 `0.22s`。
 - 现场限制：WebView2 进程确实以 `--remote-debugging-port=9223` 启动，但当前 Browser Use 只有 IAB backend、无 CDP backend，无法读取 Tauri/DComp snapshot；因此本轮没有伪称取得现场 `timerTickCount`/`commitCount`，也没有把截图刷新、CPU 或 GPU 利用率当作 DWM Present FPS。真实 DWM Present cadence 仍需独立本机捕获/Present 证据。
 
+## Gitea 审核分支本地整合记录（2026-09-01）
+
+- 本地审核分支以作者 Gitea `main` 的 `ded94566` 为基线，在 `review/dcomp-gate-local` worktree 中按逻辑波次重建 DComp 能力；未直接合并无共同祖先的 ZIP 导入历史，也未恢复 layered renderer 路径。
+- 本轮保留当前 DComp 单 visual、latest-wins projection、稳定呼吸/翻牌 cadence、DPI/alpha 命中和主线程 host operations；增量加入 frame-statistics snapshot、受保护的 debug device-loss 注入、DComp hide/show、resize editor 单会话终结保护、WebView context-menu 坐标桥接、`toggle-working` 控制面同步，以及 `tools/z-pet-perf-monitor` 统一入口。
+- `frameStatistics` 记录 DirectComposition/DWM compositor 统计，不等同于 FPS；device-loss 注入仅允许 debug build 且要求 `ZPET_DCOMP_DEVICE_LOSS_SMOKE=1`，生产构建不启用该入口。
+- 离线 focused tests、TypeScript build、Rust `cargo check` 和文档检查已通过；Windows GUI、真实驱动 TDR、管理员 ETW/PresentMon、完整 Rust test suite 与长时间 soak 仍需在具备对应环境和权限时单独取得证据，不在本记录中提前勾选完整稳定性 Gate。
+
 ## 目标与终局
 
 当前主路线是 DComp。首要目标是先在 DComp 模式追齐既有桌宠功能：套组素材、idle/working 翻牌、点击反馈、scheduler、右键菜单、AI/chat 触发、置顶、透明命中和长期稳定性。

@@ -2,12 +2,22 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import { isWindowsTauriRuntime } from "../pet-app/runtime-environment";
+import type { PetControlSurface } from "../pet-app/control-surface";
 import {
 	PET_FLIP_TRANSITION_MS,
 	type PetRuntimeAnimationProjection,
 } from "../runtime/pet-runtime-contract";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetWindowController } from "./pet-window";
+
+export interface NativePetDcompFrameStatistics {
+	lastFrameTime: number;
+	compositionRateNumerator: number;
+	compositionRateDenominator: number;
+	currentTime: number;
+	timeFrequency: number;
+	nextEstimatedFrameTime: number;
+}
 
 export interface NativePetSurfaceSpikeSnapshot {
 	supported: boolean;
@@ -31,6 +41,7 @@ export interface NativePetSurfaceSpikeSnapshot {
 	lastCommitIntervalMicros?: number;
 	frontOpaquePixelCount?: number;
 	backOpaquePixelCount?: number;
+	frameStatistics?: NativePetDcompFrameStatistics;
 	lastError: string | null;
 }
 
@@ -192,6 +203,7 @@ interface AttachNativePetSurfaceSpikeOptions {
 	root: HTMLElement;
 	windowController: PetWindowController;
 	runtime: PetRuntime;
+	controlSurface: PetControlSurface;
 	projection?: PetRuntimeAnimationProjection;
 }
 
@@ -381,6 +393,7 @@ export async function attachNativePetSurfaceSpike({
 	root,
 	windowController,
 	runtime,
+	controlSurface,
 }: AttachNativePetSurfaceSpikeOptions): Promise<NativePetSurfaceSpikeSnapshot | null> {
 	const spikeMode = resolveNativePetSurfaceSpikeMode();
 	if (!spikeMode) {
@@ -429,11 +442,12 @@ export async function attachNativePetSurfaceSpike({
 
 	let detachDcompInteractions: (() => void) | null = null;
 	if (snapshot.supported) {
-		detachDcompInteractions = attachNativePetDcompSurfaceInteractions({
-			root,
-			windowController,
-			runtime,
-			petImage: image,
+			detachDcompInteractions = attachNativePetDcompSurfaceInteractions({
+				root,
+				windowController,
+				runtime,
+				controlSurface,
+				petImage: image,
 			projection: runtime.getAnimationProjection(),
 			appliedGeneration: snapshot.lastAppliedGeneration,
 			flipDurationMs: DEFAULT_DCOMP_FLIP_DURATION_MS,
@@ -460,6 +474,7 @@ function attachNativePetDcompSurfaceInteractions({
 	root,
 	windowController,
 	runtime,
+	controlSurface,
 	petImage,
 	projection,
 	appliedGeneration,
@@ -468,6 +483,7 @@ function attachNativePetDcompSurfaceInteractions({
 	root: HTMLElement;
 	windowController: PetWindowController;
 	runtime: PetRuntime;
+	controlSurface: PetControlSurface;
 	petImage: HTMLImageElement;
 	projection: PetRuntimeAnimationProjection;
 	appliedGeneration: number;
@@ -594,15 +610,51 @@ function attachNativePetDcompSurfaceInteractions({
 
 
 
-	// Rust 侧弹原生菜单（定位精确、独立置顶）；选中后在此点击 WebView 菜单的
-	// 对应隐藏按钮，复用应用全部既有动作逻辑（聊天/控制台/省电/调整大小/隐藏/关闭）。
-	void listen<{ id: string }>(
-		"native-pet-dcomp-surface:menu-action",
+	// DComp 右键只转发坐标；菜单仍由 WebView 宿主渲染，保证视觉与 action model
+	// 完全一致。打开期间暂停 DComp 置顶锁定，让宿主窗口在 topmost band 内升到
+	// 伴随窗上方；菜单关闭后恢复锁定。
+	let contextMenuZOrderSuspended = false;
+	const restoreContextMenuZOrder = (): void => {
+		if (!contextMenuZOrderSuspended) {
+			return;
+		}
+		contextMenuZOrderSuspended = false;
+		void setNativePetDcompSurfaceZOrder(true).catch(() => {});
+	};
+	disposers.push(
+		controlSurface.onContextMenuVisibilityChange((isOpen) => {
+			if (!isOpen) {
+				restoreContextMenuZOrder();
+			}
+		}),
+	);
+	disposers.push(restoreContextMenuZOrder);
+	void listen<{ x: number; y: number }>(
+		"native-pet-dcomp-surface:right-click",
 		(event) => {
-			const action = root.querySelector<HTMLElement>(
-				`.pet-context-menu [data-action="${event.payload.id}"]`,
-			);
-			action?.click();
+			void (async () => {
+				const [origin, scaleFactor] = await Promise.all([
+					windowController.getWindowOuterPosition(),
+					windowController.getScaleFactor(),
+				]);
+				const scale = scaleFactor || window.devicePixelRatio || 1;
+				const clientX = origin
+					? (event.payload.x - origin.x) / scale
+					: event.payload.x / scale;
+				const clientY = origin
+					? (event.payload.y - origin.y) / scale
+					: event.payload.y / scale;
+				if (!contextMenuZOrderSuspended) {
+					contextMenuZOrderSuspended = true;
+					await setNativePetDcompSurfaceZOrder(false).catch(() => {});
+					await windowController.raiseWindow?.();
+					await windowController.focusWindow();
+				}
+				controlSurface.openContextMenuAt({
+					x: Math.round(clientX),
+					y: Math.round(clientY),
+				});
+			})();
 		},
 	).then((unlisten) => disposers.push(unlisten));
 
@@ -661,6 +713,13 @@ export async function readNativePetDcompSurfaceSpikeSnapshot(): Promise<NativePe
 	return invoke<NativePetSurfaceSpikeSnapshot>("read_native_pet_dcomp_surface_spike_snapshot");
 }
 
+export async function setNativePetDcompSurfaceZOrder(
+	topmost: boolean,
+): Promise<NativePetSurfaceSpikeSnapshot> {
+	return invoke<NativePetSurfaceSpikeSnapshot>("set_native_pet_dcomp_surface_zorder", {
+		topmost,
+	});
+}
 
 async function openNativePetDcompSurfaceSpike(
 	request: NativePetDcompSurfaceSpikeOpenRequest,

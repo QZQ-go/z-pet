@@ -20,6 +20,7 @@
     "check:submodules": "node ops/check-submodules.mjs",
     "docs:check": "node ops/check-docs-health.mjs",
     "ops:measure-visible-pet-performance": "node ops/measure-visible-pet-performance.mjs",
+    "ops:perf-monitor": "node tools/z-pet-perf-monitor/src/cli.mjs",
     "ops:run-mac-idle-profile-matrix": "node ops/run-mac-idle-profile-matrix.mjs",
     "ops:convert-legacy-zpet": "node ops/convert-legacy-zpet.mjs",
     "ops:zpet-to-directory": "node ops/zpet-to-directory.mjs",

@@ -1,4 +1,5 @@
 import type { PetAppearanceConfig } from "./asset-store/pet-appearance";
+import { invoke } from "@tauri-apps/api/core";
 import type { ComputedPetAssetGeometryEvent } from "./asset-store/pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
@@ -44,6 +45,7 @@ import { defaultPetChatHandoffController } from "./shell/pet-chat-handoff";
 import {
 	closePetResizeEditorWindow,
 	emitPetResizeEditorInitPayload,
+	isPetResizeEditorWindowOpen,
 	openPetResizeEditorWindow,
 	resolveResizeEditorOverlayMetrics,
 } from "./shell/pet-resize-editor-window";
@@ -52,6 +54,7 @@ import {
 	DEFAULT_RESIZE_EDITOR_VISIBLE_VIEWPORT_INSET_LOGICAL_PX,
 	resolveResizeEditorSafeMainWindowPosition,
 } from "./shell/pet-resize-editor-geometry";
+import { createPetResizeEditorSession } from "./pet-app/resize-editor-session";
 import { listen } from "@tauri-apps/api/event";
 import {
 	PET_RESIZE_EDITOR_APPLY_EVENT,
@@ -320,17 +323,49 @@ export function mountPetApp(
 		windowLayoutSync.setLastAppliedWindowLayout(nextLayout);
 	}
 
+	const resizeEditorSession = createPetResizeEditorSession();
+	let resizeEditorDcompSuspended = false;
+
+	async function suspendDcompForResizeEditor(): Promise<void> {
+		if (!isDcompNativePetSurfaceSpikeMode() || resizeEditorDcompSuspended) {
+			return;
+		}
+
+		resizeEditorDcompSuspended = true;
+		await invoke("hide_native_pet_dcomp_surface_spike").catch(() => undefined);
+	}
+
+	async function resumeDcompAfterResizeEditor(): Promise<void> {
+		if (!isDcompNativePetSurfaceSpikeMode() || !resizeEditorDcompSuspended) {
+			return;
+		}
+
+		await invoke("show_native_pet_dcomp_surface_spike").catch(() => undefined);
+		resizeEditorDcompSuspended = false;
+	}
+
 	async function openIsolatedResizeEditor(): Promise<void> {
-		const [outerPositionPhysicalPx, outerSizeLogicalPx, scaleFactor] =
+		if (!resizeEditorSession.beginOpen()) {
+			return;
+		}
+
+		try {
+			const failOpeningSession = async (): Promise<void> => {
+				await resumeDcompAfterResizeEditor();
+				resizeEditorSession.finish();
+			};
+			const [outerPositionPhysicalPx, outerSizeLogicalPx, scaleFactor] =
 			await Promise.all([
 				windowController.getWindowOuterPosition(),
 				windowController.getWindowOuterSize?.() ?? Promise.resolve(null),
 				windowController.getScaleFactor(),
 			]);
 
-		if (!outerPositionPhysicalPx || !outerSizeLogicalPx) {
-			return;
-		}
+			if (!outerPositionPhysicalPx || !outerSizeLogicalPx) {
+				await failOpeningSession();
+				return;
+			}
+
 
 		const outerSizePhysicalPx = {
 			width: Math.round(outerSizeLogicalPx.width * scaleFactor),
@@ -369,6 +404,7 @@ export function mountPetApp(
 			);
 
 			if (!overlay) {
+				await failOpeningSession();
 				return;
 			}
 
@@ -451,6 +487,7 @@ export function mountPetApp(
 				...visibleMainWindow,
 			},
 			overlay,
+			visualGeometryLogicalPx: visualGeometryController.getMeasuredVisualGeometry() ?? undefined,
 		};
 		let restored = false;
 		const restoreMainWindow = async (): Promise<void> => {
@@ -469,22 +506,42 @@ export function mountPetApp(
 			await windowController.setWindowOuterPosition?.(outerPositionPhysicalPx);
 			preferencesService.setPetWindowPosition(outerPositionPhysicalPx);
 		};
-		const unlisteners: Array<() => void> = [];
-		const cleanup = (): void => {
-			while (unlisteners.length > 0) {
-				unlisteners.pop()?.();
-			}
-		};
+			const unlisteners: Array<() => void> = [];
+			let editorPresenceWatchdog: number | null = null;
+			const stopEditorPresenceWatchdog = (): void => {
+				if (editorPresenceWatchdog === null) {
+					return;
+				}
+				window.clearInterval(editorPresenceWatchdog);
+				editorPresenceWatchdog = null;
+			};
+			const cleanup = (): void => {
+				stopEditorPresenceWatchdog();
+				while (unlisteners.length > 0) {
+					unlisteners.pop()?.();
+				}
+			};
+			const finishTerminalSession = async (): Promise<void> => {
+				await resumeDcompAfterResizeEditor();
+				resizeEditorSession.finish();
+			};
+
+			await suspendDcompForResizeEditor();
+
 
 		unlisteners.push(
 			await listen<PetResizeEditorApplyPayload>(
 				PET_RESIZE_EDITOR_APPLY_EVENT,
 				(event) => {
-					if (event.payload.handoffId !== handoffId) {
-						return;
-					}
+						if (event.payload.handoffId !== handoffId) {
+							return;
+						}
+						if (!resizeEditorSession.beginTerminal("apply")) {
+							return;
+						}
 
-					cleanup();
+						cleanup();
+
 					const previousScale = currentEffectivePetScale;
 					const nextScale = clampPetScale(event.payload.petScale, {
 						max: maxPetScale,
@@ -498,18 +555,29 @@ export function mountPetApp(
 						.then(() => {
 							preferencesService.setConfiguredPetScale(nextScale);
 						})
-						.finally(restoreMainWindow);
+							.finally(async () => {
+								await restoreMainWindow();
+								await finishTerminalSession();
+							});
+
 				},
 			),
 		);
-		const handleCancel = (payloadHandoffId?: string): void => {
-			if (payloadHandoffId && payloadHandoffId !== handoffId) {
-				return;
-			}
+			const handleCancel = (payloadHandoffId?: string): void => {
+				if (payloadHandoffId && payloadHandoffId !== handoffId) {
+					return;
+				}
+				if (!resizeEditorSession.beginTerminal("cancel")) {
+					return;
+				}
 
-			cleanup();
-			void restoreOriginalPosition().finally(restoreMainWindow);
-		};
+				cleanup();
+				void restoreOriginalPosition().finally(async () => {
+					await restoreMainWindow();
+					await finishTerminalSession();
+				});
+			};
+
 		unlisteners.push(
 			await listen<PetResizeEditorCancelPayload>(
 				PET_RESIZE_EDITOR_CANCEL_EVENT,
@@ -536,23 +604,39 @@ export function mountPetApp(
 			editorSizeLogicalPx,
 		});
 
-		if (!openedOverlay) {
+			if (!openedOverlay) {
+				cleanup();
+				readyListener.unlisten();
+				await restoreOriginalPosition();
+				await failOpeningSession();
+				return;
+			}
+
+			if (await readyListener.previewReady) {
+				resizeEditorSession.markEditing();
+				editorPresenceWatchdog = window.setInterval(() => {
+					void isPetResizeEditorWindowOpen().then((isOpen) => {
+						if (!isOpen) {
+							handleCancel(handoffId);
+						}
+					});
+				}, 250);
+				await windowController.hideWindowTransient?.();
+				return;
+			}
+
 			cleanup();
-			readyListener.unlisten();
+			void closePetResizeEditorWindow();
 			await restoreOriginalPosition();
-			return;
+			void restoreMainWindow();
+			await failOpeningSession();
+		} catch (error) {
+			await resumeDcompAfterResizeEditor();
+			resizeEditorSession.finish();
+			throw error;
 		}
-
-		if (await readyListener.previewReady) {
-			await windowController.hideWindowTransient?.();
-			return;
-		}
-
-		cleanup();
-		void closePetResizeEditorWindow();
-		await restoreOriginalPosition();
-		void restoreMainWindow();
 	}
+
 
 	let runtime: PetRuntime;
 	let controlSurface: PetControlSurface;
@@ -578,7 +662,9 @@ export function mountPetApp(
 		onModeChanged(mode) {
 			currentMode = mode;
 			refreshVisualBounds(mode);
+			controlSurface?.syncWorkingState(mode === "working");
 		},
+
 		onAnimationProjectionChanged(projection) {
 			if (!isDcompNativePetSurfaceSpikeMode()) {
 				return;
@@ -653,6 +739,7 @@ export function mountPetApp(
 
 	runtime.attach();
 	controlSurface.attach();
+	controlSurface.syncWorkingState(currentMode === "working");
 	visualGeometryController.applyDefaultVisualGeometry();
 	refreshVisualBounds(currentMode);
 
@@ -674,10 +761,11 @@ export function mountPetApp(
 	if (isDcompNativePetSurfaceSpikeMode()) {
 		// DComp 直连挂载：不再经由 layered adapter/controller（该链路已随
 		// layered 路线搁置而移除），spike 自带定位、开窗、交互接线与清理。
-		void attachNativePetSurfaceSpike({
-			root,
-			windowController,
-			runtime,
-		});
+			void attachNativePetSurfaceSpike({
+				root,
+				windowController,
+				runtime,
+				controlSurface,
+			});
 	}
 }
