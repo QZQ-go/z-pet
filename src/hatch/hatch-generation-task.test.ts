@@ -46,7 +46,7 @@ describe("hatch generation task contract", () => {
 				kind: "image",
 				displayName: "  ref.png  ",
 				mime: "image/png",
-				sourcePath: "/Users/qzq/Pictures/ref.png",
+				sourcePath: "/Users/example/Pictures/ref.png",
 			},
 		});
 
@@ -59,7 +59,7 @@ describe("hatch generation task contract", () => {
 				kind: "image",
 				displayName: "ref.png",
 				mime: "image/png",
-				sourcePath: "/Users/qzq/Pictures/ref.png",
+				sourcePath: "/Users/example/Pictures/ref.png",
 			},
 		});
 		expect(JSON.stringify(request)).not.toContain("api");
@@ -208,7 +208,7 @@ describe("hatch generation task contract", () => {
 			},
 			retryActions: [
 				{ id: "rerun-qa", kind: "rerun-qa" },
-				{ id: "unknown", kind: "delete-run-folder", path: "/Users/qzq/private" },
+				{ id: "unknown", kind: "delete-run-folder", path: "/Users/example/private" },
 			],
 			artifact: {
 				kind: "zpet-package",
@@ -417,7 +417,7 @@ describe("hatch generation task contract", () => {
 			taskId: "hatch-task-1",
 			progress: {
 				stage: "generate",
-				message: "running at /Users/qzq/private/run",
+				message: "running at /Users/example/private/run",
 			},
 			failure: {
 				stage: "generate",

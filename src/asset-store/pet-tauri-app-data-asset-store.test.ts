@@ -40,12 +40,12 @@ describe('pet-tauri-app-data-asset-store', () => {
   });
 
   it('writes asset bytes through the tauri app data command', async () => {
-    invokeMock.mockResolvedValue('/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp');
+    invokeMock.mockResolvedValue('/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp');
     const bytes = new Uint8Array([1, 2, 3]);
 
     const driver = createTauriAppDataAssetStoreDriver();
     await expect(driver.writeAssetFile('uploads/idle.webp', bytes)).resolves.toBe(
-      '/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
+      '/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
     );
 
     expect(invokeMock).toHaveBeenCalledWith('write_app_data_asset_file', {
@@ -78,12 +78,12 @@ describe('pet-tauri-app-data-asset-store', () => {
   });
 
   it('commits staged asset bytes through the tauri command', async () => {
-    invokeMock.mockResolvedValue('/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp');
+    invokeMock.mockResolvedValue('/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp');
 
     const driver = createTauriAppDataAssetStoreDriver();
 
     await expect(driver.commitStagedAssetFile('stage-1', 'uploads/idle.webp')).resolves.toBe(
-      '/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
+      '/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
     );
     expect(invokeMock).toHaveBeenCalledWith('commit_app_data_staged_asset_file', {
       stagingId: 'stage-1',
@@ -131,12 +131,12 @@ describe('pet-tauri-app-data-asset-store', () => {
   });
 
   it('resolves app data asset file paths through the tauri command', async () => {
-    invokeMock.mockResolvedValue('/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp');
+    invokeMock.mockResolvedValue('/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp');
 
     const driver = createTauriAppDataAssetStoreDriver();
 
     await expect(driver.resolveAssetFilePath('uploads/idle.webp')).resolves.toBe(
-      '/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
+      '/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
     );
     expect(invokeMock).toHaveBeenCalledWith('resolve_app_data_asset_file_path', {
       path: 'uploads/idle.webp',
@@ -178,11 +178,11 @@ describe('pet-tauri-app-data-asset-store', () => {
   it('converts app data asset paths through the tauri asset protocol', () => {
     const driver = createTauriAppDataAssetStoreDriver();
 
-    expect(driver.assetPathToSrc('/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp')).toBe(
-      'asset:///Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
+    expect(driver.assetPathToSrc('/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp')).toBe(
+      'asset:///Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
     );
     expect(convertFileSrcMock).toHaveBeenCalledWith(
-      '/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
+      '/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
     );
   });
 });

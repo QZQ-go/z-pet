@@ -84,7 +84,7 @@ describe("conversation title generator", () => {
 						mediaType: "image/png",
 						displayName: "local-sketch.png",
 						sizeBytes: 1200,
-						storageRef: "/Users/qzq/secret/local-sketch.png",
+						storageRef: "/Users/example/secret/local-sketch.png",
 						dataUrl: "data:image/png;base64,SECRET",
 						aiDataUrl: "data:image/png;base64,SECRET",
 						createdAt: "2026-06-02T01:00:00.000Z",
@@ -118,7 +118,7 @@ describe("conversation title generator", () => {
 		const promptJson = JSON.stringify(requests[0]?.messages);
 		expect(promptJson).toContain("[图片: 1 张]");
 		expect(promptJson).not.toContain("SECRET");
-		expect(promptJson).not.toContain("/Users/qzq");
+		expect(promptJson).not.toContain("/Users/example");
 		expect(promptJson).not.toContain("local-sketch.png");
 	});
 
@@ -174,7 +174,7 @@ describe("conversation title generator", () => {
 	it("sanitizes generated titles and rejects sensitive-looking output", () => {
 		expect(sanitizeGeneratedConversationTitle("## “素材导入路线”\n")).toBe("素材导入路线");
 		expect(sanitizeGeneratedConversationTitle("https://example.test/title")).toBeUndefined();
-		expect(sanitizeGeneratedConversationTitle("/Users/qzq/Project/secret")).toBeUndefined();
+		expect(sanitizeGeneratedConversationTitle("/Users/example/Project/secret")).toBeUndefined();
 		expect(sanitizeGeneratedConversationTitle("Authorization: Bearer secret")).toBeUndefined();
 	});
 

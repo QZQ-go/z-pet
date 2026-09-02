@@ -78,7 +78,7 @@ function installMemoryTauriChatDatabase(options: { importedAt?: string; failOn?:
     switch (command) {
       case 'initialize_chat_database':
         return {
-          path: '/Users/qzq/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
+          path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
           schemaVersion: 1,
         };
       case 'chat_get_local_storage_v1_imported_at':

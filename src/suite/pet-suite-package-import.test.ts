@@ -106,7 +106,7 @@ function createTauriLikeDriver(): AppDataAssetStoreDriver {
 		},
 		async writeIndexJson() {},
 		async writeAssetFile(path) {
-			return `/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/${path}`;
+			return `/Users/example/Library/Application Support/com.qzq.zpet/pet-images/${path}`;
 		},
 		async deleteAssetFile() {},
 		assetPathToSrc(path) {
@@ -638,7 +638,7 @@ describe("pet-suite-package-import", () => {
 		const driver = createTauriLikeDriver();
 		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
 		const expectedImportedSrc =
-			"asset://localhost/%2FUsers%2Fqzq%2FLibrary%2FApplication%20Support%2Fcom.qzq.zpet%2Fpet-images%2Fimported%2Fpkg-1%2Fidle.webp";
+			"asset://localhost/%2FUsers%2Fexample%2FLibrary%2FApplication%20Support%2Fcom.qzq.zpet%2Fpet-images%2Fimported%2Fpkg-1%2Fidle.webp";
 
 		const importedPreferences = await importPetSuitePackageArchive(
 			preferences,

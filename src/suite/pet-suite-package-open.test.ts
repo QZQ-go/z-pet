@@ -26,11 +26,11 @@ describe("pet-suite-package-open", () => {
 	});
 
 	it("asks the user for one package file and reads archive bytes", async () => {
-		openMock.mockResolvedValue("/Users/qzq/Downloads/棉花兔.zpet");
+		openMock.mockResolvedValue("/Users/example/Downloads/棉花兔.zpet");
 		invokeMock.mockResolvedValue([1, 2, 3]);
 
 		await expect(openPetSuitePackageArchive({ now: () => 1714200000000 })).resolves.toEqual({
-			path: "/Users/qzq/Downloads/棉花兔.zpet",
+			path: "/Users/example/Downloads/棉花兔.zpet",
 			bytes: new Uint8Array([1, 2, 3]),
 			packageId: "imported-1714200000000-zpet",
 			sourceKind: "zpet",
@@ -41,19 +41,19 @@ describe("pet-suite-package-open", () => {
 			filters: [{ name: "z-pet package", extensions: ["zpet", "zip"] }],
 		});
 		expect(invokeMock).toHaveBeenCalledWith("read_suite_package_file", {
-			path: "/Users/qzq/Downloads/棉花兔.zpet",
+			path: "/Users/example/Downloads/棉花兔.zpet",
 		});
 	});
 
 	it("returns an opened result with package metadata for a readable zip package", async () => {
-		openMock.mockResolvedValue("/Users/qzq/Downloads/pet.zip");
+		openMock.mockResolvedValue("/Users/example/Downloads/pet.zip");
 		invokeMock.mockResolvedValue([1, 2, 3]);
 
 		await expect(
 			openPetSuitePackageArchiveWithResult({ now: () => 1714200000000 }),
 		).resolves.toEqual({
 			status: "opened",
-			path: "/Users/qzq/Downloads/pet.zip",
+			path: "/Users/example/Downloads/pet.zip",
 			bytes: new Uint8Array([1, 2, 3]),
 			packageId: "imported-1714200000000-pet",
 			sourceKind: "zip",
@@ -72,7 +72,7 @@ describe("pet-suite-package-open", () => {
 	});
 
 	it("returns null without reading when the dialog returns multiple paths", async () => {
-		openMock.mockResolvedValue(["/Users/qzq/Downloads/a.zpet", "/Users/qzq/Downloads/b.zpet"]);
+		openMock.mockResolvedValue(["/Users/example/Downloads/a.zpet", "/Users/example/Downloads/b.zpet"]);
 
 		await expect(openPetSuitePackageArchive()).resolves.toBeNull();
 
@@ -80,7 +80,7 @@ describe("pet-suite-package-open", () => {
 	});
 
 	it("returns a failed result for empty package bytes while the legacy helper returns null", async () => {
-		openMock.mockResolvedValue("/Users/qzq/Downloads/empty.zpet");
+		openMock.mockResolvedValue("/Users/example/Downloads/empty.zpet");
 		invokeMock.mockResolvedValue([]);
 
 		await expect(
@@ -91,14 +91,14 @@ describe("pet-suite-package-open", () => {
 			packageId: "imported-1714200000002-empty",
 		});
 
-		openMock.mockResolvedValue("/Users/qzq/Downloads/empty.zpet");
+		openMock.mockResolvedValue("/Users/example/Downloads/empty.zpet");
 		invokeMock.mockResolvedValue([]);
 
 		await expect(openPetSuitePackageArchive()).resolves.toBeNull();
 	});
 
 	it("returns a failed result when reading package bytes throws", async () => {
-		openMock.mockResolvedValue("/Users/qzq/Downloads/broken.zpet");
+		openMock.mockResolvedValue("/Users/example/Downloads/broken.zpet");
 		invokeMock.mockRejectedValue(new Error("read failed"));
 
 		await expect(
@@ -111,7 +111,7 @@ describe("pet-suite-package-open", () => {
 	});
 
 	it("normalizes ArrayBuffer bytes returned by Tauri", async () => {
-		openMock.mockResolvedValue("/Users/qzq/Downloads/pet.zpet");
+		openMock.mockResolvedValue("/Users/example/Downloads/pet.zpet");
 		invokeMock.mockResolvedValue(new Uint8Array([4, 5, 6]).buffer);
 
 		const result = await openPetSuitePackageArchive({ now: () => 1714200000001 });
@@ -120,7 +120,7 @@ describe("pet-suite-package-open", () => {
 	});
 
 	it("creates safe imported package ids from timestamps and file names", () => {
-		expect(createImportedSuitePackageId("/Users/qzq/Downloads/棉花兔.zpet", 1714200000000)).toBe(
+		expect(createImportedSuitePackageId("/Users/example/Downloads/棉花兔.zpet", 1714200000000)).toBe(
 			"imported-1714200000000-zpet",
 		);
 		expect(createImportedSuitePackageId("/tmp/Default Pet.zpet", 1714200000000)).toBe(

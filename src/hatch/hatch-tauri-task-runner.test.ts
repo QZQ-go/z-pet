@@ -210,7 +210,7 @@ describe("hatch tauri task runner", () => {
 	it("returns a low-detail failure when native execute rejects", async () => {
 		const result = await executeHatchTask({
 			invoke: async () => {
-				throw new Error("tool stderr /Users/qzq/private/run");
+				throw new Error("tool stderr /Users/example/private/run");
 			},
 			taskId: "hatch-abc123",
 			stage: "package",

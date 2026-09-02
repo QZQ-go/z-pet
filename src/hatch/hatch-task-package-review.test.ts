@@ -88,7 +88,7 @@ describe("hatch task package review", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
@@ -96,7 +96,7 @@ describe("hatch task package review", () => {
 		const result = await openHatchTaskPackageForReview({
 			taskId: "hatch-abc123",
 			invoke: vi.fn(async () => ({
-				packageId: "/Users/qzq/private/package.zpet",
+				packageId: "/Users/example/private/package.zpet",
 				bytes: [1, 2, 3],
 			})),
 		});

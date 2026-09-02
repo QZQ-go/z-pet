@@ -26,7 +26,7 @@ function createDriverStub(
 		deleteAssetStagingDirectory: vi.fn(async () => undefined),
 		deleteAssetFile: vi.fn(async () => undefined),
 		readAssetBytes: vi.fn(async () => null),
-		resolveAssetFilePath: vi.fn(async (path) => `/Users/qzq/${path}`),
+		resolveAssetFilePath: vi.fn(async (path) => `/Users/example/${path}`),
 		assetPathToSrc: vi.fn((path) => `asset://${path}`),
 		...overrides,
 	};
@@ -65,7 +65,7 @@ describe("default pet bootstrap context", () => {
 	});
 
 	it("records stale installed asset entries without exposing resolved paths", async () => {
-		const error = new Error("missing file at /Users/qzq/private/pet.webp");
+		const error = new Error("missing file at /Users/example/private/pet.webp");
 		const driver = createDriverStub({
 			readIndexJson: vi.fn(async () =>
 				JSON.stringify({
@@ -142,7 +142,7 @@ describe("default pet bootstrap context", () => {
 		expect(context.installedAssetRegistry["user:imported/pkg-1/idle"]).toMatchObject({
 			type: "user",
 			assetId: "user:imported/pkg-1/idle",
-			src: "asset:///Users/qzq/imported/pkg-1/idle.webp",
+			src: "asset:///Users/example/imported/pkg-1/idle.webp",
 		});
 	});
 });

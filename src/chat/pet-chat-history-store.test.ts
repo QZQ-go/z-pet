@@ -86,11 +86,11 @@ describe("pet chat history store", () => {
 								statusCode: 429,
 								failureStage: "chat-request",
 								apiKey: "secret-key-that-must-not-persist",
-								localPath: "/Users/qzq/private/file.txt",
+								localPath: "/Users/example/private/file.txt",
 							},
 						},
 					],
-					privatePath: "/Users/qzq/private/chat.json",
+					privatePath: "/Users/example/private/chat.json",
 				},
 			],
 		});
@@ -141,7 +141,7 @@ describe("pet chat history store", () => {
 			"Bearer secret-token",
 		);
 		expect(storage.getItem(PET_CHAT_HISTORY_KEY)).not.toContain(
-			"/Users/qzq/private",
+			"/Users/example/private",
 		);
 	});
 

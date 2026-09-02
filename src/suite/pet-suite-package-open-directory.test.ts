@@ -22,7 +22,7 @@ describe("pet-suite-package-open-directory", () => {
 	});
 
 	it("asks the user for one package directory and reads source entries", async () => {
-		openMock.mockResolvedValue("/Users/qzq/Packages/my-pet");
+		openMock.mockResolvedValue("/Users/example/Packages/my-pet");
 		invokeMock.mockResolvedValue([
 			{ path: "manifest.json", bytes: [1, 2, 3] },
 			{ path: "assets/idle.webp", bytes: new Uint8Array([4, 5, 6]).buffer },
@@ -32,7 +32,7 @@ describe("pet-suite-package-open-directory", () => {
 			openPetSuitePackageDirectoryWithResult({ now: () => 1714200000000 }),
 		).resolves.toEqual({
 			status: "opened",
-			path: "/Users/qzq/Packages/my-pet",
+			path: "/Users/example/Packages/my-pet",
 			packageId: "imported-1714200000000-my-pet",
 			entries: {
 				"manifest.json": new Uint8Array([1, 2, 3]),
@@ -45,7 +45,7 @@ describe("pet-suite-package-open-directory", () => {
 			directory: true,
 		});
 		expect(invokeMock).toHaveBeenCalledWith("read_suite_package_directory", {
-			path: "/Users/qzq/Packages/my-pet",
+			path: "/Users/example/Packages/my-pet",
 		});
 	});
 
@@ -59,7 +59,7 @@ describe("pet-suite-package-open-directory", () => {
 	});
 
 	it("returns failed when directory reading throws or returns no entries", async () => {
-		openMock.mockResolvedValue("/Users/qzq/Packages/broken");
+		openMock.mockResolvedValue("/Users/example/Packages/broken");
 		invokeMock.mockRejectedValue(new Error("read failed"));
 
 		await expect(
@@ -70,7 +70,7 @@ describe("pet-suite-package-open-directory", () => {
 			packageId: "imported-1714200000001-broken",
 		});
 
-		openMock.mockResolvedValue("/Users/qzq/Packages/empty");
+		openMock.mockResolvedValue("/Users/example/Packages/empty");
 		invokeMock.mockResolvedValue([]);
 
 		await expect(
