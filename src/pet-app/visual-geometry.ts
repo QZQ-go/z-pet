@@ -52,6 +52,12 @@ export interface PetAppVisualGeometryController {
 	applyMeasuredVisualFrame(): void;
 	applyDefaultVisualGeometry(): void;
 	refreshVisualBounds(mode: PetMode): void;
+	getMeasuredVisualGeometry(): {
+		left: number;
+		top: number;
+		right: number;
+		bottom: number;
+	} | null;
 }
 
 function resolveInstalledAssetGeometryMetadata(
@@ -124,6 +130,25 @@ export function createPetAppVisualGeometryController({
 		},
 	});
 
+	function getMeasuredVisualGeometry(): {
+		left: number;
+		top: number;
+		right: number;
+		bottom: number;
+	} | null {
+		const values = [
+			"--pet-visual-left-px",
+			"--pet-visual-top-px",
+			"--pet-visual-right-px",
+			"--pet-visual-bottom-px",
+		].map((property) => Number.parseFloat(root.style.getPropertyValue(property)));
+		if (values.some((value) => !Number.isFinite(value))) {
+			return null;
+		}
+		const [left, top, right, bottom] = values;
+		return { left, top, right, bottom };
+	}
+
 	return {
 		applyMeasuredVisualFrame() {
 			visualFrameController.applyMeasuredVisualFrame();
@@ -134,6 +159,7 @@ export function createPetAppVisualGeometryController({
 				height: PET_STAGE_BASE_HEIGHT_PX,
 			});
 		},
+		getMeasuredVisualGeometry,
 		refreshVisualBounds(mode) {
 			visualFrameController.refreshVisualBounds({
 				mode,

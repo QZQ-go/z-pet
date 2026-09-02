@@ -68,6 +68,14 @@
 - 先读当前事实来源：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`。
 - 当前代码入口：`src/chat/pet-chat-layout.ts`、`src/chat/pet-chat-app.ts`、`src/styles/chat.css`、`src/styles-chat.test.ts`。
 
+## Native Renderer / DComp
+
+### [DComp spike「全透明」结案复盘（crossOrigin + 测量伪影）](./2026-08-28-dcomp-spike-transparency-unblock.md)
+
+- 适用场景：dcomp dev spike 打开后看似无内容/全透明，或想在 cargo test 里做原生窗口可见性探针。
+- 先读当前事实来源：`docs/development/done/2026-06-26-windows-native-pet-surface-spike.md`（历史结论需按本文重评）、`docs/architecture/host-shell-windowing.done.md`。
+- 当前代码入口：`src-tauri/src/platform/native_pet_dcomp_surface.rs`、`src/shell/native-pet-surface-spike.ts`、（已随 layered 路线剔除，见 DComp roadmap）。
+
 ## Related Issue Entrypoints
 
 - Resize geometry fallback：`docs/issue/closed/2026-04-27-pet-suite-resize-geometry-fallback.md`

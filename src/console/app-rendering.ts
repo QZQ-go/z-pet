@@ -25,7 +25,6 @@ import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets
 import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
 import type {
 	PetActionGroupMaterialPool,
-	PetRendererPreference,
 	PetSuiteLibrary,
 } from "../state/pet-preferences";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
@@ -72,7 +71,6 @@ import {
 export interface RenderConsoleMarkupOptions {
 	petScale?: number;
 	dividerPercent: number;
-	rendererPreference: PetRendererPreference;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionEditorActionGroupSettings: Partial<
@@ -312,87 +310,63 @@ const SYSTEM_PRESENCE_SHORTCUT_COPY = {
 	token: "CommandOrControl+Alt+P",
 } as const;
 
-function renderAdvancedWorkspace({
-	rendererPreference,
-}: {
-	rendererPreference: PetRendererPreference;
-}): string {
-	const isNativeRendererSelected =
-		rendererPreference === "windows-native-layered-experimental";
+function renderAdvancedWorkspace(): string {
 	return `
-		<section class="pet-console-panel" data-console-panel="advanced">
-			<div class="pet-console-advanced-workspace" data-advanced-workspace>
-				<section class="pet-console-advanced-group" data-system-presence-shortcut>
-					<div class="pet-console-advanced-group__header">
-						<p class="pet-console-advanced-group__eyebrow">System</p>
-						<h2>快捷键</h2>
-					</div>
-					<div class="pet-console-advanced-block">
-						<div class="pet-console-advanced-row">
-							<div class="pet-console-advanced-row__copy">
-								<strong>显示 / 隐藏桌宠</strong>
-								<span>当前全局快捷键</span>
-							</div>
-							<div class="pet-console-shortcut-cluster" role="group" aria-label="当前全局快捷键">
-								<div class="pet-console-shortcut-key" data-system-presence-shortcut-mac>
-									<span>macOS</span>
-									<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.mac)}</kbd>
+			<section class="pet-console-panel" data-console-panel="advanced">
+				<div class="pet-console-advanced-workspace" data-advanced-workspace>
+					<section class="pet-console-advanced-group" data-system-presence-shortcut>
+						<div class="pet-console-advanced-group__header">
+							<p class="pet-console-advanced-group__eyebrow">System</p>
+							<h2>快捷键</h2>
+						</div>
+						<div class="pet-console-advanced-block">
+							<div class="pet-console-advanced-row">
+								<div class="pet-console-advanced-row__copy">
+									<strong>显示 / 隐藏桌宠</strong>
+									<span>当前全局快捷键</span>
 								</div>
-								<div class="pet-console-shortcut-key" data-system-presence-shortcut-windows>
-									<span>Windows</span>
-									<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.windows)}</kbd>
+								<div class="pet-console-shortcut-cluster" role="group" aria-label="当前全局快捷键">
+									<div class="pet-console-shortcut-key" data-system-presence-shortcut-mac>
+										<span>macOS</span>
+										<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.mac)}</kbd>
+									</div>
+									<div class="pet-console-shortcut-key" data-system-presence-shortcut-windows>
+										<span>Windows</span>
+										<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.windows)}</kbd>
+									</div>
+								</div>
+							</div>
+							<div class="pet-console-advanced-row pet-console-advanced-row--compact">
+								<div class="pet-console-advanced-row__copy">
+									<strong>Tauri 注册值</strong>
+									<span>实现标识</span>
+								</div>
+								<div class="pet-console-shortcut-meta" data-system-presence-shortcut-token>
+									<code>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.token)}</code>
 								</div>
 							</div>
 						</div>
-						<div class="pet-console-advanced-row pet-console-advanced-row--compact">
-							<div class="pet-console-advanced-row__copy">
-								<strong>Tauri 注册值</strong>
-								<span>实现标识</span>
-							</div>
-							<div class="pet-console-shortcut-meta" data-system-presence-shortcut-token>
-								<code>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.token)}</code>
+					</section>
+					<section class="pet-console-advanced-group" data-diagnostics-workspace>
+						<div class="pet-console-advanced-group__header" data-diagnostics-export>
+							<p class="pet-console-advanced-group__eyebrow">Diagnostics</p>
+							<h2>诊断</h2>
+						</div>
+						<div class="pet-console-advanced-block">
+							<div class="pet-console-advanced-row">
+								<div class="pet-console-advanced-row__copy">
+									<strong>导出诊断日志</strong>
+									<span>复制脱敏 JSON 报告</span>
+								</div>
+								<div class="pet-console-advanced-row__actions">
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断日志</button>
+								</div>
 							</div>
 						</div>
-					</div>
-				</section>
-				<section class="pet-console-advanced-group" data-renderer-preference-workspace>
-					<div class="pet-console-advanced-group__header">
-						<h2>渲染</h2>
-					</div>
-					<div class="pet-console-advanced-block">
-						<div class="pet-console-advanced-row">
-							<div class="pet-console-advanced-row__copy">
-								<strong>Windows 原生低功耗渲染</strong>
-								<span>${isNativeRendererSelected ? "实验性原生 renderer" : "默认 WebView renderer"}</span>
-							</div>
-							<div class="pet-console-advanced-row__actions">
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-renderer-preference-toggle data-renderer-preference="${isNativeRendererSelected ? "webview" : "windows-native-layered-experimental"}">
-									${isNativeRendererSelected ? "使用 WebView" : "启用实验"}
-								</button>
-							</div>
-						</div>
-					</div>
-				</section>
-				<section class="pet-console-advanced-group" data-diagnostics-workspace>
-					<div class="pet-console-advanced-group__header" data-diagnostics-export>
-						<p class="pet-console-advanced-group__eyebrow">Diagnostics</p>
-						<h2>诊断</h2>
-					</div>
-					<div class="pet-console-advanced-block">
-						<div class="pet-console-advanced-row">
-							<div class="pet-console-advanced-row__copy">
-								<strong>导出诊断日志</strong>
-								<span>复制脱敏 JSON 报告</span>
-							</div>
-							<div class="pet-console-advanced-row__actions">
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断日志</button>
-							</div>
-						</div>
-					</div>
-				</section>
-			</div>
-		</section>
-	`.trim();
+					</section>
+				</div>
+			</section>
+		`.trim();
 }
 
 function renderConsoleWorkspace({
@@ -502,7 +476,6 @@ function renderConsoleWorkspaceHeaderActions({
 
 export function renderConsoleMarkup({
 	dividerPercent,
-	rendererPreference,
 	appearance,
 	appearanceSources,
 	actionEditorActionGroupSettings,
@@ -643,7 +616,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 							: activeSection === "advanced"
-								? renderAdvancedWorkspace({ rendererPreference })
+								? renderAdvancedWorkspace()
 								: "";
 
 	return `

@@ -1,0 +1,13 @@
+{
+  "name": "z-pet-perf-monitor",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Internal performance monitoring CLI for z-pet DComp/GPU validation.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "zpet-perf": "src/cli.mjs"
+  }
+}

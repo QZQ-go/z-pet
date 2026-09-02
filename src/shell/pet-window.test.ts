@@ -75,6 +75,33 @@ describe('pet-window', () => {
     expect(close).not.toHaveBeenCalled();
   });
 
+  it('raises the host into the topmost band before focusing it', async () => {
+    const calls: string[] = [];
+    const setAlwaysOnTop = vi.fn(async () => {
+      calls.push('topmost');
+    });
+    const setFocus = vi.fn(async () => {
+      calls.push('focus');
+    });
+
+    getCurrentWindowMock.mockReturnValue({
+      setAlwaysOnTop,
+      setFocus,
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+    await controller.raiseWindow?.();
+
+    expect(setAlwaysOnTop).toHaveBeenCalledWith(true);
+    expect(setFocus).toHaveBeenCalledOnce();
+    expect(calls).toEqual(['topmost', 'focus']);
+  });
+
   it('shows the current tauri window when reveal is requested', async () => {
     const show = vi.fn(async () => undefined);
     invokeMock.mockResolvedValue(undefined);

@@ -140,7 +140,6 @@ function createVisibilityReasonController(initialReason: "visible" | "hidden-by-
 				mainWindowVisible: reason === "visible",
 				chatWindowOpen: reason === "hidden-by-chat-handoff",
 				chatPresenceFolded: false,
-				nativeDesktopRendererVisible: false,
 			};
 		}),
 		writeReason: vi.fn(async (nextReason: typeof reason) => {

@@ -24,6 +24,8 @@ const SCENARIO_LABELS = {
 
 const RENDERER_BACKENDS = new Set([
 	"webview",
+	"windows-native-dcomp",
+	"windows-native-dcomp-flip",
 	"windows-native-layered",
 	"auto-low-power-experimental",
 	"manual",
@@ -168,7 +170,7 @@ Options:
   --duration-seconds 30
   --sample-interval-seconds 1
   --mode dev|production|manual
-  --renderer-backend webview|windows-native-layered|auto-low-power-experimental|manual|unknown
+  --renderer-backend webview|windows-native-dcomp|windows-native-dcomp-flip|windows-native-layered|auto-low-power-experimental|manual|unknown
   --pet-scale 1
   --runtime-commit abc1234
   --window-size 392x512
