@@ -8,7 +8,12 @@ on:
       - "fix/**"
       - "docs/**"
       - "chore/**"
+      - "codex/**"
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   checks:
@@ -39,3 +44,74 @@ jobs:
 
       - name: Check submodules
         run: npm run check:submodules
+
+  macos-compile:
+    runs-on: z-pet-macos-arm64
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        env:
+          GITEA_TOKEN: ${{ gitea.token }}
+          GITEA_SHA: ${{ gitea.sha }}
+        run: |
+          git init .
+          git remote add origin "https://x-access-token:${GITEA_TOKEN}@qzq.world/gitea/QZQ/z-pet.git"
+          git fetch --depth=1 origin "${GITEA_SHA}"
+          git checkout --detach FETCH_HEAD
+
+      - name: Check toolchains
+        run: |
+          node --version
+          npm --version
+          rustc --version
+          cargo --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Compile macOS Tauri application
+        run: npm run tauri:build -- --no-bundle
+
+  windows-compile:
+    runs-on: z-pet-windows-x64
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - name: Checkout repository
+        env:
+          GITEA_TOKEN: ${{ gitea.token }}
+          GITEA_SHA: ${{ gitea.sha }}
+        run: |
+          git init .
+          git remote add origin "https://x-access-token:%GITEA_TOKEN%@qzq.world/gitea/QZQ/z-pet.git"
+          git fetch --depth=1 origin "%GITEA_SHA%"
+          git checkout --detach FETCH_HEAD
+
+      - name: Load Visual Studio x64 environment
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%i"
+          if not defined VS_PATH exit /b 1
+          call "%VS_PATH%\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
+          set > "%GITHUB_ENV%"
+
+      - name: Check toolchains
+        run: |
+          node --version
+          npm --version
+          rustc --version
+          cargo --version
+          where cl.exe
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check Windows Rust target
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Compile Windows Tauri application
+        run: npm run tauri:build -- --no-bundle

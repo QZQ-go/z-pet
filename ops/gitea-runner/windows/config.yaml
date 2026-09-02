@@ -1,0 +1,13 @@
+log:
+  level: info
+
+runner:
+  file: C:\zpet-ci\runner\.runner
+  capacity: 1
+  env_file: ""
+  timeout: 1h
+  shutdown_timeout: 10m
+
+cache:
+  enabled: true
+  dir: C:\zpet-ci\runner\cache
