@@ -24,7 +24,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           github-server-url: https://qzq.world/gitea
-        with:
           submodules: recursive
 
       - name: Check Node.js toolchain
