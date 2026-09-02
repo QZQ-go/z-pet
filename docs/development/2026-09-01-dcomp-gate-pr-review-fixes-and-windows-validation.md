@@ -22,6 +22,16 @@
 - `npm test`（1835 passed）、`npm run build`、`npm run docs:check`、`npm run check:submodules`。
 - Gitea Actions CI run #164（PR head `e444bb90`）通过。
 
+## 已完成验证（2026-09-02，Windows 真机，编译与门禁部分）
+
+- 环境：Windows 11 专业版 10.0.26200、NVIDIA GeForce RTX 4060 Laptop GPU、显示缩放 150%（144 DPI）；rustc 1.98.0（stable-x86_64-pc-windows-msvc）、VS 2022 Build Tools（VC x64）、Node 24.14.1。
+- 分支头 `1fc4611`（基线 `e444bb90` 之后，仅新增本文档），worktree `.worktrees/feature-dcomp-gate`。
+- `npm ci`、`git submodule update --init` 通过。
+- `cargo check`（src-tauri）通过；`cargo build` 通过（dev profile，产出 `z-pet.exe` 26.7 MB 与 `z_pet_lib.dll` 2.15 MB，仅一条 MSVC 链接器 stdout 被 `linker_messages` lint 透传的良性 warning）。
+- `npm test`（1835 passed）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过。
+- `cargo test` 按上文约定未在 Windows 执行（主线既有缺口，非本 PR 引入）。
+- 真机交互清单仍待逐项人工勾选，启动入口 `npm run dev:pet:dcomp`。
+
 ## Windows 真机验证清单（合并门槛）
 
 验证者按以下步骤执行并逐项勾选；本文档就是交接入口，不需要额外的评审上下文。
@@ -34,6 +44,8 @@
 4. DComp 模式为 dev + Windows 限定。启动入口：`npm run dev:pet:dcomp`（底层开关为 `VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp` 环境变量或 `?nativePetSurface=dcomp` 查询参数）。
 
 ### 逐项验证（记录 Windows 版本、显卡、显示缩放比例）
+
+验证环境（2026-09-02）：Windows 11 专业版 10.0.26200、NVIDIA GeForce RTX 4060 Laptop GPU、显示缩放 150%（144 DPI）。
 
 - [ ] 显示：DComp 窗口随应用出现，桌宠渲染内容正确。
 - [ ] 隐藏-托盘：托盘菜单隐藏桌宠 → WebView 与 DComp 窗口一起消失；再显示 → 一起回来（修复 2 的主路径）。
