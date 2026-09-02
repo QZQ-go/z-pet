@@ -178,6 +178,14 @@ export async function resolveResizeEditorOverlayMetrics(
 	);
 }
 
+export async function isPetResizeEditorWindowOpen(): Promise<boolean> {
+	try {
+		return Boolean(await WebviewWindow.getByLabel(PET_RESIZE_EDITOR_WINDOW_LABEL));
+	} catch {
+		return false;
+	}
+}
+
 export async function openPetResizeEditorWindow({
 	mainWindow,
 	initPayload,

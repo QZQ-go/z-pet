@@ -3,38 +3,22 @@ use std::time::Instant;
 
 use super::diagnostics;
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct NativePetSurfaceFrameInput {
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) duration_ms: u32,
-    pub(crate) rgba_base64: String,
-}
-
-#[derive(Clone, Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct NativePetSurfaceOpenRequest {
-    pub(crate) x: i32,
-    pub(crate) y: i32,
-    pub(crate) frames: Vec<NativePetSurfaceFrameInput>,
-    #[serde(default)]
-    pub(crate) playback_mode: NativePetSurfacePlaybackMode,
-    #[serde(default = "default_alpha_hit_test_threshold")]
-    pub(crate) alpha_hit_test_threshold: u8,
-}
-
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum NativePetSurfacePlaybackMode {
+#[serde(rename_all = "lowercase")]
+pub(crate) enum NativePetDcompFlipMode {
     #[default]
+    Static,
+    Once,
     Loop,
-    OnceHoldLast,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct NativePetDcompSurfaceOpenRequest {
+    #[serde(default)]
+    pub(crate) renderer_session_id: String,
+    #[serde(default)]
+    pub(crate) generation: u64,
     pub(crate) x: i32,
     pub(crate) y: i32,
     pub(crate) width: u32,
@@ -43,6 +27,19 @@ pub(crate) struct NativePetDcompSurfaceOpenRequest {
     pub(crate) back_rgba_base64: String,
     #[serde(default = "default_flip_duration_ms")]
     pub(crate) flip_duration_ms: u32,
+    #[serde(default)]
+    pub(crate) flip_mode: NativePetDcompFlipMode,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NativePetDcompFrameStatistics {
+    pub(crate) last_frame_time: i64,
+    pub(crate) composition_rate_numerator: u32,
+    pub(crate) composition_rate_denominator: u32,
+    pub(crate) current_time: i64,
+    pub(crate) time_frequency: i64,
+    pub(crate) next_estimated_frame_time: i64,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -51,57 +48,45 @@ pub(crate) struct NativePetSurfaceSnapshot {
     pub(crate) supported: bool,
     pub(crate) visible: bool,
     pub(crate) frame_count: usize,
+    pub(crate) attached_visual_count: usize,
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) x: i32,
     pub(crate) y: i32,
     pub(crate) current_frame_index: usize,
     pub(crate) right_click_count: u32,
+    pub(crate) last_applied_generation: u64,
+    pub(crate) timer_tick_count: u64,
+    pub(crate) commit_count: u64,
+    pub(crate) surface_swap_count: u64,
+    pub(crate) engine_recovery_count: u64,
+    pub(crate) stale_update_drop_count: u64,
+    pub(crate) commit_error_count: u64,
+    pub(crate) measurement_elapsed_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) last_commit_interval_micros: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) front_opaque_pixel_count: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) back_opaque_pixel_count: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) frame_statistics: Option<NativePetDcompFrameStatistics>,
     pub(crate) last_error: Option<String>,
 }
 
-pub(crate) fn default_alpha_hit_test_threshold() -> u8 {
-    24
-}
-
 pub(crate) fn default_flip_duration_ms() -> u32 {
-    900
-}
-
-#[tauri::command]
-pub(crate) fn open_native_pet_surface_spike(
-    app_handle: tauri::AppHandle,
-    request: NativePetSurfaceOpenRequest,
-) -> Result<NativePetSurfaceSnapshot, String> {
-    record_native_pet_surface_command("open_native_pet_surface_spike", || {
-        crate::platform::native_pet_surface::open_native_pet_surface_spike(app_handle, request)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn close_native_pet_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
-    record_native_pet_surface_command("close_native_pet_surface_spike", || {
-        crate::platform::native_pet_surface::close_native_pet_surface_spike()
-    })
-}
-
-#[tauri::command]
-pub(crate) fn read_native_pet_surface_spike_snapshot() -> Result<NativePetSurfaceSnapshot, String> {
-    record_native_pet_surface_command("read_native_pet_surface_spike_snapshot", || {
-        crate::platform::native_pet_surface::read_native_pet_surface_spike_snapshot()
-    })
+    680
 }
 
 #[tauri::command]
 pub(crate) fn open_native_pet_dcomp_surface_spike(
+    app_handle: tauri::AppHandle,
     request: NativePetDcompSurfaceOpenRequest,
 ) -> Result<NativePetSurfaceSnapshot, String> {
     record_native_pet_surface_command("open_native_pet_dcomp_surface_spike", || {
-        crate::platform::native_pet_dcomp_surface::open_native_pet_dcomp_surface_spike(request)
+        crate::platform::native_pet_dcomp_surface::open_native_pet_dcomp_surface_spike(
+            app_handle, request,
+        )
     })
 }
 
@@ -109,6 +94,45 @@ pub(crate) fn open_native_pet_dcomp_surface_spike(
 pub(crate) fn close_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
     record_native_pet_surface_command("close_native_pet_dcomp_surface_spike", || {
         crate::platform::native_pet_dcomp_surface::close_native_pet_dcomp_surface_spike()
+    })
+}
+
+#[tauri::command]
+pub(crate) fn set_native_pet_dcomp_surface_zorder(
+    topmost: bool,
+) -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("set_native_pet_dcomp_surface_zorder", || {
+        crate::platform::native_pet_dcomp_surface::set_native_pet_dcomp_surface_zorder(topmost)
+    })
+}
+
+#[tauri::command]
+pub(crate) fn show_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("show_native_pet_dcomp_surface_spike", || {
+        crate::platform::native_pet_dcomp_surface::show_native_pet_dcomp_surface_spike()
+    })
+}
+
+#[tauri::command]
+pub(crate) fn hide_native_pet_dcomp_surface_spike() -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("hide_native_pet_dcomp_surface_spike", || {
+        crate::platform::native_pet_dcomp_surface::hide_native_pet_dcomp_surface_spike()
+    })
+}
+
+#[tauri::command]
+pub(crate) fn inject_native_pet_dcomp_surface_device_loss(
+) -> Result<NativePetSurfaceSnapshot, String> {
+    record_native_pet_surface_command("inject_native_pet_dcomp_surface_device_loss", || {
+        if !cfg!(debug_assertions)
+            || std::env::var("ZPET_DCOMP_DEVICE_LOSS_SMOKE").as_deref() != Ok("1")
+        {
+            return Err(
+                "native pet DComp device-loss injection disabled (debug build with ZPET_DCOMP_DEVICE_LOSS_SMOKE=1 required)"
+                    .to_string(),
+            );
+        }
+        crate::platform::native_pet_dcomp_surface::inject_native_pet_dcomp_surface_device_loss()
     })
 }
 
@@ -156,40 +180,5 @@ fn classify_native_pet_surface_error(error: &str) -> &'static str {
         "surface-thread"
     } else {
         "native-window"
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn open_request_defaults_to_loop_playback() {
-        let request: NativePetSurfaceOpenRequest = serde_json::from_value(serde_json::json!({
-            "x": 10,
-            "y": 20,
-            "frames": [],
-            "alphaHitTestThreshold": 24
-        }))
-        .expect("request should deserialize");
-
-        assert!(matches!(request.playback_mode, NativePetSurfacePlaybackMode::Loop));
-    }
-
-    #[test]
-    fn open_request_accepts_once_hold_last_playback() {
-        let request: NativePetSurfaceOpenRequest = serde_json::from_value(serde_json::json!({
-            "x": 10,
-            "y": 20,
-            "frames": [],
-            "playbackMode": "once-hold-last",
-            "alphaHitTestThreshold": 24
-        }))
-        .expect("request should deserialize");
-
-        assert!(matches!(
-            request.playback_mode,
-            NativePetSurfacePlaybackMode::OnceHoldLast
-        ));
     }
 }

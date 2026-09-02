@@ -47,8 +47,8 @@
 - `src/resize-editor/slider-layout.ts`：独立 resize editor 默认 slider 模式的底部中心锚点、可见 overlay 尺寸、controls safe area 与 effective max scale 计算
 - `src/resize-editor/interactivity.ts`：独立 resize editor 透明 overlay 的控件 / 预览命中判断、DOMRect 合并和点击穿透交互区域计算
 - `src/resize-editor/corner-handles-experiment.ts`：保留的四角拉伸实验模式 helper，承接角点列表、拖拽 session、对角锚点与 anchored max scale 计算
-- `src/pet-app/native-renderer-controller.ts`：native renderer 接管桌宠本体时的 host visibility guard、presence hide command、WebView runtime rendering activity 和 fallback 协调
-- `src-tauri/src/platform/native_pet_surface.rs`：Windows layered native surface 的本体输入入口，首版右键只打开 / 聚焦独立控制台
+- （2026-08-28 剔除批次）native-renderer-controller 与 layered native surface 文件已移除；控制面右键由 DComp 原生菜单 + WebView 菜单按钮复用承接
+- `src-tauri/src/platform/native_pet_dcomp_surface.rs`（layered spike 已随 2026-08-28 剔除批次移除）：Windows layered native surface 的本体输入入口，首版右键只打开 / 聚焦独立控制台
 - `src/pet-app.ts`：把控制面与运行时、窗口控制器接起来
 
 说明：`src/state/pet-control-surface-settings.ts` 仍然存在，但它是主窗口内嵌设置残留路径的桥接协作者，不应再被当作控制面长期扩展方向的核心事实来源。

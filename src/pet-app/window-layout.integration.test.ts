@@ -32,14 +32,6 @@ const {
 	emitPetResizeEditorInitPayloadMock,
 	closePetResizeEditorWindowMock,
 	recordRendererDiagnosticMock,
-	attachNativePetSurfaceSpikeMock,
-	readNativePetSurfaceSpikeSnapshotMock,
-	closeNativePetSurfaceSpikeMock,
-	closeNativePetDcompSurfaceSpikeMock,
-	submitNativePetSurfaceFrameProjectionMock,
-	submitNativePetSurfaceFlipFrameProjectionMock,
-	shouldEnableNativePetSurfaceSpikeMock,
-	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
 } = vi.hoisted(() => ({
 	listenMock: vi.fn(async () => vi.fn()),
 	emitMock: vi.fn(async () => undefined),
@@ -60,23 +52,6 @@ const {
 	emitPetResizeEditorInitPayloadMock: vi.fn(async () => undefined),
 	closePetResizeEditorWindowMock: vi.fn(async () => undefined),
 	recordRendererDiagnosticMock: vi.fn(),
-	attachNativePetSurfaceSpikeMock: vi.fn(async (): Promise<unknown> => null),
-	readNativePetSurfaceSpikeSnapshotMock: vi.fn(async () => ({
-		supported: true,
-		visible: true,
-		x: 120,
-		y: 180,
-		width: 128,
-		height: 128,
-		frameCount: 1,
-		alphaHitTestThreshold: 24,
-	})),
-	closeNativePetSurfaceSpikeMock: vi.fn(async () => ({})),
-	closeNativePetDcompSurfaceSpikeMock: vi.fn(async () => ({})),
-	submitNativePetSurfaceFrameProjectionMock: vi.fn(async () => ({})),
-	submitNativePetSurfaceFlipFrameProjectionMock: vi.fn(async () => ({})),
-	shouldEnableNativePetSurfaceSpikeMock: vi.fn(() => false),
-	shouldOwnHostVisibilityForNativePetSurfaceSpikeMock: vi.fn(() => false),
 }));
 
 const getFirstResizeEditorOpenOptions = ():
@@ -113,26 +88,9 @@ vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 }));
 
 vi.mock("../shell/native-pet-surface-spike", () => ({
-	attachNativePetSurfaceSpike: attachNativePetSurfaceSpikeMock,
-	closeNativePetSurfaceSpike: closeNativePetSurfaceSpikeMock,
-	closeNativePetDcompSurfaceSpike: closeNativePetDcompSurfaceSpikeMock,
-	readNativePetSurfaceSpikeSnapshot: readNativePetSurfaceSpikeSnapshotMock,
-	submitNativePetSurfaceFrameProjection: submitNativePetSurfaceFrameProjectionMock,
-	submitNativePetSurfaceFlipFrameProjection:
-		submitNativePetSurfaceFlipFrameProjectionMock,
-	shouldEnableNativePetSurfaceSpike: shouldEnableNativePetSurfaceSpikeMock,
-	shouldOwnHostVisibilityForNativePetSurfaceSpike:
-		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock,
-}));
-
-vi.mock("./pet-renderer-backend", () => ({
-	resolvePetRendererBackend: () =>
-		shouldEnableNativePetSurfaceSpikeMock()
-			? "windows-native-layered"
-			: "webview",
-	shouldSuppressInitialWindowRevealForPetRenderer: () =>
-		shouldEnableNativePetSurfaceSpikeMock() &&
-		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock(),
+	attachNativePetSurfaceSpike: vi.fn(async (): Promise<unknown> => null),
+	closeNativePetDcompSurfaceSpike: vi.fn(async () => ({})),
+	isDcompNativePetSurfaceSpikeMode: () => false,
 }));
 
 describe("pet-app window layout", () => {
@@ -149,15 +107,6 @@ describe("pet-app window layout", () => {
 		emitPetResizeEditorInitPayloadMock.mockClear();
 		closePetResizeEditorWindowMock.mockClear();
 		recordRendererDiagnosticMock.mockClear();
-		attachNativePetSurfaceSpikeMock.mockClear();
-		closeNativePetSurfaceSpikeMock.mockClear();
-		closeNativePetDcompSurfaceSpikeMock.mockClear();
-		readNativePetSurfaceSpikeSnapshotMock.mockClear();
-		submitNativePetSurfaceFrameProjectionMock.mockClear();
-		shouldEnableNativePetSurfaceSpikeMock.mockReset();
-		shouldEnableNativePetSurfaceSpikeMock.mockReturnValue(false);
-		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockReset();
-		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockReturnValue(false);
 	});
 
 	afterEach(() => {
@@ -206,129 +155,6 @@ describe("pet-app window layout", () => {
 			{ x: 240, y: -120 },
 		]);
 		expect(windowController.showWindowCalls).toBe(1);
-	});
-
-	it("keeps the WebView pet hidden after a native surface spike attaches", async () => {
-		const storage = createStorageStub();
-		const root = document.createElement("div");
-		const windowController = createWindowControllerSpy();
-		shouldEnableNativePetSurfaceSpikeMock.mockReturnValue(true);
-		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockReturnValue(true);
-		attachNativePetSurfaceSpikeMock.mockResolvedValue({
-			supported: true,
-			visible: true,
-			frameCount: 1,
-			width: 160,
-			height: 220,
-			x: 20,
-			y: 30,
-			currentFrameIndex: 0,
-			rightClickCount: 0,
-			lastError: null,
-		});
-
-		await mountPetApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			windowController,
-		});
-		await flushMicrotasks();
-		await flushMicrotasks();
-
-		expect(windowController.showWindowCalls).toBe(0);
-		expect(attachNativePetSurfaceSpikeMock).toHaveBeenCalledOnce();
-		expect(attachNativePetSurfaceSpikeMock).toHaveBeenCalledWith(
-			expect.objectContaining({
-				frameProjection: expect.objectContaining({
-					visualSrc: expect.any(String),
-					sampleSize: 320,
-					alphaHitTestThreshold: 24,
-				}),
-			}),
-		);
-
-		await windowController.triggerVisibilityChange(true);
-		await flushMicrotasks();
-
-		expect(windowController.windowOperationCalls).toContain("hide-window-transient");
-	});
-
-	it("releases the native surface spike when the user shows the WebView pet", async () => {
-		const storage = createStorageStub();
-		const root = document.createElement("div");
-		const windowController = createWindowControllerSpy();
-		shouldEnableNativePetSurfaceSpikeMock.mockReturnValue(true);
-		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockReturnValue(true);
-		attachNativePetSurfaceSpikeMock.mockResolvedValue({
-			supported: true,
-			visible: true,
-			frameCount: 1,
-			width: 160,
-			height: 220,
-			x: 20,
-			y: 30,
-			currentFrameIndex: 0,
-			rightClickCount: 0,
-			lastError: null,
-		});
-
-		await mountPetApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			windowController,
-		});
-		await flushMicrotasks();
-		await flushMicrotasks();
-		const hideCallsBeforeUserShow = windowController.windowOperationCalls.filter(
-			(operation) => operation === "hide-window-transient",
-		).length;
-
-		await windowController.triggerVisibilityChange(true, { reason: "visible" });
-		await flushMicrotasks();
-
-		expect(closeNativePetSurfaceSpikeMock).toHaveBeenCalledOnce();
-		expect(closeNativePetDcompSurfaceSpikeMock).toHaveBeenCalledOnce();
-		expect(windowController.windowOperationCalls.filter(
-			(operation) => operation === "hide-window-transient",
-		)).toHaveLength(hideCallsBeforeUserShow);
-	});
-
-	it("does not hide the WebView pet for native diagnostics that do not own host visibility", async () => {
-		const storage = createStorageStub();
-		const root = document.createElement("div");
-		const windowController = createWindowControllerSpy();
-		shouldEnableNativePetSurfaceSpikeMock.mockReturnValue(true);
-		shouldOwnHostVisibilityForNativePetSurfaceSpikeMock.mockReturnValue(false);
-		attachNativePetSurfaceSpikeMock.mockResolvedValue({
-			supported: true,
-			visible: true,
-			frameCount: 0,
-			width: 160,
-			height: 220,
-			x: 20,
-			y: 30,
-			currentFrameIndex: 0,
-			rightClickCount: 0,
-			lastError: null,
-		});
-
-		await mountPetApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-			windowController,
-		});
-		await flushMicrotasks();
-		await flushMicrotasks();
-
-		expect(windowController.showWindowCalls).toBe(1);
-		expect(attachNativePetSurfaceSpikeMock).toHaveBeenCalledWith(
-			expect.objectContaining({ suppressHostWindow: false }),
-		);
-
-		await windowController.triggerVisibilityChange(true);
-		await flushMicrotasks();
-
-		expect(windowController.windowOperationCalls).not.toContain("hide-window-transient");
 	});
 
 	it("uses shell desktop pet window state over legacy positions before revealing the window", async () => {

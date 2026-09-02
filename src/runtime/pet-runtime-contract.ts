@@ -1,3 +1,4 @@
+import type { PetActionEffectPreset } from './pet-motion-contract';
 import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-model";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetTriggerToken } from "../state/pet-trigger-bindings";
@@ -106,6 +107,21 @@ export type PetRuntimeTriggerBindings = Record<
   PetRuntimeTriggerToken,
   PetRuntimeTriggerBindingTarget | null
 >;
+
+export interface PetRuntimeAnimationProjection {
+  generation: number;
+  actionId: string | null;
+  actionGroupId?: string;
+  visualSlot: PetMode;
+  fromVisualSlot: PetMode;
+  frontSrc: string;
+  backSrc: string;
+  playbackMode: "once" | "loop" | null;
+  durationMs: number | null;
+  effectPresets: readonly PetActionEffectPreset[];
+  transition: "static" | "flip";
+  returnTarget: PetMode | null;
+}
 
 export type PetRuntimeCommand =
   | { type: "set-interactive"; interactive: boolean }

@@ -24,6 +24,7 @@ export type PetWindowResizeCorner = Exclude<PetWindowResizeAnchor, 'bottom-cente
 export interface PetWindowController {
   setInteractive(interactive: boolean): Promise<void>;
   focusWindow(): Promise<void>;
+  raiseWindow?(): Promise<void>;
   startDragging(): Promise<void>;
   startResizing?(corner: PetWindowResizeCorner): Promise<boolean>;
   setMinWindowSize?(size: LogicalSizeValue | null): Promise<void>;
@@ -269,6 +270,19 @@ export function createPetWindowController(): PetWindowController {
         await currentWindow.setFocus();
       } catch (error) {
         logWindowControllerError('focus window', error);
+      }
+    },
+    async raiseWindow(): Promise<void> {
+      if (!currentWindow) {
+        window.focus();
+        return;
+      }
+
+      try {
+        await currentWindow.setAlwaysOnTop(true);
+        await currentWindow.setFocus();
+      } catch (error) {
+        logWindowControllerError('raise window', error);
       }
     },
     async startDragging(): Promise<void> {

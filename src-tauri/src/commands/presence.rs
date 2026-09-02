@@ -1,6 +1,6 @@
 use crate::platform::windowing::{
     clear_chat_handoff_visibility_reason, get_pet_visibility_reason,
-    mark_main_pet_hidden_by_chat_handoff, set_native_desktop_renderer_visible,
+    mark_main_pet_hidden_by_chat_handoff,
     set_pet_visibility_reason, show_main_pet_window, PetPresenceSnapshot, PetVisibilityReason,
 };
 
@@ -22,13 +22,6 @@ pub(crate) fn write_pet_visibility_reason(
     set_pet_visibility_reason(&app_handle, reason);
 }
 
-#[tauri::command]
-pub(crate) fn write_native_desktop_renderer_presence(
-    app_handle: tauri::AppHandle,
-    visible: bool,
-) {
-    set_native_desktop_renderer_visible(&app_handle, visible);
-}
 
 #[tauri::command]
 pub(crate) fn mark_pet_hidden_by_chat_handoff(app_handle: tauri::AppHandle) {

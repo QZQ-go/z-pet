@@ -49,6 +49,7 @@ export function createInitialPetAppStageViewModel({
 		}),
 		petScale,
 		contextMenuGroups: getPetContextMenuGroups("desktop", {
+			mode,
 			performancePowerMode,
 		}),
 		settingsUi: {

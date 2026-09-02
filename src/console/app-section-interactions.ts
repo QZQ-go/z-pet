@@ -521,27 +521,5 @@ export function mountActiveConsoleSectionInteractions({
 		});
 	}
 
-	if (activeSection === "advanced") {
-		const rendererPreferenceAction = root.querySelector<HTMLButtonElement>(
-			"[data-renderer-preference-toggle]",
-		);
-		rendererPreferenceAction?.addEventListener("click", () => {
-			const nextPreference =
-				rendererPreferenceAction.dataset.rendererPreference ===
-					"windows-native-layered-experimental"
-					? "windows-native-layered-experimental"
-					: "webview";
-			applyLocalPreferenceUpdate(() =>
-				preferencesService.setRendererPreference(nextPreference),
-			);
-			syncMarkup();
-			toastController.show({
-				title: "渲染设置已保存",
-				message: "重新打开主桌宠后生效。",
-				tone: "success",
-			});
-		});
-	}
-
 	return mounted;
 }

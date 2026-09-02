@@ -4,6 +4,7 @@
 - 安装依赖：`npm install`
 - 仅在浏览器中启动前端开发：`npm run dev`
 - 启动完整桌面应用开发环境：`npm run tauri dev`
+- 按桌宠渲染模式启动开发实例（两种模式互斥，启动器会检查 1420 端口并拒绝重复实例）：`npm run dev:pet`（WebView 默认）、`npm run dev:pet:dcomp`（DComp 渲染，宿主窗口保留承载菜单与运行时）；另有 `dev:pet:dcomp:solid` / `dev:pet:dcomp:flip` 两个 DComp 子模式
 - 运行完整测试：`npm test`
 - 运行单个测试文件：`npx vitest run src/tauri-config.test.ts`
 - 生产构建前端：`npm run build`

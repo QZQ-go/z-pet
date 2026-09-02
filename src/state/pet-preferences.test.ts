@@ -7,9 +7,6 @@ import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import {
-	DEFAULT_DIVIDER_PERCENT,
-	DEFAULT_PERFORMANCE_POWER_MODE,
-	DEFAULT_PET_RENDERER_PREFERENCE,
 	DEFAULT_PET_SCALE,
 	DEFAULT_PET_SUITE_ID,
 	DEFAULT_PET_SUITE_NAME,
@@ -28,7 +25,6 @@ import {
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	createDefaultSystemSuiteActionGroups,
-	createDefaultSystemSuiteActionGroupMaterialPools,
 	createDefaultSystemSuiteAppearanceRefs,
 	createDefaultSystemSuiteGalleryItems,
 } from "./pet-system-suite-template";
@@ -77,82 +73,6 @@ function getDefaultV2MaterialAssetIds(
 }
 
 describe("pet-preferences", () => {
-	it("returns the default scale when storage is empty", () => {
-		const defaultAppearanceRefs = createDefaultSystemSuiteAppearanceRefs();
-		const defaultGalleryItems = createDefaultSystemSuiteGalleryItems();
-		const defaultActionGroupMaterialPools = createDefaultSystemSuiteActionGroupMaterialPools();
-		const preferences = loadPetPreferences(createStorageStub());
-		const defaultActionGroupsV2 = preferences.actionGroupsV2;
-
-		expect(preferences).toEqual({
-			petScale: DEFAULT_PET_SCALE,
-			schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
-			appearanceRefs: defaultAppearanceRefs,
-			actionEditorActionGroupSettings: {},
-			actionGroups: createDefaultSystemSuiteActionGroups({ actionGroupSettings: {} }),
-			actionGroupsV2: defaultActionGroupsV2,
-			createdActionGroups: [],
-			actionGroupMaterialPools: defaultActionGroupMaterialPools,
-			removedActionEditorActionGroupIds: [],
-			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-			galleryItems: defaultGalleryItems,
-			aiPersona: createDefaultPetAiPersona(),
-			gallerySystemItemNames: {},
-			dividerPercent: DEFAULT_DIVIDER_PERCENT,
-			performancePowerMode: DEFAULT_PERFORMANCE_POWER_MODE,
-			rendererPreference: DEFAULT_PET_RENDERER_PREFERENCE,
-			suiteLibrary: {
-				activeSuiteId: DEFAULT_PET_SUITE_ID,
-				suites: [
-					{
-						id: DEFAULT_PET_SUITE_ID,
-						name: DEFAULT_PET_SUITE_NAME,
-						provenance: {
-							type: "template-seeded",
-							templateId: "default-pet",
-							templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
-						},
-						schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
-						restConfig: DEFAULT_PET_REST_CONFIG,
-						appearanceSources: {},
-						appearanceRefs: defaultAppearanceRefs,
-						actionEditorActionGroupSettings: {},
-						actionGroups: createDefaultSystemSuiteActionGroups({ actionGroupSettings: {} }),
-						actionGroupsV2: defaultActionGroupsV2,
-							createdActionGroups: [],
-							actionGroupMaterialPools: defaultActionGroupMaterialPools,
-							removedActionEditorActionGroupIds: [],
-							triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-							galleryItems: defaultGalleryItems,
-						aiPersona: createDefaultPetAiPersona(),
-					},
-				],
-			},
-			localAppState: {
-				petScale: DEFAULT_PET_SCALE,
-				galleryItems: defaultGalleryItems,
-				gallerySystemItemNames: {},
-				dividerPercent: DEFAULT_DIVIDER_PERCENT,
-			},
-		});
-		expect(preferences.actionGroupsV2?.version).toBe(2);
-		expect(preferences.suiteLibrary.suites[0]?.actionGroupsV2).toEqual(
-			preferences.actionGroupsV2,
-		);
-	});
-
-	it("sanitizes the experimental renderer preference while defaulting to WebView", () => {
-		expect(sanitizePetPreferences({}).rendererPreference).toBe("webview");
-		expect(sanitizePetPreferences({
-			rendererPreference: "windows-native-layered-experimental",
-		}).rendererPreference).toBe("windows-native-layered-experimental");
-		expect(sanitizePetPreferences({
-			rendererPreference: "native-layered",
-		}).rendererPreference).toBe("webview");
-	});
-
 	it("seeds the default suite material pools with bundled variants", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 
@@ -311,6 +231,29 @@ describe("pet-preferences", () => {
 				rawLength: 9,
 			},
 		});
+	});
+
+	it("normalizes legacy renderer preference values to canonical webview persistence", () => {
+		for (const legacyRendererPreference of [
+			"windows-native-layered-experimental",
+			"native-layered",
+		]) {
+			const storage = createStorageStub();
+			storage.setItem(
+				PREFERENCES_KEY,
+				JSON.stringify({ rendererPreference: legacyRendererPreference }),
+			);
+
+			const loaded = loadPetPreferences(storage);
+			expect(loaded.rendererPreference).toBe("webview");
+
+			savePetPreferences(storage, loaded);
+
+			expect(
+				(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}") as Record<string, unknown>)
+					.rendererPreference,
+			).toBe("webview");
+		}
 	});
 
 	it("migrates the legacy default suite into a template-seeded working suite", () => {

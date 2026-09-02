@@ -22,6 +22,7 @@
 
 ## One-line Index
 
+- [DComp Gate PR Review Fixes & Windows Validation](./2026-09-01-dcomp-gate-pr-review-fixes-and-windows-validation.md): dcomp gate PR review blockers were fixed on `e444bb9`, Windows MSVC compile gates and real-machine interactive validation passed on 2026-09-02, and PR #2 was merged into main.
 - [UI Interaction Source Decomposition Roadmap](./2026-07-04-ui-interaction-source-decomposition-roadmap.md): action editor CSS, action editor panel helpers and control surface helpers were split, with code maps and focused verification recorded.
 - [Windows Performance and Native Renderer Asset Cleanup](./2026-07-03-windows-performance-and-native-renderer-asset-cleanup.md): Windows WebView performance, layered native renderer evidence, MVP product decision and local evidence retention rules were consolidated.
 - [Windows Native Pet Surface Spike](./2026-06-26-windows-native-pet-surface-spike.md): layered native surface beat WebView idle baselines, passed basic visual / input smoke, paused DirectComposition and handed formalization to the native renderer roadmap.

@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// 显式选择桌宠渲染模式的开发启动器。两种模式互斥：webview（默认）/
+// dcomp（DComp 渲染，宿主窗口保留承载菜单与运行时）。
+// 三种模式互斥：webview（默认）/ native（layered spike，接管宿主可见性）/
+// dcomp（伴随诊断窗，宿主保持可见）。启动前检查 1420 端口，避免双分支或
+// 残留进程悄悄共享同一个 dev 实例。
+import { spawn } from "node:child_process";
+import net from "node:net";
+
+const DEV_SERVER_PORT = 1420;
+
+const MODES = {
+  webview: {
+    env: {},
+    label: "WebView 渲染（默认，无原生窗口）",
+  },
+  dcomp: {
+    env: { VITE_ZPET_NATIVE_SURFACE_SPIKE: "dcomp" },
+    label: "DComp 伴随诊断窗（WebView 宿主保持可见，不接管）",
+  },
+  "dcomp-solid": {
+    env: {
+      VITE_ZPET_NATIVE_SURFACE_SPIKE: "dcomp",
+      ZPET_DCOMP_SOLID_SMOKE: "1",
+    },
+    label: "DComp 纯色可见性 smoke（伴随诊断窗整面纯色）",
+  },
+  "dcomp-flip": {
+    env: {
+      VITE_ZPET_NATIVE_SURFACE_SPIKE: "dcomp",
+      VITE_ZPET_DCOMP_FLIP_SMOKE: "1",
+      ZPET_DCOMP_FLIP_SMOKE: "1",
+    },
+    label: "DComp 3D 翻面 smoke（伴随诊断窗持续旋转）",
+  },
+};
+
+function parseArgs(argv) {
+  const modeFlagIndex = argv.indexOf("--mode");
+  const mode = modeFlagIndex >= 0 ? argv[modeFlagIndex + 1] : argv[0];
+  return {
+    mode: mode === undefined ? "webview" : mode,
+    dryRun: argv.includes("--dry-run"),
+    persist: argv.includes("--persist"),
+  };
+}
+
+function isDevServerPortOpen() {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: "127.0.0.1", port: DEV_SERVER_PORT });
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => {
+      socket.destroy();
+      resolve(false);
+    });
+  });
+}
+
+function printUsage() {
+  const names = Object.keys(MODES).join(" | ");
+  console.error(`用法: node ops/launch-dev-pet.mjs [--mode <${names}>] [--dry-run]`);
+}
+
+async function main() {
+  const { mode, dryRun, persist } = parseArgs(process.argv.slice(2));
+  const definition = MODES[mode];
+  if (!definition) {
+    console.error(`未知渲染模式: ${mode}`);
+    printUsage();
+    process.exitCode = 1;
+    return;
+  }
+
+  const envLines = Object.entries(definition.env);
+  console.log(`[dev:pet] 模式: ${mode} — ${definition.label}`);
+  const resolvedEnv = persist && mode.startsWith("dcomp")
+    ? { ...definition.env, VITE_ZPET_DCOMP_PERSIST: "1" }
+    : definition.env;
+  const resolvedLines = Object.entries(resolvedEnv);
+  if (resolvedLines.length === 0) {
+    console.log("[dev:pet] 环境变量: <无>");
+  } else {
+    for (const [key, value] of resolvedLines) {
+      console.log(`[dev:pet] 环境变量: ${key}=${value}`);
+    }
+  }
+
+  if (dryRun) {
+    console.log("[dev:pet] dry-run 结束，不启动实例。");
+    return;
+  }
+
+  if (await isDevServerPortOpen()) {
+    console.error(
+      `[dev:pet] 端口 ${DEV_SERVER_PORT} 已被占用：已有 dev 实例在运行（另一分支或残留进程）。` +
+        " 先停止或清理该实例（taskkill z-pet.exe / 清理监听 1420 的进程）再启动。",
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  const child = spawn("npm", ["run", "tauri", "dev"], {
+    env: { ...process.env, ...resolvedEnv },
+    stdio: "inherit",
+    shell: true,
+  });
+  child.on("close", (code) => {
+    process.exitCode = code ?? 0;
+  });
+}
+
+await main();
