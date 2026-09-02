@@ -1,0 +1,34 @@
+# Gitea Platform Runners
+
+These files describe the repository-scoped native runners used by `.gitea/workflows/ci.yml`.
+
+## Runner Inventory
+
+| Host | Label | Service model | Working directory |
+| --- | --- | --- | --- |
+| `mymac` | `z-pet-macos-arm64` | user LaunchAgent with sandbox profile | `/Users/qzq/Library/Application Support/zpet-gitea-runner` |
+| `win1` | `z-pet-windows-x64` | WinSW service running as `LocalService` | `C:\zpet-ci\runner` |
+
+Both runners are registered at repository scope with capacity `1`. Pull request jobs receive no repository secrets and the workflow requests read-only contents permission. The macOS profile denies access to the interactive user's SSH, Codex, configuration, keychain, personal-project, document, download, picture, movie, and music paths. The Windows service account has no interactive login and no administrator membership.
+
+The runner registration token is never stored in this directory. It is used once to create the local `.runner` registration file, whose permissions must remain limited to the service identity.
+
+## Operations
+
+macOS status and restart:
+
+```bash
+launchctl print gui/$(id -u)/com.qzq.zpet-gitea-runner
+launchctl kickstart -k gui/$(id -u)/com.qzq.zpet-gitea-runner
+```
+
+Windows status and restart from an elevated PowerShell:
+
+```powershell
+Get-Service zpet-gitea-runner
+Restart-Service zpet-gitea-runner
+```
+
+An offline platform runner leaves its required job queued. Restarting the host or service reconnects it automatically. Host-mode jobs are native compile checks only; Windows DComp, transparent hit testing, tray, WebView2, and other interactive behavior still require an explicit desktop smoke when affected.
+
+To upgrade runner 2.x, stop the service, replace only the runner binary with a verified release of the same major series, and start the service. The `.runner` registration file remains valid.

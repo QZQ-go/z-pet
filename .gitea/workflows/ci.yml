@@ -4,11 +4,11 @@ on:
   push:
     branches:
       - main
-      - "feature/**"
-      - "fix/**"
-      - "docs/**"
-      - "chore/**"
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   checks:
@@ -39,3 +39,67 @@ jobs:
 
       - name: Check submodules
         run: npm run check:submodules
+
+  macos-compile:
+    runs-on: z-pet-macos-arm64
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check toolchains
+        run: |
+          node --version
+          npm --version
+          rustc --version
+          cargo --version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Compile macOS Tauri application
+        run: npm run tauri:build -- --no-bundle
+
+  windows-compile:
+    runs-on: z-pet-windows-x64
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Load Visual Studio x64 environment
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) {
+            throw "Visual Studio C++ Build Tools were not found."
+          }
+          $vsDevCmd = Join-Path $vsPath "Common7\Tools\VsDevCmd.bat"
+          cmd /s /c "`"$vsDevCmd`" -arch=x64 -host_arch=x64 >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            }
+          }
+
+      - name: Check toolchains
+        run: |
+          node --version
+          npm --version
+          rustc --version
+          cargo --version
+          cl.exe 2>&1 | Select-Object -First 1
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check Windows Rust target
+        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+
+      - name: Compile Windows Tauri application
+        run: npm run tauri:build -- --no-bundle

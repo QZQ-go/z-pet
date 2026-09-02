@@ -47,6 +47,8 @@ chore/<topic>
 - Pull Request 应说明改动目的、主要变更、验证命令和已知风险。
 - UI 改动附上验证入口、视口尺寸和必要的截图；本地 QA 截图不要提交到 Git。
 - CI 未通过或存在未解决的 Review 意见时不要合并。
+- Pull Request 会在 Linux、macOS 与 Windows 三个平台运行 required checks；平台 Runner 离线时检查会保持排队，恢复在线后自动继续。
+- DComp、窗口、托盘、透明命中或 WebView2 等平台行为改动，在自动编译通过后仍需对应平台的真机 smoke 记录。
 - 不要对共享分支执行强制推送，不要把构建产物、个人数据或密钥提交到仓库。
 
 合并前至少运行：

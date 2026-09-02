@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.qzq.zpet-gitea-runner</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/sandbox-exec</string>
+    <string>-f</string>
+    <string>/Users/qzq/Library/Application Support/zpet-gitea-runner/runner.sb</string>
+    <string>/Users/qzq/Library/Application Support/zpet-gitea-runner/gitea-runner</string>
+    <string>--config</string>
+    <string>/Users/qzq/Library/Application Support/zpet-gitea-runner/config.yaml</string>
+    <string>daemon</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/qzq/Library/Application Support/zpet-gitea-runner</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/qzq/Library/Application Support/zpet-gitea-runner/home</string>
+    <key>CARGO_HOME</key>
+    <string>/Users/qzq/Library/Application Support/zpet-gitea-runner/home/.cargo</string>
+    <key>RUSTUP_HOME</key>
+    <string>/Users/qzq/.rustup</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/Users/qzq/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>StandardOutPath</key>
+  <string>/Users/qzq/Library/Application Support/zpet-gitea-runner/runner.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/qzq/Library/Application Support/zpet-gitea-runner/runner.err.log</string>
+</dict>
+</plist>

@@ -2,6 +2,10 @@
 
 `ops/` contains local maintenance and verification helpers for this package.
 
+## Gitea Platform Runners
+
+The repository-level macOS and Windows runner deployment templates live in `ops/gitea-runner/`. They provide native Tauri compile checks for pull requests without exposing signing or deployment credentials. See `ops/gitea-runner/README.md` before installing, upgrading, or troubleshooting either host.
+
 ## Dev Pet Launcher
 
 Use this helper to launch the desktop pet dev instance with an explicit, mutually exclusive renderer mode instead of hand-assembled env vars. It refuses to start when port 1420 is already listening (another branch's instance or an orphaned vite process).

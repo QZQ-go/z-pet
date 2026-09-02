@@ -1,0 +1,27 @@
+<service>
+  <id>zpet-gitea-runner</id>
+  <name>z-pet Gitea Runner</name>
+  <description>Repository-scoped native Windows compile runner for QZQ/z-pet.</description>
+  <executable>C:\zpet-ci\runner\gitea-runner.exe</executable>
+  <arguments>--config C:\zpet-ci\runner\config.yaml daemon</arguments>
+  <workingdirectory>C:\zpet-ci\runner</workingdirectory>
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <serviceaccount>
+    <username>NT AUTHORITY\LocalService</username>
+    <allowservicelogon>true</allowservicelogon>
+  </serviceaccount>
+  <env name="HOME" value="C:\zpet-ci\home" />
+  <env name="CARGO_HOME" value="C:\zpet-ci\cargo" />
+  <env name="RUSTUP_HOME" value="C:\zpet-ci\rustup" />
+  <env name="PATH" value="C:\zpet-ci\rustup\toolchains\stable-x86_64-pc-windows-msvc\bin;C:\Program Files\nodejs;C:\Program Files\Git\cmd;C:\Windows\System32;C:\Windows" />
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 min</stoptimeout>
+  <logpath>C:\zpet-ci\runner\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10485760</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>
