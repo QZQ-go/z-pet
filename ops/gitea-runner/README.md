@@ -2,14 +2,16 @@
 
 These files describe the repository-scoped native runners used by `.gitea/workflows/ci.yml`.
 
-## Runner Inventory
+## Deployment Roles
 
-| Host | Label | Service model | Working directory |
+| Platform | Label | Service model | Working directory |
 | --- | --- | --- | --- |
-| `mymac` | `z-pet-macos-arm64` | user LaunchAgent with isolated HOME and tool paths | `/Users/qzq/zpet-gitea-runner` |
-| `win1` | `z-pet-windows-x64` | WinSW service running as `LocalService` | `C:\zpet-ci\runner` |
+| macOS ARM64 | `z-pet-macos-arm64` | user LaunchAgent with isolated HOME and tool paths | `/Users/qzq/zpet-gitea-runner` |
+| Windows x64 | `z-pet-windows-x64` | WinSW service running as `LocalService` | `C:\zpet-ci\runner` |
 
-Both runners are registered at repository scope with capacity `1`. Pull request jobs receive no repository secrets and the workflow requests read-only contents permission. The macOS runner uses an isolated HOME, Cargo home, Git config, cache, and working directory but runs under the persistent `qzq` account because `mymac` has no passwordless sudo for creating a dedicated service user. Do not store credentials in the runner HOME. The Windows service account has no interactive login and no administrator membership.
+Both runners are registered at repository scope with capacity `1`. Pull request jobs receive no repository secrets and the workflow requests read-only contents permission. The macOS template uses an isolated HOME, Cargo home, Git config, cache, and working directory, but a user LaunchAgent still has that user's operating-system permissions; it is not an OS sandbox. Do not store credentials in the runner account's readable paths. The Windows service account has no interactive login and no administrator membership.
+
+This directory is the source of truth for the reusable workflow and service templates, not for live host aliases or access details. Keep private machine mappings and current service state in the operator's private automation documentation.
 
 The Git service is deployed below `/gitea`. The host runner Git config contains a narrowly scoped `url.*.insteadOf` rewrite so the checkout action's `https://qzq.world/...` URL resolves to the Gitea service path while retaining the runner-provided temporary authorization header. The macOS path intentionally contains no spaces because host-mode runner 2.x command execution does not safely quote space-containing working directories.
 
