@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-28
-> 更新触发：记录 Windows native renderer 的控制入口边界
+> 最后更新：2026-09-02
+> 更新触发：DComp gate PR #2 合并后，回填 Windows DComp 原生桌宠表面与 WebView 主窗口的显隐联动边界
 
 ## 职责
 
@@ -127,7 +127,7 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 
 常驻入口必须能够在主窗口隐藏、被聊天 companion stage handoff 隐藏、或尚未完成首屏显示时工作。因此托盘 / 菜单栏动作优先在 Rust setup 附近注册，并走 Rust native window helper 创建或聚焦 `main`、`pet-chat` 与 `pet-console`。不要让 recovery surface 依赖一个可能正不可见、未加载或已销毁的 WebView 来转发事件。
 
-Windows native renderer 接管桌宠本体可见性时，主 WebView 窗口可能处于隐藏状态。此时 layered native surface 只是轻量桌宠本体输入表面：右键固定打开 / 聚焦 `pet-console`，不直接复刻隐藏 WebView 主窗口内的完整右键菜单，也不为了展示菜单而临时 show 主 WebView pet。聊天、控制台和系统显示 / 隐藏仍通过独立工具窗口、托盘 / 菜单栏和全局快捷键入口承接；resize 也应继续走独立 resize editor，而不是在 native surface 内嵌完整编辑 UI。
+Windows DComp 原生桌宠表面当前是 dev 限定的伴随诊断窗（spike）：仅 dev 构建 + Windows 平台经 `VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp` 或 `?nativePetSurface=dcomp` 开启，生产构建不启用；WebView 主窗口保持可见，继续承载运行时、菜单、聊天与控制台语义，DComp 表面只负责原生可见像素与直接输入。`src-tauri/src/platform/windowing.rs` 的 `show_main_pet_window` / `hide_main_pet_window` 与聊天 handoff 隐藏路径都会同步该原生窗口可见性（`sync_native_pet_dcomp_surface_with_pet_visibility`）；`is_native_pet_dcomp_surface_open()` 守卫保证 spike 未开启或非 Windows 平台下为空操作，托盘、全局快捷键与聊天 handoff 因此不会只隐藏 WebView 主窗口而留下原生窗口。右键固定打开 / 聚焦 `pet-console`；resize 继续走独立 resize editor，不在 native surface 内嵌完整编辑 UI。相关命令收口在 `src-tauri/src/commands/native_pet_surface.rs`（open / close / show / hide / zorder / snapshot，以及仅 debug build 且 `ZPET_DCOMP_DEVICE_LOSS_SMOKE=1` 时可用的设备丢失注入），表面实现位于 `src-tauri/src/platform/native_pet_dcomp_surface.rs`（DirectComposition visual、source / target surface 翻牌、基于物理像素 alpha 的命中测试、DPI 感知坐标换算与 `GetMessagePos` 幂等拖拽定位）。
 
 隐藏 / 显示当前桌宠 Presence 时，Host Shell 需要保存最小可见性意图：`visible`、`hidden-by-user`、`hidden-by-chat-handoff`。用户通过系统级入口显式隐藏时写入 `hidden-by-user`；用户显式显示时按当前 active presence 处理。聊天 handoff 只能写入和恢复 `hidden-by-chat-handoff`，不得覆盖用户显式隐藏。
 
@@ -139,8 +139,10 @@ Rust 侧的低敏 `PetPresenceSnapshot` 是系统入口当前可见性判断的�
 
 - `src-tauri/src/commands/window.rs`
 - `src-tauri/src/commands/presence.rs`
+- `src-tauri/src/commands/native_pet_surface.rs`
 - `src-tauri/src/platform/tray.rs`
 - `src-tauri/src/platform/windowing.rs`
+- `src-tauri/src/platform/native_pet_dcomp_surface.rs`
 - `src-tauri/src/lib.rs`
 
 Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的命令包括：
