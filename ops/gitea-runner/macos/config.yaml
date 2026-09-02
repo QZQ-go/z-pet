@@ -2,7 +2,7 @@ log:
   level: info
 
 runner:
-  file: /Users/qzq/Library/Application Support/zpet-gitea-runner/.runner
+  file: /Users/qzq/zpet-gitea-runner/.runner
   capacity: 1
   env_file: ""
   timeout: 1h
@@ -10,4 +10,4 @@ runner:
 
 cache:
   enabled: true
-  dir: /Users/qzq/Library/Application Support/zpet-gitea-runner/cache
+  dir: /Users/qzq/zpet-gitea-runner/cache
