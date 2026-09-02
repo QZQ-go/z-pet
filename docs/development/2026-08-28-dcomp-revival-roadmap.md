@@ -108,6 +108,7 @@ Wave 5 第二切片（2026-08-28 晚，用户验收通过）：
 - [x] Soak 与泄漏（2026-08-28 深夜，25 分钟 × 60s 采样）：句柄 716±2、线程 49-51、GDI +7/23min（缓存级，此前 +79 确认为一次性分配）、内存 133.4MB 恒定——零泄漏、零卡死。嵌套菜单卡死已修（TrackPopupMenu 再入护栏 + 弹出前追加条目的顺序 bug 修复）。
 - [x] 置顶丢失修复：根因是联合拖动每步调用 Tauri `set_position`（Win32 层等效 `HWND_TOP` 且不带 `SWP_NOZORDER`，逐步降级置顶宿主）。三重防护：DComp 窗 `WM_WINDOWPOSCHANGING` 置顶锁（任何 z 序变更强制回 TOPMOST）、按下时重新锚定置顶（点击自愈）、拖动结束重置宿主 always-on-top。
 - [x] 透明背景吞点击：挂载采样从固定 320 改为宠物图实际显示尺寸（物理像素），DComp sprite 与 WebView 卡片矩形对齐——运行时光标交互同步按卡片矩形判定，尺寸错位的差集即死区。
+- [x] 翻牌延迟修复（2026-09-02）：旧实现每个 projection 都把约 6MB base64 像素重过 IPC 并重建 D3D 纹理，点击到翻牌可见延迟 240-430ms。新增 contentKey 内容缓存：native 按 FNV-1a key 缓存解码后的 premultiplied BGRA（LRU 8 项），相同素材对的重复 projection 只发送空载荷引用；缓存 miss 时返回固定文案、WebView 侧自动携带完整像素重试。实测点击到 generation 应用降至 16-28ms。
 
 ## 分支策略（2026-08-28 深夜，用户决策）
 

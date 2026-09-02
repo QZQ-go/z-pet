@@ -170,6 +170,7 @@ export function createPetRuntime({
   };
   let isInteractive: boolean | null = null;
   let cursorPollInFlight = false;
+  let interactiveStateOperation: Promise<void> = Promise.resolve();
   let feedbackReturnTimeoutId: number | null = null;
   let contextMenuPoseReturnTimeoutId: number | null = null;
   let dividerPercent = clampDividerPercent(initialDividerPercent);
@@ -743,12 +744,18 @@ export function createPetRuntime({
   }
 
   async function setInteractiveState(nextInteractive: boolean): Promise<void> {
-    if (nextInteractive === isInteractive) {
-      return;
-    }
+    const operation = interactiveStateOperation
+      .catch(() => {})
+      .then(async () => {
+        if (nextInteractive === isInteractive) {
+          return;
+        }
 
-    isInteractive = nextInteractive;
-    await windowController.setInteractive(nextInteractive);
+        await windowController.setInteractive(nextInteractive);
+        isInteractive = nextInteractive;
+      });
+    interactiveStateOperation = operation.catch(() => {});
+    await operation;
   }
 
   async function syncInteractivityFromCursor(): Promise<void> {

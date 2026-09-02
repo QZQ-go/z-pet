@@ -7,7 +7,10 @@ use super::*;
 use crate::commands::diagnostics::{diagnostics_list_recent_buffer_events, lock_diagnostic_tests};
 use serde_json::json;
 use std::cell::RefCell;
+#[cfg(unix)]
 use std::os::unix::process::ExitStatusExt;
+#[cfg(windows)]
+use std::os::windows::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicU64, Ordering};

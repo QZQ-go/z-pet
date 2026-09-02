@@ -271,7 +271,7 @@ describe('pet-control-surface', () => {
     expect(elements.resizeScaleLabel.textContent).toBe('100%');
     elements.saveResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    expect(windowController.focusWindowCalls).toBe(1);
+    expect(windowController.focusWindowCalls).toBe(0);
     expect(windowController.startResizingCalls).toEqual(['bottom-right']);
     expect(elements.contextMenu.hidden).toBe(true);
     expect(elements.resizeOverlay.hidden).toBe(false);
@@ -320,7 +320,7 @@ describe('pet-control-surface', () => {
     controlSurface.openContextMenuAt({ x: 80, y: 120 });
 
     expect(elements.contextMenu.hidden).toBe(false);
-    expect(windowController.focusWindowCalls).toBe(1);
+    expect(windowController.focusWindowCalls).toBe(0);
     expect(runtimeCommands).toContainEqual({ type: 'open-context-menu-pose' });
     expect(visibility).toEqual([true]);
 

@@ -76,6 +76,8 @@ fn unsupported_snapshot() -> NativePetSurfaceSnapshot {
         engine_recovery_count: 0,
         stale_update_drop_count: 0,
         commit_error_count: 0,
+        topmost_enforced: false,
+        topmost_watchdog_reassert_count: 0,
         measurement_elapsed_ms: 0,
         last_commit_interval_micros: None,
         front_opaque_pixel_count: None,
@@ -90,6 +92,7 @@ mod windows_surface {
     use super::*;
     use base64::{engine::general_purpose, Engine as _};
     use std::{
+        collections::HashMap,
         ffi::c_void,
         ptr::null_mut,
         sync::{mpsc, Arc, Mutex, OnceLock},
@@ -150,12 +153,13 @@ mod windows_surface {
                 LoadCursorW, MsgWaitForMultipleObjectsEx, PeekMessageW, PostThreadMessageW,
                 RegisterClassW, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
                 TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
-                GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, HWND_TOPMOST, IDC_ARROW, MSG,
-                MWMO_INPUTAVAILABLE, PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT,
+                GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, HWND_NOTOPMOST, HWND_TOPMOST,
+                IDC_ARROW, MSG, MWMO_INPUTAVAILABLE, PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT,
                 SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
                 WINDOWPOS, WINDOW_EX_STYLE, WM_APP,
-                WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
-                WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST, WM_QUIT, WM_RBUTTONUP,
+                WM_CANCELMODE, WM_CAPTURECHANGED, WM_CREATE, WM_DESTROY, WM_DPICHANGED,
+                WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY,
+                WM_NCHITTEST, WM_QUIT, WM_RBUTTONUP,
                 WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
                 WS_EX_TOPMOST, WS_POPUP,
             },
@@ -166,6 +170,7 @@ mod windows_surface {
     const CLASS_NAME: &str = "ZPetNativePetDcompSurfaceSpike";
     const WAKE_MESSAGE: u32 = WM_APP + 43;
     const TARGET_FRAME_INTERVAL: Duration = Duration::from_nanos(16_666_667);
+    const TOPMOST_WATCHDOG_TICK_INTERVAL: u64 = 30;
     const BREATHING_PERIOD: Duration = Duration::from_millis(3200);
     const BREATHING_AMPLITUDE_PX: f32 = 10.0;
     const DCOMP_ATTACHED_VISUAL_COUNT: usize = 1;
@@ -175,6 +180,73 @@ mod windows_surface {
     const RIGHT_CLICK_DIAGNOSTIC_CATEGORY: &str = "native-pet-dcomp-surface-right-click";
     const MAIN_THREAD_DIAGNOSTIC_CATEGORY: &str = "native-pet-dcomp-main-thread";
     const MAX_FRAME_BYTES: usize = 2048 * 2048 * 4;
+    const SURFACE_CONTENT_CACHE_LIMIT: usize = 8;
+    const SURFACE_CONTENT_KEY_MAX_LEN: usize = 256;
+    // WebView 依赖该子串识别“native 内容缓存被淘汰，需要携带完整像素重试”。
+    const SURFACE_CONTENT_CACHE_MISS_MESSAGE: &str =
+        "native pet DComp surface content cache miss";
+
+    #[derive(Clone)]
+    struct CachedSurfaceContent {
+        width: u32,
+        height: u32,
+        front_bgra_premultiplied: Vec<u8>,
+        back_bgra_premultiplied: Vec<u8>,
+        front_opaque_pixel_count: usize,
+        back_opaque_pixel_count: usize,
+        last_used: u64,
+    }
+
+    #[derive(Default)]
+    struct SurfaceContentCache {
+        entries: HashMap<String, CachedSurfaceContent>,
+        tick: u64,
+    }
+
+    static SURFACE_CONTENT_CACHE: OnceLock<Mutex<SurfaceContentCache>> = OnceLock::new();
+
+    fn surface_content_cache() -> &'static Mutex<SurfaceContentCache> {
+        SURFACE_CONTENT_CACHE.get_or_init(|| Mutex::new(SurfaceContentCache::default()))
+    }
+
+    fn lookup_cached_surface_content(key: &str) -> Option<CachedSurfaceContent> {
+        let mut cache = surface_content_cache().lock().ok()?;
+        cache.tick = cache.tick.saturating_add(1);
+        let tick = cache.tick;
+        let entry = cache.entries.get_mut(key)?;
+        entry.last_used = tick;
+        Some(entry.clone())
+    }
+
+    fn store_cached_surface_content(key: String, config: &SurfaceConfig) {
+        let Ok(mut cache) = surface_content_cache().lock() else {
+            return;
+        };
+        cache.tick = cache.tick.saturating_add(1);
+        let tick = cache.tick;
+        if !cache.entries.contains_key(&key) && cache.entries.len() >= SURFACE_CONTENT_CACHE_LIMIT {
+            let oldest = cache
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.last_used)
+                .map(|(key, _)| key.clone());
+            if let Some(oldest) = oldest {
+                cache.entries.remove(&oldest);
+            }
+        }
+        cache.entries.insert(
+            key,
+            CachedSurfaceContent {
+                width: config.width,
+                height: config.height,
+                front_bgra_premultiplied: config.front_bgra_premultiplied.clone(),
+                back_bgra_premultiplied: config.back_bgra_premultiplied.clone(),
+                front_opaque_pixel_count: config.front_opaque_pixel_count,
+                back_opaque_pixel_count: config.back_opaque_pixel_count,
+                last_used: tick,
+            },
+        );
+    }
 
     struct SurfaceController {
         sender: mpsc::Sender<SurfaceCommand>,
@@ -261,6 +333,7 @@ mod windows_surface {
         engine_recovery_count: u64,
         stale_update_drop_count: u64,
         commit_error_count: u64,
+        topmost_watchdog_reassert_count: u64,
         pending_commit_failure: bool,
         last_applied_generation: u64,
         right_click_count: u32,
@@ -300,7 +373,7 @@ mod windows_surface {
         app_handle: tauri::AppHandle,
         request: NativePetDcompSurfaceOpenRequest,
     ) -> Result<NativePetSurfaceSnapshot, String> {
-        let config = sanitize_open_request(request)?;
+        let config = resolve_surface_config(request)?;
         let controller = ensure_controller(Some(app_handle))?;
         let (reply_tx, reply_rx) = mpsc::channel();
         controller
@@ -454,13 +527,7 @@ mod windows_surface {
         let front_opaque_pixel_count = count_opaque_pixels(&front);
         let back_opaque_pixel_count = count_opaque_pixels(&back);
 
-        let renderer_session_id = if request.renderer_session_id.is_empty() {
-            "legacy".to_string()
-        } else if request.renderer_session_id.len() <= 128 {
-            request.renderer_session_id
-        } else {
-            return Err("Invalid native pet DComp renderer session id".to_string());
-        };
+        let renderer_session_id = sanitize_renderer_session_id(request.renderer_session_id)?;
 
         Ok(SurfaceConfig {
             renderer_session_id,
@@ -476,6 +543,60 @@ mod windows_surface {
             flip_duration_ms: sanitize_flip_duration_ms(request.flip_duration_ms),
             flip_mode: request.flip_mode,
         })
+    }
+
+    fn sanitize_renderer_session_id(session_id: String) -> Result<String, String> {
+        if session_id.is_empty() {
+            return Ok("legacy".to_string());
+        }
+        if session_id.len() <= 128 {
+            return Ok(session_id);
+        }
+        Err("Invalid native pet DComp renderer session id".to_string())
+    }
+
+    // 翻牌内容缓存：相同素材对的像素面在一次会话内反复使用（idle↔working、
+    // 反馈往返等），但旧实现每次 projection 都把约 6MB 的 base64 像素重新过
+    // IPC、重新解码并重建 D3D 纹理，点击到翻牌可见延迟达到数百毫秒。带
+    // contentKey 且像素载荷为空的请求改为复用已解码内容；缓存被淘汰时返回
+    // 固定 miss 文案，由 WebView 侧携带完整像素重试。
+    fn resolve_surface_config(
+        request: NativePetDcompSurfaceOpenRequest,
+    ) -> Result<SurfaceConfig, String> {
+        let content_key = request
+            .content_key
+            .clone()
+            .filter(|key| !key.is_empty() && key.len() <= SURFACE_CONTENT_KEY_MAX_LEN);
+        let wants_cached_content =
+            request.front_rgba_base64.is_empty() && request.back_rgba_base64.is_empty();
+
+        if wants_cached_content {
+            let key = content_key
+                .ok_or_else(|| "Missing native pet DComp surface content key".to_string())?;
+            let cached = lookup_cached_surface_content(&key)
+                .filter(|cached| cached.width == request.width && cached.height == request.height)
+                .ok_or_else(|| SURFACE_CONTENT_CACHE_MISS_MESSAGE.to_string())?;
+            return Ok(SurfaceConfig {
+                renderer_session_id: sanitize_renderer_session_id(request.renderer_session_id)?,
+                generation: request.generation,
+                x: request.x.clamp(-100_000, 100_000),
+                y: request.y.clamp(-100_000, 100_000),
+                width: cached.width,
+                height: cached.height,
+                front_bgra_premultiplied: cached.front_bgra_premultiplied,
+                back_bgra_premultiplied: cached.back_bgra_premultiplied,
+                front_opaque_pixel_count: cached.front_opaque_pixel_count,
+                back_opaque_pixel_count: cached.back_opaque_pixel_count,
+                flip_duration_ms: sanitize_flip_duration_ms(request.flip_duration_ms),
+                flip_mode: request.flip_mode,
+            });
+        }
+
+        let config = sanitize_open_request(request)?;
+        if let Some(key) = content_key {
+            store_cached_surface_content(key, &config);
+        }
+        Ok(config)
     }
 
     fn sanitize_flip_duration_ms(duration_ms: u32) -> u32 {
@@ -587,6 +708,26 @@ mod windows_surface {
                     }
                     if let Some(data) = window_data_mut(hwnd) {
                         data.timer_tick_count = data.timer_tick_count.saturating_add(1);
+                        // 置顶看门狗：锁定开启时周期性把 DComp 重新排到置顶层
+                        // 顶部。宿主在菜单关闭、窗口移动或拖动同步后可能仍保留
+                        // WS_EX_TOPMOST，但顺序已排到 DComp 前面，仅检查样式无法
+                        // 发现这种状态；重复 SetWindowPos(HWND_TOPMOST) 可自愈。
+                        if data.timer_tick_count % TOPMOST_WATCHDOG_TICK_INTERVAL == 0
+                            && TOPMOST_ENFORCED.load(std::sync::atomic::Ordering::SeqCst)
+                        {
+                            data.topmost_watchdog_reassert_count = data
+                                .topmost_watchdog_reassert_count
+                                .saturating_add(1);
+                            let _ = SetWindowPos(
+                                hwnd,
+                                Some(HWND_TOPMOST),
+                                0,
+                                0,
+                                0,
+                                0,
+                                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                            );
+                        }
                     }
                     update_flip_transform(hwnd);
                     let deadline = advance_frame_deadline(
@@ -682,12 +823,14 @@ mod windows_surface {
                 SurfaceCommand::SetZOrder(enforce, reply) => {
                     unsafe {
                         TOPMOST_ENFORCED.store(enforce, std::sync::atomic::Ordering::SeqCst);
-                        // 恢复时推到置顶层最前；暂停时不降级——主窗口通过
-                        // setAlwaysOnTop(true) 在置顶层内排到 DComp 前面即可。
-                        if enforce && !hwnd.0.is_null() {
+                        // 暂停时必须真的降到 HWND_NOTOPMOST：宿主窗口自配置起就在
+                        // 置顶层，setAlwaysOnTop(true) 不会在 band 内重排，只降
+                        // DComp 才能让宿主（及其右键菜单）盖到桌宠上方。
+                        if !hwnd.0.is_null() {
+                            let insert_after = if enforce { HWND_TOPMOST } else { HWND_NOTOPMOST };
                             let _ = SetWindowPos(
                                 *hwnd,
-                                Some(HWND_TOPMOST),
+                                Some(insert_after),
                                 0,
                                 0,
                                 0,
@@ -744,6 +887,7 @@ mod windows_surface {
                     engine_recovery_count: 0,
                     stale_update_drop_count: 0,
                     commit_error_count: 0,
+                    topmost_watchdog_reassert_count: 0,
                     last_applied_generation: config.generation,
                     right_click_count: 0,
                     left_click_count: 0,
@@ -1096,25 +1240,6 @@ mod windows_surface {
             .map_err(|error| format!("failed to queue DComp host move: {error}"))
     }
 
-    fn dispatch_host_window_topmost(app_handle: &Arc<tauri::AppHandle>) -> Result<(), String> {
-        let main_app_handle = Arc::clone(app_handle);
-        app_handle
-            .run_on_main_thread(move || {
-                let result = main_app_handle
-                    .get_webview_window("main")
-                    .ok_or_else(|| "main WebView window is unavailable".to_string())
-                    .and_then(|window| {
-                        window
-                            .set_always_on_top(true)
-                            .map_err(|error| error.to_string())
-                    });
-                if let Err(error) = result {
-                    report_main_thread_error("restore-host-topmost", &error);
-                }
-            })
-            .map_err(|error| format!("failed to queue DComp host topmost restore: {error}"))
-    }
-
     fn dispatch_tauri_event(
         app_handle: &Arc<tauri::AppHandle>,
         event: &'static str,
@@ -1282,6 +1407,12 @@ mod windows_surface {
                 }
                 LRESULT(0)
             }
+            WM_CAPTURECHANGED | WM_CANCELMODE => {
+                if let Some(data) = window_data_mut(hwnd) {
+                    data.drag = DcompDragState::default();
+                }
+                LRESULT(0)
+            }
             WM_LBUTTONUP => {
                 if let Some(data) = window_data_mut(hwnd) {
                     if data.drag.dragging {
@@ -1302,13 +1433,6 @@ mod windows_surface {
                                 }
                             }
                         }
-                    }
-                }
-                // Tauri 的 set_position 在 Win32 层等效 HWND_TOP 且不带
-                // SWP_NOZORDER，会逐步降级置顶宿主；拖动结束时重置。
-                if let Some(data) = window_data_mut(hwnd) {
-                    if let Err(error) = dispatch_host_window_topmost(&data.app_handle) {
-                        data.last_error = Some(error);
                     }
                 }
                 let _ = ReleaseCapture();
@@ -1899,6 +2023,8 @@ mod windows_surface {
                 engine_recovery_count: data.engine_recovery_count,
                 stale_update_drop_count: data.stale_update_drop_count,
                 commit_error_count: data.commit_error_count,
+                topmost_enforced: TOPMOST_ENFORCED.load(std::sync::atomic::Ordering::SeqCst),
+                topmost_watchdog_reassert_count: data.topmost_watchdog_reassert_count,
                 measurement_elapsed_ms: data
                     .measurement_started_at
                     .elapsed()
@@ -1932,6 +2058,8 @@ mod windows_surface {
             engine_recovery_count: 0,
             stale_update_drop_count: 0,
             commit_error_count: 0,
+            topmost_enforced: TOPMOST_ENFORCED.load(std::sync::atomic::Ordering::SeqCst),
+            topmost_watchdog_reassert_count: 0,
             measurement_elapsed_ms: 0,
             last_commit_interval_micros: None,
             front_opaque_pixel_count: None,
@@ -2079,6 +2207,75 @@ mod windows_surface {
         #[test]
         fn dcomp_engine_attaches_only_one_visual() {
             assert_eq!(DCOMP_ATTACHED_VISUAL_COUNT, 1);
+        }
+
+        fn open_request(
+            content_key: Option<&str>,
+            front_rgba_base64: &str,
+            back_rgba_base64: &str,
+            width: u32,
+            height: u32,
+        ) -> NativePetDcompSurfaceOpenRequest {
+            NativePetDcompSurfaceOpenRequest {
+                renderer_session_id: "session".to_string(),
+                generation: 1,
+                x: 0,
+                y: 0,
+                width,
+                height,
+                front_rgba_base64: front_rgba_base64.to_string(),
+                back_rgba_base64: back_rgba_base64.to_string(),
+                flip_duration_ms: 680,
+                flip_mode: NativePetDcompFlipMode::Once,
+                content_key: content_key.map(str::to_string),
+            }
+        }
+
+        #[test]
+        fn surface_config_reuses_cached_content_for_payloadless_open() {
+            let key = "test-surface-content-reuse";
+            let full = resolve_surface_config(open_request(
+                Some(key),
+                "AAAAAAAAAAA=",
+                "AAAAAAAAAAA=",
+                2,
+                1,
+            ))
+            .expect("full open should decode");
+            assert_eq!(full.front_bgra_premultiplied, vec![0; 8]);
+
+            let reused = resolve_surface_config(open_request(Some(key), "", "", 2, 1))
+                .expect("payloadless open should reuse cached content");
+            assert_eq!(reused.width, 2);
+            assert_eq!(reused.height, 1);
+            assert_eq!(reused.front_bgra_premultiplied, full.front_bgra_premultiplied);
+            assert_eq!(reused.back_bgra_premultiplied, full.back_bgra_premultiplied);
+        }
+
+        #[test]
+        fn surface_config_reports_content_cache_miss_for_unknown_key() {
+            let error = resolve_surface_config(open_request(
+                Some("test-surface-content-unknown-key"),
+                "",
+                "",
+                2,
+                1,
+            ))
+            .map(|_| ())
+            .expect_err("unknown content key must not reuse anything");
+            assert!(error.contains(SURFACE_CONTENT_CACHE_MISS_MESSAGE));
+        }
+
+        #[test]
+        fn surface_config_reports_content_cache_miss_on_dimension_mismatch() {
+            let key = "test-surface-content-dimension-mismatch";
+            resolve_surface_config(open_request(Some(key), "AAAAAAAAAAA=", "AAAAAAAAAAA=", 2, 1))
+                .expect("full open should decode");
+
+            let error = resolve_surface_config(open_request(Some(key), "", "", 4, 1))
+                .map(|_| ())
+            .expect_err("dimension mismatch must not reuse cached content");
+            assert!(error.contains(SURFACE_CONTENT_CACHE_MISS_MESSAGE));
         }
 
         #[test]
