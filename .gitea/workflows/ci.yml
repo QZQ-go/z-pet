@@ -18,6 +18,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          github-server-url: https://qzq.world/gitea
+        with:
           submodules: recursive
 
       - name: Check Node.js toolchain
@@ -46,6 +48,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          github-server-url: https://qzq.world/gitea
 
       - name: Check toolchains
         run: |
@@ -72,6 +76,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          github-server-url: https://qzq.world/gitea
 
       - name: Load Visual Studio x64 environment
         run: |
