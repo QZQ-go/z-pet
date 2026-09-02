@@ -11,6 +11,8 @@ These files describe the repository-scoped native runners used by `.gitea/workfl
 
 Both runners are registered at repository scope with capacity `1`. Pull request jobs receive no repository secrets and the workflow requests read-only contents permission. The macOS profile denies access to the interactive user's SSH, Codex, configuration, keychain, personal-project, document, download, picture, movie, and music paths. The Windows service account has no interactive login and no administrator membership.
 
+The Git service is deployed below `/gitea`. The host runner Git config contains a narrowly scoped `url.*.insteadOf` rewrite so the checkout action's `https://qzq.world/...` URL resolves to the Gitea service path while retaining the runner-provided temporary authorization header.
+
 The runner registration token is never stored in this directory. It is used once to create the local `.runner` registration file, whose permissions must remain limited to the service identity.
 
 ## Operations

@@ -24,6 +24,8 @@
     <string>/Users/qzq/Library/Application Support/zpet-gitea-runner/home/.cargo</string>
     <key>RUSTUP_HOME</key>
     <string>/Users/qzq/.rustup</string>
+    <key>GIT_CONFIG_SYSTEM</key>
+    <string>/Users/qzq/Library/Application Support/zpet-gitea-runner/home/.gitconfig</string>
     <key>PATH</key>
     <string>/opt/homebrew/bin:/usr/local/bin:/Users/qzq/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>

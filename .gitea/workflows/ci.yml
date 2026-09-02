@@ -50,10 +50,15 @@ jobs:
     runs-on: z-pet-macos-arm64
     timeout-minutes: 60
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          github-server-url: https://qzq.world/gitea
+      - name: Checkout repository
+        env:
+          GITEA_TOKEN: ${{ gitea.token }}
+          GITEA_SHA: ${{ gitea.sha }}
+        run: |
+          git init .
+          git remote add origin "https://x-access-token:${GITEA_TOKEN}@qzq.world/gitea/QZQ/z-pet.git"
+          git fetch --depth=1 origin "${GITEA_SHA}"
+          git checkout --detach FETCH_HEAD
 
       - name: Check toolchains
         run: |
@@ -78,10 +83,15 @@ jobs:
       run:
         shell: powershell
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          github-server-url: https://qzq.world/gitea
+      - name: Checkout repository
+        env:
+          GITEA_TOKEN: ${{ gitea.token }}
+          GITEA_SHA: ${{ gitea.sha }}
+        run: |
+          git init .
+          git remote add origin "https://x-access-token:$env:GITEA_TOKEN@qzq.world/gitea/QZQ/z-pet.git"
+          git fetch --depth=1 origin "$env:GITEA_SHA"
+          git checkout --detach FETCH_HEAD
 
       - name: Load Visual Studio x64 environment
         run: |
