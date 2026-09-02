@@ -475,7 +475,7 @@ describe("suite-panel", () => {
 		const storage = createStorageStub();
 		const exportActiveSuite = vi.fn(async () => ({
 			status: "saved" as const,
-			path: "/Users/qzq/Downloads/棉花兔.zpet",
+			path: "/Users/example/Downloads/棉花兔.zpet",
 		}));
 
 		savePetPreferences(storage, {
@@ -541,7 +541,7 @@ describe("suite-panel", () => {
 		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "套组已导出",
-			message: "/Users/qzq/Downloads/棉花兔.zpet",
+			message: "/Users/example/Downloads/棉花兔.zpet",
 			tone: "success",
 		});
 	});

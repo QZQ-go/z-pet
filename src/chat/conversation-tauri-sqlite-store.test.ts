@@ -42,14 +42,14 @@ describe('conversation-tauri-sqlite-store', () => {
 
 	it('initializes the native chat database through the Tauri command', async () => {
 		invokeMock.mockResolvedValue({
-			path: '/Users/qzq/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
+			path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
 			schemaVersion: 1,
 		});
 
 		const driver = createConversationTauriSqliteDriver();
 
 		await expect(driver.initialize()).resolves.toEqual({
-			path: '/Users/qzq/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
+			path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
 			schemaVersion: 1,
 		});
 		expect(invokeMock).toHaveBeenCalledWith('initialize_chat_database');
@@ -138,10 +138,10 @@ describe('conversation-tauri-sqlite-store', () => {
 	it('maps chat attachment file operations to native chat attachment commands', async () => {
 		invokeMock.mockResolvedValueOnce({
 			storageRef: 'chat/attachments/session-1/attachment-1.png',
-			filePath: '/Users/qzq/Library/Application Support/z-pet/chat/attachments/session-1/attachment-1.png',
+			filePath: '/Users/example/Library/Application Support/z-pet/chat/attachments/session-1/attachment-1.png',
 		});
 		invokeMock.mockResolvedValueOnce(
-			'/Users/qzq/Library/Application Support/z-pet/chat/attachments/session-1/attachment-1.png',
+			'/Users/example/Library/Application Support/z-pet/chat/attachments/session-1/attachment-1.png',
 		);
 		invokeMock.mockResolvedValueOnce(undefined);
 		const driver = createTauriChatAttachmentStorageDriver();
@@ -153,7 +153,7 @@ describe('conversation-tauri-sqlite-store', () => {
 			dataUrl: 'data:image/png;base64,AAAA',
 		})).resolves.toEqual(expect.objectContaining({
 			storageRef: 'chat/attachments/session-1/attachment-1.png',
-			filePath: '/Users/qzq/Library/Application Support/z-pet/chat/attachments/session-1/attachment-1.png',
+			filePath: '/Users/example/Library/Application Support/z-pet/chat/attachments/session-1/attachment-1.png',
 			src: expect.stringContaining('asset://'),
 		}));
 		await expect(driver.resolveAttachmentSrc('chat/attachments/session-1/attachment-1.png')).resolves.toEqual(expect.stringContaining('asset://'));
@@ -185,7 +185,7 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 		switch (command) {
 			case 'initialize_chat_database':
 				return {
-					path: '/Users/qzq/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
+					path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
 					schemaVersion: 1,
 				} as T;
 			case 'chat_get_local_storage_v1_imported_at':

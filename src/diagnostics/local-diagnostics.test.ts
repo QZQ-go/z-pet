@@ -66,7 +66,7 @@ describe("local diagnostics", () => {
 			message: "failed with sk-secret123",
 			payload: {
 				apiKey: "secret",
-				path: "/Users/qzq/private/file.png",
+				path: "/Users/example/private/file.png",
 				count: 1,
 			},
 		});
@@ -142,7 +142,7 @@ describe("local diagnostics", () => {
 		listeners.get("error")?.({
 			message: "script failed",
 			error: new Error("script failed"),
-			filename: "/Users/qzq/Project/z-pet/src/main.ts",
+			filename: "/Users/example/Project/z-pet/src/main.ts",
 			lineno: 12,
 			colno: 3,
 		} as ErrorEvent);

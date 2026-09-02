@@ -22,12 +22,12 @@ describe("pet-suite-package-save", () => {
 	});
 
 	it("asks the user where to save the zpet package before writing archive bytes", async () => {
-		saveMock.mockResolvedValue("/Users/qzq/Downloads/棉花兔.zpet");
+		saveMock.mockResolvedValue("/Users/example/Downloads/棉花兔.zpet");
 		invokeMock.mockResolvedValue(undefined);
 		const bytes = new Uint8Array([1, 2, 3]);
 
 		await expect(savePetSuitePackageArchive(bytes, "棉花兔.zpet")).resolves.toBe(
-			"/Users/qzq/Downloads/棉花兔.zpet",
+			"/Users/example/Downloads/棉花兔.zpet",
 		);
 
 		expect(saveMock).toHaveBeenCalledWith({
@@ -35,7 +35,7 @@ describe("pet-suite-package-save", () => {
 			filters: [{ name: "z-pet suite", extensions: ["zpet"] }],
 		});
 		expect(invokeMock).toHaveBeenCalledWith("write_suite_package_file", {
-			path: "/Users/qzq/Downloads/棉花兔.zpet",
+			path: "/Users/example/Downloads/棉花兔.zpet",
 			bytes: [1, 2, 3],
 		});
 	});

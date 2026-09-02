@@ -66,7 +66,7 @@ describe("pet chat observability", () => {
       payloadSummary: {
         eventType: "chat-failed",
         apiKey: "sk-secret-value",
-        localPath: "/Users/qzq/private/key.txt",
+        localPath: "/Users/example/private/key.txt",
         errorKind: "provider-unavailable",
       },
     });
@@ -176,7 +176,7 @@ describe("pet chat observability", () => {
           reason: "failed with Bearer abcdefghijklmnopqrstuvwxyz",
           payloadSummary: {
             apiKey: "sk-secret-value",
-            localPath: "/Users/qzq/private/key.txt",
+            localPath: "/Users/example/private/key.txt",
             actionToken: "feedback-thinking",
           },
         },

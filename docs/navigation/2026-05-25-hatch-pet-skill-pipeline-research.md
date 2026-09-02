@@ -266,7 +266,7 @@ Parent agent 负责 manifest、复制输出、确定性脚本、打包和清理�
 5. **没有 QA contact sheet / report。** 目前生成后需要人到文件夹里挑；Agent 不容易用结构化方式判断“全套是否完成”。
 6. **没有 `.zpet` package builder。** 当前工具生成的是素材文件，不会直接产出可导入套组包或 suite manifest。
 7. **没有 repair manifest。** `--resume` 只跳过已有输出，不记录“这个 slot 因为什么失败、下次该重试哪一步”。
-8. **个人生产路径和通用 skill 边界还没分开。** 小 Z 专用脚本默认路径绑定个人 Obsidian / Pictures / QNAS 目录，并带有本机测试账号默认值；这对个人生产方便，但不适合作为可复用 agent skill 的默认行为。
+8. **个人生产路径和通用 skill 边界还没分开。** 小 Z 专用脚本默认路径绑定个人 Obsidian / Pictures / QNAS 目录，并带有本机测试账号默认值；这对个人生产方便，但不适合作为可复用 agent skill 的默认行为。（2026-09-02 已处理：`scripts/generate_xiaoz_assets.py` 与个人路径 / 账号默认值已从共享工具链移出，迁至完全私有的个人 skill 仓库；通用 CLI 保持参数化并使用 `ZPET_API_*` 环境变量凭据。）
 9. **没有 AppData asset-store 元数据桥。** 主应用导入用户素材后会进入 installed asset store，并可预计算 transparent bounds；工具侧当前只导出图片文件，没有同步生成可被主应用直接采用的素材安装计划或透明几何 metadata。
 
 ## 可借鉴的落地路线

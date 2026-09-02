@@ -267,7 +267,7 @@ describe("suite-package-actions", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
@@ -275,7 +275,7 @@ describe("suite-package-actions", () => {
 		const preferences = createDefaultPetPreferences();
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/secret.zpet",
+			path: "/Users/example/Desktop/secret.zpet",
 			bytes: new Uint8Array([1]),
 			packageId: "imported-123-secret",
 		});
@@ -297,7 +297,7 @@ describe("suite-package-actions", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
@@ -305,7 +305,7 @@ describe("suite-package-actions", () => {
 		const preferences = createDefaultPetPreferences();
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/secret.zpet",
+			path: "/Users/example/Desktop/secret.zpet",
 			bytes: new Uint8Array([1]),
 			packageId: "imported-123-secret",
 		});
@@ -336,7 +336,7 @@ describe("suite-package-actions", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
@@ -344,7 +344,7 @@ describe("suite-package-actions", () => {
 		const archiveBytes = new Uint8Array([1, 2, 3]);
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/secret.zpet",
+			path: "/Users/example/Desktop/secret.zpet",
 			bytes: archiveBytes,
 			packageId: "imported-123-secret",
 			sourceKind: "zpet",
@@ -382,7 +382,7 @@ describe("suite-package-actions", () => {
 		});
 		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
@@ -391,7 +391,7 @@ describe("suite-package-actions", () => {
 		const { preview: _preview, ...bundleWithoutPreview } = createParsedReviewBundle();
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/secret.zpet",
+			path: "/Users/example/Desktop/secret.zpet",
 			bytes: archiveBytes,
 			packageId: "imported-123-secret",
 			sourceKind: "zpet",
@@ -423,7 +423,7 @@ describe("suite-package-actions", () => {
 		const archiveBytes = new Uint8Array([1, 2, 3]);
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/pet.zip",
+			path: "/Users/example/Desktop/pet.zip",
 			bytes: archiveBytes,
 			packageId: "imported-123-pet",
 			sourceKind: "zip",
@@ -451,7 +451,7 @@ describe("suite-package-actions", () => {
 	it("rejects incomplete suite packages before hatch review", async () => {
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/secret.zpet",
+			path: "/Users/example/Desktop/secret.zpet",
 			bytes: new Uint8Array([1, 2, 3]),
 			packageId: "imported-123-secret",
 			sourceKind: "zpet",
@@ -478,7 +478,7 @@ describe("suite-package-actions", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
@@ -551,7 +551,7 @@ describe("suite-package-actions", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
@@ -563,7 +563,7 @@ describe("suite-package-actions", () => {
 		};
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/secret.zpet",
+			path: "/Users/example/Desktop/secret.zpet",
 			bytes: new Uint8Array([1]),
 			packageId: "imported-123-secret",
 		});
@@ -619,7 +619,7 @@ describe("suite-package-actions", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
@@ -636,7 +636,7 @@ describe("suite-package-actions", () => {
 		const bundle = createParsedReviewBundle();
 		openPetSuitePackageDirectoryMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/source-pet",
+			path: "/Users/example/Desktop/source-pet",
 			entries,
 			packageId: "imported-123-source-pet",
 		});
@@ -697,7 +697,7 @@ describe("suite-package-actions", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
@@ -708,7 +708,7 @@ describe("suite-package-actions", () => {
 		};
 		openPetSuitePackageDirectoryMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/source-pet",
+			path: "/Users/example/Desktop/source-pet",
 			entries,
 			packageId: "imported-123-source-pet",
 		});
@@ -757,14 +757,14 @@ describe("suite-package-actions", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 
 	it("rejects invalid package directory entries before installing assets", async () => {
 		openPetSuitePackageDirectoryMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/source-pet",
+			path: "/Users/example/Desktop/source-pet",
 			entries: { "manifest.json": new Uint8Array([1]) },
 			packageId: "imported-123-source-pet",
 		});
@@ -792,7 +792,7 @@ describe("suite-package-actions", () => {
 		const preferences = createDefaultPetPreferences();
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
-			path: "/Users/qzq/Desktop/secret.zpet",
+			path: "/Users/example/Desktop/secret.zpet",
 			bytes: new Uint8Array([1]),
 			packageId: "imported-123-secret",
 		});
@@ -835,7 +835,7 @@ describe("suite-package-actions", () => {
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
-			"/Users/qzq",
+			"/Users/example",
 		);
 	});
 });

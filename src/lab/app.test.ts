@@ -168,7 +168,7 @@ describe("pet lab app", () => {
 	it("creates a local hatch task from the lab request", async () => {
 		const root = document.createElement("div");
 		const runner = createTaskRunner();
-		openMock.mockResolvedValue("/Users/qzq/Pictures/ref.png");
+		openMock.mockResolvedValue("/Users/example/Pictures/ref.png");
 
 		mountPetLabApp(root, { taskRunner: runner });
 		const petName = root.querySelector<HTMLInputElement>("[data-lab-pet-name]");
@@ -199,12 +199,12 @@ describe("pet lab app", () => {
 				kind: "image",
 				displayName: "ref.png",
 				mime: "image/png",
-				sourcePath: "/Users/qzq/Pictures/ref.png",
+				sourcePath: "/Users/example/Pictures/ref.png",
 			},
 		} satisfies HatchGenerationTaskCreateRequest);
 		expect(root.textContent).toContain("等待生成");
 		expect(root.textContent).toContain("hatch-abc123");
-		expect(root.textContent).not.toContain("/Users/qzq/Pictures");
+		expect(root.textContent).not.toContain("/Users/example/Pictures");
 		expect(root.querySelector<HTMLElement>('[data-lab-page="assets"]')?.hidden).toBe(false);
 	});
 
@@ -335,7 +335,7 @@ describe("pet lab app", () => {
 
 		expect(runner.cancelTask).toHaveBeenCalledWith("hatch-abc123");
 		expect(root.textContent).toContain("已取消");
-		expect(root.textContent).not.toContain("/Users/qzq");
+		expect(root.textContent).not.toContain("/Users/example");
 	});
 
 	it("keeps the cancel action available while a hatch pipeline stage is pending", async () => {
@@ -531,7 +531,7 @@ describe("pet lab app", () => {
 		});
 		expect(root.textContent).toContain("等待审阅");
 		expect(root.textContent).toContain("Hatch 小Z");
-		expect(root.textContent).not.toContain("/Users/qzq");
+		expect(root.textContent).not.toContain("/Users/example");
 	});
 
 	it("reviews and installs a hatch task package without exposing private paths", async () => {
@@ -596,7 +596,7 @@ describe("pet lab app", () => {
 		expect(root.textContent).toContain("Package Review");
 		expect(root.textContent).toContain("Hatch 小Z");
 		expect(root.textContent).toContain("17 个素材");
-		expect(root.textContent).not.toContain("/Users/qzq/private");
+		expect(root.textContent).not.toContain("/Users/example/private");
 		expect(root.querySelector("[data-lab-package-review]")).not.toBeNull();
 		expect(root.querySelector(".pet-lab-package-review.pet-ui-surface-card")).not.toBeNull();
 
@@ -613,7 +613,7 @@ describe("pet lab app", () => {
 		);
 		expect(preferencesService.getSnapshot().petScale).toBe(1.4);
 		expect(root.textContent).toContain("已安装 Hatch 小Z");
-		expect(root.textContent).not.toContain("/Users/qzq/private");
+		expect(root.textContent).not.toContain("/Users/example/private");
 	});
 
 	it("resumes the hatch task from the background removal stage", async () => {

@@ -1276,7 +1276,7 @@ describe("pet-preferences", () => {
 			JSON.stringify({
 				appearanceSources: {
 					idle: "javascript:alert(1)",
-					working: "file:///Users/qzq/private.png",
+					working: "file:///Users/example/private.png",
 					"rest-phone": "data:text/html;base64,PHNjcmlwdD4=",
 					"rest-tiptoe": "/safe-rest-tiptoe.webp",
 				},
