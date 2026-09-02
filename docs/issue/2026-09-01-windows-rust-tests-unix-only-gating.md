@@ -21,4 +21,4 @@
 
 ## 关联
 
-- 发现于 DComp gate PR 的 Windows 交叉检查：`docs/development/2026-09-01-dcomp-gate-pr-review-fixes-and-windows-validation.md`。
+- 发现于 DComp gate PR 的 Windows 交叉检查：`docs/development/done/2026-09-01-dcomp-gate-pr-review-fixes-and-windows-validation.md`。

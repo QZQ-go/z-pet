@@ -7,7 +7,7 @@
 ### [Windows Rust Tests Unix-only Gating](./2026-09-01-windows-rust-tests-unix-only-gating.md)
 
 - 适用场景：Windows 上运行 `cargo test` / `cargo check --tests` 编译失败，需要判断是环境问题还是已知缺口。
-- 先读当前事实来源：`docs/development/2026-09-01-dcomp-gate-pr-review-fixes-and-windows-validation.md`；相关代码入口 `src-tauri/src/commands/ai/tests.rs`、`src-tauri/src/commands/hatch_tasks/tests.rs`。
+- 先读当前事实来源：`docs/development/done/2026-09-01-dcomp-gate-pr-review-fixes-and-windows-validation.md`；相关代码入口 `src-tauri/src/commands/ai/tests.rs`、`src-tauri/src/commands/hatch_tasks/tests.rs`。
 - 当前判断：主线既有缺口，Unix 专属测试断言未做 `cfg` 门控；Rust 单测固定在 macOS/Linux 执行，Windows 侧以 `cargo check` 覆盖编译验证，修复走独立 PR。
 
 ### [Pet Resize Interaction Strategy Unification](./2026-06-09-pet-resize-interaction-strategy-unification.md)
