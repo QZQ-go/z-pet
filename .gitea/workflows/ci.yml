@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+      - "feature/**"
+      - "fix/**"
+      - "docs/**"
+      - "chore/**"
+      - "codex/**"
   pull_request:
   workflow_dispatch:
 
