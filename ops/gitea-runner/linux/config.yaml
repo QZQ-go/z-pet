@@ -5,7 +5,6 @@ runner:
   file: /opt/gitea-runner/z-pet-linux-container/.runner
   capacity: 1
   envs:
-    PATH: /usr/local/bin:/usr/bin:/bin
     npm_config_registry: https://registry.npmmirror.com
   timeout: 1h
   shutdown_timeout: 5m
