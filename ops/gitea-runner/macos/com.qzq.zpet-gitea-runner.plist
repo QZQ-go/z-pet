@@ -6,6 +6,9 @@
   <string>com.qzq.zpet-gitea-runner</string>
   <key>ProgramArguments</key>
   <array>
+    <string>/usr/bin/sandbox-exec</string>
+    <string>-f</string>
+    <string>/Users/qzq/zpet-gitea-runner/runner.sb</string>
     <string>/Users/qzq/zpet-gitea-runner/gitea-runner</string>
     <string>--config</string>
     <string>/Users/qzq/zpet-gitea-runner/config.yaml</string>
@@ -23,6 +26,8 @@
     <string>/Users/qzq/.rustup</string>
     <key>GIT_CONFIG_SYSTEM</key>
     <string>/Users/qzq/zpet-gitea-runner/home/.gitconfig</string>
+    <key>SSH_AUTH_SOCK</key>
+    <string></string>
     <key>PATH</key>
     <string>/opt/homebrew/bin:/usr/local/bin:/Users/qzq/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>

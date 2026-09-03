@@ -9,21 +9,32 @@ on:
       - "docs/**"
       - "chore/**"
       - "codex/**"
-  pull_request:
+  pull_request_target:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  TRUSTED_REPOSITORY: QZQ/z-pet
+
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: z-pet-linux-container
     timeout-minutes: 15
     steps:
-      - name: Checkout
+      - name: Checkout trusted source with private submodules
+        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
         uses: actions/checkout@v4
         with:
+          ref: ${{ gitea.ref }}
           submodules: recursive
+
+      - name: Checkout fork pull request
+        if: ${{ gitea.event_name == 'pull_request_target' && gitea.event.pull_request.head.repo.full_name != env.TRUSTED_REPOSITORY }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ gitea.ref }}
 
       - name: Check Node.js toolchain
         run: |
@@ -43,9 +54,11 @@ jobs:
         run: npm run docs:check
 
       - name: Check submodules
+        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
         run: npm run check:submodules
 
   macos-compile:
+    if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
     runs-on: z-pet-macos-arm64
     timeout-minutes: 60
     steps:
@@ -76,6 +89,7 @@ jobs:
         run: npm run tauri:build -- --no-bundle
 
   windows-compile:
+    if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
     runs-on: z-pet-windows-x64
     timeout-minutes: 60
     defaults:
