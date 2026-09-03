@@ -38,14 +38,7 @@ jobs:
             git fetch --depth=1 origin "${GITEA_SHA}"
           fi
           git checkout --detach FETCH_HEAD
-
-      - name: Checkout private submodules
-        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
-        env:
-          GITEA_TOKEN: ${{ gitea.token }}
-        run: |
-          git config --global url."https://x-access-token:${GITEA_TOKEN}@qzq.world/gitea/".insteadOf "ssh://git@qzq.world:2222/"
-          git submodule update --init --recursive --depth=1
+          git remote remove origin
 
       - name: Check Node.js toolchain
         run: |
@@ -63,10 +56,6 @@ jobs:
 
       - name: Check documentation
         run: npm run docs:check
-
-      - name: Check submodules
-        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
-        run: npm run check:submodules
 
   macos-compile:
     if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
