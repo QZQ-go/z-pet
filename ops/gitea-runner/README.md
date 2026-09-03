@@ -10,7 +10,9 @@ These files describe the repository-scoped native runners used by `.gitea/workfl
 | Windows x64 | `z-pet-windows-x64` | WinSW service running as `LocalService` | `C:\zpet-ci\runner` |
 | Linux container | `z-pet-linux-container` | root runner daemon with unprivileged per-job Docker containers | `/opt/gitea-runner/z-pet-linux-container` |
 
-Both runners are registered at repository scope with capacity `1`. Pull request jobs receive no repository secrets and the workflow requests read-only contents permission. Fork pull requests run only the containerized Ubuntu checks: they do not initialize the private `tools/z-pet-tool` submodule and are not dispatched to the native macOS or Windows host runners. Review workflow changes before approving a fork pull request run.
+All runners are registered at repository scope with capacity `1`. Pull request jobs receive no repository secrets and the workflow requests read-only contents permission. Fork pull requests run only the containerized Ubuntu checks: they do not initialize the private `tools/z-pet-tool` submodule and are not dispatched to the native macOS or Windows host runners. Review workflow changes before approving a fork pull request run.
+
+The Linux job fetches source directly from Gitea, including `refs/pull/<number>/head` for pull requests, so it does not depend on GitHub-hosted checkout actions.
 
 The Linux template is the only runner used by fork pull request checks. The runner daemon remains root to access Docker, but jobs run in unprivileged containers with no host workdir bind, no privileged mode, no Docker socket mount, and no writable Gitea token.
 

@@ -23,18 +23,29 @@ jobs:
     runs-on: z-pet-linux-container
     timeout-minutes: 15
     steps:
-      - name: Checkout trusted source with private submodules
-        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ gitea.ref }}
-          submodules: recursive
+      - name: Checkout repository
+        env:
+          GITEA_EVENT_NAME: ${{ gitea.event_name }}
+          GITEA_PR_NUMBER: ${{ gitea.event.pull_request.number }}
+          GITEA_SHA: ${{ gitea.sha }}
+          GITEA_TOKEN: ${{ gitea.token }}
+        run: |
+          git init .
+          git remote add origin "https://x-access-token:${GITEA_TOKEN}@qzq.world/gitea/QZQ/z-pet.git"
+          if [ "${GITEA_EVENT_NAME}" = "pull_request_target" ]; then
+            git fetch --depth=1 origin "refs/pull/${GITEA_PR_NUMBER}/head"
+          else
+            git fetch --depth=1 origin "${GITEA_SHA}"
+          fi
+          git checkout --detach FETCH_HEAD
 
-      - name: Checkout fork pull request
-        if: ${{ gitea.event_name == 'pull_request_target' && gitea.event.pull_request.head.repo.full_name != env.TRUSTED_REPOSITORY }}
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ gitea.ref }}
+      - name: Checkout private submodules
+        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
+        env:
+          GITEA_TOKEN: ${{ gitea.token }}
+        run: |
+          git config --global url."https://x-access-token:${GITEA_TOKEN}@qzq.world/gitea/".insteadOf "ssh://git@qzq.world:2222/"
+          git submodule update --init --recursive --depth=1
 
       - name: Check Node.js toolchain
         run: |
