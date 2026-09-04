@@ -1,6 +1,9 @@
 use crate::commands::native_pet_surface::{
-    NativePetDcompFlipMode, NativePetDcompFrameStatistics, NativePetDcompSurfaceOpenRequest,
-    NativePetSurfaceSnapshot,
+    NativePetDcompSurfaceOpenRequest, NativePetSurfaceSnapshot,
+};
+#[cfg(target_os = "windows")]
+use crate::commands::native_pet_surface::{
+    NativePetDcompFlipMode, NativePetDcompFrameStatistics,
 };
 
 #[cfg(not(target_os = "windows"))]
