@@ -990,3 +990,188 @@ button.pet-action-workflow__node:focus-visible {
 @media (prefers-reduced-motion: reduce) {
 	.pet-action-workflow__runtime-stage img { animation: none; }
 }
+
+/* ComfyUI-inspired first impression: the graph is the work surface. */
+.pet-action-workflow__window {
+	display: flex;
+	flex-direction: column;
+	min-height: min(820px, calc(100vh - 28px));
+	border: 0;
+	border-radius: 0;
+	background: var(--pet-ui-bg);
+	box-shadow: none;
+}
+
+.pet-playground-shell[data-playground-frame="standalone"] .pet-action-workflow__window {
+	min-height: 100vh;
+}
+
+.pet-action-workflow__sidebar {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	min-height: 48px;
+	padding: 6px 18px;
+	border-right: 0;
+	border-bottom: 1px solid var(--pet-action-workflow-hairline);
+	background: var(--pet-ui-bg);
+}
+
+.pet-action-workflow__state-nav {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+	overflow-x: auto;
+}
+
+.pet-action-workflow__state-nav-item {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	min-height: 32px;
+	padding: 6px 10px;
+	border-radius: 5px;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__state-nav-item span { font-size: 12px; }
+.pet-action-workflow__state-nav-item small { font-size: 10px; }
+
+.pet-action-workflow__state-nav-item[aria-pressed="true"] {
+	border-color: var(--pet-ui-accent);
+	background: color-mix(in srgb, var(--pet-ui-accent) 9%, var(--pet-ui-bg));
+	color: var(--pet-ui-accent-hover);
+}
+
+.pet-action-workflow__state-rule {
+	display: none;
+}
+
+.pet-action-workflow__main {
+	display: grid;
+	grid-template-rows: auto auto minmax(0, 1fr);
+	gap: 8px;
+	min-height: 0;
+	padding: 12px 14px 14px;
+}
+
+.pet-action-workflow__topbar {
+	min-height: 30px;
+}
+
+.pet-action-workflow__topbar h2 {
+	font-size: 16px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__topbar .pet-action-workflow__kicker {
+	display: inline;
+	margin-right: 8px;
+	font-size: 10px;
+}
+
+.pet-action-workflow__topbar-chips .pet-action-workflow__chip:last-child {
+	display: none;
+}
+
+.pet-action-workflow__status {
+	display: none;
+}
+
+.pet-action-workflow__status .pet-ui-status-strip__label {
+	color: var(--pet-ui-accent-hover);
+	font-size: 10px;
+}
+
+.pet-action-workflow__status .pet-ui-status-strip__meta {
+	font-size: 10px;
+}
+
+.pet-action-workflow__runtime,
+.pet-action-workflow__route-overview {
+	display: none;
+}
+
+.pet-action-workflow__workspace {
+	grid-template-columns: minmax(0, 1fr) 268px;
+	gap: 10px;
+	min-height: 0;
+}
+
+.pet-action-workflow__canvas {
+	border-radius: 6px;
+	background: #f2f3f0;
+}
+
+.pet-action-workflow__canvas-toolbar {
+	min-height: 38px;
+	padding: 5px 9px;
+	background: rgba(255, 255, 255, 0.72);
+}
+
+.pet-action-workflow__canvas-toolbar b { font-size: 11px; }
+.pet-action-workflow__canvas-toolbar small { font-size: 10px; }
+
+.pet-action-workflow__graph-viewport {
+	min-height: 0;
+	height: calc(100vh - 178px);
+	padding: 18px;
+}
+
+.pet-action-workflow__graph-node > .pet-action-workflow__node {
+	min-height: 88px;
+	border-radius: 6px;
+	box-shadow: 0 1px 0 rgba(36, 36, 33, 0.05);
+}
+
+.pet-action-workflow__node {
+	padding: 9px;
+	border-color: color-mix(in srgb, var(--pet-ui-border-strong) 72%, transparent);
+}
+
+.pet-action-workflow__node-kicker { font-size: 10px; }
+.pet-action-workflow__node-title { font-size: 12px; }
+.pet-action-workflow__node-meta { font-size: 11px; }
+
+.pet-action-workflow__node--action img,
+.pet-action-workflow__node--action .pet-action-workflow__node-cover--empty {
+	width: 48px;
+	height: 48px;
+	border-radius: 6px;
+}
+
+.pet-action-workflow__inspector {
+	gap: 9px;
+	padding: 10px;
+	border-radius: 6px;
+	background: var(--pet-ui-surface);
+}
+
+.pet-action-workflow__inspector-header h3 { font-size: 14px; }
+.pet-action-workflow__preview-stage {
+	height: 108px;
+	border-radius: 6px;
+}
+
+.pet-action-workflow__inspector-section {
+	gap: 5px;
+	padding-top: 8px;
+}
+
+@media (max-width: 960px) {
+	.pet-action-workflow__workspace { grid-template-columns: minmax(0, 1fr) 250px; }
+	.pet-action-workflow__graph-viewport { height: calc(100vh - 178px); }
+	.pet-action-workflow__inspector { max-height: none; }
+}
+
+@media (max-width: 720px) {
+	.pet-action-workflow__sidebar { align-items: stretch; padding: 5px 10px; }
+	.pet-action-workflow__state-nav { width: 100%; }
+	.pet-action-workflow__main { padding: 10px; }
+	.pet-action-workflow__workspace { grid-template-columns: minmax(0, 1fr); min-height: auto; }
+	.pet-action-workflow__canvas { min-height: 520px; }
+	.pet-action-workflow__inspector { max-height: 300px; }
+	.pet-action-workflow__graph-viewport { height: 480px; }
+}
