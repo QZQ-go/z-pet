@@ -24,6 +24,7 @@
 @import "./styles/playground-lab-blueprint.css";
 @import "./styles/playground-workspace-blueprint.css";
 @import "./styles/playground-action-review.css";
+@import "./styles/playground-action-orchestration-workflow.css";
 @import "./styles/gallery-preview.css";
 @import "./styles/console-controls.css";
 @import "./styles/lab.css";
