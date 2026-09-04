@@ -38,6 +38,9 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-graph-viewport]')).not.toBeNull();
 		expect(root.querySelectorAll('.pet-action-workflow__graph-edge').length).toBeGreaterThanOrEqual(4);
 		expect(root.querySelector('.pet-action-workflow__chain-list')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-hub]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-hub-stage]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-hub-pet]')).not.toBeNull();
 
 		cleanup();
 	});
@@ -65,15 +68,16 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelector('[data-action-workflow-state="user-feedback"]')).not.toBeNull();
-		expect(root.textContent).toContain('触发入口 · 用户互动');
+		expect(root.textContent).toContain('用户互动');
 		expect(root.textContent).toContain('摸头');
 		expect(root.textContent).toContain('摸头反馈组');
 		expect(root.textContent).toContain('回到之前状态');
 
 		const headPatChain = root.querySelector('[data-action-workflow-chain="chain-pet-click.head-feedback-head-pat"]');
-		expect(headPatChain?.querySelector('[data-action-workflow-node-kind="trigger"]')).not.toBeNull();
 		expect(headPatChain?.querySelector('[data-action-workflow-node-kind="action"]')).not.toBeNull();
-		expect(headPatChain?.querySelector('[data-action-workflow-node-kind="fallback"]')).not.toBeNull();
+		expect(headPatChain?.querySelector('[data-action-workflow-node-fallback]')?.textContent).toContain('回到之前状态');
+		expect(root.querySelector('[data-action-workflow-edge="chain-pet-click.head-feedback-head-pat"][data-action-workflow-edge-kind="trigger"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-edge-trigger="trigger-pet-click.head"]')?.textContent).toContain('摸头');
 
 		cleanup();
 	});
@@ -87,6 +91,13 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.textContent).toContain('随机自由活动池');
 		expect(root.textContent).toContain('调度器');
 		expect(root.textContent).toContain('回到静息');
+
+		// 中心辐射结构：所有触发边共享同一个 hub 出发点；随机池触发只渲染一个边标签
+		const chainCount = root.querySelectorAll('[data-action-workflow-chain]').length;
+		expect(root.querySelectorAll('[data-action-workflow-edge-kind="trigger"]')).toHaveLength(chainCount);
+		expect(root.querySelectorAll('[data-action-workflow-edge-trigger="trigger-scheduler-pool"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-action-workflow-edge-kind="fallback"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-action-workflow-node-kind="trigger"]')).toHaveLength(0);
 
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-state-nav="idle"]')?.click();
 		expect(root.querySelector('[data-action-workflow-state="idle"]')).not.toBeNull();
