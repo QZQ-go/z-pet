@@ -1,11 +1,19 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@tauri-apps/api/core", () => ({
+	invoke: vi.fn(),
+}));
+
+import { invoke } from "@tauri-apps/api/core";
 import {
 	createBoundedPromiseCache,
 	createLatestWinsProjectionCoordinator,
 	createNativePetDcompSurfacePlan,
 	DEFAULT_DCOMP_FLIP_DURATION_MS,
+	openNativePetDcompSurfaceSpike,
+	resolveDcompDisplayedFrameSize,
 	resolveDcompFlipModeForProjection,
 	resolveDcompSurfaceContainDraw,
 	resolveNativePetSurfacePosition,
@@ -224,6 +232,19 @@ describe("dcomp projection mode", () => {
 	});
 });
 
+describe("dcomp displayed frame sizing", () => {
+	it("converts the stable subject frame to bounded physical pixels", () => {
+		Object.defineProperty(window, "devicePixelRatio", {
+			configurable: true,
+			value: 1.5,
+		});
+		const size = resolveDcompDisplayedFrameSize({
+			getBoundingClientRect: () => ({ width: 320, height: 440 } as DOMRect),
+		});
+		expect(size).toEqual({ width: 480, height: 660 });
+	});
+});
+
 describe("dcomp surface positioning", () => {
 	it("keeps the visible sprite centered when vertical breathing headroom grows", () => {
 		const position = resolveNativePetSurfacePosition({
@@ -273,13 +294,16 @@ describe("dcomp surface plan", () => {
 			backWidth: 400,
 			backHeight: 150,
 			sampleSize: 320,
+			frameWidth: 320,
+			frameHeight: 320,
 			flip: true,
 		});
-		// 联合 400x300 → scale 0.8 → draw 320x240；Y 轴翻牌不需要二维对角线包络。
+		// 固定外框模式下联合 400x300 → scale 0.8 → draw 320x240；surface 宽高
+		// 跟随稳定的 subject frame（320x320）加 padding，不再由动作图的 alpha 边界决定。
 		expect(plan.drawWidth).toBe(320);
 		expect(plan.drawHeight).toBe(240);
 		expect(plan.width).toBe(320 + 8);
-		expect(plan.height).toBe(240 + 28);
+		expect(plan.height).toBe(320 + 28);
 		expect(plan.centerX).toBe(plan.width / 2);
 		expect(plan.centerY).toBe(plan.height / 2);
 	});
@@ -292,8 +316,18 @@ describe("dcomp surface plan", () => {
 			backHeight: 2048,
 			sampleSize: 238,
 		};
-		const staticPlan = createNativePetDcompSurfacePlan({ ...input, flip: false });
-		const flipPlan = createNativePetDcompSurfacePlan({ ...input, flip: true });
+		const staticPlan = createNativePetDcompSurfacePlan({
+			...input,
+			frameWidth: 238,
+			frameHeight: 238,
+			flip: false,
+		});
+		const flipPlan = createNativePetDcompSurfacePlan({
+			...input,
+			frameWidth: 238,
+			frameHeight: 238,
+			flip: true,
+		});
 
 		expect(flipPlan).toEqual(staticPlan);
 	});
@@ -305,6 +339,8 @@ describe("dcomp surface plan", () => {
 			backWidth: 80,
 			backHeight: 90,
 			sampleSize: 320,
+			frameWidth: 100,
+			frameHeight: 120,
 			flip: false,
 		});
 		expect(plan.width).toBe(108);
@@ -334,5 +370,81 @@ describe("dcomp surface contain draw", () => {
 		const wide = resolveDcompSurfaceContainDraw({ width: 400, height: 150 }, plan);
 		expect(wide.x + wide.width / 2).toBeCloseTo(plan.centerX);
 		expect(wide.y + wide.height / 2).toBeCloseTo(plan.centerY);
+	});
+});
+
+describe("dcomp native content cache upload", () => {
+	const mockedInvoke = vi.mocked(invoke);
+
+	function createOpenRequest(contentKey: string) {
+		return {
+			rendererSessionId: "session",
+			generation: 1,
+			x: 0,
+			y: 0,
+			width: 64,
+			height: 64,
+			frontRgbaBase64: "FRONT",
+			backRgbaBase64: "BACK",
+			flipDurationMs: 680,
+			flipMode: "once" as const,
+			contentKey,
+		};
+	}
+
+	beforeEach(() => {
+		mockedInvoke.mockReset();
+	});
+
+	it("omits pixel payloads once the same content key was uploaded", async () => {
+		mockedInvoke.mockResolvedValue({} as never);
+		const request = createOpenRequest("vitest-content-key-reuse");
+
+		await openNativePetDcompSurfaceSpike(request);
+		await openNativePetDcompSurfaceSpike(request);
+
+		expect(mockedInvoke).toHaveBeenCalledTimes(2);
+		const first = mockedInvoke.mock.calls[0]?.[1] as {
+			request: Record<string, unknown>;
+		};
+		const second = mockedInvoke.mock.calls[1]?.[1] as {
+			request: Record<string, unknown>;
+		};
+		expect(first.request.frontRgbaBase64).toBe("FRONT");
+		expect(second.request.frontRgbaBase64).toBe("");
+		expect(second.request.backRgbaBase64).toBe("");
+		expect(second.request.contentKey).toBe("vitest-content-key-reuse");
+	});
+
+	it("resends full pixels after a native content cache miss", async () => {
+		mockedInvoke.mockResolvedValue({} as never);
+		const request = createOpenRequest("vitest-content-key-miss");
+		await openNativePetDcompSurfaceSpike(request);
+
+		mockedInvoke.mockRejectedValueOnce(
+			new Error("native pet DComp surface content cache miss"),
+		);
+		await openNativePetDcompSurfaceSpike(request);
+
+		expect(mockedInvoke).toHaveBeenCalledTimes(3);
+		const retry = mockedInvoke.mock.calls[2]?.[1] as {
+			request: Record<string, unknown>;
+		};
+		expect(retry.request.frontRgbaBase64).toBe("FRONT");
+		expect(retry.request.backRgbaBase64).toBe("BACK");
+	});
+
+	it("does not mark content as uploaded when the open fails", async () => {
+		const request = createOpenRequest("vitest-content-key-failure");
+		mockedInvoke.mockRejectedValueOnce(new Error("boom"));
+		await expect(openNativePetDcompSurfaceSpike(request)).rejects.toThrow("boom");
+
+		mockedInvoke.mockResolvedValue({} as never);
+		await openNativePetDcompSurfaceSpike(request);
+
+		const retry = mockedInvoke.mock.calls[1]?.[1] as {
+			request: Record<string, unknown>;
+		};
+		expect(retry.request.frontRgbaBase64).toBe("FRONT");
 	});
 });

@@ -581,7 +581,7 @@ describe("pet-app control surface", () => {
 		expect(menu.hidden).toBe(false);
 	});
 
-	it("activates the pet window before opening the custom menu", async () => {
+	it("does not focus the pet window again when opening the custom menu", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 
@@ -593,7 +593,9 @@ describe("pet-app control surface", () => {
 
 		const menu = openContextMenu(root);
 
-		expect(windowController.focusWindowCalls).toBe(1);
+		// DComp 右键流程由 spike 侧负责 raise/focus；控制面只做菜单与姿态，
+		// 避免迟到的 focus 在菜单关闭后把隐藏宿主重新排到 DComp 前方。
+		expect(windowController.focusWindowCalls).toBe(0);
 		expect(menu.hidden).toBe(false);
 	});
 
@@ -636,7 +638,10 @@ describe("pet-app control surface", () => {
 		expect(windowController.setInteractiveCalls).toEqual([false]);
 
 		openContextMenu(root);
-		expect(windowController.setInteractiveCalls).toEqual([false, true]);
+		// setInteractive 写入经 runtime 串行队列排队，等待 microtask 链落地后再断言。
+		await vi.waitFor(() => {
+			expect(windowController.setInteractiveCalls).toEqual([false, true]);
+		});
 
 		windowController.cursorPosition = {
 			x: window.innerWidth + 200,

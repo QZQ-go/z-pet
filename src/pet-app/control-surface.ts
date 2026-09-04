@@ -637,7 +637,6 @@ export function createPetControlSurface({
 
   function openContextMenuAt(position: { x: number; y: number }): void {
     cancelScheduledContextMenuClose();
-    void windowController.focusWindow();
     contextMenuPosition = position;
     isContextMenuOpen = true;
     isContextMenuHovered = true;

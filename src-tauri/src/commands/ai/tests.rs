@@ -665,6 +665,7 @@ fn local_credentials_read_rejects_symlinked_parent_directory() {
 }
 
 #[test]
+#[cfg(unix)]
 fn local_credentials_read_tightens_existing_file_and_directory_permissions() {
     use std::os::unix::fs::PermissionsExt;
 

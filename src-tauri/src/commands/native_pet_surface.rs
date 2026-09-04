@@ -23,8 +23,12 @@ pub(crate) struct NativePetDcompSurfaceOpenRequest {
     pub(crate) y: i32,
     pub(crate) width: u32,
     pub(crate) height: u32,
+    #[serde(default)]
     pub(crate) front_rgba_base64: String,
+    #[serde(default)]
     pub(crate) back_rgba_base64: String,
+    #[serde(default)]
+    pub(crate) content_key: Option<String>,
     #[serde(default = "default_flip_duration_ms")]
     pub(crate) flip_duration_ms: u32,
     #[serde(default)]
@@ -62,6 +66,8 @@ pub(crate) struct NativePetSurfaceSnapshot {
     pub(crate) engine_recovery_count: u64,
     pub(crate) stale_update_drop_count: u64,
     pub(crate) commit_error_count: u64,
+    pub(crate) topmost_enforced: bool,
+    pub(crate) topmost_watchdog_reassert_count: u64,
     pub(crate) measurement_elapsed_ms: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) last_commit_interval_micros: Option<u64>,
