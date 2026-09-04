@@ -24,6 +24,7 @@
 
 ## Active
 
+- [Action Orchestration Workflow Demo Roadmap](./2026-09-04-action-orchestration-workflow-demo.md)
 - [DComp Revival Roadmap](./2026-08-28-dcomp-revival-roadmap.md)
 - [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
 - [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
