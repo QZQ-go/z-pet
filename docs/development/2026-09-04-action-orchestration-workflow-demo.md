@@ -1,0 +1,326 @@
+# 桌宠动作编排工作流 Demo 开发路线
+
+> 状态：active
+> 创建日期：2026-09-04
+> 关联调查：[桌宠动作编排工作流 UI 形态调查](../navigation/2026-09-04-action-orchestration-workflow-ui-research.md)
+> 长期设计空间：[动作编排工作区设计空间](../design/action-orchestration-workspace/README.md)
+> 目标：验证“运行态桌宠、生命周期线路总览与动作局部编排在同一工作流表面中呈现并可局部编辑”是否能成为下一代动作编辑入口
+
+## 最新设计决策：由线路显式触发
+
+2026-09-04 评审确认，下一轮交互基线改为“默认静止、点击线路触发一次链路”。线路代表一次明确的触发事件，不应由界面自动轮播激活；点击动作组节点只选择 / 检查对象并同步 inspector，不执行动作。一次线路试演完成回落后恢复静止，不自动进入下一条线路。
+
+完整交互契约与决策依据已经提升到：
+
+- [动作编排工作区交互模型](../design/action-orchestration-workspace/interaction-model.md)
+- [0001：线路点击触发单次链路](../design/action-orchestration-workspace/decisions/0001-edge-triggered-execution.md)
+
+当前 demo 的自动播放是已完成的探索实现，但已被上述设计决策取代；代码已迁移为线路点击触发的单次播放。本路线后文保留旧实现与视觉 QA 记录作为历史证据，不再把自动轮播视为目标行为。
+
+## 本轮复盘：从节点列表转向运行态工作流
+
+Wave 0 / Wave 1 的第一版虽然有画布、节点和箭头，但视觉上仍然是“把列表搬进节点”：桌宠本体不在画面里，所有链路等权排列，连线只表达静态顺序，用户无法判断此刻正在执行哪条线路，也无法快速总览不同状态组之间的去向。
+
+因此后续不再把 ComfyUI 理解成“更多节点”或“无限画布”，而是借鉴它的两种核心感受：
+
+1. **运行态可见**：画布中有一个持续移动的执行指针，桌宠预览、当前阶段和当前线路同步变化。
+2. **线路可总览**：先看跨状态组的线路骨架，再进入当前状态组的局部节点画布；节点只承载语义关系，详细字段继续交给 inspector。
+
+当前 standalone demo 已加入这两层：顶部为真实素材驱动的运行态舞台（触发 → 动作 → 回落三阶段单次播放），其下为五个状态组的 minimap 节点图，底部为带网格、端口、SVG 贝塞尔连线和缩放工具的受控流程图画布及 inspector。链路不再通过列表布局呈现。画布、节点和 inspector 结构仍是后续 Wave 2-4 的布局基线；线路必须由用户显式触发，回落后恢复静止。
+
+## 背景
+
+当前动作编辑把动作素材、动作行为参数和触发方式拆在不同页面或不同编辑区。单项任务仍可完成，但用户很难形成完整心智：某个入口在什么条件下触发哪个动作、动作使用哪些素材、持续多久、结束后回到哪里。
+
+前置调查认为，ComfyUI 的节点工作流适合作为交互启发，但不应直接引入无限画布、任意连线或通用状态机。第一阶段应验证一种受控的、语义化的动作编排工作台，并继续使用现有动作组和套组 contract。
+
+## 目标
+
+本任务的目标是交付一个可在浏览器 standalone playground 中审阅的 demo，验证以下核心假设：
+
+1. 用户第一眼能看到桌宠当前处于哪个状态、哪条线路和哪个动作阶段。
+2. 用户能在线路总览中快速理解“状态组 → 动作簇 → 回落目标”，再进入局部节点关系。
+3. 动作组节点可以同时展示动作素材和行为摘要，不再让素材与条件完全割裂。
+4. 选中动作组后，右侧 inspector 能承接预览、素材池、时长、动作模板、触发摘要和异常状态。
+5. 这种工作流视图可以复用现有 `PetActionEditorModel` / `actionGroupsV2` 的事实，而不需要先重写运行时。
+6. 画布在桌面控制台窗口尺寸下可读，窄窗口有顺序式 fallback，不把移动端作为产品目标。
+
+## 非目标
+
+本任务不包括：
+
+- 直接替换正式控制台的 `动作素材`、`动作编辑` 或 `新增动作` 页面；
+- 改写 scheduler、orchestrator、runtime 或 trigger binding contract；
+- 允许用户任意创建节点、拖拽建立任意连接、循环或条件分支；
+- 将节点坐标、画布连线或技术 token 写入 `actionGroupsV2` 或 `.zpet` portable manifest；
+- 新增第三方图编辑器或 UI 框架；
+- 以静态介绍页、营销式 hero 或多张概念卡片代替真实工作区验证。
+
+## UI Shape Brief
+
+```text
+Surface lane: authoring workspace / standalone playground blueprint
+Current object: 当前桌宠套组的动作组生命周期
+Primary user task: 看懂触发到回落，并在选中动作组时调整素材与关键行为参数
+Main layout: 运行态桌宠舞台 + 跨状态线路总览 + 当前状态组受控画布 + 节点 inspector
+Information hierarchy: 当前运行态 > 跨状态线路 > 局部生命周期关系 > 动作组表现 > 可编辑参数 > 兼容与诊断状态
+State expression: 当前触发 / 动作执行 / 回落阶段、执行指针、已绑定、未绑定、随机自由活动池、模板回退、无素材、已保存 / 未保存
+Action area: 顶部预览 / 保存状态；节点内预览入口；inspector 内素材和行为控件
+Density budget: 工具标题 17-21px，正文 / field 12-14px，主 gap 8-12px
+Card / surface budget: 仅使用真实节点、inspector block 和空态 / 错误区域；禁止 card-in-card
+Typography budget: 普通用户显示中文语义；技术 id / motion token 只进高级详情
+Scroll owner: standalone 窗口主工作区；线路总览随页面阅读，局部画布和 inspector 承担局部滚动
+Compact nav behavior: 低于正式桌面宽度时收起导航并切换为顺序列表 / inspector
+Narrow fallback: 运行态、总览和局部链路顺序堆叠；画布关系转为纵向链路列表
+Anti-pattern to avoid: 无限画布、任意连线、字段节点化、没有桌宠本体的静态节点列表、长说明、装饰渐变和大卡片墙
+Standalone QA URL: `http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone`
+```
+
+## Demo 信息架构
+
+### 节点类型
+
+第一版只实现四类语义节点；2026-09-04 中心辐射迭代后，图上节点收敛为 hub 状态锚点与动作组两类，触发入口迁移为触发边与边标签，回落目标迁移为动作节点内 `↩` meta 行与激活链路回边：
+
+| 节点 | 作用 | Demo 展示 |
+| --- | --- | --- |
+| 触发入口 | 表示用户、scheduler 或 AI 入口 | 入口名称、来源、当前目标、未绑定状态 |
+| 状态组 | 表示生命周期中的行为分区 | 状态组名称、规则摘要、展开 / 折叠入口 |
+| 动作组 | 表示实际可执行、可编辑的表演单元 | 封面图、素材数量、启用数量、动作模板、时长、当前状态 |
+| 回落目标 | 表示动作结束后的去向 | `回到静息`、`回到之前状态` 或受控说明 |
+
+状态组是视觉上的分区，动作组是实际的 authoring 对象。素材不是独立生命周期节点，而是动作组节点内部的表现集合。
+
+### 推荐首个场景
+
+Wave 1 只选一个真实而有代表性的状态族，优先顺序为：
+
+1. `用户反馈`：触发入口清楚、动作数量有限、容易审阅单入口到回落的完整链路；
+2. `自由活动`：可以验证 scheduler 随机自由活动池的聚合语义；
+3. `AI 表情`：用于验证多个 AI 入口和动作组摘要的聚合显示。
+
+首个 demo 不需要一次展示所有动作组。应保留切换状态组的导航，让用户可以在同一个窗口对比少量真实链路。
+
+## 实施波次
+
+### Wave 0：蓝图边界与静态数据
+
+- [x] 新增 playground demo 注册项：`action-orchestration-workflow`。
+- [x] 建立 standalone 窗口骨架、顶部对象栏、状态组导航、画布区和 inspector 区。
+- [x] 使用本地静态 fixture 表达至少一条完整生命周期链路。
+- [x] 预留稳定 DOM anchor：demo root、canvas、node、inspector、state navigation、status strip。
+- [x] 不引入业务保存、副作用或新的领域模型。
+
+Wave 0 落地说明（2026-09-04）：
+
+- 新增 `src/playground/pet-playground-action-orchestration-workflow-demo.ts`、对应 test、`src/styles/playground-action-orchestration-workflow.css`，并在 registry 与 `src/styles.css` 注册。
+- 按待决策默认建议，首个状态族选 `用户反馈`（摸头 → 害羞 → 回到静息；点击反馈 → 惊讶（无素材）→ 回到静息），同时提供 `自由活动`（随机池 + 模板回退）与 `AI 表情`（未绑定触发）静态 fixture 供对比切换。
+- 交互只包含状态组切换与动作组节点选择 + inspector 同步，无业务保存或 preferences 写入。
+- anchor 前缀统一为 `data-action-workflow-*`（demo-root / object-bar / state-navigation / canvas / node / node-kind / node-status / inspector / status-strip）。
+- 窄窗口（≤720px）fallback：状态组导航转为横条、链路转为纵向链路列表，边箭头转向，inspector 单列限高局部滚动。
+
+### Wave 1：真实模型投影
+
+- [x] 从 `PetActionEditorModel` / 当前 suite projection 生成工作流 view model。
+- [x] 投影 trigger binding、state group、material pool、duration、selected applied action 和 return target。
+- [x] 为随机自由活动池、未绑定触发、静息 fallback 和模板回退提供明确语义节点 / 状态。
+- [x] 确保普通层不显示技术 id、motion token 或原始 runtime payload。
+
+Wave 1 落地说明（2026-09-04）：
+
+- 新增独立 adapter `src/playground/pet-action-orchestration-workflow-view-model.ts`（含单元测试）：输入 `PetActionEditorModel` + `PetTriggerBindings`，输出按状态组分组的链路 view model；demo 不读取控制台 DOM、不复制 runtime 逻辑。
+- demo 数据源由静态 fixture 切换为 `DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite()` 经 `createDesktopPetActionEditorModel` 投影的真实套组事实；静态 fixture 已删除。
+- trigger token 到中文语义（摸头 / 点击身体 / 菜单反馈 / 随机自由活动池 / AI 动作与情绪 / 等待回复思考）由 adapter 内的语义表承接，技术 token 不进入普通层（有测试门禁）。
+- 语义状态映射：`scheduler.free-activity` 池绑定展开为共享「随机自由活动池」触发节点；绑定为 null 的 trigger 投影为「未绑定」链路；idle 锚点组为「静息回落」；`enabledMaterials` 为空为「无素材」；`selectedTemplateCompatibility === 'fallback'` 为「模板回退」；`usesSystemDefault` 为「系统默认」。
+- 回落目标按状态组规则投影：用户反馈 → 回到之前状态；静息 → 停留静息；自由活动 / 表情 → 回到静息；工作 → 跟随工作信号。（`actionGroupsV2` 的逐组 `returnTarget` 精确投影留给 Wave 2/3 评审时决定是否引入。）
+- 工作信号与静息锚点没有真实 trigger token，作为「系统信号」来源节点表达，不虚构绑定。
+- 视觉修正：动作组节点 chip 改为文档流内（不再绝对定位遮挡标题），空素材 preview 高度收敛。
+
+### Wave 2：运行态指针与 inspector 交互
+
+- [x] 支持节点选择、当前节点高亮和 inspector 内容同步。
+- [x] 增加触发 / 动作 / 回落三阶段的自动播放执行指针，并同步当前线路高亮（探索实现，已由 decision 0001 取代）。
+- [x] 增加真实桌宠素材驱动的运行态预览，让桌宠本体成为工作流的第一视觉对象。
+- [x] 增加跨状态组线路总览，点击总览线路切换局部画布。
+- [x] 将局部链路从列表布局改为真实流程图画布：节点绝对定位、端口、SVG 连线、执行路径高亮与 `70%-125%` 缩放。
+- [x] 动作节点内提供封面预览与素材摘要；inspector 提供动作素材预览入口。
+- [x] 移除自动轮播：工作区默认静止，点击已绑定线路只触发该目标链路一次，回落后恢复静止。
+- [x] 将线路和边标签实现为同一个可聚焦触发控件，补齐 hover、focus、不可用状态和稳定命中区。
+- [x] 锁定节点点击语义为选择 / 检查，并用测试确认它不会启动 preview 或线路执行。
+- [x] 分离节点选中态和线路执行态，确保 inspector 上下文不会伪装成当前运行态。
+- [ ] 在线路单次触发中接入现有 preview lifecycle，验证 authoring preview 与线路阶段不会漂移；节点选择本身不启动 preview。
+- [ ] 先支持局部控件交互和未保存状态展示，是否写入真实 preferences 需在 Wave 2 评审后决定。
+
+### Wave 3：受控编辑验证
+
+- [ ] 在 inspector 中接入现有素材 picker、启用 / 禁用、设封面和恢复默认流程。
+- [ ] 接入时长、动作模板和单一触发绑定的现有保存路径。
+- [ ] 保存成功 / 失败沿用现有 toast、状态 strip 和失败回滚语义。
+- [ ] 验证工作流页面编辑后返回现有动作素材页 / 动作编辑页时状态一致。
+
+### Wave 4：评审与迁移决策
+
+- [ ] 完成 `1100x760`、`820x620`、`560x420` 三档 standalone 视觉 QA。
+- [ ] 记录 DPR、主滚动域、页面级横向 overflow、导航与工作区 rect 是否重叠。
+- [ ] 收集用户对“看懂链路”和“直接改素材”的反馈。
+- [ ] 形成 Go / Iterate / No-Go 结论，再决定是否写入正式控制台入口。
+
+## 实现边界
+
+### 推荐代码落点
+
+- `src/playground/pet-playground-action-orchestration-workflow-demo.ts`：demo markup、fixture / view model 投影和交互装配。
+- `src/playground/pet-playground-action-orchestration-workflow-demo.test.ts`：注册、anchor、状态切换、节点选择和窄窗口结构测试。
+- `src/styles/playground-action-orchestration-workflow.css`：仅承接画布、节点、inspector 和 standalone 响应式布局。
+- `src/playground/pet-playground-registry.ts`：注册 demo。
+- `src/styles.css`：按现有 playground 样式导入顺序接入 demo 样式。
+
+Wave 1 以后如需真实业务投影，优先增加独立的 workflow view model adapter，而不是让 playground 组件直接读取控制台 DOM 或复制 runtime 逻辑。
+
+### 数据原则
+
+- `actionGroupsV2`、trigger bindings、素材资产引用和现有 action editor model 继续是事实来源。
+- 工作流 view model 只负责把领域事实投影为节点和边。
+- 节点位置、缩放、折叠和选中状态属于 playground / workspace metadata，不进入运行时 contract。
+- 画布连接只表达已经存在的关系；第一阶段不允许通过移动节点或修改连线制造新关系。
+
+## 验收标准
+
+### 功能与语义
+
+- [x] 工作区进入、切换状态组和单次链路回落完成后保持静止，没有线路自动激活。
+- [x] 用户点击一条可执行线路时，只触发该目标链路一次，并能辨识触发、动作和回落阶段。
+- [x] 点击动作组节点只选择 / 检查对象并同步 inspector，不触发线路。
+- [x] 节点选中态与线路执行态在视觉和 DOM 状态上相互独立。
+- [x] 线路总览能在不展开所有节点的情况下展示各状态组的动作去向和回落目标。
+- [ ] 至少一条链路清楚展示“触发入口 → 动作组 → 回落目标”。
+- [ ] 动作组节点同时展示封面、素材数量、启用数量、模板和时长摘要。
+- [ ] 选中动作组后，inspector 展示对应预览、素材池摘要、行为参数和触发摘要。
+- [ ] 未绑定、无素材、模板回退、静息 fallback 和随机池均有独立状态表达。
+- [ ] 页面显示的中文动作语义与 `PetActionEditorModel` / runtime summary 一致。
+
+### UI 治理
+
+- [ ] 使用 standalone playground blueprint，而不是介绍性页面或营销式 hero。
+- [ ] 不产生页面级横向滚动；画布和 inspector 的局部滚动责任清晰。
+- [ ] `1100x760`、`820x620`、`560x420` 下文本、控件、节点和导航无重叠或裁切。
+- [ ] 常规面板圆角保持 6-8px，preview / canvas 圆角不超过 10px，无装饰性渐变、大阴影或 card-in-card。
+- [ ] 低于正式桌面宽度时使用列表 / inspector fallback，不把窄窗口当移动端承诺。
+- [ ] 真实动作素材使用项目已有资产；不使用纯装饰占位图替代动作对象。
+
+### 运行与测试
+
+- [x] `npx vitest run src/playground/pet-playground-action-orchestration-workflow-demo.test.ts` 通过（Wave 0，7 项；Wave 1 改为真实投影断言，6 项；另有 view model adapter 测试 6 项）。
+- [x] `npm run build` 通过（Wave 0、Wave 1）。
+- [x] `npm run docs:check` 通过（Wave 0；曾被本机 `docs/.DS_Store` 产物阻塞，删除未跟踪文件后通过。Wave 1 复验通过）。
+- [x] `npm run check:submodules` 通过，确认未误改 `tools/z-pet-tool`（Wave 0、Wave 1）。
+- [x] 中心辐射结构迭代复验（2026-09-04）：`npm test`（195 文件 / 1849 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全部通过。
+
+### Wave 0 视觉 QA 记录（2026-09-04，DPR 1，standalone URL）
+
+| 尺寸 | 页面横向 overflow | maxFont | 观察 |
+| --- | --- | --- | --- |
+| `1100x760` | false | 18px | 三栏布局正常：nav 159x156、canvas 559 宽、inspector 300 宽，无重叠 |
+| `820x620` | false | 18px | inspector 折为画布下方单列（591x386），nav 不与工作区重叠 |
+| `560x420` | false | 18px | 纵向链路 fallback：nav 横条（底部 y=66 以上）、canvas 顶部 y=242，堆叠无重叠 |
+
+### Wave 1 视觉 QA 记录（2026-09-04，DPR 1，standalone URL，真实投影数据）
+
+| 尺寸 | 页面横向 overflow | 用户反馈链路 | 表情链路 | 观察 |
+| --- | --- | --- | --- | --- |
+| `1100x760` | false | 5 条（摸头 / 点击身体 / 菜单反馈 / AI 情绪·害羞 / 等待回复思考） | 9 条 | 默认状态组为用户反馈；封面图无加载失败（brokenImgs=0） |
+| `820x620` | false | 5 条 | — | inspector 单列 fallback 正常 |
+| `560x420` | false | 5 条 | — | 纵向链路 fallback，nav 在 canvas 上方无重叠 |
+
+浏览器交互验证：切换 表情（9 条链路）、选中 `feedback-thinking` 后 inspector 同步显示「思考反馈组」；真实素材封面（bundled system assets）解析正常。截图仅本机临时产物，不提交。
+
+浏览器交互验证：`用户反馈` 下选中 `惊讶` 节点后 inspector 同步（暂无动作素材空态）；切到 `自由活动` 后随机池触发节点与默认选中 `拉伸` 正常。截图仅本机临时产物（`/tmp/zpet-workflow-*.png`），不提交。
+
+### 运行态与线路总览视觉 QA 记录（2026-09-04，DPR 1）
+
+| 尺寸 | 页面横向 overflow | 观察 |
+| --- | --- | --- |
+| `1100x760` | false | 桌宠运行舞台成为第一视觉焦点；执行指针在触发 / 动作 / 回落间推进；线路总览以 minimap 节点图展示 5 个状态组；局部流程图画布与 inspector 保持可读 |
+| `820x620` | false | 运行舞台折为单列，线路总览仍在局部画布前；主滚动域清晰 |
+| `560x420` | false | 状态导航、运行舞台、线路总览、局部画布顺序堆叠；无页面级横向溢出，节点列表保持可达 |
+
+历史浏览器交互验证：运行态阶段会自动从 `等待触发` → `动作执行中` → `回落中`，并轮换当前链路；运行态桌宠图片、执行指针和局部 active path 同步更新。该自动轮播行为已由 decision 0001 取代，保留本段只用于追溯探索结果。截图仅本机临时产物（`/tmp/zpet-new-workflow*.png`），不提交。
+
+流程图画布复验：默认用户反馈投影为 15 个可见节点和 10 条 SVG 连线；画布缩放控件可在 `70%-125%` 范围调整，窄窗口由 graph viewport 承担局部横向滚动，页面本身不产生横向 overflow。节点拖动、任意连线与坐标持久化仍明确不在本轮范围。
+
+### 首屏减负迭代记录（2026-09-04，DPR 1）
+
+根据首轮评审反馈，standalone 首屏调整为“画布优先”的线路工作区：
+
+- 状态组导航从左侧栏收敛为顶部紧凑 tab，隐藏长规则说明；
+- 运行态舞台与跨状态线路总览保留数据与交互能力，但不再占用首屏主视觉空间；
+- 局部流程图成为唯一主工作区，inspector 收窄为资产 / 行为辅助栏；
+- 节点、连线、端口和网格保留，继续维持 ComfyUI 式“先看线路，再看对象”的阅读顺序；
+- 560px 窄窗口补充画布最小高度与局部滚动，避免流程图被 grid 压缩。
+
+复验结果：`1454x820` 与 `560x420` 均无页面级横向 overflow；桌面画布占据首屏主体，窄窗口按“顶部状态 tab → 线路画布 → inspector”顺序堆叠。运行态和总览当前作为隐藏的语义 / 交互层保留，后续若需要可通过轻量入口重新显式展开。
+
+### 局部画布中心辐射结构迭代记录（2026-09-04，DPR 1）
+
+局部画布从三列节点布局（触发入口 → 动作组 → 回落目标）收敛为中心辐射（hub-and-spoke）结构：
+
+- 左侧新增 hub 状态锚点节点：承载桌宠本体图片（执行阶段切换为当前动作封面）、出发点语义与当前阶段文案（待命 / 执行 / 回落）。
+- 触发关系从节点改为边：触发边由 hub 辐射到各动作组节点，同一触发（含随机自由活动池）只渲染一个边标签；未绑定触发以虚线边 + 虚线标签表达。
+- 回落目标不再独立成列：回落语义收敛为动作节点内 `↩` meta 行，仅当前激活链路渲染一条虚线回边回到 hub。
+- 图上节点类型收敛为 hub + 动作组两类；触发 / 回落不再是独立节点。
+- 画布增加视口 auto-fit 缩放（`70%-100%`，5% 步进）：初始渲染与每次重渲染按 viewport 宽度自适应；手动 +/- 退出 auto-fit，重置恢复；auto-fit 模式下监听窗口 resize 重新适配。
+
+复验结果（standalone URL）：
+
+| 尺寸 | 页面横向 overflow | auto-fit 缩放 | 观察 |
+| --- | --- | --- | --- |
+| `1100x760` | false | 80% | hub 240x214 居左；5 条触发边 + 1 条激活回边 + 5 个边标签；破图 0 |
+| `820x620` | false | 70% | 单列工作区，画布由 graph viewport 局部横向滚动承接 |
+| `560x420` | false | 70% | 顺序堆叠 fallback，状态导航与画布无重叠 |
+
+历史浏览器交互验证：状态组切到 `表情` 后为 9 条链路、9 条触发边、9 个边标签；动作节点选中后激活链路与选中态同步（摸头反馈组）；缩放 −/重置/+ 序列为 70% → 80% → 90%，重置回到 auto-fit；自动播放阶段在 待命 / 执行 / 回落 间轮换并轮换链路；首帧即完成 auto-fit（viewport 762px → 80%）。decision 0001 要求后续把选中态与执行态解耦，并由线路点击启动单次链路。截图仅本机临时产物，不提交。
+
+## 风险与待决策项
+
+### 已决策（Wave 0）
+
+- 首个真实状态族：`用户反馈`（按默认建议执行）。
+- Wave 2 是否接入真实 preferences 保存：仍待 Wave 2 评审，当前 Wave 0 仅本地静态 draft 状态展示。
+- 状态组折叠：Wave 0 未实现折叠，状态组只作为导航分区。
+
+### 已决策（2026-09-04 线路交互评审）
+
+- 默认静止，不自动激活或轮播线路。
+- 线路代表一次触发事件；点击线路或边标签触发一次链路，回落后恢复静止。
+- 节点点击只选择 / 检查对象并同步 inspector，不触发线路。
+- 选中态与执行态分离。长期事实见 [动作编排工作区设计空间](../design/action-orchestration-workspace/INDEX.md)。
+
+### 风险
+
+- 当前一个动作组的产品 contract 仍以单一 trigger binding 为主，画布不能暗示任意多入口编辑已经受支持。
+- scheduler 的随机自由活动池不是指向单一动作组的普通边，需要专门的聚合节点语义。
+- 如果 inspector 直接复用现有素材管理页面的完整 markup，可能重新引入页面跳转和上下文丢失。
+- 如果 Wave 1 直接引入可拖拽图编辑器，会增加键盘可达性、局部滚动、序列化和维护成本，超出 demo 验证目标。
+- 如果只继续增加节点字段而不维护运行态舞台和线路总览，界面会重新退化成列表罗列；后续评审必须优先检查“当前运行态是否可见”和“跨状态线路是否可扫读”。
+
+### 待决策
+
+- Wave 2 是否仅做本地 draft，还是直接接入现有 preferences 保存；默认建议先本地 draft，再做保存。
+- 执行中再次点击同一条或其他线路时，采用忽略、排队还是受控打断。
+- 点击线路后是否同步选择目标动作节点；在决定前应保留现有 inspector 选择。
+- 未绑定线路是否只展示禁用原因，还是允许点击后进入绑定编辑。
+- 是否需要提供开发者模式显示 action id / motion token；默认放到现有动作开发控制台，不进入普通 demo 主层。
+
+## 文档回填
+
+动作编排工作区专门设计空间已建立，用于在 demo 仍 active 时承接稳定交互决策；这不等同于工作流已经成为正式产品入口。后续继续按实际落地内容回填：
+
+- `docs/product/动作编辑产品说明.md`：如果工作流成为正式长期 authoring 入口；
+- `docs/product/桌宠编辑模型.md`：如果动作组与状态组的用户心智发生稳定变化；
+- `docs/design/action-orchestration-workspace/`：已承接工作区长期视觉 / 交互规范与 decision log；后续交互变化必须同步维护；
+- `docs/architecture/`：只有当新增 workflow view model、workspace metadata 或 transition contract 成为稳定边界时才更新；
+- 本文移入 `docs/development/done/` 前，必须完成上述长期文档回填，并在 `docs/development/done/README.md` 增加摘要。
+
+## 完成定义
+
+当 standalone demo 具备真实动作组数据投影、可选择节点、可在 inspector 中查看动作素材和行为摘要、通过三档桌面窗口视觉 QA，并完成 Go / Iterate / No-Go 评审记录时，本路线的 demo 阶段才算完成。仅有一张静态概念图或没有真实状态语义的 canvas 不算完成。
