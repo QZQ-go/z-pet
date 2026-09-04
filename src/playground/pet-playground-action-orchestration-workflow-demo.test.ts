@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getPetPlaygroundDemoById } from './pet-playground-registry';
 
 function mountDemo(): { root: HTMLElement; cleanup: () => void } {
@@ -82,6 +82,62 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('keeps every line idle until a trigger edge is activated', () => {
+		vi.useFakeTimers();
+		const { root, cleanup } = mountDemo();
+
+		expect(root.querySelector('[data-action-workflow-status-strip]')?.textContent).toContain('点击触发边');
+		expect(root.querySelector('.pet-action-workflow__graph-edge.is-active')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-hub]')?.textContent).toContain('点击触发边');
+
+		vi.advanceTimersByTime(2800);
+		expect(root.querySelector('.pet-action-workflow__graph-edge.is-active')).toBeNull();
+
+		cleanup();
+		vi.useRealTimers();
+	});
+
+	it('runs only the clicked trigger edge through action and fallback, then returns to idle', () => {
+		vi.useFakeTimers();
+		const { root, cleanup } = mountDemo();
+		const chainId = 'chain-pet-click.head-feedback-head-pat';
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')?.click();
+		const edge = root.querySelector<SVGPathElement>(`[data-action-workflow-edge-trigger-chain="${chainId}"]`);
+		expect(edge).not.toBeNull();
+
+		edge?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+		expect(root.querySelector(`[data-action-workflow-edge="${chainId}"].is-active`)).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('trigger');
+		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.classList.contains('pet-action-workflow__node--selected')).toBe(true);
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.classList.contains('pet-action-workflow__node--selected')).toBe(false);
+
+		vi.advanceTimersByTime(1400);
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
+		vi.advanceTimersByTime(1400);
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('fallback');
+		expect(root.querySelector(`[data-action-workflow-edge="${chainId}"][data-action-workflow-edge-kind="fallback"]`)).not.toBeNull();
+		vi.advanceTimersByTime(1400);
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
+		expect(root.querySelector('.pet-action-workflow__graph-edge.is-active')).toBeNull();
+
+		cleanup();
+		vi.useRealTimers();
+	});
+
+	it('exposes bound edges and labels as the same trigger control', () => {
+		const { root, cleanup } = mountDemo();
+
+		const edgeTriggers = root.querySelectorAll('path[data-action-workflow-edge-trigger-chain][aria-hidden="true"]');
+		const labelTriggers = root.querySelectorAll('button.pet-action-workflow__edge-label[data-action-workflow-edge-trigger-chain]');
+		expect(edgeTriggers.length).toBeGreaterThan(0);
+		expect(labelTriggers).toHaveLength(edgeTriggers.length);
+		expect(labelTriggers[0]?.getAttribute('data-action-workflow-edge-trigger-chain')).toBe(
+			edgeTriggers[0]?.getAttribute('data-action-workflow-edge-trigger-chain'),
+		);
+
+		cleanup();
+	});
+
 	it('switches state groups and projects the scheduler random pool', () => {
 		const { root, cleanup } = mountDemo();
 
@@ -96,7 +152,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const chainCount = root.querySelectorAll('[data-action-workflow-chain]').length;
 		expect(root.querySelectorAll('[data-action-workflow-edge-kind="trigger"]')).toHaveLength(chainCount);
 		expect(root.querySelectorAll('[data-action-workflow-edge-trigger="trigger-scheduler-pool"]')).toHaveLength(1);
-		expect(root.querySelectorAll('[data-action-workflow-edge-kind="fallback"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-action-workflow-edge-kind="fallback"]')).toHaveLength(0);
 		expect(root.querySelectorAll('[data-action-workflow-node-kind="trigger"]')).toHaveLength(0);
 
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-state-nav="idle"]')?.click();
