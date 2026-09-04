@@ -14,6 +14,9 @@ pub(crate) enum NativePetDcompFlipMode {
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
+// 字段仅由 `#[cfg(target_os = "windows")]` 的 DComp 实现读取；
+// 非 Windows 平台的 stub 不读字段，避免 dead_code 噪音。
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 pub(crate) struct NativePetDcompSurfaceOpenRequest {
     #[serde(default)]
     pub(crate) renderer_session_id: String,
