@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it } from 'vitest';
+import { getPetPlaygroundDemoById } from './pet-playground-registry';
+
+function mountDemo(): { root: HTMLElement; cleanup: () => void } {
+	const demo = getPetPlaygroundDemoById('action-orchestration-workflow');
+	expect(demo).toBeDefined();
+
+	const root = document.createElement('div');
+	root.innerHTML = demo?.render() ?? '';
+	const cleanup = demo?.setup(root) ?? (() => {});
+
+	return { root, cleanup };
+}
+
+describe('pet-playground-action-orchestration-workflow-demo', () => {
+	it('registers the action orchestration workflow demo', () => {
+		const demo = getPetPlaygroundDemoById('action-orchestration-workflow');
+
+		expect(demo?.label).toBe('动作编排工作流');
+		expect(demo?.description).toContain('PetActionEditorModel');
+	});
+
+	it('renders the workspace skeleton with stable anchors', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.querySelector('[data-action-workflow-demo-root]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-object-bar]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-canvas]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-inspector]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-status-strip]')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-status-strip')).not.toBeNull();
+
+		cleanup();
+	});
+
+	it('defaults to the user feedback group projected from the real model', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.querySelector('[data-action-workflow-state="user-feedback"]')).not.toBeNull();
+		expect(root.textContent).toContain('触发入口 · 用户互动');
+		expect(root.textContent).toContain('摸头');
+		expect(root.textContent).toContain('摸头反馈组');
+		expect(root.textContent).toContain('回到之前状态');
+
+		const headPatChain = root.querySelector('[data-action-workflow-chain="chain-pet-click.head-feedback-head-pat"]');
+		expect(headPatChain?.querySelector('[data-action-workflow-node-kind="trigger"]')).not.toBeNull();
+		expect(headPatChain?.querySelector('[data-action-workflow-node-kind="action"]')).not.toBeNull();
+		expect(headPatChain?.querySelector('[data-action-workflow-node-kind="fallback"]')).not.toBeNull();
+
+		cleanup();
+	});
+
+	it('switches state groups and projects the scheduler random pool', () => {
+		const { root, cleanup } = mountDemo();
+
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-state-nav="free-activity"]')?.click();
+		expect(root.querySelector('[data-action-workflow-state="free-activity"]')).not.toBeNull();
+		expect(root.querySelectorAll('[data-action-workflow-chain]').length).toBeGreaterThan(1);
+		expect(root.textContent).toContain('随机自由活动池');
+		expect(root.textContent).toContain('调度器');
+		expect(root.textContent).toContain('回到静息');
+
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-state-nav="idle"]')?.click();
+		expect(root.querySelector('[data-action-workflow-state="idle"]')).not.toBeNull();
+		expect(root.textContent).toContain('默认动作组');
+		expect(root.querySelector('[data-action-workflow-node-status="静息回落"]')).not.toBeNull();
+
+		cleanup();
+	});
+
+	it('selects an action group node and syncs the inspector', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.querySelector('[data-action-workflow-inspector][data-action-workflow-selected="action"]')).not.toBeNull();
+
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-state-nav="user-feedback"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')?.click();
+		expect(root.querySelector('.pet-action-workflow__node--selected[data-action-workflow-node="feedback-shy"]')).not.toBeNull();
+		expect(root.textContent).toContain('害羞反馈组');
+		expect(root.textContent).toContain('未保存');
+
+		cleanup();
+	});
+
+	it('uses shared primitives for status, rows, fields, and chips', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.querySelector('.pet-ui-tag.pet-action-workflow__chip')).not.toBeNull();
+		expect(root.querySelectorAll('.pet-ui-list-row').length).toBeGreaterThanOrEqual(3);
+		expect(root.querySelectorAll('.pet-ui-field')).toHaveLength(2);
+		expect(root.querySelectorAll('.pet-ui-surface-card')).toHaveLength(0);
+
+		cleanup();
+	});
+});

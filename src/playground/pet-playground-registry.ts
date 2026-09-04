@@ -1,3 +1,4 @@
+import { petPlaygroundActionOrchestrationWorkflowDemo } from './pet-playground-action-orchestration-workflow-demo';
 import { petPlaygroundActionReviewDemo } from './pet-playground-action-review-demo';
 import { petPlaygroundConsoleBlueprintDemo } from './pet-playground-console-blueprint-demo';
 import { petPlaygroundGalleryImageDetailWindowDemo } from './pet-playground-gallery-image-detail-window-demo';
@@ -26,6 +27,7 @@ export const PET_PLAYGROUND_DEMOS: PetPlaygroundDemoDefinition[] = [
 	petPlaygroundSettingsWorkspaceBlueprintDemo,
 	petPlaygroundGalleryImageDetailWindowDemo,
 	petPlaygroundActionReviewDemo,
+	petPlaygroundActionOrchestrationWorkflowDemo,
 ];
 
 export function getPetPlaygroundDemoById(id: string | null): PetPlaygroundDemoDefinition | undefined {

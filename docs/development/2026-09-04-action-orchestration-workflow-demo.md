@@ -81,18 +81,36 @@ Wave 1 只选一个真实而有代表性的状态族，优先顺序为：
 
 ### Wave 0：蓝图边界与静态数据
 
-- [ ] 新增 playground demo 注册项：`action-orchestration-workflow`。
-- [ ] 建立 standalone 窗口骨架、顶部对象栏、状态组导航、画布区和 inspector 区。
-- [ ] 使用本地静态 fixture 表达至少一条完整生命周期链路。
-- [ ] 预留稳定 DOM anchor：demo root、canvas、node、inspector、state navigation、status strip。
-- [ ] 不引入业务保存、副作用或新的领域模型。
+- [x] 新增 playground demo 注册项：`action-orchestration-workflow`。
+- [x] 建立 standalone 窗口骨架、顶部对象栏、状态组导航、画布区和 inspector 区。
+- [x] 使用本地静态 fixture 表达至少一条完整生命周期链路。
+- [x] 预留稳定 DOM anchor：demo root、canvas、node、inspector、state navigation、status strip。
+- [x] 不引入业务保存、副作用或新的领域模型。
+
+Wave 0 落地说明（2026-09-04）：
+
+- 新增 `src/playground/pet-playground-action-orchestration-workflow-demo.ts`、对应 test、`src/styles/playground-action-orchestration-workflow.css`，并在 registry 与 `src/styles.css` 注册。
+- 按待决策默认建议，首个状态族选 `用户反馈`（摸头 → 害羞 → 回到静息；点击反馈 → 惊讶（无素材）→ 回到静息），同时提供 `自由活动`（随机池 + 模板回退）与 `AI 表情`（未绑定触发）静态 fixture 供对比切换。
+- 交互只包含状态组切换与动作组节点选择 + inspector 同步，无业务保存或 preferences 写入。
+- anchor 前缀统一为 `data-action-workflow-*`（demo-root / object-bar / state-navigation / canvas / node / node-kind / node-status / inspector / status-strip）。
+- 窄窗口（≤720px）fallback：状态组导航转为横条、链路转为纵向链路列表，边箭头转向，inspector 单列限高局部滚动。
 
 ### Wave 1：真实模型投影
 
-- [ ] 从 `PetActionEditorModel` / 当前 suite projection 生成工作流 view model。
-- [ ] 投影 trigger binding、state group、material pool、duration、selected applied action 和 return target。
-- [ ] 为随机自由活动池、未绑定触发、静息 fallback 和模板回退提供明确语义节点 / 状态。
-- [ ] 确保普通层不显示技术 id、motion token 或原始 runtime payload。
+- [x] 从 `PetActionEditorModel` / 当前 suite projection 生成工作流 view model。
+- [x] 投影 trigger binding、state group、material pool、duration、selected applied action 和 return target。
+- [x] 为随机自由活动池、未绑定触发、静息 fallback 和模板回退提供明确语义节点 / 状态。
+- [x] 确保普通层不显示技术 id、motion token 或原始 runtime payload。
+
+Wave 1 落地说明（2026-09-04）：
+
+- 新增独立 adapter `src/playground/pet-action-orchestration-workflow-view-model.ts`（含单元测试）：输入 `PetActionEditorModel` + `PetTriggerBindings`，输出按状态组分组的链路 view model；demo 不读取控制台 DOM、不复制 runtime 逻辑。
+- demo 数据源由静态 fixture 切换为 `DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite()` 经 `createDesktopPetActionEditorModel` 投影的真实套组事实；静态 fixture 已删除。
+- trigger token 到中文语义（摸头 / 点击身体 / 菜单反馈 / 随机自由活动池 / AI 动作与情绪 / 等待回复思考）由 adapter 内的语义表承接，技术 token 不进入普通层（有测试门禁）。
+- 语义状态映射：`scheduler.free-activity` 池绑定展开为共享「随机自由活动池」触发节点；绑定为 null 的 trigger 投影为「未绑定」链路；idle 锚点组为「静息回落」；`enabledMaterials` 为空为「无素材」；`selectedTemplateCompatibility === 'fallback'` 为「模板回退」；`usesSystemDefault` 为「系统默认」。
+- 回落目标按状态组规则投影：用户反馈 → 回到之前状态；静息 → 停留静息；自由活动 / 表情 → 回到静息；工作 → 跟随工作信号。（`actionGroupsV2` 的逐组 `returnTarget` 精确投影留给 Wave 2/3 评审时决定是否引入。）
+- 工作信号与静息锚点没有真实 trigger token，作为「系统信号」来源节点表达，不虚构绑定。
+- 视觉修正：动作组节点 chip 改为文档流内（不再绝对定位遮挡标题），空素材 preview 高度收敛。
 
 ### Wave 2：节点选择与 inspector 交互
 
@@ -156,12 +174,38 @@ Wave 1 以后如需真实业务投影，优先增加独立的 workflow view mode
 
 ### 运行与测试
 
-- [ ] `npx vitest run src/playground/pet-playground-action-orchestration-workflow-demo.test.ts` 通过。
-- [ ] `npm run build` 通过。
-- [ ] `npm run docs:check` 通过；若被仓库已有问题阻塞，记录具体文件和原因。
-- [ ] `npm run check:submodules` 通过，确认未误改 `tools/z-pet-tool`。
+- [x] `npx vitest run src/playground/pet-playground-action-orchestration-workflow-demo.test.ts` 通过（Wave 0，7 项；Wave 1 改为真实投影断言，6 项；另有 view model adapter 测试 6 项）。
+- [x] `npm run build` 通过（Wave 0、Wave 1）。
+- [x] `npm run docs:check` 通过（Wave 0；曾被本机 `docs/.DS_Store` 产物阻塞，删除未跟踪文件后通过。Wave 1 复验通过）。
+- [x] `npm run check:submodules` 通过，确认未误改 `tools/z-pet-tool`（Wave 0、Wave 1）。
+
+### Wave 0 视觉 QA 记录（2026-09-04，DPR 1，standalone URL）
+
+| 尺寸 | 页面横向 overflow | maxFont | 观察 |
+| --- | --- | --- | --- |
+| `1100x760` | false | 18px | 三栏布局正常：nav 159x156、canvas 559 宽、inspector 300 宽，无重叠 |
+| `820x620` | false | 18px | inspector 折为画布下方单列（591x386），nav 不与工作区重叠 |
+| `560x420` | false | 18px | 纵向链路 fallback：nav 横条（底部 y=66 以上）、canvas 顶部 y=242，堆叠无重叠 |
+
+### Wave 1 视觉 QA 记录（2026-09-04，DPR 1，standalone URL，真实投影数据）
+
+| 尺寸 | 页面横向 overflow | 用户反馈链路 | 表情链路 | 观察 |
+| --- | --- | --- | --- | --- |
+| `1100x760` | false | 5 条（摸头 / 点击身体 / 菜单反馈 / AI 情绪·害羞 / 等待回复思考） | 9 条 | 默认状态组为用户反馈；封面图无加载失败（brokenImgs=0） |
+| `820x620` | false | 5 条 | — | inspector 单列 fallback 正常 |
+| `560x420` | false | 5 条 | — | 纵向链路 fallback，nav 在 canvas 上方无重叠 |
+
+浏览器交互验证：切换 表情（9 条链路）、选中 `feedback-thinking` 后 inspector 同步显示「思考反馈组」；真实素材封面（bundled system assets）解析正常。截图仅本机临时产物，不提交。
+
+浏览器交互验证：`用户反馈` 下选中 `惊讶` 节点后 inspector 同步（暂无动作素材空态）；切到 `自由活动` 后随机池触发节点与默认选中 `拉伸` 正常。截图仅本机临时产物（`/tmp/zpet-workflow-*.png`），不提交。
 
 ## 风险与待决策项
+
+### 已决策（Wave 0）
+
+- 首个真实状态族：`用户反馈`（按默认建议执行）。
+- Wave 2 是否接入真实 preferences 保存：仍待 Wave 2 评审，当前 Wave 0 仅本地静态 draft 状态展示。
+- 状态组折叠：Wave 0 未实现折叠，状态组只作为导航分区。
 
 ### 风险
 
