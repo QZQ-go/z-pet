@@ -45,22 +45,6 @@ function renderWorkflowChip(label: string, tone: PetActionWorkflowTone = 'neutra
 	return `<span class="pet-ui-tag pet-action-workflow__chip" data-tone="${tone}">${label}</span>`;
 }
 
-function renderTriggerNode(chain: WorkflowChain): string {
-	return `
-		<button
-			class="pet-action-workflow__node pet-action-workflow__node--trigger"
-			type="button"
-			data-action-workflow-node="${chain.trigger.id}"
-			data-action-workflow-node-kind="trigger"
-			aria-pressed="false"
-		>
-			<span class="pet-action-workflow__node-kicker">触发入口 · ${chain.trigger.source}</span>
-			<strong class="pet-action-workflow__node-title">${chain.trigger.name}</strong>
-			${chain.trigger.bound ? renderWorkflowChip('已绑定', 'success') : renderWorkflowChip('未绑定', 'neutral')}
-		</button>
-	`;
-}
-
 function renderActionNodeCover(coverSrc: string | null, name: string): string {
 	if (coverSrc) {
 		return `<img class="pet-action-workflow__node-cover" src="${coverSrc}" alt="${name}封面" />`;
@@ -87,52 +71,119 @@ function renderActionNode(chain: WorkflowChain, selectedNodeId: string): string 
 				<strong class="pet-action-workflow__node-title">${action.name}</strong>
 				<span class="pet-action-workflow__node-meta">素材 ${action.materialCount} · 启用 ${action.enabledCount}</span>
 				<span class="pet-action-workflow__node-meta">${action.template} · ${action.duration}</span>
+				<span class="pet-action-workflow__node-meta pet-action-workflow__node-fallback" data-action-workflow-node-fallback>↩ ${chain.fallback}</span>
 				${renderWorkflowChip(action.statusLabel, action.tone)}
 			</span>
 		</button>
 	`;
 }
 
-function renderFallbackNode(chain: WorkflowChain): string {
+type WorkflowPhase = 'trigger' | 'action' | 'fallback';
+
+const GRAPH_WIDTH = 900;
+const GRAPH_PADDING_TOP = 36;
+const GRAPH_ROW_HEIGHT = 132;
+const HUB_NODE = { x: 44, width: 240, height: 214 } as const;
+const ACTION_NODE = { x: 600, width: 280, portY: 56 } as const;
+const GRAPH_FIT_PADDING = 40;
+
+function graphHeightFor(chainCount: number): number {
+	return Math.max(430, GRAPH_PADDING_TOP * 2 + chainCount * GRAPH_ROW_HEIGHT);
+}
+
+function actionRowTop(index: number): number {
+	return GRAPH_PADDING_TOP + index * GRAPH_ROW_HEIGHT;
+}
+
+function hubTopFor(graphHeight: number): number {
+	return Math.round((graphHeight - HUB_NODE.height) / 2);
+}
+
+function hubPort(graphHeight: number): { x: number; y: number } {
+	return { x: HUB_NODE.x + HUB_NODE.width, y: hubTopFor(graphHeight) + HUB_NODE.height / 2 };
+}
+
+function actionPort(index: number): { x: number; y: number } {
+	return { x: ACTION_NODE.x, y: actionRowTop(index) + ACTION_NODE.portY };
+}
+
+function renderTriggerEdge(chain: WorkflowChain, index: number, graphHeight: number, active: boolean, phase: WorkflowPhase): string {
+	const from = hubPort(graphHeight);
+	const to = actionPort(index);
+	const bend = (to.x - from.x) / 2;
+	const classes = [
+		'pet-action-workflow__graph-edge',
+		active && phase !== 'trigger' ? 'is-active' : '',
+		chain.trigger.bound ? '' : 'is-unbound',
+	].filter(Boolean).join(' ');
+	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="trigger" d="M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}" />`;
+}
+
+function renderReturnEdge(chain: WorkflowChain, index: number, graphHeight: number, phase: WorkflowPhase): string {
+	const from = actionPort(index);
+	const to = hubPort(graphHeight);
+	const bend = (from.x - to.x) / 2;
+	const bulge = 96;
+	const classes = [
+		'pet-action-workflow__graph-edge',
+		'pet-action-workflow__graph-edge--return',
+		phase === 'fallback' ? 'is-active' : '',
+	].filter(Boolean).join(' ');
+	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="fallback" d="M ${from.x} ${from.y} C ${from.x - bend} ${from.y + bulge}, ${to.x + bend} ${to.y + bulge}, ${to.x} ${to.y}" />`;
+}
+
+function renderTriggerEdgeLabels(group: WorkflowStateGroup, graphHeight: number): string {
+	const chainIndicesByTriggerId = new Map<string, number[]>();
+	group.chains.forEach((chain, index) => {
+		const indices = chainIndicesByTriggerId.get(chain.trigger.id) ?? [];
+		indices.push(index);
+		chainIndicesByTriggerId.set(chain.trigger.id, indices);
+	});
+
+	return [...chainIndicesByTriggerId.values()].map((indices) => {
+		const medianIndex = indices[Math.floor(indices.length / 2)];
+		const chain = group.chains[medianIndex];
+		if (medianIndex === undefined || !chain) {
+			return '';
+		}
+		const from = hubPort(graphHeight);
+		const to = actionPort(medianIndex);
+		const midX = (from.x + to.x) / 2;
+		const midY = (from.y + to.y) / 2;
+		return `<span class="pet-action-workflow__edge-label${chain.trigger.bound ? '' : ' is-unbound'}" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}">${chain.trigger.name}</span>`;
+	}).join('');
+}
+
+function renderHubNode(group: WorkflowStateGroup, activeChainIndex: number, phase: WorkflowPhase, graphHeight: number): string {
+	const activeChain = group.chains[activeChainIndex] ?? group.chains[0];
+	const hubPetSrc = phase === 'action' && activeChain?.action.coverSrc ? activeChain.action.coverSrc : petIdleUrl;
+	const phaseLabel = !activeChain
+		? '待命 · 等待触发'
+		: phase === 'trigger'
+			? `待命 · ${activeChain.trigger.name}`
+			: phase === 'action'
+				? `执行 · ${activeChain.action.name}`
+				: `回落 · ${activeChain.fallback}`;
 	return `
-		<div
-			class="pet-action-workflow__node pet-action-workflow__node--fallback"
-			data-action-workflow-node="${chain.id}-fallback"
-			data-action-workflow-node-kind="fallback"
-		>
-			<span class="pet-action-workflow__node-kicker">回落目标</span>
-			<strong class="pet-action-workflow__node-title">${chain.fallback}</strong>
+		<div class="pet-action-workflow__graph-node pet-action-workflow__graph-node--hub" style="left: ${HUB_NODE.x}px; top: ${hubTopFor(graphHeight)}px; width: ${HUB_NODE.width}px; height: ${HUB_NODE.height}px">
+			<div class="pet-action-workflow__hub${phase === 'action' ? ' is-live' : ''}" data-action-workflow-hub data-action-workflow-node-kind="hub">
+				<div class="pet-action-workflow__hub-stage" data-action-workflow-hub-stage>
+					<img src="${hubPetSrc}" alt="桌宠当前状态" data-action-workflow-hub-pet />
+				</div>
+				<span class="pet-action-workflow__node-kicker">出发点 · 状态锚点</span>
+				<strong class="pet-action-workflow__node-title">静息状态</strong>
+				<span class="pet-action-workflow__hub-phase" data-action-workflow-hub-phase>${phaseLabel}</span>
+			</div>
 		</div>
 	`;
 }
 
-type WorkflowPhase = 'trigger' | 'action' | 'fallback';
-
-const GRAPH_NODE = {
-	trigger: { x: 28, width: 194 },
-	action: { x: 350, width: 276 },
-	fallback: { x: 752, width: 190 },
-} as const;
-
-function graphRowTop(index: number): number {
-	return 28 + index * 142;
-}
-
-function renderGraphEdge(index: number, active: boolean, phase: WorkflowPhase, side: 'in' | 'out'): string {
-	const y = graphRowTop(index) + 50;
-	const startX = side === 'in' ? GRAPH_NODE.trigger.x + GRAPH_NODE.trigger.width : GRAPH_NODE.action.x + GRAPH_NODE.action.width;
-	const endX = side === 'in' ? GRAPH_NODE.action.x : GRAPH_NODE.fallback.x;
-	const bend = side === 'in' ? startX + 54 : endX - 54;
-	const isActive = active && (side === 'in' ? phase !== 'trigger' : phase === 'fallback');
-	return `<path class="pet-action-workflow__graph-edge${isActive ? ' is-active' : ''}" d="M ${startX} ${y} C ${bend} ${y}, ${endX - (side === 'in' ? 54 : 0)} ${y}, ${endX} ${y}" />`;
-}
-
 function renderGraphCanvas(group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number): string {
-	const graphHeight = Math.max(360, 56 + group.chains.length * 142);
+	const graphHeight = graphHeightFor(group.chains.length);
 	return `
 		<div class="pet-action-workflow__canvas" data-action-workflow-canvas>
 			<div class="pet-action-workflow__canvas-toolbar">
-				<span><b>局部线路</b><small>${group.chains.length} 条触发路径</small></span>
+				<span><b>动作线路</b><small>1 个出发点 · ${group.chains.length} 条触发边</small></span>
 				<div class="pet-action-workflow__canvas-tools" role="toolbar" aria-label="画布工具">
 					<button type="button" title="缩小画布" aria-label="缩小画布" data-action-workflow-zoom-out>−</button>
 					<span data-action-workflow-zoom>${Math.round(zoom * 100)}%</span>
@@ -141,20 +192,24 @@ function renderGraphCanvas(group: WorkflowStateGroup, selectedNodeId: string, ac
 				</div>
 			</div>
 			<div class="pet-action-workflow__graph-viewport" data-action-workflow-graph-viewport>
-				<div class="pet-action-workflow__graph" data-action-workflow-graph style="width: 970px; height: ${graphHeight}px; transform: scale(${zoom});">
-					<div class="pet-action-workflow__graph-column-labels" aria-hidden="true"><span style="left: ${GRAPH_NODE.trigger.x}px">触发入口</span><span style="left: ${GRAPH_NODE.action.x}px">动作组</span><span style="left: ${GRAPH_NODE.fallback.x}px">回落目标</span></div>
-					<svg class="pet-action-workflow__graph-edges" viewBox="0 0 970 ${graphHeight}" aria-hidden="true">
-						<defs><marker id="pet-action-workflow-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M 0 0 L 7 3.5 L 0 7 z" /></marker></defs>
-						${group.chains.map((_, index) => `${renderGraphEdge(index, index === activeChainIndex, phase, 'in')}${renderGraphEdge(index, index === activeChainIndex, phase, 'out')}`).join('')}
+				<div class="pet-action-workflow__graph" data-action-workflow-graph style="width: ${GRAPH_WIDTH}px; height: ${graphHeight}px; transform: scale(${zoom});">
+					<svg class="pet-action-workflow__graph-edges" viewBox="0 0 ${GRAPH_WIDTH} ${graphHeight}" style="width: ${GRAPH_WIDTH}px; height: ${graphHeight}px" aria-hidden="true">
+						<defs>
+							<marker id="pet-action-workflow-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M 0 0 L 7 3.5 L 0 7 z" /></marker>
+							<marker id="pet-action-workflow-arrow-accent" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path class="pet-action-workflow__graph-arrow-accent" d="M 0 0 L 7 3.5 L 0 7 z" /></marker>
+						</defs>
+						${group.chains.map((chain, index) => {
+							const active = index === activeChainIndex;
+							return `${renderTriggerEdge(chain, index, graphHeight, active, phase)}${active ? renderReturnEdge(chain, index, graphHeight, phase) : ''}`;
+						}).join('')}
 					</svg>
+					${renderTriggerEdgeLabels(group, graphHeight)}
+					${renderHubNode(group, activeChainIndex, phase, graphHeight)}
 					${group.chains.map((chain, index) => {
-						const top = graphRowTop(index);
 						const active = index === activeChainIndex;
 						return `
 							<div class="pet-action-workflow__graph-chain${active ? ' is-active' : ''}" data-action-workflow-chain="${chain.id}" data-action-workflow-phase="${active ? phase : 'idle'}">
-								<div class="pet-action-workflow__graph-node pet-action-workflow__graph-node--trigger${active && phase === 'trigger' ? ' is-active' : ''}" style="left: ${GRAPH_NODE.trigger.x}px; top: ${top}px; width: ${GRAPH_NODE.trigger.width}px">${renderTriggerNode(chain)}</div>
-								<div class="pet-action-workflow__graph-node pet-action-workflow__graph-node--action${active ? ' is-active' : ''}" style="left: ${GRAPH_NODE.action.x}px; top: ${top}px; width: ${GRAPH_NODE.action.width}px">${renderActionNode(chain, selectedNodeId)}</div>
-								<div class="pet-action-workflow__graph-node pet-action-workflow__graph-node--fallback${active && phase === 'fallback' ? ' is-active' : ''}" style="left: ${GRAPH_NODE.fallback.x}px; top: ${top}px; width: ${GRAPH_NODE.fallback.width}px">${renderFallbackNode(chain)}</div>
+								<div class="pet-action-workflow__graph-node pet-action-workflow__graph-node--action${active ? ' is-active' : ''}" style="left: ${ACTION_NODE.x}px; top: ${actionRowTop(index)}px; width: ${ACTION_NODE.width}px">${renderActionNode(chain, selectedNodeId)}</div>
 							</div>
 						`;
 					}).join('')}
@@ -362,10 +417,23 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 	let activeChainIndex = 0;
 	let phase: WorkflowPhase = 'trigger';
 	let zoom = 1;
+	let autoFitZoom = true;
 	let selectedNodeId =
 		ACTION_WORKFLOW_VIEW_MODEL.stateGroups.find((group) => group.id === stateGroupId)?.chains[0]?.action.id ??
 		ACTION_WORKFLOW_VIEW_MODEL.stateGroups[0]?.chains[0]?.action.id ??
 		'';
+
+	const resolveEffectiveZoom = (): number => {
+		if (!autoFitZoom) {
+			return zoom;
+		}
+		const viewport = host.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
+		const available = viewport ? viewport.clientWidth - GRAPH_FIT_PADDING : 0;
+		if (!available || available <= 0) {
+			return zoom;
+		}
+		return Math.min(1, Math.max(0.7, Math.floor((available / GRAPH_WIDTH) * 20) / 20));
+	};
 
 	const render = (): void => {
 		const group = ACTION_WORKFLOW_VIEW_MODEL.stateGroups.find((state) => state.id === stateGroupId) ??
@@ -376,7 +444,7 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 		if (!group.chains.some((chain) => chain.action.id === selectedNodeId)) {
 			selectedNodeId = group.chains[0].action.id;
 		}
-		host.innerHTML = renderWorkspace(group, selectedNodeId, activeChainIndex, phase, zoom);
+		host.innerHTML = renderWorkspace(group, selectedNodeId, activeChainIndex, phase, resolveEffectiveZoom());
 		for (const button of host.querySelectorAll<HTMLButtonElement>('[data-action-workflow-state-nav], [data-action-workflow-node], [data-action-workflow-route-state], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset]')) {
 			button.addEventListener('click', handleClick);
 		}
@@ -395,11 +463,14 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 		} else if (button.dataset.actionWorkflowNode && button.dataset.actionWorkflowNodeKind === 'action') {
 			selectedNodeId = button.dataset.actionWorkflowNode;
 		} else if ('actionWorkflowZoomIn' in button.dataset) {
-			zoom = Math.min(1.25, Math.round((zoom + 0.1) * 10) / 10);
+			zoom = Math.min(1.25, Math.round((resolveEffectiveZoom() + 0.1) * 10) / 10);
+			autoFitZoom = false;
 		} else if ('actionWorkflowZoomOut' in button.dataset) {
-			zoom = Math.max(0.7, Math.round((zoom - 0.1) * 10) / 10);
+			zoom = Math.max(0.7, Math.round((resolveEffectiveZoom() - 0.1) * 10) / 10);
+			autoFitZoom = false;
 		} else if ('actionWorkflowZoomReset' in button.dataset) {
 			zoom = 1;
+			autoFitZoom = true;
 		}
 		render();
 	};
