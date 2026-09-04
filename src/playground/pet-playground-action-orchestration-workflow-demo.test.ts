@@ -32,7 +32,32 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-inspector]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-status-strip]')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-status-strip')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-runtime]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-runtime-pet]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-route-overview]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-graph-viewport]')).not.toBeNull();
+		expect(root.querySelectorAll('.pet-action-workflow__graph-edge').length).toBeGreaterThanOrEqual(4);
+		expect(root.querySelector('.pet-action-workflow__chain-list')).toBeNull();
 
+		cleanup();
+	});
+
+	it('switches state groups from the route overview', () => {
+		const { root, cleanup } = mountDemo();
+
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-route-state="expression"]')?.click();
+		expect(root.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
+		expect(root.querySelector('.pet-action-workflow__route-lane[data-action-workflow-route-state="expression"]')?.classList.contains('is-current')).toBe(true);
+
+		cleanup();
+	});
+
+	it('zooms the graph without changing the workflow selection', () => {
+		const { root, cleanup } = mountDemo();
+		const zoomIn = root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]');
+		zoomIn?.click();
+		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('110%');
+		expect(root.querySelector('[data-action-workflow-graph]')?.getAttribute('style')).toContain('scale(1.1)');
 		cleanup();
 	});
 
