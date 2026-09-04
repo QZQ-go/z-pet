@@ -1,0 +1,192 @@
+# 桌宠动作编排工作流 Demo 开发路线
+
+> 状态：active
+> 创建日期：2026-09-04
+> 关联调查：[桌宠动作编排工作流 UI 形态调查](../navigation/2026-09-04-action-orchestration-workflow-ui-research.md)
+> 目标：验证“触发条件、生命周期链路与动作素材在同一工作流表面中呈现并可局部编辑”是否能成为下一代动作编辑入口
+
+## 背景
+
+当前动作编辑把动作素材、动作行为参数和触发方式拆在不同页面或不同编辑区。单项任务仍可完成，但用户很难形成完整心智：某个入口在什么条件下触发哪个动作、动作使用哪些素材、持续多久、结束后回到哪里。
+
+前置调查认为，ComfyUI 的节点工作流适合作为交互启发，但不应直接引入无限画布、任意连线或通用状态机。第一阶段应验证一种受控的、语义化的动作编排工作台，并继续使用现有动作组和套组 contract。
+
+## 目标
+
+本任务的目标是交付一个可在浏览器 standalone playground 中审阅的 demo，验证以下核心假设：
+
+1. 用户能在一张图中理解“触发入口 → 状态组 → 动作组 → 回落目标”。
+2. 动作组节点可以同时展示动作素材和行为摘要，不再让素材与条件完全割裂。
+3. 选中动作组后，右侧 inspector 能承接预览、素材池、时长、动作模板、触发摘要和异常状态。
+4. 这种工作流视图可以复用现有 `PetActionEditorModel` / `actionGroupsV2` 的事实，而不需要先重写运行时。
+5. 画布在桌面控制台窗口尺寸下可读，窄窗口有列表式 fallback，不把移动端作为产品目标。
+
+## 非目标
+
+本任务不包括：
+
+- 直接替换正式控制台的 `动作素材`、`动作编辑` 或 `新增动作` 页面；
+- 改写 scheduler、orchestrator、runtime 或 trigger binding contract；
+- 允许用户任意创建节点、拖拽建立任意连接、循环或条件分支；
+- 将节点坐标、画布连线或技术 token 写入 `actionGroupsV2` 或 `.zpet` portable manifest；
+- 新增第三方图编辑器或 UI 框架；
+- 以静态介绍页、营销式 hero 或多张概念卡片代替真实工作区验证。
+
+## UI Shape Brief
+
+```text
+Surface lane: authoring workspace / standalone playground blueprint
+Current object: 当前桌宠套组的动作组生命周期
+Primary user task: 看懂触发到回落，并在选中动作组时调整素材与关键行为参数
+Main layout: 左侧状态组导航 + 中部受控画布 + 右侧节点 inspector
+Information hierarchy: 生命周期关系 > 动作组表现 > 可编辑参数 > 兼容与诊断状态
+State expression: 已绑定、未绑定、随机自由活动池、模板回退、无素材、已保存 / 未保存
+Action area: 顶部预览 / 保存状态；节点内预览入口；inspector 内素材和行为控件
+Density budget: 工具标题 17-21px，正文 / field 12-14px，主 gap 8-12px
+Card / surface budget: 仅使用真实节点、inspector block 和空态 / 错误区域；禁止 card-in-card
+Typography budget: 普通用户显示中文语义；技术 id / motion token 只进高级详情
+Scroll owner: standalone 窗口主工作区；画布可局部平移，inspector 可局部滚动
+Compact nav behavior: 低于正式桌面宽度时收起导航并切换为顺序列表 / inspector
+Narrow fallback: 画布关系转为纵向链路列表，保持节点内容和主操作可达
+Anti-pattern to avoid: 无限画布、任意连线、字段节点化、长说明、装饰渐变和大卡片墙
+Standalone QA URL: `http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone`
+```
+
+## Demo 信息架构
+
+### 节点类型
+
+第一版只实现四类语义节点：
+
+| 节点 | 作用 | Demo 展示 |
+| --- | --- | --- |
+| 触发入口 | 表示用户、scheduler 或 AI 入口 | 入口名称、来源、当前目标、未绑定状态 |
+| 状态组 | 表示生命周期中的行为分区 | 状态组名称、规则摘要、展开 / 折叠入口 |
+| 动作组 | 表示实际可执行、可编辑的表演单元 | 封面图、素材数量、启用数量、动作模板、时长、当前状态 |
+| 回落目标 | 表示动作结束后的去向 | `回到静息`、`回到之前状态` 或受控说明 |
+
+状态组是视觉上的分区，动作组是实际的 authoring 对象。素材不是独立生命周期节点，而是动作组节点内部的表现集合。
+
+### 推荐首个场景
+
+Wave 1 只选一个真实而有代表性的状态族，优先顺序为：
+
+1. `用户反馈`：触发入口清楚、动作数量有限、容易审阅单入口到回落的完整链路；
+2. `自由活动`：可以验证 scheduler 随机自由活动池的聚合语义；
+3. `AI 表情`：用于验证多个 AI 入口和动作组摘要的聚合显示。
+
+首个 demo 不需要一次展示所有动作组。应保留切换状态组的导航，让用户可以在同一个窗口对比少量真实链路。
+
+## 实施波次
+
+### Wave 0：蓝图边界与静态数据
+
+- [ ] 新增 playground demo 注册项：`action-orchestration-workflow`。
+- [ ] 建立 standalone 窗口骨架、顶部对象栏、状态组导航、画布区和 inspector 区。
+- [ ] 使用本地静态 fixture 表达至少一条完整生命周期链路。
+- [ ] 预留稳定 DOM anchor：demo root、canvas、node、inspector、state navigation、status strip。
+- [ ] 不引入业务保存、副作用或新的领域模型。
+
+### Wave 1：真实模型投影
+
+- [ ] 从 `PetActionEditorModel` / 当前 suite projection 生成工作流 view model。
+- [ ] 投影 trigger binding、state group、material pool、duration、selected applied action 和 return target。
+- [ ] 为随机自由活动池、未绑定触发、静息 fallback 和模板回退提供明确语义节点 / 状态。
+- [ ] 确保普通层不显示技术 id、motion token 或原始 runtime payload。
+
+### Wave 2：节点选择与 inspector 交互
+
+- [ ] 支持节点选择、当前节点高亮和 inspector 内容同步。
+- [ ] 动作节点内提供封面预览与素材摘要；inspector 提供动作素材预览入口。
+- [ ] 接入现有 preview lifecycle，验证选中动作的 authoring / runtime 预览不会漂移。
+- [ ] 先支持局部控件交互和未保存状态展示，是否写入真实 preferences 需在 Wave 2 评审后决定。
+
+### Wave 3：受控编辑验证
+
+- [ ] 在 inspector 中接入现有素材 picker、启用 / 禁用、设封面和恢复默认流程。
+- [ ] 接入时长、动作模板和单一触发绑定的现有保存路径。
+- [ ] 保存成功 / 失败沿用现有 toast、状态 strip 和失败回滚语义。
+- [ ] 验证工作流页面编辑后返回现有动作素材页 / 动作编辑页时状态一致。
+
+### Wave 4：评审与迁移决策
+
+- [ ] 完成 `1100x760`、`820x620`、`560x420` 三档 standalone 视觉 QA。
+- [ ] 记录 DPR、主滚动域、页面级横向 overflow、导航与工作区 rect 是否重叠。
+- [ ] 收集用户对“看懂链路”和“直接改素材”的反馈。
+- [ ] 形成 Go / Iterate / No-Go 结论，再决定是否写入正式控制台入口。
+
+## 实现边界
+
+### 推荐代码落点
+
+- `src/playground/pet-playground-action-orchestration-workflow-demo.ts`：demo markup、fixture / view model 投影和交互装配。
+- `src/playground/pet-playground-action-orchestration-workflow-demo.test.ts`：注册、anchor、状态切换、节点选择和窄窗口结构测试。
+- `src/styles/playground-action-orchestration-workflow.css`：仅承接画布、节点、inspector 和 standalone 响应式布局。
+- `src/playground/pet-playground-registry.ts`：注册 demo。
+- `src/styles.css`：按现有 playground 样式导入顺序接入 demo 样式。
+
+Wave 1 以后如需真实业务投影，优先增加独立的 workflow view model adapter，而不是让 playground 组件直接读取控制台 DOM 或复制 runtime 逻辑。
+
+### 数据原则
+
+- `actionGroupsV2`、trigger bindings、素材资产引用和现有 action editor model 继续是事实来源。
+- 工作流 view model 只负责把领域事实投影为节点和边。
+- 节点位置、缩放、折叠和选中状态属于 playground / workspace metadata，不进入运行时 contract。
+- 画布连接只表达已经存在的关系；第一阶段不允许通过移动节点或修改连线制造新关系。
+
+## 验收标准
+
+### 功能与语义
+
+- [ ] 用户第一眼能辨识当前状态组和当前动作组。
+- [ ] 至少一条链路清楚展示“触发入口 → 动作组 → 回落目标”。
+- [ ] 动作组节点同时展示封面、素材数量、启用数量、模板和时长摘要。
+- [ ] 选中动作组后，inspector 展示对应预览、素材池摘要、行为参数和触发摘要。
+- [ ] 未绑定、无素材、模板回退、静息 fallback 和随机池均有独立状态表达。
+- [ ] 页面显示的中文动作语义与 `PetActionEditorModel` / runtime summary 一致。
+
+### UI 治理
+
+- [ ] 使用 standalone playground blueprint，而不是介绍性页面或营销式 hero。
+- [ ] 不产生页面级横向滚动；画布和 inspector 的局部滚动责任清晰。
+- [ ] `1100x760`、`820x620`、`560x420` 下文本、控件、节点和导航无重叠或裁切。
+- [ ] 常规面板圆角保持 6-8px，preview / canvas 圆角不超过 10px，无装饰性渐变、大阴影或 card-in-card。
+- [ ] 低于正式桌面宽度时使用列表 / inspector fallback，不把窄窗口当移动端承诺。
+- [ ] 真实动作素材使用项目已有资产；不使用纯装饰占位图替代动作对象。
+
+### 运行与测试
+
+- [ ] `npx vitest run src/playground/pet-playground-action-orchestration-workflow-demo.test.ts` 通过。
+- [ ] `npm run build` 通过。
+- [ ] `npm run docs:check` 通过；若被仓库已有问题阻塞，记录具体文件和原因。
+- [ ] `npm run check:submodules` 通过，确认未误改 `tools/z-pet-tool`。
+
+## 风险与待决策项
+
+### 风险
+
+- 当前一个动作组的产品 contract 仍以单一 trigger binding 为主，画布不能暗示任意多入口编辑已经受支持。
+- scheduler 的随机自由活动池不是指向单一动作组的普通边，需要专门的聚合节点语义。
+- 如果 inspector 直接复用现有素材管理页面的完整 markup，可能重新引入页面跳转和上下文丢失。
+- 如果 Wave 1 直接引入可拖拽图编辑器，会增加键盘可达性、局部滚动、序列化和维护成本，超出 demo 验证目标。
+
+### 待决策
+
+- 首个真实状态族选“用户反馈”还是“自由活动”；默认建议用户反馈。
+- Wave 2 是否仅做本地 draft，还是直接接入现有 preferences 保存；默认建议先本地 draft，再做保存。
+- 状态组折叠是否作为 Wave 1 的视觉能力，还是延后到 Wave 3；默认建议先做静态折叠状态，不做任意子图编辑。
+- 是否需要提供开发者模式显示 action id / motion token；默认放到现有动作开发控制台，不进入普通 demo 主层。
+
+## 文档回填
+
+本任务完成并形成 Go 结论后，再按实际落地内容回填：
+
+- `docs/product/动作编辑产品说明.md`：如果工作流成为正式长期 authoring 入口；
+- `docs/product/桌宠编辑模型.md`：如果动作组与状态组的用户心智发生稳定变化；
+- `docs/design/`：新增或更新动作编排工作区的长期视觉 / 交互规范；
+- `docs/architecture/`：只有当新增 workflow view model、workspace metadata 或 transition contract 成为稳定边界时才更新；
+- 本文移入 `docs/development/done/` 前，必须完成上述长期文档回填，并在 `docs/development/done/README.md` 增加摘要。
+
+## 完成定义
+
+当 standalone demo 具备真实动作组数据投影、可选择节点、可在 inspector 中查看动作素材和行为摘要、通过三档桌面窗口视觉 QA，并完成 Go / Iterate / No-Go 评审记录时，本路线的 demo 阶段才算完成。仅有一张静态概念图或没有真实状态语义的 canvas 不算完成。

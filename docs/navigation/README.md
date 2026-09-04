@@ -20,6 +20,8 @@
 
 ## 当前报告
 
+- [桌宠动作编排工作流 UI 形态调查](./2026-09-04-action-orchestration-workflow-ui-research.md)
+
 - [竞品 Windows GPU 策略实证调查](./2026-06-25-competitor-windows-gpu-strategy.md)
 - [Windows vs Mac GPU 占用对比调查](./2026-06-25-windows-vs-mac-gpu-investigation.md)
 - [BitFun Agent Companion Resource Research](./2026-07-21-bitfun-agent-companion-resource-research.md)
