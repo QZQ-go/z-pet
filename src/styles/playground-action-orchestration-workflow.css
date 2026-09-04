@@ -159,6 +159,328 @@
 	align-self: start;
 }
 
+.pet-action-workflow__runtime {
+	display: grid;
+	grid-template-columns: minmax(250px, 0.82fr) minmax(0, 1.6fr);
+	gap: 12px;
+	min-width: 0;
+	padding: 12px;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+}
+
+.pet-action-workflow__runtime-pet {
+	display: grid;
+	grid-template-columns: 92px minmax(0, 1fr);
+	gap: 10px;
+	align-items: center;
+	min-width: 0;
+}
+
+.pet-action-workflow__runtime-stage {
+	display: grid;
+	place-items: end center;
+	height: 92px;
+	overflow: hidden;
+	border: 1px solid var(--pet-action-workflow-hairline);
+	border-radius: 8px;
+	background: var(--pet-ui-bg);
+}
+
+.pet-action-workflow__runtime-stage img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	object-position: center bottom;
+	animation: pet-action-workflow-breathe 2.8s ease-in-out infinite;
+}
+
+.pet-action-workflow__runtime-caption {
+	display: grid;
+	gap: 3px;
+	min-width: 0;
+}
+
+.pet-action-workflow__runtime-caption strong {
+	overflow: hidden;
+	font-size: 15px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__runtime-caption > span:last-child {
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+}
+
+.pet-action-workflow__runtime-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--pet-ui-accent-hover);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__runtime-live i {
+	display: block;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 15%, transparent);
+}
+
+.pet-action-workflow__runtime-route {
+	display: grid;
+	gap: 10px;
+	min-width: 0;
+}
+
+.pet-action-workflow__runtime-route-header,
+.pet-action-workflow__route-overview-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+
+.pet-action-workflow__runtime-route-header strong,
+.pet-action-workflow__route-overview-header strong {
+	display: block;
+	font-size: 13px;
+}
+
+.pet-action-workflow__runtime-phase {
+	padding: 4px 7px;
+	border-radius: 5px;
+	background: var(--pet-ui-surface-soft);
+	color: var(--pet-ui-accent-hover);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__runtime-track {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+	padding-top: 2px;
+}
+
+.pet-action-workflow__runtime-track-line {
+	position: absolute;
+	top: 14px;
+	left: 10%;
+	right: 10%;
+	height: 2px;
+	background: var(--pet-ui-border);
+}
+
+.pet-action-workflow__runtime-track-line span {
+	display: block;
+	width: var(--pet-action-workflow-progress);
+	height: 100%;
+	background: var(--pet-ui-accent);
+	transition: width 260ms ease;
+}
+
+.pet-action-workflow__runtime-step {
+	position: relative;
+	display: grid;
+	justify-items: center;
+	gap: 5px;
+	min-width: 0;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	text-align: center;
+}
+
+.pet-action-workflow__runtime-step b {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 50%;
+	background: var(--pet-ui-surface);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__runtime-step span {
+	overflow: hidden;
+	max-width: 100%;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__runtime-step.is-active,
+.pet-action-workflow__runtime-step.is-done {
+	color: var(--pet-ui-text);
+}
+
+.pet-action-workflow__runtime-step.is-active b {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-accent);
+	color: white;
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
+}
+
+.pet-action-workflow__runtime-step.is-done b {
+	border-color: var(--pet-ui-accent);
+	color: var(--pet-ui-accent-hover);
+}
+
+.pet-action-workflow__runtime-meta {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+}
+
+.pet-action-workflow__runtime-meta span + span::before {
+	content: '·';
+	margin-right: 8px;
+	color: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__route-overview {
+	display: grid;
+	gap: 8px;
+	padding: 10px 12px;
+	border-bottom: 1px solid var(--pet-action-workflow-hairline);
+}
+
+.pet-action-workflow__route-overview-header > span {
+	color: var(--pet-ui-text-subtle);
+	font-size: 11px;
+}
+
+.pet-action-workflow__route-map {
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(5, minmax(128px, 1fr));
+	gap: 8px;
+	min-width: 700px;
+	padding-top: 5px;
+	overflow-x: auto;
+}
+
+.pet-action-workflow__route-lane {
+	position: relative;
+	display: grid;
+	align-content: start;
+	gap: 7px;
+	min-height: 92px;
+	padding: 9px;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--pet-ui-surface) 76%, transparent);
+	color: var(--pet-ui-text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.pet-action-workflow__route-lane:hover,
+.pet-action-workflow__route-lane:focus-visible,
+.pet-action-workflow__route-lane.is-current {
+	border-color: var(--pet-ui-border);
+	background: var(--pet-ui-surface-soft);
+	outline: none;
+}
+
+.pet-action-workflow__route-lane:not(:last-child)::after {
+	content: '→';
+	position: absolute;
+	top: 37px;
+	right: -13px;
+	color: var(--pet-ui-border-strong);
+	font-size: 14px;
+	z-index: 2;
+}
+
+.pet-action-workflow__route-state,
+.pet-action-workflow__route-fallback {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__route-state i {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__route-lane.is-current .pet-action-workflow__route-state i {
+	background: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
+}
+
+.pet-action-workflow__route-rail {
+	position: relative;
+	display: block;
+	height: 1px;
+	background: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__route-rail::after {
+	content: '';
+	position: absolute;
+	top: -2px;
+	right: 0;
+	width: 0;
+	height: 0;
+	border-top: 3px solid transparent;
+	border-bottom: 3px solid transparent;
+	border-left: 4px solid var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__route-actions {
+	display: flex;
+	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.pet-action-workflow__route-actions em,
+.pet-action-workflow__route-actions small {
+	padding: 3px 6px;
+	border: 1px solid var(--pet-ui-border);
+	border-radius: 4px;
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text-muted);
+	font-size: 10px;
+	font-style: normal;
+	white-space: nowrap;
+}
+
+.pet-action-workflow__route-actions em:first-child {
+	border-color: color-mix(in srgb, var(--pet-ui-accent) 55%, var(--pet-ui-border));
+	color: var(--pet-ui-accent-hover);
+}
+
+.pet-action-workflow__route-fallback {
+	justify-content: flex-start;
+	color: var(--pet-ui-text-muted);
+	font-weight: 500;
+	text-align: right;
+}
+
+.pet-action-workflow__route-fallback b {
+	color: var(--pet-ui-accent-hover);
+	font-size: 13px;
+	font-weight: 500;
+}
+
 .pet-action-workflow__workspace {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) 300px;
@@ -168,11 +490,208 @@
 
 .pet-action-workflow__canvas {
 	min-height: 0;
-	padding: 12px;
+	padding: 0;
 	overflow: auto;
 	border: 1px solid var(--pet-action-workflow-hairline);
 	border-radius: 10px;
-	background: color-mix(in srgb, var(--pet-ui-surface-soft) 60%, white 40%);
+	background: #f0f1ee;
+}
+
+.pet-action-workflow__canvas-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 42px;
+	padding: 7px 10px;
+	border-bottom: 1px solid var(--pet-action-workflow-hairline);
+	background: color-mix(in srgb, var(--pet-ui-surface) 86%, transparent);
+}
+
+.pet-action-workflow__canvas-toolbar > span {
+	display: grid;
+	gap: 1px;
+}
+
+.pet-action-workflow__canvas-toolbar b {
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__canvas-toolbar small {
+	color: var(--pet-ui-text-muted);
+	font-size: 10px;
+}
+
+.pet-action-workflow__canvas-tools {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.pet-action-workflow__canvas-tools button,
+.pet-action-workflow__canvas-tools span {
+	display: grid;
+	place-items: center;
+	min-width: 26px;
+	height: 26px;
+	padding: 0 6px;
+	border: 1px solid transparent;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--pet-ui-text-muted);
+	font: inherit;
+	font-size: 12px;
+}
+
+.pet-action-workflow__canvas-tools button {
+	cursor: pointer;
+}
+
+.pet-action-workflow__canvas-tools button:hover,
+.pet-action-workflow__canvas-tools button:focus-visible {
+	border-color: var(--pet-ui-border);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+	outline: none;
+}
+
+.pet-action-workflow__canvas-tools span {
+	min-width: 42px;
+	font-size: 10px;
+}
+
+.pet-action-workflow__graph-viewport {
+	min-height: 420px;
+	padding: 20px;
+	overflow: auto;
+	background-image: linear-gradient(rgba(36, 36, 33, 0.055) 1px, transparent 1px), linear-gradient(90deg, rgba(36, 36, 33, 0.055) 1px, transparent 1px);
+	background-size: 16px 16px;
+}
+
+.pet-action-workflow__graph {
+	position: relative;
+	transform-origin: top left;
+	transition: transform 160ms ease;
+}
+
+.pet-action-workflow__graph-column-labels {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 20px;
+	color: var(--pet-ui-text-subtle);
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+}
+
+.pet-action-workflow__graph-column-labels span {
+	position: absolute;
+}
+
+.pet-action-workflow__graph-edges {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 970px;
+	height: 100%;
+	overflow: visible;
+}
+
+.pet-action-workflow__graph-edges marker path {
+	fill: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__graph-edge {
+	fill: none;
+	stroke: var(--pet-ui-border-strong);
+	stroke-width: 1.5;
+	marker-end: url(#pet-action-workflow-arrow);
+	vector-effect: non-scaling-stroke;
+	transition: stroke 160ms ease, stroke-width 160ms ease;
+}
+
+.pet-action-workflow__graph-edge.is-active {
+	stroke: var(--pet-ui-accent);
+	stroke-width: 2.5;
+}
+
+.pet-action-workflow__graph-edge.is-active + .pet-action-workflow__graph-edge { stroke: var(--pet-ui-accent); }
+
+.pet-action-workflow__graph-node {
+	position: absolute;
+	min-width: 0;
+	transition: opacity 160ms ease;
+}
+
+.pet-action-workflow__graph-chain {
+	display: contents;
+}
+
+.pet-action-workflow__graph-node:not(.is-active) {
+	opacity: 0.78;
+}
+
+.pet-action-workflow__graph-node > .pet-action-workflow__node {
+	width: 100%;
+	min-height: 100px;
+	box-sizing: border-box;
+	box-shadow: 0 2px 0 rgba(36, 36, 33, 0.04);
+}
+
+.pet-action-workflow__graph-node--trigger > .pet-action-workflow__node,
+.pet-action-workflow__graph-node--fallback > .pet-action-workflow__node {
+	justify-content: center;
+}
+
+.pet-action-workflow__graph-node--trigger::after,
+.pet-action-workflow__graph-node--action::before,
+.pet-action-workflow__graph-node--action::after,
+.pet-action-workflow__graph-node--fallback::before {
+	content: '';
+	position: absolute;
+	top: 50%;
+	width: 8px;
+	height: 8px;
+	margin-top: -4px;
+	border: 2px solid var(--pet-ui-border-strong);
+	border-radius: 50%;
+	background: #f0f1ee;
+	z-index: 2;
+}
+
+.pet-action-workflow__graph-node--trigger::after,
+.pet-action-workflow__graph-node--action::after {
+	right: -6px;
+}
+
+.pet-action-workflow__graph-node--action::before,
+.pet-action-workflow__graph-node--fallback::before {
+	left: -6px;
+}
+
+.pet-action-workflow__graph-node.is-active::before,
+.pet-action-workflow__graph-node.is-active::after {
+	border-color: var(--pet-ui-accent);
+	background: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
+}
+
+.pet-action-workflow__graph-node--action.is-active > .pet-action-workflow__node {
+	border-color: var(--pet-ui-accent);
+	box-shadow: 0 0 0 1px var(--pet-ui-accent), 0 3px 0 rgba(36, 36, 33, 0.05);
+}
+
+.pet-action-workflow__graph-node--fallback > .pet-action-workflow__node {
+	border-style: dashed;
+	background: color-mix(in srgb, var(--pet-ui-surface) 70%, transparent);
+}
+
+.pet-action-workflow__graph-node--fallback .pet-action-workflow__node {
+	padding-left: 14px;
 }
 
 .pet-action-workflow__chain-list {
@@ -191,11 +710,39 @@
 	gap: 4px;
 }
 
+.pet-action-workflow__chain:not(.pet-action-workflow__chain--active) {
+	opacity: 0.66;
+}
+
+.pet-action-workflow__chain--active {
+	position: relative;
+}
+
+.pet-action-workflow__chain--active::before {
+	content: '';
+	position: absolute;
+	top: 8px;
+	bottom: 8px;
+	left: -6px;
+	width: 2px;
+	border-radius: 2px;
+	background: var(--pet-ui-accent);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 12%, transparent);
+}
+
 .pet-action-workflow__edge {
 	position: relative;
 	align-self: center;
 	height: 1px;
 	background: var(--pet-ui-border-strong);
+}
+
+.pet-action-workflow__edge--active {
+	background: var(--pet-ui-accent);
+}
+
+.pet-action-workflow__edge--active::after {
+	border-left-color: var(--pet-ui-accent);
 }
 
 .pet-action-workflow__edge::after {
@@ -382,6 +929,10 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 @media (max-width: 960px) {
+	.pet-action-workflow__runtime {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
 	.pet-action-workflow__workspace {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -392,6 +943,10 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 @media (max-width: 720px) {
+	.pet-action-workflow__route-actions em:nth-child(n + 2) {
+		display: none;
+	}
+
 	.pet-action-workflow__window {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -425,4 +980,13 @@ button.pet-action-workflow__node:focus-visible {
 		border-right: 3.5px solid transparent;
 		border-bottom: 0;
 	}
+}
+
+@keyframes pet-action-workflow-breathe {
+	0%, 100% { transform: translateY(0) scale(1); }
+	50% { transform: translateY(-3px) scale(1.015); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pet-action-workflow__runtime-stage img { animation: none; }
 }
