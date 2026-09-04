@@ -80,7 +80,7 @@ describe("mac idle profile matrix runner", () => {
  101     1   2.5  0.6  99136 Sun Jul  5 16:44:36 2026 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU
  102     1   9.5  1.2 203104 Sun Jul  5 16:44:36 2026 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent
  103     1   0.0  0.2  39472 Sun Jul  5 16:44:36 2026 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking`);
-		const selected = selectProfileProcesses(before, after, new Date("2026-07-05T08:44:33Z"));
+		const selected = selectProfileProcesses(before, after, new Date(2026, 6, 5, 16, 44, 33));
 
 		expect(selected.zPet?.pid).toBe(100);
 		expect(selected.webKitGpu?.pid).toBe(101);
@@ -94,7 +94,7 @@ describe("mac idle profile matrix runner", () => {
  100    90   8.2  0.7 118912 Sun Jul  5 16:44:34 2026 target/debug/z-pet
  101     1   2.5  0.6  99136 Sun Jul  5 16:45:36 2026 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU
  102     1   9.5  1.2 203104 Sun Jul  5 16:45:36 2026 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent`);
-		const selected = selectProfileProcesses(before, after, new Date("2026-07-05T08:45:00Z"));
+		const selected = selectProfileProcesses(before, after, new Date(2026, 6, 5, 16, 45, 0));
 
 		expect(selected.zPet).toBeNull();
 		expect(selected.webKitGpu?.pid).toBe(101);

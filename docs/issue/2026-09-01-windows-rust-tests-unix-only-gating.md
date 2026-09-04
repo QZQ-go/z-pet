@@ -11,8 +11,8 @@
 
 ## 当前缓解
 
-- Rust 单测固定在 macOS/Linux 执行（本地开发与 Gitea Actions CI 均如此；CI 只有 ubuntu runner）。
-- Windows 侧编译验证用 `cargo check`；跨平台替代手段为 macOS/Linux 上 `cargo check --target x86_64-pc-windows-gnu`。
+- Rust 单测固定在 macOS/Linux 执行；Gitea Actions 的 `macos-compile` job 会运行 `cargo test`。
+- Windows 原生 runner 的 `windows-compile` job 使用 MSVC 工具链运行 `cargo check` 和 Tauri `--no-bundle` 构建；跨平台替代手段仍可使用 macOS/Linux 上的 `cargo check --target x86_64-pc-windows-gnu`。
 
 ## 后续修复方向
 

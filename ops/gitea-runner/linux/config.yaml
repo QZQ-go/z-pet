@@ -1,0 +1,31 @@
+log:
+  level: info
+
+runner:
+  file: /opt/gitea-runner/z-pet-linux-container/.runner
+  capacity: 1
+  envs:
+    npm_config_registry: https://registry.npmmirror.com
+  timeout: 1h
+  shutdown_timeout: 5m
+  insecure: false
+  fetch_timeout: 5s
+  fetch_interval: 2s
+  fetch_interval_max: 5s
+  labels: []
+
+cache:
+  enabled: false
+
+container:
+  privileged: false
+  valid_volumes: []
+  docker_host: "-"
+  force_pull: true
+  require_docker: true
+
+host:
+  workdir_parent: /opt/gitea-runner/z-pet-linux-container/work
+
+metrics:
+  enabled: false
