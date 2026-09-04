@@ -599,6 +599,20 @@
 	transition: stroke 160ms ease, stroke-width 160ms ease;
 }
 
+.pet-action-workflow__graph-edge-hit {
+	fill: none;
+	stroke: transparent;
+	stroke-width: 18;
+	vector-effect: non-scaling-stroke;
+	cursor: pointer;
+	pointer-events: stroke;
+}
+
+.pet-action-workflow__graph-edge:has(+ .pet-action-workflow__graph-edge-hit:hover) {
+	stroke: var(--pet-ui-accent);
+	stroke-width: 2.5;
+}
+
 .pet-action-workflow__graph-edge.is-unbound {
 	stroke-dasharray: 5 4;
 }
@@ -730,15 +744,28 @@
 	color: var(--pet-ui-text);
 	font-size: 10px;
 	font-weight: 600;
+	font-family: inherit;
 	white-space: nowrap;
 	transform: translate(-50%, -50%);
-	pointer-events: none;
+}
+
+button.pet-action-workflow__edge-label {
+	cursor: pointer;
+}
+
+button.pet-action-workflow__edge-label:hover,
+button.pet-action-workflow__edge-label:focus-visible {
+	border-color: var(--pet-ui-accent);
+	color: var(--pet-ui-accent-hover);
+	outline: none;
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
 }
 
 .pet-action-workflow__edge-label.is-unbound {
 	border-style: dashed;
 	color: var(--pet-ui-text-muted);
 	font-weight: 500;
+	pointer-events: none;
 }
 
 .pet-action-workflow__chain-list {
