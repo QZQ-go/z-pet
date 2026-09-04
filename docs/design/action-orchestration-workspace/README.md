@@ -26,7 +26,7 @@
 - 某一波次的代码任务、测试结果和视觉 QA 历史；
 - 在 Go / Iterate / No-Go 结论形成前承诺正式产品入口。
 
-上述内容分别以 `docs/architecture/`、`docs/development/2026-09-04-action-orchestration-workflow-demo.md` 和 `docs/product/动作编辑产品说明.md` 为准。
+上述内容分别以 `docs/architecture/`、`docs/tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md` 和 `docs/product/动作编辑产品说明.md` 为准。
 
 ## 阅读顺序
 
@@ -41,7 +41,7 @@
 2. [../ui-agent-contract.md](../ui-agent-contract.md)
 3. [../ui-governance.md](../ui-governance.md)
 4. [../modern-desktop-tool-ui-design.md](../modern-desktop-tool-ui-design.md)
-5. [../../development/2026-09-04-action-orchestration-workflow-demo.md](../../development/2026-09-04-action-orchestration-workflow-demo.md)
+5. [../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md](../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md)
 
 ## 事实层级
 

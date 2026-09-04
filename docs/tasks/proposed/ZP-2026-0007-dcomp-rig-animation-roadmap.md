@@ -1,9 +1,24 @@
+ID: ZP-2026-0007
+Kind: research
+Priority: P3
+Title: DComp 骨架动画 Roadmap（RA 系列）
+Owner: qzq
+Created: 2026-08-28
+Updated: 2026-09-04
+Scope: windows-renderer-rig
+Source: 2026-08-28 动画构成方式分析（对话）
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md、docs/tasks/doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md
+
 # DComp 骨架动画 Roadmap（RA 系列）
 
-> 状态：draft（待用户评审，暂不提交）
-> 创建日期：2026-08-28
-> 来源：2026-08-28 动画构成方式分析（对话）；前置事实：dcomp-revival Wave 3 有条件 Go（DWM 合成 ≈0.8% GPU、应用零唤醒）、骨骼草案 `artifacts/rig/whale-chan/`（51 节点 / ≈49 DOF）、18-slot 套组已生成
-> 关联：`docs/development/2026-08-28-dcomp-revival-roadmap.md`（后端主线，本文不替代它，Wave 4 功能追齐照旧）
+> 评审状态：待用户评审，暂不提交
+> 前置事实：dcomp-revival Wave 3 有条件 Go（DWM 合成 ≈0.8% GPU、应用零唤醒）、骨骼草案 `artifacts/rig/whale-chan/`（51 节点 / ≈49 DOF）、18-slot 套组已生成
+> 关联：`docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md`（后端主线，本文不替代它，Wave 4 功能追齐照旧）
 
 ## 定位与核心主张
 

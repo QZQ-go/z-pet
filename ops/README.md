@@ -17,7 +17,7 @@ npm run dev:pet:dcomp:solid  # dcomp solid-color visibility smoke
 npm run dev:pet:dcomp:flip   # dcomp 3d flip smoke
 ```
 
-Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Mode semantics are documented in `docs/development/2026-08-28-dcomp-revival-roadmap.md`.
+Use `node ops/launch-dev-pet.mjs <mode> --dry-run` to print the resolved env without launching. Mode semantics are documented in `docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md`.
 
 ## Visible Pet Performance Measurement
 

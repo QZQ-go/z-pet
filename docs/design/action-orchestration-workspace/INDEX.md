@@ -11,7 +11,7 @@
 - 点击动作节点只选择 / 检查对象并同步 inspector，不触发链路。
 - 选中态和执行态是两个独立维度，必须使用不同视觉反馈。
 
-这些规则的完整约束见 [interaction-model.md](./interaction-model.md)，决策依据见 [0001-edge-triggered-execution.md](./decisions/0001-edge-triggered-execution.md)。当前 standalone demo 已按该基线实现，代码与阶段性路线以 [开发路线](../../development/2026-09-04-action-orchestration-workflow-demo.md) 为准。
+这些规则的完整约束见 [interaction-model.md](./interaction-model.md)，决策依据见 [0001-edge-triggered-execution.md](./decisions/0001-edge-triggered-execution.md)。当前 standalone demo 已按该基线实现，代码与阶段性路线以 [开发路线](../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) 为准。
 
 ## 文档地图
 

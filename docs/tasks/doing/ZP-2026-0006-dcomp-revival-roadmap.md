@@ -1,6 +1,22 @@
+ID: ZP-2026-0006
+Kind: feature
+Priority: P1
+Title: DComp Revival Roadmap
+Owner: qzq
+Created: 2026-08-28
+Updated: 2026-09-04
+Scope: windows-renderer
+Source: docs/learning/2026-08-28-dcomp-spike-transparency-unblock.md
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/tasks/doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md、docs/tasks/proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md
+
 # DComp Revival Roadmap
 
-状态：active。`feature/dcomp-revival` 分支，与主线 `feature/native-frame-baking` 并行推进（双渲染路线分工与实例轮替约定见分支约定；共享文件互不修改，公共契约经 develop 汇合）。
+`feature/dcomp-revival` 分支，与主线 `feature/native-frame-baking` 并行推进（双渲染路线分工与实例轮替约定见分支约定；共享文件互不修改，公共契约经 develop 汇合）。
 
 ## 背景与重启依据
 

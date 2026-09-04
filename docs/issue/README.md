@@ -1,26 +1,16 @@
 # Issue Index
 
-`docs/issue/` 记录已经确认存在风险、只做了局部缓解或暂缓系统化处理的问题。这里是排查入口，不是默认长期事实来源；进入代码前应先跳到对应 architecture / product / design 文档确认当前事实。
+`docs/issue/` 是文档治理 v2.0（2026-09-04）之前的问题记录目录。自 2026-09-04 起，issue 不再单独维护平行生命周期：新问题以 `kind: bug / security / risk` 的任务写入 [docs/tasks/](../tasks/README.md)，原根目录 3 个 open issue 已迁入 tasks（2 个 ready、1 个 deferred）。
+
+本目录保留 `closed/` 历史诊断与防复发记录。这里是排查入口，不是默认长期事实来源；进入代码前应先跳到对应 architecture / product / design 文档确认当前事实。
 
 ## Active
 
-### [Windows Rust Tests Unix-only Gating](./2026-09-01-windows-rust-tests-unix-only-gating.md)
+已迁移至 [docs/tasks/](../tasks/INDEX.md)：
 
-- 适用场景：Windows 上运行 `cargo test` / `cargo check --tests` 编译失败，需要判断是环境问题还是已知缺口。
-- 先读当前事实来源：`docs/development/done/2026-09-01-dcomp-gate-pr-review-fixes-and-windows-validation.md`；相关代码入口 `src-tauri/src/commands/ai/tests.rs`、`src-tauri/src/commands/hatch_tasks/tests.rs`。
-- 当前判断：主线既有缺口，Unix 专属测试断言未做 `cfg` 门控；Rust 单测固定在 macOS/Linux 执行，Windows 侧以 `cargo check` 覆盖编译验证，修复走独立 PR。
-
-### [Pet Resize Interaction Strategy Unification](./2026-06-09-pet-resize-interaction-strategy-unification.md)
-
-- 适用场景：评估主桌宠 resize 是否继续维护 macOS 四角拖拽与 Windows slider 两套体验，或统一到 slider / 百分比输入 / 保存 / 取消的共同主路径。
-- 先读当前事实来源：`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/preferences-state.done.md`。
-- 当前判断：Tauri runtime 默认 resize 主路径已统一为 slider / 百分比 / 保存 / 取消；本文仍保留为 active，是为了继续跟踪主窗口四角拖拽实验的重启 / 删除条件，以及独立 resize editor 是否作为长期唯一默认路径。
-
-### [Resize Native Drag Leaves Click-through Temporarily Stale](./2026-06-09-resize-native-drag-click-through-stale-interactivity.md)
-
-- 适用场景：主桌宠进入 resize 编辑态后，拖拽过桌宠本体会让透明窗口穿透短暂失效，后层窗口 hover 需要额外点击后才恢复。
-- 先读当前事实来源：`docs/architecture/state/control-surface.done.md`、`docs/architecture/host-shell-windowing.done.md`。
-- 当前判断：不建议本轮用 timer 盲补；后续应确认 native drag 结束时 Web 侧是否丢失 mouseup / focus 事件，再决定是加受控 cleanup watcher，还是在 resize 编辑态禁用桌宠本体拖拽。
+- [Windows Rust 测试 Unix API 未门控](../tasks/ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md)（ZP-2026-0009，ready）
+- [Resize 交互策略统一](../tasks/deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md)（ZP-2026-0003，deferred）
+- [Resize 拖拽后 click-through 短暂失效](../tasks/ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md)（ZP-2026-0004，ready）
 
 ## Closed
 
@@ -53,7 +43,7 @@ Closed issue 是历史诊断与防复发记录。复查同类问题时可以先�
 ### [Windows Resize Dual-window Preview Route](./closed/2026-06-08-windows-resize-dual-window-preview-route.md)
 
 - 适用场景：复查 Windows resize editor 曾尝试拆成 preview 窗口与 controls 小窗后暴露的 controls 不跟随、取消后两个桌宠、click-through 与拖拽互相拉扯等问题。
-- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/development/2026-06-05-windows-resize-slider-mvp-roadmap.md`。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/tasks/doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md`。
 - 当前处理：该路线已判定为失败路线存档，后续默认不再沿用；新方案应优先保证桌面上只有一个桌宠实例。
 
 ### [AI Chat Thinking Feedback Observability Gap](./closed/2026-06-01-ai-chat-thinking-feedback-observability-gap.md)

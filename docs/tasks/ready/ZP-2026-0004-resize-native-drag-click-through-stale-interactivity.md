@@ -1,8 +1,22 @@
+ID: ZP-2026-0004
+Kind: bug
+Priority: P2
+Title: Resize Native Drag Leaves Click-through Temporarily Stale
+Owner: qzq
+Created: 2026-06-09
+Updated: 2026-09-04
+Scope: resize
+Source: issue-migration
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/architecture/state/control-surface.done.md、docs/tasks/deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md
+
 # Resize Native Drag Leaves Click-through Temporarily Stale
 
-> 状态：active
-> 记录日期：2026-06-09
-> 当前判断：暂缓本轮修复，后续应按 native drag / click-through 状态同步问题处理
+> 当前判断：暂缓本轮修复，后续应按 native drag / click-through 状态同步问题处理；验证顺序见"后续修复方向"
 
 ## 现象
 

@@ -39,4 +39,4 @@
 
 - [交互模型](../interaction-model.md)
 - [动作编排工作区索引](../INDEX.md)
-- [开发路线](../../../development/2026-09-04-action-orchestration-workflow-demo.md)
+- [开发路线](../../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md)

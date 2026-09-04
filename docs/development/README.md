@@ -1,45 +1,21 @@
 # Development Docs
 
-`docs/development/` 存放正在推进或准备拆分推进的开发任务文档。
+`docs/development/` 是文档治理 v2.0（2026-09-04）之前的开发任务目录，现已是**迁移期历史区**。
 
-这里的文档回答的是：
+自 2026-09-04 起，所有新任务（开发、bug、调研、运维、治理）一律写入 [docs/tasks/](../tasks/README.md)，使用 `ZP-YYYY-NNNN` 任务 ID 与状态目录表达生命周期。原 `development/` 根目录的 7 个 active 文档已迁入 `docs/tasks/`（5 个 doing、1 个 proposed、1 个随 issue 迁移），本目录不再新增任务正文。
 
-- 某项较大的工程工作为什么要分波次做
-- 每一波次的目标、边界、验收方式是什么
-- 哪些长期文档需要在实现稳定后回填
-
-它不同于 `docs/architecture/`：
-
-- `architecture/` 记录长期架构边界、职责划分与当前代码落点
-- `development/` 记录尚在推进中的任务计划、迁移路径和阶段性检查点
-
-当一份 development 文档中的结论已经落地并稳定，应先把长期边界提升或同步到 `docs/architecture/`、`docs/product/` 或 `docs/design/`，再把原任务文档移入 `docs/development/done/` 作为历史追溯资料。
-
-维护规则：
-
-- `docs/development/` 根目录只保留 active 任务文档。
-- `docs/development/deferred/` 存放已经判断暂缓、post-MVP 或仅在明确需求出现时重启的任务文档。
-- `docs/development/done/` 存放已经完成并完成长期文档回填的任务文档。
-- 移动任务文档时，同步更新本 README 和仍然引用该文档的路径；不要通过 `.done.md` 文件名表达 development 任务状态。
+任务模型、状态目录、ID 规则和顶部字段块说明见 [tasks/README.md](../tasks/README.md)；当前任务看板见 [tasks/INDEX.md](../tasks/INDEX.md)。
 
 ## Active
 
-- [Action Orchestration Workflow Demo Roadmap](./2026-09-04-action-orchestration-workflow-demo.md)
-- [DComp Revival Roadmap](./2026-08-28-dcomp-revival-roadmap.md)
-- [Open Zpet Format v1 Migration Roadmap](./2026-06-10-open-zpet-format-v1-migration-roadmap.md)
-- [Windows Resize Slider MVP Roadmap](./2026-06-05-windows-resize-slider-mvp-roadmap.md)
-- [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
+已全部迁移至 [docs/tasks/](../tasks/INDEX.md)。按 ID 检索：`rg "ZP-2026-" docs/tasks/`。
 
 ## Deferred / Post-MVP
 
-- [Windows Native Pet Renderer Roadmap](./deferred/2026-06-27-windows-native-pet-renderer-roadmap.md)（layered native renderer 已验证低功耗方向可行，但因 flip / action handoff authoring 成本暂缓为 post-MVP 性能实验资产；MVP 默认继续 WebView 主桌宠）
-- [Windows 透明 Overlay Resize Editor Roadmap](./deferred/2026-06-05-windows-resize-editor-roadmap.md)（四角 overlay editor 的平台边界和已实现能力保留为历史路线；Windows MVP 默认体验转向 slider overlay，后续如需恢复四角拖拽或统一跨平台 resize 策略再重启）
-- [Open Zpet Package Format Roadmap](./deferred/2026-06-10-open-zpet-package-format-roadmap.md)（历史路线资料；新的开放格式 v1 迁移已拆到 active 文档 `2026-06-10-open-zpet-format-v1-migration-roadmap.md`，旧文档继续保留用于追溯）
-- [Chat Window External Pet Companion Roadmap](./deferred/chat-window-external-pet-companion.md)（外置主桌宠编队方向暂缓到 post-MVP；多显示器、焦点层级、用户拖动接管和卡扣 / 重新吸附会扩大 MVP 发布风险，当前先走 embedded stage 精简路线）
-- [AI API 格式扩展路线](./deferred/ai-api-format-expansion.md)（波次 0-4 与产品化清理已完成；波次 5 高级方言暂缓到 post-MVP，仅在出现明确用户需求时重启）
-- [Large Source File Parallel Decomposition Roadmap](./deferred/large-source-file-parallel-decomposition.md)（AI native command 与 CSS contract tests 两条拆分线已完成；chat database command 与 pet chat app 已恢复为独立 active 文档，本文只保留历史并行拆分范式）
-- [System Presence Entry Roadmap](./deferred/system-presence-entry-roadmap.md)（Wave 1-3 功能开发和 macOS dev smoke 已完成；生产包 smoke、Windows smoke 与图标 polish 暂缓到发布桌面包前恢复）
+`deferred/` 存放迁移前已判断暂缓的任务文档，原地冻结作为历史；新的暂缓任务写入 `docs/tasks/deferred/`。存量索引见 [deferred/README.md](./deferred/README.md)。
 
 ## Done
 
 已完成任务的默认入口是 [done/README.md](./done/README.md) 的一行摘要索引。Agent 默认只读该索引；只有需要复盘实现、验证记录、历史决策或排查长期文档冲突时，才打开具体 done 文档正文。
+
+历史 done 文档中引用的 `docs/development/` 根目录路径，对应任务已迁至 `docs/tasks/`，以 [tasks/INDEX.md](../tasks/INDEX.md) 或任务 ID 检索为准。

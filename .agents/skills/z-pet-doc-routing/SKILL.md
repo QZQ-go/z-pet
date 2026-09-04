@@ -18,11 +18,13 @@ Use this skill as the project-specific document router. It complements `AGENTS.m
 - Architecture or code boundaries: read `docs/architecture/INDEX.md`, then the matching `docs/architecture/**` document from `docs/AGENT_NAV.md`.
 - Product behavior or user capability: read `docs/product/INDEX.md`, then the matching product document.
 - Visual design, layout, interaction, or UI governance: use `$z-pet-ui-workflow`.
-- Active implementation plans, migrations, or wave-based work: read `docs/development/README.md`, then the relevant active task document.
-- External ecosystem research or future direction: read `docs/navigation/` documents as research input only; do not treat them as current product or architecture commitments.
-- Draft ideas: treat `docs/draft/` as uncommitted collaboration notes until promoted to product, architecture, design, or development docs.
+- Active tasks, plans, migrations, or wave-based work: read `docs/tasks/INDEX.md` (task board), then the task file in its state directory. Task state is authoritative via directory location; tasks use `ZP-YYYY-NNNN` IDs (`rg "ZP-2026-NNNN" docs/`).
+- Cross-cutting decisions (ADR): read `docs/KB/decisions/README.md`.
+- External ecosystem research or future direction: new material lives under `docs/material/`; legacy research reports remain in `docs/navigation/` as historical input only; do not treat them as current product or architecture commitments.
+- Event trail / audit: read `docs/logs/` (append-only ledger; conclusions must be distilled into KB-side docs, logs are not a source of truth).
+- Draft ideas: treat `docs/draft/` as uncommitted collaboration notes until promoted to product, architecture, design docs, or a `docs/tasks/` task.
 - Troubleshooting history: use `docs/learning/` for clues, then verify against current code and architecture docs.
-- Open issues: use `docs/issue/` as known-risk records; if a fix is completed, update or move the issue only after verifying the current fact.
+- Legacy task history: `docs/development/` and `docs/issue/` are frozen migration-era archives (pre 2026-09-04); do not add new task bodies there — create tasks under `docs/tasks/` instead.
 
 ## Default Search Hygiene
 
@@ -35,11 +37,12 @@ rg "pattern" \
   --glob '!src-tauri/gen/schemas/**' \
   --glob '!.worktrees/**' \
   --glob '!docs/development/done/**' \
+  --glob '!docs/tasks/done/**' \
   --glob '!local/reference/**'
 ```
 
-Search `docs/development/done/**`, `docs/learning/**`, or `docs/issue/closed/**` only when the task explicitly needs historical context or regression archaeology.
+Search `docs/development/done/**`, `docs/tasks/done/**`, `docs/learning/**`, or `docs/issue/closed/**` only when the task explicitly needs historical context or regression archaeology.
 
 ## After Implementation
 
-If the code change makes a documented state, todo, status filename, or development task stale, update the relevant document before finishing. For architecture documents, follow the status naming rules in `docs/architecture/INDEX.md`.
+If the code change makes a documented state, todo, status filename, or task stale, update the relevant document before finishing. For architecture documents, follow the status naming rules in `docs/architecture/INDEX.md`; for tasks, move the file to the new state directory with `git mv` and update `docs/tasks/INDEX.md`.

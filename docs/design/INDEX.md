@@ -213,7 +213,7 @@ AI 桌宠聊天窗口的 UI 设计规范。
 3. `action-orchestration-workspace/README.md`：确认专门文档空间的边界与事实层级
 4. `action-orchestration-workspace/INDEX.md`：确认当前 accepted 决策与开放问题
 5. `action-orchestration-workspace/interaction-model.md`：确认默认状态、线路触发和节点选择契约
-6. `../development/2026-09-04-action-orchestration-workflow-demo.md`：再核对当前实现波次和代码现状
+6. `../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md`：再核对当前实现波次和代码现状
 
 如果你涉及聊天窗口 UI，建议先读：
 

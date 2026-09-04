@@ -1,9 +1,22 @@
+ID: ZP-2026-0002
+Kind: feature
+Priority: P2
+Title: Windows Resize Slider MVP Roadmap
+Owner: qzq
+Created: 2026-06-05
+Updated: 2026-09-04
+Scope: resize
+Source: docs/development/deferred/2026-06-05-windows-resize-editor-roadmap.md
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/architecture/host-shell-windowing.done.md、docs/architecture/state/control-surface.done.md、docs/architecture/assets/pet-asset-geometry-boundary.done.md、docs/design/resize-bottom-toolbar-design.md
+
 # Windows Resize Slider MVP Roadmap
 
-> 状态：active（Wave 1/2 已实现，2026-06-06 根据截图反馈修正菜单样式与定位，并用原生点击穿透处理透明空白区域遮挡）
-> 创建日期：2026-06-05
-> 背景来源：`docs/development/deferred/2026-06-05-windows-resize-editor-roadmap.md`
-> 长期事实源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md`
+> 进展：Wave 1/2 已实现，2026-06-06 根据截图反馈修正菜单样式与定位，并用原生点击穿透处理透明空白区域遮挡
 
 ## 1. 背景
 

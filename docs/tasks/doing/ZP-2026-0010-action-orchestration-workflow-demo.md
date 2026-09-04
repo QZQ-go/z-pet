@@ -1,9 +1,23 @@
+ID: ZP-2026-0010
+Kind: feature
+Priority: P1
+Title: 桌宠动作编排工作流 Demo 开发路线
+Owner: qzq
+Created: 2026-09-04
+Updated: 2026-09-04
+Scope: action-orchestration
+Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/design/action-orchestration-workspace/README.md
+
 # 桌宠动作编排工作流 Demo 开发路线
 
-> 状态：active
-> 创建日期：2026-09-04
-> 关联调查：[桌宠动作编排工作流 UI 形态调查](../navigation/2026-09-04-action-orchestration-workflow-ui-research.md)
-> 长期设计空间：[动作编排工作区设计空间](../design/action-orchestration-workspace/README.md)
+> 关联调查：[桌宠动作编排工作流 UI 形态调查](../../navigation/2026-09-04-action-orchestration-workflow-ui-research.md)
+> 长期设计空间：[动作编排工作区设计空间](../../design/action-orchestration-workspace/README.md)
 > 目标：验证“运行态桌宠、生命周期线路总览与动作局部编排在同一工作流表面中呈现并可局部编辑”是否能成为下一代动作编辑入口
 
 ## 最新设计决策：由线路显式触发
@@ -12,8 +26,8 @@
 
 完整交互契约与决策依据已经提升到：
 
-- [动作编排工作区交互模型](../design/action-orchestration-workspace/interaction-model.md)
-- [0001：线路点击触发单次链路](../design/action-orchestration-workspace/decisions/0001-edge-triggered-execution.md)
+- [动作编排工作区交互模型](../../design/action-orchestration-workspace/interaction-model.md)
+- [0001：线路点击触发单次链路](../../design/action-orchestration-workspace/decisions/0001-edge-triggered-execution.md)
 
 当前 demo 的自动播放是已完成的探索实现，但已被上述设计决策取代；代码已迁移为线路点击触发的单次播放。本路线后文保留旧实现与视觉 QA 记录作为历史证据，不再把自动轮播视为目标行为。
 
@@ -212,7 +226,7 @@ Wave 1 以后如需真实业务投影，优先增加独立的 workflow view mode
 
 - [x] `npx vitest run src/playground/pet-playground-action-orchestration-workflow-demo.test.ts` 通过（Wave 0，7 项；Wave 1 改为真实投影断言，6 项；另有 view model adapter 测试 6 项）。
 - [x] `npm run build` 通过（Wave 0、Wave 1）。
-- [x] `npm run docs:check` 通过（Wave 0；曾被本机 `docs/.DS_Store` 产物阻塞，删除未跟踪文件后通过。Wave 1 复验通过）。
+- [x] `npm run docs:check` 通过（Wave 0；曾被本机 docs 目录下遗留的 .DS_Store 产物阻塞，删除未跟踪文件后通过。Wave 1 复验通过）。
 - [x] `npm run check:submodules` 通过，确认未误改 `tools/z-pet-tool`（Wave 0、Wave 1）。
 - [x] 中心辐射结构迭代复验（2026-09-04）：`npm test`（195 文件 / 1849 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全部通过。
 
@@ -293,7 +307,7 @@ Wave 1 以后如需真实业务投影，优先增加独立的 workflow view mode
 - 默认静止，不自动激活或轮播线路。
 - 线路代表一次触发事件；点击线路或边标签触发一次链路，回落后恢复静止。
 - 节点点击只选择 / 检查对象并同步 inspector，不触发线路。
-- 选中态与执行态分离。长期事实见 [动作编排工作区设计空间](../design/action-orchestration-workspace/INDEX.md)。
+- 选中态与执行态分离。长期事实见 [动作编排工作区设计空间](../../design/action-orchestration-workspace/INDEX.md)。
 
 ### 风险
 

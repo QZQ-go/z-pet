@@ -21,10 +21,11 @@ rg "关键词" \
   --glob '!src-tauri/gen/schemas/**' \
   --glob '!.worktrees/**' \
   --glob '!docs/development/done/**' \
+  --glob '!docs/tasks/done/**' \
   --glob '!local/reference/**'
 ```
 
-如果需要搜索所有当前事实文档，优先查 `docs/README.md`、`docs/AGENT_NAV.md`、`docs/architecture/`、`docs/product/`、`docs/design/`、`docs/development/README.md`、`docs/issue/README.md` 和 `docs/learning/README.md`。
+如果需要搜索所有当前事实文档，优先查 `docs/README.md`、`docs/AGENT_NAV.md`、`docs/tasks/INDEX.md`、`docs/architecture/`、`docs/product/`、`docs/design/`、`docs/KB/`、`docs/issue/README.md` 和 `docs/learning/README.md`。
 
 ## 通用入口
 
@@ -34,7 +35,10 @@ rg "关键词" \
 | 找源码目录和组合根 | [architecture/codebase-organization.done.md](./architecture/codebase-organization.done.md) | [src/](../src/)、[src-tauri/src/](../src-tauri/src/) |
 | 判断文档目录归属 | [README.md](./README.md) | `docs/architecture/`、`docs/product/`、`docs/design/`、`docs/development/` |
 | 修改或交付子模块 | [README.md#子模块开发交付](./README.md#子模块开发交付) | [tools/z-pet-tool/](../tools/z-pet-tool/)、`npm run check:submodules` |
-| 查当前开发任务 | [development/README.md](./development/README.md) | 按任务文档指定 |
+| 查当前任务（开发 / bug / 调研 / 治理） | [tasks/INDEX.md](./tasks/INDEX.md)、[tasks/README.md](./tasks/README.md) | 按任务文档指定；任务用 `ZP-YYYY-NNNN` ID 检索 |
+| 查事件留痕与审计 | [logs/README.md](./logs/README.md) | `rg "ZP-2026-NNNN" docs/logs/` |
+| 查全局决策（ADR） | [KB/decisions/README.md](./KB/decisions/README.md) | - |
+| 查外部调查与原始物料 | [material/README.md](./material/README.md)（存量调查见 [navigation/](./navigation/README.md)） | - |
 
 ## 按任务查找
 
@@ -43,7 +47,7 @@ rg "关键词" \
 | 主桌宠窗口、首屏装配、窗口事件、控制入口接线 | [architecture/overview.md](./architecture/overview.md)、[architecture/state/control-surface.done.md](./architecture/state/control-surface.done.md)、[design/desktop-pet-ui-design.md](./design/desktop-pet-ui-design.md) | [src/pet-app.ts](../src/pet-app.ts)、[src/pet-app/](../src/pet-app/)、[src/shell/](../src/shell/) |
 | runtime mode、动作切换、scheduler、orchestrator | [architecture/runtime/pet-runtime.done.md](./architecture/runtime/pet-runtime.done.md)、[architecture/runtime/pet-scheduler-design.done.md](./architecture/runtime/pet-scheduler-design.done.md)、[architecture/runtime/pet-orchestrator-design.done.md](./architecture/runtime/pet-orchestrator-design.done.md) | [src/runtime/](../src/runtime/) |
 | 动作组 contract、动作编辑、动作 preview | [product/动作编辑产品说明.md](./product/动作编辑产品说明.md)、[architecture/runtime/pet-action-group-contract.done.md](./architecture/runtime/pet-action-group-contract.done.md)、[architecture/runtime/action-editor-once-preview-lifecycle.done.md](./architecture/runtime/action-editor-once-preview-lifecycle.done.md) | [src/console/](../src/console/)、[src/suite/](../src/suite/)、[src/styles/action-editor.css](../src/styles/action-editor.css) |
-| 动作编排工作区、ComfyUI 式画布、线路 / 节点交互 | [design/action-orchestration-workspace/README.md](./design/action-orchestration-workspace/README.md)、[design/action-orchestration-workspace/INDEX.md](./design/action-orchestration-workspace/INDEX.md)、[design/action-orchestration-workspace/interaction-model.md](./design/action-orchestration-workspace/interaction-model.md)、[development/2026-09-04-action-orchestration-workflow-demo.md](./development/2026-09-04-action-orchestration-workflow-demo.md) | [src/playground/pet-playground-action-orchestration-workflow-demo.ts](../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[src/playground/pet-action-orchestration-workflow-view-model.ts](../src/playground/pet-action-orchestration-workflow-view-model.ts)、[src/styles/playground-action-orchestration-workflow.css](../src/styles/playground-action-orchestration-workflow.css) |
+| 动作编排工作区、ComfyUI 式画布、线路 / 节点交互 | [design/action-orchestration-workspace/README.md](./design/action-orchestration-workspace/README.md)、[design/action-orchestration-workspace/INDEX.md](./design/action-orchestration-workspace/INDEX.md)、[design/action-orchestration-workspace/interaction-model.md](./design/action-orchestration-workspace/interaction-model.md)、[tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md](./tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | [src/playground/pet-playground-action-orchestration-workflow-demo.ts](../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[src/playground/pet-action-orchestration-workflow-view-model.ts](../src/playground/pet-action-orchestration-workflow-view-model.ts)、[src/styles/playground-action-orchestration-workflow.css](../src/styles/playground-action-orchestration-workflow.css) |
 | 素材解析、图片槽位、命中几何 | [architecture/assets/pet-image-manager-design.done.md](./architecture/assets/pet-image-manager-design.done.md)、[architecture/assets/pet-asset-geometry-boundary.done.md](./architecture/assets/pet-asset-geometry-boundary.done.md) | [src/asset-store/](../src/asset-store/)、[src/runtime/](../src/runtime/) |
 | 桌宠套组、`.zpet`、导入导出、默认套组 | [product/桌宠套组产品说明.md](./product/桌宠套组产品说明.md)、[architecture/assets/pet-suite-package-and-asset-store.done.md](./architecture/assets/pet-suite-package-and-asset-store.done.md)、[architecture/assets/zpet-hatch-authoring-pipeline.done.md](./architecture/assets/zpet-hatch-authoring-pipeline.done.md)、[architecture/state/default-suite-template-and-working-copy.done.md](./architecture/state/default-suite-template-and-working-copy.done.md) | [src/suite/](../src/suite/)、[src/state/](../src/state/)、[src-tauri/src/commands/suite_package.rs](../src-tauri/src/commands/suite_package.rs)、[tools/z-pet-tool/](../tools/z-pet-tool/) |
 | 套组图库空间、本机素材安装 | [architecture/state/pet-suite-gallery-space.done.md](./architecture/state/pet-suite-gallery-space.done.md)、[architecture/assets/pet-suite-package-and-asset-store.done.md](./architecture/assets/pet-suite-package-and-asset-store.done.md) | [src/gallery/](../src/gallery/)、[src/asset-store/](../src/asset-store/)、[src-tauri/src/commands/gallery_import.rs](../src-tauri/src/commands/gallery_import.rs)、[src-tauri/src/commands/app_data_assets.rs](../src-tauri/src/commands/app_data_assets.rs) |
@@ -58,5 +62,7 @@ rg "关键词" \
 ## 避免误读
 
 - `docs/learning/` 是排障经验，适合找线索；当前代码位置仍以 architecture 与 codebase organization 为准。
-- `docs/development/` 是任务推进记录；结论稳定后应回填到 product / architecture / design，并把完成文档移入 `docs/development/done/`。
+- `docs/tasks/` 是任务生命周期（状态目录是唯一权威）；结论稳定后回填 product / architecture / design / KB，完成文档移入 `docs/tasks/done/`。
+- `docs/development/` 与 `docs/issue/` 是 v2.0 治理前的历史区；新任务一律进 `docs/tasks/`，不要在两套目录写双份正文。
+- `docs/logs/` 是事件账本，不是事实源；稳定结论应提纯到 KB 侧文档。
 - `tools/z-pet-tool` 是独立素材生产工具链子模块，不是当前 Tauri 运行时依赖。
