@@ -9,21 +9,36 @@ on:
       - "docs/**"
       - "chore/**"
       - "codex/**"
-  pull_request:
+  pull_request_target:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  TRUSTED_REPOSITORY: QZQ/z-pet
+
 jobs:
   checks:
-    runs-on: ubuntu-latest
+    runs-on: z-pet-linux-container
     timeout-minutes: 15
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
+      - name: Checkout repository
+        env:
+          GITEA_EVENT_NAME: ${{ gitea.event_name }}
+          GITEA_PR_NUMBER: ${{ gitea.event.pull_request.number }}
+          GITEA_SHA: ${{ gitea.sha }}
+          GITEA_TOKEN: ${{ gitea.token }}
+        run: |
+          git init .
+          git remote add origin "https://x-access-token:${GITEA_TOKEN}@qzq.world/gitea/QZQ/z-pet.git"
+          if [ "${GITEA_EVENT_NAME}" = "pull_request_target" ]; then
+            git fetch --depth=1 origin "refs/pull/${GITEA_PR_NUMBER}/head"
+          else
+            git fetch --depth=1 origin "${GITEA_SHA}"
+          fi
+          git checkout --detach FETCH_HEAD
+          git remote remove origin
 
       - name: Check Node.js toolchain
         run: |
@@ -42,10 +57,8 @@ jobs:
       - name: Check documentation
         run: npm run docs:check
 
-      - name: Check submodules
-        run: npm run check:submodules
-
   macos-compile:
+    if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
     runs-on: z-pet-macos-arm64
     timeout-minutes: 60
     steps:
@@ -76,6 +89,7 @@ jobs:
         run: npm run tauri:build -- --no-bundle
 
   windows-compile:
+    if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
     runs-on: z-pet-windows-x64
     timeout-minutes: 60
     defaults:

@@ -8,8 +8,15 @@ These files describe the repository-scoped native runners used by `.gitea/workfl
 | --- | --- | --- | --- |
 | macOS ARM64 | `z-pet-macos-arm64` | user LaunchAgent with isolated HOME and tool paths | `/Users/qzq/zpet-gitea-runner` |
 | Windows x64 | `z-pet-windows-x64` | WinSW service running as `LocalService` | `C:\zpet-ci\runner` |
+| Linux container | `z-pet-linux-container` | root runner daemon with unprivileged per-job Docker containers | `/opt/gitea-runner/z-pet-linux-container` |
 
-Both runners are registered at repository scope with capacity `1`. Pull request jobs receive no repository secrets and the workflow requests read-only contents permission. The macOS template uses an isolated HOME, Cargo home, Git config, cache, and working directory, but a user LaunchAgent still has that user's operating-system permissions; it is not an OS sandbox. Do not store credentials in the runner account's readable paths. The Windows service account has no interactive login and no administrator membership.
+All runners are registered at repository scope with capacity `1`. Pull request jobs receive no repository secrets and the workflow requests read-only contents permission. Server-side CI does not initialize the private `tools/z-pet-tool` submodule because the repository-scoped token cannot read a second private repository; run `npm run check:submodules` locally before committing as required by the repository workflow. Fork pull requests run only the containerized Ubuntu checks and are not dispatched to the native macOS or Windows host runners. Review workflow changes before approving a fork pull request run.
+
+The Linux job fetches source directly from Gitea, including `refs/pull/<number>/head` for pull requests, so it does not depend on GitHub-hosted checkout actions. It removes the authenticated Git remote before running repository code.
+
+The Linux template is the only runner used by fork pull request checks. The runner daemon remains root to access Docker, but jobs run in unprivileged containers with no host workdir bind, no privileged mode, no Docker socket mount, and no writable Gitea token.
+
+The macOS template uses an isolated HOME, Cargo home, Git config, cache, and working directory. It also launches the runner through `sandbox-exec`, blocks the runner's access to common personal-data paths, and clears `SSH_AUTH_SOCK`. This is a defense-in-depth boundary rather than a replacement for a dedicated CI account. The Windows service must run as `LocalService`, which has no interactive login and no administrator membership; verify the installed service identity because updating the WinSW XML does not change an already-installed service account automatically.
 
 This directory is the source of truth for the reusable workflow and service templates, not for live host aliases or access details. Keep private machine mappings and current service state in the operator's private automation documentation.
 
