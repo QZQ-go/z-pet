@@ -14,6 +14,7 @@
 	--pet-console-font-display: var(--pet-ui-font-display);
 	--pet-console-font-body: var(--pet-ui-font-body);
 	--pet-console-font-mono: var(--pet-ui-font-mono);
+	position: relative;
 	display: grid;
 	grid-template-columns: 280px minmax(0, 1fr);
 	min-height: 100vh;
@@ -132,6 +133,7 @@
 }
 
 .pet-playground-shell[data-playground-frame="standalone"] {
+	--pet-playground-standalone-titlebar-height: 40px;
 	grid-template-columns: minmax(0, 1fr);
 }
 
@@ -140,8 +142,32 @@
 }
 
 .pet-playground-shell[data-playground-frame="standalone"] .pet-playground-stage {
-	padding: 0;
+	padding: var(--pet-playground-standalone-titlebar-height) 0 0;
 	background: var(--pet-ui-bg);
+}
+
+.pet-playground-titlebar {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	height: var(--pet-playground-standalone-titlebar-height, 40px);
+	pointer-events: none;
+}
+
+.pet-playground-titlebar > .pet-shell-titlebar-drag-region {
+	position: absolute;
+	inset: 0;
+	pointer-events: auto;
+}
+
+.pet-playground-titlebar__back {
+	position: relative;
+	margin-left: 84px;
+	pointer-events: auto;
 }
 
 .pet-playground-demo {

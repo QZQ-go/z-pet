@@ -23,11 +23,11 @@
 .pet-playground-shell[data-playground-frame="standalone"] .pet-action-workflow {
 	align-self: stretch;
 	width: 100%;
-	min-height: 100vh;
+	min-height: calc(100vh - var(--pet-playground-standalone-titlebar-height, 40px));
 }
 
 .pet-playground-shell[data-playground-frame="standalone"] .pet-action-workflow__window {
-	min-height: 100vh;
+	min-height: calc(100vh - var(--pet-playground-standalone-titlebar-height, 40px));
 	border-radius: 0;
 	box-shadow: none;
 }
@@ -1088,7 +1088,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-playground-shell[data-playground-frame="standalone"] .pet-action-workflow__window {
-	min-height: 100vh;
+	min-height: calc(100vh - var(--pet-playground-standalone-titlebar-height, 40px));
 }
 
 .pet-action-workflow__sidebar {

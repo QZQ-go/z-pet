@@ -34,8 +34,23 @@ export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 	const activeFrame = resolveInitialFrame();
 	document.body.dataset.playgroundSelection = 'text';
 
+	const standaloneTitlebar =
+		activeFrame === 'standalone'
+			? `
+			<div class="pet-playground-titlebar" data-playground-standalone-titlebar>
+				<div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
+				<a
+					class="pet-ui-button pet-ui-button--ghost pet-playground-titlebar__back"
+					data-tauri-drag-region="false"
+					href="?view=console&section=workflow"
+				>返回控制台</a>
+			</div>
+		`
+			: '';
+
 	root.innerHTML = `
 		<div class="pet-playground-shell" data-playground-shell data-playground-frame="${activeFrame}">
+			${standaloneTitlebar}
 			<aside class="pet-playground-nav" data-playground-nav>
 				<div class="pet-playground-nav__header">
 					<p class="pet-playground-nav__eyebrow">UI 试验场</p>

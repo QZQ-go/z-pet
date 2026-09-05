@@ -27,6 +27,7 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('合并后的图片详情窗');
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-counter-value]')).toBeNull();
+		expect(root.querySelector('[data-playground-standalone-titlebar]')).toBeNull();
 	});
 
 	it('selects the registered pet action review demo from the query string without changing the default gallery fallback', () => {
@@ -146,6 +147,16 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-playground-shell]')?.getAttribute('data-playground-frame')).toBe('standalone');
 		expect(root.querySelector('[data-playground-nav]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-demo-root]')).not.toBeNull();
+
+		const titlebar = root.querySelector('[data-playground-standalone-titlebar]');
+		expect(titlebar).not.toBeNull();
+		expect(
+			titlebar?.querySelector('.pet-shell-titlebar-drag-region')?.getAttribute('data-tauri-drag-region'),
+		).not.toBe('false');
+		const backLink = titlebar?.querySelector<HTMLAnchorElement>('.pet-playground-titlebar__back');
+		expect(backLink?.getAttribute('href')).toBe('?view=console&section=workflow');
+		expect(backLink?.getAttribute('data-tauri-drag-region')).toBe('false');
+		expect(backLink?.textContent).toContain('返回控制台');
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('view')).toBe('playground');

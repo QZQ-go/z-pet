@@ -364,6 +364,12 @@ Wave 1 以后如需真实业务投影，优先增加独立的 workflow view mode
 
 历史浏览器交互验证：状态组切到 `表情` 后为 9 条链路、9 条触发边、9 个边标签；动作节点选中后激活链路与选中态同步（摸头反馈组）；缩放 −/重置/+ 序列为 70% → 80% → 90%，重置回到 auto-fit；自动播放阶段在 待命 / 执行 / 回落 间轮换并轮换链路；首帧即完成 auto-fit（viewport 762px → 80%）。decision 0001 要求后续把选中态与执行态解耦，并由线路点击启动单次链路。截图仅本机临时产物，不提交。
 
+### standalone 窗口 chrome 迭代记录（2026-09-05，DPR 1）
+
+从控制台「交互蓝图」深链进入 standalone 帧后缺少返回入口，且 playground shell 未给 macOS overlay 红绿灯（16,18）预留标题栏空间。处理方式：在 playground shell 层为所有 standalone 帧统一加 40px 标题栏条带——整条为 `data-tauri-drag-region` 拖拽区，左侧 84px 安全区内放「返回控制台」链接（固定跳回 `?view=console&section=workflow`）；stage 以 padding-top 预留条带高度，三个全屏 standalone demo（动作编排 / 控制台蓝图 / Lab 蓝图）的 `min-height: 100vh` 改为减去条带高度。默认帧（带 demo 导航）不渲染该条带。
+
+复验结果（headless Chromium，standalone URL）：标题栏 40px、返回按钮 x=84 不与红绿灯区重叠；`800x600` 与 `560x420` 页面级横向 / 纵向 overflow 均为 0；默认帧无条带、导航正常。截图仅本机临时产物，不提交。
+
 ## 风险与待决策项
 
 ### 已决策（Wave 0）
