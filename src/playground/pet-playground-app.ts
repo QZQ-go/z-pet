@@ -44,6 +44,7 @@ export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 					data-tauri-drag-region="false"
 					href="?view=console&section=workflow"
 				>返回控制台</a>
+				<div class="pet-playground-titlebar__slot" data-playground-titlebar-slot data-tauri-drag-region="false"></div>
 			</div>
 		`
 			: '';
@@ -104,6 +105,9 @@ export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 		}
 
 		cleanupActiveDemo();
+		// A demo may move part of its chrome (e.g. compact tab bar) into the
+		// standalone titlebar slot; reset it before mounting the next demo.
+		root.querySelector('[data-playground-titlebar-slot]')?.replaceChildren();
 		navList.innerHTML = renderPlaygroundNav(activeDemo.id);
 		stage.innerHTML = activeDemo.render();
 		cleanupActiveDemo = activeDemo.setup(stage);

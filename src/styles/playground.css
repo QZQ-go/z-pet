@@ -166,8 +166,24 @@
 
 .pet-playground-titlebar__back {
 	position: relative;
+	flex: none;
 	margin-left: 84px;
 	pointer-events: auto;
+}
+
+.pet-playground-titlebar__slot {
+	position: relative;
+	flex: 1 1 auto;
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	height: 100%;
+	pointer-events: auto;
+}
+
+.pet-playground-titlebar:has(.pet-playground-titlebar__slot > *) {
+	border-bottom: 1px solid color-mix(in srgb, var(--pet-ui-border) 74%, transparent);
+	background: var(--pet-ui-bg);
 }
 
 .pet-playground-demo {

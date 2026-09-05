@@ -35,7 +35,6 @@
 .pet-action-workflow__sidebar,
 .pet-action-workflow__main,
 .pet-action-workflow__state-nav,
-.pet-action-workflow__topbar,
 .pet-action-workflow__workspace,
 .pet-action-workflow__canvas,
 .pet-action-workflow__inspector,
@@ -111,26 +110,12 @@
 	padding: 14px 16px 16px;
 }
 
-.pet-action-workflow__topbar {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-}
-
-.pet-action-workflow__topbar h2,
 .pet-action-workflow__inspector-header h3,
 .pet-action-workflow__inspector-section h4 {
 	margin: 0;
 	color: var(--pet-ui-text);
 	font-family: var(--pet-ui-font-display);
 	letter-spacing: 0;
-}
-
-.pet-action-workflow__topbar h2 {
-	font-size: 18px;
-	line-height: 1.2;
-	font-weight: 600;
 }
 
 .pet-action-workflow__kicker {
@@ -143,7 +128,6 @@
 	text-transform: uppercase;
 }
 
-.pet-action-workflow__topbar-chips,
 .pet-action-workflow__inspector-chips {
 	display: flex;
 	align-items: center;
@@ -1134,31 +1118,43 @@ button.pet-action-workflow__node:focus-visible {
 	display: none;
 }
 
+.pet-action-workflow__suite-chip {
+	flex: none;
+	margin-left: auto;
+}
+
+/* Standalone frame: the tab bar moves into the shell titlebar slot. */
+.pet-playground-titlebar__slot .pet-action-workflow__sidebar {
+	flex: 1 1 auto;
+	align-items: center;
+	gap: 10px;
+	min-height: 0;
+	padding: 0 12px 0 10px;
+	border: 0;
+	background: transparent;
+}
+
+.pet-playground-titlebar__slot .pet-action-workflow__state-nav {
+	flex-wrap: nowrap;
+}
+
+.pet-playground-titlebar__slot .pet-action-workflow__state-nav-item {
+	min-height: 26px;
+	padding: 3px 8px;
+}
+
+@media (max-width: 720px) {
+	.pet-playground-titlebar__slot .pet-action-workflow__suite-chip {
+		display: none;
+	}
+}
+
 .pet-action-workflow__main {
 	display: grid;
 	grid-template-rows: auto auto minmax(0, 1fr);
 	gap: 8px;
 	min-height: 0;
 	padding: 12px 14px 14px;
-}
-
-.pet-action-workflow__topbar {
-	min-height: 30px;
-}
-
-.pet-action-workflow__topbar h2 {
-	font-size: 16px;
-	font-weight: 600;
-}
-
-.pet-action-workflow__topbar .pet-action-workflow__kicker {
-	display: inline;
-	margin-right: 8px;
-	font-size: 10px;
-}
-
-.pet-action-workflow__topbar-chips .pet-action-workflow__chip:last-child {
-	display: inline-flex;
 }
 
 .pet-action-workflow__status {
@@ -1395,7 +1391,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-action-workflow__main {
-	grid-template-rows: auto minmax(0, 1fr);
+	grid-template-rows: minmax(0, 1fr);
 	overflow: hidden;
 }
 

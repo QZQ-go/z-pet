@@ -16,6 +16,24 @@ Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠动作编排工作流 Demo 开发路线
 
+## standalone chrome 紧凑化迭代（2026-09-05）
+
+用户反馈 standalone 蓝图首屏存在冗余：对象栏（kicker「动作编排工作流」+ 状态组 h2 + 套组 chip）与上方状态组 tab 条、shell 标题栏一共占去三行，且状态组名与当前 tab 重复。按「简约紧凑、单行 chrome」方向完成迭代：
+
+- 删除 demo 主区对象栏（`data-action-workflow-object-bar` anchor 同步移除）；当前状态组由选中 tab 表达，不再重复渲染 h2。
+- playground shell 标题栏新增通用挂载点 `data-playground-titlebar-slot`（`data-tauri-drag-region="false"`，位于「返回控制台」右侧）；demo setup 检测到 standalone slot 时把状态组 tab 条（`data-action-workflow-tab-bar`）移入标题栏，事件委托同步挂到 slot，切 demo 时 shell 清空 slot。默认帧（带 demo 导航）tab 条仍留在工作区顶部。
+- 套组身份 chip（`猫娘小Z · 示例套组`）移到 tab 条右端，宽度 ≤720px 时隐藏，优先保证 tab 可达。
+- 标题栏在 slot 有内容时显示底部 hairline；slot 内 tab 紧凑化（26px 行高、禁止换行、横向滚动），主区 grid 行收敛为单行工作区，画布获得更多纵向空间。
+- 测试：demo 测试移除 object-bar 断言、新增 slot 迁移与 slot 内 tab 切换断言；app 测试新增 standalone 下 tab 进入 titlebar slot 的断言。`npm test`（197 文件 / 1878 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全部通过。
+
+2026-09-05 验证记录（headless Chrome，DPR 1，standalone URL `http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone`）：
+
+- `1100x760`：页面横向 overflow 无；tab 条 480x26 位于标题栏内（x=181）；套组 chip 可见；画布 762x694、auto-fit 80%；console error 0。
+- `820x620`：页面横向 overflow 无；tab 条 480x26；画布 512x554、auto-fit 70%；console error 0。
+- `560x420`：页面横向 overflow 无；tab 条单行 367x26 横向滚动、不换行溢出标题栏；套组 chip 按规则隐藏；预览 → 画布 → inspector 顺序堆叠；console error 0。
+- 浏览器交互：点击标题栏内「表情」tab 后状态组切到 expression（9 条链路），tab `aria-pressed` 与 inspector（星星眼表情组）同步。
+- 截图为本机 `/tmp/zpet-workflow-titlebar-*.png`，不提交 Git。
+
 ## 单一运行时预览第一版（2026-09-05）
 
 用户确认以编辑器内常驻预览舞台承接线路试演。第一版已接入真实 runtime，并完成 standalone demo 验收；正式控制台迁移和可编辑保存仍未完成。

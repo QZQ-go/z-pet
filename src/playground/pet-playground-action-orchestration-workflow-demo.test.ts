@@ -34,7 +34,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelector('[data-action-workflow-demo-root]')).not.toBeNull();
-		expect(root.querySelector('[data-action-workflow-object-bar]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-tab-bar]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-canvas]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-inspector]')).not.toBeNull();
@@ -62,6 +62,29 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('.pet-action-workflow__route-lane[data-action-workflow-route-state="expression"]')?.classList.contains('is-current')).toBe(true);
 
 		cleanup();
+	});
+
+	it('moves the state tab bar into the standalone titlebar slot when available', () => {
+		const demo = getPetPlaygroundDemoById('action-orchestration-workflow');
+		const shell = document.createElement('div');
+		shell.setAttribute('data-playground-shell', '');
+		shell.innerHTML = `
+			<div data-playground-standalone-titlebar><div data-playground-titlebar-slot></div></div>
+			<main data-playground-demo-stage></main>
+		`;
+		const stage = shell.querySelector<HTMLElement>('[data-playground-demo-stage]')!;
+		stage.innerHTML = demo?.render() ?? '';
+		const cleanup = demo?.setup(stage) ?? (() => {});
+		cleanups.push(cleanup);
+
+		const slot = shell.querySelector<HTMLElement>('[data-playground-titlebar-slot]')!;
+		expect(slot.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
+		expect(slot.textContent).toContain('示例套组');
+		expect(stage.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
+
+		slot.querySelector<HTMLButtonElement>('[data-action-workflow-state-nav="expression"]')?.click();
+		expect(stage.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
+		expect(slot.querySelector('[data-action-workflow-state-nav="expression"]')?.getAttribute('aria-pressed')).toBe('true');
 	});
 
 	it('zooms the graph without changing the workflow selection', () => {

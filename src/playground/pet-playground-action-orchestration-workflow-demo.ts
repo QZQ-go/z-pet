@@ -321,7 +321,7 @@ function renderWorkspace(group: WorkflowStateGroup, selectedNodeId: string, acti
 	const selectedChain = group.chains.find((chain) => chain.action.id === selectedNodeId) ?? group.chains[0];
 	return `
 		<div class="pet-action-workflow__window" data-action-workflow-state="${group.id}">
-			<aside class="pet-action-workflow__sidebar" aria-label="状态组导航">
+			<aside class="pet-action-workflow__sidebar" aria-label="状态组导航" data-action-workflow-tab-bar>
 				<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation>
 					${ACTION_WORKFLOW_VIEW_MODEL.stateGroups.map((state) => `
 						<button
@@ -335,18 +335,10 @@ function renderWorkspace(group: WorkflowStateGroup, selectedNodeId: string, acti
 						</button>
 					`).join('')}
 				</nav>
+				<span class="pet-action-workflow__suite-chip">${renderWorkflowChip(`${ACTION_WORKFLOW_VIEW_MODEL.suiteName} · 示例套组`, 'neutral')}</span>
 				<p class="pet-action-workflow__state-rule">${group.ruleSummary}</p>
 			</aside>
 			<main class="pet-action-workflow__main">
-				<header class="pet-action-workflow__topbar" data-action-workflow-object-bar>
-					<div>
-						<p class="pet-action-workflow__kicker">动作编排工作流</p>
-						<h2>${group.navLabel}</h2>
-					</div>
-					<div class="pet-action-workflow__topbar-chips">
-						${renderWorkflowChip(`${ACTION_WORKFLOW_VIEW_MODEL.suiteName} · 示例套组`, 'neutral')}
-					</div>
-				</header>
 				<div class="pet-ui-status-strip pet-action-workflow__status" data-action-workflow-status-strip>
 					<span class="pet-ui-status-strip__label">链路</span>
 					<span class="pet-ui-status-strip__meta">${group.chains.length} 条 · ${group.navLabel}</span>
@@ -384,6 +376,15 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 		'';
 	const currentGroup = (): WorkflowStateGroup => ACTION_WORKFLOW_VIEW_MODEL.stateGroups.find((group) => group.id === stateGroupId)!;
 	host.innerHTML = renderWorkspace(currentGroup(), selectedNodeId);
+	// In the standalone review frame the compact tab bar moves into the shell
+	// titlebar next to the back link; in the default playground frame it stays
+	// as the workspace's own top bar.
+	const titlebarSlot = host.closest('[data-playground-shell]')?.querySelector<HTMLElement>('[data-playground-titlebar-slot]') ?? null;
+	const tabBar = host.querySelector<HTMLElement>('[data-action-workflow-tab-bar]');
+	if (titlebarSlot && tabBar) {
+		titlebarSlot.appendChild(tabBar);
+	}
+	const tabBarHost = titlebarSlot && tabBar ? titlebarSlot : host;
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
 	const previewHost = host.querySelector<HTMLElement>('[data-action-workflow-runtime-pet]')!;
@@ -446,13 +447,12 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 		const button = event.target instanceof Element
 			? event.target.closest<HTMLElement>('[data-action-workflow-state-nav], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop]')
 			: null;
-		if (!button || !host.contains(button)) return;
+		if (!button || !(host.contains(button) || tabBarHost.contains(button))) return;
 		if (button.dataset.actionWorkflowStateNav || button.dataset.actionWorkflowRouteState) {
 			preview.stop();
 			stateGroupId = (button.dataset.actionWorkflowStateNav ?? button.dataset.actionWorkflowRouteState) as PetActionEditorStateGroupId;
 			host.querySelector<HTMLElement>('[data-action-workflow-state]')!.dataset.actionWorkflowState = stateGroupId;
-			host.querySelector<HTMLElement>('[data-action-workflow-object-bar] h2')!.textContent = currentGroup().navLabel;
-			for (const nav of host.querySelectorAll<HTMLElement>('[data-action-workflow-state-nav]')) {
+			for (const nav of tabBarHost.querySelectorAll<HTMLElement>('[data-action-workflow-state-nav]')) {
 				nav.setAttribute('aria-pressed', String(nav.dataset.actionWorkflowStateNav === stateGroupId));
 			}
 			for (const route of host.querySelectorAll<HTMLElement>('[data-action-workflow-route-state]')) {
@@ -490,11 +490,17 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 	};
 
 	host.addEventListener('click', handleClick);
+	if (tabBarHost !== host) {
+		tabBarHost.addEventListener('click', handleClick);
+	}
 	window.addEventListener('resize', handleResize);
 
 	return () => {
 		preview.destroy();
 		host.removeEventListener('click', handleClick);
+		if (tabBarHost !== host) {
+			tabBarHost.removeEventListener('click', handleClick);
+		}
 		window.removeEventListener('resize', handleResize);
 	};
 }
