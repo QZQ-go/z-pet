@@ -15,6 +15,11 @@ import {
 	resetActionEditorPickerState,
 } from "./action-editor-panel";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
+import {
+	createActionWorkflowConsoleViewModel,
+	mountActionWorkflowPanelInteractions,
+} from "./action-workflow-panel";
+import { resolveSuiteAppearanceSources } from "../suite/pet-suite-asset-resolver";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormStage,
@@ -23,7 +28,11 @@ import type {
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
-import type { PetConsoleSection, PetGalleryUsageFilter } from "./panels";
+import {
+	resolveActivePetSuite,
+	type PetConsoleSection,
+	type PetGalleryUsageFilter,
+} from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import type {
 	PetSuitePackageExporter,
@@ -47,6 +56,7 @@ export interface MountedConsoleSectionInteractions {
 	dividerPanelCleanup: (() => void) | null;
 	traitsPanelCleanup: (() => void) | null;
 	labCleanup: (() => void) | null;
+	workflowPanelCleanup: (() => void) | null;
 }
 
 export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSectionInteractions {
@@ -58,6 +68,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		dividerPanelCleanup: null,
 		traitsPanelCleanup: null,
 		labCleanup: null,
+		workflowPanelCleanup: null,
 	};
 }
 
@@ -71,6 +82,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.dividerPanelCleanup?.();
 	mounted.traitsPanelCleanup?.();
 	mounted.labCleanup?.();
+	mounted.workflowPanelCleanup?.();
 
 	mounted.aiRootEventsController = null;
 	mounted.galleryRootEventsController = null;
@@ -79,6 +91,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.dividerPanelCleanup = null;
 	mounted.traitsPanelCleanup = null;
 	mounted.labCleanup = null;
+	mounted.workflowPanelCleanup = null;
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -489,6 +502,32 @@ export function mountActiveConsoleSectionInteractions({
 			setGalleryPage,
 			syncMarkup,
 			toastController,
+		});
+	}
+
+	if (activeSection === "workflow") {
+		mounted.workflowPanelCleanup = mountActionWorkflowPanelInteractions({
+			root,
+			idleImageSrc: (() => {
+				const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
+				return resolveSuiteAppearanceSources(activeSuite).idle ?? null;
+			})(),
+			createViewModel: () => {
+				const preferences = getPreferences();
+				const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
+				return createActionWorkflowConsoleViewModel({
+					suiteName: activeSuite.name,
+					appearanceSources: resolveSuiteAppearanceSources(activeSuite),
+					actionEditorActionGroupSettings:
+						preferences.actionEditorActionGroupSettings,
+					actionGroups: preferences.actionGroups,
+					createdActionGroups: preferences.createdActionGroups,
+					actionGroupMaterialPools: preferences.actionGroupMaterialPools,
+					removedActionEditorActionGroupIds:
+						preferences.removedActionEditorActionGroupIds ?? [],
+					triggerBindings: preferences.triggerBindings,
+				});
+			},
 		});
 	}
 

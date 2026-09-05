@@ -32,7 +32,24 @@ Related: docs/design/action-orchestration-workspace/README.md
 - 控制台页面提供 standalone blueprint 深链，便于从正式入口回看完整交互基线。
 - 控制台工作流总览已加入受控画布：每个状态组显示静息出发点、动作组节点、SVG 触发连线、触发标签和回落语义；画布数据仍来自 active suite 投影，窄窗口由局部横向滚动承接。
 
-下一波继续接入单一隔离 runtime 预览和 inspector 编辑控件；保存仍必须复用现有 preferences / action editor 写入路径。
+下一波继续接入单一隔离 runtime 预览和 inspector 编辑控件（只读 inspector 已在下方动作总览返工中落地）；保存仍必须复用现有 preferences / action editor 写入路径。
+
+## 控制台动作总览 UI 返工（2026-09-05）
+
+用户反馈迁移第一版入口难以发现、说明文字过多、画布展示空间不足。评审确认「减字 + 大画布 + 入口改名提位」方向后完成返工：
+
+- 入口：`workflow` section 更名为「动作总览」，从动作编辑分组第三位提到第一位（`src/console/panels.ts`）；「动作素材 / 动作编辑 / 新增动作」继续作为编辑下钻入口。
+- 减字：删除 intro 卡片、「迁移第一波」status strip、不可点击的装饰状态条、每组重复的 summary 列表和 chain 卡片；页面收敛为「可点击状态组 tab 工具条 + 线路画布 + 节点 inspector」，工具条右侧保留「交互蓝图」深链与「进入动作编辑」。
+- 画布：`src/console/action-workflow-panel.ts` 与 `src/styles/action-workflow-console.css` 重写。hub 出发点展示当前套组静息图；动作节点加大并展示封面、素材计数、模板时长、回落目标与状态 chip；画布 auto-fit 缩放（视口自适应约 50%-100%，手动 55%-125%）；宽窗口（>1200px）下画布 + 292px inspector 填满工作区剩余高度并各自局部滚动，窄窗口顺序堆叠、画布保留 clamp 高度。
+- 交互：tab 切换状态组、节点点击选择并同步 inspector（触发摘要 / 动作素材 / 行为参数 / 「在动作编辑中调整」入口）、缩放控件与 auto-fit 重置；控制台内仍为只读投影，线路点击试演继续由 standalone 蓝图承接。
+- 测试：`src/console/action-workflow-panel.test.ts` 重写为 4 项（结构投影与冗余结构移除、tab 切换、节点选择、手动缩放与自适应重置）；`src/console/app.test.ts` 导航顺序断言同步更新。
+
+2026-09-05 验证记录（headless Chrome，DPR 1，`http://localhost:1420/?view=console&section=workflow`）：
+
+- `npm test`（197 文件 / 1876 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全部通过。
+- `1280x860`：双栏，画布 676x636、inspector 292x636，auto-fit 82%；`1180x720`：顺序堆叠，画布 880x499、auto-fit 100%；`960x600`：画布 660x499、auto-fit 80%；`560x420`：compact nav，画布 520x499、auto-fit 61%。四档均无页面级横向 overflow、破图或控制台错误。
+- 浏览器交互：切到「表情」后为 9 节点、9 个边标签、inspector 同步第一链路；选中「大哭表情组」后仅 1 个节点保持选中态，inspector 标题 / 触发摘要 / 素材行同步；手动缩放 82% → 90%，重置恢复 auto-fit 82%。
+- 截图为本机 `/tmp/zpet-console-workflow-*.png`、`/tmp/zpet-console-workflow-expression.png`，不提交 Git。
 
 ```text
 Surface lane: desktop authoring workspace

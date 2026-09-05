@@ -140,18 +140,18 @@ export const PET_CONSOLE_SECTIONS = [
 		summary: "连接 provider、选择模型并保存本机凭据。",
 	},
 	{
+		id: "workflow",
+		group: "action-editor",
+		title: "动作总览",
+		eyebrow: "Overview",
+		summary: "在线路画布上总览每个状态组的触发、动作与回落。",
+	},
+	{
 		id: "assets",
 		group: "action-editor",
 		title: "动作素材",
 		eyebrow: "Assets",
 		summary: "给现有动作组添加和管理多张动作素材。",
-	},
-	{
-		id: "workflow",
-		group: "action-editor",
-		title: "动作工作流",
-		eyebrow: "Workflow",
-		summary: "从触发入口、动作组到回落目标查看当前套组。",
 	},
 	{
 		id: "action-editor",
