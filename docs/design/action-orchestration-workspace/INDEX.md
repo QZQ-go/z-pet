@@ -10,8 +10,10 @@
 - 单次链路回落完成后恢复静止，不自动切换到下一条线路。
 - 点击动作节点只选择 / 检查对象并同步 inspector，不触发链路。
 - 选中态和执行态是两个独立维度，必须使用不同视觉反馈。
+- 编辑器内常驻一个隔离 runtime 预览，节点仅展示静态状态或封面。
+- 试演使用真实翻牌、动作生命周期和时长；重触发先回落，再执行最新目标。
 
-这些规则的完整约束见 [interaction-model.md](./interaction-model.md)，决策依据见 [0001-edge-triggered-execution.md](./decisions/0001-edge-triggered-execution.md)。当前 standalone demo 已按该基线实现，代码与阶段性路线以 [开发路线](../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) 为准。
+这些规则的完整约束见 [interaction-model.md](./interaction-model.md)，决策依据见 [0001](./decisions/0001-edge-triggered-execution.md) 与 [0002](./decisions/0002-single-runtime-preview.md)。当前 standalone demo 已按该基线实现，代码与阶段性路线以 [开发路线](../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) 为准。
 
 ## 文档地图
 
@@ -21,11 +23,11 @@
 | [interaction-model.md](./interaction-model.md) | active | 工作区对象、默认状态、输入与反馈契约 |
 | [decisions/README.md](./decisions/README.md) | active | 决策日志索引与格式约定 |
 | [decisions/0001-edge-triggered-execution.md](./decisions/0001-edge-triggered-execution.md) | accepted | 线路点击触发、节点点击选择、默认静止 |
+| [decisions/0002-single-runtime-preview.md](./decisions/0002-single-runtime-preview.md) | accepted | 单一 runtime 预览、真实阶段、重触发与停止 |
 
 ## 开放问题
 
-- 线路触发是否复用现有 once preview lifecycle，还是需要独立的 workflow preview session；该问题涉及实现边界，不能在 design 文档中单独裁决。
-- 线路触发过程中再次点击同一条或其他线路时，是忽略、排队还是受控打断。
+- 正式接入可编辑草稿时，运行中修改素材或参数如何作用于下一次试演。
 - 未绑定线路是否只保留禁用视觉，还是允许点击后进入绑定编辑。
 - 键盘操作中如何在密集线路间建立稳定、可理解的焦点顺序。
 - 正式控制台迁移后，线路级详情是否需要独立 inspector，还是继续由目标动作节点 inspector 承接。

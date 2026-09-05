@@ -570,9 +570,13 @@
 }
 
 .pet-action-workflow__graph {
-	position: relative;
+	position: absolute;
 	transform-origin: top left;
 	transition: transform 160ms ease;
+}
+
+.pet-action-workflow__graph-size {
+	position: relative;
 }
 
 .pet-action-workflow__graph-edges {
@@ -671,12 +675,14 @@
 	left: -6px;
 }
 
+.pet-action-workflow__graph-node--hub.is-active::after,
 .pet-action-workflow__graph-node--action.is-active::before {
 	border-color: var(--pet-ui-accent);
 	background: var(--pet-ui-accent);
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--pet-ui-accent) 14%, transparent);
 }
 
+.pet-action-workflow__graph-node--hub.is-active > .pet-action-workflow__hub,
 .pet-action-workflow__graph-node--action.is-active > .pet-action-workflow__node {
 	border-color: var(--pet-ui-accent);
 	box-shadow: 0 0 0 1px var(--pet-ui-accent), 0 3px 0 rgba(36, 36, 33, 0.05);
@@ -1152,7 +1158,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-action-workflow__topbar-chips .pet-action-workflow__chip:last-child {
-	display: none;
+	display: inline-flex;
 }
 
 .pet-action-workflow__status {
@@ -1174,7 +1180,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 .pet-action-workflow__workspace {
-	grid-template-columns: minmax(0, 1fr) 268px;
+	grid-template-columns: minmax(0, 1fr) 300px;
 	gap: 10px;
 	min-height: 0;
 }
@@ -1224,8 +1230,9 @@ button.pet-action-workflow__node:focus-visible {
 .pet-action-workflow__inspector {
 	gap: 9px;
 	padding: 10px;
-	border-radius: 6px;
-	background: var(--pet-ui-surface);
+	border: 0;
+	border-radius: 0;
+	background: transparent;
 }
 
 .pet-action-workflow__inspector-header h3 { font-size: 14px; }
@@ -1240,8 +1247,140 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 @media (max-width: 960px) {
-	.pet-action-workflow__workspace { grid-template-columns: minmax(0, 1fr) 250px; }
+	.pet-action-workflow__workspace { grid-template-columns: minmax(0, 1fr) 270px; }
 	.pet-action-workflow__graph-viewport { height: calc(100vh - 178px); }
+	.pet-action-workflow__inspector { max-height: none; }
+}
+
+.pet-action-workflow__canvas-host {
+	min-width: 0;
+}
+
+.pet-action-workflow__detail-rail {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+	min-width: 0;
+	height: calc(100vh - 120px);
+	border-left: 1px solid var(--pet-ui-border);
+}
+
+.pet-action-workflow__inspector-host {
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+}
+
+.pet-action-workflow__live-preview {
+	min-width: 0;
+	border-bottom: 1px solid var(--pet-ui-border);
+}
+
+.pet-action-workflow__live-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 36px;
+	padding: 0 10px;
+}
+
+.pet-action-workflow__live-header h3 {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.pet-action-workflow__live-tools {
+	display: flex;
+	gap: 4px;
+}
+
+.pet-action-workflow__live-tools .pet-ui-icon-button {
+	width: 28px;
+	height: 28px;
+}
+
+.pet-action-workflow__live-tools span {
+	font-size: 18px;
+	line-height: 1;
+}
+
+.pet-action-workflow__live-stage {
+	position: relative;
+	height: 236px;
+	overflow: hidden;
+}
+
+.pet-action-workflow__live-stage .pet-stage {
+	position: absolute;
+}
+
+.pet-action-workflow__live-stage .pet-card {
+	cursor: default;
+}
+
+.pet-action-workflow__live-status {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	gap: 5px 8px;
+	min-height: 62px;
+	padding: 8px 10px 12px;
+	font-size: 12px;
+}
+
+.pet-action-workflow__live-status strong {
+	font-size: 12px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__live-phase {
+	color: var(--pet-ui-accent-hover);
+	font-size: 11px;
+}
+
+[data-action-workflow-runtime-phase="error"] .pet-action-workflow__live-phase {
+	color: var(--pet-ui-danger);
+}
+
+[data-action-workflow-live-detail] {
+	grid-column: 1 / -1;
+	color: var(--pet-ui-text-muted);
+	overflow-wrap: anywhere;
+}
+
+.pet-action-workflow__hub {
+	justify-content: center;
+	gap: 6px;
+}
+
+.pet-action-workflow__node-kicker,
+.pet-action-workflow__kicker {
+	letter-spacing: 0;
+}
+
+.pet-action-workflow__graph-node > .pet-action-workflow__node--selected {
+	outline: 1px solid var(--pet-ui-text-muted);
+	outline-offset: 2px;
+}
+
+.pet-action-workflow__graph-node--hub.is-active > .pet-action-workflow__hub,
+.pet-action-workflow__graph-node--action.is-active > .pet-action-workflow__node {
+	background: color-mix(in srgb, var(--pet-ui-accent) 8%, var(--pet-ui-surface));
+}
+
+@media (max-height: 650px) and (min-width: 721px) {
+	.pet-action-workflow__live-stage { height: 186px; }
+}
+
+@media (max-width: 720px) {
+	.pet-action-workflow__workspace { display: flex; flex-direction: column; }
+	.pet-action-workflow__detail-rail { display: contents; }
+	.pet-action-workflow__live-preview { order: -1; }
+	.pet-action-workflow__live-stage { height: 178px; }
+	.pet-action-workflow__live-status { min-height: 54px; }
+	.pet-action-workflow__inspector-host { max-height: none; overflow: visible; }
 	.pet-action-workflow__inspector { max-height: none; }
 }
 
@@ -1253,4 +1392,36 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__canvas { min-height: 520px; }
 	.pet-action-workflow__inspector { max-height: 300px; }
 	.pet-action-workflow__graph-viewport { height: 480px; }
+}
+
+.pet-action-workflow__main {
+	grid-template-rows: auto minmax(0, 1fr);
+	overflow: hidden;
+}
+
+.pet-action-workflow__canvas-host,
+.pet-action-workflow__detail-rail {
+	min-height: 0;
+	height: 100%;
+}
+
+.pet-action-workflow__canvas {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+	box-sizing: border-box;
+	height: 100%;
+}
+
+.pet-action-workflow__graph-viewport {
+	height: auto;
+}
+
+@media (max-width: 720px) {
+	.pet-action-workflow__main { grid-template-rows: auto auto; overflow: auto; }
+	.pet-action-workflow__canvas-host { height: 480px; }
+	.pet-action-workflow__canvas { min-height: 0; }
+	.pet-action-workflow__live-preview { display: grid; grid-template-columns: 40% minmax(0, 1fr); }
+	.pet-action-workflow__live-header { grid-column: 1 / -1; }
+	.pet-action-workflow__live-stage { height: 158px; }
+	.pet-action-workflow__live-status { align-self: center; }
 }

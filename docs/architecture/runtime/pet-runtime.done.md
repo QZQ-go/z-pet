@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-07-05
-> 更新触发：记录 macOS 低功耗 idle profile 与 24fps 测量实验入口
+> 最后更新：2026-09-05
+> 更新触发：记录工作流内嵌预览与视觉过渡完成 / 销毁边界
 
 ## 职责
 
@@ -151,6 +151,10 @@ runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返�
 长期上，运行时更适合被看作“scheduler / orchestrator / image-manager 等协作者之上的 façade”，而不是“配置读写 + 行为解释 + UI 协调”三者混在一起的超级对象。
 
 ## Runtime-Aligned Preview Invariant
+
+动作编排 standalone demo 通过 `src/playground/pet-action-workflow-preview.ts` 挂载一个隔离 runtime，消费同一 suite projection、素材解析与动作生命周期。预览关闭自动自由活动和卡片反馈，显式选定动作模板后执行目标组，不连接聊天 presence 或主窗口。宿主只管理当前试演、待播目标与视口；once 完成和动作组时长仍由 runtime 决定。
+
+`createPetRuntime` 与 renderer 提供可选 `onVisualTransitionComplete`：双面翻牌完成并收敛 DOM 后通知；没有翻牌的静态 render 会同步通知。该通知不携带动作语义，宿主还需消费 `onAnimationProjectionChanged`，并处理构造期间的同步回调。它不是 once 动作完成信号。`runtime.detach()` 会调用 renderer 的 `dispose()` 取消翻牌定时器和过期回调，已销毁实例不再写 DOM；再次挂载 surface 应创建新 runtime。交互约束见 [单一运行时预览](../../design/action-orchestration-workspace/decisions/0002-single-runtime-preview.md)。
 
 `Pet Runtime` 虽然不负责渲染动作编辑 UI，但它应继续被视为动作组 preview 的默认参照面。
 

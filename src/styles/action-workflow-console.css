@@ -1,0 +1,332 @@
+.pet-action-workflow-console {
+	display: grid;
+	gap: 20px;
+}
+
+.pet-action-workflow-console__intro,
+.pet-action-workflow-console__group {
+	border: 1px solid var(--pet-ui-border-subtle, rgba(28, 36, 48, 0.12));
+	border-radius: 14px;
+	background: var(--pet-ui-surface, #fff);
+}
+
+.pet-action-workflow-console__intro {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 20px;
+	padding: 20px;
+}
+
+.pet-action-workflow-console__intro-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.pet-action-workflow-console__intro h2,
+.pet-action-workflow-console__group h3 {
+	margin: 4px 0 6px;
+	color: var(--pet-ui-text-strong, #202632);
+}
+
+.pet-action-workflow-console__intro p:last-child {
+	max-width: 620px;
+	margin: 0;
+	color: var(--pet-ui-text-muted, #697386);
+}
+
+.pet-action-workflow-console__kicker,
+.pet-action-workflow-console__group-kicker {
+	margin: 0;
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+	color: var(--pet-ui-text-muted, #697386);
+}
+
+.pet-action-workflow-console__groups {
+	display: grid;
+	gap: 12px;
+}
+
+.pet-action-workflow-console__state-switcher {
+	display: flex;
+	gap: 6px;
+	padding: 4px;
+	overflow-x: auto;
+	border: 1px solid var(--pet-ui-border-subtle, rgba(28, 36, 48, 0.12));
+	border-radius: 10px;
+	background: #f7f8fb;
+}
+
+.pet-action-workflow-console__state-switcher span {
+	display: grid;
+	gap: 2px;
+	min-width: 108px;
+	padding: 8px 12px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: var(--pet-ui-text-muted, #697386);
+	font: inherit;
+	font-size: 12px;
+	text-align: left;
+}
+
+.pet-action-workflow-console__state-switcher span small {
+	font-size: 10px;
+	opacity: .8;
+}
+
+.pet-action-workflow-console__state-switcher span.is-active {
+	background: #fff;
+	box-shadow: 0 1px 4px rgba(15, 23, 42, .1);
+	color: var(--pet-ui-text-strong, #202632);
+}
+
+.pet-action-workflow-console__group {
+	overflow: hidden;
+}
+
+.pet-action-workflow-console__group > header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 16px 18px;
+	border-bottom: 1px solid var(--pet-ui-border-subtle, rgba(28, 36, 48, 0.1));
+}
+
+.pet-action-workflow-console__chains {
+	display: grid;
+}
+
+.pet-action-workflow-console__canvas {
+	border-bottom: 1px solid var(--pet-ui-border-subtle, rgba(28, 36, 48, 0.1));
+	background: linear-gradient(rgba(94, 108, 132, .045) 1px, transparent 1px), linear-gradient(90deg, rgba(94, 108, 132, .045) 1px, transparent 1px), #fbfcfe;
+	background-size: 20px 20px;
+}
+
+.pet-action-workflow-console__canvas-toolbar {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 12px 18px;
+	border-bottom: 1px solid var(--pet-ui-border-subtle, rgba(28, 36, 48, 0.08));
+	font-size: 12px;
+	color: var(--pet-ui-text-muted, #697386);
+}
+
+.pet-action-workflow-console__canvas-toolbar strong {
+	font-size: 13px;
+	color: var(--pet-ui-text-strong, #202632);
+}
+
+.pet-action-workflow-console__canvas-viewport {
+	overflow-x: auto;
+	padding: 12px 18px 18px;
+}
+
+.pet-action-workflow-console__graph {
+	position: relative;
+}
+
+.pet-action-workflow-console__graph svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.pet-action-workflow-console__graph svg marker path {
+	fill: #94a3b8;
+}
+
+.pet-action-workflow-console__edge {
+	fill: none;
+	stroke: #a8b3c2;
+	stroke-width: 1.5;
+}
+
+.pet-action-workflow-console__edge-label {
+	fill: #68758a;
+	font-size: 11px;
+	text-anchor: middle;
+}
+
+.pet-action-workflow-console__hub,
+.pet-action-workflow-console__node {
+	position: absolute;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	border: 1px solid #cbd5e1;
+	border-radius: 10px;
+	background: rgba(255, 255, 255, .96);
+	box-shadow: 0 3px 10px rgba(15, 23, 42, .06);
+}
+
+.pet-action-workflow-console__hub {
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: center;
+	padding: 12px 14px;
+}
+
+.pet-action-workflow-console__hub small,
+.pet-action-workflow-console__node small {
+	font-size: 10px;
+	color: #7b8798;
+}
+
+.pet-action-workflow-console__hub strong,
+.pet-action-workflow-console__node strong {
+	font-size: 13px;
+	color: #202632;
+}
+
+.pet-action-workflow-console__hub span,
+.pet-action-workflow-console__node > div > span {
+	font-size: 11px;
+	color: #7b8798;
+}
+
+.pet-action-workflow-console__node {
+	width: 287px;
+	height: 64px;
+	padding: 8px 10px;
+}
+
+.pet-action-workflow-console__node > img,
+.pet-action-workflow-console__node-image--empty {
+	width: 42px;
+	height: 48px;
+	flex: 0 0 42px;
+	border-radius: 6px;
+	object-fit: cover;
+	background: #eef2f7;
+}
+
+.pet-action-workflow-console__node > div {
+	display: grid;
+	min-width: 0;
+	gap: 2px;
+}
+
+.pet-action-workflow-console__node em {
+	margin-left: auto;
+	padding: 3px 6px;
+	border-radius: 999px;
+	font-size: 10px;
+	font-style: normal;
+	white-space: nowrap;
+	background: #eef2f7;
+	color: #5c687a;
+}
+
+.pet-action-workflow-console__node em[data-tone="success"] { background: #e8f5ed; color: #28734a; }
+.pet-action-workflow-console__node em[data-tone="warning"] { background: #fff4df; color: #956515; }
+.pet-action-workflow-console__node em[data-tone="info"] { background: #e8efff; color: #4966a4; }
+.pet-action-workflow-console__node-port {
+	position: absolute;
+	left: -5px;
+	width: 9px;
+	height: 9px;
+	border: 2px solid #fff;
+	border-radius: 50%;
+	background: #8b9bb2;
+}
+
+.pet-action-workflow-console__chain {
+	display: grid;
+	gap: 8px;
+	padding: 14px 18px;
+	border-bottom: 1px solid var(--pet-ui-border-subtle, rgba(28, 36, 48, 0.08));
+}
+
+.pet-action-workflow-console__chain:last-child {
+	border-bottom: 0;
+}
+
+.pet-action-workflow-console__group--summary > header {
+	padding-block: 12px;
+}
+
+.pet-action-workflow-console__group--summary h3 {
+	font-size: 14px;
+}
+
+.pet-action-workflow-console__summary-list {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	gap: 8px;
+	padding: 12px 18px 16px;
+}
+
+.pet-action-workflow-console__summary-row {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	gap: 7px;
+	padding: 9px 10px;
+	border: 1px solid rgba(28, 36, 48, .08);
+	border-radius: 8px;
+	background: #fbfcfe;
+	font-size: 12px;
+	color: var(--pet-ui-text-muted, #697386);
+}
+
+.pet-action-workflow-console__summary-row strong {
+	overflow: hidden;
+	color: var(--pet-ui-text-strong, #202632);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pet-action-workflow-console__summary-row b {
+	color: var(--pet-ui-accent, #5c6ac4);
+}
+
+.pet-action-workflow-console__summary-fallback {
+	margin-left: auto;
+	font-size: 11px;
+	white-space: nowrap;
+}
+
+.pet-action-workflow-console__chain-route {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	font-size: 13px;
+	color: var(--pet-ui-text-muted, #697386);
+}
+
+.pet-action-workflow-console__chain-route strong {
+	color: var(--pet-ui-text-strong, #202632);
+}
+
+.pet-action-workflow-console__chain-route b {
+	color: var(--pet-ui-accent, #5c6ac4);
+}
+
+.pet-action-workflow-console__chain-meta {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+	font-size: 12px;
+	color: var(--pet-ui-text-muted, #697386);
+}
+
+@media (max-width: 720px) {
+	.pet-action-workflow-console__intro {
+		flex-direction: column;
+	}
+}

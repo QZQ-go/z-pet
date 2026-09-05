@@ -110,6 +110,7 @@ interface CreatePetRuntimeOptions {
   performanceProfile?: PetPerformanceProfile;
   onModeChanged?: (mode: PetMode) => void;
   onAnimationProjectionChanged?: (projection: PetRuntimeAnimationProjection) => void;
+  onVisualTransitionComplete?: () => void;
   random?: () => number;
 }
 
@@ -157,6 +158,7 @@ export function createPetRuntime({
   performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
   onModeChanged,
   onAnimationProjectionChanged,
+  onVisualTransitionComplete,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
   let state = initialState;
@@ -537,6 +539,7 @@ export function createPetRuntime({
     resolveDisabledLoopEffectPresets: () =>
       activePerformanceProfile.visualEffects.disabledLoopEffectPresets,
     syncIdleAnimation: idleAnimationDriver.sync,
+    onVisualTransitionComplete,
   });
 
   function isRestCycleEligible(): boolean {
@@ -1129,6 +1132,7 @@ export function createPetRuntime({
       }
       scheduler.clear();
       motionLifecycle.clear();
+      renderer.dispose();
       idleAnimationDriver.detach();
       clearFeedbackReturnTimeout();
       clearContextMenuPoseReturnTimeout();

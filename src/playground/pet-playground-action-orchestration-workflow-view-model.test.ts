@@ -39,7 +39,7 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 		expect(headPatChain?.trigger.name).toBe('摸头');
 		expect(headPatChain?.trigger.source).toBe('用户互动');
 		expect(headPatChain?.action.name).toBe('摸头反馈组');
-		expect(headPatChain?.fallback).toBe('回到之前状态');
+		expect(headPatChain?.fallback).toBe('回到静息');
 	});
 
 	it('projects the scheduler random pool as one shared trigger over free-activity groups', () => {

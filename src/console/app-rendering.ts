@@ -29,6 +29,7 @@ import type {
 } from "../state/pet-preferences";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
+import { resolveSuiteAppearanceSources } from "../suite/pet-suite-asset-resolver";
 import {
 	renderActionEditorActionCardList,
 	renderActionEditorAdvancedWorkspace,
@@ -40,6 +41,7 @@ import {
 	type CustomActionGroupDraft,
 	type PetActionEditorActionGroupFilter,
 } from "./action-editor";
+import { renderActionWorkflowPanel } from "./action-workflow-panel";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
 import { renderAiSettingsPanel } from "./ai-settings";
 import {
@@ -580,9 +582,21 @@ export function renderConsoleMarkup({
 							isDiscoveringAiModels,
 						})
 						: activeSection === "assets" ||
+							  activeSection === "workflow" ||
 							  activeSection === "action-editor" ||
 							  activeSection === "action-create"
-							? renderActionEditorPanelMarkup({
+							? activeSection === "workflow"
+								? renderActionWorkflowPanel({
+										suiteName: activeSuite.name,
+										appearanceSources: resolveSuiteAppearanceSources(activeSuite),
+										actionEditorActionGroupSettings,
+										actionGroups,
+										createdActionGroups,
+										actionGroupMaterialPools,
+										removedActionEditorActionGroupIds,
+										triggerBindings,
+									})
+								: renderActionEditorPanelMarkup({
 									section: activeSection,
 									appearance,
 									actionEditorModel,

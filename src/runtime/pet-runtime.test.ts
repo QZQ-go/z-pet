@@ -274,6 +274,33 @@ describe("pet-runtime", () => {
     vi.useFakeTimers();
   });
 
+  it("forwards settled visual transitions and disposes a pending flip when detached", async () => {
+    const harness = createRuntimeHarness();
+    const onVisualTransitionComplete = vi.fn();
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      appearance: createTestAppearance(),
+      onVisualTransitionComplete,
+    });
+
+    expect(onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+    onVisualTransitionComplete.mockClear();
+    runtime.attach();
+    await runtime.dispatch({ type: "toggle-working" });
+    expect(onVisualTransitionComplete).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+    expect(onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+
+    onVisualTransitionComplete.mockClear();
+    await runtime.dispatch({ type: "toggle-working" });
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+    runtime.detach();
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+    vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+    expect(onVisualTransitionComplete).not.toHaveBeenCalled();
+  });
+
   it("triggers the head-pat feedback pose when the click lands within the configured head area", () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({

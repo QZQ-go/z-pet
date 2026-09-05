@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PetAppliedPetAction } from './pet-applied-actions';
+import { getAppliedPetActionForMode, type PetAppliedPetAction } from './pet-applied-actions';
 import {
 	PET_FLIP_TO_IDLE_CLASS,
 	PET_FLIP_TO_WORKING_CLASS,
@@ -9,6 +9,7 @@ import {
 	PET_FLIP_TRANSITION_MS,
 } from './pet-runtime-contract';
 import { createPetRuntimeRenderer } from './pet-runtime-renderer';
+import type { PetMode } from './pet-state';
 
 function createRendererHarness() {
 	document.body.innerHTML = `
@@ -56,9 +57,127 @@ function resolveTestLivePlaybackMode(appliedAction: PetAppliedPetAction | null):
 	return appliedAction.playbackMode;
 }
 
+function createTransitionRendererHarness() {
+	const harness = createRendererHarness();
+	let currentMode: PetMode = 'idle';
+	const onVisualTransitionComplete = vi.fn(() => ({
+		flipping: harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS),
+		frontSrc: harness.frontFace.querySelector('img')?.getAttribute('src'),
+		backSrc: harness.backFace.querySelector('img')?.getAttribute('src'),
+	}));
+	const renderer = createPetRuntimeRenderer({
+		...harness,
+		getModeClass: (mode) => `pet--${mode}`,
+		resolveSnapshot: (slot) => ({
+			slot,
+			assetKey: slot,
+			src: `/${slot}.png`,
+			hitTestSrc: `/${slot}.png`,
+		}),
+		getCurrentMode: () => currentMode,
+		resolveLivePlaybackMode: resolveTestLivePlaybackMode,
+		onVisualTransitionComplete,
+	});
+
+	return {
+		...harness,
+		renderer,
+		onVisualTransitionComplete,
+		render(mode: PetMode, animateFlip = true, appliedAction: PetAppliedPetAction | null = null) {
+			const from = currentMode;
+			currentMode = mode;
+			renderer.render({ mode, visualSlot: mode, animateFlip, from, appliedAction });
+		},
+	};
+}
+
 describe('pet-runtime-renderer', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+	});
+
+	it('notifies immediately after a static render has settled both faces', () => {
+		const harness = createTransitionRendererHarness();
+		harness.render('working', false);
+
+		expect(harness.onVisualTransitionComplete).toHaveReturnedWith({
+			flipping: false,
+			frontSrc: '/working.png',
+			backSrc: '/working.png',
+		});
+	});
+
+	it('notifies only after the flip classes and face sources have settled', () => {
+		const harness = createTransitionRendererHarness();
+		harness.render('feedback-shy');
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS - 1);
+		expect(harness.onVisualTransitionComplete).not.toHaveBeenCalled();
+
+		vi.advanceTimersByTime(1);
+		expect(harness.onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+		expect(harness.onVisualTransitionComplete).toHaveReturnedWith({
+			flipping: false,
+			frontSrc: '/feedback-shy.png',
+			backSrc: '/feedback-shy.png',
+		});
+	});
+
+	it('keeps an in-flight flip pending when its applied action is cleared by a same-mode render', () => {
+		const harness = createTransitionRendererHarness();
+		harness.render('feedback-shy', true, getAppliedPetActionForMode('feedback-shy'));
+		expect(harness.stage.dataset.petAppliedActionId).toBeDefined();
+		vi.advanceTimersByTime(300);
+		harness.render('feedback-shy', false);
+
+		expect(harness.stage.dataset.petAppliedActionId).toBeUndefined();
+		expect(harness.onVisualTransitionComplete).not.toHaveBeenCalled();
+		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS - 300);
+		expect(harness.onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+	});
+
+	it('cancels the superseded flip without settling or changing the newer transition', () => {
+		const harness = createTransitionRendererHarness();
+		harness.render('feedback-shy');
+		vi.advanceTimersByTime(300);
+		harness.render('idle');
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS - 300);
+
+		expect(harness.onVisualTransitionComplete).not.toHaveBeenCalled();
+		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+		vi.advanceTimersByTime(300);
+		expect(harness.onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+		expect(harness.onVisualTransitionComplete).toHaveReturnedWith({
+			flipping: false,
+			frontSrc: '/idle.png',
+			backSrc: '/idle.png',
+		});
+	});
+
+	it('settles a new static mode and discards the previous flip completion', () => {
+		const harness = createTransitionRendererHarness();
+		harness.render('feedback-shy');
+		vi.advanceTimersByTime(300);
+		harness.render('idle', false);
+
+		expect(harness.onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(harness.onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+	});
+
+	it('disposes pending transitions without later callbacks or DOM writes', () => {
+		const harness = createTransitionRendererHarness();
+		harness.render('feedback-shy');
+		vi.advanceTimersByTime(300);
+		harness.renderer.dispose();
+
+		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+		const disposedMarkup = harness.stage.outerHTML;
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		harness.render('idle');
+		expect(harness.onVisualTransitionComplete).not.toHaveBeenCalled();
+		expect(harness.stage.outerHTML).toBe(disposedMarkup);
 	});
 
 	it('renders a stable non-flip mode immediately onto both faces', () => {

@@ -80,7 +80,7 @@ describe("console app", () => {
 		).toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(8);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(9);
 		expect(root.querySelector("[data-console-compact-nav]")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-main-scroll]")?.tagName,
@@ -142,7 +142,7 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(
 			"AI 设置",
 		);
-		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(8);
+		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(9);
 
 		root
 			.querySelector<HTMLElement>("[data-console-compact-nav-item='suite']")
@@ -239,7 +239,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(8);
+		expect(navItems).toHaveLength(9);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -250,6 +250,7 @@ describe("console app", () => {
 			"AI 设置",
 			"图片库",
 			"动作素材",
+			"动作工作流",
 			"动作编辑",
 			"新增动作",
 			"高级",

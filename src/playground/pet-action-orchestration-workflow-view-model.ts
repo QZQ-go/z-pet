@@ -93,7 +93,7 @@ const STATE_GROUP_ORDER: PetActionEditorStateGroupId[] = [
 const STATE_GROUP_FALLBACK_LABEL: Record<PetActionEditorStateGroupId, string> = {
 	idle: '停留静息',
 	'free-activity': '回到静息',
-	'user-feedback': '回到之前状态',
+	'user-feedback': '回到静息',
 	expression: '回到静息',
 	working: '跟随工作信号',
 };
@@ -144,7 +144,7 @@ function projectActionGroup(actionGroup: PetActionEditorActionGroup): PetActionW
 		statusLabel,
 		tone,
 		materials: actionGroup.materialPool.materials.map((material, index) => ({
-			name: material.label ?? material.src?.split('/').pop() ?? `素材 ${index + 1}`,
+			name: material.label ?? `素材 ${index + 1}`,
 			enabled: material.enabled,
 		})),
 	};

@@ -147,6 +147,13 @@ export const PET_CONSOLE_SECTIONS = [
 		summary: "给现有动作组添加和管理多张动作素材。",
 	},
 	{
+		id: "workflow",
+		group: "action-editor",
+		title: "动作工作流",
+		eyebrow: "Workflow",
+		summary: "从触发入口、动作组到回落目标查看当前套组。",
+	},
+	{
 		id: "action-editor",
 		group: "action-editor",
 		title: "动作编辑",

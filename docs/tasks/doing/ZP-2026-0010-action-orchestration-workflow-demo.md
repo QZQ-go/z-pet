@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠动作编排工作流 Demo 开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-09-04
+Updated: 2026-09-05
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -15,6 +15,59 @@ Depends-On: -
 Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠动作编排工作流 Demo 开发路线
+
+## 单一运行时预览第一版（2026-09-05）
+
+用户确认以编辑器内常驻预览舞台承接线路试演。第一版已接入真实 runtime，并完成 standalone demo 验收；正式控制台迁移和可编辑保存仍未完成。
+
+## 正式控制台迁移第一波（2026-09-05）
+
+用户确认进入正式开发。第一波在独立控制台新增 `动作工作流` authoring 入口：页面读取当前 active suite 的动作组、素材摘要与 trigger binding，先提供跨状态组的线路总览；原有 `动作素材`、`动作编辑`、`新增动作` 页面继续作为编辑与保存入口。该波次不复制 standalone DOM，不写入新的持久化结构，也不改变 runtime contract。
+
+已落地：
+
+- `src/console/action-workflow-panel.ts` 复用 `PetActionEditorModel` 与 workflow view model，输出 active suite 驱动的控制台投影。
+- `src/console/panels.ts` 新增 `workflow` section，保留旧三入口兼容导航。
+- `src/console/app-rendering.ts` 接入统一控制台渲染链路；`src/styles/action-workflow-console.css` 承接工作流总览样式与窄窗口堆叠。
+- 控制台页面提供 standalone blueprint 深链，便于从正式入口回看完整交互基线。
+- 控制台工作流总览已加入受控画布：每个状态组显示静息出发点、动作组节点、SVG 触发连线、触发标签和回落语义；画布数据仍来自 active suite 投影，窄窗口由局部横向滚动承接。
+
+下一波继续接入单一隔离 runtime 预览和 inspector 编辑控件；保存仍必须复用现有 preferences / action editor 写入路径。
+
+```text
+Surface lane: desktop authoring workspace
+Current object: 示例套组的动作线路与当前试演
+Primary user task: 点击线路，观察翻牌、动作、姿态保持与回落
+Main layout: 左侧画布 + 右侧常驻预览 + 所选节点 inspector
+Information hierarchy: 当前试演 > 触发线路 > 所选动作参数
+State expression: 静息 / 入场 / 动作 / 姿态保持 / 回落 / 不可用
+Action area: 线路触发；预览顶部停止与重播
+Density budget: 标题 16-18px，字段 12-14px，间距 8-12px
+Scroll owner: 画布与 inspector 局部滚动，预览固定挂载
+Narrow fallback: 预览、画布、inspector 顺序排列
+Anti-pattern to avoid: 每节点 runtime、自动轮播、重绘销毁预览、假定时阶段
+```
+
+本轮交付：
+
+- 右侧只挂载一个 runtime 和双面舞台，中心节点改为静态静息锚点，动作节点保留封面。
+- 点击线路执行投影中的动作组与选中模板，按真实翻牌、once 完成、动作组时长更新阶段。摸头按 5 秒时长回落；工作态持续至停止。
+- 节点选择与缩放保持预览实例；重触发取消旧试演，回落后执行最新目标。支持停止、重播、隐藏暂停与错误状态。
+- 示例素材通过既有 suite asset resolver 解析；inspector 参数只读，未接入 preferences 保存。
+- 长期决策提升到 [0002：常驻单一运行时预览](../../design/action-orchestration-workspace/decisions/0002-single-runtime-preview.md)。
+- 2026-09-05 反馈迭代：绿色底色与实心端口表示已到达状态。静息时点亮出发节点，入场完成后转到目标节点，回落完成后恢复出发节点；过渡期间保留原节点，选中描边继续独立。入场中途停止不会提前点亮目标节点。
+- 该迭代通过 demo 的 16 个测试与三档 Playwright 复验（同下方 URL / DPR / 尺寸）：静息时绿色节点数为 1，运行目标与选中目标可独立，选中 outline 为 solid，页面横向 overflow / 破图 / 控制台错误均为 0。静息与执行截图为本机 `/tmp/zpet-workflow-idle-highlight.png`、`/tmp/zpet-workflow-action.png`。
+
+2026-09-05 验证记录：
+
+- `npm test`：196 个测试文件、1871 个测试通过，覆盖真实时长、once 后保持、最新请求优先、卸载定时器清理、隐藏与图片错误恢复。
+- `npm run build`、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 均通过；素材显示名称收敛后另行通过 view model 的 6 个测试。
+- Playwright / Chrome，DPR 1，standalone URL 使用本轮开发端口 `http://localhost:1421/?view=playground&demo=action-orchestration-workflow&frame=standalone`。
+- `1100x760`：workspace 与 canvas 高度均为 627.81px；右侧预览 `299x355`，舞台 `145.45x200`；画布和 inspector 独立滚动。
+- `820x620`：workspace 与 canvas 高度均为 487.81px；预览 `269x305`，舞台 `109.08x150`；窄桌面仍保留双栏。
+- `560x420`：预览 `540x195`，舞台 `88.72x122`；画布在 y=312 起始，高 480px，窄窗口由工作区滚动，预览、画布、inspector 顺序排列。
+- 三档均无页面级横向 overflow、空白舞台、破图或控制台错误；最大字号 18px，预览与画布无重叠。动态截图像素变化且节点 / 缩放操作后舞台 DOM 保持同一实例，runtime 数量始终为 1。
+- 截图保留于本机 `/tmp/zpet-workflow-1100.png`、`/tmp/zpet-workflow-820.png`、`/tmp/zpet-workflow-560.png`，不提交 Git。尚未进行多实例 CPU / GPU 对照测量，不据此宣称具体性能提升比例。
 
 > 关联调查：[桌宠动作编排工作流 UI 形态调查](../../navigation/2026-09-04-action-orchestration-workflow-ui-research.md)
 > 长期设计空间：[动作编排工作区设计空间](../../design/action-orchestration-workspace/README.md)
@@ -162,7 +215,7 @@ Wave 1 落地说明（2026-09-04）：
 - [x] 将线路和边标签实现为同一个可聚焦触发控件，补齐 hover、focus、不可用状态和稳定命中区。
 - [x] 锁定节点点击语义为选择 / 检查，并用测试确认它不会启动 preview 或线路执行。
 - [x] 分离节点选中态和线路执行态，确保 inspector 上下文不会伪装成当前运行态。
-- [ ] 在线路单次触发中接入现有 preview lifecycle，验证 authoring preview 与线路阶段不会漂移；节点选择本身不启动 preview。
+- [x] 在线路单次触发中接入现有 runtime lifecycle，验证 authoring preview 与线路阶段不会漂移；节点选择本身不启动 preview（2026-09-05，单一常驻 runtime）。
 - [ ] 先支持局部控件交互和未保存状态展示，是否写入真实 preferences 需在 Wave 2 评审后决定。
 
 ### Wave 3：受控编辑验证
