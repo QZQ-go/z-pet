@@ -4,6 +4,7 @@ import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 export interface ConsoleWorkspaceHeaderAction {
 	label: string;
 	title?: string;
+	icon?: "gear" | "back";
 	attributes?: Record<string, string | null | undefined>;
 	ariaExpanded?: boolean;
 	ariaControls?: string;
@@ -39,7 +40,11 @@ function renderAttributes(
 		.join("");
 }
 
-function renderGearIcon(): string {
+function renderHeaderActionIcon(icon: "gear" | "back" = "gear"): string {
+	if (icon === "back") {
+		return `<span class="pet-console-workspace-actions__back-icon" aria-hidden="true">&#8592;</span>`;
+	}
+
 	return `<span class="pet-console-workspace-actions__gear" aria-hidden="true">⚙</span>`;
 }
 
@@ -50,6 +55,7 @@ function renderPlusIcon(): string {
 export function renderConsoleWorkspaceHeaderAction({
 	label,
 	title = label,
+	icon = "gear",
 	attributes,
 	ariaExpanded,
 	ariaControls,
@@ -69,7 +75,7 @@ export function renderConsoleWorkspaceHeaderAction({
 			title="${escapeHtml(title)}"
 			${controlsAttribute}${expandedAttribute}${renderAttributes(attributes)}
 		>
-			${renderGearIcon()}
+			${renderHeaderActionIcon(icon)}
 		</button>
 	`.trim();
 }

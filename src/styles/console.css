@@ -405,6 +405,13 @@
   line-height: 1;
 }
 
+.pet-console-workspace-actions__back-icon {
+  display: inline-block;
+  line-height: 1;
+  font-size: 24px;
+  font-weight: 400;
+}
+
 .pet-console-workspace-actions__menu {
   position: absolute;
   top: calc(100% + 6px);

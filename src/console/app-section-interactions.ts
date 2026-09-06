@@ -525,15 +525,18 @@ export function mountActiveConsoleSectionInteractions({
 				}
 				actionEditorPanelState.activeTriggerToken = detail.triggerToken ?? null;
 				if (detail.section === "assets" && detail.actionGroupId) {
+					actionEditorPanelState.returnToBlueprint = true;
 					actionEditorPanelState.activeAssetsPage = "material-manager";
 					actionEditorPanelState.activeMaterialManagerActionGroupId = detail.actionGroupId;
 					actionEditorPanelState.activeMaterialManagerReturnPage = "list";
 					actionEditorPanelState.activePickerActionGroupId = null;
 				} else if (detail.section === "action-editor") {
+					actionEditorPanelState.returnToBlueprint = true;
 					actionEditorPanelState.activeAssetsPage = "advanced-editor";
 					actionEditorPanelState.activePreviewActionGroupId = detail.actionGroupId ?? null;
 					actionEditorPanelState.activeMaterialManagerActionGroupId = null;
 				} else if (detail.section === "action-create") {
+					actionEditorPanelState.returnToBlueprint = true;
 					actionEditorPanelState.activeAssetsPage = "create-group";
 					actionEditorPanelState.customActionGroupDraft = null;
 					resetActionEditorPickerState(actionEditorPanelState);

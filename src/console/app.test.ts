@@ -344,6 +344,7 @@ describe("console app", () => {
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-edit-assets="feedback-head-pat"]')?.click();
 
 		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
+		expect(root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')?.getAttribute("aria-label")).toBe("返回交互蓝图");
 		expect(root.querySelector('[data-action-editor-material-manager="feedback-head-pat"]')).not.toBeNull();
 		expect(
 			root.querySelector('[data-action-editor-material-empty="feedback-head-pat"]'),
@@ -354,6 +355,10 @@ describe("console app", () => {
 		expect(
 			root.querySelector('[data-action-editor-material-enabled-count="feedback-head-pat"]')?.textContent,
 		).toContain("1 张启用");
+
+		root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')?.click();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-workspace-header] [data-console-target="blueprint"]')).toBeNull();
 
 		cleanup();
 	});

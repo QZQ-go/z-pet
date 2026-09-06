@@ -85,6 +85,7 @@ export interface RenderConsoleMarkupOptions {
 	removedActionEditorActionGroupIds: string[];
 	triggerBindings: PetTriggerBindings;
 	activeSection: PetConsoleSection;
+	returnToBlueprint: boolean;
 	openGalleryMenuId: string | null;
 	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
 	galleryPage: number;
@@ -384,8 +385,10 @@ function renderConsoleWorkspace({
 	panelMarkup,
 	aiSettingsPage,
 	activeActionEditorAssetsPage,
+	returnToBlueprint,
 }: {
 	activeSection: PetConsoleSection;
+	returnToBlueprint: boolean;
 	panelMarkup: string;
 	aiSettingsPage: ConsoleAiSettingsPage;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
@@ -404,6 +407,7 @@ function renderConsoleWorkspace({
 	const headerActions = renderConsoleWorkspaceHeaderActions({
 		activeSection,
 		aiSettingsPage,
+		returnToBlueprint,
 	});
 	const isImmersiveWorkspace = activeSection === "blueprint";
 
@@ -428,10 +432,28 @@ function renderConsoleWorkspace({
 function renderConsoleWorkspaceHeaderActions({
 	activeSection,
 	aiSettingsPage,
+	returnToBlueprint,
 }: {
 	activeSection: PetConsoleSection;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	returnToBlueprint: boolean;
 }): string {
+	if (
+		returnToBlueprint &&
+		(activeSection === "assets" ||
+			activeSection === "action-editor" ||
+			activeSection === "action-create")
+	) {
+		return renderConsoleWorkspaceHeaderAction({
+			label: "返回交互蓝图",
+			title: "返回交互蓝图",
+			icon: "back",
+			attributes: {
+				"data-console-target": "blueprint",
+			},
+		});
+	}
+
 	if (activeSection === "ai" && aiSettingsPage !== "advanced") {
 		return `
 			<div class="pet-console-workspace-actions" data-console-workspace-actions>
@@ -519,6 +541,7 @@ export function renderConsoleMarkup({
 	isTestingAiConnection,
 	isDiscoveringAiModels,
 	activeSection,
+	returnToBlueprint,
 	openGalleryMenuId,
 	galleryUsageFilter,
 	galleryPage,
@@ -647,6 +670,7 @@ export function renderConsoleMarkup({
 						panelMarkup,
 						aiSettingsPage,
 						activeActionEditorAssetsPage,
+						returnToBlueprint,
 					})}
 	      </main>
 	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
