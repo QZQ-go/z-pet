@@ -564,6 +564,41 @@ export function mountActionEditorPanelInteractions({
       }
     });
 
+    if (state.activeAssetsPage === "advanced-editor" && state.activeTriggerToken) {
+      const triggerCard = actionCards.find(
+        (actionCard) =>
+          actionCard.dataset.actionEditorFocusTrigger === state.activeTriggerToken,
+      );
+      if (triggerCard) {
+        const triggerRule = Array.from(
+          triggerCard.querySelectorAll<HTMLElement>(
+            "[data-action-editor-trigger-rule]",
+          ),
+        ).find(
+          (rule) =>
+            rule.dataset.actionEditorTriggerCurrentToken ===
+            state.activeTriggerToken,
+        );
+        const triggerControl =
+          triggerRule?.querySelector<HTMLSelectElement>(
+            "[data-action-editor-trigger-target]",
+          ) ??
+          triggerRule?.querySelector<HTMLSelectElement>(
+            "[data-action-editor-trigger-source]",
+          ) ??
+          Array.from(
+            triggerCard.querySelectorAll<HTMLSelectElement>(
+              "[data-action-editor-trigger-target]",
+            ),
+          ).find((control) => control.value === state.activeTriggerToken);
+        if (triggerControl) {
+          triggerControl.setAttribute("data-action-editor-trigger-focused", "true");
+          triggerControl.focus();
+          triggerCard.scrollIntoView?.({ block: "nearest" });
+        }
+      }
+    }
+
     root
       .querySelectorAll<HTMLButtonElement>("[data-action-editor-preview-material]")
       .forEach((action) => {
