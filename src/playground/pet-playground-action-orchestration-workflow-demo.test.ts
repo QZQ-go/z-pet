@@ -26,8 +26,8 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	it('registers the action orchestration workflow demo', () => {
 		const demo = getPetPlaygroundDemoById('action-orchestration-workflow');
 
-		expect(demo?.label).toBe('动作编排工作流');
-		expect(demo?.description).toContain('PetActionEditorModel');
+		expect(demo?.label).toBe('交互蓝图');
+		expect(demo?.description).toContain('触发入口');
 	});
 
 	it('renders the workspace skeleton with stable anchors', () => {
@@ -79,7 +79,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 		const slot = shell.querySelector<HTMLElement>('[data-playground-titlebar-slot]')!;
 		expect(slot.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
-		expect(slot.textContent).toContain('示例套组');
+		expect(slot.textContent).toContain('猫娘小Z');
 		expect(stage.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
 
 		slot.querySelector<HTMLButtonElement>('[data-action-workflow-state-nav="expression"]')?.click();

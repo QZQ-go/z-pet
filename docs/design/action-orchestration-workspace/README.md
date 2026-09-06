@@ -17,14 +17,14 @@
 - 工作区的信息层级、对象角色和点击语义；
 - 线路、节点、选中态、执行态和回落反馈的视觉 / 交互规则；
 - 重要方案取舍、替代关系和后续影响；
-- 未来从 standalone demo 迁移到正式控制台时仍应保持的界面契约。
+- 控制台一级工作区与 standalone 验证帧共同遵守的界面契约。
 
 本目录不负责：
 
 - scheduler、orchestrator 或 runtime 的实际触发裁决；
 - `actionGroupsV2`、trigger binding 或 `.zpet` 的持久化 contract；
 - 某一波次的代码任务、测试结果和视觉 QA 历史；
-- 在 Go / Iterate / No-Go 结论形成前承诺正式产品入口。
+- 动作编排运行时、持久化和保存路径的实现细节。
 
 上述内容分别以 `docs/architecture/`、`docs/tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md` 和 `docs/product/动作编辑产品说明.md` 为准。
 

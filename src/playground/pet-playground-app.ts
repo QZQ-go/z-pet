@@ -42,7 +42,7 @@ export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 				<a
 					class="pet-ui-button pet-ui-button--ghost pet-playground-titlebar__back"
 					data-tauri-drag-region="false"
-					href="?view=console&section=workflow"
+					href="?view=console&section=blueprint"
 				>返回控制台</a>
 				<div class="pet-playground-titlebar__slot" data-playground-titlebar-slot data-tauri-drag-region="false"></div>
 			</div>

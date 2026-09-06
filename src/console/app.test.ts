@@ -8,6 +8,7 @@ import {
 	createStorageStub,
 	createTestAppearance,
 	openDividerPanel,
+	seedTwoSuitePreferences,
 } from "./test-helpers";
 
 const {
@@ -226,7 +227,7 @@ describe("console app", () => {
 		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("defaults to the pet traits panel and removes the overview entry", () => {
+	it("defaults to the pet traits panel and exposes the interaction blueprint as the primary action workspace", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -249,7 +250,7 @@ describe("console app", () => {
 			"桌宠套组",
 			"AI 设置",
 			"图片库",
-			"动作总览",
+			"交互蓝图",
 			"动作素材",
 			"动作编辑",
 			"新增动作",
@@ -265,6 +266,9 @@ describe("console app", () => {
 		).toBe("page");
 		expect(root.querySelector('[data-console-nav="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+		expect(root.querySelector('[data-console-nav="workflow"]')).toBeNull();
+		expect(root.querySelector('[data-console-panel="workflow"]')).toBeNull();
+		expect(root.textContent).not.toContain("动作总览");
 		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
@@ -277,6 +281,55 @@ describe("console app", () => {
 		expect(root.querySelector("[data-local-diagnostic-summary]")).toBeNull();
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
 		expect(root.textContent).toContain("Control Panel");
+	});
+
+	it("opens the interaction blueprint directly from the action editor navigation", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=blueprint",
+		);
+
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(
+			root
+				.querySelector('[data-console-workspace="blueprint"]')
+				?.getAttribute("data-console-workspace-mode"),
+		).toBe("immersive");
+		expect(root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current")).toBe("page");
+		expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
+		expect(root.querySelector("[data-action-workflow-runtime]")).not.toBeNull();
+		expect(root.querySelector('[data-console-nav="workflow"]')).toBeNull();
+
+		cleanup();
+	});
+
+	it("projects the active suite into the primary interaction blueprint", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage, "suite-bunny");
+
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(root.querySelector('[data-console-workspace="traits"]')).not.toBeNull();
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector(".pet-action-workflow__suite-chip")?.textContent).toContain("棉花兔");
+		expect(root.querySelector('[data-action-workflow-node-kind="action"] .pet-action-workflow__node-title')?.textContent).toContain("摸头反馈组");
+
+		cleanup();
 	});
 
 	it("falls back to the default section for the frozen lab route", () => {

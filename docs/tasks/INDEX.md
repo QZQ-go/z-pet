@@ -11,7 +11,7 @@
 | [ZP-2026-0005](./doing/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 | 开放包格式 v1；主应用与 CLI 已落地，示例包与公开说明待推进 |
 | [ZP-2026-0006](./doing/ZP-2026-0006-dcomp-revival-roadmap.md) | DComp Revival | DComp 渲染主线（P1） |
 | [ZP-2026-0008](./doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md) | DComp 与高自由度动画总计划 | 双会话共享总协议（P1） |
-| [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 动作编排工作流 Demo | 当前分支 `bitfun/action-orchestration-workflow-demo`（P1） |
+| [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 交互蓝图工作区 | 当前分支 `bitfun/action-orchestration-workflow-demo`（P1） |
 
 ## ready
 

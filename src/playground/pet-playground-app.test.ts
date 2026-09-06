@@ -154,7 +154,7 @@ describe('pet-playground-app', () => {
 			titlebar?.querySelector('.pet-shell-titlebar-drag-region')?.getAttribute('data-tauri-drag-region'),
 		).not.toBe('false');
 		const backLink = titlebar?.querySelector<HTMLAnchorElement>('.pet-playground-titlebar__back');
-		expect(backLink?.getAttribute('href')).toBe('?view=console&section=workflow');
+		expect(backLink?.getAttribute('href')).toBe('?view=console&section=blueprint');
 		expect(backLink?.getAttribute('data-tauri-drag-region')).toBe('false');
 		expect(backLink?.textContent).toContain('返回控制台');
 		expect(titlebar?.querySelector('[data-playground-titlebar-slot]')?.getAttribute('data-tauri-drag-region')).toBe('false');

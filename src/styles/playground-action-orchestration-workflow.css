@@ -9,6 +9,27 @@
 	font-family: var(--pet-ui-font-system);
 }
 
+.pet-console-workspace[data-console-workspace="blueprint"] {
+	flex: 1;
+	min-height: 0;
+}
+
+.pet-console-workspace[data-console-workspace="blueprint"] .pet-console-workspace__body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.pet-console-workspace[data-console-workspace="blueprint"] .pet-action-workflow {
+	align-self: stretch;
+	width: 100%;
+}
+
+.pet-console-workspace[data-console-workspace="blueprint"] .pet-action-workflow__window {
+	min-height: min(760px, calc(100vh - 180px));
+}
+
 .pet-action-workflow__window {
 	display: grid;
 	grid-template-columns: 180px minmax(0, 1fr);
@@ -1482,4 +1503,201 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__live-header { grid-column: 1 / -1; }
 	.pet-action-workflow__live-stage { height: 158px; }
 	.pet-action-workflow__live-status { align-self: center; }
+}
+
+/* The blueprint is a first-level route with an editor-sized presentation. */
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) {
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+}
+
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-sidebar {
+	display: none;
+}
+
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav {
+	display: flex;
+	position: relative;
+	z-index: 3;
+	min-height: 44px;
+	padding: 4px 14px;
+	border-bottom-color: var(--pet-ui-border);
+}
+
+#app[data-os="mac"] .pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav {
+	padding-left: 84px;
+}
+
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-main {
+	padding: 0;
+	gap: 0;
+	overflow: hidden;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] {
+	flex: 1;
+	min-height: 0;
+	gap: 0;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-console-workspace__header {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-console-workspace__heading {
+	flex-direction: row;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-console-workspace__heading h1 {
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-console-workspace__heading p:last-child {
+	display: none;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-console-workspace-actions {
+	padding-top: 0;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-console-workspace-actions__trigger {
+	--pet-ui-menu-trigger-size: 32px;
+	font-size: 18px;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-console-workspace__body {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow {
+	height: 100%;
+	min-height: 0;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__window {
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+	height: 100%;
+	min-height: 0;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__sidebar {
+	display: flex;
+	grid-row: 1;
+	align-items: center;
+	gap: 12px;
+	min-height: 48px;
+	padding: 6px 12px;
+	border-right: 0;
+	border-bottom: 1px solid var(--pet-action-workflow-hairline);
+	overflow: hidden;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__state-nav {
+	flex: 1 1 auto;
+	flex-direction: row;
+	min-width: 0;
+	gap: 4px;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: thin;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__state-nav-item {
+	flex: 0 0 auto;
+	min-width: 78px;
+	min-height: 32px;
+	padding: 5px 9px;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__suite-chip {
+	flex: 0 0 auto;
+	margin-left: auto;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__state-rule {
+	display: none;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__main {
+	grid-row: 2;
+	grid-template-rows: minmax(0, 1fr);
+	min-height: 0;
+	padding: 10px 12px 12px;
+	overflow: hidden;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__workspace {
+	grid-template-columns: minmax(0, 1fr) 300px;
+	height: 100%;
+	min-height: 0;
+}
+
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__canvas,
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__detail-rail {
+	height: 100%;
+}
+
+@media (max-width: 720px) {
+	.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-main {
+		overflow: auto;
+	}
+
+	.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__window {
+		height: auto;
+	}
+
+	.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__sidebar {
+		align-items: stretch;
+		flex-direction: column;
+		gap: 6px;
+		padding: 6px 10px;
+	}
+
+	.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__state-nav {
+		width: 100%;
+		flex: none;
+	}
+
+	.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__main {
+		grid-template-rows: auto auto;
+		height: auto;
+		min-height: 0;
+		overflow: auto;
+		padding: 10px;
+	}
+
+	.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__workspace {
+		display: flex;
+		flex-direction: column;
+		grid-template-columns: minmax(0, 1fr);
+		height: auto;
+		min-height: auto;
+	}
+
+	.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__canvas-host {
+		height: 480px;
+	}
+
+	.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__detail-rail {
+		display: contents;
+		height: auto;
+	}
 }

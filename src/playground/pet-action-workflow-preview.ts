@@ -11,16 +11,40 @@ import { resolvePetStageViewportLayout } from '../runtime/pet-stage-viewport';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
 import { DEFAULT_PET_TRIGGER_BINDINGS, sanitizePetTriggerBindings } from '../state/pet-trigger-bindings';
+import type { PetSuite } from '../state/pet-preferences-types';
 import { createDesktopPetActionEditorModel } from '../suite/pet-action-editor-model';
-import { resolveActionGroupMaterialPoolSources, resolveSuiteAppearanceSources } from '../suite/pet-suite-asset-resolver';
+import {
+	resolveActionGroupAssetSources,
+	resolveActionGroupMaterialPoolSources,
+	resolveSuiteAppearanceSources,
+} from '../suite/pet-suite-asset-resolver';
 import { createPetActionOrchestrationWorkflowViewModel, type PetActionWorkflowChain } from './pet-action-orchestration-workflow-view-model';
+import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 
-export function createActionWorkflowPreviewData() {
-	const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
-	const appearanceSources = resolveSuiteAppearanceSources(suite);
-	const actionGroupMaterialPools = resolveActionGroupMaterialPoolSources(suite.actionGroupMaterialPools ?? []);
+export function createActionWorkflowPreviewData(
+	suite: PetSuite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite(),
+	installedAssetRegistry: InstalledAssetRegistry = {},
+) {
+	const appearanceSources = resolveSuiteAppearanceSources({
+		appearanceRefs: suite.appearanceRefs,
+		appearanceSources: suite.appearanceSources,
+		installedAssetRegistry,
+	});
+	const actionGroups = resolveActionGroupAssetSources(suite.actionGroups ?? [], installedAssetRegistry);
+	const createdActionGroups = resolveActionGroupAssetSources(suite.createdActionGroups, installedAssetRegistry);
+	const actionGroupMaterialPools = resolveActionGroupMaterialPoolSources(
+		suite.actionGroupMaterialPools ?? [],
+		installedAssetRegistry,
+	);
 	const triggerBindings = sanitizePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS);
-	const inputs = { ...suite, appearanceSources, actionGroupMaterialPools, triggerBindings };
+	const inputs = {
+		...suite,
+		actionGroups,
+		createdActionGroups,
+		appearanceSources,
+		actionGroupMaterialPools,
+		triggerBindings,
+	};
 	const model = createDesktopPetActionEditorModel({
 		...inputs,
 		actionGroupSettings: suite.actionEditorActionGroupSettings,

@@ -6,7 +6,7 @@
 ## Surface 定位
 
 ```text
-Surface lane: desktop authoring workspace / standalone playground blueprint
+Surface lane: console primary authoring workspace / standalone playground blueprint
 Current object: 当前套组中一个状态组的动作触发线路
 Primary user task: 选择一条线路进行单次试演，并检查或编辑线路指向的动作组
 First visual anchor: 可触发线路及其目标动作节点
@@ -99,6 +99,6 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 这里定义的是 authoring / preview 交互，不定义 scheduler 什么时候真实触发桌宠，也不赋予画布创建任意运行时关系的能力。工作区继续投影既有动作组和 trigger binding；线路点击应走受控预览路径，不能绕过现有动作 contract 或直接写入 portable manifest。
 
-预览使用隔离的 runtime 实例，关闭自动自由活动与桌宠点击反馈，不接入主桌宠窗口、聊天 presence 或 preferences 写入。页面隐藏时停止当前试演并暂停渲染，重新显示后保持静息；卸载时清理翻牌、动作生命周期、调度器和视口监听。第一版 standalone demo 使用默认示例套组，inspector 参数只读，正式编辑与保存仍由后续波次承接。
+预览使用隔离的 runtime 实例，关闭自动自由活动与桌宠点击反馈，不接入主桌宠窗口、聊天 presence 或 preferences 写入。页面隐藏时停止当前试演并暂停渲染，重新显示后保持静息；卸载时清理翻牌、动作生命周期、调度器和视口监听。控制台交互蓝图使用当前激活套组，standalone 验证帧使用默认示例套组；inspector 参数当前只读，正式编辑与保存仍由动作编辑分组中的对应编辑页面承接。
 
 节点坐标、缩放、选中和画布折叠仍属于 workspace metadata。只有后续明确开放连线编辑时，才需要另行设计验证、保存、撤销和错误恢复契约。

@@ -1,7 +1,7 @@
 ID: ZP-2026-0010
 Kind: feature
 Priority: P1
-Title: 桌宠动作编排工作流 Demo 开发路线
+Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
 Updated: 2026-09-06
@@ -14,7 +14,25 @@ Severity: -
 Depends-On: -
 Related: docs/design/action-orchestration-workspace/README.md
 
-# 桌宠动作编排工作流 Demo 开发路线
+# 桌宠交互蓝图工作区开发路线
+
+## 产品决策：交互蓝图成为控制台一级工作区（2026-09-06）
+
+产品评审确认直接移除“动作总览”这一层入口。控制台动作编辑分组现在直接进入 `交互蓝图`，复用完整蓝图工作区的线路画布、状态组切换、隔离 runtime 试演与 inspector；旧控制台总览渲染器、专属样式和 `workflow` section 一并删除，不保留兼容路由。控制台蓝图读取当前激活套组，standalone 帧继续作为默认示例套组的验证入口。
+
+`动作素材`、`动作编辑` 与 `新增动作` 仍保留为同一分组下的具体编辑和保存入口。当前 inspector 仍是只读投影，后续可编辑草稿应直接接入蓝图上下文，而不是重新建立总览层。
+
+## 一级蓝图的沉浸式工作台布局（2026-09-06）
+
+由于一级控制台默认壳层同时保留左侧导航、页头和内容内边距，会压缩线路画布的可用宽高，交互蓝图单独采用编辑器式布局：
+
+- 隐藏宽侧栏，复用现有紧凑导航作为顶部全局导航；进入其他一级页面后恢复普通控制台壳层。
+- 隐藏占据布局高度的说明型页头，只保留语义标题；顶部导航承担当前页面身份，状态组标签直接成为蓝图工作台的工具栏。
+- 将蓝图内部状态组侧栏改为横向标签，并把套组身份放在同一行；画布与 inspector 共享剩余高度。
+- 桌面端保持画布与 inspector 并列，窄窗口按预览、画布、inspector 顺序堆叠并允许局部滚动。
+- macOS overlay 标题栏按现有 traffic light 配置为顶部导航预留 `84px` 左侧安全区，避免 `Z-PET / 交互蓝图` 与红绿灯重叠；该偏移仅作用于 `data-os="mac"`，不占用其他平台空间。
+
+该布局只改变 `blueprint` 路由的呈现方式，不复制导航或编辑数据，也不为已删除的 `workflow` 路由保留兼容逻辑。控制台交互蓝图在本机 Vite 页面完成窄窗口视觉复验，确认紧凑导航、横向状态标签、预览、画布和 inspector 均有内容且无明显重叠；`npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 和 `git diff --check` 均通过。
 
 ## standalone 额头 / 画布头 / 右栏紧凑化迭代（2026-09-06）
 
@@ -53,31 +71,30 @@ Related: docs/design/action-orchestration-workspace/README.md
 
 ## 单一运行时预览第一版（2026-09-05）
 
-用户确认以编辑器内常驻预览舞台承接线路试演。第一版已接入真实 runtime，并完成 standalone demo 验收；正式控制台迁移和可编辑保存仍未完成。
+用户确认以编辑器内常驻预览舞台承接线路试演。第一版已接入真实 runtime，并完成 standalone demo 验收；当时正式控制台迁移和可编辑保存仍未完成。
 
 ## 正式控制台迁移第一波（2026-09-05）
 
-用户确认进入正式开发。第一波在独立控制台新增 `动作工作流` authoring 入口：页面读取当前 active suite 的动作组、素材摘要与 trigger binding，先提供跨状态组的线路总览；原有 `动作素材`、`动作编辑`、`新增动作` 页面继续作为编辑与保存入口。该波次不复制 standalone DOM，不写入新的持久化结构，也不改变 runtime contract。
+用户确认进入正式开发。第一波在独立控制台新增动作线路 authoring 入口：页面读取当前 active suite 的动作组、素材摘要与 trigger binding，先提供跨状态组的线路总览；原有 `动作素材`、`动作编辑`、`新增动作` 页面继续作为编辑与保存入口。该波次不复制 standalone DOM，不写入新的持久化结构，也不改变 runtime contract。
 
 已落地：
 
-- `src/console/action-workflow-panel.ts` 复用 `PetActionEditorModel` 与 workflow view model，输出 active suite 驱动的控制台投影。
-- `src/console/panels.ts` 新增 `workflow` section，保留旧三入口兼容导航。
-- `src/console/app-rendering.ts` 接入统一控制台渲染链路；`src/styles/action-workflow-console.css` 承接工作流总览样式与窄窗口堆叠。
-- 控制台页面提供 standalone blueprint 深链，便于从正式入口回看完整交互基线。
-- 控制台工作流总览已加入受控画布：每个状态组显示静息出发点、动作组节点、SVG 触发连线、触发标签和回落语义；画布数据仍来自 active suite 投影，窄窗口由局部横向滚动承接。
+- 控制台此前通过独立总览投影复用 `PetActionEditorModel` 与 workflow view model，相关实现已在 2026-09-06 产品决策中收敛到完整交互蓝图工作区。
+- `src/console/panels.ts` 此前新增 `workflow` section；现已改为 `blueprint` section，并移除旧总览入口。
+- `src/console/app-rendering.ts` 此前接入独立总览渲染链路；现改为复用 `src/playground/pet-playground-action-orchestration-workflow-demo.ts` 的完整工作区，旧总览专属样式已删除。
+- 控制台交互蓝图已加入受控画布：每个状态组显示静息出发点、动作组节点、SVG 触发连线、触发标签和回落语义；画布数据仍来自 active suite 投影，窄窗口由局部横向滚动承接。
 
-下一波继续接入单一隔离 runtime 预览和 inspector 编辑控件（只读 inspector 已在下方动作总览返工中落地）；保存仍必须复用现有 preferences / action editor 写入路径。
+控制台蓝图已接入单一隔离 runtime 预览和 inspector 检查控件；保存仍必须复用现有 preferences / action editor 写入路径。
 
 ## 控制台动作总览 UI 返工（2026-09-05）
 
 用户反馈迁移第一版入口难以发现、说明文字过多、画布展示空间不足。评审确认「减字 + 大画布 + 入口改名提位」方向后完成返工：
 
-- 入口：`workflow` section 更名为「动作总览」，从动作编辑分组第三位提到第一位（`src/console/panels.ts`）；「动作素材 / 动作编辑 / 新增动作」继续作为编辑下钻入口。
+- 入口：旧 `workflow` section 曾更名为「动作总览」并提到动作编辑分组第一位；2026-09-06 已按产品决策改为 `blueprint` section 的「交互蓝图」，旧总览入口删除；「动作素材 / 动作编辑 / 新增动作」继续作为具体编辑入口。
 - 减字：删除 intro 卡片、「迁移第一波」status strip、不可点击的装饰状态条、每组重复的 summary 列表和 chain 卡片；页面收敛为「可点击状态组 tab 工具条 + 线路画布 + 节点 inspector」，工具条右侧保留「交互蓝图」深链与「进入动作编辑」。
-- 画布：`src/console/action-workflow-panel.ts` 与 `src/styles/action-workflow-console.css` 重写。hub 出发点展示当前套组静息图；动作节点加大并展示封面、素材计数、模板时长、回落目标与状态 chip；画布 auto-fit 缩放（视口自适应约 50%-100%，手动 55%-125%）；宽窗口（>1200px）下画布 + 292px inspector 填满工作区剩余高度并各自局部滚动，窄窗口顺序堆叠、画布保留 clamp 高度。
-- 交互：tab 切换状态组、节点点击选择并同步 inspector（触发摘要 / 动作素材 / 行为参数 / 「在动作编辑中调整」入口）、缩放控件与 auto-fit 重置；控制台内仍为只读投影，线路点击试演继续由 standalone 蓝图承接。
-- 测试：`src/console/action-workflow-panel.test.ts` 重写为 4 项（结构投影与冗余结构移除、tab 切换、节点选择、手动缩放与自适应重置）；`src/console/app.test.ts` 导航顺序断言同步更新。
+- 画布：旧总览曾使用独立画布样式；现由完整蓝图工作区统一承载。hub 出发点展示当前套组静息图；动作节点展示封面、素材计数、模板时长、回落目标与状态 chip；画布保留 auto-fit 缩放、inspector 局部滚动和窄窗口顺序堆叠。
+- 交互：tab 切换状态组、节点点击选择并同步 inspector（触发摘要 / 动作素材 / 行为参数 / 「在动作编辑中调整」入口）、缩放控件与 auto-fit 重置；完整蓝图现在直接在控制台运行，standalone 帧与控制台共用同一套线路试演能力。
+- 测试：旧总览测试已随实现删除；完整蓝图测试覆盖结构投影、tab 切换、节点选择、线路试演、手动缩放与自适应重置；`src/console/app.test.ts` 覆盖控制台直接进入 `blueprint`。
 
 2026-09-05 验证记录（headless Chrome，DPR 1，`http://localhost:1420/?view=console&section=workflow`）：
 
@@ -401,7 +418,7 @@ Wave 1 以后如需真实业务投影，优先增加独立的 workflow view mode
 
 ### standalone 窗口 chrome 迭代记录（2026-09-05，DPR 1）
 
-从控制台「交互蓝图」深链进入 standalone 帧后缺少返回入口，且 playground shell 未给 macOS overlay 红绿灯（16,18）预留标题栏空间。处理方式：在 playground shell 层为所有 standalone 帧统一加 40px 标题栏条带——整条为 `data-tauri-drag-region` 拖拽区，左侧 84px 安全区内放「返回控制台」链接（固定跳回 `?view=console&section=workflow`）；stage 以 padding-top 预留条带高度，三个全屏 standalone demo（动作编排 / 控制台蓝图 / Lab 蓝图）的 `min-height: 100vh` 改为减去条带高度。默认帧（带 demo 导航）不渲染该条带。
+从控制台「交互蓝图」深链进入 standalone 帧后缺少返回入口，且 playground shell 未给 macOS overlay 红绿灯（16,18）预留标题栏空间。处理方式：在 playground shell 层为所有 standalone 帧统一加 40px 标题栏条带——整条为 `data-tauri-drag-region` 拖拽区，左侧 84px 安全区内放「返回控制台」链接（固定跳回 `?view=console&section=blueprint`）；stage 以 padding-top 预留条带高度，三个全屏 standalone demo（动作编排 / 控制台蓝图 / Lab 蓝图）的 `min-height: 100vh` 改为减去条带高度。默认帧（带 demo 导航）不渲染该条带。
 
 复验结果（headless Chromium，standalone URL）：标题栏 40px、返回按钮 x=84 不与红绿灯区重叠；`800x600` 与 `560x420` 页面级横向 / 纵向 overflow 均为 0；默认帧无条带、导航正常。截图仅本机临时产物，不提交。
 

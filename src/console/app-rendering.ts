@@ -29,7 +29,8 @@ import type {
 } from "../state/pet-preferences";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
-import { resolveSuiteAppearanceSources } from "../suite/pet-suite-asset-resolver";
+import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
+import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import {
 	renderActionEditorActionCardList,
 	renderActionEditorAdvancedWorkspace,
@@ -41,7 +42,6 @@ import {
 	type CustomActionGroupDraft,
 	type PetActionEditorActionGroupFilter,
 } from "./action-editor";
-import { renderActionWorkflowPanel } from "./action-workflow-panel";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
 import { renderAiSettingsPanel } from "./ai-settings";
 import {
@@ -397,9 +397,10 @@ function renderConsoleWorkspace({
 		activeSection,
 		aiSettingsPage,
 	});
+	const isImmersiveWorkspace = activeSection === "blueprint";
 
 	return `
-		<section class="pet-console-workspace" data-console-workspace="${sectionMeta.id}" aria-labelledby="pet-console-workspace-title">
+		<section class="pet-console-workspace${isImmersiveWorkspace ? " pet-console-workspace--immersive" : ""}" data-console-workspace="${sectionMeta.id}"${isImmersiveWorkspace ? ' data-console-workspace-mode="immersive"' : ""} aria-labelledby="pet-console-workspace-title">
 			<header class="pet-console-workspace__header" data-console-workspace-header>
 				<div class="pet-console-workspace__heading">
 					<p class="pet-console-section__eyebrow">${escapeHtml(workspaceMeta.eyebrow)}</p>
@@ -582,20 +583,11 @@ export function renderConsoleMarkup({
 							isDiscoveringAiModels,
 						})
 						: activeSection === "assets" ||
-							  activeSection === "workflow" ||
+							  activeSection === "blueprint" ||
 							  activeSection === "action-editor" ||
 							  activeSection === "action-create"
-							? activeSection === "workflow"
-								? renderActionWorkflowPanel({
-										suiteName: activeSuite.name,
-										appearanceSources: resolveSuiteAppearanceSources(activeSuite),
-										actionEditorActionGroupSettings,
-										actionGroups,
-										createdActionGroups,
-										actionGroupMaterialPools,
-										removedActionEditorActionGroupIds,
-										triggerBindings,
-									})
+							? activeSection === "blueprint"
+								? renderActionWorkflowWorkspace(createActionWorkflowPreviewData(activeSuite))
 								: renderActionEditorPanelMarkup({
 									section: activeSection,
 									appearance,

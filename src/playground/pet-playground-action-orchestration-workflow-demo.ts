@@ -14,12 +14,13 @@ import {
 } from './pet-action-orchestration-workflow-view-model';
 
 const ACTION_WORKFLOW_DATA = createActionWorkflowPreviewData();
-const ACTION_WORKFLOW_VIEW_MODEL = ACTION_WORKFLOW_DATA.viewModel;
-const DEFAULT_STATE_GROUP_ID: PetActionEditorStateGroupId = ACTION_WORKFLOW_VIEW_MODEL.stateGroups.some(
-	(group) => group.id === 'user-feedback',
-)
-	? 'user-feedback'
-	: (ACTION_WORKFLOW_VIEW_MODEL.stateGroups[0]?.id ?? 'idle');
+export type ActionWorkflowWorkspaceData = ReturnType<typeof createActionWorkflowPreviewData>;
+
+function resolveDefaultStateGroupId(viewModel: ActionWorkflowWorkspaceData['viewModel']): PetActionEditorStateGroupId {
+	return viewModel.stateGroups.some((group) => group.id === 'user-feedback')
+		? 'user-feedback'
+		: (viewModel.stateGroups[0]?.id ?? 'idle');
+}
 
 function renderWorkflowChip(label: string, tone: PetActionWorkflowTone = 'neutral'): string {
 	return `<span class="pet-ui-tag pet-action-workflow__chip" data-tone="${tone}">${label}</span>`;
@@ -88,22 +89,22 @@ function actionPort(index: number): { x: number; y: number } {
 	return { x: ACTION_NODE.x, y: actionRowTop(index) + ACTION_NODE.portY };
 }
 
-function canPreviewChain(chain: WorkflowChain): boolean {
+function canPreviewChain(data: ActionWorkflowWorkspaceData, chain: WorkflowChain): boolean {
 	return chain.trigger.bound && chain.action.enabledCount > 0
-		&& ACTION_WORKFLOW_DATA.projection.actionGroups.some((group) => group.id === chain.action.id);
+		&& data.projection.actionGroups.some((group) => group.id === chain.action.id);
 }
 
-function renderTriggerEdge(chain: WorkflowChain, index: number, graphHeight: number, active: boolean, phase: WorkflowPhase): string {
+function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowChain, index: number, graphHeight: number, active: boolean, phase: WorkflowPhase): string {
 	const from = hubPort(graphHeight);
 	const to = actionPort(index);
 	const bend = (to.x - from.x) / 2;
 	const classes = [
 		'pet-action-workflow__graph-edge',
 		active && phase !== 'idle' ? 'is-active' : '',
-		canPreviewChain(chain) ? '' : 'is-unbound',
+		canPreviewChain(data, chain) ? '' : 'is-unbound',
 	].filter(Boolean).join(' ');
 	const d = `M ${from.x} ${from.y} C ${from.x + bend} ${from.y}, ${to.x - bend} ${to.y}, ${to.x} ${to.y}`;
-	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="trigger" d="${d}" />${canPreviewChain(chain) ? `<path class="pet-action-workflow__graph-edge-hit" data-action-workflow-edge-trigger-chain="${chain.id}" d="${d}" aria-hidden="true" />` : ''}`;
+	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="trigger" d="${d}" />${canPreviewChain(data, chain) ? `<path class="pet-action-workflow__graph-edge-hit" data-action-workflow-edge-trigger-chain="${chain.id}" d="${d}" aria-hidden="true" />` : ''}`;
 }
 
 function renderReturnEdge(chain: WorkflowChain, index: number, graphHeight: number, phase: WorkflowPhase): string {
@@ -119,7 +120,7 @@ function renderReturnEdge(chain: WorkflowChain, index: number, graphHeight: numb
 	return `<path class="${classes}" data-action-workflow-edge="${chain.id}" data-action-workflow-edge-kind="fallback" d="M ${from.x} ${from.y} C ${from.x - bend} ${from.y + bulge}, ${to.x + bend} ${to.y + bulge}, ${to.x} ${to.y}" />`;
 }
 
-function renderTriggerEdgeLabels(group: WorkflowStateGroup, graphHeight: number): string {
+function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, graphHeight: number): string {
 	const chainIndicesByTriggerId = new Map<string, number[]>();
 	group.chains.forEach((chain, index) => {
 		const indices = chainIndicesByTriggerId.get(chain.trigger.id) ?? [];
@@ -137,7 +138,7 @@ function renderTriggerEdgeLabels(group: WorkflowStateGroup, graphHeight: number)
 		const to = actionPort(medianIndex);
 		const midX = (from.x + to.x) / 2;
 		const midY = (from.y + to.y) / 2;
-		return canPreviewChain(chain)
+		return canPreviewChain(data, chain)
 				? `<button type="button" class="pet-action-workflow__edge-label" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" data-action-workflow-edge-trigger-chain="${chain.id}" aria-label="触发${chain.action.name}">${chain.trigger.name}</button>`
 				: `<span class="pet-action-workflow__edge-label is-unbound" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" title="${chain.trigger.bound ? '没有可用动作素材' : '未绑定动作组'}">${chain.trigger.name}</span>`;
 	}).join('');
@@ -155,7 +156,7 @@ function renderHubNode(graphHeight: number, current: boolean): string {
 	`;
 }
 
-function renderGraphCanvas(group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number, settledChainId: string | null = null): string {
+function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number, settledChainId: string | null = null): string {
 	const graphHeight = graphHeightFor(group.chains.length);
 	return `
 		<div class="pet-action-workflow__canvas" data-action-workflow-canvas>
@@ -178,10 +179,10 @@ function renderGraphCanvas(group: WorkflowStateGroup, selectedNodeId: string, ac
 						</defs>
 						${group.chains.map((chain, index) => {
 							const active = index === activeChainIndex;
-							return `${renderTriggerEdge(chain, index, graphHeight, active, phase)}${active ? renderReturnEdge(chain, index, graphHeight, phase) : ''}`;
+							return `${renderTriggerEdge(data, chain, index, graphHeight, active, phase)}${active ? renderReturnEdge(chain, index, graphHeight, phase) : ''}`;
 						}).join('')}
 					</svg>
-					${renderTriggerEdgeLabels(group, graphHeight)}
+					${renderTriggerEdgeLabels(data, group, graphHeight)}
 					${renderHubNode(graphHeight, phase !== 'error' && settledChainId === null)}
 					${group.chains.map((chain, index) => {
 						const active = index === activeChainIndex;
@@ -219,12 +220,12 @@ function renderRuntimePreview(): string {
 	`;
 }
 
-function renderRouteOverview(currentGroupId: PetActionEditorStateGroupId): string {
+function renderRouteOverview(data: ActionWorkflowWorkspaceData, currentGroupId: PetActionEditorStateGroupId): string {
 	return `
 		<section class="pet-action-workflow__route-overview" data-action-workflow-route-overview>
 			<div class="pet-action-workflow__route-overview-header"><div><p class="pet-action-workflow__kicker">线路总览</p><strong>所有状态组的动作去向</strong></div><span>点击线路切换局部画布</span></div>
 			<div class="pet-action-workflow__route-map">
-				${ACTION_WORKFLOW_VIEW_MODEL.stateGroups.map((state) => `
+				${data.viewModel.stateGroups.map((state) => `
 					<button class="pet-action-workflow__route-lane${state.id === currentGroupId ? ' is-current' : ''}" type="button" data-action-workflow-route-state="${state.id}">
 						<span class="pet-action-workflow__route-state"><i aria-hidden="true"></i>${state.navLabel}</span>
 						<span class="pet-action-workflow__route-actions">${state.chains.slice(0, 3).map((chain) => `<em>${chain.action.name}</em>`).join('')}${state.chains.length > 3 ? `<small>+${state.chains.length - 3}</small>` : ''}</span>
@@ -317,13 +318,13 @@ function renderInspector(group: WorkflowStateGroup, chain: WorkflowChain, select
 	`;
 }
 
-function renderWorkspace(group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex = -1, phase: WorkflowPhase = 'idle', zoom = 1): string {
+function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex = -1, phase: WorkflowPhase = 'idle', zoom = 1): string {
 	const selectedChain = group.chains.find((chain) => chain.action.id === selectedNodeId) ?? group.chains[0];
 	return `
 		<div class="pet-action-workflow__window" data-action-workflow-state="${group.id}">
 			<aside class="pet-action-workflow__sidebar" aria-label="状态组导航" data-action-workflow-tab-bar>
 				<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation>
-					${ACTION_WORKFLOW_VIEW_MODEL.stateGroups.map((state) => `
+					${data.viewModel.stateGroups.map((state) => `
 						<button
 							class="pet-action-workflow__state-nav-item"
 							type="button"
@@ -335,7 +336,7 @@ function renderWorkspace(group: WorkflowStateGroup, selectedNodeId: string, acti
 						</button>
 					`).join('')}
 				</nav>
-				<span class="pet-action-workflow__suite-chip">${renderWorkflowChip(`${ACTION_WORKFLOW_VIEW_MODEL.suiteName} · 示例套组`, 'neutral')}</span>
+				<span class="pet-action-workflow__suite-chip">${renderWorkflowChip(data.viewModel.suiteName, 'neutral')}</span>
 				<p class="pet-action-workflow__state-rule">${group.ruleSummary}</p>
 			</aside>
 			<main class="pet-action-workflow__main">
@@ -343,9 +344,9 @@ function renderWorkspace(group: WorkflowStateGroup, selectedNodeId: string, acti
 					<span class="pet-ui-status-strip__label">链路</span>
 					<span class="pet-ui-status-strip__meta">${group.chains.length} 条 · ${group.navLabel}</span>
 				</div>
-				${renderRouteOverview(group.id)}
+				${renderRouteOverview(data, group.id)}
 				<div class="pet-action-workflow__workspace">
-					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(group, selectedNodeId, activeChainIndex, phase, zoom)}</div>
+					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom)}</div>
 					<div class="pet-action-workflow__detail-rail">
 						${renderRuntimePreview()}
 						<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host>${renderInspector(group, selectedChain, selectedNodeId)}</div>
@@ -359,23 +360,23 @@ function renderWorkspace(group: WorkflowStateGroup, selectedNodeId: string, acti
 type WorkflowChain = PetActionWorkflowChain;
 type WorkflowStateGroup = PetActionWorkflowStateGroup;
 
-function setupActionWorkflowInteraction(root: HTMLElement): () => void {
-	const host = root.querySelector<HTMLElement>('[data-action-workflow-demo-root]');
+function setupActionWorkflowInteraction(root: HTMLElement, data: ActionWorkflowWorkspaceData): () => void {
+	const host = root.querySelector<HTMLElement>('[data-action-workflow-demo-root], [data-action-workflow-blueprint-root]');
 	if (!host) {
 		return () => {};
 	}
 
-	let stateGroupId: PetActionEditorStateGroupId = DEFAULT_STATE_GROUP_ID;
+	let stateGroupId: PetActionEditorStateGroupId = resolveDefaultStateGroupId(data.viewModel);
 	let playback: WorkflowPreviewState = { phase: 'idle', chain: null, lastChain: null, message: null };
 	let settledChainId: string | null = null;
 	let zoom = 1;
 	let autoFitZoom = true;
 	let selectedNodeId =
-		ACTION_WORKFLOW_VIEW_MODEL.stateGroups.find((group) => group.id === stateGroupId)?.chains[0]?.action.id ??
-		ACTION_WORKFLOW_VIEW_MODEL.stateGroups[0]?.chains[0]?.action.id ??
+		data.viewModel.stateGroups.find((group) => group.id === stateGroupId)?.chains[0]?.action.id ??
+		data.viewModel.stateGroups[0]?.chains[0]?.action.id ??
 		'';
-	const currentGroup = (): WorkflowStateGroup => ACTION_WORKFLOW_VIEW_MODEL.stateGroups.find((group) => group.id === stateGroupId)!;
-	host.innerHTML = renderWorkspace(currentGroup(), selectedNodeId);
+	const currentGroup = (): WorkflowStateGroup => data.viewModel.stateGroups.find((group) => group.id === stateGroupId)!;
+	host.innerHTML = renderWorkspace(data, currentGroup(), selectedNodeId);
 	// In the standalone review frame the compact tab bar moves into the shell
 	// titlebar next to the back link; in the default playground frame it stays
 	// as the workspace's own top bar.
@@ -411,7 +412,7 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 		const focusedNode = focused?.dataset.actionWorkflowNode;
 		const group = currentGroup();
 		const activeIndex = group.chains.findIndex((chain) => chain.id === playback.chain?.id);
-		canvasHost.innerHTML = renderGraphCanvas(group, selectedNodeId, activeIndex, playback.phase, resolveEffectiveZoom(), settledChainId);
+		canvasHost.innerHTML = renderGraphCanvas(data, group, selectedNodeId, activeIndex, playback.phase, resolveEffectiveZoom(), settledChainId);
 		const nextViewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
 		nextViewport.scrollLeft = scrollLeft;
 		nextViewport.scrollTop = scrollTop;
@@ -427,7 +428,7 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 		selectedNodeId = chain.action.id;
 		inspectorHost.innerHTML = renderInspector(group, chain, selectedNodeId);
 	};
-	const preview = mountActionWorkflowPreview(previewHost, ACTION_WORKFLOW_DATA, (state) => {
+	const preview = mountActionWorkflowPreview(previewHost, data, (state) => {
 		playback = state;
 		// Keep the last landed node highlighted until the next visual transition completes.
 		if (state.phase === 'idle' || state.phase === 'error') settledChainId = null;
@@ -461,7 +462,7 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 			renderInspectorSelection();
 		} else if (button.dataset.actionWorkflowEdgeTriggerChain) {
 			const chain = currentGroup().chains.find((candidate) => candidate.id === button.dataset.actionWorkflowEdgeTriggerChain);
-			if (chain && canPreviewChain(chain)) preview.play(chain);
+			if (chain && canPreviewChain(data, chain)) preview.play(chain);
 			return;
 		} else if ('actionWorkflowReplay' in button.dataset) {
 			preview.replay();
@@ -505,19 +506,26 @@ function setupActionWorkflowInteraction(root: HTMLElement): () => void {
 	};
 }
 
+export function renderActionWorkflowWorkspace(data: ActionWorkflowWorkspaceData): string {
+	const defaultStateGroupId = resolveDefaultStateGroupId(data.viewModel);
+	const defaultGroup = data.viewModel.stateGroups.find((group) => group.id === defaultStateGroupId) ??
+		data.viewModel.stateGroups[0];
+
+	return `
+		<section class="pet-playground-demo pet-action-workflow" data-action-workflow-demo-root data-action-workflow-blueprint-root>
+			${defaultGroup ? renderWorkspace(data, defaultGroup, defaultGroup.chains[0]?.action.id ?? '') : ''}
+		</section>
+	`.trim();
+}
+
+export function mountActionWorkflowWorkspace(root: HTMLElement, data: ActionWorkflowWorkspaceData): () => void {
+	return setupActionWorkflowInteraction(root, data);
+}
+
 export const petPlaygroundActionOrchestrationWorkflowDemo: PetPlaygroundDemoDefinition = {
 	id: 'action-orchestration-workflow',
-	label: '动作编排工作流',
-	description: '从 PetActionEditorModel 投影的触发入口、动作组与回落目标工作流 demo',
-	render: () => {
-		const defaultGroup = ACTION_WORKFLOW_VIEW_MODEL.stateGroups.find((group) => group.id === DEFAULT_STATE_GROUP_ID) ??
-			ACTION_WORKFLOW_VIEW_MODEL.stateGroups[0];
-
-		return `
-			<section class="pet-playground-demo pet-action-workflow" data-action-workflow-demo-root>
-				${defaultGroup ? renderWorkspace(defaultGroup, defaultGroup.chains[0].action.id) : ''}
-			</section>
-		`.trim();
-	},
-	setup: (root) => setupActionWorkflowInteraction(root),
+	label: '交互蓝图',
+	description: '查看并试演当前桌宠的触发入口、动作组与回落线路',
+	render: () => renderActionWorkflowWorkspace(ACTION_WORKFLOW_DATA),
+	setup: (root) => mountActionWorkflowWorkspace(root, ACTION_WORKFLOW_DATA),
 };

@@ -140,11 +140,11 @@ export const PET_CONSOLE_SECTIONS = [
 		summary: "连接 provider、选择模型并保存本机凭据。",
 	},
 	{
-		id: "workflow",
+		id: "blueprint",
 		group: "action-editor",
-		title: "动作总览",
-		eyebrow: "Overview",
-		summary: "在线路画布上总览每个状态组的触发、动作与回落。",
+		title: "交互蓝图",
+		eyebrow: "Blueprint",
+		summary: "查看并试演当前桌宠的触发入口、动作组与回落线路。",
 	},
 	{
 		id: "assets",

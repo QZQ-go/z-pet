@@ -15,11 +15,8 @@ import {
 	resetActionEditorPickerState,
 } from "./action-editor-panel";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
-import {
-	createActionWorkflowConsoleViewModel,
-	mountActionWorkflowPanelInteractions,
-} from "./action-workflow-panel";
-import { resolveSuiteAppearanceSources } from "../suite/pet-suite-asset-resolver";
+import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
+import { mountActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormStage,
@@ -56,7 +53,7 @@ export interface MountedConsoleSectionInteractions {
 	dividerPanelCleanup: (() => void) | null;
 	traitsPanelCleanup: (() => void) | null;
 	labCleanup: (() => void) | null;
-	workflowPanelCleanup: (() => void) | null;
+	actionBlueprintCleanup: (() => void) | null;
 }
 
 export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSectionInteractions {
@@ -68,7 +65,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		dividerPanelCleanup: null,
 		traitsPanelCleanup: null,
 		labCleanup: null,
-		workflowPanelCleanup: null,
+		actionBlueprintCleanup: null,
 	};
 }
 
@@ -82,7 +79,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.dividerPanelCleanup?.();
 	mounted.traitsPanelCleanup?.();
 	mounted.labCleanup?.();
-	mounted.workflowPanelCleanup?.();
+	mounted.actionBlueprintCleanup?.();
 
 	mounted.aiRootEventsController = null;
 	mounted.galleryRootEventsController = null;
@@ -91,7 +88,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.dividerPanelCleanup = null;
 	mounted.traitsPanelCleanup = null;
 	mounted.labCleanup = null;
-	mounted.workflowPanelCleanup = null;
+	mounted.actionBlueprintCleanup = null;
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -505,30 +502,12 @@ export function mountActiveConsoleSectionInteractions({
 		});
 	}
 
-	if (activeSection === "workflow") {
-		mounted.workflowPanelCleanup = mountActionWorkflowPanelInteractions({
+	if (activeSection === "blueprint") {
+		const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
+		mounted.actionBlueprintCleanup = mountActionWorkflowWorkspace(
 			root,
-			idleImageSrc: (() => {
-				const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
-				return resolveSuiteAppearanceSources(activeSuite).idle ?? null;
-			})(),
-			createViewModel: () => {
-				const preferences = getPreferences();
-				const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
-				return createActionWorkflowConsoleViewModel({
-					suiteName: activeSuite.name,
-					appearanceSources: resolveSuiteAppearanceSources(activeSuite),
-					actionEditorActionGroupSettings:
-						preferences.actionEditorActionGroupSettings,
-					actionGroups: preferences.actionGroups,
-					createdActionGroups: preferences.createdActionGroups,
-					actionGroupMaterialPools: preferences.actionGroupMaterialPools,
-					removedActionEditorActionGroupIds:
-						preferences.removedActionEditorActionGroupIds ?? [],
-					triggerBindings: preferences.triggerBindings,
-				});
-			},
-		});
+			createActionWorkflowPreviewData(activeSuite),
+		);
 	}
 
 	if (

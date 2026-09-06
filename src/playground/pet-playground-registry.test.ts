@@ -24,7 +24,7 @@ describe('pet-playground-registry', () => {
 		expect(getPetPlaygroundDemoById('conversation-workspace-blueprint')?.label).toBe('聊天工作区蓝图');
 		expect(getPetPlaygroundDemoById('settings-workspace-blueprint')?.label).toBe('设置工作区蓝图');
 		expect(getPetPlaygroundDemoById('pet-action-review')?.label).toBe('桌宠动作开发控制台');
-		expect(getPetPlaygroundDemoById('action-orchestration-workflow')?.label).toBe('动作编排工作流');
+		expect(getPetPlaygroundDemoById('action-orchestration-workflow')?.label).toBe('交互蓝图');
 		expect(getPetPlaygroundDemoById('pet-console-toast-feedback')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('action-group-card-refactor')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('pet-applied-actions')).toBeUndefined();
