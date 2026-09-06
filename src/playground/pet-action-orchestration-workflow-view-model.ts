@@ -32,6 +32,7 @@ export interface PetActionWorkflowActionGroup {
 
 export interface PetActionWorkflowTrigger {
 	id: string;
+	token?: PetTriggerToken;
 	name: string;
 	source: string;
 	bound: boolean;
@@ -174,6 +175,7 @@ function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
 		id: createChainId('unbound', token),
 		trigger: {
 			id: `trigger-${token}`,
+			token,
 			name: semantic.label,
 			source: semantic.source,
 			bound: false,
@@ -254,6 +256,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		fallbackChainsFor(actionGroup.summary.stateGroupId).push(
 			createBoundChain(token, {
 				id: `trigger-${token}`,
+				token,
 				name: semantic.label,
 				source: semantic.source,
 				bound: true,

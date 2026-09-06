@@ -769,7 +769,15 @@ button.pet-action-workflow__edge-label:focus-visible {
 	border-style: dashed;
 	color: var(--pet-ui-text-muted);
 	font-weight: 500;
-	pointer-events: none;
+	cursor: pointer;
+}
+
+button.pet-action-workflow__edge-label.is-unbound:hover,
+button.pet-action-workflow__edge-label.is-unbound:focus-visible {
+	border-color: var(--pet-ui-accent);
+	color: var(--pet-ui-accent-hover);
+	background: var(--pet-ui-surface);
+	outline: none;
 }
 
 .pet-action-workflow__chain-list {

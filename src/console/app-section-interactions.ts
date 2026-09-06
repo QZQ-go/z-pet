@@ -517,20 +517,20 @@ export function mountActiveConsoleSectionInteractions({
 		const blueprintRoot = root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]");
 		if (blueprintRoot) {
 			const handleNavigate = (event: Event): void => {
-				const detail = (event as CustomEvent<{ section: "assets" | "action-editor"; actionGroupId: string; stateGroupId?: string }>).detail;
-				if (!detail?.actionGroupId) return;
+				const detail = (event as CustomEvent<{ section: "assets" | "action-editor"; actionGroupId?: string; stateGroupId?: string; triggerToken?: string }>).detail;
+				if (!detail) return;
 				if (detail.stateGroupId) {
 					actionEditorPanelState.activeActionGroupFilter = detail.stateGroupId as typeof actionEditorPanelState.activeActionGroupFilter;
 					actionEditorPanelState.activeActionGroupPage = 1;
 				}
-				if (detail.section === "assets") {
+				if (detail.section === "assets" && detail.actionGroupId) {
 					actionEditorPanelState.activeAssetsPage = "material-manager";
 					actionEditorPanelState.activeMaterialManagerActionGroupId = detail.actionGroupId;
 					actionEditorPanelState.activeMaterialManagerReturnPage = "list";
 					actionEditorPanelState.activePickerActionGroupId = null;
-				} else {
+				} else if (detail.section === "action-editor") {
 					actionEditorPanelState.activeAssetsPage = "advanced-editor";
-					actionEditorPanelState.activePreviewActionGroupId = detail.actionGroupId;
+					actionEditorPanelState.activePreviewActionGroupId = detail.actionGroupId ?? null;
 					actionEditorPanelState.activeMaterialManagerActionGroupId = null;
 				}
 				actionEditorPanelState.openActionGroupMenuId = null;

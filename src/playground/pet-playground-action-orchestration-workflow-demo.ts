@@ -141,7 +141,7 @@ function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, group: Workf
 		const midY = (from.y + to.y) / 2;
 		return canPreviewChain(data, chain)
 				? `<button type="button" class="pet-action-workflow__edge-label" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" data-action-workflow-edge-trigger-chain="${chain.id}" aria-label="触发${chain.action.name}">${chain.trigger.name}</button>`
-				: `<span class="pet-action-workflow__edge-label is-unbound" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" title="${chain.trigger.bound ? '没有可用动作素材' : '未绑定动作组'}">${chain.trigger.name}</span>`;
+				: `<button type="button" class="pet-action-workflow__edge-label is-unbound" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" data-action-workflow-edge-unavailable="${chain.id}" aria-label="${chain.trigger.bound ? '没有可用动作素材' : '未绑定动作组'}：${chain.trigger.name}">${chain.trigger.name}</button>`;
 	}).join('');
 }
 
@@ -276,6 +276,7 @@ function renderInspector(group: WorkflowStateGroup, chain: WorkflowChain, select
 	const isSelectedAction = action.id === selectedNodeId;
 	const selectedNode = isSelectedAction ? 'action' : chain.trigger.id === selectedNodeId ? 'trigger' : 'fallback';
 	const isEditableAction = !action.id.startsWith('unbound-');
+	const isUnavailableAction = action.statusLabel === '未绑定' || action.statusLabel === '无素材';
 
 	return `
 		<aside class="pet-action-workflow__inspector" data-action-workflow-inspector data-action-workflow-selected="${selectedNode}">
@@ -333,6 +334,10 @@ function renderInspector(group: WorkflowStateGroup, chain: WorkflowChain, select
 					<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作编辑入口">
 						<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button>
 						<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-edit-behavior="${action.id}">编辑行为</button>
+					</div>
+				` : isUnavailableAction && chain.trigger.token ? `
+					<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="触发修复入口">
+						<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-edit-trigger="${chain.trigger.token}">进入触发绑定</button>
 					</div>
 				` : ''}
 		</aside>
@@ -472,10 +477,16 @@ function setupActionWorkflowInteraction(root: HTMLElement, data: ActionWorkflowW
 
 	const handleClick = (event: Event): void => {
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-edit-behavior]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-edit-behavior], [data-action-workflow-edit-trigger]')
 			: null;
 		if (!button || !(host.contains(button) || tabBarHost.contains(button))) return;
-		if (button.dataset.actionWorkflowEditAssets || button.dataset.actionWorkflowEditBehavior) {
+		if (button.dataset.actionWorkflowEditTrigger) {
+			host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+				bubbles: true,
+				detail: { section: 'action-editor', stateGroupId, triggerToken: button.dataset.actionWorkflowEditTrigger },
+			}));
+			return;
+		} else if (button.dataset.actionWorkflowEditAssets || button.dataset.actionWorkflowEditBehavior) {
 			const section = button.dataset.actionWorkflowEditAssets ? 'assets' : 'action-editor';
 			host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
 				bubbles: true,
@@ -485,6 +496,20 @@ function setupActionWorkflowInteraction(root: HTMLElement, data: ActionWorkflowW
 					stateGroupId,
 				},
 			}));
+			return;
+		} else if (button.dataset.actionWorkflowEdgeUnavailable) {
+			const chain = currentGroup().chains.find((candidate) => candidate.id === button.dataset.actionWorkflowEdgeUnavailable);
+			if (chain?.trigger.token) {
+				host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+					bubbles: true,
+					detail: {
+						section: 'action-editor',
+						actionGroupId: chain.action.id.startsWith('unbound-') ? undefined : chain.action.id,
+						stateGroupId,
+						triggerToken: chain.trigger.token,
+					},
+				}));
+			}
 			return;
 		} else if (button.dataset.actionWorkflowRouteState) {
 			selectStateGroup(button.dataset.actionWorkflowRouteState as PetActionEditorStateGroupId);
