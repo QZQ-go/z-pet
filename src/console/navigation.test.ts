@@ -24,6 +24,7 @@ describe("console navigation", () => {
 		actionEditorPanelState.pickerSearchQuery = "phone";
 		actionEditorPanelState.pickerCurrentItemId = "gallery-1";
 		actionEditorPanelState.openActionGroupMenuId = "rest-phone";
+		actionEditorPanelState.activeTriggerToken = "pet-click.head";
 		const syncMarkup = vi.fn();
 
 		mountConsoleNavigation({
@@ -52,6 +53,7 @@ describe("console navigation", () => {
 		expect(openSuiteMenuId).toBeNull();
 		expect(pendingDeleteSuiteId).toBeNull();
 		expect(actionEditorPanelState.openActionGroupMenuId).toBeNull();
+		expect(actionEditorPanelState.activeTriggerToken).toBeNull();
 		expect(actionEditorPanelState.activeAssetsPage).toBe("list");
 		expect(actionEditorPanelState.activePickerActionGroupId).toBeNull();
 		expect(actionEditorPanelState.pickerSearchQuery).toBe("");
