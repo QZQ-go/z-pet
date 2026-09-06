@@ -12,6 +12,10 @@ import {
 } from "../suite/pet-action-group-v2";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
+  DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS,
+  DEFAULT_SYSTEM_ASSET_IDS,
+} from "../asset-store/pet-asset-registry";
+import {
   clampRestDurationMs,
   type PetTriggerBindings,
   type PetTriggerToken,
@@ -28,6 +32,49 @@ import type {
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
+
+function isUnmodifiedDefaultSystemMaterialPool(
+  pool: PetActionEditorResolvedActionGroupMaterialPool,
+): boolean {
+  const defaultAssetIds = DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS[
+    pool.actionGroupId as keyof typeof DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS
+  ];
+
+  const defaultSingleAssetId =
+    DEFAULT_SYSTEM_ASSET_IDS[
+      pool.actionGroupId as keyof typeof DEFAULT_SYSTEM_ASSET_IDS
+    ];
+
+  if (
+    defaultSingleAssetId &&
+    pool.materialRefs.length === 1 &&
+    pool.materialRefs[0]?.enabled &&
+    pool.coverAssetRef?.type === "system" &&
+    pool.coverAssetRef.assetId === defaultSingleAssetId &&
+    pool.materialRefs[0].assetRef.type === "system" &&
+    pool.materialRefs[0].assetRef.assetId === defaultSingleAssetId
+  ) {
+    return true;
+  }
+
+  if (
+    !defaultAssetIds ||
+    pool.coverAssetRef?.type !== "system" ||
+    pool.coverAssetRef.assetId !== defaultAssetIds[0]
+  ) {
+    return false;
+  }
+
+  return (
+    pool.materialRefs.length === defaultAssetIds.length &&
+    pool.materialRefs.every(
+      (material, index) =>
+        material.enabled &&
+        material.assetRef.type === "system" &&
+        material.assetRef.assetId === defaultAssetIds[index],
+    )
+  );
+}
 
 export interface PetRuntimeProjection {
   actionGroups: PetActionEditorActionGroup[];
@@ -303,7 +350,15 @@ export function createPetRuntimeProjectionFromPreferences(
         const actionGroup = actionGroupsV2Projection.actionGroups?.find(
           (candidate) => candidate.id === pool.actionGroupId,
         );
-        return !actionGroup || !appearanceSources[actionGroup.visualSlot];
+        if (!pool.materialRefs.some((material) => material.enabled)) {
+          return false;
+        }
+
+        return !(
+          actionGroup &&
+          appearanceSources[actionGroup.visualSlot] &&
+          isUnmodifiedDefaultSystemMaterialPool(pool)
+        );
       }) ?? preferences.actionGroupMaterialPools,
     removedActionEditorActionGroupIds:
       actionGroupsV2Projection?.removedActionEditorActionGroupIds ??

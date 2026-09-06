@@ -1443,6 +1443,75 @@ describe("pet-runtime", () => {
     });
   });
 
+  it("selects an added system material for head-pat even when the group has a base appearance", async () => {
+    const harness = createRuntimeHarness();
+    const actionEditorModel = createDesktopPetActionEditorModel({
+      appearanceSources: {
+        "feedback-head-pat": "/feedback-head-pat.webp",
+      },
+      actionGroupSettings: {},
+      actionGroupMaterialPools: [
+        {
+          actionGroupId: "feedback-head-pat",
+          coverAssetRef: {
+            type: "system",
+            assetId: "default-pet/feedback-head-pat",
+          },
+          materialRefs: [
+            {
+              assetRef: {
+                type: "system",
+                assetId: "default-pet/feedback-head-pat",
+              },
+              enabled: true,
+            },
+            {
+              assetRef: {
+                type: "system",
+                assetId: "default-pet/rest-looking",
+              },
+              enabled: true,
+              label: "张望",
+            },
+          ],
+        },
+      ],
+    });
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      actionGroups: actionEditorModel.actionGroups,
+      availableActionGroupModes: ["idle", "feedback-head-pat"],
+      triggerBindings: createTestTriggerBindings(),
+      random: () => 0,
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: "play-action-group",
+      actionToken: "feedback-head-pat",
+    });
+
+    expect(harness.stage.className).toBe("pet-stage pet--feedback-head-pat");
+    expect(
+      harness.backFace
+        .querySelector<HTMLImageElement>(".pet-image")
+        ?.getAttribute("src"),
+    ).toContain("pet-xiaoz-rest-looking.webp");
+    expect(runtime.getDiagnosticSnapshot().assetKey).toBe(
+      "feedback-head-pat:material-2",
+    );
+  });
+
   it("rotates action group materials through a shuffled bag before repeating", async () => {
     const harness = createRuntimeHarness();
     const actionEditorModel = createDesktopPetActionEditorModel({

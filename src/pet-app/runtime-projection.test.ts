@@ -302,6 +302,72 @@ describe("createPetRuntimeProjection", () => {
     });
   });
 
+  it("keeps an explicit material pool when the action group also has a base appearance", () => {
+    const projection = createPetRuntimeProjectionFromPreferences({
+      appearanceSources: {
+        "feedback-head-pat": "/feedback-head-pat.webp",
+      },
+      actionEditorActionGroupSettings: {},
+      actionGroups: undefined,
+      createdActionGroups: [],
+      actionGroupsV2: {
+        version: 2,
+        groups: [
+          {
+            id: "feedback-head-pat",
+            source: "system",
+            lifecycle: { state: "active" },
+            display: { name: "摸头反馈组" },
+            behavior: {
+              stateGroupId: "user-feedback",
+              trigger: { triggerRef: "pet-click.head" },
+              motion: { selectedAppliedActionId: null },
+              duration: { type: "fixed", durationMs: 5000 },
+              returnTarget: { type: "previous" },
+            },
+            visual: {
+              slotRef: "feedback-head-pat",
+              materialPool: {
+                coverMaterialId: "head-pat",
+                materials: [
+                  {
+                    id: "head-pat",
+                    assetRef: { type: "system", assetId: "default-pet/rest-looking" },
+                    enabled: true,
+                    label: "张望",
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      removedActionEditorActionGroupIds: [],
+      suiteLibrary: {
+        activeSuiteId: "default-suite",
+        suites: [
+          {
+            id: "default-suite",
+            name: "Default",
+            appearanceSources: {
+              "feedback-head-pat": "/feedback-head-pat.webp",
+            },
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+          },
+        ],
+      },
+    });
+
+    const headPat = projection.actionGroups.find(
+      (group) => group.id === "feedback-head-pat",
+    );
+    expect(headPat?.materialPool.materials).toHaveLength(1);
+    expect(headPat?.materialPool.materials[0]?.label).toBe("张望");
+  });
+
   it("keeps custom action group ids while projecting their runtime action token", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
