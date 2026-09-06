@@ -941,17 +941,25 @@ export function renderConsoleCompactNav({
 			</div>
 			<div class="pet-console-compact-nav__actions">
 				${PET_CONSOLE_SECTIONS.map(
-					(section) => `
+					(section, index) => {
+						const isGroupStart =
+							index > 0 &&
+							PET_CONSOLE_SECTIONS[index - 1].group !== section.group;
+
+						return `
 						<button
 							class="pet-console-compact-nav__action"
 							type="button"
 							data-console-compact-nav-item="${section.id}"
 							data-console-target="${section.id}"
+							data-console-compact-nav-group="${section.group}"
+							${isGroupStart ? 'data-console-compact-nav-group-start="true"' : ""}
 							aria-current="${activeSection === section.id ? "page" : "false"}"
 						>
 							<span>${section.title}</span>
 						</button>
-					`,
+					`;
+					},
 				).join("")}
 			</div>
 		</nav>

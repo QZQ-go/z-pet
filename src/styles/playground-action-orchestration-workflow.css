@@ -1537,6 +1537,34 @@ button.pet-action-workflow__node:focus-visible {
 	padding-left: 84px;
 }
 
+/* Immersive blueprint: the highlighted tab is the only wayfinding; the
+   two-line current-section lockup duplicates it and is hidden. */
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav .pet-console-compact-nav__current {
+	display: none;
+}
+
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav .pet-console-compact-nav__action[data-console-compact-nav-group-start="true"] {
+	position: relative;
+	margin-left: 14px;
+}
+
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav .pet-console-compact-nav__action[data-console-compact-nav-group-start="true"]::before {
+	content: "";
+	position: absolute;
+	left: -8px;
+	top: 50%;
+	width: 1px;
+	height: 16px;
+	transform: translateY(-50%);
+	background: var(--pet-ui-border);
+}
+
+.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav .pet-console-compact-nav__action[aria-current="page"] {
+	background: color-mix(in srgb, var(--pet-console-accent) 12%, transparent);
+	color: var(--pet-console-accent);
+	font-weight: 600;
+}
+
 .pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-main {
 	padding: 0;
 	gap: 0;

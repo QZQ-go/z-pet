@@ -436,6 +436,20 @@ Wave 1 以后如需真实业务投影，优先增加独立的 workflow view mode
 
 复验结果（headless Chromium，standalone URL）：标题栏 40px、返回按钮 x=84 不与红绿灯区重叠；`800x600` 与 `560x420` 页面级横向 / 纵向 overflow 均为 0；默认帧无条带、导航正常。截图仅本机临时产物，不提交。
 
+### 控制台 immersive 顶栏迭代记录（2026-09-07，DPR 1）
+
+控制台蓝图页 immersive 模式的顶部 tab 行原样复用了 compact nav fallback 的两行式「z-pet / 当前 section」标题块，与高亮 tab 重复表达页面名，且 9 个 tab 平铺丢失控制台分组信息。处理方式：immersive 模式下隐藏 `pet-console-compact-nav__current` 标题块；compact nav tab 增加 `data-console-compact-nav-group` / `data-console-compact-nav-group-start` 锚点，按常规 / 动作编辑 / 维护分组以 hairline 分隔；active tab 改为主强调色淡底 pill 作为唯一页面路标。长期规则已回填 `docs/design/control-console-ui-design.md` 的 Framework Contract。
+
+复验结果（headless Chromium，`?view=console-smoke&section=blueprint`）：
+
+| 尺寸 | 观察 |
+| --- | --- |
+| `1100x760` | 标题块移除；3 条分组 hairline；active tab accent pill；无页面级横向 overflow |
+| `820x620` | tab 行完整容纳 9 项；分组与 active 态保持 |
+| `560x420` | tab 行按设计横向局部滚动，active tab 可见；标题块不回归 |
+
+截图仅本机临时产物，不提交。
+
 ## 风险与待决策项
 
 ### 已决策（Wave 0）
