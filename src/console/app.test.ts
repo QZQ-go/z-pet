@@ -345,6 +345,15 @@ describe("console app", () => {
 
 		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-editor-material-manager="feedback-head-pat"]')).not.toBeNull();
+		expect(
+			root.querySelector('[data-action-editor-material-empty="feedback-head-pat"]'),
+		).toBeNull();
+		expect(
+			root.querySelectorAll('[data-action-editor-material-item^="system:default-pet/feedback-head-pat"]').length,
+		).toBe(1);
+		expect(
+			root.querySelector('[data-action-editor-material-enabled-count="feedback-head-pat"]')?.textContent,
+		).toContain("1 张启用");
 
 		cleanup();
 	});
