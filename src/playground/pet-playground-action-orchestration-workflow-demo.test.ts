@@ -267,6 +267,24 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('opens action creation with the active state group context', () => {
+		const { root, cleanup } = mountDemo();
+		const events: Array<{ section: string; stateGroupId: string }> = [];
+		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
+			events.push((event as CustomEvent<{ section: string; stateGroupId: string }>).detail);
+		});
+
+		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		stateSelect.value = 'expression';
+		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		const createAction = root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]');
+		expect(createAction).not.toBeNull();
+		createAction?.click();
+
+		expect(events).toEqual([{ section: 'action-create', stateGroupId: 'expression' }]);
+		cleanup();
+	});
+
 	it('preserves the live stage and playback while selecting nodes and zooming', () => {
 		vi.useFakeTimers();
 		const { root } = mountDemo();

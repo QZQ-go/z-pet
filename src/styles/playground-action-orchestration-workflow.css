@@ -546,6 +546,13 @@
 	cursor: pointer;
 }
 
+.pet-action-workflow__canvas-tools .pet-action-workflow__create-action {
+	margin-right: 8px;
+	border-color: var(--pet-ui-border);
+	background: var(--pet-ui-surface);
+	color: var(--pet-ui-text);
+}
+
 .pet-action-workflow__canvas-tools button:hover,
 .pet-action-workflow__canvas-tools button:focus-visible {
 	border-color: var(--pet-ui-border);

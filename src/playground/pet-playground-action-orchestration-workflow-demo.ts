@@ -177,6 +177,7 @@ function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowSta
 					<small>${group.chains.length} 条触发边</small>
 				</div>
 				<div class="pet-action-workflow__canvas-tools" role="toolbar" aria-label="画布工具">
+					${group.id !== 'idle' ? '<button type="button" class="pet-action-workflow__create-action" title="新增动作" aria-label="新增动作" data-action-workflow-create-action>+</button>' : ''}
 					<button type="button" title="缩小画布" aria-label="缩小画布" data-action-workflow-zoom-out>−</button>
 					<span data-action-workflow-zoom>${Math.round(zoom * 100)}%</span>
 					<button type="button" title="放大画布" aria-label="放大画布" data-action-workflow-zoom-in>+</button>
@@ -477,10 +478,16 @@ function setupActionWorkflowInteraction(root: HTMLElement, data: ActionWorkflowW
 
 	const handleClick = (event: Event): void => {
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-edit-behavior], [data-action-workflow-edit-trigger]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-edit-behavior], [data-action-workflow-edit-trigger], [data-action-workflow-create-action]')
 			: null;
 		if (!button || !(host.contains(button) || tabBarHost.contains(button))) return;
-		if (button.dataset.actionWorkflowEditTrigger) {
+		if ('actionWorkflowCreateAction' in button.dataset && stateGroupId !== 'idle') {
+			host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+				bubbles: true,
+				detail: { section: 'action-create', stateGroupId },
+			}));
+			return;
+		} else if (button.dataset.actionWorkflowEditTrigger) {
 			host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
 				bubbles: true,
 				detail: { section: 'action-editor', stateGroupId, triggerToken: button.dataset.actionWorkflowEditTrigger },

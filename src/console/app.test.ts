@@ -349,6 +349,29 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("opens contextual action creation from the blueprint state group", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		if (!stateSelect) {
+			throw new Error("Expected blueprint state selector to mount");
+		}
+		stateSelect.value = "expression";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-action-workflow-create-action]")?.click();
+
+		expect(root.querySelector('[data-console-workspace="action-create"]')).not.toBeNull();
+		expect(root.querySelector<HTMLSelectElement>("[data-action-editor-create-group-state-group]")?.value).toBe("expression");
+
+		cleanup();
+	});
+
 	it("falls back to the default section for the frozen lab route", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

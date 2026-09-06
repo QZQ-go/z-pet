@@ -267,6 +267,8 @@ function renderActionEditorPanelMarkup({
 										...systemGalleryItems,
 									],
 									draft: customActionGroupDraft,
+									initialStateGroupId: activeActionEditorActionGroupFilter === "all"
+										? undefined : activeActionEditorActionGroupFilter,
 								})
 							: renderActionEditorListWorkspace({
 									listMarkup: isAdvancedSection

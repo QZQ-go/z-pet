@@ -517,7 +517,7 @@ export function mountActiveConsoleSectionInteractions({
 		const blueprintRoot = root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]");
 		if (blueprintRoot) {
 			const handleNavigate = (event: Event): void => {
-				const detail = (event as CustomEvent<{ section: "assets" | "action-editor"; actionGroupId?: string; stateGroupId?: string; triggerToken?: string }>).detail;
+				const detail = (event as CustomEvent<{ section: "assets" | "action-editor" | "action-create"; actionGroupId?: string; stateGroupId?: string; triggerToken?: string }>).detail;
 				if (!detail) return;
 				if (detail.stateGroupId) {
 					actionEditorPanelState.activeActionGroupFilter = detail.stateGroupId as typeof actionEditorPanelState.activeActionGroupFilter;
@@ -532,6 +532,10 @@ export function mountActiveConsoleSectionInteractions({
 					actionEditorPanelState.activeAssetsPage = "advanced-editor";
 					actionEditorPanelState.activePreviewActionGroupId = detail.actionGroupId ?? null;
 					actionEditorPanelState.activeMaterialManagerActionGroupId = null;
+				} else if (detail.section === "action-create") {
+					actionEditorPanelState.activeAssetsPage = "create-group";
+					actionEditorPanelState.customActionGroupDraft = null;
+					resetActionEditorPickerState(actionEditorPanelState);
 				}
 				actionEditorPanelState.openActionGroupMenuId = null;
 				actionEditorPanelState.openMaterialMenuId = null;
