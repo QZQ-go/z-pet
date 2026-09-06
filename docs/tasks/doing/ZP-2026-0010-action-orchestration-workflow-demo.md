@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠动作编排工作流 Demo 开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-09-05
+Updated: 2026-09-06
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -15,6 +15,23 @@ Depends-On: -
 Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠动作编排工作流 Demo 开发路线
+
+## standalone 额头 / 画布头 / 右栏紧凑化迭代（2026-09-06）
+
+用户反馈 standalone 蓝图三处密度问题：标题栏中「返回控制台」与状态组 tab 混排、右端套组提示文字抢眼；画布头部信息两行、偏高；右侧 inspector 的参数控件（48px 高的 select / text input、118px 高的 field）过大。按「现代简约、空间利用」方向完成迭代，全部为 CSS 层改动，markup 与交互契约不变：
+
+- 标题栏：slot 在「返回控制台」与 tab 条之间新增 1px 分隔线（`src/styles/playground.css`，仅 slot 有内容时渲染）；状态组 tab 收敛为分段控件（浅灰底 + hairline 容器、22px 行高、选中项白色浮起 + 强调色文字）；右端套组 chip 从 tag 形态降级为 11px 静音纯文本。
+- 画布头部：标题与「1 个出发点 · N 条触发边」合并为单行 baseline 排布，工具条边框盒高度 49px → 33px，缩放按钮 26px → 24px。
+- 右栏：inspector 通过 shared token 变量压缩 list row（30px 行高、11-12px 字号）与控件（`--pet-ui-control-radius: 7px`、`--pet-ui-control-font-size: 12px`）；field 71px、select / text input 30px；实时预览 header 36px → 32px、状态区 min-height 62px → 52px。参数仍保留表单控件语义，为后续可编辑波次留位。
+- 修复 slot 内 `var(--pet-action-workflow-hairline)` 因 tab 条移出 `.pet-action-workflow` 作用域而失效的问题（分段控件边框改用 `--pet-ui-border` 派生色）。
+- 测试：`npm test`（197 文件 / 1878 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 全部通过。
+
+2026-09-06 验证记录（headless Chrome 152，DPR 1，standalone URL `http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone`）：
+
+- `1100x760`：页面横向 overflow 无；标题栏 41px（分隔线 1x18、tab 分段控件 480px 宽、套组文本右对齐静音）；画布工具条 33px；field 71px / 控件 30px；破图 0。
+- `820x620`：页面横向 overflow 无；tab 条 480px 无需滚动；画布工具条 33px；inspector 270px 宽布局正常。
+- `560x420`：页面横向 overflow 无；tab 分段控件 354px 视口内横向滚动（scrollWidth 480）、不换行溢出标题栏；套组文本按规则隐藏；预览 → 画布 → inspector 顺序堆叠。
+- 截图为本机 `/tmp/zpet-qa/final-*.png`，不提交 Git。
 
 ## standalone chrome 紧凑化迭代（2026-09-05）
 
