@@ -93,6 +93,7 @@ export interface RenderConsoleMarkupOptions {
 	openActionEditorMaterialMenuId: string | null;
 	activeActionEditorPreviewActionGroupId: string | null;
 	activeActionEditorPreviewMaterialId: string | null;
+	activeActionEditorTriggerToken: string | null;
 	pendingDeleteSuiteId: string | null;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	activeActionEditorPickerActionGroupId: string | null;
@@ -166,6 +167,7 @@ function renderActionEditorPanelMarkup({
 	openActionEditorMaterialMenuId,
 	activeActionEditorPreviewActionGroupId,
 	activeActionEditorPreviewMaterialId,
+	activeActionEditorTriggerToken,
 	actionEditorPickerSearchQuery,
 	actionEditorPickerCurrentItemId,
 	customActionGroupDraft,
@@ -188,6 +190,7 @@ function renderActionEditorPanelMarkup({
 	openActionEditorMaterialMenuId: string | null;
 	activeActionEditorPreviewActionGroupId: string | null;
 	activeActionEditorPreviewMaterialId: string | null;
+	activeActionEditorTriggerToken: string | null;
 	actionEditorPickerSearchQuery: string;
 	actionEditorPickerCurrentItemId: string | null;
 	customActionGroupDraft: CustomActionGroupDraft | null;
@@ -280,8 +283,9 @@ function renderActionEditorPanelMarkup({
 													openActionEditorMaterialMenuId,
 												activeActionGroupId:
 													activeActionEditorPreviewActionGroupId,
-												activeMaterialId:
+													activeMaterialId:
 													activeActionEditorPreviewMaterialId,
+													activeTriggerToken: activeActionEditorTriggerToken,
 											})
 										: renderActionEditorActionCardList({
 												actionGroups: actionEditorModel.actionGroups,
@@ -523,6 +527,7 @@ export function renderConsoleMarkup({
 	openActionEditorMaterialMenuId,
 	activeActionEditorPreviewActionGroupId,
 	activeActionEditorPreviewMaterialId,
+	activeActionEditorTriggerToken,
 	pendingDeleteSuiteId,
 	activeActionEditorAssetsPage,
 	activeActionEditorPickerActionGroupId,
@@ -612,6 +617,7 @@ export function renderConsoleMarkup({
 									openActionEditorMaterialMenuId,
 									activeActionEditorPreviewActionGroupId,
 									activeActionEditorPreviewMaterialId,
+									activeActionEditorTriggerToken,
 									actionEditorPickerSearchQuery,
 									actionEditorPickerCurrentItemId,
 									customActionGroupDraft,

@@ -882,6 +882,7 @@ export function renderActionEditorAdvancedWorkspace({
   openMaterialMenuId,
   activeActionGroupId,
   activeMaterialId,
+  activeTriggerToken,
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
   triggerBindings: PetTriggerBindings;
@@ -889,6 +890,7 @@ export function renderActionEditorAdvancedWorkspace({
   openMaterialMenuId?: string | null;
   activeActionGroupId: string | null;
   activeMaterialId?: string | null;
+  activeTriggerToken?: string | null;
 }): string {
   const selectedActionGroup =
     actionGroups.find((actionGroup) => actionGroup.id === activeActionGroupId) ??
@@ -957,7 +959,7 @@ export function renderActionEditorAdvancedWorkspace({
 					<small>${escapeHtml(`${gallerySummary} · ${summary.runtimeActionSummary}`)}</small>
 				</div>
 			</div>
-			<article class="pet-action-editor-action-card pet-action-editor-advanced-layout" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${escapeHtml(groupDefinition.behaviorState)}" data-action-editor-system-role="${escapeHtml(groupDefinition.systemRole ?? "")}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="true">
+			<article class="pet-action-editor-action-card pet-action-editor-advanced-layout" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${escapeHtml(groupDefinition.behaviorState)}" data-action-editor-system-role="${escapeHtml(groupDefinition.systemRole ?? "")}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}" data-action-editor-preview-selected="true" data-action-editor-focus-trigger="${escapeHtml(activeTriggerToken ?? "")}">
 				<section class="pet-action-editor-advanced-stage" aria-label="${escapeHtml(groupDefinition.name)}预览舞台">
 					${renderActionEditorMaterialPreviewPanel({
             actionGroup: selectedActionGroup,

@@ -523,6 +523,7 @@ export function mountActiveConsoleSectionInteractions({
 					actionEditorPanelState.activeActionGroupFilter = detail.stateGroupId as typeof actionEditorPanelState.activeActionGroupFilter;
 					actionEditorPanelState.activeActionGroupPage = 1;
 				}
+				actionEditorPanelState.activeTriggerToken = detail.triggerToken ?? null;
 				if (detail.section === "assets" && detail.actionGroupId) {
 					actionEditorPanelState.activeAssetsPage = "material-manager";
 					actionEditorPanelState.activeMaterialManagerActionGroupId = detail.actionGroupId;
