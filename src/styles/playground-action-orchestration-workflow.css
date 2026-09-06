@@ -81,42 +81,6 @@
 	gap: 4px;
 }
 
-.pet-action-workflow__state-nav-item {
-	display: grid;
-	gap: 2px;
-	min-height: 36px;
-	padding: 6px 10px;
-	border: 1px solid transparent;
-	border-radius: 7px;
-	background: transparent;
-	color: var(--pet-ui-text);
-	font: inherit;
-	text-align: left;
-	cursor: pointer;
-}
-
-.pet-action-workflow__state-nav-item small {
-	color: var(--pet-ui-text-muted);
-	font-size: 11px;
-	line-height: 1.35;
-}
-
-.pet-action-workflow__state-nav-item span {
-	font-size: 13px;
-	font-weight: 600;
-}
-
-.pet-action-workflow__state-nav-item:hover,
-.pet-action-workflow__state-nav-item:focus-visible {
-	background: var(--pet-ui-surface-soft);
-	outline: none;
-}
-
-.pet-action-workflow__state-nav-item[aria-pressed="true"] {
-	border-color: var(--pet-ui-border-strong);
-	background: var(--pet-ui-surface);
-}
-
 .pet-action-workflow__state-rule {
 	margin: 0;
 	color: var(--pet-ui-text-muted);
@@ -137,6 +101,20 @@
 	color: var(--pet-ui-text);
 	font-family: var(--pet-ui-font-display);
 	letter-spacing: 0;
+}
+
+.pet-action-workflow__inspector-actions {
+	display: flex;
+	gap: 8px;
+	margin-top: auto;
+	padding-top: 10px;
+	border-top: 1px solid var(--pet-action-workflow-hairline);
+}
+
+.pet-action-workflow__inspector-actions .pet-ui-button {
+	min-height: 30px;
+	padding: 4px 10px;
+	font-size: 12px;
 }
 
 .pet-action-workflow__kicker {
@@ -518,6 +496,19 @@
 	align-items: baseline;
 	gap: 6px;
 	min-width: 0;
+}
+
+.pet-action-workflow__canvas-toolbar-context {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+
+.pet-action-workflow__canvas-toolbar-context > small {
+	color: var(--pet-ui-text-muted);
+	font-size: 10px;
+	white-space: nowrap;
 }
 
 .pet-action-workflow__canvas-toolbar b {
@@ -1111,30 +1102,31 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-action-workflow__state-nav {
 	display: flex;
-	flex-direction: row;
 	align-items: center;
-	gap: 2px;
+	gap: 8px;
 	min-width: 0;
-	overflow-x: auto;
 }
 
-.pet-action-workflow__state-nav-item {
+.pet-action-workflow__state-picker {
 	display: inline-flex;
 	align-items: baseline;
-	gap: 6px;
-	min-height: 32px;
-	padding: 6px 10px;
-	border-radius: 5px;
-	white-space: nowrap;
+	gap: 8px;
+	min-width: 220px;
 }
 
-.pet-action-workflow__state-nav-item span { font-size: 12px; }
-.pet-action-workflow__state-nav-item small { font-size: 10px; }
+.pet-action-workflow__state-picker-label {
+	flex: none;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	font-weight: 600;
+}
 
-.pet-action-workflow__state-nav-item[aria-pressed="true"] {
-	border-color: var(--pet-ui-accent);
-	background: color-mix(in srgb, var(--pet-ui-accent) 9%, var(--pet-ui-bg));
-	color: var(--pet-ui-accent-hover);
+.pet-action-workflow__state-picker .pet-ui-select {
+	min-height: 32px;
+	padding: 0 34px 0 10px;
+	border-radius: 7px;
+	background-color: color-mix(in srgb, var(--pet-ui-surface-soft) 72%, white 28%);
+	font-size: 13px;
 }
 
 .pet-action-workflow__state-rule {
@@ -1159,25 +1151,27 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-playground-titlebar__slot .pet-action-workflow__state-nav {
 	flex: 0 1 auto;
-	flex-wrap: nowrap;
-	gap: 1px;
-	padding: 2px;
-	border: 1px solid color-mix(in srgb, var(--pet-ui-border) 74%, transparent);
-	border-radius: 7px;
-	background: var(--pet-ui-surface-soft);
+	gap: 6px;
+	padding: 0;
 }
 
-.pet-playground-titlebar__slot .pet-action-workflow__state-nav-item {
-	min-height: 22px;
-	padding: 2px 8px;
-	border-radius: 5px;
+.pet-playground-titlebar__slot .pet-action-workflow__canvas-toolbar-context {
+	gap: 6px;
 }
 
-.pet-playground-titlebar__slot .pet-action-workflow__state-nav-item[aria-pressed="true"] {
-	border-color: transparent;
-	background: var(--pet-ui-surface);
-	color: var(--pet-ui-accent-hover);
-	box-shadow: 0 1px 2px rgba(36, 36, 33, 0.08);
+.pet-playground-titlebar__slot .pet-action-workflow__state-picker {
+	min-width: 190px;
+}
+
+.pet-playground-titlebar__slot .pet-action-workflow__state-picker-label {
+	color: var(--pet-ui-text-subtle);
+	font-size: 10px;
+}
+
+.pet-playground-titlebar__slot .pet-action-workflow__state-picker .pet-ui-select {
+	min-height: 28px;
+	padding-left: 8px;
+	font-size: 12px;
 }
 
 .pet-playground-titlebar__slot .pet-action-workflow__suite-chip .pet-ui-tag {
@@ -1612,19 +1606,11 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__state-nav {
 	flex: 1 1 auto;
-	flex-direction: row;
 	min-width: 0;
-	gap: 4px;
-	overflow-x: auto;
-	overscroll-behavior-x: contain;
-	scrollbar-width: thin;
 }
 
-.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__state-nav-item {
-	flex: 0 0 auto;
-	min-width: 78px;
-	min-height: 32px;
-	padding: 5px 9px;
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__state-picker {
+	min-width: min(260px, 100%);
 }
 
 .pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__suite-chip {

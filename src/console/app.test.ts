@@ -332,6 +332,23 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("opens a focused action editor from the blueprint inspector", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-edit-assets="feedback-head-pat"]')?.click();
+
+		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-material-manager="feedback-head-pat"]')).not.toBeNull();
+
+		cleanup();
+	});
+
 	it("falls back to the default section for the frozen lab route", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

@@ -180,7 +180,12 @@ describe('pet-playground-app', () => {
 		expect(slot?.textContent).toContain('用户反馈');
 		expect(root.querySelector('[data-playground-demo-stage] [data-action-workflow-tab-bar]')).toBeNull();
 
-		slot?.querySelector<HTMLButtonElement>('[data-action-workflow-state-nav="expression"]')?.click();
+		const stateSelect = slot?.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		expect(stateSelect).not.toBeNull();
+		if (stateSelect) {
+			stateSelect.value = 'expression';
+			stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		}
 		expect(root.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
 	});
 

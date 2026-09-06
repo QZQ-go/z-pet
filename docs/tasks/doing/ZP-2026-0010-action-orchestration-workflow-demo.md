@@ -20,7 +20,7 @@ Related: docs/design/action-orchestration-workspace/README.md
 
 产品评审确认直接移除“动作总览”这一层入口。控制台动作编辑分组现在直接进入 `交互蓝图`，复用完整蓝图工作区的线路画布、状态组切换、隔离 runtime 试演与 inspector；旧控制台总览渲染器、专属样式和 `workflow` section 一并删除，不保留兼容路由。控制台蓝图读取当前激活套组，standalone 帧继续作为默认示例套组的验证入口。
 
-`动作素材`、`动作编辑` 与 `新增动作` 仍保留为同一分组下的具体编辑和保存入口。当前 inspector 仍是只读投影，后续可编辑草稿应直接接入蓝图上下文，而不是重新建立总览层。
+`动作素材`、`动作编辑` 与 `新增动作` 仍保留为同一分组下的具体编辑和保存入口。当前 inspector 展示只读摘要并提供动作组上下文入口，后续可编辑草稿应直接接入蓝图上下文，而不是重新建立总览层。
 
 ## 一级蓝图的沉浸式工作台布局（2026-09-06）
 
@@ -122,7 +122,7 @@ Anti-pattern to avoid: 每节点 runtime、自动轮播、重绘销毁预览、�
 - 右侧只挂载一个 runtime 和双面舞台，中心节点改为静态静息锚点，动作节点保留封面。
 - 点击线路执行投影中的动作组与选中模板，按真实翻牌、once 完成、动作组时长更新阶段。摸头按 5 秒时长回落；工作态持续至停止。
 - 节点选择与缩放保持预览实例；重触发取消旧试演，回落后执行最新目标。支持停止、重播、隐藏暂停与错误状态。
-- 示例素材通过既有 suite asset resolver 解析；inspector 参数只读，未接入 preferences 保存。
+- 示例素材通过既有 suite asset resolver 解析；inspector 参数仍为只读摘要，编辑入口通过现有 action editor 页面承接 preferences 保存。
 - 长期决策提升到 [0002：常驻单一运行时预览](../../design/action-orchestration-workspace/decisions/0002-single-runtime-preview.md)。
 - 2026-09-05 反馈迭代：绿色底色与实心端口表示已到达状态。静息时点亮出发节点，入场完成后转到目标节点，回落完成后恢复出发节点；过渡期间保留原节点，选中描边继续独立。入场中途停止不会提前点亮目标节点。
 - 该迭代通过 demo 的 16 个测试与三档 Playwright 复验（同下方 URL / DPR / 尺寸）：静息时绿色节点数为 1，运行目标与选中目标可独立，选中 outline 为 solid，页面横向 overflow / 破图 / 控制台错误均为 0。静息与执行截图为本机 `/tmp/zpet-workflow-idle-highlight.png`、`/tmp/zpet-workflow-action.png`。
@@ -289,10 +289,17 @@ Wave 1 落地说明（2026-09-04）：
 
 ### Wave 3：受控编辑验证
 
+- [x] inspector 提供进入当前动作组素材 / 行为编辑页的上下文入口，并复用现有 action editor 状态机。
 - [ ] 在 inspector 中接入现有素材 picker、启用 / 禁用、设封面和恢复默认流程。
 - [ ] 接入时长、动作模板和单一触发绑定的现有保存路径。
 - [ ] 保存成功 / 失败沿用现有 toast、状态 strip 和失败回滚语义。
 - [ ] 验证工作流页面编辑后返回现有动作素材页 / 动作编辑页时状态一致。
+
+Wave 3 首批落地（2026-09-06）：
+
+- 已绑定动作组的 inspector 显示“管理素材 / 编辑行为”按钮，通过 `pet-action-workflow:navigate-editor` 携带动作组 id。
+- 控制台接到事件后打开 `assets` material manager 或 `action-editor` advanced editor，继续沿用现有 preferences 保存路径。
+- 蓝图渲染和隔离 runtime 预览均传入 `InstalledAssetRegistry`，导入套组的本地素材可以正确解析。
 
 ### Wave 4：评审与迁移决策
 

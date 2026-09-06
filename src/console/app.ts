@@ -198,6 +198,7 @@ export function mountPetConsoleApp(
 				aiCredentialStore,
 				bundledGalleryItems,
 				installedAssetStoreIndex,
+				installedAssetRegistry,
 			}),
 		);
 	}

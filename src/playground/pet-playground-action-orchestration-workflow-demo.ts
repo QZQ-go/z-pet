@@ -15,6 +15,7 @@ import {
 
 const ACTION_WORKFLOW_DATA = createActionWorkflowPreviewData();
 export type ActionWorkflowWorkspaceData = ReturnType<typeof createActionWorkflowPreviewData>;
+export const ACTION_WORKFLOW_NAVIGATE_EVENT = 'pet-action-workflow:navigate-editor';
 
 function resolveDefaultStateGroupId(viewModel: ActionWorkflowWorkspaceData['viewModel']): PetActionEditorStateGroupId {
 	return viewModel.stateGroups.some((group) => group.id === 'user-feedback')
@@ -161,7 +162,20 @@ function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowSta
 	return `
 		<div class="pet-action-workflow__canvas" data-action-workflow-canvas>
 			<div class="pet-action-workflow__canvas-toolbar">
-				<span><b>动作线路</b><small>1 个出发点 · ${group.chains.length} 条触发边</small></span>
+				<div class="pet-action-workflow__canvas-toolbar-context" data-action-workflow-tab-bar>
+					<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation>
+						<label class="pet-action-workflow__state-picker">
+							<span class="pet-action-workflow__state-picker-label">状态组</span>
+							<select class="pet-ui-select" data-action-workflow-state-select aria-label="状态组">
+								${data.viewModel.stateGroups.map((state) => `
+									<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${state.navLabel} · ${state.navMeta}</option>
+								`).join('')}
+							</select>
+						</label>
+					</nav>
+					<span class="pet-action-workflow__suite-chip">${renderWorkflowChip(data.viewModel.suiteName, 'neutral')}</span>
+					<small>${group.chains.length} 条触发边</small>
+				</div>
 				<div class="pet-action-workflow__canvas-tools" role="toolbar" aria-label="画布工具">
 					<button type="button" title="缩小画布" aria-label="缩小画布" data-action-workflow-zoom-out>−</button>
 					<span data-action-workflow-zoom>${Math.round(zoom * 100)}%</span>
@@ -261,6 +275,7 @@ function renderInspector(group: WorkflowStateGroup, chain: WorkflowChain, select
 	const action = chain.action;
 	const isSelectedAction = action.id === selectedNodeId;
 	const selectedNode = isSelectedAction ? 'action' : chain.trigger.id === selectedNodeId ? 'trigger' : 'fallback';
+	const isEditableAction = !action.id.startsWith('unbound-');
 
 	return `
 		<aside class="pet-action-workflow__inspector" data-action-workflow-inspector data-action-workflow-selected="${selectedNode}">
@@ -313,7 +328,13 @@ function renderInspector(group: WorkflowStateGroup, chain: WorkflowChain, select
 					</div>
 					<input class="pet-ui-text-input" value="${action.duration}" readonly />
 				</label>
-			</section>
+				</section>
+				${isEditableAction ? `
+					<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作编辑入口">
+						<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button>
+						<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-edit-behavior="${action.id}">编辑行为</button>
+					</div>
+				` : ''}
 		</aside>
 	`;
 }
@@ -322,23 +343,6 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 	const selectedChain = group.chains.find((chain) => chain.action.id === selectedNodeId) ?? group.chains[0];
 	return `
 		<div class="pet-action-workflow__window" data-action-workflow-state="${group.id}">
-			<aside class="pet-action-workflow__sidebar" aria-label="状态组导航" data-action-workflow-tab-bar>
-				<nav class="pet-action-workflow__state-nav" data-action-workflow-state-navigation>
-					${data.viewModel.stateGroups.map((state) => `
-						<button
-							class="pet-action-workflow__state-nav-item"
-							type="button"
-							aria-pressed="${state.id === group.id ? 'true' : 'false'}"
-							data-action-workflow-state-nav="${state.id}"
-						>
-							<span>${state.navLabel}</span>
-							<small>${state.navMeta}</small>
-						</button>
-					`).join('')}
-				</nav>
-				<span class="pet-action-workflow__suite-chip">${renderWorkflowChip(data.viewModel.suiteName, 'neutral')}</span>
-				<p class="pet-action-workflow__state-rule">${group.ruleSummary}</p>
-			</aside>
 			<main class="pet-action-workflow__main">
 				<div class="pet-ui-status-strip pet-action-workflow__status" data-action-workflow-status-strip>
 					<span class="pet-ui-status-strip__label">链路</span>
@@ -381,11 +385,6 @@ function setupActionWorkflowInteraction(root: HTMLElement, data: ActionWorkflowW
 	// titlebar next to the back link; in the default playground frame it stays
 	// as the workspace's own top bar.
 	const titlebarSlot = host.closest('[data-playground-shell]')?.querySelector<HTMLElement>('[data-playground-titlebar-slot]') ?? null;
-	const tabBar = host.querySelector<HTMLElement>('[data-action-workflow-tab-bar]');
-	if (titlebarSlot && tabBar) {
-		titlebarSlot.appendChild(tabBar);
-	}
-	const tabBarHost = titlebarSlot && tabBar ? titlebarSlot : host;
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
 	const previewHost = host.querySelector<HTMLElement>('[data-action-workflow-runtime-pet]')!;
@@ -441,25 +440,54 @@ function setupActionWorkflowInteraction(root: HTMLElement, data: ActionWorkflowW
 			?? (state.chain ? `${state.chain.trigger.name} · ${state.chain.fallback === '跟随工作信号' ? '持续至停止' : state.chain.action.duration}` : '待命');
 		panel.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')!.disabled = !state.lastChain;
 		panel.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.disabled = !state.chain;
-		renderCanvas();
+		 renderCanvas();
 	});
+	const tabBar = host.querySelector<HTMLElement>('[data-action-workflow-tab-bar]');
+	if (titlebarSlot && tabBar) {
+		titlebarSlot.appendChild(tabBar);
+	}
+	const tabBarHost = titlebarSlot && tabBar ? titlebarSlot : host;
+
+	const selectStateGroup = (nextStateGroupId: PetActionEditorStateGroupId): void => {
+		preview.stop();
+		stateGroupId = nextStateGroupId;
+		host.querySelector<HTMLElement>('[data-action-workflow-state]')!.dataset.actionWorkflowState = stateGroupId;
+		const currentStateSelect = tabBarHost.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		if (currentStateSelect) currentStateSelect.value = stateGroupId;
+		for (const route of host.querySelectorAll<HTMLElement>('[data-action-workflow-route-state]')) {
+			route.classList.toggle('is-current', route.dataset.actionWorkflowRouteState === stateGroupId);
+		}
+		renderInspectorSelection();
+	};
+
+	const handleStateSelect = (event: Event): void => {
+		const select = event.target instanceof HTMLSelectElement && event.target.matches('[data-action-workflow-state-select]')
+			? event.target
+			: null;
+		if (select?.value) {
+			selectStateGroup(select.value as PetActionEditorStateGroupId);
+			renderCanvas();
+		}
+	};
 
 	const handleClick = (event: Event): void => {
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-state-nav], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-edit-behavior]')
 			: null;
 		if (!button || !(host.contains(button) || tabBarHost.contains(button))) return;
-		if (button.dataset.actionWorkflowStateNav || button.dataset.actionWorkflowRouteState) {
-			preview.stop();
-			stateGroupId = (button.dataset.actionWorkflowStateNav ?? button.dataset.actionWorkflowRouteState) as PetActionEditorStateGroupId;
-			host.querySelector<HTMLElement>('[data-action-workflow-state]')!.dataset.actionWorkflowState = stateGroupId;
-			for (const nav of tabBarHost.querySelectorAll<HTMLElement>('[data-action-workflow-state-nav]')) {
-				nav.setAttribute('aria-pressed', String(nav.dataset.actionWorkflowStateNav === stateGroupId));
-			}
-			for (const route of host.querySelectorAll<HTMLElement>('[data-action-workflow-route-state]')) {
-				route.classList.toggle('is-current', route.dataset.actionWorkflowRouteState === stateGroupId);
-			}
-			renderInspectorSelection();
+		if (button.dataset.actionWorkflowEditAssets || button.dataset.actionWorkflowEditBehavior) {
+			const section = button.dataset.actionWorkflowEditAssets ? 'assets' : 'action-editor';
+			host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+				bubbles: true,
+				detail: {
+					section,
+					actionGroupId: button.dataset.actionWorkflowEditAssets ?? button.dataset.actionWorkflowEditBehavior,
+					stateGroupId,
+				},
+			}));
+			return;
+		} else if (button.dataset.actionWorkflowRouteState) {
+			selectStateGroup(button.dataset.actionWorkflowRouteState as PetActionEditorStateGroupId);
 		} else if (button.dataset.actionWorkflowEdgeTriggerChain) {
 			const chain = currentGroup().chains.find((candidate) => candidate.id === button.dataset.actionWorkflowEdgeTriggerChain);
 			if (chain && canPreviewChain(data, chain)) preview.play(chain);
@@ -491,6 +519,7 @@ function setupActionWorkflowInteraction(root: HTMLElement, data: ActionWorkflowW
 	};
 
 	host.addEventListener('click', handleClick);
+	tabBarHost.addEventListener('change', handleStateSelect);
 	if (tabBarHost !== host) {
 		tabBarHost.addEventListener('click', handleClick);
 	}
@@ -499,6 +528,7 @@ function setupActionWorkflowInteraction(root: HTMLElement, data: ActionWorkflowW
 	return () => {
 		preview.destroy();
 		host.removeEventListener('click', handleClick);
+		tabBarHost.removeEventListener('change', handleStateSelect);
 		if (tabBarHost !== host) {
 			tabBarHost.removeEventListener('click', handleClick);
 		}

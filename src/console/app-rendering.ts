@@ -28,6 +28,7 @@ import type {
 	PetSuiteLibrary,
 } from "../state/pet-preferences";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
@@ -106,6 +107,7 @@ export interface RenderConsoleMarkupOptions {
 	gallerySystemItemNames: Record<string, string>;
 	suiteLibrary: PetSuiteLibrary;
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
+	installedAssetRegistry?: InstalledAssetRegistry;
 	traitsDraft: PetTraitsDraft;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
@@ -491,6 +493,7 @@ export function renderConsoleMarkup({
 	gallerySystemItemNames,
 	suiteLibrary,
 	installedAssetStoreIndex,
+	installedAssetRegistry,
 	traitsDraft,
 	aiSettingsFormDraft,
 	aiSettingsFormMode,
@@ -587,7 +590,7 @@ export function renderConsoleMarkup({
 							  activeSection === "action-editor" ||
 							  activeSection === "action-create"
 							? activeSection === "blueprint"
-								? renderActionWorkflowWorkspace(createActionWorkflowPreviewData(activeSuite))
+								? renderActionWorkflowWorkspace(createActionWorkflowPreviewData(activeSuite, installedAssetRegistry))
 								: renderActionEditorPanelMarkup({
 									section: activeSection,
 									appearance,
