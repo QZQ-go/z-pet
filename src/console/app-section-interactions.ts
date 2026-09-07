@@ -542,6 +542,10 @@ export function mountActiveConsoleSectionInteractions({
 					);
 					actionGroupId = preferredAction?.id ?? fallbackAction?.action.id;
 				}
+					if (detail.section === "assets" && !actionGroupId) {
+						actionEditorPanelState.activeActionGroupFilter = "all";
+						actionEditorPanelState.activeActionGroupPage = 1;
+					}
 					if (
 						detail.stateGroupId &&
 						(detail.section === "action-create" ||

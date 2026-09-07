@@ -318,6 +318,52 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("opens the full assets overview from the blueprint and clears a stale filter", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		root.querySelector<HTMLButtonElement>(
+			"[data-action-workflow-open-assets-overview]",
+		)?.click();
+
+		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
+		expect(
+			root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current"),
+		).toBe("page");
+		const filter = root.querySelector<HTMLSelectElement>(
+			"[data-action-editor-state-filter]",
+		);
+		if (!filter) {
+			throw new Error("Expected assets overview filter to mount");
+		}
+		filter.value = "expression";
+		filter.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(
+			root.querySelector<HTMLSelectElement>("[data-action-editor-state-filter]")?.value,
+		).toBe("expression");
+
+		root.querySelector<HTMLButtonElement>(
+			'[data-console-workspace-header] [data-console-target="blueprint"]',
+		)?.click();
+		root.querySelector<HTMLButtonElement>(
+			"[data-action-workflow-open-assets-overview]",
+		)?.click();
+
+		expect(
+			root.querySelector<HTMLSelectElement>("[data-action-editor-state-filter]")?.value,
+		).toBe("all");
+		expect(root.querySelector("[data-action-editor-list-summary]")?.textContent).toContain(
+			"全部",
+		);
+
+		cleanup();
+	});
+
 	it("restores the blueprint selection, zoom, and scroll after visiting a child editor", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
