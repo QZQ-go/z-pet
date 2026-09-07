@@ -198,6 +198,7 @@ export function mountPetConsoleApp(
 				aiCredentialStore,
 				bundledGalleryItems,
 				installedAssetStoreIndex,
+				installedAssetRegistry,
 			}),
 		);
 	}
@@ -327,6 +328,7 @@ export function mountPetConsoleApp(
 							surfaceState.setPendingDeleteSuiteId(null);
 							actionEditorPanelState.openActionGroupMenuId = null;
 							actionEditorPanelState.openMaterialMenuId = null;
+							actionEditorPanelState.activeTriggerToken = null;
 							resetActionEditorPickerState(actionEditorPanelState);
 							syncActionEditorPageForSection(section as PetConsoleSection);
 							syncMarkup();

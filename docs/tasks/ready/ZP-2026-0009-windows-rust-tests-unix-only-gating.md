@@ -1,3 +1,19 @@
+ID: ZP-2026-0009
+Kind: bug
+Priority: P3
+Title: Windows Rust 测试套件使用未门控的 Unix 专属 API
+Owner: qzq
+Created: 2026-09-01
+Updated: 2026-09-04
+Scope: ci-rust-tests
+Source: issue-migration
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/development/done/2026-09-01-dcomp-gate-pr-review-fixes-and-windows-validation.md
+
 # Windows Rust 测试套件使用未门控的 Unix 专属 API
 
 ## 现象

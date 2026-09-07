@@ -274,6 +274,33 @@ describe("pet-runtime", () => {
     vi.useFakeTimers();
   });
 
+  it("forwards settled visual transitions and disposes a pending flip when detached", async () => {
+    const harness = createRuntimeHarness();
+    const onVisualTransitionComplete = vi.fn();
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      appearance: createTestAppearance(),
+      onVisualTransitionComplete,
+    });
+
+    expect(onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+    onVisualTransitionComplete.mockClear();
+    runtime.attach();
+    await runtime.dispatch({ type: "toggle-working" });
+    expect(onVisualTransitionComplete).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+    expect(onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+
+    onVisualTransitionComplete.mockClear();
+    await runtime.dispatch({ type: "toggle-working" });
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+    runtime.detach();
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+    vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+    expect(onVisualTransitionComplete).not.toHaveBeenCalled();
+  });
+
   it("triggers the head-pat feedback pose when the click lands within the configured head area", () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
@@ -1414,6 +1441,75 @@ describe("pet-runtime", () => {
       assetKey: "expression-happy:material-2",
       assetSrcKind: "app-data",
     });
+  });
+
+  it("selects an added system material for head-pat even when the group has a base appearance", async () => {
+    const harness = createRuntimeHarness();
+    const actionEditorModel = createDesktopPetActionEditorModel({
+      appearanceSources: {
+        "feedback-head-pat": "/feedback-head-pat.webp",
+      },
+      actionGroupSettings: {},
+      actionGroupMaterialPools: [
+        {
+          actionGroupId: "feedback-head-pat",
+          coverAssetRef: {
+            type: "system",
+            assetId: "default-pet/feedback-head-pat",
+          },
+          materialRefs: [
+            {
+              assetRef: {
+                type: "system",
+                assetId: "default-pet/feedback-head-pat",
+              },
+              enabled: true,
+            },
+            {
+              assetRef: {
+                type: "system",
+                assetId: "default-pet/rest-looking",
+              },
+              enabled: true,
+              label: "张望",
+            },
+          ],
+        },
+      ],
+    });
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      actionGroups: actionEditorModel.actionGroups,
+      availableActionGroupModes: ["idle", "feedback-head-pat"],
+      triggerBindings: createTestTriggerBindings(),
+      random: () => 0,
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: "play-action-group",
+      actionToken: "feedback-head-pat",
+    });
+
+    expect(harness.stage.className).toBe("pet-stage pet--feedback-head-pat");
+    expect(
+      harness.backFace
+        .querySelector<HTMLImageElement>(".pet-image")
+        ?.getAttribute("src"),
+    ).toContain("pet-xiaoz-rest-looking.webp");
+    expect(runtime.getDiagnosticSnapshot().assetKey).toBe(
+      "feedback-head-pat:material-2",
+    );
   });
 
   it("rotates action group materials through a shuffled bag before repeating", async () => {

@@ -56,6 +56,8 @@ interface ActionEditorCreateGroupPanelState {
 	pickerSearchQuery: string;
 	pickerCurrentItemId: string | null;
 	customActionGroupDraft: CustomActionGroupDraft | null;
+	activePreviewActionGroupId: string | null;
+	activePreviewMaterialId: string | null;
 }
 
 export interface MountActionEditorCreateGroupPanelInteractionsOptions {
@@ -87,16 +89,20 @@ function createDefaultCustomActionGroupDraft({
 	actionGroups,
 	actionGroupSettings,
 	createPickerCatalog,
+	initialStateGroupId,
 }: {
 	actionGroups: readonly PetActionEditorActionGroup[];
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	createPickerCatalog: () => ActionEditorPickerCatalog;
+	initialStateGroupId?: PetActionEditorStateGroupId;
 }): CustomActionGroupDraft {
 	const slotOptions = getCustomActionGroupSlotOptions(
 		actionGroups,
 		actionGroupSettings,
 	);
-	const initialActionGroup = slotOptions[0];
+	const initialActionGroup = slotOptions.find(
+		(actionGroup) => actionGroup.definition.behaviorState === initialStateGroupId,
+	) ?? slotOptions[0];
 	const stateGroupId = initialActionGroup?.definition.behaviorState ?? "free-activity";
 	const visualSlot = initialActionGroup?.slot ?? "rest-phone";
 	const initialImageItem =
@@ -142,6 +148,8 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			actionGroups,
 			actionGroupSettings,
 			createPickerCatalog,
+			initialStateGroupId: state.activeActionGroupFilter === "all"
+				? undefined : state.activeActionGroupFilter,
 		});
 	const persistCreatedActionGroups = (
 		nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
@@ -428,10 +436,11 @@ export function mountActionEditorCreateGroupPanelInteractions({
 				return;
 			}
 
+			const createdActionGroupId = createActionEditorCreatedActionGroupId();
 			persistCreatedActionGroups([
 				...getPreferences().createdActionGroups,
 				{
-					id: createActionEditorCreatedActionGroupId(),
+					id: createdActionGroupId,
 					name: draft.name,
 					stateGroupId: draft.stateGroupId,
 					visualSlot: draft.visualSlot,
@@ -444,8 +453,10 @@ export function mountActionEditorCreateGroupPanelInteractions({
 				},
 			]);
 			state.customActionGroupDraft = null;
-			state.activeActionGroupFilter = "free-activity";
+			state.activeActionGroupFilter = draft.stateGroupId;
 			state.activeActionGroupPage = 1;
+			state.activePreviewActionGroupId = createdActionGroupId;
+			state.activePreviewMaterialId = null;
 			returnToActionEditorList();
 		};
 

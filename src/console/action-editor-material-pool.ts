@@ -139,12 +139,10 @@ export function renderActionEditorMaterialPoolPage({
     preferencesSnapshot,
   });
   const persistentMaterials = actionGroup.materialPool.materials.filter(
-    (material) => !material.isLegacySingleMaterial && material.assetRef,
+    (material) => material.assetRef,
   );
   const coverAssetRef =
-    actionGroup.materialPool.coverMaterial?.isLegacySingleMaterial
-      ? null
-      : actionGroup.materialPool.coverMaterial?.assetRef ?? null;
+    actionGroup.materialPool.coverMaterial?.assetRef ?? null;
   const materialListMarkup =
     persistentMaterials.length === 0
       ? `
@@ -259,7 +257,7 @@ export function renderActionEditorMaterialPoolPage({
 					<section class="pet-action-editor-material-pool">
 						<div class="pet-action-editor-material-pool__summary">
 							<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-count="${actionGroupId}">${persistentMaterials.length} 张素材</span>
-							<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-enabled-count="${actionGroupId}">${actionGroup.materialPool.enabledMaterials.filter((material) => !material.isLegacySingleMaterial).length} 张启用</span>
+							<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-enabled-count="${actionGroupId}">${actionGroup.materialPool.enabledMaterials.filter((material) => material.assetRef).length} 张启用</span>
 						</div>
 						${materialListMarkup}
 					</section>

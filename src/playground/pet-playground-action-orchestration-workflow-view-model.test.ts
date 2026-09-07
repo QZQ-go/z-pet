@@ -1,0 +1,143 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it } from 'vitest';
+import { createDesktopPetActionEditorModel } from '../suite/pet-action-editor-model';
+import {
+	DEFAULT_PET_TRIGGER_BINDINGS,
+	type PetTriggerBindings,
+} from '../state/pet-trigger-bindings';
+import { createPetActionOrchestrationWorkflowViewModel } from './pet-action-orchestration-workflow-view-model';
+
+function createModelWithDefaults(overrides: Partial<Parameters<typeof createDesktopPetActionEditorModel>[0]> = {}) {
+	return createDesktopPetActionEditorModel({
+		appearanceSources: {},
+		actionGroupSettings: {},
+		...overrides,
+	});
+}
+
+describe('pet-action-orchestration-workflow-view-model', () => {
+	it('projects default trigger bindings into per-state-group chains', () => {
+		const viewModel = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '默认桌宠',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+		});
+
+		expect(viewModel.source).toBe('pet-action-editor-model');
+		expect(viewModel.suiteName).toBe('默认桌宠');
+
+		const stateGroupIds = viewModel.stateGroups.map((group) => group.id);
+		expect(stateGroupIds).toEqual(['idle', 'free-activity', 'user-feedback', 'expression', 'working']);
+
+		const userFeedback = viewModel.stateGroups.find((group) => group.id === 'user-feedback');
+		expect(userFeedback).toBeDefined();
+		expect(userFeedback?.navLabel).toBe('用户反馈');
+		expect(userFeedback?.ruleSummary).toContain('回到原状态');
+
+		const headPatChain = userFeedback?.chains.find((chain) => chain.trigger.id === 'trigger-pet-click.head');
+		expect(headPatChain?.trigger.name).toBe('摸头');
+		expect(headPatChain?.trigger.source).toBe('用户互动');
+		expect(headPatChain?.action.name).toBe('摸头反馈组');
+		expect(headPatChain?.fallback).toBe('回到静息');
+	});
+
+	it('projects the scheduler random pool as one shared trigger over free-activity groups', () => {
+		const viewModel = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '默认桌宠',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+		});
+
+		const freeActivity = viewModel.stateGroups.find((group) => group.id === 'free-activity');
+		expect(freeActivity?.navMeta).toBe('随机池');
+		expect(freeActivity?.chains.length).toBe(3);
+		for (const chain of freeActivity?.chains ?? []) {
+			expect(chain.trigger.name).toBe('随机自由活动池');
+			expect(chain.trigger.source).toBe('调度器');
+			expect(chain.trigger.bound).toBe(true);
+			expect(chain.fallback).toBe('回到静息');
+		}
+		expect(new Set(freeActivity?.chains.map((chain) => chain.action.name))).toEqual(
+			new Set(['手机动作组', '踮脚动作组', '冰棍动作组']),
+		);
+	});
+
+	it('marks groups without materials as no-material and idle as fallback anchor', () => {
+		const viewModel = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '默认桌宠',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+		});
+
+		const idle = viewModel.stateGroups.find((group) => group.id === 'idle');
+		expect(idle?.chains[0].action.name).toBe('默认动作组');
+		expect(idle?.chains[0].action.statusLabel).toBe('静息回落');
+		expect(idle?.chains[0].action.tone).toBe('info');
+		expect(idle?.chains[0].fallback).toBe('停留静息');
+
+		const userFeedback = viewModel.stateGroups.find((group) => group.id === 'user-feedback');
+		for (const chain of userFeedback?.chains ?? []) {
+			expect(chain.action.statusLabel).toBe('无素材');
+			expect(chain.action.enabledCount).toBe(0);
+			expect(chain.action.coverSrc).toBeNull();
+		}
+	});
+
+	it('projects unbound triggers as explicit unbound chains in their domain state group', () => {
+		const unboundHead: PetTriggerBindings = {
+			...DEFAULT_PET_TRIGGER_BINDINGS,
+			'pet-click.head': null,
+		};
+		const viewModel = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '默认桌宠',
+			model: createModelWithDefaults(),
+			triggerBindings: unboundHead,
+		});
+
+		const userFeedback = viewModel.stateGroups.find((group) => group.id === 'user-feedback');
+		const unboundChain = userFeedback?.chains.find((chain) => chain.trigger.id === 'trigger-pet-click.head');
+		expect(unboundChain?.trigger.bound).toBe(false);
+		expect(unboundChain?.action.name).toBe('未绑定动作组');
+		expect(unboundChain?.action.statusLabel).toBe('未绑定');
+		expect(unboundChain?.action.materials).toHaveLength(0);
+	});
+
+	it('projects duration, template label and material rows from the editor model', () => {
+		const viewModel = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '默认桌宠',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+		});
+
+		const working = viewModel.stateGroups.find((group) => group.id === 'working');
+		const chain = working?.chains[0];
+		expect(chain?.trigger.name).toBe('外部工作信号');
+		expect(chain?.action.duration).toBe('5 秒');
+		expect(typeof chain?.action.template).toBe('string');
+	});
+
+	it('keeps technical ids out of user-facing labels', () => {
+		const viewModel = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '默认桌宠',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+		});
+
+		const labels = viewModel.stateGroups.flatMap((group) =>
+			group.chains.flatMap((chain) => [
+				chain.trigger.name,
+				chain.trigger.source,
+				chain.action.name,
+				chain.action.template,
+				chain.fallback,
+				group.navLabel,
+				group.ruleSummary,
+			]),
+		);
+
+		for (const label of labels) {
+			expect(label).not.toMatch(/pet-click|ai\.action|scheduler\.|feedback-|expression-|motion/i);
+		}
+	});
+});

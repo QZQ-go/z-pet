@@ -4,8 +4,13 @@ import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetConsoleToastController } from "./pet-console-toast";
-import type { PetPreferences } from "../state/pet-preferences";
+import {
+	DEFAULT_PET_TRIGGER_BINDINGS,
+	type PetPreferences,
+	type PetTriggerToken,
+} from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
@@ -15,6 +20,11 @@ import {
 	resetActionEditorPickerState,
 } from "./action-editor-panel";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
+import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
+import {
+	ACTION_WORKFLOW_NAVIGATE_EVENT,
+	mountActionWorkflowWorkspace,
+} from "../playground/pet-playground-action-orchestration-workflow-demo";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormStage,
@@ -23,7 +33,11 @@ import type {
 } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
-import type { PetConsoleSection, PetGalleryUsageFilter } from "./panels";
+import {
+	resolveActivePetSuite,
+	type PetConsoleSection,
+	type PetGalleryUsageFilter,
+} from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import type {
 	PetSuitePackageExporter,
@@ -47,6 +61,7 @@ export interface MountedConsoleSectionInteractions {
 	dividerPanelCleanup: (() => void) | null;
 	traitsPanelCleanup: (() => void) | null;
 	labCleanup: (() => void) | null;
+	actionBlueprintCleanup: (() => void) | null;
 }
 
 export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSectionInteractions {
@@ -58,6 +73,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		dividerPanelCleanup: null,
 		traitsPanelCleanup: null,
 		labCleanup: null,
+		actionBlueprintCleanup: null,
 	};
 }
 
@@ -71,6 +87,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.dividerPanelCleanup?.();
 	mounted.traitsPanelCleanup?.();
 	mounted.labCleanup?.();
+	mounted.actionBlueprintCleanup?.();
 
 	mounted.aiRootEventsController = null;
 	mounted.galleryRootEventsController = null;
@@ -79,6 +96,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.dividerPanelCleanup = null;
 	mounted.traitsPanelCleanup = null;
 	mounted.labCleanup = null;
+	mounted.actionBlueprintCleanup = null;
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -87,6 +105,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	appearance: PetAppearanceConfig;
 	appearanceConfig: PetAppearanceConfig;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
+	installedAssetRegistry?: InstalledAssetRegistry;
 	preferencesService: PetPreferencesService;
 	applyLocalPreferenceUpdate: (
 		update: () => PetPreferences,
@@ -162,6 +181,7 @@ export function mountActiveConsoleSectionInteractions({
 	appearance,
 	appearanceConfig,
 	bundledGalleryItems,
+	installedAssetRegistry,
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
@@ -490,6 +510,71 @@ export function mountActiveConsoleSectionInteractions({
 			syncMarkup,
 			toastController,
 		});
+	}
+
+	if (activeSection === "blueprint") {
+		const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
+		mounted.actionBlueprintCleanup = mountActionWorkflowWorkspace(
+			root,
+			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
+		);
+		const blueprintRoot = root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]");
+		if (blueprintRoot) {
+			const handleNavigate = (event: Event): void => {
+				const detail = (event as CustomEvent<{ section: "assets" | "action-editor" | "action-create"; actionGroupId?: string; stateGroupId?: string; triggerToken?: string }>).detail;
+				if (!detail) return;
+				let actionGroupId = detail.actionGroupId;
+				if (detail.section === "action-editor" && detail.triggerToken && !actionGroupId) {
+					const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
+					const workflowData = createActionWorkflowPreviewData(activeSuite, installedAssetRegistry);
+					const workflowGroup = workflowData.viewModel.stateGroups.find(
+						(group) => group.id === detail.stateGroupId,
+					);
+					const preferredActionGroupId = DEFAULT_PET_TRIGGER_BINDINGS[
+						detail.triggerToken as PetTriggerToken
+					];
+					const preferredAction = workflowData.projection.actionGroups.find(
+						(actionGroup) => actionGroup.id === preferredActionGroupId,
+					);
+					const fallbackAction = workflowGroup?.chains.find(
+						(chain) => !chain.action.id.startsWith("unbound-"),
+					);
+					actionGroupId = preferredAction?.id ?? fallbackAction?.action.id;
+				}
+				if (detail.stateGroupId) {
+					actionEditorPanelState.activeActionGroupFilter = detail.stateGroupId as typeof actionEditorPanelState.activeActionGroupFilter;
+					actionEditorPanelState.activeActionGroupPage = 1;
+				}
+				actionEditorPanelState.activeTriggerToken = detail.triggerToken ?? null;
+				if (detail.section === "assets" && actionGroupId) {
+					actionEditorPanelState.returnToBlueprint = true;
+					actionEditorPanelState.activeAssetsPage = "material-manager";
+					actionEditorPanelState.activeMaterialManagerActionGroupId = actionGroupId;
+					actionEditorPanelState.activeMaterialManagerReturnPage = "list";
+					actionEditorPanelState.activePickerActionGroupId = null;
+				} else if (detail.section === "action-editor") {
+					actionEditorPanelState.returnToBlueprint = true;
+					actionEditorPanelState.activeAssetsPage = "advanced-editor";
+					actionEditorPanelState.activePreviewActionGroupId = actionGroupId ?? null;
+					actionEditorPanelState.activeMaterialManagerActionGroupId = null;
+				} else if (detail.section === "action-create") {
+					actionEditorPanelState.returnToBlueprint = true;
+					actionEditorPanelState.activeAssetsPage = "create-group";
+					actionEditorPanelState.customActionGroupDraft = null;
+					resetActionEditorPickerState(actionEditorPanelState);
+				}
+				actionEditorPanelState.openActionGroupMenuId = null;
+				actionEditorPanelState.openMaterialMenuId = null;
+				setActiveSection(detail.section);
+				syncMarkup();
+			};
+			blueprintRoot.addEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
+			const previousCleanup = mounted.actionBlueprintCleanup;
+			mounted.actionBlueprintCleanup = () => {
+				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
+				previousCleanup?.();
+			};
+		}
 	}
 
 	if (

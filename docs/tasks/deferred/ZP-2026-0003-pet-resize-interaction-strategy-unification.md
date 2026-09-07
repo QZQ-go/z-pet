@@ -1,8 +1,23 @@
+ID: ZP-2026-0003
+Kind: risk
+Priority: P3
+Title: Pet Resize Interaction Strategy Unification
+Owner: qzq
+Created: 2026-06-09
+Updated: 2026-09-04
+Scope: resize
+Source: issue-migration
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/tasks/ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md
+
 # Pet Resize Interaction Strategy Unification
 
-> 状态：active
-> 记录日期：2026-06-09
 > 当前判断：本轮已统一 Tauri runtime 的默认 resize 主路径；macOS 四角拖拽代码保留为显式实验策略
+> 重启条件：需要重启主窗口四角拖拽实验、或重新判定独立 resize editor 是否长期唯一默认路径时，回到 ready（见"后续处理方向"）
 
 ## 背景
 
@@ -32,7 +47,7 @@
 相关问题记录：
 
 - `docs/issue/closed/2026-06-08-windows-resize-dual-window-preview-route.md`
-- `docs/issue/2026-06-09-resize-native-drag-click-through-stale-interactivity.md`
+- `docs/tasks/ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md`
 - `docs/issue/closed/2026-06-08-pet-resize-scale-config-boundary.md`
 
 相关代码入口：

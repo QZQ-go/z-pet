@@ -15,10 +15,12 @@
 
 - 如果调查结论变成稳定用户能力定义，应提升或同步到 `docs/product/`
 - 如果调查结论变成稳定职责、数据边界或代码落点，应提升或同步到 `docs/architecture/`
-- 如果调查结论被拆成明确波次和验收清单，应提升或同步到 `docs/development/`
+- 如果调查结论被拆成明确波次和验收清单，应以任务进入 `docs/tasks/`
 - 如果调查结论只是临时想法或未验证假设，应保留在 `docs/draft/`
 
 ## 当前报告
+
+- [桌宠动作编排工作流 UI 形态调查](./2026-09-04-action-orchestration-workflow-ui-research.md)
 
 - [竞品 Windows GPU 策略实证调查](./2026-06-25-competitor-windows-gpu-strategy.md)
 - [Windows vs Mac GPU 占用对比调查](./2026-06-25-windows-vs-mac-gpu-investigation.md)

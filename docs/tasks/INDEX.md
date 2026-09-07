@@ -1,0 +1,45 @@
+# Tasks Index
+
+当前任务看板。**本文件是导航缓存，不是状态源**：任务状态以文件所在的状态目录为唯一权威，状态变化后同步更新本表。
+
+## doing
+
+| ID | 任务 | 说明 |
+| --- | --- | --- |
+| [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline | 从批量素材生产走向一键生成可安装桌宠套组 |
+| [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP | Windows resize 默认表面为 slider，Wave 1/2 已实现 |
+| [ZP-2026-0005](./doing/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 | 开放包格式 v1；主应用与 CLI 已落地，示例包与公开说明待推进 |
+| [ZP-2026-0006](./doing/ZP-2026-0006-dcomp-revival-roadmap.md) | DComp Revival | DComp 渲染主线（P1） |
+| [ZP-2026-0008](./doing/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md) | DComp 与高自由度动画总计划 | 双会话共享总协议（P1） |
+| [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 交互蓝图工作区 | 当前分支 `bitfun/action-orchestration-workflow-demo`（P1） |
+
+## ready
+
+| ID | 任务 | 说明 |
+| --- | --- | --- |
+| [ZP-2026-0004](./ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize 拖拽后 click-through 短暂失效 | bug；验证顺序已列，待单独处理 |
+| [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试 Unix API 未门控 | bug；修复走独立小 PR |
+
+## proposed
+
+| ID | 任务 | 说明 |
+| --- | --- | --- |
+| [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画（RA 系列） | research；待用户评审 |
+
+## deferred
+
+| ID | 任务 | 说明 |
+| --- | --- | --- |
+| [ZP-2026-0003](./deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md) | Resize 交互策略统一 | risk；主路径已统一，跟踪四角拖拽实验重启/删除条件 |
+
+## done
+
+| ID | 任务 | 说明 |
+| --- | --- | --- |
+| [ZP-2026-0011](./done/ZP-2026-0011-docs-governance-v2.md) | 文档治理 v2.0 落地 | 引入 tasks/KB/material/logs，活跃任务迁移完毕 |
+
+## 历史区（迁移前存量）
+
+- `docs/development/done/`：完成任务索引见 [done/README.md](../development/done/README.md)
+- `docs/development/deferred/`：暂缓任务历史，见 [deferred/README.md](../development/deferred/README.md)
+- `docs/issue/closed/`：已关闭问题历史，见 [issue/README.md](../issue/README.md)

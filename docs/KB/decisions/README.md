@@ -1,0 +1,42 @@
+# Decisions
+
+全局性轻量 ADR（Architecture Decision Record），承接影响系统边界、跨模块契约或产品方向的、已由人类确认的决策。
+
+子域级决策继续放在对应目录（如 [design/action-orchestration-workspace/decisions/](../../design/action-orchestration-workspace/decisions/README.md)）；只有跨越单个子域、需要全局可检索的决策进入本目录。
+
+## 命名
+
+```text
+NNNN-slug.md
+```
+
+编号从 `0001` 顺序分配，不复用已删除决策的编号。
+
+## 模板
+
+```markdown
+# <决策标题>
+
+- Status: accepted | superseded by NNNN | deprecated
+- Date: YYYY-MM-DD
+- Deciders: <谁裁决>
+- Sources: <任务 ID、调研报告、讨论入口>
+
+## Context
+
+为什么现在需要做这个决策；约束与备选背景。
+
+## Decision
+
+做了什么选择，边界划在哪里。
+
+## Consequences
+
+带来的影响、后续义务与风险。
+
+## Alternatives
+
+考虑过但放弃的方案及原因。
+```
+
+`Status: superseded` 的决策不删除，保留追溯链。

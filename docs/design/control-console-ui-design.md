@@ -64,6 +64,7 @@
 要求：
 
 - 正式控制台窗口使用 sidebar。compact nav 只作为低于正式最小宽度的浏览器 / 异常小 viewport fallback，保留当前 section 和短导航，不展示完整 sidebar intro 或长说明。
+- `交互蓝图` 是上述规则的唯一例外：它以 immersive workspace（`data-console-workspace-mode="immersive"`）隐藏 sidebar，全程使用横向 compact tab bar 承接全局导航。该模式下不渲染 compact nav 的两行式当前 section 标题块——高亮 tab 已承担页面路标职责，标题块属于重复表达；tab 按控制台分组（常规 / 动作编辑 / 维护）用 hairline 分隔恢复分组感，active tab 使用主强调色淡底 pill 作为唯一路标。此例外只作用于 immersive workspace，不改变其他 section 的 compact nav fallback 行为。
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
 - `.pet-console-workspace__header` 是每个 section 必选的当前对象区，承接 section 标题、短摘要和主操作。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。

@@ -1,0 +1,22 @@
+# 动作编排工作区决策日志
+
+本目录记录会长期影响动作编排工作区交互心智、视觉语义或迁移边界的设计决策。实现步骤、测试记录和临时实验结果仍写入 active development 路线。
+
+## 索引
+
+| 编号 | 决策 | 状态 | 日期 |
+| --- | --- | --- | --- |
+| [0001](./0001-edge-triggered-execution.md) | 线路代表一次触发事件；默认静止；点击线路触发，点击节点只选择 | accepted | 2026-09-04 |
+| [0002](./0002-single-runtime-preview.md) | 常驻单一 runtime 预览；静态节点；真实阶段与受控重触发 | accepted | 2026-09-05 |
+| [0003](./0003-blueprint-as-primary-console-surface.md) | 交互蓝图作为控制台动作编辑分组的一级工作区 | accepted | 2026-09-06 |
+
+## 状态
+
+- `proposed`：正在评审，不能作为实现硬约束。
+- `accepted`：当前设计基线，后续实现与评审应遵守。
+- `superseded`：已被后续 decision 替代，保留用于追溯。
+- `rejected`：明确不采用，保留原因防止重复讨论。
+
+## 新增或替代决策
+
+每条 decision 至少包含状态、日期、背景、决定、影响和关联文档。若新决定改变既有 accepted decision，应新增编号，并在新旧两份文档中互相标明 `supersedes` / `superseded by`，同时更新 [../INDEX.md](../INDEX.md) 和 [../interaction-model.md](../interaction-model.md)。

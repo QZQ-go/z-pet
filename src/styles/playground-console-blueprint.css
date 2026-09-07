@@ -24,11 +24,11 @@
 .pet-playground-shell[data-playground-frame="standalone"] .pet-console-blueprint {
 	align-self: stretch;
 	width: 100%;
-	min-height: 100vh;
+	min-height: calc(100vh - var(--pet-playground-standalone-titlebar-height, 40px));
 }
 
 .pet-playground-shell[data-playground-frame="standalone"] .pet-console-blueprint__window {
-	min-height: 100vh;
+	min-height: calc(100vh - var(--pet-playground-standalone-titlebar-height, 40px));
 	border-radius: 0;
 	box-shadow: none;
 }

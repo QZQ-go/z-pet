@@ -26,6 +26,8 @@ export interface ActionEditorPanelState {
   openMaterialMenuId: string | null;
   activePreviewActionGroupId: string | null;
   activePreviewMaterialId: string | null;
+  activeTriggerToken: string | null;
+  returnToBlueprint: boolean;
 }
 
 export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
@@ -44,6 +46,8 @@ export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
     openMaterialMenuId: null,
     activePreviewActionGroupId: null,
     activePreviewMaterialId: null,
+    activeTriggerToken: null,
+    returnToBlueprint: false,
   };
 }
 

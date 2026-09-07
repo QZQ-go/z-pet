@@ -31,6 +31,7 @@ interface CreatePetRuntimeRendererOptions {
 	resolveLivePlaybackMode: (appliedAction: PetAppliedPetAction | null) => 'once' | 'loop' | null;
 	resolveDisabledLoopEffectPresets?: () => readonly PetActionEffectPreset[];
 	syncIdleAnimation?: (input: { mode: PetMode; appliedAction: PetAppliedPetAction | null }) => void;
+	onVisualTransitionComplete?: () => void;
 }
 
 export function createPetRuntimeRenderer({
@@ -45,12 +46,16 @@ export function createPetRuntimeRenderer({
 	resolveLivePlaybackMode,
 	resolveDisabledLoopEffectPresets = () => [],
 	syncIdleAnimation,
+	onVisualTransitionComplete,
 }: CreatePetRuntimeRendererOptions) {
 	const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
 	const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
 	const shouldAnimateFlip = Boolean(frontImage && backImage);
 	let visibleFaceSide: PetFaceSide = 'front';
 	let flipTransitionTimeoutId: number | null = null;
+	let flipTransitionMode: PetMode | null = null;
+	let flipTransitionGeneration = 0;
+	let disposed = false;
 
 	function getFaceImage(side: PetFaceSide): HTMLImageElement | null {
 		return side === 'front' ? frontImage : backImage;
@@ -137,12 +142,13 @@ export function createPetRuntimeRenderer({
 	}
 
 	function clearFlipTransitionTimeout(): void {
-		if (flipTransitionTimeoutId === null) {
-			return;
+		flipTransitionGeneration += 1;
+		if (flipTransitionTimeoutId !== null) {
+			window.clearTimeout(flipTransitionTimeoutId);
 		}
 
-		window.clearTimeout(flipTransitionTimeoutId);
 		flipTransitionTimeoutId = null;
+		flipTransitionMode = null;
 	}
 
 	function syncAppliedActionDataset(appliedAction: PetAppliedPetAction | null): void {
@@ -207,6 +213,7 @@ export function createPetRuntimeRenderer({
 		}
 
 		clearFlipClasses();
+		onVisualTransitionComplete?.();
 	}
 
 	function startFlipTransition(mode: PetMode, snapshot: PetResolvedAppearanceSnapshot | null): void {
@@ -230,8 +237,14 @@ export function createPetRuntimeRenderer({
 		visibleFaceSide = nextVisibleFaceSide;
 		syncVisibleFaceClass();
 		card.classList.add(PET_FLIP_TRANSITION_CLASS, nextFlipClass);
+		flipTransitionMode = mode;
+		const generation = flipTransitionGeneration;
 		flipTransitionTimeoutId = window.setTimeout(() => {
+			if (disposed || generation !== flipTransitionGeneration) {
+				return;
+			}
 			flipTransitionTimeoutId = null;
+			flipTransitionMode = null;
 			completeFlipTransition();
 		}, PET_FLIP_TRANSITION_MS);
 	}
@@ -241,6 +254,9 @@ export function createPetRuntimeRenderer({
 			return shouldAnimateFlip;
 		},
 		render({ mode, visualSlot, animateFlip, from, appliedAction = null }: RenderPetRuntimeOptions): void {
+			if (disposed) {
+				return;
+			}
 			const snapshot = resolveSnapshot(visualSlot);
 			syncIdleAnimation?.({ mode, appliedAction });
 
@@ -252,7 +268,19 @@ export function createPetRuntimeRenderer({
 				return;
 			}
 
+			if (flipTransitionMode !== null && flipTransitionMode !== mode) {
+				clearFlipTransitionTimeout();
+				clearFlipClasses();
+			}
 			syncRenderedMode(mode, visualSlot, appliedAction);
+			if (flipTransitionTimeoutId === null) {
+				onVisualTransitionComplete?.();
+			}
+		},
+		dispose(): void {
+			disposed = true;
+			clearFlipTransitionTimeout();
+			clearFlipClasses();
 		},
 	};
 }

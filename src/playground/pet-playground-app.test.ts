@@ -27,6 +27,7 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('合并后的图片详情窗');
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-counter-value]')).toBeNull();
+		expect(root.querySelector('[data-playground-standalone-titlebar]')).toBeNull();
 	});
 
 	it('selects the registered pet action review demo from the query string without changing the default gallery fallback', () => {
@@ -147,10 +148,45 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-playground-nav]')).not.toBeNull();
 		expect(root.querySelector('[data-lab-blueprint-demo-root]')).not.toBeNull();
 
+		const titlebar = root.querySelector('[data-playground-standalone-titlebar]');
+		expect(titlebar).not.toBeNull();
+		expect(
+			titlebar?.querySelector('.pet-shell-titlebar-drag-region')?.getAttribute('data-tauri-drag-region'),
+		).not.toBe('false');
+		const backLink = titlebar?.querySelector<HTMLAnchorElement>('.pet-playground-titlebar__back');
+		expect(backLink?.getAttribute('href')).toBe('?view=console&section=blueprint');
+		expect(backLink?.getAttribute('data-tauri-drag-region')).toBe('false');
+		expect(backLink?.textContent).toContain('返回控制台');
+		expect(titlebar?.querySelector('[data-playground-titlebar-slot]')?.getAttribute('data-tauri-drag-region')).toBe('false');
+
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('view')).toBe('playground');
 		expect(url.searchParams.get('demo')).toBe('lab-blueprint');
 		expect(url.searchParams.get('frame')).toBe('standalone');
+	});
+
+	it('hosts the action workflow state tabs inside the standalone titlebar slot', () => {
+		const root = document.createElement('div');
+
+		window.history.replaceState(
+			{},
+			'',
+			'http://localhost:3000/?view=playground&demo=action-orchestration-workflow&frame=standalone',
+		);
+		mountPetPlaygroundApp(root);
+
+		const slot = root.querySelector('[data-playground-titlebar-slot]');
+		expect(slot?.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
+		expect(slot?.textContent).toContain('用户反馈');
+		expect(root.querySelector('[data-playground-demo-stage] [data-action-workflow-tab-bar]')).toBeNull();
+
+		const stateSelect = slot?.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
+		expect(stateSelect).not.toBeNull();
+		if (stateSelect) {
+			stateSelect.value = 'expression';
+			stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		}
+		expect(root.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
 	});
 
 	it('selects the conversation workspace blueprint demo from the query string as a stable chat review entry', () => {

@@ -12,6 +12,7 @@
 - 当前 UI 最高层产品气质、参考组合和逐页治理原则：对应 `ui-north-star.md`
 - Agent 做 UI 前的开工契约、现代简约原则、surface lane、密度预算和 anti-pattern 门禁：对应 `ui-agent-contract.md`
 - 长期设置 / authoring / 工具窗口的现代桌面工具气质：对应 `modern-desktop-tool-ui-design.md`
+- ComfyUI 式桌宠动作编排工作区、线路与节点交互：先进入 `action-orchestration-workspace/README.md` 与 `action-orchestration-workspace/INDEX.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
 - 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
 - Hatch 生成 / `.zpet` 安装前审阅：对应 `hatch-generation-ui-design.md`；App 内 Lab 产品入口已冻结，当前只保留控制台套组面板的 `.zpet` / Hatch 结果导入审阅
@@ -45,6 +46,18 @@
 如果一段内容开始讨论“什么时候进入某状态”“某条自动流程怎么跑”“运行时谁负责裁决”“配置如何共享与持久化”，通常更适合放在 `architecture/` 或 `development/`，而不是 `design/`。
 
 ## 文档索引
+
+### [action-orchestration-workspace/](./action-orchestration-workspace/README.md)
+
+ComfyUI 式桌宠动作编排工作区的专门设计空间。
+
+主要内容：
+
+- 把跨波次的工作区交互事实从单次 demo 路线和实现记录中独立出来
+- 约束线路、节点、选中态、执行态、回落反馈和 inspector 的对象角色
+- 当前 accepted 基线为：默认静止，线路代表一次触发事件，点击线路触发单次链路，点击节点只选择 / 检查对象
+- 使用独立 decision log 记录设计取舍、替代关系和开放问题
+- 明确当前 standalone demo 的代码状态仍以 active development 路线为准，设计决定不等于已经实现
 
 ### [ui-north-star.md](./ui-north-star.md)
 
@@ -192,6 +205,15 @@ AI 桌宠聊天窗口的 UI 设计规范。
 5. `control-console-ui-design.md`：再确认它作为控制台功能区应遵守的整体信息组织
 6. `../product/Hatch一键生成桌宠产品说明.md`：确认用户目标和产品范围
 7. `../architecture/assets/zpet-hatch-authoring-pipeline.done.md`：如果涉及 task runner、snapshot 或 native 边界，再进入架构文档
+
+如果你涉及动作编排画布、线路或节点交互，建议先读：
+
+1. `ui-north-star.md`：确认 authoring surface 的产品气质
+2. `ui-agent-contract.md`：确认密度、画布、inspector 和 blueprint 门禁
+3. `action-orchestration-workspace/README.md`：确认专门文档空间的边界与事实层级
+4. `action-orchestration-workspace/INDEX.md`：确认当前 accepted 决策与开放问题
+5. `action-orchestration-workspace/interaction-model.md`：确认默认状态、线路触发和节点选择契约
+6. `../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md`：再核对当前实现波次和代码现状
 
 如果你涉及聊天窗口 UI，建议先读：
 

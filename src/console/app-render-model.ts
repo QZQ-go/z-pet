@@ -2,6 +2,7 @@ import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { ActionEditorPanelState } from "./action-editor-panel";
 import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
 import { getConsoleAiModelOptions } from "./ai-settings-wiring";
@@ -18,6 +19,7 @@ export interface CreateConsoleRenderModelOptions {
 	aiCredentialStore: AiCredentialStore;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
+	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
 export function createConsoleRenderModel({
@@ -29,6 +31,7 @@ export function createConsoleRenderModel({
 	aiCredentialStore,
 	bundledGalleryItems,
 	installedAssetStoreIndex,
+	installedAssetRegistry,
 }: CreateConsoleRenderModelOptions): RenderConsoleMarkupOptions {
 	const preferences = preferencesState.getPreferences();
 	const aiState = aiSettingsState.getSnapshot();
@@ -41,6 +44,7 @@ export function createConsoleRenderModel({
 		gallerySystemItemNames: preferences.gallerySystemItemNames,
 		suiteLibrary: preferences.suiteLibrary,
 		installedAssetStoreIndex,
+		installedAssetRegistry,
 		actionEditorActionGroupSettings:
 			preferences.actionEditorActionGroupSettings,
 		actionGroups: preferences.actionGroups,
@@ -83,6 +87,8 @@ export function createConsoleRenderModel({
 			actionEditorPanelState.activePreviewActionGroupId,
 		activeActionEditorPreviewMaterialId:
 			actionEditorPanelState.activePreviewMaterialId,
+		activeActionEditorTriggerToken: actionEditorPanelState.activeTriggerToken,
+		returnToBlueprint: actionEditorPanelState.returnToBlueprint,
 		pendingDeleteSuiteId: surfaceSnapshot.pendingDeleteSuiteId,
 		activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
 		activeActionEditorPickerActionGroupId:

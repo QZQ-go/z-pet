@@ -1,6 +1,22 @@
+ID: ZP-2026-0008
+Kind: feature
+Priority: P1
+Title: DComp 与高自由度动画双会话总工作计划
+Owner: qzq
+Created: 2026-08-29
+Updated: 2026-09-04
+Scope: windows-renderer
+Source: dual-session-protocol
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/tasks/doing/ZP-2026-0006-dcomp-revival-roadmap.md、docs/tasks/proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md
+
 # DComp 与高自由度动画双会话总工作计划
 
-状态：active。本文是 `feature/dcomp-revival` 与动画系统会话共享的总协议，不是任一会话的私有 roadmap。所有实现必须以当前代码、既有 runtime 契约和本文件的边界为准。
+本文是 `feature/dcomp-revival` 与动画系统会话共享的总协议，不是任一会话的私有 roadmap。所有实现必须以当前代码、既有 runtime 契约和本文件的边界为准。
 
 ## 当前验证记录（2026-08-30）
 

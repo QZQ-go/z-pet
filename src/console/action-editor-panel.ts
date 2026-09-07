@@ -17,6 +17,7 @@ import {
   type SuiteAssetRef,
 } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import {
   resolveGalleryItemLabel,
   type PetSystemGalleryItem,
@@ -564,6 +565,42 @@ export function mountActionEditorPanelInteractions({
       }
     });
 
+    if (state.activeAssetsPage === "advanced-editor" && state.activeTriggerToken) {
+      const triggerCard = actionCards.find(
+        (actionCard) =>
+          actionCard.dataset.actionEditorFocusTrigger === state.activeTriggerToken,
+      );
+      if (triggerCard) {
+        const triggerRules = Array.from(
+          triggerCard.querySelectorAll<HTMLElement>(
+            "[data-action-editor-trigger-rule]",
+          ),
+        );
+        const triggerRule = triggerRules.find(
+          (rule) =>
+            rule.dataset.actionEditorTriggerCurrentToken ===
+            state.activeTriggerToken,
+        ) ?? triggerRules[0];
+        const triggerControl =
+          triggerRule?.querySelector<HTMLSelectElement>(
+            "[data-action-editor-trigger-target]",
+          ) ??
+          triggerRule?.querySelector<HTMLSelectElement>(
+            "[data-action-editor-trigger-source]",
+          ) ??
+          Array.from(
+            triggerCard.querySelectorAll<HTMLSelectElement>(
+              "[data-action-editor-trigger-target]",
+            ),
+          ).find((control) => control.value === state.activeTriggerToken);
+        if (triggerControl) {
+          triggerControl.setAttribute("data-action-editor-trigger-focused", "true");
+          triggerControl.focus();
+          triggerCard.scrollIntoView?.({ block: "nearest" });
+        }
+      }
+    }
+
     root
       .querySelectorAll<HTMLButtonElement>("[data-action-editor-preview-material]")
       .forEach((action) => {
@@ -825,10 +862,9 @@ export function mountActionEditorPanelInteractions({
           nextTriggerBindings[nextToken] = nextActionGroupId;
         }
 
-        const nextPreferences = {
-          ...preferences,
+        const nextPreferences = updateActiveSuite(preferences, {
           triggerBindings: nextTriggerBindings,
-        };
+        });
 
         savePetPreferences(preferencesStorage, nextPreferences);
         return nextPreferences;

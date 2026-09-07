@@ -140,6 +140,13 @@ export const PET_CONSOLE_SECTIONS = [
 		summary: "连接 provider、选择模型并保存本机凭据。",
 	},
 	{
+		id: "blueprint",
+		group: "action-editor",
+		title: "交互蓝图",
+		eyebrow: "Blueprint",
+		summary: "查看并试演当前桌宠的触发入口、动作组与回落线路。",
+	},
+	{
 		id: "assets",
 		group: "action-editor",
 		title: "动作素材",
@@ -934,17 +941,25 @@ export function renderConsoleCompactNav({
 			</div>
 			<div class="pet-console-compact-nav__actions">
 				${PET_CONSOLE_SECTIONS.map(
-					(section) => `
+					(section, index) => {
+						const isGroupStart =
+							index > 0 &&
+							PET_CONSOLE_SECTIONS[index - 1].group !== section.group;
+
+						return `
 						<button
 							class="pet-console-compact-nav__action"
 							type="button"
 							data-console-compact-nav-item="${section.id}"
 							data-console-target="${section.id}"
+							data-console-compact-nav-group="${section.group}"
+							${isGroupStart ? 'data-console-compact-nav-group-start="true"' : ""}
 							aria-current="${activeSection === section.id ? "page" : "false"}"
 						>
 							<span>${section.title}</span>
 						</button>
-					`,
+					`;
+					},
 				).join("")}
 			</div>
 		</nav>

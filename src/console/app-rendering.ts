@@ -28,7 +28,10 @@ import type {
 	PetSuiteLibrary,
 } from "../state/pet-preferences";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
+import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
+import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import {
 	renderActionEditorActionCardList,
 	renderActionEditorAdvancedWorkspace,
@@ -82,6 +85,7 @@ export interface RenderConsoleMarkupOptions {
 	removedActionEditorActionGroupIds: string[];
 	triggerBindings: PetTriggerBindings;
 	activeSection: PetConsoleSection;
+	returnToBlueprint: boolean;
 	openGalleryMenuId: string | null;
 	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
 	galleryPage: number;
@@ -90,6 +94,7 @@ export interface RenderConsoleMarkupOptions {
 	openActionEditorMaterialMenuId: string | null;
 	activeActionEditorPreviewActionGroupId: string | null;
 	activeActionEditorPreviewMaterialId: string | null;
+	activeActionEditorTriggerToken: string | null;
 	pendingDeleteSuiteId: string | null;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	activeActionEditorPickerActionGroupId: string | null;
@@ -104,6 +109,7 @@ export interface RenderConsoleMarkupOptions {
 	gallerySystemItemNames: Record<string, string>;
 	suiteLibrary: PetSuiteLibrary;
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
+	installedAssetRegistry?: InstalledAssetRegistry;
 	traitsDraft: PetTraitsDraft;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
@@ -162,6 +168,7 @@ function renderActionEditorPanelMarkup({
 	openActionEditorMaterialMenuId,
 	activeActionEditorPreviewActionGroupId,
 	activeActionEditorPreviewMaterialId,
+	activeActionEditorTriggerToken,
 	actionEditorPickerSearchQuery,
 	actionEditorPickerCurrentItemId,
 	customActionGroupDraft,
@@ -184,6 +191,7 @@ function renderActionEditorPanelMarkup({
 	openActionEditorMaterialMenuId: string | null;
 	activeActionEditorPreviewActionGroupId: string | null;
 	activeActionEditorPreviewMaterialId: string | null;
+	activeActionEditorTriggerToken: string | null;
 	actionEditorPickerSearchQuery: string;
 	actionEditorPickerCurrentItemId: string | null;
 	customActionGroupDraft: CustomActionGroupDraft | null;
@@ -263,6 +271,8 @@ function renderActionEditorPanelMarkup({
 										...systemGalleryItems,
 									],
 									draft: customActionGroupDraft,
+									initialStateGroupId: activeActionEditorActionGroupFilter === "all"
+										? undefined : activeActionEditorActionGroupFilter,
 								})
 							: renderActionEditorListWorkspace({
 									listMarkup: isAdvancedSection
@@ -274,8 +284,9 @@ function renderActionEditorPanelMarkup({
 													openActionEditorMaterialMenuId,
 												activeActionGroupId:
 													activeActionEditorPreviewActionGroupId,
-												activeMaterialId:
+													activeMaterialId:
 													activeActionEditorPreviewMaterialId,
+													activeTriggerToken: activeActionEditorTriggerToken,
 											})
 										: renderActionEditorActionCardList({
 												actionGroups: actionEditorModel.actionGroups,
@@ -374,8 +385,10 @@ function renderConsoleWorkspace({
 	panelMarkup,
 	aiSettingsPage,
 	activeActionEditorAssetsPage,
+	returnToBlueprint,
 }: {
 	activeSection: PetConsoleSection;
+	returnToBlueprint: boolean;
 	panelMarkup: string;
 	aiSettingsPage: ConsoleAiSettingsPage;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
@@ -394,10 +407,12 @@ function renderConsoleWorkspace({
 	const headerActions = renderConsoleWorkspaceHeaderActions({
 		activeSection,
 		aiSettingsPage,
+		returnToBlueprint,
 	});
+	const isImmersiveWorkspace = activeSection === "blueprint";
 
 	return `
-		<section class="pet-console-workspace" data-console-workspace="${sectionMeta.id}" aria-labelledby="pet-console-workspace-title">
+		<section class="pet-console-workspace${isImmersiveWorkspace ? " pet-console-workspace--immersive" : ""}" data-console-workspace="${sectionMeta.id}"${isImmersiveWorkspace ? ' data-console-workspace-mode="immersive"' : ""} aria-labelledby="pet-console-workspace-title">
 			<header class="pet-console-workspace__header" data-console-workspace-header>
 				<div class="pet-console-workspace__heading">
 					<p class="pet-console-section__eyebrow">${escapeHtml(workspaceMeta.eyebrow)}</p>
@@ -417,10 +432,28 @@ function renderConsoleWorkspace({
 function renderConsoleWorkspaceHeaderActions({
 	activeSection,
 	aiSettingsPage,
+	returnToBlueprint,
 }: {
 	activeSection: PetConsoleSection;
 	aiSettingsPage: ConsoleAiSettingsPage;
+	returnToBlueprint: boolean;
 }): string {
+	if (
+		returnToBlueprint &&
+		(activeSection === "assets" ||
+			activeSection === "action-editor" ||
+			activeSection === "action-create")
+	) {
+		return renderConsoleWorkspaceHeaderAction({
+			label: "返回交互蓝图",
+			title: "返回交互蓝图",
+			icon: "back",
+			attributes: {
+				"data-console-target": "blueprint",
+			},
+		});
+	}
+
 	if (activeSection === "ai" && aiSettingsPage !== "advanced") {
 		return `
 			<div class="pet-console-workspace-actions" data-console-workspace-actions>
@@ -488,6 +521,7 @@ export function renderConsoleMarkup({
 	gallerySystemItemNames,
 	suiteLibrary,
 	installedAssetStoreIndex,
+	installedAssetRegistry,
 	traitsDraft,
 	aiSettingsFormDraft,
 	aiSettingsFormMode,
@@ -507,6 +541,7 @@ export function renderConsoleMarkup({
 	isTestingAiConnection,
 	isDiscoveringAiModels,
 	activeSection,
+	returnToBlueprint,
 	openGalleryMenuId,
 	galleryUsageFilter,
 	galleryPage,
@@ -515,6 +550,7 @@ export function renderConsoleMarkup({
 	openActionEditorMaterialMenuId,
 	activeActionEditorPreviewActionGroupId,
 	activeActionEditorPreviewMaterialId,
+	activeActionEditorTriggerToken,
 	pendingDeleteSuiteId,
 	activeActionEditorAssetsPage,
 	activeActionEditorPickerActionGroupId,
@@ -580,9 +616,12 @@ export function renderConsoleMarkup({
 							isDiscoveringAiModels,
 						})
 						: activeSection === "assets" ||
+							  activeSection === "blueprint" ||
 							  activeSection === "action-editor" ||
 							  activeSection === "action-create"
-							? renderActionEditorPanelMarkup({
+							? activeSection === "blueprint"
+								? renderActionWorkflowWorkspace(createActionWorkflowPreviewData(activeSuite, installedAssetRegistry))
+								: renderActionEditorPanelMarkup({
 									section: activeSection,
 									appearance,
 									actionEditorModel,
@@ -601,6 +640,7 @@ export function renderConsoleMarkup({
 									openActionEditorMaterialMenuId,
 									activeActionEditorPreviewActionGroupId,
 									activeActionEditorPreviewMaterialId,
+									activeActionEditorTriggerToken,
 									actionEditorPickerSearchQuery,
 									actionEditorPickerCurrentItemId,
 									customActionGroupDraft,
@@ -630,6 +670,7 @@ export function renderConsoleMarkup({
 						panelMarkup,
 						aiSettingsPage,
 						activeActionEditorAssetsPage,
+						returnToBlueprint,
 					})}
 	      </main>
 	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}

@@ -1,8 +1,21 @@
+ID: ZP-2026-0001
+Kind: feature
+Priority: P2
+Title: Hatch Authoring Pipeline Roadmap
+Owner: qzq
+Created: 2026-05-25
+Updated: 2026-09-04
+Scope: hatch-authoring
+Source: docs/navigation/2026-05-25-hatch-pet-skill-pipeline-research.md
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: -
+
 # Z-Pet Hatch Authoring Pipeline Roadmap
 
-> 状态：active planning
-> 创建日期：2026-05-25
-> 来源：`docs/navigation/2026-05-25-hatch-pet-skill-pipeline-research.md`
 > 适用范围：规划 `z-pet` 从“批量生成素材”走向“用户一键生成可安装桌宠套组”的长期开发路线
 
 ## 这份文档回答什么
@@ -45,7 +58,7 @@
 - 动画 spritesheet / atlas 运行时；
 - 多帧动作系统；
 - runtime 直接调用生图 API；
-- `src/pet-runtime.ts` 或 `src/pet-image-manager.ts` 直接依赖 `tools/z-pet-tool`；
+- `src/runtime/` 或 `src/asset-store/` 中的运行时 / 图片管理代码直接依赖 `tools/z-pet-tool`；
 - 云端社区市场；
 - 凭据、API key 或本机私有路径写入 `.zpet` 包；
 - 完全无人工确认的高风险自动发布流程。

@@ -19,6 +19,9 @@ local
 # Local UI QA screenshots are verification artifacts; keep notes in docs, not image blobs.
 docs/development/ui-governance-screenshots/*.png
 
+# docs/logs is the tracked v2.0 event ledger; re-include it from the generic `logs` ignore above.
+!docs/logs/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

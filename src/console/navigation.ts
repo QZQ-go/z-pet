@@ -36,10 +36,12 @@ export function mountConsoleNavigation({
 			}
 
 			setActiveSection(target);
+			actionEditorPanelState.returnToBlueprint = false;
 			setOpenGalleryMenuId(null);
 			setOpenSuiteMenuId(null);
 			actionEditorPanelState.openActionGroupMenuId = null;
 			actionEditorPanelState.openMaterialMenuId = null;
+			actionEditorPanelState.activeTriggerToken = null;
 			setPendingDeleteSuiteId(null);
 			resetActionEditorPickerState(actionEditorPanelState);
 			if (target === "assets") {

@@ -2,19 +2,36 @@
 
 `docs/` 用来存放项目的长期文档、长期规范与可追溯设计资料。
 
-当前仓库的长期文档主要分成四条主线，另有五条补充调查、草稿、开发、经验与问题目录：
+当前仓库文档分两个平面（基于《AI 协作项目文档范式 v2.0》，2026-09-04 起）：
+
+**控制平面（指导下一步做什么、现在确信什么）**
 
 - `AGENT_NAV.md`：Agent 开工前的任务型快速导航，从“我要改什么”映射到应读文档和当前代码区域
+- `tasks/`：统一任务生命周期（开发、bug、调研、运维、治理），状态目录是任务状态的唯一权威，任务用 `ZP-YYYY-NNNN` ID 检索
 - `architecture/`：稳定的技术边界、职责划分与代码位置；内部按运行时、素材、状态与 AI 做浅层分组
 - `product/`：面向用户能力的产品定义、信息架构与长期 authoring 主线
 - `design/`：视觉语言、布局、交互与 UI 设计规范
-- `navigation/`：外部项目、生态方案或未来方向的调查报告；用于路线判断，不作为当前产品承诺或长期架构事实
-- `draft/`：尚未进入正式路线的协作草稿、方案假设与待评审设计；稳定后应提升到 product / architecture / design / development
-- `development/`：正在推进或准备分波次推进的开发任务、迁移路线与验收清单
-- `learning/`：疑难问题、排障经验与后续可复用的经验记录
-- `issue/`：已发现但尚未彻底系统化解决的问题记录，作为后续架构或产品修复入口
+- `KB/`：当前事实与决策的薄桥接层——事实主体仍是 architecture / product / design，KB 目录承接全局 ADR（`KB/decisions/`）和未来跨域事实
+
+**证据平面（证明发生过什么、可按需查阅的原始材料）**
+
+- `logs/`：追加式事件账本；主记录载体不足时才补记
+- `material/`：外部资料快照、报告、回执与证据包；存量调查报告仍在 `navigation/`
+- `draft/`：尚未进入正式路线的协作草稿（控制性质，允许保留）
+- `development/`、`issue/`、`learning/`、`navigation/`：v2.0 治理前的历史与经验目录，见各自 README 的迁移期声明
 
 重要：如果你当前需要改动某个模块，不要只靠文件名猜。先读对应目录的 `INDEX` 或 `README`，确认这份文档到底属于产品、架构、视觉设计、调查报告还是开发任务，再决定应该跟随哪一条约束。
+
+## 事实源和可信度
+
+按问题分类回答“以什么为准”：
+
+- **已实现什么**：当前运行结果、代码、测试和生成契约优先。
+- **应该怎么做**：人类确认的 KB / 决策优先（`KB/decisions/`、architecture / product / design 的稳定结论），任务记录目标状态。
+- **外部系统怎么约定**：实测结果与带版本的官方资料共同判断，冲突必须登记。
+- **为什么这样做、发生过什么**：tasks、material、logs 和历史目录（development/done、issue/closed、learning）用于追溯，不能冒充当前实现。
+
+高风险动作必须记录事实来源、假设、验证、决策人和回滚条件。文档与代码冲突时，先以当前代码 / 运行事实为准，创建或更新任务，再修正文档。
 
 ## 架构文档状态命名
 
@@ -90,7 +107,7 @@ ai-gateway.planned.md
 
 ### `navigation/`
 
-存放外部项目、生态方案或未来能力方向的调查报告。
+存放外部项目、生态方案或未来能力方向的调查报告（v2.0 治理前的存量，原地保留）。
 
 这一层回答的是：
 
@@ -99,7 +116,7 @@ ai-gateway.planned.md
 - 更推荐哪种探索形态，为什么
 - 哪些风险、不确定点和后续验证项需要保留
 
-`navigation/` 不是当前产品承诺、长期架构事实或已经排期的开发任务。调查结论稳定后，应按性质提升到 `product/`、`architecture/` 或 `development/`，并在调查报告中保留来源和状态说明。
+`navigation/` 不是当前产品承诺、长期架构事实或已经排期的开发任务。自 2026-09-04 起，新的外部调查、参考资料和第三方文档快照写入 `material/`（默认 `material/external/`）；调查结论稳定后，按性质提升到 `product/`、`architecture/`、`design/` 或 `KB/`。
 
 ### `draft/`
 
@@ -111,23 +128,17 @@ ai-gateway.planned.md
 - 当前讨论中的方案假设、取舍和开放问题是什么
 - 后续如果落地，应提升到哪些正式文档目录
 
-`draft/` 不应被当作当前产品承诺或架构事实来源。草稿稳定后，应按性质提升到 `product/`、`architecture/`、`design/` 或 `development/`，并在草稿中保留状态说明或迁移去向。
+`draft/` 不应被当作当前产品承诺或架构事实来源。草稿稳定后，应按性质提升到 `product/`、`architecture/`、`design/`，或以任务（`kind: feature` / `research`）进入 `docs/tasks/`，并在草稿中保留状态说明或迁移去向。
 
 ### `development/`
 
-存放正在推进或准备分波次推进的开发任务文档。
+v2.0 治理（2026-09-04）前的开发任务目录，现为**迁移期历史区**：根目录 7 个 active 文档已全部迁入 `docs/tasks/`（见 [development/README.md](./development/README.md) 与 [tasks/INDEX.md](./tasks/INDEX.md)），本目录不再新增任务正文。
 
-这一层回答的是：
+- `development/deferred/` 存量暂缓文档原地冻结；新的暂缓任务写入 `tasks/deferred/`。
+- `development/done/` 只存放已完成并完成长期文档回填的历史任务文档，默认只读 `done/README.md` 索引。
+- 历史 done 文档中引用 `docs/development/` 根目录路径的，对应任务已迁至 `docs/tasks/`，以任务 ID 检索为准。
 
-- 某个较大的工程工作为什么要拆分
-- 每一波次的目标、边界和验收方式是什么
-- 哪些长期文档需要在实现稳定后回填
-
-`development/` 不应被当作长期架构事实来源。任务中的结论稳定落地后，应把长期边界同步到 `architecture/`、`product/` 或 `design/`，并把完成的任务文档移入 `development/done/` 保留为历史追溯资料。
-
-`development/` 根目录只保留 active 任务文档；`development/deferred/` 存放已经判断暂缓、post-MVP 或仅在明确需求出现时重启的任务文档；`development/done/` 只存放已经完成并完成长期文档回填的任务文档。development 任务状态通过目录位置表达，不使用 `.done.md` 文件名。
-
-本地视觉 QA 截图、baseline PNG 和浏览器验证截图不提交到 Git。需要长期追溯时，在 development 文档中记录入口 URL、尺寸、DPR、日期、DOM / overflow 度量和人工观察结论；图片文件仅作为本机临时产物保留。
+本地视觉 QA 截图、baseline PNG 和浏览器验证截图不提交到 Git。需要长期追溯时，在任务文档中记录入口 URL、尺寸、DPR、日期、DOM / overflow 度量和人工观察结论；图片文件仅作为本机临时产物保留。
 
 ### `learning/`
 
@@ -135,16 +146,9 @@ ai-gateway.planned.md
 
 ### `issue/`
 
-存放已经确认存在风险、当前只做了局部修复或暂缓系统化处理的问题。
+v2.0 治理（2026-09-04）前的问题记录目录，现为**迁移期历史区**：根目录 3 个 open issue 已以 `kind: bug / risk` 任务迁入 `docs/tasks/`（见 [issue/README.md](./issue/README.md)），新问题不再写入本目录。
 
-已确认完成的问题文档应移入 `issue/closed/`。如果某个问题实际已经修复，但文档状态尚未回填，不要仅凭文件名移动；先确认对应修复、验证结果或当前事实，再决定是否归档。
-
-这一层回答的是：
-
-- 当前观察到的问题是什么
-- 已经做了哪些局部缓解
-- 为什么还需要后续彻底修复
-- 后续应从哪个架构或产品方向继续推进
+`issue/closed/` 保留历史诊断与防复发记录。复查同类问题时可以先读，但不要把文中的旧文件路径直接当成当前代码地图。
 
 ## 本机参考资料
 
@@ -187,8 +191,8 @@ npm run check:submodules
 ## 使用建议
 
 - 先读对应目录索引，再读具体文档。
-- Agent 开工前可先读 `docs/AGENT_NAV.md`，再按任务跳到长期事实源；如果任务是研究外部生态、方案对比或未来路线判断，再查 `docs/navigation/`。
-- 产品问题先找 `product/`，架构边界先找 `architecture/`，UI / 视觉问题先找 `design/`。
+- Agent 开工前可先读 `docs/AGENT_NAV.md`，再按任务跳到长期事实源；查当前任务看 `docs/tasks/INDEX.md`；研究外部生态、方案对比或未来路线判断时，先查 `docs/material/`，存量报告在 `docs/navigation/`。
+- 产品问题先找 `product/`，架构边界先找 `architecture/`，UI / 视觉问题先找 `design/`，跨域决策找 `KB/decisions/`。
 - 如果你要理解“桌宠套组是什么、动作编辑为什么存在、用户在里面编辑什么、素材替换怎么走”，建议先按 `docs/product/INDEX.md` -> `桌宠套组产品说明.md` -> `动作编辑产品说明.md` -> `桌宠编辑模型.md` -> `桌宠素材编辑流程.md` 的顺序阅读。
 
 ## 额外要求

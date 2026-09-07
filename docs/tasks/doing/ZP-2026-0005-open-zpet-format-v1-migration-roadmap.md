@@ -1,8 +1,22 @@
+ID: ZP-2026-0005
+Kind: feature
+Priority: P2
+Title: Open Zpet Format v1 Migration Roadmap
+Owner: qzq
+Created: 2026-06-10
+Updated: 2026-09-04
+Scope: package-format
+Source: docs/development/deferred/2026-06-10-open-zpet-package-format-roadmap.md
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/product/开放桌宠包格式.md
+
 # Open Zpet Format v1 Migration Roadmap
 
-> 状态：active（主应用 v1 迁移、目录 / `.zip` / `.zpet` 导入与审阅体验，以及 `tools/z-pet-tool` 创作者 CLI 已落地；示例包与公开 authoring 说明仍待推进）
-> 维护人：qzq
-> 创建日期：2026-06-10
+> 进展：主应用 v1 迁移、目录 / `.zip` / `.zpet` 导入与审阅体验，以及 `tools/z-pet-tool` 创作者 CLI 已落地；示例包与公开 authoring 说明仍待推进
 > 结论：新的开放桌宠包格式只维护一套 authoring directory 结构；目录、`.zip` 和 `.zpet` 是同一结构的不同载体，其中 `.zpet` 是 Z-Pet branded zip extension。v1 移除 `sha256`、允许重复导入创建新副本、保留 PNG/WebP 白名单，并通过工具链处理打包、校验、预览和旧格式转换。主应用和 Hatch package builder 必须同步切换到 v1，不能留下主应用只认新格式而 Hatch 仍写旧格式的中间状态。
 
 ## 背景

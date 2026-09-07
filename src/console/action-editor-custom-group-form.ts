@@ -153,11 +153,13 @@ export function renderCustomActionGroupForm({
   actionGroupSettings,
   imageItems,
   draft,
+  initialStateGroupId: requestedStateGroupId,
 }: {
   actionGroups: readonly PetActionEditorActionGroup[];
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   imageItems: readonly (PetGalleryItem | PetSystemGalleryItem)[];
   draft: CustomActionGroupDraft | null;
+  initialStateGroupId?: PetActionEditorStateGroupId;
 }): string {
   const slotOptions = getCustomActionGroupSlotOptions(
     actionGroups,
@@ -166,7 +168,9 @@ export function renderCustomActionGroupForm({
   const stateGroupOptions =
     createCustomActionGroupStateGroupOptions(slotOptions);
   const initialStateGroupId =
-    draft?.stateGroupId ?? stateGroupOptions[0]?.value ?? "free-activity";
+    draft?.stateGroupId ??
+    stateGroupOptions.find((option) => option.value === requestedStateGroupId)?.value ??
+    stateGroupOptions[0]?.value ?? "free-activity";
   const visibleSlotOptions = getCustomActionGroupSlotOptions(
     actionGroups,
     actionGroupSettings,
@@ -207,7 +211,7 @@ export function renderCustomActionGroupForm({
           (action) => action.reviewActionId === initialSelectedAppliedActionId,
         ) ?? null);
   const initialDurationMs =
-    draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
+    draft?.durationMs ?? initialSlotActionGroup?.editable.durationMs ?? 5_000;
   const previewMediaMarkup = renderActionEditorActionGroupPreviewMedia({
     slot: initialSlot,
     name: initialName,
