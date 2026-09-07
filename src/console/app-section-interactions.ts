@@ -6,7 +6,11 @@ import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetConsoleToastController } from "./pet-console-toast";
-import type { PetPreferences } from "../state/pet-preferences";
+import {
+	DEFAULT_PET_TRIGGER_BINDINGS,
+	type PetPreferences,
+	type PetTriggerToken,
+} from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
@@ -519,21 +523,39 @@ export function mountActiveConsoleSectionInteractions({
 			const handleNavigate = (event: Event): void => {
 				const detail = (event as CustomEvent<{ section: "assets" | "action-editor" | "action-create"; actionGroupId?: string; stateGroupId?: string; triggerToken?: string }>).detail;
 				if (!detail) return;
+				let actionGroupId = detail.actionGroupId;
+				if (detail.section === "action-editor" && detail.triggerToken && !actionGroupId) {
+					const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
+					const workflowData = createActionWorkflowPreviewData(activeSuite, installedAssetRegistry);
+					const workflowGroup = workflowData.viewModel.stateGroups.find(
+						(group) => group.id === detail.stateGroupId,
+					);
+					const preferredActionGroupId = DEFAULT_PET_TRIGGER_BINDINGS[
+						detail.triggerToken as PetTriggerToken
+					];
+					const preferredAction = workflowData.projection.actionGroups.find(
+						(actionGroup) => actionGroup.id === preferredActionGroupId,
+					);
+					const fallbackAction = workflowGroup?.chains.find(
+						(chain) => !chain.action.id.startsWith("unbound-"),
+					);
+					actionGroupId = preferredAction?.id ?? fallbackAction?.action.id;
+				}
 				if (detail.stateGroupId) {
 					actionEditorPanelState.activeActionGroupFilter = detail.stateGroupId as typeof actionEditorPanelState.activeActionGroupFilter;
 					actionEditorPanelState.activeActionGroupPage = 1;
 				}
 				actionEditorPanelState.activeTriggerToken = detail.triggerToken ?? null;
-				if (detail.section === "assets" && detail.actionGroupId) {
+				if (detail.section === "assets" && actionGroupId) {
 					actionEditorPanelState.returnToBlueprint = true;
 					actionEditorPanelState.activeAssetsPage = "material-manager";
-					actionEditorPanelState.activeMaterialManagerActionGroupId = detail.actionGroupId;
+					actionEditorPanelState.activeMaterialManagerActionGroupId = actionGroupId;
 					actionEditorPanelState.activeMaterialManagerReturnPage = "list";
 					actionEditorPanelState.activePickerActionGroupId = null;
 				} else if (detail.section === "action-editor") {
 					actionEditorPanelState.returnToBlueprint = true;
 					actionEditorPanelState.activeAssetsPage = "advanced-editor";
-					actionEditorPanelState.activePreviewActionGroupId = detail.actionGroupId ?? null;
+					actionEditorPanelState.activePreviewActionGroupId = actionGroupId ?? null;
 					actionEditorPanelState.activeMaterialManagerActionGroupId = null;
 				} else if (detail.section === "action-create") {
 					actionEditorPanelState.returnToBlueprint = true;

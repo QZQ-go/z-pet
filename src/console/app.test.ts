@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
+import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import {
 	createStorageStub,
 	createTestAppearance,
@@ -359,6 +361,64 @@ describe("console app", () => {
 		root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')?.click();
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-workspace-header] [data-console-target="blueprint"]')).toBeNull();
+
+		cleanup();
+	});
+
+	it("keeps an unavailable trigger repair focused after editing and returning", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const preferences = loadPetPreferences(storage);
+		savePetPreferences(
+			storage,
+			updateActiveSuite(preferences, {
+				triggerBindings: {
+					...preferences.triggerBindings,
+					"pet-click.head": null,
+				},
+			}),
+		);
+		document.body.append(root);
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		const unavailableLine = root.querySelector<HTMLButtonElement>(
+			'[data-action-workflow-edge-unavailable][aria-label*="摸头"]',
+		);
+		if (!unavailableLine) {
+			throw new Error("Expected the unbound head-pat line to expose a repair action");
+		}
+		unavailableLine.click();
+
+		expect(root.querySelector('[data-console-workspace="action-editor"]')).not.toBeNull();
+		const focusedCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card][data-action-editor-focus-trigger="pet-click.head"]',
+		);
+		expect(focusedCard).not.toBeNull();
+		expect(focusedCard?.getAttribute("data-action-editor-action-card-id")).toBe("feedback-head-pat");
+		const focusedTriggerSource = focusedCard?.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-source][data-action-editor-trigger-focused="true"]',
+		);
+		expect(focusedTriggerSource).not.toBeNull();
+		expect(focusedTriggerSource?.value).toBe("none");
+		expect(document.activeElement).toBe(focusedTriggerSource);
+
+		focusedTriggerSource!.value = "user";
+		focusedTriggerSource!.dispatchEvent(new Event("change"));
+		root.querySelector<HTMLButtonElement>(
+			'[data-console-workspace-header] [data-console-target="blueprint"]',
+		)?.click();
+
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-action-workflow-edge-unavailable][aria-label*="摸头"]',
+			),
+		).toBeNull();
+		expect(root.textContent).toContain("摸头反馈组");
 
 		cleanup();
 	});

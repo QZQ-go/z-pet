@@ -17,6 +17,7 @@ import {
   type SuiteAssetRef,
 } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import {
   resolveGalleryItemLabel,
   type PetSystemGalleryItem,
@@ -570,15 +571,16 @@ export function mountActionEditorPanelInteractions({
           actionCard.dataset.actionEditorFocusTrigger === state.activeTriggerToken,
       );
       if (triggerCard) {
-        const triggerRule = Array.from(
+        const triggerRules = Array.from(
           triggerCard.querySelectorAll<HTMLElement>(
             "[data-action-editor-trigger-rule]",
           ),
-        ).find(
+        );
+        const triggerRule = triggerRules.find(
           (rule) =>
             rule.dataset.actionEditorTriggerCurrentToken ===
             state.activeTriggerToken,
-        );
+        ) ?? triggerRules[0];
         const triggerControl =
           triggerRule?.querySelector<HTMLSelectElement>(
             "[data-action-editor-trigger-target]",
@@ -860,10 +862,9 @@ export function mountActionEditorPanelInteractions({
           nextTriggerBindings[nextToken] = nextActionGroupId;
         }
 
-        const nextPreferences = {
-          ...preferences,
+        const nextPreferences = updateActiveSuite(preferences, {
           triggerBindings: nextTriggerBindings,
-        };
+        });
 
         savePetPreferences(preferencesStorage, nextPreferences);
         return nextPreferences;
