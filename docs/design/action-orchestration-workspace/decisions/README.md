@@ -10,6 +10,7 @@
 | [0002](./0002-single-runtime-preview.md) | 常驻单一 runtime 预览；静态节点；真实阶段与受控重触发 | accepted | 2026-09-05 |
 | [0003](./0003-blueprint-as-primary-console-surface.md) | 交互蓝图替代动作总览，成为控制台一级工作区 | accepted / partial superseded by 0004 | 2026-09-06 |
 | [0004](./0004-single-action-authoring-entry.md) | 动作创作只保留交互蓝图一个一级入口 | accepted | 2026-09-07 |
+| [0005](./0005-inline-behavior-and-trigger-editing.md) | 行为参数与触发绑定就地进入蓝图 inspector；未绑定线路就地修复 | accepted | 2026-09-07 |
 
 ## 状态
 

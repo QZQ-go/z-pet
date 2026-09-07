@@ -6,6 +6,7 @@ import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
 import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { resolveActivePetSuite } from "./panels";
 import {
 	createStorageStub,
 	createTestAppearance,
@@ -398,10 +399,10 @@ describe("console app", () => {
 		viewport.scrollTop = 19;
 		inspector.scrollTop = 23;
 		root.querySelector<HTMLButtonElement>(
-			'[data-action-workflow-edit-behavior="expression-crying"]',
+			'[data-action-workflow-edit-assets="expression-crying"]',
 		)?.click();
 
-		expect(root.querySelector('[data-console-workspace="action-editor"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current")).toBe("page");
 		root.querySelector<HTMLButtonElement>(
 			'[data-console-workspace-header] [data-console-target="blueprint"]',
@@ -482,7 +483,7 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("keeps an unavailable trigger repair focused after editing and returning", () => {
+	it("binds an unavailable trigger inline without leaving the blueprint", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const preferences = loadPetPreferences(storage);
@@ -510,25 +511,23 @@ describe("console app", () => {
 		}
 		unavailableLine.click();
 
-		expect(root.querySelector('[data-console-workspace="action-editor"]')).not.toBeNull();
-		const focusedCard = root.querySelector<HTMLElement>(
-			'[data-action-editor-action-card][data-action-editor-focus-trigger="pet-click.head"]',
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		const bindTarget = root.querySelector<HTMLSelectElement>(
+			"[data-action-workflow-bind-target]",
 		);
-		expect(focusedCard).not.toBeNull();
-		expect(focusedCard?.getAttribute("data-action-editor-action-card-id")).toBe("feedback-head-pat");
-		const focusedTriggerSource = focusedCard?.querySelector<HTMLSelectElement>(
-			'[data-action-editor-trigger-source][data-action-editor-trigger-focused="true"]',
-		);
-		expect(focusedTriggerSource).not.toBeNull();
-		expect(focusedTriggerSource?.value).toBe("none");
-		expect(document.activeElement).toBe(focusedTriggerSource);
-
-		focusedTriggerSource!.value = "user";
-		focusedTriggerSource!.dispatchEvent(new Event("change"));
+		expect(bindTarget).not.toBeNull();
+		expect(bindTarget?.value).toBe("feedback-head-pat");
 		root.querySelector<HTMLButtonElement>(
-			'[data-console-workspace-header] [data-console-target="blueprint"]',
+			'[data-action-workflow-bind-trigger="pet-click.head"]',
 		)?.click();
 
+		const nextPreferences = loadPetPreferences(storage);
+		expect(
+			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
+		).toBe("feedback-head-pat");
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "触发映射已保存" }),
+		);
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		expect(
 			root.querySelector(
@@ -536,6 +535,83 @@ describe("console app", () => {
 			),
 		).toBeNull();
 		expect(root.textContent).toContain("摸头反馈组");
+
+		cleanup();
+	});
+
+	it("edits behavior settings inline from the blueprint inspector", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		const durationInput = root.querySelector<HTMLInputElement>(
+			'[data-action-workflow-duration="feedback-head-pat"]',
+		);
+		if (!durationInput) {
+			throw new Error("Expected the blueprint inspector duration control to mount");
+		}
+		durationInput.value = "8000";
+		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
+		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+		let nextPreferences = loadPetPreferences(storage);
+		expect(
+			resolveActivePetSuite(nextPreferences.suiteLibrary).actionEditorActionGroupSettings?.[
+				"feedback-head-pat"
+			]?.durationMs,
+		).toBe(8000);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "停留时长已保存" }),
+		);
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+
+		const templateSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-workflow-template="feedback-head-pat"]',
+		);
+		if (!templateSelect) {
+			throw new Error("Expected the blueprint inspector template control to mount");
+		}
+		const nextTemplateOption = Array.from(templateSelect.options).find(
+			(option) => option.value !== "" && option.value !== templateSelect.value,
+		);
+		if (!nextTemplateOption) {
+			throw new Error("Expected an alternative template option");
+		}
+		templateSelect.value = nextTemplateOption.value;
+		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		nextPreferences = loadPetPreferences(storage);
+		expect(
+			resolveActivePetSuite(nextPreferences.suiteLibrary).actionEditorActionGroupSettings?.[
+				"feedback-head-pat"
+			]?.selectedAppliedActionId,
+		).toBe(nextTemplateOption.value);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "动作模板已保存" }),
+		);
+
+		const triggerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-workflow-trigger="feedback-head-pat"]',
+		);
+		if (!triggerSelect) {
+			throw new Error("Expected the blueprint inspector trigger control to mount");
+		}
+		expect(triggerSelect.value).toBe("pet-click.head");
+		triggerSelect.value = "";
+		triggerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		nextPreferences = loadPetPreferences(storage);
+		expect(
+			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
+		).toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "触发映射已保存", message: "无响应" }),
+		);
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 
 		cleanup();
 	});

@@ -22,13 +22,31 @@ Related: docs/design/action-orchestration-workspace/README.md
 
 第一阶段已落地：
 
-- 蓝图 inspector 继续提供“管理素材 / 编辑行为”，非静息状态组继续提供“新增动作”；画布工具栏增加“素材总览”，承接跨动作组素材扫描。
+- 蓝图 inspector 继续提供“管理素材 / 编辑行为”，非静息状态组继续提供“新增动作”；画布工具栏增加“素材总览”，承接跨动作组素材扫描。（“编辑行为”入口在随后的「行为与触发就地编辑波次」中演进为 inspector 就地编辑，见下文。）
 - 内部子页不进入全局导航，停留期间仍高亮 `交互蓝图`，页头统一提供“返回交互蓝图”。旧 URL 直接进入内部 route 时也有返回出口。
 - 蓝图工作区状态提升到控制台会话：进入子页前保存状态组、所选动作、缩放、画布与 inspector 滚动位置；返回时读取最新 active suite 投影并恢复编辑上下文。隔离 runtime 仍在离开时清理，返回后保持静息。
 - 套组导入与切换完成后的动作创作焦点改到交互蓝图。
 - 长期边界写入 [交互蓝图动作创作收敛纲领](../../design/action-orchestration-workspace/authoring-convergence-principles.md)，accepted decision 见 [0004](../../design/action-orchestration-workspace/decisions/0004-single-action-authoring-entry.md)。
 
 本轮结论是 **Go + Iterate**：唯一顶层入口正式生效，成熟编辑能力先以内部分页保留；后续逐项评估哪些轻量素材 / 行为字段适合就地进入 inspector，再在能力和写入路径均迁移后清理兼容 route。
+
+## 行为与触发就地编辑波次（2026-09-07）
+
+收敛决策的同日第一轮迭代落地：停留时长、动作模板与触发绑定从内部 `动作编辑` 子页迁入蓝图 inspector，未绑定线路改为就地修复，不再跨页。决策记录见 [0005：行为参数与触发绑定就地进入蓝图 inspector](../../design/action-orchestration-workspace/decisions/0005-inline-behavior-and-trigger-editing.md)。
+
+已落地：
+
+- 控制台蓝图以 `behaviorEditable` 模式挂载：inspector 提供停留时长滑杆（2000-20000ms、500ms 步进，与 `clampRestDurationMs` 边界一致）、动作模板 select（含系统默认项与回退原因提示）和触发方式 select（按用户互动 / 调度器 / AI 聊天 optgroup 分组，自由活动组额外暴露随机活动池 token）。standalone 审阅帧保持默认只读，不挂载写入监听。
+- 时长滑杆 input 派发 preview 事件实时更新投影，change 派发 commit 事件并 toast「停留时长已保存 / 已修正」；模板切换 commit 后 toast「动作模板已保存」。写入复用既有路径：套组动作组走 `setActionEditorActionGroupSetting`，用户创建动作组走 `createdActionGroups` 持久化。
+- 触发方式 select 与既有 `persistTriggerRule` 语义一致：清旧绑新、单一绑定；改为「无触发」时同步解绑。未绑定线路点击后不再跳转 `action-editor`，而是选中该链路并在 inspector 提供目标动作组选择 +「绑定触发」，或对随机自由活动池提供一键「绑定随机活动池」。绑定保存后 toast「触发映射已保存」。
+- inspector 移除「编辑行为」按钮，「管理素材」保留为素材子流程唯一入口；`action-editor` route 保留为兼容 route 与聚焦深链。
+- view model 新增可编辑投影字段（`durationMs`、`templateOptions`、`canEdit*`、`primaryTriggerToken`、`playbackLabel`、`templateHint`）与 `bindableActionGroups` / 触发选项语义表；不可绑定或不可编辑的动作组按 `authoringPolicy` 保持只读态。
+
+测试与验收（2026-09-07）：
+
+- `npm test` 196 文件 / 1892 项（含本轮新增：蓝图内联行为编辑端到端、未绑定线路就地绑定、demo 行为 / 触发事件派发、随机活动池一键绑定、standalone 只读断言）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全部通过。
+- 浏览器功能冒烟（Vite `?view=console&section=blueprint`，重置偏好后的干净状态）：时长 8000ms / 模板切换均写入根级与 active suite 镜像；触发解绑后线路转不可用、就地绑定后恢复「已绑定」；「管理素材」往返恢复害羞组选中态与 inspector 上下文；「新增动作」「素材总览」（17 个动作组全量）可达；standalone 帧控件只读。视觉 QA 由用户豁免，本轮仅做链路验证。
+- 前置历史：浏览器 localStorage 中 `pet-click.body` / `ai.expression.shy` 为 null 属于更早会话的验收残留（与下方 2026-09-07 第三条核心线路验收记录一致），根级与套组镜像一致，非本轮引入。
 
 ## 产品决策：交互蓝图成为控制台一级工作区（2026-09-06）
 
@@ -315,7 +333,7 @@ Wave 1 落地说明（2026-09-04）：
 
 - [x] 蓝图 → 管理素材 → 修改 → 返回。
 - [x] 蓝图 → 编辑行为 → 修改时长 / 模板 → 返回。
-- [x] 不可用线路 → 触发绑定 → 自动定位触发控件：将「摸头反馈组」设为「无触发」后，蓝图显示「未绑定动作组：摸头」；点击线路进入动作编辑，自动选中「摸头反馈组」并聚焦其触发方式控件，返回蓝图后状态保持一致。
+- [x] 不可用线路 → 触发绑定 → 自动定位触发控件：将「摸头反馈组」设为「无触发」后，蓝图显示「未绑定动作组：摸头」；点击线路进入动作编辑，自动选中「摸头反馈组」并聚焦其触发方式控件，返回蓝图后状态保持一致。（该跨页形态已于同日被「行为与触发就地编辑波次」替代：不可用线路现在点击后就地选中并在 inspector 内完成绑定，不再跳转动作编辑页。）
 
 本轮修复了两处状态问题：触发保存后同步 active suite 的内存投影；未绑定线路按触发语义选择恢复动作组，避免落到同状态组的其他动作。对应端到端回归测试位于 `src/console/app.test.ts`。
 

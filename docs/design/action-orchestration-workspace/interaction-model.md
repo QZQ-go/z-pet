@@ -39,7 +39,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 正式控制台只通过 `交互蓝图` 进入动作创作。`动作素材`、`动作编辑` 和 `新增动作` 是蓝图派生的内部子流程，不进入 sidebar 或 immersive compact nav；用户停留在这些子页时，导航继续将交互蓝图标为当前入口。
 
-蓝图提供四类上下文命令：动作节点的“管理素材”、动作节点的“编辑行为”、非静息状态组的“新增动作”，以及画布工具栏的“素材总览”。前三项携带当前动作组或状态组；素材总览承担跨动作组素材覆盖扫描，不成为第二个动作创作首页。
+蓝图提供三类上下文命令：动作节点的“管理素材”、非静息状态组的“新增动作”，以及画布工具栏的“素材总览”。前两项携带当前动作组或状态组；素材总览承担跨动作组素材覆盖扫描，不成为第二个动作创作首页。行为参数（停留时长、动作模板、触发方式）由控制台蓝图 inspector 就地编辑，不再经由“编辑行为”子页跳转；写入边界见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)。
 
 进入子流程前保留当前状态组、所选动作、缩放和画布 / inspector 滚动位置。返回后用最新 active suite 事实重新投影并恢复上述编辑上下文；试演 runtime 不跨页面保留，返回时仍从静息开始。完整边界见 [动作创作收敛纲领](./authoring-convergence-principles.md) 与 [0004](./decisions/0004-single-action-authoring-entry.md)。
 
@@ -68,7 +68,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 预览在工作区生命周期内只挂载一个 runtime 与双面舞台；中心节点显示静态状态锚点，动作节点只展示静态封面。预览阶段消费 runtime 的动画投影与翻牌完成通知，不能另设固定阶段计时器。一次动作模板结束后可能进入同姿态保持，动作组时长到期才回落；工作态持续到显式停止。依据见 [0002：常驻单一运行时预览](./decisions/0002-single-runtime-preview.md)。
 
-未绑定、缺少必要目标或不可预览的线路必须显示不可用状态。点击不可用线路不能静默执行其他 fallback；界面应给出短原因，并把修复入口交给 inspector 或后续绑定流程。当前控制台将不可用线路标签设为可聚焦控件，点击后进入带状态组 / trigger token 上下文的高级绑定入口，仍不允许在画布中任意拖线。
+未绑定、缺少必要目标或不可预览的线路必须显示不可用状态。点击不可用线路不能静默执行其他 fallback；界面应给出短原因，并把修复入口交给 inspector 或后续绑定流程。当前控制台将不可用线路标签设为可聚焦控件，点击后选中该链路并在 inspector 提供就地绑定：普通触发选择目标动作组后绑定，随机自由活动池一键恢复池绑定；仍不允许在画布中任意拖线。依据见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)。
 
 ## 节点点击选择
 
@@ -109,6 +109,6 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 这里定义的是 authoring / preview 交互，不定义 scheduler 什么时候真实触发桌宠，也不赋予画布创建任意运行时关系的能力。工作区继续投影既有动作组和 trigger binding；线路点击应走受控预览路径，不能绕过现有动作 contract 或直接写入 portable manifest。
 
-预览使用隔离的 runtime 实例，关闭自动自由活动与桌宠点击反馈，不接入主桌宠窗口、聊天 presence 或 preferences 写入。页面隐藏时停止当前试演并暂停渲染，重新显示后保持静息；卸载时清理翻牌、动作生命周期、调度器和视口监听。控制台交互蓝图使用当前激活套组，standalone 验证帧使用默认示例套组；inspector 展示只读摘要并提供进入当前动作组素材 / 行为内部子页的上下文入口，正式编辑与保存继续复用既有写入路径。
+预览使用隔离的 runtime 实例，关闭自动自由活动与桌宠点击反馈，不接入主桌宠窗口、聊天 presence 或 preferences 写入。页面隐藏时停止当前试演并暂停渲染，重新显示后保持静息；卸载时清理翻牌、动作生命周期、调度器和视口监听。控制台交互蓝图使用当前激活套组，inspector 提供停留时长、动作模板与触发方式的读写控件并复用既有保存路径（见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)）；素材管理与新增动作继续通过内部子页承接。standalone 验证帧使用默认示例套组，inspector 保持只读摘要。
 
 节点坐标、缩放、选中和画布折叠仍属于 workspace metadata。只有后续明确开放连线编辑时，才需要另行设计验证、保存、撤销和错误恢复契约。

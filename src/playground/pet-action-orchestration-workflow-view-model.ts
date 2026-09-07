@@ -12,9 +12,30 @@ import {
 
 export type PetActionWorkflowTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
+export type PetActionWorkflowTriggerSourceKey = 'user' | 'scheduler' | 'ai';
+
 export interface PetActionWorkflowMaterial {
 	name: string;
 	enabled: boolean;
+}
+
+export interface PetActionWorkflowTemplateOption {
+	id: string;
+	label: string;
+}
+
+export interface PetActionWorkflowBindableActionGroup {
+	id: string;
+	name: string;
+	stateGroupId: PetActionEditorStateGroupId;
+	stateGroupLabel: string;
+}
+
+export interface PetActionWorkflowTriggerOption {
+	token: PetTriggerToken;
+	label: string;
+	source: string;
+	sourceKey: PetActionWorkflowTriggerSourceKey;
 }
 
 export interface PetActionWorkflowActionGroup {
@@ -28,6 +49,17 @@ export interface PetActionWorkflowActionGroup {
 	statusLabel: string;
 	tone: PetActionWorkflowTone;
 	materials: PetActionWorkflowMaterial[];
+	durationMs: number;
+	selectedAppliedActionId: string | null;
+	usesSystemDefault: boolean;
+	templateOptions: PetActionWorkflowTemplateOption[];
+	canEditDuration: boolean;
+	canEditTemplate: boolean;
+	canBindToTriggers: boolean;
+	stateGroupId: PetActionEditorStateGroupId;
+	templateHint: string | null;
+	playbackLabel: string | null;
+	primaryTriggerToken: PetTriggerToken | null;
 }
 
 export interface PetActionWorkflowTrigger {
@@ -57,31 +89,42 @@ export interface PetActionWorkflowViewModel {
 	suiteName: string;
 	source: 'pet-action-editor-model';
 	stateGroups: PetActionWorkflowStateGroup[];
+	bindableActionGroups: PetActionWorkflowBindableActionGroup[];
 }
 
 interface TriggerSemantic {
 	label: string;
 	source: string;
+	sourceKey: PetActionWorkflowTriggerSourceKey;
 	domainStateGroupId: PetActionEditorStateGroupId;
 }
 
 const TRIGGER_SEMANTICS: Record<PetTriggerToken, TriggerSemantic> = {
-	'pet-click.head': { label: '摸头', source: '用户互动', domainStateGroupId: 'user-feedback' },
-	'pet-click.body': { label: '点击身体', source: '用户互动', domainStateGroupId: 'user-feedback' },
-	'context-menu.feedback': { label: '菜单反馈', source: '用户互动', domainStateGroupId: 'user-feedback' },
-	'scheduler.free-activity': { label: '随机自由活动池', source: '调度器', domainStateGroupId: 'free-activity' },
-	'ai.action.expression': { label: 'AI 动作 · 星星眼', source: 'AI 聊天', domainStateGroupId: 'expression' },
-	'ai.action.expression-singing': { label: 'AI 动作 · 唱歌', source: 'AI 聊天', domainStateGroupId: 'expression' },
-	'ai.action.expression-crying': { label: 'AI 动作 · 大哭', source: 'AI 聊天', domainStateGroupId: 'expression' },
-	'ai.action.expression-angry': { label: 'AI 动作 · 生气', source: 'AI 聊天', domainStateGroupId: 'expression' },
-	'ai.action.expression-happy': { label: 'AI 动作 · 开心', source: 'AI 聊天', domainStateGroupId: 'expression' },
-	'ai.action.expression-sleepy': { label: 'AI 动作 · 困倦', source: 'AI 聊天', domainStateGroupId: 'expression' },
-	'ai.action.expression-smug': { label: 'AI 动作 · 得意', source: 'AI 聊天', domainStateGroupId: 'expression' },
-	'ai.action.expression-confused': { label: 'AI 动作 · 疑惑', source: 'AI 聊天', domainStateGroupId: 'expression' },
-	'ai.expression.happy': { label: 'AI 情绪 · 开心', source: 'AI 聊天', domainStateGroupId: 'expression' },
-	'ai.expression.shy': { label: 'AI 情绪 · 害羞', source: 'AI 聊天', domainStateGroupId: 'user-feedback' },
-	'ai.presence.thinking': { label: '等待回复思考', source: 'AI 聊天', domainStateGroupId: 'user-feedback' },
+	'pet-click.head': { label: '摸头', source: '用户互动', sourceKey: 'user', domainStateGroupId: 'user-feedback' },
+	'pet-click.body': { label: '点击身体', source: '用户互动', sourceKey: 'user', domainStateGroupId: 'user-feedback' },
+	'context-menu.feedback': { label: '菜单反馈', source: '用户互动', sourceKey: 'user', domainStateGroupId: 'user-feedback' },
+	'scheduler.free-activity': { label: '随机自由活动池', source: '调度器', sourceKey: 'scheduler', domainStateGroupId: 'free-activity' },
+	'ai.action.expression': { label: 'AI 动作 · 星星眼', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
+	'ai.action.expression-singing': { label: 'AI 动作 · 唱歌', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
+	'ai.action.expression-crying': { label: 'AI 动作 · 大哭', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
+	'ai.action.expression-angry': { label: 'AI 动作 · 生气', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
+	'ai.action.expression-happy': { label: 'AI 动作 · 开心', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
+	'ai.action.expression-sleepy': { label: 'AI 动作 · 困倦', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
+	'ai.action.expression-smug': { label: 'AI 动作 · 得意', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
+	'ai.action.expression-confused': { label: 'AI 动作 · 疑惑', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
+	'ai.expression.happy': { label: 'AI 情绪 · 开心', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
+	'ai.expression.shy': { label: 'AI 情绪 · 害羞', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'user-feedback' },
+	'ai.presence.thinking': { label: '等待回复思考', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'user-feedback' },
 };
+
+export const PET_ACTION_WORKFLOW_TRIGGER_OPTIONS: PetActionWorkflowTriggerOption[] = PET_TRIGGER_TOKENS.map(
+	(token) => ({
+		token,
+		label: TRIGGER_SEMANTICS[token].label,
+		source: TRIGGER_SEMANTICS[token].source,
+		sourceKey: TRIGGER_SEMANTICS[token].sourceKey,
+	}),
+);
 
 const STATE_GROUP_ORDER: PetActionEditorStateGroupId[] = [
 	'idle',
@@ -131,13 +174,44 @@ function resolveActionGroupStatus(
 	return { statusLabel: '已绑定', tone: 'success' };
 }
 
-function projectActionGroup(actionGroup: PetActionEditorActionGroup): PetActionWorkflowActionGroup {
+function resolvePrimaryTriggerToken(
+	actionGroup: PetActionEditorActionGroup,
+	triggerBindings: PetTriggerBindings,
+): PetTriggerToken | null {
+	for (const token of PET_TRIGGER_TOKENS) {
+		const binding = triggerBindings[token];
+		if (
+			token === 'scheduler.free-activity' &&
+			binding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+		) {
+			if (actionGroup.summary.stateGroupId === 'free-activity') {
+				return token;
+			}
+			continue;
+		}
+
+		if (binding === actionGroup.id) {
+			return token;
+		}
+	}
+
+	return null;
+}
+
+function projectActionGroup(
+	actionGroup: PetActionEditorActionGroup,
+	triggerBindings: PetTriggerBindings,
+): PetActionWorkflowActionGroup {
 	const { statusLabel, tone } = resolveActionGroupStatus(actionGroup);
 	const materialPool = actionGroup.materialPool ?? {
 		materials: [],
 		enabledMaterials: [],
 		coverMaterial: null,
 	};
+	const templateHint = actionGroup.summary.selectedTemplateFailureReason
+		?? (actionGroup.summary.availableAppliedActions.length === 0
+			? '该动作组尚未注册模板。'
+			: '修改后会在下次进入该动作组时生效。');
 
 	return {
 		id: actionGroup.id,
@@ -153,6 +227,21 @@ function projectActionGroup(actionGroup: PetActionEditorActionGroup): PetActionW
 			name: material.label ?? `素材 ${index + 1}`,
 			enabled: material.enabled,
 		})),
+		durationMs: actionGroup.editable.durationMs,
+		selectedAppliedActionId: actionGroup.summary.selectedAppliedActionId,
+		usesSystemDefault: actionGroup.summary.usesSystemDefault,
+		templateOptions: actionGroup.summary.availableAppliedActions.map((option) => ({
+			id: option.id,
+			label: option.label,
+		})),
+		canEditDuration: actionGroup.authoringPolicy?.canEditDuration ?? true,
+		canEditTemplate: actionGroup.summary.canSwitchAction
+			&& (actionGroup.authoringPolicy?.canEditTemplate ?? true),
+		canBindToTriggers: actionGroup.authoringPolicy?.canBindToTriggers ?? true,
+		stateGroupId: actionGroup.summary.stateGroupId,
+		templateHint,
+		playbackLabel: actionGroup.summary.selectedTemplatePlaybackLabel,
+		primaryTriggerToken: resolvePrimaryTriggerToken(actionGroup, triggerBindings),
 	};
 }
 
@@ -164,11 +253,12 @@ function createBoundChain(
 	prefix: string,
 	trigger: PetActionWorkflowTrigger,
 	actionGroup: PetActionEditorActionGroup,
+	triggerBindings: PetTriggerBindings,
 ): PetActionWorkflowChain {
 	return {
 		id: createChainId(prefix, actionGroup.id),
 		trigger,
-		action: projectActionGroup(actionGroup),
+		action: projectActionGroup(actionGroup, triggerBindings),
 		fallback: STATE_GROUP_FALLBACK_LABEL[actionGroup.summary.stateGroupId],
 	};
 }
@@ -196,6 +286,17 @@ function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
 			statusLabel: '未绑定',
 			tone: 'neutral',
 			materials: [],
+			durationMs: 0,
+			selectedAppliedActionId: null,
+			usesSystemDefault: false,
+			templateOptions: [],
+			canEditDuration: false,
+			canEditTemplate: false,
+			canBindToTriggers: false,
+			stateGroupId: semantic.domainStateGroupId,
+			templateHint: null,
+			playbackLabel: null,
+			primaryTriggerToken: null,
 		},
 		fallback: STATE_GROUP_FALLBACK_LABEL[semantic.domainStateGroupId],
 	};
@@ -265,7 +366,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: semantic.label,
 				source: semantic.source,
 				bound: true,
-			}, actionGroup),
+			}, actionGroup, triggerBindings),
 		);
 	}
 
@@ -284,14 +385,14 @@ export function createPetActionOrchestrationWorkflowViewModel({
 	if (freeActivityPoolBinding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
 		for (const actionGroup of freeActivityActionGroups) {
 			fallbackChainsFor('free-activity').push(
-				createBoundChain('pool', poolTrigger, actionGroup),
+				createBoundChain('pool', poolTrigger, actionGroup, triggerBindings),
 			);
 		}
 	} else if (freeActivityPoolBinding) {
 		const actionGroup = actionGroupById.get(freeActivityPoolBinding);
 		if (actionGroup) {
 			fallbackChainsFor('free-activity').push(
-				createBoundChain('pool', poolTrigger, actionGroup),
+				createBoundChain('pool', poolTrigger, actionGroup, triggerBindings),
 			);
 		}
 	} else if (freeActivityActionGroups.length > 0) {
@@ -306,7 +407,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: '外部工作信号',
 				source: '系统信号',
 				bound: true,
-			}, actionGroup),
+			}, actionGroup, triggerBindings),
 		);
 	}
 
@@ -318,7 +419,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: '系统静息',
 				source: '系统信号',
 				bound: true,
-			}, actionGroup),
+			}, actionGroup, triggerBindings),
 		);
 	}
 
@@ -346,5 +447,13 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		suiteName,
 		source: 'pet-action-editor-model',
 		stateGroups,
+		bindableActionGroups: model.actionGroups
+			.filter((actionGroup) => actionGroup.authoringPolicy?.canBindToTriggers ?? true)
+			.map((actionGroup) => ({
+				id: actionGroup.id,
+				name: actionGroup.definition.name,
+				stateGroupId: actionGroup.summary.stateGroupId,
+				stateGroupLabel: actionGroup.definition.stateGroupTag,
+			})),
 	};
 }

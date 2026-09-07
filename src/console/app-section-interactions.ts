@@ -8,9 +8,12 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
+	clampRestDurationMs,
+	savePetPreferences,
 	type PetPreferences,
 	type PetTriggerToken,
 } from "../state/pet-preferences";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
@@ -19,11 +22,17 @@ import {
 	mountActionEditorPanelInteractions,
 	resetActionEditorPickerState,
 } from "./action-editor-panel";
+import { createPersistCreatedActionGroup } from "./action-editor-card-settings-actions";
+import { formatDuration } from "./rendering";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import {
+	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
+	ACTION_WORKFLOW_TRIGGER_EVENT,
 	mountActionWorkflowWorkspace,
+	type ActionWorkflowBehaviorUpdateDetail,
+	type ActionWorkflowTriggerUpdateDetail,
 } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import type {
 	ConsoleAiSettingsFormDraft,
@@ -518,9 +527,15 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
 			actionEditorPanelState.blueprintWorkspaceState,
+			{ behaviorEditable: true },
 		);
 		const blueprintRoot = root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]");
 		if (blueprintRoot) {
+			const persistBlueprintCreatedActionGroup = createPersistCreatedActionGroup({
+				applyLocalPreferenceUpdate,
+				getPreferences,
+				preferencesStorage,
+			});
 			const handleNavigate = (event: Event): void => {
 				const detail = (event as CustomEvent<{ section: "assets" | "action-editor" | "action-create"; actionGroupId?: string; stateGroupId?: string; triggerToken?: string }>).detail;
 				if (!detail) return;
@@ -580,10 +595,98 @@ export function mountActiveConsoleSectionInteractions({
 				setActiveSection(detail.section);
 				syncMarkup();
 			};
+			const handleBehaviorUpdate = (event: Event): void => {
+				const detail = (event as CustomEvent<ActionWorkflowBehaviorUpdateDetail>).detail;
+				if (!detail) return;
+				const currentSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
+				const createdActionGroup = currentSuite.createdActionGroups.find(
+					(actionGroup) => actionGroup.id === detail.actionGroupId,
+				);
+				const suiteActionGroup = currentSuite.actionGroups?.find(
+					(actionGroup) => actionGroup.id === detail.actionGroupId,
+				);
+				const durationMs = detail.patch.durationMs !== undefined
+					? clampRestDurationMs(detail.patch.durationMs)
+					: undefined;
+				if (createdActionGroup) {
+					persistBlueprintCreatedActionGroup(detail.actionGroupId, (created) => ({
+						...created,
+						...(durationMs !== undefined ? { durationMs } : {}),
+						...(detail.patch.selectedAppliedActionId !== undefined
+							? { selectedAppliedActionId: detail.patch.selectedAppliedActionId }
+							: {}),
+					}));
+				} else if (suiteActionGroup) {
+					const previousSetting = currentSuite.actionEditorActionGroupSettings?.[
+						suiteActionGroup.visualSlot
+					] ?? { durationMs: 5000, selectedAppliedActionId: null };
+					applyLocalPreferenceUpdate(() =>
+						preferencesService.setActionEditorActionGroupSetting(suiteActionGroup.visualSlot, {
+							durationMs: durationMs ?? previousSetting.durationMs,
+							selectedAppliedActionId:
+								detail.patch.selectedAppliedActionId !== undefined
+									? detail.patch.selectedAppliedActionId
+									: previousSetting.selectedAppliedActionId,
+						}),
+					);
+				} else {
+					return;
+				}
+				if (detail.phase !== "commit") return;
+				syncMarkup();
+				toastController.show(
+					detail.kind === "template"
+						? {
+							title: "动作模板已保存",
+							message: detail.templateLabel ?? detail.actionName,
+							tone: "success",
+						}
+						: {
+							title: detail.corrected ? "停留时长已修正" : "停留时长已保存",
+							message: `${detail.actionName} · ${formatDuration(clampRestDurationMs(detail.patch.durationMs ?? 0))}`,
+							tone: "success",
+						},
+				);
+			};
+			const handleTriggerUpdate = (event: Event): void => {
+				const detail = (event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail;
+				if (!detail) return;
+				applyLocalPreferenceUpdate(() => {
+					const preferences = getPreferences();
+					const nextTriggerBindings = { ...preferences.triggerBindings };
+					for (const token of Object.keys(nextTriggerBindings) as PetTriggerToken[]) {
+						const binding = nextTriggerBindings[token];
+						if (
+							(detail.actionGroupId && binding === detail.actionGroupId) ||
+							(detail.previousToken && token === detail.previousToken)
+						) {
+							nextTriggerBindings[token] = null;
+						}
+					}
+					if (detail.nextToken) {
+						nextTriggerBindings[detail.nextToken] = detail.nextActionGroupId;
+					}
+					const nextPreferences = updateActiveSuite(preferences, {
+						triggerBindings: nextTriggerBindings,
+					});
+					savePetPreferences(preferencesStorage, nextPreferences);
+					return nextPreferences;
+				});
+				syncMarkup();
+				toastController.show({
+					title: "触发映射已保存",
+					message: detail.nextActionGroupId ? detail.label : "无响应",
+					tone: "success",
+				});
+			};
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
+			blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
+			blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
 			const previousCleanup = mounted.actionBlueprintCleanup;
 			mounted.actionBlueprintCleanup = () => {
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
+				blueprintRoot.removeEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
+				blueprintRoot.removeEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
 				previousCleanup?.();
 			};
 		}

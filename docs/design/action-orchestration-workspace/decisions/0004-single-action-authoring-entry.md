@@ -1,6 +1,6 @@
 # 0004：动作创作只保留交互蓝图一个一级入口
 
-> 状态：accepted
+> 状态：accepted（第 3 项中“编辑行为”入口已由 [0005](./0005-inline-behavior-and-trigger-editing.md) 演进为就地编辑）
 > 日期：2026-09-07
 > 影响范围：控制台 sidebar、immersive compact nav、动作创作子流程与返回上下文
 > supersedes：0003 第 4 项关于三个编辑能力继续作为分组能力入口的表述
@@ -32,7 +32,8 @@
 ## 未在本决策中确定
 
 - 哪些素材操作适合直接进入 inspector；
-- 行为参数在 inspector 中采用读写切换、二级窗口还是局部 disclosure；
+- 行为参数在 inspector 中采用读写切换、二级窗口还是局部 disclosure（已由 [0005](./0005-inline-behavior-and-trigger-editing.md) 定案为读写一体的就地控件）；
+- 未绑定线路点击后的修复入口形态（已由 [0005](./0005-inline-behavior-and-trigger-editing.md) 定案为就地绑定）；
 - 内部 route 在完成全部迁移后是否删除，或继续保留为可深链的聚焦模式；
 
 ## 关联文档

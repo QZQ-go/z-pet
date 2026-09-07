@@ -1318,6 +1318,32 @@ button.pet-action-workflow__node:focus-visible {
 	background-position: calc(100% - 15px) 50%, calc(100% - 9px) 50%;
 }
 
+.pet-action-workflow__inspector .pet-ui-field output {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.pet-action-workflow__inspector input[type="range"] {
+	width: 100%;
+	min-height: 30px;
+	margin: 0;
+	accent-color: var(--pet-ui-accent);
+	background: transparent;
+}
+
+.pet-action-workflow__inspector .pet-ui-field__hint {
+	font-size: 11px;
+	line-height: 1.5;
+}
+
+.pet-action-workflow__bind-hint {
+	margin: 0;
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
 @media (max-width: 960px) {
 	.pet-action-workflow__workspace { grid-template-columns: minmax(0, 1fr) 270px; }
 	.pet-action-workflow__graph-viewport { height: calc(100vh - 178px); }

@@ -622,11 +622,12 @@ export function renderConsoleMarkup({
 							  activeSection === "blueprint" ||
 							  activeSection === "action-editor" ||
 							  activeSection === "action-create"
-							? activeSection === "blueprint"
-								? renderActionWorkflowWorkspace(
-										createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
-										blueprintWorkspaceState,
-									)
+						? activeSection === "blueprint"
+							? renderActionWorkflowWorkspace(
+									createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
+									blueprintWorkspaceState,
+									{ behaviorEditable: true },
+								)
 								: renderActionEditorPanelMarkup({
 									section: activeSection,
 									appearance,
