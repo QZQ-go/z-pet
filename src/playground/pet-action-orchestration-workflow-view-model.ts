@@ -115,7 +115,7 @@ function resolveActionGroupStatus(
 		return { statusLabel: '静息回落', tone: 'info' };
 	}
 
-	const enabledMaterialCount = actionGroup.materialPool.enabledMaterials.length;
+	const enabledMaterialCount = actionGroup.materialPool?.enabledMaterials.length ?? 0;
 	if (enabledMaterialCount === 0) {
 		return { statusLabel: '无素材', tone: 'warning' };
 	}
@@ -133,18 +133,23 @@ function resolveActionGroupStatus(
 
 function projectActionGroup(actionGroup: PetActionEditorActionGroup): PetActionWorkflowActionGroup {
 	const { statusLabel, tone } = resolveActionGroupStatus(actionGroup);
+	const materialPool = actionGroup.materialPool ?? {
+		materials: [],
+		enabledMaterials: [],
+		coverMaterial: null,
+	};
 
 	return {
 		id: actionGroup.id,
 		name: actionGroup.definition.name,
-		coverSrc: actionGroup.materialPool.coverMaterial?.src ?? null,
-		materialCount: actionGroup.materialPool.materials.length,
-		enabledCount: actionGroup.materialPool.enabledMaterials.length,
+		coverSrc: materialPool.coverMaterial?.src ?? null,
+		materialCount: materialPool.materials.length,
+		enabledCount: materialPool.enabledMaterials.length,
 		template: resolveActionGroupTemplateLabel(actionGroup),
 		duration: formatDurationLabel(actionGroup.editable.durationMs),
 		statusLabel,
 		tone,
-		materials: actionGroup.materialPool.materials.map((material, index) => ({
+		materials: materialPool.materials.map((material, index) => ({
 			name: material.label ?? `素材 ${index + 1}`,
 			enabled: material.enabled,
 		})),

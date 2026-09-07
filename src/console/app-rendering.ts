@@ -32,6 +32,7 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
+import type { ActionWorkflowWorkspaceState } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import {
 	renderActionEditorActionCardList,
 	renderActionEditorAdvancedWorkspace,
@@ -86,6 +87,7 @@ export interface RenderConsoleMarkupOptions {
 	triggerBindings: PetTriggerBindings;
 	activeSection: PetConsoleSection;
 	returnToBlueprint: boolean;
+	blueprintWorkspaceState: ActionWorkflowWorkspaceState;
 	openGalleryMenuId: string | null;
 	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
 	galleryPage: number;
@@ -542,6 +544,7 @@ export function renderConsoleMarkup({
 	isDiscoveringAiModels,
 	activeSection,
 	returnToBlueprint,
+	blueprintWorkspaceState,
 	openGalleryMenuId,
 	galleryUsageFilter,
 	galleryPage,
@@ -620,7 +623,10 @@ export function renderConsoleMarkup({
 							  activeSection === "action-editor" ||
 							  activeSection === "action-create"
 							? activeSection === "blueprint"
-								? renderActionWorkflowWorkspace(createActionWorkflowPreviewData(activeSuite, installedAssetRegistry))
+								? renderActionWorkflowWorkspace(
+										createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
+										blueprintWorkspaceState,
+									)
 								: renderActionEditorPanelMarkup({
 									section: activeSection,
 									appearance,

@@ -71,6 +71,14 @@ import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
 
+function isActionAuthoringChildSection(section: PetConsoleSection): boolean {
+	return (
+		section === "assets" ||
+		section === "action-editor" ||
+		section === "action-create"
+	);
+}
+
 function hasTauriRuntime(): boolean {
 	return "__TAURI_INTERNALS__" in window || "__TAURI__" in window;
 }
@@ -154,6 +162,9 @@ export function mountPetConsoleApp(
 	);
 	const surfaceState = createConsoleSurfaceState({ initialSection });
 	const actionEditorPanelState = createDefaultActionEditorPanelState();
+	actionEditorPanelState.returnToBlueprint = isActionAuthoringChildSection(
+		surfaceState.getSnapshot().activeSection,
+	);
 	let mountedSectionInteractions: MountedConsoleSectionInteractions =
 		createEmptyMountedConsoleSectionInteractions();
 	const actionEditorOncePreviewLifecycle =
@@ -305,33 +316,34 @@ export function mountPetConsoleApp(
 	syncActionEditorPageForSection(surfaceState.getSnapshot().activeSection);
 	syncMarkup();
 
+	const handleDomConsoleNavigationRequest = (event: Event): void => {
+		const section = (event as CustomEvent<PetConsoleNavigateEventPayload>).detail?.section;
+		if (!isPetConsoleSection(section) || section === surfaceState.getSnapshot().activeSection) {
+			return;
+		}
+		surfaceState.setActiveSection(section);
+		surfaceState.setOpenGalleryMenuId(null);
+		surfaceState.setOpenSuiteMenuId(null);
+		surfaceState.setPendingDeleteSuiteId(null);
+		actionEditorPanelState.openActionGroupMenuId = null;
+		actionEditorPanelState.openMaterialMenuId = null;
+		actionEditorPanelState.activeTriggerToken = null;
+		actionEditorPanelState.returnToBlueprint = isActionAuthoringChildSection(section);
+		resetActionEditorPickerState(actionEditorPanelState);
+		syncActionEditorPageForSection(section);
+		syncMarkup();
+	};
+	root.addEventListener(PET_CONSOLE_NAVIGATE_EVENT, handleDomConsoleNavigationRequest);
+
 	const consoleNavigationRequestUnlisten = hasTauriRuntime()
 		? import("@tauri-apps/api/webviewWindow")
 				.then(({ WebviewWindow }) =>
 					WebviewWindow.getCurrent().listen<PetConsoleNavigateEventPayload>(
 						PET_CONSOLE_NAVIGATE_EVENT,
-						(event) => {
-							const section = event.payload?.section;
-
-							if (!isPetConsoleSection(section)) {
-								return;
-							}
-
-							const currentSection = surfaceState.getSnapshot().activeSection;
-							if (section === currentSection) {
-								return;
-							}
-
-							surfaceState.setActiveSection(section as PetConsoleSection);
-							surfaceState.setOpenGalleryMenuId(null);
-							surfaceState.setOpenSuiteMenuId(null);
-							surfaceState.setPendingDeleteSuiteId(null);
-							actionEditorPanelState.openActionGroupMenuId = null;
-							actionEditorPanelState.openMaterialMenuId = null;
-							actionEditorPanelState.activeTriggerToken = null;
-							resetActionEditorPickerState(actionEditorPanelState);
-							syncActionEditorPageForSection(section as PetConsoleSection);
-							syncMarkup();
+							(event) => {
+								handleDomConsoleNavigationRequest(new CustomEvent(PET_CONSOLE_NAVIGATE_EVENT, {
+									detail: event.payload,
+								}));
 						},
 					),
 				)
@@ -366,6 +378,7 @@ export function mountPetConsoleApp(
 		});
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
+		root.removeEventListener(PET_CONSOLE_NAVIGATE_EVENT, handleDomConsoleNavigationRequest);
 		toastController.destroy();
 	};
 }

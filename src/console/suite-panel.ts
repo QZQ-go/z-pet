@@ -976,7 +976,7 @@ function focusImportedSuiteSwitchAction(
 }
 
 function focusActionEditorNavigation(root: HTMLElement): void {
-	root.querySelector<HTMLButtonElement>('[data-console-nav="assets"]')?.focus();
+	root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')?.focus();
 }
 
 function setSuitePackageImportBusyState({

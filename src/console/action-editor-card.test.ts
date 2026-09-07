@@ -97,7 +97,7 @@ describe("action-editor-card", () => {
 
     openActionEditorAssetsPanel(root);
 
-    expect(root.textContent).toContain("动作编辑");
+    expect(root.textContent).toContain("动作素材");
     expect(
       root.querySelector("[data-action-editor-state-group-entry]"),
     ).toBeNull();

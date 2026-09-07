@@ -80,7 +80,6 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 		const slot = shell.querySelector<HTMLElement>('[data-playground-titlebar-slot]')!;
 		expect(slot.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
-		expect(slot.textContent).toContain('猫娘小Z');
 		expect(stage.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
 
 		const stateSelect = slot.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
@@ -254,7 +253,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('exposes contextual editor actions from the selected inspector', () => {
 		const { root, cleanup } = mountDemo();
-		const events: Array<{ section: string; actionGroupId: string; stateGroupId: string }> = [];
+		const events: Array<{ section: string; actionGroupId?: string; stateGroupId: string }> = [];
 		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
 			events.push((event as CustomEvent<{ section: string; actionGroupId: string; stateGroupId: string }>).detail);
 		});
@@ -263,6 +262,9 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(editAssets).not.toBeNull();
 		editAssets?.click();
 		expect(events).toEqual([{ section: 'assets', actionGroupId: 'feedback-head-pat', stateGroupId: 'user-feedback' }]);
+
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-open-assets-overview]')?.click();
+		expect(events[events.length - 1]).toEqual({ section: 'assets', stateGroupId: 'user-feedback' });
 
 		cleanup();
 	});

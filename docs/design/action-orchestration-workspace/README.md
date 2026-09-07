@@ -6,7 +6,7 @@
 
 ## 为什么单独建目录
 
-动作编排工作区不是现有动作字段表单的一次局部改版。它同时涉及画布对象、触发线路、动作组节点、运行反馈、inspector、缩放与窄窗口退化；这些决策会跨越多个开发波次，并可能影响未来正式动作编辑入口。
+动作编排工作区不是现有动作字段表单的一次局部改版。它同时涉及动作创作入口、画布对象、触发线路、动作组节点、运行反馈、inspector、缩放与窄窗口退化；这些决策会跨越多个开发波次，并持续吸收既有动作编辑能力。
 
 本目录用于持续维护这项工作的界面级事实和设计决策，避免长期规则散落在 playground 实现记录、评审对话或单次开发路线中。
 
@@ -15,6 +15,7 @@
 本目录负责：
 
 - 工作区的信息层级、对象角色和点击语义；
+- 动作创作入口、内部子流程与返回上下文的收敛原则；
 - 线路、节点、选中态、执行态和回落反馈的视觉 / 交互规则；
 - 重要方案取舍、替代关系和后续影响；
 - 控制台一级工作区与 standalone 验证帧共同遵守的界面契约。
@@ -31,9 +32,10 @@
 ## 阅读顺序
 
 1. [INDEX.md](./INDEX.md)：当前文档地图、已接受决策与开放问题。
-2. [interaction-model.md](./interaction-model.md)：工作区对象、默认状态和交互契约。
-3. [decisions/README.md](./decisions/README.md)：决策日志索引和维护方式。
-4. [decisions/0001-edge-triggered-execution.md](./decisions/0001-edge-triggered-execution.md)：线路点击触发、节点点击选择的首个基线决策。
+2. [authoring-convergence-principles.md](./authoring-convergence-principles.md)：动作创作唯一入口、对象层级、迁移纪律和验收门槛。
+3. [interaction-model.md](./interaction-model.md)：工作区对象、默认状态和交互契约。
+4. [decisions/README.md](./decisions/README.md)：决策日志索引和维护方式。
+5. [decisions/0004-single-action-authoring-entry.md](./decisions/0004-single-action-authoring-entry.md)：动作创作只保留交互蓝图一个一级入口。
 
 进入代码前还应按 UI 工作流阅读上层事实源：
 
@@ -61,5 +63,6 @@
 - 选中态与执行态的视觉区分发生改变；
 - 新增可编辑连线、分支、循环、多入口或线路级 inspector；
 - 工作区成为正式产品入口，或评审决定停止该方向。
+- 动作素材、行为编辑或新增动作在蓝图与内部子流程之间的归属发生变化。
 
 修改既有已接受决策时，不直接抹掉原文；新增一条 decision，并在旧 decision 中标明被替代关系。

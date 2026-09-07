@@ -64,7 +64,8 @@
 要求：
 
 - 正式控制台窗口使用 sidebar。compact nav 只作为低于正式最小宽度的浏览器 / 异常小 viewport fallback，保留当前 section 和短导航，不展示完整 sidebar intro 或长说明。
-- `交互蓝图` 是上述规则的唯一例外：它以 immersive workspace（`data-console-workspace-mode="immersive"`）隐藏 sidebar，全程使用横向 compact tab bar 承接全局导航。该模式下不渲染 compact nav 的两行式当前 section 标题块——高亮 tab 已承担页面路标职责，标题块属于重复表达；tab 按控制台分组（常规 / 动作编辑 / 维护）用 hairline 分隔恢复分组感，active tab 使用主强调色淡底 pill 作为唯一路标。此例外只作用于 immersive workspace，不改变其他 section 的 compact nav fallback 行为。
+- `交互蓝图` 是上述规则的唯一例外：它以 immersive workspace（`data-console-workspace-mode="immersive"`）隐藏 sidebar，全程使用横向 compact tab bar 承接全局导航。该模式下不渲染 compact nav 的两行式当前 section 标题块，高亮 tab 已承担页面路标职责；tab 按控制台分组（常规 / 动作创作 / 维护）用 hairline 分隔恢复分组感，active tab 使用主强调色淡底 pill 作为唯一路标。动作创作分组只展示 `交互蓝图`；`assets`、`action-editor`、`action-create` 是内部子 route，不进入 sidebar 或 compact nav。此例外只作用于 immersive workspace，不改变其他 section 的 compact nav fallback 行为。
+- 从蓝图进入内部动作创作子 route 时，普通 workspace 页头必须提供“返回交互蓝图”，全局导航继续高亮交互蓝图。返回后恢复状态组、所选动作、缩放和局部滚动；试演保持静息。
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
 - `.pet-console-workspace__header` 是每个 section 必选的当前对象区，承接 section 标题、短摘要和主操作。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
@@ -83,7 +84,8 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `traits` | object detail workspace | 有真实预览需求时使用 selected pet summary + preview / inspector + field rows |
 | `ai` | provider settings workspace | 连接管理优先使用全宽连接列表、行内摘要、编辑 / 模型管理 dialog 或折叠区；只有出现真正 selected provider detail 时才使用 list / detail |
 | `suite` | resource library workspace | 右上角齿轮承接全局套组操作 + 舞台优先的 suite gallery；卡片只承接当前状态、切换和单卡低频菜单 |
-| `assets` | authoring workspace | action group row list 为主；preview / inspector 只在编辑具体动作组或素材时出现 |
+| `blueprint` | primary action authoring workspace | 状态组导航 + 线路画布 + 常驻预览 + inspector；动作素材、行为编辑与新增动作从当前上下文进入 |
+| `assets`（内部） | focused authoring child workspace | action group row list 或单动作素材池为主；从蓝图进入并返回原蓝图上下文 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
 | `advanced` | advanced maintenance workspace | 展示系统级快捷键等低频入口 + single diagnostic export action；不展示常驻日志墙 |
 

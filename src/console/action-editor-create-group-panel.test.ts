@@ -83,8 +83,17 @@ describe("action-editor-create-group-panel", () => {
 
 		expect(root.querySelector("[data-action-editor-create-group-open]")).toBeNull();
 
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		const stateSelect = root.querySelector<HTMLSelectElement>(
+			"[data-action-workflow-state-select]",
+		);
+		if (!stateSelect) {
+			throw new Error("Expected blueprint state selector to mount");
+		}
+		stateSelect.value = "free-activity";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		const createTab = root.querySelector<HTMLButtonElement>(
-			'[data-console-target="action-create"]',
+			"[data-action-workflow-create-action]",
 		);
 
 		expect(createTab).not.toBeNull();

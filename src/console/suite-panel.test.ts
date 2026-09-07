@@ -1329,7 +1329,7 @@ describe("suite-panel", () => {
 			"suite-hatch",
 		);
 		expect(document.activeElement).toBe(
-			root.querySelector('[data-console-nav="assets"]'),
+			root.querySelector('[data-console-nav="blueprint"]'),
 		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "桌宠套组已切换",

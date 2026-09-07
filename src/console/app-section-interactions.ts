@@ -517,6 +517,7 @@ export function mountActiveConsoleSectionInteractions({
 		mounted.actionBlueprintCleanup = mountActionWorkflowWorkspace(
 			root,
 			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
+			actionEditorPanelState.blueprintWorkspaceState,
 		);
 		const blueprintRoot = root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]");
 		if (blueprintRoot) {
@@ -541,17 +542,24 @@ export function mountActiveConsoleSectionInteractions({
 					);
 					actionGroupId = preferredAction?.id ?? fallbackAction?.action.id;
 				}
-				if (detail.stateGroupId) {
-					actionEditorPanelState.activeActionGroupFilter = detail.stateGroupId as typeof actionEditorPanelState.activeActionGroupFilter;
-					actionEditorPanelState.activeActionGroupPage = 1;
-				}
-				actionEditorPanelState.activeTriggerToken = detail.triggerToken ?? null;
-				if (detail.section === "assets" && actionGroupId) {
-					actionEditorPanelState.returnToBlueprint = true;
-					actionEditorPanelState.activeAssetsPage = "material-manager";
-					actionEditorPanelState.activeMaterialManagerActionGroupId = actionGroupId;
-					actionEditorPanelState.activeMaterialManagerReturnPage = "list";
-					actionEditorPanelState.activePickerActionGroupId = null;
+					if (
+						detail.stateGroupId &&
+						(detail.section === "action-create" ||
+							(detail.section === "action-editor" && !actionGroupId))
+					) {
+						actionEditorPanelState.activeActionGroupFilter = detail.stateGroupId as typeof actionEditorPanelState.activeActionGroupFilter;
+						actionEditorPanelState.activeActionGroupPage = 1;
+					}
+					actionEditorPanelState.activeTriggerToken = detail.triggerToken ?? null;
+					if (detail.section === "assets") {
+						actionEditorPanelState.returnToBlueprint = true;
+						actionEditorPanelState.activeAssetsPage = actionGroupId
+							? "material-manager"
+							: "list";
+						actionEditorPanelState.activeMaterialManagerActionGroupId =
+							actionGroupId ?? null;
+						actionEditorPanelState.activeMaterialManagerReturnPage = "list";
+						actionEditorPanelState.activePickerActionGroupId = null;
 				} else if (detail.section === "action-editor") {
 					actionEditorPanelState.returnToBlueprint = true;
 					actionEditorPanelState.activeAssetsPage = "advanced-editor";

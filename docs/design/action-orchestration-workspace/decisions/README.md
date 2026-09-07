@@ -8,7 +8,8 @@
 | --- | --- | --- | --- |
 | [0001](./0001-edge-triggered-execution.md) | 线路代表一次触发事件；默认静止；点击线路触发，点击节点只选择 | accepted | 2026-09-04 |
 | [0002](./0002-single-runtime-preview.md) | 常驻单一 runtime 预览；静态节点；真实阶段与受控重触发 | accepted | 2026-09-05 |
-| [0003](./0003-blueprint-as-primary-console-surface.md) | 交互蓝图作为控制台动作编辑分组的一级工作区 | accepted | 2026-09-06 |
+| [0003](./0003-blueprint-as-primary-console-surface.md) | 交互蓝图替代动作总览，成为控制台一级工作区 | accepted / partial superseded by 0004 | 2026-09-06 |
+| [0004](./0004-single-action-authoring-entry.md) | 动作创作只保留交互蓝图一个一级入口 | accepted | 2026-09-07 |
 
 ## 状态
 

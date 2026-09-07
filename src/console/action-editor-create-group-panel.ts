@@ -99,6 +99,7 @@ function createDefaultCustomActionGroupDraft({
 	const slotOptions = getCustomActionGroupSlotOptions(
 		actionGroups,
 		actionGroupSettings,
+		initialStateGroupId,
 	);
 	const initialActionGroup = slotOptions.find(
 		(actionGroup) => actionGroup.definition.behaviorState === initialStateGroupId,

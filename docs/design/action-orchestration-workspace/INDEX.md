@@ -12,23 +12,29 @@
 - 选中态和执行态是两个独立维度，必须使用不同视觉反馈。
 - 编辑器内常驻一个隔离 runtime 预览，节点仅展示静态状态或封面。
 - 试演使用真实翻牌、动作生命周期和时长；重触发先回落，再执行最新目标。
+- 控制台只保留 `交互蓝图` 一个动作创作一级入口；素材总览、素材管理、行为编辑和新增动作从蓝图上下文进入。
+- 内部编辑子页保持蓝图导航选中并提供返回命令；返回后恢复状态组、所选动作、缩放和局部滚动。
 
-这些规则的完整约束见 [interaction-model.md](./interaction-model.md)，决策依据见 [0001](./decisions/0001-edge-triggered-execution.md)、[0002](./decisions/0002-single-runtime-preview.md) 与 [0003](./decisions/0003-blueprint-as-primary-console-surface.md)。当前控制台一级工作区与 standalone 验证帧共用该基线，代码与阶段性路线以 [开发路线](../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) 为准。
+这些规则的完整约束见 [收敛纲领](./authoring-convergence-principles.md) 与 [interaction-model.md](./interaction-model.md)，决策依据见 [0001](./decisions/0001-edge-triggered-execution.md)、[0002](./decisions/0002-single-runtime-preview.md)、[0003](./decisions/0003-blueprint-as-primary-console-surface.md) 与 [0004](./decisions/0004-single-action-authoring-entry.md)。当前控制台一级工作区与 standalone 验证帧共用线路和试演基线，入口收敛只作用于正式控制台；代码与阶段性路线以 [开发路线](../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) 为准。
 
 ## 文档地图
 
 | 文档 | 状态 | 用途 |
 | --- | --- | --- |
 | [README.md](./README.md) | active | 目录职责、事实层级、阅读顺序和维护触发 |
+| [authoring-convergence-principles.md](./authoring-convergence-principles.md) | active | 动作创作唯一入口、对象层级、迁移纪律和验收门槛 |
 | [interaction-model.md](./interaction-model.md) | active | 工作区对象、默认状态、输入与反馈契约 |
 | [decisions/README.md](./decisions/README.md) | active | 决策日志索引与格式约定 |
 | [decisions/0001-edge-triggered-execution.md](./decisions/0001-edge-triggered-execution.md) | accepted | 线路点击触发、节点点击选择、默认静止 |
 | [decisions/0002-single-runtime-preview.md](./decisions/0002-single-runtime-preview.md) | accepted | 单一 runtime 预览、真实阶段、重触发与停止 |
+| [decisions/0003-blueprint-as-primary-console-surface.md](./decisions/0003-blueprint-as-primary-console-surface.md) | accepted / partial superseded | 交互蓝图替代动作总览，成为正式控制台一级工作区 |
+| [decisions/0004-single-action-authoring-entry.md](./decisions/0004-single-action-authoring-entry.md) | accepted | 动作创作只保留交互蓝图一个一级入口，编辑页降为内部子流程 |
 
 ## 开放问题
 
 - 未绑定线路是否只保留禁用视觉，还是允许点击后进入绑定编辑。
 - 键盘操作中如何在密集线路间建立稳定、可理解的焦点顺序。
 - 交互蓝图接入可编辑草稿后，运行中修改素材或参数如何作用于下一次试演。
+- 哪些素材与行为字段适合进入 inspector，哪些应继续使用聚焦子界面。
 
 开放问题在没有评审结论前不应被实现细节默认定案。形成稳定结论后，应新增 decision 并同步更新 [interaction-model.md](./interaction-model.md)。
