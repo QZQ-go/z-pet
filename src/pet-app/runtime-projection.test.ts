@@ -4,6 +4,8 @@ import {
   createPetRuntimeProjectionFromPreferences,
 } from "./runtime-projection";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
@@ -366,6 +368,23 @@ describe("createPetRuntimeProjection", () => {
     );
     expect(headPat?.materialPool.materials).toHaveLength(1);
     expect(headPat?.materialPool.materials[0]?.label).toBe("张望");
+  });
+
+  it("keeps bundled variants in the default multi-material pool when a base appearance exists", () => {
+    const projection = createPetRuntimeProjectionFromPreferences(
+      createDefaultPetPreferences(),
+      { appearanceSources: { "rest-phone": "/rest-phone.webp" } },
+    );
+    const restPhone = projection.actionGroups.find(
+      (group) => group.id === "rest-phone",
+    );
+
+    expect(restPhone?.materialPool.usesLegacySingleMaterial).toBe(false);
+    expect(
+      restPhone?.materialPool.materials.map(
+        (material) => material.assetRef?.assetId,
+      ),
+    ).toEqual(DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS["rest-phone"]);
   });
 
   it("keeps custom action group ids while projecting their runtime action token", () => {

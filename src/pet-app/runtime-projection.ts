@@ -32,6 +32,7 @@ import type {
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
+import { isTemplateSeededSuite } from "../state/pet-suite-policy";
 
 function isUnmodifiedDefaultSystemMaterialPool(
   pool: PetActionEditorResolvedActionGroupMaterialPool,
@@ -74,6 +75,10 @@ function isUnmodifiedDefaultSystemMaterialPool(
         material.assetRef.assetId === defaultAssetIds[index],
     )
   );
+}
+
+function hasDefaultSystemMultiMaterialPool(actionGroupId: string): boolean {
+  return actionGroupId in DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS;
 }
 
 export interface PetRuntimeProjection {
@@ -332,6 +337,10 @@ export function createPetRuntimeProjectionFromPreferences(
   const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(
     preferences.actionGroupsV2,
   );
+  const activeSuite = preferences.suiteLibrary.suites.find(
+    (suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+  );
+  const allowsSystemDefaultMaterialPools = isTemplateSeededSuite(activeSuite);
   const triggerBindings = projectPetTriggerBindingsFromActionGroupsV2(
     preferences.actionGroupsV2,
     preferences.triggerBindings,
@@ -357,7 +366,9 @@ export function createPetRuntimeProjectionFromPreferences(
         return !(
           actionGroup &&
           appearanceSources[actionGroup.visualSlot] &&
-          isUnmodifiedDefaultSystemMaterialPool(pool)
+          isUnmodifiedDefaultSystemMaterialPool(pool) &&
+          (!allowsSystemDefaultMaterialPools ||
+            !hasDefaultSystemMultiMaterialPool(pool.actionGroupId))
         );
       }) ?? preferences.actionGroupMaterialPools,
     removedActionEditorActionGroupIds:

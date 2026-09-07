@@ -317,7 +317,7 @@ describe("pet-app runtime sync", () => {
 		vi.spyOn(Math, "random")
 			.mockReturnValueOnce(0)
 			.mockReturnValueOnce(0)
-			.mockReturnValueOnce(0.5);
+			.mockReturnValue(0.5);
 
 		await mountPetApp(root, {
 			appearance: createTestAppearance(),
@@ -370,7 +370,7 @@ describe("pet-app runtime sync", () => {
 		vi.spyOn(Math, "random")
 			.mockReturnValueOnce(0)
 			.mockReturnValueOnce(0)
-			.mockReturnValueOnce(0.5);
+			.mockReturnValue(0.5);
 
 		await mountPetApp(root, {
 			appearance: createTestAppearance(),
