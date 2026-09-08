@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-09-07
+Updated: 2026-09-08
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -15,6 +15,12 @@ Depends-On: -
 Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠交互蓝图工作区开发路线
+
+## 预览状态 HUD 紧凑化（2026-09-08）
+
+上一提交引入的舞台左上角状态 HUD 从两行 grid 卡片收敛为单行 chip：阶段文本前增加状态圆点（`currentColor`，error 态随 danger 变色），动作组名与运行细节改为省略号截断（细节收缩优先级高于动作名），去掉投影，圆角 / 字号 / 内边距收紧到 6px / 11px / 4px 8px；窄窗口断点只保留边距收紧。设计边界仍遵守 [interaction-model.md](../../design/action-orchestration-workspace/interaction-model.md) 的“舞台内叠放、不拆独立状态卡”约束，无需变更设计文档。
+
+验证：standalone 帧（`?view=playground&demo=action-orchestration-workflow&frame=standalone`，DPR 2）三档视口 `1100x760` / `820x620` / `560x420` DOM 度量——HUD 保持 24px 单行高、无内部溢出、始终在舞台矩形内、页面无横向 overflow；触发线路后阶段文本（静息 → 翻牌入场 → 动作执行 → 静息）与宽度自适应正常。视觉验证按用户指示豁免。`npm test`（196 文件 / 1893 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 全部通过。
 
 ## 产品决策：动作创作收敛为一个入口（2026-09-07）
 
