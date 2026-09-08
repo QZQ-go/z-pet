@@ -1,3 +1,4 @@
+import { createFilter } from 'vite';
 import { describe, expect, it } from 'vitest';
 import tauriConfig from '../src-tauri/tauri.conf.json';
 import { resolvePetWindowLayout } from './pet-app/layout';
@@ -66,7 +67,13 @@ describe('tauri window config', () => {
 });
 
 describe('tauri asset protocol config', () => {
-  it('exposes only app-local pet images through the built-in asset protocol', () => {
+  const isAllowedAssetPath = createFilter(
+    tauriConfig.app.security.assetProtocol.scope.allow,
+    undefined,
+    { resolve: false },
+  );
+
+  it('exposes only app-local pet images and chat attachments through the built-in asset protocol', () => {
     const config = tauriConfig as {
       app: { security: TauriSecurityConfig };
     };
@@ -74,10 +81,29 @@ describe('tauri asset protocol config', () => {
     expect(config.app.security.assetProtocol).toEqual({
       enable: true,
       scope: {
-        allow: ['$APPLOCALDATA/pet-images/**'],
+        allow: ['$APPLOCALDATA/pet-images/**', '$APPLOCALDATA/chat/attachments/**'],
       },
     });
     expect(config.app.security.csp['img-src']).toContain('asset:');
     expect(config.app.security.csp['img-src']).toContain('http://asset.localhost');
+  });
+
+  it.each([
+    '$APPLOCALDATA/pet-images/user/uploaded/image.webp',
+    '$APPLOCALDATA/chat/attachments/session-1/attachment-1.png',
+  ])('allows persisted image path %s', (path) => {
+    expect(isAllowedAssetPath(path)).toBe(true);
+  });
+
+  it.each([
+    '$APPLOCALDATA/chat/chat.sqlite',
+    '$APPLOCALDATA/chat/chat.sqlite-wal',
+    '$APPLOCALDATA/chat/chat.sqlite-shm',
+    '$APPLOCALDATA/chat/attachments-backup/private.png',
+    '$APPLOCALDATA/pet-images-backup/private.png',
+    '$APPLOCALDATA/preferences.json',
+    '$HOME/.zpet/credentials.json',
+  ])('does not expose private data path %s', (path) => {
+    expect(isAllowedAssetPath(path)).toBe(false);
   });
 });

@@ -55,6 +55,7 @@ export type ImportPetSuitePackageArchiveFailureReason =
 export type ImportPetSuitePackageBundleResult =
 	| {
 			status: "imported";
+			importedSuiteId: string;
 			preferences: PetPreferences;
 			summary: ImportedPetSuitePackageSummary;
 	  }
@@ -225,6 +226,7 @@ export async function importPetSuitePackageBundleWithResult(
 
 	return {
 		status: "imported",
+		importedSuiteId: importedSuite.id,
 		summary: createImportedPetSuitePackageSummary({
 			suiteName: importedSuite.name,
 			assetCount: Object.keys(bundle.manifest.assets).length,

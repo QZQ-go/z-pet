@@ -297,6 +297,22 @@ describe("pet-app window layout", () => {
 		});
 	});
 
+	it("saves moved positions through the native host when legacy preferences cannot be written", async () => {
+		const storage = createStorageStub();
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		await mountPetApp(root, { appearance: createTestAppearance(), storage, windowController });
+		vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("Storage full"); });
+		await windowController.triggerMove({ x: 320, y: 240 });
+
+		expect(windowController.saveWindowOuterPositionCalls).toContainEqual({ x: 320, y: 240 });
+		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toBeUndefined();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
+			category: "pet-host-preferences-save-failed",
+			payload: { operation: "legacy-window-position" },
+		}));
+	});
+
 	it("opens the isolated resize editor instead of entering main-window handle editing", async () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
@@ -359,7 +375,7 @@ describe("pet-app window layout", () => {
 		});
 	});
 
-	it("temporarily moves the pet into the isolated resize editor safe area and restores it on cancel", async () => {
+	it.each([false, true])("temporarily moves the pet into the isolated resize editor safe area and restores it on cancel (save fails: %s)", async (writeFails) => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
 			value: {},
@@ -408,6 +424,9 @@ describe("pet-app window layout", () => {
 		windowController.setWindowOuterPositionCalls.length = 0;
 		windowController.saveWindowOuterPositionCalls.length = 0;
 		windowController.windowOperationCalls.length = 0;
+		if (writeFails) {
+			vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("Storage full"); });
+		}
 
 		enterResizeMode(root);
 		await vi.waitFor(() => {
@@ -423,10 +442,9 @@ describe("pet-app window layout", () => {
 				outerPositionPhysicalPx: { x: 100, y: 42 },
 			}),
 		}));
-		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({
-			x: 100,
-			y: 42,
-		});
+		if (!writeFails) {
+			expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({ x: 100, y: 42 });
+		}
 
 		cancelListener?.({ payload: {} });
 		await flushMicrotasks(8);
@@ -435,10 +453,14 @@ describe("pet-app window layout", () => {
 			x: 100,
 			y: 420,
 		});
-		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({
-			x: 100,
-			y: 420,
-		});
+		if (writeFails) {
+			expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
+				category: "pet-host-preferences-save-failed",
+				payload: { operation: "legacy-window-position" },
+			}));
+		} else {
+			expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({ x: 100, y: 420 });
+		}
 		expect(windowController.showWindowCalls).toBeGreaterThan(0);
 	});
 
@@ -512,7 +534,7 @@ describe("pet-app window layout", () => {
 		});
 	});
 
-	it("keeps the saved isolated resize editor result instead of restoring the temporary entry position", async () => {
+	it.each([false, true])("keeps the applied isolated resize editor result instead of restoring the temporary entry position (save fails: %s)", async (writeFails) => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
 			value: {},
@@ -584,6 +606,9 @@ describe("pet-app window layout", () => {
 			throw new Error("Expected resize editor handoff id");
 		}
 		readyListener?.({ payload: { handoffId, phase: "preview" } });
+		if (writeFails) {
+			vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("Storage full"); });
+		}
 		applyListener?.({
 			payload: {
 				handoffId,
@@ -605,7 +630,15 @@ describe("pet-app window layout", () => {
 			x: 100,
 			y: 420,
 		});
-		expect(loadPetPreferences(storage).petScale).toBe(0.8);
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(0.8);
+		expect(loadPetPreferences(storage).petScale).toBe(writeFails ? 1 : 0.8);
+		expect(windowController.showWindowCalls).toBeGreaterThan(0);
+		if (writeFails) {
+			expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
+				category: "pet-host-preferences-save-failed",
+				payload: { operation: "resize-scale" },
+			}));
+		}
 	});
 
 	it("expands the transparent window for resize controls without starting a resize feedback loop", async () => {
@@ -1259,6 +1292,12 @@ describe("pet-app window layout", () => {
 		}).not.toThrow();
 
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
+		await vi.advanceTimersByTimeAsync(250);
+		expect(root.querySelector<HTMLElement>(".pet-resize-overlay")?.hidden).toBe(true);
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
+			category: "pet-host-preferences-save-failed",
+			payload: { operation: "resize-scale" },
+		}));
 	});
 
 	it("cancels resize edits and restores the saved scale without flipping the pet", async () => {

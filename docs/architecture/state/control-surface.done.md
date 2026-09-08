@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-07
-> 更新触发：动作创作全局入口收敛到交互蓝图
+> 最后更新：2026-09-08
+> 更新触发：主窗口缩放和旧位置兼容写入的持久化失败边界
 
 ## 职责
 
@@ -29,6 +29,7 @@
 - `src/pet-app/control-surface.ts`：主桌宠窗口内的控制入口 controller，保留右键菜单、缩放编辑、命令分发、窗口交互和 mount 装配接线
 - `src/pet-app/control-surface-menu.ts`：右键菜单定位与 viewport safe inset helper
 - `src/pet-app/control-surface-resize-actions.ts`：主窗口 resize 编辑的 scale label、百分比解析、可编辑范围、手动角点拖拽 scale 计算和 `ResizeCorner` 类型
+- `src/pet-app/preferences-persistence.ts`：主窗口缩放和旧位置兼容写入的失败边界，仅捕获偏好持久化异常并记录本机诊断
 - `src/pet-app/control-surface-window-actions.ts`：主桌宠控制入口到默认聊天窗口、控制台窗口和控制台可见性查询的 shell action adapter
 - `src/pet-app/pet-context-menu-actions.ts`：桌面态与聊天态共用的菜单 action model、label 和 availability 映射
 - `src/chat/pet-chat-app.ts`：聊天窗口 companion stage 的桌宠本体右键 host、聊天态菜单动作分派和触摸事件 host
@@ -67,6 +68,7 @@
 - 主窗口四角拉伸实验态使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；编辑态窗口布局跟随当前草稿 scale，角点拖拽按对角锚点保持图片向拖拽方向生长；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
 - Tauri 运行时默认缩放入口不进入主窗口角点编辑态，而是打开独立 `pet-resize-editor` 窗口；打开前如果当前桌宠位置会让预览或底部控件贴近屏幕可用区域边缘，主窗口会先临时移动到安全位置；该独立编辑器承接 slider 预览、底部中心对齐和最终 scale 提交，主窗口负责发起 handoff，并在取消 / 打开失败时恢复原位置，在保存时按编辑器返回的最终底部中心落位
 - 分发隐藏桌宠、关闭窗口、打开控制台等动作
+- 主窗口角点编辑和独立缩放编辑器完成缩放时，存储失败不撤销已经显示的本次缩放，也不阻断编辑退出、原生窗口显示或位置恢复。偏好 service 仍保留最后一次成功配置；主窗口以 `pet-host-preferences-save-failed` 诊断明确记录本次缩放尚未保存，不发布保存成功。旧窗口位置兼容字段写入失败同样不能阻断 Host Shell 的原生位置保存或恢复；这些边界只捕获 `PetPreferencesPersistenceError`，其他异常保持可见。
 - 主桌宠右键菜单承接轻量 `省电模式` checkbox；它只更新全局 `PetPreferences.performancePowerMode`，由应用状态层重新解析 performance profile，运行时只消费整理后的 profile
 - 未来分发切换套组、打开套组管理表面、导入或导出套组等动作
 

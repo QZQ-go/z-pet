@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-09-08
-> 更新触发：动作组 V2 成为读写事实源，旧编辑字段收敛到兼容更新边界
+> 更新触发：偏好保存失败显式报错，成功持久化后才发布 service 快照
 
 ## 职责
 
@@ -116,6 +116,8 @@
 
 对于图库数据，这意味着 preferences service 可以提供 active suite gallery 的便捷读写入口，但写回必须落到当前 suite 的 gallery membership。窗口层、控制台和图库预览不应重新维护一份全局图库事实。
 
+异步上传通过 `appendSuiteGalleryItems(suiteId, items)` 追加素材：表面层在开始上传时捕获目标套组 ID，服务在提交时读取该套组的最新 membership，保留已有同 ID 条目并追加新条目，不改变当前激活套组。目标套组已删除时显式报错，不能把素材写入另一个套组。
+
 ### 3. UI-Specific Editing State
 
 负责：
@@ -166,6 +168,12 @@
 - 偏好设置层不应把 UI 表单结构直接塞给运行时
 - 运行时也不应反向依赖存储 JSON 结构
 - 套组切换后，应先由应用状态层整理为 runtime-facing config，再交给运行时消费
+
+## 保存失败契约
+
+`savePetPreferences()` 只有成功写入存储才正常返回。写入或序列化失败时仍发送 `preferences-storage-write` 诊断，然后抛出 `PetPreferencesPersistenceError`；异常的 `cause` 保留原始错误，用户反馈使用固定文案，不能直接展示底层错误内容。
+
+preferences service 的更新（包括旧窗口位置兼容入口）必须先完成持久化，再替换当前快照并通知订阅者。保存失败时 `getSnapshot()` 保留最后一次成功状态，不发布失败更新，也不在后续编辑中隐式应用它。下次编辑继续以最新持久化配置为基准。表面层负责捕获保存异常、显示失败反馈并保留可重试的编辑草稿，不能展示保存成功或把失败更新传入 runtime。
 
 ## 当前设置表面结论
 

@@ -1,7 +1,8 @@
 import { loadAppDataAssetStoreIndex } from '../asset-store/pet-app-data-asset-store';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
-import { DEFAULT_SYSTEM_ASSET_IDS } from '../asset-store/pet-asset-registry';
+import { BUILT_IN_ASSET_REGISTRY, DEFAULT_SYSTEM_ASSET_IDS } from '../asset-store/pet-asset-registry';
 import type { InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
+import { readPetImageDataUrl } from '../asset-store/pet-image-data-url';
 import {
   exportActivePetSuitePackage,
   isTemplateSeededSuite,
@@ -386,7 +387,7 @@ async function packageGalleryItems({
       driver,
     });
 
-    if (item.assetId?.startsWith('user:') && !assetRef) {
+    if (!assetRef) {
       return null;
     }
 
@@ -420,9 +421,28 @@ async function packageGalleryItemAssetRef({
   if (item.assetId?.startsWith('system:')) {
     return { type: 'system', assetId: item.assetId.slice('system:'.length) };
   }
+  if (item.assetId && BUILT_IN_ASSET_REGISTRY[item.assetId]?.type === 'system') {
+    return { type: 'system', assetId: item.assetId };
+  }
 
   if (!item.assetId?.startsWith('user:')) {
-    return undefined;
+    const payload = await readPetImageDataUrl(item.src);
+    if (!payload) {
+      return undefined;
+    }
+
+    const packageAssetId = createUniquePackageAssetId(
+      createPackageAssetIdFromUserAssetId(item.id),
+      manifestAssets,
+    );
+    const manifestAsset = {
+      path: `assets/${packageAssetId}.${extensionForMime(payload.mime)}`,
+      mime: payload.mime,
+      size: payload.bytes.byteLength,
+    };
+    manifestAssets[packageAssetId] = manifestAsset;
+    payloads[packageAssetId] = { ...manifestAsset, bytes: payload.bytes };
+    return { type: 'package', assetId: packageAssetId };
   }
 
   const packageAssetId = await packageUserAsset({

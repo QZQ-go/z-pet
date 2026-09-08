@@ -45,6 +45,7 @@ import {
 import { mountConsoleNavigation } from "./navigation";
 import { resolveConsolePreferencesStorage } from "./preferences-storage";
 import { createConsolePreferencesState } from "./preferences-state";
+import { mountPreferencesPersistenceErrorHandlers } from "./preferences-persistence-errors";
 import { createConsoleSurfaceState } from "./surface-state";
 import {
 	resolveConsoleAiSettingsWiring,
@@ -152,6 +153,14 @@ export function mountPetConsoleApp(
 	consoleToastHost.dataset.consoleToastHost = "true";
 	root.replaceChildren(consoleMarkupHost, consoleToastHost);
 	const toastController = createPetConsoleToastController(consoleToastHost);
+	const cleanupPersistenceErrors = mountPreferencesPersistenceErrorHandlers(() => {
+		syncMarkup();
+		toastController.show({
+			title: "保存失败",
+			message: "更改未保存，请释放存储空间后重试。",
+			tone: "neutral",
+		});
+	});
 	const initialSection = url.searchParams.get("section") ?? undefined;
 	const preferencesState = createConsolePreferencesState({
 		appearance,
@@ -377,6 +386,7 @@ export function mountPetConsoleApp(
 		});
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
+		cleanupPersistenceErrors();
 		toastController.destroy();
 	};
 }

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-09
+> 最后更新：2026-09-08
 > 更新触发：套组图库、图库素材归属、套组导入导出、社区分享或素材替换入口变化
 
 ## 职责
@@ -125,6 +125,8 @@ type SuiteGalleryAssetRef =
 6. 对 user/imported refs 从 installed asset store 读取文件并写入 package `assets/`。
 7. 排除本机窗口状态、图库浏览偏好、临时 UI 草稿、本机私有路径和敏感凭据。
 
+兼容旧版图库与浏览器预览保存的 PNG / WebP Data URL 时，导出服务直接读取图片 payload 并生成 package ref。没有稳定素材引用、也无法恢复为有效包内图片的图库条目会使导出失败，不能静默省略。内置图库条目同时兼容原始 system asset id 与 `system:` 前缀形式。
+
 导出包的素材边界是“当前套组图库空间”，不是“用户本机全局图库”，也不是“仅当前动作正在使用的素材”。
 
 ## 导入边界
@@ -171,6 +173,8 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 
 - `src/state/pet-preferences.ts`：当前 `PetSuite.galleryItems`、`PetGalleryItem`、suite library 和 package import/export 的主要事实位置；`PetPortableSuite` 已包含 suite gallery membership，并由 `exportActivePetSuitePackage()` / `importPetSuitePackage()` 保留。
 - `src/state/pet-preferences-service.ts`：当前 `updateActiveSuiteGalleryItems()` 会把图库变更写回 active suite，并同步 active suite 投影。
+- `src/gallery/pet-gallery-upload.ts`：桌面上传先串行安装到 app data asset store，保存 `user:upload/` 引用与本机图片 URL；非 PNG / WebP 图片先解码为 PNG。浏览器预览保留 Data URL fallback。同批失败会回滚已安装素材，重叠上传通过队列避免覆盖素材索引。
+- `src/console/gallery-panel.ts`：上传开始时固定目标 suite id，完成后通过 `appendSuiteGalleryItems()` 合并到该套组的最新图库；用户期间切换套组不会把图片写入另一只桌宠。
 - `src/suite/pet-suite-package-manifest.ts`：当前 portable manifest 已包含 suite gallery membership，并会把 gallery item 中的 user refs 重写为 package refs。
 - `src/suite/pet-suite-package-export.ts`：当前 export 服务会收集 active suite gallery space 中的 user/imported assets，并把 appearance refs、动作组 refs 与图库 refs 统一打包为 portable package assets。
 - `src/suite/pet-suite-package-import.ts`：当前 import 服务会把 manifest 中的 gallery items 恢复到新导入 suite 的 gallery membership，并把 package refs 重写成本机 user refs。

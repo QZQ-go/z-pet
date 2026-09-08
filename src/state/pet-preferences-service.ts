@@ -14,6 +14,7 @@ import {
   PREFERENCES_KEY,
   type PetGalleryItem,
   type PetPreferences,
+  type PetSuite,
   type PetPreferencesLoadOptions,
   type PetRendererPreference,
   type PetWindowPosition,
@@ -27,6 +28,7 @@ import {
   type PetSchedulerConfig,
 } from '../runtime/pet-runtime-contract';
 import { createPetPreferencesSaveCandidate } from './pet-preferences-storage';
+import { createNextImportedSuiteId } from './pet-preferences-suite-library';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import {
   addDefaultSuiteFromTemplateToPreferences,
@@ -53,6 +55,7 @@ export interface PetPreferencesService {
   subscribe(listener: (snapshot: PetPreferences) => void): () => void;
   reloadFromStorage(): PetPreferences;
   replacePreferences(preferences: PetPreferences): PetPreferences;
+  appendImportedSuite(suite: PetSuite): PetPreferences;
   setActiveSuiteId(suiteId: string): PetPreferences;
   createSuite(name: string): PetPreferences;
   addDefaultSuiteFromTemplate(): PetPreferences;
@@ -76,6 +79,7 @@ export interface PetPreferencesService {
   deleteActionEditorActionGroup(actionGroupId: string): PetPreferences;
   deleteCreatedActionGroup(actionGroupId: string): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
+  appendSuiteGalleryItems(suiteId: string, galleryItems: PetGalleryItem[]): PetPreferences;
   setGalleryItemUserImageName(itemId: string, userImageName: string): PetPreferences;
   deleteGalleryItem(itemId: string): PetPreferences;
   setGallerySystemItemName(itemId: string, name: string): PetPreferences;
@@ -197,14 +201,15 @@ export function createPetPreferencesService({
       return clonePreferences(snapshot);
     }
 
-    snapshot = sanitizePetPreferences({
+    const sanitizedSnapshot = sanitizePetPreferences({
       ...nextSnapshot,
       installedAssetRegistry,
     });
     savePetPreferences(storage, {
-      ...snapshot,
+      ...sanitizedSnapshot,
       installedAssetRegistry,
     }, loadOptions);
+    snapshot = sanitizedSnapshot;
     emit();
     return clonePreferences(snapshot);
   }
@@ -269,6 +274,27 @@ export function createPetPreferencesService({
           ? sanitizePetPreferences(createPetPreferencesSaveCandidate(preferences, current))
           : preferences,
       );
+    },
+    appendImportedSuite(suite) {
+      return commit((current) => {
+        const id = current.suiteLibrary.suites.some((existing) => existing.id === suite.id)
+          ? createNextImportedSuiteId(current.suiteLibrary.suites)
+          : suite.id;
+        return {
+          ...current,
+          suiteLibrary: {
+            ...current.suiteLibrary,
+            suites: [
+              ...current.suiteLibrary.suites,
+              {
+                ...suite,
+                id,
+                galleryItems: suite.galleryItems.map((item) => ({ ...item, suiteId: id })),
+              },
+            ],
+          },
+        };
+      });
     },
     setActiveSuiteId(suiteId) {
       return commit((currentSnapshot) => ({
@@ -364,6 +390,7 @@ export function createPetPreferencesService({
       });
     },
     setPetWindowPosition(position) {
+      persistPetWindowPosition(position);
       snapshot = {
         ...snapshot,
         localAppState: {
@@ -371,7 +398,6 @@ export function createPetPreferencesService({
           petWindowPosition: { ...position },
         },
       };
-      persistPetWindowPosition(position);
       emit();
       return clonePreferences(snapshot);
     },
@@ -507,6 +533,37 @@ export function createPetPreferencesService({
     },
     setGalleryItems(galleryItems) {
       return commit((currentSnapshot) => updateActiveSuiteGalleryItems(currentSnapshot, galleryItems));
+    },
+    appendSuiteGalleryItems(suiteId, galleryItems) {
+      return commit((currentSnapshot) => {
+        const targetSuite = currentSnapshot.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+        if (!targetSuite) {
+          throw new Error('Target suite no longer exists');
+        }
+
+        const existingIds = new Set(targetSuite.galleryItems.map((item) => item.id));
+        const additions = galleryItems.filter((item) => {
+          if (existingIds.has(item.id)) return false;
+          existingIds.add(item.id);
+          return true;
+        }).map((item) => ({ ...item, suiteId }));
+        if (additions.length === 0) return currentSnapshot;
+
+        const nextGalleryItems = [...targetSuite.galleryItems, ...additions];
+        if (suiteId === currentSnapshot.suiteLibrary.activeSuiteId) {
+          return updateActiveSuiteGalleryItems(currentSnapshot, nextGalleryItems);
+        }
+
+        return {
+          ...currentSnapshot,
+          suiteLibrary: {
+            ...currentSnapshot.suiteLibrary,
+            suites: currentSnapshot.suiteLibrary.suites.map((suite) =>
+              suite.id === suiteId ? { ...suite, galleryItems: nextGalleryItems } : suite,
+            ),
+          },
+        };
+      });
     },
     setGalleryItemUserImageName(itemId, userImageName) {
       return commit((currentSnapshot) => {

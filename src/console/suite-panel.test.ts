@@ -1338,7 +1338,7 @@ describe("suite-panel", () => {
 		});
 	});
 
-	it("falls back to generic import success copy when no new suite can be identified", async () => {
+	it("reports import failure when no new suite can be identified", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const storage = createStorageStub();
@@ -1359,9 +1359,8 @@ describe("suite-panel", () => {
 		await Promise.resolve();
 
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "套组已导入",
-			message: "已导入套组，当前桌宠未切换。",
-			tone: "success",
+			title: "导入失败",
+			message: "导入桌宠包失败，请确认文件完整后重试。",
 		});
 	});
 

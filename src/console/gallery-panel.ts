@@ -1,4 +1,5 @@
 import { openPetGalleryPreviewWindow } from "../shell/pet-gallery-preview-window";
+import { installPetGalleryUploads } from "../gallery/pet-gallery-upload";
 import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import { findActionEditorPickerItemById } from "./action-editor";
@@ -276,9 +277,10 @@ export function mountGalleryPanelInteractions({
 			if (files.length === 0) {
 				return;
 			}
+			const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
 
 			try {
-				const nextGalleryItems = await Promise.all(
+				const uploadItems = await Promise.all(
 					files.map(async (file) => ({
 						id: createGalleryItemId(),
 						name: formatGalleryItemName(file.name),
@@ -288,12 +290,10 @@ export function mountGalleryPanelInteractions({
 						src: await readFileAsDataUrl(file),
 					})),
 				);
+				const nextGalleryItems = await installPetGalleryUploads(uploadItems);
 
 				applyLocalPreferenceUpdate(() =>
-					preferencesService.setGalleryItems([
-						...getPreferences().galleryItems,
-						...nextGalleryItems,
-					]),
+					preferencesService.appendSuiteGalleryItems(targetSuiteId, nextGalleryItems),
 				);
 				setOpenGalleryMenuId(null);
 				isToolbarMenuOpen = false;

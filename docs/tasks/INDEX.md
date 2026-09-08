@@ -2,6 +2,12 @@
 
 当前任务看板。**本文件是导航缓存，不是状态源**：任务状态以文件所在的状态目录为唯一权威，状态变化后同步更新本表。
 
+## verifying
+
+| ID | 任务 | 说明 |
+| --- | --- | --- |
+| [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | 数据完整性与资源加载修复 | 修复与自动检查完成；待桌面重启后聊天图片加载验收 |
+
 ## doing
 
 | ID | 任务 | 说明 |
@@ -37,6 +43,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0014](./done/ZP-2026-0014-blueprint-independent-action-nodes.md) | 蓝图独立动作节点与素材总览退场 | 独立动作、多个触发入口、单动作素材流程与三档视觉验收 |
 | [ZP-2026-0013](./done/ZP-2026-0013-action-group-canonical-writes.md) | 动作组 V2 写入与投影收敛 | V2 统一读写，旧输入与 v1 包兼容，1,899 测试通过 |
 | [ZP-2026-0011](./done/ZP-2026-0011-docs-governance-v2.md) | 文档治理 v2.0 落地 | 引入 tasks/KB/material/logs，活跃任务迁移完毕 |
 

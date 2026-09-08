@@ -18,6 +18,7 @@ import {
 	MAX_DIVIDER_PERCENT,
 	MAX_PET_SCALE,
 	PREFERENCES_KEY,
+	PetPreferencesPersistenceError,
 	sanitizePetPreferences,
 	savePetPreferences,
 	type PetPreferences,
@@ -73,6 +74,25 @@ function getDefaultV2MaterialAssetIds(
 }
 
 describe("pet-preferences", () => {
+	it("reports a failed save and throws a recognizable error without replacing persisted data", () => {
+		const storage = createStorageStub();
+		const preferences = loadPetPreferences(storage);
+		savePetPreferences(storage, preferences);
+		const storedValue = storage.getItem(PREFERENCES_KEY);
+		const cause = new DOMException("Storage full", "QuotaExceededError");
+		const onDiagnostic = vi.fn(() => { throw new Error("Diagnostic unavailable"); });
+		vi.spyOn(storage, "setItem").mockImplementation(() => { throw cause; });
+
+		expect(() => savePetPreferences(storage, { ...preferences, dividerPercent: 35 }, { onDiagnostic }))
+			.toThrow(expect.objectContaining({ name: "PetPreferencesPersistenceError", cause }));
+		expect(storage.getItem(PREFERENCES_KEY)).toBe(storedValue);
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			category: "preferences-storage-write",
+			reason: "QuotaExceededError",
+		}));
+		expect(() => savePetPreferences(storage, preferences)).toThrow(PetPreferencesPersistenceError);
+	});
+
 	it("seeds the default suite material pools with bundled variants", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 

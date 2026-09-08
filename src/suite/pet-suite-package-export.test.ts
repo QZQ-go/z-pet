@@ -173,6 +173,17 @@ describe('pet-suite-package-export', () => {
     await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
   });
 
+  it.each([
+    'data:image/png;base64,YnJva2Vu',
+    'data:image/jpeg;base64,YnJva2Vu',
+    '/missing.png',
+  ])('fails export instead of omitting an unresolvable gallery image: %s', async (src) => {
+    const preferences = sanitizePetPreferences({
+      galleryItems: [{ id: 'legacy-upload', name: 'Legacy', originalImageName: 'legacy.png', userImageName: '', src }],
+    });
+    await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
+  });
+
   it('exports v1 compatibility action-group fields from canonical v2 storage', async () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,
