@@ -305,11 +305,13 @@ function renderRuntimePreview(): string {
 					<button type="button" class="pet-ui-icon-button" title="停止试演" aria-label="停止试演" data-action-workflow-stop disabled><span aria-hidden="true">■</span></button>
 				</div>
 			</header>
-			<div class="pet-action-workflow__live-stage" data-action-workflow-runtime-pet></div>
-			<div class="pet-action-workflow__live-status" role="status" aria-live="polite">
-				<span class="pet-action-workflow__live-phase" data-action-workflow-live-phase>静息</span>
-				<strong data-action-workflow-runtime-action>静息状态</strong>
-				<span data-action-workflow-live-detail>待命</span>
+			<div class="pet-action-workflow__live-stage">
+				<div class="pet-action-workflow__live-pet" data-action-workflow-runtime-pet></div>
+				<div class="pet-action-workflow__live-status" role="status" aria-live="polite">
+					<span class="pet-action-workflow__live-phase" data-action-workflow-live-phase>静息</span>
+					<strong data-action-workflow-runtime-action>静息状态</strong>
+					<span data-action-workflow-live-detail>待命</span>
+				</div>
 			</div>
 		</section>
 	`;
