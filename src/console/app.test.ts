@@ -226,7 +226,7 @@ describe("console app", () => {
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
 		root.querySelector<HTMLButtonElement>(
-			"[data-action-workflow-open-assets-overview]",
+			"[data-action-workflow-edit-assets]",
 		)?.click();
 
 		expect(root.querySelector("[data-console-toast-host]")).toBe(toastHost);
@@ -313,13 +313,13 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
 		expect(root.querySelector("[data-action-workflow-runtime]")).not.toBeNull();
-		expect(root.querySelector("[data-action-workflow-open-assets-overview]")?.textContent).toContain("素材总览");
+		expect(root.querySelector("[data-action-workflow-open-assets-overview]")).toBeNull();
 		expect(root.querySelector('[data-console-nav="workflow"]')).toBeNull();
 
 		cleanup();
 	});
 
-	it("opens the full assets overview from the blueprint and clears a stale filter", () => {
+	it("opens the selected material pool without an overview or duplicate return action", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const cleanup = mountPetConsoleApp(root, {
@@ -329,39 +329,71 @@ describe("console app", () => {
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
 		root.querySelector<HTMLButtonElement>(
-			"[data-action-workflow-open-assets-overview]",
+			'[data-action-workflow-edit-assets="feedback-head-pat"]',
 		)?.click();
 
 		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
 		expect(
 			root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current"),
 		).toBe("page");
-		const filter = root.querySelector<HTMLSelectElement>(
-			"[data-action-editor-state-filter]",
-		);
-		if (!filter) {
-			throw new Error("Expected assets overview filter to mount");
-		}
-		filter.value = "expression";
-		filter.dispatchEvent(new Event("change", { bubbles: true }));
-		expect(
-			root.querySelector<HTMLSelectElement>("[data-action-editor-state-filter]")?.value,
-		).toBe("expression");
+		expect(root.querySelector('[data-action-editor-material-manager="feedback-head-pat"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-state-filter]')).toBeNull();
+		expect(root.querySelector('[data-action-editor-material-back]')).toBeNull();
 
 		root.querySelector<HTMLButtonElement>(
 			'[data-console-workspace-header] [data-console-target="blueprint"]',
 		)?.click();
-		root.querySelector<HTMLButtonElement>(
-			"[data-action-workflow-open-assets-overview]",
-		)?.click();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-pressed')).toBe('true');
 
-		expect(
-			root.querySelector<HTMLSelectElement>("[data-action-editor-state-filter]")?.value,
-		).toBe("all");
-		expect(root.querySelector("[data-action-editor-list-summary]")?.textContent).toContain(
-			"全部",
-		);
+		cleanup();
+	});
 
+	it("keeps the action after unlinking, preserves its other trigger, and deletes it from the blueprint", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
+		const bodyBinding = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger-current="pet-click.body"]')!;
+		bodyBinding.value = '';
+		bodyBinding.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(loadPetPreferences(storage).triggerBindings['pet-click.body']).toBeNull();
+		expect(loadPetPreferences(storage).triggerBindings['ai.expression.shy']).toBe('feedback-shy');
+		const aiBinding = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger-current="ai.expression.shy"]')!;
+		aiBinding.value = '';
+		aiBinding.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('data-action-workflow-connected')).toBe('false');
+		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('aria-pressed')).toBe('true');
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-delete="feedback-shy"]')!.click();
+		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')).toBeNull();
+		expect(resolveActivePetSuite(loadPetPreferences(storage).suiteLibrary).actionGroupsV2?.groups.find((action) => action.id === 'feedback-shy')?.lifecycle.state).toBe('removed');
+		cleanup();
+		const remountedRoot = document.createElement('div');
+		const cleanupRemount = mountPetConsoleApp(remountedRoot, { appearance: createTestAppearance(), storage });
+		remountedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		expect(remountedRoot.querySelector('[data-action-workflow-node="feedback-shy"]')).toBeNull();
+		cleanupRemount();
+	});
+
+	it("creates an unconnected action and returns with the new node selected", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
+		const name = root.querySelector<HTMLInputElement>('[data-action-editor-create-group-name]')!;
+		name.value = '备用 <动作>';
+		name.dispatchEvent(new Event('input', { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-action-editor-create-group-submit]')!.click();
+		const created = loadPetPreferences(storage).createdActionGroups.find((action) => action.name === '备用 <动作>')!;
+		expect(created).toBeDefined();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		const node = root.querySelector(`[data-action-workflow-node="${created.id}"]`);
+		expect(node?.getAttribute('aria-pressed')).toBe('true');
+		expect(node?.getAttribute('data-action-workflow-connected')).toBe('false');
+		expect(node?.textContent).toContain('备用 <动作>');
+		expect(root.querySelector('[data-action-workflow-inspector] h3')?.textContent).toBe('备用 <动作>');
 		cleanup();
 	});
 

@@ -17,6 +17,35 @@ function createModelWithDefaults(overrides: Partial<Parameters<typeof createDesk
 }
 
 describe('pet-action-orchestration-workflow-view-model', () => {
+	it('keeps actions independent of their incoming triggers and shares one node across multiple paths', () => {
+		const model = createModelWithDefaults();
+		const view = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '测试', model,
+			triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS, 'pet-click.head': null },
+		});
+		expect(view.stateGroups.flatMap((group) => group.actions.map((action) => action.id)).sort())
+			.toEqual(model.actionGroups.map((action) => action.id).sort());
+		const feedback = view.stateGroups.find((group) => group.id === 'user-feedback')!;
+		const head = feedback.actions.find((action) => action.id === 'feedback-head-pat')!;
+		expect(head).toMatchObject({ connected: false, statusLabel: '未连接', tone: 'neutral' });
+		expect(feedback.chains.some((chain) => chain.action.id === head.id)).toBe(false);
+		const shy = feedback.actions.find((action) => action.id === 'feedback-shy')!;
+		const incoming = feedback.chains.filter((chain) => chain.action.id === shy.id);
+		expect(incoming).toHaveLength(2);
+		expect(incoming.every((chain) => chain.action === shy)).toBe(true);
+		expect(shy.triggerTokens).toEqual(['pet-click.body', 'ai.expression.shy']);
+	});
+
+	it('keeps all free-activity actions when the scheduler pool is disconnected', () => {
+		const view = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '测试', model: createModelWithDefaults(),
+			triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS, 'scheduler.free-activity': null },
+		});
+		const group = view.stateGroups.find((candidate) => candidate.id === 'free-activity')!;
+		expect(group.actions).toHaveLength(3);
+		expect(group.actions.every((action) => !action.connected)).toBe(true);
+		expect(group.chains.every((chain) => !chain.trigger.bound)).toBe(true);
+	});
 	it('projects default trigger bindings into per-state-group chains', () => {
 		const viewModel = createPetActionOrchestrationWorkflowViewModel({
 			suiteName: '默认桌宠',
@@ -40,6 +69,29 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 		expect(headPatChain?.trigger.source).toBe('用户互动');
 		expect(headPatChain?.action.name).toBe('摸头反馈组');
 		expect(headPatChain?.fallback).toBe('回到静息');
+	});
+
+	it('connects a direct scheduler target in the state group that owns its node', () => {
+		const view = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '测试', model: createModelWithDefaults(),
+			triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS, 'scheduler.free-activity': 'feedback-shy' },
+		});
+		const feedback = view.stateGroups.find((group) => group.id === 'user-feedback')!;
+		const chain = feedback.chains.find((candidate) => candidate.trigger.id === 'trigger-scheduler-pool')!;
+		expect(chain.trigger.bound).toBe(true);
+		expect(chain.action).toBe(feedback.actions.find((action) => action.id === 'feedback-shy'));
+		expect(view.stateGroups.find((group) => group.id === 'free-activity')!.actions.every((action) => !action.connected)).toBe(true);
+	});
+
+	it('keeps a missing scheduler target available for rebinding', () => {
+		const view = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '测试', model: createModelWithDefaults(),
+			triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS, 'scheduler.free-activity': 'missing-action' },
+		});
+		const group = view.stateGroups.find((candidate) => candidate.id === 'free-activity')!;
+		expect(group.chains).toHaveLength(1);
+		expect(group.chains[0].trigger).toMatchObject({ token: 'scheduler.free-activity', bound: false });
+		expect(group.actions.every((action) => !action.connected)).toBe(true);
 	});
 
 	it('projects the scheduler random pool as one shared trigger over free-activity groups', () => {

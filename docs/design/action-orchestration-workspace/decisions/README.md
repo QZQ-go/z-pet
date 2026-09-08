@@ -11,6 +11,7 @@
 | [0003](./0003-blueprint-as-primary-console-surface.md) | 交互蓝图替代动作总览，成为控制台一级工作区 | accepted / partial superseded by 0004 | 2026-09-06 |
 | [0004](./0004-single-action-authoring-entry.md) | 动作创作只保留交互蓝图一个一级入口 | accepted | 2026-09-07 |
 | [0005](./0005-inline-behavior-and-trigger-editing.md) | 行为参数与触发绑定就地进入蓝图 inspector；未绑定线路就地修复 | accepted | 2026-09-07 |
+| [0006](./0006-independent-action-nodes.md) | 动作节点独立存在，多入口共享节点，素材总览退出正式路径 | accepted | 2026-09-08 |
 
 ## 状态
 

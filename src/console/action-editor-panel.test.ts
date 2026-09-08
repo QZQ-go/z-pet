@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
+import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-playground-action-orchestration-workflow-demo";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import {
   loadPetPreferences,
   savePetPreferences,
@@ -55,6 +57,16 @@ function getActionGroupMaterialAssetIds(
     ?.materialRefs.map((materialRef) => materialRef.assetRef.assetId) ?? [];
 }
 
+function openBlueprintMaterialPool(root: HTMLElement, actionGroupId: string): void {
+  root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+  root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]")?.dispatchEvent(
+    new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+      bubbles: true,
+      detail: { section: "assets", actionGroupId },
+    }),
+  );
+}
+
 describe("action-editor-panel", () => {
   afterEach(() => {
     document.body.innerHTML = "";
@@ -63,6 +75,109 @@ describe("action-editor-panel", () => {
     createPetConsoleToastControllerMock.mockClear();
     toastControllerShowMock.mockClear();
     window.history.replaceState({}, "", "http://localhost:3000/");
+  });
+
+  it("restores default materials from the material pool menu through canonical suite state", () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    const originalPreferences = loadPetPreferences(storage);
+    const modifiedPool = getActionGroupMaterialPool(originalPreferences, "rest-phone");
+    if (!modifiedPool) throw new Error("Expected default material pool");
+    const customizedPreferences = updateActiveSuite(originalPreferences, {
+      actionGroupMaterialPools: (originalPreferences.actionGroupMaterialPools ?? []).map((pool) =>
+        pool.actionGroupId === "rest-phone"
+          ? { ...pool, materialRefs: pool.materialRefs.slice(0, 1) }
+          : pool,
+      ),
+    });
+    savePetPreferences(storage, customizedPreferences);
+    mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    openBlueprintMaterialPool(root, "rest-phone");
+    expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(1);
+    expect(root.querySelector("[data-action-editor-material-back]")).toBeNull();
+    expect(root.querySelector('[data-console-target="blueprint"]')).not.toBeNull();
+
+    const menu = root.querySelector<HTMLElement>("[data-action-editor-material-pool-menu]");
+    const trigger = root.querySelector<HTMLButtonElement>("[data-action-editor-material-pool-menu-trigger]");
+    expect(menu?.hidden).toBe(true);
+    trigger?.click();
+    expect(menu?.hidden).toBe(false);
+    expect(trigger?.getAttribute("aria-expanded")).toBe("true");
+    trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(menu?.hidden).toBe(true);
+    trigger?.click();
+    root.querySelector<HTMLButtonElement>('[data-action-editor-reset-action-group-image="rest-phone"]')?.click();
+
+    const restored = loadPetPreferences(storage);
+    expect(getActionGroupMaterialAssetIds(restored, "rest-phone")).toEqual(
+      getActionGroupMaterialAssetIds(originalPreferences, "rest-phone"),
+    );
+    expect(restored.actionGroupsV2?.groups.find((group) => group.id === "rest-phone")?.visual.materialPool.materials).toHaveLength(3);
+    expect(restored.triggerBindings).toEqual(originalPreferences.triggerBindings);
+    expect(root.querySelector('[data-action-editor-material-manager="rest-phone"]')).not.toBeNull();
+    expect(root.querySelector("[data-action-editor-material-pool-menu]")?.hasAttribute("hidden")).toBe(true);
+    expect(toastControllerShowMock).toHaveBeenLastCalledWith({
+      title: "已恢复默认素材",
+      message: "手机动作组",
+      tone: "success",
+    });
+    root.querySelector<HTMLButtonElement>('[data-console-target="blueprint"]')?.click();
+    expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
+  });
+
+  it("keeps the current pool and menu when restoring materials cannot be saved", () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    openBlueprintMaterialPool(root, "rest-phone");
+    const before = loadPetPreferences(storage);
+    const materialManager = root.querySelector('[data-action-editor-material-manager="rest-phone"]');
+    vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
+    root.querySelector<HTMLButtonElement>("[data-action-editor-material-pool-menu-trigger]")?.click();
+    root.querySelector<HTMLButtonElement>('[data-action-editor-reset-action-group-image="rest-phone"]')?.click();
+    expect(loadPetPreferences(storage)).toEqual(before);
+    expect(root.querySelector('[data-action-editor-material-manager="rest-phone"]')).toBe(materialManager);
+    expect(root.querySelector<HTMLElement>("[data-action-editor-material-pool-menu]")?.hidden).toBe(false);
+    expect(toastControllerShowMock).toHaveBeenLastCalledWith({
+      title: "恢复失败",
+      message: "素材未能保存，请重试。",
+    });
+  });
+
+  it("restores a created action material pool without changing its behavior or other actions", () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    const initial = updateActiveSuite(loadPetPreferences(storage), {
+      createdActionGroups: [{
+        id: "user-material-reset",
+        name: "备用表情",
+        stateGroupId: "expression",
+        visualSlot: "expression",
+        durationMs: 7_500,
+        selectedAppliedActionId: "stretch-pop",
+        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+      }],
+    });
+    savePetPreferences(storage, initial);
+    mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    openBlueprintMaterialPool(root, "user-material-reset");
+    expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(1);
+    root.querySelector<HTMLButtonElement>("[data-action-editor-material-pool-menu-trigger]")?.click();
+    root.querySelector<HTMLButtonElement>('[data-action-editor-reset-action-group-image="user-material-reset"]')?.click();
+    const restored = loadPetPreferences(storage);
+    expect(restored.actionGroupsV2?.groups.find((group) => group.id === "user-material-reset")?.visual.materialPool.materials).toEqual([
+      expect.objectContaining({ assetRef: { type: "system", assetId: "default-pet/expression" } }),
+    ]);
+    expect(restored.createdActionGroups[0]).toMatchObject({
+      id: "user-material-reset",
+      name: "备用表情",
+      durationMs: 7_500,
+      selectedAppliedActionId: "stretch-pop",
+    });
+    expect(restored.createdActionGroups[0]?.assetRef).toEqual({ type: "system", assetId: "default-pet/expression" });
+    expect(restored.triggerBindings).toEqual(initial.triggerBindings);
+    expect(getActionGroupMaterialPool(restored, "expression")).toEqual(getActionGroupMaterialPool(initial, "expression"));
+    expect(root.querySelector('[data-action-editor-material-manager="user-material-reset"]')).not.toBeNull();
   });
 
   it("opens the actionEditor picker as a secondary window without leaving the assets list", () => {

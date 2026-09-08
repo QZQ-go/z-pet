@@ -535,16 +535,11 @@
 	cursor: pointer;
 }
 
-.pet-action-workflow__canvas-tools .pet-action-workflow__assets-overview,
 .pet-action-workflow__canvas-tools .pet-action-workflow__create-action {
 	margin-right: 8px;
 	border-color: var(--pet-ui-border);
 	background: var(--pet-ui-surface);
 	color: var(--pet-ui-text);
-}
-
-.pet-action-workflow__canvas-tools .pet-action-workflow__assets-overview {
-	min-width: 64px;
 }
 
 .pet-action-workflow__canvas-tools .pet-action-workflow__create-action {
@@ -654,6 +649,51 @@
 
 .pet-action-workflow__graph-chain {
 	display: contents;
+}
+
+.pet-action-workflow__unbound-triggers {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-bottom: 12px;
+	font-size: 12px;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__disconnected-label {
+	position: absolute;
+	font-size: 12px;
+	color: var(--pet-ui-text-muted);
+}
+
+.pet-action-workflow__graph-node.is-disconnected::before {
+	display: none;
+}
+
+.pet-action-workflow__action-menu {
+	position: relative;
+}
+
+.pet-action-workflow__action-menu summary {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	cursor: pointer;
+	list-style: none;
+}
+
+.pet-action-workflow__action-menu summary::-webkit-details-marker {
+	display: none;
+}
+
+.pet-action-workflow__action-menu .pet-ui-menu {
+	position: absolute;
+	right: 0;
+	top: 100%;
+	min-width: 130px;
+	z-index: 5;
 }
 
 .pet-action-workflow__graph-node--action:not(.is-active) {

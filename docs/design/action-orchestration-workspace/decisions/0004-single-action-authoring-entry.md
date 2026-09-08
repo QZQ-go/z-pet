@@ -4,6 +4,7 @@
 > 日期：2026-09-07
 > 影响范围：控制台 sidebar、immersive compact nav、动作创作子流程与返回上下文
 > supersedes：0003 第 4 项关于三个编辑能力继续作为分组能力入口的表述
+> 部分被替代：素材总览保留条款于 2026-09-08 由 [0006](./0006-independent-action-nodes.md) 替代。
 
 ## 背景
 

@@ -60,6 +60,10 @@ export interface PetActionWorkflowActionGroup {
 	templateHint: string | null;
 	playbackLabel: string | null;
 	primaryTriggerToken: PetTriggerToken | null;
+	triggerTokens: PetTriggerToken[];
+	connected: boolean;
+	canDelete: boolean;
+	fallback: string;
 }
 
 export interface PetActionWorkflowTrigger {
@@ -72,6 +76,7 @@ export interface PetActionWorkflowTrigger {
 
 export interface PetActionWorkflowChain {
 	id: string;
+	previewOnly?: boolean;
 	trigger: PetActionWorkflowTrigger;
 	action: PetActionWorkflowActionGroup;
 	fallback: string;
@@ -82,6 +87,7 @@ export interface PetActionWorkflowStateGroup {
 	navLabel: string;
 	navMeta: string;
 	ruleSummary: string;
+	actions: PetActionWorkflowActionGroup[];
 	chains: PetActionWorkflowChain[];
 }
 
@@ -242,6 +248,13 @@ function projectActionGroup(
 		templateHint,
 		playbackLabel: actionGroup.summary.selectedTemplatePlaybackLabel,
 		primaryTriggerToken: resolvePrimaryTriggerToken(actionGroup, triggerBindings),
+		triggerTokens: PET_TRIGGER_TOKENS.filter((token) => triggerBindings[token] === actionGroup.id
+			|| (token === 'scheduler.free-activity'
+				&& triggerBindings[token] === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+				&& actionGroup.summary.stateGroupId === 'free-activity')),
+		connected: false,
+		canDelete: actionGroup.authoringPolicy?.canDelete ?? !actionGroup.definition.isFallbackAnchor,
+		fallback: STATE_GROUP_FALLBACK_LABEL[actionGroup.summary.stateGroupId],
 	};
 }
 
@@ -297,6 +310,10 @@ function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
 			templateHint: null,
 			playbackLabel: null,
 			primaryTriggerToken: null,
+			triggerTokens: [],
+			connected: false,
+			canDelete: false,
+			fallback: STATE_GROUP_FALLBACK_LABEL[semantic.domainStateGroupId],
 		},
 		fallback: STATE_GROUP_FALLBACK_LABEL[semantic.domainStateGroupId],
 	};
@@ -326,7 +343,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 			navLabel: first?.definition.stateGroupTag ?? stateGroupId,
 			ruleSummary: first?.definition.stateGroupRuleSummary ?? '',
 		};
-	}).filter((seed) => seed.actionGroups.length > 0);
+	});
 
 	const chainsByStateGroupId = new Map<PetActionEditorStateGroupId, PetActionWorkflowChain[]>(
 		stateGroupSeeds.map((seed) => [seed.stateGroupId, [] as PetActionWorkflowChain[]]),
@@ -379,7 +396,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		id: 'trigger-scheduler-pool',
 		name: TRIGGER_SEMANTICS['scheduler.free-activity'].label,
 		source: TRIGGER_SEMANTICS['scheduler.free-activity'].source,
-		bound: freeActivityPoolBinding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
+		bound: true,
 	};
 
 	if (freeActivityPoolBinding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
@@ -391,11 +408,13 @@ export function createPetActionOrchestrationWorkflowViewModel({
 	} else if (freeActivityPoolBinding) {
 		const actionGroup = actionGroupById.get(freeActivityPoolBinding);
 		if (actionGroup) {
-			fallbackChainsFor('free-activity').push(
+			fallbackChainsFor(actionGroup.summary.stateGroupId).push(
 				createBoundChain('pool', poolTrigger, actionGroup, triggerBindings),
 			);
+		} else {
+			fallbackChainsFor('free-activity').push(createUnboundChain('scheduler.free-activity'));
 		}
-	} else if (freeActivityActionGroups.length > 0) {
+	} else {
 		fallbackChainsFor('free-activity').push(createUnboundChain('scheduler.free-activity'));
 	}
 
@@ -425,20 +444,31 @@ export function createPetActionOrchestrationWorkflowViewModel({
 
 	const stateGroups: PetActionWorkflowStateGroup[] = [];
 	for (const [stateGroupId, chains] of chainsByStateGroupId) {
-		if (chains.length === 0) {
-			continue;
-		}
-
 		const seed = stateGroupSeeds.find((candidate) => candidate.stateGroupId === stateGroupId);
 		if (!seed) {
 			continue;
 		}
 
+		const actions = seed.actionGroups.map((actionGroup) => {
+			const action = projectActionGroup(actionGroup, triggerBindings);
+			action.connected = chains.some((chain) => chain.trigger.bound && chain.action.id === action.id);
+			if (!action.connected) {
+				action.statusLabel = '未连接';
+				action.tone = 'neutral';
+			}
+			return action;
+		});
+		const actionById = new Map(actions.map((action) => [action.id, action]));
+		for (const chain of chains) {
+			chain.action = actionById.get(chain.action.id) ?? chain.action;
+		}
+		const defaultLabels = { idle: '静息', 'free-activity': '自由活动', 'user-feedback': '用户反馈', expression: '表情', working: '工作' };
 		stateGroups.push({
 			id: stateGroupId,
-			navLabel: seed.navLabel,
+			navLabel: seed.actionGroups.length ? seed.navLabel : defaultLabels[stateGroupId],
 			navMeta: stateGroupId === 'free-activity' ? '随机池' : `${chains.length} 条链路`,
 			ruleSummary: seed.ruleSummary,
+			actions,
 			chains,
 		});
 	}

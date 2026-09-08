@@ -12,7 +12,7 @@
 - 选中态和执行态是两个独立维度，必须使用不同视觉反馈。
 - 编辑器内常驻一个隔离 runtime 预览，节点仅展示静态状态或封面。
 - 试演使用真实翻牌、动作生命周期和时长；重触发先回落，再执行最新目标。
-- 控制台只保留 `交互蓝图` 一个动作创作一级入口；素材总览、素材管理、行为编辑和新增动作从蓝图上下文进入。
+- 控制台只保留 `交互蓝图` 一个动作创作一级入口；全量动作独立为节点，多入口共享节点，未连接动作仍可编辑与试演。素材总览退出正式路径。
 - 蓝图 inspector 就地编辑停留时长、动作模板与触发方式；未绑定线路点击后就地修复，不再跳转编辑页（见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)）。
 - 内部编辑子页保持蓝图导航选中并提供返回命令；返回后恢复状态组、所选动作、缩放和局部滚动。
 
@@ -31,6 +31,7 @@
 | [decisions/0003-blueprint-as-primary-console-surface.md](./decisions/0003-blueprint-as-primary-console-surface.md) | accepted / partial superseded | 交互蓝图替代动作总览，成为正式控制台一级工作区 |
 | [decisions/0004-single-action-authoring-entry.md](./decisions/0004-single-action-authoring-entry.md) | accepted | 动作创作只保留交互蓝图一个一级入口，编辑页降为内部子流程 |
 | [decisions/0005-inline-behavior-and-trigger-editing.md](./decisions/0005-inline-behavior-and-trigger-editing.md) | accepted | 行为参数与触发绑定就地进入 inspector，未绑定线路就地修复 |
+| [decisions/0006-independent-action-nodes.md](./decisions/0006-independent-action-nodes.md) | accepted | 独立动作节点、多入口与素材总览退场 |
 
 ## 开放问题
 

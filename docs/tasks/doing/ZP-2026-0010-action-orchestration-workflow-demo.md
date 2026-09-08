@@ -16,6 +16,10 @@ Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠交互蓝图工作区开发路线
 
+## 独立动作节点与素材总览退场（2026-09-08）
+
+已完成 [ZP-2026-0014](../done/ZP-2026-0014-blueprint-independent-action-nodes.md)：节点从全部动作投影，触发关系独立生成连线；解除连接保留动作，多个入口共享节点。未连接动作可编辑、管理素材与显式试演，新建后直接回蓝图选中。素材总览退出正式路径，删除与恢复默认分别迁入蓝图动作菜单和单动作素材池。依据 [0006](../../design/action-orchestration-workspace/decisions/0006-independent-action-nodes.md) 更新长期产品和设计文档；测试及三档浏览器验收记录见子任务。
+
 ## 预览状态 HUD 紧凑化（2026-09-08）
 
 上一提交引入的舞台左上角状态 HUD 从两行 grid 卡片收敛为单行 chip：阶段文本前增加状态圆点（`currentColor`，error 态随 danger 变色），动作组名与运行细节改为省略号截断（细节收缩优先级高于动作名），去掉投影，圆角 / 字号 / 内边距收紧到 6px / 11px / 4px 8px；窄窗口断点只保留边距收紧。设计边界仍遵守 [interaction-model.md](../../design/action-orchestration-workspace/interaction-model.md) 的“舞台内叠放、不拆独立状态卡”约束，无需变更设计文档。

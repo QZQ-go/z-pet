@@ -85,7 +85,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `ai` | provider settings workspace | 连接管理优先使用全宽连接列表、行内摘要、编辑 / 模型管理 dialog 或折叠区；只有出现真正 selected provider detail 时才使用 list / detail |
 | `suite` | resource library workspace | 右上角齿轮承接全局套组操作 + 舞台优先的 suite gallery；卡片只承接当前状态、切换和单卡低频菜单 |
 | `blueprint` | primary action authoring workspace | 状态组导航 + 线路画布 + 常驻预览 + inspector；动作素材、行为编辑与新增动作从当前上下文进入 |
-| `assets`（内部） | focused authoring child workspace | action group row list 或单动作素材池为主；从蓝图进入并返回原蓝图上下文 |
+| `assets`（内部） | focused authoring child workspace | 正式路径只进入单动作素材池并返回原蓝图上下文；旧 row list 地址保留兼容 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
 | `advanced` | advanced maintenance workspace | 展示系统级快捷键等低频入口 + single diagnostic export action；不展示常驻日志墙 |
 

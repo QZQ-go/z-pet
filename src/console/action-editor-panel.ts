@@ -1,5 +1,6 @@
 import {
   createDesktopPetActionEditorModel,
+  type PetActionEditorActionGroup,
 } from "../suite/pet-action-editor-model";
 import {
   type PetAppearanceConfig,
@@ -33,6 +34,7 @@ import {
 import { mountActionEditorCreateGroupPanelInteractions } from "./action-editor-create-group-panel";
 import {
   type ActionEditorPanelState,
+  type ActionEditorBlueprintSelection,
   createDefaultActionEditorPanelState,
   resetActionEditorPickerState,
   type PetActionEditorAssetsPage,
@@ -73,6 +75,7 @@ export interface MountActionEditorPanelInteractionsOptions {
   signal: AbortSignal;
   state: ActionEditorPanelState;
   navigateToActionEditor?: () => void;
+  navigateToBlueprint?: (selection?: ActionEditorBlueprintSelection) => void;
   appearance: PetAppearanceConfig;
   getAppearanceConfig: () => PetAppearanceConfig;
   bundledGalleryItems: readonly BundledSystemGalleryItem[];
@@ -91,6 +94,7 @@ export function mountActionEditorPanelInteractions({
   signal,
   state,
   navigateToActionEditor,
+  navigateToBlueprint,
   appearance,
   getAppearanceConfig,
   bundledGalleryItems,
@@ -195,11 +199,6 @@ export function mountActionEditorPanelInteractions({
 
       return [...pools, nextPool];
     });
-  };
-  const removeActionGroupMaterialPool = (actionGroupId: string): void => {
-    persistActionGroupMaterialPools((pools) =>
-      pools.filter((pool) => pool.actionGroupId !== actionGroupId),
-    );
   };
   const addActionGroupMaterial = ({
     actionGroupId,
@@ -341,6 +340,54 @@ export function mountActionEditorPanelInteractions({
     removedActionEditorActionGroupIds:
       preferences.removedActionEditorActionGroupIds ?? [],
   });
+  const restoreActionGroupMaterials = (actionGroup: PetActionEditorActionGroup): void => {
+    try {
+      applyLocalPreferenceUpdate(() => {
+        const preferences = getPreferences();
+        const { [actionGroup.slot]: _removedSource, ...appearanceSources } =
+          preferences.appearanceSources;
+        const nextPreferences = updateActiveSuite(preferences, {
+          actionGroupMaterialPools: (preferences.actionGroupMaterialPools ?? []).filter(
+            (pool) => pool.actionGroupId !== actionGroup.id,
+          ),
+          ...(actionGroup.source === "user"
+            ? {
+                createdActionGroups: preferences.createdActionGroups.map((created) => {
+                  if (created.id !== actionGroup.id) return created;
+                  const { assetRef: _removedRef, imageSrc: _removedImage, ...restored } = created;
+                  return restored;
+                }),
+              }
+            : { appearanceSources }),
+        });
+        let writeFailed = false;
+        savePetPreferences(preferencesStorage, nextPreferences, {
+          onDiagnostic: (event) => {
+            writeFailed ||= event.category === "preferences-storage-write";
+          },
+        });
+        if (writeFailed) throw new Error("Action group materials could not be saved");
+        return nextPreferences;
+      });
+    } catch {
+      toastController.show({
+        title: "恢复失败",
+        message: "素材未能保存，请重试。",
+      });
+      return;
+    }
+    if (state.activePreviewActionGroupId === actionGroup.id) {
+      state.activePreviewMaterialId = null;
+    }
+    state.openMaterialMenuId = null;
+    state.pickerCurrentItemId = null;
+    syncMarkup();
+    toastController.show({
+      title: "已恢复默认素材",
+      message: actionGroup.definition.name,
+      tone: "success",
+    });
+  };
   const syncMarkupPreservingConsoleScroll = (): void => {
     const scrollHost = root.querySelector<HTMLElement>(
       "[data-console-main-scroll]",
@@ -364,6 +411,7 @@ export function mountActionEditorPanelInteractions({
     root,
     state,
     navigateToActionEditor,
+    navigateToBlueprint,
     actionGroups: actionEditorModel.actionGroups,
     actionGroupSettings: preferences.actionEditorActionGroupSettings,
     createPickerCatalog,
@@ -527,32 +575,7 @@ export function mountActionEditorPanelInteractions({
       });
 
       resetAction.addEventListener("click", () => {
-        removeActionGroupMaterialPool(actionGroup.id);
-        if (state.activePreviewActionGroupId === actionGroup.id) {
-          state.activePreviewMaterialId = null;
-        }
-        state.openMaterialMenuId = null;
-        if (actionGroup.source === "user") {
-          persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => {
-            const {
-              assetRef: _removedAssetRef,
-              imageSrc: _removedImageSrc,
-              ...nextCreatedActionGroup
-            } = createdActionGroup;
-            return nextCreatedActionGroup;
-          });
-        } else {
-          applyLocalPreferenceUpdate(() =>
-            preferencesService.resetAppearanceSource(slot),
-          );
-        }
-        state.pickerCurrentItemId = null;
-        syncMarkup();
-        toastController.show({
-          title: "已恢复当前动作组图片",
-          message: actionGroupTitle,
-          tone: "success",
-        });
+        restoreActionGroupMaterials(actionGroup);
       });
 
       if (state.activeAssetsPage === "advanced-editor") {
@@ -948,12 +971,23 @@ export function mountActionEditorPanelInteractions({
     if (!actionGroup) {
       state.activeAssetsPage = state.activeMaterialManagerReturnPage;
       resetActionEditorPickerState(state);
+      if (state.returnToBlueprint && navigateToBlueprint) {
+        navigateToBlueprint();
+        return;
+      }
       syncMarkup();
       return;
     }
 
     const backAction = root.querySelector<HTMLElement>(
       "[data-action-editor-material-back]",
+    );
+    const menuTrigger = root.querySelector<HTMLButtonElement>(
+      "[data-action-editor-material-pool-menu-trigger]",
+    );
+    const menu = root.querySelector<HTMLElement>("[data-action-editor-material-pool-menu]");
+    const resetAction = root.querySelector<HTMLButtonElement>(
+      "[data-action-editor-reset-action-group-image]",
     );
     const addActions = Array.from(
       root.querySelectorAll<HTMLButtonElement>(
@@ -976,7 +1010,7 @@ export function mountActionEditorPanelInteractions({
       ),
     );
 
-    if (!backAction) {
+    if ((!backAction && !state.returnToBlueprint) || !menuTrigger || !menu || !resetAction) {
       throw new Error(
         `Console actionEditor material manager for ${actionGroup.id} failed to mount`,
       );
@@ -995,11 +1029,32 @@ export function mountActionEditorPanelInteractions({
       });
     }
 
-    backAction.addEventListener("click", () => {
+    backAction?.addEventListener("click", () => {
       state.activeAssetsPage = state.activeMaterialManagerReturnPage;
       resetActionEditorPickerState(state);
+      if (state.returnToBlueprint && navigateToBlueprint) {
+        navigateToBlueprint();
+        return;
+      }
       syncMarkup();
     });
+    const setMenuOpen = (isOpen: boolean): void => {
+      menu.hidden = !isOpen;
+      menuTrigger.setAttribute("aria-expanded", String(isOpen));
+    };
+    menuTrigger.addEventListener("click", () => setMenuOpen(menu.hidden));
+    resetAction.addEventListener("click", () => restoreActionGroupMaterials(actionGroup));
+    root.addEventListener("click", (event) => {
+      if (event.target instanceof Node && !menu.contains(event.target) && !menuTrigger.contains(event.target)) {
+        setMenuOpen(false);
+      }
+    }, { signal });
+    root.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !menu.hidden) {
+        setMenuOpen(false);
+        menuTrigger.focus();
+      }
+    }, { signal });
 
     addActions.forEach((action) => {
       action.addEventListener("click", () => {

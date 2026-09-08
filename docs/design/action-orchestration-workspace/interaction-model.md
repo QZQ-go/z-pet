@@ -1,15 +1,15 @@
 # 动作编排工作区交互模型
 
 > 状态：active design contract
-> 最后更新：2026-09-07
+> 最后更新：2026-09-08
 
 ## Surface 定位
 
 ```text
 Surface lane: console primary authoring workspace / standalone playground blueprint
-Current object: 当前套组中一个状态组的动作触发线路
-Primary user task: 选择一条线路进行单次试演，并检查或编辑线路指向的动作组
-First visual anchor: 可触发线路及其目标动作节点
+Current object: 当前套组中一个状态组的全部动作与触发关系
+Primary user task: 创建、编辑、试演动作并配置触发关系
+First visual anchor: 独立动作节点及真实触发线路
 Main layout: 紧凑状态导航 + 线路画布 + 常驻运行时预览 + inspector
 Information hierarchy: 可触发线路 > 当前执行反馈 > 目标动作组 > 行为与素材详情
 State expression: 静止 / hover / selected / triggered / running / returning / unavailable / error
@@ -27,7 +27,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 | 状态组导航 | 当前查看的行为分区 | 切换局部画布 | 不触发动作 |
 | hub / 状态锚点 | 当前状态组的出发点与回落参照 | 选择或检查状态组上下文 | 不自动发起线路 |
 | 触发线路 | 一次用户、scheduler 或 AI 触发事件到目标动作组的可试演路径 | 点击后单次触发链路 | 不作为纯装饰连线 |
-| 动作组节点 | 实际可执行和可编辑的表演对象 | 选择对象、同步 inspector | 点击节点不触发链路 |
+| 动作组节点 | 独立存在的表演对象，允许尚未连接触发 | 选择对象、同步 inspector | 点击节点不触发链路 |
 | 常驻预览 | 当前试演的真实桌宠、动作阶段与来源 | 停止、重播最近一次试演 | 不承担节点选择；不控制主桌宠 |
 | inspector | 当前所选对象的素材与行为详情 | 检查和受控编辑 | 不隐藏线路的主触发入口 |
 
@@ -41,9 +41,11 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 正式控制台只通过 `交互蓝图` 进入动作创作。`动作素材`、`动作编辑` 和 `新增动作` 是蓝图派生的内部子流程，不进入 sidebar 或 immersive compact nav；用户停留在这些子页时，导航继续将交互蓝图标为当前入口。
 
-蓝图提供三类上下文命令：动作节点的“管理素材”、非静息状态组的“新增动作”，以及画布工具栏的“素材总览”。前两项携带当前动作组或状态组；素材总览承担跨动作组素材覆盖扫描，不成为第二个动作创作首页。行为参数（停留时长、动作模板、触发方式）由控制台蓝图 inspector 就地编辑，不再经由“编辑行为”子页跳转；写入边界见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)。
+蓝图提供动作级“管理素材”“试演”和更多菜单中的受控删除，以及非静息状态组的“新增动作”。素材总览退出正式路径，恢复默认素材位于单动作素材池更多菜单。行为参数（停留时长、动作模板、触发方式）由控制台蓝图 inspector 就地编辑。一个动作可以有多个入口，逐项修改或解除绑定保留其他绑定；完整边界见 [0006](./decisions/0006-independent-action-nodes.md)。
 
 进入子流程前保留当前状态组、所选动作、缩放和画布 / inspector 滚动位置。返回后用最新 active suite 事实重新投影并恢复上述编辑上下文；试演 runtime 不跨页面保留，返回时仍从静息开始。完整边界见 [动作创作收敛纲领](./authoring-convergence-principles.md) 与 [0004](./decisions/0004-single-action-authoring-entry.md)。
+
+创建成功时以新动作覆盖原选择，并将新节点带入可见区域；取消创建恢复原上下文。节点由全部动作投影，连线由绑定关系投影，多条线路共享一个节点。没有连线的动作集中在“未连接”区域，以普通状态呈现，仍可编辑、绑定和试演；没有目标的触发只显示紧凑绑定入口，不生成占位动作节点或假连线。
 
 ## 默认状态
 
@@ -70,7 +72,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 预览在工作区生命周期内只挂载一个 runtime 与双面舞台；中心节点显示静态状态锚点，动作节点只展示静态封面。预览阶段消费 runtime 的动画投影与翻牌完成通知，不能另设固定阶段计时器。一次动作模板结束后可能进入同姿态保持，动作组时长到期才回落；工作态持续到显式停止。依据见 [0002：常驻单一运行时预览](./decisions/0002-single-runtime-preview.md)。
 
-未绑定、缺少必要目标或不可预览的线路必须显示不可用状态。点击不可用线路不能静默执行其他 fallback；界面应给出短原因，并把修复入口交给 inspector 或后续绑定流程。当前控制台将不可用线路标签设为可聚焦控件，点击后选中该链路并在 inspector 提供就地绑定：普通触发选择目标动作组后绑定，随机自由活动池一键恢复池绑定；仍不允许在画布中任意拖线。依据见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)。
+缺少必要素材或不可预览的已绑定线路显示不可用状态，点击时不静默执行其他 fallback。尚未绑定或目标缺失的触发位于“未绑定触发”紧凑入口中，点击后在 inspector 提供就地绑定：普通触发选择目标动作组，随机自由活动池一键恢复池绑定；仍不允许在画布中任意拖线。依据见 [0006](./decisions/0006-independent-action-nodes.md)。
 
 ## 节点点击选择
 
@@ -82,7 +84,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 - 不改变真实 runtime 状态；
 - 不把连接到该节点的线路标记为已经触发。
 
-如果需要“试演所选动作”，应由明确的线路点击或独立的预览命令承接，不能复用整个节点表面作为隐藏执行按钮。
+inspector 的“试演”命令直接播放所选动作，包括未连接动作。它不创建或保存触发关系，不绘制执行连线，沿用隔离预览的停止、重播和回落语义；整个节点表面始终只负责选择。
 
 ## 状态视觉分离
 

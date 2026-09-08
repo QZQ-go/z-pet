@@ -125,6 +125,7 @@ export function renderActionEditorMaterialPoolPage({
   preferencesSnapshot,
   triggerBindings,
   showAdvancedInspector = false,
+  showBackAction = true,
 }: {
   actionGroup: PetActionEditorActionGroup;
   systemItems: readonly PetSystemGalleryItem[];
@@ -132,6 +133,7 @@ export function renderActionEditorMaterialPoolPage({
   preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
   triggerBindings: PetTriggerBindings;
   showAdvancedInspector?: boolean;
+  showBackAction?: boolean;
 }): string {
   const catalogItems = createActionEditorMaterialPoolCatalogItems({
     systemItems,
@@ -250,7 +252,15 @@ export function renderActionEditorMaterialPoolPage({
 					<h2>${escapeHtml(actionGroup.definition.name)}</h2>
 					<p class="pet-console-section__caption">管理这个动作组的多张素材；运行时会从启用素材中随机挑选，封面用于卡片预览。</p>
 				</div>
-				<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-material-back>${showAdvancedInspector ? "返回高级动作编辑" : "返回动作素材"}</button>
+				<div class="pet-action-editor-action-card__menu-row">
+					${showBackAction ? `<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-material-back>${showAdvancedInspector ? "返回高级动作编辑" : "返回动作素材"}</button>` : ""}
+					<div class="pet-action-editor-action-card__menu-wrap">
+						<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger}" type="button" data-action-editor-material-pool-menu-trigger aria-label="素材池更多操作" title="素材池更多操作" aria-haspopup="menu" aria-expanded="false" aria-controls="action-editor-material-pool-menu-${actionGroupId}">&#8943;</button>
+						<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-action-card__menu" id="action-editor-material-pool-menu-${actionGroupId}" data-action-editor-material-pool-menu role="menu" hidden>
+							<button class="pet-context-menu__action" type="button" role="menuitem" data-action-editor-reset-action-group-image="${actionGroupId}">恢复默认素材</button>
+						</div>
+					</div>
+				</div>
 			</div>
 			<div class="pet-action-editor-detail-page__layout${showAdvancedInspector ? "" : " pet-action-editor-detail-page__layout--materials-only"}">
 				<div class="pet-action-editor-detail-page__materials">

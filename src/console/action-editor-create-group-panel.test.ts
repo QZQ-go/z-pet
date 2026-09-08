@@ -151,14 +151,11 @@ describe("action-editor-create-group-panel", () => {
 
 		submitButton.click();
 
-		expect(loadPetPreferences(storage).createdActionGroups).toHaveLength(1);
-		expect(
-			root.querySelector('[data-action-editor-action-card-source="user"]'),
-		).not.toBeNull();
-		expect(root.querySelector("[data-action-editor-advanced-workspace]")).not.toBeNull();
-		expect(
-			root.querySelector("[data-action-editor-current-action]")?.textContent,
-		).toContain("手机动作组 副本");
+		const created = loadPetPreferences(storage).createdActionGroups[0];
+		expect(created).toBeDefined();
+		expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
+		expect(root.querySelector(`[data-action-workflow-node="${created?.id}"]`)?.getAttribute("aria-pressed")).toBe("true");
+		expect(root.querySelector("[data-action-workflow-inspector]")?.textContent).toContain("手机动作组 副本");
 	});
 
 	it("renders the custom action-group form as left preview, right parameters, and bottom submit", () => {
@@ -378,8 +375,29 @@ describe("action-editor-create-group-panel", () => {
 
 		expect(loadPetPreferences(storage)).toEqual(beforePreferences);
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
-		expect(root.querySelector("[data-action-editor-advanced-workspace]")).not.toBeNull();
+		expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
+	});
+
+	it("retains the create draft when saving fails", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const form = openActionEditorCreateGroupForm(root);
+		const name = form.querySelector<HTMLInputElement>("[data-action-editor-create-group-name]");
+		if (!name) throw new Error("Expected create name input");
+		name.value = "保存后继续编辑";
+		name.dispatchEvent(new Event("input", { bubbles: true }));
+		const beforePreferences = loadPetPreferences(storage);
+		vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
+		form.querySelector<HTMLButtonElement>("[data-action-editor-create-group-submit]")?.click();
+		expect(loadPetPreferences(storage)).toEqual(beforePreferences);
+		expect(root.querySelector("[data-action-editor-create-group-form]")).toBe(form);
+		expect(name.value).toBe("保存后继续编辑");
+		expect(toastControllerShowMock).toHaveBeenLastCalledWith({
+			title: "创建失败",
+			message: "动作未能保存，请重试。",
+		});
 	});
 
 	it("lets created action groups choose any non-idle state group and base slot", () => {
@@ -447,10 +465,15 @@ describe("action-editor-create-group-panel", () => {
 
 		submitButton.click();
 
-		expect(loadPetPreferences(storage).createdActionGroups[0]).toMatchObject({
+		const created = loadPetPreferences(storage).createdActionGroups[0];
+		expect(created).toMatchObject({
 			stateGroupId: "user-feedback",
 			visualSlot: "feedback-head-pat",
 		});
+		const createdNode = root.querySelector(`[data-action-workflow-node="${created?.id}"]`);
+		expect(createdNode?.getAttribute("aria-pressed")).toBe("true");
+		expect(createdNode?.getAttribute("data-action-workflow-connected")).toBe("false");
+		expect(root.querySelector("[data-action-workflow-state]")?.getAttribute("data-action-workflow-state")).toBe("user-feedback");
 	});
 
 	it("offers all runtime templates when creating a custom free-activity action group", () => {

@@ -2,6 +2,7 @@ import type {
   CustomActionGroupDraft,
   PetActionEditorActionGroupFilter,
 } from "./action-editor";
+import type { PetActionEditorStateGroupId } from "../suite/pet-action-editor-model";
 import {
   createDefaultActionWorkflowWorkspaceState,
   type ActionWorkflowWorkspaceState,
@@ -14,6 +15,11 @@ export type PetActionEditorAssetsPage =
   | "material-manager"
   | "create-group"
   | "create-group-picker";
+
+export interface ActionEditorBlueprintSelection {
+  actionGroupId: string;
+  stateGroupId: PetActionEditorStateGroupId;
+}
 
 export interface ActionEditorPanelState {
   activeAssetsPage: PetActionEditorAssetsPage;

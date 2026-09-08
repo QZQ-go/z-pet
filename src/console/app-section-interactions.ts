@@ -28,6 +28,7 @@ import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
+	ACTION_WORKFLOW_DELETE_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
 	mountActionWorkflowWorkspace,
@@ -654,14 +655,8 @@ export function mountActiveConsoleSectionInteractions({
 				applyLocalPreferenceUpdate(() => {
 					const preferences = getPreferences();
 					const nextTriggerBindings = { ...preferences.triggerBindings };
-					for (const token of Object.keys(nextTriggerBindings) as PetTriggerToken[]) {
-						const binding = nextTriggerBindings[token];
-						if (
-							(detail.actionGroupId && binding === detail.actionGroupId) ||
-							(detail.previousToken && token === detail.previousToken)
-						) {
-							nextTriggerBindings[token] = null;
-						}
+					if (detail.previousToken) {
+						nextTriggerBindings[detail.previousToken] = null;
 					}
 					if (detail.nextToken) {
 						nextTriggerBindings[detail.nextToken] = detail.nextActionGroupId;
@@ -679,12 +674,28 @@ export function mountActiveConsoleSectionInteractions({
 					tone: "success",
 				});
 			};
+			const handleDelete = (event: Event): void => {
+				const id = (event as CustomEvent<{ actionGroupId: string }>).detail?.actionGroupId;
+				const suite = resolveActivePetSuite(getPreferences().suiteLibrary);
+				const action = createActionWorkflowPreviewData(suite, installedAssetRegistry).viewModel.stateGroups
+					.flatMap((group) => group.actions).find((candidate) => candidate.id === id);
+				if (!action?.canDelete) return;
+				try {
+					applyLocalPreferenceUpdate(() => preferencesService.deleteActionEditorActionGroup(action.id));
+					syncMarkup();
+					toastController.show({ title: "动作组已删除", message: action.name, tone: "success" });
+				} catch {
+					toastController.show({ title: "删除失败", message: "动作组未更改，请重试。" });
+				}
+			};
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
+			blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
 			const previousCleanup = mounted.actionBlueprintCleanup;
 			mounted.actionBlueprintCleanup = () => {
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
+				blueprintRoot.removeEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
 				previousCleanup?.();
@@ -702,6 +713,20 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			signal: mounted.actionEditorPanelRootEventsController.signal,
 			state: actionEditorPanelState,
+			navigateToBlueprint: (selection) => {
+				actionEditorPanelState.activeAssetsPage = "list";
+				resetActionEditorPickerState(actionEditorPanelState);
+				if (selection) {
+					const workspace = actionEditorPanelState.blueprintWorkspaceState;
+					workspace.selectedActionGroupId = selection.actionGroupId;
+					workspace.stateGroupId = selection.stateGroupId;
+					workspace.revealSelectedAction = true;
+					workspace.canvasScrollTop = 0;
+					workspace.inspectorScrollTop = 0;
+				}
+				setActiveSection("blueprint");
+				syncMarkup();
+			},
 			navigateToActionEditor: () => {
 				setActiveSection("action-editor");
 				actionEditorPanelState.activeAssetsPage = "advanced-editor";

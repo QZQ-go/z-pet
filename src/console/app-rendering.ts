@@ -153,6 +153,7 @@ function renderActionEditorListWorkspace({
 
 function renderActionEditorPanelMarkup({
 	section,
+	returnToBlueprint,
 	appearance,
 	actionEditorModel,
 	actionEditorActionGroupSettings,
@@ -176,6 +177,7 @@ function renderActionEditorPanelMarkup({
 	customActionGroupDraft,
 }: {
 	section: "assets" | "action-editor" | "action-create";
+	returnToBlueprint: boolean;
 	appearance: PetAppearanceConfig;
 	actionEditorModel: ReturnType<typeof createDesktopPetActionEditorModel>;
 	actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
@@ -246,6 +248,7 @@ function renderActionEditorPanelMarkup({
 				  activeActionEditorAssetsPage === "material-manager"
 				? renderActionEditorMaterialPoolPage({
 						actionGroup: activeActionEditorMaterialManagerActionGroup,
+						showBackAction: !returnToBlueprint,
 						systemItems: systemGalleryItems,
 						galleryItems: scopedGalleryItems,
 						preferencesSnapshot: { gallerySystemItemNames },
@@ -630,6 +633,7 @@ export function renderConsoleMarkup({
 								)
 								: renderActionEditorPanelMarkup({
 									section: activeSection,
+									returnToBlueprint,
 									appearance,
 									actionEditorModel,
 									actionEditorActionGroupSettings,
