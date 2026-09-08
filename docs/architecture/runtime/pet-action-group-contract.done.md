@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-14
-> 更新触发：Action Group Data Model v2 落地，`actionGroupsV2` 成为 suite-scoped canonical action group projection / storage，旧单素材字段降级为兼容输入
+> 最后更新：2026-09-08
+> 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影
 
 ## 职责
 
@@ -112,7 +112,9 @@
 
 这两层不能互相污染。空闲自由活动、点击反馈或 AI 表情入口仍然先选择动作组；动作组被选中以后，才在这个动作组的素材池内选择雪糕、喝水、饼干或其他具体图片表现。素材池的存在不应让 scheduler 直接调度单张图片，也不应让某张图片反向变成独立行为触发条件。
 
-当前代码已经新增 `PetSuite.actionGroupsV2` / `PetPreferences.actionGroupsV2` 作为 suite-scoped canonical action group 容器，显式带 `version: 2`。它把动作组 identity、source、lifecycle、trigger、motion、duration、return target、visual slot ref 与 material pool 放在同一份 action group contract 中。`appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` 仍保留为 legacy input、v1 package compatibility 和旧 UI 写入兼容字段；保存路径会把这些字段合并进 `actionGroupsV2`，保留已有 v2 material identity / metadata，并从 v2 派生 runtime-facing 与 v1 package compatibility projection。
+`PetSuite.actionGroupsV2` / `PetPreferences.actionGroupsV2` 是 suite-scoped canonical action group 容器，显式带 `version: 2`。它把动作组 identity、source、lifecycle、trigger、motion、duration、return target、visual slot ref 与 material pool 放在同一份 action group contract 中。一个动作组的单张素材和多张素材统一使用同一个 material pool；增加素材不会增加 scheduler 候选或改变动作组被选中的概率。
+
+`appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` 仍保留为 legacy input、v1 package compatibility 和消费投影。旧 UI 编辑通过 `src/suite/pet-action-group-updates.ts` 转成 V2 更新，再派生兼容字段；读取和无关设置保存不再用整份旧字段覆盖已有 V2。直接 V2 更新优先于冲突的旧投影，已有素材 ID、描述、权重和标签随局部编辑保留。权重目前只保存元数据，运行时素材选择仍使用原有 shuffle bag。
 
 动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
 
@@ -121,6 +123,7 @@
 - `idle` / fallback anchor 始终保持激活，用作静息回退目标；
 - 非 `idle` 动作组只有在当前 active suite 的 runtime-facing visual 能解析到非空素材时，才进入 `actionGroups`、`availableActionGroupModes`、trigger binding 和 scheduler pool；
 - 如果某个动作组被 suite-scoped optional source 标记为空素材，runtime projection 应把它视为非激活；
+- 显式素材池没有启用且可解析的素材时，非 fallback 动作组不激活，不能回退到旧 appearance 图片；仅有 URL、尚无 asset ref 的旧单图继续兼容解析；
 - 指向非激活动作组的触发绑定应解析为 `null`，调用该动作组应无响应并保持当前态或回到静息，而不是进入空素材行为态；
 - 这条规则适用于聊天 thinking presence、AI 表情 / 动作、点击反馈和自动自由活动，不应只在某一个入口做特判。
 

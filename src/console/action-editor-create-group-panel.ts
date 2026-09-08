@@ -1,5 +1,4 @@
 import {
-	createDefaultPetActionEditorSuiteActionGroups,
 	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
 	type PetActionEditorStateGroupId,
@@ -28,6 +27,7 @@ import {
 } from "./action-editor";
 import type { PetSystemGalleryItem } from "./panels";
 import { formatDuration } from "./rendering";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import {
 	createSelectMenuController,
 	syncSelectMenuFromSelect,
@@ -157,17 +157,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 	): void => {
 		applyLocalPreferenceUpdate(() => {
 			const preferences = getPreferences();
-			const nextActionGroups = createDefaultPetActionEditorSuiteActionGroups({
-				actionGroupSettings: preferences.actionEditorActionGroupSettings,
+			const nextPreferences = updateActiveSuite(preferences, {
 				createdActionGroups: nextCreatedActionGroups,
-				removedActionEditorActionGroupIds:
-					preferences.removedActionEditorActionGroupIds ?? [],
 			});
-			const nextPreferences = {
-				...preferences,
-				actionGroups: nextActionGroups,
-				createdActionGroups: nextCreatedActionGroups,
-			};
 
 			savePetPreferences(preferencesStorage, nextPreferences);
 			return nextPreferences;

@@ -1206,7 +1206,7 @@ describe("gallery-panel", () => {
 		);
 
 		expect(lockHint?.textContent).toBe(
-			"正在被Imported Pet的默认动作组外观引用，先到动作编辑解除引用后可删除",
+			"正在被Imported Pet的默认动作组引用，先到动作编辑解除引用后可删除",
 		);
 		expect(lockBadge?.getAttribute("aria-describedby")).toBe(lockHint?.id);
 		expect(root.textContent).not.toContain("active");
@@ -1262,7 +1262,7 @@ describe("gallery-panel", () => {
 		expect(deleteAction).not.toBeNull();
 		expect(deleteAction?.disabled).toBe(true);
 		expect(deleteAction?.getAttribute("title")).toBe(
-			"正在被Imported Pet的默认动作组外观引用，先到动作编辑解除引用后可删除",
+			"正在被Imported Pet的默认动作组引用，先到动作编辑解除引用后可删除",
 		);
 	});
 

@@ -9,7 +9,7 @@ import {
   DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS,
   DEFAULT_SYSTEM_ASSET_IDS,
 } from '../asset-store/pet-asset-registry';
-import { projectPetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
+import { materializePetSuiteActionGroupsV2, projectPetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
 import {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
@@ -96,7 +96,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       appearanceRefs,
       actionEditorActionGroupSettings,
       actionGroups,
-      actionGroupsV2: projectPetSuiteActionGroupsV2({
+      actionGroupsV2: materializePetSuiteActionGroupsV2(projectPetSuiteActionGroupsV2({
         provenance: {
           type: 'template-seeded',
           templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
@@ -107,7 +107,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
         actionGroups,
         actionGroupMaterialPools,
         triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-      }),
+      })),
       createdActionGroups: [],
       actionGroupMaterialPools,
       removedActionEditorActionGroupIds: [],

@@ -481,7 +481,9 @@ export function projectPetSuiteActionGroupsV2({
 			projectActionGroupV2({
 				group,
 				provenance,
-				appearanceRefs,
+				appearanceRefs: !isBuiltInActionEditorActionGroupId(group.id) && group.imageSrc && !group.assetRef
+					? {}
+					: appearanceRefs,
 				triggerBindings,
 				materialPool: materialPoolsByActionGroupId.get(group.id),
 				createdGroup: createdGroupsById.get(group.id),
@@ -515,7 +517,9 @@ export function projectPetActionEditorInputsFromActionGroupsV2(
 			...(!isBuiltInActionEditorActionGroupId(group.id)
 				? {
 						source: "user" as const,
-						assetRef: group.visual.materialPool.materials[0]?.assetRef,
+						...(group.visual.materialPool.materials[0]
+							? { assetRef: group.visual.materialPool.materials[0].assetRef }
+							: {}),
 					}
 				: {}),
 		}));
@@ -526,7 +530,9 @@ export function projectPetActionEditorInputsFromActionGroupsV2(
 			...(group.display.name ? { name: group.display.name } : {}),
 			stateGroupId: group.behavior.stateGroupId,
 			visualSlot: group.visual.slotRef,
-			assetRef: group.visual.materialPool.materials[0]?.assetRef,
+			...(group.visual.materialPool.materials[0]
+				? { assetRef: group.visual.materialPool.materials[0].assetRef }
+				: {}),
 			durationMs: group.behavior.duration.durationMs,
 			selectedAppliedActionId: group.behavior.motion.selectedAppliedActionId,
 		}));

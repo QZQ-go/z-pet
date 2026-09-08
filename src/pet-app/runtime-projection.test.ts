@@ -498,6 +498,20 @@ describe("createPetRuntimeProjection", () => {
 });
 
 describe("createPetRuntimeProjectionFromPreferences", () => {
+  it.each(["disabled", "empty"])("does not revive a %s V2 pool from legacy appearance data", (state) => {
+    const preferences = createDefaultPetPreferences();
+    const group = preferences.actionGroupsV2!.groups.find((candidate) => candidate.id === "rest-phone")!;
+    group.visual.materialPool.materials = state === "empty"
+      ? []
+      : group.visual.materialPool.materials.map((material) => ({ ...material, enabled: false }));
+
+    const projection = createPetRuntimeProjectionFromPreferences(preferences);
+
+    expect(projection.actionGroups.some((candidate) => candidate.id === group.id)).toBe(false);
+    expect(projection.freeActivityActionGroups.some((candidate) => candidate.id === group.id)).toBe(false);
+    expect(projection.availableActionGroupModes).toContain("idle");
+  });
+
   it("adapts preference fields into the runtime projection input", () => {
     const preferences: Parameters<
       typeof createPetRuntimeProjectionFromPreferences

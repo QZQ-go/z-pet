@@ -37,6 +37,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0013](./done/ZP-2026-0013-action-group-canonical-writes.md) | 动作组 V2 写入与投影收敛 | V2 统一读写，旧输入与 v1 包兼容，1,899 测试通过 |
 | [ZP-2026-0011](./done/ZP-2026-0011-docs-governance-v2.md) | 文档治理 v2.0 落地 | 引入 tasks/KB/material/logs，活跃任务迁移完毕 |
 
 ## 历史区（迁移前存量）

@@ -8,16 +8,13 @@ import {
   synchronizeSuiteLibraryInput,
   type PetPreferencesCandidate,
 } from './pet-preferences-suite-library';
-import {
-  mergePetSuiteActionGroupsV2FromLegacy,
-} from '../suite/pet-action-group-v2';
+import { updatePetActionGroupState, type PetActionGroupUpdate } from '../suite/pet-action-group-updates';
 import type {
   PetPreferences,
   PetPreferencesDiagnosticEvent,
   PetPreferencesInput,
   PetPreferencesLoadOptions,
 } from './pet-preferences-types';
-import type { PetTriggerBindings } from './pet-trigger-bindings';
 
 interface StoredPetPreferencesValue {
   petScale?: unknown;
@@ -117,54 +114,49 @@ export function createPetPreferencesSaveCandidate(
   preferences: PetPreferencesInput,
   currentPreferences: PetPreferences,
 ): PetPreferencesCandidate {
-  const createdActionGroups = preferences.createdActionGroups ?? currentPreferences.createdActionGroups;
-  const actionGroupMaterialPools = preferences.actionGroupMaterialPools ?? currentPreferences.actionGroupMaterialPools;
-  const removedActionEditorActionGroupIds = preferences.removedActionEditorActionGroupIds ?? currentPreferences.removedActionEditorActionGroupIds ?? [];
-  const triggerBindings = preferences.triggerBindings ?? currentPreferences.triggerBindings;
-  const actionEditorActionGroupSettings = preferences.actionEditorActionGroupSettings ?? currentPreferences.actionEditorActionGroupSettings;
+  const targetSuite = preferences.suiteLibrary?.suites.find(
+    (suite) => suite.id === preferences.suiteLibrary?.activeSuiteId,
+  );
+  if (targetSuite && targetSuite.id !== currentPreferences.suiteLibrary.activeSuiteId) {
+    currentPreferences = {
+      ...currentPreferences,
+      ...targetSuite,
+      actionGroups: targetSuite.actionGroups,
+      actionGroupsV2: targetSuite.actionGroupsV2,
+      actionGroupMaterialPools: targetSuite.actionGroupMaterialPools,
+      triggerBindings: targetSuite.triggerBindings ?? currentPreferences.triggerBindings,
+      suiteLibrary: preferences.suiteLibrary!,
+    };
+  }
   const appearanceRefs = preferences.appearanceRefs ?? currentPreferences.appearanceRefs;
   const activeSuite = currentPreferences.suiteLibrary.suites.find(
     (suite) => suite.id === currentPreferences.suiteLibrary.activeSuiteId,
   );
-  const actionGroupsV2 = mergePetSuiteActionGroupsV2FromLegacy({
-    existingActionGroupsV2: preferences.actionGroupsV2 ?? currentPreferences.actionGroupsV2,
-    materializeLegacyMaterialIds: true,
-    preserveExistingTriggers:
-      (preferences.actionGroupsV2 ?? currentPreferences.actionGroupsV2) !== undefined &&
-      !didTriggerBindingsChange(triggerBindings, currentPreferences.triggerBindings),
+  const patch: PetActionGroupUpdate = {};
+  for (const key of [
+    'actionGroupsV2', 'actionGroups', 'createdActionGroups', 'actionGroupMaterialPools',
+    'removedActionEditorActionGroupIds', 'actionEditorActionGroupSettings', 'triggerBindings',
+  ] as const) {
+    if (preferences[key] !== undefined &&
+        JSON.stringify(preferences[key]) !== JSON.stringify(currentPreferences[key])) {
+      Object.assign(patch, { [key]: preferences[key] });
+    }
+  }
+  const actionState = updatePetActionGroupState({
+    ...currentPreferences,
     provenance: activeSuite?.provenance,
     appearanceRefs,
-    actionEditorActionGroupSettings,
-    actionGroups: preferences.actionGroups,
-    createdActionGroups,
-    actionGroupMaterialPools,
-    removedActionEditorActionGroupIds,
-    triggerBindings,
-  });
+  }, patch);
   const nextPreferences: PetPreferencesInput = {
     ...preferences,
     performancePowerMode: preferences.performancePowerMode ?? currentPreferences.performancePowerMode,
     rendererPreference: preferences.rendererPreference ?? currentPreferences.rendererPreference,
-    ...(preferences.actionGroups ? { actionGroups: preferences.actionGroups } : {}),
-    actionGroupsV2,
+    ...actionState,
   };
 
   return {
     ...nextPreferences,
-    createdActionGroups,
-    ...(preferences.actionGroupMaterialPools ? { actionGroupMaterialPools } : {}),
-    removedActionEditorActionGroupIds,
-    triggerBindings,
-    suiteLibrary: synchronizeSuiteLibraryInput(nextPreferences, createdActionGroups, removedActionEditorActionGroupIds),
+    suiteLibrary: synchronizeSuiteLibraryInput(nextPreferences, actionState.createdActionGroups, actionState.removedActionEditorActionGroupIds ?? []),
     localAppState: synchronizeLocalAppStateInput(nextPreferences, currentPreferences.localAppState),
   };
-}
-
-function didTriggerBindingsChange(
-  nextBindings: PetTriggerBindings,
-  previousBindings: PetTriggerBindings,
-): boolean {
-  return Object.entries(nextBindings).some(([token, actionGroupId]) =>
-    previousBindings[token as keyof PetTriggerBindings] !== actionGroupId,
-  );
 }

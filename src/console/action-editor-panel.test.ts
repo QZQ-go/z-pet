@@ -1210,7 +1210,14 @@ describe("action-editor-panel", () => {
         {
           assetRef: { type: "system", assetId: "default-pet/rest-phone" },
           enabled: true,
-          label: "手机动作组",
+        },
+        {
+          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+          enabled: true,
+        },
+        {
+          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
+          enabled: true,
         },
         {
           assetRef: { type: "user", assetId: "user:gallery-2" },
@@ -1227,7 +1234,14 @@ describe("action-editor-panel", () => {
       expect.objectContaining({
         assetRef: { type: "system", assetId: "default-pet/rest-phone" },
         enabled: true,
-        label: "手机动作组",
+      }),
+      expect.objectContaining({
+        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+        enabled: true,
+      }),
+      expect.objectContaining({
+        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
+        enabled: true,
       }),
       expect.objectContaining({
         assetRef: { type: "user", assetId: "user:gallery-2" },
@@ -1246,7 +1260,7 @@ describe("action-editor-panel", () => {
     });
   });
 
-  it("adds bundled system gallery materials to the active action group pool", () => {
+  it("keeps existing bundled materials without duplicating the selected asset", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -1290,7 +1304,6 @@ describe("action-editor-panel", () => {
             assetId: "default-pet/rest-phone",
           },
           enabled: true,
-          label: "手机动作组",
         },
         {
           assetRef: {
@@ -1298,7 +1311,10 @@ describe("action-editor-panel", () => {
             assetId: "bundled/xiaoz-rest-phone-2",
           },
           enabled: true,
-          label: "小Z（休息态-玩手机-2）",
+        },
+        {
+          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
+          enabled: true,
         },
       ],
     });
@@ -1310,12 +1326,14 @@ describe("action-editor-panel", () => {
       expect.objectContaining({
         assetRef: { type: "system", assetId: "default-pet/rest-phone" },
         enabled: true,
-        label: "手机动作组",
       }),
       expect.objectContaining({
         assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
         enabled: true,
-        label: "小Z（休息态-玩手机-2）",
+      }),
+      expect.objectContaining({
+        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
+        enabled: true,
       }),
     ]);
     expect(root.querySelector("[data-action-editor-picker]")).toBeNull();

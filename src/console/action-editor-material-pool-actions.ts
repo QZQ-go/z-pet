@@ -1,4 +1,5 @@
 import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-model";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import type {
   PetActionGroupMaterialPool,
   PetPreferences,
@@ -106,19 +107,5 @@ export function updateActiveSuiteActionGroupMaterialPools({
   preferences: PetPreferences;
   actionGroupMaterialPools: PetActionGroupMaterialPool[];
 }): PetPreferences {
-  return {
-    ...preferences,
-    actionGroupMaterialPools,
-    suiteLibrary: {
-      ...preferences.suiteLibrary,
-      suites: preferences.suiteLibrary.suites.map((suite) =>
-        suite.id === preferences.suiteLibrary.activeSuiteId
-          ? {
-              ...suite,
-              actionGroupMaterialPools,
-            }
-          : suite,
-      ),
-    },
-  };
+  return updateActiveSuite(preferences, { actionGroupMaterialPools });
 }

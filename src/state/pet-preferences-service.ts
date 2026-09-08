@@ -26,6 +26,7 @@ import {
   type PetRuntimeRestConfig,
   type PetSchedulerConfig,
 } from '../runtime/pet-runtime-contract';
+import { createPetPreferencesSaveCandidate } from './pet-preferences-storage';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import {
   addDefaultSuiteFromTemplateToPreferences,
@@ -263,7 +264,11 @@ export function createPetPreferencesService({
       return replace(loadPetPreferences(storage, loadOptions));
     },
     replacePreferences(preferences) {
-      return commit(() => preferences);
+      return commit((current) =>
+        preferences.suiteLibrary.activeSuiteId === current.suiteLibrary.activeSuiteId
+          ? sanitizePetPreferences(createPetPreferencesSaveCandidate(preferences, current))
+          : preferences,
+      );
     },
     setActiveSuiteId(suiteId) {
       return commit((currentSnapshot) => ({
