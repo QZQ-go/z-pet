@@ -25,6 +25,7 @@
 | ID | 任务 | 说明 |
 | --- | --- | --- |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画（RA 系列） | research；待用户评审 |
+| [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 高级智能体后端 | decision；调研完成，待裁决是否启动 adapter PoC |
 
 ## deferred
 
