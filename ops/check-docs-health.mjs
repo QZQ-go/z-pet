@@ -1,5 +1,9 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import path from 'node:path';
+
+const execFileAsync = promisify(execFile);
 
 const repoRoot = process.cwd();
 const docsRoot = path.join(repoRoot, 'docs');
@@ -13,7 +17,7 @@ const activeDocRoots = [
   'docs/tasks',
   'docs/KB',
   'docs/material',
-  'docs/logs',
+  'docs/records',
   'docs/development/README.md',
   'docs/development/done/documentation-system-refresh.md',
   'docs/issue/README.md',
@@ -31,6 +35,9 @@ const legacyPathReferences = new Set([
   'src/pet-visual-frame.ts',
   'src/pet-stage.ts',
 ]);
+// The v2.0 event ledger was named docs/logs until 2026-09-09 (paradigm revision), then renamed to
+// docs/records. Historical bodies (done tasks, existing ledger entries) keep the old path as written.
+const legacyDocsPathPrefixes = ['docs/logs'];
 const legacyPathContextPattern = /旧路径|历史路径|历史资料|历史正文|路径已更新|改为当前|已从|避免旧|可能已经拆分|re-export|兼容/;
 const pathPattern = /\b(?:src|src-tauri|docs)\/[^\s`"'()[\]{}<>，。；：、]+/g;
 
@@ -101,6 +108,10 @@ function shouldSkipPathReference(docRelativePath, reference, line) {
   }
 
   if (legacyPathReferences.has(reference) && legacyPathContextPattern.test(line)) {
+    return true;
+  }
+
+  if (legacyDocsPathPrefixes.some((prefix) => reference === prefix || reference.startsWith(`${prefix}/`))) {
     return true;
   }
 
@@ -281,6 +292,34 @@ async function checkTasksStructure() {
 
 const markdownLinkPattern = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
+async function checkRecordsTracked() {
+  // Paradigm v2.0 (2026-09-09): records files are a version-controlled persistent ledger, so a
+  // path merely existing on disk is not enough — it must not be swallowed by an ignore rule (the
+  // failure mode that hit the pre-rename docs/logs ledger until 2026-09-07). `--others
+  // --exclude-standard` lists untracked files that are NOT ignored, so ignored records stay absent
+  // from the output and fail here; staged, committed, and fresh-not-yet-added entries all pass.
+  let listedFiles;
+  try {
+    const { stdout } = await execFileAsync(
+      'git',
+      ['ls-files', '--cached', '--others', '--exclude-standard', '--', 'docs/records'],
+      { cwd: repoRoot },
+    );
+    listedFiles = new Set(stdout.split('\n').filter(Boolean));
+  } catch (error) {
+    failures.push(`failed to list records files via git: ${error.message}`);
+    return;
+  }
+
+  const recordFiles = await collectFiles('docs/records');
+  for (const filePath of recordFiles) {
+    const relativePath = toPosixPath(path.relative(repoRoot, filePath));
+    if (!listedFiles.has(relativePath)) {
+      failures.push(`records file is ignored by .gitignore rules: ${relativePath}`);
+    }
+  }
+}
+
 async function checkMarkdownRelativeLinks(markdownFiles) {
   for (const filePath of markdownFiles) {
     const docRelativePath = toPosixPath(path.relative(repoRoot, filePath));
@@ -323,6 +362,7 @@ async function main() {
   await checkNoDsStore();
   await checkMarkdownPathReferences(uniqueMarkdownFiles);
   await checkMarkdownRelativeLinks(uniqueMarkdownFiles);
+  await checkRecordsTracked();
   await checkPlannedLinks(uniqueMarkdownFiles);
   await checkDoneDocsHaveNoDriftSection(uniqueMarkdownFiles);
   await checkDevelopmentReadmeGrouping(uniqueMarkdownFiles);
