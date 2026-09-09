@@ -1506,10 +1506,6 @@ button.pet-action-workflow__node:focus-visible {
 	line-height: 1.3;
 }
 
-.pet-action-workflow__live-preview[data-action-workflow-runtime-paused='true'] .pet-action-workflow__live-phase {
-	color: var(--pet-ui-text-muted);
-}
-
 .pet-action-workflow__live-phase::before {
 	content: '';
 	width: 5px;

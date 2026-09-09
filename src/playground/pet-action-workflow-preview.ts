@@ -60,7 +60,6 @@ export type WorkflowPreviewPhase = 'idle' | 'trigger' | 'action' | 'hold' | 'fal
 
 export interface WorkflowPreviewState {
 	phase: WorkflowPreviewPhase;
-	paused: boolean;
 	chain: PetActionWorkflowChain | null;
 	lastChain: PetActionWorkflowChain | null;
 	message: string | null;
@@ -83,7 +82,7 @@ export function mountActionWorkflowPreview(
 	});
 	const stage = host.querySelector<HTMLElement>('.pet-stage')!;
 	const card = host.querySelector<HTMLElement>('.pet-card')!;
-	let state: WorkflowPreviewState = { phase: 'idle', paused: false, chain: null, lastChain: null, message: null };
+	let state: WorkflowPreviewState = { phase: 'idle', chain: null, lastChain: null, message: null };
 	let currentProjection: PetRuntimeAnimationProjection | null = null;
 	let pendingChain: PetActionWorkflowChain | null = null;
 	let transitionPending = false;
@@ -95,7 +94,7 @@ export function mountActionWorkflowPreview(
 	const settle = (): void => {
 		if (!mounted || disposed || state.phase === 'error') return;
 		if (currentProjection?.visualSlot === 'idle') {
-				state = { ...state, phase: 'idle', paused: false, chain: null };
+				state = { ...state, phase: 'idle', chain: null };
 			emit();
 			const next = pendingChain;
 			pendingChain = null;
@@ -148,7 +147,7 @@ export function mountActionWorkflowPreview(
 	function fail(message: string): void {
 		pendingChain = null;
 		requestGeneration += 1;
-		state = { ...state, phase: 'error', paused: false, chain: null, message };
+		state = { ...state, phase: 'error', chain: null, message };
 		void runtime.dispatch({ type: currentProjection?.visualSlot === 'working' ? 'toggle-working' : 'interrupt-rest-cycle' });
 		emit();
 	}
@@ -164,7 +163,7 @@ export function mountActionWorkflowPreview(
 			type: 'update-selected-applied-actions',
 			selectedAppliedActionIds: { [group.slot]: group.summary.runtimeSelectedAppliedActionId },
 		});
-		state = { phase: 'trigger', paused: false, chain, lastChain: chain, message: null };
+		state = { phase: 'trigger', chain, lastChain: chain, message: null };
 		emit();
 		if (group.slot === 'idle') {
 			state = { ...state, phase: 'idle', chain: null };
@@ -173,7 +172,7 @@ export function mountActionWorkflowPreview(
 		}
 		void runtime.dispatch(group.slot === 'working'
 			? { type: 'toggle-working' }
-			: { type: 'play-action-group', actionToken: group.slot, actionGroupId: group.id })
+			: { type: 'play-action-group', actionToken: group.slot, actionGroupId: group.id, previewPlaybackMode: 'once' })
 			.then((result) => {
 				if (disposed || generation !== requestGeneration) return;
 				if (result.status !== 'accepted') fail('该动作暂时无法试演');
@@ -183,23 +182,14 @@ export function mountActionWorkflowPreview(
 	}
 
 	function stop(): void {
-		if (state.paused) void runtime.dispatch({ type: 'set-preview-paused', paused: false });
 		pendingChain = null;
 		requestGeneration += 1;
 		if (currentProjection?.visualSlot !== 'idle') {
 			void runtime.dispatch({ type: currentProjection?.visualSlot === 'working' ? 'toggle-working' : 'interrupt-rest-cycle' });
 		} else if (!transitionPending) {
-				state = { ...state, phase: 'idle', paused: false, chain: null, message: null };
+				state = { ...state, phase: 'idle', chain: null, message: null };
 			emit();
 		}
-	}
-
-	function togglePause(): void {
-		if (!state.chain || state.phase === 'error' || state.phase === 'idle') return;
-		const paused = !state.paused;
-		state = { ...state, paused };
-		void runtime.dispatch({ type: 'set-preview-paused', paused });
-		emit();
 	}
 
 	function play(chain: PetActionWorkflowChain): void {
@@ -246,7 +236,7 @@ export function mountActionWorkflowPreview(
 	emit();
 
 	return {
-			play, stop, togglePause,
+			play, stop,
 		playAction(action: PetActionWorkflowActionGroup) {
 			play({
 				id: `preview-action-${action.id}`,

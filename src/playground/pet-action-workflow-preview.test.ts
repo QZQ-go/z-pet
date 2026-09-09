@@ -65,19 +65,14 @@ describe('action workflow preview session', () => {
 		expect(state().phase).toBe('idle');
 	});
 
-	it('pauses an active preview without consuming its action duration', () => {
-		const { preview, chain, state } = mountPreview();
+	it('plays a feedback action once and returns to idle', () => {
+		const { host, preview, chain, state } = mountPreview();
 		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS + 500);
-		preview.togglePause();
-		expect(state().paused).toBe(true);
-		vi.advanceTimersByTime(10_000);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(host.querySelector('.pet-stage')?.getAttribute('data-pet-playback-mode')).toBe('once');
 		expect(state().phase).toBe('action');
-		preview.togglePause();
-		expect(state().paused).toBe(false);
-		vi.advanceTimersByTime(1_500);
-		expect(state().phase).toBe('action');
-		vi.advanceTimersByTime(3_000);
+		vi.advanceTimersByTime(5_000);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(state().phase).toBe('idle');
 	});
 

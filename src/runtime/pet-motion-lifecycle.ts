@@ -11,6 +11,10 @@ export function resolveAppliedActionLivePlaybackMode(
 		return null;
 	}
 
+	if (appliedAction.livePlaybackModeOverride) {
+		return appliedAction.livePlaybackModeOverride;
+	}
+
 	if (
 		appliedAction.triggerType === 'manual'
 		&& appliedAction.mode === 'feedback-head-pat'
@@ -38,8 +42,6 @@ export function createPetMotionLifecycle({ onAppliedActionComplete }: CreatePetM
 	let completionToken = 0;
 	let armedCompletionKey: string | null = null;
 	let currentAppliedAction: PetAppliedPetAction | null = null;
-	let completionStartedAtMs: number | null = null;
-	let pausedRemainingMs: number | null = null;
 
 	function clearCompletionTimeout(): void {
 		if (completionTimeoutId !== null) {
@@ -55,8 +57,6 @@ export function createPetMotionLifecycle({ onAppliedActionComplete }: CreatePetM
 
 		if (!appliedAction || resolveAppliedActionLivePlaybackMode(appliedAction) !== 'once') {
 			armedCompletionKey = null;
-			completionStartedAtMs = null;
-			pausedRemainingMs = null;
 			clearCompletionTimeout();
 			return;
 		}
@@ -69,9 +69,6 @@ export function createPetMotionLifecycle({ onAppliedActionComplete }: CreatePetM
 
 		clearCompletionTimeout();
 		armedCompletionKey = completionKey;
-		completionStartedAtMs = Date.now();
-		pausedRemainingMs = null;
-
 		const token = completionToken;
 		completionTimeoutId = globalThis.setTimeout(() => {
 			completionTimeoutId = null;
@@ -91,24 +88,6 @@ export function createPetMotionLifecycle({ onAppliedActionComplete }: CreatePetM
 	return {
 		syncAppliedAction,
 		resolveLivePlaybackMode,
-		pause(): void {
-			if (completionTimeoutId === null || completionStartedAtMs === null || currentAppliedAction === null) return;
-			const durationMs = currentAppliedAction.definition.durationMs;
-			pausedRemainingMs = Math.max(0, durationMs - (Date.now() - completionStartedAtMs));
-			clearCompletionTimeout();
-		},
-		resume(): void {
-			if (pausedRemainingMs === null || currentAppliedAction === null) return;
-			const appliedAction = currentAppliedAction;
-			const remainingMs = pausedRemainingMs;
-			pausedRemainingMs = null;
-			completionStartedAtMs = Date.now();
-			const token = completionToken;
-			completionTimeoutId = globalThis.setTimeout(() => {
-				completionTimeoutId = null;
-				if (token === completionToken) onAppliedActionComplete(appliedAction);
-			}, remainingMs);
-		},
 		clear: clearCompletionTimeout,
 	};
 }

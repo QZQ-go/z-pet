@@ -320,8 +320,7 @@ function renderRuntimePreview(): string {
 			<header class="pet-action-workflow__live-header">
 				<h3>实时预览</h3>
 				<div class="pet-action-workflow__live-tools" role="toolbar" aria-label="试演控制">
-					<button type="button" class="pet-ui-icon-button" title="播放试演" aria-label="播放试演" data-action-workflow-toggle-pause disabled><span aria-hidden="true">▶</span></button>
-					<button type="button" class="pet-ui-icon-button" title="重播上次线路" aria-label="重播上次线路" data-action-workflow-replay disabled><span aria-hidden="true">↻</span></button>
+					<button type="button" class="pet-ui-icon-button" title="播放当前节点线路" aria-label="播放当前节点线路" data-action-workflow-replay disabled><span aria-hidden="true">▶</span></button>
 					<button type="button" class="pet-ui-icon-button" title="停止试演" aria-label="停止试演" data-action-workflow-stop disabled><span aria-hidden="true">■</span></button>
 				</div>
 			</header>
@@ -592,7 +591,8 @@ function renderInspector(
 					</ul>
 				</section>
 				${renderInspectorBehaviorSection(action, editable)}
-				<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作编辑入口">
+				<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作操作">
+					<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-preview-action="${action.id}"${action.enabledCount > 0 ? '' : ' disabled title="没有启用素材"'}>试演动作</button>
 					<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button>
 				</div>
 			`}
@@ -645,8 +645,9 @@ function setupActionWorkflowInteraction(
 	const editable = options.behaviorEditable ?? false;
 	const initialSelection = resolveWorkspaceSelection(data, workspaceState);
 	let stateGroupId = initialSelection.stateGroupId;
-	let playback: WorkflowPreviewState = { phase: 'idle', paused: false, chain: null, lastChain: null, message: null };
+	let playback: WorkflowPreviewState = { phase: 'idle', chain: null, lastChain: null, message: null };
 	let settledActionId: string | null = null;
+	let selectedPlaybackPending = true;
 	let zoom = workspaceState.zoom;
 	let autoFitZoom = workspaceState.autoFitZoom;
 	let selectedNodeId = initialSelection.selectedActionGroupId;
@@ -691,6 +692,17 @@ function setupActionWorkflowInteraction(
 		}
 		return Math.min(1, Math.max(0.7, Math.floor((available / GRAPH_WIDTH) * 20) / 20));
 	};
+	const resolveSelectedPreviewChain = (): WorkflowChain | null =>
+		currentGroup().chains.find((chain) => chain.action.id === selectedNodeId && canPreviewChain(data, chain)) ?? null;
+	const syncPlaybackControl = (): void => {
+		const button = host.querySelector<HTMLButtonElement>('[data-action-workflow-replay]');
+		if (!button) return;
+		const selectedChain = selectedPlaybackPending ? resolveSelectedPreviewChain() : null;
+		button.disabled = selectedPlaybackPending ? selectedChain === null : playback.lastChain === null;
+		button.title = selectedPlaybackPending ? '播放当前节点线路' : '重播上次试演';
+		button.ariaLabel = button.title;
+		button.querySelector('span')!.textContent = selectedPlaybackPending ? '▶' : '↻';
+	};
 
 	const renderCanvas = (): void => {
 		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
@@ -729,20 +741,12 @@ function setupActionWorkflowInteraction(
 		else if (state.phase === 'action' || state.phase === 'hold') settledActionId = state.chain?.action.id ?? null;
 		const panel = host.querySelector<HTMLElement>('[data-action-workflow-runtime]')!;
 		panel.dataset.actionWorkflowRuntimePhase = state.phase;
-		panel.dataset.actionWorkflowRuntimePaused = String(state.paused);
-		panel.querySelector<HTMLElement>('[data-action-workflow-live-phase]')!.textContent = state.paused ? '已暂停' : WORKFLOW_PREVIEW_PHASE_LABELS[state.phase];
+		panel.querySelector<HTMLElement>('[data-action-workflow-live-phase]')!.textContent = WORKFLOW_PREVIEW_PHASE_LABELS[state.phase];
 		panel.querySelector<HTMLElement>('[data-action-workflow-runtime-action]')!.textContent = state.chain?.action.name ?? '静息状态';
 		panel.querySelector<HTMLElement>('[data-action-workflow-live-detail]')!.textContent = state.message
 			?? (state.chain ? `${state.chain.trigger.name} · ${state.chain.fallback === '跟随工作信号' ? '持续至停止' : state.chain.action.duration}` : '待命');
-		panel.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')!.disabled = !state.lastChain;
-		const pauseButton = panel.querySelector<HTMLButtonElement>('[data-action-workflow-toggle-pause]')!;
-		const selectedAction = currentGroup().actions.find((action) => action.id === selectedNodeId);
-		const isPlaying = Boolean(state.chain);
-		pauseButton.disabled = !isPlaying && (!selectedAction || selectedAction.enabledCount === 0);
-		pauseButton.title = isPlaying ? (state.paused ? '继续试演' : '暂停试演') : '播放试演';
-		pauseButton.ariaLabel = pauseButton.title;
-		pauseButton.querySelector('span')!.textContent = isPlaying && !state.paused ? 'Ⅱ' : '▶';
-		panel.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.disabled = !isPlaying;
+		syncPlaybackControl();
+		panel.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.disabled = !state.chain;
 		renderCanvas();
 	});
 	const tabBar = host.querySelector<HTMLElement>('[data-action-workflow-tab-bar]');
@@ -765,6 +769,8 @@ function setupActionWorkflowInteraction(
 			route.classList.toggle('is-current', route.dataset.actionWorkflowRouteState === stateGroupId);
 		}
 		renderInspectorSelection();
+		selectedPlaybackPending = true;
+		syncPlaybackControl();
 	};
 
 	const handleStateSelect = (event: Event): void => {
@@ -874,10 +880,14 @@ function setupActionWorkflowInteraction(
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-toggle-pause], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-create-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-create-action], [data-action-workflow-preview-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool]')
 			: null;
 		if (!button || !(host.contains(button) || tabBarHost.contains(button))) return;
-		if (button.dataset.actionWorkflowDelete) {
+		if (button.dataset.actionWorkflowPreviewAction) {
+			const action = currentGroup().actions.find((candidate) => candidate.id === button.dataset.actionWorkflowPreviewAction);
+			if (action && action.enabledCount > 0) preview.playAction(action);
+			return;
+		} else if (button.dataset.actionWorkflowDelete) {
 			const action = currentGroup().actions.find((candidate) => candidate.id === button.dataset.actionWorkflowDelete);
 			if (!editable || !action?.canDelete) return;
 			persistWorkspaceState();
@@ -932,6 +942,8 @@ function setupActionWorkflowInteraction(
 			if (!chain) return;
 			selectedNodeId = chain.action.id;
 			renderInspectorSelection();
+			selectedPlaybackPending = true;
+			syncPlaybackControl();
 			renderCanvas();
 			persistWorkspaceState();
 			return;
@@ -939,17 +951,18 @@ function setupActionWorkflowInteraction(
 			selectStateGroup(button.dataset.actionWorkflowRouteState as PetActionEditorStateGroupId);
 		} else if (button.dataset.actionWorkflowEdgeTriggerChain) {
 			const chain = currentGroup().chains.find((candidate) => candidate.id === button.dataset.actionWorkflowEdgeTriggerChain);
-			if (chain && canPreviewChain(data, chain)) preview.play(chain);
+			if (chain && canPreviewChain(data, chain)) {
+				selectedPlaybackPending = false;
+				preview.play(chain);
+			}
 			return;
 		} else if ('actionWorkflowReplay' in button.dataset) {
-			preview.replay();
-			return;
-		} else if ('actionWorkflowTogglePause' in button.dataset) {
-			if (playback.chain) {
-				preview.togglePause();
-			} else {
-				const action = currentGroup().actions.find((candidate) => candidate.id === selectedNodeId);
-				if (action && action.enabledCount > 0) preview.playAction(action);
+			const chain = selectedPlaybackPending ? resolveSelectedPreviewChain() : null;
+			if (chain) {
+				selectedPlaybackPending = false;
+				preview.play(chain);
+			} else if (!selectedPlaybackPending) {
+				preview.replay();
 			}
 			return;
 		} else if ('actionWorkflowStop' in button.dataset) {
@@ -958,6 +971,8 @@ function setupActionWorkflowInteraction(
 		} else if (button.dataset.actionWorkflowNode && button.dataset.actionWorkflowNodeKind === 'action') {
 			selectedNodeId = button.dataset.actionWorkflowNode;
 			renderInspectorSelection();
+			selectedPlaybackPending = true;
+			syncPlaybackControl();
 		} else if ('actionWorkflowZoomIn' in button.dataset) {
 			zoom = Math.min(1.25, Math.round((resolveEffectiveZoom() + 0.1) * 10) / 10);
 			autoFitZoom = false;

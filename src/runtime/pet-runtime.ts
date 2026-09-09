@@ -174,8 +174,7 @@ export function createPetRuntime({
   let cursorPollInFlight = false;
   let interactiveStateOperation: Promise<void> = Promise.resolve();
   let feedbackReturnTimeoutId: number | null = null;
-  let previewPaused = false;
-  let activeActionGroupTimer: { startedAtMs: number; remainingMs: number } | null = null;
+  let activePreviewPlaybackMode: "once" | "loop" | null = null;
   let contextMenuPoseReturnTimeoutId: number | null = null;
   let dividerPercent = clampDividerPercent(initialDividerPercent);
   let restDurationOverrides = { ...initialRestDurationOverrides };
@@ -333,6 +332,7 @@ export function createPetRuntime({
     activeRuntimeActionGroup = null;
     activeRuntimeActionToken = null;
     activeRuntimeActionGroupId = undefined;
+    activePreviewPlaybackMode = null;
   }
 
   function selectRuntimeMaterialForActionGroup(
@@ -537,7 +537,8 @@ export function createPetRuntime({
     getModeClass: (mode) => getPetModeClass({ mode }),
     resolveSnapshot,
     getCurrentMode: () => state.mode,
-    resolveLivePlaybackMode: motionLifecycle.resolveLivePlaybackMode,
+    resolveLivePlaybackMode: (appliedAction) =>
+      appliedAction?.livePlaybackModeOverride ?? motionLifecycle.resolveLivePlaybackMode(),
     resolveDisabledLoopEffectPresets: () =>
       activePerformanceProfile.visualEffects.disabledLoopEffectPresets,
     syncIdleAnimation: idleAnimationDriver.sync,
@@ -561,7 +562,9 @@ export function createPetRuntime({
     if (plan.to === "idle") {
       clearActiveRuntimeActionGroup();
     }
-    renderedAppliedAction = plan.appliedAction;
+    renderedAppliedAction = plan.appliedAction && activePreviewPlaybackMode
+      ? { ...plan.appliedAction, livePlaybackModeOverride: activePreviewPlaybackMode }
+      : plan.appliedAction;
     motionLifecycle.syncAppliedAction(renderedAppliedAction);
     renderer.render({
       mode: state.mode,
@@ -581,7 +584,8 @@ export function createPetRuntime({
   ): PetRuntimeAnimationProjection {
     const targetSnapshot = resolveSnapshot(plan.visualSlot);
     const sourceSnapshot = resolveSnapshot(plan.from);
-    const playbackMode = motionLifecycle.resolveLivePlaybackMode();
+    const playbackMode = renderedAppliedAction?.livePlaybackModeOverride
+      ?? motionLifecycle.resolveLivePlaybackMode();
     const effectPresets = renderedAppliedAction
       ? filterPetActionEffectPresets(renderedAppliedAction.effectPresets, {
           playbackMode,
@@ -737,7 +741,6 @@ export function createPetRuntime({
     window.clearTimeout(feedbackReturnTimeoutId);
     feedbackReturnTimeoutId = null;
     activeClickFeedbackTimer = null;
-    activeActionGroupTimer = null;
   }
 
   function clearContextMenuPoseReturnTimeout(): void {
@@ -1009,49 +1012,15 @@ export function createPetRuntime({
     delayMs: number = PET_FEEDBACK_DURATION_MS,
   ): void {
     clearFeedbackReturnTimeout();
-    activeActionGroupTimer = { startedAtMs: Date.now(), remainingMs: delayMs };
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
-      activeActionGroupTimer = null;
       clearActiveRuntimeActionGroup();
       applyTransitionPlan(
         orchestrator.handleIntent({ type: "scheduler-return" }),
       );
       scheduler.refresh();
     }, delayMs);
-  }
-
-  function setPreviewPaused(paused: boolean): void {
-    if (previewPaused === paused) return;
-    previewPaused = paused;
-    if (paused) {
-      if (activeActionGroupTimer && feedbackReturnTimeoutId !== null) {
-        activeActionGroupTimer.remainingMs = Math.max(
-          0,
-          activeActionGroupTimer.remainingMs - (Date.now() - activeActionGroupTimer.startedAtMs),
-        );
-        window.clearTimeout(feedbackReturnTimeoutId);
-        feedbackReturnTimeoutId = null;
-      }
-      motionLifecycle.pause();
-      idleAnimationDriver.setRenderingActive(false);
-      return;
-    }
-
-    idleAnimationDriver.setRenderingActive(true);
-    motionLifecycle.resume();
-    if (activeActionGroupTimer && feedbackReturnTimeoutId === null) {
-      const remainingMs = activeActionGroupTimer.remainingMs;
-      activeActionGroupTimer.startedAtMs = Date.now();
-      feedbackReturnTimeoutId = window.setTimeout(() => {
-        feedbackReturnTimeoutId = null;
-        activeActionGroupTimer = null;
-        clearActiveRuntimeActionGroup();
-        applyTransitionPlan(orchestrator.handleIntent({ type: "scheduler-return" }));
-        scheduler.refresh();
-      }, remainingMs);
-    }
   }
 
   function rescheduleActiveClickFeedbackReturn(): void {
@@ -1229,11 +1198,6 @@ export function createPetRuntime({
         scheduler.interrupt();
         applyTransitionPlan(orchestrator.handleIntent({ type: "toggle-working" }));
         scheduler.refresh();
-        return createAcceptedCommandResult();
-      }
-
-      if (command.type === "set-preview-paused") {
-        setPreviewPaused(command.paused);
         return createAcceptedCommandResult();
       }
 
@@ -1421,6 +1385,7 @@ export function createPetRuntime({
           resolveRuntimeActionGroup(command.actionGroupId, command.actionToken),
           command.actionGroupId,
         );
+        activePreviewPlaybackMode = command.previewPlaybackMode ?? null;
         applyTransitionPlan(
           orchestrator.handleIntent({
             type: "play-action-group",

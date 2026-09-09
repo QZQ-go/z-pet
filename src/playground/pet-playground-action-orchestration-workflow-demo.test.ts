@@ -56,12 +56,34 @@ function mountEditableDemo(suite?: PetSuite): { root: HTMLElement; cleanup: () =
 }
 
 describe('pet-playground-action-orchestration-workflow-demo', () => {
-	it('shows play control while the preview is idle', () => {
+	it('keeps two contextual playback controls', () => {
 		const { root } = mountEditableDemo();
-		const button = root.querySelector<HTMLButtonElement>('[data-action-workflow-toggle-pause]')!;
-		expect(button.getAttribute('aria-label')).toBe('播放试演');
-		expect(button.querySelector('span')?.textContent).toBe('▶');
-		expect(button.disabled).toBe(false);
+		expect(root.querySelector('[data-action-workflow-toggle-pause]')).toBeNull();
+		expect(root.querySelectorAll('.pet-action-workflow__live-tools button')).toHaveLength(2);
+		expect(root.querySelector('[data-action-workflow-play-selected]')).toBeNull();
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.getAttribute('aria-label')).toBe('播放当前节点线路');
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.querySelector('span')?.textContent).toBe('▶');
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.disabled).toBe(false);
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')?.disabled).toBe(true);
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-action="feedback-head-pat"]')?.textContent).toBe('试演动作');
+	});
+
+	it('plays the selected action node through its bound route from the preview toolbar', () => {
+		vi.useFakeTimers();
+		const { root, cleanup } = mountDemo();
+		const playbackButton = root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]');
+		expect(playbackButton?.disabled).toBe(false);
+
+		playbackButton?.click();
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('trigger');
+		expect(root.querySelector('[data-action-workflow-runtime-action]')?.textContent).toBe('摸头反馈组');
+		expect(root.querySelector('[data-action-workflow-edge="chain-pet-click.head-feedback-head-pat"][data-action-workflow-edge-kind="trigger"]')?.classList.contains('is-active')).toBe(true);
+		expect(playbackButton?.getAttribute('aria-label')).toBe('重播上次试演');
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"][aria-current="true"]')).not.toBeNull();
+
+		cleanup();
 	});
 
 	it('renders one action node for multiple triggers and inspects each binding', () => {
@@ -87,9 +109,10 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-node^="unbound-"]')).toBeNull();
 		node.click();
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.disabled).toBe(true);
 		expect(root.querySelector('[data-action-workflow-duration="feedback-head-pat"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-edit-assets="feedback-head-pat"]')).not.toBeNull();
-		root.querySelector<HTMLButtonElement>('[data-action-workflow-toggle-pause]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-action="feedback-head-pat"]')!.click();
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-current')).toBe('true');

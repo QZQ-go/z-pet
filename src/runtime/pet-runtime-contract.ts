@@ -129,7 +129,6 @@ export type PetRuntimeCommand =
   | { type: "interrupt-rest-cycle" }
   | { type: "refresh-rest-cycle" }
   | { type: "toggle-working" }
-  | { type: "set-preview-paused"; paused: boolean }
   | { type: "open-context-menu-pose" }
   | { type: "close-context-menu-pose"; delayMs: number }
   | { type: "update-scheduler-config"; schedulerConfig: PetSchedulerConfig }
@@ -162,6 +161,7 @@ export type PetRuntimeCommand =
       type: "play-action-group";
       actionToken: PetRuntimeActionGroupMode;
       actionGroupId?: string;
+      previewPlaybackMode?: "once" | "loop";
     }
   | {
       type: "stop-action-group";

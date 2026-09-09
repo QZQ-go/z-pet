@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-09-08
+Updated: 2026-09-09
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -15,6 +15,12 @@ Depends-On: -
 Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠交互蓝图工作区开发路线
+
+## 选中节点线路播放修复（2026-09-09）
+
+实时预览标题栏的主播放 / 重播按钮在节点刚选中时，从当前状态组中解析所选动作的第一条可执行绑定线路，并复用线路点击的 preview session，因此动作、触发线、动作时长和回落保持同步；完成节点线路播放或直接点击线路后，同一个按钮恢复为“重播上次试演”，标题栏继续保持两个控制。没有绑定线路的动作保持主按钮禁用，仍可通过 inspector 的“试演动作”只查看动作本身。交互依据见 [0008](../../design/action-orchestration-workspace/decisions/0008-selected-node-route-preview.md)。
+
+验证：`npm test`（201 文件 / 1950 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 全部通过。standalone 页面在 `1100x760` 与 `560x420`、DPR 1 下均无页面级横向溢出或破图，预览标题栏保留 2 个控制按钮；选中“摸头反馈组”后点击播放按钮，实际进入 `chain-pet-click.head-feedback-head-pat`，触发线进入 active，翻牌完成后节点进入 action 状态。
 
 ## 独立动作节点与素材总览退场（2026-09-08）
 
