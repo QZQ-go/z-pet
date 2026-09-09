@@ -4,11 +4,6 @@ on:
   push:
     branches:
       - main
-      - "feature/**"
-      - "fix/**"
-      - "docs/**"
-      - "chore/**"
-      - "codex/**"
   pull_request_target:
   workflow_dispatch:
 
@@ -64,12 +59,18 @@ jobs:
     steps:
       - name: Checkout repository
         env:
+          GITEA_EVENT_NAME: ${{ gitea.event_name }}
+          GITEA_PR_NUMBER: ${{ gitea.event.pull_request.number }}
           GITEA_TOKEN: ${{ gitea.token }}
           GITEA_SHA: ${{ gitea.sha }}
         run: |
           git init .
           git remote add origin "https://x-access-token:${GITEA_TOKEN}@qzq.world/gitea/QZQ/z-pet.git"
-          git fetch --depth=1 origin "${GITEA_SHA}"
+          if [ "${GITEA_EVENT_NAME}" = "pull_request_target" ]; then
+            git fetch --depth=1 origin "refs/pull/${GITEA_PR_NUMBER}/head"
+          else
+            git fetch --depth=1 origin "${GITEA_SHA}"
+          fi
           git checkout --detach FETCH_HEAD
 
       - name: Check toolchains
@@ -98,12 +99,18 @@ jobs:
     steps:
       - name: Checkout repository
         env:
+          GITEA_EVENT_NAME: ${{ gitea.event_name }}
+          GITEA_PR_NUMBER: ${{ gitea.event.pull_request.number }}
           GITEA_TOKEN: ${{ gitea.token }}
           GITEA_SHA: ${{ gitea.sha }}
         run: |
           git init .
           git remote add origin "https://x-access-token:%GITEA_TOKEN%@qzq.world/gitea/QZQ/z-pet.git"
-          git fetch --depth=1 origin "%GITEA_SHA%"
+          if "%GITEA_EVENT_NAME%"=="pull_request_target" (
+            git fetch --depth=1 origin "refs/pull/%GITEA_PR_NUMBER%/head"
+          ) else (
+            git fetch --depth=1 origin "%GITEA_SHA%"
+          )
           git checkout --detach FETCH_HEAD
 
       - name: Load Visual Studio x64 environment
