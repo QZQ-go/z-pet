@@ -1000,6 +1000,136 @@ button.pet-action-workflow__node:focus-visible {
 	flex: 1 1 auto;
 }
 
+.pet-action-workflow__node-materials {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	min-height: 22px;
+}
+
+.pet-action-workflow__material-thumb {
+	position: relative;
+	display: grid;
+	place-items: center;
+	width: 42px;
+	height: 42px;
+	padding: 2px;
+	border: 1px solid var(--pet-ui-border);
+	border-radius: 6px;
+	background: var(--pet-ui-bg);
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.pet-action-workflow__material-thumb.is-compact {
+	width: 22px;
+	height: 22px;
+	padding: 1px;
+	border-radius: 4px;
+}
+
+.pet-action-workflow__material-thumb:hover,
+.pet-action-workflow__material-thumb:focus-visible {
+	border-color: var(--pet-ui-accent);
+	outline: none;
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-ui-accent) 16%, transparent);
+}
+
+.pet-action-workflow__material-thumb img {
+	width: 100%;
+	height: 100%;
+	border: 0;
+	border-radius: 4px;
+	object-fit: contain;
+}
+
+.pet-action-workflow__material-thumb.is-disabled {
+	opacity: .45;
+}
+
+.pet-action-workflow__material-thumb small {
+	position: absolute;
+	right: 2px;
+	bottom: 2px;
+	padding: 1px 3px;
+	border-radius: 3px;
+	background: color-mix(in srgb, #20201d 72%, transparent);
+	color: #fff;
+	font-size: 8px;
+}
+
+.pet-action-workflow__material-more {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+}
+
+.pet-action-workflow__section-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.pet-action-workflow__section-heading .pet-ui-button {
+	min-height: 26px;
+	padding: 3px 8px;
+	font-size: 11px;
+}
+
+.pet-action-workflow__material-row {
+	gap: 8px;
+}
+
+.pet-action-workflow__material-preview[hidden] {
+	display: none;
+}
+
+.pet-action-workflow__material-preview {
+	position: fixed;
+	inset: 0;
+	z-index: 20;
+	display: grid;
+	place-items: center;
+}
+
+.pet-action-workflow__material-preview-backdrop {
+	position: absolute;
+	inset: 0;
+	background: rgba(24, 24, 21, .38);
+}
+
+.pet-action-workflow__material-preview-dialog {
+	position: relative;
+	display: grid;
+	gap: 8px;
+	max-width: min(80vw, 520px);
+	max-height: 80vh;
+	margin: 0;
+	padding: 12px;
+	border: 1px solid var(--pet-ui-border-strong);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: 0 16px 40px rgba(24, 24, 21, .18);
+}
+
+.pet-action-workflow__material-preview-dialog > .pet-ui-icon-button {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 1;
+}
+
+.pet-action-workflow__material-preview-dialog img {
+	width: min(68vw, 440px);
+	height: min(68vh, 440px);
+	object-fit: contain;
+}
+
+.pet-action-workflow__material-preview-dialog figcaption {
+	color: var(--pet-ui-text-muted);
+	font-size: 12px;
+}
+
 .pet-action-workflow__node--action .pet-action-workflow__chip {
 	align-self: flex-start;
 	margin-top: 2px;

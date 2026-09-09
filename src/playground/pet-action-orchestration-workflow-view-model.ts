@@ -17,6 +17,8 @@ export type PetActionWorkflowTriggerSourceKey = 'user' | 'scheduler' | 'ai';
 export interface PetActionWorkflowMaterial {
 	name: string;
 	enabled: boolean;
+	src: string | null;
+	isCover: boolean;
 }
 
 export interface PetActionWorkflowTemplateOption {
@@ -232,6 +234,8 @@ function projectActionGroup(
 		materials: materialPool.materials.map((material, index) => ({
 			name: material.label ?? `素材 ${index + 1}`,
 			enabled: material.enabled,
+			src: material.src,
+			isCover: material.id === materialPool.coverMaterial?.id,
 		})),
 		durationMs: actionGroup.editable.durationMs,
 		selectedAppliedActionId: actionGroup.summary.selectedAppliedActionId,

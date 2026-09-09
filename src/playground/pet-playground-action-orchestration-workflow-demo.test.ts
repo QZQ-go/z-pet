@@ -373,6 +373,25 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it('shows the material pool in context with thumbnails and an inline preview', () => {
+		const { root, cleanup } = mountDemo();
+		const materialSection = root.querySelector<HTMLElement>('[aria-label="动作素材"]');
+		expect(materialSection).not.toBeNull();
+		expect(materialSection?.querySelector('[data-action-workflow-edit-assets]')).not.toBeNull();
+		expect(root.querySelectorAll('[data-action-workflow-edit-assets]')).toHaveLength(1);
+		expect(materialSection?.querySelectorAll('.pet-action-workflow__material-thumb').length).toBeGreaterThan(0);
+
+		const thumb = materialSection?.querySelector<HTMLButtonElement>('.pet-action-workflow__material-thumb:not([disabled])');
+		expect(thumb).not.toBeNull();
+		thumb?.click();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-material-preview]')?.hidden).toBe(false);
+		expect(root.querySelector<HTMLImageElement>('[data-action-workflow-material-preview-image]')?.src).toContain('pet-xiaoz');
+
+		root.querySelector<HTMLElement>('[data-action-workflow-material-preview-close]')?.click();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-material-preview]')?.hidden).toBe(true);
+		cleanup();
+	});
+
 	it('opens action creation with the active state group context', () => {
 		const { root, cleanup } = mountDemo();
 		const events: Array<{ section: string; stateGroupId: string }> = [];

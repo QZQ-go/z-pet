@@ -119,6 +119,20 @@ function renderActionNodeCover(coverSrc: string | null, name: string): string {
 	return `<span class="pet-action-workflow__node-cover pet-action-workflow__node-cover--empty" aria-hidden="true"></span>`;
 }
 
+function renderMaterialThumb(material: PetActionWorkflowActionGroup['materials'][number], actionName: string, index: number, compact = false): string {
+	const label = material.isCover ? `${actionName}封面` : `${actionName}素材 ${index + 1}`;
+	if (compact) {
+		return `<span class="pet-action-workflow__material-thumb is-compact${material.enabled ? '' : ' is-disabled'}" aria-hidden="true">${material.src ? `<img src="${escapeHtml(material.src)}" alt="" />` : '<span></span>'}${material.isCover ? '<small>封面</small>' : ''}</span>`;
+	}
+	return `<button class="pet-action-workflow__material-thumb${compact ? ' is-compact' : ''}${material.enabled ? '' : ' is-disabled'}" type="button" data-action-workflow-preview-material="${escapeHtml(material.src ?? '')}" data-action-workflow-preview-material-label="${escapeHtml(label)}" aria-label="预览${escapeHtml(label)}"${material.src ? '' : ' disabled'}>${material.src ? `<img src="${escapeHtml(material.src)}" alt="${escapeHtml(label)}" />` : '<span aria-hidden="true"></span>'}${material.isCover ? '<small>封面</small>' : ''}</button>`;
+}
+
+function renderNodeMaterialPeek(action: PetActionWorkflowActionGroup): string {
+	if (action.materials.length === 0) return '';
+	const visible = action.materials.slice(0, 3);
+	return `<span class="pet-action-workflow__node-materials" aria-label="${action.materialCount} 个动作素材">${visible.map((material, index) => renderMaterialThumb(material, action.name, index, true)).join('')}${action.materialCount > visible.length ? `<span class="pet-action-workflow__material-more">+${action.materialCount - visible.length}</span>` : ''}</span>`;
+}
+
 function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: string, current: boolean): string {
 	const selected = action.id === selectedNodeId;
 	return `
@@ -136,6 +150,7 @@ function renderActionNode(action: PetActionWorkflowActionGroup, selectedNodeId: 
 			<span class="pet-action-workflow__node-copy">
 				<span class="pet-action-workflow__node-kicker">动作组</span>
 				<strong class="pet-action-workflow__node-title">${escapeHtml(action.name)}</strong>
+				${renderNodeMaterialPeek(action)}
 				<span class="pet-action-workflow__node-meta">素材 ${action.materialCount} · 启用 ${action.enabledCount}</span>
 				<span class="pet-action-workflow__node-meta">${action.template} · ${action.duration}</span>
 				<span class="pet-action-workflow__node-meta pet-action-workflow__node-fallback" data-action-workflow-node-fallback>↩ ${action.fallback}</span>
@@ -353,15 +368,20 @@ function renderRouteOverview(data: ActionWorkflowWorkspaceData, currentGroupId: 
 	`;
 }
 
-function renderInspectorMaterialRow(material: { name: string; enabled: boolean }): string {
+function renderInspectorMaterialRow(material: PetActionWorkflowActionGroup['materials'][number], actionName: string, index: number): string {
 	return `
 		<li class="pet-ui-list-row pet-action-workflow__material-row">
+			${renderMaterialThumb(material, actionName, index)}
 			<span class="pet-ui-list-row__copy">
 				<span class="pet-ui-list-row__title">${escapeHtml(material.name)}</span>
 			</span>
 			<span class="pet-ui-list-row__value">${material.enabled ? '已启用' : '已禁用'}</span>
 		</li>
 	`;
+}
+
+function renderMaterialPreviewOverlay(): string {
+	return `<div class="pet-action-workflow__material-preview" data-action-workflow-material-preview hidden role="dialog" aria-modal="true" aria-label="动作素材预览"><div class="pet-action-workflow__material-preview-backdrop" data-action-workflow-material-preview-close></div><figure class="pet-action-workflow__material-preview-dialog"><button class="pet-ui-icon-button" type="button" title="关闭预览" aria-label="关闭预览" data-action-workflow-material-preview-close>×</button><img data-action-workflow-material-preview-image alt="" /><figcaption data-action-workflow-material-preview-label></figcaption></figure></div>`;
 }
 
 function renderInspectorEmptyMaterials(): string {
@@ -585,15 +605,14 @@ function renderInspector(
 			</section>
 			${isUnboundAction ? renderInspectorTriggerBinding(data, group, chains[0], editable) : `
 				<section class="pet-action-workflow__inspector-section" aria-label="动作素材">
-					<h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4>
+					<div class="pet-action-workflow__section-heading"><h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4><button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button></div>
 					<ul class="pet-action-workflow__material-list">
-						${action.materials.length > 0 ? action.materials.map(renderInspectorMaterialRow).join('') : renderInspectorEmptyMaterials()}
+						${action.materials.length > 0 ? action.materials.map((material, index) => renderInspectorMaterialRow(material, action.name, index)).join('') : renderInspectorEmptyMaterials()}
 					</ul>
 				</section>
 				${renderInspectorBehaviorSection(action, editable)}
 				<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作操作">
 					<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-preview-action="${action.id}"${action.enabledCount > 0 ? '' : ' disabled title="没有启用素材"'}>试演动作</button>
-					<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button>
 				</div>
 			`}
 		</aside>
@@ -625,6 +644,7 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 				</div>
 			</main>
 		</div>
+		${renderMaterialPreviewOverlay()}
 	`;
 }
 
@@ -880,14 +900,32 @@ function setupActionWorkflowInteraction(
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-create-action], [data-action-workflow-preview-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool]')
 			: null;
 		if (!button || !(host.contains(button) || tabBarHost.contains(button))) return;
+		if (button.dataset.actionWorkflowMaterialPreviewClose !== undefined) {
+			const preview = host.querySelector<HTMLElement>('[data-action-workflow-material-preview]');
+			if (preview) preview.hidden = true;
+			return;
+		}
+		if (button.dataset.actionWorkflowPreviewMaterial !== undefined) {
+			const preview = host.querySelector<HTMLElement>('[data-action-workflow-material-preview]');
+			const image = preview?.querySelector<HTMLImageElement>('[data-action-workflow-material-preview-image]');
+			const label = preview?.querySelector<HTMLElement>('[data-action-workflow-material-preview-label]');
+			if (preview && image && button.dataset.actionWorkflowPreviewMaterial) {
+				image.src = button.dataset.actionWorkflowPreviewMaterial;
+				image.alt = button.dataset.actionWorkflowPreviewMaterialLabel ?? '';
+				if (label) label.textContent = button.dataset.actionWorkflowPreviewMaterialLabel ?? '';
+				preview.hidden = false;
+			}
+			return;
+		}
 		if (button.dataset.actionWorkflowPreviewAction) {
 			const action = currentGroup().actions.find((candidate) => candidate.id === button.dataset.actionWorkflowPreviewAction);
 			if (action && action.enabledCount > 0) preview.playAction(action);
 			return;
-		} else if (button.dataset.actionWorkflowDelete) {
+		}
+		if (button.dataset.actionWorkflowDelete) {
 			const action = currentGroup().actions.find((candidate) => candidate.id === button.dataset.actionWorkflowDelete);
 			if (!editable || !action?.canDelete) return;
 			persistWorkspaceState();
