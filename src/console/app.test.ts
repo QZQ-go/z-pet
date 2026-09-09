@@ -319,7 +319,7 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("opens the selected material pool without an overview or duplicate return action", () => {
+	it("opens the selected material pool in a blueprint secondary window", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const cleanup = mountPetConsoleApp(root, {
@@ -332,7 +332,8 @@ describe("console app", () => {
 			'[data-action-workflow-edit-assets="feedback-head-pat"]',
 		)?.click();
 
-		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-material-manager-modal="feedback-head-pat"]')).not.toBeNull();
 		expect(
 			root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current"),
 		).toBe("page");
@@ -341,10 +342,18 @@ describe("console app", () => {
 		expect(root.querySelector('[data-action-editor-material-back]')).toBeNull();
 
 		root.querySelector<HTMLButtonElement>(
-			'[data-console-workspace-header] [data-console-target="blueprint"]',
+			'[data-action-editor-material-manager-modal] [data-action-editor-material-manager-close]',
 		)?.click();
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-pressed')).toBe('true');
+
+		root.querySelector<HTMLButtonElement>(
+			'[data-action-workflow-edit-assets="feedback-head-pat"]',
+		)?.click();
+		root.querySelector<HTMLElement>('[data-action-editor-material-manager-modal]')?.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+		);
+		expect(root.querySelector('[data-action-editor-material-manager-modal]')).toBeNull();
 
 		cleanup();
 	});
@@ -434,10 +443,11 @@ describe("console app", () => {
 			'[data-action-workflow-edit-assets="expression-crying"]',
 		)?.click();
 
-		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-material-manager-modal="expression-crying"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current")).toBe("page");
 		root.querySelector<HTMLButtonElement>(
-			'[data-console-workspace-header] [data-console-target="blueprint"]',
+			'[data-action-editor-material-manager-modal] [data-action-editor-material-manager-close]',
 		)?.click();
 
 		expect(
@@ -495,8 +505,8 @@ describe("console app", () => {
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-edit-assets="feedback-head-pat"]')?.click();
 
-		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
-		expect(root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')?.getAttribute("aria-label")).toBe("返回交互蓝图");
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-material-manager-modal="feedback-head-pat"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-editor-material-manager="feedback-head-pat"]')).not.toBeNull();
 		expect(
 			root.querySelector('[data-action-editor-material-empty="feedback-head-pat"]'),

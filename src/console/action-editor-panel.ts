@@ -986,9 +986,17 @@ export function mountActionEditorPanelInteractions({
       "[data-action-editor-material-pool-menu-trigger]",
     );
     const menu = root.querySelector<HTMLElement>("[data-action-editor-material-pool-menu]");
-    const resetAction = root.querySelector<HTMLButtonElement>(
-      "[data-action-editor-reset-action-group-image]",
-    );
+		const resetAction = root.querySelector<HTMLButtonElement>(
+			"[data-action-editor-reset-action-group-image]",
+		);
+		const closeActions = Array.from(
+			root.querySelectorAll<HTMLElement>(
+				"[data-action-editor-material-manager-close]",
+			),
+		);
+		const isMaterialManagerModal = Boolean(
+			root.querySelector("[data-action-editor-material-manager-modal]"),
+		);
     const addActions = Array.from(
       root.querySelectorAll<HTMLButtonElement>(
         "[data-action-editor-material-add]",
@@ -1010,11 +1018,46 @@ export function mountActionEditorPanelInteractions({
       ),
     );
 
-    if ((!backAction && !state.returnToBlueprint) || !menuTrigger || !menu || !resetAction) {
+		if ((!backAction && !isMaterialManagerModal && !state.returnToBlueprint) || (isMaterialManagerModal && closeActions.length === 0) || !menuTrigger || !menu || !resetAction) {
       throw new Error(
         `Console actionEditor material manager for ${actionGroup.id} failed to mount`,
       );
-    }
+		}
+
+		const closeMaterialManager = (): void => {
+			state.activeAssetsPage = state.activeMaterialManagerReturnPage;
+			resetActionEditorPickerState(state);
+			if (state.returnToBlueprint && navigateToBlueprint) {
+				const returnActionSelector = `[data-action-workflow-edit-assets="${actionGroup.id}"]`;
+				navigateToBlueprint();
+				root.querySelector<HTMLElement>(returnActionSelector)?.focus();
+				return;
+			}
+			syncMarkup();
+		};
+
+		closeActions.forEach((action) => {
+			action.addEventListener("click", closeMaterialManager);
+		});
+		if (isMaterialManagerModal) {
+			root.addEventListener(
+				"keydown",
+				(event) => {
+					if (event.key === "Escape") {
+						const target = event.target;
+						if (
+							target instanceof Element &&
+							(target.closest("[data-action-editor-material-pool-menu]") ||
+								target.closest("[data-action-editor-material-pool-menu-trigger]"))
+						) {
+							return;
+						}
+						closeMaterialManager();
+					}
+				},
+				{ signal },
+			);
+		}
 
     if (
       root.querySelector(
@@ -1029,15 +1072,7 @@ export function mountActionEditorPanelInteractions({
       });
     }
 
-    backAction?.addEventListener("click", () => {
-      state.activeAssetsPage = state.activeMaterialManagerReturnPage;
-      resetActionEditorPickerState(state);
-      if (state.returnToBlueprint && navigateToBlueprint) {
-        navigateToBlueprint();
-        return;
-      }
-      syncMarkup();
-    });
+		backAction?.addEventListener("click", closeMaterialManager);
     const setMenuOpen = (isOpen: boolean): void => {
       menu.hidden = !isOpen;
       menuTrigger.setAttribute("aria-expanded", String(isOpen));

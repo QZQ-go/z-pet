@@ -26,6 +26,9 @@ import {
   formatActionEditorMaterialPoolSummary,
   resolveActionEditorActionGroupStatusLabel,
 } from "./action-editor-action-card-list";
+import {
+  renderActionEditorMaterialPoolPage,
+} from "./action-editor-material-pool";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 export {
@@ -177,6 +180,51 @@ export function renderActionEditorPickerSecondaryWindow({
 			</section>
 		</div>
 	`.trim();
+}
+
+export function renderActionEditorMaterialPoolSecondaryWindow({
+  actionGroup,
+  systemItems,
+  galleryItems,
+  preferencesSnapshot,
+  triggerBindings,
+}: {
+  actionGroup: PetActionEditorActionGroup;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
+  preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  triggerBindings: import("../state/pet-preferences").PetTriggerBindings;
+}): string {
+  const dialogId = `action-editor-material-manager-dialog-${escapeHtml(actionGroup.id)}`;
+
+  return `
+    <div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowModal} pet-action-editor-material-pool-modal" data-action-editor-material-manager-modal="${escapeHtml(actionGroup.id)}">
+      <button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowScrim}" type="button" aria-label="关闭素材管理" data-action-editor-material-manager-close></button>
+      <section class="${PET_CONSOLE_UI_CLASSES.secondaryWindow} pet-action-editor-material-pool-dialog" role="dialog" aria-modal="true" aria-labelledby="${dialogId}">
+        <header class="${PET_CONSOLE_UI_CLASSES.secondaryWindowHeader}">
+          <div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowCopy}">
+            <p class="${PET_CONSOLE_UI_CLASSES.secondaryWindowEyebrow}">素材管理</p>
+            <h3 class="${PET_CONSOLE_UI_CLASSES.secondaryWindowTitle}" id="${dialogId}">${escapeHtml(actionGroup.definition.name)}</h3>
+          </div>
+          <button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose}" type="button" aria-label="关闭素材管理" data-action-editor-material-manager-close>×</button>
+        </header>
+        <div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-action-editor-material-pool-dialog__body">
+          ${renderActionEditorMaterialPoolPage({
+            actionGroup,
+            systemItems,
+            galleryItems,
+            preferencesSnapshot,
+            triggerBindings,
+            showAdvancedInspector: false,
+            showBackAction: false,
+          })}
+        </div>
+        <footer class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter} pet-action-editor-material-pool-dialog__footer">
+          <button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-material-manager-close>完成</button>
+        </footer>
+      </section>
+    </div>
+  `.trim();
 }
 
 export function formatActionEditorActionSummaryMeta({

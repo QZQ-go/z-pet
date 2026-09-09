@@ -148,10 +148,9 @@ export function renderActionEditorMaterialPoolPage({
   const materialListMarkup =
     persistentMaterials.length === 0
       ? `
-				<div class="pet-action-editor-material-pool__empty" data-action-editor-material-empty="${escapeHtml(actionGroup.id)}">
-					<strong>当前素材池为空</strong>
-					<span>从下方素材中添加后，运行时会在启用素材里随机选择。</span>
-				</div>
+					<div class="pet-action-editor-material-pool__empty" data-action-editor-material-empty="${escapeHtml(actionGroup.id)}">
+						<strong>当前素材池为空</strong>
+					</div>
 			`.trim()
       : `
 				<ul class="pet-action-editor-material-pool__list" data-action-editor-material-list="${escapeHtml(actionGroup.id)}">
@@ -248,9 +247,8 @@ export function renderActionEditorMaterialPoolPage({
 		<div class="pet-action-editor-picker-page pet-action-editor-material-pool-page" data-action-editor-material-manager="${actionGroupId}">
 			<div class="pet-action-editor-picker-page__header">
 				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Material Pool / ${escapeHtml(actionGroup.slot)}</p>
+					<p class="pet-console-section__eyebrow">${escapeHtml(actionGroup.slot)} · 素材</p>
 					<h2>${escapeHtml(actionGroup.definition.name)}</h2>
-					<p class="pet-console-section__caption">管理这个动作组的多张素材；运行时会从启用素材中随机挑选，封面用于卡片预览。</p>
 				</div>
 				<div class="pet-action-editor-action-card__menu-row">
 					${showBackAction ? `<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-material-back>${showAdvancedInspector ? "返回高级动作编辑" : "返回动作素材"}</button>` : ""}
@@ -273,7 +271,6 @@ export function renderActionEditorMaterialPoolPage({
 					</section>
 					<section class="pet-action-editor-material-pool__catalog" aria-label="可加入素材">
 						<div class="pet-console-section__heading">
-							<p class="pet-console-section__eyebrow">Add Material</p>
 							<h3>从当前套组图库加入</h3>
 						</div>
 						<div class="pet-action-editor-material-pool__catalog-grid">

@@ -593,7 +593,11 @@ export function mountActiveConsoleSectionInteractions({
 				}
 				actionEditorPanelState.openActionGroupMenuId = null;
 				actionEditorPanelState.openMaterialMenuId = null;
-				setActiveSection(detail.section);
+				const opensBlueprintMaterialManager =
+					detail.section === "assets" && Boolean(actionGroupId);
+				setActiveSection(
+					opensBlueprintMaterialManager ? "blueprint" : detail.section,
+				);
 				syncMarkup();
 			};
 			const handleBehaviorUpdate = (event: Event): void => {
@@ -706,7 +710,10 @@ export function mountActiveConsoleSectionInteractions({
 	if (
 		activeSection === "assets" ||
 		activeSection === "action-editor" ||
-		activeSection === "action-create"
+		activeSection === "action-create" ||
+		(activeSection === "blueprint" &&
+			actionEditorPanelState.activeAssetsPage === "material-manager" &&
+			Boolean(actionEditorPanelState.activeMaterialManagerActionGroupId))
 	) {
 		mounted.actionEditorPanelRootEventsController = new AbortController();
 		mountActionEditorPanelInteractions({

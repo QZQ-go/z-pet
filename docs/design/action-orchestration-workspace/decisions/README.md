@@ -12,6 +12,7 @@
 | [0004](./0004-single-action-authoring-entry.md) | 动作创作只保留交互蓝图一个一级入口 | accepted | 2026-09-07 |
 | [0005](./0005-inline-behavior-and-trigger-editing.md) | 行为参数与触发绑定就地进入蓝图 inspector；未绑定线路就地修复 | accepted | 2026-09-07 |
 | [0006](./0006-independent-action-nodes.md) | 动作节点独立存在，多入口共享节点，素材总览退出正式路径 | accepted | 2026-09-08 |
+| [0007](./0007-material-manager-secondary-window.md) | 蓝图内素材管理使用二级窗口 | accepted | 2026-09-09 |
 
 ## 状态
 

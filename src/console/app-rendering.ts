@@ -37,6 +37,7 @@ import {
 	renderActionEditorActionCardList,
 	renderActionEditorAdvancedWorkspace,
 	renderActionEditorMaterialPoolPage,
+	renderActionEditorMaterialPoolSecondaryWindow,
 	renderActionEditorPickerPage,
 	renderActionEditorPickerSecondaryWindow,
 	renderCustomActionGroupForm,
@@ -592,6 +593,13 @@ export function renderConsoleMarkup({
 		actionGroupMaterialPools,
 		removedActionEditorActionGroupIds,
 	});
+	const activeActionEditorMaterialManagerActionGroup =
+		activeActionEditorMaterialManagerActionGroupId === null
+			? null
+			: (actionEditorModel.actionGroups.find(
+					(actionGroup) =>
+						actionGroup.id === activeActionEditorMaterialManagerActionGroupId,
+					) ?? null);
 	const panelMarkup =
 		activeSection === "suite"
 			? renderPetSuitePanel({
@@ -669,6 +677,18 @@ export function renderConsoleMarkup({
 							: activeSection === "advanced"
 								? renderAdvancedWorkspace()
 								: "";
+	const materialManagerModalMarkup =
+		activeSection === "blueprint" &&
+		activeActionEditorAssetsPage === "material-manager" &&
+		activeActionEditorMaterialManagerActionGroup
+			? renderActionEditorMaterialPoolSecondaryWindow({
+					actionGroup: activeActionEditorMaterialManagerActionGroup,
+					systemItems: systemGalleryItems,
+					galleryItems: scopedGalleryItems,
+					preferencesSnapshot: { gallerySystemItemNames },
+					triggerBindings,
+				})
+			: "";
 
 	return `
 	    <div class="pet-console-shell">
@@ -682,8 +702,9 @@ export function renderConsoleMarkup({
 						aiSettingsPage,
 						activeActionEditorAssetsPage,
 						returnToBlueprint,
-					})}
+	        })}
 	      </main>
+	      ${materialManagerModalMarkup}
 	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
 	    </div>
 	  `.trim();
