@@ -174,6 +174,8 @@ export function createPetRuntime({
   let cursorPollInFlight = false;
   let interactiveStateOperation: Promise<void> = Promise.resolve();
   let feedbackReturnTimeoutId: number | null = null;
+  let previewPaused = false;
+  let activeActionGroupTimer: { startedAtMs: number; remainingMs: number } | null = null;
   let contextMenuPoseReturnTimeoutId: number | null = null;
   let dividerPercent = clampDividerPercent(initialDividerPercent);
   let restDurationOverrides = { ...initialRestDurationOverrides };
@@ -735,6 +737,7 @@ export function createPetRuntime({
     window.clearTimeout(feedbackReturnTimeoutId);
     feedbackReturnTimeoutId = null;
     activeClickFeedbackTimer = null;
+    activeActionGroupTimer = null;
   }
 
   function clearContextMenuPoseReturnTimeout(): void {
@@ -1006,15 +1009,49 @@ export function createPetRuntime({
     delayMs: number = PET_FEEDBACK_DURATION_MS,
   ): void {
     clearFeedbackReturnTimeout();
+    activeActionGroupTimer = { startedAtMs: Date.now(), remainingMs: delayMs };
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
+      activeActionGroupTimer = null;
       clearActiveRuntimeActionGroup();
       applyTransitionPlan(
         orchestrator.handleIntent({ type: "scheduler-return" }),
       );
       scheduler.refresh();
     }, delayMs);
+  }
+
+  function setPreviewPaused(paused: boolean): void {
+    if (previewPaused === paused) return;
+    previewPaused = paused;
+    if (paused) {
+      if (activeActionGroupTimer && feedbackReturnTimeoutId !== null) {
+        activeActionGroupTimer.remainingMs = Math.max(
+          0,
+          activeActionGroupTimer.remainingMs - (Date.now() - activeActionGroupTimer.startedAtMs),
+        );
+        window.clearTimeout(feedbackReturnTimeoutId);
+        feedbackReturnTimeoutId = null;
+      }
+      motionLifecycle.pause();
+      idleAnimationDriver.setRenderingActive(false);
+      return;
+    }
+
+    idleAnimationDriver.setRenderingActive(true);
+    motionLifecycle.resume();
+    if (activeActionGroupTimer && feedbackReturnTimeoutId === null) {
+      const remainingMs = activeActionGroupTimer.remainingMs;
+      activeActionGroupTimer.startedAtMs = Date.now();
+      feedbackReturnTimeoutId = window.setTimeout(() => {
+        feedbackReturnTimeoutId = null;
+        activeActionGroupTimer = null;
+        clearActiveRuntimeActionGroup();
+        applyTransitionPlan(orchestrator.handleIntent({ type: "scheduler-return" }));
+        scheduler.refresh();
+      }, remainingMs);
+    }
   }
 
   function rescheduleActiveClickFeedbackReturn(): void {
@@ -1192,6 +1229,11 @@ export function createPetRuntime({
         scheduler.interrupt();
         applyTransitionPlan(orchestrator.handleIntent({ type: "toggle-working" }));
         scheduler.refresh();
+        return createAcceptedCommandResult();
+      }
+
+      if (command.type === "set-preview-paused") {
+        setPreviewPaused(command.paused);
         return createAcceptedCommandResult();
       }
 

@@ -65,6 +65,22 @@ describe('action workflow preview session', () => {
 		expect(state().phase).toBe('idle');
 	});
 
+	it('pauses an active preview without consuming its action duration', () => {
+		const { preview, chain, state } = mountPreview();
+		preview.play(chain('chain-pet-click.head-feedback-head-pat'));
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS + 500);
+		preview.togglePause();
+		expect(state().paused).toBe(true);
+		vi.advanceTimersByTime(10_000);
+		expect(state().phase).toBe('action');
+		preview.togglePause();
+		expect(state().paused).toBe(false);
+		vi.advanceTimersByTime(1_500);
+		expect(state().phase).toBe('action');
+		vi.advanceTimersByTime(3_000);
+		expect(state().phase).toBe('idle');
+	});
+
 	it('reports image loading failures and clears the current action', () => {
 		const { host, preview, chain, state } = mountPreview();
 		preview.play(chain('chain-pet-click.head-feedback-head-pat'));

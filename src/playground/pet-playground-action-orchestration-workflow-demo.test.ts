@@ -56,6 +56,14 @@ function mountEditableDemo(suite?: PetSuite): { root: HTMLElement; cleanup: () =
 }
 
 describe('pet-playground-action-orchestration-workflow-demo', () => {
+	it('shows play control while the preview is idle', () => {
+		const { root } = mountEditableDemo();
+		const button = root.querySelector<HTMLButtonElement>('[data-action-workflow-toggle-pause]')!;
+		expect(button.getAttribute('aria-label')).toBe('播放试演');
+		expect(button.querySelector('span')?.textContent).toBe('▶');
+		expect(button.disabled).toBe(false);
+	});
+
 	it('renders one action node for multiple triggers and inspects each binding', () => {
 		const { root } = mountEditableDemo();
 		expect(root.querySelectorAll('[data-action-workflow-node="feedback-shy"]')).toHaveLength(1);
@@ -81,7 +89,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
 		expect(root.querySelector('[data-action-workflow-duration="feedback-head-pat"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-edit-assets="feedback-head-pat"]')).not.toBeNull();
-		root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-action="feedback-head-pat"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-toggle-pause]')!.click();
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-current')).toBe('true');
