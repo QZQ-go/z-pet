@@ -80,6 +80,39 @@ function createBundle(): PetSuitePackageBundle {
   };
 }
 
+function createArchiveWithOversizedCentralDirectoryEntry(
+  manifest: PetSuitePackageBundle['manifest'],
+  assetBytes: Uint8Array,
+  oversizedOriginalSize: number,
+): Uint8Array {
+  const archive = zipSync({
+    'manifest.json': strToU8(JSON.stringify(manifest)),
+    'assets/idle.webp': assetBytes,
+  }, { level: 0 });
+  const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+  const decoder = new TextDecoder();
+
+  for (let offset = 0; offset <= archive.byteLength - 46; offset += 1) {
+    if (view.getUint32(offset, true) !== 0x02014b50) {
+      continue;
+    }
+
+    const fileNameLength = view.getUint16(offset + 28, true);
+    const fileNameStart = offset + 46;
+    const fileNameEnd = fileNameStart + fileNameLength;
+    if (fileNameEnd > archive.byteLength) {
+      continue;
+    }
+
+    if (decoder.decode(archive.subarray(fileNameStart, fileNameEnd)) === 'assets/idle.webp') {
+      view.setUint32(offset + 24, oversizedOriginalSize, true);
+      return archive;
+    }
+  }
+
+  throw new Error('Expected assets/idle.webp central directory entry');
+}
+
 function createZip64ArchiveWithoutRequiredExtraField(): Uint8Array {
   const zip = zipSync({ 'manifest.json': strToU8('{}') }, { level: 0 });
   const endOffset = zip.byteLength - 22;
@@ -278,21 +311,21 @@ describe('pet-suite-package-archive', () => {
 
   it('rejects archives whose central directory declares oversized inflated entries', async () => {
     const bundle = createBundle();
-    const oversizedBytes = new Uint8Array(81 * 1024 * 1024);
-    oversizedBytes.set(bundle.assets.idle.bytes);
+    const oversizedOriginalSize = 81 * 1024 * 1024;
     const oversizedManifest = {
       ...bundle.manifest,
       assets: {
         idle: {
           ...bundle.manifest.assets.idle,
-          size: oversizedBytes.byteLength,
+          size: oversizedOriginalSize,
         },
       },
     };
-    const archiveBytes = zipSync({
-      'manifest.json': strToU8(JSON.stringify(oversizedManifest)),
-      'assets/idle.webp': oversizedBytes,
-    }, { level: 9 });
+    const archiveBytes = createArchiveWithOversizedCentralDirectoryEntry(
+      oversizedManifest,
+      bundle.assets.idle.bytes,
+      oversizedOriginalSize,
+    );
 
     expect(archiveBytes.byteLength).toBeLessThan(1024 * 1024);
     await expect(parsePetSuitePackageArchive(archiveBytes)).resolves.toBeNull();
