@@ -15,7 +15,7 @@
 - 试演使用真实翻牌、动作生命周期和时长；重触发先回落，再执行最新目标。
 - 控制台只保留 `交互蓝图` 一个动作创作一级入口；全量动作独立为节点，多入口共享节点，未连接动作仍可编辑与试演。素材总览退出正式路径。
 - 蓝图 inspector 就地编辑停留时长、动作模板与触发方式；未绑定线路点击后就地修复，不再跳转编辑页（见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)）。
-- 画布支持滚轮围绕指针缩放、左键或中键拖动自由平移；拖动结束不触发节点或线路，重置恢复初始视图。
+- 画布区分触控板与鼠标输入：触控板双指平移、捏合缩放，鼠标滚轮缩放，均支持左键或中键拖动；Mac 默认触控板并记住本机选择。缩放围绕指针，拖动结束不触发节点或线路，重置恢复初始视图。
 - 内部编辑子页保持蓝图导航选中并提供返回命令；返回后恢复状态组、所选动作、缩放、画布平移和 inspector 滚动。
 
 这些规则的完整约束见 [收敛纲领](./authoring-convergence-principles.md) 与 [interaction-model.md](./interaction-model.md)，决策依据见 [0001](./decisions/0001-edge-triggered-execution.md)、[0002](./decisions/0002-single-runtime-preview.md)、[0003](./decisions/0003-blueprint-as-primary-console-surface.md)、[0004](./decisions/0004-single-action-authoring-entry.md)、[0005](./decisions/0005-inline-behavior-and-trigger-editing.md)、[0006](./decisions/0006-independent-action-nodes.md)、[0007](./decisions/0007-material-manager-secondary-window.md) 与 [0008](./decisions/0008-selected-node-route-preview.md)。当前控制台一级工作区与 standalone 验证帧共用线路和试演基线，入口收敛只作用于正式控制台；代码与阶段性路线以 [开发路线](../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) 为准。
