@@ -1,7 +1,7 @@
 # 动作编排工作区交互模型
 
 > 状态：active design contract
-> 最后更新：2026-09-09
+> 最后更新：2026-09-10
 
 ## Surface 定位
 
@@ -14,7 +14,7 @@ Main layout: 紧凑状态导航 + 线路画布 + 常驻运行时预览 + inspect
 Information hierarchy: 可触发线路 > 当前执行反馈 > 目标动作组 > 行为与素材详情
 State expression: 静止 / hover / selected / triggered / running / returning / unavailable / error
 Action area: 线路本体与预览标题栏的当前节点播放承担试演触发；节点与 inspector 承担对象检查和编辑
-Scroll owner: 桌面画布视口与 inspector 局部滚动，预览固定；窄窗口工作区滚动
+Scroll owner: 桌面画布自由平移，inspector 局部滚动，预览固定；窄窗口工作区滚动
 Narrow fallback: 状态导航、紧凑预览、线路画布、inspector 顺序堆叠，仍保留线路级触发入口
 Anti-pattern to avoid: 自动轮播、点击节点暗中执行、选中态冒充运行态、装饰性连线、任意连线
 Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone
@@ -43,7 +43,7 @@ Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestrat
 
 蓝图提供动作级“管理素材”“试演”和更多菜单中的受控删除，以及非静息状态组的“新增动作”。素材总览退出正式路径，恢复默认素材位于单动作素材池更多菜单。行为参数（停留时长、动作模板、触发方式）由控制台蓝图 inspector 就地编辑。一个动作可以有多个入口，逐项修改或解除绑定保留其他绑定；完整边界见 [0006](./decisions/0006-independent-action-nodes.md)。
 
-进入子流程前保留当前状态组、所选动作、缩放和画布 / inspector 滚动位置。返回后用最新 active suite 事实重新投影并恢复上述编辑上下文；试演 runtime 不跨页面保留，返回时仍从静息开始。完整边界见 [动作创作收敛纲领](./authoring-convergence-principles.md) 与 [0004](./decisions/0004-single-action-authoring-entry.md)。
+进入子流程前保留当前状态组、所选动作、缩放、画布平移和 inspector 滚动位置。返回后用最新 active suite 事实重新投影并恢复上述编辑上下文；试演 runtime 不跨页面保留，返回时仍从静息开始。完整边界见 [动作创作收敛纲领](./authoring-convergence-principles.md) 与 [0004](./decisions/0004-single-action-authoring-entry.md)。
 
 创建成功时以新动作覆盖原选择，并将新节点带入可见区域；取消创建恢复原上下文。节点由全部动作投影，连线由绑定关系投影，多条线路共享一个节点。没有连线的动作集中在“未连接”区域，以普通状态呈现，仍可编辑、绑定和试演；没有目标的触发只显示紧凑绑定入口，不生成占位动作节点或假连线。
 
@@ -110,6 +110,10 @@ inspector 的“试演”命令直接播放所选动作，包括未连接动作�
 节点绿色底色和实心端口表示桌宠最近已到达的状态：默认静息时点亮出发节点；入场翻牌完成后转到目标动作节点，动作和姿态保持期间持续点亮；回落翻牌完成后恢复出发节点。过渡期间保留上一个已到达节点的绿色，由线路表达正在迁移；入场中途取消时不会提前点亮目标节点。节点选择仍只改变描边与 inspector，不改变运行位置；错误状态不宣称任何节点已成功到达。
 
 ## 可达性与输入
+
+画布使用滚轮围绕鼠标位置缩放，范围为 25%-200%；工具栏缩放以视口中心为锚点，重置恢复初始平移与自适应缩放。左键或中键按住拖动可沿任意方向平移，网格跟随视图变换。空白区域显示抓手，拖动时显示抓取态；位移达到 4px 才进入拖动，拖动结束不触发节点选择或线路试演，轻点仍遵守原点击语义。平移不受内容边界限制，不再依赖画布滚动条；键盘聚焦到画布外的控件时将其带入视口。
+
+平移和缩放不打断试演，试演阶段更新不改变视图位置。切换状态组重置平移，进入素材或创建子流程后返回则恢复原视图；新建成功时将新动作带入可见区域。画布内滚轮不会滚动外层页面，inspector 与窄窗口画布之外保留各自滚动。未绑定触发入口保持在画布视口顶部，不参与节点平移。
 
 - 线路的视觉细线不能等于实际命中区；命中区应满足桌面指针操作的稳定性，同时避免覆盖相邻节点和线路。
 - 边标签与线路属于同一个触发控件，不能产生两次独立执行。

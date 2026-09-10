@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-09-09
+Updated: 2026-09-10
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -15,6 +15,30 @@ Depends-On: -
 Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠交互蓝图工作区开发路线
+
+## 画布平移与滚轮缩放（2026-09-10）
+
+```text
+Surface lane: desktop authoring workspace
+Current object: 当前状态组的动作节点与触发线路
+Primary user task: 拖动浏览画布、围绕指针缩放、选择与试演动作
+Main layout: 既有工具栏 + 画布 + 预览 + inspector
+Information hierarchy: 动作与线路优先，缩放比例保留在工具栏
+State expression: grab / grabbing，点击与拖动按移动阈值区分
+Action area: 画布直接操作；工具栏保留缩放与重置
+Density budget: 沿用现有字号、间距、工具栏尺寸
+Scroll owner: 画布自由平移，inspector 与窄窗口外层各自滚动
+Anti-pattern to avoid: 拖动结束误触试演、缩放重建预览、相机位置丢失
+Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone
+```
+
+实现滚轮围绕指针缩放（25%-200%）、左键或中键拖动平移；拖动超过 4px 后才捕获指针，松开后屏蔽误点击。网格随画布移动和缩放，按钮缩放以视口中心为锚点，重置恢复自适应缩放与初始位置。视口状态改为有符号平移量，并跨选择、试演阶段更新和内部编辑往返保留。
+
+同步补足动作节点行距，避免现有素材与状态内容超出行高后压住下一节点。画布视口显式设置最小宽度为 0，避免图形缩放改变 grid 视口宽度与缩放锚点。
+
+验证：`npm test`（201 文件 / 1955 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过。新增测试覆盖滚轮锚点、line/page delta、缩放边界、拖动误触屏蔽、试演重绘中的拖动、取消与清理，并更新控制台素材管理往返的平移恢复用例。
+
+浏览器 QA（2026-09-10，DPR 1）：本次独立 dev server 使用 `http://localhost:1422`，standalone 路径同上；`1100x760` / `820x620` / `560x420` 的画布视口分别为 `760x659` / `510x519` / `538x445`，自适应缩放分别为 80% / 50% / 55%。补充 `390x844` fallback 与正式 `?view=console&section=blueprint`（1100x760）检查。各尺寸页面无横向 overflow、无可见破图、节点无重叠；最大字号 18px，standalone card-like / shadow 节点计数为 36 / 7。桌面保持画布与详情分栏，窄窗口沿用预览、画布、详情的外层滚动布局；工具栏与预览按钮无重叠。Playwright 真实鼠标验证滚轮锚点偏移小于 0.1px、拖动 70x40px 与画布位移一致、拖动不误选或播放，线路轻点仍进入 action，页面无 JS 错误。ego-browser 截图超时后使用本机 Chrome 的独立 Playwright 实例完成截图与人工检查；截图仅保留于本机 `/tmp`。
 
 ## 选中节点线路播放修复（2026-09-09）
 

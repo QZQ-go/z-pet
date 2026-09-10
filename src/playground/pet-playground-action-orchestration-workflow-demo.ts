@@ -61,8 +61,8 @@ export interface ActionWorkflowWorkspaceState {
 	selectedActionGroupId: string | null;
 	zoom: number;
 	autoFitZoom: boolean;
-	canvasScrollLeft: number;
-	canvasScrollTop: number;
+	canvasPanX: number;
+	canvasPanY: number;
 	inspectorScrollTop: number;
 	revealSelectedAction?: boolean;
 }
@@ -73,8 +73,8 @@ export function createDefaultActionWorkflowWorkspaceState(): ActionWorkflowWorks
 		selectedActionGroupId: null,
 		zoom: 1,
 		autoFitZoom: true,
-		canvasScrollLeft: 0,
-		canvasScrollTop: 0,
+		canvasPanX: 0,
+		canvasPanY: 0,
 		inspectorScrollTop: 0,
 	};
 }
@@ -164,10 +164,12 @@ type WorkflowPhase = WorkflowPreviewPhase;
 
 const GRAPH_WIDTH = 900;
 const GRAPH_PADDING_TOP = 36;
-const GRAPH_ROW_HEIGHT = 132;
+const GRAPH_ROW_HEIGHT = 176;
 const HUB_NODE = { x: 44, width: 240, height: 112 } as const;
 const ACTION_NODE = { x: 600, width: 280, portY: 56 } as const;
 const GRAPH_FIT_PADDING = 40;
+const GRAPH_MIN_ZOOM = 0.25;
+const GRAPH_MAX_ZOOM = 2;
 
 function createGraphLayout(group: WorkflowStateGroup) {
 	let top = GRAPH_PADDING_TOP;
@@ -670,6 +672,8 @@ function setupActionWorkflowInteraction(
 	let selectedPlaybackPending = true;
 	let zoom = workspaceState.zoom;
 	let autoFitZoom = workspaceState.autoFitZoom;
+	let panX = workspaceState.canvasPanX;
+	let panY = workspaceState.canvasPanY;
 	let selectedNodeId = initialSelection.selectedActionGroupId;
 	const currentGroup = (): WorkflowStateGroup => data.viewModel.stateGroups.find((group) => group.id === stateGroupId)!;
 	host.innerHTML = renderWorkspace(data, currentGroup(), selectedNodeId, -1, 'idle', 1, editable);
@@ -681,24 +685,15 @@ function setupActionWorkflowInteraction(
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
 	const previewHost = host.querySelector<HTMLElement>('[data-action-workflow-runtime-pet]')!;
 	const persistWorkspaceState = (): void => {
-		const viewport = host.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
 		workspaceState.stateGroupId = stateGroupId;
 		workspaceState.selectedActionGroupId = selectedNodeId;
 		workspaceState.zoom = zoom;
 		workspaceState.autoFitZoom = autoFitZoom;
-		workspaceState.canvasScrollLeft = viewport?.scrollLeft ?? workspaceState.canvasScrollLeft;
-		workspaceState.canvasScrollTop = viewport?.scrollTop ?? workspaceState.canvasScrollTop;
+		workspaceState.canvasPanX = panX;
+		workspaceState.canvasPanY = panY;
 		workspaceState.inspectorScrollTop = inspectorHost.scrollTop;
 	};
-	const restoreWorkspaceScroll = (): void => {
-		const viewport = host.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
-		if (viewport) {
-			viewport.scrollLeft = workspaceState.canvasScrollLeft;
-			viewport.scrollTop = workspaceState.canvasScrollTop;
-		}
-		inspectorHost.scrollTop = workspaceState.inspectorScrollTop;
-	};
-	restoreWorkspaceScroll();
+	inspectorHost.scrollTop = workspaceState.inspectorScrollTop;
 	persistWorkspaceState();
 
 	const resolveEffectiveZoom = (): number => {
@@ -710,7 +705,35 @@ function setupActionWorkflowInteraction(
 		if (!available || available <= 0) {
 			return zoom;
 		}
-		return Math.min(1, Math.max(0.7, Math.floor((available / GRAPH_WIDTH) * 20) / 20));
+		return Math.min(1, Math.max(GRAPH_MIN_ZOOM, Math.floor((available / GRAPH_WIDTH) * 20) / 20));
+	};
+	const syncCanvasTransform = (): void => {
+		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const graph = viewport.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		const size = graph.parentElement!;
+		const scale = resolveEffectiveZoom();
+		size.style.width = `${GRAPH_WIDTH * scale}px`;
+		size.style.height = `${createGraphLayout(currentGroup()).height * scale}px`;
+		size.style.transform = `translate(${panX}px, ${panY}px)`;
+		graph.style.transform = `scale(${scale})`;
+		viewport.style.backgroundSize = `${16 * scale}px ${16 * scale}px`;
+		viewport.style.backgroundPosition = `${size.offsetLeft + panX}px ${size.offsetTop + panY}px`;
+		canvasHost.querySelector<HTMLElement>('[data-action-workflow-zoom]')!.textContent = `${Math.round(scale * 100)}%`;
+		canvasHost.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.disabled = scale >= GRAPH_MAX_ZOOM;
+		canvasHost.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-out]')!.disabled = scale <= GRAPH_MIN_ZOOM;
+	};
+	const setCanvasZoom = (nextZoom: number, clientX?: number, clientY?: number): void => {
+		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const graphRect = viewport.querySelector<HTMLElement>('[data-action-workflow-graph]')!.getBoundingClientRect();
+		const viewportRect = viewport.getBoundingClientRect();
+		const previousZoom = resolveEffectiveZoom();
+		zoom = Math.min(GRAPH_MAX_ZOOM, Math.max(GRAPH_MIN_ZOOM, nextZoom));
+		autoFitZoom = false;
+		// Keep the graph point under the pointer (or viewport center) stationary.
+		panX += ((clientX ?? viewportRect.left + viewport.clientWidth / 2) - graphRect.left) * (1 - zoom / previousZoom);
+		panY += ((clientY ?? viewportRect.top + viewport.clientHeight / 2) - graphRect.top) * (1 - zoom / previousZoom);
+		syncCanvasTransform();
+		persistWorkspaceState();
 	};
 	const resolveSelectedPreviewChain = (): WorkflowChain | null =>
 		currentGroup().chains.find((chain) => chain.action.id === selectedNodeId && canPreviewChain(data, chain)) ?? null;
@@ -724,10 +747,8 @@ function setupActionWorkflowInteraction(
 		button.querySelector('span')!.textContent = selectedPlaybackPending ? '▶' : '↻';
 	};
 
+	let restoringCanvasFocus = false;
 	const renderCanvas = (): void => {
-		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
-		const scrollLeft = viewport?.scrollLeft ?? 0;
-		const scrollTop = viewport?.scrollTop ?? 0;
 		const focused = document.activeElement instanceof HTMLElement && canvasHost.contains(document.activeElement)
 			? document.activeElement : null;
 		const focusedChain = focused?.dataset.actionWorkflowEdgeTriggerChain;
@@ -735,13 +756,13 @@ function setupActionWorkflowInteraction(
 		const group = currentGroup();
 		const activeIndex = group.chains.findIndex((chain) => chain.id === playback.chain?.id);
 		canvasHost.innerHTML = renderGraphCanvas(data, group, selectedNodeId, activeIndex, playback.phase, resolveEffectiveZoom(), settledActionId);
-		const nextViewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
-		nextViewport.scrollLeft = scrollLeft;
-		nextViewport.scrollTop = scrollTop;
+		syncCanvasTransform();
 		if (focusedChain || focusedNode) {
+			restoringCanvasFocus = true;
 			Array.from(canvasHost.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
 				focusedChain ? button.dataset.actionWorkflowEdgeTriggerChain === focusedChain : button.dataset.actionWorkflowNode === focusedNode,
 			)?.focus({ preventScroll: true });
+			restoringCanvasFocus = false;
 		}
 	};
 	const renderInspectorSelection = (): void => {
@@ -779,9 +800,10 @@ function setupActionWorkflowInteraction(
 		preview.stop();
 		stateGroupId = nextStateGroupId;
 		selectedNodeId = currentGroup().actions[0]?.id ?? currentGroup().chains[0]?.action.id ?? '';
-		workspaceState.canvasScrollLeft = 0;
-		workspaceState.canvasScrollTop = 0;
+		panX = 0;
+		panY = 0;
 		workspaceState.inspectorScrollTop = 0;
+		inspectorHost.scrollTop = 0;
 		host.querySelector<HTMLElement>('[data-action-workflow-state]')!.dataset.actionWorkflowState = stateGroupId;
 		const currentStateSelect = tabBarHost.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
 		if (currentStateSelect) currentStateSelect.value = stateGroupId;
@@ -1012,21 +1034,96 @@ function setupActionWorkflowInteraction(
 			selectedPlaybackPending = true;
 			syncPlaybackControl();
 		} else if ('actionWorkflowZoomIn' in button.dataset) {
-			zoom = Math.min(1.25, Math.round((resolveEffectiveZoom() + 0.1) * 10) / 10);
-			autoFitZoom = false;
+			setCanvasZoom(Math.round((resolveEffectiveZoom() + 0.1) * 100) / 100);
+			return;
 		} else if ('actionWorkflowZoomOut' in button.dataset) {
-			zoom = Math.max(0.7, Math.round((resolveEffectiveZoom() - 0.1) * 10) / 10);
-			autoFitZoom = false;
+			setCanvasZoom(Math.round((resolveEffectiveZoom() - 0.1) * 100) / 100);
+			return;
 		} else if ('actionWorkflowZoomReset' in button.dataset) {
 			zoom = 1;
 			autoFitZoom = true;
+			panX = 0;
+			panY = 0;
+			syncCanvasTransform();
+			persistWorkspaceState();
+			return;
 		}
 		renderCanvas();
 		persistWorkspaceState();
 	};
 
 	const handleResize = (): void => {
-		if (autoFitZoom) renderCanvas();
+		if (autoFitZoom) syncCanvasTransform();
+	};
+	let drag: { pointerId: number; x: number; y: number; active: boolean } | null = null;
+	let suppressCanvasClick = false;
+	const graphViewportFor = (target: EventTarget | null): HTMLElement | null =>
+		target instanceof Element && !target.closest('.pet-action-workflow__unbound-triggers')
+			? target.closest<HTMLElement>('[data-action-workflow-graph-viewport]') : null;
+	const finishCanvasDrag = (): void => {
+		const pointerId = drag?.pointerId;
+		if (drag?.active) suppressCanvasClick = true;
+		drag = null;
+		canvasHost.classList.remove('is-panning');
+		if (pointerId !== undefined && canvasHost.hasPointerCapture?.(pointerId)) canvasHost.releasePointerCapture(pointerId);
+	};
+	const handleCanvasPointerDown = (event: PointerEvent): void => {
+		suppressCanvasClick = false;
+		if (drag || !graphViewportFor(event.target) || (event.button !== 0 && event.button !== 1) || event.isPrimary === false) return;
+		drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+		if (event.button === 1) event.preventDefault();
+	};
+	const handleCanvasPointerMove = (event: PointerEvent): void => {
+		if (!drag || event.pointerId !== drag.pointerId) return;
+		if (event.buttons === 0) { finishCanvasDrag(); return; }
+		const dx = event.clientX - drag.x;
+		const dy = event.clientY - drag.y;
+		if (!drag.active && Math.hypot(dx, dy) < 4) return;
+		if (!drag.active) {
+			drag.active = true;
+			// Playback may replace the viewport during a drag; capture its stable host.
+			canvasHost.setPointerCapture?.(event.pointerId);
+			canvasHost.classList.add('is-panning');
+		}
+		event.preventDefault();
+		panX += dx;
+		panY += dy;
+		drag.x = event.clientX;
+		drag.y = event.clientY;
+		syncCanvasTransform();
+		persistWorkspaceState();
+	};
+	const handleCanvasPointerEnd = (event: PointerEvent): void => {
+		if (drag?.pointerId === event.pointerId) finishCanvasDrag();
+	};
+	const handleCanvasClick = (event: MouseEvent): void => {
+		if (!suppressCanvasClick || event.detail === 0) return;
+		suppressCanvasClick = false;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+	};
+	const handleCanvasDragStart = (event: DragEvent): void => {
+		if (graphViewportFor(event.target)) event.preventDefault();
+	};
+	const handleCanvasWheel = (event: WheelEvent): void => {
+		const viewport = graphViewportFor(event.target);
+		if (!viewport) return;
+		event.preventDefault();
+		const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+		const delta = Math.max(-240, Math.min(240, event.deltaY * unit));
+		if (delta) setCanvasZoom(resolveEffectiveZoom() * Math.exp(-delta * 0.002), event.clientX, event.clientY);
+	};
+	const handleCanvasFocus = (event: FocusEvent): void => {
+		const viewport = graphViewportFor(event.target);
+		if (!viewport || drag || restoringCanvasFocus || !(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
+		const bounds = viewport.getBoundingClientRect();
+		const target = event.target.getBoundingClientRect();
+		const revealOffset = (start: number, end: number, min: number, max: number): number =>
+			start < min ? min - start : end > max ? Math.max(min - start, max - end) : 0;
+		panX += revealOffset(target.left, target.right, bounds.left + 12, bounds.right - 12);
+		panY += revealOffset(target.top, target.bottom, bounds.top + 12, bounds.bottom - 12);
+		syncCanvasTransform();
+		persistWorkspaceState();
 	};
 	const handleKeydown = (event: KeyboardEvent): void => {
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu][open]');
@@ -1040,6 +1137,16 @@ function setupActionWorkflowInteraction(
 	host.addEventListener('input', handleInspectorInput);
 	host.addEventListener('change', handleInspectorChange);
 	host.addEventListener('keydown', handleKeydown);
+	canvasHost.addEventListener('pointerdown', handleCanvasPointerDown);
+	canvasHost.addEventListener('lostpointercapture', finishCanvasDrag);
+	canvasHost.addEventListener('click', handleCanvasClick, true);
+	canvasHost.addEventListener('dragstart', handleCanvasDragStart);
+	canvasHost.addEventListener('wheel', handleCanvasWheel, { passive: false });
+	canvasHost.addEventListener('focusin', handleCanvasFocus);
+	window.addEventListener('pointermove', handleCanvasPointerMove);
+	window.addEventListener('pointerup', handleCanvasPointerEnd);
+	window.addEventListener('pointercancel', handleCanvasPointerEnd);
+	window.addEventListener('blur', finishCanvasDrag);
 	tabBarHost.addEventListener('change', handleStateSelect);
 	if (tabBarHost !== host) {
 		tabBarHost.addEventListener('click', handleClick);
@@ -1049,20 +1156,32 @@ function setupActionWorkflowInteraction(
 		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
 		const top = createGraphLayout(currentGroup()).positions.get(selectedNodeId);
 		if (viewport && top !== undefined) {
-			viewport.scrollTop = Math.max(0, top * resolveEffectiveZoom() - viewport.clientHeight / 3);
-			viewport.scrollLeft = Math.max(0, (ACTION_NODE.x + ACTION_NODE.width) * resolveEffectiveZoom() - viewport.clientWidth + 24);
+			panY = viewport.clientHeight / 3 - top * resolveEffectiveZoom();
+			panX = viewport.clientWidth / 2 - (ACTION_NODE.x + ACTION_NODE.width / 2) * resolveEffectiveZoom();
+			syncCanvasTransform();
 		}
 		workspaceState.revealSelectedAction = false;
 		persistWorkspaceState();
 	}
 
 	return () => {
+		finishCanvasDrag();
 		persistWorkspaceState();
 		preview.destroy();
 		host.removeEventListener('click', handleClick);
 		host.removeEventListener('input', handleInspectorInput);
 		host.removeEventListener('change', handleInspectorChange);
 		host.removeEventListener('keydown', handleKeydown);
+		canvasHost.removeEventListener('pointerdown', handleCanvasPointerDown);
+		canvasHost.removeEventListener('lostpointercapture', finishCanvasDrag);
+		canvasHost.removeEventListener('click', handleCanvasClick, true);
+		canvasHost.removeEventListener('dragstart', handleCanvasDragStart);
+		canvasHost.removeEventListener('wheel', handleCanvasWheel);
+		canvasHost.removeEventListener('focusin', handleCanvasFocus);
+		window.removeEventListener('pointermove', handleCanvasPointerMove);
+		window.removeEventListener('pointerup', handleCanvasPointerEnd);
+		window.removeEventListener('pointercancel', handleCanvasPointerEnd);
+		window.removeEventListener('blur', finishCanvasDrag);
 		tabBarHost.removeEventListener('change', handleStateSelect);
 		if (tabBarHost !== host) {
 			tabBarHost.removeEventListener('click', handleClick);

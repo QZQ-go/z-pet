@@ -55,6 +55,12 @@ function mountEditableDemo(suite?: PetSuite): { root: HTMLElement; cleanup: () =
 	return { root, cleanup };
 }
 
+function pointer(target: EventTarget, type: string, x: number, y: number): void {
+	const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1 });
+	Object.defineProperty(event, 'pointerId', { value: 1 });
+	target.dispatchEvent(event);
+}
+
 describe('pet-playground-action-orchestration-workflow-demo', () => {
 	it('keeps two contextual playback controls', () => {
 		const { root } = mountEditableDemo();
@@ -201,6 +207,96 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('110%');
 		expect(root.querySelector('[data-action-workflow-graph]')?.getAttribute('style')).toContain('scale(1.1)');
 		cleanup();
+	});
+
+	it('anchors wheel zoom at the pointer without rebuilding the graph or live preview', () => {
+		const { root } = mountDemo();
+		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const stage = root.querySelector('[data-action-workflow-runtime-pet]')!.firstElementChild;
+		vi.spyOn(graph, 'getBoundingClientRect').mockReturnValue({ left: 20, top: 30 } as DOMRect);
+		const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 220, clientY: 130, deltaY: -100 });
+		graph.dispatchEvent(wheel);
+		const scale = Number(graph.style.transform.match(/scale\(([^)]+)\)/)?.[1]);
+		const [x, y] = graph.parentElement!.style.transform.match(/-?[\d.]+/g)!.map(Number);
+		expect(scale).toBeCloseTo(Math.exp(0.2));
+		expect(20 + x + 200 * scale).toBeCloseTo(220);
+		expect(30 + y + 100 * scale).toBeCloseTo(130);
+		expect(wheel.defaultPrevented).toBe(true);
+		expect(root.querySelector('[data-action-workflow-graph]')).toBe(graph);
+		expect(root.querySelector('[data-action-workflow-runtime-pet]')!.firstElementChild).toBe(stage);
+		const outsideWheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 });
+		root.querySelector('[data-action-workflow-inspector-host]')!.dispatchEvent(outsideWheel);
+		expect(outsideWheel.defaultPrevented).toBe(false);
+		expect(viewport.scrollTop).toBe(0);
+	});
+
+	it('supports line and page wheel deltas, clamps zoom, and resets pan', () => {
+		const { root } = mountDemo();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		Object.defineProperty(viewport, 'clientHeight', { value: 400 });
+		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -3, deltaMode: 1 }));
+		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('110%');
+		for (let i = 0; i < 10; i++) viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -1, deltaMode: 2 }));
+		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('200%');
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.disabled).toBe(true);
+		for (let i = 0; i < 10; i++) viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 1, deltaMode: 2 }));
+		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('25%');
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-out]')!.disabled).toBe(true);
+		pointer(viewport, 'pointerdown', 100, 100);
+		pointer(window, 'pointermove', 170, 80);
+		pointer(window, 'pointerup', 170, 80);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-reset]')!.click();
+		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('100%');
+		expect(root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!.style.transform).toBe('translate(0px, 0px)');
+	});
+
+	it('pans from nodes and edges without selecting or triggering on drag release', () => {
+		const { root } = mountDemo();
+		const selected = root.querySelector('[data-action-workflow-node][aria-pressed="true"]')!.getAttribute('data-action-workflow-node');
+		for (const selector of ['[data-action-workflow-node="feedback-phone-call"]', '[data-action-workflow-edge-trigger-chain]']) {
+			const target = root.querySelector(selector)!;
+			pointer(target, 'pointerdown', 100, 100);
+			pointer(window, 'pointermove', 160, 140);
+			expect(root.querySelector('.is-panning')).not.toBeNull();
+			pointer(window, 'pointerup', 160, 140);
+			const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+			target.dispatchEvent(click);
+			expect(click.defaultPrevented).toBe(true);
+			expect(root.querySelector('.is-panning')).toBeNull();
+			expect(root.querySelector('[data-action-workflow-node][aria-pressed="true"]')!.getAttribute('data-action-workflow-node')).toBe(selected);
+			expect(root.querySelector('[data-action-workflow-runtime]')!.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
+		}
+		expect(root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!.style.transform).toBe('translate(120px, 80px)');
+		const node = root.querySelector('[data-action-workflow-node="feedback-phone-call"]')!;
+		pointer(node, 'pointerdown', 100, 100);
+		pointer(window, 'pointermove', 102, 101);
+		pointer(window, 'pointerup', 102, 101);
+		node.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+		expect(root.querySelector('[data-action-workflow-node="feedback-phone-call"]')!.getAttribute('aria-pressed')).toBe('true');
+		expect(root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!.style.transform).toBe('translate(120px, 80px)');
+	});
+
+	it('continues dragging across playback rerenders and clears pointer handlers on cancel and cleanup', () => {
+		vi.useFakeTimers();
+		const { root, cleanup } = mountDemo();
+		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger-chain]')!.click();
+		const viewport = root.querySelector('[data-action-workflow-graph-viewport]')!;
+		pointer(viewport, 'pointerdown', 100, 100);
+		pointer(window, 'pointermove', 120, 110);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(root.querySelector('[data-action-workflow-graph-viewport]')).not.toBe(viewport);
+		pointer(window, 'pointermove', 150, 140);
+		expect(root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!.style.transform).toBe('translate(50px, 40px)');
+		pointer(window, 'pointercancel', 150, 140);
+		pointer(window, 'pointermove', 180, 180);
+		expect(root.querySelector('.is-panning')).toBeNull();
+		expect(root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!.style.transform).toBe('translate(50px, 40px)');
+		cleanup();
+		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		const transform = graph.style.transform;
+		graph.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -120 }));
+		expect(graph.style.transform).toBe(transform);
 	});
 
 	it('defaults to the user feedback group projected from the real model', () => {

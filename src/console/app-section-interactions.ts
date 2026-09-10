@@ -728,7 +728,7 @@ export function mountActiveConsoleSectionInteractions({
 					workspace.selectedActionGroupId = selection.actionGroupId;
 					workspace.stateGroupId = selection.stateGroupId;
 					workspace.revealSelectedAction = true;
-					workspace.canvasScrollTop = 0;
+					workspace.canvasPanY = 0;
 					workspace.inspectorScrollTop = 0;
 				}
 				setActiveSection("blueprint");
