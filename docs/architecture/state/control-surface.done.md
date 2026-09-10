@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-28
-> 更新触发：记录 Windows native renderer 控制入口与实验开关边界
+> 最后更新：2026-09-08
+> 更新触发：主窗口缩放和旧位置兼容写入的持久化失败边界
 
 ## 职责
 
@@ -29,6 +29,7 @@
 - `src/pet-app/control-surface.ts`：主桌宠窗口内的控制入口 controller，保留右键菜单、缩放编辑、命令分发、窗口交互和 mount 装配接线
 - `src/pet-app/control-surface-menu.ts`：右键菜单定位与 viewport safe inset helper
 - `src/pet-app/control-surface-resize-actions.ts`：主窗口 resize 编辑的 scale label、百分比解析、可编辑范围、手动角点拖拽 scale 计算和 `ResizeCorner` 类型
+- `src/pet-app/preferences-persistence.ts`：主窗口缩放和旧位置兼容写入的失败边界，仅捕获偏好持久化异常并记录本机诊断
 - `src/pet-app/control-surface-window-actions.ts`：主桌宠控制入口到默认聊天窗口、控制台窗口和控制台可见性查询的 shell action adapter
 - `src/pet-app/pet-context-menu-actions.ts`：桌面态与聊天态共用的菜单 action model、label 和 availability 映射
 - `src/chat/pet-chat-app.ts`：聊天窗口 companion stage 的桌宠本体右键 host、聊天态菜单动作分派和触摸事件 host
@@ -67,6 +68,7 @@
 - 主窗口四角拉伸实验态使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；编辑态窗口布局跟随当前草稿 scale，角点拖拽按对角锚点保持图片向拖拽方向生长；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
 - Tauri 运行时默认缩放入口不进入主窗口角点编辑态，而是打开独立 `pet-resize-editor` 窗口；打开前如果当前桌宠位置会让预览或底部控件贴近屏幕可用区域边缘，主窗口会先临时移动到安全位置；该独立编辑器承接 slider 预览、底部中心对齐和最终 scale 提交，主窗口负责发起 handoff，并在取消 / 打开失败时恢复原位置，在保存时按编辑器返回的最终底部中心落位
 - 分发隐藏桌宠、关闭窗口、打开控制台等动作
+- 主窗口角点编辑和独立缩放编辑器完成缩放时，存储失败不撤销已经显示的本次缩放，也不阻断编辑退出、原生窗口显示或位置恢复。偏好 service 仍保留最后一次成功配置；主窗口以 `pet-host-preferences-save-failed` 诊断明确记录本次缩放尚未保存，不发布保存成功。旧窗口位置兼容字段写入失败同样不能阻断 Host Shell 的原生位置保存或恢复；这些边界只捕获 `PetPreferencesPersistenceError`，其他异常保持可见。
 - 主桌宠右键菜单承接轻量 `省电模式` checkbox；它只更新全局 `PetPreferences.performancePowerMode`，由应用状态层重新解析 performance profile，运行时只消费整理后的 profile
 - 未来分发切换套组、打开套组管理表面、导入或导出套组等动作
 
@@ -168,7 +170,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 桌面 resize 的 label 和 slider 起点必须来自用户保存的 configured scale 在当前用户可编辑范围内的投影；主窗口用户可调范围当前收敛在 `50%` 到 `100%`。屏幕可用高度、最大编辑画布、历史大于 `100%` 的配置值和 native resize echo 只能影响当前 effective 显示、草稿预览或窗口纠偏，不能在保存前写回 preferences。
 - 桌面 resize 即使扩展出透明编辑画布，也不应把整块画布都视为交互区；运行时通过全局 cursor polling 得到窗口内坐标后，应向控制面询问该点是否命中主体、resize 角点或底部 resize 控制面板窄列，再决定 `setIgnoreCursorEvents` 的交互状态。底部控制面板窄列可以保留有限的横向和纵向容错，避免保存 / 取消按钮因坐标或 DOMRect 偏移变成系统级点击穿透。
 - 独立控制台继续承担更重、更持久的 authoring 职责，应被视为默认的长期 authoring 表面。
-- 独立控制台中的 `交互蓝图` 是动作编辑分组的一级工作区，直接承接 active suite 的线路理解、状态组切换、常驻试演和动作节点检查；`动作素材`、`动作编辑`、`新增动作` 继续承接各自的编辑与保存能力。
+- 独立控制台中的 `交互蓝图` 是唯一的动作创作一级入口，直接承接 active suite 的线路理解、状态组切换、常驻试演和动作节点检查；`动作素材`、`动作编辑`、`新增动作` 保留为蓝图内部子 route，继续复用各自的编辑与保存能力，但不进入全局导航。
 - 桌宠本体右键菜单中的控制台入口表达“找回 / 进入控制台”的用户意图；控制台窗口已打开时应复用并聚焦既有窗口，不应要求用户先关闭再打开。
 - 桌宠本体右键菜单中的 `省电模式` 是轻量即时开关，不替代控制台 authoring surface；它只能改 `performancePowerMode` 这类全局偏好，不应在菜单内承载复杂性能配置。
 - 桌宠实验室不再作为默认产品入口。右键菜单和聊天态菜单不显示实验室动作，控制台侧边栏不显示 Lab section；历史 `?view=lab` 可以作为开发 fallback / 局部验证入口保留，但不应重新成为产品导航默认。后续桌宠生成优先通过外部 Agent skill / toolchain 产出 `.zpet`，再由控制台套组导入链路安装。

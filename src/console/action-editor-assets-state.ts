@@ -2,6 +2,11 @@ import type {
   CustomActionGroupDraft,
   PetActionEditorActionGroupFilter,
 } from "./action-editor";
+import type { PetActionEditorStateGroupId } from "../suite/pet-action-editor-model";
+import {
+  createDefaultActionWorkflowWorkspaceState,
+  type ActionWorkflowWorkspaceState,
+} from "../playground/pet-playground-action-orchestration-workflow-demo";
 
 export type PetActionEditorAssetsPage =
   | "list"
@@ -10,6 +15,11 @@ export type PetActionEditorAssetsPage =
   | "material-manager"
   | "create-group"
   | "create-group-picker";
+
+export interface ActionEditorBlueprintSelection {
+  actionGroupId: string;
+  stateGroupId: PetActionEditorStateGroupId;
+}
 
 export interface ActionEditorPanelState {
   activeAssetsPage: PetActionEditorAssetsPage;
@@ -28,6 +38,7 @@ export interface ActionEditorPanelState {
   activePreviewMaterialId: string | null;
   activeTriggerToken: string | null;
   returnToBlueprint: boolean;
+  blueprintWorkspaceState: ActionWorkflowWorkspaceState;
 }
 
 export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
@@ -48,6 +59,7 @@ export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
     activePreviewMaterialId: null,
     activeTriggerToken: null,
     returnToBlueprint: false,
+    blueprintWorkspaceState: createDefaultActionWorkflowWorkspaceState(),
   };
 }
 

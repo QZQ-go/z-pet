@@ -5,6 +5,7 @@ import {
   type PetActionEditorSuiteActionGroupInput,
 } from '../suite/pet-action-editor-model';
 import { clonePetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
+import { updatePetActionGroupState } from '../suite/pet-action-group-updates';
 import {
   clonePetAiPersona,
 } from '../ai/pet-ai-persona';
@@ -279,6 +280,8 @@ export function updateActiveSuite(
   preferences: PetPreferences,
   suitePatch: Partial<Omit<PetSuite, 'id' | 'name'>>,
 ): PetPreferences {
+  const actionState = updatePetActionGroupState(getActiveSuite(preferences), suitePatch);
+  suitePatch = { ...suitePatch, ...actionState };
   const activeSuiteId = preferences.suiteLibrary.activeSuiteId;
   const suiteLibrary = {
     ...preferences.suiteLibrary,

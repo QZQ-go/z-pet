@@ -36,7 +36,7 @@ rg "关键词" \
 | 判断文档目录归属 | [README.md](./README.md) | `docs/architecture/`、`docs/product/`、`docs/design/`、`docs/development/` |
 | 修改或交付子模块 | [README.md#子模块开发交付](./README.md#子模块开发交付) | [tools/z-pet-tool/](../tools/z-pet-tool/)、`npm run check:submodules` |
 | 查当前任务（开发 / bug / 调研 / 治理） | [tasks/INDEX.md](./tasks/INDEX.md)、[tasks/README.md](./tasks/README.md) | 按任务文档指定；任务用 `ZP-YYYY-NNNN` ID 检索 |
-| 查事件留痕与审计 | [logs/README.md](./logs/README.md) | `rg "ZP-2026-NNNN" docs/logs/` |
+| 查事件留痕与审计 | [records/README.md](./records/README.md) | `rg "ZP-2026-NNNN" docs/records/` |
 | 查全局决策（ADR） | [KB/decisions/README.md](./KB/decisions/README.md) | - |
 | 查外部调查与原始物料 | [material/README.md](./material/README.md)（存量调查见 [navigation/](./navigation/README.md)） | - |
 
@@ -64,5 +64,5 @@ rg "关键词" \
 - `docs/learning/` 是排障经验，适合找线索；当前代码位置仍以 architecture 与 codebase organization 为准。
 - `docs/tasks/` 是任务生命周期（状态目录是唯一权威）；结论稳定后回填 product / architecture / design / KB，完成文档移入 `docs/tasks/done/`。
 - `docs/development/` 与 `docs/issue/` 是 v2.0 治理前的历史区；新任务一律进 `docs/tasks/`，不要在两套目录写双份正文。
-- `docs/logs/` 是事件账本，不是事实源；稳定结论应提纯到 KB 侧文档。
+- `docs/records/` 是事件账本（2026-09-09 前名为 `docs/logs/`），不是事实源；稳定结论应提纯到 KB 侧文档。
 - `tools/z-pet-tool` 是独立素材生产工具链子模块，不是当前 Tauri 运行时依赖。

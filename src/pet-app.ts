@@ -9,6 +9,7 @@ import { createPetAppInitialMountState } from "./pet-app/initial-mount-state";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
+import { persistPetHostPreference } from './pet-app/preferences-persistence';
 import { createMountedPetRuntime } from "./pet-app/runtime";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
@@ -445,7 +446,10 @@ export function mountPetApp(
 		};
 		if (shouldRestoreOriginalPosition) {
 			await windowController.setWindowOuterPosition?.(visibleOuterPositionPhysicalPx);
-			preferencesService.setPetWindowPosition(visibleOuterPositionPhysicalPx);
+			persistPetHostPreference(
+				() => preferencesService.setPetWindowPosition(visibleOuterPositionPhysicalPx),
+				'legacy-window-position',
+			);
 		}
 		recordRendererDiagnostic({
 			surface: "main",
@@ -504,7 +508,10 @@ export function mountPetApp(
 			}
 
 			await windowController.setWindowOuterPosition?.(outerPositionPhysicalPx);
-			preferencesService.setPetWindowPosition(outerPositionPhysicalPx);
+			persistPetHostPreference(
+				() => preferencesService.setPetWindowPosition(outerPositionPhysicalPx),
+				'legacy-window-position',
+			);
 		};
 			const unlisteners: Array<() => void> = [];
 			let editorPresenceWatchdog: number | null = null;
@@ -553,7 +560,7 @@ export function mountPetApp(
 						event.payload.previewBottomCenterPhysicalPx,
 					)
 						.then(() => {
-							preferencesService.setConfiguredPetScale(nextScale);
+							persistPetHostPreference(() => preferencesService.setConfiguredPetScale(nextScale), 'resize-scale');
 						})
 							.finally(async () => {
 								await restoreMainWindow();

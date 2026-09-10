@@ -1,6 +1,6 @@
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
-import type { PetPreferences } from "../state/pet-preferences";
+import type { PetPreferences, PetSuite } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
@@ -132,6 +132,13 @@ export function mountSuitePanelInteractions({
 }: MountSuitePanelInteractionsOptions): void {
 	let hatchPackageReview: HatchPackageReviewState | null = null;
 	let isToolbarMenuOpen = false;
+
+	const saveImportedSuite = (before: PetPreferences, imported: PetPreferences, importedSuiteId?: string): PetSuite => {
+		const suite = resolveNewImportedSuite(before, imported, importedSuiteId);
+		if (!suite) throw new Error("Imported package did not contain a new suite");
+		const saved = applyLocalPreferenceUpdate(() => preferencesService.appendImportedSuite(suite));
+		return saved.suiteLibrary.suites[saved.suiteLibrary.suites.length - 1];
+	};
 
 	const updateSuiteMenuPosition = (): void => {
 		suiteMenus.forEach((menu) => {
@@ -359,12 +366,10 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const importedSuite = resolveNewImportedSuite(
+			const importedSuite = saveImportedSuite(
 				preferencesBeforeImport,
 				importResult.preferences,
-			);
-			applyLocalPreferenceUpdate(() =>
-				preferencesService.replacePreferences(importResult.preferences),
+				importResult.importedSuiteId,
 			);
 			resetActionEditorPickerState();
 			clearGalleryMenu();
@@ -508,14 +513,12 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const importedSuite = resolveNewImportedSuite(
+			const importedSuite = saveImportedSuite(
 				preferencesBeforeImport,
 				importResult.preferences,
+				importResult.importedSuiteId,
 			);
 			closeHatchPackageReview();
-			applyLocalPreferenceUpdate(() =>
-				preferencesService.replacePreferences(importResult.preferences),
-			);
 			resetActionEditorPickerState();
 			clearGalleryMenu();
 			setOpenSuiteMenuId(null);
@@ -946,17 +949,20 @@ function clamp(value: number, min: number, max: number): number {
 function resolveNewImportedSuite(
 	beforeImport: PetPreferences,
 	afterImport: PetPreferences,
-): { id: string; name: string } | null {
+	importedSuiteId?: string,
+): PetSuite | null {
+	if (importedSuiteId) {
+		return afterImport.suiteLibrary.suites.find((suite) => suite.id === importedSuiteId) ?? null;
+	}
 	const existingSuiteIds = new Set(
 		beforeImport.suiteLibrary.suites.map((suite) => suite.id),
 	);
-	const importedSuite = afterImport.suiteLibrary.suites.find(
-		(suite) => !existingSuiteIds.has(suite.id),
-	);
+	// Importers append the installed suite after the snapshot they refreshed before installation.
+	const importedSuite = afterImport.suiteLibrary.suites[afterImport.suiteLibrary.suites.length - 1];
 	const importedSuiteName = importedSuite?.name.trim();
 
-	return importedSuite && importedSuiteName
-		? { id: importedSuite.id, name: importedSuiteName }
+	return importedSuite && importedSuiteName && !existingSuiteIds.has(importedSuite.id)
+		? importedSuite
 		: null;
 }
 
@@ -976,7 +982,7 @@ function focusImportedSuiteSwitchAction(
 }
 
 function focusActionEditorNavigation(root: HTMLElement): void {
-	root.querySelector<HTMLButtonElement>('[data-console-nav="assets"]')?.focus();
+	root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')?.focus();
 }
 
 function setSuitePackageImportBusyState({

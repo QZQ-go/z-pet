@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-02
-> 更新触发：DComp gate PR #2 合并后，回填 Windows DComp 原生桌宠表面与 WebView 主窗口的显隐联动边界
+> 最后更新：2026-09-08
+> 更新触发：补齐持久化聊天图片的 asset protocol 目录权限，并明确数据库与凭据不经该协议暴露
 
 ## 职责
 
@@ -168,7 +168,9 @@ Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id �
 `src-tauri/tauri.conf.json` 启用了 Tauri asset protocol：
 
 - CSP 允许图片来源：`'self' asset: http://asset.localhost blob: data:`
-- asset protocol scope 限定为：`$APPLOCALDATA/pet-images/**`
+- asset protocol scope 仅允许：`$APPLOCALDATA/pet-images/**` 与 `$APPLOCALDATA/chat/attachments/**`
+
+聊天图片附件由 `src-tauri/src/commands/chat_database/attachments.rs` 写入 app local data 下的 `chat/attachments/<session-id>/`。`src/chat/chat-attachment-storage.ts` 在写入后和恢复历史附件时，通过原生命令取得附件路径，再用 `convertFileSrc()` 生成图片 URL；因此附件目录必须包含在 asset protocol scope 内。这个授权只覆盖附件子目录，不能扩展到整个 `$APPLOCALDATA/chat/**`、`$APPLOCALDATA/**` 或 `$HOME/**`；聊天 SQLite 数据库及其 WAL / SHM 文件、偏好文件和 `~/.zpet/credentials.json` 均不通过 asset protocol 暴露。附件命令本身继续负责相对路径校验与 symlink 防护。
 
 这表示 Host Shell 只提供“本机 app data 素材可以被前端安全读取”的宿主通道。素材路径是否合法、素材属于 built-in / user asset / gallery / suite package 的哪一层，应继续由素材和套组文档约束：
 

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-28
-> 更新触发：记录 Windows native renderer experimental preference 的 app-scoped 边界
+> 最后更新：2026-09-08
+> 更新触发：偏好保存失败显式报错，成功持久化后才发布 service 快照
 
 ## 职责
 
@@ -27,7 +27,7 @@
 - `actionEditorActionGroupSettings`
 - `actionGroupsV2`（动作组 v2 canonical storage，显式 `version: 2`）
 - `createdActionGroups`
-- `actionGroupMaterialPools`（v1 / legacy compatibility；保存时会投影进 `actionGroupsV2`）
+- `actionGroupMaterialPools`（v1 / legacy compatibility；由 `actionGroupsV2` 派生，旧命令通过更新边界写入 V2）
 - `galleryItems`（长期应视为 active suite gallery space 的投影或旧数据迁移入口）
 - `gallerySystemItemNames`
 - `dividerPercent`
@@ -49,7 +49,9 @@
 
 同样，长期事实源不应再是 suite-level `restConfig`。自动自由活动触发时机归 `PetSuite.schedulerConfig`；动作停留时长归动作组 `durationMs`；`PetPreferences.restConfig` 仅作为旧控制面桥接、旧存储和旧包读取的兼容投影。
 
-动作组当前的长期 suite-scoped 事实源是 `actionGroupsV2`。`createdActionGroups`、`actionEditorActionGroupSettings`、`removedActionEditorActionGroupIds`、`appearanceRefs` 和 `actionGroupMaterialPools` 仍会被读取和保存，用于旧 preferences、旧 `.zpet` v1 manifest、当前 UI 兼容写入和 export compatibility；保存与导入边界会把这些 legacy / v1 字段投影成带显式版本的 v2 action group contract。运行时入口不应重新理解这些旧字段组合，而应优先消费 v2 adapter 产生的统一 action group projection。
+动作组的 suite-scoped 事实源是 `actionGroupsV2`。存在有效 V2 时，读取直接从它派生动作组、用户组、移除列表和素材池兼容投影；旧字段不能覆盖 V2。当前 UI 的旧字段编辑命令统一经过 `updatePetActionGroupState` 更新 V2，再刷新消费投影；直接保存 preferences 时只把发生变化的旧字段作为兼容命令，显式 V2 更新优先。无关设置保存和新增动作不会重建已有素材身份、描述、权重或标签。切换套组使用目标套组自身的数据作为更新基准。
+
+`createdActionGroups`、`actionEditorActionGroupSettings`、`removedActionEditorActionGroupIds`、`appearanceRefs` 和 `actionGroupMaterialPools` 仍会被读取和保存，用于旧 preferences、旧 `.zpet` v1 manifest 和当前消费接口。只有缺少 V2 的旧数据才从这些字段构造动作组模型；已经存在的 V2 素材池不会被系统默认素材自动补全。仅有 URL 的旧单图仍通过 `appearanceSources` / `imageSrc` 兼容解析。本次不升级公开包版本，也不迁移图片文件；运行时继续优先消费 V2 adapter 产生的统一投影。
 
 `performancePowerMode` 和 `rendererPreference` 都是 app-scoped 本机体验偏好，不属于 suite-scoped data，也不随 `.zpet` 套组导出。`performancePowerMode` 只表达当前 WebView / runtime profile 的默认或低功耗视觉策略；`rendererPreference` 只表达用户是否选择 Windows experimental native layered renderer。二者不能互相推导：保存 `low-power` 不应自动切换 renderer，保存 experimental native renderer 也不应改写套组、动作组、素材、缩放或位置事实。native renderer 初始化失败时仍必须由 Host Shell / renderer controller fallback 到 WebView，而不是由 preferences 层清空用户设置。
 
@@ -66,6 +68,7 @@
 - `src/state/pet-preferences-storage.ts`：持久化 JSON 兼容解析、旧字段 migration candidate 组装与保存前 candidate 组装 helper
 - `src/state/pet-preferences-service.ts`：in-memory preferences service，持有当前解析后的共享配置快照并提供订阅、局部更新和写回入口
 - `src/state/pet-preferences-service-state.ts`：preferences service 内部的 active suite 更新、复制、删除、图库投影与 snapshot clone helper
+- `src/suite/pet-action-group-updates.ts`：动作组兼容命令到 V2 的更新边界，以及 V2 到旧消费字段的投影
 - `src/state/pet-appearance-preferences.ts`：appearance override 的共享辅助
 - `src/pet-app.ts`：主窗口侧对共享偏好设置的加载、监听与回流
 - `src/console/app.ts`：控制台侧对共享偏好设置的编辑与回流
@@ -112,6 +115,8 @@
 引入桌宠套组后，这一层还应负责让主桌宠窗口、独立控制台和图库预览看到同一个 active suite 事实。消费者不应绕过 service 直接读取或拼装套组存储结构。
 
 对于图库数据，这意味着 preferences service 可以提供 active suite gallery 的便捷读写入口，但写回必须落到当前 suite 的 gallery membership。窗口层、控制台和图库预览不应重新维护一份全局图库事实。
+
+异步上传通过 `appendSuiteGalleryItems(suiteId, items)` 追加素材：表面层在开始上传时捕获目标套组 ID，服务在提交时读取该套组的最新 membership，保留已有同 ID 条目并追加新条目，不改变当前激活套组。目标套组已删除时显式报错，不能把素材写入另一个套组。
 
 ### 3. UI-Specific Editing State
 
@@ -163,6 +168,12 @@
 - 偏好设置层不应把 UI 表单结构直接塞给运行时
 - 运行时也不应反向依赖存储 JSON 结构
 - 套组切换后，应先由应用状态层整理为 runtime-facing config，再交给运行时消费
+
+## 保存失败契约
+
+`savePetPreferences()` 只有成功写入存储才正常返回。写入或序列化失败时仍发送 `preferences-storage-write` 诊断，然后抛出 `PetPreferencesPersistenceError`；异常的 `cause` 保留原始错误，用户反馈使用固定文案，不能直接展示底层错误内容。
+
+preferences service 的更新（包括旧窗口位置兼容入口）必须先完成持久化，再替换当前快照并通知订阅者。保存失败时 `getSnapshot()` 保留最后一次成功状态，不发布失败更新，也不在后续编辑中隐式应用它。下次编辑继续以最新持久化配置为基准。表面层负责捕获保存异常、显示失败反馈并保留可重试的编辑草稿，不能展示保存成功或把失败更新传入 runtime。
 
 ## 当前设置表面结论
 

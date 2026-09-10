@@ -377,6 +377,8 @@ PetVisualSlot
 
 当前 `src/suite/pet-suite-package-export.ts` 会先调用 `exportActivePetSuitePackage()` 生成 portable suite fact，再为 appearance refs、action group refs 和 suite gallery items 中的 user/imported assets 建立 package asset id，并通过同一个 user asset -> package asset map 去重。system asset ref 仍保留稳定 system asset id，不复制进 package。
 
+桌面端图库上传会先把图片安装到 app data asset store，再把稳定 user asset 引用追加到上传开始时的目标套组。浏览器上传与历史 PNG/WebP Data URL 图库条目会在导出时嵌入包内；无法恢复的图片必须使导出明确失败，不能静默省略图库条目。
+
 当前 package archive / bundle 层允许携带可选 `thumbnails/preview.webp`。该 preview 是用户或 Agent 审阅包内容的辅助 payload，不属于 manifest `assets`，不参与 suite gallery space 恢复，也不会在导入时安装为 user asset。
 
 ## 导入流程
@@ -399,6 +401,8 @@ PetVisualSlot
 任一步失败都应回滚，不应留下半安装资源或半创建 suite。
 
 当前 `src/suite/pet-suite-package-import.ts` 会为每次导入生成新的 package instance id，把包内 package asset 安装为本机 `user:imported/<package-instance-id>/<asset-id>`，并重写 appearance refs、action group refs 与 gallery item refs。导入同一内容也会追加新的本地 suite 副本，不做内容级重复检测，不使用 `metadata.id` 作为本机 asset namespace。
+
+异步安装完成后，控制台只把导入结果中的新套组提交到最新 preferences，不用安装开始时的快照覆盖整份偏好。提交时若 suite id 已被并发创建占用，会重新分配 id 并同步图库归属；期间已保存的设置、套组与当前 active suite 均保留。
 
 ## Suite Provenance 与 Capability Policy
 
@@ -531,7 +535,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/suite/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，为本次导入生成新的 package instance id，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-instance-id>/<asset-id>`，把 appearance refs、动作组 refs、动作组素材池与 gallery items 重写成本机 user refs，再追加为新的本地 suite。导入后的 suite 会生成 `actionGroupsV2`，但公开 v1 manifest 仍保持兼容字段。当前已保证无效 archive 或安装异常会返回 `null`，不会改变 active suite；若导入过程中后续 asset 安装失败，会清理本次已经写入的 imported asset。重复导入同内容包会继续追加新的本地副本。
 - `src/suite/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 的 appearance refs、动作组 refs 与 suite gallery space 收集 user/imported asset refs，通过注入的 export driver 读取 installed asset bytes，整理 size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes。
 - `src/asset-store/pet-app-data-asset-store.ts`：app data asset store 的文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index，把已校验的 upload 或 imported package asset bytes 写入确定性相对路径，并同步持久化 resolver 可消费的 installed asset index；安装前会校验 PNG / WebP 文件头与图片尺寸，并把新安装 asset 的 `imageSize` 写入 index；当 driver 支持 staging 时，安装会先写入 staging，再 commit 到正式 asset path，index 持久化失败时会回滚刚 commit 的 asset 文件并清理 staging；同时提供按 `PetSuiteLibrary` 统计 user asset 引用、按 asset id 删除文件与 index 记录、以及只清理未被 suite appearance / gallery membership / 旧 src 字段引用的孤儿 asset 的 GC 入口。
-- `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink；`src-tauri/tauri.conf.json` 将 asset protocol scope 限制在 `$APPLOCALDATA/pet-images/**`。
+- `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink；`src-tauri/tauri.conf.json` 的 asset protocol scope 允许 `$APPLOCALDATA/pet-images/**` 和独立的 `$APPLOCALDATA/chat/attachments/**`，不允许聊天数据库或整个应用数据目录。
 - `src/state/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
 - `src/asset-store/pet-bundled-assets.ts`：系统内置素材来源，当前通过 Vite 静态 import 管理。
 - `src/asset-store/pet-appearance.ts`：`PetAssetEntry`、slot binding 与 resolved asset 基础类型；`src/pet-appearance.ts` 仅保留旧路径兼容 re-export。

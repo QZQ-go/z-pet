@@ -11,6 +11,10 @@ export function resolveAppliedActionLivePlaybackMode(
 		return null;
 	}
 
+	if (appliedAction.livePlaybackModeOverride) {
+		return appliedAction.livePlaybackModeOverride;
+	}
+
 	if (
 		appliedAction.triggerType === 'manual'
 		&& appliedAction.mode === 'feedback-head-pat'
@@ -65,7 +69,6 @@ export function createPetMotionLifecycle({ onAppliedActionComplete }: CreatePetM
 
 		clearCompletionTimeout();
 		armedCompletionKey = completionKey;
-
 		const token = completionToken;
 		completionTimeoutId = globalThis.setTimeout(() => {
 			completionTimeoutId = null;

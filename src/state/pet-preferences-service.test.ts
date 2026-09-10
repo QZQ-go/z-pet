@@ -9,6 +9,7 @@ import {
   DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   PREFERENCES_KEY,
 } from './pet-preferences-types';
+import { PetPreferencesPersistenceError } from './pet-preferences';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   createDefaultSystemSuiteAppearanceRefs,
@@ -288,20 +289,20 @@ describe('createPetPreferencesService', () => {
     expect(listener).toHaveBeenCalledWith(reloaded);
   });
 
-  it('preserves the in-memory snapshot when a targeted write cannot be persisted', () => {
+  it('rejects a failed write without publishing an unsaved snapshot', () => {
     const storage = createWriteFailingStorageStub();
     const onDiagnostic = vi.fn();
     const service = createPetPreferencesService({ storage, onDiagnostic });
     const listener = vi.fn();
+    const beforeUpdate = service.getSnapshot();
 
     service.subscribe(listener);
 
-    const updated = service.setDividerPercent(35);
+    expect(() => service.setDividerPercent(35)).toThrow(PetPreferencesPersistenceError);
 
-    expect(updated.dividerPercent).toBe(35);
-    expect(service.getSnapshot().dividerPercent).toBe(35);
+    expect(service.getSnapshot()).toEqual(beforeUpdate);
     expect(storage.getItem('z-pet:preferences')).toBeNull();
-    expect(listener).toHaveBeenCalledWith(updated);
+    expect(listener).not.toHaveBeenCalled();
     expect(onDiagnostic).toHaveBeenCalledWith({
       category: 'preferences-storage-write',
       message: 'preferences could not be persisted',
@@ -311,6 +312,69 @@ describe('createPetPreferencesService', () => {
         galleryItemCount: 18,
       },
     });
+  });
+
+  it('keeps the last saved state through repeated failures and publishes only the successful retry', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    service.renameActiveSuite('Saved name');
+    service.setPetScale(0.8);
+    const savedSnapshot = service.getSnapshot();
+    const savedValue = storage.getItem(PREFERENCES_KEY);
+    const listener = vi.fn();
+    service.subscribe(listener);
+    vi.spyOn(storage, 'setItem')
+      .mockImplementationOnce(() => { throw new DOMException('Storage full', 'QuotaExceededError'); })
+      .mockImplementationOnce(() => { throw new Error('Storage unavailable'); });
+
+    expect(() => service.renameActiveSuite('Unsaved name')).toThrow(PetPreferencesPersistenceError);
+    expect(service.getSnapshot()).toEqual(savedSnapshot);
+    expect(listener).not.toHaveBeenCalled();
+    expect(() => service.setPetScale(0.75)).toThrow(PetPreferencesPersistenceError);
+    expect(service.getSnapshot()).toEqual(savedSnapshot);
+    expect(storage.getItem(PREFERENCES_KEY)).toBe(savedValue);
+    expect(listener).not.toHaveBeenCalled();
+
+    const updated = service.renameActiveSuite('Retried name');
+
+    expect(updated.suiteLibrary.suites[0].name).toBe('Retried name');
+    expect(updated.petScale).toBe(0.8);
+    expect(service.getSnapshot()).toEqual(updated);
+    expect(createPetPreferencesService({ storage }).getSnapshot()).toEqual(updated);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(updated);
+  });
+
+  it('applies an unrelated edit after a failed write without publishing the failed edit', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    service.renameActiveSuite('Saved name');
+    const listener = vi.fn();
+    service.subscribe(listener);
+    vi.spyOn(storage, 'setItem').mockImplementationOnce(() => { throw new Error('Storage full'); });
+
+    expect(() => service.renameActiveSuite('Unsaved name')).toThrow(PetPreferencesPersistenceError);
+    const updated = service.setPetScale(0.75);
+
+    expect(updated.suiteLibrary.suites[0].name).toBe('Saved name');
+    expect(updated.petScale).toBe(0.75);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith(updated);
+    expect(createPetPreferencesService({ storage }).getSnapshot()).toEqual(updated);
+  });
+
+  it('rejects a failed window position write without changing the snapshot or notifying subscribers', () => {
+    const storage = createWriteFailingStorageStub();
+    const service = createPetPreferencesService({ storage });
+    const savedSnapshot = service.getSnapshot();
+    const listener = vi.fn();
+    service.subscribe(listener);
+
+    expect(() => service.setPetWindowPosition({ x: 100, y: 200 })).toThrow(PetPreferencesPersistenceError);
+
+    expect(service.getSnapshot()).toEqual(savedSnapshot);
+    expect(listener).not.toHaveBeenCalled();
+    expect(storage.getItem(PREFERENCES_KEY)).toBeNull();
   });
 
   it('supports targeted resetters without clearing unrelated persisted fields', () => {
@@ -563,6 +627,76 @@ describe('createPetPreferencesService', () => {
 		expect(updated).toEqual(before);
 		expect(service.getSnapshot()).toEqual(before);
 	});
+
+  it('appends gallery items to the captured suite using its latest membership without switching suites', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    const suiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
+    const otherWindow = createPetPreferencesService({ storage });
+    const existingItem = {
+      id: 'existing-upload', name: 'Existing image', originalImageName: 'existing.png',
+      userImageName: 'Renamed during upload', src: 'data:image/png;base64,existing',
+    };
+    otherWindow.setGalleryItems([existingItem]);
+    const activeSnapshot = otherWindow.createSuite('Other suite');
+    const uploadedItem = {
+      id: 'new-upload', name: 'New image', originalImageName: 'new.png',
+      userImageName: '', src: 'data:image/png;base64,new',
+    };
+
+    const updated = service.appendSuiteGalleryItems(suiteId, [
+      { ...existingItem, userImageName: 'Stale name' }, uploadedItem, uploadedItem,
+    ]);
+
+    expect(updated.suiteLibrary.activeSuiteId).toBe(activeSnapshot.suiteLibrary.activeSuiteId);
+    expect(updated.galleryItems).toEqual(activeSnapshot.galleryItems);
+    expect(updated.localAppState.galleryItems).toEqual(activeSnapshot.galleryItems);
+    expect(updated.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.galleryItems).toEqual([
+      { ...existingItem, suiteId }, { ...uploadedItem, suiteId },
+    ]);
+    expect(createPetPreferencesService({ storage }).getSnapshot()).toEqual(updated);
+  });
+
+  it('updates active suite projections when appending gallery items', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+    service.createSuite('Upload target');
+    const before = service.getSnapshot();
+    const item = {
+      id: 'new-upload', name: 'New image', originalImageName: 'new.png',
+      userImageName: '', src: 'data:image/png;base64,new',
+    };
+
+    const updated = service.appendSuiteGalleryItems(before.suiteLibrary.activeSuiteId, [item]);
+
+    expect(updated.galleryItems).toEqual([
+      ...before.galleryItems.map((entry) => ({ ...entry, suiteId: before.suiteLibrary.activeSuiteId })),
+      { ...item, suiteId: before.suiteLibrary.activeSuiteId },
+    ]);
+    expect(updated.localAppState.galleryItems).toEqual(updated.galleryItems);
+    expect(updated.suiteLibrary.suites.find((suite) => suite.id === before.suiteLibrary.activeSuiteId)?.galleryItems)
+      .toEqual(updated.galleryItems);
+  });
+
+  it('rejects gallery additions when the target suite was deleted during upload', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    const targetSuiteId = service.createSuite('Temporary suite').suiteLibrary.activeSuiteId;
+    const otherWindow = createPetPreferencesService({ storage });
+    otherWindow.deleteSuite(targetSuiteId);
+    const savedValue = storage.getItem(PREFERENCES_KEY);
+    const beforeAppend = service.getSnapshot();
+    const listener = vi.fn();
+    service.subscribe(listener);
+
+    expect(() => service.appendSuiteGalleryItems(targetSuiteId, [{
+      id: 'new-upload', name: 'New image', originalImageName: 'new.png',
+      userImageName: '', src: 'data:image/png;base64,new',
+    }])).toThrow('Target suite no longer exists');
+
+    expect(storage.getItem(PREFERENCES_KEY)).toBe(savedValue);
+    expect(service.getSnapshot()).toEqual(beforeAppend);
+    expect(listener).not.toHaveBeenCalled();
+  });
 
 	it('updates one gallery item user name without rewriting immutable or unrelated fields', () => {
     const storage = createStorageStub();

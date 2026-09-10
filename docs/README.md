@@ -15,7 +15,7 @@
 
 **证据平面（证明发生过什么、可按需查阅的原始材料）**
 
-- `logs/`：追加式事件账本；主记录载体不足时才补记
+- `records/`：追加式事件账本；主记录载体不足时才补记（目录名用 `records/` 不用 `logs/`，避免与运行日志混淆，见 [records/README.md](./records/README.md)）
 - `material/`：外部资料快照、报告、回执与证据包；存量调查报告仍在 `navigation/`
 - `draft/`：尚未进入正式路线的协作草稿（控制性质，允许保留）
 - `development/`、`issue/`、`learning/`、`navigation/`：v2.0 治理前的历史与经验目录，见各自 README 的迁移期声明
@@ -29,7 +29,7 @@
 - **已实现什么**：当前运行结果、代码、测试和生成契约优先。
 - **应该怎么做**：人类确认的 KB / 决策优先（`KB/decisions/`、architecture / product / design 的稳定结论），任务记录目标状态。
 - **外部系统怎么约定**：实测结果与带版本的官方资料共同判断，冲突必须登记。
-- **为什么这样做、发生过什么**：tasks、material、logs 和历史目录（development/done、issue/closed、learning）用于追溯，不能冒充当前实现。
+- **为什么这样做、发生过什么**：tasks、material、records 和历史目录（development/done、issue/closed、learning）用于追溯，不能冒充当前实现。
 
 高风险动作必须记录事实来源、假设、验证、决策人和回滚条件。文档与代码冲突时，先以当前代码 / 运行事实为准，创建或更新任务，再修正文档。
 

@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
@@ -76,6 +78,66 @@ function createBundle(): PetSuitePackageBundle {
       },
     },
   };
+}
+
+function createArchiveWithOversizedCentralDirectoryEntry(
+  manifest: PetSuitePackageBundle['manifest'],
+  assetBytes: Uint8Array,
+  oversizedOriginalSize: number,
+): Uint8Array {
+  const archive = zipSync({
+    'manifest.json': strToU8(JSON.stringify(manifest)),
+    'assets/idle.webp': assetBytes,
+  }, { level: 0 });
+  const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+  const decoder = new TextDecoder();
+
+  for (let offset = 0; offset <= archive.byteLength - 46; offset += 1) {
+    if (view.getUint32(offset, true) !== 0x02014b50) {
+      continue;
+    }
+
+    const fileNameLength = view.getUint16(offset + 28, true);
+    const fileNameStart = offset + 46;
+    const fileNameEnd = fileNameStart + fileNameLength;
+    if (fileNameEnd > archive.byteLength) {
+      continue;
+    }
+
+    if (decoder.decode(archive.subarray(fileNameStart, fileNameEnd)) === 'assets/idle.webp') {
+      view.setUint32(offset + 24, oversizedOriginalSize, true);
+      return archive;
+    }
+  }
+
+  throw new Error('Expected assets/idle.webp central directory entry');
+}
+
+function createZip64ArchiveWithoutRequiredExtraField(): Uint8Array {
+  const zip = zipSync({ 'manifest.json': strToU8('{}') }, { level: 0 });
+  const endOffset = zip.byteLength - 22;
+  const originalView = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  const centralOffset = originalView.getUint32(endOffset + 16, true);
+  const archive = new Uint8Array(zip.byteLength + 76);
+  archive.set(zip.subarray(0, endOffset));
+  archive.set(zip.subarray(endOffset), endOffset + 76);
+  const view = new DataView(archive.buffer);
+
+  // ZIP64 sizes require extra field 0x0001; omitting it hung fflate <= 0.8.2.
+  view.setUint32(centralOffset + 20, 0xffffffff, true);
+  view.setUint32(endOffset, 0x06064b50, true);
+  view.setUint32(endOffset + 4, 44, true);
+  view.setUint32(endOffset + 24, 1, true);
+  view.setUint32(endOffset + 32, 1, true);
+  view.setUint32(endOffset + 40, endOffset - centralOffset, true);
+  view.setUint32(endOffset + 48, centralOffset, true);
+  view.setUint32(endOffset + 56, 0x07064b50, true);
+  view.setUint32(endOffset + 64, endOffset, true);
+  view.setUint32(endOffset + 72, 1, true);
+  view.setUint16(endOffset + 76 + 8, 0xffff, true);
+  view.setUint16(endOffset + 76 + 10, 0xffff, true);
+  view.setUint32(endOffset + 76 + 16, 0xffffffff, true);
+  return archive;
 }
 
 describe('pet-suite-package-archive', () => {
@@ -195,6 +257,36 @@ describe('pet-suite-package-archive', () => {
     await expect(parsePetSuitePackageArchive(new Uint8Array([1, 2, 3]))).resolves.toBeNull();
   });
 
+  it('rejects malformed ZIP64 metadata without hanging the parser', () => {
+    const archive = createZip64ArchiveWithoutRequiredExtraField();
+    // A child process keeps a dependency regression from blocking the Vitest worker.
+    const output = execFileSync(process.execPath, ['--input-type=module', '--eval', `
+      import { createServer } from 'vite';
+      const server = await createServer({
+        configFile: false,
+        logLevel: 'silent',
+        server: { middlewareMode: true, watch: null },
+      });
+      try {
+        const { parsePetSuitePackageArchive } = await server.ssrLoadModule(
+          '/src/suite/pet-suite-package-archive.ts',
+        );
+        const result = await parsePetSuitePackageArchive(Buffer.from(process.argv[1], 'base64'));
+        process.stdout.write(JSON.stringify(result));
+      } finally {
+        await server.close();
+      }
+    `, Buffer.from(archive).toString('base64')], {
+      cwd: fileURLToPath(new URL('../..', import.meta.url)),
+      encoding: 'utf8',
+      timeout: 10_000,
+      killSignal: 'SIGKILL',
+    });
+
+    expect(archive.byteLength).toBe(202);
+    expect(JSON.parse(output)).toBeNull();
+  }, 15_000);
+
   it('rejects archives with asset entries not declared by the manifest', async () => {
     const bundle = createBundle();
     const archiveBytes = zipSync({
@@ -219,21 +311,21 @@ describe('pet-suite-package-archive', () => {
 
   it('rejects archives whose central directory declares oversized inflated entries', async () => {
     const bundle = createBundle();
-    const oversizedBytes = new Uint8Array(81 * 1024 * 1024);
-    oversizedBytes.set(bundle.assets.idle.bytes);
+    const oversizedOriginalSize = 81 * 1024 * 1024;
     const oversizedManifest = {
       ...bundle.manifest,
       assets: {
         idle: {
           ...bundle.manifest.assets.idle,
-          size: oversizedBytes.byteLength,
+          size: oversizedOriginalSize,
         },
       },
     };
-    const archiveBytes = zipSync({
-      'manifest.json': strToU8(JSON.stringify(oversizedManifest)),
-      'assets/idle.webp': oversizedBytes,
-    }, { level: 9 });
+    const archiveBytes = createArchiveWithOversizedCentralDirectoryEntry(
+      oversizedManifest,
+      bundle.assets.idle.bytes,
+      oversizedOriginalSize,
+    );
 
     expect(archiveBytes.byteLength).toBeLessThan(1024 * 1024);
     await expect(parsePetSuitePackageArchive(archiveBytes)).resolves.toBeNull();

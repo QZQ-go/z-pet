@@ -161,6 +161,7 @@ export type PetRuntimeCommand =
       type: "play-action-group";
       actionToken: PetRuntimeActionGroupMode;
       actionGroupId?: string;
+      previewPlaybackMode?: "once" | "loop";
     }
   | {
       type: "stop-action-group";

@@ -45,6 +45,7 @@ import {
 import { mountConsoleNavigation } from "./navigation";
 import { resolveConsolePreferencesStorage } from "./preferences-storage";
 import { createConsolePreferencesState } from "./preferences-state";
+import { mountPreferencesPersistenceErrorHandlers } from "./preferences-persistence-errors";
 import { createConsoleSurfaceState } from "./surface-state";
 import {
 	resolveConsoleAiSettingsWiring,
@@ -70,6 +71,14 @@ import type { PetPreferencesDiagnosticEvent } from "../state/pet-preferences";
 import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
+
+function isActionAuthoringChildSection(section: PetConsoleSection): boolean {
+	return (
+		section === "assets" ||
+		section === "action-editor" ||
+		section === "action-create"
+	);
+}
 
 function hasTauriRuntime(): boolean {
 	return "__TAURI_INTERNALS__" in window || "__TAURI__" in window;
@@ -144,6 +153,14 @@ export function mountPetConsoleApp(
 	consoleToastHost.dataset.consoleToastHost = "true";
 	root.replaceChildren(consoleMarkupHost, consoleToastHost);
 	const toastController = createPetConsoleToastController(consoleToastHost);
+	const cleanupPersistenceErrors = mountPreferencesPersistenceErrorHandlers(() => {
+		syncMarkup();
+		toastController.show({
+			title: "保存失败",
+			message: "更改未保存，请释放存储空间后重试。",
+			tone: "neutral",
+		});
+	});
 	const initialSection = url.searchParams.get("section") ?? undefined;
 	const preferencesState = createConsolePreferencesState({
 		appearance,
@@ -154,6 +171,9 @@ export function mountPetConsoleApp(
 	);
 	const surfaceState = createConsoleSurfaceState({ initialSection });
 	const actionEditorPanelState = createDefaultActionEditorPanelState();
+	actionEditorPanelState.returnToBlueprint = isActionAuthoringChildSection(
+		surfaceState.getSnapshot().activeSection,
+	);
 	let mountedSectionInteractions: MountedConsoleSectionInteractions =
 		createEmptyMountedConsoleSectionInteractions();
 	const actionEditorOncePreviewLifecycle =
@@ -313,24 +333,24 @@ export function mountPetConsoleApp(
 						(event) => {
 							const section = event.payload?.section;
 
-							if (!isPetConsoleSection(section)) {
+							if (
+								!isPetConsoleSection(section) ||
+								section === surfaceState.getSnapshot().activeSection
+							) {
 								return;
 							}
 
-							const currentSection = surfaceState.getSnapshot().activeSection;
-							if (section === currentSection) {
-								return;
-							}
-
-							surfaceState.setActiveSection(section as PetConsoleSection);
+							surfaceState.setActiveSection(section);
 							surfaceState.setOpenGalleryMenuId(null);
 							surfaceState.setOpenSuiteMenuId(null);
 							surfaceState.setPendingDeleteSuiteId(null);
 							actionEditorPanelState.openActionGroupMenuId = null;
 							actionEditorPanelState.openMaterialMenuId = null;
 							actionEditorPanelState.activeTriggerToken = null;
+							actionEditorPanelState.returnToBlueprint =
+								isActionAuthoringChildSection(section);
 							resetActionEditorPickerState(actionEditorPanelState);
-							syncActionEditorPageForSection(section as PetConsoleSection);
+							syncActionEditorPageForSection(section);
 							syncMarkup();
 						},
 					),
@@ -366,6 +386,7 @@ export function mountPetConsoleApp(
 		});
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
+		cleanupPersistenceErrors();
 		toastController.destroy();
 	};
 }

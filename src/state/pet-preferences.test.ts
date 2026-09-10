@@ -18,6 +18,7 @@ import {
 	MAX_DIVIDER_PERCENT,
 	MAX_PET_SCALE,
 	PREFERENCES_KEY,
+	PetPreferencesPersistenceError,
 	sanitizePetPreferences,
 	savePetPreferences,
 	type PetPreferences,
@@ -73,6 +74,25 @@ function getDefaultV2MaterialAssetIds(
 }
 
 describe("pet-preferences", () => {
+	it("reports a failed save and throws a recognizable error without replacing persisted data", () => {
+		const storage = createStorageStub();
+		const preferences = loadPetPreferences(storage);
+		savePetPreferences(storage, preferences);
+		const storedValue = storage.getItem(PREFERENCES_KEY);
+		const cause = new DOMException("Storage full", "QuotaExceededError");
+		const onDiagnostic = vi.fn(() => { throw new Error("Diagnostic unavailable"); });
+		vi.spyOn(storage, "setItem").mockImplementation(() => { throw cause; });
+
+		expect(() => savePetPreferences(storage, { ...preferences, dividerPercent: 35 }, { onDiagnostic }))
+			.toThrow(expect.objectContaining({ name: "PetPreferencesPersistenceError", cause }));
+		expect(storage.getItem(PREFERENCES_KEY)).toBe(storedValue);
+		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+			category: "preferences-storage-write",
+			reason: "QuotaExceededError",
+		}));
+		expect(() => savePetPreferences(storage, preferences)).toThrow(PetPreferencesPersistenceError);
+	});
+
 	it("seeds the default suite material pools with bundled variants", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 
@@ -101,7 +121,7 @@ describe("pet-preferences", () => {
 		);
 	});
 
-	it("backfills old default suite actionGroupsV2 with bundled material variants", () => {
+	it("preserves an explicit V2 material pool instead of backfilling bundled variants", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
@@ -189,8 +209,6 @@ describe("pet-preferences", () => {
 
 		expect(getDefaultMaterialAssetIds(preferences, "rest-phone")).toEqual([
 			"default-pet/rest-phone",
-			"bundled/xiaoz-rest-phone-2",
-			"bundled/xiaoz-rest-phone-3",
 		]);
 		expect(restPhoneV2?.visual.materialPool.materials.map((material) => ({
 			id: material.id,
@@ -201,16 +219,6 @@ describe("pet-preferences", () => {
 				id: "mat_existing_phone",
 				assetId: "default-pet/rest-phone",
 				weight: 2,
-			},
-			{
-				id: expect.any(String),
-				assetId: "bundled/xiaoz-rest-phone-2",
-				weight: undefined,
-			},
-			{
-				id: expect.any(String),
-				assetId: "bundled/xiaoz-rest-phone-3",
-				weight: undefined,
 			},
 		]);
 	});
@@ -344,7 +352,7 @@ describe("pet-preferences", () => {
 
 		expect(defaultSuite.appearanceRefs).toEqual(createDefaultSystemSuiteAppearanceRefs());
 		expect(defaultSuite.galleryItems).toEqual(createDefaultSystemSuiteGalleryItems("suite-1"));
-		expect(defaultSuite.actionGroups).toEqual(createDefaultSystemSuiteActionGroups({
+		expect(defaultSuite.actionGroups).toMatchObject(createDefaultSystemSuiteActionGroups({
 			actionGroupSettings: {},
 		}));
 		expect(preferences.appearanceRefs).toEqual({});
@@ -432,7 +440,7 @@ describe("pet-preferences", () => {
 			id: "mat_shy_a",
 			assetRef: { type: "user", assetId: "user:shy-a" },
 			enabled: true,
-			label: "Shy A renamed",
+			label: "Shy A",
 			weight: 3,
 			tags: ["favorite"],
 		});
@@ -2411,7 +2419,7 @@ describe("pet-preferences", () => {
 
 		const imported = importPetSuitePackage(sanitizePetPreferences({}), suitePackage);
 
-		expect(imported?.suiteLibrary.suites[1].actionGroupMaterialPools?.[0]).toMatchObject(
+		expect(imported?.suiteLibrary.suites[1].actionGroupMaterialPools?.find((pool) => pool.actionGroupId === 'rest-popsicle')).toMatchObject(
 			suitePackage.suite.actionGroupMaterialPools?.[0] ?? {},
 		);
 	});

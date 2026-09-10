@@ -22,6 +22,8 @@ export interface PetAppliedPetAction {
 	label: string;
 	effectPresets: readonly PetActionEffectPreset[];
 	playbackMode: 'once' | 'loop';
+	/** Preview-only override that keeps authoring playback separate from runtime feedback semantics. */
+	livePlaybackModeOverride?: 'once' | 'loop';
 	definition: PetActionReviewDefinition;
 }
 

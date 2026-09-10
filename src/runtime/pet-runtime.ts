@@ -174,6 +174,7 @@ export function createPetRuntime({
   let cursorPollInFlight = false;
   let interactiveStateOperation: Promise<void> = Promise.resolve();
   let feedbackReturnTimeoutId: number | null = null;
+  let activePreviewPlaybackMode: "once" | "loop" | null = null;
   let contextMenuPoseReturnTimeoutId: number | null = null;
   let dividerPercent = clampDividerPercent(initialDividerPercent);
   let restDurationOverrides = { ...initialRestDurationOverrides };
@@ -331,6 +332,7 @@ export function createPetRuntime({
     activeRuntimeActionGroup = null;
     activeRuntimeActionToken = null;
     activeRuntimeActionGroupId = undefined;
+    activePreviewPlaybackMode = null;
   }
 
   function selectRuntimeMaterialForActionGroup(
@@ -535,7 +537,8 @@ export function createPetRuntime({
     getModeClass: (mode) => getPetModeClass({ mode }),
     resolveSnapshot,
     getCurrentMode: () => state.mode,
-    resolveLivePlaybackMode: motionLifecycle.resolveLivePlaybackMode,
+    resolveLivePlaybackMode: (appliedAction) =>
+      appliedAction?.livePlaybackModeOverride ?? motionLifecycle.resolveLivePlaybackMode(),
     resolveDisabledLoopEffectPresets: () =>
       activePerformanceProfile.visualEffects.disabledLoopEffectPresets,
     syncIdleAnimation: idleAnimationDriver.sync,
@@ -559,7 +562,9 @@ export function createPetRuntime({
     if (plan.to === "idle") {
       clearActiveRuntimeActionGroup();
     }
-    renderedAppliedAction = plan.appliedAction;
+    renderedAppliedAction = plan.appliedAction && activePreviewPlaybackMode
+      ? { ...plan.appliedAction, livePlaybackModeOverride: activePreviewPlaybackMode }
+      : plan.appliedAction;
     motionLifecycle.syncAppliedAction(renderedAppliedAction);
     renderer.render({
       mode: state.mode,
@@ -579,7 +584,8 @@ export function createPetRuntime({
   ): PetRuntimeAnimationProjection {
     const targetSnapshot = resolveSnapshot(plan.visualSlot);
     const sourceSnapshot = resolveSnapshot(plan.from);
-    const playbackMode = motionLifecycle.resolveLivePlaybackMode();
+    const playbackMode = renderedAppliedAction?.livePlaybackModeOverride
+      ?? motionLifecycle.resolveLivePlaybackMode();
     const effectPresets = renderedAppliedAction
       ? filterPetActionEffectPresets(renderedAppliedAction.effectPresets, {
           playbackMode,
@@ -1379,6 +1385,7 @@ export function createPetRuntime({
           resolveRuntimeActionGroup(command.actionGroupId, command.actionToken),
           command.actionGroupId,
         );
+        activePreviewPlaybackMode = command.previewPlaybackMode ?? null;
         applyTransitionPlan(
           orchestrator.handleIntent({
             type: "play-action-group",

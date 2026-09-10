@@ -73,9 +73,15 @@ export function collectGalleryAssetUsage(
 	return suiteLibrary.suites.reduce<GalleryAssetUsageMap>(
 		(usage, suite) => {
 			const isActiveSuite = suite.id === suiteLibrary.activeSuiteId;
+			const canonicalAppearanceGroup = (slot: string) => {
+				const ref = suite.appearanceRefs[slot as PetVisualSlot];
+				return ref && suite.actionGroupsV2?.groups.find((group) =>
+					group.visual.slotRef === slot && group.visual.materialPool.materials.some((material) =>
+						material.assetRef.type === ref.type && material.assetRef.assetId === ref.assetId));
+			};
 
 			Object.entries(suite.appearanceRefs).forEach(([slot, ref]) => {
-				if (!ref) {
+				if (!ref || canonicalAppearanceGroup(slot)) {
 					return;
 				}
 
@@ -98,14 +104,16 @@ export function collectGalleryAssetUsage(
 					return;
 				}
 
+				const canonicalGroup = canonicalAppearanceGroup(slot);
 				usage.bySrc[src] = mergeGalleryAssetUsageState(
 					usage.bySrc[src],
 					createLockedGalleryAssetUsageState({
 						active: isActiveSuite,
 						suiteId: suite.id,
 						suiteName: suite.name,
-						kind: "appearance",
+						kind: canonicalGroup ? "action-group" : "appearance",
 						slot: slot as PetVisualSlot,
+						...(canonicalGroup ? { actionGroupId: canonicalGroup.id, actionGroupName: canonicalGroup.display.name } : {}),
 					}),
 				);
 			});

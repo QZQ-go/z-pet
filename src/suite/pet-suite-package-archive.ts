@@ -48,7 +48,8 @@ export async function parsePetSuitePackageArchive(archiveBytes: Uint8Array): Pro
     return null;
   }
 
-  const files = await unzipPackageArchiveWithLimits(archiveBytes);
+  // Malformed ZIP metadata can throw before fflate invokes its callback.
+  const files = await unzipPackageArchiveWithLimits(archiveBytes).catch(() => null);
   if (!files) {
     return null;
   }

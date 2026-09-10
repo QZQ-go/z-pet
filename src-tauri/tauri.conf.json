@@ -32,7 +32,7 @@
       "assetProtocol": {
         "enable": true,
         "scope": {
-          "allow": ["$APPLOCALDATA/pet-images/**"]
+          "allow": ["$APPLOCALDATA/pet-images/**", "$APPLOCALDATA/chat/attachments/**"]
         }
       }
     }

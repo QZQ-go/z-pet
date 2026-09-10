@@ -12,6 +12,7 @@ import { PREFERENCES_KEY } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { LogicalSizeValue, PetWindowController } from "../shell/pet-window";
 import { resolveResizeAnchorFromActiveCorner } from "./window-layout";
+import { persistPetHostPreference } from './preferences-persistence';
 
 const CURSOR_POLL_INTERVAL_MS = 100;
 
@@ -69,7 +70,7 @@ export function attachPetWindowListeners({
 		runtime.setRenderingActive(visible);
 	});
 	void windowController.onMoved?.((position) => {
-		preferencesService.setPetWindowPosition(position);
+		persistPetHostPreference(() => preferencesService.setPetWindowPosition(position), 'legacy-window-position');
 		void windowController.saveWindowOuterPosition?.(position);
 	});
 	void windowController.onScaleChanged?.(() => {

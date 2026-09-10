@@ -5,9 +5,9 @@ import type {
   PetActionGroupSetting,
 } from '../suite/pet-action-editor-model';
 import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
+import { projectPetActionGroupState } from '../suite/pet-action-group-updates';
 import {
   clonePetSuiteActionGroupsV2,
-  mergePetSuiteActionGroupsV2FromLegacy,
   sanitizePetSuiteActionGroupsV2,
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetSuiteActionGroupsV2,
@@ -444,7 +444,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
   );
   const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(preferences.actionGroupsV2);
 
-  return {
+  return projectPetActionGroupState({
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
     provenance: sanitizePetSuiteProvenance(undefined, DEFAULT_PET_SUITE_ID),
@@ -467,7 +467,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     }),
     galleryItems: [],
     aiPersona: sanitizePetAiPersona(preferences.aiPersona),
-  };
+  });
 }
 
 function hasRetiredBuiltInAssetReference(value: unknown): boolean {
@@ -519,7 +519,18 @@ function sanitizeSuite(
     return undefined;
   }
 
-  const candidate = value as Partial<PetSuite>;
+  const rawCandidate = value as Partial<PetSuite>;
+  const canonical = sanitizePetSuiteActionGroupsV2(rawCandidate.actionGroupsV2);
+  const candidate: Partial<PetSuite> = canonical
+    ? projectPetActionGroupState({
+        ...rawCandidate,
+        appearanceRefs: sanitizeSuiteAssetRefs(rawCandidate.appearanceRefs),
+        actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(rawCandidate.actionEditorActionGroupSettings),
+        actionGroups: sanitizeActionEditorSuiteActionGroups(rawCandidate.actionGroups, []),
+        createdActionGroups: sanitizeCreatedActionGroups(rawCandidate.createdActionGroups),
+        actionGroupsV2: canonical,
+      })
+    : rawCandidate;
   const id = typeof candidate.id === 'string' && candidate.id.trim().length > 0
     ? candidate.id.trim()
     : '';
@@ -600,21 +611,7 @@ function sanitizeSuite(
     shouldBackfillThinkingBinding,
   );
   const nextActionGroupsV2 = actionGroupsV2
-    ? shouldBackfillDefaultSystemAssets
-      ? mergePetSuiteActionGroupsV2FromLegacy({
-          existingActionGroupsV2: actionGroupsV2,
-          materializeLegacyMaterialIds: true,
-          preserveExistingTriggers: true,
-          provenance: nextProvenance,
-          appearanceRefs: nextAppearanceRefs,
-          actionEditorActionGroupSettings,
-          actionGroups: nextActionGroups,
-          createdActionGroups,
-          actionGroupMaterialPools: nextActionGroupMaterialPools,
-          removedActionEditorActionGroupIds,
-          triggerBindings: nextTriggerBindings,
-        })
-      : actionGroupsV2
+    ? actionGroupsV2
     : shouldBackfillDefaultSystemAssets
       ? projectPetSuiteActionGroupsV2({
           provenance: nextProvenance,
@@ -628,7 +625,7 @@ function sanitizeSuite(
         })
       : undefined;
 
-  return {
+  return projectPetActionGroupState({
     id,
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
@@ -657,7 +654,7 @@ function sanitizeSuite(
     ...createOptionalAiPersonaPatch(candidate.aiPersona ?? fallbackAiPersona, {
       dropDefaultPersona: provenance.type !== 'template-seeded',
     }),
-  };
+  });
 }
 
 export function attachLegacyGalleryItemsToSuites(

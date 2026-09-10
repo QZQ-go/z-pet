@@ -14,6 +14,8 @@ import {
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import type { PetGalleryItem } from "../state/pet-preferences";
+import * as galleryUpload from "../gallery/pet-gallery-upload";
+import { createPetPreferencesService } from "../state/pet-preferences-service";
 
 const {
 	openPetGalleryPreviewWindowMock,
@@ -819,6 +821,41 @@ describe("gallery-panel", () => {
 		).toBe("page");
 	});
 
+	it("adds completed uploads to the original suite after the active suite changes", async () => {
+		class MockFileReader extends EventTarget {
+			result = "data:image/png;base64,upload";
+			readAsDataURL(): void { this.dispatchEvent(new Event("load")); }
+		}
+		vi.stubGlobal("FileReader", MockFileReader);
+		let finishUpload!: (items: PetGalleryItem[]) => void;
+		const upload = vi.spyOn(galleryUpload, "installPetGalleryUploads").mockImplementation(
+			() => new Promise((resolve) => { finishUpload = resolve; }),
+		);
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const unmount = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+		const originalSuiteId = loadPetPreferences(storage).suiteLibrary.activeSuiteId;
+		const input = root.querySelector<HTMLInputElement>("[data-gallery-upload]")!;
+		Object.defineProperty(input, "files", { value: [new File(["image"], "upload.png", { type: "image/png" })] });
+		input.dispatchEvent(new Event("change"));
+		await vi.waitFor(() => expect(upload).toHaveBeenCalledOnce());
+
+		const service = createPetPreferencesService({ storage });
+		const switched = service.createSuite("Another suite");
+		const activeSuiteId = switched.suiteLibrary.activeSuiteId;
+		finishUpload([{ ...upload.mock.calls[0][0][0], assetId: "user:upload/upload", src: "asset://local/uploads/upload.png" }]);
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "图片已加入图库" })));
+
+		const preferences = loadPetPreferences(storage);
+		expect(preferences.suiteLibrary.activeSuiteId).toBe(activeSuiteId);
+		expect(preferences.galleryItems).not.toContainEqual(expect.objectContaining({ assetId: "user:upload/upload" }));
+		expect(preferences.suiteLibrary.suites.find((suite) => suite.id === originalSuiteId)?.galleryItems).toContainEqual(
+			expect.objectContaining({ assetId: "user:upload/upload", src: "asset://local/uploads/upload.png", suiteId: originalSuiteId }),
+		);
+		unmount();
+	});
+
 	it("opens a system gallery image preview in a standalone window", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -1206,7 +1243,7 @@ describe("gallery-panel", () => {
 		);
 
 		expect(lockHint?.textContent).toBe(
-			"正在被Imported Pet的默认动作组外观引用，先到动作编辑解除引用后可删除",
+			"正在被Imported Pet的默认动作组引用，先到动作编辑解除引用后可删除",
 		);
 		expect(lockBadge?.getAttribute("aria-describedby")).toBe(lockHint?.id);
 		expect(root.textContent).not.toContain("active");
@@ -1262,7 +1299,7 @@ describe("gallery-panel", () => {
 		expect(deleteAction).not.toBeNull();
 		expect(deleteAction?.disabled).toBe(true);
 		expect(deleteAction?.getAttribute("title")).toBe(
-			"正在被Imported Pet的默认动作组外观引用，先到动作编辑解除引用后可删除",
+			"正在被Imported Pet的默认动作组引用，先到动作编辑解除引用后可删除",
 		);
 	});
 

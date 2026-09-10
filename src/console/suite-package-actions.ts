@@ -41,6 +41,7 @@ export interface PetSuitePackageExporter {
 export type PetSuitePackageImportResult =
 	| {
 			status: "imported";
+			importedSuiteId?: string;
 			preferences: PetPreferences;
 			summary?: ImportedPetSuitePackageSummary;
 	  }

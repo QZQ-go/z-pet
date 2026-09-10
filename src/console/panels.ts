@@ -121,6 +121,7 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "traits",
 		group: "regular",
+		visibleInNavigation: true,
 		title: "桌宠属性",
 		eyebrow: "Traits",
 		summary: "定义名字、性格与个人偏好。",
@@ -128,6 +129,7 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "suite",
 		group: "regular",
+		visibleInNavigation: true,
 		title: "桌宠套组",
 		eyebrow: "Suite",
 		summary: "查看本机套组，并切换当前正在使用的桌宠。",
@@ -135,6 +137,7 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "ai",
 		group: "regular",
+		visibleInNavigation: true,
 		title: "AI 设置",
 		eyebrow: "AI",
 		summary: "连接 provider、选择模型并保存本机凭据。",
@@ -142,6 +145,7 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "blueprint",
 		group: "action-editor",
+		visibleInNavigation: true,
 		title: "交互蓝图",
 		eyebrow: "Blueprint",
 		summary: "查看并试演当前桌宠的触发入口、动作组与回落线路。",
@@ -149,6 +153,7 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "assets",
 		group: "action-editor",
+		visibleInNavigation: false,
 		title: "动作素材",
 		eyebrow: "Assets",
 		summary: "给现有动作组添加和管理多张动作素材。",
@@ -156,6 +161,7 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "action-editor",
 		group: "action-editor",
+		visibleInNavigation: false,
 		title: "动作编辑",
 		eyebrow: "Actions",
 		summary: "调整动作组行为参数。",
@@ -163,6 +169,7 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "action-create",
 		group: "action-editor",
+		visibleInNavigation: false,
 		title: "新增动作",
 		eyebrow: "Actions / New",
 		summary: "为当前桌宠创建一个新的非静息动作组。",
@@ -170,6 +177,7 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "gallery",
 		group: "regular",
+		visibleInNavigation: true,
 		title: "图片库",
 		eyebrow: "Gallery",
 		summary: "浏览系统图片，并管理上传图库。",
@@ -177,6 +185,7 @@ export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "advanced",
 		group: "maintenance",
+		visibleInNavigation: true,
 		title: "高级",
 		eyebrow: "Advanced",
 		summary: "查看系统级入口和低频维护动作。",
@@ -185,13 +194,34 @@ export const PET_CONSOLE_SECTIONS = [
 
 export type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
 type PetConsoleSectionGroup = (typeof PET_CONSOLE_SECTIONS)[number]["group"];
+export const PET_CONSOLE_NAV_SECTIONS = PET_CONSOLE_SECTIONS.filter(
+	(section) => section.visibleInNavigation,
+);
+
+const PET_CONSOLE_ACTION_AUTHORING_SECTIONS: readonly PetConsoleSection[] = [
+	"blueprint",
+	"assets",
+	"action-editor",
+	"action-create",
+];
+
+function isConsoleNavigationSectionActive(
+	activeSection: PetConsoleSection,
+	navigationSection: PetConsoleSection,
+): boolean {
+	return (
+		activeSection === navigationSection ||
+		(navigationSection === "blueprint" &&
+			PET_CONSOLE_ACTION_AUTHORING_SECTIONS.includes(activeSection))
+	);
+}
 
 const PET_CONSOLE_SECTION_GROUPS: readonly {
 	id: PetConsoleSectionGroup;
 	title: string;
 }[] = [
 	{ id: "regular", title: "常规" },
-	{ id: "action-editor", title: "动作编辑" },
+	{ id: "action-editor", title: "动作创作" },
 	{ id: "maintenance", title: "维护" },
 ];
 
@@ -899,7 +929,7 @@ export function renderConsoleNav({
 	return `
 		<nav class="pet-console-nav" aria-label="Control panel sections">
 			${PET_CONSOLE_SECTION_GROUPS.map((group) => {
-				const sections = PET_CONSOLE_SECTIONS.filter(
+				const sections = PET_CONSOLE_NAV_SECTIONS.filter(
 					(section) => section.group === group.id,
 				);
 
@@ -913,7 +943,7 @@ export function renderConsoleNav({
 									type="button"
 									data-console-nav="${section.id}"
 									data-console-target="${section.id}"
-									aria-current="${activeSection === section.id ? "page" : "false"}"
+									aria-current="${isConsoleNavigationSectionActive(activeSection, section.id) ? "page" : "false"}"
 								>
 									<span data-console-nav-label>${section.title}</span>
 								</button>
@@ -940,11 +970,11 @@ export function renderConsoleCompactNav({
 				<strong data-console-compact-current>${escapeHtml(activeMeta.title)}</strong>
 			</div>
 			<div class="pet-console-compact-nav__actions">
-				${PET_CONSOLE_SECTIONS.map(
+				${PET_CONSOLE_NAV_SECTIONS.map(
 					(section, index) => {
 						const isGroupStart =
 							index > 0 &&
-							PET_CONSOLE_SECTIONS[index - 1].group !== section.group;
+							PET_CONSOLE_NAV_SECTIONS[index - 1].group !== section.group;
 
 						return `
 						<button
@@ -954,7 +984,7 @@ export function renderConsoleCompactNav({
 							data-console-target="${section.id}"
 							data-console-compact-nav-group="${section.group}"
 							${isGroupStart ? 'data-console-compact-nav-group-start="true"' : ""}
-							aria-current="${activeSection === section.id ? "page" : "false"}"
+							aria-current="${isConsoleNavigationSectionActive(activeSection, section.id) ? "page" : "false"}"
 						>
 							<span>${section.title}</span>
 						</button>

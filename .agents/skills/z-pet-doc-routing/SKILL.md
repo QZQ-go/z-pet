@@ -21,7 +21,7 @@ Use this skill as the project-specific document router. It complements `AGENTS.m
 - Active tasks, plans, migrations, or wave-based work: read `docs/tasks/INDEX.md` (task board), then the task file in its state directory. Task state is authoritative via directory location; tasks use `ZP-YYYY-NNNN` IDs (`rg "ZP-2026-NNNN" docs/`).
 - Cross-cutting decisions (ADR): read `docs/KB/decisions/README.md`.
 - External ecosystem research or future direction: new material lives under `docs/material/`; legacy research reports remain in `docs/navigation/` as historical input only; do not treat them as current product or architecture commitments.
-- Event trail / audit: read `docs/logs/` (append-only ledger; conclusions must be distilled into KB-side docs, logs are not a source of truth).
+- Event trail / audit: read `docs/records/` (append-only ledger, renamed from `docs/logs/` on 2026-09-09; conclusions must be distilled into KB-side docs, records are not a source of truth).
 - Draft ideas: treat `docs/draft/` as uncommitted collaboration notes until promoted to product, architecture, design docs, or a `docs/tasks/` task.
 - Troubleshooting history: use `docs/learning/` for clues, then verify against current code and architecture docs.
 - Legacy task history: `docs/development/` and `docs/issue/` are frozen migration-era archives (pre 2026-09-04); do not add new task bodies there — create tasks under `docs/tasks/` instead.

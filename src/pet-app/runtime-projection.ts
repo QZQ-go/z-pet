@@ -32,6 +32,7 @@ import type {
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
+import { isTemplateSeededSuite } from "../state/pet-suite-policy";
 
 function isUnmodifiedDefaultSystemMaterialPool(
   pool: PetActionEditorResolvedActionGroupMaterialPool,
@@ -74,6 +75,10 @@ function isUnmodifiedDefaultSystemMaterialPool(
         material.assetRef.assetId === defaultAssetIds[index],
     )
   );
+}
+
+function hasDefaultSystemMultiMaterialPool(actionGroupId: string): boolean {
+  return actionGroupId in DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS;
 }
 
 export interface PetRuntimeProjection {
@@ -160,16 +165,12 @@ function isRuntimeActiveActionGroup(
     return true;
   }
 
-  const groupVisualSrc = actionGroup.resolvedVisual?.src.trim();
-  if (groupVisualSrc) {
-    return true;
+  if (actionGroup.materialPool && !actionGroup.materialPool.usesLegacySingleMaterial) {
+    return actionGroup.materialPool.enabledMaterials.some((material) => material.src);
   }
 
-  if (
-    actionGroup.materialPool &&
-    !actionGroup.materialPool.usesLegacySingleMaterial &&
-    actionGroup.materialPool.enabledMaterials.some((material) => material.src)
-  ) {
+  const groupVisualSrc = actionGroup.resolvedVisual?.src.trim();
+  if (groupVisualSrc) {
     return true;
   }
 
@@ -332,6 +333,10 @@ export function createPetRuntimeProjectionFromPreferences(
   const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(
     preferences.actionGroupsV2,
   );
+  const activeSuite = preferences.suiteLibrary.suites.find(
+    (suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+  );
+  const allowsSystemDefaultMaterialPools = isTemplateSeededSuite(activeSuite);
   const triggerBindings = projectPetTriggerBindingsFromActionGroupsV2(
     preferences.actionGroupsV2,
     preferences.triggerBindings,
@@ -350,14 +355,21 @@ export function createPetRuntimeProjectionFromPreferences(
         const actionGroup = actionGroupsV2Projection.actionGroups?.find(
           (candidate) => candidate.id === pool.actionGroupId,
         );
-        if (!pool.materialRefs.some((material) => material.enabled)) {
+        // Source-only legacy suites have no asset refs to put in a V2 pool.
+        if (
+          pool.materialRefs.length === 0 && actionGroup &&
+          !activeSuite?.appearanceRefs[actionGroup.visualSlot] &&
+          appearanceSources[actionGroup.visualSlot]
+        ) {
           return false;
         }
 
         return !(
           actionGroup &&
           appearanceSources[actionGroup.visualSlot] &&
-          isUnmodifiedDefaultSystemMaterialPool(pool)
+          isUnmodifiedDefaultSystemMaterialPool(pool) &&
+          (!allowsSystemDefaultMaterialPools ||
+            !hasDefaultSystemMultiMaterialPool(pool.actionGroupId))
         );
       }) ?? preferences.actionGroupMaterialPools,
     removedActionEditorActionGroupIds:

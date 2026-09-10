@@ -18,7 +18,7 @@ import {
 	resolveActionGroupMaterialPoolSources,
 	resolveSuiteAppearanceSources,
 } from '../suite/pet-suite-asset-resolver';
-import { createPetActionOrchestrationWorkflowViewModel, type PetActionWorkflowChain } from './pet-action-orchestration-workflow-view-model';
+import { createPetActionOrchestrationWorkflowViewModel, type PetActionWorkflowActionGroup, type PetActionWorkflowChain } from './pet-action-orchestration-workflow-view-model';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 
 export function createActionWorkflowPreviewData(
@@ -94,7 +94,7 @@ export function mountActionWorkflowPreview(
 	const settle = (): void => {
 		if (!mounted || disposed || state.phase === 'error') return;
 		if (currentProjection?.visualSlot === 'idle') {
-			state = { ...state, phase: 'idle', chain: null };
+				state = { ...state, phase: 'idle', chain: null };
 			emit();
 			const next = pendingChain;
 			pendingChain = null;
@@ -154,7 +154,7 @@ export function mountActionWorkflowPreview(
 
 	function start(chain: PetActionWorkflowChain): void {
 		const group = data.projection.actionGroups.find((candidate) => candidate.id === chain.action.id);
-		if (!chain.trigger.bound || !group || chain.action.enabledCount === 0) {
+		if ((!chain.trigger.bound && !chain.previewOnly) || !group || chain.action.enabledCount === 0) {
 			fail('该线路没有可用动作素材');
 			return;
 		}
@@ -172,7 +172,7 @@ export function mountActionWorkflowPreview(
 		}
 		void runtime.dispatch(group.slot === 'working'
 			? { type: 'toggle-working' }
-			: { type: 'play-action-group', actionToken: group.slot, actionGroupId: group.id })
+			: { type: 'play-action-group', actionToken: group.slot, actionGroupId: group.id, previewPlaybackMode: 'once' })
 			.then((result) => {
 				if (disposed || generation !== requestGeneration) return;
 				if (result.status !== 'accepted') fail('该动作暂时无法试演');
@@ -187,7 +187,7 @@ export function mountActionWorkflowPreview(
 		if (currentProjection?.visualSlot !== 'idle') {
 			void runtime.dispatch({ type: currentProjection?.visualSlot === 'working' ? 'toggle-working' : 'interrupt-rest-cycle' });
 		} else if (!transitionPending) {
-			state = { ...state, phase: 'idle', chain: null, message: null };
+				state = { ...state, phase: 'idle', chain: null, message: null };
 			emit();
 		}
 	}
@@ -236,7 +236,16 @@ export function mountActionWorkflowPreview(
 	emit();
 
 	return {
-		play, stop,
+			play, stop,
+		playAction(action: PetActionWorkflowActionGroup) {
+			play({
+				id: `preview-action-${action.id}`,
+				previewOnly: true,
+				trigger: { id: 'manual-preview', name: '动作试演', source: '手动', bound: false },
+				action,
+				fallback: action.fallback,
+			});
+		},
 		replay() { if (state.lastChain) play(state.lastChain); },
 		destroy() {
 			disposed = true;

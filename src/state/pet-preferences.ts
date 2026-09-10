@@ -103,6 +103,13 @@ export type {
   SuiteAssetRef,
 } from './pet-preferences-types';
 
+export class PetPreferencesPersistenceError extends Error {
+  constructor(readonly cause: unknown) {
+    super('Preferences could not be persisted');
+    this.name = 'PetPreferencesPersistenceError';
+  }
+}
+
 export function loadPetPreferences(
   storage: Pick<Storage, 'getItem'>,
   options: PetPreferencesLoadOptions = {},
@@ -155,6 +162,6 @@ export function savePetPreferences(
         galleryItemCount: sanitizedPreferences.galleryItems.length,
       },
     });
-    // Persisting preferences is best-effort; runtime state should still update.
+    throw new PetPreferencesPersistenceError(error);
   }
 }

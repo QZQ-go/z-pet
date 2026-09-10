@@ -1,6 +1,5 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import {
-  createDefaultPetActionEditorSuiteActionGroups,
   type PetActionEditorActionGroup,
   type PetActionEditorCreatedActionGroupInput,
 } from "../suite/pet-action-editor-model";
@@ -19,6 +18,7 @@ import {
 } from "./action-editor";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { formatDuration } from "./rendering";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 
 export function syncActionEditorActionGroupPanel({
   root,
@@ -148,17 +148,9 @@ export function createPersistCreatedActionGroup({
   ): void => {
     applyLocalPreferenceUpdate(() => {
       const preferences = getPreferences();
-      const nextActionGroups = createDefaultPetActionEditorSuiteActionGroups({
-        actionGroupSettings: preferences.actionEditorActionGroupSettings,
+      const nextPreferences = updateActiveSuite(preferences, {
         createdActionGroups: nextCreatedActionGroups,
-        removedActionEditorActionGroupIds:
-          preferences.removedActionEditorActionGroupIds ?? [],
       });
-      const nextPreferences = {
-        ...preferences,
-        actionGroups: nextActionGroups,
-        createdActionGroups: nextCreatedActionGroups,
-      };
 
       savePetPreferences(preferencesStorage, nextPreferences);
       return nextPreferences;

@@ -1,5 +1,4 @@
 import {
-	createDefaultPetActionEditorSuiteActionGroups,
 	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
 	type PetActionEditorStateGroupId,
@@ -27,7 +26,9 @@ import {
 	type PetActionEditorActionGroupFilter,
 } from "./action-editor";
 import type { PetSystemGalleryItem } from "./panels";
+import type { ActionEditorBlueprintSelection } from "./action-editor-assets-state";
 import { formatDuration } from "./rendering";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import {
 	createSelectMenuController,
 	syncSelectMenuFromSelect,
@@ -58,12 +59,14 @@ interface ActionEditorCreateGroupPanelState {
 	customActionGroupDraft: CustomActionGroupDraft | null;
 	activePreviewActionGroupId: string | null;
 	activePreviewMaterialId: string | null;
+	returnToBlueprint: boolean;
 }
 
 export interface MountActionEditorCreateGroupPanelInteractionsOptions {
 	root: HTMLElement;
 	state: ActionEditorCreateGroupPanelState;
 	navigateToActionEditor?: () => void;
+	navigateToBlueprint?: (selection?: ActionEditorBlueprintSelection) => void;
 	actionGroups: readonly PetActionEditorActionGroup[];
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	createPickerCatalog: () => ActionEditorPickerCatalog;
@@ -99,6 +102,7 @@ function createDefaultCustomActionGroupDraft({
 	const slotOptions = getCustomActionGroupSlotOptions(
 		actionGroups,
 		actionGroupSettings,
+		initialStateGroupId,
 	);
 	const initialActionGroup = slotOptions.find(
 		(actionGroup) => actionGroup.definition.behaviorState === initialStateGroupId,
@@ -133,6 +137,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 	root,
 	state,
 	navigateToActionEditor,
+	navigateToBlueprint,
 	actionGroups,
 	actionGroupSettings,
 	createPickerCatalog,
@@ -156,19 +161,17 @@ export function mountActionEditorCreateGroupPanelInteractions({
 	): void => {
 		applyLocalPreferenceUpdate(() => {
 			const preferences = getPreferences();
-			const nextActionGroups = createDefaultPetActionEditorSuiteActionGroups({
-				actionGroupSettings: preferences.actionEditorActionGroupSettings,
+			const nextPreferences = updateActiveSuite(preferences, {
 				createdActionGroups: nextCreatedActionGroups,
-				removedActionEditorActionGroupIds:
-					preferences.removedActionEditorActionGroupIds ?? [],
 			});
-			const nextPreferences = {
-				...preferences,
-				actionGroups: nextActionGroups,
-				createdActionGroups: nextCreatedActionGroups,
-			};
 
-			savePetPreferences(preferencesStorage, nextPreferences);
+			let writeFailed = false;
+			savePetPreferences(preferencesStorage, nextPreferences, {
+				onDiagnostic: (event) => {
+					writeFailed ||= event.category === "preferences-storage-write";
+				},
+			});
+			if (writeFailed) throw new Error("Created action group could not be saved");
 			return nextPreferences;
 		});
 	};
@@ -276,8 +279,13 @@ export function mountActionEditorCreateGroupPanelInteractions({
 				);
 			};
 
-		const returnToActionEditorList = (): void => {
+		const returnToActionWorkspace = (selection?: ActionEditorBlueprintSelection): void => {
 			state.customActionGroupDraft = null;
+			resetActionEditorCreateGroupPickerState(state);
+			if (state.returnToBlueprint && navigateToBlueprint) {
+				navigateToBlueprint(selection);
+				return;
+			}
 			state.activeAssetsPage = "advanced-editor";
 			if (navigateToActionEditor) {
 				navigateToActionEditor();
@@ -421,7 +429,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			syncCustomActionGroupDraftFromControls();
 		});
 		cancelButtons.forEach((cancelButton) => {
-			cancelButton.addEventListener("click", returnToActionEditorList);
+			cancelButton.addEventListener("click", () => returnToActionWorkspace());
 		});
 		const submitCustomActionGroup = (): void => {
 			const selectedActionGroup = resolveSelectedActionGroup();
@@ -437,27 +445,38 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			}
 
 			const createdActionGroupId = createActionEditorCreatedActionGroupId();
-			persistCreatedActionGroups([
-				...getPreferences().createdActionGroups,
-				{
-					id: createdActionGroupId,
-					name: draft.name,
-					stateGroupId: draft.stateGroupId,
-					visualSlot: draft.visualSlot,
-					...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
-					...(draft.imageSrc.trim().length > 0
-						? { imageSrc: draft.imageSrc }
-						: {}),
-					durationMs: draft.durationMs,
-					selectedAppliedActionId: draft.selectedAppliedActionId,
-				},
-			]);
+			try {
+				persistCreatedActionGroups([
+					...getPreferences().createdActionGroups,
+					{
+						id: createdActionGroupId,
+						name: draft.name,
+						stateGroupId: draft.stateGroupId,
+						visualSlot: draft.visualSlot,
+						...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
+						...(draft.imageSrc.trim().length > 0
+							? { imageSrc: draft.imageSrc }
+							: {}),
+						durationMs: draft.durationMs,
+						selectedAppliedActionId: draft.selectedAppliedActionId,
+					},
+				]);
+			} catch {
+				toastController.show({
+					title: "创建失败",
+					message: "动作未能保存，请重试。",
+				});
+				return;
+			}
 			state.customActionGroupDraft = null;
 			state.activeActionGroupFilter = draft.stateGroupId;
 			state.activeActionGroupPage = 1;
 			state.activePreviewActionGroupId = createdActionGroupId;
 			state.activePreviewMaterialId = null;
-			returnToActionEditorList();
+			returnToActionWorkspace({
+				actionGroupId: createdActionGroupId,
+				stateGroupId: draft.stateGroupId,
+			});
 		};
 
 		createGroupForm.addEventListener("submit", (event) => {

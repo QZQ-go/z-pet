@@ -32,10 +32,12 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
+import type { ActionWorkflowWorkspaceState } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import {
 	renderActionEditorActionCardList,
 	renderActionEditorAdvancedWorkspace,
 	renderActionEditorMaterialPoolPage,
+	renderActionEditorMaterialPoolSecondaryWindow,
 	renderActionEditorPickerPage,
 	renderActionEditorPickerSecondaryWindow,
 	renderCustomActionGroupForm,
@@ -86,6 +88,7 @@ export interface RenderConsoleMarkupOptions {
 	triggerBindings: PetTriggerBindings;
 	activeSection: PetConsoleSection;
 	returnToBlueprint: boolean;
+	blueprintWorkspaceState: ActionWorkflowWorkspaceState;
 	openGalleryMenuId: string | null;
 	galleryUsageFilter: import("./panels").PetGalleryUsageFilter;
 	galleryPage: number;
@@ -151,6 +154,7 @@ function renderActionEditorListWorkspace({
 
 function renderActionEditorPanelMarkup({
 	section,
+	returnToBlueprint,
 	appearance,
 	actionEditorModel,
 	actionEditorActionGroupSettings,
@@ -174,6 +178,7 @@ function renderActionEditorPanelMarkup({
 	customActionGroupDraft,
 }: {
 	section: "assets" | "action-editor" | "action-create";
+	returnToBlueprint: boolean;
 	appearance: PetAppearanceConfig;
 	actionEditorModel: ReturnType<typeof createDesktopPetActionEditorModel>;
 	actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
@@ -244,6 +249,7 @@ function renderActionEditorPanelMarkup({
 				  activeActionEditorAssetsPage === "material-manager"
 				? renderActionEditorMaterialPoolPage({
 						actionGroup: activeActionEditorMaterialManagerActionGroup,
+						showBackAction: !returnToBlueprint,
 						systemItems: systemGalleryItems,
 						galleryItems: scopedGalleryItems,
 						preferencesSnapshot: { gallerySystemItemNames },
@@ -542,6 +548,7 @@ export function renderConsoleMarkup({
 	isDiscoveringAiModels,
 	activeSection,
 	returnToBlueprint,
+	blueprintWorkspaceState,
 	openGalleryMenuId,
 	galleryUsageFilter,
 	galleryPage,
@@ -586,6 +593,13 @@ export function renderConsoleMarkup({
 		actionGroupMaterialPools,
 		removedActionEditorActionGroupIds,
 	});
+	const activeActionEditorMaterialManagerActionGroup =
+		activeActionEditorMaterialManagerActionGroupId === null
+			? null
+			: (actionEditorModel.actionGroups.find(
+					(actionGroup) =>
+						actionGroup.id === activeActionEditorMaterialManagerActionGroupId,
+					) ?? null);
 	const panelMarkup =
 		activeSection === "suite"
 			? renderPetSuitePanel({
@@ -619,10 +633,15 @@ export function renderConsoleMarkup({
 							  activeSection === "blueprint" ||
 							  activeSection === "action-editor" ||
 							  activeSection === "action-create"
-							? activeSection === "blueprint"
-								? renderActionWorkflowWorkspace(createActionWorkflowPreviewData(activeSuite, installedAssetRegistry))
+						? activeSection === "blueprint"
+							? renderActionWorkflowWorkspace(
+									createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
+									blueprintWorkspaceState,
+									{ behaviorEditable: true },
+								)
 								: renderActionEditorPanelMarkup({
 									section: activeSection,
+									returnToBlueprint,
 									appearance,
 									actionEditorModel,
 									actionEditorActionGroupSettings,
@@ -658,6 +677,18 @@ export function renderConsoleMarkup({
 							: activeSection === "advanced"
 								? renderAdvancedWorkspace()
 								: "";
+	const materialManagerModalMarkup =
+		activeSection === "blueprint" &&
+		activeActionEditorAssetsPage === "material-manager" &&
+		activeActionEditorMaterialManagerActionGroup
+			? renderActionEditorMaterialPoolSecondaryWindow({
+					actionGroup: activeActionEditorMaterialManagerActionGroup,
+					systemItems: systemGalleryItems,
+					galleryItems: scopedGalleryItems,
+					preferencesSnapshot: { gallerySystemItemNames },
+					triggerBindings,
+				})
+			: "";
 
 	return `
 	    <div class="pet-console-shell">
@@ -671,8 +702,9 @@ export function renderConsoleMarkup({
 						aiSettingsPage,
 						activeActionEditorAssetsPage,
 						returnToBlueprint,
-					})}
+	        })}
 	      </main>
+	      ${materialManagerModalMarkup}
 	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
 	    </div>
 	  `.trim();

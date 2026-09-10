@@ -2,6 +2,7 @@ import { expect } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { savePetPreferences, type PetPreferences } from "../state/pet-preferences";
+import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-playground-action-orchestration-workflow-demo";
 
 export function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -161,11 +162,23 @@ export function openDividerPanel(root: HTMLElement): void {
 }
 
 export function openActionEditorAssetsPanel(root: HTMLElement): void {
-	root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+	root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+	root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]")?.dispatchEvent(
+		new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+			bubbles: true,
+			detail: { section: "assets" },
+		}),
+	);
 }
 
 export function openActionEditorAdvancedEditor(root: HTMLElement): void {
-	root.querySelector<HTMLElement>('[data-console-nav="action-editor"]')?.click();
+	root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+	root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]")?.dispatchEvent(
+		new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+			bubbles: true,
+			detail: { section: "action-editor" },
+		}),
+	);
 }
 
 export function getActionEditorActionCard(
@@ -217,15 +230,20 @@ export function openRestPhoneActionEditorCard(root: HTMLElement): HTMLElement {
 export function openActionEditorCreateGroupForm(
 	root: HTMLElement,
 ): HTMLFormElement {
-	const navButton = root.querySelector<HTMLButtonElement>(
-		'[data-console-target="action-create"]',
+	root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+	const stateSelect = root.querySelector<HTMLSelectElement>(
+		"[data-action-workflow-state-select]",
 	);
-
-	if (!navButton) {
-		throw new Error("Expected action-create nav button to mount");
+	if (stateSelect) {
+		stateSelect.value = "free-activity";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 	}
-
-	navButton.click();
+	root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]")?.dispatchEvent(
+		new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+			bubbles: true,
+			detail: { section: "action-create", stateGroupId: "free-activity" },
+		}),
+	);
 
 	const form = root.querySelector<HTMLFormElement>(
 		"[data-action-editor-create-group-form]",

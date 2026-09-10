@@ -97,7 +97,7 @@ describe("action-editor-card", () => {
 
     openActionEditorAssetsPanel(root);
 
-    expect(root.textContent).toContain("动作编辑");
+    expect(root.textContent).toContain("动作素材");
     expect(
       root.querySelector("[data-action-editor-state-group-entry]"),
     ).toBeNull();
@@ -685,7 +685,7 @@ describe("action-editor-card", () => {
 
     expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
     expect(toastControllerShowMock).toHaveBeenCalledWith({
-      title: "已恢复当前动作组图片",
+      title: "已恢复默认素材",
       message: "手机动作组",
       tone: "success",
     });

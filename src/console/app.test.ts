@@ -6,6 +6,7 @@ import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
 import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { resolveActivePetSuite } from "./panels";
 import {
 	createStorageStub,
 	createTestAppearance,
@@ -83,7 +84,7 @@ describe("console app", () => {
 		).toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(9);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
 		expect(root.querySelector("[data-console-compact-nav]")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-main-scroll]")?.tagName,
@@ -98,7 +99,7 @@ describe("console app", () => {
 			),
 		).toEqual([
 			expect.stringContaining("常规"),
-			expect.stringContaining("动作编辑"),
+			expect.stringContaining("动作创作"),
 			expect.stringContaining("维护"),
 		]);
 		expect(
@@ -145,7 +146,7 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(
 			"AI 设置",
 		);
-		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(9);
+		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(6);
 
 		root
 			.querySelector<HTMLElement>("[data-console-compact-nav-item='suite']")
@@ -223,7 +224,10 @@ describe("console app", () => {
 		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
 
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
-		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		root.querySelector<HTMLButtonElement>(
+			"[data-action-workflow-edit-assets]",
+		)?.click();
 
 		expect(root.querySelector("[data-console-toast-host]")).toBe(toastHost);
 		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
@@ -242,7 +246,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(9);
+		expect(navItems).toHaveLength(6);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -253,11 +257,11 @@ describe("console app", () => {
 			"AI 设置",
 			"图片库",
 			"交互蓝图",
-			"动作素材",
-			"动作编辑",
-			"新增动作",
 			"高级",
 		]);
+		expect(root.querySelector('[data-console-nav="assets"]')).toBeNull();
+		expect(root.querySelector('[data-console-nav="action-editor"]')).toBeNull();
+		expect(root.querySelector('[data-console-nav="action-create"]')).toBeNull();
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
 		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
 		expect(root.querySelector(".pet-console-shell--overview")).toBeNull();
@@ -309,7 +313,164 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
 		expect(root.querySelector("[data-action-workflow-runtime]")).not.toBeNull();
+		expect(root.querySelector("[data-action-workflow-open-assets-overview]")).toBeNull();
 		expect(root.querySelector('[data-console-nav="workflow"]')).toBeNull();
+
+		cleanup();
+	});
+
+	it("opens the selected material pool in a blueprint secondary window", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		root.querySelector<HTMLButtonElement>(
+			'[data-action-workflow-edit-assets="feedback-head-pat"]',
+		)?.click();
+
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-material-manager-modal="feedback-head-pat"]')).not.toBeNull();
+		expect(
+			root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(root.querySelector('[data-action-editor-material-manager="feedback-head-pat"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-state-filter]')).toBeNull();
+		expect(root.querySelector('[data-action-editor-material-back]')).toBeNull();
+
+		root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-material-manager-modal] [data-action-editor-material-manager-close]',
+		)?.click();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-pressed')).toBe('true');
+
+		root.querySelector<HTMLButtonElement>(
+			'[data-action-workflow-edit-assets="feedback-head-pat"]',
+		)?.click();
+		root.querySelector<HTMLElement>('[data-action-editor-material-manager-modal]')?.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+		);
+		expect(root.querySelector('[data-action-editor-material-manager-modal]')).toBeNull();
+
+		cleanup();
+	});
+
+	it("keeps the action after unlinking, preserves its other trigger, and deletes it from the blueprint", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
+		const bodyBinding = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger-current="pet-click.body"]')!;
+		bodyBinding.value = '';
+		bodyBinding.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(loadPetPreferences(storage).triggerBindings['pet-click.body']).toBeNull();
+		expect(loadPetPreferences(storage).triggerBindings['ai.expression.shy']).toBe('feedback-shy');
+		const aiBinding = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger-current="ai.expression.shy"]')!;
+		aiBinding.value = '';
+		aiBinding.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('data-action-workflow-connected')).toBe('false');
+		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('aria-pressed')).toBe('true');
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-delete="feedback-shy"]')!.click();
+		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')).toBeNull();
+		expect(resolveActivePetSuite(loadPetPreferences(storage).suiteLibrary).actionGroupsV2?.groups.find((action) => action.id === 'feedback-shy')?.lifecycle.state).toBe('removed');
+		cleanup();
+		const remountedRoot = document.createElement('div');
+		const cleanupRemount = mountPetConsoleApp(remountedRoot, { appearance: createTestAppearance(), storage });
+		remountedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		expect(remountedRoot.querySelector('[data-action-workflow-node="feedback-shy"]')).toBeNull();
+		cleanupRemount();
+	});
+
+	it("creates an unconnected action and returns with the new node selected", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
+		const name = root.querySelector<HTMLInputElement>('[data-action-editor-create-group-name]')!;
+		name.value = '备用 <动作>';
+		name.dispatchEvent(new Event('input', { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-action-editor-create-group-submit]')!.click();
+		const created = loadPetPreferences(storage).createdActionGroups.find((action) => action.name === '备用 <动作>')!;
+		expect(created).toBeDefined();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		const node = root.querySelector(`[data-action-workflow-node="${created.id}"]`);
+		expect(node?.getAttribute('aria-pressed')).toBe('true');
+		expect(node?.getAttribute('data-action-workflow-connected')).toBe('false');
+		expect(node?.textContent).toContain('备用 <动作>');
+		expect(root.querySelector('[data-action-workflow-inspector] h3')?.textContent).toBe('备用 <动作>');
+		cleanup();
+	});
+
+	it("restores the blueprint selection, zoom, and scroll after visiting a child editor", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		const stateSelect = root.querySelector<HTMLSelectElement>(
+			"[data-action-workflow-state-select]",
+		);
+		if (!stateSelect) {
+			throw new Error("Expected blueprint state selector to mount");
+		}
+		stateSelect.value = "expression";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>(
+			'[data-action-workflow-node="expression-crying"]',
+		)?.click();
+		root.querySelector<HTMLButtonElement>("[data-action-workflow-zoom-in]")?.click();
+		const viewport = root.querySelector<HTMLElement>(
+			"[data-action-workflow-graph-viewport]",
+		);
+		const inspector = root.querySelector<HTMLElement>(
+			"[data-action-workflow-inspector-host]",
+		);
+		if (!viewport || !inspector) {
+			throw new Error("Expected blueprint scroll surfaces to mount");
+		}
+		viewport.scrollLeft = 37;
+		viewport.scrollTop = 19;
+		inspector.scrollTop = 23;
+		root.querySelector<HTMLButtonElement>(
+			'[data-action-workflow-edit-assets="expression-crying"]',
+		)?.click();
+
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-material-manager-modal="expression-crying"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-nav="blueprint"]')?.getAttribute("aria-current")).toBe("page");
+		root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-material-manager-modal] [data-action-editor-material-manager-close]',
+		)?.click();
+
+		expect(
+			root.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")?.value,
+		).toBe("expression");
+		expect(
+			root.querySelector(
+				'.pet-action-workflow__node--selected[data-action-workflow-node="expression-crying"]',
+			),
+		).not.toBeNull();
+		expect(root.querySelector("[data-action-workflow-zoom]")?.textContent).toBe("110%");
+		expect(
+			root.querySelector<HTMLElement>("[data-action-workflow-graph-viewport]")
+				?.scrollLeft,
+		).toBe(37);
+		expect(
+			root.querySelector<HTMLElement>("[data-action-workflow-graph-viewport]")
+				?.scrollTop,
+		).toBe(19);
+		expect(
+			root.querySelector<HTMLElement>("[data-action-workflow-inspector-host]")
+				?.scrollTop,
+		).toBe(23);
 
 		cleanup();
 	});
@@ -328,7 +489,6 @@ describe("console app", () => {
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
 
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
-		expect(root.querySelector(".pet-action-workflow__suite-chip")?.textContent).toContain("棉花兔");
 		expect(root.querySelector('[data-action-workflow-node-kind="action"] .pet-action-workflow__node-title')?.textContent).toContain("摸头反馈组");
 
 		cleanup();
@@ -345,8 +505,8 @@ describe("console app", () => {
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-edit-assets="feedback-head-pat"]')?.click();
 
-		expect(root.querySelector('[data-console-workspace="assets"]')).not.toBeNull();
-		expect(root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')?.getAttribute("aria-label")).toBe("返回交互蓝图");
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-material-manager-modal="feedback-head-pat"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-editor-material-manager="feedback-head-pat"]')).not.toBeNull();
 		expect(
 			root.querySelector('[data-action-editor-material-empty="feedback-head-pat"]'),
@@ -365,7 +525,7 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("keeps an unavailable trigger repair focused after editing and returning", () => {
+	it("binds an unavailable trigger inline without leaving the blueprint", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const preferences = loadPetPreferences(storage);
@@ -393,25 +553,23 @@ describe("console app", () => {
 		}
 		unavailableLine.click();
 
-		expect(root.querySelector('[data-console-workspace="action-editor"]')).not.toBeNull();
-		const focusedCard = root.querySelector<HTMLElement>(
-			'[data-action-editor-action-card][data-action-editor-focus-trigger="pet-click.head"]',
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		const bindTarget = root.querySelector<HTMLSelectElement>(
+			"[data-action-workflow-bind-target]",
 		);
-		expect(focusedCard).not.toBeNull();
-		expect(focusedCard?.getAttribute("data-action-editor-action-card-id")).toBe("feedback-head-pat");
-		const focusedTriggerSource = focusedCard?.querySelector<HTMLSelectElement>(
-			'[data-action-editor-trigger-source][data-action-editor-trigger-focused="true"]',
-		);
-		expect(focusedTriggerSource).not.toBeNull();
-		expect(focusedTriggerSource?.value).toBe("none");
-		expect(document.activeElement).toBe(focusedTriggerSource);
-
-		focusedTriggerSource!.value = "user";
-		focusedTriggerSource!.dispatchEvent(new Event("change"));
+		expect(bindTarget).not.toBeNull();
+		expect(bindTarget?.value).toBe("feedback-head-pat");
 		root.querySelector<HTMLButtonElement>(
-			'[data-console-workspace-header] [data-console-target="blueprint"]',
+			'[data-action-workflow-bind-trigger="pet-click.head"]',
 		)?.click();
 
+		const nextPreferences = loadPetPreferences(storage);
+		expect(
+			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
+		).toBe("feedback-head-pat");
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "触发映射已保存" }),
+		);
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		expect(
 			root.querySelector(
@@ -419,6 +577,83 @@ describe("console app", () => {
 			),
 		).toBeNull();
 		expect(root.textContent).toContain("摸头反馈组");
+
+		cleanup();
+	});
+
+	it("edits behavior settings inline from the blueprint inspector", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		const durationInput = root.querySelector<HTMLInputElement>(
+			'[data-action-workflow-duration="feedback-head-pat"]',
+		);
+		if (!durationInput) {
+			throw new Error("Expected the blueprint inspector duration control to mount");
+		}
+		durationInput.value = "8000";
+		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
+		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+		let nextPreferences = loadPetPreferences(storage);
+		expect(
+			resolveActivePetSuite(nextPreferences.suiteLibrary).actionEditorActionGroupSettings?.[
+				"feedback-head-pat"
+			]?.durationMs,
+		).toBe(8000);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "停留时长已保存" }),
+		);
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+
+		const templateSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-workflow-template="feedback-head-pat"]',
+		);
+		if (!templateSelect) {
+			throw new Error("Expected the blueprint inspector template control to mount");
+		}
+		const nextTemplateOption = Array.from(templateSelect.options).find(
+			(option) => option.value !== "" && option.value !== templateSelect.value,
+		);
+		if (!nextTemplateOption) {
+			throw new Error("Expected an alternative template option");
+		}
+		templateSelect.value = nextTemplateOption.value;
+		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		nextPreferences = loadPetPreferences(storage);
+		expect(
+			resolveActivePetSuite(nextPreferences.suiteLibrary).actionEditorActionGroupSettings?.[
+				"feedback-head-pat"
+			]?.selectedAppliedActionId,
+		).toBe(nextTemplateOption.value);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "动作模板已保存" }),
+		);
+
+		const triggerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-workflow-trigger="feedback-head-pat"]',
+		);
+		if (!triggerSelect) {
+			throw new Error("Expected the blueprint inspector trigger control to mount");
+		}
+		expect(triggerSelect.value).toBe("pet-click.head");
+		triggerSelect.value = "";
+		triggerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		nextPreferences = loadPetPreferences(storage);
+		expect(
+			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
+		).toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith(
+			expect.objectContaining({ title: "触发映射已保存", message: "无响应" }),
+		);
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 
 		cleanup();
 	});
@@ -621,7 +856,7 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 
-	it("renders the action editor section as its own advanced authoring page", () => {
+	it("keeps the legacy action editor route as an internal blueprint child page", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -638,24 +873,19 @@ describe("console app", () => {
 
 		expect(
 			root
-				.querySelector('[data-console-nav="action-editor"]')
+				.querySelector('[data-console-nav="blueprint"]')
 				?.getAttribute("aria-current"),
 		).toBe("page");
 		expect(root.querySelector('[data-console-workspace="action-editor"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="action-editor"]')).not.toBeNull();
+		expect(root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')?.getAttribute("aria-label")).toBe("返回交互蓝图");
 		expect(root.querySelector("[data-action-editor-advanced-strip]")).not.toBeNull();
 		expect(root.querySelector("[data-action-editor-create-group-open]")).toBeNull();
-		expect(root.querySelector('[data-console-nav="action-create"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-nav="assets"]')).toBeNull();
+		expect(root.querySelector('[data-console-nav="action-editor"]')).toBeNull();
+		expect(root.querySelector('[data-console-nav="action-create"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
 		expect(root.querySelector("[data-action-editor-advanced-open]")).toBeNull();
-
-		root.querySelector<HTMLButtonElement>('[data-console-target="action-create"]')?.click();
-
-		expect(root.querySelector("[data-action-editor-create-group-form]")).not.toBeNull();
-		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
-		expect(root.querySelector("[data-console-workspace-header] h1")?.textContent).toContain(
-			"新增动作",
-		);
 	});
 
 	it("returns a cleanup function that unregisters the storage listener", () => {

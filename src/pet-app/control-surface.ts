@@ -29,6 +29,7 @@ import {
   type ResizeCorner,
 } from "./control-surface-resize-actions";
 import { createDefaultControlSurfaceWindowActions } from "./control-surface-window-actions";
+import { persistPetHostPreference } from './preferences-persistence';
 
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
@@ -807,7 +808,7 @@ export function createPetControlSurface({
 		activeResizeCorner = null;
 		manualResizeSession = null;
     isResizePointerSessionActive = false;
-		settings.saveConfiguredScale(savedPetScale);
+		persistPetHostPreference(() => settings.saveConfiguredScale(savedPetScale), 'resize-scale');
 		void finishResizeExit(previousState).then(() => {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     });

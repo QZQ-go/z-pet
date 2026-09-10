@@ -4,6 +4,8 @@ import {
   createPetRuntimeProjectionFromPreferences,
 } from "./runtime-projection";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
@@ -368,6 +370,23 @@ describe("createPetRuntimeProjection", () => {
     expect(headPat?.materialPool.materials[0]?.label).toBe("张望");
   });
 
+  it("keeps bundled variants in the default multi-material pool when a base appearance exists", () => {
+    const projection = createPetRuntimeProjectionFromPreferences(
+      createDefaultPetPreferences(),
+      { appearanceSources: { "rest-phone": "/rest-phone.webp" } },
+    );
+    const restPhone = projection.actionGroups.find(
+      (group) => group.id === "rest-phone",
+    );
+
+    expect(restPhone?.materialPool.usesLegacySingleMaterial).toBe(false);
+    expect(
+      restPhone?.materialPool.materials.map(
+        (material) => material.assetRef?.assetId,
+      ),
+    ).toEqual(DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS["rest-phone"]);
+  });
+
   it("keeps custom action group ids while projecting their runtime action token", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
@@ -479,6 +498,20 @@ describe("createPetRuntimeProjection", () => {
 });
 
 describe("createPetRuntimeProjectionFromPreferences", () => {
+  it.each(["disabled", "empty"])("does not revive a %s V2 pool from legacy appearance data", (state) => {
+    const preferences = createDefaultPetPreferences();
+    const group = preferences.actionGroupsV2!.groups.find((candidate) => candidate.id === "rest-phone")!;
+    group.visual.materialPool.materials = state === "empty"
+      ? []
+      : group.visual.materialPool.materials.map((material) => ({ ...material, enabled: false }));
+
+    const projection = createPetRuntimeProjectionFromPreferences(preferences);
+
+    expect(projection.actionGroups.some((candidate) => candidate.id === group.id)).toBe(false);
+    expect(projection.freeActivityActionGroups.some((candidate) => candidate.id === group.id)).toBe(false);
+    expect(projection.availableActionGroupModes).toContain("idle");
+  });
+
   it("adapts preference fields into the runtime projection input", () => {
     const preferences: Parameters<
       typeof createPetRuntimeProjectionFromPreferences
