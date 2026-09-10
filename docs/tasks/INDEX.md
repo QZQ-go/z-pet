@@ -23,6 +23,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0017](./ready/ZP-2026-0017-native-ai-response-budget.md) | Native AI 响应体预算 | security；native provider 与 SSE 读取存在无界 body 风险，待独立修复 |
 | [ZP-2026-0004](./ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize 拖拽后 click-through 短暂失效 | bug；验证顺序已列，待单独处理 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试 Unix API 未门控 | bug；修复走独立小 PR |
 
@@ -43,6 +44,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0016](./done/ZP-2026-0016-production-dependency-security-audit.md) | 生产依赖安全审计 | 已修复 `linkify-it` 与 AI SDK provider-utils 生产漏洞，审计清零并完成全量回归 |
 | [ZP-2026-0014](./done/ZP-2026-0014-blueprint-independent-action-nodes.md) | 蓝图独立动作节点与素材总览退场 | 独立动作、多个触发入口、单动作素材流程与三档视觉验收 |
 | [ZP-2026-0013](./done/ZP-2026-0013-action-group-canonical-writes.md) | 动作组 V2 写入与投影收敛 | V2 统一读写，旧输入与 v1 包兼容，1,899 测试通过 |
 | [ZP-2026-0011](./done/ZP-2026-0011-docs-governance-v2.md) | 文档治理 v2.0 落地 | 引入 tasks/KB/material/logs，活跃任务迁移完毕 |

@@ -3770,6 +3770,7 @@ describe("pet-chat-app", () => {
 
 	it("renders safe markdown without injecting raw HTML", async () => {
 		const root = document.createElement("div");
+		const repeatedMailto = "mailto:".repeat(256);
 
 		mountPetChatApp(root, {
 			respond() {
@@ -3779,7 +3780,7 @@ describe("pet-chat-app", () => {
 						conversationId: "chat-1",
 						messageId: "reply-1",
 						delta:
-							"段落里有 **重点** 和 `inline`。\n\n1. 第一项\n2. **第二项**\n\n- <img src=x onerror=alert(1)>\n- ![坏图](https://example.com/pet.png)\n\n[安全链接](https://example.com)\n[javascript 链接](javascript:alert(1))\n\n```html\n<script>alert(1)</script>\n```",
+							`段落里有 **重点** 和 \`inline\`。\n\n1. 第一项\n2. **第二项**\n\n- <img src=x onerror=alert(1)>\n- ![坏图](https://example.com/pet.png)\n\n[安全链接](https://example.com)\n[javascript 链接](javascript:alert(1))\n\n${repeatedMailto}\n\n\`\`\`html\n<script>alert(1)</script>\n\`\`\``,
 					},
 					{
 						type: "chat-completed",
@@ -3825,6 +3826,10 @@ describe("pet-chat-app", () => {
 		expect(safeLink?.getAttribute("target")).toBe("_blank");
 		expect(safeLink?.getAttribute("rel")).toBe("noreferrer");
 		expect(root.querySelector('.pet-chat-message__content a[href^="javascript:"]')).toBeNull();
+		expect(root.querySelector('.pet-chat-message--pet .pet-chat-message__content a[href^="mailto:"]')).toBeNull();
+		expect(root.querySelector(".pet-chat-message--pet .pet-chat-message__content")?.textContent).toContain(
+			repeatedMailto,
+		);
 		expect(root.querySelector(".pet-chat-code-block code")?.textContent).toContain(
 			"<script>alert(1)</script>",
 		);
