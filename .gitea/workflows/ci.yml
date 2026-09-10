@@ -18,7 +18,15 @@ jobs:
     runs-on: z-pet-linux-container
     timeout-minutes: 15
     steps:
+      - name: Refuse untrusted fork pull request
+        if: ${{ gitea.event_name == 'pull_request_target' && gitea.event.pull_request.head.repo.full_name != env.TRUSTED_REPOSITORY }}
+        run: |
+          echo "Fork pull request code is not executed automatically on repository self-hosted runners."
+          echo "A maintainer must review the change and run equivalent checks from a trusted branch or an isolated disposable runner."
+          exit 1
+
       - name: Checkout repository
+        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
         env:
           GITEA_EVENT_NAME: ${{ gitea.event_name }}
           GITEA_PR_NUMBER: ${{ gitea.event.pull_request.number }}
@@ -36,20 +44,25 @@ jobs:
           git remote remove origin
 
       - name: Check Node.js toolchain
+        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
         run: |
           node --version
           npm --version
 
       - name: Install dependencies
+        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
         run: npm ci
 
       - name: Run tests
+        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
         run: npm test
 
       - name: Typecheck and build
+        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
         run: npm run build
 
       - name: Check documentation
+        if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
         run: npm run docs:check
 
   macos-compile:
@@ -72,6 +85,7 @@ jobs:
             git fetch --depth=1 origin "${GITEA_SHA}"
           fi
           git checkout --detach FETCH_HEAD
+          git remote remove origin
 
       - name: Check toolchains
         run: |
@@ -112,6 +126,7 @@ jobs:
             git fetch --depth=1 origin "%GITEA_SHA%"
           )
           git checkout --detach FETCH_HEAD
+          git remote remove origin
 
       - name: Load Visual Studio x64 environment
         run: |
