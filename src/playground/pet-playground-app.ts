@@ -54,9 +54,9 @@ export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 			${standaloneTitlebar}
 			<aside class="pet-playground-nav" data-playground-nav>
 				<div class="pet-playground-nav__header">
-					<p class="pet-playground-nav__eyebrow">UI 试验场</p>
-					<h1 class="pet-playground-nav__title">临时演示界面</h1>
-					<p class="pet-playground-nav__intro">用于承载仅在浏览器里验证的小型界面实验。</p>
+					<p class="pet-playground-nav__eyebrow">内部审阅</p>
+					<h1 class="pet-playground-nav__title">工作区蓝图</h1>
+					<p class="pet-playground-nav__intro">用于验证当前工作区、共享组件和迁移中的 authoring surface。</p>
 				</div>
 				<div class="pet-playground-nav__list" data-playground-nav-list></div>
 			</aside>

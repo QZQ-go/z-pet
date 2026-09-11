@@ -6,25 +6,22 @@ import {
 } from './pet-playground-registry';
 
 describe('pet-playground-registry', () => {
-	it('exports playground demos with the gallery detail demo as the stable default', () => {
-		expect(PET_PLAYGROUND_DEMOS).toHaveLength(8);
-		expect(PET_PLAYGROUND_DEFAULT_DEMO_ID).toBe('gallery-image-detail-window');
+	it('exports only current review surfaces with the interaction blueprint as the default', () => {
+		expect(PET_PLAYGROUND_DEMOS).toHaveLength(3);
+		expect(PET_PLAYGROUND_DEFAULT_DEMO_ID).toBe('action-orchestration-workflow');
 
 		const ids = PET_PLAYGROUND_DEMOS.map((demo) => demo.id);
 		expect(new Set(ids).size).toBe(ids.length);
 		expect(getPetPlaygroundDemoById('starter-counter')).toBeUndefined();
-		expect(getPetPlaygroundDemoById(PET_PLAYGROUND_DEFAULT_DEMO_ID)?.label).toBe('图库图片详情窗');
-		expect(getPetPlaygroundDemoById('gallery-image-detail-window')?.label).toBe(
-			'图库图片详情窗',
-		);
+		expect(getPetPlaygroundDemoById(PET_PLAYGROUND_DEFAULT_DEMO_ID)?.label).toBe('交互蓝图');
 		expect(getPetPlaygroundDemoById('ui-governance')?.label).toBe('UI 治理');
-		expect(getPetPlaygroundDemoById('console-blueprint')?.label).toBe('控制台蓝图');
 		expect(getPetPlaygroundDemoById('lab-blueprint')?.label).toBe('Lab 蓝图');
-		expect(getPetPlaygroundDemoById('workspace-blueprint')).toBeUndefined();
-		expect(getPetPlaygroundDemoById('conversation-workspace-blueprint')?.label).toBe('聊天工作区蓝图');
-		expect(getPetPlaygroundDemoById('settings-workspace-blueprint')?.label).toBe('设置工作区蓝图');
-		expect(getPetPlaygroundDemoById('pet-action-review')?.label).toBe('桌宠动作开发控制台');
 		expect(getPetPlaygroundDemoById('action-orchestration-workflow')?.label).toBe('交互蓝图');
+		expect(getPetPlaygroundDemoById('gallery-image-detail-window')).toBeUndefined();
+		expect(getPetPlaygroundDemoById('console-blueprint')).toBeUndefined();
+		expect(getPetPlaygroundDemoById('conversation-workspace-blueprint')).toBeUndefined();
+		expect(getPetPlaygroundDemoById('settings-workspace-blueprint')).toBeUndefined();
+		expect(getPetPlaygroundDemoById('pet-action-review')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('pet-console-toast-feedback')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('action-group-card-refactor')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('pet-applied-actions')).toBeUndefined();

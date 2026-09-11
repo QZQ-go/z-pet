@@ -45,8 +45,6 @@ const REAL_CONSOLE_CSS_TARGETS: SourceTarget[] = [
 
 const TS_TARGETS: SourceTarget[] = [
 	readTarget('playground-lab-blueprint-ts', './playground/pet-playground-lab-blueprint-demo.ts'),
-	readTarget('playground-workspace-blueprint-ts', './playground/pet-playground-workspace-blueprint-demo.ts'),
-	readTarget('playground-console-blueprint-ts', './playground/pet-playground-console-blueprint-demo.ts'),
 ];
 
 const REAL_CONSOLE_TS_TARGETS: SourceTarget[] = [
