@@ -34,7 +34,7 @@ jobs:
           GITEA_TOKEN: ${{ gitea.token }}
         run: |
           git init .
-          git remote add origin "https://x-access-token:${GITEA_TOKEN}@qzq.world/gitea/QZQ/z-pet.git"
+          git remote add origin "https://x-access-token:${GITEA_TOKEN}@qzq.zone/gitea/QZQ/z-pet.git"
           if [ "${GITEA_EVENT_NAME}" = "pull_request_target" ]; then
             git fetch --depth=1 origin "refs/pull/${GITEA_PR_NUMBER}/head"
           else
@@ -78,7 +78,7 @@ jobs:
           GITEA_SHA: ${{ gitea.sha }}
         run: |
           git init .
-          git remote add origin "https://x-access-token:${GITEA_TOKEN}@qzq.world/gitea/QZQ/z-pet.git"
+          git remote add origin "https://x-access-token:${GITEA_TOKEN}@qzq.zone/gitea/QZQ/z-pet.git"
           if [ "${GITEA_EVENT_NAME}" = "pull_request_target" ]; then
             git fetch --depth=1 origin "refs/pull/${GITEA_PR_NUMBER}/head"
           else
@@ -119,7 +119,7 @@ jobs:
           GITEA_SHA: ${{ gitea.sha }}
         run: |
           git init .
-          git remote add origin "https://x-access-token:%GITEA_TOKEN%@qzq.world/gitea/QZQ/z-pet.git"
+          git remote add origin "https://x-access-token:%GITEA_TOKEN%@qzq.zone/gitea/QZQ/z-pet.git"
           if "%GITEA_EVENT_NAME%"=="pull_request_target" (
             git fetch --depth=1 origin "refs/pull/%GITEA_PR_NUMBER%/head"
           ) else (
