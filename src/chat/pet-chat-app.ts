@@ -622,6 +622,43 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     };
   }
 
+  function hasSessionContent(session: PetChatSession): boolean {
+    return session.messages.length > 0
+      || (session.messageCount ?? 0) > 0
+      || Boolean(session.previewText?.trim());
+  }
+
+  function isSessionUsableForCurrentSuite(session: PetChatSession): boolean {
+    return !hasSessionContent(session) || session.suiteId === companionIdentity.suiteId;
+  }
+
+  /**
+   * A historical session remains browseable after a suite switch, but it must
+   * never become the context for a new message. Legacy sessions without a
+   * suite id are treated the same way once they contain history.
+   */
+  function ensureCurrentSuiteSession(session: PetChatSession): PetChatSession {
+    if (!hasSessionContent(session)) {
+      if (session.suiteId !== companionIdentity.suiteId) {
+        session.suiteId = companionIdentity.suiteId;
+        persistence.persistSessionCreated(session);
+      }
+      return session;
+    }
+
+    if (session.suiteId === companionIdentity.suiteId) {
+      return session;
+    }
+
+    const nextSession = createSession();
+    sessions.push(nextSession);
+    activeSessionId = nextSession.id;
+    persistence.persistSessionCreated(nextSession);
+    persistence.persistActiveSession(activeSessionId);
+    resetRuntimeStatus();
+    return nextSession;
+  }
+
   function replaceHydratedSessions(nextSessions: readonly PetChatSession[], nextActiveSessionId: string | undefined): void {
     sessions.splice(0, sessions.length, ...nextSessions);
     persistence.replacePersistedSessionIds(nextSessions.map((session) => session.id));
@@ -727,7 +764,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const activeSummarySession = activeStoreSessionId
         ? summarySessions.find((session) => session.id === activeStoreSessionId)
         : undefined;
-      const initialSession = activeSummarySession ?? summarySessions[0];
+      // Keep an untagged legacy session visible on startup for migration and
+      // browsing. The send boundary will fork it before using its history.
+      const preferredSession = activeSummarySession && (
+        activeSummarySession.suiteId === undefined
+        || isSessionUsableForCurrentSuite(activeSummarySession)
+      )
+        ? activeSummarySession
+        : summarySessions.find(isSessionUsableForCurrentSuite);
+      const initialSession = preferredSession;
       const activeHydratedSession = initialSession && initialSession.messageCount !== 0
         ? await loadConversationSession(initialSession.id)
         : initialSession;
@@ -738,7 +783,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         return;
       }
 
-      replaceHydratedSessions(summarySessions, activeStoreSessionId);
+      const needsFreshSession = !initialSession;
+      replaceHydratedSessions(summarySessions, initialSession?.id);
+      if (needsFreshSession) {
+        const freshSession = getActiveSession();
+        persistence.persistSessionCreated(freshSession);
+        persistence.persistActiveSession(activeSessionId);
+      }
       if (activeHydratedSession) {
         replaceSession(activeHydratedSession);
       }
@@ -1512,7 +1563,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return;
     }
 
-    const session = getActiveSession();
+    const session = ensureCurrentSuiteSession(getActiveSession());
     if (!prepareSessionRegenerateFromMessage(session, messageId)) {
       return;
     }
@@ -1526,7 +1577,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return;
     }
 
-    const session = getActiveSession();
+    const session = ensureCurrentSuiteSession(getActiveSession());
     const message = getEditableUserMessage(session, messageId);
     if (!message) {
       return;
@@ -1664,7 +1715,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const messageText = text || '请看看这张图片。';
     draftText = input.value;
 
-    const session = getActiveSession();
+    const session = ensureCurrentSuiteSession(getActiveSession());
     if (editingMessageId) {
 		const messageIndex = findSessionMessageIndex(session, editingMessageId);
       const message = session.messages[messageIndex];
@@ -1859,9 +1910,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const suiteChanged = nextIdentity.suiteId !== companionIdentity.suiteId;
       if (suiteChanged) {
         replyController.cancelReply();
+        companionIdentity = nextIdentity;
         const activeSession = getSessionById(activeSessionId);
-        if (activeSession && activeSession.messages.length === 0 && !activeSession.suiteId) {
-          activeSession.suiteId = nextIdentity.suiteId;
+        if (activeSession && !hasSessionContent(activeSession) && !activeSession.suiteId) {
+          activeSession.suiteId = companionIdentity.suiteId;
           persistence.persistSessionCreated(activeSession);
         } else {
           const nextSession = createSession();
@@ -1870,8 +1922,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           persistence.persistSessionCreated(nextSession);
           persistence.persistActiveSession(activeSessionId);
         }
+      } else {
+        companionIdentity = nextIdentity;
       }
-      companionIdentity = nextIdentity;
       render();
     },
     cancelReply() {

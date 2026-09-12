@@ -65,7 +65,7 @@ flowchart TD
 ## 状态与数据所有权
 
 - **ConversationStore**：用户可见的会话和消息事实，不保存 provider raw body、secret 或任意工具 payload。
-- **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话已在创建、恢复和持久化路径携带可选 suiteId；旧会话归属、切换失效与预算策略仍未完成。
+- **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话已在创建、恢复和持久化路径携带可选 suiteId；套组切换会取消活动轮次并隔离非当前套组历史。每轮投影已有消息数和字符上限；persona 开轮快照与摘要仍待完成。
 - **当前 bridge**：只约束一次被消费的事件流；run controller 和 native registry 分别负责 WebView 取消与窗口请求资源。
 - **未来 Chat Runtime**：应拥有取消、重试、suite 切换失效、运行中状态和恢复策略。
 - **Gateway / Credential Boundary**：provider 协议和凭据访问；bridge 请求不新增明文 API key 字段。
@@ -76,7 +76,7 @@ flowchart TD
 1. 补齐 native 流协议的真实 provider 回归（尤其 Responses / Gemini 事件样本）并将预算策略与 ZP-2026-0017 完整合并。
 2. 取消终态与 controller 接线已落地；仍需桌面窗口关闭、切换套组和真实网络请求的验收。
 3. `ConversationSession.suiteId` 已贯穿当前 UI session 的创建、持久化和历史恢复；旧记录归属、套组切换失效和迁移仍需独立评审。
-4. 上下文预算、消息 / 附件选择策略、persona 快照与自动记忆分层。
+4. 更细的上下文预算、消息 / 附件选择策略、persona 开轮快照与自动记忆分层。
 5. 若进入工具阶段，新增工具事件和存储模型；当前 `AiChatEvent` / `chat_action_events` 不能充当完整 Agent 工具记录。
 6. 只有确定需要外部进程时，才增加版本协商、远端 session ID、重连 cursor 和 schema 验证。DeepSeek / Pi 不列为当前框架落地的必选 adapter。
 

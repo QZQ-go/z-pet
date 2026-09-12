@@ -12,7 +12,7 @@ import { createConversationStoreFromPetChatHistoryStore } from "./conversation-h
 import type { ConversationStore } from "./conversation-store";
 import type { ConversationTitleGenerator } from "./conversation-title-generator";
 import { createAiChatTraceStore } from "./pet-chat-observability";
-import { mountPetChatApp } from "./pet-chat-app";
+import { mountPetChatApp, type PetChatResponderInput } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
 import { PET_CHAT_COMPANION_STAGE_READY_EVENT, PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT } from "../shell/pet-chat-handoff";
 
@@ -438,6 +438,85 @@ describe("pet-chat-app", () => {
 			.filter((id): id is string => Boolean(id));
 		expect(sessionIds).toHaveLength(2);
 		expect(sessionIds[1]).not.toBe(firstSession);
+	});
+
+	it("forks an untagged legacy session before sending and omits its history", async () => {
+		const root = document.createElement("div");
+		const observed: PetChatResponderInput[] = [];
+		const responder = (input: PetChatResponderInput) => {
+			observed.push(input);
+			return streamEvents([
+				{
+					type: "chat-started",
+					conversationId: input.conversationId ?? "",
+					messageId: input.messageId ?? "reply-1",
+					suiteId: "suite-b",
+					providerId: "mock",
+					modelId: "mock",
+				},
+				{ type: "chat-text-delta", conversationId: input.conversationId ?? "", messageId: input.messageId ?? "reply-1", delta: "收到。" },
+				{ type: "chat-completed", conversationId: input.conversationId ?? "", messageId: input.messageId ?? "reply-1" },
+			]);
+		};
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "legacy-session",
+			sessions: [{
+				id: "legacy-session",
+				title: "旧会话",
+				titleSource: "default",
+				createdAt: "2026-05-01T00:00:00.000Z",
+				updatedAt: "2026-05-01T00:01:00.000Z",
+				messages: [{
+					id: "legacy-message",
+					sessionId: "legacy-session",
+					role: "user",
+					content: "不应带入新套组",
+					createdAt: "2026-05-01T00:01:00.000Z",
+					includeInAiHistory: true,
+				}],
+			}],
+		});
+		mountPetChatApp(root, {
+			conversationStore,
+			respond: responder,
+			companionIdentity: { name: "B", suiteId: "suite-b" },
+		});
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain("旧会话"));
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) throw new Error("Expected chat input");
+		input.value = "新套组消息";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")?.click();
+		await vi.waitFor(() => expect(observed).toHaveLength(1));
+		expect(observed[0]?.messages.map((message) => message.content)).toEqual(["新套组消息"]);
+		expect(observed[0]?.conversationId).not.toBe("legacy-session");
+	});
+
+	it("does not make a foreign suite the active session after history hydration", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "suite-a-session",
+			sessions: [{
+				id: "suite-a-session",
+				title: "A 套组历史",
+				titleSource: "default",
+				suiteId: "suite-a",
+				createdAt: "2026-05-01T00:00:00.000Z",
+				updatedAt: "2026-05-01T00:01:00.000Z",
+				messages: [{
+					id: "suite-a-message",
+					sessionId: "suite-a-session",
+					role: "user",
+					content: "A 的历史",
+					createdAt: "2026-05-01T00:01:00.000Z",
+					includeInAiHistory: true,
+				}],
+			}],
+		});
+		mountPetChatApp(root, { conversationStore, companionIdentity: { name: "B", suiteId: "suite-b" } });
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain("A 套组历史"));
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("A 的历史");
+		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain("今天想聊什么？");
 	});
 
 	it("moves the companion identity into the stage until the stage is folded", async () => {
