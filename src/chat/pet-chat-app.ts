@@ -128,6 +128,7 @@ export type {
 export interface PetChatCompanionIdentity {
   name?: string;
   avatarSrc?: string;
+  suiteId?: string;
 }
 
 export interface MountPetChatAppOptions {
@@ -173,7 +174,7 @@ function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): 
   const name = input.name?.trim() || defaultPersona.identity.name || '当前桌宠';
   const avatarSrc = input.avatarSrc?.trim() ?? '';
 
-  return { name, avatarSrc };
+  return { name, avatarSrc, suiteId: input.suiteId?.trim() || undefined };
 }
 
 function isComposingInputText(event: KeyboardEvent): boolean {
@@ -611,6 +612,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const now = Date.now();
     return {
       id: createSessionId(),
+      suiteId: companionIdentity.suiteId,
       titleSource: 'default',
       messages: [],
       createdAt: now,

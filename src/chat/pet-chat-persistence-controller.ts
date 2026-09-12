@@ -89,6 +89,7 @@ export function createPetChatPersistenceController({
 			title: getPersistedSessionTitle(session),
 			titleSource,
 			createdAt: toPersistedDate(session.createdAt),
+			suiteId: session.suiteId,
 		}).then(() => {
 			persistedSessionIds.add(session.id);
 		});
@@ -137,6 +138,7 @@ export function createPetChatPersistenceController({
 					title: getPersistedSessionTitle(session),
 					titleSource: session.titleSource ?? 'default',
 					createdAt: toPersistedDate(session.createdAt),
+					suiteId: session.suiteId,
 				});
 				persistedSessionIds.add(session.id);
 				await store.setActiveSession({ sessionId: session.id });
