@@ -65,7 +65,7 @@ flowchart TD
 ## 状态与数据所有权
 
 - **ConversationStore**：用户可见的会话和消息事实，不保存 provider raw body、secret 或任意工具 payload。
-- **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话已在创建、恢复和持久化路径携带可选 suiteId；套组切换会取消活动轮次并隔离非当前套组历史。每轮投影已有消息数和字符上限；persona 开轮快照与摘要仍待完成。
+- **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话已在创建、恢复和持久化路径携带可选 suiteId；套组切换会取消活动轮次并隔离非当前套组历史。每轮投影已有消息数和字符上限；responder 创建时已固定 persona 快照，request assembly trace 记录上下文字符数；摘要与更细预算仍待完成。
 - **当前 bridge**：只约束一次被消费的事件流；run controller 和 native registry 分别负责 WebView 取消与窗口请求资源。
 - **未来 Chat Runtime**：应拥有取消、重试、suite 切换失效、运行中状态和恢复策略。
 - **Gateway / Credential Boundary**：provider 协议和凭据访问；bridge 请求不新增明文 API key 字段。

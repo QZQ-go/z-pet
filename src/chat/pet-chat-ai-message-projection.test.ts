@@ -167,7 +167,8 @@ describe("pet-chat-ai-message-projection", () => {
 				content: "我看到了",
 			},
 		])).toEqual({
-			visibleMessageCount: 2,
+				visibleMessageCount: 2,
+				contextCharCount: 36,
 			userImagePartCount: 1,
 			imageMediaTypes: ["image/png"],
 			imageSizeBytes: [99],

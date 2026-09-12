@@ -92,14 +92,14 @@ F1 已完成代码切片，真实 provider / 桌面关闭验收作为后续回�
 - [x] 梳理当前实现、既有调查与未落地草稿，确立自有框架方向。
 - [x] 现有 Gateway 接入最小轮次边界，保留 persona、图片、历史与诊断。
 - [x] F1：打通 native 增量传输、取消及关闭释放；真实 provider 网络验收仍待补充。
-- [~] F2：已接通 suiteId 的 session 创建、恢复、持久化、切换失效与旧会话隔离；每轮上下文已增加消息数/字符预算，persona 开轮快照与更细的预算策略仍待实现。
+- [~] F2：已接通 suiteId 的 session 创建、恢复、持久化、切换失效与旧会话隔离；每轮上下文已有消息数/字符预算，responder 会在创建时固定 persona 快照；摘要与更细的预算策略仍待实现。
 - [ ] 明确工作能力与记忆的产品范围，再决定是否进入 F3 / F4 或外部后端实验。
 
 ## 验证记录
 
 2026-09-12，在当前工作区完成：
 
-- `npm test`：202 个测试文件、1,979 个测试通过；Rust 157 个测试通过。
+- `npm test`：202 个测试文件、1,982 个测试通过；Rust 157 个测试通过。
 - `npm run build`：TypeScript 与 Vite 构建通过。
 - `npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过。
 - 新增回归覆盖：增量不被 bridge 缓冲、相同文本 delta 保留、错误身份过滤、首个终态与 iterator 释放、异常 / 空流 / 截断失败、未知字段移除、诊断保留，以及默认 responder 的 persona / 多轮消息 / 图片 / trace 贯通。

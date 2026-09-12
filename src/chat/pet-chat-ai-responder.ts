@@ -18,6 +18,7 @@ import { createTauriAiTextStreamRunner } from '../ai/ai-tauri-text-chat-runner';
 import {
   createPetAiRuntimeCapabilityPrompt,
   createPetAiPersonaSystemPrompt,
+  clonePetAiPersona,
   hasPetAiPersonaContext,
   type PetAiPersona,
 } from '../ai/pet-ai-persona';
@@ -65,6 +66,7 @@ function createRandomId(): string {
 
 export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): PetChatResponder {
   const createId = input.createId ?? createRandomId;
+  const personaSnapshot = input.aiPersona ? clonePetAiPersona(input.aiPersona) : undefined;
   const bridge = createCompanionAgentBridge(createCompanionGatewayAdapter(input.service, {
     providerId: input.providerId,
     modelId: input.modelId,
@@ -76,8 +78,8 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
   }));
 
   return (responderInput) => {
-    const systemPrompt = input.aiPersona && hasPetAiPersonaContext(input.aiPersona)
-      ? createPetAiPersonaSystemPrompt(input.aiPersona)
+    const systemPrompt = personaSnapshot && hasPetAiPersonaContext(personaSnapshot)
+      ? createPetAiPersonaSystemPrompt(personaSnapshot)
       : createPetAiRuntimeCapabilityPrompt();
 
     return bridge.streamTurn({

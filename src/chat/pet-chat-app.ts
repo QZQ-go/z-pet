@@ -1577,7 +1577,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return;
     }
 
-    const session = ensureCurrentSuiteSession(getActiveSession());
+    const session = getActiveSession();
     const message = getEditableUserMessage(session, messageId);
     if (!message) {
       return;

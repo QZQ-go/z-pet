@@ -54,6 +54,7 @@ export function summarizeAiRequestAssembly(messages: readonly AiChatStreamMessag
 
 	return {
 		visibleMessageCount: messages.length,
+		contextCharCount: messages.reduce((sum, message) => sum + getMessageSize(message), 0),
 		userImagePartCount: imageParts.length,
 		imageMediaTypes: imageParts.map((part) => part.mediaType),
 		imageSizeBytes: imageParts.map((part) => part.sizeBytes),
