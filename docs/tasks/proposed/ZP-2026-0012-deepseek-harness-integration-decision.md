@@ -4,7 +4,7 @@ Priority: P1
 Title: DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策
 Owner: qzq
 Created: 2026-09-08
-Updated: 2026-09-08
+Updated: 2026-09-12
 Scope: product, ai, host-integration
 Source: user-request（DeepSeek Harness 承载 z-pet 可行性调查）
 Parent: -
@@ -15,6 +15,10 @@ Depends-On: -
 Related: docs/product/AI桌宠聊天产品说明.md, docs/product/AI桌宠个性产品说明.md, docs/architecture/ai/ai-gateway.done.md, docs/architecture/ai/ai-chat-runtime-events.done.md, docs/architecture/ai/ai-pet-action-intents.done.md
 
 # DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策
+
+## 2026-09-12 路线更新
+
+用户已确认自有桌宠聊天框架，见 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md) 与 [ZP-2026-0018](../doing/ZP-2026-0018-companion-chat-foundation.md)。默认框架所有权不再待裁决；本任务留在 proposed，仅保留未来可选外部后端 PoC 的提议。下文为 2026-09-08 调查快照与当时建议，不再作为“优先接入 Harness / 冻结自有 Gateway 建设”的当前执行顺序。
 
 ## 决策摘要
 

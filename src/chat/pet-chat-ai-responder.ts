@@ -1,6 +1,8 @@
 import { type AiCredentialRef, type AiCredentialStore, createPersistentAiCredentialStore } from '../ai/ai-credential-store';
 import type { AiChatMessage, AiTextStreamRunner } from '../ai/ai-gateway';
 import { type AiGatewayService, createAiGatewayService } from '../ai/ai-gateway-service';
+import { createCompanionAgentBridge } from '../ai/companion-agent-bridge';
+import { createCompanionGatewayAdapter } from '../ai/companion-gateway-adapter';
 import type { AiApiFormat } from '../ai/ai-model-routing';
 import type { AiTextStreamProviderId } from '../ai/ai-provider-registry';
 import { getAiCredentialPolicyForSettings, type AiCredentialPolicy } from '../ai/ai-service-preset-catalog';
@@ -63,23 +65,28 @@ function createRandomId(): string {
 
 export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): PetChatResponder {
   const createId = input.createId ?? createRandomId;
+  const bridge = createCompanionAgentBridge(createCompanionGatewayAdapter(input.service, {
+    providerId: input.providerId,
+    modelId: input.modelId,
+    apiFormat: input.apiFormat,
+    model: input.model,
+    credentialRef: input.credentialRef,
+    credentialPolicy: input.credentialPolicy,
+    baseURL: input.baseURL,
+  }));
 
   return (responderInput) => {
     const systemPrompt = input.aiPersona && hasPetAiPersonaContext(input.aiPersona)
       ? createPetAiPersonaSystemPrompt(input.aiPersona)
       : createPetAiRuntimeCapabilityPrompt();
 
-    return input.service.streamTextChat({
-      conversationId: responderInput.conversationId ?? createId(),
-      messageId: responderInput.messageId ?? createId(),
-      suiteId: input.suiteId,
-      providerId: input.providerId,
-      modelId: input.modelId,
-      apiFormat: input.apiFormat,
-      model: input.model,
-      credentialRef: input.credentialRef,
-      credentialPolicy: input.credentialPolicy,
-      baseURL: input.baseURL,
+    return bridge.streamTurn({
+      turn: {
+        conversationId: responderInput.conversationId ?? createId(),
+        messageId: responderInput.messageId ?? createId(),
+        suiteId: input.suiteId,
+        turnId: createId(),
+      },
       traceId: responderInput.traceId,
       appendTrace: responderInput.appendTrace,
       messages: [

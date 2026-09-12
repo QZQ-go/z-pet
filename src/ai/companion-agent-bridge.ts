@@ -1,0 +1,138 @@
+import type { AiChatEvent, PetActionIntent } from './ai-chat-events';
+import { createChatFailedEvent } from './ai-chat-events';
+import type { AiChatStreamMessage, AiChatTraceAppender } from './ai-gateway';
+
+export type CompanionAgentTurn = {
+  turnId: string;
+  conversationId: string;
+  messageId: string;
+  suiteId: string;
+};
+
+export type CompanionAgentRequest = {
+  turn: CompanionAgentTurn;
+  // Already projected from the selected branch, including persona and current image parts.
+  messages: readonly AiChatStreamMessage[];
+  traceId?: string;
+  appendTrace?: AiChatTraceAppender;
+};
+
+export type CompanionAgentEvent = {
+  turnId: string;
+  event: AiChatEvent;
+};
+
+// An in-process contract. External adapters must validate their wire input before emitting here.
+export type CompanionAgentAdapter = {
+  readonly backendId: string;
+  streamTurn(request: CompanionAgentRequest): AsyncIterable<CompanionAgentEvent>;
+};
+
+export type CompanionAgentBridge = {
+  streamTurn(request: CompanionAgentRequest): AsyncIterable<AiChatEvent>;
+};
+
+export function createCompanionAgentBridge(adapter: CompanionAgentAdapter): CompanionAgentBridge {
+  return {
+    async *streamTurn(request) {
+      const turn = { ...request.turn };
+      if (Object.values(turn).some((id) => !id.trim())) {
+        throw new Error('Companion turn identifiers must not be empty');
+      }
+
+      let started = false;
+      let terminated = false;
+      try {
+        for await (const envelope of adapter.streamTurn({ ...request, turn: { ...turn } })) {
+          if (envelope.turnId !== turn.turnId) continue;
+          const event = normalizeTurnEvent(envelope.event, turn);
+          if (!event) continue;
+          if (event.type === 'chat-started') {
+            if (started) continue;
+            started = true;
+          }
+          terminated = event.type === 'chat-completed' || event.type === 'chat-failed';
+          yield event;
+          if (terminated) return;
+        }
+      } catch {
+        // A completed turn stays terminal even if adapter iterator cleanup throws.
+        if (terminated) return;
+      }
+
+      // Exhaustion without a terminal event is an interrupted reply, not successful completion.
+      yield createChatFailedEvent({
+        conversationId: turn.conversationId,
+        messageId: turn.messageId,
+        error: 'provider-unavailable',
+      });
+    },
+  };
+}
+
+function normalizeTurnEvent(event: AiChatEvent, turn: CompanionAgentTurn): AiChatEvent | undefined {
+  if (event.conversationId !== turn.conversationId) return undefined;
+  if ('messageId' in event && event.messageId !== undefined && event.messageId !== turn.messageId) {
+    return undefined;
+  }
+
+  const conversationId = turn.conversationId;
+  const messageId = turn.messageId;
+  switch (event.type) {
+    case 'chat-started':
+      if (event.suiteId !== turn.suiteId) return undefined;
+      return { type: event.type, conversationId, messageId, suiteId: turn.suiteId, providerId: event.providerId, modelId: event.modelId };
+    case 'chat-text-delta':
+      return event.delta.length ? { type: event.type, conversationId, messageId, delta: event.delta } : undefined;
+    case 'chat-completed':
+      return { type: event.type, conversationId, messageId };
+    case 'chat-failed': {
+      const summary = event.diagnosticSummary;
+      return createChatFailedEvent({
+        conversationId,
+        messageId,
+        error: event.error,
+        recoverable: event.recoverable,
+        providerId: event.providerId,
+        modelId: event.modelId,
+        apiFormat: event.apiFormat,
+        diagnosticSummary: summary ? {
+          providerId: summary.providerId,
+          modelId: summary.modelId,
+          apiFormat: summary.apiFormat,
+          endpointKind: summary.endpointKind,
+          baseURLOrigin: summary.baseURLOrigin,
+          credentialSource: summary.credentialSource,
+          statusCode: summary.statusCode,
+          errorKind: summary.errorKind,
+          failureStage: summary.failureStage,
+        } : undefined,
+      });
+    }
+    case 'pet-emotion-suggested':
+      return { type: event.type, conversationId, emotion: event.emotion, intensity: event.intensity, reason: event.reason };
+    case 'pet-action-suggested':
+      if (event.intent.schemaVersion !== 1 || event.intent.conversationId !== conversationId || event.intent.suiteId !== turn.suiteId) {
+        return undefined;
+      }
+      return { type: event.type, conversationId, intent: normalizePetActionIntent(event.intent) };
+  }
+}
+
+function normalizePetActionIntent(intent: PetActionIntent): PetActionIntent {
+  const normalized: PetActionIntent = {
+    schemaVersion: 1,
+    conversationId: intent.conversationId,
+    suiteId: intent.suiteId,
+    source: intent.source,
+    reason: intent.reason,
+  };
+  if (intent.actionToken !== undefined) normalized.actionToken = intent.actionToken;
+  if (intent.emotion !== undefined) normalized.emotion = intent.emotion;
+  if (intent.intensity !== undefined) normalized.intensity = intent.intensity;
+  if (intent.durationHintMs !== undefined) normalized.durationHintMs = intent.durationHintMs;
+  if (intent.interruptPolicy !== undefined) normalized.interruptPolicy = intent.interruptPolicy;
+  if (intent.fallbackEmotion !== undefined) normalized.fallbackEmotion = intent.fallbackEmotion;
+  if (intent.confidence !== undefined) normalized.confidence = intent.confidence;
+  return normalized;
+}
