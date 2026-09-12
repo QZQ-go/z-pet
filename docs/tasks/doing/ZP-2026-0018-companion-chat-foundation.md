@@ -99,7 +99,7 @@ F1 已完成代码切片，真实 provider / 桌面关闭验收作为后续回�
 
 2026-09-12，在当前工作区完成：
 
-- `npm test`：202 个测试文件、1,978 个测试通过；Rust 157 个测试通过。
+- `npm test`：202 个测试文件、1,979 个测试通过；Rust 157 个测试通过。
 - `npm run build`：TypeScript 与 Vite 构建通过。
 - `npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过。
 - 新增回归覆盖：增量不被 bridge 缓冲、相同文本 delta 保留、错误身份过滤、首个终态与 iterator 释放、异常 / 空流 / 截断失败、未知字段移除、诊断保留，以及默认 responder 的 persona / 多轮消息 / 图片 / trace 贯通。

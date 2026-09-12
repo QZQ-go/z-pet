@@ -422,6 +422,24 @@ describe("pet-chat-app", () => {
 		).toBeNull();
 	});
 
+
+	it("starts a fresh session when the companion suite changes", () => {
+		const root = document.createElement("div");
+		const controller = mountPetChatApp(root, {
+			companionIdentity: { name: "A", suiteId: "suite-a" },
+		});
+
+		const firstSession = root.querySelector<HTMLElement>("[data-chat-session-row]")?.dataset.chatSessionId;
+		expect(firstSession).toBeTruthy();
+		controller.setCompanionIdentity({ name: "B", suiteId: "suite-b" });
+
+		const sessionIds = [...root.querySelectorAll<HTMLElement>("[data-chat-session-row]")]
+			.map((row) => row.dataset.chatSessionId)
+			.filter((id): id is string => Boolean(id));
+		expect(sessionIds).toHaveLength(2);
+		expect(sessionIds[1]).not.toBe(firstSession);
+	});
+
 	it("moves the companion identity into the stage until the stage is folded", async () => {
 		const root = document.createElement("div");
 		const storage = { getItem: vi.fn(() => null) };

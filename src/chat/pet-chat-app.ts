@@ -1855,7 +1855,23 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   return {
     setCompanionIdentity(nextCompanionIdentity) {
-      companionIdentity = resolveCompanionIdentity(nextCompanionIdentity);
+      const nextIdentity = resolveCompanionIdentity(nextCompanionIdentity);
+      const suiteChanged = nextIdentity.suiteId !== companionIdentity.suiteId;
+      if (suiteChanged) {
+        replyController.cancelReply();
+        const activeSession = getSessionById(activeSessionId);
+        if (activeSession && activeSession.messages.length === 0 && !activeSession.suiteId) {
+          activeSession.suiteId = nextIdentity.suiteId;
+          persistence.persistSessionCreated(activeSession);
+        } else {
+          const nextSession = createSession();
+          sessions.push(nextSession);
+          activeSessionId = nextSession.id;
+          persistence.persistSessionCreated(nextSession);
+          persistence.persistActiveSession(activeSessionId);
+        }
+      }
+      companionIdentity = nextIdentity;
       render();
     },
     cancelReply() {
