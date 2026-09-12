@@ -8,7 +8,7 @@
 
 z-pet 拥有聊天产品框架，底层执行组件可以复用或替换。方向见 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)，代码基线、调研映射和分阶段验收见 [ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)。
 
-本文件描述正在形成的技术边界。当前只有下面的最小调用链落地；Supervisor、持久化 run、网络取消、Tool Broker 和外部 Harness adapter 仍是后续能力。
+本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算；持久化 run、Tool Broker 和外部 Harness adapter 仍是后续能力。
 
 ## 当前调用链
 
@@ -26,7 +26,7 @@ flowchart TD
     Presence --> Runtime[受控 Dispatcher / Scheduler / Orchestrator / Runtime]
 ```
 
-图中的 Bridge -> Events 是返回事件流。Native 当前返回完整结果，不能把此调用图理解为已实现 native 流式 IPC。
+图中的 Bridge -> Events 是返回事件流。Native 路径通过 Tauri Channel 逐段返回；SDK fallback 继续使用 AI SDK 自身的流。
 
 ## 代码职责
 
@@ -38,13 +38,13 @@ flowchart TD
 | `src/ai/companion-agent-bridge.ts` | 进程内请求与事件 envelope；过滤身份不匹配、空 delta、重复 start；首个终态后停止，异常 / 无终态转失败 |
 | `src/ai/companion-gateway-adapter.ts` | 当前唯一 adapter；将完整消息、suite、route、凭据引用和 trace 交给现有 Gateway，回传本轮事件 |
 | `src/ai/ai-gateway-service.ts`、`src/ai/ai-gateway.ts` | 保留 provider / credential / route、图片 capability gate、provider stream 与 emoji 的归一化责任 |
-| `src/chat/pet-chat-reply-controller.ts` | 把事件转为 UI、持久化、presence 和标题任务效果；完整可取消的 run controller 尚未落地 |
+| `src/chat/pet-chat-reply-controller.ts` | 把事件转为 UI、持久化、presence 和标题任务效果；AbortController 守住取消与迟到事件 |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |
 
 ## 最小 Contract
 
 - `CompanionAgentTurn`：`turnId`、`conversationId`、`messageId`、`suiteId`。
-- `CompanionAgentRequest`：turn、完整 `AiChatStreamMessage[]` 与现有 trace hook。它是进程内对象，包含函数和临时图片数据，不是可直接序列化的 IPC 协议。
+- `CompanionAgentRequest`：turn、完整 `AiChatStreamMessage[]`、可选 AbortSignal 与现有 trace hook。它是进程内对象，包含函数和临时图片数据，不是可直接序列化的 IPC 协议。
 - `CompanionAgentEvent`：`{ turnId, event: AiChatEvent }`。复用现有事件正文，后端私有事件只在 adapter 内转换。
 - `CompanionAgentAdapter`：`backendId` 与 `streamTurn(request)`；当前 backend 为 `z-pet-gateway`。
 
@@ -57,7 +57,7 @@ flowchart TD
 3. 丢弃空 delta 和重复 start；同样内容的两个 delta 可能是合法文本，不能按内容去重。
 4. 首个 completed / failed 是终态，此后停止读取并释放 iterator；不继续消费晚到动作。
 5. adapter 同步抛错、异步抛错或无终态结束，统一为一次脱敏 `provider-unavailable`，保留已收到的文本。它不触发成功标题任务。
-6. 已完成后 iterator 清理异常不会再次产生失败。消费者主动停止读取会触发 iterator 清理，但这不等价于网络请求已经取消。
+6. 已完成后 iterator 清理异常不会再次产生失败。取消会发出独立 `chat-cancelled` 终态，并由 native registry 中止请求；消费者主动停止读取也会触发 AbortSignal。
 7. 只重建 contract 中的事件字段，保留既有低敏 `diagnosticSummary`；动作建议仍须通过 dispatcher 校验和 runtime 裁决。
 
 这是同进程代码之间的 typed 边界。字段挑选不等于不可信 JSON 的 schema 校验或完整脱敏；未来外部 adapter 必须自行校验 wire schema、枚举、长度、预算和授权，不可通过 TypeScript 类型断言绕过。
@@ -66,15 +66,15 @@ flowchart TD
 
 - **ConversationStore**：用户可见的会话和消息事实，不保存 provider raw body、secret 或任意工具 payload。
 - **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话 suite 绑定尚未贯通，需要补齐 UI state、创建写入和恢复路径。
-- **当前 bridge**：只约束一次被消费的事件流，不维护全局 active turn、不停止其他同时存在的 iterator。
+- **当前 bridge**：只约束一次被消费的事件流；run controller 和 native registry 分别负责 WebView 取消与窗口请求资源。
 - **未来 Chat Runtime**：应拥有取消、重试、suite 切换失效、运行中状态和恢复策略。
 - **Gateway / Credential Boundary**：provider 协议和凭据访问；bridge 请求不新增明文 API key 字段。
 - **未来 Tool Broker**：工作区 / 工具策略与调用结果；不归 Pet Runtime 管理。
 
 ## 尚待实现的能力
 
-1. Native 响应通过 Channel / event 等明确协议逐块推送；请求 registry、取消和输出预算需要一起设计。目前 native runner 等 `invoke` 返回完整结果。
-2. 独立取消终态与 controller 接线，包括关闭、删除会话、重试和 suite 切换后的失效处理。不得用空实现的 `cancelTurn()` 宣称完成。
+1. 补齐 native 流协议的真实 provider 回归（尤其 Responses / Gemini 事件样本）并将预算策略与 ZP-2026-0017 完整合并。
+2. 取消终态与 controller 接线已落地；仍需桌面窗口关闭、切换套组和真实网络请求的验收。
 3. `ConversationSession.suiteId` 贯穿 UI state、持久化和历史恢复；旧记录的归属与迁移需独立评审。
 4. 上下文预算、消息 / 附件选择策略、persona 快照与自动记忆分层。
 5. 若进入工具阶段，新增工具事件和存储模型；当前 `AiChatEvent` / `chat_action_events` 不能充当完整 Agent 工具记录。
@@ -82,4 +82,4 @@ flowchart TD
 
 ## 验证边界
 
-本次自动验证覆盖进程内边界和已接线的默认 responder。真实网络、native IPC 增量 / 取消、跨套组历史隔离和外部 Harness 没有被这些测试证明；它们按任务的后续阶段独立验收。
+本次自动验证覆盖进程内边界、默认 responder、native registry / parser 与取消 UI。真实 provider 网络和跨套组历史隔离仍需独立验收；外部 Harness 不属于当前必选路径。

@@ -1,3 +1,4 @@
+import { throwIfAiChatAborted } from "./ai-chat-cancellation"
 import type { streamText, ToolSet } from "ai"
 
 import type { AiTextOnlyChatMessage, AiTextStreamChunk, AiTextStreamRequest, AiTextStreamRunner } from "./ai-gateway"
@@ -25,6 +26,7 @@ export type AiSdkProviderFactoryMap<TModel> = Record<AiTextStreamProviderId, AiS
 export type AiSdkStreamTextInput<TModel> = {
   model: TModel
   messages: readonly AiTextOnlyChatMessage[]
+  abortSignal?: AbortSignal
   tools?: AiSdkToolSet
 }
 
@@ -57,6 +59,7 @@ export function createAiSdkTextStreamRunner<TModel>(
   input: CreateAiSdkTextStreamRunnerInput<TModel>,
 ): AiTextStreamRunner {
   return async function* runAiSdkTextStream(request) {
+    throwIfAiChatAborted(request.signal)
     const route = resolveAiModelRoute({
       providerId: request.providerId,
       modelId: request.modelId,
@@ -68,6 +71,7 @@ export function createAiSdkTextStreamRunner<TModel>(
     const streamInput: AiSdkStreamTextInput<TModel> = {
       model,
       messages: toAiTextOnlyChatMessages(request.messages),
+      ...(request.signal ? { abortSignal: request.signal } : {}),
     }
 
     const enablePetActionTools = !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route)
@@ -77,13 +81,15 @@ export function createAiSdkTextStreamRunner<TModel>(
     }
 
     try {
+      throwIfAiChatAborted(request.signal)
       yield* streamAiSdkTextResult(input.streamText(streamInput), { parsePetActionTools: enablePetActionTools })
     } catch (error) {
+      throwIfAiChatAborted(request.signal)
       if (!enablePetActionTools || !isAiSdkToolUnsupportedError(error)) {
         throw error
       }
 
-      yield* streamAiSdkTextResult(input.streamText({ model, messages: toAiTextOnlyChatMessages(request.messages) }), { parsePetActionTools: false })
+      yield* streamAiSdkTextResult(input.streamText({ ...streamInput, tools: undefined }), { parsePetActionTools: false })
     }
   }
 }
@@ -227,10 +233,12 @@ async function createDefaultAiSdkModel(request: AiTextStreamRequest): Promise<De
 
 export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
   return async function* runDefaultAiSdkTextStream(request) {
+    throwIfAiChatAborted(request.signal)
     const [{ streamText }, model] = await Promise.all([
       import("ai"),
       createDefaultAiSdkModel(request),
     ])
+    throwIfAiChatAborted(request.signal)
     const route = resolveAiModelRoute({
       providerId: request.providerId,
       modelId: request.modelId,
@@ -241,12 +249,15 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
     const streamInput: Parameters<typeof streamText>[0] = {
       model,
       messages: toAiTextOnlyChatMessages(request.messages),
+      ...(request.signal ? { abortSignal: request.signal } : {}),
       ...(enablePetActionTools ? { tools: await createAiSdkPetActionTools() } : {}),
     }
 
     try {
+      throwIfAiChatAborted(request.signal)
       yield* streamAiSdkTextResult(streamText(streamInput), { parsePetActionTools: enablePetActionTools })
     } catch (error) {
+      throwIfAiChatAborted(request.signal)
       if (!enablePetActionTools || !isAiSdkToolUnsupportedError(error)) {
         throw error
       }
@@ -254,6 +265,7 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
       yield* streamAiSdkTextResult(streamText({
         model,
         messages: toAiTextOnlyChatMessages(request.messages),
+      ...(request.signal ? { abortSignal: request.signal } : {}),
       }), { parsePetActionTools: false })
     }
   }

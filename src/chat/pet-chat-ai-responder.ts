@@ -87,6 +87,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
         suiteId: input.suiteId,
         turnId: createId(),
       },
+      signal: responderInput.signal,
       traceId: responderInput.traceId,
       appendTrace: responderInput.appendTrace,
       messages: [

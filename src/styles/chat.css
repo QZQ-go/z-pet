@@ -1256,6 +1256,26 @@
   outline: none;
 }
 
+.pet-chat-stop {
+  color: var(--pet-ui-danger);
+}
+
+.pet-chat-stop__icon {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.pet-chat-send__legacy-state {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 @media (max-width: 720px) {
   .pet-chat-shell {
     grid-template-columns: minmax(0, 1fr);

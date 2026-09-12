@@ -29,6 +29,9 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                ai::cancel_streams_for_window(window.label());
+            }
             platform::windowing::handle_window_event(window, event);
         })
         .setup(|app| {
@@ -162,7 +165,9 @@ pub fn run() {
             ai::ai_write_local_credentials,
             ai::ai_discover_models,
             ai::ai_test_connection,
-            ai::ai_complete_text_chat
+            ai::ai_complete_text_chat,
+            ai::ai_stream_text_chat,
+            ai::ai_cancel_text_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

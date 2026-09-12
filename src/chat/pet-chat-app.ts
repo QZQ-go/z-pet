@@ -154,6 +154,8 @@ export interface MountPetChatAppOptions {
 
 export interface PetChatAppController {
   setCompanionIdentity(companionIdentity: PetChatCompanionIdentity): void;
+  cancelReply(): void;
+  dispose(): void;
 }
 
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
@@ -1755,15 +1757,19 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const form = root.querySelector<HTMLFormElement>('[data-chat-composer]');
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
     const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+    const stop = root.querySelector<HTMLButtonElement>('[data-chat-stop]');
     const attach = root.querySelector<HTMLButtonElement>('[data-chat-attach]');
     const attachmentInput = root.querySelector<HTMLInputElement>('[data-chat-attachment-input]');
 
-    if (!form || !input || !send) {
+    if (!form || !input) {
       return;
     }
 
     const composerInput = input;
     const composerSend = send;
+    stop?.addEventListener('click', () => {
+      replyController.cancelReply();
+    });
     root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.addEventListener('click', (event) => {
       (event.currentTarget as HTMLButtonElement).blur();
       toggleRoutingMenu('model');
@@ -1776,7 +1782,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     function syncSendState(): void {
       draftText = composerInput.value;
-      composerSend.disabled = !canSubmitDraft(composerInput.value);
+      if (composerSend) composerSend.disabled = !canSubmitDraft(composerInput.value);
     }
 
     attach?.addEventListener('click', () => {
@@ -1832,7 +1838,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       event.preventDefault();
       void submitMessage(composerInput);
     });
-    send.addEventListener('click', () => {
+    send?.addEventListener('click', () => {
       void submitMessage(composerInput);
     });
     syncSendState();
@@ -1840,6 +1846,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	bindDocumentSessionSearchEscape();
 	companionStageLifecycle.ensureStageRequestListener(options.companionStageSnapshot);
+  const handlePageHide = () => replyController.dispose();
+  root.ownerDocument.defaultView?.addEventListener('pagehide', handlePageHide, { once: true });
   render();
   void hydrateFromConversationStore();
 
@@ -1847,6 +1855,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     setCompanionIdentity(nextCompanionIdentity) {
       companionIdentity = resolveCompanionIdentity(nextCompanionIdentity);
       render();
+    },
+    cancelReply() {
+      replyController.cancelReply();
+    },
+    dispose() {
+      replyController.dispose();
     },
   };
 }

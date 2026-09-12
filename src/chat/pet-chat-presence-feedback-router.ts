@@ -18,7 +18,7 @@ export type AiChatPresenceFeedbackSignal =
       slot: "thinking";
       conversationId: string;
       messageId?: string;
-      reason: "first-text-delta" | "completed" | "failed";
+      reason: "first-text-delta" | "completed" | "failed" | "cancelled";
     };
 type AiChatPresenceFeedbackEndReason = Extract<
   AiChatPresenceFeedbackSignal,
@@ -124,6 +124,10 @@ export function routeAiChatPresenceFeedbackEvent(
 
   if (event.type === "chat-failed") {
     return endThinkingIfActive(state, event, "failed");
+  }
+
+  if (event.type === "chat-cancelled") {
+    return endThinkingIfActive(state, event, "cancelled");
   }
 
   return { state, signals: [] };

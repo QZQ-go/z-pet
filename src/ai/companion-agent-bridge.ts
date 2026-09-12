@@ -1,5 +1,6 @@
+import { isAiChatAbortError, withAiChatCancellation } from './ai-chat-cancellation';
 import type { AiChatEvent, PetActionIntent } from './ai-chat-events';
-import { createChatFailedEvent } from './ai-chat-events';
+import { createChatCancelledEvent, createChatFailedEvent } from './ai-chat-events';
 import type { AiChatStreamMessage, AiChatTraceAppender } from './ai-gateway';
 
 export type CompanionAgentTurn = {
@@ -12,6 +13,7 @@ export type CompanionAgentTurn = {
 export type CompanionAgentRequest = {
   turn: CompanionAgentTurn;
   // Already projected from the selected branch, including persona and current image parts.
+  signal?: AbortSignal;
   messages: readonly AiChatStreamMessage[];
   traceId?: string;
   appendTrace?: AiChatTraceAppender;
@@ -43,7 +45,7 @@ export function createCompanionAgentBridge(adapter: CompanionAgentAdapter): Comp
       let started = false;
       let terminated = false;
       try {
-        for await (const envelope of adapter.streamTurn({ ...request, turn: { ...turn } })) {
+        for await (const envelope of withAiChatCancellation(adapter.streamTurn({ ...request, turn: { ...turn } }), request.signal)) {
           if (envelope.turnId !== turn.turnId) continue;
           const event = normalizeTurnEvent(envelope.event, turn);
           if (!event) continue;
@@ -51,13 +53,17 @@ export function createCompanionAgentBridge(adapter: CompanionAgentAdapter): Comp
             if (started) continue;
             started = true;
           }
-          terminated = event.type === 'chat-completed' || event.type === 'chat-failed';
+          terminated = event.type === 'chat-completed' || event.type === 'chat-failed' || event.type === 'chat-cancelled';
           yield event;
           if (terminated) return;
         }
-      } catch {
+      } catch (error) {
         // A completed turn stays terminal even if adapter iterator cleanup throws.
         if (terminated) return;
+        if (request.signal?.aborted || isAiChatAbortError(error)) {
+          yield createChatCancelledEvent(turn);
+          return;
+        }
       }
 
       // Exhaustion without a terminal event is an interrupted reply, not successful completion.
@@ -84,6 +90,7 @@ function normalizeTurnEvent(event: AiChatEvent, turn: CompanionAgentTurn): AiCha
       return { type: event.type, conversationId, messageId, suiteId: turn.suiteId, providerId: event.providerId, modelId: event.modelId };
     case 'chat-text-delta':
       return event.delta.length ? { type: event.type, conversationId, messageId, delta: event.delta } : undefined;
+    case 'chat-cancelled':
     case 'chat-completed':
       return { type: event.type, conversationId, messageId };
     case 'chat-failed': {

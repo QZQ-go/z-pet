@@ -6,7 +6,20 @@ mod messages;
 mod pet_actions;
 mod providers;
 mod routing;
+mod streaming;
 mod types;
+
+pub(crate) use streaming::cancel_streams_for_window;
+
+#[tauri::command]
+pub(crate) async fn ai_stream_text_chat(
+    window: tauri::Window, provider_id: String, model_id: String, api_format: Option<String>, credential_ref: Option<String>, credential_policy: Option<String>, base_url: Option<String>, enable_pet_action_tools: Option<bool>, messages: Vec<AiTextOnlyChatMessage>, request_id: String, on_event: tauri::ipc::Channel<streaming::AiStreamEvent>,
+) -> Result<(), AiChatCommandError> {
+    streaming::stream_chat(window, provider_id, model_id, api_format, credential_ref, credential_policy, base_url, enable_pet_action_tools, messages, request_id, on_event).await
+}
+
+#[tauri::command]
+pub(crate) async fn ai_cancel_text_chat(window: tauri::Window, request_id: String) -> bool { streaming::cancel_chat(window, request_id) }
 
 use self::types::{
     AiChatCommandError, AiConnectionDiagnostic, AiModelDiscoveryConfig, AiModelDiscoveryResult,

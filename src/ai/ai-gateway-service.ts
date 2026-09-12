@@ -39,6 +39,7 @@ export type AiGatewayServiceTextChatInput = {
   credentialRef?: AiCredentialRef
   credentialPolicy?: AiCredentialPolicy
   baseURL?: string
+  signal?: AbortSignal
   messages: readonly AiChatStreamMessage[]
   traceId?: string
   appendTrace?: AiChatTraceAppender
