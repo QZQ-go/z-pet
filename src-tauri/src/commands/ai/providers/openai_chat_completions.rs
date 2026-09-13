@@ -3,7 +3,8 @@ use super::super::pet_actions::{
     create_suggest_pet_action_chat_completions_tool, parse_openai_pet_action_suggestion_arguments,
 };
 use super::super::routing::{
-    map_ai_http_status, map_ai_transport_error, strip_known_ai_endpoint_suffixes,
+    map_ai_http_status, map_ai_transport_error, opencode_go_session_header,
+    strip_known_ai_endpoint_suffixes,
 };
 use super::super::types::{
     AiNativeChatError, AiTextOnlyChatMessage, OpenAiChatCompletionsRequest,
@@ -81,6 +82,9 @@ pub(crate) async fn complete_openai_chat_completions_text_chat_at_base_url(
             .json(&request_body);
         if !api_key.trim().is_empty() {
             request = request.bearer_auth(&api_key);
+        }
+        if let Some(session_id) = opencode_go_session_header(&normalized_base_url) {
+            request = request.header("x-opencode-session", session_id);
         }
         let response = request
             .send()

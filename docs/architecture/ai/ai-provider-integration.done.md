@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-03
+> 最后更新：2026-09-13
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -30,7 +30,7 @@
 
 ## 默认 Provider 与 OpenAI-compatible 配置
 
-当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`。Ollama、LM Studio、llama.cpp 和 vLLM 这类本地服务也不新增 provider id，而是作为用户可见 service preset 映射到 `openai-compatible + localhost API 根路径 + openai-chat-completions`，并由 service preset catalog 的 credential policy 表达无需或可选 API key。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint；用户粘贴完整 `/chat/completions`、`/messages`、`/responses` 或 `/models` 时会规整为 API 根路径。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线；连接内单个模型也可以通过 `AiConnectionModel.apiFormat` 覆盖连接默认，例如 OpenCode Go 下的 `minimax-m2.7` 可走 `anthropic-messages`，而 `deepseek-v4-flash` 继续继承 `openai-chat-completions`。
+当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`，当前推荐 `deepseek-flash` 和 `kimi-k3` 两个订阅模型。OpenCode Go 的原生请求、连接测试和模型发现还会附带固定的 `x-opencode-session: z-pet` 会话头，这是该订阅入口要求的非敏感协议兼容字段。远端 `/models` 可能返回订阅范围外的更宽模型目录，设置界面因此只把供应商事实源明确列出的订阅模型作为内置推荐。Ollama、LM Studio、llama.cpp 和 vLLM 这类本地服务也不新增 provider id，而是作为用户可见 service preset 映射到 `openai-compatible + localhost API 根路径 + openai-chat-completions`，并由 service preset catalog 的 credential policy 表达无需或可选 API key。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint；用户粘贴完整 `/chat/completions`、`/messages`、`/responses` 或 `/models` 时会规整为 API 根路径。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线；连接内单个模型也可以通过 `AiConnectionModel.apiFormat` 覆盖连接默认，而 OpenCode Go 当前两个推荐模型都继承 `openai-chat-completions`。
 
 凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。服务预设的 credential policy 只决定当前连接是否必须有 key；`none` 的本地兼容路线不读取本机凭据，也不发送 Authorization header，`optional` 的路线有 key 则使用、无 key 也允许继续。OpenCode 本机配置文件和 auth store 不作为 z-pet 运行时依赖；OpenCode Go service preset 只提供 z-pet 自己保存的默认 base URL、请求格式和模型推荐。
 
@@ -63,6 +63,20 @@ OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊
 - `src/chat/pet-chat-ai-responder.ts`
 - `src-tauri/src/commands/ai.rs`
 - `src-tauri/src/commands/ai/`
+
+### rust-genai Native Transport
+
+自 2026-09-13 起，native transport 开始迁移到稳定版 `genai = 0.6.5`（MIT OR Apache-2.0）。第一切片见 [ZP-2026-0019](../../tasks/doing/ZP-2026-0019-rust-genai-chat-transport.md)，代码位于 `src-tauri/src/commands/ai/genai_transport/`。
+
+- 路由只匹配 `openai-compatible + openai-chat-completions + https://opencode.ai/zen/go/v1`，延续既有完整 endpoint 规整规则；当前推荐 `deepseek-flash`、`kimi-k3` 会进入新 transport。
+- 使用显式 `ServiceTarget` 提供 adapter、endpoint 和已有凭据，避免通过环境变量或模型名推断供应商。`x-opencode-session: z-pet` 由本项目通过 `ChatOptions.extra_headers` 提供；上游内置 Go adapter 本身不补此 header。
+- 沿用现有文本优先级、角色过滤、图片 metadata 和 data URL 校验，再生成 SDK 的 `ChatRequest` / `ContentPart`。图片能力是否对用户开放仍由 Gateway 的模型 metadata 决定，SDK 支持不等于模型支持。
+- `ai_stream_text_chat` 继续通过 Tauri Channel 发出 `started`、`text-delta`、`completed` / `cancelled`。原生 registry 管理身份和取消；等待首包或后续数据时也响应取消。流必须收到 SDK 终态且有可见文本；空响应、截断、解析失败不会被当作成功。
+- `ai_complete_text_chat` 也使用 SDK，保留旧非流式路径的 reasoning-only 文本 fallback 和凭据轮换行为。新 transport 的单次请求总时限为 120 秒，流式路径使用原有外层总超时。
+- SDK 的 HTTP 状态（包括流式嵌套错误）映射到既有错误种类与状态码。项目代码不格式化或持久化 SDK 原始错误，因为它们可能包含 prompt、URL 和响应正文。
+- 工具开启、`minimax-` 前缀和带 `::` 的模型不进入首轮新路线：上游 Go adapter 会自动为 MiniMax 改用 Anthropic，且会去除模型 namespace；在支持矩阵验证前保留既有显式协议行为。其他服务商、连接测试、模型发现继续由原实现负责。
+
+当前预算只约束解析后的累计文本 / reasoning 内容（4 MiB）及总时间。SDK 内部原始 HTTP body、错误 body 和未完整 SSE 帧仍缺乏读取前字节上限，不能把这一切片当作 [ZP-2026-0017](../../tasks/ready/ZP-2026-0017-native-ai-response-budget.md) 已完成；扩大到任意自定义 endpoint 前需统一解决该边界。SDK 使用 `reqwest 0.13`，现有 native adapter 仍使用 `0.12`，暂时共存；新增 TLS / 压缩依赖需纳入后续打包验证。
 
 ### Provider Registry
 

@@ -293,7 +293,7 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "opencode-go",
 			providerId: "openai-compatible",
-			modelId: "deepseek-v4-flash",
+			modelId: "deepseek-flash",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: true,
 		},
@@ -954,7 +954,7 @@ describe("ai-settings-panel", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			servicePresetId: "opencode-go",
-			modelId: "deepseek-v4-flash",
+			modelId: "deepseek-flash",
 			apiFormat: "openai-chat-completions",
 			baseURL: "https://opencode.ai/zen/go/v1",
 		});
@@ -979,8 +979,8 @@ describe("ai-settings-panel", () => {
 		expect(baseUrlInput?.value).toBe("https://opencode.ai/zen/go/v1");
 		expect(root.textContent).toContain("API 地址");
 		expect(root.textContent).toContain("可粘贴服务商给出的 API 地址，保存时会自动规整为根地址；留空会恢复默认地址。");
-		expect(root.textContent).toContain("常规模型走 OpenAI Chat Completions");
-		expect(root.textContent).toContain("个别模型可在高级模型设置中覆盖兼容模式为 Anthropic Messages");
+		expect(root.textContent).toContain("Go 订阅当前推荐 deepseek-flash 与 kimi-k3");
+		expect(root.textContent).toContain("远端模型列表可能包含订阅范围外的模型");
 		expect(root.querySelector('a[href="https://opencode.ai/"]')?.textContent).toContain("查看服务文档");
 		expect(
 			root.querySelector("[data-ai-api-address-row]")?.textContent,
@@ -1921,7 +1921,7 @@ describe("ai-settings-panel", () => {
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "opencode-go",
-				modelId: "deepseek-v4-flash",
+				modelId: "deepseek-flash",
 				apiFormat: "openai-chat-completions",
 				baseURL: "https://opencode.ai/zen/go/v1",
 			}),

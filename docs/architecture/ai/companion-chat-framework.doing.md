@@ -2,7 +2,7 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-12
+> 最后更新：2026-09-13
 
 ## 方向与事实源
 
@@ -19,6 +19,8 @@ flowchart TD
     Bridge --> Adapter[现有 Gateway Adapter]
     Adapter --> Gateway[AI Gateway：Route / 凭据边界 / Provider 归一化]
     Gateway --> Native[Tauri native 请求]
+    Native --> Genai[rust-genai：OpenCode Go 聊天传输]
+    Native --> Legacy[现有原生协议适配：其余路线]
     Gateway --> SDK[AI SDK fallback]
     Bridge --> Events[AiChatEvent]
     Events --> History[消息展示与 ConversationStore]
@@ -38,6 +40,8 @@ flowchart TD
 | `src/ai/companion-agent-bridge.ts` | 进程内请求与事件 envelope；过滤身份不匹配、空 delta、重复 start；首个终态后停止，异常 / 无终态转失败 |
 | `src/ai/companion-gateway-adapter.ts` | 当前唯一 adapter；将完整消息、suite、route、凭据引用和 trace 交给现有 Gateway，回传本轮事件 |
 | `src/ai/ai-gateway-service.ts`、`src/ai/ai-gateway.ts` | 保留 provider / credential / route、图片 capability gate、provider stream 与 emoji 的归一化责任 |
+| `src-tauri/src/commands/ai/genai_transport/` | 将 native 消息转换为 rust-genai 类型，执行符合条件的 OpenCode Go 请求，归一化文本与脱敏错误；不持有会话或桌宠策略 |
+| `src-tauri/src/commands/ai/streaming/genai.rs` | 将新 transport 的增量文本转换为原有 Tauri Channel 事件，消费取消信号并释放网络流 |
 | `src/chat/pet-chat-reply-controller.ts` | 把事件转为 UI、持久化、presence 和标题任务效果；AbortController 守住取消与迟到事件 |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |
 
@@ -72,6 +76,8 @@ flowchart TD
 - **未来 Tool Broker**：工作区 / 工具策略与调用结果；不归 Pet Runtime 管理。
 
 ## 尚待实现的能力
+
+`rust-genai` 迁移由 [ZP-2026-0019](../../tasks/doing/ZP-2026-0019-rust-genai-chat-transport.md) 跟踪。首轮采用 `genai 0.6.5`，只迁移官方 OpenCode Go 根地址上的 Chat Completions 聊天，包含文本和现有图片输入。工具调用、MiniMax（上游自动改走 Anthropic）和带 `::` 命名空间的模型仍走原 adapter；连接测试和模型发现尚未迁移。具体 route、超时、错误与预算边界见 [Provider Integration](./ai-provider-integration.done.md#rust-genai-native-transport)。
 
 1. 补齐 native 流协议的真实 provider 回归（尤其 Responses / Gemini 事件样本）并将预算策略与 ZP-2026-0017 完整合并。
 2. 取消终态与 controller 接线已落地；仍需桌面窗口关闭、切换套组和真实网络请求的验收。

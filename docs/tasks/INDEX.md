@@ -12,6 +12,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0019](./doing/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | OpenCode Go 首轮接线和真实服务验收完成；其余协议与预算待推进 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架 | 现状与调研基线、最小轮次边界已接线；下一阶段为 native 增量 / 取消及会话身份 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline | 从批量素材生产走向一键生成可安装桌宠套组 |
 | [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP | Windows resize 默认表面为 slider，Wave 1/2 已实现 |

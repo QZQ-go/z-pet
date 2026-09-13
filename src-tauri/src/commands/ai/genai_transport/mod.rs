@@ -1,0 +1,284 @@
+use super::messages::{
+    ai_chat_message_parts, ai_chat_message_text_content, decode_ai_image_data_url,
+    validate_ai_chat_image_limits,
+};
+use super::routing::{
+    map_ai_http_status, normalize_openai_compatible_base_url, opencode_go_session_header,
+};
+use super::types::{
+    AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
+    AI_HTTP_USER_AGENT, OPENCODE_GO_SESSION,
+};
+use futures_util::StreamExt;
+use genai::adapter::AdapterKind;
+use genai::chat::{
+    ChatMessage, ChatOptions, ChatRequest, ChatRole, ChatStream, ChatStreamEvent, ContentPart,
+};
+use genai::resolver::{AuthData, Endpoint};
+use genai::{Client, ServiceTarget};
+use std::time::Duration;
+
+const CHAT_TIMEOUT: Duration = Duration::from_secs(120);
+const MAX_CONTENT_BYTES: usize = 4 * 1024 * 1024;
+
+pub(super) fn supports_route(
+    provider: &str,
+    model: &str,
+    format: &str,
+    base_url: Option<&str>,
+    tools: bool,
+) -> bool {
+    provider == "openai-compatible"
+        && format == "openai-chat-completions"
+        && base_url.is_some_and(|url| opencode_go_session_header(url).is_some())
+        && !tools
+        // genai strips namespaces and sends MiniMax through Anthropic. Preserve our explicit route.
+        && !model.contains("::")
+        && !model.to_ascii_lowercase().starts_with("minimax-")
+}
+
+fn request(messages: Vec<AiTextOnlyChatMessage>) -> Result<ChatRequest, AiNativeChatError> {
+    validate_ai_chat_image_limits(&messages)
+        .map_err(|kind| AiNativeChatError::with_stage(kind, "request-build"))?;
+    let mut output = Vec::new();
+    for message in messages {
+        let role = match message.role.as_str() {
+            "system" => ChatRole::System,
+            "user" => ChatRole::User,
+            "assistant" => ChatRole::Assistant,
+            _ => continue,
+        };
+        let parts = ai_chat_message_parts(&message);
+        let has_image = parts
+            .iter()
+            .any(|part| matches!(part, AiChatMessagePart::Image { .. }));
+        if !has_image {
+            let text = ai_chat_message_text_content(&message);
+            if !text.is_empty() {
+                output.push(ChatMessage::new(role, text));
+            }
+            continue;
+        }
+        if role == ChatRole::System {
+            return Err(AiNativeChatError::with_stage(
+                "unsupported-capability",
+                "request-build",
+            ));
+        }
+        let mut content = Vec::new();
+        for part in parts {
+            match part {
+                AiChatMessagePart::Text { text } if !text.trim().is_empty() => {
+                    content.push(ContentPart::from_text(text.trim()));
+                }
+                AiChatMessagePart::Image {
+                    media_type,
+                    data_url,
+                    name,
+                    ..
+                } => {
+                    let data = decode_ai_image_data_url(&media_type, data_url.as_ref())
+                        .map_err(|kind| AiNativeChatError::with_stage(kind, "request-build"))?;
+                    content.push(ContentPart::from_binary_base64(
+                        media_type,
+                        data,
+                        Some(name),
+                    ));
+                }
+                _ => {}
+            }
+        }
+        output.push(ChatMessage::new(role, content));
+    }
+    if output.is_empty() {
+        return Err(AiNativeChatError::with_stage(
+            "unsupported-capability",
+            "request-build",
+        ));
+    }
+    Ok(ChatRequest::new(output))
+}
+
+fn target(model: &str, base_url: &str, key: String) -> ServiceTarget {
+    ServiceTarget {
+        endpoint: Endpoint::from_owned(format!(
+            "{}/",
+            normalize_openai_compatible_base_url(Some(base_url.into()))
+        )),
+        auth: AuthData::from_single(key),
+        model: genai::ModelIden::new(AdapterKind::OpenCodeGo, model),
+    }
+}
+
+fn options() -> ChatOptions {
+    ChatOptions::default()
+        .with_extra_headers([
+            ("x-opencode-session", OPENCODE_GO_SESSION),
+            ("user-agent", AI_HTTP_USER_AGENT),
+        ])
+        .with_capture_content(false)
+        .with_capture_reasoning_content(false)
+        .with_capture_tool_calls(false)
+        .with_capture_raw_body(false)
+}
+
+pub(super) async fn complete_text_chat(
+    credentials: Vec<String>,
+    model: &str,
+    base_url: &str,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
+    if credentials.is_empty() {
+        return Err(AiNativeChatError::with_stage(
+            "missing-credential",
+            "credential",
+        ));
+    }
+    let request = request(messages)?;
+    let client = Client::default();
+    let options = options();
+    let mut last_error = AiNativeChatError::new("invalid-credential");
+    for key in credentials {
+        let response = tokio::time::timeout(
+            CHAT_TIMEOUT,
+            client.exec_chat(
+                target(model, base_url, key),
+                request.clone(),
+                Some(&options),
+            ),
+        )
+        .await
+        .map_err(|_| AiNativeChatError::new("request-timeout"))?;
+        let response = match response {
+            Ok(response) => response,
+            Err(error) => {
+                let error = map_error(&error);
+                if error.kind == "invalid-credential" {
+                    last_error = error;
+                    continue;
+                }
+                return Err(error);
+            }
+        };
+        let mut text = response.texts().join("");
+        if text.trim().is_empty() {
+            text = response.reasoning_content.unwrap_or_default();
+        }
+        if text.trim().is_empty() || text.len() > MAX_CONTENT_BYTES {
+            return Err(AiNativeChatError::new("provider-unavailable"));
+        }
+        return Ok(OpenAiCompatibleChatResult {
+            text,
+            pet_action_suggestions: Vec::new(),
+        });
+    }
+    Err(last_error)
+}
+
+pub(super) struct TextStream {
+    inner: ChatStream,
+    content_bytes: usize,
+    has_text: bool,
+    finished: bool,
+}
+
+pub(super) async fn start_text_stream(
+    model: &str,
+    base_url: &str,
+    key: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<TextStream, AiNativeChatError> {
+    let request = request(messages)?;
+    let response = Client::default()
+        .exec_chat_stream(target(model, base_url, key), request, Some(&options()))
+        .await
+        .map_err(|error| map_error(&error))?;
+    Ok(TextStream {
+        inner: response.stream,
+        content_bytes: 0,
+        has_text: false,
+        finished: false,
+    })
+}
+
+impl TextStream {
+    pub(super) async fn next_text(&mut self) -> Result<Option<String>, AiNativeChatError> {
+        if self.finished {
+            return Ok(None);
+        }
+        while let Some(event) = self.inner.next().await {
+            match event.map_err(|error| map_error(&error))? {
+                ChatStreamEvent::Chunk(chunk) => {
+                    self.count_content(chunk.content.len())?;
+                    if !chunk.content.is_empty() {
+                        self.has_text |= !chunk.content.trim().is_empty();
+                        return Ok(Some(chunk.content));
+                    }
+                }
+                ChatStreamEvent::ReasoningChunk(chunk)
+                | ChatStreamEvent::ThoughtSignatureChunk(chunk) => {
+                    self.count_content(chunk.content.len())?;
+                }
+                ChatStreamEvent::ToolCallChunk(_) => {
+                    return Err(AiNativeChatError::new("unsupported-capability"));
+                }
+                ChatStreamEvent::End(_) if self.has_text => {
+                    self.finished = true;
+                    return Ok(None);
+                }
+                ChatStreamEvent::End(_) => break,
+                ChatStreamEvent::Start => {}
+            }
+        }
+        Err(AiNativeChatError::new("provider-unavailable"))
+    }
+
+    fn count_content(&mut self, bytes: usize) -> Result<(), AiNativeChatError> {
+        self.content_bytes = self.content_bytes.saturating_add(bytes);
+        if self.content_bytes > MAX_CONTENT_BYTES {
+            return Err(AiNativeChatError::new("provider-unavailable"));
+        }
+        Ok(())
+    }
+}
+
+fn map_error(error: &genai::Error) -> AiNativeChatError {
+    use genai::Error;
+    match error {
+        Error::HttpError { status, body, .. } => {
+            AiNativeChatError::with_status(map_ai_http_status(*status, body), status.as_u16())
+        }
+        Error::WebModelCall { webc_error, .. } | Error::WebAdapterCall { webc_error, .. } => {
+            match webc_error {
+                genai::webc::Error::ResponseFailedStatus { status, body, .. } => {
+                    AiNativeChatError::with_status(
+                        map_ai_http_status(*status, body),
+                        status.as_u16(),
+                    )
+                }
+                genai::webc::Error::Reqwest(error) if error.is_timeout() => {
+                    AiNativeChatError::new("request-timeout")
+                }
+                _ => AiNativeChatError::new("provider-unavailable"),
+            }
+        }
+        Error::WebStream { error, .. } => error
+            .downcast_ref::<genai::Error>()
+            .map(map_error)
+            .unwrap_or_else(|| AiNativeChatError::new("provider-unavailable")),
+        Error::RequiresApiKey { .. } | Error::NoAuthData { .. } | Error::NoAuthResolver { .. } => {
+            AiNativeChatError::with_stage("missing-credential", "credential")
+        }
+        Error::ChatReqHasNoMessages { .. }
+        | Error::MessageRoleNotSupported { .. }
+        | Error::MessageContentTypeNotSupported { .. }
+        | Error::AdapterNotSupported { .. } => {
+            AiNativeChatError::with_stage("unsupported-capability", "request-build")
+        }
+        // Never format upstream errors: they may contain prompts, URLs or provider response bodies.
+        _ => AiNativeChatError::new("provider-unavailable"),
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests;

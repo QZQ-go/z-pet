@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-12
+> 最后更新：2026-09-13
 > 更新触发：新增 AI 接入代码、引入外部 Agent/Provider、定义应用级 AI 事件或命令、桌宠套组中的 AI 个性配置或本机凭据边界变化
 
 ## 职责
@@ -25,6 +25,7 @@
 - `src/ai/ai-tauri-credential-persistence.ts`：通过 Tauri command 调用默认本机 `~/.zpet/credentials.json` 凭据文件的持久化驱动；legacy keychain 驱动保留为兼容能力
 - `src-tauri/src/commands/ai.rs`：Tauri 侧 AI command 入口，保留 `ai_complete_text_chat`、`ai_test_connection`、`ai_discover_models` 与凭据命令的对外路径
 - `src-tauri/src/commands/ai/`：Tauri 侧 AI native implementation，按 credentials、routing、messages、discovery、connection tests、pet action tools 和 provider runner 拆分；从 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 请求 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 或 Gemini GenerateContent
+- `src-tauri/src/commands/ai/genai_transport/`：`rust-genai` 薄适配层，首轮承担 OpenCode Go 的流式和非流式文本 / 图片聊天；返回内部文本或脱敏错误，不向前端泄漏第三方库类型。迁移范围见 [Provider Integration](./ai-provider-integration.done.md#rust-genai-native-transport)
 - `src/ai/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/chat/pet-chat-ai-responder.ts`：Chat UI 的 responder，组装 persona / 消息并进入自有轮次边界
 - `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`：请求内的事件归属与终态过滤，再调用现有 Gateway service；完整框架建设状态见 [companion-chat-framework.doing.md](./companion-chat-framework.doing.md)
@@ -42,7 +43,7 @@
 
 也就是说，`z-pet` 不让 UI、Runtime 或套组直接拼 provider HTTP payload；公开且稳定、需要本机凭据边界或更强诊断的 API format 由 native adapter 拥有，其他路线继续通过成熟 SDK fallback 保持兼容。Gateway 内部把 provider 私有 stream 规范化为应用级聊天事件。
 
-当前默认连接面向主流 provider，新建 AI 配置默认使用 OpenAI 官方 provider 与 `gpt-4o-mini`。`openai-compatible` 仍作为高级用户手动填写兼容 endpoint 的通用入口，但不再内置 WeCode、OpenCode Go 或其他小众服务商的品牌、固定 base URL、模型列表或专属环境变量。Gateway 不引入新的 `wecode` provider id，也不读取用户本机 OpenCode 配置文件或 auth store。OpenCode 只作为 provider 管理方式参考；z-pet 的 provider settings、credential store、连接测试和诊断都应由 z-pet 自己拥有。
+当前默认连接面向主流 provider，新建 AI 配置默认使用 OpenAI 官方 provider 与 `gpt-4o-mini`。`openai-compatible` 仍作为高级用户手动填写兼容 endpoint 的通用入口；OpenCode Go 作为用户可见 service preset 提供固定的 API 根路径、模型推荐和 `x-opencode-session` 协议兼容头，但不新增 provider id，也不读取用户本机 OpenCode 配置文件或 auth store。Gateway 不引入新的 `wecode` provider id；z-pet 的 provider settings、credential store、连接测试和诊断都由 z-pet 自己拥有。
 
 第一阶段已原生拥有的聊天请求由 Tauri-side `ai_complete_text_chat` 命令执行，TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断、vision capability gate 和应用级事件输出。Gateway 输入已经从纯文本扩展为 provider-neutral message parts：`text` part 用于普通聊天，`image` part 用于本轮用户图片附件。Rust 命令从本机 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 调用 OpenAI Responses API `POST {baseURL}/responses`、OpenAI-compatible `/chat/completions`、Anthropic `/messages` 或 Gemini `streamGenerateContent`；图片 part 只在 native adapter 内转换为各家 payload。AI SDK fallback 当前保持 text-only adapter，不声明 vision capability。命令只返回规范化文本、动作建议或脱敏错误对象；错误对象包含 provider-neutral diagnostic summary，例如 provider、model、apiFormat、endpoint kind、redacted baseURL origin、credential source、HTTP status、error kind 和 failure stage。Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL / apiFormat 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Node sidecar、系统 keychain 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
 
@@ -63,7 +64,7 @@
 - 请求与流式响应的规范化
 - provider-neutral text / image message parts 到 native provider payload 的内部转换；不支持 vision 的 route transport / model 在 provider 调用前返回脱敏 `unsupported-capability`
 - AI 状态到应用级聊天事件的映射
-- 错误状态与 recoverable setup 状态；端到端取消仍待自有 Chat Runtime 与 native 请求生命周期接线
+- 错误状态与 recoverable setup 状态；native registry 与 Channel 承接取消，rust-genai 路径可在等待 HTTP 首包或后续增量时直接丢弃网络流
 - 模型原生 tool/function calling、assistant emoji 情绪标记、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界；当前不从 assistant 普通文本关键词推断情绪或动作，普通聊天的基础表情反馈可由 assistant 自愿输出的 emoji 情绪标记触发，provider-native `suggest_pet_action` 切片作为 post-MVP / advanced 能力保留
 
 典型输出应是类似下面的高层信号：

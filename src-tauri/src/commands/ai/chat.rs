@@ -91,6 +91,31 @@ pub(crate) async fn ai_complete_text_chat(
         credentials
     };
 
+    if super::genai_transport::supports_route(
+        &provider_id,
+        &model_id,
+        &resolved_api_format,
+        base_url.as_deref(),
+        enable_pet_action_tools,
+    ) {
+        return super::genai_transport::complete_text_chat(
+            credentials,
+            &model_id,
+            &normalize_openai_compatible_base_url(base_url.clone()),
+            messages,
+        )
+        .await
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                &resolved_api_format,
+                base_url.as_deref(),
+                error,
+            )
+        });
+    }
+
     if provider_id == "openai-compatible" && resolved_api_format == "openai-responses" {
         return complete_openai_compatible_text_chat_with_credentials(
             credentials,

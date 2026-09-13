@@ -1423,6 +1423,22 @@ fn opencode_go_chat_uses_native_chat_completions_payload_without_pet_action_tool
 }
 
 #[test]
+fn opencode_go_session_header_is_scoped_to_the_go_api_root() {
+    assert_eq!(
+        opencode_go_session_header("https://opencode.ai/zen/go/v1"),
+        Some("z-pet")
+    );
+    assert_eq!(
+        opencode_go_session_header("https://opencode.ai/zen/go/v1/chat/completions"),
+        Some("z-pet")
+    );
+    assert_eq!(
+        opencode_go_session_header("https://opencode.ai/zen/v1"),
+        None
+    );
+}
+
+#[test]
 fn local_chat_command_allows_missing_credentials_when_policy_is_none() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
     let base_url = format!("http://{}/v1", listener.local_addr().unwrap());

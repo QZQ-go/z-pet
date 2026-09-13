@@ -4,6 +4,7 @@ use super::credentials::ai_get_local_credential_for_ref;
 use super::routing::{
     default_ai_model_discovery_config, map_ai_http_status, map_ai_transport_error,
     normalize_ai_model_discovery_path, normalize_legacy_ai_provider_input,
+    opencode_go_session_header,
     redact_native_ai_base_url, redact_url_origin, resolve_ai_models_base_url,
     resolve_native_ai_api_format, validate_ai_provider_id,
 };
@@ -136,6 +137,9 @@ pub(crate) async fn discover_openai_models(
     let mut request = client.get(format!("{}{}", normalized_base_url, discovery_path));
     if !api_key.trim().is_empty() {
         request = request.bearer_auth(api_key);
+    }
+    if let Some(session_id) = opencode_go_session_header(&normalized_base_url) {
+        request = request.header("x-opencode-session", session_id);
     }
     let response = match request.send().await {
         Ok(response) => response,
