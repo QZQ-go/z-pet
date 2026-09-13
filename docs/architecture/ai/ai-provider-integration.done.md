@@ -64,6 +64,14 @@ OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊
 - `src-tauri/src/commands/ai.rs`
 - `src-tauri/src/commands/ai/`
 
+### Pi Development Experiment
+
+开发启动 `npm run dev:pet:pi` 显式设置原生进程的 `ZPET_AI_BACKEND=pi` 与绝对 `ZPET_PI_NODE` 路径；仅 debug 构建内的官方 OpenCode Go Chat Completions、`deepseek-flash` / `kimi-k3` 进入 Pi，优先于 genai 分支。未匹配连接行为不变。实现与验收见 [ZP-2026-0020](../../tasks/verifying/ZP-2026-0020-pi-chat-experiment.md)。
+
+Pi 实验同时使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 0.85.1，真正的 Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置，不开放工具、不保存额外会话。图片 / 工具请求明确拒绝，不静默改走其他 backend。标题等非流式请求收集同一 Pi 流。
+
+Pi 包仅为开发依赖，不进入 WebView bundle，发布模式不启用实验。其维护成本包含 Node 运行时、IPC、进程清理与供应链，并不因为 SDK 自带大量 provider 就承诺全部兼容。待桌面试用和分发评估后，才决定正式采用及旧实现退场。
+
 ### rust-genai Native Transport
 
 自 2026-09-13 起，native transport 开始迁移到稳定版 `genai = 0.6.5`（MIT OR Apache-2.0）。第一切片见 [ZP-2026-0019](../../tasks/doing/ZP-2026-0019-rust-genai-chat-transport.md)，代码位于 `src-tauri/src/commands/ai/genai_transport/`。

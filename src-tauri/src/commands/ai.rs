@@ -3,6 +3,7 @@ mod connection_tests;
 pub(crate) mod credentials;
 mod discovery;
 mod genai_transport;
+mod pi_transport;
 mod messages;
 mod pet_actions;
 mod providers;

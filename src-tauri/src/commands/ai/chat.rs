@@ -91,6 +91,11 @@ pub(crate) async fn ai_complete_text_chat(
         credentials
     };
 
+    if super::pi_transport::selected(&provider_id, &model_id, &resolved_api_format, base_url.as_deref()) {
+        return super::pi_transport::complete_text_chat(credentials, &model_id, messages, enable_pet_action_tools)
+            .await.map_err(|error| create_ai_chat_command_error(&provider_id, &model_id, &resolved_api_format, base_url.as_deref(), error));
+    }
+
     if super::genai_transport::supports_route(
         &provider_id,
         &model_id,

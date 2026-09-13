@@ -82,6 +82,14 @@ pub fn run() {
                 );
                 eprintln!("Failed to restore main window position: {error}");
             }
+            if cfg!(debug_assertions)
+                && std::env::var("ZPET_DEV_OPEN_CHAT").as_deref() == Ok("1")
+            {
+                platform::windowing::dispatch_shell_presence_action(
+                    app,
+                    platform::windowing::ShellPresenceAction::OpenChat,
+                )?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

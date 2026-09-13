@@ -1,0 +1,174 @@
+use super::super::genai_transport::tests::message;
+use super::*;
+use serde_json::Value;
+
+pub(in crate::commands::ai) async fn fixture(mode: &str) -> TextStream {
+    TextStream::spawn(
+        Path::new("node"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-worker.mjs"),
+        &serde_json::to_vec(&json!({"mode":mode})).unwrap(),
+    )
+    .await
+    .unwrap()
+}
+
+#[test]
+fn route_is_narrow_and_request_preserves_text_priority() {
+    assert!(supports_route(
+        "openai-compatible",
+        "kimi-k3",
+        "openai-chat-completions",
+        Some("https://opencode.ai/zen/go/v1/chat/completions")
+    ));
+    assert!(!supports_route(
+        "openai-compatible",
+        "other",
+        "openai-chat-completions",
+        Some("https://opencode.ai/zen/go/v1")
+    ));
+    assert!(!supports_route(
+        "openai-compatible",
+        "kimi-k3",
+        "openai-responses",
+        Some("https://opencode.ai/zen/go/v1")
+    ));
+    assert!(!supports_route(
+        "openai-compatible",
+        "kimi-k3",
+        "openai-chat-completions",
+        Some("https://example.com")
+    ));
+    let mut msg = message(" preferred ");
+    msg.parts = vec![AiChatMessagePart::Text {
+        text: "parts".into(),
+    }];
+    let value: Value =
+        serde_json::from_slice(&request("kimi-k3", "test-key".into(), vec![msg], false).unwrap())
+            .unwrap();
+    assert_eq!(value["messages"][0]["content"], "preferred");
+    assert!(request("kimi-k3", "test-key".into(), vec![message("hi")], true).is_err());
+    assert!(request(
+        "kimi-k3",
+        "test-key".into(),
+        vec![message(&"x".repeat(MAX_REQUEST_BYTES))],
+        false
+    )
+    .is_err());
+}
+
+#[tokio::test]
+async fn protocol_streams_and_requires_clean_exit() {
+    let mut stream = fixture("ok").await;
+    assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
+    assert_eq!(stream.next_text().await.unwrap(), None);
+    assert_eq!(stream.next_text().await.unwrap(), None);
+    for mode in ["truncated", "extra", "crash"] {
+        let mut stream = fixture(mode).await;
+        assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
+        assert!(stream.next_text().await.is_err(), "{mode}");
+    }
+}
+
+#[tokio::test]
+async fn rejects_untrusted_frames_and_maps_sanitized_error() {
+    for mode in [
+        "oversized",
+        "wrong-version",
+        "invalid-kind",
+        "extra-field",
+        "empty",
+    ] {
+        assert!(fixture(mode).await.next_text().await.is_err(), "{mode}");
+    }
+    let error = fixture("error").await.next_text().await.unwrap_err();
+    assert_eq!(error.kind, "rate-limited");
+    assert_eq!(error.status_code, Some(429));
+}
+
+#[tokio::test]
+async fn cancellation_kills_and_reaps_a_silent_child() {
+    let mut stream = fixture("stall").await;
+    assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
+    tokio::time::timeout(Duration::from_secs(2), stream.cancel())
+        .await
+        .unwrap();
+    assert!(stream.child.id().is_none());
+    assert!(!stream.child.try_wait().unwrap().unwrap().success());
+}
+
+#[tokio::test]
+#[ignore = "uses the saved OpenCode Go subscription; requires ZPET_PI_NODE and ZPET_PI_LIVE_CREDENTIAL_REF"]
+async fn live_pi_opencode_go_chat() {
+    let credential_ref =
+        std::env::var("ZPET_PI_LIVE_CREDENTIAL_REF").expect("credential reference required");
+    assert!(
+        selected(
+            "openai-compatible",
+            "kimi-k3",
+            "openai-chat-completions",
+            Some("https://opencode.ai/zen/go/v1")
+        ),
+        "enable ZPET_AI_BACKEND=pi"
+    );
+    let key = super::super::credentials::ai_get_local_credential_for_ref(
+        Some(credential_ref.clone()),
+        "openai-compatible".into(),
+        None,
+    )
+    .unwrap()
+    .expect("saved credential required");
+    for model in ["deepseek-flash", "kimi-k3"] {
+        let started = std::time::Instant::now();
+        let mut stream = start_text_stream(
+            model,
+            key.clone(),
+            vec![message("Reply with exactly OK.")],
+            false,
+        )
+        .await
+        .unwrap();
+        let ready_ms = started.elapsed().as_millis();
+        #[cfg(target_os = "macos")]
+        {
+            let output = std::process::Command::new("ps")
+                .args(["-o", "rss=", "-p", &stream.child.id().unwrap().to_string()])
+                .output()
+                .unwrap();
+            let rss = String::from_utf8_lossy(&output.stdout)
+                .trim()
+                .parse::<usize>()
+                .unwrap();
+            println!("Pi {model}: ready_rss_kib={rss}");
+        }
+        let mut text = String::new();
+        let mut first_ms = None;
+        tokio::time::timeout(Duration::from_secs(120), async {
+            while let Some(delta) = stream.next_text().await.unwrap() {
+                first_ms.get_or_insert(started.elapsed().as_millis());
+                text.push_str(&delta);
+            }
+        })
+        .await
+        .unwrap();
+        assert!(text.contains("OK"));
+        println!(
+            "Pi {model}: ready_ms={ready_ms}, first_ms={}, total_ms={}",
+            first_ms.unwrap(),
+            started.elapsed().as_millis()
+        );
+    }
+    let result = super::super::chat::ai_complete_text_chat(
+        "openai-compatible".into(),
+        "deepseek-flash".into(),
+        Some("openai-chat-completions".into()),
+        Some(credential_ref),
+        Some("required".into()),
+        Some("https://opencode.ai/zen/go/v1".into()),
+        Some(false),
+        vec![message("Reply with exactly OK.")],
+    )
+    .await
+    .unwrap();
+    assert!(result.text.contains("OK"));
+    assert!(result.pet_action_suggestions.is_empty());
+}

@@ -42,6 +42,8 @@ function parseArgs(argv) {
     mode: mode === undefined ? "webview" : mode,
     dryRun: argv.includes("--dry-run"),
     persist: argv.includes("--persist"),
+    openChat: argv.includes("--open-chat"),
+    aiBackend: argv.includes("--ai-backend") ? (argv[argv.indexOf("--ai-backend") + 1] ?? "") : undefined,
   };
 }
 
@@ -65,7 +67,10 @@ function printUsage() {
 }
 
 async function main() {
-  const { mode, dryRun, persist } = parseArgs(process.argv.slice(2));
+  const { mode, dryRun, persist, aiBackend, openChat } = parseArgs(process.argv.slice(2));
+  if (aiBackend !== undefined && aiBackend !== "pi") {
+    throw new Error("Unsupported AI backend; the experimental option is pi.");
+  }
   const definition = MODES[mode];
   if (!definition) {
     console.error(`未知渲染模式: ${mode}`);
@@ -76,9 +81,20 @@ async function main() {
 
   const envLines = Object.entries(definition.env);
   console.log(`[dev:pet] 模式: ${mode} — ${definition.label}`);
-  const resolvedEnv = persist && mode.startsWith("dcomp")
-    ? { ...definition.env, VITE_ZPET_DCOMP_PERSIST: "1" }
-    : definition.env;
+  const resolvedEnv = {
+    ...definition.env,
+    ...(persist && mode.startsWith("dcomp") ? { VITE_ZPET_DCOMP_PERSIST: "1" } : {}),
+    ZPET_AI_BACKEND: "",
+    ZPET_PI_NODE: "",
+    ZPET_DEV_OPEN_CHAT: openChat ? "1" : "",
+  };
+  if (aiBackend === "pi") {
+    const [major, minor] = process.versions.node.split(".").map(Number);
+    if (major < 22 || (major === 22 && minor < 19)) throw new Error("Pi requires Node >= 22.19.0.");
+    resolvedEnv.ZPET_AI_BACKEND = "pi";
+    resolvedEnv.ZPET_PI_NODE = process.execPath;
+    console.log("[dev:pet] AI: Pi experiment (OpenCode Go: deepseek-flash / kimi-k3)");
+  }
   const resolvedLines = Object.entries(resolvedEnv);
   if (resolvedLines.length === 0) {
     console.log("[dev:pet] 环境变量: <无>");

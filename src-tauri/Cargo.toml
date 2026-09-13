@@ -31,7 +31,7 @@ keyring = { version = "=3.6.3", features = ["apple-native", "windows-native"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 genai = "=0.6.5"
 futures-util = "0.3"
-tokio = { version = "1", features = ["sync", "time", "macros"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "process", "io-util"] }
 rusqlite = { version = "0.39.0", features = ["bundled"] }
 chrono = { version = "0.4.44", default-features = false, features = ["clock"] }
 libc = "0.2"

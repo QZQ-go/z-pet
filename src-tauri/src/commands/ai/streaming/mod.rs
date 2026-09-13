@@ -1,5 +1,6 @@
 mod registry;
 mod genai;
+mod pi;
 use super::credentials::ai_get_local_credential_for_ref;
 use super::messages::{create_openai_chat_completions_messages, create_openai_responses_instructions_and_input};
 use super::providers::{anthropic_messages_url, gemini_stream_generate_content_url, openai_chat_completions_url, create_anthropic_messages, create_gemini_generate_content_messages};
@@ -64,6 +65,9 @@ fn validate_native(id:&str)->Result<String,AiNativeChatError>{ validate_ai_provi
 
 async fn stream_request(cancel:&mut tokio::sync::watch::Receiver<bool>, channel:&Channel<AiStreamEvent>, request_id:&str, provider:&str, model:&str, format:&str, base:Option<&str>, key:String, tools:bool, messages:Vec<AiTextOnlyChatMessage>) -> Result<(),StreamError> {
     if *cancel.borrow() { return Err(StreamError::Cancelled); }
+    if super::pi_transport::selected(provider,model,format,base) {
+        return pi::stream_request(cancel,channel,request_id,model,key,messages,tools).await;
+    }
     if super::genai_transport::supports_route(provider,model,format,base,tools) {
         return genai::stream_request(cancel,channel,request_id,model,&normalize_openai_compatible_base_url(base.map(str::to_string)),key,messages).await;
     }

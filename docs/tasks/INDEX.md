@@ -6,6 +6,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0020](./verifying/ZP-2026-0020-pi-chat-experiment.md) | Pi AI 与 Agent Core 接入实验 | 实现、真实 Go 请求和回归通过；待桌宠试用与去留判断 |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | 数据完整性与资源加载修复 | 修复与自动检查完成；待桌面重启后聊天图片加载验收 |
 
 ## doing
