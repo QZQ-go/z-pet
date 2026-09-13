@@ -10,7 +10,8 @@ use serde::Serialize;
 use std::time::Duration;
 use serde_json::Value;
 use tauri::ipc::Channel;
-use tauri::Window;
+use tauri::{Manager, Window};
+use std::path::Path;
 use tokio::time::timeout;
 
 const MAX_STREAM_BYTES: usize = 4 * 1024 * 1024;
@@ -30,10 +31,12 @@ pub(crate) async fn stream_chat(
     window: Window, provider_id: String, model_id: String, api_format: Option<String>, credential_ref: Option<String>, credential_policy: Option<String>, base_url: Option<String>, enable_pet_action_tools: Option<bool>, messages: Vec<AiTextOnlyChatMessage>, request_id: String, on_event: Channel<AiStreamEvent>,
 ) -> Result<(), AiChatCommandError> {
     let owner = window.label().to_string();
+    // A startup-only capability: never accept a model or renderer supplied tool root.
+    let file_desktop = if pi::file_tools_enabled(&owner) { window.path().desktop_dir().ok() } else { None };
     let registration = registry::registry().register(&owner, &request_id).map_err(|e| command_error(&provider_id,&model_id,api_format.as_deref(),base_url.as_deref(),e))?;
     let mut cancel = registration.receiver.clone();
     send(&on_event, AiStreamEvent {request_id:request_id.clone(), event_type:"started".into(), delta:None,intent:None}).map_err(|_| command_error(&provider_id,&model_id,api_format.as_deref(),base_url.as_deref(),AiNativeChatError::new("provider-unavailable")))?;
-    let result = timeout(STREAM_TIMEOUT, stream_impl(&mut cancel, &on_event, &request_id, provider_id.clone(), model_id.clone(), api_format.clone(), credential_ref, credential_policy, base_url.clone(), enable_pet_action_tools.unwrap_or(false), messages)).await;
+    let result = timeout(STREAM_TIMEOUT, stream_impl(&mut cancel, &on_event, &request_id, provider_id.clone(), model_id.clone(), api_format.clone(), credential_ref, credential_policy, base_url.clone(), enable_pet_action_tools.unwrap_or(false), messages, file_desktop.as_deref())).await;
     drop(registration);
     match result {
         Ok(Ok(())) => Ok(()),
@@ -48,25 +51,25 @@ pub(crate) async fn stream_chat(
 fn command_error(provider:&str, model:&str, format:Option<&str>, base:Option<&str>, e:AiNativeChatError)->AiChatCommandError { create_ai_chat_command_error(provider,model,format.unwrap_or("ai-sdk-adapter-fallback"),base,e) }
 fn send(channel:&Channel<AiStreamEvent>, event:AiStreamEvent)->Result<(),()> { channel.send(event).map_err(|_| ()) }
 
-async fn stream_impl(cancel:&mut tokio::sync::watch::Receiver<bool>, channel:&Channel<AiStreamEvent>, request_id:&str, provider_id:String, model_id:String, api_format:Option<String>, credential_ref:Option<String>, credential_policy:Option<String>, base_url:Option<String>, tools:bool, messages:Vec<AiTextOnlyChatMessage>) -> Result<(),StreamError> {
+async fn stream_impl(cancel:&mut tokio::sync::watch::Receiver<bool>, channel:&Channel<AiStreamEvent>, request_id:&str, provider_id:String, model_id:String, api_format:Option<String>, credential_ref:Option<String>, credential_policy:Option<String>, base_url:Option<String>, tools:bool, messages:Vec<AiTextOnlyChatMessage>, file_desktop:Option<&Path>) -> Result<(),StreamError> {
     let (provider_id, fmt, base_url, legacy) = normalize_legacy_ai_provider_input(provider_id,api_format,base_url);
     let provider_id=validate_native(&provider_id).map_err(StreamError::Native)?;
     let resolved=resolve_native_ai_api_format(&provider_id,fmt.clone());
     if model_id.trim().is_empty() || messages.is_empty() { return Err(StreamError::Native(AiNativeChatError::with_stage("unsupported-capability","request-build"))); }
     let required=is_ai_credential_required(credential_policy.as_deref());
     let creds=if credential_policy.as_deref()==Some("none") {vec![String::new()]} else { ai_get_local_credential_for_ref(credential_ref,provider_id.clone(),legacy).map_err(|e|StreamError::Native(AiNativeChatError::with_stage(e,"credential")))?.map(|v|v.trim().to_string()).filter(|v|!v.is_empty()).into_iter().collect::<Vec<_>>() };
-    if creds.is_empty() && !required && provider_id=="openai-compatible" && resolved=="openai-chat-completions" { return stream_request(cancel,channel,request_id,&provider_id,&model_id,&resolved,base_url.as_deref(),String::new(),tools,messages).await; }
+    if creds.is_empty() && !required && provider_id=="openai-compatible" && resolved=="openai-chat-completions" { return stream_request(cancel,channel,request_id,&provider_id,&model_id,&resolved,base_url.as_deref(),String::new(),tools,messages,file_desktop).await; }
     if creds.is_empty() { return Err(StreamError::Native(AiNativeChatError::with_stage("missing-credential","credential"))); }
     let mut last=None;
-    for cred in creds { match stream_request(cancel,channel,request_id,&provider_id,&model_id,&resolved,base_url.as_deref(),cred,tools,messages.clone()).await { Ok(v)=>return Ok(v), Err(StreamError::Native(e)) if e.kind=="invalid-credential"=>last=Some(e), Err(e)=>return Err(e) } }
+    for cred in creds { match stream_request(cancel,channel,request_id,&provider_id,&model_id,&resolved,base_url.as_deref(),cred,tools,messages.clone(),file_desktop).await { Ok(v)=>return Ok(v), Err(StreamError::Native(e)) if e.kind=="invalid-credential"=>last=Some(e), Err(e)=>return Err(e) } }
     Err(StreamError::Native(last.unwrap_or_else(||AiNativeChatError::new("invalid-credential"))))
 }
 fn validate_native(id:&str)->Result<String,AiNativeChatError>{ validate_ai_provider_id(id).map(str::to_string).map_err(|e|AiNativeChatError::with_stage(e,"request-build")) }
 
-async fn stream_request(cancel:&mut tokio::sync::watch::Receiver<bool>, channel:&Channel<AiStreamEvent>, request_id:&str, provider:&str, model:&str, format:&str, base:Option<&str>, key:String, tools:bool, messages:Vec<AiTextOnlyChatMessage>) -> Result<(),StreamError> {
+async fn stream_request(cancel:&mut tokio::sync::watch::Receiver<bool>, channel:&Channel<AiStreamEvent>, request_id:&str, provider:&str, model:&str, format:&str, base:Option<&str>, key:String, tools:bool, messages:Vec<AiTextOnlyChatMessage>, file_desktop:Option<&Path>) -> Result<(),StreamError> {
     if *cancel.borrow() { return Err(StreamError::Cancelled); }
     if super::pi_transport::selected(provider,model,format,base) {
-        return pi::stream_request(cancel,channel,request_id,model,key,messages,tools).await;
+        return pi::stream_request(cancel,channel,request_id,model,key,messages,tools,file_desktop).await;
     }
     if super::genai_transport::supports_route(provider,model,format,base,tools) {
         return genai::stream_request(cancel,channel,request_id,model,&normalize_openai_compatible_base_url(base.map(str::to_string)),key,messages).await;

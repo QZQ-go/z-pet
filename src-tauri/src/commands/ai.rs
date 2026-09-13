@@ -4,6 +4,7 @@ pub(crate) mod credentials;
 mod discovery;
 mod genai_transport;
 mod pi_transport;
+mod pi_file_tool;
 mod messages;
 mod pet_actions;
 mod providers;

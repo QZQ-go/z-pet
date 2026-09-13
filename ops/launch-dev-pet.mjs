@@ -43,6 +43,7 @@ function parseArgs(argv) {
     dryRun: argv.includes("--dry-run"),
     persist: argv.includes("--persist"),
     openChat: argv.includes("--open-chat"),
+    piFileTools: argv.includes("--pi-file-tools"),
     aiBackend: argv.includes("--ai-backend") ? (argv[argv.indexOf("--ai-backend") + 1] ?? "") : undefined,
   };
 }
@@ -67,9 +68,12 @@ function printUsage() {
 }
 
 async function main() {
-  const { mode, dryRun, persist, aiBackend, openChat } = parseArgs(process.argv.slice(2));
+  const { mode, dryRun, persist, aiBackend, openChat, piFileTools } = parseArgs(process.argv.slice(2));
   if (aiBackend !== undefined && aiBackend !== "pi") {
     throw new Error("Unsupported AI backend; the experimental option is pi.");
+  }
+  if (piFileTools && (aiBackend !== "pi" || process.platform !== "darwin")) {
+    throw new Error("File tools require the Pi experiment on macOS.");
   }
   const definition = MODES[mode];
   if (!definition) {
@@ -86,6 +90,7 @@ async function main() {
     ...(persist && mode.startsWith("dcomp") ? { VITE_ZPET_DCOMP_PERSIST: "1" } : {}),
     ZPET_AI_BACKEND: "",
     ZPET_PI_NODE: "",
+    ZPET_PI_FILE_TOOLS: piFileTools ? "1" : "",
     ZPET_DEV_OPEN_CHAT: openChat ? "1" : "",
   };
   if (aiBackend === "pi") {
@@ -94,6 +99,7 @@ async function main() {
     resolvedEnv.ZPET_AI_BACKEND = "pi";
     resolvedEnv.ZPET_PI_NODE = process.execPath;
     console.log("[dev:pet] AI: Pi experiment (OpenCode Go: deepseek-flash / kimi-k3)");
+    if (piFileTools) console.log("[dev:pet] File tools: Desktop/z-pet-pi-test only; create-only .txt; 16 KiB; 3 calls per turn.");
   }
   const resolvedLines = Object.entries(resolvedEnv);
   if (resolvedLines.length === 0) {

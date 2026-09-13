@@ -68,9 +68,11 @@ OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊
 
 开发启动 `npm run dev:pet:pi` 显式设置原生进程的 `ZPET_AI_BACKEND=pi` 与绝对 `ZPET_PI_NODE` 路径；仅 debug 构建内的官方 OpenCode Go Chat Completions、`deepseek-flash` / `kimi-k3` 进入 Pi，优先于 genai 分支。未匹配连接行为不变。实现与验收见 [ZP-2026-0020](../../tasks/verifying/ZP-2026-0020-pi-chat-experiment.md)。
 
-Pi 实验同时使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 0.85.1，真正的 Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置，不开放工具、不保存额外会话。图片 / 工具请求明确拒绝，不静默改走其他 backend。标题等非流式请求收集同一 Pi 流。
+Pi 实验同时使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 0.85.1，真正的 Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。默认禁用工具，图片 / 桌宠动作工具请求明确拒绝，不静默改走其他 backend。标题等非流式请求收集同一 Pi 流，始终没有文件工具权限。
 
-Pi 包仅为开发依赖，不进入 WebView bundle，发布模式不启用实验。其维护成本包含 Node 运行时、IPC、进程清理与供应链，并不因为 SDK 自带大量 provider 就承诺全部兼容。待桌面试用和分发评估后，才决定正式采用及旧实现退场。
+macOS debug 模式可通过 `--pi-file-tools` 为 `pet-chat` 窗口的 Pi 请求启用唯一 `create_text_file`：Pi Agent 调度、Rust broker 执行，目录固定为宿主 Desktop 下的 `z-pet-pi-test`。只允许新建至多 16 KiB 的单层 ASCII `.txt`，每轮最多 3 次工具 / 4 次模型调用，不覆盖或读取已有文件，不执行终端。双向 JSONL v2 严格校验工具 ID 和固定结果；工具 lifecycle 进入低敏 native diagnostics，不进入 Pet Runtime 或动作建议表。实现、风险与实测见 [ZP-2026-0021](../../tasks/verifying/ZP-2026-0021-pi-file-tool-experiment.md)。启动开关是开发者对该受限范围的授权，不是逐工具批准 UI 或 OS 沙箱。
+
+Pi 包目前仅为开发依赖，不进入 WebView bundle，发布模式不启用实验。其维护成本包含 Node 运行时、IPC、进程清理与供应链，并不因为 SDK 自带大量 provider 就承诺全部兼容。macOS 真实桌宠聊天闭环、停止与执行进程故障恢复已经验收；2026-09-13 用户确认继续采用 Pi，正式集成准备见 [ZP-2026-0022](../../tasks/ready/ZP-2026-0022-pi-integration-readiness.md)。发布打包、许可清单、跨平台及旧实现退场仍待验收，当前默认路由不变。
 
 ### rust-genai Native Transport
 

@@ -6,7 +6,8 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
-| [ZP-2026-0020](./verifying/ZP-2026-0020-pi-chat-experiment.md) | Pi AI 与 Agent Core 接入实验 | 实现、真实 Go 请求和回归通过；待桌宠试用与去留判断 |
+| [ZP-2026-0020](./verifying/ZP-2026-0020-pi-chat-experiment.md) | Pi AI 与 Agent Core 接入实验 | 真实聊天与受限工具闭环通过，用户确认采用；待权限实现人工审阅 |
+| [ZP-2026-0021](./verifying/ZP-2026-0021-pi-file-tool-experiment.md) | Pi 受限文件工具实验 | 真实创建 / 写入、拒绝覆盖 / 越界及停止通过；待权限实现人工审阅 |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | 数据完整性与资源加载修复 | 修复与自动检查完成；待桌面重启后聊天图片加载验收 |
 
 ## doing
@@ -26,6 +27,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0022](./ready/ZP-2026-0022-pi-integration-readiness.md) | Pi 正式集成准备 | 已确认采用方向；许可清单、Node 分发与进程生命周期、兼容和旧实现收敛 |
 | [ZP-2026-0017](./ready/ZP-2026-0017-native-ai-response-budget.md) | Native AI 响应体预算 | security；native provider 与 SSE 读取存在无界 body 风险，待独立修复 |
 | [ZP-2026-0004](./ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize 拖拽后 click-through 短暂失效 | bug；验证顺序已列，待单独处理 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试 Unix API 未门控 | bug；修复走独立小 PR |

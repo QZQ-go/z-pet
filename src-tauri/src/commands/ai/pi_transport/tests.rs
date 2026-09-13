@@ -7,9 +7,50 @@ pub(in crate::commands::ai) async fn fixture(mode: &str) -> TextStream {
         Path::new("node"),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":mode})).unwrap(),
+        false,
     )
     .await
     .unwrap()
+}
+
+pub(in crate::commands::ai) async fn tool_fixture(
+    mode: &str,
+    arguments: Value,
+    enabled: bool,
+) -> TextStream {
+    TextStream::spawn(
+        Path::new("node"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
+        &serde_json::to_vec(&json!({"mode":mode,"args":arguments})).unwrap(),
+        enabled,
+    )
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn tool_protocol_requires_explicit_capability_ids_and_matching_results() {
+    for (mode, enabled) in [("ok", false), ("wrong-id", true), ("wrong-tool", true)] {
+        assert!(tool_fixture(mode, json!({}), enabled)
+            .await
+            .next_item()
+            .await
+            .is_err());
+    }
+    let mut stream = tool_fixture("replay", json!({}), true).await;
+    assert!(matches!(
+        stream.next_item().await.unwrap(),
+        Some(StreamItem::ToolCall { .. })
+    ));
+    assert!(stream
+        .reply_tool("tool-2", json!({"ok":false,"code":"invalid-arguments"}))
+        .await
+        .is_err());
+    stream
+        .reply_tool("tool-1", json!({"ok":false,"code":"invalid-arguments"}))
+        .await
+        .unwrap();
+    assert!(stream.next_item().await.is_err());
 }
 
 #[test]
@@ -42,15 +83,24 @@ fn route_is_narrow_and_request_preserves_text_priority() {
     msg.parts = vec![AiChatMessagePart::Text {
         text: "parts".into(),
     }];
-    let value: Value =
-        serde_json::from_slice(&request("kimi-k3", "test-key".into(), vec![msg], false).unwrap())
-            .unwrap();
+    let value: Value = serde_json::from_slice(
+        &request("kimi-k3", "test-key".into(), vec![msg], false, false).unwrap(),
+    )
+    .unwrap();
     assert_eq!(value["messages"][0]["content"], "preferred");
-    assert!(request("kimi-k3", "test-key".into(), vec![message("hi")], true).is_err());
+    assert!(request(
+        "kimi-k3",
+        "test-key".into(),
+        vec![message("hi")],
+        true,
+        false
+    )
+    .is_err());
     assert!(request(
         "kimi-k3",
         "test-key".into(),
         vec![message(&"x".repeat(MAX_REQUEST_BYTES))],
+        false,
         false
     )
     .is_err());

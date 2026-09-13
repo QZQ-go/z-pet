@@ -1,0 +1,101 @@
+import { PassThrough } from "node:stream";
+import { describe, expect, it } from "vitest";
+import { createWorkerInput } from "./worker-input.mjs";
+import { validateToolResult } from "./agent.mjs";
+
+const request = (fileTools = true) => ({
+  version: 2, fileTools, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  messages: [{ role: "user", content: "Create a file." }],
+});
+const args = { filename: "hello.txt", content: "hello" };
+const success = { ok: true, code: "created", bytes: 5 };
+const reply = (id = "tool-1", result = success) => ({ version: 2, type: "tool-result", id, result });
+const send = (input, value) => input.write(`${JSON.stringify(value)}\n`);
+const channel = () => {
+  const input = new PassThrough();
+  const controller = new AbortController();
+  const events = [];
+  const reader = createWorkerInput(input, controller, async (event) => { events.push(event); });
+  return { input, controller, events, reader };
+};
+
+describe("Pi private tool RPC input", () => {
+  it("reads the initial newline without waiting for EOF and handles three sequential RPCs", async () => {
+    const { input, controller, events, reader } = channel();
+    send(input, request());
+    expect(await reader.readRequest()).toEqual(request());
+    expect(input.readableEnded).toBe(false);
+    for (let i = 1; i <= 3; i++) {
+      const pending = reader.executeTool(args, controller.signal);
+      expect(events.at(-1)).toEqual({ type: "tool-call", id: `tool-${i}`, name: "create_text_file", arguments: args });
+      send(input, reply(`tool-${i}`));
+      expect(await pending).toEqual(success);
+    }
+    await expect(reader.executeTool(args, controller.signal)).rejects.toThrow("tool-unavailable");
+    expect(events).toHaveLength(3);
+    reader.dispose();
+  });
+
+  it("accepts no-tool EOF but refuses to create RPCs", async () => {
+    const { input, controller, reader } = channel();
+    input.end(`${JSON.stringify(request(false))}\n`);
+    await reader.readRequest();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(controller.signal.aborted).toBe(false);
+    await expect(reader.executeTool(args, controller.signal)).rejects.toThrow("tool-unavailable");
+    reader.dispose();
+  });
+
+  it.each(["eof", "abort", "wrong-id", "duplicate", "extra-field", "malformed", "oversized"]) ("aborts pending RPCs on %s", async (mode) => {
+    const { input, controller, reader } = channel();
+    send(input, request());
+    await reader.readRequest();
+    const pending = reader.executeTool(args, controller.signal);
+    const rejected = expect(pending).rejects.toThrow("tool-unavailable");
+    if (mode === "eof") input.end();
+    else if (mode === "abort") controller.abort();
+    else if (mode === "wrong-id") send(input, reply("tool-2"));
+    else if (mode === "duplicate") input.write(`${JSON.stringify(reply())}\n${JSON.stringify(reply())}\n`);
+    else if (mode === "extra-field") send(input, { ...reply(), secret: "private" });
+    else if (mode === "oversized") input.write("x".repeat(1025));
+    else input.write("broken\n");
+    await rejected;
+    expect(controller.signal.aborted).toBe(true);
+    reader.dispose();
+  });
+
+  it("rejects unsolicited results, partial initial frames and invalid UTF-8", async () => {
+    for (const data of [Buffer.from('{"version":2}'), Buffer.from([0xff, 10])]) {
+      const { input, controller, reader } = channel();
+      const rejected = expect(reader.readRequest()).rejects.toThrow("worker-input");
+      input.end(data);
+      await rejected;
+      expect(controller.signal.aborted).toBe(true);
+      reader.dispose();
+    }
+    const { input, controller, reader } = channel();
+    send(input, request());
+    await reader.readRequest();
+    send(input, reply());
+    expect(controller.signal.aborted).toBe(true);
+    reader.dispose();
+  });
+
+  it("returns sanitized denials and rejects unexpected result properties and values", async () => {
+    for (const code of ["invalid-arguments", "invalid-path", "already-exists", "content-too-large", "cancelled", "io-error", "tool-budget", "unsupported-platform"]) {
+      expect(validateToolResult({ ok: false, code })).toEqual({ ok: false, code });
+    }
+    for (const value of [null, { ok: true, code: "created" }, { ...success, bytes: 16385 }, { ...success, bytes: -1 },
+      { ...success, bytes: 1.5 }, { ...success, path: "/private" }, { ok: false, code: "private-error" },
+      { ok: false, code: "already-exists", bytes: 0 }, { ok: "true", code: "created", bytes: 5 }]) {
+      expect(() => validateToolResult(value)).toThrow("invalid-tool-result");
+    }
+    const { input, controller, reader } = channel();
+    send(input, request());
+    await reader.readRequest();
+    const pending = reader.executeTool(args, controller.signal);
+    send(input, reply("tool-1", { ok: false, code: "already-exists" }));
+    expect(await pending).toEqual({ ok: false, code: "already-exists" });
+    reader.dispose();
+  });
+});
