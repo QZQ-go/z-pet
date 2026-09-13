@@ -4,10 +4,10 @@ Priority: P1
 Title: Pi 执行层正式集成准备
 Owner: qzq
 Created: 2026-09-13
-Updated: 2026-09-13
+Updated: 2026-09-14
 Scope: ai, packaging, licensing, lifecycle
 Source: user-request（确认纳入 Pi，推进下一步并先提交当前阶段）
-Related: ZP-2026-0018, ZP-2026-0019, ZP-2026-0020, ZP-2026-0021
+Related: ZP-2026-0018, ZP-2026-0019, ZP-2026-0020, ZP-2026-0021, ZP-2026-0023
 
 # Pi 执行层正式集成准备
 
