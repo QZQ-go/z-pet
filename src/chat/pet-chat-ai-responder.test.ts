@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import { createMemoryAiCredentialStore } from '../ai/ai-credential-store';
-import type { AiTextStreamRunner } from '../ai/ai-gateway';
+import { AiTextStreamError, type AiChatStreamMessage, type AiTextStreamRunner } from '../ai/ai-gateway';
 import type { AiGatewayService, AiGatewayServiceTextChatInput } from '../ai/ai-gateway-service';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetChatAiResponder, createPetChatAiResponder } from './pet-chat-ai-responder';
@@ -45,6 +45,49 @@ async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChat
 }
 
 describe('pet chat AI responder', () => {
+  it('keeps persona, branch history, image parts and trace through the gateway adapter', async () => {
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const appendTrace = vi.fn();
+    const history: AiChatStreamMessage[] = [
+      { role: 'user', content: '记住这段上下文' },
+      { role: 'assistant', content: '记住了' },
+      { role: 'user', content: '看图片', parts: [
+        { type: 'text', text: '看图片' },
+        { type: 'image', attachmentId: 'image-1', mediaType: 'image/png', name: 'pet.png', sizeBytes: 4, dataUrl: 'data:image/png;base64,dGVzdA==' },
+      ] },
+    ];
+    const responder = await createDefaultPetChatAiResponder({
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'gpt-4o-mini', apiFormat: 'openai-responses' }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'test-key' }),
+      suiteId: 'suite-1',
+      model: { id: 'gpt-4o-mini', enabled: true, source: 'manual', supportsVision: true },
+      aiPersona: { schemaVersion: 1, identity: { name: '小火花' }, soul: { coreTraits: ['温柔'] }, speechStyle: { tone: '轻快' } },
+      runTextStream(request) { runnerRequests.push(request); return textDeltas('看到了'); },
+    });
+    const events = await collectEvents(responder({
+      conversationId: 'session-1', messageId: 'user-3', traceId: 'trace-1', appendTrace, messages: history,
+    }));
+
+    expect(events.map((event) => event.type)).toEqual(['chat-started', 'chat-text-delta', 'chat-completed']);
+    expect(runnerRequests).toHaveLength(1);
+    expect(runnerRequests[0].messages[0].content).toContain('Name: 小火花');
+    expect(runnerRequests[0].messages.slice(1)).toEqual(history);
+    expect(runnerRequests[0].trace).toMatchObject({ traceId: 'trace-1', conversationId: 'session-1', messageId: 'user-3', appendTrace });
+    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({ step: 'runner-dispatch', result: 'ok' }));
+  });
+
+  it('preserves native failure diagnostics through the default responder', async () => {
+    const diagnostic = { providerId: 'openai', modelId: 'gpt-4o-mini', errorKind: 'rate-limited' as const, failureStage: 'chat-request' as const, statusCode: 429 };
+    const responder = await createDefaultPetChatAiResponder({
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' }),
+      credentialStore: createMemoryAiCredentialStore({ openai: 'test-key' }),
+      runTextStream() { throw new AiTextStreamError('rate-limited', 'native-runner', diagnostic); },
+    });
+    const events = await collectEvents(responder({ conversationId: 'session-1', messageId: 'user-1', messages: [{ role: 'user', content: 'hello' }] }));
+    expect(events.map((event) => event.type)).toEqual(['chat-started', 'chat-failed']);
+    expect(events[1]).toMatchObject({ conversationId: 'session-1', messageId: 'user-1', error: 'rate-limited', diagnosticSummary: diagnostic });
+  });
+
   it('routes UI chat history through the AI Gateway service', async () => {
     const requests: AiGatewayServiceTextChatInput[] = [];
     const service: AiGatewayService = {
@@ -57,6 +100,7 @@ describe('pet chat AI responder', () => {
             messageId: input.messageId,
             delta: '你好呀',
           },
+          { type: 'chat-completed', conversationId: input.conversationId, messageId: input.messageId },
         ]);
       },
       testConnection() {
@@ -86,6 +130,7 @@ describe('pet chat AI responder', () => {
         messageId: 'reply-1',
         delta: '你好呀',
       },
+      { type: 'chat-completed', conversationId: 'conversation-1', messageId: 'reply-1' },
     ]);
     expect(requests[0]).toMatchObject({
       conversationId: 'conversation-1',

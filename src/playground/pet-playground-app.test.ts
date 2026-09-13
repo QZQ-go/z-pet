@@ -10,46 +10,38 @@ describe('pet-playground-app', () => {
 		delete document.body.dataset.playgroundSelection;
 	});
 
-	it('renders the standalone playground shell in Chinese and shows the gallery detail demo by default', () => {
+	it('renders the review shell and shows the interaction blueprint by default', () => {
 		const root = document.createElement('div');
 
 		mountPetPlaygroundApp(root);
 
 		expect(root.querySelector('[data-playground-shell]')).not.toBeNull();
 		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(PET_PLAYGROUND_DEMOS.length);
-		expect(root.textContent).toContain('UI 试验场');
-		expect(root.textContent).toContain('临时演示界面');
-		expect(root.textContent).toContain('用于承载仅在浏览器里验证的小型界面实验。');
+		expect(root.textContent).toContain('内部审阅');
+		expect(root.textContent).toContain('工作区蓝图');
+		expect(root.textContent).toContain('用于验证当前工作区');
 		expect(root.textContent).toContain('Lab 蓝图');
-		expect(root.textContent).toContain('聊天工作区蓝图');
-		expect(root.textContent).toContain('设置工作区蓝图');
-		expect(root.textContent).toContain('桌宠动作开发控制台');
-		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('合并后的图片详情窗');
-		expect(root.querySelector('[data-playground-gallery-detail-root]')).not.toBeNull();
+		expect(root.textContent).toContain('交互蓝图');
+		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('实时预览');
+		expect(root.querySelector('[data-action-workflow-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-counter-value]')).toBeNull();
 		expect(root.querySelector('[data-playground-standalone-titlebar]')).toBeNull();
 	});
 
-	it('selects the registered pet action review demo from the query string without changing the default gallery fallback', () => {
+	it('falls back to the interaction blueprint when an archived demo is requested', () => {
 		const root = document.createElement('div');
 
-		window.history.replaceState(
-			{},
-			'',
-			'http://localhost:3000/?view=playground&demo=pet-action-review',
-		);
+		window.history.replaceState({}, '', 'http://localhost:3000/?view=playground&demo=pet-action-review');
 		mountPetPlaygroundApp(root);
 
-		expect(root.querySelector('[data-action-review-demo-root]')).not.toBeNull();
-		expect(root.querySelector('[data-action-review-shell]')).not.toBeNull();
-		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-demo-root]')).not.toBeNull();
 		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(PET_PLAYGROUND_DEMOS.length);
 
 		const url = new URL(window.location.href);
-		expect(url.searchParams.get('demo')).toBe('pet-action-review');
+		expect(url.searchParams.get('demo')).toBe('action-orchestration-workflow');
 	});
 
-	it('falls back to the default gallery demo when the query points at a missing or removed demo', () => {
+	it('falls back to the default demo when the query points at a missing or removed demo', () => {
 		for (const demoId of [
 			'missing-demo',
 			'action-group-card-refactor',
@@ -67,9 +59,7 @@ describe('pet-playground-app', () => {
 			);
 			mountPetPlaygroundApp(root);
 
-			expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain(
-				'合并后的图片详情窗',
-			);
+			expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('实时预览');
 		}
 	});
 
@@ -81,17 +71,7 @@ describe('pet-playground-app', () => {
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('view')).toBe('playground');
-		expect(url.searchParams.get('demo')).toBe('gallery-image-detail-window');
-	});
-
-	it('renders Chinese gallery detail controls when mounting the default demo', () => {
-		const root = document.createElement('div');
-
-		mountPetPlaygroundApp(root);
-
-		expect(root.textContent).toContain('预览区');
-		expect(root.textContent).toContain('检查区');
-		expect(root.textContent).toContain('编辑');
+		expect(url.searchParams.get('demo')).toBe('action-orchestration-workflow');
 	});
 
 	it('selects the UI governance demo from the query string as a stable review entry', () => {
@@ -187,46 +167,6 @@ describe('pet-playground-app', () => {
 			stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
 		}
 		expect(root.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
-	});
-
-	it('selects the conversation workspace blueprint demo from the query string as a stable chat review entry', () => {
-		const root = document.createElement('div');
-
-		window.history.replaceState(
-			{},
-			'',
-			'http://localhost:3000/?view=playground&demo=conversation-workspace-blueprint',
-		);
-		mountPetPlaygroundApp(root);
-
-		expect(root.querySelector('[data-workspace-blueprint-demo-root]')).not.toBeNull();
-		expect(root.querySelector('[data-workspace-blueprint-conversation]')).not.toBeNull();
-		expect(root.querySelector('[data-workspace-blueprint-settings]')).toBeNull();
-		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.textContent).toContain('聊天工作区');
-
-		const url = new URL(window.location.href);
-		expect(url.searchParams.get('demo')).toBe('conversation-workspace-blueprint');
-	});
-
-	it('selects the settings workspace blueprint demo from the query string as a stable settings review entry', () => {
-		const root = document.createElement('div');
-
-		window.history.replaceState(
-			{},
-			'',
-			'http://localhost:3000/?view=playground&demo=settings-workspace-blueprint',
-		);
-		mountPetPlaygroundApp(root);
-
-		expect(root.querySelector('[data-workspace-blueprint-demo-root]')).not.toBeNull();
-		expect(root.querySelector('[data-workspace-blueprint-conversation]')).toBeNull();
-		expect(root.querySelector('[data-workspace-blueprint-settings]')).not.toBeNull();
-		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.textContent).toContain('设置工作区');
-
-		const url = new URL(window.location.href);
-		expect(url.searchParams.get('demo')).toBe('settings-workspace-blueprint');
 	});
 
 	it('enables text selection only while the playground shell is mounted', () => {

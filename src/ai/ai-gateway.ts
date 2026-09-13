@@ -1,3 +1,4 @@
+import { isAiChatAbortError, throwIfAiChatAborted, withAiChatCancellation } from "./ai-chat-cancellation"
 import type {
   AiChatFailureDiagnosticSummary,
   AiChatErrorKind,
@@ -5,6 +6,7 @@ import type {
   PetActionIntent,
 } from "./ai-chat-events"
 import {
+  createChatCancelledEvent,
   createChatCompletedEvent,
   createChatFailedEvent,
   createChatStartedEvent,
@@ -58,6 +60,7 @@ export type AiTextStreamRequest = {
   baseURL?: string
   disablePetActionTools?: boolean
   messages: readonly AiChatStreamMessage[]
+  signal?: AbortSignal
   trace?: AiTextStreamRequestTraceContext
 }
 
@@ -313,6 +316,7 @@ export type StreamAiTextChatInput = {
   credentialPolicy?: AiCredentialPolicy
   credential: AiCredentialResult
   messages: readonly AiChatStreamMessage[]
+  signal?: AbortSignal
   traceId?: string
   appendTrace?: AiChatTraceAppender
 }
@@ -445,6 +449,11 @@ export async function* streamAiTextChat(
     })
   }
 
+  if (input.signal?.aborted) {
+    yield createChatCancelledEvent(input)
+    return
+  }
+
   yield createChatStartedEvent({
     conversationId: input.conversationId,
     messageId: input.messageId,
@@ -452,6 +461,11 @@ export async function* streamAiTextChat(
     providerId: input.providerId,
     modelId: input.modelId,
   })
+
+  if (input.signal?.aborted) {
+    yield createChatCancelledEvent(input)
+    return
+  }
 
   appendTrace({
     step: "route-resolution",
@@ -522,6 +536,7 @@ export async function* streamAiTextChat(
       credentialPolicy: input.credentialPolicy,
       baseURL: input.baseURL,
       messages: input.messages,
+      ...(input.signal ? { signal: input.signal } : {}),
       trace: {
         traceId,
         conversationId: input.conversationId,
@@ -552,7 +567,7 @@ export async function* streamAiTextChat(
     let hasPetActionSuggestion = false
     let firstPetActionIntent: PetActionIntent | undefined
     let assistantReplyText = ""
-    for await (const chunk of textStream) {
+    for await (const chunk of withAiChatCancellation(textStream, input.signal)) {
       if (typeof chunk !== "string") {
         if (chunk.type === "pet-action-suggestion") {
           if (!AI_PET_ACTION_TOOL_CALLS_ENABLED) {
@@ -584,6 +599,8 @@ export async function* streamAiTextChat(
       })
     }
 
+    throwIfAiChatAborted(input.signal)
+
     if (!hasTextDelta && !hasPetActionSuggestion) {
       yield createFailedEvent("unknown")
       return
@@ -600,6 +617,7 @@ export async function* streamAiTextChat(
       })
     }
 
+    throwIfAiChatAborted(input.signal)
     const emojiEmotionSignal = extractEmojiEmotionSignal(assistantReplyText)
     if (emojiEmotionSignal) {
       yield createPetActionSuggestedEvent({
@@ -612,6 +630,10 @@ export async function* streamAiTextChat(
     }
 
   } catch (error) {
+    if (input.signal?.aborted || isAiChatAbortError(error)) {
+      yield createChatCancelledEvent(input)
+      return
+    }
     const errorKind = mapProviderErrorToChatError(error)
     const diagnosticSummary = getTextStreamDiagnosticSummary(error)
     appendTrace({
@@ -628,6 +650,10 @@ export async function* streamAiTextChat(
     return
   }
 
+  if (input.signal?.aborted) {
+    yield createChatCancelledEvent(input)
+    return
+  }
   yield createChatCompletedEvent({
     conversationId: input.conversationId,
     messageId: input.messageId,

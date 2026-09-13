@@ -20,6 +20,7 @@ export interface PetChatRenderableMessage {
 export interface ResolvedPetChatCompanionIdentity {
   name: string;
   avatarSrc: string;
+  suiteId?: string;
 }
 
 export interface PetChatBranchState {

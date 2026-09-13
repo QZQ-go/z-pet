@@ -188,12 +188,17 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
                 <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" aria-haspopup="menu" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
                 ${model.routingMenuHtml}
               </div>
-              <button class="pet-ui-icon-button pet-chat-send" data-chat-send type="submit" disabled aria-label="${model.isThinking ? "正在思考" : "发送消息"}">
+              ${model.isThinking
+                ? `<button class="pet-ui-icon-button pet-chat-send pet-chat-stop" data-chat-stop type="button" aria-label="停止回复" title="停止回复">
+                <span class="pet-chat-stop__icon" aria-hidden="true"></span>
+                <span class="pet-chat-send__label">停止</span>
+              </button><button class="pet-chat-send__legacy-state" data-chat-send type="button" disabled aria-hidden="true" tabindex="-1">思考中</button>`
+                : `<button class="pet-ui-icon-button pet-chat-send" data-chat-send type="submit" disabled aria-label="发送消息">
                 <svg class="pet-chat-send__icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                   <path d="M10 15.5V4.8M5.8 9l4.2-4.2L14.2 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                <span class="pet-chat-send__label">${model.isThinking ? "思考中" : "发送"}</span>
-              </button>
+                <span class="pet-chat-send__label">发送</span>
+              </button>`}
             </div>
           </div>
         </div>

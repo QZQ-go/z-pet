@@ -12,6 +12,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架 | 现状与调研基线、最小轮次边界已接线；下一阶段为 native 增量 / 取消及会话身份 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline | 从批量素材生产走向一键生成可安装桌宠套组 |
 | [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP | Windows resize 默认表面为 slider，Wave 1/2 已实现 |
 | [ZP-2026-0005](./doing/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md) | Open Zpet Format v1 | 开放包格式 v1；主应用与 CLI 已落地，示例包与公开说明待推进 |
@@ -32,7 +33,7 @@
 | ID | 任务 | 说明 |
 | --- | --- | --- |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画（RA 系列） | research；待用户评审 |
-| [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 高级智能体后端 | decision；调研完成，待裁决是否启动 adapter PoC |
+| [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 可选高级后端 | 保留调查与可选 PoC 提议；默认自有框架已由 ADR 0001 确认，不阻塞 0018 |
 
 ## deferred
 

@@ -24,6 +24,7 @@ export interface PetChatMessage {
 
 export interface PetChatSession {
 	id: string;
+	suiteId?: string;
 	title?: string;
 	titleSource?: ConversationSessionTitleSource;
 	titleGeneratedAt?: string;
@@ -129,6 +130,7 @@ export function fromPersistedDate(value: string): number {
 export function hydrateConversationSession(session: ConversationSession): PetChatSession {
 	return {
 		id: session.id,
+		suiteId: session.suiteId,
 		title: session.title,
 		titleSource: session.titleSource,
 		titleGeneratedAt: session.titleGeneratedAt,
@@ -156,6 +158,7 @@ export function hydrateConversationSession(session: ConversationSession): PetCha
 export function hydrateConversationSessionSummary(summary: SessionSummary): PetChatSession {
 	const session: PetChatSession = {
 		id: summary.id,
+		suiteId: summary.suiteId,
 		title: summary.title,
 		titleSource: summary.titleSource,
 		titleGeneratedAt: summary.titleGeneratedAt,

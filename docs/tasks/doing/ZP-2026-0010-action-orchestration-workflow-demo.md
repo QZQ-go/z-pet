@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-09-09
+Updated: 2026-09-10
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -15,6 +15,54 @@ Depends-On: -
 Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠交互蓝图工作区开发路线
+
+## 触控板输入适配（2026-09-10）
+
+```text
+Surface lane: desktop authoring workspace
+Current object: 当前状态组的动作节点与触发线路
+Primary user task: 触控板双指平移、捏合缩放；鼠标滚轮缩放
+Main layout: 沿用画布、预览和 inspector 分区
+Information hierarchy: 动作与线路优先，输入方式在工具栏就地选择
+State expression: 明确的触控板 / 鼠标模式，缩放比例连续反馈
+Action area: 画布直接操作，工具栏提供输入方式、缩放与重置
+Density budget: 输入选择器 78x24px，沿用紧凑工具栏
+Scroll owner: 画布消费双指滚动，外部与 inspector 保持原滚动责任
+Anti-pattern to avoid: 按滚动量猜设备、捏合重复缩放、应用层额外惯性
+Standalone QA URL: http://localhost:1422/?view=playground&demo=action-orchestration-workflow&frame=standalone
+```
+
+Mac 默认触控板，其余平台默认鼠标；用户选择持久化到本机 localStorage，存储不可用时仍保留当前工作区选择。触控板滚动按屏幕像素沿两轴平移，捏合按手势比例缩放；鼠标以 100px / 3 行 / 1 页为一个归一化步长，每步缩放倍率 1.12，单次事件最多 3 步。此步长是产品初始调校值，非跨设备硬件标准。缩放仍锚定指针，左键与中键拖动、缩放边界、重置及试演语义保持既有契约。
+
+Chromium 的 ctrl-wheel 捏合按 `exp(-deltaY / 100)` 还原手势倍率，依据其 [触控板事件编码实现](https://github.com/chromium/chromium/blob/3b54b6aa8be4525318436d271397fc7d90c21da4/content/browser/renderer_host/input/touchpad_pinch_event_queue.cc)。WebKit 接入 `gesturestart/change/end`，用相邻累计 scale 的比值更新缩放，并取消默认事件及屏蔽会话中的 wheel，避免同一次手势重复缩放；依据 [WebKit 回归测试](https://github.com/WebKit/WebKit/blob/main/LayoutTests/fast/events/gesture/wheel-from-gesture.html)。会话跨试演重绘继续，结束、失焦、切换模式和卸载时清理。
+
+验证：`npm test`（201 文件 / 1962 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 通过。新增用例覆盖平台默认与本机选择、存储不可用、双轴平移、Chromium 捏合比例与锚点、WebKit 累计 scale 与重复事件、试演重绘及手势清理。
+
+浏览器 QA（2026-09-10，DPR 1）：Chrome 与 WebKit 26.0 均通过 standalone 的 `1100x760` / `820x620` / `560x420` 检查，无页面横向 overflow、无可见破图，输入选择器保持 78x24px、工具栏高度 26px。Chrome 补充 `390x844`，两种引擎均检查正式控制台 `1100x760`；截图人工检查确认工具栏无重叠、桌面分栏与窄窗口顺序布局正常。Playwright wheel 输入验证双轴平移 32x64px、鼠标滚轮倍率 1.12 和刷新后模式记忆；模拟 Chromium ctrl-wheel 与 WebKit gesture 事件验证 1.5 / 1.3 倍率、指针锚点误差小于 0.1px、同一次捏合不重复缩放。WebKit 初次因驱动版本不匹配启动失败，改用本机已有的匹配驱动后通过。截图位于本机 `/tmp/zpet-trackpad-*.png`，不提交；尚未用实体 MacBook Air 触控板验收手感。
+
+## 画布平移与滚轮缩放（2026-09-10）
+
+```text
+Surface lane: desktop authoring workspace
+Current object: 当前状态组的动作节点与触发线路
+Primary user task: 拖动浏览画布、围绕指针缩放、选择与试演动作
+Main layout: 既有工具栏 + 画布 + 预览 + inspector
+Information hierarchy: 动作与线路优先，缩放比例保留在工具栏
+State expression: grab / grabbing，点击与拖动按移动阈值区分
+Action area: 画布直接操作；工具栏保留缩放与重置
+Density budget: 沿用现有字号、间距、工具栏尺寸
+Scroll owner: 画布自由平移，inspector 与窄窗口外层各自滚动
+Anti-pattern to avoid: 拖动结束误触试演、缩放重建预览、相机位置丢失
+Standalone QA URL: http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone
+```
+
+实现滚轮围绕指针缩放（25%-200%）、左键或中键拖动平移；拖动超过 4px 后才捕获指针，松开后屏蔽误点击。网格随画布移动和缩放，按钮缩放以视口中心为锚点，重置恢复自适应缩放与初始位置。视口状态改为有符号平移量，并跨选择、试演阶段更新和内部编辑往返保留。
+
+同步补足动作节点行距，避免现有素材与状态内容超出行高后压住下一节点。画布视口显式设置最小宽度为 0，避免图形缩放改变 grid 视口宽度与缩放锚点。
+
+验证：`npm test`（201 文件 / 1955 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过。新增测试覆盖滚轮锚点、line/page delta、缩放边界、拖动误触屏蔽、试演重绘中的拖动、取消与清理，并更新控制台素材管理往返的平移恢复用例。
+
+浏览器 QA（2026-09-10，DPR 1）：本次独立 dev server 使用 `http://localhost:1422`，standalone 路径同上；`1100x760` / `820x620` / `560x420` 的画布视口分别为 `760x659` / `510x519` / `538x445`，自适应缩放分别为 80% / 50% / 55%。补充 `390x844` fallback 与正式 `?view=console&section=blueprint`（1100x760）检查。各尺寸页面无横向 overflow、无可见破图、节点无重叠；最大字号 18px，standalone card-like / shadow 节点计数为 36 / 7。桌面保持画布与详情分栏，窄窗口沿用预览、画布、详情的外层滚动布局；工具栏与预览按钮无重叠。Playwright 真实鼠标验证滚轮锚点偏移小于 0.1px、拖动 70x40px 与画布位移一致、拖动不误选或播放，线路轻点仍进入 action，页面无 JS 错误。ego-browser 截图超时后使用本机 Chrome 的独立 Playwright 实例完成截图与人工检查；截图仅保留于本机 `/tmp`。
 
 ## 选中节点线路播放修复（2026-09-09）
 

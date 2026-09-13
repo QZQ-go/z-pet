@@ -119,6 +119,16 @@ describe("pet chat presence feedback router", () => {
     });
   });
 
+  it("ends thinking presence on chat-cancelled", () => {
+    const { signals } = routeEvents([
+      { type: "chat-started", conversationId: "conversation-1", messageId: "reply-1", suiteId: "suite-1", providerId: "openai", modelId: "gpt-4o-mini" },
+      { type: "chat-cancelled", conversationId: "conversation-1", messageId: "reply-1" },
+    ]);
+    expect(signals[signals.length - 1]).toEqual({
+      type: "presence-ended", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", reason: "cancelled",
+    });
+  });
+
   it("dedupes thinking within one chat round and allows the next round", () => {
     const { signals } = routeEvents([
       {

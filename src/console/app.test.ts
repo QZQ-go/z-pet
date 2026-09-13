@@ -406,7 +406,7 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("restores the blueprint selection, zoom, and scroll after visiting a child editor", () => {
+	it("restores the blueprint selection, zoom, pan, and inspector scroll after visiting a child editor", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const cleanup = mountPetConsoleApp(root, {
@@ -436,8 +436,9 @@ describe("console app", () => {
 		if (!viewport || !inspector) {
 			throw new Error("Expected blueprint scroll surfaces to mount");
 		}
-		viewport.scrollLeft = 37;
-		viewport.scrollTop = 19;
+		viewport.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 100, clientY: 100, button: 0 }));
+		window.dispatchEvent(new MouseEvent("pointermove", { clientX: 63, clientY: 81, buttons: 1 }));
+		window.dispatchEvent(new MouseEvent("pointerup", { clientX: 63, clientY: 81 }));
 		inspector.scrollTop = 23;
 		root.querySelector<HTMLButtonElement>(
 			'[data-action-workflow-edit-assets="expression-crying"]',
@@ -460,13 +461,8 @@ describe("console app", () => {
 		).not.toBeNull();
 		expect(root.querySelector("[data-action-workflow-zoom]")?.textContent).toBe("110%");
 		expect(
-			root.querySelector<HTMLElement>("[data-action-workflow-graph-viewport]")
-				?.scrollLeft,
-		).toBe(37);
-		expect(
-			root.querySelector<HTMLElement>("[data-action-workflow-graph-viewport]")
-				?.scrollTop,
-		).toBe(19);
+			root.querySelector<HTMLElement>(".pet-action-workflow__graph-size")?.style.transform,
+		).toBe("translate(-37px, -19px)");
 		expect(
 			root.querySelector<HTMLElement>("[data-action-workflow-inspector-host]")
 				?.scrollTop,

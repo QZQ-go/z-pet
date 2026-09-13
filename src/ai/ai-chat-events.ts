@@ -67,6 +67,12 @@ export type AiChatCompletedEvent = {
   messageId: string
 }
 
+export type AiChatCancelledEvent = {
+  type: "chat-cancelled"
+  conversationId: string
+  messageId: string
+}
+
 export type AiChatFailedEvent = {
   type: "chat-failed"
   conversationId: string
@@ -97,6 +103,7 @@ export type AiChatEvent =
   | AiChatStartedEvent
   | AiChatTextDeltaEvent
   | AiChatCompletedEvent
+  | AiChatCancelledEvent
   | AiChatFailedEvent
   | AiPetEmotionSuggestedEvent
   | AiPetActionSuggestedEvent
@@ -138,6 +145,10 @@ export function createChatCompletedEvent(input: CreateChatCompletedInput): AiCha
     type: "chat-completed",
     ...input,
   }
+}
+
+export function createChatCancelledEvent(input: Omit<AiChatCancelledEvent, "type">): AiChatCancelledEvent {
+  return { type: "chat-cancelled", ...input }
 }
 
 export function createChatFailedEvent(input: CreateChatFailedInput): AiChatFailedEvent {

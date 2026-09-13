@@ -167,7 +167,8 @@ describe("pet-chat-ai-message-projection", () => {
 				content: "我看到了",
 			},
 		])).toEqual({
-			visibleMessageCount: 2,
+				visibleMessageCount: 2,
+				contextCharCount: 36,
 			userImagePartCount: 1,
 			imageMediaTypes: ["image/png"],
 			imageSizeBytes: [99],
@@ -175,4 +176,23 @@ describe("pet-chat-ai-message-projection", () => {
 			imageHasDataUrl: [true],
 		});
 	});
+});
+
+describe('AI context budget', () => {
+  it('keeps the newest messages within the count budget and preserves the current turn', () => {
+    const messages = Array.from({ length: 50 }, (_, index) => ({
+      id: `message-${index + 1}`,
+      role: index % 2 === 0 ? 'user' as const : 'pet' as const,
+      text: `消息 ${index + 1}`,
+      includeInAiHistory: true,
+      createdAt: index + 1,
+      parentId: index > 0 ? `message-${index}` : undefined,
+    }));
+    const result = createAiMessagesFromSession({
+      id: 'session-1', messages, createdAt: 1, updatedAt: 50, currentMessageId: 'message-50',
+    });
+    expect(result).toHaveLength(40);
+    expect(result[0]).toMatchObject({ content: '消息 11' });
+    expect(result[result.length - 1]).toMatchObject({ content: '消息 50' });
+  });
 });

@@ -583,4 +583,68 @@ describe('pet-chat-reply-controller', () => {
 		]);
 		expect(render).toHaveBeenCalledTimes(1);
 	});
+
+	it('cancels an active responder without appending an error or title task', async () => {
+		const session = createSession();
+		const lifecycleEvents: AiChatEvent[] = [];
+		const effects: PetChatReplyControllerEffect[] = [];
+		let release: (() => void) | undefined;
+		const controller = createPetChatReplyController({
+			respond: ({ signal }) => (async function* () {
+				yield { type: 'chat-text-delta', conversationId: session.id, messageId: 'reply-1', delta: '部分回复' };
+				await new Promise<void>((resolve) => {
+					release = resolve;
+					signal?.addEventListener('abort', () => resolve(), { once: true });
+				});
+				yield { type: 'chat-text-delta', conversationId: session.id, messageId: 'reply-1', delta: '迟到内容' };
+			})(),
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(),
+			setThinkingSessionId: vi.fn(),
+			hasTitleGenerator: () => true,
+			resetRuntimeStatus: () => getIdleRuntimeStatus({ hasResponder: true, routeCapability: 'pet-actions' }),
+			traceChatLifecycleEvent: (event) => lifecycleEvents.push(event),
+			routePresenceFeedback: vi.fn(),
+			appendTrace: vi.fn(),
+			applyEffects: (_session, nextEffects) => effects.push(...nextEffects),
+			render: vi.fn(),
+		});
+
+		const pending = controller.queueAiReply(session.id);
+		await vi.waitFor(() => expect(effects).toHaveLength(1));
+		controller.cancelReply(session.id);
+		release?.();
+		await pending;
+
+		expect(lifecycleEvents.map((event) => event.type)).toEqual(['chat-text-delta', 'chat-cancelled']);
+		expect(effects).toHaveLength(1);
+		expect(effects.some((effect) => effect.type === 'start-title-task')).toBe(false);
+	});
+
+	it('cancels delayed simulated replies and disposes active turns', () => {
+		const session = createSession();
+		const scheduled: Array<() => void> = [];
+		const effects: PetChatReplyControllerEffect[] = [];
+		const controller = createPetChatReplyController({
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(),
+			setThinkingSessionId: vi.fn(),
+			hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => createState().runtimeStatus,
+			traceChatLifecycleEvent: vi.fn(), routePresenceFeedback: vi.fn(), appendTrace: vi.fn(),
+			applyEffects: (_session, nextEffects) => effects.push(...nextEffects), render: vi.fn(),
+			setTimeout: (handler) => { scheduled.push(handler); return 1; },
+		});
+		controller.queueSimulatedReply(session.id);
+		controller.cancelReply(session.id);
+		scheduled[0]?.();
+		expect(effects).toEqual([]);
+		controller.dispose();
+	});
 });

@@ -571,10 +571,27 @@
 	font-size: 10px;
 }
 
+.pet-action-workflow__canvas-tools .pet-action-workflow__input-mode {
+	width: 78px;
+	min-width: 78px;
+	height: 24px;
+	min-height: 24px;
+	margin-right: 6px;
+	padding: 0 5px;
+	border-radius: 4px;
+	font-size: 11px;
+}
+
 .pet-action-workflow__graph-viewport {
+	position: relative;
+	min-width: 0;
 	min-height: 420px;
 	padding: 20px;
-	overflow: auto;
+	overflow: clip;
+	overscroll-behavior: contain;
+	touch-action: none;
+	user-select: none;
+	cursor: grab;
 	background-image: linear-gradient(rgba(36, 36, 33, 0.055) 1px, transparent 1px), linear-gradient(90deg, rgba(36, 36, 33, 0.055) 1px, transparent 1px);
 	background-size: 16px 16px;
 }
@@ -582,7 +599,11 @@
 .pet-action-workflow__graph {
 	position: absolute;
 	transform-origin: top left;
-	transition: transform 160ms ease;
+}
+
+.pet-action-workflow__canvas-host.is-panning .pet-action-workflow__graph-viewport,
+.pet-action-workflow__canvas-host.is-panning .pet-action-workflow__graph-viewport * {
+	cursor: grabbing;
 }
 
 .pet-action-workflow__graph-size {
@@ -652,6 +673,8 @@
 }
 
 .pet-action-workflow__unbound-triggers {
+	position: relative;
+	z-index: 1;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -659,6 +682,7 @@
 	margin-bottom: 12px;
 	font-size: 12px;
 	color: var(--pet-ui-text-muted);
+	background: var(--pet-ui-bg);
 }
 
 .pet-action-workflow__disconnected-label {

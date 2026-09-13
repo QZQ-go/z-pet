@@ -1,13 +1,13 @@
-mod anthropic_messages;
-mod gemini_generate_content;
+pub(super) mod anthropic_messages;
+pub(super) mod gemini_generate_content;
 mod openai_chat_completions;
 mod openai_responses;
 
 pub(crate) use self::anthropic_messages::{
-    anthropic_messages_url, complete_anthropic_messages_text_chat_with_credentials,
+    anthropic_messages_url, complete_anthropic_messages_text_chat_with_credentials, create_anthropic_messages,
 };
 pub(crate) use self::gemini_generate_content::{
-    complete_gemini_generate_content_text_chat_with_credentials, gemini_stream_generate_content_url,
+    complete_gemini_generate_content_text_chat_with_credentials, gemini_stream_generate_content_url, create_gemini_generate_content_messages,
 };
 pub(crate) use self::openai_chat_completions::{
     complete_openai_chat_completions_text_chat_with_credentials,

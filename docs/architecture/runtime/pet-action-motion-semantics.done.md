@@ -40,9 +40,9 @@
   - 当前会生成 `runtimeActionLabels`、`runtimeActionSummary`、`selectedAppliedActionEffectPresets` 等摘要字段
 - `src/console/app.ts`
   - 把 action editor summary 继续渲染成控制台文案，例如 `当前动作：...`
-- `src/playground/pet-playground-action-review-demo.ts`
-	- 消费动作中文标签、英文显示名，以及对应的技术 ID / token
-	- 当前 playground 评审页把 `Chinese name`、`English name`、`Action ID / Base slot ID / Motion token` 分开显示
+- 交互蓝图与动作编辑控制台
+	- 消费动作中文标签，以及对应的技术 ID / token
+	- 旧的 playground 动作评审页已于 2026-09-11 删除；历史版本可从 Git 追溯
 
 因此，当前仓库的核心问题不是“缺少动作名字”，而是**同一个语义在不同层被换了名字，且英文显示名与 technical ID / token 曾经被混写**。
 

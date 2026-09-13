@@ -217,6 +217,7 @@ function resolveDefaultCompanionIdentity(options: MountDefaultPetChatAppOptions)
 		return {
 			name: companionIdentity.name,
 			avatarSrc: companionIdentity.avatarSrc,
+			suiteId: companionIdentity.suiteId,
 		};
 	} catch {
 		return undefined;

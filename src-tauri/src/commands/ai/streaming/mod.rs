@@ -1,0 +1,86 @@
+mod registry;
+use super::credentials::ai_get_local_credential_for_ref;
+use super::messages::{create_openai_chat_completions_messages, create_openai_responses_instructions_and_input};
+use super::providers::{anthropic_messages_url, gemini_stream_generate_content_url, openai_chat_completions_url, create_anthropic_messages, create_gemini_generate_content_messages};
+use super::routing::{create_ai_chat_command_error, normalize_legacy_ai_provider_input, normalize_openai_compatible_base_url, resolve_native_ai_api_format, validate_ai_provider_id, map_ai_http_status, map_ai_transport_error};
+use super::types::{is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage, OpenAiPetActionSuggestion};
+use serde::Serialize;
+use std::time::Duration;
+use serde_json::Value;
+use tauri::ipc::Channel;
+use tauri::Window;
+use tokio::time::timeout;
+
+const MAX_STREAM_BYTES: usize = 4 * 1024 * 1024;
+const STREAM_TIMEOUT: Duration = Duration::from_secs(120);
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all="camelCase")]
+pub(crate) struct AiStreamEvent { pub request_id: String, #[serde(rename="type")] pub event_type: String, #[serde(skip_serializing_if="Option::is_none")] pub delta: Option<String>, #[serde(skip_serializing_if="Option::is_none")] pub intent: Option<OpenAiPetActionSuggestion> }
+
+pub(crate) fn cancel_streams_for_window(window: &str) { registry::registry().cancel_window(window); }
+
+#[tauri::command]
+pub(crate) fn cancel_chat(window: Window, request_id: String) -> bool { registry::registry().cancel(window.label(), &request_id) }
+
+#[tauri::command]
+pub(crate) async fn stream_chat(
+    window: Window, provider_id: String, model_id: String, api_format: Option<String>, credential_ref: Option<String>, credential_policy: Option<String>, base_url: Option<String>, enable_pet_action_tools: Option<bool>, messages: Vec<AiTextOnlyChatMessage>, request_id: String, on_event: Channel<AiStreamEvent>,
+) -> Result<(), AiChatCommandError> {
+    let owner = window.label().to_string();
+    let registration = registry::registry().register(&owner, &request_id).map_err(|e| command_error(&provider_id,&model_id,api_format.as_deref(),base_url.as_deref(),e))?;
+    let mut cancel = registration.receiver.clone();
+    send(&on_event, AiStreamEvent {request_id:request_id.clone(), event_type:"started".into(), delta:None,intent:None}).map_err(|_| command_error(&provider_id,&model_id,api_format.as_deref(),base_url.as_deref(),AiNativeChatError::new("provider-unavailable")))?;
+    let result = timeout(STREAM_TIMEOUT, stream_impl(&mut cancel, &on_event, &request_id, provider_id.clone(), model_id.clone(), api_format.clone(), credential_ref, credential_policy, base_url.clone(), enable_pet_action_tools.unwrap_or(false), messages)).await;
+    drop(registration);
+    match result {
+        Ok(Ok(())) => Ok(()),
+        Ok(Err(StreamError::Cancelled)) => { let _ = send(&on_event,AiStreamEvent{request_id,event_type:"cancelled".into(),delta:None,intent:None}); Ok(()) },
+        Ok(Err(StreamError::Channel)) => Err(command_error(&provider_id,&model_id,api_format.as_deref(),base_url.as_deref(),AiNativeChatError::new("provider-unavailable"))),
+        Ok(Err(StreamError::Native(e))) => Err(command_error(&provider_id,&model_id,api_format.as_deref(),base_url.as_deref(),e)),
+        Err(_) => Err(command_error(&provider_id,&model_id,api_format.as_deref(),base_url.as_deref(),AiNativeChatError::new("request-timeout"))),
+    }
+}
+
+#[derive(Debug)] enum StreamError { Cancelled, Channel, Native(AiNativeChatError) }
+fn command_error(provider:&str, model:&str, format:Option<&str>, base:Option<&str>, e:AiNativeChatError)->AiChatCommandError { create_ai_chat_command_error(provider,model,format.unwrap_or("ai-sdk-adapter-fallback"),base,e) }
+fn send(channel:&Channel<AiStreamEvent>, event:AiStreamEvent)->Result<(),()> { channel.send(event).map_err(|_| ()) }
+
+async fn stream_impl(cancel:&mut tokio::sync::watch::Receiver<bool>, channel:&Channel<AiStreamEvent>, request_id:&str, provider_id:String, model_id:String, api_format:Option<String>, credential_ref:Option<String>, credential_policy:Option<String>, base_url:Option<String>, tools:bool, messages:Vec<AiTextOnlyChatMessage>) -> Result<(),StreamError> {
+    let (provider_id, fmt, base_url, legacy) = normalize_legacy_ai_provider_input(provider_id,api_format,base_url);
+    let provider_id=validate_native(&provider_id).map_err(StreamError::Native)?;
+    let resolved=resolve_native_ai_api_format(&provider_id,fmt.clone());
+    if model_id.trim().is_empty() || messages.is_empty() { return Err(StreamError::Native(AiNativeChatError::with_stage("unsupported-capability","request-build"))); }
+    let required=is_ai_credential_required(credential_policy.as_deref());
+    let creds=if credential_policy.as_deref()==Some("none") {vec![String::new()]} else { ai_get_local_credential_for_ref(credential_ref,provider_id.clone(),legacy).map_err(|e|StreamError::Native(AiNativeChatError::with_stage(e,"credential")))?.map(|v|v.trim().to_string()).filter(|v|!v.is_empty()).into_iter().collect::<Vec<_>>() };
+    if creds.is_empty() && !required && provider_id=="openai-compatible" && resolved=="openai-chat-completions" { return stream_request(cancel,channel,request_id,&provider_id,&model_id,&resolved,base_url.as_deref(),String::new(),tools,messages).await; }
+    if creds.is_empty() { return Err(StreamError::Native(AiNativeChatError::with_stage("missing-credential","credential"))); }
+    let mut last=None;
+    for cred in creds { match stream_request(cancel,channel,request_id,&provider_id,&model_id,&resolved,base_url.as_deref(),cred,tools,messages.clone()).await { Ok(v)=>return Ok(v), Err(StreamError::Native(e)) if e.kind=="invalid-credential"=>last=Some(e), Err(e)=>return Err(e) } }
+    Err(StreamError::Native(last.unwrap_or_else(||AiNativeChatError::new("invalid-credential"))))
+}
+fn validate_native(id:&str)->Result<String,AiNativeChatError>{ validate_ai_provider_id(id).map(str::to_string).map_err(|e|AiNativeChatError::with_stage(e,"request-build")) }
+
+async fn stream_request(cancel:&mut tokio::sync::watch::Receiver<bool>, channel:&Channel<AiStreamEvent>, request_id:&str, provider:&str, model:&str, format:&str, base:Option<&str>, key:String, tools:bool, messages:Vec<AiTextOnlyChatMessage>) -> Result<(),StreamError> {
+    if *cancel.borrow() { return Err(StreamError::Cancelled); }
+    let (url, body, headers)=build_request(provider,model,format,base,key,tools,messages).map_err(StreamError::Native)?;
+    let client=reqwest::Client::builder().user_agent(super::types::AI_HTTP_USER_AGENT).build().map_err(|_|StreamError::Native(AiNativeChatError::new("provider-unavailable")))?;
+    let mut req=client.post(url).json(&body); for (k,v) in headers { req=req.header(k,v); }
+    let response=req.send().await.map_err(|e|StreamError::Native(AiNativeChatError::new(map_ai_transport_error(e))))?;
+    let status=response.status(); if !status.is_success() { let b=bounded_text(response).await.map_err(StreamError::Native)?; return Err(StreamError::Native(AiNativeChatError::with_status(map_ai_http_status(status,&b),status.as_u16()))); }
+    let event_stream=response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v|v.to_str().ok()).is_some_and(|v|v.to_ascii_lowercase().contains("text/event-stream"));
+    if event_stream { parse_sse(cancel,channel,request_id,format,response).await?; } else { let body=bounded_text(response).await.map_err(StreamError::Native)?; let text=parse_json_text(format,&body); if text.is_empty(){return Err(StreamError::Native(AiNativeChatError::new("provider-unavailable")));} if *cancel.borrow(){return Err(StreamError::Cancelled);} send(channel,AiStreamEvent{request_id:request_id.into(),event_type:"text-delta".into(),delta:Some(text),intent:None}).map_err(|_|StreamError::Channel)?; }
+    if *cancel.borrow(){return Err(StreamError::Cancelled);} send(channel,AiStreamEvent{request_id:request_id.into(),event_type:"completed".into(),delta:None,intent:None}).map_err(|_|StreamError::Channel)?; Ok(())
+}
+
+async fn bounded_text(response:reqwest::Response)->Result<String,AiNativeChatError>{ let b=response.bytes().await.map_err(map_ai_transport_error).map_err(AiNativeChatError::from)?; if b.len()>MAX_STREAM_BYTES {Err(AiNativeChatError::new("provider-unavailable"))} else {Ok(String::from_utf8_lossy(&b).into_owned())} }
+
+fn build_request(_provider:&str,model:&str,format:&str,base:Option<&str>,key:String,_tools:bool,messages:Vec<AiTextOnlyChatMessage>)->Result<(String,Value,Vec<(&'static str,String)>),AiNativeChatError>{
+ let mut headers=Vec::new(); let (url,body)=match format { "openai-responses"=>{let (ins,input)=create_openai_responses_instructions_and_input(messages).map_err(AiNativeChatError::from)?; let body=serde_json::json!({"model":model,"instructions":ins,"input":input,"reasoning":{"effort":"high"},"store":false,"stream":true}); (format!("{}/responses",normalize_openai_compatible_base_url(base.map(str::to_string))),body)}, "openai-chat-completions"=>{let msgs=create_openai_chat_completions_messages(messages).map_err(AiNativeChatError::from)?; (openai_chat_completions_url(&normalize_openai_compatible_base_url(base.map(str::to_string))),serde_json::json!({"model":model,"messages":msgs,"stream":true}))}, "anthropic-messages"=>{let (system,msgs)=create_anthropic_messages(messages).map_err(AiNativeChatError::from)?; headers.push(("x-api-key",key.clone()));headers.push(("anthropic-version",super::types::ANTHROPIC_VERSION.into())); (anthropic_messages_url(&super::routing::normalize_anthropic_messages_base_url(base.map(str::to_string))),serde_json::json!({"model":model,"messages":msgs,"max_tokens":1024,"stream":true,"system":system}))}, "gemini-generate-content"=>{let (sys,contents)=create_gemini_generate_content_messages(messages).map_err(AiNativeChatError::from)?; headers.push(("x-goog-api-key",key.clone())); (gemini_stream_generate_content_url(&super::routing::normalize_gemini_generate_content_base_url(base.map(str::to_string)),model),serde_json::json!({"contents":contents,"systemInstruction":sys,"generationConfig":{"maxOutputTokens":1024}}))}, _=>return Err(AiNativeChatError::new("unsupported-capability"))}; if format.starts_with("openai")&&!key.is_empty(){headers.push(("authorization",format!("Bearer {key}")));} Ok((url,body,headers)) }
+
+async fn parse_sse(cancel:&mut tokio::sync::watch::Receiver<bool>, channel:&Channel<AiStreamEvent>, rid:&str, format:&str, mut response:reqwest::Response)->Result<(),StreamError>{ let mut buf=Vec::new(); let mut finished=false; while let Some(chunk)=response.chunk().await.map_err(|e|StreamError::Native(AiNativeChatError::new(map_ai_transport_error(e))))? { if *cancel.borrow(){return Err(StreamError::Cancelled);} buf.extend_from_slice(&chunk); if buf.len()>MAX_STREAM_BYTES{return Err(StreamError::Native(AiNativeChatError::new("provider-unavailable")));} while let Some(pos)=buf.iter().position(|b|*b==b'\n'){let line=String::from_utf8_lossy(&buf[..pos]).trim_end_matches('\r').to_string();buf.drain(..=pos); if let Some(v)=line.strip_prefix("data:"){let d=v.trim(); if d=="[DONE]"{finished=true;continue;} if let Some(t)=extract_delta(format,d){if !t.is_empty(){send(channel,AiStreamEvent{request_id:rid.into(),event_type:"text-delta".into(),delta:Some(t),intent:None}).map_err(|_|StreamError::Channel)?;}} if is_finished(format,d){finished=true;}} }} if !finished{return Err(StreamError::Native(AiNativeChatError::new("provider-unavailable")));} Ok(()) }
+fn is_finished(format:&str,d:&str)->bool {
+ match format { "openai-responses"=>d.contains("response.completed"), "openai-chat-completions"=>d.contains("finish_reason") && !d.contains("\"finish_reason\":null"), "anthropic-messages"=>d.contains("message_stop"), _=>d.contains("finishReason") || d.contains("STOP") }
+}
+fn extract_delta(format:&str,d:&str)->Option<String> { let v:Value=serde_json::from_str(d).ok()?; match format { "openai-responses"=>v.pointer("/delta").and_then(Value::as_str).or_else(||v.pointer("/output_text/delta").and_then(Value::as_str)).map(str::to_string), "openai-chat-completions"=>v.pointer("/choices/0/delta/content").and_then(Value::as_str).map(str::to_string), "anthropic-messages"=>v.pointer("/delta/text").and_then(Value::as_str).or_else(||v.pointer("/content_block/text").and_then(Value::as_str)).map(str::to_string), _=>v.pointer("/candidates/0/content/parts/0/text").and_then(Value::as_str).map(str::to_string) } }
+fn parse_json_text(format:&str,b:&str)->String { let v:Value=serde_json::from_str(b).unwrap_or_default(); match format { "openai-responses"=>v.pointer("/output_text").and_then(Value::as_str).unwrap_or("").to_string(), "openai-chat-completions"=>v.pointer("/choices/0/message/content").and_then(Value::as_str).unwrap_or("").to_string(), "anthropic-messages"=>v.pointer("/content/0/text").and_then(Value::as_str).unwrap_or("").to_string(), _=>v.pointer("/candidates/0/content/parts/0/text").and_then(Value::as_str).unwrap_or("").to_string() } }

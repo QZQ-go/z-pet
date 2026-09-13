@@ -170,6 +170,8 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 ## Streaming UX
 
+2026-09-12 代码复核：下列流程是应用级事件消费约定。SDK fallback 可以增量返回，但当前 native runner 先等待 `ai_complete_text_chat` 返回完整结果，再发出文本 delta；native 内部解析 SSE 不等于已向 WebView 实时推送。默认 responder 现已经过自有 `CompanionAgentBridge` 校验本轮身份和终态；native 实时增量、取消、跨请求失效仍由 [ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md) 跟踪。
+
 流式回复应同时服务聊天文本和桌宠生命感：
 
 1. 用户发送消息后立即进入本地 thinking 生命周期，presence router 产生 thinking start signal；真实 AI Gateway `chat-started` 到达后用同一轮 id 去重。
