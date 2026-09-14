@@ -21,7 +21,7 @@ Pi 负责模型调用、流式响应和 Agent 工具循环；z-pet 继续拥有�
 ## 当前事实
 
 - `@earendil-works/pi-ai` / `@earendil-works/pi-agent-core` 锁定 0.85.1，仍是开发依赖；当前每请求启动一个可信 Node 进程，仅匹配既有 OpenCode Go 窄路由。
-- 发布模式不启用 Pi，也不打包 Node；macOS 受限文件工具默认关闭，权限人工审阅由 [ZP-2026-0021](../verifying/ZP-2026-0021-pi-file-tool-experiment.md) 跟踪。
+- 发布模式不启用 Pi，也不打包 Node；macOS 受限文件工具默认关闭，权限实现已于 2026-09-14 审阅通过并归档，见 [ZP-2026-0021](../done/ZP-2026-0021-pi-file-tool-experiment.md)。
 - 两个包的元数据和 [上游 v0.85.1 许可证](https://github.com/earendil-works/pi/blob/v0.85.1/LICENSE) 均为 MIT，但本机安装包未附许可证全文。尚未完成间接依赖、Node 运行时及实际分发产物的全量许可审计。
 - 仓库根目录尚无 `LICENSE` 或统一第三方许可清单。z-pet 自身代码的许可选择须由维护者确认，不能因依赖采用 MIT 就自动替项目作同样选择；素材、字体、音效另行核对。
 

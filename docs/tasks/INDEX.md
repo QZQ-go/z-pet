@@ -6,8 +6,6 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
-| [ZP-2026-0020](./verifying/ZP-2026-0020-pi-chat-experiment.md) | Pi AI 与 Agent Core 接入实验 | 真实聊天与受限工具闭环通过，用户确认采用；待权限实现人工审阅 |
-| [ZP-2026-0021](./verifying/ZP-2026-0021-pi-file-tool-experiment.md) | Pi 受限文件工具实验 | 真实创建 / 写入、拒绝覆盖 / 越界及停止通过；待权限实现人工审阅 |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | 数据完整性与资源加载修复 | 修复与自动检查完成；待桌面重启后聊天图片加载验收 |
 
 ## doing
@@ -50,6 +48,8 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0021](./done/ZP-2026-0021-pi-file-tool-experiment.md) | Pi 受限文件工具实验 | 创建 / 越界 / 覆盖 / 取消验收、全量复测与实现审阅通过，归档 |
+| [ZP-2026-0020](./done/ZP-2026-0020-pi-chat-experiment.md) | Pi AI 与 Agent Core 接入实验 | 真实聊天与受限工具闭环验收、复测与权限审阅通过，用户确认采用 |
 | [ZP-2026-0016](./done/ZP-2026-0016-production-dependency-security-audit.md) | 生产依赖安全审计 | 已修复 `linkify-it` 与 AI SDK provider-utils 生产漏洞，审计清零并完成全量回归 |
 | [ZP-2026-0014](./done/ZP-2026-0014-blueprint-independent-action-nodes.md) | 蓝图独立动作节点与素材总览退场 | 独立动作、多个触发入口、单动作素材流程与三档视觉验收 |
 | [ZP-2026-0013](./done/ZP-2026-0013-action-group-canonical-writes.md) | 动作组 V2 写入与投影收敛 | V2 统一读写，旧输入与 v1 包兼容，1,899 测试通过 |

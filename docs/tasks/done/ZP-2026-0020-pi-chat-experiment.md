@@ -105,3 +105,7 @@ Related: ZP-2026-0012, ZP-2026-0017, ZP-2026-0019, ZP-2026-0022
 初步判断：Pi 已在真实桌宠窗口承担聊天及受限文件工具调度，产品数据和文件权限仍由 z-pet 管理；是否降低总维护量尚未证明。文件工具的模型调用、执行、结果回传与后续回复已经验收，正式工具权限 UX、发行包和更广工具仍需单独决策；不立即扩大供应商矩阵。
 
 版本依据为 npm 发布元数据与安装包 README / 类型 / 实现，官方项目入口：[Pi Agent Core](https://github.com/earendil-works/pi/tree/main/packages/agent)、[Pi AI](https://github.com/earendil-works/pi/tree/main/packages/ai)。
+
+## 2026-09-14 审阅归档
+
+维护者 qzq 确认接受风险模型（应用级 allowlist 而非 OS 沙箱、Node 子进程为可信应用代码），授权通过人工审阅门槛；一致性核对由 Agent 执行。逐项结论：路由门控（`debug_assertions` + `ZPET_AI_BACKEND=pi` + 窄路由，图片 / 工具请求明确拒绝不静默回退）、子进程隔离（`env_clear` 仅保留 OS 路径与临时目录变量、stderr 丢弃、kill-on-drop、120 秒总超时）、JSONL 严格 shape（`deny_unknown_fields`、单帧 64 KiB、累计 4 MiB / 32768 帧、请求 512 KiB / 128 消息）、错误白名单与终态校验均与本文边界声明一致。文件工具实现的详细核对见 [ZP-2026-0021](./ZP-2026-0021-pi-file-tool-experiment.md) 审阅记录。跨平台、分发与旧实现收敛继续由 [ZP-2026-0022](../ready/ZP-2026-0022-pi-integration-readiness.md) 跟踪。收尾：任务归档 done。

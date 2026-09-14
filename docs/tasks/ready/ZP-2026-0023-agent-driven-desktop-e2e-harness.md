@@ -20,7 +20,7 @@ Harness 不绑定 Pi。确定性主套件使用 fixture backend 验证 z-pet 自
 ## 当前事实
 
 - Vitest、Rust 测试和 Pi fixture worker 已覆盖大量模块与协议边界，但仓库内还没有能启动并操作真实 Tauri 窗口的正式 E2E 入口。
-- [ZP-2026-0020](../verifying/ZP-2026-0020-pi-chat-experiment.md) 和 [ZP-2026-0021](../verifying/ZP-2026-0021-pi-file-tool-experiment.md) 已证明：macOS Accessibility 可以按精确 PID 操作聊天输入框、发送和停止按钮，并可结合截图、native diagnostics、子进程和文件系统完成交叉验证。
+- [ZP-2026-0020](../done/ZP-2026-0020-pi-chat-experiment.md) 和 [ZP-2026-0021](../done/ZP-2026-0021-pi-file-tool-experiment.md) 已证明：macOS Accessibility 可以按精确 PID 操作聊天输入框、发送和停止按钮，并可结合截图、native diagnostics、子进程和文件系统完成交叉验证。
 - 上述验收依赖会话内临时驱动和人工编排，不是可提交、可复跑的测试工具；曾复用现有 1420 开发服务，因此不能直接作为隔离测试方案。
 - Vite 开发端口固定为 1420 且严格互斥；测试不得停止、替换或误操作用户已有的 z-pet / Vite 实例。
 - 仓库规范不提交本地视觉 QA 截图或 baseline PNG。长期证据只记录入口、窗口尺寸、DPR、结构化度量、观察结论和可复现命令。

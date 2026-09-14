@@ -26,7 +26,7 @@
 - `src-tauri/src/commands/ai.rs`：Tauri 侧 AI command 入口，保留 `ai_complete_text_chat`、`ai_test_connection`、`ai_discover_models` 与凭据命令的对外路径
 - `src-tauri/src/commands/ai/`：Tauri 侧 AI native implementation，按 credentials、routing、messages、discovery、connection tests、pet action tools 和 provider runner 拆分；从 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 请求 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 或 Gemini GenerateContent
 - `src-tauri/src/commands/ai/genai_transport/`：`rust-genai` 薄适配层，首轮承担 OpenCode Go 的流式和非流式文本 / 图片聊天；返回内部文本或脱敏错误，不向前端泄漏第三方库类型。迁移范围见 [Provider Integration](./ai-provider-integration.done.md#rust-genai-native-transport)
-- `src-tauri/src/commands/ai/pi_transport.rs`、`ops/pi/`：开发模式可选的 Pi AI / Agent Core 请求进程，复用凭据与事件边界；仅覆盖 Go 的两个文本模型，不改变默认或发布路线。见 [Pi 实验](../../tasks/verifying/ZP-2026-0020-pi-chat-experiment.md)
+- `src-tauri/src/commands/ai/pi_transport.rs`、`ops/pi/`：开发模式可选的 Pi AI / Agent Core 请求进程，复用凭据与事件边界；仅覆盖 Go 的两个文本模型，不改变默认或发布路线。见 [Pi 实验](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md)
 - `src/ai/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/chat/pet-chat-ai-responder.ts`：Chat UI 的 responder，组装 persona / 消息并进入自有轮次边界
 - `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`：请求内的事件归属与终态过滤，再调用现有 Gateway service；完整框架建设状态见 [companion-chat-framework.doing.md](./companion-chat-framework.doing.md)

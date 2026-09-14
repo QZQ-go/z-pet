@@ -87,8 +87,8 @@ flowchart TD
 3. `ConversationSession.suiteId` 已贯穿当前 UI session 的创建、持久化和历史恢复；旧记录归属、套组切换失效和迁移仍需独立评审。
 4. 更细的上下文预算、消息 / 附件选择策略、persona 开轮快照与自动记忆分层。
 5. 正式工具阶段仍需独立工具事件和存储模型；当前 `AiChatEvent` / `chat_action_events` 不能充当完整 Agent 工具记录。首个受限文件实验只记录 native diagnostics 低敏 lifecycle 摘要，供开发验收，不把它当成用户工具历史。
-6. [ZP-2026-0020](../../tasks/verifying/ZP-2026-0020-pi-chat-experiment.md) 验证 Pi AI / Agent Core 的本地子进程形态：已加入版本握手、schema 与字节预算；每请求一个进程，没有远端持久会话或重连。DeepSeek / 完整 Pi coding-agent 仍不是必选组件，Pi 实验也不等于正式分发决策。
+6. [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md) 验证 Pi AI / Agent Core 的本地子进程形态：已加入版本握手、schema 与字节预算；每请求一个进程，没有远端持久会话或重连。DeepSeek / 完整 Pi coding-agent 仍不是必选组件，Pi 实验也不等于正式分发决策。
 
 ## 验证边界
 
-自动验证覆盖进程内边界、默认 responder、native registry / parser 与取消 UI。Go 的 genai / Pi 网络切片已有独立真实调用验证；Pi 另外已通过 macOS 真实桌宠窗口的发送、流式回复、多轮历史、等待首段时停止和执行进程故障恢复验收。显式启用的受限文件实验也已验证真实 tool call、创建 / 写入、拒绝覆盖 / 越界和停止前未写入，见 [ZP-2026-0021](../../tasks/verifying/ZP-2026-0021-pi-file-tool-experiment.md)。窗口关闭、跨套组历史隔离、Windows、完整工具权限 UX 和发布分发仍需验收，不代表模型回复质量已验收。
+自动验证覆盖进程内边界、默认 responder、native registry / parser 与取消 UI。Go 的 genai / Pi 网络切片已有独立真实调用验证；Pi 另外已通过 macOS 真实桌宠窗口的发送、流式回复、多轮历史、等待首段时停止和执行进程故障恢复验收。显式启用的受限文件实验也已验证真实 tool call、创建 / 写入、拒绝覆盖 / 越界和停止前未写入，见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。窗口关闭、跨套组历史隔离、Windows、完整工具权限 UX 和发布分发仍需验收，不代表模型回复质量已验收。
