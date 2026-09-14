@@ -4,6 +4,10 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+// Spawning the checkout worker resolves the full Pi SDK from node_modules
+// (~650ms idle on Windows), so 1s waitFor defaults flake under suite load.
+vi.setConfig({ testTimeout: 15_000 });
+
 const children = new Set();
 const request = (fileTools = false) => ({
   version: 3, fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
@@ -22,9 +26,9 @@ async function worker(mode, fileTools = false) {
   const lines = createInterface({ input: child.stdout });
   lines.on("line", (line) => frames.push(JSON.parse(line).event));
   child.once("close", () => { children.delete(child); lines.close(); });
-  await vi.waitFor(() => expect(frames[0]).toMatchObject({ type: "ready", sdk: "0.85.1", node: process.versions.node }));
+  await vi.waitFor(() => expect(frames[0]).toMatchObject({ type: "ready", sdk: "0.85.1", node: process.versions.node }), { timeout: 10_000 });
   child.stdin.write(`${JSON.stringify(request(fileTools))}\n`);
-  await vi.waitFor(() => expect(frames[1]).toEqual({ type: "text-delta", delta: "started" }));
+  await vi.waitFor(() => expect(frames[1]).toEqual({ type: "text-delta", delta: "started" }), { timeout: 10_000 });
   return { child, exited, frames, stderr: () => stderr };
 }
 
@@ -69,13 +73,15 @@ describe("Pi worker process lifecycle", () => {
 
   it("parent loss cancels a pending tool RPC without a second tool or reply", async () => {
     const { child, exited, frames } = await worker("tool", true);
-    await vi.waitFor(() => expect(frames[2]?.type).toBe("tool-call"));
+    await vi.waitFor(() => expect(frames[2]?.type).toBe("tool-call"), { timeout: 10_000 });
     child.stdin.end();
     expect(await exited).toEqual([1, null]);
     expect(frames.map((event) => event.type)).toEqual(["ready", "text-delta", "tool-call"]);
   });
 
-  it.each(["waiting", "hung"])("SIGTERM reclaims a %s executor within the shutdown deadline", async (mode) => {
+  // Windows kill("SIGTERM") is an uncatchable TerminateProcess; the graceful
+  // SIGTERM-handler path under test only exists on POSIX.
+  it.skipIf(process.platform === "win32").each(["waiting", "hung"])("SIGTERM reclaims a %s executor within the shutdown deadline", async (mode) => {
     const { child, exited, frames, stderr } = await worker(mode);
     child.kill("SIGTERM");
     expect(await exited).toEqual([1, null]);
