@@ -3,6 +3,7 @@ use std::path::Path;
 
 const MAX_ATTEMPTS: u8 = 3;
 const MAX_CONTENT_BYTES: usize = 16 * 1024;
+#[cfg(target_os = "macos")]
 const DIRECTORY_NAME: &str = "z-pet-pi-test";
 
 pub(super) struct FileToolBroker {
