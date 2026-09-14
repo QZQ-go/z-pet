@@ -25,3 +25,8 @@
 ## 主题调查
 
 - [AI 角色陪伴与角色扮演](./topics/ai-character-companion/README.md)：角色卡、剧情模式、世界书、故事记忆、市场机会、z-pet 适配度与拟人化互动安全合规。
+
+## 调查报告
+
+- [AI Chat / Agent 轻量架构调查](./reports/ai-chat-agent-lightweight-architecture-research-2026-09.md)：桌面 AI Chat、Agent Runtime 与扩展宿主的架构比较。
+- [OpenBitFun macOS JavaScript 运行时分发调查](./reports/openbitfun-macos-javascript-runtime-distribution-2026-09.md)：核对安装包是否附带或自动安装 Node，并拆分开发机路径、用户运行时和核心原生化三个问题。
