@@ -8,12 +8,12 @@
 | --- | --- | --- |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | 数据完整性与资源加载修复 | 修复与自动检查完成；待桌面重启后聊天图片加载验收 |
 | [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 正式集成 | 技术实现、macOS 安装包与真实路由验收完成；待项目许可证决定及维护者审阅 |
-| [ZP-2026-0024](./verifying/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | D01-D18 自动化与真实 Pi transport 已通过；待独立 Tauri 桌面视觉验收 |
 
 ## doing
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0024](./doing/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | 实机事件、Runtime 与文件链路通过；working 仅约 36 ms 不可稳定观察，退回修复表现时长 |
 | [ZP-2026-0019](./doing/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | OpenCode Go 首轮接线和真实服务验收完成；其余协议与预算待推进 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架 | 现状与调研基线、最小轮次边界已接线；下一阶段为 native 增量 / 取消及会话身份 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline | 从批量素材生产走向一键生成可安装桌宠套组 |
@@ -27,6 +27,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0025](./ready/ZP-2026-0025-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 按 ADR 0003 收敛 Pi Models、连接级 typed secret 与安全凭据产品表面 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 隔离真实 Tauri 窗口自动化、确定性断言、可选 live smoke 与 Agent 视觉验收 |
 | [ZP-2026-0017](./ready/ZP-2026-0017-native-ai-response-budget.md) | Native AI 响应体预算 | security；native provider 与 SSE 读取存在无界 body 风险，待独立修复 |
 | [ZP-2026-0004](./ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize 拖拽后 click-through 短暂失效 | bug；验证顺序已列，待单独处理 |

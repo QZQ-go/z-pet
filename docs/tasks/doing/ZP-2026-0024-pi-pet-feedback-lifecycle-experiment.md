@@ -147,7 +147,7 @@ type AiChatExecutionEndedEvent = {
 
 ### Slice 0：基线与隔离
 
-- [ ] 记录 commit、macOS、WebView、Node、Pi SDK、route、model、窗口尺寸和 DPR。
+- [x] 记录 commit、macOS、WebView、Node、Pi SDK、route、model、窗口尺寸和 DPR。
 - [x] preflight 检查 Node 满足 Pi 最低版本、1420 端口、已有 z-pet / Pi worker 和开发凭据引用；不得主动终止或接管用户已有实例。
 - [x] 先运行现有 thinking、action dispatcher、Pi protocol、文件工具与取消测试，保留基线结果。
 - [x] 准备确定性 fixture 模式；机器测试用受控事件序列验证 presence，不在产品代码加入固定长 sleep。
@@ -183,16 +183,16 @@ type AiChatExecutionEndedEvent = {
 ### Slice 5：真实桌面实验
 
 - [ ] 运行真实 Tauri `pet-chat` 窗口，先完成 fixture 视觉验收，再进行真实 Pi smoke。
-- [ ] 真实工作实验只复用现有受限 `create_text_file`；唯一文件名、固定短内容、不覆盖、不删除。
-- [ ] 用 Accessibility tree、native diagnostics、Runtime 状态 / action group、文件读回和截图交叉证明；不凭模型回复自称完成。
-- [ ] 退出测试实例并按 PID 确认无遗留 Pi worker；保留用户已有实例和测试证明文件。
+- [x] 真实工作实验只复用现有受限 `create_text_file`；唯一文件名、固定短内容、不覆盖、不删除。
+- [x] 用 Accessibility tree、WebView 低敏 trace、Runtime 状态 / action group、文件读回和截图交叉证明；不凭模型回复自称完成。
+- [x] 退出测试实例并按 PID 确认无遗留 Pi worker；保留用户已有实例和测试证明文件。
 
 ### Slice 6：收尾
 
 - [x] 运行仓库完整门禁，记录准确通过数和环境限制。
 - [x] 回填长期 AI 架构文档中的 execution lifecycle、Pi action intent 和 active surface 规则。
 - [x] 本任务已依次进入 doing、verifying 并同步任务索引 / 实验记录；done 归档等待真实桌面验收。
-- [ ] 根据结论另建 provider / credential 产品化任务，不在本任务顺带实现。
+- [x] 根据结论另建 [ZP-2026-0025](../ready/ZP-2026-0025-pi-provider-credential-productization.md)；provider / credential 产品化不在本任务顺带实现。
 
 ## 自动化测试矩阵
 
@@ -348,6 +348,20 @@ Runtime action groups 与 dispatch results:
 - 门禁：提交前已清理纳入同一提交的 README 尾部空行，全树 `git diff --check` 通过。
 - 未覆盖：尚无当前实现的真实 Tauri 窗口 `thinking -> working -> thinking -> expression -> idle` 视觉、Accessibility、Runtime 和文件系统四类交叉证据。
 - 结论：`needs-human`。事件模型、Pi protocol、动作裁决和 Runtime adapter 的机器验收通过；任务保持 verifying，本次提交推送后继续完成桌面验收。
+
+### 2026-09-14 本机 Tauri 实机验收（HEAD `de80f93d`）
+
+- 结论：`fail`。真实链路的事件、Runtime 和文件事实均正确，但工具执行仅 36 ms，Runtime 的 `working` 从 play 到 stop 约 35 ms，无法形成任务要求的“working 与 thinking 有明显切换”。失败定位在桌宠表现层的 working 可观察时长 / presence 协调，不在 Pi 生命周期可观测性、应用事件模型、动作裁决或文件工具事实层。任务由 verifying 退回 doing。
+- 环境：macOS 26.6.2（25G83），arm64；WebKit 21624；调试应用 `com.qzq.zpet` 0.1.0；app PID 24812；窗口 label `pet-chat`，标题 `z-pet Chat`，截图像素 1040 x 641、内容 logical size 约 1040 x 640；主显示器 3840 x 2160、系统 `UI Looks like` 1920 x 1080，据此推断显示缩放为 2，未单独测量 WebView DPR。视觉截图仅保留在本次 Codex 任务内，没有写入 Git。
+- 运行时：Node 24.19.0；Pi SDK 0.85.1；runtime manifest schema 1 / protocol 3；`ZPET_AI_BACKEND=pi`、文件工具与桌宠反馈 debug 门控均启用；route 为 OpenCode Go `openai-compatible + openai-chat-completions`，model 为 `deepseek-flash`。
+- 凭据预检：从 `mba` 的旧 z-pet provider ref 取得的 key 已失效，首轮得到 HTTP 401 `invalid-credential`；聊天库仅保存脱敏的 provider / model / apiFormat / `z-pet-local-file` / status / failure stage。随后按私人事实源改用 `mba` 当前 OpenCode Go auth record，专用 Go endpoint 探测为 HTTP 200 且 `cost: "0"`，本机凭据目录 / 文件权限保持 0700 / 0600，未输出 secret。
+- 请求预算：实际发起 3 个应用轮次（1 次 401、纯聊天成功、工作工具成功），另有 2 次连接探测尝试，其中一次在请求后因本地脚本收尾失败未记录响应，一次记录 HTTP 200 / cost 0。已超出原定 4 次预算；应用轮次也不能等同于 HTTP 调用数（工具后续轮可能再次调用 provider）。因此停止继续发送同名失败请求和 working 取消请求；D10 / D09 仅有既有确定性机器测试证据，后续修复复验另行记录调用预算。
+- R1（pure，round `session-1/message-1`）：14:03:47.837Z chat started；14:03:47.843Z Runtime accepted `feedback-thinking`；14:03:51.850Z 收到结构化 `expression-happy`；14:03:53.615Z 首个可见 delta；14:03:53.689Z 唯一 completed；14:03:53.693Z dispatcher accepted `allowlisted-action`；14:03:53.694Z Runtime accepted `expression-happy`。聊天库实际回复为一句中文 `2+2=4`，动作表只有一次 `expression-happy` suggestion。
+- R2（work，round `session-1/message-4`，execution `execution-1`）：以用户消息落库 14:09:52.124Z 为 t0；t+3.227s execution started，先结束 `feedback-thinking` 再 accepted play `working`；t+3.263s execution ended / succeeded，accepted stop `working` 并重新 accepted play `feedback-thinking`；t+3.268s 收到结构化 `expression-happy`；t+5.079s 首 delta 结束 thinking；t+5.238s 唯一 completed；t+5.244s dispatcher 与 Runtime accepted `expression-happy`。active surface 全程为 `pet-chat`，没有 main surface 双播。
+- 文件事实：`~/Desktop/z-pet-pi-test/pi-feedback-20260914-2206.txt` 实际存在；内容严格为 `PI-FEEDBACK-ZP24-2206`，21 bytes，普通文件权限 0600，SHA-256 `2accb6209c5bfdeddf3971083e5da417fedb5337ab76501d91fa627a63dd9bd5`。测试文件按任务约定保留，没有覆盖或删除。
+- 视觉 / Accessibility：基线桌宠、R1 / R2 的托腮 thinking、流式停止按钮和最终 idle 均非空、无重叠或裁切；R2 请求完成后停止按钮消失、输入恢复。真实文件工具在 14:09:55.351Z 到 14:09:55.387Z 之间完成，Runtime working 从 play 到 stop 约 35 ms，Accessibility / 单帧截图未能稳定捕获 working；短 expression 也未取得独立帧。因此不能用 Runtime trace 冒充通过视觉标准。
+- 清理：14:24:20Z 退出本次 app；PID 24812 已消失，未发现 `Resources/pi/worker.mjs`、`ops/pi/worker.mjs` 或 1420 listener 残留。此前用户实例未被接管或终止。
+- 最小修复方向：为 working 增加与现有 700 ms thinking 可见性控制器同类的有界最短可见期，并序列化 tool end 后的 thinking / expression flush；不得延迟文件工具事实完成、复用 `toggle-working` 或以测试固定长 sleep 掩盖竞态。修复后至少复跑 R2，取得 working 与 post-tool thinking 的独立视觉帧，再把任务送回 verifying。
 
 ## 风险与回滚
 

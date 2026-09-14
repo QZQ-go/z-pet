@@ -8,7 +8,7 @@
 
 z-pet 拥有聊天产品框架，底层执行组件可以复用或替换。方向见 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)，代码基线、调研映射和分阶段验收见 [ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)。
 
-本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 显式启用的 Pi 请求进程。Pi protocol v3 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。受限文件 broker 仍限于开发实验，持久化 run 和正式工具权限体系仍是后续能力。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验由 [ZP-2026-0024](../../tasks/verifying/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 跟踪。
+本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 显式启用的 Pi 请求进程。Pi protocol v3 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。受限文件 broker 仍限于开发实验，持久化 run 和正式工具权限体系仍是后续能力。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验由 [ZP-2026-0024](../../tasks/doing/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 跟踪。
 
 ## 当前调用链
 
