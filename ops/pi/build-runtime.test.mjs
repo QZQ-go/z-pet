@@ -4,6 +4,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
+import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildRuntime } from "./build-runtime.mjs";
 
@@ -28,7 +29,7 @@ process.on("exit", () => process.stderr.write(JSON.stringify({ maxRssKiB: proces
 function runWorker(directory, fileTools = false, requestPatch = {}) {
   return new Promise((resolve, reject) => {
     const started = performance.now();
-    const child = spawn(process.execPath, ["--import", path.join(directory, "fixture.mjs"), path.join(directory, "pi", "worker.mjs")], {
+    const child = spawn(process.execPath, ["--import", pathToFileURL(path.join(directory, "fixture.mjs")).href, path.join(directory, "pi", "worker.mjs")], {
       cwd: directory, env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "" },
       stdio: ["pipe", "pipe", "pipe"],
     });
