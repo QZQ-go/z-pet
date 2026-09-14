@@ -25,6 +25,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0024](./ready/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | 验证 thinking、working、expression 与取消清理的完整 Pi 桌宠表现链路 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 隔离真实 Tauri 窗口自动化、确定性断言、可选 live smoke 与 Agent 视觉验收 |
 | [ZP-2026-0022](./ready/ZP-2026-0022-pi-integration-readiness.md) | Pi 正式集成准备 | 首版允许用户自行准备 Node，自包含分发后置；继续许可、生命周期、兼容与旧实现收敛 |
 | [ZP-2026-0017](./ready/ZP-2026-0017-native-ai-response-budget.md) | Native AI 响应体预算 | security；native provider 与 SSE 读取存在无界 body 风险，待独立修复 |
