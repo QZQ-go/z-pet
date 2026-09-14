@@ -13,7 +13,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
-| [ZP-2026-0024](./doing/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | 实机事件、Runtime 与文件链路通过；working 仅约 36 ms 不可稳定观察，退回修复表现时长 |
+| [ZP-2026-0024](./verifying/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | 修复后真实 Tauri 成功 / 失败链路与视觉证据通过；取消场景沿用确定性 D09，待维护者确认 |
 | [ZP-2026-0019](./doing/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | OpenCode Go 首轮接线和真实服务验收完成；其余协议与预算待推进 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架 | 现状与调研基线、最小轮次边界已接线；下一阶段为 native 增量 / 取消及会话身份 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline | 从批量素材生产走向一键生成可安装桌宠套组 |

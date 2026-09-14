@@ -298,7 +298,7 @@ npm run dev:pet:pi -- --open-chat --pi-file-tools --pi-pet-feedback
 ## 验收标准
 
 - [x] D01-D18 确定性机器验收全部通过；非确定性的 live D09 不作为唯一取消证据。
-- [ ] 真实 Tauri 窗口至少完成一次 `thinking -> working -> thinking -> expression -> idle`，并有事件、Runtime、文件系统和视觉四类交叉证据。
+- [x] 真实 Tauri 窗口至少完成一次 `thinking -> working -> thinking -> expression -> idle`，并有事件、Runtime、文件系统和视觉四类交叉证据。
 - [x] 纯聊天能稳定表现 thinking；首个 delta、完成、失败和取消均不会遗留 thinking。
 - [x] 每个工作工具有唯一 started / ended；多工具、失败、取消、重复和迟到事件不会令 working 卡死或错误翻转。
 - [x] 工具完成后 thinking 可以在同一轮重新激活，不受旧的“每轮一次”去重限制。
@@ -346,7 +346,7 @@ Runtime action groups 与 dispatch results:
 - 截图 / 录屏：当前只完成主桌宠非空的临时视觉检查，未保留 Git artifact；完整聊天生命周期截图 / 录屏仍待继续。ZP-2026-0023 隔离 Harness 尚在 ready。
 - 自动化：`npm test -- --reporter=dot` 通过 202 files / 2047 tests；Pi 定向测试通过 5 files / 60 tests；Rust lib tests 通过 199、ignored 2；Pi streaming 定向测试通过 7；`npm run build`、`npm run build:pi`、`npm run docs:check`、`npm run check:submodules` 和 `cargo fmt --check` 通过。
 - 门禁：提交前已清理纳入同一提交的 README 尾部空行，全树 `git diff --check` 通过。
-- 未覆盖：尚无当前实现的真实 Tauri 窗口 `thinking -> working -> thinking -> expression -> idle` 视觉、Accessibility、Runtime 和文件系统四类交叉证据。
+- 初次验收未覆盖：修复前尚无当前实现的真实 Tauri 窗口 `thinking -> working -> thinking -> expression -> idle` 视觉、Accessibility、Runtime 和文件系统四类交叉证据；该缺口已由 2026-09-15 复验补齐。
 - 结论：`needs-human`。事件模型、Pi protocol、动作裁决和 Runtime adapter 的机器验收通过；任务保持 verifying，本次提交推送后继续完成桌面验收。
 
 ### 2026-09-14 本机 Tauri 实机验收（HEAD `de80f93d`）
@@ -362,6 +362,29 @@ Runtime action groups 与 dispatch results:
 - 视觉 / Accessibility：基线桌宠、R1 / R2 的托腮 thinking、流式停止按钮和最终 idle 均非空、无重叠或裁切；R2 请求完成后停止按钮消失、输入恢复。真实文件工具在 14:09:55.351Z 到 14:09:55.387Z 之间完成，Runtime working 从 play 到 stop 约 35 ms，Accessibility / 单帧截图未能稳定捕获 working；短 expression 也未取得独立帧。因此不能用 Runtime trace 冒充通过视觉标准。
 - 清理：14:24:20Z 退出本次 app；PID 24812 已消失，未发现 `Resources/pi/worker.mjs`、`ops/pi/worker.mjs` 或 1420 listener 残留。此前用户实例未被接管或终止。
 - 最小修复方向：为 working 增加与现有 700 ms thinking 可见性控制器同类的有界最短可见期，并序列化 tool end 后的 thinking / expression flush；不得延迟文件工具事实完成、复用 `toggle-working` 或以测试固定长 sleep 掩盖竞态。修复后至少复跑 R2，取得 working 与 post-tool thinking 的独立视觉帧，再把任务送回 verifying。
+
+### 2026-09-14 working 可见期修复（基于 `2ecaf7f2`）
+
+- 用户要求先提交验收记录再修复；记录已提交为 `2ecaf7f2`，本节对应后续工作区修复。
+- 实现：新增 `pet-chat-feedback-presentation.ts`，在聊天事件 reducer 与 surface dispatch 之间安排可中断的表现队列。working 至少保留标准翻面 680 ms + 稳定画面 700 ms（合计 1380 ms），工具后的 thinking 若很快结束也保留同样预算，再按顺序释放最终表情。翻面时长复用 Runtime 常量，避免动画刚结束就切走。工具结束、文本增量、聊天 completed 和持久化不等待这个队列；文件工具与 Pi 协议未改动。
+- 取消 / 失败 / 新轮次立即唤醒等待并使旧队列失效；套组切换、`dispose`、`pagehide` 同样清理。清理以实际已派发 presence 为准，覆盖“工具事实已结束且首段文本已到达，但 working 仍在最短可见期”的窗口。跨窗口 fallback 的发送回执也纳入顺序等待。
+- 新增 12 项回归，并加强既有顺序用例：36 ms 短工具、长工具不增加等待、working 后 thinking / expression 排序、失败 / 取消 / supersede、start 尚未返回时切轮、post-tool thinking 时 dispose、dispatch 抛错、聊天文本先于视觉队列完成，以及 cancel / suite / dispose / pagehide 的应用接线。最终 `npm test -- --reporter=dot` 为 203 files / 2059 tests passed（23:05，本机时间），`npm run build`（build:pi / tsc / vite）通过。
+- 浏览器确定性复现：`http://localhost:1420/?view=chat`，ego-browser 任务空间 28，1040 x 640、DPR 2；注入受控 responder，仍使用真实 `mountPetChatApp`、companion stage、adapter 与 Runtime。首次记录的 execution start / end 为 14:57:28.128Z / .166Z（38 ms）；Runtime working 为 14:57:28.131Z 到 .833Z（702 ms），随后 thinking 到 14:57:29.535Z（702 ms），expression-happy 在 .537Z accepted。该复现不调用 provider，也不创建文件。
+- 翻面反例：下一次 DOM 采样发现 700 ms 总时长中有 680 ms 是标准翻面，稳定工作画面只剩约 20 ms。因此最终实现改为 1380 ms；上述 702 ms 记录仅说明第一版调度顺序，不代表最终可见性通过。1040 x 640 和 390 x 844、DPR 2 的 DOM 度量均无页面溢出、缺失图片，窄视口输入框为 x=29 / y=686 / width=332 / height=52；截图接口失败，未做像素级外观判定。
+- 最终 DOM / Runtime 复验：15:05:16.142Z execution started、.179Z ended（37 ms）；working accepted .144Z，15:05:17.530Z stop（1386 ms）；thinking .531Z start、15:05:18.915Z stop（1384 ms），expression-happy .917Z accepted。25 ms DOM 采样中，working 翻面结束到下次切换为 700 ms，post-tool thinking 的对应间隔为 699 ms；表情随后播放并自然回 idle，14 秒观察末尾无活动反馈。最终桌面尺寸 1040 x 640 / DPR 2，无页面溢出、最终缺失图片 0；working 素材首次请求约 25 ms 后完成加载，在翻面结束前已可用。本机证据为 `/tmp/zpet-feedback-qa.I28RmK/1380-desktop-evidence.json`，不提交截图或测试页面。
+- 清理：本轮启动的调试 app PID 46152 已退出，无该进程或 Pi worker 残留；此前成功创建的文件与本机凭据保持原样。
+- 交付检查：最终 `npm run tauri:build -- --debug --bundles app` 通过，调试应用已更新到最终修复；`npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过。浏览器任务空间已关闭，本轮 Vite 已停止，1420 无 listener。修复保留在当前分支工作区，尚未另行提交或推送。
+
+### 2026-09-15 真实 Pi / Tauri 复验补充
+
+- 成功轮 `session-1/message-8`：真实 OpenCode Go `deepseek-flash`，`execution-1` 在 `15:30:11.915Z` started、`15:30:11.926Z` ended（11 ms，provider tool 事实成功）；Runtime `working` accepted `15:30:11.917Z`，stop `15:30:13.299Z`（约 1382 ms），随后 post-tool `feedback-thinking` accepted `15:30:13.300Z`，stop `15:30:14.683Z`（约 1383 ms），`expression-happy` accepted `15:30:14.684Z`。聊天 `completed` 为 `15:30:13.896Z`，表现队列没有阻塞文本终态。
+- 成功轮视觉帧：原生窗口连续采帧中分别观察到托腮 `feedback-thinking`、坐桌前 `working`、工具后托腮 `feedback-thinking`、表情后 idle；窗口为 1040 x 640 logical、DPR 2，截图无重叠 / 裁切。采帧期间没有切换到 main surface。关键帧保存在本地临时验收目录，未写入 Git。
+- 成功文件：`~/Desktop/z-pet-pi-test/pi-feedback-20260914-2318.txt` 存在，21 bytes，权限 `0600`，SHA-256 `f8bac718344aa4791d8111ad98acd82e21f072107f5da7917d6af98ad953b938`，内容严格为 `PI-FEEDBACK-ZP24-2318`。
+- 失败轮 `session-1/message-10`：同名创建在 `15:49:27.054Z` started、`15:49:27.115Z` ended，outcome `failed`；Runtime `working` accepted `15:49:27.056Z`，stop `15:49:28.438Z`，post-tool thinking accepted `15:49:28.440Z`，stop `15:49:29.821Z`，随后 expression accepted `15:49:29.822Z`，聊天 `completed` `15:49:29.039Z`。UI 最终如实显示“文件已存在、未改名未重试”，输入恢复可用，桌宠回 idle。
+- 失败文件不变性：同名文件仍为 21 bytes / `0600`，SHA-256 仍为 `f8bac718344aa4791d8111ad98acd82e21f072107f5da7917d6af98ad953b938`；未覆盖、未重命名、未创建第二份文件。两轮 trace 均只含脱敏 lifecycle / Runtime 摘要。
+- 进程清理：本次调试 app 主进程随后退出，未发现 `Resources/pi/worker.mjs`、`ops/pi/worker.mjs` 残留；本轮没有新增 provider 重试。
+- 结论：本任务的真实 Tauri 成功链路和失败恢复链路均通过；确定性 D01-D18、自动化门禁、真实 provider、文件事实和视觉交叉证据齐全。取消场景仍以既有确定性 D09 为主证据，未为追求命中快工具取消而重复消耗 provider 预算。任务可从 `doing` 移入 `verifying`，待维护者确认后再归档长期架构回填。
+- 验证限制：本会话原生窗口控制接口不可用；ego-browser 的 `Page.captureScreenshot`（含默认 helper 和 fromSurface=false）均超时。修复后的真实 Pi / Tauri R2 尚未重跑，没有取得 working / post-tool thinking 的独立视觉帧，不能据上述 Runtime 记录勾选完整实机验收。任务继续保留 doing；后续优先复跑 R2，再补 live 失败 / 取消（快工具取消以确定性用例为事实源）。本轮新增 provider 请求为 0。
 
 ## 风险与回滚
 

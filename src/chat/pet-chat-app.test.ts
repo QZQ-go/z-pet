@@ -2577,6 +2577,7 @@ describe("pet-chat-app", () => {
 	});
 
 	it("serializes working presence cleanup before the round's final expression", async () => {
+		vi.useFakeTimers();
 		const root = document.createElement("div");
 		const dispatchOrder: string[] = [];
 
@@ -2620,6 +2621,12 @@ describe("pet-chat-app", () => {
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
 
+		await vi.advanceTimersByTimeAsync(0);
+		expect(root.textContent).toContain("完成啦");
+		expect(dispatchOrder).toEqual([
+			"presence-started:thinking", "presence-ended:thinking", "presence-started:working",
+		]);
+		await vi.advanceTimersByTimeAsync(2760);
 		await vi.waitFor(() => {
 			expect(dispatchOrder).toEqual([
 				"presence-started:thinking",
@@ -2632,6 +2639,47 @@ describe("pet-chat-app", () => {
 			]);
 		});
 		expect(root.textContent).toContain("完成啦");
+	});
+
+	it.each(["cancel", "suite", "dispose", "pagehide"] as const)("%s clears working even after factual presence ended", async (operation) => {
+		vi.useFakeTimers();
+		const root = document.createElement("div");
+		const onPresenceFeedback = vi.fn();
+		const onPetActionSuggested = vi.fn();
+		let releaseReply!: () => void;
+		const replyGate = new Promise<void>((resolve) => { releaseReply = resolve; });
+		const controller = mountPetChatApp(root, {
+			onPresenceFeedback,
+			onPetActionSuggested,
+			async *respond(input) {
+				const conversationId = input.conversationId!;
+				const messageId = input.messageId!;
+				yield { type: "chat-execution-started", conversationId, messageId, executionId: "work", category: "work" };
+				yield { type: "chat-execution-ended", conversationId, messageId, executionId: "work", category: "work", outcome: "succeeded" };
+				yield { type: "chat-text-delta", conversationId, messageId, delta: "文件完成" };
+				await replyGate;
+				yield { type: "chat-completed", conversationId, messageId };
+			},
+		});
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		input.value = "创建文件";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
+		await vi.advanceTimersByTimeAsync(36);
+		expect(root.textContent).toContain("文件完成");
+		expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: "presence-started", slot: "working" }));
+		if (operation === "cancel") controller.cancelReply();
+		if (operation === "suite") controller.setCompanionIdentity({ suiteId: "next-suite" });
+		if (operation === "dispose") controller.dispose();
+		if (operation === "pagehide") window.dispatchEvent(new Event("pagehide"));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: "presence-ended", slot: "working" }));
+		const callCount = onPresenceFeedback.mock.calls.length;
+		releaseReply();
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(onPresenceFeedback).toHaveBeenCalledTimes(callCount);
+		expect(onPetActionSuggested).not.toHaveBeenCalled();
+		controller.dispose();
 	});
 
 	it("emits thinking presence as soon as a user message enters the local reply lifecycle", async () => {

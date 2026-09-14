@@ -68,6 +68,8 @@ AI Gateway 对下游只输出应用级事件。
 
 presence reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`，以 `conversationId + messageId` 持有当前 round、active execution ID 集合、当前 thinking / working lease 和最多一个 queued expression。第一个 execution 先结束 thinking 再开始 working；最后一个 execution ended 后，仅在还未收到可见文本时重新 thinking。完成、失败、取消和 supersede 都清理当前 lease；失败或取消丢弃排队表情。结构化动作覆盖 emoji，同一轮只在成功终态后派发一个最终 expression。
 
+`src/chat/pet-chat-feedback-presentation.ts` 在 reducer 与 surface dispatch 之间串行安排视觉效果。working 从 start dispatch 返回起至少保留标准翻面 680 ms + 稳定画面 700 ms（合计 1380 ms）；工具后的 thinking 若被首段文本或成功终态迅速结束，也保留这一时长，再派发表情。翻面预算复用 Runtime 的 `PET_FLIP_TRANSITION_MS`。等待只影响表现队列，文本、工具事实和聊天终态继续实时处理。失败、取消、新轮次、套组切换与 dispose 会立即释放等待、跳过旧队列，并清理实际已派发的 presence；即使 reducer 已因首段文本而没有活动 presence，也必须清理仍在展示的 working。跨窗口 fallback 等待发送回执，再推进下一项效果。
+
 聊天内 companion stage ready 时由 `src/chat/pet-chat-companion-stage-runtime-bridge.ts` 消费全部 feedback，包括受控 rejected，不再把同一信号重放给 main；stage 不可用时才通过 transport fallback 到 main runtime bridge。presence start 租赁当时的 action group / token，end 使用同一目标停止，避免套组或绑定切换后误停新动作。两条路径都必须经过 trigger binding、runtime command、duration 和 fallback 规则。
 
 ### Connection State Events
@@ -201,8 +203,8 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 1. 用户发送消息后立即进入本地 thinking 生命周期，presence router 产生 thinking start signal；真实 AI Gateway `chat-started` 到达后用同一轮 id 去重。
 2. 收到文本 delta 后，聊天 UI 逐步展示回复。
-3. 工作 execution 开始时 thinking 立即停止并明确 play working；最后一个 execution ended 时明确 stop working，若回复仍待首段文本则重新 thinking。重复、乱序和迟到事件按 execution ID 与 round identity 幂等处理，不调用 `toggle-working`。
-4. 首个文本 delta 结束当前 thinking。只有 `first-text-delta` 使用约 700ms 最短可见时长；execution 切换、失败、取消和 supersede 必须立即清理。
+3. 工作 execution 开始时 thinking 立即停止并明确 play working；最后一个 execution ended 立即更新事实，表现队列在 working 满足翻面与稳定画面预算后明确 stop，若回复仍待首段文本则重新 thinking。重复、乱序和迟到事件按 execution ID 与 round identity 幂等处理，不调用 `toggle-working`。
+4. 首个文本 delta 结束当前 thinking。普通聊天沿用约 700 ms 最短可见时长；工具后的 thinking 使用翻面 + 稳定画面的 1380 ms 预算，成功终态直接到达时同样适用。thinking 转入下一次 execution、失败、取消和 supersede 必须立即清理，不能等待视觉计时。
 5. 如果 assistant 回复中出现可信 emoji 情绪标记，或 Pi debug 动作工具给出结构化建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。结构化建议优先，一轮最多派发一个表情。
 6. `chat-completed` 先结束当前 presence，再按串行队列派发表情；失败或取消不派发排队表情。
 

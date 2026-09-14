@@ -8,7 +8,7 @@
 
 z-pet 拥有聊天产品框架，底层执行组件可以复用或替换。方向见 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)，代码基线、调研映射和分阶段验收见 [ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)。
 
-本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 显式启用的 Pi 请求进程。Pi protocol v3 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。受限文件 broker 仍限于开发实验，持久化 run 和正式工具权限体系仍是后续能力。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验由 [ZP-2026-0024](../../tasks/doing/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 跟踪。
+本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 显式启用的 Pi 请求进程。Pi protocol v3 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。受限文件 broker 仍限于开发实验，持久化 run 和正式工具权限体系仍是后续能力。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验由 [ZP-2026-0024](../../tasks/verifying/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 跟踪。
 
 ## 当前调用链
 
@@ -46,6 +46,7 @@ flowchart TD
 | `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`streaming/pi.rs`、`ops/pi/` | macOS 显式启用的 Pi 执行层；protocol v3 严格校验独立文件 / 动作工具预算，把文件工具事实归一化为 execution lifecycle；动作建议只在 debug、Pi、`pet-chat` owner 与显式参数同时满足时开放 |
 | `src-tauri/src/commands/ai/pi_file_tool.rs` | 显式启用的 macOS 开发实验文件 broker；固定测试目录、只创建、不覆盖、调用 / 内容预算，与 provider 凭据和 Pet Runtime 隔离 |
 | `src/chat/pet-chat-presence-feedback-router.ts`、`pet-chat-action-runtime-adapter.ts` | 按 round identity 和 active execution ID 归约 `working > thinking > expression > idle`；通过 trigger binding 明确 play / stop，不使用 toggle |
+| `src/chat/pet-chat-feedback-presentation.ts` | 串行安排 working 与工具后 thinking 的翻面 + 700 ms 稳定画面预算，再派发表情；不阻塞文本或工具事实；取消、失败、换轮、套组切换和关闭立即释放等待并清理已展示 presence |
 | `src/chat/pet-chat-reply-controller.ts` | 把事件转为 UI、持久化、presence 和标题任务效果；AbortController 守住取消与迟到事件 |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |
 

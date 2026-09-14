@@ -39,8 +39,8 @@ export interface MountDefaultPetChatAppOptions {
 	routeCapability?: PetChatRouteCapability;
 	aiSettingsStore?: AiSettingsStore;
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
-	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
-	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void;
+	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
+	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void | Promise<void>;
 	conversationStore?: ConversationStore;
 	titleGenerator?: ConversationTitleGenerator;
 	attachmentStorage?: ChatAttachmentStorageDriver;

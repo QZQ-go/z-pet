@@ -1,5 +1,6 @@
 import type { AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiSettingsStore } from '../ai/ai-settings-store';
+import { createPetChatFeedbackPresentation } from './pet-chat-feedback-presentation';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import {
   appendChatImageAttachmentDrafts,
@@ -139,8 +140,8 @@ export interface MountPetChatAppOptions {
   modelLabel?: string;
   companionIdentity?: PetChatCompanionIdentity;
   onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
-  onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
-  onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void;
+  onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
+  onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void | Promise<void>;
   conversationStore?: ConversationStore;
   titleGenerator?: ConversationTitleGenerator;
   attachmentStorage?: ChatAttachmentStorageDriver;
@@ -530,21 +531,20 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     appendTrace(createChatLifecycleTraceInput(event));
   }
 
-  let presenceFeedbackDispatchQueue = Promise.resolve();
-
-  function enqueuePresenceFeedbackEffect(
-    effect: () => Promise<void>,
-    onError?: (error: unknown) => void,
-  ): void {
-    presenceFeedbackDispatchQueue = presenceFeedbackDispatchQueue
-      .then(effect)
-      .catch((error) => {
-        onError?.(error);
-      });
-  }
+  const feedbackPresentation = createPetChatFeedbackPresentation({
+    dispatchPresence: dispatchPresenceFeedback,
+    dispatchAction: dispatchPetActionSuggestion,
+    onPresenceError: (signal, error) => appendTrace(createPresenceFeedbackFailedTraceInput(signal, error)),
+    onActionError: () => {}, // The action adapter records dispatch failures.
+  });
 
   function routePresenceFeedback(event: AiChatEvent): void {
     const result = routeAiChatPresenceFeedbackEvent(event, presenceFeedbackState);
+    if (result.state !== presenceFeedbackState) {
+      if (event.type === 'chat-started') feedbackPresentation.interrupt('superseded');
+      if (event.type === 'chat-failed') feedbackPresentation.interrupt('failed');
+      if (event.type === 'chat-cancelled') feedbackPresentation.interrupt('cancelled');
+    }
     presenceFeedbackState = result.state;
 
     if (result.signals.length === 0) {
@@ -554,15 +554,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     for (const signal of result.signals) {
       appendTrace(createPresenceFeedbackSignalTraceInput(event, signal));
 
-      enqueuePresenceFeedbackEffect(async () => {
-        await dispatchPresenceFeedback(signal);
-      }, (error) => appendTrace(createPresenceFeedbackFailedTraceInput(signal, error)));
+      feedbackPresentation.enqueuePresence(signal);
     }
 
     for (const actionSuggestion of result.actionSuggestions) {
-      enqueuePresenceFeedbackEffect(async () => {
-        await dispatchPetActionSuggestion(actionSuggestion);
-      });
+      feedbackPresentation.enqueueAction(actionSuggestion);
     }
   }
 
@@ -573,7 +569,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			return;
 		}
 
-		options.onPresenceFeedback?.(signal);
+		await options.onPresenceFeedback?.(signal);
 	}
 
 	async function dispatchPetActionSuggestion(event: AiPetActionSuggestedEvent): Promise<void> {
@@ -583,7 +579,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			return;
 		}
 
-		options.onPetActionSuggested?.(event);
+		await options.onPetActionSuggested?.(event);
 	}
 
   function syncNextIdsFromSessions(): void {
@@ -1913,7 +1909,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	bindDocumentSessionSearchEscape();
 	companionStageLifecycle.ensureStageRequestListener(options.companionStageSnapshot);
-  const handlePageHide = () => replyController.dispose();
+  const handlePageHide = () => {
+    replyController.dispose();
+    feedbackPresentation.dispose();
+  };
   root.ownerDocument.defaultView?.addEventListener('pagehide', handlePageHide, { once: true });
   render();
   void hydrateFromConversationStore();
@@ -1924,6 +1923,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const suiteChanged = nextIdentity.suiteId !== companionIdentity.suiteId;
       if (suiteChanged) {
         replyController.cancelReply();
+        feedbackPresentation.interrupt('superseded');
         companionIdentity = nextIdentity;
         const activeSession = getSessionById(activeSessionId);
         if (activeSession && !hasSessionContent(activeSession) && !activeSession.suiteId) {
@@ -1943,9 +1943,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     },
     cancelReply() {
       replyController.cancelReply();
+      feedbackPresentation.interrupt('cancelled');
     },
     dispose() {
-      replyController.dispose();
+      handlePageHide();
+      root.ownerDocument.defaultView?.removeEventListener('pagehide', handlePageHide);
     },
   };
 }

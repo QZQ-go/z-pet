@@ -1,0 +1,125 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
+import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
+import { createPetChatFeedbackPresentation } from "./pet-chat-feedback-presentation";
+
+const working: AiChatPresenceFeedbackSignal = {
+  type: "presence-started", slot: "working", conversationId: "chat", messageId: "round-1",
+};
+const workEnded: AiChatPresenceFeedbackSignal = { ...working, type: "presence-ended", reason: "execution-ended" };
+const thinking: AiChatPresenceFeedbackSignal = { ...working, slot: "thinking" };
+const thinkingEnded: AiChatPresenceFeedbackSignal = { ...thinking, type: "presence-ended", reason: "first-text-delta" };
+const action: AiPetActionSuggestedEvent = {
+  type: "pet-action-suggested", conversationId: "chat", messageId: "round-1",
+  intent: { schemaVersion: 1, conversationId: "chat", suiteId: "suite", source: "llm-tool-call", reason: "assistant-reply", actionToken: "expression-happy" },
+};
+
+function setup(dispatchPresence = vi.fn(async (_signal: AiChatPresenceFeedbackSignal) => {})) {
+  const dispatchAction = vi.fn(async (_event: AiPetActionSuggestedEvent) => {});
+  const onPresenceError = vi.fn();
+  const controller = createPetChatFeedbackPresentation({ dispatchPresence, dispatchAction, onPresenceError, onActionError: vi.fn() });
+  return { controller, dispatchPresence, dispatchAction, onPresenceError };
+}
+
+describe("chat feedback presentation", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps a 36 ms tool's working visible, then thinking, then the final expression", async () => {
+    const { controller, dispatchPresence, dispatchAction } = setup();
+    controller.enqueuePresence(working);
+    await vi.advanceTimersByTimeAsync(36);
+    controller.enqueuePresence(workEnded);
+    controller.enqueuePresence(thinking);
+    controller.enqueuePresence(thinkingEnded);
+    controller.enqueueAction(action);
+    await vi.advanceTimersByTimeAsync(1343);
+    expect(dispatchPresence.mock.calls.map(([signal]) => signal)).toEqual([working]);
+    expect(dispatchAction).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(dispatchPresence.mock.calls.map(([signal]) => signal)).toEqual([working, workEnded, thinking]);
+    await vi.advanceTimersByTimeAsync(1379);
+    expect(dispatchAction).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(dispatchPresence).toHaveBeenLastCalledWith(thinkingEnded);
+    expect(dispatchAction).toHaveBeenCalledExactlyOnceWith(action);
+  });
+
+  it("does not add a delay after work that was already visible long enough", async () => {
+    const { controller, dispatchPresence } = setup();
+    controller.enqueuePresence(working);
+    await vi.advanceTimersByTimeAsync(1500);
+    controller.enqueuePresence(workEnded);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence).toHaveBeenLastCalledWith(workEnded);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each(["failed", "cancelled", "superseded"] as const)("%s interrupts the visual hold and drops queued thinking and expression", async (reason) => {
+    const { controller, dispatchPresence, dispatchAction } = setup();
+    controller.enqueuePresence(working);
+    await vi.advanceTimersByTimeAsync(36);
+    controller.enqueuePresence(workEnded);
+    controller.enqueuePresence(thinking);
+    controller.enqueueAction(action);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.interrupt(reason);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence.mock.calls.map(([signal]) => signal)).toEqual([
+      working, { ...working, type: "presence-ended", reason },
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(dispatchPresence).toHaveBeenCalledTimes(2);
+    expect(dispatchAction).not.toHaveBeenCalled();
+  });
+
+  it("cleans an in-flight start before dispatching the next round", async () => {
+    let finishStart!: () => void;
+    const dispatchPresence = vi.fn(async (_signal: AiChatPresenceFeedbackSignal) => {});
+    dispatchPresence.mockImplementationOnce(() => new Promise<void>((resolve) => { finishStart = resolve; }));
+    const { controller } = setup(dispatchPresence);
+    controller.enqueuePresence(working);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.interrupt("superseded");
+    const next = { ...thinking, messageId: "round-2" };
+    controller.enqueuePresence(next);
+    finishStart();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence.mock.calls.map(([signal]) => signal)).toEqual([
+      working, { ...working, type: "presence-ended", reason: "superseded" }, next,
+    ]);
+  });
+
+  it("disposal cancels a post-tool thinking hold and prevents any later feedback", async () => {
+    const { controller, dispatchPresence, dispatchAction } = setup();
+    controller.enqueuePresence(working);
+    controller.enqueuePresence(workEnded);
+    controller.enqueuePresence(thinking);
+    controller.enqueuePresence(thinkingEnded);
+    controller.enqueueAction(action);
+    await vi.advanceTimersByTimeAsync(1500);
+    controller.dispose();
+    controller.enqueuePresence(working);
+    controller.enqueueAction(action);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence).toHaveBeenLastCalledWith({ ...thinking, type: "presence-ended", reason: "cancelled" });
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(dispatchPresence).toHaveBeenCalledTimes(4);
+    expect(dispatchAction).not.toHaveBeenCalled();
+  });
+
+  it("does not hold or wedge the queue when a start throws", async () => {
+    const dispatchPresence = vi.fn(async (_signal: AiChatPresenceFeedbackSignal) => {});
+    dispatchPresence.mockRejectedValueOnce(new Error("runtime unavailable"));
+    const { controller, dispatchAction, onPresenceError } = setup(dispatchPresence);
+    controller.enqueuePresence(working);
+    controller.enqueuePresence(workEnded);
+    controller.enqueueAction(action);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onPresenceError).toHaveBeenCalledOnce();
+    expect(dispatchAction).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
