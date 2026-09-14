@@ -66,3 +66,13 @@ Parent: ZP-2026-0020
 - 文档、子模块和差异格式检查通过。主机 load average 在本轮观测中由约 184 上升至 223；前端全量测试出现失败，Rust 的 6 项既有 genai transport 测试也显示失败，其他测试及构建长时间未结束，未获得完整失败报告。不能仅凭高负载断言全部失败都由环境造成。
 - 停止本次高并发前端测试后，以 `--maxWorkers=1 --no-file-parallelism` 重跑仍未及时完成；随后结束本次测试与构建，不停止用户桌宠或其他应用，不放宽断言、不修改超时设置。
 - 本次按用户要求保存阶段性提交，不作为全绿复测或发布验收。上一节的 1,988 / 188 通过数属于 2026-09-13 的完整运行；合并前应在负载恢复后重新完成全量测试与构建，并审阅写权限实现。
+
+### 2026-09-14 上午复测通过，复测限制解除
+
+- 环境前提：主工作区切入本分支后需先 `npm install` 补齐 v3 新增的 Pi 开发依赖；系统默认 Node 为 22.15.0，低于 Pi 门槛 22.19.0。本轮前端测试与构建使用临时解压的 Node 25.8.0 运行，未改动系统 Node。
+- 在系统 Node 22.15.0 且未安装依赖的状态下，先复现 3 项 `launch-dev-pet` 测试失败与 `ops/pi/agent.test.mjs`、`ops/pi/worker-input.test.mjs` 两个 suite 因缺依赖加载失败；更换 Node 25.8.0 并安装依赖后全部通过。上轮前端失败不能仅以高负载解释，Node 版本不足与依赖缺失两个因素各自足以造成失败。
+- `npm test -- --reporter=dot`：200 文件 / 1,988 测试通过，与 2026-09-13 完整运行一致。
+- `cargo test --manifest-path src-tauri/Cargo.toml --lib`：188 通过 / 0 失败 / 2 ignored；`genai` 专项过滤 10 项全部通过，覆盖上轮显示失败的 6 项 genai transport 测试。
+- `npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过。
+- 复测期间机器 load 约在 10-50 区间，来自用户日常应用，未干预任何外部进程。
+- 上一节的复测限制宣告解除；本任务仍保留 verifying，唯一剩余门槛是维护者对写权限实现的人工审阅。
