@@ -1,4 +1,5 @@
 import {
+	type PetLayoutContract,
 	type PetWindowLayoutMode,
 	resolvePetLayoutContract,
 	resolvePetWindowLayoutMode,
@@ -10,6 +11,8 @@ export interface ApplyPetScaleStyleOptions {
 	scale: number;
 	resizeLayoutActive?: boolean;
 	layoutMode?: PetWindowLayoutMode;
+	layoutContract?: PetLayoutContract;
+	layoutTransitionFrom?: PetLayoutContract;
 }
 
 export function applyPetScaleStyle({
@@ -18,8 +21,10 @@ export function applyPetScaleStyle({
 	scale,
 	resizeLayoutActive = false,
 	layoutMode = resolvePetWindowLayoutMode(resizeLayoutActive),
+	layoutContract,
+	layoutTransitionFrom,
 }: ApplyPetScaleStyleOptions): void {
-	const { safeInsets, subjectFrameSize, controlAllowance } = resolvePetLayoutContract(
+	const { safeInsets, subjectFrameSize, controlAllowance, subjectFrameOffset, windowSize } = layoutContract ?? resolvePetLayoutContract(
 		scale,
 		resizeLayoutActive,
 		layoutMode,
@@ -43,6 +48,19 @@ export function applyPetScaleStyle({
 		root.style.setProperty(property, value);
 		stage.style.setProperty(property, value);
 	});
+
+	// A menu can grow the canvas in one direction. Pin the stage explicitly so
+	// grid centering cannot move the pet while native resize events propagate.
+	root.toggleAttribute('data-pet-menu-layout', Boolean(layoutContract || layoutTransitionFrom));
+	for (const [axis, extent, viewportUnit] of [['x', 'width', 'vw'], ['y', 'height', 'vh']] as const) {
+		const previousSize = layoutTransitionFrom?.windowSize[extent];
+		const previousOffset = layoutTransitionFrom?.subjectFrameOffset[axis];
+		const sizeDelta = previousSize === undefined ? 0 : windowSize[extent] - previousSize;
+		const value = sizeDelta && previousOffset !== undefined
+			? `calc(${previousOffset}px + (100${viewportUnit} - ${previousSize}px) * ${(subjectFrameOffset[axis] - previousOffset) / sizeDelta})`
+			: `${subjectFrameOffset[axis]}px`;
+		root.style.setProperty(`--pet-menu-subject-${axis}`, value);
+	}
 
 	if (resizeLayoutActive) {
 		root.dataset.petResizeLayoutActive = "true";

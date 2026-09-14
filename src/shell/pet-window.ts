@@ -1,11 +1,16 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow, LogicalPosition, LogicalSize, PhysicalPosition } from '@tauri-apps/api/window';
+import { currentMonitor, monitorFromPoint, getCurrentWindow, LogicalPosition, LogicalSize, PhysicalPosition } from '@tauri-apps/api/window';
 import { isMacOSTauriRuntime, isTauriRuntime } from '../pet-app/runtime-environment';
 
 export interface PhysicalPoint {
   x: number;
   y: number;
+}
+
+export interface PhysicalSizeValue {
+  width: number;
+  height: number;
 }
 
 export interface LogicalSizeValue {
@@ -46,6 +51,8 @@ export interface PetWindowController {
   getCursorPosition(): Promise<PhysicalPoint | null>;
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
   getScaleFactor(): Promise<number>;
+  /** Monitor work area in physical screen pixels, including negative origins. */
+  getWorkAreaAt?(position: PhysicalPoint): Promise<{ position: PhysicalPoint; size: PhysicalSizeValue } | null>;
   onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void>;
   onVisibilityChanged?(handler: (visible: boolean, payload?: PetVisibilityChangedPayload) => void | Promise<void>): Promise<() => void>;
   onMoved?(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void>;
@@ -152,10 +159,6 @@ export function createPetWindowController(): PetWindowController {
       const currentSize = { width: currentWidth, height: currentHeight };
       const nextSize = { width: nextWidth, height: nextHeight };
 
-      if (nextWidth === Math.round(currentWidth) && nextHeight === Math.round(currentHeight)) {
-        return;
-      }
-
       const currentX = outerPosition.x / scaleFactor;
       const currentY = outerPosition.y / scaleFactor;
       const { current: currentAnchor, next: nextAnchor } = resolveAnchorPoints(currentSize, nextSize);
@@ -166,6 +169,10 @@ export function createPetWindowController(): PetWindowController {
       const roundedCurrentX = Math.round(currentX);
       const roundedCurrentY = Math.round(currentY);
       const positionChanged = roundedNextX !== roundedCurrentX || roundedNextY !== roundedCurrentY;
+
+      if (!positionChanged && nextWidth === Math.round(currentWidth) && nextHeight === Math.round(currentHeight)) {
+        return;
+      }
 
       if (positionChanged) {
         const didSyncNativeFrame = await syncWindowFrameNatively({
@@ -249,6 +256,11 @@ export function createPetWindowController(): PetWindowController {
   }
 
   return {
+    getWorkAreaAt: isTauriRuntime() ? async (position) => {
+      const monitor = await monitorFromPoint(position.x, position.y) ?? await currentMonitor();
+      // Like outerPosition(), both fields returned by Tauri are physical pixels.
+      return monitor ? { position: monitor.workArea.position, size: monitor.workArea.size } : null;
+    } : undefined,
     async setInteractive(interactive: boolean): Promise<void> {
       if (!currentWindow) {
         return;

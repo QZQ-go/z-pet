@@ -17,6 +17,7 @@ import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry"
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
 import {
+	type PetLayoutContract,
 	type PetWindowLayoutMode,
 	resolvePetLayoutContract,
 	resolvePetResizeEditorSliderWindowLayout,
@@ -186,6 +187,8 @@ export function mountPetApp(
 		options: {
 			resizeLayoutActive?: boolean;
 			layoutMode?: PetWindowLayoutMode;
+			layoutContract?: PetLayoutContract;
+			layoutTransitionFrom?: PetLayoutContract;
 		} = {},
 	): void {
 		currentEffectivePetScale = scale;
@@ -195,6 +198,8 @@ export function mountPetApp(
 			scale,
 			resizeLayoutActive: options.resizeLayoutActive ?? false,
 			layoutMode: options.layoutMode,
+			layoutContract: options.layoutContract,
+			layoutTransitionFrom: options.layoutTransitionFrom,
 		});
 		visualGeometryController.applyMeasuredVisualFrame();
 	}

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-08
-> 更新触发：主窗口缩放和旧位置兼容写入的持久化失败边界
+> 最后更新：2026-09-14
+> 更新触发：右键菜单动态画布、定位事务与关闭恢复
 
 ## 职责
 
@@ -27,7 +27,7 @@
 ## 当前代码位置
 
 - `src/pet-app/control-surface.ts`：主桌宠窗口内的控制入口 controller，保留右键菜单、缩放编辑、命令分发、窗口交互和 mount 装配接线
-- `src/pet-app/control-surface-menu.ts`：右键菜单定位与 viewport safe inset helper
+- `src/pet-app/control-surface-menu.ts`：右键菜单屏幕工作区放置、联合画布及浏览器 viewport fallback helper
 - `src/pet-app/control-surface-resize-actions.ts`：主窗口 resize 编辑的 scale label、百分比解析、可编辑范围、手动角点拖拽 scale 计算和 `ResizeCorner` 类型
 - `src/pet-app/preferences-persistence.ts`：主窗口缩放和旧位置兼容写入的失败边界，仅捕获偏好持久化异常并记录本机诊断
 - `src/pet-app/control-surface-window-actions.ts`：主桌宠控制入口到默认聊天窗口、控制台窗口和控制台可见性查询的 shell action adapter
@@ -161,6 +161,12 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 未来 AI 请求如何与外部服务通信
 
 控制面表达的是“用户想做什么、用户要去哪个表面”，不是“桌宠内部该怎么做”或“配置应该怎么存”。
+
+## 主窗口菜单布局会话
+
+主窗口菜单测量、扩窗、坐标重基准和显示由 control surface 编排，窗口几何能力仍由 Host Shell 执行。菜单使用物理屏幕锚点，屏幕有空间时向触发点右下方展开；屏幕边缘才翻转方向。动态画布可以不对称，主体不再依赖扩窗后的 grid 居中定位。
+
+关闭会使未完成的打开请求失效；聊天、控制台、resize 等后续表面需在菜单画布恢复后接管。隐藏和 DPI 变化会清理菜单，临时 frame 移动不进入启动位置持久化。既有运行时反馈动作仍通过 command 分发，菜单位置算法不决定反馈素材。验收范围见 [ZP-2026-0025](../../tasks/verifying/ZP-2026-0025-context-menu-window-placement.md)。
 
 ## 当前边界判断
 

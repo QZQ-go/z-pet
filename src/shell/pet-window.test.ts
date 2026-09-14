@@ -451,6 +451,22 @@ describe('pet-window', () => {
     expect(setSize).not.toHaveBeenCalled();
   });
 
+  it('moves the window for a changed subject offset even when its size is unchanged', async () => {
+    const setSize = vi.fn(async () => undefined);
+    const setPosition = vi.fn(async () => undefined);
+    getCurrentWindowMock.mockReturnValue({
+      setSize, setPosition,
+      outerPosition: async () => ({ x: -600, y: 400 }),
+      outerSize: async () => ({ width: 784, height: 1024 }),
+      scaleFactor: async () => 2,
+    });
+    const controller = createPetWindowController();
+    await controller.syncWindowSizeKeepingPoint?.({ width: 392, height: 512 }, {
+      current: { x: 36, y: 36 }, next: { x: 72, y: 72 },
+    });
+    expect(setPosition).toHaveBeenCalledWith(expect.objectContaining({ x: -336, y: 164 }));
+  });
+
   it('can keep the top-left corner anchored while resizing', async () => {
     const setSize = vi.fn(async () => undefined);
     const setPosition = vi.fn(async () => undefined);

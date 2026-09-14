@@ -6,6 +6,9 @@ import { createPetPreferencesService } from '../state/pet-preferences-service';
 import { loadPetPreferences, MIN_PET_SCALE, savePetPreferences } from '../state/pet-preferences';
 import { DEFAULT_PET_REST_CONFIG, type PetRuntimeCommand } from '../runtime/pet-runtime-contract';
 import type { PetWindowController } from '../shell/pet-window';
+import { resolvePetLayoutContract } from './layout';
+import { createPetWindowLayoutSyncController } from './window-layout-sync';
+import { applyPetScaleStyle } from './scale-style';
 
 function createStorageStub(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();
@@ -224,6 +227,7 @@ describe('pet-control-surface', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('opens the menu, enters resize mode, and saves the new scale', async () => {
@@ -329,6 +333,133 @@ describe('pet-control-surface', () => {
     expect(elements.contextMenu.hidden).toBe(true);
     expect(visibility).toEqual([true, false]);
     unsubscribe();
+  });
+
+  it('keeps the browser fallback menu at the requested point', () => {
+    const elements = createElements();
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      configuredPetScale: 1,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 80,
+      height: 40,
+      top: 0,
+      right: 80,
+      bottom: 40,
+      left: 0,
+      toJSON: () => ({}),
+    });
+
+    controlSurface.openContextMenuAt({ x: 80, y: 120 });
+
+    expect(elements.contextMenu.style.left).toBe('80px');
+    expect(elements.contextMenu.style.top).toBe('120px');
+  });
+
+  it.each([1, 2])('expands below the feet, waits for native geometry, and restores the pet at DPR %s', async (dpr) => {
+    const elements = createElements();
+    const initial = resolvePetLayoutContract(1, false, 'idle');
+    const origin = { x: -1800 * dpr, y: 80 * dpr };
+    const savedOrigin = { ...origin };
+    let physicalSize = initial.windowSize;
+    let finishFrame: (() => void) | undefined;
+    let gate = false;
+    const setViewport = (width: number, height: number) => {
+      vi.stubGlobal('innerWidth', width);
+      vi.stubGlobal('innerHeight', height);
+    };
+    setViewport(initial.windowSize.width, initial.windowSize.height);
+    const controller = {
+      ...createWindowControllerSpy(),
+      getWindowOuterPosition: async () => ({ ...origin }),
+      getScaleFactor: async () => dpr,
+      getWorkAreaAt: vi.fn(async () => ({ position: { x: -1920 * dpr, y: 0 }, size: { width: 1920 * dpr, height: 1080 * dpr } })),
+      syncWindowSizeKeepingCenter: async () => {},
+      async syncWindowSizeKeepingPoint(size, anchor) {
+        if (gate) await new Promise<void>((resolve) => { finishFrame = resolve; });
+        origin.x += (anchor.current.x - anchor.next!.x) * dpr;
+        origin.y += (anchor.current.y - anchor.next!.y) * dpr;
+        physicalSize = size;
+        setViewport(size.width, size.height);
+      },
+    } satisfies Partial<PetWindowController>;
+    const layoutSync = createPetWindowLayoutSyncController({ windowController: controller as unknown as PetWindowController, suppressInitialWindowReveal: true });
+    const commands: PetRuntimeCommand[] = [];
+    const applyScale = (scale: number, options = {}) => applyPetScaleStyle({ root: document.body, stage: elements.card.parentElement!, scale, ...options });
+    const surface = createPetControlSurface({ ...elements, configuredPetScale: 1,
+      preferencesService: createPreferencesServiceStub(), windowController: controller,
+      applyPetScale: applyScale, syncWindowLayout: layoutSync.syncWindowLayout,
+      dispatchRuntimeCommand(command) { commands.push(command); },
+    });
+    surface.attach();
+    await vi.advanceTimersByTimeAsync(0);
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({ width: 166, height: 220 } as DOMRect);
+    gate = true;
+    surface.openContextMenuAt({ x: 220, y: 470 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finishFrame).toBeDefined();
+    expect(elements.contextMenu.style.visibility).toBe('hidden');
+    expect(commands).not.toContainEqual({ type: 'open-context-menu-pose' });
+    finishFrame!();
+    gate = false;
+    await vi.advanceTimersByTimeAsync(32);
+    expect(elements.contextMenu.style.visibility).toBe('');
+    expect(physicalSize.height).toBeGreaterThan(initial.windowSize.height);
+    expect(Number.parseFloat(elements.contextMenu.style.top)).toBe(476);
+    expect(origin.y + Number.parseFloat(elements.contextMenu.style.top) * dpr).toBe(savedOrigin.y + 476 * dpr);
+    expect(origin).toEqual(savedOrigin);
+    expect(controller.getWorkAreaAt).toHaveBeenCalledWith({ x: savedOrigin.x + 220 * dpr, y: savedOrigin.y + 470 * dpr });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await vi.advanceTimersByTimeAsync(32);
+    expect(elements.contextMenu.hidden).toBe(true);
+    expect(physicalSize).toEqual(initial.windowSize);
+    expect(origin).toEqual(savedOrigin);
+    expect(document.body.hasAttribute('data-pet-menu-layout')).toBe(false);
+    // A close during the native write must restore after that write finishes.
+    commands.length = 0;
+    gate = true;
+    surface.openContextMenuAt({ x: 220, y: 470 });
+    await vi.advanceTimersByTimeAsync(0);
+    surface.closeContextMenu();
+    gate = false;
+    finishFrame!();
+    await vi.advanceTimersByTimeAsync(32);
+    expect(elements.contextMenu.hidden).toBe(true);
+    expect(physicalSize).toEqual(initial.windowSize);
+    expect(origin).toEqual(savedOrigin);
+    expect(commands).not.toContainEqual({ type: 'open-context-menu-pose' });
+  });
+
+  it('cancels a pending menu open before it can resize or reveal a stale menu', async () => {
+    vi.stubGlobal('innerWidth', 392);
+    vi.stubGlobal('innerHeight', 512);
+    const elements = createElements();
+    let resolveWorkArea!: (area: { position: { x: number; y: number }; size: { width: number; height: number } }) => void;
+    const syncWindowLayout = vi.fn(async (_options: { layoutContract?: unknown }) => {});
+    const surface = createPetControlSurface({ ...elements, configuredPetScale: 1,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: { ...createWindowControllerSpy(), getWindowOuterPosition: async () => ({ x: 0, y: 0 }), getScaleFactor: async () => 1,
+        getWorkAreaAt: () => new Promise((resolve) => { resolveWorkArea = resolve; }), },
+      applyPetScale() {}, syncWindowLayout, dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+    surface.openContextMenuAt({ x: 200, y: 470 });
+    await vi.advanceTimersByTimeAsync(0);
+    surface.closeContextMenu();
+    resolveWorkArea({ position: { x: 0, y: 0 }, size: { width: 1920, height: 1080 } });
+    await vi.advanceTimersByTimeAsync(32);
+    expect(elements.contextMenu.hidden).toBe(true);
+    expect(surface.isContextMenuLayoutActive()).toBe(false);
+    expect(syncWindowLayout.mock.calls.every(([options]) => !options.layoutContract)).toBe(true);
   });
 
   it('toggles working mode from the reachable context menu action', () => {

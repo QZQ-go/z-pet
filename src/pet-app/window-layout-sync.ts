@@ -1,5 +1,7 @@
 import {
 	areLogicalSizesEqual,
+	type PetLayoutContract,
+	resolvePetLayoutContract,
 	type PetWindowLayoutMode,
 	resolvePetWindowLayout,
 	resolvePetWindowLayoutMode,
@@ -46,6 +48,7 @@ export interface SyncPetWindowLayoutOptions {
 	layoutMode?: PetWindowLayoutMode;
 	previousLayoutMode?: PetWindowLayoutMode;
 	activeResizeCorner: ResizeCorner | null;
+	layoutContract?: PetLayoutContract;
 }
 
 export interface PetWindowLayoutSyncController {
@@ -65,6 +68,10 @@ export function createPetWindowLayoutSyncController({
 	suppressInitialWindowReveal = false,
 }: CreatePetWindowLayoutSyncControllerOptions): PetWindowLayoutSyncController {
 	let lastAppliedWindowLayout: LogicalSizeValue | null = null;
+	let lastAppliedContract: PetLayoutContract | null = null;
+	let hasCustomLayout = false;
+	let pendingSync: Promise<void> | null = null;
+	let pendingMenuSyncCount = 0;
 	let pendingInitialWindowPosition = initialWindowPosition
 		? { ...initialWindowPosition }
 		: null;
@@ -150,9 +157,19 @@ export function createPetWindowLayoutSyncController({
 		layoutMode = resolvePetWindowLayoutMode(isEditing),
 		previousLayoutMode = resolvePetWindowLayoutMode(wasEditing),
 		activeResizeCorner,
+		layoutContract,
 	}: SyncPetWindowLayoutOptions): Promise<void> {
 		const previousScale = previousPetScale ?? petScale;
-		const nextLayout = resolvePetWindowLayout(petScale, isEditing, layoutMode);
+		const nextContract = layoutContract ?? resolvePetLayoutContract(petScale, isEditing, layoutMode);
+		const nextLayout = nextContract.windowSize;
+		const previousContract = lastAppliedContract;
+		const keepSubjectPoint = Boolean(layoutContract || hasCustomLayout);
+		const subjectOffsetChanged = previousContract && (
+			previousContract.subjectFrameOffset.x !== nextContract.subjectFrameOffset.x ||
+			previousContract.subjectFrameOffset.y !== nextContract.subjectFrameOffset.y
+		);
+		lastAppliedContract = nextContract;
+		hasCustomLayout = Boolean(layoutContract);
 		if (isEditing !== wasEditing) {
 			void windowController.setMinWindowSize?.(
 				isEditing
@@ -207,7 +224,7 @@ export function createPetWindowLayoutSyncController({
 			}
 		};
 
-		if (areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout)) {
+		if (areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout) && !(keepSubjectPoint && subjectOffsetChanged)) {
 			if (shouldRevealInitialWindow) {
 				await revealInitialWindow();
 			}
@@ -218,7 +235,12 @@ export function createPetWindowLayoutSyncController({
 		lastAppliedWindowLayout = nextLayout;
 
 		const resizePromise =
-			wasEditing &&
+			keepSubjectPoint && previousContract && windowController.syncWindowSizeKeepingPoint
+				? windowController.syncWindowSizeKeepingPoint(nextLayout, {
+					current: previousContract.subjectFrameOffset,
+					next: nextContract.subjectFrameOffset,
+				})
+				: wasEditing &&
 			!isEditing &&
 			activeResizeCorner &&
 			previousLayout &&
@@ -315,7 +337,21 @@ export function createPetWindowLayoutSyncController({
 	}
 
 	return {
-		syncWindowLayout,
+		syncWindowLayout(options) {
+			// Serialize frame writes while a menu owns the canvas, including its
+			// restoration. Ordinary live resize previews retain their existing path.
+			const serialize = Boolean(options.layoutContract || hasCustomLayout || pendingMenuSyncCount);
+			if (serialize) pendingMenuSyncCount += 1;
+			const operation = serialize && pendingSync
+				? pendingSync.catch(() => {}).then(() => syncWindowLayout(options))
+				: syncWindowLayout(options);
+			pendingSync = operation;
+			void operation.finally(() => {
+				if (serialize) pendingMenuSyncCount -= 1;
+				if (pendingSync === operation) pendingSync = null;
+			}).catch(() => {});
+			return operation;
+		},
 		setLastAppliedWindowLayout,
 	};
 }

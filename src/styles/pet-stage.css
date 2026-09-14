@@ -14,6 +14,16 @@
   justify-items: center;
 }
 
+[data-pet-menu-layout] .pet-shell {
+  padding: 0;
+}
+
+[data-pet-menu-layout] .pet-shell > .pet-stage {
+  position: absolute;
+  left: var(--pet-menu-subject-x);
+  top: var(--pet-menu-subject-y);
+}
+
 .pet-stage {
   width: var(--pet-resize-canvas-frame-width, var(--pet-subject-frame-width, var(--pet-stage-width)));
   height: var(--pet-resize-canvas-frame-height, var(--pet-subject-frame-height, var(--pet-stage-height)));

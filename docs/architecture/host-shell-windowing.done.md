@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-08
-> 更新触发：补齐持久化聊天图片的 asset protocol 目录权限，并明确数据库与凭据不经该协议暴露
+> 最后更新：2026-09-14
+> 更新触发：记录右键菜单动态画布、主体锚点与临时窗口位置边界
 
 ## 职责
 
@@ -48,7 +48,9 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 主桌宠窗口默认隐藏启动。Rust `setup` 会先尝试从 app local data 的 `pet-window-state.json` 读取上次桌面坐标并设置主窗口位置；该坐标必须与当前显示器工作区保持至少一小段可见重叠，否则会被视为过期离屏坐标并忽略。前端完成首轮布局、旧偏好坐标迁移和必要定位后，再通过 window API 显示窗口。这个顺序用于避免应用重启时先出现在桌面中心再跳到用户偏好位置，同时避免显示器布局变化后把桌宠恢复到屏幕外。
 
-`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；右键菜单、本地 settings panel 等主窗口内交互浮层使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
+`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；本地 settings panel 和无原生扩窗能力的预览 fallback 使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
+
+原生主窗口右键菜单使用测量后的自定义布局合同：按触发点所在显示器 work area 放置菜单，再将 idle 画布与菜单/阴影范围合并为不对称窗口。窗口同步保持主体框的屏幕锚点；菜单显示需等待原生写入与 WebView viewport 确认。关闭时恢复普通合同，期间的临时 move 事件不保存为启动位置。菜单会话内的 frame 写入按顺序执行，防止较早的打开请求覆盖后来的关闭恢复。此实现的菜单位置已获用户确认；其余实机验收跟踪于 [ZP-2026-0025](../tasks/verifying/ZP-2026-0025-context-menu-window-placement.md)。
 
 `tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://localhost:1420`，生产构建从 `../dist` 读取前端产物。
 
