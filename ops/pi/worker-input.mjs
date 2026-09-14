@@ -1,4 +1,13 @@
-import { MAX_REQUEST_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, TOOL_NAME, validateRequest, validateToolResult } from "./agent.mjs";
+import {
+  FILE_TOOL_NAME,
+  MAX_REQUEST_BYTES,
+  MAX_TOOL_CALLS,
+  PET_ACTION_TOOL_NAME,
+  PROTOCOL_VERSION,
+  validatePetActionResult,
+  validateRequest,
+  validateToolResult,
+} from "./agent.mjs";
 
 const MAX_RESULT_BYTES = 1024;
 
@@ -9,11 +18,14 @@ export function createWorkerInput(input, controller, emit) {
   let request;
   let pending;
   let sequence = 0;
+  let fileSequence = 0;
+  let actionSequence = 0;
   let ended = false;
   let failure;
   let resolveRequest;
   let rejectRequest;
   const firstRequest = new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; });
+  firstRequest.catch(() => {});
 
   function fail() {
     failure ??= new Error("worker-input");
@@ -31,9 +43,11 @@ export function createWorkerInput(input, controller, emit) {
       resolveRequest(request);
       return;
     }
-    if (!request.fileTools || !pending || value?.version !== PROTOCOL_VERSION || value.type !== "tool-result"
+    if (!pending || value?.version !== PROTOCOL_VERSION || value.type !== "tool-result"
       || value.id !== pending.id || Object.keys(value).length !== 4) throw new Error("worker-input");
-    const result = validateToolResult(value.result);
+    const result = pending.name === FILE_TOOL_NAME
+      ? validateToolResult(value.result)
+      : validatePetActionResult(value.result);
     const completion = pending;
     pending = undefined;
     completion.resolve(result);
@@ -43,7 +57,7 @@ export function createWorkerInput(input, controller, emit) {
     if (failure) return;
     try {
       bytes += chunk.length;
-      if (bytes > MAX_REQUEST_BYTES + MAX_TOOL_CALLS * MAX_RESULT_BYTES + MAX_TOOL_CALLS + 1) throw new Error("input-budget");
+      if (bytes > MAX_REQUEST_BYTES + (MAX_TOOL_CALLS + 1) * (MAX_RESULT_BYTES + 1) + 1) throw new Error("input-budget");
       buffer = Buffer.concat([buffer, chunk]);
       for (;;) {
         const newline = buffer.indexOf(10);
@@ -61,7 +75,8 @@ export function createWorkerInput(input, controller, emit) {
   };
   const onEnd = () => {
     ended = true;
-    if (!request || buffer.length || request.fileTools) fail();
+    // The parent keeps stdin open until completion. EOF always means its request owner is gone.
+    fail();
   };
   const onAbort = () => fail();
   input.on("data", onData);
@@ -71,16 +86,21 @@ export function createWorkerInput(input, controller, emit) {
 
   return {
     readRequest: () => firstRequest,
-    executeTool: async (args, signal) => {
-      if (!request?.fileTools || failure || ended || pending || signal?.aborted || sequence >= MAX_TOOL_CALLS) throw new Error("tool-unavailable");
+    executeTool: async (name, args, signal) => {
+      const enabled = name === FILE_TOOL_NAME ? request?.fileTools : name === PET_ACTION_TOOL_NAME && request?.petFeedback;
+      if (!enabled || failure || ended || pending || signal?.aborted
+        || (name === FILE_TOOL_NAME && fileSequence >= MAX_TOOL_CALLS)
+        || (name === PET_ACTION_TOOL_NAME && actionSequence >= 1)) throw new Error("tool-unavailable");
+      if (name === FILE_TOOL_NAME) fileSequence++;
+      else actionSequence++;
       const id = `tool-${++sequence}`;
-      const result = new Promise((resolve, reject) => { pending = { id, resolve, reject }; });
+      const result = new Promise((resolve, reject) => { pending = { id, name, resolve, reject }; });
       // Attach the rejection handler before writing, because the parent may close stdin immediately.
       const settled = result.then((value) => ({ value }), () => ({ error: true }));
       const abort = () => fail();
       signal?.addEventListener("abort", abort, { once: true });
       try {
-        await emit({ type: "tool-call", id, name: TOOL_NAME, arguments: args });
+        await emit({ type: "tool-call", id, name, arguments: args });
         const outcome = await settled;
         if (outcome.error || failure || signal?.aborted) throw new Error("tool-unavailable");
         return outcome.value;

@@ -24,6 +24,7 @@ import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeCommand,
 	PetRuntimeCommandResult,
+	PetRuntimeTriggerBindingTarget,
 	PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
 
@@ -58,6 +59,7 @@ export function attachPetChatActionRuntimeBridge({
 }: AttachPetChatActionRuntimeBridgeOptions): void {
 	let lastAssistantEmojiActionAtMs: number | undefined;
 	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
+	const presenceLeases = new Map<string, PetRuntimeTriggerBindingTarget>();
 	const payloadsTracedByTransportReceipt = new WeakSet<object>();
 
 	function appendTrace(input: {
@@ -122,6 +124,10 @@ export function attachPetChatActionRuntimeBridge({
 				reason: getPayloadString(event, "reason") ?? null,
 			},
 		};
+	}
+
+	function getPresenceLeaseKey(event: AiChatPresenceFeedbackSignal): string {
+		return `${event.conversationId}\u0000${event.messageId}\u0000${event.slot}`;
 	}
 
 	function appendTransportReceiptTrace(
@@ -264,23 +270,37 @@ export function attachPetChatActionRuntimeBridge({
 		});
 	}
 
+	async function dispatchPresenceSignal(event: AiChatPresenceFeedbackSignal) {
+		pendingPresenceRuntimeResult = undefined;
+		const leaseKey = getPresenceLeaseKey(event);
+		const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
+			availableActionTokens: getAvailableActionTokens(),
+			triggerBindings: getTriggerBindings(),
+			...(event.type === "presence-ended" && presenceLeases.has(leaseKey)
+				? { presenceEndTarget: presenceLeases.get(leaseKey)! }
+				: {}),
+			onPresenceStarted(target) {
+				presenceLeases.set(leaseKey, target);
+			},
+			async dispatchRuntimeCommand(command) {
+				const dispatchResult = await dispatchRuntimeCommand(command);
+				if (isRuntimeCommandResult(dispatchResult)) {
+					pendingPresenceRuntimeResult = dispatchResult;
+				}
+				return dispatchResult;
+			},
+		});
+		if (event.type === "presence-ended" && result.status === "accepted") {
+			presenceLeases.delete(leaseKey);
+		}
+		return result;
+	}
+
 	const thinkingVisibilityController = createAiChatThinkingPresenceVisibilityController({
 		minVisibleMs: PET_CHAT_THINKING_MIN_VISIBLE_MS,
 		isAcceptedResult: (result: PetChatPresenceFeedbackDispatchResult) => result.status === "accepted",
 		async dispatchSignal(event) {
-			pendingPresenceRuntimeResult = undefined;
-			const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
-				availableActionTokens: getAvailableActionTokens(),
-				triggerBindings: getTriggerBindings(),
-				async dispatchRuntimeCommand(command) {
-					const dispatchResult = await dispatchRuntimeCommand(command);
-					if (isRuntimeCommandResult(dispatchResult)) {
-						pendingPresenceRuntimeResult = dispatchResult;
-					}
-					return dispatchResult;
-				},
-			});
-			return result;
+			return dispatchPresenceSignal(event);
 		},
 		onDelayedDispatch(event, result) {
 			const summary = summarizePresenceSignal(event);
@@ -406,7 +426,9 @@ export function attachPetChatActionRuntimeBridge({
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
 		let runtimeResult: PetRuntimeCommandResult | undefined;
 		appendLegacyListenTraceIfNeeded(event, summary);
-		if (isChatStageActive()) {
+		const presenceEvent = event as AiChatPresenceFeedbackSignal;
+		const ownsPresenceLease = presenceLeases.has(getPresenceLeaseKey(presenceEvent));
+		if (isChatStageActive() && !ownsPresenceLease) {
 			appendTrace({
 				traceId,
 				step: "adapter-dispatch",
@@ -421,7 +443,12 @@ export function attachPetChatActionRuntimeBridge({
 			});
 			return;
 		}
-		void thinkingVisibilityController.handle(event as AiChatPresenceFeedbackSignal)
+		void (presenceEvent.slot === "thinking"
+			? thinkingVisibilityController.handle(presenceEvent)
+			: dispatchPresenceSignal(presenceEvent).then((result) => ({
+				status: "dispatched" as const,
+				result,
+			})))
 			.then((visibilityResult) => {
 				runtimeResult = pendingPresenceRuntimeResult;
 				const result = visibilityResult.status === "dispatched" ? visibilityResult.result : undefined;

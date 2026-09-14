@@ -40,6 +40,7 @@ const availableActionTokens = [
   "feedback-head-pat",
   "feedback-shy",
   "feedback-thinking",
+  "working",
 ] as const;
 
 type TestPlayActionGroupCommand = {
@@ -116,6 +117,10 @@ const defaultRuntimeTriggerBindings = {
   "ai.presence.thinking": {
     actionGroupId: "feedback-thinking",
     actionToken: "feedback-thinking",
+  },
+  "ai.presence.working": {
+    actionGroupId: "working",
+    actionToken: "working",
   },
 } as const;
 
@@ -331,6 +336,96 @@ describe("pet chat action runtime adapter", () => {
     });
   });
 
+  it("plays and stops working through its dedicated trigger binding", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPresenceActionGroupCommand): Promise<void> => {},
+    );
+
+    await dispatchPetChatPresenceFeedbackToRuntime(
+      {
+        type: "presence-started",
+        slot: "working",
+        conversationId: "conversation-1",
+        messageId: "reply-1",
+      },
+      {
+        availableActionTokens,
+        triggerBindings: defaultRuntimeTriggerBindings,
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+    await dispatchPetChatPresenceFeedbackToRuntime(
+      {
+        type: "presence-ended",
+        slot: "working",
+        conversationId: "conversation-1",
+        messageId: "reply-1",
+        reason: "execution-ended",
+      },
+      {
+        availableActionTokens,
+        triggerBindings: defaultRuntimeTriggerBindings,
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(dispatch).toHaveBeenNthCalledWith(1, {
+      type: "play-action-group",
+      actionToken: "working",
+      actionGroupId: "working",
+    });
+    expect(dispatch).toHaveBeenNthCalledWith(2, {
+      type: "stop-action-group",
+      actionToken: "working",
+      actionGroupId: "working",
+    });
+  });
+
+  it("stops the captured start binding after the suite binding changes", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPresenceActionGroupCommand): Promise<void> => {},
+    );
+    let capturedTarget: { actionToken: "working"; actionGroupId: string } | undefined;
+
+    await dispatchPetChatPresenceFeedbackToRuntime(
+      {
+        type: "presence-started",
+        slot: "working",
+        conversationId: "conversation-1",
+        messageId: "reply-1",
+      },
+      {
+        availableActionTokens,
+        triggerBindings: defaultRuntimeTriggerBindings,
+        onPresenceStarted(target) {
+          capturedTarget = target as typeof capturedTarget;
+        },
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+    await dispatchPetChatPresenceFeedbackToRuntime(
+      {
+        type: "presence-ended",
+        slot: "working",
+        conversationId: "conversation-1",
+        messageId: "reply-1",
+        reason: "cancelled",
+      },
+      {
+        availableActionTokens: [],
+        triggerBindings: { ...defaultRuntimeTriggerBindings, "ai.presence.working": null },
+        presenceEndTarget: capturedTarget,
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(dispatch).toHaveBeenLastCalledWith({
+      type: "stop-action-group",
+      actionToken: "working",
+      actionGroupId: "working",
+    });
+  });
+
   it("respects disabled thinking presence trigger bindings", async () => {
     const dispatch = vi.fn(
       async (_command: TestPresenceActionGroupCommand): Promise<void> => {},
@@ -357,6 +452,32 @@ describe("pet chat action runtime adapter", () => {
       status: "rejected",
       reason: "trigger-disabled",
     });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("respects disabled working presence trigger bindings", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPresenceActionGroupCommand): Promise<void> => {},
+    );
+
+    const result = await dispatchPetChatPresenceFeedbackToRuntime(
+      {
+        type: "presence-started",
+        slot: "working",
+        conversationId: "conversation-1",
+        messageId: "reply-1",
+      },
+      {
+        availableActionTokens,
+        triggerBindings: {
+          ...defaultRuntimeTriggerBindings,
+          "ai.presence.working": null,
+        },
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(result).toEqual({ status: "rejected", reason: "trigger-disabled" });
     expect(dispatch).not.toHaveBeenCalled();
   });
 

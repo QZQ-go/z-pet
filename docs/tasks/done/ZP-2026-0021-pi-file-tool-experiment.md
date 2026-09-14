@@ -88,4 +88,4 @@ Parent: ZP-2026-0020
 - 协议与脱敏：JSONL v2 严格 shape、tool call ID 顺序匹配（`tool-1`~`tool-3`）且 transport 侧另有 3 次上限、tool-result <= 1 KiB 且白名单校验；发给模型的结果经 `tool_result()` 脱敏为固定 `code` + `bytes`，filename 不离开 native 层（native 测试断言锁定）。worker 侧还拒绝执行 Pi 流式修补出的 salvaged tool call，超出本文声明范围的额外防御。
 - 一处措辞级偏差已核实无影响：broker 内部成功对象含 filename，native 边界剥离后模型不可见，对外契约"结果仅 ok / code / bytes"成立。
 
-收尾：任务归档 done；扩大工具范围、正式工具权限 UX 与分发仍需按 [ZP-2026-0022](../ready/ZP-2026-0022-pi-integration-readiness.md) 单独评审。
+收尾：任务归档 done；扩大工具范围、正式工具权限 UX 与分发仍需按 [ZP-2026-0022](../verifying/ZP-2026-0022-pi-integration-readiness.md) 单独评审。

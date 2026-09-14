@@ -8,9 +8,31 @@ pub(in crate::commands::ai) async fn fixture(mode: &str) -> TextStream {
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":mode})).unwrap(),
         false,
+        false,
     )
     .await
     .unwrap()
+}
+
+#[cfg(unix)]
+pub(in crate::commands::ai) fn child_pid(stream: &TextStream) -> u32 {
+    stream.child.id().unwrap()
+}
+
+#[cfg(unix)]
+pub(in crate::commands::ai) async fn assert_process_reaped(pid: u32) {
+    tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            if unsafe { libc::kill(pid as i32, 0) } == -1
+                && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("worker must be terminated and reaped");
 }
 
 pub(in crate::commands::ai) async fn tool_fixture(
@@ -23,6 +45,19 @@ pub(in crate::commands::ai) async fn tool_fixture(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":mode,"args":arguments})).unwrap(),
         enabled,
+        false,
+    )
+    .await
+    .unwrap()
+}
+
+pub(in crate::commands::ai) async fn pet_action_fixture(arguments: Value) -> TextStream {
+    TextStream::spawn(
+        Path::new("node"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
+        &serde_json::to_vec(&json!({"mode":"pet-action","args":arguments})).unwrap(),
+        false,
+        true,
     )
     .await
     .unwrap()
@@ -40,7 +75,7 @@ async fn tool_protocol_requires_explicit_capability_ids_and_matching_results() {
     let mut stream = tool_fixture("replay", json!({}), true).await;
     assert!(matches!(
         stream.next_item().await.unwrap(),
-        Some(StreamItem::ToolCall { .. })
+        Some(StreamItem::WorkToolCall { .. })
     ));
     assert!(stream
         .reply_tool("tool-2", json!({"ok":false,"code":"invalid-arguments"}))
@@ -53,8 +88,59 @@ async fn tool_protocol_requires_explicit_capability_ids_and_matching_results() {
     assert!(stream.next_item().await.is_err());
 }
 
+#[tokio::test]
+async fn pet_action_protocol_sanitizes_allowlisted_arguments_and_result_shape() {
+    let mut stream = pet_action_fixture(json!({
+        "actionToken":"expression-happy",
+        "emotion":"happy",
+        "durationHintMs":1000,
+        "confidence":0.8
+    }))
+    .await;
+    let item = stream.next_item().await.unwrap().unwrap();
+    assert!(matches!(
+        item,
+        StreamItem::PetActionToolCall {
+            suggestion: Some(_),
+            ..
+        }
+    ));
+    stream
+        .reply_tool("tool-1", json!({"ok":true,"code":"accepted"}))
+        .await
+        .unwrap();
+    assert!(stream.next_item().await.unwrap().is_some());
+    assert!(stream.next_item().await.unwrap().is_none());
+
+    let mut invalid = pet_action_fixture(json!({"actionToken":"working","path":"/private"})).await;
+    assert!(matches!(
+        invalid.next_item().await.unwrap(),
+        Some(StreamItem::PetActionToolCall {
+            suggestion: None,
+            ..
+        })
+    ));
+    assert!(invalid
+        .reply_tool("tool-1", json!({"ok":true,"code":"created"}))
+        .await
+        .is_err());
+}
+
 #[test]
 fn route_is_narrow_and_request_preserves_text_priority() {
+    assert!(supports_request(false, &[message("hello")]));
+    assert!(!supports_request(true, &[message("hello")]));
+    let mut image = message("image");
+    image.parts.push(AiChatMessagePart::Image {
+        attachment_id: "image-1".into(),
+        media_type: "image/png".into(),
+        name: "image.png".into(),
+        size_bytes: 1,
+        width: Some(1),
+        height: Some(1),
+        data_url: None,
+    });
+    assert!(!supports_request(false, &[image]));
     assert!(supports_route(
         "openai-compatible",
         "kimi-k3",
@@ -84,7 +170,7 @@ fn route_is_narrow_and_request_preserves_text_priority() {
         text: "parts".into(),
     }];
     let value: Value = serde_json::from_slice(
-        &request("kimi-k3", "test-key".into(), vec![msg], false, false).unwrap(),
+        &request("kimi-k3", "test-key".into(), vec![msg], false, false, false).unwrap(),
     )
     .unwrap();
     assert_eq!(value["messages"][0]["content"], "preferred");
@@ -93,6 +179,7 @@ fn route_is_narrow_and_request_preserves_text_priority() {
         "test-key".into(),
         vec![message("hi")],
         true,
+        false,
         false
     )
     .is_err());
@@ -100,6 +187,7 @@ fn route_is_narrow_and_request_preserves_text_priority() {
         "kimi-k3",
         "test-key".into(),
         vec![message(&"x".repeat(MAX_REQUEST_BYTES))],
+        false,
         false,
         false
     )
@@ -144,11 +232,35 @@ async fn cancellation_kills_and_reaps_a_silent_child() {
         .unwrap();
     assert!(stream.child.id().is_none());
     assert!(!stream.child.try_wait().unwrap().unwrap().success());
+    assert!(stream.next_item().await.unwrap().is_none());
+    assert!(stream
+        .reply_tool("tool-1", json!({"ok":true,"code":"created","bytes":1}))
+        .await
+        .is_err());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn dropped_request_timeout_reaps_silent_and_post_completion_children() {
+    for mode in ["stall", "complete-stall"] {
+        let mut stream = fixture(mode).await;
+        let pid = child_pid(&stream);
+        assert_eq!(stream.next_text().await.unwrap().as_deref(), Some("OK"));
+        let result = tokio::time::timeout(Duration::from_millis(30), async move {
+            stream.next_text().await
+        })
+        .await;
+        assert!(result.is_err(), "{mode}");
+        assert_process_reaped(pid).await;
+    }
 }
 
 #[tokio::test]
 #[ignore = "uses the saved OpenCode Go subscription; requires ZPET_PI_NODE and ZPET_PI_LIVE_CREDENTIAL_REF"]
 async fn live_pi_opencode_go_chat() {
+    if let Some(directory) = std::env::var_os("ZPET_PI_LIVE_RESOURCE_DIR") {
+        super::super::pi_runtime::use_test_resources(directory.into());
+    }
     let credential_ref =
         std::env::var("ZPET_PI_LIVE_CREDENTIAL_REF").expect("credential reference required");
     assert!(

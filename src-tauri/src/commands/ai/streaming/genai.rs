@@ -36,6 +36,10 @@ pub(super) async fn stream_request(
                 event_type: if finished { "completed" } else { "text-delta" }.into(),
                 delta,
                 intent: None,
+                execution_id: None,
+                category: None,
+                outcome: None,
+                source: None,
             },
         )
         .map_err(|_| StreamError::Channel)?;

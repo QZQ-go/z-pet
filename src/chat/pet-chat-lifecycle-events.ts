@@ -28,6 +28,25 @@ export function summarizeChatLifecycleEvent(event: AiChatEvent): AiChatTracePayl
 		};
 	}
 
+	if (event.type === 'chat-execution-started') {
+		return {
+			eventType: event.type,
+			executionId: event.executionId,
+			category: event.category,
+			state: 'started',
+		};
+	}
+
+	if (event.type === 'chat-execution-ended') {
+		return {
+			eventType: event.type,
+			executionId: event.executionId,
+			category: event.category,
+			state: 'ended',
+			outcome: event.outcome,
+		};
+	}
+
 	if (event.type === 'chat-failed') {
 		return {
 			eventType: event.type,

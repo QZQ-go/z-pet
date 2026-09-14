@@ -2,13 +2,13 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-13
+> 最后更新：2026-09-14
 
 ## 方向与事实源
 
 z-pet 拥有聊天产品框架，底层执行组件可以复用或替换。方向见 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)，代码基线、调研映射和分阶段验收见 [ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)。
 
-本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及开发模式可选的 Pi 请求进程与受限文件 broker；持久化 run 和正式工具权限体系仍是后续能力。2026-09-13 用户确认继续采用 Pi 执行层，后续集成准备由 [ZP-2026-0022](../../tasks/ready/ZP-2026-0022-pi-integration-readiness.md) 跟踪；产品所有权边界和当前发布模式门控不变。
+本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 显式启用的 Pi 请求进程。Pi protocol v3 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。受限文件 broker 仍限于开发实验，持久化 run 和正式工具权限体系仍是后续能力。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验由 [ZP-2026-0024](../../tasks/verifying/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 跟踪。
 
 ## 当前调用链
 
@@ -20,7 +20,7 @@ flowchart TD
     Adapter --> Gateway[AI Gateway：Route / 凭据边界 / Provider 归一化]
     Gateway --> Native[Tauri native 请求]
     Native --> Genai[rust-genai：OpenCode Go 聊天传输]
-    Native --> Pi[开发模式可选：Pi Agent Core + Pi AI 请求进程]
+    Native --> Pi[macOS 显式启用：Pi Agent Core + Pi AI 请求进程]
     Native --> Legacy[现有原生协议适配：其余路线]
     Gateway --> SDK[AI SDK fallback]
     Bridge --> Events[AiChatEvent]
@@ -43,8 +43,9 @@ flowchart TD
 | `src/ai/ai-gateway-service.ts`、`src/ai/ai-gateway.ts` | 保留 provider / credential / route、图片 capability gate、provider stream 与 emoji 的归一化责任 |
 | `src-tauri/src/commands/ai/genai_transport/` | 将 native 消息转换为 rust-genai 类型，执行符合条件的 OpenCode Go 请求，归一化文本与脱敏错误；不持有会话或桌宠策略 |
 | `src-tauri/src/commands/ai/streaming/genai.rs` | 将新 transport 的增量文本转换为原有 Tauri Channel 事件，消费取消信号并释放网络流 |
-| `src-tauri/src/commands/ai/pi_transport.rs`、`streaming/pi.rs`、`ops/pi/` | 开发模式 Pi 实验；替换符合条件的 Go 请求执行，复用现有 Channel / registry / 凭据，支持双向工具 RPC，不新增 UI 或会话存储 |
+| `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`streaming/pi.rs`、`ops/pi/` | macOS 显式启用的 Pi 执行层；protocol v3 严格校验独立文件 / 动作工具预算，把文件工具事实归一化为 execution lifecycle；动作建议只在 debug、Pi、`pet-chat` owner 与显式参数同时满足时开放 |
 | `src-tauri/src/commands/ai/pi_file_tool.rs` | 显式启用的 macOS 开发实验文件 broker；固定测试目录、只创建、不覆盖、调用 / 内容预算，与 provider 凭据和 Pet Runtime 隔离 |
+| `src/chat/pet-chat-presence-feedback-router.ts`、`pet-chat-action-runtime-adapter.ts` | 按 round identity 和 active execution ID 归约 `working > thinking > expression > idle`；通过 trigger binding 明确 play / stop，不使用 toggle |
 | `src/chat/pet-chat-reply-controller.ts` | 把事件转为 UI、持久化、presence 和标题任务效果；AbortController 守住取消与迟到事件 |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |
 
@@ -62,10 +63,11 @@ flowchart TD
 1. 请求标识不能为空，消费开始时固定 turn 身份；后端收到的是单独的身份对象。
 2. envelope 的 turn ID、事件的 conversation ID 和有值的 message ID 必须匹配当前请求；start 的 suite ID、动作 intent 的 schema / conversation / suite 也必须匹配。
 3. 丢弃空 delta 和重复 start；同样内容的两个 delta 可能是合法文本，不能按内容去重。
-4. 首个 completed / failed 是终态，此后停止读取并释放 iterator；不继续消费晚到动作。
-5. adapter 同步抛错、异步抛错或无终态结束，统一为一次脱敏 `provider-unavailable`，保留已收到的文本。它不触发成功标题任务。
-6. 已完成后 iterator 清理异常不会再次产生失败。取消会发出独立 `chat-cancelled` 终态，并由 native registry 中止请求；消费者主动停止读取也会触发 AbortSignal。
-7. 只重建 contract 中的事件字段，保留既有低敏 `diagnosticSummary`；动作建议仍须通过 dispatcher 校验和 runtime 裁决。
+4. execution started / ended 必须使用固定的 conversation / message identity 和合法 execution ID；重叠工作由 active ID 集合归约，未知、重复和迟到 end 不翻转 Runtime 状态。
+5. 首个 completed / failed / cancelled 是终态，此后停止读取并释放 iterator；不继续消费晚到动作。合法结构化动作优先于 emoji fallback，每轮只在 presence 释放后派发一次。
+6. adapter 同步抛错、异步抛错或无终态结束，统一为一次脱敏 `provider-unavailable`，保留已收到的文本。它不触发成功标题任务。
+7. 已完成后 iterator 清理异常不会再次产生失败。取消会发出独立 `chat-cancelled` 终态，并由 native registry 中止请求；消费者主动停止读取也会触发 AbortSignal。
+8. 只重建 contract 中的事件字段，保留既有低敏 `diagnosticSummary`；动作建议仍须通过 dispatcher、suite trigger binding 和 runtime 裁决。
 
 这是同进程代码之间的 typed 边界。字段挑选不等于不可信 JSON 的 schema 校验或完整脱敏；未来外部 adapter 必须自行校验 wire schema、枚举、长度、预算和授权，不可通过 TypeScript 类型断言绕过。
 
@@ -86,9 +88,9 @@ flowchart TD
 2. 取消终态与 controller 接线已落地；仍需桌面窗口关闭、切换套组和真实网络请求的验收。
 3. `ConversationSession.suiteId` 已贯穿当前 UI session 的创建、持久化和历史恢复；旧记录归属、套组切换失效和迁移仍需独立评审。
 4. 更细的上下文预算、消息 / 附件选择策略、persona 开轮快照与自动记忆分层。
-5. 正式工具阶段仍需独立工具事件和存储模型；当前 `AiChatEvent` / `chat_action_events` 不能充当完整 Agent 工具记录。首个受限文件实验只记录 native diagnostics 低敏 lifecycle 摘要，供开发验收，不把它当成用户工具历史。
-6. [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md) 验证 Pi AI / Agent Core 的本地子进程形态：已加入版本握手、schema 与字节预算；每请求一个进程，没有远端持久会话或重连。DeepSeek / 完整 Pi coding-agent 仍不是必选组件，Pi 实验也不等于正式分发决策。
+5. provider-neutral execution lifecycle 已能驱动临时 presence，但它不是完整 Agent 工具记录；正式工具阶段仍需独立的展示、权限和持久化模型。当前受限文件实验只记录 native diagnostics 低敏 lifecycle 摘要，不保存 tool arguments / result。
+6. [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md) 验证了 Pi 的本地请求进程形态；[ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 补齐 macOS 显式启用、独立执行资源和 Node 前提。每请求一个进程，没有远端持久会话或重连；完整 coding-agent 不是必选组件，公开发行仍有独立许可与人工审阅门槛。
 
 ## 验证边界
 
-自动验证覆盖进程内边界、默认 responder、native registry / parser 与取消 UI。Go 的 genai / Pi 网络切片已有独立真实调用验证；Pi 另外已通过 macOS 真实桌宠窗口的发送、流式回复、多轮历史、等待首段时停止和执行进程故障恢复验收。显式启用的受限文件实验也已验证真实 tool call、创建 / 写入、拒绝覆盖 / 越界和停止前未写入，见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。窗口关闭、跨套组历史隔离、Windows、完整工具权限 UX 和发布分发仍需验收，不代表模型回复质量已验收。
+自动验证覆盖进程内边界、默认 responder、native registry / parser、execution reducer、working / thinking trigger、active surface 仲裁、结构化动作与取消 UI。Go 的 genai / Pi 网络切片已有独立真实调用验证；Pi 另外已通过 macOS 真实桌宠窗口的发送、流式回复、多轮历史、等待首段时停止和执行进程故障恢复验收。显式启用的受限文件实验也已验证真实 tool call、创建 / 写入、拒绝覆盖 / 越界和停止前未写入，见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。0022 补齐了真实进程的窗口 / 宿主取消、套组切换无迟到持久化、macOS 安装资源及 Node 22 / 24 自检。0024 的 D01-D18 已有确定性机器证据，真实 Pi transport 也已回归；完整 `thinking -> working -> thinking -> expression -> idle` 的当前桌面视觉证据仍待独立实例验收。Windows 和完整工具权限 UX 仍未启用，公开发行仍需许可审阅；这些证据不代表模型回复质量已验收。

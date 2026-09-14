@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { boundedResponse, MAX_RESPONSE_BYTES, runTurn, validateRequest } from "./agent.mjs";
+import { boundedResponse, MAX_RESPONSE_BYTES, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
 
 const input = () => ({
-  version: 2, fileTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 3, fileTools: false, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
   messages: [{ role: "system", content: "Persona" }, { role: "user", content: "Earlier" },
     { role: "assistant", content: "History" }, { role: "user", content: "Hello" }],
 });
@@ -91,7 +91,7 @@ describe("Pi experiment", () => {
   });
 
   it("rejects unsupported protocols, endpoints, images, roles and request budgets", () => {
-    for (const patch of [{ version: 1 }, { fileTools: undefined }, { model: "other" }, { baseUrl: "https://example.com" }, { apiKey: "" },
+    for (const patch of [{ version: 2 }, { fileTools: undefined }, { petFeedback: undefined }, { extra: true }, { model: "other" }, { baseUrl: "https://example.com" }, { apiKey: "" },
       { messages: [{ role: "tool", content: "result" }] }, { messages: [{ role: "user", content: [{ type: "image" }] }] },
       { messages: [{ role: "user", content: "x".repeat(512 * 1024) }] }]) {
       expect(() => validateRequest({ ...input(), ...patch })).toThrow("invalid-request");
@@ -111,8 +111,9 @@ describe("Pi experiment", () => {
       return response(delta("Created after tool result.") + done);
     });
     expect(await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
-    expect(executeTool.mock.calls[0][0]).toEqual({ filename: "hello.txt", content: "hello" });
-    expect(executeTool.mock.calls[0][1]).toBeInstanceOf(AbortSignal);
+    expect(executeTool.mock.calls[0][0]).toBe("create_text_file");
+    expect(executeTool.mock.calls[0][1]).toEqual({ filename: "hello.txt", content: "hello" });
+    expect(executeTool.mock.calls[0][2]).toBeInstanceOf(AbortSignal);
     expect(executeTool).toHaveBeenCalledTimes(1);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
@@ -185,12 +186,51 @@ describe("Pi experiment", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(executeTool).not.toHaveBeenCalled();
     const pendingController = new AbortController();
-    const pendingTool = vi.fn((_args, signal) => new Promise((_resolve, reject) => {
+    const pendingTool = vi.fn((_name, _args, signal) => new Promise((_resolve, reject) => {
       signal.addEventListener("abort", () => reject(new Error("private failure")), { once: true });
       pendingController.abort();
     }));
     expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool: pendingTool, signal: pendingController.signal })).type).toBe("error");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(pendingTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("registers one strict pet action tool independently from file work", async () => {
+    const action = { actionToken: "expression-happy", emotion: "happy", intensity: "medium", confidence: 0.9 };
+    const executeTool = vi.fn(async () => ({ ok: true, code: "accepted" }));
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect((body.tools ?? []).map((tool) => tool.function.name)).toEqual(fetchImpl.mock.calls.length === 1
+        ? ["suggest_pet_action"]
+        : []);
+      if (fetchImpl.mock.calls.length === 1) {
+        return toolResponse([{ name: "suggest_pet_action", arguments: JSON.stringify(action) }]);
+      }
+      return response(delta("Done.") + done);
+    });
+
+    expect(await runTurn({ ...input(), petFeedback: true }, () => {}, { fetchImpl, executeTool }))
+      .toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledWith("suggest_pet_action", action, expect.any(AbortSignal));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects malformed or unknown pet actions before host execution", async () => {
+    for (const value of [
+      {},
+      { actionToken: "working" },
+      { actionToken: "expression-happy", durationHintMs: 10001 },
+      { actionToken: "expression-happy", path: "/private" },
+    ]) {
+      expect(() => validatePetActionArguments(value)).toThrow("invalid-pet-action");
+    }
+    const executeTool = vi.fn();
+    const fetchImpl = vi.fn(async () => toolResponse([{
+      name: "suggest_pet_action",
+      arguments: JSON.stringify({ actionToken: "working" }),
+    }]));
+    expect((await runTurn({ ...input(), petFeedback: true }, () => {}, { fetchImpl, executeTool })).type)
+      .toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
   });
 });

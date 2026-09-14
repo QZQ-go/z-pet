@@ -14,11 +14,15 @@ export const PET_TRIGGER_TOKENS = [
   "ai.expression.happy",
   "ai.expression.shy",
   "ai.presence.thinking",
+  "ai.presence.working",
 ] as const;
 
 export type PetTriggerToken = (typeof PET_TRIGGER_TOKENS)[number];
 
-export type PetTriggerBindings = Record<PetTriggerToken, string | null>;
+export type PetTriggerBindings = Record<
+  Exclude<PetTriggerToken, "ai.presence.working">,
+  string | null
+> & Partial<Record<"ai.presence.working", string | null>>;
 
 export const SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID =
   "scheduler.free-activity.pool";
@@ -39,6 +43,7 @@ export const DEFAULT_PET_TRIGGER_BINDINGS: PetTriggerBindings = {
   "ai.expression.happy": "expression-happy",
   "ai.expression.shy": "feedback-shy",
   "ai.presence.thinking": "feedback-thinking",
+  "ai.presence.working": "working",
 };
 
 export function clonePetTriggerBindings(
@@ -84,7 +89,7 @@ export function sanitizePetTriggerBindings(
       return bindings;
     }
 
-    bindings[token] = fallback[token];
+    bindings[token] = fallback[token] ?? DEFAULT_PET_TRIGGER_BINDINGS[token] ?? null;
     return bindings;
   }, {} as PetTriggerBindings);
 }

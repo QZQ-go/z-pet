@@ -66,10 +66,6 @@ export type PetChatReplyControllerEffect =
 			assistantMessage: PetChatMessage | undefined;
 		}
 	| {
-			type: 'dispatch-action-suggestion';
-			event: AiPetActionSuggestedEvent;
-		}
-	| {
 			type: 'start-title-task';
 			sessionId: string;
 			assistantMessageId: string;
@@ -175,6 +171,15 @@ export function handlePetChatReplyEvent({
 		};
 	}
 
+	if (event.type === 'chat-execution-started' || event.type === 'chat-execution-ended') {
+		return {
+			state,
+			effects: [],
+			shouldRender: false,
+			shouldStop: false,
+		};
+	}
+
 	if (event.type === 'chat-cancelled') {
 		return {
 			state: { ...state, isThinking: false, runtimeStatus: resetRuntimeStatus() },
@@ -238,14 +243,14 @@ export function handlePetChatReplyEvent({
 					event,
 					assistantMessage: state.assistantMessage,
 				},
-				{
-					type: 'dispatch-action-suggestion',
-					event,
-				},
 			],
 			shouldRender: true,
 			shouldStop: false,
 		};
+	}
+
+	if (event.type !== 'chat-completed') {
+		return { state, effects: [], shouldRender: false, shouldStop: false };
 	}
 
 	const effects: PetChatReplyControllerEffect[] = [];
@@ -274,11 +279,14 @@ export function handlePetChatReplyEvent({
 	};
 }
 
-export function createProviderUnavailableFailedEvent(session: PetChatSession): AiChatFailedEvent {
+export function createProviderUnavailableFailedEvent(
+	session: PetChatSession,
+	messageId = getCurrentMessageId(session) ?? session.id,
+): AiChatFailedEvent {
 	return {
 		type: 'chat-failed',
 		conversationId: session.id,
-		messageId: session.currentMessageId,
+		messageId,
 		error: 'provider-unavailable',
 		recoverable: true,
 	};
@@ -328,18 +336,24 @@ export function createPetChatReplyController({
 	render,
 	setTimeout = (handler, timeout) => window.setTimeout(handler, timeout),
 }: CreatePetChatReplyControllerOptions): PetChatReplyController {
-	const activeRuns = new Map<string, { controller: AbortController; token: symbol; session: PetChatSession }>();
+	type ActiveRun = {
+		controller: AbortController;
+		token: symbol;
+		session: PetChatSession;
+		messageId: string;
+	};
+	const activeRuns = new Map<string, ActiveRun>();
 	let disposed = false;
 
 	function isCurrentRun(sessionId: string, token: symbol): boolean {
 		return !disposed && activeRuns.get(sessionId)?.token === token;
 	}
 
-	function emitCancelled(session: PetChatSession): void {
+	function emitCancelled(run: ActiveRun): void {
 		const event: AiChatEvent = {
 			type: 'chat-cancelled',
-			conversationId: session.id,
-			messageId: getCurrentMessageId(session) ?? session.id,
+			conversationId: run.session.id,
+			messageId: run.messageId,
 		};
 		traceChatLifecycleEvent(event);
 		routePresenceFeedback(event);
@@ -396,10 +410,10 @@ export function createPetChatReplyController({
 
 		const runController = new AbortController();
 		const token = Symbol('pet-chat-turn');
+		const messageId = getCurrentMessageId(session) ?? session.id;
 		const previous = activeRuns.get(sessionId);
 		previous?.controller.abort();
-		activeRuns.set(sessionId, { controller: runController, token, session });
-		const messageId = getCurrentMessageId(session) ?? session.id;
+		activeRuns.set(sessionId, { controller: runController, token, session, messageId });
 		const traceId = createAiChatRoundTraceId(session.id, messageId);
 		const aiMessages = createAiMessagesFromSession(session);
 		const aiSettings = getAiSettings();
@@ -440,12 +454,19 @@ export function createPetChatReplyController({
 				if (!isCurrentRun(sessionId, token) || runController.signal.aborted) {
 					return;
 				}
+				if (
+					event.conversationId !== session.id
+					|| ('messageId' in event && event.messageId !== undefined && event.messageId !== messageId)
+				) {
+					continue;
+				}
 				traceChatLifecycleEvent(event);
 				routePresenceFeedback(event);
 
 				const result = handleEvent(session, replyState, event);
 				replyState = applyEventResult(session, result);
 				if (result.shouldStop) {
+					activeRuns.delete(sessionId);
 					return;
 				}
 			}
@@ -453,11 +474,12 @@ export function createPetChatReplyController({
 			if (!isCurrentRun(sessionId, token) || runController.signal.aborted) {
 				return;
 			}
-			const failedEvent = createProviderUnavailableFailedEvent(session);
+			const failedEvent = createProviderUnavailableFailedEvent(session, messageId);
 			traceChatLifecycleEvent(failedEvent);
 			routePresenceFeedback(failedEvent);
 			const result = handleEvent(session, replyState, failedEvent);
 			applyEventResult(session, result);
+			activeRuns.delete(sessionId);
 			return;
 		}
 
@@ -473,8 +495,9 @@ export function createPetChatReplyController({
 		const token = Symbol('pet-chat-simulated-turn');
 		const session = getSessionById(sessionId);
 		if (!session) return;
+		const messageId = getCurrentMessageId(session) ?? session.id;
 		activeRuns.get(sessionId)?.controller.abort();
-		activeRuns.set(sessionId, { controller, token, session });
+		activeRuns.set(sessionId, { controller, token, session, messageId });
 		setTimeout(() => {
 			if (controller.signal.aborted || !isCurrentRun(sessionId, token)) {
 				return;
@@ -483,7 +506,7 @@ export function createPetChatReplyController({
 			const completedEvent: AiChatEvent = {
 				type: 'chat-completed',
 				conversationId: session.id,
-				messageId: getCurrentMessageId(session) ?? session.id,
+				messageId,
 			};
 			traceChatLifecycleEvent(completedEvent);
 			routePresenceFeedback(completedEvent);
@@ -508,14 +531,17 @@ export function createPetChatReplyController({
 			if (!run) continue;
 			run.controller.abort();
 			activeRuns.delete(id);
-			if (getSessionById(id)) emitCancelled(run.session);
+			if (getSessionById(id)) emitCancelled(run);
 		}
 	}
 
 	function dispose(): void {
-		disposed = true;
-		for (const run of activeRuns.values()) run.controller.abort();
+		for (const run of activeRuns.values()) {
+			run.controller.abort();
+			emitCancelled(run);
+		}
 		activeRuns.clear();
+		disposed = true;
 	}
 
 	return {

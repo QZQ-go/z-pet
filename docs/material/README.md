@@ -29,4 +29,5 @@
 ## 调查报告
 
 - [AI Chat / Agent 轻量架构调查](./reports/ai-chat-agent-lightweight-architecture-research-2026-09.md)：桌面 AI Chat、Agent Runtime 与扩展宿主的架构比较。
+- [开源 Harness 的 Provider 与凭据边界调查](./reports/open-source-harness-provider-credential-boundary-research-2026-09.md)：比较 OpenBitFun、Pi、DSH、OpenCode、Aider、Goose、Roo Code、OpenHands 与 ACP 的协议适配、凭据和 OAuth 责任边界。
 - [OpenBitFun macOS JavaScript 运行时分发调查](./reports/openbitfun-macos-javascript-runtime-distribution-2026-09.md)：核对安装包是否附带或自动安装 Node，并拆分开发机路径、用户运行时和核心原生化三个问题。

@@ -3,26 +3,54 @@ mod connection_tests;
 pub(crate) mod credentials;
 mod discovery;
 mod genai_transport;
-mod pi_transport;
-mod pi_file_tool;
 mod messages;
 mod pet_actions;
+mod pi_file_tool;
+mod pi_runtime;
+mod pi_transport;
 mod providers;
 mod routing;
 mod streaming;
 mod types;
 
-pub(crate) use streaming::cancel_streams_for_window;
+pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
+pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
+pub(crate) use streaming::{cancel_all_streams, cancel_streams_for_window};
 
 #[tauri::command]
 pub(crate) async fn ai_stream_text_chat(
-    window: tauri::Window, provider_id: String, model_id: String, api_format: Option<String>, credential_ref: Option<String>, credential_policy: Option<String>, base_url: Option<String>, enable_pet_action_tools: Option<bool>, messages: Vec<AiTextOnlyChatMessage>, request_id: String, on_event: tauri::ipc::Channel<streaming::AiStreamEvent>,
+    window: tauri::Window,
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    credential_policy: Option<String>,
+    base_url: Option<String>,
+    enable_pet_action_tools: Option<bool>,
+    messages: Vec<AiTextOnlyChatMessage>,
+    request_id: String,
+    on_event: tauri::ipc::Channel<streaming::AiStreamEvent>,
 ) -> Result<(), AiChatCommandError> {
-    streaming::stream_chat(window, provider_id, model_id, api_format, credential_ref, credential_policy, base_url, enable_pet_action_tools, messages, request_id, on_event).await
+    streaming::stream_chat(
+        window,
+        provider_id,
+        model_id,
+        api_format,
+        credential_ref,
+        credential_policy,
+        base_url,
+        enable_pet_action_tools,
+        messages,
+        request_id,
+        on_event,
+    )
+    .await
 }
 
 #[tauri::command]
-pub(crate) async fn ai_cancel_text_chat(window: tauri::Window, request_id: String) -> bool { streaming::cancel_chat(window, request_id) }
+pub(crate) async fn ai_cancel_text_chat(window: tauri::Window, request_id: String) -> bool {
+    streaming::cancel_chat(window, request_id)
+}
 
 use self::types::{
     AiChatCommandError, AiConnectionDiagnostic, AiModelDiscoveryConfig, AiModelDiscoveryResult,
@@ -188,10 +216,10 @@ pub(crate) fn ai_get_credential(provider_id: String) -> Result<Option<String>, S
 #[tauri::command]
 pub(crate) fn ai_set_credential(provider_id: String, credential: String) -> Result<(), String> {
     let started_at = Instant::now();
-	let payload = serde_json::json!({
-		"providerId": provider_id,
-		"credentialPresent": !credential.trim().is_empty()
-	});
+    let payload = serde_json::json!({
+        "providerId": provider_id,
+        "credentialPresent": !credential.trim().is_empty()
+    });
     let result = credentials::ai_set_credential(provider_id, credential);
 
     if let Err(error) = &result {

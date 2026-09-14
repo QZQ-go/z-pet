@@ -30,6 +30,11 @@ export const PET_CHAT_ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
 	'rate-limited': 'AI 服务现在有点忙，请稍等一会儿再发消息。',
 	'request-timeout': '这次 AI 回复等太久了，请稍后再试。',
 	'unsupported-capability': '当前模型还不支持这类聊天请求。',
+	'pi-node-missing': '未找到 Node，请安装后在本机 pi-runtime.json 中配置 Node 绝对路径。',
+	'pi-node-invalid': 'Node 路径无效，请检查本机 pi-runtime.json 中的 Node 绝对路径。',
+	'pi-node-version': 'Node 版本不兼容，请使用 22.19 及以上的 22.x 或 24.x 版本。',
+	'pi-runtime-invalid': 'Pi 运行资源不完整，请重新安装应用或重新构建。',
+	'pi-config-invalid': 'Pi 本机配置无效，请修正 pi-runtime.json 后再试。',
 	unknown: 'AI 聊天遇到未知问题，请稍后再试。',
 };
 

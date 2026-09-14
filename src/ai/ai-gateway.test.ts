@@ -286,6 +286,7 @@ describe("AI Gateway text-only executor", () => {
       {
         type: "pet-action-suggested",
         conversationId: "conversation-1",
+        messageId: "message-1",
         intent: {
           schemaVersion: 1,
           conversationId: "conversation-1",
@@ -407,6 +408,58 @@ describe("AI Gateway text-only executor", () => {
 
     expect(events.some((event) => event.type === "pet-emotion-suggested")).toBe(false)
     expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
+  })
+
+  test("maps provider-neutral executions and accepts only trusted Pi pet feedback while generic tools stay disabled", async () => {
+    const runTextStream: AiTextStreamRunner = async function* () {
+      yield { type: "chat-execution-started", executionId: "work-1", category: "work" }
+      yield { type: "chat-execution-ended", executionId: "work-1", category: "work", outcome: "succeeded" }
+      yield "完成啦 😊"
+      yield {
+        type: "pet-action-suggestion",
+        trustedSource: "pi-pet-feedback",
+        intent: {
+          actionToken: "expression-confused",
+          emotion: "confused",
+          confidence: 0.9,
+        },
+      }
+    }
+
+    const events = await collectEvents(streamAiTextChat({
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      suiteId: "suite-1",
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+      credential: { status: "available", source: "stored", key: "secret-openai-key" },
+      messages: [{ role: "user", content: "完成后做一个表情" }],
+    }, runTextStream))
+
+    expect(events).toEqual([
+      expect.objectContaining({ type: "chat-started", conversationId: "conversation-1", messageId: "message-1" }),
+      { type: "chat-execution-started", conversationId: "conversation-1", messageId: "message-1", executionId: "work-1", category: "work" },
+      { type: "chat-execution-ended", conversationId: "conversation-1", messageId: "message-1", executionId: "work-1", category: "work", outcome: "succeeded" },
+      { type: "chat-text-delta", conversationId: "conversation-1", messageId: "message-1", delta: "完成啦 😊" },
+      {
+        type: "pet-action-suggested",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        intent: {
+          schemaVersion: 1,
+          conversationId: "conversation-1",
+          suiteId: "suite-1",
+          source: "llm-tool-call",
+          reason: "assistant-reply",
+          actionToken: "expression-confused",
+          emotion: "confused",
+          confidence: 0.9,
+        },
+      },
+      { type: "chat-completed", conversationId: "conversation-1", messageId: "message-1" },
+    ])
+    expect(events.filter((event) => event.type === "pet-action-suggested")).toHaveLength(1)
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
   test("ignores provider-native pet action tool calls while runtime policy is disabled", async () => {

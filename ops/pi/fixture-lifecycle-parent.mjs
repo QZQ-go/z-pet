@@ -1,0 +1,14 @@
+// Test parent for verifying OS pipe closure after an abrupt host exit.
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const child = spawn(process.execPath, [fileURLToPath(new URL("./fixture-lifecycle-worker.mjs", import.meta.url)), "waiting"], {
+  stdio: ["pipe", "pipe", "pipe"],
+});
+process.stdout.write(`${JSON.stringify({ version: 3, event: { type: "worker-pid", pid: child.pid } })}\n`);
+child.stdout.pipe(process.stdout);
+child.stderr.pipe(process.stderr);
+child.stdin.write(`${JSON.stringify({
+  version: 3, fileTools: false, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  messages: [{ role: "user", content: "Host exit fixture" }],
+})}\n`);

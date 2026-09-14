@@ -16,7 +16,7 @@ const started: AiChatEvent = { type: 'chat-started', ...ids, suiteId: 'suite-1',
 const delta: AiChatEvent = { type: 'chat-text-delta', ...ids, delta: '你好' };
 const completed: AiChatEvent = { type: 'chat-completed', ...ids };
 const action: AiPetActionSuggestedEvent = {
-  type: 'pet-action-suggested', conversationId: ids.conversationId,
+  type: 'pet-action-suggested', conversationId: ids.conversationId, messageId: ids.messageId,
   intent: { schemaVersion: 1, conversationId: ids.conversationId, suiteId: 'suite-1', source: 'assistant-emoji', reason: 'assistant-reply', actionToken: 'expression-happy' },
 };
 const wrap = (event: AiChatEvent, turnId = 'turn-1'): CompanionAgentEvent => ({ turnId, event });
@@ -66,6 +66,32 @@ describe('companion turn boundary', () => {
     ];
     expect(await collect(createCompanionAgentBridge(adapterFor(events)).streamTurn(request)))
       .toEqual([started, delta, action, completed]);
+  });
+
+  test('normalizes bounded execution ids and rejects malformed execution events', async () => {
+    const validStarted = {
+      type: 'chat-execution-started', ...ids, executionId: '  work-1  ', category: 'work', rawPayload: 'discard',
+    } as unknown as AiChatEvent;
+    const invalidStarted = {
+      type: 'chat-execution-started', ...ids, executionId: ' '.repeat(129), category: 'work',
+    } as unknown as AiChatEvent;
+    const invalidEnded = {
+      type: 'chat-execution-ended', ...ids, executionId: 'work-1', category: 'work', outcome: 'unknown',
+    } as unknown as AiChatEvent;
+    const validEnded = {
+      type: 'chat-execution-ended', ...ids, executionId: ' work-1 ', category: 'work', outcome: 'succeeded', rawPayload: 'discard',
+    } as unknown as AiChatEvent;
+
+    const events = await collect(createCompanionAgentBridge(adapterFor([
+      wrap(validStarted), wrap(invalidStarted), wrap(invalidEnded), wrap(validEnded), wrap(completed),
+    ])).streamTurn(request));
+
+    expect(events).toEqual([
+      { type: 'chat-execution-started', ...ids, executionId: 'work-1', category: 'work' },
+      { type: 'chat-execution-ended', ...ids, executionId: 'work-1', category: 'work', outcome: 'succeeded' },
+      completed,
+    ]);
+    expect(JSON.stringify(events)).not.toContain('discard');
   });
 
   test.each(['chat-completed', 'chat-failed'] as const)('stops at %s and closes the iterator', async (type) => {

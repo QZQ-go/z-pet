@@ -2,14 +2,24 @@ import { describe, expect, test } from "vitest"
 
 import {
   createChatCompletedEvent,
+  createChatExecutionEndedEvent,
+  createChatExecutionStartedEvent,
   createChatFailedEvent,
   createChatStartedEvent,
   createChatTextDeltaEvent,
   createPetActionSuggestedEvent,
   createPetEmotionSuggestedEvent,
+  isAiChatErrorKind,
 } from "./ai-chat-events"
 
 describe("AI chat events", () => {
+  test.each(["constructor", "toString", "__proto__", "pi-node-unknown", {}, null, undefined])(
+    "rejects non-contract error kinds: %s",
+    (value) => {
+      expect(isAiChatErrorKind(value)).toBe(false)
+    },
+  )
+
   test("creates provider-agnostic chat lifecycle events", () => {
     const base = {
       conversationId: "conversation-1",
@@ -50,6 +60,34 @@ describe("AI chat events", () => {
       type: "chat-completed",
       conversationId: "conversation-1",
       messageId: "message-1",
+    })
+
+    expect(createChatExecutionStartedEvent({
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      executionId: "execution-1",
+      category: "work",
+    })).toEqual({
+      type: "chat-execution-started",
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      executionId: "execution-1",
+      category: "work",
+    })
+
+    expect(createChatExecutionEndedEvent({
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      executionId: "execution-1",
+      category: "work",
+      outcome: "succeeded",
+    })).toEqual({
+      type: "chat-execution-ended",
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      executionId: "execution-1",
+      category: "work",
+      outcome: "succeeded",
     })
   })
 

@@ -1,4 +1,4 @@
-import type { AiChatErrorKind } from '../ai/ai-chat-events';
+import { isAiChatErrorKind, type AiChatErrorKind } from '../ai/ai-chat-events';
 import type {
 	ConversationMessage,
 	ConversationMessageAttachment,
@@ -41,21 +41,6 @@ export interface PetChatSession {
 
 export type PetChatHistoryLoadStatus = 'idle' | 'loading' | 'ready' | 'failed';
 export type PetChatSessionSearchStatus = 'idle' | 'loading' | 'ready' | 'failed';
-
-const AI_CHAT_ERROR_KINDS: Record<AiChatErrorKind, true> = {
-	'missing-credential': true,
-	'invalid-credential': true,
-	'provider-unavailable': true,
-	'model-unavailable': true,
-	'rate-limited': true,
-	'request-timeout': true,
-	'unsupported-capability': true,
-	unknown: true,
-};
-
-function isAiChatErrorKind(value: string | undefined): value is AiChatErrorKind {
-	return Boolean(value && value in AI_CHAT_ERROR_KINDS);
-}
 
 export function createSequentialId(prefix: string, value: number): string {
 	return `${prefix}-${value}`;

@@ -7,6 +7,10 @@ use commands::{
 };
 use tauri::{Manager, Url};
 
+pub fn check_pi_runtime() -> bool {
+    ai::check_pi_runtime()
+}
+
 fn should_run_chat_transport_smoke() -> bool {
     std::env::var("Z_PET_CHAT_TRANSPORT_SMOKE").as_deref() == Ok("1")
 }
@@ -35,6 +39,7 @@ pub fn run() {
             platform::windowing::handle_window_event(window, event);
         })
         .setup(|app| {
+            ai::initialize_pi_runtime(app);
             if let Err(error) = diagnostics::initialize_native_diagnostics(app.handle()) {
                 diagnostics::append_native_diagnostic_event(
                     "startup-diagnostics-database",
@@ -82,9 +87,7 @@ pub fn run() {
                 );
                 eprintln!("Failed to restore main window position: {error}");
             }
-            if cfg!(debug_assertions)
-                && std::env::var("ZPET_DEV_OPEN_CHAT").as_deref() == Ok("1")
-            {
+            if cfg!(debug_assertions) && std::env::var("ZPET_DEV_OPEN_CHAT").as_deref() == Ok("1") {
                 platform::windowing::dispatch_shell_presence_action(
                     app,
                     platform::windowing::ShellPresenceAction::OpenChat,
@@ -177,6 +180,14 @@ pub fn run() {
             ai::ai_stream_text_chat,
             ai::ai_cancel_text_chat
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_, event| {
+            if matches!(
+                event,
+                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+            ) {
+                ai::cancel_all_streams();
+            }
+        });
 }

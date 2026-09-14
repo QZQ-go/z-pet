@@ -1,0 +1,75 @@
+# Pi 执行层
+
+> 状态：done（macOS 显式启用；文件工具仍限于开发实验）
+> 维护人：qzq
+> 最后更新：2026-09-14
+
+## 所有权与支持范围
+
+Pi AI / Agent Core 0.85.1 承担一次请求内的模型 HTTP / SSE 调用和 Agent loop。z-pet 拥有会话、人格与上下文、凭据、请求身份与取消、工具授权和桌宠表现，不加载完整 coding-agent、Pi 配置、技能或外部会话。
+
+当前只支持 macOS。Windows / Linux 不选择 Pi；SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。默认后端仍为 native，Pi 为本机显式选择；启用后的匹配文本请求只调用 Pi，Pi 启动或网络失败不会重试其他执行器。
+
+| 能力 | 执行归属 |
+| --- | --- |
+| 官方 OpenCode Go 根地址、Chat Completions、`deepseek-flash` / `kimi-k3` 文本聊天 | 启用 Pi 时走 Pi；关闭时走现有 native |
+| 上述路由的非流式标题 | 收集同一 Pi 流；始终无文件工具权限 |
+| 图片请求 | Pi 尚未验收；请求前选择现有 native / genai，仍服从 Gateway 模型视觉能力门控 |
+| 结构化桌宠动作工具 | macOS debug、`pet-chat`、显式 Pi 与 `ZPET_PI_PET_FEEDBACK=1` 时注册 `suggest_pet_action`；只产生受控建议，不直接执行 Runtime |
+| assistant emoji 表情反馈 | 继续由 z-pet Gateway 归一化并交给受控动作入口 |
+| 连接测试、模型发现 | 继续由 native provider 实现；连接成功不等于 Node 环境可用 |
+| 其他供应商、模型、API 格式 | 既有路由，不因 Pi SDK 的支持列表扩大承诺 |
+| 创建测试文本文件 | macOS debug、`pet-chat`、显式 Pi 与 `ZPET_PI_FILE_TOOLS=1` 才可用；发布包禁用 |
+
+这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_request` 在流式和非流式两个入口一致使用；通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。现有 genai 是关闭 Pi 后的回退及图片路径；扩大 Pi 范围时，应以验收矩阵为单位移除对应旧实现，不再添加第三套同能力默认分支。
+
+## 安装与本机配置
+
+用户自行准备 Node **22.19.0 及以上的 22.x，或 24.x**。Node 不随应用分发。应用不搜索开发者私有 nvm / Codex 路径，也不运行 shell 初始化文件。
+
+安装应用后，在 `~/.zpet/pi-runtime.json` 指定：
+
+```json
+{
+  "backend": "pi",
+  "nodePath": "/absolute/path/to/node"
+}
+```
+
+`nodePath` 必须是用户准备的 Node 可执行文件绝对路径；省略时只尝试 Homebrew 通用位置 `/opt/homebrew/bin/node`、`/usr/local/bin/node`。配置至多 8 KiB，未知字段和无效 JSON 明确报错；配置不保存凭据，也不进入 preferences 或套组导出。
+
+`ZPET_AI_BACKEND=pi` / `native` 优先于配置中的 backend；`ZPET_PI_NODE` 优先于 nodePath。用 `backend: "native"` 或 `ZPET_AI_BACKEND=native` 回退，不改聊天历史和凭据。开发启动 `npm run dev:pet:pi -- --open-chat`，可用 `ZPET_PI_NODE` 指定受支持版本；按需追加 `--pi-file-tools` 与 `--pi-pet-feedback`。普通 `npm run dev:pet` 显式清空 Pi 选择和两个实验门控，作为开发回退入口。
+
+启动前用清空环境的 `node --version` 做限时、限长校验；报错分为 `pi-node-missing`、`pi-node-invalid`、`pi-node-version`、`pi-config-invalid`、`pi-runtime-invalid`。聊天错误沿用现有错误气泡，提供对应修复方向；诊断只包含固定类别，不暴露本机路径、API key 或 SDK 原始错误。
+
+安装后的可执行文件提供 `--check-pi-runtime`：用同一 Node 探测、资源校验和真实 worker ready 握手做自检，然后回收 worker，输出固定 JSON 摘要并以退出码 0 / 1 表达结果。不打开桌宠窗口、不读取凭据、不发网络请求、不授予工具权限；整个自检至多 5 秒。环境变量和本机配置同正常应用一致。
+
+## 资源与许可
+
+`ops/pi/build-runtime.mjs` 从锁文件和实际 bundle 模块图构建独立 `worker.mjs`，产物位于忽略的 `src-tauri/resources/pi/`。Tauri 安装包内落在 `Contents/Resources/pi/`，包括版本 / 哈希 manifest、第三方清单和完整许可文本。Pi 代码不进入 WebView bundle；运行时不依赖 npm、node_modules 或源码 checkout。
+
+`pi_runtime.rs` 使用 Tauri resource directory；release 不允许源码回退，debug 的 `.app` 也不允许。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、协议版本、SDK 版本、entrypoint、文件长度和 SHA-256；JSONL ready 再确认协议与 SDK 版本。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
+
+第三方清单仅声明实际分发的 Pi 执行资源。Node 由用户自行安装；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。项目自身 LICENSE 和素材边界仍由维护者决定，第三方许可不能代替该决定。公开发行需要维护者审阅，见 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
+
+## 请求与进程生命周期
+
+每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL，stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
+
+总时限 120 秒；Node 版本探测另有限时 3 秒且包含在请求时限内。请求 512 KiB / 128 消息；单帧 64 KiB；累计输出 4 MiB / 32768 帧；每模型回复 8192 tokens。协议 v3 的文件 RPC 与桌宠动作 RPC 分别计数，`suggest_pet_action` 最多一次且不能消耗或扩张文件预算。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。
+
+受控文件工具调用在 native streaming 边界转换为 provider-neutral `chat-execution-started` / `chat-execution-ended`，一轮内使用短 execution ID 配对。WebView 只看到 `category: "work"` 与 `succeeded | failed | cancelled`，看不到工具名、参数、结果或路径。每个已开始的调用在 broker 返回或取消后先发唯一 ended，再把脱敏结果送回 worker。`suggest_pet_action` 不产生 working lifecycle；合法参数被净化为带 `source: "pi-pet-feedback"` 的内部 stream chunk，Gateway 再补齐 conversation、message 和 suite identity。
+
+停止、Channel 断开和流错误显式杀死并等待子进程；future 超时或丢弃由 kill-on-drop 兜底。窗口销毁取消该窗口 registry；宿主退出取消所有 registry 请求。worker 收到 stdin EOF / close 或终止信号会取消 Agent，异常收尾设置短退出上限，防止宿主退出后请求继续运行。套组切换沿用前端 AbortController 和 turn / suite 身份过滤，不允许迟到文本和新工具执行。
+
+文件 broker 的权限不因分发改变：固定 Desktop/z-pet-pi-test、只创建 ASCII 文件名的 `.txt`、至多 16 KiB、不覆盖 / 不读取 / 不执行 shell、每轮 3 次调用和 5 次模型请求。详细权限实现与已审阅证据见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。桌宠建议另有一次调用预算，参数只接受固定 action token、emotion、intensity、duration、interrupt policy、fallback emotion 和 confidence；未知字段、`working` 等非表情 token 及越界值 fail closed。
+
+## 代码地图
+
+- `src-tauri/src/commands/ai/pi_runtime.rs`：本机配置、Node 探测和打包资源校验。
+- `src-tauri/src/commands/ai/pi_transport.rs`：路由、请求 / JSONL 协议、进程启动和完整退出。
+- `src-tauri/src/commands/ai/streaming/pi.rs`：Channel、取消与受限工具 broker。
+- `ops/pi/agent.mjs`、`worker-input.mjs`、`worker-runtime.mjs`：SDK 调用、双向输入和 worker 生命周期。
+- `ops/pi/build-runtime.mjs`：可复现资源、实际分发依赖和许可输出。
+
+验收数据与仍待人工确认的事项统一记录在 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。

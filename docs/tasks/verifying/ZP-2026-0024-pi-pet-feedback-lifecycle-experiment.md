@@ -148,37 +148,37 @@ type AiChatExecutionEndedEvent = {
 ### Slice 0：基线与隔离
 
 - [ ] 记录 commit、macOS、WebView、Node、Pi SDK、route、model、窗口尺寸和 DPR。
-- [ ] preflight 检查 Node 满足 Pi 最低版本、1420 端口、已有 z-pet / Pi worker 和开发凭据引用；不得主动终止或接管用户已有实例。
-- [ ] 先运行现有 thinking、action dispatcher、Pi protocol、文件工具与取消测试，保留基线结果。
-- [ ] 准备确定性 fixture 模式；每个 presence 至少保持可观察时长，但产品代码不得加入固定长 sleep。
+- [x] preflight 检查 Node 满足 Pi 最低版本、1420 端口、已有 z-pet / Pi worker 和开发凭据引用；不得主动终止或接管用户已有实例。
+- [x] 先运行现有 thinking、action dispatcher、Pi protocol、文件工具与取消测试，保留基线结果。
+- [x] 准备确定性 fixture 模式；机器测试用受控事件序列验证 presence，不在产品代码加入固定长 sleep。
 
 ### Slice 1：工作执行事件
 
-- [ ] 扩展 `AiChatEvent` 和构造 / 校验函数，加入上述 execution started / ended 事件。
-- [ ] native Pi transport 从受控工作工具生命周期产生事件；异常、取消和 worker 退出补齐唯一终态。
-- [ ] worker / protocol 如有 shape 变化，同步版本、manifest、严格 parser、frame budget、顺序校验和 fixture。
-- [ ] 不把 raw Pi event、tool arguments 或 result 暴露给 WebView。
+- [x] 扩展 `AiChatEvent` 和构造 / 校验函数，加入上述 execution started / ended 事件。
+- [x] native Pi transport 从受控工作工具生命周期产生事件；异常、取消和 worker 退出补齐唯一终态。
+- [x] worker / protocol 同步升级到 v3，并更新 manifest、严格 parser、frame budget、顺序校验和 fixture。
+- [x] 不把 raw Pi event、tool arguments 或 result 暴露给 WebView。
 
 ### Slice 2：presence 状态机与 Runtime
 
-- [ ] 将 presence router 改成 round-scoped reducer：追踪当前轮次、thinking lease、active work execution IDs 和 queued expression。
-- [ ] 新增 working presence signal、`ai.presence.working` trigger binding 和 Runtime adapter。
-- [ ] 明确优先级 `working > thinking > expression > idle`；每次转换先结束旧 presence，再开始新 presence。
-- [ ] stage / main surface 仲裁只允许一个 active consumer；窗口关闭和 suite 切换释放旧动作。
-- [ ] adapter 的 accepted / rejected / ignored 结果进入现有低敏可观测链路。
+- [x] 将 presence router 改成 round-scoped reducer：追踪当前轮次、thinking lease、active work execution IDs 和 queued expression。
+- [x] 新增 working presence signal、`ai.presence.working` trigger binding 和 Runtime adapter。
+- [x] 明确优先级 `working > thinking > expression > idle`；每次转换先结束旧 presence，再开始新 presence。
+- [x] stage / main surface 仲裁只允许一个 active consumer；窗口关闭和 suite 切换释放旧动作。
+- [x] adapter 的 accepted / rejected / ignored 结果进入现有低敏可观测链路。
 
 ### Slice 3：Pi 结构化表情
 
-- [ ] 在 `--pi-pet-feedback` 门控下向 Pi 注册 `suggest_pet_action`，并向模型提供当前允许的固定语义范围。
-- [ ] native / gateway 将合法建议规范化为 `PetActionIntent`，由宿主补齐 conversationId 与 suiteId。
-- [ ] 实现 structured-over-emoji 单轮仲裁和 presence 结束后的 expression flush。
-- [ ] 动作工具拒绝、缺少绑定或动作不可用只影响表现，不应令聊天失败。
+- [x] 在 `--pi-pet-feedback` 门控下向 Pi 注册 `suggest_pet_action`，并向模型提供当前允许的固定语义范围。
+- [x] native / gateway 将合法建议规范化为 `PetActionIntent`，由宿主补齐 conversationId 与 suiteId。
+- [x] 实现 structured-over-emoji 单轮仲裁和 presence 结束后的 expression flush。
+- [x] 动作工具拒绝、缺少绑定或动作不可用只影响表现，不应令聊天失败。
 
 ### Slice 4：确定性自动化
 
-- [ ] 为下方矩阵补齐 worker、Rust transport、Gateway、presence reducer、Runtime adapter 和 chat surface 测试。
-- [ ] fixture 使用确定性时间 / barrier 控制初始 thinking、工作执行、工具后 thinking、expression 和取消窗口。
-- [ ] 断言事件顺序和最终状态，不用视频或模型自然语言替代机器断言。
+- [x] 为下方矩阵补齐 worker、Rust transport、Gateway、presence reducer、Runtime adapter 和 chat surface 测试。
+- [x] fixture 使用确定性事件 / barrier 控制初始 thinking、工作执行、工具后 thinking、expression 和取消窗口。
+- [x] 断言事件顺序和最终状态，不用视频或模型自然语言替代机器断言。
 
 ### Slice 5：真实桌面实验
 
@@ -189,9 +189,9 @@ type AiChatExecutionEndedEvent = {
 
 ### Slice 6：收尾
 
-- [ ] 运行仓库完整门禁，记录准确通过数和环境限制。
-- [ ] 回填长期 AI 架构文档中的 execution lifecycle、Pi action intent 和 active surface 规则。
-- [ ] 将本任务依次移动到 doing、verifying、done；同步任务索引并附实验记录。
+- [x] 运行仓库完整门禁，记录准确通过数和环境限制。
+- [x] 回填长期 AI 架构文档中的 execution lifecycle、Pi action intent 和 active surface 规则。
+- [x] 本任务已依次进入 doing、verifying 并同步任务索引 / 实验记录；done 归档等待真实桌面验收。
 - [ ] 根据结论另建 provider / credential 产品化任务，不在本任务顺带实现。
 
 ## 自动化测试矩阵
@@ -246,7 +246,7 @@ pgrep -af 'z-pet|ops/pi/worker.mjs' || true
 
 ```bash
 npx vitest run src/chat/pet-chat-presence-feedback-router.test.ts src/chat/pet-chat-action-runtime-adapter.test.ts src/ai/ai-chat-events.test.ts
-node --test ops/pi/*.test.mjs
+npx vitest run ops/pi/*.test.mjs
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 npm test -- --reporter=dot
 npm run build
@@ -297,17 +297,17 @@ npm run dev:pet:pi -- --open-chat --pi-file-tools --pi-pet-feedback
 
 ## 验收标准
 
-- [ ] D01-D18 全部通过；非确定性的 live D09 不作为唯一取消证据。
+- [x] D01-D18 确定性机器验收全部通过；非确定性的 live D09 不作为唯一取消证据。
 - [ ] 真实 Tauri 窗口至少完成一次 `thinking -> working -> thinking -> expression -> idle`，并有事件、Runtime、文件系统和视觉四类交叉证据。
-- [ ] 纯聊天能稳定表现 thinking；首个 delta、完成、失败和取消均不会遗留 thinking。
-- [ ] 每个工作工具有唯一 started / ended；多工具、失败、取消、重复和迟到事件不会令 working 卡死或错误翻转。
-- [ ] 工具完成后 thinking 可以在同一轮重新激活，不受旧的“每轮一次”去重限制。
-- [ ] `suggest_pet_action` 不触发 working，只能产生受控 `PetActionIntent`；structured 与 emoji 不会造成双表情。
-- [ ] trigger 禁用、重绑、动作缺失和 suite 切换都 fail soft；聊天 / 工具事实结果不被表现层故障改变。
-- [ ] companion stage 与主桌宠不会重复播放；窗口关闭、会话替换和取消后无迟到动作。
-- [ ] 非 Pi、非 debug、非 `pet-chat` owner 和未传 `--pi-pet-feedback` 时，新能力不可用且原聊天路径无回归。
-- [ ] 日志、diagnostics、数据库和截图中无凭据、prompt 全文、tool arguments / result、文件绝对路径或 provider raw body。
-- [ ] `npm test`、Rust lib tests、`npm run build`、`npm run docs:check`、`npm run check:submodules` 和 `git diff --check` 通过。
+- [x] 纯聊天能稳定表现 thinking；首个 delta、完成、失败和取消均不会遗留 thinking。
+- [x] 每个工作工具有唯一 started / ended；多工具、失败、取消、重复和迟到事件不会令 working 卡死或错误翻转。
+- [x] 工具完成后 thinking 可以在同一轮重新激活，不受旧的“每轮一次”去重限制。
+- [x] `suggest_pet_action` 不触发 working，只能产生受控 `PetActionIntent`；structured 与 emoji 不会造成双表情。
+- [x] trigger 禁用、重绑、动作缺失和 suite 切换都 fail soft；聊天 / 工具事实结果不被表现层故障改变。
+- [x] companion stage 与主桌宠不会重复播放；窗口关闭、会话替换和取消后无迟到动作。
+- [x] 非 Pi、非 debug、非 `pet-chat` owner 和未传 `--pi-pet-feedback` 时，新能力不可用且原聊天路径无回归。
+- [x] 自动化 diagnostics 与事件 contract 不包含凭据、prompt 全文、tool arguments / result、文件绝对路径或 provider raw body；当前无新增截图或数据库字段。
+- [x] `npm test`、Rust lib tests、`npm run build`、`npm run docs:check`、`npm run check:submodules` 和 `git diff --check` 通过。
 
 ## 证据记录模板
 
@@ -330,6 +330,24 @@ Runtime action groups 与 dispatch results:
 异常、外部故障与未覆盖项:
 结论: pass / fail / needs-human
 ```
+
+### 2026-09-14 自动化与真实传输证据
+
+- 日期 / commit：2026-09-14；实现基线 HEAD `94f9fbd3`，分支 `codex/interaction-blueprint-polish-v3`，证据来自包含本实验改动的工作树。
+- 系统：macOS 26.6.2（25G83），arm64。初次 preflight 时用户 `tauri dev` 占用 1420，未接管该实例；用户随后退出，实验实例已成功启动且主桌宠窗口非空，但交互场景在本次提交前暂停，WebView、聊天窗尺寸和 DPR 仍待最终记录。
+- Node / Pi SDK：默认 Node 22.15.0 不满足 Pi 最低 22.19.0；真实 Pi 子进程显式使用 Node 24.20.0。Pi SDK 0.85.1，resource manifest schema 1 / protocol 3，支持 Node 22 / 24。
+- backend / route / model：Pi backend，既有 OpenCode Go adapter 路线；真实 transport smoke 覆盖 `deepseek-flash` 与 `kimi-k3`。凭据仅通过已有安全引用读取，检查和日志未打印引用内容或 secret。
+- 门控：`--pi-pet-feedback` 只在 debug + macOS + Pi backend + `pet-chat` owner 同时满足时注册动作能力；普通启动会清除此环境能力。
+- 机器事件事实：D01-D18 全部通过。pure、串行和重叠 execution、工具失败后继续、取消、重复 / 迟到、structured-over-emoji、trigger 禁用 / 重绑、stage / main 仲裁、窗口 / suite 清理以及错误 owner fail-closed 都有确定性断言。
+- Runtime 事实：默认 `ai.presence.thinking -> feedback-thinking`、`ai.presence.working -> working`；adapter 使用明确 play / stop 并保存开轮时绑定，停止旧 lease 不会命中新套组动作。表现 rejected / unavailable 不改变聊天或工具事实结果。
+- 文件事实：本轮没有在用户目录执行新的桌面文件 smoke；文件 broker 的只创建、不覆盖、边界和取消语义由既有 ZP-2026-0021 与本轮 Rust / Pi fixture 回归覆盖。
+- 真实传输：忽略测试 `live_pi_opencode_go_chat` 使用 Node 24.20.0 完成 3 次真实 provider 请求并通过；`deepseek-flash` 的 ready / first / total 为约 110 / 2258 / 2309 ms，`kimi-k3` 为约 108 / 4244 / 4806 ms，峰值 RSS 约 60 MiB。
+- 进程回收：真实传输测试完成后没有 Pi worker 残留。preflight 发现用户现有 `tauri dev` PID 31152、Vite PID 31303 和 z-pet PID 87034，均保留未终止。
+- 截图 / 录屏：当前只完成主桌宠非空的临时视觉检查，未保留 Git artifact；完整聊天生命周期截图 / 录屏仍待继续。ZP-2026-0023 隔离 Harness 尚在 ready。
+- 自动化：`npm test -- --reporter=dot` 通过 202 files / 2047 tests；Pi 定向测试通过 5 files / 60 tests；Rust lib tests 通过 199、ignored 2；Pi streaming 定向测试通过 7；`npm run build`、`npm run build:pi`、`npm run docs:check`、`npm run check:submodules` 和 `cargo fmt --check` 通过。
+- 门禁：提交前已清理纳入同一提交的 README 尾部空行，全树 `git diff --check` 通过。
+- 未覆盖：尚无当前实现的真实 Tauri 窗口 `thinking -> working -> thinking -> expression -> idle` 视觉、Accessibility、Runtime 和文件系统四类交叉证据。
+- 结论：`needs-human`。事件模型、Pi protocol、动作裁决和 Runtime adapter 的机器验收通过；任务保持 verifying，本次提交推送后继续完成桌面验收。
 
 ## 风险与回滚
 

@@ -1,4 +1,4 @@
-import type { AiChatErrorKind } from "../ai/ai-chat-events";
+import { isAiChatErrorKind, type AiChatErrorKind } from "../ai/ai-chat-events";
 import type {
 	AiChatStreamMessage,
 	AiTextStreamRunner,
@@ -176,16 +176,7 @@ function createTitleTaskRequestMessages(
 function getAiChatErrorKind(error: unknown): AiChatErrorKind {
 	if (error && typeof error === "object" && "chatErrorKind" in error) {
 		const errorKind = (error as { chatErrorKind?: unknown }).chatErrorKind;
-		if (
-			errorKind === "missing-credential"
-			|| errorKind === "invalid-credential"
-			|| errorKind === "provider-unavailable"
-			|| errorKind === "model-unavailable"
-			|| errorKind === "rate-limited"
-			|| errorKind === "request-timeout"
-			|| errorKind === "unsupported-capability"
-			|| errorKind === "unknown"
-		) {
+		if (isAiChatErrorKind(errorKind)) {
 			return errorKind;
 		}
 	}

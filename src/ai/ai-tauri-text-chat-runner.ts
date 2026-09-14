@@ -1,5 +1,6 @@
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
-import { createAiChatAbortError, throwIfAiChatAborted } from "./ai-chat-cancellation"
+import { createAiChatAbortError, isAiChatAbortError, throwIfAiChatAborted } from "./ai-chat-cancellation"
+import { isAiChatErrorKind } from "./ai-chat-events"
 
 import type {
   AiChatFailureDiagnosticSummary,
@@ -47,19 +48,6 @@ type TauriTextChatCommandArgs = {
   baseUrl?: string
   enablePetActionTools: boolean
   messages: AiTextStreamRequest["messages"]
-}
-
-function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
-  return (
-    value === "missing-credential" ||
-    value === "invalid-credential" ||
-    value === "provider-unavailable" ||
-    value === "model-unavailable" ||
-    value === "rate-limited" ||
-    value === "request-timeout" ||
-    value === "unsupported-capability" ||
-    value === "unknown"
-  )
 }
 
 function readNativeChatError(error: unknown): {
@@ -343,6 +331,16 @@ type NativeStreamEvent = {
   type?: unknown
   delta?: unknown
   intent?: unknown
+  executionId?: unknown
+  category?: unknown
+  outcome?: unknown
+  source?: unknown
+}
+
+function readExecutionId(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const executionId = value.trim()
+  return executionId.length > 0 && executionId.length <= 128 ? executionId : undefined
 }
 
 async function* streamNativeChatChannel(
@@ -350,19 +348,43 @@ async function* streamNativeChatChannel(
   request: AiTextStreamRequest,
 ): AsyncGenerator<AiTextStreamChunk> {
   const requestId = request.trace?.traceId ?? `chat:${crypto.randomUUID()}`
-  let completed = false
-  let rejectChannel: ((error: unknown) => void) | undefined
+  let terminal: "completed" | "cancelled" | undefined
+  let commandSettled = false
   let commandError: unknown
   const queue: AiTextStreamChunk[] = []
   let wake: (() => void) | undefined
   const channel = new Channel<NativeStreamEvent>((event) => {
     if (event.requestId !== undefined && event.requestId !== requestId) return
+    if (terminal) return
     if (event.type === "text-delta" && typeof event.delta === "string") queue.push(event.delta)
     else if (event.type === "pet-action-suggestion") {
       const intent = parseNativePetActionSuggestion(event.intent)
-      if (intent) queue.push({ type: "pet-action-suggestion", intent })
-    } else if (event.type === "cancelled") rejectChannel?.(createAiChatAbortError())
-    else if (event.type === "completed") completed = true
+      if (intent) queue.push({
+        type: "pet-action-suggestion",
+        intent,
+        ...(event.source === "pi-pet-feedback" ? { trustedSource: "pi-pet-feedback" as const } : {}),
+      })
+    } else if (event.type === "chat-execution-started") {
+      const executionId = readExecutionId(event.executionId)
+      if (executionId && event.category === "work") {
+        queue.push({ type: "chat-execution-started", executionId, category: "work" })
+      }
+    } else if (event.type === "chat-execution-ended") {
+      const executionId = readExecutionId(event.executionId)
+      if (
+        executionId &&
+        event.category === "work" &&
+        (event.outcome === "succeeded" || event.outcome === "failed" || event.outcome === "cancelled")
+      ) {
+        queue.push({
+          type: "chat-execution-ended",
+          executionId,
+          category: "work",
+          outcome: event.outcome,
+        })
+      }
+    } else if (event.type === "cancelled") terminal ??= "cancelled"
+    else if (event.type === "completed") terminal ??= "completed"
     wake?.(); wake = undefined
   })
   const cancel = () => {
@@ -371,13 +393,19 @@ async function* streamNativeChatChannel(
   request.signal?.addEventListener("abort", cancel, { once: true })
   const command = createTauriTextChatCommandArgs(request)
   const pending = invoke(AI_TAURI_STREAM_TEXT_CHAT_COMMAND, { ...command, requestId, onEvent: channel as unknown as Record<string, unknown> })
-  void pending.catch((error) => { commandError = error; wake?.(); wake = undefined })
+  void pending.then(
+    () => { commandSettled = true; wake?.(); wake = undefined },
+    (error) => { commandSettled = true; commandError = error; wake?.(); wake = undefined },
+  )
   try {
-    while (!completed || queue.length) {
+    while (true) {
+      while (queue.length) yield queue.shift()!
+      if (terminal === "cancelled") throw createAiChatAbortError()
+      if (terminal === "completed") break
       throwIfAiChatAborted(request.signal)
       if (commandError !== undefined) throw commandError
-      if (!queue.length) await new Promise<void>((resolve, reject) => { wake = resolve; rejectChannel = reject })
-      while (queue.length) yield queue.shift()!
+      if (commandSettled) throw new Error("native-stream-ended-without-terminal-event")
+      await new Promise<void>((resolve) => { wake = resolve })
     }
     await pending
   } finally {
@@ -429,6 +457,10 @@ export function createTauriAiTextStreamRunner(
       const response = await invoke(AI_TAURI_TEXT_CHAT_COMMAND, createTauriTextChatCommandArgs(request))
       yield* streamNativeChatResponse(response)
     } catch (error) {
+      if (isAiChatAbortError(error)) {
+        throw error
+      }
+
       const nativeError = readNativeChatError(error)
       if (nativeError) {
         const diagnosticSummary = createNativeChatFailureDiagnosticSummary(

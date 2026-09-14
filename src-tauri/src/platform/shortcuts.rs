@@ -10,7 +10,6 @@ pub(crate) const SYSTEM_PRESENCE_SHORTCUT: &str = "CommandOrControl+Alt+P";
 pub(crate) fn resolve_pet_visibility_shortcut_action(
     snapshot: PetPresenceSnapshot,
 ) -> ShellPresenceAction {
-
     if snapshot.active_presence == PetPresenceTarget::ChatDocked {
         return if snapshot.chat_presence_folded {
             ShellPresenceAction::ShowPet
@@ -153,5 +152,4 @@ mod tests {
             ShellPresenceAction::ShowPet,
         );
     }
-
 }

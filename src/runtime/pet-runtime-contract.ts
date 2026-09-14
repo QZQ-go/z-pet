@@ -54,6 +54,7 @@ export type PetRuntimeAvailableActionGroupMode = PetMode;
 
 export type PetRuntimeActionGroupMode = Extract<
   PetMode,
+  | "working"
   | "feedback-head-pat"
   | "feedback-shy"
   | "feedback-phone-call"
@@ -97,6 +98,7 @@ export type PetRuntimeTriggerToken = Extract<
   | "ai.expression.happy"
   | "ai.expression.shy"
   | "ai.presence.thinking"
+  | "ai.presence.working"
 >;
 export interface PetRuntimeTriggerBindingTarget {
   actionGroupId: string;
@@ -104,9 +106,9 @@ export interface PetRuntimeTriggerBindingTarget {
 }
 
 export type PetRuntimeTriggerBindings = Record<
-  PetRuntimeTriggerToken,
+  Exclude<PetRuntimeTriggerToken, "ai.presence.working">,
   PetRuntimeTriggerBindingTarget | null
->;
+> & Partial<Record<"ai.presence.working", PetRuntimeTriggerBindingTarget | null>>;
 
 export interface PetRuntimeAnimationProjection {
   generation: number;

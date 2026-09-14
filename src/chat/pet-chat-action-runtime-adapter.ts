@@ -12,7 +12,10 @@ import type {
   PetRuntimeTriggerBindings,
   PetRuntimeTriggerToken,
 } from "../runtime/pet-runtime-contract";
-import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
+import type {
+  AiChatPresenceFeedbackSignal,
+  AiChatPresenceSlot,
+} from "./pet-chat-presence-feedback-router";
 
 type PlayActionGroupCommand = Extract<
   PetRuntimeCommand,
@@ -49,8 +52,8 @@ export interface DispatchPetChatActionSuggestedToRuntimeOptions {
 }
 
 export type PetChatPresenceFeedbackDispatchResult =
-  | { status: "accepted"; slot: "thinking"; reason: "trigger-bound" }
-  | { status: "accepted"; slot: "thinking"; reason: "presence-ended" }
+  | { status: "accepted"; slot: AiChatPresenceSlot; reason: "trigger-bound" }
+  | { status: "accepted"; slot: AiChatPresenceSlot; reason: "presence-ended" }
   | { status: "ignored"; reason: "unsupported-signal" }
   | {
       status: "rejected";
@@ -75,6 +78,8 @@ export type PetChatUserTouchDispatchResult =
 export interface DispatchPetChatPresenceFeedbackToRuntimeOptions {
   availableActionTokens?: readonly string[];
   triggerBindings?: PetRuntimeTriggerBindings;
+  presenceEndTarget?: PetRuntimeTriggerBindingTarget;
+  onPresenceStarted?: (target: PetRuntimeTriggerBindingTarget) => void;
   dispatchRuntimeCommand(
     command: PresenceActionGroupCommand,
   ): Promise<void | PetRuntimeCommandResult>;
@@ -104,7 +109,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isAiChatPresenceFeedbackSignal(
   value: unknown,
 ): value is AiChatPresenceFeedbackSignal {
-  if (!isRecord(value) || value.slot !== "thinking") {
+  if (!isRecord(value) || (value.slot !== "thinking" && value.slot !== "working")) {
     return false;
   }
 
@@ -342,22 +347,25 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
     return { status: "ignored", reason: "unsupported-signal" };
   }
 
-  if (signal.slot !== "thinking") {
-    return { status: "ignored", reason: "unsupported-signal" };
-  }
-
-  const target = options.triggerBindings?.["ai.presence.thinking"];
+  const triggerToken = signal.slot === "thinking"
+    ? "ai.presence.thinking"
+    : "ai.presence.working";
+  const target = signal.type === "presence-ended" && options.presenceEndTarget
+    ? options.presenceEndTarget
+    : options.triggerBindings?.[triggerToken];
 
   if (!target) {
     return { status: "rejected", reason: "trigger-disabled" };
   }
 
-  const availableActionTokenSet = new Set(
-    options.availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS,
-  );
+  if (!(signal.type === "presence-ended" && options.presenceEndTarget)) {
+    const availableActionTokenSet = new Set(
+      options.availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS,
+    );
 
-  if (!availableActionTokenSet.has(target.actionToken)) {
-    return { status: "rejected", reason: "action-unavailable" };
+    if (!availableActionTokenSet.has(target.actionToken)) {
+      return { status: "rejected", reason: "action-unavailable" };
+    }
   }
 
   if (signal.type === "presence-started") {
@@ -367,7 +375,9 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
       actionGroupId: target.actionGroupId,
     });
 
-    return { status: "accepted", slot: "thinking", reason: "trigger-bound" };
+    options.onPresenceStarted?.(target);
+
+    return { status: "accepted", slot: signal.slot, reason: "trigger-bound" };
   }
 
   await options.dispatchRuntimeCommand({
@@ -376,7 +386,7 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
     actionGroupId: target.actionGroupId,
   });
 
-  return { status: "accepted", slot: "thinking", reason: "presence-ended" };
+  return { status: "accepted", slot: signal.slot, reason: "presence-ended" };
 }
 
 export async function dispatchPetChatActionSuggestedToRuntime(

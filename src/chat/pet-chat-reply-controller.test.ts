@@ -235,7 +235,7 @@ describe('pet-chat-reply-controller', () => {
 		expect(result.shouldStop).toBe(false);
 	});
 
-	it('requests action persistence and runtime dispatch without adding messages', () => {
+	it('requests action persistence without dispatching before lifecycle completion', () => {
 		const event = {
 			type: 'pet-action-suggested',
 			conversationId: 'session-1',
@@ -260,10 +260,6 @@ describe('pet-chat-reply-controller', () => {
 				type: 'persist-action-suggestion',
 				event,
 				assistantMessage: undefined,
-			},
-			{
-				type: 'dispatch-action-suggestion',
-				event,
 			},
 		]);
 	});
@@ -350,13 +346,19 @@ describe('pet-chat-reply-controller', () => {
 			{
 				type: 'chat-text-delta',
 				conversationId: 'session-1',
-				messageId: 'reply-1',
+				messageId: 'old-message',
+				delta: '迟到内容',
+			},
+			{
+				type: 'chat-text-delta',
+				conversationId: 'session-1',
+				messageId: 'message-1',
 				delta: '收到啦',
 			},
 			{
 				type: 'chat-completed',
 				conversationId: 'session-1',
-				messageId: 'reply-1',
+				messageId: 'message-1',
 			},
 		]));
 		const controller = createPetChatReplyController({
@@ -421,6 +423,11 @@ describe('pet-chat-reply-controller', () => {
 		]);
 		expect(setThinkingSessionId).toHaveBeenLastCalledWith(undefined);
 		expect(render).toHaveBeenCalledTimes(2);
+		controller.cancelReply('session-1');
+		expect(lifecycleEvents.map((event) => event.type)).toEqual([
+			'chat-text-delta',
+			'chat-completed',
+		]);
 	});
 
 	it('uses createResponder with resolved AI settings', async () => {
@@ -429,7 +436,7 @@ describe('pet-chat-reply-controller', () => {
 			{
 				type: 'chat-completed',
 				conversationId: 'session-1',
-				messageId: 'reply-1',
+				messageId: 'message-1',
 			},
 		]));
 		const createResponder = vi.fn(async () => responder);
@@ -473,6 +480,7 @@ describe('pet-chat-reply-controller', () => {
 		const presenceEvents: AiChatEvent[] = [];
 		const controller = createPetChatReplyController({
 			createResponder: async () => {
+				session.currentMessageId = 'new-message-after-turn-start';
 				throw new Error('no provider');
 			},
 			getAiSettings: () => ({
@@ -498,6 +506,7 @@ describe('pet-chat-reply-controller', () => {
 		expect(lifecycleEvents).toEqual([
 			expect.objectContaining({
 				type: 'chat-failed',
+				messageId: 'message-1',
 				error: 'provider-unavailable',
 				recoverable: true,
 			}),
@@ -591,12 +600,12 @@ describe('pet-chat-reply-controller', () => {
 		let release: (() => void) | undefined;
 		const controller = createPetChatReplyController({
 			respond: ({ signal }) => (async function* () {
-				yield { type: 'chat-text-delta', conversationId: session.id, messageId: 'reply-1', delta: '部分回复' };
+				yield { type: 'chat-text-delta', conversationId: session.id, messageId: 'message-1', delta: '部分回复' };
 				await new Promise<void>((resolve) => {
 					release = resolve;
 					signal?.addEventListener('abort', () => resolve(), { once: true });
 				});
-				yield { type: 'chat-text-delta', conversationId: session.id, messageId: 'reply-1', delta: '迟到内容' };
+				yield { type: 'chat-text-delta', conversationId: session.id, messageId: 'message-1', delta: '迟到内容' };
 			})(),
 			getAiSettings: () => undefined,
 			getSessionById: () => session,
@@ -615,11 +624,13 @@ describe('pet-chat-reply-controller', () => {
 
 		const pending = controller.queueAiReply(session.id);
 		await vi.waitFor(() => expect(effects).toHaveLength(1));
+		session.currentMessageId = 'message-99';
 		controller.cancelReply(session.id);
 		release?.();
 		await pending;
 
 		expect(lifecycleEvents.map((event) => event.type)).toEqual(['chat-text-delta', 'chat-cancelled']);
+		expect(lifecycleEvents[1]).toMatchObject({ messageId: 'message-1' });
 		expect(effects).toHaveLength(1);
 		expect(effects.some((effect) => effect.type === 'start-title-task')).toBe(false);
 	});

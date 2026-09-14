@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { AiChatEvent } from "../ai/ai-chat-events";
 import {
   createAiChatPresenceFeedbackRouterState,
   routeAiChatPresenceFeedbackEvent,
@@ -7,207 +8,253 @@ import {
   type AiChatPresenceFeedbackSignal,
 } from "./pet-chat-presence-feedback-router";
 
-function routeEvents(events: Parameters<typeof routeAiChatPresenceFeedbackEvent>[0][]): {
+const started: AiChatEvent = {
+  type: "chat-started",
+  conversationId: "conversation-1",
+  messageId: "reply-1",
+  suiteId: "suite-1",
+  providerId: "openai",
+  modelId: "test-model",
+};
+
+function executionStarted(executionId: string): AiChatEvent {
+  return {
+    type: "chat-execution-started",
+    conversationId: "conversation-1",
+    messageId: "reply-1",
+    executionId,
+    category: "work",
+  };
+}
+
+function executionEnded(
+  executionId: string,
+  outcome: Extract<AiChatEvent, { type: "chat-execution-ended" }>["outcome"] = "succeeded",
+): Extract<AiChatEvent, { type: "chat-execution-ended" }> {
+  return {
+    type: "chat-execution-ended",
+    conversationId: "conversation-1",
+    messageId: "reply-1",
+    executionId,
+    category: "work",
+    outcome,
+  };
+}
+
+function routeEvents(events: AiChatEvent[]): {
   state: AiChatPresenceFeedbackRouterState;
   signals: AiChatPresenceFeedbackSignal[];
+  actions: Extract<AiChatEvent, { type: "pet-action-suggested" }>[];
 } {
   let state = createAiChatPresenceFeedbackRouterState();
   const signals: AiChatPresenceFeedbackSignal[] = [];
-
+  const actions: Extract<AiChatEvent, { type: "pet-action-suggested" }>[] = [];
   for (const event of events) {
     const result = routeAiChatPresenceFeedbackEvent(event, state);
     state = result.state;
     signals.push(...result.signals);
+    actions.push(...result.actionSuggestions);
   }
-
-  return { state, signals };
+  return { state, signals, actions };
 }
 
 describe("pet chat presence feedback router", () => {
-  it("starts thinking presence from chat-started", () => {
+  it("runs a pure text round through thinking and idle", () => {
     const { state, signals } = routeEvents([
-      {
-        type: "chat-started",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-        suiteId: "suite-1",
-        providerId: "openai",
-        modelId: "gpt-4o-mini",
-      },
+      started,
+      { type: "chat-text-delta", conversationId: "conversation-1", messageId: "reply-1", delta: "hi" },
+      { type: "chat-completed", conversationId: "conversation-1", messageId: "reply-1" },
     ]);
 
     expect(signals).toEqual([
-      {
-        type: "presence-started",
-        slot: "thinking",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-      },
+      { type: "presence-started", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1" },
+      { type: "presence-ended", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", reason: "first-text-delta" },
     ]);
-    expect(state.activeThinkingRound).toEqual({
-      conversationId: "conversation-1",
-      messageId: "reply-1",
-    });
+    expect(state.activeRound).toBeUndefined();
   });
 
-  it("ends thinking presence on the first text delta", () => {
-    const { state, signals } = routeEvents([
-      {
-        type: "chat-started",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-        suiteId: "suite-1",
-        providerId: "openai",
-        modelId: "gpt-4o-mini",
-      },
-      {
-        type: "chat-text-delta",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-        delta: "你好",
-      },
-      {
-        type: "chat-text-delta",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-        delta: "呀",
-      },
-    ]);
-
-    expect(signals).toEqual([
-      {
-        type: "presence-started",
-        slot: "thinking",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-      },
-      {
-        type: "presence-ended",
-        slot: "thinking",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-        reason: "first-text-delta",
-      },
-    ]);
-    expect(state.activeThinkingRound).toBeUndefined();
-  });
-
-  it("ends thinking presence on chat-failed", () => {
+  it("transitions one work execution from thinking to working and back", () => {
     const { signals } = routeEvents([
-      {
-        type: "chat-started",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-        suiteId: "suite-1",
-        providerId: "openai",
-        modelId: "gpt-4o-mini",
-      },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
-        error: "provider-unavailable",
-        recoverable: true,
-      },
+      started,
+      executionStarted("work-1"),
+      executionEnded("work-1"),
+      { type: "chat-text-delta", conversationId: "conversation-1", messageId: "reply-1", delta: "done" },
+      { type: "chat-completed", conversationId: "conversation-1", messageId: "reply-1" },
     ]);
+
+    expect(signals.map(({ type, slot }) => `${type}:${slot}`)).toEqual([
+      "presence-started:thinking",
+      "presence-ended:thinking",
+      "presence-started:working",
+      "presence-ended:working",
+      "presence-started:thinking",
+      "presence-ended:thinking",
+    ]);
+  });
+
+  it("repeats thinking and working for two serial executions", () => {
+    const { signals } = routeEvents([
+      started,
+      executionStarted("work-1"),
+      executionEnded("work-1"),
+      executionStarted("work-2"),
+      executionEnded("work-2", "failed"),
+      { type: "chat-text-delta", conversationId: "conversation-1", messageId: "reply-1", delta: "continued" },
+      { type: "chat-completed", conversationId: "conversation-1", messageId: "reply-1" },
+    ]);
+
+    expect(signals.map(({ type, slot }) => `${type}:${slot}`)).toEqual([
+      "presence-started:thinking",
+      "presence-ended:thinking",
+      "presence-started:working",
+      "presence-ended:working",
+      "presence-started:thinking",
+      "presence-ended:thinking",
+      "presence-started:working",
+      "presence-ended:working",
+      "presence-started:thinking",
+      "presence-ended:thinking",
+    ]);
+  });
+
+  it("keeps working until every overlapping execution ends", () => {
+    const { signals } = routeEvents([
+      started,
+      executionStarted("work-1"),
+      executionStarted("work-2"),
+      executionEnded("work-1"),
+      executionEnded("work-2"),
+    ]);
+
+    expect(signals.map(({ type, slot }) => `${type}:${slot}`)).toEqual([
+      "presence-started:thinking",
+      "presence-ended:thinking",
+      "presence-started:working",
+      "presence-ended:working",
+      "presence-started:thinking",
+    ]);
+  });
+
+  it("returns to idle when text already arrived before the last execution ended", () => {
+    const { signals } = routeEvents([
+      started,
+      executionStarted("work-1"),
+      { type: "chat-text-delta", conversationId: "conversation-1", messageId: "reply-1", delta: "partial" },
+      executionEnded("work-1"),
+    ]);
+
+    expect(signals.map(({ type, slot }) => `${type}:${slot}`)).toEqual([
+      "presence-started:thinking",
+      "presence-ended:thinking",
+      "presence-started:working",
+      "presence-ended:working",
+    ]);
+  });
+
+  it("dedupes execution events and ignores unknown or stale execution ids", () => {
+    const { signals } = routeEvents([
+      started,
+      executionEnded("unknown"),
+      executionStarted("work-1"),
+      executionStarted("work-1"),
+      {
+        type: "chat-execution-ended",
+        conversationId: "conversation-1",
+        messageId: "stale-reply",
+        executionId: "work-1",
+        category: "work",
+        outcome: "succeeded",
+      },
+      executionEnded("work-1"),
+      executionEnded("work-1"),
+    ]);
+
+    expect(signals).toHaveLength(5);
+  });
+
+  it.each([
+    ["chat-cancelled", "cancelled"],
+    ["chat-failed", "failed"],
+  ] as const)("cleans working presence on %s", (type, reason) => {
+    const terminal: AiChatEvent = type === "chat-cancelled"
+      ? { type, conversationId: "conversation-1", messageId: "reply-1" }
+      : { type, conversationId: "conversation-1", messageId: "reply-1", error: "unknown", recoverable: true };
+    const { state, signals } = routeEvents([started, executionStarted("work-1"), terminal]);
 
     expect(signals[signals.length - 1]).toEqual({
       type: "presence-ended",
-      slot: "thinking",
+      slot: "working",
       conversationId: "conversation-1",
       messageId: "reply-1",
-      reason: "failed",
+      reason,
     });
+    expect(state.activeRound).toBeUndefined();
   });
 
-  it("ends thinking presence on chat-cancelled", () => {
-    const { signals } = routeEvents([
-      { type: "chat-started", conversationId: "conversation-1", messageId: "reply-1", suiteId: "suite-1", providerId: "openai", modelId: "gpt-4o-mini" },
-      { type: "chat-cancelled", conversationId: "conversation-1", messageId: "reply-1" },
-    ]);
-    expect(signals[signals.length - 1]).toEqual({
-      type: "presence-ended", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1", reason: "cancelled",
-    });
-  });
-
-  it("dedupes thinking within one chat round and allows the next round", () => {
-    const { signals } = routeEvents([
-      {
-        type: "chat-started",
+  it("queues one final expression after presence and prefers structured over emoji", () => {
+    const emoji: AiChatEvent = {
+      type: "pet-action-suggested",
+      conversationId: "conversation-1",
+      messageId: "reply-1",
+      intent: {
+        schemaVersion: 1,
         conversationId: "conversation-1",
-        messageId: "reply-1",
         suiteId: "suite-1",
-        providerId: "openai",
-        modelId: "gpt-4o-mini",
-      },
-      {
-        type: "chat-started",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-        suiteId: "suite-1",
-        providerId: "openai",
-        modelId: "gpt-4o-mini",
-      },
-      {
-        type: "chat-completed",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-      },
-      {
-        type: "chat-started",
-        conversationId: "conversation-1",
-        messageId: "reply-2",
-        suiteId: "suite-1",
-        providerId: "openai",
-        modelId: "gpt-4o-mini",
-      },
-    ]);
-
-    expect(signals).toEqual([
-      {
-        type: "presence-started",
-        slot: "thinking",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-      },
-      {
-        type: "presence-ended",
-        slot: "thinking",
-        conversationId: "conversation-1",
-        messageId: "reply-1",
-        reason: "completed",
-      },
-      {
-        type: "presence-started",
-        slot: "thinking",
-        conversationId: "conversation-1",
-        messageId: "reply-2",
-      },
-    ]);
-  });
-
-  it("ignores placeholder lifecycle slots for MVP", () => {
-    const { signals } = routeEvents([
-      {
-        type: "pet-emotion-suggested",
-        conversationId: "conversation-1",
-        emotion: "happy",
-        intensity: "medium",
+        source: "assistant-emoji",
         reason: "assistant-reply",
+        actionToken: "expression-happy",
       },
-      {
-        type: "pet-action-suggested",
-        conversationId: "conversation-1",
-        intent: {
-          schemaVersion: 1,
-          conversationId: "conversation-1",
-          suiteId: "suite-1",
-          source: "assistant-emoji",
-          reason: "assistant-reply",
-          actionToken: "expression-happy",
-        },
-      },
+    };
+    const structured: AiChatEvent = {
+      ...emoji,
+      intent: { ...emoji.intent, source: "llm-tool-call", actionToken: "expression-confused" },
+    };
+    const { signals, actions } = routeEvents([
+      started,
+      executionStarted("work-1"),
+      emoji,
+      structured,
+      { type: "chat-completed", conversationId: "conversation-1", messageId: "reply-1" },
     ]);
 
-    expect(signals).toEqual([]);
+    expect(signals[signals.length - 1]).toMatchObject({ type: "presence-ended", slot: "working" });
+    expect(actions).toEqual([structured]);
+  });
+
+  it("drops queued expressions on failure and ignores late events after terminal", () => {
+    const action: AiChatEvent = {
+      type: "pet-action-suggested",
+      conversationId: "conversation-1",
+      messageId: "reply-1",
+      intent: {
+        schemaVersion: 1,
+        conversationId: "conversation-1",
+        suiteId: "suite-1",
+        source: "llm-tool-call",
+        reason: "assistant-reply",
+        actionToken: "expression-happy",
+      },
+    };
+    const { signals, actions } = routeEvents([
+      started,
+      action,
+      { type: "chat-failed", conversationId: "conversation-1", messageId: "reply-1", error: "unknown", recoverable: true },
+      executionStarted("late-work"),
+      action,
+      started,
+    ]);
+
+    expect(actions).toEqual([]);
+    expect(signals).toHaveLength(2);
+  });
+
+  it("supersedes an active round without leaving its presence running", () => {
+    const nextStarted: AiChatEvent = { ...started, messageId: "reply-2" };
+    const { signals } = routeEvents([started, executionStarted("work-1"), nextStarted]);
+
+    expect(signals.slice(-2)).toEqual([
+      { type: "presence-ended", slot: "working", conversationId: "conversation-1", messageId: "reply-1", reason: "superseded" },
+      { type: "presence-started", slot: "thinking", conversationId: "conversation-1", messageId: "reply-2" },
+    ]);
   });
 });

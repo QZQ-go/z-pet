@@ -220,7 +220,19 @@ pub(crate) fn create_ai_chat_command_error(
 ) -> AiChatCommandError {
     AiChatCommandError {
         kind: error.kind.clone(),
-        source: "provider-response".to_string(),
+        source: if matches!(
+            error.kind.as_str(),
+            "pi-node-missing"
+                | "pi-node-invalid"
+                | "pi-node-version"
+                | "pi-runtime-invalid"
+                | "pi-config-invalid"
+        ) {
+            "native-runner"
+        } else {
+            "provider-response"
+        }
+        .to_string(),
         diagnostic_summary: AiChatFailureDiagnosticSummary {
             provider_id: provider_id.to_string(),
             model_id: model_id.to_string(),

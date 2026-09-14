@@ -1,9 +1,7 @@
+#[cfg(target_os = "windows")]
+use crate::commands::native_pet_surface::{NativePetDcompFlipMode, NativePetDcompFrameStatistics};
 use crate::commands::native_pet_surface::{
     NativePetDcompSurfaceOpenRequest, NativePetSurfaceSnapshot,
-};
-#[cfg(target_os = "windows")]
-use crate::commands::native_pet_surface::{
-    NativePetDcompFlipMode, NativePetDcompFrameStatistics,
 };
 
 #[cfg(not(target_os = "windows"))]
@@ -152,19 +150,17 @@ mod windows_surface {
             UI::WindowsAndMessaging::GetMessagePos,
             UI::WindowsAndMessaging::{
                 CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-                GetWindowLongPtrW, GetWindowRect, IsWindowVisible,
-                LoadCursorW, MsgWaitForMultipleObjectsEx, PeekMessageW, PostThreadMessageW,
-                RegisterClassW, SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow,
-                TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
-                GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, HWND_NOTOPMOST, HWND_TOPMOST,
-                IDC_ARROW, MSG, MWMO_INPUTAVAILABLE, PM_NOREMOVE, PM_REMOVE, QS_ALLINPUT,
-                SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE,
-                WINDOWPOS, WINDOW_EX_STYLE, WM_APP,
-                WM_CANCELMODE, WM_CAPTURECHANGED, WM_CREATE, WM_DESTROY, WM_DPICHANGED,
-                WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY,
-                WM_NCHITTEST, WM_QUIT, WM_RBUTTONUP,
-                WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW,
-                WS_EX_TOPMOST, WS_POPUP,
+                GetWindowLongPtrW, GetWindowRect, IsWindowVisible, LoadCursorW,
+                MsgWaitForMultipleObjectsEx, PeekMessageW, PostThreadMessageW, RegisterClassW,
+                SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage,
+                CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, GWLP_USERDATA, HTCLIENT, HTTRANSPARENT,
+                HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, MSG, MWMO_INPUTAVAILABLE, PM_NOREMOVE,
+                PM_REMOVE, QS_ALLINPUT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+                SW_HIDE, SW_SHOWNOACTIVATE, WINDOWPOS, WINDOW_EX_STYLE, WM_APP, WM_CANCELMODE,
+                WM_CAPTURECHANGED, WM_CREATE, WM_DESTROY, WM_DPICHANGED, WM_LBUTTONDOWN,
+                WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST, WM_QUIT,
+                WM_RBUTTONUP, WM_WINDOWPOSCHANGING, WNDCLASSW, WS_EX_NOREDIRECTIONBITMAP,
+                WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
             },
         },
     };
@@ -186,8 +182,7 @@ mod windows_surface {
     const SURFACE_CONTENT_CACHE_LIMIT: usize = 8;
     const SURFACE_CONTENT_KEY_MAX_LEN: usize = 256;
     // WebView 依赖该子串识别“native 内容缓存被淘汰，需要携带完整像素重试”。
-    const SURFACE_CONTENT_CACHE_MISS_MESSAGE: &str =
-        "native pet DComp surface content cache miss";
+    const SURFACE_CONTENT_CACHE_MISS_MESSAGE: &str = "native pet DComp surface content cache miss";
 
     #[derive(Clone)]
     struct CachedSurfaceContent {
@@ -718,9 +713,8 @@ mod windows_surface {
                         if data.timer_tick_count % TOPMOST_WATCHDOG_TICK_INTERVAL == 0
                             && TOPMOST_ENFORCED.load(std::sync::atomic::Ordering::SeqCst)
                         {
-                            data.topmost_watchdog_reassert_count = data
-                                .topmost_watchdog_reassert_count
-                                .saturating_add(1);
+                            data.topmost_watchdog_reassert_count =
+                                data.topmost_watchdog_reassert_count.saturating_add(1);
                             let _ = SetWindowPos(
                                 hwnd,
                                 Some(HWND_TOPMOST),
@@ -830,7 +824,11 @@ mod windows_surface {
                         // 置顶层，setAlwaysOnTop(true) 不会在 band 内重排，只降
                         // DComp 才能让宿主（及其右键菜单）盖到桌宠上方。
                         if !hwnd.0.is_null() {
-                            let insert_after = if enforce { HWND_TOPMOST } else { HWND_NOTOPMOST };
+                            let insert_after = if enforce {
+                                HWND_TOPMOST
+                            } else {
+                                HWND_NOTOPMOST
+                            };
                             let _ = SetWindowPos(
                                 *hwnd,
                                 Some(insert_after),
@@ -1895,10 +1893,7 @@ mod windows_surface {
     /// 由按下时抓取偏移与光标屏幕坐标计算窗口新原点。
     /// 结果只依赖绝对坐标，与窗口当前所处位置无关，因此对连续
     /// 排队的移动事件幂等，不会累计漂移。
-    fn drag_window_origin(
-        grab_offset: (i32, i32),
-        cursor_screen: (i32, i32),
-    ) -> (i32, i32) {
+    fn drag_window_origin(grab_offset: (i32, i32), cursor_screen: (i32, i32)) -> (i32, i32) {
         (
             cursor_screen.0 - grab_offset.0,
             cursor_screen.1 - grab_offset.1,
@@ -2251,7 +2246,10 @@ mod windows_surface {
                 .expect("payloadless open should reuse cached content");
             assert_eq!(reused.width, 2);
             assert_eq!(reused.height, 1);
-            assert_eq!(reused.front_bgra_premultiplied, full.front_bgra_premultiplied);
+            assert_eq!(
+                reused.front_bgra_premultiplied,
+                full.front_bgra_premultiplied
+            );
             assert_eq!(reused.back_bgra_premultiplied, full.back_bgra_premultiplied);
         }
 
@@ -2272,12 +2270,18 @@ mod windows_surface {
         #[test]
         fn surface_config_reports_content_cache_miss_on_dimension_mismatch() {
             let key = "test-surface-content-dimension-mismatch";
-            resolve_surface_config(open_request(Some(key), "AAAAAAAAAAA=", "AAAAAAAAAAA=", 2, 1))
-                .expect("full open should decode");
+            resolve_surface_config(open_request(
+                Some(key),
+                "AAAAAAAAAAA=",
+                "AAAAAAAAAAA=",
+                2,
+                1,
+            ))
+            .expect("full open should decode");
 
             let error = resolve_surface_config(open_request(Some(key), "", "", 4, 1))
                 .map(|_| ())
-            .expect_err("dimension mismatch must not reuse cached content");
+                .expect_err("dimension mismatch must not reuse cached content");
             assert!(error.contains(SURFACE_CONTENT_CACHE_MISS_MESSAGE));
         }
 

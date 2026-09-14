@@ -61,6 +61,7 @@ export function createAiChatThinkingPresenceVisibilityController<TDispatchResult
       }
     | undefined;
   let pendingStop: TimerHandle | undefined;
+  let pendingEndSignal: AiChatPresenceFeedbackSignal | undefined;
 
   function cancelPending(): void {
     if (pendingStop === undefined) {
@@ -69,6 +70,7 @@ export function createAiChatThinkingPresenceVisibilityController<TDispatchResult
 
     clearTimeoutFn(pendingStop);
     pendingStop = undefined;
+    pendingEndSignal = undefined;
   }
 
   async function dispatchAndKeepAcceptedStart(
@@ -100,7 +102,12 @@ export function createAiChatThinkingPresenceVisibilityController<TDispatchResult
   return {
     async handle(signal) {
       if (signal.type === "presence-started") {
+        const pendingEnd = pendingEndSignal;
         cancelPending();
+        if (pendingEnd) {
+          activeThinking = undefined;
+          await dispatchSignal(pendingEnd);
+        }
         activeThinking = {
           roundKey: createRoundKey(signal),
           startedAtMs: getNowMs(),
@@ -122,6 +129,14 @@ export function createAiChatThinkingPresenceVisibilityController<TDispatchResult
         };
       }
 
+      if (signal.reason !== "first-text-delta") {
+        activeThinking = undefined;
+        return {
+          status: "dispatched",
+          result: await dispatchEndedSignal(signal),
+        };
+      }
+
       const remainingMs = Math.max(
         0,
         minVisibleMs - (getNowMs() - active.startedAtMs),
@@ -136,8 +151,10 @@ export function createAiChatThinkingPresenceVisibilityController<TDispatchResult
       }
 
       cancelPending();
+      pendingEndSignal = signal;
       pendingStop = setTimeoutFn(() => {
         pendingStop = undefined;
+        pendingEndSignal = undefined;
 
         if (activeThinking?.roundKey !== roundKey) {
           return;

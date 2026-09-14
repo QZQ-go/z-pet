@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-trigger-bindings";
 import {
 	mergePetSuiteActionGroupsV2FromLegacy,
 	projectPetSuiteActionGroupsV2,
@@ -320,5 +321,33 @@ describe("projectPetSuiteActionGroupsV2", () => {
 
 		expect(projection?.["pet-click.head"]).toBe("feedback-shy");
 		expect(projection?.["pet-click.body"]).toBeNull();
+	});
+
+	it("backfills the working trigger for old v2 suites without overriding an explicit disable", () => {
+		const workingGroup = {
+			id: "working",
+			source: "system" as const,
+			lifecycle: { state: "active" as const },
+			display: {},
+			behavior: {
+				stateGroupId: "working" as const,
+				trigger: { triggerRef: null },
+				motion: { selectedAppliedActionId: null },
+				duration: { type: "fixed" as const, durationMs: 5_000 },
+				returnTarget: { type: "idle" as const },
+			},
+			visual: {
+				slotRef: "working" as const,
+				materialPool: { materials: [] },
+			},
+		};
+		const actionGroupsV2 = { version: 2 as const, groups: [workingGroup] };
+
+		expect(projectPetTriggerBindingsFromActionGroupsV2(actionGroupsV2)?.["ai.presence.working"])
+			.toBe("working");
+		expect(projectPetTriggerBindingsFromActionGroupsV2(actionGroupsV2, {
+			...DEFAULT_PET_TRIGGER_BINDINGS,
+			"ai.presence.working": null,
+		})?.["ai.presence.working"]).toBeNull();
 	});
 });

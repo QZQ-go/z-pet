@@ -6,7 +6,7 @@
 
 ## 环境要求
 
-- Node.js 20+
+- Node.js 22.19+（22.x）或 24.x
 - Rust 工具链
 - 当前平台所需的 Tauri 依赖环境
 
@@ -81,6 +81,20 @@ npm run tauri dev
 - `npm run tauri dev`：看 Tauri 窗口、桌宠运行和壳层集成后的实际效果
 - `npm run dev` + `?view=playground`：看隔离的临时 UI demo / 样式 / 小交互
 
+### 可选 Pi 聊天执行器（macOS）
+
+开发启动：`npm run dev:pet:pi -- --open-chat`。`ZPET_PI_NODE` 可指定受支持的 Node 绝对路径；普通 `npm run dev:pet` 回到 native 后端。
+
+安装后的应用已包含 Pi 执行资源，用户自行安装 Node，再按 [Pi 配置说明](docs/architecture/ai/pi-execution-layer.done.md) 设置 `~/.zpet/pi-runtime.json`。当前仅支持 OpenCode Go 的 `deepseek-flash` / `kimi-k3` 文本请求；Windows / Linux 不启用 Pi。凭据仍在 z-pet 原有本机凭据库中配置。
+
+安装包可独立自检，不访问模型或凭据：
+
+```bash
+/Applications/z-pet.app/Contents/MacOS/z-pet --check-pi-runtime
+```
+
+Pi 第三方完整许可随包放在 `Contents/Resources/pi/licenses/`，清单见 [许可范围](ops/pi/third-party/README.md)。这份清单不替代项目自身和素材的许可决定，也不代表已经批准公开发行。
+
 ## 本地打包
 
 当前仓库已经提供按平台执行的本地打包命令：
@@ -124,3 +138,11 @@ npm run tauri:build:windows
 npm test
 npm run build
 ```
+
+## 许可证
+
+- 代码与文档：MIT，见 [LICENSE](LICENSE)。
+- 角色美术素材（`src/assets/` 下的小Z、Q小舞等 `pet-*.webp`）：CC BY-NC-SA 4.0，见 [src/assets/LICENSE.md](src/assets/LICENSE.md)。
+- `tools/` 下子模块与第三方许可文本遵循各自条款。
+
+决策记录见 [ADR 0002](docs/KB/decisions/0002-project-and-asset-licenses.md)。

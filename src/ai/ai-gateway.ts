@@ -8,6 +8,8 @@ import type {
 import {
   createChatCancelledEvent,
   createChatCompletedEvent,
+  createChatExecutionEndedEvent,
+  createChatExecutionStartedEvent,
   createChatFailedEvent,
   createChatStartedEvent,
   createChatTextDeltaEvent,
@@ -76,10 +78,24 @@ export type AiTextStreamPetActionSuggestion = Pick<
   "actionToken" | "emotion" | "intensity" | "durationHintMs" | "interruptPolicy" | "fallbackEmotion" | "confidence"
 >
 
-export type AiTextStreamChunk = string | {
-  type: "pet-action-suggestion"
-  intent: AiTextStreamPetActionSuggestion
-}
+export type AiTextStreamChunk =
+  | string
+  | {
+      type: "pet-action-suggestion"
+      intent: AiTextStreamPetActionSuggestion
+      trustedSource?: "pi-pet-feedback"
+    }
+  | {
+      type: "chat-execution-started"
+      executionId: string
+      category: "work"
+    }
+  | {
+      type: "chat-execution-ended"
+      executionId: string
+      category: "work"
+      outcome: "succeeded" | "failed" | "cancelled"
+    }
 
 export type AiTextStreamRunner = ((request: AiTextStreamRequest) => AsyncIterable<AiTextStreamChunk>) & {
   usesNativeCredentialBoundary?: boolean
@@ -570,7 +586,7 @@ export async function* streamAiTextChat(
     for await (const chunk of withAiChatCancellation(textStream, input.signal)) {
       if (typeof chunk !== "string") {
         if (chunk.type === "pet-action-suggestion") {
-          if (!AI_PET_ACTION_TOOL_CALLS_ENABLED) {
+          if (!AI_PET_ACTION_TOOL_CALLS_ENABLED && chunk.trustedSource !== "pi-pet-feedback") {
             continue
           }
 
@@ -579,7 +595,23 @@ export async function* streamAiTextChat(
           firstPetActionIntent ??= intent
           yield createPetActionSuggestedEvent({
             conversationId: input.conversationId,
+            messageId: input.messageId,
             intent,
+          })
+        } else if (chunk.type === "chat-execution-started") {
+          yield createChatExecutionStartedEvent({
+            conversationId: input.conversationId,
+            messageId: input.messageId,
+            executionId: chunk.executionId,
+            category: chunk.category,
+          })
+        } else if (chunk.type === "chat-execution-ended") {
+          yield createChatExecutionEndedEvent({
+            conversationId: input.conversationId,
+            messageId: input.messageId,
+            executionId: chunk.executionId,
+            category: chunk.category,
+            outcome: chunk.outcome,
           })
         }
         continue
@@ -619,9 +651,10 @@ export async function* streamAiTextChat(
 
     throwIfAiChatAborted(input.signal)
     const emojiEmotionSignal = extractEmojiEmotionSignal(assistantReplyText)
-    if (emojiEmotionSignal) {
+    if (emojiEmotionSignal && !hasPetActionSuggestion) {
       yield createPetActionSuggestedEvent({
         conversationId: input.conversationId,
+        messageId: input.messageId,
         intent: createEmojiEmotionPetActionIntent(emojiEmotionSignal, {
           conversationId: input.conversationId,
           suiteId: input.suiteId,

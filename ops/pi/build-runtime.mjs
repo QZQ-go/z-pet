@@ -1,0 +1,160 @@
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { builtinModules } from "node:module";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build, version as esbuildVersion } from "esbuild";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const SOURCE = fileURLToPath(new URL("./third-party/", import.meta.url));
+export const DEFAULT_OUTPUT = path.join(ROOT, "src-tauri/resources/pi");
+const SDK_VERSION = "0.85.1";
+const sha256 = (content) => createHash("sha256").update(content).digest("hex");
+const json = async (filename) => JSON.parse(await readFile(filename, "utf8"));
+const portable = (filename) => filename.split(path.sep).join("/");
+const builtins = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
+
+async function packageForInput(filename) {
+  let directory = path.dirname(path.resolve(ROOT, filename));
+  while (directory !== ROOT && directory !== path.dirname(directory)) {
+    const filename = path.join(directory, "package.json");
+    if (existsSync(filename)) {
+      const metadata = await json(filename);
+      if (metadata.name && metadata.version) return { directory, metadata };
+    }
+    directory = path.dirname(directory);
+  }
+  throw new Error(`Cannot locate package metadata: ${filename}`);
+}
+
+async function licenseFiles(directory, prefix = "") {
+  const matches = [];
+  for (const item of await readdir(path.join(directory, prefix), { withFileTypes: true })) {
+    const relative = path.join(prefix, item.name);
+    if (item.isDirectory() && item.name !== "node_modules") matches.push(...await licenseFiles(directory, relative));
+    else if (item.isFile() && /^(license|licence|copying|notice)([._-].*)?$/i.test(item.name)) matches.push(relative);
+  }
+  return matches.sort();
+}
+
+export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT } = {}) {
+  const destination = path.resolve(outputDirectory);
+  if (destination === ROOT || destination === path.dirname(destination) || existsSync(path.join(destination, ".git"))) {
+    throw new Error("Refusing to replace a repository or filesystem root");
+  }
+  if (existsSync(destination) && (await readdir(destination)).length) {
+    const previous = path.join(destination, "runtime-manifest.json");
+    if (!existsSync(previous) || (await json(previous)).entrypoint !== "worker.mjs") {
+      throw new Error("Refusing to replace a directory without a Pi runtime manifest");
+    }
+  }
+  const lockBytes = await readFile(path.join(ROOT, "package-lock.json"));
+  const lock = JSON.parse(lockBytes);
+  const inventory = await json(path.join(SOURCE, "runtime-dependencies.json"));
+  const reviewed = new Map(inventory.packages.map((entry) => [entry.name, entry]));
+  if (lock.packages["node_modules/esbuild"]?.version !== esbuildVersion) throw new Error("esbuild does not match package-lock.json");
+  for (const name of ["@earendil-works/pi-ai", "@earendil-works/pi-agent-core"]) {
+    if (lock.packages[`node_modules/${name}`]?.version !== SDK_VERSION) throw new Error(`Unexpected SDK version: ${name}`);
+  }
+
+  const result = await build({
+    absWorkingDir: ROOT, entryPoints: ["ops/pi/worker.mjs"], outfile: "worker.mjs",
+    bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
+    metafile: true, sourcemap: false, legalComments: "linked", charset: "utf8", logLevel: "silent",
+    banner: { js: "// Bundled for z-pet; dependency sources are combined and transformed by esbuild. See THIRD-PARTY-NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  });
+  if (result.warnings.length) throw new Error(`Pi bundling needs review: ${result.warnings.map((warning) => warning.text).join("; ")}`);
+  const output = result.metafile.outputs["worker.mjs"];
+  if (!output || output.imports.some((entry) => !entry.external || !builtins.has(entry.path))) {
+    throw new Error("Pi bundle contains unresolved non-Node imports");
+  }
+
+  const content = new Map(result.outputFiles.map((file) => [path.basename(file.path), file.contents]));
+  const included = new Map();
+  const sourceHashes = {};
+  for (const [filename, contribution] of Object.entries(output.inputs).sort(([a], [b]) => a.localeCompare(b))) {
+    if (!contribution.bytesInOutput) continue;
+    sourceHashes[portable(filename)] = sha256(await readFile(path.resolve(ROOT, filename)));
+    if (!filename.includes("node_modules/")) continue;
+    const pkg = await packageForInput(filename);
+    included.set(pkg.directory, pkg.metadata);
+  }
+
+  const packages = [];
+  for (const [directory, metadata] of [...included].sort(([, a], [, b]) => a.name.localeCompare(b.name))) {
+    const approval = reviewed.get(metadata.name);
+    const lockEntry = lock.packages[portable(path.relative(ROOT, directory))];
+    if (!approval || approval.version !== metadata.version || approval.license !== metadata.license
+      || lockEntry?.version !== metadata.version || !lockEntry.integrity) {
+      throw new Error(`Unreviewed or unlocked runtime dependency: ${metadata.name}@${metadata.version}`);
+    }
+    const prefix = `licenses/${metadata.name.replaceAll("/", "__")}@${metadata.version}`;
+    const licenses = await licenseFiles(directory);
+    const delivered = [];
+    for (const filename of [...licenses, ...(approval.attributionFiles ?? [])]) {
+      const target = `${prefix}/${portable(filename)}`;
+      content.set(target, await readFile(path.join(directory, filename)));
+      delivered.push(target);
+    }
+    if (approval.licenseOverride) {
+      const target = `${prefix}/LICENSE`;
+      content.set(target, await readFile(path.join(SOURCE, approval.licenseOverride)));
+      delivered.push(target);
+    } else if (!licenses.length) throw new Error(`Missing full license text: ${metadata.name}`);
+    packages.push({
+      name: metadata.name, version: metadata.version, license: metadata.license,
+      repository: metadata.repository, integrity: lockEntry.integrity,
+      licenseSource: approval.licenseSource ?? lockEntry.resolved,
+      licenseFiles: delivered,
+    });
+  }
+  for (const component of inventory.vendoredComponents) {
+    if (!content.has(component.licenseFile)) throw new Error(`Missing vendored license: ${component.name}`);
+  }
+
+  const notice = [
+    "Pi runtime third-party notices", "",
+    "This directory contains a z-pet worker and bundled third-party JavaScript. esbuild combines and transforms dependency source files; upstream packages are not modified on disk.",
+    "The complete license and copyright texts are in licenses/. Source-level legal comments are retained in worker.mjs.LEGAL.txt when emitted by esbuild.",
+    "Node.js is supplied by the user and is not redistributed in this resource directory.",
+    "This inventory covers only this Pi resource directory, not z-pet's own code, other application dependencies, artwork, fonts, or audio. It does not assign a license to z-pet or authorize public release.", "",
+    ...packages.map((entry) => `${entry.name}@${entry.version}: ${entry.license}\n  ${entry.licenseFiles.join("\n  ")}`),
+    "", "Vendored components:",
+    ...inventory.vendoredComponents.map((entry) => `${entry.name} (${entry.within}; ${entry.version}): ${entry.license}\n  ${entry.licenseFile}\n  ${entry.source}`), "",
+    "OpenAI also ships an ISC license for zod-to-json-schema. That license is retained conservatively even though its modules do not contribute to this worker.", "",
+  ].join("\n");
+  content.set("THIRD-PARTY-NOTICES.txt", Buffer.from(notice));
+  const manifest = {
+    schemaVersion: 1, protocolVersion: 3, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
+    platform: "darwin", node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false },
+    build: { tool: "esbuild", version: esbuildVersion, packageLockSha256: sha256(lockBytes), sourceSha256: sourceHashes },
+    packages, vendoredComponents: inventory.vendoredComponents,
+    files: Object.fromEntries([...content].sort(([a], [b]) => a.localeCompare(b)).map(([filename, bytes]) => [filename, { sha256: sha256(bytes), bytes: bytes.length }])),
+  };
+  content.set("runtime-manifest.json", Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
+
+  // Build in a sibling directory so a failed build cannot leave partial resources.
+  const staging = `${destination}.building-${process.pid}`;
+  await mkdir(path.dirname(destination), { recursive: true });
+  await rm(staging, { recursive: true, force: true });
+  await mkdir(staging);
+  try {
+    for (const [filename, bytes] of content) {
+      await mkdir(path.dirname(path.join(staging, filename)), { recursive: true });
+      await writeFile(path.join(staging, filename), bytes);
+    }
+    await rm(destination, { recursive: true, force: true });
+    await rename(staging, destination);
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
+  return { directory: destination, manifest, bytes: [...content.values()].reduce((total, bytes) => total + bytes.length, 0) };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  const args = process.argv.slice(2);
+  if (args.length && (args.length !== 2 || args[0] !== "--out-dir")) throw new Error("Usage: node ops/pi/build-runtime.mjs [--out-dir DIRECTORY]");
+  const result = await buildRuntime({ outputDirectory: args[1] });
+  console.log(`Pi ${result.manifest.sdkVersion}: ${result.manifest.packages.length} packages, ${result.bytes} bytes -> ${result.directory}`);
+}

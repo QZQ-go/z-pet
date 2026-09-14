@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+/src-tauri/resources/pi/
+/src-tauri/resources/pi.building-*/
 local
 .worktrees/
 .playwright-mcp/

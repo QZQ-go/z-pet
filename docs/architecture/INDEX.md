@@ -239,6 +239,10 @@
 
 ### `ai/`：AI provider、人格、凭据、事件与动作意图
 
+#### [ai/pi-execution-layer.done.md](./ai/pi-execution-layer.done.md)
+
+macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与能力回退、独立打包资源、许可交付和进程生命周期。
+
 #### [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)
 
 回答“AI 能力应该从哪里接进来、又不污染现有前端结构”。

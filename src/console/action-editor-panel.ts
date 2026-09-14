@@ -846,6 +846,10 @@ export function mountActionEditorPanelInteractions({
           return "ai.presence.thinking";
         }
 
+        if (actionGroupId === "working") {
+          return "ai.presence.working";
+        }
+
         return "ai.expression.happy";
       }
 

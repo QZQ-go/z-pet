@@ -88,7 +88,7 @@ describe("pet chat thinking presence visibility", () => {
 		expect(dispatchSignal).toHaveBeenCalledTimes(2);
 	});
 
-	it("cancels a pending stop when a new thinking round starts", async () => {
+	it("flushes a pending stop before a new thinking round starts", async () => {
 		vi.useFakeTimers();
 		const nextStartedSignal: AiChatPresenceFeedbackSignal = {
 			...startedSignal,
@@ -106,8 +106,29 @@ describe("pet chat thinking presence visibility", () => {
 		await controller.handle(nextStartedSignal);
 		await vi.advanceTimersByTimeAsync(PET_CHAT_THINKING_MIN_VISIBLE_MS);
 
-		expect(dispatchSignal).toHaveBeenCalledTimes(2);
+		expect(dispatchSignal).toHaveBeenCalledTimes(3);
 		expect(dispatchSignal).toHaveBeenNthCalledWith(1, startedSignal);
-		expect(dispatchSignal).toHaveBeenNthCalledWith(2, nextStartedSignal);
+		expect(dispatchSignal).toHaveBeenNthCalledWith(2, endedSignal);
+		expect(dispatchSignal).toHaveBeenNthCalledWith(3, nextStartedSignal);
+	});
+
+	it("ends thinking immediately when execution starts", async () => {
+		vi.useFakeTimers();
+		const dispatchSignal = vi.fn(async () => ({ status: "accepted" as const }));
+		const controller = createAiChatThinkingPresenceVisibilityController({
+			isAcceptedResult: isAcceptedTestResult,
+			dispatchSignal,
+		});
+		const executionEndedSignal: AiChatPresenceFeedbackSignal = {
+			...endedSignal,
+			reason: "execution-started",
+		};
+
+		await controller.handle(startedSignal);
+		await expect(controller.handle(executionEndedSignal)).resolves.toEqual({
+			status: "dispatched",
+			result: { status: "accepted" },
+		});
+		expect(dispatchSignal).toHaveBeenLastCalledWith(executionEndedSignal);
 	});
 });

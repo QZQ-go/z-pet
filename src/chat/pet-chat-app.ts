@@ -530,6 +530,19 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     appendTrace(createChatLifecycleTraceInput(event));
   }
 
+  let presenceFeedbackDispatchQueue = Promise.resolve();
+
+  function enqueuePresenceFeedbackEffect(
+    effect: () => Promise<void>,
+    onError?: (error: unknown) => void,
+  ): void {
+    presenceFeedbackDispatchQueue = presenceFeedbackDispatchQueue
+      .then(effect)
+      .catch((error) => {
+        onError?.(error);
+      });
+  }
+
   function routePresenceFeedback(event: AiChatEvent): void {
     const result = routeAiChatPresenceFeedbackEvent(event, presenceFeedbackState);
     presenceFeedbackState = result.state;
@@ -541,9 +554,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     for (const signal of result.signals) {
       appendTrace(createPresenceFeedbackSignalTraceInput(event, signal));
 
-      void dispatchPresenceFeedback(signal).catch((error) => {
-				appendTrace(createPresenceFeedbackFailedTraceInput(signal, error));
-			});
+      enqueuePresenceFeedbackEffect(async () => {
+        await dispatchPresenceFeedback(signal);
+      }, (error) => appendTrace(createPresenceFeedbackFailedTraceInput(signal, error)));
+    }
+
+    for (const actionSuggestion of result.actionSuggestions) {
+      enqueuePresenceFeedbackEffect(async () => {
+        await dispatchPetActionSuggestion(actionSuggestion);
+      });
     }
   }
 
@@ -1691,11 +1710,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           event: effect.event,
           assistantMessage: effect.assistantMessage,
         });
-        continue;
-      }
-
-      if (effect.type === 'dispatch-action-suggestion') {
-        void dispatchPetActionSuggestion(effect.event);
         continue;
       }
 

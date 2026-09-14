@@ -143,14 +143,14 @@ describe('pet chat bootstrap', () => {
       return streamEvents([
         {
           type: 'chat-text-delta',
-          conversationId: 'conversation-1',
-          messageId: 'reply-1',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
           delta: '第一版真实 AI 接入已连通。',
         },
         {
           type: 'chat-completed',
-          conversationId: 'conversation-1',
-          messageId: 'reply-1',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
         },
       ]);
     });
@@ -253,14 +253,15 @@ describe('pet chat bootstrap', () => {
   it('threads pet action suggestions from the mounted chat app to the host callback', async () => {
     const root = document.createElement('div');
     const onPetActionSuggested = vi.fn();
-    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () =>
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => (input) =>
       streamEvents([
         {
           type: 'pet-action-suggested',
-          conversationId: 'conversation-1',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
           intent: {
             schemaVersion: 1,
-            conversationId: 'conversation-1',
+            conversationId: input.conversationId ?? 'missing-conversation',
             suiteId: 'current-suite',
             source: 'classifier',
             reason: 'assistant-reply',
@@ -273,8 +274,8 @@ describe('pet chat bootstrap', () => {
         },
         {
           type: 'chat-completed',
-          conversationId: 'conversation-1',
-          messageId: 'reply-1',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
         },
       ]),
     );
@@ -295,10 +296,11 @@ describe('pet chat bootstrap', () => {
     await vi.waitFor(() => {
       expect(onPetActionSuggested).toHaveBeenCalledWith({
         type: 'pet-action-suggested',
-        conversationId: 'conversation-1',
+        conversationId: 'session-1',
+        messageId: 'message-1',
         intent: {
           schemaVersion: 1,
-          conversationId: 'conversation-1',
+          conversationId: 'session-1',
           suiteId: 'current-suite',
           source: 'classifier',
           reason: 'assistant-reply',
@@ -315,20 +317,20 @@ describe('pet chat bootstrap', () => {
   it('threads chat presence feedback from the mounted chat app to the host callback', async () => {
     const root = document.createElement('div');
     const onPresenceFeedback = vi.fn();
-    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () =>
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => (input) =>
       streamEvents([
         {
           type: 'chat-started',
-          conversationId: 'conversation-1',
-          messageId: 'reply-1',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
           suiteId: 'current-suite',
           providerId: 'openai',
           modelId: 'gpt-4o-mini',
         },
         {
           type: 'chat-completed',
-          conversationId: 'conversation-1',
-          messageId: 'reply-1',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
         },
       ]),
     );
@@ -350,8 +352,8 @@ describe('pet chat bootstrap', () => {
       expect(onPresenceFeedback).toHaveBeenCalledWith({
         type: 'presence-started',
         slot: 'thinking',
-        conversationId: 'conversation-1',
-        messageId: 'reply-1',
+        conversationId: 'session-1',
+        messageId: 'message-1',
       });
     });
   });
@@ -406,17 +408,17 @@ describe('pet chat bootstrap', () => {
         requestedSettings.push(aiSettings);
       }
 
-      return () => streamEvents([
+      return (input) => streamEvents([
         {
           type: 'chat-text-delta',
-          conversationId: 'conversation-1',
-          messageId: 'reply-1',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
           delta: aiSettings ? `${aiSettings.providerId}/${aiSettings.modelId}` : 'missing-settings',
         },
         {
           type: 'chat-completed',
-          conversationId: 'conversation-1',
-          messageId: 'reply-1',
+          conversationId: input.conversationId ?? 'missing-conversation',
+          messageId: input.messageId ?? 'missing-message',
         },
       ]);
     });

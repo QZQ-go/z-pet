@@ -6,7 +6,32 @@ export type AiChatErrorKind =
   | "rate-limited"
   | "request-timeout"
   | "unsupported-capability"
+  | "pi-node-missing"
+  | "pi-node-invalid"
+  | "pi-node-version"
+  | "pi-runtime-invalid"
+  | "pi-config-invalid"
   | "unknown"
+
+const AI_CHAT_ERROR_KINDS: Record<AiChatErrorKind, true> = {
+  "missing-credential": true,
+  "invalid-credential": true,
+  "provider-unavailable": true,
+  "model-unavailable": true,
+  "rate-limited": true,
+  "request-timeout": true,
+  "unsupported-capability": true,
+  "pi-node-missing": true,
+  "pi-node-invalid": true,
+  "pi-node-version": true,
+  "pi-runtime-invalid": true,
+  "pi-config-invalid": true,
+  unknown: true,
+}
+
+export function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(AI_CHAT_ERROR_KINDS, value)
+}
 
 export type AiChatFailureStage = "credential" | "request-build" | "chat-request" | "stream-parse"
 
@@ -61,6 +86,26 @@ export type AiChatTextDeltaEvent = {
   delta: string
 }
 
+export type AiChatExecutionCategory = "work"
+export type AiChatExecutionOutcome = "succeeded" | "failed" | "cancelled"
+
+export type AiChatExecutionStartedEvent = {
+  type: "chat-execution-started"
+  conversationId: string
+  messageId: string
+  executionId: string
+  category: AiChatExecutionCategory
+}
+
+export type AiChatExecutionEndedEvent = {
+  type: "chat-execution-ended"
+  conversationId: string
+  messageId: string
+  executionId: string
+  category: AiChatExecutionCategory
+  outcome: AiChatExecutionOutcome
+}
+
 export type AiChatCompletedEvent = {
   type: "chat-completed"
   conversationId: string
@@ -96,12 +141,15 @@ export type AiPetEmotionSuggestedEvent = {
 export type AiPetActionSuggestedEvent = {
   type: "pet-action-suggested"
   conversationId: string
+  messageId?: string
   intent: PetActionIntent
 }
 
 export type AiChatEvent =
   | AiChatStartedEvent
   | AiChatTextDeltaEvent
+  | AiChatExecutionStartedEvent
+  | AiChatExecutionEndedEvent
   | AiChatCompletedEvent
   | AiChatCancelledEvent
   | AiChatFailedEvent
@@ -110,6 +158,8 @@ export type AiChatEvent =
 
 export type CreateChatStartedInput = Omit<AiChatStartedEvent, "type">
 export type CreateChatTextDeltaInput = Omit<AiChatTextDeltaEvent, "type">
+export type CreateChatExecutionStartedInput = Omit<AiChatExecutionStartedEvent, "type">
+export type CreateChatExecutionEndedInput = Omit<AiChatExecutionEndedEvent, "type">
 export type CreateChatCompletedInput = Omit<AiChatCompletedEvent, "type">
 export type CreateChatFailedInput = Omit<AiChatFailedEvent, "type" | "recoverable"> & {
   recoverable?: boolean
@@ -138,6 +188,18 @@ export function createChatTextDeltaEvent(input: CreateChatTextDeltaInput): AiCha
     type: "chat-text-delta",
     ...input,
   }
+}
+
+export function createChatExecutionStartedEvent(
+  input: CreateChatExecutionStartedInput,
+): AiChatExecutionStartedEvent {
+  return { type: "chat-execution-started", ...input }
+}
+
+export function createChatExecutionEndedEvent(
+  input: CreateChatExecutionEndedInput,
+): AiChatExecutionEndedEvent {
+  return { type: "chat-execution-ended", ...input }
 }
 
 export function createChatCompletedEvent(input: CreateChatCompletedInput): AiChatCompletedEvent {

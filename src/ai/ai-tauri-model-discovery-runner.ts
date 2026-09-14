@@ -1,6 +1,6 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 
-import type { AiChatErrorKind } from "./ai-chat-events"
+import { isAiChatErrorKind } from "./ai-chat-events"
 import {
   type AiModelDiscoveryRequest,
   type AiModelDiscoveryResult,
@@ -28,19 +28,6 @@ type TauriModelDiscoveryCommandArgs = {
   credentialPolicy?: AiModelDiscoveryRequest["credentialPolicy"]
   baseUrl?: string
   modelDiscovery?: AiModelDiscoveryRequest["modelDiscovery"]
-}
-
-function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
-  return (
-    value === "missing-credential" ||
-    value === "invalid-credential" ||
-    value === "provider-unavailable" ||
-    value === "model-unavailable" ||
-    value === "rate-limited" ||
-    value === "request-timeout" ||
-    value === "unsupported-capability" ||
-    value === "unknown"
-  )
 }
 
 function createTauriModelDiscoveryCommandArgs(

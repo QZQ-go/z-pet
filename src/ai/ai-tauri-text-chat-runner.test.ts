@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest"
+import { afterEach, describe, expect, test, vi } from "vitest"
 
 import type { AiTextStreamChunk, AiTextStreamError, AiTextStreamRequest } from "./ai-gateway"
 import { AI_TAURI_TEXT_CHAT_COMMAND, createTauriAiTextStreamRunner } from "./ai-tauri-text-chat-runner"
@@ -18,6 +18,14 @@ const expandedExpressionActionTokens = [
   "expression-confused",
 ] as const
 
+const piRuntimeErrorKinds = [
+  "pi-node-missing",
+  "pi-node-invalid",
+  "pi-node-version",
+  "pi-runtime-invalid",
+  "pi-config-invalid",
+] as const
+
 async function collectText(stream: AsyncIterable<AiTextStreamChunk>): Promise<AiTextStreamChunk[]> {
   const chunks: AiTextStreamChunk[] = []
 
@@ -28,7 +36,29 @@ async function collectText(stream: AsyncIterable<AiTextStreamChunk>): Promise<Ai
   return chunks
 }
 
+function installNativeChannelHarness() {
+  let callback: ((message: { index: number; message: unknown }) => void) | undefined
+  vi.stubGlobal("window", {
+    __TAURI_INTERNALS__: {
+      transformCallback(next: typeof callback) {
+        callback = next
+        return 1
+      },
+      unregisterCallback: vi.fn(),
+    },
+  })
+
+  return {
+    emit(index: number, message: unknown) {
+      if (!callback) throw new Error("Native channel callback is not installed")
+      callback({ index, message })
+    },
+  }
+}
+
 describe("Tauri AI text chat runner", () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
   test("calls the native chat command without passing the API key through command args", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
@@ -166,6 +196,69 @@ describe("Tauri AI text chat runner", () => {
     },
   )
 
+  test("streams validated execution lifecycle and trusted Pi pet feedback chunks", async () => {
+    const channel = installNativeChannelHarness()
+    const runner = createTauriAiTextStreamRunner({
+      async streamInvoke() {
+        channel.emit(0, { type: "chat-execution-started", executionId: " work-1 ", category: "work" })
+        channel.emit(1, { type: "chat-execution-started", executionId: "x".repeat(129), category: "work" })
+        channel.emit(2, { type: "text-delta", delta: "完成" })
+        channel.emit(3, {
+          type: "pet-action-suggestion",
+          source: "pi-pet-feedback",
+          intent: { actionToken: "expression-happy", confidence: 0.9 },
+        })
+        channel.emit(4, { type: "chat-execution-ended", executionId: "work-1", category: "work", outcome: "succeeded" })
+        channel.emit(5, { type: "completed" })
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      trace: { traceId: "chat:conversation-1:message-1", conversationId: "conversation-1", messageId: "message-1" },
+    }))).resolves.toEqual([
+      { type: "chat-execution-started", executionId: "work-1", category: "work" },
+      "完成",
+      {
+        type: "pet-action-suggestion",
+        trustedSource: "pi-pet-feedback",
+        intent: { actionToken: "expression-happy", confidence: 0.9 },
+      },
+      { type: "chat-execution-ended", executionId: "work-1", category: "work", outcome: "succeeded" },
+    ])
+  })
+
+  test("drains a queued execution end before a sticky cancellation and command failure", async () => {
+    const channel = installNativeChannelHarness()
+    const runner = createTauriAiTextStreamRunner({
+      async streamInvoke() {
+        channel.emit(0, { type: "chat-execution-started", executionId: "work-1", category: "work" })
+        channel.emit(1, { type: "chat-execution-ended", executionId: "work-1", category: "work", outcome: "cancelled" })
+        channel.emit(2, { type: "cancelled" })
+        throw new Error("late native command failure")
+      },
+    })
+    const chunks: AiTextStreamChunk[] = []
+    let caught: unknown
+
+    try {
+      for await (const chunk of runner({
+        ...baseRequest,
+        trace: { traceId: "chat:conversation-1:message-1", conversationId: "conversation-1", messageId: "message-1" },
+      })) {
+        chunks.push(chunk)
+      }
+    } catch (error) {
+      caught = error
+    }
+
+    expect(chunks).toEqual([
+      { type: "chat-execution-started", executionId: "work-1", category: "work" },
+      { type: "chat-execution-ended", executionId: "work-1", category: "work", outcome: "cancelled" },
+    ])
+    expect(caught).toMatchObject({ name: "AbortError" })
+  })
+
   test("maps native error categories to AiTextStreamError", async () => {
     const traceEvents: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
@@ -235,6 +328,67 @@ describe("Tauri AI text chat runner", () => {
       }),
     }))
     expect(JSON.stringify(traceEvents)).not.toContain("provider-secret")
+  })
+
+  test.each(piRuntimeErrorKinds.flatMap((kind) => [
+    { kind, streaming: false },
+    { kind, streaming: true },
+  ]))("preserves $kind from native startup (streaming: $streaming) without local details", async ({ kind, streaming }) => {
+    if (streaming) {
+      vi.stubGlobal("window", { __TAURI_INTERNALS__: { transformCallback: () => 1 } })
+    }
+    const traceEvents: unknown[] = []
+    const fail = async () => {
+      throw {
+        kind,
+        source: "native-runner",
+        message: "Node failed: /Users/private/runtime/node, secret-runtime-token",
+        diagnosticSummary: {
+          errorKind: kind,
+          failureStage: "request-build",
+          nodePath: "/Users/private/runtime/node",
+          rawPayload: "secret-runtime-token",
+        },
+      }
+    }
+    const runner = createTauriAiTextStreamRunner({
+      invoke: fail,
+      ...(streaming ? { streamInvoke: fail } : {}),
+    })
+    let caught: unknown
+    try {
+      await collectText(runner({
+        ...baseRequest,
+        trace: {
+          traceId: "chat:conversation-1:message-1",
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          appendTrace(event) { traceEvents.push(event) },
+        },
+      }))
+    } catch (error) {
+      caught = error
+    }
+
+    expect(caught).toMatchObject({
+      message: kind,
+      chatErrorKind: kind,
+      failureSource: "native-runner",
+      diagnosticSummary: {
+        providerId: baseRequest.providerId,
+        modelId: baseRequest.modelId,
+        errorKind: kind,
+        failureStage: "request-build",
+      },
+    } satisfies Partial<AiTextStreamError>)
+    expect(traceEvents).toContainEqual(expect.objectContaining({
+      result: "failed",
+      reason: kind,
+      payloadSummary: expect.objectContaining({ diagnosticFailureStage: "request-build" }),
+    }))
+    const serialized = JSON.stringify({ caught, traceEvents })
+    expect(serialized).not.toContain("/Users/private")
+    expect(serialized).not.toContain("secret-runtime-token")
   })
 
   test("preserves native diagnostic summaries without leaking raw provider payloads", async () => {

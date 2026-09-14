@@ -5,11 +5,11 @@ use super::types::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::process::{Child, ChildStdin, ChildStdout};
 
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
@@ -17,9 +17,17 @@ const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FRAMES: usize = 32768;
 
 pub(super) fn selected(provider: &str, model: &str, format: &str, base: Option<&str>) -> bool {
-    cfg!(debug_assertions)
-        && std::env::var("ZPET_AI_BACKEND").as_deref() == Ok("pi")
-        && supports_route(provider, model, format, base)
+    super::pi_runtime::enabled() && supports_route(provider, model, format, base)
+}
+
+pub(super) fn supports_request(tools: bool, messages: &[AiTextOnlyChatMessage]) -> bool {
+    !tools
+        && !messages.iter().any(|message| {
+            message
+                .parts
+                .iter()
+                .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
+        })
 }
 
 fn supports_route(provider: &str, model: &str, format: &str, base: Option<&str>) -> bool {
@@ -39,6 +47,7 @@ fn request(
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
     file_tools: bool,
+    pet_feedback: bool,
 ) -> Result<Vec<u8>, AiNativeChatError> {
     if tools
         || messages.len() > 128
@@ -72,7 +81,7 @@ fn request(
         ));
     }
     let bytes = serde_json::to_vec(&json!({
-        "version": 2, "model": model, "baseUrl": "https://opencode.ai/zen/go/v1", "apiKey": key, "messages": messages, "fileTools": file_tools,
+        "version": 3, "model": model, "baseUrl": "https://opencode.ai/zen/go/v1", "apiKey": key, "messages": messages, "fileTools": file_tools, "petFeedback": pet_feedback,
     })).map_err(|_| unavailable())?;
     if bytes.len() > MAX_REQUEST_BYTES {
         return Err(AiNativeChatError::with_stage(
@@ -95,6 +104,7 @@ struct Frame {
 enum Event {
     Ready {
         sdk: String,
+        node: String,
     },
     TextDelta {
         delta: String,
@@ -114,7 +124,117 @@ enum Event {
 #[derive(Debug)]
 pub(super) enum StreamItem {
     Text(String),
-    ToolCall { id: String, arguments: Value },
+    WorkToolCall {
+        id: String,
+        arguments: Value,
+    },
+    PetActionToolCall {
+        id: String,
+        suggestion: Option<super::types::OpenAiPetActionSuggestion>,
+    },
+}
+
+#[derive(Debug)]
+enum PendingToolKind {
+    Work,
+    PetAction,
+}
+
+#[derive(Debug)]
+struct PendingTool {
+    id: String,
+    kind: PendingToolKind,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PiPetActionSuggestion {
+    action_token: String,
+    emotion: Option<String>,
+    intensity: Option<String>,
+    duration_hint_ms: Option<u64>,
+    interrupt_policy: Option<String>,
+    fallback_emotion: Option<String>,
+    confidence: Option<f64>,
+}
+
+fn parse_pet_action_suggestion(value: Value) -> Option<super::types::OpenAiPetActionSuggestion> {
+    let suggestion: PiPetActionSuggestion = serde_json::from_value(value).ok()?;
+    if !super::types::PET_ACTION_TOOL_ACTION_TOKENS.contains(&suggestion.action_token.as_str())
+        || suggestion.emotion.as_deref().is_some_and(|value| {
+            !matches!(
+                value,
+                "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
+            )
+        })
+        || suggestion
+            .intensity
+            .as_deref()
+            .is_some_and(|value| !matches!(value, "low" | "medium" | "high"))
+        || suggestion
+            .duration_hint_ms
+            .is_some_and(|value| !(250..=10_000).contains(&value))
+        || suggestion
+            .interrupt_policy
+            .as_deref()
+            .is_some_and(|value| !matches!(value, "never" | "if-idle" | "if-lower-priority"))
+        || suggestion.fallback_emotion.as_deref().is_some_and(|value| {
+            !matches!(
+                value,
+                "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
+            )
+        })
+        || suggestion
+            .confidence
+            .is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value))
+    {
+        return None;
+    }
+
+    Some(super::types::OpenAiPetActionSuggestion {
+        action_token: Some(suggestion.action_token),
+        emotion: suggestion.emotion,
+        intensity: suggestion.intensity,
+        duration_hint_ms: suggestion.duration_hint_ms,
+        interrupt_policy: suggestion.interrupt_policy,
+        fallback_emotion: suggestion.fallback_emotion,
+        confidence: suggestion.confidence,
+    })
+}
+
+fn valid_tool_result(kind: &PendingToolKind, value: &Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    match kind {
+        PendingToolKind::Work if value["ok"] == true => {
+            object.len() == 3
+                && value["code"] == "created"
+                && value["bytes"].as_u64().is_some_and(|bytes| bytes <= 16_384)
+        }
+        PendingToolKind::Work => {
+            object.len() == 2
+                && value["ok"] == false
+                && value["code"].as_str().is_some_and(|code| {
+                    matches!(
+                        code,
+                        "invalid-arguments"
+                            | "invalid-path"
+                            | "already-exists"
+                            | "content-too-large"
+                            | "cancelled"
+                            | "io-error"
+                            | "tool-budget"
+                            | "unsupported-platform"
+                    )
+                })
+        }
+        PendingToolKind::PetAction => {
+            object.len() == 2
+                && ((value["ok"] == true && value["code"] == "accepted")
+                    || (value["ok"] == false && value["code"] == "rejected"))
+        }
+    }
 }
 
 pub(super) struct TextStream {
@@ -122,8 +242,11 @@ pub(super) struct TextStream {
     stdout: BufReader<ChildStdout>,
     stdin: Option<ChildStdin>,
     file_tools: bool,
+    pet_feedback: bool,
     tool_count: usize,
-    pending_tool: Option<String>,
+    file_tool_count: usize,
+    pet_action_tool_count: usize,
+    pending_tool: Option<PendingTool>,
     has_text: bool,
     bytes: usize,
     frames: usize,
@@ -136,22 +259,29 @@ impl TextStream {
         script: &Path,
         request: &[u8],
         file_tools: bool,
+        pet_feedback: bool,
     ) -> Result<Self, AiNativeChatError> {
-        let mut command = Command::new(node);
+        let mut stream = Self::launch(node, script, file_tools, pet_feedback).await?;
+        let stdin = stream.stdin.as_mut().ok_or_else(unavailable)?;
+        stdin.write_all(request).await.map_err(|_| unavailable())?;
+        stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
+        stdin.flush().await.map_err(|_| unavailable())?;
+        Ok(stream)
+    }
+
+    async fn launch(
+        node: &Path,
+        script: &Path,
+        file_tools: bool,
+        pet_feedback: bool,
+    ) -> Result<Self, AiNativeChatError> {
+        let mut command = super::pi_runtime::clean_command(node);
         command
             .arg(script)
-            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .current_dir(script.parent().ok_or_else(unavailable)?)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .env_clear()
-            .kill_on_drop(true);
-        // Do not inherit NODE_OPTIONS, ambient provider credentials, or unrelated app secrets.
-        for name in ["PATH", "SystemRoot", "WINDIR", "TEMP", "TMP"] {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
+            .stderr(Stdio::null());
         let mut child = command.spawn().map_err(|_| unavailable())?;
         let stdout = child.stdout.take().ok_or_else(unavailable)?;
         let stdin = child.stdin.take().ok_or_else(unavailable)?;
@@ -160,7 +290,10 @@ impl TextStream {
             stdout: BufReader::new(stdout),
             stdin: Some(stdin),
             file_tools,
+            pet_feedback,
             tool_count: 0,
+            file_tool_count: 0,
+            pet_action_tool_count: 0,
             pending_tool: None,
             has_text: false,
             bytes: 0,
@@ -168,13 +301,11 @@ impl TextStream {
             finished: false,
         };
         match stream.frame().await?.event {
-            Event::Ready { sdk } if sdk == "0.85.1" => {}
+            Event::Ready { sdk, node }
+                if sdk == "0.85.1" && super::pi_runtime::supported_version(&format!("v{node}")) => {
+            }
             _ => return Err(unavailable()),
         }
-        let stdin = stream.stdin.as_mut().ok_or_else(unavailable)?;
-        stdin.write_all(request).await.map_err(|_| unavailable())?;
-        stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
-        stdin.flush().await.map_err(|_| unavailable())?;
         Ok(stream)
     }
 
@@ -197,7 +328,7 @@ impl TextStream {
             return Err(unavailable());
         }
         let frame: Frame = serde_json::from_slice(&bytes).map_err(|_| unavailable())?;
-        if frame.version != 2 {
+        if frame.version != 3 {
             return Err(unavailable());
         }
         Ok(frame)
@@ -227,14 +358,38 @@ impl TextStream {
                 id,
                 name,
                 arguments,
-            } if self.file_tools
-                && self.tool_count < 3
+            } if id == format!("tool-{}", self.tool_count + 1)
                 && name == "create_text_file"
-                && id == format!("tool-{}", self.tool_count + 1) =>
+                && self.file_tools
+                && self.file_tool_count < 3 =>
             {
                 self.tool_count += 1;
-                self.pending_tool = Some(id.clone());
-                Ok(Some(StreamItem::ToolCall { id, arguments }))
+                self.file_tool_count += 1;
+                self.pending_tool = Some(PendingTool {
+                    id: id.clone(),
+                    kind: PendingToolKind::Work,
+                });
+                Ok(Some(StreamItem::WorkToolCall { id, arguments }))
+            }
+            Event::ToolCall {
+                id,
+                name,
+                arguments,
+            } if id == format!("tool-{}", self.tool_count + 1)
+                && name == "suggest_pet_action"
+                && self.pet_feedback
+                && self.pet_action_tool_count < 1 =>
+            {
+                self.tool_count += 1;
+                self.pet_action_tool_count += 1;
+                self.pending_tool = Some(PendingTool {
+                    id: id.clone(),
+                    kind: PendingToolKind::PetAction,
+                });
+                Ok(Some(StreamItem::PetActionToolCall {
+                    id,
+                    suggestion: parse_pet_action_suggestion(arguments),
+                }))
             }
             Event::Completed if self.has_text => {
                 self.stdin.take();
@@ -284,11 +439,16 @@ impl TextStream {
         id: &str,
         result: Value,
     ) -> Result<(), AiNativeChatError> {
-        if self.pending_tool.as_deref() != Some(id) {
+        let pending = self
+            .pending_tool
+            .as_ref()
+            .filter(|pending| pending.id == id)
+            .ok_or_else(unavailable)?;
+        if !valid_tool_result(&pending.kind, &result) {
             return Err(unavailable());
         }
         let mut bytes =
-            serde_json::to_vec(&json!({"version":2,"type":"tool-result","id":id,"result":result}))
+            serde_json::to_vec(&json!({"version":3,"type":"tool-result","id":id,"result":result}))
                 .map_err(|_| unavailable())?;
         if bytes.len() > 1024 {
             return Err(unavailable());
@@ -302,16 +462,22 @@ impl TextStream {
     }
 
     pub(super) async fn cancel(&mut self) {
+        self.finished = true;
+        self.pending_tool = None;
+        self.stdin.take();
         let _ = self.child.kill().await;
     }
 }
 
-fn node_path() -> Result<PathBuf, AiNativeChatError> {
-    let path = PathBuf::from(std::env::var_os("ZPET_PI_NODE").ok_or_else(unavailable)?);
-    if !path.is_absolute() || !path.is_file() {
-        return Err(unavailable());
-    }
-    Ok(path)
+pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let (node, script) = super::pi_runtime::resolve().await?;
+        let mut stream = TextStream::launch(&node, &script, false, false).await?;
+        stream.cancel().await;
+        Ok(())
+    })
+    .await
+    .map_err(|_| AiNativeChatError::with_stage("pi-runtime-invalid", "request-build"))?
 }
 
 pub(super) async fn start_text_stream(
@@ -320,7 +486,7 @@ pub(super) async fn start_text_stream(
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
 ) -> Result<TextStream, AiNativeChatError> {
-    start_stream(model, key, messages, tools, false).await
+    start_stream(model, key, messages, tools, false, false).await
 }
 
 pub(super) async fn start_stream(
@@ -329,10 +495,11 @@ pub(super) async fn start_stream(
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
     file_tools: bool,
+    pet_feedback: bool,
 ) -> Result<TextStream, AiNativeChatError> {
-    let bytes = request(model, key, messages, tools, file_tools)?;
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/worker.mjs");
-    TextStream::spawn(&node_path()?, &script, &bytes, file_tools).await
+    let bytes = request(model, key, messages, tools, file_tools, pet_feedback)?;
+    let (node, script) = super::pi_runtime::resolve().await?;
+    TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback).await
 }
 
 pub(super) async fn complete_text_chat(

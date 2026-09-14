@@ -440,6 +440,48 @@ describe("pet-chat-app", () => {
 		expect(sessionIds[1]).not.toBe(firstSession);
 	});
 
+	it("cancels an active turn on suite change and rejects late text and actions", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		const onPetEmotionSuggested = vi.fn();
+		let observed: PetChatResponderInput | undefined;
+		let release: (() => void) | undefined;
+		let finished = false;
+		const controller = mountPetChatApp(root, {
+			conversationStore,
+			companionIdentity: { name: "A", suiteId: "suite-a" },
+			onPetEmotionSuggested,
+			respond: (input) => (async function* () {
+				observed = input;
+				const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
+				try {
+					yield { type: "chat-started" as const, ...ids, suiteId: "suite-a", providerId: "mock", modelId: "mock" };
+					await new Promise<void>((resolve) => { release = resolve; });
+					yield { type: "chat-text-delta" as const, ...ids, delta: "LATE-SUITE-REPLY" };
+					yield { type: "pet-emotion-suggested" as const, conversationId: ids.conversationId, emotion: "happy" as const, intensity: "low" as const, reason: "assistant-reply" as const };
+					yield { type: "chat-completed" as const, ...ids };
+				} finally { finished = true; }
+			})(),
+		});
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		input.value = "before suite switch";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")?.click();
+		await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+		controller.setCompanionIdentity({ name: "B", suiteId: "suite-b" });
+		expect(observed?.signal?.aborted).toBe(true);
+		release?.();
+		await vi.waitFor(() => expect(finished).toBe(true));
+		expect(root.textContent).not.toContain("LATE-SUITE-REPLY");
+		expect(onPetEmotionSuggested).not.toHaveBeenCalled();
+		const sessions = await conversationStore.listSessions();
+		for (const session of sessions) {
+			const saved = await conversationStore.getSession({ sessionId: session.id });
+			expect(JSON.stringify(saved)).not.toContain("LATE-SUITE-REPLY");
+		}
+		controller.dispose();
+	});
+
 	it("forks an untagged legacy session before sending and omits its history", async () => {
 		const root = document.createElement("div");
 		const observed: PetChatResponderInput[] = [];
@@ -2460,28 +2502,28 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-started",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						suiteId: "current-suite",
 						providerId: "openai",
 						modelId: "gpt-4o-mini",
 					},
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "当然，",
 					},
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "我们一起工作。",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -2509,14 +2551,14 @@ describe("pet-chat-app", () => {
 		expect(onPresenceFeedback).toHaveBeenCalledWith({
 			type: "presence-started",
 			slot: "thinking",
-			conversationId: "chat-1",
-			messageId: "reply-1",
+			conversationId: "session-1",
+			messageId: "message-1",
 		});
 		expect(onPresenceFeedback).toHaveBeenCalledWith({
 			type: "presence-ended",
 			slot: "thinking",
-			conversationId: "chat-1",
-			messageId: "reply-1",
+			conversationId: "session-1",
+			messageId: "message-1",
 			reason: "first-text-delta",
 		});
 		expect(submittedMessages).toEqual([
@@ -2532,6 +2574,64 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
+	});
+
+	it("serializes working presence cleanup before the round's final expression", async () => {
+		const root = document.createElement("div");
+		const dispatchOrder: string[] = [];
+
+		mountPetChatApp(root, {
+			onPresenceFeedback(signal) {
+				dispatchOrder.push(`${signal.type}:${signal.slot}`);
+			},
+			onPetActionSuggested(event) {
+				dispatchOrder.push(`action:${event.intent.actionToken}`);
+			},
+			respond(input) {
+				const conversationId = input.conversationId ?? "missing-conversation";
+				const messageId = input.messageId ?? "missing-message";
+				return streamEvents([
+					{ type: "chat-execution-started", conversationId, messageId, executionId: "work-1", category: "work" },
+					{ type: "chat-execution-ended", conversationId, messageId, executionId: "work-1", category: "work", outcome: "succeeded" },
+					{
+						type: "pet-action-suggested",
+						conversationId,
+						messageId,
+						intent: {
+							schemaVersion: 1,
+							conversationId,
+							suiteId: "current-suite",
+							source: "llm-tool-call",
+							reason: "assistant-reply",
+							actionToken: "expression-happy",
+						},
+					},
+					{ type: "chat-text-delta", conversationId, messageId, delta: "完成啦" },
+					{ type: "chat-completed", conversationId, messageId },
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		if (!input || !send) throw new Error("Expected chat composer controls to mount");
+
+		input.value = "完成后做个表情";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(dispatchOrder).toEqual([
+				"presence-started:thinking",
+				"presence-ended:thinking",
+				"presence-started:working",
+				"presence-ended:working",
+				"presence-started:thinking",
+				"presence-ended:thinking",
+				"action:expression-happy",
+			]);
+		});
+		expect(root.textContent).toContain("完成啦");
 	});
 
 	it("emits thinking presence as soon as a user message enters the local reply lifecycle", async () => {
@@ -3028,18 +3128,18 @@ describe("pet-chat-app", () => {
 		vi.stubGlobal("navigator", { clipboard: { writeText } });
 
 		mountPetChatApp(root, {
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: "当然。\n```ts\nconst answer = 42;\n```",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3082,14 +3182,14 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: `chat-${submittedMessages.length}`,
-						messageId: `reply-${submittedMessages.length}`,
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: submittedMessages.length === 1 ? "旧回复" : "新回复",
 					},
 					{
 						type: "chat-completed",
-						conversationId: `chat-${submittedMessages.length}`,
-						messageId: `reply-${submittedMessages.length}`,
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3198,14 +3298,14 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: `chat-${submittedMessages.length}`,
-						messageId: `reply-${submittedMessages.length}`,
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: submittedMessages.length === 1 ? "第一版回复" : "第二版回复",
 					},
 					{
 						type: "chat-completed",
-						conversationId: `chat-${submittedMessages.length}`,
-						messageId: `reply-${submittedMessages.length}`,
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3258,33 +3358,33 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			onPetEmotionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-started",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						suiteId: "current-suite",
 						providerId: "openai",
 						modelId: "gpt-4o-mini",
 					},
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: "当然可以。",
 					},
 					{
 						type: "pet-emotion-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "missing-conversation",
 						emotion: "happy",
 						intensity: "medium",
 						reason: "assistant-reply",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3304,7 +3404,7 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(onPetEmotionSuggested).toHaveBeenCalledWith({
 				type: "pet-emotion-suggested",
-				conversationId: "chat-1",
+				conversationId: "session-1",
 				emotion: "happy",
 				intensity: "medium",
 				reason: "assistant-reply",
@@ -3323,20 +3423,21 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			onPetActionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "当然可以。",
 					},
 					{
 						type: "pet-action-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						intent: {
 							schemaVersion: 1,
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "chat-1",
 							suiteId: "current-suite",
 							source: "classifier",
 							reason: "assistant-reply",
@@ -3349,8 +3450,8 @@ describe("pet-chat-app", () => {
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -3370,10 +3471,11 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(onPetActionSuggested).toHaveBeenCalledWith({
 				type: "pet-action-suggested",
-				conversationId: "chat-1",
+				conversationId: expect.any(String),
+				messageId: expect.any(String),
 				intent: {
 					schemaVersion: 1,
-					conversationId: "chat-1",
+					conversationId: expect.any(String),
 					suiteId: "current-suite",
 					source: "classifier",
 					reason: "assistant-reply",
@@ -3402,27 +3504,28 @@ describe("pet-chat-app", () => {
 			conversationStore,
 			onPetEmotionSuggested,
 			onPetActionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "当然可以。",
 					},
 					{
 						type: "pet-emotion-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "missing-conversation",
 						emotion: "happy",
 						intensity: "medium",
 						reason: "assistant-reply",
 					},
 					{
 						type: "pet-action-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						intent: {
 							schemaVersion: 1,
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "chat-1",
 							suiteId: "current-suite",
 							source: "classifier",
 							reason: "assistant-reply",
@@ -3435,8 +3538,8 @@ describe("pet-chat-app", () => {
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -3510,20 +3613,21 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore: flakyStore,
 			onPetActionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "动作照常转发。",
 					},
 					{
 						type: "pet-action-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						intent: {
 							schemaVersion: 1,
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "chat-1",
 							suiteId: "current-suite",
 							source: "classifier",
 							reason: "assistant-reply",
@@ -3536,8 +3640,8 @@ describe("pet-chat-app", () => {
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -3572,14 +3676,15 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore,
 			onPetActionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "pet-action-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						intent: {
 							schemaVersion: 1,
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "chat-1",
 							suiteId: "current-suite",
 							source: "classifier",
 							reason: "user-message",
@@ -3592,8 +3697,8 @@ describe("pet-chat-app", () => {
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -3631,19 +3736,20 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 
 		mountPetChatApp(root, {
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-started",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						suiteId: "current-suite",
 						providerId: "openai",
 						modelId: "gpt-4o-mini",
 					},
 					{
 						type: "chat-failed",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						error: "missing-credential",
 						recoverable: true,
 					},
@@ -3749,7 +3855,8 @@ describe("pet-chat-app", () => {
 					return streamEvents([
 						{
 							type: "chat-failed",
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "missing-conversation",
+							messageId: input.messageId ?? "missing-message",
 							error: "missing-credential",
 							recoverable: true,
 						},
@@ -3759,14 +3866,14 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-2",
-						messageId: "reply-2",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: "重新连接后可以继续。",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-2",
-						messageId: "reply-2",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3819,7 +3926,8 @@ describe("pet-chat-app", () => {
 					return streamEvents([
 						{
 							type: "chat-failed",
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "missing-conversation",
+							messageId: input.messageId ?? "missing-message",
 							error: "provider-unavailable",
 							recoverable: true,
 						},
@@ -3829,14 +3937,14 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-2",
-						messageId: "reply-2",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: "这次连上了。",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-2",
-						messageId: "reply-2",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3870,19 +3978,19 @@ describe("pet-chat-app", () => {
 		const repeatedMailto = "mailto:".repeat(256);
 
 		mountPetChatApp(root, {
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta:
 							`段落里有 **重点** 和 \`inline\`。\n\n1. 第一项\n2. **第二项**\n\n- <img src=x onerror=alert(1)>\n- ![坏图](https://example.com/pet.png)\n\n[安全链接](https://example.com)\n[javascript 链接](javascript:alert(1))\n\n${repeatedMailto}\n\n\`\`\`html\n<script>alert(1)</script>\n\`\`\``,
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3936,11 +4044,11 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		let releaseNextDelta: (() => void) | undefined;
 
-		async function* delayedStream(): AsyncIterable<AiChatEvent> {
+		async function* delayedStream(conversationId: string, messageId: string): AsyncIterable<AiChatEvent> {
 			yield {
 				type: "chat-text-delta",
-				conversationId: "chat-1",
-				messageId: "reply-1",
+				conversationId,
+				messageId,
 				delta: "第一段",
 			};
 			await new Promise<void>((resolve) => {
@@ -3948,20 +4056,23 @@ describe("pet-chat-app", () => {
 			});
 			yield {
 				type: "chat-text-delta",
-				conversationId: "chat-1",
-				messageId: "reply-1",
+				conversationId,
+				messageId,
 				delta: "第二段",
 			};
 			yield {
 				type: "chat-completed",
-				conversationId: "chat-1",
-				messageId: "reply-1",
+				conversationId,
+				messageId,
 			};
 		}
 
 		mountPetChatApp(root, {
-			respond() {
-				return delayedStream();
+			respond(input) {
+				return delayedStream(
+					input.conversationId ?? "missing-conversation",
+					input.messageId ?? "missing-message",
+				);
 			},
 		});
 
@@ -4463,23 +4574,23 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			conversationStore,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "第一段",
 				},
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "，第二段",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});
@@ -4532,17 +4643,17 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore,
 			titleGenerator,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "可以先整理导入、抠图和导出步骤。",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});
@@ -4601,17 +4712,17 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore,
 			titleGenerator,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "好的，我来整理。",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});
@@ -4677,17 +4788,17 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore,
 			titleGenerator,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "我先给你列一版。",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});
@@ -4758,17 +4869,17 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			conversationStore: failingStore,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "持久化失败也能显示。",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});

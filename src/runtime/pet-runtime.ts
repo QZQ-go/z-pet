@@ -933,6 +933,12 @@ export function createPetRuntime({
             actionGroupId: "feedback-thinking",
             actionToken: "feedback-thinking",
           },
+      "ai.presence.working": bindings?.["ai.presence.working"] === undefined
+        ? {
+            actionGroupId: "working",
+            actionToken: "working",
+          }
+        : bindings["ai.presence.working"],
     };
   }
 
