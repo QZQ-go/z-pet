@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 
 import type { AiTextStreamChunk, AiTextStreamError, AiTextStreamRequest } from "./ai-gateway"
-import { AI_TAURI_TEXT_CHAT_COMMAND, createTauriAiTextStreamRunner } from "./ai-tauri-text-chat-runner"
+import { AI_TAURI_CANCEL_TEXT_CHAT_COMMAND, AI_TAURI_TEXT_CHAT_COMMAND, createTauriAiTextStreamRunner } from "./ai-tauri-text-chat-runner"
 
 const baseRequest: AiTextStreamRequest = {
   providerId: "openai-compatible",
@@ -226,6 +226,51 @@ describe("Tauri AI text chat runner", () => {
       },
       { type: "chat-execution-ended", executionId: "work-1", category: "work", outcome: "succeeded" },
     ])
+  })
+
+  test("binds native assistant work to the current local pet identity", async () => {
+    const channel = installNativeChannelHarness()
+    const dispatch = vi.fn(async (_command, args) => {
+      expect(args.suiteId).toBe("pet-local-42")
+      expect(args.messages).toEqual(baseRequest.messages)
+      expect(args).not.toHaveProperty("apiKey")
+      channel.emit(0, { type: "completed" })
+    })
+    const runner = createTauriAiTextStreamRunner({ streamInvoke: dispatch })
+    await collectText(runner({ ...baseRequest, suiteId: "pet-local-42" }))
+    expect(dispatch).toHaveBeenCalledOnce()
+  })
+
+  test("stops locally while a native operation is waiting for approval", async () => {
+    installNativeChannelHarness()
+    const abort = new AbortController()
+    let finishNative!: () => void
+    const invoke = vi.fn(async (command) => {
+      if (command === AI_TAURI_CANCEL_TEXT_CHAT_COMMAND) return true
+      return new Promise<void>((resolve) => { finishNative = resolve })
+    })
+    const runner = createTauriAiTextStreamRunner({ streamInvoke: invoke })
+    const pending = collectText(runner({ ...baseRequest, signal: abort.signal }))
+    const rejected = expect(pending).rejects.toMatchObject({ name: "AbortError" })
+    await vi.waitFor(() => expect(finishNative).toBeTypeOf("function"))
+    abort.abort()
+    await rejected
+    expect(invoke).toHaveBeenCalledWith(AI_TAURI_CANCEL_TEXT_CHAT_COMMAND, expect.any(Object))
+    finishNative()
+  })
+
+  test("cancels native work when a consumer leaves before completion", async () => {
+    const channel = installNativeChannelHarness()
+    let finishNative!: () => void
+    const invoke = vi.fn(async (command) => {
+      if (command === AI_TAURI_CANCEL_TEXT_CHAT_COMMAND) return true
+      channel.emit(0, { type: "text-delta", delta: "开始工作" })
+      return new Promise<void>((resolve) => { finishNative = resolve })
+    })
+    const runner = createTauriAiTextStreamRunner({ streamInvoke: invoke })
+    for await (const _chunk of runner(baseRequest)) break
+    expect(invoke).toHaveBeenCalledWith(AI_TAURI_CANCEL_TEXT_CHAT_COMMAND, expect.any(Object))
+    finishNative()
   })
 
   test("drains a queued execution end before a sticky cancellation and command failure", async () => {

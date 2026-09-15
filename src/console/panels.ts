@@ -417,9 +417,11 @@ export function renderSuiteDeleteConfirmation({
 					<p class="pet-console-section__eyebrow">Delete Suite</p>
 					<h3 id="suite-delete-title">删除「${suiteName}」？</h3>
 					<p>此操作会从本机套组列表移除「${suiteName}」。</p>
+					<p>助理空间和工作成果会保留在本机。删除前可打开空间保存位置；新桌宠不会继承这些资料或权限。</p>
 					${isDeletingActiveSuite ? "<p>删除后会自动切换到其他套组。</p>" : ""}
 				</div>
 				<div class="pet-console-suite-hero__actions">
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-open-workspace="${escapeHtml(pendingSuite.id)}">打开保留空间</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-delete-cancel>取消</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
 				</div>

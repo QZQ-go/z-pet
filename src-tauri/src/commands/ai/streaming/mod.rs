@@ -18,9 +18,9 @@ use super::types::{
     is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage,
     OpenAiPetActionSuggestion,
 };
+use crate::commands::assistant::{self, TaskGuard};
 use serde::Serialize;
 use serde_json::Value;
-use std::path::Path;
 use std::time::Duration;
 use tauri::ipc::Channel;
 use tauri::{Manager, Window};
@@ -71,17 +71,33 @@ pub(crate) async fn stream_chat(
     credential_policy: Option<String>,
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
+    suite_id: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     request_id: String,
     on_event: Channel<AiStreamEvent>,
 ) -> Result<(), AiChatCommandError> {
     let owner = window.label().to_string();
-    // A startup-only capability: never accept a model or renderer supplied tool root.
-    let file_desktop = if pi::file_tools_enabled(&owner) {
-        window.path().desktop_dir().ok()
-    } else {
-        None
-    };
+    // Native owns the workspace, grants and task identity; renderer supplies only a local suite identifier.
+    let (normalized_provider, normalized_format, normalized_base, _) =
+        normalize_legacy_ai_provider_input(
+            provider_id.clone(),
+            api_format.clone(),
+            base_url.clone(),
+        );
+    let normalized_format = resolve_native_ai_api_format(&normalized_provider, normalized_format);
+    let assistant_candidate = owner == "pet-chat"
+        && suite_id.is_some()
+        && super::pi_runtime::assistant_allowed()
+        && super::pi_transport::supports_route(
+            &normalized_provider,
+            &model_id,
+            &normalized_format,
+            normalized_base.as_deref(),
+        )
+        && super::pi_transport::supports_request(
+            enable_pet_action_tools.unwrap_or(false),
+            &messages,
+        );
     let pet_feedback = pi::pet_feedback_enabled(&owner);
     let registration = registry::registry()
         .register(&owner, &request_id)
@@ -95,6 +111,12 @@ pub(crate) async fn stream_chat(
             )
         })?;
     let mut cancel = registration.receiver.clone();
+    let assistant_eligible = assistant_candidate
+        && tokio::select! {
+            biased;
+            _ = cancel.changed() => false,
+            result = super::pi_runtime::resolve() => result.is_ok(),
+        };
     send(
         &on_event,
         AiStreamEvent {
@@ -117,25 +139,64 @@ pub(crate) async fn stream_chat(
             AiNativeChatError::new("provider-unavailable"),
         )
     })?;
-    let result = timeout(
-        STREAM_TIMEOUT,
-        stream_impl(
-            &mut cancel,
-            &on_event,
-            &request_id,
-            provider_id.clone(),
-            model_id.clone(),
-            api_format.clone(),
-            credential_ref,
-            credential_policy,
-            base_url.clone(),
-            enable_pet_action_tools.unwrap_or(false),
-            messages,
-            file_desktop.as_deref(),
-            pet_feedback,
-        ),
-    )
-    .await;
+    let mut task = if assistant_eligible {
+        let user_request = messages
+            .iter()
+            .rev()
+            .find(|message| message.role == "user")
+            .map(super::messages::ai_chat_message_text_content)
+            .unwrap_or_default();
+        Some(
+            assistant::begin_task(
+                window.app_handle(),
+                suite_id.as_deref().unwrap(),
+                &request_id,
+                &owner,
+                &user_request,
+            )
+            .map_err(|code| {
+                command_error(
+                    &provider_id,
+                    &model_id,
+                    api_format.as_deref(),
+                    base_url.as_deref(),
+                    AiNativeChatError::with_stage(code, "request-build"),
+                )
+            })?,
+        )
+    } else {
+        None
+    };
+    let has_task = task.is_some();
+    let future = stream_impl(
+        &mut cancel,
+        &on_event,
+        &request_id,
+        provider_id.clone(),
+        model_id.clone(),
+        api_format.clone(),
+        credential_ref,
+        credential_policy,
+        base_url.clone(),
+        enable_pet_action_tools.unwrap_or(false),
+        messages,
+        task.as_mut(),
+        pet_feedback,
+    );
+    // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
+    let result = if has_task {
+        Ok(future.await)
+    } else {
+        timeout(STREAM_TIMEOUT, future).await
+    };
+    if let Some(task) = task.as_mut() {
+        task.finish(match &result {
+            Ok(Ok(())) => "completed",
+            Ok(Err(StreamError::Cancelled)) => "cancelled",
+            _ => "failed",
+        });
+    }
+
     drop(registration);
     match result {
         Ok(Ok(())) => Ok(()),
@@ -216,7 +277,7 @@ async fn stream_impl(
     base_url: Option<String>,
     tools: bool,
     messages: Vec<AiTextOnlyChatMessage>,
-    file_desktop: Option<&Path>,
+    mut task: Option<&mut TaskGuard>,
     pet_feedback: bool,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
@@ -256,7 +317,7 @@ async fn stream_impl(
             String::new(),
             tools,
             messages,
-            file_desktop,
+            task.as_deref_mut(),
             pet_feedback,
         )
         .await;
@@ -280,7 +341,7 @@ async fn stream_impl(
             cred,
             tools,
             messages.clone(),
-            file_desktop,
+            task.as_deref_mut(),
             pet_feedback,
         )
         .await
@@ -311,13 +372,14 @@ async fn stream_request(
     key: String,
     tools: bool,
     messages: Vec<AiTextOnlyChatMessage>,
-    file_desktop: Option<&Path>,
+    mut task: Option<&mut TaskGuard>,
     pet_feedback: bool,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
     }
-    let pi_selected = super::pi_transport::selected(provider, model, format, base);
+    let pi_selected =
+        task.is_some() || super::pi_transport::selected(provider, model, format, base);
     if pi_selected && tools {
         return Err(StreamError::Native(AiNativeChatError::with_stage(
             "unsupported-capability",
@@ -333,8 +395,9 @@ async fn stream_request(
             key,
             messages,
             tools,
-            file_desktop,
+            task.as_deref_mut(),
             pet_feedback,
+            base,
         )
         .await;
     }

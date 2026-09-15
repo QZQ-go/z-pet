@@ -40,6 +40,7 @@ export type CreateTauriAiTextStreamRunnerInput = {
 }
 
 type TauriTextChatCommandArgs = {
+  suiteId?: string
   providerId: AiTextStreamRequest["providerId"]
   modelId: string
   apiFormat?: AiTextStreamRequest["apiFormat"]
@@ -192,6 +193,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
   return {
     providerId: request.providerId,
     modelId: route.modelId,
+    ...(request.suiteId ? { suiteId: request.suiteId } : {}),
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
     credentialPolicy: request.credentialPolicy,
@@ -347,7 +349,8 @@ async function* streamNativeChatChannel(
   invoke: AiTauriTextChatInvoker,
   request: AiTextStreamRequest,
 ): AsyncGenerator<AiTextStreamChunk> {
-  const requestId = request.trace?.traceId ?? `chat:${crypto.randomUUID()}`
+  // A retry of the same message is a new task and must not inherit its grants.
+  const requestId = `chat:${crypto.randomUUID()}`
   let terminal: "completed" | "cancelled" | undefined
   let commandSettled = false
   let commandError: unknown
@@ -389,10 +392,14 @@ async function* streamNativeChatChannel(
   })
   const cancel = () => {
     void invoke(AI_TAURI_CANCEL_TEXT_CHAT_COMMAND, { requestId }).catch(() => undefined)
+    wake?.(); wake = undefined
   }
   request.signal?.addEventListener("abort", cancel, { once: true })
   const command = createTauriTextChatCommandArgs(request)
   const pending = invoke(AI_TAURI_STREAM_TEXT_CHAT_COMMAND, { ...command, requestId, onEvent: channel as unknown as Record<string, unknown> })
+  // Abort may race with command registration. Re-send after registration dispatch,
+  // and always settle the local generator even when the native task is waiting.
+  if (request.signal?.aborted) cancel()
   void pending.then(
     () => { commandSettled = true; wake?.(); wake = undefined },
     (error) => { commandSettled = true; commandError = error; wake?.(); wake = undefined },
@@ -410,7 +417,7 @@ async function* streamNativeChatChannel(
     await pending
   } finally {
     request.signal?.removeEventListener("abort", cancel)
-    if (request.signal?.aborted) cancel()
+    if (terminal !== "completed") cancel()
   }
 }
 

@@ -24,8 +24,9 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
     });
   }
 
-  const input = createWorkerInput(process.stdin, controller, emit);
-  const deadline = setTimeout(abort, deadlineMs);
+  // Native authorization can remain pending indefinitely; only active model/worker time consumes this budget.
+  const deadline = createActiveDeadline(abort, deadlineMs);
+  const input = createWorkerInput(process.stdin, controller, emit, (pending) => pending ? deadline.pause() : deadline.resume());
   try {
     await emit({ type: "ready", sdk: "0.85.1", node: process.versions.node });
     const request = await input.readRequest();
@@ -36,11 +37,31 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
     process.exitCode = 1;
   } finally {
     input.dispose();
-    clearTimeout(deadline);
+    deadline.dispose();
     process.removeListener("SIGTERM", abort);
     process.removeListener("SIGINT", abort);
     controller.signal.removeEventListener("abort", onAbort);
     // Keep the bounded exit after cancellation even if a dependency leaks an active handle.
     shutdown?.unref();
   }
+}
+
+export function createActiveDeadline(abort, deadlineMs) {
+  let remaining = deadlineMs;
+  let since;
+  let timer;
+  let disposed = false;
+  const pause = () => {
+    if (since === undefined) return;
+    remaining = Math.max(0, remaining - (performance.now() - since));
+    clearTimeout(timer);
+    since = undefined;
+  };
+  const resume = () => {
+    if (disposed || since !== undefined) return;
+    since = performance.now();
+    timer = setTimeout(abort, remaining);
+  };
+  resume();
+  return { pause, resume, dispose() { pause(); disposed = true; } };
 }

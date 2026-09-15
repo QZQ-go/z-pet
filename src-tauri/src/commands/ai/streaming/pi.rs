@@ -1,41 +1,20 @@
-use super::super::pi_file_tool::FileToolBroker;
 use super::super::{pi_transport, types::AiTextOnlyChatMessage};
 use super::{send, AiStreamEvent, StreamError};
+use crate::commands::assistant::TaskGuard;
 use crate::commands::diagnostics::append_native_diagnostic_event_with_payload;
-use serde_json::{json, Value};
-use std::path::Path;
+use serde_json::json;
+use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 use tokio::sync::watch;
 
-pub(super) fn file_tools_enabled(owner: &str) -> bool {
-    cfg!(all(debug_assertions, target_os = "macos"))
-        && owner == "pet-chat"
-        && std::env::var("ZPET_AI_BACKEND").as_deref() == Ok("pi")
-        && std::env::var("ZPET_PI_FILE_TOOLS").as_deref() == Ok("1")
-}
+#[cfg(test)]
+mod assistant_integration;
 
 pub(super) fn pet_feedback_enabled(owner: &str) -> bool {
     cfg!(all(debug_assertions, target_os = "macos"))
         && owner == "pet-chat"
         && std::env::var("ZPET_AI_BACKEND").as_deref() == Ok("pi")
         && std::env::var("ZPET_PI_PET_FEEDBACK").as_deref() == Ok("1")
-}
-
-fn tool_result(value: Value) -> Value {
-    if value["ok"] == true {
-        return json!({"ok":true,"code":"created","bytes":value["bytes"].as_u64().unwrap_or(0)});
-    }
-    let code = match value["error"].as_str() {
-        Some("invalid-arguments") => "invalid-arguments",
-        Some("workspace-unavailable" | "moved-root") => "invalid-path",
-        Some("content-too-large") => "content-too-large",
-        Some("file-exists") => "already-exists",
-        Some("cancelled") => "cancelled",
-        Some("tool-budget-exceeded") => "tool-budget",
-        Some("unsupported-platform") => "unsupported-platform",
-        _ => "io-error",
-    };
-    json!({"ok":false,"code":code})
 }
 
 fn trace_execution(execution_id: &str, state: &str, outcome: Option<&str>) {
@@ -60,18 +39,23 @@ pub(super) async fn stream_request(
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
-    file_desktop: Option<&Path>,
+    task: Option<&mut TaskGuard>,
     pet_feedback: bool,
+    base: Option<&str>,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
         return Err(StreamError::Cancelled);
     }
+    let context = task
+        .as_ref()
+        .map(|task| task.capability_context())
+        .unwrap_or_default();
     let stream = tokio::select! {
         biased;
         _ = cancel.changed() => return Err(StreamError::Cancelled),
-        result = pi_transport::start_stream(model, key, messages, tools, file_desktop.is_some(), pet_feedback) => result.map_err(StreamError::Native)?,
+        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream(model, key, messages, tools, task.is_some(), pet_feedback, base, &context)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
     };
-    forward_stream(cancel, channel, request_id, stream, file_desktop).await
+    forward_stream(cancel, channel, request_id, stream, task).await
 }
 
 async fn forward_stream(
@@ -79,9 +63,9 @@ async fn forward_stream(
     channel: &Channel<AiStreamEvent>,
     request_id: &str,
     mut stream: pi_transport::TextStream,
-    file_desktop: Option<&Path>,
+    task: Option<&mut TaskGuard>,
 ) -> Result<(), StreamError> {
-    let result = forward_items(cancel, channel, request_id, &mut stream, file_desktop).await;
+    let result = forward_items(cancel, channel, request_id, &mut stream, task).await;
     if result.is_err() {
         stream.cancel().await;
     }
@@ -93,21 +77,45 @@ async fn forward_items(
     channel: &Channel<AiStreamEvent>,
     request_id: &str,
     stream: &mut pi_transport::TextStream,
-    file_desktop: Option<&Path>,
+    task: Option<&mut TaskGuard>,
 ) -> Result<(), StreamError> {
-    let mut broker = None;
+    let mut task = task;
+    let mut remaining = Duration::from_secs(120);
     let mut execution_sequence = 0usize;
     loop {
+        let started = Instant::now();
         let result = tokio::select! {
             biased;
             _ = cancel.changed() => return Err(StreamError::Cancelled),
-            result = stream.next_item() => result.map_err(StreamError::Native)?,
+            result = tokio::time::timeout(remaining, stream.next_item()) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
         };
+        remaining = remaining.saturating_sub(started.elapsed());
         if *cancel.borrow() {
             return Err(StreamError::Cancelled);
         }
         let result = match result {
-            Some(pi_transport::StreamItem::WorkToolCall { id, arguments }) => {
+            Some(pi_transport::StreamItem::WorkToolCall {
+                id,
+                name,
+                arguments,
+            }) => {
+                let authorization = match task.as_deref_mut() {
+                    Some(task) => task.authorize(&name, &arguments, cancel).await,
+                    None => Err(json!({"ok":false,"code":"unsupported-capability"})),
+                };
+                if *cancel.borrow() {
+                    return Err(StreamError::Cancelled);
+                }
+                let prepared = match authorization {
+                    Ok(prepared) => prepared,
+                    Err(result) => {
+                        if result["code"] == "cancelled" {
+                            return Err(StreamError::Cancelled);
+                        }
+                        reply(cancel, stream, &id, result).await?;
+                        continue;
+                    }
+                };
                 execution_sequence += 1;
                 let execution_id = format!("execution-{execution_sequence}");
                 send(
@@ -125,16 +133,7 @@ async fn forward_items(
                 )
                 .map_err(|_| StreamError::Channel)?;
                 trace_execution(&execution_id, "started", None);
-                let raw = match file_desktop {
-                    Some(desktop) => {
-                        match broker.get_or_insert_with(|| FileToolBroker::new(desktop)) {
-                            Ok(broker) => broker.execute(&arguments, || *cancel.borrow()),
-                            Err(code) => json!({"ok":false,"error":code}),
-                        }
-                    }
-                    None => json!({"ok":false,"error":"unsupported-platform"}),
-                };
-                let result = tool_result(raw);
+                let result = prepared.execute(|| *cancel.borrow());
                 let outcome = if result["ok"] == true {
                     "succeeded"
                 } else if result["code"] == "cancelled" {
@@ -157,11 +156,10 @@ async fn forward_items(
                 )
                 .map_err(|_| StreamError::Channel)?;
                 trace_execution(&execution_id, "ended", Some(outcome));
-                tokio::select! {
-                    biased;
-                    _ = cancel.changed() => return Err(StreamError::Cancelled),
-                    result = stream.reply_tool(&id, result) => result.map_err(StreamError::Native)?,
+                if result["code"] == "cancelled" {
+                    return Err(StreamError::Cancelled);
                 }
+                reply(cancel, stream, &id, result).await?;
                 continue;
             }
             Some(pi_transport::StreamItem::PetActionToolCall { id, suggestion }) => {
@@ -187,11 +185,10 @@ async fn forward_items(
                 } else {
                     json!({"ok":false,"code":"rejected"})
                 };
-                tokio::select! {
-                    biased;
-                    _ = cancel.changed() => return Err(StreamError::Cancelled),
-                    result = stream.reply_tool(&id, result) => result.map_err(StreamError::Native)?,
+                if result["code"] == "cancelled" {
+                    return Err(StreamError::Cancelled);
                 }
+                reply(cancel, stream, &id, result).await?;
                 continue;
             }
             Some(pi_transport::StreamItem::Text(text)) => Some(text),
@@ -218,105 +215,67 @@ async fn forward_items(
     }
 }
 
+async fn reply(
+    cancel: &mut watch::Receiver<bool>,
+    stream: &mut pi_transport::TextStream,
+    id: &str,
+    result: serde_json::Value,
+) -> Result<(), StreamError> {
+    tokio::select! {
+        biased;
+        _ = cancel.changed() => Err(StreamError::Cancelled),
+        result = tokio::time::timeout(Duration::from_secs(10), stream.reply_tool(id, result)) =>
+            result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::Value;
     use tauri::ipc::InvokeResponseBody;
 
-    #[cfg(target_os = "macos")]
-    fn test_desktop() -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "zpet-pi-native-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        std::fs::create_dir(&path).unwrap();
-        std::fs::canonicalize(path).unwrap()
-    }
-
-    #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn native_tool_loop_writes_and_returns_only_sanitized_results() {
-        let desktop = test_desktop();
+    async fn unauthorized_tool_does_not_emit_a_working_lifecycle() {
         let (_sender, mut cancel) = watch::channel(false);
-        let args = json!({"filename":"proof.txt","content":"native tool proof\n"});
-        for (arguments, expected) in [
-            (args.clone(), "created"),
-            (args, "already-exists"),
-            (
-                json!({"filename":"../escape.txt","content":"no"}),
-                "invalid-arguments",
-            ),
-        ] {
-            let (channel, mut events) = channel();
-            let stream = pi_transport::tests::tool_fixture("ok", arguments, true).await;
-            forward_stream(
-                &mut cancel,
-                &channel,
-                "pi-tool-test",
-                stream,
-                Some(&desktop),
-            )
+        let (channel, mut events) = channel();
+        let stream = pi_transport::tests::tool_fixture(
+            "ok",
+            json!({"path":"never.md","content":"no"}),
+            true,
+        )
+        .await;
+        forward_stream(&mut cancel, &channel, "no-task", stream, None)
             .await
             .unwrap();
-            let started = events.try_recv().unwrap();
-            assert_eq!(started["requestId"], "pi-tool-test");
-            assert_eq!(started["type"], "chat-execution-started");
-            assert_eq!(started["category"], "work");
-            assert!(started.get("delta").is_none());
-            let ended = events.try_recv().unwrap();
-            assert_eq!(ended["type"], "chat-execution-ended");
-            assert_eq!(ended["executionId"], started["executionId"]);
-            assert_eq!(
-                ended["outcome"],
-                if expected == "created" {
-                    "succeeded"
-                } else {
-                    "failed"
-                }
-            );
-            let text = events.try_recv().unwrap();
-            let result: Value = serde_json::from_str(text["delta"].as_str().unwrap()).unwrap();
-            assert_eq!(result["code"], expected);
-            assert!(result.get("filename").is_none());
-            assert_eq!(events.try_recv().unwrap()["type"], "completed");
-            assert!(events.try_recv().is_err());
-        }
-        assert_eq!(
-            std::fs::read_to_string(desktop.join("z-pet-pi-test/proof.txt")).unwrap(),
-            "native tool proof\n"
-        );
-        assert!(!desktop.join("escape.txt").exists());
-        std::fs::remove_dir_all(desktop).unwrap();
+        let text = events.try_recv().unwrap();
+        assert_eq!(text["type"], "text-delta");
+        let result: Value = serde_json::from_str(text["delta"].as_str().unwrap()).unwrap();
+        assert_eq!(result["code"], "unsupported-capability");
+        assert_eq!(events.try_recv().unwrap()["type"], "completed");
+        assert!(events.try_recv().is_err());
     }
 
-    #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn cancelled_channel_cannot_begin_a_file_tool() {
-        let desktop = test_desktop();
+    async fn cancellation_before_a_tool_frame_cannot_start_work() {
         let (sender, mut cancel) = watch::channel(false);
         let (channel, mut events) = channel();
         let stream = pi_transport::tests::tool_fixture(
             "cancel-before-tool",
-            json!({"filename":"never.txt","content":"no"}),
+            json!({"path":"never.md","content":"no"}),
             true,
         )
         .await;
-        let stop = async move {
+        let stop = async {
             assert_eq!(events.recv().await.unwrap()["type"], "text-delta");
             sender.send(true).unwrap();
         };
         let (result, _) = tokio::join!(
-            forward_stream(&mut cancel, &channel, "cancel-tool", stream, Some(&desktop)),
+            forward_stream(&mut cancel, &channel, "cancel-before-tool", stream, None),
             stop
         );
         assert!(matches!(result, Err(StreamError::Cancelled)));
-        assert!(!desktop.join("z-pet-pi-test").exists());
-        std::fs::remove_dir_all(desktop).unwrap();
+        assert!(events.try_recv().is_err());
     }
 
     #[tokio::test]

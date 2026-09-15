@@ -10,7 +10,7 @@ vi.setConfig({ testTimeout: 15_000 });
 
 const children = new Set();
 const request = (fileTools = false) => ({
-  version: 3, fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
   messages: [{ role: "user", content: "Lifecycle fixture" }],
 });
 

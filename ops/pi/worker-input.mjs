@@ -1,3 +1,4 @@
+import { FILE_TOOL_NAMES } from "./file-tools.mjs";
 import {
   FILE_TOOL_NAME,
   MAX_REQUEST_BYTES,
@@ -9,10 +10,10 @@ import {
   validateToolResult,
 } from "./agent.mjs";
 
-const MAX_RESULT_BYTES = 1024;
+const MAX_RESULT_BYTES = 64 * 1024;
 
 // The native parent owns authorization and filesystem access. This channel carries only one outstanding tool RPC.
-export function createWorkerInput(input, controller, emit) {
+export function createWorkerInput(input, controller, emit, pendingChanged = () => {}) {
   let buffer = Buffer.alloc(0);
   let bytes = 0;
   let request;
@@ -45,11 +46,12 @@ export function createWorkerInput(input, controller, emit) {
     }
     if (!pending || value?.version !== PROTOCOL_VERSION || value.type !== "tool-result"
       || value.id !== pending.id || Object.keys(value).length !== 4) throw new Error("worker-input");
-    const result = pending.name === FILE_TOOL_NAME
+    const result = FILE_TOOL_NAMES.includes(pending.name)
       ? validateToolResult(value.result)
       : validatePetActionResult(value.result);
     const completion = pending;
     pending = undefined;
+    pendingChanged(false);
     completion.resolve(result);
   }
 
@@ -87,11 +89,11 @@ export function createWorkerInput(input, controller, emit) {
   return {
     readRequest: () => firstRequest,
     executeTool: async (name, args, signal) => {
-      const enabled = name === FILE_TOOL_NAME ? request?.fileTools : name === PET_ACTION_TOOL_NAME && request?.petFeedback;
+      const enabled = FILE_TOOL_NAMES.includes(name) ? request?.fileTools : name === PET_ACTION_TOOL_NAME && request?.petFeedback;
       if (!enabled || failure || ended || pending || signal?.aborted
-        || (name === FILE_TOOL_NAME && fileSequence >= MAX_TOOL_CALLS)
+        || (FILE_TOOL_NAMES.includes(name) && fileSequence >= MAX_TOOL_CALLS)
         || (name === PET_ACTION_TOOL_NAME && actionSequence >= 1)) throw new Error("tool-unavailable");
-      if (name === FILE_TOOL_NAME) fileSequence++;
+      if (FILE_TOOL_NAMES.includes(name)) fileSequence++;
       else actionSequence++;
       const id = `tool-${++sequence}`;
       const result = new Promise((resolve, reject) => { pending = { id, name, resolve, reject }; });
@@ -100,6 +102,7 @@ export function createWorkerInput(input, controller, emit) {
       const abort = () => fail();
       signal?.addEventListener("abort", abort, { once: true });
       try {
+        pendingChanged(true);
         await emit({ type: "tool-call", id, name, arguments: args });
         const outcome = await settled;
         if (outcome.error || failure || signal?.aborted) throw new Error("tool-unavailable");
@@ -108,6 +111,7 @@ export function createWorkerInput(input, controller, emit) {
         fail();
         throw new Error("tool-unavailable");
       } finally {
+        pendingChanged(false);
         signal?.removeEventListener("abort", abort);
       }
     },

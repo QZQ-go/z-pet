@@ -122,4 +122,33 @@ describe("chat feedback presentation", () => {
     expect(dispatchAction).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('pauses working immediately while approval is pending and resumes the current presence once', async () => {
+    const { controller, dispatchPresence } = setup();
+    controller.enqueuePresence(working);
+    await vi.advanceTimersByTimeAsync(20);
+    controller.setApprovalWaiting(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence).toHaveBeenLastCalledWith({ ...working, type: 'presence-ended', reason: 'superseded' });
+    controller.enqueuePresence(thinking);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(dispatchPresence).toHaveBeenCalledTimes(2);
+    controller.setApprovalWaiting(false, thinking as Extract<AiChatPresenceFeedbackSignal, { type: 'presence-started' }>);
+    controller.setApprovalWaiting(false, thinking as Extract<AiChatPresenceFeedbackSignal, { type: 'presence-started' }>);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence).toHaveBeenCalledTimes(3);
+    expect(dispatchPresence).toHaveBeenLastCalledWith(thinking);
+  });
+
+  it('does not resume a pending presence after cancellation or disposal', async () => {
+    const { controller, dispatchPresence } = setup();
+    controller.enqueuePresence(thinking);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.setApprovalWaiting(true);
+    controller.setApprovalWaiting(false);
+    controller.interrupt('cancelled');
+    controller.dispose();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(dispatchPresence.mock.calls.filter(([signal]) => signal.type === 'presence-started')).toHaveLength(1);
+  });
 });

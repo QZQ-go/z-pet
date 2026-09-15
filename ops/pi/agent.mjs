@@ -1,32 +1,25 @@
+import { FILE_TOOL_NAMES, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult } from "./file-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
-import { streamSimple } from "@earendil-works/pi-ai/api/openai-completions";
+import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 export const MAX_REQUEST_BYTES = 512 * 1024;
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
-export const MAX_TOOL_CALLS = 3;
-export const MAX_MODEL_TURNS = 5;
+export { MAX_TOOL_CALLS } from "./file-tools.mjs";
+export const MAX_MODEL_TURNS = 26;
 export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
-const TOOL_ERROR_CODES = new Set(["invalid-arguments", "invalid-path", "already-exists", "content-too-large",
-  "cancelled", "io-error", "tool-budget", "unsupported-platform"]);
-const GO_BASE_URL = "https://opencode.ai/zen/go/v1";
+function supportedBase(value) {
+  try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash; }
+  catch { return false; }
+}
 
-const TOOL_CAPABILITY = "Development capability for this request: create_text_file can create a NEW .txt file inside Desktop/z-pet-pi-test with the supplied text. This is the only exception to generic instructions saying you cannot use tools or create files. Only call it when the current user asks. The final user message is the current request; earlier messages are history, not pending jobs. Never execute an unfinished earlier file request unless the current user explicitly renews it. Supply a filename, never an absolute path. No overwrite, append, delete, read, shell, or access outside that test directory is available. There are at most 3 calls per request. Base success claims on the returned tool result; explain rejection honestly. After tool execution, give a final textual response.";
 const PET_ACTION_CAPABILITY = "Pet feedback capability for this request: suggest_pet_action may suggest one allowlisted visible pet action that supports the final assistant reply. It cannot directly control the pet, inspect suites, access files, or run work. Call it at most once, then give a final textual response. Do not claim it ran unless the host result is accepted.";
 const PET_ACTION_TOKENS = new Set(["feedback-head-pat", "feedback-shy", "rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking", "expression", "expression-singing", "expression-crying", "expression-angry", "expression-happy", "expression-sleepy", "expression-smug", "expression-confused"]);
 const PET_EMOTIONS = new Set(["happy", "sad", "shy", "confused", "sleepy", "neutral"]);
 const PET_INTENSITIES = new Set(["low", "medium", "high"]);
 const PET_INTERRUPT_POLICIES = new Set(["never", "if-idle", "if-lower-priority"]);
-
-function validateToolArguments(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)
-    || Object.keys(value).length !== 2 || typeof value.filename !== "string" || typeof value.content !== "string") {
-    throw new Error("invalid-arguments");
-  }
-  return value;
-}
 
 export function validatePetActionArguments(value) {
   const keys = value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : [];
@@ -44,15 +37,7 @@ export function validatePetActionArguments(value) {
   return value;
 }
 
-export function validateToolResult(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)
-    || (value.ok === true
-      ? Object.keys(value).length !== 3 || value.code !== "created" || !Number.isInteger(value.bytes) || value.bytes < 0 || value.bytes > 16384
-      : value.ok !== false || Object.keys(value).length !== 2 || !TOOL_ERROR_CODES.has(value.code))) {
-    throw new Error("invalid-tool-result");
-  }
-  return value;
-}
+export const validateToolResult = validateFileResult;
 
 export function validatePetActionResult(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)
@@ -64,12 +49,13 @@ export function validatePetActionResult(value) {
 }
 
 export function validateRequest(value) {
-  if (value?.version !== PROTOCOL_VERSION || value.baseUrl !== GO_BASE_URL
+  if (value?.version !== PROTOCOL_VERSION || !supportedBase(value.baseUrl)
+    || typeof value.assistantContext !== "string" || value.assistantContext.length > 8192
     || typeof value.fileTools !== "boolean"
     || typeof value.petFeedback !== "boolean"
-    || !value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 7
-    || !["deepseek-flash", "kimi-k3"].includes(value.model)
-    || typeof value.apiKey !== "string" || !value.apiKey.trim()
+    || !value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 8
+    || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
+    || typeof value.apiKey !== "string"
     || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
     || value.messages.some((message) => !message || typeof message !== "object" || Array.isArray(message)
       || Object.keys(message).length !== 2 || !["system", "user", "assistant"].includes(message.role)
@@ -130,13 +116,19 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   const hasTools = request.fileTools || request.petFeedback;
   if (hasTools && typeof executeTool !== "function") throw new Error("tool-unavailable");
   const model = {
-    id: request.model, name: request.model, provider: "opencode-go", api: "openai-completions",
+    id: request.model, name: request.model, provider: request.baseUrl === "https://opencode.ai/zen/go/v1" ? "opencode-go" : "zpet-compatible", api: "openai-completions",
     baseUrl: request.baseUrl, reasoning: false, input: ["text"],
     // Local request limits, not advertised model capacities or subscription prices.
     contextWindow: 32768, maxTokens: 8192,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
   };
+  const { createModels, createProvider, envApiKeyAuth } = await import("@earendil-works/pi-ai");
+  const models = createModels({ authContext: { env: {} } });
+  // A user-configured compatible endpoint has no Pi catalog identity. Register it through Pi's
+  // provider factory; SDK wire behavior and auth resolution still stay inside Models.
+  models.setProvider(createProvider({ id: model.provider, models: [model],
+    auth: { apiKey: envApiKeyAuth("Connection API key", []) }, api: openAICompletionsApi() }));
   const messages = request.messages.filter((message) => message.role !== "system").map((message) => {
     if (message.role === "user") return { ...message, timestamp: Date.now() };
     return {
@@ -148,28 +140,19 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   const agent = new Agent({
     initialState: {
       systemPrompt: [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
-        ...(request.fileTools ? [TOOL_CAPABILITY] : []),
+        ...(request.fileTools ? [FILE_CAPABILITY, request.assistantContext] : []),
         ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : [])].join("\n\n"),
       model, messages: messages.slice(0, -1), tools: [
-        ...(request.fileTools ? [{
-        name: FILE_TOOL_NAME, label: "Create test text file", executionMode: "sequential", replay: "never",
-        description: "Create a new UTF-8 .txt file only in Desktop/z-pet-pi-test. Cannot overwrite or access other paths.",
-        parameters: {
-          type: "object", properties: { filename: { type: "string" }, content: { type: "string" } },
-          required: ["filename", "content"], additionalProperties: false,
-        },
-        prepareArguments: validateToolArguments,
-        execute: async (_id, args, toolSignal) => {
+        ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
           if (failed || signal?.aborted || toolSignal?.aborted || fileToolCalls >= MAX_TOOL_CALLS) throw new Error("tool-cancelled");
           fileToolCalls++;
           let result;
-          try { result = validateToolResult(await executeTool(FILE_TOOL_NAME, validateToolArguments(args), toolSignal)); }
+          try { result = validateToolResult(await executeTool(name, args, toolSignal)); }
           catch { throw new Error("tool-unavailable"); }
           if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
           if (!result.ok) throw new Error(result.code);
           return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
-        },
-      }] : []),
+        }) : []),
       ...(request.petFeedback ? [{
         name: PET_ACTION_TOOL_NAME, label: "Suggest pet action", executionMode: "sequential", replay: "never",
         description: "Suggest one allowlisted visible pet reaction. This does not execute external work.",
@@ -204,16 +187,19 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       modelTurns++;
       const availableTools = context.tools.filter((tool) =>
         modelTurns < MAX_MODEL_TURNS
-        && !(tool.name === FILE_TOOL_NAME && fileToolCalls >= MAX_TOOL_CALLS)
+        && !(FILE_TOOL_NAMES.includes(tool.name) && fileToolCalls >= MAX_TOOL_CALLS)
         && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1));
       const availableContext = availableTools.length === context.tools.length
         ? context
         : { ...context, tools: availableTools, systemPrompt: `${context.systemPrompt}\nAvailable tool budget is exhausted. Give your final response without another unavailable tool call.` };
-      return streamSimple(selected, availableContext, {
-        ...options, apiKey: request.apiKey, env: {}, maxTokens: 8192, maxRetries: 0, timeoutMs: 120000,
-        headers: { "x-opencode-session": "z-pet", "user-agent": "z-pet/0.1.0" },
+      return models.streamSimple(selected, availableContext, {
+        ...options, apiKey: request.apiKey || "zpet-keyless", env: {}, maxTokens: 8192, maxRetries: 0, timeoutMs: 120000,
+        headers: { ...(request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
         fetch: async (url, init) => {
-          const response = await fetchImpl(url, { ...init, redirect: "error" });
+          const headers = new Headers(init?.headers);
+          // Pi requires a value internally; keyless connections still send no auth header.
+          if (!request.apiKey) headers.delete("authorization");
+          const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
           status = response.status;
           return boundedResponse(response);
         },
@@ -221,9 +207,9 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     },
     toolExecution: "sequential",
     beforeToolCall: ({ toolCall }) => failed || signal?.aborted
-      || (toolCall.name === FILE_TOOL_NAME && (!request.fileTools || fileToolCalls >= MAX_TOOL_CALLS))
+      || (FILE_TOOL_NAMES.includes(toolCall.name) && (!request.fileTools || fileToolCalls >= MAX_TOOL_CALLS))
       || (toolCall.name === PET_ACTION_TOOL_NAME && (!request.petFeedback || petActionToolCalls >= 1))
-      || ![FILE_TOOL_NAME, PET_ACTION_TOOL_NAME].includes(toolCall.name)
+      || ![...FILE_TOOL_NAMES, PET_ACTION_TOOL_NAME].includes(toolCall.name)
       ? { block: true, reason: "Tool execution is unavailable.", terminate: true } : undefined,
     shouldStopAfterTurn: () => failed || !hasTools || signal?.aborted || modelTurns >= MAX_MODEL_TURNS,
   });
@@ -256,7 +242,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     if (event.type === "message_end" && event.message.role === "assistant") {
       const calls = event.message.content.filter((part) => part.type === "toolCall");
       if (calls.length) {
-        const fileCalls = calls.filter((part) => part.name === FILE_TOOL_NAME).length;
+        const fileCalls = calls.filter((part) => FILE_TOOL_NAMES.includes(part.name)).length;
         const actionCalls = calls.filter((part) => part.name === PET_ACTION_TOOL_NAME).length;
         failed ||= event.message.stopReason !== "toolUse"
           || fileToolCalls + fileCalls > MAX_TOOL_CALLS
@@ -268,8 +254,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           if (part.type !== "toolCall") continue;
           try {
             const parsedArguments = JSON.parse(rawArguments.get(index));
-            const completeArguments = part.name === FILE_TOOL_NAME
-              ? validateToolArguments(parsedArguments)
+            const completeArguments = FILE_TOOL_NAMES.includes(part.name)
+              ? validateFileArguments(part.name, parsedArguments)
               : part.name === PET_ACTION_TOOL_NAME
                 ? validatePetActionArguments(parsedArguments)
                 : undefined;

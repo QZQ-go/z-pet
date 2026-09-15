@@ -1,15 +1,16 @@
+import { MAX_TOOL_CALLS } from "./agent.mjs";
 import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { createWorkerInput } from "./worker-input.mjs";
 import { validatePetActionResult, validateToolResult } from "./agent.mjs";
 
 const request = (fileTools = true) => ({
-  version: 3, fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
   messages: [{ role: "user", content: "Create a file." }],
 });
-const args = { filename: "hello.txt", content: "hello" };
+const args = { path: "hello.txt", content: "hello" };
 const success = { ok: true, code: "created", bytes: 5 };
-const reply = (id = "tool-1", result = success) => ({ version: 3, type: "tool-result", id, result });
+const reply = (id = "tool-1", result = success) => ({ version: 4, type: "tool-result", id, result });
 const send = (input, value) => input.write(`${JSON.stringify(value)}\n`);
 const channel = () => {
   const input = new PassThrough();
@@ -20,19 +21,19 @@ const channel = () => {
 };
 
 describe("Pi private tool RPC input", () => {
-  it("reads the initial newline without waiting for EOF and handles three sequential RPCs", async () => {
+  it("reads the initial newline without waiting for EOF and handles the bounded sequential RPC budget", async () => {
     const { input, controller, events, reader } = channel();
     send(input, request());
     expect(await reader.readRequest()).toEqual(request());
     expect(input.readableEnded).toBe(false);
-    for (let i = 1; i <= 3; i++) {
+    for (let i = 1; i <= MAX_TOOL_CALLS; i++) {
       const pending = reader.executeTool("create_text_file", args, controller.signal);
       expect(events.at(-1)).toEqual({ type: "tool-call", id: `tool-${i}`, name: "create_text_file", arguments: args });
       send(input, reply(`tool-${i}`));
       expect(await pending).toEqual(success);
     }
     await expect(reader.executeTool("create_text_file", args, controller.signal)).rejects.toThrow("tool-unavailable");
-    expect(events).toHaveLength(3);
+    expect(events).toHaveLength(MAX_TOOL_CALLS);
     reader.dispose();
   });
 
@@ -57,7 +58,7 @@ describe("Pi private tool RPC input", () => {
     else if (mode === "wrong-id") send(input, reply("tool-2"));
     else if (mode === "duplicate") input.write(`${JSON.stringify(reply())}\n${JSON.stringify(reply())}\n`);
     else if (mode === "extra-field") send(input, { ...reply(), secret: "private" });
-    else if (mode === "oversized") input.write("x".repeat(1025));
+    else if (mode === "oversized") input.write("x".repeat(65537));
     else input.write("broken\n");
     await rejected;
     expect(controller.signal.aborted).toBe(true);
@@ -85,8 +86,8 @@ describe("Pi private tool RPC input", () => {
     for (const code of ["invalid-arguments", "invalid-path", "already-exists", "content-too-large", "cancelled", "io-error", "tool-budget", "unsupported-platform"]) {
       expect(validateToolResult({ ok: false, code })).toEqual({ ok: false, code });
     }
-    for (const value of [null, { ok: true, code: "created" }, { ...success, bytes: 16385 }, { ...success, bytes: -1 },
-      { ...success, bytes: 1.5 }, { ...success, path: "/private" }, { ok: false, code: "private-error" },
+    for (const value of [null, { ...success, bytes: 24577 }, { ...success, bytes: -1 },
+      { ...success, bytes: 1.5 }, { ...success, secret: "/private" }, { ok: false, code: "PRIVATE/error" },
       { ok: false, code: "already-exists", bytes: 0 }, { ok: "true", code: "created", bytes: 5 }]) {
       expect(() => validateToolResult(value)).toThrow("invalid-tool-result");
     }

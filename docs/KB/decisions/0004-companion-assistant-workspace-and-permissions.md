@@ -36,3 +36,7 @@ OpenClaw 的助理空间与持续会话、OpenBitFun 的个人助理与外部目
 - 项目目录驱动的独立工作模式：增加前置选择和模式切换，不符合已确认的桌宠入口。
 - 直接接管完整外部 Agent 产品：带来额外安装、运行和数据约束，不作为当前方向的前提。
 - 复制上游多档权限与规则编辑器：增加用户理解成本；首期只保留两档与清晰的任务范围授权。
+
+## Implementation follow-up
+
+2026-09-15：文件与笔记 v1 的实现及验收由 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md) 承接；存储、授权和停止契约已回填 [助理文件工作架构](../../architecture/ai/companion-assistant-workspace.done.md)。本 ADR 的原始方针与决策背景保持不变。

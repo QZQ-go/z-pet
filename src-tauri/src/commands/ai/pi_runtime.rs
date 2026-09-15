@@ -23,8 +23,9 @@ struct Config {
 #[serde(rename_all = "lowercase")]
 enum Backend {
     Pi,
-    #[default]
     Native,
+    #[default]
+    Auto,
 }
 
 pub(crate) fn initialize(app: &tauri::App) {
@@ -99,6 +100,22 @@ pub(super) fn enabled() -> bool {
     }
 }
 
+/// Ordinary desktop assistant requests may use Pi automatically. An explicit native rollback wins.
+pub(super) fn assistant_allowed() -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    match std::env::var("ZPET_AI_BACKEND")
+        .ok()
+        .filter(|value| !value.is_empty())
+    {
+        Some(value) => value == "pi",
+        None => read_config()
+            .map(|config| !matches!(config.backend, Backend::Native))
+            .unwrap_or(true),
+    }
+}
+
 fn node_path(config: Config) -> Result<PathBuf, AiNativeChatError> {
     let explicit = std::env::var_os("ZPET_PI_NODE")
         .filter(|value| !value.is_empty())
@@ -112,11 +129,18 @@ fn node_path(config: Config) -> Result<PathBuf, AiNativeChatError> {
         };
     }
     // Finder does not inherit a shell's PATH. These are public package-manager locations.
-    ["/opt/homebrew/bin/node", "/usr/local/bin/node"]
-        .into_iter()
-        .map(PathBuf::from)
-        .find(|path| path.is_file())
-        .ok_or_else(|| error("pi-node-missing"))
+    [
+        "/opt/homebrew/opt/node@24/bin/node",
+        "/usr/local/opt/node@24/bin/node",
+        "/opt/homebrew/opt/node@22/bin/node",
+        "/usr/local/opt/node@22/bin/node",
+        "/opt/homebrew/bin/node",
+        "/usr/local/bin/node",
+    ]
+    .into_iter()
+    .map(PathBuf::from)
+    .find(|path| path.is_file())
+    .ok_or_else(|| error("pi-node-missing"))
 }
 
 pub(super) fn clean_command(node: &Path) -> Command {
@@ -210,7 +234,7 @@ fn worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
         serde_json::from_slice(&std::fs::read(manifest_path).map_err(|_| invalid())?)
             .map_err(|_| invalid())?;
     if manifest.schema_version != 1
-        || manifest.protocol_version != 3
+        || manifest.protocol_version != 4
         || manifest.sdk_version != "0.85.1"
         || manifest.entrypoint != "worker.mjs"
     {
@@ -266,6 +290,23 @@ pub(super) fn use_test_resources(directory: PathBuf) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn assistant_defaults_to_auto_and_preserves_explicit_native_rollback() {
+        assert!(matches!(Config::default().backend, Backend::Auto));
+        assert!(matches!(
+            serde_json::from_str::<Config>(r#"{"backend":"native"}"#)
+                .unwrap()
+                .backend,
+            Backend::Native
+        ));
+        assert!(matches!(
+            serde_json::from_str::<Config>(r#"{"backend":"pi"}"#)
+                .unwrap()
+                .backend,
+            Backend::Pi
+        ));
+    }
 
     #[test]
     fn supports_only_declared_node_versions() {

@@ -127,7 +127,7 @@ async fn pet_action_protocol_sanitizes_allowlisted_arguments_and_result_shape() 
 }
 
 #[test]
-fn route_is_narrow_and_request_preserves_text_priority() {
+fn route_supports_configured_completions_and_request_preserves_text_priority() {
     assert!(supports_request(false, &[message("hello")]));
     assert!(!supports_request(true, &[message("hello")]));
     let mut image = message("image");
@@ -147,7 +147,7 @@ fn route_is_narrow_and_request_preserves_text_priority() {
         "openai-chat-completions",
         Some("https://opencode.ai/zen/go/v1/chat/completions")
     ));
-    assert!(!supports_route(
+    assert!(supports_route(
         "openai-compatible",
         "other",
         "openai-chat-completions",
@@ -159,7 +159,7 @@ fn route_is_narrow_and_request_preserves_text_priority() {
         "openai-responses",
         Some("https://opencode.ai/zen/go/v1")
     ));
-    assert!(!supports_route(
+    assert!(supports_route(
         "openai-compatible",
         "kimi-k3",
         "openai-chat-completions",
@@ -170,7 +170,17 @@ fn route_is_narrow_and_request_preserves_text_priority() {
         text: "parts".into(),
     }];
     let value: Value = serde_json::from_slice(
-        &request("kimi-k3", "test-key".into(), vec![msg], false, false, false).unwrap(),
+        &request(
+            "kimi-k3",
+            "test-key".into(),
+            vec![msg],
+            false,
+            false,
+            false,
+            Some("https://opencode.ai/zen/go/v1"),
+            "",
+        )
+        .unwrap(),
     )
     .unwrap();
     assert_eq!(value["messages"][0]["content"], "preferred");
@@ -180,7 +190,9 @@ fn route_is_narrow_and_request_preserves_text_priority() {
         vec![message("hi")],
         true,
         false,
-        false
+        false,
+        None,
+        ""
     )
     .is_err());
     assert!(request(
@@ -189,7 +201,9 @@ fn route_is_narrow_and_request_preserves_text_priority() {
         vec![message(&"x".repeat(MAX_REQUEST_BYTES))],
         false,
         false,
-        false
+        false,
+        None,
+        ""
     )
     .is_err());
 }
@@ -286,6 +300,7 @@ async fn live_pi_opencode_go_chat() {
             key.clone(),
             vec![message("Reply with exactly OK.")],
             false,
+            Some("https://opencode.ai/zen/go/v1"),
         )
         .await
         .unwrap();

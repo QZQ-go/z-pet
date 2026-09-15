@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { boundedResponse, MAX_RESPONSE_BYTES, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
+import { boundedResponse, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
 
 const input = () => ({
-  version: 3, fileTools: false, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
   messages: [{ role: "system", content: "Persona" }, { role: "user", content: "Earlier" },
     { role: "assistant", content: "History" }, { role: "user", content: "Hello" }],
 });
@@ -10,13 +10,13 @@ const delta = (text) => `data: ${JSON.stringify({ choices: [{ delta: { content: 
 const done = 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
 const response = (body) => new Response(body, { headers: { "content-type": "text/event-stream" } });
 const toolInput = () => ({ ...input(), fileTools: true });
-const toolResponse = (calls = [{ name: "create_text_file", arguments: JSON.stringify({ filename: "hello.txt", content: "hello" }) }], finish = "tool_calls") => {
+const toolResponse = (calls = [{ name: "create_text_file", arguments: JSON.stringify({ path: "hello.txt", content: "hello" }) }], finish = "tool_calls") => {
   const tool_calls = calls.map((call, index) => ({ index, id: `provider-call-${index}`, type: "function", function: call }));
   return response(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls }, finish_reason: null }] })}\n\n`
     + `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\ndata: [DONE]\n\n`);
 };
 
-describe("Pi experiment", () => {
+describe("Pi executor", () => {
   it("uses the real Pi agent and provider SDK with persona, history and Go headers", async () => {
     const events = [];
     const fetchImpl = vi.fn(async (url, init) => {
@@ -91,7 +91,7 @@ describe("Pi experiment", () => {
   });
 
   it("rejects unsupported protocols, endpoints, images, roles and request budgets", () => {
-    for (const patch of [{ version: 2 }, { fileTools: undefined }, { petFeedback: undefined }, { extra: true }, { model: "other" }, { baseUrl: "https://example.com" }, { apiKey: "" },
+    for (const patch of [{ version: 2 }, { fileTools: undefined }, { petFeedback: undefined }, { extra: true }, { model: "" }, { baseUrl: "file:///private" }, { apiKey: null },
       { messages: [{ role: "tool", content: "result" }] }, { messages: [{ role: "user", content: [{ type: "image" }] }] },
       { messages: [{ role: "user", content: "x".repeat(512 * 1024) }] }]) {
       expect(() => validateRequest({ ...input(), ...patch })).toThrow("invalid-request");
@@ -102,9 +102,9 @@ describe("Pi experiment", () => {
     const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
     const fetchImpl = vi.fn(async (_url, init) => {
       const body = JSON.parse(init.body);
-      expect(body.tools[0].function.name).toBe("create_text_file");
+      expect(body.tools.map((tool) => tool.function.name)).toContain("create_text_file");
       if (fetchImpl.mock.calls.length === 1) {
-        expect(body.messages[0].content).toContain("Desktop/z-pet-pi-test");
+        expect(body.messages[0].content).toContain("Workspace: /pet-space");
         return toolResponse();
       }
       expect(body.messages.at(-1)).toMatchObject({ role: "tool", content: '{"ok":true,"code":"created","bytes":5}' });
@@ -112,7 +112,7 @@ describe("Pi experiment", () => {
     });
     expect(await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
     expect(executeTool.mock.calls[0][0]).toBe("create_text_file");
-    expect(executeTool.mock.calls[0][1]).toEqual({ filename: "hello.txt", content: "hello" });
+    expect(executeTool.mock.calls[0][1]).toEqual({ path: "hello.txt", content: "hello" });
     expect(executeTool.mock.calls[0][2]).toBeInstanceOf(AbortSignal);
     expect(executeTool).toHaveBeenCalledTimes(1);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
@@ -131,10 +131,10 @@ describe("Pi experiment", () => {
 
   it.each([
     ["unknown tool", [{ name: "shell", arguments: "{}" }], "tool_calls"],
-    ["truncated JSON", [{ name: "create_text_file", arguments: '{"filename":"hello.txt","content":"hello"' }], "tool_calls"],
-    ["truncated message", [{ name: "create_text_file", arguments: '{"filename":"hello.txt","content":"hello"}' }], "length"],
-    ["coerced arguments", [{ name: "create_text_file", arguments: '{"filename":"hello.txt","content":123}' }], "tool_calls"],
-    ["extra arguments", [{ name: "create_text_file", arguments: '{"filename":"hello.txt","content":"hello","path":"/tmp"}' }], "tool_calls"],
+    ["truncated JSON", [{ name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello"' }], "tool_calls"],
+    ["truncated message", [{ name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello"}' }], "length"],
+    ["coerced arguments", [{ name: "create_text_file", arguments: '{"path":"hello.txt","content":123}' }], "tool_calls"],
+    ["extra arguments", [{ name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello","unknown":"/tmp"}' }], "tool_calls"],
   ])("rejects %s before any broker call and does not enter a loop", async (_label, calls, finish) => {
     const executeTool = vi.fn();
     const fetchImpl = vi.fn(async () => toolResponse(calls, finish));
@@ -143,26 +143,26 @@ describe("Pi experiment", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it("caps calls at three and gives the fourth model turn no tool capability", async () => {
+  it("caps file calls and removes file capability from the final model turn", async () => {
     const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
     const fetchImpl = vi.fn(async (_url, init) => {
-      if (fetchImpl.mock.calls.length <= 3) return toolResponse();
+      if (fetchImpl.mock.calls.length <= MAX_TOOL_CALLS) return toolResponse();
       expect(JSON.parse(init.body).tools ?? []).toEqual([]);
-      return response(delta("Finished three files.") + done);
+      return response(delta("Finished the bounded files.") + done);
     });
     expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).type).toBe("completed");
-    expect(fetchImpl).toHaveBeenCalledTimes(4);
-    expect(executeTool).toHaveBeenCalledTimes(3);
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_TOOL_CALLS + 1);
+    expect(executeTool).toHaveBeenCalledTimes(MAX_TOOL_CALLS);
   });
 
-  it("rejects an over-budget batch and an unsolicited fourth-turn tool", async () => {
+  it("rejects an over-budget batch and an unsolicited tool after the budget", async () => {
     const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
     const fetchImpl = vi.fn(async () => toolResponse());
     expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).type).toBe("error");
-    expect(executeTool).toHaveBeenCalledTimes(3);
-    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(executeTool).toHaveBeenCalledTimes(MAX_TOOL_CALLS);
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_TOOL_CALLS + 1);
     executeTool.mockClear();
-    const calls = Array.from({ length: 4 }, () => ({ name: "create_text_file", arguments: '{"filename":"hello.txt","content":"hello"}' }));
+    const calls = Array.from({ length: MAX_TOOL_CALLS + 1 }, () => ({ name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello"}' }));
     expect((await runTurn(toolInput(), () => {}, { fetchImpl: async () => toolResponse(calls), executeTool })).type).toBe("error");
     expect(executeTool).not.toHaveBeenCalled();
   });
@@ -233,4 +233,51 @@ describe("Pi experiment", () => {
       .toBe("error");
     expect(executeTool).not.toHaveBeenCalled();
   });
+});
+
+describe("file assistant v1", () => {
+  it("completes a real five-step SDK tool loop at a configured compatible endpoint", async () => {
+    const hash = "a".repeat(64);
+    const plan = [
+      ["list_directory", { path: "/notes", scope: "/notes" }, { ok: true, code: "listed", path: "/notes", entries: [{ path: "/notes/log.md", name: "log.md", kind: "file", bytes: 6 }] }],
+      ["search_text", { path: "/notes", scope: "/notes", query: "issue" }, { ok: true, code: "searched", path: "/notes", matches: [{ path: "/notes/log.md", line: 1, text: "issue" }] }],
+      ["read_text_file", { path: "/notes/log.md", scope: "/notes" }, { ok: true, code: "read", path: "/notes/log.md", content: "issue", hash, bytes: 5 }],
+      ["create_text_file", { path: "summary.md", content: "Summary of issue" }, { ok: true, code: "created", path: "/pet-space/summary.md", bytes: 16 }],
+      ["update_text_file", { path: "/notes/log.md", content: "issue\nResolved", expectedHash: hash }, { ok: true, code: "updated", path: "/notes/log.md", bytes: 14, backupPath: "/pet-space/recovery/original.md" }],
+    ];
+    const executeTool = vi.fn(async (name, args) => {
+      const step = plan[executeTool.mock.calls.length - 1];
+      expect([name, args]).toEqual(step.slice(0, 2));
+      return step[2];
+    });
+    let index = 0;
+    const fetchImpl = vi.fn(async (url, init) => {
+      expect(String(url)).toBe("https://compatible.example/v1/chat/completions");
+      expect(new Headers(init.headers).has("x-opencode-session")).toBe(false);
+      const body = JSON.parse(init.body);
+      if (index) expect(body.messages.at(-1).content).toBe(JSON.stringify(plan[index - 1][2]));
+      const step = plan[index++];
+      return step ? toolResponse([{ name: step[0], arguments: JSON.stringify(step[1]) }]) : response(delta("Saved summary.md and updated the original; recovery retained.") + done);
+    });
+    expect(await runTurn({ ...toolInput(), baseUrl: "https://compatible.example/v1", model: "configured-model" }, () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not register file tools for a title/chat-only request", async () => {
+    const executeTool = vi.fn();
+    const fetchImpl = async (_url, init) => {
+      expect(JSON.parse(init.body).tools).toBeUndefined();
+      return response(delta("Conversation title") + done);
+    };
+    expect((await runTurn(input(), () => {}, { fetchImpl, executeTool })).type).toBe("completed");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+});
+
+it("preserves keyless compatible connection semantics", async () => {
+  const fetchImpl = async (_url, init) => {
+    expect(new Headers(init.headers).has("authorization")).toBe(false);
+    return response(delta("Hello") + done);
+  };
+  expect((await runTurn({ ...input(), baseUrl: "http://localhost:1234/v1", apiKey: "" }, () => {}, { fetchImpl })).type).toBe("completed");
 });

@@ -1,6 +1,6 @@
 // Protocol fault injection for Rust tests. The application never launches this entrypoint.
 import { createInterface } from "node:readline";
-const emit = ({ version = 3, ...event }) => process.stdout.write(`${JSON.stringify({ version, event })}\n`);
+const emit = ({ version = 4, ...event }) => process.stdout.write(`${JSON.stringify({ version, event })}\n`);
 emit({ type: "ready", sdk: "0.85.1", node: "24.0.0" });
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const mode = JSON.parse((await lines.next()).value).mode;
@@ -12,7 +12,7 @@ else if (mode === "empty") emit({ type: "completed" });
 else if (mode === "error") emit({ type: "error", kind: "rate-limited", status: 429 });
 else if (mode === "error-stall") emit({ type: "error", kind: "provider-unavailable" });
 else if (mode === "tool" || mode === "tool-stall") {
-  emit({ type: "tool-call", id: "tool-1", name: "create_text_file", arguments: { filename: "fixture.txt", content: "fixture" } });
+  emit({ type: "tool-call", id: "tool-1", name: "create_text_file", arguments: { path: "fixture.txt", content: "fixture" } });
   if (mode === "tool-stall") await new Promise(() => setInterval(() => {}, 1000));
   else {
     const result = JSON.parse((await lines.next()).value);

@@ -126,7 +126,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT } = {}) {
   ].join("\n");
   content.set("THIRD-PARTY-NOTICES.txt", Buffer.from(notice));
   const manifest = {
-    schemaVersion: 1, protocolVersion: 3, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
+    schemaVersion: 1, protocolVersion: 4, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
     platform: "darwin", node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false },
     build: { tool: "esbuild", version: esbuildVersion, packageLockSha256: sha256(lockBytes), sourceSha256: sourceHashes },
     packages, vendoredComponents: inventory.vendoredComponents,

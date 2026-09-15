@@ -1675,26 +1675,18 @@ fn legacy_opencode_go_connection_test_routes_through_openai_compatible_preset() 
         );
     });
 
-    let diagnostic = tauri::async_runtime::block_on(ai_test_connection(
-        "opencode-go".to_string(),
-        "deepseek-v4-flash".to_string(),
-        None,
-        None,
-        None,
-        Some(base_url.clone()),
-    ))
-    .expect("legacy opencode-go input should be accepted");
-
-    assert!(!diagnostic.ok);
-    assert_eq!(diagnostic.provider_id, "openai-compatible");
-
-    let diagnostic =
-        tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
-            "test-key".to_string(),
-            "openai-compatible".to_string(),
-            "deepseek-v4-flash".to_string(),
-            &base_url,
-        ));
+    // Legacy normalization fixes the public endpoint; test that mapping without
+    // reading local credentials or issuing a request to the real provider.
+    let (provider, format, preset_base, legacy) = super::routing::normalize_legacy_ai_provider_input(
+        "opencode-go".into(), None, Some(base_url.clone()),
+    );
+    assert_eq!(provider, "openai-compatible");
+    assert_eq!(format.as_deref(), Some("openai-chat-completions"));
+    assert_eq!(preset_base.as_deref(), Some(OPENCODE_GO_BASE_URL));
+    assert_eq!(legacy.as_deref(), Some("opencode-go"));
+    let diagnostic = tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
+        "test-key".into(), provider, "deepseek-v4-flash".into(), &base_url,
+    ));
 
     assert!(diagnostic.ok);
     assert_eq!(diagnostic.provider_id, "openai-compatible");

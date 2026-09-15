@@ -1,0 +1,102 @@
+import { invoke } from '@tauri-apps/api/core';
+
+/** Local assistant state is separate from the shareable pet suite. */
+export type AssistantPermission = 'approval' | 'full';
+export interface AssistantRoute {
+  providerId: string;
+  modelId: string;
+  apiFormat?: string;
+  baseURL?: string;
+}
+
+export interface AssistantCapability {
+  available: boolean;
+  reason: string | null;
+}
+export type AssistantTaskStatus = 'running' | 'waiting-approval' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+
+export interface AssistantApproval {
+  id: string;
+  taskId: string;
+  path: string;
+  scope: string;
+  operation: 'read' | 'create' | 'update';
+  directory: boolean;
+  remoteContent: boolean;
+}
+
+export interface AssistantOperation {
+  id: string;
+  tool: string;
+  path: string;
+  code: string;
+  ok: boolean;
+  at: number;
+  bytes: number | null;
+  backupPath: string | null;
+}
+
+export interface AssistantTask {
+  id: string;
+  suiteId: string;
+  title: string;
+  status: AssistantTaskStatus;
+  startedAt: number;
+  finishedAt: number | null;
+  approval: AssistantApproval | null;
+  operations: AssistantOperation[];
+}
+
+export interface AssistantFile {
+  path: string;
+  name: string;
+  bytes: number;
+  modifiedAt: number;
+}
+
+export interface AssistantSnapshot {
+  suiteId: string;
+  workspacePath: string;
+  permission: AssistantPermission;
+  tasks: AssistantTask[];
+  files: AssistantFile[];
+}
+
+export interface AssistantClient {
+  capability?(route: AssistantRoute): Promise<AssistantCapability>;
+  snapshot(suiteId: string): Promise<AssistantSnapshot>;
+  setPermission(suiteId: string, permission: AssistantPermission): Promise<AssistantSnapshot>;
+  resolveApproval(suiteId: string, taskId: string, approvalId: string, allow: boolean): Promise<void>;
+  stopTask(suiteId: string, taskId: string): Promise<void>;
+  openWorkspace(suiteId: string): Promise<void>;
+  openResult(suiteId: string, path: string): Promise<void>;
+  revealResult(suiteId: string, path: string): Promise<void>;
+  chooseResource(kind: 'file' | 'directory'): Promise<string | null>;
+}
+
+export function createTauriAssistantClient(
+  call: (command: string, args: Record<string, unknown>) => Promise<unknown> = invoke,
+): AssistantClient {
+  return {
+    capability: (route) => call('ai_assistant_capability', {
+      providerId: route.providerId, modelId: route.modelId,
+      apiFormat: route.apiFormat, baseUrl: route.baseURL,
+    }) as Promise<AssistantCapability>,
+    snapshot: (suiteId) => call('assistant_snapshot', { suiteId }) as Promise<AssistantSnapshot>,
+    setPermission: (suiteId, permission) => call('assistant_set_permission', { suiteId, permission }) as Promise<AssistantSnapshot>,
+    resolveApproval: async (suiteId, taskId, approvalId, allow) => { await call('assistant_resolve_approval', { suiteId, taskId, approvalId, allow }); },
+    stopTask: async (suiteId, taskId) => { await call('assistant_stop_task', { suiteId, taskId }); },
+    openWorkspace: async (suiteId) => { await call('assistant_open_workspace', { suiteId }); },
+    openResult: async (suiteId, path) => { await call('assistant_open_result', { suiteId, path }); },
+    revealResult: async (suiteId, path) => { await call('assistant_reveal_result', { suiteId, path }); },
+    chooseResource: (kind) => call('assistant_choose_resource', { kind }) as Promise<string | null>,
+  };
+}
+
+export function isAssistantTaskActive(task: AssistantTask): boolean {
+  return task.status === 'running' || task.status === 'waiting-approval';
+}
+
+export function isAssistantDesktopAvailable(): boolean {
+  return typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
+}

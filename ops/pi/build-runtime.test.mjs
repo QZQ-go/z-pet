@@ -17,7 +17,7 @@ globalThis.fetch = async (url, init) => {
   assert.equal(request.messages.at(-1).content, calls ? '{"ok":true,"code":"created","bytes":5}' : "Hello");
   const tool = request.tools?.length && calls++ === 0;
   const delta = tool ? { tool_calls: [{ index: 0, id: "fixture-call", type: "function", function: {
-    name: "create_text_file", arguments: '{"filename":"hello.txt","content":"hello"}'
+    name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello"}'
   } }] } : { content: "standalone response" };
   const body = "data: " + JSON.stringify({ choices: [{ delta, finish_reason: null }] }) + "\\n\\n"
     + "data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: tool ? "tool_calls" : "stop" }] }) + "\\n\\ndata: [DONE]\\n\\n";
@@ -52,13 +52,12 @@ function runWorker(directory, fileTools = false, requestPatch = {}) {
         if (frame.event.type === "ready") {
           readyMs = performance.now() - started;
           child.stdin.write(`${JSON.stringify({
-            version: 3, fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
+            version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
             messages: [{ role: "user", content: "Hello" }], ...requestPatch,
           })}\n`);
-          if (!fileTools) child.stdin.end();
         }
         if (frame.event.type === "tool-call") child.stdin.write(`${JSON.stringify({
-          version: 3, type: "tool-result", id: frame.event.id, result: { ok: true, code: "created", bytes: 5 },
+          version: 4, type: "tool-result", id: frame.event.id, result: { ok: true, code: "created", bytes: 5 },
         })}\n`);
       }
     });
@@ -82,7 +81,7 @@ describe("Pi resource distribution", () => {
   it("rebuilds identical resources from locked inputs and ships every recorded license", async () => {
     const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
     expect(second.manifest).toEqual(built.manifest);
-    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "0.85.1", protocolVersion: 3,
+    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "0.85.1", protocolVersion: 4,
       entrypoint: "worker.mjs", platform: "darwin", node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
     expect(built.manifest.packages).toHaveLength(9);
     for (const [filename, record] of Object.entries(built.manifest.files)) {
@@ -102,10 +101,10 @@ describe("Pi resource distribution", () => {
 
   it.each([false, true])("runs the real SDK away from the checkout with fileTools=%s", async (fileTools) => {
     const result = await runWorker(directory, fileTools);
-    expect(result.code).toBe(0);
+    expect(result.code, JSON.stringify(result)).toBe(0);
     expect(result.buffer).toBe("");
-    expect(result.frames[0]).toEqual({ version: 3, event: { type: "ready", sdk: "0.85.1", node: process.versions.node } });
-    expect(result.frames.at(-1)).toEqual({ version: 3, event: { type: "completed" } });
+    expect(result.frames[0]).toEqual({ version: 4, event: { type: "ready", sdk: "0.85.1", node: process.versions.node } });
+    expect(result.frames.at(-1)).toEqual({ version: 4, event: { type: "completed" } });
     expect(result.frames.filter((frame) => frame.event.type === "text-delta").map((frame) => frame.event.delta).join("")).toBe("standalone response");
     expect(result.frames.filter((frame) => frame.event.type === "tool-call")).toHaveLength(fileTools ? 1 : 0);
     const usage = JSON.parse(result.stderr);
@@ -114,7 +113,7 @@ describe("Pi resource distribution", () => {
   });
 
   it("rejects unsupported payloads without calling a provider", async () => {
-    const result = await runWorker(directory, false, { model: "not-supported" });
+    const result = await runWorker(directory, false, { model: "" });
     expect(result.code).toBe(1);
     expect(result.frames.some((frame) => ["text-delta", "tool-call", "completed"].includes(frame.event.type))).toBe(false);
     expect(result.stderr).not.toContain("fixture-key");

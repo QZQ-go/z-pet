@@ -1,5 +1,5 @@
 use super::messages::ai_chat_message_text_content;
-use super::routing::opencode_go_session_header;
+use super::routing::normalize_openai_compatible_base_url;
 use super::types::{
     AiChatMessagePart, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
 };
@@ -30,12 +30,34 @@ pub(super) fn supports_request(tools: bool, messages: &[AiTextOnlyChatMessage]) 
         })
 }
 
-fn supports_route(provider: &str, model: &str, format: &str, base: Option<&str>) -> bool {
-    provider == "openai-compatible"
+pub(super) fn supports_route(
+    provider: &str,
+    model: &str,
+    format: &str,
+    base: Option<&str>,
+) -> bool {
+    matches!(provider, "openai-compatible" | "openai" | "openrouter")
         && format == "openai-chat-completions"
-        && matches!(model, "deepseek-flash" | "kimi-k3")
-        && base.is_some_and(|url| opencode_go_session_header(url).is_some())
+        && !model.trim().is_empty()
+        && reqwest::Url::parse(&normalize_openai_compatible_base_url(
+            base.map(str::to_string),
+        ))
+        .is_ok_and(|url| {
+            matches!(url.scheme(), "https" | "http")
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+        })
 }
+
+pub(super) const FILE_TOOL_NAMES: &[&str] = &[
+    "list_directory",
+    "search_text",
+    "read_text_file",
+    "create_text_file",
+    "update_text_file",
+];
 
 fn unavailable() -> AiNativeChatError {
     AiNativeChatError::with_stage("provider-unavailable", "chat-request")
@@ -48,6 +70,8 @@ fn request(
     tools: bool,
     file_tools: bool,
     pet_feedback: bool,
+    base: Option<&str>,
+    assistant_context: &str,
 ) -> Result<Vec<u8>, AiNativeChatError> {
     if tools
         || messages.len() > 128
@@ -81,7 +105,7 @@ fn request(
         ));
     }
     let bytes = serde_json::to_vec(&json!({
-        "version": 3, "model": model, "baseUrl": "https://opencode.ai/zen/go/v1", "apiKey": key, "messages": messages, "fileTools": file_tools, "petFeedback": pet_feedback,
+        "version": 4, "model": model, "baseUrl": normalize_openai_compatible_base_url(base.map(str::to_string)), "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "petFeedback": pet_feedback,
     })).map_err(|_| unavailable())?;
     if bytes.len() > MAX_REQUEST_BYTES {
         return Err(AiNativeChatError::with_stage(
@@ -126,6 +150,7 @@ pub(super) enum StreamItem {
     Text(String),
     WorkToolCall {
         id: String,
+        name: String,
         arguments: Value,
     },
     PetActionToolCall {
@@ -207,27 +232,18 @@ fn valid_tool_result(kind: &PendingToolKind, value: &Value) -> bool {
         return false;
     };
     match kind {
-        PendingToolKind::Work if value["ok"] == true => {
-            object.len() == 3
-                && value["code"] == "created"
-                && value["bytes"].as_u64().is_some_and(|bytes| bytes <= 16_384)
-        }
         PendingToolKind::Work => {
-            object.len() == 2
-                && value["ok"] == false
-                && value["code"].as_str().is_some_and(|code| {
-                    matches!(
-                        code,
-                        "invalid-arguments"
-                            | "invalid-path"
-                            | "already-exists"
-                            | "content-too-large"
-                            | "cancelled"
-                            | "io-error"
-                            | "tool-budget"
-                            | "unsupported-platform"
-                    )
-                })
+            value["ok"].is_boolean()
+                && value["code"]
+                    .as_str()
+                    .is_some_and(|code| !code.is_empty() && code.len() <= 64)
+                && (value["ok"] == true
+                    || object
+                        .keys()
+                        .filter(|key| key.as_str() != "recordWarning")
+                        .count()
+                        == 2)
+                && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= 48 * 1024)
         }
         PendingToolKind::PetAction => {
             object.len() == 2
@@ -328,7 +344,7 @@ impl TextStream {
             return Err(unavailable());
         }
         let frame: Frame = serde_json::from_slice(&bytes).map_err(|_| unavailable())?;
-        if frame.version != 3 {
+        if frame.version != 4 {
             return Err(unavailable());
         }
         Ok(frame)
@@ -359,9 +375,9 @@ impl TextStream {
                 name,
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
-                && name == "create_text_file"
+                && FILE_TOOL_NAMES.contains(&name.as_str())
                 && self.file_tools
-                && self.file_tool_count < 3 =>
+                && self.file_tool_count < 24 =>
             {
                 self.tool_count += 1;
                 self.file_tool_count += 1;
@@ -369,7 +385,11 @@ impl TextStream {
                     id: id.clone(),
                     kind: PendingToolKind::Work,
                 });
-                Ok(Some(StreamItem::WorkToolCall { id, arguments }))
+                Ok(Some(StreamItem::WorkToolCall {
+                    id,
+                    name,
+                    arguments,
+                }))
             }
             Event::ToolCall {
                 id,
@@ -448,9 +468,9 @@ impl TextStream {
             return Err(unavailable());
         }
         let mut bytes =
-            serde_json::to_vec(&json!({"version":3,"type":"tool-result","id":id,"result":result}))
+            serde_json::to_vec(&json!({"version":4,"type":"tool-result","id":id,"result":result}))
                 .map_err(|_| unavailable())?;
-        if bytes.len() > 1024 {
+        if bytes.len() > 64 * 1024 {
             return Err(unavailable());
         }
         bytes.push(b'\n');
@@ -485,8 +505,9 @@ pub(super) async fn start_text_stream(
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
+    base: Option<&str>,
 ) -> Result<TextStream, AiNativeChatError> {
-    start_stream(model, key, messages, tools, false, false).await
+    start_stream(model, key, messages, tools, false, false, base, "").await
 }
 
 pub(super) async fn start_stream(
@@ -496,8 +517,19 @@ pub(super) async fn start_stream(
     tools: bool,
     file_tools: bool,
     pet_feedback: bool,
+    base: Option<&str>,
+    assistant_context: &str,
 ) -> Result<TextStream, AiNativeChatError> {
-    let bytes = request(model, key, messages, tools, file_tools, pet_feedback)?;
+    let bytes = request(
+        model,
+        key,
+        messages,
+        tools,
+        file_tools,
+        pet_feedback,
+        base,
+        assistant_context,
+    )?;
     let (node, script) = super::pi_runtime::resolve().await?;
     TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback).await
 }
@@ -507,13 +539,14 @@ pub(super) async fn complete_text_chat(
     model: &str,
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
+    base: Option<&str>,
 ) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     let key = credentials
         .into_iter()
         .next()
         .ok_or_else(|| AiNativeChatError::with_stage("missing-credential", "credential"))?;
     tokio::time::timeout(Duration::from_secs(120), async {
-        let mut stream = start_text_stream(model, key, messages, tools).await?;
+        let mut stream = start_text_stream(model, key, messages, tools, base).await?;
         let mut text = String::new();
         while let Some(delta) = stream.next_text().await? {
             text.push_str(&delta);

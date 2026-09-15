@@ -52,6 +52,8 @@ export type AiChatMessage = {
 export type AiChatStreamMessage = AiTextOnlyChatMessage | AiChatMessage
 
 export type AiTextStreamRequest = {
+  /** Local pet identity for native assistant work; never derived from model output. */
+  suiteId?: string
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
@@ -544,6 +546,7 @@ export async function* streamAiTextChat(
     }
 
     const request: AiTextStreamRequest = {
+      suiteId: input.suiteId,
       providerId: input.providerId,
       modelId: input.modelId,
       apiFormat: input.apiFormat,

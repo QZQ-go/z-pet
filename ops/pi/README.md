@@ -32,7 +32,7 @@ including resources in other build targets is not a compatibility claim.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 3`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 4`,
 `sdkVersion: "0.85.1"`, `entrypoint: "worker.mjs"`, `platform: "darwin"`, and
 `node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false }`.
 
@@ -47,17 +47,33 @@ runtime lookup paths. There are no build timestamps or machine paths, so the
 same lockfile and input bytes produce identical output.
 
 `worker.mjs` communicates with its host using bounded JSONL over stdin/stdout.
-Protocol v3 declares `fileTools` and `petFeedback` independently. File work uses
-the existing three-call budget; `suggest_pet_action` has a separate one-call
-budget and returns only a fixed accepted/rejected result. The native host owns
-credentials, provider routing, cancellation, tool approval, filesystem access,
-and final pet action dispatch. Bundling does not broaden worker, file-tool, or
-pet-action permissions.
+Protocol v4 declares `fileTools`, `assistantContext`, and `petFeedback` independently.
+The host supplies the current suite workspace and permission context; this never
+comes from imported persona or file contents. File tools are `list_directory`,
+`search_text`, `read_text_file`, `create_text_file`, and `update_text_file`.
+They support UTF-8 Markdown/text files up to 24 KiB, 24 file calls and 26 model
+turns per request. Updates require the hash returned by a prior read. Native
+owns approvals, filesystem access, recovery copies and persistent task records.
+Tool results are at most 48 KiB; JSONL frames are at most 64 KiB.
+`suggest_pet_action` retains its separate one-call budget.
 
-In development, `npm run dev:pet:pi -- --pi-pet-feedback` enables the Pi action
-suggestion capability only for the macOS debug `pet-chat` owner. Combine it with
-`--pi-file-tools` when work execution lifecycle feedback is also needed. The
-flags do not enable generic provider-native action tools.
+On macOS, eligible desktop chat automatically uses Pi for configured OpenAI
+Chat Completions connections when a supported Node installation is available.
+Public Homebrew Node 24/22 locations are checked before the general Node paths;
+explicit `ZPET_PI_NODE` / local `nodePath` still take precedence. Explicit
+`backend: "native"` or `ZPET_AI_BACKEND=native` remains a rollback. Other
+formats and image requests use existing chat routes. `ai_assistant_capability`
+reports the actual route and Node/resource prerequisites without credentials or
+network access, so the chat UI can explain unavailable file work. The worker
+uses Pi `Models` with a custom provider factory for user-configured compatible
+endpoints; Pi owns the wire protocol. Keyless connections send no auth header.
+
+No file-tool debug switch is required. Development-only pet-action suggestions
+remain independently gated with `--pi-pet-feedback`. A 120-second active-time
+budget bounds model/worker work; waiting for the native tool broker pauses the
+worker clock, and native approval waits consume no model deadline. EOF, window
+closure and cancellation still terminate the worker. Approval does not start
+an execution lifecycle; only a prepared native operation does.
 
 ## Verification
 

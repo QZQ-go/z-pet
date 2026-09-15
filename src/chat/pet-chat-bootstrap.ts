@@ -255,6 +255,11 @@ export async function mountDefaultPetChatApp(
 	root: HTMLElement,
 	options: MountDefaultPetChatAppOptions = {},
 ): Promise<MountDefaultPetChatAppResult> {
+  if (import.meta.env.DEV && typeof window !== 'undefined' && new URL(window.location.href).searchParams.get('assistantFixture') === 'approval') {
+    const { mountAssistantFixture } = await import('./pet-chat-assistant-fixture');
+    mountAssistantFixture(root, options.companionStageSnapshot);
+    return { mode: 'ai' };
+  }
 	const fallbackChatHistoryStore = options.chatHistoryStore ?? createDefaultChatHistoryStore();
 	const fallbackChatHistoryStorage = typeof window === "undefined" ? undefined : window.localStorage;
 	const conversationStore =

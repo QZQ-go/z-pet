@@ -22,6 +22,8 @@ export interface PetChatLayoutModel {
   companionAvatarHtml: string;
   companionName: string;
   connectionSummary: string;
+  assistantToolbarHtml?: string;
+  assistantActivityHtml?: string;
   shouldShowIntro: boolean;
   messagesHtml: string;
   typingMessageHtml: string;
@@ -156,6 +158,7 @@ function renderHistorySection(model: PetChatLayoutModel, options: {
 function renderChatWorkspace(model: PetChatLayoutModel): string {
   return `
     <section class="pet-chat-workspace" data-chat-workspace>
+      <div class="pet-chat-workspace__heading">
       <header class="pet-chat-header" data-chat-header data-chat-header-identity-visible="${model.isHeaderIdentityVisible ? "true" : "false"}" data-tauri-drag-region>
         <div class="pet-chat-header__identity">
           ${model.companionAvatarHtml}
@@ -165,10 +168,13 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
           </div>
         </div>
       </header>
+      ${model.assistantToolbarHtml ?? ''}
+      </div>
       <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
         ${model.shouldShowIntro && !model.readinessMessage ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}
         ${model.messagesHtml}
         ${model.typingMessageHtml}
+        ${model.assistantActivityHtml ?? ''}
       </section>
       <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${model.isThinking ? "true" : "false"}">
         <div class="pet-ui-composer-surface pet-chat-composer__surface" data-chat-composer-surface>

@@ -2,8 +2,8 @@ mod commands;
 mod platform;
 
 use commands::{
-    ai, app_data_assets, chat_database, diagnostics, diagnostics_database, gallery_import,
-    hatch_tasks, native_pet_surface, presence, suite_package, window,
+    ai, app_data_assets, assistant, chat_database, diagnostics, diagnostics_database,
+    gallery_import, hatch_tasks, native_pet_surface, presence, suite_package, window,
 };
 use tauri::{Manager, Url};
 
@@ -97,6 +97,14 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            assistant::assistant_snapshot,
+            assistant::assistant_set_permission,
+            assistant::assistant_resolve_approval,
+            assistant::assistant_stop_task,
+            assistant::assistant_open_workspace,
+            assistant::assistant_open_result,
+            assistant::assistant_reveal_result,
+            assistant::assistant_choose_resource,
             window::greet,
             window::cursor_position,
             window::activate_native_app,
@@ -170,6 +178,7 @@ pub fn run() {
             chat_database::chat_write_image_attachment_file,
             chat_database::chat_resolve_attachment_file_path,
             chat_database::chat_delete_session_attachment_files,
+            ai::ai_assistant_capability,
             ai::ai_get_credential,
             ai::ai_set_credential,
             ai::ai_delete_credential,

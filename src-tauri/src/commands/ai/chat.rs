@@ -112,6 +112,7 @@ pub(crate) async fn ai_complete_text_chat(
             &model_id,
             messages,
             enable_pet_action_tools,
+            base_url.as_deref(),
         )
         .await
         .map_err(|error| {

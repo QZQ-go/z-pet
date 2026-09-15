@@ -1,0 +1,334 @@
+//! Explicit acceptance test: bundled SDK -> loopback provider -> native approvals/files.
+//! Run after `npm run build:pi`, with ZPET_PI_NODE pointing to supported Node 22/24.
+use super::*;
+use crate::commands::{ai::pi_runtime, assistant};
+use serde_json::Value;
+use std::{
+    fs,
+    io::{Read, Write},
+    net::TcpListener,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    thread,
+};
+use tauri::ipc::InvokeResponseBody;
+
+struct Provider {
+    base: String,
+    requests: Arc<Mutex<Vec<Value>>>,
+    stopped: Arc<AtomicBool>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Provider {
+    fn start(notes: PathBuf, denied: bool) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/v1", listener.local_addr().unwrap());
+        listener.set_nonblocking(true).unwrap();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let captured = requests.clone();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stop = stopped.clone();
+        let thread = thread::spawn(move || {
+            while !stop.load(Ordering::SeqCst) {
+                let (mut socket, _) = match listener.accept() {
+                    Ok(socket) => socket,
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(5));
+                        continue;
+                    }
+                    Err(error) => panic!("fixture accept: {error}"),
+                };
+                socket.set_nonblocking(false).unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                let mut bytes = Vec::new();
+                let body_start = loop {
+                    let mut chunk = [0; 4096];
+                    let count = socket.read(&mut chunk).unwrap();
+                    assert!(count > 0);
+                    bytes.extend_from_slice(&chunk[..count]);
+                    if let Some(at) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
+                        break at + 4;
+                    }
+                };
+                let headers = String::from_utf8_lossy(&bytes[..body_start]).to_lowercase();
+                assert!(headers.starts_with("post /v1/chat/completions "));
+                assert!(headers.contains("authorization: bearer fixture-key"));
+                let length: usize = headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length:"))
+                    .unwrap()
+                    .trim()
+                    .parse()
+                    .unwrap();
+                while bytes.len() < body_start + length {
+                    let mut chunk = [0; 4096];
+                    let count = socket.read(&mut chunk).unwrap();
+                    assert!(count > 0);
+                    bytes.extend_from_slice(&chunk[..count]);
+                }
+                let request: Value =
+                    serde_json::from_slice(&bytes[body_start..body_start + length]).unwrap();
+                assert_eq!(request["tools"].as_array().unwrap().len(), 5);
+                let mut requests = captured.lock().unwrap();
+                let turn = requests.len();
+                requests.push(request.clone());
+                drop(requests);
+                let tools: Vec<Value> = request["messages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter(|message| message["role"] == "tool")
+                    .map(|message| {
+                        let text = message["content"].as_str().unwrap();
+                        // Pi serializes failed tool executions as an error text block.
+                        if denied && text == "permission-denied" {
+                            json!({"ok":false,"code":text})
+                        } else {
+                            serde_json::from_str(text)
+                                .unwrap_or_else(|error| panic!("tool message {message}: {error}"))
+                        }
+                    })
+                    .collect();
+                let call = if denied && turn > 0 {
+                    assert_eq!(tools[0]["ok"], false);
+                    None
+                } else {
+                    match turn {
+                        0 => Some(("list_directory", json!({"path":notes,"scope":notes}))),
+                        1 => Some((
+                            "read_text_file",
+                            json!({"path":notes.join("运维.md"),"scope":notes}),
+                        )),
+                        2 => Some((
+                            "search_text",
+                            json!({"path":notes,"scope":notes,"query":"Windows"}),
+                        )),
+                        3 => Some((
+                            "create_text_file",
+                            json!({"path":"Windows 摘要.md","content":"# Windows 摘要\n已核对隔离运维记录。\n"}),
+                        )),
+                        4 => {
+                            let hash = tools
+                                .iter()
+                                .find_map(|result| result["hash"].as_str())
+                                .expect("native read hash");
+                            Some((
+                                "update_text_file",
+                                json!({"path":notes.join("运维.md"),"content":"# Windows\n原始记录。\n\n已核对。\n","expectedHash":hash}),
+                            ))
+                        }
+                        _ => None,
+                    }
+                };
+                let (delta, finish) = match call {
+                    Some((name, args)) => (
+                        json!({"tool_calls":[{"index":0,"id":format!("call-{turn}"),"type":"function","function":{"name":name,"arguments":args.to_string()}}]}),
+                        "tool_calls",
+                    ),
+                    None => (
+                        json!({"content":if denied {"访问被拒绝，任务停止。"} else {"摘要已保存，原记录已更新并保留备份。"}}),
+                        "stop",
+                    ),
+                };
+                let body = format!(
+                    "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
+                    json!({"choices":[{"delta":delta,"finish_reason":null}]}),
+                    json!({"choices":[{"delta":{},"finish_reason":finish}]})
+                );
+                let response = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
+                // Cancelling the approval may close the worker's provider connection.
+                let _ = socket.write_all(response.as_bytes());
+            }
+        });
+        Self {
+            base,
+            requests,
+            stopped,
+            thread: Some(thread),
+        }
+    }
+}
+
+impl Drop for Provider {
+    fn drop(&mut self) {
+        self.stopped.store(true, Ordering::SeqCst);
+        let result = self.thread.take().unwrap().join();
+        if !thread::panicking() {
+            result.unwrap();
+        }
+    }
+}
+
+async fn scenario(root: &Path, outcome: &str) {
+    let app = root.join(outcome).join("app");
+    let notes = root.join(outcome).join("notes");
+    fs::create_dir_all(&notes).unwrap();
+    fs::create_dir_all(&app).unwrap();
+    let original = "# Windows\n原始记录。\n";
+    fs::write(notes.join("运维.md"), original).unwrap();
+    let provider = Provider::start(notes.clone(), outcome == "denied");
+    let mut guard = assistant::begin_task_at(
+        &app,
+        "suite-fixture",
+        outcome,
+        "pet-chat",
+        "整理 Windows 笔记，生成摘要并更新原记录",
+    )
+    .unwrap();
+    let workspace = guard.workspace_path().to_owned();
+    let (sender, mut cancel) = watch::channel(false);
+    let (event_sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON")
+        };
+        event_sender
+            .send(serde_json::from_str(&body).unwrap())
+            .unwrap();
+        Ok(())
+    });
+    let done = AtomicBool::new(false);
+    let execute = async {
+        let result = stream_request(
+            &mut cancel,
+            &channel,
+            outcome,
+            "fixture-model",
+            "fixture-key".into(),
+            vec![AiTextOnlyChatMessage {
+                role: "user".into(),
+                content: "整理隔离笔记".into(),
+                parts: vec![],
+            }],
+            false,
+            Some(&mut guard),
+            false,
+            Some(&provider.base),
+        )
+        .await;
+        done.store(true, Ordering::SeqCst);
+        result
+    };
+    let approvals = async {
+        let mut seen = Vec::new();
+        while !done.load(Ordering::SeqCst) {
+            let snapshot =
+                serde_json::to_value(assistant::test_snapshot(&app, "suite-fixture")).unwrap();
+            let approval = &snapshot["tasks"][0]["approval"];
+            if approval.is_object() {
+                assert_eq!(snapshot["tasks"][0]["status"], "waiting-approval");
+                seen.push(approval.clone());
+                if outcome == "cancelled" {
+                    sender.send(true).unwrap();
+                    break;
+                }
+                assert!(assistant::test_resolve_pending(
+                    &app,
+                    "suite-fixture",
+                    outcome != "denied"
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        seen
+    };
+    let (result, approvals) = tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::join!(execute, approvals)
+    })
+    .await
+    .expect("real worker acceptance timeout");
+    if outcome == "cancelled" {
+        assert!(matches!(result, Err(StreamError::Cancelled)));
+        guard.finish("cancelled");
+    } else {
+        assert!(result.is_ok(), "stream failed: {result:?}");
+        guard.finish("completed");
+    }
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "suite-fixture")).unwrap();
+    let mut emitted = Vec::new();
+    while let Ok(event) = events.try_recv() {
+        emitted.push(event);
+    }
+    if outcome == "completed" {
+        assert_eq!(
+            approvals.len(),
+            2,
+            "directory read reused; update asks separately"
+        );
+        assert_eq!(approvals[0]["operation"], "read");
+        assert_eq!(approvals[0]["directory"], true);
+        assert_eq!(approvals[1]["operation"], "update");
+        assert_eq!(provider.requests.lock().unwrap().len(), 6);
+        assert_eq!(
+            fs::read_to_string(workspace.join("Windows 摘要.md")).unwrap(),
+            "# Windows 摘要\n已核对隔离运维记录。\n"
+        );
+        assert!(fs::read_to_string(notes.join("运维.md"))
+            .unwrap()
+            .contains("已核对。"));
+        let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+        assert_eq!(operations.len(), 5);
+        assert!(operations.iter().all(|operation| operation["ok"] == true));
+        let backup = operations.last().unwrap()["backupPath"].as_str().unwrap();
+        assert_eq!(fs::read_to_string(backup).unwrap(), original);
+        assert_eq!(
+            emitted
+                .iter()
+                .filter(|event| event["type"] == "chat-execution-started")
+                .count(),
+            5
+        );
+        assert_eq!(
+            emitted
+                .iter()
+                .filter(|event| event["type"] == "chat-execution-ended"
+                    && event["outcome"] == "succeeded")
+                .count(),
+            5
+        );
+        assert_eq!(snapshot["tasks"][0]["status"], "completed");
+    } else {
+        assert_eq!(approvals.len(), 1);
+        assert_eq!(fs::read_to_string(notes.join("运维.md")).unwrap(), original);
+        assert!(!workspace.join("Windows 摘要.md").exists());
+        assert!(!emitted
+            .iter()
+            .any(|event| event["type"] == "chat-execution-started"));
+    }
+    assert_eq!(
+        emitted
+            .iter()
+            .filter(|event| event["type"] == "completed")
+            .count(),
+        usize::from(outcome != "cancelled")
+    );
+    if outcome == "cancelled" {
+        assert_eq!(snapshot["tasks"][0]["status"], "cancelled");
+    }
+}
+
+#[tokio::test]
+#[ignore = "acceptance: build Pi resources and provide supported ZPET_PI_NODE; loopback only"]
+async fn bundled_worker_native_files_approval_denial_and_cancel() {
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi"));
+    let root = std::env::temp_dir().join(format!(
+        "zpet-assistant-acceptance-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    for outcome in ["completed", "denied", "cancelled"] {
+        scenario(&root, outcome).await;
+    }
+    fs::remove_dir_all(root).unwrap();
+}

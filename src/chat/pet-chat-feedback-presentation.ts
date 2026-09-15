@@ -25,6 +25,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
   let queue = Promise.resolve();
   let generation = 0;
   let disposed = false;
+  let waitingForApproval = false;
   let releaseWait: (() => void) | undefined;
   let active: { signal: StartSignal; startedAt: number; minVisibleMs: number } | undefined;
   let completedWork: StartSignal | undefined;
@@ -55,7 +56,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
 
   return {
     enqueuePresence(signal: AiChatPresenceFeedbackSignal): void {
-      if (disposed) return;
+      if (disposed || waitingForApproval) return;
       const scheduledGeneration = generation;
       enqueue(async () => {
         if (scheduledGeneration !== generation) return;
@@ -97,7 +98,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
     },
 
     enqueueAction(event: AiPetActionSuggestedEvent): void {
-      if (disposed) return;
+      if (disposed || waitingForApproval) return;
       const scheduledGeneration = generation;
       enqueue(async () => {
         if (scheduledGeneration === generation) await options.dispatchAction(event);
@@ -105,6 +106,17 @@ export function createPetChatFeedbackPresentation(options: Options) {
     },
 
     interrupt,
+
+    setApprovalWaiting(waiting: boolean, resumeSignal?: StartSignal): void {
+      if (disposed || waiting === waitingForApproval) return;
+      waitingForApproval = waiting;
+      if (waiting) {
+        // Waiting supersedes only the visual state; the native task remains pending.
+        interrupt('superseded');
+      } else if (resumeSignal) {
+        this.enqueuePresence(resumeSignal);
+      }
+    },
 
     dispose(): void {
       if (disposed) return;

@@ -1,3 +1,4 @@
+import { createPetSuiteLocalId } from './pet-suite-local-id';
 import {
   createDefaultPetActionEditorSuiteActionGroups,
   isRemovableBuiltInActionEditorActionGroupId,
@@ -159,14 +160,7 @@ export function deleteActionEditorActionGroupFromPreferences(
 }
 
 export function createNextSuiteId(preferences: PetPreferences): string {
-  const existingSuiteIds = new Set(preferences.suiteLibrary.suites.map((suite) => suite.id));
-  let index = 1;
-
-  while (existingSuiteIds.has(`suite-${index}`)) {
-    index += 1;
-  }
-
-  return `suite-${index}`;
+  return createPetSuiteLocalId(preferences.suiteLibrary.suites.map((suite) => suite.id));
 }
 
 export function normalizeSuiteName(name: string): string {
