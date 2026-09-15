@@ -166,7 +166,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 
 主窗口菜单测量、扩窗、坐标重基准和显示由 control surface 编排，窗口几何能力仍由 Host Shell 执行。菜单使用物理屏幕锚点，屏幕有空间时向触发点右下方展开；屏幕边缘才翻转方向。动态画布可以不对称，主体不再依赖扩窗后的 grid 居中定位。
 
-关闭会使未完成的打开请求失效；聊天、控制台、resize 等后续表面需在菜单画布恢复后接管。隐藏和 DPI 变化会清理菜单，临时 frame 移动不进入启动位置持久化。既有运行时反馈动作仍通过 command 分发，菜单位置算法不决定反馈素材。验收范围见 [ZP-2026-0025](../../tasks/verifying/ZP-2026-0025-context-menu-window-placement.md)。
+关闭会使未完成的打开请求失效；聊天、控制台、resize 等后续表面需在菜单画布恢复后接管。隐藏和 DPI 变化会清理菜单，临时 frame 移动不进入启动位置持久化。既有运行时反馈动作仍通过 command 分发，菜单位置算法不决定反馈素材。macOS 与 Windows WebView 用户验收已完成，范围见 [ZP-2026-0025](../../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
 
 ## 当前边界判断
 

@@ -23,6 +23,7 @@
 - `.worktrees/` 已加入忽略列表，并被测试配置排除。
 
 ## 测试与验证
+- E2E 默认只验证 WebView 模式；除非用户专门要求，否则跳过 DComp 模式，不把 DComp 实机验收作为交付门禁。
 - 测试文件与源码共置，位于 `src/*.test.ts`；依赖 DOM 的测试通过文件内的 `// @vitest-environment jsdom` pragma 指定环境，而不是单独维护 Vitest 配置。
 - `npm run build` 实际执行的是 `tsc && vite build`，应视为必须通过的类型检查与构建验证步骤。
 
