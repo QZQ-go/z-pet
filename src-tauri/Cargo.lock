@@ -6384,6 +6384,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-store",
  "tokio",
+ "webview2-com",
  "windows",
  "windows-numerics",
  "windows-sys 0.61.2",

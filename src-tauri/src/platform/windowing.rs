@@ -32,6 +32,18 @@ const PET_CONSOLE_WINDOW_MIN_HEIGHT: u32 = 600;
 const PET_CONSOLE_WINDOW_MAX_WIDTH: u32 = 1280;
 const PET_CONSOLE_WINDOW_MAX_HEIGHT: u32 = 860;
 
+pub(crate) fn handle_page_load<R: Runtime>(
+    webview: &tauri::Webview<R>,
+    payload: &tauri::webview::PageLoadPayload<'_>,
+) {
+    #[cfg(target_os = "windows")]
+    if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+        super::windows_webview::sync_pet_canvas_scale(webview);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (webview, payload);
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum PetVisibilityReason {
@@ -186,6 +198,12 @@ pub(crate) fn init_visibility_state<R: Runtime>(manager: &impl Manager<R>) {
 }
 
 pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
+    #[cfg(target_os = "windows")]
+    if let WindowEvent::ScaleFactorChanged { scale_factor, .. } = event {
+        if let Some(webview) = window.get_webview_window(window.label()) {
+            super::windows_webview::apply_pet_canvas_scale(webview.as_ref(), *scale_factor);
+        }
+    }
     if matches!(
         window.label(),
         PET_CHAT_WINDOW_LABEL | PET_CONSOLE_WINDOW_LABEL

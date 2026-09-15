@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-14
-> 更新触发：记录右键菜单动态画布、主体锚点与临时窗口位置边界
+> 最后更新：2026-09-15
+> 更新触发：修复 Windows 文本缩放与桌宠画布原生坐标不一致
 
 ## 职责
 
@@ -50,7 +50,9 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 `tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；本地 settings panel 和无原生扩窗能力的预览 fallback 使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
 
-原生主窗口右键菜单使用测量后的自定义布局合同：按触发点所在显示器 work area 放置菜单，再将 idle 画布与菜单/阴影范围合并为不对称窗口。窗口同步保持主体框的屏幕锚点；菜单显示需等待原生写入与 WebView viewport 确认。关闭时恢复普通合同，期间的临时 move 事件不保存为启动位置。菜单会话内的 frame 写入按顺序执行，防止较早的打开请求覆盖后来的关闭恢复。此实现的菜单位置已获用户确认；其余实机验收跟踪于 [ZP-2026-0025](../tasks/verifying/ZP-2026-0025-context-menu-window-placement.md)。
+原生主窗口右键菜单使用测量后的自定义布局合同：按触发点所在显示器 work area 放置菜单，再将 idle 画布与菜单/阴影范围合并为不对称窗口。窗口同步保持主体框的屏幕锚点；菜单显示需等待原生写入与 WebView viewport 确认。关闭时恢复普通合同，期间的临时 move 事件不保存为启动位置。菜单会话内的 frame 写入按顺序执行，防止较早的打开请求覆盖后来的关闭恢复。macOS 与 Windows WebView 已获用户验收确认；具体证据与覆盖边界见 [ZP-2026-0025](../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
+
+Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画布，必须满足 `CSS px × Tauri scaleFactor = physical px`。`src-tauri/src/platform/windows_webview.rs` 在页面开始加载时关闭这两个 WebView 的自动 rasterization scale 检测，按窗口 DPI 设置 `RasterizationScale`、把页面 zoom 设为 1；后续由原生 `ScaleFactorChanged` 事件更新。原因是 WebView2 的自动比例还包含 Windows 文本大小，例如 150% 显示缩放与 110% 文本大小会得到 DPR 1.65，导致鼠标命中偏移和菜单扩窗尺寸确认失败。禁用 zoom 快捷键或只重置页面 zoom 不能修复这种偏差。此策略仅适用于上述画布，控制台和聊天等文字表面继续消费系统辅助功能缩放；系统设置、用户 petScale 与 macOS 路径不变。接口依据：[Microsoft ICoreWebView2Controller3](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller3)。
 
 `tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://localhost:1420`，生产构建从 `../dist` 读取前端产物。
 

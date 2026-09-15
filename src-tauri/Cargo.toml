@@ -43,6 +43,7 @@ objc2-app-kit = { version = "0.3", features = ["NSApplication"] }
 objc2-foundation = "0.3"
 
 [target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "0.38.2"
 windows = { version = "0.61.3", features = [
   "Foundation_Numerics",
   "Win32_Foundation",
