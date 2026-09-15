@@ -24,6 +24,8 @@ export interface PetChatLayoutModel {
   connectionSummary: string;
   assistantToolbarHtml?: string;
   assistantActivityHtml?: string;
+  storyEntryHtml?: string;
+  storyOpen?: boolean;
   shouldShowIntro: boolean;
   messagesHtml: string;
   typingMessageHtml: string;
@@ -156,6 +158,9 @@ function renderHistorySection(model: PetChatLayoutModel, options: {
 }
 
 function renderChatWorkspace(model: PetChatLayoutModel): string {
+  if (model.storyOpen) {
+    return '<section class="pet-chat-workspace pet-chat-workspace--story" data-chat-workspace><section class="pet-story" data-chat-story aria-label="小Z的桌面异闻簿"></section></section>';
+  }
   return `
     <section class="pet-chat-workspace" data-chat-workspace>
       <div class="pet-chat-workspace__heading">
@@ -169,6 +174,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
         </div>
       </header>
       ${model.assistantToolbarHtml ?? ''}
+      ${model.storyEntryHtml ?? ''}
       </div>
       <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
         ${model.shouldShowIntro && !model.readinessMessage ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}

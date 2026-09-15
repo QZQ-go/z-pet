@@ -50,6 +50,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0031](./done/ZP-2026-0031-xiao-z-story-prototype.md) | 小Z的桌面异闻簿单章原型 | 两个结局、独立存档与摘要；2159 项测试、构建与三档 WebView 视觉验收通过 |
 | [ZP-2026-0028](./done/ZP-2026-0028-thinking-presence-duration-mismatch.md) | 思考状态与 thinking 动作组时长不同步 | presence 按轮次续租、失联回收；2,137 项测试与 WebView 浏览器验证通过 |
 | [ZP-2026-0029](./done/ZP-2026-0029-ai-settings-ui-refinement.md) | AI 设置流程与界面精简 | 开源源码调研、连接与模型流程降噪、三档视觉与键盘验收；2088 项测试通过 |
 | [ZP-2026-0027](./done/ZP-2026-0027-companion-assistant-product-direction.md) | 桌宠助理产品方向 | 用户确认自有空间与两档权限；正式产品定义及 ADR 0004 已记录，未开始实现 |

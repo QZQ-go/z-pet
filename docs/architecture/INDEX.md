@@ -240,6 +240,10 @@
 
 ### `ai/`：AI provider、人格、凭据、事件与动作意图
 
+#### [ai/companion-story-prototype.done.md](./ai/companion-story-prototype.done.md)
+
+小Z单章剧情原型：作者事实与模型表达、本机存档、上下文预算、文件工具隔离与共享舞台反馈。
+
 #### [ai/pi-execution-layer.done.md](./ai/pi-execution-layer.done.md)
 
 macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与能力回退、独立打包资源、许可交付和进程生命周期。

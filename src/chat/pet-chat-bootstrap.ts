@@ -283,6 +283,10 @@ export async function mountDefaultPetChatApp(
 			: createLazyDefaultPetChatAiResponder(aiSettingsStore);
 	};
 	const controller = mountPetChatApp(root, {
+		createStoryResponder: async () => {
+			const { createPetStoryResponder } = await import('../story/pet-story-responder');
+			return createPetStoryResponder({ aiSettingsStore });
+		},
 		createResponder: dynamicCreateResponder,
 		aiSettingsStore,
 		requireAiConfiguration: true,

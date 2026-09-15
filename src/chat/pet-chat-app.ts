@@ -43,6 +43,7 @@ import type { ConversationTitleGenerator } from './conversation-title-generator'
 import { escapeHtml } from './chat-html';
 import { createTauriAssistantClient, isAssistantDesktopAvailable, type AssistantClient } from '../assistant/assistant-client';
 import { createPetChatAssistantController } from './pet-chat-assistant-controller';
+import { createPetStoryController } from '../story/pet-story-controller';
 import {
 	renderAttachmentDrafts,
 	renderRoutingMenu,
@@ -137,6 +138,8 @@ export interface PetChatCompanionIdentity {
 }
 
 export interface MountPetChatAppOptions {
+  createStoryResponder?: () => Promise<PetChatResponder>;
+  storyStorage?: Pick<Storage, 'getItem' | 'setItem'>;
   assistantClient?: AssistantClient;
   respond?: PetChatResponder;
   createResponder?: PetChatResponderFactory;
@@ -569,7 +572,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		setActiveSessionId: (sessionId) => {
 			activeSessionId = sessionId;
 		},
-		getIsThinking: () => Boolean(thinkingSessionId),
+		getIsThinking: () => Boolean(thinkingSessionId || story?.isBusy()),
 		getSessionById,
 		createSession,
 		closeConversationManagement,
@@ -636,6 +639,31 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     onPresenceError: (signal, error) => appendTrace(createPresenceFeedbackFailedTraceInput(signal, error)),
     onActionError: () => {}, // The action adapter records dispatch failures.
   });
+
+  function createStoryController() {
+    if (!options.createStoryResponder || !companionIdentity.suiteId || !companionIdentity.name.includes('小Z')) return undefined;
+    let storage = options.storyStorage;
+    try { storage ??= root.ownerDocument.defaultView?.localStorage; } catch { return undefined; }
+    if (!storage) return undefined;
+    return createPetStoryController({
+      suiteId: companionIdentity.suiteId,
+      storage,
+      createResponder: options.createStoryResponder,
+      getReadiness,
+      prepareSubmission: prepareChatSubmission,
+      onConfigure: () => { void openPetConsoleWindow({ section: 'ai' }); },
+      onModeChange: render,
+      onFeedback: routePresenceFeedback,
+      onInterrupt: () => feedbackPresentation.interrupt('cancelled'),
+      onAuthoredEmotion: (runId, emotion) => {
+        feedbackPresentation.enqueueAction({
+          type: 'pet-action-suggested', conversationId: runId,
+          intent: { schemaVersion: 1, conversationId: runId, suiteId: companionIdentity.suiteId!, source: 'local-rule', reason: 'local-context', emotion, interruptPolicy: 'if-lower-priority' },
+        });
+      },
+    });
+  }
+  let story = createStoryController();
 
   function routePresenceFeedback(event: AiChatEvent): void {
     if (event.type === 'chat-started' || event.type === 'chat-completed' || event.type === 'chat-cancelled' || event.type === 'chat-failed') {
@@ -1000,7 +1028,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const readiness = getReadiness();
     const currentAiSettings = resolveCurrentAiSettings(aiSettingsStore);
     const routeCapability = getActiveRouteCapability();
-		const isThinking = thinkingSessionId === activeSession.id;
+		const isThinking = thinkingSessionId === activeSession.id || Boolean(story?.isBusy());
     const supportsVision = getActiveRouteVisionCapability();
     const attachmentNotice = attachmentDrafts.length > 0 && !supportsVision
       ? IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE
@@ -1061,6 +1089,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				connectionSummary,
 				assistantToolbarHtml: assistant.toolbarHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
+				storyOpen: story?.isOpen(),
+				storyEntryHtml: story ? `<div class="pet-story-entry"><button class="pet-ui-button pet-ui-button--ghost" data-chat-open-story type="button"${isThinking || assistant.getStatus() === 'running' || assistant.getStatus() === 'waiting-approval' ? ' disabled' : ''}>小Z的异闻簿</button></div>` : '',
 				shouldShowIntro,
 				messagesHtml: activeMessages.map((message) => renderMessage(message, companionIdentity, branchStateByMessageId.get(message.id))).join(''),
 				typingMessageHtml: isThinking
@@ -1129,6 +1159,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindMessageActions();
 		bindComposer();
     assistant.bind(root);
+    story?.bind(root.querySelector('[data-chat-story]'));
+    root.querySelector('[data-chat-open-story]')?.addEventListener('click', () => {
+      if (thinkingSessionId || assistant.getStatus() === 'running' || assistant.getStatus() === 'waiting-approval') return;
+      closeTransientMenus();
+      story?.open();
+    });
 		sidebarResize.sync();
 		sidebarResize.bind();
 		bindCompanionPresenceInteractions();
@@ -1489,9 +1525,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}, { capture: true });
 
 		const startNewSession = (): void => {
-      if (thinkingSessionId) {
+      if (thinkingSessionId || story?.isBusy()) {
         return;
       }
+      if (story?.isOpen()) story.close();
 
       const { session, created } = resolveNewSession(sessions, createSession);
       activeSessionId = session.id;
@@ -1534,7 +1571,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			row.addEventListener('contextmenu', (event) => {
 				event.preventDefault();
 				const sessionId = row.dataset.chatSessionId;
-				if (!sessionId || thinkingSessionId) {
+				if (!sessionId || thinkingSessionId || story?.isBusy()) {
 					return;
 				}
 
@@ -1547,7 +1584,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			});
 
 			row.addEventListener('click', () => {
+				if (story?.isBusy()) return;
 				const sessionId = row.dataset.chatSessionId;
+				if (story?.isOpen()) story.close();
 				activateSession(sessionId ?? '', {
 					closeSearchDialog: Boolean(row.closest('[data-chat-session-search-dialog]')),
 				});
@@ -2093,6 +2132,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     root.removeEventListener('keydown', dismissCompactNavigation);
     replyController.dispose();
     assistant.dispose();
+    story?.dispose();
     feedbackPresentation.dispose();
   };
   root.ownerDocument.defaultView?.addEventListener('pagehide', handlePageHide, { once: true });
@@ -2106,6 +2146,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     setCompanionIdentity(nextCompanionIdentity) {
       const nextIdentity = resolveCompanionIdentity(nextCompanionIdentity);
       const suiteChanged = nextIdentity.suiteId !== companionIdentity.suiteId;
+      if (suiteChanged || nextIdentity.name !== companionIdentity.name) { story?.dispose(); story = undefined; }
       if (suiteChanged) {
         replyController.cancelReply();
         feedbackPresentation.interrupt('superseded');
@@ -2125,9 +2166,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         companionIdentity = nextIdentity;
       }
       assistant.setIdentity({ suiteId: companionIdentity.suiteId, name: companionIdentity.name });
+      story ??= createStoryController();
       render();
     },
     cancelReply() {
+      if (story?.isOpen()) story.close();
       replyController.cancelReply();
       void assistant.stopActive();
       feedbackPresentation.interrupt('cancelled');

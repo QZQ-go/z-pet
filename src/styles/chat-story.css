@@ -1,0 +1,59 @@
+.pet-story-entry { font-size: 12px; }
+.pet-story-entry .pet-ui-button { min-height: 28px; padding: 3px 7px; font-size: 12px; }
+.pet-chat-workspace--story { display: flex; flex-direction: column; min-height: 0; }
+.pet-story {
+  display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0;
+  font-size: 14px; line-height: 1.5; color: var(--pet-ui-text);
+  --pet-ui-control-min-height: 32px;
+  --pet-ui-borderless-textarea-min-height: 42px;
+  --pet-ui-composer-surface-radius: 10px;
+  --pet-ui-composer-surface-shadow: none;
+}
+.pet-story .pet-ui-button { min-height: 30px; padding: 4px 8px; font-size: 13px; }
+.pet-story__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; flex-shrink: 0; }
+.pet-story h1 { font-size: 18px; margin: 2px 0 0; line-height: 1.35; }
+.pet-story h2 { font-size: 14px; margin: 0 0 8px; }
+.pet-story__eyebrow, .pet-story__muted, .pet-story__message > span { color: var(--pet-ui-text-muted); font-size: 12px; }
+.pet-story__body { overflow-y: auto; flex: 1; min-height: 0; min-width: 0; overscroll-behavior: contain; padding: 0 3px 12px; }
+.pet-story p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 10px; }
+.pet-story__opening { padding: 10px 0 14px; max-width: 580px; }
+.pet-story__address { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; margin: 12px 0; }
+.pet-story__address input { max-width: 210px; min-width: 0; font-size: 13px; padding: 6px 8px; }
+.pet-story__saves { border-top: 1px solid var(--pet-ui-border); padding-top: 12px; }
+.pet-story__save { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--pet-ui-border); }
+.pet-story__save > button:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.pet-story__save small { color: var(--pet-ui-text-muted); font-size: 11px; }
+.pet-story__chapter, .pet-story__actions, .pet-story__choices, .pet-story__readiness, .pet-story__notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pet-story__chapter { position: sticky; top: 0; z-index: 2; background: var(--pet-ui-bg); font-size: 12px; padding: 6px 0; border-bottom: 1px solid var(--pet-ui-border); }
+.pet-story__chapter > span { margin-right: auto; }
+.pet-story__goal { margin-top: 8px !important; color: var(--pet-ui-text-muted); font-size: 12px; }
+.pet-story__messages { display: flex; flex-direction: column; gap: 10px; }
+.pet-story__message { background: var(--pet-ui-surface); border-radius: 8px; padding: 8px 11px; max-width: 94%; align-self: flex-start; }
+.pet-story__message p { margin: 4px 0 0; }
+.pet-story__message--user { align-self: flex-end; background: var(--pet-ui-surface-soft); }
+.pet-story__footer { display: grid; gap: 8px; padding-top: 8px; flex-shrink: 0; }
+.pet-story__choices button { font-size: 13px; white-space: normal; text-align: left; }
+.pet-story__composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; }
+.pet-story__composer textarea { flex: 1; min-width: 0; resize: none; font-size: 14px; line-height: 1.45; max-height: 100px; }
+.pet-story__input-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pet-story__readiness, .pet-story__notice { color: var(--pet-ui-danger); font-size: 12px; }
+.pet-story__notice:empty { display: none; }
+.pet-story__notice { padding-bottom: 8px; }
+.pet-story__memory, .pet-story__record { border-top: 1px solid var(--pet-ui-border); padding: 12px 0; }
+.pet-story__memory textarea { width: 100%; box-sizing: border-box; font-size: 13px; padding: 8px; resize: vertical; min-height: 70px; max-height: 160px; margin: 6px 0; }
+.pet-story__record { margin-top: 12px; }
+.pet-story__record p { font-size: 13px; }
+.pet-story__modal { position: absolute; inset: 0; z-index: 50; }
+@media (max-height: 560px) {
+  .pet-story__header { padding-bottom: 5px; }
+  .pet-story__eyebrow { display: none; }
+  .pet-story h1 { font-size: 16px; }
+  .pet-story__footer { gap: 4px; }
+  .pet-story__composer textarea { --pet-ui-borderless-textarea-min-height: 28px; height: 28px; }
+}
+@media (max-width: 620px) {
+  .pet-story__header { align-items: flex-start; }
+  .pet-story__header > button { flex-shrink: 0; }
+  .pet-story__chapter { gap: 4px; }
+  .pet-story__message { max-width: 100%; }
+}
