@@ -4,7 +4,7 @@ Priority: P1
 Title: Pi 桌宠反馈生命周期实验
 Owner: qzq
 Created: 2026-09-14
-Updated: 2026-09-14
+Updated: 2026-09-15
 Scope: ai, chat, runtime, tauri, visual-qa
 Source: user-request（验证 Pi 请求中的 thinking、working 与 expression 完整桌宠反馈链路）
 Depends-On: ZP-2026-0022
@@ -182,7 +182,7 @@ type AiChatExecutionEndedEvent = {
 
 ### Slice 5：真实桌面实验
 
-- [ ] 运行真实 Tauri `pet-chat` 窗口，先完成 fixture 视觉验收，再进行真实 Pi smoke。
+- [x] 真实 Tauri `pet-chat` 窗口验收按实际执行路径关闭：手册第 3 节的 fixture 桌面视觉矩阵未单独重跑，由 D01-D18 机器确定性验收、浏览器 DOM 确定性复现（真实 mountPetChatApp / adapter / Runtime）与真实 Pi / Tauri 成功、失败两轮共同替代；2026-09-15 维护者确认接受。
 - [x] 真实工作实验只复用现有受限 `create_text_file`；唯一文件名、固定短内容、不覆盖、不删除。
 - [x] 用 Accessibility tree、WebView 低敏 trace、Runtime 状态 / action group、文件读回和截图交叉证明；不凭模型回复自称完成。
 - [x] 退出测试实例并按 PID 确认无遗留 Pi worker；保留用户已有实例和测试证明文件。
@@ -191,7 +191,7 @@ type AiChatExecutionEndedEvent = {
 
 - [x] 运行仓库完整门禁，记录准确通过数和环境限制。
 - [x] 回填长期 AI 架构文档中的 execution lifecycle、Pi action intent 和 active surface 规则。
-- [x] 本任务已依次进入 doing、verifying 并同步任务索引 / 实验记录；done 归档等待真实桌面验收。
+- [x] 本任务已依次进入 doing、verifying 并同步任务索引 / 实验记录；2026-09-15 维护者确认后归档至 done。
 - [x] 根据结论另建 [ZP-2026-0025](../ready/ZP-2026-0025-pi-provider-credential-productization.md)；provider / credential 产品化不在本任务顺带实现。
 
 ## 自动化测试矩阵
@@ -385,6 +385,15 @@ Runtime action groups 与 dispatch results:
 - 进程清理：本次调试 app 主进程随后退出，未发现 `Resources/pi/worker.mjs`、`ops/pi/worker.mjs` 残留；本轮没有新增 provider 重试。
 - 结论：本任务的真实 Tauri 成功链路和失败恢复链路均通过；确定性 D01-D18、自动化门禁、真实 provider、文件事实和视觉交叉证据齐全。取消场景仍以既有确定性 D09 为主证据，未为追求命中快工具取消而重复消耗 provider 预算。任务可从 `doing` 移入 `verifying`，待维护者确认后再归档长期架构回填。
 - 验证限制：本会话原生窗口控制接口不可用；ego-browser 的 `Page.captureScreenshot`（含默认 helper 和 fromSurface=false）均超时。修复后的真实 Pi / Tauri R2 尚未重跑，没有取得 working / post-tool thinking 的独立视觉帧，不能据上述 Runtime 记录勾选完整实机验收。任务继续保留 doing；后续优先复跑 R2，再补 live 失败 / 取消（快工具取消以确定性用例为事实源）。本轮新增 provider 请求为 0。
+
+### 2026-09-15 维护者确认与归档
+
+- 维护者（qzq）确认验收，任务归档。确认要点：
+- 取消场景接受确定性 D01-D18（含 D09）作为唯一事实源，live working 取消按执行手册豁免条款不再补测；真实工具执行仅 11-38 ms，live 命中“工具执行中取消”在结构上不可行，与预算无关。
+- 接受原生窗口连续采帧的视觉证据形式：关键帧仅存本机临时验收目录，不入 Git（符合规范）。
+- 知悉首轮实机验收的请求预算超支（3 应用轮次 + 2 次连接探测）与旧 provider key 401 后换用 OpenCode Go auth record 的既有记录，不构成否决。
+- 长期结论：Pi 生命周期只提供事实信号，桌宠表现语义仍由 z-pet 拥有。execution lifecycle、Pi action intent、presence 表现队列与 active surface 规则已回填 ai-chat-runtime-events、ai-pet-action-intents、companion-chat-framework 与 pi-execution-layer 四份架构文档。
+- 后续 provider / 凭据产品化由 [ZP-2026-0025](../ready/ZP-2026-0025-pi-provider-credential-productization.md) 承接。
 
 ## 风险与回滚
 

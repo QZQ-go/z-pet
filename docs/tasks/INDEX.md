@@ -13,7 +13,6 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
-| [ZP-2026-0024](./verifying/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | 修复后真实 Tauri 成功 / 失败链路与视觉证据通过；取消场景沿用确定性 D09，待维护者确认 |
 | [ZP-2026-0019](./doing/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | OpenCode Go 首轮接线和真实服务验收完成；其余协议与预算待推进 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架 | 现状与调研基线、最小轮次边界已接线；下一阶段为 native 增量 / 取消及会话身份 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline | 从批量素材生产走向一键生成可安装桌宠套组 |
@@ -52,6 +51,7 @@
 | --- | --- | --- |
 | [ZP-2026-0025](./done/ZP-2026-0025-context-menu-window-placement.md) | 桌宠右键菜单动态扩窗与定位 | macOS / Windows WebView 用户验收通过；Windows 文本缩放回归已修复，检查通过；DComp 按用户要求跳过，归档 |
 | [ZP-2026-0026](./done/ZP-2026-0026-chat-configuration-readiness.md) | 聊天配置就绪与未配置空态 | 空态、当前连接模型、凭据预检与三档浏览器 QA 完成 |
+| [ZP-2026-0024](./done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | D01-D18 与真实 Tauri 成功 / 失败链路验收通过；取消以确定性 D09 为事实源，维护者确认归档 |
 | [ZP-2026-0021](./done/ZP-2026-0021-pi-file-tool-experiment.md) | Pi 受限文件工具实验 | 创建 / 越界 / 覆盖 / 取消验收、全量复测与实现审阅通过，归档 |
 | [ZP-2026-0020](./done/ZP-2026-0020-pi-chat-experiment.md) | Pi AI 与 Agent Core 接入实验 | 真实聊天与受限工具闭环验收、复测与权限审阅通过，用户确认采用 |
 | [ZP-2026-0016](./done/ZP-2026-0016-production-dependency-security-audit.md) | 生产依赖安全审计 | 已修复 `linkify-it` 与 AI SDK provider-utils 生产漏洞，审计清零并完成全量回归 |

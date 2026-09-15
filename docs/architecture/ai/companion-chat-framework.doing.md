@@ -2,13 +2,13 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-14
+> 最后更新：2026-09-15
 
 ## 方向与事实源
 
 z-pet 拥有聊天产品框架，底层执行组件可以复用或替换。方向见 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)，代码基线、调研映射和分阶段验收见 [ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)。
 
-本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 显式启用的 Pi 请求进程。Pi protocol v3 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。受限文件 broker 仍限于开发实验，持久化 run 和正式工具权限体系仍是后续能力。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验由 [ZP-2026-0024](../../tasks/verifying/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 跟踪。
+本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 显式启用的 Pi 请求进程。Pi protocol v3 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。受限文件 broker 仍限于开发实验，持久化 run 和正式工具权限体系仍是后续能力。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验 [ZP-2026-0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 已验收归档。
 
 ## 当前调用链
 
@@ -94,4 +94,4 @@ flowchart TD
 
 ## 验证边界
 
-自动验证覆盖进程内边界、默认 responder、native registry / parser、execution reducer、working / thinking trigger、active surface 仲裁、结构化动作与取消 UI。Go 的 genai / Pi 网络切片已有独立真实调用验证；Pi 另外已通过 macOS 真实桌宠窗口的发送、流式回复、多轮历史、等待首段时停止和执行进程故障恢复验收。显式启用的受限文件实验也已验证真实 tool call、创建 / 写入、拒绝覆盖 / 越界和停止前未写入，见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。0022 补齐了真实进程的窗口 / 宿主取消、套组切换无迟到持久化、macOS 安装资源及 Node 22 / 24 自检。0024 的 D01-D18 已有确定性机器证据，真实 Pi transport 也已回归；完整 `thinking -> working -> thinking -> expression -> idle` 的当前桌面视觉证据仍待独立实例验收。Windows 和完整工具权限 UX 仍未启用，公开发行仍需许可审阅；这些证据不代表模型回复质量已验收。
+自动验证覆盖进程内边界、默认 responder、native registry / parser、execution reducer、working / thinking trigger、active surface 仲裁、结构化动作与取消 UI。Go 的 genai / Pi 网络切片已有独立真实调用验证；Pi 另外已通过 macOS 真实桌宠窗口的发送、流式回复、多轮历史、等待首段时停止和执行进程故障恢复验收。显式启用的受限文件实验也已验证真实 tool call、创建 / 写入、拒绝覆盖 / 越界和停止前未写入，见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。0022 补齐了真实进程的窗口 / 宿主取消、套组切换无迟到持久化、macOS 安装资源及 Node 22 / 24 自检。0024 的 D01-D18 确定性证据、真实 Pi transport 回归与真实 Tauri 成功 / 失败轮的完整 `thinking -> working -> thinking -> expression -> idle` 视觉链路均已验收归档；取消场景以确定性 D09 为事实源。Windows 和完整工具权限 UX 仍未启用，公开发行仍需许可审阅；这些证据不代表模型回复质量已验收。
