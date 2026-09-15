@@ -33,3 +33,4 @@ docs/development/ui-governance-screenshots/*.png
 *.sw?
 .bitfun/
 /.bitfun/search/flashgrep-index/
+.openbitfun/
