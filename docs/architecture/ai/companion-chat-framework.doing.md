@@ -8,6 +8,8 @@
 
 z-pet 拥有聊天产品框架，底层执行组件可以复用或替换。方向见 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)，代码基线、调研映射和分阶段验收见 [ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)。
 
+2026-09-15 已确认 [桌宠助理产品方向](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)：自动自有空间、按任务访问外部资源、需审批 / 完全开放两档，工作与陪伴共用聊天入口。正式空间、授权和工作任务尚未实现；下文仍描述当前代码事实，后续 Tool Broker 设计应遵守该产品定义。
+
 本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 显式启用的 Pi 请求进程。Pi protocol v3 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。受限文件 broker 仍限于开发实验，持久化 run 和正式工具权限体系仍是后续能力。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验 [ZP-2026-0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 已验收归档。
 
 ## 当前调用链

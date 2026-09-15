@@ -50,6 +50,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0027](./done/ZP-2026-0027-companion-assistant-product-direction.md) | 桌宠助理产品方向 | 用户确认自有空间与两档权限；正式产品定义及 ADR 0004 已记录，未开始实现 |
 | [ZP-2026-0025](./done/ZP-2026-0025-context-menu-window-placement.md) | 桌宠右键菜单动态扩窗与定位 | macOS / Windows WebView 用户验收通过；Windows 文本缩放回归已修复，检查通过；DComp 按用户要求跳过，归档 |
 | [ZP-2026-0026](./done/ZP-2026-0026-chat-configuration-readiness.md) | 聊天配置就绪与未配置空态 | 空态、当前连接模型、凭据预检与三档浏览器 QA 完成 |
 | [ZP-2026-0024](./done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | D01-D18 与真实 Tauri 成功 / 失败链路验收通过；取消以确定性 D09 为事实源，维护者确认归档 |

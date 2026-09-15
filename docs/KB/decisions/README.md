@@ -11,6 +11,7 @@
 - [0001 — z-pet 自有桌宠聊天框架](./0001-own-companion-chat-framework.md)（accepted，2026-09-12）
 - [0002 — z-pet 代码与角色素材许可证](./0002-project-and-asset-licenses.md)（accepted，2026-09-14）
 - [0003 — Pi Provider 与凭据职责边界](./0003-pi-provider-and-credential-ownership.md)（accepted，2026-09-14）
+- [0004 — 桌宠助理、自有空间与两档工作权限](./0004-companion-assistant-workspace-and-permissions.md)（accepted，2026-09-15）
 
 ```text
 NNNN-slug.md
