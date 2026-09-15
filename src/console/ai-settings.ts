@@ -55,70 +55,42 @@ function renderAiTitleTaskModelSetting({
 }): string {
 	let optionIndex = 0;
 	const options = aiConfigurations
-		.flatMap((configuration) => {
+		.map((configuration) => {
 			const serviceName = getAiServiceName(
 				configuration.providerId,
 				configuration.servicePresetId,
 				configuration.serviceName,
 			);
 
-			return getEnabledAiConfigurationModels(configuration).map((model) => {
+			const models = getEnabledAiConfigurationModels(configuration).map((model) => {
 				const selected =
 					titleTaskModel?.configurationId === configuration.id
 					&& titleTaskModel.modelId === model.id;
-				const label = `${serviceName} / ${model.displayName ?? model.id}`;
+				const label = model.displayName ?? model.id;
 				const value = String(optionIndex);
 				optionIndex += 1;
 
 				return `
 					<option value="${escapeHtml(value)}" data-ai-title-task-configuration-id="${escapeHtml(configuration.id)}" data-ai-title-task-model-id="${escapeHtml(model.id)}" ${selected ? "selected" : ""}>${escapeHtml(label)}</option>
 				`.trim();
-			});
+			}).join("");
+			return models ? `<optgroup label="${escapeHtml(serviceName)}">${models}</optgroup>` : "";
 		})
 		.join("");
 	const hasOptions = options.length > 0;
-	const selectedSummary = titleTaskModel
-		? aiConfigurations
-			.flatMap((configuration) => getEnabledAiConfigurationModels(configuration).map((model) => ({
-				configuration,
-				model,
-			})))
-			.find(({ configuration, model }) => (
-				configuration.id === titleTaskModel.configurationId
-				&& model.id === titleTaskModel.modelId
-			))
-		: null;
-	const selectedServiceName = selectedSummary
-		? getAiServiceName(
-				selectedSummary.configuration.providerId,
-				selectedSummary.configuration.servicePresetId,
-				selectedSummary.configuration.serviceName,
-			)
-		: "";
-	const selectedModelLabel = selectedSummary
-		? `${selectedServiceName} / ${selectedSummary.model.displayName ?? selectedSummary.model.id}`
-		: "使用首条消息作为标题";
 
 	return `
-		<section class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-ai-advanced-card" data-ai-title-task-model-setting>
-			<div class="pet-ai-advanced-card__main">
-				<div>
-					<h3>会话自动命名</h3>
-					<p>聊天会先用首条消息生成可识别标题；选择任务模型后，会在首轮回复完成后用轻量后台任务优化标题。</p>
-				</div>
-				<span class="pet-ui-tag">${escapeHtml(titleTaskModel ? "已启用 AI 优化" : "未启用 AI 优化")}</span>
-			</div>
+		<section class="pet-ai-advanced-section" data-ai-title-task-model-setting aria-labelledby="ai-title-task-heading">
+			<h3 id="ai-title-task-heading">会话</h3>
 			<div class="pet-ai-advanced-setting-row">
 				<div class="pet-ai-advanced-setting-row__copy">
-					<strong>任务模型</strong>
-					<small>${escapeHtml(selectedModelLabel)}</small>
+					<label for="console-ai-title-task-model">自动命名</label>
+					<p id="ai-title-task-help">${hasOptions ? "选择模型后，每次新会话额外调用一次来生成标题。" : "先添加 AI 连接，再选择用于命名的模型。"}</p>
 				</div>
-				<label class="pet-ai-config-mini-field" for="console-ai-title-task-model">
-					<select id="console-ai-title-task-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-title-task-model-select ${hasOptions ? "" : "disabled"}>
-						<option value="" ${titleTaskModel ? "" : "selected"}>不使用 AI 自动优化</option>
-						${options}
-					</select>
-				</label>
+				<select id="console-ai-title-task-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-title-task-model-select aria-describedby="ai-title-task-help" ${hasOptions ? "" : "disabled"}>
+					<option value="" ${titleTaskModel ? "" : "selected"}>关闭 · 使用首条消息</option>
+					${options}
+				</select>
 			</div>
 		</section>
 	`.trim();
@@ -180,24 +152,22 @@ export function renderAiSettingsPanel({
 					.join("")
 			: `
 			<div class="pet-ui-empty pet-ai-config-empty" data-ai-configuration-empty>
-				<p><strong>还没有保存的 AI 配置</strong></p>
-				<p>使用下方的加号添加服务商连接；模型会作为连接下的可选项展示，可在连接卡片内继续管理。</p>
+				<p><strong>添加第一个 AI 连接</strong></p>
+				<p>连接云端服务或本地模型，开始和桌宠聊天。</p>
 			</div>
 		`.trim();
+
+	const navigation = `
+		<nav class="pet-ai-settings-nav" aria-label="AI 设置页面">
+			<button type="button" data-ai-settings-page-back aria-current="${aiSettingsPage === "connections" ? "page" : "false"}">连接</button>
+			<button type="button" data-ai-settings-page-open="advanced" aria-current="${aiSettingsPage === "advanced" ? "page" : "false"}">高级设置</button>
+		</nav>
+	`;
 
 	if (aiSettingsPage === "advanced") {
 		return `
 			<section class="pet-console-panel" data-console-panel="ai">
-				<div class="pet-console-section__header">
-					<div class="pet-console-section__heading">
-						<p class="pet-console-section__eyebrow">AI</p>
-						<h2>高级设置</h2>
-						<p class="pet-console-section__caption">放置低频、后台任务相关的 AI 行为；连接、凭据和默认聊天模型仍在主页面管理。</p>
-					</div>
-					<div class="pet-console-toolbar">
-						<button class="${PET_CONSOLE_UI_CLASSES.button}" type="button" data-ai-settings-page-back>返回 AI 设置</button>
-					</div>
-				</div>
+				${navigation}
 				<div class="pet-ai-advanced-list">
 					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel })}
 				</div>
@@ -219,6 +189,7 @@ export function renderAiSettingsPanel({
 
 	return `
 		<section class="pet-console-panel" data-console-panel="ai">
+			${navigation}
 			<div class="pet-ai-provider-workspace" data-ai-provider-workspace>
 				<div class="pet-ai-config-list" data-ai-configuration-list aria-label="AI 连接配置">
 					${configurationCards}
@@ -230,11 +201,6 @@ export function renderAiSettingsPanel({
 				activeConfigurationId,
 				aiCredentialStore,
 			})}
-			<div class="pet-ai-config-create">
-				<button class="pet-console-floating-action pet-ai-config-create__button" type="button" data-ai-settings-form-open="create" aria-label="新建 AI 连接" title="新建 AI 连接">
-					<span class="pet-console-floating-action__plus" aria-hidden="true"></span>
-				</button>
-			</div>
 			${renderAiSettingsFormDialog({
 				aiSettings,
 				aiModelOptions,

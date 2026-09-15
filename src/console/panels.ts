@@ -140,7 +140,7 @@ export const PET_CONSOLE_SECTIONS = [
 		visibleInNavigation: true,
 		title: "AI 设置",
 		eyebrow: "AI",
-		summary: "连接 provider、选择模型并保存本机凭据。",
+		summary: "管理聊天使用的服务与模型。",
 	},
 	{
 		id: "blueprint",

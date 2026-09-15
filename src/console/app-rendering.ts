@@ -423,7 +423,7 @@ function renderConsoleWorkspace({
 				<div class="pet-console-workspace__heading">
 					<p class="pet-console-section__eyebrow">${escapeHtml(workspaceMeta.eyebrow)}</p>
 					<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
-					<p>${escapeHtml(workspaceMeta.summary)}</p>
+					${activeSection === "ai" ? "" : `<p>${escapeHtml(workspaceMeta.summary)}</p>`}
 				</div>
 				${headerActions}
 			</header>
@@ -461,17 +461,9 @@ function renderConsoleWorkspaceHeaderActions({
 	}
 
 	if (activeSection === "ai" && aiSettingsPage !== "advanced") {
-		return `
-			<div class="pet-console-workspace-actions" data-console-workspace-actions>
-				${renderConsoleWorkspaceHeaderAction({
-					label: "打开 AI 高级设置",
-					title: "高级设置",
-					attributes: {
-						"data-ai-settings-page-open": "advanced",
-					},
-				})}
-			</div>
-		`.trim();
+		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-ai-settings-form-open="create">添加连接</button>
+		</div>`;
 	}
 
 	if (activeSection === "gallery") {

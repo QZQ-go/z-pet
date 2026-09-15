@@ -372,7 +372,7 @@
 }
 .pet-ui-text-input,
 .pet-ui-select {
-  min-height: 48px;
+  min-height: var(--pet-ui-control-min-height, 48px);
   padding: 0 14px;
 }
 .pet-ui-select {

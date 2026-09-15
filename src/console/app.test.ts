@@ -140,7 +140,7 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-workspace-status]")).not.toBeNull();
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='ai']")).not.toBeNull();
 		expect(
-			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-ai-settings-page-open=\"advanced\"]"),
+			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-ai-settings-form-open=\"create\"]"),
 		).not.toBeNull();
 		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
 		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(

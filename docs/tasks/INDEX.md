@@ -50,6 +50,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0029](./done/ZP-2026-0029-ai-settings-ui-refinement.md) | AI 设置流程与界面精简 | 开源源码调研、连接与模型流程降噪、三档视觉与键盘验收；2088 项测试通过 |
 | [ZP-2026-0027](./done/ZP-2026-0027-companion-assistant-product-direction.md) | 桌宠助理产品方向 | 用户确认自有空间与两档权限；正式产品定义及 ADR 0004 已记录，未开始实现 |
 | [ZP-2026-0025](./done/ZP-2026-0025-context-menu-window-placement.md) | 桌宠右键菜单动态扩窗与定位 | macOS / Windows WebView 用户验收通过；Windows 文本缩放回归已修复，检查通过；DComp 按用户要求跳过，归档 |
 | [ZP-2026-0026](./done/ZP-2026-0026-chat-configuration-readiness.md) | 聊天配置就绪与未配置空态 | 空态、当前连接模型、凭据预检与三档浏览器 QA 完成 |

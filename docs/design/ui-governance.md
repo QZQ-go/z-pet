@@ -112,6 +112,7 @@ motion-keyframes.css
 当前共享 primitive 覆盖：
 
 - button、ghost / primary / danger button。
+- 输入与 select 支持 `--pet-ui-control-min-height`（默认 48px）；AI 设置将其与字号、圆角变量一起设为紧凑表单尺寸，不影响其他 surface。
 - icon button、sidebar action、sidebar row。
 - search input、field、text input、textarea、select、compact field。
 - list row、status strip、disclosure、segmented control。

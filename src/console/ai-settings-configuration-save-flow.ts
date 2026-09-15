@@ -129,7 +129,7 @@ export function createAiSettingsConfigurationSaveFlowController({
 				if (showToast) {
 					toastController.show({
 						title: "AI 配置已保存",
-						message: "已更新默认 provider、模型和本机 key 状态。",
+						message: "已更新聊天连接和模型。",
 						tone: "success",
 					});
 				}
