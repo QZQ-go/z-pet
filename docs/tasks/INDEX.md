@@ -38,6 +38,7 @@
 | --- | --- | --- |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画（RA 系列） | research；待用户评审 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 可选高级后端 | 保留调查与可选 PoC 提议；默认自有框架已由 ADR 0001 确认，不阻塞 0018 |
+| [ZP-2026-0028](./proposed/ZP-2026-0028-thinking-presence-duration-mismatch.md) | 思考状态与 thinking 动作组时长不同步 | bug；presence 类动作组被 5 秒保底时长提前截断，修复方向待裁决 |
 
 ## deferred
 
