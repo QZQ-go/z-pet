@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, it, vi } from "vitest";
 
 import {
 	AI_SETTINGS_APP_STORE_PATH,
@@ -181,4 +181,43 @@ describe("AI settings app-scoped persistence", () => {
 		expect(serialized).not.toContain("should-not-persist");
 		expect(serialized).not.toContain("Bearer secret");
 	});
+});
+
+describe('chat configuration lifecycle persistence', () => {
+  it('does not resurrect deleted app settings from legacy defaults', async () => {
+    const legacyStorage = createStorageStub();
+    legacyStorage.setItem(AI_SETTINGS_KEY, JSON.stringify({ providerId: 'openai', modelId: 'legacy-model' }));
+    const store = await createTauriAppScopedAiSettingsStore({
+      legacyStorage,
+      loadStore: async () => createAppStoreStub({ state: { activeConfigurationId: null, configurations: [] } }),
+    });
+    expect(store.getActiveConfigurationId()).toBeNull();
+    expect(store.getConfigurations()).toEqual([]);
+  });
+
+  it('preserves deactivation when migrating a legacy configuration', async () => {
+    const legacyStorage = createStorageStub();
+    legacyStorage.setItem(AI_SETTINGS_KEY, JSON.stringify({ activeConfigurationId: null, configurations: [{ providerId: 'openai', modelId: 'saved' }] }));
+    const store = await createTauriAppScopedAiSettingsStore({ legacyStorage, loadStore: async () => createAppStoreStub() });
+    expect(store.getActiveConfigurationId()).toBeNull();
+    expect(store.getConfigurations()).toHaveLength(1);
+  });
+
+  it('refreshes another window’s settings and releases its subscription', async () => {
+    let changed: ((value: unknown) => void) | undefined;
+    const stop = vi.fn();
+    const appStore = createAppStoreStub();
+    appStore.onKeyChange = async <T>(_key: string, listener: (value: T | undefined) => void) => { changed = (value) => listener(value as T); return stop; };
+    const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe!(listener);
+    changed?.({ providerId: 'openai', modelId: 'new-model' });
+    expect(store.getSnapshot().modelId).toBe('new-model');
+    appStore.state.state = { activeConfigurationId: null, configurations: [] };
+    await store.refresh!();
+    expect(store.getActiveConfigurationId()).toBeNull();
+    expect(listener).toHaveBeenCalledTimes(2);
+    unsubscribe();
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
 });

@@ -194,6 +194,17 @@ pub(crate) async fn ai_discover_models(
     result
 }
 
+/// A local preflight check; never returns secret material or contacts a provider.
+#[tauri::command]
+pub(crate) fn ai_has_chat_credential(
+    provider_id: String,
+    credential_ref: Option<String>,
+) -> Result<bool, String> {
+    credentials::ai_get_local_credential_for_ref(credential_ref, provider_id, None)
+        .map(|credential| credential.is_some_and(|value| !value.trim().is_empty()))
+        .map_err(|_| "credential-unavailable".to_string())
+}
+
 #[tauri::command]
 pub(crate) fn ai_get_credential(provider_id: String) -> Result<Option<String>, String> {
     let started_at = Instant::now();

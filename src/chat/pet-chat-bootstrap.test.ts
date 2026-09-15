@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
-import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
+import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { PREFERENCES_KEY } from '../state/pet-preferences';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import type {
@@ -126,6 +126,8 @@ describe('pet chat bootstrap', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.stubGlobal('localStorage', createStorageStub());
+    window.localStorage.setItem(AI_SETTINGS_KEY, JSON.stringify({ providerId: 'openai', modelId: 'gpt-4o-mini' }));
+    invokeMock.mockImplementation(async (command) => command === 'ai_has_chat_credential' ? true : undefined);
   });
 
   afterEach(() => {
@@ -157,8 +159,8 @@ describe('pet chat bootstrap', () => {
 
     await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
 
-    expect(createResponder).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接');
+    expect(createResponder).not.toHaveBeenCalled();
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI 已配置');
     expect(root.querySelector('[data-chat-status]')).toBeNull();
     expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('gpt-4o-mini');
 
@@ -364,7 +366,7 @@ describe('pet chat bootstrap', () => {
 
     await expect(mountDefaultPetChatApp(root, { createResponder, routeCapability: 'text-only' })).resolves.toEqual({ mode: 'ai' });
 
-    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接 · 仅文本聊天');
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI 已配置 · 仅文本聊天');
     expect(root.querySelector('[data-chat-composer-capability]')).toBeNull();
     expect(root.querySelector('[data-chat-status]')).toBeNull();
   });
@@ -380,7 +382,7 @@ describe('pet chat bootstrap', () => {
 
     await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toEqual({ mode: 'ai' });
 
-    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接 · 仅文本聊天');
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI 已配置 · 仅文本聊天');
     expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('claude-sonnet-4-5');
     expect(root.querySelector('[data-chat-status]')).toBeNull();
   });
@@ -448,56 +450,34 @@ describe('pet chat bootstrap', () => {
     }));
   });
 
-  it('falls back to the local mock chat only when default responder creation fails', async () => {
+  it('keeps responder initialization failures in real chat without simulated replies', async () => {
     const root = document.createElement('div');
-    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => {
-      throw new Error('Tauri API unavailable in browser preview');
-    });
-
-    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'mock' });
-
-    expect(createResponder).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('本地模拟 · 仅文本聊天');
-    expect(root.querySelector('[data-chat-status]')).toBeNull();
+    const createResponder = vi.fn(async () => { throw new Error('Unavailable'); });
+    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+    input.value = 'hello';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+    await vi.waitFor(() => expect(createResponder).toHaveBeenCalledTimes(1));
+    expect(root.textContent).not.toContain('本地模拟');
+    expect(root.textContent).not.toContain('我听到啦');
   });
 
-  it('persists mock chat history in renderer storage across chat mounts', async () => {
-    vi.useFakeTimers();
-    const storage = createStorageStub();
-    vi.stubGlobal('localStorage', storage);
-
-    try {
-      const firstRoot = document.createElement('div');
-      const secondRoot = document.createElement('div');
-      const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => {
-        throw new Error('Tauri API unavailable in browser preview');
-      });
-
-      await mountDefaultPetChatApp(firstRoot, { createResponder });
-
-      const input = firstRoot.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-      const send = firstRoot.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-      if (!input || !send) {
-        throw new Error('Expected chat composer controls to mount');
-      }
-
-      input.value = '这次会被保存吗？';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      send.click();
-      await vi.advanceTimersByTimeAsync(650);
-
-      await mountDefaultPetChatApp(secondRoot, { createResponder });
-
-      await vi.waitFor(() => {
-        expect(secondRoot.querySelector('[data-chat-history-panel]')?.textContent).toContain('这次会被保存吗？');
-        expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('这次会被保存吗？');
-        expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('我听到啦。等接上模型后，我就能更认真地陪你聊天了。');
-      });
-    } finally {
-      vi.unstubAllGlobals();
-      vi.useRealTimers();
-    }
+  it('mounts unconfigured with no selectable models or responder initialization', async () => {
+    const root = document.createElement('div');
+    const createResponder = vi.fn(async () => () => streamEvents([]));
+    await mountDefaultPetChatApp(root, { createResponder, aiSettingsStore: createMemoryAiSettingsStore() });
+    expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('尚未配置');
+    expect(root.querySelectorAll('[data-chat-model-option]')).toHaveLength(0);
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+    input.value = '保留草稿';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    root.querySelector('[data-chat-composer]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await Promise.resolve();
+    expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+    expect(root.querySelectorAll('[data-chat-message]')).toHaveLength(0);
+    expect(createResponder).not.toHaveBeenCalled();
+    expect(input.value).toBe('保留草稿');
   });
 
   it('migrates legacy localStorage history into the default SQLite conversation store', async () => {

@@ -1,3 +1,5 @@
+import { resolveAiChatReadiness, type AiCredentialStatus, type AiCredentialStatusReader, type AiChatReadiness } from '../ai/ai-chat-readiness';
+import { getActiveAiSettings, AI_SETTINGS_KEY } from '../ai/ai-settings-store';
 import type { AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiSettingsStore } from '../ai/ai-settings-store';
 import { createPetChatFeedbackPresentation } from './pet-chat-feedback-presentation';
@@ -136,6 +138,8 @@ export interface MountPetChatAppOptions {
   respond?: PetChatResponder;
   createResponder?: PetChatResponderFactory;
   aiSettingsStore?: AiSettingsStore;
+  requireAiConfiguration?: boolean;
+  readCredentialStatus?: AiCredentialStatusReader;
   routeCapability?: PetChatRouteCapability;
   modelLabel?: string;
   companionIdentity?: PetChatCompanionIdentity;
@@ -388,6 +392,72 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const createResponder = options.createResponder;
   const layoutVariant = options.layoutVariant ?? resolvePetChatLayoutVariant();
   const aiSettingsStore = options.aiSettingsStore;
+  const requiresConfiguration = options.requireAiConfiguration ?? Boolean(aiSettingsStore);
+  let credentialStatus: AiCredentialStatus | 'checking' = options.readCredentialStatus ? 'checking' : 'available';
+  let credentialSettingsKey = '';
+  let readinessRevision = 0;
+  let readinessDisposed = false;
+  let isCheckingSubmission = false;
+  let settingsRefreshFailed = false;
+  let renderedReadinessKey = '';
+
+  function readinessRenderKey(): string {
+    return JSON.stringify([getActiveAiSettings(aiSettingsStore), getReadiness()]);
+  }
+
+  function renderReadinessChange(): void {
+    if (renderedReadinessKey !== readinessRenderKey()) render();
+  }
+
+  function getReadiness(): AiChatReadiness {
+    if (!requiresConfiguration) return { status: 'ready', message: '' }; // Explicitly injected/demo surface.
+    if (settingsRefreshFailed) return { status: 'blocked', message: '暂时无法读取 AI 配置，请重试', retryable: true };
+    const settings = getActiveAiSettings(aiSettingsStore);
+    const status = options.readCredentialStatus && JSON.stringify(settings) !== credentialSettingsKey
+      ? 'checking' : credentialStatus;
+    return resolveAiChatReadiness(settings, status);
+  }
+
+  async function refreshReadiness(refreshStore = false): Promise<void> {
+    const revision = ++readinessRevision;
+    if (refreshStore) {
+      try {
+        await aiSettingsStore?.refresh?.();
+        settingsRefreshFailed = false;
+      } catch {
+        settingsRefreshFailed = true;
+      }
+    }
+    if (readinessDisposed || revision !== readinessRevision) return;
+    const settings = getActiveAiSettings(aiSettingsStore);
+    const nextSettingsKey = JSON.stringify(settings) ?? '';
+    if (credentialSettingsKey !== nextSettingsKey) {
+      credentialStatus = options.readCredentialStatus ? 'checking' : 'available';
+      openRoutingMenu = undefined;
+    }
+    credentialSettingsKey = nextSettingsKey;
+    renderReadinessChange();
+    if (settings && options.readCredentialStatus && resolveAiChatReadiness(settings, 'checking').status === 'checking') {
+      let nextStatus: AiCredentialStatus;
+      try { nextStatus = await options.readCredentialStatus(settings); }
+      catch { nextStatus = 'unavailable'; }
+      if (readinessDisposed || revision !== readinessRevision) return;
+      credentialStatus = nextStatus;
+    }
+    if (readinessDisposed || revision !== readinessRevision) return;
+    renderReadinessChange();
+  }
+
+  async function prepareChatSubmission(): Promise<boolean> {
+    if (thinkingSessionId || isCheckingSubmission || readinessDisposed) return false;
+    isCheckingSubmission = true;
+    try {
+      if (requiresConfiguration) await refreshReadiness(true);
+      return getReadiness().status === 'ready' && !thinkingSessionId && !readinessDisposed;
+    } finally {
+      isCheckingSubmission = false;
+    }
+  }
   const fallbackRouteCapability: PetChatRouteCapability = options.routeCapability ?? ((respond || createResponder) ? 'pet-actions' : 'text-only');
   const conversationStore = options.conversationStore;
   const titleGenerator = options.titleGenerator;
@@ -856,7 +926,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function canSubmitDraft(inputText: string): boolean {
     return (
-      !thinkingSessionId
+      getReadiness().status === 'ready'
+      && !isCheckingSubmission
+      && !thinkingSessionId
       && !isSavingAttachments
       && (inputText.trim().length > 0 || attachmentDrafts.length > 0)
       && !hasBlockingAttachmentCapabilityWarning()
@@ -879,6 +951,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function render(): void {
+    renderedReadinessKey = readinessRenderKey();
 		const previousActiveElement = root.ownerDocument.activeElement;
 		const shouldRestoreSessionSearchFocus = Boolean(
 			previousActiveElement instanceof HTMLElement
@@ -891,6 +964,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				: undefined;
 		const activeSession = getActiveSession();
 		const sessionDialogSnapshot = sessionDialogState.getSnapshot();
+    const readiness = getReadiness();
     const currentAiSettings = resolveCurrentAiSettings(aiSettingsStore);
     const routeCapability = getActiveRouteCapability();
 		const isThinking = thinkingSessionId === activeSession.id;
@@ -913,8 +987,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		);
 		const isAiConnected = Boolean(respond || createResponder);
 		const routeCapabilityLabel = isAiConnected && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天';
-		const connectionSummary = isAiConnected ? `AI Gateway 已连接 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
-		const modelLabel = currentAiSettings?.modelId || options.modelLabel?.trim() || (isAiConnected ? '当前模型' : '预览模式');
+		const connectionSummary = readiness.status !== 'ready' ? readiness.message : isAiConnected ? `AI 已配置 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
+		const modelLabel = currentAiSettings?.modelId || (requiresConfiguration ? '未配置模型' : options.modelLabel?.trim() || (isAiConnected ? '当前模型' : '预览模式'));
     const modelOptions = currentAiSettings && aiSettingsStore
       ? getModelSwitchOptions(aiSettingsStore, currentAiSettings)
       : [];
@@ -957,6 +1031,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				typingMessageHtml: isThinking
 					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing>${renderCompanionAvatar('pet-chat-message__avatar pet-chat-message__avatar--pet', companionIdentity)}<div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>`
 					: '',
+				readinessMessage: readiness.status === 'ready' ? undefined : readiness.message,
+				isReadinessChecking: readiness.status === 'checking',
+				isReadinessRetryable: readiness.retryable,
 				attachmentDraftsHtml: renderAttachmentDrafts(attachmentDrafts),
 				attachmentNotice,
 				draftText,
@@ -1468,7 +1545,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return;
     }
 
-    const currentSettings = aiSettingsStore.getSnapshot();
+    const currentSettings = getActiveAiSettings(aiSettingsStore);
+    if (!currentSettings) return;
     const optionCount = getModelSwitchOptions(aiSettingsStore, currentSettings).length;
 
     if (optionCount <= 1) {
@@ -1487,7 +1565,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return;
     }
 
-    const currentSettings = aiSettingsStore.getSnapshot();
+    const currentSettings = getActiveAiSettings(aiSettingsStore);
+    if (!currentSettings) return;
     const modelOptions = getModelSwitchOptions(aiSettingsStore, currentSettings);
     const nextModelId = modelOptions.find((candidate) => candidate === modelId);
 
@@ -1495,7 +1574,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return;
     }
 
-    aiSettingsStore.setSnapshot({
+    aiSettingsStore.saveConfiguration({
       ...currentSettings,
       modelId: nextModelId,
     });
@@ -1544,6 +1623,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   function startReplyForSession(session: PetChatSession): void {
+    if (getReadiness().status !== 'ready') { render(); return; }
     thinkingSessionId = session.id;
     runtimeStatus = getSubmittedThinkingRuntimeStatus();
     render();
@@ -1559,8 +1639,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     replyController.queueSimulatedReply(session.id);
   }
 
-  function retryFromMessage(messageId: string): void {
-    if (thinkingSessionId) {
+  async function retryFromMessage(messageId: string): Promise<void> {
+    if (!await prepareChatSubmission()) {
       return;
     }
 
@@ -1573,8 +1653,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     startReplyForSession(session);
   }
 
-  function regenerateFromMessage(messageId: string): void {
-    if (thinkingSessionId) {
+  async function regenerateFromMessage(messageId: string): Promise<void> {
+    if (!await prepareChatSubmission()) {
       return;
     }
 
@@ -1722,9 +1802,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
       return;
     }
+    const submittedSessionId = activeSessionId;
+    const submittedDraft = input.value;
+    const submittedAttachments = attachmentDrafts;
+    if (options.readCredentialStatus || aiSettingsStore?.refresh) {
+      if (!await prepareChatSubmission()) { render(); return; }
+    } else if (getReadiness().status !== 'ready') { render(); return; }
+    if (activeSessionId !== submittedSessionId || draftText !== submittedDraft || attachmentDrafts !== submittedAttachments) { render(); return; }
+    // The preflight may render the composer again. Preserve the submitted draft.
     const messageText = text || '请看看这张图片。';
     draftText = input.value;
 
+    const submittedSettings = JSON.stringify(getActiveAiSettings(aiSettingsStore));
     const session = ensureCurrentSuiteSession(getActiveSession());
     if (editingMessageId) {
 		const messageIndex = findSessionMessageIndex(session, editingMessageId);
@@ -1761,6 +1850,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           render();
           return;
         }
+      }
+      if (getReadiness().status !== 'ready' || submittedSettings !== JSON.stringify(getActiveAiSettings(aiSettingsStore))) {
+        isSavingAttachments = false; render(); return;
       }
       session.messages.push(editedMessage);
       markSessionMessageAppended(session);
@@ -1803,6 +1895,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         return;
       }
     }
+    if (getReadiness().status !== 'ready' || submittedSettings !== JSON.stringify(getActiveAiSettings(aiSettingsStore))) {
+      isSavingAttachments = false; render(); return;
+    }
     session.messages.push(message);
     markSessionMessageAppended(session);
     persistence.persistMessageAppended(session, message);
@@ -1832,6 +1927,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const composerSend = send;
     stop?.addEventListener('click', () => {
       replyController.cancelReply();
+    });
+    root.querySelector<HTMLButtonElement>('[data-chat-configure-ai]')?.addEventListener('click', () => {
+      void openPetConsoleWindow({ section: 'ai' });
+    });
+    root.querySelector<HTMLButtonElement>('[data-chat-recheck-ai]')?.addEventListener('click', () => {
+      void refreshReadiness(true);
     });
     root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.addEventListener('click', (event) => {
       (event.currentTarget as HTMLButtonElement).blur();
@@ -1888,6 +1989,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         render();
       });
     });
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-retry-message], [data-chat-regenerate-message]').forEach((button) => {
+      button.disabled = getReadiness().status !== 'ready' || Boolean(thinkingSessionId);
+    });
     input.addEventListener('input', syncSendState);
     input.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' || event.shiftKey || isComposingInputText(event)) {
@@ -1909,12 +2013,27 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	bindDocumentSessionSearchEscape();
 	companionStageLifecycle.ensureStageRequestListener(options.companionStageSnapshot);
+  const handleSettingsChange = () => { void refreshReadiness(); };
+  const unsubscribeSettings = aiSettingsStore?.subscribe?.(handleSettingsChange);
+  const handleFocus = () => { void refreshReadiness(true); };
+  const handleStorage = (event: StorageEvent) => {
+    if (event.key === AI_SETTINGS_KEY || event.key === null) void refreshReadiness();
+  };
+  const chatWindow = root.ownerDocument.defaultView;
+  chatWindow?.addEventListener('focus', handleFocus);
+  chatWindow?.addEventListener('storage', handleStorage);
   const handlePageHide = () => {
+    readinessDisposed = true;
+    readinessRevision += 1;
+    unsubscribeSettings?.();
+    chatWindow?.removeEventListener('focus', handleFocus);
+    chatWindow?.removeEventListener('storage', handleStorage);
     replyController.dispose();
     feedbackPresentation.dispose();
   };
   root.ownerDocument.defaultView?.addEventListener('pagehide', handlePageHide, { once: true });
   render();
+  void refreshReadiness();
   void hydrateFromConversationStore();
 
   return {

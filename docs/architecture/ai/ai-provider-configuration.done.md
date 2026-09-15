@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-03
+> 最后更新：2026-09-15
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -94,6 +94,16 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 连接记录的身份由非敏感连接参数决定，当前实现以 service preset、service name、provider preset、内部 `apiFormat` 和规整后的 API 根路径作为合并边界；UI 层对应展示为服务商、连接名称、兼容模式和 API 地址。`modelId` 不参与连接身份。每条连接拥有一个连接级 credential ref，新保存的 key 绑定该 ref，允许同一 provider 下多个 endpoint 或账号保存不同 key。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek 与 Kimi 模型 ID。
 
 标题优化模型是 AI 设置页的轻量 task-model 配置。它引用已保存连接下的某个模型，默认值为空，UI 表达为“不使用 AI 自动优化标题”。为空时聊天只使用首条用户消息或图片上下文生成确定性兜底标题，不发起额外 LLM 调用；如果用户希望复用主聊天模型，也必须显式把该模型选为标题优化模型。title task 路由解析必须从被引用连接继承 `credentialRef`、规整后的 `baseURL`、连接级 `apiFormat` 和模型级 `apiFormat` / `upstreamModelId` 覆盖；`titleTaskModel` 自身不能另存 API key、provider raw payload、独立 base URL、完整请求 payload 或 title prompt。被引用连接或模型失效时，聊天静默保留兜底标题。
+
+## 运行时配置就绪边界
+
+`src/ai/ai-settings-store.ts` 的 `getActiveAiSettings` 是聊天运行时配置入口：没有 active connection 返回 `undefined`。`getSnapshot` / `createDefaultAiSettingsSnapshot` 保留为设置表单和旧配置编辑 API 的默认值，不得作为运行时“已配置”的证据。聊天与默认 responder 不再用 catalog 默认模型填补空连接。
+
+`src/ai/ai-chat-readiness.ts` 统一解析连接、启用模型、地址与凭据存在性，输出 `ready / checking / blocked` 和用户可修正的短状态。正式 bootstrap 延迟到请求时创建 responder，失败不回退模拟回复；模拟 responder 只留给直接挂载的测试 / demo 表面。模型下拉只消费 active connection 的 `models.filter(enabled)`，切换时保留当前连接身份、凭据引用和模型元数据。
+
+Native `ai_has_chat_credential` 复用当前聊天的本机连接级凭据 / 旧 provider key fallback 查找，只返回 boolean，读取失败只返回固定错误；不读取其他账号密钥给 UI、不联网测试、不返回 key 或原始异常。当前 native 路径的存在性检查与实际本机凭据解析一致；服务预设 `optional / none` 不要求凭据存在。发送、重试、重新生成和编辑重发共用前置检查，在写入消息与触发 thinking 前阻断已知不可用配置。
+
+App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊天在返回窗口和提交前刷新。旧异步凭据检查用 revision 隔离；配置失效时保留草稿与历史。已有 app store 的空配置是用户事实，不再从遗留 localStorage 复活连接；迁移保留未启用状态。
 
 ## 连接测试
 

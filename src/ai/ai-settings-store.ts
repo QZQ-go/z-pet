@@ -64,7 +64,10 @@ export type AiTitleTaskModelConfig = {
 }
 
 export type AiSettingsStore = {
+  // Form defaults only; runtime consumers must use getActiveAiSettings.
   getSnapshot: () => AiSettingsSnapshot
+  subscribe?: (listener: () => void) => () => void
+  refresh?: () => Promise<void>
   setSnapshot: (snapshot: unknown) => void
   getConfigurations: () => AiSettingsConfiguration[]
   getActiveConfigurationId: () => string | null
@@ -74,6 +77,12 @@ export type AiSettingsStore = {
   activateConfiguration: (configurationId: string) => void
   deactivateConfiguration: (configurationId: string) => void
   deleteConfiguration: (configurationId: string) => void
+}
+
+/** An absent active connection is a normal runtime state, never a catalog default. */
+export function getActiveAiSettings(store: AiSettingsStore | undefined): AiSettingsConfiguration | undefined {
+  const activeId = store?.getActiveConfigurationId()
+  return activeId ? store?.getConfigurations().find((item) => item.id === activeId) : undefined
 }
 
 export type AiSettingsStorage = Pick<Storage, "getItem" | "setItem">
@@ -764,8 +773,10 @@ function createAiSettingsStoreApi(
   readState: () => AiSettingsState,
   writeState: (state: AiSettingsState) => void,
 ): AiSettingsStore {
+  const listeners = new Set<() => void>()
   const commitState = (state: AiSettingsState): void => {
     writeState(sanitizeAiSettingsStateReferences(state))
+    listeners.forEach((listener) => listener())
   }
 
   const saveConfiguration = (nextSnapshot: unknown): AiSettingsConfiguration => {
@@ -786,6 +797,10 @@ function createAiSettingsStoreApi(
   }
 
   return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     getSnapshot() {
       return snapshotFromState(readState())
     },

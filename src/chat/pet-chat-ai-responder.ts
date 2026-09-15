@@ -9,7 +9,7 @@ import { getAiCredentialPolicyForSettings, type AiCredentialPolicy } from '../ai
 import {
   type AiConnectionModel,
   type AiSettingsStore,
-  createDefaultAiSettingsSnapshot,
+  getActiveAiSettings,
   createStorageAiSettingsStore,
 } from '../ai/ai-settings-store';
 import { createTauriAppScopedAiSettingsStore } from '../ai/ai-settings-persistence';
@@ -112,7 +112,10 @@ export async function createDefaultPetChatAiResponder(
   input: CreateDefaultPetChatAiResponderInput = {},
 ): Promise<PetChatResponder> {
   const aiSettingsStore = input.aiSettingsStore ?? await resolveDefaultAiSettingsStore();
-  const aiSettings = aiSettingsStore?.getSnapshot() ?? createDefaultAiSettingsSnapshot();
+  const aiSettings = getActiveAiSettings(aiSettingsStore);
+  if (!aiSettings || !aiSettings.models.some((model) => model.enabled && model.id === (input.modelId ?? aiSettings.modelId))) {
+    throw new Error("AI connection or model is not configured");
+  }
   const credentialStore = input.credentialStore
     ?? await createPersistentAiCredentialStore(createTauriLocalFileAiCredentialPersistence());
   const service = createAiGatewayService({

@@ -28,6 +28,9 @@ export interface PetChatLayoutModel {
   attachmentDraftsHtml: string;
   attachmentNotice: string | undefined;
   draftText: string;
+  readinessMessage?: string;
+  isReadinessChecking?: boolean;
+  isReadinessRetryable?: boolean;
   attachmentAccept: string;
   attachmentCount: number;
   attachmentMaxCount: number;
@@ -163,16 +166,20 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
         </div>
       </header>
       <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
-        ${model.shouldShowIntro ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}
+        ${model.shouldShowIntro && !model.readinessMessage ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}
         ${model.messagesHtml}
         ${model.typingMessageHtml}
       </section>
       <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${model.isThinking ? "true" : "false"}">
         <div class="pet-ui-composer-surface pet-chat-composer__surface" data-chat-composer-surface>
+          ${model.readinessMessage ? `<div class="pet-chat-composer__readiness" data-chat-readiness role="status">
+            <span>${escapeHtml(model.readinessMessage)}</span>
+            ${!model.isReadinessChecking ? `<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}` : ''}
+          </div>` : ''}
           <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
           ${model.attachmentDraftsHtml}
           ${model.attachmentNotice ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}
-          <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="2" placeholder="向当前桌宠说点什么">${escapeHtml(model.draftText)}</textarea>
+          <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="2" placeholder="${model.readinessMessage ? '配置 AI 后即可聊天' : '向当前桌宠说点什么'}">${escapeHtml(model.draftText)}</textarea>
           <input class="pet-chat-composer__file-input" data-chat-attachment-input type="file" accept="${escapeHtml(model.attachmentAccept)}" multiple tabindex="-1" aria-hidden="true" />
           <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
             <div class="pet-chat-composer__tools">

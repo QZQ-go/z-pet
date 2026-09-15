@@ -268,6 +268,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible__gpt-5.5__",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-5.5",
 				},
 			],
@@ -284,7 +285,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain("gpt-5.5");
 	});
 
-	it("switches models from current provider configuration and catalog recommendations", () => {
+	it("switches only models explicitly saved on the active connection", () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			activeConfigurationId: "openai__custom-openai-model__",
@@ -293,6 +294,7 @@ describe("pet-chat-app", () => {
 					id: "openai__custom-openai-model__",
 					providerId: "openai",
 					modelId: "custom-openai-model",
+					modelIds: ["custom-openai-model", "gpt-4o-mini"],
 				},
 			],
 		});
@@ -1494,6 +1496,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible__gpt-4o__",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o",
 					apiFormat: "openai-responses",
 					models: [
@@ -1561,6 +1564,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible__gpt-4o__",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o",
 					apiFormat: "openai-responses",
 					models: [
@@ -2190,6 +2194,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "vision-openai-compatible",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o-mini",
 					apiFormat: "openai-responses",
 					models: [
@@ -2256,6 +2261,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "vision-openai-compatible",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o-mini",
 					apiFormat: "openai-responses",
 					models: [
@@ -2380,6 +2386,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible-gpt-55",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-5.5",
 					apiFormat: "openai-responses",
 					models: [
@@ -2570,7 +2577,7 @@ describe("pet-chat-app", () => {
 			],
 		]);
 		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
-			"AI Gateway 已连接",
+			"AI 已配置",
 		);
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
@@ -3161,7 +3168,7 @@ describe("pet-chat-app", () => {
 		});
 
 		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
-			"AI Gateway 已连接 · 仅文本聊天",
+			"AI 已配置 · 仅文本聊天",
 		);
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
 			"当前模型",
@@ -4556,6 +4563,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible__gpt-4o__",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o",
 					apiFormat: "openai-responses",
 					models: [{ id: "gpt-4o", label: "GPT-4o", enabled: true, supportsVision: true }],

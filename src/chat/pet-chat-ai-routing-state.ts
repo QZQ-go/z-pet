@@ -1,5 +1,5 @@
 import { resolveAiModelRoute } from '../ai/ai-model-routing';
-import { getAiProvider } from '../ai/ai-provider-registry';
+import { getActiveAiSettings } from '../ai/ai-settings-store';
 import type {
 	AiConnectionModel,
 	AiSettingsSnapshot,
@@ -8,7 +8,7 @@ import type {
 import type { PetChatRouteCapability } from './pet-chat-runtime-status';
 
 export function resolveCurrentAiSettings(aiSettingsStore: AiSettingsStore | undefined): AiSettingsSnapshot | undefined {
-	return aiSettingsStore?.getSnapshot();
+	return getActiveAiSettings(aiSettingsStore);
 }
 
 export function getRouteCapabilityFromSettings(
@@ -28,20 +28,9 @@ export function getModelSwitchOptions(
 	aiSettingsStore: AiSettingsStore,
 	currentSettings: AiSettingsSnapshot,
 ): string[] {
-	const provider = getAiProvider(currentSettings.providerId);
-	const recommendedByFormat = currentSettings.apiFormat
-		? provider.recommendedModelIdsByApiFormat?.[currentSettings.apiFormat] ?? []
-		: provider.recommendedModelIdsByApiFormat?.[provider.defaultApiFormat] ?? [];
-
-	return dedupeStrings([
-		currentSettings.modelId,
-		...aiSettingsStore
-			.getConfigurations()
-			.filter((configuration) => configuration.providerId === currentSettings.providerId)
-			.map((configuration) => configuration.modelId),
-		...recommendedByFormat,
-		...provider.recommendedModelIds,
-	]);
+	const configuration = getActiveAiSettings(aiSettingsStore);
+	if (!configuration || configuration.credentialRef !== currentSettings.credentialRef) return [];
+	return dedupeStrings(configuration.models.filter((model) => model.enabled).map((model) => model.id));
 }
 
 export function getActiveConnectionModel(
@@ -52,18 +41,7 @@ export function getActiveConnectionModel(
 		return undefined;
 	}
 
-	const activeConfigurationId = aiSettingsStore.getActiveConfigurationId();
-	const configurations = aiSettingsStore.getConfigurations();
-	const activeConfiguration = activeConfigurationId
-		? configurations.find((configuration) => configuration.id === activeConfigurationId)
-		: undefined;
-	const configuration = activeConfiguration
-		?? configurations.find((candidate) => (
-			candidate.providerId === aiSettings.providerId
-			&& candidate.modelId === aiSettings.modelId
-			&& candidate.apiFormat === aiSettings.apiFormat
-		));
-
+	const configuration = getActiveAiSettings(aiSettingsStore);
 	return configuration?.models.find((model) => model.enabled && model.id === aiSettings.modelId);
 }
 

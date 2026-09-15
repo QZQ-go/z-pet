@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-18
+> 最后更新：2026-09-15
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -71,6 +71,8 @@ credential store 的职责是：
 Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_local_credentials`、`ai_write_local_credentials`。前端模块只应调用“保存 / 删除 / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key。`ai_get_credential`、`ai_set_credential`、`ai_delete_credential` 是 legacy keychain command，仅用于后续迁移或兼容场景。
 
 第一阶段已原生拥有的 provider 请求由 Tauri-side `ai_complete_text_chat` 执行，Rust command 在发起 OpenAI Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 或 Gemini GenerateContent 请求时从 `~/.zpet/credentials.json` 读取当前连接 credential ref 对应的明文 key；如果连接级 key 缺失，才回退读取旧 provider id key。这个风险只在本机桌面应用内接受，不能扩大到 Chat UI、Control Surface、Pet Runtime、日志、套组导出或普通 preferences。Gemini native 路线通过当前连接 credential ref 取 key，并通过 `x-goog-api-key` header 发送。连接诊断和聊天失败诊断都只能返回脱敏 origin、`apiFormat`、endpoint kind、credential source、HTTP status、错误类别和失败阶段；provider 原始 body、Authorization header、API key 和完整请求 payload 不能进入 UI、聊天历史或诊断导出。后续如果 executor 迁移到 sidecar、系统 keychain 或其他隔离执行边界，credential store 的外部契约不应变化。
+
+聊天就绪预检使用 `ai_has_chat_credential`，复用相同连接级 / 旧 provider 本机查找，只返回 boolean；异常统一为 `credential-unavailable`。它不联网、不证明 Key 有效，也不把明文凭据返回聊天 UI。无需 Key 或可选 Key 的服务由预设策略跳过必需凭据判断。
 
 ## Access Rules
 
