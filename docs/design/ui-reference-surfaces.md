@@ -1,0 +1,47 @@
+# 当前 UI 参考页面
+
+2026-09-15，维护者确认喜欢当前 **AI 设置、交互蓝图、快捷键 / 高级** 的风格，并授权按这些页面更新 Agent 的 UI 参考体系。确认时的代码基线为 `2d2e0ed7`；当前实现持续演进，回溯当时观感可用 Git，日常开发直接打开当前页面。
+
+## 怎样使用
+
+先从下面选一个与任务相近的页面，在浏览器中观察真实状态，再读对应 renderer 和 CSS。参考的是信息层级、留白、密度、操作位置与交互方式；不是要求所有页面同版式，也不表示页面中的每条文案、技术字段或历史实现都已被认可。
+
+| 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
+| --- | --- | --- | --- |
+| 设置、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 一个页头；连接共享边界；行内操作；更多菜单降噪；新建、编辑与模型管理分层 | [ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
+| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 画布为主；工具栏紧凑；选择、试演与编辑分工；侧区有自己的滚动域 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
+| 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短分组标题；右侧轻边界设置行；键位清晰；少量操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
+
+AI 设置至少看连接列表、新建服务商、编辑表单和模型管理。蓝图至少看未运行、选择对象、试演和窄窗口；快捷键看分组与键位在紧凑窗口的排布。连接列表可能为空，视觉检查需要数据时使用本机隔离测试数据，不提交凭据或个人配置。
+
+## 稳定的共同语言
+
+- 灰白底、细边界、青绿少量强调，真实对象和控件承担层级。
+- 列表按行扫读，操作贴近对象；低频操作收进菜单或二级窗口。
+- 留白服务分组与阅读，不为填满窗口添加说明、卡片、标签或统计。
+- 设置页、画布和陪伴窗口可以有不同密度与布局。卡片、字号、间距和圆角由对象与空间决定，不通过全局数值上限判断审美。
+- 同一组件跨页面需要统一的是含义、状态与行为；页面 CSS 可以通过已提供的变量调整尺度。
+
+## 参考的优先级
+
+1. 本轮用户要求与后来明确接受的页面调整。
+2. 本文记录的用户认可页面，加上对应 product / design 的行为边界。
+3. 当前共享 token、primitive 与实际调用代码。
+4. 外部调研、历史蓝图和旧截图只用于追溯，不能覆盖前面的依据。
+
+发现真实页面与文档冲突，先核对当前行为和用户意图，再修正文档。不要为了满足旧数值门禁把已认可页面改回去；也不要把任意新提交自动当作新的风格认可。
+
+## Playground 的职责与维护
+
+`?view=playground&demo=ui-governance&frame=standalone` 是 **UI 参考入口与组件状态检查台**。它链接真实页面，色块与显示值读取当前 CSS token，仅保留小型共享控件示例。它不维护 AI 设置、聊天或控制台的第二份静态页面，也不决定产品布局。
+
+交互蓝图的独立入口仍保留。虽然代码位于 `src/playground/`，真实控制台也复用其 renderer，不能按目录名清理。Lab Blueprint、旧页面比较样板与 Wave 展示资料已退役，历史从 Git 和已完成任务查找；`?view=lab` 的冻结开发 fallback 不因此重新产品化。
+
+维护成本按变化分配：
+
+- 普通页面改动：验证真实页面，不要求同步制造 showcase 副本。
+- 共享 token / primitive 改动：检查这里的相关状态，再检查至少一个真实消费者；只补确有复用需求的状态样本。
+- 新方向尚不确定：可做临时原型，标明任务与用途；接受后接入真实页面并移除重复样板，取消后清理入口、样式与测试。
+- 用户认可新的参考页面：更新本文的入口、观察点与确认日期，不增加另一套长规范。
+
+治理与验收记录：[ZP-2026-0032](../tasks/done/ZP-2026-0032-ui-reference-refresh.md)。

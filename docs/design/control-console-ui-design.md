@@ -10,6 +10,8 @@
 
 ## 参考来源
 
+2026-09-15 维护者认可的 AI 设置、交互蓝图、快捷键 / 高级现为当前实际参考，入口与适用区域见 [ui-reference-surfaces.md](./ui-reference-surfaces.md)。按任务复用其结构与交互，旧静态 showcase 不再指导整页样式。
+
 控制面板 UI 当前首先服从 `docs/design/ui-north-star.md`。旧的 Apple-inspired `DESIGN.md` 已归档为 `docs/design/history/apple-inspired-design-reference.md`，只作为历史追溯，不再作为控制台视觉事实源。
 
 本项目在落地时主要吸收其中这几类特征：
@@ -99,14 +101,14 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 
 ## Console Page Patterns
 
-控制台后续页面治理不应把 `桌宠属性` 的版式机械复制到所有 section，而应把它当成第一块已验证的现代简约基准：当前对象清楚、状态位置稳定、主体轻边界、操作集中、低频信息降噪。每个 section 进入 UI 改造前，先选择一个 page pattern，再写 8 到 12 行 UI shape brief。
+控制台按任务从 [当前参考页面](./ui-reference-surfaces.md) 选择合适结构：AI 设置的行列表、快捷键的分组设置、交互蓝图的画布与检查器。新页面或较大重排简要说明对象、任务、布局和操作位置即可；普通修复不要求固定模板。
 
 通用规则：
 
 - 每个 pattern 都使用统一 framework contract：workspace header、status slot、body、主滚动域和低于正式最小宽度的 compact nav fallback 不重新发明。
 - 页面首屏优先回答“用户正在操作什么对象”和“现在能做什么”，不使用介绍性 hero、功能说明卡片或概览中转页。
 - Body 内部只保留真实任务需要的布局：preview / inspector、row list、toolbar、dialog、disclosure 都是工具，不是为了统一而套用的装饰。
-- 视觉层级优先使用 hairline、surface ladder、紧凑间距和短状态文本；常规 panel 圆角保持 6 到 8px，preview / canvas 可到 8 到 10px。
+- 视觉层级优先使用 hairline、surface ladder、合适间距和短状态文本；圆角与密度参考相近页面，按对象和空间调整，在真实窗口验收。
 - 主路径动作集中在 header、toolbar、inspector action row 或极小窗口 sticky action row；危险操作和低频维护操作降权到 menu、disclosure 或确认 dialog。
 - 正式 UI 不用长说明、灰字段落或多张 summary card 弥补结构不清。若用户需要读一段话才理解页面，先重排对象、状态和控件。
 

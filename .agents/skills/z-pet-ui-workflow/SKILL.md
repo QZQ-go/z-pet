@@ -11,18 +11,20 @@ Use this skill for UI-facing z-pet changes. It complements `$z-pet-doc-routing`;
 
 1. Read `docs/README.md`.
 2. Read `docs/design/INDEX.md`.
-3. Read `docs/design/ui-north-star.md`, `docs/design/ui-agent-contract.md`, and `docs/design/ui-governance.md`.
+3. Read `docs/design/ui-reference-surfaces.md` and `docs/design/ui-agent-contract.md`; choose the closest user-approved live surface and inspect its UI and source. Use `ui-north-star.md` for product character and `ui-governance.md` for shared-layer boundaries.
 4. For control console work, also read `docs/design/modern-desktop-tool-ui-design.md` and `docs/design/control-console-ui-design.md`.
 5. For desktop pet card or stage work, read `docs/design/desktop-pet-ui-design.md`.
 6. For context menu or resize controls, read the matching documents listed in `docs/AGENT_NAV.md`.
 
 ## Implementation Rules
 
-- Follow the existing visual language and component patterns before introducing new ones.
+- Start from the approved AI settings, interaction blueprint, or shortcut/settings patterns listed in `ui-reference-surfaces.md`. Match the task, not every detail of an entire page. Retired playground blueprints and external brand studies are historical evidence.
+- Use shared tokens and appropriate primitives. The UI reference playground checks small component states; do not maintain copied production pages there or require a prototype for ordinary UI edits.
+- Typography, spacing, and radii are design choices to verify visually, not universal numeric gates.
 - Keep operational tool surfaces dense, calm, and scannable rather than marketing-like.
 - Use stable dimensions for fixed-format controls, toolbars, tiles, and counters so labels or hover states do not shift layout.
 - Do not submit local visual QA screenshots or baseline PNGs to Git. If visual QA needs a durable record, write the URL, viewport, DPR, date, DOM/overflow metrics, and observation into the relevant development document.
 
 ## Verification
 
-Run focused tests for the touched surface when available. For meaningful frontend visual changes, start the local dev server, open the relevant view in the in-app browser, and check desktop and mobile-sized viewports for overflow, overlap, blank rendering, and broken assets.
+Run focused tests for the touched surface when available. For meaningful frontend visual changes, use the local dev server and a browser to inspect the real surface at `1100x760`, `820x620`, and `560x420` (desktop window fallbacks, not a mobile product target). Check overflow, overlap, assets, main actions, and relevant keyboard/focus states. Shared-layer changes also need a real consumer check. Record URL, viewport, DPR, overflow metrics, and observations; screenshots stay local.

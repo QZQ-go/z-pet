@@ -8,9 +8,10 @@
 
 如果你是从产品叫法进入文档，可以先按下面这组对应关系找：
 
-- 共享 UI token / shell / primitive / playground 审阅入口：对应 `ui-governance.md`
+- 用户认可的 AI 设置、交互蓝图、快捷键风格与代码地图：先看 `ui-reference-surfaces.md`
+- 共享 UI token / shell / primitive / 组件状态检查台：对应 `ui-governance.md`
 - 当前 UI 最高层产品气质、参考组合和逐页治理原则：对应 `ui-north-star.md`
-- Agent 做 UI 前的开工契约、现代简约原则、surface lane、密度预算和 anti-pattern 门禁：对应 `ui-agent-contract.md`
+- Agent 做 UI 前的开工契约、现代简约原则、参考选择与交互质量要求：对应 `ui-agent-contract.md`
 - 长期设置 / authoring / 工具窗口的现代桌面工具气质：对应 `modern-desktop-tool-ui-design.md`
 - 桌宠动作创作入口收敛、编排工作区、线路与节点交互：先进入 `action-orchestration-workspace/README.md`、`action-orchestration-workspace/authoring-convergence-principles.md` 与 `action-orchestration-workspace/INDEX.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
@@ -91,21 +92,16 @@ ComfyUI 式桌宠动作编排工作区的专门设计空间。
 - 说明 `src/styles/tokens.css`、`app-shell.css`、`ui-primitives.css` 与 `ui-primitive-adapters.css` 的职责边界
 - 约束长期设置表面如何复用共享 shell / primitive，以及页面 CSS 应保留哪些领域语义
 - 记录 `pet-ui-disclosure`、`pet-ui-status-strip`、`pet-ui-list-row`、`pet-ui-segmented-control` 等 shared primitive 的提升边界
-- 固定 `?view=playground&demo=ui-governance` 作为共享 UI 人工审阅入口
+- 保留 `?view=playground&demo=ui-governance` 作为真实页面导航与组件状态检查台
 - 明确控制台、聊天窗口、主桌宠、右键菜单和缩放 toolbar 的迁移边界
+
+### [ui-reference-surfaces.md](./ui-reference-surfaces.md)
+
+维护者认可的真实页面入口、观察区域、代码起点与适用范围。Agent 的日常 UI 参考由这些实际页面承接；playground 只保留链接、小型状态样本和有明确用途的交互原型。
 
 ### [ui-agent-contract.md](./ui-agent-contract.md)
 
-Agent 修改 `z-pet` UI 前必须遵守的短契约。
-
-主要内容：
-
-- 固定 UI 任务的开工阅读顺序，避免直接从 navigation 调研或历史 spec 推断当前规则
-- 明确 Agent 做 UI 时默认追求现代简约，删除不服务当前对象、状态或操作的元素
-- 定义控制台、Lab / Hatch、聊天窗口、AI 设置、右键菜单和主桌宠的 surface lane
-- 提供 UI shape brief 模板，要求先明确当前对象、主任务、层级、状态、操作区和视觉禁区
-- 约束工具 surface 的字号、间距、圆角、阴影、卡片和 blueprint standalone QA 规则
-- 列出后续 deterministic detector 应覆盖的 Agent UI anti-pattern
+Agent 做 UI 时的短契约：先选相近真实参考，再核对产品边界与共享层，最后验证可读性、交互、焦点、滚动和窄窗口。字号、圆角、间距等由设计任务决定，不作为通用数值门禁。
 
 ### [modern-desktop-tool-ui-design.md](./modern-desktop-tool-ui-design.md)
 
@@ -114,11 +110,11 @@ Agent 修改 `z-pet` UI 前必须遵守的短契约。
 主要内容：
 
 - 把 `ui-north-star.md` 的产品气质转译为长期设置、authoring 和工具窗口的结构、密度与状态表达规则
-- 记录 getdesign.md、开源桌面工具和成熟产品样本中可借鉴的视觉规律，但不再让 Apple-inspired 旧文档作为主参考
+- 将用户认可的真实设置、创作与快捷键页面作为结构参考，外部品牌资料留在证据层
 - 约束工具窗口应优先呈现可操作工作区，而不是营销式 hero 或 provider 调试台
 - 定义短标题、摘要、状态 chip、toolbar、inspector / canvas / summary 分区、empty / loading / error 和窄窗口 fallback 的规则
-- 补充 conversation workspace、settings workspace、Lab authoring workspace 的结构规则和反模式
-- 记录 hardened Lab 的主参考收敛、standalone blueprint 入口和三档视觉验收规则
+- 按连接管理、简单设置、画布、资源与陪伴对话选择结构
+- 明确旧 Lab Blueprint 已退役，未来重启须重新确认产品范围
 - 明确 getdesign 样本只能作为视觉参考输入，不能替代 `z-pet` 的产品信息架构和具体 surface 文档
 
 ### [desktop-pet-ui-design.md](./desktop-pet-ui-design.md)
@@ -149,10 +145,10 @@ Hatch 生成入口和安装前审阅 surface 的 UI 设计规范。
 
 主要内容：
 
-- 定义 Hatch 表面应保持为控制台内的 authoring 工作面，而不是营销页或 provider 调试台
+- 明确 App 内 Lab 冻结，当前有效 UI 为套组导入与安装前审阅
 - 约束生成输入、provider 凭据状态、任务进度、取消 / 重试 / 清理和安装前 review 的信息层级
-- 定义 Lab 真实迁移应采用 task summary toolbar、canvas / preview、inspector、coverage 和 action row 的 authoring workspace 结构
-- 记录当前真实 Lab 的 hardened DOM anchor、控制台 embedded 入口和 shared primitive 接入范围
+- 保留历史 Lab 结构供按需追溯，不作为未来迁移门禁
+- 记录冻结 Lab 的 DOM anchor、开发 fallback 与共享 primitive 边界
 - 说明 provider polling 计数只作为低敏辅助进度，不展示 provider job id、payload、prompt 或本机路径
 - 明确安装成功后应衔接套组切换和动作编辑，而不是在 Hatch 表面内扩成完整动作编辑器
 
@@ -190,17 +186,19 @@ AI 桌宠聊天窗口的 UI 设计规范。
 
 ## 建议阅读顺序
 
+先通过 `ui-reference-surfaces.md` 选择最接近当前任务的真实参考。
+
 如果你涉及控制面板 UI，建议先读：
 
 1. `ui-north-star.md`：先确认当前产品气质、参考组合、色彩原则和逐页治理流程
-2. `ui-agent-contract.md`：确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
+2. `ui-agent-contract.md`：确认 Agent 的参考选择、信息边界与交互验收
 3. `control-console-ui-design.md`：确认控制面板的 settings workspace 结构和适用范围
 4. `ui-governance.md`：再确认共享 token、shell、primitive 和 adapter 边界
 
 如果你涉及 Hatch 生成入口或安装前 review，建议先读：
 
 1. `ui-north-star.md`：先确认 Hatch / 动作编辑作为 authoring surface 的产品气质
-2. `ui-agent-contract.md`：确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
+2. `ui-agent-contract.md`：确认 Agent 的参考选择、信息边界与交互验收
 3. `hatch-generation-ui-design.md`：确认生成输入、任务状态和 review 的界面边界
 4. `modern-desktop-tool-ui-design.md`：确认它作为 authoring 工具窗口应遵守的现代桌面工具结构、密度和状态表达
 5. `control-console-ui-design.md`：再确认它作为控制台功能区应遵守的整体信息组织
@@ -210,7 +208,7 @@ AI 桌宠聊天窗口的 UI 设计规范。
 如果你涉及动作编排画布、线路或节点交互，建议先读：
 
 1. `ui-north-star.md`：确认 authoring surface 的产品气质
-2. `ui-agent-contract.md`：确认密度、画布、inspector 和 blueprint 门禁
+2. `ui-agent-contract.md`：确认参考选择、画布与 inspector 的交互验收
 3. `action-orchestration-workspace/README.md`：确认专门文档空间的边界与事实层级
 4. `action-orchestration-workspace/authoring-convergence-principles.md`：确认唯一入口、子流程、状态连续性和迁移门槛
 5. `action-orchestration-workspace/INDEX.md`：确认当前 accepted 决策与开放问题
@@ -220,7 +218,7 @@ AI 桌宠聊天窗口的 UI 设计规范。
 如果你涉及聊天窗口 UI，建议先读：
 
 1. `ui-north-star.md`：先确认聊天窗口作为 companion conversation surface 的气质
-2. `ui-agent-contract.md`：确认 Agent 开工契约、surface lane 和密度 / 卡片门禁
+2. `ui-agent-contract.md`：确认 Agent 的参考选择、信息边界与交互验收
 3. `chat-window-ui-design.md`：确认聊天窗口布局、交互、状态反馈和代码落点
 4. `ui-governance.md`：确认聊天窗口哪些控件共享 primitive，哪些消息区样式保持专属
 5. `../product/AI桌宠聊天产品说明.md`：再确认 companion chat 产品定位

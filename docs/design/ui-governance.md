@@ -8,13 +8,15 @@
 
 ## 适用范围
 
+视觉参考与使用次序见 [ui-reference-surfaces.md](./ui-reference-surfaces.md)。共享层提供复用能力，不替代真实页面的设计判断。
+
 当前共享 UI 治理主要适用于：
 
 - 控制台及其内部长期设置子表面。
 - 聊天窗口的 shell、sidebar、菜单、route chip、dialog、composer 基础控件和微型操作按钮。
-- Lab / Hatch 这类已经转正为用户 authoring surface 的工具窗口。
+- 套组导入与安装前审阅等工具表面；App 内 Lab 仍为冻结开发 fallback。
 - 后续可能转正为用户表面的设置类窗口。
-- playground 中用于人工审阅共享 UI 的静态 showcase。
+- playground 中用于检查共享控件状态的小型样本。
 
 它不直接约束：
 
@@ -124,12 +126,12 @@ motion-keyframes.css
 
 业务旧 class 的兼容接入放在 `src/styles/ui-primitive-adapters.css`。adapter 层可以把已有业务 selector 接入 `.pet-ui-*` 基线，但不应继续膨胀成新的业务样式中心。页面 CSS 只保留页面布局、领域语义、定位、特殊状态和响应式覆盖。
 
-后续 shared primitive 必须满足跨 surface 复用条件，不能因为某个蓝图里出现过就进入 `ui-primitives.css`。当前已经提升并在 UI governance showcase / Lab Blueprint / 真实 Lab 中使用的 hardened primitive 是：
+后续 shared primitive 必须满足跨 surface 复用条件，不能因为某个蓝图里出现过就进入 `ui-primitives.css`。当前可复用的 primitive 包括：
 
 - `pet-ui-disclosure`：高级参数、诊断详情、低频说明和兼容设置。
 - `pet-ui-status-strip`：连接、任务、streaming、error、route 能力等低噪音状态行。
 - `pet-ui-list-row`：provider、model、slot coverage、attachment mini-row 等可扫读行密度。
-- `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航。
+- `pet-ui-segmented-control`：少量互斥模式或视图切换，不承接复杂业务导航；已选项也应保留独立可见的键盘焦点。
 - `pet-ui-select-menu--compact`：控制台、图库、动作编辑和模型选择等工具栏 / 行内选择器使用的紧凑下拉框基线，默认保持 30px 高、7px 圆角、轻边界和低噪音 focus ring。
 - `pet-ui-secondary-window`：控制台内部二级窗口基线，适用于新建、编辑、模型管理、安装前审阅和需要短暂停留比较的配置弹窗。它使用 modal scrim + 桌面工具窗口面板 + header / body / footer 三段结构；AI 设置中的“新建 AI 连接”服务商选择与连接表单是当前真实样板。新二级窗口应复用 `pet-ui-secondary-window-modal`、`pet-ui-secondary-window-modal__scrim`、`pet-ui-secondary-window`、`pet-ui-secondary-window__header`、`pet-ui-secondary-window__body` 和 `pet-ui-secondary-window__footer`，业务 CSS 只通过变量或领域 class 覆盖宽度、内容布局和状态。
 
@@ -145,21 +147,19 @@ motion-keyframes.css
 
 ## Playground 审阅入口
 
-共享 UI 的固定人工审阅入口是：
-
 ```text
-http://localhost:1420/?view=playground&demo=ui-governance
+http://localhost:1420/?view=playground&demo=ui-governance&frame=standalone
 ```
 
-对应实现：
+该入口现名「UI 参考」，实现位于 `src/playground/pet-playground-ui-governance-demo.ts` 与 `src/styles/playground-ui-governance.css`。它链接用户认可的 AI 设置、交互蓝图与快捷键真实页面，并提供少量共享控件状态和实时 CSS 色值。
 
-- `src/playground/pet-playground-ui-governance-demo.ts`
-- `src/styles/playground-ui-governance.css`
-- `src/playground/pet-playground-ui-governance-demo.test.ts`
+- 色块使用 `var(--pet-ui-*)`，显示值从 computed style 读取，不维护第二份硬编码色卡。
+- 样本操作只影响当前 DOM，不读取凭据、不创建连接、不持久化业务状态。
+- 普通页面修改直接验证真实页面；不要求复制完整页面到 showcase。
+- 修改共享层时检查受影响样本与至少一个真实消费者。二级窗口、菜单、焦点与复杂状态以真实流程为准。
+- 临时原型有任务归属，接受或取消后清理重复实现。旧 Wave 展示、Lab Blueprint 与无消费者的比较页已退出当前入口，历史保留在 Git。
 
-showcase 应保持静态、可预测、无真实业务副作用。新增或迁移 token、shell、primitive、控制台子表面或聊天共享控件时，应同步补充 demo 样本，让人工审阅能在一个入口比较状态、密度和边界。
-
-推荐固定桌面审阅尺寸为 `1280x720`，DPR 1。截图可以作为本机临时 QA 产物辅助人工比较，但不提交到 Git。需要长期追溯时，只在对应 development 文档中记录入口 URL、viewport、DPR、DOM / overflow 指标和人工观察结论；playground 不能替代真实业务页面和 Tauri 窗口验证。
+视觉验收与维护规则统一见 [ui-agent-contract.md](./ui-agent-contract.md) 和 [ui-reference-surfaces.md](./ui-reference-surfaces.md)。截图只作本机临时产物，不提交到 Git。
 
 ## 迁移边界
 
@@ -176,9 +176,9 @@ showcase 应保持静态、可预测、无真实业务副作用。新增或迁�
 
 聊天窗口可以复用 sidebar、row、search input、menu、route chip、composer surface、dialog、pill action 和 branch button，但消息气泡、Markdown、代码块、typing / error 状态、消息时间线和 companion opening empty state 仍由 `chat-window-ui-design.md` 约束。
 
-Lab / Hatch authoring surface 应复用 shared primitive 的基础外壳，例如 button、field、input、textarea、select、empty state、surface card、tag、list row、status strip、disclosure、dialog、toast 和 menu。Lab 页面 CSS 只保留 authoring 领域布局与特殊状态，例如 task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector 分区和窄窗口 fallback。真实 Lab 迁移前应先通过 `?view=playground&demo=lab-blueprint&frame=standalone` 固定蓝图结构，再把稳定规则回填到 `hatch-generation-ui-design.md` 和本文。
+Lab / Hatch authoring surface 应复用 shared primitive 的基础外壳，例如 button、field、input、textarea、select、empty state、surface card、tag、list row、status strip、disclosure、dialog、toast 和 menu。Lab 页面 CSS 只保留 authoring 领域布局与特殊状态，例如 task summary、persona preview、stage progress、slot coverage、package review、credential section、canvas / inspector 分区和窄窗口 fallback。App 内 Lab 当前冻结，不要求迁移旧蓝图；未来重启须先重新确认产品范围。
 
-Conversation workspace 和 settings workspace 属于后续现代化方向，但不自动扩大当前真实 UI scope。它们进入真实实现前应先有 playground showcase 或独立 roadmap，并明确哪些只是 surface-specific layout、哪些才是 shared primitive。
+Conversation workspace 和 settings workspace 属于后续现代化方向，但不自动扩大当前真实 UI scope。实现时按需探索，并明确哪些只是 surface-specific layout、哪些才是 shared primitive；不强制先建 showcase。
 
 主桌宠、右键菜单和缩放底部 toolbar 只在确有必要时消费 token；不要把它们迁移到 app shell 或 card primitive。
 
@@ -201,6 +201,6 @@ Conversation workspace 和 settings workspace 属于后续现代化方向，但�
 3. `docs/design/modern-desktop-tool-ui-design.md`：长期设置、authoring 或工具型窗口是否仍符合现代桌面工具的结构、密度、状态表达和窄窗口 fallback。
 4. 具体 surface 文档：控制台、聊天窗口、右键菜单、桌宠卡片或缩放 toolbar 是否有独立边界。
 5. `src/styles.test.ts`：是否需要补充导入顺序、共享 primitive、防回流或 playground 可读性契约。
-6. `?view=playground&demo=ui-governance`：是否需要新增静态样本供人工审阅。
+6. `?view=playground&demo=ui-governance`：共享控件改变时是否需要补充相关状态；普通页面无需镜像样板。
 
-如果一条规则已经稳定为长期视觉 / 交互事实，应更新 `docs/design/`；如果只是迁移路径、波次记录或临时验收清单，应留在 `docs/development/`。
+如果一条规则已经稳定为长期视觉 / 交互事实，应更新 `docs/design/`；如果只是迁移路径、波次记录或临时验收清单，应留在 `docs/tasks/`。

@@ -3,7 +3,6 @@
 @import "./styles/app-shell.css";
 @import "./styles/ui-primitives.css";
 @import "./styles/ui-primitive-adapters.css";
-@import "./styles/design-drafts.css";
 @import "./styles/pet-stage.css";
 @import "./styles/console.css";
 @import "./styles/console-ai-settings.css";
@@ -20,15 +19,10 @@
 @import "./styles/console-assets-gallery.css";
 @import "./styles/playground.css";
 @import "./styles/playground-ui-governance.css";
-@import "./styles/playground-console-blueprint.css";
-@import "./styles/playground-lab-blueprint.css";
-@import "./styles/playground-workspace-blueprint.css";
-@import "./styles/playground-action-review.css";
 @import "./styles/playground-action-orchestration-workflow.css";
 @import "./styles/gallery-preview.css";
 @import "./styles/console-controls.css";
 @import "./styles/lab.css";
-@import "./styles/playground-card-refactor.css";
 @import "./styles/chat.css";
 @import "./styles/chat-assistant.css";
 @import "./styles/chat-story.css";

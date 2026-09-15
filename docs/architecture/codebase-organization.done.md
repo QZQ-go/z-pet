@@ -19,7 +19,7 @@
 - `src/bootstrap/console-view.ts`：独立控制台启动入口
 - `src/bootstrap/chat-view.ts`：聊天窗口启动入口
 - `src/bootstrap/gallery-preview-view.ts`：图库预览窗口启动入口
-- `src/bootstrap/playground-view.ts`：浏览器 playground / design drafts 启动入口
+- `src/bootstrap/playground-view.ts`：浏览器 playground 启动入口
 - `src/bootstrap/bootstrap-timeout.ts` 与 `src/bootstrap/default-pet-context.ts`：共享启动辅助
 
 `src/styles.css` 是全局样式聚合入口，只通过 `@import` 按 cascade 顺序引入 `src/styles/` 下的样式分片。实际样式按基础、主桌宠 stage、控制台、action editor、图库、playground、聊天、响应式覆盖与 motion keyframes 等 surface / domain 边界放在 `src/styles/*.css`。新增样式应优先进入对应分片；只有需要改变全局加载顺序或新增新的顶层样式边界时，才修改聚合入口。
@@ -37,7 +37,7 @@
 - `shell/`：Tauri / browser 窗口 helper，包括主窗口、控制台窗口、聊天窗口和图库预览窗口的创建、聚焦、URL 与 fallback
 - `chat/`：聊天窗口 UI、聊天 bootstrap、history store、session state / persistence / search controller、AI responder adapter、chat action event 和 runtime adapter
 - `gallery/`：图库预览窗口 UI、本机图库导入封装、图库 usage / membership 投影
-- `playground/`：浏览器隔离 playground shell、demo registry、demo model 和 design drafts app
+- `playground/`：浏览器 playground shell、参考入口与交互蓝图；旧 design drafts 已退役。交互蓝图 renderer 同时由真实控制台复用
 - `assets/`：Vite 静态图片资源目录，只放 WebP / SVG 等打包素材，不承接 TypeScript 领域代码
 
 Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合根，具体命令已拆入：
@@ -134,7 +134,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - 聊天窗口相关测试位于 `src/chat/`
 - 图库预览和图库导入 / usage 测试位于 `src/gallery/`
 - Lab / Hatch authoring workspace 测试位于 `src/lab/`；控制台只测试冻结后的历史 Lab route 会回落到默认 section
-- playground / design drafts 测试位于 `src/playground/`
+- playground 测试位于 `src/playground/`
 - 运行时核心测试位于 `src/runtime/`
 - preferences / app state 测试位于 `src/state/`
 - asset store / image manager / geometry 测试位于 `src/asset-store/`

@@ -736,6 +736,10 @@
   color: var(--pet-ui-text);
   outline: none;
 }
+.pet-ui-segmented-control__item:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
 .pet-ui-modal {
   position: fixed;
   inset: 0;

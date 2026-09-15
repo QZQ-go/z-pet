@@ -7,15 +7,15 @@ import {
 
 describe('pet-playground-registry', () => {
 	it('exports only current review surfaces with the interaction blueprint as the default', () => {
-		expect(PET_PLAYGROUND_DEMOS).toHaveLength(3);
+		expect(PET_PLAYGROUND_DEMOS).toHaveLength(2);
 		expect(PET_PLAYGROUND_DEFAULT_DEMO_ID).toBe('action-orchestration-workflow');
 
 		const ids = PET_PLAYGROUND_DEMOS.map((demo) => demo.id);
 		expect(new Set(ids).size).toBe(ids.length);
 		expect(getPetPlaygroundDemoById('starter-counter')).toBeUndefined();
 		expect(getPetPlaygroundDemoById(PET_PLAYGROUND_DEFAULT_DEMO_ID)?.label).toBe('交互蓝图');
-		expect(getPetPlaygroundDemoById('ui-governance')?.label).toBe('UI 治理');
-		expect(getPetPlaygroundDemoById('lab-blueprint')?.label).toBe('Lab 蓝图');
+		expect(getPetPlaygroundDemoById('ui-governance')?.label).toBe('UI 参考');
+		expect(getPetPlaygroundDemoById('lab-blueprint')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('action-orchestration-workflow')?.label).toBe('交互蓝图');
 		expect(getPetPlaygroundDemoById('gallery-image-detail-window')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('console-blueprint')).toBeUndefined();
