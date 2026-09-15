@@ -6,7 +6,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
-| [ZP-2026-0025](./verifying/ZP-2026-0025-context-menu-window-placement.md) | 桌宠右键菜单动态扩窗与定位 | 菜单位置已获用户确认；检查点提交，开闭动作、位置恢复与跨平台实机待验收 |
+| [ZP-2026-0025](./verifying/ZP-2026-0025-context-menu-window-placement.md) | 桌宠右键菜单动态扩窗与定位 | macOS 人工验收通过（位置、开闭、动作衔接、恢复、边界）；Windows WebView / DComp 实机待验收 |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | 数据完整性与资源加载修复 | 修复与自动检查完成；待桌面重启后聊天图片加载验收 |
 | [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 正式集成 | 技术实现、macOS 安装包与真实路由验收完成；待项目许可证决定及维护者审阅 |
 
