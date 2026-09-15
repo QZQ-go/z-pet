@@ -1,5 +1,5 @@
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
-import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
+import { PET_FLIP_TRANSITION_MS, PET_PRESENCE_HEARTBEAT_INTERVAL_MS } from "../runtime/pet-runtime-contract";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import { PET_CHAT_THINKING_MIN_VISIBLE_MS } from "./pet-chat-thinking-presence-visibility";
 
@@ -29,12 +29,38 @@ export function createPetChatFeedbackPresentation(options: Options) {
   let releaseWait: (() => void) | undefined;
   let active: { signal: StartSignal; startedAt: number; minVisibleMs: number } | undefined;
   let completedWork: StartSignal | undefined;
+  let heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function clearHeartbeat(): void {
+    clearTimeout(heartbeatTimer);
+    heartbeatTimer = undefined;
+  }
+
+  function scheduleHeartbeat(): void {
+    clearHeartbeat();
+    const owner = active;
+    const ownerGeneration = generation;
+    if (!owner || disposed || waitingForApproval) return;
+    heartbeatTimer = setTimeout(async () => {
+      heartbeatTimer = undefined;
+      if (active !== owner || generation !== ownerGeneration) return;
+      const signal: AiChatPresenceFeedbackSignal = { ...owner.signal, type: "presence-renewed" };
+      try {
+        await options.dispatchPresence(signal);
+      } catch (error) {
+        options.onPresenceError(signal, error);
+      } finally {
+        if (active === owner && generation === ownerGeneration) scheduleHeartbeat();
+      }
+    }, PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
+  }
 
   function enqueue(effect: () => Promise<void>, onError: (error: unknown) => void): void {
     queue = queue.then(effect).catch(onError);
   }
 
   async function stopActive(reason: EndReason): Promise<void> {
+    clearHeartbeat();
     const previous = active;
     active = undefined;
     completedWork = undefined;
@@ -49,6 +75,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
 
   function interrupt(reason: "failed" | "cancelled" | "superseded"): void {
     generation += 1;
+    clearHeartbeat();
     releaseWait?.();
     // Keep cleanup behind any in-flight start, but ahead of the next round.
     enqueue(() => stopActive(reason), options.onActionError);
@@ -60,7 +87,12 @@ export function createPetChatFeedbackPresentation(options: Options) {
       const scheduledGeneration = generation;
       enqueue(async () => {
         if (scheduledGeneration !== generation) return;
+        if (signal.type === "presence-renewed") {
+          if (active && samePresence(active.signal, signal)) await options.dispatchPresence(signal);
+          return;
+        }
         if (signal.type === "presence-started") {
+          clearHeartbeat();
           const isPostWorkThinking = signal.slot === "thinking" && completedWork?.conversationId === signal.conversationId
             && completedWork.messageId === signal.messageId;
           completedWork = undefined;
@@ -71,6 +103,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
             minVisibleMs: signal.slot === "working" ? PET_CHAT_WORKING_MIN_VISIBLE_MS
               : isPostWorkThinking ? PET_CHAT_WORKING_MIN_VISIBLE_MS : 0,
           };
+          if (scheduledGeneration === generation) scheduleHeartbeat();
           return;
         }
 
@@ -89,6 +122,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
           });
         }
         if (scheduledGeneration !== generation) return;
+        if (previous) clearHeartbeat();
         await options.dispatchPresence(signal);
         if (previous) {
           active = undefined;

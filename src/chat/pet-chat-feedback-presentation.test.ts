@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import { createPetChatFeedbackPresentation } from "./pet-chat-feedback-presentation";
+import { PET_PRESENCE_HEARTBEAT_INTERVAL_MS } from "../runtime/pet-runtime-contract";
 
 const working: AiChatPresenceFeedbackSignal = {
   type: "presence-started", slot: "working", conversationId: "chat", messageId: "round-1",
@@ -120,6 +121,40 @@ describe("chat feedback presentation", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(onPresenceError).toHaveBeenCalledOnce();
     expect(dispatchAction).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("retries a failed heartbeat without replaying the start and stops renewing after disposal", async () => {
+    const { controller, dispatchPresence, onPresenceError } = setup();
+    controller.enqueuePresence(thinking);
+    await vi.advanceTimersByTimeAsync(0);
+    dispatchPresence.mockRejectedValueOnce(new Error("bridge unavailable"));
+    await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS * 2);
+    expect(onPresenceError).toHaveBeenCalledOnce();
+    expect(dispatchPresence.mock.calls.map(([signal]) => signal.type)).toEqual([
+      "presence-started", "presence-renewed", "presence-renewed",
+    ]);
+    controller.dispose();
+    await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS * 2);
+    expect(dispatchPresence).toHaveBeenCalledTimes(4);
+    expect(dispatchPresence).toHaveBeenLastCalledWith({ ...thinking, type: "presence-ended", reason: "cancelled" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not pile up blocked heartbeats or rearm an old round after it finishes", async () => {
+    const { controller, dispatchPresence } = setup();
+    controller.enqueuePresence(thinking);
+    await vi.advanceTimersByTimeAsync(0);
+    let finishRenew!: () => void;
+    dispatchPresence.mockImplementationOnce(() => new Promise<void>((resolve) => { finishRenew = resolve; }));
+    await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS * 3);
+    expect(dispatchPresence).toHaveBeenCalledTimes(2);
+    controller.interrupt("cancelled");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dispatchPresence).toHaveBeenLastCalledWith({ ...thinking, type: "presence-ended", reason: "cancelled" });
+    finishRenew();
+    await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS * 2);
+    expect(dispatchPresence).toHaveBeenCalledTimes(3);
     expect(vi.getTimerCount()).toBe(0);
   });
 

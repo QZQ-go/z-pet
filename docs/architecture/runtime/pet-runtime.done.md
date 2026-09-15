@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-05
-> 更新触发：记录工作流内嵌预览与视觉过渡完成 / 销毁边界
+> 最后更新：2026-09-15
+> 更新触发：区分聊天 presence 租赁生命周期与一次性动作组时长
 
 ## 职责
 
@@ -57,6 +57,8 @@
 当前与动作组相关的 runtime command 主要包括：
 
 - `play-action-group`
+- `stop-action-group`
+- `renew-action-group-presence`
 - `toggle-working`
 - `update-trigger-bindings`
 - `update-action-groups`
@@ -144,7 +146,11 @@ runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返�
 - `ai.expression.happy` / `ai.expression.shy`：稳定开放的 emotion fallback 入口；
 - `ai.presence.thinking`：聊天 lifecycle presence 的思考反馈入口，默认投影到 `feedback-thinking`，也可以被套组重定向或设为无响应。
 
-`ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，当前 active feedback target 再通过 trigger binding 转成 `play-action-group` command：聊天内 companion stage ready 时 target 是 `pet-chat` 内的 embedded runtime；否则 fallback 到 `main` 主桌宠窗口 runtime。已被 adapter/runtime 接受的 thinking presence 会在 chat bridge 层保证约 700ms 最短可见时长，再把 `presence-ended/thinking` 转成 scoped `stop-action-group`；如果绑定被禁用、动作不可用或套组缺少 thinking 素材，则保持静息 / rejected 语义，不为了最短时长强行调度空素材动作。runtime 仍只负责执行已经受控的动作组目标、duration 与回退。
+`ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，当前 active feedback target 再通过 trigger binding 转成 `play-action-group` command：聊天内 companion stage ready 时 target 是 `pet-chat` 内的 embedded runtime；否则 fallback 到 `main` 主桌宠窗口 runtime。已被 adapter/runtime 接受的 thinking presence 会在 chat bridge 层保证约 700ms 最短可见时长，再把 `presence-ended/thinking` 转成 scoped `stop-action-group`；如果绑定被禁用、动作不可用或套组缺少 thinking 素材，则保持静息 / rejected 语义，不为了最短时长强行调度空素材动作。
+
+thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter 按 conversation / message / slot 构造；生命周期跟随 presence end，不使用动作组 `editable.durationMs` 或默认 5 秒时长提前返回。这条规则按命令来源生效，同一动作组的手动播放、预览、点击反馈和自动自由活动仍使用原有计时规则。once applied action 仍按原契约完成并回交当前语义态的基础动效，不因 presence 自动改成循环。
+
+聊天表现层每 15 秒发送一次 `presence-renewed`；adapter 经开始时租赁的目标派发 `renew-action-group-presence`，只重置 120 秒失联 watchdog，不重播动画、不重新抽取素材。stop / renew 必须匹配租赁 ID、action token 和 group ID；旧轮次事件不能影响新轮次或同组的手动播放，过期或被打断的租赁不能由迟到心跳复活。正常 end、显式中断、动作组移除与 detach 清理租赁；缺失 end 且持续收不到心跳时回 idle。无关 scheduler / free activity 配置更新不得丢失 presence 的归属或 watchdog。
 
 当 AI chat bridge 触发 `play-action-group` 时，runtime result 与最近 render snapshot 会进入本机 trace。trace 只记录 source / target window、action token、action group id、mode、visual slot、asset key 和 asset source kind 等低敏摘要；provider stream、聊天正文、API key、本机绝对路径或 provider raw body 仍不得进入 runtime 或 trace。聊天内 embedded runtime 使用同一套 runtime contract、motion layer、trigger binding、duration override 和 action group projection；它不能另写一套和主 runtime 漂移的动画规则。
 

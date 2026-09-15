@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-24
-> 更新触发：对齐 rest target candidates、`actionGroupId` target、duration override、return timer reschedule 与 trigger binding 边界
+> 最后更新：2026-09-15
+> 更新触发：明确 presence 续租 watchdog 与普通动作回退计时的边界
 
 ## 1. Purpose
 
@@ -162,6 +162,8 @@ runtime 通过 `src/pet-app/runtime-projection.ts` 把 action editor model 的 `
 
 - runtime 在点击反馈、右键菜单反馈或 `play-action-group` 前会 `scheduler.interrupt()`；
 - 点击反馈和 action group 的 return timer 由 runtime 管理，因为它们来自用户/AI 显式触发，不属于 scheduler 的 idle free activity timer；
+- 聊天 presence 通过带 `presenceLeaseId` 的命令进入，持续到 scoped stop，不按动作组 duration 返回；runtime 仅保留由 15 秒心跳刷新的 120 秒失联 watchdog，普通动作组仍沿用 duration；
+- scheduler config / free activity 候选更新保留活动 presence 的归属和 watchdog；显式 interrupt / refresh 清理 presence 时，临时 thinking 与租赁的 working 均回 idle；
 - rest/free activity 的 return timer 仍由 scheduler 管理；
 - 任一临时态回到 `idle` 后，runtime 会调用 `scheduler.refresh()` 进入下一轮资格判断；
 - AI busy / idle 这类更高层信号如果后续进入，也应先转换成 runtime command 或 trigger intent，而不是让 scheduler 解析 provider 协议。

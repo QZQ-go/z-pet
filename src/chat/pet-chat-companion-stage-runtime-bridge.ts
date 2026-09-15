@@ -28,7 +28,8 @@ const ASSISTANT_EMOJI_ACTION_COOLDOWN_MS = 3_000;
 
 type PlayActionGroupCommand = Extract<PetRuntimeCommand, { type: "play-action-group" }>;
 type StopActionGroupCommand = Extract<PetRuntimeCommand, { type: "stop-action-group" }>;
-type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand;
+type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand
+	| Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
 
 export interface PetChatCompanionRuntimeBridge {
 	dispatchActionSuggested(event: AiPetActionSuggestedEvent): Promise<"handled" | "unhandled">;
@@ -122,7 +123,7 @@ export function createPetChatCompanionRuntimeBridge({
 		const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),
-			...(event.type === "presence-ended" && presenceLeases.has(leaseKey)
+			...(event.type !== "presence-started" && presenceLeases.has(leaseKey)
 				? { presenceEndTarget: presenceLeases.get(leaseKey)! }
 				: {}),
 			onPresenceStarted(target) {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { PetRuntimeCommand } from "../runtime/pet-runtime-contract";
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
 import {
   dispatchPetChatActionSuggestedToRuntime,
@@ -55,7 +56,8 @@ type TestStopActionGroupCommand = {
 };
 type TestPresenceActionGroupCommand =
   | TestPlayActionGroupCommand
-  | TestStopActionGroupCommand;
+  | TestStopActionGroupCommand
+  | Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
 
 const defaultRuntimeTriggerBindings = {
   "pet-click.head": {
@@ -297,6 +299,7 @@ describe("pet chat action runtime adapter", () => {
       reason: "trigger-bound",
     });
     expect(dispatch).toHaveBeenCalledWith({
+      presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
       type: "play-action-group",
       actionGroupId: "feedback-thinking",
       actionToken: "feedback-thinking",
@@ -330,6 +333,7 @@ describe("pet chat action runtime adapter", () => {
       reason: "presence-ended",
     });
     expect(dispatch).toHaveBeenCalledWith({
+      presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
       type: "stop-action-group",
       actionGroupId: "feedback-thinking",
       actionToken: "feedback-thinking",
@@ -370,11 +374,13 @@ describe("pet chat action runtime adapter", () => {
     );
 
     expect(dispatch).toHaveBeenNthCalledWith(1, {
+      presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "working"]),
       type: "play-action-group",
       actionToken: "working",
       actionGroupId: "working",
     });
     expect(dispatch).toHaveBeenNthCalledWith(2, {
+      presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "working"]),
       type: "stop-action-group",
       actionToken: "working",
       actionGroupId: "working",
@@ -420,6 +426,7 @@ describe("pet chat action runtime adapter", () => {
     );
 
     expect(dispatch).toHaveBeenLastCalledWith({
+      presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "working"]),
       type: "stop-action-group",
       actionToken: "working",
       actionGroupId: "working",

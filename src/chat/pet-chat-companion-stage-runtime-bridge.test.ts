@@ -82,6 +82,7 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 		await expect(bridge.dispatchPresenceFeedback(signal)).resolves.toBe("handled");
 
 		expect(dispatchRuntimeCommand).toHaveBeenCalledWith({
+			presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
 			type: "play-action-group",
 			actionGroupId: "thinking-group",
 			actionToken: "feedback-thinking",
@@ -190,6 +191,7 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(2);
 		expect(dispatchRuntimeCommand).toHaveBeenLastCalledWith({
+			presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
 			type: "stop-action-group",
 			actionGroupId: "thinking-group",
 			actionToken: "feedback-thinking",
@@ -228,6 +230,7 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 		await expect(bridge.dispatchPresenceFeedback(signal)).resolves.toBe("handled");
 
 		expect(dispatchRuntimeCommand).toHaveBeenCalledWith({
+			presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
 			type: "stop-action-group",
 			actionGroupId: "thinking-group",
 			actionToken: "feedback-thinking",

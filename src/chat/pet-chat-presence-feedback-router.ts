@@ -4,6 +4,12 @@ export type AiChatPresenceSlot = "thinking" | "working";
 
 export type AiChatPresenceFeedbackSignal =
   | {
+      type: "presence-renewed";
+      slot: AiChatPresenceSlot;
+      conversationId: string;
+      messageId: string;
+    }
+  | {
       type: "presence-started";
       slot: AiChatPresenceSlot;
       conversationId: string;

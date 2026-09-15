@@ -38,7 +38,8 @@ type StopActionGroupCommand = Extract<
 	PetRuntimeCommand,
 	{ type: "stop-action-group" }
 >;
-type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand;
+type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand
+	| Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
 
 interface AttachPetChatActionRuntimeBridgeOptions {
 	getAvailableActionTokens(): readonly PetRuntimeAvailableActionGroupMode[];
@@ -276,7 +277,7 @@ export function attachPetChatActionRuntimeBridge({
 		const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),
-			...(event.type === "presence-ended" && presenceLeases.has(leaseKey)
+			...(event.type !== "presence-started" && presenceLeases.has(leaseKey)
 				? { presenceEndTarget: presenceLeases.get(leaseKey)! }
 				: {}),
 			onPresenceStarted(target) {

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-14
+> 最后更新：2026-09-15
 > 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、emoji 情绪路由、AI Gateway、Chat History Persistence 与 Pet Runtime / Control Surface 的契约变化
 
 ## 职责
@@ -71,6 +71,8 @@ presence reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`，以 `c
 `src/chat/pet-chat-feedback-presentation.ts` 在 reducer 与 surface dispatch 之间串行安排视觉效果。working 从 start dispatch 返回起至少保留标准翻面 680 ms + 稳定画面 700 ms（合计 1380 ms）；工具后的 thinking 若被首段文本或成功终态迅速结束，也保留这一时长，再派发表情。翻面预算复用 Runtime 的 `PET_FLIP_TRANSITION_MS`。等待只影响表现队列，文本、工具事实和聊天终态继续实时处理。失败、取消、新轮次、套组切换与 dispose 会立即释放等待、跳过旧队列，并清理实际已派发的 presence；即使 reducer 已因首段文本而没有活动 presence，也必须清理仍在展示的 working。跨窗口 fallback 等待发送回执，再推进下一项效果。
 
 聊天内 companion stage ready 时由 `src/chat/pet-chat-companion-stage-runtime-bridge.ts` 消费全部 feedback，包括受控 rejected，不再把同一信号重放给 main；stage 不可用时才通过 transport fallback 到 main runtime bridge。presence start 租赁当时的 action group / token，end 使用同一目标停止，避免套组或绑定切换后误停新动作。两条路径都必须经过 trigger binding、runtime command、duration 和 fallback 规则。
+
+presence 租赁生命周期与普通动作组 duration 分开：adapter 用 conversation / message / slot 构造 `presenceLeaseId`，start 不再被动作组默认 5 秒时长截断。表现层仅在实际已派发的 presence 活动时每 15 秒发送 `presence-renewed`；这不是 provider chunk，也不改变 reducer 的聊天事实或最短可见时长。两条 runtime bridge 都向原租赁目标派发 `renew-action-group-presence`，runtime 匹配身份后只刷新 120 秒 watchdog，避免重新翻面或选素材。end、失败、取消、supersede、等待审批与 dispose 停止续租；若窗口异常销毁或桥接失联导致 end 丢失，则由 watchdog 回 idle。迟到 stop / renew 不得误停新轮次、续租手动播放或复活过期动作。被 runtime 拒绝的 start 不建立租赁，也不进入最短可见等待。
 
 ### Connection State Events
 

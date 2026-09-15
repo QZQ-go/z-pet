@@ -39,7 +39,6 @@
 | --- | --- | --- |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画（RA 系列） | research；待用户评审 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 可选高级后端 | 保留调查与可选 PoC 提议；默认自有框架已由 ADR 0001 确认，不阻塞 0018 |
-| [ZP-2026-0028](./proposed/ZP-2026-0028-thinking-presence-duration-mismatch.md) | 思考状态与 thinking 动作组时长不同步 | bug；presence 类动作组被 5 秒保底时长提前截断，修复方向待裁决 |
 
 ## deferred
 
@@ -51,6 +50,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0028](./done/ZP-2026-0028-thinking-presence-duration-mismatch.md) | 思考状态与 thinking 动作组时长不同步 | presence 按轮次续租、失联回收；2,137 项测试与 WebView 浏览器验证通过 |
 | [ZP-2026-0029](./done/ZP-2026-0029-ai-settings-ui-refinement.md) | AI 设置流程与界面精简 | 开源源码调研、连接与模型流程降噪、三档视觉与键盘验收；2088 项测试通过 |
 | [ZP-2026-0027](./done/ZP-2026-0027-companion-assistant-product-direction.md) | 桌宠助理产品方向 | 用户确认自有空间与两档权限；正式产品定义及 ADR 0004 已记录，未开始实现 |
 | [ZP-2026-0025](./done/ZP-2026-0025-context-menu-window-placement.md) | 桌宠右键菜单动态扩窗与定位 | macOS / Windows WebView 用户验收通过；Windows 文本缩放回归已修复，检查通过；DComp 按用户要求跳过，归档 |

@@ -25,7 +25,8 @@ type StopActionGroupCommand = Extract<
   PetRuntimeCommand,
   { type: "stop-action-group" }
 >;
-type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand;
+type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand
+  | Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
 
 const FALLBACK_ACTION_TOKENS_BY_EMOTION: Record<
   AiPetEmotion,
@@ -54,6 +55,7 @@ export interface DispatchPetChatActionSuggestedToRuntimeOptions {
 export type PetChatPresenceFeedbackDispatchResult =
   | { status: "accepted"; slot: AiChatPresenceSlot; reason: "trigger-bound" }
   | { status: "accepted"; slot: AiChatPresenceSlot; reason: "presence-ended" }
+  | { status: "accepted"; slot: AiChatPresenceSlot; reason: "presence-renewed" }
   | { status: "ignored"; reason: "unsupported-signal" }
   | {
       status: "rejected";
@@ -113,7 +115,7 @@ function isAiChatPresenceFeedbackSignal(
     return false;
   }
 
-  if (value.type === "presence-started") {
+  if (value.type === "presence-started" || value.type === "presence-renewed") {
     return (
       typeof value.conversationId === "string" &&
       typeof value.messageId === "string"
@@ -350,7 +352,9 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
   const triggerToken = signal.slot === "thinking"
     ? "ai.presence.thinking"
     : "ai.presence.working";
-  const target = signal.type === "presence-ended" && options.presenceEndTarget
+  const target = signal.type === "presence-renewed"
+    ? options.presenceEndTarget
+    : signal.type === "presence-ended" && options.presenceEndTarget
     ? options.presenceEndTarget
     : options.triggerBindings?.[triggerToken];
 
@@ -358,7 +362,7 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
     return { status: "rejected", reason: "trigger-disabled" };
   }
 
-  if (!(signal.type === "presence-ended" && options.presenceEndTarget)) {
+  if (!(signal.type !== "presence-started" && options.presenceEndTarget)) {
     const availableActionTokenSet = new Set(
       options.availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS,
     );
@@ -368,12 +372,18 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
     }
   }
 
+  const presenceLeaseId = JSON.stringify([signal.conversationId, signal.messageId, signal.slot]);
   if (signal.type === "presence-started") {
-    await options.dispatchRuntimeCommand({
+    const result = await options.dispatchRuntimeCommand({
       type: "play-action-group",
       actionToken: target.actionToken,
       actionGroupId: target.actionGroupId,
+      presenceLeaseId,
     });
+
+    if (result && result.status !== "accepted") {
+      return { status: "rejected", reason: "action-unavailable" };
+    }
 
     options.onPresenceStarted?.(target);
 
@@ -381,12 +391,13 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
   }
 
   await options.dispatchRuntimeCommand({
-    type: "stop-action-group",
+    type: signal.type === "presence-renewed" ? "renew-action-group-presence" : "stop-action-group",
     actionToken: target.actionToken,
     actionGroupId: target.actionGroupId,
+    presenceLeaseId,
   });
 
-  return { status: "accepted", slot: signal.slot, reason: "presence-ended" };
+  return { status: "accepted", slot: signal.slot, reason: signal.type };
 }
 
 export async function dispatchPetChatActionSuggestedToRuntime(

@@ -6,6 +6,9 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import type { PetHitTester } from "./pet-hit-test";
 import { createPetImageManager } from "../asset-store/pet-image-manager";
 import { createPetRuntime } from "./pet-runtime";
+import { createPetChatFeedbackPresentation } from "../chat/pet-chat-feedback-presentation";
+import { createPetChatCompanionRuntimeBridge } from "../chat/pet-chat-companion-stage-runtime-bridge";
+import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
 import {
   createPetPerformanceProfile,
   DEFAULT_PET_PERFORMANCE_PROFILE,
@@ -13,6 +16,8 @@ import {
 } from "./pet-performance-profile";
 import {
   PET_FEEDBACK_DURATION_MS,
+  PET_PRESENCE_LEASE_TIMEOUT_MS,
+  PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
   PET_FLIP_TO_IDLE_CLASS,
   PET_FLIP_TO_WORKING_CLASS,
   PET_FLIP_TRANSITION_CLASS,
@@ -1693,6 +1698,162 @@ describe("pet-runtime", () => {
       assetSrcKind: "system",
     });
     expect(JSON.stringify(result)).not.toContain("/feedback-thinking.webp");
+  });
+
+  describe("chat presence lifecycle", () => {
+    beforeEach(() => vi.clearAllTimers());
+    function setup(slot: "thinking" | "working" = "thinking", actionToken: "feedback-thinking" | "working" | "expression-happy" = "feedback-thinking") {
+      const harness = createRuntimeHarness();
+      const model = createDesktopPetActionEditorModel({
+        appearanceSources: { "feedback-thinking": "/thinking.webp", working: "/working.webp", "expression-happy": "/happy.webp" },
+        actionGroupSettings: { "expression-happy": { durationMs: 1_000, selectedAppliedActionId: null } },
+      });
+      const bindings = createTestTriggerBindings({
+        "scheduler.free-activity": null,
+        [`ai.presence.${slot}`]: { actionToken, actionGroupId: actionToken },
+      });
+      const runtime = createPetRuntime({
+        ...harness,
+        performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+        appearance: createTestAppearance(),
+        actionGroups: model.actionGroups,
+        triggerBindings: bindings,
+      });
+      runtime.attach();
+      const bridge = createPetChatCompanionRuntimeBridge({
+        getAvailableActionTokens: () => ["feedback-thinking", "working", "expression-happy"],
+        getTriggerBindings: () => bindings,
+        dispatchRuntimeCommand: (command) => runtime.dispatch(command),
+      });
+      let connected = true;
+      const presentation = createPetChatFeedbackPresentation({
+        async dispatchPresence(signal) {
+          if (connected) await bridge.dispatchPresenceFeedback(signal);
+        },
+        async dispatchAction() {},
+        onPresenceError: (_signal, error) => { throw error; },
+        onActionError: (error) => { throw error; },
+      });
+      const start: AiChatPresenceFeedbackSignal = {
+        type: "presence-started", slot, conversationId: "chat", messageId: "reply-1",
+      };
+      return { runtime, presentation, start, model, disconnect: () => { connected = false; } };
+    }
+
+    it.each([
+      ["thinking", "feedback-thinking"],
+      ["working", "working"],
+      ["working", "expression-happy"],
+    ] as const)("keeps %s in its bound %s group through a ten-minute reply without replaying it", async (slot, actionToken) => {
+      const { runtime, presentation, start } = setup(slot, actionToken);
+      presentation.enqueuePresence(start);
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe(actionToken);
+      const projection = runtime.getAnimationProjection();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe(actionToken);
+      expect(runtime.getAnimationProjection()).toEqual(projection);
+      presentation.enqueuePresence({ ...start, type: "presence-ended", reason: "completed" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      presentation.dispose();
+      runtime.detach();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each(["first-text-delta", "failed", "cancelled", "superseded"] as const)("releases long thinking on %s", async (reason) => {
+      const { runtime, presentation, start } = setup();
+      presentation.enqueuePresence(start);
+      await vi.advanceTimersByTimeAsync(6_000);
+      presentation.enqueuePresence({ ...start, type: "presence-ended", reason });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      presentation.dispose();
+      runtime.detach();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each(["thinking", "working"] as const)("reclaims %s after losing the owner's heartbeat and end event", async (slot) => {
+      const { runtime, presentation, start, disconnect } = setup(slot, slot === "thinking" ? "feedback-thinking" : "working");
+      presentation.enqueuePresence(start);
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
+      disconnect();
+      presentation.dispose();
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS - 1);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe(slot === "thinking" ? "feedback-thinking" : "working");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      runtime.detach();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("does not let a previous round stop or renew a newer presence or replay it after expiry", async () => {
+      const { runtime } = setup();
+      const target = { actionToken: "feedback-thinking", actionGroupId: "feedback-thinking" } as const;
+      await runtime.dispatch({ type: "play-action-group", ...target, presenceLeaseId: "old" });
+      await runtime.dispatch({ type: "play-action-group", ...target, presenceLeaseId: "new" });
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS - 1);
+      for (const type of ["stop-action-group", "renew-action-group-presence"] as const) {
+        expect(await runtime.dispatch({ type, ...target, presenceLeaseId: "old" })).toMatchObject({ status: "ignored", reason: "action-not-active" });
+      }
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("feedback-thinking");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      expect(await runtime.dispatch({ type: "renew-action-group-presence", ...target, presenceLeaseId: "new" })).toMatchObject({ status: "ignored" });
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      runtime.detach();
+    });
+
+    it("retains the watchdog when scheduler settings change", async () => {
+      const { runtime } = setup();
+      await runtime.dispatch({ type: "play-action-group", actionToken: "feedback-thinking", presenceLeaseId: "chat" });
+      await vi.advanceTimersByTimeAsync(6_000);
+      await runtime.dispatch({ type: "update-scheduler-config", schedulerConfig: { freeActivityDelayMs: 20_000, freeActivityDelayJitterMs: 0 } });
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS - 6_000);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      runtime.detach();
+    });
+
+    it.each(["interrupt-rest-cycle", "refresh-rest-cycle"] as const)("%s also releases leased working instead of leaving it ownerless", async (type) => {
+      const { runtime } = setup();
+      await runtime.dispatch({ type: "play-action-group", actionToken: "working", presenceLeaseId: "chat" });
+      await runtime.dispatch({ type });
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      runtime.detach();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("preserves ordinary action duration and ignores late presence cleanup after a manual replay", async () => {
+      const { runtime } = setup();
+      const target = { actionToken: "feedback-thinking", actionGroupId: "feedback-thinking" } as const;
+      await runtime.dispatch({ type: "play-action-group", ...target, presenceLeaseId: "chat" });
+      await runtime.dispatch({ type: "play-action-group", ...target });
+      expect(await runtime.dispatch({ type: "stop-action-group", ...target, presenceLeaseId: "chat" })).toMatchObject({ status: "ignored" });
+      expect(await runtime.dispatch({ type: "renew-action-group-presence", ...target, presenceLeaseId: "chat" })).toMatchObject({ status: "ignored" });
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("feedback-thinking");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      await runtime.dispatch({ type: "play-action-group", actionToken: "working" });
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("working");
+      runtime.detach();
+    });
+
+    it("keeps presence across unrelated free-activity updates and releases it when its group disappears", async () => {
+      const { runtime, presentation, start, model } = setup();
+      presentation.enqueuePresence(start);
+      await vi.advanceTimersByTimeAsync(6_000);
+      await runtime.dispatch({ type: "update-free-activity-action-groups", freeActivityActionGroups: [] });
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS + 1);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("feedback-thinking");
+      await runtime.dispatch({ type: "update-action-groups", actionGroups: model.actionGroups.filter((group) => group.id !== "feedback-thinking") });
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      presentation.dispose();
+      runtime.detach();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it("stops the active action group only when the scoped command matches", async () => {

@@ -101,6 +101,9 @@ export function createAiChatThinkingPresenceVisibilityController<TDispatchResult
 
   return {
     async handle(signal) {
+      if (signal.type === "presence-renewed") {
+        return { status: "dispatched", result: await dispatchSignal(signal) };
+      }
       if (signal.type === "presence-started") {
         const pendingEnd = pendingEndSignal;
         cancelPending();
