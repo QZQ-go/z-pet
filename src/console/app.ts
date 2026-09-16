@@ -172,7 +172,7 @@ export function mountPetConsoleApp(
 	);
 	const surfaceState = createConsoleSurfaceState({ initialSection });
 	const windowShell = createConsoleWindowShell({ root, storage: preferencesStorage, initialSection: surfaceState.getSnapshot().activeSection });
-	const actionEditorPanelState = createDefaultActionEditorPanelState();
+	const actionEditorPanelState = createDefaultActionEditorPanelState(preferencesStorage);
 	actionEditorPanelState.returnToBlueprint = isActionAuthoringChildSection(
 		surfaceState.getSnapshot().activeSection,
 	);

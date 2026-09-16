@@ -35,6 +35,26 @@ AI 设置至少看连接列表、新建服务商、编辑表单和模型管理�
 
 ## Playground 的职责与维护
 
+### 可重复的真实页面场景
+
+UI 参考页的「真实页面场景」可直接打开隔离数据的控制台，复用生产 renderer。入口为 `http://localhost:1420/?view=console-smoke&scenario=<场景>`：
+
+| 场景 | 初始状态 |
+| --- | --- |
+| `suite-list` | 7 个套组，包含长名称、无预览；可切换套组并滚动检查底部菜单 |
+| `ai-empty` | 无连接，从空状态进入新建 |
+| `ai-list` | 3 个连接：无需密钥、已保存示例密钥、缺少密钥；含长名称和长模型名 |
+| `ai-edit` | 直接打开已配置连接的编辑窗口 |
+| `ai-models` | 直接打开模型管理，检查长列表、手动添加与刷新模型 |
+
+页面内正常操作，刷新恢复初始数据。套组、AI 设置、凭据与导航 / 蓝图输入偏好使用每次挂载新建的内存存储；AI 连接测试和模型获取注入固定本地结果，不访问真实 provider。示例已配置连接测试成功，缺少密钥时失败；刷新模型返回两个示例模型。这些结果只供 UI 检查，不证明真实服务或原生文件导入导出可用。
+
+列表场景可追加 `&sidebar=expanded` 或 `&sidebar=collapsed`；窄窗口会使用真实覆盖导航。编辑 / 模型窗口优先获得焦点，忽略 sidebar 参数。`&section=gallery` 等参数可覆盖初始页面并保留同一组内存数据；未知场景回落到原有单连接 smoke 数据。三档尺寸继续用浏览器 viewport 设置，不增加产品内测试工具栏。
+
+入口清单：[console-smoke-scenarios.ts](../../src/bootstrap/console-smoke-scenarios.ts)；数据与本地结果：[console-smoke-fixtures.ts](../../src/bootstrap/console-smoke-fixtures.ts)。只在真实验收需要时补场景。
+
+### 维护范围
+
 `?view=playground&demo=ui-governance&frame=standalone` 是 **UI 参考入口与组件状态检查台**。它链接真实页面，色块与显示值读取当前 CSS token，仅保留小型共享控件示例。它不维护 AI 设置、聊天或控制台的第二份静态页面，也不决定产品布局。
 
 交互蓝图的独立入口仍保留。虽然代码位于 `src/playground/`，真实控制台也复用其 renderer，不能按目录名清理。Lab Blueprint、旧页面比较样板与 Wave 展示资料已退役，历史从 Git 和已完成任务查找；`?view=lab` 的冻结开发 fallback 不因此重新产品化。

@@ -21,7 +21,7 @@ afterEach(() => {
 describe('UI reference', () => {
 	it('links to the three accepted production surfaces instead of copying their markup', () => {
 		const root = mountDemo();
-		expect(Array.from(root.querySelectorAll('a'), (link) => link.getAttribute('href'))).toEqual([
+		expect(Array.from(root.querySelectorAll('[aria-labelledby="ui-reference-pages"] a'), (link) => link.getAttribute('href'))).toEqual([
 			'?view=console&section=ai',
 			'?view=console&section=blueprint',
 			'?view=console&section=advanced',

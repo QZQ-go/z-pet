@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadPetPreferences } from "../state/pet-preferences";
+import { createConsoleSmokeFixtures } from "./console-smoke-fixtures";
+import { CONSOLE_SMOKE_SCENARIOS, consoleSmokeScenarioHref } from "./console-smoke-scenarios";
+import { mountConsoleSmokeView } from "./console-smoke-view";
+
+const cleanups: (() => void)[] = [];
+function mount(query: string): HTMLElement {
+	window.history.replaceState({}, "", query.startsWith("?") ? query : `/?view=console-smoke&${query}`);
+	const root = document.createElement("div");
+	document.body.append(root);
+	cleanups.push(mountConsoleSmokeView(root));
+	return root;
+}
+
+afterEach(() => {
+	cleanups.splice(0).forEach((cleanup) => cleanup());
+	document.body.replaceChildren();
+	window.history.replaceState({}, "", "/");
+	vi.restoreAllMocks();
+});
+
+describe("console smoke scenarios", () => {
+	it.each(CONSOLE_SMOKE_SCENARIOS)("opens $id through its advertised URL", (scenario) => {
+		const root = mount(consoleSmokeScenarioHref(scenario.id));
+		expect(root.querySelector(`[data-console-workspace="${scenario.section}"]`)).not.toBeNull();
+		if (scenario.id === "suite-list") {
+			expect(root.querySelectorAll("[data-suite-card]")).toHaveLength(7);
+			expect(root.querySelector('[data-suite-card="smoke-suite-3"]')?.textContent).toContain("无预览");
+		} else if (scenario.id === "ai-empty") {
+			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(0);
+			root.querySelector<HTMLButtonElement>('[data-ai-settings-form-open="create"]')!.click();
+			expect(root.querySelector("[data-ai-service-preset-search]")).toBe(document.activeElement);
+		} else if (scenario.id === "ai-edit") {
+			expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
+			root.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+			expect(document.activeElement?.hasAttribute("data-ai-configuration-edit")).toBe(true);
+		} else if (scenario.id === "ai-models") {
+			expect(root.querySelector("[data-ai-model-management-section]")).not.toBeNull();
+		} else {
+			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(3);
+		}
+	});
+
+	it("keeps fixture edits local and restores fresh data on remount", () => {
+		const read = vi.spyOn(Storage.prototype, "getItem");
+		const write = vi.spyOn(Storage.prototype, "setItem");
+		const root = mount("scenario=suite-list");
+		root.querySelector<HTMLButtonElement>('[data-suite-switch="smoke-suite-1"]')!.click();
+		expect(root.querySelector('[data-suite-card="smoke-suite-1"]')?.getAttribute("data-suite-active")).toBe("true");
+		cleanups.pop()!();
+		const next = mount("scenario=suite-list");
+		expect(next.querySelector('[data-suite-card="smoke-suite-1"]')?.getAttribute("data-suite-active")).toBe("false");
+		expect(read).not.toHaveBeenCalled();
+		expect(write).not.toHaveBeenCalled();
+	});
+
+	it("keeps AI results and credentials in each fixture instance", async () => {
+		const fixture = createConsoleSmokeFixtures("ai-list");
+		const [local, configured, missing] = fixture.aiSettingsStore.getConfigurations();
+		expect((await fixture.aiConnectionTester(local)).ok).toBe(true);
+		expect((await fixture.aiConnectionTester(configured)).ok).toBe(true);
+		expect((await fixture.aiConnectionTester(missing)).errorKind).toBe("missing-credential");
+		expect((await fixture.aiModelDiscoverer(configured)).models.map((model) => model.id))
+			.toEqual(["discovered-companion", "discovered-vision"]);
+		fixture.aiSettingsStore.deleteConfiguration(configured.id);
+		fixture.aiCredentialStore.setCredential("openai", "local-edit");
+		const fresh = createConsoleSmokeFixtures("ai-list");
+		expect(fresh.aiSettingsStore.getConfigurations()).toHaveLength(3);
+		expect(fresh.aiCredentialStore.getCredential("openai")).toBeUndefined();
+		expect(loadPetPreferences(fresh.storage).suiteLibrary.suites).toHaveLength(1);
+	});
+
+	it("keeps blueprint input preferences isolated after navigating away from a scene", () => {
+		const read = vi.spyOn(Storage.prototype, "getItem");
+		const write = vi.spyOn(Storage.prototype, "setItem");
+		const root = mount("scenario=suite-list");
+		root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
+		const input = root.querySelector<HTMLSelectElement>("[data-action-workflow-input-mode]")!;
+		input.value = input.value === "mouse" ? "trackpad" : "mouse";
+		const chosen = input.value;
+		input.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-console-nav="suite"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
+		expect(root.querySelector<HTMLSelectElement>("[data-action-workflow-input-mode]")!.value).toBe(chosen);
+		expect(read).not.toHaveBeenCalled();
+		expect(write).not.toHaveBeenCalled();
+	});
+
+	it("supports section overrides and sidebar state without losing the scene", () => {
+		const root = mount("scenario=suite-list&section=gallery&sidebar=collapsed");
+		expect(root.querySelector('[data-console-workspace="gallery"]')).not.toBeNull();
+		expect(root.querySelector("[data-console-sidebar-toggle]")?.getAttribute("aria-expanded")).toBe("false");
+		const expanded = mount("scenario=ai-list&sidebar=expanded");
+		expect(expanded.querySelector("[data-console-sidebar-toggle]")?.getAttribute("aria-expanded")).toBe("true");
+	});
+
+	it("preserves the legacy entry and falls back for an unknown scenario", () => {
+		const root = mount("scenario=unknown&section=ai");
+		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+		expect(root.textContent).toContain("Local endpoint");
+	});
+});

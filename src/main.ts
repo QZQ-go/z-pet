@@ -59,7 +59,7 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 			"./bootstrap/console-smoke-view"
 		);
 
-		return mountConsoleSmokeView;
+		return (root) => { mountConsoleSmokeView(root); };
 	}
 
 	if (view === "pet-resize-editor") {

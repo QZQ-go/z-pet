@@ -41,7 +41,7 @@ export interface ActionEditorPanelState {
   blueprintWorkspaceState: ActionWorkflowWorkspaceState;
 }
 
-export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
+export function createDefaultActionEditorPanelState(storage?: Pick<Storage, "getItem">): ActionEditorPanelState {
   return {
     activeAssetsPage: "list",
     activePickerActionGroupId: null,
@@ -59,7 +59,7 @@ export function createDefaultActionEditorPanelState(): ActionEditorPanelState {
     activePreviewMaterialId: null,
     activeTriggerToken: null,
     returnToBlueprint: false,
-    blueprintWorkspaceState: createDefaultActionWorkflowWorkspaceState(),
+    blueprintWorkspaceState: createDefaultActionWorkflowWorkspaceState(storage),
   };
 }
 

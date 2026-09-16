@@ -49,6 +49,7 @@ export interface ActionWorkflowTriggerUpdateDetail {
 }
 
 export interface ActionWorkflowWorkspaceOptions {
+	storage?: Pick<Storage, 'getItem' | 'setItem'>;
 	/**
 	 * 开启后 inspector 渲染可编辑行为控件并派发保存事件；
 	 * standalone 审阅帧保持默认只读，不挂载写入监听。
@@ -70,16 +71,16 @@ export interface ActionWorkflowWorkspaceState {
 
 const CANVAS_INPUT_MODE_STORAGE_KEY = 'z-pet.action-workflow.input-mode';
 
-function resolveCanvasInputMode(): ActionWorkflowWorkspaceState['canvasInputMode'] {
+function resolveCanvasInputMode(storage?: Pick<Storage, 'getItem'>): ActionWorkflowWorkspaceState['canvasInputMode'] {
 	try {
-		const saved = window.localStorage.getItem(CANVAS_INPUT_MODE_STORAGE_KEY);
+		const saved = (storage ?? window.localStorage).getItem(CANVAS_INPUT_MODE_STORAGE_KEY);
 		if (saved === 'trackpad' || saved === 'mouse') return saved;
 	} catch { /* The workspace still works when browser storage is unavailable. */ }
 	return typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent)
 		? 'trackpad' : 'mouse';
 }
 
-export function createDefaultActionWorkflowWorkspaceState(): ActionWorkflowWorkspaceState {
+export function createDefaultActionWorkflowWorkspaceState(storage?: Pick<Storage, 'getItem'>): ActionWorkflowWorkspaceState {
 	return {
 		stateGroupId: null,
 		selectedActionGroupId: null,
@@ -87,7 +88,7 @@ export function createDefaultActionWorkflowWorkspaceState(): ActionWorkflowWorks
 		autoFitZoom: true,
 		canvasPanX: 0,
 		canvasPanY: 0,
-		canvasInputMode: resolveCanvasInputMode(),
+		canvasInputMode: resolveCanvasInputMode(storage),
 		inspectorScrollTop: 0,
 	};
 }
@@ -1191,7 +1192,7 @@ function setupActionWorkflowInteraction(
 		inputMode = select.value;
 		cancelCanvasGesture();
 		persistWorkspaceState();
-		try { window.localStorage.setItem(CANVAS_INPUT_MODE_STORAGE_KEY, inputMode); } catch { /* Keep the choice for this workspace session. */ }
+		try { (options.storage ?? window.localStorage).setItem(CANVAS_INPUT_MODE_STORAGE_KEY, inputMode); } catch { /* Keep the choice for this workspace session. */ }
 	};
 	const handleCanvasFocus = (event: FocusEvent): void => {
 		const viewport = graphViewportFor(event.target);

@@ -1,0 +1,18 @@
+// Metadata only: the reference page must not import the console or its fixtures.
+export const CONSOLE_SMOKE_SCENARIOS = [
+	{ id: "suite-list", section: "suite", label: "套组长列表", description: "多卡片、长名称、无预览与底部菜单" },
+	{ id: "ai-empty", section: "ai", label: "AI 空列表", description: "未添加连接，从空状态新建" },
+	{ id: "ai-list", section: "ai", label: "AI 多连接", description: "长名称、已配置与缺少密钥" },
+	{ id: "ai-edit", section: "ai", label: "AI 编辑窗口", description: "直接打开连接表单，检查滚动与关闭焦点" },
+	{ id: "ai-models", section: "ai", label: "AI 模型管理", description: "长模型名、列表滚动、手动添加与刷新模型" },
+] as const;
+
+export type ConsoleSmokeScenarioId = typeof CONSOLE_SMOKE_SCENARIOS[number]["id"];
+
+export function getConsoleSmokeScenario(id: string | null) {
+	return CONSOLE_SMOKE_SCENARIOS.find((scenario) => scenario.id === id);
+}
+
+export function consoleSmokeScenarioHref(id: ConsoleSmokeScenarioId): string {
+	return `?view=console-smoke&scenario=${id}`;
+}

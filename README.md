@@ -68,6 +68,8 @@ npm run dev
 
 UI 参考与组件状态检查台：`http://localhost:1420/?view=playground&demo=ui-governance&frame=standalone`。Agent 做 UI 优先使用 [当前参考页面](docs/design/ui-reference-surfaces.md)，不复制旧静态样板。
 
+可重复的真实页面场景也从 UI 参考页进入，例如 `http://localhost:1420/?view=console-smoke&scenario=suite-list`。套组长列表、AI 空态 / 多连接 / 编辑 / 模型管理使用隔离内存数据，刷新即可重置；AI 测试与模型获取使用本地结果。
+
 也就是说，看到 `VITE ready` 只代表浏览器开发服务已经启动；是否进入 playground 取决于你打开的 URL。
 
 ### 运行 Tauri 桌面应用

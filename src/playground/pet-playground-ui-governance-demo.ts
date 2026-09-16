@@ -1,4 +1,5 @@
 import type { PetPlaygroundDemoDefinition } from './pet-playground-registry';
+import { CONSOLE_SMOKE_SCENARIOS, consoleSmokeScenarioHref } from '../bootstrap/console-smoke-scenarios';
 
 // Keep these as links to production surfaces: copied page markup drifts silently.
 const REFERENCES = [
@@ -33,6 +34,19 @@ function renderUiReference(): string {
 						<a class="pet-playground-ui-governance__reference" href="${reference.href}">
 							<strong>${reference.name}</strong>
 							<span>${reference.pattern}</span>
+							<span aria-hidden="true">↗</span>
+						</a>
+					`).join('')}
+				</div>
+			</section>
+			<section aria-labelledby="ui-reference-scenarios">
+				<h2 id="ui-reference-scenarios">真实页面场景</h2>
+				<p>隔离示例数据，刷新恢复初始状态；AI 测试与模型获取使用本地结果。</p>
+				<div class="pet-playground-ui-governance__references">
+					${CONSOLE_SMOKE_SCENARIOS.map((scenario) => `
+						<a class="pet-playground-ui-governance__reference" href="${consoleSmokeScenarioHref(scenario.id)}">
+							<strong>${scenario.label}</strong>
+							<span>${scenario.description}</span>
 							<span aria-hidden="true">↗</span>
 						</a>
 					`).join('')}
