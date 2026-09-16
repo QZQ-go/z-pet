@@ -310,7 +310,6 @@ export function mountPetConsoleApp(
 						aiFailureDiagnostics,
 						savedConfigurationDiagnostics: createSavedAiConfigurationDiagnostics({
 							aiConfigurations: aiSettingsStore.getConfigurations(),
-							activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
 							aiCredentialStore,
 						}),
 					}),

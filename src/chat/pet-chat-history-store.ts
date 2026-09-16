@@ -1,3 +1,5 @@
+import type { ConversationModelSelection } from './conversation-store';
+
 export const PET_CHAT_HISTORY_KEY = 'z-pet.chat-history.v1';
 export const MAX_PET_CHAT_HISTORY_SESSIONS = 50;
 export const MAX_PET_CHAT_HISTORY_MESSAGES_PER_SESSION = 200;
@@ -49,6 +51,7 @@ export type PetChatHistorySession = {
   titleGeneratedAt?: string;
   titleGenerationModelId?: string;
   titleGenerationErrorCode?: string;
+  modelSelection?: ConversationModelSelection;
   createdAt: string;
   updatedAt: string;
   currentMessageId?: string;
@@ -308,6 +311,12 @@ function sanitizeSession(value: unknown): PetChatHistorySession | undefined {
     updatedAt,
     messages,
   };
+  const rawSelection = readRecord(candidate.modelSelection);
+  const configurationId = readString(rawSelection.configurationId);
+  const modelId = readString(rawSelection.modelId);
+  if (configurationId && modelId) {
+    session.modelSelection = { configurationId, modelId };
+  }
   const currentMessageId = readStringFromUnknown(candidate.currentMessageId) || messages[messages.length - 1]?.id;
   const titleSource = normalizeTitleSource(candidate.titleSource);
   const titleGeneratedAt = normalizeOptionalDateString(candidate.titleGeneratedAt);
@@ -338,6 +347,7 @@ function cloneSnapshot(snapshot: PetChatHistorySnapshot): PetChatHistorySnapshot
     schemaVersion: 1,
     sessions: snapshot.sessions.map((session) => ({
       ...session,
+      modelSelection: session.modelSelection ? { ...session.modelSelection } : undefined,
       messages: session.messages.map((message) => ({
         ...message,
         metadata: message.metadata ? { ...message.metadata } : undefined,
@@ -405,6 +415,7 @@ function createPetChatHistoryStoreApi(
 
       return {
         ...sanitizedSession,
+        modelSelection: sanitizedSession.modelSelection ? { ...sanitizedSession.modelSelection } : undefined,
         messages: sanitizedSession.messages.map((message) => ({
           ...message,
           attachments: message.attachments?.map((attachment) => ({ ...attachment })),

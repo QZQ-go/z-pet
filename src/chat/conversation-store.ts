@@ -1,3 +1,8 @@
+export type ConversationModelSelection = {
+	configurationId: string;
+	modelId: string;
+};
+
 export type ConversationMessageRole = 'user' | 'assistant' | 'system';
 
 export type ConversationMessageMetadata = {
@@ -58,6 +63,7 @@ export type ConversationSession = {
 	titleGenerationModelId?: string;
 	titleGenerationErrorCode?: string;
 	suiteId?: string;
+	modelSelection?: ConversationModelSelection;
 	createdAt: string;
 	updatedAt: string;
 	currentMessageId?: string;
@@ -131,7 +137,14 @@ export type CreateSessionInput = {
 	titleGenerationModelId?: string;
 	titleGenerationErrorCode?: string;
 	suiteId?: string;
+	modelSelection?: ConversationModelSelection;
 	createdAt?: string;
+};
+
+export type SetSessionModelInput = {
+	sessionId: string;
+	modelSelection: ConversationModelSelection;
+	updatedAt?: string;
 };
 
 export type RenameSessionInput = {
@@ -241,6 +254,7 @@ export type ConversationStore = {
 	listSessions(input?: ListSessionsInput): Promise<SessionSummary[]>;
 	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
 	createSession(input?: CreateSessionInput): Promise<ConversationSession>;
+	setSessionModel(input: SetSessionModelInput): Promise<void>;
 	renameSession(input: RenameSessionInput): Promise<void>;
 	updateSessionTitle(input: UpdateSessionTitleInput): Promise<UpdateSessionTitleResult>;
 	deleteSession(input: DeleteSessionInput): Promise<void>;

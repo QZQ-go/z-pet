@@ -48,7 +48,11 @@ describe('assistant integration in the chat app', () => {
     submit(root);
     await vi.waitFor(() => expect(root.textContent).toContain('可以继续聊天。'));
     expect(root.querySelector('[data-chat-readiness]')).toBeNull();
-    settings.saveConfiguration({ providerId: 'openai', modelId: 'other-model' });
+    const connection = settings.saveConfiguration({ providerId: 'openai', modelId: 'other-model' });
+    expect(client.capability).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: 'chat-model' }));
+    root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')!.click();
+    Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]'))
+      .find((button) => button.dataset.chatModelOption === JSON.stringify([connection.id, 'other-model']))!.click();
     await vi.waitFor(() => expect(client.capability).toHaveBeenLastCalledWith(expect.objectContaining({ modelId: 'other-model' })));
   });
 

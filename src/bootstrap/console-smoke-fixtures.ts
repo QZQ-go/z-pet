@@ -77,7 +77,7 @@ export function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId) {
 			providerId: "openai", serviceName: "待配置的备用连接",
 			baseURL: "https://missing.example.invalid/v1", modelId: "backup-model",
 		});
-		aiSettingsStore.activateConfiguration(configured.id);
+		aiSettingsStore.setLastUsedModel({ configurationId: configured.id, modelId: configured.modelId });
 	}
 
 	// Use the real save/test/discovery flows with local results, never a provider.

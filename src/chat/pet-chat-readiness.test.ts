@@ -48,19 +48,16 @@ describe('chat readiness gates', () => {
     expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('草稿不能丢失');
   });
 
-  it('unlocks after saving and disables again on deactivation/deletion while preserving draft', async () => {
+  it('unlocks after first save and blocks on deletion while preserving the draft', async () => {
     const { root, store } = setup('available', true);
     draft(root);
     const configuration = store.saveConfiguration({ providerId: 'openai', modelId: 'my-model' });
     await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(false));
     expect(root.querySelectorAll('[data-chat-model-option]')).toHaveLength(1);
-    store.deactivateConfiguration(configuration.id);
-    expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
-    expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('草稿不能丢失');
-    store.activateConfiguration(configuration.id);
-    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(false));
     store.deleteConfiguration(configuration.id);
     expect(root.querySelectorAll('[data-chat-model-option]')).toHaveLength(0);
+    expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+    expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('草稿不能丢失');
   });
 
   it('checks credentials again before sending and retains draft when credentials were removed', async () => {
@@ -96,12 +93,14 @@ describe('chat readiness gates', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')).toBeNull());
     let finish!: (value: AiCredentialStatus) => void;
     readCredentialStatus.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-    store.saveConfiguration({ providerId: 'openai', modelId: 'pending-model', serviceName: 'Pending' });
-    store.deactivateConfiguration(store.getActiveConfigurationId()!);
+    const pending = store.saveConfiguration({ providerId: 'openai', modelId: 'pending-model', serviceName: 'Pending' });
+    root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.click();
+    Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]')).find((button) => button.textContent?.includes('pending-model'))?.click();
+    store.deleteConfiguration(pending.id);
     finish('available');
     await Promise.resolve();
     draft(root);
-    expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('尚未配置');
+    expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('已不可用');
     expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
   });
 
@@ -115,7 +114,7 @@ describe('chat readiness gates', () => {
     submit(root);
     await vi.waitFor(() => expect(createResponder).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(root.querySelector('[data-chat-typing]')).toBeNull());
-    store.deactivateConfiguration(store.getActiveConfigurationId()!);
+    store.deleteConfiguration(store.getActiveConfigurationId()!);
     expect(root.querySelector(`[data-chat-${action}-message]`)).not.toBeNull();
     root.querySelectorAll<HTMLButtonElement>('[data-chat-retry-message], [data-chat-regenerate-message]').forEach((button) => {
       expect(button.disabled).toBe(true);

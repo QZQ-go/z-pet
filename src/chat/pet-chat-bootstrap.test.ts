@@ -442,7 +442,8 @@ describe('pet chat bootstrap', () => {
     send.click();
 
     await vi.waitFor(() => {
-      expect(root.textContent).toContain('openai/gpt-4o-mini');
+      expect(root.querySelector('[data-chat-message] .pet-chat-message__bubble')?.textContent || '').not.toBe('');
+      expect(requestedSettings.length).toBeGreaterThan(0);
     });
     expect(requestedSettings[requestedSettings.length - 1]).toEqual(expect.objectContaining({
       providerId: 'openai',

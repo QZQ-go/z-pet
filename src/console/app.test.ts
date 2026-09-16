@@ -834,7 +834,7 @@ describe("console app", () => {
 							providerId: "openai-compatible",
 							modelId: "local-model",
 							baseURL: "https://api.example.com/v1",
-							status: "active",
+							status: "configured",
 						}),
 					],
 				}),

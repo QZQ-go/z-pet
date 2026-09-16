@@ -1,9 +1,9 @@
 use rusqlite::{Connection, OptionalExtension};
 
-pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 5;
+pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 6;
 pub(super) const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 
-pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 5] = [
+pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 6] = [
     r#"
 CREATE TABLE IF NOT EXISTS chat_meta (
   key TEXT PRIMARY KEY,
@@ -105,6 +105,10 @@ ALTER TABLE chat_messages ADD COLUMN base_url_origin TEXT;
 ALTER TABLE chat_messages ADD COLUMN credential_source TEXT;
 ALTER TABLE chat_messages ADD COLUMN status_code INTEGER;
 ALTER TABLE chat_messages ADD COLUMN failure_stage TEXT;
+"#,
+    r#"
+ALTER TABLE chat_sessions ADD COLUMN selected_configuration_id TEXT;
+ALTER TABLE chat_sessions ADD COLUMN selected_model_id TEXT;
 "#,
 ];
 

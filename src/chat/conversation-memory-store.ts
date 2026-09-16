@@ -25,6 +25,7 @@ import type {
 	SearchMessagesInput,
 	SessionSummary,
 	SetCurrentMessageInput,
+	SetSessionModelInput,
 	UpdateSessionTitleInput,
 	UpdateSessionTitleResult,
 	UpdateMessageContentInput,
@@ -266,6 +267,9 @@ function cloneSession(session: ConversationSession): ConversationSession {
 		messages: session.messages.map(cloneMessage),
 	};
 
+	if (session.modelSelection) {
+		clonedSession.modelSelection = { ...session.modelSelection };
+	}
 	if (session.titleGeneratedAt) {
 		clonedSession.titleGeneratedAt = session.titleGeneratedAt;
 	}
@@ -299,6 +303,9 @@ function summarizeSession(session: ConversationSession): SessionSummary {
 		messageCount: session.messages.length,
 	};
 
+	if (session.modelSelection) {
+		summary.modelSelection = { ...session.modelSelection };
+	}
 	if (session.titleGeneratedAt) {
 		summary.titleGeneratedAt = session.titleGeneratedAt;
 	}
@@ -548,6 +555,12 @@ function sanitizeSeedSession(session: ConversationSession): ConversationSession 
 	const titleGenerationModelId = normalizeOptionalTitleMetadataString(session.titleGenerationModelId);
 	const titleGenerationErrorCode = normalizeOptionalTitleMetadataString(session.titleGenerationErrorCode);
 
+	if (session.modelSelection) {
+		normalizedSession.modelSelection = {
+			configurationId: session.modelSelection.configurationId,
+			modelId: session.modelSelection.modelId,
+		};
+	}
 	if (titleGeneratedAt) {
 		normalizedSession.titleGeneratedAt = titleGeneratedAt;
 	}
@@ -623,6 +636,12 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 				updatedAt: createdAt,
 				messages: [],
 			};
+			if (input.modelSelection) {
+				session.modelSelection = {
+					configurationId: input.modelSelection.configurationId,
+					modelId: input.modelSelection.modelId,
+				};
+			}
 			const suiteId = readString(input.suiteId);
 			const titleGeneratedAt = normalizeOptionalDateString(input.titleGeneratedAt);
 			const titleGenerationModelId = normalizeOptionalTitleMetadataString(input.titleGenerationModelId);
@@ -645,6 +664,17 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			activeSessionId ??= id;
 
 			return cloneSession(session);
+		},
+		async setSessionModel(input: SetSessionModelInput) {
+			const session = requireSession(input.sessionId);
+			if (!session) {
+				return;
+			}
+			session.modelSelection = {
+				configurationId: input.modelSelection.configurationId,
+				modelId: input.modelSelection.modelId,
+			};
+			session.updatedAt = normalizeDateString(input.updatedAt, nowIsoString());
 		},
 		async renameSession(input: RenameSessionInput) {
 			const session = requireSession(input.sessionId);

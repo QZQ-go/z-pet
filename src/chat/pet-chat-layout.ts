@@ -204,7 +204,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             </div>
             <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
               <div class="pet-chat-composer__route-select">
-                <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" aria-haspopup="menu" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
+                <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" title="${escapeHtml(model.modelLabel)}" aria-haspopup="dialog" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
                 ${model.routingMenuHtml}
               </div>
               ${model.isThinking

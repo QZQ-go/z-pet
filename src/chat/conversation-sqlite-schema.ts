@@ -1,4 +1,4 @@
-export const CHAT_DATABASE_SCHEMA_VERSION = 4;
+export const CHAT_DATABASE_SCHEMA_VERSION = 6;
 
 export const CHAT_DATABASE_MIGRATIONS: readonly string[] = [
 	`
@@ -91,6 +91,21 @@ ALTER TABLE chat_sessions ADD COLUMN title_source TEXT NOT NULL DEFAULT 'default
 ALTER TABLE chat_sessions ADD COLUMN title_generated_at TEXT;
 ALTER TABLE chat_sessions ADD COLUMN title_generation_model_id TEXT;
 ALTER TABLE chat_sessions ADD COLUMN title_generation_error_code TEXT;
+
+UPDATE chat_sessions
+SET title_source = 'user-renamed'
+WHERE trim(title) != '' AND trim(title) != '未命名会话';
+`,
+	`
+ALTER TABLE chat_messages ADD COLUMN endpoint_kind TEXT;
+ALTER TABLE chat_messages ADD COLUMN base_url_origin TEXT;
+ALTER TABLE chat_messages ADD COLUMN credential_source TEXT;
+ALTER TABLE chat_messages ADD COLUMN status_code INTEGER;
+ALTER TABLE chat_messages ADD COLUMN failure_stage TEXT;
+`,
+	`
+ALTER TABLE chat_sessions ADD COLUMN selected_configuration_id TEXT;
+ALTER TABLE chat_sessions ADD COLUMN selected_model_id TEXT;
 `,
 ];
 

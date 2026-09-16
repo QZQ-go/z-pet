@@ -156,6 +156,7 @@ pub fn run() {
             chat_database::chat_get_session,
             chat_database::chat_create_session,
             chat_database::chat_rename_session,
+            chat_database::chat_set_session_model,
             chat_database::chat_update_session_title,
             chat_database::chat_delete_session,
             chat_database::chat_append_message,

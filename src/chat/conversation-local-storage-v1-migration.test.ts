@@ -72,6 +72,7 @@ describe('localStorage v1 chat history migration', () => {
 		const session = await store.getSession({ sessionId: 'session-legacy' });
 
 		expect(session?.title).toBe('旧历史');
+		expect(session?.modelSelection).toBeUndefined();
 		expect(session?.currentMessageId).toBeUndefined();
 		expect(session?.messages).toEqual([
 			expect.objectContaining({
@@ -92,6 +93,20 @@ describe('localStorage v1 chat history migration', () => {
 		expect(session?.messages[1].parentId).toBeUndefined();
 		expect(await store.getActiveSessionId()).toBe('session-legacy');
 		expect(driver.markLocalStorageV1Imported).toHaveBeenCalledTimes(1);
+	});
+
+	it('imports session model references while stripping unrelated selection fields', async () => {
+		const store = createMemoryConversationStore();
+		const modelSelection = { configurationId: 'deleted-connection', modelId: 'old/model' };
+		const result = await migrateLocalStorageV1ChatHistoryToSqlite({
+			storage: createStorageStub(JSON.stringify({ sessions: [{
+				id: 'session-selected', title: '历史选择', messages: [],
+				modelSelection: { ...modelSelection, apiKey: 'must-not-be-stored' },
+			}] })),
+			driver: createMigrationDriver(), store, historyKey: PET_CHAT_HISTORY_KEY,
+		});
+		expect(result.status).toBe('imported');
+		expect((await store.getSession({ sessionId: 'session-selected' }))?.modelSelection).toEqual(modelSelection);
 	});
 
 	it('skips already imported and invalid snapshots without touching the store', async () => {

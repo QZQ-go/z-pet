@@ -9,7 +9,8 @@ import { getAiCredentialPolicyForSettings, type AiCredentialPolicy } from '../ai
 import {
   type AiConnectionModel,
   type AiSettingsStore,
-  getActiveAiSettings,
+  type AiSettingsSnapshot,
+  resolveAiModelSelection,
   createStorageAiSettingsStore,
 } from '../ai/ai-settings-store';
 import { createTauriAppScopedAiSettingsStore } from '../ai/ai-settings-persistence';
@@ -45,6 +46,8 @@ export interface CreatePetChatAiResponderInput {
 export interface CreateDefaultPetChatAiResponderInput {
   env?: Readonly<Record<string, string | undefined>>;
   aiSettingsStore?: AiSettingsStore;
+  /** Immutable selection captured at the send boundary. */
+  aiSettings?: AiSettingsSnapshot;
   credentialStore?: AiCredentialStore;
   runTextStream?: AiTextStreamRunner;
   providerId?: AiTextStreamProviderId;
@@ -111,9 +114,9 @@ function createSystemAiChatMessage(systemPrompt: string): AiChatMessage {
 export async function createDefaultPetChatAiResponder(
   input: CreateDefaultPetChatAiResponderInput = {},
 ): Promise<PetChatResponder> {
-  const aiSettingsStore = input.aiSettingsStore ?? await resolveDefaultAiSettingsStore();
-  const aiSettings = getActiveAiSettings(aiSettingsStore);
-  if (!aiSettings || !aiSettings.models.some((model) => model.enabled && model.id === (input.modelId ?? aiSettings.modelId))) {
+  const aiSettingsStore = input.aiSettingsStore ?? (input.aiSettings ? undefined : await resolveDefaultAiSettingsStore());
+  const aiSettings = input.aiSettings ?? resolveAiModelSelection(aiSettingsStore);
+  if (!aiSettings || !aiSettings.models?.some((model) => model.enabled && model.id === (input.modelId ?? aiSettings.modelId))) {
     throw new Error("AI connection or model is not configured");
   }
   const credentialStore = input.credentialStore

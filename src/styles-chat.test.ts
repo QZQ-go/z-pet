@@ -488,7 +488,7 @@ describe('chat styles contract', () => {
       /display:\s*block;/,
     ]);
     expectRuleContainsFrom(chatStyles, '.pet-chat-composer__route-chip', [
-      /--pet-ui-route-chip-max-width:\s*max-content;/,
+      /--pet-ui-route-chip-max-width:\s*min\(320px, 38vw\);/,
       /--pet-ui-route-chip-bg:\s*transparent;/,
       /--pet-ui-route-chip-border:\s*transparent;/,
       /--pet-ui-route-chip-hover-border:\s*transparent;/,

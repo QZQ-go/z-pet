@@ -72,6 +72,29 @@ export function runConversationStoreContractTests(
 			expect((await store.listSessions()).map((session) => session.id)).toEqual(['session-2']);
 		});
 
+		test('keeps model selections independent per session and preserves unavailable references', async () => {
+			const store = createStore();
+			const firstSelection = { configurationId: 'removed-connection', modelId: 'retired-model' };
+			const first = await store.createSession({ id: 'session-1', modelSelection: firstSelection });
+			await store.createSession({ id: 'session-2' });
+			firstSelection.modelId = 'mutated-input';
+			first.modelSelection!.modelId = 'mutated-output';
+			expect((await store.getSession({ sessionId: 'session-1' }))?.modelSelection).toEqual({
+				configurationId: 'removed-connection', modelId: 'retired-model',
+			});
+			expect((await store.getSession({ sessionId: 'session-2' }))?.modelSelection).toBeUndefined();
+			const nextSelection = { configurationId: 'another-connection', modelId: 'another-model' };
+			await store.setSessionModel({ sessionId: 'session-2', modelSelection: nextSelection, updatedAt: '2026-09-16T02:00:00.000Z' });
+			nextSelection.modelId = 'mutated-input';
+			const summaries = await store.listSessions();
+			expect(summaries.find((session) => session.id === 'session-2')).toMatchObject({
+				modelSelection: { configurationId: 'another-connection', modelId: 'another-model' },
+				updatedAt: '2026-09-16T02:00:00.000Z',
+			});
+			summaries.find((session) => session.id === 'session-1')!.modelSelection!.modelId = 'mutated-summary';
+			expect((await store.getSession({ sessionId: 'session-1' }))?.modelSelection?.modelId).toBe('retired-model');
+		});
+
 		test('conditionally updates automatic session titles without overriding user-renamed titles', async () => {
 			const store = createStore();
 
@@ -538,8 +561,8 @@ describe('conversation store contracts', () => {
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 
-		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(4);
-		expect(getChatDatabaseMigrationStatements()).toHaveLength(4);
+		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(6);
+		expect(getChatDatabaseMigrationStatements()).toHaveLength(6);
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_meta');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_sessions');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_messages');

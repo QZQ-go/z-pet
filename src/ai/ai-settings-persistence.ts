@@ -28,14 +28,16 @@ export type CreateTauriAppScopedAiSettingsStoreOptions = {
 
 function createStoredState(store: AiSettingsStore): unknown {
 	return {
-		activeConfigurationId: store.getActiveConfigurationId(),
+		lastUsedModel: store.getLastUsedModel(),
+		defaultChatModel: store.getDefaultChatModel(),
+		modelSelectionInitialized: store.hasExplicitModelSelection(),
 		titleTaskModel: store.getTitleTaskModel(),
 		configurations: store.getConfigurations(),
 	};
 }
 
 function hasConfigurations(store: AiSettingsStore): boolean {
-	return store.getConfigurations().length > 0 || store.getActiveConfigurationId() !== null;
+	return store.getConfigurations().length > 0 || store.hasExplicitModelSelection();
 }
 
 function loadLegacyAiSettings(legacyStorage: Pick<AiSettingsStorage, "getItem"> | undefined): unknown {
@@ -129,6 +131,22 @@ export async function createTauriAppScopedAiSettingsStore({
 			persistBestEffort();
 		},
 		getConfigurations: () => memoryStore.getConfigurations(),
+		getLastUsedModel: () => memoryStore.getLastUsedModel(),
+		setLastUsedModel(selection) {
+			memoryStore.setLastUsedModel(selection);
+			persistBestEffort();
+		},
+		getDefaultChatModel: () => memoryStore.getDefaultChatModel(),
+		setDefaultChatModel(selection) {
+			memoryStore.setDefaultChatModel(selection);
+			persistBestEffort();
+		},
+		hasExplicitModelSelection: () => memoryStore.hasExplicitModelSelection(),
+		recordConnectionTest(configurationId, result, expectedRevision) {
+			const accepted = memoryStore.recordConnectionTest(configurationId, result, expectedRevision);
+			if (accepted) persistBestEffort();
+			return accepted;
+		},
 		getActiveConfigurationId: () => memoryStore.getActiveConfigurationId(),
 		getTitleTaskModel: () => memoryStore.getTitleTaskModel(),
 		setTitleTaskModel(config: unknown): void {

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-15
+> 最后更新：2026-09-16
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -46,15 +46,13 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 - 每条 AI 连接的用户自定义显示名，用来让用户区分“这条连接叫什么”，而不是把 provider preset 当成名字
 - 每条 AI 连接下的模型集合；同一个服务名、provider preset、请求格式和 API 根路径保存不同模型时，应合并到同一条连接记录，而不是新增重复连接
-- 当前连接的当前选中模型；运行时仍通过 `AiSettingsSnapshot.modelId` 消费一个明确模型，设置列表继续通过 `modelIds` 表达同一连接下可切换的模型，同时用 `models: AiConnectionModel[]` 保存来源、启用状态、展示名、远端发现能力、最近发现时间和可选模型级 `apiFormat`
-- 当前启用的 provider
-- 当前默认 provider / model
+- 每条连接的测试模型 `modelId`；它用于连接表单和测试，不决定当前聊天模型。`modelIds` 表达同一连接下的模型集合，`models: AiConnectionModel[]` 保存来源、启用状态、展示名、远端发现能力、最近发现时间和可选模型级 `apiFormat`
+- 新会话默认模型 `defaultChatModel` 与最近使用模型 `lastUsedModel`，均使用 `{ configurationId, modelId }` 引用，不能只按 provider 或模型字符串识别；具体会话的 `modelSelection` 由聊天历史域持久化
 - OpenAI-compatible 自定义 API 根路径
 - 当前配置解析出的 `apiFormat` 或用于迁移旧配置的格式推断结果
 - 当前连接的 `credentialRef`；应用保存的 key 使用连接级 `ai-connection:<connectionId>`，旧 provider id key 仅作为兼容迁移 fallback
 - 可选标题优化模型引用 `titleTaskModel`，只保存现有连接与模型 id；未配置时不进行 LLM 自动标题生成，也不隐式复用主聊天模型
-- provider 展示排序或最近使用记录
-- 连接测试的最近脱敏状态
+- 连接测试版本 `testRevision` 和最近测试记录 `connectionTest`，只保存所测模型、时间、成功与否及脱敏错误类别
 
 这些设置不随 `.zpet` 套组导出，也不从 OpenCode 配置文件导入为运行时事实来源。未来可以提供“参考 OpenCode 填充表单”的一次性导入能力，但导入后仍由 z-pet 自己保存和展示。
 
@@ -62,7 +60,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。连接级 `apiFormat` 是默认路线，模型级 `AiConnectionModel.apiFormat` 是可选覆盖；最终请求格式按“模型级覆盖优先，连接级默认其次，provider catalog 默认兜底”解析。OpenAI-compatible 配置默认推导为 `openai-responses`，也可以显式保存 `openai-chat-completions`；OpenCode Go 当前订阅模型固定使用 `openai-chat-completions`；其他 OpenAI-compatible 服务的单个模型仍可手动覆盖为 `anthropic-messages` 以走 `/messages`。Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
 
-Anthropic provider catalog 当前内置默认 base URL `https://api.anthropic.com/v1`，并允许保存 Anthropic-compatible endpoint 的自定义 base URL；该值仍是 app-scoped 非敏感设置，不进入套组导出。控制台 AI 设置表单切换到 Anthropic provider 时会同步默认模型、默认 base URL 和默认请求格式。
+Anthropic provider catalog 当前内置默认 base URL `https://api.anthropic.com/v1`，并允许保存 Anthropic-compatible endpoint 的自定义 base URL；该值仍是 app-scoped 非敏感设置，不进入套组导出。控制台 AI 设置表单切换到 Anthropic provider 时会用 catalog 默认值填充测试模型、base URL 和请求格式。
 
 Gemini provider catalog 当前使用官方 GenerateContent 默认 endpoint，由 Tauri native command 内部默认到 `https://generativelanguage.googleapis.com/v1beta` 并在诊断中只返回 origin。控制台 AI 设置表单默认展示 `gemini-generate-content`，保留 `ai-sdk-adapter-fallback` 作为显式兼容路线；Gemini API key 通过当前连接 credential ref、本机旧 `gemini` provider key fallback 或 `GOOGLE_GENERATIVE_AI_API_KEY` / `GEMINI_API_KEY` 环境变量提供。
 
@@ -80,34 +78,38 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
 2. 服务选择：新建连接先从 service preset catalog 中选择用户可理解的服务商，再进入连接表单；编辑已有连接直接进入连接表单。底层 provider preset、默认 endpoint 和默认请求格式由该服务预设填充。高级用户仍可选择“自定义 OpenAI-compatible endpoint”。
-3. Model 选择与管理：模型属于当前连接下的可选项。新建 / 编辑连接主路径只展示一个默认模型选择器，候选来源合并当前连接模型、远端发现模型、服务商推荐模型和手动模型；打开默认模型选择器或点击刷新时，可以按当前草稿 provider/baseURL/apiFormat/credentialRef 触发一次远端发现。完整模型启停、推荐模型 checkbox、远端模型刷新、手动添加 Model ID、默认模型切换和模型级兼容模式保留在独立“管理模型”表面。当内置服务商模板按兼容模式提供不同推荐时，表单应随兼容模式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。模型管理主层展示模型来源、文本 / 视觉 / 工具 / 支持结构化动作建议 / 仅文本等能力标签；单模型 `apiFormat` 覆盖放在“高级模型设置”折叠区，以“兼容模式”展示，刷新 endpoint 和错误类别放入“刷新诊断”。远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
+3. Model 选择与管理：模型属于当前连接下的可选项。新建 / 编辑连接主路径只展示一个“测试模型”选择器，候选来源合并当前连接模型、远端发现模型、服务商推荐模型和手动模型；打开选择器或点击刷新时，可以按当前草稿 provider/baseURL/apiFormat/credentialRef 触发一次远端发现。完整模型启停、推荐模型 checkbox、远端模型刷新、手动添加 Model ID、测试模型选择和模型级兼容模式保留在独立“管理模型”表面。当内置服务商模板按兼容模式提供不同推荐时，表单应随兼容模式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表显示一个连接卡片、模型数量与简短摘要、“管理模型”入口和行内测试按钮，不在卡片上选择聊天默认模型，也不提供互斥的“使用 / 使用中 / 停止使用”状态。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。模型管理主层展示模型来源、文本 / 视觉 / 工具 / 支持结构化动作建议 / 仅文本等能力标签；单模型 `apiFormat` 覆盖放在“高级模型设置”折叠区，以“兼容模式”展示，刷新 endpoint 和错误类别放入“刷新诊断”。远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
 4. API 地址设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 在主表单展示；内建服务商使用默认 API 地址时只在高级兼容设置 / 诊断详情中展示摘要。允许用户粘贴完整 `/chat/completions`、`/responses`、`/messages` 或 `/models` endpoint，保存和 native 请求前会规整为 API 地址。
 5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。表单展示必须遵循当前 service preset 的 `credentialPolicy`：`required` 表示 API key 必填，`optional` 表示可填但允许空值，`none` 表示主表单不展示密钥输入且 native 请求不得发送空 Authorization header。
-6. 测试连接：主动作是“测试并保存”，用当前 provider/model/baseURL/credentialRef 和当前 service preset 推导出的 credential policy 发起最小请求，并返回脱敏诊断；“仅保存”允许跳过测试。测试按钮禁用态和测试失败结果应映射回 API Key、API 地址、默认模型或高级兼容设置等可修正位置；无需密钥的本地服务不能因为 API key 为空而阻止测试或保存。
+6. 测试连接：主动作是“测试并保存”，用当前 provider/model/baseURL/credentialRef 和当前 service preset 推导出的 credential policy 发起最小请求，并返回脱敏诊断；“仅保存”允许跳过测试。测试按钮禁用态和测试失败结果应映射回 API Key、API 地址、测试模型或高级兼容设置等可修正位置；无需密钥的本地服务不能因为 API key 为空而阻止测试或保存。保存、编辑和测试不切换已有会话的模型，也不把测试成功作为聊天门禁。
 
 兼容模式属于高级设置：默认用户只需要理解服务商、凭据和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。实际请求路径和认证方式也不应在新建连接主层常驻展示，它们属于高级兼容设置或连接诊断。
 
 设置页应根据当前解析出的 route 展示结构化动作能力状态，并叠加当前 product runtime policy。基础表情反馈来自文本聊天通用的本地生命周期与 assistant emoji 情绪路由，不属于 provider / model 的 route capability，也不在连接卡片主层作为能力标签展示。native tool-call 路线和 route-capable SDK fallback 路线可以在高级 / 诊断层说明 route 支持结构化动作建议，但如果 `AI_PET_ACTION_TOOL_CALLS_ENABLED` 仍为 `false`，主层不应把它表达成已启用能力；route-level `toolCalls: false` 应表达为当前连接不支持结构化动作建议。普通用户层面应优先理解：只要文本聊天可用，仍可通过聊天生命周期和 emoji 情绪标记产生基础表情反馈，避免把 tool-call route 状态误读成桌宠生命感是否存在。
 
-设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
+多条已保存连接可以同时提供聊天候选，不存在全局互斥的连接激活状态。聊天窗口按连接分组展示已保存且启用的模型，搜索覆盖连接名称、模型名称和模型 ID；同一模型 ID 在不同连接中是不同选项。用户选择后将 `{ configurationId, modelId }` 固定到当前会话，并更新最近使用模型。新会话优先采用显式 `defaultChatModel`，为空时采用 `lastUsedModel`；已有会话不随这两个设置变化。首次从空配置保存连接时可初始化最近使用模型；后续保存不会改写它。没有历史显式选择且只有一个候选时可初始化该候选，不能用目录推荐模型补齐运行时配置。
 
-连接记录的身份由非敏感连接参数决定，当前实现以 service preset、service name、provider preset、内部 `apiFormat` 和规整后的 API 根路径作为合并边界；UI 层对应展示为服务商、连接名称、兼容模式和 API 地址。`modelId` 不参与连接身份。每条连接拥有一个连接级 credential ref，新保存的 key 绑定该 ref，允许同一 provider 下多个 endpoint 或账号保存不同 key。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek 与 Kimi 模型 ID。
+新建连接未提供既有 id 时，以 service preset、service name、provider preset、内部 `apiFormat` 和规整后的 API 根路径作为合并边界；UI 层对应展示为服务商、连接名称、兼容模式和 API 地址。`modelId` 不参与连接身份。编辑必须携带既有连接 id，并保留该 id 与 `credentialRef`，改名或修改地址不能使会话引用意外指向另一条连接。每条连接拥有一个连接级 credential ref，新保存的 key 绑定该 ref，允许同一 provider 下多个 endpoint 或账号保存不同 key。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek 与 Kimi 模型 ID。
+
+「高级设置 / 会话」提供独立的「新会话默认模型」设置行，空值表达为“最近使用的模型”；这只决定尚未选模的会话如何初始化，不改变当前会话。连接表单中的测试模型、会话当前模型与标题优化模型各有独立用途。
 
 标题优化模型在 AI 设置的「高级设置」标签页中以「会话 / 自动命名」设置行呈现，是轻量 task-model 配置。它引用已保存连接下的某个模型，默认值为空，UI 表达为“关闭 · 使用首条消息”。为空时聊天只使用首条用户消息或图片上下文生成确定性兜底标题，不发起额外 LLM 调用；如果用户希望复用主聊天模型，也必须显式把该模型选为标题优化模型。title task 路由解析必须从被引用连接继承 `credentialRef`、规整后的 `baseURL`、连接级 `apiFormat` 和模型级 `apiFormat` / `upstreamModelId` 覆盖；`titleTaskModel` 自身不能另存 API key、provider raw payload、独立 base URL、完整请求 payload 或 title prompt。被引用连接或模型失效时，聊天静默保留兜底标题。
 
 ## 运行时配置就绪边界
 
-`src/ai/ai-settings-store.ts` 的 `getActiveAiSettings` 是聊天运行时配置入口：没有 active connection 返回 `undefined`。`getSnapshot` / `createDefaultAiSettingsSnapshot` 保留为设置表单和旧配置编辑 API 的默认值，不得作为运行时“已配置”的证据。聊天与默认 responder 不再用 catalog 默认模型填补空连接。
+`src/ai/ai-settings-store.ts` 的 `resolveAiModelSelection` 按会话的 `{ configurationId, modelId }` 解析聊天配置，并从该连接继承地址、凭据引用和模型 metadata。显式引用的连接被删除、模型被移除或禁用时返回 `undefined`，聊天提示“此会话的模型已不可用，请重新选择”，不得静默改走其他连接或账号。`getActive*` 等旧接口仅作为最近使用选择的兼容入口，不再形成连接激活门禁。`getSnapshot` / `createDefaultAiSettingsSnapshot` 保留为设置表单和旧配置编辑 API 的默认值，不得作为运行时“已配置”的证据；保存表单应使用 `saveConfiguration` 返回的连接刷新自身，不得用该默认快照代替保存结果。
 
-`src/ai/ai-chat-readiness.ts` 统一解析连接、启用模型、地址与凭据存在性，输出 `ready / checking / blocked` 和用户可修正的短状态。正式 bootstrap 延迟到请求时创建 responder，失败不回退模拟回复；模拟 responder 只留给直接挂载的测试 / demo 表面。模型下拉只消费 active connection 的 `models.filter(enabled)`，切换时保留当前连接身份、凭据引用和模型元数据。
+`src/ai/ai-chat-readiness.ts` 统一解析所选连接、启用模型、地址与凭据存在性，输出 `ready / checking / blocked` 和用户可修正的短状态。正式 bootstrap 延迟到请求时创建 responder，失败不回退模拟回复；模拟 responder 只留给直接挂载的测试 / demo 表面。模型选择器汇总所有连接的 `models.filter(enabled)`，每项身份包含连接与模型；切换时一起切换凭据引用和模型元数据。连接是否测通不决定候选可见性或聊天就绪状态。
 
 Native `ai_has_chat_credential` 复用当前聊天的本机连接级凭据 / 旧 provider key fallback 查找，只返回 boolean，读取失败只返回固定错误；不读取其他账号密钥给 UI、不联网测试、不返回 key 或原始异常。当前 native 路径的存在性检查与实际本机凭据解析一致；服务预设 `optional / none` 不要求凭据存在。发送、重试、重新生成和编辑重发共用前置检查，在写入消息与触发 thinking 前阻断已知不可用配置。
 
-App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊天在返回窗口和提交前刷新。旧异步凭据检查用 revision 隔离；配置失效时保留草稿与历史。已有 app store 的空配置是用户事实，不再从遗留 localStorage 复活连接；迁移保留未启用状态。
+App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊天在返回窗口和提交前刷新。旧异步凭据检查用 revision 隔离；配置失效时保留草稿与历史。已有 app store 的空配置是用户事实，不再从遗留 localStorage 复活连接；旧 `activeConfigurationId` 迁移为最近使用选择，旧显式未选择状态也须保留。删除连接或模型时清理失效的 app 默认 / 最近使用 / 标题模型引用，已有会话仍保留原引用并提示重选，不能自动复活或替换该选择。
 
 ## 连接测试
 
 连接测试是 z-pet AI 配置的核心能力，应独立于实际聊天。
+
+每条连接独立保存最近一次 `connectionTest`：`modelId`、`testedAt`、`ok` 和可选 `errorKind`。卡片展示未测试、测试通过或测试失败等短状态、所测模型与时间；它是对某个模型的一次历史记录，不代表该连接全部模型永久可用。每次保存连接都会递增 `testRevision` 并清除旧记录，覆盖地址、模型、兼容模式和凭据替换等变更；测试完成后通过 `recordConnectionTest(configurationId, result, expectedRevision)` 写入，版本不符、连接已删除或所测模型已不可用时丢弃结果，避免异步旧测试覆盖新配置。测试失败不自动禁用连接或模型。
 
 测试请求要求：
 
@@ -144,7 +146,7 @@ App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊
 长期聊天流程如下：
 
 1. Chat UI 提交用户消息和当前桌宠上下文。
-2. AI Gateway 读取 z-pet app-scoped provider settings。
+2. AI Gateway 用当前会话的连接与模型引用解析 z-pet app-scoped provider settings，继承对应连接与模型 metadata；无效显式引用阻断请求并提示重选。
 3. AI Gateway 通过 credential boundary 获取当前连接 credential ref 的 credential 状态，并兼容旧 provider id key 与环境变量 fallback；当前 service preset 的 credential policy 为 `none` 时，native 路线应跳过本机凭据读取，`optional` 时有 key 则使用、无 key 也可继续。
 4. AI Gateway 解析包含 `apiFormat` 的 model route，Provider adapter 或 Tauri native command 根据该格式发起请求。
 5. Provider transform 输出统一聊天事件。
@@ -194,7 +196,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-provider-registry.ts`：provider catalog
 - `src/ai/ai-service-preset-catalog.ts`：用户可见 service preset、credential policy、OpenCode Go 默认值、本地服务默认值和 legacy 推断
 - `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析；支持连接默认与模型级 metadata 覆盖
-- `src/ai/ai-settings-store.ts`：app-scoped AI provider settings；保存 `modelIds` 兼容列表和 `AiConnectionModel[]` metadata，包括可选模型级 `apiFormat`
+- `src/ai/ai-settings-store.ts`：app-scoped AI provider settings、默认 / 最近使用选择、版本化测试记录和显式模型引用解析；保存 `modelIds` 兼容列表和 `AiConnectionModel[]` metadata，包括可选模型级 `apiFormat`
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约
 - `src/ai/ai-model-discovery.ts`：远端模型发现的统一脱敏结果契约
 - `src/ai/ai-tauri-model-discovery-runner.ts`：连接级远端模型发现 runner
@@ -207,7 +209,10 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src-tauri/src/commands/ai.rs`：Tauri native command、provider HTTP 请求、连接测试诊断和远端模型发现
 - `src/console/app.ts`：控制台 AI 设置入口
 - `src/console/ai-settings.ts`：设置页和连接诊断中的动作能力提示
-- `src/chat/pet-chat-app.ts`：聊天失败摘要展示入口
+- `src/chat/pet-chat-ai-routing-state.ts`：按连接与模型身份生成候选、初始化会话选择与解析能力
+- `src/chat/pet-chat-composer-rendering.ts`：按连接分组、可搜索的模型选择器
+- `src/chat/pet-chat-app.ts`：会话选模、就绪检查与聊天失败摘要展示入口
+- `src/chat/conversation-store.ts`：会话模型引用的持久化契约
 
 ## Invariants
 
@@ -215,6 +220,8 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - OpenCode 只能作为设计参考或显式导入来源，不能作为 z-pet 默认运行时依赖。
 - provider settings 是 app-scoped data，不属于可分享桌宠套组。
 - credentials 是 credential-scoped secrets，只能进入 z-pet credential store。
+- 连接保存、编辑和测试不得切换已有会话；测试模型、新会话默认、最近使用与会话当前模型必须分离。
+- 聊天模型身份必须包含连接 id 与模型 id；显式引用失效时提示重选，不静默切换连接或账号。
 - 连接测试和聊天失败必须输出脱敏诊断，避免继续用单一“连接设置没有通过验证”掩盖 root cause。
 - Provider 私有协议只能存在于 AI Gateway adapter / transform / native command 内部。
 

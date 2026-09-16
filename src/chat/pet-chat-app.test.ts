@@ -260,7 +260,7 @@ describe("pet-chat-app", () => {
 		expect(root.textContent).not.toContain("你好呀，我在这里。");
 	});
 
-	it("keeps provider details out of the chat composer", () => {
+	it("shows connection names while keeping endpoint and credentials out of the composer", () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			activeConfigurationId: "openai-compatible__gpt-5.5__",
@@ -281,11 +281,11 @@ describe("pet-chat-app", () => {
 
 		expect(root.querySelector("[data-chat-provider-switch]")).toBeNull();
 		expect(root.querySelector("[data-chat-provider-option]")).toBeNull();
-		expect(root.textContent).not.toContain("OpenAI-compatible endpoint");
+		expect(root.textContent).not.toContain("http://localhost:11434/v1");
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain("gpt-5.5");
 	});
 
-	it("switches only models explicitly saved on the active connection", () => {
+	it("selects a saved model for the session without rewriting the connection model", () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			activeConfigurationId: "openai__custom-openai-model__",
@@ -308,13 +308,11 @@ describe("pet-chat-app", () => {
 		expect(modelSwitch?.textContent).toContain("custom-openai-model");
 
 		modelSwitch?.click();
-		root
-			.querySelector<HTMLButtonElement>(
-				'[data-chat-model-option="gpt-4o-mini"]',
-			)
-			?.click();
+		Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]'))
+      .find((button) => button.textContent?.includes('gpt-4o-mini'))?.click();
 
-		expect(aiSettingsStore.getSnapshot().modelId).toBe("gpt-4o-mini");
+		expect(aiSettingsStore.getLastUsedModel()?.modelId).toBe("gpt-4o-mini");
+    expect(aiSettingsStore.getConfigurations()[0].modelId).toBe("custom-openai-model");
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
 			"gpt-4o-mini",
 		);
@@ -897,6 +895,7 @@ describe("pet-chat-app", () => {
 			},
 			renameSession: async () => undefined,
 			updateSessionTitle: async () => ({ applied: false }),
+			setSessionModel: async () => undefined,
 			deleteSession: async () => undefined,
 			appendMessage: async () => {
 				throw new Error("database unavailable");
@@ -3651,6 +3650,7 @@ describe("pet-chat-app", () => {
 			createSession: (input) => backingStore.createSession(input),
 			renameSession: (input) => backingStore.renameSession(input),
 			updateSessionTitle: (input) => backingStore.updateSessionTitle(input),
+			setSessionModel: (input) => backingStore.setSessionModel(input),
 			deleteSession: (input) => backingStore.deleteSession(input),
 			appendMessage: (input) => backingStore.appendMessage(input),
 			updateMessageContent: (input) => backingStore.updateMessageContent(input),
@@ -4905,6 +4905,7 @@ describe("pet-chat-app", () => {
 			},
 			renameSession: async () => undefined,
 			updateSessionTitle: async () => ({ applied: false }),
+			setSessionModel: async () => undefined,
 			deleteSession: async () => undefined,
 			appendMessage: async () => {
 				throw new Error("database unavailable");
@@ -4977,6 +4978,7 @@ describe("pet-chat-app", () => {
 				},
 			renameSession: (input) => backingStore.renameSession(input),
 			updateSessionTitle: (input) => backingStore.updateSessionTitle(input),
+			setSessionModel: (input) => backingStore.setSessionModel(input),
 			deleteSession: (input) => backingStore.deleteSession(input),
 			appendMessage: (input) => backingStore.appendMessage(input),
 			updateMessageContent: (input) => backingStore.updateMessageContent(input),

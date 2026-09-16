@@ -13,12 +13,12 @@ export function mountConsoleSmokeView(root: HTMLElement): () => void {
 	const cleanup = mountPetConsoleApp(root, fixtures);
 	// Enter through production controls so initial focus and close behavior match.
 	if (url.searchParams.get("section") === "ai") {
-		const activeId = fixtures.aiSettingsStore.getActiveConfigurationId();
+		const selectedId = fixtures.aiSettingsStore.getLastUsedModel()?.configurationId;
 		const action = scenario?.id === "ai-edit" ? "data-ai-configuration-edit"
 			: scenario?.id === "ai-models" ? "data-ai-configuration-add-model" : null;
-		if (action && activeId) {
+		if (action && selectedId) {
 			Array.from(root.querySelectorAll<HTMLButtonElement>(`[${action}]`))
-				.find((button) => button.getAttribute(action) === activeId)?.click();
+				.find((button) => button.getAttribute(action) === selectedId)?.click();
 		}
 	}
 	const sidebar = url.searchParams.get("sidebar");

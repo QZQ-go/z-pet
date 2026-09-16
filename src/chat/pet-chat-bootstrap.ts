@@ -1,8 +1,6 @@
 import { readAiCredentialStatus, type AiCredentialStatusReader } from '../ai/ai-chat-readiness';
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
-import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import {
-	getActiveAiSettings,
 	createStorageAiSettingsStore,
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
@@ -55,12 +53,12 @@ export interface MountDefaultPetChatAppResult {
 	mode: PetChatBootstrapMode;
 }
 
-async function createLazyDefaultPetChatAiResponder(aiSettingsStore: AiSettingsStore | undefined): Promise<PetChatResponder> {
+async function createLazyDefaultPetChatAiResponder(aiSettings: AiSettingsSnapshot): Promise<PetChatResponder> {
 	const { createDefaultPetChatAiResponder } = await import(
 		"./pet-chat-ai-responder"
 	);
 
-	return createDefaultPetChatAiResponder({ aiSettingsStore });
+	return createDefaultPetChatAiResponder({ aiSettings });
 }
 
 async function createLazyDefaultConversationTitleGenerator(
@@ -269,29 +267,22 @@ export async function mountDefaultPetChatApp(
 	const attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
 	const aiSettingsStore = await resolveDefaultAiSettingsStore(options);
 	const titleGenerator = options.titleGenerator ?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore);
-	const aiSettings = getActiveAiSettings(aiSettingsStore);
-	const routeCapability = options.routeCapability ?? (aiSettings && resolveAiModelRoute({
-		providerId: aiSettings.providerId,
-		modelId: aiSettings.modelId,
-		apiFormat: aiSettings.apiFormat,
-		model: aiSettings.models.find((model) => model.id === aiSettings.modelId),
-	}).toolCalls ? "pet-actions" : "text-only");
 	const dynamicCreateResponder: PetChatResponderFactory = async (settings) => {
 		// Creation is lazy: an unconfigured chat window must not initialize an AI request.
 		return options.createResponder
 			? options.createResponder(settings)
-			: createLazyDefaultPetChatAiResponder(aiSettingsStore);
+			: createLazyDefaultPetChatAiResponder(settings);
 	};
 	const controller = mountPetChatApp(root, {
-		createStoryResponder: async () => {
+		createStoryResponder: async (aiSettings) => {
 			const { createPetStoryResponder } = await import('../story/pet-story-responder');
-			return createPetStoryResponder({ aiSettingsStore });
+			return createPetStoryResponder({ aiSettingsStore, aiSettings });
 		},
 		createResponder: dynamicCreateResponder,
 		aiSettingsStore,
 		requireAiConfiguration: true,
 		readCredentialStatus: options.readCredentialStatus ?? readAiCredentialStatus,
-		routeCapability,
+		routeCapability: options.routeCapability,
 		companionIdentity: resolveDefaultCompanionIdentity(options),
 		onPetEmotionSuggested: options.onPetEmotionSuggested,
 		onPetActionSuggested: options.onPetActionSuggested,

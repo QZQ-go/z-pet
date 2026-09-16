@@ -143,10 +143,6 @@
   border-radius: 7px;
 }
 
-.pet-ai-config-card[data-ai-configuration-active="true"] {
-  background: var(--pet-ai-accent-softer);
-}
-
 .pet-ai-config-card__title-row {
   display: flex;
   align-items: center;
@@ -237,12 +233,39 @@
   min-width: 0;
 }
 
-.pet-ai-config-active-label {
-  width: 54px;
-  text-align: center;
-  color: var(--pet-ui-accent-hover);
+.pet-ai-config-card__model-summary,
+.pet-ai-config-card__test {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
-  font-weight: 600;
+  line-height: 1.5;
+}
+
+.pet-ai-config-card__test {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-ai-config-card__test-label,
+.pet-ai-config-card__test time {
+  flex: 0 0 auto;
+}
+
+.pet-ai-config-card__test-model {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pet-ai-config-card__test[data-ai-connection-test-status="success"] .pet-ai-config-card__test-label {
+  color: var(--pet-ui-accent-hover);
+}
+
+.pet-ai-config-card__test[data-ai-connection-test-status="failure"] .pet-ai-config-card__test-label {
+  color: var(--pet-ui-danger);
 }
 
 .pet-ai-config-card__actions > .pet-console-button {

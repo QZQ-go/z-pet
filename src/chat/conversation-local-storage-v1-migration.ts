@@ -66,6 +66,7 @@ export async function migrateLocalStorageV1ChatHistoryToSqlite(input: {
 				title: session.title,
 				titleSource: inferLegacySessionTitleSource(session.title),
 				createdAt: session.createdAt,
+				modelSelection: session.modelSelection,
 			});
 
 			const importedMessageIds = new Set<string>();

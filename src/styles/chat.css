@@ -1195,8 +1195,10 @@
 }
 
 .pet-chat-composer__route-chip {
+  display: block;
+  text-align: left;
   --pet-ui-route-chip-min-height: 32px;
-  --pet-ui-route-chip-max-width: max-content;
+  --pet-ui-route-chip-max-width: min(320px, 38vw);
   --pet-ui-route-chip-padding: 0 7px;
   --pet-ui-route-chip-font-size: 12.5px;
   --pet-ui-route-chip-bg: transparent;
@@ -1222,12 +1224,48 @@
   z-index: 12;
   width: max-content;
   min-width: min(220px, 70vw);
-  max-width: min(280px, 82vw);
+  max-width: min(360px, 82vw);
+  padding: 6px;
+}
+
+.pet-chat-composer__model-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 6px;
+}
+
+.pet-chat-composer__model-list {
+  max-height: min(320px, 42vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pet-chat-composer__model-group-label,
+.pet-chat-composer__model-empty {
+  padding: 6px 8px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--pet-ui-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .pet-chat-composer__route-option {
   justify-content: space-between;
   gap: 16px;
+}
+
+.pet-chat-composer__route-option > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.pet-chat-composer__route-option small {
+  display: block;
+  margin-top: 2px;
+  color: var(--pet-ui-text-muted);
+  font-size: 11px;
 }
 
 .pet-chat-send {

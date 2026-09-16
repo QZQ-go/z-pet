@@ -101,7 +101,7 @@ describe("console AI settings state", () => {
 		expect(controller.getSnapshot()).toMatchObject({
 			aiSettingsFormMode: "add-model",
 			aiSettingsFormStage: "connection-form",
-			aiSettingsEditingConfigurationId: null,
+			aiSettingsEditingConfigurationId: "configuration-1",
 		});
 
 		controller.setOpenAiConfigurationMenuId("configuration-1");

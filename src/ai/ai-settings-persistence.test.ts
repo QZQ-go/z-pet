@@ -221,3 +221,29 @@ describe('chat configuration lifecycle persistence', () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("independent model choices and historical connection tests", () => {
+  test("round trips default, last-used and sanitized test results without activation", async () => {
+    const appStore = createAppStoreStub();
+    const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    const first = store.saveConfiguration({ providerId: "openai", modelId: "first" });
+    const second = store.saveConfiguration({ providerId: "anthropic", modelId: "second" });
+    store.setDefaultChatModel({ configurationId: first.id, modelId: "first" });
+    store.setLastUsedModel({ configurationId: second.id, modelId: "second" });
+    expect(store.recordConnectionTest(first.id, {
+      modelId: "first", ok: true, testedAt: "2026-09-16T06:00:00Z",
+    }, first.testRevision)).toBe(true);
+    await store.refresh!();
+    const reloaded = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+    expect(reloaded.getDefaultChatModel()).toEqual({ configurationId: first.id, modelId: "first" });
+    expect(reloaded.getLastUsedModel()).toEqual({ configurationId: second.id, modelId: "second" });
+    expect(reloaded.getConfigurations()[0].connectionTest).toEqual({ modelId: "first", ok: true, testedAt: "2026-09-16T06:00:00.000Z" });
+    expect(appStore.state.state).not.toHaveProperty("activeConfigurationId");
+    const saved = reloaded.saveConfiguration(reloaded.getConfigurations()[0]);
+    expect(reloaded.recordConnectionTest(first.id, { modelId: "first", ok: true, testedAt: "2026-09-16T06:01:00Z" }, first.testRevision)).toBe(false);
+    expect(saved.testRevision).toBeGreaterThan(first.testRevision);
+    await reloaded.refresh!();
+    expect(reloaded.getConfigurations()[0].connectionTest).toBeUndefined();
+    expect(reloaded.getLastUsedModel()).toEqual({ configurationId: second.id, modelId: "second" });
+  });
+});

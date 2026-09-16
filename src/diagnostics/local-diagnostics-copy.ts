@@ -34,7 +34,7 @@ export interface ConsoleSavedAiConfigurationDiagnosticItem {
 	endpointKind: string | null;
 	baseURL: string | null;
 	credentialStatus: "configured" | "missing" | "unknown";
-	status: "active" | "inactive";
+	status: "configured";
 }
 
 export interface ConsoleSavedAiConfigurationDiagnostics {

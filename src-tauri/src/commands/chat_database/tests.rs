@@ -36,6 +36,7 @@ fn chat_create_session_input(
         title_generation_model_id: None,
         title_generation_error_code: None,
         suite_id: suite_id.map(ToOwned::to_owned),
+        model_selection: None,
         created_at: Some(created_at.to_string()),
     }
 }
@@ -309,6 +310,7 @@ mod sessions {
                 title_generation_model_id: None,
                 title_generation_error_code: None,
                 suite_id: None,
+                model_selection: None,
                 created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
             },
         )
@@ -1340,4 +1342,42 @@ mod action_events {
 
         let _ = fs::remove_dir_all(root);
     }
+}
+
+#[test]
+fn session_model_selection_migrates_and_survives_reopen_without_resolving_connections() {
+    let root = create_test_root();
+    let database_path = root.join("chat.sqlite");
+    let mut connection = Connection::open(&database_path).unwrap();
+    for migration in &CHAT_DATABASE_MIGRATIONS[..5] {
+        connection.execute_batch(migration).unwrap();
+    }
+    write_chat_database_schema_version(&connection, 5).unwrap();
+    connection.execute(
+        "INSERT INTO chat_sessions (id, title, created_at, updated_at) VALUES ('legacy', 'Old chat', '2026-09-16T01:00:00Z', '2026-09-16T01:00:00Z')",
+        [],
+    ).unwrap();
+    run_chat_database_migrations(&mut connection).unwrap();
+    assert_eq!(get_chat_session(&connection, "legacy").unwrap().unwrap().model_selection, None);
+
+    let mut input = chat_create_session_input(Some("new"), None, None, "2026-09-16T02:00:00Z");
+    input.model_selection = Some(ChatModelSelection {
+        configuration_id: "deleted-connection".into(),
+        model_id: "removed/model".into(),
+    });
+    let created = create_chat_session(&mut connection, &input).unwrap();
+    assert_eq!(created.model_selection, input.model_selection);
+    let selected = ChatModelSelection { configuration_id: "other-connection".into(), model_id: "model-b".into() };
+    set_chat_session_model(&connection, &ChatSetSessionModelInput {
+        session_id: "legacy".into(), model_selection: selected.clone(), updated_at: Some("2026-09-16T03:00:00Z".into()),
+    }).unwrap();
+    drop(connection);
+    initialize_chat_database_at_path(&database_path).unwrap();
+    let connection = Connection::open(&database_path).unwrap();
+    assert_eq!(get_chat_session(&connection, "legacy").unwrap().unwrap().model_selection, Some(selected.clone()));
+    assert_eq!(get_chat_session(&connection, "new").unwrap().unwrap().model_selection, input.model_selection);
+    let summaries = list_chat_sessions(&connection, &ChatListSessionsInput { limit: None, offset: None, include_archived: None }).unwrap();
+    assert_eq!(summaries.iter().find(|session| session.id == "legacy").unwrap().model_selection, Some(selected));
+    drop(connection);
+    let _ = fs::remove_dir_all(root);
 }

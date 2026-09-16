@@ -23,6 +23,7 @@ import type {
 	SearchMessagesInput,
 	SessionSummary,
 	SetCurrentMessageInput,
+	SetSessionModelInput,
 	UpdateSessionTitleInput,
 	UpdateSessionTitleResult,
 	UpdateMessageContentInput,
@@ -288,6 +289,9 @@ function toConversationSession(session: PetChatHistorySession): ConversationSess
 		messages: session.messages.map((message) => toConversationMessage(session.id, message)),
 	};
 
+	if (session.modelSelection) {
+		conversationSession.modelSelection = { ...session.modelSelection };
+	}
 	if (session.titleGeneratedAt) {
 		conversationSession.titleGeneratedAt = session.titleGeneratedAt;
 	}
@@ -337,6 +341,9 @@ function toHistorySession(session: ConversationSession): PetChatHistorySession {
 		messages: session.messages.map(toHistoryMessage),
 	};
 
+	if (session.modelSelection) {
+		historySession.modelSelection = { ...session.modelSelection };
+	}
 	if (session.titleGeneratedAt) {
 		historySession.titleGeneratedAt = session.titleGeneratedAt;
 	}
@@ -364,6 +371,7 @@ function cloneConversationMessage(message: ConversationMessage): ConversationMes
 function cloneConversationSession(session: ConversationSession): ConversationSession {
 	return {
 		...session,
+		modelSelection: session.modelSelection ? { ...session.modelSelection } : undefined,
 		messages: session.messages.map(cloneConversationMessage),
 	};
 }
@@ -413,6 +421,10 @@ function summarizeSession(session: ConversationSession): SessionSummary {
 		updatedAt: session.updatedAt,
 		messageCount: session.messages.length,
 	};
+
+	if (session.modelSelection) {
+		summary.modelSelection = { ...session.modelSelection };
+	}
 
 	if (session.currentMessageId) {
 		summary.currentMessageId = session.currentMessageId;
@@ -630,6 +642,9 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 				updatedAt: createdAt,
 				messages: [],
 			};
+			if (input.modelSelection) {
+				session.modelSelection = { ...input.modelSelection };
+			}
 			const suiteId = readString(input.suiteId);
 
 			if (suiteId) {
@@ -639,6 +654,14 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 			writeState([...state.sessions.filter((candidate) => candidate.id !== id), session], state.activeSessionId ?? id);
 
 			return cloneConversationSession(session);
+		},
+		async setSessionModel(input: SetSessionModelInput) {
+			const state = readState();
+			const updatedAt = normalizeDateString(input.updatedAt, nowIsoString());
+			const sessions = state.sessions.map((session) => session.id === input.sessionId
+				? { ...session, modelSelection: { ...input.modelSelection }, updatedAt }
+				: session);
+			writeState(sessions, state.activeSessionId);
 		},
 		async renameSession(input: RenameSessionInput) {
 			const state = readState();

@@ -116,7 +116,7 @@ describe("console app render model", () => {
 		expect(model.aiSettingsEditingConfigurationId).toBeNull();
 		expect(model.aiSettingsFormHasDraftApiKey).toBe(false);
 		expect(model.aiModelOptions).toContain("gpt-4o-mini");
-		expect(model.activeConfigurationId).toBe(activeConfiguration.id);
+		expect(model.defaultChatModel).toBeNull();
 		expect(model.titleTaskModel).toEqual({
 			configurationId: activeConfiguration.id,
 			modelId: "active-model",

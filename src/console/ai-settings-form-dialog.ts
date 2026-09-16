@@ -165,7 +165,7 @@ function getAiConnectionTestSaveBlocker({
 	if (!aiSettings.modelId.trim()) {
 		return {
 			field: "modelId",
-			message: "需要选择或输入默认模型后才能测试。",
+			message: "需要选择或输入测试模型后才能测试。",
 		};
 	}
 
@@ -253,7 +253,7 @@ function renderAiSettingsModelEditor({
 						</details>
 					</div>
 					<div class="pet-ai-config-model-item__actions">
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-default="${escapedModelId}" ${isDefault ? "disabled" : ""}>${isDefault ? "默认模型" : "设为默认"}</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-default="${escapedModelId}" ${isDefault ? "disabled" : ""}>${isDefault ? "测试模型" : "用于测试"}</button>
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-remove="${escapedModelId}" ${modelIds.length <= 1 ? "disabled" : ""}>移除</button>
 					</div>
 				</li>

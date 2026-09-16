@@ -60,7 +60,23 @@ pub(crate) struct ChatCreateSessionInput {
     title_generation_model_id: Option<String>,
     title_generation_error_code: Option<String>,
     suite_id: Option<String>,
+    model_selection: Option<ChatModelSelection>,
     created_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatModelSelection {
+    configuration_id: String,
+    model_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatSetSessionModelInput {
+    session_id: String,
+    model_selection: ChatModelSelection,
+    updated_at: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -256,6 +272,7 @@ pub(crate) struct ChatSession {
     title_generation_model_id: Option<String>,
     title_generation_error_code: Option<String>,
     suite_id: Option<String>,
+    model_selection: Option<ChatModelSelection>,
     created_at: String,
     updated_at: String,
     current_message_id: Option<String>,
@@ -273,6 +290,7 @@ pub(crate) struct ChatSessionSummary {
     title_generation_model_id: Option<String>,
     title_generation_error_code: Option<String>,
     suite_id: Option<String>,
+    model_selection: Option<ChatModelSelection>,
     created_at: String,
     updated_at: String,
     current_message_id: Option<String>,
@@ -376,6 +394,17 @@ pub(crate) fn chat_create_session(
     run_chat_database_command("chat_create_session", Some(payload), || {
         let mut connection = open_chat_database_connection(&app_handle)?;
         create_chat_session(&mut connection, &input)
+    })
+}
+
+#[tauri::command]
+pub(crate) fn chat_set_session_model(
+    app_handle: tauri::AppHandle,
+    input: ChatSetSessionModelInput,
+) -> Result<(), String> {
+    run_chat_database_command("chat_set_session_model", None, || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        set_chat_session_model(&connection, &input)
     })
 }
 

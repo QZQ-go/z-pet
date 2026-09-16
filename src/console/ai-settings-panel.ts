@@ -23,7 +23,6 @@ import {
 } from "./ai-settings-state";
 import {
 	createDraftFromConfiguration,
-	createSnapshotFromConfiguration,
 	getCredentialPolicyForSnapshot,
 	readAiSettingsFormDraft,
 	readConfigurationById,
@@ -213,6 +212,7 @@ export function mountAiSettingsPanelInteractions({
 	const defaultModelSelect = root.querySelector<HTMLSelectElement>(
 		"[data-ai-default-model-select]",
 	);
+	const defaultChatModelSelect = root.querySelector<HTMLSelectElement>("[data-ai-default-chat-model-select]");
 	const titleTaskModelSelect = root.querySelector<HTMLSelectElement>(
 		"[data-ai-title-task-model-select]",
 	);
@@ -257,14 +257,6 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const isModelManagementForm =
 		root.querySelector("[data-ai-model-management-section]") !== null;
-	const activateConfigurationActions = Array.from(
-		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-activate]"),
-	);
-	const deactivateConfigurationActions = Array.from(
-		root.querySelectorAll<HTMLButtonElement>(
-			"[data-ai-configuration-deactivate]",
-		),
-	);
 	const editConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-edit]"),
 	);
@@ -302,12 +294,7 @@ export function mountAiSettingsPanelInteractions({
 	const testConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"),
 	);
-	const modelSelectActions = Array.from(
-		root.querySelectorAll<HTMLSelectElement>("[data-ai-configuration-model-select]"),
-	);
-	const modelSelectMenus = Array.from(
-		root.querySelectorAll<HTMLElement>("[data-ai-configuration-model-menu]"),
-	);
+	const modelSelectMenus = defaultModelMenu ? [defaultModelMenu] : [];
 	const recommendedModelActions = Array.from(
 		root.querySelectorAll<HTMLInputElement>("[data-ai-recommended-model]"),
 	);
@@ -328,7 +315,7 @@ export function mountAiSettingsPanelInteractions({
 	)?.dataset.aiEditingConfiguration ?? null;
 
 	const { closeSelectMenus, mountSelectMenu } = createSelectMenuController({
-		menus: [...modelSelectMenus, ...(defaultModelMenu ? [defaultModelMenu] : [])],
+		menus: modelSelectMenus,
 	});
 
 	if (aiConfigurationOverviewId && overviewDialog) {
@@ -438,7 +425,7 @@ export function mountAiSettingsPanelInteractions({
 		if (!modelInput.value.trim()) {
 			return {
 				field: "modelId",
-				message: "需要选择或输入默认模型后才能测试。",
+				message: "需要选择或输入测试模型后才能测试。",
 			};
 		}
 
@@ -587,7 +574,7 @@ export function mountAiSettingsPanelInteractions({
 			modelItems = [...aiSettingsFormDraft.modelIds];
 			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiSettingsFormMode("add-model");
+			setAiSettingsFormMode("add-model", configuration.id);
 			aiSettingsFormStage = "connection-form";
 			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
@@ -686,7 +673,7 @@ export function mountAiSettingsPanelInteractions({
 
 			if (
 				event.target instanceof Node
-				&& [...modelSelectMenus, ...(defaultModelMenu ? [defaultModelMenu] : [])]
+				&& modelSelectMenus
 					.some((menu) => menu.contains(event.target as Node))
 			) {
 				return;
@@ -1137,54 +1124,6 @@ export function mountAiSettingsPanelInteractions({
 		});
 	}
 
-	modelSelectActions.forEach((action) => {
-		action.addEventListener("change", () => {
-			const configurationId = action.dataset.aiConfigurationModelSelect;
-			const modelId = action.value;
-
-			if (!configurationId || !modelId) {
-				return;
-			}
-
-			const configuration = readConfigurationById({
-				aiSettingsStore,
-				configurationId,
-			});
-
-			if (!configuration) {
-				return;
-			}
-
-		aiSettingsStore.saveConfiguration({
-			...createSnapshotFromConfiguration(configuration),
-			modelId,
-			modelIds: configuration.modelIds,
-			models: configuration.models,
-		});
-		const nextAiSettings = aiSettingsStore.getSnapshot();
-		aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
-		modelItems = [...aiSettingsFormDraft.modelIds];
-		modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
-			setAiSettings(nextAiSettings);
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiConnectionDiagnostic(null);
-			syncMarkup();
-		});
-	});
-	modelSelectMenus.forEach((menu) => {
-		const configurationId = menu.dataset.aiConfigurationModelMenu;
-		const select = configurationId
-			? modelSelectActions.find(
-					(action) => action.dataset.aiConfigurationModelSelect === configurationId,
-				) ?? null
-			: null;
-
-		mountSelectMenu({
-			menu,
-			select,
-		});
-	});
-
 	openAdvancedPageAction?.addEventListener("click", () => {
 		setOpenConfigurationMenu(null);
 		aiSettingsPage = "advanced";
@@ -1201,6 +1140,11 @@ export function mountAiSettingsPanelInteractions({
 		root.querySelector<HTMLElement>('.pet-ai-settings-nav [aria-current="page"]')?.focus();
 	});
 
+	defaultChatModelSelect?.addEventListener("change", () => {
+		aiSettingsStore.setDefaultChatModel(defaultChatModelSelect.value ? JSON.parse(defaultChatModelSelect.value) : null);
+		syncMarkup();
+	});
+
 	titleTaskModelSelect?.addEventListener("change", () => {
 		const selectedOption = titleTaskModelSelect.selectedOptions[0];
 		const configurationId = selectedOption?.dataset.aiTitleTaskConfigurationId;
@@ -1214,46 +1158,6 @@ export function mountAiSettingsPanelInteractions({
 
 		aiSettingsStore.setTitleTaskModel({ configurationId, modelId });
 		syncMarkup();
-	});
-
-	activateConfigurationActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			const configurationId = action.dataset.aiConfigurationActivate;
-
-			if (!configurationId) {
-				return;
-			}
-
-			aiSettingsStore.activateConfiguration(configurationId);
-			const nextAiSettings = aiSettingsStore.getSnapshot();
-			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
-			modelItems = [...aiSettingsFormDraft.modelIds];
-			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
-			setAiSettings(nextAiSettings);
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiConnectionDiagnostic(null);
-			syncMarkup();
-		});
-	});
-
-	deactivateConfigurationActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			const configurationId = action.dataset.aiConfigurationDeactivate;
-
-			if (!configurationId) {
-				return;
-			}
-
-			aiSettingsStore.deactivateConfiguration(configurationId);
-			const nextAiSettings = aiSettingsStore.getSnapshot();
-			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
-			modelItems = [...aiSettingsFormDraft.modelIds];
-			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
-			setAiSettings(nextAiSettings);
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiConnectionDiagnostic(null);
-			syncMarkup();
-		});
 	});
 
 	deleteConfigurationActions.forEach((action) => {
@@ -1305,11 +1209,13 @@ export function mountAiSettingsPanelInteractions({
 				createAiSettingsConnectionTestSnapshot(configuration),
 			)
 				.then((diagnostic) => {
+					aiSettingsStore.recordConnectionTest(configuration.id, { ...diagnostic, testedAt: new Date().toISOString() }, configuration.testRevision);
 					setAiConnectionDiagnostic(diagnostic);
 					showAiConnectionTestResultToast({ diagnostic, toastController });
 				})
 				.catch(() => {
 					const diagnostic = createAiSettingsConnectionTestFailureDiagnostic(configuration);
+					aiSettingsStore.recordConnectionTest(configuration.id, { ...diagnostic, testedAt: new Date().toISOString() }, configuration.testRevision);
 					setAiConnectionDiagnostic(diagnostic);
 					showAiConnectionTestResultToast({ diagnostic, toastController });
 				})

@@ -15,6 +15,7 @@ import type {
 	RenameSessionInput,
 	SearchMessagesInput,
 	SetCurrentMessageInput,
+	SetSessionModelInput,
 	UpdateSessionTitleInput,
 	UpdateMessageContentInput,
 } from './conversation-store';
@@ -198,6 +199,9 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 				return await memoryStore.getSession(input as GetSessionInput) as T;
 			case 'chat_create_session':
 				return await memoryStore.createSession(input as CreateSessionInput) as T;
+			case 'chat_set_session_model':
+				await memoryStore.setSessionModel(input as SetSessionModelInput);
+				return undefined as T;
 			case 'chat_rename_session':
 				await memoryStore.renameSession(input as RenameSessionInput);
 				return undefined as T;

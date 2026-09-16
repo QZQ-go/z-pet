@@ -127,7 +127,7 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
-	activeConfigurationId: string | null;
+	defaultChatModel: AiTitleTaskModelConfig | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -515,7 +515,7 @@ export function renderConsoleMarkup({
 	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
 	aiConfigurations,
-	activeConfigurationId,
+	defaultChatModel,
 	titleTaskModel,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
@@ -597,7 +597,7 @@ export function renderConsoleMarkup({
 							aiSettingsFormHasDraftApiKey,
 							aiModelOptions,
 							aiConfigurations,
-							activeConfigurationId,
+							defaultChatModel,
 							titleTaskModel,
 							aiCredentialStore,
 							aiConnectionDiagnostic,

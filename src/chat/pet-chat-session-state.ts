@@ -1,6 +1,7 @@
 import { isAiChatErrorKind, type AiChatErrorKind } from '../ai/ai-chat-events';
 import type {
 	ConversationMessage,
+	ConversationModelSelection,
 	ConversationMessageAttachment,
 	ConversationMessageMetadata,
 	ConversationSession,
@@ -25,6 +26,7 @@ export interface PetChatMessage {
 export interface PetChatSession {
 	id: string;
 	suiteId?: string;
+	modelSelection?: ConversationModelSelection;
 	title?: string;
 	titleSource?: ConversationSessionTitleSource;
 	titleGeneratedAt?: string;
@@ -116,6 +118,7 @@ export function hydrateConversationSession(session: ConversationSession): PetCha
 	return {
 		id: session.id,
 		suiteId: session.suiteId,
+		modelSelection: session.modelSelection ? { ...session.modelSelection } : undefined,
 		title: session.title,
 		titleSource: session.titleSource,
 		titleGeneratedAt: session.titleGeneratedAt,
@@ -144,6 +147,7 @@ export function hydrateConversationSessionSummary(summary: SessionSummary): PetC
 	const session: PetChatSession = {
 		id: summary.id,
 		suiteId: summary.suiteId,
+		modelSelection: summary.modelSelection ? { ...summary.modelSelection } : undefined,
 		title: summary.title,
 		titleSource: summary.titleSource,
 		titleGeneratedAt: summary.titleGeneratedAt,

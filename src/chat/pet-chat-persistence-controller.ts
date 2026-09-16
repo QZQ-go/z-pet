@@ -23,6 +23,7 @@ export interface PetChatPersistenceController {
 	replacePersistedSessionIds(sessionIds: readonly string[]): void;
 	persistActiveSession(sessionId: string | undefined): void;
 	persistSessionCreated(session: PetChatSession): void;
+	persistSessionModel(session: PetChatSession): void;
 	persistSessionRenamed(session: PetChatSession): void;
 	persistSessionDeleted(deletedSessionId: string, nextActiveSessionId: string | undefined): void;
 	persistMessageAppended(session: PetChatSession, message: PetChatMessage): void;
@@ -90,6 +91,7 @@ export function createPetChatPersistenceController({
 			titleSource,
 			createdAt: toPersistedDate(session.createdAt),
 			suiteId: session.suiteId,
+			modelSelection: session.modelSelection ? { ...session.modelSelection } : undefined,
 		}).then(() => {
 			persistedSessionIds.add(session.id);
 		});
@@ -139,9 +141,26 @@ export function createPetChatPersistenceController({
 					titleSource: session.titleSource ?? 'default',
 					createdAt: toPersistedDate(session.createdAt),
 					suiteId: session.suiteId,
+					modelSelection: session.modelSelection ? { ...session.modelSelection } : undefined,
 				});
 				persistedSessionIds.add(session.id);
 				await store.setActiveSession({ sessionId: session.id });
+			});
+		},
+
+		persistSessionModel(session) {
+			const store = conversationStore;
+			if (!store || !session.modelSelection) {
+				return;
+			}
+
+			markLocalConversationChanged();
+			const sessionId = session.id;
+			const modelSelection = { ...session.modelSelection };
+			const updatedAt = toPersistedDate(session.updatedAt);
+			queue(async () => {
+				await ensureSessionPersisted(session);
+				await store.setSessionModel({ sessionId, modelSelection, updatedAt });
 			});
 		},
 

@@ -1,7 +1,19 @@
 use super::{
     sanitize::sanitize_chat_message_metadata, ChatActionEvent, ChatMessage, ChatMessageAttachment,
-    ChatMessageMetadata, ChatSessionSummary,
+    ChatMessageMetadata, ChatModelSelection, ChatSessionSummary,
 };
+
+pub(super) fn read_chat_model_selection(
+    row: &rusqlite::Row<'_>,
+    offset: usize,
+) -> rusqlite::Result<Option<ChatModelSelection>> {
+    let configuration_id: Option<String> = row.get(offset)?;
+    let model_id: Option<String> = row.get(offset + 1)?;
+    Ok(configuration_id.zip(model_id).map(|(configuration_id, model_id)| ChatModelSelection {
+        configuration_id,
+        model_id,
+    }))
+}
 
 pub(super) fn read_chat_session_summary(
     row: &rusqlite::Row<'_>,
@@ -20,6 +32,7 @@ pub(super) fn read_chat_session_summary(
         archived_at: row.get(10)?,
         message_count: row.get(11)?,
         preview: row.get(12)?,
+        model_selection: read_chat_model_selection(row, 13)?,
     })
 }
 

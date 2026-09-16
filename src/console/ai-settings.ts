@@ -3,6 +3,7 @@ import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type {
 	AiConnectionModel,
+	AiModelSelection,
 	AiSettingsConfiguration,
 	AiTitleTaskModelConfig,
 } from "../ai/ai-settings-store";
@@ -49,9 +50,11 @@ function getEnabledAiConfigurationModels(
 function renderAiTitleTaskModelSetting({
 	aiConfigurations,
 	titleTaskModel,
+	defaultChatModel,
 }: {
 	aiConfigurations: readonly AiSettingsConfiguration[];
 	titleTaskModel: AiTitleTaskModelConfig | null;
+	defaultChatModel: AiModelSelection | null;
 }): string {
 	let optionIndex = 0;
 	const options = aiConfigurations
@@ -77,11 +80,29 @@ function renderAiTitleTaskModelSetting({
 			return models ? `<optgroup label="${escapeHtml(serviceName)}">${models}</optgroup>` : "";
 		})
 		.join("");
+	const defaultOptions = aiConfigurations.map((configuration) => {
+		const serviceName = getAiServiceName(configuration.providerId, configuration.servicePresetId, configuration.serviceName);
+		const models = getEnabledAiConfigurationModels(configuration).map((model) => {
+			const selected = defaultChatModel?.configurationId === configuration.id && defaultChatModel.modelId === model.id;
+			return `<option value="${escapeHtml(JSON.stringify({ configurationId: configuration.id, modelId: model.id }))}" ${selected ? "selected" : ""}>${escapeHtml(model.displayName ?? model.id)}</option>`;
+		}).join("");
+		return models ? `<optgroup label="${escapeHtml(serviceName)}">${models}</optgroup>` : "";
+	}).join("");
 	const hasOptions = options.length > 0;
 
 	return `
 		<section class="pet-ai-advanced-section" data-ai-title-task-model-setting aria-labelledby="ai-title-task-heading">
 			<h3 id="ai-title-task-heading">会话</h3>
+			<div class="pet-ai-advanced-setting-row">
+				<div class="pet-ai-advanced-setting-row__copy">
+					<label for="console-ai-default-chat-model">新会话默认模型</label>
+					<p id="ai-default-chat-model-help">聊天中可随时切换；已有会话保留自己的选择。</p>
+				</div>
+				<select id="console-ai-default-chat-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-default-chat-model-select aria-describedby="ai-default-chat-model-help" ${hasOptions ? "" : "disabled"}>
+					<option value="" ${defaultChatModel ? "" : "selected"}>最近使用的模型</option>
+					${defaultOptions}
+				</select>
+			</div>
 			<div class="pet-ai-advanced-setting-row">
 				<div class="pet-ai-advanced-setting-row__copy">
 					<label for="console-ai-title-task-model">自动命名</label>
@@ -107,7 +128,7 @@ export function renderAiSettingsPanel({
 	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
 	aiConfigurations,
-	activeConfigurationId,
+	defaultChatModel,
 	titleTaskModel,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
@@ -125,7 +146,7 @@ export function renderAiSettingsPanel({
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
-	activeConfigurationId: string | null;
+	defaultChatModel: AiModelSelection | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -133,17 +154,13 @@ export function renderAiSettingsPanel({
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
 }): string {
-	const configurationGroups = groupAiConfigurations(
-		aiConfigurations,
-		activeConfigurationId,
-	);
+	const configurationGroups = groupAiConfigurations(aiConfigurations);
 	const configurationCards =
 		aiConfigurations.length > 0
 			? configurationGroups
 					.map((group) =>
 						renderAiConfigurationCard({
 							group,
-							activeConfigurationId,
 							isTestingAiConnection,
 							aiCredentialStore,
 							openMenuId: openAiConfigurationMenuId,
@@ -169,7 +186,7 @@ export function renderAiSettingsPanel({
 			<section class="pet-console-panel" data-console-panel="ai">
 				${navigation}
 				<div class="pet-ai-advanced-list">
-					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel })}
+					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel })}
 				</div>
 				${renderAiSettingsFormDialog({
 					aiSettings,
@@ -198,7 +215,6 @@ export function renderAiSettingsPanel({
 			${renderAiConfigurationOverviewDialog({
 				configurationId: aiConfigurationOverviewId,
 				aiConfigurations,
-				activeConfigurationId,
 				aiCredentialStore,
 			})}
 			${renderAiSettingsFormDialog({

@@ -238,17 +238,17 @@ export function renderAiDefaultModelSelector({
 
 	return `
 		<div class="pet-ai-config-form-row pet-ai-config-form-row--default-model">
-			<span class="pet-ai-config-form-row__label">默认模型 *</span>
+			<span class="pet-ai-config-form-row__label">测试模型 *</span>
 			<div class="pet-ai-config-form-row__control pet-ai-config-default-model">
 				<input id="console-ai-model" data-ai-setting="modelId" data-ai-credential-ref="${escapeHtml(aiSettings.credentialRef ?? "")}" type="hidden" value="${escapedCurrentModelId}" />
 				<div class="pet-ai-config-default-model__selector">
-					<select id="console-ai-default-model" class="${PET_CONSOLE_UI_CLASSES.select} pet-ai-config-native-select" data-ai-default-model-select aria-label="默认模型" aria-hidden="true" tabindex="-1">
+					<select id="console-ai-default-model" class="${PET_CONSOLE_UI_CLASSES.select} pet-ai-config-native-select" data-ai-default-model-select aria-label="测试模型" aria-hidden="true" tabindex="-1">
 						${optionMarkup}
 					</select>
 					${renderDefaultModelSelectMenu({
 						groups: modelOptionGroups,
 						currentModelId: aiSettings.modelId,
-						ariaLabel: "默认模型",
+						ariaLabel: "测试模型",
 						menuAttribute: "data-ai-default-model-menu",
 						optionAttribute: "data-ai-default-model-option",
 					})}

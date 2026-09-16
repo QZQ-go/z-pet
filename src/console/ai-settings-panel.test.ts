@@ -531,42 +531,29 @@ describe("ai-settings-panel", () => {
 		saveConfigAction.click();
 
 		await vi.waitFor(() =>
-			expect(aiCredentialStore.getCredential(aiSettingsStore.getSnapshot().credentialRef ?? "anthropic", "anthropic")).toBe(
+			expect(aiCredentialStore.getCredential(aiSettingsStore.getConfigurations().find((configuration) => configuration.providerId === "anthropic")!.credentialRef, "anthropic")).toBe(
 				"new-anthropic-key",
 			),
 		);
-		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+		expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.providerId === "anthropic")).toMatchObject({
 			providerId: "anthropic",
 			servicePresetId: "anthropic",
 			apiFormat: "anthropic-messages",
 			modelId: "claude-sonnet-4-5",
 			baseURL: "https://api.anthropic.com/v1",
 		});
-		expect(
-			root.querySelector("[data-ai-configuration-card]")?.textContent,
-		).toContain("密钥已保存");
-		expect(
-			root
-				.querySelector("[data-ai-configuration-card]")
-				?.classList.contains("pet-ui-surface-card"),
-		).toBe(false);
-		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(
-			2,
-		);
-		const configurationCards = Array.from(
-			root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"),
-		);
-		expect(
-			configurationCards[0]?.textContent,
-		).toContain("Anthropic");
-		expect(configurationCards[0]?.dataset.aiConfigurationActive).toBe("true");
-		expect(
-			configurationCards[1]?.textContent,
-		).toContain("OpenAI-compatible endpoint");
+		expect(aiSettingsStore.getSnapshot().providerId).toBe("openai-compatible");
+		const configurationCards = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"));
+		expect(configurationCards).toHaveLength(2);
+		expect(configurationCards[0]?.textContent).toContain("OpenAI-compatible endpoint");
+		expect(configurationCards[1]?.textContent).toContain("Anthropic");
+		expect(configurationCards[1]?.textContent).toContain("密钥已保存");
+		expect(configurationCards[0]?.dataset.aiConfigurationActive).toBeUndefined();
+
 		expect(root.textContent).toContain("claude-sonnet-4-5");
 	});
 
-	it("groups one service endpoint into one card with model selection", () => {
+	it("shows saved connection models without a chat model switch", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -601,39 +588,12 @@ describe("ai-settings-panel", () => {
 		expect(cards[0]?.textContent).not.toContain("凭据状态");
 		expect(cards[0]?.textContent).not.toContain("https://rehdasu.cn/v1");
 
-		const modelSelect = cards[0]?.querySelector<HTMLSelectElement>(
-			"[data-ai-configuration-model-select]",
-		);
-		if (!modelSelect) {
-			throw new Error("Expected grouped AI model selector to mount");
-		}
-		expect(modelSelect.classList.contains("pet-ai-config-native-select")).toBe(true);
-		expect(modelSelect.getAttribute("aria-hidden")).toBe("true");
-		expect(
-			cards[0]?.querySelector("[data-ai-configuration-model-menu] .pet-ui-select-menu__trigger")
-				?.textContent,
-		).toContain("gpt-5.5");
-		expect(
-			cards[0]?.querySelector("[data-ai-configuration-diagnostic-open]"),
-		).toBeNull();
+		expect(cards[0]?.querySelector("[data-ai-configuration-model-select]")).toBeNull();
+		expect(cards[0]?.querySelector("[data-ai-configuration-activate]")).toBeNull();
+		expect(cards[0]?.textContent).toContain("gpt-5.4");
+		expect(cards[0]?.textContent).toContain("gpt-5.5");
+		expect(cards[0]?.textContent).toContain("未测试");
 		expect(root.textContent).not.toContain("https://rehdasu.cn/v1");
-
-		expect(Array.from(modelSelect.options).map((option) => option.textContent)).toEqual([
-			"gpt-5.5",
-			"gpt-5.4",
-		]);
-		expect(modelSelect.value).toBe("gpt-5.5");
-
-		modelSelect.value = "gpt-5.4";
-		modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
-
-		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
-			providerId: "openai-compatible",
-			modelId: "gpt-5.4",
-			apiFormat: "openai-responses",
-			baseURL: "https://rehdasu.cn/v1",
-		});
-		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
 
 		const addModelAction = root.querySelector<HTMLButtonElement>(
 			"[data-ai-configuration-add-model]",
@@ -666,7 +626,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector('[data-ai-setting="apiFormat"]')).toBeNull();
 	});
 
-	it("lets users choose a title task model without changing the active chat model", () => {
+	it("keeps new-session defaults, title models and recent chat selection independent", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore();
@@ -706,7 +666,7 @@ describe("ai-settings-panel", () => {
 		expect(advancedSettingsAction.getAttribute("aria-current")).toBe("false");
 		advancedSettingsAction.click();
 		expect(root.querySelector('[data-ai-settings-page-open="advanced"]')?.getAttribute("aria-current")).toBe("page");
-		expect(root.querySelector('[data-ai-title-task-model-setting] label')?.textContent).toBe("自动命名");
+		expect(root.querySelector('label[for="console-ai-title-task-model"]')?.textContent).toBe("自动命名");
 
 		const titleTaskModelSelect = root.querySelector<HTMLSelectElement>(
 			"[data-ai-title-task-model-select]",
@@ -736,7 +696,7 @@ describe("ai-settings-panel", () => {
 		});
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai-compatible",
-			modelId: "gpt-5.5",
+			modelId: "gpt-5.4-mini",
 			apiFormat: "openai-responses",
 			baseURL: "https://rehdasu.cn/v1",
 		});
@@ -753,7 +713,22 @@ describe("ai-settings-panel", () => {
 		);
 
 		expect(aiSettingsStore.getTitleTaskModel()).toBeNull();
-		expect(aiSettingsStore.getSnapshot().modelId).toBe("gpt-5.5");
+		expect(aiSettingsStore.getSnapshot().modelId).toBe("gpt-5.4-mini");
+
+		const lastUsedModel = aiSettingsStore.getLastUsedModel();
+		const defaultChatModelSelect = root.querySelector<HTMLSelectElement>("[data-ai-default-chat-model-select]")!;
+		expect(defaultChatModelSelect.value).toBe("");
+		defaultChatModelSelect.value = JSON.stringify({ configurationId: configuration.id, modelId: "gpt-5.4-mini" });
+		defaultChatModelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(aiSettingsStore.getDefaultChatModel()).toEqual({ configurationId: configuration.id, modelId: "gpt-5.4-mini" });
+		expect(aiSettingsStore.getLastUsedModel()).toEqual(lastUsedModel);
+		expect(aiSettingsStore.getTitleTaskModel()).toBeNull();
+		const defaultAfterRender = root.querySelector<HTMLSelectElement>("[data-ai-default-chat-model-select]")!;
+		expect(JSON.parse(defaultAfterRender.value).modelId).toBe("gpt-5.4-mini");
+		defaultAfterRender.value = "";
+		defaultAfterRender.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(aiSettingsStore.getDefaultChatModel()).toBeNull();
+		expect(aiSettingsStore.getLastUsedModel()).toEqual(lastUsedModel);
 
 		const backAction = root.querySelector<HTMLButtonElement>(
 			"[data-ai-settings-page-back]",
@@ -851,7 +826,7 @@ describe("ai-settings-panel", () => {
 			.toBe("unsaved-manual-model-key");
 	});
 
-	it("replaces the edited configuration when editable identity fields change", async () => {
+	it("preserves the edited connection identity when editable fields change", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -904,7 +879,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		const [updatedConfiguration] = aiSettingsStore.getConfigurations();
-		expect(updatedConfiguration.id).not.toBe(originalConfiguration.id);
+		expect(updatedConfiguration.id).toBe(originalConfiguration.id);
 		expect(updatedConfiguration.credentialRef).toBe(originalConfiguration.credentialRef);
 		expect(withoutCredentialRefs(updatedConfiguration)).toMatchObject({
 			serviceName: "ICU Renamed",
@@ -1629,7 +1604,7 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("gpt-4.1-mini");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "AI 配置已保存",
-			message: "已更新聊天连接和模型。",
+			message: "连接和模型已保存。",
 			tone: "success",
 		});
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
@@ -1687,7 +1662,7 @@ describe("ai-settings-panel", () => {
 		modelInput.value = "";
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
 		expect(testSaveAction.disabled).toBe(true);
-		expect(disabledReason.textContent).toContain("需要选择或输入默认模型");
+		expect(disabledReason.textContent).toContain("需要选择或输入测试模型");
 		expect(root.querySelector<HTMLElement>('[data-ai-field-feedback="modelId"]')?.hidden).toBe(true);
 	});
 
@@ -1866,10 +1841,36 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "AI 连接已测试并保存",
-			message: "默认连接测试成功，可以开始使用。",
+			message: "所选模型测试通过。",
 			tone: "success",
 		});
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain("openai-compatible-key");
+	});
+
+	it("keeps an edited connection in the form after a failed test without changing the recent chat selection", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({ providerId: "openai", modelId: "gpt-4o-mini" });
+		const otherConnection = aiSettingsStore.saveConfiguration({ providerId: "anthropic", modelId: "claude-sonnet-4-5" });
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		await aiCredentialStore.setCredential(otherConnection.credentialRef, "other-key");
+		const lastUsedModel = aiSettingsStore.getLastUsedModel();
+		const calls: unknown[] = [];
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore, aiCredentialStore,
+			aiConnectionTester: async (input) => {
+				calls.push(input);
+				return { ok: false, providerId: input.providerId, modelId: input.modelId, apiFormat: "anthropic-messages", endpointKind: "messages", credentialSource: "stored", errorKind: "model-unavailable" };
+			},
+		});
+		openAiPanel(root);
+		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-edit]")).find((button) => button.dataset.aiConfigurationEdit === otherConnection.id)!.click();
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-test-save]")!.click();
+		await vi.waitFor(() => expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.id === otherConnection.id)?.connectionTest?.ok).toBe(false));
+		expect(calls).toEqual([expect.objectContaining({ providerId: "anthropic", modelId: "claude-sonnet-4-5", credentialRef: otherConnection.credentialRef })]);
+		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value).toBe("claude-sonnet-4-5");
+		expect(root.querySelector<HTMLSelectElement>('[data-ai-setting="providerId"]')?.value).toBe("anthropic");
+		expect(aiSettingsStore.getLastUsedModel()).toEqual(lastUsedModel);
+		expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.id === otherConnection.id)?.connectionTest).toMatchObject({ ok: false, modelId: "claude-sonnet-4-5" });
 	});
 
 	it("keeps the form open and maps failed test diagnostics to the relevant field", async () => {
@@ -2258,7 +2259,7 @@ describe("ai-settings-panel", () => {
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
 		saveConfigAction.click();
 		await vi.waitFor(() => {
-			expect(aiSettingsStore.getSnapshot().modelId).toBe(maliciousModelId);
+			expect(aiSettingsStore.getConfigurations().some((configuration) => configuration.modelId === maliciousModelId)).toBe(true);
 		});
 
 		expect(root.querySelector("[data-ai-model-xss]")).toBeNull();
@@ -2290,7 +2291,7 @@ describe("ai-settings-panel", () => {
 			if (!trigger || !menu) throw new Error("Expected connection menu controls to mount");
 			const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
 			expect(items.map((item) => item.textContent?.trim())).toEqual([
-				"查看概览", "测试连接", "停止使用", "删除",
+				"查看概览", "删除",
 			]);
 			expect(menu.hidden).toBe(true);
 			trigger.focus();
@@ -2326,7 +2327,7 @@ describe("ai-settings-panel", () => {
 		}
 	});
 
-	it("activates, tests, and deletes saved AI configurations from the configuration list", async () => {
+	it("tests and deletes a saved connection without selecting it for chat", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const calls: unknown[] = [];
@@ -2374,72 +2375,21 @@ describe("ai-settings-panel", () => {
 			Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]")).find(
 				(card) => card.dataset.aiConfigurationCard === anthropicConfig.id,
 			);
-		const activateAction = findConfigurationAction(
-			"data-ai-configuration-activate",
-		);
+		const previousSelection = aiSettingsStore.getLastUsedModel();
 		const testAction = findConfigurationAction("data-ai-configuration-test");
-		const deleteAction = findConfigurationAction("data-ai-configuration-delete");
-		if (!activateAction || !testAction || !deleteAction) {
-			throw new Error("Expected AI configuration actions to mount");
-		}
-
-		activateAction.click();
-
-		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
-			providerId: "anthropic",
-			modelId: "claude-sonnet-4-5",
-			baseURL: "https://api.anthropic.com/v1",
-		});
-		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
-		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
-		expect(root.querySelector("[data-ai-provider-workspace]")).not.toBeNull();
-		expect(
-			findConfigurationCard()?.dataset.aiConfigurationActive,
-		).toBe("true");
-		expect(
-			root.querySelector("[data-ai-configuration-card]")?.getAttribute(
-				"data-ai-configuration-card",
-			),
-		).toBe(anthropicConfig.id);
-		const deactivateAction = findConfigurationAction(
-			"data-ai-configuration-deactivate",
-		);
-		if (!deactivateAction) {
-			throw new Error("Expected AI configuration deactivate action to mount");
-		}
-		expect(deactivateAction.textContent).toContain("停止使用");
-		expect(deactivateAction.closest('[role="menu"]')).not.toBeNull();
-		expect(findConfigurationCard()?.textContent).toContain("使用中");
-
-		deactivateAction.click();
-
-		expect(aiSettingsStore.getActiveConfigurationId()).toBeNull();
-		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
-			providerId: "openai",
-			modelId: "gpt-4o-mini",
-		});
-		expect(
-			findConfigurationCard()?.dataset.aiConfigurationActive,
-		).toBe("false");
-		expect(findConfigurationCard()?.textContent).not.toContain("未使用");
-		expect(
-			findConfigurationAction("data-ai-configuration-activate")?.textContent?.trim(),
-		).toBe("使用");
-
-		findConfigurationAction("data-ai-configuration-activate")?.click();
-
-		const activeTestAction = findConfigurationAction(
-			"data-ai-configuration-test",
-		);
-		if (!activeTestAction) {
-			throw new Error("Expected active AI configuration test action to mount");
-		}
-
-		activeTestAction.click();
+		expect(findConfigurationAction("data-ai-configuration-activate")).toBeUndefined();
+		expect(findConfigurationAction("data-ai-configuration-deactivate")).toBeUndefined();
+		expect(findConfigurationCard()?.dataset.aiConfigurationActive).toBeUndefined();
+		expect(testAction?.closest('[role="menu"]')).toBeNull();
+		testAction?.click();
 
 		await vi.waitFor(() => {
 			expect(calls).toHaveLength(1);
 		});
+		expect(aiSettingsStore.getLastUsedModel()).toEqual(previousSelection);
+		await vi.waitFor(() => expect(findConfigurationCard()?.textContent).toContain("测试通过"));
+		expect(aiSettingsStore.getConfigurations().find((configuration) => configuration.id === anthropicConfig.id)?.connectionTest).toMatchObject({ ok: true, modelId: "claude-sonnet-4-5", testedAt: expect.any(String) });
+		expect(findConfigurationCard()?.textContent).not.toContain("secret");
 		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "正在测试 AI 连接",

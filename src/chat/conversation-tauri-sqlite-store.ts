@@ -20,6 +20,7 @@ import type {
 	SearchMessagesInput,
 	SessionSummary,
 	SetCurrentMessageInput,
+	SetSessionModelInput,
 	UpdateSessionTitleInput,
 	UpdateSessionTitleResult,
 	UpdateMessageContentInput,
@@ -39,6 +40,7 @@ export type ConversationTauriSqliteDriver = {
 	listSessions(input?: ListSessionsInput): Promise<SessionSummary[]>;
 	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
 	createSession(input?: CreateSessionInput): Promise<ConversationSession>;
+	setSessionModel(input: SetSessionModelInput): Promise<void>;
 	renameSession(input: RenameSessionInput): Promise<void>;
 	updateSessionTitle(input: UpdateSessionTitleInput): Promise<UpdateSessionTitleResult>;
 	deleteSession(input: DeleteSessionInput): Promise<void>;
@@ -74,6 +76,9 @@ export function createConversationTauriSqliteDriver(
 		},
 		createSession(input = {}) {
 			return invokeCommand<ConversationSession>('chat_create_session', { input });
+		},
+		setSessionModel(input) {
+			return invokeCommand<void>('chat_set_session_model', { input });
 		},
 		renameSession(input) {
 			return invokeCommand<void>('chat_rename_session', { input });
@@ -126,6 +131,9 @@ export function createConversationTauriSqliteStore(
 		},
 		createSession(input) {
 			return driver.createSession(input);
+		},
+		setSessionModel(input) {
+			return driver.setSessionModel(input);
 		},
 		renameSession(input) {
 			return driver.renameSession(input);
