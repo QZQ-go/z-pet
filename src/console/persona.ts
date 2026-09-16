@@ -161,7 +161,7 @@ export function renderPetTraitsPanel({
 	});
 	const traitsPreviewActionsMarkup = `
 		<button
-			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-traits-preview__menu-trigger"
+			class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-image-preview__menu-trigger pet-console-traits-preview__menu-trigger"
 			type="button"
 			data-traits-preview-menu-trigger
 			aria-label="更多操作"
@@ -179,7 +179,7 @@ export function renderPetTraitsPanel({
 			${idlePreviewMarkup}
 			${renderDividerEditor({ dividerPercent })}
 		`.trim(),
-		className: "pet-console-traits-preview__stage",
+		className: "pet-console-image-preview pet-console-traits-preview__stage",
 		variant: "object-detail",
 		actionMarkup: traitsPreviewActionsMarkup,
 	});

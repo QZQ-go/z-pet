@@ -54,6 +54,35 @@ describe("divider-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
+	it("opens the preview menu with arrow keys and returns focus on Escape", () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+		});
+		const trigger = root.querySelector<HTMLButtonElement>("[data-traits-preview-menu-trigger]")!;
+		const menu = root.querySelector<HTMLElement>("[data-traits-preview-menu]")!;
+		const action = root.querySelector<HTMLButtonElement>("[data-traits-divider-open]")!;
+
+		trigger.focus();
+		trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+		expect(menu.hidden).toBe(false);
+		expect(trigger.getAttribute("aria-expanded")).toBe("true");
+		expect(document.activeElement).toBe(action);
+
+		action.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(menu.hidden).toBe(true);
+		expect(trigger.getAttribute("aria-expanded")).toBe("false");
+		expect(document.activeElement).toBe(trigger);
+
+		trigger.click();
+		trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(menu.hidden).toBe(true);
+		expect(document.activeElement).toBe(trigger);
+		cleanup();
+	});
+
 	it("opens divider calibration directly over the traits preview", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

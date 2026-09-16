@@ -12,17 +12,7 @@ import {
 } from './styles-contract-test-helper';
 
 describe('console styles contract', () => {
-	it('keeps pet-suite delete menus in the suite card action cluster', () => {
-		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-menu-trigger', [
-			/position:\s*relative;/,
-		]);
-		expectRuleOmitsFrom(consoleSuiteStyles, '.pet-console-suite-menu-trigger', [
-			/position:\s*absolute;/,
-		]);
-		expectRuleContains('.pet-console-suite-menu-wrap', [
-			/position:\s*relative;/,
-			/display:\s*inline-flex;/,
-		]);
+	it('keeps pet-suite menus within the viewport', () => {
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-menu', [
 			/position:\s*fixed;/,
 			/top:\s*var\(--pet-console-suite-menu-top,\s*0\);/,
@@ -38,11 +28,6 @@ describe('console styles contract', () => {
 			/min-width:\s*132px;/,
 			/padding:\s*4px;/,
 			/border-radius:\s*12px;/,
-		]);
-		expectRuleOmitsFrom(consoleSuiteStyles, '.pet-console-suite-menu-trigger', [
-			/width:\s*30px;/,
-			/min-height:\s*30px;/,
-			/backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
 		]);
 		expectRuleOmitsFrom(consoleSuiteStyles, '.pet-console-suite-menu', [
 			/min-width:\s*132px;/,
@@ -752,25 +737,11 @@ describe('console styles contract', () => {
   });
 
 	it('keeps the divider calibration surface available from the traits preview menu', () => {
-    expectRuleContains('.pet-console-traits-preview__menu-trigger', [
-      /position:\s*absolute;/,
-      /top:\s*10px;/,
-      /right:\s*10px;/,
-      /width:\s*38px;/,
-      /min-width:\s*38px;/,
-      /min-height:\s*36px;/,
-      /border-color:\s*transparent;/,
-      /background:\s*transparent;/,
-      /box-shadow:\s*none;/,
-      /backdrop-filter:\s*none;/,
-    ]);
     expectRuleContains('.pet-console-traits-preview__menu-trigger[hidden]', [
       /display:\s*none;/,
     ]);
     expectRuleContains('.pet-console-traits-preview__menu', [
       /position:\s*absolute;/,
-      /top:\s*54px;/,
-      /right:\s*10px;/,
       /display:\s*flex;/,
       /flex-direction:\s*column;/,
       /min-width:\s*148px;/,

@@ -281,10 +281,25 @@ export function mountDividerPanelInteractions({
 		setMenuOpen(false);
 	};
 
+	const handleMenuKeydown = (event: KeyboardEvent): void => {
+		if (event.key === "Escape" && !menu.hidden) {
+			event.preventDefault();
+			event.stopPropagation();
+			setMenuOpen(false);
+			menuTrigger.focus();
+		} else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+			event.preventDefault();
+			setMenuOpen(true);
+			openAction.focus();
+		}
+	};
+
 	menuTrigger.addEventListener("click", (event) => {
 		event.stopPropagation();
 		setMenuOpen(menu.hidden);
 	});
+	menuTrigger.addEventListener("keydown", handleMenuKeydown);
+	menu.addEventListener("keydown", handleMenuKeydown);
 	openAction.addEventListener("click", () => {
 		setMenuOpen(false);
 		setEditorOpen(true);

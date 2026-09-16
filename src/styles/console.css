@@ -248,6 +248,27 @@
   aspect-ratio: var(--pet-console-stage-subject-ratio);
 }
 
+/* Shared image surface for traits, suites and gallery; each owns its geometry. */
+.pet-console-image-preview {
+  --pet-console-image-preview-inset: 8px;
+  position: relative;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: var(--pet-ui-radius-control);
+  background: var(--pet-ui-surface-soft);
+  box-shadow: inset 0 0 0 1px var(--pet-ui-border);
+}
+
+.pet-console-image-preview__menu-trigger {
+  --pet-ui-menu-trigger-size: 32px;
+  position: absolute;
+  top: var(--pet-console-image-preview-inset);
+  right: var(--pet-console-image-preview-inset);
+  z-index: 5;
+  font-size: 20px;
+  line-height: 1;
+}
+
 .pet-console-nav {
   display: flex;
   flex-direction: column;

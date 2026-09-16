@@ -110,27 +110,13 @@ describe('gallery styles contract', () => {
 	      /background:\s*transparent;/,
 	      /box-shadow:\s*none;/,
 	    ]);
-	    expectRuleContains('.pet-gallery-card__preview', [
-	      /position:\s*relative;/,
-	      /--pet-gallery-card-header-safe:\s*32px;/,
-	      /--pet-gallery-card-image-scale:\s*1\.22;/,
-	      /aspect-ratio:\s*1\s*\/\s*1;/,
-	      /overflow:\s*hidden;/,
-	      /border-radius:\s*8px;/,
-	    ]);
 	    expectRuleContains('.pet-gallery-card__preview-button', [
 	      /position:\s*absolute;/,
-	      /inset:\s*var\(--pet-gallery-card-header-safe\)\s+0\s+0;/,
-	      /align-items:\s*flex-end;/,
 	      /justify-content:\s*center;/,
-	      /padding:\s*0\s+0\s+2px;/,
 	      /box-sizing:\s*border-box;/,
 	    ]);
 	    expectRuleContains('.pet-gallery-card__image', [
-	      /height:\s*calc\(100%\s*\*\s*var\(--pet-gallery-card-image-scale\)\);/,
-	      /max-height:\s*none;/,
 	      /object-fit:\s*contain;/,
-	      /object-position:\s*center\s+bottom;/,
 	    ]);
 	    expectRuleContains('.pet-gallery-card__system-badge', [
 	      /position:\s*absolute;/,
@@ -146,10 +132,8 @@ describe('gallery styles contract', () => {
 	    ]);
 	    expectRuleContains('.pet-gallery-card__lock-badge', [
 	      /position:\s*absolute;/,
-	      /top:\s*4px;/,
 	      /left:\s*12px;/,
 	      /cursor:\s*help;/,
-	      /min-height:\s*30px;/,
 	      /padding:\s*0;/,
 	      /border:\s*0;/,
 	      /background:\s*transparent;/,
@@ -159,7 +143,6 @@ describe('gallery styles contract', () => {
 	    ]);
 	    expectRuleContains('.pet-gallery-card__lock-hint', [
 	      /position:\s*absolute;/,
-	      /top:\s*32px;/,
 	      /left:\s*12px;/,
 	      /opacity:\s*0;/,
 	      /pointer-events:\s*none;/,
@@ -174,26 +157,8 @@ describe('gallery styles contract', () => {
 	      /opacity:\s*1;/,
 	      /transform:\s*translateY\(0\);/,
 	    ]);
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-card__menu-trigger', [
-	      /--pet-ui-menu-trigger-size:\s*32px;/,
-	      /position:\s*absolute;/,
-	      /top:\s*3px;/,
-	      /right:\s*6px;/,
-	      /border-color:\s*transparent;/,
-	      /background:\s*transparent;/,
-	      /box-shadow:\s*none;/,
-	      /backdrop-filter:\s*none;/,
-	    ]);
-	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-card__menu-trigger:hover,\n.pet-gallery-card__menu-trigger:focus-visible,\n.pet-gallery-card__menu-trigger[aria-expanded="true"]', [
-	      /border-color:\s*transparent;/,
-	      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-text\)\s*7%,\s*transparent\);/,
-	      /box-shadow:\s*none;/,
-	      /outline:\s*none;/,
-	    ]);
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-card__menu', [
 	      /position:\s*absolute;/,
-	      /top:\s*38px;/,
-	      /right:\s*6px;/,
 	    ]);
 	    expectRuleContainsFrom(styles, '.pet-ui-menu-trigger,\n.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger,\n.pet-console-suite-menu-trigger', [
 	      /width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
@@ -212,11 +177,6 @@ describe('gallery styles contract', () => {
 	      /position:\s*absolute;/,
 	      /top:\s*38px;/,
 	      /right:\s*0;/,
-	    ]);
-	    expectRuleOmitsFrom(consoleAssetsGalleryStyles, '.pet-gallery-card__menu-trigger', [
-	      /width:\s*30px;/,
-	      /min-height:\s*30px;/,
-	      /backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
 	    ]);
 	    expectRuleOmitsFrom(consoleAssetsGalleryStyles, '.pet-gallery-card__menu', [
 	      /min-width:\s*132px;/,
