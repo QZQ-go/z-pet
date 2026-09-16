@@ -19,6 +19,7 @@ describe('story in the companion chat workspace', () => {
     root.querySelector<HTMLButtonElement>('[data-chat-open-story]')!.click();
     expect(root.querySelector('[data-chat-input]')).toBeNull();
     expect(root.querySelector('[data-assistant-resources]')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-story-book="legacy"]')!.click();
     root.querySelector<HTMLButtonElement>('[data-story-action="start"]')!.click();
     expect(root.querySelector('[data-story-field="draft"]')).not.toBeNull();
     root.querySelector<HTMLButtonElement>('[data-story-action="exit"]')!.click();

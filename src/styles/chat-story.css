@@ -57,3 +57,38 @@
   .pet-story__chapter { gap: 4px; }
   .pet-story__message { max-width: 100%; }
 }
+
+/* Second chapter: a conversation with a compact, optional travel journal. */
+.pet-story-library__book { max-width: 620px; padding: 28px 0; }
+.pet-story-library__book h2 { font-size: 20px; line-height: 1.4; margin: 8px 0 14px; }
+.pet-story-library__book p { max-width: 520px; line-height: 1.8; }
+.pet-story-library__previous { border-top: 1px solid var(--pet-ui-border); padding: 16px 0; }
+.pet-story-library__previous summary { cursor: pointer; color: var(--pet-ui-text-muted); font-size: 13px; margin-bottom: 12px; }
+.pet-adventure__lead { font-weight: 600; line-height: 1.8; }
+.pet-adventure__status { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 12px; border-bottom: 1px solid var(--pet-ui-border); margin-bottom: 12px; flex-shrink: 0; }
+.pet-adventure__status > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pet-adventure__status strong { font-size: 13px; font-weight: 600; }
+.pet-adventure__status span { color: var(--pet-ui-text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.pet-adventure__status > button { flex-shrink: 0; }
+.pet-adventure__message--observation { background: transparent; border-left: 2px solid var(--pet-ui-border-strong); border-radius: 0; padding: 5px 11px; margin: 3px 0; color: var(--pet-ui-text-muted); font-size: 13px; }
+.pet-adventure__message--npc { background: transparent; border: 1px solid var(--pet-ui-border); }
+.pet-adventure .pet-story__message { line-height: 1.65; }
+.pet-adventure__diary { border-bottom: 1px solid var(--pet-ui-border); padding: 4px 0 16px; margin-bottom: 16px; }
+.pet-adventure__diary h2:not(:first-child) { margin-top: 14px; }
+.pet-adventure__diary p, .pet-adventure__diary li { font-size: 13px; color: var(--pet-ui-text-muted); }
+.pet-adventure__diary ul { padding-left: 20px; display: grid; gap: 6px; }
+.pet-adventure__diary label { font-size: 13px; display: block; margin: 14px 0 6px; }
+.pet-adventure__diary textarea { width: 100%; box-sizing: border-box; font-size: 13px; resize: vertical; min-height: 65px; max-height: 160px; padding: 8px; margin-bottom: 6px; }
+.pet-adventure__diary .pet-story__muted { margin-top: 8px; }
+.pet-adventure__footer-links { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.pet-adventure__footer-links span { color: var(--pet-ui-text-subtle); font-size: 11px; }
+.pet-adventure__footer-links .pet-ui-button { min-height: 22px; font-size: 11px; padding: 1px 0; color: var(--pet-ui-text-muted); }
+.pet-adventure__stream { min-width: 130px; }
+@media (max-height: 560px) {
+  .pet-adventure__status { padding: 4px 0 6px; margin-bottom: 6px; }
+  .pet-adventure__footer-links { min-height: 20px; }
+  .pet-adventure__footer-links span { display: none; }
+  .pet-adventure .pet-story__choices { gap: 4px; }
+  .pet-adventure .pet-story__choices button { font-size: 12px; padding: 4px 6px; }
+  .pet-story-library__book { padding: 12px 0 20px; }
+}

@@ -43,7 +43,8 @@ import type { ConversationTitleGenerator } from './conversation-title-generator'
 import { escapeHtml } from './chat-html';
 import { createTauriAssistantClient, isAssistantDesktopAvailable, type AssistantClient } from '../assistant/assistant-client';
 import { createPetChatAssistantController } from './pet-chat-assistant-controller';
-import { createPetStoryController } from '../story/pet-story-controller';
+import { createPetStoryHubController as createPetStoryController } from '../story/pet-story-hub';
+import type { AdventurePurpose } from '../story/adventure/types';
 import {
 	renderAttachmentDrafts,
 	renderRoutingMenu,
@@ -141,7 +142,7 @@ export interface PetChatCompanionIdentity {
 }
 
 export interface MountPetChatAppOptions {
-  createStoryResponder?: (settings?: AiSettingsSnapshot) => Promise<PetChatResponder>;
+  createStoryResponder?: (settings?: AiSettingsSnapshot, purpose?: AdventurePurpose) => Promise<PetChatResponder>;
   storyStorage?: Pick<Storage, 'getItem' | 'setItem'>;
   assistantClient?: AssistantClient;
   respond?: PetChatResponder;
@@ -672,7 +673,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return createPetStoryController({
       suiteId: companionIdentity.suiteId,
       storage,
-      createResponder: () => options.createStoryResponder!(getCurrentAiSettings()),
+      createResponder: (purpose) => options.createStoryResponder!(getCurrentAiSettings(), purpose),
       getReadiness,
       prepareSubmission: prepareChatSubmission,
       onConfigure: () => { void openPetConsoleWindow({ section: 'ai' }); },

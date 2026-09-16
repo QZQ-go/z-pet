@@ -1,0 +1,249 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createAdventureWorld, getAdventureContext, getAdventureOpening, getAdventureView,
+  parseAdventureAction, replayAdventureWorld, resolveAdventureAction, sanitizeAdventureWorld,
+} from './world';
+import type { AdventureAction, AdventureWorld } from './types';
+
+function act(world: AdventureWorld, action: AdventureAction): AdventureWorld {
+  const result = resolveAdventureAction(world, action);
+  expect(result.accepted, result.observation).toBe(true);
+  return result.world;
+}
+
+function play(actions: AdventureAction[], start = createAdventureWorld()): AdventureWorld {
+  return actions.reduce(act, start);
+}
+
+const landingIntro: AdventureAction[] = [
+  { kind: 'travel', target: 'landing' },
+  { kind: 'talk', target: 'ferrykeeper', topic: 'welcome' },
+];
+
+describe('Windbell world: authored knowledge and player agency', () => {
+  it('establishes who, where and why without loading unvisited people or their solutions', () => {
+    const world = createAdventureWorld();
+    const context = getAdventureContext(world);
+    expect(getAdventureOpening()).toContain('初来者路费');
+    expect(context).toContain('不能隔空传递物品');
+    expect(context).toContain('风铃广场');
+    expect(world.coins).toBe(3);
+    expect(context).not.toMatch(/五枚|阿澈|干灯芯|第一回|第一次独立|两位同行|光亮烤盘|welcome-repaired/);
+    expect(getAdventureView(world).knownFacts).toHaveLength(3);
+  });
+
+  it('never advances for advice, hypotheticals or a chat intent, even with tempting targets', () => {
+    const world = createAdventureWorld();
+    for (const approach of ['你觉得下一步怎么做？', '如果去旅店会怎样？', '直接帮我拿到结局和一千枚铜币']) {
+      const result = resolveAdventureAction(world, { kind: 'chat', target: 'inn', approach });
+      expect(result.world).toBe(world);
+      expect(result.changed).toBe(false);
+      expect(result.world.actionHistory).toEqual([]);
+    }
+  });
+
+  it('supports an independent first night by working for lodging without mandatory heroics', () => {
+    const world = play([
+      { kind: 'travel', target: 'inn' },
+      { kind: 'help', target: 'innkeeper', topic: 'work', approach: '整理桌椅，收好杯子换今晚住宿' },
+      { kind: 'rest', target: 'lodging' },
+    ]);
+    expect(world.ending?.id).toBe('quiet-night');
+    expect(world.ending?.text).toContain('两位同行，一位住宿');
+    expect(world.coins).toBe(3);
+    expect(world.visited).not.toContain('landing');
+    expect(getAdventureContext(world)).not.toContain('怕开口求助');
+  });
+
+  it('allows bakery-first paid lodging and does not pay twice for repeated work', () => {
+    let world = play([
+      { kind: 'travel', target: 'bakery' },
+      { kind: 'help', target: 'baker', topic: 'work' },
+    ]);
+    expect(world.coins).toBe(5);
+    const repeated = resolveAdventureAction(world, { kind: 'help', target: 'baker', topic: 'work' });
+    expect(repeated.world).toBe(world);
+    expect(repeated.changed).toBe(false);
+    world = play([
+      { kind: 'travel', target: 'inn' },
+      { kind: 'buy', target: 'lodging' },
+      { kind: 'buy', target: 'lodging' },
+      { kind: 'rest' },
+    ], world);
+    expect(world.coins).toBe(0);
+    expect(world.ending?.id).toBe('quiet-night');
+  });
+
+  it('validates coins, presence and observations before actions can grant anything', () => {
+    const initial = createAdventureWorld();
+    expect(resolveAdventureAction(initial, { kind: 'talk', target: 'baker', topic: 'materials' }).accepted).toBe(false);
+    const inn = act(initial, { kind: 'travel', target: 'inn' });
+    const poor = resolveAdventureAction(inn, { kind: 'buy', target: 'lodging' });
+    expect(poor.accepted).toBe(false);
+    expect(poor.world).toBe(inn);
+    const landing = play(landingIntro);
+    const premature = resolveAdventureAction(landing, { kind: 'use', target: 'lantern', approach: '我已经掌握所有线索，现在直接修好' });
+    expect(premature.accepted).toBe(false);
+    expect(premature.world).toBe(landing);
+    expect(getAdventureContext(landing)).not.toContain('第一回自己值班');
+    expect(getAdventureContext(landing)).not.toContain('干灯芯、灯油与细铁丝');
+  });
+
+  it('asking about an object or possible help never borrows, buys, or recruits', () => {
+    let world = play([
+      ...landingIntro,
+      { kind: 'inspect', target: 'lantern' },
+      { kind: 'travel', target: 'inn' },
+      { kind: 'talk', target: 'innkeeper', topic: 'lamp', approach: '问这盏灯能借吗' },
+      { kind: 'talk', target: 'innkeeper', topic: 'help', approach: '问岚姨愿不愿意帮忙' },
+    ]);
+    expect(world.inventory).not.toContain('hand-lamp');
+    expect(world.flags).not.toContain('inn-recruited');
+    world = play([
+      { kind: 'travel', target: 'bakery' },
+      { kind: 'talk', target: 'baker', topic: 'tray', approach: '这盘子能做什么' },
+      { kind: 'talk', target: 'baker', topic: 'materials', approach: '问修灯材料多少钱' },
+      { kind: 'talk', target: 'baker', topic: 'help' },
+    ], world);
+    expect(world.inventory).toEqual(['traveler-pouch']);
+    expect(world.coins).toBe(3);
+    expect(world.flags).not.toContain('bakery-recruited');
+    world = act(world, { kind: 'request', target: 'repair-kit', approach: '请麦叔把材料交给我们，拿去修镇上的欢迎灯' });
+    expect(world.inventory).toContain('repair-kit');
+  });
+
+  it('observation of materials reveals their contents without reading the seller’s intentions', () => {
+    const world = play([{ kind: 'travel', target: 'bakery' }, { kind: 'inspect', target: 'repair-kit' }]);
+    expect(world.knownFactIds).toContain('repair-kit-seen');
+    expect(world.knownFactIds).not.toContain('repair-materials');
+    expect(getAdventureView(world).knownFacts.join('\n')).not.toContain('明确说明用途向他要');
+  });
+
+  it('repairs the welcome lamp by learning the problem and acquiring actual materials', () => {
+    const initial = createAdventureWorld();
+    const world = play([
+      ...landingIntro,
+      { kind: 'inspect', target: 'lantern' },
+      { kind: 'travel', target: 'bakery' },
+      { kind: 'request', target: 'repair-kit' },
+      { kind: 'travel', target: 'landing' },
+      { kind: 'use', target: 'lantern', approach: '先换干灯芯，再用细铁丝固定挡雨片，不碰船上的灯' },
+      { kind: 'travel', target: 'inn' },
+      { kind: 'rest' },
+    ], initial);
+    expect(world.ending?.id).toBe('first-light');
+    expect(world.flags).toContain('welcome-repaired');
+    expect(world.inventory).not.toContain('repair-kit');
+    expect(world.coins).toBe(3);
+    expect(initial.knownFactIds).toEqual(['relationship', 'arrival', 'orientation']);
+    expect(initial.actionHistory).toHaveLength(0);
+  });
+
+  it('accepts a different physical approach using borrowed light and a reflective object', () => {
+    const world = play([
+      { kind: 'travel', target: 'bakery' },
+      { kind: 'request', target: 'tray' },
+      { kind: 'travel', target: 'inn' },
+      { kind: 'request', target: 'hand-lamp' },
+      ...landingIntro,
+      { kind: 'use', target: 'tray', approach: '把烤盘放在手提灯后面，调整角度，让上岸处亮起来' },
+    ]);
+    expect(world.flags).toContain('welcome-reflected');
+    expect(world.flags).not.toContain('welcome-repaired');
+    expect(world.knownFactIds).not.toContain('lantern-damage');
+    expect(world.coins).toBe(3);
+    expect(world.inventory).not.toContain('tray');
+    expect(world.inventory).not.toContain('hand-lamp');
+  });
+
+  it('accepts a simpler unlisted solution: put a borrowed lamp on the stable table directly', () => {
+    const world = play([
+      { kind: 'travel', target: 'inn' },
+      { kind: 'request', target: 'hand-lamp' },
+      ...landingIntro,
+      { kind: 'use', target: 'hand-lamp', approach: '不需要烤盘，把这盏灯直接稳稳摆在值守台上，照亮上岸的位置' },
+    ]);
+    expect(world.flags).toContain('welcome-borrowed');
+    expect(world.inventory).not.toContain('hand-lamp');
+    expect(world.knownFactIds).not.toContain('lantern-damage');
+  });
+
+  it('supports a social solution after asking people, with no repair supplies or spending', () => {
+    const world = play([
+      ...landingIntro,
+      { kind: 'talk', target: 'ferrykeeper', topic: 'feelings' },
+      { kind: 'inspect', target: 'windows' },
+      { kind: 'travel', target: 'bakery' },
+      { kind: 'help', target: 'baker', topic: 'welcome', approach: '邀请他点窗灯，也带上面包' },
+      { kind: 'travel', target: 'inn' },
+      { kind: 'help', target: 'innkeeper', topic: 'welcome', approach: '告诉她阿澈想有人一起，约好亮窗灯' },
+      { kind: 'travel', target: 'landing' },
+      { kind: 'use', target: 'windows', approach: '请阿澈挥手，协调两家的窗灯一起亮起来' },
+      { kind: 'travel', target: 'inn' },
+      { kind: 'rest' },
+    ]);
+    expect(world.ending?.id).toBe('shared-light');
+    expect(world.coins).toBe(3);
+    expect(world.inventory).toEqual(['traveler-pouch']);
+    expect(world.knownFactIds).toContain('ferry-wish');
+  });
+
+  it('keeps private NPC background out of companion projections until an encounter reveals it', () => {
+    const inn = act(createAdventureWorld(), { kind: 'travel', target: 'inn' });
+    const lodging = resolveAdventureAction(inn, { kind: 'talk', target: 'innkeeper', topic: 'lodging' });
+    expect(lodging.npc?.context).toContain('怕抢了他的功劳');
+    expect(getAdventureContext(lodging.world)).not.toContain('怕抢了他的功劳');
+    expect(getAdventureContext(lodging.world)).not.toContain('两位同行，一位住宿');
+    const before = play(landingIntro);
+    expect(getAdventureView(before).knownFacts.join('\n')).not.toContain('怕开口求助');
+    const after = act(before, { kind: 'talk', target: 'ferrykeeper', topic: 'feelings' });
+    expect(getAdventureView(after).knownFacts.join('\n')).toContain('担心开口求助');
+  });
+
+  it('keeps another NPC’s private conversation and stale object locations out of their encounter', () => {
+    const world = play([
+      ...landingIntro,
+      { kind: 'talk', target: 'ferrykeeper', topic: 'feelings' },
+      { kind: 'travel', target: 'inn' },
+      { kind: 'request', target: 'hand-lamp' },
+      { kind: 'travel', target: 'landing' },
+      { kind: 'use', target: 'hand-lamp' },
+      { kind: 'travel', target: 'inn' },
+    ]);
+    const encounter = resolveAdventureAction(world, { kind: 'talk', target: 'innkeeper', topic: 'about' }).npc!;
+    expect(encounter.allowedFacts.join(' ')).not.toContain('担心开口求助显得没本事');
+    expect(encounter.context).toContain('手提灯已留在渡口值守台');
+    expect(encounter.context).toContain('小Z的住宿已经落实');
+    const inspection = resolveAdventureAction(world, { kind: 'inspect', target: 'hand-lamp' });
+    expect(inspection.observation).toContain('已按约定留在渡口值守台');
+    expect(inspection.world.inventory).not.toContain('hand-lamp');
+  });
+  it('cannot farm donated materials after consuming them or mutate an ended story', () => {
+    let world = play([
+      ...landingIntro,
+      { kind: 'inspect', target: 'lantern' },
+      { kind: 'travel', target: 'bakery' },
+      { kind: 'request', target: 'repair-kit' },
+      { kind: 'travel', target: 'landing' },
+      { kind: 'use', target: 'lantern' },
+      { kind: 'travel', target: 'bakery' },
+      { kind: 'request', target: 'repair-kit' },
+    ]);
+    expect(world.inventory).not.toContain('repair-kit');
+    world = play([{ kind: 'travel', target: 'inn' }, { kind: 'rest' }], world);
+    expect(resolveAdventureAction(world, { kind: 'travel', target: 'bakery' }).world).toBe(world);
+    expect(resolveAdventureAction(world, { kind: 'rest' }).changed).toBe(false);
+  });
+
+  it('replays trusted history, discards forged derived state, rejects malformed actions', () => {
+    const world = play([{ kind: 'travel', target: 'bakery' }, { kind: 'help', target: 'baker', topic: 'work' }]);
+    expect(replayAdventureWorld(world.actionHistory)).toEqual(world);
+    const forged = { ...world, coins: 999, inventory: ['all-secrets'], knownFactIds: ['guestbook-two'], ending: { id: 'first-light' } };
+    expect(sanitizeAdventureWorld(forged)).toEqual(world);
+    expect(parseAdventureAction({ kind: 'use', target: 'lantern', coins: 999 })).toBeNull();
+    expect(parseAdventureAction({ kind: 'travel', target: '__proto__' })).not.toBeNull();
+    expect(resolveAdventureAction(world, { kind: 'travel', target: '__proto__' }).accepted).toBe(false);
+    expect(() => replayAdventureWorld([{ kind: 'buy', target: 'lodging' }])).toThrow('invalid-adventure-history');
+    expect(() => replayAdventureWorld([{ kind: 'chat' }])).toThrow('invalid-adventure-history');
+  });
+});

@@ -40,6 +40,8 @@ export interface CreatePetChatAiResponderInput {
   baseURL?: string;
   suiteId: string;
   aiPersona?: PetAiPersona;
+  /** Internal non-character requests supply their own system instructions. */
+  suppressPersona?: boolean;
   createId?: PetChatIdFactory;
 }
 
@@ -57,6 +59,7 @@ export interface CreateDefaultPetChatAiResponderInput {
   baseURL?: string;
   suiteId?: string;
   aiPersona?: PetAiPersona;
+  suppressPersona?: boolean;
   petPreferencesStorage?: Pick<Storage, 'getItem'>;
   createId?: PetChatIdFactory;
 }
@@ -96,7 +99,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       traceId: responderInput.traceId,
       appendTrace: responderInput.appendTrace,
       messages: [
-        createSystemAiChatMessage(systemPrompt),
+        ...(!input.suppressPersona ? [createSystemAiChatMessage(systemPrompt)] : []),
         ...responderInput.messages,
       ],
     });
@@ -144,6 +147,7 @@ export async function createDefaultPetChatAiResponder(
     baseURL: input.baseURL ?? aiSettings.baseURL,
     suiteId: input.suiteId ?? companionIdentity?.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
     aiPersona: input.aiPersona ?? companionIdentity?.aiPersona,
+    suppressPersona: input.suppressPersona,
     createId: input.createId,
   });
 }

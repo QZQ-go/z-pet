@@ -57,6 +57,7 @@
 | [ZP-2026-0034](./done/ZP-2026-0034-console-collapsible-navigation.md) | 控制台可折叠导航 | 2026-09-16 |
 | [ZP-2026-0035](./done/ZP-2026-0035-ai-connection-session-selection.md) | AI 连接管理与会话选模分离 | 2026-09-16 |
 | [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-09-16 |
+| [ZP-2026-0038](./done/ZP-2026-0038-companion-adventure-v2.md) | 小Z共同探索剧情第二版 | 2026-09-16 |
 | [ZP-2026-0024](./done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) | Pi 桌宠反馈生命周期实验 | 2026-09-15 |
 | [ZP-2026-0025](./done/ZP-2026-0025-context-menu-window-placement.md) | 桌宠右键菜单动态扩窗与定位 | 2026-09-15 |
 | [ZP-2026-0026](./done/ZP-2026-0026-chat-configuration-readiness.md) | 聊天配置就绪与未配置空态 | 2026-09-15 |

@@ -239,6 +239,10 @@
 
 ### `ai/`：AI provider、人格、凭据、事件与动作意图
 
+#### [ai/companion-adventure-v2.done.md](./ai/companion-adventure-v2.done.md)
+
+共同探索第二版：按行动揭露世界、独立 NPC 知识、模型意图与程序裁决、原子轮次和可重放存档。
+
 #### [ai/companion-story-prototype.done.md](./ai/companion-story-prototype.done.md)
 
 小Z单章剧情原型：作者事实与模型表达、本机存档、上下文预算、文件工具隔离与共享舞台反馈。
