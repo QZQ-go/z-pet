@@ -23,7 +23,7 @@ export function renderConsoleWindowToolbar(
 				<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3.5" y="4" width="13" height="12" rx="2.4"/><path d="M8 4.5v11"/></svg>
 			</button>
 		</div>
-		${section === "blueprint" ? '<div class="pet-console-blueprint-titlebar"><span class="pet-console-window-title" aria-hidden="true">交互蓝图</span><div class="pet-console-blueprint-toolbar" data-console-blueprint-toolbar data-tauri-drag-region="false"></div></div>' : ""}
+		${section === "blueprint" ? '<div class="pet-console-blueprint-titlebar"><div class="pet-console-blueprint-toolbar" data-console-blueprint-toolbar data-tauri-drag-region="false"></div></div>' : ""}
 	`.trim();
 }
 

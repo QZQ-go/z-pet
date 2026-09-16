@@ -226,6 +226,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(stage.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
 		expect(stateSelect?.value).toBe('expression');
 		expect(slot.querySelector('[data-action-workflow-tab-bar]')).toBe(toolbar);
+		slot.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
 		slot.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
 		expect(navigate).toHaveBeenCalledTimes(1);
 		expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({ section: 'action-create', stateGroupId: 'expression' });
@@ -761,10 +762,119 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
 		const createAction = root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]');
 		expect(createAction).not.toBeNull();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
+		expect(root.querySelector('[data-action-workflow-create-context]')?.textContent).toBe('表情');
 		createAction?.click();
 
 		expect(events).toEqual([{ section: 'action-create', stateGroupId: 'expression' }]);
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-menu]')!.hidden).toBe(true);
 		cleanup();
+	});
+
+	it('navigates the title menu by keyboard and dismisses it before clearing the selected node', () => {
+		const { root, cleanup } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root);
+			const trigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!;
+			const menu = root.querySelector<HTMLElement>('[data-action-workflow-menu]')!;
+			const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+			trigger.focus();
+			trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+			expect(menu.hidden).toBe(false);
+			expect(document.activeElement).toBe(items[0]);
+			items[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+			expect(document.activeElement).toBe(items[1]);
+			items[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+			expect(document.activeElement).toBe(items[2]);
+			items[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			expect(menu.hidden).toBe(true);
+			expect(document.activeElement).toBe(trigger);
+			expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-pressed')).toBe('true');
+			trigger.click();
+			root.querySelector('[data-action-workflow-state-select]')!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+			expect(menu.hidden).toBe(true);
+			cleanup();
+			trigger.click();
+			expect(menu.hidden).toBe(true);
+		} finally {
+			root.remove();
+		}
+	});
+
+	it('keeps only view commands in the idle title menu and skips hidden creation when focusing', () => {
+		const { root } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+			stateSelect.value = 'idle';
+			stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
+			const menu = root.querySelector<HTMLElement>('[data-action-workflow-menu]')!;
+			expect(menu.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.hidden).toBe(true);
+			expect(menu.querySelector<HTMLElement>('[role="separator"]')!.hidden).toBe(true);
+			expect(document.activeElement).toBe(menu.querySelector('[data-action-workflow-zoom-reset]'));
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-state-menu-trigger]')!.focus();
+			expect(menu.hidden).toBe(true);
+		} finally {
+			root.remove();
+		}
+	});
+
+	it('shares preview visibility and reset commands with the existing canvas controls', () => {
+		const { root } = mountEditableDemo();
+		selectAction(root);
+		const trigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!;
+		const menuPreview = root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-visibility]')!;
+		const previewToggle = root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-toggle]')!;
+		const stage = root.querySelector('[data-action-workflow-runtime-pet]')!.firstElementChild;
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.click();
+		const transform = root.querySelector('[data-action-workflow-graph]')!.getAttribute('style');
+		trigger.click();
+		menuPreview.click();
+		expect(menuPreview.textContent).toBe('展开实时预览');
+		expect(previewToggle.getAttribute('aria-expanded')).toBe('false');
+		expect(root.querySelector('[data-action-workflow-runtime-pet]')!.firstElementChild).toBe(stage);
+		expect(root.querySelector('[data-action-workflow-graph]')!.getAttribute('style')).toBe(transform);
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-pressed')).toBe('true');
+		previewToggle.click();
+		expect(menuPreview.textContent).toBe('收起实时预览');
+		trigger.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-menu] [data-action-workflow-zoom-reset]')!.click();
+		expect(root.querySelector('[data-action-workflow-zoom]')!.textContent).toBe('100%');
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-menu]')!.hidden).toBe(true);
+	});
+
+	it('selects state groups from the matching dropdown and keeps both menus in sync', () => {
+		const { root } = mountEditableDemo();
+		document.body.append(root);
+		try {
+			selectAction(root);
+			const trigger = root.querySelector<HTMLButtonElement>('[data-action-workflow-state-menu-trigger]')!;
+			const stateMenu = root.querySelector<HTMLElement>('[data-action-workflow-state-menu]')!;
+			const commandMenu = root.querySelector<HTMLElement>('[data-action-workflow-menu]')!;
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
+			trigger.click();
+			expect(commandMenu.hidden).toBe(true);
+			expect(document.activeElement).toBe(stateMenu.querySelector('[aria-selected="true"]'));
+			stateMenu.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="user-feedback"]')!.click();
+			expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-pressed')).toBe('true');
+			trigger.click();
+			stateMenu.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="expression"]')!.click();
+			expect(stateMenu.hidden).toBe(true);
+			expect(document.activeElement).toBe(trigger);
+			expect(trigger.textContent).toContain('表情');
+			expect(stateMenu.querySelector('[aria-selected="true"]')?.getAttribute('data-action-workflow-state-option')).toBe('expression');
+			expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!.value).toBe('expression');
+			expect(root.querySelector('[data-action-workflow-create-context]')!.textContent).toBe('表情');
+			expect(root.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
+			trigger.click();
+			stateMenu.querySelector('[aria-selected="true"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+			expect(stateMenu.hidden).toBe(true);
+			expect(document.activeElement).toBe(trigger);
+		} finally {
+			root.remove();
+		}
 	});
 
 	it('preserves the live stage and playback while selecting nodes and zooming', () => {

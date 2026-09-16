@@ -347,6 +347,7 @@ describe("console app", () => {
 		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
 		const navigate = vi.fn();
 		root.addEventListener("pet-action-workflow:navigate-editor", navigate);
+		root.querySelector<HTMLButtonElement>("[data-action-workflow-menu-trigger]")!.click();
 		root.querySelector<HTMLButtonElement>("[data-console-blueprint-toolbar] [data-action-workflow-create-action]")!.click();
 		expect(navigate).toHaveBeenCalledTimes(1);
 		cleanup();

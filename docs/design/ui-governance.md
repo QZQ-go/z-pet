@@ -96,7 +96,6 @@ motion-keyframes.css
 .pet-console-shell
   .pet-console-window-toolbar[data-console-window-toolbar]
   .pet-console-blueprint-titlebar (blueprint only)
-    .pet-console-window-title
     .pet-console-blueprint-toolbar[data-console-blueprint-toolbar]
   .pet-console-sidebar#pet-console-sidebar
     .pet-console-sidebar__content
@@ -112,7 +111,7 @@ motion-keyframes.css
 
 控制台使用同一套可折叠 sidebar，窗口级开关始终留在顶部，macOS 避让系统红绿灯。侧栏背景与分隔线延伸至窗口顶部，透明控件层与内容区标题分开，导航内容独立滚动。普通页默认展开并保存折叠偏好，每次新进入蓝图创作自动折叠，创作内的手动展开只在本次访问有效；低于 960px 时使用临时覆盖侧栏，关闭后不占宽度。折叠只修改 shell 的布局与可访问性，不重建工作区；具体导航、焦点与返回规则见控制台规范。这个 fallback 不表示移动端产品兼容目标。
 
-蓝图可以将状态组与新增动作融入窗口控件所在行，shell 负责红绿灯、侧栏开关和拖动区域的安全边界，蓝图 renderer 继续负责领域操作。其全幅画布、固定预览卡和按需属性卡属于蓝图专属布局，不提升成所有设置页面的共享样板；具体契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)。
+蓝图将标题菜单与状态组选择器融入窗口控件所在行，shell 负责红绿灯、侧栏开关和拖动区域的安全边界，蓝图 renderer 负责“交互蓝图 ▾”标题及新增动作等领域命令，不再由 shell 重复渲染静态标题。其全幅画布、固定预览卡和按需属性卡属于蓝图专属布局，不提升成所有设置页面的共享样板；具体契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md) 与 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)。
 
 ## Primitive 与 Adapter
 

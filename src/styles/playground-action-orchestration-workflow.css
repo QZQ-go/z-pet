@@ -535,35 +535,12 @@
 	cursor: pointer;
 }
 
-.pet-action-workflow__canvas-tools .pet-action-workflow__create-action {
-	margin-right: 8px;
-	border-color: var(--pet-ui-border);
-	background: var(--pet-ui-surface);
-	color: var(--pet-ui-text);
-}
-
-.pet-action-workflow__canvas-tools .pet-action-workflow__create-action {
-	padding: 0 10px;
-	border-color: var(--pet-ui-accent);
-	background: var(--pet-ui-accent);
-	color: #fff;
-	font-weight: 600;
-	white-space: nowrap;
-}
-
 .pet-action-workflow__canvas-tools button:hover,
 .pet-action-workflow__canvas-tools button:focus-visible {
 	border-color: var(--pet-ui-border);
 	background: var(--pet-ui-surface);
 	color: var(--pet-ui-text);
 	outline: none;
-}
-
-.pet-action-workflow__canvas-tools .pet-action-workflow__create-action:hover,
-.pet-action-workflow__canvas-tools .pet-action-workflow__create-action:focus-visible {
-	border-color: var(--pet-ui-accent-hover);
-	background: var(--pet-ui-accent-hover);
-	color: #fff;
 }
 
 .pet-action-workflow__canvas-tools span {
@@ -1674,7 +1651,7 @@ button.pet-action-workflow__node:focus-visible {
 /* One continuous canvas, with stable controls above its coordinate space. */
 .pet-action-workflow [hidden],
 .pet-console-blueprint-toolbar [hidden],
-.pet-playground-titlebar__slot [data-action-workflow-create-action][hidden] {
+.pet-playground-titlebar__slot [data-action-workflow-tab-bar] [hidden] {
 	display: none !important;
 }
 
@@ -1724,17 +1701,90 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-action-workflow__canvas-toolbar {
 	flex: none;
+	justify-content: flex-start;
 	gap: 12px;
 	min-height: 32px;
 	padding: 4px 12px;
 	background: var(--pet-ui-bg);
 }
 
-.pet-action-workflow__canvas-toolbar .pet-action-workflow__create-action {
-	--pet-ui-control-min-height: 24px;
-	--pet-ui-control-font-size: 12px;
-	padding: 3px 10px;
+.pet-action-workflow__workspace-menu {
+	position: relative;
+	flex: none;
+	pointer-events: auto;
+}
+
+.pet-action-workflow__menu-trigger {
+	--pet-ui-control-min-height: 28px;
+	--pet-ui-control-font-size: 13px;
+	width: auto;
+	padding: 0 7px;
+	gap: 6px;
+	font-weight: 600;
 	white-space: nowrap;
+}
+
+.pet-action-workflow__menu-caret {
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+}
+
+.pet-action-workflow__menu {
+	position: absolute;
+	top: calc(100% + 5px);
+	left: 0;
+	width: 224px;
+	max-width: calc(100vw - 24px);
+	background: var(--pet-ui-surface);
+	pointer-events: auto;
+}
+
+.pet-action-workflow__menu > button {
+	--pet-ui-control-min-height: 32px;
+	--pet-ui-control-font-size: 12px;
+	justify-content: flex-start;
+	gap: 20px;
+	padding: 6px 10px;
+	border: 0;
+	border-radius: 6px;
+	white-space: nowrap;
+	font-weight: 400;
+}
+
+.pet-action-workflow__menu-context {
+	margin-left: auto;
+	color: var(--pet-ui-text-muted);
+	font-size: 11px;
+}
+
+.pet-action-workflow__menu-separator {
+	height: 1px;
+	margin: 4px 6px;
+	background: var(--pet-ui-border);
+}
+
+.pet-action-workflow__state-menu-trigger {
+	min-width: 90px;
+	justify-content: space-between;
+	font-weight: 400;
+}
+
+.pet-action-workflow__state-menu {
+	width: 180px;
+}
+
+.pet-action-workflow__state-menu > button {
+	gap: 8px;
+}
+
+.pet-action-workflow__state-menu > button::before {
+	content: '';
+	width: 14px;
+	flex: none;
+}
+
+.pet-action-workflow__state-menu > button[aria-selected="true"]::before {
+	content: '✓';
 }
 
 .pet-action-workflow__canvas-toolbar .pet-action-workflow__state-picker-label {
