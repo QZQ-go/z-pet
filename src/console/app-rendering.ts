@@ -323,20 +323,17 @@ function renderActionEditorPanelMarkup({
 	`.trim();
 }
 
-const SYSTEM_PRESENCE_SHORTCUT_COPY = {
-	mac: "Cmd+Option+P",
-	windows: "Ctrl+Alt+P",
-	linux: "Ctrl+Alt+P",
-	token: "CommandOrControl+Alt+P",
-} as const;
-
 function renderAdvancedWorkspace(): string {
+	const isMac = typeof navigator !== "undefined"
+		&& /mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
+	const shortcutKeys = isMac ? ["⌘", "⌥", "P"] : ["Ctrl", "Alt", "P"];
+	const shortcutLabel = isMac ? "Command + Option + P" : "Ctrl + Alt + P";
+
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
 				<div class="pet-console-advanced-workspace" data-advanced-workspace>
 					<section class="pet-console-advanced-group" data-system-presence-shortcut>
 						<div class="pet-console-advanced-group__header">
-							<p class="pet-console-advanced-group__eyebrow">System</p>
 							<h2>快捷键</h2>
 						</div>
 						<div class="pet-console-advanced-block">
@@ -345,41 +342,24 @@ function renderAdvancedWorkspace(): string {
 									<strong>显示 / 隐藏桌宠</strong>
 									<span>当前全局快捷键</span>
 								</div>
-								<div class="pet-console-shortcut-cluster" role="group" aria-label="当前全局快捷键">
-									<div class="pet-console-shortcut-key" data-system-presence-shortcut-mac>
-										<span>macOS</span>
-										<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.mac)}</kbd>
-									</div>
-									<div class="pet-console-shortcut-key" data-system-presence-shortcut-windows>
-										<span>Windows</span>
-										<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.windows)}</kbd>
-									</div>
-								</div>
-							</div>
-							<div class="pet-console-advanced-row pet-console-advanced-row--compact">
-								<div class="pet-console-advanced-row__copy">
-									<strong>Tauri 注册值</strong>
-									<span>实现标识</span>
-								</div>
-								<div class="pet-console-shortcut-meta" data-system-presence-shortcut-token>
-									<code>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.token)}</code>
+								<div class="pet-console-shortcut-key" role="group" aria-label="${shortcutLabel}" title="${shortcutLabel}">
+									${shortcutKeys.map((key) => `<kbd aria-hidden="true">${key}</kbd>`).join("")}
 								</div>
 							</div>
 						</div>
 					</section>
 					<section class="pet-console-advanced-group" data-diagnostics-workspace>
 						<div class="pet-console-advanced-group__header" data-diagnostics-export>
-							<p class="pet-console-advanced-group__eyebrow">Diagnostics</p>
 							<h2>诊断</h2>
 						</div>
 						<div class="pet-console-advanced-block">
 							<div class="pet-console-advanced-row">
 								<div class="pet-console-advanced-row__copy">
-									<strong>导出诊断日志</strong>
-									<span>复制脱敏 JSON 报告</span>
+									<strong>诊断报告</strong>
+									<span>已脱敏，用于排查问题</span>
 								</div>
 								<div class="pet-console-advanced-row__actions">
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断日志</button>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制诊断报告</button>
 								</div>
 							</div>
 						</div>

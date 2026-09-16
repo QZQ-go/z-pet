@@ -799,7 +799,7 @@ describe("console app", () => {
 				"[data-advanced-workspace]",
 			);
 			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(2);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(3);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(2);
 			expect(root.querySelector("[data-renderer-preference-workspace]")).toBeNull();
 			expect(root.querySelector("[data-renderer-preference-toggle]")).toBeNull();
 			expect(root.textContent).not.toContain("Windows 原生低功耗渲染");
@@ -843,10 +843,30 @@ describe("console app", () => {
 		expect(aiFailureDiagnosticsRequestCount).toBe(1);
 		expect(writeText).toHaveBeenCalledWith("{}");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "诊断已导出",
-			message: "已导出脱敏诊断报告到剪贴板。",
+			title: "诊断报告已复制",
+			message: "已将脱敏报告复制到剪贴板。",
 			tone: "success",
 		});
+	});
+
+	it.each([
+		{ platform: "MacIntel", userAgent: "", keys: ["⌘", "⌥", "P"], label: "Command + Option + P" },
+		{ platform: "", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", keys: ["⌘", "⌥", "P"], label: "Command + Option + P" },
+		{ platform: "Win32", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P" },
+		{ platform: "Linux x86_64", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P" },
+	])("shows only the local shortcut for $platform / $userAgent", ({ platform, userAgent, keys, label }) => {
+		vi.stubGlobal("navigator", { platform, userAgent });
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		const root = document.createElement("div");
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+		});
+
+		const shortcut = root.querySelector("[data-system-presence-shortcut] [role='group']");
+		expect(shortcut?.getAttribute("aria-label")).toBe(label);
+		expect(Array.from(shortcut?.querySelectorAll("kbd") ?? [], (key) => key.textContent)).toEqual(keys);
+		cleanup();
 	});
 
 	it("honors the requested console section from the url", () => {

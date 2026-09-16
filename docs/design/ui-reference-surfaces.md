@@ -2,6 +2,8 @@
 
 2026-09-15，维护者确认喜欢当前 **AI 设置、交互蓝图、快捷键 / 高级** 的风格，并授权按这些页面更新 Agent 的 UI 参考体系。确认时的代码基线为 `2d2e0ed7`；当前实现持续演进，回溯当时观感可用 Git，日常开发直接打开当前页面。
 
+2026-09-16，维护者认可高级页的局部整理：中文分组标题、当前系统独立键帽、次级复制诊断按钮，以及统一的设置行间距；保留分组骨架和内容结束后的留白。
+
 ## 怎样使用
 
 先从下面选一个与任务相近的页面，在浏览器中观察真实状态，再读对应 renderer 和 CSS。参考的是信息层级、留白、密度、操作位置与交互方式；不是要求所有页面同版式，也不表示页面中的每条文案、技术字段或历史实现都已被认可。
@@ -10,7 +12,7 @@
 | --- | --- | --- | --- |
 | 设置、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 一个页头；连接共享边界；行内操作；更多菜单降噪；新建、编辑与模型管理分层 | [ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
 | 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 画布为主；工具栏紧凑；选择、试演与编辑分工；侧区有自己的滚动域 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
-| 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短分组标题；右侧轻边界设置行；键位清晰；少量操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
+| 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；次级复制诊断操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
 AI 设置至少看连接列表、新建服务商、编辑表单和模型管理。蓝图至少看未运行、选择对象、试演和窄窗口；快捷键看分组与键位在紧凑窗口的排布。连接列表可能为空，视觉检查需要数据时使用本机隔离测试数据，不提交凭据或个人配置。
 

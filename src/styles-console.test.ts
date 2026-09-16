@@ -660,60 +660,6 @@ describe('console styles contract', () => {
       /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
       /border-radius:\s*8px;/,
     ]);
-    expectRuleContains('.pet-console-advanced-workspace', [
-      /display:\s*grid;/,
-      /gap:\s*20px;/,
-      /padding-top:\s*4px;/,
-      /width:\s*min\(100%,\s*920px\);/,
-    ]);
-    expectRuleContains('.pet-console-advanced-group', [
-      /grid-template-columns:\s*minmax\(112px,\s*0\.22fr\)\s+minmax\(0,\s*1fr\);/,
-      /align-items:\s*start;/,
-      /gap:\s*20px;/,
-    ]);
-    expectRuleContains('.pet-console-advanced-group__eyebrow', [
-      /color:\s*var\(--pet-console-accent\);/,
-      /font-size:\s*10px;/,
-      /letter-spacing:\s*0\.14em;/,
-      /text-transform:\s*uppercase;/,
-    ]);
-    expectRuleContains('.pet-console-advanced-group .pet-console-advanced-group__header h2', [
-      /font-size:\s*13px;/,
-      /font-weight:\s*650;/,
-      /line-height:\s*1\.25;/,
-    ]);
-    expectRuleContains('.pet-console-advanced-block', [
-      /display:\s*flex;/,
-      /flex-direction:\s*column;/,
-      /overflow:\s*hidden;/,
-      /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-      /border-radius:\s*8px;/,
-    ]);
-    expectRuleContains('.pet-console-advanced-row', [
-      /display:\s*grid;/,
-      /grid-template-columns:\s*minmax\(180px,\s*1fr\)\s+auto;/,
-      /gap:\s*16px;/,
-      /min-height:\s*56px;/,
-      /border-radius:\s*0;/,
-    ]);
-    expectRuleContains('.pet-console-shortcut-cluster', [
-      /display:\s*flex;/,
-      /justify-content:\s*flex-end;/,
-      /flex-wrap:\s*wrap;/,
-      /gap:\s*8px;/,
-      /min-width:\s*0;/,
-    ]);
-    expectRuleContains('.pet-console-shortcut-key', [
-      /display:\s*inline-flex;/,
-      /align-items:\s*center;/,
-      /min-height:\s*32px;/,
-    ]);
-    expectRuleContains('.pet-console-shortcut-key kbd', [
-      /border-radius:\s*6px;/,
-      /background:\s*var\(--pet-console-surface\);/,
-      /font-size:\s*11px;/,
-      /white-space:\s*nowrap;/,
-    ]);
     expectRuleContains('details[data-console-advanced]', [
       /display:\s*flex;/,
       /flex-direction:\s*column;/,

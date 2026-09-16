@@ -289,7 +289,7 @@ export function mountPetConsoleApp(
 
 			if (!clipboard?.writeText) {
 				toastController.show({
-					title: "无法导出诊断",
+					title: "无法复制诊断报告",
 					message: "当前环境不可用剪贴板写入。",
 					tone: "neutral",
 				});
@@ -318,14 +318,14 @@ export function mountPetConsoleApp(
 				.then((diagnostic) => clipboard.writeText(diagnostic))
 				.then(() => {
 					toastController.show({
-						title: "诊断已导出",
-						message: "已导出脱敏诊断报告到剪贴板。",
+						title: "诊断报告已复制",
+						message: "已将脱敏报告复制到剪贴板。",
 						tone: "success",
 					});
 				})
 				.catch(() => {
 					toastController.show({
-						title: "诊断导出失败",
+						title: "诊断报告复制失败",
 						message: "诊断报告生成或剪贴板写入失败。",
 						tone: "neutral",
 					});

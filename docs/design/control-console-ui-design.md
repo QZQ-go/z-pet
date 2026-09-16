@@ -102,7 +102,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `blueprint` | primary action authoring workspace | 状态组导航 + 线路画布 + 常驻预览 + inspector；动作素材、行为编辑与新增动作从当前上下文进入 |
 | `assets`（内部） | focused authoring child workspace | 正式路径只进入单动作素材池并返回原蓝图上下文；旧 row list 地址保留兼容 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
-| `advanced` | advanced maintenance workspace | 展示系统级快捷键等低频入口 + single diagnostic export action；不展示常驻日志墙 |
+| `advanced` | advanced maintenance workspace | 展示系统级快捷键等低频入口 + single diagnostic copy action；不展示常驻日志墙 |
 
 通用层级：
 
@@ -161,7 +161,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - Body 在有真实视觉对象时使用 `preview + inspector + field rows`；没有真实预览需求时改成全宽属性行或 selected detail，不强行双栏。
 - Preview 只展示当前对象本身，例如桌宠静息舞台、资源预览或模型能力摘要；它不是宣传图、缩略图墙或装饰背景。
 - Inspector 优先提供读态摘要，再通过局部编辑态或 dialog 展开可修正字段。
-- Inspector 字段超过一组时使用与 `高级` 页一致的分组语言：group header（accent eyebrow + 13px 短标题）叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）和「人设与记忆」（灵魂设定 / 记忆 / 偏好）两组。`新增动作` 创建表单已复用同一分组语言：preview 列带 `Preview / 预览` group header，inspector 分「基本资料」「行为身份」「表演参数」三组 hairline block，主操作集中在 inspector 底部 footer action row。
+- Inspector 字段超过一组时使用分组标题 + 轻边界设置行；当前属性 / 新增动作页保留 accent eyebrow + 短标题的 group header，叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）和「人设与记忆」（灵魂设定 / 记忆 / 偏好）两组。`新增动作` 创建表单已复用同一分组语言：preview 列带 `Preview / 预览` group header，inspector 分「基本资料」「行为身份」「表演参数」三组 hairline block，主操作集中在 inspector 底部 footer action row。
 - Inspector 主操作集中在顶部 action row，例如 `桌宠属性` 的 `复制人设` + `编辑 / 完成`；action row 横跨 preview + inspector 两列顶部并右对齐，让两列主体从同一水平线开始；不要把主操作藏进字段行末尾、伪装成字段 label 列，或只放在 inspector 列内导致左右列错位。
 - Preview 列使用与 inspector 分组一致的 group header（如 `桌宠属性` 的 `Preview / 预览`），让 preview 框体与 inspector 第一个 block 顶边对齐；header 宽度跟随 stage 宽度，窄窗口断点下两者同步收缩。
 
@@ -264,9 +264,10 @@ AI 设置沿用一个 workspace 页头，下方以「连接 / 高级设置」同
 结构：
 
 - Header 表达高级维护范围即可，不需要概览统计。
-- Status slot 只展示导出成功 / 失败等短状态。
-- Body 第一层可以展示少量稳定、可直接使用的系统级入口，例如当前全局显示 / 隐藏快捷键。
-- 诊断仍只保留 `导出诊断日志` 这一个主路径；低频细节进入导出物或明确的 disclosure。
+- 复制成功 / 失败通过短 toast 反馈，无持续状态时 status slot 留空。
+- Body 保留左侧短中文分组标题、右侧轻边界设置行；不重复英文 eyebrow。标题列保持紧凑，两组设置行使用一致内边距与对齐方式；窄窗口分组标题置于设置行上方。
+- 快捷键只显示当前系统的组合：macOS 为 `⌘ ⌥ P`，Windows / Linux 为 `Ctrl Alt P`；使用轻边界独立键帽和完整无障碍名称，不并列展示其他平台或 Tauri 注册值。注册失败仍通过原生诊断事件排查。
+- 诊断行标题为 `诊断报告`，辅助文字为 `已脱敏，用于排查问题`；唯一操作为标准次级按钮 `复制诊断报告`，写入剪贴板，按钮尺度与其他设置页行内操作一致。低频细节进入报告，不常驻页面。
 
 禁止：
 
@@ -274,7 +275,7 @@ AI 设置沿用一个 workspace 页头，下方以「连接 / 高级设置」同
 - 重新引入高级概览页作为控制台入口。
 - 把快捷键展示扩成自定义快捷键、关闭开关或前端注册器；这类能力必须先进入 App State / Preferences 与 Host Shell 边界。
 
-诊断日志、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频信息不在控制台里拆成多个可见模块。当前 URL section id 继续兼容 `advanced`，用户可见导航名为 `高级`；该页可以展示当前固定的系统级显示 / 隐藏快捷键，但不提供快捷键自定义或开关。诊断区第一层也只保留一个主路径：`导出诊断日志`，导出一份剪贴板 JSON 脱敏诊断报告；清除、局部复制、连接诊断摘要、聊天动作摘要、最近失败摘要和已保存连接兼容摘要都不作为普通生产 UI 入口展示。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
+诊断日志、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频信息不在控制台里拆成多个可见模块。当前 URL section id 继续兼容 `advanced`，用户可见导航名为 `高级`；该页可以展示当前固定的系统级显示 / 隐藏快捷键，但不提供快捷键自定义或开关。诊断区第一层也只保留一个主路径：`复制诊断报告`，将一份 JSON 脱敏诊断报告复制到剪贴板；清除、局部复制、连接诊断摘要、聊天动作摘要、最近失败摘要和已保存连接兼容摘要都不作为普通生产 UI 入口展示。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
 
 AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态和模型数量。基础表情反馈来自文本聊天通用的本地生命周期与 assistant emoji 情绪路由，不作为连接卡片里的 provider / model 能力标签展示；provider tool-call / 结构化动作建议属于内部或后续高级能力，不应在普通用户设置层大面积展示。`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
 
@@ -284,7 +285,7 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 
 默认模型在新建 / 编辑连接表单中表现为一个选择器，候选来源可以合并当前连接模型、远端发现模型、服务商推荐模型和手动模型；打开选择器或点击刷新可以触发远端模型发现。测试连接失败时，错误应优先回到可修正字段：API Key、API 地址、默认模型或高级兼容设置；底部按钮区只保留简短阻塞原因。
 
-模型管理弹窗也应遵循同一规则：主层只展示当前连接名称、服务商、模型数量、推荐模型、远端模型、手动添加入口、启用模型列表和默认模型。模型级兼容模式、刷新 endpoint、错误类别等排障信息应进入“高级模型设置”“刷新诊断”或“诊断详情”，避免让用户把模型管理理解成协议路由配置。所有用户可见 API 地址都必须使用脱敏后的 API 根路径，不能展示 query、hash、Authorization token 或 provider 原始响应内容。连接测试、聊天动作 trace、最近聊天失败和已保存连接兼容摘要进入统一导出的诊断日志，不在普通生产 UI 中提供摘要 row、折叠详情或局部复制按钮；导出动作统一由诊断页的 `导出诊断日志` 承接。
+模型管理弹窗也应遵循同一规则：主层只展示当前连接名称、服务商、模型数量、推荐模型、远端模型、手动添加入口、启用模型列表和默认模型。模型级兼容模式、刷新 endpoint、错误类别等排障信息应进入“高级模型设置”“刷新诊断”或“诊断详情”，避免让用户把模型管理理解成协议路由配置。所有用户可见 API 地址都必须使用脱敏后的 API 根路径，不能展示 query、hash、Authorization token 或 provider 原始响应内容。连接测试、聊天动作 trace、最近聊天失败和已保存连接兼容摘要进入统一导出的诊断日志，不在普通生产 UI 中提供摘要 row、折叠详情或局部复制按钮；复制动作统一由高级页的 `复制诊断报告` 承接。
 
 ## Settings Workspace 结构
 
