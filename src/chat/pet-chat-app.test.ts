@@ -225,13 +225,18 @@ describe("pet-chat-app", () => {
 		});
 		expect(root.querySelectorAll("[data-chat-sidebar-toggle]")).toHaveLength(1);
 		expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
-		expect(root.querySelectorAll("[data-chat-rail-stage-toggle]")).toHaveLength(2);
-		expect(root.querySelector("[data-chat-rail-stage-panel] [data-chat-rail-mode-header]")?.textContent).toContain("桌宠陪伴");
-		expect(root.querySelector("[data-chat-history-section] [data-chat-rail-mode-header]")?.textContent).toContain("聊天记录");
-		expect(root.querySelector("[data-chat-rail-stage-panel] [data-chat-rail-stage-toggle]")?.getAttribute("data-chat-companion-presence-target")).toBe("history");
-		expect(root.querySelector("[data-chat-rail-stage-panel] [data-chat-rail-stage-toggle]")?.getAttribute("aria-label")).toBe("显示聊天记录");
-		expect(root.querySelector("[data-chat-history-section] [data-chat-rail-stage-toggle]")?.getAttribute("data-chat-companion-presence-target")).toBe("stage");
-		expect(root.querySelector("[data-chat-history-section] [data-chat-rail-stage-toggle]")?.getAttribute("aria-label")).toBe("显示桌宠陪伴");
+		const tabs = root.querySelectorAll<HTMLButtonElement>('[data-chat-rail-tabs] [role="tab"]');
+		expect(tabs).toHaveLength(2);
+		expect(Array.from(tabs, (tab) => tab.textContent)).toEqual(["桌宠舞台", "聊天记录"]);
+		expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+		expect(tabs[0].tabIndex).toBe(0);
+		expect(tabs[1].getAttribute("aria-selected")).toBe("false");
+		expect(tabs[1].tabIndex).toBe(-1);
+		for (const tab of tabs) {
+			const panel = root.querySelector(`#${tab.getAttribute("aria-controls")}`);
+			expect(panel?.getAttribute("role")).toBe("tabpanel");
+			expect(panel?.getAttribute("aria-labelledby")).toBe(tab.id);
+		}
 		expect(root.querySelector("[data-chat-rail-stage-panel]")?.contains(root.querySelector("[data-chat-companion-stage]"))).toBe(true);
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
@@ -623,8 +628,9 @@ describe("pet-chat-app", () => {
 		});
 	});
 
-	it("can render the companion stage inside the left rail instead of a right column", async () => {
+	it("switches rail tabs by mouse and keyboard without remounting the stage or losing the draft", async () => {
 		const root = document.createElement("div");
+		document.body.append(root);
 		const storage = { getItem: vi.fn(() => null) };
 		const visibilityReasonController = {
 			readReason: vi.fn(async () => "hidden-by-chat-handoff" as const),
@@ -659,14 +665,15 @@ describe("pet-chat-app", () => {
 		const railStagePanel = root.querySelector("[data-chat-rail-stage-panel]");
 		const stage = root.querySelector("[data-chat-companion-stage]");
 		const historySection = root.querySelector("[data-chat-history-section]");
-		const historyToggle = root.querySelector<HTMLButtonElement>('[data-chat-rail-stage-panel] [data-chat-rail-stage-toggle]');
+		const historyToggle = root.querySelector<HTMLButtonElement>('[data-chat-rail-tab][data-chat-companion-presence-target="history"]');
 
 		expect(shell?.getAttribute("data-chat-layout-variant")).toBe("rail-stage");
 		expect(shell?.getAttribute("data-chat-rail-stage-view")).toBe("stage");
 		expect(railStagePanel?.contains(stage)).toBe(true);
 		expect(historyPanel?.contains(stage)).toBe(true);
 		expect(historyPanel?.children[0]?.getAttribute("data-chat-sidebar-actions")).toBe("");
-		expect(historyPanel?.children[1]?.getAttribute("data-chat-rail-stage-panel")).toBe("");
+		expect(historyPanel?.children[1]?.getAttribute("role")).toBe("tablist");
+		expect(historyPanel?.children[2]?.getAttribute("data-chat-rail-stage-panel")).toBe("");
 		expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
 		expect(root.querySelector(".pet-chat-titlebar-toolbar--presence")).toBeNull();
 		expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("true");
@@ -679,7 +686,12 @@ describe("pet-chat-app", () => {
 		expect(stage?.getAttribute("aria-hidden")).toBe("false");
 		expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
 		expect(historyToggle?.getAttribute("data-chat-companion-presence-target")).toBe("history");
-		expect(historyToggle?.getAttribute("aria-label")).toBe("显示聊天记录");
+		expect(historyToggle?.getAttribute("aria-selected")).toBe("false");
+
+		const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		input.value = "还没发送的草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		const stageTab = root.querySelector<HTMLButtonElement>('[data-chat-rail-tab][data-chat-companion-presence-target="stage"]')!;
 
 		historyToggle?.click();
 
@@ -690,9 +702,30 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-history-section]")?.getAttribute("aria-hidden")).toBe("false");
 			expect(root.querySelector("[data-chat-rail-stage-panel]")?.getAttribute("aria-hidden")).toBe("true");
 			expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
-			expect(root.querySelector('[data-chat-history-section] [data-chat-rail-stage-toggle]')?.getAttribute("data-chat-companion-presence-target")).toBe("stage");
-			expect(root.querySelector('[data-chat-history-section] [data-chat-rail-stage-toggle]')?.getAttribute("aria-label")).toBe("显示桌宠陪伴");
+			expect(historyToggle?.getAttribute("aria-selected")).toBe("true");
+			expect(historyToggle?.tabIndex).toBe(0);
 		});
+		historyToggle?.click();
+		expect(visibilityReasonController.writeReason).toHaveBeenCalledTimes(1);
+		historyToggle?.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+		expect(document.activeElement).toBe(stageTab);
+		expect(stageTab.getAttribute("aria-selected")).toBe("true");
+		expect(railStagePanel?.hasAttribute("inert")).toBe(false);
+		expect(historySection?.hasAttribute("inert")).toBe(true);
+		stageTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		expect(document.activeElement).toBe(historyToggle);
+		expect(historyToggle?.getAttribute("aria-selected")).toBe("true");
+		historyToggle?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		expect(document.activeElement).toBe(stageTab);
+		stageTab.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+		expect(document.activeElement).toBe(historyToggle);
+		historyToggle?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+		expect(document.activeElement).toBe(stageTab);
+		expect(root.querySelector('[data-chat-companion-stage]')).toBe(stage);
+		expect(root.querySelector('[data-chat-input]')).toBe(input);
+		expect(input.value).toBe("还没发送的草稿");
+		root.remove();
+
 	});
 
 	it("renders a chat history rail with new conversation and current session affordances", () => {

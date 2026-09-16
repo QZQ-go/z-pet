@@ -1261,7 +1261,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		toggles.forEach((toggle) => {
 			if (isRailStageLayout) {
 				const target = toggle.dataset.chatCompanionPresenceTarget;
-				toggle.setAttribute('aria-label', target === 'history' ? '显示聊天记录' : '显示桌宠陪伴');
+				const isSelected = target === activeRailStageView;
+				toggle.setAttribute('aria-selected', String(isSelected));
+				toggle.tabIndex = isSelected ? 0 : -1;
 				return;
 			}
 
@@ -1411,6 +1413,23 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				}
 
 				void dispatchCompanionMenuAction(isCompanionPresenceFolded ? 'show-pet' : 'hide-pet');
+			});
+		});
+
+		const railTabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-rail-tab]'));
+		railTabs.forEach((tab, index) => {
+			tab.addEventListener('keydown', (event) => {
+				let nextIndex: number;
+				switch (event.key) {
+					case 'ArrowRight': nextIndex = (index + 1) % railTabs.length; break;
+					case 'ArrowLeft': nextIndex = (index - 1 + railTabs.length) % railTabs.length; break;
+					case 'Home': nextIndex = 0; break;
+					case 'End': nextIndex = railTabs.length - 1; break;
+					default: return;
+				}
+				event.preventDefault();
+				railTabs[nextIndex].focus();
+				railTabs[nextIndex].click();
 			});
 		});
 	}

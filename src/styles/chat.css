@@ -62,54 +62,66 @@
   transform: rotate(180deg);
 }
 
-.pet-chat-rail-toggle {
-  box-sizing: border-box;
+/* Local view tabs share the old section heading's space. */
+.pet-chat-rail-tabs {
   display: grid;
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  place-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 0 0 auto;
+  align-items: center;
+  min-width: 0;
+  margin: 0 10px 8px;
+  padding: 0 12px;
+}
+
+.pet-chat-rail-tab {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  min-width: 0;
+  min-height: 36px;
   padding: 0;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  border: 0;
+  border-radius: 3px;
   background: transparent;
-  color: rgba(29, 29, 31, 0.48);
+  color: var(--pet-ui-text-muted);
   font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
   cursor: pointer;
-  transition:
-    border-color var(--pet-ui-motion-fast),
-    color var(--pet-ui-motion-fast),
-    background-color var(--pet-ui-motion-fast),
-    box-shadow var(--pet-ui-motion-fast);
+  transition: color var(--pet-ui-motion-fast);
 }
 
-.pet-chat-rail-toggle:hover {
-  color: rgba(29, 29, 31, 0.72);
-  background: rgba(29, 29, 31, 0.045);
+.pet-chat-rail-tab:hover,
+.pet-chat-rail-tab[aria-selected="true"] {
+  color: var(--pet-ui-text);
 }
 
-.pet-chat-rail-toggle:focus-visible {
-  outline: none;
-  box-shadow: var(--pet-ui-focus-ring);
+.pet-chat-rail-tab__label {
+  position: relative;
+  display: flex;
+  align-items: center;
 }
 
-.pet-chat-rail-toggle svg {
-  display: block;
-  width: 18px;
-  height: 18px;
-  animation: pet-chat-rail-toggle-icon-in 180ms cubic-bezier(0.22, 1, 0.36, 1);
+.pet-chat-rail-tab__label::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: transparent;
+  content: "";
 }
 
-@keyframes pet-chat-rail-toggle-icon-in {
-  from {
-    opacity: 0;
-    transform: scale(0.86) rotate(-8deg);
-  }
+.pet-chat-rail-tab[aria-selected="true"] .pet-chat-rail-tab__label::after {
+  background: var(--pet-ui-accent);
+}
 
-  to {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-  }
+.pet-chat-rail-tab:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 4px;
 }
 
 .pet-chat-sidebar__actions {
@@ -232,6 +244,7 @@
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__actions,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__action-label,
+.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-rail-tabs,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__section,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__stage-panel,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__search {
@@ -261,7 +274,7 @@
 .pet-chat-history__stage-panel {
   position: relative;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
@@ -317,38 +330,6 @@
   line-height: 1.33;
   font-weight: 600;
   letter-spacing: 0;
-}
-
-.pet-chat-rail-mode-header {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px 4px 6px 12px;
-  border-bottom: 1px solid transparent;
-}
-
-.pet-chat-history__section .pet-chat-rail-mode-header {
-  border-bottom-color: rgba(29, 29, 31, 0.06);
-}
-
-.pet-chat-history__stage-panel > .pet-chat-rail-mode-header {
-  margin: 0 10px;
-}
-
-.pet-chat-rail-mode-header__title {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--pet-console-muted);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.28;
-  letter-spacing: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .pet-chat-history__new {
@@ -1374,8 +1355,8 @@
     padding: 0 12px 10px;
   }
 
-  .pet-chat-history__stage-panel > .pet-chat-rail-mode-header {
-    margin: 0 12px;
+  .pet-chat-rail-tabs {
+    margin-inline: 12px;
   }
 
   .pet-chat-history__title {
@@ -1494,8 +1475,8 @@
     transition-duration: 1ms;
   }
 
-  .pet-chat-rail-toggle svg {
-    animation-duration: 1ms;
+  .pet-chat-rail-tab {
+    transition-duration: 1ms;
   }
 }
 
