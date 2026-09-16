@@ -66,7 +66,6 @@ describe('console styles contract', () => {
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__preview', [
 			/width:\s*100%;/,
 			/aspect-ratio:\s*4\s*\/\s*5;/,
-			/border-radius:\s*8px;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-suite-card__content', [
 			/display:\s*grid;/,
