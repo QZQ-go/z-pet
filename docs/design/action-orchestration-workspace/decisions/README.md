@@ -14,6 +14,7 @@
 | [0006](./0006-independent-action-nodes.md) | 动作节点独立存在，多入口共享节点，素材总览退出正式路径 | accepted | 2026-09-08 |
 | [0007](./0007-material-manager-secondary-window.md) | 蓝图内素材管理使用二级窗口 | accepted | 2026-09-09 |
 | [0008](./0008-selected-node-route-preview.md) | 选中节点后从预览标题栏播放其绑定线路 | accepted | 2026-09-09 |
+| [0009](./0009-canvas-first-workspace.md) | 全幅画布、窗口控件行工具、固定预览与按需属性卡 | accepted | 2026-09-16 |
 
 ## 状态
 

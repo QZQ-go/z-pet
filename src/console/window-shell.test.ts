@@ -131,8 +131,10 @@ describe("console window navigation", () => {
 		click(root, '[data-console-nav="blueprint"]');
 		expect(collapsed(root)).toBe("true");
 		click(root, "[data-console-sidebar-toggle]");
+		expect(root.querySelector("[data-console-blueprint-toolbar]")!.hasAttribute("inert")).toBe(true);
 		vi.stubGlobal("innerWidth", 1100);
 		window.dispatchEvent(new Event("resize"));
+		expect(root.querySelector("[data-console-blueprint-toolbar]")!.hasAttribute("inert")).toBe(false);
 		expect(collapsed(root)).toBe("true");
 		click(root, "[data-console-sidebar-toggle]");
 		click(root, '[data-console-nav="traits"]');

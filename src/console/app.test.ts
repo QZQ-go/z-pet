@@ -315,6 +315,43 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("keeps blueprint authoring controls in the window toolbar and cleans them up across routes", () => {
+		const root = document.createElement("div");
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+		});
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		const slot = root.querySelector<HTMLElement>("[data-console-blueprint-toolbar]")!;
+		expect(slot).not.toBeNull();
+		expect(slot.getAttribute("data-tauri-drag-region")).toBe("false");
+		expect(slot.querySelector("[data-action-workflow-tab-bar]")).not.toBeNull();
+		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
+		expect(root.querySelector("[data-action-workflow-blueprint-root] [data-action-workflow-tab-bar]")).toBeNull();
+		expect(root.querySelector("[data-action-workflow-inspector]")).toBeNull();
+		const stateSelect = slot.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!;
+		stateSelect.value = "expression";
+		stateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		slot.querySelector<HTMLButtonElement>("[data-action-workflow-create-action]")!.click();
+		expect(root.querySelector('[data-console-workspace="action-create"]')).not.toBeNull();
+		expect(root.querySelector<HTMLSelectElement>("[data-action-editor-create-group-state-group]")!.value).toBe("expression");
+		expect(root.querySelector("[data-action-workflow-tab-bar]")).toBeNull();
+
+		root.querySelector<HTMLButtonElement>('[data-console-workspace-header] [data-console-target="blueprint"]')!.click();
+		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
+		expect(root.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!.value).toBe("expression");
+		expect(root.querySelector("[data-action-workflow-inspector]")).toBeNull();
+		root.querySelector<HTMLElement>('[data-console-nav="advanced"]')!.click();
+		expect(root.querySelector("[data-action-workflow-tab-bar]")).toBeNull();
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		expect(root.querySelectorAll("[data-action-workflow-tab-bar]")).toHaveLength(1);
+		const navigate = vi.fn();
+		root.addEventListener("pet-action-workflow:navigate-editor", navigate);
+		root.querySelector<HTMLButtonElement>("[data-console-blueprint-toolbar] [data-action-workflow-create-action]")!.click();
+		expect(navigate).toHaveBeenCalledTimes(1);
+		cleanup();
+	});
+
 	it("opens the selected material pool in a blueprint secondary window", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -324,6 +361,7 @@ describe("console app", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
 		root.querySelector<HTMLButtonElement>(
 			'[data-action-workflow-edit-assets="feedback-head-pat"]',
 		)?.click();
@@ -372,6 +410,8 @@ describe("console app", () => {
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('aria-pressed')).toBe('true');
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-delete="feedback-shy"]')!.click();
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-node][aria-pressed="true"]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
 		expect(resolveActivePetSuite(loadPetPreferences(storage).suiteLibrary).actionGroupsV2?.groups.find((action) => action.id === 'feedback-shy')?.lifecycle.state).toBe('removed');
 		cleanup();
 		const remountedRoot = document.createElement('div');
@@ -520,6 +560,7 @@ describe("console app", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-edit-assets="feedback-head-pat"]')?.click();
 
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
@@ -607,6 +648,7 @@ describe("console app", () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
 		const durationInput = root.querySelector<HTMLInputElement>(
 			'[data-action-workflow-duration="feedback-head-pat"]',
 		);

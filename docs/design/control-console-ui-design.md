@@ -73,8 +73,8 @@
 - 所有 section 使用同一套左侧导航，分组、顺序、图标与当前项保持一致；不再将蓝图或窄窗口的全局导航切成横栏。侧栏顶部保留品牌与当前套组入口。
 - 窗口顶部常驻侧栏开关，macOS 放在系统红绿灯右侧、与其垂直中心对齐并退出拖拽区域，其他平台放在左上角。macOS 控件行高 32px、开关点击区域 28px，展开 / 折叠时位置固定。控件层保持透明，侧栏背景与右侧分隔线连续延伸至窗口顶边；导航内容单独滚动，顶部控件区域不随之滚动。折叠后侧栏零宽隐藏，设置 `aria-hidden` / `inert`，开关保留可见、可聚焦的展开入口。
 - 普通设置默认展开并记住手动选择。每次从其他一级页面进入蓝图创作，或直接打开创作窗口时，侧栏自动折叠；不读取过去保存的创作展开状态。本次创作中可以手动展开，内部子流程与页面更新延续本次选择，离开后再进入重新折叠；切到普通页恢复普通页偏好。进入蓝图时允许短折叠过渡，尊重 reduced motion。
-- 蓝图保留 immersive canvas / inspector 布局和紧凑工具栏，窗口工具条只保留侧栏开关，短标题“交互蓝图”归属内容区上方；侧栏展开时标题位于分隔线右侧，收起后让出红绿灯和开关的位置。一级页面之间统一通过侧栏切换，不记录来源页面或提供历史返回按钮。
-- 蓝图顶部布局占位与拖动区域跟随窗口控件行高（macOS 32px，其他平台 44px）；画布工具栏和实时预览紧接标题栏，不再叠加空白行或内容上边距。
+- 蓝图使用全幅画布与按需 inspector 卡。短标题“交互蓝图”、状态组与新增动作融入窗口控件所在行，侧栏展开时位于分隔线右侧，收起后让出红绿灯和开关的位置；保留可拖动空白，交互控件不作为窗口拖动热区。一级页面之间统一通过侧栏切换，不记录来源页面或提供历史返回按钮。
+- 蓝图顶部工具区兼顾平台安全区和紧凑操作高度；画布紧接其下，不叠加独立画布工具栏行、空白行或内容上边距。缩放与重置位于画布角落，输入方式收进视图菜单。预览与属性固定于画布视口，不占右侧布局列；预览可折叠，属性仅在选中对象时出现。完整边界见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)。
 - 低于 960px 的浏览器 / 异常小窗口以临时覆盖侧栏承接导航：默认关闭，打开后主区域 inert，焦点进入当前导航项，Tab 留在导航与开关之间；Escape、点击遮罩或选择导航项收起并妥善恢复焦点。临时展开不覆盖正常窗口的偏好。
 - 侧栏开关只更新 shell，不重建工作区、不停止试演、不清空表单；保留节点、手动缩放、平移和 inspector 滚动。处于自动适配模式时画布通过容器尺寸观察器适配剩余宽度；窄画布工具栏允许换行，标签不可被压没。
 - 顶部开关独立于侧栏的动画布局，整个展开 / 折叠过渡中保持可见；macOS WebView 下保留工具条的独立合成层，避免移动中的侧栏短暂遮住开关。此类瞬时遮挡需以原生窗口录屏逐帧检查，浏览器静态截图不足以验收。
@@ -99,7 +99,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `traits` | object detail workspace | 有真实预览需求时使用 selected pet summary + preview / inspector + field rows |
 | `ai` | provider settings workspace | 连接管理优先使用全宽连接列表、行内摘要、编辑 / 模型管理 dialog 或折叠区；只有出现真正 selected provider detail 时才使用 list / detail |
 | `suite` | resource library workspace | 右上角齿轮承接全局套组操作 + 舞台优先的 suite gallery；卡片只承接当前状态、切换和单卡低频菜单 |
-| `blueprint` | primary action authoring workspace | 状态组导航 + 线路画布 + 常驻预览 + inspector；动作素材、行为编辑与新增动作从当前上下文进入 |
+| `blueprint` | primary action authoring workspace | 顶部状态组 / 新增动作 + 全幅线路画布 + 固定预览卡 + 按需 inspector 卡；动作素材、行为编辑与新增动作从当前上下文进入 |
 | `assets`（内部） | focused authoring child workspace | 正式路径只进入单动作素材池并返回原蓝图上下文；旧 row list 地址保留兼容 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
 | `advanced` | advanced maintenance workspace | 展示系统级快捷键等低频入口 + single diagnostic copy action；不展示常驻日志墙 |

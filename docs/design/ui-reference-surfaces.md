@@ -4,6 +4,8 @@
 
 2026-09-16，维护者认可高级页的局部整理：中文分组标题、当前系统独立键帽、次级复制诊断按钮，以及统一的设置行间距；保留分组骨架和内容结束后的留白。
 
+同日，维护者确认蓝图改造方向：顶部领域工具融入窗口控件行，画布铺满，预览卡固定于视口，属性卡仅按选择出现。设计契约见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)，实施和实际验收状态见 [ZP-2026-0037](../tasks/done/ZP-2026-0037-blueprint-canvas-workspace.md)；方向认可不替代真实页面验收。
+
 ## 怎样使用
 
 先从下面选一个与任务相近的页面，在浏览器中观察真实状态，再读对应 renderer 和 CSS。参考的是信息层级、留白、密度、操作位置与交互方式；不是要求所有页面同版式，也不表示页面中的每条文案、技术字段或历史实现都已被认可。
@@ -11,10 +13,10 @@
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
 | 设置、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 一个页头；连接共享边界；行内操作；更多菜单降噪；新建、编辑与模型管理分层 | [ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
-| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 画布为主；工具栏紧凑；选择、试演与编辑分工；侧区有自己的滚动域 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
+| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；窗口控件行工具；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [pet-playground-action-orchestration-workflow-demo.ts](../../src/playground/pet-playground-action-orchestration-workflow-demo.ts)、[playground-action-orchestration-workflow.css](../../src/styles/playground-action-orchestration-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
 | 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；次级复制诊断操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
-AI 设置至少看连接列表、新建服务商、编辑表单和模型管理。蓝图至少看未运行、选择对象、试演和窄窗口；快捷键看分组与键位在紧凑窗口的排布。连接列表可能为空，视觉检查需要数据时使用本机隔离测试数据，不提交凭据或个人配置。
+AI 设置至少看连接列表、新建服务商、编辑表单和模型管理。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口，检查卡片遮挡和视图连续性；快捷键看分组与键位在紧凑窗口的排布。连接列表可能为空，视觉检查需要数据时使用本机隔离测试数据，不提交凭据或个人配置。
 
 ## 稳定的共同语言
 

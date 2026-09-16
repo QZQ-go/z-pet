@@ -72,6 +72,12 @@ function selectCanvasInput(root: HTMLElement, value: 'trackpad' | 'mouse'): void
 	select.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+function selectAction(root: HTMLElement, actionGroupId = 'feedback-head-pat'): void {
+	const node = root.querySelector<HTMLButtonElement>(`[data-action-workflow-node="${actionGroupId}"]`);
+	expect(node).not.toBeNull();
+	node!.click();
+}
+
 function gesture(target: EventTarget, type: string, scale: number): Event {
 	const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { scale, clientX: 220, clientY: 130 });
 	target.dispatchEvent(event);
@@ -82,18 +88,22 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	it('keeps two contextual playback controls', () => {
 		const { root } = mountEditableDemo();
 		expect(root.querySelector('[data-action-workflow-toggle-pause]')).toBeNull();
-		expect(root.querySelectorAll('.pet-action-workflow__live-tools button')).toHaveLength(2);
+		expect(root.querySelectorAll('[data-action-workflow-replay], [data-action-workflow-stop]')).toHaveLength(2);
 		expect(root.querySelector('[data-action-workflow-play-selected]')).toBeNull();
 		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.getAttribute('aria-label')).toBe('播放当前节点线路');
 		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.querySelector('span')?.textContent).toBe('▶');
-		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.disabled).toBe(false);
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.disabled).toBe(true);
 		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')?.disabled).toBe(true);
+		expect(root.querySelector('[data-action-workflow-preview-action]')).toBeNull();
+		selectAction(root);
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')?.disabled).toBe(false);
 		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-action="feedback-head-pat"]')?.textContent).toBe('试演动作');
 	});
 
 	it('plays the selected action node through its bound route from the preview toolbar', () => {
 		vi.useFakeTimers();
 		const { root, cleanup } = mountDemo();
+		selectAction(root);
 		const playbackButton = root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]');
 		expect(playbackButton?.disabled).toBe(false);
 
@@ -157,10 +167,11 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 		expect(root.querySelector('[data-action-workflow-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-tab-bar]')).not.toBeNull();
-		expect(root.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
+		expect(root.querySelector('nav[aria-label="蓝图状态组"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-state-select]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-canvas]')).not.toBeNull();
-		expect(root.querySelector('[data-action-workflow-inspector]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')?.hidden).toBe(true);
 		expect(root.querySelector('[data-action-workflow-status-strip]')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-status-strip')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime]')).not.toBeNull();
@@ -190,7 +201,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
-	it('moves the state tab bar into the standalone titlebar slot when available', () => {
+	it('moves the authoring toolbar into the standalone titlebar and keeps its events connected', () => {
 		const demo = getPetPlaygroundDemoById('action-orchestration-workflow');
 		const shell = document.createElement('div');
 		shell.setAttribute('data-playground-shell', '');
@@ -204,8 +215,13 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanups.push(cleanup);
 
 		const slot = shell.querySelector<HTMLElement>('[data-playground-titlebar-slot]')!;
-		expect(slot.querySelector('[data-action-workflow-state-navigation]')).not.toBeNull();
+		const toolbar = slot.querySelector('[data-action-workflow-tab-bar]');
+		expect(toolbar).not.toBeNull();
+		expect(slot.querySelector('nav[aria-label="蓝图状态组"]')).not.toBeNull();
 		expect(stage.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
+		expect(stage.querySelector('[data-action-workflow-zoom-in]')).not.toBeNull();
+		const navigate = vi.fn();
+		stage.addEventListener('pet-action-workflow:navigate-editor', navigate);
 
 		const stateSelect = slot.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]');
 		expect(stateSelect).not.toBeNull();
@@ -215,6 +231,12 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		}
 		expect(stage.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
 		expect(stateSelect?.value).toBe('expression');
+		expect(slot.querySelector('[data-action-workflow-tab-bar]')).toBe(toolbar);
+		slot.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
+		expect(navigate).toHaveBeenCalledTimes(1);
+		expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({ section: 'action-create', stateGroupId: 'expression' });
+		cleanup();
+		expect(slot.querySelector('[data-action-workflow-tab-bar]')).toBeNull();
 	});
 
 	it('zooms the graph without changing the workflow selection', () => {
@@ -228,6 +250,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('anchors wheel zoom at the pointer without rebuilding the graph or live preview', () => {
 		const { root } = mountDemo();
+		selectAction(root);
 		selectCanvasInput(root, 'mouse');
 		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
 		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
@@ -291,6 +314,36 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-input-mode]')!.value).toBe('trackpad');
 	});
 
+	it('reveals a selected node when resizing puts it behind the floating inspector, without changing manual zoom', () => {
+		const { root } = mountDemo();
+		selectAction(root);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.click();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const node = root.querySelector<HTMLElement>('[data-action-workflow-node="feedback-head-pat"]')!;
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
+		const bounds = (left: number, top: number, width: number, height: number) =>
+			({ left, top, right: left + width, bottom: top + height, width, height } as DOMRect);
+		vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(bounds(0, 40, 820, 580));
+		vi.spyOn(node, 'getBoundingClientRect').mockReturnValue(bounds(520, 100, 280, 150));
+		vi.spyOn(inspector, 'getBoundingClientRect').mockReturnValue(bounds(538, 100, 270, 468));
+		window.dispatchEvent(new Event('resize'));
+		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		expect(graph.style.transform).toBe('scale(1.1)');
+		expect(graph.parentElement!.style.transform).toBe('translate(-274px, 0px)');
+		expect(node.getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('dismisses a child menu with Escape before clearing the current node', () => {
+		const { root } = mountEditableDemo();
+		selectAction(root);
+		const menu = root.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]')!;
+		menu.open = true;
+		menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+		expect(menu.open).toBe(false);
+		expect(root.querySelector('[data-action-workflow-inspector]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-pressed')).toBe('true');
+	});
+
 	it('pans two-finger scroll on both axes at screen-pixel speed without zooming or selecting', () => {
 		const { root } = mountDemo();
 		selectCanvasInput(root, 'trackpad');
@@ -346,6 +399,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	it('keeps WebKit pinch alive across preview rerenders and stops it on blur or cleanup', () => {
 		vi.useFakeTimers();
 		const { root, cleanup } = mountDemo();
+		selectAction(root);
 		selectCanvasInput(root, 'trackpad');
 		const inspector = root.querySelector('[data-action-workflow-inspector-host]')!;
 		expect(gesture(inspector, 'gesturestart', 1).defaultPrevented).toBe(false);
@@ -370,6 +424,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('pans from nodes and edges without selecting or triggering on drag release', () => {
 		const { root } = mountDemo();
+		selectAction(root);
 		const selected = root.querySelector('[data-action-workflow-node][aria-pressed="true"]')!.getAttribute('data-action-workflow-node');
 		for (const selector of ['[data-action-workflow-node="feedback-phone-call"]', '[data-action-workflow-edge-trigger-chain]']) {
 			const target = root.querySelector(selector)!;
@@ -420,7 +475,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelector('[data-action-workflow-state="user-feedback"]')).not.toBeNull();
-		expect(root.textContent).toContain('用户互动');
+		expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!.value).toBe('user-feedback');
 		expect(root.textContent).toContain('摸头');
 		expect(root.textContent).toContain('摸头反馈组');
 		expect(root.textContent).toContain('回到静息');
@@ -530,7 +585,6 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-state="free-activity"]')).not.toBeNull();
 		expect(root.querySelectorAll('[data-action-workflow-chain]').length).toBeGreaterThan(1);
 		expect(root.textContent).toContain('随机自由活动池');
-		expect(root.textContent).toContain('调度器');
 		expect(root.textContent).toContain('回到静息');
 
 		// 中心辐射结构：所有触发边共享同一个 hub 出发点；随机池触发只渲染一个边标签
@@ -553,9 +607,9 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	it('selects an action group node and syncs the inspector', () => {
 		const { root, cleanup } = mountDemo();
 
-		expect(root.querySelector('[data-action-workflow-inspector][data-action-workflow-selected="action"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
 
-			const feedbackSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		const feedbackSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
 		feedbackSelect.value = 'user-feedback';
 		feedbackSelect.dispatchEvent(new Event('change', { bubbles: true }));
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')?.click();
@@ -569,8 +623,92 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
+	it.each([null, 'missing-action'])('restores %s as no selection instead of inspecting the first action', (selectedActionGroupId) => {
+		const data = createActionWorkflowPreviewData();
+		const state = { ...createDefaultActionWorkflowWorkspaceState(), selectedActionGroupId };
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(data, state);
+		cleanups.push(mountActionWorkflowWorkspace(root, data, state));
+
+		expect(root.querySelector('[data-action-workflow-node][aria-pressed="true"]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!.hidden).toBe(true);
+		expect(state.selectedActionGroupId).toBeNull();
+		selectAction(root);
+		expect(state.selectedActionGroupId).toBe('feedback-head-pat');
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-inspector-close]')!.click();
+		expect(state.selectedActionGroupId).toBeNull();
+	});
+
+	it.each(['button', 'Escape', 'canvas'] as const)('dismisses the inspector using %s without changing playback or the canvas transform', (dismiss) => {
+		vi.useFakeTimers();
+		const { root } = mountDemo();
+		const stage = root.querySelector('.pet-stage');
+		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger="trigger-pet-click.head"]')!.click();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		selectAction(root, 'feedback-shy');
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.click();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		pointer(viewport, 'pointerdown', 100, 100);
+		pointer(window, 'pointermove', 150, 120);
+		pointer(window, 'pointerup', 150, 120);
+		// Consume the click generated by the drag release before a deliberate dismissal.
+		viewport.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		const zoom = graph.style.transform;
+		const pan = graph.parentElement!.style.transform;
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!.hidden).toBe(false);
+		if (dismiss === 'button') root.querySelector<HTMLButtonElement>('[data-action-workflow-inspector-close]')!.click();
+		else if (dismiss === 'Escape') root.querySelector('[data-action-workflow-inspector]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+		else viewport.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+
+		expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!.hidden).toBe(true);
+		expect(root.querySelector('[data-action-workflow-node][aria-pressed="true"]')).toBeNull();
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-graph]')!.style.transform).toBe(zoom);
+		expect(root.querySelector<HTMLElement>('[data-action-workflow-graph]')!.parentElement!.style.transform).toBe(pan);
+		expect(root.querySelector('.pet-stage')).toBe(stage);
+		expect(root.querySelector('[data-action-workflow-runtime]')!.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
+		expect(root.querySelector('[data-action-workflow-runtime-action]')!.textContent).toBe('摸头反馈组');
+	});
+
+	it('opens one inspector at a time and leaves a newly selected state group unselected', () => {
+		const { root } = mountDemo();
+		selectAction(root);
+		selectAction(root, 'feedback-shy');
+		expect(root.querySelectorAll('[data-action-workflow-inspector]')).toHaveLength(1);
+		expect(root.querySelector('[data-action-workflow-inspector] h3')!.textContent).toBe('害羞反馈组');
+		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
+		stateSelect.value = 'expression';
+		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(root.querySelector('[data-action-workflow-node][aria-pressed="true"]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
+		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')!.disabled).toBe(true);
+	});
+
+	it('folds and restores the preview while preserving the stage and allowing playback to finish', () => {
+		vi.useFakeTimers();
+		const { root } = mountDemo();
+		const stage = root.querySelector('.pet-stage');
+		const toggle = root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-toggle]')!;
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger="trigger-pet-click.head"]')!.click();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		toggle.click();
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		expect(root.querySelector('.pet-stage')).toBe(stage);
+		expect(root.querySelector('[data-action-workflow-runtime]')!.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
+		vi.advanceTimersByTime(5000 + PET_FLIP_TRANSITION_MS);
+		expect(root.querySelector('[data-action-workflow-runtime]')!.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
+		toggle.click();
+		expect(toggle.getAttribute('aria-expanded')).toBe('true');
+		expect(root.querySelector('.pet-stage')).toBe(stage);
+		expect(root.querySelectorAll('[data-embedded-pet-stage]')).toHaveLength(1);
+	});
+
 	it('exposes contextual editor actions from the selected inspector', () => {
 		const { root, cleanup } = mountDemo();
+		selectAction(root);
 		const events: Array<{ section: string; actionGroupId?: string; stateGroupId: string }> = [];
 		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
 			events.push((event as CustomEvent<{ section: string; actionGroupId: string; stateGroupId: string }>).detail);
@@ -588,6 +726,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('shows the material pool in context with thumbnails and an inline preview', () => {
 		const { root, cleanup } = mountDemo();
+		selectAction(root);
 		const materialSection = root.querySelector<HTMLElement>('[aria-label="动作素材"]');
 		expect(materialSection).not.toBeNull();
 		expect(materialSection?.querySelector('[data-action-workflow-edit-assets]')).not.toBeNull();
@@ -627,11 +766,15 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		vi.useFakeTimers();
 		const { root } = mountDemo();
 		const stage = root.querySelector('.pet-stage');
+		const inputMode = root.querySelector('[data-action-workflow-input-mode]');
+		const zoomIn = root.querySelector('[data-action-workflow-zoom-in]');
 		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger="trigger-pet-click.head"]')!.click();
 		vi.advanceTimersByTime(1000);
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.click();
 		expect(root.querySelector('.pet-stage')).toBe(stage);
+		expect(root.querySelector('[data-action-workflow-input-mode]')).toBe(inputMode);
+		expect(root.querySelector('[data-action-workflow-zoom-in]')).toBe(zoomIn);
 		expect(stage?.classList.contains('pet--feedback-head-pat')).toBe(true);
 		expect(root.querySelector('[data-action-workflow-runtime-action]')?.textContent).toBe('摸头反馈组');
 		expect(root.querySelector('[data-action-workflow-inspector] h3')?.textContent).toBe('害羞反馈组');
@@ -689,17 +832,18 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('uses shared primitives for status, rows, fields, and chips', () => {
 		const { root, cleanup } = mountDemo();
+		selectAction(root);
 
 		expect(root.querySelector('.pet-ui-tag.pet-action-workflow__chip')).not.toBeNull();
 		expect(root.querySelectorAll('.pet-ui-list-row').length).toBeGreaterThanOrEqual(3);
 		expect(root.querySelectorAll('.pet-ui-field')).toHaveLength(2);
-		expect(root.querySelectorAll('.pet-ui-surface-card')).toHaveLength(0);
 
 		cleanup();
 	});
 
 	it('renders editable behavior controls in the inspector when behavior editing is enabled', () => {
 		const { root, cleanup } = mountEditableDemo();
+		selectAction(root);
 
 		const durationInput = root.querySelector<HTMLInputElement>('[data-action-workflow-duration="feedback-head-pat"]');
 		expect(durationInput).not.toBeNull();
@@ -726,6 +870,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('emits behavior update events from the inspector duration and template controls', () => {
 		const { root, cleanup } = mountEditableDemo();
+		selectAction(root);
 		const events: ActionWorkflowBehaviorUpdateDetail[] = [];
 		root.addEventListener('pet-action-workflow:update-behavior', (event) => {
 			events.push((event as CustomEvent<ActionWorkflowBehaviorUpdateDetail>).detail);
@@ -774,6 +919,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('emits a trigger update event from the inspector trigger control', () => {
 		const { root, cleanup } = mountEditableDemo();
+		selectAction(root);
 		const events: ActionWorkflowTriggerUpdateDetail[] = [];
 		root.addEventListener('pet-action-workflow:update-trigger', (event) => {
 			events.push((event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail);
