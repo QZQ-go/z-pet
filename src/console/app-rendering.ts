@@ -64,6 +64,7 @@ import {
 } from "./panels";
 import {
 	renderPetTraitsPanel,
+	renderPetTraitsHeaderActions,
 	type PetTraitsDraft,
 } from "./persona";
 import { escapeHtml } from "./rendering";
@@ -406,8 +407,6 @@ function renderConsoleWorkspace({
 				? {
 						...sectionMeta,
 						title: "选择初始图片",
-						eyebrow: "Actions / Image",
-						summary: "为新增动作选择一张初始表现素材。",
 					}
 				: sectionMeta;
 	const headerActions = renderConsoleWorkspaceHeaderActions({
@@ -421,9 +420,7 @@ function renderConsoleWorkspace({
 		<section class="pet-console-workspace${isImmersiveWorkspace ? " pet-console-workspace--immersive" : ""}" data-console-workspace="${sectionMeta.id}"${isImmersiveWorkspace ? ' data-console-workspace-mode="immersive"' : ""} aria-labelledby="pet-console-workspace-title">
 			<header class="pet-console-workspace__header" data-console-workspace-header>
 				<div class="pet-console-workspace__heading">
-					<p class="pet-console-section__eyebrow">${escapeHtml(workspaceMeta.eyebrow)}</p>
 					<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
-					${activeSection === "ai" ? "" : `<p>${escapeHtml(workspaceMeta.summary)}</p>`}
 				</div>
 				${headerActions}
 			</header>
@@ -444,6 +441,10 @@ function renderConsoleWorkspaceHeaderActions({
 	aiSettingsPage: ConsoleAiSettingsPage;
 	returnToBlueprint: boolean;
 }): string {
+	if (activeSection === "traits") {
+		return renderPetTraitsHeaderActions();
+	}
+
 	if (
 		returnToBlueprint &&
 		(activeSection === "assets" ||
@@ -685,7 +686,7 @@ export function renderConsoleMarkup({
 	return `
 	    <div class="pet-console-shell">
 	      <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
-	      ${renderConsoleSidebar({ activeSection })}
+	      ${renderConsoleSidebar({ activeSection, activeSuite, appearance })}
 	      ${renderConsoleCompactNav({ activeSection })}
 	      <main class="pet-console-main" data-console-main-scroll>
 	        ${renderConsoleWorkspace({

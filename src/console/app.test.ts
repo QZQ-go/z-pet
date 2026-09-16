@@ -114,7 +114,7 @@ describe("console app", () => {
 				?.getAttribute("aria-current"),
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
-		expect(root.textContent).toContain("Control Panel");
+		expect(root.querySelector("[data-console-current-suite]")).not.toBeNull();
 	});
 
 	it("renders the unified workspace scaffold and compact navigation for every section", () => {
@@ -143,9 +143,7 @@ describe("console app", () => {
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-ai-settings-form-open=\"create\"]"),
 		).not.toBeNull();
 		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
-		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(
-			"AI 设置",
-		);
+		expect(root.querySelector('[data-console-compact-nav-item="ai"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(6);
 
 		root
@@ -153,9 +151,7 @@ describe("console app", () => {
 			?.click();
 
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
-		expect(root.querySelector("[data-console-compact-current]")?.textContent).toContain(
-			"桌宠套组",
-		);
+		expect(root.querySelector('[data-console-compact-nav-item="suite"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
@@ -286,7 +282,7 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-summary]")).toBeNull();
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
-		expect(root.textContent).toContain("Control Panel");
+		expect(root.querySelector("[data-console-current-suite]")).not.toBeNull();
 	});
 
 	it("opens the interaction blueprint directly from the action editor navigation", () => {
@@ -468,6 +464,31 @@ describe("console app", () => {
 				?.scrollTop,
 		).toBe(23);
 
+		cleanup();
+	});
+
+	it("opens suite management from the current suite and refreshes its identity after switching", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage, "suite-bunny");
+		const cleanup = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(root.querySelector("[data-console-current-suite]")?.textContent).toContain("棉花兔");
+		expect(root.querySelectorAll("h1")).toHaveLength(1);
+		expect(root.querySelector("[data-console-workspace-header] [data-traits-mode-action]")).not.toBeNull();
+		root.querySelector<HTMLButtonElement>("[data-console-current-suite]")?.click();
+		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
+
+		root.querySelector<HTMLButtonElement>('[data-suite-switch="default-suite"]')?.click();
+		await vi.waitFor(() => {
+			expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+			expect(root.querySelector("[data-console-current-suite]")?.textContent).toContain(
+				resolveActivePetSuite(loadPetPreferences(storage).suiteLibrary).name,
+			);
+		});
 		cleanup();
 	});
 

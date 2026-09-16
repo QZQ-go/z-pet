@@ -63,13 +63,15 @@
   dialog / toast / confirmation hosts
 ```
 
+公共外壳首轮优化的实现与验收见 [ZP-2026-0033](../tasks/verifying/ZP-2026-0033-console-shell-refinement.md)；本轮视觉偏好待维护者审阅，不自动升级为新的用户认可基线。
+
 要求：
 
-- 正式控制台窗口使用 sidebar。compact nav 只作为低于正式最小宽度的浏览器 / 异常小 viewport fallback，保留当前 section 和短导航，不展示完整 sidebar intro 或长说明。
-- `交互蓝图` 是上述规则的唯一例外：它以 immersive workspace（`data-console-workspace-mode="immersive"`）隐藏 sidebar，全程使用横向 compact tab bar 承接全局导航。该模式下不渲染 compact nav 的两行式当前 section 标题块，高亮 tab 已承担页面路标职责；tab 按控制台分组（常规 / 动作创作 / 维护）用 hairline 分隔恢复分组感，active tab 使用主强调色淡底 pill 作为唯一路标。动作创作分组只展示 `交互蓝图`；`assets`、`action-editor`、`action-create` 是内部子 route，不进入 sidebar 或 compact nav。此例外只作用于 immersive workspace，不改变其他 section 的 compact nav fallback 行为。
+- 正式控制台窗口使用 sidebar。侧栏顶部用轻量品牌标识和当前套组入口承接上下文，套组入口直达套组管理；导航以分组、文字和细线图标扫读。compact nav 只作为低于正式最小宽度的浏览器 / 异常小 viewport fallback，通过选中项表示当前 section，不重复展示页面标题或长说明。
+- `交互蓝图` 是上述规则的唯一例外：它以 immersive workspace（`data-console-workspace-mode="immersive"`）隐藏 sidebar，全程使用横向 compact tab bar 承接全局导航。该模式下隐藏 compact nav 的品牌块，高亮 tab 已承担页面路标职责；tab 按控制台分组（常规 / 动作创作 / 维护）用 hairline 分隔恢复分组感，active tab 使用主强调色淡底 pill 作为唯一路标。动作创作分组只展示 `交互蓝图`；`assets`、`action-editor`、`action-create` 是内部子 route，不进入 sidebar 或 compact nav。此例外只作用于 immersive workspace，不改变其他 section 的 compact nav fallback 行为。
 - 从蓝图进入内部动作创作子 route 时，普通 workspace 页头必须提供“返回交互蓝图”，全局导航继续高亮交互蓝图。返回后恢复状态组、所选动作、缩放和局部滚动；试演保持静息。
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
-- `.pet-console-workspace__header` 是每个 section 必选的当前对象区，承接 section 标题、短摘要和主操作。
+- `.pet-console-workspace__header` 是每个 section 必选的当前对象区，使用单一页面标题和同一行的主操作；窗口较小时允许换行。不重复英文 eyebrow 和导航已说明的摘要。属性页的复制人设 / 编辑操作也由此承接，正文从统一间距开始。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
 - `.pet-console-workspace__body` 承接 section 自己的业务结构；`preview / inspector`、`list / detail`、`row group / disclosure` 只是可选模式，不能为了统一而把原本自然的全宽列表、表单或资源行硬拆成两半。
 - 所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。

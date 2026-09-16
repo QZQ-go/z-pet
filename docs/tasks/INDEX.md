@@ -6,6 +6,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 侧栏、当前套组与单行页头；待维护者查看视觉效果 |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | 数据完整性与资源加载修复 | 修复与自动检查完成；待桌面重启后聊天图片加载验收 |
 | [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 正式集成 | 技术实现、macOS 安装包与真实路由验收完成；待项目许可证决定及维护者审阅 |
 | [ZP-2026-0030](./verifying/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1 | 代码、隔离闭环、2119 项前端测试与 macOS 打包通过；待权限改动人工审阅 |

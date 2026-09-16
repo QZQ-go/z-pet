@@ -16,6 +16,14 @@
     display: flex;
   }
 
+  #app[data-os="mac"] .pet-console-compact-nav {
+    padding-left: 84px;
+  }
+
+  #app[data-os="mac"] .pet-console-compact-nav__current {
+    display: none;
+  }
+
   .pet-console-main {
     min-width: 0;
   }
@@ -78,8 +86,7 @@
   }
 
   .pet-console-workspace__header {
-    flex-direction: column;
-    align-items: stretch;
+    flex-wrap: wrap;
   }
 
   .pet-console-suite-hero {

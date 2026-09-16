@@ -109,6 +109,17 @@ export function formatPetTraitsCopyText(traitsDraft: PetTraitsDraft): string {
 	].join("\n");
 }
 
+export function renderPetTraitsHeaderActions(): string {
+	return `
+		<div class="pet-console-traits-actions" data-traits-actions data-console-workspace-actions>
+			<div class="pet-console-traits-actions__controls">
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-copy-persona>复制人设</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
+			</div>
+		</div>
+	`.trim();
+}
+
 export function renderPetTraitsPanel({
 	appearance,
 	dividerPercent,
@@ -176,12 +187,6 @@ export function renderPetTraitsPanel({
 	return `
 		<section class="pet-console-panel pet-console-traits-panel" data-console-panel="traits">
 			<div class="pet-console-traits-detail">
-				<div class="pet-console-traits-actions" data-traits-actions>
-					<div class="pet-console-traits-actions__controls">
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-copy-persona>复制人设</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-mode-action="edit">编辑</button>
-					</div>
-				</div>
 				<aside class="pet-console-traits-preview pet-console-traits-group" data-traits-summary>
 					<div class="pet-console-traits-group__header pet-console-traits-preview__header">
 						<p class="pet-console-traits-group__eyebrow">Preview</p>
