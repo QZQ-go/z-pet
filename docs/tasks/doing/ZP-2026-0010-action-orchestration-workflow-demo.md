@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-09-10
+Updated: 2026-09-16
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -15,6 +15,13 @@ Depends-On: -
 Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠交互蓝图工作区开发路线
+
+## 当前交接摘要（2026-09-16）
+
+- 已完成：蓝图已成为正式动作创作入口；独立动作节点与单动作素材流程见 [ZP-2026-0014](../done/ZP-2026-0014-blueprint-independent-action-nodes.md)，折叠导航与进入创作规则见 [ZP-2026-0034](../done/ZP-2026-0034-console-collapsible-navigation.md)。画布平移、缩放与输入方式切换已实现；不再按早期 standalone demo 的能力上限推断现状。
+- 当前事实：[动作编辑产品说明](../../product/动作编辑产品说明.md)、[工作区交互模型](../../design/action-orchestration-workspace/interaction-model.md)。任务不绑定早期开发分支，工作位置以实际 checkout 为准。
+- 剩余：本任务尚未记录实体触控板手感验收；后续继续推进前，先对照当前产品与设计确认剩余范围，再以可独立验收的切片推进。保留 doing 不代表下方早期 Wave 清单全部仍待实现。
+- 下方按日期保留探索、实现和验收历史；早期“当前”“待决策”和旧归档路径只描述当时上下文，不作为新的开工指令。
 
 ## 触控板输入适配（2026-09-10）
 

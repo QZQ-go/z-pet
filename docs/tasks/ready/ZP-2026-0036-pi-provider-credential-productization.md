@@ -1,16 +1,18 @@
-ID: ZP-2026-0025
+ID: ZP-2026-0036
 Kind: feature
 Priority: P1
 Title: Pi provider 与凭据产品化
 Owner: qzq
 Created: 2026-09-14
-Updated: 2026-09-14
+Updated: 2026-09-16
 Scope: ai, settings, credentials, tauri, pi
 Source: follow-up from ZP-2026-0024 and ADR 0003
 Depends-On: ZP-2026-0022
 Related: ZP-2026-0024, docs/KB/decisions/0003-pi-provider-and-credential-ownership.md
 
 # Pi provider 与凭据产品化
+
+2026-09-16：修正任务编号冲突，本任务改用 ZP-2026-0036；右键菜单定位任务保留原编号。历史提交不改写，关联本任务时使用新 ID。
 
 ## 目标
 

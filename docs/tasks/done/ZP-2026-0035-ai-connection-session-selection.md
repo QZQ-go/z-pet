@@ -5,7 +5,7 @@ Created: 2026-09-16
 Updated: 2026-09-16
 Scope: ai, console, chat, persistence
 Source: 用户确认取消互斥配置激活，按调查建议直接实施
-Related: ZP-2026-0026, ZP-2026-0029, ZP-2026-0025
+Related: ZP-2026-0026, ZP-2026-0029, ZP-2026-0036
 
 # AI 连接管理与会话选模分离
 

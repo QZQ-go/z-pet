@@ -4,13 +4,19 @@ Priority: P1
 Title: Pi 执行层正式集成
 Owner: qzq
 Created: 2026-09-13
-Updated: 2026-09-14
+Updated: 2026-09-16
 Scope: ai, packaging, licensing, lifecycle
 Source: user-request（确认纳入 Pi，推进下一步并先提交当前阶段）
 Related: ZP-2026-0018, ZP-2026-0019, ZP-2026-0020, ZP-2026-0021, ZP-2026-0023
 Evidence: ../../material/reports/openbitfun-macos-javascript-runtime-distribution-2026-09.md
 
 # Pi 执行层正式集成
+
+## 当前交接摘要（2026-09-16）
+
+- 技术实现、本机安装包与已选路线验收已完成；项目代码 / 素材许可证已于 9 月 14 日由维护者确认并落地，不再等待许可证选择。
+- 本任务保持 verifying，只剩公开发行前的许可、凭据和权限边界审阅；尚未公开发行。
+- 下方“当前事实”描述本任务 9 月 14 日的集成验收范围；后续助理工作能力和权限扩展由 [ZP-2026-0030](./ZP-2026-0030-companion-assistant-v1.md) 承接，最新执行范围见 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)。
 
 ## 目标与边界
 

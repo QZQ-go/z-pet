@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
+import { checkTaskIndex } from './docs-task-index.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -215,81 +216,6 @@ async function checkDevelopmentReadmeGrouping(markdownFiles) {
   }
 }
 
-const taskStateDirectories = new Set([
-  'proposed',
-  'ready',
-  'doing',
-  'verifying',
-  'blocked',
-  'deferred',
-  'done',
-  'invalid',
-]);
-const taskIdPattern = /^ZP-\d{4}-\d{4}$/;
-
-async function checkTasksStructure() {
-  const tasksRoot = path.join(repoRoot, 'docs/tasks');
-  const files = await collectFiles('docs/tasks');
-
-  for (const filePath of files) {
-    if (!isMarkdown(filePath)) {
-      continue;
-    }
-
-    const relativePath = toPosixPath(path.relative(repoRoot, filePath));
-    const relativeToTasks = toPosixPath(path.relative(tasksRoot, filePath));
-    const parts = relativeToTasks.split('/');
-    const fileName = parts[parts.length - 1];
-
-    if (parts.length === 1) {
-      if (fileName !== 'README.md' && fileName !== 'INDEX.md') {
-        failures.push(`tasks doc must live in a state directory (or be README/INDEX): ${relativePath}`);
-      }
-      continue;
-    }
-
-    if (parts.length !== 2 || !taskStateDirectories.has(parts[0])) {
-      failures.push(`tasks doc is in an unknown state directory: ${relativePath}`);
-      continue;
-    }
-
-    const state = parts[0];
-    const idInFilename = fileName.split('-').slice(0, 3).join('-');
-    if (!taskIdPattern.test(idInFilename)) {
-      failures.push(`tasks filename must start with ZP-YYYY-NNNN id: ${relativePath}`);
-      continue;
-    }
-
-    const content = await readFile(filePath, 'utf8');
-    const fieldBlock = content.split('\n\n')[0];
-    const idMatch = fieldBlock.match(/^ID:\s*(.+)$/m);
-    const kindMatch = fieldBlock.match(/^Kind:\s*(.+)$/m);
-    const updatedMatch = fieldBlock.match(/^Updated:\s*(.+)$/m);
-
-    if (!idMatch || !taskIdPattern.test(idMatch[1].trim())) {
-      failures.push(`tasks doc missing valid top field block ID: ${relativePath}`);
-    } else if (idMatch[1].trim() !== idInFilename) {
-      failures.push(`tasks doc ID does not match filename: ${relativePath}`);
-    }
-
-    if (!kindMatch) {
-      failures.push(`tasks doc missing top field block Kind: ${relativePath}`);
-    }
-
-    if (!updatedMatch || !/^\d{4}-\d{2}-\d{2}$/.test(updatedMatch[1].trim())) {
-      failures.push(`tasks doc missing top field block Updated (YYYY-MM-DD): ${relativePath}`);
-    }
-
-    if (state === 'deferred' && !/重启|复查|解除/.test(content)) {
-      failures.push(`deferred task must state restart/recheck conditions: ${relativePath}`);
-    }
-
-    if (state === 'done' && !/收尾|验收证据|evidence/i.test(content)) {
-      failures.push(`done task must have a closing record or evidence: ${relativePath}`);
-    }
-  }
-}
-
 const markdownLinkPattern = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
 async function checkRecordsTracked() {
@@ -366,7 +292,7 @@ async function main() {
   await checkPlannedLinks(uniqueMarkdownFiles);
   await checkDoneDocsHaveNoDriftSection(uniqueMarkdownFiles);
   await checkDevelopmentReadmeGrouping(uniqueMarkdownFiles);
-  await checkTasksStructure();
+  failures.push(...await checkTaskIndex(repoRoot));
 
   if (failures.length > 0) {
     console.error('Docs health check failed:');
