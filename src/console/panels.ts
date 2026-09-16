@@ -971,43 +971,6 @@ export function renderConsoleNav({
 	`.trim();
 }
 
-export function renderConsoleCompactNav({
-	activeSection,
-}: {
-	activeSection: PetConsoleSection;
-}): string {
-	return `
-		<nav class="pet-console-compact-nav" data-console-compact-nav aria-label="控制台导航">
-			<div class="pet-console-compact-nav__current">
-				<span class="pet-console-sidebar__brand">z-pet</span>
-			</div>
-			<div class="pet-console-compact-nav__actions">
-				${PET_CONSOLE_NAV_SECTIONS.map(
-					(section, index) => {
-						const isGroupStart =
-							index > 0 &&
-							PET_CONSOLE_NAV_SECTIONS[index - 1].group !== section.group;
-
-						return `
-						<button
-							class="pet-console-compact-nav__action"
-							type="button"
-							data-console-compact-nav-item="${section.id}"
-							data-console-target="${section.id}"
-							data-console-compact-nav-group="${section.group}"
-							${isGroupStart ? 'data-console-compact-nav-group-start="true"' : ""}
-							aria-current="${isConsoleNavigationSectionActive(activeSection, section.id) ? "page" : "false"}"
-						>
-							<span>${section.title}</span>
-						</button>
-					`;
-					},
-				).join("")}
-			</div>
-		</nav>
-	`.trim();
-}
-
 export function renderConsoleSidebar({
 	activeSection,
 	activeSuite,
@@ -1020,17 +983,19 @@ export function renderConsoleSidebar({
 	const suiteName = escapeHtml(activeSuite.name);
 	const previewSrc = escapeHtml(resolveAssetForSlot(appearance, "idle").src);
 	return `
-		<aside class="pet-console-sidebar">
-			<div class="pet-console-sidebar__intro" data-tauri-drag-region>
-				<span class="pet-console-sidebar__brand">z-pet</span>
-				<span class="pet-console-sidebar__label">控制台</span>
+		<aside class="pet-console-sidebar" id="pet-console-sidebar" aria-label="控制台导航">
+			<div class="pet-console-sidebar__content">
+				<div class="pet-console-sidebar__intro" data-tauri-drag-region>
+					<span class="pet-console-sidebar__brand">z-pet</span>
+					<span class="pet-console-sidebar__label">控制台</span>
+				</div>
+				<button class="pet-console-sidebar__suite" type="button" data-console-current-suite data-console-target="suite" aria-label="当前套组：${suiteName}，查看桌宠套组" title="${suiteName}">
+					<span class="pet-console-sidebar__preview" aria-hidden="true"><img src="${previewSrc}" alt="" draggable="false"></span>
+					<span class="pet-console-sidebar__suite-copy"><small>当前套组</small><strong>${suiteName}</strong></span>
+					<svg class="pet-console-sidebar__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+				</button>
+				${renderConsoleNav({ activeSection })}
 			</div>
-			<button class="pet-console-sidebar__suite" type="button" data-console-current-suite data-console-target="suite" aria-label="当前套组：${suiteName}，查看桌宠套组" title="${suiteName}">
-				<span class="pet-console-sidebar__preview" aria-hidden="true"><img src="${previewSrc}" alt="" draggable="false"></span>
-				<span class="pet-console-sidebar__suite-copy"><small>当前套组</small><strong>${suiteName}</strong></span>
-				<svg class="pet-console-sidebar__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
-			</button>
-			${renderConsoleNav({ activeSection })}
 		</aside>
 	`.trim();
 }

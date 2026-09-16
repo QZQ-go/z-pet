@@ -85,7 +85,7 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).toBeNull();
 		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
-		expect(root.querySelector("[data-console-compact-nav]")).not.toBeNull();
+		expect(root.querySelector("[data-console-sidebar-toggle]")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-main-scroll]")?.tagName,
 		).toBe("MAIN");
@@ -117,7 +117,7 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-current-suite]")).not.toBeNull();
 	});
 
-	it("renders the unified workspace scaffold and compact navigation for every section", () => {
+	it("renders the unified workspace scaffold and sidebar navigation for every section", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -143,22 +143,22 @@ describe("console app", () => {
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-ai-settings-form-open=\"create\"]"),
 		).not.toBeNull();
 		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
-		expect(root.querySelector('[data-console-compact-nav-item="ai"]')?.getAttribute("aria-current")).toBe("page");
-		expect(root.querySelectorAll("[data-console-compact-nav-item]")).toHaveLength(6);
+		expect(root.querySelector('[data-console-nav="ai"]')?.getAttribute("aria-current")).toBe("page");
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
 
 		root
-			.querySelector<HTMLElement>("[data-console-compact-nav-item='suite']")
+			.querySelector<HTMLElement>("[data-console-nav='suite']")
 			?.click();
 
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
-		expect(root.querySelector('[data-console-compact-nav-item="suite"]')?.getAttribute("aria-current")).toBe("page");
+		expect(root.querySelector('[data-console-nav="suite"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
 		expect(
 			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
 		).not.toBeNull();
 
 		root
-			.querySelector<HTMLElement>("[data-console-compact-nav-item='gallery']")
+			.querySelector<HTMLElement>("[data-console-nav='gallery']")
 			?.click();
 
 		expect(root.querySelector('[data-console-workspace="gallery"]')).not.toBeNull();

@@ -53,8 +53,11 @@
 ```text
 .pet-console-shell
   .pet-shell-titlebar-drag-region
-  .pet-console-sidebar
-  .pet-console-compact-nav[data-console-compact-nav]
+  .pet-console-window-toolbar[data-console-window-toolbar]
+  .pet-console-window-title (blueprint only)
+  .pet-console-sidebar#pet-console-sidebar
+    .pet-console-sidebar__content
+  .pet-console-sidebar-scrim
   .pet-console-main[data-console-main-scroll]
     .pet-console-workspace[data-console-workspace="<section>"]
       .pet-console-workspace__header
@@ -67,15 +70,21 @@
 
 要求：
 
-- 正式控制台窗口使用 sidebar。侧栏顶部用轻量品牌标识和当前套组入口承接上下文，套组入口直达套组管理；导航以分组、文字和细线图标扫读。compact nav 只作为低于正式最小宽度的浏览器 / 异常小 viewport fallback，通过选中项表示当前 section，不重复展示页面标题或长说明。
-- `交互蓝图` 是上述规则的唯一例外：它以 immersive workspace（`data-console-workspace-mode="immersive"`）隐藏 sidebar，全程使用横向 compact tab bar 承接全局导航。该模式下隐藏 compact nav 的品牌块，高亮 tab 已承担页面路标职责；tab 按控制台分组（常规 / 动作创作 / 维护）用 hairline 分隔恢复分组感，active tab 使用主强调色淡底 pill 作为唯一路标。动作创作分组只展示 `交互蓝图`；`assets`、`action-editor`、`action-create` 是内部子 route，不进入 sidebar 或 compact nav。此例外只作用于 immersive workspace，不改变其他 section 的 compact nav fallback 行为。
+- 所有 section 使用同一套左侧导航，分组、顺序、图标与当前项保持一致；不再将蓝图或窄窗口的全局导航切成横栏。侧栏顶部保留品牌与当前套组入口。
+- 窗口顶部常驻侧栏开关，macOS 放在系统红绿灯右侧、与其垂直中心对齐并退出拖拽区域，其他平台放在左上角。macOS 控件行高 32px、开关点击区域 28px，展开 / 折叠时位置固定。控件层保持透明，侧栏背景与右侧分隔线连续延伸至窗口顶边；导航内容单独滚动，顶部控件区域不随之滚动。折叠后侧栏零宽隐藏，设置 `aria-hidden` / `inert`，开关保留可见、可聚焦的展开入口。
+- 普通设置默认展开并记住手动选择。每次从其他一级页面进入蓝图创作，或直接打开创作窗口时，侧栏自动折叠；不读取过去保存的创作展开状态。本次创作中可以手动展开，内部子流程与页面更新延续本次选择，离开后再进入重新折叠；切到普通页恢复普通页偏好。进入蓝图时允许短折叠过渡，尊重 reduced motion。
+- 蓝图保留 immersive canvas / inspector 布局和紧凑工具栏，窗口工具条只保留侧栏开关，短标题“交互蓝图”归属内容区上方；侧栏展开时标题位于分隔线右侧，收起后让出红绿灯和开关的位置。一级页面之间统一通过侧栏切换，不记录来源页面或提供历史返回按钮。
+- 低于 960px 的浏览器 / 异常小窗口以临时覆盖侧栏承接导航：默认关闭，打开后主区域 inert，焦点进入当前导航项，Tab 留在导航与开关之间；Escape、点击遮罩或选择导航项收起并妥善恢复焦点。临时展开不覆盖正常窗口的偏好。
+- 侧栏开关只更新 shell，不重建工作区、不停止试演、不清空表单；保留节点、手动缩放、平移和 inspector 滚动。处于自动适配模式时画布通过容器尺寸观察器适配剩余宽度；窄画布工具栏允许换行，标签不可被压没。
+- 普通页面的折叠偏好保存在本机 `z-pet:console-layout:v1`，不进入桌宠套组或导出包；本次创作选择与临时覆盖状态只存在当前窗口，读取 / 写入布局偏好失败不阻塞导航。
+- 动作创作分组只展示 `交互蓝图`；`assets`、`action-editor`、`action-create` 是内部子 route，不进入全局导航。侧栏改造与验证见 [ZP-2026-0034](../tasks/done/ZP-2026-0034-console-collapsible-navigation.md)。
 - 从蓝图进入内部动作创作子 route 时，普通 workspace 页头必须提供“返回交互蓝图”，全局导航继续高亮交互蓝图。返回后恢复状态组、所选动作、缩放和局部滚动；试演保持静息。
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
 - `.pet-console-workspace__header` 是每个 section 必选的当前对象区，使用单一页面标题和同一行的主操作；窗口较小时允许换行。不重复英文 eyebrow 和导航已说明的摘要。属性页的复制人设 / 编辑操作也由此承接，正文从统一间距开始。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
 - `.pet-console-workspace__body` 承接 section 自己的业务结构；`preview / inspector`、`list / detail`、`row group / disclosure` 只是可选模式，不能为了统一而把原本自然的全宽列表、表单或资源行硬拆成两半。
 - 所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。
-- `1100x760` 和 `960x600` 是正式控制台窗口 QA 档位；`760px` 以下 viewport 只验证浏览器 / 异常小窗口 fallback 的可读性，不作为 MVP 产品适配承诺。
+- `1100x760` 和 `960x600` 是正式控制台窗口 QA 档位；`960px` 以下 viewport 只验证浏览器 / 异常小窗口 fallback 的可读性，不作为 MVP 产品适配承诺。
 
 控制台迁移时应保留旧测试依赖的 section anchor，例如 `data-console-panel="<section>"`，并在兼容位置外层追加 `data-console-workspace`、header、status 和 body anchor。
 
@@ -107,7 +116,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 
 通用规则：
 
-- 每个 pattern 都使用统一 framework contract：workspace header、status slot、body、主滚动域和低于正式最小宽度的 compact nav fallback 不重新发明。
+- 每个 pattern 都使用统一 framework contract：workspace header、status slot、body、主滚动域和低于正式最小宽度的覆盖侧栏 不重新发明。
 - 页面首屏优先回答“用户正在操作什么对象”和“现在能做什么”，不使用介绍性 hero、功能说明卡片或概览中转页。
 - Body 内部只保留真实任务需要的布局：preview / inspector、row list、toolbar、dialog、disclosure 都是工具，不是为了统一而套用的装饰。
 - 视觉层级优先使用 hairline、surface ladder、合适间距和短状态文本；圆角与密度参考相近页面，按对象和空间调整，在真实窗口验收。

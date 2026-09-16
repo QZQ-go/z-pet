@@ -1,31 +1,6 @@
 @media (max-width: 760px) {
-  .pet-console-shell {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-  }
-
   .pet-ai-config-create {
     left: 50%;
-  }
-
-  .pet-console-sidebar {
-    display: none;
-  }
-
-  .pet-console-compact-nav {
-    display: flex;
-  }
-
-  #app[data-os="mac"] .pet-console-compact-nav {
-    padding-left: 84px;
-  }
-
-  #app[data-os="mac"] .pet-console-compact-nav__current {
-    display: none;
-  }
-
-  .pet-console-main {
-    min-width: 0;
   }
 }
 
@@ -74,10 +49,6 @@
 
   .pet-gallery-preview-window__preview-pane {
     min-height: 320px;
-  }
-
-  .pet-console-sidebar {
-    padding: 20px 16px;
   }
 
   .pet-console-section__header {

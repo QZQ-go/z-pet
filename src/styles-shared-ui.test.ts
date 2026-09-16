@@ -54,7 +54,7 @@ describe('shared UI styles contract', () => {
 			/box-sizing:\s*border-box;/,
 			/position:\s*relative;/,
 			/display:\s*grid;/,
-			/grid-template-columns:\s*var\(--pet-ui-shell-sidebar-width\)\s+minmax\(0,\s*1fr\);/,
+			/grid-template-columns:\s*var\(--pet-console-navigation-width\)\s+minmax\(0,\s*1fr\);/,
 			/overflow:\s*hidden;/,
 			/background:\s*var\(--pet-console-bg\);/,
 			/color:\s*var\(--pet-console-text\);/,
@@ -66,7 +66,7 @@ describe('shared UI styles contract', () => {
 			/flex-direction:\s*column;/,
 			/border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/background:\s*var\(--pet-console-sidebar-bg\);/,
-			/overflow:\s*auto;/,
+			/overflow:\s*hidden;/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-console-main', [
 			/padding:\s*var\(--pet-ui-shell-main-padding\);/,
@@ -127,7 +127,7 @@ describe('shared UI styles contract', () => {
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-console-shell > .pet-shell-titlebar-drag-region', [
 			/right:\s*0;/,
-			/height:\s*32px;/,
+			/height:\s*44px;/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell > .pet-shell-titlebar-drag-region', [
 			/right:\s*0;/,

@@ -51,6 +51,7 @@
 
 | ID | 任务 | 说明 |
 | --- | --- | --- |
+| [ZP-2026-0034](./done/ZP-2026-0034-console-collapsible-navigation.md) | 控制台可折叠导航 | 蓝图进入自动折叠、顶部与侧栏一体化；维护者确认效果，2,133 项测试通过 |
 | [ZP-2026-0032](./done/ZP-2026-0032-ui-reference-refresh.md) | UI 参考体系更新 | 真实页面参考与组件状态检查台；旧样板退役，2,127 项测试与三档浏览器验收通过 |
 | [ZP-2026-0031](./done/ZP-2026-0031-xiao-z-story-prototype.md) | 小Z的桌面异闻簿单章原型 | 两个结局、独立存档与摘要；2159 项测试、构建与三档 WebView 视觉验收通过 |
 | [ZP-2026-0028](./done/ZP-2026-0028-thinking-presence-duration-mismatch.md) | 思考状态与 thinking 动作组时长不同步 | presence 按轮次续租、失联回收；2,137 项测试与 WebView 浏览器验证通过 |

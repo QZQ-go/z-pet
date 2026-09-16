@@ -40,7 +40,7 @@
 - 相关 hover、focus-visible、disabled、empty、error、loading 状态。
 - 相关菜单与二级窗口的键盘操作、初始焦点、Escape、关闭后焦点恢复。
 
-控制台 `.pet-console-main[data-console-main-scroll]` 承接页面滚动，workspace 的 header / status / body anchor 保持稳定；沉浸式蓝图与普通设置使用各自已有导航和滚动合同。
+控制台 `.pet-console-main[data-console-main-scroll]` 承接页面滚动，workspace 的 header / status / body anchor 保持稳定；沉浸式蓝图与普通设置共用窗口级可折叠导航，各自保留已有滚动合同。
 
 本地截图不提交 Git；有独立任务时将入口、指标与视觉观察记入任务即可。E2E 默认 WebView，DComp 遵守仓库约定。
 

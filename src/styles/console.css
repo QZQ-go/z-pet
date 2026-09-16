@@ -1,6 +1,16 @@
 .pet-console-sidebar {
+  padding-top: 44px;
+}
+
+.pet-console-sidebar__content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   gap: 24px;
-  padding: 40px 14px 24px;
+  padding: 10px 14px 24px;
+  overflow: auto;
+  scroll-padding-top: 10px;
 }
 
 .pet-console-sidebar__intro {
@@ -303,67 +313,107 @@
 }
 
 .pet-console-nav__action:focus-visible,
-.pet-console-sidebar__suite:focus-visible,
-.pet-console-compact-nav__action:focus-visible {
+.pet-console-sidebar__suite:focus-visible {
   outline: 2px solid var(--pet-console-accent);
   outline-offset: -2px;
 }
 
-.pet-console-compact-nav {
-  box-sizing: border-box;
-  position: relative;
-  z-index: 3;
-  align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--pet-console-border);
-  background: color-mix(in srgb, var(--pet-console-sidebar-bg) 94%, white 6%);
-  overflow: hidden;
-}
-
-.pet-console-compact-nav__current {
-  flex: 0 0 auto;
-}
-
-.pet-console-compact-nav__actions {
-  flex: 1 1 auto;
+/* Window navigation stays in place when a workspace changes. */
+.pet-console-window-toolbar {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  z-index: 6;
   display: flex;
   align-items: center;
-  gap: 6px;
+  align-self: start;
+  height: var(--pet-console-titlebar-controls-height);
   min-width: 0;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: thin;
+  padding-left: var(--pet-console-titlebar-controls-left);
+  pointer-events: none;
 }
 
-.pet-console-compact-nav__action {
+.pet-console-window-toolbar button {
+  pointer-events: auto;
   flex: 0 0 auto;
-  min-height: 32px;
-  padding: 6px 10px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-display);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: 0;
+}
+
+.pet-console-window-toolbar__toggle {
+  --pet-ui-icon-button-size: 28px;
+  --pet-ui-icon-button-radius: 6px;
+  --pet-ui-icon-button-bg: transparent;
+  --pet-ui-icon-button-border: transparent;
+  --pet-ui-icon-button-color: var(--pet-console-muted);
+  --pet-ui-icon-button-hover-bg: var(--pet-console-surface-soft);
+}
+
+.pet-console-window-toolbar svg {
+  width: 18px;
+  height: 18px;
+}
+
+.pet-console-window-title {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  align-self: start;
+  min-width: 0;
+  height: var(--pet-console-titlebar-controls-height);
+  padding: 0 12px;
+  pointer-events: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pet-console-text);
+  transition: padding-left var(--pet-ui-motion-sidebar);
 }
 
-.pet-console-compact-nav__action:hover {
-  color: var(--pet-console-text);
-  border-color: var(--pet-context-menu-border);
-  background: color-mix(in srgb, var(--pet-context-menu-fill) 84%, transparent);
+.pet-console-shell[data-console-sidebar-collapsed="true"] > .pet-console-window-title,
+.pet-console-shell[data-console-sidebar-overlay="true"] > .pet-console-window-title {
+  padding-left: calc(var(--pet-console-titlebar-controls-left) + 36px);
 }
 
-.pet-console-compact-nav__action[aria-current="page"] {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--pet-console-surface) 84%, var(--pet-console-surface-soft) 16%);
-  color: var(--pet-console-text);
+.pet-console-shell[data-console-sidebar-collapsed="true"] {
+  --pet-console-navigation-width: 0px;
+}
+
+.pet-console-shell[data-console-sidebar-collapsed="true"] > .pet-console-sidebar {
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition: transform var(--pet-ui-motion-sidebar), visibility 0s 260ms;
+}
+
+.pet-console-sidebar-scrim {
+  display: none;
+}
+
+.pet-console-shell[data-console-sidebar-overlay="true"] {
+  --pet-console-navigation-width: 0px;
+}
+
+.pet-console-shell[data-console-sidebar-overlay="true"] > .pet-console-sidebar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 4;
+  box-shadow: 8px 0 24px rgba(36, 36, 33, 0.08);
+}
+
+.pet-console-shell[data-console-sidebar-overlay="true"][data-console-sidebar-collapsed="false"] > .pet-console-sidebar-scrim {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: rgba(36, 36, 33, 0.12);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-console-shell,
+  .pet-console-window-title,
+  .pet-console-shell[data-console-sidebar-collapsed] > .pet-console-sidebar {
+    transition: none;
+  }
 }
 
 .pet-console-metrics {

@@ -82,7 +82,7 @@ motion-keyframes.css
 
 当前共享 shell 包括：
 
-- 控制台 shell、sidebar、compact nav、main scroll region、workspace scaffold、markup host 和 toast host。
+- 控制台 shell、可折叠 sidebar、window toolbar、main scroll region、workspace scaffold、markup host 和 toast host。
 - 聊天窗口 shell、history sidebar、workspace grid、零宽折叠状态和窗口级 titlebar toolbar 定位。
 - macOS overlay titlebar 所需的顶部安全区 token。
 
@@ -94,8 +94,11 @@ motion-keyframes.css
 
 ```text
 .pet-console-shell
-  .pet-console-sidebar
-  .pet-console-compact-nav[data-console-compact-nav]
+  .pet-console-window-toolbar[data-console-window-toolbar]
+  .pet-console-window-title (blueprint only)
+  .pet-console-sidebar#pet-console-sidebar
+    .pet-console-sidebar__content
+  .pet-console-sidebar-scrim
   .pet-console-main[data-console-main-scroll]
     .pet-console-workspace[data-console-workspace="<section>"]
       .pet-console-workspace__header
@@ -105,7 +108,7 @@ motion-keyframes.css
 
 `.pet-console-main` 是页面主滚动域；section 内部只有明确的 list、preview 或 inspector 才能拥有局部滚动。所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。
 
-正式控制台窗口使用完整 sidebar；compact nav 只在低于正式最小宽度的浏览器 / 异常小 viewport 中承接 section 切换，隐藏长说明和完整分组 intro。这个 fallback 不表示移动端产品兼容目标。
+控制台使用同一套可折叠 sidebar，窗口级开关始终留在顶部，macOS 避让系统红绿灯。侧栏背景与分隔线延伸至窗口顶部，透明控件层与内容区标题分开，导航内容独立滚动。普通页默认展开并保存折叠偏好，每次新进入蓝图创作自动折叠，创作内的手动展开只在本次访问有效；低于 960px 时使用临时覆盖侧栏，关闭后不占宽度。折叠只修改 shell 的布局与可访问性，不重建工作区；具体导航、焦点与返回规则见控制台规范。这个 fallback 不表示移动端产品兼容目标。
 
 ## Primitive 与 Adapter
 
@@ -140,7 +143,7 @@ motion-keyframes.css
 - Lab canvas / inspector / task summary / slot coverage 的领域布局。
 - conversation context pane、artifact preview、attachment tray 的完整业务形态。
 - settings provider detail、model manager 和 diagnostics panel 的完整信息架构。
-- 控制台 workspace header、compact nav、preview / inspector、list / detail 和 section lane 布局。
+- 控制台 workspace header、window toolbar、preview / inspector、list / detail 和 section lane 布局。
 - 二级窗口内部的具体业务内容，例如 provider 选择卡、模型列表、资源 review、slot coverage 或危险确认文案。
 
 这些可以先作为 surface-specific layout 或 playground blueprint 样本存在，等跨 surface 复用边界明确后再提升。

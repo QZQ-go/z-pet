@@ -5,12 +5,6 @@ import {
 } from './styles-contract-test-helper';
 
 describe('playground styles contract', () => {
-	it('reserves the macOS traffic-light area for the immersive console blueprint', () => {
-		expectRuleContains('#app[data-os="mac"] .pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav', [
-			/padding-left:\s*84px;/,
-		]);
-	});
-
 	it('keeps review content selectable and independently scrollable', () => {
 		expectRuleContains('body[data-playground-selection="text"]', [
 			/user-select:\s*text;/,

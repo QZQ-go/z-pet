@@ -1237,6 +1237,8 @@ function setupActionWorkflowInteraction(
 		tabBarHost.addEventListener('click', handleClick);
 	}
 	window.addEventListener('resize', handleResize);
+	const canvasResizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(handleResize);
+	canvasResizeObserver?.observe(canvasHost);
 	if (workspaceState.revealSelectedAction) {
 		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
 		const top = createGraphLayout(currentGroup()).positions.get(selectedNodeId);
@@ -1278,6 +1280,7 @@ function setupActionWorkflowInteraction(
 			tabBarHost.removeEventListener('click', handleClick);
 		}
 		window.removeEventListener('resize', handleResize);
+		canvasResizeObserver?.disconnect();
 	};
 }
 

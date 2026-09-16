@@ -1763,55 +1763,15 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__live-stage { height: 158px; }
 }
 
-/* The blueprint is a first-level route with an editor-sized presentation. */
-.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) {
-	grid-template-columns: minmax(0, 1fr);
-	grid-template-rows: auto minmax(0, 1fr);
+/* The blueprint keeps the common window navigation and owns its canvas layout. */
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__canvas-toolbar {
+	flex-wrap: wrap;
 }
 
-.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-sidebar {
-	display: none;
-}
-
-.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav {
-	display: flex;
-	position: relative;
-	z-index: 3;
-	min-height: 44px;
-	padding: 4px 14px;
-	border-bottom-color: var(--pet-ui-border);
-}
-
-#app[data-os="mac"] .pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav {
-	padding-left: 84px;
-}
-
-/* Immersive blueprint: the highlighted tab is the only wayfinding; the
-   two-line current-section lockup duplicates it and is hidden. */
-.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav .pet-console-compact-nav__current {
-	display: none;
-}
-
-.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav .pet-console-compact-nav__action[data-console-compact-nav-group-start="true"] {
-	position: relative;
-	margin-left: 14px;
-}
-
-.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav .pet-console-compact-nav__action[data-console-compact-nav-group-start="true"]::before {
-	content: "";
-	position: absolute;
-	left: -8px;
-	top: 50%;
-	width: 1px;
-	height: 16px;
-	transform: translateY(-50%);
-	background: var(--pet-ui-border);
-}
-
-.pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-compact-nav .pet-console-compact-nav__action[aria-current="page"] {
-	background: color-mix(in srgb, var(--pet-console-accent) 12%, transparent);
-	color: var(--pet-console-accent);
-	font-weight: 600;
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__canvas-toolbar-context,
+.pet-console-workspace[data-console-workspace-mode="immersive"] .pet-action-workflow__canvas-tools {
+	flex-shrink: 0;
+	white-space: nowrap;
 }
 
 .pet-console-shell:has(.pet-console-workspace[data-console-workspace-mode="immersive"]) > .pet-console-main {

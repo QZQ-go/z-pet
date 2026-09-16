@@ -53,7 +53,6 @@ import {
 	createSystemGalleryItems,
 	isDefaultPetSuite,
 	getPetConsoleSectionMeta,
-	renderConsoleCompactNav,
 	renderConsoleSidebar,
 	renderGalleryPanel,
 	renderPetSuitePanel,
@@ -74,7 +73,10 @@ import {
 	renderConsoleWorkspaceHeaderMenuAction,
 } from "./workspace-header-actions";
 
+import { renderConsoleWindowToolbar, type ConsoleWindowShellSnapshot } from "./window-shell";
+
 export interface RenderConsoleMarkupOptions {
+	windowShell?: ConsoleWindowShellSnapshot;
 	petScale?: number;
 	dividerPercent: number;
 	appearance: PetAppearanceConfig;
@@ -507,6 +509,7 @@ function renderConsoleWorkspaceHeaderActions({
 }
 
 export function renderConsoleMarkup({
+	windowShell,
 	dividerPercent,
 	appearance,
 	appearanceSources,
@@ -684,10 +687,11 @@ export function renderConsoleMarkup({
 			: "";
 
 	return `
-	    <div class="pet-console-shell">
+	    <div class="pet-console-shell" data-console-sidebar-collapsed="${windowShell?.sidebarCollapsed ?? (activeSection === "blueprint")}" data-console-sidebar-overlay="${windowShell?.sidebarOverlay ?? false}">
 	      <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
+	      ${renderConsoleWindowToolbar(activeSection, windowShell ?? { sidebarCollapsed: activeSection === "blueprint", sidebarOverlay: false })}
 	      ${renderConsoleSidebar({ activeSection, activeSuite, appearance })}
-	      ${renderConsoleCompactNav({ activeSection })}
+		  <div class="pet-console-sidebar-scrim" data-console-sidebar-dismiss aria-hidden="true"></div>
 	      <main class="pet-console-main" data-console-main-scroll>
 	        ${renderConsoleWorkspace({
 						activeSection,

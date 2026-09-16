@@ -84,7 +84,6 @@ describe('console styles contract', () => {
 			/white-space:\s*nowrap;/,
 		]);
 		expect(styles).toMatch(/@media\s*\(max-width:\s*960px\)\s*{[\s\S]*?\.pet-console-suite-list,\s*[\s\S]*?\.pet-console-suite-grid\s*{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
-		expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-suite-list,\s*[\s\S]*?\.pet-console-suite-grid\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*340px\);[\s\S]*?justify-content:\s*center;/);
 		expectNoRule('.pet-console-suite-card .pet-console-button');
 	});
 
@@ -133,7 +132,7 @@ describe('console styles contract', () => {
 		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-hatch-review__body\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
 	});
 
-	it('keeps the console shell, scroll regions and compact navigation usable', () => {
+	it('keeps the console shell and scroll regions usable', () => {
     expectRuleContains('.pet-console-shell', [
       /--pet-console-bg:\s*var\(--pet-ui-bg\);/,
       /--pet-console-sidebar-bg:\s*var\(--pet-ui-sidebar-bg\);/,
@@ -149,7 +148,7 @@ describe('console styles contract', () => {
       /--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
       /--pet-console-shadow:\s*var\(--pet-ui-shadow-soft\);/,
       /width:\s*100%;/,
-      /grid-template-columns:\s*var\(--pet-ui-shell-sidebar-width\)\s+minmax\(0,\s*1fr\);/,
+      /grid-template-columns:\s*var\(--pet-console-navigation-width\)\s+minmax\(0,\s*1fr\);/,
       /background:\s*var\(--pet-console-bg\);/,
       /color:\s*var\(--pet-console-text\);/,
     ]);
@@ -169,17 +168,13 @@ describe('console styles contract', () => {
       /position:\s*sticky;/,
       /border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
       /background:\s*var\(--pet-console-sidebar-bg\);/,
-      /overflow:\s*auto;/,
+      /overflow:\s*hidden;/,
     ]);
     expectRuleContains('.pet-console-main', [
       /min-width:\s*0;/,
       /padding:\s*var\(--pet-ui-shell-main-padding\);/,
       /gap:\s*var\(--pet-ui-shell-main-gap\);/,
       /overflow:\s*auto;/,
-    ]);
-    expectRuleContains('.pet-console-compact-nav', [
-      /display:\s*none;/,
-      /min-width:\s*0;/,
     ]);
     expectRuleContains('.pet-console-workspace', [
       /display:\s*flex;/,
@@ -210,9 +205,6 @@ describe('console styles contract', () => {
     expectRuleContains('.pet-console-floating-action:hover,\n.pet-console-floating-action:focus-visible,\n.pet-console-floating-action:focus-within', [
       /opacity:\s*1;/,
     ]);
-    expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\);/);
-    expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-sidebar\s*{[\s\S]*?display:\s*none;/);
-    expect(styles).toMatch(/@media\s*\(max-width:\s*760px\)\s*{[\s\S]*?\.pet-console-compact-nav\s*{[\s\S]*?display:\s*flex;/);
 		expect(styles).not.toMatch(/\.pet-console-shell--overview\s*\{/);
 		expect(styles).not.toMatch(/\.pet-console-shell--overview\s+\.pet-console-sidebar\s*\{/);
 		expect(styles).not.toMatch(/\.pet-console-shell--overview\s+\.pet-console-nav\s*\{/);

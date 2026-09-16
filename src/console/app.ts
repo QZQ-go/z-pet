@@ -42,6 +42,7 @@ import {
 	type MountedConsoleSectionInteractions,
 	mountActiveConsoleSectionInteractions,
 } from "./app-section-interactions";
+import { createConsoleWindowShell } from "./window-shell";
 import { mountConsoleNavigation } from "./navigation";
 import { resolveConsolePreferencesStorage } from "./preferences-storage";
 import { createConsolePreferencesState } from "./preferences-state";
@@ -170,6 +171,7 @@ export function mountPetConsoleApp(
 		aiSettingsStore.getSnapshot(),
 	);
 	const surfaceState = createConsoleSurfaceState({ initialSection });
+	const windowShell = createConsoleWindowShell({ root, storage: preferencesStorage, initialSection: surfaceState.getSnapshot().activeSection });
 	const actionEditorPanelState = createDefaultActionEditorPanelState();
 	actionEditorPanelState.returnToBlueprint = isActionAuthoringChildSection(
 		surfaceState.getSnapshot().activeSection,
@@ -208,8 +210,10 @@ export function mountPetConsoleApp(
 	);
 
 	function renderCurrentConsoleMarkup(): string {
-		return renderConsoleMarkup(
-			createConsoleRenderModel({
+		windowShell.setSection(surfaceState.getSnapshot().activeSection);
+		return renderConsoleMarkup({
+			windowShell: windowShell.getSnapshot(),
+			...createConsoleRenderModel({
 				preferencesState,
 				aiSettingsState,
 				surfaceState,
@@ -220,14 +224,21 @@ export function mountPetConsoleApp(
 				installedAssetStoreIndex,
 				installedAssetRegistry,
 			}),
-		);
+		});
 	}
 
 	function syncMarkup(): void {
+		const navigationHadFocus = root.contains(document.activeElement) && document.activeElement?.closest("[data-console-nav], [data-console-current-suite]");
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
 
 		consoleMarkupHost.innerHTML = renderCurrentConsoleMarkup();
+		windowShell.syncAfterRender();
+		if (navigationHadFocus) {
+			const heading = root.querySelector<HTMLElement>("[data-console-workspace-header] h1");
+			heading?.setAttribute("tabindex", "-1");
+			heading?.focus({ preventScroll: true });
+		}
 		actionEditorOncePreviewLifecycle.arm();
 
 		mountConsoleNavigation({
@@ -379,6 +390,7 @@ export function mountPetConsoleApp(
 	window.addEventListener("storage", handleStorage);
 
 	return () => {
+		windowShell.destroy();
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
 		void consoleNavigationRequestUnlisten.then((unlisten) => {
