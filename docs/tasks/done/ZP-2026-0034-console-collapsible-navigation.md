@@ -57,3 +57,13 @@ Related: docs/tasks/verifying/ZP-2026-0033-console-shell-refinement.md
 ## 收尾记录
 
 维护者于 2026-09-16 确认本版视觉与交互方案并授权在当前任务分支提交。长期规范已同步；验证结果与本机证据见上文。
+
+## 后续修复：AI 设置页开关短暂消失
+
+2026-09-16，侧栏改造已提交为 `bf9f3f11`。维护者澄清只有左上角开关短暂消失、再出现，整页没有闪烁。原生开发窗口录屏复现了按钮完全消失、随后被移动中的侧栏边缘部分遮住的帧；浏览器检查中 shell 与按钮没有重新挂载。将工具条独立定位仍能复现，补充独立合成层后消失帧消除。此次小修复保留在工作区供维护者体验。
+
+- 原生 WebView：AI 设置已有连接页面，窗口 1180×720、DPR 2，60 fps 录屏中连续三次切换；逐帧查看包含三段过渡的连续 150 帧，按钮保持完整可见。没有改动连接数据。
+- 浏览器：`http://localhost:1420/?view=console&section=ai`，1100×760、820×620、560×420，DPR 1；页面 / 主滚动域横向溢出均为 0，macOS 开关矩形始终为 `(84, 2, 28, 28)`，中心点击命中按钮。覆盖导航打开时主区 inert，Tab / Shift+Tab 环绕、Escape 收起与焦点恢复通过。
+- 共享消费者：图片库与蓝图在 1100×760、DPR 1 下折叠 / 展开正常，蓝图直接进入仍默认折叠；非 macOS 开关为 `(14, 8, 28, 28)`，横向溢出为 0。
+- 相关 4 个测试文件、28 项测试通过；最终 `npm run build` 通过。未新增仅复述 CSS 实现的测试，以原生逐帧证据验证问题。
+- 本机证据：`/tmp/zpet-ai-button-before.png`、`/tmp/zpet-ai-button-layer-ai.mov`、`/tmp/zpet-ai-button-layer-ai.png`、`/tmp/zpet-toggle-layer-qa.json` 与 `/tmp/zpet-toggle-layer-consumers.json`。录屏和截图不提交 Git。
