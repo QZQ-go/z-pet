@@ -74,18 +74,18 @@ describe("console smoke scenarios", () => {
 		expect(loadPetPreferences(fresh.storage).suiteLibrary.suites).toHaveLength(1);
 	});
 
-	it("keeps blueprint input preferences isolated after navigating away from a scene", () => {
+	it("preserves blueprint pan locally after navigating away from a scene", () => {
 		const read = vi.spyOn(Storage.prototype, "getItem");
 		const write = vi.spyOn(Storage.prototype, "setItem");
 		const root = mount("scenario=suite-list");
 		root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
-		const input = root.querySelector<HTMLSelectElement>("[data-action-workflow-input-mode]")!;
-		input.value = input.value === "mouse" ? "trackpad" : "mouse";
-		const chosen = input.value;
-		input.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector("[data-action-workflow-graph]")!.dispatchEvent(
+			new WheelEvent("wheel", { bubbles: true, deltaX: 24, deltaY: 60 }),
+		);
 		root.querySelector<HTMLButtonElement>('[data-console-nav="suite"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
-		expect(root.querySelector<HTMLSelectElement>("[data-action-workflow-input-mode]")!.value).toBe(chosen);
+		expect(root.querySelector<HTMLElement>(".pet-action-workflow__graph-size")!.style.transform)
+			.toBe("translate(-24px, -60px)");
 		expect(read).not.toHaveBeenCalled();
 		expect(write).not.toHaveBeenCalled();
 	});

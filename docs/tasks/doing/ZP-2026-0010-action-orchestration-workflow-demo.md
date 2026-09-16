@@ -18,13 +18,25 @@ Related: docs/design/action-orchestration-workspace/README.md
 
 ## 当前交接摘要（2026-09-16）
 
-- 已完成：蓝图已成为正式动作创作入口；独立动作节点与单动作素材流程见 [ZP-2026-0014](../done/ZP-2026-0014-blueprint-independent-action-nodes.md)，折叠导航与进入创作规则见 [ZP-2026-0034](../done/ZP-2026-0034-console-collapsible-navigation.md)。画布平移、缩放与输入方式切换已实现；不再按早期 standalone demo 的能力上限推断现状。
+- 已完成：蓝图已成为正式动作创作入口；独立动作节点与单动作素材流程见 [ZP-2026-0014](../done/ZP-2026-0014-blueprint-independent-action-nodes.md)，折叠导航与进入创作规则见 [ZP-2026-0034](../done/ZP-2026-0034-console-collapsible-navigation.md)。画布平移、缩放已实现；2026-09-16 起采用统一输入规则并移除设备选择（见下方记录）；不再按早期 standalone demo 的能力上限推断现状。
 - 当前事实：[动作编辑产品说明](../../product/动作编辑产品说明.md)、[工作区交互模型](../../design/action-orchestration-workspace/interaction-model.md)。任务不绑定早期开发分支，工作位置以实际 checkout 为准。
 - 已完成独立切片：[ZP-2026-0037](../done/ZP-2026-0037-blueprint-canvas-workspace.md) 已交付全幅画布、窗口控件行工具、固定预览与按需属性卡，并完成自动检查和三档浏览器验收；下方早期常驻侧区及窄窗口顺序布局记录保留为历史，当前设计依据为 [0009](../../design/action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)。
-- 剩余：本任务尚未记录实体触控板手感验收；后续继续推进前，先对照当前产品与设计确认剩余范围，再以可独立验收的切片推进。保留 doing 不代表下方早期 Wave 清单全部仍待实现。
+- 本次输入适配已验收：2026-09-16，维护者实际操作后确认“手感没问题”，统一输入完成自动检查与人工体验验收。后续继续推进前，先对照当前产品与设计确认剩余范围，再以可独立验收的切片推进。保留 doing 不代表下方早期 Wave 清单全部仍待实现。
 - 下方按日期保留探索、实现和验收历史；早期“当前”“待决策”和旧归档路径只描述当时上下文，不作为新的开工指令。
 
-## 触控板输入适配（2026-09-10）
+## 统一画布输入（2026-09-16）
+
+维护者选择统一规则：鼠标和触控板滚动均平移，Ctrl/⌘＋滚动或捏合缩放；补充 Shift＋滚轮横向平移。移除设备选择与空的视图菜单，删除平台推断及本机输入偏好的读写；既有缩放按钮、锚点、拖动和 WebKit 手势去重继续保留。设计依据见 [0010](../../design/action-orchestration-workspace/decisions/0010-unified-canvas-input.md)。
+
+验证：`npm test`（217 文件 / 2188 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 通过。回归覆盖旧本机偏好不影响新规则、跨平台一致、存储不可用、像素 / 行 / 页滚动、Shift 横向滚动、Ctrl / Meta 缩放、指针锚点、Chromium 捏合比例、WebKit 手势去重、页面往返保留平移，以及选择和试演连续性。
+
+浏览器 QA（2026-09-16，Ego Chromium，DPR 1）：正式入口 `http://localhost:1420/?view=console&section=blueprint` 在 `1100x760`、`820x620`、`560x420` 的 document / main / canvas 宽度均为各自 viewport 宽度，scrollWidth 等于 clientWidth，无页面横向溢出。角落工具保持 180x40px，均可完整操作；缩放比例、按钮与固定预览没有重叠。较窄两档的预览按既有规则折叠。截图已本地查看，不提交 Git。
+
+正式页面注入单次浏览器 wheel：25x60px 滚动对应 -25/-60px 平移，缩放不变；Meta＋滚动按 1.12 倍缩放，指针锚点误差小于 0.001px；Ctrl-wheel 编码按 1.5 倍还原，浏览器 visualViewport.scale 仍为 1；Enter 可激活缩放按钮且焦点可见。standalone `http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone` 在 1100x760 验证双轴和 Shift 平移，无设备选择或页面溢出。以上是 Agent 的浏览器注入与模拟事件证据，本轮未另做原生 WebKit 自动验收。
+
+人工验收（2026-09-16）：维护者完成实际操作后确认“我已经测过了，手感没问题”，并要求在当前分支提交推送。统一输入的实际手感验收通过。
+
+## 触控板输入适配（2026-09-10，设备模式已由 2026-09-16 统一规则替代）
 
 ```text
 Surface lane: desktop authoring workspace

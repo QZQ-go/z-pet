@@ -66,12 +66,6 @@ function pointer(target: EventTarget, type: string, x: number, y: number): void 
 	target.dispatchEvent(event);
 }
 
-function selectCanvasInput(root: HTMLElement, value: 'trackpad' | 'mouse'): void {
-	const select = root.querySelector<HTMLSelectElement>('[data-action-workflow-input-mode]')!;
-	select.value = value;
-	select.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
 function selectAction(root: HTMLElement, actionGroupId = 'feedback-head-pat'): void {
 	const node = root.querySelector<HTMLButtonElement>(`[data-action-workflow-node="${actionGroupId}"]`);
 	expect(node).not.toBeNull();
@@ -251,12 +245,11 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	it('anchors wheel zoom at the pointer without rebuilding the graph or live preview', () => {
 		const { root } = mountDemo();
 		selectAction(root);
-		selectCanvasInput(root, 'mouse');
 		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
 		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
 		const stage = root.querySelector('[data-action-workflow-runtime-pet]')!.firstElementChild;
 		vi.spyOn(graph, 'getBoundingClientRect').mockReturnValue({ left: 20, top: 30 } as DOMRect);
-		const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 220, clientY: 130, deltaY: -100 });
+		const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, metaKey: true, clientX: 220, clientY: 130, deltaY: -100 });
 		graph.dispatchEvent(wheel);
 		const scale = Number(graph.style.transform.match(/scale\(([^)]+)\)/)?.[1]);
 		const [x, y] = graph.parentElement!.style.transform.match(/-?[\d.]+/g)!.map(Number);
@@ -272,17 +265,16 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(viewport.scrollTop).toBe(0);
 	});
 
-	it('supports line and page wheel deltas, clamps zoom, and resets pan', () => {
+	it.each(['ctrlKey', 'metaKey'] as const)('zooms with %s for line and page deltas, clamps zoom, and resets pan', (modifier) => {
 		const { root } = mountDemo();
-		selectCanvasInput(root, 'mouse');
 		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
 		Object.defineProperty(viewport, 'clientHeight', { value: 400 });
-		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -3, deltaMode: 1 }));
+		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, [modifier]: true, deltaY: -3, deltaMode: 1 }));
 		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('112%');
-		for (let i = 0; i < 10; i++) viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: -1, deltaMode: 2 }));
+		for (let i = 0; i < 10; i++) viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, [modifier]: true, deltaY: -1, deltaMode: 2 }));
 		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('200%');
 		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.disabled).toBe(true);
-		for (let i = 0; i < 20; i++) viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 1, deltaMode: 2 }));
+		for (let i = 0; i < 20; i++) viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, [modifier]: true, deltaY: 1, deltaMode: 2 }));
 		expect(root.querySelector('[data-action-workflow-zoom]')?.textContent).toBe('25%');
 		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-out]')!.disabled).toBe(true);
 		pointer(viewport, 'pointerdown', 100, 100);
@@ -293,25 +285,42 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!.style.transform).toBe('translate(0px, 0px)');
 	});
 
-	it('defaults Mac to trackpad and remembers an explicit device choice across mounts', () => {
-		vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+	it.each(['MacIntel', 'Win32'])('uses the same scroll rules on %s even with a saved device preference', (platform) => {
+		vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+		window.localStorage.setItem('z-pet.action-workflow.input-mode', 'mouse');
 		const { root } = mountDemo();
-		expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-input-mode]')!.value).toBe('trackpad');
-		selectCanvasInput(root, 'mouse');
-		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
-		expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-input-mode]')!.value).toBe('mouse');
-		expect(createDefaultActionWorkflowWorkspaceState().canvasInputMode).toBe('mouse');
-		vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Win32');
-		window.localStorage.removeItem('z-pet.action-workflow.input-mode');
-		expect(createDefaultActionWorkflowWorkspaceState().canvasInputMode).toBe('mouse');
+		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		graph.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 100 }));
+		expect(graph.style.transform).toBe('scale(1)');
+		expect(graph.parentElement!.style.transform).toBe('translate(0px, -100px)');
+		expect(root.querySelector('[data-action-workflow-input-mode]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-view-menu]')).toBeNull();
 	});
 
-	it('keeps the input mode usable when local storage is unavailable', () => {
+	it('supports scrolling without access to local storage', () => {
 		vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new Error('Storage blocked'); });
 		const { root } = mountDemo();
-		expect(() => selectCanvasInput(root, 'trackpad')).not.toThrow();
-		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
-		expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-input-mode]')!.value).toBe('trackpad');
+		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		graph.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 100 }));
+		expect(graph.parentElement!.style.transform).toBe('translate(0px, -100px)');
+	});
+
+	it('normalizes line and page scrolling and Shift-wheel without double-swapping axes', () => {
+		const { root } = mountDemo();
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
+		Object.defineProperties(viewport, { clientWidth: { value: 600 }, clientHeight: { value: 400 } });
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-reset]')!.click();
+		const initialScale = graph.style.transform;
+		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: 2, deltaY: 3, deltaMode: 1 }));
+		expect(graph.parentElement!.style.transform).toBe('translate(-32px, -48px)');
+		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: 1, deltaY: 1, deltaMode: 2 }));
+		expect(graph.parentElement!.style.transform).toBe('translate(-632px, -448px)');
+		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, shiftKey: true, deltaY: 25 }));
+		expect(graph.parentElement!.style.transform).toBe('translate(-657px, -448px)');
+		viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, shiftKey: true, deltaX: 25 }));
+		expect(graph.parentElement!.style.transform).toBe('translate(-682px, -448px)');
+		expect(graph.style.transform).toBe(initialScale);
 	});
 
 	it('reveals a selected node when resizing puts it behind the floating inspector, without changing manual zoom', () => {
@@ -346,7 +355,6 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('pans two-finger scroll on both axes at screen-pixel speed without zooming or selecting', () => {
 		const { root } = mountDemo();
-		selectCanvasInput(root, 'trackpad');
 		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
 		const node = graph.querySelector('[data-action-workflow-node="feedback-shy"]')!;
 		const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 24.5, deltaY: -48.25 });
@@ -364,9 +372,8 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(nextPan[1] - previousPan[1]).toBeCloseTo(48.25);
 	});
 
-	it.each(['trackpad', 'mouse'] as const)('restores the encoded pinch ratio in %s mode and keeps its pointer anchor', (mode) => {
+	it('restores the encoded ctrl-wheel pinch ratio and keeps its pointer anchor', () => {
 		const { root } = mountDemo();
-		selectCanvasInput(root, mode);
 		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
 		vi.spyOn(graph, 'getBoundingClientRect').mockReturnValue({ left: 20, top: 30 } as DOMRect);
 		graph.dispatchEvent(new WheelEvent('wheel', { bubbles: true, ctrlKey: true, clientX: 220, clientY: 130, deltaY: -100 * Math.log(1.5) }));
@@ -377,7 +384,6 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('handles cumulative WebKit pinch scales once and resumes after gestureend', () => {
 		const { root } = mountDemo();
-		selectCanvasInput(root, 'trackpad');
 		const graph = root.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
 		expect(gesture(graph, 'gesturestart', 1).defaultPrevented).toBe(true);
 		expect(gesture(window, 'gesturechange', 1.2).defaultPrevented).toBe(true);
@@ -400,7 +406,6 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		vi.useFakeTimers();
 		const { root, cleanup } = mountDemo();
 		selectAction(root);
-		selectCanvasInput(root, 'trackpad');
 		const inspector = root.querySelector('[data-action-workflow-inspector-host]')!;
 		expect(gesture(inspector, 'gesturestart', 1).defaultPrevented).toBe(false);
 		expect(gesture(window, 'gesturechange', 1.2).defaultPrevented).toBe(false);
@@ -766,14 +771,12 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		vi.useFakeTimers();
 		const { root } = mountDemo();
 		const stage = root.querySelector('.pet-stage');
-		const inputMode = root.querySelector('[data-action-workflow-input-mode]');
 		const zoomIn = root.querySelector('[data-action-workflow-zoom-in]');
 		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger="trigger-pet-click.head"]')!.click();
 		vi.advanceTimersByTime(1000);
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.click();
 		expect(root.querySelector('.pet-stage')).toBe(stage);
-		expect(root.querySelector('[data-action-workflow-input-mode]')).toBe(inputMode);
 		expect(root.querySelector('[data-action-workflow-zoom-in]')).toBe(zoomIn);
 		expect(stage?.classList.contains('pet--feedback-head-pat')).toBe(true);
 		expect(root.querySelector('[data-action-workflow-runtime-action]')?.textContent).toBe('摸头反馈组');

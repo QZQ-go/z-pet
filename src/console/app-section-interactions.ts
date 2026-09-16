@@ -528,7 +528,7 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
 			actionEditorPanelState.blueprintWorkspaceState,
-			{ behaviorEditable: true, storage: preferencesStorage },
+			{ behaviorEditable: true },
 		);
 		const blueprintRoot = root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]");
 		if (blueprintRoot) {

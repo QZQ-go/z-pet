@@ -49,7 +49,6 @@ export interface ActionWorkflowTriggerUpdateDetail {
 }
 
 export interface ActionWorkflowWorkspaceOptions {
-	storage?: Pick<Storage, 'getItem' | 'setItem'>;
 	/**
 	 * 开启后 inspector 渲染可编辑行为控件并派发保存事件；
 	 * standalone 审阅帧保持默认只读，不挂载写入监听。
@@ -64,24 +63,12 @@ export interface ActionWorkflowWorkspaceState {
 	autoFitZoom: boolean;
 	canvasPanX: number;
 	canvasPanY: number;
-	canvasInputMode: 'trackpad' | 'mouse';
 	inspectorScrollTop: number;
 	previewCollapsed?: boolean;
 	revealSelectedAction?: boolean;
 }
 
-const CANVAS_INPUT_MODE_STORAGE_KEY = 'z-pet.action-workflow.input-mode';
-
-function resolveCanvasInputMode(storage?: Pick<Storage, 'getItem'>): ActionWorkflowWorkspaceState['canvasInputMode'] {
-	try {
-		const saved = (storage ?? window.localStorage).getItem(CANVAS_INPUT_MODE_STORAGE_KEY);
-		if (saved === 'trackpad' || saved === 'mouse') return saved;
-	} catch { /* The workspace still works when browser storage is unavailable. */ }
-	return typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent)
-		? 'trackpad' : 'mouse';
-}
-
-export function createDefaultActionWorkflowWorkspaceState(storage?: Pick<Storage, 'getItem'>): ActionWorkflowWorkspaceState {
+export function createDefaultActionWorkflowWorkspaceState(): ActionWorkflowWorkspaceState {
 	return {
 		stateGroupId: null,
 		selectedActionGroupId: null,
@@ -89,7 +76,6 @@ export function createDefaultActionWorkflowWorkspaceState(storage?: Pick<Storage
 		autoFitZoom: true,
 		canvasPanX: 0,
 		canvasPanY: 0,
-		canvasInputMode: resolveCanvasInputMode(storage),
 		inspectorScrollTop: 0,
 	};
 }
@@ -305,17 +291,11 @@ function renderWorkspaceToolbar(data: ActionWorkflowWorkspaceData, group: Workfl
 }
 
 function renderCanvasTools(zoom: number): string {
-	return `<div class="pet-action-workflow__canvas-tools" role="toolbar" aria-label="画布工具">
+	return `<div class="pet-action-workflow__canvas-tools" role="toolbar" aria-label="画布工具" title="滚动平移 · Shift＋滚动横向平移 · Ctrl/⌘＋滚动或双指捏合缩放">
 		<button type="button" class="pet-ui-icon-button" title="缩小画布" aria-label="缩小画布" data-action-workflow-zoom-out>−</button>
 		<span data-action-workflow-zoom>${Math.round(zoom * 100)}%</span>
 		<button type="button" class="pet-ui-icon-button" title="放大画布" aria-label="放大画布" data-action-workflow-zoom-in>+</button>
 		<button type="button" class="pet-ui-button pet-ui-button--ghost" title="重置画布" aria-label="重置画布" data-action-workflow-zoom-reset>重置</button>
-		<details class="pet-action-workflow__view-menu" data-action-workflow-view-menu>
-			<summary class="pet-ui-menu-trigger" aria-label="画布视图设置" title="画布视图设置">⋯</summary>
-			<div class="pet-ui-menu">
-				<label>输入方式<select class="pet-ui-select pet-action-workflow__input-mode" aria-label="画布输入方式" data-action-workflow-input-mode><option value="trackpad">触控板</option><option value="mouse">鼠标</option></select></label>
-			</div>
-		</details>
 	</div>`;
 }
 
@@ -701,7 +681,6 @@ function setupActionWorkflowInteraction(
 	let autoFitZoom = workspaceState.autoFitZoom;
 	let panX = workspaceState.canvasPanX;
 	let panY = workspaceState.canvasPanY;
-	let inputMode = workspaceState.canvasInputMode;
 	let selectedNodeId = initialSelection.selectedActionGroupId;
 	const currentGroup = (): WorkflowStateGroup => data.viewModel.stateGroups.find((group) => group.id === stateGroupId)!;
 	host.innerHTML = renderWorkspace(data, currentGroup(), selectedNodeId, -1, 'idle', 1, editable);
@@ -733,7 +712,6 @@ function setupActionWorkflowInteraction(
 		workspaceState.autoFitZoom = autoFitZoom;
 		workspaceState.canvasPanX = panX;
 		workspaceState.canvasPanY = panY;
-		workspaceState.canvasInputMode = inputMode;
 		workspaceState.inspectorScrollTop = inspectorHost.scrollTop;
 	};
 	inspectorHost.scrollTop = workspaceState.inspectorScrollTop;
@@ -764,7 +742,6 @@ function setupActionWorkflowInteraction(
 		viewport.style.backgroundSize = `${16 * scale}px ${16 * scale}px`;
 		viewport.style.backgroundPosition = `${size.offsetLeft + panX}px ${size.offsetTop + panY}px`;
 		host.querySelector<HTMLElement>('[data-action-workflow-zoom]')!.textContent = `${Math.round(scale * 100)}%`;
-		host.querySelector<HTMLSelectElement>('[data-action-workflow-input-mode]')!.value = inputMode;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.disabled = scale >= GRAPH_MAX_ZOOM;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-out]')!.disabled = scale <= GRAPH_MIN_ZOOM;
 	};
@@ -1005,8 +982,6 @@ function setupActionWorkflowInteraction(
 	const handleClick = (event: Event): void => {
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
-		const viewMenu = host.querySelector<HTMLDetailsElement>('[data-action-workflow-view-menu]')!;
-		if (event.target instanceof Node && !viewMenu.contains(event.target)) viewMenu.open = false;
 		const button = event.target instanceof Element
 			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool]')
 			: null;
@@ -1219,20 +1194,24 @@ function setupActionWorkflowInteraction(
 		if (!viewport) return;
 		event.preventDefault();
 		if (pinch || !Number.isFinite(event.deltaX) || !Number.isFinite(event.deltaY)) return;
-		if (event.ctrlKey) {
+		if (event.ctrlKey && event.deltaMode === 0) {
 			// Chromium encodes pinch scale as -100 * log(scale) in wheel deltaY.
 			if (event.deltaY) setCanvasZoom(resolveEffectiveZoom() * Math.exp(-event.deltaY / 100), event.clientX, event.clientY);
 			return;
 		}
-		if (inputMode === 'mouse' || event.metaKey) {
+		if (event.ctrlKey || event.metaKey) {
 			const stepSize = event.deltaMode === 1 ? 3 : event.deltaMode === 2 ? 1 : 100;
 			const steps = Math.max(-3, Math.min(3, event.deltaY / stepSize));
 			if (steps) setCanvasZoom(resolveEffectiveZoom() * GRAPH_WHEEL_ZOOM_STEP ** -steps, event.clientX, event.clientY);
 			return;
 		}
-		const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
-		panX -= event.deltaX * unit;
-		panY -= event.deltaY * unit;
+		// Scroll has the same meaning for every device. Some browsers already map
+		// Shift + wheel onto deltaX, so only remap a purely vertical event.
+		const horizontal = event.shiftKey && event.deltaX === 0;
+		const unitX = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientWidth : 1;
+		const unitY = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+		panX -= (horizontal ? event.deltaY : event.deltaX) * unitX;
+		panY -= (horizontal ? 0 : event.deltaY) * unitY;
 		syncCanvasTransform();
 		persistWorkspaceState();
 	};
@@ -1266,15 +1245,6 @@ function setupActionWorkflowInteraction(
 		pinch = null;
 	};
 	const cancelCanvasGesture = (): void => { pinch = null; };
-	const handleCanvasInputMode = (event: Event): void => {
-		const select = event.target instanceof HTMLSelectElement && event.target.matches('[data-action-workflow-input-mode]')
-			? event.target : null;
-		if (!select || (select.value !== 'trackpad' && select.value !== 'mouse')) return;
-		inputMode = select.value;
-		cancelCanvasGesture();
-		persistWorkspaceState();
-		try { (options.storage ?? window.localStorage).setItem(CANVAS_INPUT_MODE_STORAGE_KEY, inputMode); } catch { /* Keep the choice for this workspace session. */ }
-	};
 	const handleCanvasFocus = (event: FocusEvent): void => {
 		const viewport = graphViewportFor(event.target);
 		if (!viewport || drag || restoringCanvasFocus || !(event.target instanceof HTMLElement) || !event.target.matches(':focus-visible')) return;
@@ -1289,11 +1259,9 @@ function setupActionWorkflowInteraction(
 			return;
 		}
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu][open]');
-		const viewMenu = host.querySelector<HTMLDetailsElement>('[data-action-workflow-view-menu][open]');
-		if (menu || viewMenu) {
-			const openMenu = (menu ?? viewMenu)!;
-			openMenu.open = false;
-			openMenu.querySelector<HTMLElement>('summary')?.focus();
+		if (menu) {
+			menu.open = false;
+			menu.querySelector<HTMLElement>('summary')?.focus();
 			event.preventDefault();
 			return;
 		}
@@ -1313,7 +1281,6 @@ function setupActionWorkflowInteraction(
 	canvasHost.addEventListener('dragstart', handleCanvasDragStart);
 	canvasHost.addEventListener('wheel', handleCanvasWheel, { passive: false });
 	canvasHost.addEventListener('gesturestart', handleCanvasGestureStart, { passive: false });
-	host.addEventListener('change', handleCanvasInputMode);
 	window.addEventListener('gesturechange', handleCanvasGestureChange, { passive: false });
 	window.addEventListener('gestureend', handleCanvasGestureEnd, { passive: false });
 	window.addEventListener('blur', cancelCanvasGesture);
@@ -1358,7 +1325,6 @@ function setupActionWorkflowInteraction(
 		canvasHost.removeEventListener('dragstart', handleCanvasDragStart);
 		canvasHost.removeEventListener('wheel', handleCanvasWheel);
 		canvasHost.removeEventListener('gesturestart', handleCanvasGestureStart);
-		host.removeEventListener('change', handleCanvasInputMode);
 		window.removeEventListener('gesturechange', handleCanvasGestureChange);
 		window.removeEventListener('gestureend', handleCanvasGestureEnd);
 		window.removeEventListener('blur', cancelCanvasGesture);
