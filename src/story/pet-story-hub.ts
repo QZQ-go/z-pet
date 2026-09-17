@@ -23,7 +23,7 @@ export function createPetStoryHubController(options: PetStoryControllerOptions) 
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-story-book]') : null;
     if (!button) return;
     const book = button.dataset.storyBook;
-    if (book === 'exit') { open = false; options.onModeChange(); return; }
+    if (book !== 'legacy' && book !== 'adventure') return;
     selected = book === 'legacy' ? 'legacy' : 'adventure';
     host?.removeEventListener('click', onClick);
     active()!.open();
@@ -33,7 +33,7 @@ export function createPetStoryHubController(options: PetStoryControllerOptions) 
     host.removeEventListener('click', onClick);
     if (selected) { active()!.bind(host); return; }
     host.innerHTML = `<section class="pet-story pet-story-library" aria-label="小Z的异闻簿">
-      <header class="pet-story__header"><div><span class="pet-story__eyebrow">和同一只小Z，经历不同的故事</span><h1>小Z的异闻簿</h1></div><button class="pet-ui-button pet-ui-button--ghost" type="button" data-story-book="exit">返回聊天</button></header>
+      <header class="pet-story__header"><div><span class="pet-story__eyebrow">和同一只小Z，经历不同的故事</span><h1>小Z的异闻簿</h1></div></header>
       <div class="pet-story__body"><section class="pet-story-library__book"><span class="pet-story__eyebrow">异世界 · 共同探索</span><h2>风铃镇的第一盏灯</h2><p>小Z穿越到陌生小镇，你成了她唯一能联系上的搭档。三枚铜币、一个未安排的夜晚，还有街角亮着的灯。</p><p class="pet-story__muted">直接提出自己的办法，和她一起观察、交谈、作决定。</p><button type="button" class="pet-ui-button pet-ui-button--primary" data-story-book="adventure">进入旅途</button></section>
       <details class="pet-story-library__previous"><summary>第一篇与旧存档</summary><h2>零点后的第七条提醒</h2><p class="pet-story__muted">预写短篇 · 两个结局。可以继续或回看原来的存档。</p><button type="button" class="pet-ui-button pet-ui-button--ghost" data-story-book="legacy">打开第一篇</button></details></div>
     </section>`;
@@ -42,6 +42,7 @@ export function createPetStoryHubController(options: PetStoryControllerOptions) 
   return {
     isOpen: () => open,
     isBusy: () => active()?.isBusy() ?? false,
+    hasUnsavedChanges: () => active()?.hasUnsavedChanges() ?? false,
     open() { if (disposed) return; open = true; if (selected) active()!.open(); else options.onModeChange(); },
     close() { if (selected) active()!.close(); else { open = false; options.onModeChange(); } },
     bind(element: HTMLElement | null) {

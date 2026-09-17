@@ -35,6 +35,11 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 		return mountChatView;
 	}
 
+	if (view === "story") {
+		const { mountStoryView } = await import("./bootstrap/story-view");
+		return mountStoryView;
+	}
+
 	if (view === "chat-transport-smoke") {
 		const { mountChatTransportSmokeView } =
 			await import("./bootstrap/chat-transport-smoke-view");

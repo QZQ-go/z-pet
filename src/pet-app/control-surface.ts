@@ -108,6 +108,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     layoutContract?: PetLayoutContract;
   }) => Promise<void> | void;
   openChatWindow?: () => void | Promise<void>;
+  openStoryWindow?: () => void | Promise<void>;
   openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
   openResizeEditor?: () => void | Promise<void>;
@@ -213,6 +214,7 @@ export function createPetControlSurface({
   applyPetScale,
   syncWindowLayout,
   openChatWindow,
+  openStoryWindow,
   openLabWindow,
   openSettingsWindow,
   openResizeEditor,
@@ -1034,6 +1036,11 @@ export function createPetControlSurface({
     afterMenuWindowRestored(() => openChatWindow?.());
   }
 
+  function handleStoryAction(): void {
+    closeContextMenu();
+    afterMenuWindowRestored(() => openStoryWindow?.());
+  }
+
   function handleLabAction(): void {
     closeContextMenu();
     afterMenuWindowRestored(() => openLabWindow?.());
@@ -1411,6 +1418,7 @@ export function createPetControlSurface({
       contextMenu.addEventListener('mouseenter', handleContextMenuMouseEnter);
       contextMenu.addEventListener('mouseleave', handleContextMenuMouseLeave);
       chatAction?.addEventListener('click', handleChatAction);
+      contextMenu.querySelector('[data-action="open-story"]')?.addEventListener('click', handleStoryAction);
       labAction?.addEventListener('click', handleLabAction);
       resizeAction.addEventListener('click', handleResizeAction);
       settingsAction?.addEventListener('click', () => {
@@ -1624,6 +1632,9 @@ export function createMountedPetControlSurface({
 		syncWindowLayout,
 		openChatWindow() {
 			return defaultWindowActions.openChatWindow();
+		},
+		openStoryWindow() {
+			return defaultWindowActions.openStoryWindow();
 		},
 		openSettingsWindow() {
 			return defaultWindowActions.openSettingsWindow();

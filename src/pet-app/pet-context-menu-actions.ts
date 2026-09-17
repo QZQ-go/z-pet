@@ -5,6 +5,7 @@ export type PetContextMenuSurface = "desktop" | "chatDocked";
 
 export type PetContextMenuActionId =
 	| "open-chat"
+	| "open-story"
 	| "close-chat"
 	| "open-settings"
 	| "toggle-working"
@@ -50,6 +51,12 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 				id: "open-chat",
 				desktopLabel: "打开聊天窗口",
 				surfaces: ["desktop"],
+			},
+			{
+				id: "open-story",
+				desktopLabel: "异闻簿",
+				chatDockedLabel: "异闻簿",
+				surfaces: ["desktop", "chatDocked"],
 			},
 			{
 				id: "close-chat",

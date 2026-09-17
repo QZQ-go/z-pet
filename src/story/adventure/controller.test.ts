@@ -36,6 +36,45 @@ beforeEach(() => {
 afterEach(() => { controller.dispose(); document.body.innerHTML = ''; });
 
 describe('adventure controller atomic turns', () => {
+  it('keeps NPCs and observations outside chat, with history available in the journal', async () => {
+    turn.mockImplementation(async (input) => ({ ...result(input), messages: [
+      { id: 'seen', role: 'assistant', kind: 'observation', text: '旅店里的炉火亮着。' },
+      { id: 'npc', role: 'assistant', kind: 'npc', speaker: '岚姨', text: '欢迎来风铃镇。' },
+      { id: 'pet', role: 'assistant', kind: 'dialogue', speaker: '小Z', text: '终于找到暖和的地方了。' },
+    ] }));
+    write('去旅店'); submit(); await tick();
+    expect(root.querySelector('[role="log"]')!.textContent).not.toContain('欢迎来风铃镇');
+    expect(root.querySelector('.pet-adventure__scene-panel')!.textContent).toContain('欢迎来风铃镇');
+    const diary = root.querySelector<HTMLButtonElement>('[data-adventure-action="diary"]')!;
+    diary.focus(); diary.click();
+    expect((document.activeElement as HTMLElement).dataset.adventureAction).toBe('diary');
+    const event = root.querySelector<HTMLDetailsElement>('[data-adventure-event="npc"]')!;
+    event.open = true;
+    controller.bind(root);
+    expect(root.querySelector<HTMLDetailsElement>('[data-adventure-event="npc"]')!.open).toBe(true);
+    expect(root.querySelector('[role="log"]')!.textContent).toContain('终于找到暖和的地方');
+  });
+
+  it('retains a typed end-night action on retry and saves the ending only once', async () => {
+    turn.mockImplementationOnce(async (input) => ({ ...result(input),
+      world: resolveAdventureAction(result(input).world, { kind: 'help', target: 'innkeeper', topic: 'work' }).world,
+    }));
+    write('安排住处'); submit(); await tick();
+    const historyLength = saved().world.actionHistory.length;
+    turn.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async (input) => ({
+      action: input.action!, world: resolveAdventureAction(input.world, input.action!).world,
+      messages: [{ id: 'ended', role: 'assistant', kind: 'dialogue', text: '晚安，搭档。' }],
+    }));
+    root.querySelector<HTMLButtonElement>('[data-adventure-control="finish-night"]')!.click(); await tick();
+    expect(saved().world.ending).toBeUndefined();
+    click('retry'); await tick();
+    expect(turn.mock.calls[2][0].action).toEqual({ kind: 'finish-night', target: 'lodging' });
+    expect(saved().world.phase).toBe('ended');
+    expect(saved().world.actionHistory).toHaveLength(historyLength + 1);
+    expect(root.querySelector('.pet-adventure')!.getAttribute('data-panel')).toBe('scene');
+    expect(root.querySelector('[data-adventure-control]')).toBeNull();
+  });
+
   it('routes both a suggested action and advice through the model', async () => {
     turn.mockImplementation(async (input) => result(input));
     root.querySelector<HTMLButtonElement>('[data-adventure-suggestion]')!.click(); await tick();
@@ -67,8 +106,11 @@ describe('adventure controller atomic turns', () => {
     turn.mockImplementation(async (input) => result(input)); failSave = true;
     write('去旅店'); submit(); await tick();
     expect(root.textContent).toContain('还没有保存'); expect(saved().world.location).toBe('square');
+    expect(controller.hasUnsavedChanges()).toBe(true);
+    controller.close(); expect(controller.isOpen()).toBe(true);
     failSave = false; click('save');
     expect(saved().world.location).toBe('inn'); expect(turn).toHaveBeenCalledOnce();
+    expect(controller.hasUnsavedChanges()).toBe(false);
   });
   it('requires explicit discard to reload a conflicting save without overwriting the other window', async () => {
     const other = saved(); other.notes = '另一窗口记录';

@@ -21,6 +21,50 @@ const landingIntro: AdventureAction[] = [
 ];
 
 describe('Windbell world: authored knowledge and player agency', () => {
+  it('persists a real waiting event, keeps chat timeless, and resolves the return once', () => {
+    const pending = play([...landingIntro, { kind: 'inspect', target: 'lantern' },
+      { kind: 'ask-boatman', target: 'ferrykeeper' }]);
+    expect(pending.phase).toBe('night');
+    expect(pending.pendingEvent?.id).toBe('ferrykeeper-return');
+    expect(getAdventureView(pending).controls.map((control) => control.id)).toContain('wait-ferrykeeper');
+    expect(replayAdventureWorld(pending.actionHistory)).toEqual(pending);
+    expect(resolveAdventureAction(pending, { kind: 'chat', approach: '陪你聊一会儿' }).world).toBe(pending);
+    expect(resolveAdventureAction(pending, { kind: 'talk', target: 'ferrykeeper' }).accepted).toBe(false);
+    const away = act(pending, { kind: 'travel', target: 'bakery' });
+    expect(resolveAdventureAction(away, { kind: 'wait' }).accepted).toBe(false);
+    expect(getAdventureView(away).controls[0].id).toBe('return-to-landing');
+    const restored = replayAdventureWorld(pending.actionHistory);
+    const returned = act(restored, { kind: 'wait', target: 'ferrykeeper-return' });
+    expect(returned.pendingEvent).toBeUndefined();
+    expect(returned.knownFactIds).toContain('boatman-answer');
+    expect(returned.inventory).toEqual(pending.inventory);
+    expect(resolveAdventureAction(returned, { kind: 'wait' }).accepted).toBe(false);
+    expect(replayAdventureWorld(returned.actionHistory)).toEqual(returned);
+  });
+
+  it('ends the night from the landing atomically without pretending a rejected rest succeeded', () => {
+    const world = play([{ kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'work' },
+      { kind: 'travel', target: 'landing' }]);
+    expect(resolveAdventureAction(world, { kind: 'rest' }).accepted).toBe(false);
+    expect(world.ending).toBeUndefined();
+    expect(getAdventureView(world).controls).toContainEqual(expect.objectContaining({ id: 'finish-night', label: '回旅店并结束今晚' }));
+    const ended = act(world, { kind: 'finish-night', target: 'lodging' });
+    expect(ended.location).toBe('inn'); expect(ended.phase).toBe('ended');
+    expect(ended.actionHistory).toHaveLength(world.actionHistory.length + 1);
+    expect(getAdventureView(ended).controls).toEqual([]);
+    expect(getAdventureView(ended).objective).toContain('没有第二天');
+    expect(replayAdventureWorld(ended.actionHistory)).toEqual(ended);
+    expect(resolveAdventureAction(ended, { kind: 'finish-night' }).world).toBe(ended);
+    expect(resolveAdventureAction(createAdventureWorld(), { kind: 'finish-night' }).accepted).toBe(false);
+  });
+
+  it('rebuilds progress from old v2 histories without importing fictional promises in derived state', () => {
+    const world = play([{ kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'work' }]);
+    const { phase: _phase, ...old } = world;
+    expect(sanitizeAdventureWorld(old)).toEqual(world);
+    expect(sanitizeAdventureWorld({ ...old, phase: 'ended', pendingEvent: { id: 'fictional-return' } })).toEqual(world);
+  });
+
   it('establishes who, where and why without loading unvisited people or their solutions', () => {
     const world = createAdventureWorld();
     const context = getAdventureContext(world);

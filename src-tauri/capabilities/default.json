@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window",
-  "windows": ["main", "pet-console", "pet-chat", "pet-gallery-preview", "pet-lab", "pet-resize-editor"],
+  "windows": ["main", "pet-console", "pet-chat", "pet-story", "pet-gallery-preview", "pet-lab", "pet-resize-editor"],
   "permissions": [
     "core:default",
     "core:webview:allow-create-webview-window",

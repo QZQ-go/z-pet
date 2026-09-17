@@ -14,7 +14,7 @@ vi.mock('./world', async (importOriginal) => ({
 const PUBLIC_CONTEXT = '当前位置：风铃广场。你是屏幕另一侧的搭档，小Z身上有三枚铜币。旅店inn亮着灯。';
 const PRIVATE_MOTIVE = 'PRIVATE_INNKEEPER_MOTIVE_NOT_REVEALED';
 const makeWorld = (): AdventureWorld => ({ version: 2, storyId: 'windbell-first-light', location: 'square', coins: 3,
-  inventory: [], knownFactIds: [], visited: ['square'], flags: [], actionHistory: [] });
+  inventory: [], knownFactIds: [], visited: ['square'], flags: [], actionHistory: [], phase: 'dusk' });
 const started = (request: PetChatResponderInput, suiteId = 'suite') => ({ type: 'chat-started' as const,
   conversationId: request.conversationId!, messageId: request.messageId!, suiteId, providerId: 'openai', modelId: 'fixture' });
 const delta = (request: PetChatResponderInput, text: string) => ({ type: 'chat-text-delta' as const,
@@ -50,6 +50,28 @@ function setup(plan = '{"kind":"chat"}', resolution?: Partial<AdventureResolutio
 beforeEach(() => vi.clearAllMocks());
 
 describe('adventure model orchestration', () => {
+  it('executes a typed progression control without asking a model to reinterpret it', async () => {
+    const { input, requests } = setup('invalid planner response', { observation: '阿澈已经回来了。' });
+    input.action = { kind: 'wait', target: 'ferrykeeper-return' };
+    input.input = '等阿澈回来';
+    const result = await runAdventureTurn(input);
+    expect(requests.map((entry) => entry.purpose)).toEqual(['companion']);
+    expect(resolveAdventureAction).toHaveBeenCalledWith(input.world, input.action);
+    expect(result.action).toEqual(input.action);
+  });
+
+  it('returns the rule refusal directly even when a companion would claim sleep succeeded', async () => {
+    const { input, requests, outputs, world } = setup('{"kind":"rest"}', {
+      accepted: false, observation: '小Z仍在渡口，可以先回留灯旅店再休息。',
+    });
+    outputs.companion = '我已经钻进被窝睡着了，明天见！';
+    const result = await runAdventureTurn({ ...input, input: '睡吧' });
+    expect(requests.map((entry) => entry.purpose)).toEqual(['planner']);
+    expect(result.world).toBe(world);
+    expect(result.messages[result.messages.length - 1]?.text).toContain('仍在渡口');
+    expect(JSON.stringify(result.messages)).not.toContain('被窝');
+  });
+
   it('keeps advice as a dialogue-only turn, with no new observation or mutation', async () => {
     const { input, requests, world } = setup();
     const before = JSON.stringify(world);
@@ -169,8 +191,9 @@ describe('adventure model orchestration', () => {
     const result = await runAdventureTurn(input);
     expect(result.world).toBe(input.world);
     expect(result.messages[0]).toMatchObject({ kind: 'observation', text: '未知目标' });
-    expect(requests).toHaveLength(2);
-    expect(JSON.stringify(requests[1].request.messages)).toContain('未知目标');
+    expect(requests).toHaveLength(1);
+    expect(result.messages[1].text).toContain('还没有完成');
+    expect(result.messages[1].text).toContain('未知目标');
   });
 
   it('ignores mismatched conversation, message and suite events, and ignores events after completion', async () => {

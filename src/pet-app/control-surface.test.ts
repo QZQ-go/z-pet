@@ -68,6 +68,7 @@ function createElements() {
       <div class="pet-context-menu" hidden>
         <div class="pet-context-menu__group" role="group" aria-label="Chat">
           <button type="button" data-action="open-chat">聊天</button>
+          <button type="button" data-action="open-story">异闻簿</button>
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
@@ -228,6 +229,24 @@ describe('pet-control-surface', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('opens stories independently without hiding the pet or changing work mode', async () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy();
+    const openStoryWindow = vi.fn();
+    const dispatchRuntimeCommand = vi.fn();
+    const controlSurface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, preferencesService: createPreferencesServiceStub(),
+      windowController, applyPetScale() {}, openStoryWindow, dispatchRuntimeCommand,
+    });
+    controlSurface.attach();
+    elements.contextMenu.querySelector<HTMLButtonElement>('[data-action="open-story"]')!.click();
+    await Promise.resolve();
+    expect(openStoryWindow).toHaveBeenCalledOnce();
+    expect(windowController.hideWindowCalls).toBe(0);
+    expect(windowController.closeWindowCalls).toBe(0);
+    expect(dispatchRuntimeCommand.mock.calls.flat()).not.toContainEqual(expect.objectContaining({ type: 'toggle-working' }));
   });
 
   it('opens the menu, enters resize mode, and saves the new scale', async () => {

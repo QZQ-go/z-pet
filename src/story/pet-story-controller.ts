@@ -63,6 +63,7 @@ export function createPetStoryController(options: PetStoryControllerOptions) {
     if (shouldInterrupt) options.onInterrupt();
   }
   function leave(): void {
+    if (saveError) { render(); return; }
     stop(); open = false; deleteId = undefined;
     options.onModeChange();
   }
@@ -81,7 +82,7 @@ export function createPetStoryController(options: PetStoryControllerOptions) {
     const beat = run ? getStoryBeat(run) : undefined;
     host.innerHTML = `<header class="pet-story__header">
       <div><span class="pet-story__eyebrow">小Z的桌面异闻簿</span><h1>零点后的第七条提醒</h1></div>
-      <div class="pet-story__actions">${options.onLibrary ? button('故事书', 'books', false, locked) : ''}${button('返回聊天', 'exit')}</div>
+      <div class="pet-story__actions">${options.onLibrary ? button('故事书', 'books', false, locked) : ''}</div>
     </header>
     <div class="pet-story__notice" role="status">${notice ? `<span>${escapeHtml(notice)}</span>${loadError ? button('重试读取', 'reload') : saveError ? button('重试保存', 'save') : retryMessageId && !busy ? button('重试回复', 'retry') : ''}` : ''}</div>
     <section class="pet-story__body" data-story-scroll aria-label="剧情正文">
@@ -198,7 +199,6 @@ export function createPetStoryController(options: PetStoryControllerOptions) {
     // Let the form's submit event run before replacing its DOM.
     if (target.type === 'submit') return;
     const action = target.dataset.storyAction;
-    if (action === 'exit') { leave(); return; }
     if (action === 'stop') { stop(); notice = '回复已停止，剧情进度已保留。'; render(); return; }
     if (action === 'configure') { options.onConfigure(); return; }
     if (action === 'books' && !busy && !saveError && !loadError) { stop(); open = false; options.onLibrary?.(); return; }
@@ -240,6 +240,7 @@ export function createPetStoryController(options: PetStoryControllerOptions) {
   return {
     isOpen: () => open,
     isBusy: () => busy,
+    hasUnsavedChanges: () => saveError,
     open() { if (disposed) return; open = true; options.onModeChange(); },
     close: leave,
     bind(next: HTMLElement | null) {

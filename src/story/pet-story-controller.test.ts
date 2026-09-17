@@ -63,7 +63,7 @@ describe('story interaction', () => {
     expect(request).toContain('不确定是不是巧合');
   });
 
-  it('aborts on exit and discards late text, feedback and completion', async () => {
+  it('aborts on disposal and discards late text, feedback and completion', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     let signal: AbortSignal | undefined;
@@ -75,7 +75,7 @@ describe('story interaction', () => {
     });
     ui.act('start'); ui.input('draft', '等等'); ui.click('[data-story-send]');
     await vi.waitFor(() => expect(signal).toBeDefined());
-    ui.act('exit'); expect(signal?.aborted).toBe(true); release();
+    ui.controller.dispose(); expect(signal?.aborted).toBe(true); release();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(JSON.stringify(ui.read())).not.toContain('迟到的内容');
     expect(ui.feedback).not.toHaveBeenCalled();

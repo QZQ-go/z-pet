@@ -2,7 +2,22 @@ import type { AiPetEmotion } from '../../ai/ai-chat-events';
 
 export type AdventureLocation = 'square' | 'inn' | 'bakery' | 'landing';
 export type AdventureNpcId = 'innkeeper' | 'baker' | 'ferrykeeper';
-export type AdventureActionKind = 'chat' | 'travel' | 'inspect' | 'talk' | 'request' | 'help' | 'buy' | 'use' | 'rest';
+export type AdventureActionKind = 'chat' | 'travel' | 'inspect' | 'talk' | 'request' | 'help' | 'buy' | 'use' | 'rest' | 'ask-boatman' | 'wait' | 'finish-night';
+
+export type AdventurePhase = 'dusk' | 'night' | 'ended';
+export type AdventurePendingEvent = {
+  id: 'ferrykeeper-return';
+  label: string;
+  description: string;
+  location: 'landing';
+  npcId: 'ferrykeeper';
+};
+export type AdventureControl = {
+  id: string;
+  label: string;
+  description?: string;
+  action: AdventureAction;
+};
 
 /** The model interprets intent; it never supplies a state patch or a reward. */
 export type AdventureAction = {
@@ -28,6 +43,9 @@ export type AdventureWorld = {
   visited: AdventureLocation[];
   flags: string[];
   actionHistory: AdventureAction[];
+  /** Rebuilt from verified history, never from the wall clock or conversation count. */
+  phase: AdventurePhase;
+  pendingEvent?: AdventurePendingEvent;
   ending?: AdventureEnding;
 };
 
@@ -51,6 +69,9 @@ export type AdventureResolution = {
 export type AdventureView = {
   title: string;
   locationLabel: string;
+  phaseLabel: string;
+  pendingEvent?: AdventurePendingEvent;
+  controls: AdventureControl[];
   objective: string;
   scene: string;
   knownFacts: string[];

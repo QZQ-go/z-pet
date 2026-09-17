@@ -14,7 +14,7 @@
 | `src/story/pet-story-store.ts` | 按 suite 隔离本机存档；通过重放选择验证进度和作者正文；长度限制与并发写入检查 |
 | `src/story/pet-story-controller.ts` | 剧情列表、正文、摘要与输入；流取消、终态与迟到结果隔离；保存异常的恢复 |
 | `src/story/pet-story-responder.ts` | 复用现有 persona / Gateway responder，在 native transport 前移除文件助理所需的 suite identity |
-| `src/chat/pet-chat-app.ts`、`pet-chat-layout.ts` | 剧情入口和可替换工作区，复用同一个 companion stage 与反馈队列 |
+| `src/story/pet-story-app.ts`、`pet-story-hub.ts` | 原型现从独立异闻窗口进入，保留第一篇目录和旧存档；Demo 不挂载舞台 |
 | `src/chat/pet-chat-bootstrap.ts` | 惰性创建真实剧情 responder，不因打开目录就创建模型请求 |
 | `src/styles/chat-story.css` | 剧情领域布局，复用共享控件与色彩 |
 
@@ -38,7 +38,7 @@
 
 事件仍保留 `suiteId` 以维持 persona 和桌宠反馈归属，但 `createStoryTextStreamRunner` 在调用 native runner 前移除请求的 `suiteId` 并设置 `disablePetActionTools: true`。当前 native `streaming/mod.rs` 只有在 `pet-chat` owner、suite identity 等条件齐备时才进入文件助理分支；剧情请求不满足该前提。这里没有修改 Tauri capabilities、凭据策略或文件权限。
 
-作者节点使用 `source: local-rule` 的受控情绪建议进入已有反馈队列，不直接切换素材。模型事件复用 presence / emoji 路由；实际执行仍经过 suite binding、dispatcher 与 runtime。debug-only Pi pet feedback 的既有开关不因该原型扩权。
+作者节点仍保留受控情绪回调接口。2026-09-17 的 Demo 精简后，独立异闻窗口不挂载舞台，宿主不消费节点情绪和模型动作反馈，也不发送到桌面或日常聊天。正文、自由输入与原存档继续使用本篇 controller；当前窗口边界见[第二版架构](./companion-adventure-v2.done.md)。
 
 ## 原型限制
 

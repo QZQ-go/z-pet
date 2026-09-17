@@ -25,7 +25,6 @@ export interface PetChatLayoutModel {
   assistantToolbarHtml?: string;
   assistantActivityHtml?: string;
   storyEntryHtml?: string;
-  storyOpen?: boolean;
   shouldShowIntro: boolean;
   messagesHtml: string;
   typingMessageHtml: string;
@@ -133,9 +132,7 @@ function renderHistorySection(model: PetChatLayoutModel, options: {
 }
 
 function renderChatWorkspace(model: PetChatLayoutModel): string {
-  if (model.storyOpen) {
-    return '<section class="pet-chat-workspace pet-chat-workspace--story" data-chat-workspace><section class="pet-story" data-chat-story aria-label="小Z的桌面异闻簿"></section></section>';
-  }
+
   return `
     <section class="pet-chat-workspace" data-chat-workspace>
       <div class="pet-chat-workspace__heading">

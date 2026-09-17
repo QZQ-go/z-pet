@@ -1,6 +1,5 @@
 .pet-story-entry { font-size: 12px; }
 .pet-story-entry .pet-ui-button { min-height: 28px; padding: 3px 7px; font-size: 12px; }
-.pet-chat-workspace--story { display: flex; flex-direction: column; min-height: 0; }
 .pet-story {
   display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0;
   font-size: 14px; line-height: 1.5; color: var(--pet-ui-text);
@@ -84,6 +83,29 @@
 .pet-adventure__footer-links span { color: var(--pet-ui-text-subtle); font-size: 11px; }
 .pet-adventure__footer-links .pet-ui-button { min-height: 22px; font-size: 11px; padding: 1px 0; color: var(--pet-ui-text-muted); }
 .pet-adventure__stream { min-width: 130px; }
+.pet-adventure__columns { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); gap: 18px; flex: 1; min-height: 0; min-width: 0; }
+.pet-adventure__scene-panel, .pet-adventure__chat-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pet-adventure__scene-panel { border-right: 1px solid var(--pet-ui-border); padding-right: 16px; }
+.pet-adventure__scene-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 3px; }
+.pet-adventure__scene-scroll > p, .pet-adventure__event { font-size: 13px; }
+.pet-adventure__scene-panel .pet-story__message { max-width: 100%; }
+.pet-adventure__event { border-bottom: 1px solid var(--pet-ui-border); padding: 12px 0; overflow-wrap: anywhere; }
+.pet-adventure__event summary { cursor: pointer; color: var(--pet-ui-text-muted); }
+.pet-adventure__event p { margin-top: 10px; }
+.pet-adventure__pending { border-left: 2px solid var(--pet-ui-accent); padding-left: 10px; margin: 16px 0; font-size: 13px; }
+.pet-adventure__progress { display: flex; flex-wrap: wrap; gap: 8px 20px; border-top: 1px solid var(--pet-ui-border); padding-top: 8px; margin-top: 8px; flex-shrink: 0; }
+.pet-adventure__progress > div { display: flex; align-items: center; gap: 8px; flex: 1 1 240px; min-width: 0; }
+.pet-adventure__progress button { flex-shrink: 0; }
+.pet-adventure__progress span { font-size: 11px; color: var(--pet-ui-text-muted); }
+.pet-adventure__tabs { display: none; }
+@media (max-width: 900px) {
+  .pet-adventure__columns { grid-template-columns: minmax(0, 1fr); }
+  .pet-adventure__tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+  .pet-adventure__tabs [aria-pressed="true"] { color: var(--pet-ui-accent); background: var(--pet-ui-surface-soft); }
+  .pet-adventure[data-panel="chat"] .pet-adventure__scene-panel, .pet-adventure[data-panel="scene"] .pet-adventure__chat-panel { display: none; }
+  .pet-adventure__scene-panel { border-right: 0; padding-right: 0; }
+  .pet-adventure__progress > div { flex: 1 1 180px; }
+}
 @media (max-height: 560px) {
   .pet-adventure__status { padding: 4px 0 6px; margin-bottom: 6px; }
   .pet-adventure__footer-links { min-height: 20px; }
@@ -91,4 +113,8 @@
   .pet-adventure .pet-story__choices { gap: 4px; }
   .pet-adventure .pet-story__choices button { font-size: 12px; padding: 4px 6px; }
   .pet-story-library__book { padding: 12px 0 20px; }
+  .pet-adventure__progress span { display: none; }
+  .pet-adventure__progress { padding-top: 5px; margin-top: 5px; }
+  .pet-adventure__progress > div { flex: 0 1 auto; }
+  .pet-adventure__tabs { margin-bottom: 4px; }
 }
