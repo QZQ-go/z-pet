@@ -35,6 +35,8 @@ export type AdventureEnding = {
 
 export type AdventureWorld = {
   version: 2;
+  /** Absent only in saves predating discovery-scoped identities. */
+  knowledgeVersion?: 1;
   storyId: 'windbell-first-light';
   location: AdventureLocation;
   coins: number;

@@ -21,6 +21,74 @@ const landingIntro: AdventureAction[] = [
 ];
 
 describe('Windbell world: authored knowledge and player agency', () => {
+  it('keeps arrival, identity, purpose, inspection and private feelings separate', () => {
+    const arrival = resolveAdventureAction(createAdventureWorld(), { kind: 'travel', target: 'landing' });
+    const unseen = JSON.stringify([arrival.observation, getAdventureView(arrival.world), getAdventureContext(arrival.world)]);
+    expect(unseen).toContain('岸灯旁的年轻人');
+    expect(unseen).not.toMatch(/阿澈|见习引航员|欢迎灯|灯芯|第一次值班|怕开口/);
+    expect(JSON.parse(getAdventureContext(arrival.world)).currentFacts.nearbyPeople[0]).toMatchObject({ name: null, identityKnown: false });
+    const observed = play([{ kind: 'inspect', target: 'landing' }, { kind: 'inspect', target: 'windows' }], arrival.world);
+    expect(getAdventureContext(observed)).not.toMatch(/阿澈|协调迎接|欢迎灯列/);
+    const greeting = resolveAdventureAction(observed, { kind: 'talk', target: 'ferrykeeper', topic: 'about' });
+    expect(greeting.observation).toContain('我叫阿澈');
+    expect(greeting.world.knownFactIds).toContain('ferrykeeper-introduced');
+    expect(greeting.world.knownFactIds).not.toContain('welcome-purpose');
+    expect(JSON.stringify(greeting.npc)).not.toMatch(/第一次独立|怕求助|新旅人|欢迎标志/);
+    const purpose = act(greeting.world, { kind: 'talk', target: 'ferrykeeper', topic: 'welcome' });
+    expect(getAdventureContext(purpose)).toContain('欢迎标志');
+    expect(getAdventureContext(purpose)).not.toMatch(/旧灯芯|担心开口求助/);
+    const damage = act(purpose, { kind: 'inspect', target: 'lantern' });
+    expect(getAdventureContext(damage)).toContain('旧灯芯');
+    expect(getAdventureContext(damage)).not.toContain('担心开口求助');
+    const feelings = act(damage, { kind: 'talk', target: 'ferrykeeper', topic: 'feelings' });
+    expect(getAdventureContext(feelings)).toContain('阿澈亲口承认');
+    expect(replayAdventureWorld(feelings.actionHistory)).toEqual(feelings);
+  });
+
+  it.each([
+    ['inn', 'innkeeper', '岚姨', 'lodging-price', '五枚铜币'],
+    ['bakery', 'baker', '麦叔', 'bakery-work', '两枚铜币'],
+  ] as const)('reveals %s terms from a notice and a name from a real conversation', (location, npc, name, terms, price) => {
+    const arrived = act(createAdventureWorld(), { kind: 'travel', target: location });
+    expect(getAdventureContext(arrived)).not.toContain(name);
+    expect(arrived.knownFactIds).not.toContain(terms);
+    expect(getAdventureContext(arrived)).not.toMatch(/干灯芯|固定金属片/);
+    const notice = act(arrived, { kind: 'inspect', target: 'notice' });
+    expect(getAdventureContext(notice)).toContain(price);
+    expect(getAdventureContext(notice)).not.toContain(name);
+    const greeted = resolveAdventureAction(notice, { kind: 'talk', target: npc, topic: 'about' });
+    expect(greeted.observation).toContain(name);
+    expect(greeted.world.knownFactIds).toContain(`${npc}-introduced`);
+    expect(replayAdventureWorld(greeted.world.actionHistory)).toEqual(greeted.world);
+  });
+
+  it('does not reveal names or repair details through refused actions or guessed chat', () => {
+    const arrived = act(createAdventureWorld(), { kind: 'travel', target: 'landing' });
+    for (const action of [
+      { kind: 'use', target: 'lantern' }, { kind: 'ask-boatman', target: 'ferrykeeper' },
+      { kind: 'chat', approach: '阿澈是不是第一次值班？' },
+    ] satisfies AdventureAction[]) {
+      const result = resolveAdventureAction(arrived, action);
+      expect(result.world).toBe(arrived);
+      expect(result.observation).not.toMatch(/阿澈|灯芯|挡雨片/);
+    }
+  });
+
+  it('migrates legacy conversations while removing names granted by arrival alone', () => {
+    const old = { version: 2, storyId: 'windbell-first-light', knownFactIds: ['ferrykeeper-introduced'], actionHistory: [
+      { kind: 'travel', target: 'landing' },
+    ] };
+    expect(getAdventureContext(sanitizeAdventureWorld(old))).not.toContain('阿澈');
+    const resumed = sanitizeAdventureWorld({ ...old, actionHistory: [...old.actionHistory,
+      { kind: 'talk', target: 'ferrykeeper' }, { kind: 'inspect', target: 'lantern' },
+      { kind: 'travel', target: 'bakery' }, { kind: 'request', target: 'repair-kit' },
+      { kind: 'travel', target: 'landing' }, { kind: 'use', target: 'lantern' },
+    ] });
+    expect(resumed.flags).toContain('welcome-repaired');
+    expect(resumed.knowledgeVersion).toBe(1);
+    expect(sanitizeAdventureWorld(resumed)).toEqual(resumed);
+  });
+
   it('persists a real waiting event, keeps chat timeless, and resolves the return once', () => {
     const pending = play([...landingIntro, { kind: 'inspect', target: 'lantern' },
       { kind: 'ask-boatman', target: 'ferrykeeper' }]);
@@ -235,7 +303,7 @@ describe('Windbell world: authored knowledge and player agency', () => {
   it('keeps private NPC background out of companion projections until an encounter reveals it', () => {
     const inn = act(createAdventureWorld(), { kind: 'travel', target: 'inn' });
     const lodging = resolveAdventureAction(inn, { kind: 'talk', target: 'innkeeper', topic: 'lodging' });
-    expect(lodging.npc?.context).toContain('怕抢了他的功劳');
+    expect(lodging.npc?.context).not.toMatch(/怕抢了他的功劳|阿澈|第一次值班|两位同行/);
     expect(getAdventureContext(lodging.world)).not.toContain('怕抢了他的功劳');
     expect(getAdventureContext(lodging.world)).not.toContain('两位同行，一位住宿');
     const before = play(landingIntro);

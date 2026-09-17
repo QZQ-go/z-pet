@@ -50,6 +50,36 @@ function setup(plan = '{"kind":"chat"}', resolution?: Partial<AdventureResolutio
 beforeEach(() => vi.clearAllMocks());
 
 describe('adventure model orchestration', () => {
+  it('sends no undiscovered names or legacy leaks on arrival, then introduces only the person actually addressed', async () => {
+    const real = await vi.importActual<typeof import('./world')>('./world');
+    const { input, requests, outputs } = setup('{"kind":"travel","target":"landing"}');
+    vi.mocked(getAdventureContext).mockImplementation(real.getAdventureContext);
+    vi.mocked(resolveAdventureAction).mockImplementation(real.resolveAdventureAction);
+    input.world = real.createAdventureWorld();
+    input.input = '沿坡道去河岸看看';
+    const arrived = await runAdventureTurn(input);
+    expect(JSON.stringify(requests)).not.toMatch(/阿澈|岚姨|麦叔|见习引航员|第一次独立|怕求助/);
+    expect(JSON.stringify(arrived.messages)).not.toContain('阿澈');
+
+    requests.length = 0;
+    input.world = arrived.world;
+    input.messages = [{ id: 'legacy', role: 'assistant', kind: 'dialogue', text: '阿澈就在岸灯旁，听镇上人说他第一次值班。' }];
+    input.input = '你怎么知道他的名字？'; outputs.planner = '{"kind":"chat"}';
+    await runAdventureTurn(input);
+    expect(JSON.stringify(requests)).not.toMatch(/阿澈|听镇上人说他第一次值班/);
+    expect(input.world.knownFactIds).not.toContain('ferrykeeper-introduced');
+
+    requests.length = 0;
+    input.input = '过去打个招呼，问他叫什么';
+    outputs.planner = '{"kind":"talk","target":"ferrykeeper","topic":"about"}';
+    outputs.world = '“我叫阿澈，是这里的见习引航员。”';
+    const greeted = await runAdventureTurn(input);
+    expect(greeted.world.knownFactIds).toContain('ferrykeeper-introduced');
+    expect(greeted.world.knownFactIds).not.toContain('welcome-purpose');
+    expect(JSON.stringify(requests.find((entry) => entry.purpose === 'world'))).toContain('我叫阿澈');
+    expect(JSON.stringify(requests)).not.toMatch(/岚姨|麦叔|第一次独立|怕求助/);
+  });
+
   it('executes a typed progression control without asking a model to reinterpret it', async () => {
     const { input, requests } = setup('invalid planner response', { observation: '阿澈已经回来了。' });
     input.action = { kind: 'wait', target: 'ferrykeeper-return' };
