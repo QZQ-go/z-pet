@@ -20,7 +20,7 @@ export function createAdventureController(options: PetStoryControllerOptions & {
   let address = '搭档';
   let notesDraft: string | undefined;
   let diary = false;
-  let narrowPanel: 'scene' | 'chat' = 'chat';
+  let narrowPanel: 'scene' | 'chat' = 'scene';
   let renderedRunId: string | undefined;
   const openEvents = new Map<string, boolean>();
   const scrollPositions = new Map<string, { top: number; atEnd: boolean }>();
@@ -105,6 +105,28 @@ export function createAdventureController(options: PetStoryControllerOptions & {
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeArt(); });
     dialog.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
   }
+  function renderLanding(locked: boolean, ready: boolean) {
+    const sorted = [...runs].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    const departure = `<section class="pet-adventure__departure" aria-label="开始新的旅途">
+        ${ADVENTURE_ARRIVAL.src ? `<img class="pet-adventure__opening-art" src="${esc(ADVENTURE_ARRIVAL.src)}" alt="${esc(ADVENTURE_ARRIVAL.description)}" />` : ''}
+        <div class="pet-adventure__departure-body"><span class="pet-story__eyebrow">一段新的共同经历</span><h2>接通小Z，出发吧</h2>
+        <p>风铃镇的天快黑了，小Z只有三枚铜币。先找个落脚的地方，再一起看看，那些还亮着的窗里住着怎样的人。</p>
+        <label class="pet-story__address">小Z怎么称呼你<input class="pet-ui-text-input" data-adventure-field="address" maxlength="24" value="${esc(address)}" /></label>
+        ${button('接通小Z', 'start', locked || runs.length >= ADVENTURE_RUN_LIMIT, !runs.length)}
+        ${!ready ? '<p class="pet-story__muted pet-adventure__setup-note">可以先读开场，探索时需要配置 AI。</p>' : ''}</div>
+      </section>`;
+    const saves = `<section class="pet-story__saves pet-adventure__saves" aria-label="旅途存档"><header><h2>继续旅途</h2><span class="pet-story__muted">${runs.length ? `${runs.length} / ${ADVENTURE_RUN_LIMIT}` : '存档在本机保留'}</span></header>
+        ${sorted.length ? sorted.map((item, index) => `<div class="pet-story__save${index === 0 ? ' pet-adventure__save--latest' : ''}"><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-resume="${esc(item.id)}"${locked ? ' disabled' : ''}>
+          <span class="pet-adventure__save-heading"><strong>${esc(item.world.ending?.title ?? getAdventureView(item.world).locationLabel)}</strong><span class="pet-adventure__save-state">${item.world.ending ? '已完成' : '进行中'}</span></span>
+          <small>${esc(new Date(item.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))} · ${esc(item.address)}</small>
+          <span class="pet-adventure__save-link">${item.world.ending ? '回看这段旅途' : index === 0 ? '继续最近的旅途' : '继续旅途'} <span aria-hidden="true">→</span></span>
+        </button><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-delete="${esc(item.id)}" aria-label="删除${esc(item.world.ending?.title ?? getAdventureView(item.world).locationLabel)}的旅途"${locked ? ' disabled' : ''}>删除</button></div>`).join('')
+        : '<div class="pet-adventure__saves-empty"><h3>第一段旅途，等你出发</h3><p>接通小Z后会自动保存，下次从这里继续。</p></div>'}
+        ${runs.length >= ADVENTURE_RUN_LIMIT ? '<p class="pet-story__muted">存档已满。删除不需要的旅途后可以重新出发。</p>' : ''}
+      </section>`;
+    // Match keyboard order to the first task: resume an existing journey, or start one.
+    return `<div class="pet-story__body pet-adventure__landing" data-adventure-scroll="saves">${runs.length ? saves + departure : departure + saves}</div>`;
+  }
   function render() {
     if (!host || disposed) return;
     const active = host.ownerDocument.activeElement as HTMLElement | null;
@@ -137,14 +159,14 @@ export function createAdventureController(options: PetStoryControllerOptions & {
     const preparation = view?.controls.find((control) => control.id === 'prepare-night');
     const progressControls = view?.controls.filter((control) => control.id !== 'prepare-night') ?? [];
     host.innerHTML = `<section class="pet-story pet-adventure" data-panel="${narrowPanel}" aria-label="小Z的异世界旅途">
-      <header class="pet-story__header"><div><span class="pet-story__eyebrow">小Z的异闻簿 · 共同探索</span><h1>${esc(ADVENTURE_TITLE)}</h1></div><div class="pet-story__actions">${button('故事书', 'library', busy || saveError)}</div></header>
-      ${run ? `<div class="pet-adventure__status"><div><strong>${esc(view!.phaseLabel)} · ${esc(view!.locationLabel)}</strong><span>${esc(view!.objective)}</span></div><div class="pet-story__actions">${busy ? button('停止', 'stop-scene') : ''}${button(diary ? '当前场景' : '旅途手记', 'diary')}</div></div>` : ''}
+      <header class="pet-story__header"><div><span class="pet-story__eyebrow">第二篇 · 共同探索</span><h1>${esc(ADVENTURE_TITLE)}</h1></div><nav class="pet-story__actions" aria-label="旅途导航">${run ? button('旅途存档', 'saves', locked) : ''}${button('故事书', 'library', busy || saveError)}</nav></header>
+      ${run ? `<div class="pet-adventure__status"><div><div class="pet-adventure__where"><strong>${esc(view!.locationLabel)}</strong><span>${esc(view!.phaseLabel)}</span></div><span class="pet-adventure__objective">${esc(view!.objective)}</span></div><div class="pet-adventure__pocket"><span>${view!.coins} 枚铜币</span>${busy ? button('停止', 'stop-scene') : ''}</div></div>` : ''}
       <div class="pet-story__notice" role="status">${notice ? `<span>${esc(notice)}</span>${loadError ? button('重试读取', 'reload') : saveError ? (saveConflict ? (reloadConfirm ? button('放弃本窗口变化并读取', 'reload-latest') + button('取消', 'reload-cancel') : button('读取最新存档', 'reload-ask')) : button('重试保存', 'save')) : pending && !busy ? button('重试这一轮', 'retry') + button('修改提议', 'edit-pending') : ''}` : ''}</div>
-      ${!run ? `<div class="pet-story__body" data-adventure-scroll="saves"><div class="pet-story__opening">${ADVENTURE_ARRIVAL.src ? `<img class="pet-adventure__opening-art" src="${esc(ADVENTURE_ARRIVAL.src)}" alt="${esc(ADVENTURE_ARRIVAL.description)}" />` : ''}<p class="pet-adventure__lead">她去了陌生的世界。你是她唯一能联系上的搭档。</p><p>风铃镇的天快黑了，小Z只有三枚铜币。先找个落脚的地方，再一起看看，那些还亮着的窗里住着怎样的人。</p><p class="pet-story__muted">你留在屏幕这边，小Z负责行动。直接说出你的办法，也可以问她的意见。旅途随时可以暂停。</p><label class="pet-story__address">小Z怎么称呼你<input class="pet-ui-text-input" data-adventure-field="address" maxlength="24" value="${esc(address)}" /></label>${button('接通小Z', 'start', locked || runs.length >= ADVENTURE_RUN_LIMIT, true)}${readiness.status !== 'ready' ? '<p class="pet-story__muted">开场可以先读，接下来的探索需要已配置的 AI 连接。</p>' : ''}</div>
-      <section class="pet-story__saves" aria-label="旅途存档"><h2>${runs.length ? '继续一段旅途' : '每次出发，都会留下自己的经历'}</h2>${[...runs].reverse().map((item) => `<div class="pet-story__save"><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-resume="${esc(item.id)}"${locked ? ' disabled' : ''}><span>${esc(item.world.ending?.title ?? getAdventureView(item.world).locationLabel)}</span><small>${esc(new Date(item.updatedAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }))} · ${item.world.ending ? '已完成' : '进行中'}</small></button><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-delete="${esc(item.id)}"${locked ? ' disabled' : ''}>删除</button></div>`).join('')}${runs.length >= ADVENTURE_RUN_LIMIT ? '<p class="pet-story__muted">存档已满。删除不需要的旅途后可以重新出发。</p>' : ''}</section></div>` : `
-      <div class="pet-adventure__tabs" role="group" aria-label="阅读区域"><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-action="panel-scene" aria-pressed="${narrowPanel === 'scene'}">${diary ? '旅途手记' : '场景与见闻'}</button><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-action="panel-chat" aria-pressed="${narrowPanel === 'chat'}">与小Z聊天</button></div>
+      ${!run ? renderLanding(locked, readiness.status === 'ready') : `
+      <div class="pet-adventure__tabs" role="group" aria-label="阅读区域"><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-action="panel-scene" aria-pressed="${narrowPanel === 'scene'}">场景与手记</button><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-action="panel-chat" aria-pressed="${narrowPanel === 'chat'}">与小Z聊天</button></div>
       <div class="pet-adventure__columns">
       <section class="pet-adventure__scene-panel" aria-label="场景与见闻">
+        <header class="pet-adventure__panel-header"><div class="pet-adventure__reading-tabs" role="group" aria-label="阅读内容"><button type="button" data-adventure-action="scene" aria-pressed="${!diary}">当前场景</button><button type="button" data-adventure-action="diary" aria-pressed="${diary}">旅途手记</button></div></header>
         <div class="pet-adventure__scene-scroll" data-adventure-scroll="${diary ? 'diary' : 'scene'}">
         ${diary ? `<section class="pet-adventure__diary" aria-label="旅途手记"><h2>我们走到这里</h2><p>${view!.map.map((place) => `${place.current ? '● ' : place.visited ? '✓ ' : ''}${esc(place.label)}`).join('　·　')}</p>
           ${visuals!.characters.length ? `<h2>遇见的人</h2><div class="pet-adventure__art-grid" aria-label="遇见的人">${visuals!.characters.map((item) => renderArt(item, 'portrait')).join('')}</div>` : ''}
@@ -164,10 +186,11 @@ export function createAdventureController(options: PetStoryControllerOptions & {
         </div>
       </section>
       <section class="pet-adventure__chat-panel" aria-label="与小Z聊天">
-        <div class="pet-story__body" data-adventure-scroll="chat"><div class="pet-story__messages" role="log" aria-label="与小Z的交谈" aria-live="polite">${run.messages.filter((message) => message.kind === 'dialogue').map((message) => renderMessage(message)).join('')}${!run.messages.some((message) => message.kind === 'dialogue') ? '<p class="pet-story__muted">和小Z说说你的想法，也可以直接提出行动。场景与人物原话在旁边随时可看。</p>' : ''}${pending ? renderMessage(pending, true) : ''}${busy ? `<article class="pet-story__message pet-adventure__stream"><span>小Z</span><p>${esc(partial || phaseText[phase])}</p></article>` : ''}</div></div>
-        <footer class="pet-story__footer">${!run.world.ending ? `<div class="pet-story__choices" aria-label="可以这样开口">${view!.suggestions.slice(0, 2).map((text) => `<button type="button" class="pet-ui-pill-action" data-adventure-suggestion="${esc(text)}"${locked || !!pending || readiness.status !== 'ready' ? ' disabled' : ''}>${esc(text)}</button>`).join('')}${button('听听小Z的主意', 'advice', locked || !!pending || readiness.status !== 'ready')}</div>` : ''}
+        <header class="pet-adventure__panel-header"><h2>与小Z交谈</h2>${!run.world.ending ? button('听听小Z的主意', 'advice', controlsLocked) : '<span class="pet-story__muted">这一夜的回忆</span>'}</header>
+        <div class="pet-story__body" data-adventure-scroll="chat"><div class="pet-story__messages" role="log" aria-label="与小Z的交谈" aria-live="polite">${run.messages.filter((message) => message.kind === 'dialogue').map((message) => renderMessage(message)).join('')}${!pending && !run.messages.some((message) => message.kind === 'dialogue') ? `<div class="pet-adventure__chat-empty"><h3>${readiness.status === 'ready' ? '小Z在等你的消息' : '先读一读眼前的故事'}</h3><p>${readiness.status === 'ready' ? '问问眼前的事，或一起决定下一步。' : '配置 AI 后，就能和她一起探索。'}</p></div>` : ''}${pending ? renderMessage(pending, true) : ''}${busy ? `<article class="pet-story__message pet-adventure__stream"><span>小Z</span><p>${esc(partial || phaseText[phase])}</p></article>` : ''}</div></div>
+        <footer class="pet-story__footer">${!run.world.ending ? `<div class="pet-story__choices" aria-label="可以这样开口">${view!.suggestions.slice(0, 2).map((text) => `<button type="button" class="pet-ui-pill-action" data-adventure-suggestion="${esc(text)}"${locked || !!pending || readiness.status !== 'ready' ? ' disabled' : ''}>${esc(text)}</button>`).join('')}</div>` : ''}
       ${readiness.status !== 'ready' ? `<div class="pet-story__readiness"><span>${esc(readiness.message || '配置 AI 后，就可以和小Z一起探索。')}</span>${button('配置 AI', 'configure')}</div>` : ''}
-      <form data-adventure-form class="pet-story__composer pet-ui-composer-surface"><label class="pet-story__input-label" for="pet-adventure-input">对小Z说话或提出行动</label><textarea id="pet-adventure-input" data-adventure-field="draft" class="pet-ui-borderless-textarea" maxlength="2000" rows="2" placeholder="问问她、说说你的办法，或者一起作个决定…"${pending ? ' disabled' : ''}>${esc(draft)}</textarea><div class="pet-story__actions">${busy ? button('停止', 'stop') : `<button type="submit" data-adventure-send class="pet-ui-button pet-ui-button--primary"${locked || !!pending || readiness.status !== 'ready' || !draft.trim() ? ' disabled' : ''}>发送</button>`}</div></form><div class="pet-adventure__footer-links">${button('旅途存档', 'saves', locked)}${preparation ? `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-control="prepare-night" title="${esc(preparation.description ?? '')}"${controlsLocked ? ' disabled' : ''}>${esc(preparation.label)}</button>` : ''}<span>${saveError ? '尚未保存' : '进度保存在本机'}</span></div></footer>
+      <form data-adventure-form class="pet-story__composer pet-ui-composer-surface"><label class="pet-story__input-label" for="pet-adventure-input">对小Z说话或提出行动</label><textarea id="pet-adventure-input" data-adventure-field="draft" class="pet-ui-borderless-textarea" maxlength="2000" rows="2" placeholder="和小Z说说你的想法…"${pending ? ' disabled' : ''}>${esc(draft)}</textarea><div class="pet-story__actions">${busy ? button('停止', 'stop') : `<button type="submit" data-adventure-send class="pet-ui-button pet-ui-button--primary"${locked || !!pending || readiness.status !== 'ready' || !draft.trim() ? ' disabled' : ''}>发送</button>`}</div></form><div class="pet-adventure__footer-links">${preparation ? `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-control="prepare-night" title="${esc(preparation.description ?? '')}"${controlsLocked ? ' disabled' : ''}>${esc(preparation.label)}</button>` : ''}<span>${saveError ? '尚未保存' : '自动保存在本机'}</span></div></footer>
       </section></div>
       ${progressControls.length ? `<div class="pet-adventure__progress" aria-label="剧情推进操作">${progressControls.map((control) => `<div><button type="button" class="pet-ui-button pet-ui-button--${control.action.kind === 'wait' ? 'primary' : 'ghost'}" data-adventure-control="${esc(control.id)}"${controlsLocked ? ' disabled' : ''}>${esc(control.label)}</button>${control.description ? `<span>${esc(control.description)}</span>` : ''}</div>`).join('')}</div>` : ''}
       `}
@@ -247,13 +270,20 @@ export function createAdventureController(options: PetStoryControllerOptions & {
     if (figure) figure.hidden = true;
     else image.outerHTML = '<span class="pet-adventure__art-unavailable">插画暂时未能载入，故事仍可继续阅读。</span>';
   }
+  function cancelDelete() {
+    const returnId = deleteId;
+    deleteId = undefined;
+    render();
+    [...host?.querySelectorAll<HTMLButtonElement>('[data-adventure-delete]') ?? []]
+      .find((element) => element.dataset.adventureDelete === returnId)?.focus({ preventScroll: true });
+  }
   function onKey(event: KeyboardEvent) {
     if (enlargedArt) {
       if (event.key === 'Escape') { event.preventDefault(); closeArt(); }
       if (event.key === 'Tab') { event.preventDefault(); host?.querySelector<HTMLButtonElement>('[data-adventure-action="art-close"]')?.focus(); }
       return;
     }
-    if (deleteId && event.key === 'Escape') { deleteId = undefined; render(); return; }
+    if (deleteId && event.key === 'Escape') { event.preventDefault(); cancelDelete(); return; }
     if (deleteId && event.key === 'Tab') {
       const list = [...host!.querySelectorAll<HTMLButtonElement>('[role="dialog"] button:not(:disabled)')];
       if (list.length) { event.preventDefault(); const index = list.indexOf(host!.ownerDocument.activeElement as HTMLButtonElement); list[(index + (event.shiftKey ? -1 : 1) + list.length) % list.length].focus(); }
@@ -284,9 +314,9 @@ export function createAdventureController(options: PetStoryControllerOptions & {
     if (action === 'reload-ask') { reloadConfirm = true; render(); return; }
     if (action === 'reload-cancel') { reloadConfirm = false; render(); return; }
     if (action === 'reload-latest' && reloadConfirm) { read(); if (!loadError) { pending = undefined; draft = ''; notesDraft = undefined; } render(); return; }
-    if (action === 'delete-cancel') { deleteId = undefined; render(); return; }
+    if (action === 'delete-cancel') { cancelDelete(); return; }
     if (action === 'panel-scene' || action === 'panel-chat') { narrowPanel = action === 'panel-scene' ? 'scene' : 'chat'; render(); return; }
-    if (action === 'diary') { diary = !diary; narrowPanel = 'scene'; render(); return; }
+    if (action === 'diary' || action === 'scene') { diary = action === 'diary'; narrowPanel = 'scene'; render(); return; }
     if (busy || saveError || loadError) return;
     if (target.dataset.adventureControl) {
       const run = current();
@@ -299,13 +329,13 @@ export function createAdventureController(options: PetStoryControllerOptions & {
     if (action === 'library') { stop(); open = false; options.onLibrary(); return; }
     if (action === 'advice') { void submit('你觉得下一步怎么做？先和我商量，还不用行动。'); return; }
     if (target.dataset.adventureSuggestion) { void submit(target.dataset.adventureSuggestion); return; }
-    if (target.dataset.adventureResume) { currentId = target.dataset.adventureResume; draft = ''; notesDraft = undefined; diary = false; pending = undefined; notice = ''; }
+    if (target.dataset.adventureResume) { narrowPanel = 'scene'; currentId = target.dataset.adventureResume; draft = ''; notesDraft = undefined; diary = false; pending = undefined; notice = ''; }
     if (target.dataset.adventureDelete) deleteId = target.dataset.adventureDelete;
     if (action === 'delete-confirm') { save(runs.filter((run) => run.id !== deleteId)); if (currentId === deleteId) currentId = undefined; deleteId = undefined; }
     if (action === 'start' || action === 'restart') {
       if (runs.length >= ADVENTURE_RUN_LIMIT) return;
       const run = createAdventureRun(options.suiteId, action === 'restart' ? current()?.address ?? address : address);
-      save([...runs, run]); currentId = run.id; pending = undefined; draft = ''; diary = false; notesDraft = undefined;
+      save([...runs, run]); currentId = run.id; pending = undefined; draft = ''; diary = false; notesDraft = undefined; narrowPanel = 'scene';
       options.onAuthoredEmotion(run.id, 'confused');
     }
     if (action === 'reopen') {

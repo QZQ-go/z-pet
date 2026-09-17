@@ -35,9 +35,9 @@ export function createPetStoryHubController(options: PetStoryControllerOptions) 
     host.removeEventListener('click', onClick);
     if (selected) { active()!.bind(host); return; }
     host.innerHTML = `<section class="pet-story pet-story-library" aria-label="小Z的异闻簿">
-      <header class="pet-story__header"><div><span class="pet-story__eyebrow">和同一只小Z，经历不同的故事</span><h1>小Z的异闻簿</h1></div></header>
-      <div class="pet-story__body"><section class="pet-story-library__book">${ADVENTURE_COVER.src ? `<img class="pet-adventure__opening-art" src="${esc(ADVENTURE_COVER.src)}" alt="${esc(ADVENTURE_COVER.description)}" />` : ''}<span class="pet-story__eyebrow">异世界 · 共同探索</span><h2>风铃镇的第一盏灯</h2><p>小Z穿越到陌生小镇，你成了她唯一能联系上的搭档。三枚铜币、一个未安排的夜晚，还有街角亮着的灯。</p><p class="pet-story__muted">直接提出自己的办法，和她一起观察、交谈、作决定。</p><button type="button" class="pet-ui-button pet-ui-button--primary" data-story-book="adventure">进入旅途</button></section>
-      <details class="pet-story-library__previous"><summary>第一篇与旧存档</summary><h2>零点后的第七条提醒</h2><p class="pet-story__muted">预写短篇 · 两个结局。可以继续或回看原来的存档。</p><button type="button" class="pet-ui-button pet-ui-button--ghost" data-story-book="legacy">打开第一篇</button></details></div>
+      <header class="pet-story__header"><div><h1>小Z的异闻簿</h1><p class="pet-story__muted">和同一只小Z，经历不同的故事</p></div></header>
+      <div class="pet-story__body"><section class="pet-story-library__book">${ADVENTURE_COVER.src ? `<img class="pet-adventure__opening-art" src="${esc(ADVENTURE_COVER.src)}" alt="${esc(ADVENTURE_COVER.description)}" />` : ''}<div class="pet-story-library__intro"><span class="pet-story__eyebrow">第二篇 · 异世界 · 共同探索</span><h2>风铃镇的第一盏灯</h2><p>三枚铜币，一个未安排的夜晚。<br />和小Z一起，走进街角还亮着灯的小镇。</p><p class="pet-story__muted">她在陌生世界行动，你在屏幕这边陪她作决定。</p><button type="button" class="pet-ui-button pet-ui-button--primary" data-story-book="adventure">翻开故事 <span aria-hidden="true">→</span></button></div></section>
+      <details class="pet-story-library__previous"><summary>第一篇与旧存档</summary><div class="pet-story-library__previous-content"><div><h2>零点后的第七条提醒</h2><p class="pet-story__muted">预写短篇 · 两个结局 · 保留原有存档</p></div><button type="button" class="pet-ui-button pet-ui-button--ghost" data-story-book="legacy">打开第一篇</button></div></details></div>
     </section>`;
     host.addEventListener('click', onClick);
   }

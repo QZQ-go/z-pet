@@ -48,6 +48,50 @@ beforeEach(() => {
 afterEach(() => { controller.dispose(); document.body.innerHTML = ''; });
 
 describe('adventure controller atomic turns', () => {
+  it('switches reading views without losing drafts, independent scroll positions or focus', () => {
+    write('等会儿再出发');
+    const scene = root.querySelector<HTMLElement>('[data-adventure-scroll="scene"]')!;
+    const chat = root.querySelector<HTMLElement>('[data-adventure-scroll="chat"]')!;
+    Object.defineProperties(scene, { clientHeight: { value: 180 }, scrollHeight: { value: 700 } });
+    Object.defineProperties(chat, { clientHeight: { value: 180 }, scrollHeight: { value: 700 } });
+    scene.scrollTop = 110; chat.scrollTop = 90;
+    root.querySelector<HTMLButtonElement>('[data-adventure-action="diary"]')!.focus();
+    click('diary');
+    const notes = root.querySelector<HTMLTextAreaElement>('[data-adventure-field="notes"]')!;
+    notes.value = '想去看看河岸'; notes.dispatchEvent(new Event('input', { bubbles: true }));
+    click('scene');
+    expect(root.querySelector<HTMLElement>('[data-adventure-scroll="scene"]')!.scrollTop).toBe(110);
+    expect(root.querySelector<HTMLElement>('[data-adventure-scroll="chat"]')!.scrollTop).toBe(90);
+    click('panel-chat'); click('panel-scene'); click('diary');
+    expect(root.querySelector<HTMLTextAreaElement>('[data-adventure-field="notes"]')!.value).toBe('想去看看河岸');
+    expect(root.querySelector<HTMLTextAreaElement>('[data-adventure-field="draft"]')!.value).toBe('等会儿再出发');
+    expect(root.querySelector('[data-adventure-action="diary"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect((document.activeElement as HTMLElement).dataset.adventureAction).toBe('diary');
+  });
+
+  it('lists recently updated journeys first and returns delete cancellation focus to the same save', () => {
+    const first = saved();
+    click('saves'); click('start');
+    controller.dispose();
+    const payload = JSON.parse(data.get('z-pet.story.v2.test-suite')!);
+    payload.runs[0].updatedAt = '2026-09-17T12:00:00Z';
+    payload.runs[1].updatedAt = '2026-09-16T12:00:00Z';
+    data.set('z-pet.story.v2.test-suite', JSON.stringify(payload));
+    controller = createAdventureController({ suiteId: 'test-suite', storage: { getItem: key => data.get(key) ?? null, setItem: (key, value) => { data.set(key, value); } },
+      createResponder: async () => async function* () {}, getReadiness: () => ({ status: 'ready', message: '就绪' }),
+      prepareSubmission: async () => true, onConfigure() {}, onModeChange() {}, onFeedback() {}, onAuthoredEmotion() {}, onInterrupt() {}, onLibrary() {},
+    });
+    controller.bind(root); controller.open();
+    expect(root.querySelector('.pet-adventure__landing')!.firstElementChild?.classList.contains('pet-adventure__saves')).toBe(true);
+    expect(root.querySelector<HTMLElement>('[data-adventure-resume]')!.dataset.adventureResume).toBe(first.id);
+    root.querySelector<HTMLButtonElement>('[data-adventure-delete]')!.click();
+    expect((document.activeElement as HTMLElement).dataset.adventureAction).toBe('delete-cancel');
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(root.querySelector('[role="dialog"]')).toBeNull();
+    expect((document.activeElement as HTMLElement).dataset.adventureDelete).toBe(first.id);
+    expect(JSON.parse(data.get('z-pet.story.v2.test-suite')!).runs).toHaveLength(2);
+  });
+
   it('opens art as a modal, traps focus, blocks background actions and restores the trigger and draft', () => {
     write('等会儿一起去旅店');
     const scene = root.querySelector<HTMLElement>('[data-adventure-scroll="scene"]')!;

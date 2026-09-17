@@ -59,6 +59,7 @@
 | [ZP-2026-0041](./done/ZP-2026-0041-adventure-knowledge-fog.md) | 风铃镇探索知识迷雾与人物认识边界 | 2026-09-17 |
 | [ZP-2026-0042](./done/ZP-2026-0042-adventure-rest-and-farewell.md) | 风铃镇暂歇、探索引导与自然收尾 | 2026-09-17 |
 | [ZP-2026-0043](./done/ZP-2026-0043-windbell-story-art.md) | 风铃镇场景、人物与旅途插画 | 2026-09-17 |
+| [ZP-2026-0044](./done/ZP-2026-0044-story-layout-polish.md) | 异闻簿入口、阅读与交谈布局优化 | 2026-09-17 |
 | [ZP-2026-0034](./done/ZP-2026-0034-console-collapsible-navigation.md) | 控制台可折叠导航 | 2026-09-16 |
 | [ZP-2026-0035](./done/ZP-2026-0035-ai-connection-session-selection.md) | AI 连接管理与会话选模分离 | 2026-09-16 |
 | [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-09-16 |
