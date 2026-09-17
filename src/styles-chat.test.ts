@@ -498,9 +498,6 @@ describe('chat styles contract', () => {
       /border-color:\s*transparent;/,
       /box-shadow:\s*none;/,
     ]);
-    expectRuleContainsFrom(chatStyles, '.pet-chat-composer__route-select', [
-      /flex:\s*0\s+0\s+auto;/,
-    ]);
     expectRuleContainsFrom(chatStyles, '.pet-chat-send', [
       /--pet-ui-icon-button-size:\s*32px;/,
     ]);

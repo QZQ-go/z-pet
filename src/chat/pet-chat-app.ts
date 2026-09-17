@@ -1088,6 +1088,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				connectionSummary,
 				assistantToolbarHtml: assistant.toolbarHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
+				assistantPermissionHtml: assistant.permissionHtml(),
 				storyEntryHtml: companionIdentity.suiteId && companionIdentity.name.includes('小Z') ? `<div class="pet-story-entry"><button class="pet-ui-button pet-ui-button--ghost" data-chat-open-story type="button">小Z的异闻簿</button></div>` : '',
 				shouldShowIntro,
 				messagesHtml: activeMessages.map((message) => renderMessage(message, companionIdentity, branchStateByMessageId.get(message.id))).join(''),
@@ -1103,6 +1104,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				attachmentAccept: CHAT_IMAGE_ATTACHMENT_ACCEPT,
 				attachmentCount: attachmentDrafts.length,
 				attachmentMaxCount: CHAT_IMAGE_ATTACHMENT_MAX_COUNT,
+				canChooseResource: assistant.canChooseResource(),
 				modelMenuId,
 				modelLabel,
 				isModelSwitchDisabled: !aiSettingsStore || modelOptions.length === 0 || isRoutingDisabled,
@@ -1257,8 +1259,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function closeTransientMenus(): boolean {
+		const closedAttachmentMenu = closeAttachmentMenu();
 		if (!sessionDialogState.hasOpenMenu && !openRoutingMenu && !openCompanionMenuPosition) {
-			return false;
+			return closedAttachmentMenu;
 		}
 
 		sessionDialogState.closeMenu();
@@ -1416,6 +1419,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 
 		const dismissFromPointerTarget = (target: EventTarget | null): void => {
+			if (target instanceof Element && target.closest('.pet-chat-composer__attachment-picker')) return;
+			closeAttachmentMenu();
 			if (!sessionDialogState.hasOpenMenu && !openRoutingMenu && !openCompanionMenuPosition) {
 				return;
 			}
@@ -1452,6 +1457,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				return;
 			}
 
+			if (closeAttachmentMenu(true)) {
+				event.preventDefault();
+				return;
+			}
 			const wasModelMenuOpen = Boolean(openRoutingMenu);
 			if (closeTransientMenus()) {
 				event.preventDefault();
@@ -1989,6 +1998,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     startReplyForSession(session);
   }
 
+  function closeAttachmentMenu(restoreFocus = false): boolean {
+    const menu = root.querySelector<HTMLElement>('[data-chat-attachment-menu]');
+    if (!menu || menu.hidden) return false;
+    menu.hidden = true;
+    const trigger = root.querySelector<HTMLButtonElement>('[data-chat-attach]');
+    trigger?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) trigger?.focus();
+    return true;
+  }
+
   function bindComposer(): void {
     const form = root.querySelector<HTMLFormElement>('[data-chat-composer]');
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
@@ -2024,13 +2043,53 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       if (composerSend) composerSend.disabled = !canSubmitDraft(composerInput.value);
     }
 
+    function openAttachmentMenu(last = false): void {
+      if (thinkingSessionId) return;
+      if (closeTransientMenus()) render();
+      const menu = root.querySelector<HTMLElement>('[data-chat-attachment-menu]');
+      if (!menu) return;
+      menu.querySelectorAll<HTMLButtonElement>('[data-assistant-choose]').forEach((button) => {
+        button.disabled = !assistant.canChooseResource();
+      });
+      menu.hidden = false;
+      root.querySelector('[data-chat-attach]')?.setAttribute('aria-expanded', 'true');
+      const items = menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)');
+      items[last ? items.length - 1 : 0]?.focus();
+    }
     attach?.addEventListener('click', () => {
-      if (thinkingSessionId) {
-        return;
+      if (!closeAttachmentMenu(true)) openAttachmentMenu();
+    });
+    attach?.addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      openAttachmentMenu(event.key === 'ArrowUp');
+    });
+    const attachmentMenu = root.querySelector<HTMLElement>('[data-chat-attachment-menu]');
+    attachmentMenu?.addEventListener('wheel', (event) => event.stopPropagation());
+    attachmentMenu?.addEventListener('keydown', (event) => {
+      if (event.key === 'Tab') { closeAttachmentMenu(true); return; }
+      const items = [...attachmentMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')];
+      const index = items.indexOf(root.ownerDocument.activeElement as HTMLButtonElement);
+      let next: number;
+      switch (event.key) {
+        case 'ArrowDown': next = (index + 1) % items.length; break;
+        case 'ArrowUp': next = (index - 1 + items.length) % items.length; break;
+        case 'Home': next = 0; break;
+        case 'End': next = items.length - 1; break;
+        default: return;
       }
-
-      attach.blur();
+      event.preventDefault();
+      items[next]?.focus();
+    });
+    root.querySelector('[data-chat-add-image]')?.addEventListener('click', () => {
+      closeAttachmentMenu(true);
       attachmentInput?.click();
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-assistant-choose]').forEach((button) => {
+      button.addEventListener('click', () => {
+        closeAttachmentMenu(true);
+        void assistant.chooseResource(button.dataset.assistantChoose === 'file' ? 'file' : 'directory');
+      });
     });
     attachmentInput?.addEventListener('change', () => {
       const files = Array.from(attachmentInput.files ?? []);

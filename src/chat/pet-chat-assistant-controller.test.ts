@@ -39,7 +39,7 @@ function mount(client?: AssistantClient) {
   const stop = vi.fn();
   const selected = vi.fn();
   const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onStopReply: stop, onResourceSelected: selected });
-  root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}<textarea data-user-draft></textarea>`;
+  root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.permissionHtml()}<textarea data-user-draft></textarea>`;
   controller.bind(root);
   cleanups.push(() => controller.dispose());
   return { root, controller, stop, selected };
@@ -177,10 +177,9 @@ describe('assistant chat state and authorization', () => {
 
   it('resource selection only inserts a reference and does not grant access', async () => {
     const { client } = createClient();
-    const { root, controller, selected } = mount(client);
+    const { controller, selected } = mount(client);
     await controller.refresh();
-    click(root, '[data-assistant-resources]');
-    click(root, '[data-assistant-choose="directory"]');
+    await controller.chooseResource('directory');
     await vi.waitFor(() => expect(selected).toHaveBeenCalledWith('/notes/selected.md'));
     expect(client.resolveApproval).not.toHaveBeenCalled();
     expect(client.setPermission).not.toHaveBeenCalled();

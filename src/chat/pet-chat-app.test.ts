@@ -2190,7 +2190,7 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.querySelector(".pet-chat-composer__mode-mark")).toBeNull();
 		expect(root.querySelector("[data-chat-attach]")?.getAttribute("aria-label")).toBe(
-			"添加图片附件",
+			"添加附件或资料",
 		);
 		expect(input.value).toBe("");
 		expect(send.disabled).toBe(true);
@@ -2261,7 +2261,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("second.webp");
 	});
 
-	it("clears the attachment button focus before opening the file picker", () => {
+	it("moves focus from the attachment button into its menu", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		mountPetChatApp(root);
@@ -2276,7 +2276,7 @@ describe("pet-chat-app", () => {
 
 		attach.click();
 
-		expect(document.activeElement).not.toBe(attach);
+		expect(document.activeElement).toBe(root.querySelector('[data-chat-add-image]'));
 	});
 
 	it("traces image request assembly without exposing attachment data URLs", async () => {

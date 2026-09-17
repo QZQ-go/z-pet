@@ -24,6 +24,7 @@ export interface PetChatLayoutModel {
   connectionSummary: string;
   assistantToolbarHtml?: string;
   assistantActivityHtml?: string;
+  assistantPermissionHtml?: string;
   storyEntryHtml?: string;
   shouldShowIntro: boolean;
   messagesHtml: string;
@@ -37,6 +38,7 @@ export interface PetChatLayoutModel {
   attachmentAccept: string;
   attachmentCount: number;
   attachmentMaxCount: number;
+  canChooseResource?: boolean;
   modelMenuId: string;
   modelLabel: string;
   isModelSwitchDisabled: boolean;
@@ -167,11 +169,19 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
           <input class="pet-chat-composer__file-input" data-chat-attachment-input type="file" accept="${escapeHtml(model.attachmentAccept)}" multiple tabindex="-1" aria-hidden="true" />
           <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
             <div class="pet-chat-composer__tools">
-              <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" aria-label="添加图片附件" title="添加图片附件">
+              <div class="pet-chat-composer__attachment-picker">
+              <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" aria-label="添加附件或资料" title="添加附件或资料" aria-haspopup="menu" aria-expanded="false" aria-controls="pet-chat-attachment-menu"${model.isThinking ? ' disabled' : ''}>
                 <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                   <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
                 </svg>
               </button>
+              <div id="pet-chat-attachment-menu" class="pet-context-menu pet-chat-composer__attachment-menu" data-chat-attachment-menu role="menu" aria-label="添加附件或资料" hidden>
+                <button class="pet-context-menu__action" data-chat-add-image role="menuitem" type="button">添加图片</button>
+                <button class="pet-context-menu__action" data-assistant-choose="file" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择文本文件</button>
+                <button class="pet-context-menu__action" data-assistant-choose="directory" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择目录</button>
+              </div>
+              </div>
+              ${model.assistantPermissionHtml ?? ''}
               ${model.attachmentCount > 0 ? `<span class="pet-chat-composer__attachment-count" data-chat-attachment-count>${model.attachmentCount} / ${model.attachmentMaxCount}</span>` : ""}
             </div>
             <div class="pet-chat-composer__routing" aria-label="当前聊天链路">

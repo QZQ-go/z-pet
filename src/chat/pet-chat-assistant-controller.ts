@@ -53,7 +53,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let readRevision = 0;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let spaceOpen = false;
-  let resourceMenuOpen = false;
   let pendingAction = false;
   let error = '';
   let actionError = false;
@@ -81,13 +80,15 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     const unavailableMessage = capabilityChecking ? '正在检查文件助理…' : capability && !capability.available ? CAPABILITY_MESSAGES[capability.reason ?? 'check-failed'] ?? CAPABILITY_MESSAGES['check-failed'] : '';
     return `<div class="pet-chat-assistant__toolbar" data-chat-assistant-toolbar data-tauri-drag-region="false">
       <button class="pet-ui-button pet-ui-button--ghost pet-chat-assistant__space-button" data-assistant-space type="button" aria-expanded="${spaceOpen}" aria-controls="pet-chat-assistant-activity"${unavailable ? ' disabled title="文件助理仅在桌面版可用"' : ''}>${escapeHtml(companionName)}的空间${snapshot?.files.length ? `<span class="pet-chat-assistant__count">${snapshot.files.length}</span>` : ''}</button>
-      <div class="pet-chat-assistant__resource-picker">
-        <button class="pet-ui-button pet-ui-button--ghost" data-assistant-resources type="button" aria-expanded="${resourceMenuOpen}" aria-label="选择文件或目录"${unavailable || pendingAction ? ' disabled' : ''}>添加资料</button>
-        ${resourceMenuOpen ? '<div class="pet-context-menu pet-chat-assistant__resource-menu" role="menu"><button class="pet-context-menu__action" data-assistant-choose="file" role="menuitem" type="button">选择文本文件</button><button class="pet-context-menu__action" data-assistant-choose="directory" role="menuitem" type="button">选择目录</button></div>' : ''}
-      </div>
-      <label class="pet-chat-assistant__permission"><span class="pet-chat-assistant__permission-label">工作权限</span><select data-assistant-permission aria-label="工作权限" title="需审批：外部访问按本次任务确认；完全开放：已接入的文件工具免应用审批"${unavailable || !snapshot || loading || pendingAction ? ' disabled' : ''}><option value="approval"${snapshot?.permission !== 'full' ? ' selected' : ''}>需审批</option><option value="full"${snapshot?.permission === 'full' ? ' selected' : ''}>完全开放</option></select></label>
       ${unavailableMessage ? `<div class="pet-chat-assistant__capability" data-assistant-capability role="status"><span>${escapeHtml(unavailableMessage)}</span>${!capabilityChecking && route ? '<button class="pet-ui-button pet-ui-button--ghost" data-assistant-recheck-capability type="button">重新检查</button>' : ''}</div>` : ''}
     </div>`;
+  }
+
+  function permissionHtml(): string {
+    return `<label class="pet-chat-assistant__permission" data-chat-assistant-permission data-permission="${snapshot?.permission ?? 'approval'}">
+      <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><path d="m10 2.5 6 2.3v4.5c0 3.7-2.5 6.5-6 8.2-3.5-1.7-6-4.5-6-8.2V4.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 6.5v4m0 2.5v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <select data-assistant-permission aria-label="工作权限" title="需审批：外部访问按本次任务确认；完全开放：已接入的文件工具免应用审批"${!client || !suiteId || !snapshot || loading || pendingAction ? ' disabled' : ''}><option value="approval"${snapshot?.permission !== 'full' ? ' selected' : ''}>需审批</option><option value="full"${snapshot?.permission === 'full' ? ' selected' : ''}>完全开放</option></select>
+    </label>`;
   }
 
   function disclosure(id: string, title: string, body: string): string {
@@ -143,11 +144,17 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   function renderSlots(): void {
     if (!root || disposed) return;
-    const key = JSON.stringify([snapshot, companionName, spaceOpen, resourceMenuOpen, pendingAction, error, loading, capability, capabilityChecking, [...disclosures]]);
+    const key = JSON.stringify([snapshot, companionName, spaceOpen, pendingAction, error, loading, capability, capabilityChecking, [...disclosures]]);
     if (slotKey === key) return;
     slotKey = key;
     root.querySelector('[data-chat-assistant-toolbar]')?.replaceWith(fragment(toolbarHtml()));
     root.querySelector('[data-chat-assistant-activity]')?.replaceWith(fragment(activityHtml()));
+    const permission = root.querySelector<HTMLSelectElement>('[data-assistant-permission]');
+    if (permission) {
+      permission.value = snapshot?.permission ?? 'approval';
+      permission.disabled = !client || !suiteId || !snapshot || loading || pendingAction;
+      permission.closest<HTMLElement>('[data-chat-assistant-permission]')!.dataset.permission = permission.value;
+    }
     bindSlots();
     options.onStatusChange?.(activeTask()?.status);
   }
@@ -247,11 +254,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         if (messages && panel) messages.scrollTop += panel.getBoundingClientRect().top - messages.getBoundingClientRect().top;
       }
     });
-    root.querySelector('[data-assistant-resources]')?.addEventListener('click', () => { resourceMenuOpen = !resourceMenuOpen; renderSlots(); });
-    root.querySelector<HTMLSelectElement>('[data-assistant-permission]')?.addEventListener('change', (event) => {
-      const permission = (event.currentTarget as HTMLSelectElement).value === 'full' ? 'full' : 'approval';
-      void action(async (id) => { await client!.setPermission(id, permission); }, '权限未能保存，请重试。');
-    });
     root.querySelectorAll<HTMLElement>('[data-assistant-disclosure]').forEach((element) => {
       element.addEventListener('toggle', () => {
         const key = element.dataset.assistantDisclosure!;
@@ -276,16 +278,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-open], [data-assistant-reveal]').forEach((button) => {
       button.addEventListener('click', () => { void action((id) => button.dataset.assistantOpen ? client!.openResult(id, button.dataset.assistantOpen) : client!.revealResult(id, button.dataset.assistantReveal!), '文件未能打开，可能已移动或删除。'); });
     });
-    root.querySelectorAll<HTMLButtonElement>('[data-assistant-choose]').forEach((button) => {
-      button.addEventListener('click', () => {
-        const epoch = generation;
-        resourceMenuOpen = false;
-        void action(async () => {
-          const path = await client!.chooseResource(button.dataset.assistantChoose === 'file' ? 'file' : 'directory');
-          if (path && !disposed && epoch === generation) options.onResourceSelected(path);
-        }, '暂时无法选择资料，请重试。');
-      });
-    });
   }
 
   async function stopSuite(id: string, knownSnapshot?: AssistantSnapshot): Promise<void> {
@@ -307,8 +299,25 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   return {
     toolbarHtml,
     activityHtml,
+    permissionHtml,
+    canChooseResource: () => Boolean(client && suiteId && !disposed && !pendingAction),
+    chooseResource(kind: 'file' | 'directory') {
+      const epoch = generation;
+      return action(async () => {
+        const path = await client!.chooseResource(kind);
+        if (path && !disposed && epoch === generation) options.onResourceSelected(path);
+      }, '暂时无法选择资料，请重试。');
+    },
     getStatus: () => activeTask()?.status,
-    bind(nextRoot: HTMLElement) { root = nextRoot; slotKey = ''; bindSlots(); },
+    bind(nextRoot: HTMLElement) {
+      root = nextRoot;
+      slotKey = '';
+      bindSlots();
+      root.querySelector<HTMLSelectElement>('[data-assistant-permission]')?.addEventListener('change', (event) => {
+        const permission = (event.currentTarget as HTMLSelectElement).value === 'full' ? 'full' : 'approval';
+        void action(async (id) => { await client!.setPermission(id, permission); }, '权限未能保存，请重试。');
+      });
+    },
     refresh,
     setConversation(nextId: string) {
       if (conversationId !== nextId) {
@@ -337,7 +346,6 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         snapshot = undefined;
         visibleTaskId = undefined;
         spaceOpen = false;
-        resourceMenuOpen = false;
         pendingAction = false;
         error = '';
         actionError = false;

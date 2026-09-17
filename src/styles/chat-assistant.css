@@ -33,11 +33,22 @@
 }
 
 .pet-chat-assistant__permission {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
+  flex-shrink: 0;
+  gap: 2px;
+  padding-left: 3px;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
   white-space: nowrap;
+}
+
+.pet-chat-assistant__permission[data-permission="full"] {
+  color: #b46b32;
+}
+
+.pet-chat-assistant__permission:has(select:disabled) {
+  opacity: 0.5;
 }
 
 .pet-chat-assistant__capability {
@@ -59,16 +70,12 @@
   flex-shrink: 0;
 }
 
-.pet-chat-assistant__permission-label {
-  color: var(--pet-ui-text-muted);
-}
-
 .pet-chat-assistant__permission select {
-  height: 28px;
-  padding: 3px 4px;
+  height: 32px;
+  padding: 3px 2px;
   border: 0;
   border-radius: var(--pet-ui-radius-control);
-  color: var(--pet-ui-text);
+  color: inherit;
   background: transparent;
   font: inherit;
   cursor: pointer;
@@ -76,19 +83,7 @@
 
 .pet-chat-assistant__permission select:hover,
 .pet-chat-assistant__permission select:focus-visible {
-  background: var(--pet-ui-surface);
-}
-
-.pet-chat-assistant__resource-picker {
-  position: relative;
-}
-
-.pet-chat-assistant__resource-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 10;
-  min-width: 140px;
+  background: var(--pet-ui-surface-soft);
 }
 
 .pet-chat-assistant__activity {

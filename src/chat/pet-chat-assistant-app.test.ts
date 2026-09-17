@@ -33,6 +33,87 @@ function submit(root: HTMLElement) {
 }
 
 describe('assistant integration in the chat app', () => {
+  it('changes the current pet permission next to the attachment trigger while preserving the composer', async () => {
+    const { client } = clientFixture();
+    const root = document.createElement('div'); document.body.append(root);
+    controllers.push(mountPetChatApp(root, { assistantClient: client, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    const permission = root.querySelector<HTMLSelectElement>('[data-chat-composer] [data-assistant-permission]')!;
+    await vi.waitFor(() => expect(permission.disabled).toBe(false));
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+    input.value = '保留草稿'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(root.querySelector('[data-chat-assistant-toolbar] [data-assistant-permission]')).toBeNull();
+    permission.value = 'full'; permission.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(permission.disabled).toBe(false));
+    expect(client.setPermission).toHaveBeenCalledExactlyOnceWith('pet-a', 'full');
+    expect(permission.value).toBe('full');
+    expect(root.querySelector('[data-chat-assistant-permission]')?.getAttribute('data-permission')).toBe('full');
+    expect(root.querySelector('[data-chat-input]')).toBe(input);
+    expect(input.value).toBe('保留草稿');
+  });
+
+  it.each(['file', 'directory'] as const)('selects a %s from the composer without granting access or losing the draft', async (kind) => {
+    const { client } = clientFixture();
+    const path = kind === 'file' ? '/notes/summary.md' : '/notes';
+    client.chooseResource = vi.fn(async () => path);
+    const root = document.createElement('div'); document.body.append(root);
+    controllers.push(mountPetChatApp(root, { assistantClient: client, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+    input.value = '帮我看一下'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(root.querySelector('[data-chat-assistant-toolbar]')?.textContent).not.toContain('添加资料');
+    root.querySelector<HTMLButtonElement>('[data-chat-attach]')!.click();
+    expect(root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!.hidden).toBe(false);
+    root.querySelector<HTMLButtonElement>(`[data-assistant-choose="${kind}"]`)!.click();
+    await vi.waitFor(() => expect(input.value).toBe(`帮我看一下\n${path}`));
+    expect(client.chooseResource).toHaveBeenCalledWith(kind);
+    expect(root.querySelector('[data-chat-input]')).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!.hidden).toBe(true);
+    expect(client.setPermission).not.toHaveBeenCalled();
+    expect(client.resolveApproval).not.toHaveBeenCalled();
+  });
+
+  it('navigates the attachment menu by keyboard and dismisses it without replacing the input', () => {
+    const { client } = clientFixture();
+    const root = document.createElement('div'); document.body.append(root);
+    controllers.push(mountPetChatApp(root, { assistantClient: client, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    const trigger = root.querySelector<HTMLButtonElement>('[data-chat-attach]')!;
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+    const menu = root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!;
+    const key = (value: string) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }));
+    trigger.focus(); key('ArrowDown');
+    expect(document.activeElement).toBe(root.querySelector('[data-chat-add-image]'));
+    key('ArrowDown');
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-choose="file"]'));
+    key('End');
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-choose="directory"]'));
+    key('Escape');
+    expect(menu.hidden).toBe(true);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    trigger.click(); key('Tab');
+    expect(menu.hidden).toBe(true);
+    trigger.click();
+    input.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    expect(menu.hidden).toBe(true);
+    expect(root.querySelector('[data-chat-input]')).toBe(input);
+  });
+
+  it('keeps the image picker usable when native file selection is unavailable', () => {
+    const root = document.createElement('div'); document.body.append(root);
+    controllers.push(mountPetChatApp(root));
+    const imageInput = root.querySelector<HTMLInputElement>('[data-chat-attachment-input]')!;
+    const openPicker = vi.spyOn(imageInput, 'click');
+    root.querySelector<HTMLButtonElement>('[data-chat-attach]')!.click();
+    expect(root.querySelector<HTMLButtonElement>('[data-assistant-choose="file"]')!.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-assistant-choose="directory"]')!.disabled).toBe(true);
+    const image = root.querySelector<HTMLButtonElement>('[data-chat-add-image]')!;
+    image.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement).toBe(image);
+    image.click();
+    expect(openPicker).toHaveBeenCalledOnce();
+    expect(root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!.hidden).toBe(true);
+  });
+
   it('keeps ordinary chat usable when file execution prerequisites are missing', async () => {
     const { client } = clientFixture();
     client.capability = vi.fn(async () => ({ available: false, reason: 'pi-node-missing' }));
