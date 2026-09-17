@@ -116,31 +116,19 @@ pub(super) fn assistant_allowed() -> bool {
     }
 }
 
-fn node_path(config: Config) -> Result<PathBuf, AiNativeChatError> {
+fn explicit_node_path(config: Config) -> Result<Option<PathBuf>, AiNativeChatError> {
     let explicit = std::env::var_os("ZPET_PI_NODE")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from)
         .or(config.node_path);
     if let Some(path) = explicit {
         return if path.is_absolute() && path.is_file() {
-            Ok(path)
+            Ok(Some(path))
         } else {
             Err(error("pi-node-invalid"))
         };
     }
-    // Finder does not inherit a shell's PATH. These are public package-manager locations.
-    [
-        "/opt/homebrew/opt/node@24/bin/node",
-        "/usr/local/opt/node@24/bin/node",
-        "/opt/homebrew/opt/node@22/bin/node",
-        "/usr/local/opt/node@22/bin/node",
-        "/opt/homebrew/bin/node",
-        "/usr/local/bin/node",
-    ]
-    .into_iter()
-    .map(PathBuf::from)
-    .find(|path| path.is_file())
-    .ok_or_else(|| error("pi-node-missing"))
+    Ok(None)
 }
 
 pub(super) fn clean_command(node: &Path) -> Command {
@@ -166,7 +154,7 @@ pub(super) fn supported_version(version: &str) -> bool {
         || matches!(parts.as_deref(), Ok([24, _, _]))
 }
 
-async fn check_node(node: &Path) -> Result<(), AiNativeChatError> {
+async fn check_node(node: &Path) -> Result<String, AiNativeChatError> {
     tokio::time::timeout(Duration::from_secs(3), async {
         let mut child = clean_command(node)
             .arg("--version")
@@ -195,10 +183,11 @@ async fn check_node(node: &Path) -> Result<(), AiNativeChatError> {
         {
             return Err(error("pi-node-invalid"));
         }
-        if !supported_version(std::str::from_utf8(&output).unwrap_or("")) {
+        let version = std::str::from_utf8(&output).unwrap_or("").trim();
+        if !supported_version(version) {
             return Err(error("pi-node-version"));
         }
-        Ok(())
+        Ok(version.to_owned())
     })
     .await
     .map_err(|_| error("pi-node-invalid"))?
@@ -212,6 +201,15 @@ struct Manifest {
     sdk_version: String,
     entrypoint: String,
     files: std::collections::BTreeMap<String, ResourceFile>,
+    node: NodeManifest,
+}
+
+#[derive(Deserialize)]
+struct NodeManifest {
+    bundled: bool,
+    version: Option<String>,
+    target: Option<String>,
+    executable: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -220,7 +218,7 @@ struct ResourceFile {
     bytes: u64,
 }
 
-fn worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
+fn read_manifest(directory: &Path) -> Result<Manifest, AiNativeChatError> {
     let invalid = || error("pi-runtime-invalid");
     let manifest_path = directory.join("runtime-manifest.json");
     if std::fs::metadata(&manifest_path)
@@ -240,6 +238,12 @@ fn worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
     {
         return Err(invalid());
     }
+    Ok(manifest)
+}
+
+fn worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
+    let invalid = || error("pi-runtime-invalid");
+    let manifest = read_manifest(directory)?;
     let file = manifest.files.get("worker.mjs").ok_or_else(invalid)?;
     let worker = directory.join("worker.mjs");
     if file.bytes > 8 * 1024 * 1024
@@ -252,6 +256,46 @@ fn worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
         return Err(invalid());
     }
     Ok(worker)
+}
+
+fn bundled_node_at(
+    worker: &Path,
+    executable: &Path,
+    allow_checkout: bool,
+) -> Result<(PathBuf, String), AiNativeChatError> {
+    let invalid = || error("pi-runtime-invalid");
+    let directory = worker.parent().ok_or_else(invalid)?;
+    let node = read_manifest(directory)?.node;
+    // The macOS application is Apple Silicon only (enforced by build.rs).
+    let target = "aarch64-apple-darwin";
+    let version = node.version.ok_or_else(invalid)?;
+    if !node.bundled
+        || node.executable.as_deref() != Some("zpet-node")
+        || node.target.as_deref() != Some(target)
+        || !version.starts_with("24.")
+        || !supported_version(&format!("v{version}"))
+    {
+        return Err(invalid());
+    }
+    let in_app = executable
+        .components()
+        .any(|part| part.as_os_str().to_string_lossy().ends_with(".app"));
+    // Tauri copies externalBin next to the host executable and signs it during bundling.
+    // Do not hash the final Mach-O against upstream bytes: signing legitimately changes them.
+    let sibling = executable.parent().ok_or_else(invalid)?.join("zpet-node");
+    let path = if sibling.is_file() {
+        sibling
+    } else if allow_checkout && !in_app {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("binaries")
+            .join(format!("zpet-node-{target}"))
+    } else {
+        return Err(invalid());
+    };
+    if !path.is_file() {
+        return Err(invalid());
+    }
+    Ok((path, format!("v{version}")))
 }
 
 fn worker_path() -> Result<PathBuf, AiNativeChatError> {
@@ -275,9 +319,20 @@ fn worker_path() -> Result<PathBuf, AiNativeChatError> {
 }
 
 pub(super) async fn resolve() -> Result<(PathBuf, PathBuf), AiNativeChatError> {
-    let node = node_path(read_config()?)?;
-    check_node(&node).await?;
-    Ok((node, worker_path()?))
+    if let Some(node) = explicit_node_path(read_config()?)? {
+        check_node(&node).await?;
+        return Ok((node, worker_path()?));
+    }
+    let worker = worker_path()?;
+    let executable = std::env::current_exe().map_err(|_| error("pi-runtime-invalid"))?;
+    let (node, expected) = bundled_node_at(&worker, &executable, cfg!(debug_assertions))?;
+    let actual = check_node(&node)
+        .await
+        .map_err(|_| error("pi-runtime-invalid"))?;
+    if actual != expected {
+        return Err(error("pi-runtime-invalid"));
+    }
+    Ok((node, worker))
 }
 
 #[cfg(test)]
@@ -417,5 +472,53 @@ mod tests {
             "pi-runtime-invalid"
         );
         std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn bundled_node_is_an_app_sibling_with_no_packaged_checkout_fallback() {
+        let root = std::env::temp_dir().join(format!("zpet-node-location-{}", std::process::id()));
+        let resources = root.join("z-pet.app/Contents/Resources/pi");
+        let executable = root.join("z-pet.app/Contents/MacOS/z-pet");
+        let node = executable.with_file_name("zpet-node");
+        std::fs::create_dir_all(&resources).unwrap();
+        std::fs::create_dir_all(node.parent().unwrap()).unwrap();
+        let target = "aarch64-apple-darwin";
+        let manifest = serde_json::json!({
+            "schemaVersion": 1, "protocolVersion": 4, "sdkVersion": "0.85.1",
+            "entrypoint": "worker.mjs", "files": {},
+            "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": "zpet-node" }
+        });
+        let manifest_path = resources.join("runtime-manifest.json");
+        std::fs::write(&manifest_path, manifest.to_string()).unwrap();
+        let worker = resources.join("worker.mjs");
+        // Even debug .app builds may never borrow binaries from this checkout.
+        assert_eq!(
+            bundled_node_at(&worker, &executable, true)
+                .unwrap_err()
+                .kind,
+            "pi-runtime-invalid"
+        );
+        std::fs::write(&node, b"fixture; not executed").unwrap();
+        assert_eq!(
+            bundled_node_at(&worker, &executable, false).unwrap(),
+            (node.clone(), "v24.21.0".into())
+        );
+        for (field, value) in [
+            ("target", serde_json::json!("wrong-target")),
+            ("executable", serde_json::json!("../../other-node")),
+            ("bundled", serde_json::json!(false)),
+            ("version", serde_json::json!("22.19.0")),
+        ] {
+            let mut changed = manifest.clone();
+            changed["node"][field] = value;
+            std::fs::write(&manifest_path, changed.to_string()).unwrap();
+            assert_eq!(
+                bundled_node_at(&worker, &executable, false)
+                    .unwrap_err()
+                    .kind,
+                "pi-runtime-invalid"
+            );
+        }
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

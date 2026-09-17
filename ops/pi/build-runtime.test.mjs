@@ -112,6 +112,24 @@ describe("Pi resource distribution", () => {
     console.info(`Pi standalone Node ${process.version}, tools=${fileTools}: ready=${result.readyMs.toFixed(1)}ms total=${result.totalMs.toFixed(1)}ms peakRSS=${usage.maxRssKiB}KiB`);
   });
 
+  it("ships the complete private Node license and provenance without hashing the signed executable", async () => {
+    const licenseBytes = Buffer.from("Full upstream Node LICENSE fixture\nBundled dependency license texts\n");
+    const preparedNode = {
+      bundled: true, version: "24.21.0", target: "aarch64-apple-darwin", executable: "zpet-node",
+      archiveSha256: "a".repeat(64), licenseFile: "licenses/node@24.21.0/LICENSE", licenseBytes,
+    };
+    const bundled = await buildRuntime({ outputDirectory: path.join(directory, "bundled"), preparedNode });
+    expect(bundled.manifest.node).toEqual({ minVersion: "22.19.0", supportedMajors: [22, 24],
+      bundled: true, version: preparedNode.version, target: preparedNode.target,
+      executable: "zpet-node", archiveSha256: preparedNode.archiveSha256, licenseFile: preparedNode.licenseFile });
+    expect(await readFile(path.join(bundled.directory, preparedNode.licenseFile))).toEqual(licenseBytes);
+    expect(bundled.manifest.files[preparedNode.licenseFile]).toEqual({
+      sha256: createHash("sha256").update(licenseBytes).digest("hex"), bytes: licenseBytes.length,
+    });
+    expect(Object.keys(bundled.manifest.files).some((filename) => filename.includes("zpet-node"))).toBe(false);
+    expect(await readFile(path.join(bundled.directory, "THIRD-PARTY-NOTICES.txt"), "utf8")).toContain("Node.js 24.21.0 (aarch64-apple-darwin)");
+  });
+
   it("rejects unsupported payloads without calling a provider", async () => {
     const result = await runWorker(directory, false, { model: "" });
     expect(result.code).toBe(1);

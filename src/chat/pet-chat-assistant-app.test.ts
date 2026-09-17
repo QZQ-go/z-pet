@@ -43,7 +43,7 @@ describe('assistant integration in the chat app', () => {
       yield { type: 'chat-completed', conversationId: input.conversationId!, messageId: input.messageId! };
     };
     controllers.push(mountPetChatApp(root, { assistantClient: client, respond, aiSettingsStore: settings, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
-    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('缺少 Node.js'));
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('文件助理组件缺失'));
     expect(client.capability).toHaveBeenCalledWith(expect.objectContaining({ providerId: 'openai', modelId: 'chat-model' }));
     submit(root);
     await vi.waitFor(() => expect(root.textContent).toContain('可以继续聊天。'));

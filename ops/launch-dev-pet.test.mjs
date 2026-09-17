@@ -2,18 +2,17 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
 const launch = (args, env = process.env) => execFileSync(process.execPath, ["ops/launch-dev-pet.mjs", ...args, "--dry-run"], { encoding: "utf8", env });
-const [major, minor] = process.versions.node.split(".").map(Number);
-const supportsPi = process.platform === "darwin" && (major === 24 || (major === 22 && minor >= 19));
+const supportsPi = process.platform === "darwin";
 
 describe("development AI backend selection", () => {
-  it("explicitly opts into Pi and pins the current Node executable", () => {
+  it("explicitly opts into Pi using the private runtime even with an older npm host", () => {
     if (!supportsPi) {
       expect(spawnSync(process.execPath, ["ops/launch-dev-pet.mjs", "webview", "--ai-backend", "pi", "--dry-run"]).status).toBe(1);
       return;
     }
-    const output = launch(["webview", "--ai-backend", "pi", "--open-chat"]);
+    const output = launch(["webview", "--ai-backend", "pi", "--open-chat"], { ...process.env, ZPET_PI_NODE: "" });
     expect(output).toContain("ZPET_AI_BACKEND=pi");
-    expect(output).toContain(`ZPET_PI_NODE=${process.execPath}`);
+    expect(output).toContain("ZPET_PI_NODE=\n");
     expect(output).toContain("ZPET_DEV_OPEN_CHAT=1");
   });
   it("normal launch clears an inherited experiment flag", () => {

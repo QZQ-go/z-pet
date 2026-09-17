@@ -101,15 +101,18 @@ async function main() {
   };
   if (aiBackend === "pi") {
     if (process.platform !== "darwin") throw new Error("Pi is currently supported only on macOS.");
-    const node = process.env.ZPET_PI_NODE || process.execPath;
-    if (!isAbsolute(node)) throw new Error("ZPET_PI_NODE must be an absolute Node executable path.");
-    const version = spawnSync(node, ["--version"], { encoding: "utf8", timeout: 3000, maxBuffer: 128, env: {} });
-    const match = version.stdout?.trim().match(/^v(\d+)\.(\d+)\.\d+$/);
-    if (version.status !== 0 || !match || !(Number(match[1]) === 24 || (Number(match[1]) === 22 && Number(match[2]) >= 19))) {
-      throw new Error("Pi requires Node 22.19+ (22.x) or 24.x. Set ZPET_PI_NODE to a supported Node executable.");
+    const node = process.env.ZPET_PI_NODE;
+    // The build hook prepares the private runtime. Do not pin the developer's npm host.
+    if (node) {
+      if (!isAbsolute(node)) throw new Error("ZPET_PI_NODE must be an absolute Node executable path.");
+      const version = spawnSync(node, ["--version"], { encoding: "utf8", timeout: 3000, maxBuffer: 128, env: {} });
+      const match = version.stdout?.trim().match(/^v(\d+)\.(\d+)\.\d+$/);
+      if (version.status !== 0 || !match || !(Number(match[1]) === 24 || (Number(match[1]) === 22 && Number(match[2]) >= 19))) {
+        throw new Error("Custom Pi runtime requires Node 22.19+ (22.x) or 24.x. Remove ZPET_PI_NODE to use the bundled runtime.");
+      }
     }
     resolvedEnv.ZPET_AI_BACKEND = "pi";
-    resolvedEnv.ZPET_PI_NODE = node;
+    resolvedEnv.ZPET_PI_NODE = node || "";
     console.log("[dev:pet] AI: Pi (OpenCode Go: deepseek-flash / kimi-k3)");
     if (piFileTools) console.log("[dev:pet] File tools: Desktop/z-pet-pi-test only; create-only .txt; 16 KiB; 3 calls per turn.");
     if (piPetFeedback) console.log("[dev:pet] Pet feedback: one allowlisted suggestion per turn.");

@@ -110,10 +110,10 @@ describe("pet-chat-reply-message", () => {
 	});
 
 	it.each([
-		["pi-node-missing", "Node 绝对路径"],
-		["pi-node-invalid", "Node 绝对路径"],
-		["pi-node-version", "22.19 及以上的 22.x 或 24.x"],
-		["pi-runtime-invalid", "重新安装应用或重新构建"],
+		["pi-node-missing", "更新或重新安装应用"],
+		["pi-node-invalid", "移除自定义配置"],
+		["pi-node-version", "移除自定义配置"],
+		["pi-runtime-invalid", "更新或重新安装应用"],
 		["pi-config-invalid", "修正 pi-runtime.json"],
 	] as const)("persists actionable %s failures and restores their error state", (kind, expectedAction) => {
 		const event = {

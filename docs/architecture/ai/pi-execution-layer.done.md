@@ -2,13 +2,13 @@
 
 > 状态：done（macOS 文件与笔记助理 v1；受支持路由自动启用）
 > 维护人：qzq
-> 最后更新：2026-09-15
+> 最后更新：2026-09-17
 
 ## 所有权与支持范围
 
 Pi AI / Agent Core 0.85.1 承担一次请求内的模型 HTTP / SSE 调用和 Agent loop。z-pet 拥有会话、人格与上下文、凭据、请求身份与取消、工具授权和桌宠表现，不加载完整 coding-agent、Pi 配置、技能或外部会话。
 
-当前只支持 macOS。Windows / Linux 不选择 Pi；SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。默认配置为 auto：当前桌宠的兼容 Chat Completions 纯文本流请求，在 Node 与资源自检通过后使用 Pi 文件工具。显式 native 配置可回滚。前提不满足时保留普通聊天，能力查询返回具体缺项；已开始执行后的失败不会重放到其他执行器。
+当前只支持 macOS 13.5 及以上的 Apple Silicon，平台范围见 [ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md)。Windows / Linux 不选择 Pi；SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。默认配置为 auto：当前桌宠的兼容 Chat Completions 纯文本流请求，在 Node 与资源自检通过后使用 Pi 文件工具。显式 native 配置可回滚。前提不满足时保留普通聊天，能力查询返回具体缺项；已开始执行后的失败不会重放到其他执行器。
 
 | 能力 | 执行归属 |
 | --- | --- |
@@ -19,15 +19,15 @@ Pi AI / Agent Core 0.85.1 承担一次请求内的模型 HTTP / SSE 调用和 Ag
 | assistant emoji 表情反馈 | 继续由 z-pet Gateway 归一化并交给受控动作入口 |
 | 连接测试、模型发现 | 继续由 native provider 实现；连接成功不等于 Node 环境可用 |
 | 其他供应商、模型、API 格式 | 既有路由，不因 Pi SDK 的支持列表扩大承诺 |
-| 文件与笔记工具 | macOS、`pet-chat`、有效 suiteId、OpenAI / OpenRouter / OpenAI-compatible Chat Completions 纯文本路线与受支持 Node；自动启用正式原生 broker |
+| 文件与笔记工具 | macOS Apple Silicon、`pet-chat`、有效 suiteId、OpenAI / OpenRouter / OpenAI-compatible Chat Completions 纯文本路线与受支持 Node；自动启用正式原生 broker |
 
 这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_request` 在流式和非流式两个入口一致使用；通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。现有 genai 是关闭 Pi 后的回退及图片路径；扩大 Pi 范围时，应以验收矩阵为单位移除对应旧实现，不再添加第三套同能力默认分支。
 
 ## 安装与本机配置
 
-用户自行准备 Node **22.19.0 及以上的 22.x，或 24.x**。Node 不随应用分发。应用不搜索开发者私有 nvm / Codex 路径，也不运行 shell 初始化文件。
+macOS Apple Silicon 应用随包提供私有 **Node 24.21.0**，普通用户无需安装 Node、npm、Homebrew 或创建运行时配置。最低系统为 **macOS 13.5**，与官方 Node 二进制的 `LC_BUILD_VERSION` 要求一致，并在 Tauri macOS 配置中声明。运行时随应用升级，不修改系统环境。应用默认不探测系统 Node，也不运行 shell 初始化文件。
 
-通常只需安装受支持的 Node；应用会发现 Homebrew 的 node@24 / node@22。需要指定位置或回滚时，可在 `~/.zpet/pi-runtime.json` 配置：
+仅开发、排障或显式回滚时，可在 `~/.zpet/pi-runtime.json` 配置：
 
 ```json
 {
@@ -36,11 +36,11 @@ Pi AI / Agent Core 0.85.1 承担一次请求内的模型 HTTP / SSE 调用和 Ag
 }
 ```
 
-`nodePath` 必须是用户准备的 Node 可执行文件绝对路径；省略时先尝试 Apple Silicon / Intel Homebrew 的 node@24 / node@22，再尝试通用 node 位置。配置至多 8 KiB，未知字段和无效 JSON 明确报错；配置不保存凭据，也不进入 preferences 或套组导出。
+`nodePath` 必须是绝对路径，显式覆盖仍接受 **22.19.0 及以上的 22.x，或 24.x**；省略时只使用包内 `Contents/MacOS/zpet-node`。包内运行时缺失、损坏、目标架构或精确版本错配均报 `pi-runtime-invalid`，不会借用系统 Node 掩盖分发错误。配置至多 8 KiB，未知字段和无效 JSON 明确报错；配置不保存凭据，也不进入 preferences 或套组导出。
 
 `ZPET_AI_BACKEND=pi` / `native` 优先于配置中的 backend；`ZPET_PI_NODE` 优先于 nodePath。用 `backend: "native"` 或 `ZPET_AI_BACKEND=native` 回退，不改聊天历史和凭据。开发启动 `npm run dev:pet:pi -- --open-chat`，可用 `ZPET_PI_NODE` 指定受支持版本；桌宠动作实验按需追加 `--pi-pet-feedback`。普通 `npm run dev:pet` 清空实验门控，但空 backend 不禁止正式助理自动选择；需要回滚应显式设置 native。旧 `--pi-file-tools` 不再控制正式工具。
 
-启动前用清空环境的 `node --version` 做限时、限长校验；报错分为 `pi-node-missing`、`pi-node-invalid`、`pi-node-version`、`pi-config-invalid`、`pi-runtime-invalid`。聊天错误沿用现有错误气泡，提供对应修复方向；诊断只包含固定类别，不暴露本机路径、API key 或 SDK 原始错误。
+启动前用清空环境的 `node --version` 做限时、限长校验；包内版本必须与 manifest 完全一致。`pi-node-invalid` / `pi-node-version` 用于显式覆盖的诊断，`pi-node-missing` 保留历史错误兼容；本机配置无效为 `pi-config-invalid`。普通界面引导组件故障用户更新或重新安装应用，自定义配置故障则提示移除覆盖；诊断不暴露本机路径、API key 或 SDK 原始错误。
 
 安装后的可执行文件提供 `--check-pi-runtime`：用同一 Node 探测、资源校验和真实 worker ready 握手做自检，然后回收 worker，输出固定 JSON 摘要并以退出码 0 / 1 表达结果。不打开桌宠窗口、不读取凭据、不发网络请求、不授予工具权限；整个自检至多 5 秒。环境变量和本机配置同正常应用一致。
 
@@ -48,9 +48,15 @@ Pi AI / Agent Core 0.85.1 承担一次请求内的模型 HTTP / SSE 调用和 Ag
 
 `ops/pi/build-runtime.mjs` 从锁文件和实际 bundle 模块图构建独立 `worker.mjs`，产物位于忽略的 `src-tauri/resources/pi/`。Tauri 安装包内落在 `Contents/Resources/pi/`，包括版本 / 哈希 manifest、第三方清单和完整许可文本。Pi 代码不进入 WebView bundle；运行时不依赖 npm、node_modules 或源码 checkout。
 
+`ops/pi/node-runtime.lock.json` 锁定 Node 官方 arm64 归档、版本及 SHA-256。构建 CLI 调用 `prepare-node-runtime.mjs`，校验归档后仅提取可执行文件与完整 LICENSE；不安装 npm。下载发生在构建期，通过校验的忽略缓存可离线复用。`TAURI_ENV_TARGET_TRIPLE` 选择目标架构，未指定时使用当前平台；macOS 只接受 `aarch64-apple-darwin`，Intel / universal / 未知目标在下载前拒绝。`src-tauri/build.rs` 同时拒绝非 aarch64 的 macOS 原生构建。非 macOS 不供应 Node，也不扩大 Pi 支持范围。
+
+`tauri.macos.conf.json` 通过 `externalBin` 打包目标架构的 `zpet-node`，使其进入 Tauri 辅助程序签名流程。归档哈希在构建期验证，Node 精确版本与目标身份在启动时验证；不以官方二进制原始哈希校验签名后的 Mach-O，因为签名会改变文件字节。正式签名与公证仍属发布流程。只有未打包 debug checkout 允许使用生成的 `src-tauri/binaries/` 回退；开发启动器不会把运行 npm 的系统 Node 自动设为覆盖。
+
+Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetch 的 HTTP 解析器依赖 WebAssembly）。`src-tauri/Entitlements.plist` 为 hardened runtime 声明 `com.apple.security.cs.allow-jit`。当前 Tauri 会将同一 entitlement 同时应用于宿主和辅助程序，正式发布前需维护者审核该安全变更。安装包验收会对临时副本的 Node 重新做 ad-hoc hardened 签名（使用该配置），验证真实 worker 握手与本地 HTTP fetch；这不等同 Developer ID 签名或公证完成。
+
 `pi_runtime.rs` 使用 Tauri resource directory；release 不允许源码回退，debug 的 `.app` 也不允许。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、协议版本、SDK 版本、entrypoint、文件长度和 SHA-256；JSONL ready 再确认协议与 SDK 版本。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
 
-第三方清单仅声明实际分发的 Pi 执行资源。Node 由用户自行安装；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。项目自身 LICENSE 和素材边界仍由维护者决定，第三方许可不能代替该决定。公开发行需要维护者审阅，见 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
+第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行需要维护者审阅，见 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
 
 ## 请求与进程生命周期
 
@@ -71,6 +77,7 @@ Pi AI / Agent Core 0.85.1 承担一次请求内的模型 HTTP / SSE 调用和 Ag
 - `src-tauri/src/commands/ai/streaming/pi.rs`：Channel、取消与原生 TaskGuard 工具桥。
 - `ops/pi/agent.mjs`、`worker-input.mjs`、`worker-runtime.mjs`：SDK 调用、双向输入和 worker 生命周期。
 - `ops/pi/build-runtime.mjs`：可复现资源、实际分发依赖和许可输出。
+- `ops/pi/prepare-node-runtime.mjs`、`node-runtime.lock.json`：构建期私有 Node 准备与版本锁。
 
 分发验收与仍待人工确认的事项记录在 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
 

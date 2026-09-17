@@ -4,11 +4,13 @@
 
 当前产品目标是桌面端桌宠体验，不把移动端浏览器或移动端壳层作为正式兼容范围；浏览器入口只用于前端预览、playground 和开发期排查。
 
-## 环境要求
+## 开发环境要求
 
 - Node.js 22.19+（22.x）或 24.x
 - Rust 工具链
 - 当前平台所需的 Tauri 依赖环境
+
+macOS 版仅支持 Apple Silicon（M 系列芯片），要求 macOS 13.5 及以上，不支持 Intel Mac。安装包自带文件助理所需的私有 Node 24，普通用户无需安装 Node、npm 或 Homebrew。上述环境要求仅用于从源码开发和构建；平台决策见 [ADR 0005](docs/KB/decisions/0005-macos-apple-silicon-only.md)。
 
 ## 安装依赖
 
@@ -85,11 +87,11 @@ npm run tauri dev
 - `npm run tauri dev`：看 Tauri 窗口、桌宠运行和壳层集成后的实际效果
 - `npm run dev` + `?view=playground`：看隔离的临时 UI demo / 样式 / 小交互
 
-### 可选 Pi 聊天执行器（macOS）
+### 文件助理与 Pi 执行器（macOS）
 
-开发启动：`npm run dev:pet:pi -- --open-chat`。`ZPET_PI_NODE` 可指定受支持的 Node 绝对路径；普通 `npm run dev:pet` 回到 native 后端。
+普通 `npm run dev:pet` 会在受支持的聊天路线自动启用文件助理。开发启动 `npm run dev:pet:pi -- --open-chat` 可显式选择 Pi；两种方式默认均使用构建钩子准备的私有 Node。`ZPET_PI_NODE` 仅用于高级运行时覆盖。
 
-安装后的应用已包含 Pi 执行资源，用户自行安装 Node，再按 [Pi 配置说明](docs/architecture/ai/pi-execution-layer.done.md) 设置 `~/.zpet/pi-runtime.json`。当前仅支持 OpenCode Go 的 `deepseek-flash` / `kimi-k3` 文本请求；Windows / Linux 不启用 Pi。凭据仍在 z-pet 原有本机凭据库中配置。
+安装后的应用包含 Pi 执行资源和固定版本 Node 24.21.0；配置模型后，兼容 Chat Completions 的纯文本桌宠对话自动获得文件工具，外部文件按现有工作权限授权。无需创建运行时配置文件；高级覆盖和显式 native 回滚见 [Pi 配置说明](docs/architecture/ai/pi-execution-layer.done.md)。Windows / Linux 暂不启用 Pi。
 
 安装包可独立自检，不访问模型或凭据：
 
@@ -112,6 +114,8 @@ npm run tauri:build:macos
 ```
 
 该命令会通过 Tauri 生成 macOS `.app` 与 `.dmg` 产物。
+
+首次构建从 Node 官方站下载锁定版本的 arm64 归档，校验后缓存到忽略的 `local/cache/node-runtime/`；后续构建可复用通过校验的缓存。Node 辅助程序和完整许可随应用分发，用户首次启动无需下载运行环境。macOS 唯一支持目标为 `aarch64-apple-darwin`；构建明确拒绝 Intel / Universal，不维护相应安装包或验收。
 
 ### Windows
 

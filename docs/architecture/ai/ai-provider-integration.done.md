@@ -66,7 +66,7 @@ OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊
 
 ### Pi Execution Layer
 
-macOS 可通过本机 `pi-runtime.json` 或 `ZPET_AI_BACKEND=pi` 显式启用 Pi；开发入口为 `npm run dev:pet:pi`。官方 OpenCode Go Chat Completions、`deepseek-flash` / `kimi-k3` 的文本请求进入 Pi，优先于 genai 分支。安装包包含独立执行资源，用户自行提供 Node 22.19+（22.x）或 24.x。完整配置、能力矩阵、打包与生命周期见 [Pi 执行层](./pi-execution-layer.done.md)。
+macOS 可通过本机 `pi-runtime.json` 或 `ZPET_AI_BACKEND=pi` 显式启用 Pi；开发入口为 `npm run dev:pet:pi`。官方 OpenCode Go Chat Completions、`deepseek-flash` / `kimi-k3` 的文本请求进入 Pi，优先于 genai 分支。安装包包含独立执行资源与固定版本私有 Node 24；用户无需准备运行时。文件助理在受支持的兼容 Chat Completions 纯文本路线自动启用，完整配置、能力矩阵、打包与生命周期见 [Pi 执行层](./pi-execution-layer.done.md)。
 
 Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 0.85.1，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片在请求前选择既有 native / genai；结构化桌宠动作工具明确拒绝，避免 legacy 流式实现忽略 tools。已选择 Pi 的文本请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，始终没有文件工具权限。
 

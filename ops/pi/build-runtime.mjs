@@ -5,6 +5,7 @@ import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, version as esbuildVersion } from "esbuild";
+import { prepareNodeRuntime } from "./prepare-node-runtime.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SOURCE = fileURLToPath(new URL("./third-party/", import.meta.url));
@@ -38,7 +39,8 @@ async function licenseFiles(directory, prefix = "") {
   return matches.sort();
 }
 
-export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT } = {}) {
+// Programmatic calls remain offline; the CLI explicitly prepares the sidecar.
+export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedNode = null } = {}) {
   const destination = path.resolve(outputDirectory);
   if (destination === ROOT || destination === path.dirname(destination) || existsSync(path.join(destination, ".git"))) {
     throw new Error("Refusing to replace a repository or filesystem root");
@@ -113,12 +115,26 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT } = {}) {
     if (!content.has(component.licenseFile)) throw new Error(`Missing vendored license: ${component.name}`);
   }
 
+  const node = { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false };
+  if (preparedNode) {
+    const { version, target, executable, archiveSha256, licenseFile, licenseBytes } = preparedNode;
+    if (!/^24\.\d+\.\d+$/.test(version ?? "") || target !== "aarch64-apple-darwin"
+      || executable !== "zpet-node" || !/^[a-f0-9]{64}$/.test(archiveSha256 ?? "")
+      || licenseFile !== `licenses/node@${version}/LICENSE` || !licenseBytes?.length) {
+      throw new Error("Invalid prepared Node runtime metadata");
+    }
+    Object.assign(node, { bundled: true, version, target, executable, archiveSha256, licenseFile });
+    content.set(licenseFile, licenseBytes);
+  }
+
   const notice = [
     "Pi runtime third-party notices", "",
     "This directory contains a z-pet worker and bundled third-party JavaScript. esbuild combines and transforms dependency source files; upstream packages are not modified on disk.",
     "The complete license and copyright texts are in licenses/. Source-level legal comments are retained in worker.mjs.LEGAL.txt when emitted by esbuild.",
-    "Node.js is supplied by the user and is not redistributed in this resource directory.",
-    "This inventory covers only this Pi resource directory, not z-pet's own code, other application dependencies, artwork, fonts, or audio. It does not assign a license to z-pet or authorize public release.", "",
+    node.bundled
+      ? `Node.js ${node.version} (${node.target}) is redistributed as the zpet-node application sidecar. Its complete upstream license, including bundled third-party components, is in ${node.licenseFile}. Source: https://nodejs.org/dist/v${node.version}/`
+      : "Node.js is not redistributed for this build target.",
+    "This inventory covers the Pi resource directory and its bundled Node sidecar, not z-pet's own code, other application dependencies, artwork, fonts, or audio. It does not assign a license to z-pet or authorize public release.", "",
     ...packages.map((entry) => `${entry.name}@${entry.version}: ${entry.license}\n  ${entry.licenseFiles.join("\n  ")}`),
     "", "Vendored components:",
     ...inventory.vendoredComponents.map((entry) => `${entry.name} (${entry.within}; ${entry.version}): ${entry.license}\n  ${entry.licenseFile}\n  ${entry.source}`), "",
@@ -127,7 +143,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT } = {}) {
   content.set("THIRD-PARTY-NOTICES.txt", Buffer.from(notice));
   const manifest = {
     schemaVersion: 1, protocolVersion: 4, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
-    platform: "darwin", node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false },
+    platform: "darwin", node,
     build: { tool: "esbuild", version: esbuildVersion, packageLockSha256: sha256(lockBytes), sourceSha256: sourceHashes },
     packages, vendoredComponents: inventory.vendoredComponents,
     files: Object.fromEntries([...content].sort(([a], [b]) => a.localeCompare(b)).map(([filename, bytes]) => [filename, { sha256: sha256(bytes), bytes: bytes.length }])),
@@ -155,6 +171,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const args = process.argv.slice(2);
   if (args.length && (args.length !== 2 || args[0] !== "--out-dir")) throw new Error("Usage: node ops/pi/build-runtime.mjs [--out-dir DIRECTORY]");
-  const result = await buildRuntime({ outputDirectory: args[1] });
+  const preparedNode = await prepareNodeRuntime({ allowDownload: true });
+  const result = await buildRuntime({ outputDirectory: args[1], preparedNode });
   console.log(`Pi ${result.manifest.sdkVersion}: ${result.manifest.packages.length} packages, ${result.bytes} bytes -> ${result.directory}`);
 }

@@ -9,7 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-16 |
+| [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-17 |
 | [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
 | [ZP-2026-0030](./verifying/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-15 |
 | [ZP-2026-0015](./verifying/ZP-2026-0015-data-integrity-review-fixes.md) | Data integrity and resource loading review fixes | 2026-09-08 |
@@ -54,6 +54,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0039](./done/ZP-2026-0039-bundled-node-runtime.md) | 文件助理内置 Node 运行时 | 2026-09-17 |
 | [ZP-2026-0034](./done/ZP-2026-0034-console-collapsible-navigation.md) | 控制台可折叠导航 | 2026-09-16 |
 | [ZP-2026-0035](./done/ZP-2026-0035-ai-connection-session-selection.md) | AI 连接管理与会话选模分离 | 2026-09-16 |
 | [ZP-2026-0037](./done/ZP-2026-0037-blueprint-canvas-workspace.md) | 交互蓝图全幅画布与按需属性卡 | 2026-09-16 |

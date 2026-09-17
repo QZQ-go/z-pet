@@ -36,10 +36,12 @@ The bundle banner records the combination/transformation by esbuild, and its
 legal-comment output is retained if present. Neither this README nor the notice
 index substitutes for complete license and copyright files.
 
-Node is user-supplied and absent from the artifact, so this distribution does
-not redistribute Node's code or licenses. Bundling Node later requires a fresh
-inventory including its third-party notices. The esbuild executable is a build
-tool and is also absent from the artifact.
+macOS artifacts redistribute the Node version pinned in `../node-runtime.lock.json`
+as the `zpet-node` sidecar. Official archive SHA-256 is checked before extraction;
+the entire upstream LICENSE (including embedded dependency notices) is delivered
+as `licenses/node@<version>/LICENSE` and indexed by the runtime manifest and
+THIRD-PARTY-NOTICES. npm and header files are not redistributed. The esbuild
+executable remains a build tool and is absent from the artifact.
 
 The current Pi resource license inventory has no missing full license text.
 Remaining release decisions are outside its scope: the maintainer must choose

@@ -1,5 +1,5 @@
 //! Explicit acceptance test: bundled SDK -> loopback provider -> native approvals/files.
-//! Run after `npm run build:pi`, with ZPET_PI_NODE pointing to supported Node 22/24.
+//! Run after `npm run build:pi`; defaults to the bundled private Node runtime.
 use super::*;
 use crate::commands::{ai::pi_runtime, assistant};
 use serde_json::Value;
@@ -314,9 +314,9 @@ async fn scenario(root: &Path, outcome: &str) {
 }
 
 #[tokio::test]
-#[ignore = "acceptance: build Pi resources and provide supported ZPET_PI_NODE; loopback only"]
+#[ignore = "acceptance: prepare bundled Pi resources; loopback only"]
 async fn bundled_worker_native_files_approval_denial_and_cancel() {
-    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi"));
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
     let root = std::env::temp_dir().join(format!(
         "zpet-assistant-acceptance-{}-{}",
         std::process::id(),

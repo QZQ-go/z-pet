@@ -198,7 +198,7 @@ describe('assistant chat state and authorization', () => {
     const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'pi-node-missing' }));
     const { root, controller } = mount({ ...client, capability });
     controller.setRoute({ providerId: 'openai', modelId: 'model-one' });
-    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('缺少 Node.js'));
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('文件助理组件缺失'));
     expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('普通聊天仍可用');
     capability.mockResolvedValueOnce({ available: false, reason: 'unsupported-route' });
     controller.setRoute({ providerId: 'openai', modelId: 'model-two', apiFormat: 'responses' });
