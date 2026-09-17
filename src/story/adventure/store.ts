@@ -1,5 +1,5 @@
 import type { AdventureMessage, AdventureWorld } from './types';
-import { createAdventureWorld, sanitizeAdventureWorld } from './world';
+import { createAdventureWorld, getAdventureView, replayAdventureWorld, sanitizeAdventureWorld } from './world';
 import { ADVENTURE_OPENING } from './content';
 
 export const ADVENTURE_RUN_LIMIT = 20;
@@ -49,6 +49,28 @@ export function parseAdventureRun(value: unknown, suiteId: string): AdventureRun
   if (messages[0].kind !== 'opening' || messages[0].role !== 'assistant'
     || messages.slice(1).some((message) => message.kind === 'opening')) throw new Error('invalid-adventure-opening');
   return { version: 2, id: run.id, suiteId, address: run.address, createdAt: run.createdAt, updatedAt: run.updatedAt, notes: run.notes, world, messages };
+}
+
+/** Start a separate journey before its final farewell without rewriting the original. */
+export function reopenAdventureRun(run: AdventureRun, id: string = crypto.randomUUID()): AdventureRun {
+  const source = parseAdventureRun(run, run.suiteId);
+  if (!source.world.ending || id === source.id) throw new Error('adventure-cannot-reopen');
+  const history = source.world.actionHistory;
+  const prepareIndex = history.map((action) => action.kind).lastIndexOf('prepare-night');
+  if (prepareIndex < 0 || history[history.length - 1]?.kind !== 'finish-night') throw new Error('adventure-cannot-reopen');
+  const world = replayAdventureWorld(history.slice(0, prepareIndex));
+  const view = getAdventureView(world);
+  const reopened = createAdventureRun(source.suiteId, source.address, id);
+  // Saved messages have no action/turn linkage. Guessing a cutoff from prose
+  // would carry the ending or later conversation into an earlier world.
+  reopened.world = world;
+  reopened.notes = source.notes;
+  reopened.messages = [
+    { ...source.messages[0], id: `${id}:opening` },
+    { id: `${id}:reopened`, role: 'assistant', kind: 'observation', speaker: '见闻', text:
+      `原旅途的结局和完整对话已保留。这是一份从道晚安前继续的旅途，可以接着探索。\n\n${view.phaseLabel} · ${view.locationLabel}\n${view.scene}\n\n小Z随身有 ${view.coins} 枚铜币${view.inventory.length ? `，以及${view.inventory.join('、')}` : ''}。\n\n已确认的见闻：\n${view.knownFacts.join('\n')}` },
+  ];
+  return parseAdventureRun(reopened, source.suiteId);
 }
 
 export function createAdventureStore(storage: Pick<Storage, 'getItem' | 'setItem'>, suiteId: string) {

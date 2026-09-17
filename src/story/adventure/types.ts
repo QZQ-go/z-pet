@@ -2,7 +2,7 @@ import type { AiPetEmotion } from '../../ai/ai-chat-events';
 
 export type AdventureLocation = 'square' | 'inn' | 'bakery' | 'landing';
 export type AdventureNpcId = 'innkeeper' | 'baker' | 'ferrykeeper';
-export type AdventureActionKind = 'chat' | 'travel' | 'inspect' | 'talk' | 'request' | 'help' | 'buy' | 'use' | 'rest' | 'ask-boatman' | 'wait' | 'finish-night';
+export type AdventureActionKind = 'chat' | 'travel' | 'inspect' | 'talk' | 'request' | 'help' | 'buy' | 'use' | 'rest' | 'ask-boatman' | 'wait' | 'prepare-night' | 'finish-night';
 
 export type AdventurePhase = 'dusk' | 'night' | 'ended';
 export type AdventurePendingEvent = {
@@ -37,6 +37,8 @@ export type AdventureWorld = {
   version: 2;
   /** Absent only in saves predating discovery-scoped identities. */
   knowledgeVersion?: 1;
+  /** Absent in saves where rest immediately completed the chapter. */
+  progressionVersion?: 1;
   storyId: 'windbell-first-light';
   location: AdventureLocation;
   coins: number;

@@ -50,6 +50,30 @@ function setup(plan = '{"kind":"chat"}', resolution?: Partial<AdventureResolutio
 beforeEach(() => vi.clearAllMocks());
 
 describe('adventure model orchestration', () => {
+  it('stages an old one-step ending plan, permits a later farewell, and keeps short rest reversible', async () => {
+    const real = await vi.importActual<typeof import('./world')>('./world');
+    const { input, outputs } = setup('{"kind":"rest","target":"lodging"}');
+    vi.mocked(getAdventureContext).mockImplementation(real.getAdventureContext);
+    vi.mocked(resolveAdventureAction).mockImplementation(real.resolveAdventureAction);
+    input.world = real.resolveAdventureAction(real.createAdventureWorld(), { kind: 'travel', target: 'inn' }).world;
+    input.world = real.resolveAdventureAction(input.world, { kind: 'help', target: 'innkeeper' }).world;
+    input.input = '好，床铺歇歇吧～';
+    const rested = await runAdventureTurn(input);
+    expect(rested.world.ending).toBeUndefined();
+    expect(rested.world.flags).toContain('taking-break');
+    input.world = rested.world;
+    outputs.planner = '{"kind":"finish-night","target":"lodging"}';
+    input.input = '今晚就睡了';
+    const prepared = await runAdventureTurn(input);
+    expect(prepared.action.kind).toBe('prepare-night');
+    expect(prepared.world.flags).toContain('night-prepared');
+    expect(prepared.world.ending).toBeUndefined();
+    input.world = prepared.world;
+    input.input = '晚安，结束这一夜吧';
+    const ended = await runAdventureTurn(input);
+    expect(ended.world.ending?.id).toBe('quiet-night');
+  });
+
   it('sends no undiscovered names or legacy leaks on arrival, then introduces only the person actually addressed', async () => {
     const real = await vi.importActual<typeof import('./world')>('./world');
     const { input, requests, outputs } = setup('{"kind":"travel","target":"landing"}');

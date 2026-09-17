@@ -19,6 +19,10 @@ const landingIntro: AdventureAction[] = [
   { kind: 'travel', target: 'landing' },
   { kind: 'talk', target: 'ferrykeeper', topic: 'welcome' },
 ];
+const farewell: AdventureAction[] = [
+  { kind: 'prepare-night', target: 'lodging' },
+  { kind: 'finish-night', target: 'lodging' },
+];
 
 describe('Windbell world: authored knowledge and player agency', () => {
   it('keeps arrival, identity, purpose, inspection and private feelings separate', () => {
@@ -110,20 +114,86 @@ describe('Windbell world: authored knowledge and player agency', () => {
     expect(replayAdventureWorld(returned.actionHistory)).toEqual(returned);
   });
 
-  it('ends the night from the landing atomically without pretending a rejected rest succeeded', () => {
+  it('returns from the landing for a reversible farewell before permitting the ending', () => {
     const world = play([{ kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'work' },
       { kind: 'travel', target: 'landing' }]);
-    expect(resolveAdventureAction(world, { kind: 'rest' }).accepted).toBe(false);
+    expect(resolveAdventureAction(world, { kind: 'rest', target: 'lodging' }).accepted).toBe(false);
     expect(world.ending).toBeUndefined();
-    expect(getAdventureView(world).controls).toContainEqual(expect.objectContaining({ id: 'finish-night', label: '回旅店并结束今晚' }));
-    const ended = act(world, { kind: 'finish-night', target: 'lodging' });
+    expect(resolveAdventureAction(world, { kind: 'finish-night', target: 'lodging' }).accepted).toBe(false);
+    expect(getAdventureView(world).controls).toContainEqual(expect.objectContaining({ id: 'prepare-night', label: '回旅店准备睡了' }));
+    expect(getAdventureView(world).controls.map((control) => control.id)).not.toContain('finish-night');
+    const prepared = act(world, farewell[0]);
+    expect(prepared.location).toBe('inn');
+    expect(prepared.flags).toContain('night-prepared');
+    expect(prepared.ending).toBeUndefined();
+    expect(prepared.knownFactIds).not.toContain('guestbook-two');
+    expect(getAdventureView(prepared).controls.map((control) => control.id)).toEqual(['keep-exploring', 'finish-night']);
+    expect(resolveAdventureAction(prepared, { kind: 'chat', approach: '刚来的时候真的吓了一跳' }).world).toBe(prepared);
+    expect(replayAdventureWorld(prepared.actionHistory)).toEqual(prepared);
+    const ended = act(prepared, farewell[1]);
     expect(ended.location).toBe('inn'); expect(ended.phase).toBe('ended');
-    expect(ended.actionHistory).toHaveLength(world.actionHistory.length + 1);
+    expect(ended.actionHistory).toHaveLength(world.actionHistory.length + 2);
     expect(getAdventureView(ended).controls).toEqual([]);
-    expect(getAdventureView(ended).objective).toContain('没有第二天');
+    expect(ended.knownFactIds).toContain('guestbook-two');
+    expect(ended.ending?.text).not.toMatch(/明天再认识|明天的路/);
     expect(replayAdventureWorld(ended.actionHistory)).toEqual(ended);
     expect(resolveAdventureAction(ended, { kind: 'finish-night' }).world).toBe(ended);
+    expect(resolveAdventureAction(createAdventureWorld(), { kind: 'prepare-night' }).accepted).toBe(false);
     expect(resolveAdventureAction(createAdventureWorld(), { kind: 'finish-night' }).accepted).toBe(false);
+  });
+
+  it('treats resting as a short break and keeps exploration open with or without a bed', () => {
+    const initial = createAdventureWorld();
+    const squareBreak = act(initial, { kind: 'rest' });
+    expect(squareBreak.location).toBe('square');
+    expect(squareBreak.flags).toContain('taking-break');
+    expect(squareBreak.ending).toBeUndefined();
+    expect(squareBreak.knownFactIds).toEqual(initial.knownFactIds);
+    expect(resolveAdventureAction(squareBreak, { kind: 'rest' }).changed).toBe(false);
+    const inn = act(squareBreak, { kind: 'travel', target: 'inn' });
+    expect(inn.flags).not.toContain('taking-break');
+    expect(resolveAdventureAction(inn, { kind: 'rest', target: 'lodging' }).accepted).toBe(false);
+    const settled = act(inn, { kind: 'help', target: 'innkeeper', topic: 'work' });
+    const bedBreak = act(settled, { kind: 'rest', target: 'lodging' });
+    expect(bedBreak.ending).toBeUndefined();
+    expect(bedBreak.flags).not.toContain('night-prepared');
+    expect(bedBreak.knownFactIds).not.toContain('guestbook-two');
+    expect(bedBreak.coins).toBe(settled.coins);
+    expect(bedBreak.inventory).toEqual(settled.inventory);
+    expect(getAdventureView(bedBreak).suggestions).toContain('去河岸看看');
+    const explored = act(bedBreak, { kind: 'travel', target: 'bakery' });
+    expect(explored.location).toBe('bakery');
+    expect(explored.ending).toBeUndefined();
+    expect(replayAdventureWorld(explored.actionHistory)).toEqual(explored);
+  });
+
+  it.each([
+    { kind: 'rest', target: 'lodging' },
+    { kind: 'travel', target: 'landing' },
+  ] satisfies AdventureAction[])('allows $kind to cancel preparing for sleep without losing lodging', (action) => {
+    const prepared = play([{ kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'work' }, farewell[0]]);
+    const resumed = act(prepared, action);
+    expect(resumed.flags).not.toContain('night-prepared');
+    expect(resumed.flags).toContain('lodging');
+    expect(resumed.ending).toBeUndefined();
+    expect(resolveAdventureAction(resumed, farewell[1]).accepted).toBe(false);
+    expect(replayAdventureWorld(resumed.actionHistory)).toEqual(resumed);
+    expect(play(farewell, resumed).ending?.id).toBe('quiet-night');
+  });
+
+  it('offers a quiet inn conversation without exposing the river story or ending the night', () => {
+    const arrived = act(createAdventureWorld(), { kind: 'travel', target: 'inn' });
+    expect(arrived.knownFactIds).not.toContain('inn-hospitality');
+    const stayed = resolveAdventureAction(arrived, { kind: 'talk', target: 'innkeeper', topic: 'stay' });
+    expect(stayed.accepted).toBe(true);
+    expect(stayed.world.knownFactIds).toContain('inn-hospitality');
+    expect(stayed.world.knownFactIds).toContain('innkeeper-introduced');
+    expect(stayed.world.flags).not.toContain('lodging');
+    expect(stayed.world.ending).toBeUndefined();
+    expect(stayed.world.knownFactIds).not.toContain('welcome-purpose');
+    expect(JSON.stringify([stayed.observation, stayed.npc, getAdventureContext(stayed.world)])).not.toMatch(/阿澈|欢迎标志|第一次值班|怕求助|两位同行/);
+    expect(resolveAdventureAction(stayed.world, { kind: 'talk', target: 'innkeeper', topic: 'stay' }).changed).toBe(false);
+    expect(replayAdventureWorld(stayed.world.actionHistory)).toEqual(stayed.world);
   });
 
   it('rebuilds progress from old v2 histories without importing fictional promises in derived state', () => {
@@ -131,6 +201,60 @@ describe('Windbell world: authored knowledge and player agency', () => {
     const { phase: _phase, ...old } = world;
     expect(sanitizeAdventureWorld(old)).toEqual(world);
     expect(sanitizeAdventureWorld({ ...old, phase: 'ended', pendingEvent: { id: 'fictional-return' } })).toEqual(world);
+  });
+
+  it.each(['rest', 'finish-night'] as const)('preserves an old %s ending while new short rests stay unfinished', (kind) => {
+    let before = play([{ kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'work' }]);
+    if (kind === 'finish-night') before = act(before, { kind: 'travel', target: 'landing' });
+    const legacy = { ...before, progressionVersion: undefined, actionHistory: [...before.actionHistory, { kind, target: 'lodging' }] };
+    const restored = sanitizeAdventureWorld(legacy);
+    expect(restored.ending?.id).toBe('quiet-night');
+    expect(restored.location).toBe('inn');
+    expect(restored.progressionVersion).toBe(1);
+    expect(restored.actionHistory.slice(-2)).toEqual(farewell);
+    expect(restored.actionHistory).toHaveLength(legacy.actionHistory.length + 1);
+    expect(sanitizeAdventureWorld(JSON.parse(JSON.stringify(restored)))).toEqual(restored);
+    const modernBreak = act(before, { kind: 'rest' });
+    expect(sanitizeAdventureWorld(modernBreak).ending).toBeUndefined();
+  });
+
+  it('rejects invalid legacy endings and unsupported progression versions', () => {
+    const landing = play([{ kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'work' }, { kind: 'travel', target: 'landing' }]);
+    expect(() => sanitizeAdventureWorld({ ...landing, progressionVersion: undefined,
+      actionHistory: [...landing.actionHistory, { kind: 'rest', target: 'lodging' }],
+    })).toThrow('invalid-adventure-history');
+    expect(() => sanitizeAdventureWorld({ ...createAdventureWorld(), progressionVersion: undefined,
+      actionHistory: [{ kind: 'finish-night', target: 'lodging' }],
+    })).toThrow('invalid-adventure-history');
+    expect(() => sanitizeAdventureWorld({ ...landing, progressionVersion: undefined,
+      actionHistory: [...landing.actionHistory, farewell[0]],
+    })).toThrow('invalid-adventure-history');
+    expect(() => sanitizeAdventureWorld({ ...landing, progressionVersion: 2 })).toThrow('invalid-adventure-world');
+    const ended = play(farewell, landing);
+    expect(() => replayAdventureWorld([...ended.actionHistory, { kind: 'travel', target: 'landing' }])).toThrow('invalid-adventure-history');
+  });
+
+  it('preserves a full legacy history and reserves closing beats at the current action cap', () => {
+    const prefix = play([
+      { kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'work' },
+      ...Array.from({ length: 156 }, (_, index): AdventureAction => ({ kind: 'travel', target: index % 2 ? 'inn' : 'square' })),
+      { kind: 'inspect', target: 'notice' },
+    ]);
+    expect(prefix.actionHistory).toHaveLength(159);
+    expect(prefix.location).toBe('inn');
+    const migrated = sanitizeAdventureWorld({ ...prefix, progressionVersion: undefined,
+      actionHistory: [...prefix.actionHistory, { kind: 'rest', target: 'lodging' }],
+    });
+    expect(migrated.actionHistory).toHaveLength(161);
+    expect(migrated.ending?.id).toBe('quiet-night');
+    expect(sanitizeAdventureWorld(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated);
+    const capped = act(prefix, { kind: 'travel', target: 'square' });
+    expect(capped.actionHistory).toHaveLength(160);
+    expect(resolveAdventureAction(capped, { kind: 'travel', target: 'bakery' }).accepted).toBe(false);
+    const ended = play(farewell, capped);
+    expect(ended.actionHistory).toHaveLength(162);
+    expect(ended.ending?.id).toBe('quiet-night');
+    expect(sanitizeAdventureWorld(ended)).toEqual(ended);
   });
 
   it('establishes who, where and why without loading unvisited people or their solutions', () => {
@@ -158,7 +282,7 @@ describe('Windbell world: authored knowledge and player agency', () => {
     const world = play([
       { kind: 'travel', target: 'inn' },
       { kind: 'help', target: 'innkeeper', topic: 'work', approach: '整理桌椅，收好杯子换今晚住宿' },
-      { kind: 'rest', target: 'lodging' },
+      ...farewell,
     ]);
     expect(world.ending?.id).toBe('quiet-night');
     expect(world.ending?.text).toContain('两位同行，一位住宿');
@@ -180,7 +304,7 @@ describe('Windbell world: authored knowledge and player agency', () => {
       { kind: 'travel', target: 'inn' },
       { kind: 'buy', target: 'lodging' },
       { kind: 'buy', target: 'lodging' },
-      { kind: 'rest' },
+      ...farewell,
     ], world);
     expect(world.coins).toBe(0);
     expect(world.ending?.id).toBe('quiet-night');
@@ -241,7 +365,7 @@ describe('Windbell world: authored knowledge and player agency', () => {
       { kind: 'travel', target: 'landing' },
       { kind: 'use', target: 'lantern', approach: '先换干灯芯，再用细铁丝固定挡雨片，不碰船上的灯' },
       { kind: 'travel', target: 'inn' },
-      { kind: 'rest' },
+      ...farewell,
     ], initial);
     expect(world.ending?.id).toBe('first-light');
     expect(world.flags).toContain('welcome-repaired');
@@ -266,6 +390,7 @@ describe('Windbell world: authored knowledge and player agency', () => {
     expect(world.coins).toBe(3);
     expect(world.inventory).not.toContain('tray');
     expect(world.inventory).not.toContain('hand-lamp');
+    expect(play(farewell, world).ending?.id).toBe('first-light');
   });
 
   it('accepts a simpler unlisted solution: put a borrowed lamp on the stable table directly', () => {
@@ -278,6 +403,7 @@ describe('Windbell world: authored knowledge and player agency', () => {
     expect(world.flags).toContain('welcome-borrowed');
     expect(world.inventory).not.toContain('hand-lamp');
     expect(world.knownFactIds).not.toContain('lantern-damage');
+    expect(play(farewell, world).ending?.id).toBe('first-light');
   });
 
   it('supports a social solution after asking people, with no repair supplies or spending', () => {
@@ -292,7 +418,7 @@ describe('Windbell world: authored knowledge and player agency', () => {
       { kind: 'travel', target: 'landing' },
       { kind: 'use', target: 'windows', approach: '请阿澈挥手，协调两家的窗灯一起亮起来' },
       { kind: 'travel', target: 'inn' },
-      { kind: 'rest' },
+      ...farewell,
     ]);
     expect(world.ending?.id).toBe('shared-light');
     expect(world.coins).toBe(3);
@@ -342,7 +468,7 @@ describe('Windbell world: authored knowledge and player agency', () => {
       { kind: 'request', target: 'repair-kit' },
     ]);
     expect(world.inventory).not.toContain('repair-kit');
-    world = play([{ kind: 'travel', target: 'inn' }, { kind: 'rest' }], world);
+    world = play([{ kind: 'travel', target: 'inn' }, ...farewell], world);
     expect(resolveAdventureAction(world, { kind: 'travel', target: 'bakery' }).world).toBe(world);
     expect(resolveAdventureAction(world, { kind: 'rest' }).changed).toBe(false);
   });

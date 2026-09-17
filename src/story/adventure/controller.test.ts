@@ -60,6 +60,14 @@ describe('adventure controller atomic turns', () => {
       world: resolveAdventureAction(result(input).world, { kind: 'help', target: 'innkeeper', topic: 'work' }).world,
     }));
     write('安排住处'); submit(); await tick();
+    expect(root.querySelector('[data-adventure-control="finish-night"]')).toBeNull();
+    expect([...root.querySelectorAll('[data-adventure-suggestion]')].map((element) => element.textContent)).toEqual(['去河岸看看', '和岚姨聊聊这家旅店']);
+    turn.mockImplementationOnce(async (input) => ({
+      action: input.action!, world: resolveAdventureAction(input.world, input.action!).world,
+      messages: [{ id: 'preparing', role: 'assistant', kind: 'dialogue', text: '先坐着聊聊今晚吧。' }],
+    }));
+    root.querySelector<HTMLButtonElement>('[data-adventure-control="prepare-night"]')!.click(); await tick();
+    expect(saved().world.ending).toBeUndefined();
     const historyLength = saved().world.actionHistory.length;
     turn.mockRejectedValueOnce(new Error('offline')).mockImplementationOnce(async (input) => ({
       action: input.action!, world: resolveAdventureAction(input.world, input.action!).world,
@@ -68,11 +76,43 @@ describe('adventure controller atomic turns', () => {
     root.querySelector<HTMLButtonElement>('[data-adventure-control="finish-night"]')!.click(); await tick();
     expect(saved().world.ending).toBeUndefined();
     click('retry'); await tick();
-    expect(turn.mock.calls[2][0].action).toEqual({ kind: 'finish-night', target: 'lodging' });
+    expect(turn.mock.calls[3][0].action).toEqual({ kind: 'finish-night', target: 'lodging' });
     expect(saved().world.phase).toBe('ended');
     expect(saved().world.actionHistory).toHaveLength(historyLength + 1);
     expect(root.querySelector('.pet-adventure')!.getAttribute('data-panel')).toBe('scene');
     expect(root.querySelector('[data-adventure-control]')).toBeNull();
+    const original = saved();
+    click('reopen');
+    const runs = JSON.parse(data.get('z-pet.story.v2.test-suite')!).runs;
+    expect(runs).toHaveLength(2);
+    expect(runs[0]).toEqual(original);
+    expect(runs[1].world.ending).toBeUndefined();
+    expect(runs[1].world.flags).toContain('lodging');
+    expect(runs[1].world.flags).not.toContain('night-prepared');
+    expect(runs[1].messages.some((message: { text: string }) => message.text === '晚安，搭档。')).toBe(false);
+    expect(root.querySelector('[data-adventure-control="prepare-night"]')).not.toBeNull();
+  });
+
+  it('keeps a failed recovery save in memory and retries without adding another branch', async () => {
+    turn.mockImplementationOnce(async (input) => {
+      let world = result(input).world;
+      for (const action of [{ kind: 'help' as const, target: 'innkeeper' }, { kind: 'prepare-night' as const }, { kind: 'finish-night' as const }]) {
+        world = resolveAdventureAction(world, action).world;
+      }
+      return { ...result(input), world };
+    });
+    write('完成一段旅途'); submit(); await tick();
+    const original = saved();
+    failSave = true;
+    click('reopen');
+    expect(controller.hasUnsavedChanges()).toBe(true);
+    expect(JSON.parse(data.get('z-pet.story.v2.test-suite')!).runs).toEqual([original]);
+    expect(root.querySelector<HTMLButtonElement>('[data-adventure-control="prepare-night"]')!.disabled).toBe(true);
+    failSave = false;
+    click('save');
+    expect(JSON.parse(data.get('z-pet.story.v2.test-suite')!).runs).toHaveLength(2);
+    expect(saved()).toEqual(original);
+    expect(turn).toHaveBeenCalledOnce();
   });
 
   it('routes both a suggested action and advice through the model', async () => {
