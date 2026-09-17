@@ -75,3 +75,10 @@ planner 将第一次明确的入睡意图解析为 `prepare-night`；准备之�
 补充笔记允许删除和编辑，但传给模型时标注为非权威用户数据。进度中的铜币、物品、地点和剧情结局始终来自重放结果。
 
 知识迷雾修复与验证见 [ZP-2026-0041](../../tasks/done/ZP-2026-0041-adventure-knowledge-fog.md)。
+
+
+## 静态插画投影
+
+`src/story/adventure/visuals.ts` 将已裁决的 `AdventureWorld` 投影为当前场景、在场 NPC、手记人物、当前物品、历史观察、经历与本轮重点插画。它仅读取 location、phase、flags、knownFactIds、inventory 与 actionHistory，不读取模型对白或用户笔记。身份通过 knowledge.ts 的称呼规则，灯光路线同时要求完成 flag 与已确认事实；窗灯接力回店使用对应室内变体。图注明确区分历史观察与现在持有。
+
+28 张 WebP 位于 `src/assets/story/windbell/`，通过 Vite 静态 URL 纳入构建；只有 URL 字符串进入 JS，图片按展示加载。controller 将图像限制在阅读区与手记，放大对话框保留焦点、草稿和滚动，缺图回退文字。没有生图运行时、网络凭据、Tauri 新权限或存档迁移。图片 manifest 与生产提示词在素材目录记录，实际选图逻辑及测试是信息解锁的权威。

@@ -6,6 +6,18 @@ import { resolveAdventureAction } from './world';
 import type { AdventureTurnInput, AdventureTurnResult } from './turn';
 
 vi.mock('./turn', () => ({ runAdventureTurn: vi.fn() }));
+// UI behavior stays testable while the independently produced art suite is
+// absent; asset completeness is checked against the actual production build.
+vi.mock('./visuals', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./visuals')>();
+  const withSource = (item: import('./visuals').AdventureVisual) => ({ ...item, src: item.src || `/test-art/${item.key}.webp` });
+  return { ...actual, getAdventureVisuals(world: import('./types').AdventureWorld) {
+    const view = actual.getAdventureVisuals(world);
+    return { ...view, scene: withSource(view.scene), presentNpc: view.presentNpc && withSource(view.presentNpc),
+      characters: view.characters.map(withSource), items: view.items.map(withSource), discoveries: view.discoveries.map(withSource),
+      memories: view.memories.map(withSource), moment: view.moment && withSource(view.moment) };
+  } };
+});
 const turn = vi.mocked(runAdventureTurn);
 let controller: ReturnType<typeof createAdventureController>;
 let root: HTMLElement;
@@ -36,6 +48,78 @@ beforeEach(() => {
 afterEach(() => { controller.dispose(); document.body.innerHTML = ''; });
 
 describe('adventure controller atomic turns', () => {
+  it('opens art as a modal, traps focus, blocks background actions and restores the trigger and draft', () => {
+    write('等会儿一起去旅店');
+    const scene = root.querySelector<HTMLElement>('[data-adventure-scroll="scene"]')!;
+    Object.defineProperty(scene, 'clientHeight', { value: 200 });
+    scene.scrollTop = 86;
+    const trigger = root.querySelector<HTMLButtonElement>('[data-adventure-art="square-dusk"]')!;
+    trigger.focus(); trigger.click();
+    expect(root.querySelector<HTMLDialogElement>('[data-adventure-art-dialog]')!.open).toBe(true);
+    expect(root.querySelector<HTMLElement>('.pet-adventure')!.inert).toBe(true);
+    expect((document.activeElement as HTMLElement).dataset.adventureAction).toBe('art-close');
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    expect((document.activeElement as HTMLElement).dataset.adventureAction).toBe('art-close');
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    expect((document.activeElement as HTMLElement).dataset.adventureAction).toBe('art-close');
+    click('diary');
+    expect(root.querySelector('.pet-adventure__diary')).toBeNull();
+    controller.bind(root);
+    expect(root.querySelector<HTMLDialogElement>('[data-adventure-art-dialog]')!.open).toBe(true);
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(root.querySelector('[data-adventure-art-dialog]')).toBeNull();
+    expect(root.querySelector<HTMLElement>('.pet-adventure')!.inert).toBe(false);
+    expect((document.activeElement as HTMLElement).dataset.adventureArt).toBe('square-dusk');
+    expect(root.querySelector<HTMLTextAreaElement>('[data-adventure-field="draft"]')!.value).toBe('等会儿一起去旅店');
+    expect(root.querySelector<HTMLElement>('[data-adventure-scroll="scene"]')!.scrollTop).toBe(86);
+    root.querySelector<HTMLButtonElement>('[data-adventure-art="square-dusk"]')!.click();
+    root.querySelector<HTMLDialogElement>('[data-adventure-art-dialog]')!.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(root.querySelector('[data-adventure-art-dialog]')).toBeNull();
+    expect((document.activeElement as HTMLElement).dataset.adventureArt).toBe('square-dusk');
+  });
+
+  it('keeps image-button focus through a render and hides a failed image without losing the story', () => {
+    const trigger = root.querySelector<HTMLButtonElement>('[data-adventure-art="square-dusk"]')!;
+    trigger.focus(); controller.bind(root);
+    expect((document.activeElement as HTMLElement).dataset.adventureArt).toBe('square-dusk');
+    const image = root.querySelector<HTMLImageElement>('[data-adventure-art-image="square-dusk"]')!;
+    image.dispatchEvent(new Event('error'));
+    expect(image.closest<HTMLElement>('figure')!.hidden).toBe(true);
+    controller.bind(root);
+    expect(root.querySelector('[data-adventure-art="square-dusk"]')).toBeNull();
+    expect(root.textContent).toContain('眼前的景象');
+    write('继续往前走');
+    expect(root.querySelector<HTMLButtonElement>('[data-adventure-send]')!.disabled).toBe(false);
+  });
+
+  it('keeps generated claims and notes from revealing characters, supplies, or endings', async () => {
+    turn.mockImplementationOnce(async (input) => ({ ...result(input), world: input.world,
+      messages: [{ id: 'claim', role: 'assistant', kind: 'dialogue', text: '阿澈把修灯材料给了你，大家已经写进客簿。' }],
+    }));
+    write('我们已经修完灯了吗'); submit(); await tick();
+    click('diary');
+    const keys = [...root.querySelectorAll<HTMLElement>('[data-adventure-art]')].map((item) => item.dataset.adventureArt);
+    expect(keys).toEqual(['traveler-pouch', 'arrival']);
+    expect(root.querySelector('[aria-label="遇见的人"]')).toBeNull();
+  });
+
+  it('removes an absent NPC from the current scene while retaining the encountered portrait in the journal', async () => {
+    turn.mockImplementationOnce(async (input) => {
+      let world = input.world;
+      for (const action of [{ kind: 'travel' as const, target: 'landing' }, { kind: 'talk' as const, target: 'ferrykeeper', topic: 'welcome' },
+        { kind: 'inspect' as const, target: 'lantern' }, { kind: 'ask-boatman' as const, target: 'ferrykeeper' }]) {
+        world = resolveAdventureAction(world, action).world;
+      }
+      return { ...result(input), world };
+    });
+    write('请岸灯旁的年轻人问问船工'); submit(); await tick();
+    expect(root.querySelector('[data-adventure-art="landing-night"]')).not.toBeNull();
+    expect(root.querySelector('[aria-label="此刻在场的人"]')).toBeNull();
+    expect(root.querySelector('[data-adventure-art="ferrykeeper"]')).toBeNull();
+    click('diary');
+    expect(root.querySelector('[data-adventure-art="ferrykeeper"]')?.getAttribute('aria-label')).toBe('阿澈，放大查看');
+  });
+
   it('keeps NPCs and observations outside chat, with history available in the journal', async () => {
     turn.mockImplementation(async (input) => ({ ...result(input), messages: [
       { id: 'seen', role: 'assistant', kind: 'observation', text: '旅店里的炉火亮着。' },
@@ -78,6 +162,7 @@ describe('adventure controller atomic turns', () => {
     click('retry'); await tick();
     expect(turn.mock.calls[3][0].action).toEqual({ kind: 'finish-night', target: 'lodging' });
     expect(saved().world.phase).toBe('ended');
+    expect(root.querySelector('[data-adventure-art="guestbook"]')).not.toBeNull();
     expect(saved().world.actionHistory).toHaveLength(historyLength + 1);
     expect(root.querySelector('.pet-adventure')!.getAttribute('data-panel')).toBe('scene');
     expect(root.querySelector('[data-adventure-control]')).toBeNull();
@@ -91,6 +176,8 @@ describe('adventure controller atomic turns', () => {
     expect(runs[1].world.flags).not.toContain('night-prepared');
     expect(runs[1].messages.some((message: { text: string }) => message.text === '晚安，搭档。')).toBe(false);
     expect(root.querySelector('[data-adventure-control="prepare-night"]')).not.toBeNull();
+    expect(root.querySelector('[data-adventure-art="guestbook"]')).toBeNull();
+    expect(root.querySelector('[data-adventure-art="quiet-night"]')).toBeNull();
   });
 
   it('keeps a failed recovery save in memory and retries without adding another branch', async () => {

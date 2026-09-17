@@ -1,0 +1,404 @@
+{
+  "created": "2026-09-17",
+  "reference": "src/assets/pet-xiaoz-idle.webp",
+  "sources": [
+    {
+      "source": "bakery-relay-fixed",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        1024,
+        768
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Edit the reference bakery interior minimally. Preserve camera, room, bread shelves, oven, window, scenery and all lighting. The river-facing window sill must hold exactly TWO small simple glass-chimney oil lamps, both burning a tiny warm amber flame, spaced a little apart so both are clearly visible through the window. The reference currently has one; add a second matching small lamp on the same sill beside it. No people or other changes. No words, borders or panels. One complete landscape image."
+    },
+    {
+      "source": "characters",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        2048,
+        1536
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Produce ONE precise 2 by 2 contact sheet of FOUR completely separate rectangular illustrations, each filling exactly one equal quadrant, all edges aligned at the exact vertical and horizontal center. No gutters, no margins, no frames, no labels, no dividing lines. Do not blend panels across the center. Each quadrant must function as a complete standalone landscape illustration. Use image 1 only as the town art palette, image 2 only as stylistic context for a cute companion. Design THREE distinct HUMAN adult NPCs, NOT cat people; no cat ears on them. These are friendly detailed anime storybook character portraits with compact stylized proportions, clean facial anatomy, hands and clothing readable. Each portrait on the same subtle warm ivory textured paper ground, a very faint ground shadow, no scene, no text, no name, no badge, no items. TOP LEFT: innkeeper woman in her late 40s, warm brown eyes, dark chestnut hair in a tidy low bun with a few grey strands, sage green long-sleeved blouse, oatmeal cream apron over dark blue long skirt, rolled cuffs, plain brown shoes. Kind capable face, slight wry smile. Show single full body, three-quarter view, hands naturally folded in front. TOP RIGHT: baker man in his 50s, broad friendly round face, short salt-and-pepper hair and short moustache, ochre shirt rolled sleeves dusted lightly with flour, cream baker apron over cocoa trousers, dark brown shoes, sturdy build, gentle modest smile. Single full body three-quarter view hands resting at his sides. BOTTOM LEFT: young adult man age 21, slender, short tousled deep navy hair, grey-blue eyes, muted teal short work jacket with dark collar over ivory shirt, brown belt, charcoal blue trousers and worn brown ankle boots. Carefully dressed ordinary riverside worker, attentive slightly reserved expression, hands loose at sides, NO sailor uniform, cap, insignia, lamp, tools or name tags. Single full body three-quarter view. BOTTOM RIGHT: a simple pretty watercolor still life of a brass windbell and sage leaf on the same paper, no person. Keep all faces and feet within their own quadrant with generous natural space."
+    },
+    {
+      "source": "guestbook",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        1536,
+        1024
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Create ONE full landscape illustration of the closing memory in the same inn, using reference 1 architecture and palette, reference 2 innkeeper woman (TOP LEFT portrait: chestnut low bun with grey strands, sage blouse, cream apron, indigo skirt) and reference 3 EXACT XiaoZ silver-grey twin tails cat ears lavender eyes dark Z hair clip charcoal ivory sailor uniform lavender ribbon plaid grey skirt. At the warm wooden reception desk, innkeeper stands behind an OPEN old guestbook and gently rests her hand beside it, while small XiaoZ stands in foreground happily pointing to a second blank line on the open page and tilting a tiny translucent communication pane toward the book. The user is represented ONLY by that unobtrusive empty translucent pane with pale teal edge, no person or face. The guestbook clearly has TWO simple empty horizontal ruled writing lines near each other, NOT actual written names, letters or words; final caption is added by the app. Tender understated smile, cozy amber lamplight, cream and sage interior, soft night beyond window. No ferry, other NPCs, coins, thanks gifts, added character designs or alternate costume. Complete balanced storybook composition, no borders, no captions, no typography."
+    },
+    {
+      "source": "inn-work-fixed",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        1024,
+        768
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Edit only image 1. Keep the existing XiaoZ, her exact appearance, hands, cloth, table, cups, room and overall composition unchanged. Replace the MAN standing in the rear right with the WOMAN from image 2: chestnut hair in low bun, sage green blouse, cream apron, long dark blue skirt, feminine mature face, warm modest smile, no moustache. She is the innkeeper. There must be no man anywhere in the final picture. Preserve all other features. One complete landscape image, no panels or labels."
+    },
+    {
+      "source": "landing-results-fixed",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        2048,
+        1536
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Produce ONE precise 2 by 2 contact sheet of FOUR completely separate rectangular illustrations, each filling exactly one equal quadrant, all edges aligned at the exact vertical and horizontal center. No gutters, no margins, no frames, no labels, no dividing lines. Do not blend panels across the center. Each quadrant must function as a complete standalone landscape illustration. Edit this exact four-panel sheet. Preserve all architecture, lamps, table objects, lighting and viewpoint in each quadrant. Correct only the boats: REMOVE all vessels in the middle of the river and at the distant bank in ALL FOUR panels. Those stretches of water should be completely empty calm water, no ghost boats or bright boat reflections. Put just a small edge of ONE wooden ferry hull moored immediately beside the near foreground jetty at the extreme bottom-left edge of EACH panel, mostly cropped off the panel edge, thick rope tied to the nearest mooring post, no people visible. The boat has arrived and is stationary docked, not floating away in mid-river. Keep the four solutions unchanged: top left old pole lamp lit and table empty; top right old pole lamp dark and portable brass lantern plus rectangular tray ON table; bottom left pole lamp dark and only brass portable lantern on table, NO tray; bottom right pole lamp dark, table empty and two familiar hilltop buildings have warm welcoming lit windows. Exact 2 by 2 equal quadrants, preserve other content."
+    },
+    {
+      "source": "landing-results",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        2048,
+        1536
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Produce ONE precise 2 by 2 contact sheet of FOUR completely separate rectangular illustrations, each filling exactly one equal quadrant, all edges aligned at the exact vertical and horizontal center. No gutters, no margins, no frames, no labels, no dividing lines. Do not blend panels across the center. Each quadrant must function as a complete standalone landscape illustration. Image 1 is the exact single landing environment. Reproduce its SAME composition, geography, architecture and viewpoint in all four quadrants. Image 2 establishes the handheld lantern and tray designs. These are four alternative quiet successful welcome solutions, NO PEOPLE and NO luggage anywhere; after the arriving ferry has docked on the NEAR left jetty, no ferry remains opposite. Weather calm blue-hour night. TOP LEFT: repaired old pole lantern on the right is now burning warm amber and is completely intact, closed glass case and properly fixed rain guard. Nearby duty table remains empty. Two distant windows remain DIM. TOP RIGHT: old pole lantern is completely UNLIT. A portable squat brass glass lantern with a round handle rests ON the wooden duty table, and a shiny rectangular baking tray propped safely beside it softly reflects its warm light toward near jetty. NOT a second pole lantern. Windows remain DIM. BOTTOM LEFT: old pole lantern completely UNLIT. Exactly one portable squat brass glass lantern with round handle on the duty table shines warm light; NO baking tray. Windows remain DIM. BOTTOM RIGHT: old pole lantern stays UNLIT and duty table EMPTY, no handheld lamp or tray. Exactly the two familiar big river-facing windows, one on the inn, one on the bakery, now have small warm lamps inside and produce welcoming gold reflections. No new buildings or extra row of windows, no fire, no magical lights. Keep the respective light source visibly distinct in each version."
+    },
+    {
+      "source": "lantern-damage-fixed",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        1024,
+        1024
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Create ONE square close observational illustration of the exact tall dark metal SHORE LANTERN from the far right of image 1, showing its upper lantern housing, not its entire pole. Keep its recognisable tapered hexagonal black metal housing, ornate domed weather cap with finial, flared bottom collar and connection to the pole. Use image 2 only for watercolor texture and the visual language of the wet wick and loose side rain guard. One front glass pane of this shore lamp is opened outward so we can now inspect the unlit damp drooping cotton wick and small oil reservoir inside; one SMALL sheet-metal side rain guard attached at side hangs loose on hinge. Frame, glass and base otherwise intact. Tiny rain droplets, no flame, sparks or tools, no brass portable lamp handle. Warm ivory paper background, centered large illustration with margin, no text, no diagram callouts, no other objects. This is mild repairable rain damage to the existing shore lamp, not a different handheld lamp."
+    },
+    {
+      "source": "moments",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        2048,
+        1536
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Produce ONE precise 2 by 2 contact sheet of FOUR completely separate rectangular illustrations, each filling exactly one equal quadrant, all edges aligned at the exact vertical and horizontal center. No gutters, no margins, no frames, no labels, no dividing lines. Do not blend panels across the center. Each quadrant must function as a complete standalone landscape illustration. Use image 1 for town/interiors, image 2 for the three human character designs, image 3 for EXACT XiaoZ identity: silver-grey twin tails with grey plaid bows, grey cat ears, lavender eyes, prominent dark Z hair clip, charcoal-and-ivory sailor outfit with lavender bow and grey pleated skirt, grey stockings, black shoes, black and white cat shoulder bag. XiaoZ is the same small cute chibi anime companion, no costume changes, keep her two ears and consistent face. The floating communication window is a small subtle translucent rounded rectangle with a soft pale teal edge, NO face or readable content inside, not a glowing magical portal. TOP LEFT: XiaoZ at rain-wet town square, half-body close composition, tentatively holding the small floating communication pane between her hands while looking warmly toward viewer, she has just made contact. Keep NPCs absent. TOP RIGHT: inside familiar inn, XiaoZ finishing wiping wooden dining table with cloth, cleaned cups placed on wooden shelf behind, chairs neatly aligned; the exact innkeeper from image 2 smiles mildly in background, no payment, lantern or guestbook. BOTTOM LEFT: inside familiar bakery, XiaoZ carefully placing ordinary bread rolls into kraft bags on workbench, the exact baker from image 2 folding the edge of a sage awning visible through open door, a quiet cooperative everyday moment, no visible coins or reward gifts. BOTTOM RIGHT: late night inn hearth corner, XiaoZ seated upright on a simple wooden bench beside thick folded cream bedding, still wearing her normal outfit, gently holding the little communication pane near herself for a calm chat; she is AWAKE and has not said goodbye yet. A cup on small side table, hearth gives soft amber light, no guestbook, no other characters, no nightdress. Compose each as a complete intimate cinematic story illustration without captions."
+    },
+    {
+      "source": "objects",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        1536,
+        1024
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Produce one precise 3 columns by 2 rows contact sheet, SIX standalone SQUARE object illustrations on warm ivory paper. No gutters or borders, each exact equal cell. Each cell contains only the specified objects, centered with generous breathing space. No people, hands, writing, coins, or extra props. TOP LEFT: a small weathered oatmeal canvas drawstring traveler purse, CLOSED and opaque, attached blank cream paper tag, no visible contents. TOP CENTER: one warm round crusty bread roll with simple scoring. TOP RIGHT: a small open linen maintenance pouch with one dry cotton wick, a small glass bottle of golden lamp oil with stopper, and a neat coil of thin iron wire. BOTTOM LEFT: a portable aged brass oil lantern with a rounded top handle, four glass sides and tiny warm flame; distinctive squat rectangular body, intact rain cap. BOTTOM CENTER: a single plain gently scratched shiny silver rectangular baking tray with raised edges, empty, reflecting ambient warm light but NO self illumination. BOTTOM RIGHT: a detailed observational closeup of an old shore oil lantern with black iron rectangular frame, opened unlit glass case, damp dark cotton wick drooping, one small side rain guard sheet hanging loose on its hinge, frame and base intact, no broken glass, no sparks, no fire, no repair tools. Show actual mild rain damage only."
+    },
+    {
+      "source": "relay-interiors",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        2048,
+        768
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Edit the supplied TWO-panel contact sheet. Keep the exact two equal landscape panels side by side, each 1024x768 proportion, with seam at exact center, no borders or gutters. Preserve every existing wall, furniture, hearth, oven, window, outside view, art style and camera framing. LEFT is the inn interior, RIGHT is bakery interior. In EACH panel add just ONE small lit oil lamp with a plain small glass chimney safely sitting on the existing river-facing window sill, its warm amber glow illuminating the immediate window frame and visible to the river outside. This is a modest window welcome light, not an electric light, not a large brass carrying lantern, not a magical orb or a fire. Do NOT add people, portable trays, bags, guestbooks, coins or lettering. It is now nighttime after the two owners have agreed and actually lit their windows in welcome. Other details unchanged."
+    },
+    {
+      "source": "scenes-dusk",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        2048,
+        1536
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Produce ONE precise 2 by 2 contact sheet of FOUR completely separate rectangular illustrations, each filling exactly one equal quadrant, all edges aligned at the exact vertical and horizontal center. No gutters, no margins, no frames, no labels, no dividing lines. Do not blend panels across the center. Each quadrant must function as a complete standalone landscape illustration. All four images show the SAME small town at dusk. No people anywhere. Deliberately frame environmental architecture, not countertops with portable objects; do not show a handheld lantern, baking tray, money, open bag contents, guestbook text or readable notices. TOP LEFT: broad low eye-level view of a small cobblestone square just after rain; a windbell hangs at upper left; on left the welcoming timber inn has a tall rectangular chimney, on right the cream bakery has a round oven chimney and sage awning. A path slopes gently away toward a broad calm river glimpsed at rear center. Small closed wicker reception basket under a blank wooden direction sign, no coins visible. Welcoming late pink-grey sunset, warm interior windows. TOP RIGHT: inside this inn, warm hearth at left, sturdy round tables and a wooden chair, timber beams, the far corner of a service counter at right is cropped so its top is outside view; a broad tall rear window looks out to blue-grey river; NO candle or lantern on this window sill. No books, signs or visible portable props. BOTTOM LEFT: inside the bakery, brick bread oven at rear left, warm breads on fixed shelves, sage fabric above river-facing window at right, closed cupboard below, countertop deliberately outside frame. No portable tray or bags. BOTTOM RIGHT: the riverside landing seen from the land looking diagonally along the near bank: an old intact tall pole-mounted enclosed oil lantern at right foreground is completely UNLIT, closed glass hides interior components; nearby sturdy empty wooden duty table, folded raincoats on a fixed low bench. A jetty at lower left, tranquil river occupies the left half; a single ferry docked DISTANTLY at opposite bank with a very small boat light. Across the upper right slope the inn's tall chimney and bakery's round chimney are recognizable, their two big river-facing windows dim, no lamps on those windows. No ships at near bank, no people."
+    },
+    {
+      "source": "scenes-night",
+      "requestedModel": "gpt-image-2.5",
+      "resolvedModel": "gpt-image-2.5-flare",
+      "size": [
+        2048,
+        1536
+      ],
+      "quality": "medium",
+      "outputFormat": "png",
+      "prompt": "Hand-painted anime storybook illustration for a warm, quiet narrative game. Delicate confident ink outlines, gouache and watercolor texture, sophisticated muted blue-grey, sage green, aged timber and warm honey amber light. Beautiful readable silhouettes and intimate everyday details. Cozy riverside small town, human scale, gently sloping cobbled lanes, timber and cream plaster houses with blue slate roofs, a few tiny brass windbells under eaves. No logos, captions, labels, lettering, UI, modern vehicles, fantasy magic, danger or ominous horror. Soft evening after rain. Keep light warm yet natural, not oversaturated. Clean professional finished game artwork, no rough sketches. Produce ONE precise 2 by 2 contact sheet of FOUR completely separate rectangular illustrations, each filling exactly one equal quadrant, all edges aligned at the exact vertical and horizontal center. No gutters, no margins, no frames, no labels, no dividing lines. Do not blend panels across the center. Each quadrant must function as a complete standalone landscape illustration. Edit the reference contact sheet into the exact same FOUR scenes at blue-hour NIGHT, preserving every camera position, every building silhouette, furniture placement, composition, relative scale, riverbank geography and all blank/cropped areas. No people or extra props. Only darken dusk sky to soft deep blue, replace pink sunset by soft night ambience, keep cozy hearth/oven illumination and modest existing interior glow. Top left town square, top right inn interior, bottom left bakery interior, bottom right riverside landing. Critical: old pole-mounted shore lantern in BOTTOM RIGHT stays completely UNLIT; the two river-facing upstairs windows remain dim, do NOT place lit lamps there. Tiny distant ferry light stays on at opposite bank. No moon spectacle. Do not add floating lanterns. No lettering."
+    }
+  ],
+  "assets": [
+    {
+      "file": "arrival.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 210984,
+      "sha256": "4b36158e43e2cda1a35af56019346b1b98a2726b7e42918ededa063040ca3de9"
+    },
+    {
+      "file": "baker.webp",
+      "size": [
+        545,
+        756
+      ],
+      "bytes": 46074,
+      "sha256": "0b3d56390b3d70c6621ab8c7e3bed9ce641fba226e05d83d1ea1ff3d19972fa6"
+    },
+    {
+      "file": "bakery-dusk.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 131264,
+      "sha256": "44dbddc88f3cbe28113a2fa50014c92cd84fcb31353d15d44a1a1f158972a109"
+    },
+    {
+      "file": "bakery-night.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 104486,
+      "sha256": "e2c140ced3a0c5c91b2ed121a1c99ef5f5f690fb184fc4418b6af6550de59fd0"
+    },
+    {
+      "file": "bakery-relay.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 135468,
+      "sha256": "feb03bb03187301fdcac7629e8d65a556c2e6ab9ed8af7871b9c7845da2d42a4"
+    },
+    {
+      "file": "bakery-work.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 190388,
+      "sha256": "fa23fc60a7eef95b1063a8e4f6e5a139f72bd629b379ae513e8d92d940bad007"
+    },
+    {
+      "file": "bread.webp",
+      "size": [
+        506,
+        504
+      ],
+      "bytes": 42966,
+      "sha256": "18f34e0039c51056941ef7f8f1818dce8c18f104fd367346f844d8cfc49665fc"
+    },
+    {
+      "file": "ferrykeeper.webp",
+      "size": [
+        545,
+        756
+      ],
+      "bytes": 32268,
+      "sha256": "7de42ad604426dfa9d6cb9593a70b8ac82f3d74e09d450cee8c26190923db08f"
+    },
+    {
+      "file": "guestbook.webp",
+      "size": [
+        1530,
+        1016
+      ],
+      "bytes": 331082,
+      "sha256": "41bd279664e013f566a236295c7e0999ccf3ce6e74a7ea401f4037a3a4b0d50a"
+    },
+    {
+      "file": "hand-lamp.webp",
+      "size": [
+        506,
+        504
+      ],
+      "bytes": 32136,
+      "sha256": "dc1f1168da8dab0320ba7be9d5d018615bfcc5ca327f7eeae963b7bdc5a35750"
+    },
+    {
+      "file": "inn-dusk.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 147174,
+      "sha256": "3b0b3c9e24688401602a3c986b35af6232adbda4f7d567aa40bb74430fc369af"
+    },
+    {
+      "file": "inn-night.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 118148,
+      "sha256": "31ff74db5bf621b1c23a693dfc727fcf4c530324d62ce0eecdd5c21a4036e546"
+    },
+    {
+      "file": "inn-relay.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 124016,
+      "sha256": "3953104abf60c9902bced6686f7879095ff4a604faea852a57fc1681739970a7"
+    },
+    {
+      "file": "inn-work.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 166242,
+      "sha256": "db84edd80878e6a9627ea1416e2653ff446d82b22acf43fd0cc6f314b5e91057"
+    },
+    {
+      "file": "innkeeper.webp",
+      "size": [
+        545,
+        756
+      ],
+      "bytes": 36490,
+      "sha256": "844c2481df66c64003e1244d49601743509d58248cb946a0c8a5949d67bd9072"
+    },
+    {
+      "file": "landing-borrowed.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 143970,
+      "sha256": "544ef66d333ec1fdc4ee9e3530046294dff4a1b5b2936a2e7e024675861a457b"
+    },
+    {
+      "file": "landing-dusk.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 181918,
+      "sha256": "e9aed1dd60cc2fb975c43fef29d404abde1d49ed9bf2868bf49cd73c11030832"
+    },
+    {
+      "file": "landing-night.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 130100,
+      "sha256": "3153b6fd44487218a36288aa97620b3a6457277bce61c68eb97c6578405e9ec8"
+    },
+    {
+      "file": "landing-reflected.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 140356,
+      "sha256": "667580b429d2992c7f12f3291afd7537a12138bec56a30a792039f26f30b978b"
+    },
+    {
+      "file": "landing-relay.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 137954,
+      "sha256": "10ad905e90002e66a0b5813b5086126052ba464ef6a8d3593b5d5dcab6d228d5"
+    },
+    {
+      "file": "landing-repaired.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 154790,
+      "sha256": "a756ef0f60dfe75d04ee7aba3f646567ab8e199e79703a3265c7bbf0700ec651"
+    },
+    {
+      "file": "lantern-damage.webp",
+      "size": [
+        1018,
+        1016
+      ],
+      "bytes": 155640,
+      "sha256": "8cf03b9f1f1898b339a576b323b14f96c7ac885f9014189dcbcf9085099a8799"
+    },
+    {
+      "file": "quiet-night.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 162586,
+      "sha256": "8bf466b68627ca4848cc469b9963eedfb0caab81be481e38a091692588d80b4f"
+    },
+    {
+      "file": "repair-kit.webp",
+      "size": [
+        506,
+        504
+      ],
+      "bytes": 53266,
+      "sha256": "c40bb74ea6878925b30a49bda4b2a2039bcbf10ba2361aa0aebc123c421fa2f7"
+    },
+    {
+      "file": "square-dusk.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 215230,
+      "sha256": "5e6286dd8992a6593283094b77e02950a21612e994f5d4238f2833a499a2bda2"
+    },
+    {
+      "file": "square-night.webp",
+      "size": [
+        1018,
+        760
+      ],
+      "bytes": 164300,
+      "sha256": "c21864c15bab49088cbada29301f3ab07951bf24a310916c9979352738b46f97"
+    },
+    {
+      "file": "traveler-pouch.webp",
+      "size": [
+        506,
+        504
+      ],
+      "bytes": 35716,
+      "sha256": "5885af89ae5b90364416c346688481a3124b02bf21bbcb2885718538dc8ae161"
+    },
+    {
+      "file": "tray.webp",
+      "size": [
+        506,
+        504
+      ],
+      "bytes": 31468,
+      "sha256": "a8f7059461d263b10963c298fc964ec4aa2985e9e70c18108065c23364e6d646"
+    }
+  ]
+}
