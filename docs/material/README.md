@@ -30,6 +30,8 @@
 
 ## 调查报告
 
+- [风铃镇真实模型试玩与打磨](./reports/windbell-live-playtest-2026-09-18.md)：记录 OpenCode Go 玩家试玩、剧情连续性与阅读交互问题、修订版复测及覆盖限制。
+
 - [AI 连接激活与聊天选模调查](./reports/ai-connection-activation-research-2026-09-16.md)：比较连接、模型启用、测试结果与会话选择，核对当前全局激活的副作用并提出解耦建议。
 - [AI 设置流程与界面模式调查](./reports/ai-settings-ui-patterns-research-2026-09.md)：固定 OpenBitFun / OpenCode 源码版本，核对服务商列表、添加流程、默认模型与高级设置行的组织。
 - [助理工作空间与权限产品形态调研](./reports/assistant-workspace-permission-product-research-2026-09-15.md)：核对 OpenClaw / OpenBitFun 的自有空间、空间外访问、审批与持续助理机制，为 z-pet 两档权限方向提供证据。

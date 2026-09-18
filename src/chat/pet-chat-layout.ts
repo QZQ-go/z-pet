@@ -25,7 +25,6 @@ export interface PetChatLayoutModel {
   assistantToolbarHtml?: string;
   assistantActivityHtml?: string;
   assistantPermissionHtml?: string;
-  storyEntryHtml?: string;
   shouldShowIntro: boolean;
   messagesHtml: string;
   typingMessageHtml: string;
@@ -148,7 +147,6 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
         </div>
       </header>
       ${model.assistantToolbarHtml ?? ''}
-      ${model.storyEntryHtml ?? ''}
       </div>
       <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
         ${model.shouldShowIntro && !model.readinessMessage ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}

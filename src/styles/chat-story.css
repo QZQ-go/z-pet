@@ -1,5 +1,3 @@
-.pet-story-entry { font-size: 12px; }
-.pet-story-entry .pet-ui-button { min-height: 28px; padding: 3px 7px; font-size: 12px; }
 .pet-story {
   display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0;
   font-size: 14px; line-height: 1.5; color: var(--pet-ui-text);

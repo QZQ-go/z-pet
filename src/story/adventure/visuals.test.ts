@@ -106,4 +106,21 @@ describe('Windbell visual knowledge and continuity', () => {
     expect(keys).not.toContain('quiet-night');
     expect(keys).not.toContain('guestbook');
   });
+  it('shows a later repair while preserving the original welcome picture and chronology', () => {
+    const world = play([{ kind: 'travel', target: 'inn' }, { kind: 'request', target: 'hand-lamp' }, ...landing,
+      { kind: 'use', target: 'hand-lamp' }, { kind: 'inspect', target: 'lantern' },
+      { kind: 'travel', target: 'bakery' }, { kind: 'request', target: 'repair-kit' },
+      { kind: 'travel', target: 'landing' }, { kind: 'use', target: 'lantern' }]);
+    const visuals = getAdventureVisuals(world);
+    expect(visuals.scene.key).toBe('landing-repaired');
+    expect(visuals.moment?.key).toBe('landing-repaired');
+    expect(visuals.memories.filter((item) => item.key.startsWith('landing-')).map((item) => item.key)).toEqual(['landing-borrowed', 'landing-repaired']);
+    expect(visuals.memories.find((item) => item.key === 'landing-borrowed')?.description).toContain('迎接时');
+    const inspected = play([{ kind: 'inspect', target: 'lantern' }], world);
+    expect(getAdventureVisuals(inspected).moment?.key).toBe('landing-repaired');
+    expect(getAdventureVisuals(replayAdventureWorld(world.actionHistory))).toEqual(visuals);
+    const ended = play(farewell, world);
+    expect(getAdventureVisuals(ended).memories.map((item) => item.key)).toEqual(expect.arrayContaining(['landing-borrowed', 'landing-repaired', 'guestbook']));
+  });
+
 });

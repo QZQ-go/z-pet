@@ -54,6 +54,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0045](./done/ZP-2026-0045-windbell-live-playtest-polish.md) | 风铃镇真实模型试玩与剧情打磨 | 2026-09-18 |
 | [ZP-2026-0039](./done/ZP-2026-0039-bundled-node-runtime.md) | 文件助理内置 Node 运行时 | 2026-09-17 |
 | [ZP-2026-0040](./done/ZP-2026-0040-story-workspace-and-progression.md) | 异闻独立窗口与明确剧情推进 | 2026-09-17 |
 | [ZP-2026-0041](./done/ZP-2026-0041-adventure-knowledge-fog.md) | 风铃镇探索知识迷雾与人物认识边界 | 2026-09-17 |

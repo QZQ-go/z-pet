@@ -1089,7 +1089,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				assistantToolbarHtml: assistant.toolbarHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
 				assistantPermissionHtml: assistant.permissionHtml(),
-				storyEntryHtml: companionIdentity.suiteId && companionIdentity.name.includes('小Z') ? `<div class="pet-story-entry"><button class="pet-ui-button pet-ui-button--ghost" data-chat-open-story type="button">小Z的异闻簿</button></div>` : '',
 				shouldShowIntro,
 				messagesHtml: activeMessages.map((message) => renderMessage(message, companionIdentity, branchStateByMessageId.get(message.id))).join(''),
 				typingMessageHtml: isThinking
@@ -1161,12 +1160,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       queueMicrotask(() => { if (!readinessDisposed && settingsKey() !== credentialSettingsKey) void refreshReadiness(); });
     }
     assistant.bind(root);
-    root.querySelector('[data-chat-open-story]')?.addEventListener('click', () => {
-      closeTransientMenus();
-      void openPetStoryWindow().catch(() => {
-        appendTrace({ traceId: 'story-window-open', step: 'diagnostic-export', result: 'failed', reason: 'story-window-open-failed' });
-      });
-    });
 		sidebarResize.sync();
 		sidebarResize.bind();
 		bindCompanionPresenceInteractions();

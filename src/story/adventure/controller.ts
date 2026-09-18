@@ -26,6 +26,7 @@ export function createAdventureController(options: PetStoryControllerOptions & {
   const scrollPositions = new Map<string, { top: number; atEnd: boolean }>();
   let followChat = false;
   let showLatestScene = false;
+  let unreadScene = false;
   let pendingAction: AdventureAction | undefined;
   let notice = '';
   let loadError = false;
@@ -135,7 +136,7 @@ export function createAdventureController(options: PetStoryControllerOptions & {
     const focusValue = focusAttribute ? active!.getAttribute(focusAttribute) : undefined;
     const run = current();
     const sameRun = renderedRunId === run?.id;
-    if (!sameRun) { scrollPositions.clear(); openEvents.clear(); closeArt(false); }
+    if (!sameRun) { scrollPositions.clear(); openEvents.clear(); unreadScene = false; closeArt(false); }
     renderedRunId = run?.id;
     if (sameRun) for (const detail of host.querySelectorAll<HTMLDetailsElement>('[data-adventure-event]')) {
       openEvents.set(detail.dataset.adventureEvent!, detail.open);
@@ -163,10 +164,10 @@ export function createAdventureController(options: PetStoryControllerOptions & {
       ${run ? `<div class="pet-adventure__status"><div><div class="pet-adventure__where"><strong>${esc(view!.locationLabel)}</strong><span>${esc(view!.phaseLabel)}</span></div><span class="pet-adventure__objective">${esc(view!.objective)}</span></div><div class="pet-adventure__pocket"><span>${view!.coins} 枚铜币</span>${busy ? button('停止', 'stop-scene') : ''}</div></div>` : ''}
       <div class="pet-story__notice" role="status">${notice ? `<span>${esc(notice)}</span>${loadError ? button('重试读取', 'reload') : saveError ? (saveConflict ? (reloadConfirm ? button('放弃本窗口变化并读取', 'reload-latest') + button('取消', 'reload-cancel') : button('读取最新存档', 'reload-ask')) : button('重试保存', 'save')) : pending && !busy ? button('重试这一轮', 'retry') + button('修改提议', 'edit-pending') : ''}` : ''}</div>
       ${!run ? renderLanding(locked, readiness.status === 'ready') : `
-      <div class="pet-adventure__tabs" role="group" aria-label="阅读区域"><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-action="panel-scene" aria-pressed="${narrowPanel === 'scene'}">场景与手记</button><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-action="panel-chat" aria-pressed="${narrowPanel === 'chat'}">与小Z聊天</button></div>
+      <div class="pet-adventure__tabs" role="group" aria-label="阅读区域"><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-action="panel-scene" aria-pressed="${narrowPanel === 'scene'}">${unreadScene ? '场景与手记 · 新见闻' : '场景与手记'}</button><button type="button" class="pet-ui-button pet-ui-button--ghost" data-adventure-action="panel-chat" aria-pressed="${narrowPanel === 'chat'}">与小Z聊天</button></div>
       <div class="pet-adventure__columns">
       <section class="pet-adventure__scene-panel" aria-label="场景与见闻">
-        <header class="pet-adventure__panel-header"><div class="pet-adventure__reading-tabs" role="group" aria-label="阅读内容"><button type="button" data-adventure-action="scene" aria-pressed="${!diary}">当前场景</button><button type="button" data-adventure-action="diary" aria-pressed="${diary}">旅途手记</button></div></header>
+        <header class="pet-adventure__panel-header"><div class="pet-adventure__reading-tabs" role="group" aria-label="阅读内容"><button type="button" data-adventure-action="scene" aria-pressed="${!diary}">${unreadScene ? '当前场景 · 新见闻' : '当前场景'}</button><button type="button" data-adventure-action="diary" aria-pressed="${diary}">旅途手记</button></div></header>
         <div class="pet-adventure__scene-scroll" data-adventure-scroll="${diary ? 'diary' : 'scene'}">
         ${diary ? `<section class="pet-adventure__diary" aria-label="旅途手记"><h2>我们走到这里</h2><p>${view!.map.map((place) => `${place.current ? '● ' : place.visited ? '✓ ' : ''}${esc(place.label)}`).join('　·　')}</p>
           ${visuals!.characters.length ? `<h2>遇见的人</h2><div class="pet-adventure__art-grid" aria-label="遇见的人">${visuals!.characters.map((item) => renderArt(item, 'portrait')).join('')}</div>` : ''}
@@ -177,11 +178,11 @@ export function createAdventureController(options: PetStoryControllerOptions & {
           <h2>旅途事件与人物原话</h2><p class="pet-story__muted">人物原话保留当时的说法；当前地点、物品与约定以场景状态为准。</p>
           ${[...events].reverse().map((message) => `<details class="pet-adventure__event" data-adventure-event="${esc(message.id)}"${openEvents.get(message.id) ? ' open' : ''}><summary>${esc(message.speaker ?? '见闻')} · ${esc(message.text.slice(0, 42))}${message.text.length > 42 ? '…' : ''}</summary><p>${esc(message.text)}</p></details>`).join('')}
           <details class="pet-adventure__event" data-adventure-event="opening"${openEvents.get('opening') ? ' open' : ''}><summary>最初的接通</summary><p>${esc(run.messages[0].text)}</p></details>` : `
+          ${events.length ? `<div class="pet-story__messages" aria-label="最近发生的事">${recent.map((message) => renderMessage(message)).join('')}</div>` : `<details class="pet-adventure__event" data-adventure-event="opening"${openEvents.get('opening') !== false ? ' open' : ''}><summary>最初的接通</summary><p>${esc(run.messages[0].text)}</p></details>`}
           ${renderArt(visuals!.moment ?? visuals!.scene, visuals!.moment ? 'moment' : 'scene')}
           <h2>眼前的景象</h2><p>${esc(view!.scene)}</p>
           ${visuals!.presentNpc && !run.world.ending && !run.world.flags.includes('night-prepared') ? `<div class="pet-adventure__present" aria-label="此刻在场的人">${renderArt(visuals!.presentNpc, 'portrait')}<div><strong>${esc(visuals!.presentNpc.title)}</strong><span>${esc(visuals!.presentNpc.description)}</span></div></div>` : ''}
           ${view!.pendingEvent ? `<section class="pet-adventure__pending"><h2>${esc(view!.pendingEvent.label)}</h2><p>${esc(view!.pendingEvent.description)}</p></section>` : ''}
-          ${events.length ? `<div class="pet-story__messages" aria-label="最近发生的事">${recent.map((message) => renderMessage(message)).join('')}</div>` : `<details class="pet-adventure__event" data-adventure-event="opening"${openEvents.get('opening') !== false ? ' open' : ''}><summary>最初的接通</summary><p>${esc(run.messages[0].text)}</p></details>`}
           ${view!.ending ? `<section class="pet-story__record"><span class="pet-story__eyebrow">这一夜的纪念</span><h2>${esc(view!.ending.title)}</h2><p class="pet-story__muted">本篇到这里收尾。回到收尾前会另存一份旅途，保留这份结局和完整对话。</p><div class="pet-story__actions">${button('回到收尾前', 'reopen', locked || runs.length >= ADVENTURE_RUN_LIMIT)}${button('重新出发', 'restart', locked || runs.length >= ADVENTURE_RUN_LIMIT)}${button('回看其他旅途', 'saves', locked)}</div>${runs.length >= ADVENTURE_RUN_LIMIT ? '<p class="pet-story__muted">存档已满。可在旅途存档中删除不需要的记录，再继续探索。</p>' : ''}</section>` : ''}`}
         </div>
       </section>
@@ -239,7 +240,8 @@ export function createAdventureController(options: PetStoryControllerOptions & {
       update({ ...run, world: result.world, messages: [...run.messages, user, ...result.messages], updatedAt: new Date().toISOString() });
       pending = undefined; pendingAction = undefined;
       showLatestScene = result.messages.some((message) => message.kind === 'observation');
-      if (result.world.ending) { narrowPanel = 'scene'; diary = false; }
+      if (showLatestScene) unreadScene = diary || narrowPanel === 'chat';
+      if (result.world.ending) { narrowPanel = 'scene'; diary = false; unreadScene = false; }
       if (result.emotion) options.onAuthoredEmotion(run.id, result.emotion);
     } catch {
       if (revision === epoch && !disposed) {
@@ -315,8 +317,8 @@ export function createAdventureController(options: PetStoryControllerOptions & {
     if (action === 'reload-cancel') { reloadConfirm = false; render(); return; }
     if (action === 'reload-latest' && reloadConfirm) { read(); if (!loadError) { pending = undefined; draft = ''; notesDraft = undefined; } render(); return; }
     if (action === 'delete-cancel') { cancelDelete(); return; }
-    if (action === 'panel-scene' || action === 'panel-chat') { narrowPanel = action === 'panel-scene' ? 'scene' : 'chat'; render(); return; }
-    if (action === 'diary' || action === 'scene') { diary = action === 'diary'; narrowPanel = 'scene'; render(); return; }
+    if (action === 'panel-scene' || action === 'panel-chat') { narrowPanel = action === 'panel-scene' ? 'scene' : 'chat'; if (narrowPanel === 'scene' && !diary) unreadScene = false; render(); return; }
+    if (action === 'diary' || action === 'scene') { diary = action === 'diary'; narrowPanel = 'scene'; if (!diary) unreadScene = false; render(); return; }
     if (busy || saveError || loadError) return;
     if (target.dataset.adventureControl) {
       const run = current();

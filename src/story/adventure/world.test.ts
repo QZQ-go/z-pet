@@ -393,6 +393,25 @@ describe('Windbell world: authored knowledge and player agency', () => {
     expect(play(farewell, world).ending?.id).toBe('first-light');
   });
 
+  it('still replays older shop returns encoded only in the approach', () => {
+    for (const [shop, item] of [['inn', 'hand-lamp'], ['bakery', 'tray']] as const) {
+      const returned = play([{ kind: 'travel', target: shop }, { kind: 'request', target: item },
+        { kind: 'use', target: item, approach: '把借来的物品还给主人，认真道谢' }]);
+      expect(returned.inventory).not.toContain(item);
+      expect(returned.flags).toContain(`${item}-returned`);
+      expect(replayAdventureWorld(returned.actionHistory)).toEqual(returned);
+    }
+  });
+
+  it('does not turn a future return promise into returning the lamp before using it', () => {
+    const ready = play([{ kind: 'travel', target: 'inn' }, { kind: 'request', target: 'hand-lamp' }, ...landingIntro]);
+    const result = resolveAdventureAction(ready, { kind: 'use', target: 'hand-lamp', approach: '放稳在值守台上当迎客灯，用完再留在这里归还' });
+    expect(result.world.flags).toContain('welcome-borrowed');
+    expect(result.world.flags).not.toContain('hand-lamp-left-at-landing');
+    expect(result.observation).toContain('旅客');
+    expect(replayAdventureWorld(result.world.actionHistory)).toEqual(result.world);
+  });
+
   it('accepts a simpler unlisted solution: put a borrowed lamp on the stable table directly', () => {
     const world = play([
       { kind: 'travel', target: 'inn' },
@@ -484,4 +503,135 @@ describe('Windbell world: authored knowledge and player agency', () => {
     expect(() => replayAdventureWorld([{ kind: 'buy', target: 'lodging' }])).toThrow('invalid-adventure-history');
     expect(() => replayAdventureWorld([{ kind: 'chat' }])).toThrow('invalid-adventure-history');
   });
+  it('answers curiosity about the inn name without revealing the landing problem', () => {
+    const arrived = act(createAdventureWorld(), { kind: 'travel', target: 'inn' });
+    const result = resolveAdventureAction(arrived, { kind: 'talk', target: 'innkeeper', topic: 'stay' });
+    expect(result.observation).toContain('给晚来的人留一处认得出的亮光');
+    expect(result.world.knownFactIds).toContain('inn-hospitality');
+    expect(result.world.knownFactIds).not.toContain('welcome-purpose');
+    expect(result.world.knownFactIds).not.toContain('inn-assumption');
+    expect(result.world.flags).not.toContain('lodging');
+    expect(result.npc?.allowedFacts.join(' ')).not.toMatch(/阿澈|坏了|求助/);
+    expect(replayAdventureWorld(result.world.actionHistory)).toEqual(result.world);
+  });
+
+  it('does not reveal an unseen person or broken lamp in suggestions after acquiring items early', () => {
+    for (const [shop, kind, item] of [['inn', 'request', 'hand-lamp'], ['bakery', 'request', 'tray'], ['bakery', 'buy', 'repair-kit']] as const) {
+      const carrying = play([{ kind: 'travel', target: shop }, { kind, target: item }]);
+      const suggestions = getAdventureView(carrying).suggestions.join(' ');
+      expect(suggestions).not.toMatch(/阿澈|年轻人|旧岸灯|修好|回河岸|回渡口/);
+      expect(suggestions).toContain('河岸');
+      expect(carrying.knownFactIds).not.toContain('landing-seen');
+    }
+  });
+
+  it('keeps the current problem within the two visible suggestions without requiring unrelated work', () => {
+    const settled = play([{ kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'work' }]);
+    const problem = play([...landingIntro, { kind: 'inspect', target: 'lantern' }, { kind: 'talk', target: 'ferrykeeper', topic: 'feelings' }], settled);
+    const atInn = act(problem, { kind: 'travel', target: 'inn' });
+    expect(getAdventureView(atInn).suggestions.slice(0, 2).join(' ')).toMatch(/邀请岚姨.*迎客/);
+    expect(getAdventureView(atInn).suggestions.slice(0, 2).join(' ')).toMatch(/聊|歇/);
+    const atBakery = act(problem, { kind: 'travel', target: 'bakery' });
+    expect(getAdventureView(atBakery).suggestions.slice(0, 2).join(' ')).toContain('修灯材料');
+    const carrying = act(atBakery, { kind: 'request', target: 'repair-kit' });
+    expect(getAdventureView(carrying).suggestions[0]).toContain('回渡口');
+    expect(getAdventureView(carrying).suggestions.slice(0, 2).join(' ')).not.toMatch(/收好面包|招工/);
+  });
+
+  it('accepts a player invitation without claiming the young man already agreed', () => {
+    const proposal = play([...landingIntro, { kind: 'travel', target: 'bakery' }]);
+    const invited = resolveAdventureAction(proposal, { kind: 'help', target: 'baker', topic: 'welcome' });
+    expect(invited.world.flags).toContain('bakery-recruited');
+    expect(invited.world.knownFactIds).not.toContain('ferry-wish');
+    expect(invited.observation).not.toMatch(/阿澈愿意|转述阿澈希望/);
+    const inn = act(invited.world, { kind: 'travel', target: 'inn' });
+    const second = resolveAdventureAction(inn, { kind: 'help', target: 'innkeeper', topic: 'welcome' });
+    expect(second.world.flags).toContain('inn-recruited');
+    expect(second.observation).toContain('确认');
+    expect(second.world.knownFactIds).not.toContain('ferry-wish');
+    expect(replayAdventureWorld(second.world.actionHistory)).toEqual(second.world);
+  });
+
+  it.each(['earned', 'paid', 'unarranged'] as const)('preserves %s lodging when the welcome succeeds', (lodging) => {
+    const setup: AdventureAction[] = lodging === 'paid' ? [
+      { kind: 'travel', target: 'bakery' }, { kind: 'help', target: 'baker', topic: 'work' },
+      { kind: 'travel', target: 'inn' }, { kind: 'buy', target: 'lodging' },
+    ] : lodging === 'earned' ? [{ kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'work' }] : [];
+    const before = play([...setup, ...landingIntro, { kind: 'inspect', target: 'lantern' },
+      { kind: 'travel', target: 'bakery' }, { kind: 'request', target: 'repair-kit' }, { kind: 'travel', target: 'landing' }]);
+    const result = resolveAdventureAction(before, { kind: 'use', target: 'lantern' });
+    expect(result.world.coins).toBe(before.coins);
+    expect(result.world.flags).toContain('lodging');
+    expect(result.world.knownFactIds.includes('welcome-reward')).toBe(lodging === 'unarranged');
+    if (lodging === 'unarranged') {
+      expect(result.observation).toMatch(/旅店掌柜来到渡口.*当面/);
+      expect(result.observation).not.toContain('岚姨');
+    } else expect(result.observation).not.toMatch(/今晚给你留着|还没有住处/);
+    expect(replayAdventureWorld(result.world.actionHistory)).toEqual(result.world);
+  });
+
+  it('lets all three people respond to the completed welcome without replaying a pending crisis', () => {
+    const welcomed = play([{ kind: 'travel', target: 'inn' }, { kind: 'request', target: 'hand-lamp' },
+      ...landingIntro, { kind: 'use', target: 'hand-lamp' }]);
+    const feelings = resolveAdventureAction(welcomed, { kind: 'talk', target: 'ferrykeeper', topic: 'feelings' });
+    expect(feelings.world.knownFactIds).toContain('ferry-wish');
+    expect(feelings.observation).toContain('已经靠岸');
+    expect(feelings.observation).not.toMatch(/对岸确认船灯|第一回自己值班，灯就坏了/);
+    for (const [location, npc] of [['inn', 'innkeeper'], ['bakery', 'baker']] as const) {
+      const arrived = act(feelings.world, { kind: 'travel', target: location });
+      const result = resolveAdventureAction(arrived, { kind: 'talk', target: npc, topic: 'feelings' });
+      expect(result.observation).toMatch(/已经顺利|已经.*上岸/);
+      expect(result.world.flags).not.toContain(location === 'inn' ? 'inn-recruited' : 'bakery-recruited');
+      expect(replayAdventureWorld(result.world.actionHistory)).toEqual(result.world);
+    }
+  });
+
+  it.each([['inn', 'hand-lamp'], ['bakery', 'tray']] as const)('returns %s property to the attended landing without duplicating it at the shop', (shop, item) => {
+    const carrying = play([{ kind: 'travel', target: shop }, { kind: 'request', target: item }, ...landingIntro]);
+    const returned = act(carrying, { kind: 'use', target: item, topic: 'return' });
+    expect(returned.inventory).not.toContain(item);
+    expect(returned.flags).toContain(`${item}-left-at-landing`);
+    expect(returned.flags).not.toContain(`${item}-returned`);
+    expect(returned.flags).not.toContain('welcome-complete');
+    const atShop = act(returned, { kind: 'travel', target: shop });
+    const request = resolveAdventureAction(atShop, { kind: 'request', target: item });
+    expect(request.world.inventory).not.toContain(item);
+    expect(getAdventureView(request.world).scene).not.toMatch(item === 'tray' ? /烤盘映出/ : /摆着一盏/);
+    expect(replayAdventureWorld(request.world.actionHistory)).toEqual(request.world);
+    const unattended = play([{ kind: 'inspect', target: 'lantern' }, { kind: 'ask-boatman', target: 'ferrykeeper' }], carrying);
+    expect(resolveAdventureAction(unattended, { kind: 'use', target: item, topic: 'return' }).accepted).toBe(false);
+  });
+
+  it.each(['borrowed', 'reflected', 'relay'] as const)('repairs after a %s welcome once, preserving its route, lodging and ending', (route) => {
+    const setup: AdventureAction[] = route === 'relay' ? [...landingIntro, { kind: 'inspect', target: 'windows' },
+      { kind: 'travel', target: 'inn' }, { kind: 'help', target: 'innkeeper', topic: 'welcome' },
+      { kind: 'travel', target: 'bakery' }, { kind: 'help', target: 'baker', topic: 'welcome' },
+      { kind: 'travel', target: 'landing' }, { kind: 'use', target: 'windows' },
+    ] : [...(route === 'reflected' ? [{ kind: 'travel', target: 'bakery' }, { kind: 'request', target: 'tray' }] satisfies AdventureAction[] : []),
+      { kind: 'travel', target: 'inn' }, { kind: 'request', target: 'hand-lamp' },
+      ...landingIntro, { kind: 'use', target: route === 'reflected' ? 'tray' : 'hand-lamp' }];
+    const welcomed = play(setup);
+    expect(resolveAdventureAction(welcomed, { kind: 'use', target: 'lantern' }).accepted).toBe(false);
+    const inspected = act(welcomed, { kind: 'inspect', target: 'lantern' });
+    expect(resolveAdventureAction(inspected, { kind: 'use', target: 'lantern' }).accepted).toBe(false);
+    const ready = play([{ kind: 'travel', target: 'bakery' }, { kind: 'request', target: 'repair-kit' }, { kind: 'travel', target: 'landing' }], inspected);
+    const repaired = resolveAdventureAction(ready, { kind: 'use', target: 'lantern' });
+    expect(repaired.world.flags).toContain('repair-after-welcome');
+    expect(repaired.world.flags).toContain(`welcome-${route}`);
+    expect(repaired.world.flags).not.toContain('welcome-repaired');
+    expect(repaired.world.knownFactIds).toContain('repair-after-welcome');
+    expect(repaired.world.knownFactIds.filter((fact) => fact === 'welcome-reward')).toHaveLength(1);
+    expect(repaired.world.coins).toBe(welcomed.coins);
+    expect(repaired.world.inventory).not.toContain('repair-kit');
+    expect(repaired.observation).not.toMatch(/渡船.*靠岸|给.*铺位/);
+    expect(resolveAdventureAction(repaired.world, { kind: 'use', target: 'lantern' }).changed).toBe(false);
+    expect(resolveAdventureAction(repaired.world, { kind: 'inspect', target: 'lantern' }).observation).not.toContain('湿');
+    expect(replayAdventureWorld(repaired.world.actionHistory)).toEqual(repaired.world);
+    const ended = play(farewell, repaired.world);
+    expect(ended.ending?.id).toBe(route === 'relay' ? 'shared-light' : 'first-light');
+    expect(ended.ending?.text).toContain(route === 'relay' ? '窗灯' : route === 'reflected' ? '烤盘' : '手提灯');
+    expect(ended.ending?.text).toContain('补修');
+    expect(replayAdventureWorld(ended.actionHistory)).toEqual(ended);
+  });
+
 });

@@ -183,6 +183,28 @@ describe('adventure controller atomic turns', () => {
     expect(root.querySelector('[role="log"]')!.textContent).toContain('终于找到暖和的地方');
   });
 
+  it('surfaces new observations before artwork and marks unseen results without changing the reading panel', async () => {
+    turn.mockImplementation(async (input) => ({ ...result(input), messages: [
+      { id: 'result', role: 'assistant', kind: 'observation', speaker: '见闻', text: '掌柜说五枚铜币住一晚，也可以帮工换宿。' },
+      { id: 'reply', role: 'assistant', kind: 'dialogue', speaker: '小Z', text: '我们可以选帮工。' },
+    ] }));
+    click('panel-chat');
+    write('去问问住宿'); submit(); await tick();
+    expect(root.querySelector('.pet-adventure')!.getAttribute('data-panel')).toBe('chat');
+    expect(root.querySelector('[data-adventure-action="panel-scene"]')!.textContent).toContain('新见闻');
+    const latest = root.querySelector('[aria-label="最近发生的事"]')!;
+    const art = root.querySelector('[data-adventure-scroll="scene"] .pet-adventure__art')!;
+    expect(latest.compareDocumentPosition(art) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    click('diary');
+    const notes = root.querySelector<HTMLTextAreaElement>('[data-adventure-field="notes"]')!;
+    notes.value = '先比较两种安排'; notes.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(root.querySelector('[data-adventure-action="scene"]')!.textContent).toContain('新见闻');
+    click('scene');
+    expect(root.querySelector('[data-adventure-action="panel-scene"]')!.textContent).not.toContain('新见闻');
+    click('diary');
+    expect(root.querySelector<HTMLTextAreaElement>('[data-adventure-field="notes"]')!.value).toBe('先比较两种安排');
+  });
+
   it('retains a typed end-night action on retry and saves the ending only once', async () => {
     turn.mockImplementationOnce(async (input) => ({ ...result(input),
       world: resolveAdventureAction(result(input).world, { kind: 'help', target: 'innkeeper', topic: 'work' }).world,

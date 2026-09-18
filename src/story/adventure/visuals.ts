@@ -54,7 +54,10 @@ export function getAdventureVisuals(world: AdventureWorld): AdventureVisuals {
   const has = (flag: string) => world.flags.includes(flag);
   const night = world.phase !== 'dusk';
   const route = has('welcome-complete') ? routes.find((candidate) => has(`welcome-${candidate}`) && knows(`welcome-${candidate}`)) : undefined;
-  const scene = world.location === 'landing' && route
+  const repairedAfterWelcome = has('repair-after-welcome') && knows('repair-after-welcome');
+  const repairMemory = repairedAfterWelcome ? visual('landing-repaired', '迎客之后补修的岸灯', '先前的办法已经迎来了旅客，之后我们才换好灯芯、固定挡雨片，补修旧岸灯。') : undefined;
+  const scene = world.location === 'landing' && repairMemory ? repairMemory
+    : world.location === 'landing' && route
     ? visual(`landing-${route}`, routeCaptions[route][0], routeCaptions[route][1])
     : route === 'relay' && (world.location === 'inn' || world.location === 'bakery')
       ? visual(`${world.location}-relay`, `${LOCATION_LABELS[world.location]} · 临河窗灯`, '迎接结束后，临河窗边的灯仍然亮着。')
@@ -75,7 +78,8 @@ export function getAdventureVisuals(world: AdventureWorld): AdventureVisuals {
   if (knows('arrival')) memories.push(visual('arrival', '最初的接通', '刚到风铃广场时，我们隔着通话窗口重新听见了彼此。'));
   if (has('inn-work-done') && knows('lodging-earned')) memories.push(visual('inn-work', '整理好餐厅的那一刻', '我们整理了餐桌、椅子和杯子，换来今晚安心的住处。'));
   if (has('bakery-work-done') && knows('bakery-helped')) memories.push(visual('bakery-work', '面包房里的一次帮忙', '我们帮忙装好面包、收好雨棚，挣到了两枚铜币。'));
-  if (route) memories.push(visual(`landing-${route}`, routeCaptions[route][0], routeCaptions[route][1]));
+  if (route) memories.push(visual(`landing-${route}`, routeCaptions[route][0], repairedAfterWelcome ? routeCaptions[route][1].replace('旧岸灯仍未修好', '迎接时旧岸灯还未修好') : routeCaptions[route][1]));
+  if (repairMemory) memories.push(repairMemory);
   if (has('night-prepared') || world.ending?.id === 'quiet-night') memories.push(visual('quiet-night', '炉边夜话', '铺好软被，把通话窗口挪近，慢慢聊起一起走过的这一夜。'));
   if (world.ending && knows('guestbook-two')) memories.push(visual('guestbook', '客簿上的同行者', '道过晚安以后，客簿留下了“两位同行，一位住宿”。'));
   const lastAction = world.actionHistory[world.actionHistory.length - 1];
@@ -83,7 +87,8 @@ export function getAdventureVisuals(world: AdventureWorld): AdventureVisuals {
   const momentKey = world.ending ? 'guestbook' : has('night-prepared') ? 'quiet-night'
     : workAction && lastAction.target === 'innkeeper' && world.location === 'inn' && has('inn-work-done') ? 'inn-work'
     : workAction && lastAction.target === 'baker' && world.location === 'bakery' && has('bakery-work-done') ? 'bakery-work'
-    : lastAction?.kind === 'inspect' && lastAction.target === 'lantern' && knows('lantern-damage') ? 'lantern-damage'
+    : repairMemory && lastAction && ['use', 'help', 'inspect'].includes(lastAction.kind) && ['lantern', 'repair-kit'].includes(lastAction.target ?? '') ? 'landing-repaired'
+    : lastAction?.kind === 'inspect' && lastAction.target === 'lantern' && knows('lantern-damage') && !has('welcome-repaired') ? 'lantern-damage'
     : lastAction && ['request', 'buy', 'inspect'].includes(lastAction.kind) ? lastAction.target : undefined;
   return { scene, presentNpc, characters, items, discoveries, memories,
     moment: [...memories, ...discoveries, ...items].find((entry) => entry.key === momentKey) };
