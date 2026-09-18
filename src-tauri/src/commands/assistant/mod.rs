@@ -377,6 +377,7 @@ pub(crate) fn begin_task_at(
     })
 }
 impl TaskGuard {
+    #[cfg(test)]
     pub(crate) fn workspace_path(&self) -> &Path {
         &self.workspace
     }
