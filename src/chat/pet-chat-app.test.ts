@@ -98,6 +98,18 @@ async function selectChatAttachment(root: HTMLElement, files: readonly File[]): 
 	});
 }
 
+function currentSessionId(root: HTMLElement): string {
+	const id = root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId;
+	if (!id) throw new Error("Expected an active session");
+	return id;
+}
+
+function visibleMessageId(root: HTMLElement, index = 0): string {
+	const id = root.querySelectorAll<HTMLElement>('[data-chat-message]')[index]?.dataset.chatMessageId;
+	if (!id) throw new Error("Expected a visible message");
+	return id;
+}
+
 function openSessionContextMenu(root: HTMLElement, sessionId: string, init: MouseEventInit = {}): MouseEvent {
 	const row = root.querySelector<HTMLButtonElement>(
 		`[data-chat-session-row][data-chat-session-id="${sessionId}"]`,
@@ -1512,10 +1524,10 @@ describe("pet-chat-app", () => {
 				role: "assistant",
 				content: "我听到啦。等接上模型后，我就能更认真地陪你聊天了。",
 				includeInAiHistory: true,
-				parentId: "message-1",
+				parentId: visibleMessageId(root),
 			},
 		]);
-		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-2");
+		expect(snapshot.sessions[0]?.currentMessageId).toBe(visibleMessageId(root, 1));
 	});
 
 	it("persists selected image attachments with the sent user message", async () => {
@@ -1569,7 +1581,7 @@ describe("pet-chat-app", () => {
 					sizeBytes: 5,
 					width: 640,
 					height: 480,
-					storageRef: expect.stringMatching(/^chat\/attachments\/session-\d+\/attachment-\d+\.png$/),
+					storageRef: expect.stringMatching(/^chat\/attachments\/session-[a-f0-9-]+\/attachment-[a-f0-9-]+\.png$/),
 				}),
 			]);
 			expect(session?.messages[0]?.attachments?.[0]?.dataUrl).toBeUndefined();
@@ -1650,7 +1662,7 @@ describe("pet-chat-app", () => {
 					{ type: "text", text: "看看这张图。" },
 					{
 						type: "image",
-						attachmentId: "attachment-1",
+						attachmentId: root.querySelector<HTMLElement>("[data-chat-message-attachment-id]")?.dataset.chatMessageAttachmentId,
 						mediaType: "image/png",
 						name: "sketch.png",
 						sizeBytes: 5,
@@ -2107,7 +2119,7 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("renders custom conversation titles as escaped text in menus and dialogs", () => {
+	it("renders custom conversation titles as escaped text in menus and dialogs", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -2142,6 +2154,7 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
+		await vi.waitFor(() => expect(currentSessionId(root)).toBe("session-1"));
 		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
 
@@ -2342,10 +2355,10 @@ describe("pet-chat-app", () => {
 		expect(JSON.stringify(submittedMessages)).toContain("data:image/png;base64,Zmlyc3QucG5n");
 		expect(traceStore.listRecent()).toContainEqual(
 			expect.objectContaining({
-				traceId: "chat:session-1:message-1",
+				traceId: `chat:${currentSessionId(root)}:${visibleMessageId(root)}`,
 				step: "request-assembly",
-				conversationId: "session-1",
-				messageId: "message-1",
+				conversationId: currentSessionId(root),
+				messageId: visibleMessageId(root),
 				result: "ok",
 				payloadSummary: expect.objectContaining({
 					visibleMessageCount: 1,
@@ -2590,14 +2603,14 @@ describe("pet-chat-app", () => {
 		expect(onPresenceFeedback).toHaveBeenCalledWith({
 			type: "presence-started",
 			slot: "thinking",
-			conversationId: "session-1",
-			messageId: "message-1",
+			conversationId: currentSessionId(root),
+			messageId: visibleMessageId(root),
 		});
 		expect(onPresenceFeedback).toHaveBeenCalledWith({
 			type: "presence-ended",
 			slot: "thinking",
-			conversationId: "session-1",
-			messageId: "message-1",
+			conversationId: currentSessionId(root),
+			messageId: visibleMessageId(root),
 			reason: "first-text-delta",
 		});
 		expect(submittedMessages).toEqual([
@@ -2762,16 +2775,16 @@ describe("pet-chat-app", () => {
 			expect(onPresenceFeedback).toHaveBeenCalledWith({
 				type: "presence-started",
 				slot: "thinking",
-				conversationId: "session-1",
-				messageId: "message-1",
+				conversationId: currentSessionId(root),
+				messageId: visibleMessageId(root),
 			});
 		});
 		expect(traceStore.listRecent()).toEqual(expect.arrayContaining([
 			expect.objectContaining({
-				traceId: "chat:session-1:message-1",
+				traceId: `chat:${currentSessionId(root)}:${visibleMessageId(root)}`,
 				step: "chat-lifecycle",
-				conversationId: "session-1",
-				messageId: "message-1",
+				conversationId: currentSessionId(root),
+				messageId: visibleMessageId(root),
 				result: "ok",
 				payloadSummary: expect.objectContaining({
 					eventType: "chat-started",
@@ -2780,10 +2793,10 @@ describe("pet-chat-app", () => {
 				}),
 			}),
 			expect.objectContaining({
-				traceId: "chat:session-1:message-1",
+				traceId: `chat:${currentSessionId(root)}:${visibleMessageId(root)}`,
 				step: "presence-routed",
-				conversationId: "session-1",
-				messageId: "message-1",
+				conversationId: currentSessionId(root),
+				messageId: visibleMessageId(root),
 				result: "ok",
 				payloadSummary: expect.objectContaining({
 					eventType: "chat-started",
@@ -3325,37 +3338,33 @@ describe("pet-chat-app", () => {
 
 		const snapshot = chatHistoryStore.getSnapshot();
 		expect(snapshot.sessions[0]?.messages.map((message) => ({
-			id: message.id,
 			role: message.role,
 			content: message.content,
 			parentId: message.parentId,
 		}))).toEqual([
 			{
-				id: "message-1",
 				role: "user",
 				content: "旧问题",
 				parentId: undefined,
 			},
 			{
-				id: "message-2",
 				role: "assistant",
 				content: "旧回复",
-				parentId: "message-1",
+				parentId: snapshot.sessions[0]?.messages[0]?.id,
 			},
 			{
-				id: "message-3",
 				role: "user",
 				content: "新问题",
 				parentId: undefined,
 			},
 			{
-				id: "message-4",
 				role: "assistant",
 				content: "新回复",
-				parentId: "message-3",
+				parentId: snapshot.sessions[0]?.messages[2]?.id,
 			},
 		]);
-		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-4");
+		expect(new Set(snapshot.sessions[0]?.messages.map((message) => message.id)).size).toBe(4);
+		expect(snapshot.sessions[0]?.currentMessageId).toBe(snapshot.sessions[0]?.messages[3]?.id);
 		expect(root.querySelector("[data-chat-branch-switcher]")?.textContent).toContain(
 			"2 / 2",
 		);
@@ -3367,7 +3376,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("新问题");
 		await vi.waitFor(() => {
 			expect(chatHistoryStore.getSnapshot().sessions[0]?.currentMessageId).toBe(
-				"message-2",
+				snapshot.sessions[0]?.messages[1]?.id,
 			);
 		});
 	});
@@ -3431,8 +3440,8 @@ describe("pet-chat-app", () => {
 			parentId: message.parentId,
 		}))).toEqual([
 			{ role: "user", content: "再说一次", parentId: undefined },
-			{ role: "assistant", content: "第一版回复", parentId: "message-1" },
-			{ role: "assistant", content: "第二版回复", parentId: "message-1" },
+			{ role: "assistant", content: "第一版回复", parentId: visibleMessageId(root) },
+			{ role: "assistant", content: "第二版回复", parentId: visibleMessageId(root) },
 		]);
 		expect(root.querySelector("[data-chat-branch-switcher]")?.textContent).toContain(
 			"2 / 2",
@@ -3491,7 +3500,7 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(onPetEmotionSuggested).toHaveBeenCalledWith({
 				type: "pet-emotion-suggested",
-				conversationId: "session-1",
+				conversationId: currentSessionId(root),
 				emotion: "happy",
 				intensity: "medium",
 				reason: "assistant-reply",
@@ -3647,15 +3656,15 @@ describe("pet-chat-app", () => {
 			const events = await conversationStore.listActionEvents();
 			expect(events).toEqual([
 				expect.objectContaining({
-					sessionId: "session-1",
-					messageId: "message-2",
+					sessionId: currentSessionId(root),
+					messageId: visibleMessageId(root, 1),
 					eventKind: "pet-emotion-suggested",
 					emotion: "happy",
 					status: "suggested",
 				}),
 				expect.objectContaining({
-					sessionId: "session-1",
-					messageId: "message-2",
+					sessionId: currentSessionId(root),
+					messageId: visibleMessageId(root, 1),
 					eventKind: "pet-action-suggested",
 					actionToken: "feedback-shy",
 					emotion: "shy",
@@ -3807,7 +3816,7 @@ describe("pet-chat-app", () => {
 			const events = await conversationStore.listActionEvents();
 			expect(events).toEqual([
 				expect.objectContaining({
-					sessionId: "session-1",
+					sessionId: currentSessionId(root),
 					eventKind: "pet-action-suggested",
 					actionToken: "expression-happy",
 					emotion: "happy",
@@ -3871,12 +3880,12 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			conversationStore,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-failed",
-						conversationId: "session-1",
-						messageId: "message-1",
+						conversationId: input.conversationId!,
+						messageId: input.messageId!,
 						error: "missing-credential",
 						recoverable: true,
 						providerId: "openai-compatible",
@@ -4533,10 +4542,10 @@ describe("pet-chat-app", () => {
 			{
 				role: "assistant",
 				content: "我听到啦。等接上模型后，我就能更认真地陪你聊天了。",
-				parentId: "message-1",
+				parentId: visibleMessageId(root),
 			},
 		]);
-		expect(session?.currentMessageId).toBe("message-2");
+		expect(session?.currentMessageId).toBe(visibleMessageId(root, 1));
 	});
 
 	it("promotes a persisted empty conversation to a first-message fallback title", async () => {
@@ -4703,7 +4712,7 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(updateMessageContent).toHaveBeenCalledWith(expect.objectContaining({
 				content: "第一段，第二段",
-				messageId: "message-2",
+				messageId: visibleMessageId(root, 1),
 			}));
 		});
 
@@ -5042,7 +5051,7 @@ describe("pet-chat-app", () => {
 			const summaries = await backingStore.listSessions();
 			expect(summaries).toHaveLength(1);
 			expect(summaries[0]).toMatchObject({
-				id: "session-1",
+				id: currentSessionId(root),
 				messageCount: 1,
 			});
 		});

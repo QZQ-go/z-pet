@@ -64,6 +64,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let capability: AssistantCapability | undefined;
   let conversationId: string | undefined;
   let visibleTaskId: string | undefined;
+  let observedWorkTaskIds = new Set<string>();
   let slotKey = '';
   const disclosures = new Set<string>();
 
@@ -72,7 +73,8 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   }
 
   function currentTask(): AssistantTask | undefined {
-    return activeTask() ?? snapshot?.tasks.find((task) => task.id === visibleTaskId);
+    const task = activeTask() ?? snapshot?.tasks.find((task) => task.id === visibleTaskId);
+    return task && observedWorkTaskIds.has(task.id) ? task : undefined;
   }
 
   function toolbarHtml(): string {
@@ -130,11 +132,12 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   function spaceHtml(): string {
     if (!spaceOpen) return '';
+    const workTasks = snapshot?.tasks.filter((task) => observedWorkTaskIds.has(task.id)) ?? [];
     return `<section class="pet-chat-assistant__space" data-assistant-space-panel aria-label="${escapeHtml(companionName)}的空间">
       <div class="pet-chat-assistant__space-heading"><strong>${escapeHtml(companionName)}的空间</strong><button class="pet-ui-button pet-ui-button--ghost" data-assistant-open-workspace type="button"${!snapshot ? ' disabled' : ''}>在文件管理器中打开</button></div>
       ${snapshot ? `${disclosure('workspace-path', '空间位置', `<p class="pet-chat-assistant__path">${escapeHtml(snapshot.workspacePath)}</p>`)}
         <ul class="pet-chat-assistant__files" aria-label="空间文件">${snapshot.files.map((file) => `<li><div class="pet-chat-assistant__file-description"><span class="pet-chat-assistant__filename">${escapeHtml(file.name)}</span><span class="pet-chat-assistant__file-size">${formatBytes(file.bytes)}</span></div>${resultButtons(file.path)}</li>`).join('') || '<li class="pet-chat-assistant__notice">完成的文件会收在这里。</li>'}</ul>
-        ${snapshot.tasks.length ? disclosure('past-tasks', `最近任务 · ${snapshot.tasks.length}`, snapshot.tasks.map((task) => disclosure(`past-${task.id}`, `${STATUS_LABELS[task.status]} · ${task.title}`, operationsHtml(task.operations))).join('')) : ''}` : '<p class="pet-chat-assistant__notice">正在准备空间…</p>'}
+        ${workTasks.length ? disclosure('past-tasks', `最近任务 · ${workTasks.length}`, workTasks.map((task) => disclosure(`past-${task.id}`, `${STATUS_LABELS[task.status]} · ${task.title}`, operationsHtml(task.operations))).join('')) : ''}` : '<p class="pet-chat-assistant__notice">正在准备空间…</p>'}
     </section>`;
   }
 
@@ -180,8 +183,16 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       const next = await client.snapshot(requestedSuite);
       if (disposed || epoch !== generation || revision !== readRevision || next.suiteId !== suiteId) return;
       snapshot = next;
+      // Native creates a task for every model turn. Only approvals and real file
+      // operations belong in the chat's work UI; remember an observed approval
+      // while it is being resolved, and discard IDs no longer in the snapshot.
+      observedWorkTaskIds = new Set(next.tasks
+        .filter((task) => task.approval || task.operations.length > 0 || observedWorkTaskIds.has(task.id))
+        .map((task) => task.id));
       const running = next.tasks.find(isAssistantTaskActive);
-      if (running) visibleTaskId = running.id;
+      if (running) visibleTaskId = observedWorkTaskIds.has(running.id) ? running.id : undefined;
+      // Snapshots are newest first; a quick ordinary reply may finish between polls.
+      else if (next.tasks[0] && !observedWorkTaskIds.has(next.tasks[0].id)) visibleTaskId = undefined;
       if (!actionError) error = '';
     } catch {
       if (disposed || epoch !== generation || revision !== readRevision) return;
@@ -346,6 +357,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         snapshot = undefined;
         visibleTaskId = undefined;
         spaceOpen = false;
+        observedWorkTaskIds.clear();
         pendingAction = false;
         error = '';
         actionError = false;

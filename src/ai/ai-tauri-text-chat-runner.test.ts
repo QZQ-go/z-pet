@@ -241,6 +241,29 @@ describe("Tauri AI text chat runner", () => {
     expect(dispatch).toHaveBeenCalledOnce()
   })
 
+  test("uses assistant-safe task IDs and gives a retry a fresh task", async () => {
+    const channel = installNativeChannelHarness()
+    const requestIds: string[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async streamInvoke(_command, args) {
+        if (!args) throw new Error("Expected native command arguments")
+        requestIds.push(String(args.requestId))
+        channel.emit(0, { type: "completed", requestId: args.requestId })
+      },
+    })
+    const request = {
+      ...baseRequest,
+      suiteId: "pet-local-42",
+      trace: { traceId: "chat:conversation-1:message-1", conversationId: "conversation-1", messageId: "message-1" },
+    }
+    await collectText(runner(request))
+    await collectText(runner(request))
+
+    // assistant::begin_task only accepts these characters in its persisted task ID.
+    for (const requestId of requestIds) expect(requestId).toMatch(/^[a-zA-Z0-9_.-]{1,160}$/)
+    expect(new Set(requestIds).size).toBe(2)
+  })
+
   test("stops locally while a native operation is waiting for approval", async () => {
     installNativeChannelHarness()
     const abort = new AbortController()

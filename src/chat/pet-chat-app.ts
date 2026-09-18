@@ -59,8 +59,6 @@ import {
 	type ResolvedPetChatCompanionIdentity,
 } from './pet-chat-message-rendering';
 import {
-	createSequentialId,
-	findNextSequentialId,
 	getChildrenByParentId,
 	getCurrentMessageId,
 	getSessionTitle,
@@ -379,9 +377,6 @@ function renderDeleteDialog(session: PetChatSession | undefined, activeSessionId
 }
 
 export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptions = {}): PetChatAppController {
-	let nextMessageId = 1;
-	let nextSessionId = 1;
-	let nextAttachmentId = 1;
 	let thinkingSessionId: string | undefined;
 	const sessionDialogState = createPetChatSessionDialogStateController();
 	let activeSessionId = '';
@@ -709,30 +704,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		await options.onPetActionSuggested?.(event);
 	}
 
-  function syncNextIdsFromSessions(): void {
-    nextSessionId = findNextSequentialId('session', sessions.map((session) => session.id));
-    nextMessageId = findNextSequentialId('message', sessions.flatMap((session) => session.messages.map((message) => message.id)));
-  }
-
   function createMessageId(): string {
-    const id = createSequentialId('message', nextMessageId);
-
-    nextMessageId += 1;
-    return id;
+    // History is loaded lazily: unseen sessions and other windows can already
+    // own sequential IDs. New records must not depend on the loaded subset.
+    return `message-${crypto.randomUUID()}`;
   }
 
   function createSessionId(): string {
-    const id = createSequentialId('session', nextSessionId);
-
-    nextSessionId += 1;
-    return id;
+    return `session-${crypto.randomUUID()}`;
   }
 
   function createAttachmentId(): string {
-    const id = createSequentialId('attachment', nextAttachmentId);
-
-    nextAttachmentId += 1;
-    return id;
+    return `attachment-${crypto.randomUUID()}`;
   }
 
   function getBranchState(message: PetChatMessage, childrenByParentId: Map<string, PetChatMessage[]>): PetChatBranchState | undefined {
@@ -806,7 +789,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   function replaceHydratedSessions(nextSessions: readonly PetChatSession[], nextActiveSessionId: string | undefined): void {
     sessions.splice(0, sessions.length, ...nextSessions);
     persistence.replacePersistedSessionIds(nextSessions.map((session) => session.id));
-    syncNextIdsFromSessions();
 
     const activeSession = nextActiveSessionId
       ? sessions.find((session) => session.id === nextActiveSessionId)
@@ -873,7 +855,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     persistence.markSessionPersisted(session.id);
-    syncNextIdsFromSessions();
   }
 
   async function hydrateSessionOnDemand(sessionId: string): Promise<boolean> {
@@ -945,8 +926,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       render();
     }
   }
-
-  syncNextIdsFromSessions();
 
   const initialSession = sessions[0] ?? createSession();
   if (sessions.length === 0) {

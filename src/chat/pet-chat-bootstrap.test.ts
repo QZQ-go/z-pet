@@ -298,11 +298,11 @@ describe('pet chat bootstrap', () => {
     await vi.waitFor(() => {
       expect(onPetActionSuggested).toHaveBeenCalledWith({
         type: 'pet-action-suggested',
-        conversationId: 'session-1',
-        messageId: 'message-1',
+        conversationId: root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId,
+        messageId: root.querySelector<HTMLElement>('[data-chat-message="user"]')?.dataset.chatMessageId,
         intent: {
           schemaVersion: 1,
-          conversationId: 'session-1',
+          conversationId: root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId,
           suiteId: 'current-suite',
           source: 'classifier',
           reason: 'assistant-reply',
@@ -354,8 +354,8 @@ describe('pet chat bootstrap', () => {
       expect(onPresenceFeedback).toHaveBeenCalledWith({
         type: 'presence-started',
         slot: 'thinking',
-        conversationId: 'session-1',
-        messageId: 'message-1',
+        conversationId: root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId,
+        messageId: root.querySelector<HTMLElement>('[data-chat-message="user"]')?.dataset.chatMessageId,
       });
     });
   });

@@ -350,7 +350,7 @@ async function* streamNativeChatChannel(
   request: AiTextStreamRequest,
 ): AsyncGenerator<AiTextStreamChunk> {
   // A retry of the same message is a new task and must not inherit its grants.
-  const requestId = `chat:${crypto.randomUUID()}`
+  const requestId = `chat-${crypto.randomUUID()}`
   let terminal: "completed" | "cancelled" | undefined
   let commandSettled = false
   let commandError: unknown

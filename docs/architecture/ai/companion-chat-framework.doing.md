@@ -2,7 +2,7 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-15
+> 最后更新：2026-09-18
 
 ## 方向与事实源
 
@@ -61,6 +61,8 @@ flowchart TD
 - `CompanionAgentAdapter`：`backendId` 与 `streamTurn(request)`；当前 backend 为 `z-pet-gateway`。
 
 `turnId` 表示本次调用；当前 `messageId` 仍与原 UI lifecycle 相同，通常为触发本轮的用户消息 ID。UI 另外分配 assistant 消息 ID。trace ID 保持原有用途；每次原生请求另分配随机 requestId，作为持久工作任务 ID，重试不会复用历史授权。
+
+聊天 UI 新建会话、消息和附件分别使用 `session-<UUID>`、`message-<UUID>`、`attachment-<UUID>`，不从已加载历史推算下一个编号。历史按摘要和活动会话惰性加载，未加载消息以及其他窗口也占用数据库的全局 ID；旧记录 ID 和 parent/current-message 引用保持兼容。原生 requestId 使用符合助理校验的 `chat-<UUID>`，不复用包含冒号的 trace ID。
 
 ## 事件处理规则
 

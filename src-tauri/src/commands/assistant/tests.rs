@@ -68,6 +68,20 @@ async fn execute(guard: &mut TaskGuard, name: &str, args: Value) -> Value {
         Err(value) => value,
     }
 }
+#[test]
+fn chat_request_ids_can_start_assistant_tasks() {
+    let f = Fixture::new();
+    let id = "chat-1ce5caa6-9313-4fe7-b5a6-54f61c569473";
+    let task = f.task(id);
+    assert!(task.state.lock().unwrap().active.contains_key(id));
+    assert!(begin_task_at(
+        &f.0.join("app"),
+        "pet-1",
+        "chat:1ce5caa6-9313-4fe7-b5a6-54f61c569473",
+        "pet-chat",
+        "hello",
+    ).is_err());
+}
 #[tokio::test]
 async fn workspace_persists_and_another_pet_never_inherits_it() {
     let f = Fixture::new();

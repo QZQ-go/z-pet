@@ -52,6 +52,45 @@ function click(root: HTMLElement, selector: string) {
 }
 
 describe('assistant chat state and authorization', () => {
+  it.each(['running', 'completed', 'failed', 'cancelled', 'interrupted'] as const)(
+    'keeps an ordinary %s chat out of task cards and workspace work history', async (status) => {
+      const task = { ...waitingTask(), title: '你好', status: 'running' as const, approval: null };
+      const f = createClient(fixture('pet-a', [task]));
+      const { root, controller } = mount(f.client);
+      await controller.refresh();
+      expect(root.querySelector('[data-assistant-task]')).toBeNull();
+      f.set(fixture('pet-a', [{ ...task, status }]));
+      await controller.refresh();
+      expect(root.querySelector('[data-assistant-task]')).toBeNull();
+      click(root, '[data-assistant-space]');
+      expect(root.querySelector('[data-assistant-disclosure="past-tasks"]')).toBeNull();
+    },
+  );
+
+  it.each(['running', 'completed'] as const)('shows file work and hides its card when a later ordinary chat is %s', async (status) => {
+    const chat = { ...waitingTask(), status: 'running' as const, approval: null };
+    const f = createClient(fixture('pet-a', [chat]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-task]')).toBeNull();
+    const work = { ...chat, operations: [{ id: 'op-1', tool: 'create_text_file', path: '/local/result.md', code: 'created', ok: true, at: 1, bytes: 10, backupPath: null }] };
+    f.set(fixture('pet-a', [work]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-open]')?.getAttribute('data-assistant-open')).toBe('/local/result.md');
+    f.set(fixture('pet-a', [{ ...work, status: 'completed' }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-task-status="completed"]')).not.toBeNull();
+    f.set(fixture('pet-a', [{ ...chat, id: 'ordinary-chat', status }, { ...work, status: 'completed' }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-task]')).toBeNull();
+    f.set(fixture('pet-a', [{ ...chat, id: 'ordinary-chat', status: 'completed' }, { ...work, status: 'completed' }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-task]')).toBeNull();
+    click(root, '[data-assistant-space]');
+    expect(root.textContent).toContain('最近任务 · 1');
+    expect(root.querySelector('[data-assistant-open]')).not.toBeNull();
+  });
+
   it('discloses the real directory, operation, task and remote reading before approval', async () => {
     const { client } = createClient();
     const { root, controller } = mount(client);
