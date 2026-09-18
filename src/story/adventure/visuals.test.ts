@@ -88,6 +88,14 @@ describe('Windbell visual knowledge and continuity', () => {
     expect(getAdventureVisuals(eaten).items.map((item) => item.key)).not.toContain('bread');
   });
 
+  it('credits bakery bagging to the pair without assigning the awning to them', () => {
+    const world = play([{ kind: 'travel', target: 'bakery' }, { kind: 'help', target: 'baker', topic: 'work' }]);
+    const memory = getAdventureVisuals(world).memories.find((item) => item.key === 'bakery-work');
+    expect(memory?.description).toContain('我们帮忙按大小装好面包');
+    expect(memory?.description).toContain('麦叔自己收好雨棚');
+    expect(memory?.description).not.toContain('我们帮忙收好雨棚');
+  });
+
   it('does not turn a short rest into a farewell and forgets farewell artwork when reopened', () => {
     const settled = play(lodging);
     expect(getAdventureVisuals(settled).moment?.key).toBe('inn-work');

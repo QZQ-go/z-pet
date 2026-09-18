@@ -77,7 +77,7 @@ export function getAdventureVisuals(world: AdventureWorld): AdventureVisuals {
   const memories: AdventureVisual[] = [];
   if (knows('arrival')) memories.push(visual('arrival', '最初的接通', '刚到风铃广场时，我们隔着通话窗口重新听见了彼此。'));
   if (has('inn-work-done') && knows('lodging-earned')) memories.push(visual('inn-work', '整理好餐厅的那一刻', '我们整理了餐桌、椅子和杯子，换来今晚安心的住处。'));
-  if (has('bakery-work-done') && knows('bakery-helped')) memories.push(visual('bakery-work', '面包房里的一次帮忙', '我们帮忙装好面包、收好雨棚，挣到了两枚铜币。'));
+  if (has('bakery-work-done') && knows('bakery-helped')) memories.push(visual('bakery-work', '面包房里的一次帮忙', '我们帮忙按大小装好面包，麦叔自己收好雨棚，挣到了两枚铜币。'));
   if (route) memories.push(visual(`landing-${route}`, routeCaptions[route][0], repairedAfterWelcome ? routeCaptions[route][1].replace('旧岸灯仍未修好', '迎接时旧岸灯还未修好') : routeCaptions[route][1]));
   if (repairMemory) memories.push(repairMemory);
   if (has('night-prepared') || world.ending?.id === 'quiet-night') memories.push(visual('quiet-night', '炉边夜话', '铺好软被，把通话窗口挪近，慢慢聊起一起走过的这一夜。'));

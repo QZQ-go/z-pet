@@ -292,10 +292,15 @@ describe('Windbell world: authored knowledge and player agency', () => {
   });
 
   it('allows bakery-first paid lodging and does not pay twice for repeated work', () => {
-    let world = play([
-      { kind: 'travel', target: 'bakery' },
-      { kind: 'help', target: 'baker', topic: 'work' },
-    ]);
+    let world = play([{ kind: 'travel', target: 'bakery' }, { kind: 'inspect', target: 'notice' }]);
+    expect(getAdventureView(world).suggestions).toContain('帮面包师把面包按大小装袋');
+    expect(getAdventureView(world).knownFacts.join('\n')).toContain('面包师会在一旁自己收雨棚');
+    const work = resolveAdventureAction(world, { kind: 'help', target: 'baker', topic: 'work' });
+    expect(work.accepted).toBe(true);
+    expect(work.observation).toContain('小Z上手按大小把面包装袋');
+    expect(work.observation).toContain('麦叔在一旁自己收好雨棚');
+    expect(work.observation).not.toContain('一起收好雨棚');
+    world = work.world;
     expect(world.coins).toBe(5);
     const repeated = resolveAdventureAction(world, { kind: 'help', target: 'baker', topic: 'work' });
     expect(repeated.world).toBe(world);

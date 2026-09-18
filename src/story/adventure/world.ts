@@ -153,7 +153,7 @@ function suggestions(world: AdventureWorld): string[] {
     if (!welcomed && knows(world, 'welcome-purpose') && !has(world, 'tray-loaned')) return ['借烤盘配合灯光试试', quiet];
     if (!welcomed && (owns(world, 'tray') || has(world, 'bakery-recruited'))) return [returnToLanding, quiet];
     if (welcomed) return [quiet, '回旅店坐坐'];
-    if (!has(world, 'bakery-work-done')) return [knows(world, 'bakery-work') ? '帮麦叔收好面包和雨棚' : '问问麦叔需不需要帮忙', '去旅店看看'];
+    if (!has(world, 'bakery-work-done')) return [knows(world, 'bakery-work') ? '帮麦叔把面包按大小装袋' : '问问麦叔需不需要帮忙', '去旅店看看'];
     return [has(world, 'lodging') ? '去河岸看看' : '回旅店安排住宿', quiet];
   }
   if (ferrykeeperAway(world)) return ['陪小Z聊聊眼前的景色', '你觉得我们接下来怎么做？'];
@@ -197,7 +197,7 @@ export function getAdventureView(world: AdventureWorld): AdventureView {
   if (world.location === 'inn' && has(world, 'lodging')) scene += ' 岚姨已经替小Z留好今晚的铺位。';
   if (world.location === 'inn' && has(world, 'inn-work-done')) scene = scene.replace('整理客簿', '翻看客簿') + ' 餐厅的桌椅和杯子已经收拾整齐。';
   if (world.location === 'inn' && has(world, 'lamp-loaned') && !has(world, 'hand-lamp-returned')) scene = scene.replace('旁边摆着一盏有玻璃罩的手提灯。', '柜台上留着借出手提灯后的圆形印子。');
-  if (world.location === 'bakery' && has(world, 'bakery-work-done')) scene = scene.replace('麦叔正把面包装袋', '面包已经装袋、雨棚已经收好，麦叔擦着手');
+  if (world.location === 'bakery' && has(world, 'bakery-work-done')) scene = scene.replace('麦叔正把面包装袋', '面包已经装袋，麦叔也自己收好了雨棚，正擦着手');
   if (world.location === 'bakery' && has(world, 'tray-loaned') && !has(world, 'tray-returned')) scene = scene.replace('柜台上的烤盘映出小Z歪歪的倒影', '柜台上留着麦叔擦烤盘用的小布巾');
   if (world.location === 'bakery' && has(world, 'kit-acquired')) scene = scene.replace('炉旁挂着一个小布包', '炉旁的材料挂钩已经空了');
   if (has(world, 'welcome-relay') && (world.location === 'inn' || world.location === 'bakery')) scene = scene.replace('临河窗还没有点灯', '临河窗的灯依然亮着');
@@ -479,10 +479,10 @@ export function resolveAdventureAction(world: AdventureWorld, input: AdventureAc
             : '麦叔听完小Z一起亮灯的提议，摸了摸面包篮：“我愿意试试。先和那边商量好，别各忙各的。”他答应等阿澈招呼时点亮临河窗灯，再把面包送下去。';
         } else observation = FACTS['baker-assumption'];
       } else if (action.kind === 'help') {
-        if (has(world, 'bakery-work-done')) observation = '面包已经装好，雨棚也收妥了。麦叔道了声谢，这份活儿和报酬都已经结清。';
+        if (has(world, 'bakery-work-done')) observation = '面包已经装好，麦叔也自己收妥了雨棚。他道了声谢，这份装袋的活儿和报酬都已经结清。';
         else {
           flag(next, 'bakery-work-done'); next.coins += 2; learn(next, 'bakery-helped');
-          observation = '小Z按大小把面包装袋，和麦叔一起收好雨棚。麦叔把两枚铜币放在她掌心：“这份工钱，说好的。”她数了数钱袋，朝通话窗口轻轻碰了一下。'; emotion = 'happy';
+          observation = '小Z上手按大小把面包装袋，麦叔在一旁自己收好雨棚。麦叔把两枚铜币放在她掌心：“这份工钱，说好的。”她数了数钱袋，朝通话窗口轻轻碰了一下。'; emotion = 'happy';
         }
       } else if (topic === 'materials') {
         learn(next, 'repair-materials');
@@ -493,7 +493,7 @@ export function resolveAdventureAction(world: AdventureWorld, input: AdventureAc
         observation = has(world, 'tray-loaned') && !has(world, 'tray-returned') ? '麦叔已经借出这面烤盘，没有再借第二面。'
           : '麦叔敲了敲烤盘：“这是擦亮的金属盘，能反光，自己不会亮。需要的话可以向我借，别放进水里，做完带回来。”烤盘仍在柜台上。';
       } else if (topic === 'feelings' && knows(world, 'welcome-purpose')) { learn(next, 'baker-assumption'); observation = FACTS['baker-assumption']; }
-      else { learn(next, 'bakery-work'); observation = '麦叔指了指面包袋和雨棚：“帮我收完这摊，工钱两枚铜币。想买面包的话，一只一枚，刚出炉的。”'; }
+      else { learn(next, 'bakery-work'); observation = '麦叔指了指面包袋，又朝雨棚走去：“帮我把面包按大小装袋，我来收雨棚。工钱两枚铜币。想买面包的话，一只一枚，刚出炉的。”'; }
     } else {
       learn(next, 'welcome-purpose');
       if (action.kind === 'help' && topic === 'relay') {
