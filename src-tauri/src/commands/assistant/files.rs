@@ -5,7 +5,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
 pub(super) const MAX_TEXT: usize = 24 * 1024;
-pub(super) const MAX_ENTRIES: usize = 400;
+pub(super) const MAX_WRITE: usize = 256 * 1024;
+pub(super) const MAX_FILE: usize = 4 * 1024 * 1024;
 pub(super) const MAX_SCAN: usize = 1500;
 pub(super) const MAX_SCAN_BYTES: usize = 4 * 1024 * 1024;
 pub(super) type Result<T> = std::result::Result<T, &'static str>;
@@ -142,6 +143,13 @@ impl Directory {
         file_identity(&file)?;
         Ok(file)
     }
+    pub(super) fn create_directory(&self, name: &str) -> Result<()> {
+        self.validate()?;
+        platform::create_directory(&self.file, &self.path, name)?;
+        self.validate()?;
+        Directory::open(&self.path.join(name))?;
+        Ok(())
+    }
     pub(super) fn create(&self, name: &str, bytes: &[u8], cancel: impl Fn() -> bool) -> Result<()> {
         self.validate()?;
         if cancel() {
@@ -180,13 +188,7 @@ pub(super) fn inspect(path: &Path) -> Result<Identity> {
     }
 }
 
-pub(super) fn read(path: &Path) -> Result<(String, String)> {
-    read_expected(path, None)
-}
 pub(super) fn read_expected(path: &Path, expected: Option<&Identity>) -> Result<(String, String)> {
-    if !text_path(path) {
-        return Err("unsupported-file-type");
-    }
     let parent = Directory::open(path.parent().ok_or("invalid-path")?)?;
     let file = parent.target(
         path.file_name()
@@ -201,15 +203,15 @@ pub(super) fn read_expected(path: &Path, expected: Option<&Identity>) -> Result<
     if before.directory {
         return Err("unsupported-file-type");
     }
-    if before.len > MAX_TEXT as u64 {
+    if before.len > MAX_FILE as u64 {
         return Err("content-too-large");
     }
     let mut bytes = Vec::new();
     (&file)
-        .take((MAX_TEXT + 1) as u64)
+        .take((MAX_FILE + 1) as u64)
         .read_to_end(&mut bytes)
         .map_err(|_| "io-error")?;
-    if bytes.len() > MAX_TEXT {
+    if bytes.len() > MAX_FILE {
         return Err("content-too-large");
     }
     if file_identity(&file)? != before {
@@ -234,11 +236,8 @@ pub(super) fn create(path: &Path, content: &str, cancel: impl Fn() -> bool) -> R
         cancel,
     )
 }
-fn validate_content(path: &Path, content: &str) -> Result<()> {
-    if !text_path(path) {
-        return Err("unsupported-file-type");
-    }
-    if content.len() > MAX_TEXT {
+fn validate_content(_path: &Path, content: &str) -> Result<()> {
+    if content.len() > MAX_WRITE {
         return Err("content-too-large");
     }
     if content.contains('\0') {
@@ -276,18 +275,18 @@ pub(super) fn update_expected(
     if expected_identity.is_some_and(|e| e != &before) {
         return Err("resource-changed");
     }
-    if before.directory || before.len > MAX_TEXT as u64 {
+    if before.directory || before.len > MAX_FILE as u64 {
         return Err("content-too-large");
     }
     let mut original = Vec::new();
     (&mut file)
-        .take((MAX_TEXT + 1) as u64)
+        .take((MAX_FILE + 1) as u64)
         .read_to_end(&mut original)
         .map_err(|_| "io-error")?;
     if std::str::from_utf8(&original).map_or(true, |s| s.contains('\0')) {
         return Err("not-utf8-text");
     }
-    if original.len() > MAX_TEXT || hash(&original) != expected {
+    if original.len() > MAX_FILE || hash(&original) != expected {
         return Err("content-conflict");
     }
     if file_identity(&file)? != before {
@@ -442,6 +441,15 @@ mod platform {
         }
         Ok(file)
     }
+    pub(super) fn create_directory(parent: &File, _path: &Path, name: &str) -> Result<()> {
+        let name = cstr(name.as_bytes())?;
+        if unsafe { libc::mkdirat(parent.as_raw_fd(), name.as_ptr(), 0o700) } != 0 {
+            if std::io::Error::last_os_error().raw_os_error() != Some(libc::EEXIST) {
+                return Err(map_error());
+            }
+        }
+        Ok(())
+    }
     pub(super) fn names(file: &File, _path: &Path) -> Result<Vec<String>> {
         let fd = unsafe {
             libc::openat(
@@ -571,6 +579,14 @@ mod platform {
             ((info.index_high as u64) << 32) | info.index_low as u64,
         ))
     }
+    pub(super) fn create_directory(_parent: &File, path: &Path, name: &str) -> Result<()> {
+        validate(path)?;
+        match fs::create_dir(path.join(name)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+            Err(_) => Err("io-error"),
+        }
+    }
     pub(super) fn open_directory(path: &Path) -> Result<File> {
         validate(path)?;
         let mut opts = fs::OpenOptions::new();
@@ -632,4 +648,84 @@ mod platform {
     pub(super) fn remove_created(_parent: &File, path: &Path, name: &str, _file: &File) {
         let _ = fs::remove_file(path.join(name));
     }
+}
+
+/// Create missing parents one component at a time with no-follow directory handles.
+pub(super) fn create_parents(path: &Path, cancel: impl Fn() -> bool) -> Result<()> {
+    let parent = path.parent().ok_or("invalid-path")?;
+    let mut missing = Vec::new();
+    let mut existing = parent;
+    loop {
+        match Directory::open(existing) {
+            Ok(_) => break,
+            Err("not-found") => {
+                missing.push(
+                    existing
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .ok_or("invalid-path")?
+                        .to_owned(),
+                );
+                existing = existing.parent().ok_or("invalid-path")?;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    let mut current = existing.to_owned();
+    for name in missing.into_iter().rev() {
+        if cancel() {
+            return Err("cancelled");
+        }
+        Directory::open(&current)?.create_directory(&name)?;
+        current.push(name);
+    }
+    Ok(())
+}
+
+pub(super) fn existing_ancestor(path: &Path) -> Result<PathBuf> {
+    let mut current = path;
+    loop {
+        match inspect(current) {
+            Ok(_) => return Ok(current.to_owned()),
+            Err("not-found") => current = current.parent().ok_or("invalid-path")?,
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+pub(super) fn safe_to_open(path: &Path) -> bool {
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(
+        ext.as_str(),
+        "txt"
+            | "md"
+            | "markdown"
+            | "json"
+            | "csv"
+            | "tsv"
+            | "log"
+            | "yaml"
+            | "yml"
+            | "toml"
+            | "xml"
+            | "pdf"
+            | "png"
+            | "jpg"
+            | "jpeg"
+            | "webp"
+            | "gif"
+            | "bmp"
+            | "mp3"
+            | "mp4"
+            | "wav"
+            | "docx"
+            | "xlsx"
+            | "pptx"
+            | "odt"
+            | "ods"
+    )
 }

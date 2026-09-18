@@ -80,7 +80,8 @@ fn chat_request_ids_can_start_assistant_tasks() {
         "chat:1ce5caa6-9313-4fe7-b5a6-54f61c569473",
         "pet-chat",
         "hello",
-    ).is_err());
+    )
+    .is_err());
 }
 #[tokio::test]
 async fn workspace_persists_and_another_pet_never_inherits_it() {
@@ -588,8 +589,534 @@ async fn case_aliases_cannot_bypass_denial_or_private_app_data() {
 
 #[test]
 fn space_window_can_browse_but_cannot_control_work_or_permissions() {
-    for label in ["pet-chat", "pet-assistant-space", "pet-console", "main", "unknown"] {
-        assert_eq!(super::check_assistant_window(label, true).is_ok(), matches!(label, "pet-chat" | "pet-assistant-space"));
-        assert_eq!(super::check_assistant_window(label, false).is_ok(), label == "pet-chat");
+    for label in [
+        "pet-chat",
+        "pet-assistant-space",
+        "pet-console",
+        "main",
+        "unknown",
+    ] {
+        assert_eq!(
+            super::check_assistant_window(label, true).is_ok(),
+            matches!(label, "pet-chat" | "pet-assistant-space")
+        );
+        assert_eq!(
+            super::check_assistant_window(label, false).is_ok(),
+            label == "pet-chat"
+        );
     }
+}
+
+#[tokio::test]
+async fn pi_text_tools_create_parents_paginate_and_preserve_exact_edit_backups() {
+    let f = Fixture::new();
+    let mut task = f.task("pi-files");
+    let written = execute(&mut task, "write", json!({"path":"nested/data/config.json","content":"{\n  \"version\": 1,\n  \"name\": \"old\"\n}\n"})).await;
+    assert_eq!(written["code"], "created");
+    let read = execute(
+        &mut task,
+        "read",
+        json!({"path":"nested/data/config.json","offset":2,"limit":1}),
+    )
+    .await;
+    assert_eq!(read["content"], "  \"version\": 1,\n");
+    assert_eq!(read["nextOffset"], 3);
+    assert_eq!(read["totalLines"], 4);
+    let result = execute(&mut task, "edit", json!({"path":"nested/data/config.json","edits":[{"oldText":"\"version\": 1","newText":"\"version\": 2"},{"oldText":"\"old\"","newText":"\"new\""}]})).await;
+    assert_eq!(result["code"], "updated");
+    assert!(fs::read_to_string(result["backupPath"].as_str().unwrap())
+        .unwrap()
+        .contains("\"version\": 1"));
+    let overwrite = execute(
+        &mut task,
+        "write",
+        json!({"path":"nested/data/config.json","content":"replacement"}),
+    )
+    .await;
+    assert_eq!(overwrite["code"], "updated");
+    assert!(
+        fs::read_to_string(overwrite["backupPath"].as_str().unwrap())
+            .unwrap()
+            .contains("\"version\": 2")
+    );
+    assert_eq!(
+        execute(&mut task, "ls", json!({})).await["entries"][0]["kind"],
+        "directory"
+    );
+}
+
+#[tokio::test]
+async fn exact_edit_rejects_ambiguous_overlapping_or_missing_targets_without_changes() {
+    let f = Fixture::new();
+    let mut task = f.task("pi-conflicts");
+    execute(
+        &mut task,
+        "write",
+        json!({"path":"config.ts","content":"aaaa unique end"}),
+    )
+    .await;
+    for (edits, code) in [
+        (json!([{"oldText":"aa","newText":"x"}]), "edit-ambiguous"),
+        (
+            json!([{"oldText":"unique","newText":"x"},{"oldText":"unique end","newText":"y"}]),
+            "edit-overlap",
+        ),
+        (
+            json!([{"oldText":"absent","newText":"x"}]),
+            "edit-not-found",
+        ),
+    ] {
+        assert_eq!(
+            execute(&mut task, "edit", json!({"path":"config.ts","edits":edits})).await["code"],
+            code
+        );
+        assert_eq!(
+            fs::read_to_string(task.workspace_path().join("config.ts")).unwrap(),
+            "aaaa unique end"
+        );
+    }
+}
+
+#[tokio::test]
+async fn pi_grep_find_and_large_utf8_reads_are_bounded() {
+    let f = Fixture::new();
+    let mut task = f.task("pi-search");
+    fs::create_dir(task.workspace_path().join("data")).unwrap();
+    fs::write(
+        task.workspace_path().join("data/code.ts"),
+        "first\nconst VALUE = 42;\nlast\n",
+    )
+    .unwrap();
+    fs::write(task.workspace_path().join("data/blob.bin"), [0xff, 0, 0xf0]).unwrap();
+    fs::write(
+        task.workspace_path().join("large.log"),
+        "内容 repeated line\n".repeat(50_000),
+    )
+    .unwrap();
+    let grep = execute(
+        &mut task,
+        "grep",
+        json!({"pattern":"value.*42","ignoreCase":true,"glob":"**/*.ts","context":1}),
+    )
+    .await;
+    assert_eq!(grep["matches"].as_array().unwrap().len(), 3);
+    assert_eq!(grep["matches"][1]["line"], 2);
+    assert_eq!(
+        execute(&mut task, "find", json!({"pattern":"**/*.{ts,bin}"})).await["entries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let read = execute(
+        &mut task,
+        "read",
+        json!({"path":"large.log","offset":40_000,"limit":3}),
+    )
+    .await;
+    assert_eq!(read["totalLines"], 50_000);
+    assert_eq!(read["nextOffset"], 40_003);
+    assert!(serde_json::to_vec(&read).unwrap().len() < 64 * 1024);
+    assert_eq!(
+        execute(&mut task, "read", json!({"path":"data/blob.bin"})).await["code"],
+        "not-utf8-text"
+    );
+}
+
+#[cfg(target_os = "macos")]
+async fn bash(task: &mut TaskGuard, args: Value) -> Value {
+    let (_send, mut cancel) = watch::channel(false);
+    match task.authorize("bash", &args, &mut cancel).await {
+        Ok(op) => op.execute_async(&mut cancel).await,
+        Err(error) => error,
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn shell_task_grant_is_explicit_reused_and_renames_real_files() {
+    let f = Fixture::new();
+    let task = f.task("shell-grant");
+    fs::write(task.workspace_path().join("old.txt"), "original").unwrap();
+    let state = task.state.clone();
+    let (_send, mut cancel) = watch::channel(false);
+    let pending_task = tokio::spawn(async move {
+        let mut task = task;
+        let operation = task
+            .authorize(
+                "bash",
+                &json!({"command":"mv old.txt renamed.txt; printf 'done'"}),
+                &mut cancel,
+            )
+            .await
+            .unwrap();
+        let result = operation.execute_async(&mut cancel).await;
+        (task, result)
+    });
+    let approval = pending(&state).await;
+    assert_eq!(approval.operation, "execute");
+    assert_eq!(
+        approval.command.as_deref(),
+        Some("mv old.txt renamed.txt; printf 'done'")
+    );
+    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
+    let (mut task, result) = pending_task.await.unwrap();
+    assert_eq!(result["code"], "executed", "{result}");
+    assert_eq!(
+        fs::read_to_string(task.workspace_path().join("renamed.txt")).unwrap(),
+        "original"
+    );
+    assert_eq!(
+        bash(&mut task, json!({"command":"printf 'second'"})).await["content"],
+        "second"
+    );
+    assert_eq!(
+        bash(&mut task, json!({"command":"printf 'problem' >&2; exit 7"})).await["exitCode"],
+        7
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn shell_full_mode_isolates_private_files_and_enforces_read_only() {
+    let f = Fixture::new();
+    let shared = suite(&f.0.join("app"), "pet-1").unwrap();
+    shared.lock().unwrap().permission = "full".into();
+    let private = f.0.join("app/credential.txt");
+    fs::write(&private, "private-token").unwrap();
+    let outside = f.notes().join("source.txt");
+    fs::write(&outside, "original").unwrap();
+    let mut task = begin_task_at(
+        &f.0.join("app"),
+        "pet-1",
+        "shell-readonly",
+        "pet-chat",
+        "只读外部资料",
+    )
+    .unwrap();
+    let result = bash(
+        &mut task,
+        json!({"command":format!("cat '{}'",private.display())}),
+    )
+    .await;
+    assert_eq!(result["ok"], false, "{result}");
+    assert!(!result["content"]
+        .as_str()
+        .unwrap()
+        .contains("private-token"));
+    let result = bash(
+        &mut task,
+        json!({"command":format!("printf changed > '{}'",outside.display())}),
+    )
+    .await;
+    assert_eq!(result["ok"], false, "{result}");
+    assert_eq!(fs::read_to_string(outside).unwrap(), "original");
+    let workspace_file = task.workspace_path().join("existing.txt");
+    fs::write(&workspace_file, "keep workspace source").unwrap();
+    assert_eq!(
+        bash(
+            &mut task,
+            json!({"command":"printf changed > existing.txt"})
+        )
+        .await["ok"],
+        false
+    );
+    assert_eq!(
+        bash(&mut task, json!({"command":"rm existing.txt"})).await["ok"],
+        false
+    );
+    assert_eq!(
+        fs::read_to_string(&workspace_file).unwrap(),
+        "keep workspace source"
+    );
+    assert_eq!(
+        bash(&mut task, json!({"command":"printf summary > summary.txt"})).await["ok"],
+        false
+    );
+    assert_eq!(
+        execute(
+            &mut task,
+            "write",
+            json!({"path":"summary.txt","content":"summary"})
+        )
+        .await["ok"],
+        true
+    );
+    assert_eq!(
+        bash(&mut task, json!({"command":"printf ignored > /dev/null"})).await["ok"],
+        true
+    );
+    assert_eq!(bash(&mut task, json!({"command":"env"})).await["ok"], true);
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn shell_denial_cannot_be_bypassed_and_timeout_stops_descendants() {
+    let f = Fixture::new();
+    let (mut task, result) = approved(
+        f.task("shell-denied"),
+        "ls",
+        json!({"path":f.notes()}),
+        false,
+    )
+    .await;
+    assert_eq!(result.err().unwrap()["code"], "permission-denied");
+    task.state.lock().unwrap().permission = "full".into();
+    assert_eq!(
+        bash(&mut task, json!({"command":"printf bypass"})).await["code"],
+        "permission-denied"
+    );
+    task.finish("completed");
+    let mut task = f.task("shell-timeout");
+    let result = bash(
+        &mut task,
+        json!({"command":"(sleep 2; printf escaped > escaped.txt) & wait","timeout":1}),
+    )
+    .await;
+    assert_eq!(result["code"], "command-timeout", "{result}");
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    assert!(!task.workspace_path().join("escaped.txt").exists());
+    let state = task.state.lock().unwrap();
+    assert_eq!(
+        state.tasks.last().unwrap().operations.last().unwrap().code,
+        "command-timeout"
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn shell_cancellation_is_observable_without_holding_state_lock() {
+    let f = Fixture::new();
+    let mut task = f.task("shell-cancel");
+    task.state.lock().unwrap().permission = "full".into();
+    let (send, mut cancel) = watch::channel(false);
+    let op = task
+        .authorize(
+            "bash",
+            &json!({"command":"printf started; sleep 10; printf late > late.txt"}),
+            &mut cancel,
+        )
+        .await
+        .unwrap();
+    let running = tokio::spawn(async move { op.execute_async(&mut cancel).await });
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(task.state.try_lock().is_ok());
+    send.send_replace(true);
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), running)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result["code"], "cancelled", "{result}");
+    assert!(!task.workspace_path().join("late.txt").exists());
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn shell_full_mode_can_rename_external_file_and_caps_large_output() {
+    let f = Fixture::new();
+    let mut task = f.task("shell-external");
+    task.state.lock().unwrap().permission = "full".into();
+    let source = f.notes().join("未命名.md");
+    let target = f.notes().join("本机配置速查.md");
+    fs::write(&source, "hardware notes").unwrap();
+    let result = bash(
+        &mut task,
+        json!({"command":format!("mv '{}' '{}'",source.display(),target.display())}),
+    )
+    .await;
+    assert_eq!(result["code"], "executed", "{result}");
+    assert_eq!(fs::read_to_string(&target).unwrap(), "hardware notes");
+    assert!(!source.exists());
+    let result = bash(
+        &mut task,
+        json!({"command":"yes 'output line' | head -n 8000"}),
+    )
+    .await;
+    assert_eq!(result["ok"], true, "{result}");
+    assert_eq!(result["truncated"], true);
+    assert!(serde_json::to_vec(&result).unwrap().len() <= 64 * 1024);
+    let output = result["outputPath"].as_str().unwrap();
+    assert!(fs::read_to_string(output).unwrap().len() > 48 * 1024);
+    assert!(checked_result_path(&task.state.lock().unwrap(), output).is_ok());
+}
+
+#[tokio::test]
+async fn old_state_records_deserialize_and_result_opener_refuses_executable_files() {
+    let operation: Operation = serde_json::from_value(json!({"id":"old","tool":"read_text_file","path":"test.md","code":"read","ok":true,"at":1,"bytes":null,"backupPath":null})).unwrap();
+    assert!(operation.command.is_none());
+    assert!(operation.exit_code.is_none());
+    let f = Fixture::new();
+    let task = f.task("results");
+    let file = task.workspace_path().join("launch.command");
+    fs::write(&file, "echo do-not-launch").unwrap();
+    assert!(checked_result_path(&task.state.lock().unwrap(), file.to_str().unwrap()).is_err());
+    assert!(snapshot_of(&task.state.lock().unwrap())
+        .files
+        .iter()
+        .any(|item| item.name == "launch.command"));
+}
+
+#[tokio::test]
+async fn new_file_tools_preserve_external_approval_scope_and_downgrade_checks() {
+    let f = Fixture::new();
+    let target = f.notes().join("nested/config.yaml");
+    let (mut task, operation) = approved(
+        f.task("pi-external"),
+        "write",
+        json!({"path":target,"content":"first"}),
+        true,
+    )
+    .await;
+    assert_eq!(operation.unwrap().execute(|| false)["code"], "created");
+    let (task2, operation) = approved(
+        task,
+        "write",
+        json!({"path":target,"content":"second"}),
+        true,
+    )
+    .await;
+    task = task2;
+    assert_eq!(operation.unwrap().execute(|| false)["code"], "updated");
+    let (_send, mut cancel) = watch::channel(false);
+    let op = task
+        .authorize(
+            "edit",
+            &json!({"path":target,"edits":[{"oldText":"second","newText":"third"}]}),
+            &mut cancel,
+        )
+        .await
+        .unwrap();
+    set_permission(&mut task.state.lock().unwrap(), "approval").unwrap();
+    assert_eq!(op.execute(|| false)["code"], "permission-changed");
+    assert_eq!(fs::read_to_string(target).unwrap(), "second");
+}
+
+#[tokio::test]
+async fn credential_roots_are_private_for_every_file_tool_and_recursive_walk() {
+    let f = Fixture::new();
+    let mut task = f.task("fake-credentials");
+    task.state.lock().unwrap().permission = "full".into();
+    let private = f.notes().join(".zpet");
+    fs::create_dir(&private).unwrap();
+    let credential = private.join("credentials.json");
+    fs::write(&credential, "temporary-fake-token").unwrap();
+    task.state.lock().unwrap().private_roots = PrivateRoot::paths(private.clone());
+    for (name, args) in [
+        ("read", json!({"path":credential})),
+        ("ls", json!({"path":private})),
+        ("find", json!({"path":private,"pattern":"*"})),
+        ("grep", json!({"path":private,"pattern":"fake"})),
+        ("write", json!({"path":credential,"content":"overwritten"})),
+        (
+            "write",
+            json!({"path":private.join("nested/new.json"),"content":"created"}),
+        ),
+        (
+            "edit",
+            json!({"path":credential,"edits":[{"oldText":"temporary","newText":"changed"}]}),
+        ),
+    ] {
+        assert_eq!(
+            execute(&mut task, name, args).await["code"],
+            "private-app-data",
+            "{name}"
+        );
+    }
+    for (name, args, rows) in [
+        (
+            "find",
+            json!({"path":f.notes(),"pattern":"**/*"}),
+            "entries",
+        ),
+        ("ls", json!({"path":f.notes()}), "entries"),
+        (
+            "grep",
+            json!({"path":f.notes(),"pattern":"fake"}),
+            "matches",
+        ),
+    ] {
+        assert_eq!(
+            execute(&mut task, name, args).await[rows],
+            json!([]),
+            "{name}"
+        );
+    }
+    let alias = f.notes().join(".ZPET/CREDENTIALS.JSON");
+    if alias.exists() {
+        assert_eq!(
+            execute(&mut task, "read", json!({"path":alias})).await["code"],
+            "private-app-data"
+        );
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&private, f.notes().join("alias-private")).unwrap();
+        assert_eq!(
+            execute(
+                &mut task,
+                "read",
+                json!({"path":f.notes().join("alias-private/credentials.json")})
+            )
+            .await["ok"],
+            false
+        );
+        fs::hard_link(&credential, f.notes().join("alias-hard.json")).unwrap();
+        assert_eq!(
+            execute(
+                &mut task,
+                "read",
+                json!({"path":f.notes().join("alias-hard.json")})
+            )
+            .await["ok"],
+            false
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(credential).unwrap(),
+        "temporary-fake-token"
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+async fn shell_protects_fake_credentials_through_direct_case_and_symlink_paths() {
+    let f = Fixture::new();
+    let mut task = f.task("shell-private-root");
+    task.state.lock().unwrap().permission = "full".into();
+    let private = f.notes().join(".zpet");
+    fs::create_dir(&private).unwrap();
+    let credential = private.join("credentials.json");
+    fs::write(&credential, "temporary-fake-token").unwrap();
+    let alias = f.notes().join("alias-private");
+    std::os::unix::fs::symlink(&private, &alias).unwrap();
+    task.state.lock().unwrap().private_roots = PrivateRoot::paths(private.clone());
+    let mut paths = vec![credential.clone(), alias.join("credentials.json")];
+    let case_alias = f.notes().join(".ZPET/CREDENTIALS.JSON");
+    if case_alias.exists() {
+        paths.push(case_alias);
+    }
+    for path in paths {
+        let result = bash(
+            &mut task,
+            json!({"command":format!("cat '{}'",path.display())}),
+        )
+        .await;
+        assert_eq!(result["ok"], false, "{result}");
+        assert!(!result["content"]
+            .as_str()
+            .unwrap()
+            .contains("temporary-fake-token"));
+    }
+    assert_eq!(
+        bash(
+            &mut task,
+            json!({"command":format!("printf changed > '{}'",credential.display())})
+        )
+        .await["ok"],
+        false
+    );
+    assert_eq!(
+        fs::read_to_string(credential).unwrap(),
+        "temporary-fake-token"
+    );
 }

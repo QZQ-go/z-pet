@@ -25,6 +25,10 @@ struct Provider {
 
 impl Provider {
     fn start(notes: PathBuf, denied: bool) -> Self {
+        Self::start_mode(notes, denied, false)
+    }
+
+    fn start_mode(notes: PathBuf, denied: bool, general: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         listener.set_nonblocking(true).unwrap();
@@ -74,7 +78,7 @@ impl Provider {
                 }
                 let request: Value =
                     serde_json::from_slice(&bytes[body_start..body_start + length]).unwrap();
-                assert_eq!(request["tools"].as_array().unwrap().len(), 5);
+                assert_eq!(request["tools"].as_array().unwrap().len(), 12);
                 let mut requests = captured.lock().unwrap();
                 let turn = requests.len();
                 requests.push(request.clone());
@@ -95,7 +99,9 @@ impl Provider {
                         }
                     })
                     .collect();
-                let call = if denied && turn > 0 {
+                let call = if general {
+                    general_tool_call(turn, &notes)
+                } else if denied && turn > 0 {
                     assert_eq!(tools[0]["ok"], false);
                     None
                 } else {
@@ -132,7 +138,7 @@ impl Provider {
                         "tool_calls",
                     ),
                     None => (
-                        json!({"content":if denied {"访问被拒绝，任务停止。"} else {"摘要已保存，原记录已更新并保留备份。"}}),
+                        json!({"content":if denied {"访问被拒绝，任务停止。"} else if general {"重命名已验证，JSON 成果已保存；一条命令失败后已继续完成验证。"} else {"摘要已保存，原记录已更新并保留备份。"}}),
                         "stop",
                     ),
                 };
@@ -163,6 +169,186 @@ impl Drop for Provider {
             result.unwrap();
         }
     }
+}
+
+fn general_tool_call(turn: usize, notes: &Path) -> Option<(&'static str, Value)> {
+    match turn {
+        0 => Some(("ls", json!({"path":notes,"scope":notes}))),
+        1 => Some((
+            "read",
+            json!({"path":notes.join("未命名 笔记.md"),"scope":notes}),
+        )),
+        2 => Some((
+            "bash",
+            json!({"cwd":notes,"command":"test ! -e 'OMEN 硬件配置.md' && mv '未命名 笔记.md' 'OMEN 硬件配置.md' && test ! -e '未命名 笔记.md' && cat 'OMEN 硬件配置.md'"}),
+        )),
+        3 => Some((
+            "find",
+            json!({"path":notes,"pattern":"**/*.md","scope":notes}),
+        )),
+        4 => Some((
+            "grep",
+            json!({"path":notes,"pattern":"i7-[0-9]+HX","scope":notes}),
+        )),
+        5 => Some((
+            "write",
+            json!({"path":"成果/硬件.json","content":"{\"status\":\"draft\"}\n"}),
+        )),
+        6 => Some((
+            "edit",
+            json!({"path":"成果/硬件.json","edits":[{"oldText":"draft","newText":"verified"}]}),
+        )),
+        7 => Some((
+            "bash",
+            json!({"cwd":notes,"command":"printf 'expected fixture failure' >&2; exit 7"}),
+        )),
+        8 => Some((
+            "bash",
+            json!({"cwd":notes,"command":"test -f 'OMEN 硬件配置.md' && test ! -e '未命名 笔记.md' && printf 'rename verified'"}),
+        )),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+#[ignore = "acceptance: bundled Pi resources and macOS command sandbox; isolated files only"]
+async fn bundled_worker_seven_tools_rename_and_command_failure() {
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
+    let root = std::env::temp_dir().join(format!(
+        "zpet-pi-operations-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let notes = root.join("external notes");
+    let app = root.join("app");
+    fs::create_dir_all(&notes).unwrap();
+    fs::create_dir_all(&app).unwrap();
+    let notes = notes.canonicalize().unwrap();
+    let app = app.canonicalize().unwrap();
+    let original = "# OMEN\ni7-14650HX / RTX4060 / 32GB\n";
+    fs::write(notes.join("未命名 笔记.md"), original).unwrap();
+    let provider = Provider::start_mode(notes.clone(), false, true);
+    let mut guard = assistant::begin_task_at(
+        &app,
+        "operations-pet",
+        "operations-task",
+        "pet-chat",
+        "给笔记重命名，生成 JSON 并验证结果",
+    )
+    .unwrap();
+    let workspace = guard.workspace_path().to_owned();
+    let (_sender, mut cancel) = watch::channel(false);
+    let (event_sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON")
+        };
+        event_sender
+            .send(serde_json::from_str(&body).unwrap())
+            .unwrap();
+        Ok(())
+    });
+    let done = AtomicBool::new(false);
+    let run = async {
+        let result = stream_request(
+            &mut cancel,
+            &channel,
+            "operations-task",
+            "fixture-model",
+            "fixture-key".into(),
+            vec![AiTextOnlyChatMessage {
+                role: "user".into(),
+                content: "给隔离笔记重命名并核对结果".into(),
+                parts: vec![],
+            }],
+            false,
+            Some(&mut guard),
+            false,
+            Some(&provider.base),
+        )
+        .await;
+        done.store(true, Ordering::SeqCst);
+        result
+    };
+    let approvals = async {
+        let mut seen = Vec::new();
+        while !done.load(Ordering::SeqCst) {
+            let state =
+                serde_json::to_value(assistant::test_snapshot(&app, "operations-pet")).unwrap();
+            if state["tasks"][0]["approval"].is_object() {
+                seen.push(state["tasks"][0]["approval"].clone());
+                assert!(assistant::test_resolve_pending(
+                    &app,
+                    "operations-pet",
+                    true
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        seen
+    };
+    let (result, approvals) = tokio::time::timeout(Duration::from_secs(45), async {
+        tokio::join!(run, approvals)
+    })
+    .await
+    .expect("seven tools acceptance timeout");
+    assert!(result.is_ok(), "{result:?}");
+    guard.finish("completed");
+    assert_eq!(
+        approvals.len(),
+        2,
+        "one read grant and one task-wide execution grant"
+    );
+    assert_eq!(approvals[0]["operation"], "read");
+    assert_eq!(approvals[1]["operation"], "execute");
+    assert!(approvals[1]["command"].as_str().unwrap().contains("mv "));
+    assert!(!notes.join("未命名 笔记.md").exists());
+    assert_eq!(
+        fs::read_to_string(notes.join("OMEN 硬件配置.md")).unwrap(),
+        original
+    );
+    assert_eq!(
+        fs::read_to_string(workspace.join("成果/硬件.json")).unwrap(),
+        "{\"status\":\"verified\"}\n"
+    );
+    let state = serde_json::to_value(assistant::test_snapshot(&app, "operations-pet")).unwrap();
+    let operations = state["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 9);
+    assert!(
+        operations
+            .iter()
+            .enumerate()
+            .all(|(i, op)| op["ok"] == (i != 7)),
+        "{operations:?}"
+    );
+    assert_eq!(operations[7]["exitCode"], 7);
+    assert_eq!(operations[7]["code"], "command-failed");
+    assert_eq!(
+        fs::read_to_string(operations[6]["backupPath"].as_str().unwrap()).unwrap(),
+        "{\"status\":\"draft\"}\n"
+    );
+    let requests = provider.requests.lock().unwrap();
+    assert_eq!(requests.len(), 10);
+    assert!(requests[8]["messages"].as_array().unwrap().iter().any(|m| {
+        m["role"] == "tool"
+            && m["content"]
+                .as_str()
+                .is_some_and(|c| c.contains("expected fixture failure") && c.contains("exitCode"))
+    }));
+    drop(requests);
+    let mut started = 0;
+    let mut failed = 0;
+    while let Ok(event) = events.try_recv() {
+        started += usize::from(event["type"] == "chat-execution-started");
+        failed +=
+            usize::from(event["type"] == "chat-execution-ended" && event["outcome"] == "failed");
+    }
+    assert_eq!((started, failed), (9, 1));
+    fs::remove_dir_all(root).unwrap();
 }
 
 async fn scenario(root: &Path, outcome: &str) {

@@ -75,13 +75,28 @@ same lockfile and input bytes produce identical output.
 `worker.mjs` communicates with its host using bounded JSONL over stdin/stdout.
 Protocol v4 declares `fileTools`, `assistantContext`, and `petFeedback` independently.
 The host supplies the current suite workspace and permission context; this never
-comes from imported persona or file contents. File tools are `list_directory`,
-`search_text`, `read_text_file`, `create_text_file`, and `update_text_file`.
-They support UTF-8 Markdown/text files up to 24 KiB, 24 file calls and 26 model
-turns per request. Updates require the hash returned by a prior read. Native
-owns approvals, filesystem access, recovery copies and persistent task records.
-Tool results are at most 48 KiB; JSONL frames are at most 64 KiB.
-`suggest_pet_action` retains its separate one-call budget.
+comes from imported persona or file contents. The primary operations match Pi's
+`read`, `write`, `edit`, `bash`, `grep`, `find`, and `ls` surface. Native owns
+approvals, filesystem access, command execution, recovery copies and persistent
+task records. Reads support UTF-8 files of any extension up to 4 MiB with line
+pagination; writes and exact edits accept up to 256 KiB. `bash` supports an
+optional working directory and a 1–600 second timeout (default 120), returns
+exit status and bounded output, and uses native execution authorization.
+Command execution is not sandboxed to the working directory. Foreground shell
+work must stay in its process group: cancellation reclaims that group, but does
+not supervise programs that deliberately create a detached session. The model
+contract prohibits detached/background services. Native write/edit
+operations preserve backups; arbitrary shell changes do not automatically do so.
+
+The original `list_directory`, `search_text`, `read_text_file`,
+`create_text_file`, and `update_text_file` tools remain compatible. Their
+Markdown/text limit remains 24 KiB; `update_text_file` still requires a prior
+read hash. All work tools share 64 calls and 66 model turns per request. Text
+results are capped at 48 KiB and serialized results at 64 KiB. Tool-call JSONL
+frames allow 2 MiB to accommodate 256 KiB content with worst-case JSON escaping;
+other worker output frames remain at 64 KiB. Host result frames allow 64 KiB
+plus 1 KiB for the protocol envelope. `suggest_pet_action` retains its separate
+one-call budget.
 
 On macOS, eligible desktop chat automatically uses Pi for configured OpenAI
 Chat Completions connections after the bundled Node and worker preflight passes.

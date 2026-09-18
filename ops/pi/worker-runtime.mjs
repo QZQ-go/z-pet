@@ -1,6 +1,7 @@
 import { PROTOCOL_VERSION, runTurn } from "./agent.mjs";
 import { createWorkerInput } from "./worker-input.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
+import { MAX_TOOL_CALL_FRAME_BYTES } from "./file-tools.mjs";
 
 export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs = 1000 } = {}) {
   const controller = new AbortController();
@@ -29,7 +30,8 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
     return new Promise((resolve, reject) => {
       if (controller.signal.aborted) { reject(new Error("worker-closed")); return; }
       const line = `${JSON.stringify({ version: PROTOCOL_VERSION, event })}\n`;
-      if (Buffer.byteLength(line) > 65536) { reject(new Error("frame-budget")); return; }
+      const limit = event.type === "tool-call" ? MAX_TOOL_CALL_FRAME_BYTES : 65536;
+      if (Buffer.byteLength(line) > limit) { reject(new Error("frame-budget")); return; }
       process.stdout.write(line, (error) => error ? reject(error) : resolve());
     });
   }

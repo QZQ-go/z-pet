@@ -3,6 +3,7 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { createWorkerInput } from "./worker-input.mjs";
 import { validatePetActionResult, validateToolResult } from "./agent.mjs";
+import { MAX_TOOL_READ_BYTES, MAX_TOOL_RESULT_FRAME_BYTES } from "./file-tools.mjs";
 
 const request = (fileTools = true) => ({
   version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
@@ -58,7 +59,7 @@ describe("Pi private tool RPC input", () => {
     else if (mode === "wrong-id") send(input, reply("tool-2"));
     else if (mode === "duplicate") input.write(`${JSON.stringify(reply())}\n${JSON.stringify(reply())}\n`);
     else if (mode === "extra-field") send(input, { ...reply(), secret: "private" });
-    else if (mode === "oversized") input.write("x".repeat(65537));
+    else if (mode === "oversized") input.write("x".repeat(MAX_TOOL_RESULT_FRAME_BYTES + 1));
     else input.write("broken\n");
     await rejected;
     expect(controller.signal.aborted).toBe(true);
@@ -86,7 +87,7 @@ describe("Pi private tool RPC input", () => {
     for (const code of ["invalid-arguments", "invalid-path", "already-exists", "content-too-large", "cancelled", "io-error", "tool-budget", "unsupported-platform"]) {
       expect(validateToolResult({ ok: false, code })).toEqual({ ok: false, code });
     }
-    for (const value of [null, { ...success, bytes: 24577 }, { ...success, bytes: -1 },
+    for (const value of [null, { ...success, bytes: MAX_TOOL_READ_BYTES + 1 }, { ...success, bytes: -1 },
       { ...success, bytes: 1.5 }, { ...success, secret: "/private" }, { ok: false, code: "PRIVATE/error" },
       { ok: false, code: "already-exists", bytes: 0 }, { ok: "true", code: "created", bytes: 5 }]) {
       expect(() => validateToolResult(value)).toThrow("invalid-tool-result");
@@ -97,6 +98,20 @@ describe("Pi private tool RPC input", () => {
     const pending = reader.executeTool("create_text_file", args, controller.signal);
     send(input, reply("tool-1", { ok: false, code: "already-exists" }));
     expect(await pending).toEqual({ ok: false, code: "already-exists" });
+    reader.dispose();
+  });
+
+  it("accepts a near-limit escaped result with room for the native RPC envelope", async () => {
+    const { input, controller, reader } = channel();
+    send(input, request());
+    await reader.readRequest();
+    const pending = reader.executeTool("read", { path: "data.json" }, controller.signal);
+    const result = { ok: true, code: "read", content: "\u0001".repeat(10900), bytes: 10900 };
+    const encoded = JSON.stringify(reply("tool-1", result));
+    expect(Buffer.byteLength(encoded)).toBeGreaterThan(64 * 1024 - 256);
+    send(input, reply("tool-1", result));
+    await expect(pending).resolves.toEqual(result);
+    expect(controller.signal.aborted).toBe(false);
     reader.dispose();
   });
 

@@ -1,4 +1,4 @@
-import { FILE_TOOL_NAMES } from "./file-tools.mjs";
+import { FILE_TOOL_NAMES, MAX_TOOL_RESULT_FRAME_BYTES, validateFileArguments } from "./file-tools.mjs";
 import {
   FILE_TOOL_NAME,
   MAX_REQUEST_BYTES,
@@ -10,7 +10,7 @@ import {
   validateToolResult,
 } from "./agent.mjs";
 
-const MAX_RESULT_BYTES = 64 * 1024;
+const MAX_RESULT_BYTES = MAX_TOOL_RESULT_FRAME_BYTES;
 
 // The native parent owns authorization and filesystem access. This channel carries only one outstanding tool RPC.
 export function createWorkerInput(input, controller, emit, pendingChanged = () => {}) {
@@ -93,6 +93,7 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
       if (!enabled || failure || ended || pending || signal?.aborted
         || (FILE_TOOL_NAMES.includes(name) && fileSequence >= MAX_TOOL_CALLS)
         || (name === PET_ACTION_TOOL_NAME && actionSequence >= 1)) throw new Error("tool-unavailable");
+      if (FILE_TOOL_NAMES.includes(name)) validateFileArguments(name, args);
       if (FILE_TOOL_NAMES.includes(name)) fileSequence++;
       else actionSequence++;
       const id = `tool-${++sequence}`;

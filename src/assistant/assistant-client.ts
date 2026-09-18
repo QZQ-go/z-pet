@@ -20,7 +20,8 @@ export interface AssistantApproval {
   taskId: string;
   path: string;
   scope: string;
-  operation: 'read' | 'create' | 'update';
+  operation: 'read' | 'create' | 'update' | 'execute';
+  command?: string;
   directory: boolean;
   remoteContent: boolean;
 }
@@ -34,6 +35,23 @@ export interface AssistantOperation {
   at: number;
   bytes: number | null;
   backupPath: string | null;
+  command?: string;
+  exitCode?: number;
+  outputPath?: string;
+}
+
+export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
+  read: '读取文件', write: '写入文件', edit: '编辑文件', bash: '执行命令',
+  grep: '搜索文本', find: '查找文件', ls: '查看目录',
+  list_directory: '查看目录', search_text: '搜索文本', read_text_file: '读取文件',
+  create_text_file: '创建文件', update_text_file: '更新文件',
+};
+
+/** Command working directories are not generated files; only explicit outputs are actionable. */
+export function assistantOperationResultPath(operation: AssistantOperation): string | undefined {
+  if (operation.tool === 'bash') return operation.outputPath || undefined;
+  if (operation.ok && ['write', 'edit', 'create_text_file', 'update_text_file'].includes(operation.tool)) return operation.path;
+  return undefined;
 }
 
 export interface AssistantTask {

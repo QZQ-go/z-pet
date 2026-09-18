@@ -337,9 +337,11 @@ pub(super) async fn resolve() -> Result<(PathBuf, PathBuf), AiNativeChatError> {
 
 #[cfg(test)]
 pub(super) fn use_test_resources(directory: PathBuf) {
-    RESOURCE_DIRECTORY
-        .set(directory)
-        .expect("test resource directory already configured");
+    let configured = RESOURCE_DIRECTORY.get_or_init(|| directory.clone());
+    assert_eq!(
+        configured, &directory,
+        "test resource directory already configured differently"
+    );
 }
 
 #[cfg(test)]

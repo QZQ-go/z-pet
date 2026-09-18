@@ -89,6 +89,45 @@ async fn tool_protocol_requires_explicit_capability_ids_and_matching_results() {
 }
 
 #[tokio::test]
+async fn tool_frames_can_carry_large_edits_without_widening_text_frames() {
+    let text = "\u{0001}".repeat(80 * 1024);
+    let mut stream = tool_fixture("ok", json!({"path":"large.txt","content":text}), true).await;
+    assert!(
+        matches!(stream.next_item().await.unwrap(), Some(StreamItem::WorkToolCall { arguments, .. }) if arguments["content"].as_str().unwrap().len() == 80 * 1024)
+    );
+    stream
+        .reply_tool(
+            "tool-1",
+            json!({"ok":true,"code":"created","bytes":80 * 1024}),
+        )
+        .await
+        .unwrap();
+    assert!(stream.next_text().await.unwrap().is_some());
+    assert!(stream.next_text().await.unwrap().is_none());
+    assert!(fixture("oversized").await.next_text().await.is_err());
+}
+
+#[test]
+fn command_failure_results_preserve_actionable_output() {
+    assert!(valid_tool_result(
+        &PendingToolKind::Work,
+        &json!({"ok":false,"code":"command-failed","content":"missing executable","exitCode":127,"timedOut":false,"truncated":false})
+    ));
+    assert!(valid_tool_result(
+        &PendingToolKind::Work,
+        &json!({"ok":false,"code":"shell-sandbox-unavailable","content":"sandbox-exec: sandbox_apply: Operation not permitted","exitCode":71,"timedOut":false,"truncated":false})
+    ));
+    assert!(!valid_tool_result(
+        &PendingToolKind::Work,
+        &json!({"ok":false,"code":"permission-denied","content":"unexpected body"})
+    ));
+    assert!(!valid_tool_result(
+        &PendingToolKind::Work,
+        &json!({"ok":false,"code":"command-failed","content":"missing executable","exitCode":"127","timedOut":false,"truncated":false})
+    ));
+}
+
+#[tokio::test]
 async fn pet_action_protocol_sanitizes_allowlisted_arguments_and_result_shape() {
     let mut stream = pet_action_fixture(json!({
         "actionToken":"expression-happy",

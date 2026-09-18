@@ -14,6 +14,10 @@ use tokio::process::{Child, ChildStdin, ChildStdout};
 
 const MAX_REQUEST_BYTES: usize = 512 * 1024;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
+// Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
+const MAX_TOOL_FRAME_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_TOOL_RESULT_BYTES: usize = 64 * 1024;
+const MAX_WORK_CALLS: usize = 64;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_FRAMES: usize = 32768;
 
@@ -53,6 +57,13 @@ pub(super) fn supports_route(
 }
 
 pub(super) const FILE_TOOL_NAMES: &[&str] = &[
+    "read",
+    "write",
+    "edit",
+    "bash",
+    "grep",
+    "find",
+    "ls",
     "list_directory",
     "search_text",
     "read_text_file",
@@ -239,12 +250,25 @@ fn valid_tool_result(kind: &PendingToolKind, value: &Value) -> bool {
                     .as_str()
                     .is_some_and(|code| !code.is_empty() && code.len() <= 64)
                 && (value["ok"] == true
+                    || (matches!(
+                        value["code"].as_str(),
+                        Some(
+                            "command-failed"
+                                | "command-timeout"
+                                | "cancelled"
+                                | "permission-changed"
+                                | "shell-sandbox-unavailable"
+                        )
+                    ) && value["content"].is_string()
+                        && value["timedOut"].is_boolean()
+                        && value["truncated"].is_boolean()
+                        && (value["exitCode"].is_null() || value["exitCode"].is_i64()))
                     || object
                         .keys()
                         .filter(|key| key.as_str() != "recordWarning")
                         .count()
                         == 2)
-                && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= 48 * 1024)
+                && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= MAX_TOOL_RESULT_BYTES)
         }
         PendingToolKind::PetAction => {
             object.len() == 2
@@ -364,14 +388,14 @@ impl TextStream {
         let mut bytes = Vec::new();
         // take() bounds an unterminated JSONL frame before allocation can grow without limit.
         let count = (&mut self.stdout)
-            .take(MAX_FRAME_BYTES + 1)
+            .take(MAX_TOOL_FRAME_BYTES + 1)
             .read_until(b'\n', &mut bytes)
             .await
             .map_err(|_| AiNativeChatError::with_stage("pi-pipe-read-failed", "worker-protocol"))?;
         self.bytes = self.bytes.saturating_add(count);
         self.frames += 1;
         if count == 0
-            || count as u64 > MAX_FRAME_BYTES
+            || count as u64 > MAX_TOOL_FRAME_BYTES
             || bytes.last() != Some(&b'\n')
             || self.bytes > MAX_RESPONSE_BYTES
             || self.frames > MAX_FRAMES
@@ -388,6 +412,12 @@ impl TextStream {
         }
         let frame: Frame = serde_json::from_slice(&bytes)
             .map_err(|_| AiNativeChatError::with_stage("pi-frame-invalid", "worker-protocol"))?;
+        if !matches!(frame.event, Event::ToolCall { .. }) && count as u64 > MAX_FRAME_BYTES {
+            return Err(AiNativeChatError::with_stage(
+                "pi-frame-budget",
+                "worker-protocol",
+            ));
+        }
         if frame.version != 4 {
             return Err(AiNativeChatError::with_stage(
                 "pi-protocol-version",
@@ -424,7 +454,7 @@ impl TextStream {
             } if id == format!("tool-{}", self.tool_count + 1)
                 && FILE_TOOL_NAMES.contains(&name.as_str())
                 && self.file_tools
-                && self.file_tool_count < 24 =>
+                && self.file_tool_count < MAX_WORK_CALLS =>
             {
                 self.tool_count += 1;
                 self.file_tool_count += 1;
@@ -519,7 +549,7 @@ impl TextStream {
         let mut bytes =
             serde_json::to_vec(&json!({"version":4,"type":"tool-result","id":id,"result":result}))
                 .map_err(|_| unavailable())?;
-        if bytes.len() > 64 * 1024 {
+        if bytes.len() > MAX_TOOL_RESULT_BYTES + 1024 {
             return Err(unavailable());
         }
         bytes.push(b'\n');

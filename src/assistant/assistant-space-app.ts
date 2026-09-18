@@ -1,10 +1,10 @@
-import { type AssistantClient, type AssistantSnapshot, type AssistantTask } from './assistant-client';
+import { type AssistantClient, type AssistantOperation, type AssistantSnapshot, type AssistantTask, ASSISTANT_TOOL_LABELS, assistantOperationResultPath } from './assistant-client';
 import { escapeHtml } from '../chat/chat-html';
 import type { PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
 
 const FILE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 2.5h6l4 4v11H5Zm6 0v4h4M7.5 10h5m-5 3h5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
 const TASK_LABELS: Record<AssistantTask['status'], string> = { running: '正在处理', 'waiting-approval': '等待授权', completed: '已完成', failed: '未完成', cancelled: '已停止', interrupted: '已中断' };
-const TOOL_LABELS: Record<string, string> = { list_directory: '查看目录', search_text: '搜索文本', read_text_file: '读取文件', create_text_file: '创建文件', update_text_file: '更新文件' };
+const TOOL_LABELS = ASSISTANT_TOOL_LABELS;
 
 export interface AssistantSpaceAppOptions {
   identity: PetAssistantSpaceIdentity;
@@ -72,14 +72,20 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
     return `<details class="pet-ui-disclosure" data-space-disclosure="${escapeHtml(id)}"${disclosures.has(id) ? ' open' : ''}><summary class="pet-ui-disclosure__summary">${escapeHtml(title)}</summary><div class="pet-ui-disclosure__body">${body}</div></details>`;
   }
 
+  function operationHtml(operation: AssistantOperation): string {
+    const result = assistantOperationResultPath(operation);
+    const status = operation.code === 'started' ? '正在处理' : operation.ok ? '已完成' : '未执行成功';
+    return `<li><div>${escapeHtml(TOOL_LABELS[operation.tool] ?? '工具操作')} · ${status}</div><p>${operation.tool === 'bash' ? '工作目录：' : ''}${escapeHtml(operation.path)}</p>${operation.command !== undefined ? `<pre class="pet-chat-assistant__command" tabindex="0" aria-label="命令内容"><code>${escapeHtml(operation.command)}</code></pre>` : ''}${operation.exitCode != null ? `<p>退出码：${operation.exitCode}</p>` : ''}${operation.outputPath ? `<p>命令输出：${escapeHtml(operation.outputPath)}</p>` : ''}${operation.backupPath ? `<p>原件备份：${escapeHtml(operation.backupPath)}</p>` : ''}${result ? resultButtons(result) : ''}</li>`;
+  }
+
   function renderContent(): string {
     if (!client) return '<p class="pet-assistant-space__empty">请在桌面应用中查看空间文件。</p>';
     if (!snapshot) return `<p class="pet-assistant-space__empty">${readError ? '暂时无法读取空间。' : '正在读取空间…'}</p>`;
     const files = [...snapshot.files].sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name));
     const tasks = snapshot.tasks.filter(task => observedWork.has(task.id));
     const work = tasks.length ? details('work', `最近工作 · ${tasks.length}`, tasks.map(task => details(task.id, `${TASK_LABELS[task.status]} · ${task.title}`, task.operations.length
-      ? `<ul class="pet-assistant-space__records">${task.operations.map(op => `<li><div>${escapeHtml(TOOL_LABELS[op.tool] ?? '文件操作')} · ${op.ok ? '已完成' : '未执行成功'}</div><p>${escapeHtml(op.path)}</p>${op.backupPath ? `<p>原件备份：${escapeHtml(op.backupPath)}</p>` : ''}${op.ok && (op.tool === 'create_text_file' || op.tool === 'update_text_file') ? resultButtons(op.path) : ''}</li>`).join('')}</ul>`
-      : '<p>尚无文件操作。</p>')).join('')) : '';
+      ? `<ul class="pet-assistant-space__records">${task.operations.map(operationHtml).join('')}</ul>`
+      : '<p>尚无执行记录。</p>')).join('')) : '';
     return `${files.length ? `<h2>最近文件</h2><ul class="pet-assistant-space__files">${files.map(file => {
       const relative = file.path.replace(/\\/g, '/').slice(snapshot!.workspacePath.replace(/\\/g, '/').replace(/\/$/, '').length + 1);
       const folder = relative.includes('/') ? relative.slice(0, relative.lastIndexOf('/')) : '';

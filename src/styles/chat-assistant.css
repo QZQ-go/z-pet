@@ -233,6 +233,26 @@
   color: var(--pet-ui-text-muted);
 }
 
+.pet-chat-assistant__command {
+  min-width: 0;
+  max-width: 100%;
+  max-height: 144px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 6px;
+  background: var(--pet-ui-surface-soft);
+  color: var(--pet-ui-text);
+  font: 12px / 1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.pet-chat-assistant__command code { font: inherit; }
+.pet-chat-assistant__command:focus-visible { outline: var(--pet-ui-focus-outline); outline-offset: 2px; }
+
 .pet-chat-assistant__details {
   --pet-ui-disclosure-border: transparent;
   --pet-ui-disclosure-bg: transparent;

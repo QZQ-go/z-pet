@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MAX_TOOL_CALL_FRAME_BYTES, MAX_TOOL_WRITE_BYTES } from "./file-tools.mjs";
 
 // Spawning the checkout worker resolves the full Pi SDK from node_modules
 // (~650ms idle on Windows), so 1s waitFor defaults flake under suite load.
@@ -41,6 +42,33 @@ afterEach(async () => {
 });
 
 describe("Pi worker process lifecycle", () => {
+  it("transmits the maximum write payload even when JSON expands each byte sixfold", async () => {
+    const source = `import { runWorker } from ${JSON.stringify(new URL("./worker-runtime.mjs", import.meta.url).href)};
+      await runWorker({ run: async (_request, _emit, { executeTool, signal }) => {
+        const result = await executeTool("write", { path: "control.txt", content: String.fromCharCode(1).repeat(${MAX_TOOL_WRITE_BYTES}) }, signal);
+        if (!result.ok) throw new Error("fixture-write");
+        return { type: "completed" };
+      } });`;
+    const child = spawn(process.execPath, ["--input-type=module", "--eval", source], { stdio: ["pipe", "pipe", "pipe"] });
+    children.add(child);
+    const exited = once(child, "close");
+    child.once("close", () => children.delete(child));
+    child.stderr.resume();
+    const lines = createInterface({ input: child.stdout });
+    const frames = [];
+    lines.on("line", (line) => frames.push({ event: JSON.parse(line).event, bytes: Buffer.byteLength(line) + 1 }));
+    try {
+      child.stdin.write(`${JSON.stringify(request(true))}\n`);
+      await vi.waitFor(() => expect(frames.at(-1)?.event.type).toBe("tool-call"), { timeout: 10_000 });
+      expect(frames[1].bytes).toBeGreaterThan(MAX_TOOL_WRITE_BYTES * 6);
+      expect(frames[1].bytes).toBeLessThanOrEqual(MAX_TOOL_CALL_FRAME_BYTES);
+      expect(frames[1].event.arguments.content.length).toBe(MAX_TOOL_WRITE_BYTES);
+      child.stdin.write(`${JSON.stringify({ version: 4, type: "tool-result", id: frames[1].event.id, result: { ok: true, code: "created", bytes: MAX_TOOL_WRITE_BYTES } })}\n`);
+      expect(await exited).toEqual([0, null]);
+      expect(frames.map(({ event }) => event.type)).toEqual(["ready", "tool-call", "completed"]);
+    } finally { lines.close(); }
+  });
+
   it.each(["detailed", "metadata", "off"])("isolates safe %s stderr diagnostics from stdout protocol", async (mode) => {
     const source = `import { runWorker } from ${JSON.stringify(new URL("./worker-runtime.mjs", import.meta.url).href)};
       await runWorker({ run: async (request, _emit, { diagnostic }) => {

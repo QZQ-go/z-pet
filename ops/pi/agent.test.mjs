@@ -275,6 +275,44 @@ describe("Pi executor", () => {
 });
 
 describe("file assistant v1", () => {
+  it("executes all seven Pi operations through the real SDK and returns command failures as evidence", async () => {
+    const plan = [
+      ["ls", {}, { ok: true, code: "listed", content: "drafts/\n" }],
+      ["find", { pattern: "**/*.md" }, { ok: true, code: "found", content: "drafts/未命名.md\n" }],
+      ["grep", { pattern: "RTX", path: "drafts", glob: "*.md", literal: true }, { ok: true, code: "searched", content: "drafts/未命名.md:1:RTX 4060\n" }],
+      ["read", { path: "drafts/未命名.md", offset: 1, limit: 20 }, { ok: true, code: "read", content: "RTX 4060", hash: "a".repeat(64), bytes: 8, totalLines: 1 }],
+      ["bash", { command: "mv '未命名.md' '硬件配置.md'", cwd: "drafts", timeout: 10 }, { ok: true, code: "executed", content: "", exitCode: 0, timedOut: false }],
+      ["write", { path: "summary.json", content: '{"gpu":"RTX 4060"}' }, { ok: true, code: "created", path: "/pet-space/summary.json", bytes: 18 }],
+      ["edit", { path: "summary.json", edits: [{ oldText: "4060", newText: "4060 Laptop" }] }, { ok: true, code: "updated", path: "/pet-space/summary.json", bytes: 25, backupPath: "/backups/summary.json" }],
+      ["bash", { command: "false" }, { ok: false, code: "command-failed", content: "command failed", exitCode: 1, timedOut: false }],
+    ];
+    let index = 0;
+    const executeTool = vi.fn(async (name, args) => {
+      const step = plan[executeTool.mock.calls.length - 1];
+      expect([name, args]).toEqual(step.slice(0, 2));
+      return step[2];
+    });
+    const fetchImpl = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.tools.map((tool) => tool.function.name).slice(0, 7)).toEqual(["read", "write", "edit", "bash", "grep", "find", "ls"]);
+      if (index) expect(body.messages.at(-1).content).toBe(JSON.stringify(plan[index - 1][2]));
+      const step = plan[index++];
+      return step ? toolResponse([{ name: step[0], arguments: JSON.stringify(step[1]) }]) : response(delta("Renamed the note and saved summary.json. The final command returned exit code 1.") + done);
+    };
+    expect(await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledTimes(plan.length);
+  });
+
+  it.each([
+    ["bash", '{"command":"mv old new"'],
+    ["write", '{"path":"a.json","content":123}'],
+    ["edit", '{"path":"a.json","edits":[{"oldText":"a","newText":"b"}'],
+  ])("never executes salvaged or coerced %s arguments", async (name, argumentsText) => {
+    const executeTool = vi.fn();
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl: async () => toolResponse([{ name, arguments: argumentsText }]), executeTool })).type).toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
   it("completes a real five-step SDK tool loop at a configured compatible endpoint", async () => {
     const hash = "a".repeat(64);
     const plan = [

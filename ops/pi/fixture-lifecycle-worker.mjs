@@ -10,7 +10,7 @@ await runWorker({
     if (mode === "completed") return { type: "completed" };
     if (mode === "hung") await new Promise(() => {});
     if (mode === "tool") {
-      await executeTool("create_text_file", { filename: "never.txt", content: "no" }, signal).catch(() => {});
+      await executeTool("create_text_file", { path: "never.txt", content: "no" }, signal).catch(() => {});
     } else {
       await new Promise((resolve) => {
         if (signal.aborted) resolve();
@@ -19,7 +19,7 @@ await runWorker({
     }
     // A misbehaving executor must not emit any further response or tool after cancellation.
     await emit({ type: "text-delta", delta: "late" }).catch(() => {});
-    await executeTool("create_text_file", { filename: "late.txt", content: "no" }, signal).catch(() => {});
+    await executeTool("create_text_file", { path: "late.txt", content: "no" }, signal).catch(() => {});
     return { type: "completed" };
   },
 });

@@ -133,7 +133,7 @@ async fn forward_items(
                 )
                 .map_err(|_| StreamError::Channel)?;
                 trace_execution(&execution_id, "started", None);
-                let result = prepared.execute(|| *cancel.borrow());
+                let result = prepared.execute_async(cancel).await;
                 let outcome = if result["ok"] == true {
                     "succeeded"
                 } else if result["code"] == "cancelled" {

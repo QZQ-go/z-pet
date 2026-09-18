@@ -8,6 +8,8 @@ import petAvatar from '../assets/pet-xiaoz-avatar.webp';
 export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?: PetChatCompanionStageSnapshot): void {
   const suiteId = 'assistant-ui-fixture';
   const scenario = new URL(window.location.href).searchParams.get('assistantFixture');
+  const commandScenario = scenario === 'command-approval';
+  const previewCommand = `mv -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/未命名 "配置".md' '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'\nls -l -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'`;
   const executionScenario = ['completed', 'records', 'running', 'failed'].includes(scenario ?? '');
   const state: AssistantSnapshot = {
     suiteId, workspacePath: '/开发预览/小 Z 的空间', permission: 'approval',
@@ -17,7 +19,11 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       approval: { id: 'preview-approval', taskId: 'preview-task', path: '/开发预览/Obsidian/运维记录-Windows/最近问题.md', scope: '/开发预览/Obsidian/运维记录-Windows', operation: 'read', directory: true, remoteContent: true },
     }],
   };
-  if (executionScenario) {
+  if (commandScenario) {
+    const task = state.tasks[0];
+    task.title = '开发预览 · 重命名硬件配置笔记';
+    task.approval = { id: 'preview-command-approval', taskId: task.id, path: '/开发预览/小 Z 的空间', scope: 'current-task-shell', operation: 'execute', command: previewCommand, directory: false, remoteContent: true };
+  } else if (executionScenario) {
     const task = state.tasks[0];
     task.status = 'running';
     task.approval = null;
@@ -42,6 +48,7 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       state.tasks[0].approval = null;
       state.tasks[0].status = allow ? 'completed' : 'failed';
       state.tasks[0].title = allow ? '开发预览 · 已展示审批完成状态（未操作文件）' : '开发预览 · 已拒绝访问（未操作文件）';
+      if (commandScenario && allow) state.tasks[0].operations = [{ id: 'preview-command', tool: 'bash', path: state.workspacePath, command: previewCommand, exitCode: 0, outputPath: '/开发预览/小 Z 的空间/命令输出.txt', ok: true, code: 'ok', at: 1, bytes: 512, backupPath: null }];
     },
     stopTask: async () => { state.tasks[0].approval = null; state.tasks[0].status = 'cancelled'; },
     openWorkspace: unavailable, openResult: unavailable, revealResult: unavailable,

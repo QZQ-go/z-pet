@@ -7,7 +7,7 @@ export const PROTOCOL_VERSION = 4;
 export const MAX_REQUEST_BYTES = 512 * 1024;
 export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 export { MAX_TOOL_CALLS } from "./file-tools.mjs";
-export const MAX_MODEL_TURNS = 26;
+export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
 export const FILE_TOOL_NAME = "create_text_file";
 export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
 export const TOOL_NAME = FILE_TOOL_NAME;
@@ -176,7 +176,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           try { result = validateToolResult(await executeTool(name, args, toolSignal)); }
           catch (error) { diagnose("tool.exception", { name, error }); throw new Error("tool-unavailable"); }
           if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
-          if (!result.ok) throw new Error(result.code);
+          // Failed shell commands still carry stderr, exit status and partial output the model needs.
+          if (!result.ok) throw new Error(Object.hasOwn(result, "exitCode") ? JSON.stringify(result) : result.code);
           return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
         }) : []),
       ...(request.petFeedback ? [{

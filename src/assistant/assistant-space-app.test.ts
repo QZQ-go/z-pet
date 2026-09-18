@@ -55,6 +55,28 @@ describe('independent assistant space', () => {
     expect(root.querySelector<HTMLElement>('[data-space-location]')!.hidden).toBe(true);
   });
 
+  it('keeps Pi outputs and failed command logs actionable with exact execution evidence', async () => {
+    const command = `printf '%s\\n' '<script>"quoted" & path</script>'\nexit 3`;
+    const operation = task('work', true).operations[0];
+    const work: AssistantTask = { ...task('work', true), operations: [
+      { ...operation, tool: 'write', path: '/space/pet-a/result.md' },
+      { ...operation, id: 'edit', tool: 'edit', path: '/notes/changed.md' },
+      { ...operation, id: 'grep', tool: 'grep', path: '/notes' },
+      { ...operation, id: 'bash-ok', tool: 'bash', path: '/command/cwd', command: 'pwd', exitCode: 0 },
+      { ...operation, id: 'bash-error', tool: 'bash', path: '/command/cwd', command, exitCode: 3, ok: false, outputPath: '/space/pet-a/command.log' },
+    ] };
+    const { root, app, client } = mount({ ...snapshot(), files: [], tasks: [work] });
+    await app.refresh();
+    expect([...root.querySelectorAll<HTMLElement>('[data-space-open]')].map(button => button.dataset.spaceOpen)).toEqual(['/space/pet-a/result.md', '/notes/changed.md', '/space/pet-a/command.log']);
+    expect([...root.querySelectorAll('pre code')].map(code => code.textContent)).toEqual(['pwd', command]);
+    expect(root.querySelector('script')).toBeNull();
+    expect(root.textContent).toContain('工作目录：/command/cwd');
+    expect(root.textContent).toContain('退出码：0');
+    expect(root.textContent).toContain('退出码：3');
+    click(root, '[data-space-open="/space/pet-a/command.log"]');
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/space/pet-a/command.log'));
+  });
+
   it('keeps polling from replacing focused file actions, scroll or expanded work records', async () => {
     const state = { ...snapshot(), tasks: [task('work', true), task('chat', false)] };
     const f = mount(state); await f.app.refresh();

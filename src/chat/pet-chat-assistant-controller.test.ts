@@ -120,6 +120,40 @@ describe('assistant chat state and authorization', () => {
     expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false);
   });
 
+  it.each([true, false])('shows the exact command and task-wide system scope before allow=%s', async (allow) => {
+    const command = `mv -- '/notes/未命名 "配置".md' '/notes/设备配置.md'\nprintf '%s\\n' '<script>alert(1)</script> & $HOME'`;
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'execute', path: '/local/assistant/pet-a', scope: 'current-task-shell', command, directory: false };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const approval = root.querySelector('[data-assistant-approval]')!;
+    expect(approval.getAttribute('aria-label')).toBe('等待命令执行授权');
+    expect(approval.textContent).toContain('当前系统用户身份运行');
+    expect(approval.textContent).toContain('工作目录之外的文件与网络');
+    expect(approval.textContent).toContain('本次任务的后续命令同样有效');
+    expect(approval.textContent).toContain('工作目录：/local/assistant/pet-a');
+    expect(approval.textContent).not.toContain('授权范围：');
+    expect(approval.querySelector('pre code')!.textContent).toBe(command);
+    expect(approval.querySelector('pre')!.closest('details')).toBeNull();
+    expect(approval.querySelector('script')).toBeNull();
+    click(root, allow ? '[data-assistant-approve]' : '[data-assistant-deny]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', allow));
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
+  });
+
+  it('keeps rejection available when a command approval has no reviewable command', async () => {
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'execute' };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    expect(root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.disabled).toBe(true);
+    expect(root.textContent).toContain('命令内容不可用');
+    click(root, '[data-assistant-deny]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false));
+  });
+
   it('persists exactly two permission modes without another confirmation', async () => {
     const { client } = createClient();
     const { root, controller } = mount(client);
@@ -226,6 +260,31 @@ describe('assistant chat state and authorization', () => {
     const record = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-write"]')!;
     expect(record.open).toBe(false);
     expect(record.textContent).toContain(backupPath);
+  });
+
+  it('maps Pi file results and command logs without treating command working directories as files', async () => {
+    const command = `printf '%s\\n' '<result> & "quoted"'\nexit 2`;
+    const operation = { id: 'op-write', tool: 'write', path: '/local/result.md', code: 'ok', ok: true, at: 1, bytes: 20, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      operation,
+      { ...operation, id: 'op-edit', tool: 'edit' },
+      { ...operation, id: 'op-grep', tool: 'grep', path: '/notes' },
+      { ...operation, id: 'op-bash-success', tool: 'bash', path: '/command/cwd', command: 'pwd', exitCode: 0 },
+      { ...operation, id: 'op-bash-error', tool: 'bash', path: '/command/cwd', ok: false, command, exitCode: 2, outputPath: '/local/failed-command.log' },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    expect([...root.querySelectorAll<HTMLElement>('[data-assistant-open]')].map(button => button.dataset.assistantOpen)).toEqual(['/local/result.md', '/local/failed-command.log']);
+    expect(root.querySelector('[data-assistant-open="/local/failed-command.log"]')!.closest('li')!.textContent).toContain('命令输出');
+    const record = root.querySelector('[data-assistant-disclosure="operation-op-bash-error"]')!;
+    expect(record.querySelector('code')!.textContent).toBe(command);
+    expect(record.textContent).toContain('工作目录：/command/cwd');
+    expect(record.textContent).toContain('退出码：2');
+    expect(root.querySelector('[data-assistant-disclosure="operation-op-bash-success"]')!.textContent).toContain('退出码：0');
+    expect(record.querySelector('result')).toBeNull();
+    click(root, '[data-assistant-open="/local/failed-command.log"]');
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/local/failed-command.log'));
   });
 
   it.each(['failed', 'cancelled', 'interrupted'] as const)('preserves %s status and failed operation details in the compact trace', async (status) => {
