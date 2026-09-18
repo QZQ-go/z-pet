@@ -38,11 +38,12 @@ function mount(client?: AssistantClient) {
   document.body.append(root);
   const stop = vi.fn();
   const selected = vi.fn();
-  const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onStopReply: stop, onResourceSelected: selected });
-  root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.permissionHtml()}<textarea data-user-draft></textarea>`;
+  const openSpace = vi.fn(async () => {});
+  const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onOpenSpace: openSpace, onStopReply: stop, onResourceSelected: selected });
+  root.innerHTML = `${controller.toolbarHtml()}${controller.capabilityHtml()}${controller.activityHtml()}${controller.permissionHtml()}<textarea data-user-draft></textarea>`;
   controller.bind(root);
   cleanups.push(() => controller.dispose());
-  return { root, controller, stop, selected };
+  return { root, controller, stop, selected, openSpace };
 }
 
 function click(root: HTMLElement, selector: string) {
@@ -86,9 +87,7 @@ describe('assistant chat state and authorization', () => {
     f.set(fixture('pet-a', [{ ...chat, id: 'ordinary-chat', status: 'completed' }, { ...work, status: 'completed' }]));
     await controller.refresh();
     expect(root.querySelector('[data-assistant-task]')).toBeNull();
-    click(root, '[data-assistant-space]');
-    expect(root.textContent).toContain('最近任务 · 1');
-    expect(root.querySelector('[data-assistant-open]')).not.toBeNull();
+    expect(root.querySelector('[data-assistant-space-panel]')).toBeNull();
   });
 
   it('discloses the real directory, operation, task and remote reading before approval', async () => {
@@ -153,7 +152,7 @@ describe('assistant chat state and authorization', () => {
     const { root, controller } = mount(f.client);
     await controller.refresh();
     controller.setIdentity({ suiteId: 'pet-a', name: '新名字' });
-    expect(root.textContent).toContain('新名字的空间');
+    expect(root.querySelector('[data-assistant-space]')?.getAttribute('aria-label')).toBe('打开新名字的空间');
     expect(f.client.stopTask).not.toHaveBeenCalled();
     let resolveOld: (snapshot: AssistantSnapshot) => void = () => {};
     f.client.snapshot.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
@@ -164,7 +163,7 @@ describe('assistant chat state and authorization', () => {
     await vi.waitFor(() => expect(f.client.stopTask).toHaveBeenCalledWith('pet-a', 'task-pet-a'));
     resolveOld(fixture());
     await oldRefresh;
-    expect(root.textContent).toContain('小 B的空间');
+    expect(root.querySelector('[data-assistant-space]')?.getAttribute('aria-label')).toBe('打开小 B的空间');
     expect(root.querySelector('[data-assistant-approval]')).toBeNull();
   });
 
@@ -192,26 +191,45 @@ describe('assistant chat state and authorization', () => {
     expect(root.textContent).not.toContain('停止请求未能送达');
   });
 
-  it('keeps failed file-open feedback visible when the next snapshot succeeds', async () => {
-    const { client } = createClient({ ...fixture('pet-a', []), files: [{ name: '问题总结.md', path: '/local/assistant/pet-a/问题总结.md', bytes: 100, modifiedAt: 2 }] });
-    client.openResult.mockRejectedValueOnce(new Error('missing'));
-    const { root, controller } = mount(client);
+  it('opens a separate space with current identity and keeps the draft, focus and scroll DOM intact', async () => {
+    const { client } = createClient(fixture('pet-a', []));
+    const { root, controller, openSpace } = mount(client);
     await controller.refresh();
+    const draft = root.querySelector<HTMLTextAreaElement>('[data-user-draft]')!;
+    draft.value = '继续整理';
+    const activity = root.querySelector('[data-chat-assistant-activity]');
+    root.scrollTop = 80;
     click(root, '[data-assistant-space]');
-    click(root, '[data-assistant-open]');
-    await vi.waitFor(() => expect(root.textContent).toContain('文件未能打开'));
-    await controller.refresh();
-    expect(root.textContent).toContain('文件未能打开');
+    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledWith({ suiteId: 'pet-a', companionName: '小 Z' }));
+    expect(root.querySelector('[data-user-draft]')).toBe(draft);
+    expect(draft.value).toBe('继续整理');
+    expect(root.querySelector('[data-chat-assistant-activity]')).toBe(activity);
+    expect(root.scrollTop).toBe(80);
+    expect(root.querySelector('[data-assistant-space-panel]')).toBeNull();
+    expect(client.openWorkspace).not.toHaveBeenCalled();
   });
 
-  it('offers prior files without relying on the latest chat reply and opens only their returned paths', async () => {
-    const { client } = createClient({ ...fixture('pet-a', []), files: [{ name: '问题总结.md', path: '/local/assistant/pet-a/问题总结.md', bytes: 1024, modifiedAt: 2 }] });
-    const { root, controller } = mount(client);
-    await controller.refresh();
+  it('restores focus to the current space entry after chat rerenders while its window is open', async () => {
+    const { client } = createClient(fixture('pet-a', []));
+    const { root, controller, openSpace } = mount(client); await controller.refresh();
     click(root, '[data-assistant-space]');
-    expect(root.textContent).toContain('问题总结.md');
-    click(root, '[data-assistant-open]');
-    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/local/assistant/pet-a/问题总结.md'));
+    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledOnce());
+    root.innerHTML = controller.toolbarHtml() + controller.capabilityHtml() + controller.activityHtml();
+    controller.bind(root);
+    window.dispatchEvent(new Event('focus'));
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-space]'));
+  });
+
+  it('reports a failed window launch without replacing the composer and allows retry', async () => {
+    const { client } = createClient(fixture('pet-a', []));
+    const { root, controller, openSpace } = mount(client);
+    await controller.refresh();
+    openSpace.mockRejectedValueOnce(new Error('creation failed'));
+    click(root, '[data-assistant-space]');
+    await vi.waitFor(() => expect(root.textContent).toContain('空间窗口未能打开'));
+    click(root, '[data-assistant-retry]');
+    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(root.textContent).not.toContain('空间窗口未能打开'));
   });
 
   it('resource selection only inserts a reference and does not grant access', async () => {
@@ -261,7 +279,7 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('[data-assistant-capability]')).toBeNull();
   });
 
-  it('keeps a finished task reachable in the space without labeling it as the task of a new conversation', async () => {
+  it('keeps a finished task out of a new conversation while the independent space stays available', async () => {
     const f = createClient();
     const { root, controller } = mount(f.client);
     controller.setConversation('conversation-a');
@@ -274,7 +292,7 @@ describe('assistant chat state and authorization', () => {
     controller.bind(root);
     expect(root.querySelector('[data-assistant-task]')).toBeNull();
     click(root, '[data-assistant-space]');
-    expect(root.textContent).toContain('最近任务 · 1');
-    expect(root.textContent).toContain('总结 Windows 运维记录');
+    expect(root.querySelector('[data-assistant-space-panel]')).toBeNull();
+    expect(root.textContent).not.toContain('总结 Windows 运维记录');
   });
 });

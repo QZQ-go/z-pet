@@ -42,6 +42,7 @@ import { resolvePetFeedbackTarget } from '../runtime/pet-feedback-target';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { escapeHtml } from './chat-html';
 import { createTauriAssistantClient, isAssistantDesktopAvailable, type AssistantClient } from '../assistant/assistant-client';
+import { openPetAssistantSpaceWindow, type PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
 import { createPetChatAssistantController } from './pet-chat-assistant-controller';
 import { openPetStoryWindow } from '../shell/pet-story-window';
 import {
@@ -140,6 +141,7 @@ export interface PetChatCompanionIdentity {
 
 export interface MountPetChatAppOptions {
   assistantClient?: AssistantClient;
+  onOpenAssistantSpace?: (identity: PetAssistantSpaceIdentity) => Promise<void>;
   respond?: PetChatResponder;
   createResponder?: PetChatResponderFactory;
   aiSettingsStore?: AiSettingsStore;
@@ -537,6 +539,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     client: options.assistantClient ?? (isAssistantDesktopAvailable() ? createTauriAssistantClient() : undefined),
     suiteId: companionIdentity.suiteId,
     companionName: companionIdentity.name,
+    onOpenSpace: options.onOpenAssistantSpace ?? openPetAssistantSpaceWindow,
     onStopReply: () => { replyController.cancelReply(); feedbackPresentation.interrupt('cancelled'); },
     onResourceSelected: (path) => {
       const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
@@ -1066,6 +1069,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				companionName,
 				connectionSummary,
 				assistantToolbarHtml: assistant.toolbarHtml(),
+        assistantCapabilityHtml: assistant.capabilityHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
 				assistantPermissionHtml: assistant.permissionHtml(),
 				shouldShowIntro,

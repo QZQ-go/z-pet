@@ -34,7 +34,7 @@
 
 每次原生请求生成新的 `chat-<UUID>`，重试不复用历史 task ID。任务 ID 遵守原生入口的 1–160 位 ASCII 字母、数字、`-`、`_`、`.` 白名单；带冒号的观测 trace ID 不能充当 task ID。任务状态为 running / waiting-approval / completed / failed / cancelled / interrupted。每只桌宠同一时间仅一个活动任务；任务结束清除临时授权。审批等待不消耗模型的活跃超时预算。
 
-原生快照是权限、审批、目标与结果事实源。聊天用轻工具条显示空间和权限，审批展示真实范围与远端模型内容说明，工作详情默认折叠。空间文件与最近任务属于当前桌宠，可跨对话找回。Tauri 打开成果只接受当前空间中的文本或该桌宠记录中的实际产物 / 备份；控制台仅额外获得打开保留空间的入口。
+原生快照是权限、审批、目标与结果事实源。聊天标题行右侧通过“空间”入口打开 `pet-assistant-space` 单例非模态窗口；权限选择仍在 composer，审批展示真实范围与远端模型内容说明，工作详情默认折叠。空间文件与最近任务属于当前桌宠，可跨对话找回，不再插入消息时间线。Tauri 打开成果只接受当前空间中的文本或该桌宠记录中的实际产物 / 备份；控制台仅额外获得打开保留空间的入口。空间窗口通过专用 capability 取得自身基本窗口操作；聊天额外取得恢复最小化窗口能力。Rust `reader` 只允许空间窗读取快照和打开 / 定位验证过的结果，`owner` 继续把权限修改、审批、停止和资料选择限制在 `pet-chat`。空间窗关闭只清理自己的轮询，不取消聊天任务。窗口间仅同步显式选择的 suite ID 与名称，空间快照由新窗口直接读取原生事实源；切换 suite 丢弃旧请求结果。
 
 原生每轮建立内部任务用于取消和授权边界，不等于需要展示工作卡。聊天仅把存在文件操作或已观察到授权请求的任务投影到工作卡和空间最近任务；普通文本轮次只展示消息。前端在授权解决期间保留工作身份，切宠清空观察记录，轮询按最新快照裁剪；原生持久记录和取消逻辑不受此展示过滤影响。
 
@@ -45,7 +45,8 @@
 - `src-tauri/src/commands/assistant/{mod.rs,files.rs}`：持久状态、审批、文件执行与结果入口。
 - `src-tauri/src/commands/ai/streaming/{mod.rs,pi.rs}`：任务创建、审批桥、取消及工作事件。
 - `ops/pi/file-tools.mjs`：公开参数契约与模型能力提示，不直接访问文件。
-- `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts`：类型桥与 UI 状态投影。
+- `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts`：类型桥、聊天权限 / 审批与工作状态投影。
+- `src/assistant/assistant-space-app.ts`、`src/bootstrap/assistant-space-view.ts`、`src/shell/pet-assistant-space-window.ts`：独立文件浏览、身份同步和窗口生命周期。
 - `src/state/pet-suite-local-id.ts`：本机新身份；suite 导入导出仍采用既有字段白名单。
 
 真实临时目录测试覆盖权限、拒绝、竞态、取消、备份、重启及预算。`streaming/pi/assistant_integration.rs` 使用实际打包 SDK、loopback 模型协议服务器与原生 broker 验证五工具闭环、两次审批、拒绝和取消；不访问真实用户笔记或远端模型。验收记录见 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md)。

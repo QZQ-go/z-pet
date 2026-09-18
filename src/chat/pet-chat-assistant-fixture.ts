@@ -13,6 +13,7 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       approval: { id: 'preview-approval', taskId: 'preview-task', path: '/开发预览/Obsidian/运维记录-Windows/最近问题.md', scope: '/开发预览/Obsidian/运维记录-Windows', operation: 'read', directory: true, remoteContent: true },
     }],
   };
+  if (new URL(window.location.href).searchParams.get('assistantFixture') !== 'approval') state.tasks = [];
   const unavailable = async () => { throw new Error('Development UI preview does not open files.'); };
   const client: AssistantClient = {
     snapshot: async () => structuredClone(state),

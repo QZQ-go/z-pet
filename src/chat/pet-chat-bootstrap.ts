@@ -253,7 +253,7 @@ export async function mountDefaultPetChatApp(
 	root: HTMLElement,
 	options: MountDefaultPetChatAppOptions = {},
 ): Promise<MountDefaultPetChatAppResult> {
-  if (import.meta.env.DEV && typeof window !== 'undefined' && new URL(window.location.href).searchParams.get('assistantFixture') === 'approval') {
+  if (import.meta.env.DEV && typeof window !== 'undefined' && ['approval', 'space'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
     const { mountAssistantFixture } = await import('./pet-chat-assistant-fixture');
     mountAssistantFixture(root, options.companionStageSnapshot);
     return { mode: 'ai' };

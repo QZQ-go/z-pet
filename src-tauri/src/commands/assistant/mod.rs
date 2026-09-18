@@ -275,12 +275,18 @@ fn app_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
         .app_data_dir()
         .map_err(|_| "workspace-unavailable".into())
 }
-fn owner(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == "pet-chat" {
+fn check_assistant_window(label: &str, read_only: bool) -> Result<(), String> {
+    if label == "pet-chat" || (read_only && label == "pet-assistant-space") {
         Ok(())
     } else {
         Err("assistant-window-not-allowed".into())
     }
+}
+fn owner(window: &WebviewWindow) -> Result<(), String> {
+    check_assistant_window(window.label(), false)
+}
+fn reader(window: &WebviewWindow) -> Result<(), String> {
+    check_assistant_window(window.label(), true)
 }
 
 pub(crate) struct TaskGuard {
@@ -975,7 +981,7 @@ pub(crate) fn assistant_snapshot(
     window: WebviewWindow,
     suite_id: String,
 ) -> Result<Snapshot, String> {
-    owner(&window)?;
+    reader(&window)?;
     let state = suite(&app_root(&app)?, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
     state.validate_workspace().map_err(str::to_owned)?;
@@ -1080,7 +1086,7 @@ pub(crate) fn assistant_open_workspace(
     window: WebviewWindow,
     suite_id: String,
 ) -> Result<(), String> {
-    if !matches!(window.label(), "pet-chat" | "pet-console") {
+    if window.label() != "pet-console" && check_assistant_window(window.label(), true).is_err() {
         return Err("assistant-window-not-allowed".into());
     }
     let state = suite(&app_root(&app)?, &suite_id)?;
@@ -1097,7 +1103,7 @@ pub(crate) fn assistant_open_result(
     suite_id: String,
     path: String,
 ) -> Result<(), String> {
-    owner(&window)?;
+    reader(&window)?;
     let state = suite(&app_root(&app)?, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
     let path = checked_result_path(&state, &path)?;
@@ -1112,7 +1118,7 @@ pub(crate) fn assistant_reveal_result(
     suite_id: String,
     path: String,
 ) -> Result<(), String> {
-    owner(&window)?;
+    reader(&window)?;
     let state = suite(&app_root(&app)?, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
     let path = checked_result_path(&state, &path)?;

@@ -585,3 +585,11 @@ async fn case_aliases_cannot_bypass_denial_or_private_app_data() {
         "private-app-data"
     );
 }
+
+#[test]
+fn space_window_can_browse_but_cannot_control_work_or_permissions() {
+    for label in ["pet-chat", "pet-assistant-space", "pet-console", "main", "unknown"] {
+        assert_eq!(super::check_assistant_window(label, true).is_ok(), matches!(label, "pet-chat" | "pet-assistant-space"));
+        assert_eq!(super::check_assistant_window(label, false).is_ok(), label == "pet-chat");
+    }
+}
