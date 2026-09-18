@@ -140,7 +140,11 @@ async function checkMarkdownPathReferences(markdownFiles) {
 
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
-      for (const match of line.matchAll(pathPattern)) {
+      // Paths inside external URLs (e.g. a GitHub link to another repo's docs/) are
+      // not repo-relative references; strip URLs before matching, mirroring the
+      // https skip already applied to markdown link targets.
+      const lineWithoutUrls = line.replace(/https?:\/\/\S+/g, '');
+      for (const match of lineWithoutUrls.matchAll(pathPattern)) {
         const reference = normalizeReference(match[0]);
         if (shouldSkipPathReference(docRelativePath, reference, line)) {
           continue;
