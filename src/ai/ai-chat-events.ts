@@ -33,7 +33,16 @@ export function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(AI_CHAT_ERROR_KINDS, value)
 }
 
-export type AiChatFailureStage = "credential" | "request-build" | "chat-request" | "stream-parse"
+export type AiChatFailureStage =
+  | "credential"
+  | "request-build"
+  | "chat-request"
+  | "stream-parse"
+  | "worker-start"
+  | "worker-protocol"
+  | "worker-execution"
+  | "channel"
+  | "persistence"
 
 export type AiChatFailureDiagnosticSummary = {
   providerId: string
@@ -43,6 +52,10 @@ export type AiChatFailureDiagnosticSummary = {
   baseURLOrigin?: string
   credentialSource?: string
   statusCode?: number
+  /** Per-attempt native ID; retries of the same message get a new ID. */
+  requestId?: string
+  /** Bounded internal error code, independent of the user-facing error category. */
+  causeCode?: string
   errorKind: AiChatErrorKind
   failureStage: AiChatFailureStage
 }

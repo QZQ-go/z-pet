@@ -1,8 +1,18 @@
 import { PROTOCOL_VERSION, runTurn } from "./agent.mjs";
 import { createWorkerInput } from "./worker-input.mjs";
+import { createDiagnosticWriter } from "./diagnostics.mjs";
 
 export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs = 1000 } = {}) {
   const controller = new AbortController();
+  const diagnostic = createDiagnosticWriter();
+  // The diagnostic pipe is optional and cannot abort the model request.
+  process.stderr.on("error", () => {});
+  // The SDK prints malformed provider stream fragments through console.error.
+  // This dedicated worker keeps all console output inside the same redaction
+  // boundary and protects stdout's protocol in both detailed and quiet modes.
+  for (const method of ["debug", "error", "info", "log", "warn", "dir", "trace"]) {
+    console[method] = (...values) => diagnostic(`worker.console.${method}`, { values });
+  }
   let shutdown;
   const abort = () => controller.abort();
   const onAbort = () => {
@@ -30,9 +40,11 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
   try {
     await emit({ type: "ready", sdk: "0.85.1", node: process.versions.node });
     const request = await input.readRequest();
-    await emit(await run(request, emit, { signal: controller.signal, executeTool: input.executeTool }));
-  } catch {
-    // Never print SDK errors, request payloads, credentials, or provider bodies.
+    diagnostic.registerSecret(request.apiKey);
+    diagnostic("worker.request", { model: request.model, messageCount: request.messages.length, fileTools: request.fileTools, petFeedback: request.petFeedback });
+    await emit(await run(request, emit, { signal: controller.signal, executeTool: input.executeTool, diagnostic }));
+  } catch (error) {
+    diagnostic("worker.exception", { error });
     await emit({ type: "error", kind: "provider-unavailable" }).catch(() => {});
     process.exitCode = 1;
   } finally {

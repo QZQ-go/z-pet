@@ -758,7 +758,8 @@ describe("AI Gateway text-only executor", () => {
     ])
   })
 
-  test("maps provider stream errors to a redacted recoverable failure", async () => {
+  test("maps unclassified stream exceptions to a redacted unknown failure", async () => {
+    const traceEvents: AppendAiChatTraceInput[] = []
     const runTextStream: AiTextStreamRunner = async function* () {
       yield "partial"
       throw new Error("Authorization: Bearer secret-openai-key")
@@ -773,6 +774,7 @@ describe("AI Gateway text-only executor", () => {
           providerId: "openai",
           modelId: "gpt-4.1-mini",
           credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          appendTrace(event) { traceEvents.push(event) },
           messages: [{ role: "user", content: "hello" }],
         },
         runTextStream,
@@ -795,7 +797,7 @@ describe("AI Gateway text-only executor", () => {
         delta: "partial",
       },
       expectedChatFailedEvent({
-        error: "provider-unavailable",
+        error: "unknown",
         recoverable: true,
         providerId: "openai",
         modelId: "gpt-4.1-mini",
@@ -803,6 +805,10 @@ describe("AI Gateway text-only executor", () => {
       }),
     ])
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+    expect(traceEvents).toContainEqual(expect.objectContaining({
+      result: "failed", reason: "unknown",
+      payloadSummary: expect.objectContaining({ failedSource: "native-runner" }),
+    }))
   })
 
   test.each([
@@ -889,6 +895,8 @@ describe("AI Gateway text-only executor", () => {
       statusCode: 404,
       errorKind: "model-unavailable" as const,
       failureStage: "chat-request" as const,
+      requestId: "chat-attempt-1",
+      causeCode: "model-not-found",
     }
     const runTextStream: AiTextStreamRunner = () =>
       failingTextStream(new AiTextStreamError("model-unavailable", "provider-response", diagnosticSummary))
@@ -934,6 +942,8 @@ describe("AI Gateway text-only executor", () => {
         diagnosticEndpointKind: "responses",
         diagnosticBaseURLOrigin: "https://api.example.com/v1",
         diagnosticStatusCode: 404,
+        requestId: "chat-attempt-1",
+        diagnosticCauseCode: "model-not-found",
       }),
     }))
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")

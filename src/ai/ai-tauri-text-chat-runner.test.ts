@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 
 import type { AiTextStreamChunk, AiTextStreamError, AiTextStreamRequest } from "./ai-gateway"
-import { AI_TAURI_CANCEL_TEXT_CHAT_COMMAND, AI_TAURI_TEXT_CHAT_COMMAND, createTauriAiTextStreamRunner } from "./ai-tauri-text-chat-runner"
+import type { AppendAiChatTraceInput } from "../chat/pet-chat-observability"
+import { AI_TAURI_CANCEL_TEXT_CHAT_COMMAND, AI_TAURI_STREAM_TEXT_CHAT_COMMAND, AI_TAURI_TEXT_CHAT_COMMAND, createTauriAiTextStreamRunner } from "./ai-tauri-text-chat-runner"
 
 const baseRequest: AiTextStreamRequest = {
   providerId: "openai-compatible",
@@ -244,17 +245,24 @@ describe("Tauri AI text chat runner", () => {
   test("uses assistant-safe task IDs and gives a retry a fresh task", async () => {
     const channel = installNativeChannelHarness()
     const requestIds: string[] = []
+    const traceEvents: AppendAiChatTraceInput[] = []
     const runner = createTauriAiTextStreamRunner({
       async streamInvoke(_command, args) {
         if (!args) throw new Error("Expected native command arguments")
         requestIds.push(String(args.requestId))
+        expect(args.diagnosticContext).toEqual({
+          traceId: "chat:conversation-1:message-1", conversationId: "conversation-1", messageId: "message-1",
+        })
         channel.emit(0, { type: "completed", requestId: args.requestId })
       },
     })
     const request = {
       ...baseRequest,
       suiteId: "pet-local-42",
-      trace: { traceId: "chat:conversation-1:message-1", conversationId: "conversation-1", messageId: "message-1" },
+      trace: {
+        traceId: "chat:conversation-1:message-1", conversationId: "conversation-1", messageId: "message-1",
+        appendTrace(event: AppendAiChatTraceInput) { traceEvents.push(event) },
+      },
     }
     await collectText(runner(request))
     await collectText(runner(request))
@@ -262,7 +270,88 @@ describe("Tauri AI text chat runner", () => {
     // assistant::begin_task only accepts these characters in its persisted task ID.
     for (const requestId of requestIds) expect(requestId).toMatch(/^[a-zA-Z0-9_.-]{1,160}$/)
     expect(new Set(requestIds).size).toBe(2)
+    expect(traceEvents.map((event) => event.payloadSummary?.requestId)).toEqual(requestIds)
+    expect(traceEvents).toEqual(requestIds.map((requestId) => expect.objectContaining({
+      step: "runner-dispatch", result: "ok",
+      payloadSummary: expect.objectContaining({ requestId, command: AI_TAURI_STREAM_TEXT_CHAT_COMMAND }),
+    })))
   })
+
+  test.each([new Error("Authorization: Bearer secret-native-token at /Users/private/worker"), "secret-native-token"])(
+    "keeps correlation on an unstructured native failure without copying %s", async (failure) => {
+      installNativeChannelHarness()
+      const traceEvents: AppendAiChatTraceInput[] = []
+      let requestId: unknown
+      const runner = createTauriAiTextStreamRunner({
+        async streamInvoke(command, args) {
+          if (command === AI_TAURI_CANCEL_TEXT_CHAT_COMMAND) return true
+          requestId = args?.requestId
+          throw failure
+        },
+      })
+      let caught: unknown
+      try {
+        await collectText(runner({
+          ...baseRequest,
+          trace: {
+            traceId: "trace-1", conversationId: "conversation-1", messageId: "message-1",
+            appendTrace(event) { traceEvents.push(event) },
+          },
+        }))
+      } catch (error) { caught = error }
+      expect(caught).toMatchObject({
+        chatErrorKind: "unknown", failureSource: "native-runner",
+        diagnosticSummary: { requestId, causeCode: "native-invoke-failed", failureStage: "channel" },
+      })
+      expect(traceEvents).toContainEqual(expect.objectContaining({
+        result: "failed",
+        payloadSummary: expect.objectContaining({ requestId, failedSource: "native-runner", diagnosticCauseCode: "native-invoke-failed" }),
+      }))
+      expect(JSON.stringify({ caught, traceEvents })).not.toMatch(/secret-native-token|\/Users\/private|Bearer/)
+    },
+  )
+
+  test("identifies an incomplete native channel as a local protocol failure", async () => {
+    installNativeChannelHarness()
+    const runner = createTauriAiTextStreamRunner({ async streamInvoke() {} })
+    await expect(collectText(runner(baseRequest))).rejects.toMatchObject({
+      chatErrorKind: "unknown", failureSource: "native-runner",
+      diagnosticSummary: { failureStage: "channel", causeCode: "native-stream-ended-without-terminal-event" },
+    })
+  })
+
+  test.each(["request-build", "worker-start", "worker-protocol", "worker-execution", "channel", "persistence"])(
+    "preserves unknown native cause and %s stage instead of blaming the provider", async (failureStage) => {
+      const runner = createTauriAiTextStreamRunner({
+        async invoke() {
+          throw {
+            kind: "invalid-task-owner", source: "provider-response",
+            diagnosticSummary: { requestId: "chat-native-1", errorKind: "invalid-task-owner", failureStage },
+            rawPayload: "secret-body",
+          }
+        },
+      })
+      await expect(collectText(runner(baseRequest))).rejects.toMatchObject({
+        chatErrorKind: "unknown", failureSource: "native-runner",
+        diagnosticSummary: { requestId: "chat-native-1", causeCode: "invalid-task-owner", errorKind: "unknown", failureStage },
+      })
+    },
+  )
+
+  test.each(["Bearer secret", "sk-secret", "/Users/private/error", "x".repeat(97)])(
+    "rejects unsafe native cause code %s", async (causeCode) => {
+      const runner = createTauriAiTextStreamRunner({
+        async invoke() {
+          throw { kind: causeCode, diagnosticSummary: { causeCode, requestId: "/Users/private/request", failureStage: "worker-execution" } }
+        },
+      })
+      let caught: unknown
+      try { await collectText(runner(baseRequest)) } catch (error) { caught = error }
+      expect(caught).toMatchObject({ chatErrorKind: "unknown", diagnosticSummary: { failureStage: "worker-execution" } })
+      expect((caught as AiTextStreamError).diagnosticSummary).not.toHaveProperty("causeCode")
+      expect((caught as AiTextStreamError).diagnosticSummary).not.toHaveProperty("requestId")
+    },
+  )
 
   test("stops locally while a native operation is waiting for approval", async () => {
     installNativeChannelHarness()

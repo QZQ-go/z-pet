@@ -56,6 +56,7 @@
 | --- | --- | --- |
 | [ZP-2026-0045](./done/ZP-2026-0045-windbell-live-playtest-polish.md) | 风铃镇真实模型试玩与剧情打磨 | 2026-09-18 |
 | [ZP-2026-0046](./done/ZP-2026-0046-chat-request-and-persistence-ids.md) | 修复聊天请求被本地拒绝与历史消息 ID 冲突 | 2026-09-18 |
+| [ZP-2026-0047](./done/ZP-2026-0047-chat-development-diagnostics.md) | 开发环境聊天诊断与可追查错误 | 2026-09-18 |
 | [ZP-2026-0039](./done/ZP-2026-0039-bundled-node-runtime.md) | 文件助理内置 Node 运行时 | 2026-09-17 |
 | [ZP-2026-0040](./done/ZP-2026-0040-story-workspace-and-progression.md) | 异闻独立窗口与明确剧情推进 | 2026-09-17 |
 | [ZP-2026-0041](./done/ZP-2026-0041-adventure-knowledge-fog.md) | 风铃镇探索知识迷雾与人物认识边界 | 2026-09-17 |

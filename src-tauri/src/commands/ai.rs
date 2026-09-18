@@ -1,4 +1,5 @@
 mod chat;
+mod chat_diagnostics;
 mod connection_tests;
 pub(crate) mod credentials;
 mod discovery;
@@ -55,23 +56,39 @@ pub(crate) async fn ai_stream_text_chat(
     suite_id: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     request_id: String,
+    diagnostic_context: Option<chat_diagnostics::DiagnosticContext>,
     on_event: tauri::ipc::Channel<streaming::AiStreamEvent>,
 ) -> Result<(), AiChatCommandError> {
-    streaming::stream_chat(
-        window,
-        provider_id,
-        model_id,
-        api_format,
-        credential_ref,
-        credential_policy,
-        base_url,
-        enable_pet_action_tools,
-        suite_id,
-        messages,
-        request_id,
-        on_event,
-    )
-    .await
+    let trace = chat_diagnostics::ChatTrace::new(
+        window.app_handle(),
+        &request_id,
+        diagnostic_context.unwrap_or_default(),
+        suite_id.as_deref(),
+        &provider_id,
+        &model_id,
+    );
+    let diagnostic_request_id = request_id.clone();
+    let mut result = trace
+        .scope(streaming::stream_chat(
+            window,
+            provider_id,
+            model_id,
+            api_format,
+            credential_ref,
+            credential_policy,
+            base_url,
+            enable_pet_action_tools,
+            suite_id,
+            messages,
+            request_id,
+            on_event,
+        ))
+        .await;
+    if let Err(error) = &mut result {
+        error.diagnostic_summary.request_id = Some(diagnostic_request_id);
+    }
+    trace.finish(&result);
+    result
 }
 
 #[tauri::command]
@@ -84,6 +101,7 @@ use self::types::{
     AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
 };
 use std::time::Instant;
+use tauri::Manager;
 
 use super::diagnostics;
 

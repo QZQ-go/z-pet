@@ -70,7 +70,7 @@ export function createCompanionAgentBridge(adapter: CompanionAgentAdapter): Comp
       yield createChatFailedEvent({
         conversationId: turn.conversationId,
         messageId: turn.messageId,
-        error: 'provider-unavailable',
+        error: 'unknown',
       });
     },
   };
@@ -128,6 +128,8 @@ function normalizeTurnEvent(event: AiChatEvent, turn: CompanionAgentTurn): AiCha
           ...(summary.baseURLOrigin !== undefined ? { baseURLOrigin: summary.baseURLOrigin } : {}),
           ...(summary.credentialSource !== undefined ? { credentialSource: summary.credentialSource } : {}),
           ...(summary.statusCode !== undefined ? { statusCode: summary.statusCode } : {}),
+          ...(summary.requestId !== undefined ? { requestId: summary.requestId } : {}),
+          ...(summary.causeCode !== undefined ? { causeCode: summary.causeCode } : {}),
           errorKind: summary.errorKind,
           failureStage: summary.failureStage,
         } : undefined,

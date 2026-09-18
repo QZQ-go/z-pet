@@ -130,14 +130,14 @@ describe('companion turn boundary', () => {
       const events = await collect(createCompanionAgentBridge(adapter).streamTurn(request));
       expect(events).toEqual([
         ...(partial ? [delta] : []),
-        { type: 'chat-failed', ...ids, error: 'provider-unavailable', recoverable: true },
+        { type: 'chat-failed', ...ids, error: 'unknown', recoverable: true },
       ]);
       expect(JSON.stringify(events)).not.toContain('raw provider secret');
     },
   );
 
   test('preserves route diagnostics and discards unknown fields', async () => {
-    const diagnostic = { providerId: 'openai', modelId: 'test-model', statusCode: 429, errorKind: 'rate-limited' as const, failureStage: 'chat-request' as const };
+    const diagnostic = { providerId: 'openai', modelId: 'test-model', statusCode: 429, errorKind: 'rate-limited' as const, failureStage: 'chat-request' as const, requestId: 'chat-attempt-1', causeCode: 'rate-limited' };
     const failed: AiChatEvent = {
       type: 'chat-failed', ...ids, error: 'rate-limited', recoverable: true,
       providerId: 'openai', modelId: 'test-model', apiFormat: 'openai-responses', diagnosticSummary: diagnostic,

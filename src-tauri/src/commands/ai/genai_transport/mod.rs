@@ -244,13 +244,56 @@ impl TextStream {
 
 fn map_error(error: &genai::Error) -> AiNativeChatError {
     use genai::Error;
+    if super::chat_diagnostics::is_detailed() {
+        // Some Display implementations embed a complete request payload. Keep
+        // those structured so image containers are removed before formatting.
+        let detail = match error {
+            Error::HttpError { .. } => None,
+            Error::WebModelCall {
+                webc_error: genai::webc::Error::ResponseFailedStatus { .. },
+                ..
+            }
+            | Error::WebAdapterCall {
+                webc_error: genai::webc::Error::ResponseFailedStatus { .. },
+                ..
+            } => None,
+            Error::ChatResponseGeneration {
+                request_payload,
+                response_body,
+                cause,
+                ..
+            } => Some(serde_json::json!({
+                "kind":"response-generation", "cause":cause,
+                "request":super::chat_diagnostics::without_images(request_payload),
+                "response":super::chat_diagnostics::without_images(response_body),
+            })),
+            Error::ChatResponse { body, .. } => Some(
+                serde_json::json!({"kind":"response-error","body":super::chat_diagnostics::without_images(body)}),
+            ),
+            _ => Some(serde_json::json!({"message":error.to_string()})),
+        };
+        if let Some(detail) = detail {
+            super::chat_diagnostics::record(
+                "genai-error",
+                serde_json::json!({"outcome":"failed","detail":detail}),
+            );
+        }
+    }
     match error {
         Error::HttpError { status, body, .. } => {
+            super::chat_diagnostics::record(
+                "http-error",
+                serde_json::json!({"outcome":"failed","statusCode":status.as_u16(),"body":body}),
+            );
             AiNativeChatError::with_status(map_ai_http_status(*status, body), status.as_u16())
         }
         Error::WebModelCall { webc_error, .. } | Error::WebAdapterCall { webc_error, .. } => {
             match webc_error {
                 genai::webc::Error::ResponseFailedStatus { status, body, .. } => {
+                    super::chat_diagnostics::record(
+                        "http-error",
+                        serde_json::json!({"outcome":"failed","statusCode":status.as_u16(),"body":body}),
+                    );
                     AiNativeChatError::with_status(
                         map_ai_http_status(*status, body),
                         status.as_u16(),
@@ -275,7 +318,7 @@ fn map_error(error: &genai::Error) -> AiNativeChatError {
         | Error::AdapterNotSupported { .. } => {
             AiNativeChatError::with_stage("unsupported-capability", "request-build")
         }
-        // Never format upstream errors: they may contain prompts, URLs or provider response bodies.
+        // Upstream detail stays in the development journal, outside user error summaries.
         _ => AiNativeChatError::new("provider-unavailable"),
     }
 }

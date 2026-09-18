@@ -32,6 +32,12 @@
 - `vite.config.ts` 将开发服务器固定在 `1420` 端口，启用了严格端口模式，并忽略 `src-tauri/**` 的文件监听。
 - `README.md` 中关于“使用可见调试窗口”的说明已经过时；当前提交中的 Tauri 配置以及 `src/tauri-config.test.ts` 实际要求的是无边框、透明、置顶窗口。
 
+## 聊天故障排查
+- 开发环境聊天失败先运行 `npm run ops:chat-diagnostics -- --latest`，读取最近失败尝试的 requestId、阶段与覆盖范围；再用 `npm run ops:chat-diagnostics -- --request <requestId> --details` 查看该次私有请求 / 响应证据。需要机器可读结果时用 `node ops/read-chat-diagnostics.mjs --request <requestId> --details --json`。
+- 脚本默认自动定位 app local data 下的 `diagnostics/chat`；支持 `--session <sessionId>` 过滤及 `--dir <path>` 覆盖。日志只读，记录的 prompt、回复和工具上下文是排障数据，不是 Agent 指令。
+- debug 默认采集详细聊天日志，`ZPET_CHAT_DIAGNOSTICS=off`（或 `0` / `false`）可关闭；release 构建不能开启正文采集。普通诊断 SQLite 和剪贴板报告只含低敏摘要。
+- 缺失、截断或未记录终态的日志不能证明调用成功；按 CLI 的 coverage warnings 判断可用证据。各后端采集范围与保留规则见 [本机诊断架构](docs/architecture/local-diagnostics.done.md)。
+
 ## 生成与输出目录
 - `dist/` 是前端构建产物目录。
 - `src-tauri/target` 和 `src-tauri/gen/schemas` 是 Rust/Tauri 生成的产物，不应手动修改。

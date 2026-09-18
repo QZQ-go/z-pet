@@ -221,6 +221,15 @@ pub(crate) fn create_ai_chat_command_error(
     AiChatCommandError {
         kind: error.kind.clone(),
         source: if matches!(
+            error.failure_stage.as_str(),
+            "credential"
+                | "request-build"
+                | "worker-start"
+                | "worker-protocol"
+                | "worker-execution"
+                | "channel"
+                | "persistence"
+        ) || matches!(
             error.kind.as_str(),
             "pi-node-missing"
                 | "pi-node-invalid"
@@ -234,6 +243,8 @@ pub(crate) fn create_ai_chat_command_error(
         }
         .to_string(),
         diagnostic_summary: AiChatFailureDiagnosticSummary {
+            request_id: None,
+            cause_code: Some(error.kind.clone()),
             provider_id: provider_id.to_string(),
             model_id: model_id.to_string(),
             api_format: Some(api_format.to_string()),

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-13
+> 最后更新：2026-09-18
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -40,7 +40,7 @@
 
 ### Execution Location
 
-OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊天请求执行位置固定为：**Tauri-side `ai_complete_text_chat` command**。
+OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊天请求执行位置是 Tauri-side `ai_stream_text_chat`（流式 Channel）与 `ai_complete_text_chat`（非流式）命令。
 
 原因是桌面端真实运行时需要避开 WebView/CORS 差异，并把 API key 的读取收口到 Rust/local credentials 边界。TypeScript AI Gateway 仍是应用级入口：它校验 provider、解析 credential 状态、调用 runner，并把结果转成 `ai-chat-runtime-events.done.md` 定义的事件；Rust command 只处理 provider 请求、模型兼容转换和脱敏错误类别。
 
@@ -83,10 +83,18 @@ Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作�
 - 沿用现有文本优先级、角色过滤、图片 metadata 和 data URL 校验，再生成 SDK 的 `ChatRequest` / `ContentPart`。图片能力是否对用户开放仍由 Gateway 的模型 metadata 决定，SDK 支持不等于模型支持。
 - `ai_stream_text_chat` 继续通过 Tauri Channel 发出 `started`、`text-delta`、`completed` / `cancelled`。原生 registry 管理身份和取消；等待首包或后续数据时也响应取消。流必须收到 SDK 终态且有可见文本；空响应、截断、解析失败不会被当作成功。
 - `ai_complete_text_chat` 也使用 SDK，保留旧非流式路径的 reasoning-only 文本 fallback 和凭据轮换行为。新 transport 的单次请求总时限为 120 秒，流式路径使用原有外层总超时。
-- SDK 的 HTTP 状态（包括流式嵌套错误）映射到既有错误种类与状态码。项目代码不格式化或持久化 SDK 原始错误，因为它们可能包含 prompt、URL 和响应正文。
+- SDK 的 HTTP 状态（包括流式嵌套错误）映射到既有错误种类与状态码。普通错误摘要不格式化或保存 SDK 原始错误；debug 流式请求的独立详细日志提取可识别的 HTTP status / body 及 SDK 错误详情，并经过凭据脱敏、图片省略和限额处理。
 - 工具开启、`minimax-` 前缀和带 `::` 的模型不进入首轮新路线：上游 Go adapter 会自动为 MiniMax 改用 Anthropic，且会去除模型 namespace；在支持矩阵验证前保留既有显式协议行为。其他服务商、连接测试、模型发现继续由原实现负责。
 
 当前预算只约束解析后的累计文本 / reasoning 内容（4 MiB）及总时间。SDK 内部原始 HTTP body、错误 body 和未完整 SSE 帧仍缺乏读取前字节上限，不能把这一切片当作 [ZP-2026-0017](../../tasks/ready/ZP-2026-0017-native-ai-response-budget.md) 已完成；扩大到任意自定义 endpoint 前需统一解决该边界。SDK 使用 `reqwest 0.13`，现有 native adapter 仍使用 `0.12`，暂时共存；新增 TLS / 压缩依赖需纳入后续打包验证。
+
+### 开发环境请求证据
+
+`ai_stream_text_chat` 的 Pi、rust-genai 和 legacy HTTP 三条路线共享独立 requestId、请求阶段与终态。前端 `diagnosticContext` 将 trace / conversation / message 身份带入 native；未知内部错误保留 causeCode 和失败阶段，用户可见类别为 `unknown`。debug 默认创建受限详细 JSONL，`ZPET_CHAT_DIAGNOSTICS=off`、`0` 或 `false` 关闭，release 不能开启正文采集。
+
+三条路线都记录凭据解析后的 `request-assembled` 和归一化回复。legacy HTTP 额外记录实际 `request-body`、HTTP 错误和非流式响应正文；Pi 的 `worker-diagnostic` 包含 `provider.request` 实际 SDK 请求以及 HTTP 错误预览。genai 提供应用组装输入、可提取的 HTTP / SDK 错误详情与归一化回复，不承诺最终 wire request。原始 SSE 不逐 token 保存，回复先合并再脱敏。诊断文件的限额不替代上游 SDK 网络读取预算。
+
+正文与工具上下文属于私人开发证据，凭据脱敏、图片省略，普通低敏 SQLite 和剪贴板导出不读取它们。浏览器 / SDK fallback、非流式 `ai_complete_text_chat` 不在本次详细日志范围内。文件位置、7 天 / 200 请求 / 64 MiB / 单请求 4 MiB 预算、截断解释与 `npm run ops:chat-diagnostics -- --latest` 用法统一见 [本机诊断架构](../local-diagnostics.done.md)。
 
 ### Provider Registry
 
@@ -239,6 +247,7 @@ Provider Integration 层应把错误分成应用可理解的类别：
 - `rate-limited`：provider 返回限流
 - `request-timeout`：请求或流式响应超时
 - `unsupported-capability`：当前模型不支持请求所需能力
+- `unknown`：本地执行或未分类错误；已知 native 原因以受限 causeCode 和 failureStage 保留
 
 聊天 UI 可以展示这些类别；桌宠运行时可以把失败转成困惑、委屈或回到 idle。UI 不应直接展示 provider 原始错误中的敏感 header、key 片段或完整请求 payload。
 

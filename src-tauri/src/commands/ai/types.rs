@@ -391,6 +391,10 @@ impl From<&str> for AiNativeChatError {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AiChatFailureDiagnosticSummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) request_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) cause_code: Option<String>,
     pub(crate) provider_id: String,
     pub(crate) model_id: String,
     pub(crate) api_format: Option<String>,

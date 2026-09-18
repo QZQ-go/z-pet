@@ -1,3 +1,4 @@
+use super::chat_diagnostics;
 use super::messages::ai_chat_message_text_content;
 use super::routing::normalize_openai_compatible_base_url;
 use super::types::{
@@ -254,6 +255,7 @@ fn valid_tool_result(kind: &PendingToolKind, value: &Value) -> bool {
 }
 
 pub(super) struct TextStream {
+    stderr_task: Option<tokio::task::JoinHandle<()>>,
     child: Child,
     stdout: BufReader<ChildStdout>,
     stdin: Option<ChildStdin>,
@@ -297,11 +299,32 @@ impl TextStream {
             .current_dir(script.parent().ok_or_else(unavailable)?)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        let mut child = command.spawn().map_err(|_| unavailable())?;
+            .stderr(if chat_diagnostics::is_detailed() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            });
+        if chat_diagnostics::is_detailed() {
+            command.env("ZPET_CHAT_DIAGNOSTICS", "detailed");
+        }
+        let mut child = command.spawn().map_err(|error| {
+            chat_diagnostics::record(
+                "worker-start-error",
+                json!({"outcome":"failed","detail":error.to_string()}),
+            );
+            AiNativeChatError::with_stage("pi-spawn-failed", "worker-start")
+        })?;
+        chat_diagnostics::record("worker-started", json!({"childPid":child.id()}));
+        let stderr_task = child.stderr.take().map(|stderr| {
+            tokio::spawn(chat_diagnostics::read_worker_stderr(
+                stderr,
+                chat_diagnostics::current(),
+            ))
+        });
         let stdout = child.stdout.take().ok_or_else(unavailable)?;
         let stdin = child.stdin.take().ok_or_else(unavailable)?;
         let mut stream = Self {
+            stderr_task,
             child,
             stdout: BufReader::new(stdout),
             stdin: Some(stdin),
@@ -316,11 +339,23 @@ impl TextStream {
             frames: 0,
             finished: false,
         };
-        match stream.frame().await?.event {
+        let ready = stream.frame().await.map_err(|mut e| {
+            e.failure_stage = "worker-start".into();
+            e
+        });
+        if ready.is_err() {
+            stream.drain_stderr().await;
+        }
+        match ready?.event {
             Event::Ready { sdk, node }
                 if sdk == "0.85.1" && super::pi_runtime::supported_version(&format!("v{node}")) => {
             }
-            _ => return Err(unavailable()),
+            _ => {
+                return Err(AiNativeChatError::with_stage(
+                    "pi-ready-invalid",
+                    "worker-start",
+                ))
+            }
         }
         Ok(stream)
     }
@@ -332,7 +367,7 @@ impl TextStream {
             .take(MAX_FRAME_BYTES + 1)
             .read_until(b'\n', &mut bytes)
             .await
-            .map_err(|_| unavailable())?;
+            .map_err(|_| AiNativeChatError::with_stage("pi-pipe-read-failed", "worker-protocol"))?;
         self.bytes = self.bytes.saturating_add(count);
         self.frames += 1;
         if count == 0
@@ -341,11 +376,23 @@ impl TextStream {
             || self.bytes > MAX_RESPONSE_BYTES
             || self.frames > MAX_FRAMES
         {
-            return Err(unavailable());
+            self.drain_stderr().await;
+            return Err(AiNativeChatError::with_stage(
+                if count == 0 {
+                    "pi-unexpected-eof"
+                } else {
+                    "pi-frame-budget"
+                },
+                "worker-protocol",
+            ));
         }
-        let frame: Frame = serde_json::from_slice(&bytes).map_err(|_| unavailable())?;
+        let frame: Frame = serde_json::from_slice(&bytes)
+            .map_err(|_| AiNativeChatError::with_stage("pi-frame-invalid", "worker-protocol"))?;
         if frame.version != 4 {
-            return Err(unavailable());
+            return Err(AiNativeChatError::with_stage(
+                "pi-protocol-version",
+                "worker-protocol",
+            ));
         }
         Ok(frame)
     }
@@ -428,8 +475,10 @@ impl TextStream {
                         .map_err(|_| unavailable())?
                         .success()
                 {
+                    self.drain_stderr().await;
                     return Err(unavailable());
                 }
+                self.drain_stderr().await;
                 self.finished = true;
                 Ok(None)
             }
@@ -486,6 +535,26 @@ impl TextStream {
         self.pending_tool = None;
         self.stdin.take();
         let _ = self.child.kill().await;
+        self.drain_stderr().await;
+    }
+
+    async fn drain_stderr(&mut self) {
+        if let Some(mut task) = self.stderr_task.take() {
+            if tokio::time::timeout(Duration::from_millis(100), &mut task)
+                .await
+                .is_err()
+            {
+                task.abort();
+            }
+        }
+    }
+}
+
+impl Drop for TextStream {
+    fn drop(&mut self) {
+        if let Some(task) = self.stderr_task.take() {
+            task.abort();
+        }
     }
 }
 

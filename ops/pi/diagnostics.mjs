@@ -1,0 +1,118 @@
+// Developer-only stderr diagnostics. stdout remains the versioned worker protocol.
+export const MAX_DIAGNOSTIC_EVENT_BYTES = 48 * 1024;
+export const MAX_DIAGNOSTIC_BYTES = 512 * 1024;
+const MAX_STRING_CHARS = 24 * 1024;
+const REDACTED = "[redacted]";
+const TRUNCATED = "[truncated]";
+const SENSITIVE_KEY = /^(?:.*(?:api[_-]?key|password|passwd|secret|credential|authorization|cookie|access[_-]?token|refresh[_-]?token)|headers|token)$/i;
+const BINARY_KEY = /^(?:b64_json|base64|image_data|audio_data|binary)$/i;
+
+export function createDiagnosticWriter({ mode = process.env.ZPET_CHAT_DIAGNOSTICS, write = (line) => process.stderr.write(line, () => {}) } = {}) {
+  const secrets = new Set();
+  let written = 0;
+  let stopped = false;
+  const enabled = mode === "detailed";
+
+  function cleanString(value) {
+    // Include enough lookahead to redact a credential crossing the output boundary.
+    const lookahead = Math.max(256, ...[...secrets].map((secret) => secret.length));
+    let result = value.slice(0, MAX_STRING_CHARS + lookahead);
+    for (const secret of secrets) result = result.split(secret).join(REDACTED);
+    result = result
+      .replace(/\bdata:[^\s"'<>]*/gi, "[data omitted]")
+      .replace(/\bBearer\s+[^\s"'<>;,]+/gi, `Bearer ${REDACTED}`)
+      .replace(/\bsk-[a-zA-Z0-9_-]+/g, REDACTED)
+      .replace(/((?:api[_-]?key|password|secret|access[_-]?token|refresh[_-]?token|authorization)["']?\s*[=:]\s*["']?)[^\s"'<>;,}&]+/gi, `$1${REDACTED}`)
+      .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@");
+    return result.length > MAX_STRING_CHARS || value.length > MAX_STRING_CHARS + lookahead
+      ? `${result.slice(0, MAX_STRING_CHARS)}${TRUNCATED}` : result;
+  }
+
+  function sanitize(value, seen = new WeakSet(), budget = { nodes: 1024, chars: 32 * 1024 }, depth = 0) {
+    if (--budget.nodes < 0 || depth > 8 || budget.chars <= 0) return TRUNCATED;
+    if (typeof value === "string") {
+      const cleaned = cleanString(value);
+      const result = cleaned.slice(0, budget.chars);
+      budget.chars -= result.length;
+      return result.length < cleaned.length ? `${result}${TRUNCATED}` : result;
+    }
+    if (value == null || typeof value === "boolean" || typeof value === "number") return value;
+    if (typeof value !== "object") return `[${typeof value}]`;
+    if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer || value instanceof Blob) return "[binary omitted]";
+    if (seen.has(value)) return "[circular]";
+    seen.add(value);
+    if (value instanceof Error) {
+      const result = { name: cleanString(value.name), message: cleanString(value.message), stack: cleanString(value.stack ?? "") };
+      if (value.cause !== undefined) result.cause = depth < 3 ? sanitize(value.cause, seen, budget, depth + 1) : TRUNCATED;
+      return result;
+    }
+    const result = Array.isArray(value) ? [] : {};
+    let count = 0;
+    // Stop enumeration early instead of constructing an unbounded Object.entries array.
+    for (const key in value) {
+      if (!Object.hasOwn(value, key)) continue;
+      if (count++ >= 128 || budget.nodes <= 0) { result[Array.isArray(value) ? result.length : "_truncated"] = true; break; }
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      const safeKey = cleanString(key);
+      const item = SENSITIVE_KEY.test(key) ? REDACTED : BINARY_KEY.test(key) ? "[binary omitted]"
+        : descriptor && "value" in descriptor ? sanitize(descriptor.value, seen, budget, depth + 1) : "[accessor omitted]";
+      if (Array.isArray(value)) result.push(item);
+      else Object.defineProperty(result, safeKey, { value: item, enumerable: true, configurable: true });
+    }
+    return result;
+  }
+
+  const diagnostic = (stage, detail) => {
+    if (!enabled || stopped) return;
+    try {
+      const safeStage = cleanString(String(stage)).slice(0, 128);
+      const safeDetail = sanitize(detail);
+      let line = `${JSON.stringify({ stage: safeStage, detail: safeDetail })}\n`;
+      if (Buffer.byteLength(line) > MAX_DIAGNOSTIC_EVENT_BYTES) {
+        // Keep valid JSON even when the full structured event exceeds the per-event budget.
+        const preview = JSON.stringify(safeDetail).slice(0, 4096);
+        line = `${JSON.stringify({ stage: safeStage, detail: { truncated: true, preview } })}\n`;
+      }
+      const size = Buffer.byteLength(line);
+      const exhausted = `${JSON.stringify({ stage: "diagnostic.truncated", detail: { reason: "worker-diagnostic-budget", limitBytes: MAX_DIAGNOSTIC_BYTES } })}\n`;
+      if (written + size + Buffer.byteLength(exhausted) > MAX_DIAGNOSTIC_BYTES) {
+        stopped = true;
+        write(exhausted);
+        return;
+      }
+      written += size;
+      // The worker-wide byte budget also bounds the optional pipe's pending write queue.
+      write(line);
+    } catch { /* Diagnostics must not change request behavior. */ }
+  };
+  diagnostic.enabled = enabled;
+  diagnostic.registerSecret = (secret) => {
+    if (enabled && typeof secret === "string" && secret && secret.length <= 512 * 1024) secrets.add(secret);
+  };
+  return diagnostic;
+}
+
+export function diagnosticEndpoint(value) {
+  try {
+    const url = new URL(String(value));
+    // No credentials, query parameters, fragments, or arbitrary endpoint path segments.
+    return { origin: url.origin, operation: url.pathname.endsWith("/chat/completions") ? "chat/completions" : "other" };
+  } catch { return { origin: "invalid", operation: "unknown" }; }
+}
+
+export function diagnosticBody(value) {
+  if (typeof value !== "string") return { omitted: "non-text-body" };
+  // SDK requests may include previous tool results; don't parse an unbounded body for logging.
+  if (value.length > 1024 * 1024) return { omitted: "body-budget", characters: value.length };
+  try { return JSON.parse(value); } catch { return value; }
+}
+
+// A preview ends at an arbitrary byte boundary. Omit its final word/JSON fragment
+// so that partial credentials and data URL tails never escape exact redaction.
+export function diagnosticResponsePreview(value, truncated, contentType) {
+  if ((contentType && !/(?:text\/|json|xml|javascript)/i.test(contentType))
+    || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) return { omitted: "non-text-body" };
+  if (!truncated) return diagnosticBody(value);
+  const boundary = Math.max(value.lastIndexOf("\n"), value.lastIndexOf(" "), value.lastIndexOf(","));
+  return boundary < 0 ? "[truncated]" : `${value.slice(0, boundary)} [truncated]`;
+}

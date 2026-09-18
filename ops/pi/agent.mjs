@@ -1,6 +1,7 @@
 import { FILE_TOOL_NAMES, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult } from "./file-tools.mjs";
 import { Agent } from "@earendil-works/pi-agent-core";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { diagnosticBody, diagnosticEndpoint, diagnosticResponsePreview } from "./diagnostics.mjs";
 
 export const PROTOCOL_VERSION = 4;
 export const MAX_REQUEST_BYTES = 512 * 1024;
@@ -76,36 +77,58 @@ function errorKind(status) {
 }
 
 // Enforce a raw-body budget before the provider SDK accumulates SSE or error bodies.
-export async function boundedResponse(response, limit = MAX_RESPONSE_BYTES) {
+export async function boundedResponse(response, limit = MAX_RESPONSE_BYTES, observeErrorBody) {
   if (!response.body) return response;
   const reader = response.body.getReader();
   let bytes = 0;
+  // Tap the stream rather than cloning it: a clone may buffer the entire SDK branch.
+  const preview = observeErrorBody ? new Uint8Array(8192) : undefined;
+  let previewBytes = 0;
+  let observed = false;
+  const observe = (error) => {
+    if (!preview || observed) return;
+    observed = true;
+    try { observeErrorBody({ body: diagnosticResponsePreview(new TextDecoder().decode(preview.subarray(0, previewBytes)), bytes > previewBytes, response.headers.get("content-type")), truncated: bytes > previewBytes, ...(error ? { error } : {}) }); }
+    catch { /* Observability never interrupts response consumption. */ }
+  };
   const body = new ReadableStream({
     async pull(controller) {
       try {
         const chunk = await reader.read();
-        if (chunk.done) { controller.close(); return; }
+        if (chunk.done) { observe(); controller.close(); return; }
         bytes += chunk.value.byteLength;
+        if (preview && previewBytes < preview.length) {
+          const fragment = chunk.value.subarray(0, preview.length - previewBytes);
+          preview.set(fragment, previewBytes);
+          previewBytes += fragment.byteLength;
+        }
         if (bytes > limit) {
+          observe(new Error("response-budget"));
           await reader.cancel();
           controller.error(new Error("response-budget"));
           return;
         }
         controller.enqueue(chunk.value);
-      } catch {
+      } catch (error) {
+        observe(error);
         controller.error(new Error("response-read"));
       }
     },
-    cancel: () => reader.cancel(),
+    cancel: () => { observe(new Error("response-cancelled")); return reader.cancel(); },
   });
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
-export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool } = {}) {
+export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic } = {}) {
+  const diagnose = (stage, detail) => {
+    try { diagnostic?.(stage, detail)?.catch?.(() => {}); } catch { /* Optional sink. */ }
+  };
+  const capture = typeof diagnostic === "function" && diagnostic.enabled !== false;
   const request = validateRequest(input);
   let status;
   let finalText = false;
   let failed = false;
+  let failureReason;
   let bytes = 0;
   let fileToolCalls = 0;
   let petActionToolCalls = 0;
@@ -114,7 +137,10 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let separateText = false;
   const rawArguments = new Map();
   const hasTools = request.fileTools || request.petFeedback;
-  if (hasTools && typeof executeTool !== "function") throw new Error("tool-unavailable");
+  if (hasTools && typeof executeTool !== "function") {
+    diagnose("agent.guard", { reason: "tool-unavailable" });
+    throw new Error("tool-unavailable");
+  }
   const model = {
     id: request.model, name: request.model, provider: request.baseUrl === "https://opencode.ai/zen/go/v1" ? "opencode-go" : "zpet-compatible", api: "openai-completions",
     baseUrl: request.baseUrl, reasoning: false, input: ["text"],
@@ -148,7 +174,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           fileToolCalls++;
           let result;
           try { result = validateToolResult(await executeTool(name, args, toolSignal)); }
-          catch { throw new Error("tool-unavailable"); }
+          catch (error) { diagnose("tool.exception", { name, error }); throw new Error("tool-unavailable"); }
           if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
           if (!result.ok) throw new Error(result.code);
           return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
@@ -175,7 +201,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           petActionToolCalls++;
           let result;
           try { result = validatePetActionResult(await executeTool(PET_ACTION_TOOL_NAME, validatePetActionArguments(args), toolSignal)); }
-          catch { throw new Error("tool-unavailable"); }
+          catch (error) { diagnose("tool.exception", { name: PET_ACTION_TOOL_NAME, error }); throw new Error("tool-unavailable"); }
           if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
           if (!result.ok) throw new Error(result.code);
           return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
@@ -199,9 +225,19 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           const headers = new Headers(init?.headers);
           // Pi requires a value internally; keyless connections still send no auth header.
           if (!request.apiKey) headers.delete("authorization");
-          const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
-          status = response.status;
-          return boundedResponse(response);
+          const turn = modelTurns;
+          const started = performance.now();
+          if (capture) diagnose("provider.request", { modelTurn: turn, endpoint: diagnosticEndpoint(url), method: init?.method ?? "POST", body: diagnosticBody(init?.body) });
+          try {
+            const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
+            status = response.status;
+            diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
+            return boundedResponse(response, MAX_RESPONSE_BYTES, capture && !response.ok
+              ? (detail) => diagnose("provider.response.error_body", { modelTurn: turn, status: response.status, ...detail }) : undefined);
+          } catch (error) {
+            diagnose("provider.fetch_error", { modelTurn: turn, elapsedMs: Math.round(performance.now() - started), error });
+            throw error;
+          }
         },
       });
     },
@@ -223,7 +259,12 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       const update = event.assistantMessageEvent;
       if (update.type === "text_delta" || update.type === "thinking_delta" || update.type === "toolcall_delta") {
         bytes += Buffer.byteLength(update.delta);
-        if (bytes > MAX_RESPONSE_BYTES || (update.type === "toolcall_delta" && !hasTools)) { failed = true; agent.abort(); return; }
+        if (bytes > MAX_RESPONSE_BYTES || (update.type === "toolcall_delta" && !hasTools)) {
+          failed = true;
+          failureReason = bytes > MAX_RESPONSE_BYTES ? "response-budget" : "unsolicited-tool";
+          diagnose("agent.guard", { reason: failureReason, modelTurn: modelTurns });
+          agent.abort(); return;
+        }
         if (update.type === "toolcall_delta") rawArguments.set(update.contentIndex, (rawArguments.get(update.contentIndex) ?? "") + update.delta);
       }
       if (update.type === "text_delta" && update.delta && !signal?.aborted) {
@@ -249,6 +290,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
           || petActionToolCalls + actionCalls > 1
           || fileCalls + actionCalls !== calls.length
           || modelTurns >= MAX_MODEL_TURNS;
+        if (failed) failureReason ??= "invalid-tool-call-or-budget";
         // Pi salvages incomplete JSON while streaming. Never execute a salvaged call.
         for (const [index, part] of event.message.content.entries()) {
           if (part.type !== "toolCall") continue;
@@ -260,25 +302,32 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
                 ? validatePetActionArguments(parsedArguments)
                 : undefined;
             failed ||= completeArguments === undefined || JSON.stringify(completeArguments) !== JSON.stringify(part.arguments);
-          } catch { failed = true; }
+          } catch (error) { failed = true; failureReason = "invalid-tool-arguments"; diagnose("agent.guard", { reason: failureReason, modelTurn: modelTurns, error }); }
         }
       } else {
         failed ||= !["stop", "length"].includes(event.message.stopReason);
         finalText = event.message.content.some((part) => part.type === "text" && part.text.trim());
       }
-      if (failed) agent.abort();
+      if (failed) {
+        failureReason ??= `assistant-stop-${event.message.stopReason}`;
+        diagnose("agent.message_error", { reason: failureReason, modelTurn: modelTurns, stopReason: event.message.stopReason, errorMessage: event.message.errorMessage });
+        agent.abort();
+      }
     }
   });
   const abort = () => agent.abort();
   signal?.addEventListener("abort", abort, { once: true });
   try {
-    if (signal?.aborted) return { type: "error", kind: "provider-unavailable" };
+    if (signal?.aborted) { diagnose("agent.failed", { reason: "cancelled-before-prompt" }); return { type: "error", kind: "provider-unavailable" }; }
     await agent.prompt(messages.at(-1));
     if (failed || !finalText || signal?.aborted || agent.state.errorMessage) {
+      diagnose("agent.failed", { reason: signal?.aborted ? "cancelled" : failureReason ?? (agent.state.errorMessage ? "sdk-error" : "missing-final-text"), modelTurns, status, errorMessage: agent.state.errorMessage });
       return { type: "error", kind: errorKind(status), ...(status >= 400 ? { status } : {}) };
     }
+    diagnose("agent.completed", { modelTurns, fileToolCalls, petActionToolCalls });
     return { type: "completed" };
-  } catch {
+  } catch (error) {
+    diagnose("agent.exception", { modelTurns, status, error });
     return { type: "error", kind: errorKind(status), ...(status >= 400 ? { status } : {}) };
   } finally {
     signal?.removeEventListener("abort", abort);

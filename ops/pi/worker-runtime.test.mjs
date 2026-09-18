@@ -41,6 +41,40 @@ afterEach(async () => {
 });
 
 describe("Pi worker process lifecycle", () => {
+  it.each(["detailed", "metadata", "off"])("isolates safe %s stderr diagnostics from stdout protocol", async (mode) => {
+    const source = `import { runWorker } from ${JSON.stringify(new URL("./worker-runtime.mjs", import.meta.url).href)};
+      await runWorker({ run: async (request, _emit, { diagnostic }) => {
+        console.error("malformed SDK chunk " + request.apiKey);
+        console.log("SDK output " + request.apiKey);
+        diagnostic("fixture.request", { body: { messages: request.messages, apiKey: request.apiKey } });
+        throw new Error("fixture SDK failure " + request.apiKey, { cause: new Error("underlying reason") });
+      } });`;
+    const child = spawn(process.execPath, ["--input-type=module", "--eval", source], {
+      stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ZPET_CHAT_DIAGNOSTICS: mode },
+    });
+    children.add(child);
+    const exited = once(child, "close");
+    child.once("close", () => children.delete(child));
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (chunk) => { stdout += chunk; });
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.stdin.write(`${JSON.stringify(request())}\n`);
+    expect(await exited).toEqual([1, null]);
+    const frames = stdout.trim().split("\n").map((line) => JSON.parse(line));
+    expect(frames.map((frame) => frame.version)).toEqual([4, 4]);
+    expect(frames.map((frame) => frame.event.type)).toEqual(["ready", "error"]);
+    expect(frames[1].event).toEqual({ type: "error", kind: "provider-unavailable" });
+    if (mode === "detailed") {
+      const diagnostics = stderr.trim().split("\n").map((line) => JSON.parse(line));
+      expect(diagnostics.find((event) => event.stage === "fixture.request").detail.body.messages[0].content).toBe("Lifecycle fixture");
+      expect(diagnostics.find((event) => event.stage === "worker.exception").detail.error)
+        .toMatchObject({ name: "Error", message: "fixture SDK failure [redacted]", cause: { message: "underlying reason" } });
+      expect(diagnostics.find((event) => event.stage === "worker.console.error").detail.values).toEqual(["malformed SDK chunk [redacted]"]);
+      expect(stderr).not.toContain("fixture-key");
+    } else expect(stderr).toBe("");
+  });
+
   it("parent closure before the first request exits without unhandled errors", async () => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("./worker.mjs", import.meta.url))], {
       stdio: ["pipe", "pipe", "pipe"],

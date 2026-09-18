@@ -349,3 +349,121 @@ async fn live_pi_opencode_go_chat() {
     assert!(result.text.contains("OK"));
     assert!(result.pet_action_suggestions.is_empty());
 }
+
+#[tokio::test]
+#[ignore = "acceptance: prepare bundled Pi resources; loopback only"]
+async fn development_journal_captures_real_worker_http_failure_and_survives_process_read() {
+    use super::super::{
+        chat_diagnostics::{self, ChatTrace, DiagnosticContext},
+        genai_transport::tests::serve,
+    };
+    use std::io::Write;
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    let root = std::env::temp_dir().join(format!(
+        "zpet-worker-journal-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap()
+    ));
+    let server = serve(|socket| {
+        let body = r#"{"error":{"message":"fixture invalid key credential-fixture-value","type":"invalid_request_error"}}"#;
+        write!(socket,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
+    });
+    let trace = ChatTrace::at_root(
+        Some(&root),
+        "chat-worker-http",
+        DiagnosticContext::default(),
+        None,
+        "openai-compatible",
+        "fixture-model",
+    );
+    let node = std::env::var_os("ZPET_PI_NODE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries/zpet-node-aarch64-apple-darwin")
+        });
+    let bytes = request(
+        "fixture-model",
+        "credential-fixture-value".into(),
+        vec![message("fixture prompt")],
+        false,
+        false,
+        false,
+        Some(&server.url),
+        "",
+    )
+    .unwrap();
+    let error = trace
+        .scope(async {
+            chat_diagnostics::register_secret("credential-fixture-value");
+            let mut stream = TextStream::spawn(
+                &node,
+                &Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi/worker.mjs"),
+                &bytes,
+                false,
+                false,
+            )
+            .await
+            .unwrap();
+            loop {
+                match stream.next_item().await {
+                    Err(error) => break error,
+                    Ok(Some(_)) => {}
+                    Ok(None) => panic!("HTTP failure cannot complete successfully"),
+                }
+            }
+        })
+        .await;
+    let command_error = super::super::routing::create_ai_chat_command_error(
+        "openai-compatible",
+        "fixture-model",
+        "openai-chat-completions",
+        Some(&server.url),
+        error,
+    );
+    trace.finish(&Err(command_error));
+    drop(trace);
+    let (_, sent) = server.request.recv().unwrap();
+    assert!(sent.to_string().contains("fixture prompt"));
+    server.finish().await;
+    let output = std::process::Command::new("node")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/read-chat-diagnostics.mjs"))
+        .args([
+            "--dir",
+            root.to_str().unwrap(),
+            "--request",
+            "chat-worker-http",
+            "--details",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let evidence = String::from_utf8(output.stdout).unwrap();
+    assert!(evidence.contains("provider.request"));
+    assert!(evidence.contains("provider.response.error_body"));
+    assert!(evidence.contains("fixture prompt"));
+    assert!(evidence.contains("fixture invalid key"));
+    assert!(evidence.contains("failed"));
+    assert!(!evidence.contains("credential-fixture-value"));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn worker_spawn_error_has_native_cause_and_stage() {
+    let error = TextStream::spawn(
+        Path::new("/nonexistent/zpet-node-test"),
+        Path::new("/nonexistent/worker.mjs"),
+        b"{}",
+        false,
+        false,
+    )
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(error.kind, "pi-spawn-failed");
+    assert_eq!(error.failure_stage, "worker-start");
+}

@@ -46,6 +46,7 @@ flowchart TD
 | `src-tauri/src/commands/ai/genai_transport/` | 将 native 消息转换为 rust-genai 类型，执行符合条件的 OpenCode Go 请求，归一化文本与脱敏错误；不持有会话或桌宠策略 |
 | `src-tauri/src/commands/ai/streaming/genai.rs` | 将新 transport 的增量文本转换为原有 Tauri Channel 事件，消费取消信号并释放网络流 |
 | `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`streaming/pi.rs`、`ops/pi/` | macOS 助理自动选择与显式配置的 Pi 执行层；protocol v4 严格校验独立文件 / 动作工具预算，把文件工具事实归一化为 execution lifecycle；动作建议只在 debug、Pi、`pet-chat` owner 与显式参数同时满足时开放 |
+| `src-tauri/src/commands/ai/chat_diagnostics.rs`、`ops/read-chat-diagnostics.mjs` | 每次原生流式请求的关联摘要、debug 默认详细日志与只读查询；正文独立于低敏 SQLite 和普通诊断导出 |
 | `src-tauri/src/commands/assistant/` | 自有空间、任务记录、审批、权限和文本工具，独立于 provider 凭据与 Pet Runtime |
 | `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts` | 当前 suite 快照、审批、权限、成果入口；套组切换取消并过滤过期响应 |
 | `src/chat/pet-chat-presence-feedback-router.ts`、`pet-chat-action-runtime-adapter.ts` | 按 round identity 和 active execution ID 归约 `working > thinking > expression > idle`；通过 trigger binding 明确 play / stop，不使用 toggle |
@@ -64,6 +65,8 @@ flowchart TD
 
 聊天 UI 新建会话、消息和附件分别使用 `session-<UUID>`、`message-<UUID>`、`attachment-<UUID>`，不从已加载历史推算下一个编号。历史按摘要和活动会话惰性加载，未加载消息以及其他窗口也占用数据库的全局 ID；旧记录 ID 和 parent/current-message 引用保持兼容。原生 requestId 使用符合助理校验的 `chat-<UUID>`，不复用包含冒号的 trace ID。
 
+流式调用额外传入可选 `diagnosticContext: { traceId, conversationId, messageId }`，仅用于关联诊断，不赋予工具授权。`runner-dispatch` 在实际发出流式请求时记录 requestId；native 失败摘要带回相同编号与受限 causeCode，Gateway / bridge 重建事件时继续保留。debug 的独立 JSONL 使用该编号连接启动、校验、后端、模型调用、工作生命周期和终态，跨应用重启可由 CLI 查询。
+
 ## 事件处理规则
 
 1. 请求标识不能为空，消费开始时固定 turn 身份；后端收到的是单独的身份对象。
@@ -71,9 +74,9 @@ flowchart TD
 3. 丢弃空 delta 和重复 start；同样内容的两个 delta 可能是合法文本，不能按内容去重。
 4. execution started / ended 必须使用固定的 conversation / message identity 和合法 execution ID；重叠工作由 active ID 集合归约，未知、重复和迟到 end 不翻转 Runtime 状态。
 5. 首个 completed / failed / cancelled 是终态，此后停止读取并释放 iterator；不继续消费晚到动作。合法结构化动作优先于 emoji fallback，每轮只在 presence 释放后派发一次。
-6. adapter 同步抛错、异步抛错或无终态结束，统一为一次脱敏 `provider-unavailable`，保留已收到的文本。它不触发成功标题任务。
+6. adapter 未分类同步抛错、异步抛错或无终态结束，统一为一次脱敏 `unknown`，保留已收到的文本。它不触发成功标题任务；有结构化 HTTP / provider 错误时继续保留具体错误类别。
 7. 已完成后 iterator 清理异常不会再次产生失败。取消会发出独立 `chat-cancelled` 终态，并由 native registry 中止请求；消费者主动停止读取也会触发 AbortSignal。
-8. 只重建 contract 中的事件字段，保留既有低敏 `diagnosticSummary`；动作建议仍须通过 dispatcher、suite trigger binding 和 runtime 裁决。
+8. 只重建 contract 中的事件字段，保留低敏 `diagnosticSummary`，包括 requestId、causeCode、HTTP status 与 failureStage。未知 native kind 归一为 UI 的 `unknown`，仍保留受限内部原因码和合法阶段；本地校验、worker 或 Channel 故障归属 native runner。动作建议仍须通过 dispatcher、suite trigger binding 和 runtime 裁决。
 
 这是同进程代码之间的 typed 边界。字段挑选不等于不可信 JSON 的 schema 校验或完整脱敏；未来外部 adapter 必须自行校验 wire schema、枚举、长度、预算和授权，不可通过 TypeScript 类型断言绕过。
 
@@ -85,6 +88,7 @@ flowchart TD
 - **未来 Chat Runtime**：应拥有取消、重试、suite 切换失效、运行中状态和恢复策略。
 - **Gateway / Credential Boundary**：provider 协议和凭据访问；bridge 请求不新增明文 API key 字段。
 - **Assistant Tool Broker**：原生空间、任务内权限与操作记录，不归 Pet Runtime 管理；私人数据不进入可分享套组。
+- **开发环境聊天日志**：debug 默认记录受限并脱敏的请求 / 回复 / worker 证据；`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 可关闭，release 无法开启正文。日志独立保存在 app local data 的 `diagnostics/chat`，通过 `npm run ops:chat-diagnostics -- --latest` 查询，按 requestId 加 `--details` 读取正文；各后端覆盖范围、保留期与缺失证据解释见 [本机诊断架构](../local-diagnostics.done.md)。浏览器 fallback 和非流式请求不在本次日志范围内。
 
 ## 尚待实现的能力
 

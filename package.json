@@ -29,6 +29,7 @@
     "ops:convert-legacy-zpet": "node ops/convert-legacy-zpet.mjs",
     "ops:zpet-to-directory": "node ops/zpet-to-directory.mjs",
     "ops:prune-empty-chat-sessions": "node ops/prune-empty-chat-sessions.mjs",
+    "ops:chat-diagnostics": "node ops/read-chat-diagnostics.mjs",
     "test": "vitest run"
   },
   "dependencies": {

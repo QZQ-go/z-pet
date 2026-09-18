@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { boundedResponse, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
+import { createDiagnosticWriter } from "./diagnostics.mjs";
 
 const input = () => ({
   version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
@@ -17,6 +18,44 @@ const toolResponse = (calls = [{ name: "create_text_file", arguments: JSON.strin
 };
 
 describe("Pi executor", () => {
+  it("captures the provider-facing body, tools and error evidence through a safe diagnostic sink", async () => {
+    const lines = [];
+    const diagnostic = createDiagnosticWriter({ mode: "detailed", write: (line) => lines.push(line) });
+    diagnostic.registerSecret(input().apiKey);
+    const result = await runTurn(toolInput(), () => {}, {
+      diagnostic, executeTool: async () => ({ ok: true, code: "created", bytes: 5 }),
+      fetchImpl: async () => new Response(JSON.stringify({ error: { message: "Provider rejected test-key", code: "invalid_model" } }), { status: 400 }),
+    });
+    expect(result).toEqual({ type: "error", kind: "provider-unavailable", status: 400 });
+    const events = lines.map((line) => JSON.parse(line));
+    const body = events.find((event) => event.stage === "provider.request").detail.body;
+    expect(body.messages.at(-1).content).toBe("Hello");
+    expect(body.messages[0].content).toContain("Workspace: /pet-space");
+    expect(body.tools.map((tool) => tool.function.name)).toContain("create_text_file");
+    expect(events.find((event) => event.stage === "provider.response").detail).toMatchObject({ status: 400, modelTurn: 1 });
+    expect(events.find((event) => event.stage === "provider.response.error_body").detail.body.error)
+      .toEqual({ message: "Provider rejected [redacted]", code: "invalid_model" });
+    expect(events.find((event) => event.stage === "agent.failed").detail.errorMessage).toContain("Provider rejected");
+    expect(lines.join("")).not.toContain("test-key");
+    expect(lines.join("")).not.toContain('"headers"');
+  });
+
+  it("captures fetch errors and missing final text without changing public errors", async () => {
+    const details = [];
+    const diagnostic = (stage, detail) => details.push({ stage, detail });
+    expect((await runTurn(input(), () => {}, { diagnostic, fetchImpl: async () => { throw new Error("socket reset", { cause: new Error("connection closed") }); } })).type).toBe("error");
+    expect(details.find((event) => event.stage === "provider.fetch_error").detail.error.cause.message).toBe("connection closed");
+    details.length = 0;
+    expect((await runTurn(input(), () => {}, { diagnostic, fetchImpl: async () => response(done) })).type).toBe("error");
+    expect(details.find((event) => event.stage === "agent.failed").detail.reason).toBe("missing-final-text");
+  });
+
+  it("ignores failures in the injected diagnostic callback", async () => {
+    expect(await runTurn(input(), () => {}, {
+      diagnostic() { throw new Error("sink unavailable"); }, fetchImpl: async () => response(delta("Hello") + done),
+    })).toEqual({ type: "completed" });
+  });
+
   it("uses the real Pi agent and provider SDK with persona, history and Go headers", async () => {
     const events = [];
     const fetchImpl = vi.fn(async (url, init) => {

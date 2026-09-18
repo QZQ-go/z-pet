@@ -204,11 +204,13 @@ function getProviderChatErrorKind(error: unknown): AiChatErrorKind | undefined {
 }
 
 function getTextStreamFailureSource(error: unknown): AiTextStreamFailureSource {
-  if (error instanceof AiTextStreamError && error.failureSource) {
-    return error.failureSource
+  if (error instanceof AiTextStreamError) {
+    if (error.failureSource) return error.failureSource
+    return error.chatErrorKind === "unknown" || error.chatErrorKind === "missing-credential" || error.chatErrorKind.startsWith("pi-")
+      ? "native-runner" : "provider-response"
   }
 
-  return "provider-response"
+  return getProviderErrorStatusCode(error) !== undefined ? "provider-response" : "native-runner"
 }
 
 function getTextStreamDiagnosticSummary(error: unknown): AiChatFailureDiagnosticSummary | undefined {
@@ -235,6 +237,8 @@ function createTraceDiagnosticPayloadSummary(
     diagnosticCredentialSource: diagnosticSummary.credentialSource,
     diagnosticStatusCode: diagnosticSummary.statusCode,
     diagnosticFailureStage: diagnosticSummary.failureStage,
+    requestId: diagnosticSummary.requestId,
+    diagnosticCauseCode: diagnosticSummary.causeCode,
   }
 }
 
@@ -275,7 +279,7 @@ function mapProviderErrorToChatError(error: unknown): AiChatErrorKind {
     return "rate-limited"
   }
 
-  return "provider-unavailable"
+  return statusCode !== undefined ? "provider-unavailable" : "unknown"
 }
 
 function createPetActionIntentFromStreamSuggestion(

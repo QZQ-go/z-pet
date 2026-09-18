@@ -2,7 +2,7 @@
 
 > 状态：done（macOS 文件与笔记助理 v1；受支持路由自动启用）
 > 维护人：qzq
-> 最后更新：2026-09-17
+> 最后更新：2026-09-18
 
 ## 所有权与支持范围
 
@@ -40,7 +40,7 @@ macOS Apple Silicon 应用随包提供私有 **Node 24.21.0**，普通用户无�
 
 `ZPET_AI_BACKEND=pi` / `native` 优先于配置中的 backend；`ZPET_PI_NODE` 优先于 nodePath。用 `backend: "native"` 或 `ZPET_AI_BACKEND=native` 回退，不改聊天历史和凭据。开发启动 `npm run dev:pet:pi -- --open-chat`，可用 `ZPET_PI_NODE` 指定受支持版本；桌宠动作实验按需追加 `--pi-pet-feedback`。普通 `npm run dev:pet` 清空实验门控，但空 backend 不禁止正式助理自动选择；需要回滚应显式设置 native。旧 `--pi-file-tools` 不再控制正式工具。
 
-启动前用清空环境的 `node --version` 做限时、限长校验；包内版本必须与 manifest 完全一致。`pi-node-invalid` / `pi-node-version` 用于显式覆盖的诊断，`pi-node-missing` 保留历史错误兼容；本机配置无效为 `pi-config-invalid`。普通界面引导组件故障用户更新或重新安装应用，自定义配置故障则提示移除覆盖；诊断不暴露本机路径、API key 或 SDK 原始错误。
+启动前用清空环境的 `node --version` 做限时、限长校验；包内版本必须与 manifest 完全一致。`pi-node-invalid` / `pi-node-version` 用于显式覆盖的诊断，`pi-node-missing` 保留历史错误兼容；本机配置无效为 `pi-config-invalid`。普通界面引导组件故障用户更新或重新安装应用，自定义配置故障则提示移除覆盖；普通诊断摘要不暴露本机路径、API key 或 SDK 原始错误。debug 独立详细日志按下述边界保留受限错误现场。
 
 安装后的可执行文件提供 `--check-pi-runtime`：用同一 Node 探测、资源校验和真实 worker ready 握手做自检，然后回收 worker，输出固定 JSON 摘要并以退出码 0 / 1 表达结果。不打开桌宠窗口、不读取凭据、不发网络请求、不授予工具权限；整个自检至多 5 秒。环境变量和本机配置同正常应用一致。
 
@@ -60,7 +60,7 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 
 ## 请求与进程生命周期
 
-每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL，stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
+每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
 
 模型活跃等待预算 120 秒，native 审批与工具 RPC 等待不消耗这项预算；Node 版本探测另有限时 3 秒且包含在请求时限内。请求 512 KiB / 128 消息；单帧 64 KiB；累计输出 4 MiB / 32768 帧；每模型回复 8192 tokens。协议 v4 的文件 RPC 与桌宠动作 RPC 分别计数，`suggest_pet_action` 最多一次且不能消耗或扩张文件预算。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。
 
@@ -70,12 +70,22 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 
 正式文件 broker 由 `commands/assistant/` 拥有，取代固定测试目录实验。五个工具共享每任务 24 次调用、每循环 26 次模型请求、单文本 24 KiB、工具结果 48 KiB 上限；搜索另有限制遍历和累计读取预算。相对路径进入该桌宠持久空间，外部范围由任务审批或完全开放策略决定。更新需要读取 hash 并保留备份。空间、授权、取消和私人记录边界见 [助理文件工作架构](./companion-assistant-workspace.done.md)。桌宠建议仍有独立一次调用预算，未知字段与非法动作值 fail closed。
 
+## 开发日志与错误归属
+
+debug 默认保存一次原生流式请求的独立详细日志；`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 关闭，release 不允许开启。宿主捕获启动 / 握手 / 协议 / 执行错误，并将 requestId、causeCode、failureStage 返回低敏 native summary；前端不认识的新内部 code 映射为 `unknown`，仍保留原因及 worker 阶段。
+
+worker 的 `provider.request` 记录 fetch 边界的实际 SDK 请求，`provider.response` 记录 HTTP 状态与耗时，`provider.response.error_body` 提供有字节上限的错误预览。错误兜底也会输出受限 worker 异常；stdout 不混入诊断。stderr 在原生日志中以 `stage: "worker-diagnostic"` 保存，worker 阶段位于 data.stage。日志采集有独立的事件 / 总量限额和截断标记，异常不能改变业务协议或聊天结果。
+
+凭据、Authorization 和敏感字段先由 worker 脱敏，再通过 native 日志的统一详细清洗；请求、回复与工具上下文仍属于私人数据。普通低敏 SQLite 和报告只收阶段 / 状态摘要。用 `npm run ops:chat-diagnostics -- --latest` 找到失败编号，再按 `--request <requestId> --details` 查看；文件路径、保留期及各后端覆盖边界见 [本机诊断架构](../local-diagnostics.done.md)。非流式标题请求不进入本次详细日志。
+
 ## 代码地图
 
 - `src-tauri/src/commands/ai/pi_runtime.rs`：本机配置、Node 探测和打包资源校验。
 - `src-tauri/src/commands/ai/pi_transport.rs`：路由、请求 / JSONL 协议、进程启动和完整退出。
 - `src-tauri/src/commands/ai/streaming/pi.rs`：Channel、取消与原生 TaskGuard 工具桥。
 - `ops/pi/agent.mjs`、`worker-input.mjs`、`worker-runtime.mjs`：SDK 调用、双向输入和 worker 生命周期。
+- `ops/pi/diagnostics.mjs`：受限 stderr 日志、凭据脱敏、请求正文和 HTTP 错误预览。
+- `src-tauri/src/commands/ai/chat_diagnostics.rs`：请求日志身份、stderr 收集和本机详细日志；`ops/read-chat-diagnostics.mjs` 提供只读查询。
 - `ops/pi/build-runtime.mjs`：可复现资源、实际分发依赖和许可输出。
 - `ops/pi/prepare-node-runtime.mjs`、`node-runtime.lock.json`：构建期私有 Node 准备与版本锁。
 

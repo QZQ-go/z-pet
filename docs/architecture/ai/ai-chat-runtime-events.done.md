@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-16
+> 最后更新：2026-09-18
 > 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、emoji 情绪路由、AI Gateway、Chat History Persistence 与 Pet Runtime / Control Surface 的契约变化
 
 ## 职责
@@ -86,7 +86,7 @@ presence 租赁生命周期与普通动作组 duration 分开：adapter 用 conv
 - `request-timeout`
 - `unsupported-capability`
 
-这些事件只携带 provider id、model id 和脱敏错误类别，不携带明文 key 或 provider 原始响应。
+这些事件携带 provider id、model id、脱敏错误类别及可选诊断摘要，不携带明文 key 或 provider 原始响应。摘要可包含本次尝试的 requestId、受限 causeCode、HTTP status 和 failureStage。未知内部错误保留可追查原因，用户可见类别归为 `unknown`。
 
 ## Event Payload Shape
 
@@ -145,6 +145,7 @@ type AiChatEvent =
       providerId?: string
       modelId?: string
       apiFormat?: string
+      diagnosticSummary?: AiChatFailureDiagnosticSummary
     }
 
 type AiChatErrorKind =
@@ -161,6 +162,8 @@ type AiChatErrorKind =
 这个形状表达的是应用边界。当前实现包含 started、execution started/ended、text delta、failed、cancelled、completed、emotion 和 action 事件。conversation/message identity 由宿主固定，execution ID 仅用于轮内配对；provider 原始响应不能穿透到运行时。
 
 `chat-failed` 的 `messageId`、`providerId`、`modelId` 和 `apiFormat` 是低敏诊断字段。AI Gateway 生成真实 provider 失败事件时应尽量填入 route 后的 provider/model/apiFormat；旧 responder 或本地 fallback 仍允许只发送 `conversationId/error/recoverable`。聊天 UI 持久化失败提示时会把这些字段转换为 `ConversationMessageMetadata` 的 `{ errorCode, providerId, modelId, apiFormat }`，供 `ConversationStore.getAiFailureDiagnostics()` 做聚合。不得把 API key、Authorization header、provider raw body、完整请求 payload 或本机路径放入该事件。
+
+`AiChatFailureDiagnosticSummary` 由 `src/ai/ai-chat-events.ts` 定义；native runner、Gateway 和 companion bridge 透传可选 requestId 与 causeCode。failureStage 除 credential、request-build、chat-request、stream-parse 外，还接收 worker-start、worker-protocol、worker-execution、channel、persistence；阶段可表示已知边界，不代表每个阶段已接入详细正文采集。未分类异常或没有终态的 adapter 流归为 `unknown`，有明确 HTTP 状态或结构化错误时保留原类别。低敏 trace 中的 requestId 可关联独立开发日志，详细正文通过 CLI 显式读取；开发日志默认值、保留期和范围见 [本机诊断架构](../local-diagnostics.done.md)。
 
 ## Runtime Mapping
 
@@ -224,7 +227,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 会话自动标题也属于聊天历史持久化，不属于 runtime event stream。`chat_sessions` 保存 `title_source`、`title_generated_at`、`title_generation_model_id` 和 `title_generation_error_code` 这类 session-level 低敏 metadata；UI、fallback 标题和后台 title task 都只能通过 `ConversationStore.updateSessionTitle()` 条件写回，避免覆盖 `user-renamed` 标题。title task 可以在用户显式配置标题优化模型后读取当前可见链路的少量用户可见文本和图片数量摘要，但不会新增聊天消息、不会派发 `pet-emotion-suggested` / `pet-action-suggested`、不会触发 thinking presence，也不会保存 provider raw payload、完整请求 / 响应、trace raw payload、Authorization、API key、附件 data URL、`storage_ref` 或本机绝对路径。
 
-开发者诊断只能通过窄 typed API 读取低敏聚合摘要。`ConversationStore.getAiFailureDiagnostics()` 和 native `chat_get_ai_failure_diagnostics` 只按脱敏 `errorCode`、`providerId`、`modelId`、`apiFormat` 汇总失败次数与最近发生时间；它不返回消息正文、会话标题、SQL、provider raw payload、Authorization、API key 或本机路径。用于展示错误状态且标记为 `includeInAiHistory: false` 的 assistant 错误消息仍可参与诊断统计，但不会重新进入模型上下文。聊天动作诊断导出可以把该聚合摘要放入独立 `chatFailures` 分组，与 action / presence trace 分组并列展示，避免把 provider 请求失败和桌宠动作链路失败混在同一 trace step 里。
+聊天历史诊断通过窄 typed API 读取低敏聚合摘要。`ConversationStore.getAiFailureDiagnostics()` 和 native `chat_get_ai_failure_diagnostics` 只按脱敏 `errorCode`、`providerId`、`modelId`、`apiFormat` 汇总失败次数与最近发生时间；它不返回消息正文、会话标题、SQL、provider raw payload、Authorization、API key 或本机路径。用于展示错误状态且标记为 `includeInAiHistory: false` 的 assistant 错误消息仍可参与诊断统计，但不会重新进入模型上下文。聊天动作诊断导出可以把该聚合摘要放入独立 `chatFailures` 分组，与 action / presence trace 分组并列展示，避免把 provider 请求失败和桌宠动作链路失败混在同一 trace step 里。
 
 受控 pet suggestion event 只能保存摘要。`chat_action_events` schema 与 `ConversationStore.appendActionEvent()` / `listActionEvents()` 记录 event kind、关联 session/message、action token、emotion、status、脱敏 error code 和时间字段。当前聊天 UI 在真实聊天生命周期接收 `pet-emotion-suggested` / `pet-action-suggested` 时会写入脱敏建议事件摘要；有 assistant 消息时关联 message，没有 assistant 消息时保存 session-level event。该表不承接通用 tool-call / tool-result 事件记录；后续若要补动作执行结果，也应只记录 accepted / fallback / rejected / failed 这类受控摘要。该表不得保存完整 `PetActionIntent`、provider 原始 tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization、API key 或本机敏感路径。
 
