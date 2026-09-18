@@ -97,10 +97,11 @@ describe('assistant chat state and authorization', () => {
     expect(root.textContent).toContain('总结 Windows 运维记录');
     expect(root.textContent).toContain('此目录及子目录 · 只读 · 本次任务');
     expect(root.textContent).toContain('当前远端模型');
-    const details = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure]')!;
+    const details = root.querySelector<HTMLDetailsElement>('[data-assistant-approval] [data-assistant-disclosure]')!;
     expect(details.open).toBe(false);
     expect(details.textContent).toContain('/notes/Windows');
     expect(details.textContent).toContain('/notes/Windows/记录.md');
+    expect(root.querySelector('[data-assistant-approve]')!.closest('details')).toBeNull();
     click(root, '[data-assistant-approve]');
     await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', true));
     await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
@@ -145,6 +146,100 @@ describe('assistant chat state and authorization', () => {
     expect(document.activeElement).toBe(draft);
     expect(draft.value).toBe('帮我继续整理');
     expect(root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure]')!.open).toBe(true);
+  });
+
+  it('folds execution into a summary without repeating the prompt or a full path', async () => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'op-list', tool: 'list_directory', path: '/Users/example/Documents/Notes', code: 'listed', ok: true, at: 1, bytes: null, backupPath: null },
+    ] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    f.set(fixture('pet-a', [{ ...task, status: 'completed' }]));
+    await controller.refresh();
+    const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
+    const summary = detail.querySelector('summary')!;
+    expect(detail.open).toBe(false);
+    expect(summary.textContent).toContain('已完成');
+    expect(summary.textContent).toContain('查看目录');
+    expect(summary.textContent).not.toContain(task.operations[0].path);
+    expect(root.textContent).not.toContain(task.title);
+    detail.open = true;
+    const record = detail.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-list"]')!;
+    expect(record.open).toBe(false);
+    expect(record.querySelector('summary')!.textContent).toContain('Notes');
+    expect(record.querySelector('summary')!.textContent).not.toContain('/Users/');
+    record.open = true;
+    expect(record.textContent).toContain(task.operations[0].path);
+  });
+
+  it('preserves a focused execution disclosure across opening, unrelated polling and new operations', async () => {
+    const operation = { id: 'op-read', tool: 'read_text_file', path: '/notes/Windows/记录.md', code: 'read', ok: true, at: 1, bytes: 10, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
+    const summary = detail.querySelector('summary')!;
+    summary.focus();
+    detail.open = true;
+    detail.dispatchEvent(new Event('toggle'));
+    f.set({ ...fixture('pet-a', [task]), files: [{ path: '/local/result.md', name: 'result.md', bytes: 40, modifiedAt: 2 }] });
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBe(detail);
+    expect(document.activeElement).toBe(summary);
+    const record = detail.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-read"]')!;
+    record.open = true;
+    record.querySelector('summary')!.focus();
+    f.set(fixture('pet-a', [{ ...task, operations: [operation, { ...operation, id: 'op-read-2', path: '/notes/Windows/更多.md' }] }]));
+    await controller.refresh();
+    const nextDetail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
+    const nextRecord = nextDetail.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-read"]')!;
+    expect(nextDetail.open).toBe(true);
+    expect(nextRecord.open).toBe(true);
+    expect(document.activeElement).toBe(nextRecord.querySelector('summary'));
+    expect(nextDetail.querySelector('summary')!.textContent).toContain('读取文件 · 2 次');
+    nextDetail.open = false;
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBe(nextDetail);
+    expect(nextDetail.open).toBe(false);
+  });
+
+  it('keeps outputs actionable while records and backup paths are folded', async () => {
+    const path = '/local/assistant/pet-a/summary.md';
+    const backupPath = '/local/assistant/pet-a/backups/summary-original.md';
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'op-write', tool: 'update_text_file', path, code: 'updated', ok: true, at: 1, bytes: 20, backupPath },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
+    expect(detail.open).toBe(false);
+    expect(root.querySelector('[data-assistant-open]')!.closest('details')).toBeNull();
+    expect(root.querySelectorAll('[data-assistant-open]')).toHaveLength(1);
+    click(root, '[data-assistant-open]');
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', path));
+    await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('[data-assistant-permission]')!.disabled).toBe(false));
+    click(root, '[data-assistant-reveal]');
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledWith('pet-a', path));
+    const record = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-write"]')!;
+    expect(record.open).toBe(false);
+    expect(record.textContent).toContain(backupPath);
+  });
+
+  it.each(['failed', 'cancelled', 'interrupted'] as const)('preserves %s status and failed operation details in the compact trace', async (status) => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'op-failed', tool: 'read_text_file', path: '/notes/missing.md', code: 'not-found', ok: false, at: 1, bytes: null, backupPath: null },
+    ] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    f.set(fixture('pet-a', [{ ...task, status }]));
+    await controller.refresh();
+    expect(root.querySelector(`[data-assistant-task-status="${status}"]`)).not.toBeNull();
+    expect(root.querySelector('.pet-chat-assistant__execution-summary')!.textContent).toContain({ failed: '未完成', cancelled: '已停止', interrupted: '已中断' }[status]);
+    expect(root.querySelector('.pet-chat-assistant__record-status')!.textContent).toBe('失败');
   });
 
   it('keeps a renamed pet space and rejects late snapshots from a previous pet', async () => {
@@ -277,6 +372,19 @@ describe('assistant chat state and authorization', () => {
     resolveFirst({ available: false, reason: 'pi-node-missing' });
     await Promise.resolve();
     expect(root.querySelector('[data-assistant-capability]')).toBeNull();
+  });
+
+  it('keeps failed steps visible in the summary of a completed task without counting in-flight steps', async () => {
+    const f = createClient();
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    f.set(fixture('pet-a', [{ ...waitingTask(), status: 'completed', approval: null, operations: [
+      { id: 'failed-read', tool: 'read_text_file', path: '/notes/missing.md', ok: false, code: 'not-found', at: 1, bytes: null, backupPath: null },
+      { id: 'pending-read', tool: 'read_text_file', path: '/notes/next.md', ok: false, code: 'started', at: 2, bytes: null, backupPath: null },
+    ] }]));
+    await controller.refresh();
+    expect(root.querySelector('.pet-chat-assistant__execution-summary')!.textContent).toContain('1 项失败');
+    expect(root.querySelector<HTMLDetailsElement>('.pet-chat-assistant__execution')!.open).toBe(false);
   });
 
   it('keeps a finished task out of a new conversation while the independent space stays available', async () => {

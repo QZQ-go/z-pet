@@ -10,7 +10,7 @@ import {
 } from './styles-contract-test-helper';
 
 describe('chat styles contract', () => {
-	it('styles the chat window as a quiet Apple-like companion surface', () => {
+	it('styles the chat window as a quiet companion surface', () => {
     expectRuleContains('.pet-chat-shell', [
       /--pet-console-bg:\s*var\(--pet-ui-bg\);/,
       /--pet-console-surface:\s*var\(--pet-ui-surface\);/,
@@ -390,8 +390,8 @@ describe('chat styles contract', () => {
     expectNoRule('.pet-chat-suggestion');
     expectNoRule('.pet-chat-suggestion:hover');
     expectRuleContains('.pet-chat-message--user .pet-chat-message__bubble', [
-      /background:\s*var\(--pet-console-accent\);/,
-      /color:\s*#fff;/,
+      /background:\s*color-mix\(in srgb, var\(--pet-console-accent\) 10%, var\(--pet-console-surface\)\);/,
+      /color:\s*var\(--pet-console-text\);/,
     ]);
     expectRuleContains('.pet-chat-message__stack', [
       /display:\s*grid;/,

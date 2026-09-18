@@ -1,10 +1,14 @@
 import type { AssistantClient, AssistantSnapshot } from '../assistant/assistant-client';
 import { mountPetChatApp } from './pet-chat-app';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
+import { createMemoryConversationStore } from './conversation-memory-store';
+import petAvatar from '../assets/pet-xiaoz-avatar.webp';
 
 /** Loaded only by an explicit Vite development URL; never executes native/file/model work. */
 export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?: PetChatCompanionStageSnapshot): void {
   const suiteId = 'assistant-ui-fixture';
+  const scenario = new URL(window.location.href).searchParams.get('assistantFixture');
+  const executionScenario = ['completed', 'records', 'running', 'failed'].includes(scenario ?? '');
   const state: AssistantSnapshot = {
     suiteId, workspacePath: '/开发预览/小 Z 的空间', permission: 'approval',
     files: [{ path: '/开发预览/小 Z 的空间/上周问题清单.md', name: '上周问题清单.md', bytes: 2048, modifiedAt: 1 }],
@@ -13,10 +17,26 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       approval: { id: 'preview-approval', taskId: 'preview-task', path: '/开发预览/Obsidian/运维记录-Windows/最近问题.md', scope: '/开发预览/Obsidian/运维记录-Windows', operation: 'read', directory: true, remoteContent: true },
     }],
   };
-  if (new URL(window.location.href).searchParams.get('assistantFixture') !== 'approval') state.tasks = [];
+  if (executionScenario) {
+    const task = state.tasks[0];
+    task.status = 'running';
+    task.approval = null;
+    task.operations = [{ id: 'list', tool: 'list_directory', path: '/开发预览/Obsidian', ok: true, code: 'ok', at: 1, bytes: null, backupPath: null }];
+    if (scenario === 'records' || scenario === 'failed') {
+      task.operations.push(...Array.from({ length: 12 }, (_, index) => ({ id: `read-${index}`, tool: 'read_text_file', path: `/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/第 ${index + 1} 周的项目记录与问题回顾.md`, ok: scenario !== 'failed' || index !== 11, code: 'ok', at: 1, bytes: 2048, backupPath: null })));
+      if (scenario === 'records') task.operations.push({ id: 'write', tool: 'create_text_file', path: '/开发预览/小 Z 的空间/上周问题清单.md', ok: true, code: 'ok', at: 1, bytes: 2048, backupPath: null });
+    }
+  } else if (scenario !== 'approval') state.tasks = [];
+  let reads = 0;
   const unavailable = async () => { throw new Error('Development UI preview does not open files.'); };
   const client: AssistantClient = {
-    snapshot: async () => structuredClone(state),
+    snapshot: async () => {
+      // Observe a running task first, as the production chat does during a turn.
+      if (++reads > 2 && executionScenario && scenario !== 'running' && state.tasks[0].status === 'running') {
+        state.tasks[0].status = scenario === 'failed' ? 'failed' : 'completed';
+      }
+      return structuredClone(state);
+    },
     setPermission: async (_id, permission) => { state.permission = permission; return structuredClone(state); },
     resolveApproval: async (_id, _task, _approval, allow) => {
       state.tasks[0].approval = null;
@@ -29,7 +49,17 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
   };
   mountPetChatApp(root, {
     assistantClient: client,
-    companionIdentity: { suiteId, name: '小 Z' },
+    companionIdentity: { suiteId, name: '猫娘小 Z', avatarSrc: petAvatar },
+    conversationStore: createMemoryConversationStore(executionScenario ? {
+      activeSessionId: 'preview-conversation',
+      sessions: [{
+        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: 'preview-reply',
+        messages: [
+          { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
+          { id: 'preview-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant', content: '找到啦，你的笔记分得很清楚。\n\n- **工作记录**：项目进展、会议纪要和待办\n- **技术笔记**：开发经验、常用命令与问题回顾\n- **生活灵感**：旅行、阅读和随手记下的想法\n\n想先从哪一部分开始？我可以帮你整理最近的记录，也可以找一篇你想回顾的笔记。', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
+        ],
+      }],
+    } : undefined),
     companionStageSnapshot,
     modelLabel: '开发预览 · 无文件操作',
     respond: async function* (input) {

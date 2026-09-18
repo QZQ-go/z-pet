@@ -824,13 +824,18 @@
   display: grid;
   gap: 6px;
   padding: 8px 11px;
-  border: 1px solid color-mix(in srgb, var(--pet-console-border) 70%, transparent);
+  border: 1px solid transparent;
   border-radius: 10px;
   background: var(--pet-console-surface);
   color: var(--pet-console-text);
   font-size: 14px;
   line-height: 1.46;
-  box-shadow: rgba(0, 0, 0, 0.045) 0 5px 16px;
+  box-shadow: none;
+}
+
+.pet-chat-message--pet:not(.pet-chat-message--error) .pet-chat-message__bubble {
+  background: transparent;
+  padding-inline: 0;
 }
 
 .pet-chat-message__attachments {
@@ -868,8 +873,8 @@
 
 .pet-chat-message--user .pet-chat-message__bubble {
   border-color: transparent;
-  background: var(--pet-console-accent);
-  color: #fff;
+  background: color-mix(in srgb, var(--pet-console-accent) 10%, var(--pet-console-surface));
+  color: var(--pet-console-text);
 }
 
 .pet-chat-message--error .pet-chat-message__bubble {
@@ -1022,13 +1027,13 @@
 .pet-chat-composer {
   --pet-ui-composer-surface-gap: 7px;
   --pet-ui-composer-surface-padding: 10px 12px 8px;
-  --pet-ui-composer-surface-radius: 16px;
+  --pet-ui-composer-surface-radius: 12px;
   --pet-ui-borderless-textarea-min-height: 52px;
   --pet-ui-borderless-textarea-max-height: 132px;
   --pet-ui-borderless-textarea-padding: 4px 6px 2px;
   --pet-ui-borderless-textarea-font-size: 14px;
   --pet-ui-borderless-textarea-line-height: 1.4;
-  --pet-ui-composer-surface-shadow: 0 8px 22px rgba(0, 0, 0, 0.06);
+  --pet-ui-composer-surface-shadow: 0 2px 8px rgba(36, 36, 33, 0.025);
   display: grid;
   min-height: 0;
   gap: 6px;
