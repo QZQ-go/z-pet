@@ -3307,20 +3307,24 @@ describe("pet-chat-app", () => {
 		send.click();
 		await vi.waitFor(() => expect(root.textContent).toContain("旧回复"));
 
+		const draft = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		draft.value = "尚未发送的草稿";
+		draft.dispatchEvent(new Event("input", { bubbles: true }));
 		root
 			.querySelector<HTMLButtonElement>(
 				'[data-chat-message="user"] [data-chat-edit-message]',
 			)
 			?.click();
 
-		const editInput = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
-		const editSend = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		const editInput = root.querySelector<HTMLTextAreaElement>("[data-chat-edit-input]");
+		const editSend = root.querySelector<HTMLButtonElement>("[data-chat-edit-save]");
 
 		if (!editInput || !editSend) {
 			throw new Error("Expected chat composer controls to remount");
 		}
 
 		expect(editInput.value).toBe("旧问题");
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("尚未发送的草稿");
 		editInput.value = "新问题";
 		editInput.dispatchEvent(new Event("input", { bubbles: true }));
 		editSend.click();
@@ -3336,6 +3340,7 @@ describe("pet-chat-app", () => {
 			[{ role: "user", content: "新问题" }],
 		]);
 
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("尚未发送的草稿");
 		const snapshot = chatHistoryStore.getSnapshot();
 		expect(snapshot.sessions[0]?.messages.map((message) => ({
 			role: message.role,

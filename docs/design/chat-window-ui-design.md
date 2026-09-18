@@ -42,7 +42,8 @@
 - `src/chat/pet-chat-layout.ts`：当前 `rail-stage` 默认布局 renderer、保留的 `classic` renderer，以及后续聊天布局 variant 的扩展入口。
 - `src/chat/pet-chat-layout-variant.ts`：聊天布局 variant 解析，支持 `?chatLayout=classic`、`?chatLayout=rail-stage` 与本地记忆。
 - `src/chat/pet-chat-companion-stage.ts`：聊天内 embedded runtime mount、`PetStageViewport` 消费、debug stage diagnostics 导出和 presence handoff ready / failed emit。
-- `src/chat/pet-chat-message-rendering.ts`：消息气泡、Markdown、代码块、图片附件和消息分支控件渲染。
+- `src/chat/pet-chat-message-rendering.ts`：消息气泡、Markdown、代码块、图片附件、原位编辑框和消息分支控件渲染。
+- `src/chat/pet-chat-message-actions.ts`：消息操作图标、复制兼容路径、成功 / 失败反馈和定时器清理。
 - `src/chat/pet-chat-composer-rendering.ts`：composer 附件草稿和模型切换菜单渲染。
 - `src/styles/chat.css`：聊天窗口视觉、布局和响应式规则。
 - `src/bootstrap/chat-view.ts`：`?view=chat` 的默认挂载入口。
@@ -129,9 +130,11 @@
 
 当前消息交互规则：
 
-- 消息操作栏默认隐藏，在 hover / focus-within 时出现。
-- 所有消息支持复制。
-- 用户消息支持编辑后重新发送，并形成新分支。
+- 消息操作栏使用固定尺寸的透明图标按钮，在 hover / focus-within 时出现，提供简短 tooltip、可访问名称和明确焦点轮廓；触摸环境持续可见。复制反馈期间操作栏保持可见，不因文字改变挤动布局。
+- 所有消息与代码块支持复制；写入成功后显示勾选图标和“已复制”两秒。浏览器剪贴板 API 不可用时尝试兼容复制，仍失败则显示“复制失败，请选中文字复制”，不静默失败。
+- 用户消息在原消息位置进入独立编辑框，保留图片附件、底部输入草稿及附件草稿。提供“取消”和“保存并重新生成”；Enter 换行，⌘ / Ctrl + Enter 保存，Escape 取消，输入法确认不触发保存。
+- 取消恢复原消息并将焦点返回编辑按钮；空文本、提交中及回复期间阻止重复操作。保存重新检查模型与凭据，失败保留编辑草稿并在编辑框显示原因。
+- 保存编辑后重新发送，形成新分支，原消息及其后续回复保留；附件沿用原图并创建属于新消息的附件记录。编辑期间保持消息滚动位置，切换会话或新建会话退出旧编辑。
 - 普通 assistant 消息支持重新生成。
 - 错误 assistant 消息支持重试。
 - 代码块提供独立复制按钮。

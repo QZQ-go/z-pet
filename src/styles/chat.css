@@ -990,7 +990,7 @@
 .pet-chat-message__actions {
   display: inline-flex;
   justify-self: start;
-  gap: 6px;
+  gap: 2px;
   opacity: 0;
   pointer-events: none;
   transition: opacity 140ms ease;
@@ -1001,9 +1001,189 @@
 }
 
 .pet-chat-message:hover .pet-chat-message__actions,
-.pet-chat-message:focus-within .pet-chat-message__actions {
+.pet-chat-message:focus-within .pet-chat-message__actions,
+.pet-chat-message__actions:has([data-copy-state]) {
   opacity: 1;
   pointer-events: auto;
+}
+
+.pet-chat-message__action {
+  --pet-ui-pill-action-min-height: 28px;
+  --pet-ui-pill-action-padding: 0;
+  --pet-ui-pill-action-radius: 7px;
+  --pet-ui-pill-action-border: transparent;
+  --pet-ui-pill-action-bg: transparent;
+  --pet-ui-pill-action-hover-border: transparent;
+  --pet-ui-pill-action-hover-bg: var(--pet-ui-surface-strong);
+  --pet-ui-pill-action-hover-shadow: none;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+}
+
+.pet-chat-message__action svg {
+  width: 15px;
+  height: 15px;
+}
+
+.pet-chat-message__action:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.pet-chat-message__action:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.pet-chat-message__action:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.pet-chat-message__action[data-copy-state="success"] {
+  --pet-ui-pill-action-hover-color: var(--pet-ui-accent-hover);
+  --pet-ui-pill-action-hover-bg: color-mix(in srgb, var(--pet-ui-accent) 10%, transparent);
+  color: var(--pet-ui-accent-hover);
+  background: color-mix(in srgb, var(--pet-ui-accent) 10%, transparent);
+}
+
+.pet-chat-message__action[data-copy-state="error"] {
+  --pet-ui-pill-action-hover-color: var(--pet-ui-danger);
+  color: var(--pet-ui-danger);
+}
+
+.pet-chat-message__action-tooltip {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 5px);
+  left: 0;
+  width: max-content;
+  max-width: 220px;
+  padding: 5px 8px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 6px;
+  background: var(--pet-ui-surface);
+  color: var(--pet-ui-text);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.pet-chat-message--user .pet-chat-message__action-tooltip,
+.pet-chat-code-block__copy .pet-chat-message__action-tooltip {
+  right: 0;
+  left: auto;
+}
+
+.pet-chat-message__action:hover .pet-chat-message__action-tooltip,
+.pet-chat-message__action:focus-visible .pet-chat-message__action-tooltip,
+.pet-chat-message__action[data-copy-state="success"] .pet-chat-message__action-tooltip,
+.pet-chat-message__action[data-copy-state="error"] .pet-chat-message__action-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+.pet-chat-message__action-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pet-chat-message--editing {
+  width: min(680px, 100%);
+}
+
+.pet-chat-message--editing .pet-chat-message__stack {
+  flex: 1;
+}
+
+.pet-chat-message--editing .pet-chat-message__bubble {
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 45%, var(--pet-ui-border));
+  background: var(--pet-ui-surface);
+}
+
+.pet-chat-message-editor {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pet-chat-message-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 72px;
+  max-height: min(240px, 30vh);
+  resize: vertical;
+  border: 0;
+  padding: 0;
+  outline: none;
+  background: transparent;
+  color: var(--pet-ui-text);
+  font: inherit;
+  line-height: 1.5;
+}
+
+.pet-chat-message--editing .pet-chat-message__bubble:focus-within {
+  box-shadow: var(--pet-ui-focus-ring);
+}
+
+.pet-chat-message-editor__footer,
+.pet-chat-message-editor__buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pet-chat-message-editor__footer {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.pet-chat-message-editor__hint {
+  margin-right: auto;
+  color: var(--pet-ui-text-subtle);
+  font-size: 10px;
+}
+
+.pet-chat-message-editor__buttons .pet-ui-pill-action {
+  --pet-ui-pill-action-radius: 7px;
+  --pet-ui-pill-action-min-height: 28px;
+}
+
+.pet-chat-message-editor__save {
+  --pet-ui-pill-action-bg: var(--pet-ui-accent-hover);
+  --pet-ui-pill-action-color: white;
+  --pet-ui-pill-action-border: transparent;
+  --pet-ui-pill-action-hover-bg: var(--pet-ui-accent-hover);
+  --pet-ui-pill-action-hover-color: white;
+}
+
+.pet-chat-message-editor__buttons button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.pet-chat-message-editor__notice {
+  margin: 0;
+  color: var(--pet-ui-danger);
+  font-size: 12px;
+}
+
+@media (hover: none) {
+  .pet-chat-message__actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .pet-chat-message__branches {

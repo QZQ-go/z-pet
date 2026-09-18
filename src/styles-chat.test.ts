@@ -432,11 +432,10 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContains('.pet-chat-message__actions', [
       /display:\s*inline-flex;/,
-      /gap:\s*6px;/,
       /opacity:\s*0;/,
       /pointer-events:\s*none;/,
     ]);
-    expectRuleContains('.pet-chat-message:hover .pet-chat-message__actions,\n.pet-chat-message:focus-within .pet-chat-message__actions', [
+    expectRuleContains('.pet-chat-message:hover .pet-chat-message__actions,\n.pet-chat-message:focus-within .pet-chat-message__actions,\n.pet-chat-message__actions:has([data-copy-state])', [
       /opacity:\s*1;/,
       /pointer-events:\s*auto;/,
     ]);
