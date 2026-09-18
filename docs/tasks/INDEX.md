@@ -59,6 +59,7 @@
 | [ZP-2026-0046](./done/ZP-2026-0046-chat-request-and-persistence-ids.md) | 修复聊天请求被本地拒绝与历史消息 ID 冲突 | 2026-09-18 |
 | [ZP-2026-0047](./done/ZP-2026-0047-chat-development-diagnostics.md) | 开发环境聊天诊断与可追查错误 | 2026-09-18 |
 | [ZP-2026-0048](./done/ZP-2026-0048-assistant-space-window.md) | 桌宠空间独立小窗 | 2026-09-18 |
+| [ZP-2026-0050](./done/ZP-2026-0050-chat-working-round-presence.md) | 聊天工作动作覆盖整轮任务，避免工具间频繁切换 | 2026-09-18 |
 | [ZP-2026-0039](./done/ZP-2026-0039-bundled-node-runtime.md) | 文件助理内置 Node 运行时 | 2026-09-17 |
 | [ZP-2026-0040](./done/ZP-2026-0040-story-workspace-and-progression.md) | 异闻独立窗口与明确剧情推进 | 2026-09-17 |
 | [ZP-2026-0041](./done/ZP-2026-0041-adventure-knowledge-fog.md) | 风铃镇探索知识迷雾与人物认识边界 | 2026-09-17 |

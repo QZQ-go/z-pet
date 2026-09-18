@@ -2646,6 +2646,8 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{ type: "chat-execution-started", conversationId, messageId, executionId: "work-1", category: "work" },
 					{ type: "chat-execution-ended", conversationId, messageId, executionId: "work-1", category: "work", outcome: "succeeded" },
+					{ type: "chat-execution-started", conversationId, messageId, executionId: "work-2", category: "work" },
+					{ type: "chat-execution-ended", conversationId, messageId, executionId: "work-2", category: "work", outcome: "succeeded" },
 					{
 						type: "pet-action-suggested",
 						conversationId,
@@ -2678,22 +2680,20 @@ describe("pet-chat-app", () => {
 		expect(dispatchOrder).toEqual([
 			"presence-started:thinking", "presence-ended:thinking", "presence-started:working",
 		]);
-		await vi.advanceTimersByTimeAsync(2760);
+		await vi.advanceTimersByTimeAsync(1380);
 		await vi.waitFor(() => {
 			expect(dispatchOrder).toEqual([
 				"presence-started:thinking",
 				"presence-ended:thinking",
 				"presence-started:working",
 				"presence-ended:working",
-				"presence-started:thinking",
-				"presence-ended:thinking",
 				"action:expression-happy",
 			]);
 		});
 		expect(root.textContent).toContain("完成啦");
 	});
 
-	it.each(["cancel", "suite", "dispose", "pagehide"] as const)("%s clears working even after factual presence ended", async (operation) => {
+	it.each(["cancel", "suite", "dispose", "pagehide"] as const)("%s clears working between tools and round completion", async (operation) => {
 		vi.useFakeTimers();
 		const root = document.createElement("div");
 		const onPresenceFeedback = vi.fn();

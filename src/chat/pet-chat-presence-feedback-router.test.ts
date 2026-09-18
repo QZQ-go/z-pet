@@ -73,7 +73,7 @@ describe("pet chat presence feedback router", () => {
     expect(state.activeRound).toBeUndefined();
   });
 
-  it("transitions one work execution from thinking to working and back", () => {
+  it("ends working only when the round completes, after tool results and text", () => {
     const { signals } = routeEvents([
       started,
       executionStarted("work-1"),
@@ -87,12 +87,11 @@ describe("pet chat presence feedback router", () => {
       "presence-ended:thinking",
       "presence-started:working",
       "presence-ended:working",
-      "presence-started:thinking",
-      "presence-ended:thinking",
     ]);
+    expect(signals[signals.length - 1]).toMatchObject({ reason: "completed" });
   });
 
-  it("repeats thinking and working for two serial executions", () => {
+  it("keeps one working presence across serial executions and a recoverable tool failure", () => {
     const { signals } = routeEvents([
       started,
       executionStarted("work-1"),
@@ -108,17 +107,12 @@ describe("pet chat presence feedback router", () => {
       "presence-ended:thinking",
       "presence-started:working",
       "presence-ended:working",
-      "presence-started:thinking",
-      "presence-ended:thinking",
-      "presence-started:working",
-      "presence-ended:working",
-      "presence-started:thinking",
-      "presence-ended:thinking",
     ]);
+    expect(signals[signals.length - 1]).toMatchObject({ reason: "completed" });
   });
 
-  it("keeps working until every overlapping execution ends", () => {
-    const { signals } = routeEvents([
+  it("keeps working after overlapping executions end while clearing execution facts", () => {
+    const { state, signals } = routeEvents([
       started,
       executionStarted("work-1"),
       executionStarted("work-2"),
@@ -130,25 +124,29 @@ describe("pet chat presence feedback router", () => {
       "presence-started:thinking",
       "presence-ended:thinking",
       "presence-started:working",
-      "presence-ended:working",
-      "presence-started:thinking",
     ]);
+    expect(state.activeRound?.activePresence).toBe("working");
+    expect(state.activeRound?.activeExecutionIds.size).toBe(0);
   });
 
-  it("returns to idle when text already arrived before the last execution ended", () => {
-    const { signals } = routeEvents([
-      started,
-      executionStarted("work-1"),
-      { type: "chat-text-delta", conversationId: "conversation-1", messageId: "reply-1", delta: "partial" },
-      executionEnded("work-1"),
-    ]);
+  it.each(["before", "during", "after"] as const)("keeps working when text arrives %s a tool", (timing) => {
+    const text: AiChatEvent = { type: "chat-text-delta", conversationId: "conversation-1", messageId: "reply-1", delta: "partial" };
+    const events: AiChatEvent[] = [started];
+    if (timing === "before") events.push(text);
+    events.push(executionStarted("work-1"));
+    if (timing === "during") events.push(text);
+    events.push(executionEnded("work-1"));
+    if (timing === "after") events.push(text);
+    const { state, signals } = routeEvents(events);
 
     expect(signals.map(({ type, slot }) => `${type}:${slot}`)).toEqual([
       "presence-started:thinking",
       "presence-ended:thinking",
       "presence-started:working",
-      "presence-ended:working",
     ]);
+    expect(state.activeRound?.activePresence).toBe("working");
+    expect(state.activeRound?.awaitingText).toBe(false);
+    expect(state.activeRound?.activeExecutionIds.size).toBe(0);
   });
 
   it("dedupes execution events and ignores unknown or stale execution ids", () => {
@@ -169,7 +167,7 @@ describe("pet chat presence feedback router", () => {
       executionEnded("work-1"),
     ]);
 
-    expect(signals).toHaveLength(5);
+    expect(signals).toHaveLength(3);
   });
 
   it.each([
@@ -179,7 +177,7 @@ describe("pet chat presence feedback router", () => {
     const terminal: AiChatEvent = type === "chat-cancelled"
       ? { type, conversationId: "conversation-1", messageId: "reply-1" }
       : { type, conversationId: "conversation-1", messageId: "reply-1", error: "unknown", recoverable: true };
-    const { state, signals } = routeEvents([started, executionStarted("work-1"), terminal]);
+    const { state, signals } = routeEvents([started, executionStarted("work-1"), executionEnded("work-1"), terminal]);
 
     expect(signals[signals.length - 1]).toEqual({
       type: "presence-ended",

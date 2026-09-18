@@ -28,7 +28,6 @@ export function createPetChatFeedbackPresentation(options: Options) {
   let waitingForApproval = false;
   let releaseWait: (() => void) | undefined;
   let active: { signal: StartSignal; startedAt: number; minVisibleMs: number } | undefined;
-  let completedWork: StartSignal | undefined;
   let heartbeatTimer: ReturnType<typeof setTimeout> | undefined;
 
   function clearHeartbeat(): void {
@@ -63,7 +62,6 @@ export function createPetChatFeedbackPresentation(options: Options) {
     clearHeartbeat();
     const previous = active;
     active = undefined;
-    completedWork = undefined;
     if (!previous) return;
     const signal: AiChatPresenceFeedbackSignal = { ...previous.signal, type: "presence-ended", reason };
     try {
@@ -93,15 +91,11 @@ export function createPetChatFeedbackPresentation(options: Options) {
         }
         if (signal.type === "presence-started") {
           clearHeartbeat();
-          const isPostWorkThinking = signal.slot === "thinking" && completedWork?.conversationId === signal.conversationId
-            && completedWork.messageId === signal.messageId;
-          completedWork = undefined;
           await options.dispatchPresence(signal);
           active = {
             signal,
             startedAt: Date.now(),
-            minVisibleMs: signal.slot === "working" ? PET_CHAT_WORKING_MIN_VISIBLE_MS
-              : isPostWorkThinking ? PET_CHAT_WORKING_MIN_VISIBLE_MS : 0,
+            minVisibleMs: signal.slot === "working" ? PET_CHAT_WORKING_MIN_VISIBLE_MS : 0,
           };
           if (scheduledGeneration === generation) scheduleHeartbeat();
           return;
@@ -126,7 +120,6 @@ export function createPetChatFeedbackPresentation(options: Options) {
         await options.dispatchPresence(signal);
         if (previous) {
           active = undefined;
-          completedWork = signal.slot === "working" && signal.reason === "execution-ended" ? previous.signal : undefined;
         }
       }, (error) => options.onPresenceError(signal, error));
     },

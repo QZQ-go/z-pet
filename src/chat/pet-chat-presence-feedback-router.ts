@@ -183,14 +183,11 @@ export function routeAiChatPresenceFeedbackEvent(
     if (!round.activeExecutionIds.has(event.executionId)) return emptyResult(state);
     const activeExecutionIds = new Set(round.activeExecutionIds);
     activeExecutionIds.delete(event.executionId);
-    const transition = transitionPresence(
-      { ...round, activeExecutionIds },
-      activeExecutionIds.size > 0 ? "working" : round.awaitingText ? "thinking" : undefined,
-      "execution-ended",
-    );
+    // Working represents the whole task, including reasoning between tools.
+    // Keep execution facts current without replaying each gap as a pet action.
     return {
-      state: { ...state, activeRound: transition.round },
-      signals: transition.signals,
+      state: { ...state, activeRound: { ...round, activeExecutionIds } },
+      signals: [],
       actionSuggestions: [],
     };
   }
@@ -198,7 +195,7 @@ export function routeAiChatPresenceFeedbackEvent(
   if (event.type === "chat-text-delta") {
     if (!round.awaitingText) return emptyResult(state);
     const nextRound = { ...round, awaitingText: false };
-    const transition = round.activeExecutionIds.size > 0
+    const transition = round.activePresence === "working"
       ? { round: nextRound, signals: [] }
       : transitionPresence(nextRound, undefined, "first-text-delta");
     return {

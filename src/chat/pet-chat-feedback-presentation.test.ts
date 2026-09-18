@@ -7,9 +7,8 @@ import { PET_PRESENCE_HEARTBEAT_INTERVAL_MS } from "../runtime/pet-runtime-contr
 const working: AiChatPresenceFeedbackSignal = {
   type: "presence-started", slot: "working", conversationId: "chat", messageId: "round-1",
 };
-const workEnded: AiChatPresenceFeedbackSignal = { ...working, type: "presence-ended", reason: "execution-ended" };
+const workEnded: AiChatPresenceFeedbackSignal = { ...working, type: "presence-ended", reason: "completed" };
 const thinking: AiChatPresenceFeedbackSignal = { ...working, slot: "thinking" };
-const thinkingEnded: AiChatPresenceFeedbackSignal = { ...thinking, type: "presence-ended", reason: "first-text-delta" };
 const action: AiPetActionSuggestedEvent = {
   type: "pet-action-suggested", conversationId: "chat", messageId: "round-1",
   intent: { schemaVersion: 1, conversationId: "chat", suiteId: "suite", source: "llm-tool-call", reason: "assistant-reply", actionToken: "expression-happy" },
@@ -26,24 +25,19 @@ describe("chat feedback presentation", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("keeps a 36 ms tool's working visible, then thinking, then the final expression", async () => {
+  it("finishes a fast round after one working hold, then presents the final expression", async () => {
     const { controller, dispatchPresence, dispatchAction } = setup();
     controller.enqueuePresence(working);
     await vi.advanceTimersByTimeAsync(36);
     controller.enqueuePresence(workEnded);
-    controller.enqueuePresence(thinking);
-    controller.enqueuePresence(thinkingEnded);
     controller.enqueueAction(action);
     await vi.advanceTimersByTimeAsync(1343);
     expect(dispatchPresence.mock.calls.map(([signal]) => signal)).toEqual([working]);
     expect(dispatchAction).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(dispatchPresence.mock.calls.map(([signal]) => signal)).toEqual([working, workEnded, thinking]);
-    await vi.advanceTimersByTimeAsync(1379);
-    expect(dispatchAction).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(dispatchPresence).toHaveBeenLastCalledWith(thinkingEnded);
+    expect(dispatchPresence.mock.calls.map(([signal]) => signal)).toEqual([working, workEnded]);
     expect(dispatchAction).toHaveBeenCalledExactlyOnceWith(action);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("does not add a delay after work that was already visible long enough", async () => {
@@ -92,22 +86,20 @@ describe("chat feedback presentation", () => {
     ]);
   });
 
-  it("disposal cancels a post-tool thinking hold and prevents any later feedback", async () => {
+  it("disposal cancels the final working hold and prevents any later feedback", async () => {
     const { controller, dispatchPresence, dispatchAction } = setup();
     controller.enqueuePresence(working);
     controller.enqueuePresence(workEnded);
-    controller.enqueuePresence(thinking);
-    controller.enqueuePresence(thinkingEnded);
     controller.enqueueAction(action);
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.advanceTimersByTimeAsync(100);
     controller.dispose();
     controller.enqueuePresence(working);
     controller.enqueueAction(action);
     await vi.advanceTimersByTimeAsync(0);
-    expect(dispatchPresence).toHaveBeenLastCalledWith({ ...thinking, type: "presence-ended", reason: "cancelled" });
+    expect(dispatchPresence).toHaveBeenLastCalledWith({ ...working, type: "presence-ended", reason: "cancelled" });
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(2000);
-    expect(dispatchPresence).toHaveBeenCalledTimes(4);
+    expect(dispatchPresence).toHaveBeenCalledTimes(2);
     expect(dispatchAction).not.toHaveBeenCalled();
   });
 
@@ -168,11 +160,11 @@ describe("chat feedback presentation", () => {
     controller.enqueuePresence(thinking);
     await vi.advanceTimersByTimeAsync(2000);
     expect(dispatchPresence).toHaveBeenCalledTimes(2);
-    controller.setApprovalWaiting(false, thinking as Extract<AiChatPresenceFeedbackSignal, { type: 'presence-started' }>);
-    controller.setApprovalWaiting(false, thinking as Extract<AiChatPresenceFeedbackSignal, { type: 'presence-started' }>);
+    controller.setApprovalWaiting(false, working as Extract<AiChatPresenceFeedbackSignal, { type: 'presence-started' }>);
+    controller.setApprovalWaiting(false, working as Extract<AiChatPresenceFeedbackSignal, { type: 'presence-started' }>);
     await vi.advanceTimersByTimeAsync(0);
     expect(dispatchPresence).toHaveBeenCalledTimes(3);
-    expect(dispatchPresence).toHaveBeenLastCalledWith(thinking);
+    expect(dispatchPresence).toHaveBeenLastCalledWith(working);
   });
 
   it('does not resume a pending presence after cancellation or disposal', async () => {

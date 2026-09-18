@@ -66,9 +66,9 @@ AI Gateway 对下游只输出应用级事件。
 
 当前代码保留 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约，但 AI Gateway 不通过扫描 assistant 普通文本关键词生成动作建议。emoji 是受控例外；Pi debug 的 `suggest_pet_action` 是结构化来源。provider 原始 tool payload 只在 transport 边界解析，未知字段、未知 token 或越界参数 fail closed。
 
-presence reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`，以 `conversationId + messageId` 持有当前 round、active execution ID 集合、当前 thinking / working lease 和最多一个 queued expression。第一个 execution 先结束 thinking 再开始 working；最后一个 execution ended 后，仅在还未收到可见文本时重新 thinking。完成、失败、取消和 supersede 都清理当前 lease；失败或取消丢弃排队表情。结构化动作覆盖 emoji，同一轮只在成功终态后派发一个最终 expression。
+presence reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`，以 `conversationId + messageId` 持有当前 round、active execution ID 集合、当前 thinking / working lease 和最多一个 queued expression。第一个 execution 先结束 thinking 再开始 working；工作表现覆盖这一轮后续工具调用、工具间推敲与流式回应，直到聊天终态。execution ended 只更新执行 ID 集合，不结束 working，也不补播工具间的 thinking / idle；active execution 集合为空仍可处于 working。完成、失败、取消和 supersede 都清理当前 lease；失败或取消丢弃排队表情。结构化动作覆盖 emoji，同一轮只在成功终态后派发一个最终 expression。
 
-`src/chat/pet-chat-feedback-presentation.ts` 在 reducer 与 surface dispatch 之间串行安排视觉效果。working 从 start dispatch 返回起至少保留标准翻面 680 ms + 稳定画面 700 ms（合计 1380 ms）；工具后的 thinking 若被首段文本或成功终态迅速结束，也保留这一时长，再派发表情。翻面预算复用 Runtime 的 `PET_FLIP_TRANSITION_MS`。等待只影响表现队列，文本、工具事实和聊天终态继续实时处理。失败、取消、新轮次、套组切换与 dispose 会立即释放等待、跳过旧队列，并清理实际已派发的 presence；即使 reducer 已因首段文本而没有活动 presence，也必须清理仍在展示的 working。跨窗口 fallback 等待发送回执，再推进下一项效果。
+`src/chat/pet-chat-feedback-presentation.ts` 在 reducer 与 surface dispatch 之间串行安排视觉效果。成功结束时，working 从 start dispatch 返回起至少保留标准翻面 680 ms + 稳定画面 700 ms（合计 1380 ms），只等待当前展示尚未满足的部分，再派发表情；这份预算不会随工具数量累计。翻面预算复用 Runtime 的 `PET_FLIP_TRANSITION_MS`。等待只影响表现队列，文本、工具事实和聊天终态继续实时处理。失败、取消、新轮次、套组切换与 dispose 会立即释放等待、跳过旧队列，并清理实际已派发的 presence；即使 reducer 已收到成功终态，也必须能清理仍在收尾展示的 working。等待审批暂停表现和续租，离开等待后按当前 round 的 presence 恢复。跨窗口 fallback 等待发送回执，再推进下一项效果。
 
 聊天内 companion stage ready 时由 `src/chat/pet-chat-companion-stage-runtime-bridge.ts` 消费全部 feedback，包括受控 rejected，不再把同一信号重放给 main；stage 不可用时才通过 transport fallback 到 main runtime bridge。presence start 租赁当时的 action group / token，end 使用同一目标停止，避免套组或绑定切换后误停新动作。两条路径都必须经过 trigger binding、runtime command、duration 和 fallback 规则。
 
@@ -174,8 +174,8 @@ Pet Runtime 只接收整理后的 runtime-facing signal。
 | AI Event | Runtime 表现 |
 |---|---|
 | `chat-started` | presence router 产生 thinking start signal，经 `ai.presence.thinking` trigger binding 进入轻量思考表现 |
-| `chat-execution-started` | 第一个 active execution 结束 thinking，按 `ai.presence.working` 明确 play working |
-| `chat-execution-ended` | 最后一个 active execution 明确 stop working；回复仍待文本时重新 thinking |
+| `chat-execution-started` | 本轮首次 execution 结束 thinking，按 `ai.presence.working` 明确 play working；后续 execution 不重播动作 |
+| `chat-execution-ended` | 只更新执行事实，保留 working，直到本轮聊天终态 |
 | `chat-text-delta` | 首个 delta 结束本地 thinking 状态；默认不直接驱动动作，仅在 emoji 路由启用时，assistant 可见文本中的 emoji 情绪标记可生成受控表现建议 |
 | `pet-emotion-suggested` | 选择可用情绪表现；缺失时回退到相近表现 |
 | `pet-action-suggested` | 触发受控短动作；不允许创建任意新动作 |
@@ -208,8 +208,8 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 1. 用户发送消息后立即进入本地 thinking 生命周期，presence router 产生 thinking start signal；真实 AI Gateway `chat-started` 到达后用同一轮 id 去重。
 2. 收到文本 delta 后，聊天 UI 逐步展示回复。
-3. 工作 execution 开始时 thinking 立即停止并明确 play working；最后一个 execution ended 立即更新事实，表现队列在 working 满足翻面与稳定画面预算后明确 stop，若回复仍待首段文本则重新 thinking。重复、乱序和迟到事件按 execution ID 与 round identity 幂等处理，不调用 `toggle-working`。
-4. 首个文本 delta 结束当前 thinking。普通聊天沿用约 700 ms 最短可见时长；工具后的 thinking 使用翻面 + 稳定画面的 1380 ms 预算，成功终态直接到达时同样适用。thinking 转入下一次 execution、失败、取消和 supersede 必须立即清理，不能等待视觉计时。
+3. 首次工作 execution 开始时 thinking 立即停止并明确 play working；后续 execution start / end 只更新事实，不重播动作或抽取素材。工具间推敲、工具失败后继续处理与流式文字都维持当前 working，最终由聊天成功、失败或取消收尾。重复、乱序和迟到事件按 execution ID 与 round identity 幂等处理，不调用 `toggle-working`。
+4. 首个文本 delta 只结束当前 thinking，普通聊天沿用约 700 ms 最短可见时长；已经进入 working 后，首段或后续文本均不退出工作。成功终态只补足当前 working 的 1380 ms 总预算，不再增加工具后 thinking。thinking 转入工作、失败、取消和 supersede 必须立即清理，不能等待视觉计时。
 5. 如果 assistant 回复中出现可信 emoji 情绪标记，或 Pi debug 动作工具给出结构化建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。结构化建议优先，一轮最多派发一个表情。
 6. `chat-completed` 先结束当前 presence，再按串行队列派发表情；失败或取消不派发排队表情。
 

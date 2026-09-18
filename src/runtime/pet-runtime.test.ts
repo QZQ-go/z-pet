@@ -8,7 +8,12 @@ import { createPetImageManager } from "../asset-store/pet-image-manager";
 import { createPetRuntime } from "./pet-runtime";
 import { createPetChatFeedbackPresentation } from "../chat/pet-chat-feedback-presentation";
 import { createPetChatCompanionRuntimeBridge } from "../chat/pet-chat-companion-stage-runtime-bridge";
-import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
+import type { AiChatEvent } from "../ai/ai-chat-events";
+import {
+  createAiChatPresenceFeedbackRouterState,
+  routeAiChatPresenceFeedbackEvent,
+  type AiChatPresenceFeedbackSignal,
+} from "../chat/pet-chat-presence-feedback-router";
 import {
   createPetPerformanceProfile,
   DEFAULT_PET_PERFORMANCE_PROFILE,
@@ -1739,6 +1744,41 @@ describe("pet-runtime", () => {
       };
       return { runtime, presentation, start, model, disconnect: () => { connected = false; } };
     }
+
+    it.each([false, true])("keeps the same working animation between tools and streamed text (preface: %s)", async (preface) => {
+      const { runtime, presentation } = setup("working", "working");
+      let state = createAiChatPresenceFeedbackRouterState();
+      const identity = { conversationId: "chat", messageId: "reply-1" };
+      function route(event: AiChatEvent): void {
+        const result = routeAiChatPresenceFeedbackEvent(event, state);
+        state = result.state;
+        result.signals.forEach((signal) => presentation.enqueuePresence(signal));
+      }
+      const text: AiChatEvent = { type: "chat-text-delta", ...identity, delta: "正在处理" };
+      route({ type: "chat-started", ...identity, suiteId: "suite", providerId: "test", modelId: "test" });
+      if (preface) route(text);
+      route({ type: "chat-execution-started", ...identity, executionId: "first", category: "work" });
+      await vi.advanceTimersByTimeAsync(15);
+      const workingProjection = runtime.getAnimationProjection();
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("working");
+      route({ type: "chat-execution-ended", ...identity, executionId: "first", category: "work", outcome: "succeeded" });
+      route(text);
+      await vi.advanceTimersByTimeAsync(8);
+      route({ type: "chat-execution-started", ...identity, executionId: "second", category: "work" });
+      await vi.advanceTimersByTimeAsync(20);
+      route({ type: "chat-execution-ended", ...identity, executionId: "second", category: "work", outcome: "succeeded" });
+      // Include a long model pause and a heartbeat: neither may replay or replace the visual.
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS + 6_000);
+      expect(state.activeRound?.activeExecutionIds.size).toBe(0);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("working");
+      expect(runtime.getAnimationProjection()).toEqual(workingProjection);
+      route({ type: "chat-completed", ...identity });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      presentation.dispose();
+      runtime.detach();
+      expect(vi.getTimerCount()).toBe(0);
+    });
 
     it.each([
       ["thinking", "feedback-thinking"],
