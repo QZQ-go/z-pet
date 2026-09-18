@@ -15,7 +15,6 @@ export interface MountedPetAppElements {
 	resizeAction: HTMLElement;
 	settingsAction: HTMLElement;
 	performancePowerModeAction: HTMLElement | null;
-	toggleWorkingAction: HTMLElement | null;
 	hidePetAction: HTMLElement;
 	closeWindowAction: HTMLElement;
 	resizeOverlay: HTMLElement;
@@ -66,9 +65,6 @@ export function collectMountedPetAppElements(
 	);
 	const performancePowerModeAction = root.querySelector<HTMLElement>(
 		'[data-action="toggle-low-power"]',
-	);
-	const toggleWorkingAction = root.querySelector<HTMLElement>(
-		'[data-action="toggle-working"]',
 	);
 	const hidePetAction = root.querySelector<HTMLElement>(
 		'[data-action="hide-pet"]',
@@ -174,7 +170,6 @@ export function collectMountedPetAppElements(
 		resizeAction,
 		settingsAction,
 		performancePowerModeAction,
-		toggleWorkingAction,
 		hidePetAction,
 		closeWindowAction,
 		resizeOverlay,

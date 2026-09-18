@@ -73,7 +73,6 @@ function createElements() {
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
           <button type="button" data-action="open-settings">打开控制台</button>
-          <button type="button" data-action="toggle-working" role="menuitemcheckbox" aria-checked="false" data-checked="false">工作模式</button>
           <button type="button" data-action="toggle-low-power" role="menuitemcheckbox" aria-checked="false" data-checked="false">省电模式</button>
           <button type="button" data-action="resize">调整大小</button>
         </div>
@@ -133,7 +132,6 @@ function createElements() {
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
   const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
   const performancePowerModeAction = document.body.querySelector<HTMLElement>('[data-action="toggle-low-power"]');
-  const toggleWorkingAction = document.body.querySelector<HTMLElement>('[data-action="toggle-working"]');
   const hidePetAction = document.body.querySelector<HTMLElement>('[data-action="hide-pet"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
@@ -161,7 +159,6 @@ function createElements() {
     || !resizeAction
     || !settingsAction
     || !performancePowerModeAction
-    || !toggleWorkingAction
     || !hidePetAction
     || !closeWindowAction
     || !resizeOverlay
@@ -191,7 +188,6 @@ function createElements() {
     resizeAction,
     settingsAction,
     performancePowerModeAction,
-    toggleWorkingAction,
     hidePetAction,
     closeWindowAction,
     resizeOverlay,
@@ -246,7 +242,6 @@ describe('pet-control-surface', () => {
     expect(openStoryWindow).toHaveBeenCalledOnce();
     expect(windowController.hideWindowCalls).toBe(0);
     expect(windowController.closeWindowCalls).toBe(0);
-    expect(dispatchRuntimeCommand.mock.calls.flat()).not.toContainEqual(expect.objectContaining({ type: 'toggle-working' }));
   });
 
   it('opens the menu, enters resize mode, and saves the new scale', async () => {
@@ -479,34 +474,6 @@ describe('pet-control-surface', () => {
     expect(elements.contextMenu.hidden).toBe(true);
     expect(surface.isContextMenuLayoutActive()).toBe(false);
     expect(syncWindowLayout.mock.calls.every(([options]) => !options.layoutContract)).toBe(true);
-  });
-
-  it('toggles working mode from the reachable context menu action', () => {
-    const elements = createElements();
-    const runtimeCommands: PetRuntimeCommand[] = [];
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      dispatchRuntimeCommand(command) {
-        runtimeCommands.push(command);
-      },
-    });
-
-    controlSurface.attach();
-    controlSurface.syncWorkingState(false);
-    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-    elements.toggleWorkingAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    expect(elements.contextMenu.hidden).toBe(true);
-    expect(runtimeCommands).toContainEqual({ type: 'toggle-working' });
-
-    controlSurface.syncWorkingState(true);
-    expect(elements.toggleWorkingAction.textContent).toBe('闲置模式');
-    expect(elements.toggleWorkingAction.getAttribute('aria-checked')).toBe('true');
-    expect(elements.toggleWorkingAction.dataset.checked).toBe('true');
   });
 
   it('keeps resize controls visible until the exit window layout settles', async () => {

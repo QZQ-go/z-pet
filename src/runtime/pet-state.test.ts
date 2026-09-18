@@ -4,11 +4,9 @@ import {
   getHitTestTargetMode,
   getMainlineMode,
   getPetModeClass,
-  getToggleAxisMode,
   isMainlineMode,
   isRestMode,
   isTemporaryMode,
-  togglePetMode,
 } from './pet-state';
 
 describe('pet-state', () => {
@@ -75,16 +73,6 @@ describe('pet-state', () => {
     expect(getMainlineMode('feedback-shy')).toBe('idle');
   });
 
-  it('maps all modes onto the idle/working click-toggle axis', () => {
-    expect(getToggleAxisMode('idle')).toBe('idle');
-    expect(getToggleAxisMode('working')).toBe('working');
-    expect(getToggleAxisMode('rest-phone')).toBe('idle');
-    expect(getToggleAxisMode('rest-tiptoe')).toBe('idle');
-    expect(getToggleAxisMode('rest-popsicle')).toBe('idle');
-    expect(getToggleAxisMode('feedback-head-pat')).toBe('idle');
-    expect(getToggleAxisMode('feedback-shy')).toBe('idle');
-  });
-
   it('keeps hit-testing aligned with the target pose mode', () => {
     expect(getHitTestTargetMode('idle')).toBe('idle');
     expect(getHitTestTargetMode('working')).toBe('working');
@@ -93,15 +81,5 @@ describe('pet-state', () => {
     expect(getHitTestTargetMode('rest-popsicle')).toBe('rest-popsicle');
     expect(getHitTestTargetMode('feedback-head-pat')).toBe('feedback-head-pat');
     expect(getHitTestTargetMode('feedback-shy')).toBe('feedback-shy');
-  });
-
-  it('keeps click toggling on the idle and working axis', () => {
-    expect(togglePetMode({ mode: 'idle' })).toEqual({ mode: 'working' });
-    expect(togglePetMode({ mode: 'working' })).toEqual({ mode: 'idle' });
-    expect(togglePetMode({ mode: 'rest-phone' })).toEqual({ mode: 'working' });
-    expect(togglePetMode({ mode: 'rest-tiptoe' })).toEqual({ mode: 'working' });
-    expect(togglePetMode({ mode: 'rest-popsicle' })).toEqual({ mode: 'working' });
-    expect(togglePetMode({ mode: 'feedback-head-pat' })).toEqual({ mode: 'working' });
-    expect(togglePetMode({ mode: 'feedback-shy' })).toEqual({ mode: 'working' });
   });
 });

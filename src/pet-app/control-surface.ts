@@ -60,7 +60,6 @@ interface PetControlSurfaceElements {
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
   performancePowerModeAction?: HTMLElement;
-  toggleWorkingAction?: HTMLElement;
   hidePetAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
@@ -118,7 +117,6 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
 
 export interface PetControlSurface {
   attach(): void;
-  syncWorkingState(isWorking: boolean): void;
   consumeSuppressedClick(): boolean;
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
@@ -186,7 +184,6 @@ export function createPetControlSurface({
   resizeAction,
   settingsAction,
   performancePowerModeAction,
-  toggleWorkingAction,
   hidePetAction,
   closeWindowAction,
   resizeOverlay,
@@ -505,16 +502,6 @@ export function createPetControlSurface({
         (appearanceResetActions[slot] as HTMLButtonElement).disabled = !isCustomized;
       }
     });
-  }
-
-  function syncWorkingState(isWorking: boolean): void {
-    if (!toggleWorkingAction) {
-      return;
-    }
-
-    toggleWorkingAction.textContent = isWorking ? '闲置模式' : '工作模式';
-    toggleWorkingAction.setAttribute('aria-checked', isWorking ? 'true' : 'false');
-    toggleWorkingAction.dataset.checked = isWorking ? 'true' : 'false';
   }
 
   function isResizeChromeVisible(): boolean {
@@ -1026,11 +1013,6 @@ export function createPetControlSurface({
     }
   }
 
-  function handleToggleWorking(): void {
-    closeContextMenu({ refreshRestCycle: false });
-    void dispatchRuntimeCommand({ type: 'toggle-working' });
-  }
-
   function handleChatAction(): void {
     closeContextMenu();
     afterMenuWindowRestored(() => openChatWindow?.());
@@ -1425,7 +1407,6 @@ export function createPetControlSurface({
         void handleSettingsAction();
       });
       performancePowerModeAction?.addEventListener('click', handlePerformancePowerModeAction);
-      toggleWorkingAction?.addEventListener('click', handleToggleWorking);
       hidePetAction?.addEventListener('click', handleHidePet);
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
@@ -1493,7 +1474,6 @@ export function createPetControlSurface({
         || isSettingsOpen
         || Boolean(canExpandMenuWindow && menuWindowTransition);
     },
-    syncWorkingState,
     isContextMenuOpen(): boolean {
       return isContextMenuOpen;
     },
@@ -1600,7 +1580,6 @@ export function createMountedPetControlSurface({
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
 			performancePowerModeAction: elements.performancePowerModeAction ?? undefined,
-			toggleWorkingAction: elements.toggleWorkingAction ?? undefined,
 			hidePetAction: elements.hidePetAction,
 
 		closeWindowAction: elements.closeWindowAction,

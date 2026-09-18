@@ -168,7 +168,7 @@
 
 ### 5.4 Working State
 
-当前 `working` 已经是编排层可进入的行为语义。`toggle-working` intent 会在 `idle` / `working` 轴上切换；它的触发来源可以来自控制面或后续高层信号，但不应直接耦合到底层 provider 协议。
+当前 `working` 已经是编排层可进入的行为语义。产品内的 `working` 态由聊天 AI 工作 execution lifecycle 独占驱动：`ai.presence.working` trigger binding 把 lifecycle 事件解析成带租约的 `play-action-group` / `stop-action-group`，不使用 toggle 语义（重复、迟到或乱序事件不能翻转状态）。右键菜单的“工作模式”手动入口已于 2026-09 移除；`toggle-working` intent 与 runtime command 仍保留，仅服务 playground 动作工作流试演等内部创作工具，且不应直接耦合到底层 provider 协议。
 
 ### 5.5 AI / Expression Action Groups
 

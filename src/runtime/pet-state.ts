@@ -56,14 +56,6 @@ export function isRestMode(mode: PetMode): boolean {
   return mode === 'rest-phone' || mode === 'rest-tiptoe' || mode === 'rest-popsicle' || mode === 'rest-looking';
 }
 
-export function getToggleAxisMode(mode: PetMode): 'idle' | 'working' {
-  return mode === 'working' ? 'working' : 'idle';
-}
-
 export function getHitTestTargetMode(mode: PetMode): PetMode {
   return mode;
-}
-
-export function togglePetMode(state: PetState): PetState {
-  return { mode: getToggleAxisMode(state.mode) === 'working' ? 'idle' : 'working' };
 }

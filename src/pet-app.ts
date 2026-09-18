@@ -674,7 +674,6 @@ export function mountPetApp(
 		onModeChanged(mode) {
 			currentMode = mode;
 			refreshVisualBounds(mode);
-			controlSurface?.syncWorkingState(mode === "working");
 		},
 
 		onAnimationProjectionChanged(projection) {
@@ -751,7 +750,6 @@ export function mountPetApp(
 
 	runtime.attach();
 	controlSurface.attach();
-	controlSurface.syncWorkingState(currentMode === "working");
 	visualGeometryController.applyDefaultVisualGeometry();
 	refreshVisualBounds(currentMode);
 

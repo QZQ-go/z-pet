@@ -24,7 +24,6 @@ describe("pet context menu action model", () => {
 			"open-chat",
 			"open-story",
 			"open-settings",
-			"toggle-working",
 			"toggle-low-power",
 			"resize",
 			"hide-pet",
@@ -34,24 +33,11 @@ describe("pet context menu action model", () => {
 			"打开聊天窗口",
 			"异闻簿",
 			"打开控制台",
-			"工作模式",
 			"省电模式",
 			"调整大小",
 			"隐藏桌宠",
 			"关闭桌宠",
 		]);
-	});
-
-	it("switches the working action copy to the target mode", () => {
-		const idleAction = getPetContextMenuGroups("desktop", { mode: "idle" })
-			.flatMap((group) => group.actions)
-			.find((action) => action.id === "toggle-working");
-		const workingAction = getPetContextMenuGroups("desktop", { mode: "working" })
-			.flatMap((group) => group.actions)
-			.find((action) => action.id === "toggle-working");
-
-		expect(idleAction).toMatchObject({ label: "工作模式", checked: false });
-		expect(workingAction).toMatchObject({ label: "闲置模式", checked: true });
 	});
 
 	it("adapts chat docked actions without offering a second open-chat or resize command", () => {
