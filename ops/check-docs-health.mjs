@@ -39,6 +39,14 @@ const legacyPathReferences = new Set([
 // The v2.0 event ledger was named docs/logs until 2026-09-09 (paradigm revision), then renamed to
 // docs/records. Historical bodies (done tasks, existing ledger entries) keep the old path as written.
 const legacyDocsPathPrefixes = ['docs/logs'];
+// Generated build artifacts are machine state (cargo target dirs, the macOS-side
+// sidecar prep), not repo content; their existence depends on the host, so path
+// references into them cannot be verified on a fresh checkout.
+const generatedPathPrefixes = [
+  'src-tauri/target',
+  'src-tauri/binaries',
+  'src-tauri/resources/pi',
+];
 const legacyPathContextPattern = /旧路径|历史路径|历史资料|历史正文|路径已更新|改为当前|已从|避免旧|可能已经拆分|re-export|兼容/;
 const pathPattern = /\b(?:src|src-tauri|docs)\/[^\s`"'()[\]{}<>，。；：、]+/g;
 
@@ -113,6 +121,10 @@ function shouldSkipPathReference(docRelativePath, reference, line) {
   }
 
   if (legacyDocsPathPrefixes.some((prefix) => reference === prefix || reference.startsWith(`${prefix}/`))) {
+    return true;
+  }
+
+  if (generatedPathPrefixes.some((prefix) => reference === prefix || reference.startsWith(`${prefix}/`))) {
     return true;
   }
 
