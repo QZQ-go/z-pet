@@ -1,3 +1,4 @@
+import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
 import { FILE_TOOL_NAMES, MAX_TOOL_RESULT_FRAME_BYTES, validateFileArguments } from "./file-tools.mjs";
 import {
   FILE_TOOL_NAME,
@@ -19,7 +20,8 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
   let request;
   let pending;
   let sequence = 0;
-  let fileSequence = 0;
+  let workSequence = 0;
+  let searchSequence = 0;
   let actionSequence = 0;
   let ended = false;
   let failure;
@@ -48,7 +50,7 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
       || value.id !== pending.id || Object.keys(value).length !== 4) throw new Error("worker-input");
     const result = FILE_TOOL_NAMES.includes(pending.name)
       ? validateToolResult(value.result)
-      : validatePetActionResult(value.result);
+      : pending.name === WEB_SEARCH_TOOL_NAME ? validateSearchResult(value.result) : validatePetActionResult(value.result);
     const completion = pending;
     pending = undefined;
     pendingChanged(false);
@@ -89,12 +91,15 @@ export function createWorkerInput(input, controller, emit, pendingChanged = () =
   return {
     readRequest: () => firstRequest,
     executeTool: async (name, args, signal) => {
-      const enabled = FILE_TOOL_NAMES.includes(name) ? request?.fileTools : name === PET_ACTION_TOOL_NAME && request?.petFeedback;
+      const isWork = FILE_TOOL_NAMES.includes(name) || name === WEB_SEARCH_TOOL_NAME;
+      const enabled = FILE_TOOL_NAMES.includes(name) ? request?.fileTools : name === WEB_SEARCH_TOOL_NAME ? request?.webSearch : name === PET_ACTION_TOOL_NAME && request?.petFeedback;
       if (!enabled || failure || ended || pending || signal?.aborted
-        || (FILE_TOOL_NAMES.includes(name) && fileSequence >= MAX_TOOL_CALLS)
+        || (isWork && workSequence >= MAX_TOOL_CALLS)
+        || (name === WEB_SEARCH_TOOL_NAME && searchSequence >= MAX_SEARCH_CALLS)
         || (name === PET_ACTION_TOOL_NAME && actionSequence >= 1)) throw new Error("tool-unavailable");
       if (FILE_TOOL_NAMES.includes(name)) validateFileArguments(name, args);
-      if (FILE_TOOL_NAMES.includes(name)) fileSequence++;
+      if (name === WEB_SEARCH_TOOL_NAME) { validateSearchArguments(args); searchSequence++; }
+      if (isWork) workSequence++;
       else actionSequence++;
       const id = `tool-${++sequence}`;
       const result = new Promise((resolve, reject) => { pending = { id, name, resolve, reject }; });

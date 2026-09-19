@@ -506,3 +506,112 @@ async fn worker_spawn_error_has_native_cause_and_stage() {
     assert_eq!(error.kind, "pi-spawn-failed");
     assert_eq!(error.failure_stage, "worker-start");
 }
+
+async fn search_fixture(arguments: Value, enabled: bool) -> TextStream {
+    let directory = std::env::temp_dir().join(format!(
+        "zpet-search-wire-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir(&directory).unwrap();
+    let script = directory.join("search.mjs");
+    std::fs::write(
+        &script,
+        r#"
+import {createInterface} from 'node:readline';
+const lines=createInterface({input:process.stdin})[Symbol.asyncIterator]();
+const emit=event=>process.stdout.write(JSON.stringify({version:5,event})+'\n');
+emit({type:'ready',sdk:'0.85.1',node:'24.0.0'});
+const args=JSON.parse((await lines.next()).value);
+for(let i=1;i<=9;i++){
+  emit({type:'tool-call',id:`tool-${i}`,name:'web_search',arguments:args});
+  const result=await lines.next(); if(result.done) process.exit(0);
+}
+emit({type:'text-delta',delta:'done'});emit({type:'completed'});process.stdin.destroy();
+"#,
+    )
+    .unwrap();
+    let stream = TextStream::spawn(
+        Path::new("node"),
+        &script,
+        &serde_json::to_vec(&arguments).unwrap(),
+        enabled,
+        false,
+    )
+    .await
+    .unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+    stream
+}
+#[tokio::test]
+async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
+    for (arguments, enabled) in [
+        (json!({"query":"hello"}), false),
+        (json!({"query":"hello","url":"https://evil.example"}), true),
+        (json!({"query":"hello","numResults":6}), true),
+    ] {
+        let mut stream = search_fixture(arguments, enabled).await;
+        assert!(stream.next_item().await.is_err());
+        stream.cancel().await;
+    }
+    let mut stream = search_fixture(json!({"query":"hello"}), true).await;
+    for index in 1..=8 {
+        assert!(matches!(
+            stream.next_item().await.unwrap(),
+            Some(StreamItem::SearchToolCall { .. })
+        ));
+        stream
+            .reply_tool(
+                &format!("tool-{index}"),
+                json!({"ok":false,"code":"search-unavailable"}),
+            )
+            .await
+            .unwrap();
+    }
+    assert!(stream.next_item().await.is_err());
+    stream.cancel().await;
+    let mut stream = search_fixture(json!({"query":"hello"}), true).await;
+    stream.file_tool_count = MAX_WORK_CALLS - 1;
+    assert!(matches!(
+        stream.next_item().await.unwrap(),
+        Some(StreamItem::SearchToolCall { .. })
+    ));
+    assert!(stream
+        .reply_tool(
+            "tool-1",
+            json!({"ok":true,"code":"ok","content":"fake success"})
+        )
+        .await
+        .is_err());
+    stream
+        .reply_tool("tool-1", json!({"ok":false,"code":"search-unavailable"}))
+        .await
+        .unwrap();
+    assert!(stream.next_item().await.is_err());
+    stream.cancel().await;
+}
+#[test]
+fn request_v5_only_advertises_search_for_owned_assistant_tasks() {
+    for enabled in [false, true] {
+        let request: Value = serde_json::from_slice(
+            &request(
+                "model",
+                "key".into(),
+                vec![message("hi")],
+                false,
+                enabled,
+                false,
+                None,
+                "",
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(request["version"], 5);
+        assert_eq!(request["webSearch"], enabled);
+        assert_eq!(request["fileTools"], enabled);
+    }
+}

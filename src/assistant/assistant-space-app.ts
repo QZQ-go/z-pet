@@ -1,4 +1,4 @@
-import { type AssistantClient, type AssistantOperation, type AssistantSnapshot, type AssistantTask, ASSISTANT_TOOL_LABELS, assistantOperationResultPath } from './assistant-client';
+import { type AssistantClient, type AssistantOperation, type AssistantSnapshot, type AssistantTask, ASSISTANT_TOOL_LABELS, assistantOperationFailureMessage, assistantOperationResultPath } from './assistant-client';
 import { escapeHtml } from '../chat/chat-html';
 import type { PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
 
@@ -75,7 +75,9 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
   function operationHtml(operation: AssistantOperation): string {
     const result = assistantOperationResultPath(operation);
     const status = operation.code === 'started' ? '正在处理' : operation.ok ? '已完成' : '未执行成功';
-    return `<li><div>${escapeHtml(TOOL_LABELS[operation.tool] ?? '工具操作')} · ${status}</div><p>${operation.tool === 'bash' ? '工作目录：' : ''}${escapeHtml(operation.path)}</p>${operation.command !== undefined ? `<pre class="pet-chat-assistant__command" tabindex="0" aria-label="命令内容"><code>${escapeHtml(operation.command)}</code></pre>` : ''}${operation.exitCode != null ? `<p>退出码：${operation.exitCode}</p>` : ''}${operation.outputPath ? `<p>命令输出：${escapeHtml(operation.outputPath)}</p>` : ''}${operation.backupPath ? `<p>原件备份：${escapeHtml(operation.backupPath)}</p>` : ''}${result ? resultButtons(result) : ''}</li>`;
+    const detail = operation.tool === 'web_search' ? `查询：${operation.query || '查询内容不可用'}` : `${operation.tool === 'bash' ? '工作目录：' : ''}${operation.path}`;
+    const failure = assistantOperationFailureMessage(operation);
+    return `<li><div>${escapeHtml(TOOL_LABELS[operation.tool] ?? '工具操作')} · ${status}</div><p>${escapeHtml(detail)}</p>${failure ? `<p>${escapeHtml(failure)}</p>` : ''}${operation.command !== undefined ? `<pre class="pet-chat-assistant__command" tabindex="0" aria-label="命令内容"><code>${escapeHtml(operation.command)}</code></pre>` : ''}${operation.exitCode != null ? `<p>退出码：${operation.exitCode}</p>` : ''}${operation.outputPath ? `<p>命令输出：${escapeHtml(operation.outputPath)}</p>` : ''}${operation.backupPath ? `<p>原件备份：${escapeHtml(operation.backupPath)}</p>` : ''}${result ? resultButtons(result) : ''}</li>`;
   }
 
   function renderContent(): string {

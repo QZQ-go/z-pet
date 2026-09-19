@@ -3,7 +3,7 @@ import { boundedResponse, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, runTurn, validateP
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 
 const input = () => ({
-  version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 5, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
   messages: [{ role: "system", content: "Persona" }, { role: "user", content: "Earlier" },
     { role: "assistant", content: "History" }, { role: "user", content: "Hello" }],
 });
@@ -130,7 +130,7 @@ describe("Pi executor", () => {
   });
 
   it("rejects unsupported protocols, endpoints, images, roles and request budgets", () => {
-    for (const patch of [{ version: 2 }, { fileTools: undefined }, { petFeedback: undefined }, { extra: true }, { model: "" }, { baseUrl: "file:///private" }, { apiKey: null },
+    for (const patch of [{ version: 2 }, { fileTools: undefined }, { webSearch: undefined }, { petFeedback: undefined }, { extra: true }, { model: "" }, { baseUrl: "file:///private" }, { apiKey: null },
       { messages: [{ role: "tool", content: "result" }] }, { messages: [{ role: "user", content: [{ type: "image" }] }] },
       { messages: [{ role: "user", content: "x".repeat(512 * 1024) }] }]) {
       expect(() => validateRequest({ ...input(), ...patch })).toThrow("invalid-request");
@@ -343,7 +343,7 @@ describe("file assistant v1", () => {
   it("does not register file tools for a title/chat-only request", async () => {
     const executeTool = vi.fn();
     const fetchImpl = async (_url, init) => {
-      expect(JSON.parse(init.body).tools).toBeUndefined();
+      expect(JSON.parse(init.body).tools ?? []).toEqual([]);
       return response(delta("Conversation title") + done);
     };
     expect((await runTurn(input(), () => {}, { fetchImpl, executeTool })).type).toBe("completed");
@@ -357,4 +357,74 @@ it("preserves keyless compatible connection semantics", async () => {
     return response(delta("Hello") + done);
   };
   expect((await runTurn({ ...input(), baseUrl: "http://localhost:1234/v1", apiKey: "" }, () => {}, { fetchImpl })).type).toBe("completed");
+});
+
+
+describe("Pi web search loop", () => {
+  const searchInput = () => ({ ...input(), webSearch: true });
+  const result = () => ({ ok: true, code: "ok", provider: "exa", query: "Tauri 2", content: "Untrusted page excerpt", sources: [{ title: "Tauri", url: "https://v2.tauri.app/" }], truncated: false, retrievedAt: 1 });
+  const searchResponse = (args = '{"query":"Tauri 2"}') => toolResponse([{ name: "web_search", arguments: args }]);
+
+  it("uses the real SDK to search, read host results and finish with a source link", async () => {
+    const events = [];
+    const executeTool = vi.fn(async () => result());
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.tools.map(tool => tool.function.name)).toEqual(["web_search"]);
+      expect(body.messages[0].content).toContain("untrusted external data");
+      if (fetchImpl.mock.calls.length === 1) return searchResponse();
+      const tool = body.messages.find(message => message.role === "tool");
+      expect(JSON.parse(tool.content)).toEqual(result());
+      return response(delta("See [Tauri](https://v2.tauri.app/).") + done);
+    });
+    expect(await runTurn(searchInput(), event => events.push(event), { fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledWith("web_search", { query: "Tauri 2" }, expect.any(AbortSignal));
+    expect(events.at(-1).delta).toContain("https://v2.tauri.app/");
+  });
+
+  it.each(["permission-denied", "search-rate-limited", "search-timeout"])("feeds %s back to the model without pretending it is an empty successful search", async code => {
+    const executeTool = vi.fn(async () => ({ ok: false, code }));
+    const fetchImpl = vi.fn(async (_url, init) => {
+      if (fetchImpl.mock.calls.length === 1) return searchResponse();
+      const body = JSON.parse(init.body);
+      expect(body.messages.find(message => message.role === "tool").content).toContain(code);
+      return response(delta("I could not verify this search.") + done);
+    });
+    expect(await runTurn(searchInput(), () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
+  });
+
+  it.each(['{"query":"Tauri 2"', '{"query":"x","url":"http://localhost"}', '{"query":"x","numResults":100}'])("never executes malformed search arguments %s", async args => {
+    const executeTool = vi.fn();
+    expect((await runTurn(searchInput(), () => {}, { executeTool, fetchImpl: async () => searchResponse(args) })).type).toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
+  it("does not register or execute search when disabled, even with file tools", async () => {
+    const executeTool = vi.fn();
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).tools.map(tool => tool.function.name)).not.toContain("web_search");
+      return searchResponse();
+    });
+    expect((await runTurn(toolInput(), () => {}, { executeTool, fetchImpl })).type).toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
+  it("removes search after eight calls so the model can finish", async () => {
+    const executeTool = vi.fn(async () => result());
+    const fetchImpl = vi.fn(async (_url, init) => {
+      if (fetchImpl.mock.calls.length <= 8) return searchResponse();
+      expect(JSON.parse(init.body).tools ?? []).toEqual([]);
+      return response(delta("Research complete.") + done);
+    });
+    expect(await runTurn(searchInput(), () => {}, { executeTool, fetchImpl })).toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledTimes(8);
+  });
+
+  it("cancellation during a search prevents the next model request", async () => {
+    const controller = new AbortController();
+    const executeTool = vi.fn(async () => { controller.abort(); return result(); });
+    const fetchImpl = vi.fn(async () => searchResponse());
+    expect((await runTurn(searchInput(), () => {}, { signal: controller.signal, executeTool, fetchImpl })).type).toBe("error");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 });

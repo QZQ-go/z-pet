@@ -11,7 +11,7 @@ vi.setConfig({ testTimeout: 15_000 });
 
 const children = new Set();
 const request = (fileTools = false) => ({
-  version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 5, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
   messages: [{ role: "user", content: "Lifecycle fixture" }],
 });
 
@@ -63,7 +63,7 @@ describe("Pi worker process lifecycle", () => {
       expect(frames[1].bytes).toBeGreaterThan(MAX_TOOL_WRITE_BYTES * 6);
       expect(frames[1].bytes).toBeLessThanOrEqual(MAX_TOOL_CALL_FRAME_BYTES);
       expect(frames[1].event.arguments.content.length).toBe(MAX_TOOL_WRITE_BYTES);
-      child.stdin.write(`${JSON.stringify({ version: 4, type: "tool-result", id: frames[1].event.id, result: { ok: true, code: "created", bytes: MAX_TOOL_WRITE_BYTES } })}\n`);
+      child.stdin.write(`${JSON.stringify({ version: 5, type: "tool-result", id: frames[1].event.id, result: { ok: true, code: "created", bytes: MAX_TOOL_WRITE_BYTES } })}\n`);
       expect(await exited).toEqual([0, null]);
       expect(frames.map(({ event }) => event.type)).toEqual(["ready", "tool-call", "completed"]);
     } finally { lines.close(); }
@@ -90,7 +90,7 @@ describe("Pi worker process lifecycle", () => {
     child.stdin.write(`${JSON.stringify(request())}\n`);
     expect(await exited).toEqual([1, null]);
     const frames = stdout.trim().split("\n").map((line) => JSON.parse(line));
-    expect(frames.map((frame) => frame.version)).toEqual([4, 4]);
+    expect(frames.map((frame) => frame.version)).toEqual([5, 5]);
     expect(frames.map((frame) => frame.event.type)).toEqual(["ready", "error"]);
     expect(frames[1].event).toEqual({ type: "error", kind: "provider-unavailable" });
     if (mode === "detailed") {

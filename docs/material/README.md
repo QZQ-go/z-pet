@@ -30,6 +30,8 @@
 
 ## 调查报告
 
+- [桌宠 Web Search 开源实现调查](./reports/web-search-open-source-research-2026-09-19.md)：固定 Cherry Studio / OpenCode / Open WebUI / OpenClaw 源码版本，比较免 Key 搜索路线并验证 Exa 匿名入口。
+
 - [风铃镇线索与叙事优化调查](./reports/windbell-narrative-research-2026-09-19.md)：核对迎客分支与实际指引，结合互动叙事一手资料比较四种改良方向，提出亲历开场、人物收束和盲玩验证方案；尚非产品决策。
 - [风铃镇真实模型试玩与打磨](./reports/windbell-live-playtest-2026-09-18.md)：记录 OpenCode Go 玩家试玩、剧情连续性与阅读交互问题、修订版复测及覆盖限制。
 - [Agent 日志自排障调查](./reports/agent-log-self-diagnosis-research-2026-09-18.md)：实测 opencode 与 OpenBitFun 的运行证据落盘、终端转录、截断保全与跨会话查询设计，提炼六条可移植的日志自排障原则。

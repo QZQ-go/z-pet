@@ -6,12 +6,12 @@ import { validatePetActionResult, validateToolResult } from "./agent.mjs";
 import { MAX_TOOL_READ_BYTES, MAX_TOOL_RESULT_FRAME_BYTES } from "./file-tools.mjs";
 
 const request = (fileTools = true) => ({
-  version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  version: 5, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
   messages: [{ role: "user", content: "Create a file." }],
 });
 const args = { path: "hello.txt", content: "hello" };
 const success = { ok: true, code: "created", bytes: 5 };
-const reply = (id = "tool-1", result = success) => ({ version: 4, type: "tool-result", id, result });
+const reply = (id = "tool-1", result = success) => ({ version: 5, type: "tool-result", id, result });
 const send = (input, value) => input.write(`${JSON.stringify(value)}\n`);
 const channel = () => {
   const input = new PassThrough();
@@ -126,6 +126,47 @@ describe("Pi private tool RPC input", () => {
     await expect(pending).resolves.toEqual({ ok: true, code: "accepted" });
     expect(validatePetActionResult({ ok: false, code: "rejected" })).toEqual({ ok: false, code: "rejected" });
     expect(() => validatePetActionResult({ ok: true, code: "created", path: "/private" })).toThrow();
+    reader.dispose();
+  });
+});
+
+
+describe("search tool RPC", () => {
+  it("routes the strict search result independently of file tools and applies its eight-call budget", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(false), webSearch: true });
+    await reader.readRequest();
+    const result = { ok: true, code: "ok", provider: "exa", query: "Tauri", content: "excerpt", sources: [{ title: "Tauri", url: "https://v2.tauri.app/" }], truncated: false, retrievedAt: 1 };
+    for (let i = 1; i <= 8; i++) {
+      const pending = reader.executeTool("web_search", { query: "Tauri" }, controller.signal);
+      send(input, reply(`tool-${i}`, result));
+      expect(await pending).toEqual(result);
+    }
+    await expect(reader.executeTool("web_search", { query: "Tauri" }, controller.signal)).rejects.toThrow("tool-unavailable");
+    reader.dispose();
+  });
+
+  it("rejects a search result carrying an unexpected upstream payload", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(), webSearch: true });
+    await reader.readRequest();
+    const pending = reader.executeTool("web_search", { query: "Tauri" }, controller.signal);
+    send(input, reply("tool-1", { ok: false, code: "search-unavailable", rawBody: "private" }));
+    await expect(pending).rejects.toThrow("tool-unavailable");
+    expect(controller.signal.aborted).toBe(true);
+    reader.dispose();
+  });
+
+  it("shares the total work budget with file operations", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(), webSearch: true });
+    await reader.readRequest();
+    for (let i = 1; i <= MAX_TOOL_CALLS; i++) {
+      const pending = reader.executeTool("create_text_file", args, controller.signal);
+      send(input, reply(`tool-${i}`));
+      await pending;
+    }
+    await expect(reader.executeTool("web_search", { query: "Tauri" }, controller.signal)).rejects.toThrow("tool-unavailable");
     reader.dispose();
   });
 });

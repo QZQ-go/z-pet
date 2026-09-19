@@ -25,10 +25,10 @@ struct Provider {
 
 impl Provider {
     fn start(notes: PathBuf, denied: bool) -> Self {
-        Self::start_mode(notes, denied, false)
+        Self::start_mode(notes, denied, false, false)
     }
 
-    fn start_mode(notes: PathBuf, denied: bool, general: bool) -> Self {
+    fn start_mode(notes: PathBuf, denied: bool, general: bool, search: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         listener.set_nonblocking(true).unwrap();
@@ -78,7 +78,7 @@ impl Provider {
                 }
                 let request: Value =
                     serde_json::from_slice(&bytes[body_start..body_start + length]).unwrap();
-                assert_eq!(request["tools"].as_array().unwrap().len(), 12);
+                assert_eq!(request["tools"].as_array().unwrap().len(), 13);
                 let mut requests = captured.lock().unwrap();
                 let turn = requests.len();
                 requests.push(request.clone());
@@ -99,7 +99,21 @@ impl Provider {
                         }
                     })
                     .collect();
-                let call = if general {
+                let call = if search {
+                    match turn {
+                        0 | 1 => Some((
+                            "web_search",
+                            json!({"query":format!("Tauri official docs {turn}"),"numResults":3}),
+                        )),
+                        _ => {
+                            assert_eq!(tools.len(), 2);
+                            assert!(tools.iter().all(|result| result["provider"] == "exa"
+                                && result["sources"][0]["url"] == "https://v2.tauri.app/start/"
+                                && result["retrievedAt"].is_u64()));
+                            None
+                        }
+                    }
+                } else if general {
                     general_tool_call(turn, &notes)
                 } else if denied && turn > 0 {
                     assert_eq!(tools[0]["ok"], false);
@@ -138,7 +152,7 @@ impl Provider {
                         "tool_calls",
                     ),
                     None => (
-                        json!({"content":if denied {"访问被拒绝，任务停止。"} else if general {"重命名已验证，JSON 成果已保存；一条命令失败后已继续完成验证。"} else {"摘要已保存，原记录已更新并保留备份。"}}),
+                        json!({"content":if denied {"访问被拒绝，任务停止。"} else if search {"查到官方文档：[Tauri](https://v2.tauri.app/start/)。"} else if general {"重命名已验证，JSON 成果已保存；一条命令失败后已继续完成验证。"} else {"摘要已保存，原记录已更新并保留备份。"}}),
                         "stop",
                     ),
                 };
@@ -231,7 +245,7 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
     let app = app.canonicalize().unwrap();
     let original = "# OMEN\ni7-14650HX / RTX4060 / 32GB\n";
     fs::write(notes.join("未命名 笔记.md"), original).unwrap();
-    let provider = Provider::start_mode(notes.clone(), false, true);
+    let provider = Provider::start_mode(notes.clone(), false, true, false);
     let mut guard = assistant::begin_task_at(
         &app,
         "operations-pet",
@@ -517,4 +531,114 @@ async fn bundled_worker_native_files_approval_denial_and_cancel() {
         scenario(&root, outcome).await;
     }
     fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test]
+#[ignore = "acceptance: build bundled Pi v5 runtime first; all model and search HTTP stays on loopback"]
+async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
+    pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
+    let app = std::env::temp_dir().join(format!(
+        "zpet-pi-search-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::create_dir_all(&app).unwrap();
+    let provider = Provider::start_mode(app.clone(), false, false, true);
+    let search = assistant::web_search::tests::Server::success(Duration::ZERO);
+    let mut guard = assistant::begin_task_at(
+        &app,
+        "search-pet",
+        "search-task",
+        "pet-chat",
+        "搜索 Tauri 官方资料并附来源",
+    )
+    .unwrap();
+    guard.set_test_search_endpoint(search.endpoint.clone());
+    let (_sender, mut cancel) = watch::channel(false);
+    let (sender, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
+    let channel = Channel::new(move |body| {
+        let InvokeResponseBody::Json(body) = body else {
+            panic!("expected JSON");
+        };
+        sender.send(serde_json::from_str(&body).unwrap()).unwrap();
+        Ok(())
+    });
+    let done = AtomicBool::new(false);
+    let run = async {
+        let result = stream_request(
+            &mut cancel,
+            &channel,
+            "search-task",
+            "fixture-model",
+            "fixture-key".into(),
+            vec![AiTextOnlyChatMessage {
+                role: "user".into(),
+                content: "搜索 Tauri 官方资料并附来源".into(),
+                parts: vec![],
+            }],
+            false,
+            Some(&mut guard),
+            false,
+            Some(&provider.base),
+        )
+        .await;
+        done.store(true, Ordering::SeqCst);
+        result
+    };
+    let approvals = async {
+        let mut seen = Vec::new();
+        while !done.load(Ordering::SeqCst) {
+            let snapshot =
+                serde_json::to_value(assistant::test_snapshot(&app, "search-pet")).unwrap();
+            if snapshot["tasks"][0]["approval"].is_object() {
+                seen.push(snapshot["tasks"][0]["approval"].clone());
+                assert!(assistant::test_resolve_pending(&app, "search-pet", true));
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        seen
+    };
+    let (result, approvals) = tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::join!(run, approvals)
+    })
+    .await
+    .unwrap();
+    assert!(result.is_ok(), "{result:?}");
+    guard.finish("completed");
+    assert_eq!(
+        approvals.len(),
+        1,
+        "multiple searches reuse the task search approval"
+    );
+    assert_eq!(approvals[0]["operation"], "search");
+    assert_eq!(approvals[0]["query"], "Tauri official docs 0");
+    assert_eq!(search.requests.lock().unwrap().len(), 2);
+    assert_eq!(provider.requests.lock().unwrap().len(), 3);
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "search-pet")).unwrap();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    assert_eq!(operations.len(), 2);
+    assert!(operations
+        .iter()
+        .all(|operation| operation["tool"] == "web_search"
+            && operation["ok"] == true
+            && operation["query"].is_string()));
+    let mut started = 0;
+    let mut ended = 0;
+    let mut text = String::new();
+    while let Ok(event) = events.try_recv() {
+        started += usize::from(event["type"] == "chat-execution-started");
+        ended +=
+            usize::from(event["type"] == "chat-execution-ended" && event["outcome"] == "succeeded");
+        if let Some(delta) = event["delta"].as_str() {
+            text.push_str(delta);
+        }
+    }
+    assert_eq!((started, ended), (2, 2));
+    assert!(text.contains("[Tauri](https://v2.tauri.app/start/)"));
+    drop(guard);
+    fs::remove_dir_all(app).unwrap();
 }

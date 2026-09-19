@@ -2,7 +2,7 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-18
+> 最后更新：2026-09-19
 
 ## 方向与事实源
 
@@ -10,7 +10,9 @@ z-pet 拥有聊天产品框架，底层执行组件可以复用或替换。方�
 
 2026-09-15 已确认 [桌宠助理产品方向](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)：自动自有空间、按任务访问外部资源、需审批 / 完全开放两档，工作与陪伴共用聊天入口。v1 已接入正式自有空间、任务内授权与工作记录；2026-09-18 扩展 read/write/edit/bash/grep/find/ls 和独立终端授权，具体边界见 [助理文件工作架构](./companion-assistant-workspace.done.md)。
 
-本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 按路由与运行环境选择的 Pi 请求进程。Pi protocol v4 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。文件 broker 已拥有持久任务状态与审批；中断任务不自动恢复，后台调度仍未接入。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验 [ZP-2026-0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 已验收归档。
+本文件描述正在形成的技术边界。当前调用链已包含 native Channel 增量传输、请求 registry、取消和边界预算，以及 macOS 按路由与运行环境选择的 Pi 请求进程。Pi protocol v5 会把受控工作工具转换成 provider-neutral execution lifecycle；debug-only `--pi-pet-feedback` 还允许 Pi 提交一次受控动作建议，但 presence、动作裁决和 Runtime 表现仍完全由 z-pet 拥有。文件 broker 已拥有持久任务状态与审批；中断任务不自动恢复，后台调度仍未接入。Pi 资源打包、Node 配置和能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，集成验收由 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪，反馈生命周期实验 [ZP-2026-0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md) 已验收归档。
+
+2026-09-19 加入独立 `web_search`，默认 Exa 匿名 MCP，复用 native 授权、取消与工作事件；不扩大 Pi 路由矩阵。事实与限制见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。
 
 ## 当前调用链
 
@@ -45,7 +47,7 @@ flowchart TD
 | `src/ai/ai-gateway-service.ts`、`src/ai/ai-gateway.ts` | 保留 provider / credential / route、图片 capability gate、provider stream 与 emoji 的归一化责任 |
 | `src-tauri/src/commands/ai/genai_transport/` | 将 native 消息转换为 rust-genai 类型，执行符合条件的 OpenCode Go 请求，归一化文本与脱敏错误；不持有会话或桌宠策略 |
 | `src-tauri/src/commands/ai/streaming/genai.rs` | 将新 transport 的增量文本转换为原有 Tauri Channel 事件，消费取消信号并释放网络流 |
-| `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`streaming/pi.rs`、`ops/pi/` | macOS 助理自动选择与显式配置的 Pi 执行层；protocol v4 严格校验独立文件 / 动作工具预算，把文件工具事实归一化为 execution lifecycle；动作建议只在 debug、Pi、`pet-chat` owner 与显式参数同时满足时开放 |
+| `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`streaming/pi.rs`、`ops/pi/` | macOS 助理自动选择与显式配置的 Pi 执行层；protocol v5 严格校验共享文件 / 终端 / 搜索预算与独立动作预算，把工作工具事实归一化为 execution lifecycle；动作建议只在 debug、Pi、`pet-chat` owner 与显式参数同时满足时开放 |
 | `src-tauri/src/commands/ai/chat_diagnostics.rs`、`ops/read-chat-diagnostics.mjs` | 每次原生流式请求的关联摘要、debug 默认详细日志与只读查询；正文独立于低敏 SQLite 和普通诊断导出 |
 | `src-tauri/src/commands/assistant/` | 自有空间、任务记录、审批、权限和文本工具，独立于 provider 凭据与 Pet Runtime |
 | `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts` | 当前 suite 快照、审批、权限、成果入口；套组切换取消并过滤过期响应 |

@@ -52,12 +52,12 @@ function runWorker(directory, fileTools = false, requestPatch = {}) {
         if (frame.event.type === "ready") {
           readyMs = performance.now() - started;
           child.stdin.write(`${JSON.stringify({
-            version: 4, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
+            version: 5, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
             messages: [{ role: "user", content: "Hello" }], ...requestPatch,
           })}\n`);
         }
         if (frame.event.type === "tool-call") child.stdin.write(`${JSON.stringify({
-          version: 4, type: "tool-result", id: frame.event.id, result: { ok: true, code: "created", bytes: 5 },
+          version: 5, type: "tool-result", id: frame.event.id, result: { ok: true, code: "created", bytes: 5 },
         })}\n`);
       }
     });
@@ -81,7 +81,7 @@ describe("Pi resource distribution", () => {
   it("rebuilds identical resources from locked inputs and ships every recorded license", async () => {
     const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
     expect(second.manifest).toEqual(built.manifest);
-    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "0.85.1", protocolVersion: 4,
+    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "0.85.1", protocolVersion: 5,
       entrypoint: "worker.mjs", platform: "darwin", node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
     expect(built.manifest.packages).toHaveLength(9);
     for (const [filename, record] of Object.entries(built.manifest.files)) {
@@ -103,8 +103,8 @@ describe("Pi resource distribution", () => {
     const result = await runWorker(directory, fileTools);
     expect(result.code, JSON.stringify(result)).toBe(0);
     expect(result.buffer).toBe("");
-    expect(result.frames[0]).toEqual({ version: 4, event: { type: "ready", sdk: "0.85.1", node: process.versions.node } });
-    expect(result.frames.at(-1)).toEqual({ version: 4, event: { type: "completed" } });
+    expect(result.frames[0]).toEqual({ version: 5, event: { type: "ready", sdk: "0.85.1", node: process.versions.node } });
+    expect(result.frames.at(-1)).toEqual({ version: 5, event: { type: "completed" } });
     expect(result.frames.filter((frame) => frame.event.type === "text-delta").map((frame) => frame.event.delta).join("")).toBe("standalone response");
     expect(result.frames.filter((frame) => frame.event.type === "tool-call")).toHaveLength(fileTools ? 1 : 0);
     const usage = JSON.parse(result.stderr);

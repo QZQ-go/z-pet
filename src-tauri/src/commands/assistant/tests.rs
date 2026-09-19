@@ -1120,3 +1120,176 @@ async fn shell_protects_fake_credentials_through_direct_case_and_symlink_paths()
         "temporary-fake-token"
     );
 }
+
+async fn search_approved(
+    mut task: TaskGuard,
+    allow: bool,
+) -> (TaskGuard, Result<web_search::PreparedSearch, Value>) {
+    let state = task.state.clone();
+    let (sender, mut cancel) = watch::channel(false);
+    let job = tokio::spawn(async move {
+        let _sender = sender;
+        let result = task
+            .authorize_search(&json!({"query":"Tauri 官方文档"}), &mut cancel)
+            .await;
+        (task, result)
+    });
+    let approval = pending(&state).await;
+    assert_eq!(approval.operation, "search");
+    assert_eq!(approval.scope, "current-task-web-search");
+    assert_eq!(approval.path, "https://mcp.exa.ai");
+    assert_eq!(approval.query.as_deref(), Some("Tauri 官方文档"));
+    assert!(approval.remote_content);
+    resolve(&state, &approval.task_id, &approval.id, allow, "pet-chat").unwrap();
+    job.await.unwrap()
+}
+#[tokio::test]
+async fn search_approval_is_task_scoped_denial_blocks_new_query_and_shell() {
+    let f = Fixture::new();
+    let server = web_search::tests::Server::success(std::time::Duration::ZERO);
+    let mut task = f.task("web-task");
+    task.set_test_search_endpoint(server.endpoint.clone());
+    let (mut task, prepared) = search_approved(task, true).await;
+    let (_sender, mut cancel) = watch::channel(false);
+    assert_eq!(prepared.unwrap().execute(&mut cancel).await["ok"], true);
+    let second = task
+        .authorize_search(&json!({"query":"another query"}), &mut cancel)
+        .await
+        .unwrap();
+    assert_eq!(second.execute(&mut cancel).await["ok"], true);
+    let snapshot = task.state.lock().unwrap();
+    assert_eq!(snapshot.tasks.last().unwrap().operations.len(), 2);
+    assert_eq!(
+        snapshot.tasks.last().unwrap().operations[1]
+            .query
+            .as_deref(),
+        Some("another query")
+    );
+    drop(snapshot);
+    task.finish("completed");
+    let (mut task, prepared) = search_approved(f.task("next-task"), false).await;
+    assert_eq!(prepared.err().unwrap()["code"], "permission-denied");
+    assert_eq!(
+        task.authorize_search(&json!({"query":"query changed"}), &mut cancel)
+            .await
+            .err()
+            .unwrap()["code"],
+        "permission-denied"
+    );
+    assert_eq!(
+        task.authorize(
+            "bash",
+            &json!({"command":"curl https://example.com"}),
+            &mut cancel
+        )
+        .await
+        .err()
+        .unwrap()["code"],
+        "permission-denied"
+    );
+    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
+    assert_eq!(
+        task.authorize_search(&json!({"query":"full still respects denial"}), &mut cancel)
+            .await
+            .err()
+            .unwrap()["code"],
+        "permission-denied"
+    );
+}
+#[tokio::test]
+async fn search_and_files_share_work_budget_with_an_independent_search_cap() {
+    let f = Fixture::new();
+    let mut task = f.task("web-budget");
+    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
+    let (_sender, mut cancel) = watch::channel(false);
+    for _ in 0..8 {
+        assert!(task
+            .authorize_search(&json!({"query":"valid"}), &mut cancel)
+            .await
+            .is_ok());
+    }
+    assert_eq!(
+        task.authorize_search(&json!({"query":"ninth"}), &mut cancel)
+            .await
+            .err()
+            .unwrap()["code"],
+        "search-budget-exceeded"
+    );
+    task.finish("completed");
+    let mut task = f.task("shared-budget");
+    // Exercise the actual shared counter with 63 valid file authorizations, without writing files.
+    for _ in 0..63 {
+        assert!(task.authorize("ls", &json!({}), &mut cancel).await.is_ok());
+    }
+    assert!(task
+        .authorize_search(&json!({"query":"sixty-fourth"}), &mut cancel)
+        .await
+        .is_ok());
+    assert_eq!(
+        task.authorize("ls", &json!({}), &mut cancel)
+            .await
+            .err()
+            .unwrap()["code"],
+        "tool-budget-exceeded"
+    );
+}
+#[tokio::test]
+async fn search_cancellation_and_permission_downgrade_recheck_before_and_during_io() {
+    let f = Fixture::new();
+    let server = web_search::tests::Server::success(std::time::Duration::from_secs(5));
+    let mut task = f.task("web-policy");
+    task.set_test_search_endpoint(server.endpoint.clone());
+    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
+    let (sender, mut cancel) = watch::channel(false);
+    let prepared = task
+        .authorize_search(&json!({"query":"before"}), &mut cancel)
+        .await
+        .unwrap();
+    set_permission(&mut task.state.lock().unwrap(), "approval").unwrap();
+    assert_eq!(
+        prepared.execute(&mut cancel).await["code"],
+        "permission-changed"
+    );
+    assert!(server.requests.lock().unwrap().is_empty());
+    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
+    let prepared = task
+        .authorize_search(&json!({"query":"during"}), &mut cancel)
+        .await
+        .unwrap();
+    let job = tokio::spawn(async move { prepared.execute(&mut cancel).await });
+    server.wait_request().await;
+    set_permission(&mut task.state.lock().unwrap(), "approval").unwrap();
+    assert_eq!(
+        tokio::time::timeout(std::time::Duration::from_secs(1), job)
+            .await
+            .unwrap()
+            .unwrap()["code"],
+        "permission-changed"
+    );
+    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
+    let mut cancel = sender.subscribe();
+    let prepared = task
+        .authorize_search(&json!({"query":"cancelled"}), &mut cancel)
+        .await
+        .unwrap();
+    sender.send(true).unwrap();
+    assert_eq!(prepared.execute(&mut cancel).await["code"], "cancelled");
+}
+#[tokio::test]
+async fn search_cancel_while_waiting_releases_approval_without_network_request() {
+    let f = Fixture::new();
+    let mut task = f.task("web-wait-cancel");
+    let state = task.state.clone();
+    let (sender, mut cancel) = watch::channel(false);
+    let job = tokio::spawn(async move {
+        task.authorize_search(&json!({"query":"waiting"}), &mut cancel)
+            .await
+    });
+    pending(&state).await;
+    sender.send(true).unwrap();
+    assert_eq!(job.await.unwrap().err().unwrap()["code"], "cancelled");
+    let state = state.lock().unwrap();
+    let task = state.tasks.last().unwrap();
+    assert!(task.approval.is_none());
+    assert_eq!(task.status, "cancelled");
+}

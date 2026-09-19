@@ -162,6 +162,70 @@ async fn forward_items(
                 reply(cancel, stream, &id, result).await?;
                 continue;
             }
+            Some(pi_transport::StreamItem::SearchToolCall { id, arguments }) => {
+                let authorization = match task.as_deref_mut() {
+                    Some(task) => task.authorize_search(&arguments, cancel).await,
+                    None => Err(json!({"ok":false,"code":"unsupported-capability"})),
+                };
+                if *cancel.borrow() {
+                    return Err(StreamError::Cancelled);
+                }
+                let prepared = match authorization {
+                    Ok(prepared) => prepared,
+                    Err(result) => {
+                        if result["code"] == "cancelled" {
+                            return Err(StreamError::Cancelled);
+                        }
+                        reply(cancel, stream, &id, result).await?;
+                        continue;
+                    }
+                };
+                execution_sequence += 1;
+                let execution_id = format!("execution-{execution_sequence}");
+                send(
+                    channel,
+                    AiStreamEvent {
+                        request_id: request_id.into(),
+                        event_type: "chat-execution-started".into(),
+                        delta: None,
+                        intent: None,
+                        execution_id: Some(execution_id.clone()),
+                        category: Some("work".into()),
+                        outcome: None,
+                        source: None,
+                    },
+                )
+                .map_err(|_| StreamError::Channel)?;
+                trace_execution(&execution_id, "started", None);
+                let result = prepared.execute(cancel).await;
+                let outcome = if result["ok"] == true {
+                    "succeeded"
+                } else if result["code"] == "cancelled" {
+                    "cancelled"
+                } else {
+                    "failed"
+                };
+                send(
+                    channel,
+                    AiStreamEvent {
+                        request_id: request_id.into(),
+                        event_type: "chat-execution-ended".into(),
+                        delta: None,
+                        intent: None,
+                        execution_id: Some(execution_id.clone()),
+                        category: Some("work".into()),
+                        outcome: Some(outcome.into()),
+                        source: None,
+                    },
+                )
+                .map_err(|_| StreamError::Channel)?;
+                trace_execution(&execution_id, "ended", Some(outcome));
+                if result["code"] == "cancelled" {
+                    return Err(StreamError::Cancelled);
+                }
+                reply(cancel, stream, &id, result).await?;
+                continue;
+            }
             Some(pi_transport::StreamItem::PetActionToolCall { id, suggestion }) => {
                 let accepted = suggestion.is_some();
                 if let Some(intent) = suggestion {

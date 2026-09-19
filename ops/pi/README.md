@@ -51,7 +51,7 @@ on macOS must run `npm run build:pi` first, as the Tauri CLI hook is not involve
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 4`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 5`,
 `sdkVersion: "0.85.1"`, `entrypoint: "worker.mjs"`, `platform: "darwin"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on macOS `bundled: true`, exact `version`, Rust
@@ -73,7 +73,7 @@ runtime lookup paths. There are no build timestamps or machine paths, so the
 same lockfile and input bytes produce identical output.
 
 `worker.mjs` communicates with its host using bounded JSONL over stdin/stdout.
-Protocol v4 declares `fileTools`, `assistantContext`, and `petFeedback` independently.
+Protocol v5 declares `fileTools`, `webSearch`, `assistantContext`, and `petFeedback` independently.
 The host supplies the current suite workspace and permission context; this never
 comes from imported persona or file contents. The primary operations match Pi's
 `read`, `write`, `edit`, `bash`, `grep`, `find`, and `ls` surface. Native owns
@@ -114,6 +114,25 @@ budget bounds model/worker work; waiting for the native tool broker pauses the
 worker clock, and native approval waits consume no model deadline. EOF, window
 closure and cancellation still terminate the worker. Approval does not start
 an execution lifecycle; only a prepared native operation does.
+
+## Public Web Search
+
+Eligible companion requests enable `web_search` alongside file tools. Title-only
+requests never enable it. `web-tools.mjs` owns the worker schema; the Rust host
+owns task approval, HTTP, cancellation and operation records. The fixed endpoint
+is Exa's anonymous hosted MCP service (`https://mcp.exa.ai/mcp`), with no search key,
+login, MCP process or new runtime dependency. Only the query and bounded search
+parameters are sent; model credentials and conversation messages are not attached.
+
+Search shares the 64-work-call budget and also has an eight-search budget. Queries
+are at most 1024 UTF-8 bytes, results at most five sources, HTTP bodies 256 KiB,
+excerpts 24 KiB and serialized results 64 KiB. HTTP has a 25-second timeout and
+redirects are disabled. The host accepts JSON or SSE and treats protocol errors
+and rate limits as failures. Returned excerpts are untrusted data; the model must
+cite actual source URLs and distinguish retrieval time from publication time.
+No generic URL fetch, signed-in browsing, silent provider fallback or search key
+settings are included. Exa anonymous usage is rate-limited and depends on network
+availability. See [research](../../docs/material/reports/web-search-open-source-research-2026-09-19.md).
 
 ## Verification
 

@@ -1,4 +1,4 @@
-import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, ASSISTANT_TOOL_LABELS, assistantOperationResultPath, isAssistantTaskActive } from '../assistant/assistant-client';
+import { type AssistantApproval, type AssistantCapability, type AssistantClient, type AssistantOperation, type AssistantRoute, type AssistantSnapshot, type AssistantTask, type AssistantTaskStatus, ASSISTANT_TOOL_LABELS, assistantOperationFailureMessage, assistantOperationResultPath, isAssistantTaskActive } from '../assistant/assistant-client';
 import { escapeHtml } from './chat-html';
 
 const STATUS_LABELS: Record<AssistantTaskStatus, string> = {
@@ -94,7 +94,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   function permissionHtml(): string {
     return `<label class="pet-chat-assistant__permission" data-chat-assistant-permission data-permission="${snapshot?.permission ?? 'approval'}">
       <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><path d="m10 2.5 6 2.3v4.5c0 3.7-2.5 6.5-6 8.2-3.5-1.7-6-4.5-6-8.2V4.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 6.5v4m0 2.5v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      <select data-assistant-permission aria-label="工作权限" title="需审批：外部文件访问和命令执行按本次任务确认；完全开放：文件与命令工具免应用审批"${!client || !suiteId || !snapshot || loading || pendingAction ? ' disabled' : ''}><option value="approval"${snapshot?.permission !== 'full' ? ' selected' : ''}>需审批</option><option value="full"${snapshot?.permission === 'full' ? ' selected' : ''}>完全开放</option></select>
+      <select data-assistant-permission aria-label="工作权限" title="需审批：外部文件访问、命令执行和联网搜索按本次任务确认；完全开放：文件、命令与搜索工具免应用审批"${!client || !suiteId || !snapshot || loading || pendingAction ? ' disabled' : ''}><option value="approval"${snapshot?.permission !== 'full' ? ' selected' : ''}>需审批</option><option value="full"${snapshot?.permission === 'full' ? ' selected' : ''}>完全开放</option></select>
     </label>`;
   }
 
@@ -103,6 +103,15 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   }
 
   function approvalHtml(task: AssistantTask, approval: AssistantApproval): string {
+    if (approval.operation === 'search') {
+      return `<section class="pet-chat-assistant__approval" data-assistant-approval="${escapeHtml(approval.id)}" aria-label="等待联网搜索授权">
+        <p class="pet-chat-assistant__approval-task">${escapeHtml(task.title)}</p>
+        <p class="pet-chat-assistant__target">允许本次任务联网搜索</p>
+        <p class="pet-chat-assistant__path">首次查询：${escapeHtml(approval.query?.trim() ? approval.query : '查询内容不可用')}</p>
+        <p class="pet-chat-assistant__notice">搜索由 Exa 提供，无需 API Key。查询词会发送给 Exa，搜索结果会发送给当前模型。授权对本次任务的后续搜索同样有效。</p>
+        <div class="pet-chat-assistant__actions"><button class="pet-ui-button pet-ui-button--primary" data-assistant-approve="${escapeHtml(task.id)}" data-approval-id="${escapeHtml(approval.id)}" data-assistant-focus="allow-${escapeHtml(approval.id)}" type="button"${pendingAction || !approval.query?.trim() ? ' disabled' : ''}>允许本次任务</button><button class="pet-ui-button pet-ui-button--ghost" data-assistant-deny="${escapeHtml(task.id)}" data-approval-id="${escapeHtml(approval.id)}" data-assistant-focus="deny-${escapeHtml(approval.id)}" type="button"${pendingAction ? ' disabled' : ''}>拒绝</button></div>
+      </section>`;
+    }
     if (approval.operation === 'execute') {
       return `<section class="pet-chat-assistant__approval" data-assistant-approval="${escapeHtml(approval.id)}" aria-label="等待命令执行授权">
         <p class="pet-chat-assistant__approval-task">${escapeHtml(task.title)}</p>
@@ -137,7 +146,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   function operationsHtml(operations: readonly AssistantOperation[]): string {
     return operations.length ? `<ul class="pet-chat-assistant__records" aria-label="执行记录">${operations.map((operation) => {
       const id = `operation-${operation.id}`;
-      return `<li><details class="pet-chat-assistant__record-details" data-assistant-disclosure="${escapeHtml(id)}"${disclosures.has(id) ? ' open' : ''}><summary class="pet-chat-assistant__record-line" data-assistant-focus="${escapeHtml(id)}"><span class="pet-chat-assistant__record-tool">${escapeHtml(TOOL_LABELS[operation.tool] ?? '工具操作')}</span><span class="pet-chat-assistant__record-target">${escapeHtml(pathName(operation.path))}</span><span class="pet-chat-assistant__record-status" data-ok="${operation.code === 'started' ? 'pending' : operation.ok}">${operation.code === 'started' ? '处理中' : operation.ok ? '完成' : '失败'}</span></summary><div class="pet-chat-assistant__record-paths"><p class="pet-chat-assistant__path">${operation.tool === 'bash' ? '工作目录：' : ''}${escapeHtml(operation.path)}</p>${operation.command !== undefined ? commandHtml(operation.command) : ''}${operation.exitCode != null ? `<p class="pet-chat-assistant__path">退出码：${operation.exitCode}</p>` : ''}${operation.outputPath ? `<p class="pet-chat-assistant__path">命令输出：${escapeHtml(operation.outputPath)}</p>` : ''}${operation.backupPath ? `<p class="pet-chat-assistant__path">原件备份：${escapeHtml(operation.backupPath)}</p>` : ''}</div></details></li>`;
+      const search = operation.tool === 'web_search';
+      const target = search ? operation.query || '查询内容不可用' : pathName(operation.path);
+      const detail = search ? `查询：${target}` : `${operation.tool === 'bash' ? '工作目录：' : ''}${operation.path}`;
+      const failure = assistantOperationFailureMessage(operation);
+      return `<li><details class="pet-chat-assistant__record-details" data-assistant-disclosure="${escapeHtml(id)}"${disclosures.has(id) ? ' open' : ''}><summary class="pet-chat-assistant__record-line" data-assistant-focus="${escapeHtml(id)}"><span class="pet-chat-assistant__record-tool">${escapeHtml(TOOL_LABELS[operation.tool] ?? '工具操作')}</span><span class="pet-chat-assistant__record-target">${escapeHtml(target)}</span><span class="pet-chat-assistant__record-status" data-ok="${operation.code === 'started' ? 'pending' : operation.ok}">${operation.code === 'started' ? '处理中' : operation.ok ? '完成' : '失败'}</span></summary><div class="pet-chat-assistant__record-paths"><p class="pet-chat-assistant__path">${escapeHtml(detail)}</p>${failure ? `<p class="pet-chat-assistant__notice">${escapeHtml(failure)}</p>` : ''}${operation.command !== undefined ? commandHtml(operation.command) : ''}${operation.exitCode != null ? `<p class="pet-chat-assistant__path">退出码：${operation.exitCode}</p>` : ''}${operation.outputPath ? `<p class="pet-chat-assistant__path">命令输出：${escapeHtml(operation.outputPath)}</p>` : ''}${operation.backupPath ? `<p class="pet-chat-assistant__path">原件备份：${escapeHtml(operation.backupPath)}</p>` : ''}</div></details></li>`;
     }).join('')}</ul>` : '<p class="pet-chat-assistant__notice">尚无执行记录。</p>';
   }
 
@@ -153,7 +166,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   function executionSummary(task: AssistantTask): string {
     const tools = [...new Set(task.operations.map((operation) => TOOL_LABELS[operation.tool] ?? '工具操作'))];
     const summary = tools.length === 1 ? `${tools[0]}${task.operations.length > 1 ? ` · ${task.operations.length} 次` : ''}`
-      : task.operations.length ? `${task.operations.length} 次操作` : task.approval?.operation === 'execute' ? '命令执行' : '文件访问';
+      : task.operations.length ? `${task.operations.length} 次操作` : task.approval?.operation === 'execute' ? '命令执行' : task.approval?.operation === 'search' ? '联网搜索' : '文件访问';
     const failures = task.operations.filter((operation) => !operation.ok && operation.code !== 'started').length;
     return failures ? `${summary} · ${failures} 项失败` : summary;
   }
@@ -246,7 +259,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       const next = await client.snapshot(requestedSuite);
       if (disposed || epoch !== generation || revision !== readRevision || next.suiteId !== suiteId) return;
       snapshot = next;
-      // Native creates a task for every model turn. Only approvals and real file
+      // Native creates a task for every model turn. Only approvals and real tool
       // operations belong in the chat's work UI; remember an observed approval
       // while it is being resolved, and discard IDs no longer in the snapshot.
       observedWorkTaskIds = new Set(next.tasks

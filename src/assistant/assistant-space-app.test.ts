@@ -95,6 +95,23 @@ describe('independent assistant space', () => {
     expect(f.root.querySelector<HTMLDetailsElement>('[data-space-disclosure]')!.open).toBe(true);
   });
 
+  it('shows search queries and readable failures without treating the provider as a file', async () => {
+    const query = '<script>"latest" & Tauri / Rust</script>';
+    const operation = task('work', true).operations[0];
+    const work: AssistantTask = { ...task('search', true), operations: [
+      { ...operation, tool: 'web_search', path: 'https://mcp.exa.ai', query, code: 'ok' },
+      { ...operation, id: 'search-error', tool: 'web_search', path: 'https://mcp.exa.ai', query, ok: false, code: 'search-timeout' },
+    ] };
+    const { root, app, client } = mount({ ...snapshot(), files: [], tasks: [work] });
+    await app.refresh();
+    expect(root.textContent).toContain(`查询：${query}`);
+    expect(root.textContent).toContain('联网搜索 · 已完成');
+    expect(root.textContent).toContain('搜索超时');
+    expect(root.textContent).not.toContain('https://mcp.exa.ai');
+    expect(root.querySelector('script, [data-space-open], [data-space-reveal]')).toBeNull();
+    expect(client.openResult).not.toHaveBeenCalled();
+  });
+
   it('keeps file errors visible through successful polling and can recover on retry', async () => {
     const { root, app, client } = mount(); await app.refresh();
     client.openResult.mockRejectedValueOnce(new Error('gone'));

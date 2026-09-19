@@ -154,6 +154,62 @@ describe('assistant chat state and authorization', () => {
     await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false));
   });
 
+  it.each([true, false])('shows a reviewable search and its data sharing before allow=%s', async (allow) => {
+    const query = '<script>alert("search")</script> & Tauri / Rust';
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'search', path: 'https://mcp.exa.ai', scope: 'current-task-web-search', query, directory: false };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const approval = root.querySelector('[data-assistant-approval]')!;
+    expect(approval.getAttribute('aria-label')).toBe('等待联网搜索授权');
+    expect(approval.textContent).toContain('允许本次任务联网搜索');
+    expect(approval.textContent).toContain(`首次查询：${query}`);
+    expect(approval.textContent).toContain('无需 API Key');
+    expect(approval.textContent).toContain('查询词会发送给 Exa，搜索结果会发送给当前模型');
+    expect(approval.textContent).toContain('本次任务的后续搜索同样有效');
+    expect(approval.textContent).not.toContain('文件');
+    expect(approval.querySelector('script')).toBeNull();
+    expect(root.querySelector('.pet-chat-assistant__execution-meta')!.textContent).toBe('联网搜索');
+    click(root, allow ? '[data-assistant-approve]' : '[data-assistant-deny]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', allow));
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
+  });
+
+  it.each([undefined, '   '])('keeps rejection available when search query %s cannot be reviewed', async (query) => {
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'search', query };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    expect(root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.disabled).toBe(true);
+    expect(root.textContent).toContain('查询内容不可用');
+    click(root, '[data-assistant-deny]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false));
+  });
+
+  it.each([
+    ['ok', true, ''],
+    ['search-rate-limited', false, '搜索次数暂时受限'],
+    ['search-timeout', false, '搜索超时'],
+    ['search-unavailable', false, '搜索暂时不可用'],
+  ] as const)('shows search %s as a query record without file actions', async (code, ok, message) => {
+    const query = '<img src=x onerror=alert(1)> Tauri / Rust';
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'search', tool: 'web_search', path: 'https://mcp.exa.ai', query, code, ok, at: 1, bytes: null, backupPath: null },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const record = root.querySelector('[data-assistant-disclosure="operation-search"]')!;
+    expect(record.querySelector('.pet-chat-assistant__record-target')!.textContent).toBe(query);
+    expect(record.textContent).toContain(`查询：${query}`);
+    if (message) expect(record.textContent).toContain(message);
+    expect(record.textContent).not.toContain('https://mcp.exa.ai');
+    expect(root.querySelector('img, [data-assistant-open], [data-assistant-reveal]')).toBeNull();
+    expect(client.openResult).not.toHaveBeenCalled();
+  });
+
   it('persists exactly two permission modes without another confirmation', async () => {
     const { client } = createClient();
     const { root, controller } = mount(client);

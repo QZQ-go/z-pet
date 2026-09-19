@@ -117,7 +117,7 @@ fn request(
         ));
     }
     let bytes = serde_json::to_vec(&json!({
-        "version": 4, "model": model, "baseUrl": normalize_openai_compatible_base_url(base.map(str::to_string)), "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "petFeedback": pet_feedback,
+        "version": 5, "model": model, "baseUrl": normalize_openai_compatible_base_url(base.map(str::to_string)), "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback,
     })).map_err(|_| unavailable())?;
     if bytes.len() > MAX_REQUEST_BYTES {
         return Err(AiNativeChatError::with_stage(
@@ -165,6 +165,10 @@ pub(super) enum StreamItem {
         name: String,
         arguments: Value,
     },
+    SearchToolCall {
+        id: String,
+        arguments: Value,
+    },
     PetActionToolCall {
         id: String,
         suggestion: Option<super::types::OpenAiPetActionSuggestion>,
@@ -174,6 +178,7 @@ pub(super) enum StreamItem {
 #[derive(Debug)]
 enum PendingToolKind {
     Work,
+    Search,
     PetAction,
 }
 
@@ -270,6 +275,7 @@ fn valid_tool_result(kind: &PendingToolKind, value: &Value) -> bool {
                         == 2)
                 && serde_json::to_vec(value).is_ok_and(|bytes| bytes.len() <= MAX_TOOL_RESULT_BYTES)
         }
+        PendingToolKind::Search => crate::commands::assistant::web_search::valid_result(value),
         PendingToolKind::PetAction => {
             object.len() == 2
                 && ((value["ok"] == true && value["code"] == "accepted")
@@ -288,6 +294,7 @@ pub(super) struct TextStream {
     tool_count: usize,
     file_tool_count: usize,
     pet_action_tool_count: usize,
+    search_tool_count: usize,
     pending_tool: Option<PendingTool>,
     has_text: bool,
     bytes: usize,
@@ -357,6 +364,7 @@ impl TextStream {
             tool_count: 0,
             file_tool_count: 0,
             pet_action_tool_count: 0,
+            search_tool_count: 0,
             pending_tool: None,
             has_text: false,
             bytes: 0,
@@ -418,7 +426,7 @@ impl TextStream {
                 "worker-protocol",
             ));
         }
-        if frame.version != 4 {
+        if frame.version != 5 {
             return Err(AiNativeChatError::with_stage(
                 "pi-protocol-version",
                 "worker-protocol",
@@ -454,7 +462,7 @@ impl TextStream {
             } if id == format!("tool-{}", self.tool_count + 1)
                 && FILE_TOOL_NAMES.contains(&name.as_str())
                 && self.file_tools
-                && self.file_tool_count < MAX_WORK_CALLS =>
+                && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS =>
             {
                 self.tool_count += 1;
                 self.file_tool_count += 1;
@@ -467,6 +475,27 @@ impl TextStream {
                     name,
                     arguments,
                 }))
+            }
+            Event::ToolCall {
+                id,
+                name,
+                arguments,
+            } if id == format!("tool-{}", self.tool_count + 1)
+                && name == "web_search"
+                && self.file_tools
+                && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS
+                && self.search_tool_count
+                    < crate::commands::assistant::web_search::MAX_SEARCH_CALLS =>
+            {
+                crate::commands::assistant::web_search::arguments(&arguments)
+                    .map_err(|_| unavailable())?;
+                self.tool_count += 1;
+                self.search_tool_count += 1;
+                self.pending_tool = Some(PendingTool {
+                    id: id.clone(),
+                    kind: PendingToolKind::Search,
+                });
+                Ok(Some(StreamItem::SearchToolCall { id, arguments }))
             }
             Event::ToolCall {
                 id,
@@ -547,7 +576,7 @@ impl TextStream {
             return Err(unavailable());
         }
         let mut bytes =
-            serde_json::to_vec(&json!({"version":4,"type":"tool-result","id":id,"result":result}))
+            serde_json::to_vec(&json!({"version":5,"type":"tool-result","id":id,"result":result}))
                 .map_err(|_| unavailable())?;
         if bytes.len() > MAX_TOOL_RESULT_BYTES + 1024 {
             return Err(unavailable());
