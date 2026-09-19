@@ -27,6 +27,31 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
   },
 }));
 
+function createStorageStub(): Storage {
+  const map = new Map<string, string>();
+
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
+
 const identity = { suiteId: 'cat-z', companionName: '猫娘小Z' };
 let launcher: typeof import('./pet-assistant-space-window');
 
@@ -34,7 +59,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   vi.resetModules();
   listeners.clear();
-  localStorage.clear();
+  vi.stubGlobal('localStorage', createStorageStub());
   document.body.innerHTML = '';
   creation.event = 'tauri://created';
   Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
@@ -51,6 +76,7 @@ beforeEach(async () => {
 afterEach(() => {
   delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   history.replaceState(null, '', '/');
 });
 
