@@ -1,0 +1,430 @@
+import { describe, expect, it, vi } from "vitest";
+import { boundedResponse, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
+import { createDiagnosticWriter } from "./diagnostics.mjs";
+
+const input = () => ({
+  version: 5, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/zen/go/v1",
+  messages: [{ role: "system", content: "Persona" }, { role: "user", content: "Earlier" },
+    { role: "assistant", content: "History" }, { role: "user", content: "Hello" }],
+});
+const delta = (text) => `data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: null }] })}\n\n`;
+const done = 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+const response = (body) => new Response(body, { headers: { "content-type": "text/event-stream" } });
+const toolInput = () => ({ ...input(), fileTools: true });
+const toolResponse = (calls = [{ name: "create_text_file", arguments: JSON.stringify({ path: "hello.txt", content: "hello" }) }], finish = "tool_calls") => {
+  const tool_calls = calls.map((call, index) => ({ index, id: `provider-call-${index}`, type: "function", function: call }));
+  return response(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls }, finish_reason: null }] })}\n\n`
+    + `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\ndata: [DONE]\n\n`);
+};
+
+describe("Pi executor", () => {
+  it("captures the provider-facing body, tools and error evidence through a safe diagnostic sink", async () => {
+    const lines = [];
+    const diagnostic = createDiagnosticWriter({ mode: "detailed", write: (line) => lines.push(line) });
+    diagnostic.registerSecret(input().apiKey);
+    const result = await runTurn(toolInput(), () => {}, {
+      diagnostic, executeTool: async () => ({ ok: true, code: "created", bytes: 5 }),
+      fetchImpl: async () => new Response(JSON.stringify({ error: { message: "Provider rejected test-key", code: "invalid_model" } }), { status: 400 }),
+    });
+    expect(result).toEqual({ type: "error", kind: "provider-unavailable", status: 400 });
+    const events = lines.map((line) => JSON.parse(line));
+    const body = events.find((event) => event.stage === "provider.request").detail.body;
+    expect(body.messages.at(-1).content).toBe("Hello");
+    expect(body.messages[0].content).toContain("Workspace: /pet-space");
+    expect(body.tools.map((tool) => tool.function.name)).toContain("create_text_file");
+    expect(events.find((event) => event.stage === "provider.response").detail).toMatchObject({ status: 400, modelTurn: 1 });
+    expect(events.find((event) => event.stage === "provider.response.error_body").detail.body.error)
+      .toEqual({ message: "Provider rejected [redacted]", code: "invalid_model" });
+    expect(events.find((event) => event.stage === "agent.failed").detail.errorMessage).toContain("Provider rejected");
+    expect(lines.join("")).not.toContain("test-key");
+    expect(lines.join("")).not.toContain('"headers"');
+  });
+
+  it("captures fetch errors and missing final text without changing public errors", async () => {
+    const details = [];
+    const diagnostic = (stage, detail) => details.push({ stage, detail });
+    expect((await runTurn(input(), () => {}, { diagnostic, fetchImpl: async () => { throw new Error("socket reset", { cause: new Error("connection closed") }); } })).type).toBe("error");
+    expect(details.find((event) => event.stage === "provider.fetch_error").detail.error.cause.message).toBe("connection closed");
+    details.length = 0;
+    expect((await runTurn(input(), () => {}, { diagnostic, fetchImpl: async () => response(done) })).type).toBe("error");
+    expect(details.find((event) => event.stage === "agent.failed").detail.reason).toBe("missing-final-text");
+  });
+
+  it("ignores failures in the injected diagnostic callback", async () => {
+    expect(await runTurn(input(), () => {}, {
+      diagnostic() { throw new Error("sink unavailable"); }, fetchImpl: async () => response(delta("Hello") + done),
+    })).toEqual({ type: "completed" });
+  });
+
+  it("uses the real Pi agent and provider SDK with persona, history and Go headers", async () => {
+    const events = [];
+    const fetchImpl = vi.fn(async (url, init) => {
+      expect(String(url)).toBe(`${input().baseUrl}/chat/completions`);
+      const headers = new Headers(init.headers);
+      expect(headers.get("authorization")).toBe("Bearer test-key");
+      expect(headers.get("x-opencode-session")).toBe("z-pet");
+      const body = JSON.parse(init.body);
+      expect(body.model).toBe("deepseek-flash");
+      expect(body.messages.map((message) => message.content)).toEqual(["Persona", "Earlier", "History", "Hello"]);
+      expect(body.tools).toBeUndefined();
+      return response(delta("hello") + delta("hello") + done);
+    });
+    expect(await runTurn(input(), (event) => events.push(event), { fetchImpl })).toEqual({ type: "completed" });
+    expect(events).toEqual([{ type: "text-delta", delta: "hello" }, { type: "text-delta", delta: "hello" }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["", delta("partial"), "data: broken\n\n", done])("rejects empty, truncated or malformed streams: %s", async (body) => {
+    expect(await runTurn(input(), () => {}, { fetchImpl: async () => response(body) })).toEqual({ type: "error", kind: "provider-unavailable" });
+  });
+
+  it.each([[401, "invalid-credential"], [403, "invalid-credential"], [404, "model-unavailable"], [429, "rate-limited"], [500, "provider-unavailable"]])("sanitizes HTTP %i errors without retries", async (status, kind) => {
+    const fetchImpl = vi.fn(async () => new Response("private provider details and test-key", { status }));
+    expect(await runTurn(input(), () => {}, { fetchImpl })).toEqual({ type: "error", kind, status });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("delivers the first delta before completion and aborts a silent response", async () => {
+    const controller = new AbortController();
+    let cancelled = false;
+    let first;
+    const firstDelta = new Promise((resolve) => { first = resolve; });
+    const fetchImpl = async (_url, init) => response(new ReadableStream({
+      start(stream) {
+        stream.enqueue(new TextEncoder().encode(delta("first")));
+        init.signal.addEventListener("abort", () => { cancelled = true; stream.error(new Error("aborted")); });
+      },
+    }));
+    const run = runTurn(input(), () => first(), { signal: controller.signal, fetchImpl });
+    await firstDelta;
+    controller.abort();
+    expect((await run).type).toBe("error");
+    expect(cancelled).toBe(true);
+  });
+
+  it("bounds raw response bodies before SDK parsing", async () => {
+    let cancelled = false;
+    const raw = new Response(new ReadableStream({
+      pull(controller) { controller.enqueue(new Uint8Array(1024)); },
+      cancel() { cancelled = true; },
+    }));
+    await expect((await boundedResponse(raw, 2048)).text()).rejects.toThrow("response-budget");
+    expect(cancelled).toBe(true);
+    expect(MAX_RESPONSE_BYTES).toBe(4 * 1024 * 1024);
+  });
+
+  it("splits large Unicode deltas into valid independent IPC strings", async () => {
+    const text = "x".repeat(4095) + String.fromCodePoint(0x1f600) + "y".repeat(10000);
+    const events = [];
+    expect((await runTurn(input(), (event) => events.push(event), { fetchImpl: async () => response(delta(text) + done) })).type).toBe("completed");
+    expect(events.map((event) => event.delta).join("")).toBe(text);
+    expect(events.every((event) => event.delta.isWellFormed() && event.delta.length <= 4096)).toBe(true);
+  });
+
+  it("does not execute unsolicited tools or make a second model call", async () => {
+    const body = `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call-1", type: "function", function: { name: "shell", arguments: '{}' } }] }, finish_reason: null }] })}\n\n`
+      + 'data: {"choices":[{"delta":{},"finish_reason":"tool_calls"}]}\n\ndata: [DONE]\n\n';
+    const fetchImpl = vi.fn(async () => response(body));
+    expect((await runTurn(input(), () => {}, { fetchImpl })).type).toBe("error");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects unsupported protocols, endpoints, images, roles and request budgets", () => {
+    for (const patch of [{ version: 2 }, { fileTools: undefined }, { webSearch: undefined }, { petFeedback: undefined }, { extra: true }, { model: "" }, { baseUrl: "file:///private" }, { apiKey: null },
+      { messages: [{ role: "tool", content: "result" }] }, { messages: [{ role: "user", content: [{ type: "image" }] }] },
+      { messages: [{ role: "user", content: "x".repeat(512 * 1024) }] }]) {
+      expect(() => validateRequest({ ...input(), ...patch })).toThrow("invalid-request");
+    }
+  });
+
+  it("runs a registered tool through Pi and feeds its result into the final model reply", async () => {
+    const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.tools.map((tool) => tool.function.name)).toContain("create_text_file");
+      if (fetchImpl.mock.calls.length === 1) {
+        expect(body.messages[0].content).toContain("Workspace: /pet-space");
+        return toolResponse();
+      }
+      expect(body.messages.at(-1)).toMatchObject({ role: "tool", content: '{"ok":true,"code":"created","bytes":5}' });
+      return response(delta("Created after tool result.") + done);
+    });
+    expect(await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(executeTool.mock.calls[0][0]).toBe("create_text_file");
+    expect(executeTool.mock.calls[0][1]).toEqual({ path: "hello.txt", content: "hello" });
+    expect(executeTool.mock.calls[0][2]).toBeInstanceOf(AbortSignal);
+    expect(executeTool).toHaveBeenCalledTimes(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns a denied broker result to the model without claiming a successful tool", async () => {
+    const fetchImpl = vi.fn(async (_url, init) => {
+      if (fetchImpl.mock.calls.length === 1) return toolResponse();
+      expect(JSON.parse(init.body).messages.at(-1)).toMatchObject({ role: "tool", content: "already-exists" });
+      return response(delta("The existing file was not overwritten.") + done);
+    });
+    const executeTool = vi.fn(async () => ({ ok: false, code: "already-exists" }));
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).type).toBe("completed");
+    expect(executeTool).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["unknown tool", [{ name: "shell", arguments: "{}" }], "tool_calls"],
+    ["truncated JSON", [{ name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello"' }], "tool_calls"],
+    ["truncated message", [{ name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello"}' }], "length"],
+    ["coerced arguments", [{ name: "create_text_file", arguments: '{"path":"hello.txt","content":123}' }], "tool_calls"],
+    ["extra arguments", [{ name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello","unknown":"/tmp"}' }], "tool_calls"],
+  ])("rejects %s before any broker call and does not enter a loop", async (_label, calls, finish) => {
+    const executeTool = vi.fn();
+    const fetchImpl = vi.fn(async () => toolResponse(calls, finish));
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).type).toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("caps file calls and removes file capability from the final model turn", async () => {
+    const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
+    const fetchImpl = vi.fn(async (_url, init) => {
+      if (fetchImpl.mock.calls.length <= MAX_TOOL_CALLS) return toolResponse();
+      expect(JSON.parse(init.body).tools ?? []).toEqual([]);
+      return response(delta("Finished the bounded files.") + done);
+    });
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).type).toBe("completed");
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_TOOL_CALLS + 1);
+    expect(executeTool).toHaveBeenCalledTimes(MAX_TOOL_CALLS);
+  });
+
+  it("rejects an over-budget batch and an unsolicited tool after the budget", async () => {
+    const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
+    const fetchImpl = vi.fn(async () => toolResponse());
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).type).toBe("error");
+    expect(executeTool).toHaveBeenCalledTimes(MAX_TOOL_CALLS);
+    expect(fetchImpl).toHaveBeenCalledTimes(MAX_TOOL_CALLS + 1);
+    executeTool.mockClear();
+    const calls = Array.from({ length: MAX_TOOL_CALLS + 1 }, () => ({ name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello"}' }));
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl: async () => toolResponse(calls), executeTool })).type).toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
+  it("does not accept pre-tool text in place of a final assistant reply", async () => {
+    let first = true;
+    const fetchImpl = async () => {
+      if (!first) return response(done);
+      first = false;
+      return response(delta("I will create it.") + await toolResponse().text());
+    };
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool: async () => ({ ok: true, code: "created", bytes: 5 }) })).type).toBe("error");
+  });
+
+  it("cancels before execution and while the broker is pending", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const executeTool = vi.fn();
+    const fetchImpl = vi.fn(async () => toolResponse());
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool, signal: controller.signal })).type).toBe("error");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(executeTool).not.toHaveBeenCalled();
+    const pendingController = new AbortController();
+    const pendingTool = vi.fn((_name, _args, signal) => new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("private failure")), { once: true });
+      pendingController.abort();
+    }));
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl, executeTool: pendingTool, signal: pendingController.signal })).type).toBe("error");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(pendingTool).toHaveBeenCalledTimes(1);
+  });
+
+  it("registers one strict pet action tool independently from file work", async () => {
+    const action = { actionToken: "expression-happy", emotion: "happy", intensity: "medium", confidence: 0.9 };
+    const executeTool = vi.fn(async () => ({ ok: true, code: "accepted" }));
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect((body.tools ?? []).map((tool) => tool.function.name)).toEqual(fetchImpl.mock.calls.length === 1
+        ? ["suggest_pet_action"]
+        : []);
+      if (fetchImpl.mock.calls.length === 1) {
+        return toolResponse([{ name: "suggest_pet_action", arguments: JSON.stringify(action) }]);
+      }
+      return response(delta("Done.") + done);
+    });
+
+    expect(await runTurn({ ...input(), petFeedback: true }, () => {}, { fetchImpl, executeTool }))
+      .toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledWith("suggest_pet_action", action, expect.any(AbortSignal));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects malformed or unknown pet actions before host execution", async () => {
+    for (const value of [
+      {},
+      { actionToken: "working" },
+      { actionToken: "expression-happy", durationHintMs: 10001 },
+      { actionToken: "expression-happy", path: "/private" },
+    ]) {
+      expect(() => validatePetActionArguments(value)).toThrow("invalid-pet-action");
+    }
+    const executeTool = vi.fn();
+    const fetchImpl = vi.fn(async () => toolResponse([{
+      name: "suggest_pet_action",
+      arguments: JSON.stringify({ actionToken: "working" }),
+    }]));
+    expect((await runTurn({ ...input(), petFeedback: true }, () => {}, { fetchImpl, executeTool })).type)
+      .toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+});
+
+describe("file assistant v1", () => {
+  it("executes all seven Pi operations through the real SDK and returns command failures as evidence", async () => {
+    const plan = [
+      ["ls", {}, { ok: true, code: "listed", content: "drafts/\n" }],
+      ["find", { pattern: "**/*.md" }, { ok: true, code: "found", content: "drafts/未命名.md\n" }],
+      ["grep", { pattern: "RTX", path: "drafts", glob: "*.md", literal: true }, { ok: true, code: "searched", content: "drafts/未命名.md:1:RTX 4060\n" }],
+      ["read", { path: "drafts/未命名.md", offset: 1, limit: 20 }, { ok: true, code: "read", content: "RTX 4060", hash: "a".repeat(64), bytes: 8, totalLines: 1 }],
+      ["bash", { command: "mv '未命名.md' '硬件配置.md'", cwd: "drafts", timeout: 10 }, { ok: true, code: "executed", content: "", exitCode: 0, timedOut: false }],
+      ["write", { path: "summary.json", content: '{"gpu":"RTX 4060"}' }, { ok: true, code: "created", path: "/pet-space/summary.json", bytes: 18 }],
+      ["edit", { path: "summary.json", edits: [{ oldText: "4060", newText: "4060 Laptop" }] }, { ok: true, code: "updated", path: "/pet-space/summary.json", bytes: 25, backupPath: "/backups/summary.json" }],
+      ["bash", { command: "false" }, { ok: false, code: "command-failed", content: "command failed", exitCode: 1, timedOut: false }],
+    ];
+    let index = 0;
+    const executeTool = vi.fn(async (name, args) => {
+      const step = plan[executeTool.mock.calls.length - 1];
+      expect([name, args]).toEqual(step.slice(0, 2));
+      return step[2];
+    });
+    const fetchImpl = async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.tools.map((tool) => tool.function.name).slice(0, 7)).toEqual(["read", "write", "edit", "bash", "grep", "find", "ls"]);
+      if (index) expect(body.messages.at(-1).content).toBe(JSON.stringify(plan[index - 1][2]));
+      const step = plan[index++];
+      return step ? toolResponse([{ name: step[0], arguments: JSON.stringify(step[1]) }]) : response(delta("Renamed the note and saved summary.json. The final command returned exit code 1.") + done);
+    };
+    expect(await runTurn(toolInput(), () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledTimes(plan.length);
+  });
+
+  it.each([
+    ["bash", '{"command":"mv old new"'],
+    ["write", '{"path":"a.json","content":123}'],
+    ["edit", '{"path":"a.json","edits":[{"oldText":"a","newText":"b"}'],
+  ])("never executes salvaged or coerced %s arguments", async (name, argumentsText) => {
+    const executeTool = vi.fn();
+    expect((await runTurn(toolInput(), () => {}, { fetchImpl: async () => toolResponse([{ name, arguments: argumentsText }]), executeTool })).type).toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
+  it("completes a real five-step SDK tool loop at a configured compatible endpoint", async () => {
+    const hash = "a".repeat(64);
+    const plan = [
+      ["list_directory", { path: "/notes", scope: "/notes" }, { ok: true, code: "listed", path: "/notes", entries: [{ path: "/notes/log.md", name: "log.md", kind: "file", bytes: 6 }] }],
+      ["search_text", { path: "/notes", scope: "/notes", query: "issue" }, { ok: true, code: "searched", path: "/notes", matches: [{ path: "/notes/log.md", line: 1, text: "issue" }] }],
+      ["read_text_file", { path: "/notes/log.md", scope: "/notes" }, { ok: true, code: "read", path: "/notes/log.md", content: "issue", hash, bytes: 5 }],
+      ["create_text_file", { path: "summary.md", content: "Summary of issue" }, { ok: true, code: "created", path: "/pet-space/summary.md", bytes: 16 }],
+      ["update_text_file", { path: "/notes/log.md", content: "issue\nResolved", expectedHash: hash }, { ok: true, code: "updated", path: "/notes/log.md", bytes: 14, backupPath: "/pet-space/recovery/original.md" }],
+    ];
+    const executeTool = vi.fn(async (name, args) => {
+      const step = plan[executeTool.mock.calls.length - 1];
+      expect([name, args]).toEqual(step.slice(0, 2));
+      return step[2];
+    });
+    let index = 0;
+    const fetchImpl = vi.fn(async (url, init) => {
+      expect(String(url)).toBe("https://compatible.example/v1/chat/completions");
+      expect(new Headers(init.headers).has("x-opencode-session")).toBe(false);
+      const body = JSON.parse(init.body);
+      if (index) expect(body.messages.at(-1).content).toBe(JSON.stringify(plan[index - 1][2]));
+      const step = plan[index++];
+      return step ? toolResponse([{ name: step[0], arguments: JSON.stringify(step[1]) }]) : response(delta("Saved summary.md and updated the original; recovery retained.") + done);
+    });
+    expect(await runTurn({ ...toolInput(), baseUrl: "https://compatible.example/v1", model: "configured-model" }, () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not register file tools for a title/chat-only request", async () => {
+    const executeTool = vi.fn();
+    const fetchImpl = async (_url, init) => {
+      expect(JSON.parse(init.body).tools ?? []).toEqual([]);
+      return response(delta("Conversation title") + done);
+    };
+    expect((await runTurn(input(), () => {}, { fetchImpl, executeTool })).type).toBe("completed");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+});
+
+it("preserves keyless compatible connection semantics", async () => {
+  const fetchImpl = async (_url, init) => {
+    expect(new Headers(init.headers).has("authorization")).toBe(false);
+    return response(delta("Hello") + done);
+  };
+  expect((await runTurn({ ...input(), baseUrl: "http://localhost:1234/v1", apiKey: "" }, () => {}, { fetchImpl })).type).toBe("completed");
+});
+
+
+describe("Pi web search loop", () => {
+  const searchInput = () => ({ ...input(), webSearch: true });
+  const result = () => ({ ok: true, code: "ok", provider: "exa", query: "Tauri 2", content: "Untrusted page excerpt", sources: [{ title: "Tauri", url: "https://v2.tauri.app/" }], truncated: false, retrievedAt: 1 });
+  const searchResponse = (args = '{"query":"Tauri 2"}') => toolResponse([{ name: "web_search", arguments: args }]);
+
+  it("uses the real SDK to search, read host results and finish with a source link", async () => {
+    const events = [];
+    const executeTool = vi.fn(async () => result());
+    const fetchImpl = vi.fn(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      expect(body.tools.map(tool => tool.function.name)).toEqual(["web_search"]);
+      expect(body.messages[0].content).toContain("untrusted external data");
+      if (fetchImpl.mock.calls.length === 1) return searchResponse();
+      const tool = body.messages.find(message => message.role === "tool");
+      expect(JSON.parse(tool.content)).toEqual(result());
+      return response(delta("See [Tauri](https://v2.tauri.app/).") + done);
+    });
+    expect(await runTurn(searchInput(), event => events.push(event), { fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledWith("web_search", { query: "Tauri 2" }, expect.any(AbortSignal));
+    expect(events.at(-1).delta).toContain("https://v2.tauri.app/");
+  });
+
+  it.each(["permission-denied", "search-rate-limited", "search-timeout"])("feeds %s back to the model without pretending it is an empty successful search", async code => {
+    const executeTool = vi.fn(async () => ({ ok: false, code }));
+    const fetchImpl = vi.fn(async (_url, init) => {
+      if (fetchImpl.mock.calls.length === 1) return searchResponse();
+      const body = JSON.parse(init.body);
+      expect(body.messages.find(message => message.role === "tool").content).toContain(code);
+      return response(delta("I could not verify this search.") + done);
+    });
+    expect(await runTurn(searchInput(), () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
+  });
+
+  it.each(['{"query":"Tauri 2"', '{"query":"x","url":"http://localhost"}', '{"query":"x","numResults":100}'])("never executes malformed search arguments %s", async args => {
+    const executeTool = vi.fn();
+    expect((await runTurn(searchInput(), () => {}, { executeTool, fetchImpl: async () => searchResponse(args) })).type).toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
+  it("does not register or execute search when disabled, even with file tools", async () => {
+    const executeTool = vi.fn();
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).tools.map(tool => tool.function.name)).not.toContain("web_search");
+      return searchResponse();
+    });
+    expect((await runTurn(toolInput(), () => {}, { executeTool, fetchImpl })).type).toBe("error");
+    expect(executeTool).not.toHaveBeenCalled();
+  });
+
+  it("removes search after eight calls so the model can finish", async () => {
+    const executeTool = vi.fn(async () => result());
+    const fetchImpl = vi.fn(async (_url, init) => {
+      if (fetchImpl.mock.calls.length <= 8) return searchResponse();
+      expect(JSON.parse(init.body).tools ?? []).toEqual([]);
+      return response(delta("Research complete.") + done);
+    });
+    expect(await runTurn(searchInput(), () => {}, { executeTool, fetchImpl })).toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledTimes(8);
+  });
+
+  it("cancellation during a search prevents the next model request", async () => {
+    const controller = new AbortController();
+    const executeTool = vi.fn(async () => { controller.abort(); return result(); });
+    const fetchImpl = vi.fn(async () => searchResponse());
+    expect((await runTurn(searchInput(), () => {}, { signal: controller.signal, executeTool, fetchImpl })).type).toBe("error");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});

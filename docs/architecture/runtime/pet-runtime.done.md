@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-05
-> 更新触发：记录工作流内嵌预览与视觉过渡完成 / 销毁边界
+> 最后更新：2026-09-15
+> 更新触发：区分聊天 presence 租赁生命周期与一次性动作组时长
 
 ## 职责
 
@@ -57,6 +57,8 @@
 当前与动作组相关的 runtime command 主要包括：
 
 - `play-action-group`
+- `stop-action-group`
+- `renew-action-group-presence`
 - `toggle-working`
 - `update-trigger-bindings`
 - `update-action-groups`
@@ -136,15 +138,20 @@
 
 Windows native renderer 不建立第二套行为状态机。native-renderer-frame-projection（2026-08-28 已剔除） 只消费已经整理好的 `PetRuntimeProjection` 和 image manager `resolveSnapshot()` 结果，生成 renderer 可缓存的 frame plan：首版包括 `idle-loop`、`once-then-idle`、一个 `loop` action，以及 `idle -> working` / `working -> idle` 的 `flip-handoff` transition plan。frame plan 的 manifest 只记录 action token、action group id、playback kind、frame count、duration、logical size、hit-test threshold、effect preset token、transition from / to token 和低敏 `assetSrcKind`；真实素材 `src` 只进入提交给 adapter 的 visual source，不进入 diagnostic manifest。projection 缺少 idle、once、loop action group 或对应 visual source 时，装配层必须 fallback 到 WebView renderer，不能让 native renderer 切入空动作；缺少 working flip visual source 时，native renderer 可以继续保留 idle / once / loop 实验能力，但不能把该状态视为通过翻牌 parity。
 
-runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返回 accepted / ignored / failed 后，native renderer controller 只在 native renderer 可见且拥有 host visibility 时调用 adapter 的 `submitRuntimeActionTransition()`；adapter 根据已缓存的 projection plan 选择 open / action-switch / flip-handoff frame cache，不让 runtime 直接知道 native window、GDI bitmap、timer thread 或 `UpdateLayeredWindow`。`toggle-working` 是当前 `idle` / `working` 翻牌轴的 runtime command，WebView renderer 仍用双面 DOM flip 承载 baseline 表现；native renderer 只消费该 command result 和 projection manifest 中的 source / target visual source，不能自行解释工作态业务。用户显式 show WebView、native fallback 或 unload 时，controller 会恢复 `setRenderingActive(true)`；native renderer 接管时则用 `setRenderingActive(false)` 暂停 WebView idle frame，避免隐藏 WebView 继续驱动可见 idle。
+runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返回 accepted / ignored / failed 后，native renderer controller 只在 native renderer 可见且拥有 host visibility 时调用 adapter 的 `submitRuntimeActionTransition()`；adapter 根据已缓存的 projection plan 选择 open / action-switch / flip-handoff frame cache，不让 runtime 直接知道 native window、GDI bitmap、timer thread 或 `UpdateLayeredWindow`。`toggle-working` 是当前 `idle` / `working` 翻牌轴的 runtime command，WebView renderer 仍用双面 DOM flip 承载 baseline 表现；右键菜单手动入口已移除，产品内 `working` 态由聊天 AI presence（`ai.presence.working` 的 play / stop 租约）驱动，该命令当前仅由 playground 动作工作流试演等内部创作工具派发。native renderer 只消费该 command result 和 projection manifest 中的 source / target visual source，不能自行解释工作态业务。用户显式 show WebView、native fallback 或 unload 时，controller 会恢复 `setRenderingActive(true)`；native renderer 接管时则用 `setRenderingActive(false)` 暂停 WebView idle frame，避免隐藏 WebView 继续驱动可见 idle。
 
 当前 AI / 聊天相关 trigger binding 包括：
 
 - `ai.action.*`：explicit AI 动作建议入口；
 - `ai.expression.happy` / `ai.expression.shy`：稳定开放的 emotion fallback 入口；
-- `ai.presence.thinking`：聊天 lifecycle presence 的思考反馈入口，默认投影到 `feedback-thinking`，也可以被套组重定向或设为无响应。
+- `ai.presence.thinking`：聊天 lifecycle presence 的思考反馈入口，默认投影到 `feedback-thinking`，也可以被套组重定向或设为无响应；
+- `ai.presence.working`：聊天本轮首次工作 execution 触发的工作态入口，默认投影到 `working`，同样可重定向或禁用；保持到聊天终态，覆盖工具间推敲和流式回应，等待审批时暂停。工具 start / end 的细粒度事实由聊天层处理，不逐次重播 runtime 动作。
 
-`ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，当前 active feedback target 再通过 trigger binding 转成 `play-action-group` command：聊天内 companion stage ready 时 target 是 `pet-chat` 内的 embedded runtime；否则 fallback 到 `main` 主桌宠窗口 runtime。已被 adapter/runtime 接受的 thinking presence 会在 chat bridge 层保证约 700ms 最短可见时长，再把 `presence-ended/thinking` 转成 scoped `stop-action-group`；如果绑定被禁用、动作不可用或套组缺少 thinking 素材，则保持静息 / rejected 语义，不为了最短时长强行调度空素材动作。runtime 仍只负责执行已经受控的动作组目标、duration 与回退。
+`ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，当前 active feedback target 再通过 trigger binding 转成 `play-action-group` command：聊天内 companion stage ready 时 target 是 `pet-chat` 内的 embedded runtime；否则 fallback 到 `main` 主桌宠窗口 runtime。已被 adapter/runtime 接受的 thinking presence 会在 chat bridge 层保证约 700ms 最短可见时长，再把 `presence-ended/thinking` 转成 scoped `stop-action-group`；如果绑定被禁用、动作不可用或套组缺少 thinking 素材，则保持静息 / rejected 语义，不为了最短时长强行调度空素材动作。
+
+thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter 按 conversation / message / slot 构造；生命周期跟随 presence end，不使用动作组 `editable.durationMs` 或默认 5 秒时长提前返回。这条规则按命令来源生效，同一动作组的手动播放、预览、点击反馈和自动自由活动仍使用原有计时规则。once applied action 仍按原契约完成并回交当前语义态的基础动效，不因 presence 自动改成循环。
+
+聊天表现层每 15 秒发送一次 `presence-renewed`；adapter 经开始时租赁的目标派发 `renew-action-group-presence`，只重置 120 秒失联 watchdog，不重播动画、不重新抽取素材。stop / renew 必须匹配租赁 ID、action token 和 group ID；旧轮次事件不能影响新轮次或同组的手动播放，过期或被打断的租赁不能由迟到心跳复活。正常 end、显式中断、动作组移除与 detach 清理租赁；缺失 end 且持续收不到心跳时回 idle。无关 scheduler / free activity 配置更新不得丢失 presence 的归属或 watchdog。
 
 当 AI chat bridge 触发 `play-action-group` 时，runtime result 与最近 render snapshot 会进入本机 trace。trace 只记录 source / target window、action token、action group id、mode、visual slot、asset key 和 asset source kind 等低敏摘要；provider stream、聊天正文、API key、本机绝对路径或 provider raw body 仍不得进入 runtime 或 trace。聊天内 embedded runtime 使用同一套 runtime contract、motion layer、trigger binding、duration override 和 action group projection；它不能另写一套和主 runtime 漂移的动画规则。
 

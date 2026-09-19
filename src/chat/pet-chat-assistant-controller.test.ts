@@ -1,0 +1,523 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AssistantCapability, AssistantClient, AssistantSnapshot, AssistantTask } from '../assistant/assistant-client';
+import { createPetChatAssistantController } from './pet-chat-assistant-controller';
+
+function waitingTask(suiteId = 'pet-a'): AssistantTask {
+  return {
+    id: `task-${suiteId}`, suiteId, title: '总结 Windows 运维记录', status: 'waiting-approval',
+    startedAt: 1, finishedAt: null, operations: [],
+    approval: { id: `approval-${suiteId}`, taskId: `task-${suiteId}`, path: '/notes/Windows/记录.md', scope: '/notes/Windows', operation: 'read', directory: true, remoteContent: true },
+  };
+}
+
+function fixture(suiteId = 'pet-a', tasks = [waitingTask(suiteId)]): AssistantSnapshot {
+  return { suiteId, workspacePath: `/local/assistant/${suiteId}`, permission: 'approval', tasks, files: [] };
+}
+
+function createClient(initial = fixture()) {
+  let state = initial;
+  const client = {
+    snapshot: vi.fn(async () => structuredClone(state)),
+    setPermission: vi.fn(async (_suite: string, permission: 'approval' | 'full') => { state = { ...state, permission }; return structuredClone(state); }),
+    resolveApproval: vi.fn(async (_suite: string, _task: string, _approval: string, allow: boolean) => {
+      state.tasks[0] = { ...state.tasks[0], status: allow ? 'running' : 'failed', approval: null };
+    }),
+    stopTask: vi.fn(async () => { state.tasks = state.tasks.map((task) => ({ ...task, status: 'cancelled', approval: null })); }),
+    openWorkspace: vi.fn(async () => {}), openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}),
+    chooseResource: vi.fn(async () => '/notes/selected.md'),
+  } satisfies AssistantClient;
+  return { client, set(next: AssistantSnapshot) { state = next; } };
+}
+
+const cleanups: Array<() => void> = [];
+afterEach(() => { cleanups.splice(0).forEach((cleanup) => cleanup()); vi.useRealTimers(); document.body.innerHTML = ''; });
+
+function mount(client?: AssistantClient) {
+  const root = document.createElement('div');
+  document.body.append(root);
+  const stop = vi.fn();
+  const selected = vi.fn();
+  const openSpace = vi.fn(async () => {});
+  const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onOpenSpace: openSpace, onStopReply: stop, onResourceSelected: selected });
+  root.innerHTML = `${controller.toolbarHtml()}${controller.capabilityHtml()}${controller.activityHtml()}${controller.permissionHtml()}<textarea data-user-draft></textarea>`;
+  controller.bind(root);
+  cleanups.push(() => controller.dispose());
+  return { root, controller, stop, selected, openSpace };
+}
+
+function click(root: HTMLElement, selector: string) {
+  const button = root.querySelector<HTMLButtonElement>(selector);
+  expect(button, selector).not.toBeNull();
+  button!.click();
+}
+
+describe('assistant chat state and authorization', () => {
+  it.each(['running', 'completed', 'failed', 'cancelled', 'interrupted'] as const)(
+    'keeps an ordinary %s chat out of task cards and workspace work history', async (status) => {
+      const task = { ...waitingTask(), title: '你好', status: 'running' as const, approval: null };
+      const f = createClient(fixture('pet-a', [task]));
+      const { root, controller } = mount(f.client);
+      await controller.refresh();
+      expect(root.querySelector('[data-assistant-task]')).toBeNull();
+      f.set(fixture('pet-a', [{ ...task, status }]));
+      await controller.refresh();
+      expect(root.querySelector('[data-assistant-task]')).toBeNull();
+      click(root, '[data-assistant-space]');
+      expect(root.querySelector('[data-assistant-disclosure="past-tasks"]')).toBeNull();
+    },
+  );
+
+  it.each(['running', 'completed'] as const)('shows file work and hides its card when a later ordinary chat is %s', async (status) => {
+    const chat = { ...waitingTask(), status: 'running' as const, approval: null };
+    const f = createClient(fixture('pet-a', [chat]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-task]')).toBeNull();
+    const work = { ...chat, operations: [{ id: 'op-1', tool: 'create_text_file', path: '/local/result.md', code: 'created', ok: true, at: 1, bytes: 10, backupPath: null }] };
+    f.set(fixture('pet-a', [work]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-open]')?.getAttribute('data-assistant-open')).toBe('/local/result.md');
+    f.set(fixture('pet-a', [{ ...work, status: 'completed' }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-task-status="completed"]')).not.toBeNull();
+    f.set(fixture('pet-a', [{ ...chat, id: 'ordinary-chat', status }, { ...work, status: 'completed' }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-task]')).toBeNull();
+    f.set(fixture('pet-a', [{ ...chat, id: 'ordinary-chat', status: 'completed' }, { ...work, status: 'completed' }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-task]')).toBeNull();
+    expect(root.querySelector('[data-assistant-space-panel]')).toBeNull();
+  });
+
+  it('discloses the real directory, operation, task and remote reading before approval', async () => {
+    const { client } = createClient();
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    expect(root.textContent).not.toContain('总结 Windows 运维记录');
+    expect(root.textContent).toContain('此目录及子目录 · 只读 · 本次任务');
+    expect(root.textContent).toContain('当前远端模型');
+    const details = root.querySelector<HTMLDetailsElement>('[data-assistant-approval] [data-assistant-disclosure]')!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('/notes/Windows');
+    expect(details.textContent).toContain('/notes/Windows/记录.md');
+    expect(root.querySelector('[data-assistant-approve]')!.closest('details')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.focus();
+    click(root, '[data-assistant-approve]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', true));
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
+    expect(root.querySelector('[data-assistant-task-status="running"]')).not.toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-focus="task-task-pet-a"]'));
+  });
+
+  it('denies once and does not re-approve an old detached approval node', async () => {
+    const { client } = createClient();
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const oldApprove = root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!;
+    click(root, '[data-assistant-deny]');
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
+    oldApprove.click();
+    expect(client.resolveApproval).toHaveBeenCalledTimes(1);
+    expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false);
+  });
+
+  it.each([true, false])('shows the exact command and task-wide system scope before allow=%s', async (allow) => {
+    const command = `mv -- '/notes/未命名 "配置".md' '/notes/设备配置.md'\nprintf '%s\\n' '<script>alert(1)</script> & $HOME'`;
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'execute', path: '/local/assistant/pet-a', scope: 'current-task-shell', command, directory: false };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const approval = root.querySelector('[data-assistant-approval]')!;
+    expect(approval.getAttribute('aria-label')).toBe('等待命令执行授权');
+    expect(approval.textContent).toContain('当前系统用户身份运行');
+    expect(approval.textContent).toContain('工作目录之外的文件与网络');
+    expect(approval.textContent).toContain('本次任务的后续命令同样有效');
+    expect(approval.textContent).toContain('工作目录：/local/assistant/pet-a');
+    expect(approval.textContent).not.toContain('授权范围：');
+    expect(approval.querySelector('pre code')!.textContent).toBe(command);
+    expect(approval.querySelector('pre')!.closest('details')).toBeNull();
+    expect(approval.querySelector('script')).toBeNull();
+    click(root, allow ? '[data-assistant-approve]' : '[data-assistant-deny]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', allow));
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
+  });
+
+  it('keeps rejection available when a command approval has no reviewable command', async () => {
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'execute' };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    expect(root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.disabled).toBe(true);
+    expect(root.textContent).toContain('命令内容不可用');
+    click(root, '[data-assistant-deny]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false));
+  });
+
+  it.each([true, false])('shows a reviewable search and its data sharing before allow=%s', async (allow) => {
+    const query = '<script>alert("search")</script> & Tauri / Rust';
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'search', path: 'https://mcp.exa.ai', scope: 'current-task-web-search', query, directory: false };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const approval = root.querySelector('[data-assistant-approval]')!;
+    expect(approval.getAttribute('aria-label')).toBe('等待联网搜索授权');
+    expect(approval.textContent).toContain('允许本次任务联网搜索');
+    expect(approval.textContent).toContain(`首次查询：${query}`);
+    expect(approval.textContent).toContain('无需 API Key');
+    expect(approval.textContent).toContain('查询词会发送给 Exa，搜索结果会发送给当前模型');
+    expect(approval.textContent).toContain('本次任务的后续搜索同样有效');
+    expect(approval.textContent).not.toContain('文件');
+    expect(approval.querySelector('script')).toBeNull();
+    expect(root.querySelector('.pet-chat-assistant__execution-meta')!.textContent).toBe('联网搜索');
+    click(root, allow ? '[data-assistant-approve]' : '[data-assistant-deny]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', allow));
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
+  });
+
+  it.each([undefined, '   '])('keeps rejection available when search query %s cannot be reviewed', async (query) => {
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'search', query };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    expect(root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.disabled).toBe(true);
+    expect(root.textContent).toContain('查询内容不可用');
+    click(root, '[data-assistant-deny]');
+    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false));
+  });
+
+  it.each([
+    ['ok', true, ''],
+    ['search-rate-limited', false, '搜索次数暂时受限'],
+    ['search-timeout', false, '搜索超时'],
+    ['search-unavailable', false, '搜索暂时不可用'],
+  ] as const)('shows search %s as a query record without file actions', async (code, ok, message) => {
+    const query = '<img src=x onerror=alert(1)> Tauri / Rust';
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'search', tool: 'web_search', path: 'https://mcp.exa.ai', query, code, ok, at: 1, bytes: null, backupPath: null },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const record = root.querySelector('[data-assistant-disclosure="operation-search"]')!;
+    expect(record.querySelector('.pet-chat-assistant__record-target')!.textContent).toBe(query);
+    expect(record.textContent).toContain(`查询：${query}`);
+    if (message) expect(record.textContent).toContain(message);
+    expect(record.textContent).not.toContain('https://mcp.exa.ai');
+    expect(root.querySelector('img, [data-assistant-open], [data-assistant-reveal]')).toBeNull();
+    expect(client.openResult).not.toHaveBeenCalled();
+  });
+
+  it('persists exactly two permission modes without another confirmation', async () => {
+    const { client } = createClient();
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const select = root.querySelector<HTMLSelectElement>('[data-assistant-permission]')!;
+    expect([...select.options].map((option) => option.value)).toEqual(['approval', 'full']);
+    expect(select.value).toBe('approval');
+    select.value = 'full';
+    select.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(client.setPermission).toHaveBeenCalledWith('pet-a', 'full'));
+    await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('[data-assistant-permission]')!.value).toBe('full'));
+  });
+
+  it('keeps drafts, keyboard focus and expanded paths while native state is polled', async () => {
+    const f = createClient();
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    const draft = root.querySelector<HTMLTextAreaElement>('[data-user-draft]')!;
+    draft.value = '帮我继续整理'; draft.focus();
+    const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure]')!;
+    detail.open = true; detail.dispatchEvent(new Event('toggle'));
+    f.set({ ...fixture(), files: [{ path: '/local/assistant/pet-a/summary.md', name: 'summary.md', bytes: 100, modifiedAt: 1 }] });
+    await controller.refresh();
+    expect(document.activeElement).toBe(draft);
+    expect(draft.value).toBe('帮我继续整理');
+    expect(root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure]')!.open).toBe(true);
+  });
+
+  it('folds execution into a summary without repeating the prompt or a full path', async () => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'op-list', tool: 'list_directory', path: '/Users/example/Documents/Notes', code: 'listed', ok: true, at: 1, bytes: null, backupPath: null },
+    ] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    f.set(fixture('pet-a', [{ ...task, status: 'completed' }]));
+    await controller.refresh();
+    const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
+    const summary = detail.querySelector('summary')!;
+    expect(detail.open).toBe(false);
+    expect(summary.textContent).toContain('已完成');
+    expect(summary.textContent).toContain('查看目录');
+    expect(summary.textContent).not.toContain(task.operations[0].path);
+    expect(root.textContent).not.toContain(task.title);
+    detail.open = true;
+    const record = detail.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-list"]')!;
+    expect(record.open).toBe(false);
+    expect(record.querySelector('summary')!.textContent).toContain('Notes');
+    expect(record.querySelector('summary')!.textContent).not.toContain('/Users/');
+    record.open = true;
+    expect(record.textContent).toContain(task.operations[0].path);
+  });
+
+  it('preserves a focused execution disclosure across opening, unrelated polling and new operations', async () => {
+    const operation = { id: 'op-read', tool: 'read_text_file', path: '/notes/Windows/记录.md', code: 'read', ok: true, at: 1, bytes: 10, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
+    const summary = detail.querySelector('summary')!;
+    summary.focus();
+    detail.open = true;
+    detail.dispatchEvent(new Event('toggle'));
+    f.set({ ...fixture('pet-a', [task]), files: [{ path: '/local/result.md', name: 'result.md', bytes: 40, modifiedAt: 2 }] });
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBe(detail);
+    expect(document.activeElement).toBe(summary);
+    const record = detail.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-read"]')!;
+    record.open = true;
+    record.querySelector('summary')!.focus();
+    f.set(fixture('pet-a', [{ ...task, operations: [operation, { ...operation, id: 'op-read-2', path: '/notes/Windows/更多.md' }] }]));
+    await controller.refresh();
+    const nextDetail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
+    const nextRecord = nextDetail.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-read"]')!;
+    expect(nextDetail.open).toBe(true);
+    expect(nextRecord.open).toBe(true);
+    expect(document.activeElement).toBe(nextRecord.querySelector('summary'));
+    expect(nextDetail.querySelector('summary')!.textContent).toContain('读取文件 · 2 次');
+    nextDetail.open = false;
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBe(nextDetail);
+    expect(nextDetail.open).toBe(false);
+  });
+
+  it('keeps outputs actionable while records and backup paths are folded', async () => {
+    const path = '/local/assistant/pet-a/summary.md';
+    const backupPath = '/local/assistant/pet-a/backups/summary-original.md';
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'op-write', tool: 'update_text_file', path, code: 'updated', ok: true, at: 1, bytes: 20, backupPath },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
+    expect(detail.open).toBe(true);
+    expect(root.querySelector('[data-assistant-open]')!.closest('details')).toBeNull();
+    expect(root.querySelectorAll('[data-assistant-open]')).toHaveLength(1);
+    click(root, '[data-assistant-open]');
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', path));
+    await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('[data-assistant-permission]')!.disabled).toBe(false));
+    click(root, '[data-assistant-reveal]');
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledWith('pet-a', path));
+    const record = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="operation-op-write"]')!;
+    expect(record.open).toBe(false);
+    expect(record.textContent).toContain(backupPath);
+  });
+
+  it('maps Pi file results and command logs without treating command working directories as files', async () => {
+    const command = `printf '%s\\n' '<result> & "quoted"'\nexit 2`;
+    const operation = { id: 'op-write', tool: 'write', path: '/local/result.md', code: 'ok', ok: true, at: 1, bytes: 20, backupPath: null };
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      operation,
+      { ...operation, id: 'op-edit', tool: 'edit' },
+      { ...operation, id: 'op-grep', tool: 'grep', path: '/notes' },
+      { ...operation, id: 'op-bash-success', tool: 'bash', path: '/command/cwd', command: 'pwd', exitCode: 0 },
+      { ...operation, id: 'op-bash-error', tool: 'bash', path: '/command/cwd', ok: false, command, exitCode: 2, outputPath: '/local/failed-command.log' },
+    ] };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(client);
+    await controller.refresh();
+    expect([...root.querySelectorAll<HTMLElement>('[data-assistant-open]')].map(button => button.dataset.assistantOpen)).toEqual(['/local/failed-command.log', '/local/result.md']);
+    expect(root.querySelector('[data-assistant-open="/local/failed-command.log"]')!.closest('li')!.textContent).toContain('命令输出');
+    const record = root.querySelector('[data-assistant-disclosure="operation-op-bash-error"]')!;
+    expect(record.querySelector('code')!.textContent).toBe(command);
+    expect(record.textContent).toContain('工作目录：/command/cwd');
+    expect(record.textContent).toContain('退出码：2');
+    expect(root.querySelector('[data-assistant-disclosure="operation-op-bash-success"]')!.textContent).toContain('退出码：0');
+    expect(record.querySelector('result')).toBeNull();
+    click(root, '[data-assistant-open="/local/failed-command.log"]');
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/local/failed-command.log'));
+  });
+
+  it.each(['failed', 'cancelled', 'interrupted'] as const)('preserves %s status and failed operation details in the compact trace', async (status) => {
+    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+      { id: 'op-failed', tool: 'read_text_file', path: '/notes/missing.md', code: 'not-found', ok: false, at: 1, bytes: null, backupPath: null },
+    ] };
+    const f = createClient(fixture('pet-a', [task]));
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    f.set(fixture('pet-a', [{ ...task, status }]));
+    await controller.refresh();
+    expect(root.querySelector(`[data-assistant-task-status="${status}"]`)).not.toBeNull();
+    expect(root.querySelector('.pet-chat-assistant__execution-summary')!.textContent).toContain({ failed: '未完成', cancelled: '已停止', interrupted: '已中断' }[status]);
+    expect(root.querySelector('.pet-chat-assistant__record-status')!.textContent).toBe('失败');
+  });
+
+  it('keeps a renamed pet space and rejects late snapshots from a previous pet', async () => {
+    const f = createClient();
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    controller.setIdentity({ suiteId: 'pet-a', name: '新名字' });
+    expect(root.querySelector('[data-assistant-space]')?.getAttribute('aria-label')).toBe('打开新名字的空间');
+    expect(f.client.stopTask).not.toHaveBeenCalled();
+    let resolveOld: (snapshot: AssistantSnapshot) => void = () => {};
+    f.client.snapshot.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+    const oldRefresh = controller.refresh();
+    f.client.snapshot.mockImplementation(async (id?: string) => fixture(id ?? 'pet-b', id === 'pet-a' ? [waitingTask()] : []));
+    controller.setIdentity({ suiteId: 'pet-b', name: '小 B' });
+    expect(root.querySelector('[data-assistant-approval]')).toBeNull();
+    await vi.waitFor(() => expect(f.client.stopTask).toHaveBeenCalledWith('pet-a', 'task-pet-a'));
+    resolveOld(fixture());
+    await oldRefresh;
+    expect(root.querySelector('[data-assistant-space]')?.getAttribute('aria-label')).toBe('打开小 B的空间');
+    expect(root.querySelector('[data-assistant-approval]')).toBeNull();
+  });
+
+  it('stops pending native work and removes polling on dispose', async () => {
+    vi.useFakeTimers();
+    const { client } = createClient();
+    const { controller } = mount(client);
+    await controller.refresh();
+    controller.dispose();
+    await vi.runAllTimersAsync();
+    expect(client.stopTask).toHaveBeenCalledWith('pet-a', 'task-pet-a');
+    const count = client.snapshot.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(client.snapshot).toHaveBeenCalledTimes(count);
+  });
+
+  it('treats a task already stopped by the reply abort as successfully stopped', async () => {
+    const f = createClient();
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    f.set(fixture('pet-a', [{ ...waitingTask(), status: 'cancelled', approval: null }]));
+    await controller.stopActive();
+    expect(f.client.stopTask).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('已停止');
+    expect(root.textContent).not.toContain('停止请求未能送达');
+  });
+
+  it('opens a separate space with current identity and keeps the draft, focus and scroll DOM intact', async () => {
+    const { client } = createClient(fixture('pet-a', []));
+    const { root, controller, openSpace } = mount(client);
+    await controller.refresh();
+    const draft = root.querySelector<HTMLTextAreaElement>('[data-user-draft]')!;
+    draft.value = '继续整理';
+    const activity = root.querySelector('[data-chat-assistant-activity]');
+    root.scrollTop = 80;
+    click(root, '[data-assistant-space]');
+    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledWith({ suiteId: 'pet-a', companionName: '小 Z' }));
+    expect(root.querySelector('[data-user-draft]')).toBe(draft);
+    expect(draft.value).toBe('继续整理');
+    expect(root.querySelector('[data-chat-assistant-activity]')).toBe(activity);
+    expect(root.scrollTop).toBe(80);
+    expect(root.querySelector('[data-assistant-space-panel]')).toBeNull();
+    expect(client.openWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('restores focus to the current space entry after chat rerenders while its window is open', async () => {
+    const { client } = createClient(fixture('pet-a', []));
+    const { root, controller, openSpace } = mount(client); await controller.refresh();
+    click(root, '[data-assistant-space]');
+    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledOnce());
+    root.innerHTML = controller.toolbarHtml() + controller.capabilityHtml() + controller.activityHtml();
+    controller.bind(root);
+    window.dispatchEvent(new Event('focus'));
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-space]'));
+  });
+
+  it('reports a failed window launch without replacing the composer and allows retry', async () => {
+    const { client } = createClient(fixture('pet-a', []));
+    const { root, controller, openSpace } = mount(client);
+    await controller.refresh();
+    openSpace.mockRejectedValueOnce(new Error('creation failed'));
+    click(root, '[data-assistant-space]');
+    await vi.waitFor(() => expect(root.textContent).toContain('空间窗口未能打开'));
+    click(root, '[data-assistant-retry]');
+    await vi.waitFor(() => expect(openSpace).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(root.textContent).not.toContain('空间窗口未能打开'));
+  });
+
+  it('resource selection only inserts a reference and does not grant access', async () => {
+    const { client } = createClient();
+    const { controller, selected } = mount(client);
+    await controller.refresh();
+    await controller.chooseResource('directory');
+    await vi.waitFor(() => expect(selected).toHaveBeenCalledWith('/notes/selected.md'));
+    expect(client.resolveApproval).not.toHaveBeenCalled();
+    expect(client.setPermission).not.toHaveBeenCalled();
+  });
+
+  it('reports unavailable native tools honestly in a browser', () => {
+    const { root } = mount();
+    expect(root.querySelector<HTMLButtonElement>('[data-assistant-space]')!.disabled).toBe(true);
+    expect(root.querySelector<HTMLButtonElement>('[data-assistant-space]')!.title).toContain('仅在桌面版可用');
+    expect(root.querySelector('[data-assistant-task]')).toBeNull();
+  });
+
+  it('shows missing runtime prerequisites and refreshes capability when the connection changes', async () => {
+    const { client } = createClient();
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: false, reason: 'pi-node-missing' }));
+    const { root, controller } = mount({ ...client, capability });
+    controller.setRoute({ providerId: 'openai', modelId: 'model-one' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('文件助理组件缺失'));
+    expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('普通聊天仍可用');
+    capability.mockResolvedValueOnce({ available: false, reason: 'unsupported-route' });
+    controller.setRoute({ providerId: 'openai', modelId: 'model-two', apiFormat: 'responses' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')?.textContent).toContain('当前连接不支持文件助理'));
+    expect(capability).toHaveBeenLastCalledWith({ providerId: 'openai', modelId: 'model-two', apiFormat: 'responses' });
+    capability.mockResolvedValueOnce({ available: true, reason: null });
+    click(root, '[data-assistant-recheck-capability]');
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).toBeNull());
+  });
+
+  it('ignores a stale capability check from the previous model', async () => {
+    const { client } = createClient();
+    let resolveFirst!: (value: AssistantCapability) => void;
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: true, reason: null }));
+    capability.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+    const { root, controller } = mount({ ...client, capability });
+    controller.setRoute({ providerId: 'openai', modelId: 'old-model' });
+    controller.setRoute({ providerId: 'openai', modelId: 'new-model' });
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-capability]')).toBeNull());
+    resolveFirst({ available: false, reason: 'pi-node-missing' });
+    await Promise.resolve();
+    expect(root.querySelector('[data-assistant-capability]')).toBeNull();
+  });
+
+  it('keeps failed steps visible in the summary of a completed task without counting in-flight steps', async () => {
+    const f = createClient();
+    const { root, controller } = mount(f.client);
+    await controller.refresh();
+    f.set(fixture('pet-a', [{ ...waitingTask(), status: 'completed', approval: null, operations: [
+      { id: 'failed-read', tool: 'read_text_file', path: '/notes/missing.md', ok: false, code: 'not-found', at: 1, bytes: null, backupPath: null },
+      { id: 'pending-read', tool: 'read_text_file', path: '/notes/next.md', ok: false, code: 'started', at: 2, bytes: null, backupPath: null },
+    ] }]));
+    await controller.refresh();
+    expect(root.querySelector('.pet-chat-assistant__execution-summary')!.textContent).toContain('1 项失败');
+    expect(root.querySelector<HTMLDetailsElement>('.pet-chat-assistant__execution')!.open).toBe(false);
+  });
+
+  it('keeps a finished task out of a new conversation while the independent space stays available', async () => {
+    const f = createClient();
+    const { root, controller } = mount(f.client);
+    controller.setConversation('conversation-a');
+    await controller.refresh();
+    f.set(fixture('pet-a', [{ ...waitingTask(), status: 'completed', approval: null }]));
+    await controller.refresh();
+    expect(root.querySelector('[data-assistant-task-status="completed"]')).not.toBeNull();
+    controller.setConversation('conversation-b');
+    root.innerHTML = controller.toolbarHtml() + controller.activityHtml();
+    controller.bind(root);
+    expect(root.querySelector('[data-assistant-task]')).toBeNull();
+    click(root, '[data-assistant-space]');
+    expect(root.querySelector('[data-assistant-space-panel]')).toBeNull();
+    expect(root.textContent).not.toContain('总结 Windows 运维记录');
+  });
+});

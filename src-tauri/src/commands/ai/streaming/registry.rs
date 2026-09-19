@@ -68,6 +68,13 @@ impl Registry {
             }
         }
     }
+
+    pub(super) fn cancel_all(&self) {
+        let requests = self.0.lock().unwrap_or_else(|error| error.into_inner());
+        for sender in requests.values() {
+            sender.send_replace(true);
+        }
+    }
 }
 
 pub(super) struct Registration<'a> {
@@ -88,4 +95,25 @@ impl Drop for Registration<'_> {
 pub(super) fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(Registry::default)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_close_cancels_only_its_requests_and_host_exit_cancels_every_window() {
+        let registry = Registry::default();
+        let chat = registry.register("pet-chat", "chat-1").unwrap();
+        let other = registry.register("console", "chat-1").unwrap();
+        registry.cancel_window("pet-chat");
+        assert!(*chat.receiver.borrow());
+        assert!(!*other.receiver.borrow());
+        assert!(!registry.cancel("pet-chat", "chat-1"));
+        registry.cancel_all();
+        assert!(*other.receiver.borrow());
+        drop(chat);
+        drop(other);
+        assert!(registry.0.lock().unwrap().is_empty());
+    }
 }

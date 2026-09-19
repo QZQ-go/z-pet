@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-08
-> 更新触发：主窗口缩放和旧位置兼容写入的持久化失败边界
+> 最后更新：2026-09-19
+> 更新触发：右键菜单低频入口收敛到控制台高级页
 
 ## 职责
 
@@ -27,7 +27,7 @@
 ## 当前代码位置
 
 - `src/pet-app/control-surface.ts`：主桌宠窗口内的控制入口 controller，保留右键菜单、缩放编辑、命令分发、窗口交互和 mount 装配接线
-- `src/pet-app/control-surface-menu.ts`：右键菜单定位与 viewport safe inset helper
+- `src/pet-app/control-surface-menu.ts`：右键菜单屏幕工作区放置、联合画布及浏览器 viewport fallback helper
 - `src/pet-app/control-surface-resize-actions.ts`：主窗口 resize 编辑的 scale label、百分比解析、可编辑范围、手动角点拖拽 scale 计算和 `ResizeCorner` 类型
 - `src/pet-app/preferences-persistence.ts`：主窗口缩放和旧位置兼容写入的失败边界，仅捕获偏好持久化异常并记录本机诊断
 - `src/pet-app/control-surface-window-actions.ts`：主桌宠控制入口到默认聊天窗口、控制台窗口和控制台可见性查询的 shell action adapter
@@ -69,7 +69,7 @@
 - Tauri 运行时默认缩放入口不进入主窗口角点编辑态，而是打开独立 `pet-resize-editor` 窗口；打开前如果当前桌宠位置会让预览或底部控件贴近屏幕可用区域边缘，主窗口会先临时移动到安全位置；该独立编辑器承接 slider 预览、底部中心对齐和最终 scale 提交，主窗口负责发起 handoff，并在取消 / 打开失败时恢复原位置，在保存时按编辑器返回的最终底部中心落位
 - 分发隐藏桌宠、关闭窗口、打开控制台等动作
 - 主窗口角点编辑和独立缩放编辑器完成缩放时，存储失败不撤销已经显示的本次缩放，也不阻断编辑退出、原生窗口显示或位置恢复。偏好 service 仍保留最后一次成功配置；主窗口以 `pet-host-preferences-save-failed` 诊断明确记录本次缩放尚未保存，不发布保存成功。旧窗口位置兼容字段写入失败同样不能阻断 Host Shell 的原生位置保存或恢复；这些边界只捕获 `PetPreferencesPersistenceError`，其他异常保持可见。
-- 主桌宠右键菜单承接轻量 `省电模式` checkbox；它只更新全局 `PetPreferences.performancePowerMode`，由应用状态层重新解析 performance profile，运行时只消费整理后的 profile
+- 控制台高级页承接低频 `省电模式` 开关；它只更新全局 `PetPreferences.performancePowerMode`，由应用状态层重新解析 performance profile，运行时只消费整理后的 profile。主桌宠右键菜单不再暴露该入口。
 - 未来分发切换套组、打开套组管理表面、导入或导出套组等动作
 
 ### Resize 平台策略
@@ -162,6 +162,12 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 
 控制面表达的是“用户想做什么、用户要去哪个表面”，不是“桌宠内部该怎么做”或“配置应该怎么存”。
 
+## 主窗口菜单布局会话
+
+主窗口菜单测量、扩窗、坐标重基准和显示由 control surface 编排，窗口几何能力仍由 Host Shell 执行。菜单使用物理屏幕锚点，屏幕有空间时向触发点右下方展开；屏幕边缘才翻转方向。动态画布可以不对称，主体不再依赖扩窗后的 grid 居中定位。
+
+关闭会使未完成的打开请求失效；聊天、控制台、resize 等后续表面需在菜单画布恢复后接管。隐藏和 DPI 变化会清理菜单，临时 frame 移动不进入启动位置持久化。既有运行时反馈动作仍通过 command 分发，菜单位置算法不决定反馈素材。macOS 与 Windows WebView 用户验收已完成，范围见 [ZP-2026-0025](../../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
+
 ## 当前边界判断
 
 当前控制面已经形成三个稳定入口层级：桌宠本体轻量控制、独立控制台和系统级 recovery surface。
@@ -172,7 +178,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 独立控制台继续承担更重、更持久的 authoring 职责，应被视为默认的长期 authoring 表面。
 - 独立控制台中的 `交互蓝图` 是唯一的动作创作一级入口，直接承接 active suite 的线路理解、状态组切换、常驻试演和动作节点检查；`动作素材`、`动作编辑`、`新增动作` 保留为蓝图内部子 route，继续复用各自的编辑与保存能力，但不进入全局导航。
 - 桌宠本体右键菜单中的控制台入口表达“找回 / 进入控制台”的用户意图；控制台窗口已打开时应复用并聚焦既有窗口，不应要求用户先关闭再打开。
-- 桌宠本体右键菜单中的 `省电模式` 是轻量即时开关，不替代控制台 authoring surface；它只能改 `performancePowerMode` 这类全局偏好，不应在菜单内承载复杂性能配置。
+- 控制台高级页中的 `省电模式` 是低频全局体验偏好；它只能改 `performancePowerMode`，不在右键菜单内承载，也不展开复杂性能配置。
 - 桌宠实验室不再作为默认产品入口。右键菜单和聊天态菜单不显示实验室动作，控制台侧边栏不显示 Lab section；历史 `?view=lab` 可以作为开发 fallback / 局部验证入口保留，但不应重新成为产品导航默认。后续桌宠生成优先通过外部 Agent skill / toolchain 产出 `.zpet`，再由控制台套组导入链路安装。
 - 系统级 recovery surface 继续只承接隐藏 / 显示、打开或聚焦聊天、打开或聚焦控制台、打开 AI 设置和退出这类全局恢复动作；全局快捷键只承接显示 / 隐藏这一个即时动作，不能演化为第二个控制台或复制主桌宠右键菜单的完整上下文动作。
 - 独立控制台当前负责的是动作组层级的可编辑投影，而不是重新定义桌宠的整体行为主线。

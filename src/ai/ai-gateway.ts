@@ -8,6 +8,8 @@ import type {
 import {
   createChatCancelledEvent,
   createChatCompletedEvent,
+  createChatExecutionEndedEvent,
+  createChatExecutionStartedEvent,
   createChatFailedEvent,
   createChatStartedEvent,
   createChatTextDeltaEvent,
@@ -50,6 +52,8 @@ export type AiChatMessage = {
 export type AiChatStreamMessage = AiTextOnlyChatMessage | AiChatMessage
 
 export type AiTextStreamRequest = {
+  /** Local pet identity for native assistant work; never derived from model output. */
+  suiteId?: string
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
@@ -76,10 +80,24 @@ export type AiTextStreamPetActionSuggestion = Pick<
   "actionToken" | "emotion" | "intensity" | "durationHintMs" | "interruptPolicy" | "fallbackEmotion" | "confidence"
 >
 
-export type AiTextStreamChunk = string | {
-  type: "pet-action-suggestion"
-  intent: AiTextStreamPetActionSuggestion
-}
+export type AiTextStreamChunk =
+  | string
+  | {
+      type: "pet-action-suggestion"
+      intent: AiTextStreamPetActionSuggestion
+      trustedSource?: "pi-pet-feedback"
+    }
+  | {
+      type: "chat-execution-started"
+      executionId: string
+      category: "work"
+    }
+  | {
+      type: "chat-execution-ended"
+      executionId: string
+      category: "work"
+      outcome: "succeeded" | "failed" | "cancelled"
+    }
 
 export type AiTextStreamRunner = ((request: AiTextStreamRequest) => AsyncIterable<AiTextStreamChunk>) & {
   usesNativeCredentialBoundary?: boolean
@@ -186,11 +204,13 @@ function getProviderChatErrorKind(error: unknown): AiChatErrorKind | undefined {
 }
 
 function getTextStreamFailureSource(error: unknown): AiTextStreamFailureSource {
-  if (error instanceof AiTextStreamError && error.failureSource) {
-    return error.failureSource
+  if (error instanceof AiTextStreamError) {
+    if (error.failureSource) return error.failureSource
+    return error.chatErrorKind === "unknown" || error.chatErrorKind === "missing-credential" || error.chatErrorKind.startsWith("pi-")
+      ? "native-runner" : "provider-response"
   }
 
-  return "provider-response"
+  return getProviderErrorStatusCode(error) !== undefined ? "provider-response" : "native-runner"
 }
 
 function getTextStreamDiagnosticSummary(error: unknown): AiChatFailureDiagnosticSummary | undefined {
@@ -217,6 +237,8 @@ function createTraceDiagnosticPayloadSummary(
     diagnosticCredentialSource: diagnosticSummary.credentialSource,
     diagnosticStatusCode: diagnosticSummary.statusCode,
     diagnosticFailureStage: diagnosticSummary.failureStage,
+    requestId: diagnosticSummary.requestId,
+    diagnosticCauseCode: diagnosticSummary.causeCode,
   }
 }
 
@@ -257,7 +279,7 @@ function mapProviderErrorToChatError(error: unknown): AiChatErrorKind {
     return "rate-limited"
   }
 
-  return "provider-unavailable"
+  return statusCode !== undefined ? "provider-unavailable" : "unknown"
 }
 
 function createPetActionIntentFromStreamSuggestion(
@@ -528,6 +550,7 @@ export async function* streamAiTextChat(
     }
 
     const request: AiTextStreamRequest = {
+      suiteId: input.suiteId,
       providerId: input.providerId,
       modelId: input.modelId,
       apiFormat: input.apiFormat,
@@ -570,7 +593,7 @@ export async function* streamAiTextChat(
     for await (const chunk of withAiChatCancellation(textStream, input.signal)) {
       if (typeof chunk !== "string") {
         if (chunk.type === "pet-action-suggestion") {
-          if (!AI_PET_ACTION_TOOL_CALLS_ENABLED) {
+          if (!AI_PET_ACTION_TOOL_CALLS_ENABLED && chunk.trustedSource !== "pi-pet-feedback") {
             continue
           }
 
@@ -579,7 +602,23 @@ export async function* streamAiTextChat(
           firstPetActionIntent ??= intent
           yield createPetActionSuggestedEvent({
             conversationId: input.conversationId,
+            messageId: input.messageId,
             intent,
+          })
+        } else if (chunk.type === "chat-execution-started") {
+          yield createChatExecutionStartedEvent({
+            conversationId: input.conversationId,
+            messageId: input.messageId,
+            executionId: chunk.executionId,
+            category: chunk.category,
+          })
+        } else if (chunk.type === "chat-execution-ended") {
+          yield createChatExecutionEndedEvent({
+            conversationId: input.conversationId,
+            messageId: input.messageId,
+            executionId: chunk.executionId,
+            category: chunk.category,
+            outcome: chunk.outcome,
           })
         }
         continue
@@ -619,9 +658,10 @@ export async function* streamAiTextChat(
 
     throwIfAiChatAborted(input.signal)
     const emojiEmotionSignal = extractEmojiEmotionSignal(assistantReplyText)
-    if (emojiEmotionSignal) {
+    if (emojiEmotionSignal && !hasPetActionSuggestion) {
       yield createPetActionSuggestedEvent({
         conversationId: input.conversationId,
+        messageId: input.messageId,
         intent: createEmojiEmotionPetActionIntent(emojiEmotionSignal, {
           conversationId: input.conversationId,
           suiteId: input.suiteId,

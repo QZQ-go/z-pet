@@ -29,6 +29,10 @@ function createTriggerBindings(): PetRuntimeTriggerBindings {
 			actionGroupId: "thinking-group",
 			actionToken: "feedback-thinking",
 		},
+		"ai.presence.working": {
+			actionGroupId: "working-group",
+			actionToken: "working",
+		},
 	};
 }
 
@@ -78,6 +82,7 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 		await expect(bridge.dispatchPresenceFeedback(signal)).resolves.toBe("handled");
 
 		expect(dispatchRuntimeCommand).toHaveBeenCalledWith({
+			presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
 			type: "play-action-group",
 			actionGroupId: "thinking-group",
 			actionToken: "feedback-thinking",
@@ -102,6 +107,26 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 				}),
 			}),
 		]);
+	});
+
+	it("consumes a disabled stage presence without falling back to another surface", async () => {
+		const dispatchRuntimeCommand = vi.fn();
+		const bridge = createPetChatCompanionRuntimeBridge({
+			getAvailableActionTokens: () => ["feedback-thinking"],
+			getTriggerBindings: () => ({
+				...createTriggerBindings(),
+				"ai.presence.thinking": null,
+			}),
+			dispatchRuntimeCommand,
+		});
+
+		await expect(bridge.dispatchPresenceFeedback({
+			type: "presence-started",
+			slot: "thinking",
+			conversationId: "conversation-1",
+			messageId: "reply-1",
+		})).resolves.toBe("handled");
+		expect(dispatchRuntimeCommand).not.toHaveBeenCalled();
 	});
 
 	it("keeps accepted thinking presence visible for a minimum duration before stopping", async () => {
@@ -166,6 +191,7 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 		await vi.advanceTimersByTimeAsync(1);
 		expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(2);
 		expect(dispatchRuntimeCommand).toHaveBeenLastCalledWith({
+			presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
 			type: "stop-action-group",
 			actionGroupId: "thinking-group",
 			actionToken: "feedback-thinking",
@@ -204,6 +230,7 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 		await expect(bridge.dispatchPresenceFeedback(signal)).resolves.toBe("handled");
 
 		expect(dispatchRuntimeCommand).toHaveBeenCalledWith({
+			presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
 			type: "stop-action-group",
 			actionGroupId: "thinking-group",
 			actionToken: "feedback-thinking",

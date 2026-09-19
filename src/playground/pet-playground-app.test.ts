@@ -18,9 +18,9 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-playground-shell]')).not.toBeNull();
 		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(PET_PLAYGROUND_DEMOS.length);
 		expect(root.textContent).toContain('内部审阅');
-		expect(root.textContent).toContain('工作区蓝图');
-		expect(root.textContent).toContain('用于验证当前工作区');
-		expect(root.textContent).toContain('Lab 蓝图');
+		expect(root.textContent).toContain('开发审阅');
+		expect(root.textContent).toContain('当前页面参考');
+		expect(root.textContent).not.toContain('Lab 蓝图');
 		expect(root.textContent).toContain('交互蓝图');
 		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('实时预览');
 		expect(root.querySelector('[data-action-workflow-demo-root]')).not.toBeNull();
@@ -44,6 +44,7 @@ describe('pet-playground-app', () => {
 	it('falls back to the default demo when the query points at a missing or removed demo', () => {
 		for (const demoId of [
 			'missing-demo',
+			'lab-blueprint',
 			'action-group-card-refactor',
 			'pet-applied-actions',
 			'pet-console-toast-feedback',
@@ -86,47 +87,25 @@ describe('pet-playground-app', () => {
 
 		expect(root.querySelector('[data-ui-governance-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.textContent).toContain('共享 token、app shell 与 primitive');
-		expect(root.textContent).toContain('app-shell.css');
-		expect(root.textContent).toContain('ui-primitives.css');
+		expect(root.textContent).toContain('UI 参考');
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('demo')).toBe('ui-governance');
 	});
 
-	it('selects the Lab blueprint demo from the query string as a stable authoring review entry', () => {
+	it('renders the UI reference in a standalone review frame when requested', () => {
 		const root = document.createElement('div');
 
 		window.history.replaceState(
 			{},
 			'',
-			'http://localhost:3000/?view=playground&demo=lab-blueprint',
-		);
-		mountPetPlaygroundApp(root);
-
-		expect(root.querySelector('[data-lab-blueprint-demo-root]')).not.toBeNull();
-		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.textContent).toContain('桌宠实验室');
-		expect(root.textContent).toContain('人设图输入');
-		expect(root.textContent).toContain('1100x760');
-
-		const url = new URL(window.location.href);
-		expect(url.searchParams.get('demo')).toBe('lab-blueprint');
-	});
-
-	it('renders the Lab blueprint in a standalone review frame when requested', () => {
-		const root = document.createElement('div');
-
-		window.history.replaceState(
-			{},
-			'',
-			'http://localhost:3000/?view=playground&demo=lab-blueprint&frame=standalone',
+			'http://localhost:3000/?view=playground&demo=ui-governance&frame=standalone',
 		);
 		mountPetPlaygroundApp(root);
 
 		expect(root.querySelector('[data-playground-shell]')?.getAttribute('data-playground-frame')).toBe('standalone');
 		expect(root.querySelector('[data-playground-nav]')).not.toBeNull();
-		expect(root.querySelector('[data-lab-blueprint-demo-root]')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-demo-root]')).not.toBeNull();
 
 		const titlebar = root.querySelector('[data-playground-standalone-titlebar]');
 		expect(titlebar).not.toBeNull();
@@ -141,7 +120,7 @@ describe('pet-playground-app', () => {
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('view')).toBe('playground');
-		expect(url.searchParams.get('demo')).toBe('lab-blueprint');
+		expect(url.searchParams.get('demo')).toBe('ui-governance');
 		expect(url.searchParams.get('frame')).toBe('standalone');
 	});
 

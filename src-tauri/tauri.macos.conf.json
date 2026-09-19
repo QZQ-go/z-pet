@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "externalBin": ["binaries/zpet-node"],
+    "macOS": {
+      "minimumSystemVersion": "13.5",
+      "entitlements": "Entitlements.plist"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 use super::types::{
     AiChatCommandError, AiChatFailureDiagnosticSummary, AiModelDiscoveryConfig, AiNativeChatError,
     AI_PROVIDER_IDS, ANTHROPIC_MESSAGES_BASE_URL, GEMINI_GENERATE_CONTENT_BASE_URL,
-    OPENCODE_GO_BASE_URL,
+    OPENCODE_GO_BASE_URL, OPENCODE_GO_SESSION,
 };
 
 pub(crate) fn validate_ai_provider_id(provider_id: &str) -> Result<&str, String> {
@@ -91,6 +91,11 @@ pub(crate) fn normalize_openai_compatible_base_url(base_url: Option<String>) -> 
             .filter(|value| !value.is_empty())
             .unwrap_or("https://api.wecodemaster.com/v1"),
     )
+}
+
+pub(crate) fn opencode_go_session_header(base_url: &str) -> Option<&'static str> {
+    (normalize_openai_compatible_base_url(Some(base_url.to_string())) == OPENCODE_GO_BASE_URL)
+        .then_some(OPENCODE_GO_SESSION)
 }
 
 pub(crate) fn strip_known_ai_endpoint_suffixes(base_url: &str) -> String {
@@ -215,8 +220,31 @@ pub(crate) fn create_ai_chat_command_error(
 ) -> AiChatCommandError {
     AiChatCommandError {
         kind: error.kind.clone(),
-        source: "provider-response".to_string(),
+        source: if matches!(
+            error.failure_stage.as_str(),
+            "credential"
+                | "request-build"
+                | "worker-start"
+                | "worker-protocol"
+                | "worker-execution"
+                | "channel"
+                | "persistence"
+        ) || matches!(
+            error.kind.as_str(),
+            "pi-node-missing"
+                | "pi-node-invalid"
+                | "pi-node-version"
+                | "pi-runtime-invalid"
+                | "pi-config-invalid"
+        ) {
+            "native-runner"
+        } else {
+            "provider-response"
+        }
+        .to_string(),
         diagnostic_summary: AiChatFailureDiagnosticSummary {
+            request_id: None,
+            cause_code: Some(error.kind.clone()),
             provider_id: provider_id.to_string(),
             model_id: model_id.to_string(),
             api_format: Some(api_format.to_string()),

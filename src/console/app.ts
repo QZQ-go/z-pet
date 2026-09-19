@@ -42,6 +42,7 @@ import {
 	type MountedConsoleSectionInteractions,
 	mountActiveConsoleSectionInteractions,
 } from "./app-section-interactions";
+import { createConsoleWindowShell } from "./window-shell";
 import { mountConsoleNavigation } from "./navigation";
 import { resolveConsolePreferencesStorage } from "./preferences-storage";
 import { createConsolePreferencesState } from "./preferences-state";
@@ -100,7 +101,7 @@ interface MountPetConsoleAppOptions {
 }
 
 async function createDefaultAiFailureDiagnosticsProvider(
-	storage: Pick<Storage, "getItem" | "setItem">,
+	storage: Pick<Storage, "getItem" | "setItem" | "removeItem">,
 ): Promise<readonly AiFailureDiagnosticSummary[]> {
 	if (hasTauriRuntime()) {
 		const driver = createConversationTauriSqliteDriver();
@@ -170,6 +171,7 @@ export function mountPetConsoleApp(
 		aiSettingsStore.getSnapshot(),
 	);
 	const surfaceState = createConsoleSurfaceState({ initialSection });
+	const windowShell = createConsoleWindowShell({ root, storage: preferencesStorage, initialSection: surfaceState.getSnapshot().activeSection });
 	const actionEditorPanelState = createDefaultActionEditorPanelState();
 	actionEditorPanelState.returnToBlueprint = isActionAuthoringChildSection(
 		surfaceState.getSnapshot().activeSection,
@@ -208,8 +210,10 @@ export function mountPetConsoleApp(
 	);
 
 	function renderCurrentConsoleMarkup(): string {
-		return renderConsoleMarkup(
-			createConsoleRenderModel({
+		windowShell.setSection(surfaceState.getSnapshot().activeSection);
+		return renderConsoleMarkup({
+			windowShell: windowShell.getSnapshot(),
+			...createConsoleRenderModel({
 				preferencesState,
 				aiSettingsState,
 				surfaceState,
@@ -220,14 +224,21 @@ export function mountPetConsoleApp(
 				installedAssetStoreIndex,
 				installedAssetRegistry,
 			}),
-		);
+		});
 	}
 
 	function syncMarkup(): void {
+		const navigationHadFocus = root.contains(document.activeElement) && document.activeElement?.closest("[data-console-nav], [data-console-current-suite]");
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
 
 		consoleMarkupHost.innerHTML = renderCurrentConsoleMarkup();
+		windowShell.syncAfterRender();
+		if (navigationHadFocus) {
+			const heading = root.querySelector<HTMLElement>("[data-console-workspace-header] h1");
+			heading?.setAttribute("tabindex", "-1");
+			heading?.focus({ preventScroll: true });
+		}
 		actionEditorOncePreviewLifecycle.arm();
 
 		mountConsoleNavigation({
@@ -278,7 +289,7 @@ export function mountPetConsoleApp(
 
 			if (!clipboard?.writeText) {
 				toastController.show({
-					title: "无法导出诊断",
+					title: "无法复制诊断报告",
 					message: "当前环境不可用剪贴板写入。",
 					tone: "neutral",
 				});
@@ -299,7 +310,6 @@ export function mountPetConsoleApp(
 						aiFailureDiagnostics,
 						savedConfigurationDiagnostics: createSavedAiConfigurationDiagnostics({
 							aiConfigurations: aiSettingsStore.getConfigurations(),
-							activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
 							aiCredentialStore,
 						}),
 					}),
@@ -307,14 +317,14 @@ export function mountPetConsoleApp(
 				.then((diagnostic) => clipboard.writeText(diagnostic))
 				.then(() => {
 					toastController.show({
-						title: "诊断已导出",
-						message: "已导出脱敏诊断报告到剪贴板。",
+						title: "诊断报告已复制",
+						message: "已将脱敏报告复制到剪贴板。",
 						tone: "success",
 					});
 				})
 				.catch(() => {
 					toastController.show({
-						title: "诊断导出失败",
+						title: "诊断报告复制失败",
 						message: "诊断报告生成或剪贴板写入失败。",
 						tone: "neutral",
 					});
@@ -379,6 +389,7 @@ export function mountPetConsoleApp(
 	window.addEventListener("storage", handleStorage);
 
 	return () => {
+		windowShell.destroy();
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
 		void consoleNavigationRequestUnlisten.then((unlisten) => {

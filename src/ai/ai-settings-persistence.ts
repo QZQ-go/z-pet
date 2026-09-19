@@ -13,6 +13,7 @@ export type AiSettingsAppStoreLike = {
 	get<T>(key: string): Promise<T | undefined>;
 	set(key: string, value: unknown): Promise<void>;
 	save(): Promise<void>;
+	onKeyChange?<T>(key: string, cb: (value: T | undefined) => void): Promise<() => void>;
 };
 
 export type AiSettingsAppStoreLoader = (
@@ -27,14 +28,16 @@ export type CreateTauriAppScopedAiSettingsStoreOptions = {
 
 function createStoredState(store: AiSettingsStore): unknown {
 	return {
-		activeConfigurationId: store.getActiveConfigurationId(),
+		lastUsedModel: store.getLastUsedModel(),
+		defaultChatModel: store.getDefaultChatModel(),
+		modelSelectionInitialized: store.hasExplicitModelSelection(),
 		titleTaskModel: store.getTitleTaskModel(),
 		configurations: store.getConfigurations(),
 	};
 }
 
 function hasConfigurations(store: AiSettingsStore): boolean {
-	return store.getConfigurations().length > 0 || store.getActiveConfigurationId() !== null;
+	return store.getConfigurations().length > 0 || store.hasExplicitModelSelection();
 }
 
 function loadLegacyAiSettings(legacyStorage: Pick<AiSettingsStorage, "getItem"> | undefined): unknown {
@@ -72,44 +75,80 @@ export async function createTauriAppScopedAiSettingsStore({
 		autoSave: false,
 	});
 	const storedState = await appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY);
-	const memoryStore = createMemoryAiSettingsStore(storedState);
+	let memoryStore = createMemoryAiSettingsStore(storedState);
 
-	if (!hasConfigurations(memoryStore)) {
+	if (storedState === undefined) {
 		const legacySettings = loadLegacyAiSettings(legacyStorage);
 		const legacyStore = createMemoryAiSettingsStore(legacySettings);
 
 		if (hasConfigurations(legacyStore)) {
-			memoryStore.setSnapshot(legacyStore.getSnapshot());
-			for (const configuration of legacyStore.getConfigurations()) {
-				memoryStore.saveConfiguration(configuration);
-			}
-			const activeConfigurationId = legacyStore.getActiveConfigurationId();
-			if (activeConfigurationId) {
-				memoryStore.activateConfiguration(activeConfigurationId);
-			}
+			memoryStore = legacyStore;
 			await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, createStoredState(memoryStore));
 			await appStore.save();
 		}
 	}
 
-	async function persist(): Promise<void> {
-		await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, createStoredState(memoryStore));
-		await appStore.save();
+	const listeners = new Set<() => void>();
+	let pendingPersist = Promise.resolve();
+	let pendingWrites = 0;
+	function acceptState(value: unknown): void {
+		const nextStore = createMemoryAiSettingsStore(value);
+		if (JSON.stringify(createStoredState(nextStore)) === JSON.stringify(createStoredState(memoryStore))) return;
+		memoryStore = nextStore;
+		listeners.forEach((listener) => listener());
 	}
-
+	// Ignore echoes of queued local writes; refresh reads the latest state after saving.
 	function persistBestEffort(): void {
-		void persist().catch(() => undefined);
+		const state = createStoredState(memoryStore);
+		pendingWrites += 1;
+		pendingPersist = pendingPersist.then(async () => {
+			await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, state);
+			await appStore.save();
+		}).catch(() => undefined).finally(() => { pendingWrites -= 1; });
+		listeners.forEach((listener) => listener());
 	}
 
 	return {
-		getSnapshot: memoryStore.getSnapshot,
+		getSnapshot: () => memoryStore.getSnapshot(),
+		subscribe(listener) {
+			listeners.add(listener);
+			let disposed = false;
+			let unlisten: (() => void) | undefined;
+			void appStore.onKeyChange?.(AI_SETTINGS_APP_STORE_STATE_KEY, (value) => {
+				if (!pendingWrites) acceptState(value);
+			}).then((stop) => {
+				if (disposed) stop();
+				else unlisten = stop;
+			}).catch(() => undefined);
+			return () => { disposed = true; listeners.delete(listener); unlisten?.(); };
+		},
+		async refresh() {
+			await pendingPersist;
+			acceptState(await appStore.get(AI_SETTINGS_APP_STORE_STATE_KEY));
+		},
 		setSnapshot(snapshot: unknown): void {
 			memoryStore.setSnapshot(snapshot);
 			persistBestEffort();
 		},
-		getConfigurations: memoryStore.getConfigurations,
-		getActiveConfigurationId: memoryStore.getActiveConfigurationId,
-		getTitleTaskModel: memoryStore.getTitleTaskModel,
+		getConfigurations: () => memoryStore.getConfigurations(),
+		getLastUsedModel: () => memoryStore.getLastUsedModel(),
+		setLastUsedModel(selection) {
+			memoryStore.setLastUsedModel(selection);
+			persistBestEffort();
+		},
+		getDefaultChatModel: () => memoryStore.getDefaultChatModel(),
+		setDefaultChatModel(selection) {
+			memoryStore.setDefaultChatModel(selection);
+			persistBestEffort();
+		},
+		hasExplicitModelSelection: () => memoryStore.hasExplicitModelSelection(),
+		recordConnectionTest(configurationId, result, expectedRevision) {
+			const accepted = memoryStore.recordConnectionTest(configurationId, result, expectedRevision);
+			if (accepted) persistBestEffort();
+			return accepted;
+		},
+		getActiveConfigurationId: () => memoryStore.getActiveConfigurationId(),
+		getTitleTaskModel: () => memoryStore.getTitleTaskModel(),
 		setTitleTaskModel(config: unknown): void {
 			memoryStore.setTitleTaskModel(config);
 			persistBestEffort();

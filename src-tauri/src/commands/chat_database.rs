@@ -6,7 +6,9 @@ use super::diagnostics;
 mod action_events;
 mod attachments;
 mod connection;
+mod linear_history;
 mod messages;
+mod reset_history;
 mod rows;
 mod sanitize;
 mod schema;
@@ -18,15 +20,14 @@ use attachments::{
     write_chat_image_attachment_file,
 };
 use connection::*;
+use linear_history::*;
 use messages::*;
-use sanitize::*;
 use schema::*;
 use sessions::*;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
 const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
-const CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY: &str = "chat_history_v1_imported_at";
 const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
 #[derive(Serialize)]
@@ -60,7 +61,23 @@ pub(crate) struct ChatCreateSessionInput {
     title_generation_model_id: Option<String>,
     title_generation_error_code: Option<String>,
     suite_id: Option<String>,
+    model_selection: Option<ChatModelSelection>,
     created_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatModelSelection {
+    configuration_id: String,
+    model_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatSetSessionModelInput {
+    session_id: String,
+    model_selection: ChatModelSelection,
+    updated_at: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +91,7 @@ pub(crate) struct ChatRenameSessionInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatUpdateSessionTitleInput {
+    expected_history_revision: Option<i64>,
     session_id: String,
     title: String,
     title_source: String,
@@ -98,9 +116,10 @@ pub(crate) struct ChatDeleteSessionInput {
     session_id: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatAppendMessageInput {
+    expected_history_revision: Option<i64>,
     id: Option<String>,
     session_id: String,
     parent_id: Option<String>,
@@ -116,6 +135,7 @@ pub(crate) struct ChatAppendMessageInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatUpdateMessageContentInput {
+    expected_history_revision: Option<i64>,
     session_id: String,
     message_id: String,
     content: String,
@@ -190,6 +210,7 @@ pub(crate) struct ChatWriteImageAttachmentFileInput {
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageMetadata {
+    work_request_id: Option<String>,
     provider_id: Option<String>,
     model_id: Option<String>,
     api_format: Option<String>,
@@ -232,9 +253,11 @@ pub(crate) struct ChatMessageAttachment {
     created_at: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessage {
+    sequence: Option<i64>,
+    origin: Option<ChatMessageOrigin>,
     id: String,
     session_id: String,
     parent_id: Option<String>,
@@ -249,6 +272,9 @@ pub(crate) struct ChatMessage {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatSession {
+    linear_history: bool,
+    history_revision: i64,
+    forked_from: Option<ChatMessageOrigin>,
     id: String,
     title: String,
     title_source: String,
@@ -256,6 +282,7 @@ pub(crate) struct ChatSession {
     title_generation_model_id: Option<String>,
     title_generation_error_code: Option<String>,
     suite_id: Option<String>,
+    model_selection: Option<ChatModelSelection>,
     created_at: String,
     updated_at: String,
     current_message_id: Option<String>,
@@ -266,6 +293,9 @@ pub(crate) struct ChatSession {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatSessionSummary {
+    linear_history: bool,
+    history_revision: i64,
+    forked_from: Option<ChatMessageOrigin>,
     id: String,
     title: String,
     title_source: String,
@@ -273,12 +303,40 @@ pub(crate) struct ChatSessionSummary {
     title_generation_model_id: Option<String>,
     title_generation_error_code: Option<String>,
     suite_id: Option<String>,
+    model_selection: Option<ChatModelSelection>,
     created_at: String,
     updated_at: String,
     current_message_id: Option<String>,
     archived_at: Option<String>,
     message_count: i64,
     preview: Option<String>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatMessageOrigin {
+    session_id: String,
+    message_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatReplaceTailInput {
+    session_id: String,
+    from_message_id: String,
+    expected_history_revision: i64,
+    expected_message_ids: Vec<String>,
+    replacement: Option<ChatAppendMessageInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatForkSessionInput {
+    session_id: String,
+    message_id: String,
+    expected_history_revision: i64,
+    expected_message_ids: Vec<String>,
+    title: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -380,6 +438,17 @@ pub(crate) fn chat_create_session(
 }
 
 #[tauri::command]
+pub(crate) fn chat_set_session_model(
+    app_handle: tauri::AppHandle,
+    input: ChatSetSessionModelInput,
+) -> Result<(), String> {
+    run_chat_database_command("chat_set_session_model", None, || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        set_chat_session_model(&connection, &input)
+    })
+}
+
+#[tauri::command]
 pub(crate) fn chat_rename_session(
     app_handle: tauri::AppHandle,
     input: ChatRenameSessionInput,
@@ -415,6 +484,29 @@ pub(crate) fn chat_delete_session(
     run_chat_database_command("chat_delete_session", None, || {
         let mut connection = open_chat_database_connection(&app_handle)?;
         delete_chat_session(&mut connection, &input.session_id)
+    })
+}
+
+#[tauri::command]
+pub(crate) fn chat_replace_tail(
+    app_handle: tauri::AppHandle,
+    input: ChatReplaceTailInput,
+) -> Result<ChatSession, String> {
+    run_chat_database_command("chat_replace_tail", None, || {
+        let mut connection = open_chat_database_connection(&app_handle)?;
+        replace_chat_tail(&mut connection, &input)
+    })
+}
+
+#[tauri::command]
+pub(crate) fn chat_fork_session(
+    app_handle: tauri::AppHandle,
+    input: ChatForkSessionInput,
+) -> Result<ChatSession, String> {
+    run_chat_database_command("chat_fork_session", None, || {
+        let root = chat_data_root(&app_handle)?;
+        let mut connection = open_chat_database_connection(&app_handle)?;
+        fork_chat_session(&mut connection, &root, &input)
     })
 }
 
@@ -548,34 +640,6 @@ pub(crate) fn chat_list_action_events(
     run_chat_database_command("chat_list_action_events", Some(payload), || {
         let connection = open_chat_database_connection(&app_handle)?;
         list_chat_action_events(&connection, &input)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_get_local_storage_v1_imported_at(
-    app_handle: tauri::AppHandle,
-) -> Result<Option<String>, String> {
-    run_chat_database_command("chat_get_local_storage_v1_imported_at", None, || {
-        let connection = open_chat_database_connection(&app_handle)?;
-        get_chat_meta(&connection, CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_mark_local_storage_v1_imported(
-    app_handle: tauri::AppHandle,
-) -> Result<String, String> {
-    run_chat_database_command("chat_mark_local_storage_v1_imported", None, || {
-        let connection = open_chat_database_connection(&app_handle)?;
-        let imported_at = current_timestamp();
-
-        set_chat_meta(
-            &connection,
-            CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY,
-            &imported_at,
-        )?;
-
-        Ok(imported_at)
     })
 }
 

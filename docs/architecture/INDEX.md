@@ -2,8 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-06-04
-> 更新触发：Hatch 执行形态评估，明确 native 后台线程 + CLI executor 与后续 sidecar 替换边界
+> 索引更新时间以 Git 历史为准；具体架构的核验范围与日期见对应正文。
 
 ## 目录职责
 
@@ -68,6 +67,7 @@
 | 改动作组 contract 或动作编辑 | [runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md)、[runtime/pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md)、[runtime/action-editor-once-preview-lifecycle.done.md](./runtime/action-editor-once-preview-lifecycle.done.md) | `src/console/`、`src/suite/` |
 | 改素材、套组、`.zpet` 或 hatch authoring pipeline | [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)、[assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)、[assets/zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md)、[state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)、[state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) | `src/asset-store/`、`src/suite/`、`src/gallery/`、`tools/z-pet-tool/` |
 | 改 AI provider / 设置 / 聊天动作 | [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)、[ai/ai-provider-integration.done.md](./ai/ai-provider-integration.done.md)、[ai/ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md)、[ai/ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md)、[ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) | `src/ai/`、`src/chat/`、`src/console/ai-settings*.ts` |
+| 桌宠助理空间、文件工具、审批与任务 | [ai/companion-assistant-workspace.done.md](./ai/companion-assistant-workspace.done.md)、[ai/pi-execution-layer.done.md](./ai/pi-execution-layer.done.md) | `src/assistant/`、`src-tauri/src/commands/assistant/`、`src/chat/pet-chat-assistant-controller.ts` |
 | 自有聊天框架、轮次边界与执行 adapter | [ai/companion-chat-framework.doing.md](./ai/companion-chat-framework.doing.md)、[ai/ai-gateway.done.md](./ai/ai-gateway.done.md) | `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`、`src/chat/pet-chat-ai-responder.ts` |
 | 改 Tauri 窗口或原生命令 | [host-shell-windowing.done.md](./host-shell-windowing.done.md) | `src/shell/`、`src-tauri/src/commands/` |
 | 改本机诊断、redaction 或 producer | [local-diagnostics.done.md](./local-diagnostics.done.md) | `src/diagnostics/`、`src-tauri/src/commands/diagnostics.rs`、`src-tauri/src/commands/diagnostics_database/` |
@@ -238,6 +238,18 @@
 - 当前新保存 / 新导出的套组使用 `schedulerConfig`；旧 `restConfig` 只作为旧数据与旧包兼容入口保留
 
 ### `ai/`：AI provider、人格、凭据、事件与动作意图
+
+#### [ai/companion-adventure-v2.done.md](./ai/companion-adventure-v2.done.md)
+
+共同探索第二版：按行动揭露世界、独立 NPC 知识、模型意图与程序裁决、原子轮次和可重放存档。
+
+#### [ai/companion-story-prototype.done.md](./ai/companion-story-prototype.done.md)
+
+小Z单章剧情原型：作者事实与模型表达、本机存档、上下文预算、文件工具隔离与共享舞台反馈。
+
+#### [ai/pi-execution-layer.done.md](./ai/pi-execution-layer.done.md)
+
+macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与能力回退、独立打包资源、许可交付和进程生命周期。
 
 #### [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)
 

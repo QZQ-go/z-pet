@@ -2,6 +2,7 @@ import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
 import type {
 	PetRuntimeCommand,
 	PetRuntimeCommandResult,
+	PetRuntimeTriggerBindingTarget,
 	PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
 import {
@@ -27,7 +28,8 @@ const ASSISTANT_EMOJI_ACTION_COOLDOWN_MS = 3_000;
 
 type PlayActionGroupCommand = Extract<PetRuntimeCommand, { type: "play-action-group" }>;
 type StopActionGroupCommand = Extract<PetRuntimeCommand, { type: "stop-action-group" }>;
-type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand;
+type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand
+	| Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>;
 
 export interface PetChatCompanionRuntimeBridge {
 	dispatchActionSuggested(event: AiPetActionSuggestedEvent): Promise<"handled" | "unhandled">;
@@ -112,23 +114,39 @@ export function createPetChatCompanionRuntimeBridge({
 }: CreatePetChatCompanionRuntimeBridgeOptions): PetChatCompanionRuntimeBridge {
 	let lastAssistantEmojiActionAtMs: number | undefined;
 	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
+	const presenceLeases = new Map<string, PetRuntimeTriggerBindingTarget>();
+	const getPresenceLeaseKey = (event: AiChatPresenceFeedbackSignal) =>
+		`${event.conversationId}\u0000${event.messageId}\u0000${event.slot}`;
+	async function dispatchPresenceSignal(event: AiChatPresenceFeedbackSignal) {
+		pendingPresenceRuntimeResult = undefined;
+		const leaseKey = getPresenceLeaseKey(event);
+		const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
+			availableActionTokens: getAvailableActionTokens(),
+			triggerBindings: getTriggerBindings(),
+			...(event.type !== "presence-started" && presenceLeases.has(leaseKey)
+				? { presenceEndTarget: presenceLeases.get(leaseKey)! }
+				: {}),
+			onPresenceStarted(target) {
+				presenceLeases.set(leaseKey, target);
+			},
+			async dispatchRuntimeCommand(command) {
+				const dispatchResult = await dispatchRuntimeCommand(command);
+				if (isRuntimeCommandResult(dispatchResult)) {
+					pendingPresenceRuntimeResult = dispatchResult;
+				}
+				return dispatchResult;
+			},
+		});
+		if (event.type === "presence-ended" && result.status === "accepted") {
+			presenceLeases.delete(leaseKey);
+		}
+		return result;
+	}
 	const thinkingVisibilityController = createAiChatThinkingPresenceVisibilityController({
 		minVisibleMs: PET_CHAT_THINKING_MIN_VISIBLE_MS,
 		isAcceptedResult: (result: PetChatPresenceFeedbackDispatchResult) => result.status === "accepted",
 		async dispatchSignal(event) {
-			pendingPresenceRuntimeResult = undefined;
-			const result = await dispatchPetChatPresenceFeedbackToRuntime(event, {
-				availableActionTokens: getAvailableActionTokens(),
-				triggerBindings: getTriggerBindings(),
-				async dispatchRuntimeCommand(command) {
-					const dispatchResult = await dispatchRuntimeCommand(command);
-					if (isRuntimeCommandResult(dispatchResult)) {
-						pendingPresenceRuntimeResult = dispatchResult;
-					}
-					return dispatchResult;
-				},
-			});
-			return result;
+			return dispatchPresenceSignal(event);
 		},
 		onDelayedDispatch(event, result) {
 			const traceId = createAiChatRoundTraceId(event.conversationId, event.messageId);
@@ -206,7 +224,7 @@ export function createPetChatCompanionRuntimeBridge({
 					conversationId: event.conversationId,
 					result: runtimeResult,
 				});
-				return runtimeResult ? "handled" : "unhandled";
+				return "handled";
 			} catch (error) {
 				appendTrace(traceStore, {
 					traceId,
@@ -222,7 +240,9 @@ export function createPetChatCompanionRuntimeBridge({
 			let runtimeResult: PetRuntimeCommandResult | undefined;
 
 			try {
-				const visibilityResult = await thinkingVisibilityController.handle(event);
+				const visibilityResult = event.slot === "thinking"
+					? await thinkingVisibilityController.handle(event)
+					: { status: "dispatched" as const, result: await dispatchPresenceSignal(event) };
 				runtimeResult = pendingPresenceRuntimeResult;
 				const result = visibilityResult.status === "dispatched" ? visibilityResult.result : undefined;
 				appendTrace(traceStore, {
@@ -245,7 +265,7 @@ export function createPetChatCompanionRuntimeBridge({
 					messageId: event.messageId,
 					result: runtimeResult,
 				});
-				return runtimeResult || visibilityResult.status === "scheduled" ? "handled" : "unhandled";
+				return "handled";
 			} catch (error) {
 				appendTrace(traceStore, {
 					traceId,

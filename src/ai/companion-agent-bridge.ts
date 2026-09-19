@@ -70,7 +70,7 @@ export function createCompanionAgentBridge(adapter: CompanionAgentAdapter): Comp
       yield createChatFailedEvent({
         conversationId: turn.conversationId,
         messageId: turn.messageId,
-        error: 'provider-unavailable',
+        error: 'unknown',
       });
     },
   };
@@ -90,6 +90,23 @@ function normalizeTurnEvent(event: AiChatEvent, turn: CompanionAgentTurn): AiCha
       return { type: event.type, conversationId, messageId, suiteId: turn.suiteId, providerId: event.providerId, modelId: event.modelId };
     case 'chat-text-delta':
       return event.delta.length ? { type: event.type, conversationId, messageId, delta: event.delta } : undefined;
+    case 'chat-execution-started':
+      return normalizeExecutionId(event.executionId) && event.category === 'work'
+        ? { type: event.type, conversationId, messageId, executionId: normalizeExecutionId(event.executionId)!, category: 'work' }
+        : undefined;
+    case 'chat-execution-ended':
+      return normalizeExecutionId(event.executionId)
+        && event.category === 'work'
+        && (event.outcome === 'succeeded' || event.outcome === 'failed' || event.outcome === 'cancelled')
+        ? {
+            type: event.type,
+            conversationId,
+            messageId,
+            executionId: normalizeExecutionId(event.executionId)!,
+            category: 'work',
+            outcome: event.outcome,
+          }
+        : undefined;
     case 'chat-cancelled':
     case 'chat-completed':
       return { type: event.type, conversationId, messageId };
@@ -106,11 +123,13 @@ function normalizeTurnEvent(event: AiChatEvent, turn: CompanionAgentTurn): AiCha
         diagnosticSummary: summary ? {
           providerId: summary.providerId,
           modelId: summary.modelId,
-          apiFormat: summary.apiFormat,
-          endpointKind: summary.endpointKind,
-          baseURLOrigin: summary.baseURLOrigin,
-          credentialSource: summary.credentialSource,
-          statusCode: summary.statusCode,
+          ...(summary.apiFormat !== undefined ? { apiFormat: summary.apiFormat } : {}),
+          ...(summary.endpointKind !== undefined ? { endpointKind: summary.endpointKind } : {}),
+          ...(summary.baseURLOrigin !== undefined ? { baseURLOrigin: summary.baseURLOrigin } : {}),
+          ...(summary.credentialSource !== undefined ? { credentialSource: summary.credentialSource } : {}),
+          ...(summary.statusCode !== undefined ? { statusCode: summary.statusCode } : {}),
+          ...(summary.requestId !== undefined ? { requestId: summary.requestId } : {}),
+          ...(summary.causeCode !== undefined ? { causeCode: summary.causeCode } : {}),
           errorKind: summary.errorKind,
           failureStage: summary.failureStage,
         } : undefined,
@@ -122,8 +141,14 @@ function normalizeTurnEvent(event: AiChatEvent, turn: CompanionAgentTurn): AiCha
       if (event.intent.schemaVersion !== 1 || event.intent.conversationId !== conversationId || event.intent.suiteId !== turn.suiteId) {
         return undefined;
       }
-      return { type: event.type, conversationId, intent: normalizePetActionIntent(event.intent) };
+      return { type: event.type, conversationId, messageId, intent: normalizePetActionIntent(event.intent) };
   }
+}
+
+function normalizeExecutionId(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= 128 ? normalized : undefined;
 }
 
 function normalizePetActionIntent(intent: PetActionIntent): PetActionIntent {

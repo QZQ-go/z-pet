@@ -286,6 +286,7 @@ describe("AI Gateway text-only executor", () => {
       {
         type: "pet-action-suggested",
         conversationId: "conversation-1",
+        messageId: "message-1",
         intent: {
           schemaVersion: 1,
           conversationId: "conversation-1",
@@ -407,6 +408,58 @@ describe("AI Gateway text-only executor", () => {
 
     expect(events.some((event) => event.type === "pet-emotion-suggested")).toBe(false)
     expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
+  })
+
+  test("maps provider-neutral executions and accepts only trusted Pi pet feedback while generic tools stay disabled", async () => {
+    const runTextStream: AiTextStreamRunner = async function* () {
+      yield { type: "chat-execution-started", executionId: "work-1", category: "work" }
+      yield { type: "chat-execution-ended", executionId: "work-1", category: "work", outcome: "succeeded" }
+      yield "完成啦 😊"
+      yield {
+        type: "pet-action-suggestion",
+        trustedSource: "pi-pet-feedback",
+        intent: {
+          actionToken: "expression-confused",
+          emotion: "confused",
+          confidence: 0.9,
+        },
+      }
+    }
+
+    const events = await collectEvents(streamAiTextChat({
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      suiteId: "suite-1",
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+      credential: { status: "available", source: "stored", key: "secret-openai-key" },
+      messages: [{ role: "user", content: "完成后做一个表情" }],
+    }, runTextStream))
+
+    expect(events).toEqual([
+      expect.objectContaining({ type: "chat-started", conversationId: "conversation-1", messageId: "message-1" }),
+      { type: "chat-execution-started", conversationId: "conversation-1", messageId: "message-1", executionId: "work-1", category: "work" },
+      { type: "chat-execution-ended", conversationId: "conversation-1", messageId: "message-1", executionId: "work-1", category: "work", outcome: "succeeded" },
+      { type: "chat-text-delta", conversationId: "conversation-1", messageId: "message-1", delta: "完成啦 😊" },
+      {
+        type: "pet-action-suggested",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        intent: {
+          schemaVersion: 1,
+          conversationId: "conversation-1",
+          suiteId: "suite-1",
+          source: "llm-tool-call",
+          reason: "assistant-reply",
+          actionToken: "expression-confused",
+          emotion: "confused",
+          confidence: 0.9,
+        },
+      },
+      { type: "chat-completed", conversationId: "conversation-1", messageId: "message-1" },
+    ])
+    expect(events.filter((event) => event.type === "pet-action-suggested")).toHaveLength(1)
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
   test("ignores provider-native pet action tool calls while runtime policy is disabled", async () => {
@@ -705,7 +758,8 @@ describe("AI Gateway text-only executor", () => {
     ])
   })
 
-  test("maps provider stream errors to a redacted recoverable failure", async () => {
+  test("maps unclassified stream exceptions to a redacted unknown failure", async () => {
+    const traceEvents: AppendAiChatTraceInput[] = []
     const runTextStream: AiTextStreamRunner = async function* () {
       yield "partial"
       throw new Error("Authorization: Bearer secret-openai-key")
@@ -720,6 +774,7 @@ describe("AI Gateway text-only executor", () => {
           providerId: "openai",
           modelId: "gpt-4.1-mini",
           credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          appendTrace(event) { traceEvents.push(event) },
           messages: [{ role: "user", content: "hello" }],
         },
         runTextStream,
@@ -742,7 +797,7 @@ describe("AI Gateway text-only executor", () => {
         delta: "partial",
       },
       expectedChatFailedEvent({
-        error: "provider-unavailable",
+        error: "unknown",
         recoverable: true,
         providerId: "openai",
         modelId: "gpt-4.1-mini",
@@ -750,6 +805,10 @@ describe("AI Gateway text-only executor", () => {
       }),
     ])
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+    expect(traceEvents).toContainEqual(expect.objectContaining({
+      result: "failed", reason: "unknown",
+      payloadSummary: expect.objectContaining({ failedSource: "native-runner" }),
+    }))
   })
 
   test.each([
@@ -836,6 +895,8 @@ describe("AI Gateway text-only executor", () => {
       statusCode: 404,
       errorKind: "model-unavailable" as const,
       failureStage: "chat-request" as const,
+      requestId: "chat-attempt-1",
+      causeCode: "model-not-found",
     }
     const runTextStream: AiTextStreamRunner = () =>
       failingTextStream(new AiTextStreamError("model-unavailable", "provider-response", diagnosticSummary))
@@ -881,6 +942,8 @@ describe("AI Gateway text-only executor", () => {
         diagnosticEndpointKind: "responses",
         diagnosticBaseURLOrigin: "https://api.example.com/v1",
         diagnosticStatusCode: 404,
+        requestId: "chat-attempt-1",
+        diagnosticCauseCode: "model-not-found",
       }),
     }))
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")

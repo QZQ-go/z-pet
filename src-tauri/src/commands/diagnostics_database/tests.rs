@@ -219,11 +219,7 @@ fn startup_prune_applies_time_and_count_retention() {
     for index in 0..(retention::DIAGNOSTICS_MAX_INFO_EVENTS + 5) {
         events::append_diagnostic_event(
             &connection,
-            &test_event(
-                &format!("info-{index:04}"),
-                &recent_info_created_at,
-                "info",
-            ),
+            &test_event(&format!("info-{index:04}"), &recent_info_created_at, "info"),
         )
         .expect("info event should append");
     }
@@ -250,8 +246,7 @@ fn startup_prune_applies_time_and_count_retention() {
     )
     .expect("old warn should append");
 
-    retention::prune_diagnostic_events_with_now(&connection, now)
-    .expect("prune should succeed");
+    retention::prune_diagnostic_events_with_now(&connection, now).expect("prune should succeed");
 
     let info_count: i64 = connection
         .query_row(

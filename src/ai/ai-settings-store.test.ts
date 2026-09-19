@@ -6,6 +6,7 @@ import {
   createMemoryAiSettingsStore,
   createStorageAiSettingsStore,
   sanitizeAiSettingsSnapshot,
+  resolveAiModelSelection,
 } from "./ai-settings-store"
 
 function createStorageStub(): Storage {
@@ -62,7 +63,7 @@ function withoutModelMetadata<T>(value: T): T {
     const next: Record<string, unknown> = {}
 
     for (const [key, item] of Object.entries(value)) {
-      if (key !== "models") {
+      if (key !== "models" && key !== "testRevision" && key !== "connectionTest") {
         next[key] = withoutModelMetadata(item)
       }
     }
@@ -184,9 +185,10 @@ describe("AI settings store", () => {
     })
 
     expect(withoutCredentialRefs(store.getSnapshot())).toEqual({
-      providerId: "gemini",
-      modelId: "gemini-2.5-flash",
-      apiFormat: "gemini-generate-content",
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      apiFormat: "openai-chat-completions",
+      baseURL: "http://localhost:11434/v1",
     })
     const configurations = store.getConfigurations()
     expect(configurations[configurations.length - 2]).toMatchObject({
@@ -268,7 +270,7 @@ describe("AI settings store", () => {
     ])
     expect(withoutCredentialRefs(store.getSnapshot())).toEqual({
       providerId: "openai-compatible",
-      modelId: "gpt-5.5",
+      modelId: "gpt-5.4",
       apiFormat: "openai-responses",
       baseURL: "https://rehdasu.cn/v1",
     })
@@ -754,7 +756,7 @@ describe("AI settings store", () => {
     })
   })
 
-  test("deletes configurations and keeps a valid active snapshot", () => {
+  test("deletes configurations without silently selecting another connection", () => {
     const store = createMemoryAiSettingsStore()
     const anthropicConfig = store.saveConfiguration({
       providerId: "anthropic",
@@ -781,10 +783,152 @@ describe("AI settings store", () => {
         baseURL: "http://localhost:11434/v1",
       },
     ])
-    expect(withoutCredentialRefs(store.getSnapshot())).toEqual({
-      providerId: "openai-compatible",
-      modelId: "local-model",
-      baseURL: "http://localhost:11434/v1",
+    expect(store.getLastUsedModel()).toBeNull()
+    expect(resolveAiModelSelection(store)).toBeUndefined()
+  })
+})
+
+describe("conversation model selections", () => {
+  test("saving or testing a second connection never changes the last-used model", () => {
+    const store = createMemoryAiSettingsStore()
+    const first = store.saveConfiguration({ providerId: "openai", modelId: "first" })
+    const second = store.saveConfiguration({ providerId: "anthropic", modelId: "second" })
+    const selected = { configurationId: first.id, modelId: "first" }
+    expect(store.getLastUsedModel()).toEqual(selected)
+    store.recordConnectionTest(second.id, { modelId: "second", ok: false, testedAt: "2026-09-16T06:00:00Z", errorKind: "invalid-credential" }, second.testRevision)
+    expect(resolveAiModelSelection(store)?.id).toBe(first.id)
+    expect(store.getLastUsedModel()).toEqual(selected)
+    store.setLastUsedModel({ configurationId: second.id, modelId: "second" })
+    expect(resolveAiModelSelection(store)?.id).toBe(second.id)
+    expect(store.getConfigurations().find((item) => item.id === first.id)?.modelId).toBe("first")
+  })
+
+  test("resolves explicit session, fixed default and recent selections independently", () => {
+    const store = createMemoryAiSettingsStore()
+    const first = store.saveConfiguration({ providerId: "openai", modelId: "first", modelIds: ["first", "alternate"] })
+    const second = store.saveConfiguration({ providerId: "anthropic", modelId: "second" })
+    store.setDefaultChatModel({ configurationId: first.id, modelId: "alternate" })
+    store.setLastUsedModel({ configurationId: second.id, modelId: "second" })
+    expect(resolveAiModelSelection(store)?.modelId).toBe("alternate")
+    expect(resolveAiModelSelection(store, store.getLastUsedModel())?.modelId).toBe("second")
+    expect(resolveAiModelSelection(store, null)).toBeUndefined()
+    expect(store.getConfigurations()[0].modelId).toBe("first")
+    store.setDefaultChatModel(null)
+    expect(resolveAiModelSelection(store)?.modelId).toBe("second")
+  })
+
+  test("preserves absent selection and rejects deleted or disabled references without fallback", () => {
+    const store = createMemoryAiSettingsStore({
+      activeConfigurationId: null,
+      configurations: [{ providerId: "openai", modelId: "first" }],
     })
+    const first = store.getConfigurations()[0]
+    expect(resolveAiModelSelection(store)).toBeUndefined()
+    const explicit = { configurationId: first.id, modelId: "first" }
+    expect(resolveAiModelSelection(store, explicit)?.modelId).toBe("first")
+    store.setLastUsedModel(explicit)
+    store.setDefaultChatModel(explicit)
+    store.saveConfiguration({ ...first, models: [{ id: "first", enabled: false, source: "manual" }] })
+    expect(resolveAiModelSelection(store, explicit)).toBeUndefined()
+    expect(resolveAiModelSelection(store)).toBeUndefined()
+    expect(store.getDefaultChatModel()).toBeNull()
+    store.deleteConfiguration(first.id)
+    store.saveConfiguration({ providerId: "anthropic", modelId: "replacement" })
+    expect(resolveAiModelSelection(store, explicit)).toBeUndefined()
+    expect(resolveAiModelSelection(store)).toBeUndefined()
+  })
+
+  test("only automatically resolves a sole enabled candidate when no choice was ever recorded", () => {
+    const single = createMemoryAiSettingsStore({ configurations: [{ providerId: "openai", modelId: "only" }] })
+    expect(resolveAiModelSelection(single)?.modelId).toBe("only")
+    single.setLastUsedModel(null)
+    expect(resolveAiModelSelection(single)).toBeUndefined()
+    expect(resolveAiModelSelection(createMemoryAiSettingsStore())).toBeUndefined()
+    const multiple = createMemoryAiSettingsStore({ configurations: [{ providerId: "openai", modelId: "one", modelIds: ["one", "two"] }] })
+    expect(resolveAiModelSelection(multiple)).toBeUndefined()
+  })
+
+  test("migrates legacy activation into last used and preserves explicit null across reload", () => {
+    const storage = createStorageStub()
+    storage.setItem(AI_SETTINGS_KEY, JSON.stringify({ activeConfigurationId: "old", configurations: [
+      { id: "old", providerId: "openai", modelId: "original" },
+      { id: "alternate", providerId: "openai", modelId: "alternate" },
+    ] }))
+    const store = createStorageAiSettingsStore(storage)
+    expect(store.getLastUsedModel()).toEqual({ configurationId: store.getConfigurations()[0].id, modelId: "original" })
+    store.setLastUsedModel(null)
+    const reloaded = createStorageAiSettingsStore(storage)
+    expect(reloaded.getLastUsedModel()).toBeNull()
+    expect(resolveAiModelSelection(reloaded)).toBeUndefined()
+    expect(JSON.parse(storage.getItem(AI_SETTINGS_KEY)!)).not.toHaveProperty("activeConfigurationId")
+  })
+
+  test.each([
+    ["openrouter__openai%2Fgpt-4o-mini__", { providerId: "openrouter", modelId: "openai/gpt-4o-mini" }],
+    ["openai-compatible__local__format%3Aopenai-chat-completions__https%3A%2F%2Fexample.com%2Fv1", {
+      providerId: "openai-compatible", modelId: "local", apiFormat: "openai-chat-completions", baseURL: "https://example.com/v1",
+    }],
+  ])("recovers the selected legacy model ID %s when entries omit their id", (activeConfigurationId, selected) => {
+    const storage = createStorageStub()
+    storage.setItem(AI_SETTINGS_KEY, JSON.stringify({
+      activeConfigurationId,
+      configurations: [{ providerId: "anthropic", modelId: "unselected" }, selected],
+    }))
+    const store = createStorageAiSettingsStore(storage)
+    expect(resolveAiModelSelection(store)).toMatchObject(selected)
+    expect(store.getLastUsedModel()).toEqual({ configurationId: store.getConfigurations()[1].id, modelId: selected.modelId })
+    store.setDefaultChatModel(null)
+    expect(resolveAiModelSelection(createStorageAiSettingsStore(storage))).toMatchObject(selected)
+  })
+
+  test("does not recover an unrelated deleted legacy ID by selecting the first connection", () => {
+    const store = createMemoryAiSettingsStore({
+      activeConfigurationId: "openrouter__deleted-model__",
+      configurations: [{ providerId: "openrouter", modelId: "available-model" }],
+    })
+    expect(store.getLastUsedModel()).toBeNull()
+    expect(resolveAiModelSelection(store)).toBeUndefined()
+  })
+
+  test("keeps stable connection identity, credentials and route metadata when selecting or editing", () => {
+    const store = createMemoryAiSettingsStore()
+    const original = store.saveConfiguration({
+      providerId: "openai-compatible", serviceName: "Bridge", modelId: "default", baseURL: "https://example.com/v1", apiFormat: "openai-responses",
+      models: [{ id: "alternate", enabled: true, source: "manual", apiFormat: "anthropic-messages", upstreamModelId: "claude-custom", supportsVision: true }],
+    })
+    const selection = { configurationId: original.id, modelId: "alternate" }
+    const resolved = resolveAiModelSelection(store, selection)!
+    expect(resolved).toMatchObject({ id: original.id, credentialRef: original.credentialRef, modelId: "alternate", apiFormat: "openai-responses" })
+    expect(resolved.models.find((model) => model.id === "alternate")).toMatchObject({ apiFormat: "anthropic-messages", upstreamModelId: "claude-custom", supportsVision: true })
+    store.setLastUsedModel(selection)
+    const edited = store.saveConfiguration({ ...original, serviceName: "Renamed", baseURL: "https://new.example.com/v1" })
+    expect(edited.id).toBe(original.id)
+    expect(edited.credentialRef).toBe(original.credentialRef)
+    expect(store.getConfigurations()).toHaveLength(1)
+    expect(resolveAiModelSelection(store, selection)?.baseURL).toBe("https://new.example.com/v1")
+    expect(createMemoryAiSettingsStore({ configurations: store.getConfigurations(), lastUsedModel: selection }).getLastUsedModel()).toEqual(selection)
+  })
+
+  test("persists only sanitized historical test data and rejects stale diagnostics after every save", () => {
+    const storage = createStorageStub()
+    const store = createStorageAiSettingsStore(storage)
+    const original = store.saveConfiguration({ providerId: "openai", modelId: "first" })
+    const result = { modelId: "first", ok: false, testedAt: "2026-09-16T06:00:00Z", errorKind: "invalid-credential" as const, rawResponse: "secret" }
+    expect(store.recordConnectionTest(original.id, result, original.testRevision)).toBe(true)
+    expect(store.getConfigurations()[0].connectionTest).toEqual({ modelId: "first", ok: false, testedAt: "2026-09-16T06:00:00.000Z", errorKind: "invalid-credential" })
+    expect(storage.getItem(AI_SETTINGS_KEY)).not.toContain("secret")
+    expect(resolveAiModelSelection(store)?.id).toBe(original.id)
+    const edited = store.saveConfiguration(original)
+    expect(edited.testRevision).toBeGreaterThan(original.testRevision)
+    expect(edited.connectionTest).toBeUndefined()
+    expect(store.recordConnectionTest(original.id, result, original.testRevision)).toBe(false)
+    expect(store.recordConnectionTest(original.id, { ...result, modelId: "missing" }, edited.testRevision)).toBe(false)
+    expect(store.getConfigurations()[0].connectionTest).toBeUndefined()
+    expect(store.recordConnectionTest(original.id, { ...result, ok: true }, edited.testRevision)).toBe(true)
+    const reloaded = createStorageAiSettingsStore(storage)
+    expect(reloaded.getConfigurations()[0].connectionTest).toEqual({ modelId: "first", ok: true, testedAt: "2026-09-16T06:00:00.000Z" })
+    const clone = reloaded.getConfigurations()[0]
+    clone.connectionTest!.ok = false
+    expect(reloaded.getConfigurations()[0].connectionTest?.ok).toBe(true)
   })
 })

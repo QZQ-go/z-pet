@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-03
+> 最后更新：2026-09-18
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -30,7 +30,7 @@
 
 ## 默认 Provider 与 OpenAI-compatible 配置
 
-当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`。Ollama、LM Studio、llama.cpp 和 vLLM 这类本地服务也不新增 provider id，而是作为用户可见 service preset 映射到 `openai-compatible + localhost API 根路径 + openai-chat-completions`，并由 service preset catalog 的 credential policy 表达无需或可选 API key。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint；用户粘贴完整 `/chat/completions`、`/messages`、`/responses` 或 `/models` 时会规整为 API 根路径。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线；连接内单个模型也可以通过 `AiConnectionModel.apiFormat` 覆盖连接默认，例如 OpenCode Go 下的 `minimax-m2.7` 可走 `anthropic-messages`，而 `deepseek-v4-flash` 继续继承 `openai-chat-completions`。
+当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`，当前推荐 `deepseek-flash` 和 `kimi-k3` 两个订阅模型。OpenCode Go 的原生请求、连接测试和模型发现还会附带固定的 `x-opencode-session: z-pet` 会话头，这是该订阅入口要求的非敏感协议兼容字段。远端 `/models` 可能返回订阅范围外的更宽模型目录，设置界面因此只把供应商事实源明确列出的订阅模型作为内置推荐。Ollama、LM Studio、llama.cpp 和 vLLM 这类本地服务也不新增 provider id，而是作为用户可见 service preset 映射到 `openai-compatible + localhost API 根路径 + openai-chat-completions`，并由 service preset catalog 的 credential policy 表达无需或可选 API key。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint；用户粘贴完整 `/chat/completions`、`/messages`、`/responses` 或 `/models` 时会规整为 API 根路径。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线；连接内单个模型也可以通过 `AiConnectionModel.apiFormat` 覆盖连接默认，而 OpenCode Go 当前两个推荐模型都继承 `openai-chat-completions`。
 
 凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。服务预设的 credential policy 只决定当前连接是否必须有 key；`none` 的本地兼容路线不读取本机凭据，也不发送 Authorization header，`optional` 的路线有 key 则使用、无 key 也允许继续。OpenCode 本机配置文件和 auth store 不作为 z-pet 运行时依赖；OpenCode Go service preset 只提供 z-pet 自己保存的默认 base URL、请求格式和模型推荐。
 
@@ -40,7 +40,7 @@
 
 ### Execution Location
 
-OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊天请求执行位置固定为：**Tauri-side `ai_complete_text_chat` command**。
+OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊天请求执行位置是 Tauri-side `ai_stream_text_chat`（流式 Channel）与 `ai_complete_text_chat`（非流式）命令。
 
 原因是桌面端真实运行时需要避开 WebView/CORS 差异，并把 API key 的读取收口到 Rust/local credentials 边界。TypeScript AI Gateway 仍是应用级入口：它校验 provider、解析 credential 状态、调用 runner，并把结果转成 `ai-chat-runtime-events.done.md` 定义的事件；Rust command 只处理 provider 请求、模型兼容转换和脱敏错误类别。
 
@@ -63,6 +63,38 @@ OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊
 - `src/chat/pet-chat-ai-responder.ts`
 - `src-tauri/src/commands/ai.rs`
 - `src-tauri/src/commands/ai/`
+
+### Pi Execution Layer
+
+macOS 可通过本机 `pi-runtime.json` 或 `ZPET_AI_BACKEND=pi` 显式启用 Pi；开发入口为 `npm run dev:pet:pi`。官方 OpenCode Go Chat Completions、`deepseek-flash` / `kimi-k3` 的文本请求进入 Pi，优先于 genai 分支。安装包包含独立执行资源与固定版本私有 Node 24；用户无需准备运行时。文件助理在受支持的兼容 Chat Completions 纯文本路线自动启用，完整配置、能力矩阵、打包与生命周期见 [Pi 执行层](./pi-execution-layer.done.md)。
+
+Pi 使用 `@earendil-works/pi-agent-core` 与 `@earendil-works/pi-ai` 0.85.1，Agent 管理本次请求生命周期，模型 SDK 执行 HTTP / SSE。每次调用新建 Node 进程，借用既有本机凭据、persona / 历史投影和 Channel 事件；不读取 Pi / OpenCode 配置、不保存额外会话。图片在请求前选择既有 native / genai；结构化桌宠动作工具明确拒绝，避免 legacy 流式实现忽略 tools。已选择 Pi 的文本请求失败不会自动重放到其他后端。标题等非流式请求收集同一 Pi 流，始终没有文件工具权限。
+
+macOS debug 模式可通过 `--pi-file-tools` 为 `pet-chat` 窗口的 Pi 请求启用唯一 `create_text_file`：Pi Agent 调度、Rust broker 执行，目录固定为宿主 Desktop 下的 `z-pet-pi-test`。只允许新建至多 16 KiB 的单层 ASCII `.txt`，每轮最多 3 次工具 / 4 次模型调用，不覆盖或读取已有文件，不执行终端。双向 JSONL v2 严格校验工具 ID 和固定结果；工具 lifecycle 进入低敏 native diagnostics，不进入 Pet Runtime 或动作建议表。实现、风险与实测见 [ZP-2026-0021](../../tasks/done/ZP-2026-0021-pi-file-tool-experiment.md)。启动开关是开发者对该受限范围的授权，不是逐工具批准 UI 或 OS 沙箱。
+
+Pi npm 包是构建输入，打包后的 JavaScript 与完整第三方许可作为 Tauri 资源交付，不进入 WebView bundle。Windows / Linux 未启用；默认仍为 native，显式选择 Pi 后才替换匹配文本能力。许可边界、安装包与验收记录见 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)，早期真实聊天证据见 [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md)。
+
+### rust-genai Native Transport
+
+自 2026-09-13 起，native transport 开始迁移到稳定版 `genai = 0.6.5`（MIT OR Apache-2.0）。第一切片见 [ZP-2026-0019](../../tasks/doing/ZP-2026-0019-rust-genai-chat-transport.md)，代码位于 `src-tauri/src/commands/ai/genai_transport/`。
+
+- 路由只匹配 `openai-compatible + openai-chat-completions + https://opencode.ai/zen/go/v1`，延续既有完整 endpoint 规整规则；当前推荐 `deepseek-flash`、`kimi-k3` 会进入新 transport。
+- 使用显式 `ServiceTarget` 提供 adapter、endpoint 和已有凭据，避免通过环境变量或模型名推断供应商。`x-opencode-session: z-pet` 由本项目通过 `ChatOptions.extra_headers` 提供；上游内置 Go adapter 本身不补此 header。
+- 沿用现有文本优先级、角色过滤、图片 metadata 和 data URL 校验，再生成 SDK 的 `ChatRequest` / `ContentPart`。图片能力是否对用户开放仍由 Gateway 的模型 metadata 决定，SDK 支持不等于模型支持。
+- `ai_stream_text_chat` 继续通过 Tauri Channel 发出 `started`、`text-delta`、`completed` / `cancelled`。原生 registry 管理身份和取消；等待首包或后续数据时也响应取消。流必须收到 SDK 终态且有可见文本；空响应、截断、解析失败不会被当作成功。
+- `ai_complete_text_chat` 也使用 SDK，保留旧非流式路径的 reasoning-only 文本 fallback 和凭据轮换行为。新 transport 的单次请求总时限为 120 秒，流式路径使用原有外层总超时。
+- SDK 的 HTTP 状态（包括流式嵌套错误）映射到既有错误种类与状态码。普通错误摘要不格式化或保存 SDK 原始错误；debug 流式请求的独立详细日志提取可识别的 HTTP status / body 及 SDK 错误详情，并经过凭据脱敏、图片省略和限额处理。
+- 工具开启、`minimax-` 前缀和带 `::` 的模型不进入首轮新路线：上游 Go adapter 会自动为 MiniMax 改用 Anthropic，且会去除模型 namespace；在支持矩阵验证前保留既有显式协议行为。其他服务商、连接测试、模型发现继续由原实现负责。
+
+当前预算只约束解析后的累计文本 / reasoning 内容（4 MiB）及总时间。SDK 内部原始 HTTP body、错误 body 和未完整 SSE 帧仍缺乏读取前字节上限，不能把这一切片当作 [ZP-2026-0017](../../tasks/ready/ZP-2026-0017-native-ai-response-budget.md) 已完成；扩大到任意自定义 endpoint 前需统一解决该边界。SDK 使用 `reqwest 0.13`，现有 native adapter 仍使用 `0.12`，暂时共存；新增 TLS / 压缩依赖需纳入后续打包验证。
+
+### 开发环境请求证据
+
+`ai_stream_text_chat` 的 Pi、rust-genai 和 legacy HTTP 三条路线共享独立 requestId、请求阶段与终态。前端 `diagnosticContext` 将 trace / conversation / message 身份带入 native；未知内部错误保留 causeCode 和失败阶段，用户可见类别为 `unknown`。debug 默认创建受限详细 JSONL，`ZPET_CHAT_DIAGNOSTICS=off`、`0` 或 `false` 关闭，release 不能开启正文采集。
+
+三条路线都记录凭据解析后的 `request-assembled` 和归一化回复。legacy HTTP 额外记录实际 `request-body`、HTTP 错误和非流式响应正文；Pi 的 `worker-diagnostic` 包含 `provider.request` 实际 SDK 请求以及 HTTP 错误预览。genai 提供应用组装输入、可提取的 HTTP / SDK 错误详情与归一化回复，不承诺最终 wire request。原始 SSE 不逐 token 保存，回复先合并再脱敏。诊断文件的限额不替代上游 SDK 网络读取预算。
+
+正文与工具上下文属于私人开发证据，凭据脱敏、图片省略，普通低敏 SQLite 和剪贴板导出不读取它们。浏览器 / SDK fallback、非流式 `ai_complete_text_chat` 不在本次详细日志范围内。文件位置、7 天 / 200 请求 / 64 MiB / 单请求 4 MiB 预算、截断解释与 `npm run ops:chat-diagnostics -- --latest` 用法统一见 [本机诊断架构](../local-diagnostics.done.md)。
 
 ### Provider Registry
 
@@ -215,6 +247,7 @@ Provider Integration 层应把错误分成应用可理解的类别：
 - `rate-limited`：provider 返回限流
 - `request-timeout`：请求或流式响应超时
 - `unsupported-capability`：当前模型不支持请求所需能力
+- `unknown`：本地执行或未分类错误；已知 native 原因以受限 causeCode 和 failureStage 保留
 
 聊天 UI 可以展示这些类别；桌宠运行时可以把失败转成困惑、委屈或回到 idle。UI 不应直接展示 provider 原始错误中的敏感 header、key 片段或完整请求 payload。
 

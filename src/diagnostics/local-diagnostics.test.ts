@@ -330,7 +330,7 @@ describe("local diagnostics", () => {
 						endpointKind: "chat-completions",
 						baseURL: "https://api.example.com/v1",
 						credentialStatus: "configured",
-						status: "active",
+						status: "configured",
 					},
 				],
 			},

@@ -21,6 +21,7 @@ import {
 import {
   DEFAULT_PET_SCHEDULER_CONFIG,
   PET_FEEDBACK_DURATION_MS,
+  PET_PRESENCE_LEASE_TIMEOUT_MS,
   type PetRuntimeAvailableActionGroupMode,
   type PetRuntimeActionGroups,
   type PetRuntimeClickFeedbackDurationOverrides,
@@ -191,6 +192,7 @@ export function createPetRuntime({
   let activeRuntimeActionGroup: PetActionEditorActionGroup | null = null;
   let activeRuntimeActionToken: PetRuntimeActionGroupMode | null = null;
   let activeRuntimeActionGroupId: string | undefined;
+  let activePresenceLeaseId: string | undefined;
   let animationGeneration = 0;
   const materialShuffleBags = new Map<string, RuntimeMaterialShuffleBag>();
   let lastVisualSlot: PetMode = initialState.mode;
@@ -332,6 +334,7 @@ export function createPetRuntime({
     activeRuntimeActionGroup = null;
     activeRuntimeActionToken = null;
     activeRuntimeActionGroupId = undefined;
+    activePresenceLeaseId = undefined;
     activePreviewPlaybackMode = null;
   }
 
@@ -450,6 +453,7 @@ export function createPetRuntime({
     actionGroupId?: string,
   ): void {
     activeRuntimeActionToken = actionToken;
+    activePresenceLeaseId = undefined;
     activeRuntimeActionGroup = selectRuntimeMaterialForActionGroup(actionGroup);
     activeRuntimeActionGroupId = activeRuntimeActionGroup?.id ?? actionGroupId;
   }
@@ -457,7 +461,11 @@ export function createPetRuntime({
   function isActiveRuntimeActionGroupMatch(input: {
     actionToken: PetRuntimeActionGroupMode;
     actionGroupId?: string;
+    presenceLeaseId?: string;
   }): boolean {
+    if (input.presenceLeaseId !== undefined && input.presenceLeaseId !== activePresenceLeaseId) {
+      return false;
+    }
     if (activeRuntimeActionToken !== input.actionToken) {
       return false;
     }
@@ -933,6 +941,12 @@ export function createPetRuntime({
             actionGroupId: "feedback-thinking",
             actionToken: "feedback-thinking",
           },
+      "ai.presence.working": bindings?.["ai.presence.working"] === undefined
+        ? {
+            actionGroupId: "working",
+            actionToken: "working",
+          }
+        : bindings["ai.presence.working"],
     };
   }
 
@@ -1142,6 +1156,7 @@ export function createPetRuntime({
       idleAnimationDriver.detach();
       clearFeedbackReturnTimeout();
       clearContextMenuPoseReturnTimeout();
+      clearActiveRuntimeActionGroup();
     },
     async dispatch(command: PetRuntimeCommand): Promise<PetRuntimeCommandResult> {
       if (command.type === "set-interactive") {
@@ -1150,10 +1165,10 @@ export function createPetRuntime({
       }
 
       if (command.type === "interrupt-rest-cycle") {
+        const shouldReturn = isTemporaryMode(state.mode) || activePresenceLeaseId !== undefined;
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         clearActiveRuntimeActionGroup();
-        const shouldReturn = isTemporaryMode(state.mode);
         scheduler.interrupt();
 
         if (shouldReturn) {
@@ -1167,13 +1182,13 @@ export function createPetRuntime({
       }
 
       if (command.type === "refresh-rest-cycle") {
+        const shouldReturn = isTemporaryMode(state.mode) || activePresenceLeaseId !== undefined;
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         clearActiveRuntimeActionGroup();
-        const wasTemporaryMode = isTemporaryMode(state.mode);
         scheduler.interrupt();
 
-        if (wasTemporaryMode) {
+        if (shouldReturn) {
           clearActiveRuntimeActionGroup();
           applyTransitionPlan(
             orchestrator.handleIntent({ type: "scheduler-return" }),
@@ -1237,7 +1252,7 @@ export function createPetRuntime({
       }
 
       if (command.type === "update-scheduler-config") {
-        clearFeedbackReturnTimeout();
+        if (activePresenceLeaseId === undefined) clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.updateSchedulerConfig(command.schedulerConfig);
         return createAcceptedCommandResult();
@@ -1311,7 +1326,11 @@ export function createPetRuntime({
               group.slot === activeRuntimeActionGroup.slot,
           )
         ) {
-          clearActiveRuntimeActionGroup();
+          if (activePresenceLeaseId !== undefined) {
+            returnActiveActionGroupToIdle();
+          } else {
+            clearActiveRuntimeActionGroup();
+          }
         }
         return createAcceptedCommandResult();
       }
@@ -1321,6 +1340,8 @@ export function createPetRuntime({
         let clearedActiveFreeActivityActionGroup = false;
 
         if (
+          activePresenceLeaseId === undefined &&
+          isRestMode(state.mode) &&
           activeRuntimeActionGroup &&
           !freeActivityActionGroups.some(
             (group) =>
@@ -1333,6 +1354,7 @@ export function createPetRuntime({
         }
 
         const shouldReturnUnavailableRestMode =
+          activePresenceLeaseId === undefined &&
           isRestMode(state.mode) &&
           !freeActivityActionGroups.some((group) => group.slot === state.mode);
 
@@ -1386,13 +1408,16 @@ export function createPetRuntime({
           command.actionGroupId,
         );
         activePreviewPlaybackMode = command.previewPlaybackMode ?? null;
+        activePresenceLeaseId = command.presenceLeaseId;
         applyTransitionPlan(
           orchestrator.handleIntent({
             type: "play-action-group",
             target: command.actionToken,
           }),
         );
-        if (isTemporaryMode(command.actionToken)) {
+        if (activePresenceLeaseId !== undefined) {
+          scheduleActionGroupReturn(PET_PRESENCE_LEASE_TIMEOUT_MS);
+        } else if (isTemporaryMode(command.actionToken)) {
           scheduleActionGroupReturn(
             activeRuntimeActionGroup?.editable.durationMs,
           );
@@ -1403,7 +1428,7 @@ export function createPetRuntime({
         });
       }
 
-      if (command.type === "stop-action-group") {
+      if (command.type === "stop-action-group" || command.type === "renew-action-group-presence") {
         if (!isActiveRuntimeActionGroupMatch(command)) {
           return createIgnoredCommandResult({
             reason: "action-not-active",
@@ -1412,7 +1437,12 @@ export function createPetRuntime({
           });
         }
 
-        returnActiveActionGroupToIdle();
+        if (command.type === "renew-action-group-presence") {
+          // Renew only the timer: keep the selected material and animation intact.
+          scheduleActionGroupReturn(PET_PRESENCE_LEASE_TIMEOUT_MS);
+        } else {
+          returnActiveActionGroupToIdle();
+        }
         return createAcceptedCommandResult({
           actionToken: command.actionToken,
           actionGroupId: command.actionGroupId,

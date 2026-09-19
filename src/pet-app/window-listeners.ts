@@ -50,6 +50,7 @@ interface AttachPetWindowListenersOptions {
 		},
 	) => void;
 	refreshVisualBounds: (mode?: PetMode) => void;
+	shouldPersistWindowPosition?: () => boolean;
 }
 
 export function attachPetWindowListeners({
@@ -64,16 +65,24 @@ export function attachPetWindowListeners({
 	setLastAppliedWindowLayout,
 	applyPetScale,
 	refreshVisualBounds,
+	shouldPersistWindowPosition = () => true,
 }: AttachPetWindowListenersOptions): void {
 	void windowController.onFocusChanged(() => {});
 	void windowController.onVisibilityChanged?.((visible) => {
+		if (!visible) controlSurface.closeContextMenu?.();
 		runtime.setRenderingActive(visible);
 	});
 	void windowController.onMoved?.((position) => {
+		// Menu frames are temporary; only user positioning should be persisted.
+		if (!shouldPersistWindowPosition() || controlSurface.isContextMenuLayoutActive?.()) return;
 		persistPetHostPreference(() => preferencesService.setPetWindowPosition(position), 'legacy-window-position');
 		void windowController.saveWindowOuterPosition?.(position);
 	});
 	void windowController.onScaleChanged?.(() => {
+		if (controlSurface.isContextMenuLayoutActive?.()) {
+			controlSurface.closeContextMenu();
+			return;
+		}
 		const currentMode = getCurrentMode();
 		applyPetScale(getCurrentEffectivePetScale(), {
 			resizeLayoutActive: controlSurface.isResizeEditing(),

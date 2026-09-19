@@ -1,5 +1,6 @@
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core"
-import { createAiChatAbortError, throwIfAiChatAborted } from "./ai-chat-cancellation"
+import { createAiChatAbortError, isAiChatAbortError, throwIfAiChatAborted } from "./ai-chat-cancellation"
+import { isAiChatErrorKind } from "./ai-chat-events"
 
 import type {
   AiChatFailureDiagnosticSummary,
@@ -39,6 +40,7 @@ export type CreateTauriAiTextStreamRunnerInput = {
 }
 
 type TauriTextChatCommandArgs = {
+  suiteId?: string
   providerId: AiTextStreamRequest["providerId"]
   modelId: string
   apiFormat?: AiTextStreamRequest["apiFormat"]
@@ -47,19 +49,6 @@ type TauriTextChatCommandArgs = {
   baseUrl?: string
   enablePetActionTools: boolean
   messages: AiTextStreamRequest["messages"]
-}
-
-function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
-  return (
-    value === "missing-credential" ||
-    value === "invalid-credential" ||
-    value === "provider-unavailable" ||
-    value === "model-unavailable" ||
-    value === "rate-limited" ||
-    value === "request-timeout" ||
-    value === "unsupported-capability" ||
-    value === "unknown"
-  )
 }
 
 function readNativeChatError(error: unknown): {
@@ -81,15 +70,34 @@ function readNativeChatError(error: unknown): {
   const kind = error.kind ?? error.errorKind
   const source = error.source ?? error.failedSource
   const diagnosticSummary = readNativeChatDiagnosticSummary(error.diagnosticSummary)
-  if (!isAiChatErrorKind(kind)) {
+  if (typeof kind !== "string" && !diagnosticSummary) {
     return undefined
   }
 
+  const normalizedKind = isAiChatErrorKind(kind) ? kind : "unknown"
+  const causeCode = diagnosticSummary?.causeCode ?? readNativeCauseCode(error.causeCode) ?? readNativeCauseCode(kind)
+  const stage = diagnosticSummary?.failureStage
+  const localFailure = stage !== undefined && stage !== "chat-request" && stage !== "stream-parse"
   return {
-    kind,
-    source: source === "native-runner" ? "native-runner" : "provider-response",
-    diagnosticSummary,
+    kind: normalizedKind,
+    source: source === "native-runner" || localFailure || (normalizedKind === "unknown" && source !== "provider-response")
+      ? "native-runner" : "provider-response",
+    diagnosticSummary: {
+      ...diagnosticSummary,
+      errorKind: normalizedKind,
+      ...(causeCode ? { causeCode } : {}),
+    },
   }
+}
+
+function readNativeCauseCode(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 96 || value.startsWith("sk-")) return undefined
+  return /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(value) ? value : undefined
+}
+
+function readNativeRequestId(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 128 || value.startsWith("sk-")) return undefined
+  return /^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$/.test(value) ? value : undefined
 }
 
 function isAiChatFailureStage(value: unknown): value is AiChatFailureStage {
@@ -97,7 +105,12 @@ function isAiChatFailureStage(value: unknown): value is AiChatFailureStage {
     value === "credential" ||
     value === "request-build" ||
     value === "chat-request" ||
-    value === "stream-parse"
+    value === "stream-parse" ||
+    value === "worker-start" ||
+    value === "worker-protocol" ||
+    value === "worker-execution" ||
+    value === "channel" ||
+    value === "persistence"
   )
 }
 
@@ -118,6 +131,10 @@ function readNativeChatDiagnosticSummary(
   }
 
   const summary: Partial<AiChatFailureDiagnosticSummary> = {}
+  const requestId = readNativeRequestId(value.requestId)
+  const causeCode = readNativeCauseCode(value.causeCode)
+  if (requestId) summary.requestId = requestId
+  if (causeCode) summary.causeCode = causeCode
 
   if (typeof value.providerId === "string" && value.providerId.trim()) {
     summary.providerId = value.providerId.trim()
@@ -172,6 +189,8 @@ function createNativeChatFailureDiagnosticSummary(
     baseURLOrigin: partial?.baseURLOrigin ?? redactAiConnectionBaseURL(request.baseURL),
     credentialSource: partial?.credentialSource ?? "z-pet-local-file",
     ...(partial?.statusCode !== undefined ? { statusCode: partial.statusCode } : {}),
+    ...(partial?.requestId ? { requestId: partial.requestId } : {}),
+    ...(partial?.causeCode ? { causeCode: partial.causeCode } : {}),
     errorKind: partial?.errorKind ?? kind,
     failureStage: partial?.failureStage ?? "chat-request",
   }
@@ -189,6 +208,8 @@ function createTraceDiagnosticPayloadSummary(
     diagnosticCredentialSource: diagnosticSummary.credentialSource,
     diagnosticStatusCode: diagnosticSummary.statusCode,
     diagnosticFailureStage: diagnosticSummary.failureStage,
+    requestId: diagnosticSummary.requestId,
+    diagnosticCauseCode: diagnosticSummary.causeCode,
   }
 }
 
@@ -204,6 +225,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
   return {
     providerId: request.providerId,
     modelId: route.modelId,
+    ...(request.suiteId ? { suiteId: request.suiteId } : {}),
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
     credentialPolicy: request.credentialPolicy,
@@ -343,46 +365,103 @@ type NativeStreamEvent = {
   type?: unknown
   delta?: unknown
   intent?: unknown
+  executionId?: unknown
+  category?: unknown
+  outcome?: unknown
+  source?: unknown
+}
+
+function readExecutionId(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const executionId = value.trim()
+  return executionId.length > 0 && executionId.length <= 128 ? executionId : undefined
 }
 
 async function* streamNativeChatChannel(
   invoke: AiTauriTextChatInvoker,
   request: AiTextStreamRequest,
+  requestId: string,
 ): AsyncGenerator<AiTextStreamChunk> {
-  const requestId = request.trace?.traceId ?? `chat:${crypto.randomUUID()}`
-  let completed = false
-  let rejectChannel: ((error: unknown) => void) | undefined
+  let terminal: "completed" | "cancelled" | undefined
+  let commandSettled = false
   let commandError: unknown
   const queue: AiTextStreamChunk[] = []
   let wake: (() => void) | undefined
   const channel = new Channel<NativeStreamEvent>((event) => {
     if (event.requestId !== undefined && event.requestId !== requestId) return
+    if (terminal) return
     if (event.type === "text-delta" && typeof event.delta === "string") queue.push(event.delta)
     else if (event.type === "pet-action-suggestion") {
       const intent = parseNativePetActionSuggestion(event.intent)
-      if (intent) queue.push({ type: "pet-action-suggestion", intent })
-    } else if (event.type === "cancelled") rejectChannel?.(createAiChatAbortError())
-    else if (event.type === "completed") completed = true
+      if (intent) queue.push({
+        type: "pet-action-suggestion",
+        intent,
+        ...(event.source === "pi-pet-feedback" ? { trustedSource: "pi-pet-feedback" as const } : {}),
+      })
+    } else if (event.type === "chat-execution-started") {
+      const executionId = readExecutionId(event.executionId)
+      if (executionId && event.category === "work") {
+        queue.push({ type: "chat-execution-started", executionId, category: "work" })
+      }
+    } else if (event.type === "chat-execution-ended") {
+      const executionId = readExecutionId(event.executionId)
+      if (
+        executionId &&
+        event.category === "work" &&
+        (event.outcome === "succeeded" || event.outcome === "failed" || event.outcome === "cancelled")
+      ) {
+        queue.push({
+          type: "chat-execution-ended",
+          executionId,
+          category: "work",
+          outcome: event.outcome,
+        })
+      }
+    } else if (event.type === "cancelled") terminal ??= "cancelled"
+    else if (event.type === "completed") terminal ??= "completed"
     wake?.(); wake = undefined
   })
   const cancel = () => {
     void invoke(AI_TAURI_CANCEL_TEXT_CHAT_COMMAND, { requestId }).catch(() => undefined)
+    wake?.(); wake = undefined
   }
   request.signal?.addEventListener("abort", cancel, { once: true })
   const command = createTauriTextChatCommandArgs(request)
-  const pending = invoke(AI_TAURI_STREAM_TEXT_CHAT_COMMAND, { ...command, requestId, onEvent: channel as unknown as Record<string, unknown> })
-  void pending.catch((error) => { commandError = error; wake?.(); wake = undefined })
+  const pending = invoke(AI_TAURI_STREAM_TEXT_CHAT_COMMAND, {
+    ...command,
+    requestId,
+    ...(request.trace ? { diagnosticContext: {
+      traceId: request.trace.traceId,
+      conversationId: request.trace.conversationId,
+      messageId: request.trace.messageId,
+    } } : {}),
+    onEvent: channel as unknown as Record<string, unknown>,
+  })
+  // Abort may race with command registration. Re-send after registration dispatch,
+  // and always settle the local generator even when the native task is waiting.
+  if (request.signal?.aborted) cancel()
+  void pending.then(
+    () => { commandSettled = true; wake?.(); wake = undefined },
+    (error) => { commandSettled = true; commandError = error; wake?.(); wake = undefined },
+  )
   try {
-    while (!completed || queue.length) {
+    while (true) {
+      while (queue.length) yield queue.shift()!
+      if (terminal === "cancelled") throw createAiChatAbortError()
+      if (terminal === "completed") break
       throwIfAiChatAborted(request.signal)
       if (commandError !== undefined) throw commandError
-      if (!queue.length) await new Promise<void>((resolve, reject) => { wake = resolve; rejectChannel = reject })
-      while (queue.length) yield queue.shift()!
+      if (commandSettled) throw {
+        kind: "unknown",
+        source: "native-runner",
+        diagnosticSummary: { failureStage: "channel", causeCode: "native-stream-ended-without-terminal-event" },
+      }
+      await new Promise<void>((resolve) => { wake = resolve })
     }
     await pending
   } finally {
     request.signal?.removeEventListener("abort", cancel)
-    if (request.signal?.aborted) cancel()
+    if (terminal !== "completed") cancel()
   }
 }
 
@@ -406,11 +485,9 @@ export function createTauriAiTextStreamRunner(
       return
     }
 
+    // A retry of the same message is a new task and must not inherit its grants.
+    const requestId = streamInvoke ? `chat-${crypto.randomUUID()}` : undefined
     try {
-      if (streamInvoke) {
-        yield* streamNativeChatChannel(streamInvoke, request)
-        return
-      }
       request.trace?.appendTrace?.({
         traceId: request.trace.traceId,
         conversationId: request.trace.conversationId,
@@ -420,43 +497,37 @@ export function createTauriAiTextStreamRunner(
         sourceWindow: "tauri",
         payloadSummary: {
           runner: "native",
-          command: AI_TAURI_TEXT_CHAT_COMMAND,
+          command: streamInvoke ? AI_TAURI_STREAM_TEXT_CHAT_COMMAND : AI_TAURI_TEXT_CHAT_COMMAND,
+          ...(requestId ? { requestId } : {}),
           endpointKind: route.endpointKind,
           transport: route.transport,
           ...summarizeNativeRunnerRequest(request),
         },
       })
+      if (streamInvoke && requestId) {
+        yield* streamNativeChatChannel(streamInvoke, request, requestId)
+        return
+      }
       const response = await invoke(AI_TAURI_TEXT_CHAT_COMMAND, createTauriTextChatCommandArgs(request))
       yield* streamNativeChatResponse(response)
     } catch (error) {
-      const nativeError = readNativeChatError(error)
-      if (nativeError) {
-        const diagnosticSummary = createNativeChatFailureDiagnosticSummary(
-          request,
-          nativeError.kind,
-          nativeError.diagnosticSummary,
-        )
-        request.trace?.appendTrace?.({
-          traceId: request.trace.traceId,
-          conversationId: request.trace.conversationId,
-          messageId: request.trace.messageId,
-          step: "runner-dispatch",
-          result: "failed",
-          sourceWindow: "tauri",
-          reason: nativeError.kind,
-          payloadSummary: {
-            failedSource: nativeError.source,
-            errorKind: nativeError.kind,
-            ...createTraceDiagnosticPayloadSummary(diagnosticSummary),
-          },
-        })
-        throw new AiTextStreamError(
-          nativeError.kind,
-          nativeError.source,
-          diagnosticSummary,
-        )
+      if (isAiChatAbortError(error)) {
+        throw error
       }
 
+      const nativeError = readNativeChatError(error) ?? {
+        kind: "unknown" as const,
+        source: "native-runner" as const,
+        diagnosticSummary: {
+          causeCode: "native-invoke-failed",
+          failureStage: streamInvoke ? "channel" as const : "chat-request" as const,
+        },
+      }
+      const diagnosticSummary = createNativeChatFailureDiagnosticSummary(
+        request,
+        nativeError.kind,
+        { ...nativeError.diagnosticSummary, ...(requestId ? { requestId } : {}) },
+      )
       request.trace?.appendTrace?.({
         traceId: request.trace.traceId,
         conversationId: request.trace.conversationId,
@@ -464,16 +535,17 @@ export function createTauriAiTextStreamRunner(
         step: "runner-dispatch",
         result: "failed",
         sourceWindow: "tauri",
-        reason: "provider-unavailable",
+        reason: nativeError.kind,
         payloadSummary: {
-          failedSource: "provider-response",
-          errorKind: "provider-unavailable",
+          failedSource: nativeError.source,
+          errorKind: nativeError.kind,
+          ...createTraceDiagnosticPayloadSummary(diagnosticSummary),
         },
       })
       throw new AiTextStreamError(
-        "provider-unavailable",
-        "provider-response",
-        createNativeChatFailureDiagnosticSummary(request, "provider-unavailable"),
+        nativeError.kind,
+        nativeError.source,
+        diagnosticSummary,
       )
     }
   }

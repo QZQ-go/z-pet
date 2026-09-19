@@ -574,6 +574,17 @@ export function projectPetTriggerBindingsFromActionGroupsV2(
 		);
 
 		if (activeGroups.length === 0) {
+			const fallbackActionGroupId = fallbackBindings[token];
+			if (
+				token === "ai.presence.working" &&
+				fallbackActionGroupId &&
+				actionGroupsV2.groups.some((group) =>
+					group.lifecycle.state === "active" && group.id === fallbackActionGroupId,
+				)
+			) {
+				nextBindings[token] = fallbackActionGroupId;
+				continue;
+			}
 			nextBindings[token] = null;
 			continue;
 		}

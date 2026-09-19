@@ -1,10 +1,12 @@
-export const PET_CHAT_HISTORY_KEY = 'z-pet.chat-history.v1';
-export const MAX_PET_CHAT_HISTORY_SESSIONS = 50;
-export const MAX_PET_CHAT_HISTORY_MESSAGES_PER_SESSION = 200;
+import type { ConversationMessageOrigin, ConversationModelSelection } from './conversation-store';
+
+export const PET_CHAT_HISTORY_KEY = 'z-pet.chat-history.v2';
+export const OBSOLETE_PET_CHAT_HISTORY_KEY = 'z-pet.chat-history.v1';
 
 export type PetChatHistoryMessageRole = 'user' | 'assistant' | 'system';
 
 export type PetChatHistoryMessageMetadata = {
+  workRequestId?: string;
   provider?: string;
   model?: string;
   apiFormat?: string;
@@ -32,6 +34,8 @@ export type PetChatHistoryMessageAttachment = {
 };
 
 export type PetChatHistoryMessage = {
+  sequence?: number;
+  origin?: ConversationMessageOrigin;
   id: string;
   role: PetChatHistoryMessageRole;
   content: string;
@@ -43,12 +47,17 @@ export type PetChatHistoryMessage = {
 };
 
 export type PetChatHistorySession = {
+  linearHistory?: boolean;
+  historyRevision?: number;
+  forkedFrom?: ConversationMessageOrigin;
+  suiteId?: string;
   id: string;
   title: string;
   titleSource?: 'default' | 'first-user-message' | 'ai-generated' | 'user-renamed';
   titleGeneratedAt?: string;
   titleGenerationModelId?: string;
   titleGenerationErrorCode?: string;
+  modelSelection?: ConversationModelSelection;
   createdAt: string;
   updatedAt: string;
   currentMessageId?: string;
@@ -56,23 +65,23 @@ export type PetChatHistorySession = {
 };
 
 export type PetChatHistorySnapshot = {
-  schemaVersion: 1;
+  schemaVersion: 2;
   activeSessionId?: string;
   sessions: PetChatHistorySession[];
 };
 
 export type PetChatHistoryStore = {
   getSnapshot: () => PetChatHistorySnapshot;
-  setSnapshot: (snapshot: unknown) => void;
+  setSnapshot: (snapshot: unknown, options?: { strict?: boolean }) => void;
   upsertSession: (session: unknown) => PetChatHistorySession | undefined;
   deleteSession: (sessionId: string) => void;
 };
 
-export type PetChatHistoryStorage = Pick<Storage, 'getItem' | 'setItem'>;
+export type PetChatHistoryStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 function createEmptyPetChatHistorySnapshot(): PetChatHistorySnapshot {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     sessions: [],
   };
 }
@@ -152,6 +161,8 @@ function normalizeOptionalString(value: unknown): string | undefined {
 function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undefined {
   const candidate = readRecord(value);
   const metadata: PetChatHistoryMessageMetadata = {};
+  const workRequestId = readString(candidate.workRequestId);
+  if (workRequestId) metadata.workRequestId = workRequestId;
   const provider = readString(candidate.provider);
   const model = readString(candidate.model);
   const apiFormat = readString(candidate.apiFormat);
@@ -235,17 +246,27 @@ function sanitizeImageAttachment(value: unknown, sessionId: string, messageId: s
   return attachment;
 }
 
+function sanitizeOrigin(value: unknown): ConversationMessageOrigin | undefined {
+  const candidate = readRecord(value);
+  const sessionId = readString(candidate.sessionId);
+  const messageId = readString(candidate.messageId);
+  return sessionId && messageId ? { sessionId, messageId } : undefined;
+}
+
+function readNonNegativeInteger(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
 function sanitizeMessage(value: unknown, sessionId: string, fallbackCreatedAt: string): PetChatHistoryMessage | undefined {
   const candidate = readRecord(value);
   const id = readStringFromUnknown(candidate.id);
-  const legacyText = readString(candidate.text);
-  const content = readString(candidate.content) || legacyText;
+  const content = readString(candidate.content);
   const rawAttachments = Array.isArray(candidate.attachments) ? candidate.attachments : [];
   const attachments = rawAttachments
     .map((attachment) => sanitizeImageAttachment(attachment, sessionId, id, fallbackCreatedAt))
     .filter((attachment): attachment is PetChatHistoryMessageAttachment => Boolean(attachment));
 
-  if (!id || (!content && attachments.length === 0)) {
+  if (!id) {
     return undefined;
   }
 
@@ -256,6 +277,10 @@ function sanitizeMessage(value: unknown, sessionId: string, fallbackCreatedAt: s
     createdAt: normalizeDateString(candidate.createdAt, fallbackCreatedAt),
     includeInAiHistory: typeof candidate.includeInAiHistory === 'boolean' ? candidate.includeInAiHistory : true,
   };
+  const sequence = readNonNegativeInteger(candidate.sequence);
+  const origin = sanitizeOrigin(candidate.origin);
+  if (sequence !== undefined) message.sequence = sequence;
+  if (origin) message.origin = origin;
   const parentId = readStringFromUnknown(candidate.parentId);
   const metadata = sanitizeMetadata(candidate.metadata);
 
@@ -272,21 +297,6 @@ function sanitizeMessage(value: unknown, sessionId: string, fallbackCreatedAt: s
   return message;
 }
 
-function limitMessages(messages: PetChatHistoryMessage[]): PetChatHistoryMessage[] {
-  const retainedMessages = messages.slice(-MAX_PET_CHAT_HISTORY_MESSAGES_PER_SESSION);
-  const retainedMessageIds = new Set(retainedMessages.map((message) => message.id));
-
-  return retainedMessages.map((message) => {
-    if (!message.parentId || retainedMessageIds.has(message.parentId)) {
-      return message;
-    }
-
-    const messageWithoutParent: PetChatHistoryMessage = { ...message };
-    delete messageWithoutParent.parentId;
-    return messageWithoutParent;
-  });
-}
-
 function sanitizeSession(value: unknown): PetChatHistorySession | undefined {
   const candidate = readRecord(value);
   const id = readStringFromUnknown(candidate.id);
@@ -298,9 +308,12 @@ function sanitizeSession(value: unknown): PetChatHistorySession | undefined {
   const rawMessages = Array.isArray(candidate.messages) ? candidate.messages : [];
   const updatedAt = normalizeDateString(candidate.updatedAt, new Date(0).toISOString());
   const createdAt = normalizeDateString(candidate.createdAt, updatedAt);
-  const messages = limitMessages(rawMessages
+  const sanitizedMessages = rawMessages
     .map((message) => sanitizeMessage(message, id, updatedAt))
-    .filter((message): message is PetChatHistoryMessage => Boolean(message)));
+    .filter((message): message is PetChatHistoryMessage => Boolean(message));
+  const messages = sanitizedMessages
+    .sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))
+    .map((message, sequence, ordered) => ({ ...message, sequence, parentId: ordered[sequence - 1]?.id }));
   const session: PetChatHistorySession = {
     id,
     title: readString(candidate.title) || '未命名会话',
@@ -308,7 +321,20 @@ function sanitizeSession(value: unknown): PetChatHistorySession | undefined {
     updatedAt,
     messages,
   };
-  const currentMessageId = readStringFromUnknown(candidate.currentMessageId) || messages[messages.length - 1]?.id;
+  session.linearHistory = true;
+  const revision = readNonNegativeInteger(candidate.historyRevision);
+  session.historyRevision = revision ?? 0;
+  const forkedFrom = sanitizeOrigin(candidate.forkedFrom);
+  if (forkedFrom) session.forkedFrom = forkedFrom;
+  const suiteId = readString(candidate.suiteId);
+  if (suiteId) session.suiteId = suiteId;
+  const rawSelection = readRecord(candidate.modelSelection);
+  const configurationId = readString(rawSelection.configurationId);
+  const modelId = readString(rawSelection.modelId);
+  if (configurationId && modelId) {
+    session.modelSelection = { configurationId, modelId };
+  }
+  const currentMessageId = messages[messages.length - 1]?.id;
   const titleSource = normalizeTitleSource(candidate.titleSource);
   const titleGeneratedAt = normalizeOptionalDateString(candidate.titleGeneratedAt);
   const titleGenerationModelId = normalizeOptionalString(candidate.titleGenerationModelId);
@@ -335,12 +361,15 @@ function sanitizeSession(value: unknown): PetChatHistorySession | undefined {
 
 function cloneSnapshot(snapshot: PetChatHistorySnapshot): PetChatHistorySnapshot {
   const clonedSnapshot: PetChatHistorySnapshot = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     sessions: snapshot.sessions.map((session) => ({
       ...session,
+      modelSelection: session.modelSelection ? { ...session.modelSelection } : undefined,
+      forkedFrom: session.forkedFrom ? { ...session.forkedFrom } : undefined,
       messages: session.messages.map((message) => ({
         ...message,
         metadata: message.metadata ? { ...message.metadata } : undefined,
+        origin: message.origin ? { ...message.origin } : undefined,
         attachments: message.attachments?.map((attachment) => ({ ...attachment })),
       })),
     })),
@@ -359,11 +388,10 @@ export function sanitizePetChatHistorySnapshot(value: unknown): PetChatHistorySn
   const sessions = rawSessions
     .map(sanitizeSession)
     .filter((session): session is PetChatHistorySession => Boolean(session))
-    .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
-    .slice(0, MAX_PET_CHAT_HISTORY_SESSIONS);
+    .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
   const activeSessionId = readStringFromUnknown(candidate.activeSessionId);
   const snapshot: PetChatHistorySnapshot = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     sessions,
   };
 
@@ -376,14 +404,14 @@ export function sanitizePetChatHistorySnapshot(value: unknown): PetChatHistorySn
 
 function createPetChatHistoryStoreApi(
   readSnapshot: () => PetChatHistorySnapshot,
-  writeSnapshot: (snapshot: PetChatHistorySnapshot) => void,
+  writeSnapshot: (snapshot: PetChatHistorySnapshot, strict?: boolean) => void,
 ): PetChatHistoryStore {
   return {
     getSnapshot() {
       return cloneSnapshot(readSnapshot());
     },
-    setSnapshot(snapshot) {
-      writeSnapshot(sanitizePetChatHistorySnapshot(snapshot));
+    setSnapshot(snapshot, options) {
+      writeSnapshot(sanitizePetChatHistorySnapshot(snapshot), options?.strict);
     },
     upsertSession(session) {
       const sanitizedSession = sanitizeSession(session);
@@ -399,12 +427,14 @@ function createPetChatHistoryStoreApi(
         : [...snapshot.sessions, sanitizedSession];
 
       writeSnapshot({
-        schemaVersion: 1,
+        ...snapshot,
+        schemaVersion: 2,
         sessions,
       });
 
       return {
         ...sanitizedSession,
+        modelSelection: sanitizedSession.modelSelection ? { ...sanitizedSession.modelSelection } : undefined,
         messages: sanitizedSession.messages.map((message) => ({
           ...message,
           attachments: message.attachments?.map((attachment) => ({ ...attachment })),
@@ -415,7 +445,8 @@ function createPetChatHistoryStoreApi(
       const snapshot = readSnapshot();
 
 		writeSnapshot({
-			schemaVersion: 1,
+			...snapshot,
+			schemaVersion: 2,
 			activeSessionId: snapshot.activeSessionId === sessionId ? undefined : snapshot.activeSessionId,
 			sessions: snapshot.sessions.filter((session) => session.id !== sessionId),
 		});
@@ -435,6 +466,8 @@ export function createMemoryPetChatHistoryStore(seed?: unknown): PetChatHistoryS
 }
 
 export function createStoragePetChatHistoryStore(storage: PetChatHistoryStorage): PetChatHistoryStore {
+	// Development reset: the previous generation is explicitly discarded and never imported.
+	storage.removeItem(OBSOLETE_PET_CHAT_HISTORY_KEY);
 	const readSnapshot = (): PetChatHistorySnapshot => {
 		let stored: string | null;
 
@@ -449,7 +482,10 @@ export function createStoragePetChatHistoryStore(storage: PetChatHistoryStorage)
 		}
 
     try {
-      return sanitizePetChatHistorySnapshot(JSON.parse(stored));
+      const parsed: unknown = JSON.parse(stored);
+      return readRecord(parsed).schemaVersion === 2
+        ? sanitizePetChatHistorySnapshot(parsed)
+        : createEmptyPetChatHistorySnapshot();
     } catch {
       return createEmptyPetChatHistorySnapshot();
     }
@@ -457,10 +493,11 @@ export function createStoragePetChatHistoryStore(storage: PetChatHistoryStorage)
 
 	return createPetChatHistoryStoreApi(
 		readSnapshot,
-		(nextSnapshot) => {
+		(nextSnapshot, strict) => {
 			try {
 				storage.setItem(PET_CHAT_HISTORY_KEY, JSON.stringify(sanitizePetChatHistorySnapshot(nextSnapshot)));
-			} catch {
+			} catch (error) {
+				if (strict) throw error;
 				// Persisting chat history is best-effort: storage quota, browser privacy mode,
 				// or renderer storage failures must not interrupt the active chat session.
 			}

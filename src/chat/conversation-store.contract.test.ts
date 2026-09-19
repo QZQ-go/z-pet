@@ -72,6 +72,29 @@ export function runConversationStoreContractTests(
 			expect((await store.listSessions()).map((session) => session.id)).toEqual(['session-2']);
 		});
 
+		test('keeps model selections independent per session and preserves unavailable references', async () => {
+			const store = createStore();
+			const firstSelection = { configurationId: 'removed-connection', modelId: 'retired-model' };
+			const first = await store.createSession({ id: 'session-1', modelSelection: firstSelection });
+			await store.createSession({ id: 'session-2' });
+			firstSelection.modelId = 'mutated-input';
+			first.modelSelection!.modelId = 'mutated-output';
+			expect((await store.getSession({ sessionId: 'session-1' }))?.modelSelection).toEqual({
+				configurationId: 'removed-connection', modelId: 'retired-model',
+			});
+			expect((await store.getSession({ sessionId: 'session-2' }))?.modelSelection).toBeUndefined();
+			const nextSelection = { configurationId: 'another-connection', modelId: 'another-model' };
+			await store.setSessionModel({ sessionId: 'session-2', modelSelection: nextSelection, updatedAt: '2026-09-16T02:00:00.000Z' });
+			nextSelection.modelId = 'mutated-input';
+			const summaries = await store.listSessions();
+			expect(summaries.find((session) => session.id === 'session-2')).toMatchObject({
+				modelSelection: { configurationId: 'another-connection', modelId: 'another-model' },
+				updatedAt: '2026-09-16T02:00:00.000Z',
+			});
+			summaries.find((session) => session.id === 'session-1')!.modelSelection!.modelId = 'mutated-summary';
+			expect((await store.getSession({ sessionId: 'session-1' }))?.modelSelection?.modelId).toBe('retired-model');
+		});
+
 		test('conditionally updates automatic session titles without overriding user-renamed titles', async () => {
 			const store = createStore();
 
@@ -123,6 +146,15 @@ export function runConversationStoreContractTests(
 			}));
 		});
 
+		test('rejects an automatic title from an older history revision even when timestamps match', async () => {
+			const store = createStore();
+			await store.createSession({ id: 'title-history', titleSource: 'first-user-message', title: '原题' });
+			await store.appendMessage({ id: 'title-user', sessionId: 'title-history', role: 'user', content: '旧问题' });
+			const edited = await store.replaceTail({ sessionId: 'title-history', fromMessageId: 'title-user', expectedMessageIds: ['title-user'], expectedHistoryRevision: 0 });
+			expect(await store.updateSessionTitle({ sessionId: 'title-history', title: '旧路线标题', titleSource: 'ai-generated', expectedUpdatedAt: edited.updatedAt, expectedHistoryRevision: 0 })).toMatchObject({ applied: false });
+			expect((await store.getSession({ sessionId: 'title-history' }))?.title).toBe('原题');
+		});
+
 		test('stores low-sensitive title generation failure metadata without changing fallback title ownership', async () => {
 			const store = createStore();
 
@@ -159,7 +191,7 @@ export function runConversationStoreContractTests(
 			}));
 		});
 
-		test('appends messages, preserves branch pointers, and supports content updates', async () => {
+		test('appends ordered messages and supports content updates', async () => {
 			const store = createStore();
 
 			await store.createSession({
@@ -197,7 +229,7 @@ export function runConversationStoreContractTests(
 
 			await store.setCurrentMessage({
 				sessionId: 'session-1',
-				messageId: userMessage.id,
+				messageId: assistantMessage.id,
 				updatedAt: '2026-05-25T01:04:00.000Z',
 			});
 
@@ -212,7 +244,7 @@ export function runConversationStoreContractTests(
 					apiFormat: 'openai-chat-completions',
 				},
 			});
-			expect(session?.currentMessageId).toBe('message-1');
+			expect(session?.currentMessageId).toBe('message-2');
 			expect(session?.messages).toEqual([
 				expect.objectContaining({
 					id: 'message-1',
@@ -231,7 +263,7 @@ export function runConversationStoreContractTests(
 			expect(await store.listSessions()).toEqual([
 				expect.objectContaining({
 					id: 'session-1',
-					currentMessageId: 'message-1',
+					currentMessageId: 'message-2',
 					messageCount: 2,
 					preview: '收到，我们先把 repository contract 和 schema registry 稳住。',
 					updatedAt: '2026-05-25T01:04:00.000Z',
@@ -357,6 +389,7 @@ export function runConversationStoreContractTests(
 			await store.appendMessage({
 				id: 'message-2',
 				sessionId: 'session-1',
+				parentId: 'message-1',
 				role: 'assistant',
 				content: '普通回复不应进入失败诊断。',
 				createdAt: '2026-05-25T01:02:00.000Z',
@@ -369,6 +402,7 @@ export function runConversationStoreContractTests(
 			await store.appendMessage({
 				id: 'message-3',
 				sessionId: 'session-1',
+				parentId: 'message-2',
 				role: 'assistant',
 				content: '仍然缺少凭据。',
 				includeInAiHistory: false,
@@ -455,6 +489,49 @@ export function runConversationStoreContractTests(
 			expect(JSON.stringify(await store.listActionEvents())).not.toContain('Authorization');
 		});
 
+		test('replaces a linear tail atomically, rejects stale writes, and searches only retained messages', async () => {
+			const store = createStore();
+			await store.createSession({ id: 'linear' });
+			await store.appendMessage({ sessionId: 'linear', id: 'u1', role: 'user', content: 'original', createdAt: '2026-09-19T10:00:00Z' });
+			await store.appendMessage({ sessionId: 'linear', id: 'a1', parentId: 'u1', role: 'assistant', content: 'obsolete answer', createdAt: '2026-09-19T09:00:00Z' });
+			const guard = { sessionId: 'linear', expectedHistoryRevision: 0, expectedMessageIds: ['u1', 'a1'] };
+			await expect(store.replaceTail({ ...guard, expectedMessageIds: ['u1'], fromMessageId: 'u1' })).rejects.toThrow('CHAT_HISTORY_CONFLICT');
+			await expect(store.replaceTail({ ...guard, fromMessageId: 'u1', replacement: { sessionId: 'linear', id: 'u1', role: 'user', content: 'reuse ID' } })).rejects.toThrow('CHAT_HISTORY_CONFLICT');
+			expect((await store.getSession({ sessionId: 'linear' }))?.messages.map((message) => message.id)).toEqual(['u1', 'a1']);
+			const next = await store.replaceTail({ ...guard, fromMessageId: 'u1', replacement: { sessionId: 'linear', id: 'u2', role: 'user', content: 'edited' } });
+			expect(next).toMatchObject({ linearHistory: true, historyRevision: 1, currentMessageId: 'u2', messages: [{ id: 'u2', sequence: 0, content: 'edited' }] });
+			await expect(store.appendMessage({ sessionId: 'linear', id: 'late', parentId: 'u2', expectedHistoryRevision: 0, role: 'assistant', content: 'late stream' })).rejects.toThrow('CHAT_HISTORY_CONFLICT');
+			await expect(store.updateMessageContent({ sessionId: 'linear', messageId: 'u2', content: 'stale update', expectedHistoryRevision: 0 })).rejects.toThrow('CHAT_HISTORY_CONFLICT');
+			await expect(store.searchMessages({ query: 'obsolete' })).resolves.toEqual([]);
+			expect((await store.listSessions())[0]).toMatchObject({ messageCount: 1, preview: 'edited', historyRevision: 1 });
+			await store.appendMessage({ sessionId: 'linear', id: 'a2', parentId: 'u2', expectedHistoryRevision: 1, role: 'assistant', content: 'new answer' });
+			await expect(store.appendMessage({ sessionId: 'linear', parentId: 'u2', role: 'assistant', content: 'hidden sibling' })).rejects.toThrow('CHAT_HISTORY_CONFLICT');
+			await expect(store.setCurrentMessage({ sessionId: 'linear', messageId: 'u2' })).rejects.toThrow('CHAT_HISTORY_CONFLICT');
+			const retried = await store.replaceTail({ sessionId: 'linear', expectedHistoryRevision: 1, expectedMessageIds: ['u2', 'a2'], fromMessageId: 'a2' });
+			expect(retried.messages.map((message) => message.id)).toEqual(['u2']);
+			expect(retried.historyRevision).toBe(2);
+		});
+
+		test('forks an independent prefix with fresh IDs, inherited settings, and immutable work provenance', async () => {
+			const store = createStore();
+			await store.createSession({ id: 'source', suiteId: 'pet-1', modelSelection: { configurationId: 'provider-1', modelId: 'model-1' } });
+			await store.appendMessage({ sessionId: 'source', id: 'source-u', role: 'user', content: 'look', attachments: [{ id: 'source-image', kind: 'image', mediaType: 'image/png', displayName: 'one.png', sizeBytes: 3, storageRef: 'data:image/png;base64,AAAA', dataUrl: 'data:image/png;base64,AAAA' }] });
+			await store.appendMessage({ sessionId: 'source', id: 'source-a', parentId: 'source-u', role: 'assistant', content: 'done' });
+			const fork = await store.forkSession({ sessionId: 'source', messageId: 'source-u', expectedHistoryRevision: 0, expectedMessageIds: ['source-u', 'source-a'] });
+			expect(fork.id).not.toBe('source');
+			expect(fork).toMatchObject({ suiteId: 'pet-1', linearHistory: true, historyRevision: 0, forkedFrom: { sessionId: 'source', messageId: 'source-u' }, modelSelection: { configurationId: 'provider-1', modelId: 'model-1' } });
+			expect(fork.messages).toHaveLength(1);
+			expect(fork.messages[0].id).not.toBe('source-u');
+			expect(fork.messages[0].origin).toEqual({ sessionId: 'source', messageId: 'source-u' });
+			expect(fork.messages[0].attachments?.[0].id).not.toBe('source-image');
+			expect(fork.messages[0].attachments?.[0]).toMatchObject({ sessionId: fork.id, messageId: fork.messages[0].id, dataUrl: 'data:image/png;base64,AAAA' });
+			expect(await store.getActiveSessionId()).toBe('source');
+			const descendant = await store.forkSession({ sessionId: fork.id, messageId: fork.messages[0].id, expectedHistoryRevision: 0, expectedMessageIds: fork.messages.map((message) => message.id) });
+			expect(descendant.messages[0].origin).toEqual({ sessionId: 'source', messageId: 'source-u' });
+			await store.deleteSession({ sessionId: 'source' });
+			expect((await store.getSession({ sessionId: fork.id }))?.messages[0].attachments?.[0].dataUrl).toBe('data:image/png;base64,AAAA');
+		});
+
 		test('returns defensive clones so callers cannot mutate persisted state by reference', async () => {
 			const store = createStore();
 
@@ -538,8 +615,8 @@ describe('conversation store contracts', () => {
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 
-		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(4);
-		expect(getChatDatabaseMigrationStatements()).toHaveLength(4);
+		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(8);
+		expect(getChatDatabaseMigrationStatements()).toHaveLength(8);
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_meta');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_sessions');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_messages');

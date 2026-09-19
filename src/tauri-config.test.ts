@@ -1,6 +1,7 @@
 import { createFilter } from 'vite';
 import { describe, expect, it } from 'vitest';
 import tauriConfig from '../src-tauri/tauri.conf.json';
+import packageMetadata from '../package.json';
 import { resolvePetWindowLayout } from './pet-app/layout';
 
 interface TauriWindowConfig {
@@ -63,6 +64,16 @@ describe('tauri window config', () => {
     expect(hiddenStartupSize).toEqual({ width: 360, height: 480 });
     expect(effectiveRuntimeSize).toEqual({ width: 392, height: 512 });
     expect(hiddenStartupSize).not.toEqual(effectiveRuntimeSize);
+  });
+});
+
+describe('Pi runtime resource config', () => {
+  it('builds and maps the complete worker and license directory into app resources', () => {
+    expect(packageMetadata.scripts['build:pi']).toBe('node ops/pi/build-runtime.mjs');
+    expect(packageMetadata.scripts.build).toContain('npm run build:pi');
+    expect(tauriConfig.build.beforeDevCommand).toBe('npm run build:pi && npm run dev');
+    expect(tauriConfig.build.beforeBuildCommand).toBe('npm run build');
+    expect(tauriConfig.bundle.resources).toEqual({ 'resources/pi/': 'pi/' });
   });
 });
 

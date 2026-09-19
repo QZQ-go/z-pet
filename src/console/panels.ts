@@ -140,7 +140,7 @@ export const PET_CONSOLE_SECTIONS = [
 		visibleInNavigation: true,
 		title: "AI 设置",
 		eyebrow: "AI",
-		summary: "连接 provider、选择模型并保存本机凭据。",
+		summary: "管理聊天使用的服务与模型。",
 	},
 	{
 		id: "blueprint",
@@ -329,10 +329,14 @@ export function formatSuiteCardMeta(suite: PetSuite): string {
 	return `${overrideCount} 个图片覆盖 · ${createdActionGroupCount} 个新增动作组`;
 }
 
-function renderSuitePreview(summary: PetSuiteCardSummary): string {
+function renderSuitePreview(
+	summary: PetSuiteCardSummary,
+	menuMarkup: string,
+): string {
 	if (summary.primaryPreviewSrc) {
 		return `
-			<div class="pet-console-suite-card__preview" data-suite-preview>
+			<div class="pet-console-image-preview pet-console-suite-card__preview" data-suite-preview>
+				${menuMarkup}
 				${renderConsolePetPreviewStage({
 					slot: "idle",
 					name: `${summary.name} 静息状态预览`,
@@ -352,7 +356,8 @@ function renderSuitePreview(summary: PetSuiteCardSummary): string {
 	}
 
 	return `
-		<div class="pet-console-suite-card__preview pet-console-suite-card__preview--empty" data-suite-preview>
+		<div class="pet-console-image-preview pet-console-suite-card__preview pet-console-suite-card__preview--empty" data-suite-preview>
+			${menuMarkup}
 			<span>无预览</span>
 		</div>
 	`.trim();
@@ -417,9 +422,11 @@ export function renderSuiteDeleteConfirmation({
 					<p class="pet-console-section__eyebrow">Delete Suite</p>
 					<h3 id="suite-delete-title">删除「${suiteName}」？</h3>
 					<p>此操作会从本机套组列表移除「${suiteName}」。</p>
+					<p>助理空间和工作成果会保留在本机。删除前可打开空间保存位置；新桌宠不会继承这些资料或权限。</p>
 					${isDeletingActiveSuite ? "<p>删除后会自动切换到其他套组。</p>" : ""}
 				</div>
 				<div class="pet-console-suite-hero__actions">
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-open-workspace="${escapeHtml(pendingSuite.id)}">打开保留空间</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-delete-cancel>取消</button>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
 				</div>
@@ -465,10 +472,63 @@ export function renderPetSuitePanel({
 							const canResetSuite = isActiveSuite && suitePolicy.canResetFromTemplate;
 							const hasMenuActions = canDeleteSuite || canResetSuite;
 							const isMenuOpen = openMenuId === suite.id;
+							const menuMarkup = hasMenuActions
+								? `
+									<button
+										class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-image-preview__menu-trigger pet-console-suite-menu-trigger"
+										type="button"
+										data-suite-menu-trigger="${suiteId}"
+										aria-haspopup="menu"
+										aria-controls="suite-menu-${suiteId}"
+										aria-expanded="${isMenuOpen ? "true" : "false"}"
+										aria-label="更多操作"
+									>
+										⋯
+									</button>
+									<div
+										class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-suite-menu"
+										id="suite-menu-${suiteId}"
+										data-suite-menu="${suiteId}"
+										role="menu"
+										${isMenuOpen ? "" : "hidden"}
+									>
+										${
+											canResetSuite
+												? `
+													<button
+														class="pet-context-menu__action"
+														type="button"
+														data-suite-action="reset-from-template"
+														data-suite-id="${suiteId}"
+														role="menuitem"
+													>
+														恢复默认
+													</button>
+												`.trim()
+												: ""
+										}
+										${
+											canDeleteSuite
+												? `
+													<button
+														class="pet-context-menu__action"
+														type="button"
+														data-suite-action="delete"
+														data-suite-id="${suiteId}"
+														role="menuitem"
+													>
+														删除套组
+													</button>
+												`.trim()
+												: ""
+										}
+									</div>
+								`.trim()
+								: "";
 
 							return `
 								<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}">
-									${renderSuitePreview(summary)}
+									${renderSuitePreview(summary, menuMarkup)}
 									<div class="pet-console-suite-card__content">
 										<div class="pet-console-suite-card__title-row">
 											<h3 ${isActiveSuite ? "data-suite-active-name" : ""}>${suiteName}</h3>
@@ -476,7 +536,7 @@ export function renderPetSuitePanel({
 										</div>
 										${renderSuiteMetadata(summary)}
 									</div>
-									<div class="pet-console-suite-card__actions">
+									<div class="pet-console-suite-card__actions" ${isActiveSuite ? "hidden" : ""}>
 										${isActiveSuite ? "" : `
 												<button
 													class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}"
@@ -486,63 +546,6 @@ export function renderPetSuitePanel({
 													切换
 												</button>
 											`.trim()}
-										${
-											hasMenuActions
-												? `
-													<span class="pet-console-suite-menu-wrap">
-														<button
-															class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-suite-menu-trigger"
-															type="button"
-															data-suite-menu-trigger="${suiteId}"
-															aria-haspopup="menu"
-															aria-controls="suite-menu-${suiteId}"
-															aria-expanded="${isMenuOpen ? "true" : "false"}"
-															aria-label="更多操作"
-														>
-															⋯
-														</button>
-														<div
-															class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-suite-menu"
-															id="suite-menu-${suiteId}"
-															data-suite-menu="${suiteId}"
-															role="menu"
-															${isMenuOpen ? "" : "hidden"}
-														>
-															${
-																canResetSuite
-																	? `
-																		<button
-																			class="pet-context-menu__action"
-																			type="button"
-																			data-suite-action="reset-from-template"
-																			data-suite-id="${suiteId}"
-																			role="menuitem"
-																		>
-																			恢复默认
-																		</button>
-																	`.trim()
-																	: ""
-															}
-															${
-																canDeleteSuite
-																	? `
-															<button
-																class="pet-context-menu__action"
-																type="button"
-																data-suite-action="delete"
-																data-suite-id="${suiteId}"
-																role="menuitem"
-															>
-																删除套组
-															</button>
-																	`.trim()
-																	: ""
-															}
-														</div>
-													</span>
-												`.trim()
-												: ""
-										}
 									</div>
 								</article>
 							`;
@@ -921,13 +924,25 @@ export function getPetConsoleSectionMeta(sectionId: PetConsoleSection): (typeof 
 	);
 }
 
+function renderConsoleNavigationIcon(section: PetConsoleSection): string {
+	const icons: Partial<Record<PetConsoleSection, string>> = {
+		traits: '<circle cx="12" cy="8" r="3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+		suite: '<rect x="4" y="3" width="12" height="14" rx="2"/><path d="M9 21h9a2 2 0 0 0 2-2V8"/>',
+		ai: '<rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 10h.01M15 10h.01M9 14h6"/>',
+		blueprint: '<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M6 9v6a3 3 0 0 0 3 3h6M9 6h6a3 3 0 0 1 3 3v2"/>',
+		gallery: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+		advanced: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+	};
+	return `<svg class="pet-console-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[section] ?? icons.blueprint}</svg>`;
+}
+
 export function renderConsoleNav({
 	activeSection,
 }: {
 	activeSection: PetConsoleSection;
 }): string {
 	return `
-		<nav class="pet-console-nav" aria-label="Control panel sections">
+		<nav class="pet-console-nav" aria-label="控制台导航">
 			${PET_CONSOLE_SECTION_GROUPS.map((group) => {
 				const sections = PET_CONSOLE_NAV_SECTIONS.filter(
 					(section) => section.group === group.id,
@@ -945,6 +960,7 @@ export function renderConsoleNav({
 									data-console-target="${section.id}"
 									aria-current="${isConsoleNavigationSectionActive(activeSection, section.id) ? "page" : "false"}"
 								>
+									${renderConsoleNavigationIcon(section.id)}
 									<span data-console-nav-label>${section.title}</span>
 								</button>
 							`,
@@ -956,59 +972,31 @@ export function renderConsoleNav({
 	`.trim();
 }
 
-export function renderConsoleCompactNav({
-	activeSection,
-}: {
-	activeSection: PetConsoleSection;
-}): string {
-	const activeMeta = getPetConsoleSectionMeta(activeSection);
-
-	return `
-		<nav class="pet-console-compact-nav" data-console-compact-nav aria-label="Control panel compact sections">
-			<div class="pet-console-compact-nav__current">
-				<p class="pet-console-sidebar__eyebrow">z-pet</p>
-				<strong data-console-compact-current>${escapeHtml(activeMeta.title)}</strong>
-			</div>
-			<div class="pet-console-compact-nav__actions">
-				${PET_CONSOLE_NAV_SECTIONS.map(
-					(section, index) => {
-						const isGroupStart =
-							index > 0 &&
-							PET_CONSOLE_NAV_SECTIONS[index - 1].group !== section.group;
-
-						return `
-						<button
-							class="pet-console-compact-nav__action"
-							type="button"
-							data-console-compact-nav-item="${section.id}"
-							data-console-target="${section.id}"
-							data-console-compact-nav-group="${section.group}"
-							${isGroupStart ? 'data-console-compact-nav-group-start="true"' : ""}
-							aria-current="${isConsoleNavigationSectionActive(activeSection, section.id) ? "page" : "false"}"
-						>
-							<span>${section.title}</span>
-						</button>
-					`;
-					},
-				).join("")}
-			</div>
-		</nav>
-	`.trim();
-}
-
 export function renderConsoleSidebar({
 	activeSection,
+	activeSuite,
+	appearance,
 }: {
 	activeSection: PetConsoleSection;
+	activeSuite: PetSuite;
+	appearance: PetAppearanceConfig;
 }): string {
+	const suiteName = escapeHtml(activeSuite.name);
+	const previewSrc = escapeHtml(resolveAssetForSlot(appearance, "idle").src);
 	return `
-		<aside class="pet-console-sidebar">
-			<div class="pet-console-sidebar__intro" data-tauri-drag-region>
-				<p class="pet-console-sidebar__eyebrow">z-pet</p>
-				<h1 class="pet-console-sidebar__title">Control Panel</h1>
-				<p class="pet-console-sidebar__lead">轻量导航，只负责在各设置区之间跳转。</p>
+		<aside class="pet-console-sidebar" id="pet-console-sidebar" aria-label="控制台导航">
+			<div class="pet-console-sidebar__content">
+				<div class="pet-console-sidebar__intro" data-tauri-drag-region>
+					<span class="pet-console-sidebar__brand">z-pet</span>
+					<span class="pet-console-sidebar__label">控制台</span>
+				</div>
+				<button class="pet-console-sidebar__suite" type="button" data-console-current-suite data-console-target="suite" aria-label="当前套组：${suiteName}，查看桌宠套组" title="${suiteName}">
+					<span class="pet-console-sidebar__preview" aria-hidden="true"><img src="${previewSrc}" alt="" draggable="false"></span>
+					<span class="pet-console-sidebar__suite-copy"><small>当前套组</small><strong>${suiteName}</strong></span>
+					<svg class="pet-console-sidebar__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+				</button>
+				${renderConsoleNav({ activeSection })}
 			</div>
-			${renderConsoleNav({ activeSection })}
 		</aside>
 	`.trim();
 }
@@ -1054,7 +1042,7 @@ export function renderGalleryCards({
 					data-gallery-origin="${origin}"
 					data-gallery-item-id="${itemId}"
 				>
-					<div class="pet-gallery-card__preview">
+					<div class="pet-console-image-preview pet-gallery-card__preview">
 						${
 							lockedReason
 								? `
@@ -1083,7 +1071,7 @@ export function renderGalleryCards({
 							<img class="pet-gallery-card__image" src="${src}" alt="${title}" />
 						</button>
 						<button
-							class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-gallery-card__menu-trigger"
+							class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-image-preview__menu-trigger pet-gallery-card__menu-trigger"
 							type="button"
 							data-gallery-menu-trigger="${itemId}"
 							aria-haspopup="menu"

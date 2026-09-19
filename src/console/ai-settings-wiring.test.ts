@@ -51,7 +51,7 @@ describe("ai-settings-wiring", () => {
 			"openai-compatible",
 			"openai-chat-completions",
 			"opencode-go",
-		)).toEqual(["deepseek-v4-flash", "glm-5", "kimi-k2.5"]);
+		)).toEqual(["deepseek-flash", "kimi-k3"]);
 	});
 
 	it("returns branded OpenAI-compatible service preset recommendations", () => {

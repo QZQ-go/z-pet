@@ -4,7 +4,8 @@
 // 三种模式互斥：webview（默认）/ native（layered spike，接管宿主可见性）/
 // dcomp（伴随诊断窗，宿主保持可见）。启动前检查 1420 端口，避免双分支或
 // 残留进程悄悄共享同一个 dev 实例。
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { isAbsolute } from "node:path";
 import net from "node:net";
 
 const DEV_SERVER_PORT = 1420;
@@ -42,6 +43,10 @@ function parseArgs(argv) {
     mode: mode === undefined ? "webview" : mode,
     dryRun: argv.includes("--dry-run"),
     persist: argv.includes("--persist"),
+    openChat: argv.includes("--open-chat"),
+    piFileTools: argv.includes("--pi-file-tools"),
+    piPetFeedback: argv.includes("--pi-pet-feedback"),
+    aiBackend: argv.includes("--ai-backend") ? (argv[argv.indexOf("--ai-backend") + 1] ?? "") : undefined,
   };
 }
 
@@ -65,7 +70,16 @@ function printUsage() {
 }
 
 async function main() {
-  const { mode, dryRun, persist } = parseArgs(process.argv.slice(2));
+  const { mode, dryRun, persist, aiBackend, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
+  if (aiBackend !== undefined && aiBackend !== "pi") {
+    throw new Error("Unsupported AI backend; the experimental option is pi.");
+  }
+  if (piFileTools && (aiBackend !== "pi" || process.platform !== "darwin")) {
+    throw new Error("File tools require the Pi experiment on macOS.");
+  }
+  if (piPetFeedback && (aiBackend !== "pi" || process.platform !== "darwin")) {
+    throw new Error("Pet feedback requires the Pi experiment on macOS.");
+  }
   const definition = MODES[mode];
   if (!definition) {
     console.error(`未知渲染模式: ${mode}`);
@@ -76,9 +90,33 @@ async function main() {
 
   const envLines = Object.entries(definition.env);
   console.log(`[dev:pet] 模式: ${mode} — ${definition.label}`);
-  const resolvedEnv = persist && mode.startsWith("dcomp")
-    ? { ...definition.env, VITE_ZPET_DCOMP_PERSIST: "1" }
-    : definition.env;
+  const resolvedEnv = {
+    ...definition.env,
+    ...(persist && mode.startsWith("dcomp") ? { VITE_ZPET_DCOMP_PERSIST: "1" } : {}),
+    ZPET_AI_BACKEND: "",
+    ZPET_PI_NODE: "",
+    ZPET_PI_FILE_TOOLS: piFileTools ? "1" : "",
+    ZPET_PI_PET_FEEDBACK: piPetFeedback ? "1" : "",
+    ZPET_DEV_OPEN_CHAT: openChat ? "1" : "",
+  };
+  if (aiBackend === "pi") {
+    if (process.platform !== "darwin") throw new Error("Pi is currently supported only on macOS.");
+    const node = process.env.ZPET_PI_NODE;
+    // The build hook prepares the private runtime. Do not pin the developer's npm host.
+    if (node) {
+      if (!isAbsolute(node)) throw new Error("ZPET_PI_NODE must be an absolute Node executable path.");
+      const version = spawnSync(node, ["--version"], { encoding: "utf8", timeout: 3000, maxBuffer: 128, env: {} });
+      const match = version.stdout?.trim().match(/^v(\d+)\.(\d+)\.\d+$/);
+      if (version.status !== 0 || !match || !(Number(match[1]) === 24 || (Number(match[1]) === 22 && Number(match[2]) >= 19))) {
+        throw new Error("Custom Pi runtime requires Node 22.19+ (22.x) or 24.x. Remove ZPET_PI_NODE to use the bundled runtime.");
+      }
+    }
+    resolvedEnv.ZPET_AI_BACKEND = "pi";
+    resolvedEnv.ZPET_PI_NODE = node || "";
+    console.log("[dev:pet] AI: Pi (OpenCode Go: deepseek-flash / kimi-k3)");
+    if (piFileTools) console.log("[dev:pet] File tools: Desktop/z-pet-pi-test only; create-only .txt; 16 KiB; 3 calls per turn.");
+    if (piPetFeedback) console.log("[dev:pet] Pet feedback: one allowlisted suggestion per turn.");
+  }
   const resolvedLines = Object.entries(resolvedEnv);
   if (resolvedLines.length === 0) {
     console.log("[dev:pet] 环境变量: <无>");

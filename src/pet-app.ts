@@ -17,6 +17,7 @@ import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry"
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
 import {
+	type PetLayoutContract,
 	type PetWindowLayoutMode,
 	resolvePetLayoutContract,
 	resolvePetResizeEditorSliderWindowLayout,
@@ -114,7 +115,7 @@ export function mountPetApp(
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
-): void {
+): Promise<void> {
 	const {
 		preferencesService,
 		initialPreferences,
@@ -186,6 +187,8 @@ export function mountPetApp(
 		options: {
 			resizeLayoutActive?: boolean;
 			layoutMode?: PetWindowLayoutMode;
+			layoutContract?: PetLayoutContract;
+			layoutTransitionFrom?: PetLayoutContract;
 		} = {},
 	): void {
 		currentEffectivePetScale = scale;
@@ -195,6 +198,8 @@ export function mountPetApp(
 			scale,
 			resizeLayoutActive: options.resizeLayoutActive ?? false,
 			layoutMode: options.layoutMode,
+			layoutContract: options.layoutContract,
+			layoutTransitionFrom: options.layoutTransitionFrom,
 		});
 		visualGeometryController.applyMeasuredVisualFrame();
 	}
@@ -280,6 +285,7 @@ export function mountPetApp(
 		previousScale: number,
 		nextBottomCenterPhysicalPx?: { x: number; y: number },
 	): Promise<void> {
+		windowController.setWindowPlacementLayout?.(resolvePetLayoutContract(nextScale, false));
 		const nextLayout = resolvePetWindowLayout(nextScale, false);
 
 		if (
@@ -669,7 +675,6 @@ export function mountPetApp(
 		onModeChanged(mode) {
 			currentMode = mode;
 			refreshVisualBounds(mode);
-			controlSurface?.syncWorkingState(mode === "working");
 		},
 
 		onAnimationProjectionChanged(projection) {
@@ -746,7 +751,6 @@ export function mountPetApp(
 
 	runtime.attach();
 	controlSurface.attach();
-	controlSurface.syncWorkingState(currentMode === "working");
 	visualGeometryController.applyDefaultVisualGeometry();
 	refreshVisualBounds(currentMode);
 
@@ -761,6 +765,7 @@ export function mountPetApp(
 		getCurrentEffectivePetScale: () => currentEffectivePetScale,
 		getCurrentMode: () => currentMode,
 		setLastAppliedWindowLayout: windowLayoutSync.setLastAppliedWindowLayout,
+		shouldPersistWindowPosition: windowLayoutSync.isWindowPositionReady,
 		applyPetScale,
 		refreshVisualBounds,
 	});
@@ -775,4 +780,5 @@ export function mountPetApp(
 				controlSurface,
 			});
 	}
+	return windowLayoutSync.waitForPendingLayout();
 }

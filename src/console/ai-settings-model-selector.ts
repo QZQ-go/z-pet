@@ -1,4 +1,4 @@
-import { formatSafeAiModelDiscoveryEndpointPath, type AiModelDiscoveryResult } from "../ai/ai-model-discovery";
+import { type AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { ConsoleAiSettingsFormDraft } from "./ai-settings-state";
 import { getAiConnectionModelMetadata } from "./ai-settings-render-utils";
 import { escapeHtml } from "./rendering";
@@ -183,7 +183,7 @@ export function renderDefaultModelSelectMenu({
 
 	return `
 		<div class="pet-ui-select-menu pet-ui-select-menu--compact pet-ai-config-model-select-menu" ${menuAttribute}>
-			<button class="pet-ui-select-menu__trigger" type="button" aria-haspopup="listbox" aria-expanded="false" data-ai-select-menu-trigger>
+			<button class="pet-ui-select-menu__trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="${escapeHtml(`${ariaLabel}：${selectedLabel}`)}" title="${escapeHtml(selectedLabel)}" data-ai-select-menu-trigger>
 				<span>${escapeHtml(triggerLabel)}</span>
 			</button>
 			<div class="pet-ui-select-menu__list" role="listbox" aria-label="${escapeHtml(ariaLabel)}" hidden>
@@ -199,7 +199,6 @@ export function renderAiDefaultModelSelector({
 	aiModelOptions,
 	aiModelDiscoveryResult,
 	isDiscoveringAiModels,
-	modelHintCopy,
 	fieldFeedback,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
@@ -207,7 +206,6 @@ export function renderAiDefaultModelSelector({
 	aiModelOptions: readonly string[];
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isDiscoveringAiModels: boolean;
-	modelHintCopy: string;
 	fieldFeedback?: string;
 }): string {
 	const escapedCurrentModelId = escapeHtml(aiSettings.modelId);
@@ -220,16 +218,11 @@ export function renderAiDefaultModelSelector({
 		? aiModelDiscoveryResult.models
 		: [];
 	const discoveryUnsupported = modelDiscovery?.type === "none";
-	const discoveryEndpointPath = aiModelDiscoveryResult
-		? aiModelDiscoveryResult.endpointPath
-		: formatSafeAiModelDiscoveryEndpointPath(modelDiscovery);
 	const discoverySummary = aiModelDiscoveryResult
 		? aiModelDiscoveryResult.ok
-			? `已发现 ${discoveredModels.length} 个远端模型。`
-			: "模型刷新失败，仍可选择推荐模型或手动输入。"
-		: discoveryUnsupported
-			? (modelDiscovery.reason ?? "当前服务暂不支持自动刷新模型。")
-			: "打开选择器时会尝试刷新远端模型，也可以手动刷新。";
+			? `已更新 ${discoveredModels.length} 个模型`
+			: "刷新失败，可选择已有模型或手动输入。"
+		: "";
 	const optionMarkup = [
 		renderDefaultModelOptGroup("当前连接模型", modelOptions.enabled, aiSettings.modelId),
 		renderDefaultModelOptGroup("远端发现", modelOptions.remote, aiSettings.modelId),
@@ -245,35 +238,23 @@ export function renderAiDefaultModelSelector({
 
 	return `
 		<div class="pet-ai-config-form-row pet-ai-config-form-row--default-model">
-			<span class="pet-ai-config-form-row__label">默认模型 *</span>
+			<span class="pet-ai-config-form-row__label">测试模型 *</span>
 			<div class="pet-ai-config-form-row__control pet-ai-config-default-model">
 				<input id="console-ai-model" data-ai-setting="modelId" data-ai-credential-ref="${escapeHtml(aiSettings.credentialRef ?? "")}" type="hidden" value="${escapedCurrentModelId}" />
 				<div class="pet-ai-config-default-model__selector">
-					<select id="console-ai-default-model" class="${PET_CONSOLE_UI_CLASSES.select} pet-ai-config-native-select" data-ai-default-model-select aria-label="默认模型" aria-hidden="true" tabindex="-1">
+					<select id="console-ai-default-model" class="${PET_CONSOLE_UI_CLASSES.select} pet-ai-config-native-select" data-ai-default-model-select aria-label="测试模型" aria-hidden="true" tabindex="-1">
 						${optionMarkup}
 					</select>
 					${renderDefaultModelSelectMenu({
 						groups: modelOptionGroups,
 						currentModelId: aiSettings.modelId,
-						ariaLabel: "默认模型",
+						ariaLabel: "测试模型",
 						menuAttribute: "data-ai-default-model-menu",
 						optionAttribute: "data-ai-default-model-option",
 					})}
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels || discoveryUnsupported ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : discoveryUnsupported ? "手动输入" : "刷新模型"}</button>
+					${discoveryUnsupported ? "" : `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : "刷新模型"}</button>`}
 				</div>
-				<small>${escapeHtml(discoverySummary)}</small>
-				${
-					discoveryEndpointPath || aiModelDiscoveryResult?.errorKind
-						? `
-							<details class="pet-ai-config-discovery__diagnostic">
-								<summary>刷新诊断</summary>
-								${discoveryEndpointPath ? `<small>Endpoint：${escapeHtml(discoveryEndpointPath)}</small>` : ""}
-								${aiModelDiscoveryResult?.errorKind ? `<small>Error kind：${escapeHtml(aiModelDiscoveryResult.errorKind)}</small>` : ""}
-							</details>
-						`
-						: ""
-				}
-				<small>${escapeHtml(modelHintCopy)}</small>
+				${discoverySummary ? `<small role="status">${escapeHtml(discoverySummary)}</small>` : ""}
 				${renderAiModelFieldFeedback(fieldFeedback)}
 				<details class="pet-ai-config-manual-models" data-ai-default-model-manual>
 					<summary>手动输入模型 ID</summary>

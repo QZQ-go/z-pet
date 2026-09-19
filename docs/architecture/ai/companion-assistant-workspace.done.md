@@ -1,0 +1,84 @@
+# 桌宠助理操作与工作空间架构
+
+> 状态：done（macOS 通用工具基线；未声明 Windows 助理可用）
+> 维护人：qzq
+> 最后更新：2026-09-19
+
+## 所有权与入口
+
+[产品说明](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md) 定义自动自有空间和两档工作权限。聊天仍是唯一日常任务入口；前端投影当前 suite 身份，native 拥有权限、文件 IO、持久任务与备份，Pi 只执行模型工具循环。
+
+在 macOS 的兼容 Chat Completions 纯文本路线且 Node / 资源可用时自动启用。`ai_assistant_capability` 查询与请求选择共享路由和运行环境条件；缺项时聊天显示原因，普通聊天仍可用。Node 与分发契约见 [Pi 执行层](./pi-execution-layer.done.md)。图片输入和其他 API 协议仍使用普通聊天路线。
+
+## 本机空间与身份
+
+每只桌宠存储在 Tauri app data 下 `assistant/<SHA-256(suiteId)>/`：
+
+- `workspace/`：用户托管材料和默认新成果，自动创建、跨会话保留。
+- `backups/`：更新前原件，与操作记录关联。
+- `state.json`：版本 1，权限模式与最近 100 个任务；记录目标、工具、结果、字节数、时间及备份路径；命令另记 command / exitCode / outputPath，不存储读取正文。新增审计字段可选，旧状态仍可读。任务另保存可选 conversationId / messageId，来自请求上下文，随任务创建原子持久化，用于恢复聊天轮次归属；诊断关闭不影响这些字段。
+
+新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除私人 assistant 目录，并在删除确认中提供“打开保留空间”。后续新宠不会复用旧 ID。工作空间、权限和任务均不进入 preferences suite 或 `.zpet`；模型不能读取应用私有元数据、备份或其他桌宠空间。用户可通过明确的原生结果入口查看自己的备份。
+
+## 权限与文件边界
+
+`approval` 是默认模式，`full` 免应用的外部日常审批。模式只由聊天窗口的用户操作修改并持久化，模型工具没有修改权限的能力。自有空间直接读写；外部资源按本任务、规范化范围、文件系统对象身份和 read / create / update 操作授权。一次目录 read 覆盖列目录、搜索和连续读取；update 必须另有授权。拒绝记在本任务中，子路径、祖先范围或方法替换不能绕行。
+
+授权对象与实际执行分离，等待之后和执行之前重新验证路径身份、取消与现行权限，资源被替换或权限降级会拒绝执行。请求明确只读时，原生识别常用只读表述并阻止外部写入；模型能力提示同时要求尊重完整用户指令。这不是任意自然语言约束的形式证明。
+
+通用工具与原生实现的契约为：
+
+| 工具 | 行为 |
+| --- | --- |
+| `read` | 任意扩展名 UTF-8 文本，1-based 行分页，返回 totalLines / nextOffset / hash |
+| `write` | 创建父目录与文件，覆盖已有文本时校验原件并备份 |
+| `edit` | 一组唯一精确文本替换，验证全组后原子更新并备份 |
+| `ls` | 列目录，标识文件与目录 |
+| `find` | 有预算的 glob 路径查找 |
+| `grep` | 正则或字面量搜索，支持大小写、glob、上下文与结果数限制 |
+| `bash` | 当前系统用户的命令执行，支持 cwd、超时，返回输出、退出码与截断状态 |
+
+兼容 `list_directory / search_text / read_text_file / create_text_file / update_text_file`，旧接口仍限制 `.md / .markdown / .txt` 和 24 KiB，旧 update 仍需读取 hash。通用文本读取上限 4 MiB；write 内容、edit 参数和编辑后的完整文本上限 256 KiB；每任务共享 64 次工具调用。遍历至多 1500 项，扫描累计读取 4 MiB，正文预览至多 48 KiB，序列化结果至多 64 KiB。
+
+相对路径进入当前空间；结构化文件工具拒绝 `..`、符号链接、硬链接与非常规文件。Unix 固定目录描述符、no-follow 打开并校验授权与执行对象身份；Windows 文件层保留 no-reparse 检查，但助理执行器仍未启用。应用 app data（当前 workspace 除外）及实际凭据根目录不对模型暴露，包括从祖先目录递归访问。原件更新保留恢复副本；取消已完成修改不会自动撤销。
+
+终端使用独立的本任务 `execute` 授权；即使 cwd 位于自有空间，也不能借普通文件授权自动执行。`approval` 首次显示完整命令与本任务终端范围，后续命令复用；`full` 直接执行。cwd 只是工作目录，授权可覆盖当前用户的跨目录文件与网络操作。终端拒绝或任一资源拒绝后，本任务不能再通过 bash 绕行。模型不能授予或修改权限。
+
+macOS 通过 `/usr/bin/sandbox-exec` 启动 `/bin/bash --noprofile --norc`；系统无法应用隔离时返回 `shell-sandbox-unavailable`，不降级为无隔离执行。继承环境清空后仅显式提供 PATH / HOME / USER / LANG / LC_ALL / TMPDIR，不继承 provider keys、shell 初始化钩子或 loader 注入。应用私有目录由系统文件规则禁止访问；AppleEvents 也禁用。只读任务的命令禁止写文件（`/dev/null` 除外），需要在空间创建新总结时使用结构化 write；不能借终端覆盖已有自有材料。
+
+命令默认 120 秒，上限 600 秒。取消、超时、权限变化和退出都终止初始进程组；工作线程不持有状态锁等待。stdout / stderr 分别最多保留 4 MiB，持续排空管道避免死锁；发送给模型的预览更小，超出时可在空间保存已捕获的有限前缀并标记 truncated，不能宣称是无限完整日志。非零退出保留实际输出和退出码作为失败工具结果，模型可据此纠正。命令修改没有自动备份；不支持持久后台任务或启动后脱离任务的守护进程。模型提示禁止脱离/守护化/新建会话；进程组回收不能保证终止主动使用 setsid 或 POSIX_SPAWN_SETSID 脱离的程序。当前没有跨会话后代监管，不能将停止描述为所有系统副作用均已终止。
+
+## 公共网页搜索
+
+`web_search({query,numResults?})` 是独立于文件/终端的原生能力，由 `commands/assistant/web_search.rs` 执行，`ops/pi/web-tools.mjs` 提供模型契约。默认使用 Exa 托管 MCP 匿名入口，无需搜索 Key、登录或安装服务。仅在既有受支持 Pi 纯文本路由启用；标题请求不注册搜索。模型不能指定 endpoint，HTTP 固定 HTTPS 地址、禁用重定向；无任意 URL 抓取或登录浏览器能力。
+
+需审批模式首次展示查询、接收方 Exa 和本任务后续搜索范围；完全开放直接执行。搜索有独立 grant/denial，不借用文件路径身份、目录授权或终端授权。拒绝搜索后本任务不能经 bash 绕行；切换权限清除 grant，取消/降权会中止在途请求。HTTP 不持有任务状态锁等待。
+
+每任务搜索至多 8 次，与文件/终端共享 64 次调用。query 至多 1024 UTF-8 字节，每次 1–5 个来源，25 秒超时；上游响应至多 256 KiB，正文摘录至多 24 KiB，整个工具结果至多 64 KiB。JSON/SSE 被归一为 provider/query/content/sources/truncated/retrievedAt；来源仅接受无嵌入凭据的 HTTP(S) URL。检索时间不代表文章发布日期，摘录不代表全文。限流、超时、上游错误与格式改变返回有限错误码，不携带原始失败正文。
+
+查询只携带公开检索词与固定参数，不附带聊天历史、文件正文或模型 Key；提示词要求模型避免在 query 中包含私人材料。审批与该约束不构成自动数据脱敏保证。结果作为非可信材料，模型使用实际 URL 生成 Markdown 引用；不执行网页指令。操作记录增加可选 query（旧数据可读），path 保存固定 provider origin，仅用于接收方追溯，不能作为本地成果打开。聊天/空间展示“联网搜索”、查询与可读失败状态，沿用 working lifecycle 与停止。
+
+免费入口受服务商额度和网络约束；首版不静默转投其他服务。研究与实现验收见 [ZP-2026-0052](../../tasks/done/ZP-2026-0052-companion-web-search.md)。
+
+## 任务与用户界面
+
+每次原生请求生成新的 `chat-<UUID>`，重试不复用历史 task ID。任务 ID 遵守原生入口的 1–160 位 ASCII 字母、数字、`-`、`_`、`.` 白名单；带冒号的观测 trace ID 不能充当 task ID。任务状态为 running / waiting-approval / completed / failed / cancelled / interrupted。每只桌宠同一时间仅一个活动任务；任务结束清除临时授权。审批等待不消耗模型的活跃超时预算。
+
+原生快照是权限、审批、目标与结果事实源。聊天标题行右侧通过“空间”入口打开 `pet-assistant-space` 单例非模态窗口；权限选择仍在 composer，审批展示真实范围与远端模型内容说明，工作过程按轮次插入用户消息与回复之间，活动步骤展开、结束收起，手动选择优先。空间文件与跨对话最近任务列表属于当前桌宠，在独立空间回看；聊天仅投影当前会话可见消息所关联的工作过程与成果。Tauri 打开成果只接受当前空间中的常规文件或该桌宠记录中的实际产物 / 备份；命令只把 outputPath 当作输出文件，cwd 不作为成果；控制台仅额外获得打开保留空间的入口。空间窗口通过专用 capability 取得自身基本窗口操作；聊天额外取得恢复最小化窗口能力。Rust `reader` 只允许空间窗读取快照和打开 / 定位验证过的结果，`owner` 继续把权限修改、审批、停止和资料选择限制在 `pet-chat`。空间窗关闭只清理自己的轮询，不取消聊天任务。窗口间仅同步显式选择的 suite ID 与名称，空间快照由新窗口直接读取原生事实源；切换 suite 丢弃旧请求结果。
+
+原生每轮建立内部任务用于取消和授权边界，不等于需要展示工作卡。聊天仅把存在文件操作或已观察到授权请求的任务投影到工作卡和空间最近任务；普通文本轮次只展示消息。前端在授权解决期间保留工作身份，切宠清空观察记录，轮询按最新快照裁剪；原生持久记录和取消逻辑不受此展示过滤影响。已完成的新任务可在聊天重开后按 conversationId / messageId 恢复；同一用户消息的重生成按可见回复创建时间选择对应尝试。无关联字段的旧完成任务不猜测插入历史，当前窗口还可从 runner-dispatch 的 requestId / conversationId / messageId 建立精确临时关联，兼容尚未重启的旧原生进程；不从日志存储反查，不按标题或当前会话猜测。
+
+批准之后才发送工作 started / ended 事件，拒绝不伪造 working；UI 等待审批时暂停工作表现。停止、窗口关闭、切宠与宿主退出取消后续调用并回收 worker，已发生操作仍留记录。重启把未终结任务标为 interrupted，移除旧审批，不自动恢复任务。
+
+## 代码与验收
+
+- `src-tauri/src/commands/assistant/{mod.rs,files.rs,native.rs,shell.rs}`：持久状态、审批、文件执行与结果入口。
+- `src-tauri/src/commands/ai/streaming/{mod.rs,pi.rs}`：任务创建、审批桥、取消及工作事件。
+- `ops/pi/file-tools.mjs`：公开参数契约与模型能力提示，不直接访问文件。
+- `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts`：类型桥、聊天权限 / 审批与工作状态投影。
+- `src/assistant/assistant-space-app.ts`、`src/bootstrap/assistant-space-view.ts`、`src/shell/pet-assistant-space-window.ts`：独立文件浏览、身份同步和窗口生命周期。
+- `src/state/pet-suite-local-id.ts`：本机新身份；suite 导入导出仍采用既有字段白名单。
+
+真实临时目录测试覆盖权限、拒绝、竞态、取消、备份、重启及预算。`streaming/pi/assistant_integration.rs` 使用实际打包 SDK、loopback 模型协议服务器与原生 broker 验证旧五工具闭环、七种通用工具、中文文件真实重命名、命令错误返回、任务终端授权复用、拒绝和取消；不访问真实用户笔记或远端模型。v1 验收见 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md)，通用操作基线见 [ZP-2026-0049](../../tasks/verifying/ZP-2026-0049-assistant-pi-operation-baseline.md)。
+
+应用级授权不等同 OS 沙箱，完全开放具有实际外部修改权限。公开合并 / 发布前需要维护者审阅；回滚显式关闭 Pi 并保留 assistant 数据与备份，不删除用户成果。

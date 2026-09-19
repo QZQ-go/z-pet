@@ -7,18 +7,16 @@ description: Route z-pet code, documentation, architecture, product, design, run
 
 Use this skill as the project-specific document router. It complements `AGENTS.md`: hard rules stay there, while this skill expands the "what should I read for this task?" workflow.
 
-## Required Start
+## Entry Points
 
-1. Read `docs/README.md` before code work.
-2. Read `docs/AGENT_NAV.md` for task-to-document and task-to-code mapping.
-3. Read the relevant `INDEX.md` or `README.md` inside the target docs area before relying on individual files.
+Read `docs/README.md` before code work, as required by `AGENTS.md`. If the task or an existing link already identifies the relevant document, read that document directly. Use `docs/AGENT_NAV.md` to locate unfamiliar areas, and the relevant directory's `INDEX.md` or `README.md` when its scope or maintenance rules are unclear. Do not require a full README → NAV → INDEX sequence for every task or re-read unchanged material already available in the session.
 
 ## Routing
 
-- Architecture or code boundaries: read `docs/architecture/INDEX.md`, then the matching `docs/architecture/**` document from `docs/AGENT_NAV.md`.
-- Product behavior or user capability: read `docs/product/INDEX.md`, then the matching product document.
+- Architecture or code boundaries: read the matching `docs/architecture/**` document; use `docs/architecture/INDEX.md` when locating it or checking status naming rules.
+- Product behavior or user capability: read the matching product document; use `docs/product/INDEX.md` when locating it.
 - Visual design, layout, interaction, or UI governance: use `$z-pet-ui-workflow`.
-- Active tasks, plans, migrations, or wave-based work: read `docs/tasks/INDEX.md` (task board), then the task file in its state directory. Task state is authoritative via directory location; tasks use `ZP-YYYY-NNNN` IDs (`rg "ZP-2026-NNNN" docs/`).
+- Active tasks, plans, migrations, or wave-based work: open the known task by ID or locate it through `docs/tasks/INDEX.md`. Task state is authoritative via directory location; tasks use unique `ZP-YYYY-NNNN` IDs (`rg "ZP-2026-NNNN" docs/`).
 - Cross-cutting decisions (ADR): read `docs/KB/decisions/README.md`.
 - External ecosystem research or future direction: new material lives under `docs/material/`; legacy research reports remain in `docs/navigation/` as historical input only; do not treat them as current product or architecture commitments.
 - Event trail / audit: read `docs/records/` (append-only ledger, renamed from `docs/logs/` on 2026-09-09; conclusions must be distilled into KB-side docs, records are not a source of truth).
@@ -45,4 +43,6 @@ Search `docs/development/done/**`, `docs/tasks/done/**`, `docs/learning/**`, or 
 
 ## After Implementation
 
-If the code change makes a documented state, todo, status filename, or task stale, update the relevant document before finishing. For architecture documents, follow the status naming rules in `docs/architecture/INDEX.md`; for tasks, move the file to the new state directory with `git mv` and update `docs/tasks/INDEX.md`.
+If the code change makes a documented state, todo, status filename, or task stale, update it in the same work. Agents maintain verifiable implementation facts; humans decide product direction, permission changes, and major architecture choices. Routine fact updates need no separate knowledge-maintenance task or repeated approval. Create a separate task only when reconciliation, cross-domain review, or cleanup warrants independent tracking.
+
+For architecture documents, follow the status naming rules in `docs/architecture/INDEX.md`; for tasks, move the original file with `git mv`, update its current handoff summary and `Updated` when needed, then run `npm run docs:index`. Do not edit the generated board directly; task rules live in `docs/tasks/README.md`. Preserve durable, redacted evidence for critical acceptance that cannot readily be repeated; ordinary screenshots can remain temporary under `docs/material/README.md`.

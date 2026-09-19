@@ -144,8 +144,8 @@ describe("pet-app window layout", () => {
 
 		expect(windowController.windowOperationCalls).toEqual([
 			"sync-window-size",
-			"save-window-position",
 			"set-window-position",
+			"save-window-position",
 			"show-window",
 		]);
 		expect(windowController.setWindowOuterPositionCalls).toEqual([
@@ -187,10 +187,11 @@ describe("pet-app window layout", () => {
 		expect(windowController.windowOperationCalls).toEqual([
 			"sync-window-size",
 			"set-window-position",
+			"save-window-position",
 			"show-window",
 		]);
 		expect(windowController.loadSavedWindowOuterPositionCalls).toBe(1);
-		expect(windowController.saveWindowOuterPositionCalls).toEqual([]);
+		expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 480, y: 180 }]);
 		expect(windowController.setWindowOuterPositionCalls).toEqual([
 			{ x: 480, y: 180 },
 		]);
@@ -295,6 +296,30 @@ describe("pet-app window layout", () => {
 			x: 320,
 			y: 240,
 		});
+	});
+
+	it("ignores bootstrap move events until the saved placement has been restored and shown", async () => {
+		const storage = createStorageStub();
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		let resolvePosition!: (position: { x: number; y: number }) => void;
+		windowController.loadSavedWindowOuterPosition = vi.fn(() => new Promise<{ x: number; y: number }>((resolve) => {
+			resolvePosition = resolve;
+		}));
+		const mounted = mountPetApp(root, { appearance: createTestAppearance(), storage, windowController });
+		await flushMicrotasks();
+		await windowController.triggerMove({ x: 0, y: 0 });
+		expect(windowController.saveWindowOuterPositionCalls).toEqual([]);
+		expect(loadPetPreferences(storage).localAppState.petWindowPosition).toBeUndefined();
+		expect(windowController.showWindowCalls).toBe(0);
+		resolvePosition({ x: 2894, y: 374 });
+		await mounted;
+		expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 2894, y: 374 }]);
+		expect(windowController.windowOperationCalls.slice(-3)).toEqual([
+			"set-window-position", "save-window-position", "show-window",
+		]);
+		await windowController.triggerMove({ x: 2800, y: 500 });
+		expect(windowController.saveWindowOuterPositionCalls).toContainEqual({ x: 2800, y: 500 });
 	});
 
 	it("saves moved positions through the native host when legacy preferences cannot be written", async () => {
@@ -413,6 +438,7 @@ describe("pet-app window layout", () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		windowController.windowOuterPosition = { x: 100, y: 420 };
+		windowController.savedWindowOuterPosition = { x: 100, y: 420 };
 		windowController.windowOuterSize = resolvePetLayoutContract(1, false)
 			.windowSize;
 
@@ -491,6 +517,7 @@ describe("pet-app window layout", () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		windowController.windowOuterPosition = { x: 100, y: 420 };
+		windowController.savedWindowOuterPosition = { x: 100, y: 420 };
 		windowController.windowOuterSize = resolvePetLayoutContract(0.57, false)
 			.windowSize;
 
@@ -579,7 +606,9 @@ describe("pet-app window layout", () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
+		windowController.setWindowPlacementLayout = vi.fn();
 		windowController.windowOuterPosition = { x: 100, y: 420 };
+		windowController.savedWindowOuterPosition = { x: 100, y: 420 };
 		windowController.windowOuterSize = resolvePetLayoutContract(1, false)
 			.windowSize;
 
@@ -630,6 +659,7 @@ describe("pet-app window layout", () => {
 			x: 100,
 			y: 420,
 		});
+		expect(windowController.setWindowPlacementLayout).toHaveBeenLastCalledWith(resolvePetLayoutContract(0.8, false));
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(0.8);
 		expect(loadPetPreferences(storage).petScale).toBe(writeFails ? 1 : 0.8);
 		expect(windowController.showWindowCalls).toBeGreaterThan(0);

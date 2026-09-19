@@ -1,0 +1,73 @@
+ID: ZP-2026-0019
+Kind: maintenance
+Priority: P1
+Title: rust-genai 聊天传输迁移
+Owner: qzq
+Created: 2026-09-13
+Updated: 2026-09-13
+Scope: ai, chat, tauri
+Source: user-request（将 AI 聊天执行能力从自研协议实现剥离到可替换的开源组件）
+Depends-On: ZP-2026-0018
+Related: ZP-2026-0012, ZP-2026-0017
+
+# rust-genai 聊天传输迁移
+
+## 目标
+
+在不让外部 Harness 接管桌宠产品语义的前提下，引入 `rust-genai` 作为 Tauri 原生 AI provider transport。z-pet 继续拥有会话、轮次事件、上下文、人格、凭据、取消、错误诊断和桌宠动作策略；第三方库只负责模型协议与流式响应。
+
+第一切片只迁移 OpenCode Go 的实际聊天请求。其他 provider、连接测试与模型发现保留现有实现，待第一切片通过真实服务和全量回归后再逐个迁移。
+
+## 已确认事实
+
+- 采用稳定版 `genai 0.6.5`，不把 beta 版本作为首轮生产依赖。
+- `genai 0.6.5` 已内置 OpenCode Go adapter，并支持自定义 endpoint、认证、SSE 流和额外 HTTP headers。
+- OpenCode Go 当前要求 `x-opencode-session`；`rust-genai` 的内置 adapter 不会自动添加该 header，因此由 z-pet 的薄适配层显式补齐。
+- 仅官方 OpenCode Go API 根地址、`openai-chat-completions` 格式且未启用桌宠工具调用的请求进入首轮新 transport；另外排除 `minimax-` 前缀和带 `::` namespace 的模型，避免 SDK 自动修改显式协议或模型 ID。
+
+## 验收标准
+
+- OpenCode Go 文本聊天通过 `rust-genai` 发起，并继续向前端发送既有 `AiChatEvent` 增量事件。
+- 请求保留原生取消、120 秒总超时、错误类型映射和脱敏诊断，不向前端暴露 provider 响应正文或密钥。
+- OpenCode Go 的 `x-opencode-session` header、历史和图片消息转换有自动测试覆盖；未迁移的工具请求保留原路线。
+- 原有 provider 行为不变，前端无需知道底层 transport 已切换。
+- `npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 通过，并完成一次真实 OpenCode Go 流式聊天验证。
+
+## 分步交付
+
+- [x] 引入 `genai 0.6.5`，建立仅承担协议转换的 native transport 模块。
+- [x] 将符合条件的 OpenCode Go 流式与非流式聊天切换到新模块。
+- [x] 添加 route、消息转换、header、流式事件和错误映射测试。
+- [x] 完成真实服务与仓库全量验证，记录首轮迁移结果。
+- [x] 根据首轮结果确定后续迁移顺序。
+- [ ] 逐个验收其他协议、连接测试和模型发现，再删除对应旧实现。
+
+原定下一阶段顺序：先与 ZP-2026-0017 统一响应体读取预算，再扩展通用 Chat Completions（包括无密钥本地服务）；随后迁移 Anthropic / Gemini；最后迁移有特殊 reasoning、模型名重试和终态行为的 Responses。2026-09-13 用户追加了 [Pi 接入实验](../done/ZP-2026-0020-pi-chat-experiment.md)，当前先完成对照，不因为上游支持众多供应商就全面扩展。最终保留哪些底层实现，应在实验后重新确认。连接测试和模型发现应随对应 provider 一并验收；旧实现只有在对应能力和错误样本通过后才删除。
+
+## 非目标与边界
+
+- 不引入 DeepSeek Harness、Pi Harness 或新的 sidecar 进程。
+- 不把会话、记忆、工具权限、桌宠动作和 UI 状态机交给 `rust-genai`。
+- 不在首轮重写 provider 设置、凭据文件或前端 gateway contract。
+- 不声称 `rust-genai` 自动兼容 OpenCode Go 的全部私有约定；这些约定必须由测试固定。
+
+## 风险与回退
+
+主要风险是消息投影差异、SSE 终态差异、错误分类变化和依赖体积增加。新 transport 通过窄 route 开关接入；发生回归时可移除该分支，立即回到现有 OpenAI-compatible 实现，不涉及用户数据迁移。
+
+已确认的剩余限制：`genai` 使用 `reqwest 0.13`，当前旧实现是 `0.12`，两版本暂时共存。新层限制解析后的累计文本 / reasoning 为 4 MiB，但 SDK 原始 HTTP / 错误正文和未完成 SSE 帧的读取没有前置字节上限，不能声称已解决 ZP-2026-0017；扩大到任意 endpoint 前应先完成该任务。尚未执行 Windows 打包或桌面窗口关闭的人工验收。
+
+## 验证记录
+
+2026-09-13，在当前工作区完成第一切片：
+
+- `cargo test --manifest-path src-tauri/Cargo.toml`：168 通过；真实服务用例默认忽略，以免常规回归消耗订阅额度。
+- 新增 10 项自动回归，覆盖 endpoint / header、历史和图片投影、中文和重复增量、首段早于服务端完成、reasoning 过滤和内容预算、空流 / 截断 / 无效 JSON、嵌套 HTTP 错误脱敏、既有 Channel 终态、首包前和增量间取消关闭 socket。
+- 单独运行 `live_opencode_go_chat`：使用本机已有凭据引用，`deepseek-flash`、`kimi-k3` 均通过流式和非流式请求。短提示词为 `Reply with exactly OK.`；首段分别约 2.23 秒、8.08 秒，流式总时间约 2.23 秒、8.26 秒。这是单次功能验收，不是延迟基准；图片仅做协议转换回归，未声称实际模型已通过图片理解验收。
+- 真实验收入口：设置非敏感 `ZPET_GENAI_LIVE_CREDENTIAL_REF` 后运行 `cargo test --manifest-path src-tauri/Cargo.toml --lib live_opencode_go_chat -- --ignored --nocapture`。测试自行通过现有本机凭据边界读取 key，不把 key 放入命令行或测试输出。
+- `npm test`：197 个文件、1,947 项测试通过。
+- `npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过。
+
+## 长期结论回填
+
+已回填 `ai-provider-integration.done.md`、`ai-gateway.done.md`、`companion-chat-framework.doing.md`，并在 ADR 0001 中补充底层 SDK 复用的落实记录。首轮 OpenCode Go 切片已完成；本任务保持 doing，跟踪后续协议迁移与旧实现退场。

@@ -6,6 +6,7 @@
 - 基准、验收、审计、数据修复和供应商联调报告（`reports/`）
 - 状态码、字段、枚举映射表、兼容矩阵和样例报文（`mappings/`）
 - 发布回执、迁移 dry-run 结果、截图和脱敏诊断包（`receipts/`、`evidence/`）
+- 需要跨多轮调查、持续积累多份资料的主题空间（`topics/`）；主题目录的 `README.md` 只负责索引证据、研究问题和晋升路径，不代替产品或架构决策
 
 子目录在第一次实际需要时创建，不预建空目录。
 
@@ -19,3 +20,29 @@
 - 原始资料与项目解释分离：物料文件本身不改写，项目结论写在任务或 KB 中并链接物料。
 - 个人信息、凭据、未脱敏 token 不入库；只保留脱敏摘要、哈希或安全存储引用。
 - 大文件和临时诊断包应注明保留期限或清理条件，避免本目录变成无界归档区。
+- 普通浏览器截图、视觉 QA 图片和临时日志可留在本机；任务保留入口、环境、度量与观察结论，不要求把所有截图提交 Git。`/tmp` 路径只能表示当时的本机产物，不能充当长期原始证据。
+- 关键且难以重放的验收应留下持久脱敏报告，记录版本、环境、方法、结果和覆盖局限；需要保留原始录屏、日志或回执以供复核时，链接 CI artifact 或受控存储并注明保留期或清理条件。报告在原始产物到期后继续保留结论与证据去向，不声称原始产物永久可用。
+- 主题调查形成明确产品承诺、架构边界或可独立验收工作后，分别提升到 `docs/product/`、`docs/architecture/`、`docs/KB/decisions/` 或 `docs/tasks/`；不要让 `topics/` 变成平行事实源。
+
+## 主题调查
+
+- [AI 角色陪伴与角色扮演](./topics/ai-character-companion/README.md)：角色卡、剧情模式、世界书、故事记忆、市场机会、z-pet 适配度与拟人化互动安全合规。
+
+## 调查报告
+
+- [OpenBitFun 消息编辑、回退与分支会话调查](./reports/openbitfun-chat-edit-rollback-research-2026-09-19.md)：核对编辑回退与显式 fork，分析 z-pet 消息树、搜索、附件与工作记录的线性化影响；实施方案为提案。
+
+- [OpenBitFun 工作流程 UI 调研](./reports/openbitfun-work-timeline-research-2026-09-19.md)：固定上游源码，核对顺序、命令展开 / 收起与滚动行为，并记录 z-pet 轮次时间线改造。
+
+- [桌宠 Web Search 开源实现调查](./reports/web-search-open-source-research-2026-09-19.md)：固定 Cherry Studio / OpenCode / Open WebUI / OpenClaw 源码版本，比较免 Key 搜索路线并验证 Exa 匿名入口。
+
+- [风铃镇线索与叙事优化调查](./reports/windbell-narrative-research-2026-09-19.md)：核对迎客分支与实际指引，结合互动叙事一手资料比较四种改良方向，提出亲历开场、人物收束和盲玩验证方案；尚非产品决策。
+- [风铃镇真实模型试玩与打磨](./reports/windbell-live-playtest-2026-09-18.md)：记录 OpenCode Go 玩家试玩、剧情连续性与阅读交互问题、修订版复测及覆盖限制。
+- [Agent 日志自排障调查](./reports/agent-log-self-diagnosis-research-2026-09-18.md)：实测 opencode 与 OpenBitFun 的运行证据落盘、终端转录、截断保全与跨会话查询设计，提炼六条可移植的日志自排障原则。
+
+- [AI 连接激活与聊天选模调查](./reports/ai-connection-activation-research-2026-09-16.md)：比较连接、模型启用、测试结果与会话选择，核对当前全局激活的副作用并提出解耦建议。
+- [AI 设置流程与界面模式调查](./reports/ai-settings-ui-patterns-research-2026-09.md)：固定 OpenBitFun / OpenCode 源码版本，核对服务商列表、添加流程、默认模型与高级设置行的组织。
+- [助理工作空间与权限产品形态调研](./reports/assistant-workspace-permission-product-research-2026-09-15.md)：核对 OpenClaw / OpenBitFun 的自有空间、空间外访问、审批与持续助理机制，为 z-pet 两档权限方向提供证据。
+- [AI Chat / Agent 轻量架构调查](./reports/ai-chat-agent-lightweight-architecture-research-2026-09.md)：桌面 AI Chat、Agent Runtime 与扩展宿主的架构比较。
+- [开源 Harness 的 Provider 与凭据边界调查](./reports/open-source-harness-provider-credential-boundary-research-2026-09.md)：比较 OpenBitFun、Pi、DSH、OpenCode、Aider、Goose、Roo Code、OpenHands 与 ACP 的协议适配、凭据和 OAuth 责任边界。
+- [OpenBitFun macOS JavaScript 运行时分发调查](./reports/openbitfun-macos-javascript-runtime-distribution-2026-09.md)：核对安装包是否附带或自动安装 Node，并拆分开发机路径、用户运行时和核心原生化三个问题。

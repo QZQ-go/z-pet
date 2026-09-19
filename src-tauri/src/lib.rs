@@ -2,10 +2,14 @@ mod commands;
 mod platform;
 
 use commands::{
-    ai, app_data_assets, chat_database, diagnostics, diagnostics_database, gallery_import,
-    hatch_tasks, native_pet_surface, presence, suite_package, window,
+    ai, app_data_assets, assistant, chat_database, diagnostics, diagnostics_database,
+    gallery_import, hatch_tasks, native_pet_surface, presence, suite_package, window,
 };
 use tauri::{Manager, Url};
+
+pub fn check_pi_runtime() -> bool {
+    ai::check_pi_runtime()
+}
 
 fn should_run_chat_transport_smoke() -> bool {
     std::env::var("Z_PET_CHAT_TRANSPORT_SMOKE").as_deref() == Ok("1")
@@ -28,6 +32,7 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .on_page_load(platform::windowing::handle_page_load)
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 ai::cancel_streams_for_window(window.label());
@@ -35,6 +40,7 @@ pub fn run() {
             platform::windowing::handle_window_event(window, event);
         })
         .setup(|app| {
+            ai::initialize_pi_runtime(app);
             if let Err(error) = diagnostics::initialize_native_diagnostics(app.handle()) {
                 diagnostics::append_native_diagnostic_event(
                     "startup-diagnostics-database",
@@ -82,9 +88,23 @@ pub fn run() {
                 );
                 eprintln!("Failed to restore main window position: {error}");
             }
+            if cfg!(debug_assertions) && std::env::var("ZPET_DEV_OPEN_CHAT").as_deref() == Ok("1") {
+                platform::windowing::dispatch_shell_presence_action(
+                    app,
+                    platform::windowing::ShellPresenceAction::OpenChat,
+                )?;
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            assistant::assistant_snapshot,
+            assistant::assistant_set_permission,
+            assistant::assistant_resolve_approval,
+            assistant::assistant_stop_task,
+            assistant::assistant_open_workspace,
+            assistant::assistant_open_result,
+            assistant::assistant_reveal_result,
+            assistant::assistant_choose_resource,
             window::greet,
             window::cursor_position,
             window::activate_native_app,
@@ -136,9 +156,12 @@ pub fn run() {
             chat_database::chat_get_session,
             chat_database::chat_create_session,
             chat_database::chat_rename_session,
+            chat_database::chat_set_session_model,
             chat_database::chat_update_session_title,
             chat_database::chat_delete_session,
             chat_database::chat_append_message,
+            chat_database::chat_replace_tail,
+            chat_database::chat_fork_session,
             chat_database::chat_update_message_content,
             chat_database::chat_set_current_message,
             chat_database::chat_get_active_session_id,
@@ -147,8 +170,6 @@ pub fn run() {
             chat_database::chat_get_ai_failure_diagnostics,
             chat_database::chat_append_action_event,
             chat_database::chat_list_action_events,
-            chat_database::chat_get_local_storage_v1_imported_at,
-            chat_database::chat_mark_local_storage_v1_imported,
             diagnostics_database::diagnostics_database_initialize,
             diagnostics_database::diagnostics_prune_events,
             diagnostics::diagnostics_append_event,
@@ -158,10 +179,12 @@ pub fn run() {
             chat_database::chat_write_image_attachment_file,
             chat_database::chat_resolve_attachment_file_path,
             chat_database::chat_delete_session_attachment_files,
+            ai::ai_assistant_capability,
             ai::ai_get_credential,
             ai::ai_set_credential,
             ai::ai_delete_credential,
             ai::ai_read_local_credentials,
+            ai::ai_has_chat_credential,
             ai::ai_write_local_credentials,
             ai::ai_discover_models,
             ai::ai_test_connection,
@@ -169,6 +192,14 @@ pub fn run() {
             ai::ai_stream_text_chat,
             ai::ai_cancel_text_chat
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_, event| {
+            if matches!(
+                event,
+                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+            ) {
+                ai::cancel_all_streams();
+            }
+        });
 }

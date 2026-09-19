@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-04
+> 最后更新：2026-09-18
 > 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、emoji 情绪路由、AI Gateway、Chat History Persistence 与 Pet Runtime / Control Surface 的契约变化
 
 ## 职责
@@ -17,7 +17,7 @@
 
 第一阶段目标是 LLM chat + 受控桌宠情绪 / 动作能力。聊天体验必须服务于“这只桌宠有生命感”，而不是把产品变成普通 LLM 客户端。
 
-第一阶段仍以 text streaming chat 作为基础能力，并已支持受控图片输入 MVP；不要求 audio / PDF 输入，也不把 reasoning 作为 UI 依赖。图片附件是用户输入上下文，进入 Gateway 前会转成 provider-neutral image part；它不改变 `chat-started` / `chat-text-delta` / `chat-failed` / `chat-completed` 等下游事件 shape。当前 native `apiFormat` 保留受控 `suggest_pet_action` tool-call 切片，但 MVP 前 product runtime policy 默认关闭 provider tool-call 注入与消费。普通聊天的基础生命感反馈来自本地聊天生命周期：用户消息进入本地回复流程时立即触发 thinking presence，并让后续 AI Gateway `chat-started` 复用同一组 conversation / message id 去重；基础情绪反馈优先通过 assistant 回复中的 emoji 情绪标记触发。下游仍只消费 AI Gateway 规范化后的应用级事件或本地生命周期整理后的 runtime-facing signal。`ai-sdk-adapter-fallback` 在 route-level `toolCalls` 开启且 runtime policy 显式允许时也可以从 AI SDK `tool-call` part 生成同形动作事件，未开启或当前 policy disabled 的 route 继续保持文本聊天，并可通过 lifecycle presence 与 emoji 路由保留基础反馈。
+第一阶段仍以 text streaming chat 作为基础能力，并已支持受控图片输入 MVP；不要求 audio / PDF 输入，也不把 reasoning 作为 UI 依赖。普通聊天的基础生命感反馈来自本地聊天生命周期：用户消息进入本地回复流程时立即触发 thinking presence，并让 AI Gateway `chat-started` 复用同一组 conversation / message id 去重。受控工作工具在 native 边界转换为 provider-neutral execution lifecycle，驱动 working presence；Runtime 不理解 Pi 或 provider 私有 tool event。通用 provider-native action policy 仍默认关闭；Pi debug 实验中只有 native 标记为 `pi-pet-feedback` 的结构化建议可以进入同形 `pet-action-suggested`，emoji 只在本轮没有结构化建议时作为 fallback。
 
 模型原生 tool/function calling、后续 structured JSON side-channel、MCP 或 OpenClaw adapter 的 provider / 外部协议边界由 `docs/architecture/ai/ai-pet-action-intents.done.md` 定义。本文只定义下游能消费的聊天生命周期事件和桌宠表现事件，不把 provider 工具协议或 MCP request 作为 runtime contract。
 
@@ -48,7 +48,10 @@ AI Gateway 对下游只输出应用级事件。
 用于描述一次用户消息到模型回复的生命周期：
 
 - `chat-started`：用户消息已进入 gateway，桌宠可以进入 thinking
+- `chat-execution-started`：受控外部工作开始，携带轮内 execution ID 与 `category: "work"`
+- `chat-execution-ended`：同一工作结束，携带 `succeeded | failed | cancelled`
 - `chat-text-delta`：模型回复文本增量
+- `chat-cancelled`：本轮被用户、窗口、会话或宿主取消
 - `chat-failed`：请求失败，携带脱敏错误类别
 - `chat-completed`：本轮聊天结束，桌宠可以回到 idle 或进入短暂情绪表现
 
@@ -61,7 +64,15 @@ AI Gateway 对下游只输出应用级事件。
 - `pet-action-suggested`：建议触发一次受控动作组或相近表现
 - `pet-return-to-idle-suggested`：建议回到 idle / rest / sleep 等日常状态
 
-当前代码保留 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约，但 AI Gateway 不应通过扫描 assistant 普通文本关键词生成情绪或动作建议；类似“开心 / 难过 / 生气”的自然语言很容易受否定、引用和反讽影响。MVP 前允许新增一个受控例外：扫描 assistant 可见回复中自然出现的 emoji 情绪标记，并把它们转换成应用级情绪或动作建议。除此之外，情绪 / 动作表现仍必须来自 provider-native tool calling、structured side-channel、外部 adapter 或本地运行时 / 错误事件这类明确来源。已落地的 provider-native tool calling 覆盖 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages API 和 Gemini GenerateContent，但默认 product runtime policy 会丢弃 runner 产出的 `pet-action-suggestion` chunk；不同格式的原始 tool payload 只在 gateway / native command 内部解析为统一动作建议 chunk，且只有未来显式启用 policy 后才会继续派发为 `pet-action-suggested`。thinking presence 已在聊天 UI 边界通过 `src/chat/pet-chat-presence-feedback-router.ts` 落地，本地回复生命周期产生 start signal，首个 `chat-text-delta`、`chat-completed` 或 `chat-failed` 结束本地 thinking 状态。`pet-action-suggested`、presence signal 和聊天态用户 touch 都不由聊天 UI 以 ad hoc DOM 方式直接执行，也不通过 companion stage 局部菜单触发，而是先进入 active presence target：聊天内 companion stage ready 时通过 `src/chat/pet-chat-companion-stage-runtime-bridge.ts` 驱动 `pet-chat` embedded runtime；stage 不可用时 AI feedback 才通过 `src/chat/pet-chat-action-events.ts` / transport fallback 到 `main` runtime bridge。两条路径都必须经过 trigger binding、runtime command、duration 和 fallback 规则；被拒绝或不可用的动作不会绕过受控边界。
+当前代码保留 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约，但 AI Gateway 不通过扫描 assistant 普通文本关键词生成动作建议。emoji 是受控例外；Pi debug 的 `suggest_pet_action` 是结构化来源。provider 原始 tool payload 只在 transport 边界解析，未知字段、未知 token 或越界参数 fail closed。
+
+presence reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`，以 `conversationId + messageId` 持有当前 round、active execution ID 集合、当前 thinking / working lease 和最多一个 queued expression。第一个 execution 先结束 thinking 再开始 working；工作表现覆盖这一轮后续工具调用、工具间推敲与流式回应，直到聊天终态。execution ended 只更新执行 ID 集合，不结束 working，也不补播工具间的 thinking / idle；active execution 集合为空仍可处于 working。完成、失败、取消和 supersede 都清理当前 lease；失败或取消丢弃排队表情。结构化动作覆盖 emoji，同一轮只在成功终态后派发一个最终 expression。
+
+`src/chat/pet-chat-feedback-presentation.ts` 在 reducer 与 surface dispatch 之间串行安排视觉效果。成功结束时，working 从 start dispatch 返回起至少保留标准翻面 680 ms + 稳定画面 700 ms（合计 1380 ms），只等待当前展示尚未满足的部分，再派发表情；这份预算不会随工具数量累计。翻面预算复用 Runtime 的 `PET_FLIP_TRANSITION_MS`。等待只影响表现队列，文本、工具事实和聊天终态继续实时处理。失败、取消、新轮次、套组切换与 dispose 会立即释放等待、跳过旧队列，并清理实际已派发的 presence；即使 reducer 已收到成功终态，也必须能清理仍在收尾展示的 working。等待审批暂停表现和续租，离开等待后按当前 round 的 presence 恢复。跨窗口 fallback 等待发送回执，再推进下一项效果。
+
+聊天内 companion stage ready 时由 `src/chat/pet-chat-companion-stage-runtime-bridge.ts` 消费全部 feedback，包括受控 rejected，不再把同一信号重放给 main；stage 不可用时才通过 transport fallback 到 main runtime bridge。presence start 租赁当时的 action group / token，end 使用同一目标停止，避免套组或绑定切换后误停新动作。两条路径都必须经过 trigger binding、runtime command、duration 和 fallback 规则。
+
+presence 租赁生命周期与普通动作组 duration 分开：adapter 用 conversation / message / slot 构造 `presenceLeaseId`，start 不再被动作组默认 5 秒时长截断。表现层仅在实际已派发的 presence 活动时每 15 秒发送 `presence-renewed`；这不是 provider chunk，也不改变 reducer 的聊天事实或最短可见时长。两条 runtime bridge 都向原租赁目标派发 `renew-action-group-presence`，runtime 匹配身份后只刷新 120 秒 watchdog，避免重新翻面或选素材。end、失败、取消、supersede、等待审批与 dispose 停止续租；若窗口异常销毁或桥接失联导致 end 丢失，则由 watchdog 回 idle。迟到 stop / renew 不得误停新轮次、续租手动播放或复活过期动作。被 runtime 拒绝的 start 不建立租赁，也不进入最短可见等待。
 
 ### Connection State Events
 
@@ -75,7 +86,7 @@ AI Gateway 对下游只输出应用级事件。
 - `request-timeout`
 - `unsupported-capability`
 
-这些事件只携带 provider id、model id 和脱敏错误类别，不携带明文 key 或 provider 原始响应。
+这些事件携带 provider id、model id、脱敏错误类别及可选诊断摘要，不携带明文 key 或 provider 原始响应。摘要可包含本次尝试的 requestId、受限 causeCode、HTTP status 和 failureStage。未知内部错误保留可追查原因，用户可见类别归为 `unknown`。
 
 ## Event Payload Shape
 
@@ -98,6 +109,21 @@ type AiChatEvent =
       delta: string
     }
   | {
+      type: "chat-execution-started"
+      conversationId: string
+      messageId: string
+      executionId: string
+      category: "work"
+    }
+  | {
+      type: "chat-execution-ended"
+      conversationId: string
+      messageId: string
+      executionId: string
+      category: "work"
+      outcome: "succeeded" | "failed" | "cancelled"
+    }
+  | {
       type: "pet-emotion-suggested"
       conversationId: string
       emotion: "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
@@ -107,6 +133,7 @@ type AiChatEvent =
   | {
       type: "pet-action-suggested"
       conversationId: string
+      messageId?: string
       intent: PetActionIntent
     }
   | {
@@ -118,6 +145,7 @@ type AiChatEvent =
       providerId?: string
       modelId?: string
       apiFormat?: string
+      diagnosticSummary?: AiChatFailureDiagnosticSummary
     }
 
 type AiChatErrorKind =
@@ -131,9 +159,11 @@ type AiChatErrorKind =
   | "unknown"
 ```
 
-这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed`，并已新增最小 `pet-emotion-suggested`、`pet-action-suggested` / `PetActionIntent` TypeScript contract；其中 AI Gateway 可以从 assistant emoji 情绪标记或结构化 provider-native 动作建议产生动作事件，但不从普通 assistant 文本关键词推断情绪或动作。thinking presence 由聊天 UI 对这些生命周期事件做本地整理，不要求扩展 provider event shape。provider 原始响应不能穿透到运行时。
+这个形状表达的是应用边界。当前实现包含 started、execution started/ended、text delta、failed、cancelled、completed、emotion 和 action 事件。conversation/message identity 由宿主固定，execution ID 仅用于轮内配对；provider 原始响应不能穿透到运行时。
 
 `chat-failed` 的 `messageId`、`providerId`、`modelId` 和 `apiFormat` 是低敏诊断字段。AI Gateway 生成真实 provider 失败事件时应尽量填入 route 后的 provider/model/apiFormat；旧 responder 或本地 fallback 仍允许只发送 `conversationId/error/recoverable`。聊天 UI 持久化失败提示时会把这些字段转换为 `ConversationMessageMetadata` 的 `{ errorCode, providerId, modelId, apiFormat }`，供 `ConversationStore.getAiFailureDiagnostics()` 做聚合。不得把 API key、Authorization header、provider raw body、完整请求 payload 或本机路径放入该事件。
+
+`AiChatFailureDiagnosticSummary` 由 `src/ai/ai-chat-events.ts` 定义；native runner、Gateway 和 companion bridge 透传可选 requestId 与 causeCode。failureStage 除 credential、request-build、chat-request、stream-parse 外，还接收 worker-start、worker-protocol、worker-execution、channel、persistence；阶段可表示已知边界，不代表每个阶段已接入详细正文采集。未分类异常或没有终态的 adapter 流归为 `unknown`，有明确 HTTP 状态或结构化错误时保留原类别。低敏 trace 中的 requestId 可关联独立开发日志，详细正文通过 CLI 显式读取；开发日志默认值、保留期和范围见 [本机诊断架构](../local-diagnostics.done.md)。
 
 ## Runtime Mapping
 
@@ -144,15 +174,17 @@ Pet Runtime 只接收整理后的 runtime-facing signal。
 | AI Event | Runtime 表现 |
 |---|---|
 | `chat-started` | presence router 产生 thinking start signal，经 `ai.presence.thinking` trigger binding 进入轻量思考表现 |
+| `chat-execution-started` | 本轮首次 execution 结束 thinking，按 `ai.presence.working` 明确 play working；后续 execution 不重播动作 |
+| `chat-execution-ended` | 只更新执行事实，保留 working，直到本轮聊天终态 |
 | `chat-text-delta` | 首个 delta 结束本地 thinking 状态；默认不直接驱动动作，仅在 emoji 路由启用时，assistant 可见文本中的 emoji 情绪标记可生成受控表现建议 |
 | `pet-emotion-suggested` | 选择可用情绪表现；缺失时回退到相近表现 |
 | `pet-action-suggested` | 触发受控短动作；不允许创建任意新动作 |
-| `chat-failed` | 结束本地 thinking 状态；后续错误表现可以按 confused / sad 方向扩展 |
-| `chat-completed` | 结束本地 thinking 状态，按当前上下文回到 idle / rest / sleep |
+| `chat-failed` / `chat-cancelled` | 结束当前 thinking 或 working，丢弃未派发表情 |
+| `chat-completed` | 结束当前 presence，再派发本轮唯一最终 expression，短动作结束后回 idle |
 
 运行时不应解析 assistant 文本来猜 provider、情绪或动作，也不应从文本中执行任意命令。emoji 情绪标记只能在 AI Gateway / chat responder 侧被转换为应用级事件，再经过 pet action dispatcher、scheduler 或 orchestrator 的受控映射。thinking presence 只能消费确定的本地生命周期事件，不能依赖 provider-specific reasoning / thinking chunk。
 
-当前聊天 UI 消费这些事件的位置是 `src/chat/pet-chat-app.ts`，AI Gateway 输出事件的位置是 `src/ai/ai-gateway.ts`。thinking presence 的 lifecycle router 位于 `src/chat/pet-chat-presence-feedback-router.ts`。聊天内 companion stage ready 时，`src/chat/pet-chat-companion-stage-runtime-bridge.ts` 复用 `src/chat/pet-chat-action-runtime-adapter.ts` 直接驱动 embedded runtime，并在 trace 中记录 `targetWindow: "pet-chat"`；stage 不可用时，跨窗口 app event 与 main runtime adapter 复用 `src/chat/pet-chat-action-events.ts` 和 `src/chat/pet-chat-action-runtime-adapter.ts`。主窗口 bridge 在 shell handoff 状态为 `chatDocked` 时会记录 ignored trace，避免同一批 feedback 被两个 runtime 同时执行。聊天态用户 touch 由 companion stage host 按桌宠主体命中区域解析为 `pet-click.head` / `pet-click.body`，以 `user-touch` signal 进入同一个 runtime adapter / bridge，并在 trace 中记录 source window、target presence、trigger token、action token 与 runtime command result。
+当前聊天 UI 消费这些事件的位置是 `src/chat/pet-chat-app.ts`，AI Gateway 输出事件的位置是 `src/ai/ai-gateway.ts`，round reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`。聊天内 companion stage ready 时，stage bridge 复用 runtime adapter 直接驱动 embedded runtime；stage 不可用时，跨窗口 app event 才进入 main bridge。主窗口 bridge 在 shell handoff 状态为 `chatDocked` 时忽略新 feedback，但仍负责停止自己已经租赁的旧 presence。聊天态用户 touch 继续进入同一个 runtime adapter / bridge。
 
 ## Emotion and Action Control
 
@@ -170,16 +202,16 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 ## Streaming UX
 
-2026-09-12 代码复核：下列流程是应用级事件消费约定。SDK fallback 可以增量返回，但当前 native runner 先等待 `ai_complete_text_chat` 返回完整结果，再发出文本 delta；native 内部解析 SSE 不等于已向 WebView 实时推送。默认 responder 现已经过自有 `CompanionAgentBridge` 校验本轮身份和终态；native 实时增量、取消、跨请求失效仍由 [ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md) 跟踪。
+2026-09-14 代码复核：native runner 已通过 Tauri Channel 实时传递文本、execution 与结构化动作 chunk；默认 responder 再经 `CompanionAgentBridge` 校验本轮 identity 和唯一终态。Channel 会先排空已入队事件，再处理 completed / cancelled / command error，防止取消路径吞掉已经产生的 execution end。
 
 流式回复应同时服务聊天文本和桌宠生命感：
 
 1. 用户发送消息后立即进入本地 thinking 生命周期，presence router 产生 thinking start signal；真实 AI Gateway `chat-started` 到达后用同一轮 id 去重。
 2. 收到文本 delta 后，聊天 UI 逐步展示回复。
-3. 首个文本 delta、`chat-completed` 或 `chat-failed` 结束本地 thinking 状态；presence adapter 会把 `presence-ended/thinking` 转成 scoped runtime stop，只在当前仍播放同一 `ai.presence.thinking` 绑定动作组时取消 thinking 并回到主线状态，避免 AI 已经吐字后桌宠继续思考。为了避免快响应模型让 thinking 姿态一闪而过，聊天 companion stage 与 main-window fallback 都会在 thinking start 被 runtime adapter 接受后保证约 700ms 最短可见时长；若 `ai.presence.thinking` 被禁用、绑定动作不可用或套组缺少 thinking 素材，则不进入延迟 stop，保持拒绝 / 静息回落语义。
-4. 如果 assistant 回复中出现可信 emoji 情绪标记，或 provider 通过明确结构化通道给出情绪或动作建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。
-5. 如果建议动作可用，runtime 触发短动作；不可用时回退到结构化 intent 中携带的 fallback emotion。
-6. 结束后发送 `chat-completed`，桌宠回到 idle 或日常状态。
+3. 首次工作 execution 开始时 thinking 立即停止并明确 play working；后续 execution start / end 只更新事实，不重播动作或抽取素材。工具间推敲、工具失败后继续处理与流式文字都维持当前 working，最终由聊天成功、失败或取消收尾。重复、乱序和迟到事件按 execution ID 与 round identity 幂等处理，不调用 `toggle-working`。
+4. 首个文本 delta 只结束当前 thinking，普通聊天沿用约 700 ms 最短可见时长；已经进入 working 后，首段或后续文本均不退出工作。成功终态只补足当前 working 的 1380 ms 总预算，不再增加工具后 thinking。thinking 转入工作、失败、取消和 supersede 必须立即清理，不能等待视觉计时。
+5. 如果 assistant 回复中出现可信 emoji 情绪标记，或 Pi debug 动作工具给出结构化建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。结构化建议优先，一轮最多派发一个表情。
+6. `chat-completed` 先结束当前 presence，再按串行队列派发表情；失败或取消不派发排队表情。
 
 错误时也应走同一套事件：`chat-failed` + confused / sad 表现 + 可恢复提示，而不是只显示冰冷错误。
 
@@ -187,15 +219,33 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 聊天历史持久化属于聊天 surface 的本地应用状态，不属于 provider stream、凭据边界或长期记忆系统。
 
-当前聊天历史持久化已进入 `ConversationStore` typed API 路线：`src/chat/conversation-store.ts` 定义 Promise 型领域接口，聊天 UI 只通过会话、消息、附件、当前分支、active session 和消息搜索等领域操作读写历史，不直接访问 SQL。Tauri 环境默认使用 `src/chat/conversation-tauri-sqlite-store.ts` 经 native command 访问本机 SQLite；数据库文件位于 app local data 的 `chat/chat.sqlite`，schema / CRUD / search / active session marker 由 `src-tauri/src/commands/chat_database.rs` 负责。图片附件 metadata 存在 `chat_attachments`，文件保存在 app local data 的 `chat/attachments/<session-id>/...`，数据库只保存相对 `storage_ref` 和低敏 metadata，不保存用户原始绝对路径或 provider raw payload。聊天窗口的会话搜索会调用 `ConversationStore.searchMessages()` 查询本机消息内容命中，但搜索结果只用于会话列表定位和预览，不会把 provider raw payload、SQL 或数据库路径暴露给 UI。
+当前聊天历史持久化已进入 `ConversationStore` typed API 路线：`src/chat/conversation-store.ts` 定义 Promise 型领域接口，聊天 UI 只通过会话、会话模型选择、消息、附件、尾部替换、显式会话分支、active session 和消息搜索等领域操作读写历史，不直接访问 SQL。Tauri 环境默认使用 `src/chat/conversation-tauri-sqlite-store.ts` 经 native command 访问本机 SQLite；数据库文件位于 app local data 的 `chat/chat.sqlite`，schema / CRUD / search / active session marker 由 `src-tauri/src/commands/chat_database.rs` 负责。图片附件 metadata 存在 `chat_attachments`，文件保存在 app local data 的 `chat/attachments/<session-id>/...`，数据库只保存相对 `storage_ref` 和低敏 metadata，不保存用户原始绝对路径或 provider raw payload。聊天窗口的会话搜索会调用 `ConversationStore.searchMessages()` 查询本机消息内容命中，但搜索结果只用于会话列表定位和预览，不会把 provider raw payload、SQL 或数据库路径暴露给 UI。
+
+会话模型选择使用 `modelSelection: { configurationId, modelId }`，与 app-scoped 的 `defaultChatModel`、`lastUsedModel` 和连接测试模型分别保存。SQLite schema v6 通过增量迁移给 `chat_sessions` 增加可空的 `selected_configuration_id` 与 `selected_model_id` 两列，保留已有会话、消息和分支；TS 迁移声明与 Rust native schema 必须一致。`ConversationStore.setSessionModel()` 经 `chat_set_session_model` 写入选择，内存 store、历史兼容 adapter、SQLite driver 和会话读取共同遵守该契约。会话只保存非敏感引用，请求时再从 AI settings 解析连接地址、凭据引用和模型 metadata，不把 API key 或完整连接快照复制进历史。
+
+新会话或尚无选择的旧会话优先使用显式新会话默认模型，其次最近使用模型；没有历史显式选择且只有一个候选时可初始化该候选。初始化后将选择持久化，后续 app 默认或最近使用变化不覆盖已有会话；分叉会话继承原会话的选择。用户在聊天内选择模型时，同时持久化该会话选择并更新 app 最近使用记录。已有显式引用失效时保留引用，提示重选并阻止请求，不从其他连接静默补齐。保存、编辑和测试 AI 连接不改写已有会话选择。
+
+2026-09-19 起，schema v7 使用 `linear_history`、`history_revision` 和消息 `sequence` 表达单会话顺序历史；`parent_id` / `current_message_id` 仅保留兼容及邻接引用，不承担新版本分叉。顺序会话仅允许在当前尾部追加，摘要、计数、搜索和模型上下文均来自同一有效消息列表。
+
+`ConversationStore.replaceTail()` 经 `chat_replace_tail` 在 SQLite IMMEDIATE transaction 内校验预期 revision 与完整消息 ID 列表，删除含目标消息的后缀并可选插入新身份的替换消息。编辑、重生成和重试共用此边界；正常追加和流式更新也携带预期 revision。前端等待已有写入和用户消息持久化成功才更新当前历史并发起请求，失败保留草稿。标题回调校验生成时的消息身份 / revision，数据库标题更新同时条件检查 revision、更新时间和标题来源，避免迟到更新覆盖新的路线。
+
+`forkSession()` / `chat_fork_session` 复制截至指定消息的前缀，产生新会话、消息和附件 ID，继承 suite / model selection，以 `forkedFrom` 与消息 `origin` 保存来源。native 先准备独立附件文件，数据库事务成功后提交；失败清理文件，pending 标记支持启动回收，清理失败保留重试标记。删除会话附件目录前核对活跃引用。同会话编辑可复用原附件文件；被移除尾部的孤立文件暂留至会话删除，不因一次编辑误删其他引用。
+
+2026-09-19 维护者决定在开发期放弃旧会话兼容，schema v8 一次性删除此前全部 session、message、attachment metadata、chat action event 和 active marker。删除事务提交后写入 `chat_history_v8_cleanup_pending`；所有 native 数据库打开和附件写入口先在写锁内清理 `chat/attachments`、`chat/history-backups`、`chat/pending-history-files`，成功后才移除标记。文件清理失败阻止后续命令并保留标记以便重试，不会在新会话保存后再清理其附件。目录链接只解除链接，不跟随目标。独立 native 工作审计、工作区产物、桌宠素材、AI 设置及凭据不在删除范围内。v8 后的新会话再次启动正常保留。
+
+旧树转换、归档恢复、备份和 localStorage 导入 API 已删除。`ops/prune-old-chat-sessions.mjs` 提供同边界运维清理：默认只预览，`--apply` 删除 pre-v8 历史和固定旧文件目录；v8 仅处理未完成清理，不删除新会话。脚本不自行跳过 schema 迁移，数据库 schema 仍交由 native 升级。执行前关闭旧版桌面应用；不生成备份，本次开发期重置不可撤销。
+
+内存 store 与历史 adapter 服从同一线性契约；adapter 按底层 store 串行提交完整快照，保存失败不返回成功。浏览器历史使用 `z-pet.chat-history.v2` / schema 2，构建存储前明确删除旧 v1 key，读取只接受 schema 2，不保留 `legacyBackups` 或归档字段。内存 seed 是当前格式的测试注入，不是旧数据导入路径。
+
+新回复 metadata 的低敏 `workRequestId` 精确指向执行尝试；没有 dispatch 的重生成明确排除旧工作记录。分支复制的工作按 `origin` 只读呈现，不能审批、停止或重新执行来源任务；删除聊天尾部不会删除独立的 native 工作审计。
 
 会话自动标题也属于聊天历史持久化，不属于 runtime event stream。`chat_sessions` 保存 `title_source`、`title_generated_at`、`title_generation_model_id` 和 `title_generation_error_code` 这类 session-level 低敏 metadata；UI、fallback 标题和后台 title task 都只能通过 `ConversationStore.updateSessionTitle()` 条件写回，避免覆盖 `user-renamed` 标题。title task 可以在用户显式配置标题优化模型后读取当前可见链路的少量用户可见文本和图片数量摘要，但不会新增聊天消息、不会派发 `pet-emotion-suggested` / `pet-action-suggested`、不会触发 thinking presence，也不会保存 provider raw payload、完整请求 / 响应、trace raw payload、Authorization、API key、附件 data URL、`storage_ref` 或本机绝对路径。
 
-开发者诊断只能通过窄 typed API 读取低敏聚合摘要。`ConversationStore.getAiFailureDiagnostics()` 和 native `chat_get_ai_failure_diagnostics` 只按脱敏 `errorCode`、`providerId`、`modelId`、`apiFormat` 汇总失败次数与最近发生时间；它不返回消息正文、会话标题、SQL、provider raw payload、Authorization、API key 或本机路径。用于展示错误状态且标记为 `includeInAiHistory: false` 的 assistant 错误消息仍可参与诊断统计，但不会重新进入模型上下文。聊天动作诊断导出可以把该聚合摘要放入独立 `chatFailures` 分组，与 action / presence trace 分组并列展示，避免把 provider 请求失败和桌宠动作链路失败混在同一 trace step 里。
+聊天历史诊断通过窄 typed API 读取低敏聚合摘要。`ConversationStore.getAiFailureDiagnostics()` 和 native `chat_get_ai_failure_diagnostics` 只按脱敏 `errorCode`、`providerId`、`modelId`、`apiFormat` 汇总失败次数与最近发生时间；它不返回消息正文、会话标题、SQL、provider raw payload、Authorization、API key 或本机路径。用于展示错误状态且标记为 `includeInAiHistory: false` 的 assistant 错误消息仍可参与诊断统计，但不会重新进入模型上下文。聊天动作诊断导出可以把该聚合摘要放入独立 `chatFailures` 分组，与 action / presence trace 分组并列展示，避免把 provider 请求失败和桌宠动作链路失败混在同一 trace step 里。
 
 受控 pet suggestion event 只能保存摘要。`chat_action_events` schema 与 `ConversationStore.appendActionEvent()` / `listActionEvents()` 记录 event kind、关联 session/message、action token、emotion、status、脱敏 error code 和时间字段。当前聊天 UI 在真实聊天生命周期接收 `pet-emotion-suggested` / `pet-action-suggested` 时会写入脱敏建议事件摘要；有 assistant 消息时关联 message，没有 assistant 消息时保存 session-level event。该表不承接通用 tool-call / tool-result 事件记录；后续若要补动作执行结果，也应只记录 accepted / fallback / rejected / failed 这类受控摘要。该表不得保存完整 `PetActionIntent`、provider 原始 tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization、API key 或本机敏感路径。
 
-旧 `src/chat/pet-chat-history-store.ts` 仍保留为 `z-pet.chat-history.v1` 兼容来源和 fallback adapter。启动默认聊天窗口时，`src/chat/conversation-local-storage-v1-migration.ts` 会 best-effort 读取并 sanitize 旧 localStorage snapshot，将 session、message、有效 `parentId`、有效 `currentMessageId`、active session 和低敏 metadata 导入 SQLite，并在 `chat_meta.chat_history_v1_imported_at` 写入导入 marker。导入失败不会阻断聊天窗口挂载；旧 localStorage key 暂不删除，以便回退和后续稳定期验证。
+`src/chat/pet-chat-history-store.ts` 提供 schema 2 的浏览器持久化与内存快照。桌面默认使用 SQLite，native 初始化失败时仅可使用当前 v2 浏览器数据；旧 localStorage key 永远不导入 SQLite。
 
 该 store 只允许保存用户可见消息、聊天附件 metadata 和低敏元数据，例如 provider id、model id 或脱敏错误 code。下面内容不得进入聊天历史：API key、Authorization header、provider 原始响应、raw stream chunk、请求/响应完整 payload、本机绝对路径、本机凭据文件/keychain 内容、用户选择文件的原始路径或可分享套组不应携带的私密数据。缺少凭据、连接错误等可恢复状态只能保存为脱敏后的用户可见提示，并通过 `includeInAiHistory: false` 避免再次喂给模型。
 

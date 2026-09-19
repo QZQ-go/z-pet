@@ -32,7 +32,6 @@ export const actionEditorStyles = [
 export const playgroundStyles = readFileSync(new URL('./styles/playground.css', import.meta.url), 'utf8');
 export const labStyles = readFileSync(new URL('./styles/lab.css', import.meta.url), 'utf8');
 export const playgroundUiGovernanceStyles = readFileSync(new URL('./styles/playground-ui-governance.css', import.meta.url), 'utf8');
-export const playgroundActionReviewStyles = readFileSync(new URL('./styles/playground-action-review.css', import.meta.url), 'utf8');
 export const chatStyles = readFileSync(new URL('./styles/chat.css', import.meta.url), 'utf8');
 export const responsiveStyles = readFileSync(new URL('./styles/responsive.css', import.meta.url), 'utf8');
 

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-08
-> 更新触发：补齐持久化聊天图片的 asset protocol 目录权限，并明确数据库与凭据不经该协议暴露
+> 最后更新：2026-09-19
+> 更新触发：桌宠位置绝对坐标与相对主体锚点混合恢复
 
 ## 职责
 
@@ -46,9 +46,26 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - `width: 360`
 - `height: 480`
 
-主桌宠窗口默认隐藏启动。Rust `setup` 会先尝试从 app local data 的 `pet-window-state.json` 读取上次桌面坐标并设置主窗口位置；该坐标必须与当前显示器工作区保持至少一小段可见重叠，否则会被视为过期离屏坐标并忽略。前端完成首轮布局、旧偏好坐标迁移和必要定位后，再通过 window API 显示窗口。这个顺序用于避免应用重启时先出现在桌面中心再跳到用户偏好位置，同时避免显示器布局变化后把桌宠恢复到屏幕外。
+主桌宠窗口默认隐藏启动。`pet-window-state.json` 同时保存绝对物理坐标 `position` 和可选 `placement` 元数据（v1）：所在显示器名称、屏幕范围、工作区、DPI scale factor、主体框底部中心在工作区内的相对位置，以及前端提供的窗口 / 主体逻辑布局。
 
-`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；右键菜单、本地 settings panel 等主窗口内交互浮层使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
+恢复由 `src-tauri/src/commands/window/placement.rs` 统一计算：
+
+- 原显示器的屏幕范围、工作区、DPI 与桌宠布局未变时，精确使用原坐标。窗口与工作区两方向至少重叠 `32` 物理像素即可，不要求透明窗口完全落屏内。
+- 显示器环境或主体布局变化时，将保存的底部中心比例投影到目标工作区，减去当前布局的主体锚点偏移，再限制主体框在工作区内。主体大于工作区时保证覆盖可用区域，避免反向 clamp 或完全离屏。
+- 显示器优先匹配名称与完整几何；名称唯一时允许尺寸 / DPI / 位置变化，同名时以几何消歧。原显示器断开或匹配仍有歧义时回主屏。名称不是硬件序列号，不承诺同名同尺寸显示器互换后的物理身份识别。
+- 旧文件的 `{position}` 和旧偏好中的物理坐标仍可使用；完全离屏或首次启动时按原生主屏工作区居中。可选 placement 字段损坏、未知版本或参数无效时丢弃该扩展，保留可用的旧坐标。
+
+Rust `setup` 只提前应用可解析的位置，不写回文件；旧记录在此阶段不依赖隐藏启动尺寸判定完整窗口可见性。前端 `window-layout-sync` 提供实际主体布局重新解析原始记录，完成首轮尺寸同步后应用位置、补全 / 更新元数据，最后显示窗口。启动中间的 move 事件不允许保存；`mountPetApp` 返回首轮布局完成的 Promise。独立 resize editor 应用新大小的路径同样必须更新定位布局缓存。主体锚点使用稳定的 layout contract，不随动作帧或透明像素边界变化。
+
+macOS 中窗口坐标使用窗口当前 DPI，而各显示器范围使用各自 DPI；混合缩放时不能直接比较这些物理矩形。捕获先统一到逻辑桌面空间选屏和计算比例，再把绝对位置规范为目标屏幕的物理坐标。恢复返回目标 scale factor，Rust setup 与前端首次定位均使用目标比例转换为逻辑位置，避免 Tauri 按启动窗口当前比例解释另一个显示器上的位置。Windows 继续使用统一的物理桌面坐标。
+
+移动时即通过 `write_pet_window_state` 原子替换文件，不依赖退出回调。`npm run tauri dev` 重启和同一应用标识的普通启动使用同一个 app local data 文件；macOS 对应 `~/Library/Application Support/com.qzq.zpet/pet-window-state.json`。首次成功恢复旧坐标后补全 placement；回退到新环境后重新保存该环境的信息。实现与验收见 [ZP-2026-0056](../tasks/done/ZP-2026-0056-pet-window-hybrid-restore.md)。
+
+`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；本地 settings panel 和无原生扩窗能力的预览 fallback 使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
+
+原生主窗口右键菜单使用测量后的自定义布局合同：按触发点所在显示器 work area 放置菜单，再将 idle 画布与菜单/阴影范围合并为不对称窗口。窗口同步保持主体框的屏幕锚点；菜单显示需等待原生写入与 WebView viewport 确认。关闭时恢复普通合同，期间的临时 move 事件不保存为启动位置。菜单会话内的 frame 写入按顺序执行，防止较早的打开请求覆盖后来的关闭恢复。macOS 与 Windows WebView 已获用户验收确认；具体证据与覆盖边界见 [ZP-2026-0025](../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
+
+Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画布，必须满足 `CSS px × Tauri scaleFactor = physical px`。`src-tauri/src/platform/windows_webview.rs` 在页面开始加载时关闭这两个 WebView 的自动 rasterization scale 检测，按窗口 DPI 设置 `RasterizationScale`、把页面 zoom 设为 1；后续由原生 `ScaleFactorChanged` 事件更新。原因是 WebView2 的自动比例还包含 Windows 文本大小，例如 150% 显示缩放与 110% 文本大小会得到 DPR 1.65，导致鼠标命中偏移和菜单扩窗尺寸确认失败。禁用 zoom 快捷键或只重置页面 zoom 不能修复这种偏差。此策略仅适用于上述画布，控制台和聊天等文字表面继续消费系统辅助功能缩放；系统设置、用户 petScale 与 macOS 路径不变。接口依据：[Microsoft ICoreWebView2Controller3](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller3)。
 
 `tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://localhost:1420`，生产构建从 `../dist` 读取前端产物。
 
@@ -155,7 +172,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `read_pet_visibility_reason` / `write_pet_visibility_reason` / `mark_pet_hidden_by_chat_handoff` / `clear_pet_chat_handoff_visibility_reason`：读写 shell 层主桌宠可见性意图，供系统级入口与聊天 handoff 共享
 - `read_pet_presence_snapshot`：读取 shell 层低敏 presence fact，供前端诊断、未来 unified presence controller 和系统入口语义对齐使用
 
-此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标迁移到该 shell 状态中，但启动恢复优先以 shell 状态为准。
+此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标交给 native resolver 兼容并补全 placement，但启动恢复优先以 shell 状态为准；旧坐标没有原屏幕与 DPI 元数据，跨混合缩放屏幕的首次升级只能尽力恢复。
 
 Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 固定显示为 `打开聊天窗口`，如果 `pet-chat` 已存在则显示并聚焦既有窗口，不切换成关闭聊天。全局快捷键通过 Tauri v2 `global-shortcut` Rust plugin 初始化，并在 visibility state 与 tray setup 后注册；注册失败只能写入低敏 native diagnostics，不能阻止应用启动。
 

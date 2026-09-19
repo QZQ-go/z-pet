@@ -228,9 +228,6 @@ describe('pet-app', () => {
     });
 
     const stage = root.querySelector<HTMLElement>('.pet-stage');
-    const lowPowerAction = root.querySelector<HTMLButtonElement>(
-      '[data-action="toggle-low-power"]',
-    );
     const lowPowerInput = root.querySelector<HTMLInputElement>(
       'input[data-setting="performance-power-mode"][value="low-power"]',
     );
@@ -238,35 +235,8 @@ describe('pet-app', () => {
     expect(stage?.dataset.os).toBe('windows');
     expect(stage?.dataset.petPerformancePowerMode).toBe('low-power');
     expect(stage?.dataset.petVisualEffects).toBe('reduced');
-    expect(lowPowerAction?.getAttribute('aria-checked')).toBe('false');
     expect(lowPowerInput?.checked).toBe(false);
     expect(loadPetPreferences(storage).performancePowerMode).toBe('default');
-  });
-
-  it('updates Windows performance profile metadata when the context menu toggle changes', async () => {
-    enableWindowsTauriRuntime();
-    const root = document.createElement('div');
-    const storage = createStorageStub();
-
-    await mountPetApp(root, {
-      appearance: createTestAppearance(),
-      storage,
-      windowController: createWindowControllerSpy(),
-    });
-
-    const stage = root.querySelector<HTMLElement>('.pet-stage');
-    const lowPowerAction = root.querySelector<HTMLButtonElement>(
-      '[data-action="toggle-low-power"]',
-    );
-
-    expect(lowPowerAction?.getAttribute('aria-checked')).toBe('false');
-
-    lowPowerAction!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await flushMicrotasks();
-
-    expect(stage?.dataset.petPerformancePowerMode).toBe('low-power');
-    expect(stage?.dataset.petVisualEffects).toBe('reduced');
-    expect(lowPowerAction?.getAttribute('aria-checked')).toBe('true');
   });
 
   it('enters the shy feedback pose when the mounted pet card is clicked below the configured head area from preferences', async () => {

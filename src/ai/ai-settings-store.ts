@@ -12,6 +12,7 @@ import {
 } from "./ai-service-preset-catalog"
 import type { AiModelDiscoveryConfig } from "./ai-model-discovery"
 import type { AiApiFormat } from "./ai-model-routing"
+import { isAiChatErrorKind, type AiChatErrorKind } from "./ai-chat-events"
 import {
   createAiConnectionCredentialRef,
   isAiConnectionCredentialRef,
@@ -56,17 +57,39 @@ export type AiSettingsConfiguration = AiSettingsSnapshot & {
   credentialRef: AiConnectionCredentialRef
   modelIds: string[]
   models: AiConnectionModel[]
+  testRevision: number
+  connectionTest?: AiConnectionTestRecord
 }
 
-export type AiTitleTaskModelConfig = {
+export type AiModelSelection = {
   configurationId: string
   modelId: string
 }
 
+export type AiTitleTaskModelConfig = AiModelSelection
+
+/** Historical result for one model, never a prerequisite for using a connection. */
+export type AiConnectionTestRecord = {
+  modelId: string
+  testedAt: string
+  ok: boolean
+  errorKind?: AiChatErrorKind
+}
+
 export type AiSettingsStore = {
+  // Form defaults only; runtime consumers must use resolveAiModelSelection.
   getSnapshot: () => AiSettingsSnapshot
+  subscribe?: (listener: () => void) => () => void
+  refresh?: () => Promise<void>
   setSnapshot: (snapshot: unknown) => void
   getConfigurations: () => AiSettingsConfiguration[]
+  getLastUsedModel: () => AiModelSelection | null
+  setLastUsedModel: (selection: AiModelSelection | null) => void
+  getDefaultChatModel: () => AiModelSelection | null
+  setDefaultChatModel: (selection: AiModelSelection | null) => void
+  hasExplicitModelSelection: () => boolean
+  recordConnectionTest: (configurationId: string, result: AiConnectionTestRecord, expectedRevision: number) => boolean
+  /** @deprecated Compatibility alias for the last-used selection; no connection activation gate. */
   getActiveConfigurationId: () => string | null
   getTitleTaskModel: () => AiTitleTaskModelConfig | null
   setTitleTaskModel: (config: unknown) => void
@@ -74,6 +97,36 @@ export type AiSettingsStore = {
   activateConfiguration: (configurationId: string) => void
   deactivateConfiguration: (configurationId: string) => void
   deleteConfiguration: (configurationId: string) => void
+}
+
+/** @deprecated Use resolveAiModelSelection with the current conversation's selection. */
+export function getActiveAiSettings(store: AiSettingsStore | undefined): AiSettingsConfiguration | undefined {
+  const selection = store?.getLastUsedModel()
+  const configuration = selection && store?.getConfigurations().find((item) => item.id === selection.configurationId)
+  return configuration && selection ? { ...configuration, modelId: selection.modelId } : undefined
+}
+
+/** Undefined starts a conversation; null or an invalid explicit reference fails closed. */
+export function resolveAiModelSelection(
+  store: AiSettingsStore | undefined,
+  selection?: AiModelSelection | null,
+): AiSettingsConfiguration | undefined {
+  if (!store || selection === null) return undefined
+  const configurations = store.getConfigurations()
+  if (selection === undefined) {
+    selection = store.getDefaultChatModel() ?? store.getLastUsedModel() ?? undefined
+    if (!selection && !store.hasExplicitModelSelection()) {
+      const candidates = configurations.flatMap((configuration) => configuration.models
+        .filter((model) => model.enabled)
+        .map((model) => ({ configurationId: configuration.id, modelId: model.id })))
+      if (candidates.length === 1) selection = candidates[0]
+    }
+  }
+  if (!selection) return undefined
+  const configuration = configurations.find((item) => item.id === selection.configurationId)
+  return configuration?.models.some((model) => model.id === selection.modelId && model.enabled)
+    ? { ...configuration, modelId: selection.modelId }
+    : undefined
 }
 
 export type AiSettingsStorage = Pick<Storage, "getItem" | "setItem">
@@ -95,8 +148,10 @@ export function createDefaultAiSettingsSnapshot(): AiSettingsSnapshot {
 const DEFAULT_AI_SETTINGS = createDefaultAiSettingsSnapshot()
 
 type AiSettingsState = {
-  activeConfigurationId: string | null
   configurations: AiSettingsConfiguration[]
+  lastUsedModel: AiModelSelection | null
+  defaultChatModel: AiModelSelection | null
+  modelSelectionInitialized: boolean
   titleTaskModel: AiTitleTaskModelConfig | null
 }
 
@@ -512,6 +567,21 @@ function getEnabledAiConnectionModelIds(models: readonly AiConnectionModel[]): s
     .map((model) => model.id)
 }
 
+function sanitizeConnectionTest(value: unknown): AiConnectionTestRecord | undefined {
+  const candidate = readRecord(value)
+  const modelId = readOptionalTrimmedString(candidate.modelId)
+  const testedAt = readOptionalTrimmedString(candidate.testedAt)
+  if (!modelId || !testedAt || !Number.isFinite(Date.parse(testedAt)) || typeof candidate.ok !== "boolean") {
+    return undefined
+  }
+  return {
+    modelId,
+    testedAt: new Date(testedAt).toISOString(),
+    ok: candidate.ok,
+    ...(!candidate.ok && isAiChatErrorKind(candidate.errorKind) ? { errorKind: candidate.errorKind } : {}),
+  }
+}
+
 function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguration {
   const candidate = readRecord(value)
   const snapshot = sanitizeAiSettingsSnapshot(value)
@@ -521,7 +591,9 @@ function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguratio
     candidate.serviceName,
   )
 
-  const id = createAiSettingsConfigurationId({
+  // Modern connections retain identity when their name, endpoint or protocol changes.
+  // Old flat entries without a connection credential ref still merge by connection parameters.
+  const id = (isAiConnectionCredentialRef(candidate.credentialRef) && readOptionalTrimmedString(candidate.id)) || createAiSettingsConfigurationId({
     ...snapshot,
     serviceName,
   })
@@ -533,6 +605,7 @@ function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguratio
     snapshot.providerId,
   )
   const enabledModelIds = getEnabledAiConnectionModelIds(models)
+  const connectionTest = sanitizeConnectionTest(candidate.connectionTest)
 
   return {
     id,
@@ -544,6 +617,9 @@ function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguratio
       enabledModelIds,
     ),
     models,
+    testRevision: typeof candidate.testRevision === "number" && Number.isSafeInteger(candidate.testRevision)
+      && candidate.testRevision >= 0 ? candidate.testRevision : 0,
+    ...(connectionTest && models.some((model) => model.id === connectionTest.modelId) ? { connectionTest } : {}),
   }
 }
 
@@ -615,13 +691,34 @@ function sanitizeAiTitleTaskModelConfig(
     return null
   }
 
-  const enabledModelIds = getEnabledAiConnectionModelIds(configuration.models)
-  const modelIds = enabledModelIds.length > 0 ? enabledModelIds : configuration.modelIds
-  if (!modelIds.includes(modelId)) {
+  if (!configuration.models.some((model) => model.id === modelId && model.enabled)) {
     return null
   }
 
   return { configurationId, modelId }
+}
+
+function matchesLegacyModelConfigurationId(
+  requestedId: string,
+  raw: Record<string, unknown>,
+  configuration: AiSettingsConfiguration,
+): boolean {
+  // Before connections grouped multiple models, IDs were provider__model__[format:]__baseURL.
+  // Some persisted entries omitted `id`, so recover that exact identity instead of selecting
+  // the first available connection. Raw values also cover renamed providers and normalized URLs.
+  const providers = new Set([readOptionalTrimmedString(raw.providerId), configuration.providerId])
+  const baseURLs = new Set([readOptionalTrimmedString(raw.baseURL) ?? "", configuration.baseURL ?? ""])
+  const formats = new Set([undefined, readOptionalTrimmedString(raw.apiFormat), configuration.apiFormat])
+  for (const providerId of providers) {
+    if (!providerId) continue
+    for (const baseURL of baseURLs) {
+      for (const format of formats) {
+        const parts = [providerId, configuration.modelId, ...(format ? [`format:${format}`] : []), baseURL]
+        if (parts.map(encodeURIComponent).join("__") === requestedId) return true
+      }
+    }
+  }
+  return false
 }
 
 function sanitizeAiSettingsState(value: unknown): AiSettingsState {
@@ -629,87 +726,75 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
   const rawConfigurations = Array.isArray(candidate.configurations) ? candidate.configurations : null
 
   if (rawConfigurations) {
-    const sanitizedEntries = rawConfigurations.map((rawConfiguration) => ({
-      rawConfiguration: readRecord(rawConfiguration),
+    const entries = rawConfigurations.map((rawConfiguration) => ({
+      raw: readRecord(rawConfiguration),
       configuration: sanitizeAiSettingsConfiguration(rawConfiguration),
     }))
-    let configurations = dedupeConfigurations(
-      sanitizedEntries.map((entry) => entry.configuration),
-    )
-    const hasActiveConfigurationId = "activeConfigurationId" in candidate
-    const requestedActiveConfigurationId = typeof candidate.activeConfigurationId === "string"
-      ? candidate.activeConfigurationId
-      : null
-    let activeSanitizedConfiguration = requestedActiveConfigurationId
-      ? sanitizedEntries.find((entry) => entry.rawConfiguration.id === requestedActiveConfigurationId)
-        ?? sanitizedEntries.find((entry) => entry.configuration.id === requestedActiveConfigurationId)
-      : hasActiveConfigurationId
-        ? null
-        : sanitizedEntries[0] ?? null
-    const activeConfigurationId = requestedActiveConfigurationId === null
-      ? (hasActiveConfigurationId ? null : configurations[0]?.id ?? null)
-      : activeSanitizedConfiguration
-        ? activeSanitizedConfiguration.configuration.id
-        : configurations.some((configuration) => configuration.id === requestedActiveConfigurationId)
-        ? requestedActiveConfigurationId
-        : configurations[0]?.id ?? null
-
-    if (!activeSanitizedConfiguration && activeConfigurationId) {
-      activeSanitizedConfiguration = sanitizedEntries.find((entry) => (
-        entry.configuration.id === activeConfigurationId
-      )) ?? null
+    let configurations = dedupeConfigurations(entries.map((entry) => entry.configuration))
+    const requestedActiveId = typeof candidate.activeConfigurationId === "string" ? candidate.activeConfigurationId : null
+    const legacyIdMatches = requestedActiveId ? entries.filter((entry) => (
+      matchesLegacyModelConfigurationId(requestedActiveId, entry.raw, entry.configuration)
+    )) : []
+    const legacyActive = requestedActiveId
+      ? entries.find((entry) => entry.raw.id === requestedActiveId || entry.configuration.id === requestedActiveId)
+        ?? (legacyIdMatches.length === 1 ? legacyIdMatches[0] : undefined)
+      : undefined
+    // Preserve the selected model when old per-model entries are grouped into a connection.
+    if (legacyActive && !("lastUsedModel" in candidate)) {
+      configurations = configurations.map((configuration) => configuration.id === legacyActive.configuration.id
+        ? { ...configuration, modelId: legacyActive.configuration.modelId,
+          modelIds: sanitizeAiConfigurationModelIds(legacyActive.configuration.modelId, configuration.modelIds) }
+        : configuration)
     }
-
-    if (activeSanitizedConfiguration) {
-      configurations = configurations.map((configuration) => {
-        if (configuration.id !== activeSanitizedConfiguration.configuration.id) {
-          return configuration
-        }
-
-        return {
-          ...configuration,
-          modelId: activeSanitizedConfiguration.configuration.modelId,
-          modelIds: sanitizeAiConfigurationModelIds(
-            activeSanitizedConfiguration.configuration.modelId,
-            configuration.modelIds,
-          ),
-          models: sanitizeAiConnectionModels(
-            activeSanitizedConfiguration.configuration.modelId,
-            configuration.modelIds,
-            configuration.models,
-            configuration.providerId,
-          ),
-        }
-      })
+    const migrateSelection = (value: unknown): AiModelSelection | null => {
+      const selection = readRecord(value)
+      const entry = entries.find((item) => item.raw.id === selection.configurationId
+        || item.configuration.id === selection.configurationId)
+      return sanitizeAiTitleTaskModelConfig(entry
+        ? { ...selection, configurationId: entry.configuration.id }
+        : value, configurations)
     }
-
     return {
-      activeConfigurationId,
       configurations,
-      titleTaskModel: sanitizeAiTitleTaskModelConfig(candidate.titleTaskModel, configurations),
+      lastUsedModel: "lastUsedModel" in candidate
+        ? migrateSelection(candidate.lastUsedModel)
+        : legacyActive
+          ? sanitizeAiTitleTaskModelConfig({
+            configurationId: legacyActive.configuration.id,
+            modelId: legacyActive.configuration.modelId,
+          }, configurations)
+          : null,
+      defaultChatModel: migrateSelection(candidate.defaultChatModel),
+      modelSelectionInitialized: typeof candidate.modelSelectionInitialized === "boolean"
+        ? candidate.modelSelectionInitialized
+        : "lastUsedModel" in candidate || "activeConfigurationId" in candidate,
+      titleTaskModel: migrateSelection(candidate.titleTaskModel),
     }
   }
 
   if ("providerId" in candidate || "modelId" in candidate || "baseURL" in candidate) {
     const configuration = sanitizeAiSettingsConfiguration(candidate)
-
     return {
-      activeConfigurationId: configuration.id,
       configurations: [configuration],
+      lastUsedModel: { configurationId: configuration.id, modelId: configuration.modelId },
+      defaultChatModel: null,
+      modelSelectionInitialized: true,
       titleTaskModel: sanitizeAiTitleTaskModelConfig(candidate.titleTaskModel, [configuration]),
     }
   }
 
   return {
-    activeConfigurationId: null,
     configurations: [],
+    lastUsedModel: null,
+    defaultChatModel: null,
+    modelSelectionInitialized: false,
     titleTaskModel: null,
   }
 }
 
 function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
   const activeConfiguration = state.configurations.find(
-    (configuration) => configuration.id === state.activeConfigurationId,
+    (configuration) => configuration.id === state.lastUsedModel?.configurationId,
   )
 
   if (!activeConfiguration) {
@@ -718,7 +803,7 @@ function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
 
   const snapshot: AiSettingsSnapshot = {
     providerId: activeConfiguration.providerId,
-    modelId: activeConfiguration.modelId,
+    modelId: state.lastUsedModel?.modelId ?? activeConfiguration.modelId,
     credentialRef: activeConfiguration.credentialRef,
   }
 
@@ -746,6 +831,7 @@ function cloneConfiguration(configuration: AiSettingsConfiguration): AiSettingsC
     ...configuration,
     modelIds: [...configuration.modelIds],
     models: configuration.models.map((model) => ({ ...model })),
+    ...(configuration.connectionTest ? { connectionTest: { ...configuration.connectionTest } } : {}),
   }
 }
 
@@ -757,6 +843,8 @@ function sanitizeAiSettingsStateReferences(state: AiSettingsState): AiSettingsSt
   return {
     ...state,
     titleTaskModel: sanitizeAiTitleTaskModelConfig(state.titleTaskModel, state.configurations),
+    lastUsedModel: sanitizeAiTitleTaskModelConfig(state.lastUsedModel, state.configurations),
+    defaultChatModel: sanitizeAiTitleTaskModelConfig(state.defaultChatModel, state.configurations),
   }
 }
 
@@ -764,28 +852,45 @@ function createAiSettingsStoreApi(
   readState: () => AiSettingsState,
   writeState: (state: AiSettingsState) => void,
 ): AiSettingsStore {
+  const listeners = new Set<() => void>()
   const commitState = (state: AiSettingsState): void => {
     writeState(sanitizeAiSettingsStateReferences(state))
+    listeners.forEach((listener) => listener())
   }
 
   const saveConfiguration = (nextSnapshot: unknown): AiSettingsConfiguration => {
-    const configuration = sanitizeAiSettingsConfiguration(nextSnapshot)
     const state = readState()
-    const configurations = dedupeConfigurations([...state.configurations, configuration])
-    const savedConfiguration = configurations.find((candidate) => candidate.id === configuration.id)
-      ?? configuration
-    const nextState = {
-      activeConfigurationId: configuration.id,
+    const candidate = readRecord(nextSnapshot)
+    const existingById = state.configurations.find((configuration) => configuration.id === candidate.id)
+    const configuration = sanitizeAiSettingsConfiguration(existingById
+      ? { ...candidate, id: existingById.id, credentialRef: existingById.credentialRef }
+      : nextSnapshot)
+    const existing = existingById ?? state.configurations.find((item) => item.id === configuration.id)
+    const savedConfiguration = existing ? mergeConfigurationModels(existing, configuration) : configuration
+    // Saving may accompany a key change, which is intentionally invisible to this store.
+    // Every save invalidates the old result and any in-flight diagnostic for this connection.
+    savedConfiguration.testRevision = (existing?.testRevision ?? 0) + 1
+    delete savedConfiguration.connectionTest
+    const configurations = existing
+      ? state.configurations.map((item) => item.id === existing.id ? savedConfiguration : item)
+      : [...state.configurations, savedConfiguration]
+    const firstSelection = !state.modelSelectionInitialized && state.configurations.length === 0
+      ? sanitizeAiTitleTaskModelConfig({ configurationId: savedConfiguration.id, modelId: savedConfiguration.modelId }, configurations)
+      : null
+    commitState({
+      ...state,
       configurations,
-      titleTaskModel: state.titleTaskModel,
-    }
-
-    commitState(nextState)
-
+      lastUsedModel: firstSelection ?? state.lastUsedModel,
+      modelSelectionInitialized: state.modelSelectionInitialized || firstSelection !== null,
+    })
     return cloneConfiguration(savedConfiguration)
   }
 
   return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
     getSnapshot() {
       return snapshotFromState(readState())
     },
@@ -795,8 +900,46 @@ function createAiSettingsStoreApi(
     getConfigurations() {
       return readState().configurations.map(cloneConfiguration)
     },
+    getLastUsedModel() {
+      return cloneTitleTaskModelConfig(readState().lastUsedModel)
+    },
+    setLastUsedModel(selection) {
+      const state = readState()
+      commitState({
+        ...state,
+        lastUsedModel: sanitizeAiTitleTaskModelConfig(selection, state.configurations),
+        modelSelectionInitialized: true,
+      })
+    },
+    getDefaultChatModel() {
+      return cloneTitleTaskModelConfig(readState().defaultChatModel)
+    },
+    setDefaultChatModel(selection) {
+      const state = readState()
+      commitState({
+        ...state,
+        defaultChatModel: sanitizeAiTitleTaskModelConfig(selection, state.configurations),
+        modelSelectionInitialized: state.modelSelectionInitialized || selection !== null,
+      })
+    },
+    hasExplicitModelSelection() {
+      return readState().modelSelectionInitialized
+    },
+    recordConnectionTest(configurationId, result, expectedRevision) {
+      const state = readState()
+      const configuration = state.configurations.find((item) => item.id === configurationId)
+      const connectionTest = sanitizeConnectionTest(result)
+      if (!configuration || configuration.testRevision !== expectedRevision || !connectionTest
+        || !configuration.models.some((model) => model.id === connectionTest.modelId && model.enabled)) return false
+      commitState({
+        ...state,
+        configurations: state.configurations.map((item) => item.id === configurationId
+          ? { ...item, connectionTest } : item),
+      })
+      return true
+    },
     getActiveConfigurationId() {
-      return readState().activeConfigurationId
+      return readState().lastUsedModel?.configurationId ?? null
     },
     getTitleTaskModel() {
       const state = readState()
@@ -817,39 +960,31 @@ function createAiSettingsStoreApi(
     activateConfiguration(configurationId) {
       const state = readState()
 
-      if (!state.configurations.some((configuration) => configuration.id === configurationId)) {
-        return
-      }
-
+      const configuration = state.configurations.find((item) => item.id === configurationId)
+      if (!configuration) return
       commitState({
         ...state,
-        activeConfigurationId: configurationId,
+        lastUsedModel: sanitizeAiTitleTaskModelConfig({ configurationId, modelId: configuration.modelId }, state.configurations),
+        modelSelectionInitialized: true,
       })
     },
     deactivateConfiguration(configurationId) {
       const state = readState()
 
-      if (state.activeConfigurationId !== configurationId) {
+      if (state.lastUsedModel?.configurationId !== configurationId) {
         return
       }
 
       commitState({
         ...state,
-        activeConfigurationId: null,
+        lastUsedModel: null,
+        modelSelectionInitialized: true,
       })
     },
     deleteConfiguration(configurationId) {
       const state = readState()
       const configurations = state.configurations.filter((configuration) => configuration.id !== configurationId)
-      const activeConfigurationId = state.activeConfigurationId === configurationId
-        ? configurations[0]?.id ?? null
-        : state.activeConfigurationId
-
-      commitState({
-        activeConfigurationId,
-        configurations,
-        titleTaskModel: state.titleTaskModel,
-      })
+      commitState({ ...state, configurations })
     },
   }
 }

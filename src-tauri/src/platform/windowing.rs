@@ -32,6 +32,18 @@ const PET_CONSOLE_WINDOW_MIN_HEIGHT: u32 = 600;
 const PET_CONSOLE_WINDOW_MAX_WIDTH: u32 = 1280;
 const PET_CONSOLE_WINDOW_MAX_HEIGHT: u32 = 860;
 
+pub(crate) fn handle_page_load<R: Runtime>(
+    webview: &tauri::Webview<R>,
+    payload: &tauri::webview::PageLoadPayload<'_>,
+) {
+    #[cfg(target_os = "windows")]
+    if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+        super::windows_webview::sync_pet_canvas_scale(webview);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (webview, payload);
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum PetVisibilityReason {
@@ -89,7 +101,6 @@ impl PetVisibilityState {
             .lock()
             .expect("pet visibility reason lock should not be poisoned") = reason;
     }
-
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -187,6 +198,12 @@ pub(crate) fn init_visibility_state<R: Runtime>(manager: &impl Manager<R>) {
 }
 
 pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
+    #[cfg(target_os = "windows")]
+    if let WindowEvent::ScaleFactorChanged { scale_factor, .. } = event {
+        if let Some(webview) = window.get_webview_window(window.label()) {
+            super::windows_webview::apply_pet_canvas_scale(webview.as_ref(), *scale_factor);
+        }
+    }
     if matches!(
         window.label(),
         PET_CHAT_WINDOW_LABEL | PET_CONSOLE_WINDOW_LABEL
@@ -200,8 +217,7 @@ pub(crate) fn set_pet_visibility_reason<R: Runtime>(
     manager: &impl Manager<R>,
     reason: PetVisibilityReason,
 ) {
-    if reason != PetVisibilityReason::Visible {
-        }
+    if reason != PetVisibilityReason::Visible {}
     manager.state::<PetVisibilityState>().set_reason(reason);
     emit_pet_visibility_changed(manager, reason);
     refresh_shell_presence_menu(manager);
@@ -212,7 +228,6 @@ pub(crate) fn get_pet_visibility_reason<R: Runtime>(
 ) -> PetVisibilityReason {
     manager.state::<PetVisibilityState>().get_reason()
 }
-
 
 pub(crate) fn is_pet_chat_window_open<R: Runtime>(manager: &impl Manager<R>) -> bool {
     manager.get_webview_window(PET_CHAT_WINDOW_LABEL).is_some()
@@ -344,10 +359,7 @@ pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
         if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
             emit_chat_presence_command(manager, &chat_window, "hide")?;
             set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
-            record_user_visibility_action(
-                "hide-chat-presence",
-                PetVisibilityReason::HiddenByUser,
-            );
+            record_user_visibility_action("hide-chat-presence", PetVisibilityReason::HiddenByUser);
             return Ok(());
         }
     }
@@ -391,7 +403,10 @@ fn emit_pet_visibility_changed<R: Runtime>(manager: &impl Manager<R>, reason: Pe
         visible: reason == PetVisibilityReason::Visible,
     };
 
-    if let Err(error) = manager.app_handle().emit(PET_VISIBILITY_CHANGED_EVENT, payload) {
+    if let Err(error) = manager
+        .app_handle()
+        .emit(PET_VISIBILITY_CHANGED_EVENT, payload)
+    {
         crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
             "system-presence-visibility-event",
             "warn",
@@ -953,11 +968,7 @@ mod tests {
     #[test]
     fn presence_snapshot_treats_open_chat_with_hidden_main_as_chat_docked() {
         assert_eq!(
-            resolve_pet_presence_snapshot(
-                PetVisibilityReason::Visible,
-                Some(false),
-                true,
-            ),
+            resolve_pet_presence_snapshot(PetVisibilityReason::Visible, Some(false), true,),
             PetPresenceSnapshot {
                 active_presence: PetPresenceTarget::ChatDocked,
                 visibility_reason: PetVisibilityReason::Visible,
@@ -971,11 +982,7 @@ mod tests {
     #[test]
     fn presence_snapshot_marks_user_hidden_chat_as_folded() {
         assert_eq!(
-            resolve_pet_presence_snapshot(
-                PetVisibilityReason::HiddenByUser,
-                Some(false),
-                true,
-            ),
+            resolve_pet_presence_snapshot(PetVisibilityReason::HiddenByUser, Some(false), true,),
             PetPresenceSnapshot {
                 active_presence: PetPresenceTarget::ChatDocked,
                 visibility_reason: PetVisibilityReason::HiddenByUser,
@@ -989,11 +996,7 @@ mod tests {
     #[test]
     fn presence_snapshot_keeps_desktop_active_without_chat() {
         assert_eq!(
-            resolve_pet_presence_snapshot(
-                PetVisibilityReason::HiddenByUser,
-                Some(false),
-                false,
-            ),
+            resolve_pet_presence_snapshot(PetVisibilityReason::HiddenByUser, Some(false), false,),
             PetPresenceSnapshot {
                 active_presence: PetPresenceTarget::Desktop,
                 visibility_reason: PetVisibilityReason::HiddenByUser,
@@ -1003,5 +1006,4 @@ mod tests {
             },
         );
     }
-
-    }
+}

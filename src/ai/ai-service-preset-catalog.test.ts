@@ -316,11 +316,11 @@ describe("AI service preset catalog", () => {
       },
       "opencode-go": {
         providerId: "openai-compatible",
-        defaultModelId: "deepseek-v4-flash",
-        recommendedModelIds: ["deepseek-v4-flash", "glm-5", "kimi-k2.5"],
+        defaultModelId: "deepseek-flash",
+        recommendedModelIds: ["deepseek-flash", "kimi-k3"],
         defaultBaseURL: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
-        supportedApiFormats: ["openai-chat-completions", "openai-responses"],
+        supportedApiFormats: ["openai-chat-completions"],
         modelDiscovery: { type: "openai-models" },
       },
     })

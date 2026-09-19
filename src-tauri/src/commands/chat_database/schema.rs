@@ -1,9 +1,9 @@
 use rusqlite::{Connection, OptionalExtension};
 
-pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 5;
+pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 8;
 pub(super) const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 
-pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 5] = [
+pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 8] = [
     r#"
 CREATE TABLE IF NOT EXISTS chat_meta (
   key TEXT PRIMARY KEY,
@@ -106,6 +106,34 @@ ALTER TABLE chat_messages ADD COLUMN credential_source TEXT;
 ALTER TABLE chat_messages ADD COLUMN status_code INTEGER;
 ALTER TABLE chat_messages ADD COLUMN failure_stage TEXT;
 "#,
+    r#"
+ALTER TABLE chat_sessions ADD COLUMN selected_configuration_id TEXT;
+ALTER TABLE chat_sessions ADD COLUMN selected_model_id TEXT;
+"#,
+    r#"
+ALTER TABLE chat_sessions ADD COLUMN linear_history INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chat_sessions ADD COLUMN history_revision INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chat_sessions ADD COLUMN forked_from_session_id TEXT;
+ALTER TABLE chat_sessions ADD COLUMN forked_from_message_id TEXT;
+ALTER TABLE chat_messages ADD COLUMN sequence INTEGER;
+ALTER TABLE chat_messages ADD COLUMN origin_session_id TEXT;
+ALTER TABLE chat_messages ADD COLUMN origin_message_id TEXT;
+ALTER TABLE chat_messages ADD COLUMN work_request_id TEXT;
+CREATE UNIQUE INDEX idx_chat_messages_session_sequence ON chat_messages(session_id, sequence);
+"#,
+    r#"
+DELETE FROM chat_action_events;
+DELETE FROM chat_attachments;
+DELETE FROM chat_messages;
+DELETE FROM chat_sessions;
+DELETE FROM chat_meta WHERE key = 'active_session_id';
+INSERT INTO chat_meta (key, value, updated_at)
+VALUES ('chat_history_v1_imported_at', 'disabled-by-linear-history-reset-v8', datetime('now'))
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+INSERT INTO chat_meta (key, value, updated_at)
+VALUES ('chat_history_v8_cleanup_pending', '1', datetime('now'))
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+"#,
 ];
 
 pub(super) fn get_chat_meta(connection: &Connection, key: &str) -> Result<Option<String>, String> {
@@ -139,7 +167,11 @@ pub(super) fn delete_chat_meta(connection: &Connection, key: &str) -> Result<(),
 }
 
 pub(super) fn run_chat_database_migrations(connection: &mut Connection) -> Result<(), String> {
-    let current_version = read_chat_database_schema_version(connection)?;
+    // Lock before reading the version: two windows must not both apply a destructive reset.
+    let transaction = connection
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    let current_version = read_chat_database_schema_version(&transaction)?;
 
     if current_version > CHAT_DATABASE_SCHEMA_VERSION {
         return Err(format!(
@@ -153,18 +185,13 @@ pub(super) fn run_chat_database_migrations(connection: &mut Connection) -> Resul
         let migration = CHAT_DATABASE_MIGRATIONS
             .get(migration_index)
             .ok_or_else(|| format!("Missing chat database migration for version {version}"))?;
-        let transaction = connection
-            .transaction()
-            .map_err(|error| error.to_string())?;
-
         transaction
             .execute_batch(migration)
             .map_err(|error| error.to_string())?;
         write_chat_database_schema_version(&transaction, version)?;
-        transaction.commit().map_err(|error| error.to_string())?;
     }
 
-    Ok(())
+    transaction.commit().map_err(|error| error.to_string())
 }
 
 pub(super) fn read_chat_database_schema_version(connection: &Connection) -> Result<i64, String> {

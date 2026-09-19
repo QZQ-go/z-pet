@@ -35,9 +35,7 @@ pub(crate) struct ConsoleMenuAction {
     pub(crate) text: &'static str,
 }
 
-pub(crate) fn pet_visibility_menu_action(
-    snapshot: PetPresenceSnapshot,
-) -> PetVisibilityMenuAction {
+pub(crate) fn pet_visibility_menu_action(snapshot: PetPresenceSnapshot) -> PetVisibilityMenuAction {
     if snapshot.active_presence == PetPresenceTarget::ChatDocked {
         return if snapshot.chat_presence_folded {
             PetVisibilityMenuAction {

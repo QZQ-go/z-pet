@@ -17,8 +17,12 @@ import type { PetWindowController } from '../shell/pet-window';
 import type { MountedPetAppElements } from "./mounted-elements";
 import { resolvePetResizeStrategy } from "./resize-strategy";
 import { isMacOSTauriRuntime } from "./runtime-environment";
-import type { PetWindowLayoutMode } from "./layout";
-import { clampContextMenuAxis } from "./control-surface-menu";
+import {
+  resolvePetLayoutContract,
+  type PetLayoutContract,
+  type PetWindowLayoutMode,
+} from "./layout";
+import { clampContextMenuAxis, resolveContextMenuWindowLayout } from "./control-surface-menu";
 import {
   clampConfiguredScaleForResizeEditing,
   formatResizeScaleLabel,
@@ -30,6 +34,7 @@ import {
 } from "./control-surface-resize-actions";
 import { createDefaultControlSurfaceWindowActions } from "./control-surface-window-actions";
 import { persistPetHostPreference } from './preferences-persistence';
+import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
@@ -54,8 +59,6 @@ interface PetControlSurfaceElements {
   labAction?: HTMLElement;
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
-  performancePowerModeAction?: HTMLElement;
-  toggleWorkingAction?: HTMLElement;
   hidePetAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
@@ -82,12 +85,14 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   resolveAppearancePreviewSources?: () => Partial<Record<PetVisualSlot, string>>;
   maxPetScale?: number;
   preferencesService: PetPreferencesService;
-  windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'hideWindow' | 'closeWindow'>;
+  windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'hideWindow' | 'closeWindow'> & Partial<Pick<PetWindowController, 'getWindowOuterPosition' | 'getScaleFactor' | 'getWorkAreaAt'>>;
   applyPetScale: (
     scale: number,
     options?: {
       resizeLayoutActive?: boolean;
       layoutMode?: PetWindowLayoutMode;
+      layoutContract?: PetLayoutContract;
+      layoutTransitionFrom?: PetLayoutContract;
     },
   ) => void;
   syncWindowLayout?: (layout: {
@@ -98,8 +103,10 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     layoutMode?: PetWindowLayoutMode;
     previousLayoutMode?: PetWindowLayoutMode;
     activeResizeCorner: ResizeCorner | null;
+    layoutContract?: PetLayoutContract;
   }) => Promise<void> | void;
   openChatWindow?: () => void | Promise<void>;
+  openStoryWindow?: () => void | Promise<void>;
   openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
   openResizeEditor?: () => void | Promise<void>;
@@ -109,10 +116,11 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
 
 export interface PetControlSurface {
   attach(): void;
-  syncWorkingState(isWorking: boolean): void;
   consumeSuppressedClick(): boolean;
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
+  isContextMenuLayoutActive(): boolean;
+  closeContextMenu(): void;
   openContextMenuAt(position: { x: number; y: number }): void;
   onContextMenuVisibilityChange(listener: (isOpen: boolean) => void): () => void;
   isResizeEditing(): boolean;
@@ -174,8 +182,6 @@ export function createPetControlSurface({
   labAction,
   resizeAction,
   settingsAction,
-  performancePowerModeAction,
-  toggleWorkingAction,
   hidePetAction,
   closeWindowAction,
   resizeOverlay,
@@ -203,6 +209,7 @@ export function createPetControlSurface({
   applyPetScale,
   syncWindowLayout,
   openChatWindow,
+  openStoryWindow,
   openLabWindow,
   openSettingsWindow,
   openResizeEditor,
@@ -216,6 +223,13 @@ export function createPetControlSurface({
   let draftPetScale = savedPetScale;
   let isContextMenuOpen = false;
   let isContextMenuHovered = false;
+  let contextMenuLayout: PetLayoutContract | undefined;
+  let contextMenuRequestId = 0;
+  let isContextMenuPositioning = false;
+  let menuWindowTransition: Promise<void> | null = null;
+  let appliedLayout: PetLayoutContract | undefined;
+  let uiSyncVersion = 0;
+  const canExpandMenuWindow = Boolean(windowController.getWorkAreaAt && windowController.getWindowOuterPosition && windowController.getScaleFactor && syncWindowLayout);
   let isResizeEditing = false;
   let isResizeExitSettling = false;
   let isResizeExitClosing = false;
@@ -283,7 +297,7 @@ export function createPetControlSurface({
       return 'resize-editing';
     }
 
-    return isContextMenuOpen || isSettingsOpen
+    return (isContextMenuOpen && (!canExpandMenuWindow || contextMenuLayout)) || isSettingsOpen
       ? 'interactive-overlay'
       : 'idle';
   }
@@ -448,12 +462,6 @@ export function createPetControlSurface({
     performancePowerModeInputs.forEach((input) => {
       input.checked = input.value === performancePowerMode;
     });
-    if (performancePowerModeAction) {
-      const isLowPower = performancePowerMode === 'low-power';
-      performancePowerModeAction.setAttribute('aria-checked', isLowPower ? 'true' : 'false');
-      performancePowerModeAction.dataset.checked = isLowPower ? 'true' : 'false';
-    }
-
     supportedVisualSlots.forEach((slot) => {
       const previewSource = currentAppearancePreviewSources[slot] ?? '';
       const hasPreviewSource = previewSource.trim().length > 0;
@@ -488,16 +496,6 @@ export function createPetControlSurface({
     });
   }
 
-  function syncWorkingState(isWorking: boolean): void {
-    if (!toggleWorkingAction) {
-      return;
-    }
-
-    toggleWorkingAction.textContent = isWorking ? '闲置模式' : '工作模式';
-    toggleWorkingAction.setAttribute('aria-checked', isWorking ? 'true' : 'false');
-    toggleWorkingAction.dataset.checked = isWorking ? 'true' : 'false';
-  }
-
   function isResizeChromeVisible(): boolean {
     return isResizeEditing || isResizeExitSettling || isResizeExitClosing;
   }
@@ -526,12 +524,20 @@ export function createPetControlSurface({
 
     const resizeLayoutActive = isResizeLayoutActive();
     const layoutMode = getWindowLayoutMode();
+    const syncVersion = ++uiSyncVersion;
+    const targetMenuLayout = contextMenuLayout;
+    const transitionFrom = canExpandMenuWindow && (targetMenuLayout || menuWindowTransition)
+      ? appliedLayout : undefined;
+    appliedLayout = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode);
     applyPetScale(nextScale, {
       resizeLayoutActive,
       layoutMode,
+      layoutContract: targetMenuLayout,
+      layoutTransitionFrom: transitionFrom,
     });
 
     contextMenu.hidden = !isContextMenuOpen;
+    contextMenu.style.visibility = isContextMenuPositioning ? 'hidden' : '';
     contextMenu.style.left = `${contextMenuPosition.x}px`;
     contextMenu.style.top = `${contextMenuPosition.y}px`;
     resizeOverlay.hidden = !resizeChromeVisible;
@@ -549,23 +555,36 @@ export function createPetControlSurface({
     syncResizeHitTestDebugVisibility();
     syncSettingsUi();
 
-	    if (options.syncWindow !== false) {
-			const windowSyncResizeCorner =
-				!isResizeEditing && previousState.isResizeEditing
-					? pendingResizeExitCorner
-					: activeResizeCorner;
-
-	      await syncWindowLayout?.({
-	        petScale: nextScale,
-	        previousPetScale: previousState.activeScale,
-	        isEditing: isResizeEditing,
-	        wasEditing: previousState.isResizeEditing,
-	        layoutMode,
-	        previousLayoutMode: previousState.layoutMode,
-	        activeResizeCorner: windowSyncResizeCorner,
-	      });
-	    }
-	  }
+    if (options.syncWindow !== false) {
+      const windowSyncResizeCorner = !isResizeEditing && previousState.isResizeEditing
+        ? pendingResizeExitCorner : activeResizeCorner;
+      await syncWindowLayout?.({
+        petScale: nextScale,
+        previousPetScale: previousState.activeScale,
+        isEditing: isResizeEditing,
+        wasEditing: previousState.isResizeEditing,
+        layoutMode,
+        previousLayoutMode: previousState.layoutMode,
+        activeResizeCorner: windowSyncResizeCorner,
+        layoutContract: targetMenuLayout,
+      });
+      // Native command completion does not acknowledge a WebView resize.
+      // Keep the stage pinned until the actual viewport reaches the target.
+      if ((transitionFrom || targetMenuLayout) && syncVersion === uiSyncVersion) {
+        const target = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode);
+        const deadline = Date.now() + 250;
+        while (syncVersion === uiSyncVersion &&
+          (Math.abs(window.innerWidth - target.windowSize.width) > 1 ||
+           Math.abs(window.innerHeight - target.windowSize.height) > 1)) {
+          if (Date.now() >= deadline) throw new Error('Menu viewport did not reach the requested size');
+          await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
+        }
+      }
+      if (transitionFrom && syncVersion === uiSyncVersion) {
+        applyPetScale(nextScale, { resizeLayoutActive, layoutMode, layoutContract: targetMenuLayout });
+      }
+    }
+  }
 
   function cancelScheduledContextMenuClose(): void {
     if (contextMenuCloseTimeoutId === null) {
@@ -592,10 +611,20 @@ export function createPetControlSurface({
       return;
     }
 
+    const previousState = captureUiState();
+    ++contextMenuRequestId;
+    isContextMenuPositioning = false;
+    contextMenuLayout = undefined;
     const wasContextMenuOpen = isContextMenuOpen;
     isContextMenuOpen = false;
     isContextMenuHovered = false;
-    syncUi();
+    // Mark restoration before syncUi applies styles or native move events fire.
+    menuWindowTransition = Promise.resolve();
+    const closing = syncUi(previousState);
+    menuWindowTransition = closing;
+    void closing.finally(() => {
+      if (menuWindowTransition === closing) menuWindowTransition = null;
+    }).catch(reportContextMenuFailure);
     if (wasContextMenuOpen) {
       notifyContextMenuVisibility(false);
     }
@@ -604,6 +633,14 @@ export function createPetControlSurface({
 
     if (options.refreshRestCycle && !isResizeEditing && !isSettingsOpen) {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+    }
+  }
+
+  function afterMenuWindowRestored(action: () => void | Promise<void>): void {
+    if (canExpandMenuWindow && menuWindowTransition) {
+      void menuWindowTransition.then(action).catch(reportContextMenuFailure);
+    } else {
+      void action();
     }
   }
 
@@ -636,17 +673,107 @@ export function createPetControlSurface({
     };
   }
 
+  function reportContextMenuFailure(error: unknown): void {
+    recordRendererDiagnostic({
+      surface: 'main', category: 'context-menu-placement-failed', severity: 'warn',
+      message: 'failed to place the pet context menu', error,
+    });
+  }
+
+  async function placeContextMenuInWindow(
+    position: { x: number; y: number },
+    previousState: UiStateSnapshot,
+    currentLayout: PetLayoutContract,
+    requestId: number,
+  ): Promise<void> {
+    const [origin, scale] = await Promise.all([
+      windowController.getWindowOuterPosition!(),
+      windowController.getScaleFactor!(),
+    ]);
+    if (!origin || !Number.isFinite(scale) || scale <= 0) throw new Error('Menu window geometry unavailable');
+    const pointerPhysical = { x: origin.x + position.x * scale, y: origin.y + position.y * scale };
+    const workArea = await windowController.getWorkAreaAt!(pointerPhysical);
+    if (requestId !== contextMenuRequestId || !isContextMenuOpen) return;
+    if (!workArea) throw new Error('Menu monitor work area unavailable');
+
+    const menuRect = contextMenu.getBoundingClientRect();
+    const plan = resolveContextMenuWindowLayout({
+      pointer: position,
+      menuSize: { width: menuRect.width, height: menuRect.height },
+      currentLayout,
+      petScale: getActiveScale(),
+      workArea: {
+        x: (workArea.position.x - origin.x) / scale,
+        y: (workArea.position.y - origin.y) / scale,
+        width: workArea.size.width / scale,
+        height: workArea.size.height / scale,
+      },
+    });
+    // Store the chosen menu point in physical screen coordinates. Window
+    // managers may round/move the frame; never reuse an already-clamped point.
+    const originDelta = {
+      x: currentLayout.subjectFrameOffset.x - plan.layout.subjectFrameOffset.x,
+      y: currentLayout.subjectFrameOffset.y - plan.layout.subjectFrameOffset.y,
+    };
+    const menuScreenPoint = {
+      x: origin.x + (originDelta.x + plan.position.x) * scale,
+      y: origin.y + (originDelta.y + plan.position.y) * scale,
+    };
+    contextMenuLayout = plan.layout;
+    contextMenuPosition = plan.position;
+    await syncUi(previousState);
+
+    if (requestId !== contextMenuRequestId || !isContextMenuOpen) return;
+    const [actualOrigin, actualScale] = await Promise.all([
+      windowController.getWindowOuterPosition!(), windowController.getScaleFactor!(),
+    ]);
+    if (requestId !== contextMenuRequestId || !isContextMenuOpen) return;
+    if (!actualOrigin || actualScale <= 0) throw new Error('Menu window geometry unavailable after resize');
+    contextMenuPosition = {
+      x: (menuScreenPoint.x - actualOrigin.x) / actualScale,
+      y: (menuScreenPoint.y - actualOrigin.y) / actualScale,
+    };
+    isContextMenuPositioning = false;
+    await syncUi(captureUiState(), { syncWindow: false });
+    void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
+  }
+
   function openContextMenuAt(position: { x: number; y: number }): void {
+    // Ignore re-entry during the short native frame handoff. Closing still
+    // cancels the request immediately and queues restoration after that write.
+    if (isContextMenuPositioning || (canExpandMenuWindow && menuWindowTransition)) return;
+    const previousState = captureUiState();
+    const currentLayout = contextMenuLayout ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode);
+    const requestId = ++contextMenuRequestId;
     cancelScheduledContextMenuClose();
-    contextMenuPosition = position;
+    contextMenuPosition = { ...position };
     isContextMenuOpen = true;
     isContextMenuHovered = true;
-    syncUi();
-    clampContextMenuPosition();
-    syncUi();
+    isContextMenuPositioning = canExpandMenuWindow;
+    contextMenu.hidden = false;
+    contextMenu.style.visibility = isContextMenuPositioning ? 'hidden' : '';
     notifyContextMenuVisibility(true);
-    void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
     void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
+
+    if (canExpandMenuWindow) {
+      const opening = placeContextMenuInWindow(position, previousState, currentLayout, requestId);
+      menuWindowTransition = opening;
+      void opening.catch((error) => {
+        reportContextMenuFailure(error);
+        if (requestId === contextMenuRequestId) closeContextMenu();
+      }).finally(() => {
+        if (menuWindowTransition === opening) menuWindowTransition = null;
+      });
+      return;
+    }
+
+    // Browser preview has no native canvas to expand, so only this fallback
+    // constrains the menu to its existing viewport.
+    void syncUi(previousState);
+    clampContextMenuPosition();
+    contextMenu.style.left = `${contextMenuPosition.x}px`;
+    contextMenu.style.top = `${contextMenuPosition.y}px`;
+    void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
   }
 
   function resetDragTracking(): void {
@@ -710,11 +837,16 @@ export function createPetControlSurface({
       closeContextMenu({ refreshRestCycle: false });
       isSettingsOpen = false;
       void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
-      void openResizeEditor();
+      afterMenuWindowRestored(openResizeEditor);
       return;
     }
 
-		enterResizeEditing();
+    if (canExpandMenuWindow) {
+      closeContextMenu({ refreshRestCycle: false });
+      afterMenuWindowRestored(enterResizeEditing);
+    } else {
+      enterResizeEditing();
+    }
 	}
 
   function startResizeScaleInputEditing(event: MouseEvent): void {
@@ -857,41 +989,47 @@ export function createPetControlSurface({
   async function handleSettingsAction(): Promise<void> {
 		if (openSettingsWindow) {
 			closeContextMenu();
+			if (canExpandMenuWindow && menuWindowTransition) await menuWindowTransition;
 			await openSettingsWindow();
 			void syncUi(captureUiState(), { syncWindow: false });
 			return;
 		}
 
     if (settingsPanel) {
-      openLocalSettingsPanel();
+      if (canExpandMenuWindow) {
+        closeContextMenu({ refreshRestCycle: false });
+        afterMenuWindowRestored(openLocalSettingsPanel);
+      } else {
+        openLocalSettingsPanel();
+      }
     }
-  }
-
-  function handleToggleWorking(): void {
-    closeContextMenu({ refreshRestCycle: false });
-    void dispatchRuntimeCommand({ type: 'toggle-working' });
   }
 
   function handleChatAction(): void {
     closeContextMenu();
-    void openChatWindow?.();
+    afterMenuWindowRestored(() => openChatWindow?.());
+  }
+
+  function handleStoryAction(): void {
+    closeContextMenu();
+    afterMenuWindowRestored(() => openStoryWindow?.());
   }
 
   function handleLabAction(): void {
     closeContextMenu();
-    void openLabWindow?.();
+    afterMenuWindowRestored(() => openLabWindow?.());
   }
 
   function handleHidePet(): void {
     closeContextMenu();
     closeLocalSettingsPanel();
-    void windowController.hideWindow?.();
+    afterMenuWindowRestored(() => windowController.hideWindow?.());
   }
 
   function handleCloseWindow(): void {
     closeContextMenu();
     closeLocalSettingsPanel();
-    void windowController.closeWindow();
+    afterMenuWindowRestored(() => windowController.closeWindow());
   }
 
   function handleContextMenuMouseEnter(): void {
@@ -908,13 +1046,13 @@ export function createPetControlSurface({
   function handleDocumentMouseDown(event: MouseEvent): void {
     const target = event.target;
 
-    if (isContextMenuOpen && target instanceof Node && !contextMenu.contains(target)) {
+    if (event.button !== 2 && isContextMenuOpen && target instanceof Node && !contextMenu.contains(target)) {
       closeContextMenu();
     }
   }
 
   function handleDocumentMouseMove(event: MouseEvent): void {
-    if (!isContextMenuOpen || isResizeEditing || isSettingsOpen) {
+    if (!isContextMenuOpen || isContextMenuPositioning || isResizeEditing || isSettingsOpen) {
       return;
     }
 
@@ -1118,7 +1256,9 @@ export function createPetControlSurface({
     dragTriggered = true;
     suppressNextClick = !isResizeEditing;
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
-    void windowController.startDragging();
+    afterMenuWindowRestored(() => {
+      if (dragTriggered && dragStartPosition) return windowController.startDragging();
+    });
   }
 
   function handleCardMouseDown(event: MouseEvent): void {
@@ -1159,7 +1299,7 @@ export function createPetControlSurface({
     }
 
 		await isSettingsWindowOpen();
-		await syncUi(captureUiState(), { syncWindow: false });
+		syncSettingsUi();
 	}
 
   function handleResizeHandleMouseDown(event: MouseEvent, handle: HTMLElement): void {
@@ -1218,14 +1358,6 @@ export function createPetControlSurface({
 		);
 	}
 
-	function handlePerformancePowerModeAction(): void {
-		const currentPowerMode = preferencesService.getSnapshot().performancePowerMode;
-		preferencesService.setPerformancePowerMode(
-			currentPowerMode === 'low-power' ? 'default' : 'low-power',
-		);
-		void syncUi(captureUiState(), { syncWindow: false });
-	}
-
   async function handleAppearanceInputChange(slot: PetVisualSlot): Promise<void> {
     const input = appearanceInputs[slot];
     const file = input?.files?.[0];
@@ -1252,13 +1384,12 @@ export function createPetControlSurface({
       contextMenu.addEventListener('mouseenter', handleContextMenuMouseEnter);
       contextMenu.addEventListener('mouseleave', handleContextMenuMouseLeave);
       chatAction?.addEventListener('click', handleChatAction);
+      contextMenu.querySelector('[data-action="open-story"]')?.addEventListener('click', handleStoryAction);
       labAction?.addEventListener('click', handleLabAction);
       resizeAction.addEventListener('click', handleResizeAction);
       settingsAction?.addEventListener('click', () => {
         void handleSettingsAction();
       });
-      performancePowerModeAction?.addEventListener('click', handlePerformancePowerModeAction);
-      toggleWorkingAction?.addEventListener('click', handleToggleWorking);
       hidePetAction?.addEventListener('click', handleHidePet);
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
@@ -1297,6 +1428,12 @@ export function createPetControlSurface({
           handleResizeHandleMouseDown(event, handle);
         });
       });
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && isContextMenuOpen) {
+          event.preventDefault();
+          closeContextMenu();
+        }
+      });
       document.addEventListener('mousedown', handleDocumentMouseDown);
       document.addEventListener('mousemove', handleDocumentMouseMove);
     },
@@ -1317,12 +1454,14 @@ export function createPetControlSurface({
         || isResizeScaleInputEditing
         || isResizeExitSettling
         || isResizeExitClosing
-        || isSettingsOpen;
+        || isSettingsOpen
+        || Boolean(canExpandMenuWindow && menuWindowTransition);
     },
-    syncWorkingState,
     isContextMenuOpen(): boolean {
       return isContextMenuOpen;
     },
+    isContextMenuLayoutActive: () => Boolean(contextMenuLayout || (canExpandMenuWindow && menuWindowTransition)),
+    closeContextMenu,
     openContextMenuAt,
     onContextMenuVisibilityChange,
     isResizeEditing(): boolean {
@@ -1359,7 +1498,7 @@ export function createPetControlSurface({
       syncUi(previousState, { syncWindow: false });
     },
     syncPointerProtection({ x, y, cursorInsidePet }): void {
-      if (!isContextMenuOpen) {
+      if (!isContextMenuOpen || isContextMenuPositioning) {
         return;
       }
 
@@ -1423,8 +1562,6 @@ export function createMountedPetControlSurface({
 		labAction: elements.labAction ?? undefined,
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
-			performancePowerModeAction: elements.performancePowerModeAction ?? undefined,
-			toggleWorkingAction: elements.toggleWorkingAction ?? undefined,
 			hidePetAction: elements.hidePetAction,
 
 		closeWindowAction: elements.closeWindowAction,
@@ -1456,6 +1593,9 @@ export function createMountedPetControlSurface({
 		syncWindowLayout,
 		openChatWindow() {
 			return defaultWindowActions.openChatWindow();
+		},
+		openStoryWindow() {
+			return defaultWindowActions.openStoryWindow();
 		},
 		openSettingsWindow() {
 			return defaultWindowActions.openSettingsWindow();

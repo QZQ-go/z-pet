@@ -34,7 +34,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	await mountDefaultPetChatApp(root, {
 		companionStageSnapshot,
 		onPetActionSuggested(event) {
-			void emitPetChatActionSuggested(event)
+			return emitPetChatActionSuggested(event)
 				.then((result) => {
 					defaultAiChatTraceStore.append({
 						traceId: createAiChatRoundTraceId(event.conversationId, undefined),
@@ -67,7 +67,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 				});
 		},
 		onPresenceFeedback(event) {
-			void emitPetChatPresenceFeedback(event)
+			return emitPetChatPresenceFeedback(event)
 				.then((result) => {
 					defaultAiChatTraceStore.append({
 						traceId: createAiChatRoundTraceId(event.conversationId, event.messageId),

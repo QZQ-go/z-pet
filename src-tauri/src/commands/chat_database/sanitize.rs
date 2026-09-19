@@ -71,6 +71,7 @@ pub(super) fn sanitize_chat_message_metadata(
 ) -> Option<ChatMessageMetadata> {
     let metadata = metadata?;
     let sanitized = ChatMessageMetadata {
+        work_request_id: sanitize_metadata_value(metadata.work_request_id.as_deref()),
         provider_id: sanitize_metadata_value(metadata.provider_id.as_deref()),
         model_id: sanitize_metadata_value(metadata.model_id.as_deref()),
         api_format: sanitize_metadata_value(metadata.api_format.as_deref()),
@@ -91,6 +92,7 @@ pub(super) fn sanitize_chat_message_metadata(
         || sanitized.credential_source.is_some()
         || sanitized.status_code.is_some()
         || sanitized.failure_stage.is_some()
+        || sanitized.work_request_id.is_some()
     {
         Some(sanitized)
     } else {
@@ -304,9 +306,11 @@ pub(super) fn create_chat_attachment_storage_ref(
 pub(super) fn sanitize_storage_ref_segment(value: &str) -> Result<String, String> {
     let value = sanitize_required_string(value, "Invalid chat attachment storage ref")?;
 
-    if value
-        .chars()
-        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-'))
+    if value != "."
+        && value != ".."
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-')
+        })
     {
         Ok(value)
     } else {
@@ -382,15 +386,15 @@ pub(super) fn strip_chat_storage_ref_prefix(storage_ref: &str) -> Result<&str, S
 }
 
 pub(super) fn ensure_path_inside_root(root: &Path, path: &Path) -> Result<(), String> {
-    let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    let parent = path
-        .parent()
-        .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
-    let canonical_parent = parent
-        .canonicalize()
-        .unwrap_or_else(|_| parent.to_path_buf());
-
-    if canonical_parent.starts_with(&canonical_root) {
+    let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
+    // Resolve the nearest existing ancestor so a new session directory under a
+    // symlinked app-data root is handled correctly, without trusting symlink escapes.
+    let existing = path
+        .ancestors()
+        .find(|ancestor| ancestor.exists())
+        .ok_or_else(|| "Invalid chat attachment path".to_string())?;
+    let canonical_existing = existing.canonicalize().map_err(|error| error.to_string())?;
+    if canonical_existing.starts_with(&canonical_root) {
         Ok(())
     } else {
         Err("Invalid chat attachment path".to_string())

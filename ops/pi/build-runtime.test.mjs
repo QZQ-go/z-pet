@@ -1,0 +1,144 @@
+import { createHash } from "node:crypto";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { performance } from "node:perf_hooks";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildRuntime } from "./build-runtime.mjs";
+
+const fixture = `import assert from "node:assert/strict";
+let calls = 0;
+globalThis.fetch = async (url, init) => {
+  assert.equal(String(url), "https://opencode.ai/zen/go/v1/chat/completions");
+  assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-key");
+  const request = JSON.parse(init.body);
+  assert.equal(request.messages.at(-1).content, calls ? '{"ok":true,"code":"created","bytes":5}' : "Hello");
+  const tool = request.tools?.length && calls++ === 0;
+  const delta = tool ? { tool_calls: [{ index: 0, id: "fixture-call", type: "function", function: {
+    name: "create_text_file", arguments: '{"path":"hello.txt","content":"hello"}'
+  } }] } : { content: "standalone response" };
+  const body = "data: " + JSON.stringify({ choices: [{ delta, finish_reason: null }] }) + "\\n\\n"
+    + "data: " + JSON.stringify({ choices: [{ delta: {}, finish_reason: tool ? "tool_calls" : "stop" }] }) + "\\n\\ndata: [DONE]\\n\\n";
+  return new Response(body, { headers: { "content-type": "text/event-stream" } });
+};
+process.on("exit", () => process.stderr.write(JSON.stringify({ maxRssKiB: process.resourceUsage().maxRSS })));
+`;
+
+function runWorker(directory, fileTools = false, requestPatch = {}) {
+  return new Promise((resolve, reject) => {
+    const started = performance.now();
+    const child = spawn(process.execPath, ["--import", pathToFileURL(path.join(directory, "fixture.mjs")).href, path.join(directory, "pi", "worker.mjs")], {
+      cwd: directory, env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "" },
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    let buffer = "";
+    let stderr = "";
+    let readyMs;
+    const frames = [];
+    const timeout = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("Standalone worker timed out")); }, 15000);
+    child.on("error", (error) => { clearTimeout(timeout); reject(error); });
+    child.stdin.on("error", () => {});
+    child.stderr.on("data", (bytes) => { stderr += bytes; });
+    child.stdout.on("data", (bytes) => {
+      buffer += bytes;
+      for (;;) {
+        const newline = buffer.indexOf("\n");
+        if (newline < 0) break;
+        const frame = JSON.parse(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        frames.push(frame);
+        if (frame.event.type === "ready") {
+          readyMs = performance.now() - started;
+          child.stdin.write(`${JSON.stringify({
+            version: 5, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
+            messages: [{ role: "user", content: "Hello" }], ...requestPatch,
+          })}\n`);
+        }
+        if (frame.event.type === "tool-call") child.stdin.write(`${JSON.stringify({
+          version: 5, type: "tool-result", id: frame.event.id, result: { ok: true, code: "created", bytes: 5 },
+        })}\n`);
+      }
+    });
+    child.on("close", (code) => {
+      clearTimeout(timeout);
+      resolve({ code, frames, buffer, stderr, readyMs, totalMs: performance.now() - started });
+    });
+  });
+}
+
+describe("Pi resource distribution", () => {
+  let directory;
+  let built;
+  beforeAll(async () => {
+    directory = await mkdtemp(path.join(tmpdir(), "z-pet standalone pi "));
+    built = await buildRuntime({ outputDirectory: path.join(directory, "pi") });
+    await writeFile(path.join(directory, "fixture.mjs"), fixture);
+  });
+  afterAll(async () => { await rm(directory, { recursive: true, force: true }); });
+
+  it("rebuilds identical resources from locked inputs and ships every recorded license", async () => {
+    const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
+    expect(second.manifest).toEqual(built.manifest);
+    expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "0.85.1", protocolVersion: 5,
+      entrypoint: "worker.mjs", platform: "darwin", node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
+    expect(built.manifest.packages).toHaveLength(9);
+    for (const [filename, record] of Object.entries(built.manifest.files)) {
+      const bytes = await readFile(path.join(built.directory, filename));
+      expect(bytes.length).toBe(record.bytes);
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(record.sha256);
+    }
+    for (const pkg of built.manifest.packages) {
+      expect(pkg.integrity).toMatch(/^sha512-/);
+      expect(pkg.licenseFiles.length).toBeGreaterThan(0);
+      for (const filename of pkg.licenseFiles) expect(built.manifest.files[filename]).toBeDefined();
+    }
+    expect(await readFile(path.join(built.directory, "licenses/openai@6.40.0/src/internal/qs/LICENSE.md"), "utf8")).toContain("Nathan LaFreniere");
+    expect(await readFile(path.join(built.directory, "licenses/@earendil-works__pi-ai@0.85.1/LICENSE"), "utf8")).toContain("Copyright (c) 2025 Mario Zechner");
+    expect(await readdir(built.directory)).not.toContain("node_modules");
+  });
+
+  it.each([false, true])("runs the real SDK away from the checkout with fileTools=%s", async (fileTools) => {
+    const result = await runWorker(directory, fileTools);
+    expect(result.code, JSON.stringify(result)).toBe(0);
+    expect(result.buffer).toBe("");
+    expect(result.frames[0]).toEqual({ version: 5, event: { type: "ready", sdk: "0.85.1", node: process.versions.node } });
+    expect(result.frames.at(-1)).toEqual({ version: 5, event: { type: "completed" } });
+    expect(result.frames.filter((frame) => frame.event.type === "text-delta").map((frame) => frame.event.delta).join("")).toBe("standalone response");
+    expect(result.frames.filter((frame) => frame.event.type === "tool-call")).toHaveLength(fileTools ? 1 : 0);
+    const usage = JSON.parse(result.stderr);
+    expect(usage.maxRssKiB).toBeGreaterThan(0);
+    console.info(`Pi standalone Node ${process.version}, tools=${fileTools}: ready=${result.readyMs.toFixed(1)}ms total=${result.totalMs.toFixed(1)}ms peakRSS=${usage.maxRssKiB}KiB`);
+  });
+
+  it("ships the complete private Node license and provenance without hashing the signed executable", async () => {
+    const licenseBytes = Buffer.from("Full upstream Node LICENSE fixture\nBundled dependency license texts\n");
+    const preparedNode = {
+      bundled: true, version: "24.21.0", target: "aarch64-apple-darwin", executable: "zpet-node",
+      archiveSha256: "a".repeat(64), licenseFile: "licenses/node@24.21.0/LICENSE", licenseBytes,
+    };
+    const bundled = await buildRuntime({ outputDirectory: path.join(directory, "bundled"), preparedNode });
+    expect(bundled.manifest.node).toEqual({ minVersion: "22.19.0", supportedMajors: [22, 24],
+      bundled: true, version: preparedNode.version, target: preparedNode.target,
+      executable: "zpet-node", archiveSha256: preparedNode.archiveSha256, licenseFile: preparedNode.licenseFile });
+    expect(await readFile(path.join(bundled.directory, preparedNode.licenseFile))).toEqual(licenseBytes);
+    expect(bundled.manifest.files[preparedNode.licenseFile]).toEqual({
+      sha256: createHash("sha256").update(licenseBytes).digest("hex"), bytes: licenseBytes.length,
+    });
+    expect(Object.keys(bundled.manifest.files).some((filename) => filename.includes("zpet-node"))).toBe(false);
+    expect(await readFile(path.join(bundled.directory, "THIRD-PARTY-NOTICES.txt"), "utf8")).toContain("Node.js 24.21.0 (aarch64-apple-darwin)");
+  });
+
+  it("rejects unsupported payloads without calling a provider", async () => {
+    const result = await runWorker(directory, false, { model: "" });
+    expect(result.code).toBe(1);
+    expect(result.frames.some((frame) => ["text-delta", "tool-call", "completed"].includes(frame.event.type))).toBe(false);
+    expect(result.stderr).not.toContain("fixture-key");
+  });
+
+  it("does not replace unrelated output directories", async () => {
+    await expect(buildRuntime({ outputDirectory: directory })).rejects.toThrow("without a Pi runtime manifest");
+    expect(await readFile(path.join(directory, "fixture.mjs"), "utf8")).toBe(fixture);
+  });
+});

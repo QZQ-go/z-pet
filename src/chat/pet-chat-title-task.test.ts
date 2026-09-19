@@ -140,6 +140,24 @@ describe("pet-chat-title-task", () => {
 		}));
 	});
 
+	it('rejects a late title after history changed within the same millisecond', async () => {
+		const session = createSession();
+		session.titleSource = 'first-user-message';
+		session.historyRevision = 0;
+		const persistGeneratedTitle = vi.fn();
+		queueConversationTitleTask({
+			sessionId: session.id, assistantMessageId: 'message-2',
+			titleGenerator: async () => ({ status: 'generated', title: '旧路线的标题', modelId: 'title-model' }),
+			getSessionById: () => session, persistGeneratedTitle,
+			persistTitleGenerationFailure: vi.fn(), onTitleChanged: vi.fn(),
+		});
+		session.historyRevision = 1;
+		session.messages.splice(1);
+		await flushTitleTask();
+		expect(session.title).toBeUndefined();
+		expect(persistGeneratedTitle).not.toHaveBeenCalled();
+	});
+
 	it("does not apply generated titles to stale sessions", async () => {
 		const session = createSession();
 		session.titleSource = "first-user-message";

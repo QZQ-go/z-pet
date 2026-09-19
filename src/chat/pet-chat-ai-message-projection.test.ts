@@ -29,7 +29,7 @@ function createImageAttachment(input: Partial<ConversationMessageAttachment> = {
 }
 
 describe("pet-chat-ai-message-projection", () => {
-	it("projects only visible AI-history messages and only attaches images to the current user message", () => {
+	it("projects only linear AI-history messages and only attaches images to the current user message", () => {
 		const session: PetChatSession = {
 			id: "session-1",
 			titleSource: "default",
@@ -54,12 +54,12 @@ describe("pet-chat-ai-message-projection", () => {
 					parentId: "message-1",
 				},
 				{
-					id: "message-3",
-					role: "user",
-					text: "隐藏分支",
-					includeInAiHistory: true,
-					createdAt: 3,
-					parentId: "message-2",
+					id: "message-5",
+					role: "pet",
+					text: "错误不进历史",
+					includeInAiHistory: false,
+					createdAt: 5,
+					parentId: "message-4",
 				},
 				{
 					id: "message-4",
@@ -75,14 +75,7 @@ describe("pet-chat-ai-message-projection", () => {
 						height: 480,
 					})],
 				},
-				{
-					id: "message-5",
-					role: "pet",
-					text: "错误不进历史",
-					includeInAiHistory: false,
-					createdAt: 5,
-					parentId: "message-4",
-				},
+
 			],
 		};
 

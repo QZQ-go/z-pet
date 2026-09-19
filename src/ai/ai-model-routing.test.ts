@@ -170,6 +170,7 @@ describe("AI model routing", () => {
 
   test("resolves title task model references through connection and model route metadata", () => {
     const configuration = {
+      testRevision: 0,
       id: "icu",
       providerId: "openai-compatible" as const,
       serviceName: "ICU",
@@ -225,6 +226,7 @@ describe("AI model routing", () => {
 
   test("skips title task model routes when the reference is missing or disabled", () => {
     const configuration = {
+      testRevision: 0,
       id: "anthropic",
       providerId: "anthropic" as const,
       serviceName: "Anthropic",

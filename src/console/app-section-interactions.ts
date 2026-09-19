@@ -250,6 +250,26 @@ export function mountActiveConsoleSectionInteractions({
 }: MountActiveConsoleSectionInteractionsOptions): MountedConsoleSectionInteractions {
 	const mounted = createEmptyMountedConsoleSectionInteractions();
 
+	if (activeSection === "advanced") {
+		const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
+			"[data-performance-power-mode-toggle]",
+		);
+		if (!performancePowerModeToggle) {
+			throw new Error("Console advanced controls failed to mount");
+		}
+
+		performancePowerModeToggle.addEventListener("click", () => {
+			const nextPowerMode =
+				getPreferences().performancePowerMode === "low-power"
+					? "default"
+					: "low-power";
+			applyLocalPreferenceUpdate(() =>
+				preferencesService.setPerformancePowerMode(nextPowerMode),
+			);
+			syncMarkup();
+		});
+	}
+
 	if (activeSection === "traits") {
 		mounted.traitsPanelCleanup = mountTraitsPanelInteractions({
 			root,

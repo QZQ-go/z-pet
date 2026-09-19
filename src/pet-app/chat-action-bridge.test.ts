@@ -61,6 +61,41 @@ describe("pet chat action bridge", () => {
     eventListeners.listenToPetChatPresenceFeedback.mockReset();
   });
 
+  it("renews the original main-window lease after bindings change and drops renewal after end", async () => {
+    eventListeners.listenToPetChatActionSuggestions.mockResolvedValue(() => {});
+    eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler: (event: unknown) => void) => {
+      eventListeners.presenceHandler = handler;
+      return () => {};
+    });
+    const bindings = createTriggerBindings();
+    const dispatchRuntimeCommand = vi.fn(async () => {});
+    const traceStore = createTraceStore();
+    let chatStageActive = false;
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["feedback-thinking"],
+      getTriggerBindings: () => bindings,
+      dispatchRuntimeCommand,
+      isChatStageActive: () => chatStageActive,
+      traceStore,
+    });
+    const start = { type: "presence-started", slot: "thinking", conversationId: "conversation-1", messageId: "reply-1" } as const;
+    eventListeners.presenceHandler?.(start);
+    await vi.waitFor(() => expect(traceStore.listRecent().slice(-1)[0]?.reason).toBe("trigger-bound"));
+    bindings["ai.presence.thinking"] = null;
+    chatStageActive = true;
+    eventListeners.presenceHandler?.({ ...start, type: "presence-renewed" });
+    await vi.waitFor(() => expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(2));
+    expect(dispatchRuntimeCommand).toHaveBeenLastCalledWith({
+      type: "renew-action-group-presence", actionToken: "feedback-thinking", actionGroupId: "feedback-thinking",
+      presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
+    });
+    eventListeners.presenceHandler?.({ ...start, type: "presence-ended", reason: "cancelled" });
+    await vi.waitFor(() => expect(traceStore.listRecent().slice(-1)[0]?.reason).toBe("presence-ended"));
+    eventListeners.presenceHandler?.({ ...start, type: "presence-renewed" });
+    await Promise.resolve();
+    expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(3);
+  });
+
   it("traces presence listener receipt, adapter dispatch, runtime result, and render snapshot", async () => {
     eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void) => {
       eventListeners.actionHandler = handler;
@@ -165,6 +200,7 @@ describe("pet chat action bridge", () => {
       ]);
     });
     expect(dispatchRuntimeCommand).toHaveBeenCalledWith({
+      presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
       type: "play-action-group",
       actionGroupId: "feedback-thinking",
       actionToken: "feedback-thinking",
@@ -352,6 +388,7 @@ describe("pet chat action bridge", () => {
       ]);
     });
     expect(dispatchRuntimeCommand).toHaveBeenCalledWith({
+      presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
       type: "stop-action-group",
       actionGroupId: "feedback-thinking",
       actionToken: "feedback-thinking",
@@ -438,6 +475,7 @@ describe("pet chat action bridge", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(2);
     expect(dispatchRuntimeCommand).toHaveBeenLastCalledWith({
+      presenceLeaseId: JSON.stringify(["conversation-1", "reply-1", "thinking"]),
       type: "stop-action-group",
       actionGroupId: "feedback-thinking",
       actionToken: "feedback-thinking",
@@ -661,7 +699,8 @@ describe("pet chat action bridge", () => {
         }),
         expect.objectContaining({
           step: "adapter-dispatch",
-          result: "ok",
+          result: "rejected",
+          reason: "action-unavailable",
         }),
         expect.objectContaining({
           step: "runtime-command",

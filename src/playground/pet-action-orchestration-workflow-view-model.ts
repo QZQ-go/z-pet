@@ -123,6 +123,7 @@ const TRIGGER_SEMANTICS: Record<PetTriggerToken, TriggerSemantic> = {
 	'ai.expression.happy': { label: 'AI 情绪 · 开心', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'expression' },
 	'ai.expression.shy': { label: 'AI 情绪 · 害羞', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'user-feedback' },
 	'ai.presence.thinking': { label: '等待回复思考', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'user-feedback' },
+	'ai.presence.working': { label: '外部工作信号', source: 'AI 聊天', sourceKey: 'ai', domainStateGroupId: 'working' },
 };
 
 export const PET_ACTION_WORKFLOW_TRIGGER_OPTIONS: PetActionWorkflowTriggerOption[] = PET_TRIGGER_TOKENS.map(
@@ -369,7 +370,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		const semantic = TRIGGER_SEMANTICS[token];
 		const boundActionGroupId = triggerBindings[token];
 
-		if (boundActionGroupId === null) {
+		if (boundActionGroupId == null) {
 			fallbackChainsFor(semantic.domainStateGroupId).push(createUnboundChain(token));
 			continue;
 		}

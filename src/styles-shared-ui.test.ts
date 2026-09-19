@@ -54,7 +54,7 @@ describe('shared UI styles contract', () => {
 			/box-sizing:\s*border-box;/,
 			/position:\s*relative;/,
 			/display:\s*grid;/,
-			/grid-template-columns:\s*var\(--pet-ui-shell-sidebar-width\)\s+minmax\(0,\s*1fr\);/,
+			/grid-template-columns:\s*var\(--pet-console-navigation-width\)\s+minmax\(0,\s*1fr\);/,
 			/overflow:\s*hidden;/,
 			/background:\s*var\(--pet-console-bg\);/,
 			/color:\s*var\(--pet-console-text\);/,
@@ -66,7 +66,7 @@ describe('shared UI styles contract', () => {
 			/flex-direction:\s*column;/,
 			/border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/background:\s*var\(--pet-console-sidebar-bg\);/,
-			/overflow:\s*auto;/,
+			/overflow:\s*hidden;/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-console-main', [
 			/padding:\s*var\(--pet-ui-shell-main-padding\);/,
@@ -127,7 +127,7 @@ describe('shared UI styles contract', () => {
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-console-shell > .pet-shell-titlebar-drag-region', [
 			/right:\s*0;/,
-			/height:\s*32px;/,
+			/height:\s*44px;/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell > .pet-shell-titlebar-drag-region', [
 			/right:\s*0;/,
@@ -480,19 +480,17 @@ describe('shared UI styles contract', () => {
 		expectNoRuleIn(chatStyles, '.pet-chat-code-block__copy,\n.pet-chat-message__action');
 		expectNoRuleIn(chatStyles, '.pet-chat-message__branch');
 		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-config-card', [
-			/display:\s*grid;/,
 			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/border-radius:\s*18px;/,
 			/box-shadow:\s*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.04\);/,
 		]);
 		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-service-preset-card', [
-			/display:\s*grid;/,
 			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/border-radius:\s*12px;/,
 			/background:\s*var\(--pet-console-surface\);/,
 		]);
 		expectRuleContainsFrom(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ai-config-model-select-menu', [
-			/width:\s*min\(100%,\s*264px\);/,
+			/width:\s*100%;/,
 		]);
 		expectRuleOmitsFrom(consoleAiSettingsStyles, '.pet-ai-config-card .pet-ai-config-model-select-menu', [
 			/--pet-ui-select-menu-trigger-height:/,

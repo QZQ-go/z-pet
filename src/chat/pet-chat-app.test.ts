@@ -3,7 +3,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiChatEvent } from "../ai/ai-chat-events";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
-import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { loadPetPreferences } from "../state/pet-preferences";
 import type { ChatAttachmentStorageDriver, ChatAttachmentWriteInput } from "./chat-attachment-storage";
@@ -98,6 +97,18 @@ async function selectChatAttachment(root: HTMLElement, files: readonly File[]): 
 	});
 }
 
+function currentSessionId(root: HTMLElement): string {
+	const id = root.querySelector<HTMLElement>('[data-chat-session-row][aria-current="page"]')?.dataset.chatSessionId;
+	if (!id) throw new Error("Expected an active session");
+	return id;
+}
+
+function visibleMessageId(root: HTMLElement, index = 0): string {
+	const id = root.querySelectorAll<HTMLElement>('[data-chat-message]')[index]?.dataset.chatMessageId;
+	if (!id) throw new Error("Expected a visible message");
+	return id;
+}
+
 function openSessionContextMenu(root: HTMLElement, sessionId: string, init: MouseEventInit = {}): MouseEvent {
 	const row = root.querySelector<HTMLButtonElement>(
 		`[data-chat-session-row][data-chat-session-id="${sessionId}"]`,
@@ -186,7 +197,6 @@ describe("pet-chat-app", () => {
 
 	it("renders the frontend-only chat shell with an empty new conversation", () => {
 		const root = document.createElement("div");
-		const defaultPersona = createDefaultPetAiPersona();
 
 		mountPetChatApp(root);
 
@@ -198,11 +208,7 @@ describe("pet-chat-app", () => {
 		expect(titlebarToolbar).not.toBeNull();
 		expect(titlebarToolbar?.getAttribute("data-tauri-drag-region")).toBe("false");
 		expect(root.querySelector("[data-chat-titlebar-new-session]")?.getAttribute("data-tauri-drag-region")).toBe("false");
-		const headerAvatar = root.querySelector(".pet-chat-header__avatar");
-		expect(headerAvatar).not.toBeNull();
-		expect(headerAvatar?.querySelector("img")?.getAttribute("src")).toBe(
-			defaultPersona.identity.avatarSrc,
-		);
+		expect(root.querySelector("[data-chat-companion-avatar]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-name]")?.textContent).toContain(
 			"猫娘小Z",
 		);
@@ -210,8 +216,9 @@ describe("pet-chat-app", () => {
 			"今天想聊什么？",
 		);
 		expect(root.querySelector(".pet-chat-intro")).toBeNull();
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
-			"本地模拟 · 仅文本聊天",
+		expect(root.querySelector("[data-chat-header-summary]")).toBeNull();
+		expect(root.querySelector("[data-chat-composer] [data-chat-preview-mode]")?.textContent).toBe(
+			"本地模拟 · 未连接 AI",
 		);
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
@@ -225,18 +232,23 @@ describe("pet-chat-app", () => {
 		});
 		expect(root.querySelectorAll("[data-chat-sidebar-toggle]")).toHaveLength(1);
 		expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
-		expect(root.querySelectorAll("[data-chat-rail-stage-toggle]")).toHaveLength(2);
-		expect(root.querySelector("[data-chat-rail-stage-panel] [data-chat-rail-mode-header]")?.textContent).toContain("桌宠陪伴");
-		expect(root.querySelector("[data-chat-history-section] [data-chat-rail-mode-header]")?.textContent).toContain("聊天记录");
-		expect(root.querySelector("[data-chat-rail-stage-panel] [data-chat-rail-stage-toggle]")?.getAttribute("data-chat-companion-presence-target")).toBe("history");
-		expect(root.querySelector("[data-chat-rail-stage-panel] [data-chat-rail-stage-toggle]")?.getAttribute("aria-label")).toBe("显示聊天记录");
-		expect(root.querySelector("[data-chat-history-section] [data-chat-rail-stage-toggle]")?.getAttribute("data-chat-companion-presence-target")).toBe("stage");
-		expect(root.querySelector("[data-chat-history-section] [data-chat-rail-stage-toggle]")?.getAttribute("aria-label")).toBe("显示桌宠陪伴");
+		const tabs = root.querySelectorAll<HTMLButtonElement>('[data-chat-rail-tabs] [role="tab"]');
+		expect(tabs).toHaveLength(2);
+		expect(Array.from(tabs, (tab) => tab.textContent)).toEqual(["桌宠舞台", "聊天记录"]);
+		expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+		expect(tabs[0].tabIndex).toBe(0);
+		expect(tabs[1].getAttribute("aria-selected")).toBe("false");
+		expect(tabs[1].tabIndex).toBe(-1);
+		for (const tab of tabs) {
+			const panel = root.querySelector(`#${tab.getAttribute("aria-controls")}`);
+			expect(panel?.getAttribute("role")).toBe("tabpanel");
+			expect(panel?.getAttribute("aria-labelledby")).toBe(tab.id);
+		}
 		expect(root.querySelector("[data-chat-rail-stage-panel]")?.contains(root.querySelector("[data-chat-companion-stage]"))).toBe(true);
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
-		expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("true");
+		expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("猫娘小Z");
 		expect(
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
 		).toBe("log");
@@ -260,7 +272,17 @@ describe("pet-chat-app", () => {
 		expect(root.textContent).not.toContain("你好呀，我在这里。");
 	});
 
-	it("keeps provider details out of the chat composer", () => {
+	it("shows required AI configuration beside the composer without advertising local preview", () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root, { requireAiConfiguration: true });
+
+		expect(root.querySelector("[data-chat-composer] [data-chat-readiness]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-configure-ai]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-preview-mode]")).toBeNull();
+	});
+
+	it("shows connection names while keeping endpoint and credentials out of the composer", () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			activeConfigurationId: "openai-compatible__gpt-5.5__",
@@ -268,6 +290,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible__gpt-5.5__",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-5.5",
 				},
 			],
@@ -280,11 +303,11 @@ describe("pet-chat-app", () => {
 
 		expect(root.querySelector("[data-chat-provider-switch]")).toBeNull();
 		expect(root.querySelector("[data-chat-provider-option]")).toBeNull();
-		expect(root.textContent).not.toContain("OpenAI-compatible endpoint");
+		expect(root.textContent).not.toContain("http://localhost:11434/v1");
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain("gpt-5.5");
 	});
 
-	it("switches models from current provider configuration and catalog recommendations", () => {
+	it("selects a saved model for the session without rewriting the connection model", () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			activeConfigurationId: "openai__custom-openai-model__",
@@ -293,6 +316,7 @@ describe("pet-chat-app", () => {
 					id: "openai__custom-openai-model__",
 					providerId: "openai",
 					modelId: "custom-openai-model",
+					modelIds: ["custom-openai-model", "gpt-4o-mini"],
 				},
 			],
 		});
@@ -306,19 +330,17 @@ describe("pet-chat-app", () => {
 		expect(modelSwitch?.textContent).toContain("custom-openai-model");
 
 		modelSwitch?.click();
-		root
-			.querySelector<HTMLButtonElement>(
-				'[data-chat-model-option="gpt-4o-mini"]',
-			)
-			?.click();
+		Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]'))
+      .find((button) => button.textContent?.includes('gpt-4o-mini'))?.click();
 
-		expect(aiSettingsStore.getSnapshot().modelId).toBe("gpt-4o-mini");
+		expect(aiSettingsStore.getLastUsedModel()?.modelId).toBe("gpt-4o-mini");
+    expect(aiSettingsStore.getConfigurations()[0].modelId).toBe("custom-openai-model");
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
 			"gpt-4o-mini",
 		);
 	});
 
-	it("uses the configured companion avatar for the header and pet messages", async () => {
+	it("keeps the companion identity accessible without rendering configured avatars", async () => {
 		const root = document.createElement("div");
 		const avatarSrc = "data:image/png;base64,AVATAR";
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
@@ -353,19 +375,18 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-companion-name]")?.textContent).toContain(
 			"阿桃",
 		);
-		expect(
-			root.querySelector(".pet-chat-header__avatar img")?.getAttribute("src"),
-		).toBe(avatarSrc);
+		expect(root.querySelector("[data-chat-workspace]")?.getAttribute("aria-label")).toBe("与阿桃聊天");
 		await vi.waitFor(() => {
 			expect(
 				root
-					.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img')
-					?.getAttribute("src"),
-			).toBe(avatarSrc);
+					.querySelector('[data-chat-message="pet"]')
+					?.getAttribute("aria-label"),
+			).toBe("阿桃的消息");
 		});
+		expect(root.querySelector("[data-chat-companion-avatar], .pet-chat-message__avatar")).toBeNull();
 	});
 
-	it("rerenders header and assistant message avatars when companion identity changes", async () => {
+	it("updates the heading and message accessible names when companion identity changes", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -398,9 +419,9 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(
 				root
-					.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img')
-					?.getAttribute("src"),
-			).toBe("data:image/png;base64,AVATAR");
+					.querySelector('[data-chat-message="pet"]')
+					?.getAttribute("aria-label"),
+			).toBe("阿桃的消息");
 		});
 
 		controller.setCompanionIdentity({
@@ -411,15 +432,13 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-companion-name]")?.textContent).toContain(
 			"Q版流萤",
 		);
-		expect(root.querySelector(".pet-chat-header__avatar img")).toBeNull();
+		expect(root.querySelector("[data-chat-workspace]")?.getAttribute("aria-label")).toBe("与Q版流萤聊天");
 		expect(
 			root
-				.querySelector('[data-chat-message="pet"] .pet-chat-avatar__fallback')
-				?.textContent,
-		).toBe("Q");
-		expect(
-			root.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img'),
-		).toBeNull();
+				.querySelector('[data-chat-message="pet"]')
+				?.getAttribute("aria-label"),
+		).toBe("Q版流萤的消息");
+		expect(root.querySelector('[data-chat-message="pet"]')?.textContent).toContain("我在这里。");
 	});
 
 
@@ -438,6 +457,48 @@ describe("pet-chat-app", () => {
 			.filter((id): id is string => Boolean(id));
 		expect(sessionIds).toHaveLength(2);
 		expect(sessionIds[1]).not.toBe(firstSession);
+	});
+
+	it("cancels an active turn on suite change and rejects late text and actions", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		const onPetEmotionSuggested = vi.fn();
+		let observed: PetChatResponderInput | undefined;
+		let release: (() => void) | undefined;
+		let finished = false;
+		const controller = mountPetChatApp(root, {
+			conversationStore,
+			companionIdentity: { name: "A", suiteId: "suite-a" },
+			onPetEmotionSuggested,
+			respond: (input) => (async function* () {
+				observed = input;
+				const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
+				try {
+					yield { type: "chat-started" as const, ...ids, suiteId: "suite-a", providerId: "mock", modelId: "mock" };
+					await new Promise<void>((resolve) => { release = resolve; });
+					yield { type: "chat-text-delta" as const, ...ids, delta: "LATE-SUITE-REPLY" };
+					yield { type: "pet-emotion-suggested" as const, conversationId: ids.conversationId, emotion: "happy" as const, intensity: "low" as const, reason: "assistant-reply" as const };
+					yield { type: "chat-completed" as const, ...ids };
+				} finally { finished = true; }
+			})(),
+		});
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		input.value = "before suite switch";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")?.click();
+		await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+		controller.setCompanionIdentity({ name: "B", suiteId: "suite-b" });
+		expect(observed?.signal?.aborted).toBe(true);
+		release?.();
+		await vi.waitFor(() => expect(finished).toBe(true));
+		expect(root.textContent).not.toContain("LATE-SUITE-REPLY");
+		expect(onPetEmotionSuggested).not.toHaveBeenCalled();
+		const sessions = await conversationStore.listSessions();
+		for (const session of sessions) {
+			const saved = await conversationStore.getSession({ sessionId: session.id });
+			expect(JSON.stringify(saved)).not.toContain("LATE-SUITE-REPLY");
+		}
+		controller.dispose();
 	});
 
 	it("forks an untagged legacy session before sending and omits its history", async () => {
@@ -519,7 +580,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain("今天想聊什么？");
 	});
 
-	it("moves the companion identity into the stage until the stage is folded", async () => {
+	it("keeps an accessible companion heading while folding the classic stage without identity cards", async () => {
 		const root = document.createElement("div");
 		const storage = { getItem: vi.fn(() => null) };
 		const visibilityReasonController = {
@@ -550,17 +611,15 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
 		});
 
-		expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("false");
-		expect(root.querySelector("[data-chat-companion-stage-name]")?.textContent).toContain("阿桃");
-		expect(root.querySelector(".pet-chat-companion-stage__avatar img")?.getAttribute("src")).toBe("data:image/png;base64,AVATAR");
-		expect(root.querySelector("[data-chat-companion-stage-summary]")?.textContent).toContain("本地模拟");
-		expect(root.querySelector("[data-chat-companion-stage-summary]")?.textContent).toContain("仅文本聊天");
+		expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("阿桃");
+		expect(root.querySelector("[data-chat-companion-stage-identity], [data-chat-companion-stage-summary]")).toBeNull();
+		expect(root.querySelector("[data-chat-companion-avatar]")).toBeNull();
 
 		root.querySelector<HTMLButtonElement>("[data-chat-companion-presence-toggle]")?.click();
 
 		await vi.waitFor(() => {
 			expect(visibilityReasonController.writeReason).toHaveBeenCalledWith("hidden-by-user");
-			expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("true");
+			expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("阿桃");
 			expect(root.querySelector("[data-chat-companion-presence-toggle]")?.getAttribute("aria-label")).toBe("展开桌宠舞台");
 			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
 			expect(stage?.hidden).toBe(false);
@@ -572,7 +631,7 @@ describe("pet-chat-app", () => {
 
 		await vi.waitFor(() => {
 			expect(visibilityReasonController.markHiddenByChatHandoff).toHaveBeenCalledOnce();
-			expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("false");
+			expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("阿桃");
 			expect(root.querySelector("[data-chat-companion-presence-toggle]")?.getAttribute("aria-label")).toBe("折叠桌宠舞台");
 			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
 			expect(stage?.hidden).toBe(false);
@@ -581,8 +640,9 @@ describe("pet-chat-app", () => {
 		});
 	});
 
-	it("can render the companion stage inside the left rail instead of a right column", async () => {
+	it("switches rail tabs by mouse and keyboard without remounting the stage or losing the draft", async () => {
 		const root = document.createElement("div");
+		document.body.append(root);
 		const storage = { getItem: vi.fn(() => null) };
 		const visibilityReasonController = {
 			readReason: vi.fn(async () => "hidden-by-chat-handoff" as const),
@@ -617,19 +677,19 @@ describe("pet-chat-app", () => {
 		const railStagePanel = root.querySelector("[data-chat-rail-stage-panel]");
 		const stage = root.querySelector("[data-chat-companion-stage]");
 		const historySection = root.querySelector("[data-chat-history-section]");
-		const historyToggle = root.querySelector<HTMLButtonElement>('[data-chat-rail-stage-panel] [data-chat-rail-stage-toggle]');
+		const historyToggle = root.querySelector<HTMLButtonElement>('[data-chat-rail-tab][data-chat-companion-presence-target="history"]');
 
 		expect(shell?.getAttribute("data-chat-layout-variant")).toBe("rail-stage");
 		expect(shell?.getAttribute("data-chat-rail-stage-view")).toBe("stage");
 		expect(railStagePanel?.contains(stage)).toBe(true);
 		expect(historyPanel?.contains(stage)).toBe(true);
 		expect(historyPanel?.children[0]?.getAttribute("data-chat-sidebar-actions")).toBe("");
-		expect(historyPanel?.children[1]?.getAttribute("data-chat-rail-stage-panel")).toBe("");
+		expect(historyPanel?.children[1]?.getAttribute("role")).toBe("tablist");
+		expect(historyPanel?.children[2]?.getAttribute("data-chat-rail-stage-panel")).toBe("");
 		expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
 		expect(root.querySelector(".pet-chat-titlebar-toolbar--presence")).toBeNull();
-		expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("true");
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain("本地模拟");
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain("仅文本聊天");
+		expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("阿桃");
+		expect(root.querySelector("[data-chat-header-summary]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage-identity]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage-summary]")).toBeNull();
 		expect(historySection?.getAttribute("aria-hidden")).toBe("true");
@@ -637,7 +697,12 @@ describe("pet-chat-app", () => {
 		expect(stage?.getAttribute("aria-hidden")).toBe("false");
 		expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
 		expect(historyToggle?.getAttribute("data-chat-companion-presence-target")).toBe("history");
-		expect(historyToggle?.getAttribute("aria-label")).toBe("显示聊天记录");
+		expect(historyToggle?.getAttribute("aria-selected")).toBe("false");
+
+		const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		input.value = "还没发送的草稿";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		const stageTab = root.querySelector<HTMLButtonElement>('[data-chat-rail-tab][data-chat-companion-presence-target="stage"]')!;
 
 		historyToggle?.click();
 
@@ -648,9 +713,30 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-history-section]")?.getAttribute("aria-hidden")).toBe("false");
 			expect(root.querySelector("[data-chat-rail-stage-panel]")?.getAttribute("aria-hidden")).toBe("true");
 			expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
-			expect(root.querySelector('[data-chat-history-section] [data-chat-rail-stage-toggle]')?.getAttribute("data-chat-companion-presence-target")).toBe("stage");
-			expect(root.querySelector('[data-chat-history-section] [data-chat-rail-stage-toggle]')?.getAttribute("aria-label")).toBe("显示桌宠陪伴");
+			expect(historyToggle?.getAttribute("aria-selected")).toBe("true");
+			expect(historyToggle?.tabIndex).toBe(0);
 		});
+		historyToggle?.click();
+		expect(visibilityReasonController.writeReason).toHaveBeenCalledTimes(1);
+		historyToggle?.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+		expect(document.activeElement).toBe(stageTab);
+		expect(stageTab.getAttribute("aria-selected")).toBe("true");
+		expect(railStagePanel?.hasAttribute("inert")).toBe(false);
+		expect(historySection?.hasAttribute("inert")).toBe(true);
+		stageTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		expect(document.activeElement).toBe(historyToggle);
+		expect(historyToggle?.getAttribute("aria-selected")).toBe("true");
+		historyToggle?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+		expect(document.activeElement).toBe(stageTab);
+		stageTab.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+		expect(document.activeElement).toBe(historyToggle);
+		historyToggle?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+		expect(document.activeElement).toBe(stageTab);
+		expect(root.querySelector('[data-chat-companion-stage]')).toBe(stage);
+		expect(root.querySelector('[data-chat-input]')).toBe(input);
+		expect(input.value).toBe("还没发送的草稿");
+		root.remove();
+
 	});
 
 	it("renders a chat history rail with new conversation and current session affordances", () => {
@@ -844,6 +930,7 @@ describe("pet-chat-app", () => {
 	it("keeps a temporary conversation mounted when async history loading fails", async () => {
 		const root = document.createElement("div");
 		const failingStore: ConversationStore = {
+			...createMemoryConversationStore(),
 			listSessions: async () => {
 				throw new Error("database unavailable");
 			},
@@ -853,6 +940,7 @@ describe("pet-chat-app", () => {
 			},
 			renameSession: async () => undefined,
 			updateSessionTitle: async () => ({ applied: false }),
+			setSessionModel: async () => undefined,
 			deleteSession: async () => undefined,
 			appendMessage: async () => {
 				throw new Error("database unavailable");
@@ -1436,10 +1524,10 @@ describe("pet-chat-app", () => {
 				role: "assistant",
 				content: "我听到啦。等接上模型后，我就能更认真地陪你聊天了。",
 				includeInAiHistory: true,
-				parentId: "message-1",
+				parentId: visibleMessageId(root),
 			},
 		]);
-		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-2");
+		expect(snapshot.sessions[0]?.currentMessageId).toBe(visibleMessageId(root, 1));
 	});
 
 	it("persists selected image attachments with the sent user message", async () => {
@@ -1452,6 +1540,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible__gpt-4o__",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o",
 					apiFormat: "openai-responses",
 					models: [
@@ -1492,7 +1581,7 @@ describe("pet-chat-app", () => {
 					sizeBytes: 5,
 					width: 640,
 					height: 480,
-					storageRef: expect.stringMatching(/^chat\/attachments\/session-\d+\/attachment-\d+\.png$/),
+					storageRef: expect.stringMatching(/^chat\/attachments\/session-[a-f0-9-]+\/attachment-[a-f0-9-]+\.png$/),
 				}),
 			]);
 			expect(session?.messages[0]?.attachments?.[0]?.dataUrl).toBeUndefined();
@@ -1519,6 +1608,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible__gpt-4o__",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o",
 					apiFormat: "openai-responses",
 					models: [
@@ -1572,7 +1662,7 @@ describe("pet-chat-app", () => {
 					{ type: "text", text: "看看这张图。" },
 					{
 						type: "image",
-						attachmentId: "attachment-1",
+						attachmentId: root.querySelector<HTMLElement>("[data-chat-message-attachment-id]")?.dataset.chatMessageAttachmentId,
 						mediaType: "image/png",
 						name: "sketch.png",
 						sizeBytes: 5,
@@ -2029,7 +2119,7 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("renders custom conversation titles as escaped text in menus and dialogs", () => {
+	it("renders custom conversation titles as escaped text in menus and dialogs", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -2064,6 +2154,7 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
+		await vi.waitFor(() => expect(currentSessionId(root)).toBe("session-1"));
 		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
 
@@ -2112,7 +2203,7 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.querySelector(".pet-chat-composer__mode-mark")).toBeNull();
 		expect(root.querySelector("[data-chat-attach]")?.getAttribute("aria-label")).toBe(
-			"添加图片附件",
+			"添加附件或资料",
 		);
 		expect(input.value).toBe("");
 		expect(send.disabled).toBe(true);
@@ -2148,6 +2239,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "vision-openai-compatible",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o-mini",
 					apiFormat: "openai-responses",
 					models: [
@@ -2182,7 +2274,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("second.webp");
 	});
 
-	it("clears the attachment button focus before opening the file picker", () => {
+	it("moves focus from the attachment button into its menu", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		mountPetChatApp(root);
@@ -2197,7 +2289,7 @@ describe("pet-chat-app", () => {
 
 		attach.click();
 
-		expect(document.activeElement).not.toBe(attach);
+		expect(document.activeElement).toBe(root.querySelector('[data-chat-add-image]'));
 	});
 
 	it("traces image request assembly without exposing attachment data URLs", async () => {
@@ -2214,6 +2306,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "vision-openai-compatible",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o-mini",
 					apiFormat: "openai-responses",
 					models: [
@@ -2262,10 +2355,10 @@ describe("pet-chat-app", () => {
 		expect(JSON.stringify(submittedMessages)).toContain("data:image/png;base64,Zmlyc3QucG5n");
 		expect(traceStore.listRecent()).toContainEqual(
 			expect.objectContaining({
-				traceId: "chat:session-1:message-1",
+				traceId: `chat:${currentSessionId(root)}:${visibleMessageId(root)}`,
 				step: "request-assembly",
-				conversationId: "session-1",
-				messageId: "message-1",
+				conversationId: currentSessionId(root),
+				messageId: visibleMessageId(root),
 				result: "ok",
 				payloadSummary: expect.objectContaining({
 					visibleMessageCount: 1,
@@ -2338,6 +2431,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible-gpt-55",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-5.5",
 					apiFormat: "openai-responses",
 					models: [
@@ -2436,6 +2530,9 @@ describe("pet-chat-app", () => {
 			"思考中",
 		);
 		expect(root.textContent).toContain("今天一起工作吗？");
+		expect(root.querySelector('[data-chat-message="user"]')?.getAttribute("aria-label")).toBe("你的消息");
+		expect(root.querySelector("[data-chat-typing]")?.getAttribute("aria-label")).toBe("猫娘小Z正在回复");
+		expect(root.querySelector(".pet-chat-message__avatar")).toBeNull();
 		expect(root.querySelector("[data-chat-typing]")?.textContent).toContain(
 			"正在想怎么回答",
 		);
@@ -2460,28 +2557,28 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-started",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						suiteId: "current-suite",
 						providerId: "openai",
 						modelId: "gpt-4o-mini",
 					},
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "当然，",
 					},
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "我们一起工作。",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -2509,14 +2606,14 @@ describe("pet-chat-app", () => {
 		expect(onPresenceFeedback).toHaveBeenCalledWith({
 			type: "presence-started",
 			slot: "thinking",
-			conversationId: "chat-1",
-			messageId: "reply-1",
+			conversationId: currentSessionId(root),
+			messageId: visibleMessageId(root),
 		});
 		expect(onPresenceFeedback).toHaveBeenCalledWith({
 			type: "presence-ended",
 			slot: "thinking",
-			conversationId: "chat-1",
-			messageId: "reply-1",
+			conversationId: currentSessionId(root),
+			messageId: visibleMessageId(root),
 			reason: "first-text-delta",
 		});
 		expect(submittedMessages).toEqual([
@@ -2527,11 +2624,115 @@ describe("pet-chat-app", () => {
 				},
 			],
 		]);
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
-			"AI Gateway 已连接",
-		);
+		expect(root.querySelector("[data-chat-header-summary], [data-chat-preview-mode]")).toBeNull();
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
+	});
+
+	it("serializes working presence cleanup before the round's final expression", async () => {
+		vi.useFakeTimers();
+		const root = document.createElement("div");
+		const dispatchOrder: string[] = [];
+
+		mountPetChatApp(root, {
+			onPresenceFeedback(signal) {
+				dispatchOrder.push(`${signal.type}:${signal.slot}`);
+			},
+			onPetActionSuggested(event) {
+				dispatchOrder.push(`action:${event.intent.actionToken}`);
+			},
+			respond(input) {
+				const conversationId = input.conversationId ?? "missing-conversation";
+				const messageId = input.messageId ?? "missing-message";
+				return streamEvents([
+					{ type: "chat-execution-started", conversationId, messageId, executionId: "work-1", category: "work" },
+					{ type: "chat-execution-ended", conversationId, messageId, executionId: "work-1", category: "work", outcome: "succeeded" },
+					{ type: "chat-execution-started", conversationId, messageId, executionId: "work-2", category: "work" },
+					{ type: "chat-execution-ended", conversationId, messageId, executionId: "work-2", category: "work", outcome: "succeeded" },
+					{
+						type: "pet-action-suggested",
+						conversationId,
+						messageId,
+						intent: {
+							schemaVersion: 1,
+							conversationId,
+							suiteId: "current-suite",
+							source: "llm-tool-call",
+							reason: "assistant-reply",
+							actionToken: "expression-happy",
+						},
+					},
+					{ type: "chat-text-delta", conversationId, messageId, delta: "完成啦" },
+					{ type: "chat-completed", conversationId, messageId },
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		if (!input || !send) throw new Error("Expected chat composer controls to mount");
+
+		input.value = "完成后做个表情";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.advanceTimersByTimeAsync(0);
+		expect(root.textContent).toContain("完成啦");
+		expect(dispatchOrder).toEqual([
+			"presence-started:thinking", "presence-ended:thinking", "presence-started:working",
+		]);
+		await vi.advanceTimersByTimeAsync(1380);
+		await vi.waitFor(() => {
+			expect(dispatchOrder).toEqual([
+				"presence-started:thinking",
+				"presence-ended:thinking",
+				"presence-started:working",
+				"presence-ended:working",
+				"action:expression-happy",
+			]);
+		});
+		expect(root.textContent).toContain("完成啦");
+	});
+
+	it.each(["cancel", "suite", "dispose", "pagehide"] as const)("%s clears working between tools and round completion", async (operation) => {
+		vi.useFakeTimers();
+		const root = document.createElement("div");
+		const onPresenceFeedback = vi.fn();
+		const onPetActionSuggested = vi.fn();
+		let releaseReply!: () => void;
+		const replyGate = new Promise<void>((resolve) => { releaseReply = resolve; });
+		const controller = mountPetChatApp(root, {
+			onPresenceFeedback,
+			onPetActionSuggested,
+			async *respond(input) {
+				const conversationId = input.conversationId!;
+				const messageId = input.messageId!;
+				yield { type: "chat-execution-started", conversationId, messageId, executionId: "work", category: "work" };
+				yield { type: "chat-execution-ended", conversationId, messageId, executionId: "work", category: "work", outcome: "succeeded" };
+				yield { type: "chat-text-delta", conversationId, messageId, delta: "文件完成" };
+				await replyGate;
+				yield { type: "chat-completed", conversationId, messageId };
+			},
+		});
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		input.value = "创建文件";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
+		await vi.advanceTimersByTimeAsync(36);
+		expect(root.textContent).toContain("文件完成");
+		expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: "presence-started", slot: "working" }));
+		if (operation === "cancel") controller.cancelReply();
+		if (operation === "suite") controller.setCompanionIdentity({ suiteId: "next-suite" });
+		if (operation === "dispose") controller.dispose();
+		if (operation === "pagehide") window.dispatchEvent(new Event("pagehide"));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: "presence-ended", slot: "working" }));
+		const callCount = onPresenceFeedback.mock.calls.length;
+		releaseReply();
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(onPresenceFeedback).toHaveBeenCalledTimes(callCount);
+		expect(onPetActionSuggested).not.toHaveBeenCalled();
+		controller.dispose();
 	});
 
 	it("emits thinking presence as soon as a user message enters the local reply lifecycle", async () => {
@@ -2575,16 +2776,16 @@ describe("pet-chat-app", () => {
 			expect(onPresenceFeedback).toHaveBeenCalledWith({
 				type: "presence-started",
 				slot: "thinking",
-				conversationId: "session-1",
-				messageId: "message-1",
+				conversationId: currentSessionId(root),
+				messageId: visibleMessageId(root),
 			});
 		});
 		expect(traceStore.listRecent()).toEqual(expect.arrayContaining([
 			expect.objectContaining({
-				traceId: "chat:session-1:message-1",
+				traceId: `chat:${currentSessionId(root)}:${visibleMessageId(root)}`,
 				step: "chat-lifecycle",
-				conversationId: "session-1",
-				messageId: "message-1",
+				conversationId: currentSessionId(root),
+				messageId: visibleMessageId(root),
 				result: "ok",
 				payloadSummary: expect.objectContaining({
 					eventType: "chat-started",
@@ -2593,10 +2794,10 @@ describe("pet-chat-app", () => {
 				}),
 			}),
 			expect.objectContaining({
-				traceId: "chat:session-1:message-1",
+				traceId: `chat:${currentSessionId(root)}:${visibleMessageId(root)}`,
 				step: "presence-routed",
-				conversationId: "session-1",
-				messageId: "message-1",
+				conversationId: currentSessionId(root),
+				messageId: visibleMessageId(root),
 				result: "ok",
 				payloadSummary: expect.objectContaining({
 					eventType: "chat-started",
@@ -3002,7 +3203,7 @@ describe("pet-chat-app", () => {
 		});
 	});
 
-	it("can describe a connected text-only route without promising pet actions", () => {
+	it("keeps a configured text-only route quiet with its model available in the composer", () => {
 		const root = document.createElement("div");
 
 		mountPetChatApp(root, {
@@ -3012,9 +3213,7 @@ describe("pet-chat-app", () => {
 			},
 		});
 
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
-			"AI Gateway 已连接 · 仅文本聊天",
-		);
+		expect(root.querySelector("[data-chat-header-summary], [data-chat-preview-mode]")).toBeNull();
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
 			"当前模型",
 		);
@@ -3028,18 +3227,18 @@ describe("pet-chat-app", () => {
 		vi.stubGlobal("navigator", { clipboard: { writeText } });
 
 		mountPetChatApp(root, {
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: "当然。\n```ts\nconst answer = 42;\n```",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3069,7 +3268,7 @@ describe("pet-chat-app", () => {
 		expect(writeText).toHaveBeenCalledWith("const answer = 42;");
 	});
 
-	it("edits a user message into a sibling branch and can switch back", async () => {
+	it("replaces an edited user message and its reply in the same linear conversation", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore();
 		const submittedMessages: unknown[] = [];
@@ -3082,14 +3281,14 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: `chat-${submittedMessages.length}`,
-						messageId: `reply-${submittedMessages.length}`,
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: submittedMessages.length === 1 ? "旧回复" : "新回复",
 					},
 					{
 						type: "chat-completed",
-						conversationId: `chat-${submittedMessages.length}`,
-						messageId: `reply-${submittedMessages.length}`,
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3106,21 +3305,27 @@ describe("pet-chat-app", () => {
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
 		await vi.waitFor(() => expect(root.textContent).toContain("旧回复"));
+		const originalSessionId = currentSessionId(root);
+		const originalMessageIds = [visibleMessageId(root), visibleMessageId(root, 1)];
 
+		const draft = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		draft.value = "尚未发送的草稿";
+		draft.dispatchEvent(new Event("input", { bubbles: true }));
 		root
 			.querySelector<HTMLButtonElement>(
 				'[data-chat-message="user"] [data-chat-edit-message]',
 			)
 			?.click();
 
-		const editInput = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
-		const editSend = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		const editInput = root.querySelector<HTMLTextAreaElement>("[data-chat-edit-input]");
+		const editSend = root.querySelector<HTMLButtonElement>("[data-chat-edit-save]");
 
 		if (!editInput || !editSend) {
 			throw new Error("Expected chat composer controls to remount");
 		}
 
 		expect(editInput.value).toBe("旧问题");
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("尚未发送的草稿");
 		editInput.value = "新问题";
 		editInput.dispatchEvent(new Event("input", { bubbles: true }));
 		editSend.click();
@@ -3136,53 +3341,31 @@ describe("pet-chat-app", () => {
 			[{ role: "user", content: "新问题" }],
 		]);
 
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("尚未发送的草稿");
 		const snapshot = chatHistoryStore.getSnapshot();
+		expect(snapshot.sessions).toHaveLength(1);
+		expect(snapshot.sessions[0]?.id).toBe(originalSessionId);
 		expect(snapshot.sessions[0]?.messages.map((message) => ({
-			id: message.id,
 			role: message.role,
 			content: message.content,
 			parentId: message.parentId,
 		}))).toEqual([
 			{
-				id: "message-1",
-				role: "user",
-				content: "旧问题",
-				parentId: undefined,
-			},
-			{
-				id: "message-2",
-				role: "assistant",
-				content: "旧回复",
-				parentId: "message-1",
-			},
-			{
-				id: "message-3",
 				role: "user",
 				content: "新问题",
 				parentId: undefined,
 			},
 			{
-				id: "message-4",
 				role: "assistant",
 				content: "新回复",
-				parentId: "message-3",
+				parentId: snapshot.sessions[0]?.messages[0]?.id,
 			},
 		]);
-		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-4");
-		expect(root.querySelector("[data-chat-branch-switcher]")?.textContent).toContain(
-			"2 / 2",
-		);
-
-		root.querySelector<HTMLButtonElement>("[data-chat-branch-previous]")?.click();
-
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("旧问题");
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("旧回复");
-		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("新问题");
-		await vi.waitFor(() => {
-			expect(chatHistoryStore.getSnapshot().sessions[0]?.currentMessageId).toBe(
-				"message-2",
-			);
-		});
+		expect(new Set(snapshot.sessions[0]?.messages.map((message) => message.id)).size).toBe(2);
+		expect(snapshot.sessions[0]?.messages.some((message) => originalMessageIds.includes(message.id))).toBe(false);
+		expect(snapshot.sessions[0]?.currentMessageId).toBe(snapshot.sessions[0]?.messages[1]?.id);
+		expect(root.querySelector("[data-chat-branch-switcher]")).toBeNull();
+		expect(root.querySelector('[data-chat-message="user"] [data-chat-fork-message]')).not.toBeNull();
 	});
 
 	it("regenerates the latest assistant reply from the same model context", async () => {
@@ -3198,14 +3381,14 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: `chat-${submittedMessages.length}`,
-						messageId: `reply-${submittedMessages.length}`,
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: submittedMessages.length === 1 ? "第一版回复" : "第二版回复",
 					},
 					{
 						type: "chat-completed",
-						conversationId: `chat-${submittedMessages.length}`,
-						messageId: `reply-${submittedMessages.length}`,
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3222,6 +3405,8 @@ describe("pet-chat-app", () => {
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
 		await vi.waitFor(() => expect(root.textContent).toContain("第一版回复"));
+		const originalUserMessageId = visibleMessageId(root);
+		const originalReplyMessageId = visibleMessageId(root, 1);
 
 		root
 			.querySelector<HTMLButtonElement>(
@@ -3244,12 +3429,12 @@ describe("pet-chat-app", () => {
 			parentId: message.parentId,
 		}))).toEqual([
 			{ role: "user", content: "再说一次", parentId: undefined },
-			{ role: "assistant", content: "第一版回复", parentId: "message-1" },
-			{ role: "assistant", content: "第二版回复", parentId: "message-1" },
+			{ role: "assistant", content: "第二版回复", parentId: visibleMessageId(root) },
 		]);
-		expect(root.querySelector("[data-chat-branch-switcher]")?.textContent).toContain(
-			"2 / 2",
-		);
+		expect(visibleMessageId(root)).toBe(originalUserMessageId);
+		expect(visibleMessageId(root, 1)).not.toBe(originalReplyMessageId);
+		expect(chatHistoryStore.getSnapshot().sessions[0]?.messages.some((message) => message.id === originalReplyMessageId)).toBe(false);
+		expect(root.querySelector("[data-chat-branch-switcher]")).toBeNull();
 	});
 
 	it("forwards pet emotion suggestions without adding chat history messages", async () => {
@@ -3258,33 +3443,33 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			onPetEmotionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-started",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						suiteId: "current-suite",
 						providerId: "openai",
 						modelId: "gpt-4o-mini",
 					},
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: "当然可以。",
 					},
 					{
 						type: "pet-emotion-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "missing-conversation",
 						emotion: "happy",
 						intensity: "medium",
 						reason: "assistant-reply",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3304,7 +3489,7 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(onPetEmotionSuggested).toHaveBeenCalledWith({
 				type: "pet-emotion-suggested",
-				conversationId: "chat-1",
+				conversationId: currentSessionId(root),
 				emotion: "happy",
 				intensity: "medium",
 				reason: "assistant-reply",
@@ -3323,20 +3508,21 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			onPetActionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "当然可以。",
 					},
 					{
 						type: "pet-action-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						intent: {
 							schemaVersion: 1,
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "chat-1",
 							suiteId: "current-suite",
 							source: "classifier",
 							reason: "assistant-reply",
@@ -3349,8 +3535,8 @@ describe("pet-chat-app", () => {
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -3370,10 +3556,11 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(onPetActionSuggested).toHaveBeenCalledWith({
 				type: "pet-action-suggested",
-				conversationId: "chat-1",
+				conversationId: expect.any(String),
+				messageId: expect.any(String),
 				intent: {
 					schemaVersion: 1,
-					conversationId: "chat-1",
+					conversationId: expect.any(String),
 					suiteId: "current-suite",
 					source: "classifier",
 					reason: "assistant-reply",
@@ -3402,27 +3589,28 @@ describe("pet-chat-app", () => {
 			conversationStore,
 			onPetEmotionSuggested,
 			onPetActionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "当然可以。",
 					},
 					{
 						type: "pet-emotion-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "missing-conversation",
 						emotion: "happy",
 						intensity: "medium",
 						reason: "assistant-reply",
 					},
 					{
 						type: "pet-action-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						intent: {
 							schemaVersion: 1,
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "chat-1",
 							suiteId: "current-suite",
 							source: "classifier",
 							reason: "assistant-reply",
@@ -3435,8 +3623,8 @@ describe("pet-chat-app", () => {
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -3457,15 +3645,15 @@ describe("pet-chat-app", () => {
 			const events = await conversationStore.listActionEvents();
 			expect(events).toEqual([
 				expect.objectContaining({
-					sessionId: "session-1",
-					messageId: "message-2",
+					sessionId: currentSessionId(root),
+					messageId: visibleMessageId(root, 1),
 					eventKind: "pet-emotion-suggested",
 					emotion: "happy",
 					status: "suggested",
 				}),
 				expect.objectContaining({
-					sessionId: "session-1",
-					messageId: "message-2",
+					sessionId: currentSessionId(root),
+					messageId: visibleMessageId(root, 1),
 					eventKind: "pet-action-suggested",
 					actionToken: "feedback-shy",
 					emotion: "shy",
@@ -3488,11 +3676,13 @@ describe("pet-chat-app", () => {
 		const onPetActionSuggested = vi.fn();
 		const backingStore = createMemoryConversationStore();
 		const flakyStore: ConversationStore = {
+			...backingStore,
 			listSessions: (input) => backingStore.listSessions(input),
 			getSession: (input) => backingStore.getSession(input),
 			createSession: (input) => backingStore.createSession(input),
 			renameSession: (input) => backingStore.renameSession(input),
 			updateSessionTitle: (input) => backingStore.updateSessionTitle(input),
+			setSessionModel: (input) => backingStore.setSessionModel(input),
 			deleteSession: (input) => backingStore.deleteSession(input),
 			appendMessage: (input) => backingStore.appendMessage(input),
 			updateMessageContent: (input) => backingStore.updateMessageContent(input),
@@ -3510,20 +3700,21 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore: flakyStore,
 			onPetActionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						delta: "动作照常转发。",
 					},
 					{
 						type: "pet-action-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						intent: {
 							schemaVersion: 1,
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "chat-1",
 							suiteId: "current-suite",
 							source: "classifier",
 							reason: "assistant-reply",
@@ -3536,8 +3727,8 @@ describe("pet-chat-app", () => {
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -3572,14 +3763,15 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore,
 			onPetActionSuggested,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "pet-action-suggested",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 						intent: {
 							schemaVersion: 1,
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "chat-1",
 							suiteId: "current-suite",
 							source: "classifier",
 							reason: "user-message",
@@ -3592,8 +3784,8 @@ describe("pet-chat-app", () => {
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "chat-1",
+						messageId: input.messageId ?? "reply-1",
 					},
 				]);
 			},
@@ -3614,7 +3806,7 @@ describe("pet-chat-app", () => {
 			const events = await conversationStore.listActionEvents();
 			expect(events).toEqual([
 				expect.objectContaining({
-					sessionId: "session-1",
+					sessionId: currentSessionId(root),
 					eventKind: "pet-action-suggested",
 					actionToken: "expression-happy",
 					emotion: "happy",
@@ -3631,19 +3823,20 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 
 		mountPetChatApp(root, {
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-started",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						suiteId: "current-suite",
 						providerId: "openai",
 						modelId: "gpt-4o-mini",
 					},
 					{
 						type: "chat-failed",
-						conversationId: "chat-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						error: "missing-credential",
 						recoverable: true,
 					},
@@ -3677,12 +3870,12 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			conversationStore,
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-failed",
-						conversationId: "session-1",
-						messageId: "message-1",
+						conversationId: input.conversationId!,
+						messageId: input.messageId!,
 						error: "missing-credential",
 						recoverable: true,
 						providerId: "openai-compatible",
@@ -3749,7 +3942,8 @@ describe("pet-chat-app", () => {
 					return streamEvents([
 						{
 							type: "chat-failed",
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "missing-conversation",
+							messageId: input.messageId ?? "missing-message",
 							error: "missing-credential",
 							recoverable: true,
 						},
@@ -3759,14 +3953,14 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-2",
-						messageId: "reply-2",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: "重新连接后可以继续。",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-2",
-						messageId: "reply-2",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3819,7 +4013,8 @@ describe("pet-chat-app", () => {
 					return streamEvents([
 						{
 							type: "chat-failed",
-							conversationId: "chat-1",
+							conversationId: input.conversationId ?? "missing-conversation",
+							messageId: input.messageId ?? "missing-message",
 							error: "provider-unavailable",
 							recoverable: true,
 						},
@@ -3829,14 +4024,14 @@ describe("pet-chat-app", () => {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-2",
-						messageId: "reply-2",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta: "这次连上了。",
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-2",
-						messageId: "reply-2",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3870,19 +4065,19 @@ describe("pet-chat-app", () => {
 		const repeatedMailto = "mailto:".repeat(256);
 
 		mountPetChatApp(root, {
-			respond() {
+			respond(input) {
 				return streamEvents([
 					{
 						type: "chat-text-delta",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 						delta:
 							`段落里有 **重点** 和 \`inline\`。\n\n1. 第一项\n2. **第二项**\n\n- <img src=x onerror=alert(1)>\n- ![坏图](https://example.com/pet.png)\n\n[安全链接](https://example.com)\n[javascript 链接](javascript:alert(1))\n\n${repeatedMailto}\n\n\`\`\`html\n<script>alert(1)</script>\n\`\`\``,
 					},
 					{
 						type: "chat-completed",
-						conversationId: "chat-1",
-						messageId: "reply-1",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
 					},
 				]);
 			},
@@ -3936,11 +4131,11 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		let releaseNextDelta: (() => void) | undefined;
 
-		async function* delayedStream(): AsyncIterable<AiChatEvent> {
+		async function* delayedStream(conversationId: string, messageId: string): AsyncIterable<AiChatEvent> {
 			yield {
 				type: "chat-text-delta",
-				conversationId: "chat-1",
-				messageId: "reply-1",
+				conversationId,
+				messageId,
 				delta: "第一段",
 			};
 			await new Promise<void>((resolve) => {
@@ -3948,20 +4143,23 @@ describe("pet-chat-app", () => {
 			});
 			yield {
 				type: "chat-text-delta",
-				conversationId: "chat-1",
-				messageId: "reply-1",
+				conversationId,
+				messageId,
 				delta: "第二段",
 			};
 			yield {
 				type: "chat-completed",
-				conversationId: "chat-1",
-				messageId: "reply-1",
+				conversationId,
+				messageId,
 			};
 		}
 
 		mountPetChatApp(root, {
-			respond() {
-				return delayedStream();
+			respond(input) {
+				return delayedStream(
+					input.conversationId ?? "missing-conversation",
+					input.messageId ?? "missing-message",
+				);
 			},
 		});
 
@@ -4334,10 +4532,10 @@ describe("pet-chat-app", () => {
 			{
 				role: "assistant",
 				content: "我听到啦。等接上模型后，我就能更认真地陪你聊天了。",
-				parentId: "message-1",
+				parentId: visibleMessageId(root),
 			},
 		]);
-		expect(session?.currentMessageId).toBe("message-2");
+		expect(session?.currentMessageId).toBe(visibleMessageId(root, 1));
 	});
 
 	it("promotes a persisted empty conversation to a first-message fallback title", async () => {
@@ -4397,6 +4595,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "openai-compatible__gpt-4o__",
 					providerId: "openai-compatible",
+					baseURL: "http://localhost:11434/v1",
 					modelId: "gpt-4o",
 					apiFormat: "openai-responses",
 					models: [{ id: "gpt-4o", label: "GPT-4o", enabled: true, supportsVision: true }],
@@ -4463,23 +4662,23 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			conversationStore,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "第一段",
 				},
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "，第二段",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});
@@ -4503,7 +4702,7 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(updateMessageContent).toHaveBeenCalledWith(expect.objectContaining({
 				content: "第一段，第二段",
-				messageId: "message-2",
+				messageId: visibleMessageId(root, 1),
 			}));
 		});
 
@@ -4532,17 +4731,17 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore,
 			titleGenerator,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "可以先整理导入、抠图和导出步骤。",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});
@@ -4601,17 +4800,17 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore,
 			titleGenerator,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "好的，我来整理。",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});
@@ -4677,17 +4876,17 @@ describe("pet-chat-app", () => {
 		mountPetChatApp(root, {
 			conversationStore,
 			titleGenerator,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "我先给你列一版。",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});
@@ -4728,9 +4927,10 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("keeps streamed replies visible when async conversation persistence fails", async () => {
+	it("keeps the composer draft and does not request a reply when saving the user message fails", async () => {
 		const root = document.createElement("div");
 		const failingStore: ConversationStore = {
+			...createMemoryConversationStore(),
 			listSessions: async () => [],
 			getSession: async () => undefined,
 			createSession: async () => {
@@ -4738,6 +4938,7 @@ describe("pet-chat-app", () => {
 			},
 			renameSession: async () => undefined,
 			updateSessionTitle: async () => ({ applied: false }),
+			setSessionModel: async () => undefined,
 			deleteSession: async () => undefined,
 			appendMessage: async () => {
 				throw new Error("database unavailable");
@@ -4758,17 +4959,17 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			conversationStore: failingStore,
-			respond: () => streamEvents([
+			respond: (input) => streamEvents([
 				{
 					type: "chat-text-delta",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 					delta: "持久化失败也能显示。",
 				},
 				{
 					type: "chat-completed",
-					conversationId: "conversation-1",
-					messageId: "reply-1",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
 				},
 			]),
 		});
@@ -4786,12 +4987,12 @@ describe("pet-chat-app", () => {
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-				"持久化失败也能显示。",
+				"消息尚未保存",
 			);
 		});
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"数据库临时失败怎么办？",
-		);
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("数据库临时失败怎么办？");
+		expect(root.querySelectorAll("article[data-chat-message]")).toHaveLength(0);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("持久化失败也能显示。");
 	});
 
 	it("retries session creation after a recoverable persistence failure", async () => {
@@ -4799,6 +5000,7 @@ describe("pet-chat-app", () => {
 		const backingStore = createMemoryConversationStore();
 		let createAttempts = 0;
 		const flakyStore: ConversationStore = {
+			...backingStore,
 			listSessions: (input) => backingStore.listSessions(input),
 			getSession: (input) => backingStore.getSession(input),
 			async createSession(input) {
@@ -4810,6 +5012,7 @@ describe("pet-chat-app", () => {
 				},
 			renameSession: (input) => backingStore.renameSession(input),
 			updateSessionTitle: (input) => backingStore.updateSessionTitle(input),
+			setSessionModel: (input) => backingStore.setSessionModel(input),
 			deleteSession: (input) => backingStore.deleteSession(input),
 			appendMessage: (input) => backingStore.appendMessage(input),
 			updateMessageContent: (input) => backingStore.updateMessageContent(input),
@@ -4834,16 +5037,23 @@ describe("pet-chat-app", () => {
 		input.value = "第一次保存会失败";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
+		await vi.waitFor(() => expect(root.textContent).toContain("消息尚未保存"));
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("第一次保存会失败");
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
 		await vi.advanceTimersByTimeAsync(650);
 
 		await vi.waitFor(async () => {
 			const summaries = await backingStore.listSessions();
 			expect(summaries).toHaveLength(1);
 			expect(summaries[0]).toMatchObject({
-				id: "session-1",
-				messageCount: 1,
+				id: currentSessionId(root),
+				messageCount: 2,
 			});
 		});
+		const restored = await backingStore.getSession({ sessionId: currentSessionId(root) });
+		expect(restored?.messages.map((message) => message.role)).toEqual(["user", "assistant"]);
+		expect(restored?.messages[0]?.content).toBe("第一次保存会失败");
+		expect(restored?.messages[1]?.parentId).toBe(restored?.messages[0]?.id);
 		expect(createAttempts).toBeGreaterThanOrEqual(2);
 	});
 });

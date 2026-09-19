@@ -1,4 +1,6 @@
 import type { PetConsoleToastController } from "./pet-console-toast";
+import { isTauri } from "@tauri-apps/api/core";
+import { createTauriAssistantClient } from "../assistant/assistant-client";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetPreferences, PetSuite } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
@@ -864,6 +866,21 @@ export function mountSuitePanelInteractions({
 			syncMarkup();
 		});
 	});
+
+	root.querySelector<HTMLButtonElement>("[data-suite-open-workspace]")?.addEventListener("click", async (event) => {
+		const button = event.currentTarget as HTMLButtonElement;
+		const suiteId = button.dataset.suiteOpenWorkspace;
+		if (!suiteId) return;
+		button.disabled = true;
+		try {
+			if (!isTauri()) throw new Error("desktop-required");
+			await createTauriAssistantClient().openWorkspace(suiteId);
+		} catch {
+			toastController.show({ title: "空间未打开", message: "请在桌面应用中打开助理空间。", tone: "neutral" });
+		} finally {
+			button.disabled = false;
+		}
+	}, { signal });
 
 	deleteConfirmAction?.addEventListener("click", () => {
 		const suiteId = deleteConfirmAction.dataset.suiteDeleteConfirm;

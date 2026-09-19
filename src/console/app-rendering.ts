@@ -30,6 +30,7 @@ import type {
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
+import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import type { ActionWorkflowWorkspaceState } from "../playground/pet-playground-action-orchestration-workflow-demo";
@@ -53,7 +54,6 @@ import {
 	createSystemGalleryItems,
 	isDefaultPetSuite,
 	getPetConsoleSectionMeta,
-	renderConsoleCompactNav,
 	renderConsoleSidebar,
 	renderGalleryPanel,
 	renderPetSuitePanel,
@@ -64,6 +64,7 @@ import {
 } from "./panels";
 import {
 	renderPetTraitsPanel,
+	renderPetTraitsHeaderActions,
 	type PetTraitsDraft,
 } from "./persona";
 import { escapeHtml } from "./rendering";
@@ -73,9 +74,13 @@ import {
 	renderConsoleWorkspaceHeaderMenuAction,
 } from "./workspace-header-actions";
 
+import { renderConsoleWindowToolbar, type ConsoleWindowShellSnapshot } from "./window-shell";
+
 export interface RenderConsoleMarkupOptions {
+	windowShell?: ConsoleWindowShellSnapshot;
 	petScale?: number;
 	dividerPercent: number;
+	performancePowerMode: PetPerformancePowerMode;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionEditorActionGroupSettings: Partial<
@@ -124,7 +129,7 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
-	activeConfigurationId: string | null;
+	defaultChatModel: AiTitleTaskModelConfig | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
@@ -320,20 +325,20 @@ function renderActionEditorPanelMarkup({
 	`.trim();
 }
 
-const SYSTEM_PRESENCE_SHORTCUT_COPY = {
-	mac: "Cmd+Option+P",
-	windows: "Ctrl+Alt+P",
-	linux: "Ctrl+Alt+P",
-	token: "CommandOrControl+Alt+P",
-} as const;
+function renderAdvancedWorkspace(
+	performancePowerMode: PetPerformancePowerMode,
+): string {
+	const isMac = typeof navigator !== "undefined"
+		&& /mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
+	const shortcutKeys = isMac ? ["⌘", "⌥", "P"] : ["Ctrl", "Alt", "P"];
+	const shortcutLabel = isMac ? "Command + Option + P" : "Ctrl + Alt + P";
+	const isLowPower = performancePowerMode === "low-power";
 
-function renderAdvancedWorkspace(): string {
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
 				<div class="pet-console-advanced-workspace" data-advanced-workspace>
 					<section class="pet-console-advanced-group" data-system-presence-shortcut>
 						<div class="pet-console-advanced-group__header">
-							<p class="pet-console-advanced-group__eyebrow">System</p>
 							<h2>快捷键</h2>
 						</div>
 						<div class="pet-console-advanced-block">
@@ -342,41 +347,47 @@ function renderAdvancedWorkspace(): string {
 									<strong>显示 / 隐藏桌宠</strong>
 									<span>当前全局快捷键</span>
 								</div>
-								<div class="pet-console-shortcut-cluster" role="group" aria-label="当前全局快捷键">
-									<div class="pet-console-shortcut-key" data-system-presence-shortcut-mac>
-										<span>macOS</span>
-										<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.mac)}</kbd>
-									</div>
-									<div class="pet-console-shortcut-key" data-system-presence-shortcut-windows>
-										<span>Windows</span>
-										<kbd>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.windows)}</kbd>
-									</div>
+								<div class="pet-console-shortcut-key" role="group" aria-label="${shortcutLabel}" title="${shortcutLabel}">
+									${shortcutKeys.map((key) => `<kbd aria-hidden="true">${key}</kbd>`).join("")}
 								</div>
 							</div>
-							<div class="pet-console-advanced-row pet-console-advanced-row--compact">
+						</div>
+					</section>
+					<section class="pet-console-advanced-group" data-performance-power-mode-workspace>
+						<div class="pet-console-advanced-group__header">
+							<h2>性能</h2>
+						</div>
+						<div class="pet-console-advanced-block">
+							<div class="pet-console-advanced-row">
 								<div class="pet-console-advanced-row__copy">
-									<strong>Tauri 注册值</strong>
-									<span>实现标识</span>
+									<strong>省电模式</strong>
+									<span>降低待机动画刷新率与视觉效果，减少资源占用</span>
 								</div>
-								<div class="pet-console-shortcut-meta" data-system-presence-shortcut-token>
-									<code>${escapeHtml(SYSTEM_PRESENCE_SHORTCUT_COPY.token)}</code>
+								<div class="pet-console-advanced-row__actions">
+									<button
+										class="${PET_CONSOLE_UI_CLASSES.buttonGhost}"
+										type="button"
+										role="switch"
+										data-performance-power-mode-toggle
+										aria-label="省电模式"
+										aria-checked="${isLowPower ? "true" : "false"}"
+									>${isLowPower ? "已开启" : "已关闭"}</button>
 								</div>
 							</div>
 						</div>
 					</section>
 					<section class="pet-console-advanced-group" data-diagnostics-workspace>
 						<div class="pet-console-advanced-group__header" data-diagnostics-export>
-							<p class="pet-console-advanced-group__eyebrow">Diagnostics</p>
 							<h2>诊断</h2>
 						</div>
 						<div class="pet-console-advanced-block">
 							<div class="pet-console-advanced-row">
 								<div class="pet-console-advanced-row__copy">
-									<strong>导出诊断日志</strong>
-									<span>复制脱敏 JSON 报告</span>
+									<strong>诊断报告</strong>
+									<span>已脱敏，用于排查问题</span>
 								</div>
 								<div class="pet-console-advanced-row__actions">
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-local-diagnostic-copy>导出诊断日志</button>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制诊断报告</button>
 								</div>
 							</div>
 						</div>
@@ -406,8 +417,6 @@ function renderConsoleWorkspace({
 				? {
 						...sectionMeta,
 						title: "选择初始图片",
-						eyebrow: "Actions / Image",
-						summary: "为新增动作选择一张初始表现素材。",
 					}
 				: sectionMeta;
 	const headerActions = renderConsoleWorkspaceHeaderActions({
@@ -421,9 +430,7 @@ function renderConsoleWorkspace({
 		<section class="pet-console-workspace${isImmersiveWorkspace ? " pet-console-workspace--immersive" : ""}" data-console-workspace="${sectionMeta.id}"${isImmersiveWorkspace ? ' data-console-workspace-mode="immersive"' : ""} aria-labelledby="pet-console-workspace-title">
 			<header class="pet-console-workspace__header" data-console-workspace-header>
 				<div class="pet-console-workspace__heading">
-					<p class="pet-console-section__eyebrow">${escapeHtml(workspaceMeta.eyebrow)}</p>
 					<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
-					<p>${escapeHtml(workspaceMeta.summary)}</p>
 				</div>
 				${headerActions}
 			</header>
@@ -444,6 +451,10 @@ function renderConsoleWorkspaceHeaderActions({
 	aiSettingsPage: ConsoleAiSettingsPage;
 	returnToBlueprint: boolean;
 }): string {
+	if (activeSection === "traits") {
+		return renderPetTraitsHeaderActions();
+	}
+
 	if (
 		returnToBlueprint &&
 		(activeSection === "assets" ||
@@ -461,17 +472,9 @@ function renderConsoleWorkspaceHeaderActions({
 	}
 
 	if (activeSection === "ai" && aiSettingsPage !== "advanced") {
-		return `
-			<div class="pet-console-workspace-actions" data-console-workspace-actions>
-				${renderConsoleWorkspaceHeaderAction({
-					label: "打开 AI 高级设置",
-					title: "高级设置",
-					attributes: {
-						"data-ai-settings-page-open": "advanced",
-					},
-				})}
-			</div>
-		`.trim();
+		return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
+			<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-ai-settings-form-open="create">添加连接</button>
+		</div>`;
 	}
 
 	if (activeSection === "gallery") {
@@ -514,7 +517,9 @@ function renderConsoleWorkspaceHeaderActions({
 }
 
 export function renderConsoleMarkup({
+	windowShell,
 	dividerPercent,
+	performancePowerMode,
 	appearance,
 	appearanceSources,
 	actionEditorActionGroupSettings,
@@ -539,7 +544,7 @@ export function renderConsoleMarkup({
 	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
 	aiConfigurations,
-	activeConfigurationId,
+	defaultChatModel,
 	titleTaskModel,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
@@ -621,7 +626,7 @@ export function renderConsoleMarkup({
 							aiSettingsFormHasDraftApiKey,
 							aiModelOptions,
 							aiConfigurations,
-							activeConfigurationId,
+							defaultChatModel,
 							titleTaskModel,
 							aiCredentialStore,
 							aiConnectionDiagnostic,
@@ -675,7 +680,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 							: activeSection === "advanced"
-								? renderAdvancedWorkspace()
+								? renderAdvancedWorkspace(performancePowerMode)
 								: "";
 	const materialManagerModalMarkup =
 		activeSection === "blueprint" &&
@@ -691,10 +696,11 @@ export function renderConsoleMarkup({
 			: "";
 
 	return `
-	    <div class="pet-console-shell">
+	    <div class="pet-console-shell" data-console-sidebar-collapsed="${windowShell?.sidebarCollapsed ?? (activeSection === "blueprint")}" data-console-sidebar-overlay="${windowShell?.sidebarOverlay ?? false}">
 	      <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
-	      ${renderConsoleSidebar({ activeSection })}
-	      ${renderConsoleCompactNav({ activeSection })}
+	      ${renderConsoleWindowToolbar(activeSection, windowShell ?? { sidebarCollapsed: activeSection === "blueprint", sidebarOverlay: false })}
+	      ${renderConsoleSidebar({ activeSection, activeSuite, appearance })}
+		  <div class="pet-console-sidebar-scrim" data-console-sidebar-dismiss aria-hidden="true"></div>
 	      <main class="pet-console-main" data-console-main-scroll>
 	        ${renderConsoleWorkspace({
 						activeSection,

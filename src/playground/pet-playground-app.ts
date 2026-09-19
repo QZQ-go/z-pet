@@ -55,8 +55,8 @@ export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 			<aside class="pet-playground-nav" data-playground-nav>
 				<div class="pet-playground-nav__header">
 					<p class="pet-playground-nav__eyebrow">内部审阅</p>
-					<h1 class="pet-playground-nav__title">工作区蓝图</h1>
-					<p class="pet-playground-nav__intro">用于验证当前工作区、共享组件和迁移中的 authoring surface。</p>
+					<h1 class="pet-playground-nav__title">开发审阅</h1>
+					<p class="pet-playground-nav__intro">当前页面参考、组件状态与交互试验。</p>
 				</div>
 				<div class="pet-playground-nav__list" data-playground-nav-list></div>
 			</aside>

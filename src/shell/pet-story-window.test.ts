@@ -1,0 +1,35 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const { getByLabel, construct, show, focus } = vi.hoisted(() => ({
+  getByLabel: vi.fn(), construct: vi.fn(), show: vi.fn(async () => {}), focus: vi.fn(async () => {}),
+}));
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ show, setFocus: focus }) }));
+vi.mock('@tauri-apps/api/webviewWindow', () => ({ WebviewWindow: class {
+  static getByLabel = getByLabel;
+  constructor(label: string, options: unknown) { construct(label, options); }
+  once(event: string, callback: () => void) { if (event === 'tauri://created') queueMicrotask(callback); return Promise.resolve(() => {}); }
+} }));
+import { activatePetStoryWindow, buildPetStoryUrl, openPetStoryWindow } from './pet-story-window';
+beforeEach(() => { vi.clearAllMocks(); Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} }); });
+afterEach(() => { delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__; });
+describe('independent story window', () => {
+  it('creates one hidden native window before the workspace is ready and joins simultaneous opens', async () => {
+    getByLabel.mockResolvedValue(null);
+    await Promise.all([openPetStoryWindow(), openPetStoryWindow()]);
+    expect(construct).toHaveBeenCalledOnce();
+    expect(construct).toHaveBeenCalledWith('pet-story', expect.objectContaining({
+      url: buildPetStoryUrl(), visible: false, focus: false, width: 1180, minWidth: 760,
+    }));
+    expect(show).not.toHaveBeenCalled();
+    await activatePetStoryWindow();
+    expect(show).toHaveBeenCalledOnce();
+    expect(focus).toHaveBeenCalledOnce();
+  });
+  it('focuses an existing story without mounting a duplicate', async () => {
+    const existing = { show: vi.fn(async () => {}), setFocus: vi.fn(async () => {}) };
+    getByLabel.mockResolvedValue(existing);
+    await openPetStoryWindow();
+    expect(existing.show).toHaveBeenCalledOnce(); expect(existing.setFocus).toHaveBeenCalledOnce();
+    expect(construct).not.toHaveBeenCalled();
+  });
+});

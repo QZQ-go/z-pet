@@ -45,6 +45,22 @@ async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChat
 }
 
 describe('pet chat AI responder', () => {
+  it('uses the captured conversation account even when another account is the global default', async () => {
+    const settings = createMemoryAiSettingsStore();
+    const first = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'First', modelId: 'shared', baseURL: 'https://first.example/v1' });
+    const selected = settings.saveConfiguration({ providerId: 'openai-compatible', serviceName: 'Selected', modelId: 'shared', baseURL: 'https://selected.example/v1' });
+    settings.setDefaultChatModel({ configurationId: first.id, modelId: 'shared' });
+    const requests: Parameters<AiTextStreamRunner>[0][] = [];
+    const responder = await createDefaultPetChatAiResponder({
+      aiSettings: selected,
+      aiSettingsStore: settings,
+      credentialStore: createMemoryAiCredentialStore({ [first.credentialRef]: 'first-key', [selected.credentialRef]: 'selected-key' }),
+      runTextStream(request) { requests.push(request); return textDeltas('收到'); },
+    });
+    await collectEvents(responder({ messages: [{ role: 'user', content: '你好' }] }));
+    expect(requests).toEqual([expect.objectContaining({ apiKey: 'selected-key', baseURL: selected.baseURL, modelId: 'shared' })]);
+  });
+
   it('keeps persona, branch history, image parts and trace through the gateway adapter', async () => {
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const appendTrace = vi.fn();
@@ -462,36 +478,14 @@ describe('pet chat AI responder', () => {
     expect(runnerRequests[0]?.messages[0]?.content).not.toContain('猫娘小Z');
   });
 
-  it('uses the default AI settings snapshot outside the browser when no AI settings store is provided', async () => {
-    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
-    const responder = await createDefaultPetChatAiResponder({
-      credentialStore: createMemoryAiCredentialStore({
-        openai: 'stored-openai-key',
-      }),
-      runTextStream(request) {
-        runnerRequests.push(request);
-        return textDeltas('hello');
-      },
-      createId: (() => {
-        const ids = ['conversation-1', 'reply-1'];
-        let index = 0;
-        return () => ids[index++] ?? 'extra-id';
-      })(),
-    });
-
-    await collectEvents(responder({ messages: [{ role: 'user', content: 'hello' }] }));
-
-    expect(runnerRequests).toEqual([
-      expect.objectContaining({
-        providerId: 'openai',
-        modelId: 'gpt-4o-mini',
-        apiKey: 'stored-openai-key',
-        messages: [
-          expect.objectContaining({ role: 'system' }),
-          { role: 'user', content: 'hello' },
-        ],
-      }),
-    ]);
+  it('rejects absent configuration even when a provider credential exists', async () => {
+    const runTextStream = vi.fn();
+    await expect(createDefaultPetChatAiResponder({
+      aiSettingsStore: createMemoryAiSettingsStore(),
+      credentialStore: createMemoryAiCredentialStore({ openai: 'stored-key' }),
+      runTextStream,
+    })).rejects.toThrow('not configured');
+    expect(runTextStream).not.toHaveBeenCalled();
   });
 });
 

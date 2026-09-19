@@ -1,6 +1,17 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// Stable fixture identities keep these tests focused on suite content and UI.
+// The production allocator and deletion isolation are covered in pet-suite-local-id.test.ts.
+vi.mock('../state/pet-suite-local-id', () => ({
+  createPetSuiteLocalId(existingIds: Iterable<string>) {
+    const existing = new Set(existingIds);
+    let index = 1;
+    while (existing.has(`suite-${index}`)) index += 1;
+    return `suite-${index}`;
+  },
+}));
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {

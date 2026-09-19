@@ -9,6 +9,7 @@ import {
 	createAiSettingsConnectionTestFailureDiagnostic,
 	createAiSettingsConnectionTestSnapshot,
 } from "./ai-settings-connection-test-actions";
+import { createSnapshotFromConfiguration } from "./ai-settings-form-draft";
 import type { ConsoleAiSettingsFormDraft } from "./ai-settings-state";
 import type { PetConsoleToastController } from "./pet-console-toast";
 
@@ -93,7 +94,7 @@ export function createAiSettingsConfigurationSaveFlowController({
 		let saveCredential: Promise<void>;
 
 		try {
-			savedConfiguration = aiSettingsStore.saveConfiguration(readDraft());
+			savedConfiguration = aiSettingsStore.saveConfiguration({ ...readDraft(), ...(editingConfigurationId ? { id: editingConfigurationId } : {}) });
 			const apiKey = readApiKey();
 			saveCredential =
 				apiKey.length > 0
@@ -111,10 +112,11 @@ export function createAiSettingsConfigurationSaveFlowController({
 
 		return saveCredential
 			.then(() => {
-				if (editingConfigurationId && editingConfigurationId !== savedConfiguration.id) {
-					aiSettingsStore.deleteConfiguration(editingConfigurationId);
-				}
-				const nextAiSettings = aiSettingsStore.getSnapshot();
+				const nextAiSettings = {
+					...createSnapshotFromConfiguration(savedConfiguration),
+					modelIds: savedConfiguration.modelIds,
+					models: savedConfiguration.models,
+				};
 				const nextDraft = refreshDraftFromSettings(nextAiSettings);
 				setAiSettings(nextAiSettings);
 				setAiSettingsFormDraft(nextDraft);
@@ -129,7 +131,7 @@ export function createAiSettingsConfigurationSaveFlowController({
 				if (showToast) {
 					toastController.show({
 						title: "AI 配置已保存",
-						message: "已更新默认 provider、模型和本机 key 状态。",
+						message: "连接和模型已保存。",
 						tone: "success",
 					});
 				}
@@ -148,7 +150,10 @@ export function createAiSettingsConfigurationSaveFlowController({
 			createAiSettingsConnectionTestSnapshot(configuration),
 		).catch(() =>
 			createAiSettingsConnectionTestFailureDiagnostic(configuration),
-		);
+		).then((diagnostic) => {
+			aiSettingsStore.recordConnectionTest(configuration.id, { ...diagnostic, testedAt: new Date().toISOString() }, configuration.testRevision);
+			return diagnostic;
+		});
 	};
 
 	const testAndSaveConfiguration = (): void => {
@@ -182,7 +187,7 @@ export function createAiSettingsConfigurationSaveFlowController({
 					setAiSettingsFormModeClosed();
 					toastController.show({
 						title: "AI 连接已测试并保存",
-						message: "默认连接测试成功，可以开始使用。",
+						message: "所选模型测试通过。",
 						tone: "success",
 					});
 				}

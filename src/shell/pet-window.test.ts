@@ -310,6 +310,45 @@ describe('pet-window', () => {
     expect(invokeMock).toHaveBeenCalledWith('read_pet_window_state');
   });
 
+  it('passes actual pet geometry and legacy physical coordinates to native restore and saves the same geometry', async () => {
+    getCurrentWindowMock.mockReturnValue({});
+    invokeMock.mockResolvedValue({ position: { x: -1840, y: 560 } });
+    const controller = createPetWindowController();
+    const layout = {
+      windowSize: { width: 269, height: 343 },
+      subjectFrameOffset: { x: 36, y: 36 },
+      subjectFrameSize: { width: 197, height: 271 },
+    };
+    const legacyPosition = { x: -2600, y: 500 };
+    controller.setWindowPlacementLayout?.(layout);
+    const position = await controller.loadSavedWindowOuterPosition?.(layout, legacyPosition);
+    expect(invokeMock).toHaveBeenCalledWith('read_pet_window_state', { layout, legacyPosition });
+    expect(position).toEqual({ x: -1840, y: 560 });
+    // The command captures a geometry snapshot, independent of later mutations.
+    layout.subjectFrameOffset.x = 72;
+    await controller.saveWindowOuterPosition?.(position!);
+    expect(invokeMock).toHaveBeenLastCalledWith('write_pet_window_state', {
+      position,
+      layout: { ...layout, subjectFrameOffset: { x: 36, y: 36 } },
+    });
+  });
+
+  it('uses the restored target display scale on macOS before the window has moved to that display', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.stubGlobal('navigator', { platform: 'MacIntel', userAgent: 'Macintosh' });
+    const setPosition = vi.fn(async (_position: { x: number; y: number }) => undefined);
+    getCurrentWindowMock.mockReturnValue({ setPosition, scaleFactor: vi.fn(async () => 2) });
+    invokeMock.mockResolvedValue({ position: { x: -1400, y: 120 }, scaleFactor: 1 });
+    const controller = createPetWindowController();
+    const position = await controller.loadSavedWindowOuterPosition?.();
+    await controller.setWindowOuterPosition?.(position!);
+    expect(setPosition.mock.calls[0][0]).toMatchObject({ x: -1400, y: 120 });
+    expect(setPosition.mock.calls[0][0].constructor.name).toBe('LogicalPosition');
+    // Subsequent drag / resize calls keep the normal physical coordinate API.
+    await controller.setWindowOuterPosition?.({ x: -1200, y: 200 });
+    expect(setPosition.mock.calls[1][0].constructor.name).toBe('PhysicalPosition');
+  });
+
   it('expands the window upward while keeping the bottom center anchored', async () => {
     const setSize = vi.fn(async () => undefined);
     const setPosition = vi.fn(async () => undefined);
@@ -449,6 +488,22 @@ describe('pet-window', () => {
     });
     expect(setPosition).not.toHaveBeenCalled();
     expect(setSize).not.toHaveBeenCalled();
+  });
+
+  it('moves the window for a changed subject offset even when its size is unchanged', async () => {
+    const setSize = vi.fn(async () => undefined);
+    const setPosition = vi.fn(async () => undefined);
+    getCurrentWindowMock.mockReturnValue({
+      setSize, setPosition,
+      outerPosition: async () => ({ x: -600, y: 400 }),
+      outerSize: async () => ({ width: 784, height: 1024 }),
+      scaleFactor: async () => 2,
+    });
+    const controller = createPetWindowController();
+    await controller.syncWindowSizeKeepingPoint?.({ width: 392, height: 512 }, {
+      current: { x: 36, y: 36 }, next: { x: 72, y: 72 },
+    });
+    expect(setPosition).toHaveBeenCalledWith(expect.objectContaining({ x: -336, y: 164 }));
   });
 
   it('can keep the top-left corner anchored while resizing', async () => {

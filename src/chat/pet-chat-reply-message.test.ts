@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { PetChatSession } from "./pet-chat-session-state";
+import { createMessagePersistenceMetadata, hydrateConversationSession, type PetChatSession } from "./pet-chat-session-state";
+import type { AiChatFailedEvent } from "../ai/ai-chat-events";
 import {
 	appendAssistantErrorMessage,
 	appendAssistantMessage,
@@ -106,5 +107,67 @@ describe("pet-chat-reply-message", () => {
 			statusCode: 503,
 			failureStage: "chat-request",
 		});
+	});
+
+	it.each([
+		["pi-node-missing", "更新或重新安装应用"],
+		["pi-node-invalid", "移除自定义配置"],
+		["pi-node-version", "移除自定义配置"],
+		["pi-runtime-invalid", "更新或重新安装应用"],
+		["pi-config-invalid", "修正 pi-runtime.json"],
+	] as const)("persists actionable %s failures and restores their error state", (kind, expectedAction) => {
+		const event = {
+			type: "chat-failed",
+			conversationId: "session-1",
+			error: kind,
+			recoverable: false,
+			diagnosticSummary: {
+				providerId: "openai-compatible",
+				modelId: "test-model",
+				errorKind: kind,
+				failureStage: "request-build",
+				nodePath: "/Users/private/runtime/node",
+				rawPayload: "secret-runtime-token",
+			},
+		} as AiChatFailedEvent;
+		const message = appendAssistantErrorMessage({
+			session: createSession(),
+			id: "message-2",
+			event,
+			now: 3,
+		});
+		const metadata = createMessagePersistenceMetadata(message);
+		const restored = hydrateConversationSession({
+			id: "session-1",
+			title: "Chat",
+			titleSource: "default",
+			createdAt: new Date(1).toISOString(),
+			updatedAt: new Date(3).toISOString(),
+			messages: [{
+				id: message.id,
+				sessionId: "session-1",
+				role: "assistant",
+				content: message.text,
+				includeInAiHistory: message.includeInAiHistory,
+				createdAt: new Date(3).toISOString(),
+				metadata,
+			}],
+		});
+
+		expect(message.text).toContain(expectedAction);
+		expect(metadata).toEqual({
+			errorCode: kind,
+			providerId: "openai-compatible",
+			modelId: "test-model",
+			failureStage: "request-build",
+		});
+		expect(restored.messages[0]).toMatchObject({
+			text: message.text,
+			errorKind: kind,
+			includeInAiHistory: false,
+			metadata,
+		});
+		expect(JSON.stringify(restored)).not.toContain("/Users/private");
+		expect(JSON.stringify(restored)).not.toContain("secret-runtime-token");
 	});
 });

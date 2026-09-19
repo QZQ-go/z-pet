@@ -1,0 +1,359 @@
+import { FILE_TOOL_NAMES, MAX_TOOL_CALLS, FILE_CAPABILITY, fileTools, validateFileArguments, validateFileResult } from "./file-tools.mjs";
+import { WEB_SEARCH_TOOL_NAME, MAX_SEARCH_CALLS, WEB_SEARCH_CAPABILITY, webSearchTool, validateSearchArguments, validateSearchResult } from "./web-tools.mjs";
+import { Agent } from "@earendil-works/pi-agent-core";
+import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { diagnosticBody, diagnosticEndpoint, diagnosticResponsePreview } from "./diagnostics.mjs";
+
+export const PROTOCOL_VERSION = 5;
+export const MAX_REQUEST_BYTES = 512 * 1024;
+export const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+export { MAX_TOOL_CALLS } from "./file-tools.mjs";
+export const MAX_MODEL_TURNS = MAX_TOOL_CALLS + 2;
+export const FILE_TOOL_NAME = "create_text_file";
+export const PET_ACTION_TOOL_NAME = "suggest_pet_action";
+export const TOOL_NAME = FILE_TOOL_NAME;
+function supportedBase(value) {
+  try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash; }
+  catch { return false; }
+}
+
+const PET_ACTION_CAPABILITY = "Pet feedback capability for this request: suggest_pet_action may suggest one allowlisted visible pet action that supports the final assistant reply. It cannot directly control the pet, inspect suites, access files, or run work. Call it at most once, then give a final textual response. Do not claim it ran unless the host result is accepted.";
+const PET_ACTION_TOKENS = new Set(["feedback-head-pat", "feedback-shy", "rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking", "expression", "expression-singing", "expression-crying", "expression-angry", "expression-happy", "expression-sleepy", "expression-smug", "expression-confused"]);
+const PET_EMOTIONS = new Set(["happy", "sad", "shy", "confused", "sleepy", "neutral"]);
+const PET_INTENSITIES = new Set(["low", "medium", "high"]);
+const PET_INTERRUPT_POLICIES = new Set(["never", "if-idle", "if-lower-priority"]);
+
+export function validatePetActionArguments(value) {
+  const keys = value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : [];
+  const allowed = new Set(["actionToken", "emotion", "intensity", "durationHintMs", "interruptPolicy", "fallbackEmotion", "confidence"]);
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || keys.some((key) => !allowed.has(key)) || !PET_ACTION_TOKENS.has(value.actionToken)
+    || (value.emotion !== undefined && !PET_EMOTIONS.has(value.emotion))
+    || (value.intensity !== undefined && !PET_INTENSITIES.has(value.intensity))
+    || (value.durationHintMs !== undefined && (!Number.isInteger(value.durationHintMs) || value.durationHintMs < 250 || value.durationHintMs > 10000))
+    || (value.interruptPolicy !== undefined && !PET_INTERRUPT_POLICIES.has(value.interruptPolicy))
+    || (value.fallbackEmotion !== undefined && !PET_EMOTIONS.has(value.fallbackEmotion))
+    || (value.confidence !== undefined && (typeof value.confidence !== "number" || !Number.isFinite(value.confidence) || value.confidence < 0 || value.confidence > 1))) {
+    throw new Error("invalid-pet-action");
+  }
+  return value;
+}
+
+export const validateToolResult = validateFileResult;
+
+export function validatePetActionResult(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || Object.keys(value).length !== 2 || typeof value.ok !== "boolean"
+    || (value.ok ? value.code !== "accepted" : value.code !== "rejected")) {
+    throw new Error("invalid-pet-action-result");
+  }
+  return value;
+}
+
+export function validateRequest(value) {
+  if (value?.version !== PROTOCOL_VERSION || !supportedBase(value.baseUrl)
+    || typeof value.assistantContext !== "string" || value.assistantContext.length > 8192
+    || typeof value.fileTools !== "boolean"
+    || typeof value.webSearch !== "boolean"
+    || typeof value.petFeedback !== "boolean"
+    || !value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 9
+    || typeof value.model !== "string" || !value.model.trim() || value.model.length > 256
+    || typeof value.apiKey !== "string"
+    || !Array.isArray(value.messages) || value.messages.length === 0 || value.messages.length > 128
+    || value.messages.some((message) => !message || typeof message !== "object" || Array.isArray(message)
+      || Object.keys(message).length !== 2 || !["system", "user", "assistant"].includes(message.role)
+      || typeof message.content !== "string" || !message.content.trim())
+    || value.messages.at(-1).role !== "user"
+    || Buffer.byteLength(JSON.stringify(value)) > MAX_REQUEST_BYTES) {
+    throw new Error("invalid-request");
+  }
+  return value;
+}
+
+function errorKind(status) {
+  if (status === 401 || status === 403) return "invalid-credential";
+  if (status === 404) return "model-unavailable";
+  if (status === 429) return "rate-limited";
+  if (status === 408 || status === 504) return "request-timeout";
+  return "provider-unavailable";
+}
+
+// Enforce a raw-body budget before the provider SDK accumulates SSE or error bodies.
+export async function boundedResponse(response, limit = MAX_RESPONSE_BYTES, observeErrorBody) {
+  if (!response.body) return response;
+  const reader = response.body.getReader();
+  let bytes = 0;
+  // Tap the stream rather than cloning it: a clone may buffer the entire SDK branch.
+  const preview = observeErrorBody ? new Uint8Array(8192) : undefined;
+  let previewBytes = 0;
+  let observed = false;
+  const observe = (error) => {
+    if (!preview || observed) return;
+    observed = true;
+    try { observeErrorBody({ body: diagnosticResponsePreview(new TextDecoder().decode(preview.subarray(0, previewBytes)), bytes > previewBytes, response.headers.get("content-type")), truncated: bytes > previewBytes, ...(error ? { error } : {}) }); }
+    catch { /* Observability never interrupts response consumption. */ }
+  };
+  const body = new ReadableStream({
+    async pull(controller) {
+      try {
+        const chunk = await reader.read();
+        if (chunk.done) { observe(); controller.close(); return; }
+        bytes += chunk.value.byteLength;
+        if (preview && previewBytes < preview.length) {
+          const fragment = chunk.value.subarray(0, preview.length - previewBytes);
+          preview.set(fragment, previewBytes);
+          previewBytes += fragment.byteLength;
+        }
+        if (bytes > limit) {
+          observe(new Error("response-budget"));
+          await reader.cancel();
+          controller.error(new Error("response-budget"));
+          return;
+        }
+        controller.enqueue(chunk.value);
+      } catch (error) {
+        observe(error);
+        controller.error(new Error("response-read"));
+      }
+    },
+    cancel: () => { observe(new Error("response-cancelled")); return reader.cancel(); },
+  });
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+}
+
+export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic } = {}) {
+  const diagnose = (stage, detail) => {
+    try { diagnostic?.(stage, detail)?.catch?.(() => {}); } catch { /* Optional sink. */ }
+  };
+  const capture = typeof diagnostic === "function" && diagnostic.enabled !== false;
+  const request = validateRequest(input);
+  let status;
+  let finalText = false;
+  let failed = false;
+  let failureReason;
+  let bytes = 0;
+  let workToolCalls = 0;
+  let searchToolCalls = 0;
+  let petActionToolCalls = 0;
+  let modelTurns = 0;
+  let emittedText = false;
+  let separateText = false;
+  const rawArguments = new Map();
+  const hasTools = request.fileTools || request.webSearch || request.petFeedback;
+  if (hasTools && typeof executeTool !== "function") {
+    diagnose("agent.guard", { reason: "tool-unavailable" });
+    throw new Error("tool-unavailable");
+  }
+  const model = {
+    id: request.model, name: request.model, provider: request.baseUrl === "https://opencode.ai/zen/go/v1" ? "opencode-go" : "zpet-compatible", api: "openai-completions",
+    baseUrl: request.baseUrl, reasoning: false, input: ["text"],
+    // Local request limits, not advertised model capacities or subscription prices.
+    contextWindow: 32768, maxTokens: 8192,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, maxTokensField: "max_tokens" },
+  };
+  const { createModels, createProvider, envApiKeyAuth } = await import("@earendil-works/pi-ai");
+  const models = createModels({ authContext: { env: {} } });
+  // A user-configured compatible endpoint has no Pi catalog identity. Register it through Pi's
+  // provider factory; SDK wire behavior and auth resolution still stay inside Models.
+  models.setProvider(createProvider({ id: model.provider, models: [model],
+    auth: { apiKey: envApiKeyAuth("Connection API key", []) }, api: openAICompletionsApi() }));
+  const messages = request.messages.filter((message) => message.role !== "system").map((message) => {
+    if (message.role === "user") return { ...message, timestamp: Date.now() };
+    return {
+      role: "assistant", content: [{ type: "text", text: message.content }],
+      api: model.api, provider: model.provider, model: model.id, stopReason: "stop", timestamp: Date.now(),
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { ...model.cost, total: 0 } },
+    };
+  });
+  const agent = new Agent({
+    initialState: {
+      systemPrompt: [...request.messages.filter((message) => message.role === "system").map((message) => message.content),
+        ...(request.fileTools ? [FILE_CAPABILITY, request.assistantContext] : []),
+        ...(request.webSearch ? [WEB_SEARCH_CAPABILITY] : []),
+        ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : [])].join("\n\n"),
+      model, messages: messages.slice(0, -1), tools: [
+        ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
+          if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS) throw new Error("tool-cancelled");
+          workToolCalls++;
+          let result;
+          try { result = validateToolResult(await executeTool(name, args, toolSignal)); }
+          catch (error) { diagnose("tool.exception", { name, error }); throw new Error("tool-unavailable"); }
+          if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
+          // Failed shell commands still carry stderr, exit status and partial output the model needs.
+          if (!result.ok) throw new Error(Object.hasOwn(result, "exitCode") ? JSON.stringify(result) : result.code);
+          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+        }) : []),
+      ...(request.webSearch ? [webSearchTool(async (name, args, toolSignal) => {
+        if (failed || signal?.aborted || toolSignal?.aborted || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS) throw new Error("tool-cancelled");
+        workToolCalls++;
+        searchToolCalls++;
+        let result;
+        try { result = validateSearchResult(await executeTool(name, args, toolSignal)); }
+        catch (error) { diagnose("tool.exception", { name, error }); throw new Error("tool-unavailable"); }
+        if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
+        if (!result.ok) throw new Error(result.code);
+        return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+      })] : []),
+      ...(request.petFeedback ? [{
+        name: PET_ACTION_TOOL_NAME, label: "Suggest pet action", executionMode: "sequential", replay: "never",
+        description: "Suggest one allowlisted visible pet reaction. This does not execute external work.",
+        parameters: {
+          type: "object",
+          properties: {
+            actionToken: { type: "string", enum: [...PET_ACTION_TOKENS] },
+            emotion: { type: "string", enum: [...PET_EMOTIONS] },
+            intensity: { type: "string", enum: [...PET_INTENSITIES] },
+            durationHintMs: { type: "integer", minimum: 250, maximum: 10000 },
+            interruptPolicy: { type: "string", enum: [...PET_INTERRUPT_POLICIES] },
+            fallbackEmotion: { type: "string", enum: [...PET_EMOTIONS] },
+            confidence: { type: "number", minimum: 0, maximum: 1 },
+          },
+          required: ["actionToken"], additionalProperties: false,
+        },
+        prepareArguments: validatePetActionArguments,
+        execute: async (_id, args, toolSignal) => {
+          if (failed || signal?.aborted || toolSignal?.aborted || petActionToolCalls >= 1) throw new Error("tool-cancelled");
+          petActionToolCalls++;
+          let result;
+          try { result = validatePetActionResult(await executeTool(PET_ACTION_TOOL_NAME, validatePetActionArguments(args), toolSignal)); }
+          catch (error) { diagnose("tool.exception", { name: PET_ACTION_TOOL_NAME, error }); throw new Error("tool-unavailable"); }
+          if (signal?.aborted || toolSignal?.aborted) throw new Error("tool-cancelled");
+          if (!result.ok) throw new Error(result.code);
+          return { content: [{ type: "text", text: JSON.stringify(result) }], details: result };
+        },
+      }] : []),
+      ],
+    },
+    streamFn: (selected, context, options) => {
+      modelTurns++;
+      const availableTools = context.tools.filter((tool) =>
+        modelTurns < MAX_MODEL_TURNS
+        && !((FILE_TOOL_NAMES.includes(tool.name) || tool.name === WEB_SEARCH_TOOL_NAME) && workToolCalls >= MAX_TOOL_CALLS)
+        && !(tool.name === WEB_SEARCH_TOOL_NAME && searchToolCalls >= MAX_SEARCH_CALLS)
+        && !(tool.name === PET_ACTION_TOOL_NAME && petActionToolCalls >= 1));
+      const availableContext = availableTools.length === context.tools.length
+        ? context
+        : { ...context, tools: availableTools, systemPrompt: `${context.systemPrompt}\nAvailable tool budget is exhausted. Give your final response without another unavailable tool call.` };
+      return models.streamSimple(selected, availableContext, {
+        ...options, apiKey: request.apiKey || "zpet-keyless", env: {}, maxTokens: 8192, maxRetries: 0, timeoutMs: 120000,
+        headers: { ...(request.baseUrl === "https://opencode.ai/zen/go/v1" ? { "x-opencode-session": "z-pet" } : {}), "user-agent": "z-pet/0.1.0" },
+        fetch: async (url, init) => {
+          const headers = new Headers(init?.headers);
+          // Pi requires a value internally; keyless connections still send no auth header.
+          if (!request.apiKey) headers.delete("authorization");
+          const turn = modelTurns;
+          const started = performance.now();
+          if (capture) diagnose("provider.request", { modelTurn: turn, endpoint: diagnosticEndpoint(url), method: init?.method ?? "POST", body: diagnosticBody(init?.body) });
+          try {
+            const response = await fetchImpl(url, { ...init, headers, redirect: "error" });
+            status = response.status;
+            diagnose("provider.response", { modelTurn: turn, status, elapsedMs: Math.round(performance.now() - started) });
+            return boundedResponse(response, MAX_RESPONSE_BYTES, capture && !response.ok
+              ? (detail) => diagnose("provider.response.error_body", { modelTurn: turn, status: response.status, ...detail }) : undefined);
+          } catch (error) {
+            diagnose("provider.fetch_error", { modelTurn: turn, elapsedMs: Math.round(performance.now() - started), error });
+            throw error;
+          }
+        },
+      });
+    },
+    toolExecution: "sequential",
+    beforeToolCall: ({ toolCall }) => failed || signal?.aborted
+      || (FILE_TOOL_NAMES.includes(toolCall.name) && (!request.fileTools || workToolCalls >= MAX_TOOL_CALLS))
+      || (toolCall.name === WEB_SEARCH_TOOL_NAME && (!request.webSearch || workToolCalls >= MAX_TOOL_CALLS || searchToolCalls >= MAX_SEARCH_CALLS))
+      || (toolCall.name === PET_ACTION_TOOL_NAME && (!request.petFeedback || petActionToolCalls >= 1))
+      || ![...FILE_TOOL_NAMES, WEB_SEARCH_TOOL_NAME, PET_ACTION_TOOL_NAME].includes(toolCall.name)
+      ? { block: true, reason: "Tool execution is unavailable.", terminate: true } : undefined,
+    shouldStopAfterTurn: () => failed || !hasTools || signal?.aborted || modelTurns >= MAX_MODEL_TURNS,
+  });
+  agent.subscribe(async (event) => {
+    if (event.type === "message_start" && event.message.role === "assistant") {
+      rawArguments.clear();
+      finalText = false;
+      separateText = emittedText;
+    }
+    if (event.type === "message_update") {
+      const update = event.assistantMessageEvent;
+      if (update.type === "text_delta" || update.type === "thinking_delta" || update.type === "toolcall_delta") {
+        bytes += Buffer.byteLength(update.delta);
+        if (bytes > MAX_RESPONSE_BYTES || (update.type === "toolcall_delta" && !hasTools)) {
+          failed = true;
+          failureReason = bytes > MAX_RESPONSE_BYTES ? "response-budget" : "unsolicited-tool";
+          diagnose("agent.guard", { reason: failureReason, modelTurn: modelTurns });
+          agent.abort(); return;
+        }
+        if (update.type === "toolcall_delta") rawArguments.set(update.contentIndex, (rawArguments.get(update.contentIndex) ?? "") + update.delta);
+      }
+      if (update.type === "text_delta" && update.delta && !signal?.aborted) {
+        if (separateText) { await emit({ type: "text-delta", delta: "\n\n" }); separateText = false; }
+        emittedText = true;
+        // Bound individual JSONL frames even if a provider sends one very large delta.
+        for (let offset = 0; offset < update.delta.length;) {
+          let end = Math.min(offset + 4096, update.delta.length);
+          const last = update.delta.charCodeAt(end - 1);
+          if (end < update.delta.length && last >= 0xd800 && last <= 0xdbff) end--;
+          await emit({ type: "text-delta", delta: update.delta.slice(offset, end) });
+          offset = end;
+        }
+      }
+    }
+    if (event.type === "message_end" && event.message.role === "assistant") {
+      const calls = event.message.content.filter((part) => part.type === "toolCall");
+      if (calls.length) {
+        const fileCalls = calls.filter((part) => FILE_TOOL_NAMES.includes(part.name)).length;
+        const searchCalls = calls.filter((part) => part.name === WEB_SEARCH_TOOL_NAME).length;
+        const actionCalls = calls.filter((part) => part.name === PET_ACTION_TOOL_NAME).length;
+        failed ||= event.message.stopReason !== "toolUse"
+          || workToolCalls + fileCalls + searchCalls > MAX_TOOL_CALLS
+          || searchToolCalls + searchCalls > MAX_SEARCH_CALLS
+          || petActionToolCalls + actionCalls > 1
+          || fileCalls + searchCalls + actionCalls !== calls.length
+          || modelTurns >= MAX_MODEL_TURNS;
+        if (failed) failureReason ??= "invalid-tool-call-or-budget";
+        // Pi salvages incomplete JSON while streaming. Never execute a salvaged call.
+        for (const [index, part] of event.message.content.entries()) {
+          if (part.type !== "toolCall") continue;
+          try {
+            const parsedArguments = JSON.parse(rawArguments.get(index));
+            const completeArguments = FILE_TOOL_NAMES.includes(part.name)
+              ? validateFileArguments(part.name, parsedArguments)
+              : part.name === WEB_SEARCH_TOOL_NAME
+                ? validateSearchArguments(parsedArguments)
+                : part.name === PET_ACTION_TOOL_NAME
+                  ? validatePetActionArguments(parsedArguments)
+                  : undefined;
+            failed ||= completeArguments === undefined || JSON.stringify(completeArguments) !== JSON.stringify(part.arguments);
+          } catch (error) { failed = true; failureReason = "invalid-tool-arguments"; diagnose("agent.guard", { reason: failureReason, modelTurn: modelTurns, error }); }
+        }
+      } else {
+        failed ||= !["stop", "length"].includes(event.message.stopReason);
+        finalText = event.message.content.some((part) => part.type === "text" && part.text.trim());
+      }
+      if (failed) {
+        failureReason ??= `assistant-stop-${event.message.stopReason}`;
+        diagnose("agent.message_error", { reason: failureReason, modelTurn: modelTurns, stopReason: event.message.stopReason, errorMessage: event.message.errorMessage });
+        agent.abort();
+      }
+    }
+  });
+  const abort = () => agent.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  try {
+    if (signal?.aborted) { diagnose("agent.failed", { reason: "cancelled-before-prompt" }); return { type: "error", kind: "provider-unavailable" }; }
+    await agent.prompt(messages.at(-1));
+    if (failed || !finalText || signal?.aborted || agent.state.errorMessage) {
+      diagnose("agent.failed", { reason: signal?.aborted ? "cancelled" : failureReason ?? (agent.state.errorMessage ? "sdk-error" : "missing-final-text"), modelTurns, status, errorMessage: agent.state.errorMessage });
+      return { type: "error", kind: errorKind(status), ...(status >= 400 ? { status } : {}) };
+    }
+    diagnose("agent.completed", { modelTurns, workToolCalls, searchToolCalls, petActionToolCalls });
+    return { type: "completed" };
+  } catch (error) {
+    diagnose("agent.exception", { modelTurns, status, error });
+    return { type: "error", kind: errorKind(status), ...(status >= 400 ? { status } : {}) };
+  } finally {
+    signal?.removeEventListener("abort", abort);
+    agent.abort();
+    await agent.waitForIdle();
+  }
+}

@@ -25,3 +25,7 @@
 - [AI 可触发动作目录与动态 Tool Call 草案](./ai-callable-action-catalog-dynamic-tool-call.md)
 - [AI 动作 Sidecar 双流 Hook 草案](./ai-action-sidecar-dual-stream-hook.md)
 - [聊天窗口外置桌宠陪伴草案](./chat-window-external-pet-companion.md)
+
+## 已提升的方案
+
+- [桌宠助理：自有空间与两档权限草案](./companion-assistant-workspace-and-permissions.md)：2026-09-15 方针已确认，长期事实源为 [桌宠助理产品说明](../product/桌宠助理产品说明.md) 与 [ADR 0004](../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)。

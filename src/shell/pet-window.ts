@@ -1,11 +1,16 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import { getCurrentWindow, LogicalPosition, LogicalSize, PhysicalPosition } from '@tauri-apps/api/window';
+import { currentMonitor, monitorFromPoint, getCurrentWindow, LogicalPosition, LogicalSize, PhysicalPosition } from '@tauri-apps/api/window';
 import { isMacOSTauriRuntime, isTauriRuntime } from '../pet-app/runtime-environment';
 
 export interface PhysicalPoint {
   x: number;
   y: number;
+}
+
+export interface PhysicalSizeValue {
+  width: number;
+  height: number;
 }
 
 export interface LogicalSizeValue {
@@ -16,6 +21,13 @@ export interface LogicalSizeValue {
 export interface LogicalPointValue {
   x: number;
   y: number;
+}
+
+/** Logical geometry of the pet body, independent of temporary menu padding. */
+export interface PetWindowPlacementLayout {
+  windowSize: LogicalSizeValue;
+  subjectFrameOffset: LogicalPointValue;
+  subjectFrameSize: LogicalSizeValue;
 }
 
 export type PetWindowResizeAnchor = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
@@ -35,7 +47,8 @@ export interface PetWindowController {
   hideWindowTransient?(): Promise<void>;
   isWindowVisible?(): Promise<boolean>;
   centerWindow?(): Promise<void>;
-  loadSavedWindowOuterPosition?(): Promise<PhysicalPoint | null>;
+  loadSavedWindowOuterPosition?(layout?: PetWindowPlacementLayout, legacyPosition?: PhysicalPoint): Promise<PhysicalPoint | null>;
+  setWindowPlacementLayout?(layout: PetWindowPlacementLayout): void;
   setWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
   saveWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
   syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void>;
@@ -46,6 +59,8 @@ export interface PetWindowController {
   getCursorPosition(): Promise<PhysicalPoint | null>;
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
   getScaleFactor(): Promise<number>;
+  /** Monitor work area in physical screen pixels, including negative origins. */
+  getWorkAreaAt?(position: PhysicalPoint): Promise<{ position: PhysicalPoint; size: PhysicalSizeValue } | null>;
   onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void>;
   onVisibilityChanged?(handler: (visible: boolean, payload?: PetVisibilityChangedPayload) => void | Promise<void>): Promise<() => void>;
   onMoved?(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void>;
@@ -89,6 +104,8 @@ function resolveResizeDirection(corner: PetWindowResizeCorner): 'NorthWest' | 'N
 
 export function createPetWindowController(): PetWindowController {
   let currentWindow: ReturnType<typeof getCurrentWindow> | null = null;
+  let placementLayout: PetWindowPlacementLayout | undefined;
+  let pendingRestoredPlacement: { position: PhysicalPoint; scaleFactor: number } | null = null;
 
   function sanitizePhysicalPoint(value: unknown): PhysicalPoint | null {
     if (typeof value !== 'object' || value === null) {
@@ -152,10 +169,6 @@ export function createPetWindowController(): PetWindowController {
       const currentSize = { width: currentWidth, height: currentHeight };
       const nextSize = { width: nextWidth, height: nextHeight };
 
-      if (nextWidth === Math.round(currentWidth) && nextHeight === Math.round(currentHeight)) {
-        return;
-      }
-
       const currentX = outerPosition.x / scaleFactor;
       const currentY = outerPosition.y / scaleFactor;
       const { current: currentAnchor, next: nextAnchor } = resolveAnchorPoints(currentSize, nextSize);
@@ -166,6 +179,10 @@ export function createPetWindowController(): PetWindowController {
       const roundedCurrentX = Math.round(currentX);
       const roundedCurrentY = Math.round(currentY);
       const positionChanged = roundedNextX !== roundedCurrentX || roundedNextY !== roundedCurrentY;
+
+      if (!positionChanged && nextWidth === Math.round(currentWidth) && nextHeight === Math.round(currentHeight)) {
+        return;
+      }
 
       if (positionChanged) {
         const didSyncNativeFrame = await syncWindowFrameNatively({
@@ -249,6 +266,11 @@ export function createPetWindowController(): PetWindowController {
   }
 
   return {
+    getWorkAreaAt: isTauriRuntime() ? async (position) => {
+      const monitor = await monitorFromPoint(position.x, position.y) ?? await currentMonitor();
+      // Like outerPosition(), both fields returned by Tauri are physical pixels.
+      return monitor ? { position: monitor.workArea.position, size: monitor.workArea.size } : null;
+    } : undefined,
     async setInteractive(interactive: boolean): Promise<void> {
       if (!currentWindow) {
         return;
@@ -412,10 +434,24 @@ export function createPetWindowController(): PetWindowController {
         logWindowControllerError('center window', error);
       }
     },
-    async loadSavedWindowOuterPosition(): Promise<PhysicalPoint | null> {
+    setWindowPlacementLayout(layout): void {
+      placementLayout = {
+        windowSize: { ...layout.windowSize },
+        subjectFrameOffset: { ...layout.subjectFrameOffset },
+        subjectFrameSize: { ...layout.subjectFrameSize },
+      };
+    },
+    async loadSavedWindowOuterPosition(layout, legacyPosition): Promise<PhysicalPoint | null> {
       try {
-        const state = await invoke<{ position?: unknown }>('read_pet_window_state');
-        return sanitizePhysicalPoint(state.position);
+        type RestoreState = { position?: unknown; scaleFactor?: number };
+        const state = layout || legacyPosition
+          ? await invoke<RestoreState>('read_pet_window_state', { layout, legacyPosition })
+          : await invoke<RestoreState>('read_pet_window_state');
+        const position = sanitizePhysicalPoint(state.position);
+        pendingRestoredPlacement = position && typeof state.scaleFactor === 'number'
+          && Number.isFinite(state.scaleFactor) && state.scaleFactor > 0
+          ? { position, scaleFactor: state.scaleFactor } : null;
+        return position;
       } catch (error) {
         logWindowControllerError('load saved window outer position', error);
         return null;
@@ -427,6 +463,15 @@ export function createPetWindowController(): PetWindowController {
       }
 
       try {
+        const restored = pendingRestoredPlacement;
+        pendingRestoredPlacement = null;
+        if (isMacOSTauriRuntime() && restored
+          && position.x === restored.position.x && position.y === restored.position.y) {
+          await currentWindow.setPosition(new LogicalPosition(
+            position.x / restored.scaleFactor, position.y / restored.scaleFactor,
+          ));
+          return;
+        }
         await currentWindow.setPosition(new PhysicalPosition(
           Math.round(position.x),
           Math.round(position.y),
@@ -442,6 +487,7 @@ export function createPetWindowController(): PetWindowController {
             x: Math.round(position.x),
             y: Math.round(position.y),
           },
+          ...(placementLayout ? { layout: placementLayout } : {}),
         });
       } catch (error) {
         logWindowControllerError('save window outer position', error);

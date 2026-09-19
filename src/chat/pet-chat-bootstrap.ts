@@ -1,7 +1,6 @@
+import { readAiCredentialStatus, type AiCredentialStatusReader } from '../ai/ai-chat-readiness';
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
-import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import {
-	createDefaultAiSettingsSnapshot,
 	createStorageAiSettingsStore,
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
@@ -16,13 +15,11 @@ import {
 } from "./pet-chat-app";
 import type { PetChatCompanionStageSnapshot } from "./pet-chat-companion-stage";
 import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
-import { migrateLocalStorageV1ChatHistoryToSqlite } from "./conversation-local-storage-v1-migration";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
 import type { ConversationStore } from "./conversation-store";
 import type { ConversationTitleGenerator } from "./conversation-title-generator";
 import { createTauriChatAttachmentStorageDriver, type ChatAttachmentStorageDriver } from "./chat-attachment-storage";
 import {
-	PET_CHAT_HISTORY_KEY,
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
@@ -30,17 +27,18 @@ import { loadPetPreferences, PREFERENCES_KEY } from "../state/pet-preferences";
 import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companion-identity";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 
-export type PetChatBootstrapMode = "ai" | "mock";
+export type PetChatBootstrapMode = "ai";
 
 export type DefaultPetChatResponderFactory = (aiSettings?: AiSettingsSnapshot) => Promise<PetChatResponder>;
 
 export interface MountDefaultPetChatAppOptions {
 	createResponder?: DefaultPetChatResponderFactory;
+	readCredentialStatus?: AiCredentialStatusReader;
 	routeCapability?: PetChatRouteCapability;
 	aiSettingsStore?: AiSettingsStore;
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
-	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
-	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void;
+	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
+	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void | Promise<void>;
 	conversationStore?: ConversationStore;
 	titleGenerator?: ConversationTitleGenerator;
 	attachmentStorage?: ChatAttachmentStorageDriver;
@@ -53,17 +51,12 @@ export interface MountDefaultPetChatAppResult {
 	mode: PetChatBootstrapMode;
 }
 
-async function createLazyDefaultPetChatAiResponder(aiSettings?: AiSettingsSnapshot): Promise<PetChatResponder> {
+async function createLazyDefaultPetChatAiResponder(aiSettings: AiSettingsSnapshot): Promise<PetChatResponder> {
 	const { createDefaultPetChatAiResponder } = await import(
 		"./pet-chat-ai-responder"
 	);
 
-	return createDefaultPetChatAiResponder(aiSettings ? {
-		providerId: aiSettings.providerId,
-		modelId: aiSettings.modelId,
-		apiFormat: aiSettings.apiFormat,
-		baseURL: aiSettings.baseURL,
-	} : undefined);
+	return createDefaultPetChatAiResponder({ aiSettings });
 }
 
 async function createLazyDefaultConversationTitleGenerator(
@@ -113,9 +106,7 @@ function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
 	}
 }
 
-async function createDefaultConversationStore(
-	legacyHistoryStorage: Pick<Storage, "getItem"> | undefined,
-): Promise<ConversationStore | undefined> {
+async function createDefaultConversationStore(): Promise<ConversationStore | undefined> {
 	if (typeof window === "undefined" || !('__TAURI_INTERNALS__' in window)) {
 		return undefined;
 	}
@@ -124,16 +115,6 @@ async function createDefaultConversationStore(
 		const driver = createConversationTauriSqliteDriver();
 		await driver.initialize();
 		const store = createConversationTauriSqliteStore(driver);
-		const migrationResult = await migrateLocalStorageV1ChatHistoryToSqlite({
-			storage: legacyHistoryStorage,
-			driver,
-			store,
-			historyKey: PET_CHAT_HISTORY_KEY,
-		});
-
-		if (migrationResult.status === "failed") {
-			return undefined;
-		}
 
 		return store;
 	} catch {
@@ -155,16 +136,6 @@ function createDefaultChatAttachmentStorage(): ChatAttachmentStorageDriver | und
 	}
 
 	return createTauriChatAttachmentStorageDriver();
-}
-
-function resolveDefaultAiSettingsSnapshot(options: MountDefaultPetChatAppOptions) {
-	if (options.aiSettingsStore) {
-		return options.aiSettingsStore.getSnapshot();
-	}
-
-	return typeof window === "undefined"
-		? createDefaultAiSettingsSnapshot()
-		: createStorageAiSettingsStore(window.localStorage).getSnapshot();
 }
 
 async function resolveDefaultAiSettingsStore(options: MountDefaultPetChatAppOptions): Promise<AiSettingsStore | undefined> {
@@ -264,108 +235,44 @@ function resolveDefaultCompanionStageSnapshot(options: MountDefaultPetChatAppOpt
 	return undefined;
 }
 
-function resolveDefaultRouteCapability(options: MountDefaultPetChatAppOptions): PetChatRouteCapability {
-	if (options.routeCapability) {
-		return options.routeCapability;
-	}
-
-	if (options.aiSettingsStore) {
-		const aiSettings = resolveDefaultAiSettingsSnapshot(options);
-		const activeConfiguration = options.aiSettingsStore
-			.getConfigurations()
-			.find((configuration) => configuration.id === options.aiSettingsStore?.getActiveConfigurationId());
-		const route = resolveAiModelRoute({
-			providerId: aiSettings.providerId,
-			modelId: aiSettings.modelId,
-			apiFormat: aiSettings.apiFormat,
-			model: activeConfiguration?.models.find((model) => model.id === aiSettings.modelId) ?? null,
-		});
-
-		return route.toolCalls ? "pet-actions" : "text-only";
-	}
-
-	if (options.createResponder) {
-		return "pet-actions";
-	}
-
-	const aiSettings = resolveDefaultAiSettingsSnapshot(options);
-	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
-
-	return route.toolCalls ? "pet-actions" : "text-only";
-}
-
 export async function mountDefaultPetChatApp(
 	root: HTMLElement,
 	options: MountDefaultPetChatAppOptions = {},
 ): Promise<MountDefaultPetChatAppResult> {
-	const createResponder =
-		options.createResponder ?? createLazyDefaultPetChatAiResponder;
+  if (import.meta.env.DEV && typeof window !== 'undefined' && ['approval', 'command-approval', 'search-approval', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
+    const { mountAssistantFixture } = await import('./pet-chat-assistant-fixture');
+    mountAssistantFixture(root, options.companionStageSnapshot);
+    return { mode: 'ai' };
+  }
 	const fallbackChatHistoryStore = options.chatHistoryStore ?? createDefaultChatHistoryStore();
-	const fallbackChatHistoryStorage = typeof window === "undefined" ? undefined : window.localStorage;
 	const conversationStore =
 		options.conversationStore
-		?? await createDefaultConversationStore(fallbackChatHistoryStorage)
+		?? await createDefaultConversationStore()
 		?? createFallbackConversationStore(fallbackChatHistoryStore);
 	const attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
 	const aiSettingsStore = await resolveDefaultAiSettingsStore(options);
 	const titleGenerator = options.titleGenerator ?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore);
-	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);
-	const activeConfiguration = aiSettingsStore
-		?.getConfigurations()
-		.find((configuration) => configuration.id === aiSettingsStore.getActiveConfigurationId());
-	const routeCapability = resolveDefaultRouteCapability(options);
-	const companionIdentity = resolveDefaultCompanionIdentity(options);
-	const companionStageSnapshot = resolveDefaultCompanionStageSnapshot(options);
-
-	try {
-		const respond = await createResponder({
-			...aiSettings,
-			models: activeConfiguration?.models,
-		});
-		const dynamicCreateResponder: PetChatResponderFactory | undefined = aiSettingsStore
-			? (nextAiSettings) => {
-					const nextConfiguration = aiSettingsStore
-						.getConfigurations()
-						.find((configuration) => configuration.id === aiSettingsStore.getActiveConfigurationId());
-					return createResponder({
-						...nextAiSettings,
-						models: nextConfiguration?.models,
-					});
-				}
-			: undefined;
-
-		const controller = mountPetChatApp(root, {
-			respond: dynamicCreateResponder ? undefined : respond,
-			createResponder: dynamicCreateResponder,
-			aiSettingsStore,
-			routeCapability,
-			modelLabel: aiSettings.modelId,
-			companionIdentity,
-			onPetEmotionSuggested: options.onPetEmotionSuggested,
-			onPetActionSuggested: options.onPetActionSuggested,
-			onPresenceFeedback: options.onPresenceFeedback,
-			conversationStore,
-			titleGenerator,
-			attachmentStorage,
-			companionStageSnapshot,
-		});
-		subscribeDefaultCompanionIdentity(options, controller);
-
-		return { mode: "ai" };
-	} catch {
-		const controller = mountPetChatApp(root, {
-			routeCapability: "text-only",
-			companionIdentity,
-			onPetEmotionSuggested: options.onPetEmotionSuggested,
-			onPetActionSuggested: options.onPetActionSuggested,
-			onPresenceFeedback: options.onPresenceFeedback,
-			conversationStore,
-			titleGenerator,
-			attachmentStorage,
-			companionStageSnapshot,
-		});
-		subscribeDefaultCompanionIdentity(options, controller);
-
-		return { mode: "mock" };
-	}
+	const dynamicCreateResponder: PetChatResponderFactory = async (settings) => {
+		// Creation is lazy: an unconfigured chat window must not initialize an AI request.
+		return options.createResponder
+			? options.createResponder(settings)
+			: createLazyDefaultPetChatAiResponder(settings);
+	};
+	const controller = mountPetChatApp(root, {
+		createResponder: dynamicCreateResponder,
+		aiSettingsStore,
+		requireAiConfiguration: true,
+		readCredentialStatus: options.readCredentialStatus ?? readAiCredentialStatus,
+		routeCapability: options.routeCapability,
+		companionIdentity: resolveDefaultCompanionIdentity(options),
+		onPetEmotionSuggested: options.onPetEmotionSuggested,
+		onPetActionSuggested: options.onPetActionSuggested,
+		onPresenceFeedback: options.onPresenceFeedback,
+		conversationStore,
+		titleGenerator,
+		attachmentStorage,
+		companionStageSnapshot: resolveDefaultCompanionStageSnapshot(options),
+	});
+	subscribeDefaultCompanionIdentity(options, controller);
+	return { mode: "ai" };
 }

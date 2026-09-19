@@ -61,10 +61,7 @@ describe("initial-view-model", () => {
 			viewModel.contextMenuGroups
 				?.flatMap((group) => group.actions)
 				.find((action) => action.id === "toggle-low-power"),
-		).toMatchObject({
-			label: "省电模式",
-			checked: true,
-		});
+		).toBeUndefined();
 		expect(viewModel.resizeUi).toEqual({
 			isMenuOpen: false,
 			menuX: 0,

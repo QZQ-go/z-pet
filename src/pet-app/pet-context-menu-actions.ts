@@ -1,14 +1,10 @@
-import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
-import type { PetMode } from "../runtime/pet-state";
-
 export type PetContextMenuSurface = "desktop" | "chatDocked";
 
 export type PetContextMenuActionId =
 	| "open-chat"
+	| "open-story"
 	| "close-chat"
 	| "open-settings"
-	| "toggle-working"
-	| "toggle-low-power"
 	| "resize"
 	| "hide-pet"
 	| "show-pet"
@@ -33,7 +29,6 @@ interface BasePetContextMenuAction {
 	chatDockedLabel?: string;
 	surfaces: readonly PetContextMenuSurface[];
 	destructive?: boolean;
-	checkable?: boolean;
 }
 
 interface BasePetContextMenuGroup {
@@ -52,6 +47,12 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 				surfaces: ["desktop"],
 			},
 			{
+				id: "open-story",
+				desktopLabel: "异闻簿",
+				chatDockedLabel: "异闻簿",
+				surfaces: ["desktop", "chatDocked"],
+			},
+			{
 				id: "close-chat",
 				chatDockedLabel: "关闭聊天",
 				surfaces: ["chatDocked"],
@@ -66,18 +67,6 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 				desktopLabel: "打开控制台",
 				chatDockedLabel: "打开控制台",
 				surfaces: ["desktop", "chatDocked"],
-			},
-			{
-				id: "toggle-working",
-				desktopLabel: "工作模式",
-				surfaces: ["desktop"],
-				checkable: true,
-			},
-			{
-				id: "toggle-low-power",
-				desktopLabel: "省电模式",
-				surfaces: ["desktop"],
-				checkable: true,
 			},
 			{
 				id: "resize",
@@ -116,8 +105,6 @@ export function getPetContextMenuGroups(
 	surface: PetContextMenuSurface,
 	options: {
 		chatPresenceFolded?: boolean;
-		mode?: PetMode;
-		performancePowerMode?: PetPerformancePowerMode;
 	} = {},
 ): PetContextMenuGroup[] {
 	return baseGroups
@@ -137,13 +124,9 @@ export function getPetContextMenuGroups(
 					}
 				}
 
-				const label = surface === "desktop"
-					&& action.id === "toggle-working"
-					&& options.mode === "working"
-					? "闲置模式"
-					: surface === "chatDocked"
-						? action.chatDockedLabel
-						: action.desktopLabel;
+				const label = surface === "chatDocked"
+					? action.chatDockedLabel
+					: action.desktopLabel;
 				if (!label) {
 					return [];
 				}
@@ -152,11 +135,6 @@ export function getPetContextMenuGroups(
 					id: action.id,
 					label,
 					destructive: action.destructive,
-					checked: action.checkable
-						? action.id === "toggle-working"
-							? options.mode === "working"
-							: options.performancePowerMode === "low-power"
-						: undefined,
 				}];
 			}),
 		}))

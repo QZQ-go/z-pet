@@ -18,19 +18,25 @@ export interface PetChatLayoutModel {
   sessionEmptyText: string;
   searchDialogEmptyText: string;
   historySummary: string;
-  isHeaderIdentityVisible: boolean;
-  companionAvatarHtml: string;
   companionName: string;
-  connectionSummary: string;
+  isLocalPreview: boolean;
+  assistantToolbarHtml?: string;
+  assistantCapabilityHtml?: string;
+  assistantActivityHtml?: string;
+  assistantPermissionHtml?: string;
   shouldShowIntro: boolean;
   messagesHtml: string;
   typingMessageHtml: string;
   attachmentDraftsHtml: string;
   attachmentNotice: string | undefined;
   draftText: string;
+  readinessMessage?: string;
+  isReadinessChecking?: boolean;
+  isReadinessRetryable?: boolean;
   attachmentAccept: string;
   attachmentCount: number;
   attachmentMaxCount: number;
+  canChooseResource?: boolean;
   modelMenuId: string;
   modelLabel: string;
   isModelSwitchDisabled: boolean;
@@ -52,9 +58,7 @@ export function renderPetChatLayout(model: PetChatLayoutModel): string {
   }
 }
 
-function renderHistoryControls(model: PetChatLayoutModel, _options: {
-	includeRailStageToggle: boolean;
-}): string {
+function renderHistoryControls(model: PetChatLayoutModel): string {
   return `
     <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
       <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button"${model.isThinking ? " disabled" : ""} aria-label="新建对话">
@@ -74,36 +78,13 @@ function renderHistoryControls(model: PetChatLayoutModel, _options: {
   `.trim();
 }
 
-function renderRailStageToggle(targetView: "stage" | "history"): string {
-	const isStageTarget = targetView === "stage";
-	const ariaLabel = isStageTarget ? "显示桌宠陪伴" : "显示聊天记录";
-	const title = isStageTarget ? "桌宠陪伴" : "聊天记录";
-	const controls = isStageTarget ? "pet-chat-rail-stage-panel" : "pet-chat-history-section";
-
-	return `
-		<button class="pet-chat-rail-toggle" data-chat-companion-presence-toggle data-chat-rail-stage-toggle data-chat-companion-presence-target="${targetView}" type="button" aria-controls="${controls}" aria-label="${ariaLabel}" title="${title}">
-			${isStageTarget ? `
-				<svg viewBox="0 0 20 20" width="18" height="18" focusable="false" aria-hidden="true">
-					<circle cx="10" cy="7.2" r="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/>
-					<path d="M5.7 15.6c.8-2.6 2.3-3.9 4.3-3.9s3.5 1.3 4.3 3.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
-				</svg>
-			`.trim() : `
-				<svg viewBox="0 0 20 20" width="18" height="18" focusable="false" aria-hidden="true">
-					<circle cx="10" cy="10" r="6.1" fill="none" stroke="currentColor" stroke-width="1.7"/>
-					<path d="M10 6.6v3.8l2.5 1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-				</svg>
-			`.trim()}
-		</button>
-	`.trim();
-}
-
-function renderRailStageModeHeader(title: string, targetView: "stage" | "history"): string {
-	return `
-		<div class="pet-chat-rail-mode-header" data-chat-rail-mode-header>
-			<h2 class="pet-chat-rail-mode-header__title">${escapeHtml(title)}</h2>
-			${renderRailStageToggle(targetView)}
-		</div>
-	`.trim();
+function renderRailTabs(isHistoryVisible: boolean): string {
+  return `
+    <div class="pet-chat-rail-tabs" data-chat-rail-tabs role="tablist" aria-label="侧栏内容">
+      <button class="pet-chat-rail-tab" id="pet-chat-rail-tab-stage" data-chat-rail-tab data-chat-companion-presence-toggle data-chat-companion-presence-target="stage" type="button" role="tab" aria-selected="${!isHistoryVisible}" aria-controls="pet-chat-rail-stage-panel" tabindex="${isHistoryVisible ? -1 : 0}"><span class="pet-chat-rail-tab__label">桌宠舞台</span></button>
+      <button class="pet-chat-rail-tab" id="pet-chat-rail-tab-history" data-chat-rail-tab data-chat-companion-presence-toggle data-chat-companion-presence-target="history" type="button" role="tab" aria-selected="${isHistoryVisible}" aria-controls="pet-chat-history-section" tabindex="${isHistoryVisible ? 0 : -1}"><span class="pet-chat-rail-tab__label">聊天记录</span></button>
+    </div>
+  `.trim();
 }
 
 function renderSessionSearchDialog(model: PetChatLayoutModel): string {
@@ -133,11 +114,11 @@ function renderSessionSearchDialog(model: PetChatLayoutModel): string {
 
 function renderHistorySection(model: PetChatLayoutModel, options: {
   isHidden?: boolean;
-  includeRailStageToggle?: boolean;
+  isTabbed?: boolean;
 } = {}): string {
   return `
-    <section class="pet-chat-history__section" id="pet-chat-history-section" data-chat-history-section aria-label="历史对话" role="tabpanel" aria-hidden="${options.isHidden ? "true" : "false"}"${options.isHidden ? " inert" : ""}>
-      ${options.includeRailStageToggle ? renderRailStageModeHeader("聊天记录", "stage") : `
+    <section class="pet-chat-history__section" id="pet-chat-history-section" data-chat-history-section ${options.isTabbed ? 'role="tabpanel" aria-labelledby="pet-chat-rail-tab-history"' : 'aria-label="历史对话"'} aria-hidden="${options.isHidden ? "true" : "false"}"${options.isHidden ? " inert" : ""}>
+      ${options.isTabbed ? "" : `
         <div class="pet-chat-history__header">
           <h2 class="pet-chat-history__title">聊天记录</h2>
         </div>
@@ -151,41 +132,54 @@ function renderHistorySection(model: PetChatLayoutModel, options: {
 }
 
 function renderChatWorkspace(model: PetChatLayoutModel): string {
+
   return `
-    <section class="pet-chat-workspace" data-chat-workspace>
-      <header class="pet-chat-header" data-chat-header data-chat-header-identity-visible="${model.isHeaderIdentityVisible ? "true" : "false"}" data-tauri-drag-region>
-        <div class="pet-chat-header__identity">
-          ${model.companionAvatarHtml}
-          <div>
-            <h1 class="pet-chat-title" data-chat-companion-name>${escapeHtml(model.companionName)}</h1>
-            <p class="pet-chat-header__summary" data-chat-header-summary>${escapeHtml(model.connectionSummary)}</p>
-          </div>
-        </div>
+    <section class="pet-chat-workspace" data-chat-workspace aria-label="与${escapeHtml(model.companionName)}聊天">
+      <div class="pet-chat-workspace__heading">
+      <header class="pet-chat-header" data-chat-header data-tauri-drag-region>
+        <h1 class="pet-chat-title" data-chat-companion-name title="${escapeHtml(model.companionName)}">${escapeHtml(model.companionName)}</h1>
       </header>
+      ${model.assistantToolbarHtml ?? ''}
+      </div>
       <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
-        ${model.shouldShowIntro ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}
+        ${model.shouldShowIntro && !model.readinessMessage ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}
         ${model.messagesHtml}
+        ${model.assistantActivityHtml ?? ''}
         ${model.typingMessageHtml}
       </section>
       <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${model.isThinking ? "true" : "false"}">
         <div class="pet-ui-composer-surface pet-chat-composer__surface" data-chat-composer-surface>
+          ${model.readinessMessage ? `<div class="pet-chat-composer__readiness" data-chat-readiness role="status">
+            <span>${escapeHtml(model.readinessMessage)}</span>
+            ${!model.isReadinessChecking ? `<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}` : ''}
+          </div>` : ''}
+          ${model.assistantCapabilityHtml ?? ''}
+          ${model.isLocalPreview ? '<p class="pet-chat-composer__preview" data-chat-preview-mode role="status">本地模拟 · 未连接 AI</p>' : ''}
           <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
           ${model.attachmentDraftsHtml}
           ${model.attachmentNotice ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}
-          <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="2" placeholder="向当前桌宠说点什么">${escapeHtml(model.draftText)}</textarea>
+          <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="2" placeholder="${model.readinessMessage ? '配置 AI 后即可聊天' : '向当前桌宠说点什么'}">${escapeHtml(model.draftText)}</textarea>
           <input class="pet-chat-composer__file-input" data-chat-attachment-input type="file" accept="${escapeHtml(model.attachmentAccept)}" multiple tabindex="-1" aria-hidden="true" />
           <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
             <div class="pet-chat-composer__tools">
-              <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" aria-label="添加图片附件" title="添加图片附件">
+              <div class="pet-chat-composer__attachment-picker">
+              <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" aria-label="添加附件或资料" title="添加附件或资料" aria-haspopup="menu" aria-expanded="false" aria-controls="pet-chat-attachment-menu"${model.isThinking ? ' disabled' : ''}>
                 <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                   <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
                 </svg>
               </button>
+              <div id="pet-chat-attachment-menu" class="pet-context-menu pet-chat-composer__attachment-menu" data-chat-attachment-menu role="menu" aria-label="添加附件或资料" hidden>
+                <button class="pet-context-menu__action" data-chat-add-image role="menuitem" type="button">添加图片</button>
+                <button class="pet-context-menu__action" data-assistant-choose="file" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择文本文件</button>
+                <button class="pet-context-menu__action" data-assistant-choose="directory" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择目录</button>
+              </div>
+              </div>
+              ${model.assistantPermissionHtml ?? ''}
               ${model.attachmentCount > 0 ? `<span class="pet-chat-composer__attachment-count" data-chat-attachment-count>${model.attachmentCount} / ${model.attachmentMaxCount}</span>` : ""}
             </div>
             <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
               <div class="pet-chat-composer__route-select">
-                <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" aria-haspopup="menu" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
+                <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" title="${escapeHtml(model.modelLabel)}" aria-haspopup="dialog" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
                 ${model.routingMenuHtml}
               </div>
               ${model.isThinking
@@ -243,7 +237,7 @@ function renderClassicPetChatLayout(model: PetChatLayoutModel): string {
         </button>
       </div>
       <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
-        ${renderHistoryControls(model, { includeRailStageToggle: false })}
+        ${renderHistoryControls(model)}
         ${renderHistorySection(model)}
       </aside>
       ${renderSidebarResizeHandle()}
@@ -279,12 +273,12 @@ function renderRailStagePetChatLayout(model: PetChatLayoutModel): string {
         </button>
       </div>
       <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录与桌宠舞台" aria-hidden="${model.isSidebarCollapsed ? "true" : "false"}"${model.isSidebarCollapsed ? " inert" : ""}>
-        ${renderHistoryControls(model, { includeRailStageToggle: true })}
-        <div class="pet-chat-history__stage-panel" id="pet-chat-rail-stage-panel" data-chat-rail-stage-panel role="tabpanel" aria-hidden="${isHistoryVisible ? "true" : "false"}"${isHistoryVisible ? " inert" : ""}>
-          ${renderRailStageModeHeader("桌宠陪伴", "history")}
+        ${renderHistoryControls(model)}
+        ${renderRailTabs(isHistoryVisible)}
+        <div class="pet-chat-history__stage-panel" id="pet-chat-rail-stage-panel" data-chat-rail-stage-panel role="tabpanel" aria-labelledby="pet-chat-rail-tab-stage" aria-hidden="${isHistoryVisible ? "true" : "false"}"${isHistoryVisible ? " inert" : ""}>
           ${model.companionStageShellHtml}
         </div>
-        ${renderHistorySection(model, { isHidden: !isHistoryVisible, includeRailStageToggle: true })}
+        ${renderHistorySection(model, { isHidden: !isHistoryVisible, isTabbed: true })}
       </aside>
       ${renderSidebarResizeHandle()}
       ${renderChatWorkspace(model)}

@@ -81,7 +81,9 @@
   .pet-ai-config-dialog__footer > .pet-console-button {
     flex: 1 1 auto;
   }
+}
 
+@media (max-width: 420px) {
   .pet-console-advanced-row {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
@@ -89,17 +91,7 @@
   }
 
   .pet-console-advanced-row__actions,
-  .pet-console-shortcut-cluster,
-  .pet-console-shortcut-meta {
-    justify-content: flex-start;
-  }
-
   .pet-console-shortcut-key {
-    white-space: normal;
-  }
-
-  .pet-console-shortcut-meta code {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    justify-content: flex-start;
   }
 }

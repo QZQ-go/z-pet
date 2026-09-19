@@ -1,0 +1,469 @@
+use super::super::{pi_transport, types::AiTextOnlyChatMessage};
+use super::{send, AiStreamEvent, StreamError};
+use crate::commands::assistant::TaskGuard;
+use crate::commands::diagnostics::append_native_diagnostic_event_with_payload;
+use serde_json::json;
+use std::time::{Duration, Instant};
+use tauri::ipc::Channel;
+use tokio::sync::watch;
+
+#[cfg(test)]
+mod assistant_integration;
+
+pub(super) fn pet_feedback_enabled(owner: &str) -> bool {
+    cfg!(all(debug_assertions, target_os = "macos"))
+        && owner == "pet-chat"
+        && std::env::var("ZPET_AI_BACKEND").as_deref() == Ok("pi")
+        && std::env::var("ZPET_PI_PET_FEEDBACK").as_deref() == Ok("1")
+}
+
+fn trace_execution(execution_id: &str, state: &str, outcome: Option<&str>) {
+    append_native_diagnostic_event_with_payload(
+        "pi-execution",
+        if outcome == Some("failed") {
+            "warn"
+        } else {
+            "info"
+        },
+        "Pi execution lifecycle",
+        None,
+        Some(json!({"executionId":execution_id,"category":"work","state":state,"outcome":outcome})),
+    );
+}
+
+pub(super) async fn stream_request(
+    cancel: &mut watch::Receiver<bool>,
+    channel: &Channel<AiStreamEvent>,
+    request_id: &str,
+    model: &str,
+    key: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+    tools: bool,
+    task: Option<&mut TaskGuard>,
+    pet_feedback: bool,
+    base: Option<&str>,
+) -> Result<(), StreamError> {
+    if *cancel.borrow() {
+        return Err(StreamError::Cancelled);
+    }
+    let context = task
+        .as_ref()
+        .map(|task| task.capability_context())
+        .unwrap_or_default();
+    let stream = tokio::select! {
+        biased;
+        _ = cancel.changed() => return Err(StreamError::Cancelled),
+        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream(model, key, messages, tools, task.is_some(), pet_feedback, base, &context)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
+    };
+    forward_stream(cancel, channel, request_id, stream, task).await
+}
+
+async fn forward_stream(
+    cancel: &mut watch::Receiver<bool>,
+    channel: &Channel<AiStreamEvent>,
+    request_id: &str,
+    mut stream: pi_transport::TextStream,
+    task: Option<&mut TaskGuard>,
+) -> Result<(), StreamError> {
+    let result = forward_items(cancel, channel, request_id, &mut stream, task).await;
+    if result.is_err() {
+        stream.cancel().await;
+    }
+    result
+}
+
+async fn forward_items(
+    cancel: &mut watch::Receiver<bool>,
+    channel: &Channel<AiStreamEvent>,
+    request_id: &str,
+    stream: &mut pi_transport::TextStream,
+    task: Option<&mut TaskGuard>,
+) -> Result<(), StreamError> {
+    let mut task = task;
+    let mut remaining = Duration::from_secs(120);
+    let mut execution_sequence = 0usize;
+    loop {
+        let started = Instant::now();
+        let result = tokio::select! {
+            biased;
+            _ = cancel.changed() => return Err(StreamError::Cancelled),
+            result = tokio::time::timeout(remaining, stream.next_item()) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
+        };
+        remaining = remaining.saturating_sub(started.elapsed());
+        if *cancel.borrow() {
+            return Err(StreamError::Cancelled);
+        }
+        let result = match result {
+            Some(pi_transport::StreamItem::WorkToolCall {
+                id,
+                name,
+                arguments,
+            }) => {
+                let authorization = match task.as_deref_mut() {
+                    Some(task) => task.authorize(&name, &arguments, cancel).await,
+                    None => Err(json!({"ok":false,"code":"unsupported-capability"})),
+                };
+                if *cancel.borrow() {
+                    return Err(StreamError::Cancelled);
+                }
+                let prepared = match authorization {
+                    Ok(prepared) => prepared,
+                    Err(result) => {
+                        if result["code"] == "cancelled" {
+                            return Err(StreamError::Cancelled);
+                        }
+                        reply(cancel, stream, &id, result).await?;
+                        continue;
+                    }
+                };
+                execution_sequence += 1;
+                let execution_id = format!("execution-{execution_sequence}");
+                send(
+                    channel,
+                    AiStreamEvent {
+                        request_id: request_id.into(),
+                        event_type: "chat-execution-started".into(),
+                        delta: None,
+                        intent: None,
+                        execution_id: Some(execution_id.clone()),
+                        category: Some("work".into()),
+                        outcome: None,
+                        source: None,
+                    },
+                )
+                .map_err(|_| StreamError::Channel)?;
+                trace_execution(&execution_id, "started", None);
+                let result = prepared.execute_async(cancel).await;
+                let outcome = if result["ok"] == true {
+                    "succeeded"
+                } else if result["code"] == "cancelled" {
+                    "cancelled"
+                } else {
+                    "failed"
+                };
+                send(
+                    channel,
+                    AiStreamEvent {
+                        request_id: request_id.into(),
+                        event_type: "chat-execution-ended".into(),
+                        delta: None,
+                        intent: None,
+                        execution_id: Some(execution_id.clone()),
+                        category: Some("work".into()),
+                        outcome: Some(outcome.into()),
+                        source: None,
+                    },
+                )
+                .map_err(|_| StreamError::Channel)?;
+                trace_execution(&execution_id, "ended", Some(outcome));
+                if result["code"] == "cancelled" {
+                    return Err(StreamError::Cancelled);
+                }
+                reply(cancel, stream, &id, result).await?;
+                continue;
+            }
+            Some(pi_transport::StreamItem::SearchToolCall { id, arguments }) => {
+                let authorization = match task.as_deref_mut() {
+                    Some(task) => task.authorize_search(&arguments, cancel).await,
+                    None => Err(json!({"ok":false,"code":"unsupported-capability"})),
+                };
+                if *cancel.borrow() {
+                    return Err(StreamError::Cancelled);
+                }
+                let prepared = match authorization {
+                    Ok(prepared) => prepared,
+                    Err(result) => {
+                        if result["code"] == "cancelled" {
+                            return Err(StreamError::Cancelled);
+                        }
+                        reply(cancel, stream, &id, result).await?;
+                        continue;
+                    }
+                };
+                execution_sequence += 1;
+                let execution_id = format!("execution-{execution_sequence}");
+                send(
+                    channel,
+                    AiStreamEvent {
+                        request_id: request_id.into(),
+                        event_type: "chat-execution-started".into(),
+                        delta: None,
+                        intent: None,
+                        execution_id: Some(execution_id.clone()),
+                        category: Some("work".into()),
+                        outcome: None,
+                        source: None,
+                    },
+                )
+                .map_err(|_| StreamError::Channel)?;
+                trace_execution(&execution_id, "started", None);
+                let result = prepared.execute(cancel).await;
+                let outcome = if result["ok"] == true {
+                    "succeeded"
+                } else if result["code"] == "cancelled" {
+                    "cancelled"
+                } else {
+                    "failed"
+                };
+                send(
+                    channel,
+                    AiStreamEvent {
+                        request_id: request_id.into(),
+                        event_type: "chat-execution-ended".into(),
+                        delta: None,
+                        intent: None,
+                        execution_id: Some(execution_id.clone()),
+                        category: Some("work".into()),
+                        outcome: Some(outcome.into()),
+                        source: None,
+                    },
+                )
+                .map_err(|_| StreamError::Channel)?;
+                trace_execution(&execution_id, "ended", Some(outcome));
+                if result["code"] == "cancelled" {
+                    return Err(StreamError::Cancelled);
+                }
+                reply(cancel, stream, &id, result).await?;
+                continue;
+            }
+            Some(pi_transport::StreamItem::PetActionToolCall { id, suggestion }) => {
+                let accepted = suggestion.is_some();
+                if let Some(intent) = suggestion {
+                    send(
+                        channel,
+                        AiStreamEvent {
+                            request_id: request_id.into(),
+                            event_type: "pet-action-suggestion".into(),
+                            delta: None,
+                            intent: Some(intent),
+                            execution_id: None,
+                            category: None,
+                            outcome: None,
+                            source: Some("pi-pet-feedback".into()),
+                        },
+                    )
+                    .map_err(|_| StreamError::Channel)?;
+                }
+                let result = if accepted {
+                    json!({"ok":true,"code":"accepted"})
+                } else {
+                    json!({"ok":false,"code":"rejected"})
+                };
+                if result["code"] == "cancelled" {
+                    return Err(StreamError::Cancelled);
+                }
+                reply(cancel, stream, &id, result).await?;
+                continue;
+            }
+            Some(pi_transport::StreamItem::Text(text)) => Some(text),
+            None => None,
+        };
+        let finished = result.is_none();
+        send(
+            channel,
+            AiStreamEvent {
+                request_id: request_id.into(),
+                event_type: if finished { "completed" } else { "text-delta" }.into(),
+                delta: result,
+                intent: None,
+                execution_id: None,
+                category: None,
+                outcome: None,
+                source: None,
+            },
+        )
+        .map_err(|_| StreamError::Channel)?;
+        if finished {
+            return Ok(());
+        }
+    }
+}
+
+async fn reply(
+    cancel: &mut watch::Receiver<bool>,
+    stream: &mut pi_transport::TextStream,
+    id: &str,
+    result: serde_json::Value,
+) -> Result<(), StreamError> {
+    tokio::select! {
+        biased;
+        _ = cancel.changed() => Err(StreamError::Cancelled),
+        result = tokio::time::timeout(Duration::from_secs(10), stream.reply_tool(id, result)) =>
+            result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+    use tauri::ipc::InvokeResponseBody;
+
+    #[tokio::test]
+    async fn unauthorized_tool_does_not_emit_a_working_lifecycle() {
+        let (_sender, mut cancel) = watch::channel(false);
+        let (channel, mut events) = channel();
+        let stream = pi_transport::tests::tool_fixture(
+            "ok",
+            json!({"path":"never.md","content":"no"}),
+            true,
+        )
+        .await;
+        forward_stream(&mut cancel, &channel, "no-task", stream, None)
+            .await
+            .unwrap();
+        let text = events.try_recv().unwrap();
+        assert_eq!(text["type"], "text-delta");
+        let result: Value = serde_json::from_str(text["delta"].as_str().unwrap()).unwrap();
+        assert_eq!(result["code"], "unsupported-capability");
+        assert_eq!(events.try_recv().unwrap()["type"], "completed");
+        assert!(events.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn cancellation_before_a_tool_frame_cannot_start_work() {
+        let (sender, mut cancel) = watch::channel(false);
+        let (channel, mut events) = channel();
+        let stream = pi_transport::tests::tool_fixture(
+            "cancel-before-tool",
+            json!({"path":"never.md","content":"no"}),
+            true,
+        )
+        .await;
+        let stop = async {
+            assert_eq!(events.recv().await.unwrap()["type"], "text-delta");
+            sender.send(true).unwrap();
+        };
+        let (result, _) = tokio::join!(
+            forward_stream(&mut cancel, &channel, "cancel-before-tool", stream, None),
+            stop
+        );
+        assert!(matches!(result, Err(StreamError::Cancelled)));
+        assert!(events.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn pet_action_suggestion_is_sanitized_without_working_lifecycle() {
+        let (_sender, mut cancel) = watch::channel(false);
+        let (channel, mut events) = channel();
+        let stream = pi_transport::tests::pet_action_fixture(json!({
+            "actionToken":"expression-happy",
+            "emotion":"happy",
+            "confidence":0.8
+        }))
+        .await;
+        forward_stream(&mut cancel, &channel, "pet-action", stream, None)
+            .await
+            .unwrap();
+
+        let action = events.try_recv().unwrap();
+        assert_eq!(action["type"], "pet-action-suggestion");
+        assert_eq!(action["source"], "pi-pet-feedback");
+        assert_eq!(action["intent"]["actionToken"], "expression-happy");
+        assert!(action.get("executionId").is_none());
+        assert_eq!(events.try_recv().unwrap()["type"], "text-delta");
+        assert_eq!(events.try_recv().unwrap()["type"], "completed");
+        assert!(events.try_recv().is_err());
+    }
+
+    fn channel() -> (
+        Channel<AiStreamEvent>,
+        tokio::sync::mpsc::UnboundedReceiver<Value>,
+    ) {
+        let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
+        let channel = Channel::new(move |body| {
+            let InvokeResponseBody::Json(json) = body else {
+                panic!("expected JSON")
+            };
+            sender.send(serde_json::from_str(&json).unwrap()).unwrap();
+            Ok(())
+        });
+        (channel, receiver)
+    }
+
+    #[tokio::test]
+    async fn forwards_existing_channel_events_and_one_completion() {
+        let (_sender, mut cancel) = watch::channel(false);
+        let (channel, mut events) = channel();
+        forward_stream(
+            &mut cancel,
+            &channel,
+            "pi-request",
+            pi_transport::tests::fixture("ok").await,
+            None,
+        )
+        .await
+        .unwrap();
+        let delta = events.try_recv().unwrap();
+        assert_eq!(delta["requestId"], "pi-request");
+        assert_eq!(delta["type"], "text-delta");
+        assert_eq!(delta["delta"], "OK");
+        assert_eq!(events.try_recv().unwrap()["type"], "completed");
+        assert!(events.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn cancellation_during_silent_stream_has_no_success_terminal() {
+        let (sender, mut cancel) = watch::channel(false);
+        let (channel, mut events) = channel();
+        let stream = pi_transport::tests::fixture("stall").await;
+        let stop = async move {
+            assert_eq!(events.recv().await.unwrap()["type"], "text-delta");
+            sender.send(true).unwrap();
+            events
+        };
+        let (result, mut events) = tokio::join!(
+            forward_stream(&mut cancel, &channel, "pi-request", stream, None),
+            stop
+        );
+        assert!(matches!(result, Err(StreamError::Cancelled)));
+        assert!(events.try_recv().is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn failed_protocol_and_closed_channel_reap_the_child_before_returning() {
+        for mode in ["error-stall", "stall"] {
+            let (_sender, mut cancel) = watch::channel(false);
+            let stream = pi_transport::tests::fixture(mode).await;
+            let pid = pi_transport::tests::child_pid(&stream);
+            let channel =
+                Channel::new(|_| Err(tauri::Error::AssetNotFound("closed channel".into())));
+            let result = forward_stream(&mut cancel, &channel, "failed", stream, None).await;
+            if mode == "error-stall" {
+                assert!(matches!(result, Err(StreamError::Native(_))));
+            } else {
+                assert!(matches!(result, Err(StreamError::Channel)));
+            }
+            pi_transport::tests::assert_process_reaped(pid).await;
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn window_and_host_cancellation_reap_their_active_workers() {
+        for host_exit in [false, true] {
+            let registry = super::super::registry::Registry::default();
+            let registration = registry.register("pet-chat", "closing").unwrap();
+            let mut cancel = registration.receiver.clone();
+            let stream = pi_transport::tests::fixture("stall").await;
+            let pid = pi_transport::tests::child_pid(&stream);
+            let (channel, mut events) = channel();
+            let close = async {
+                assert_eq!(events.recv().await.unwrap()["type"], "text-delta");
+                if host_exit {
+                    registry.cancel_all();
+                } else {
+                    registry.cancel_window("pet-chat");
+                }
+            };
+            let (result, _) = tokio::join!(
+                forward_stream(&mut cancel, &channel, "closing", stream, None),
+                close,
+            );
+            assert!(matches!(result, Err(StreamError::Cancelled)));
+            assert!(events.try_recv().is_err());
+            pi_transport::tests::assert_process_reaped(pid).await;
+        }
+    }
+}

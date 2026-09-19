@@ -4,8 +4,8 @@ use super::credentials::ai_get_local_credential_for_ref;
 use super::routing::{
     default_ai_model_discovery_config, map_ai_http_status, map_ai_transport_error,
     normalize_ai_model_discovery_path, normalize_legacy_ai_provider_input,
-    redact_native_ai_base_url, redact_url_origin, resolve_ai_models_base_url,
-    resolve_native_ai_api_format, validate_ai_provider_id,
+    opencode_go_session_header, redact_native_ai_base_url, redact_url_origin,
+    resolve_ai_models_base_url, resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
     is_ai_credential_required, AiDiscoveredModel, AiModelDiscoveryConfig, AiModelDiscoveryResult,
@@ -68,17 +68,17 @@ pub(crate) async fn ai_discover_models(
         None
     } else {
         match api_key
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-    {
-        Some(api_key) => Some(api_key),
-        None => ai_get_local_credential_for_ref(
-            credential_ref,
-            provider_id.clone(),
-            legacy_provider_id,
-        )?
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty()),
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+        {
+            Some(api_key) => Some(api_key),
+            None => ai_get_local_credential_for_ref(
+                credential_ref,
+                provider_id.clone(),
+                legacy_provider_id,
+            )?
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty()),
         }
     };
 
@@ -86,17 +86,17 @@ pub(crate) async fn ai_discover_models(
         Some(api_key) => api_key,
         None if !credential_required && provider_id == "openai-compatible" => String::new(),
         None => {
-        return Ok(AiModelDiscoveryResult {
-            ok: false,
-            provider_id,
-            base_url: redacted_base_url,
-            api_format,
-            endpoint_path: Some(format!("GET {}", discovery_path)),
-            models: Vec::new(),
-            last_seen_at: None,
-            status_code: None,
-            error_kind: Some("missing-credential".to_string()),
-        });
+            return Ok(AiModelDiscoveryResult {
+                ok: false,
+                provider_id,
+                base_url: redacted_base_url,
+                api_format,
+                endpoint_path: Some(format!("GET {}", discovery_path)),
+                models: Vec::new(),
+                last_seen_at: None,
+                status_code: None,
+                error_kind: Some("missing-credential".to_string()),
+            });
         }
     };
 
@@ -136,6 +136,9 @@ pub(crate) async fn discover_openai_models(
     let mut request = client.get(format!("{}{}", normalized_base_url, discovery_path));
     if !api_key.trim().is_empty() {
         request = request.bearer_auth(api_key);
+    }
+    if let Some(session_id) = opencode_go_session_header(&normalized_base_url) {
+        request = request.header("x-opencode-session", session_id);
     }
     let response = match request.send().await {
         Ok(response) => response,

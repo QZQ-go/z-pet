@@ -19,7 +19,7 @@
 - `src/bootstrap/console-view.ts`：独立控制台启动入口
 - `src/bootstrap/chat-view.ts`：聊天窗口启动入口
 - `src/bootstrap/gallery-preview-view.ts`：图库预览窗口启动入口
-- `src/bootstrap/playground-view.ts`：浏览器 playground / design drafts 启动入口
+- `src/bootstrap/playground-view.ts`：浏览器 playground 启动入口
 - `src/bootstrap/bootstrap-timeout.ts` 与 `src/bootstrap/default-pet-context.ts`：共享启动辅助
 
 `src/styles.css` 是全局样式聚合入口，只通过 `@import` 按 cascade 顺序引入 `src/styles/` 下的样式分片。实际样式按基础、主桌宠 stage、控制台、action editor、图库、playground、聊天、响应式覆盖与 motion keyframes 等 surface / domain 边界放在 `src/styles/*.css`。新增样式应优先进入对应分片；只有需要改变全局加载顺序或新增新的顶层样式边界时，才修改聚合入口。
@@ -37,7 +37,7 @@
 - `shell/`：Tauri / browser 窗口 helper，包括主窗口、控制台窗口、聊天窗口和图库预览窗口的创建、聚焦、URL 与 fallback
 - `chat/`：聊天窗口 UI、聊天 bootstrap、history store、session state / persistence / search controller、AI responder adapter、chat action event 和 runtime adapter
 - `gallery/`：图库预览窗口 UI、本机图库导入封装、图库 usage / membership 投影
-- `playground/`：浏览器隔离 playground shell、demo registry、demo model 和 design drafts app
+- `playground/`：浏览器 playground shell、参考入口与交互蓝图；旧 design drafts 已退役。交互蓝图 renderer 同时由真实控制台复用
 - `assets/`：Vite 静态图片资源目录，只放 WebP / SVG 等打包素材，不承接 TypeScript 领域代码
 
 Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合根，具体命令已拆入：
@@ -57,7 +57,9 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - `schema.rs`：schema version、DDL migration registry、migration runner 和 chat meta 读写
 - `connection.rs`：app data chat root、database path、SQLite open / initialize 和唯一 id helper
 - `sessions.rs`：session CRUD、active session、标题来源和 session 存在性校验
-- `messages.rs`：message append / update / current branch、message list / get、search、AI failure diagnostics 和 parent / cross-session validation
+- `messages.rs`：message append / update / compatible current pointer、message list / get、search、AI failure diagnostics 和 parent / cross-session validation
+- `linear_history.rs` 与 `linear_history/`：顺序历史约束、原子尾部替换、显式分支、附件准备恢复，以及对应测试
+- `reset_history.rs` 与 `reset_history/`：开发期旧聊天数据的一次性重置、固定文件目录清理与失败重试测试
 - `action_events.rs`：pet action / emotion suggestion event append、list 和 get
 - `attachments.rs`：message attachment metadata repository、attachment file write / resolve / delete 和 app data path safety 接线
 - `sanitize.rs`：共享输入清洗、低敏 metadata 策略、pagination、timestamp、LIKE escaping、data URL / storage ref / path safety helper
@@ -111,7 +113,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - 把 DOM 输入事件、对话框事件、消息操作、composer submit、AI reply controller 和 companion stage lifecycle 串联起来
 - 协调 `ConversationStore` hydrate on demand 与 attachment source resolve，避免异步历史加载覆盖当前窗口内存态
 
-后续聊天改动应优先按职责落到已有模块：session / message model 与分支 helper 进入 `pet-chat-session-state.ts`，消息级 session mutation 进入 `pet-chat-session-actions.ts`，会话菜单 / 重命名 / 删除确认状态进入 `pet-chat-session-dialog-state.ts`，`ConversationStore` 写入进入 `pet-chat-persistence-controller.ts`，session search 状态与过滤进入 `pet-chat-session-search.ts`，companion stage mount / handoff listener / presence command listener 进入 `pet-chat-companion-stage-lifecycle.ts`，attachment draft 到消息附件的转换进入 `pet-chat-attachment-flow.ts`，AI history / image parts / request summary 投影进入 `pet-chat-ai-message-projection.ts`，runtime status 类型 / 文案 / 推导进入 `pet-chat-runtime-status.ts`，assistant message / error message mutation 与低敏 failure metadata 进入 `pet-chat-reply-message.ts`，AI reply reducer、真实 / 模拟回复 orchestration、responder request assembly 和 provider-unavailable catch fallback 进入 `pet-chat-reply-controller.ts`，标题兜底与生成 task 进入 `pet-chat-title-task.ts`，AI lifecycle / presence trace input 进入 `pet-chat-lifecycle-events.ts`，AI settings / route capability / model switch state 进入 `pet-chat-ai-routing-state.ts`，emotion / action suggestion action event persistence 进入 `pet-chat-action-event-persistence.ts`。只有装配顺序、DOM 事件绑定和跨模块 glue code 应继续留在 `pet-chat-app.ts`。
+后续聊天改动应优先按职责落到已有模块：session / message model 与兼容投影进入 `pet-chat-session-state.ts`，线性历史 guard 进入 `conversation-linear-history.ts`，消息级 session mutation 进入 `pet-chat-session-actions.ts`，会话菜单 / 重命名 / 删除确认状态进入 `pet-chat-session-dialog-state.ts`，`ConversationStore` 写入进入 `pet-chat-persistence-controller.ts`，session search 状态与过滤进入 `pet-chat-session-search.ts`，companion stage mount / handoff listener / presence command listener 进入 `pet-chat-companion-stage-lifecycle.ts`，attachment draft 到消息附件的转换进入 `pet-chat-attachment-flow.ts`，AI history / image parts / request summary 投影进入 `pet-chat-ai-message-projection.ts`，runtime status 类型 / 文案 / 推导进入 `pet-chat-runtime-status.ts`，assistant message / error message mutation 与低敏 failure metadata 进入 `pet-chat-reply-message.ts`，AI reply reducer、真实 / 模拟回复 orchestration、responder request assembly 和 provider-unavailable catch fallback 进入 `pet-chat-reply-controller.ts`，标题兜底与生成 task 进入 `pet-chat-title-task.ts`，AI lifecycle / presence trace input 进入 `pet-chat-lifecycle-events.ts`，AI settings / route capability / model switch state 进入 `pet-chat-ai-routing-state.ts`，emotion / action suggestion action event persistence 进入 `pet-chat-action-event-persistence.ts`。只有装配顺序、DOM 事件绑定和跨模块 glue code 应继续留在 `pet-chat-app.ts`。
 
 ## 兼容入口
 
@@ -134,7 +136,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - 聊天窗口相关测试位于 `src/chat/`
 - 图库预览和图库导入 / usage 测试位于 `src/gallery/`
 - Lab / Hatch authoring workspace 测试位于 `src/lab/`；控制台只测试冻结后的历史 Lab route 会回落到默认 section
-- playground / design drafts 测试位于 `src/playground/`
+- playground 测试位于 `src/playground/`
 - 运行时核心测试位于 `src/runtime/`
 - preferences / app state 测试位于 `src/state/`
 - asset store / image manager / geometry 测试位于 `src/asset-store/`

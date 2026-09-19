@@ -1,59 +1,31 @@
-import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
-import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
-import {
-	BUNDLED_SYSTEM_GALLERY_ITEMS,
-	DEFAULT_BUNDLED_PET_ASSET_SOURCES,
-} from "../asset-store/pet-bundled-assets";
-import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
-import {
-	BUILT_IN_ASSET_REGISTRY,
-} from "../asset-store/pet-asset-registry";
-import {
-	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
-} from "../asset-store/pet-installed-asset-store";
 import { mountPetConsoleApp } from "../console/app";
+import { createConsoleSmokeFixtures } from "./console-smoke-fixtures";
+import { getConsoleSmokeScenario } from "./console-smoke-scenarios";
 
-function createConsoleSmokeStorage(): Storage {
-	const map = new Map<string, string>();
-
-	return {
-		get length() {
-			return map.size;
-		},
-		clear() {
-			map.clear();
-		},
-		getItem(key: string) {
-			return map.get(key) ?? null;
-		},
-		key(index: number) {
-			return Array.from(map.keys())[index] ?? null;
-		},
-		removeItem(key: string) {
-			map.delete(key);
-		},
-		setItem(key: string, value: string) {
-			map.set(key, value);
-		},
-	};
-}
-
-export function mountConsoleSmokeView(root: HTMLElement): void {
-	mountPetConsoleApp(root, {
-		appearance: createDefaultPetAppearanceConfig({
-			...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
-		}),
-		aiCredentialStore: createMemoryAiCredentialStore(),
-		aiSettingsStore: createMemoryAiSettingsStore({
-			providerId: "openai-compatible",
-			serviceName: "Local endpoint",
-			modelId: "local-model",
-			modelIds: ["local-model", "local-fast"],
-			baseURL: "http://localhost:11434/v1",
-		}),
-		bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
-		installedAssetRegistry: BUILT_IN_ASSET_REGISTRY,
-		installedAssetStoreIndex: DEFAULT_INSTALLED_ASSET_STORE_INDEX,
-		storage: createConsoleSmokeStorage(),
-	});
+export function mountConsoleSmokeView(root: HTMLElement): () => void {
+	const url = new URL(window.location.href);
+	const scenario = getConsoleSmokeScenario(url.searchParams.get("scenario"));
+	if (scenario && !url.searchParams.has("section")) {
+		url.searchParams.set("section", scenario.section);
+		window.history.replaceState(window.history.state, "", url);
+	}
+	const fixtures = createConsoleSmokeFixtures(scenario?.id);
+	const cleanup = mountPetConsoleApp(root, fixtures);
+	// Enter through production controls so initial focus and close behavior match.
+	if (url.searchParams.get("section") === "ai") {
+		const selectedId = fixtures.aiSettingsStore.getLastUsedModel()?.configurationId;
+		const action = scenario?.id === "ai-edit" ? "data-ai-configuration-edit"
+			: scenario?.id === "ai-models" ? "data-ai-configuration-add-model" : null;
+		if (action && selectedId) {
+			Array.from(root.querySelectorAll<HTMLButtonElement>(`[${action}]`))
+				.find((button) => button.getAttribute(action) === selectedId)?.click();
+		}
+	}
+	const sidebar = url.searchParams.get("sidebar");
+	const toggle = root.querySelector<HTMLButtonElement>("[data-console-sidebar-toggle]");
+	if (!root.querySelector('[role="dialog"]') && (sidebar === "expanded" || sidebar === "collapsed") && toggle
+		&& (toggle.getAttribute("aria-expanded") === "true") !== (sidebar === "expanded")) {
+		toggle.click();
+	}
+	return cleanup;
 }

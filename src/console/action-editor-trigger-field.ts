@@ -85,6 +85,11 @@ export const ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS = [
     label: "思考时播放",
     hint: "聊天等待模型回复时优先播放这里绑定的动作组。",
   },
+  {
+    token: "ai.presence.working",
+    label: "工作时播放",
+    hint: "聊天执行外部工作时优先播放这里绑定的动作组。",
+  },
 ] as const satisfies ReadonlyArray<{
   token: PetTriggerToken;
   label: string;
@@ -120,6 +125,7 @@ const ACTION_EDITOR_TRIGGER_TOKEN_SOURCES: Record<
   "ai.expression.happy": "ai",
   "ai.expression.shy": "ai",
   "ai.presence.thinking": "ai",
+  "ai.presence.working": "ai",
 };
 
 function resolveActionEditorTriggerOptionsForSource(

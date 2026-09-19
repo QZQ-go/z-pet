@@ -1,4 +1,4 @@
-export const CHAT_DATABASE_SCHEMA_VERSION = 4;
+export const CHAT_DATABASE_SCHEMA_VERSION = 8;
 
 export const CHAT_DATABASE_MIGRATIONS: readonly string[] = [
 	`
@@ -91,6 +91,45 @@ ALTER TABLE chat_sessions ADD COLUMN title_source TEXT NOT NULL DEFAULT 'default
 ALTER TABLE chat_sessions ADD COLUMN title_generated_at TEXT;
 ALTER TABLE chat_sessions ADD COLUMN title_generation_model_id TEXT;
 ALTER TABLE chat_sessions ADD COLUMN title_generation_error_code TEXT;
+
+UPDATE chat_sessions
+SET title_source = 'user-renamed'
+WHERE trim(title) != '' AND trim(title) != '未命名会话';
+`,
+	`
+ALTER TABLE chat_messages ADD COLUMN endpoint_kind TEXT;
+ALTER TABLE chat_messages ADD COLUMN base_url_origin TEXT;
+ALTER TABLE chat_messages ADD COLUMN credential_source TEXT;
+ALTER TABLE chat_messages ADD COLUMN status_code INTEGER;
+ALTER TABLE chat_messages ADD COLUMN failure_stage TEXT;
+`,
+	`
+ALTER TABLE chat_sessions ADD COLUMN selected_configuration_id TEXT;
+ALTER TABLE chat_sessions ADD COLUMN selected_model_id TEXT;
+`,
+	`
+ALTER TABLE chat_sessions ADD COLUMN linear_history INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chat_sessions ADD COLUMN history_revision INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chat_sessions ADD COLUMN forked_from_session_id TEXT;
+ALTER TABLE chat_sessions ADD COLUMN forked_from_message_id TEXT;
+ALTER TABLE chat_messages ADD COLUMN sequence INTEGER;
+ALTER TABLE chat_messages ADD COLUMN origin_session_id TEXT;
+ALTER TABLE chat_messages ADD COLUMN origin_message_id TEXT;
+ALTER TABLE chat_messages ADD COLUMN work_request_id TEXT;
+CREATE UNIQUE INDEX idx_chat_messages_session_sequence ON chat_messages(session_id, sequence);
+`,
+	`
+DELETE FROM chat_action_events;
+DELETE FROM chat_attachments;
+DELETE FROM chat_messages;
+DELETE FROM chat_sessions;
+DELETE FROM chat_meta WHERE key = 'active_session_id';
+INSERT INTO chat_meta (key, value, updated_at)
+VALUES ('chat_history_v1_imported_at', 'disabled-by-linear-history-reset-v8', datetime('now'))
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+INSERT INTO chat_meta (key, value, updated_at)
+VALUES ('chat_history_v8_cleanup_pending', '1', datetime('now'))
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
 `,
 ];
 

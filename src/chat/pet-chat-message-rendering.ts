@@ -3,6 +3,7 @@ import type Token from 'markdown-it/lib/token.mjs';
 import type { AiChatErrorKind } from '../ai/ai-chat-events';
 import { formatChatAttachmentSize } from './chat-attachment-draft';
 import { escapeHtml } from './chat-html';
+import { renderMessageAction } from './pet-chat-message-actions';
 import type { ConversationMessageAttachment, ConversationMessageMetadata } from './conversation-store';
 
 export type PetChatRenderableMessageRole = 'pet' | 'user';
@@ -21,11 +22,6 @@ export interface ResolvedPetChatCompanionIdentity {
   name: string;
   avatarSrc: string;
   suiteId?: string;
-}
-
-export interface PetChatBranchState {
-  branchIndex: number;
-  branchCount: number;
 }
 
 function renderMessageAttachments(attachments: readonly ConversationMessageAttachment[] | undefined): string {
@@ -55,7 +51,7 @@ function renderMessageAttachments(attachments: readonly ConversationMessageAttac
 function renderCodeBlock(code: string): string {
   const normalizedCode = code.replace(/\n$/, '');
 
-  return `<div class="pet-chat-code-block"><button class="pet-ui-pill-action pet-chat-code-block__copy" data-chat-copy-code type="button" data-chat-copy-text="${escapeHtml(normalizedCode)}">复制代码</button><pre><code>${escapeHtml(normalizedCode)}</code></pre></div>`;
+  return `<div class="pet-chat-code-block"><div class="pet-chat-code-block__copy">${renderMessageAction('复制代码', 'copy', `data-chat-copy-code data-chat-copy-text="${escapeHtml(normalizedCode)}"`)}</div><pre><code>${escapeHtml(normalizedCode)}</code></pre></div>`;
 }
 
 function isSafeChatLink(url: string): boolean {
@@ -103,71 +99,67 @@ function renderMarkdownBlock(text: string): string {
   return chatMarkdown.render(text);
 }
 
-function getMessageActionLabel(message: PetChatRenderableMessage): string {
-  if (message.role === 'user') {
-    return '编辑消息';
-  }
-
-  if (message.errorKind) {
-    return '重试';
-  }
-
-  return message.includeInAiHistory ? '重新生成' : '复制消息';
+export interface PetChatMessageEditingState {
+  messageId: string;
+  text: string;
+  submitting: boolean;
+  notice?: string;
+  followingCount?: number;
+  hasWork?: boolean;
 }
 
-export function renderCompanionAvatar(className: string, companionIdentity: ResolvedPetChatCompanionIdentity): string {
-  const escapedAvatarSrc = escapeHtml(companionIdentity.avatarSrc);
-  const fallbackLabel = escapeHtml(companionIdentity.name.slice(0, 1) || '宠');
-
-  return `
-    <div class="${className}" aria-hidden="true" data-chat-companion-avatar>
-      ${escapedAvatarSrc ? `<img src="${escapedAvatarSrc}" alt="" draggable="false" />` : ''}
-      <span class="pet-chat-avatar__fallback">${fallbackLabel}</span>
+function renderMessageEditor(editing: PetChatMessageEditingState): string {
+  const followingCount = Math.max(0, Math.floor(editing.followingCount ?? 0));
+  const effect = followingCount > 1
+    ? `重新发送将替换这条消息，并移除后续 ${followingCount} 条消息。`
+    : followingCount === 1
+      ? '重新发送将替换这条消息和后续回复。'
+      : '重新发送将替换这条消息。';
+  return `<form class="pet-chat-message-editor" data-chat-message-editor aria-label="编辑消息">
+    <textarea data-chat-edit-input aria-label="编辑消息内容" rows="3"${editing.submitting ? ' disabled' : ''}>${escapeHtml(editing.text)}</textarea>
+    <p class="pet-chat-message-editor__effect">${effect}${editing.hasWork ? ' 已执行的操作不会撤销。' : ''}</p>
+    ${editing.notice ? `<p class="pet-chat-message-editor__notice" role="alert">${escapeHtml(editing.notice)}</p>` : ''}
+    <div class="pet-chat-message-editor__footer">
+      <span class="pet-chat-message-editor__hint">Esc 取消 · ⌘ / Ctrl + Enter 重发</span>
+      <div class="pet-chat-message-editor__buttons">
+        <button class="pet-ui-pill-action" type="button" data-chat-edit-cancel${editing.submitting ? ' disabled' : ''}>取消</button>
+        <button class="pet-ui-pill-action" type="button" data-chat-edit-fork${editing.submitting ? ' disabled' : ''}>先创建分支</button>
+        <button class="pet-ui-pill-action pet-chat-message-editor__save" type="button" data-chat-edit-save${editing.submitting || !editing.text.trim() ? ' disabled' : ''}>${editing.submitting ? '正在保存…' : '重新发送'}</button>
+      </div>
     </div>
-  `.trim();
-}
-
-function renderMessageAvatar(message: PetChatRenderableMessage, companionIdentity: ResolvedPetChatCompanionIdentity): string {
-  if (message.role === 'user') {
-    return '<div class="pet-chat-message__avatar pet-chat-message__avatar--user" aria-hidden="true">你</div>';
-  }
-
-  return renderCompanionAvatar('pet-chat-message__avatar pet-chat-message__avatar--pet', companionIdentity);
+  </form>`;
 }
 
 export function renderMessage(
   message: PetChatRenderableMessage,
   companionIdentity: ResolvedPetChatCompanionIdentity,
-  branchState?: PetChatBranchState,
+  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean } = {},
 ): string {
   const escapedMessageId = escapeHtml(message.id);
+  const editing = !options.readOnly && options.editing?.messageId === message.id ? options.editing : undefined;
+  const attributes = `data-chat-message-id="${escapedMessageId}"`;
+  const mutationDisabled = options.busy || options.readOnly;
   const actionButton = message.role === 'user'
-    ? `<button class="pet-ui-pill-action pet-chat-message__action" data-chat-edit-message data-chat-message-id="${escapedMessageId}" type="button">编辑</button>`
+    ? renderMessageAction('编辑消息', 'edit', `data-chat-edit-message ${attributes}`, mutationDisabled)
     : message.errorKind
-      ? `<button class="pet-ui-pill-action pet-chat-message__action" data-chat-retry-message data-chat-message-id="${escapedMessageId}" type="button">重试</button>`
+      ? renderMessageAction('重试', 'retry', `data-chat-retry-message ${attributes}`, mutationDisabled)
       : message.includeInAiHistory
-        ? `<button class="pet-ui-pill-action pet-chat-message__action" data-chat-regenerate-message data-chat-message-id="${escapedMessageId}" type="button">重新生成</button>`
+        ? renderMessageAction('重新生成', 'retry', `data-chat-regenerate-message ${attributes}`, mutationDisabled)
         : '';
+  const canFork = message.role === 'user' || message.includeInAiHistory || Boolean(message.errorKind);
 
   return `
-    <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
-      ${renderMessageAvatar(message, companionIdentity)}
+    <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}${editing ? ' pet-chat-message--editing' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}" aria-label="${message.role === 'user' ? '你的消息' : `${escapeHtml(companionIdentity.name)}的消息`}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
       <div class="pet-chat-message__stack">
         <div class="pet-chat-message__bubble">
           ${renderMessageAttachments(message.attachments)}
-          <div class="pet-chat-message__content">${renderMarkdownBlock(message.text)}</div>
+          ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderMarkdownBlock(message.text)}</div>`}
         </div>
-        <div class="pet-chat-message__actions" aria-label="${escapeHtml(getMessageActionLabel(message))}">
-          <button class="pet-ui-pill-action pet-chat-message__action" data-chat-copy-message data-chat-message-id="${escapedMessageId}" type="button">复制</button>
+        ${editing ? '' : `<div class="pet-chat-message__actions" role="group" aria-label="消息操作">
+          ${renderMessageAction('复制消息', 'copy', `data-chat-copy-message ${attributes}`)}
           ${actionButton}
-        </div>
-        ${branchState && branchState.branchCount > 1 ? `
-          <div class="pet-chat-message__branches" data-chat-branch-switcher data-chat-message-id="${escapedMessageId}">
-            <button class="pet-ui-branch-button pet-chat-message__branch" data-chat-branch-previous data-chat-message-id="${escapedMessageId}" type="button"${branchState.branchIndex <= 0 ? ' disabled' : ''} aria-label="上一条分支">‹</button>
-            <span>${branchState.branchIndex + 1} / ${branchState.branchCount}</span>
-            <button class="pet-ui-branch-button pet-chat-message__branch" data-chat-branch-next data-chat-message-id="${escapedMessageId}" type="button"${branchState.branchIndex >= branchState.branchCount - 1 ? ' disabled' : ''} aria-label="下一条分支">›</button>
-          </div>
-        ` : ''}
+          ${canFork ? renderMessageAction('从这里创建分支', 'fork', `data-chat-fork-message ${attributes}`, options.busy) : ''}
+        </div>`}
       </div>
     </article>
   `.trim();

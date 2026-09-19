@@ -9,7 +9,8 @@ import { getAiCredentialPolicyForSettings, type AiCredentialPolicy } from '../ai
 import {
   type AiConnectionModel,
   type AiSettingsStore,
-  createDefaultAiSettingsSnapshot,
+  type AiSettingsSnapshot,
+  resolveAiModelSelection,
   createStorageAiSettingsStore,
 } from '../ai/ai-settings-store';
 import { createTauriAppScopedAiSettingsStore } from '../ai/ai-settings-persistence';
@@ -39,12 +40,16 @@ export interface CreatePetChatAiResponderInput {
   baseURL?: string;
   suiteId: string;
   aiPersona?: PetAiPersona;
+  /** Internal non-character requests supply their own system instructions. */
+  suppressPersona?: boolean;
   createId?: PetChatIdFactory;
 }
 
 export interface CreateDefaultPetChatAiResponderInput {
   env?: Readonly<Record<string, string | undefined>>;
   aiSettingsStore?: AiSettingsStore;
+  /** Immutable selection captured at the send boundary. */
+  aiSettings?: AiSettingsSnapshot;
   credentialStore?: AiCredentialStore;
   runTextStream?: AiTextStreamRunner;
   providerId?: AiTextStreamProviderId;
@@ -54,6 +59,7 @@ export interface CreateDefaultPetChatAiResponderInput {
   baseURL?: string;
   suiteId?: string;
   aiPersona?: PetAiPersona;
+  suppressPersona?: boolean;
   petPreferencesStorage?: Pick<Storage, 'getItem'>;
   createId?: PetChatIdFactory;
 }
@@ -93,7 +99,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       traceId: responderInput.traceId,
       appendTrace: responderInput.appendTrace,
       messages: [
-        createSystemAiChatMessage(systemPrompt),
+        ...(!input.suppressPersona ? [createSystemAiChatMessage(systemPrompt)] : []),
         ...responderInput.messages,
       ],
     });
@@ -111,8 +117,11 @@ function createSystemAiChatMessage(systemPrompt: string): AiChatMessage {
 export async function createDefaultPetChatAiResponder(
   input: CreateDefaultPetChatAiResponderInput = {},
 ): Promise<PetChatResponder> {
-  const aiSettingsStore = input.aiSettingsStore ?? await resolveDefaultAiSettingsStore();
-  const aiSettings = aiSettingsStore?.getSnapshot() ?? createDefaultAiSettingsSnapshot();
+  const aiSettingsStore = input.aiSettingsStore ?? (input.aiSettings ? undefined : await resolveDefaultAiSettingsStore());
+  const aiSettings = input.aiSettings ?? resolveAiModelSelection(aiSettingsStore);
+  if (!aiSettings || !aiSettings.models?.some((model) => model.enabled && model.id === (input.modelId ?? aiSettings.modelId))) {
+    throw new Error("AI connection or model is not configured");
+  }
   const credentialStore = input.credentialStore
     ?? await createPersistentAiCredentialStore(createTauriLocalFileAiCredentialPersistence());
   const service = createAiGatewayService({
@@ -138,6 +147,7 @@ export async function createDefaultPetChatAiResponder(
     baseURL: input.baseURL ?? aiSettings.baseURL,
     suiteId: input.suiteId ?? companionIdentity?.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
     aiPersona: input.aiPersona ?? companionIdentity?.aiPersona,
+    suppressPersona: input.suppressPersona,
     createId: input.createId,
   });
 }

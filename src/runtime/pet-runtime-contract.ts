@@ -9,6 +9,9 @@ export const PET_IDLE_REST_DELAY_JITTER_MS = 2_000;
 export const PET_REST_DURATION_MS = 5_000;
 export const PET_REST_DURATION_JITTER_MS = 800;
 export const PET_FEEDBACK_DURATION_MS = 2_000;
+// Presence follows its owner; only a missing heartbeat should expire it.
+export const PET_PRESENCE_LEASE_TIMEOUT_MS = 120_000;
+export const PET_PRESENCE_HEARTBEAT_INTERVAL_MS = 15_000;
 export const PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS = 1_000;
 
 export const PET_FLIP_TRANSITION_MS = 680;
@@ -54,6 +57,7 @@ export type PetRuntimeAvailableActionGroupMode = PetMode;
 
 export type PetRuntimeActionGroupMode = Extract<
   PetMode,
+  | "working"
   | "feedback-head-pat"
   | "feedback-shy"
   | "feedback-phone-call"
@@ -97,6 +101,7 @@ export type PetRuntimeTriggerToken = Extract<
   | "ai.expression.happy"
   | "ai.expression.shy"
   | "ai.presence.thinking"
+  | "ai.presence.working"
 >;
 export interface PetRuntimeTriggerBindingTarget {
   actionGroupId: string;
@@ -104,9 +109,9 @@ export interface PetRuntimeTriggerBindingTarget {
 }
 
 export type PetRuntimeTriggerBindings = Record<
-  PetRuntimeTriggerToken,
+  Exclude<PetRuntimeTriggerToken, "ai.presence.working">,
   PetRuntimeTriggerBindingTarget | null
->;
+> & Partial<Record<"ai.presence.working", PetRuntimeTriggerBindingTarget | null>>;
 
 export interface PetRuntimeAnimationProjection {
   generation: number;
@@ -162,11 +167,19 @@ export type PetRuntimeCommand =
       actionToken: PetRuntimeActionGroupMode;
       actionGroupId?: string;
       previewPlaybackMode?: "once" | "loop";
+      presenceLeaseId?: string;
     }
   | {
       type: "stop-action-group";
       actionToken: PetRuntimeActionGroupMode;
       actionGroupId?: string;
+      presenceLeaseId?: string;
+    }
+  | {
+      type: "renew-action-group-presence";
+      actionToken: PetRuntimeActionGroupMode;
+      actionGroupId?: string;
+      presenceLeaseId: string;
     }
   | { type: "update-divider-percent"; dividerPercent: number }
   | { type: "update-appearance"; appearance: PetAppearanceConfig };

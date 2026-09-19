@@ -3,6 +3,7 @@ import {
   type ChatImageAttachmentDraft,
 } from './chat-attachment-draft';
 import { escapeHtml } from './chat-html';
+import type { ChatModelOption } from './pet-chat-ai-routing-state';
 
 export function renderAttachmentDrafts(attachments: readonly ChatImageAttachmentDraft[]): string {
   if (attachments.length === 0) {
@@ -33,30 +34,60 @@ export function renderRoutingMenu({
   id,
   options,
   currentValue,
-  getLabel,
   isOpen,
 }: {
   id: string;
-  options: readonly string[];
+  options: readonly ChatModelOption[];
   currentValue: string;
-  getLabel: (value: string) => string;
   isOpen: boolean;
 }): string {
+  const groups = new Map<string, ChatModelOption[]>();
+  for (const option of options) groups.set(option.configurationId, [...(groups.get(option.configurationId) ?? []), option]);
   return `
-    <div id="${escapeHtml(id)}" class="pet-chat-composer__route-menu pet-context-menu" role="menu"${isOpen ? '' : ' hidden'}>
-      <div class="pet-context-menu__group">
-        ${options.map((value) => {
-          const isSelected = value === currentValue;
-          const dataAttribute = `data-chat-model-option="${escapeHtml(value)}"`;
-
-          return `
-            <button class="pet-context-menu__action pet-chat-composer__route-option" ${dataAttribute} type="button" role="menuitemradio" aria-checked="${isSelected ? 'true' : 'false'}">
-              <span>${escapeHtml(getLabel(value))}</span>
-              ${isSelected ? '<span aria-hidden="true">✓</span>' : ''}
-            </button>
-          `.trim();
-        }).join('')}
+    <div id="${escapeHtml(id)}" class="pet-chat-composer__route-menu pet-context-menu" role="dialog" aria-label="选择聊天模型"${isOpen ? '' : ' hidden'}>
+      <input class="pet-ui-input pet-chat-composer__model-search" type="search" data-chat-model-search aria-label="搜索模型或连接" placeholder="搜索模型或连接" autocomplete="off" />
+      <div class="pet-chat-composer__model-list" role="menu" aria-label="聊天模型">
+        ${[...groups.values()].map((group) => `
+          <div class="pet-context-menu__group" data-chat-model-group role="group" aria-label="${escapeHtml(group[0].connectionName)}">
+            <div class="pet-chat-composer__model-group-label">${escapeHtml(group[0].connectionName)}</div>
+            ${group.map((option) => `
+              <button class="pet-context-menu__action pet-chat-composer__route-option" data-chat-model-option="${escapeHtml(option.key)}" data-chat-model-search-text="${escapeHtml([option.connectionName, option.label, option.modelId].join(' ').toLocaleLowerCase())}" type="button" role="menuitemradio" aria-checked="${option.key === currentValue}">
+                <span title="${escapeHtml(option.modelId)}">${escapeHtml(option.label)}${option.label !== option.modelId ? `<small>${escapeHtml(option.modelId)}</small>` : ''}</span>
+                ${option.key === currentValue ? '<span aria-hidden="true">✓</span>' : ''}
+              </button>
+            `).join('')}
+          </div>
+        `).join('')}
       </div>
+      <p class="pet-chat-composer__model-empty" data-chat-model-empty hidden>没有匹配的模型</p>
     </div>
   `.trim();
+}
+
+export function bindChatModelMenu(root: HTMLElement, onSelect: (key: string) => void): void {
+  const menu = root.querySelector<HTMLElement>('.pet-chat-composer__route-menu');
+  const search = menu?.querySelector<HTMLInputElement>('[data-chat-model-search]');
+  if (!menu || !search) return;
+  const buttons = [...menu.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]')];
+  buttons.forEach((button) => button.addEventListener('click', () => onSelect(button.dataset.chatModelOption!)));
+  search.addEventListener('input', () => {
+    const query = search.value.trim().toLocaleLowerCase();
+    buttons.forEach((button) => { button.hidden = !button.dataset.chatModelSearchText?.includes(query); });
+    menu.querySelectorAll<HTMLElement>('[data-chat-model-group]').forEach((group) => {
+      group.hidden = !group.querySelector('[data-chat-model-option]:not([hidden])');
+    });
+    menu.querySelector<HTMLElement>('[data-chat-model-empty]')!.hidden = buttons.some((button) => !button.hidden);
+  });
+  menu.addEventListener('wheel', (event) => event.stopPropagation());
+  menu.addEventListener('keydown', (event) => {
+    const visible = buttons.filter((button) => !button.hidden);
+    const index = visible.indexOf(root.ownerDocument.activeElement as HTMLButtonElement);
+    let target: HTMLButtonElement | HTMLInputElement | undefined;
+    if (event.key === 'ArrowDown') target = visible[(index + 1) % visible.length];
+    if (event.key === 'ArrowUp') target = index <= 0 ? search : visible[index - 1];
+    if (event.target !== search && event.key === 'Home') target = visible[0];
+    if (event.target !== search && event.key === 'End') target = visible[visible.length - 1];
+    if (event.target === search && event.key === 'Enter') target = visible[0];
+    if (target) { event.preventDefault(); target.focus(); }
+  });
 }

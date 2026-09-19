@@ -1,6 +1,7 @@
-import type { AiChatErrorKind } from '../ai/ai-chat-events';
+import { isAiChatErrorKind, type AiChatErrorKind } from '../ai/ai-chat-events';
 import type {
 	ConversationMessage,
+	ConversationModelSelection,
 	ConversationMessageAttachment,
 	ConversationMessageMetadata,
 	ConversationSession,
@@ -17,6 +18,8 @@ export interface PetChatMessage {
 	includeInAiHistory: boolean;
 	createdAt: number;
 	parentId?: string;
+	sequence?: number;
+	origin?: { sessionId: string; messageId: string };
 	errorKind?: AiChatErrorKind;
 	metadata?: ConversationMessageMetadata;
 	attachments?: ConversationMessageAttachment[];
@@ -25,6 +28,7 @@ export interface PetChatMessage {
 export interface PetChatSession {
 	id: string;
 	suiteId?: string;
+	modelSelection?: ConversationModelSelection;
 	title?: string;
 	titleSource?: ConversationSessionTitleSource;
 	titleGeneratedAt?: string;
@@ -34,6 +38,9 @@ export interface PetChatSession {
 	createdAt: number;
 	updatedAt: number;
 	currentMessageId?: string;
+	linearHistory?: boolean;
+	historyRevision?: number;
+	forkedFrom?: { sessionId: string; messageId: string };
 	previewText?: string;
 	messageCount?: number;
 	isHydrated?: boolean;
@@ -41,21 +48,6 @@ export interface PetChatSession {
 
 export type PetChatHistoryLoadStatus = 'idle' | 'loading' | 'ready' | 'failed';
 export type PetChatSessionSearchStatus = 'idle' | 'loading' | 'ready' | 'failed';
-
-const AI_CHAT_ERROR_KINDS: Record<AiChatErrorKind, true> = {
-	'missing-credential': true,
-	'invalid-credential': true,
-	'provider-unavailable': true,
-	'model-unavailable': true,
-	'rate-limited': true,
-	'request-timeout': true,
-	'unsupported-capability': true,
-	unknown: true,
-};
-
-function isAiChatErrorKind(value: string | undefined): value is AiChatErrorKind {
-	return Boolean(value && value in AI_CHAT_ERROR_KINDS);
-}
 
 export function createSequentialId(prefix: string, value: number): string {
 	return `${prefix}-${value}`;
@@ -131,6 +123,7 @@ export function hydrateConversationSession(session: ConversationSession): PetCha
 	return {
 		id: session.id,
 		suiteId: session.suiteId,
+		modelSelection: session.modelSelection ? { ...session.modelSelection } : undefined,
 		title: session.title,
 		titleSource: session.titleSource,
 		titleGeneratedAt: session.titleGeneratedAt,
@@ -139,6 +132,9 @@ export function hydrateConversationSession(session: ConversationSession): PetCha
 		createdAt: fromPersistedDate(session.createdAt),
 		updatedAt: fromPersistedDate(session.updatedAt),
 		currentMessageId: session.currentMessageId,
+		linearHistory: session.linearHistory,
+		historyRevision: session.historyRevision,
+		forkedFrom: session.forkedFrom,
 		messageCount: session.messages.length,
 		isHydrated: true,
 		messages: session.messages.map((message) => ({
@@ -148,6 +144,8 @@ export function hydrateConversationSession(session: ConversationSession): PetCha
 			includeInAiHistory: message.includeInAiHistory,
 			createdAt: fromPersistedDate(message.createdAt),
 			parentId: message.parentId,
+			sequence: message.sequence,
+			origin: message.origin,
 			errorKind: isAiChatErrorKind(message.metadata?.errorCode) ? message.metadata.errorCode : undefined,
 			metadata: message.metadata,
 			attachments: message.attachments?.map((attachment) => ({ ...attachment })),
@@ -159,6 +157,7 @@ export function hydrateConversationSessionSummary(summary: SessionSummary): PetC
 	const session: PetChatSession = {
 		id: summary.id,
 		suiteId: summary.suiteId,
+		modelSelection: summary.modelSelection ? { ...summary.modelSelection } : undefined,
 		title: summary.title,
 		titleSource: summary.titleSource,
 		titleGeneratedAt: summary.titleGeneratedAt,
@@ -167,6 +166,9 @@ export function hydrateConversationSessionSummary(summary: SessionSummary): PetC
 		createdAt: fromPersistedDate(summary.createdAt),
 		updatedAt: fromPersistedDate(summary.updatedAt),
 		currentMessageId: summary.currentMessageId,
+		linearHistory: summary.linearHistory,
+		historyRevision: summary.historyRevision,
+		forkedFrom: summary.forkedFrom,
 		messages: [],
 		messageCount: summary.messageCount,
 		isHydrated: summary.messageCount === 0,
@@ -241,48 +243,12 @@ export function getSessionSearchText(session: PetChatSession, activeSessionId: s
 		.toLocaleLowerCase();
 }
 
-export function getChildrenByParentId(messages: readonly PetChatMessage[]): Map<string, PetChatMessage[]> {
-	const childrenByParentId = new Map<string, PetChatMessage[]>();
-
-	for (const message of messages) {
-		if (!message.parentId) {
-			continue;
-		}
-
-		const siblings = childrenByParentId.get(message.parentId) ?? [];
-		siblings.push(message);
-		childrenByParentId.set(message.parentId, siblings);
-	}
-
-	for (const siblings of childrenByParentId.values()) {
-		siblings.sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
-	}
-
-	return childrenByParentId;
-}
-
 export function getCurrentMessageId(session: PetChatSession): string | undefined {
-	if (session.currentMessageId && session.messages.some((message) => message.id === session.currentMessageId)) {
-		return session.currentMessageId;
-	}
-
 	return session.messages[session.messages.length - 1]?.id;
 }
 
 export function getVisibleMessages(session: PetChatSession): PetChatMessage[] {
-	const messageById = new Map(session.messages.map((message) => [message.id, message]));
-	const currentMessageId = getCurrentMessageId(session);
-	const chain: PetChatMessage[] = [];
-	let currentMessage = currentMessageId ? messageById.get(currentMessageId) : undefined;
-	const visitedIds = new Set<string>();
-
-	while (currentMessage && !visitedIds.has(currentMessage.id)) {
-		chain.push(currentMessage);
-		visitedIds.add(currentMessage.id);
-		currentMessage = currentMessage.parentId ? messageById.get(currentMessage.parentId) : undefined;
-	}
-
-	return chain.reverse();
+	return [...session.messages];
 }
 
 export function markSessionMessageAppended(session: PetChatSession): void {

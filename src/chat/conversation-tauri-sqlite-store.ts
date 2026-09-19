@@ -1,6 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 
 import type {
+	ReplaceTailInput,
+	ForkSessionInput,
 	ActiveSessionInput,
 	AiFailureDiagnosticSummary,
 	AppendActionEventInput,
@@ -20,6 +22,7 @@ import type {
 	SearchMessagesInput,
 	SessionSummary,
 	SetCurrentMessageInput,
+	SetSessionModelInput,
 	UpdateSessionTitleInput,
 	UpdateSessionTitleResult,
 	UpdateMessageContentInput,
@@ -33,12 +36,13 @@ export type ChatDatabaseStatus = {
 export type ConversationTauriSqliteInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 
 export type ConversationTauriSqliteDriver = {
+	replaceTail(input: ReplaceTailInput): Promise<ConversationSession>;
+	forkSession(input: ForkSessionInput): Promise<ConversationSession>;
 	initialize(): Promise<ChatDatabaseStatus>;
-	getLocalStorageV1ImportedAt(): Promise<string | undefined>;
-	markLocalStorageV1Imported(): Promise<string>;
 	listSessions(input?: ListSessionsInput): Promise<SessionSummary[]>;
 	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
 	createSession(input?: CreateSessionInput): Promise<ConversationSession>;
+	setSessionModel(input: SetSessionModelInput): Promise<void>;
 	renameSession(input: RenameSessionInput): Promise<void>;
 	updateSessionTitle(input: UpdateSessionTitleInput): Promise<UpdateSessionTitleResult>;
 	deleteSession(input: DeleteSessionInput): Promise<void>;
@@ -57,14 +61,14 @@ export function createConversationTauriSqliteDriver(
 	invokeCommand: ConversationTauriSqliteInvoke = invoke,
 ): ConversationTauriSqliteDriver {
 	return {
+		replaceTail(input) {
+			return invokeCommand<ConversationSession>('chat_replace_tail', { input });
+		},
+		forkSession(input) {
+			return invokeCommand<ConversationSession>('chat_fork_session', { input });
+		},
 		initialize() {
 			return invokeCommand<ChatDatabaseStatus>('initialize_chat_database');
-		},
-		getLocalStorageV1ImportedAt() {
-			return invokeCommand<string | undefined>('chat_get_local_storage_v1_imported_at');
-		},
-		markLocalStorageV1Imported() {
-			return invokeCommand<string>('chat_mark_local_storage_v1_imported');
 		},
 		listSessions(input = {}) {
 			return invokeCommand<SessionSummary[]>('chat_list_sessions', { input });
@@ -74,6 +78,9 @@ export function createConversationTauriSqliteDriver(
 		},
 		createSession(input = {}) {
 			return invokeCommand<ConversationSession>('chat_create_session', { input });
+		},
+		setSessionModel(input) {
+			return invokeCommand<void>('chat_set_session_model', { input });
 		},
 		renameSession(input) {
 			return invokeCommand<void>('chat_rename_session', { input });
@@ -118,6 +125,12 @@ export function createConversationTauriSqliteStore(
 	driver: ConversationTauriSqliteDriver = createConversationTauriSqliteDriver(),
 ): ConversationStore {
 	return {
+		replaceTail(input) {
+			return driver.replaceTail(input);
+		},
+		forkSession(input) {
+			return driver.forkSession(input);
+		},
 		listSessions(input) {
 			return driver.listSessions(input);
 		},
@@ -126,6 +139,9 @@ export function createConversationTauriSqliteStore(
 		},
 		createSession(input) {
 			return driver.createSession(input);
+		},
+		setSessionModel(input) {
+			return driver.setSessionModel(input);
 		},
 		renameSession(input) {
 			return driver.renameSession(input);

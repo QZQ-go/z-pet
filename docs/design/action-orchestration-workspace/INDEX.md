@@ -8,17 +8,18 @@
 - 一条可执行线路代表一次明确的触发事件，不只是节点之间的装饰连接。
 - 点击线路触发该线路对应的单次链路，并显示触发、动作、回落反馈。
 - 单次链路回落完成后恢复静止，不自动切换到下一条线路。
-- 点击动作节点只选择 / 检查对象并同步 inspector，不触发链路。
-- 预览标题栏保持两个控制：节点刚选中且存在可执行绑定时，主按钮播放该节点的第一条线路；完成播放或直接触发线路后，主按钮恢复为重播最近一次试演；停止按钮保持独立。
+- 点击动作节点只选择 / 检查对象并显示单张 inspector 卡，不触发链路。初次进入与切换状态组无默认选择；关闭、空白轻点或 Escape 清除选择，拖动不误关闭。
+- 预览标题栏保持两个播放控制：节点刚选中且存在可执行绑定时，主按钮播放该节点的第一条线路；完成播放或直接触发线路后，主按钮恢复为重播最近一次试演；停止按钮保持独立。
 - 选中态和执行态是两个独立维度，必须使用不同视觉反馈。
-- 编辑器内常驻一个隔离 runtime 预览，节点仅展示静态状态或封面。
+- 编辑器内常驻一个隔离 runtime；预览卡固定在画布视口右上角，可折叠，节点仅展示静态状态或封面。
+- “交互蓝图 ▾”标题菜单与状态组选择器融入窗口控件行；新增动作、重置和预览折叠进入标题菜单（见 [0011](./decisions/0011-blueprint-title-menu.md)），缩放和重置保留在画布角落，不提供输入方式选择。画布铺满工作区，预览与属性不占布局列、不随画布变换；窄窗口预览默认折叠，属性局部滚动（见 [0009](./decisions/0009-canvas-first-workspace.md)）。
 - 试演使用真实翻牌、动作生命周期和时长；重触发先回落，再执行最新目标。
 - 控制台只保留 `交互蓝图` 一个动作创作一级入口；全量动作独立为节点，多入口共享节点，未连接动作仍可编辑与试演。素材总览退出正式路径。
 - 蓝图 inspector 就地编辑停留时长、动作模板与触发方式；未绑定线路点击后就地修复，不再跳转编辑页（见 [0005](./decisions/0005-inline-behavior-and-trigger-editing.md)）。
-- 画布区分触控板与鼠标输入：触控板双指平移、捏合缩放，鼠标滚轮缩放，均支持左键或中键拖动；Mac 默认触控板并记住本机选择。缩放围绕指针，拖动结束不触发节点或线路，重置恢复初始视图。
+- 画布采用统一输入：滚动平移、Shift＋滚轮横向平移、Ctrl/⌘＋滚动或捏合缩放，均支持左键或中键拖动；不区分设备或平台（见 [0010](./decisions/0010-unified-canvas-input.md)）。缩放围绕指针，拖动结束不触发节点或线路，重置恢复初始视图。
 - 内部编辑子页保持蓝图导航选中并提供返回命令；返回后恢复状态组、所选动作、缩放、画布平移和 inspector 滚动。
 
-这些规则的完整约束见 [收敛纲领](./authoring-convergence-principles.md) 与 [interaction-model.md](./interaction-model.md)，决策依据见 [0001](./decisions/0001-edge-triggered-execution.md)、[0002](./decisions/0002-single-runtime-preview.md)、[0003](./decisions/0003-blueprint-as-primary-console-surface.md)、[0004](./decisions/0004-single-action-authoring-entry.md)、[0005](./decisions/0005-inline-behavior-and-trigger-editing.md)、[0006](./decisions/0006-independent-action-nodes.md)、[0007](./decisions/0007-material-manager-secondary-window.md) 与 [0008](./decisions/0008-selected-node-route-preview.md)。当前控制台一级工作区与 standalone 验证帧共用线路和试演基线，入口收敛只作用于正式控制台；代码与阶段性路线以 [开发路线](../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) 为准。
+这些规则的完整约束见 [收敛纲领](./authoring-convergence-principles.md) 与 [interaction-model.md](./interaction-model.md)，决策依据见 [decision 索引](./decisions/README.md)。当前控制台一级工作区与 standalone 验证帧共用线路和试演基线，入口收敛只作用于正式控制台；代码与阶段性路线以 [开发路线](../../tasks/doing/ZP-2026-0010-action-orchestration-workflow-demo.md) 为准，本次画布布局实施与验收见 [ZP-2026-0037](../../tasks/done/ZP-2026-0037-blueprint-canvas-workspace.md)。
 
 ## 文档地图
 
@@ -36,6 +37,8 @@
 | [decisions/0006-independent-action-nodes.md](./decisions/0006-independent-action-nodes.md) | accepted | 独立动作节点、多入口与素材总览退场 |
 | [decisions/0007-material-manager-secondary-window.md](./decisions/0007-material-manager-secondary-window.md) | accepted | 蓝图内素材管理使用二级窗口 |
 | [decisions/0008-selected-node-route-preview.md](./decisions/0008-selected-node-route-preview.md) | accepted | 选中节点后从预览标题栏播放其绑定线路 |
+| [decisions/0009-canvas-first-workspace.md](./decisions/0009-canvas-first-workspace.md) | accepted / partial superseded | 全幅画布、窗口控件行工具、固定预览与按需属性卡 |
+| [decisions/0010-unified-canvas-input.md](./decisions/0010-unified-canvas-input.md) | accepted | 统一滚动平移与修饰键 / 捏合缩放，移除设备选择 |
 
 ## 开放问题
 

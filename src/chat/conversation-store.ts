@@ -1,6 +1,12 @@
+export type ConversationModelSelection = {
+	configurationId: string;
+	modelId: string;
+};
+
 export type ConversationMessageRole = 'user' | 'assistant' | 'system';
 
 export type ConversationMessageMetadata = {
+	workRequestId?: string;
 	providerId?: string;
 	modelId?: string;
 	apiFormat?: string;
@@ -32,7 +38,14 @@ export type ConversationMessageAttachment = {
 	createdAt: string;
 };
 
+export type ConversationMessageOrigin = {
+	sessionId: string;
+	messageId: string;
+};
+
 export type ConversationMessage = {
+	sequence?: number;
+	origin?: ConversationMessageOrigin;
 	id: string;
 	sessionId: string;
 	parentId?: string;
@@ -51,6 +64,9 @@ export type ConversationSessionTitleSource =
 	| 'user-renamed';
 
 export type ConversationSession = {
+	linearHistory?: boolean;
+	historyRevision?: number;
+	forkedFrom?: ConversationMessageOrigin;
 	id: string;
 	title: string;
 	titleSource: ConversationSessionTitleSource;
@@ -58,10 +74,10 @@ export type ConversationSession = {
 	titleGenerationModelId?: string;
 	titleGenerationErrorCode?: string;
 	suiteId?: string;
+	modelSelection?: ConversationModelSelection;
 	createdAt: string;
 	updatedAt: string;
 	currentMessageId?: string;
-	archivedAt?: string;
 	messages: ConversationMessage[];
 };
 
@@ -116,7 +132,6 @@ export type ConversationActionEvent = {
 export type ListSessionsInput = {
 	limit?: number;
 	offset?: number;
-	includeArchived?: boolean;
 };
 
 export type GetSessionInput = {
@@ -131,7 +146,14 @@ export type CreateSessionInput = {
 	titleGenerationModelId?: string;
 	titleGenerationErrorCode?: string;
 	suiteId?: string;
+	modelSelection?: ConversationModelSelection;
 	createdAt?: string;
+};
+
+export type SetSessionModelInput = {
+	sessionId: string;
+	modelSelection: ConversationModelSelection;
+	updatedAt?: string;
 };
 
 export type RenameSessionInput = {
@@ -150,6 +172,7 @@ export type UpdateSessionTitleInput = {
 	titleGenerationErrorCode?: string;
 	expectedTitleSources?: readonly ConversationSessionTitleSource[];
 	expectedUpdatedAt?: string;
+	expectedHistoryRevision?: number;
 };
 
 export type UpdateSessionTitleResult = {
@@ -162,6 +185,7 @@ export type DeleteSessionInput = {
 };
 
 export type AppendMessageInput = {
+	expectedHistoryRevision?: number;
 	id?: string;
 	sessionId: string;
 	parentId?: string;
@@ -187,6 +211,7 @@ export type AppendMessageAttachmentInput = {
 };
 
 export type UpdateMessageContentInput = {
+	expectedHistoryRevision?: number;
 	sessionId: string;
 	messageId: string;
 	content: string;
@@ -204,13 +229,11 @@ export type SearchMessagesInput = {
 	query: string;
 	limit?: number;
 	offset?: number;
-	includeArchived?: boolean;
 };
 
 export type GetAiFailureDiagnosticsInput = {
 	limit?: number;
 	offset?: number;
-	includeArchived?: boolean;
 };
 
 export type ActiveSessionInput = {
@@ -237,10 +260,29 @@ export type ListActionEventsInput = {
 	offset?: number;
 };
 
+export type ConversationHistoryGuard = {
+	sessionId: string;
+	expectedHistoryRevision: number;
+	expectedMessageIds: readonly string[];
+};
+
+export type ReplaceTailInput = ConversationHistoryGuard & {
+	fromMessageId: string;
+	replacement?: AppendMessageInput;
+};
+
+export type ForkSessionInput = ConversationHistoryGuard & {
+	messageId: string;
+	title?: string;
+};
+
 export type ConversationStore = {
+	replaceTail(input: ReplaceTailInput): Promise<ConversationSession>;
+	forkSession(input: ForkSessionInput): Promise<ConversationSession>;
 	listSessions(input?: ListSessionsInput): Promise<SessionSummary[]>;
 	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
 	createSession(input?: CreateSessionInput): Promise<ConversationSession>;
+	setSessionModel(input: SetSessionModelInput): Promise<void>;
 	renameSession(input: RenameSessionInput): Promise<void>;
 	updateSessionTitle(input: UpdateSessionTitleInput): Promise<UpdateSessionTitleResult>;
 	deleteSession(input: DeleteSessionInput): Promise<void>;

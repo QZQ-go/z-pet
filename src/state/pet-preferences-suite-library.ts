@@ -1,3 +1,4 @@
+import { createPetSuiteLocalId } from './pet-suite-local-id';
 import type {
   PetActionEditorAssetRef,
   PetActionEditorCreatedActionGroupInput,
@@ -801,15 +802,7 @@ export function sanitizePetSuitePackage(
 }
 
 export function createNextImportedSuiteId(suites: PetSuite[]): string {
-  const existingIds = new Set(suites.map((suite) => suite.id));
-
-  for (let index = 1; ; index += 1) {
-    const suiteId = `suite-${index}`;
-
-    if (!existingIds.has(suiteId)) {
-      return suiteId;
-    }
-  }
+  return createPetSuiteLocalId(suites.map((suite) => suite.id));
 }
 
 export function synchronizeSuiteLibraryInput(

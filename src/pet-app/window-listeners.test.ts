@@ -27,6 +27,28 @@ describe("pet window listeners", () => {
 		vi.restoreAllMocks();
 	});
 
+	it("does not persist temporary menu frame positions as the next launch position", async () => {
+		const windowController = createWindowControllerSpy();
+		let menuActive = true;
+		const setPetWindowPosition = vi.fn();
+		attachPetWindowListeners({
+			windowController,
+			preferencesService: { setPetWindowPosition } as unknown as PetPreferencesService,
+			runtime: {} as PetRuntime,
+			controlSurface: { isContextMenuLayoutActive: () => menuActive } as PetControlSurface,
+			maxPetScale: 1, shouldDeferNativeResizeCorrection: false,
+			getCurrentEffectivePetScale: () => 1, getCurrentMode: () => 'idle',
+			setLastAppliedWindowLayout: vi.fn(), applyPetScale: vi.fn(), refreshVisualBounds: vi.fn(),
+		});
+		await windowController.triggerMove({ x: 120, y: 200 });
+		expect(setPetWindowPosition).not.toHaveBeenCalled();
+		expect(windowController.saveWindowOuterPositionCalls).toEqual([]);
+		menuActive = false;
+		await windowController.triggerMove({ x: 300, y: 400 });
+		expect(setPetWindowPosition).toHaveBeenCalledWith({ x: 300, y: 400 });
+		expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 300, y: 400 }]);
+	});
+
 	it("records a low-sensitivity diagnostic when resize correction fails", async () => {
 		const windowController = createWindowControllerSpy();
 		windowController.syncWindowSizeKeepingCenter = vi.fn(async () => {

@@ -3,7 +3,7 @@ use std::fs;
 use rusqlite::{params, Connection};
 
 use super::{
-    connection::chat_data_root,
+    connection::{chat_data_root, open_chat_database_connection},
     rows::{collect_rows, read_chat_attachment},
     sanitize::{
         create_chat_attachment_storage_ref, decode_chat_attachment_data_url,
@@ -114,6 +114,8 @@ pub(super) fn write_chat_image_attachment_file(
     app_handle: &tauri::AppHandle,
     input: &ChatWriteImageAttachmentFileInput,
 ) -> Result<ChatAttachmentFileWriteResult, String> {
+    // Complete the one-time reset before permitting new attachment writes.
+    let _connection = open_chat_database_connection(app_handle)?;
     let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
     let attachment_id =
         sanitize_required_string(&input.attachment_id, "Invalid chat attachment id")?;
@@ -140,6 +142,7 @@ pub(super) fn resolve_chat_attachment_file_path(
     app_handle: &tauri::AppHandle,
     storage_ref: &str,
 ) -> Result<String, String> {
+    let _connection = open_chat_database_connection(app_handle)?;
     let root = chat_data_root(app_handle)?;
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;
     let file_path = resolve_chat_attachment_read_path(&root, storage_ref)?;
@@ -152,6 +155,18 @@ pub(super) fn delete_session_attachment_files(
     session_id: &str,
 ) -> Result<(), String> {
     let safe_session_id = sanitize_storage_ref_segment(session_id)?;
+    let connection = open_chat_database_connection(app_handle)?;
+    let prefix = format!("chat/attachments/{safe_session_id}/");
+    let references: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM chat_attachments WHERE substr(storage_ref, 1, length(?1)) = ?1",
+            [&prefix],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
+    if references > 0 {
+        return Err("Chat attachment files are still referenced by saved messages".into());
+    }
     let root = chat_data_root(app_handle)?;
     let session_attachment_path = root.join(CHAT_ATTACHMENT_DIRECTORY).join(safe_session_id);
 

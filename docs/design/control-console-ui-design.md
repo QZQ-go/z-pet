@@ -10,6 +10,8 @@
 
 ## 参考来源
 
+2026-09-15 维护者认可的 AI 设置、交互蓝图、快捷键 / 高级现为当前实际参考，入口与适用区域见 [ui-reference-surfaces.md](./ui-reference-surfaces.md)。按任务复用其结构与交互，旧静态 showcase 不再指导整页样式。
+
 控制面板 UI 当前首先服从 `docs/design/ui-north-star.md`。旧的 Apple-inspired `DESIGN.md` 已归档为 `docs/design/history/apple-inspired-design-reference.md`，只作为历史追溯，不再作为控制台视觉事实源。
 
 本项目在落地时主要吸收其中这几类特征：
@@ -51,8 +53,12 @@
 ```text
 .pet-console-shell
   .pet-shell-titlebar-drag-region
-  .pet-console-sidebar
-  .pet-console-compact-nav[data-console-compact-nav]
+  .pet-console-window-toolbar[data-console-window-toolbar]
+  .pet-console-blueprint-titlebar (blueprint only)
+    .pet-console-blueprint-toolbar[data-console-blueprint-toolbar]
+  .pet-console-sidebar#pet-console-sidebar
+    .pet-console-sidebar__content
+  .pet-console-sidebar-scrim
   .pet-console-main[data-console-main-scroll]
     .pet-console-workspace[data-console-workspace="<section>"]
       .pet-console-workspace__header
@@ -61,17 +67,27 @@
   dialog / toast / confirmation hosts
 ```
 
+公共外壳首轮优化的实现与验收见 [ZP-2026-0033](../tasks/verifying/ZP-2026-0033-console-shell-refinement.md)；本轮视觉偏好待维护者审阅，不自动升级为新的用户认可基线。
+
 要求：
 
-- 正式控制台窗口使用 sidebar。compact nav 只作为低于正式最小宽度的浏览器 / 异常小 viewport fallback，保留当前 section 和短导航，不展示完整 sidebar intro 或长说明。
-- `交互蓝图` 是上述规则的唯一例外：它以 immersive workspace（`data-console-workspace-mode="immersive"`）隐藏 sidebar，全程使用横向 compact tab bar 承接全局导航。该模式下不渲染 compact nav 的两行式当前 section 标题块，高亮 tab 已承担页面路标职责；tab 按控制台分组（常规 / 动作创作 / 维护）用 hairline 分隔恢复分组感，active tab 使用主强调色淡底 pill 作为唯一路标。动作创作分组只展示 `交互蓝图`；`assets`、`action-editor`、`action-create` 是内部子 route，不进入 sidebar 或 compact nav。此例外只作用于 immersive workspace，不改变其他 section 的 compact nav fallback 行为。
+- 所有 section 使用同一套左侧导航，分组、顺序、图标与当前项保持一致；不再将蓝图或窄窗口的全局导航切成横栏。侧栏顶部保留品牌与当前套组入口。
+- 窗口顶部常驻侧栏开关，macOS 放在系统红绿灯右侧、与其垂直中心对齐并退出拖拽区域，其他平台放在左上角。macOS 控件行高 32px、开关点击区域 28px，展开 / 折叠时位置固定。控件层保持透明，侧栏背景与右侧分隔线连续延伸至窗口顶边；导航内容单独滚动，顶部控件区域不随之滚动。折叠后侧栏零宽隐藏，设置 `aria-hidden` / `inert`，开关保留可见、可聚焦的展开入口。
+- 普通设置默认展开并记住手动选择。每次从其他一级页面进入蓝图创作，或直接打开创作窗口时，侧栏自动折叠；不读取过去保存的创作展开状态。本次创作中可以手动展开，内部子流程与页面更新延续本次选择，离开后再进入重新折叠；切到普通页恢复普通页偏好。进入蓝图时允许短折叠过渡，尊重 reduced motion。
+- 蓝图使用全幅画布与按需 inspector 卡。“交互蓝图 ▾”标题菜单与状态组选择器靠左融入窗口控件所在行，新增动作、重置及预览折叠收进菜单；不保留右上角主色新增按钮或额外菜单栏行（见 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)）。侧栏展开时工具位于分隔线右侧，收起后让出红绿灯和开关的位置；保留可拖动空白，交互控件不作为窗口拖动热区。一级页面之间统一通过侧栏切换，不记录来源页面或提供历史返回按钮。
+- 蓝图顶部工具区兼顾平台安全区和紧凑操作高度；画布紧接其下，不叠加独立画布工具栏行、空白行或内容上边距。缩放与重置位于画布角落，不再提供输入方式菜单；滚动平移，Ctrl/⌘＋滚动或捏合缩放。预览与属性固定于画布视口，不占右侧布局列；预览可折叠，属性仅在选中对象时出现。完整边界见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)。
+- 低于 960px 的浏览器 / 异常小窗口以临时覆盖侧栏承接导航：默认关闭，打开后主区域 inert，焦点进入当前导航项，Tab 留在导航与开关之间；Escape、点击遮罩或选择导航项收起并妥善恢复焦点。临时展开不覆盖正常窗口的偏好。
+- 侧栏开关只更新 shell，不重建工作区、不停止试演、不清空表单；保留节点、手动缩放、平移和 inspector 滚动。处于自动适配模式时画布通过容器尺寸观察器适配剩余宽度；窄画布工具栏允许换行，标签不可被压没。
+- 顶部开关独立于侧栏的动画布局，整个展开 / 折叠过渡中保持可见；macOS WebView 下保留工具条的独立合成层，避免移动中的侧栏短暂遮住开关。此类瞬时遮挡需以原生窗口录屏逐帧检查，浏览器静态截图不足以验收。
+- 普通页面的折叠偏好保存在本机 `z-pet:console-layout:v1`，不进入桌宠套组或导出包；本次创作选择与临时覆盖状态只存在当前窗口，读取 / 写入布局偏好失败不阻塞导航。
+- 动作创作分组只展示 `交互蓝图`；`assets`、`action-editor`、`action-create` 是内部子 route，不进入全局导航。侧栏改造与验证见 [ZP-2026-0034](../tasks/done/ZP-2026-0034-console-collapsible-navigation.md)。
 - 从蓝图进入内部动作创作子 route 时，普通 workspace 页头必须提供“返回交互蓝图”，全局导航继续高亮交互蓝图。返回后恢复状态组、所选动作、缩放和局部滚动；试演保持静息。
 - `.pet-console-main` 是页面主滚动域。section 内部只有 list、preview 或 inspector 这类明确区域可以拥有局部滚动。
-- `.pet-console-workspace__header` 是每个 section 必选的当前对象区，承接 section 标题、短摘要和主操作。
+- `.pet-console-workspace__header` 是每个 section 必选的当前对象区，使用单一页面标题和同一行的主操作；窗口较小时允许换行。不重复英文 eyebrow 和导航已说明的摘要。属性页的复制人设 / 编辑操作也由此承接，正文从统一间距开始。
 - `.pet-console-workspace__status` 是 framework-owned 状态槽；持续状态、错误、连接摘要、覆盖率或诊断摘要优先使用 `pet-ui-status-strip`、短 row 或 tag。没有持续状态时保留空 anchor，不用大块 summary card 代替。
 - `.pet-console-workspace__body` 承接 section 自己的业务结构；`preview / inspector`、`list / detail`、`row group / disclosure` 只是可选模式，不能为了统一而把原本自然的全宽列表、表单或资源行硬拆成两半。
 - 所有 workspace 直接子项默认 `min-width: 0`，页面级横向 overflow 视为失败。
-- `1100x760` 和 `960x600` 是正式控制台窗口 QA 档位；`760px` 以下 viewport 只验证浏览器 / 异常小窗口 fallback 的可读性，不作为 MVP 产品适配承诺。
+- `1100x760` 和 `960x600` 是正式控制台窗口 QA 档位；`960px` 以下 viewport 只验证浏览器 / 异常小窗口 fallback 的可读性，不作为 MVP 产品适配承诺。
 
 控制台迁移时应保留旧测试依赖的 section anchor，例如 `data-console-panel="<section>"`，并在兼容位置外层追加 `data-console-workspace`、header、status 和 body anchor。
 
@@ -84,10 +100,10 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `traits` | object detail workspace | 有真实预览需求时使用 selected pet summary + preview / inspector + field rows |
 | `ai` | provider settings workspace | 连接管理优先使用全宽连接列表、行内摘要、编辑 / 模型管理 dialog 或折叠区；只有出现真正 selected provider detail 时才使用 list / detail |
 | `suite` | resource library workspace | 右上角齿轮承接全局套组操作 + 舞台优先的 suite gallery；卡片只承接当前状态、切换和单卡低频菜单 |
-| `blueprint` | primary action authoring workspace | 状态组导航 + 线路画布 + 常驻预览 + inspector；动作素材、行为编辑与新增动作从当前上下文进入 |
+| `blueprint` | primary action authoring workspace | 顶部标题菜单 / 状态组 + 全幅线路画布 + 固定预览卡 + 按需 inspector 卡；动作素材、行为编辑与新增动作从当前上下文进入 |
 | `assets`（内部） | focused authoring child workspace | 正式路径只进入单动作素材池并返回原蓝图上下文；旧 row list 地址保留兼容 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
-| `advanced` | advanced maintenance workspace | 展示系统级快捷键等低频入口 + single diagnostic export action；不展示常驻日志墙 |
+| `advanced` | advanced maintenance workspace | 展示系统级快捷键、省电模式等低频入口 + single diagnostic copy action；不展示常驻日志墙 |
 
 通用层级：
 
@@ -99,14 +115,14 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 
 ## Console Page Patterns
 
-控制台后续页面治理不应把 `桌宠属性` 的版式机械复制到所有 section，而应把它当成第一块已验证的现代简约基准：当前对象清楚、状态位置稳定、主体轻边界、操作集中、低频信息降噪。每个 section 进入 UI 改造前，先选择一个 page pattern，再写 8 到 12 行 UI shape brief。
+控制台按任务从 [当前参考页面](./ui-reference-surfaces.md) 选择合适结构：AI 设置的行列表、快捷键的分组设置、交互蓝图的画布与检查器。新页面或较大重排简要说明对象、任务、布局和操作位置即可；普通修复不要求固定模板。
 
 通用规则：
 
-- 每个 pattern 都使用统一 framework contract：workspace header、status slot、body、主滚动域和低于正式最小宽度的 compact nav fallback 不重新发明。
+- 每个 pattern 都使用统一 framework contract：workspace header、status slot、body、主滚动域和低于正式最小宽度的覆盖侧栏 不重新发明。
 - 页面首屏优先回答“用户正在操作什么对象”和“现在能做什么”，不使用介绍性 hero、功能说明卡片或概览中转页。
 - Body 内部只保留真实任务需要的布局：preview / inspector、row list、toolbar、dialog、disclosure 都是工具，不是为了统一而套用的装饰。
-- 视觉层级优先使用 hairline、surface ladder、紧凑间距和短状态文本；常规 panel 圆角保持 6 到 8px，preview / canvas 可到 8 到 10px。
+- 视觉层级优先使用 hairline、surface ladder、合适间距和短状态文本；圆角与密度参考相近页面，按对象和空间调整，在真实窗口验收。
 - 主路径动作集中在 header、toolbar、inspector action row 或极小窗口 sticky action row；危险操作和低频维护操作降权到 menu、disclosure 或确认 dialog。
 - 正式 UI 不用长说明、灰字段落或多张 summary card 弥补结构不清。若用户需要读一段话才理解页面，先重排对象、状态和控件。
 
@@ -146,7 +162,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - Body 在有真实视觉对象时使用 `preview + inspector + field rows`；没有真实预览需求时改成全宽属性行或 selected detail，不强行双栏。
 - Preview 只展示当前对象本身，例如桌宠静息舞台、资源预览或模型能力摘要；它不是宣传图、缩略图墙或装饰背景。
 - Inspector 优先提供读态摘要，再通过局部编辑态或 dialog 展开可修正字段。
-- Inspector 字段超过一组时使用与 `高级` 页一致的分组语言：group header（accent eyebrow + 13px 短标题）叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）和「人设与记忆」（灵魂设定 / 记忆 / 偏好）两组。`新增动作` 创建表单已复用同一分组语言：preview 列带 `Preview / 预览` group header，inspector 分「基本资料」「行为身份」「表演参数」三组 hairline block，主操作集中在 inspector 底部 footer action row。
+- Inspector 字段超过一组时使用分组标题 + 轻边界设置行；当前属性 / 新增动作页保留 accent eyebrow + 短标题的 group header，叠在 hairline block 上方，block 内是 hairline 分隔的属性行；不要把全部字段平铺成无分组的单列列表。`桌宠属性` 当前分为「基本资料」（头像 / 名称 / 身份简介）和「人设与记忆」（灵魂设定 / 记忆 / 偏好）两组。`新增动作` 创建表单已复用同一分组语言：preview 列带 `Preview / 预览` group header，inspector 分「基本资料」「行为身份」「表演参数」三组 hairline block，主操作集中在 inspector 底部 footer action row。
 - Inspector 主操作集中在顶部 action row，例如 `桌宠属性` 的 `复制人设` + `编辑 / 完成`；action row 横跨 preview + inspector 两列顶部并右对齐，让两列主体从同一水平线开始；不要把主操作藏进字段行末尾、伪装成字段 label 列，或只放在 inspector 列内导致左右列错位。
 - Preview 列使用与 inspector 分组一致的 group header（如 `桌宠属性` 的 `Preview / 预览`），让 preview 框体与 inspector 第一个 block 顶边对齐；header 宽度跟随 stage 宽度，窄窗口断点下两者同步收缩。
 
@@ -178,15 +194,29 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 
 视觉与交互：
 
-- 连接 row 第一层只展示连接名称、服务商、默认模型、Key 状态、模型数量、测试摘要和启用 / 编辑动作。
-- API Key、API 地址、默认模型和兼容模式是可修正字段；provider id、HTTP status、credential source、原始响应和实际请求路径默认进入高级兼容设置或诊断导出。
-- 模型管理作为独立对象处理，主层展示推荐模型、远端模型、手动模型、启用状态和默认模型。
+- 连接 row 第一层只展示连接名称、服务商、Key 状态、模型数量与摘要、最近测试状态 / 模型 / 时间，以及测试、编辑和模型管理入口。
+- API Key、API 地址、测试模型和兼容模式是可修正字段；provider id、HTTP status、credential source、原始响应和实际请求路径默认进入高级兼容设置或诊断导出。
+- 模型管理作为独立对象处理，主层展示推荐模型、远端模型、手动模型、启用状态和测试模型；新会话默认模型在高级会话设置中独立选择。
 
 禁止：
 
 - 把所有 provider 参数平铺在主层。
 - 常驻展示 payload、prompt、endpoint path、原始 response 或本机敏感路径。
 - 用多张同级大卡片分别放“连接”“模型”“诊断”“兼容”，让主路径动作分散。
+
+### AI 设置的当前流程
+
+AI 设置沿用一个 workspace 页头，下方以「连接 / 高级设置」同级导航切换；不再叠加第二套页头。新增连接集中在连接页右上角，不使用悬浮加号。
+
+连接列表共用一个 hairline 边界，每行展示名称、必要的服务商区别、凭据短状态、模型数量与简短摘要，以及最近测试的状态、模型和时间。名称与服务商相同时只显示一次。所有连接平等展示，不设置激活排序、强调底或「使用中」标签。测试与编辑为行内操作，模型区域提供管理模型入口；概览与删除进入更多菜单。凭据已保存不等于连接已验证；无需 / 可选密钥的本地服务不能误报「缺少 Key」。
+
+新增服务商使用可搜索的短名称列表，按云端、本地、自定义分组，整行可选择。服务介绍、推荐模型标签和文档链接不占据每个候选行；服务文档留在选定服务后的表单。选定服务后聚焦凭据或连接名称，兼容字段默认折叠。测试模型的候选自带分组，不额外重复推荐模型长句；刷新结果只在实际发生后显示。模型管理先显示已启用模型，推荐、远端发现和手动添加合并在「添加模型」折叠区；模型元数据和协议覆盖放在单模型高级设置。
+
+高级设置按用户行为呈现紧凑设置行。当前「会话 / 自动命名」用一个按连接分组的模型选择器承接关闭与模型选择；未配置时以首条消息命名，并明确选择模型会为每次新会话增加一次调用。该设置独立于当前聊天模型，不增加额外状态卡或说明页。
+
+二级窗口沿用 shared primitive，通过变量使用 720px 最大宽度、10px 圆角、16px body padding 和 34px 输入框；窄窗口保持 body 滚动、footer 可操作。搜索及表单入口获得焦点，Tab 限制在二级窗口内，取消后返回连接操作入口。
+
+同一表单内切换模型或刷新模型发现结果时，保留尚未保存的密钥输入；密钥只临时回填输入框，不进入可序列化草稿或 HTML 属性。更多菜单支持方向键、Home / End 与 Escape 返回触发按钮。
 
 ### Resource Library Workspace
 
@@ -204,6 +234,12 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 回到小竖卡营销网格。
 - 把套组或资源详情做成卡片套卡片。
 - 用缩略图轮播、contact sheet 或大展示舞台取代可扫读的资源行。
+
+### 桌宠图片容器
+
+桌宠属性、套组和图片库共用 `pet-console-image-preview` 外观：浅灰 `--pet-ui-surface-soft` 底、轻边界和共享控件圆角，不用渐变或外部阴影。更多按钮统一在图片区右上角，复用菜单按钮的 hover、展开和键盘焦点反馈；图片完整居中显示，不能靠额外放大溢出容器。
+
+三处保留各自的用途和尺度：属性页使用大预览及分割线编辑层；套组保留纵向图片区与下方白色信息区，外框承接边界，不重复添加内框；图片库使用正方形缩略图、下方名称与左上角锁定状态。套组的切换操作留在信息区底部，当前套组不为更多菜单保留空的底部操作栏。
 
 ### Authoring Workspace
 
@@ -229,9 +265,11 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 结构：
 
 - Header 表达高级维护范围即可，不需要概览统计。
-- Status slot 只展示导出成功 / 失败等短状态。
-- Body 第一层可以展示少量稳定、可直接使用的系统级入口，例如当前全局显示 / 隐藏快捷键。
-- 诊断仍只保留 `导出诊断日志` 这一个主路径；低频细节进入导出物或明确的 disclosure。
+- 复制成功 / 失败通过短 toast 反馈，无持续状态时 status slot 留空。
+- Body 保留左侧短中文分组标题、右侧轻边界设置行；不重复英文 eyebrow。标题列保持紧凑，各组设置行使用一致内边距与对齐方式；窄窗口分组标题置于设置行上方。
+- 快捷键只显示当前系统的组合：macOS 为 `⌘ ⌥ P`，Windows / Linux 为 `Ctrl Alt P`；使用轻边界独立键帽和完整无障碍名称，不并列展示其他平台或 Tauri 注册值。注册失败仍通过原生诊断事件排查。
+- 性能组承接低频的 `省电模式` 开关，说明它会降低待机动画刷新率与视觉效果；使用标准次级行内开关，不把性能调节展开成独立配置表。
+- 诊断行标题为 `诊断报告`，辅助文字为 `已脱敏，用于排查问题`；唯一操作为标准次级按钮 `复制诊断报告`，写入剪贴板，按钮尺度与其他设置页行内操作一致。低频细节进入报告，不常驻页面。
 
 禁止：
 
@@ -239,17 +277,19 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 重新引入高级概览页作为控制台入口。
 - 把快捷键展示扩成自定义快捷键、关闭开关或前端注册器；这类能力必须先进入 App State / Preferences 与 Host Shell 边界。
 
-诊断日志、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频信息不在控制台里拆成多个可见模块。当前 URL section id 继续兼容 `advanced`，用户可见导航名为 `高级`；该页可以展示当前固定的系统级显示 / 隐藏快捷键，但不提供快捷键自定义或开关。诊断区第一层也只保留一个主路径：`导出诊断日志`，导出一份剪贴板 JSON 脱敏诊断报告；清除、局部复制、连接诊断摘要、聊天动作摘要、最近失败摘要和已保存连接兼容摘要都不作为普通生产 UI 入口展示。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
+诊断日志、开发 / Agent 排障摘要、AI 连接兼容详情、聊天动作 trace 和最近聊天失败摘要等低频信息不在控制台里拆成多个可见模块。当前 URL section id 继续兼容 `advanced`，用户可见导航名为 `高级`；该页可以展示当前固定的系统级显示 / 隐藏快捷键，但不提供快捷键自定义或开关。诊断区第一层也只保留一个主路径：`复制诊断报告`，将一份 JSON 脱敏诊断报告复制到剪贴板；清除、局部复制、连接诊断摘要、聊天动作摘要、最近失败摘要和已保存连接兼容摘要都不作为普通生产 UI 入口展示。控制台不再保留独立概览页，默认入口是 `桌宠属性`；AI 设置只展示连接、模型和可修正字段，不把聊天诊断日志、连接诊断详情或局部复制诊断按钮作为普通设置入口平铺出来。
 
-AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态和模型数量。基础表情反馈来自文本聊天通用的本地生命周期与 assistant emoji 情绪路由，不作为连接卡片里的 provider / model 能力标签展示；provider tool-call / 结构化动作建议属于内部或后续高级能力，不应在普通用户设置层大面积展示。`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
+AI 设置页也遵循这条 summary-first 规则：连接列表第一层展示连接名称、服务商、API Key 状态、模型数量与简短模型摘要，以及最近测试的短状态、所测模型和时间。卡片保留全宽行结构，行内提供“测试”“编辑”和“管理模型”；不展示互斥的“使用 / 使用中 / 停止使用”，不按激活状态着色或排序，也不放默认聊天模型下拉。测试记录只说明某个模型的一次历史结果，未测试或失败不构成聊天门禁。基础表情反馈来自文本聊天通用的本地生命周期与 assistant emoji 情绪路由，不作为连接卡片里的 provider / model 能力标签展示；provider tool-call / 结构化动作建议属于内部或后续高级能力，不应在普通用户设置层大面积展示。`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
 
 AI 设置里的协议选择统一使用“兼容模式”这一用户可理解标签；只有在高级兼容设置或诊断详情中才展示 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages、Gemini GenerateContent、SDK 兼容模式等具体模式。连接测试结果也应先给“连接正常 / 缺少 API Key / 模型不可用”等普通摘要，再通过折叠诊断详情承接排障信息。
 
-新建 AI 连接应先进入服务商选择，再进入连接表单；编辑已有连接直接进入连接表单，不要求重新选择服务商。连接表单第一层继续围绕“连接服务商”组织：连接名称、服务商、API 密钥和默认模型是主路径。内建服务商使用默认 API 地址时，不在主表单常驻 API 地址行，也不展示实际请求路径；需要用户填写自定义 endpoint 的连接才在主层展示 API 地址输入。认证方式、默认 API 地址摘要、实际请求路径和兼容说明都属于高级兼容设置或诊断详情。
+新建 AI 连接应先进入服务商选择，再进入连接表单；编辑已有连接直接进入连接表单，不要求重新选择服务商。连接表单第一层继续围绕“连接服务商”组织：连接名称、服务商、API 密钥和测试模型是主路径。“测试并保存”与“仅保存”都不切换已有会话模型。内建服务商使用默认 API 地址时，不在主表单常驻 API 地址行，也不展示实际请求路径；需要用户填写自定义 endpoint 的连接才在主层展示 API 地址输入。认证方式、默认 API 地址摘要、实际请求路径和兼容说明都属于高级兼容设置或诊断详情。
 
-默认模型在新建 / 编辑连接表单中表现为一个选择器，候选来源可以合并当前连接模型、远端发现模型、服务商推荐模型和手动模型；打开选择器或点击刷新可以触发远端模型发现。测试连接失败时，错误应优先回到可修正字段：API Key、API 地址、默认模型或高级兼容设置；底部按钮区只保留简短阻塞原因。
+测试模型在新建 / 编辑连接表单中表现为一个选择器，候选来源可以合并当前连接模型、远端发现模型、服务商推荐模型和手动模型；打开选择器或点击刷新可以触发远端模型发现。该选择只决定用哪个模型测试连接。测试连接失败时，错误应优先回到可修正字段：API Key、API 地址、测试模型或高级兼容设置；底部按钮区只保留简短阻塞原因。
 
-模型管理弹窗也应遵循同一规则：主层只展示当前连接名称、服务商、模型数量、推荐模型、远端模型、手动添加入口、启用模型列表和默认模型。模型级兼容模式、刷新 endpoint、错误类别等排障信息应进入“高级模型设置”“刷新诊断”或“诊断详情”，避免让用户把模型管理理解成协议路由配置。所有用户可见 API 地址都必须使用脱敏后的 API 根路径，不能展示 query、hash、Authorization token 或 provider 原始响应内容。连接测试、聊天动作 trace、最近聊天失败和已保存连接兼容摘要进入统一导出的诊断日志，不在普通生产 UI 中提供摘要 row、折叠详情或局部复制按钮；导出动作统一由诊断页的 `导出诊断日志` 承接。
+模型管理弹窗也应遵循同一规则：主层只展示当前连接名称、服务商、模型数量、推荐模型、远端模型、手动添加入口、启用模型列表和测试模型。模型级兼容模式、刷新 endpoint、错误类别等排障信息应进入“高级模型设置”“刷新诊断”或“诊断详情”，避免让用户把模型管理理解成协议路由配置。所有用户可见 API 地址都必须使用脱敏后的 API 根路径，不能展示 query、hash、Authorization token 或 provider 原始响应内容。卡片保留普通用户可理解的测试记录；完整连接测试诊断、聊天动作 trace、最近聊天失败和已保存连接兼容摘要进入统一导出的诊断日志，不在普通生产 UI 中提供技术摘要 row、折叠日志或局部复制按钮；复制动作统一由高级页的 `复制诊断报告` 承接。
+
+AI 设置的“高级设置 / 会话”提供彼此独立的“新会话默认模型”和“自动命名”设置行。前者为空时显示“最近使用的模型”，只决定新会话或尚未选模的旧会话的初始选择；后者为空时关闭额外标题模型调用。两者都通过连接与模型共同标识候选，不改写已有会话选模，也不与连接表单的测试模型互相替代。
 
 ## Settings Workspace 结构
 
@@ -259,12 +299,12 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 
 - Settings shell：控制台 sidebar、main scroll region、titlebar safe area 和 toast host 使用共享 app shell。
 - Section metadata：设置 section 的标题、说明、排序、可见状态和入口文案应尽量由 metadata 投影，避免分散硬编码。
-- Provider list / detail：连接列表和当前连接详情可以分层，但只有在存在真实“当前选中连接详情”时才使用双栏；普通连接管理默认保持全宽 row / card list，让名称、默认模型、Key 状态、测试和启用动作在同一信息块中完成扫读。
-- Connection summary：第一层只展示用户可理解状态，例如已连接、缺少 API Key、模型不可用、仅文本聊天或文本与 AI 动作。
+- Provider list / detail：连接列表和当前连接详情可以分层，但只有在存在真实“当前选中连接详情”时才使用双栏；普通连接管理默认保持全宽 row / card list，让名称、模型摘要、Key 状态、测试、模型管理和编辑动作在同一信息块中完成扫读，不设置互斥连接激活状态。
+- Connection summary：第一层展示独立的凭据状态与最近测试记录，避免把“密钥已保存”“测试通过”和“当前会话正在使用”合并为同一种状态。
 - Credential section：API key / password 只展示保存状态、输入和保存 / 清除动作，不回填明文 secret。
-- Model manager：模型搜索、启用 / 禁用、默认模型、能力标签和手动添加应作为独立对象，而不是塞进连接表单中部。
+- Model manager：模型搜索、启用 / 禁用、测试模型、能力标签和手动添加应作为独立对象，而不是塞进连接表单中部；新会话默认模型属于独立会话设置。
 - Advanced disclosure：endpoint path、headers、协议兼容、请求格式 override 和 provider-specific 参数默认折叠。
-- Advanced maintenance panel：展示当前系统级快捷键和统一脱敏导出动作；连接测试、最近错误、diagnostics SQLite retention 状态、兼容详情和刷新诊断进入导出物，不作为常驻 UI 展示。
+- Advanced maintenance panel：展示当前系统级快捷键和统一脱敏导出动作；完整连接测试诊断、最近错误、diagnostics SQLite retention 状态、兼容详情和刷新诊断进入导出物，不作为常驻 UI 展示。
 
 可借鉴但不照搬：
 
@@ -284,6 +324,8 @@ AI 设置里的协议选择统一使用“兼容模式”这一用户可理解�
 `桌宠套组` section 是控制台里的本机资源库表面，而不是普通字段表单或营销式展示页。当前长期形态为舞台优先的套组画廊：页面右上角齿轮菜单承接全局操作，例如添加默认套组、导入文件、导入目录、安装 Hatch 结果和导出当前套组；单个套组卡片只承接当前状态、就地切换和单卡低频菜单。
 
 套组卡片应保持工具型资源库密度，而不是营销卡片墙。大窗口默认约三列，中等窗口两列，窄窗口单列；每张卡顶部使用静态桌宠展示舞台作为第一视觉锚点，下方展示名称、当前使用状态、图片数量、图库项数量、新增动作组数量、估算体积、来源、格式和最大边尺寸。体积、格式与尺寸只从 installed asset index 中可解析的 user asset 推导；legacy data URL 或缺失 index 时显示 `未估算大小`，不能阻塞切换、导出或删除。
+
+单张套组卡片只保留一层细外框，不加阴影；图片区以极浅中性灰铺满上半区并贴合外框的顶部圆角，文字与操作区保持白底，通过内边距组织信息。两区仅靠轻微底色差区分，不加分隔线、独立预览描边或灰色渐变。当前套组通过名称旁的小面积青绿 `当前使用` 标签识别，不把整张卡片染绿。预览容器负责比例、裁切与素材排布，是卡片自身的上半部分，不再形成缩进的第二层卡片。
 
 预览区应使用静态桌宠展示舞台，而不是小缩略图轮播或 contact sheet。舞台消费当前套组的核心静息预览素材，保持纵向桌宠比例，并复用控制台内的 runtime motion layer / pet card 结构；它不接 runtime scheduler，不在列表中常驻运动，尺寸应足够看清桌宠姿态，同时仍服务资源管理器式扫读。非当前套组可以在卡片底部露出 `切换` 主操作；当前套组只显示 `当前使用` 状态，不渲染禁用切换按钮。恢复默认、删除等低频或危险操作进入单卡更多菜单。
 

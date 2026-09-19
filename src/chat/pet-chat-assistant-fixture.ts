@@ -1,0 +1,101 @@
+import type { AssistantClient, AssistantSnapshot } from '../assistant/assistant-client';
+import { mountPetChatApp } from './pet-chat-app';
+import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
+import { createMemoryConversationStore } from './conversation-memory-store';
+import petAvatar from '../assets/pet-xiaoz-avatar.webp';
+
+/** Loaded only by an explicit Vite development URL; never executes native/file/model work. */
+export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?: PetChatCompanionStageSnapshot): void {
+  const suiteId = 'assistant-ui-fixture';
+  const turnTime = Date.parse('2026-09-18T07:30:00Z');
+  const scenario = new URL(window.location.href).searchParams.get('assistantFixture');
+  const commandScenario = scenario === 'command-approval';
+  const searchScenario = scenario === 'search-approval';
+  const previewQuery = 'Tauri 2 桌面应用 Web Search 开源实现：免 API Key、结果来源与权限审批';
+  const previewCommand = `mv -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/未命名 "配置".md' '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'\nls -l -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'`;
+  const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow', 'history'].includes(scenario ?? '');
+  const state: AssistantSnapshot = {
+    suiteId, workspacePath: '/开发预览/小 Z 的空间', permission: 'approval',
+    files: [{ path: '/开发预览/小 Z 的空间/上周问题清单.md', name: '上周问题清单.md', bytes: 2048, modifiedAt: 1 }],
+    tasks: [{
+      id: 'preview-task', suiteId, conversationId: 'preview-conversation', messageId: 'preview-request', title: '开发预览 · 总结 Windows 运维记录', status: 'waiting-approval', startedAt: turnTime + 1000, finishedAt: null, operations: [],
+      approval: { id: 'preview-approval', taskId: 'preview-task', path: '/开发预览/Obsidian/运维记录-Windows/最近问题.md', scope: '/开发预览/Obsidian/运维记录-Windows', operation: 'read', directory: true, remoteContent: true },
+    }],
+  };
+  if (searchScenario) {
+    const task = state.tasks[0];
+    task.title = '开发预览 · 调研联网搜索方案';
+    task.approval = { id: 'preview-search-approval', taskId: task.id, path: 'https://mcp.exa.ai', scope: 'current-task-web-search', operation: 'search', query: previewQuery, directory: false, remoteContent: true };
+  } else if (commandScenario) {
+    const task = state.tasks[0];
+    task.title = '开发预览 · 重命名硬件配置笔记';
+    task.approval = { id: 'preview-command-approval', taskId: task.id, path: '/开发预览/小 Z 的空间', scope: 'current-task-shell', operation: 'execute', command: previewCommand, directory: false, remoteContent: true };
+  } else if (executionScenario) {
+    const task = state.tasks[0];
+    task.status = 'running';
+    task.approval = null;
+    task.operations = [{ id: 'list', tool: 'list_directory', path: '/开发预览/Obsidian', ok: true, code: 'ok', at: 1, bytes: null, backupPath: null }];
+    if (scenario === 'records' || scenario === 'failed') {
+      task.operations.push(...Array.from({ length: 12 }, (_, index) => ({ id: `read-${index}`, tool: 'read_text_file', path: `/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/第 ${index + 1} 周的项目记录与问题回顾.md`, ok: scenario !== 'failed' || index !== 11, code: 'ok', at: 1, bytes: 2048, backupPath: null })));
+      if (scenario === 'records') task.operations.push({ id: 'write', tool: 'create_text_file', path: '/开发预览/小 Z 的空间/上周问题清单.md', ok: true, code: 'ok', at: 1, bytes: 2048, backupPath: null });
+    }
+  } else if (scenario !== 'approval') state.tasks = [];
+  if (scenario === 'workflow' || scenario === 'history' || scenario === 'running') {
+    state.tasks[0].operations = [
+      { id: 'list', tool: 'ls', path: '/开发预览/Obsidian', code: 'ok', ok: true, at: turnTime + 1500, bytes: null, backupPath: null },
+      { id: 'read', tool: 'read', path: '/开发预览/Obsidian/设备配置.md', code: 'ok', ok: true, at: turnTime + 2000, bytes: 2048, backupPath: null },
+      { id: 'command', tool: 'bash', path: state.workspacePath, command: "ls -lh -- 'Obsidian/设备配置.md'\nwc -l -- 'Obsidian/设备配置.md'", code: scenario === 'running' ? 'started' : 'ok', ok: scenario !== 'running', at: turnTime + 3000, bytes: null, backupPath: null, ...(scenario === 'running' ? {} : { exitCode: 0, outputPath: '/开发预览/小 Z 的空间/命令输出.txt' }) },
+    ];
+    if (scenario === 'workflow') state.tasks[0].operations.push({ id: 'write', tool: 'write', path: '/开发预览/小 Z 的空间/笔记整理.md', code: 'ok', ok: true, at: turnTime + 4000, bytes: 1024, backupPath: null });
+  }
+  let reads = 0;
+  const unavailable = async () => { throw new Error('Development UI preview does not open files.'); };
+  const client: AssistantClient = {
+    snapshot: async () => {
+      // Observe a running task first, as the production chat does during a turn.
+      if (++reads > 2 && executionScenario && scenario !== 'running' && state.tasks[0].status === 'running') {
+        state.tasks[0].status = scenario === 'failed' ? 'failed' : 'completed';
+        state.tasks[0].finishedAt = turnTime + 18000;
+      }
+      return structuredClone(state);
+    },
+    setPermission: async (_id, permission) => { state.permission = permission; return structuredClone(state); },
+    resolveApproval: async (_id, _task, _approval, allow) => {
+      state.tasks[0].approval = null;
+      state.tasks[0].status = allow ? 'completed' : 'failed';
+      state.tasks[0].title = allow ? '开发预览 · 已展示审批完成状态（未操作文件）' : '开发预览 · 已拒绝访问（未操作文件）';
+      if (searchScenario) {
+        state.tasks[0].title = allow ? '开发预览 · 已展示搜索结果状态（未联网）' : '开发预览 · 已拒绝联网搜索';
+        state.tasks[0].operations = [{ id: 'preview-search', tool: 'web_search', path: 'https://mcp.exa.ai', query: previewQuery, ok: allow, code: allow ? 'ok' : 'permission-denied', at: 1, bytes: null, backupPath: null }];
+      }
+      if (commandScenario && allow) state.tasks[0].operations = [{ id: 'preview-command', tool: 'bash', path: state.workspacePath, command: previewCommand, exitCode: 0, outputPath: '/开发预览/小 Z 的空间/命令输出.txt', ok: true, code: 'ok', at: 1, bytes: 512, backupPath: null }];
+    },
+    stopTask: async () => { state.tasks[0].approval = null; state.tasks[0].status = 'cancelled'; },
+    openWorkspace: unavailable, openResult: unavailable, revealResult: unavailable,
+    chooseResource: async () => '/开发预览/待整理记录.md',
+  };
+  mountPetChatApp(root, {
+    assistantClient: client,
+    companionIdentity: { suiteId, name: '猫娘小 Z', avatarSrc: petAvatar },
+    conversationStore: createMemoryConversationStore({
+      activeSessionId: 'preview-conversation',
+      sessions: [{
+        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
+        messages: [
+          { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
+          ...(executionScenario && scenario !== 'running' ? [{ id: 'preview-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: '找到啦，你的笔记分得很清楚。\n\n- **工作记录**：项目进展、会议纪要和待办\n- **技术笔记**：开发经验、常用命令与问题回顾\n- **生活灵感**：旅行、阅读和随手记下的想法\n\n想先从哪一部分开始？我可以帮你整理最近的记录，也可以找一篇你想回顾的笔记。', includeInAiHistory: true, createdAt: '2026-09-18T07:30:20Z' }] : []),
+          ...(scenario === 'history' ? [
+            { id: 'history-question', sessionId: 'preview-conversation', parentId: 'preview-reply', role: 'user' as const, content: '先帮我整理技术笔记吧。', includeInAiHistory: true, createdAt: '2026-09-18T07:31:00Z' },
+            { id: 'history-reply', sessionId: 'preview-conversation', parentId: 'history-question', role: 'assistant' as const, content: '可以按主题整理：开发环境、常用命令和问题排查。我们先从开发环境开始。', includeInAiHistory: true, createdAt: '2026-09-18T07:31:20Z' },
+          ] : []),
+        ],
+      }],
+    }),
+    companionStageSnapshot,
+    modelLabel: '开发预览 · 无文件操作',
+    respond: async function* (input) {
+      yield { type: 'chat-text-delta', conversationId: input.conversationId!, messageId: input.messageId!, delta: '这是助理界面的开发预览，没有执行文件操作或模型请求。' };
+      yield { type: 'chat-completed', conversationId: input.conversationId!, messageId: input.messageId! };
+    },
+  });
+}

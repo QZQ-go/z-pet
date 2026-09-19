@@ -70,7 +70,7 @@ function formatAiConnectionDiagnosticAdvice(
 	diagnostic: AiConnectionDiagnostic,
 ): string {
 	if (diagnostic.ok) {
-		return "这条连接可以用于当前默认模型。";
+		return "所选模型已通过本次连接测试。";
 	}
 	if (diagnostic.errorKind === "missing-credential") {
 		return "请先填写并保存这条连接的 API Key。";
@@ -290,11 +290,9 @@ export function renderAiChatActionDiagnostic(
 
 export function createSavedAiConfigurationDiagnostics({
 	aiConfigurations,
-	activeConfigurationId,
 	aiCredentialStore,
 }: {
 	aiConfigurations: readonly AiSettingsConfiguration[];
-	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
 }): ConsoleSavedAiConfigurationDiagnostics {
 	return {
@@ -321,8 +319,7 @@ export function createSavedAiConfigurationDiagnostics({
 				baseURL: redactAiConnectionBaseURL(configuration.baseURL) ?? null,
 				credentialStatus:
 					credentialStatus === "configured" ? "configured" : "missing",
-				status:
-					configuration.id === activeConfigurationId ? "active" : "inactive",
+				status: "configured",
 			} satisfies ConsoleSavedAiConfigurationDiagnosticItem;
 		}),
 	};
@@ -330,11 +327,9 @@ export function createSavedAiConfigurationDiagnostics({
 
 export function renderSavedAiConfigurationDiagnostics({
 	aiConfigurations,
-	activeConfigurationId,
 	aiCredentialStore,
 }: {
 	aiConfigurations: readonly AiSettingsConfiguration[];
-	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
 }): string {
 	if (aiConfigurations.length === 0) {
@@ -343,14 +338,13 @@ export function renderSavedAiConfigurationDiagnostics({
 
 	const diagnostics = createSavedAiConfigurationDiagnostics({
 		aiConfigurations,
-		activeConfigurationId,
 		aiCredentialStore,
 	});
 	const rows = diagnostics.items.map((item) => {
 		const credentialLabel =
 			item.credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
 		const baseURLCopy = item.baseURL ?? "默认 API 地址";
-		const statusLabel = item.status === "active" ? "使用中" : "未使用";
+		const statusLabel = "已配置";
 
 		return `
 			<div class="pet-console-summary-row" data-console-summary-row data-ai-saved-configuration-diagnostic="${escapeHtml(item.id)}">

@@ -2,11 +2,23 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Mutex,
     time::Instant,
 };
 use tauri::Manager;
 
 use super::diagnostics;
+
+mod placement;
+use placement::WindowState as PetWindowState;
+use placement::{MonitorSnapshot, Rect, WindowLayout};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PetWindowRestore {
+    position: Option<PetWindowPosition>,
+    scale_factor: Option<f64>,
+}
 
 #[tauri::command]
 pub fn greet(name: &str) -> String {
@@ -60,12 +72,22 @@ pub(crate) fn exit_app(app_handle: tauri::AppHandle) {
 #[tauri::command]
 pub(crate) fn read_pet_window_state(
     app_handle: tauri::AppHandle,
-) -> Result<PetWindowState, String> {
+    layout: Option<WindowLayout>,
+    legacy_position: Option<PetWindowPosition>,
+) -> Result<PetWindowRestore, String> {
     let started_at = Instant::now();
-    let result: Result<PetWindowState, String> = (|| {
+    let result: Result<PetWindowRestore, String> = (|| {
         let path = pet_window_state_path(&app_handle)?;
-        let state = read_pet_window_state_file(&path)?;
-        sanitize_pet_window_state_for_current_desktop(&app_handle, state)
+        let mut state = read_pet_window_state_file(&path)?;
+        if state.position.is_none() && state.placement.is_none() {
+            state.position = legacy_position.and_then(sanitize_pet_window_position);
+        }
+        let (monitors, primary_index) = resolve_desktop_monitors(&app_handle)?;
+        let resolved = placement::resolve_placement(&state, layout, &monitors, primary_index);
+        Ok(PetWindowRestore {
+            position: resolved.map(|placement| placement.position),
+            scale_factor: resolved.and_then(|placement| placement.scale_factor),
+        })
     })();
 
     if let Err(error) = &result {
@@ -79,12 +101,41 @@ pub(crate) fn read_pet_window_state(
 pub(crate) fn write_pet_window_state(
     app_handle: tauri::AppHandle,
     position: Option<PetWindowPosition>,
+    layout: Option<WindowLayout>,
 ) -> Result<(), String> {
     let started_at = Instant::now();
     let has_position = position.is_some();
     let result: Result<(), String> = (|| {
         let path = pet_window_state_path(&app_handle)?;
-        write_pet_window_state_file(&path, position)
+        let (monitors, _) = resolve_desktop_monitors(&app_handle)?;
+        let window_scale = app_handle
+            .get_webview_window("main")
+            .and_then(|window| window.scale_factor().ok())
+            .unwrap_or(1.0);
+        let state = position
+            .and_then(sanitize_pet_window_position)
+            .map(|position| {
+                // Sample the actual frame after applying a restore. On macOS
+                // the requested point may use the target display's DPI while
+                // a straddling window still reports its previous display DPI.
+                #[cfg(target_os = "macos")]
+                let position = app_handle
+                    .get_webview_window("main")
+                    .and_then(|window| window.outer_position().ok())
+                    .map(|point| PetWindowPosition {
+                        x: point.x as f64,
+                        y: point.y as f64,
+                    })
+                    .unwrap_or(position);
+                #[cfg(target_os = "macos")]
+                let state =
+                    placement::capture_state_macos(position, layout, &monitors, window_scale);
+                #[cfg(not(target_os = "macos"))]
+                let state = placement::capture_state(position, layout, &monitors, window_scale);
+                state
+            })
+            .unwrap_or_default();
+        write_pet_window_state_file(&path, &state)
     })();
 
     if let Err(error) = &result {
@@ -132,6 +183,7 @@ pub(crate) fn read_performance_power_mode_override() -> Option<String> {
 }
 
 const PET_WINDOW_STATE_FILE: &str = "pet-window-state.json";
+static WINDOW_STATE_WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct PetWindowPosition {
@@ -141,27 +193,6 @@ pub(crate) struct PetWindowPosition {
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct PetWindowSize {
-    width: f64,
-    height: f64,
-}
-
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PetWindowState {
-    #[serde(default)]
-    position: Option<PetWindowPosition>,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct DesktopRect {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct WindowSize {
     width: f64,
     height: f64,
 }
@@ -195,101 +226,67 @@ fn read_pet_window_state_file(path: &Path) -> Result<PetWindowState, String> {
     }
 
     let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let mut state: PetWindowState =
+    let state: PetWindowState =
         serde_json::from_str(&content).map_err(|error| error.to_string())?;
-    state.position = state.position.and_then(sanitize_pet_window_position);
-
-    Ok(state)
+    Ok(placement::sanitize_state(state))
 }
 
-fn is_pet_window_position_visible(
-    position: PetWindowPosition,
-    window_size: WindowSize,
-    desktop_areas: &[DesktopRect],
-) -> bool {
-    if window_size.width <= 0.0 || window_size.height <= 0.0 || desktop_areas.is_empty() {
-        return true;
-    }
-
-    let window_left = position.x;
-    let window_top = position.y;
-    let window_right = position.x + window_size.width;
-    let window_bottom = position.y + window_size.height;
-
-    desktop_areas.iter().any(|area| {
-        let area_left = area.x;
-        let area_top = area.y;
-        let area_right = area.x + area.width;
-        let area_bottom = area.y + area.height;
-
-        window_left >= area_left
-            && window_top >= area_top
-            && window_right <= area_right
-            && window_bottom <= area_bottom
-    })
-}
-
-fn resolve_main_window_size(app_handle: &tauri::AppHandle) -> WindowSize {
-    app_handle
-        .get_webview_window("main")
-        .and_then(|window| window.outer_size().ok())
-        .map(|size| WindowSize {
-            width: size.width as f64,
-            height: size.height as f64,
-        })
-        .unwrap_or(WindowSize {
-            width: 360.0,
-            height: 480.0,
-        })
-}
-
-fn resolve_desktop_work_areas(app_handle: &tauri::AppHandle) -> Result<Vec<DesktopRect>, String> {
-    Ok(app_handle
+fn resolve_desktop_monitors(
+    app_handle: &tauri::AppHandle,
+) -> Result<(Vec<MonitorSnapshot>, usize), String> {
+    let primary = app_handle
+        .primary_monitor()
+        .map_err(|error| error.to_string())?;
+    let monitors = app_handle
         .available_monitors()
-        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())?;
+    let primary_index = primary
+        .as_ref()
+        .and_then(|primary| {
+            monitors.iter().position(|monitor| {
+                monitor.name() == primary.name() && monitor.position() == primary.position()
+            })
+        })
+        .unwrap_or(0);
+    let snapshots = monitors
         .into_iter()
         .map(|monitor| {
+            let bounds = monitor.position();
+            let size = monitor.size();
             let work_area = monitor.work_area();
-            DesktopRect {
-                x: work_area.position.x as f64,
-                y: work_area.position.y as f64,
-                width: work_area.size.width as f64,
-                height: work_area.size.height as f64,
+            MonitorSnapshot {
+                name: monitor.name().cloned(),
+                bounds: Rect {
+                    x: bounds.x as f64,
+                    y: bounds.y as f64,
+                    width: size.width as f64,
+                    height: size.height as f64,
+                },
+                work_area: Rect {
+                    x: work_area.position.x as f64,
+                    y: work_area.position.y as f64,
+                    width: work_area.size.width as f64,
+                    height: work_area.size.height as f64,
+                },
+                scale_factor: monitor.scale_factor(),
             }
         })
-        .collect())
+        .collect();
+    Ok((snapshots, primary_index))
 }
 
-fn sanitize_pet_window_state_for_current_desktop(
-    app_handle: &tauri::AppHandle,
-    mut state: PetWindowState,
-) -> Result<PetWindowState, String> {
-    let Some(position) = state.position else {
-        return Ok(state);
-    };
-    let window_size = resolve_main_window_size(app_handle);
-    let desktop_areas = resolve_desktop_work_areas(app_handle)?;
-
-    if !is_pet_window_position_visible(position, window_size, &desktop_areas) {
-        state.position = None;
-    }
-
-    Ok(state)
-}
-
-fn write_pet_window_state_file(
-    path: &Path,
-    position: Option<PetWindowPosition>,
-) -> Result<(), String> {
-    let state = PetWindowState {
-        position: position.and_then(sanitize_pet_window_position),
-    };
+fn write_pet_window_state_file(path: &Path, state: &PetWindowState) -> Result<(), String> {
+    let _guard = WINDOW_STATE_WRITE_LOCK
+        .lock()
+        .map_err(|error| error.to_string())?;
     let parent = path
         .parent()
         .ok_or_else(|| "Invalid pet window state path".to_string())?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let json = serde_json::to_string_pretty(&state).map_err(|error| error.to_string())?;
-    fs::write(path, json).map_err(|error| error.to_string())
+    let temporary_path = path.with_extension("json.tmp");
+    fs::write(&temporary_path, json).map_err(|error| error.to_string())?;
+    fs::rename(&temporary_path, path).map_err(|error| error.to_string())
 }
 
 fn record_window_command_diagnostic(
@@ -388,7 +385,7 @@ fn sync_main_window_frame(
 }
 
 pub(crate) fn restore_main_window_position(app: &mut tauri::App) -> Result<(), String> {
-    let state = read_pet_window_state(app.handle().clone())?;
+    let state = read_pet_window_state(app.handle().clone(), None, None)?;
     let Some(position) = state.position else {
         return Ok(());
     };
@@ -396,6 +393,17 @@ pub(crate) fn restore_main_window_position(app: &mut tauri::App) -> Result<(), S
         return Ok(());
     };
 
+    // On macOS, Tauri converts PhysicalPosition using the window's current
+    // display scale, which can differ from the saved target display at startup.
+    #[cfg(target_os = "macos")]
+    if let Some(scale) = state.scale_factor {
+        return window
+            .set_position(tauri::LogicalPosition::new(
+                position.x / scale,
+                position.y / scale,
+            ))
+            .map_err(|error| error.to_string());
+    }
     window
         .set_position(tauri::PhysicalPosition::new(
             position.x as i32,
@@ -432,8 +440,14 @@ mod tests {
         let root = create_test_root();
         let path = root.join(PET_WINDOW_STATE_FILE);
 
-        write_pet_window_state_file(&path, Some(PetWindowPosition { x: 120.6, y: -88.4 }))
-            .expect("window state should be written");
+        write_pet_window_state_file(
+            &path,
+            &PetWindowState {
+                position: Some(PetWindowPosition { x: 120.6, y: -88.4 }),
+                ..Default::default()
+            },
+        )
+        .expect("window state should be written");
         let state = read_pet_window_state_file(&path).expect("window state should be read");
 
         assert_eq!(
@@ -456,80 +470,5 @@ mod tests {
         assert_eq!(state.position, None);
 
         let _ = fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn pet_window_position_requires_full_fit_with_current_desktop() {
-        let desktop_areas = [DesktopRect {
-            x: 0.0,
-            y: 0.0,
-            width: 1440.0,
-            height: 900.0,
-        }];
-        let window_size = WindowSize {
-            width: 464.0,
-            height: 584.0,
-        };
-
-        assert!(is_pet_window_position_visible(
-            PetWindowPosition { x: 488.0, y: 158.0 },
-            window_size,
-            &desktop_areas,
-        ));
-        assert!(!is_pet_window_position_visible(
-            PetWindowPosition {
-                x: 1184.0,
-                y: 256.0
-            },
-            window_size,
-            &desktop_areas,
-        ));
-        assert!(!is_pet_window_position_visible(
-            PetWindowPosition {
-                x: 1184.0,
-                y: 2566.0
-            },
-            window_size,
-            &desktop_areas,
-        ));
-    }
-
-    #[test]
-    fn pet_window_position_accepts_secondary_display_work_areas() {
-        let desktop_areas = [
-            DesktopRect {
-                x: 0.0,
-                y: 0.0,
-                width: 1440.0,
-                height: 900.0,
-            },
-            DesktopRect {
-                x: -1920.0,
-                y: 0.0,
-                width: 1920.0,
-                height: 1040.0,
-            },
-        ];
-        let window_size = WindowSize {
-            width: 464.0,
-            height: 584.0,
-        };
-
-        assert!(is_pet_window_position_visible(
-            PetWindowPosition {
-                x: -1720.0,
-                y: 96.0
-            },
-            window_size,
-            &desktop_areas,
-        ));
-        assert!(!is_pet_window_position_visible(
-            PetWindowPosition {
-                x: -2100.0,
-                y: 96.0
-            },
-            window_size,
-            &desktop_areas,
-        ));
     }
 }

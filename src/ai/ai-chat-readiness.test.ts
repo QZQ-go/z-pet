@@ -1,0 +1,43 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createMemoryAiSettingsStore, getActiveAiSettings } from './ai-settings-store';
+import { resolveAiChatReadiness, readAiCredentialStatus } from './ai-chat-readiness';
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+
+function connection(overrides: Record<string, unknown> = {}) {
+  return getActiveAiSettings(createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'saved-model', ...overrides }))!;
+}
+
+describe('chat readiness', () => {
+  it('distinguishes absent configuration, disabled models and incomplete endpoints', () => {
+    expect(resolveAiChatReadiness(undefined, 'available').status).toBe('blocked');
+    expect(resolveAiChatReadiness(connection({ models: [{ id: 'saved-model', enabled: false }] }), 'available').message).toContain('启用模型');
+    expect(resolveAiChatReadiness(connection({ providerId: 'openai-compatible' }), 'available').message).toContain('API 地址');
+    expect(resolveAiChatReadiness(connection({ providerId: 'openai-compatible', baseURL: 'file:///tmp/model' }), 'available').status).toBe('blocked');
+  });
+
+  it('allows complete untested configurations and blocks missing credentials', () => {
+    expect(resolveAiChatReadiness(connection(), 'checking').status).toBe('checking');
+    expect(resolveAiChatReadiness(connection(), 'missing').message).toContain('API Key');
+    expect(resolveAiChatReadiness(connection(), 'available').status).toBe('ready');
+    expect(resolveAiChatReadiness(connection(), 'unavailable').message).toContain('重试');
+  });
+
+  it.each(['ollama', 'lm-studio'])('does not require a key for %s', async (servicePresetId) => {
+    const settings = connection({ providerId: 'openai-compatible', servicePresetId, baseURL: 'http://localhost:11434/v1' });
+    invoke.mockClear();
+    expect(resolveAiChatReadiness(settings, 'missing').status).toBe('ready');
+    expect(await readAiCredentialStatus(settings)).toBe('available');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('uses only the native presence result and fails closed on read errors', async () => {
+    const settings = connection();
+    invoke.mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('private diagnostic'));
+    expect(await readAiCredentialStatus(settings)).toBe('missing');
+    expect(await readAiCredentialStatus(settings)).toBe('available');
+    expect(await readAiCredentialStatus(settings)).toBe('unavailable');
+    expect(invoke).toHaveBeenLastCalledWith('ai_has_chat_credential', { providerId: settings.providerId, credentialRef: settings.credentialRef });
+  });
+});

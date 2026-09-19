@@ -177,6 +177,10 @@ describe("createPetRuntimeProjection", () => {
         actionGroupId: "expression-confused",
         actionToken: "expression-confused",
       },
+      "ai.presence.working": {
+        actionGroupId: "working",
+        actionToken: "working",
+      },
     });
   });
 

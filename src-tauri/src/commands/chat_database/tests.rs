@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-fn create_test_root() -> std::path::PathBuf {
+pub(super) fn create_test_root() -> std::path::PathBuf {
     let counter = TEST_ROOT_COUNTER.fetch_add(1, Ordering::Relaxed);
     let unique_name = format!(
         "z-pet-chat-db-test-{}-{}-{}",
@@ -22,7 +22,7 @@ fn create_test_root() -> std::path::PathBuf {
     root
 }
 
-fn chat_create_session_input(
+pub(super) fn chat_create_session_input(
     id: Option<&str>,
     title: Option<&str>,
     suite_id: Option<&str>,
@@ -36,6 +36,7 @@ fn chat_create_session_input(
         title_generation_model_id: None,
         title_generation_error_code: None,
         suite_id: suite_id.map(ToOwned::to_owned),
+        model_selection: None,
         created_at: Some(created_at.to_string()),
     }
 }
@@ -144,7 +145,7 @@ mod schema {
     }
 
     #[test]
-    fn migration_infers_title_source_for_legacy_sessions() {
+    fn old_schema_sessions_are_discarded_by_linear_history_reset() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         let connection = Connection::open(&database_path).expect("database should open");
@@ -192,13 +193,7 @@ mod schema {
             .collect::<rusqlite::Result<Vec<_>>>()
             .expect("title sources should collect");
 
-        assert_eq!(
-            rows,
-            vec![
-                ("session-1".to_string(), "user-renamed".to_string()),
-                ("session-2".to_string(), "default".to_string()),
-            ],
-        );
+        assert!(rows.is_empty());
 
         let _ = fs::remove_dir_all(root);
     }
@@ -309,6 +304,7 @@ mod sessions {
                 title_generation_model_id: None,
                 title_generation_error_code: None,
                 suite_id: None,
+                model_selection: None,
                 created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
             },
         )
@@ -316,6 +312,7 @@ mod sessions {
         let applied = update_chat_session_title(
             &connection,
             &ChatUpdateSessionTitleInput {
+                expected_history_revision: None,
                 session_id: "session-1".to_string(),
                 title: "第一条消息标题".to_string(),
                 title_source: "first-user-message".to_string(),
@@ -357,6 +354,7 @@ mod sessions {
         let blocked = update_chat_session_title(
             &connection,
             &ChatUpdateSessionTitleInput {
+                expected_history_revision: None,
                 session_id: "session-1".to_string(),
                 title: "自动标题不该覆盖".to_string(),
                 title_source: "first-user-message".to_string(),
@@ -397,7 +395,7 @@ mod messages {
     use super::*;
 
     #[test]
-    fn chat_message_crud_preserves_metadata_and_branch_pointers() {
+    fn chat_message_crud_preserves_metadata_and_linear_tail() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
@@ -416,6 +414,7 @@ mod messages {
         let user_message = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: None,
@@ -431,6 +430,7 @@ mod messages {
         let assistant_message = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-2".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: Some(user_message.id.clone()),
@@ -439,6 +439,7 @@ mod messages {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:02:00.000Z".to_string()),
                 metadata: Some(ChatMessageMetadata {
+                    work_request_id: None,
                     provider_id: Some(" openai-compatible ".to_string()),
                     model_id: Some("gpt-5.5".to_string()),
                     api_format: Some("openai-chat-completions".to_string()),
@@ -462,6 +463,7 @@ mod messages {
         let updated_message = update_chat_message_content(
             &mut connection,
             &ChatUpdateMessageContentInput {
+                expected_history_revision: None,
                 session_id: "session-1".to_string(),
                 message_id: assistant_message.id.clone(),
                 content: "收到，我们先把 repository contract 和 schema registry 稳住。".to_string(),
@@ -488,7 +490,7 @@ mod messages {
             &mut connection,
             &ChatSetCurrentMessageInput {
                 session_id: "session-1".to_string(),
-                message_id: Some("message-1".to_string()),
+                message_id: Some("message-2".to_string()),
                 updated_at: Some("2026-05-25T01:04:00.000Z".to_string()),
             },
         )
@@ -507,7 +509,7 @@ mod messages {
         )
         .expect("sessions should list");
 
-        assert_eq!(session.current_message_id.as_deref(), Some("message-1"));
+        assert_eq!(session.current_message_id.as_deref(), Some("message-2"));
         assert_eq!(session.messages.len(), 2);
         assert_eq!(summaries[0].message_count, 2);
         assert_eq!(
@@ -543,6 +545,7 @@ mod messages {
         let first_message = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: None,
                 session_id: first_session.id.clone(),
                 parent_id: None,
@@ -558,6 +561,7 @@ mod messages {
         let second_message = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: None,
                 session_id: first_session.id.clone(),
                 parent_id: Some(first_message.id.clone()),
@@ -640,6 +644,7 @@ mod messages {
         append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: None,
@@ -655,6 +660,7 @@ mod messages {
         let updated_message = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: None,
@@ -674,6 +680,7 @@ mod messages {
         let cross_session_result = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-2".to_string(),
                 parent_id: None,
@@ -721,6 +728,7 @@ mod messages {
         append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: None,
@@ -737,6 +745,7 @@ mod messages {
         let missing_parent_result = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-2".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: Some("missing-message".to_string()),
@@ -751,6 +760,7 @@ mod messages {
         let cross_session_parent_result = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-3".to_string()),
                 session_id: "session-2".to_string(),
                 parent_id: Some("message-1".to_string()),
@@ -794,6 +804,7 @@ mod messages {
         let message = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: None,
@@ -802,6 +813,7 @@ mod messages {
                 include_in_ai_history: Some(false),
                 created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
                 metadata: Some(ChatMessageMetadata {
+                    work_request_id: None,
                     provider_id: Some("openai-compatible".to_string()),
                     model_id: Some("Authorization: Bearer sk-secret".to_string()),
                     api_format: Some("https://api.example.com/v1/chat".to_string()),
@@ -878,6 +890,7 @@ mod messages {
         append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: None,
@@ -886,6 +899,7 @@ mod messages {
                 include_in_ai_history: Some(false),
                 created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
                 metadata: Some(ChatMessageMetadata {
+                    work_request_id: None,
                     provider_id: Some("openai-compatible".to_string()),
                     model_id: Some("gpt-5.5".to_string()),
                     api_format: Some("openai-chat-completions".to_string()),
@@ -903,14 +917,16 @@ mod messages {
         append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-2".to_string()),
                 session_id: "session-1".to_string(),
-                parent_id: None,
+                parent_id: Some("message-1".to_string()),
                 role: "assistant".to_string(),
                 content: "普通回复不应进入失败诊断。".to_string(),
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:02:00.000Z".to_string()),
                 metadata: Some(ChatMessageMetadata {
+                    work_request_id: None,
                     provider_id: Some("openai-compatible".to_string()),
                     model_id: Some("gpt-5.5".to_string()),
                     api_format: Some("openai-chat-completions".to_string()),
@@ -924,14 +940,16 @@ mod messages {
         append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-3".to_string()),
                 session_id: "session-1".to_string(),
-                parent_id: None,
+                parent_id: Some("message-2".to_string()),
                 role: "assistant".to_string(),
                 content: "仍然缺少凭据。".to_string(),
                 include_in_ai_history: Some(false),
                 created_at: Some("2026-05-25T01:03:00.000Z".to_string()),
                 metadata: Some(ChatMessageMetadata {
+                    work_request_id: None,
                     provider_id: Some("openai-compatible".to_string()),
                     model_id: Some("gpt-5.5".to_string()),
                     api_format: Some("openai-chat-completions".to_string()),
@@ -949,14 +967,16 @@ mod messages {
         append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-4".to_string()),
                 session_id: "session-1".to_string(),
-                parent_id: None,
+                parent_id: Some("message-3".to_string()),
                 role: "assistant".to_string(),
                 content: "模型不可用。".to_string(),
                 include_in_ai_history: Some(false),
                 created_at: Some("2026-05-25T01:04:00.000Z".to_string()),
                 metadata: Some(ChatMessageMetadata {
+                    work_request_id: None,
                     provider_id: Some("anthropic".to_string()),
                     model_id: Some("claude-4".to_string()),
                     api_format: Some("anthropic-messages".to_string()),
@@ -1073,6 +1093,7 @@ mod messages {
         append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: None,
@@ -1088,6 +1109,7 @@ mod messages {
         append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-2".to_string()),
                 session_id: "session-2".to_string(),
                 parent_id: None,
@@ -1156,6 +1178,7 @@ mod attachments {
         let message = append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: None,
@@ -1240,6 +1263,7 @@ mod action_events {
         append_chat_message(
             &mut connection,
             &ChatAppendMessageInput {
+                expected_history_revision: None,
                 id: Some("message-1".to_string()),
                 session_id: "session-1".to_string(),
                 parent_id: None,
@@ -1340,4 +1364,73 @@ mod action_events {
 
         let _ = fs::remove_dir_all(root);
     }
+}
+
+#[test]
+fn session_model_selection_migrates_and_survives_reopen_without_resolving_connections() {
+    let root = create_test_root();
+    let database_path = root.join("chat.sqlite");
+    let mut connection = Connection::open(&database_path).unwrap();
+    for migration in &CHAT_DATABASE_MIGRATIONS[..5] {
+        connection.execute_batch(migration).unwrap();
+    }
+    write_chat_database_schema_version(&connection, 5).unwrap();
+    connection.execute(
+        "INSERT INTO chat_sessions (id, title, created_at, updated_at) VALUES ('legacy', 'Old chat', '2026-09-16T01:00:00Z', '2026-09-16T01:00:00Z')",
+        [],
+    ).unwrap();
+    run_chat_database_migrations(&mut connection).unwrap();
+    assert!(get_chat_session(&connection, "legacy").unwrap().is_none());
+    super::reset_history::finish_history_reset(&mut connection, &root).unwrap();
+
+    let mut input = chat_create_session_input(Some("new"), None, None, "2026-09-16T02:00:00Z");
+    input.model_selection = Some(ChatModelSelection {
+        configuration_id: "deleted-connection".into(),
+        model_id: "removed/model".into(),
+    });
+    let created = create_chat_session(&mut connection, &input).unwrap();
+    assert_eq!(created.model_selection, input.model_selection);
+    let selected = ChatModelSelection {
+        configuration_id: "other-connection".into(),
+        model_id: "model-b".into(),
+    };
+    set_chat_session_model(
+        &connection,
+        &ChatSetSessionModelInput {
+            session_id: "new".into(),
+            model_selection: selected.clone(),
+            updated_at: Some("2026-09-16T03:00:00Z".into()),
+        },
+    )
+    .unwrap();
+    drop(connection);
+    initialize_chat_database_at_path(&database_path).unwrap();
+    let connection = Connection::open(&database_path).unwrap();
+    assert_eq!(
+        get_chat_session(&connection, "new")
+            .unwrap()
+            .unwrap()
+            .model_selection,
+        Some(selected.clone())
+    );
+
+    let summaries = list_chat_sessions(
+        &connection,
+        &ChatListSessionsInput {
+            limit: None,
+            offset: None,
+            include_archived: None,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        summaries
+            .iter()
+            .find(|session| session.id == "new")
+            .unwrap()
+            .model_selection,
+        Some(selected)
+    );
+    drop(connection);
+    let _ = fs::remove_dir_all(root);
 }

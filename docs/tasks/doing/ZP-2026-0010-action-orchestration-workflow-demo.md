@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-09-10
+Updated: 2026-09-16
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -16,7 +16,42 @@ Related: docs/design/action-orchestration-workspace/README.md
 
 # 桌宠交互蓝图工作区开发路线
 
-## 触控板输入适配（2026-09-10）
+## 当前交接摘要（2026-09-16）
+
+- 已完成：蓝图已成为正式动作创作入口；独立动作节点与单动作素材流程见 [ZP-2026-0014](../done/ZP-2026-0014-blueprint-independent-action-nodes.md)，折叠导航与进入创作规则见 [ZP-2026-0034](../done/ZP-2026-0034-console-collapsible-navigation.md)。画布平移、缩放已实现；2026-09-16 起采用统一输入规则并移除设备选择（见下方记录）；不再按早期 standalone demo 的能力上限推断现状。
+- 当前事实：[动作编辑产品说明](../../product/动作编辑产品说明.md)、[工作区交互模型](../../design/action-orchestration-workspace/interaction-model.md)。任务不绑定早期开发分支，工作位置以实际 checkout 为准。
+- 顶部命令收敛：新增动作已进入“交互蓝图 ▾”菜单，状态组下拉与其统一样式和键盘行为；不恢复设备选择。设计依据见 [0011](../../design/action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)，验收见下方记录。
+- 已完成独立切片：[ZP-2026-0037](../done/ZP-2026-0037-blueprint-canvas-workspace.md) 已交付全幅画布、窗口控件行工具、固定预览与按需属性卡，并完成自动检查和三档浏览器验收；下方早期常驻侧区及窄窗口顺序布局记录保留为历史，当前设计依据为 [0009](../../design/action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)。
+- 本次输入适配已验收：2026-09-16，维护者实际操作后确认“手感没问题”，统一输入完成自动检查与人工体验验收。后续继续推进前，先对照当前产品与设计确认剩余范围，再以可独立验收的切片推进。保留 doing 不代表下方早期 Wave 清单全部仍待实现。
+- 下方按日期保留探索、实现和验收历史；早期“当前”“待决策”和旧归档路径只描述当时上下文，不作为新的开工指令。
+
+## 标题菜单与状态组下拉统一（2026-09-16）
+
+维护者确认将右上角新增动作收进“交互蓝图 ▾”标题菜单，随后要求旁边状态组选择器统一样式。顶部继续占一行，两个入口共用透明底、箭头、圆角、边界和菜单行样式；状态组使用 listbox / option 与勾选标记，命令使用 menu / menuitem，输入设备切换不再出现。标题菜单第一项在非静息组提供“新增动作…”及当前状态组摘要，下方提供重置画布和预览折叠。
+
+两个下拉复用 `src/playground/pet-action-workflow-dropdown.ts` 的焦点、方向键、Home / End、Escape、Tab、外部关闭及互斥行为；标题、状态组和画布共用原有状态与创建路径。收起预览不重建 runtime，重复选择当前状态组不清除节点或停止试演。shell 移除重复静态标题，领域 renderer 负责标题命令。
+
+验证：`npm test`（217 文件 / 2192 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过。新增回归覆盖键盘与焦点、Escape 保留所选节点、静息组隐藏新建、状态与菜单摘要同步、重复选择不重置、预览与重置命令复用和卸载清理；控制台与 standalone 的新建入口测试覆盖标题栏挂载及单次导航。
+
+浏览器 QA（2026-09-16，Ego Chromium）：正式入口 `http://localhost:1420/?view=console&section=blueprint`，`1100x760` / `820x620` / `560x420`、DPR 1 的 document、main、canvas 均为对应视口宽度，scrollWidth 等于 clientWidth。两个触发器保持 30px 高；命令弹层 234x109px，状态弹层 190x160px，各档均在视口内。截图已本地查看，菜单文字、当前项、预览与角落工具正常；弹层临时覆盖画布符合预期。窄窗口预览默认折叠，标题菜单文案同步为“展开实时预览”。正式浏览器的已安装套组缺少本机素材解析，节点沿用原有“无素材”占位；默认 standalone 素材用于试演检查。
+
+实际操作验证“表情 → 新增动作”预填表情状态组，取消返回保留状态组；Tab 从命令菜单移到状态组入口，方向键 / Home / Enter 可选中静息，静息菜单首项为重置；Escape 恢复入口焦点。补充 `#app[data-os="mac"]` 的浏览器布局模拟：`560x420`、DPR 2 时标题菜单左边界 120px，菜单完整位于视口并避让系统按钮安全区；覆盖侧栏打开后菜单关闭。此项为布局模拟，未替代原生 WebView 窗口拖动验收。截图仅本地保存，不提交。
+
+standalone 入口 `http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone` 在 `560x420`、DPR 2 下 document clientWidth / scrollWidth 均为 560px，状态弹层右边界约 475px；默认素材无可见破图。选中摸头反馈组并播放后，通过标题菜单展开预览，节点仍被选中、runtime 处于 action、菜单关闭，试演连续。
+
+## 统一画布输入（2026-09-16）
+
+维护者选择统一规则：鼠标和触控板滚动均平移，Ctrl/⌘＋滚动或捏合缩放；补充 Shift＋滚轮横向平移。移除设备选择与空的视图菜单，删除平台推断及本机输入偏好的读写；既有缩放按钮、锚点、拖动和 WebKit 手势去重继续保留。设计依据见 [0010](../../design/action-orchestration-workspace/decisions/0010-unified-canvas-input.md)。
+
+验证：`npm test`（217 文件 / 2188 项）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 通过。回归覆盖旧本机偏好不影响新规则、跨平台一致、存储不可用、像素 / 行 / 页滚动、Shift 横向滚动、Ctrl / Meta 缩放、指针锚点、Chromium 捏合比例、WebKit 手势去重、页面往返保留平移，以及选择和试演连续性。
+
+浏览器 QA（2026-09-16，Ego Chromium，DPR 1）：正式入口 `http://localhost:1420/?view=console&section=blueprint` 在 `1100x760`、`820x620`、`560x420` 的 document / main / canvas 宽度均为各自 viewport 宽度，scrollWidth 等于 clientWidth，无页面横向溢出。角落工具保持 180x40px，均可完整操作；缩放比例、按钮与固定预览没有重叠。较窄两档的预览按既有规则折叠。截图已本地查看，不提交 Git。
+
+正式页面注入单次浏览器 wheel：25x60px 滚动对应 -25/-60px 平移，缩放不变；Meta＋滚动按 1.12 倍缩放，指针锚点误差小于 0.001px；Ctrl-wheel 编码按 1.5 倍还原，浏览器 visualViewport.scale 仍为 1；Enter 可激活缩放按钮且焦点可见。standalone `http://localhost:1420/?view=playground&demo=action-orchestration-workflow&frame=standalone` 在 1100x760 验证双轴和 Shift 平移，无设备选择或页面溢出。以上是 Agent 的浏览器注入与模拟事件证据，本轮未另做原生 WebKit 自动验收。
+
+人工验收（2026-09-16）：维护者完成实际操作后确认“我已经测过了，手感没问题”，并要求在当前分支提交推送。统一输入的实际手感验收通过。
+
+## 触控板输入适配（2026-09-10，设备模式已由 2026-09-16 统一规则替代）
 
 ```text
 Surface lane: desktop authoring workspace

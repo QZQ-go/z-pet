@@ -30,6 +30,11 @@ export const PET_CHAT_ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
 	'rate-limited': 'AI 服务现在有点忙，请稍等一会儿再发消息。',
 	'request-timeout': '这次 AI 回复等太久了，请稍后再试。',
 	'unsupported-capability': '当前模型还不支持这类聊天请求。',
+	'pi-node-missing': '文件助理组件缺失，请更新或重新安装应用。',
+	'pi-node-invalid': '自定义运行环境无法启动，请移除自定义配置后重试。',
+	'pi-node-version': '自定义运行环境不兼容，请移除自定义配置后重试。',
+	'pi-runtime-invalid': '文件助理组件缺失或损坏，请更新或重新安装应用。',
+	'pi-config-invalid': 'Pi 本机配置无效，请修正 pi-runtime.json 后再试。',
 	unknown: 'AI 聊天遇到未知问题，请稍后再试。',
 };
 

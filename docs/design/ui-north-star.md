@@ -10,6 +10,10 @@
 
 旧的 Apple-inspired `DESIGN.md` 已归档为 `docs/design/history/apple-inspired-design-reference.md`。它只保留为历史参考，不再决定当前 token、强调色、排版比例或页面构图。
 
+## 当前视觉依据
+
+维护者于 2026-09-15 明确认可 AI 设置、交互蓝图、快捷键 / 高级的风格。具体入口、参考区域与代码地图见 [ui-reference-surfaces.md](./ui-reference-surfaces.md)。这些真实页面优先于旧 playground 静态样板与外部品牌参考；按任务借鉴，不要求所有页面同版式。
+
 ## 产品气质
 
 `z-pet` 是一个轻巧、有陪伴感的桌面创作工具。
@@ -154,30 +158,13 @@ Apple-inspired 旧文档只能作为历史材料，不再作为主参考。它�
 
 后续 UI 治理按页面推进，而不是从某个品牌参考套皮。
 
-每个页面先写 8 到 12 行 UI shape brief：
+新页面或较大重排时简要说明当前对象、主任务、参考页面、布局与操作位置，再进入实现；普通修复可直接沿用已有结构。
 
-```text
-Surface lane:
-Current object:
-Primary user task:
-First visual anchor:
-Main layout:
-Information hierarchy:
-State expression:
-Action area:
-Density budget:
-Card / surface budget:
-Color / personality note:
-Anti-pattern to avoid:
-```
-
-然后再进入真实页面审计：
-
-1. 对照本 North Star 判断页面气质是否正确。
-2. 对照具体 surface 文档判断信息结构是否正确。
-3. 对照 `ui-governance.md` 判断 shell、primitive 和 token 是否复用得当。
-4. 对照 `ui-agent-contract.md` 做密度、卡片、字号、圆角、阴影和窄窗口门禁。
-5. 在 `1100x760`、`820x620`、`560x420` 三档桌面窗口验证真实页面。
+1. 从已认可页面选择最近的任务类型，并在浏览器中观察真实状态。
+2. 按具体 surface 文档确认产品信息与交互边界。
+3. 按 `ui-governance.md` 复用适用 token、shell 与 primitive。
+4. 用 `ui-agent-contract.md` 检查交互、可读性和窗口缩小行为；数值预算不作为审美裁判。
+5. 有意义的视觉变化在 `1100x760`、`820x620`、`560x420` 三档桌面窗口验证真实页面。
 
 ## 禁止模式
 
@@ -185,8 +172,8 @@ Anti-pattern to avoid:
 
 - Apple 官网式 hero 或产品发布页节奏。
 - 单一 Apple Blue 作为无条件主强调色。
-- section card stack。
-- card-in-card。
+- 没有对象边界或主次的 section card stack。
+- 没有功能用途的层层卡片嵌套；画布节点、资源与检查器可按对象边界分组。
 - 装饰性 radial-gradient、orbs、blob、mesh background。
 - 过大的圆角、大阴影、漂浮卡片。
 - 灰字长说明替代结构层级。
@@ -197,8 +184,9 @@ Anti-pattern to avoid:
 ## 与其他设计文档的关系
 
 - `ui-north-star.md`：当前最高层 UI 气质和治理原则。
-- `ui-agent-contract.md`：Agent 执行 UI 工作时的短硬门禁。
-- `ui-governance.md`：shared token、app shell、primitive 和 playground 审阅入口。
+- `ui-agent-contract.md`：Agent 执行 UI 工作时的参考顺序与交互质量要求。
+- `ui-reference-surfaces.md`：用户认可的真实页面、代码地图与参考维护方式。
+- `ui-governance.md`：shared token、app shell、primitive 和组件状态审阅入口。
 - `modern-desktop-tool-ui-design.md`：长期设置、authoring 和工具窗口的结构规则。
 - 具体 surface 文档：控制台、聊天、Hatch、右键菜单、桌宠卡片等页面级边界。
 - `history/apple-inspired-design-reference.md`：旧 Apple-inspired 参考，仅作历史追溯。

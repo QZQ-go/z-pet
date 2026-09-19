@@ -124,7 +124,7 @@ async function runChatEmitterSmoke(root: HTMLElement): Promise<void> {
 async function runMainRuntimeSmoke(root: HTMLElement): Promise<void> {
 	const context = await createDefaultPetBootstrapContext();
 
-	mountPetApp(root, {
+	await mountPetApp(root, {
 		appearance: context.appearance,
 		installedAssetRegistry: context.installedAssetRegistry,
 	});

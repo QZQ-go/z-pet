@@ -152,7 +152,7 @@ export function createConsoleAiSettingsState(
 			aiSettingsFormStage =
 				nextAiSettingsFormMode === "create" ? "provider-selection" : "connection-form";
 			aiSettingsEditingConfigurationId =
-				nextAiSettingsFormMode === "edit" ? editingConfigurationId : null;
+				nextAiSettingsFormMode === "edit" || nextAiSettingsFormMode === "add-model" ? editingConfigurationId : null;
 			aiSettingsFormHasDraftApiKey = false;
 			openAiConfigurationMenuId = null;
 		},

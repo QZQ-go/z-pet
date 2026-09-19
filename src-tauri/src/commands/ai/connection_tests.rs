@@ -9,9 +9,9 @@ use super::routing::{
     endpoint_kind_for_api_format, map_ai_http_status, map_ai_transport_error,
     normalize_anthropic_messages_base_url, normalize_gemini_generate_content_base_url,
     normalize_legacy_ai_provider_input, normalize_openai_compatible_base_url,
-    redact_ai_connection_base_url, redact_native_ai_base_url, redact_url_origin,
-    resolve_native_ai_api_format, strip_known_ai_endpoint_suffixes, validate_ai_provider_id,
-    wecode_model_candidates,
+    opencode_go_session_header, redact_ai_connection_base_url, redact_native_ai_base_url,
+    redact_url_origin, resolve_native_ai_api_format, strip_known_ai_endpoint_suffixes,
+    validate_ai_provider_id, wecode_model_candidates,
 };
 use super::types::{
     is_ai_credential_required, AiConnectionDiagnostic, AnthropicContentPart, AnthropicMessage,
@@ -75,19 +75,24 @@ pub(crate) async fn ai_test_connection(
 
     let api_key = match credential {
         Some(api_key) => api_key,
-        None if !credential_required && provider_id == "openai-compatible" && api_format == "openai-chat-completions" => String::new(),
+        None if !credential_required
+            && provider_id == "openai-compatible"
+            && api_format == "openai-chat-completions" =>
+        {
+            String::new()
+        }
         None => {
-        return Ok(AiConnectionDiagnostic {
-            ok: false,
-            provider_id,
-            model_id,
-            base_url: redacted_base_url,
-            api_format: api_format.clone(),
-            endpoint_kind: endpoint_kind.clone(),
-            credential_source: "missing".to_string(),
-            status_code: None,
-            error_kind: Some("missing-credential".to_string()),
-        });
+            return Ok(AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format: api_format.clone(),
+                endpoint_kind: endpoint_kind.clone(),
+                credential_source: "missing".to_string(),
+                status_code: None,
+                error_kind: Some("missing-credential".to_string()),
+            });
         }
     };
 
@@ -378,6 +383,9 @@ pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
         .json(&request_body);
     if !api_key.trim().is_empty() {
         request = request.bearer_auth(&api_key);
+    }
+    if let Some(session_id) = opencode_go_session_header(&normalized_base_url) {
+        request = request.header("x-opencode-session", session_id);
     }
     let response = match request.send().await {
         Ok(response) => response,
