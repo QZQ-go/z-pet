@@ -1295,10 +1295,23 @@
 }
 
 .pet-chat-stop {
-  color: var(--pet-ui-danger);
+  --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-ui-text) 82%, var(--pet-ui-surface));
+  --pet-ui-icon-button-hover-color: #fff;
+  --pet-ui-icon-button-hover-border: transparent;
+  --pet-ui-icon-button-hover-shadow: none;
+}
+
+.pet-chat-stop:hover:not(:disabled) {
+  transform: none;
+}
+
+.pet-chat-stop:focus-visible:not(:disabled) {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
 }
 
 .pet-chat-stop__icon {
+  grid-area: 1 / 1;
   width: 11px;
   height: 11px;
   border-radius: 2px;
