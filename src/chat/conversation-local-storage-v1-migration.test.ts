@@ -32,7 +32,7 @@ describe('localStorage v1 chat history migration', () => {
 					title: ' 旧历史 ',
 					createdAt: '2026-05-25T01:00:00.000Z',
 					updatedAt: '2026-05-25T01:05:00.000Z',
-					currentMessageId: 'missing-current-message',
+					currentMessageId: 'message-2',
 					messages: [
 						{
 							id: 'message-1',
@@ -48,8 +48,8 @@ describe('localStorage v1 chat history migration', () => {
 						{
 							id: 'message-2',
 							role: 'pet',
-							content: '悬空 parent 会被迁移时剥离。',
-							parentId: 'missing-message',
+							content: '父节点会被迁移保留。',
+							parentId: 'message-1',
 							createdAt: '2026-05-25T01:02:00.000Z',
 						},
 					],
@@ -73,7 +73,7 @@ describe('localStorage v1 chat history migration', () => {
 
 		expect(session?.title).toBe('旧历史');
 		expect(session?.modelSelection).toBeUndefined();
-		expect(session?.currentMessageId).toBeUndefined();
+		expect(session?.currentMessageId).toBe('message-2');
 		expect(session?.messages).toEqual([
 			expect.objectContaining({
 				id: 'message-1',
@@ -87,10 +87,11 @@ describe('localStorage v1 chat history migration', () => {
 			expect.objectContaining({
 				id: 'message-2',
 				role: 'assistant',
-				content: '悬空 parent 会被迁移时剥离。',
+				content: '父节点会被迁移保留。',
 			}),
 		]);
-		expect(session?.messages[1].parentId).toBeUndefined();
+		expect(session?.messages[1].parentId).toBe('message-1');
+		expect(session?.linearHistory).toBe(true);
 		expect(await store.getActiveSessionId()).toBe('session-legacy');
 		expect(driver.markLocalStorageV1Imported).toHaveBeenCalledTimes(1);
 	});
@@ -167,4 +168,38 @@ describe('localStorage v1 chat history migration', () => {
 		expect(appendMessage).toHaveBeenCalledTimes(1);
 		expect(driver.markLocalStorageV1Imported).not.toHaveBeenCalled();
 	});
+	it('rejects corrupt routes before writing any destination session', async () => {
+		const store = createMemoryConversationStore();
+		const driver = createMigrationDriver();
+		const result = await migrateLocalStorageV1ChatHistoryToSqlite({
+			storage: createStorageStub(JSON.stringify({ sessions: [
+				{ id: 'valid', title: 'valid', messages: [{ id: 'v1', role: 'user', content: 'valid' }] },
+				{ id: 'broken', title: 'broken', messages: [{ id: 'b1', parentId: 'missing', role: 'user', content: 'broken' }] },
+			] })), driver, store, historyKey: PET_CHAT_HISTORY_KEY,
+		});
+		expect(result.status).toBe('failed');
+		expect(await store.listSessions({ includeArchived: true })).toEqual([]);
+		expect(driver.markLocalStorageV1Imported).not.toHaveBeenCalled();
+	});
+
+	it('resumes an interrupted import without duplicating messages or archived alternatives', async () => {
+		const store = createMemoryConversationStore();
+		const driver = createMigrationDriver();
+		const storage = createStorageStub(JSON.stringify({ activeSessionId: 'legacy', sessions: [{
+			id: 'legacy', title: 'legacy', currentMessageId: 'a2', messages: [
+				{ id: 'a1', parentId: 'u', role: 'assistant', content: 'original answer' },
+				{ id: 'u', role: 'user', content: 'question' },
+				{ id: 'a2', parentId: 'u', role: 'assistant', content: 'selected answer' },
+			],
+		}] }));
+		await store.createSession({ id: 'legacy', legacyImport: true });
+		await store.appendMessage({ sessionId: 'legacy', id: 'u', role: 'user', content: 'question' });
+		const input = { storage, driver, store, historyKey: PET_CHAT_HISTORY_KEY };
+		expect((await migrateLocalStorageV1ChatHistoryToSqlite(input)).status).toBe('imported');
+		expect((await store.getSession({ sessionId: 'legacy' }))?.messages.map((message) => message.id)).toEqual(['u', 'a2']);
+		expect(await store.listSessions({ includeArchived: true })).toHaveLength(2);
+		expect((await migrateLocalStorageV1ChatHistoryToSqlite(input)).status).toBe('imported');
+		expect(await store.listSessions({ includeArchived: true })).toHaveLength(2);
+	});
+
 });

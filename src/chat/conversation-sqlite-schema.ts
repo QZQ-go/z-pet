@@ -1,4 +1,4 @@
-export const CHAT_DATABASE_SCHEMA_VERSION = 6;
+export const CHAT_DATABASE_SCHEMA_VERSION = 7;
 
 export const CHAT_DATABASE_MIGRATIONS: readonly string[] = [
 	`
@@ -106,6 +106,17 @@ ALTER TABLE chat_messages ADD COLUMN failure_stage TEXT;
 	`
 ALTER TABLE chat_sessions ADD COLUMN selected_configuration_id TEXT;
 ALTER TABLE chat_sessions ADD COLUMN selected_model_id TEXT;
+`,
+	`
+ALTER TABLE chat_sessions ADD COLUMN linear_history INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chat_sessions ADD COLUMN history_revision INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE chat_sessions ADD COLUMN forked_from_session_id TEXT;
+ALTER TABLE chat_sessions ADD COLUMN forked_from_message_id TEXT;
+ALTER TABLE chat_messages ADD COLUMN sequence INTEGER;
+ALTER TABLE chat_messages ADD COLUMN origin_session_id TEXT;
+ALTER TABLE chat_messages ADD COLUMN origin_message_id TEXT;
+ALTER TABLE chat_messages ADD COLUMN work_request_id TEXT;
+CREATE UNIQUE INDEX idx_chat_messages_session_sequence ON chat_messages(session_id, sequence);
 `,
 ];
 

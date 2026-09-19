@@ -21,6 +21,7 @@ export interface PetChatSessionSearchController {
 
 export interface CreatePetChatSessionSearchControllerOptions {
 	conversationStore?: ConversationStore;
+	getIncludeArchived?: () => boolean;
 	onResultsChanged: () => void;
 }
 
@@ -39,6 +40,7 @@ export interface GetSessionSearchOrderedSessionsInput {
 
 export function createPetChatSessionSearchController({
 	conversationStore,
+	getIncludeArchived,
 	onResultsChanged,
 }: CreatePetChatSessionSearchControllerOptions): PetChatSessionSearchController {
 	let query = '';
@@ -59,7 +61,7 @@ export function createPetChatSessionSearchController({
 		}
 
 		status = 'loading';
-		void conversationStore.searchMessages({ query: normalizedQuery, limit: 40 }).then((nextResults) => {
+		void conversationStore.searchMessages({ query: normalizedQuery, limit: 40, ...(getIncludeArchived?.() ? { includeArchived: true } : {}) }).then((nextResults) => {
 			if (currentRequestId !== requestId) {
 				return;
 			}

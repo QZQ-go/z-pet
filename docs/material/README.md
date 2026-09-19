@@ -30,6 +30,8 @@
 
 ## 调查报告
 
+- [OpenBitFun 消息编辑、回退与分支会话调查](./reports/openbitfun-chat-edit-rollback-research-2026-09-19.md)：核对编辑回退与显式 fork，分析 z-pet 消息树、搜索、附件与工作记录的线性化影响；实施方案为提案。
+
 - [OpenBitFun 工作流程 UI 调研](./reports/openbitfun-work-timeline-research-2026-09-19.md)：固定上游源码，核对顺序、命令展开 / 收起与滚动行为，并记录 z-pet 轮次时间线改造。
 
 - [桌宠 Web Search 开源实现调查](./reports/web-search-open-source-research-2026-09-19.md)：固定 Cherry Studio / OpenCode / Open WebUI / OpenClaw 源码版本，比较免 Key 搜索路线并验证 Exa 匿名入口。

@@ -219,11 +219,23 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 聊天历史持久化属于聊天 surface 的本地应用状态，不属于 provider stream、凭据边界或长期记忆系统。
 
-当前聊天历史持久化已进入 `ConversationStore` typed API 路线：`src/chat/conversation-store.ts` 定义 Promise 型领域接口，聊天 UI 只通过会话、会话模型选择、消息、附件、当前分支、active session 和消息搜索等领域操作读写历史，不直接访问 SQL。Tauri 环境默认使用 `src/chat/conversation-tauri-sqlite-store.ts` 经 native command 访问本机 SQLite；数据库文件位于 app local data 的 `chat/chat.sqlite`，schema / CRUD / search / active session marker 由 `src-tauri/src/commands/chat_database.rs` 负责。图片附件 metadata 存在 `chat_attachments`，文件保存在 app local data 的 `chat/attachments/<session-id>/...`，数据库只保存相对 `storage_ref` 和低敏 metadata，不保存用户原始绝对路径或 provider raw payload。聊天窗口的会话搜索会调用 `ConversationStore.searchMessages()` 查询本机消息内容命中，但搜索结果只用于会话列表定位和预览，不会把 provider raw payload、SQL 或数据库路径暴露给 UI。
+当前聊天历史持久化已进入 `ConversationStore` typed API 路线：`src/chat/conversation-store.ts` 定义 Promise 型领域接口，聊天 UI 只通过会话、会话模型选择、消息、附件、尾部替换、显式会话分支、active session 和消息搜索等领域操作读写历史，不直接访问 SQL。Tauri 环境默认使用 `src/chat/conversation-tauri-sqlite-store.ts` 经 native command 访问本机 SQLite；数据库文件位于 app local data 的 `chat/chat.sqlite`，schema / CRUD / search / active session marker 由 `src-tauri/src/commands/chat_database.rs` 负责。图片附件 metadata 存在 `chat_attachments`，文件保存在 app local data 的 `chat/attachments/<session-id>/...`，数据库只保存相对 `storage_ref` 和低敏 metadata，不保存用户原始绝对路径或 provider raw payload。聊天窗口的会话搜索会调用 `ConversationStore.searchMessages()` 查询本机消息内容命中，但搜索结果只用于会话列表定位和预览，不会把 provider raw payload、SQL 或数据库路径暴露给 UI。
 
 会话模型选择使用 `modelSelection: { configurationId, modelId }`，与 app-scoped 的 `defaultChatModel`、`lastUsedModel` 和连接测试模型分别保存。SQLite schema v6 通过增量迁移给 `chat_sessions` 增加可空的 `selected_configuration_id` 与 `selected_model_id` 两列，保留已有会话、消息和分支；TS 迁移声明与 Rust native schema 必须一致。`ConversationStore.setSessionModel()` 经 `chat_set_session_model` 写入选择，内存 store、历史兼容 adapter、SQLite driver 和会话读取共同遵守该契约。会话只保存非敏感引用，请求时再从 AI settings 解析连接地址、凭据引用和模型 metadata，不把 API key 或完整连接快照复制进历史。
 
 新会话或尚无选择的旧会话优先使用显式新会话默认模型，其次最近使用模型；没有历史显式选择且只有一个候选时可初始化该候选。初始化后将选择持久化，后续 app 默认或最近使用变化不覆盖已有会话；分叉会话继承原会话的选择。用户在聊天内选择模型时，同时持久化该会话选择并更新 app 最近使用记录。已有显式引用失效时保留引用，提示重选并阻止请求，不从其他连接静默补齐。保存、编辑和测试 AI 连接不改写已有会话选择。
+
+2026-09-19 起，schema v7 使用 `linear_history`、`history_revision` 和消息 `sequence` 表达单会话顺序历史；`parent_id` / `current_message_id` 仅保留兼容及邻接引用，不承担新版本分叉。顺序会话仅允许在当前尾部追加，摘要、计数、搜索和模型上下文均来自同一有效消息列表。
+
+`ConversationStore.replaceTail()` 经 `chat_replace_tail` 在 SQLite IMMEDIATE transaction 内校验预期 revision 与完整消息 ID 列表，删除含目标消息的后缀并可选插入新身份的替换消息。编辑、重生成和重试共用此边界；正常追加和流式更新也携带预期 revision。前端等待已有写入和用户消息持久化成功才更新当前历史并发起请求，失败保留草稿。标题回调校验生成时的消息身份 / revision，数据库标题更新同时条件检查 revision、更新时间和标题来源，避免迟到更新覆盖新的路线。
+
+`forkSession()` / `chat_fork_session` 复制截至指定消息的前缀，产生新会话、消息和附件 ID，继承 suite / model selection，以 `forkedFrom` 与消息 `origin` 保存来源。native 先准备独立附件文件，数据库事务成功后提交；失败清理文件，pending 标记支持启动回收，清理失败保留重试标记。删除会话附件目录前核对活跃引用。同会话编辑可复用原附件文件；被移除尾部的孤立文件暂留至会话删除，不因一次编辑误删其他引用。
+
+旧会话由 `linearizeSession()` / `chat_linearize_session` 幂等迁移。先验证所有父链、重复 ID、循环和当前指针；损坏历史报错并保留。当前选中路径原位保存，即使指针停在中间也不擅自延长；其他完整路径转换为归档会话。迁移前在 `chat/history-backups/legacy-*/` 写入该来源会话的 SQL、附件副本与 SHA-256 清单，成功备份后才提交历史变更。备份是单会话恢复材料，并非整库快照；恢复应先导入隔离数据库核对，不直接覆盖在线数据库。备份和归档默认保留，因此迁移不承诺总磁盘体积下降。
+
+内存 store 与历史 adapter 服从同一线性契约；adapter 按底层 store 串行提交完整快照，保存失败不返回成功，`linearHistoryVersion: 1` 不再沿用旧 50 会话 / 200 消息截断，迁移前原树保留在 `legacyBackups`。localStorage 导入先验证全部原树，按父先子后顺序导入，支持中断续导；原始 key 保留。
+
+新回复 metadata 的低敏 `workRequestId` 精确指向执行尝试；没有 dispatch 的重生成明确排除旧工作记录。分支复制的工作按 `origin` 只读呈现，不能审批、停止或重新执行来源任务；删除聊天尾部不会删除独立的 native 工作审计。
 
 会话自动标题也属于聊天历史持久化，不属于 runtime event stream。`chat_sessions` 保存 `title_source`、`title_generated_at`、`title_generation_model_id` 和 `title_generation_error_code` 这类 session-level 低敏 metadata；UI、fallback 标题和后台 title task 都只能通过 `ConversationStore.updateSessionTitle()` 条件写回，避免覆盖 `user-renamed` 标题。title task 可以在用户显式配置标题优化模型后读取当前可见链路的少量用户可见文本和图片数量摘要，但不会新增聊天消息、不会派发 `pet-emotion-suggested` / `pet-action-suggested`、不会触发 thinking presence，也不会保存 provider raw payload、完整请求 / 响应、trace raw payload、Authorization、API key、附件 data URL、`storage_ref` 或本机绝对路径。
 

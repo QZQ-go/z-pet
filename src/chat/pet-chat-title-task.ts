@@ -91,6 +91,7 @@ export function queueConversationTitleTask({
 	}
 
 	const expectedUpdatedAt = session.updatedAt;
+	const expectedHistoryRevision = session.historyRevision;
 	const fallbackTitle = getPersistedSessionTitle(session);
 
 	void titleGenerator({
@@ -108,7 +109,10 @@ export function queueConversationTitleTask({
 		},
 	}).then((result) => {
 		const currentSession = getSessionById(sessionId);
-		if (!currentSession || currentSession.titleSource !== 'first-user-message' || currentSession.updatedAt !== expectedUpdatedAt) {
+		if (!currentSession || currentSession.titleSource !== 'first-user-message'
+			|| currentSession.updatedAt !== expectedUpdatedAt
+			|| currentSession.historyRevision !== expectedHistoryRevision
+			|| !currentSession.messages.some((message) => message.id === assistantMessageId)) {
 			return;
 		}
 

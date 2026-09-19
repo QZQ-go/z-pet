@@ -3,7 +3,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use super::{
     connection::create_unique_chat_id,
     messages::list_chat_messages_for_session,
-    rows::{collect_rows, read_chat_model_selection, read_chat_session_summary},
+    rows::{collect_rows, read_chat_model_selection, read_chat_origin, read_chat_session_summary},
     sanitize::{
         current_timestamp, infer_chat_session_title_source, normalize_limit, normalize_offset,
         sanitize_chat_session_title_source, sanitize_optional_string, sanitize_required_string,
@@ -40,11 +40,12 @@ pub(super) fn list_chat_sessions(
                  SELECT content
                  FROM chat_messages AS pm
                  WHERE pm.session_id = s.id AND trim(pm.content) != ''
-                 ORDER BY pm.created_at DESC
+                 ORDER BY pm.sequence DESC, pm.created_at DESC, pm.rowid DESC
                  LIMIT 1
                ) AS preview,
                s.selected_configuration_id,
-               s.selected_model_id
+               s.selected_model_id,
+               s.linear_history, s.history_revision, s.forked_from_session_id, s.forked_from_message_id
              FROM chat_sessions AS s
              LEFT JOIN chat_messages AS m ON m.session_id = s.id
              WHERE (?1 = 1 OR s.archived_at IS NULL)
@@ -83,7 +84,8 @@ pub(super) fn get_chat_session(
                current_message_id,
                archived_at,
                selected_configuration_id,
-               selected_model_id
+               selected_model_id,
+               linear_history, history_revision, forked_from_session_id, forked_from_message_id
              FROM chat_sessions
              WHERE id = ?1",
             [session_id],
@@ -102,6 +104,9 @@ pub(super) fn get_chat_session(
                     archived_at: row.get(10)?,
                     model_selection: read_chat_model_selection(row, 11)?,
                     messages: Vec::new(),
+                    linear_history: row.get::<_, i64>(13)? != 0,
+                    history_revision: row.get(14)?,
+                    forked_from: read_chat_origin(row, 15)?,
                 })
             },
         )
@@ -121,6 +126,11 @@ pub(super) fn create_chat_session(
     connection: &mut Connection,
     input: &ChatCreateSessionInput,
 ) -> Result<ChatSession, String> {
+    let linear_history = if input.legacy_import.unwrap_or(false) {
+        0
+    } else {
+        1
+    };
     let explicit_id = input.id.as_deref().is_some_and(|id| !id.trim().is_empty());
     let id = if explicit_id {
         sanitize_required_string(
@@ -167,9 +177,10 @@ pub(super) fn create_chat_session(
                    created_at,
                    updated_at,
                    selected_configuration_id,
-                   selected_model_id
+                   selected_model_id,
+                   linear_history
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10, ?11)
                  ON CONFLICT(id) DO UPDATE SET
                    title = CASE
                      WHEN chat_sessions.title_source = 'user-renamed' THEN chat_sessions.title
@@ -205,7 +216,8 @@ pub(super) fn create_chat_session(
                     suite_id,
                     created_at,
                     selected_configuration_id,
-                    selected_model_id
+                    selected_model_id,
+                   linear_history
                 ],
             )
             .map_err(|error| error.to_string())?;
@@ -223,9 +235,10 @@ pub(super) fn create_chat_session(
                    created_at,
                    updated_at,
                    selected_configuration_id,
-                   selected_model_id
+                   selected_model_id,
+                   linear_history
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10, ?11)",
                 params![
                     id,
                     title,
@@ -236,7 +249,8 @@ pub(super) fn create_chat_session(
                     suite_id,
                     created_at,
                     selected_configuration_id,
-                    selected_model_id
+                    selected_model_id,
+                    linear_history
                 ],
             )
             .map_err(|error| error.to_string())?;
@@ -356,7 +370,7 @@ pub(super) fn update_chat_session_title(
         });
     }
 
-    connection
+    let updated_count = connection
         .execute(
             "UPDATE chat_sessions
              SET title = ?2,
@@ -365,7 +379,10 @@ pub(super) fn update_chat_session_title(
                  title_generation_model_id = ?5,
                  title_generation_error_code = ?6,
                  updated_at = ?7
-             WHERE id = ?1",
+             WHERE id = ?1
+               AND (?8 IS NULL OR history_revision = ?8)
+               AND (?9 IS NULL OR updated_at = ?9)
+               AND title_source = ?10",
             params![
                 session_id,
                 title,
@@ -373,13 +390,16 @@ pub(super) fn update_chat_session_title(
                 title_generated_at,
                 title_generation_model_id,
                 title_generation_error_code,
-                updated_at
+                updated_at,
+                input.expected_history_revision,
+                expected_updated_at,
+                existing_session.title_source
             ],
         )
         .map_err(|error| error.to_string())?;
 
     Ok(ChatUpdateSessionTitleResult {
-        applied: true,
+        applied: updated_count > 0,
         session: get_chat_session(connection, &input.session_id)?,
     })
 }

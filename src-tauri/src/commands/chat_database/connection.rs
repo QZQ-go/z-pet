@@ -35,9 +35,13 @@ pub(super) fn initialize_chat_database_at_path(
 
     let mut connection = Connection::open(database_path).map_err(|error| error.to_string())?;
     connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|error| error.to_string())?;
+    connection
         .pragma_update(None, "foreign_keys", "ON")
         .map_err(|error| error.to_string())?;
     run_chat_database_migrations(&mut connection)?;
+    super::linear_history::recover_prepared_history_files(&mut connection, parent)?;
 
     Ok(ChatDatabaseStatus {
         path: database_path.to_string_lossy().into_owned(),
@@ -55,6 +59,9 @@ pub(super) fn open_chat_database_connection(
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
 
     let mut connection = Connection::open(database_path).map_err(|error| error.to_string())?;
+    connection
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .map_err(|error| error.to_string())?;
     connection
         .pragma_update(None, "foreign_keys", "ON")
         .map_err(|error| error.to_string())?;

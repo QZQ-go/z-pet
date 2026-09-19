@@ -64,6 +64,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let visibleTaskId: string | undefined;
   let messages: readonly PetChatMessage[] | undefined;
   const requestTurns = new Map<string, { conversationId: string; messageId: string }>();
+  const pendingAttempts = new Map<string, string | null>();
   let observedWorkTaskIds = new Set<string>();
   let lastToolbarHtml = '';
   let lastCapabilityHtml = '';
@@ -92,14 +93,25 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   function taskForMessage(messageId: string): AssistantTask | undefined {
     const index = messages?.findIndex((message) => message.id === messageId) ?? -1;
+    const message = index >= 0 ? messages?.[index] : undefined;
     const reply = index >= 0 ? messages?.[index + 1] : undefined;
-    return snapshot?.tasks.filter((task) => {
+    const pending = pendingAttempts.get(`${conversationId}/${messageId}`);
+    const requestId = reply?.role === 'pet' ? reply.metadata?.workRequestId : pending;
+    if (requestId !== undefined) {
+      return requestId ? snapshot?.tasks.find((task) => task.id === requestId && observedWorkTaskIds.has(task.id)) : undefined;
+    }
+    const origin = message?.origin;
+    // A fork ending at a user message has not copied or executed its answer.
+    if (origin && (!reply || reply.role !== 'pet')) return undefined;
+    const candidates = snapshot?.tasks.filter((task) => {
       const turn = task.conversationId ? task : requestTurns.get(task.id);
-      return turn?.conversationId === conversationId && turn?.messageId === messageId
+      return ((turn?.conversationId === conversationId && turn?.messageId === messageId)
+        || (origin && turn?.conversationId === origin.sessionId && turn?.messageId === origin.messageId))
         && observedWorkTaskIds.has(task.id)
         // Regenerations share a user message: keep an older selected reply with its attempt.
         && (!reply || reply.role !== 'pet' || task.startedAt <= reply.createdAt);
-    }).sort((a, b) => b.startedAt - a.startedAt)[0];
+    });
+    return candidates?.sort((a, b) => b.startedAt - a.startedAt)[0];
   }
 
   function disclosureAttributes(id: string, defaultOpen = false): string {
@@ -201,16 +213,16 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     return failures ? `${summary} · ${failures} 项失败` : summary;
   }
 
-  function taskHtml(task: AssistantTask): string {
+  function taskHtml(task: AssistantTask, readOnly = false): string {
     const outputs = task.operations.flatMap((operation) => {
       const path = assistantOperationResultPath(operation);
       return path && operation.tool !== 'bash' ? [{ path }] : [];
     });
     const uniqueOutputs = [...new Map(outputs.map((output) => [output.path, output])).values()];
     const id = `task-${task.id}`;
-    return `<section class="pet-chat-assistant__task" data-assistant-task="${escapeHtml(task.id)}" data-assistant-task-status="${task.status}" aria-label="工作过程">
-      <div class="pet-chat-assistant__execution-row"><details class="pet-ui-disclosure pet-chat-assistant__execution" ${disclosureAttributes(id, isAssistantTaskActive(task) || task.status === 'failed')}><summary class="pet-ui-disclosure__summary pet-chat-assistant__execution-summary" data-assistant-focus="${escapeHtml(id)}">${executionIcon(task.status)}<span class="pet-chat-assistant__execution-label" role="status">${STATUS_LABELS[task.status]}</span><span class="pet-chat-assistant__execution-meta">${escapeHtml(executionSummary(task))}</span>${task.finishedAt && task.finishedAt >= task.startedAt ? `<span class="pet-chat-assistant__duration">${formatDuration(task.finishedAt - task.startedAt)}</span>` : ''}</summary><div class="pet-chat-assistant__execution-body">${operationsHtml(task.operations, task.status)}${task.status === 'cancelled' || task.status === 'interrupted' ? '<p class="pet-chat-assistant__notice">已完成的修改与成果保留；不会自动继续。</p>' : ''}</div></details>${isAssistantTaskActive(task) ? `<button class="pet-ui-button pet-ui-button--ghost pet-chat-assistant__stop" data-assistant-stop="${escapeHtml(task.id)}" data-assistant-focus="stop-${escapeHtml(task.id)}" type="button"${pendingAction ? ' disabled' : ''}>停止</button>` : ''}</div>
-      ${task.approval && task.status === 'waiting-approval' ? approvalHtml(task, task.approval) : ''}
+    return `<section class="pet-chat-assistant__task" data-assistant-task="${escapeHtml(task.id)}" data-assistant-task-status="${task.status}" aria-label="工作过程">${readOnly ? '<p class="pet-chat-assistant__notice">来源对话的工作记录</p>' : ''}
+      <div class="pet-chat-assistant__execution-row"><details class="pet-ui-disclosure pet-chat-assistant__execution" ${disclosureAttributes(id, isAssistantTaskActive(task) || task.status === 'failed')}><summary class="pet-ui-disclosure__summary pet-chat-assistant__execution-summary" data-assistant-focus="${escapeHtml(id)}">${executionIcon(task.status)}<span class="pet-chat-assistant__execution-label" role="status">${STATUS_LABELS[task.status]}</span><span class="pet-chat-assistant__execution-meta">${escapeHtml(executionSummary(task))}</span>${task.finishedAt && task.finishedAt >= task.startedAt ? `<span class="pet-chat-assistant__duration">${formatDuration(task.finishedAt - task.startedAt)}</span>` : ''}</summary><div class="pet-chat-assistant__execution-body">${operationsHtml(task.operations, task.status)}${task.status === 'cancelled' || task.status === 'interrupted' ? '<p class="pet-chat-assistant__notice">已完成的修改与成果保留；不会自动继续。</p>' : ''}</div></details>${!readOnly && isAssistantTaskActive(task) ? `<button class="pet-ui-button pet-ui-button--ghost pet-chat-assistant__stop" data-assistant-stop="${escapeHtml(task.id)}" data-assistant-focus="stop-${escapeHtml(task.id)}" type="button"${pendingAction ? ' disabled' : ''}>停止</button>` : ''}</div>
+      ${!readOnly && task.approval && task.status === 'waiting-approval' ? approvalHtml(task, task.approval) : ''}
       ${uniqueOutputs.length ? `<ul class="pet-chat-assistant__files" aria-label="本次成果">${uniqueOutputs.map((output) => `<li><span class="pet-chat-assistant__filename">${escapeHtml(pathName(output.path))}</span>${resultButtons(output.path, task.id)}</li>`).join('')}</ul>` : ''}
     </section>`;
   }
@@ -222,11 +234,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
 
   function activityHtml(messageId?: string): string {
     const task = messageId ? taskForMessage(messageId) : currentTask();
-    return `<div class="pet-chat-assistant__activity" data-chat-assistant-activity="${escapeHtml(messageId ?? '')}">${!messageId && error ? `<div class="pet-chat-assistant__error" role="status"><span>${escapeHtml(error)}</span><button class="pet-ui-button pet-ui-button--ghost" data-assistant-retry data-assistant-focus="retry" type="button">重试</button></div>` : ''}${task ? taskHtml(task) : ''}</div>`;
+    return `<div class="pet-chat-assistant__activity" data-chat-assistant-activity="${escapeHtml(messageId ?? '')}">${!messageId && error ? `<div class="pet-chat-assistant__error" role="status"><span>${escapeHtml(error)}</span><button class="pet-ui-button pet-ui-button--ghost" data-assistant-retry data-assistant-focus="retry" type="button">重试</button></div>` : ''}${task ? taskHtml(task, Boolean(messageId && messages?.find((message) => message.id === messageId)?.origin && task.conversationId !== conversationId)) : ''}</div>`;
   }
 
   function activityKey(): string {
-    return JSON.stringify([snapshot?.tasks, [...requestTurns], conversationId, messages?.map(({ id, createdAt }) => [id, createdAt]), pendingAction, error]);
+    return JSON.stringify([snapshot?.tasks, [...requestTurns], conversationId, messages?.map(({ id, createdAt, metadata, origin }) => [id, createdAt, metadata?.workRequestId, origin]), [...pendingAttempts], pendingAction, error]);
   }
 
   function renderSlots(): void {
@@ -506,8 +518,14 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     },
     refresh,
     rememberDisclosures,
+    hasWork(messageId: string) { return Boolean(taskForMessage(messageId)); },
+    beginAttempt(messageId: string) {
+      pendingAttempts.set(`${conversationId}/${messageId}`, null);
+      renderSlots();
+    },
     registerRequest(requestId: string, origin: { conversationId: string; messageId: string }) {
       requestTurns.set(requestId, origin);
+      pendingAttempts.set(`${origin.conversationId}/${origin.messageId}`, requestId);
       renderSlots();
     },
     setConversation(nextId: string, nextMessages?: readonly PetChatMessage[]) {

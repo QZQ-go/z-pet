@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import { runConversationStoreContractTests } from './conversation-store.contract.test';
 import type {
+	LinearizeSessionInput,
+	ReplaceTailInput,
+	ForkSessionInput,
+	SetSessionArchivedInput,
 	ActiveSessionInput,
 	AppendActionEventInput,
 	AppendMessageInput,
@@ -184,6 +188,14 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 		const input = args?.input;
 
 		switch (command) {
+			case 'chat_linearize_session':
+				return await memoryStore.linearizeSession(input as LinearizeSessionInput) as T;
+			case 'chat_replace_tail':
+				return await memoryStore.replaceTail(input as ReplaceTailInput) as T;
+			case 'chat_fork_session':
+				return await memoryStore.forkSession(input as ForkSessionInput) as T;
+			case 'chat_set_session_archived':
+				return await memoryStore.setSessionArchived(input as SetSessionArchivedInput) as T;
 			case 'initialize_chat_database':
 				return {
 					path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',

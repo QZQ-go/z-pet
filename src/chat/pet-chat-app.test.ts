@@ -930,6 +930,7 @@ describe("pet-chat-app", () => {
 	it("keeps a temporary conversation mounted when async history loading fails", async () => {
 		const root = document.createElement("div");
 		const failingStore: ConversationStore = {
+			...createMemoryConversationStore(),
 			listSessions: async () => {
 				throw new Error("database unavailable");
 			},
@@ -3267,7 +3268,7 @@ describe("pet-chat-app", () => {
 		expect(writeText).toHaveBeenCalledWith("const answer = 42;");
 	});
 
-	it("edits a user message into a sibling branch and can switch back", async () => {
+	it("replaces an edited user message and its reply in the same linear conversation", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore();
 		const submittedMessages: unknown[] = [];
@@ -3304,6 +3305,8 @@ describe("pet-chat-app", () => {
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
 		await vi.waitFor(() => expect(root.textContent).toContain("旧回复"));
+		const originalSessionId = currentSessionId(root);
+		const originalMessageIds = [visibleMessageId(root), visibleMessageId(root, 1)];
 
 		const draft = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
 		draft.value = "尚未发送的草稿";
@@ -3340,21 +3343,13 @@ describe("pet-chat-app", () => {
 
 		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("尚未发送的草稿");
 		const snapshot = chatHistoryStore.getSnapshot();
+		expect(snapshot.sessions).toHaveLength(1);
+		expect(snapshot.sessions[0]?.id).toBe(originalSessionId);
 		expect(snapshot.sessions[0]?.messages.map((message) => ({
 			role: message.role,
 			content: message.content,
 			parentId: message.parentId,
 		}))).toEqual([
-			{
-				role: "user",
-				content: "旧问题",
-				parentId: undefined,
-			},
-			{
-				role: "assistant",
-				content: "旧回复",
-				parentId: snapshot.sessions[0]?.messages[0]?.id,
-			},
 			{
 				role: "user",
 				content: "新问题",
@@ -3363,25 +3358,14 @@ describe("pet-chat-app", () => {
 			{
 				role: "assistant",
 				content: "新回复",
-				parentId: snapshot.sessions[0]?.messages[2]?.id,
+				parentId: snapshot.sessions[0]?.messages[0]?.id,
 			},
 		]);
-		expect(new Set(snapshot.sessions[0]?.messages.map((message) => message.id)).size).toBe(4);
-		expect(snapshot.sessions[0]?.currentMessageId).toBe(snapshot.sessions[0]?.messages[3]?.id);
-		expect(root.querySelector("[data-chat-branch-switcher]")?.textContent).toContain(
-			"2 / 2",
-		);
-
-		root.querySelector<HTMLButtonElement>("[data-chat-branch-previous]")?.click();
-
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("旧问题");
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("旧回复");
-		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("新问题");
-		await vi.waitFor(() => {
-			expect(chatHistoryStore.getSnapshot().sessions[0]?.currentMessageId).toBe(
-				snapshot.sessions[0]?.messages[1]?.id,
-			);
-		});
+		expect(new Set(snapshot.sessions[0]?.messages.map((message) => message.id)).size).toBe(2);
+		expect(snapshot.sessions[0]?.messages.some((message) => originalMessageIds.includes(message.id))).toBe(false);
+		expect(snapshot.sessions[0]?.currentMessageId).toBe(snapshot.sessions[0]?.messages[1]?.id);
+		expect(root.querySelector("[data-chat-branch-switcher]")).toBeNull();
+		expect(root.querySelector('[data-chat-message="user"] [data-chat-fork-message]')).not.toBeNull();
 	});
 
 	it("regenerates the latest assistant reply from the same model context", async () => {
@@ -3421,6 +3405,8 @@ describe("pet-chat-app", () => {
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
 		await vi.waitFor(() => expect(root.textContent).toContain("第一版回复"));
+		const originalUserMessageId = visibleMessageId(root);
+		const originalReplyMessageId = visibleMessageId(root, 1);
 
 		root
 			.querySelector<HTMLButtonElement>(
@@ -3443,12 +3429,12 @@ describe("pet-chat-app", () => {
 			parentId: message.parentId,
 		}))).toEqual([
 			{ role: "user", content: "再说一次", parentId: undefined },
-			{ role: "assistant", content: "第一版回复", parentId: visibleMessageId(root) },
 			{ role: "assistant", content: "第二版回复", parentId: visibleMessageId(root) },
 		]);
-		expect(root.querySelector("[data-chat-branch-switcher]")?.textContent).toContain(
-			"2 / 2",
-		);
+		expect(visibleMessageId(root)).toBe(originalUserMessageId);
+		expect(visibleMessageId(root, 1)).not.toBe(originalReplyMessageId);
+		expect(chatHistoryStore.getSnapshot().sessions[0]?.messages.some((message) => message.id === originalReplyMessageId)).toBe(false);
+		expect(root.querySelector("[data-chat-branch-switcher]")).toBeNull();
 	});
 
 	it("forwards pet emotion suggestions without adding chat history messages", async () => {
@@ -3690,6 +3676,7 @@ describe("pet-chat-app", () => {
 		const onPetActionSuggested = vi.fn();
 		const backingStore = createMemoryConversationStore();
 		const flakyStore: ConversationStore = {
+			...backingStore,
 			listSessions: (input) => backingStore.listSessions(input),
 			getSession: (input) => backingStore.getSession(input),
 			createSession: (input) => backingStore.createSession(input),
@@ -4940,9 +4927,10 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("keeps streamed replies visible when async conversation persistence fails", async () => {
+	it("keeps the composer draft and does not request a reply when saving the user message fails", async () => {
 		const root = document.createElement("div");
 		const failingStore: ConversationStore = {
+			...createMemoryConversationStore(),
 			listSessions: async () => [],
 			getSession: async () => undefined,
 			createSession: async () => {
@@ -4999,12 +4987,12 @@ describe("pet-chat-app", () => {
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-				"持久化失败也能显示。",
+				"消息尚未保存",
 			);
 		});
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"数据库临时失败怎么办？",
-		);
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("数据库临时失败怎么办？");
+		expect(root.querySelectorAll("article[data-chat-message]")).toHaveLength(0);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("持久化失败也能显示。");
 	});
 
 	it("retries session creation after a recoverable persistence failure", async () => {
@@ -5012,6 +5000,7 @@ describe("pet-chat-app", () => {
 		const backingStore = createMemoryConversationStore();
 		let createAttempts = 0;
 		const flakyStore: ConversationStore = {
+			...backingStore,
 			listSessions: (input) => backingStore.listSessions(input),
 			getSession: (input) => backingStore.getSession(input),
 			async createSession(input) {
@@ -5048,6 +5037,9 @@ describe("pet-chat-app", () => {
 		input.value = "第一次保存会失败";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
+		await vi.waitFor(() => expect(root.textContent).toContain("消息尚未保存"));
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("第一次保存会失败");
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
 		await vi.advanceTimersByTimeAsync(650);
 
 		await vi.waitFor(async () => {
@@ -5055,9 +5047,13 @@ describe("pet-chat-app", () => {
 			expect(summaries).toHaveLength(1);
 			expect(summaries[0]).toMatchObject({
 				id: currentSessionId(root),
-				messageCount: 1,
+				messageCount: 2,
 			});
 		});
+		const restored = await backingStore.getSession({ sessionId: currentSessionId(root) });
+		expect(restored?.messages.map((message) => message.role)).toEqual(["user", "assistant"]);
+		expect(restored?.messages[0]?.content).toBe("第一次保存会失败");
+		expect(restored?.messages[1]?.parentId).toBe(restored?.messages[0]?.id);
 		expect(createAttempts).toBeGreaterThanOrEqual(2);
 	});
 });

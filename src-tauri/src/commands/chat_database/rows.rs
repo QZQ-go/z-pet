@@ -1,6 +1,6 @@
 use super::{
     sanitize::sanitize_chat_message_metadata, ChatActionEvent, ChatMessage, ChatMessageAttachment,
-    ChatMessageMetadata, ChatModelSelection, ChatSessionSummary,
+    ChatMessageMetadata, ChatMessageOrigin, ChatModelSelection, ChatSessionSummary,
 };
 
 pub(super) fn read_chat_model_selection(
@@ -9,10 +9,12 @@ pub(super) fn read_chat_model_selection(
 ) -> rusqlite::Result<Option<ChatModelSelection>> {
     let configuration_id: Option<String> = row.get(offset)?;
     let model_id: Option<String> = row.get(offset + 1)?;
-    Ok(configuration_id.zip(model_id).map(|(configuration_id, model_id)| ChatModelSelection {
-        configuration_id,
-        model_id,
-    }))
+    Ok(configuration_id
+        .zip(model_id)
+        .map(|(configuration_id, model_id)| ChatModelSelection {
+            configuration_id,
+            model_id,
+        }))
 }
 
 pub(super) fn read_chat_session_summary(
@@ -33,6 +35,9 @@ pub(super) fn read_chat_session_summary(
         message_count: row.get(11)?,
         preview: row.get(12)?,
         model_selection: read_chat_model_selection(row, 13)?,
+        linear_history: row.get::<_, i64>(15)? != 0,
+        history_revision: row.get(16)?,
+        forked_from: read_chat_origin(row, 17)?,
     })
 }
 
@@ -50,6 +55,7 @@ pub(super) fn read_chat_message_from_offset(
     let status_code: Option<i64> = row.get(offset + 14)?;
     let failure_stage: Option<String> = row.get(offset + 15)?;
     let metadata = sanitize_chat_message_metadata(Some(ChatMessageMetadata {
+        work_request_id: row.get(offset + 19)?,
         provider_id,
         model_id,
         api_format,
@@ -71,6 +77,8 @@ pub(super) fn read_chat_message_from_offset(
         created_at: row.get(offset + 6)?,
         metadata,
         attachments: Vec::new(),
+        sequence: row.get(offset + 16)?,
+        origin: read_chat_origin(row, offset + 17)?,
     })
 }
 
@@ -111,4 +119,18 @@ pub(super) fn collect_rows<T>(
 ) -> Result<Vec<T>, String> {
     rows.collect::<rusqlite::Result<Vec<T>>>()
         .map_err(|error| error.to_string())
+}
+
+pub(super) fn read_chat_origin(
+    row: &rusqlite::Row<'_>,
+    offset: usize,
+) -> rusqlite::Result<Option<ChatMessageOrigin>> {
+    let session_id: Option<String> = row.get(offset)?;
+    let message_id: Option<String> = row.get(offset + 1)?;
+    Ok(session_id
+        .zip(message_id)
+        .map(|(session_id, message_id)| ChatMessageOrigin {
+            session_id,
+            message_id,
+        }))
 }

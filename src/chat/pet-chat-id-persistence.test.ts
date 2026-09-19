@@ -47,7 +47,10 @@ it('persists replies and failure details without reusing IDs from unloaded histo
     await vi.waitFor(() => expect(root.querySelector('.pet-chat-shell')?.getAttribute('data-chat-history-load-status')).toBe('ready'));
     return root;
   };
-  const roots = [await mount(), await mount()];
+  const firstRoot = await mount();
+  await store.createSession({ id: 'session-other-window', suiteId: 'pet', title: '另一窗口' });
+  await store.setActiveSession({ sessionId: 'session-other-window' });
+  const roots = [firstRoot, await mount()];
   expect(getSession).not.toHaveBeenCalledWith({ sessionId: 'session-1' });
 
   for (const [index, root] of roots.entries()) {

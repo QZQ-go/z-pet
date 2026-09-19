@@ -1,4 +1,5 @@
-import type { ConversationStore } from './conversation-store';
+import { getLegacyConversationPaths } from './conversation-linear-history';
+import type { ConversationSession, ConversationStore } from './conversation-store';
 import type { ConversationMessageMetadata } from './conversation-store';
 import {
 	sanitizePetChatHistorySnapshot,
@@ -19,15 +20,9 @@ function metadataToConversation(message: PetChatHistorySnapshot['sessions'][numb
 		return undefined;
 	}
 
-	const metadata = {
-		providerId: message.metadata.provider,
-		modelId: message.metadata.model,
-		apiFormat: message.metadata.apiFormat,
-		errorCode: message.metadata.errorCode,
-	};
-	const entries = Object.entries(metadata).filter(([, value]) => typeof value === 'string' && value.trim());
+	const { provider, model, ...metadata } = message.metadata;
+	return { ...metadata, providerId: provider, modelId: model };
 
-	return entries.length > 0 ? Object.fromEntries(entries) as ConversationMessageMetadata : undefined;
 }
 
 function inferLegacySessionTitleSource(title: string): 'default' | 'user-renamed' {
@@ -51,42 +46,49 @@ export async function migrateLocalStorageV1ChatHistoryToSqlite(input: {
 			return { status: 'skipped', reason: 'already-imported' };
 		}
 
-		const snapshot = sanitizePetChatHistorySnapshot(readStoredSnapshot(input.storage, input.historyKey));
+		const snapshot = sanitizePetChatHistorySnapshot(readStoredSnapshot(input.storage, input.historyKey), { preserveHistory: true });
 
 		if (snapshot.sessions.length === 0) {
 			return { status: 'skipped', reason: 'empty' };
 		}
 
+		// Validate every source before touching the destination. Never silently repair a missing parent.
+		const sources = snapshot.sessions.map((session): ConversationSession => ({
+			...session, titleSource: session.titleSource ?? inferLegacySessionTitleSource(session.title),
+			messages: session.messages.map((message) => ({ ...message, sessionId: session.id, metadata: metadataToConversation(message) })),
+		}));
+		for (const session of sources) getLegacyConversationPaths(session);
 		let messagesImported = 0;
-		const orderedSessions = [...snapshot.sessions].reverse();
+		const orderedSessions = [...sources].reverse();
 
 		for (const session of orderedSessions) {
-			await input.store.createSession({
+			const existing = await input.store.getSession({ sessionId: session.id });
+			// A prior interrupted import may already have completed and linearized this session.
+			if (existing?.linearHistory) {
+				messagesImported += session.messages.length;
+				continue;
+			}
+			if (!existing) await input.store.createSession({
+				legacyImport: true,
 				id: session.id,
 				title: session.title,
 				titleSource: inferLegacySessionTitleSource(session.title),
 				createdAt: session.createdAt,
 				modelSelection: session.modelSelection,
+				suiteId: session.suiteId,
 			});
 
-			const importedMessageIds = new Set<string>();
-
-			for (const message of session.messages) {
-				const parentId = message.parentId && importedMessageIds.has(message.parentId)
-					? message.parentId
-					: undefined;
-
-				await input.store.appendMessage({
-					id: message.id,
-					sessionId: session.id,
-					parentId,
-					role: message.role,
-					content: message.content,
+			const paths = getLegacyConversationPaths(session);
+			const orderedMessages = new Map([...paths.selected, ...paths.alternatives.flat()].map((message) => [message.id, message]));
+			const existingIds = new Set(existing?.messages.map((message) => message.id));
+			for (const message of orderedMessages.values()) {
+				if (!existingIds.has(message.id)) await input.store.appendMessage({
+					id: message.id, sessionId: session.id, parentId: message.parentId,
+					role: message.role, content: message.content,
 					includeInAiHistory: message.includeInAiHistory,
-					createdAt: message.createdAt,
-					metadata: metadataToConversation(message),
+					createdAt: message.createdAt, metadata: message.metadata,
+					attachments: message.attachments,
 				});
-				importedMessageIds.add(message.id);
 				messagesImported += 1;
 			}
 
@@ -99,6 +101,8 @@ export async function migrateLocalStorageV1ChatHistoryToSqlite(input: {
 				messageId: currentMessageId,
 				updatedAt: session.updatedAt,
 			});
+			await input.store.linearizeSession({ sessionId: session.id });
+			if (session.archivedAt) await input.store.setSessionArchived({ sessionId: session.id, archived: true });
 			await input.store.updateSessionTitle({
 				sessionId: session.id,
 				title: session.title,

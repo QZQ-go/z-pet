@@ -31,6 +31,33 @@ function setup(tasks: AssistantTask[]) {
 }
 
 describe('work in the conversation timeline', () => {
+  it('uses exact request identity and hides previous work while a new attempt has not dispatched', async () => {
+    const f = setup([work('old-request', 'user', 10), work('new-request', 'user', 40)]);
+    const user = message('user', 'user', 1);
+    f.render([user, { ...message('answer', 'pet', 60), metadata: { workRequestId: 'old-request' } }]);
+    await f.controller.refresh();
+    expect(f.root.querySelector('[data-assistant-task]')?.getAttribute('data-assistant-task')).toBe('old-request');
+    f.controller.beginAttempt('user');
+    f.render([user]);
+    expect(f.root.querySelector('[data-assistant-task]')).toBeNull();
+    f.render([user, { ...message('plain-answer', 'pet', 80), metadata: { workRequestId: 'none' } }]);
+    expect(f.root.querySelector('[data-assistant-task]')).toBeNull();
+    f.render([user, { ...message('answer', 'pet', 60), metadata: { workRequestId: 'new-request' } }]);
+    expect(f.root.querySelector('[data-assistant-task]')?.getAttribute('data-assistant-task')).toBe('new-request');
+  });
+
+  it('shows copied work as provenance without allowing control of the source task', async () => {
+    const task = work('original', 'user', 10, 'waiting-approval');
+    task.approval = { id: 'approval', taskId: task.id, operation: 'execute', command: 'ls', path: '/work', scope: 'current-task-shell', directory: false, remoteContent: true };
+    const f = setup([task]);
+    const user = { ...message('copy-user', 'user', 1), origin: { sessionId: 'chat-a', messageId: 'user' } };
+    f.render([user, { ...message('copy-answer', 'pet', 30), metadata: { workRequestId: 'original' } }], 'branch');
+    await f.controller.refresh();
+    expect(f.root.textContent).toContain('来源对话的工作记录');
+    expect(f.root.querySelector('[data-assistant-stop], [data-assistant-approve]')).toBeNull();
+    f.render([user], 'branch');
+    expect(f.root.querySelector('[data-assistant-task]')).toBeNull();
+  });
   it('renders native history between the persisted user request and answer in the real chat app', async () => {
     const task = work('saved-work', 'request', 10);
     const f = setup([task]);

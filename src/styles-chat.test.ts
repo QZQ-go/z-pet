@@ -361,12 +361,6 @@ describe('chat styles contract', () => {
       /font-size:\s*var\(--pet-ui-pill-action-font-size,\s*11px\);/,
       /font-weight:\s*var\(--pet-ui-pill-action-font-weight,\s*600\);/,
     ]);
-    expectRuleContains('.pet-chat-message__branches', [
-      /display:\s*inline-flex;/,
-      /align-items:\s*center;/,
-      /gap:\s*6px;/,
-      /font-size:\s*11px;/,
-    ]);
     expectRuleContainsFrom(styles, '.pet-ui-branch-button', [
       /width:\s*var\(--pet-ui-branch-button-size,\s*24px\);/,
       /height:\s*var\(--pet-ui-branch-button-size,\s*24px\);/,

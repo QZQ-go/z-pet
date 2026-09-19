@@ -87,19 +87,33 @@ describe('inline message editing', () => {
     expect(root.querySelector('[data-chat-messages]')!.textContent).toContain('新问题');
   });
 
-  it('preserves original image attachments with new record IDs on the edited branch', async () => {
+  it('retains the image with new record IDs when an edit replaces the original question and reply', async () => {
     const aiSettingsStore = createMemoryAiSettingsStore({ activeConfigurationId: 'vision', configurations: [{ id: 'vision', providerId: 'openai-compatible', baseURL: 'http://localhost:11434/v1', apiFormat: 'openai-responses', modelId: 'gpt-4o', models: [{ id: 'gpt-4o', label: 'GPT-4o', enabled: true, supportsVision: true }] }] });
     const { root, respond, conversationStore } = await setup({ aiSettingsStore }, true);
+    const beforeEditing = (await conversationStore.getSession({ sessionId: 'session' }))!;
+    const originalQuestion = beforeEditing.messages[0]!;
+    const original = originalQuestion.attachments![0]!;
     edit(root);
     type(root, '[data-chat-edit-input]', '新图片问题');
     root.querySelector<HTMLButtonElement>('[data-chat-edit-save]')!.click();
     await vi.waitFor(() => expect(respond).toHaveBeenCalledOnce());
     const session = (await conversationStore.getSession({ sessionId: 'session' }))!;
-    const original = session.messages[0]!.attachments![0]!;
     const edited = session.messages.find((message) => message.content === '新图片问题')!;
     expect(edited.attachments![0]).toMatchObject({ messageId: edited.id, storageRef: original.storageRef });
+    expect(edited.id).not.toBe(originalQuestion.id);
     expect(edited.attachments![0]!.id).not.toBe(original.id);
     expect(original.id).toBe('image');
+    expect(session.messages.some((message) => message.id === originalQuestion.id || message.id === 'reply')).toBe(false);
+    expect(root.querySelector('[data-chat-branch-switcher]')).toBeNull();
+  });
+
+  it('preserves the old image response when the selected model cannot regenerate images', async () => {
+    const aiSettingsStore = createMemoryAiSettingsStore({ activeConfigurationId: 'text', configurations: [{ id: 'text', providerId: 'openai-compatible', baseURL: 'http://localhost:11434/v1', apiFormat: 'openai-responses', modelId: 'text-model', models: [{ id: 'text-model', enabled: true, supportsVision: false }] }] });
+    const { root, respond, conversationStore } = await setup({ aiSettingsStore }, true);
+    root.querySelector<HTMLButtonElement>('[data-chat-regenerate-message]')!.click();
+    await vi.waitFor(() => expect(root.textContent).toContain('当前模型还不能看图，原对话已保留'));
+    expect((await conversationStore.getSession({ sessionId: 'session' }))!.messages.map(message => message.content)).toEqual(['旧问题', '旧回复']);
+    expect(respond).not.toHaveBeenCalled();
   });
 
   it('keeps the inline draft when credentials fail preflight and allows retry', async () => {

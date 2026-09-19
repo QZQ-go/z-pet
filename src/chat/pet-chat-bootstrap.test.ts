@@ -88,6 +88,8 @@ function installMemoryTauriChatDatabase(options: { importedAt?: string; failOn?:
         return importedAt;
       case 'chat_list_sessions':
         return await store.listSessions(input as ListSessionsInput);
+      case 'chat_linearize_session':
+        return await store.linearizeSession(input as GetSessionInput);
       case 'chat_get_session':
         return await store.getSession(input as GetSessionInput);
       case 'chat_create_session':
@@ -522,7 +524,7 @@ describe('pet chat bootstrap', () => {
       expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('这是 localStorage 里的旧对话。');
     });
     expect(invokeMock).toHaveBeenCalledWith('chat_mark_local_storage_v1_imported');
-    expect(invokeMock).toHaveBeenCalledWith('chat_list_sessions', { input: {} });
+    expect(invokeMock).toHaveBeenCalledWith('chat_list_sessions', { input: {includeArchived: true, limit: 100, offset: 0} });
   });
 
   it('does not duplicate legacy import after the SQLite migration marker exists', async () => {

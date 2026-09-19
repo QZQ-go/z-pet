@@ -13,7 +13,7 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
   const searchScenario = scenario === 'search-approval';
   const previewQuery = 'Tauri 2 桌面应用 Web Search 开源实现：免 API Key、结果来源与权限审批';
   const previewCommand = `mv -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/未命名 "配置".md' '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'\nls -l -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'`;
-  const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow'].includes(scenario ?? '');
+  const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow', 'history'].includes(scenario ?? '');
   const state: AssistantSnapshot = {
     suiteId, workspacePath: '/开发预览/小 Z 的空间', permission: 'approval',
     files: [{ path: '/开发预览/小 Z 的空间/上周问题清单.md', name: '上周问题清单.md', bytes: 2048, modifiedAt: 1 }],
@@ -40,7 +40,7 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       if (scenario === 'records') task.operations.push({ id: 'write', tool: 'create_text_file', path: '/开发预览/小 Z 的空间/上周问题清单.md', ok: true, code: 'ok', at: 1, bytes: 2048, backupPath: null });
     }
   } else if (scenario !== 'approval') state.tasks = [];
-  if (scenario === 'workflow' || scenario === 'running') {
+  if (scenario === 'workflow' || scenario === 'history' || scenario === 'running') {
     state.tasks[0].operations = [
       { id: 'list', tool: 'ls', path: '/开发预览/Obsidian', code: 'ok', ok: true, at: turnTime + 1500, bytes: null, backupPath: null },
       { id: 'read', tool: 'read', path: '/开发预览/Obsidian/设备配置.md', code: 'ok', ok: true, at: turnTime + 2000, bytes: 2048, backupPath: null },
@@ -80,10 +80,16 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
     conversationStore: createMemoryConversationStore({
       activeSessionId: 'preview-conversation',
       sessions: [{
-        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
+        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
         messages: [
           { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
           ...(executionScenario && scenario !== 'running' ? [{ id: 'preview-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: '找到啦，你的笔记分得很清楚。\n\n- **工作记录**：项目进展、会议纪要和待办\n- **技术笔记**：开发经验、常用命令与问题回顾\n- **生活灵感**：旅行、阅读和随手记下的想法\n\n想先从哪一部分开始？我可以帮你整理最近的记录，也可以找一篇你想回顾的笔记。', includeInAiHistory: true, createdAt: '2026-09-18T07:30:20Z' }] : []),
+          ...(scenario === 'history' ? [
+            { id: 'history-question', sessionId: 'preview-conversation', parentId: 'preview-reply', role: 'user' as const, content: '先帮我整理技术笔记吧。', includeInAiHistory: true, createdAt: '2026-09-18T07:31:00Z' },
+            { id: 'history-reply', sessionId: 'preview-conversation', parentId: 'history-question', role: 'assistant' as const, content: '可以按主题整理：开发环境、常用命令和问题排查。我们先从开发环境开始。', includeInAiHistory: true, createdAt: '2026-09-18T07:31:20Z' },
+            { id: 'history-old-question', sessionId: 'preview-conversation', parentId: 'preview-reply', role: 'user' as const, content: '换个方向，先看看生活灵感。', includeInAiHistory: true, createdAt: '2026-09-18T07:32:00Z' },
+            { id: 'history-old-reply', sessionId: 'preview-conversation', parentId: 'history-old-question', role: 'assistant' as const, content: '这是之前保留的另一个方向，可以恢复后继续聊。', includeInAiHistory: true, createdAt: '2026-09-18T07:32:20Z' },
+          ] : []),
         ],
       }],
     }),
