@@ -59,7 +59,7 @@ const PLANNER_INSTRUCTIONS = `你是冒险意图解析器，不是角色，不�
 每次只执行一个动作。复合要求先做第一个明确行动。topic优先使用当前目标公开列出的主题ID，未覆盖时用简短主题词；approach忠实保留用户办法，不添加未提出的方案。
 礼貌寒暄、拿稳已有物品等附带动作不单独占一轮，按主要意图分类。“先问价，再决定是否购买”仍然只是talk。“和掌柜聊聊旅店/初来感受/为什么叫留灯/为什么有些窗没点灯”用talk、target=innkeeper、topic=stay，不是问住宿价钱或准备睡觉。
 问小Z“他是谁／你怎么知道他的名字”是chat；明确上前打招呼或询问姓名身份是talk、topic=about，不自动问用途、工作条件或心事。未知姓名不能靠猜测或用户提到就变成事实。
-明确请值守者去问船工用ask-boatman，target=ferrykeeper；明确“等他回来/再等一会儿”用wait，target取当前pendingEvent的id，没有事件也交给wait裁决，不编造事件。聊天陪伴与询问要等多久仍为chat。
+明确请值守者去问船工用ask-boatman，target=ferrykeeper；明确“等他回来/再等一会儿”用wait，target取当前pendingEvent的id，没有事件也交给wait裁决，不编造事件。迎客已经完成后，明确陪值守者把需要帮忙的事情说清楚用help、target=ferrykeeper、topic=support；这不会重复迎客，也不能凭空替他答应。聊天陪伴与询问要等多久仍为chat。
 “先歇歇/坐一会儿/床铺歇歇/躺一会儿/歇完再去”是rest，只短暂休息，不结束。target用当前地点；明确在已安排的床铺歇着才用lodging，不自动旅行。默认保留继续探索的空间。
 “听你的安排/我不想去河边/今天先这样/我先下线/晚安”本身是chat；信任、拒绝某条路线、现实离开和礼貌告别都不代表授权结束故事。可以再商量或暂停，不能替用户选择睡觉。
 明确“今晚就睡了/不再出门了，睡觉/回旅店睡觉/结束这一夜”用prepare-night、target=lodging，先回铺位夜话，尚不完成本篇。只有currentFacts.preparingForSleep=true时，用户再次明确“晚安，睡吧/结束这一夜/就这样睡了”才用finish-night。在此阶段“晚安”可以完成告别，但“先歇会儿/还不睡”仍为rest，“再聊一会儿/听你的安排”仍为chat，改主意去别处仍为travel。不能依据上一轮决定在本轮自动完成。没有第二天行动。

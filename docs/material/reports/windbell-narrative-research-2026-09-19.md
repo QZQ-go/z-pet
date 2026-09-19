@@ -203,4 +203,4 @@
 
 本次产物是调查与四套候选，不把推荐写成已经确认的故事设定。尚需选定的是：保留渡口还是重设地理、是否保留互斥的迎客结局、以及是否把追寻留灯者作为本篇内容。优先值得试写验证的是 B＋C；若希望较少改动验证核心问题，选择 A＋C。
 
-文档验证：新增报告及 material 入口共 16 个本地链接存在，`git diff --check` 通过。全仓 `npm run docs:check` 被已有的 `docs/architecture/ai/pi-execution-layer.done.md:53` 对缺失生成目录 `src-tauri/binaries/` 的引用阻断；该引用已存在于基线提交，未在本次改动。此次仅新增调查文档与入口，不运行代码测试或构建。
+文档验证：新增报告及 material 入口共 16 个本地链接存在，`git diff --check` 与 `npm run docs:check` 通过。调查提交时只运行了文档链接核对，没有运行代码测试或构建。

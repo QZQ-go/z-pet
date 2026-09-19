@@ -28,7 +28,7 @@ export type AdventureAction = {
 };
 
 export type AdventureEnding = {
-  id: 'first-light' | 'shared-light' | 'quiet-night';
+  id: 'first-light' | 'shared-light' | 'shared-support' | 'quiet-night';
   title: string;
   text: string;
 };

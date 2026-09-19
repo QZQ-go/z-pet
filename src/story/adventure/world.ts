@@ -95,7 +95,7 @@ function encounter(id: AdventureNpcId, world: AdventureWorld, observation: strin
   const ownFacts: Record<AdventureNpcId, string[]> = {
     innkeeper: ['inn-seen', 'lodging-price', 'lodging-earned', 'lodging-paid', 'inn-hospitality', 'lamp-terms', 'lamp-borrowed', 'inn-assumption', 'inn-recruited', 'welcome-reward', 'guestbook-two'],
     baker: ['bakery-seen', 'bakery-work', 'bakery-helped', 'repair-materials', 'repair-kit-seen', 'tray-terms', 'tray-borrowed', 'baker-assumption', 'bakery-recruited'],
-    ferrykeeper: ['landing-seen', 'welcome-purpose', 'lantern-damage', 'ferry-wish', 'relay-plan', 'boatman-inquiry', 'boatman-answer', 'welcome-repaired', 'welcome-reflected', 'welcome-borrowed', 'welcome-relay', 'repair-after-welcome'],
+    ferrykeeper: ['landing-seen', 'welcome-purpose', 'lantern-damage', 'ferry-wish', 'ferrykeeper-supported', 'relay-plan', 'boatman-inquiry', 'boatman-answer', 'welcome-repaired', 'welcome-reflected', 'welcome-borrowed', 'welcome-relay', 'repair-after-welcome'],
   };
   const allowedFacts = world.knownFactIds.filter((fact) => fact === `${id}-introduced` || ownFacts[id].includes(fact))
     .map((fact) => adventurePublicText(world, FACTS[fact])).filter(Boolean);
@@ -157,7 +157,11 @@ function suggestions(world: AdventureWorld): string[] {
     return [has(world, 'lodging') ? '去河岸看看' : '回旅店安排住宿', quiet];
   }
   if (ferrykeeperAway(world)) return ['陪小Z聊聊眼前的景色', '你觉得我们接下来怎么做？'];
-  if (welcomed) return [owns(world, 'repair-kit') && !lampRepaired(world) ? '把旧岸灯也修好' : '陪阿澈聊聊刚才的事', '回旅店坐坐'];
+  if (welcomed) {
+    const support = knows(world, 'ferry-wish') && !has(world, 'ferrykeeper-supported') ? '陪阿澈把需要帮忙的事说清楚' : undefined;
+    const repair = owns(world, 'repair-kit') && !lampRepaired(world) ? '把旧岸灯也修好' : '陪阿澈聊聊刚才的事';
+    return [support ?? repair, '回旅店坐坐'];
+  }
   if (!knows(world, 'welcome-purpose')) return ['问问这盏岸灯是做什么的', '和岸灯旁的年轻人打个招呼'];
   const quiet = knows(world, 'ferry-wish') ? '你觉得我们可以试什么办法？' : '问问阿澈是不是有什么顾虑';
   if (has(world, 'inn-recruited') && has(world, 'bakery-recruited')) return [knows(world, 'relay-plan') ? '请阿澈招呼两家一起点亮窗灯' : '看看坡上的窗户是否能从这里看清', quiet];
@@ -237,6 +241,7 @@ export function getAdventureActionTargets(world: AdventureWorld): { target: stri
     if (world.location === 'bakery') topics.push('bread', 'materials', 'tray');
     if (world.location === 'landing' || knows(world, 'welcome-purpose')) topics.push('welcome', 'help');
     if (world.location === 'landing' && knows(world, 'relay-plan') && knows(world, 'welcome-purpose')) topics.push('relay');
+    if (world.location === 'landing' && has(world, 'welcome-complete')) topics.push('support');
     if (world.location === 'landing' && controls(world).some((control) => control.id === 'ask-boatman')) topics.push('boatman');
     targets.push({ target: npcId, label: `${adventureNpcLabel(world, npcId)}：${NPCS[npcId].publicDescription}`, kinds: ['talk', 'help'], topics });
   }
@@ -282,7 +287,8 @@ export function getAdventureContext(world: AdventureWorld): string {
     map: view.map, actionTargets: getAdventureActionTargets(world), ending: view.ending ?? null,
     topicMeanings: world.location === 'inn' ? { stay: '聊旅店、店名来历、眼前灯火与初来感受；不问隐藏心事', lamp: '了解手提灯和借用条件，不借出', lodging: '问价和住宿条件', work: '普通帮工', welcome: '了解欢迎的事情', help: '了解是否愿意帮忙；明确邀请需用kind:help' }
       : world.location === 'bakery' ? { tray: '了解烤盘和借用条件，不借出', materials: '询问材料和用途，不赠送', work: '普通帮工', welcome: '了解欢迎的事情', help: '了解是否愿意帮忙；明确邀请需用kind:help' }
-      : world.location === 'landing' && knows(world, 'relay-plan') && knows(world, 'welcome-purpose') ? { relay: '明确请阿澈协调已获许可的窗灯用kind:help；仅讨论用talk' }
+      : world.location === 'landing' && knows(world, 'relay-plan') && knows(world, 'welcome-purpose') ? { relay: '明确请阿澈协调已获许可的窗灯用kind:help；仅讨论用talk', support: '迎客完成后，明确陪阿澈把需要帮忙的事情说清楚；这不会重复迎客' }
+      : world.location === 'landing' && has(world, 'welcome-complete') ? { support: '迎客完成后，明确陪阿澈把需要帮忙的事情说清楚；这不会重复迎客' }
       : {},
     intentRules: '每轮最多执行一个明确要求的行动。问意见、假设、角色聊天、询问已知背景一律 kind:chat，不擅自行动。地点用 travel；现场观察用 inspect；与在场NPC交谈用 talk（不会自动借物或邀请）；明确向物主借用/索取物品用request，以物品为target；明确帮工/邀请协调用 help；购买用 buy；使用物品或装置用 use；明确请值守者询问船工用 ask-boatman；明确等事件结束用 wait。rest 是原地暂歇，不睡着、不结束、不自动旅行；床铺 target=lodging 需要人在旅店且已获床位。明确决定今晚睡了用 prepare-night 回铺位夜话；只有 preparingForSleep=true 后再次明确道晚安、结束这一夜才用 finish-night。暂停游玩、听你的安排、不想去河边都不是结束意图。推进操作的具体target和前置条件以allowedProgressActions为准；没有待发生事件时不能制造等待结果。target 使用 actionTargets 的ID。topic 用其公开主题或简短主题词，approach 保留玩家具体办法；应用裁定前不可声称行动成功。动手需要先有相关观察、资源与许可；不得从未访问地点获取秘密。about仅用于打招呼或询问姓名身份，不会询问灯的用途、工作条件或人物心事；问小Z某人是谁仍为chat。stay用于聊旅店与初来感受，不办理或结束住宿。返还借物用use、topic:return。',
   }));
@@ -496,7 +502,13 @@ export function resolveAdventureAction(world: AdventureWorld, input: AdventureAc
       else { learn(next, 'bakery-work'); observation = '麦叔指了指面包袋，又朝雨棚走去：“帮我把面包按大小装袋，我来收雨棚。工钱两枚铜币。想买面包的话，一只一枚，刚出炉的。”'; }
     } else {
       learn(next, 'welcome-purpose');
-      if (action.kind === 'help' && topic === 'relay') {
+      if (action.kind === 'help' && topic === 'support') {
+        if (!has(world, 'welcome-complete')) return unchanged('先把眼前的迎客安排好，再和阿澈商量之后怎么分工。');
+        if (!knows(world, 'ferry-wish')) return unchanged('阿澈还没有说出自己需要什么。可以先问问他刚才的感受，再决定怎样帮忙。');
+        if (has(world, 'ferrykeeper-supported')) return unchanged('阿澈已经把需要帮忙的事说清楚了。接下来可以回旅店歇一歇，或陪他聊聊。', true);
+        flag(next, 'ferrykeeper-supported'); learn(next, 'ferrykeeper-supported');
+        observation = '阿澈看着已经亮着的迎客灯，先把手放在值守台边，像是在给自己找一个稳当的地方。小Z没有替他说，只陪他一起走到坡上。\n\n他向岚姨和麦叔说明：灯已经解决了，但收灯、照看晚到的人和把面包送到路口，想请他们各帮一小段；自己仍负责渡口和最后检查。两位店主答应下来。\n\n“原来我还是在负责，”阿澈回到河岸时说，“只是这次没有把‘自己做完’当成唯一的证明。”'; emotion = 'happy';
+      } else if (action.kind === 'help' && topic === 'relay') {
         if (!knows(world, 'relay-plan')) return unchanged('还没确认窗户能否从渡口看清，先观察坡上的窗户。');
         if (!has(world, 'inn-recruited') || !has(world, 'bakery-recruited')) return unchanged('岚姨和麦叔还没有都答应配合，先分别问过他们，再约定点灯。');
         if (has(world, 'welcome-complete')) return unchanged('欢迎已经完成，旅客都安全上岸了。可以和阿澈聊聊，或回旅店休息。', true);
@@ -614,20 +626,22 @@ export function resolveAdventureAction(world: AdventureWorld, input: AdventureAc
     if (!has(world, 'night-prepared')) return unchanged('小Z还没有准备睡下。可以先回铺位聊聊这一夜，准备好以后再道晚安。');
     learn(next, 'guestbook-two');
     const shared = has(world, 'welcome-relay');
+    const supported = has(world, 'ferrykeeper-supported');
     const welcomed = has(world, 'welcome-complete');
-    const title = welcomed ? shared ? '一条街的灯' : '第一盏灯，两个名字' : '先把今晚过好';
+    const title = welcomed ? supported ? '灯亮以后，学会开口' : shared ? '一条街的灯' : '第一盏灯，两个名字' : '先把今晚过好';
     observation = welcomed
       ? '炉边已经铺好了软被。岚姨翻开客簿：“一位？”\n\n小Z下意识看向悬浮窗口。还没开口，岚姨就把笔停住，朝你点了一下头，在纸上写下：\n\n“两位同行，一位住宿。”\n\n小Z把那行字念了两遍，尾音越来越轻。窗外的河风吹过风铃，她把窗口挪到枕边：“今天我们没找到回去的门，但也不是只有我一个人来到这里。”\n\n“这一夜，我会好好记着。晚安。”'
       : '岚姨铺好炉边的软被，翻开客簿：“一位？”小Z看了看通话窗口，说：“住的是一位，不过……我们是一起走过来的。”\n\n岚姨笑着写下：“两位同行，一位住宿。”\n\n小Z把窗口挪到枕边，把那张“先歇一歇”的纸签展平。刚拿到它的时候，她还站在陌生的广场；现在，纸签有了能放好的地方。\n\n“我想记住的就是这个。”她轻轻碰了碰窗口，“刚来时是你接住了我的声音，现在有人给我们留了名字。晚安。”';
     if (welcomed) {
-      const recall = shared ? '小Z想起临河的窗灯，轻轻数着：“一盏，两盏……原来我们最后借到的是一条街。”'
+      const recall = supported ? '小Z想起阿澈站在已经亮着的灯旁，把请求说给两家店主听。她轻轻碰了碰窗口：“灯亮以后，也可以把需要说出来。”'
+        : shared ? '小Z想起临河的窗灯，轻轻数着：“一盏，两盏……原来我们最后借到的是一条街。”'
         : has(world, 'welcome-reflected') ? '小Z想起烤盘接住的那团光，手上又比画了一次：“他家的烤盘，今晚当了一次月亮。”'
         : has(world, 'welcome-borrowed') ? '小Z想起值守台上的手提灯：“有时候，先借一盏能亮的就够了。”'
         : '小Z回想着试灯的那一刻：换过的灯芯稳稳亮着，挡雨片也固定好了。';
       const followup = has(world, 'repair-after-welcome') ? '后来，你们又把旧岸灯补修好。迎接旅客的那一团光没有被忘掉，镇上也多留住了一盏灯。' : '';
       observation = `${recall}${followup ? `\n\n${followup}` : ''}\n\n${observation}`;
     }
-    next.ending = { id: welcomed ? shared ? 'shared-light' : 'first-light' : 'quiet-night', title, text: observation };
+    next.ending = { id: welcomed ? supported ? 'shared-support' : shared ? 'shared-light' : 'first-light' : 'quiet-night', title, text: observation };
     next.flags = next.flags.filter((entry) => entry !== 'night-prepared' && entry !== 'taking-break');
     emotion = 'shy';
   }

@@ -261,6 +261,8 @@ describe('Windbell world: authored knowledge and player agency', () => {
     const world = createAdventureWorld();
     const context = getAdventureContext(world);
     expect(getAdventureOpening()).toContain('初来者路费');
+    expect(getAdventureOpening()).toContain('暗坡');
+    expect(getAdventureOpening()).toContain('那盏灯');
     expect(context).toContain('不能隔空传递物品');
     expect(context).toContain('风铃广场');
     expect(world.coins).toBe(3);
@@ -378,6 +380,31 @@ describe('Windbell world: authored knowledge and player agency', () => {
     expect(world.coins).toBe(3);
     expect(initial.knownFactIds).toEqual(['relationship', 'arrival', 'orientation']);
     expect(initial.actionHistory).toHaveLength(0);
+  });
+
+  it('keeps a people-centered resolution open after the obvious repair', () => {
+    const repaired = play([
+      ...landingIntro,
+      { kind: 'inspect', target: 'lantern' },
+      { kind: 'travel', target: 'bakery' },
+      { kind: 'request', target: 'repair-kit' },
+      { kind: 'travel', target: 'landing' },
+      { kind: 'use', target: 'lantern' },
+    ]);
+    const feelings = act(repaired, { kind: 'talk', target: 'ferrykeeper', topic: 'feelings' });
+    expect(getAdventureView(feelings).suggestions[0]).toContain('说清楚');
+    const supportResult = resolveAdventureAction(feelings, { kind: 'help', target: 'ferrykeeper', topic: 'support' });
+    expect(supportResult.accepted, supportResult.observation).toBe(true);
+    const supported = supportResult.world;
+    expect(supported.flags).toContain('welcome-repaired');
+    expect(supported.flags).toContain('ferrykeeper-supported');
+    expect(supported.knownFactIds).toContain('ferrykeeper-supported');
+    expect(supportResult.observation).toContain('各帮一小段');
+    const ended = play([{ kind: 'travel', target: 'inn' }, ...farewell], supported);
+    expect(ended.ending?.id).toBe('shared-support');
+    expect(ended.ending?.title).toBe('灯亮以后，学会开口');
+    expect(ended.ending?.text).toContain('把需要说出来');
+    expect(replayAdventureWorld(ended.actionHistory)).toEqual(ended);
   });
 
   it('accepts a different physical approach using borrowed light and a reflective object', () => {
