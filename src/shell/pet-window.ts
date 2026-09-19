@@ -23,6 +23,13 @@ export interface LogicalPointValue {
   y: number;
 }
 
+/** Logical geometry of the pet body, independent of temporary menu padding. */
+export interface PetWindowPlacementLayout {
+  windowSize: LogicalSizeValue;
+  subjectFrameOffset: LogicalPointValue;
+  subjectFrameSize: LogicalSizeValue;
+}
+
 export type PetWindowResizeAnchor = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
 export type PetWindowResizeCorner = Exclude<PetWindowResizeAnchor, 'bottom-center'>;
 
@@ -40,7 +47,8 @@ export interface PetWindowController {
   hideWindowTransient?(): Promise<void>;
   isWindowVisible?(): Promise<boolean>;
   centerWindow?(): Promise<void>;
-  loadSavedWindowOuterPosition?(): Promise<PhysicalPoint | null>;
+  loadSavedWindowOuterPosition?(layout?: PetWindowPlacementLayout, legacyPosition?: PhysicalPoint): Promise<PhysicalPoint | null>;
+  setWindowPlacementLayout?(layout: PetWindowPlacementLayout): void;
   setWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
   saveWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
   syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void>;
@@ -96,6 +104,8 @@ function resolveResizeDirection(corner: PetWindowResizeCorner): 'NorthWest' | 'N
 
 export function createPetWindowController(): PetWindowController {
   let currentWindow: ReturnType<typeof getCurrentWindow> | null = null;
+  let placementLayout: PetWindowPlacementLayout | undefined;
+  let pendingRestoredPlacement: { position: PhysicalPoint; scaleFactor: number } | null = null;
 
   function sanitizePhysicalPoint(value: unknown): PhysicalPoint | null {
     if (typeof value !== 'object' || value === null) {
@@ -424,10 +434,24 @@ export function createPetWindowController(): PetWindowController {
         logWindowControllerError('center window', error);
       }
     },
-    async loadSavedWindowOuterPosition(): Promise<PhysicalPoint | null> {
+    setWindowPlacementLayout(layout): void {
+      placementLayout = {
+        windowSize: { ...layout.windowSize },
+        subjectFrameOffset: { ...layout.subjectFrameOffset },
+        subjectFrameSize: { ...layout.subjectFrameSize },
+      };
+    },
+    async loadSavedWindowOuterPosition(layout, legacyPosition): Promise<PhysicalPoint | null> {
       try {
-        const state = await invoke<{ position?: unknown }>('read_pet_window_state');
-        return sanitizePhysicalPoint(state.position);
+        type RestoreState = { position?: unknown; scaleFactor?: number };
+        const state = layout || legacyPosition
+          ? await invoke<RestoreState>('read_pet_window_state', { layout, legacyPosition })
+          : await invoke<RestoreState>('read_pet_window_state');
+        const position = sanitizePhysicalPoint(state.position);
+        pendingRestoredPlacement = position && typeof state.scaleFactor === 'number'
+          && Number.isFinite(state.scaleFactor) && state.scaleFactor > 0
+          ? { position, scaleFactor: state.scaleFactor } : null;
+        return position;
       } catch (error) {
         logWindowControllerError('load saved window outer position', error);
         return null;
@@ -439,6 +463,15 @@ export function createPetWindowController(): PetWindowController {
       }
 
       try {
+        const restored = pendingRestoredPlacement;
+        pendingRestoredPlacement = null;
+        if (isMacOSTauriRuntime() && restored
+          && position.x === restored.position.x && position.y === restored.position.y) {
+          await currentWindow.setPosition(new LogicalPosition(
+            position.x / restored.scaleFactor, position.y / restored.scaleFactor,
+          ));
+          return;
+        }
         await currentWindow.setPosition(new PhysicalPosition(
           Math.round(position.x),
           Math.round(position.y),
@@ -454,6 +487,7 @@ export function createPetWindowController(): PetWindowController {
             x: Math.round(position.x),
             y: Math.round(position.y),
           },
+          ...(placementLayout ? { layout: placementLayout } : {}),
         });
       } catch (error) {
         logWindowControllerError('save window outer position', error);

@@ -19,7 +19,7 @@ import {
 	resolvePetWindowLayout,
 } from "./layout";
 import { resolvePetAppPreferencesStorage } from "./preferences-storage";
-import { isWindowsTauriRuntime } from "./runtime-environment";
+import { isTauriRuntime, isWindowsTauriRuntime } from "./runtime-environment";
 import {
 	createPetRuntimeProjectionFromPreferences,
 	type PetRuntimeProjection,
@@ -91,10 +91,11 @@ export function createPetAppInitialMountState({
 	});
 	const savedWindowPosition =
 		initialPreferences.localAppState.petWindowPosition &&
-		isPetWindowPositionVisibleOnCurrentScreen(
-			initialPreferences.localAppState.petWindowPosition,
-			resolvePetWindowLayout(initialEffectivePetScale, false),
-		)
+		(isTauriRuntime() ||
+			isPetWindowPositionVisibleOnCurrentScreen(
+				initialPreferences.localAppState.petWindowPosition,
+				resolvePetWindowLayout(initialEffectivePetScale, false),
+			))
 			? initialPreferences.localAppState.petWindowPosition
 			: undefined;
 	const initialAsset = activeImageManager.resolveSnapshot(state.mode);

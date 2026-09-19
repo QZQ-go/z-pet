@@ -115,7 +115,7 @@ export function mountPetApp(
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
-): void {
+): Promise<void> {
 	const {
 		preferencesService,
 		initialPreferences,
@@ -285,6 +285,7 @@ export function mountPetApp(
 		previousScale: number,
 		nextBottomCenterPhysicalPx?: { x: number; y: number },
 	): Promise<void> {
+		windowController.setWindowPlacementLayout?.(resolvePetLayoutContract(nextScale, false));
 		const nextLayout = resolvePetWindowLayout(nextScale, false);
 
 		if (
@@ -764,6 +765,7 @@ export function mountPetApp(
 		getCurrentEffectivePetScale: () => currentEffectivePetScale,
 		getCurrentMode: () => currentMode,
 		setLastAppliedWindowLayout: windowLayoutSync.setLastAppliedWindowLayout,
+		shouldPersistWindowPosition: windowLayoutSync.isWindowPositionReady,
 		applyPetScale,
 		refreshVisualBounds,
 	});
@@ -778,4 +780,5 @@ export function mountPetApp(
 				controlSurface,
 			});
 	}
+	return windowLayoutSync.waitForPendingLayout();
 }

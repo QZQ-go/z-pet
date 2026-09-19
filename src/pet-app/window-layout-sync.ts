@@ -20,7 +20,6 @@ import {
 	resolveSubjectFrameAnchorPoint,
 } from "./window-layout";
 
-type InitialWindowPositionSource = "legacy" | "shell";
 const WINDOW_LAYOUT_SETTLE_POLL_INTERVAL_MS = 16;
 const WINDOW_LAYOUT_SETTLE_TIMEOUT_MS = 200;
 
@@ -54,6 +53,8 @@ export interface SyncPetWindowLayoutOptions {
 export interface PetWindowLayoutSyncController {
 	syncWindowLayout(options: SyncPetWindowLayoutOptions): Promise<void>;
 	setLastAppliedWindowLayout(layout: LogicalSizeValue | null): void;
+	isWindowPositionReady(): boolean;
+	waitForPendingLayout(): Promise<void>;
 }
 
 interface CreatePetWindowLayoutSyncControllerOptions {
@@ -75,28 +76,9 @@ export function createPetWindowLayoutSyncController({
 	let pendingInitialWindowPosition = initialWindowPosition
 		? { ...initialWindowPosition }
 		: null;
-	let pendingInitialWindowPositionSource: InitialWindowPositionSource | null =
-		initialWindowPosition ? "legacy" : null;
-	let initialShellWindowStateResolved = false;
-	const initialShellWindowStatePromise = (windowController
-		.loadSavedWindowOuterPosition?.() ?? Promise.resolve(null))
-		.catch((error) => {
-			recordWindowLayoutDiagnostic(
-				"window-position-load-failed",
-				"failed to load saved pet window position",
-				error,
-			);
-			return null;
-		})
-		.then((shellWindowPosition) => {
-			initialShellWindowStateResolved = true;
-			if (shellWindowPosition) {
-				pendingInitialWindowPosition = shellWindowPosition;
-				pendingInitialWindowPositionSource = "shell";
-			}
-			return shellWindowPosition;
-		}) ?? Promise.resolve(null);
+	let initialShellWindowStatePromise: Promise<PhysicalPoint | null> | null = null;
 	let pendingInitialWindowReveal = !suppressInitialWindowReveal;
+	let initialWindowPositionReady = suppressInitialWindowReveal;
 
 	function setLastAppliedWindowLayout(layout: LogicalSizeValue | null): void {
 		lastAppliedWindowLayout = layout;
@@ -162,6 +144,20 @@ export function createPetWindowLayoutSyncController({
 		const previousScale = previousPetScale ?? petScale;
 		const nextContract = layoutContract ?? resolvePetLayoutContract(petScale, isEditing, layoutMode);
 		const nextLayout = nextContract.windowSize;
+		windowController.setWindowPlacementLayout?.(nextContract);
+		// Snapshot the saved placement before native layout writes emit move events.
+		// Resolve it using the actual pet geometry, not the hidden bootstrap size.
+		initialShellWindowStatePromise ??= (windowController
+			.loadSavedWindowOuterPosition?.(nextContract, initialWindowPosition) ?? Promise.resolve(null))
+			.catch((error) => {
+				recordWindowLayoutDiagnostic(
+					"window-position-load-failed",
+					"failed to load saved pet window position",
+					error,
+				);
+				return null;
+			});
+
 		const previousContract = lastAppliedContract;
 		const keepSubjectPoint = Boolean(layoutContract || hasCustomLayout);
 		const subjectOffsetChanged = previousContract && (
@@ -187,25 +183,21 @@ export function createPetWindowLayoutSyncController({
 		}
 
 		const revealInitialWindow = async (): Promise<void> => {
-			if (!initialShellWindowStateResolved) {
-				await initialShellWindowStatePromise;
+			const shellWindowPosition = await initialShellWindowStatePromise;
+			if (shouldRevealInitialWindow && shellWindowPosition) {
+				pendingInitialWindowPosition = shellWindowPosition;
 			}
 			const initialPosition = shouldRevealInitialWindow
 				? pendingInitialWindowPosition
 				: null;
-			const shouldMigrateInitialPosition =
-				shouldRevealInitialWindow &&
-				pendingInitialWindowPositionSource === "legacy";
 			if (shouldRevealInitialWindow) {
 				pendingInitialWindowPosition = null;
-				pendingInitialWindowPositionSource = null;
 			}
 			lastAppliedWindowLayout = nextLayout;
 			if (initialPosition) {
-				if (shouldMigrateInitialPosition) {
-					await windowController.saveWindowOuterPosition?.(initialPosition);
-				}
 				await windowController.setWindowOuterPosition?.(initialPosition);
+				// Enrich legacy coordinates and rebase a relative recovery to this desktop.
+				await windowController.saveWindowOuterPosition?.(initialPosition);
 			} else if (shouldRevealInitialWindow) {
 				const fallbackWindowPosition = resolveFallbackWindowPosition(nextLayout);
 				if (fallbackWindowPosition) {
@@ -221,6 +213,7 @@ export function createPetWindowLayoutSyncController({
 			}
 			if (shouldRevealInitialWindow) {
 				await windowController.showWindow?.();
+				initialWindowPositionReady = true;
 			}
 		};
 
@@ -338,9 +331,9 @@ export function createPetWindowLayoutSyncController({
 
 	return {
 		syncWindowLayout(options) {
-			// Serialize frame writes while a menu owns the canvas, including its
-			// restoration. Ordinary live resize previews retain their existing path.
-			const serialize = Boolean(options.layoutContract || hasCustomLayout || pendingMenuSyncCount);
+			// Serialize startup and menu frame writes, including restoration.
+			// Ordinary live resize previews retain their existing path.
+			const serialize = Boolean(!initialWindowPositionReady || options.layoutContract || hasCustomLayout || pendingMenuSyncCount);
 			if (serialize) pendingMenuSyncCount += 1;
 			const operation = serialize && pendingSync
 				? pendingSync.catch(() => {}).then(() => syncWindowLayout(options))
@@ -353,5 +346,7 @@ export function createPetWindowLayoutSyncController({
 			return operation;
 		},
 		setLastAppliedWindowLayout,
+		isWindowPositionReady: () => initialWindowPositionReady,
+		waitForPendingLayout: () => pendingSync ?? Promise.resolve(),
 	};
 }
