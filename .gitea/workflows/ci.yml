@@ -98,10 +98,17 @@ jobs:
         run: npm ci
 
       - name: Run Rust tests
-        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+        # tauri-build copies the macOS externalBin during compilation.
+        # Prepare pinned resources even when tests precede the Tauri build hook.
+        run: |
+          npm run build:pi
+          cargo test --locked --manifest-path src-tauri/Cargo.toml
+          cargo test --locked --manifest-path src-tauri/Cargo.toml bundled_worker_native_files_approval_denial_and_cancel -- --ignored
 
-      - name: Compile macOS Tauri application
-        run: npm run tauri:build -- --no-bundle
+      - name: Build and verify standalone macOS Tauri application
+        run: |
+          npm run tauri:build -- --bundles app --no-sign --ci
+          node ops/pi/check-installed-runtime.mjs --app "$PWD/src-tauri/target/release/bundle/macos/z-pet.app"
 
   windows-compile:
     if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
