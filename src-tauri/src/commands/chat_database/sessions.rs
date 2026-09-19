@@ -126,11 +126,7 @@ pub(super) fn create_chat_session(
     connection: &mut Connection,
     input: &ChatCreateSessionInput,
 ) -> Result<ChatSession, String> {
-    let linear_history = if input.legacy_import.unwrap_or(false) {
-        0
-    } else {
-        1
-    };
+    let linear_history = 1;
     let explicit_id = input.id.as_deref().is_some_and(|id| !id.trim().is_empty());
     let id = if explicit_id {
         sanitize_required_string(

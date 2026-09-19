@@ -114,6 +114,8 @@ pub(super) fn write_chat_image_attachment_file(
     app_handle: &tauri::AppHandle,
     input: &ChatWriteImageAttachmentFileInput,
 ) -> Result<ChatAttachmentFileWriteResult, String> {
+    // Complete the one-time reset before permitting new attachment writes.
+    let _connection = open_chat_database_connection(app_handle)?;
     let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
     let attachment_id =
         sanitize_required_string(&input.attachment_id, "Invalid chat attachment id")?;
@@ -140,6 +142,7 @@ pub(super) fn resolve_chat_attachment_file_path(
     app_handle: &tauri::AppHandle,
     storage_ref: &str,
 ) -> Result<String, String> {
+    let _connection = open_chat_database_connection(app_handle)?;
     let root = chat_data_root(app_handle)?;
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;
     let file_path = resolve_chat_attachment_read_path(&root, storage_ref)?;

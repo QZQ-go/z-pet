@@ -231,9 +231,11 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 `forkSession()` / `chat_fork_session` 复制截至指定消息的前缀，产生新会话、消息和附件 ID，继承 suite / model selection，以 `forkedFrom` 与消息 `origin` 保存来源。native 先准备独立附件文件，数据库事务成功后提交；失败清理文件，pending 标记支持启动回收，清理失败保留重试标记。删除会话附件目录前核对活跃引用。同会话编辑可复用原附件文件；被移除尾部的孤立文件暂留至会话删除，不因一次编辑误删其他引用。
 
-旧会话由 `linearizeSession()` / `chat_linearize_session` 幂等迁移。先验证所有父链、重复 ID、循环和当前指针；损坏历史报错并保留。当前选中路径原位保存，即使指针停在中间也不擅自延长；其他完整路径转换为归档会话。迁移前在 `chat/history-backups/legacy-*/` 写入该来源会话的 SQL、附件副本与 SHA-256 清单，成功备份后才提交历史变更。备份是单会话恢复材料，并非整库快照；恢复应先导入隔离数据库核对，不直接覆盖在线数据库。备份和归档默认保留，因此迁移不承诺总磁盘体积下降。
+2026-09-19 维护者决定在开发期放弃旧会话兼容，schema v8 一次性删除此前全部 session、message、attachment metadata、chat action event 和 active marker。删除事务提交后写入 `chat_history_v8_cleanup_pending`；所有 native 数据库打开和附件写入口先在写锁内清理 `chat/attachments`、`chat/history-backups`、`chat/pending-history-files`，成功后才移除标记。文件清理失败阻止后续命令并保留标记以便重试，不会在新会话保存后再清理其附件。目录链接只解除链接，不跟随目标。独立 native 工作审计、工作区产物、桌宠素材、AI 设置及凭据不在删除范围内。v8 后的新会话再次启动正常保留。
 
-内存 store 与历史 adapter 服从同一线性契约；adapter 按底层 store 串行提交完整快照，保存失败不返回成功，`linearHistoryVersion: 1` 不再沿用旧 50 会话 / 200 消息截断，迁移前原树保留在 `legacyBackups`。localStorage 导入先验证全部原树，按父先子后顺序导入，支持中断续导；原始 key 保留。
+旧树转换、归档恢复、备份和 localStorage 导入 API 已删除。`ops/prune-old-chat-sessions.mjs` 提供同边界运维清理：默认只预览，`--apply` 删除 pre-v8 历史和固定旧文件目录；v8 仅处理未完成清理，不删除新会话。脚本不自行跳过 schema 迁移，数据库 schema 仍交由 native 升级。执行前关闭旧版桌面应用；不生成备份，本次开发期重置不可撤销。
+
+内存 store 与历史 adapter 服从同一线性契约；adapter 按底层 store 串行提交完整快照，保存失败不返回成功。浏览器历史使用 `z-pet.chat-history.v2` / schema 2，构建存储前明确删除旧 v1 key，读取只接受 schema 2，不保留 `legacyBackups` 或归档字段。内存 seed 是当前格式的测试注入，不是旧数据导入路径。
 
 新回复 metadata 的低敏 `workRequestId` 精确指向执行尝试；没有 dispatch 的重生成明确排除旧工作记录。分支复制的工作按 `origin` 只读呈现，不能审批、停止或重新执行来源任务；删除聊天尾部不会删除独立的 native 工作审计。
 
@@ -243,7 +245,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 受控 pet suggestion event 只能保存摘要。`chat_action_events` schema 与 `ConversationStore.appendActionEvent()` / `listActionEvents()` 记录 event kind、关联 session/message、action token、emotion、status、脱敏 error code 和时间字段。当前聊天 UI 在真实聊天生命周期接收 `pet-emotion-suggested` / `pet-action-suggested` 时会写入脱敏建议事件摘要；有 assistant 消息时关联 message，没有 assistant 消息时保存 session-level event。该表不承接通用 tool-call / tool-result 事件记录；后续若要补动作执行结果，也应只记录 accepted / fallback / rejected / failed 这类受控摘要。该表不得保存完整 `PetActionIntent`、provider 原始 tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization、API key 或本机敏感路径。
 
-旧 `src/chat/pet-chat-history-store.ts` 仍保留为 `z-pet.chat-history.v1` 兼容来源和 fallback adapter。启动默认聊天窗口时，`src/chat/conversation-local-storage-v1-migration.ts` 会 best-effort 读取并 sanitize 旧 localStorage snapshot，将 session、message、有效 `parentId`、有效 `currentMessageId`、active session 和低敏 metadata 导入 SQLite，并在 `chat_meta.chat_history_v1_imported_at` 写入导入 marker。导入失败不会阻断聊天窗口挂载；旧 localStorage key 暂不删除，以便回退和后续稳定期验证。
+`src/chat/pet-chat-history-store.ts` 提供 schema 2 的浏览器持久化与内存快照。桌面默认使用 SQLite，native 初始化失败时仅可使用当前 v2 浏览器数据；旧 localStorage key 永远不导入 SQLite。
 
 该 store 只允许保存用户可见消息、聊天附件 metadata 和低敏元数据，例如 provider id、model id 或脱敏错误 code。下面内容不得进入聊天历史：API key、Authorization header、provider 原始响应、raw stream chunk、请求/响应完整 payload、本机绝对路径、本机凭据文件/keychain 内容、用户选择文件的原始路径或可分享套组不应携带的私密数据。缺少凭据、连接错误等可恢复状态只能保存为脱敏后的用户可见提示，并通过 `includeInAiHistory: false` 避免再次喂给模型。
 

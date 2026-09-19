@@ -1,4 +1,4 @@
-export const CHAT_DATABASE_SCHEMA_VERSION = 7;
+export const CHAT_DATABASE_SCHEMA_VERSION = 8;
 
 export const CHAT_DATABASE_MIGRATIONS: readonly string[] = [
 	`
@@ -117,6 +117,19 @@ ALTER TABLE chat_messages ADD COLUMN origin_session_id TEXT;
 ALTER TABLE chat_messages ADD COLUMN origin_message_id TEXT;
 ALTER TABLE chat_messages ADD COLUMN work_request_id TEXT;
 CREATE UNIQUE INDEX idx_chat_messages_session_sequence ON chat_messages(session_id, sequence);
+`,
+	`
+DELETE FROM chat_action_events;
+DELETE FROM chat_attachments;
+DELETE FROM chat_messages;
+DELETE FROM chat_sessions;
+DELETE FROM chat_meta WHERE key = 'active_session_id';
+INSERT INTO chat_meta (key, value, updated_at)
+VALUES ('chat_history_v1_imported_at', 'disabled-by-linear-history-reset-v8', datetime('now'))
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
+INSERT INTO chat_meta (key, value, updated_at)
+VALUES ('chat_history_v8_cleanup_pending', '1', datetime('now'))
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
 `,
 ];
 

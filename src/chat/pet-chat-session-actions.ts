@@ -25,7 +25,7 @@ export function appendNewSession(
 }
 
 export function isEmptySession(session: PetChatSession): boolean {
-	return !session.archivedAt && session.messages.length === 0 && (session.messageCount ?? 0) === 0 && !session.previewText?.trim();
+	return session.messages.length === 0 && (session.messageCount ?? 0) === 0 && !session.previewText?.trim();
 }
 
 export function findLatestEmptySession(sessions: readonly PetChatSession[]): PetChatSession | undefined {

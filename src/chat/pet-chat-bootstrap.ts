@@ -15,13 +15,11 @@ import {
 } from "./pet-chat-app";
 import type { PetChatCompanionStageSnapshot } from "./pet-chat-companion-stage";
 import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
-import { migrateLocalStorageV1ChatHistoryToSqlite } from "./conversation-local-storage-v1-migration";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
 import type { ConversationStore } from "./conversation-store";
 import type { ConversationTitleGenerator } from "./conversation-title-generator";
 import { createTauriChatAttachmentStorageDriver, type ChatAttachmentStorageDriver } from "./chat-attachment-storage";
 import {
-	PET_CHAT_HISTORY_KEY,
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
@@ -108,9 +106,7 @@ function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
 	}
 }
 
-async function createDefaultConversationStore(
-	legacyHistoryStorage: Pick<Storage, "getItem"> | undefined,
-): Promise<ConversationStore | undefined> {
+async function createDefaultConversationStore(): Promise<ConversationStore | undefined> {
 	if (typeof window === "undefined" || !('__TAURI_INTERNALS__' in window)) {
 		return undefined;
 	}
@@ -119,16 +115,6 @@ async function createDefaultConversationStore(
 		const driver = createConversationTauriSqliteDriver();
 		await driver.initialize();
 		const store = createConversationTauriSqliteStore(driver);
-		const migrationResult = await migrateLocalStorageV1ChatHistoryToSqlite({
-			storage: legacyHistoryStorage,
-			driver,
-			store,
-			historyKey: PET_CHAT_HISTORY_KEY,
-		});
-
-		if (migrationResult.status === "failed") {
-			return undefined;
-		}
 
 		return store;
 	} catch {
@@ -259,10 +245,9 @@ export async function mountDefaultPetChatApp(
     return { mode: 'ai' };
   }
 	const fallbackChatHistoryStore = options.chatHistoryStore ?? createDefaultChatHistoryStore();
-	const fallbackChatHistoryStorage = typeof window === "undefined" ? undefined : window.localStorage;
 	const conversationStore =
 		options.conversationStore
-		?? await createDefaultConversationStore(fallbackChatHistoryStorage)
+		?? await createDefaultConversationStore()
 		?? createFallbackConversationStore(fallbackChatHistoryStore);
 	const attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
 	const aiSettingsStore = await resolveDefaultAiSettingsStore(options);

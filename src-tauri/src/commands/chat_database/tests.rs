@@ -29,7 +29,6 @@ pub(super) fn chat_create_session_input(
     created_at: &str,
 ) -> ChatCreateSessionInput {
     ChatCreateSessionInput {
-        legacy_import: Some(true),
         id: id.map(ToOwned::to_owned),
         title: title.map(ToOwned::to_owned),
         title_source: None,
@@ -146,7 +145,7 @@ mod schema {
     }
 
     #[test]
-    fn migration_infers_title_source_for_legacy_sessions() {
+    fn old_schema_sessions_are_discarded_by_linear_history_reset() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         let connection = Connection::open(&database_path).expect("database should open");
@@ -194,13 +193,7 @@ mod schema {
             .collect::<rusqlite::Result<Vec<_>>>()
             .expect("title sources should collect");
 
-        assert_eq!(
-            rows,
-            vec![
-                ("session-1".to_string(), "user-renamed".to_string()),
-                ("session-2".to_string(), "default".to_string()),
-            ],
-        );
+        assert!(rows.is_empty());
 
         let _ = fs::remove_dir_all(root);
     }
@@ -304,7 +297,6 @@ mod sessions {
         create_chat_session(
             &mut connection,
             &ChatCreateSessionInput {
-                legacy_import: Some(true),
                 id: Some("session-1".to_string()),
                 title: None,
                 title_source: Some("default".to_string()),
@@ -403,7 +395,7 @@ mod messages {
     use super::*;
 
     #[test]
-    fn chat_message_crud_preserves_metadata_and_branch_pointers() {
+    fn chat_message_crud_preserves_metadata_and_linear_tail() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
@@ -498,7 +490,7 @@ mod messages {
             &mut connection,
             &ChatSetCurrentMessageInput {
                 session_id: "session-1".to_string(),
-                message_id: Some("message-1".to_string()),
+                message_id: Some("message-2".to_string()),
                 updated_at: Some("2026-05-25T01:04:00.000Z".to_string()),
             },
         )
@@ -517,7 +509,7 @@ mod messages {
         )
         .expect("sessions should list");
 
-        assert_eq!(session.current_message_id.as_deref(), Some("message-1"));
+        assert_eq!(session.current_message_id.as_deref(), Some("message-2"));
         assert_eq!(session.messages.len(), 2);
         assert_eq!(summaries[0].message_count, 2);
         assert_eq!(
@@ -928,7 +920,7 @@ mod messages {
                 expected_history_revision: None,
                 id: Some("message-2".to_string()),
                 session_id: "session-1".to_string(),
-                parent_id: None,
+                parent_id: Some("message-1".to_string()),
                 role: "assistant".to_string(),
                 content: "普通回复不应进入失败诊断。".to_string(),
                 include_in_ai_history: Some(true),
@@ -951,7 +943,7 @@ mod messages {
                 expected_history_revision: None,
                 id: Some("message-3".to_string()),
                 session_id: "session-1".to_string(),
-                parent_id: None,
+                parent_id: Some("message-2".to_string()),
                 role: "assistant".to_string(),
                 content: "仍然缺少凭据。".to_string(),
                 include_in_ai_history: Some(false),
@@ -978,7 +970,7 @@ mod messages {
                 expected_history_revision: None,
                 id: Some("message-4".to_string()),
                 session_id: "session-1".to_string(),
-                parent_id: None,
+                parent_id: Some("message-3".to_string()),
                 role: "assistant".to_string(),
                 content: "模型不可用。".to_string(),
                 include_in_ai_history: Some(false),
@@ -1388,13 +1380,8 @@ fn session_model_selection_migrates_and_survives_reopen_without_resolving_connec
         [],
     ).unwrap();
     run_chat_database_migrations(&mut connection).unwrap();
-    assert_eq!(
-        get_chat_session(&connection, "legacy")
-            .unwrap()
-            .unwrap()
-            .model_selection,
-        None
-    );
+    assert!(get_chat_session(&connection, "legacy").unwrap().is_none());
+    super::reset_history::finish_history_reset(&mut connection, &root).unwrap();
 
     let mut input = chat_create_session_input(Some("new"), None, None, "2026-09-16T02:00:00Z");
     input.model_selection = Some(ChatModelSelection {
@@ -1410,7 +1397,7 @@ fn session_model_selection_migrates_and_survives_reopen_without_resolving_connec
     set_chat_session_model(
         &connection,
         &ChatSetSessionModelInput {
-            session_id: "legacy".into(),
+            session_id: "new".into(),
             model_selection: selected.clone(),
             updated_at: Some("2026-09-16T03:00:00Z".into()),
         },
@@ -1420,19 +1407,13 @@ fn session_model_selection_migrates_and_survives_reopen_without_resolving_connec
     initialize_chat_database_at_path(&database_path).unwrap();
     let connection = Connection::open(&database_path).unwrap();
     assert_eq!(
-        get_chat_session(&connection, "legacy")
+        get_chat_session(&connection, "new")
             .unwrap()
             .unwrap()
             .model_selection,
         Some(selected.clone())
     );
-    assert_eq!(
-        get_chat_session(&connection, "new")
-            .unwrap()
-            .unwrap()
-            .model_selection,
-        input.model_selection
-    );
+
     let summaries = list_chat_sessions(
         &connection,
         &ChatListSessionsInput {
@@ -1445,7 +1426,7 @@ fn session_model_selection_migrates_and_survives_reopen_without_resolving_connec
     assert_eq!(
         summaries
             .iter()
-            .find(|session| session.id == "legacy")
+            .find(|session| session.id == "new")
             .unwrap()
             .model_selection,
         Some(selected)

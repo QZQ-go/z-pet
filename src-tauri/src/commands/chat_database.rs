@@ -8,6 +8,7 @@ mod attachments;
 mod connection;
 mod linear_history;
 mod messages;
+mod reset_history;
 mod rows;
 mod sanitize;
 mod schema;
@@ -21,14 +22,12 @@ use attachments::{
 use connection::*;
 use linear_history::*;
 use messages::*;
-use sanitize::*;
 use schema::*;
 use sessions::*;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
 const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
-const CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY: &str = "chat_history_v1_imported_at";
 const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
 #[derive(Serialize)]
@@ -55,7 +54,6 @@ pub(crate) struct ChatGetSessionInput {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatCreateSessionInput {
-    legacy_import: Option<bool>,
     id: Option<String>,
     title: Option<String>,
     title_source: Option<String>,
@@ -341,13 +339,6 @@ pub(crate) struct ChatForkSessionInput {
     title: Option<String>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ChatSetSessionArchivedInput {
-    session_id: String,
-    archived: bool,
-}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageSearchResult {
@@ -497,18 +488,6 @@ pub(crate) fn chat_delete_session(
 }
 
 #[tauri::command]
-pub(crate) fn chat_linearize_session(
-    app_handle: tauri::AppHandle,
-    input: ChatGetSessionInput,
-) -> Result<ChatSession, String> {
-    run_chat_database_command("chat_linearize_session", None, || {
-        let root = chat_data_root(&app_handle)?;
-        let mut connection = open_chat_database_connection(&app_handle)?;
-        linearize_chat_session(&mut connection, &root, &input.session_id)
-    })
-}
-
-#[tauri::command]
 pub(crate) fn chat_replace_tail(
     app_handle: tauri::AppHandle,
     input: ChatReplaceTailInput,
@@ -528,17 +507,6 @@ pub(crate) fn chat_fork_session(
         let root = chat_data_root(&app_handle)?;
         let mut connection = open_chat_database_connection(&app_handle)?;
         fork_chat_session(&mut connection, &root, &input)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_set_session_archived(
-    app_handle: tauri::AppHandle,
-    input: ChatSetSessionArchivedInput,
-) -> Result<(), String> {
-    run_chat_database_command("chat_set_session_archived", None, || {
-        let connection = open_chat_database_connection(&app_handle)?;
-        set_chat_session_archived(&connection, &input)
     })
 }
 
@@ -672,34 +640,6 @@ pub(crate) fn chat_list_action_events(
     run_chat_database_command("chat_list_action_events", Some(payload), || {
         let connection = open_chat_database_connection(&app_handle)?;
         list_chat_action_events(&connection, &input)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_get_local_storage_v1_imported_at(
-    app_handle: tauri::AppHandle,
-) -> Result<Option<String>, String> {
-    run_chat_database_command("chat_get_local_storage_v1_imported_at", None, || {
-        let connection = open_chat_database_connection(&app_handle)?;
-        get_chat_meta(&connection, CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_mark_local_storage_v1_imported(
-    app_handle: tauri::AppHandle,
-) -> Result<String, String> {
-    run_chat_database_command("chat_mark_local_storage_v1_imported", None, || {
-        let connection = open_chat_database_connection(&app_handle)?;
-        let imported_at = current_timestamp();
-
-        set_chat_meta(
-            &connection,
-            CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY,
-            &imported_at,
-        )?;
-
-        Ok(imported_at)
     })
 }
 

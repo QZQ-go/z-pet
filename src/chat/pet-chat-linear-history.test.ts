@@ -112,23 +112,15 @@ describe('linear conversation history', () => {
     expect(f.respond).not.toHaveBeenCalled();
   });
 
-  it('makes migrated alternatives discoverable as archives and restores them explicitly', async () => {
-    const legacy = seed(); delete legacy.linearHistory;
-    legacy.messages.push({ ...legacy.messages[0], id: 'other-user', content: '另一条旧路线', parentId: 'a1' });
-    const f = await setup(createMemoryConversationStore({ sessions: [legacy], activeSessionId: 'chat' }));
+  it('shows only the current session list without legacy, archive, or restore controls', async () => {
+    const f = await setup();
+    expect(f.root.querySelector('[data-chat-archive-toggle]')).toBeNull();
+    expect(f.root.querySelector('[data-chat-session-restore]')).toBeNull();
     expect(f.root.querySelector('[data-chat-branch-switcher]')).toBeNull();
-    click(f.root, '[data-chat-archive-toggle]');
-    expect(f.root.querySelector('[data-chat-history-panel]')?.textContent).toContain('旧分支');
-    const branch = (await f.store.listSessions({ includeArchived: true })).find(s => s.archivedAt)!;
-    click(f.root, `[data-chat-session-row][data-chat-session-id="${branch.id}"]`);
-    await vi.waitFor(() => expect(f.root.querySelector('[data-chat-edit-message]')).not.toBeNull());
-    expect(f.root.querySelector<HTMLButtonElement>('[data-chat-edit-message]')?.disabled).toBe(true);
-    expect(f.root.querySelector<HTMLButtonElement>('[data-chat-regenerate-message]')?.disabled).toBe(true);
-    click(f.root, '[data-chat-session-restore]');
-    await vi.waitFor(() => expect(f.root.textContent).toContain('已恢复对话'));
-    expect((await f.store.getSession({ sessionId: branch.id }))!.archivedAt).toBeUndefined();
     expect(f.root.querySelector<HTMLButtonElement>('[data-chat-edit-message]')?.disabled).toBe(false);
+    expect(f.root.textContent).not.toContain('归档与旧版本');
   });
+
 });
 
 it('keeps a normal send as a draft when another window extended the same linear conversation', async () => {

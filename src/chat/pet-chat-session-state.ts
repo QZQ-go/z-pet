@@ -40,7 +40,6 @@ export interface PetChatSession {
 	currentMessageId?: string;
 	linearHistory?: boolean;
 	historyRevision?: number;
-	archivedAt?: string;
 	forkedFrom?: { sessionId: string; messageId: string };
 	previewText?: string;
 	messageCount?: number;
@@ -135,7 +134,6 @@ export function hydrateConversationSession(session: ConversationSession): PetCha
 		currentMessageId: session.currentMessageId,
 		linearHistory: session.linearHistory,
 		historyRevision: session.historyRevision,
-		archivedAt: session.archivedAt,
 		forkedFrom: session.forkedFrom,
 		messageCount: session.messages.length,
 		isHydrated: true,
@@ -170,7 +168,6 @@ export function hydrateConversationSessionSummary(summary: SessionSummary): PetC
 		currentMessageId: summary.currentMessageId,
 		linearHistory: summary.linearHistory,
 		historyRevision: summary.historyRevision,
-		archivedAt: summary.archivedAt,
 		forkedFrom: summary.forkedFrom,
 		messages: [],
 		messageCount: summary.messageCount,
@@ -247,29 +244,11 @@ export function getSessionSearchText(session: PetChatSession, activeSessionId: s
 }
 
 export function getCurrentMessageId(session: PetChatSession): string | undefined {
-	if (session.linearHistory) return session.messages[session.messages.length - 1]?.id;
-	if (session.currentMessageId && session.messages.some((message) => message.id === session.currentMessageId)) {
-		return session.currentMessageId;
-	}
-
 	return session.messages[session.messages.length - 1]?.id;
 }
 
 export function getVisibleMessages(session: PetChatSession): PetChatMessage[] {
-	if (session.linearHistory) return [...session.messages];
-	const messageById = new Map(session.messages.map((message) => [message.id, message]));
-	const currentMessageId = getCurrentMessageId(session);
-	const chain: PetChatMessage[] = [];
-	let currentMessage = currentMessageId ? messageById.get(currentMessageId) : undefined;
-	const visitedIds = new Set<string>();
-
-	while (currentMessage && !visitedIds.has(currentMessage.id)) {
-		chain.push(currentMessage);
-		visitedIds.add(currentMessage.id);
-		currentMessage = currentMessage.parentId ? messageById.get(currentMessage.parentId) : undefined;
-	}
-
-	return chain.reverse();
+	return [...session.messages];
 }
 
 export function markSessionMessageAppended(session: PetChatSession): void {

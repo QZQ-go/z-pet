@@ -3,10 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import { runConversationStoreContractTests } from './conversation-store.contract.test';
 import type {
-	LinearizeSessionInput,
 	ReplaceTailInput,
 	ForkSessionInput,
-	SetSessionArchivedInput,
 	ActiveSessionInput,
 	AppendActionEventInput,
 	AppendMessageInput,
@@ -48,14 +46,14 @@ describe('conversation-tauri-sqlite-store', () => {
 	it('initializes the native chat database through the Tauri command', async () => {
 		invokeMock.mockResolvedValue({
 			path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
-			schemaVersion: 1,
+			schemaVersion: 8,
 		});
 
 		const driver = createConversationTauriSqliteDriver();
 
 		await expect(driver.initialize()).resolves.toEqual({
 			path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
-			schemaVersion: 1,
+			schemaVersion: 8,
 		});
 		expect(invokeMock).toHaveBeenCalledWith('initialize_chat_database');
 	});
@@ -188,23 +186,15 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 		const input = args?.input;
 
 		switch (command) {
-			case 'chat_linearize_session':
-				return await memoryStore.linearizeSession(input as LinearizeSessionInput) as T;
 			case 'chat_replace_tail':
 				return await memoryStore.replaceTail(input as ReplaceTailInput) as T;
 			case 'chat_fork_session':
 				return await memoryStore.forkSession(input as ForkSessionInput) as T;
-			case 'chat_set_session_archived':
-				return await memoryStore.setSessionArchived(input as SetSessionArchivedInput) as T;
 			case 'initialize_chat_database':
 				return {
 					path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
-					schemaVersion: 1,
+					schemaVersion: 8,
 				} as T;
-			case 'chat_get_local_storage_v1_imported_at':
-				return undefined as T;
-			case 'chat_mark_local_storage_v1_imported':
-				return '2026-05-25T01:00:00.000Z' as T;
 			case 'chat_list_sessions':
 				return await memoryStore.listSessions(input as ListSessionsInput) as T;
 			case 'chat_get_session':

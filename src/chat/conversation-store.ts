@@ -78,7 +78,6 @@ export type ConversationSession = {
 	createdAt: string;
 	updatedAt: string;
 	currentMessageId?: string;
-	archivedAt?: string;
 	messages: ConversationMessage[];
 };
 
@@ -133,7 +132,6 @@ export type ConversationActionEvent = {
 export type ListSessionsInput = {
 	limit?: number;
 	offset?: number;
-	includeArchived?: boolean;
 };
 
 export type GetSessionInput = {
@@ -141,7 +139,6 @@ export type GetSessionInput = {
 };
 
 export type CreateSessionInput = {
-	legacyImport?: boolean;
 	id?: string;
 	title?: string;
 	titleSource?: ConversationSessionTitleSource;
@@ -232,13 +229,11 @@ export type SearchMessagesInput = {
 	query: string;
 	limit?: number;
 	offset?: number;
-	includeArchived?: boolean;
 };
 
 export type GetAiFailureDiagnosticsInput = {
 	limit?: number;
 	offset?: number;
-	includeArchived?: boolean;
 };
 
 export type ActiveSessionInput = {
@@ -265,8 +260,6 @@ export type ListActionEventsInput = {
 	offset?: number;
 };
 
-export type LinearizeSessionInput = { sessionId: string };
-
 export type ConversationHistoryGuard = {
 	sessionId: string;
 	expectedHistoryRevision: number;
@@ -283,13 +276,9 @@ export type ForkSessionInput = ConversationHistoryGuard & {
 	title?: string;
 };
 
-export type SetSessionArchivedInput = { sessionId: string; archived: boolean };
-
 export type ConversationStore = {
-	linearizeSession(input: LinearizeSessionInput): Promise<ConversationSession>;
 	replaceTail(input: ReplaceTailInput): Promise<ConversationSession>;
 	forkSession(input: ForkSessionInput): Promise<ConversationSession>;
-	setSessionArchived(input: SetSessionArchivedInput): Promise<void>;
 	listSessions(input?: ListSessionsInput): Promise<SessionSummary[]>;
 	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
 	createSession(input?: CreateSessionInput): Promise<ConversationSession>;

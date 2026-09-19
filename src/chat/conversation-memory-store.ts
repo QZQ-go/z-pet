@@ -1,4 +1,4 @@
-import { getLegacyConversationPaths, requireHistoryGuard, requireHistoryRevision, sequenceConversationMessages } from './conversation-linear-history';
+import { requireHistoryGuard, requireHistoryRevision, sequenceConversationMessages } from './conversation-linear-history';
 import type {
 	ActiveSessionInput,
 	AiFailureDiagnosticSummary,
@@ -20,7 +20,6 @@ import type {
 	GetAiFailureDiagnosticsInput,
 	GetSessionInput,
 	ListActionEventsInput,
-	ListSessionsInput,
 	MessageSearchResult,
 	RenameSessionInput,
 	SearchMessagesInput,
@@ -35,7 +34,6 @@ import type {
 export const DEFAULT_CONVERSATION_SESSION_TITLE = '未命名会话';
 
 export type ConversationMemoryStoreSeed = {
-	legacyBackups?: readonly ConversationSession[];
 	actionEvents?: readonly ConversationActionEvent[];
 	activeSessionId?: string;
 	sessions?: readonly ConversationSession[];
@@ -276,7 +274,7 @@ function cloneSession(session: ConversationSession): ConversationSession {
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
 		messages: session.messages.map(cloneMessage),
-		linearHistory: session.linearHistory,
+		linearHistory: true,
 		historyRevision: session.historyRevision,
 		forkedFrom: session.forkedFrom ? { ...session.forkedFrom } : undefined,
 	};
@@ -299,9 +297,6 @@ function cloneSession(session: ConversationSession): ConversationSession {
 	if (session.currentMessageId) {
 		clonedSession.currentMessageId = session.currentMessageId;
 	}
-	if (session.archivedAt) {
-		clonedSession.archivedAt = session.archivedAt;
-	}
 
 	return clonedSession;
 }
@@ -315,7 +310,7 @@ function summarizeSession(session: ConversationSession): SessionSummary {
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
 		messageCount: session.messages.length,
-		linearHistory: session.linearHistory,
+		linearHistory: true,
 		historyRevision: session.historyRevision,
 		forkedFrom: session.forkedFrom ? { ...session.forkedFrom } : undefined,
 	};
@@ -337,9 +332,6 @@ function summarizeSession(session: ConversationSession): SessionSummary {
 	}
 	if (session.currentMessageId) {
 		summary.currentMessageId = session.currentMessageId;
-	}
-	if (session.archivedAt) {
-		summary.archivedAt = session.archivedAt;
 	}
 	if (latestMessage) {
 		summary.preview = latestMessage.content;
@@ -565,14 +557,13 @@ function sanitizeSeedSession(session: ConversationSession): ConversationSession 
 		titleSource: inferCreatedTitleSource(session.title, session.titleSource),
 		createdAt,
 		updatedAt,
-		messages: session.linearHistory ? messages.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0)) : messages,
-		linearHistory: session.linearHistory,
+		messages: sequenceConversationMessages(messages.sort((a, b) => (a.sequence ?? 0) - (b.sequence ?? 0))),
+		linearHistory: true,
 		historyRevision: session.historyRevision,
 		forkedFrom: session.forkedFrom ? { ...session.forkedFrom } : undefined,
 	};
 	const suiteId = readString(session.suiteId);
-	const archivedAt = normalizeDateString(session.archivedAt, '');
-	const currentMessageId = readString(session.currentMessageId) || messages[messages.length - 1]?.id;
+	const currentMessageId = normalizedSession.messages[normalizedSession.messages.length - 1]?.id;
 	const titleGeneratedAt = normalizeOptionalDateString(session.titleGeneratedAt);
 	const titleGenerationModelId = normalizeOptionalTitleMetadataString(session.titleGenerationModelId);
 	const titleGenerationErrorCode = normalizeOptionalTitleMetadataString(session.titleGenerationErrorCode);
@@ -597,9 +588,6 @@ function sanitizeSeedSession(session: ConversationSession): ConversationSession 
 	}
 	if (currentMessageId) {
 		normalizedSession.currentMessageId = currentMessageId;
-	}
-	if (archivedAt) {
-		normalizedSession.archivedAt = archivedAt;
 	}
 
 	return normalizedSession;
@@ -626,13 +614,11 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		'message',
 		Array.from(sessions.values()).flatMap((session) => session.messages.map((message) => message.id)),
 	);
-	const legacyBackups = new Map((seed.legacyBackups ?? []).map((session) => [session.id, cloneSession(session)]));
 	const actionEvents = new Map((seed.actionEvents ?? []).map((event) => [event.id, cloneActionEvent(event)]));
 	let nextActionEventId = findNextSequentialId('action-event', actionEvents.keys());
 
-	function getOrderedSessions(input?: ListSessionsInput): ConversationSession[] {
+	function getOrderedSessions(): ConversationSession[] {
 		return Array.from(sessions.values())
-			.filter((session) => input?.includeArchived || !session.archivedAt)
 			.sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
 	}
 
@@ -645,11 +631,8 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		const tailId = session.messages[session.messages.length - 1]?.id;
 		const explicitParent = readString(input.parentId) || undefined;
 		const existing = allowExisting && input.id ? session.messages.find((message) => message.id === input.id) : undefined;
-		if (session.linearHistory && explicitParent !== (existing ? existing.parentId : tailId)) {
+		if (explicitParent !== (existing ? existing.parentId : tailId)) {
 			throw new Error('CHAT_HISTORY_CONFLICT: message does not extend current conversation');
-		}
-		if (!session.linearHistory && explicitParent && !session.messages.some((message) => message.id === explicitParent)) {
-			throw new Error('CHAT_HISTORY_INVALID: missing message parent');
 		}
 		let id = readString(input.id);
 		const hasId = (candidate: string) => Array.from(sessions.values()).some((item) => item.messages.some((message) => message.id === candidate));
@@ -663,7 +646,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			id, sessionId: session.id, role: input.role, content: input.content,
 			includeInAiHistory: input.includeInAiHistory ?? true, createdAt,
 			parentId: explicitParent,
-			sequence: session.linearHistory ? existing?.sequence ?? session.messages.length : undefined,
+			sequence: existing?.sequence ?? session.messages.length,
 			metadata: normalizeMetadata(input.metadata),
 		};
 		const attachments = (input.attachments ?? []).map((attachment, index) => normalizeAttachment(
@@ -674,7 +657,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		return message;
 	}
 
-	function copyPrefix(source: ConversationSession, prefix: readonly ConversationMessage[], title: string, archived: boolean): ConversationSession {
+	function copyPrefix(source: ConversationSession, prefix: readonly ConversationMessage[], title: string): ConversationSession {
 		let id: string;
 		do { id = createSequentialId('session', nextSessionId++); } while (sessions.has(id));
 		const copied = cloneSession(source);
@@ -688,7 +671,6 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		copied.historyRevision = 0;
 		copied.createdAt = nowIsoString();
 		copied.updatedAt = copied.createdAt;
-		copied.archivedAt = archived ? copied.createdAt : undefined;
 		copied.forkedFrom = prefix.length ? { sessionId: source.id, messageId: prefix[prefix.length - 1]!.id } : undefined;
 		copied.messages = prefix.map((original) => {
 			const message = cloneMessage(original);
@@ -720,24 +702,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 	return {
 		getSnapshot() {
 			return { activeSessionId, sessions: Array.from(sessions.values(), cloneSession),
-				legacyBackups: Array.from(legacyBackups.values(), cloneSession), actionEvents: Array.from(actionEvents.values(), cloneActionEvent) };
-		},
-		async linearizeSession(input) {
-			const source = requireSession(input.sessionId);
-			if (!source) throw new Error(`Conversation session not found: ${input.sessionId}`);
-			if (source.linearHistory) return cloneSession(source);
-			const paths = getLegacyConversationPaths(source);
-			const archives = paths.alternatives.map((path, index) => copyPrefix(source, path, `${source.title} · 旧分支 ${index + 1}`, true));
-			const next = cloneSession(source);
-			next.messages = sequenceConversationMessages(paths.selected.map(cloneMessage));
-			next.currentMessageId = next.messages[next.messages.length - 1]?.id;
-			next.linearHistory = true;
-			next.historyRevision = (source.historyRevision ?? 0) + 1;
-			if (!legacyBackups.has(source.id)) legacyBackups.set(source.id, cloneSession(source));
-			for (const archive of archives) sessions.set(archive.id, archive);
-			sessions.set(next.id, next);
-			detachRemovedActionEvents(next);
-			return cloneSession(next);
+				actionEvents: Array.from(actionEvents.values(), cloneActionEvent) };
 		},
 		async replaceTail(input) {
 			const source = requireSession(input.sessionId);
@@ -766,17 +731,12 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			requireHistoryGuard(source, input);
 			const index = source.messages.findIndex((message) => message.id === input.messageId);
 			if (index < 0) throw new Error('CHAT_HISTORY_CONFLICT: fork message no longer exists');
-			const fork = copyPrefix(source, source.messages.slice(0, index + 1), readString(input.title) || `${source.title} · 分支`, false);
+			const fork = copyPrefix(source, source.messages.slice(0, index + 1), readString(input.title) || `${source.title} · 分支`);
 			sessions.set(fork.id, fork);
 			return cloneSession(fork);
 		},
-		async setSessionArchived(input) {
-			const session = requireSession(input.sessionId);
-			if (!session) throw new Error(`Conversation session not found: ${input.sessionId}`);
-			session.archivedAt = input.archived ? nowIsoString() : undefined;
-		},
 		async listSessions(input = {}) {
-			return applyLimitOffset(getOrderedSessions(input), input).map(summarizeSession);
+			return applyLimitOffset(getOrderedSessions(), input).map(summarizeSession);
 		},
 		async getSession(input: GetSessionInput) {
 			const session = requireSession(input.sessionId);
@@ -794,7 +754,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 				createdAt,
 				updatedAt: createdAt,
 				messages: [],
-				linearHistory: !input.legacyImport,
+				linearHistory: true,
 				historyRevision: 0,
 			};
 			if (input.modelSelection) {
@@ -885,7 +845,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			const existingIndex = session.messages.findIndex((candidate) => candidate.id === message.id);
 			if (existingIndex < 0) session.messages.push(message);
 			else session.messages[existingIndex] = message;
-			session.currentMessageId = session.linearHistory ? session.messages[session.messages.length - 1]?.id : message.id;
+			session.currentMessageId = session.messages[session.messages.length - 1]?.id;
 			session.updatedAt = message.createdAt;
 
 			return cloneMessage(message);
@@ -918,7 +878,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 				return;
 			}
 
-			if (session.linearHistory && messageId !== session.messages[session.messages.length - 1]?.id && (messageId || session.messages.length)) {
+			if (messageId !== session.messages[session.messages.length - 1]?.id && (messageId || session.messages.length)) {
 				throw new Error('CHAT_HISTORY_CONFLICT: linear history cursor must remain at its tail');
 			}
 			session.currentMessageId = messageId || undefined;
@@ -941,7 +901,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 
 			const results: MessageSearchResult[] = [];
 
-			for (const session of getOrderedSessions(input)) {
+			for (const session of getOrderedSessions()) {
 				for (const message of session.messages) {
 					if (message.content.toLocaleLowerCase().includes(query)) {
 						results.push({
@@ -956,7 +916,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			return applyLimitOffset(results, input);
 		},
 		async getAiFailureDiagnostics(input = {}) {
-			return summarizeAiFailures(getOrderedSessions(input), input);
+			return summarizeAiFailures(getOrderedSessions(), input);
 		},
 		async appendActionEvent(input: AppendActionEventInput) {
 			const session = requireSession(input.sessionId);

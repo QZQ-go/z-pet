@@ -33,7 +33,7 @@ pub(super) fn initialize_chat_database_at_path(
         .ok_or_else(|| "Invalid chat database parent".to_string())?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
 
-    let mut connection = Connection::open(database_path).map_err(|error| error.to_string())?;
+    let mut connection = Connection::open(&database_path).map_err(|error| error.to_string())?;
     connection
         .busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|error| error.to_string())?;
@@ -41,6 +41,7 @@ pub(super) fn initialize_chat_database_at_path(
         .pragma_update(None, "foreign_keys", "ON")
         .map_err(|error| error.to_string())?;
     run_chat_database_migrations(&mut connection)?;
+    super::reset_history::finish_history_reset(&mut connection, parent)?;
     super::linear_history::recover_prepared_history_files(&mut connection, parent)?;
 
     Ok(ChatDatabaseStatus {
@@ -58,7 +59,7 @@ pub(super) fn open_chat_database_connection(
         .ok_or_else(|| "Invalid chat database parent".to_string())?;
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
 
-    let mut connection = Connection::open(database_path).map_err(|error| error.to_string())?;
+    let mut connection = Connection::open(&database_path).map_err(|error| error.to_string())?;
     connection
         .busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|error| error.to_string())?;
@@ -66,6 +67,7 @@ pub(super) fn open_chat_database_connection(
         .pragma_update(None, "foreign_keys", "ON")
         .map_err(|error| error.to_string())?;
     run_chat_database_migrations(&mut connection)?;
+    super::reset_history::finish_history_reset(&mut connection, parent)?;
 
     Ok(connection)
 }

@@ -101,7 +101,7 @@ interface MountPetConsoleAppOptions {
 }
 
 async function createDefaultAiFailureDiagnosticsProvider(
-	storage: Pick<Storage, "getItem" | "setItem">,
+	storage: Pick<Storage, "getItem" | "setItem" | "removeItem">,
 ): Promise<readonly AiFailureDiagnosticSummary[]> {
 	if (hasTauriRuntime()) {
 		const driver = createConversationTauriSqliteDriver();

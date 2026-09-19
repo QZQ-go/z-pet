@@ -2,6 +2,8 @@
 
 日期：2026-09-19。问题来源：z-pet 编辑消息后出现 `‹ 2/2 ›`，用户希望参照 OpenBitFun，调查能否改成编辑即回退，需要保留不同路线时显式创建会话分支。
 
+后续决策：编辑回退与显式分支已实施；维护者又在 [ZP-2026-0055](../../tasks/done/ZP-2026-0055-chat-development-history-reset.md) 要求开发期直接清除旧历史，不再采用本文提出的归档保全建议。
+
 ## 方法与范围
 
 - 通过 GitHub API 核对官方 [GCWing/OpenBitFun](https://github.com/GCWing/OpenBitFun) main，并读取固定提交 [`bcd6215ecb5ed1b88cdd9bdec0582e901cd68827`](https://github.com/GCWing/OpenBitFun/commit/bcd6215ecb5ed1b88cdd9bdec0582e901cd68827)（2026-09-19 04:36:53 UTC）的源码。

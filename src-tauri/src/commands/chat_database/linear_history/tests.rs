@@ -15,14 +15,13 @@ fn database() -> (PathBuf, Connection) {
         .unwrap();
     (root, connection)
 }
-fn create(connection: &mut Connection, id: &str, legacy: bool) {
+fn create(connection: &mut Connection, id: &str) {
     let mut input = chat_create_session_input(
         Some(id),
         Some("Conversation"),
         Some("pet"),
         "2026-09-19T01:00:00.000Z",
     );
-    input.legacy_import = Some(legacy);
     input.model_selection = Some(ChatModelSelection {
         configuration_id: "provider".into(),
         model_id: "model".into(),
@@ -102,7 +101,7 @@ fn image(
 #[test]
 fn replaces_tail_atomically_and_rejects_stale_callbacks_and_hidden_branches() {
     let (root, mut connection) = database();
-    create(&mut connection, "s", false);
+    create(&mut connection, "s");
     append(&mut connection, "s", "u1", None);
     append(&mut connection, "s", "a1", Some("u1"));
     append(&mut connection, "s", "u2", Some("a1"));
@@ -151,7 +150,7 @@ fn replaces_tail_atomically_and_rejects_stale_callbacks_and_hidden_branches() {
 #[test]
 fn replacement_validation_failure_restores_tail_attachments_and_revision() {
     let (root, mut connection) = database();
-    create(&mut connection, "s", false);
+    create(&mut connection, "s");
     append(&mut connection, "s", "u", None);
     append(&mut connection, "s", "a", Some("u"));
     image(&connection, &root, "s", "u", "img", true);
@@ -210,7 +209,7 @@ fn replacement_validation_failure_restores_tail_attachments_and_revision() {
 #[test]
 fn forks_prefix_with_independent_images_provenance_and_no_copied_actions() {
     let (root, mut connection) = database();
-    create(&mut connection, "s", false);
+    create(&mut connection, "s");
     append(&mut connection, "s", "u1", None);
     append(&mut connection, "s", "a1", Some("u1"));
     append(&mut connection, "s", "u2", Some("a1"));
@@ -253,7 +252,7 @@ fn forks_prefix_with_independent_images_provenance_and_no_copied_actions() {
 #[test]
 fn failed_image_copy_leaves_no_session_or_prepared_files() {
     let (root, mut connection) = database();
-    create(&mut connection, "s", false);
+    create(&mut connection, "s");
     append(&mut connection, "s", "u1", None);
     append(&mut connection, "s", "u2", Some("u1"));
     image(&connection, &root, "s", "u1", "ok", true);
@@ -278,152 +277,9 @@ fn failed_image_copy_leaves_no_session_or_prepared_files() {
 }
 
 #[test]
-fn linearizes_nested_tree_keeps_internal_selection_and_restorable_verified_backup() {
-    let (root, mut connection) = database();
-    create(&mut connection, "s", true);
-    append(&mut connection, "s", "u", None);
-    append(&mut connection, "s", "a1", Some("u"));
-    append(&mut connection, "s", "u2", Some("a1"));
-    append(&mut connection, "s", "a2", Some("u2"));
-    append(&mut connection, "s", "a3", Some("u2"));
-    append(&mut connection, "s", "other", None);
-    image(&connection, &root, "s", "u", "img", true);
-    connection
-        .execute(
-            "UPDATE chat_sessions SET current_message_id='u2' WHERE id='s'",
-            [],
-        )
-        .unwrap();
-    connection
-        .execute(
-            "UPDATE chat_messages SET content = ?1 WHERE id='a1'",
-            ["quote ' and\nnewline\0tail"],
-        )
-        .unwrap();
-    let before = get(&connection, "s");
-    let migrated = linearize_chat_session(&mut connection, &root, "s").unwrap();
-    assert_eq!(ids(&migrated), ["u", "a1", "u2"]);
-    assert_eq!(migrated.history_revision, 1);
-    let all = list_chat_sessions(
-        &connection,
-        &ChatListSessionsInput {
-            limit: None,
-            offset: None,
-            include_archived: Some(true),
-        },
-    )
-    .unwrap();
-    assert_eq!(all.len(), 4);
-    assert_eq!(
-        all.iter()
-            .filter(|session| session.archived_at.is_some())
-            .count(),
-        3
-    );
-    assert_eq!(
-        list_chat_sessions(
-            &connection,
-            &ChatListSessionsInput {
-                limit: None,
-                offset: None,
-                include_archived: None
-            }
-        )
-        .unwrap()
-        .len(),
-        1
-    );
-    assert_eq!(
-        linearize_chat_session(&mut connection, &root, "s")
-            .unwrap()
-            .history_revision,
-        1
-    );
-    assert_eq!(
-        fs::read_dir(root.join("history-backups")).unwrap().count(),
-        1
-    );
-    let backup = fs::read_dir(root.join("history-backups"))
-        .unwrap()
-        .next()
-        .unwrap()
-        .unwrap()
-        .path();
-    let manifest: serde_json::Value =
-        serde_json::from_slice(&fs::read(backup.join("manifest.json")).unwrap()).unwrap();
-    for file in manifest["files"].as_array().unwrap() {
-        let bytes = fs::read(backup.join(file["path"].as_str().unwrap())).unwrap();
-        assert_eq!(
-            format!("{:x}", Sha256::digest(bytes)),
-            file["sha256"].as_str().unwrap()
-        );
-    }
-    let restored = Connection::open_in_memory().unwrap();
-    restored
-        .execute_batch(&fs::read_to_string(backup.join("history.sql")).unwrap())
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(get(&restored, "s")).unwrap(),
-        serde_json::to_value(&before).unwrap()
-    );
-    delete_chat_session(&mut connection, "s").unwrap();
-    fs::remove_dir_all(root.join("attachments/s")).unwrap();
-    for summary in all.iter().filter(|session| session.archived_at.is_some()) {
-        for attachment in get(&connection, &summary.id)
-            .messages
-            .iter()
-            .flat_map(|message| &message.attachments)
-        {
-            assert!(resolve_chat_attachment_read_path(&root, &attachment.storage_ref).is_ok());
-        }
-    }
-    assert!(backup.join("attachments/s/img.png").is_file());
-    fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
-fn corrupt_graphs_and_unavailable_backup_preserve_original_data() {
-    let (root, mut connection) = database();
-    create(&mut connection, "s", true);
-    append(&mut connection, "s", "u", None);
-    append(&mut connection, "s", "a", Some("u"));
-    for (parent, current) in [(Some("missing"), "a"), (Some("a"), "a"), (None, "missing")] {
-        connection
-            .execute(
-                "UPDATE chat_messages SET parent_id=?1 WHERE id='u'",
-                [parent],
-            )
-            .unwrap();
-        connection
-            .execute(
-                "UPDATE chat_sessions SET current_message_id=?1 WHERE id='s'",
-                [current],
-            )
-            .unwrap();
-        let before = serde_json::to_value(get(&connection, "s")).unwrap();
-        assert!(linearize_chat_session(&mut connection, &root, "s").is_err());
-        assert_eq!(serde_json::to_value(get(&connection, "s")).unwrap(), before);
-    }
-    connection
-        .execute(
-            "UPDATE chat_sessions SET current_message_id='a' WHERE id='s'",
-            [],
-        )
-        .unwrap();
-    fs::write(
-        root.join("history-backups"),
-        b"cannot create backup directory",
-    )
-    .unwrap();
-    assert!(linearize_chat_session(&mut connection, &root, "s").is_err());
-    assert!(!get(&connection, "s").linear_history);
-    fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
 fn recovers_abandoned_files_without_removing_committed_fork_files() {
     let (root, mut connection) = database();
-    create(&mut connection, "committed", false);
+    create(&mut connection, "committed");
     for id in ["abandoned", "committed"] {
         fs::create_dir_all(root.join("attachments").join(id)).unwrap();
         fs::write(
@@ -447,9 +303,9 @@ fn recovers_abandoned_files_without_removing_committed_fork_files() {
 }
 
 #[test]
-fn revision_and_exact_ids_detect_other_window_appends_and_archive_restore_is_visible() {
+fn revision_and_exact_ids_detect_other_window_appends() {
     let (root, mut connection) = database();
-    create(&mut connection, "s", false);
+    create(&mut connection, "s");
     append(&mut connection, "s", "u", None);
     let old = get(&connection, "s");
     let mut other = Connection::open(root.join("chat.sqlite")).unwrap();
@@ -466,31 +322,13 @@ fn revision_and_exact_ids_detect_other_window_appends_and_archive_restore_is_vis
         }
     )
     .is_err());
-    set_chat_session_archived(
-        &connection,
-        &ChatSetSessionArchivedInput {
-            session_id: "s".into(),
-            archived: true,
-        },
-    )
-    .unwrap();
-    assert!(get(&connection, "s").archived_at.is_some());
-    set_chat_session_archived(
-        &connection,
-        &ChatSetSessionArchivedInput {
-            session_id: "s".into(),
-            archived: false,
-        },
-    )
-    .unwrap();
-    assert!(get(&connection, "s").archived_at.is_none());
     fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn linear_sequence_and_attempt_identity_survive_reopen_and_retry_tail_removal() {
     let (root, mut connection) = database();
-    create(&mut connection, "s", false);
+    create(&mut connection, "s");
     let mut user = message("s", "u", None);
     user.created_at = Some("2030-01-01T00:00:00.000Z".into());
     append_chat_message(&mut connection, &user).unwrap();
@@ -574,7 +412,7 @@ fn failed_prepared_cleanup_retains_marker_for_startup_retry() {
 #[test]
 fn replacement_rejects_whitespace_alias_of_existing_message_identity() {
     let (root, mut connection) = database();
-    create(&mut connection, "s", false);
+    create(&mut connection, "s");
     append(&mut connection, "s", "u", None);
     append(&mut connection, "s", "a", Some("u"));
     let source = get(&connection, "s");
@@ -598,7 +436,7 @@ fn replacement_rejects_whitespace_alias_of_existing_message_identity() {
 #[test]
 fn stale_title_revision_is_rejected_even_when_updated_timestamp_matches() {
     let (root, mut connection) = database();
-    create(&mut connection, "s", false);
+    create(&mut connection, "s");
     append(&mut connection, "s", "u", None);
     let source = get(&connection, "s");
     replace_chat_tail(

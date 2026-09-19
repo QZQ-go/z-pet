@@ -191,13 +191,12 @@ export function runConversationStoreContractTests(
 			}));
 		});
 
-		test('appends messages, preserves branch pointers, and supports content updates', async () => {
+		test('appends ordered messages and supports content updates', async () => {
 			const store = createStore();
 
 			await store.createSession({
 				id: 'session-1',
 				title: '分支对话',
-				legacyImport: true,
 				createdAt: '2026-05-25T01:00:00.000Z',
 			});
 			const userMessage = await store.appendMessage({
@@ -230,7 +229,7 @@ export function runConversationStoreContractTests(
 
 			await store.setCurrentMessage({
 				sessionId: 'session-1',
-				messageId: userMessage.id,
+				messageId: assistantMessage.id,
 				updatedAt: '2026-05-25T01:04:00.000Z',
 			});
 
@@ -245,7 +244,7 @@ export function runConversationStoreContractTests(
 					apiFormat: 'openai-chat-completions',
 				},
 			});
-			expect(session?.currentMessageId).toBe('message-1');
+			expect(session?.currentMessageId).toBe('message-2');
 			expect(session?.messages).toEqual([
 				expect.objectContaining({
 					id: 'message-1',
@@ -264,7 +263,7 @@ export function runConversationStoreContractTests(
 			expect(await store.listSessions()).toEqual([
 				expect.objectContaining({
 					id: 'session-1',
-					currentMessageId: 'message-1',
+					currentMessageId: 'message-2',
 					messageCount: 2,
 					preview: '收到，我们先把 repository contract 和 schema registry 稳住。',
 					updatedAt: '2026-05-25T01:04:00.000Z',
@@ -533,35 +532,6 @@ export function runConversationStoreContractTests(
 			expect((await store.getSession({ sessionId: fork.id }))?.messages[0].attachments?.[0].dataUrl).toBe('data:image/png;base64,AAAA');
 		});
 
-		test('migrates every legacy route into recoverable independent archives exactly once', async () => {
-			const store = createStore();
-			await store.createSession({ id: 'legacy', legacyImport: true });
-			await store.appendMessage({ sessionId: 'legacy', id: 'root', role: 'user', content: 'common' });
-			await store.appendMessage({ sessionId: 'legacy', id: 'old-answer', parentId: 'root', role: 'assistant', content: 'old alternative' });
-			await store.appendMessage({ sessionId: 'legacy', id: 'new-answer', parentId: 'root', role: 'assistant', content: 'selected route' });
-			await store.appendMessage({ sessionId: 'legacy', id: 'future', parentId: 'new-answer', role: 'user', content: 'later continuation' });
-			await store.setCurrentMessage({ sessionId: 'legacy', messageId: 'new-answer' });
-			const selected = await store.linearizeSession({ sessionId: 'legacy' });
-			expect(selected.messages.map((message) => message.id)).toEqual(['root', 'new-answer']);
-			expect(selected.historyRevision).toBe(1);
-			const all = await store.listSessions({ includeArchived: true });
-			expect(all).toHaveLength(3);
-			expect(await store.listSessions()).toHaveLength(1);
-			const archives = await Promise.all(all.filter((session) => session.archivedAt).map((session) => store.getSession({ sessionId: session.id })));
-			expect(archives.map((session) => session!.messages.map((message) => message.content))).toEqual(expect.arrayContaining([['common', 'old alternative'], ['common', 'selected route', 'later continuation']]));
-			for (const archive of archives) {
-				expect(archive!.linearHistory).toBe(true);
-				expect(archive!.messages[0].id).not.toBe('root');
-				expect(archive!.messages[0].origin).toEqual({ sessionId: 'legacy', messageId: 'root' });
-			}
-			await store.linearizeSession({ sessionId: 'legacy' });
-			expect(await store.listSessions({ includeArchived: true })).toHaveLength(3);
-			expect(await store.searchMessages({ query: 'old alternative' })).toEqual([]);
-			expect(await store.searchMessages({ query: 'old alternative', includeArchived: true })).toHaveLength(1);
-			await store.setSessionArchived({ sessionId: archives[0]!.id, archived: false });
-			expect(await store.listSessions()).toHaveLength(2);
-		});
-
 		test('returns defensive clones so callers cannot mutate persisted state by reference', async () => {
 			const store = createStore();
 
@@ -645,8 +615,8 @@ describe('conversation store contracts', () => {
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 
-		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(7);
-		expect(getChatDatabaseMigrationStatements()).toHaveLength(7);
+		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(8);
+		expect(getChatDatabaseMigrationStatements()).toHaveLength(8);
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_meta');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_sessions');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_messages');

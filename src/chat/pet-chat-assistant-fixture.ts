@@ -87,8 +87,6 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
           ...(scenario === 'history' ? [
             { id: 'history-question', sessionId: 'preview-conversation', parentId: 'preview-reply', role: 'user' as const, content: '先帮我整理技术笔记吧。', includeInAiHistory: true, createdAt: '2026-09-18T07:31:00Z' },
             { id: 'history-reply', sessionId: 'preview-conversation', parentId: 'history-question', role: 'assistant' as const, content: '可以按主题整理：开发环境、常用命令和问题排查。我们先从开发环境开始。', includeInAiHistory: true, createdAt: '2026-09-18T07:31:20Z' },
-            { id: 'history-old-question', sessionId: 'preview-conversation', parentId: 'preview-reply', role: 'user' as const, content: '换个方向，先看看生活灵感。', includeInAiHistory: true, createdAt: '2026-09-18T07:32:00Z' },
-            { id: 'history-old-reply', sessionId: 'preview-conversation', parentId: 'history-old-question', role: 'assistant' as const, content: '这是之前保留的另一个方向，可以恢复后继续聊。', includeInAiHistory: true, createdAt: '2026-09-18T07:32:20Z' },
           ] : []),
         ],
       }],

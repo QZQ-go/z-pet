@@ -154,3 +154,15 @@ npm run build
 - `tools/` 下子模块与第三方许可文本遵循各自条款。
 
 决策记录见 [ADR 0002](docs/KB/decisions/0002-project-and-asset-licenses.md)。
+
+### 清理开发期旧聊天
+
+首次升级到聊天 schema v8 会一次性清空此前会话、聊天附件与旧迁移备份；新建会话随后正常保存，不再提供归档或旧版本入口。单独运维清理可用：
+
+```bash
+npm run ops:prune-old-chat-sessions
+npm run ops:prune-old-chat-sessions -- --apply
+npm run ops:prune-old-chat-sessions -- --db /path/to/chat/chat.sqlite --apply
+```
+
+需要 `sqlite3` 在 PATH 中。默认只输出删除范围和数量；`--apply` 执行前退出桌面应用。工具只删除 schema 8 之前的聊天历史，或完成已标记的中断清理；不删除正常 v8 新会话，不备份，不改桌宠素材、AI 设置、凭据或工作空间产物。指定数据库必须位于 `chat/chat.sqlite`，升级版本仍由应用处理。对应 [开发期历史重置记录](docs/tasks/done/ZP-2026-0055-chat-development-history-reset.md)。

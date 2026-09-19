@@ -53,11 +53,10 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 	let actionEvents: ConversationActionEvent[] = [];
 	function run<T>(operation: (store: ConversationStore) => Promise<T>, write = false): Promise<T> {
 		const result = (historyQueues.get(historyStore) ?? Promise.resolve()).then(async () => {
-			const snapshot = historyStore.getSnapshot({ preserveHistory: true });
+			const snapshot = historyStore.getSnapshot();
 			const candidate = createMemoryConversationStore({
 				activeSessionId: snapshot.activeSessionId,
 				sessions: snapshot.sessions.map(toConversationSession),
-				legacyBackups: snapshot.legacyBackups?.map(toConversationSession),
 				actionEvents,
 			});
 			const output = await operation(candidate);
@@ -65,11 +64,9 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 				const next = candidate.getSnapshot();
 				// setItem is atomic. A quota/disk failure rejects before exposing the candidate state.
 				historyStore.setSnapshot({
-					schemaVersion: 1,
-					linearHistoryVersion: 1,
+					schemaVersion: 2,
 					activeSessionId: next.activeSessionId,
 					sessions: next.sessions?.map(toHistorySession) ?? [],
-					legacyBackups: next.legacyBackups?.map(toHistorySession),
 				}, { strict: true });
 				actionEvents = [...(next.actionEvents ?? [])];
 			}
@@ -95,9 +92,7 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 		getAiFailureDiagnostics: (input) => run((store) => store.getAiFailureDiagnostics(input)),
 		appendActionEvent: (input) => run((store) => store.appendActionEvent(input), true),
 		listActionEvents: (input) => run((store) => store.listActionEvents(input)),
-		linearizeSession: (input) => run((store) => store.linearizeSession(input), true),
 		replaceTail: (input) => run((store) => store.replaceTail(input), true),
 		forkSession: (input) => run((store) => store.forkSession(input), true),
-		setSessionArchived: (input) => run((store) => store.setSessionArchived(input), true),
 	};
 }

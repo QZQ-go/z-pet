@@ -59,6 +59,7 @@
 | [ZP-2026-0052](./done/ZP-2026-0052-companion-web-search.md) | 桌宠免 Key Web Search | 2026-09-19 |
 | [ZP-2026-0053](./done/ZP-2026-0053-chat-work-timeline.md) | 对标 OpenBitFun 的聊天工作流程 | 2026-09-19 |
 | [ZP-2026-0054](./done/ZP-2026-0054-chat-edit-rollback-and-fork.md) | 聊天编辑回退与显式分支会话 | 2026-09-19 |
+| [ZP-2026-0055](./done/ZP-2026-0055-chat-development-history-reset.md) | 开发期聊天历史重置与归档兼容移除 | 2026-09-19 |
 | [ZP-2026-0045](./done/ZP-2026-0045-windbell-live-playtest-polish.md) | 风铃镇真实模型试玩与剧情打磨 | 2026-09-18 |
 | [ZP-2026-0046](./done/ZP-2026-0046-chat-request-and-persistence-ids.md) | 修复聊天请求被本地拒绝与历史消息 ID 冲突 | 2026-09-18 |
 | [ZP-2026-0047](./done/ZP-2026-0047-chat-development-diagnostics.md) | 开发环境聊天诊断与可追查错误 | 2026-09-18 |

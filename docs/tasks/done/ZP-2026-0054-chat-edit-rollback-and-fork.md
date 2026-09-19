@@ -10,6 +10,8 @@ Related: docs/tasks/done/ZP-2026-0053-chat-work-timeline.md, docs/material/repor
 
 # 聊天编辑回退与显式分支会话
 
+后续策略变更：维护者随后明确要求开发期强制删除旧会话，归档 / 备份迁移方案由 [ZP-2026-0055](../done/ZP-2026-0055-chat-development-history-reset.md) 替代。本文保留原交付时的历史验收记录。
+
 ## 当前交接摘要
 
 用户于 2026-09-19 确认实施，现已完成编辑回退、显式分支、旧树备份与归档迁移，以及存储 / 工作时间线 / UI 的联动验证。实现位于当前任务分支，未提交推送，未操作用户真实聊天数据库。来源见 [调查报告](../../material/reports/openbitfun-chat-edit-rollback-research-2026-09-19.md)。

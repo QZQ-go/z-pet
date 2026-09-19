@@ -192,7 +192,7 @@ export function createPetChatPersistenceController({
 				return copy;
 			});
 			const result: PetChatSession = { ...session, id, title: input.title, titleSource: 'user-renamed',
-				createdAt: Date.now(), messages, archivedAt: undefined, linearHistory: true, historyRevision: 0,
+				createdAt: Date.now(), messages, linearHistory: true, historyRevision: 0,
 				forkedFrom: { sessionId: session.id, messageId },
 			};
 			markSessionUpdated(result);
