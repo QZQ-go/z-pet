@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +11,17 @@ import { MAX_TOOL_CALL_FRAME_BYTES, MAX_TOOL_WRITE_BYTES } from "./file-tools.mj
 vi.setConfig({ testTimeout: 15_000 });
 
 const children = new Set();
+
+// A SIGKILLed host orphans the worker: on Linux CI the container's PID 1
+// adopts it without reaping, so an exited worker can linger as a zombie that
+// still answers kill(pid, 0). Treat the zombie /proc state as reclaimed.
+const workerReclaimed = (pid) => {
+  try { process.kill(pid, 0); } catch { return true; }
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    return stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z");
+  } catch { return false; }
+};
 const request = (fileTools = false) => ({
   version: 5, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/zen/go/v1",
   messages: [{ role: "user", content: "Lifecycle fixture" }],
@@ -175,7 +187,7 @@ describe("Pi worker process lifecycle", () => {
       expect(pid).toBeGreaterThan(0);
       parent.kill("SIGKILL");
       await exited;
-      await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow(), { timeout: 2000 });
+      await vi.waitFor(() => expect(workerReclaimed(pid)).toBe(true), { timeout: 10_000 });
     } finally {
       lines.close();
       if (pid) {
