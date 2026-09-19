@@ -103,7 +103,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `blueprint` | primary action authoring workspace | 顶部标题菜单 / 状态组 + 全幅线路画布 + 固定预览卡 + 按需 inspector 卡；动作素材、行为编辑与新增动作从当前上下文进入 |
 | `assets`（内部） | focused authoring child workspace | 正式路径只进入单动作素材池并返回原蓝图上下文；旧 row list 地址保留兼容 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
-| `advanced` | advanced maintenance workspace | 展示系统级快捷键等低频入口 + single diagnostic copy action；不展示常驻日志墙 |
+| `advanced` | advanced maintenance workspace | 展示系统级快捷键、省电模式等低频入口 + single diagnostic copy action；不展示常驻日志墙 |
 
 通用层级：
 
@@ -266,8 +266,9 @@ AI 设置沿用一个 workspace 页头，下方以「连接 / 高级设置」同
 
 - Header 表达高级维护范围即可，不需要概览统计。
 - 复制成功 / 失败通过短 toast 反馈，无持续状态时 status slot 留空。
-- Body 保留左侧短中文分组标题、右侧轻边界设置行；不重复英文 eyebrow。标题列保持紧凑，两组设置行使用一致内边距与对齐方式；窄窗口分组标题置于设置行上方。
+- Body 保留左侧短中文分组标题、右侧轻边界设置行；不重复英文 eyebrow。标题列保持紧凑，各组设置行使用一致内边距与对齐方式；窄窗口分组标题置于设置行上方。
 - 快捷键只显示当前系统的组合：macOS 为 `⌘ ⌥ P`，Windows / Linux 为 `Ctrl Alt P`；使用轻边界独立键帽和完整无障碍名称，不并列展示其他平台或 Tauri 注册值。注册失败仍通过原生诊断事件排查。
+- 性能组承接低频的 `省电模式` 开关，说明它会降低待机动画刷新率与视觉效果；使用标准次级行内开关，不把性能调节展开成独立配置表。
 - 诊断行标题为 `诊断报告`，辅助文字为 `已脱敏，用于排查问题`；唯一操作为标准次级按钮 `复制诊断报告`，写入剪贴板，按钮尺度与其他设置页行内操作一致。低频细节进入报告，不常驻页面。
 
 禁止：

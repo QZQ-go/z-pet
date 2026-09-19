@@ -59,7 +59,6 @@ interface PetControlSurfaceElements {
   labAction?: HTMLElement;
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
-  performancePowerModeAction?: HTMLElement;
   hidePetAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
@@ -183,7 +182,6 @@ export function createPetControlSurface({
   labAction,
   resizeAction,
   settingsAction,
-  performancePowerModeAction,
   hidePetAction,
   closeWindowAction,
   resizeOverlay,
@@ -464,12 +462,6 @@ export function createPetControlSurface({
     performancePowerModeInputs.forEach((input) => {
       input.checked = input.value === performancePowerMode;
     });
-    if (performancePowerModeAction) {
-      const isLowPower = performancePowerMode === 'low-power';
-      performancePowerModeAction.setAttribute('aria-checked', isLowPower ? 'true' : 'false');
-      performancePowerModeAction.dataset.checked = isLowPower ? 'true' : 'false';
-    }
-
     supportedVisualSlots.forEach((slot) => {
       const previewSource = currentAppearancePreviewSources[slot] ?? '';
       const hasPreviewSource = previewSource.trim().length > 0;
@@ -1366,14 +1358,6 @@ export function createPetControlSurface({
 		);
 	}
 
-	function handlePerformancePowerModeAction(): void {
-		const currentPowerMode = preferencesService.getSnapshot().performancePowerMode;
-		preferencesService.setPerformancePowerMode(
-			currentPowerMode === 'low-power' ? 'default' : 'low-power',
-		);
-		void syncUi(captureUiState(), { syncWindow: false });
-	}
-
   async function handleAppearanceInputChange(slot: PetVisualSlot): Promise<void> {
     const input = appearanceInputs[slot];
     const file = input?.files?.[0];
@@ -1406,7 +1390,6 @@ export function createPetControlSurface({
       settingsAction?.addEventListener('click', () => {
         void handleSettingsAction();
       });
-      performancePowerModeAction?.addEventListener('click', handlePerformancePowerModeAction);
       hidePetAction?.addEventListener('click', handleHidePet);
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
@@ -1579,7 +1562,6 @@ export function createMountedPetControlSurface({
 		labAction: elements.labAction ?? undefined,
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
-			performancePowerModeAction: elements.performancePowerModeAction ?? undefined,
 			hidePetAction: elements.hidePetAction,
 
 		closeWindowAction: elements.closeWindowAction,

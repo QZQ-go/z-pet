@@ -1,4 +1,3 @@
-import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
 export type PetContextMenuSurface = "desktop" | "chatDocked";
 
 export type PetContextMenuActionId =
@@ -6,7 +5,6 @@ export type PetContextMenuActionId =
 	| "open-story"
 	| "close-chat"
 	| "open-settings"
-	| "toggle-low-power"
 	| "resize"
 	| "hide-pet"
 	| "show-pet"
@@ -31,7 +29,6 @@ interface BasePetContextMenuAction {
 	chatDockedLabel?: string;
 	surfaces: readonly PetContextMenuSurface[];
 	destructive?: boolean;
-	checkable?: boolean;
 }
 
 interface BasePetContextMenuGroup {
@@ -72,12 +69,6 @@ const baseGroups: readonly BasePetContextMenuGroup[] = [
 				surfaces: ["desktop", "chatDocked"],
 			},
 			{
-				id: "toggle-low-power",
-				desktopLabel: "省电模式",
-				surfaces: ["desktop"],
-				checkable: true,
-			},
-			{
 				id: "resize",
 				desktopLabel: "调整大小",
 				surfaces: ["desktop"],
@@ -114,7 +105,6 @@ export function getPetContextMenuGroups(
 	surface: PetContextMenuSurface,
 	options: {
 		chatPresenceFolded?: boolean;
-		performancePowerMode?: PetPerformancePowerMode;
 	} = {},
 ): PetContextMenuGroup[] {
 	return baseGroups
@@ -145,9 +135,6 @@ export function getPetContextMenuGroups(
 					id: action.id,
 					label,
 					destructive: action.destructive,
-					checked: action.checkable
-						? options.performancePowerMode === "low-power"
-						: undefined,
 				}];
 			}),
 		}))

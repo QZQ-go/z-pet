@@ -48,9 +48,7 @@ export function createInitialPetAppStageViewModel({
 			backAssetSrc,
 		}),
 		petScale,
-		contextMenuGroups: getPetContextMenuGroups("desktop", {
-			performancePowerMode,
-		}),
+		contextMenuGroups: getPetContextMenuGroups("desktop"),
 		settingsUi: {
 			isOpen: false,
 			idleRestDelayMs: effectiveSchedulerConfig.freeActivityDelayMs,

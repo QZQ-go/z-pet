@@ -841,8 +841,20 @@ describe("console app", () => {
 			const advancedWorkspace = root.querySelector<HTMLElement>(
 				"[data-advanced-workspace]",
 			);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(2);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(2);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(3);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(3);
+			const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
+				"[data-performance-power-mode-toggle]",
+			);
+			expect(performancePowerModeToggle?.getAttribute("aria-checked")).toBe("false");
+			expect(performancePowerModeToggle?.getAttribute("aria-label")).toBe("省电模式");
+			expect(performancePowerModeToggle?.textContent?.trim()).toBe("已关闭");
+			performancePowerModeToggle?.click();
+			expect(loadPetPreferences(storage).performancePowerMode).toBe("low-power");
+			expect(
+				root.querySelector<HTMLButtonElement>("[data-performance-power-mode-toggle]")
+					?.getAttribute("aria-checked"),
+			).toBe("true");
 			expect(root.querySelector("[data-renderer-preference-workspace]")).toBeNull();
 			expect(root.querySelector("[data-renderer-preference-toggle]")).toBeNull();
 			expect(root.textContent).not.toContain("Windows 原生低功耗渲染");

@@ -30,6 +30,7 @@ import type {
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
+import type { PetPerformancePowerMode } from "../runtime/pet-performance-profile";
 import { createActionWorkflowPreviewData } from "../playground/pet-action-workflow-preview";
 import { renderActionWorkflowWorkspace } from "../playground/pet-playground-action-orchestration-workflow-demo";
 import type { ActionWorkflowWorkspaceState } from "../playground/pet-playground-action-orchestration-workflow-demo";
@@ -79,6 +80,7 @@ export interface RenderConsoleMarkupOptions {
 	windowShell?: ConsoleWindowShellSnapshot;
 	petScale?: number;
 	dividerPercent: number;
+	performancePowerMode: PetPerformancePowerMode;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionEditorActionGroupSettings: Partial<
@@ -323,11 +325,14 @@ function renderActionEditorPanelMarkup({
 	`.trim();
 }
 
-function renderAdvancedWorkspace(): string {
+function renderAdvancedWorkspace(
+	performancePowerMode: PetPerformancePowerMode,
+): string {
 	const isMac = typeof navigator !== "undefined"
 		&& /mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
 	const shortcutKeys = isMac ? ["⌘", "⌥", "P"] : ["Ctrl", "Alt", "P"];
 	const shortcutLabel = isMac ? "Command + Option + P" : "Ctrl + Alt + P";
+	const isLowPower = performancePowerMode === "low-power";
 
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
@@ -344,6 +349,29 @@ function renderAdvancedWorkspace(): string {
 								</div>
 								<div class="pet-console-shortcut-key" role="group" aria-label="${shortcutLabel}" title="${shortcutLabel}">
 									${shortcutKeys.map((key) => `<kbd aria-hidden="true">${key}</kbd>`).join("")}
+								</div>
+							</div>
+						</div>
+					</section>
+					<section class="pet-console-advanced-group" data-performance-power-mode-workspace>
+						<div class="pet-console-advanced-group__header">
+							<h2>性能</h2>
+						</div>
+						<div class="pet-console-advanced-block">
+							<div class="pet-console-advanced-row">
+								<div class="pet-console-advanced-row__copy">
+									<strong>省电模式</strong>
+									<span>降低待机动画刷新率与视觉效果，减少资源占用</span>
+								</div>
+								<div class="pet-console-advanced-row__actions">
+									<button
+										class="${PET_CONSOLE_UI_CLASSES.buttonGhost}"
+										type="button"
+										role="switch"
+										data-performance-power-mode-toggle
+										aria-label="省电模式"
+										aria-checked="${isLowPower ? "true" : "false"}"
+									>${isLowPower ? "已开启" : "已关闭"}</button>
 								</div>
 							</div>
 						</div>
@@ -491,6 +519,7 @@ function renderConsoleWorkspaceHeaderActions({
 export function renderConsoleMarkup({
 	windowShell,
 	dividerPercent,
+	performancePowerMode,
 	appearance,
 	appearanceSources,
 	actionEditorActionGroupSettings,
@@ -651,7 +680,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 							: activeSection === "advanced"
-								? renderAdvancedWorkspace()
+								? renderAdvancedWorkspace(performancePowerMode)
 								: "";
 	const materialManagerModalMarkup =
 		activeSection === "blueprint" &&

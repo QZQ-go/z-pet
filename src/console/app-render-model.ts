@@ -37,9 +37,10 @@ export function createConsoleRenderModel({
 	const aiState = aiSettingsState.getSnapshot();
 	const surfaceSnapshot = surfaceState.getSnapshot();
 
-		return {
-			dividerPercent: preferences.dividerPercent,
-			appearance: preferencesState.getAppearanceConfig(),
+	return {
+		dividerPercent: preferences.dividerPercent,
+		performancePowerMode: preferences.performancePowerMode,
+		appearance: preferencesState.getAppearanceConfig(),
 		appearanceSources: preferences.appearanceSources,
 		gallerySystemItemNames: preferences.gallerySystemItemNames,
 		suiteLibrary: preferences.suiteLibrary,

@@ -73,7 +73,6 @@ function createElements() {
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
           <button type="button" data-action="open-settings">打开控制台</button>
-          <button type="button" data-action="toggle-low-power" role="menuitemcheckbox" aria-checked="false" data-checked="false">省电模式</button>
           <button type="button" data-action="resize">调整大小</button>
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
@@ -131,7 +130,6 @@ function createElements() {
   const chatAction = document.body.querySelector<HTMLElement>('[data-action="open-chat"]');
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
   const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
-  const performancePowerModeAction = document.body.querySelector<HTMLElement>('[data-action="toggle-low-power"]');
   const hidePetAction = document.body.querySelector<HTMLElement>('[data-action="hide-pet"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
@@ -158,7 +156,6 @@ function createElements() {
     || !chatAction
     || !resizeAction
     || !settingsAction
-    || !performancePowerModeAction
     || !hidePetAction
     || !closeWindowAction
     || !resizeOverlay
@@ -187,7 +184,6 @@ function createElements() {
     chatAction,
     resizeAction,
     settingsAction,
-    performancePowerModeAction,
     hidePetAction,
     closeWindowAction,
     resizeOverlay,
@@ -1345,36 +1341,6 @@ describe('pet-control-surface', () => {
     elements.resetSettingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(loadPetPreferences(storage as Storage).performancePowerMode).toBe('default');
-  });
-
-  it('toggles low power mode from the reachable context menu action', () => {
-    const elements = createElements();
-    const storage = createStorageStub();
-    const preferencesService = createPreferencesServiceStub(storage);
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      configuredPetScale: 1,
-      preferencesService,
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-
-    expect(elements.performancePowerModeAction.getAttribute('aria-checked')).toBe('false');
-
-    elements.performancePowerModeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    expect(loadPetPreferences(storage as Storage).performancePowerMode).toBe('low-power');
-    expect(elements.performancePowerModeAction.getAttribute('aria-checked')).toBe('true');
-    expect(elements.performancePowerModeAction.dataset.checked).toBe('true');
-
-    elements.performancePowerModeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    expect(loadPetPreferences(storage as Storage).performancePowerMode).toBe('default');
-    expect(elements.performancePowerModeAction.getAttribute('aria-checked')).toBe('false');
   });
 
   it('keeps the latest stored divider percentage when the pet window later saves unrelated preferences', () => {
