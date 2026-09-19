@@ -147,7 +147,11 @@ jobs:
         run: npm ci
 
       - name: Check Windows Rust target
-        run: cargo check --locked --manifest-path src-tauri/Cargo.toml
+        # tauri-build validates bundled resources (resources/pi) during cargo check.
+        # Prepare pinned resources before compiling, mirroring the macOS job.
+        run: |
+          npm run build:pi
+          cargo check --locked --manifest-path src-tauri/Cargo.toml
 
       - name: Compile Windows Tauri application
         run: npm run tauri:build -- --no-bundle
