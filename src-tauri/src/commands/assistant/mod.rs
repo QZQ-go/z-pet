@@ -76,6 +76,10 @@ pub(crate) struct Operation {
 pub(crate) struct Task {
     id: String,
     suite_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    conversation_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    message_id: Option<String>,
     title: String,
     status: String,
     started_at: u64,
@@ -384,15 +388,37 @@ pub(crate) fn begin_task(
     request_id: &str,
     owner: &str,
     user_request: &str,
+    conversation_id: Option<&str>,
+    message_id: Option<&str>,
 ) -> Result<TaskGuard, String> {
-    begin_task_at(&app_root(app)?, suite_id, request_id, owner, user_request)
+    begin_task_at_with_chat_origin(
+        &app_root(app)?,
+        suite_id,
+        request_id,
+        owner,
+        user_request,
+        conversation_id,
+        message_id,
+    )
 }
+#[cfg(test)]
 pub(crate) fn begin_task_at(
     root: &Path,
     suite_id: &str,
     id: &str,
     owner: &str,
     request: &str,
+) -> Result<TaskGuard, String> {
+    begin_task_at_with_chat_origin(root, suite_id, id, owner, request, None, None)
+}
+fn begin_task_at_with_chat_origin(
+    root: &Path,
+    suite_id: &str,
+    id: &str,
+    owner: &str,
+    request: &str,
+    conversation_id: Option<&str>,
+    message_id: Option<&str>,
 ) -> Result<TaskGuard, String> {
     if owner != "pet-chat" || !valid_id(id) {
         return Err("invalid-task-owner".into());
@@ -441,6 +467,8 @@ pub(crate) fn begin_task_at(
     locked.tasks.push(Task {
         id: id.into(),
         suite_id: suite_id.into(),
+        conversation_id: conversation_id.map(str::to_owned),
+        message_id: message_id.map(str::to_owned),
         title: request.chars().take(100).collect(),
         status: "running".into(),
         started_at: now(),

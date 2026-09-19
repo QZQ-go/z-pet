@@ -164,6 +164,7 @@ describe('assistant integration in the chat app', () => {
     const onPresenceFeedback = vi.fn(async (_signal: AiChatPresenceFeedbackSignal) => {});
     const respond: PetChatResponder = async function* (input) {
       const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      input.appendTrace?.({ ...ids, traceId: 'test-work', step: 'runner-dispatch', result: 'ok', payloadSummary: { requestId: 'work-task' } });
       yield { type: 'chat-started', ...ids, suiteId: 'pet-a', providerId: 'openai', modelId: 'test-model' };
       yield { type: 'chat-execution-started', ...ids, executionId: 'files', category: 'work' };
       await finishing;

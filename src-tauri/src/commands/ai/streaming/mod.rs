@@ -73,12 +73,14 @@ pub(crate) async fn stream_chat(
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     suite_id: Option<String>,
+    conversation_id: Option<String>,
+    message_id: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     request_id: String,
     on_event: Channel<AiStreamEvent>,
 ) -> Result<(), AiChatCommandError> {
     let owner = window.label().to_string();
-    // Native owns the workspace, grants and task identity; renderer supplies only a local suite identifier.
+    // Native owns workspace, grants and execution identity. Chat origin IDs only locate the UI turn.
     let (normalized_provider, normalized_format, normalized_base, _) =
         normalize_legacy_ai_provider_input(
             provider_id.clone(),
@@ -155,6 +157,8 @@ pub(crate) async fn stream_chat(
                 &request_id,
                 &owner,
                 &user_request,
+                conversation_id.as_deref(),
+                message_id.as_deref(),
             )
             .map_err(|code| {
                 command_error(

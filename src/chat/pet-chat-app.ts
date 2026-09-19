@@ -602,6 +602,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   function appendTrace(input: AppendAiChatTraceInput): void {
+    if (input.step === 'runner-dispatch' && typeof input.payloadSummary?.requestId === 'string'
+      && input.conversationId && input.messageId) {
+      assistant.registerRequest(input.payloadSummary.requestId, { conversationId: input.conversationId, messageId: input.messageId });
+    }
     try {
       traceStore.append(input);
     } catch {
@@ -953,8 +957,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function render(renderOptions: { preserveMessageScroll?: boolean } = {}): void {
-    const previousMessageScroll = root.querySelector<HTMLElement>('[data-chat-messages]')?.scrollTop ?? 0;
-    const preserveMessageScroll = renderOptions.preserveMessageScroll || Boolean(messageEditing);
+    const previousMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
+    const previousMessageScroll = previousMessages?.scrollTop ?? 0;
+    const assistantFocus = (root.ownerDocument.activeElement as HTMLElement | null)?.dataset.assistantFocus;
+    let preserveMessageScroll = renderOptions.preserveMessageScroll || Boolean(messageEditing || assistantFocus);
     const previousEditor = root.querySelector<HTMLTextAreaElement>('[data-chat-edit-input]');
     const editorWasFocused = previousEditor && root.ownerDocument.activeElement === previousEditor;
     const editorSelection = previousEditor ? [previousEditor.selectionStart, previousEditor.selectionEnd] as const : undefined;
@@ -971,7 +977,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				? previousActiveElement.selectionStart
 				: undefined;
 		const activeSession = getActiveSession();
-		assistant.setConversation(activeSession.id);
+
 		const sessionDialogSnapshot = sessionDialogState.getSnapshot();
     const readiness = getReadiness();
 		const isThinking = thinkingSessionId === activeSession.id;
@@ -989,6 +995,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			activeSessionId,
 		});
 		const activeMessages = getVisibleMessages(activeSession);
+    const sameVisibleUsers = JSON.stringify(activeMessages.filter((message) => message.role === 'user').map((message) => message.id))
+      === JSON.stringify([...root.querySelectorAll<HTMLElement>('article[data-chat-message="user"]')].map((element) => element.dataset.chatMessageId));
+    if (previousMessages?.dataset.conversationId === activeSession.id && sameVisibleUsers
+      && previousMessages.scrollHeight - previousMessages.scrollTop - previousMessages.clientHeight > 48) preserveMessageScroll = true;
+    assistant.rememberDisclosures();
+    assistant.setConversation(activeSession.id, activeMessages);
 		const branchStateByMessageId = new Map(
 			activeMessages.map((message) => [message.id, getBranchState(message, getChildrenByParentId(activeSession.messages))]),
 		);
@@ -1034,7 +1046,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				assistantActivityHtml: assistant.activityHtml(),
 				assistantPermissionHtml: assistant.permissionHtml(),
 				shouldShowIntro,
-				messagesHtml: activeMessages.map((message) => renderMessage(message, companionIdentity, branchStateByMessageId.get(message.id), { editing: messageEditing, busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission) })).join(''),
+				messagesHtml: activeMessages.map((message) => renderMessage(message, companionIdentity, branchStateByMessageId.get(message.id), { editing: messageEditing, busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission) }) + (message.role === 'user' ? assistant.activityHtml(message.id) : '')).join(''),
 				typingMessageHtml: isThinking
 					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',
@@ -1093,6 +1105,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       queueMicrotask(() => { if (!readinessDisposed && settingsKey() !== credentialSettingsKey) void refreshReadiness(); });
     }
     assistant.bind(root);
+    const nextMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
+    if (nextMessages) nextMessages.dataset.conversationId = activeSession.id;
+    if (assistantFocus) [...root.querySelectorAll<HTMLElement>('[data-assistant-focus]')]
+      .find((element) => element.dataset.assistantFocus === assistantFocus)?.focus({ preventScroll: true });
 		sidebarResize.sync();
 		sidebarResize.bind();
 		bindCompanionPresenceInteractions();

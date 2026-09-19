@@ -83,6 +83,107 @@ fn chat_request_ids_can_start_assistant_tasks() {
     )
     .is_err());
 }
+#[test]
+fn legacy_tasks_without_chat_origin_remain_readable() {
+    let f = Fixture::new();
+    let shared = suite(&f.0.join("app"), "pet-1").unwrap();
+    let directory = shared.lock().unwrap().directory.clone();
+    registry().lock().unwrap().remove(&directory);
+    fs::write(
+        directory.join("state.json"),
+        serde_json::to_vec(&json!({
+            "version": 1,
+            "permission": "approval",
+            "tasks": [{
+                "id": "legacy-task",
+                "suiteId": "pet-1",
+                "title": "整理笔记",
+                "status": "completed",
+                "startedAt": 1,
+                "finishedAt": 2,
+                "approval": null,
+                "operations": []
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let snapshot = test_snapshot(&f.0.join("app"), "pet-1");
+    let task = &snapshot.tasks[0];
+    assert_eq!(task.id, "legacy-task");
+    assert_eq!(task.status, "completed");
+    assert!(task.conversation_id.is_none());
+    assert!(task.message_id.is_none());
+    let serialized = serde_json::to_value(snapshot).unwrap();
+    assert!(serialized["tasks"][0].get("conversationId").is_none());
+    assert!(serialized["tasks"][0].get("messageId").is_none());
+}
+#[tokio::test]
+async fn chat_origin_survives_work_completion_and_restart() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let directory = suite(&root, "pet-1")
+        .unwrap()
+        .lock()
+        .unwrap()
+        .directory
+        .clone();
+    for index in 1..=2 {
+        let message_id = format!("message-{index}");
+        let mut task = begin_task_at_with_chat_origin(
+            &root,
+            "pet-1",
+            &format!("task-{index}"),
+            "pet-chat",
+            "整理笔记",
+            Some("conversation-1"),
+            Some(&message_id),
+        )
+        .unwrap();
+        let started = test_snapshot(&root, "pet-1");
+        let current = started
+            .tasks
+            .iter()
+            .find(|task| task.id == format!("task-{index}"))
+            .unwrap();
+        assert_eq!(current.conversation_id.as_deref(), Some("conversation-1"));
+        assert_eq!(current.message_id.as_deref(), Some(message_id.as_str()));
+        assert_eq!(
+            execute(
+                &mut task,
+                "write",
+                json!({"path": format!("note-{index}.md"), "content": "notes"}),
+            )
+            .await["ok"],
+            true
+        );
+        task.finish("completed");
+    }
+
+    let persisted: Value =
+        serde_json::from_slice(&fs::read(directory.join("state.json")).unwrap()).unwrap();
+    assert_eq!(persisted["tasks"][0]["conversationId"], "conversation-1");
+    assert_eq!(persisted["tasks"][0]["messageId"], "message-1");
+    assert_eq!(persisted["tasks"][1]["messageId"], "message-2");
+
+    registry().lock().unwrap().remove(&directory);
+    let reloaded = test_snapshot(&root, "pet-1");
+    assert_eq!(reloaded.tasks.len(), 2);
+    for index in 1..=2 {
+        let task = reloaded
+            .tasks
+            .iter()
+            .find(|task| task.id == format!("task-{index}"))
+            .unwrap();
+        assert_eq!(task.status, "completed");
+        assert_eq!(task.title, "整理笔记");
+        assert_eq!(task.conversation_id.as_deref(), Some("conversation-1"));
+        assert_eq!(task.message_id, Some(format!("message-{index}")));
+        assert_eq!(task.operations.len(), 1);
+        assert!(task.operations[0].ok);
+    }
+}
 #[tokio::test]
 async fn workspace_persists_and_another_pet_never_inherits_it() {
     let f = Fixture::new();

@@ -144,8 +144,8 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
       <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
         ${model.shouldShowIntro && !model.readinessMessage ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}
         ${model.messagesHtml}
-        ${model.typingMessageHtml}
         ${model.assistantActivityHtml ?? ''}
+        ${model.typingMessageHtml}
       </section>
       <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${model.isThinking ? "true" : "false"}">
         <div class="pet-ui-composer-surface pet-chat-composer__surface" data-chat-composer-surface>

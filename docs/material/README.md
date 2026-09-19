@@ -30,6 +30,8 @@
 
 ## 调查报告
 
+- [OpenBitFun 工作流程 UI 调研](./reports/openbitfun-work-timeline-research-2026-09-19.md)：固定上游源码，核对顺序、命令展开 / 收起与滚动行为，并记录 z-pet 轮次时间线改造。
+
 - [桌宠 Web Search 开源实现调查](./reports/web-search-open-source-research-2026-09-19.md)：固定 Cherry Studio / OpenCode / Open WebUI / OpenClaw 源码版本，比较免 Key 搜索路线并验证 Exa 匿名入口。
 
 - [风铃镇线索与叙事优化调查](./reports/windbell-narrative-research-2026-09-19.md)：核对迎客分支与实际指引，结合互动叙事一手资料比较四种改良方向，提出亲历开场、人物收束和盲玩验证方案；尚非产品决策。

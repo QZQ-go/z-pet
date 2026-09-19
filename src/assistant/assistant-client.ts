@@ -70,6 +70,9 @@ export function assistantOperationResultPath(operation: AssistantOperation): str
 export interface AssistantTask {
   id: string;
   suiteId: string;
+  /** Stable chat turn association; absent on legacy tasks. */
+  conversationId?: string;
+  messageId?: string;
   title: string;
   status: AssistantTaskStatus;
   startedAt: number;

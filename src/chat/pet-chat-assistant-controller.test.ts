@@ -94,7 +94,7 @@ describe('assistant chat state and authorization', () => {
     const { client } = createClient();
     const { root, controller } = mount(client);
     await controller.refresh();
-    expect(root.textContent).toContain('总结 Windows 运维记录');
+    expect(root.textContent).not.toContain('总结 Windows 运维记录');
     expect(root.textContent).toContain('此目录及子目录 · 只读 · 本次任务');
     expect(root.textContent).toContain('当前远端模型');
     const details = root.querySelector<HTMLDetailsElement>('[data-assistant-approval] [data-assistant-disclosure]')!;
@@ -102,10 +102,12 @@ describe('assistant chat state and authorization', () => {
     expect(details.textContent).toContain('/notes/Windows');
     expect(details.textContent).toContain('/notes/Windows/记录.md');
     expect(root.querySelector('[data-assistant-approve]')!.closest('details')).toBeNull();
+    root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.focus();
     click(root, '[data-assistant-approve]');
     await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', true));
     await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
     expect(root.querySelector('[data-assistant-task-status="running"]')).not.toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('[data-assistant-focus="task-task-pet-a"]'));
   });
 
   it('denies once and does not re-approve an old detached approval node', async () => {
@@ -305,7 +307,7 @@ describe('assistant chat state and authorization', () => {
     const { root, controller } = mount(client);
     await controller.refresh();
     const detail = root.querySelector<HTMLDetailsElement>('[data-assistant-disclosure="task-task-pet-a"]')!;
-    expect(detail.open).toBe(false);
+    expect(detail.open).toBe(true);
     expect(root.querySelector('[data-assistant-open]')!.closest('details')).toBeNull();
     expect(root.querySelectorAll('[data-assistant-open]')).toHaveLength(1);
     click(root, '[data-assistant-open]');
@@ -331,7 +333,7 @@ describe('assistant chat state and authorization', () => {
     const { client } = createClient(fixture('pet-a', [task]));
     const { root, controller } = mount(client);
     await controller.refresh();
-    expect([...root.querySelectorAll<HTMLElement>('[data-assistant-open]')].map(button => button.dataset.assistantOpen)).toEqual(['/local/result.md', '/local/failed-command.log']);
+    expect([...root.querySelectorAll<HTMLElement>('[data-assistant-open]')].map(button => button.dataset.assistantOpen)).toEqual(['/local/failed-command.log', '/local/result.md']);
     expect(root.querySelector('[data-assistant-open="/local/failed-command.log"]')!.closest('li')!.textContent).toContain('命令输出');
     const record = root.querySelector('[data-assistant-disclosure="operation-op-bash-error"]')!;
     expect(record.querySelector('code')!.textContent).toBe(command);

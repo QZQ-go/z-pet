@@ -7,17 +7,18 @@ import petAvatar from '../assets/pet-xiaoz-avatar.webp';
 /** Loaded only by an explicit Vite development URL; never executes native/file/model work. */
 export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?: PetChatCompanionStageSnapshot): void {
   const suiteId = 'assistant-ui-fixture';
+  const turnTime = Date.parse('2026-09-18T07:30:00Z');
   const scenario = new URL(window.location.href).searchParams.get('assistantFixture');
   const commandScenario = scenario === 'command-approval';
   const searchScenario = scenario === 'search-approval';
   const previewQuery = 'Tauri 2 桌面应用 Web Search 开源实现：免 API Key、结果来源与权限审批';
   const previewCommand = `mv -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/未命名 "配置".md' '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'\nls -l -- '/开发预览/Obsidian/工作记录与项目备忘/2026 年度资料与归档/硬件与设备记录/OMEN 暗影精灵 16 — 硬件配置.md'`;
-  const executionScenario = ['completed', 'records', 'running', 'failed'].includes(scenario ?? '');
+  const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow'].includes(scenario ?? '');
   const state: AssistantSnapshot = {
     suiteId, workspacePath: '/开发预览/小 Z 的空间', permission: 'approval',
     files: [{ path: '/开发预览/小 Z 的空间/上周问题清单.md', name: '上周问题清单.md', bytes: 2048, modifiedAt: 1 }],
     tasks: [{
-      id: 'preview-task', suiteId, title: '开发预览 · 总结 Windows 运维记录', status: 'waiting-approval', startedAt: 1, finishedAt: null, operations: [],
+      id: 'preview-task', suiteId, conversationId: 'preview-conversation', messageId: 'preview-request', title: '开发预览 · 总结 Windows 运维记录', status: 'waiting-approval', startedAt: turnTime + 1000, finishedAt: null, operations: [],
       approval: { id: 'preview-approval', taskId: 'preview-task', path: '/开发预览/Obsidian/运维记录-Windows/最近问题.md', scope: '/开发预览/Obsidian/运维记录-Windows', operation: 'read', directory: true, remoteContent: true },
     }],
   };
@@ -39,6 +40,14 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       if (scenario === 'records') task.operations.push({ id: 'write', tool: 'create_text_file', path: '/开发预览/小 Z 的空间/上周问题清单.md', ok: true, code: 'ok', at: 1, bytes: 2048, backupPath: null });
     }
   } else if (scenario !== 'approval') state.tasks = [];
+  if (scenario === 'workflow' || scenario === 'running') {
+    state.tasks[0].operations = [
+      { id: 'list', tool: 'ls', path: '/开发预览/Obsidian', code: 'ok', ok: true, at: turnTime + 1500, bytes: null, backupPath: null },
+      { id: 'read', tool: 'read', path: '/开发预览/Obsidian/设备配置.md', code: 'ok', ok: true, at: turnTime + 2000, bytes: 2048, backupPath: null },
+      { id: 'command', tool: 'bash', path: state.workspacePath, command: "ls -lh -- 'Obsidian/设备配置.md'\nwc -l -- 'Obsidian/设备配置.md'", code: scenario === 'running' ? 'started' : 'ok', ok: scenario !== 'running', at: turnTime + 3000, bytes: null, backupPath: null, ...(scenario === 'running' ? {} : { exitCode: 0, outputPath: '/开发预览/小 Z 的空间/命令输出.txt' }) },
+    ];
+    if (scenario === 'workflow') state.tasks[0].operations.push({ id: 'write', tool: 'write', path: '/开发预览/小 Z 的空间/笔记整理.md', code: 'ok', ok: true, at: turnTime + 4000, bytes: 1024, backupPath: null });
+  }
   let reads = 0;
   const unavailable = async () => { throw new Error('Development UI preview does not open files.'); };
   const client: AssistantClient = {
@@ -46,6 +55,7 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
       // Observe a running task first, as the production chat does during a turn.
       if (++reads > 2 && executionScenario && scenario !== 'running' && state.tasks[0].status === 'running') {
         state.tasks[0].status = scenario === 'failed' ? 'failed' : 'completed';
+        state.tasks[0].finishedAt = turnTime + 18000;
       }
       return structuredClone(state);
     },
@@ -67,16 +77,16 @@ export function mountAssistantFixture(root: HTMLElement, companionStageSnapshot?
   mountPetChatApp(root, {
     assistantClient: client,
     companionIdentity: { suiteId, name: '猫娘小 Z', avatarSrc: petAvatar },
-    conversationStore: createMemoryConversationStore(executionScenario ? {
+    conversationStore: createMemoryConversationStore({
       activeSessionId: 'preview-conversation',
       sessions: [{
-        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: 'preview-reply',
+        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
         messages: [
           { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
-          { id: 'preview-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant', content: '找到啦，你的笔记分得很清楚。\n\n- **工作记录**：项目进展、会议纪要和待办\n- **技术笔记**：开发经验、常用命令与问题回顾\n- **生活灵感**：旅行、阅读和随手记下的想法\n\n想先从哪一部分开始？我可以帮你整理最近的记录，也可以找一篇你想回顾的笔记。', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
+          ...(executionScenario && scenario !== 'running' ? [{ id: 'preview-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: '找到啦，你的笔记分得很清楚。\n\n- **工作记录**：项目进展、会议纪要和待办\n- **技术笔记**：开发经验、常用命令与问题回顾\n- **生活灵感**：旅行、阅读和随手记下的想法\n\n想先从哪一部分开始？我可以帮你整理最近的记录，也可以找一篇你想回顾的笔记。', includeInAiHistory: true, createdAt: '2026-09-18T07:30:20Z' }] : []),
         ],
       }],
-    } : undefined),
+    }),
     companionStageSnapshot,
     modelLabel: '开发预览 · 无文件操作',
     respond: async function* (input) {

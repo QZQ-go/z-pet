@@ -59,10 +59,13 @@ pub(crate) async fn ai_stream_text_chat(
     diagnostic_context: Option<chat_diagnostics::DiagnosticContext>,
     on_event: tauri::ipc::Channel<streaming::AiStreamEvent>,
 ) -> Result<(), AiChatCommandError> {
+    let diagnostic_context = diagnostic_context.unwrap_or_default();
+    let conversation_id = diagnostic_context.conversation_id.clone();
+    let message_id = diagnostic_context.message_id.clone();
     let trace = chat_diagnostics::ChatTrace::new(
         window.app_handle(),
         &request_id,
-        diagnostic_context.unwrap_or_default(),
+        diagnostic_context,
         suite_id.as_deref(),
         &provider_id,
         &model_id,
@@ -79,6 +82,8 @@ pub(crate) async fn ai_stream_text_chat(
             base_url,
             enable_pet_action_tools,
             suite_id,
+            conversation_id,
+            message_id,
             messages,
             request_id,
             on_event,
