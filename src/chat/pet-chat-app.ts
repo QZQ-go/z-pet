@@ -55,7 +55,6 @@ import { renderPetChatLayout, type PetChatLayoutVariant } from './pet-chat-layou
 import { resolvePetChatLayoutVariant } from './pet-chat-layout-variant';
 import { createPetChatSidebarResizeController } from './pet-chat-sidebar-resize';
 import {
-	renderCompanionAvatar,
 	renderMessage,
 	type PetChatBranchState,
 	type PetChatMessageEditingState,
@@ -202,56 +201,15 @@ function getAttachmentErrorMessage(errors: readonly { message: string }[]): stri
   return errors[0]?.message;
 }
 
-function renderCompanionStageStatus(connectionSummary: string): string {
-	const parts = connectionSummary
-		.split(/\s+·\s+/u)
-		.map((part) => part.trim())
-		.filter(Boolean);
-	const primary = parts[0] ?? connectionSummary;
-	const secondary = parts.slice(1).join(' · ');
-
-	return `
-		<div class="pet-chat-companion-stage__status-card" data-chat-companion-stage-summary aria-label="桌宠状态">
-			<div class="pet-chat-companion-stage__status-row">
-				<span class="pet-chat-companion-stage__status-label">连接</span>
-				<span class="pet-chat-companion-stage__status-value">${escapeHtml(primary)}</span>
-			</div>
-			${secondary ? `
-				<div class="pet-chat-companion-stage__status-row">
-					<span class="pet-chat-companion-stage__status-label">能力</span>
-					<span class="pet-chat-companion-stage__status-value">${escapeHtml(secondary)}</span>
-				</div>
-			`.trim() : ''}
-		</div>
-	`.trim();
-}
-
 function renderCompanionStageShell({
-	isEnabled,
-	isFolded,
-	shouldShowIdentitySummary,
-	companionIdentity,
-	companionName,
-	connectionSummary,
+  isEnabled,
+  isFolded,
 }: {
   isEnabled: boolean;
-	isFolded: boolean;
-	shouldShowIdentitySummary: boolean;
-	companionIdentity: ResolvedPetChatCompanionIdentity;
-	companionName: string;
-	connectionSummary: string;
+  isFolded: boolean;
 }): string {
   return `
-	    <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" data-chat-companion-stage-folded="${isFolded ? 'true' : 'false'}" data-chat-companion-stage-mode="full" aria-label="聊天桌宠舞台" aria-hidden="${isFolded ? 'true' : 'false'}"${isFolded ? ' inert' : ''}>
-      ${shouldShowIdentitySummary ? `
-        <div class="pet-chat-companion-stage__top" data-chat-companion-stage-identity data-tauri-drag-region>
-          <div class="pet-chat-companion-stage__identity">
-            ${renderCompanionAvatar('pet-chat-companion-stage__avatar', companionIdentity)}
-            <h2 class="pet-chat-companion-stage__name" data-chat-companion-stage-name>${escapeHtml(companionName)}</h2>
-          </div>
-          ${renderCompanionStageStatus(connectionSummary)}
-        </div>
-      ` : ''}
+    <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" data-chat-companion-stage-folded="${isFolded ? 'true' : 'false'}" data-chat-companion-stage-mode="full" aria-label="聊天桌宠舞台" aria-hidden="${isFolded ? 'true' : 'false'}"${isFolded ? ' inert' : ''}>
       <div class="pet-chat-companion-stage__runtime" data-chat-companion-stage-runtime></div>
       <div class="pet-chat-companion-stage__floor" aria-hidden="true"></div>
     </aside>
@@ -1016,7 +974,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		assistant.setConversation(activeSession.id);
 		const sessionDialogSnapshot = sessionDialogState.getSnapshot();
     const readiness = getReadiness();
-    const routeCapability = getActiveRouteCapability();
 		const isThinking = thinkingSessionId === activeSession.id;
     const supportsVision = getActiveRouteVisionCapability();
     const attachmentNotice = attachmentDrafts.length > 0 && !supportsVision
@@ -1036,8 +993,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			activeMessages.map((message) => [message.id, getBranchState(message, getChildrenByParentId(activeSession.messages))]),
 		);
 		const isAiConnected = Boolean(respond || createResponder);
-		const routeCapabilityLabel = isAiConnected && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天';
-		const connectionSummary = readiness.status !== 'ready' ? readiness.message : isAiConnected ? `AI 已配置 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
     const modelOptions = aiSettingsStore ? getModelSwitchOptions(aiSettingsStore) : [];
     const currentModelKey = activeSession.modelSelection ? getChatModelKey(activeSession.modelSelection) : '';
     const selectedModel = modelOptions.find((option) => option.key === currentModelKey);
@@ -1072,10 +1027,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				sessionEmptyText: '还没有更多会话。',
 				searchDialogEmptyText: sessionSearch.query ? '没有找到匹配的会话。' : '还没有更多会话。',
 				historySummary,
-				isHeaderIdentityVisible: layoutVariant === 'rail-stage' || !companionStageSnapshot || isCompanionPresenceFolded,
-				companionAvatarHtml: renderCompanionAvatar('pet-chat-header__avatar', companionIdentity),
 				companionName,
-				connectionSummary,
+				isLocalPreview: !isAiConnected && !requiresConfiguration,
 				assistantToolbarHtml: assistant.toolbarHtml(),
         assistantCapabilityHtml: assistant.capabilityHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
@@ -1083,7 +1036,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				shouldShowIntro,
 				messagesHtml: activeMessages.map((message) => renderMessage(message, companionIdentity, branchStateByMessageId.get(message.id), { editing: messageEditing, busy: Boolean(thinkingSessionId || messageEditing || isCheckingSubmission) })).join(''),
 				typingMessageHtml: isThinking
-					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing>${renderCompanionAvatar('pet-chat-message__avatar pet-chat-message__avatar--pet', companionIdentity)}<div class="pet-chat-message__bubble pet-chat-message__bubble--typing">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
+					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',
 				readinessMessage: readiness.status === 'ready' ? undefined : readiness.message,
 				isReadinessChecking: readiness.status === 'checking',
@@ -1108,10 +1061,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				companionStageShellHtml: renderCompanionStageShell({
 					isEnabled: Boolean(companionStageSnapshot),
 					isFolded: isCompanionPresenceFolded,
-					shouldShowIdentitySummary: layoutVariant !== 'rail-stage',
-					companionIdentity,
-					companionName,
-					connectionSummary,
 				}),
 				sessionContextMenuHtml: renderSessionContextMenu(openMenuSession, sessionDialogSnapshot.openMenuPosition),
 				companionContextMenuHtml: renderCompanionContextMenu(openCompanionMenuPosition, isCompanionPresenceFolded),
@@ -1132,13 +1081,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				preservedCompanionStageHost.setAttribute('inert', '');
 			} else {
 				preservedCompanionStageHost.removeAttribute('inert');
-			}
-			const preservedIdentity = preservedCompanionStageHost.querySelector('[data-chat-companion-stage-identity]');
-			const nextIdentity = nextCompanionStageHost?.querySelector('[data-chat-companion-stage-identity]');
-			if (preservedIdentity && nextIdentity) {
-				preservedIdentity.replaceWith(nextIdentity);
-			} else if (preservedIdentity && !nextIdentity) {
-				preservedIdentity.remove();
 			}
 			nextCompanionStageHost?.replaceWith(preservedCompanionStageHost);
 		}
@@ -1200,10 +1142,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const stage = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
 		const railStagePanel = root.querySelector<HTMLElement>('[data-chat-rail-stage-panel]');
 		const historySection = root.querySelector<HTMLElement>('[data-chat-history-section]');
-		const header = root.querySelector<HTMLElement>('[data-chat-header]');
 		const toggles = root.querySelectorAll<HTMLButtonElement>('[data-chat-companion-presence-toggle]');
 		const isRailStageLayout = layoutVariant === 'rail-stage';
-		const isHeaderIdentityVisible = isRailStageLayout || !options.companionStageSnapshot || isCompanionPresenceFolded;
 		const toggleAriaLabel = isCompanionPresenceFolded ? '展开桌宠舞台' : '折叠桌宠舞台';
 		const activeRailStageView = isCompanionPresenceFolded ? 'history' : 'stage';
 
@@ -1211,7 +1151,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		if (isRailStageLayout) {
 			shell?.setAttribute('data-chat-rail-stage-view', activeRailStageView);
 		}
-		header?.setAttribute('data-chat-header-identity-visible', isHeaderIdentityVisible ? 'true' : 'false');
 		stage?.setAttribute('data-chat-companion-stage-folded', isCompanionPresenceFolded ? 'true' : 'false');
 		stage?.setAttribute('aria-hidden', isCompanionPresenceFolded ? 'true' : 'false');
 		railStagePanel?.setAttribute('aria-hidden', isCompanionPresenceFolded ? 'true' : 'false');

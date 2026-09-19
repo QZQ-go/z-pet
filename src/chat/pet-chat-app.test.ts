@@ -3,7 +3,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiChatEvent } from "../ai/ai-chat-events";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
-import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { loadPetPreferences } from "../state/pet-preferences";
 import type { ChatAttachmentStorageDriver, ChatAttachmentWriteInput } from "./chat-attachment-storage";
@@ -198,7 +197,6 @@ describe("pet-chat-app", () => {
 
 	it("renders the frontend-only chat shell with an empty new conversation", () => {
 		const root = document.createElement("div");
-		const defaultPersona = createDefaultPetAiPersona();
 
 		mountPetChatApp(root);
 
@@ -210,11 +208,7 @@ describe("pet-chat-app", () => {
 		expect(titlebarToolbar).not.toBeNull();
 		expect(titlebarToolbar?.getAttribute("data-tauri-drag-region")).toBe("false");
 		expect(root.querySelector("[data-chat-titlebar-new-session]")?.getAttribute("data-tauri-drag-region")).toBe("false");
-		const headerAvatar = root.querySelector(".pet-chat-header__avatar");
-		expect(headerAvatar).not.toBeNull();
-		expect(headerAvatar?.querySelector("img")?.getAttribute("src")).toBe(
-			defaultPersona.identity.avatarSrc,
-		);
+		expect(root.querySelector("[data-chat-companion-avatar]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-name]")?.textContent).toContain(
 			"猫娘小Z",
 		);
@@ -222,8 +216,9 @@ describe("pet-chat-app", () => {
 			"今天想聊什么？",
 		);
 		expect(root.querySelector(".pet-chat-intro")).toBeNull();
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
-			"本地模拟 · 仅文本聊天",
+		expect(root.querySelector("[data-chat-header-summary]")).toBeNull();
+		expect(root.querySelector("[data-chat-composer] [data-chat-preview-mode]")?.textContent).toBe(
+			"本地模拟 · 未连接 AI",
 		);
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
@@ -253,7 +248,7 @@ describe("pet-chat-app", () => {
 		expect(
 			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
-		expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("true");
+		expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("猫娘小Z");
 		expect(
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
 		).toBe("log");
@@ -275,6 +270,16 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector('[data-chat-companion-action="open-console"]')).toBeNull();
 		expect(root.querySelector('[data-chat-companion-action="show-pet"]')).toBeNull();
 		expect(root.textContent).not.toContain("你好呀，我在这里。");
+	});
+
+	it("shows required AI configuration beside the composer without advertising local preview", () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root, { requireAiConfiguration: true });
+
+		expect(root.querySelector("[data-chat-composer] [data-chat-readiness]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-configure-ai]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-preview-mode]")).toBeNull();
 	});
 
 	it("shows connection names while keeping endpoint and credentials out of the composer", () => {
@@ -335,7 +340,7 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("uses the configured companion avatar for the header and pet messages", async () => {
+	it("keeps the companion identity accessible without rendering configured avatars", async () => {
 		const root = document.createElement("div");
 		const avatarSrc = "data:image/png;base64,AVATAR";
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
@@ -370,19 +375,18 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-companion-name]")?.textContent).toContain(
 			"阿桃",
 		);
-		expect(
-			root.querySelector(".pet-chat-header__avatar img")?.getAttribute("src"),
-		).toBe(avatarSrc);
+		expect(root.querySelector("[data-chat-workspace]")?.getAttribute("aria-label")).toBe("与阿桃聊天");
 		await vi.waitFor(() => {
 			expect(
 				root
-					.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img')
-					?.getAttribute("src"),
-			).toBe(avatarSrc);
+					.querySelector('[data-chat-message="pet"]')
+					?.getAttribute("aria-label"),
+			).toBe("阿桃的消息");
 		});
+		expect(root.querySelector("[data-chat-companion-avatar], .pet-chat-message__avatar")).toBeNull();
 	});
 
-	it("rerenders header and assistant message avatars when companion identity changes", async () => {
+	it("updates the heading and message accessible names when companion identity changes", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -415,9 +419,9 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(
 				root
-					.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img')
-					?.getAttribute("src"),
-			).toBe("data:image/png;base64,AVATAR");
+					.querySelector('[data-chat-message="pet"]')
+					?.getAttribute("aria-label"),
+			).toBe("阿桃的消息");
 		});
 
 		controller.setCompanionIdentity({
@@ -428,15 +432,13 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-companion-name]")?.textContent).toContain(
 			"Q版流萤",
 		);
-		expect(root.querySelector(".pet-chat-header__avatar img")).toBeNull();
+		expect(root.querySelector("[data-chat-workspace]")?.getAttribute("aria-label")).toBe("与Q版流萤聊天");
 		expect(
 			root
-				.querySelector('[data-chat-message="pet"] .pet-chat-avatar__fallback')
-				?.textContent,
-		).toBe("Q");
-		expect(
-			root.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img'),
-		).toBeNull();
+				.querySelector('[data-chat-message="pet"]')
+				?.getAttribute("aria-label"),
+		).toBe("Q版流萤的消息");
+		expect(root.querySelector('[data-chat-message="pet"]')?.textContent).toContain("我在这里。");
 	});
 
 
@@ -578,7 +580,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain("今天想聊什么？");
 	});
 
-	it("moves the companion identity into the stage until the stage is folded", async () => {
+	it("keeps an accessible companion heading while folding the classic stage without identity cards", async () => {
 		const root = document.createElement("div");
 		const storage = { getItem: vi.fn(() => null) };
 		const visibilityReasonController = {
@@ -609,17 +611,15 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
 		});
 
-		expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("false");
-		expect(root.querySelector("[data-chat-companion-stage-name]")?.textContent).toContain("阿桃");
-		expect(root.querySelector(".pet-chat-companion-stage__avatar img")?.getAttribute("src")).toBe("data:image/png;base64,AVATAR");
-		expect(root.querySelector("[data-chat-companion-stage-summary]")?.textContent).toContain("本地模拟");
-		expect(root.querySelector("[data-chat-companion-stage-summary]")?.textContent).toContain("仅文本聊天");
+		expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("阿桃");
+		expect(root.querySelector("[data-chat-companion-stage-identity], [data-chat-companion-stage-summary]")).toBeNull();
+		expect(root.querySelector("[data-chat-companion-avatar]")).toBeNull();
 
 		root.querySelector<HTMLButtonElement>("[data-chat-companion-presence-toggle]")?.click();
 
 		await vi.waitFor(() => {
 			expect(visibilityReasonController.writeReason).toHaveBeenCalledWith("hidden-by-user");
-			expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("true");
+			expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("阿桃");
 			expect(root.querySelector("[data-chat-companion-presence-toggle]")?.getAttribute("aria-label")).toBe("展开桌宠舞台");
 			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
 			expect(stage?.hidden).toBe(false);
@@ -631,7 +631,7 @@ describe("pet-chat-app", () => {
 
 		await vi.waitFor(() => {
 			expect(visibilityReasonController.markHiddenByChatHandoff).toHaveBeenCalledOnce();
-			expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("false");
+			expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("阿桃");
 			expect(root.querySelector("[data-chat-companion-presence-toggle]")?.getAttribute("aria-label")).toBe("折叠桌宠舞台");
 			const stage = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
 			expect(stage?.hidden).toBe(false);
@@ -688,9 +688,8 @@ describe("pet-chat-app", () => {
 		expect(historyPanel?.children[2]?.getAttribute("data-chat-rail-stage-panel")).toBe("");
 		expect(root.querySelector("[data-chat-rail-title]")).toBeNull();
 		expect(root.querySelector(".pet-chat-titlebar-toolbar--presence")).toBeNull();
-		expect(root.querySelector("[data-chat-header]")?.getAttribute("data-chat-header-identity-visible")).toBe("true");
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain("本地模拟");
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain("仅文本聊天");
+		expect(root.querySelector("h1[data-chat-companion-name]")?.textContent).toBe("阿桃");
+		expect(root.querySelector("[data-chat-header-summary]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage-identity]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage-summary]")).toBeNull();
 		expect(historySection?.getAttribute("aria-hidden")).toBe("true");
@@ -2530,6 +2529,9 @@ describe("pet-chat-app", () => {
 			"思考中",
 		);
 		expect(root.textContent).toContain("今天一起工作吗？");
+		expect(root.querySelector('[data-chat-message="user"]')?.getAttribute("aria-label")).toBe("你的消息");
+		expect(root.querySelector("[data-chat-typing]")?.getAttribute("aria-label")).toBe("猫娘小Z正在回复");
+		expect(root.querySelector(".pet-chat-message__avatar")).toBeNull();
 		expect(root.querySelector("[data-chat-typing]")?.textContent).toContain(
 			"正在想怎么回答",
 		);
@@ -2621,9 +2623,7 @@ describe("pet-chat-app", () => {
 				},
 			],
 		]);
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
-			"AI 已配置",
-		);
+		expect(root.querySelector("[data-chat-header-summary], [data-chat-preview-mode]")).toBeNull();
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
 	});
@@ -3202,7 +3202,7 @@ describe("pet-chat-app", () => {
 		});
 	});
 
-	it("can describe a connected text-only route without promising pet actions", () => {
+	it("keeps a configured text-only route quiet with its model available in the composer", () => {
 		const root = document.createElement("div");
 
 		mountPetChatApp(root, {
@@ -3212,9 +3212,7 @@ describe("pet-chat-app", () => {
 			},
 		});
 
-		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
-			"AI 已配置 · 仅文本聊天",
-		);
+		expect(root.querySelector("[data-chat-header-summary], [data-chat-preview-mode]")).toBeNull();
 		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
 			"当前模型",
 		);

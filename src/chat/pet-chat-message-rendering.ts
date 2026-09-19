@@ -125,26 +125,6 @@ function renderMessageEditor(editing: PetChatMessageEditingState): string {
   </form>`;
 }
 
-export function renderCompanionAvatar(className: string, companionIdentity: ResolvedPetChatCompanionIdentity): string {
-  const escapedAvatarSrc = escapeHtml(companionIdentity.avatarSrc);
-  const fallbackLabel = escapeHtml(companionIdentity.name.slice(0, 1) || '宠');
-
-  return `
-    <div class="${className}" aria-hidden="true" data-chat-companion-avatar>
-      ${escapedAvatarSrc ? `<img src="${escapedAvatarSrc}" alt="" draggable="false" />` : ''}
-      <span class="pet-chat-avatar__fallback">${fallbackLabel}</span>
-    </div>
-  `.trim();
-}
-
-function renderMessageAvatar(message: PetChatRenderableMessage, companionIdentity: ResolvedPetChatCompanionIdentity): string {
-  if (message.role === 'user') {
-    return '<div class="pet-chat-message__avatar pet-chat-message__avatar--user" aria-hidden="true">你</div>';
-  }
-
-  return renderCompanionAvatar('pet-chat-message__avatar pet-chat-message__avatar--pet', companionIdentity);
-}
-
 export function renderMessage(
   message: PetChatRenderableMessage,
   companionIdentity: ResolvedPetChatCompanionIdentity,
@@ -163,8 +143,7 @@ export function renderMessage(
         : '';
 
   return `
-    <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}${editing ? ' pet-chat-message--editing' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
-      ${renderMessageAvatar(message, companionIdentity)}
+    <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}${editing ? ' pet-chat-message--editing' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}" aria-label="${message.role === 'user' ? '你的消息' : `${escapeHtml(companionIdentity.name)}的消息`}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
       <div class="pet-chat-message__stack">
         <div class="pet-chat-message__bubble">
           ${renderMessageAttachments(message.attachments)}

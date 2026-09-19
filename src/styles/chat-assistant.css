@@ -2,7 +2,7 @@
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   gap: 8px 16px;
 }
 
@@ -32,7 +32,7 @@
   white-space: nowrap;
 }
 
-.pet-chat-assistant__capability-slot { grid-column: 1 / -1; min-width: 0; }
+.pet-chat-assistant__capability-slot { min-width: 0; padding-bottom: 8px; }
 .pet-chat-assistant__capability-slot:empty { display: none; }
 
 .pet-chat-assistant__permission {
@@ -96,7 +96,7 @@
   flex: 0 0 auto;
   gap: 10px;
   width: 100%;
-  padding: 0 0 4px 32px;
+  padding: 0 0 4px;
   min-width: 0;
   font-size: 13px;
   line-height: 1.45;

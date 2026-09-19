@@ -159,9 +159,9 @@ AI 桌宠聊天窗口的 UI 设计规范。
 主要内容：
 
 - 定义聊天窗口应保持为面向当前桌宠的 companion chat 表面，而不是通用 LLM 工作台或 provider 设置页
-- 约束会话栏、顶部桌宠上下文、消息区、composer、消息操作和分支切换的长期视觉与交互规则
+- 约束会话栏、轻量角色名兜底、无头像消息区、composer、消息操作和分支切换的长期视觉与交互规则
 - 记录 conversation workspace、attachment tray、artifact / context pane 和 status strip 的后续候选边界
-- 说明当前状态反馈落在顶部连接摘要、route chip、typing / error 消息和动作建议桥接链路，而不是独立常驻状态条
+- 说明当前状态反馈落在 composer 条件提示、route chip、typing / error 消息和动作建议桥接链路，而不是独立常驻状态条
 - 明确聊天 UI 不直接执行桌宠动作、不保存敏感凭据、不承接完整 provider 配置表单
 
 ### [context-menu-ui-design.md](./context-menu-ui-design.md)

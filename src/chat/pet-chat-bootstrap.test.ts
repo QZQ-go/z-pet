@@ -160,7 +160,7 @@ describe('pet chat bootstrap', () => {
     await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
 
     expect(createResponder).not.toHaveBeenCalled();
-    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI 已配置');
+    expect(root.querySelector('[data-chat-header-summary], [data-chat-preview-mode]')).toBeNull();
     expect(root.querySelector('[data-chat-status]')).toBeNull();
     expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('gpt-4o-mini');
 
@@ -219,10 +219,11 @@ describe('pet chat bootstrap', () => {
     })).resolves.toEqual({ mode: 'ai' });
 
     expect(root.querySelector('[data-chat-companion-name]')?.textContent).toContain('阿桃');
-    expect(root.querySelector('.pet-chat-header__avatar img')?.getAttribute('src')).toBe(avatarSrc);
+    expect(root.querySelector('[data-chat-workspace]')?.getAttribute('aria-label')).toBe('与阿桃聊天');
+    expect(root.querySelector('[data-chat-companion-avatar]')).toBeNull();
   });
 
-  it('falls back to active suite name with a blank avatar when a user suite has no explicit persona', async () => {
+  it('falls back to the active suite name when a user suite has no explicit persona', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     storage.setItem(PREFERENCES_KEY, JSON.stringify({
@@ -248,7 +249,7 @@ describe('pet chat bootstrap', () => {
     })).resolves.toEqual({ mode: 'ai' });
 
     expect(root.querySelector('[data-chat-companion-name]')?.textContent).toContain('Q版流萤');
-    expect(root.querySelector('.pet-chat-header__avatar img')).toBeNull();
+    expect(root.querySelector('[data-chat-workspace]')?.getAttribute('aria-label')).toBe('与Q版流萤聊天');
     expect(root.textContent).not.toContain('猫娘小Z');
   });
 
@@ -360,18 +361,18 @@ describe('pet chat bootstrap', () => {
     });
   });
 
-  it('passes text-only route capability into the mounted chat app', async () => {
+  it('mounts configured text-only chat without persistent connection summaries', async () => {
     const root = document.createElement('div');
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
 
     await expect(mountDefaultPetChatApp(root, { createResponder, routeCapability: 'text-only' })).resolves.toEqual({ mode: 'ai' });
 
-    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI 已配置 · 仅文本聊天');
+    expect(root.querySelector('[data-chat-header-summary], [data-chat-preview-mode]')).toBeNull();
     expect(root.querySelector('[data-chat-composer-capability]')).toBeNull();
     expect(root.querySelector('[data-chat-status]')).toBeNull();
   });
 
-  it('derives text-only capability from the active AI route when settings are available', async () => {
+  it('keeps the active text-only model available in the composer', async () => {
     const root = document.createElement('div');
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
     const aiSettingsStore = createMemoryAiSettingsStore({
@@ -382,7 +383,7 @@ describe('pet chat bootstrap', () => {
 
     await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toEqual({ mode: 'ai' });
 
-    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI 已配置 · 仅文本聊天');
+    expect(root.querySelector('[data-chat-header-summary], [data-chat-preview-mode]')).toBeNull();
     expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('claude-sonnet-4-5');
     expect(root.querySelector('[data-chat-status]')).toBeNull();
   });

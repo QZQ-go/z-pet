@@ -18,10 +18,8 @@ export interface PetChatLayoutModel {
   sessionEmptyText: string;
   searchDialogEmptyText: string;
   historySummary: string;
-  isHeaderIdentityVisible: boolean;
-  companionAvatarHtml: string;
   companionName: string;
-  connectionSummary: string;
+  isLocalPreview: boolean;
   assistantToolbarHtml?: string;
   assistantCapabilityHtml?: string;
   assistantActivityHtml?: string;
@@ -136,19 +134,12 @@ function renderHistorySection(model: PetChatLayoutModel, options: {
 function renderChatWorkspace(model: PetChatLayoutModel): string {
 
   return `
-    <section class="pet-chat-workspace" data-chat-workspace>
+    <section class="pet-chat-workspace" data-chat-workspace aria-label="与${escapeHtml(model.companionName)}聊天">
       <div class="pet-chat-workspace__heading">
-      <header class="pet-chat-header" data-chat-header data-chat-header-identity-visible="${model.isHeaderIdentityVisible ? "true" : "false"}" data-tauri-drag-region>
-        <div class="pet-chat-header__identity">
-          ${model.companionAvatarHtml}
-          <div>
-            <h1 class="pet-chat-title" data-chat-companion-name>${escapeHtml(model.companionName)}</h1>
-            <p class="pet-chat-header__summary" data-chat-header-summary>${escapeHtml(model.connectionSummary)}</p>
-          </div>
-        </div>
+      <header class="pet-chat-header" data-chat-header data-tauri-drag-region>
+        <h1 class="pet-chat-title" data-chat-companion-name title="${escapeHtml(model.companionName)}">${escapeHtml(model.companionName)}</h1>
       </header>
       ${model.assistantToolbarHtml ?? ''}
-      ${model.assistantCapabilityHtml ?? ''}
       </div>
       <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
         ${model.shouldShowIntro && !model.readinessMessage ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ""}
@@ -162,6 +153,8 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             <span>${escapeHtml(model.readinessMessage)}</span>
             ${!model.isReadinessChecking ? `<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}` : ''}
           </div>` : ''}
+          ${model.assistantCapabilityHtml ?? ''}
+          ${model.isLocalPreview ? '<p class="pet-chat-composer__preview" data-chat-preview-mode role="status">本地模拟 · 未连接 AI</p>' : ''}
           <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
           ${model.attachmentDraftsHtml}
           ${model.attachmentNotice ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}
