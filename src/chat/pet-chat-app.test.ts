@@ -2887,7 +2887,7 @@ describe("pet-chat-app", () => {
 		const traceStore = createAiChatTraceStore();
 		const storage = { getItem: vi.fn(() => null) };
 
-		mountPetChatApp(root, {
+		const controller = mountPetChatApp(root, {
 			traceStore,
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
@@ -2922,6 +2922,9 @@ describe("pet-chat-app", () => {
 			toJSON: () => ({}),
 		});
 
+		for (let index = 0; index < 5; index += 1) {
+			controller.setCompanionIdentity({ name: `小 Z ${index}` });
+		}
 		stageHost.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0, clientX: 60, clientY: 10 }));
 
 		await vi.waitFor(() => {
@@ -2954,17 +2957,22 @@ describe("pet-chat-app", () => {
 				}),
 			}),
 		]));
+		expect(traceStore.listRecent().filter((event) => event.step === "adapter-dispatch"
+			&& event.payloadSummary?.eventType === "user-touch")).toHaveLength(1);
+		controller.dispose();
 	});
 
-	it("keeps the embedded companion stage mounted across chat rerenders", async () => {
+	it.each(["classic", "rail-stage"] as const)("keeps the %s stage and its ancestors connected across streamed replies", async (layoutVariant) => {
 		const root = document.createElement("div");
+		document.body.append(root);
 		const storage = { getItem: vi.fn(() => null) };
 		let releaseResponder: (() => void) | undefined;
 		const responderCanContinue = new Promise<void>((resolve) => {
 			releaseResponder = resolve;
 		});
 
-		mountPetChatApp(root, {
+		const controller = mountPetChatApp(root, {
+			layoutVariant,
 			companionStageSnapshot: {
 				appearance: createTestAppearance(),
 				preferences: loadPetPreferences(storage),
@@ -2988,7 +2996,16 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
 		});
-		const initialStageHost = root.querySelector("[data-chat-companion-stage]");
+		const initialStageHost = root.querySelector("[data-chat-companion-stage]")!;
+		const ancestors = new Set<Node>();
+		for (let node: Node | null = initialStageHost; node && node !== root; node = node.parentNode) ancestors.add(node);
+		const removedAncestors: Node[] = [];
+		const observer = new MutationObserver((records) => {
+			for (const record of records) {
+				removedAncestors.push(...Array.from(record.removedNodes).filter((node) => ancestors.has(node)));
+			}
+		});
+		observer.observe(root, { childList: true, subtree: true });
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -3005,8 +3022,13 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("收到");
 		});
 		expect(root.querySelector("[data-chat-companion-stage]")).toBe(initialStageHost);
+		expect(initialStageHost.isConnected).toBe(true);
+		expect(removedAncestors).toEqual([]);
 
 		releaseResponder?.();
+		observer.disconnect();
+		controller.dispose();
+		root.remove();
 	});
 
 	it("emits ready for a new handoff request when reusing an already mounted chat stage", async () => {

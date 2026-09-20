@@ -74,6 +74,8 @@ presence reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`，以 `c
 
 聊天内 companion stage ready 时由 `src/chat/pet-chat-companion-stage-runtime-bridge.ts` 消费全部 feedback，包括受控 rejected，不再把同一信号重放给 main；stage 不可用时才通过 transport fallback 到 main runtime bridge。presence start 租赁当时的 action group / token，end 使用同一目标停止，避免套组或绑定切换后误停新动作。两条路径都必须经过 trigger binding、runtime command、duration 和 fallback 规则。
 
+聊天渲染必须保持舞台及其祖先连续挂载：仅保留 runtime 实例或 DOM 引用、再移除/插回节点仍会重启 CSS 动画。`src/chat/pet-chat-layout-dom.ts` 在同一挂载身份下更新祖先属性和周围节点，保留 stage 内部 DOM、fit 样式和诊断数据；布局结构或挂载身份改变时才重新挂载。保留节点上的触摸、右键和 shell 菜单监听器由每次 render 的 AbortController 清理后重绑，dispose 时一起解除。验证同时覆盖 DOM 断连和真实浏览器 animationstart，不能只检查 presence / projection 或节点引用不变。working 一次性入场的完成接管由 [Pet Runtime](../runtime/pet-runtime.done.md) 负责，聊天刷新不重播入场。
+
 presence 租赁生命周期与普通动作组 duration 分开：adapter 用 conversation / message / slot 构造 `presenceLeaseId`，start 不再被动作组默认 5 秒时长截断。表现层仅在实际已派发的 presence 活动时每 15 秒发送 `presence-renewed`；这不是 provider chunk，也不改变 reducer 的聊天事实或最短可见时长。两条 runtime bridge 都向原租赁目标派发 `renew-action-group-presence`，runtime 匹配身份后只刷新 120 秒 watchdog，避免重新翻面或选素材。end、失败、取消、supersede、等待审批与 dispose 停止续租；若窗口异常销毁或桥接失联导致 end 丢失，则由 watchdog 回 idle。迟到 stop / renew 不得误停新轮次、续租手动播放或复活过期动作。被 runtime 拒绝的 start 不建立租赁，也不进入最短可见等待。
 
 ### Connection State Events

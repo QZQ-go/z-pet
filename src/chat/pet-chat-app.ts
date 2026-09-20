@@ -52,6 +52,7 @@ import {
 	bindChatModelMenu,
 } from './pet-chat-composer-rendering';
 import { renderPetChatLayout, type PetChatLayoutVariant } from './pet-chat-layout';
+import { renderPetChatLayoutInto } from './pet-chat-layout-dom';
 import { resolvePetChatLayoutVariant } from './pet-chat-layout-variant';
 import { createPetChatSidebarResizeController } from './pet-chat-sidebar-resize';
 import {
@@ -967,6 +968,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		input?.setSelectionRange(nextCursorPosition, nextCursorPosition);
 	}
 
+  let persistentLayoutBindings: AbortController | undefined;
 	function render(renderOptions: { preserveMessageScroll?: boolean } = {}): void {
     const previousMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
     const previousMessageScroll = previousMessages?.scrollTop ?? 0;
@@ -1033,7 +1035,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const preservedCompanionStageHost =
 			companionStageLifecycle.getPreservedHost(companionStageSnapshot, companionStageMountKeyNext);
 
-			root.innerHTML = renderPetChatLayout({
+			const layoutHtml = renderPetChatLayout({
 				variant: layoutVariant,
 				isSidebarCollapsed,
 				isCompanionPresenceFolded,
@@ -1088,8 +1090,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				deleteDialogHtml: renderDeleteDialog(deleteSession, activeSessionId),
 			});
 
-		if (preservedCompanionStageHost) {
-			const nextCompanionStageHost = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
+		renderPetChatLayoutInto(root, layoutHtml, preservedCompanionStageHost);
+		if (preservedCompanionStageHost && root.contains(preservedCompanionStageHost)) {
 			preservedCompanionStageHost.className = 'pet-chat-companion-stage';
 			preservedCompanionStageHost.dataset.chatCompanionStage = '';
 			preservedCompanionStageHost.dataset.chatCompanionStageEnabled = 'true';
@@ -1102,9 +1104,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			} else {
 				preservedCompanionStageHost.removeAttribute('inert');
 			}
-			nextCompanionStageHost?.replaceWith(preservedCompanionStageHost);
 		}
 
+    persistentLayoutBindings?.abort();
+    persistentLayoutBindings = new AbortController();
 		bindHistory();
 		sessionManagement.bindDialogs();
 		bindMessageActions();
@@ -1308,7 +1311,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			if (isInsideCard) {
 				dispatchCompanionTouch(event, card);
 			}
-		});
+		}, { signal: persistentLayoutBindings?.signal });
 
 		stage?.addEventListener('contextmenu', (event) => {
 			if (!options.companionStageSnapshot) {
@@ -1323,7 +1326,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			sessionDialogState.closeMenu();
 			openRoutingMenu = undefined;
 			render();
-		});
+		}, { signal: persistentLayoutBindings?.signal });
 
 		root.querySelectorAll<HTMLButtonElement>('[data-chat-companion-action]').forEach((button) => {
 			button.addEventListener('click', () => {
@@ -1401,17 +1404,17 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		shell.addEventListener('mousedown', (event) => {
 			dismissFromPointerTarget(event.target);
-		});
+		}, { signal: persistentLayoutBindings?.signal });
 
 		shell.addEventListener('click', (event) => {
 			dismissFromPointerTarget(event.target);
-		});
+		}, { signal: persistentLayoutBindings?.signal });
 
 		shell.addEventListener('wheel', () => {
 			if (closeTransientMenus()) {
 				render();
 			}
-		});
+		}, { signal: persistentLayoutBindings?.signal });
 
 		shell.addEventListener('keydown', (event) => {
 			if (event.key !== 'Escape') {
@@ -1428,7 +1431,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				render();
         if (wasModelMenuOpen) root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.focus();
 			}
-		});
+		}, { signal: persistentLayoutBindings?.signal });
 	}
 
 	function activateSession(sessionId: string, options: {
@@ -2251,6 +2254,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   chatWindow?.addEventListener('focus', handleFocus);
   chatWindow?.addEventListener('storage', handleStorage);
   const handlePageHide = () => {
+    persistentLayoutBindings?.abort();
     readinessDisposed = true;
     readinessRevision += 1;
     unsubscribeSettings?.();
