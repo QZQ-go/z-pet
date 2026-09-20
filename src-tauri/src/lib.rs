@@ -2,7 +2,7 @@ mod commands;
 mod platform;
 
 use commands::{
-    ai, app_data_assets, assistant, chat_database, diagnostics, diagnostics_database,
+    ai, app_data_assets, assistant, backup, chat_database, diagnostics, diagnostics_database,
     gallery_import, hatch_tasks, native_pet_surface, presence, suite_package, window,
 };
 use tauri::{Manager, Url};
@@ -97,6 +97,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            backup::backup_write_file,
+            backup::backup_read_file,
+            backup::backup_seal_credentials,
+            backup::backup_restore_credentials,
+            backup::backup_finish_credentials,
             assistant::assistant_snapshot,
             assistant::assistant_set_permission,
             assistant::assistant_resolve_approval,

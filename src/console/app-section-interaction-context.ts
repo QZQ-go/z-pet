@@ -77,6 +77,7 @@ export function createConsoleSectionInteractionMountOptions({
 		appearance,
 		appearanceConfig: preferencesState.getAppearanceConfig(),
 		bundledGalleryItems,
+		installedAssetRegistry,
 		preferencesService,
 		applyLocalPreferenceUpdate: preferencesState.applyLocalPreferenceUpdate,
 		getPreferences: () => preferencesState.getPreferences(),

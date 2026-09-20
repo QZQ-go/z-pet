@@ -1,0 +1,369 @@
+import { describe, expect, it, vi } from "vitest";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { createBackupService, type BackupServiceOptions, type BackupCredentials } from "./backup-service";
+import { backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
+import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
+import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import { createStoredAiSettingsState } from "../ai/ai-settings-persistence";
+import { loadPetPreferences, PREFERENCES_KEY, savePetPreferences } from "../state/pet-preferences";
+import { createPetPreferencesService } from "../state/pet-preferences-service";
+import { installUploadedAppDataAsset } from "../asset-store/pet-app-data-asset-store";
+import { resolveInstalledUserAssetPath } from "../asset-store/pet-installed-asset-store";
+
+function fixture() {
+  const stored = new Map<string, string>();
+  const storage = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value); } };
+  const files = new Map<string, Uint8Array>();
+  let index: string | null = null;
+  const driver: BackupServiceOptions["assetDriver"] = {
+    readIndexJson: async () => index, writeIndexJson: async (value) => { index = value; },
+    writeAssetFile: async (path, bytes) => { files.set(path, bytes); return path; },
+    deleteAssetFile: async (path) => { files.delete(path); }, assetPathToSrc: (path) => `asset://local/${path}`,
+    readAssetBytes: async (asset) => files.get(resolveInstalledUserAssetPath(asset)!) ?? null,
+  };
+  const aiStore = createMemoryAiSettingsStore();
+  let archive = new Uint8Array();
+  let credentials: BackupCredentials | undefined;
+  const service = () => createBackupService({ preferencesStorage: storage, aiSettingsStore: aiStore,
+    assetDriver: driver, credentials, open: async () => archive, save: async (bytes) => { archive = bytes; return "saved"; } });
+  return { storage, stored, driver, files, aiStore, service, get archive() { return archive; },
+    set archive(bytes: Uint8Array) { archive = bytes; }, set credentials(value: BackupCredentials) { credentials = value; } };
+}
+
+function addConnection(f: ReturnType<typeof fixture>, name = "演示连接") {
+  return f.aiStore.saveConfiguration({ providerId: "openai-compatible", serviceName: name,
+    baseURL: "https://example.test/v1", modelId: "test-model", apiFormat: "openai-chat-completions",
+    apiKey: "fixture-must-not-export" });
+}
+
+async function addImage(f: ReturnType<typeof fixture>) {
+  const png = Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0]);
+  const asset = await installUploadedAppDataAsset(f.driver, { assetId: "user:upload/fixture", bytes: png, mime: "image/png" });
+  const prefs = loadPetPreferences(f.storage);
+  const suite = prefs.suiteLibrary.suites.find((candidate) => candidate.id === prefs.suiteLibrary.activeSuiteId)!;
+  suite.galleryItems.push({ id: "fixture", assetId: asset!.assetId, src: asset!.src,
+    name: "备份图片", originalImageName: "fixture.png", userImageName: "备份图片", suiteId: prefs.suiteLibrary.activeSuiteId });
+  prefs.galleryItems = suite.galleryItems;
+  prefs.localAppState.galleryItems = prefs.galleryItems;
+  savePetPreferences(f.storage, prefs);
+}
+
+// Reproduce the original exporter, which included every suite and required an active index.
+async function legacyArchive(source: ReturnType<typeof fixture>, encrypted = false) {
+  await source.service().exportBackup({ includeCredentials: false });
+  const files: Record<string, Uint8Array> = {};
+  const manifest = JSON.parse(strFromU8(unzipSync(source.archive)["manifest.json"]));
+  const prefs = loadPetPreferences(source.storage);
+  manifest.version = 1;
+  manifest.suites = [];
+  manifest.activeSuite = prefs.suiteLibrary.suites.findIndex((suite) => suite.id === prefs.suiteLibrary.activeSuiteId);
+  manifest.credentials = encrypted ? "encrypted" : "none";
+  for (const [index, suite] of prefs.suiteLibrary.suites.entries()) {
+    const bytes = await exportActivePetSuitePackageArchive({ ...prefs,
+      suiteLibrary: { ...prefs.suiteLibrary, activeSuiteId: suite.id } }, source.driver);
+    const path = `suites/${index}.zpet`;
+    files[path] = bytes!;
+    manifest.suites.push({ path, sha256: await hashBackupBytes(bytes!) });
+  }
+  files["manifest.json"] = strToU8(JSON.stringify(manifest));
+  if (encrypted) files["credentials.enc.json"] = strToU8("encrypted-legacy-fixture");
+  return zipSync(files);
+}
+
+describe("application backup", () => {
+  it("round trips multiple suites, persona, assets and model selections without credential refs or private state", async () => {
+    const source = fixture();
+    const prefs = createPetPreferencesService({ storage: source.storage });
+    prefs.duplicateActiveSuite("朋友的小Z");
+    prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { coreTraits: ["好奇"] }, speechStyle: { tone: "轻快" } });
+    prefs.setConfiguredPetScale(1.5);
+    prefs.setPetWindowPosition({ x: 9876, y: 8765 });
+    const connection = addConnection(source);
+    source.aiStore.setDefaultChatModel({ configurationId: connection.id, modelId: connection.modelId });
+    source.aiStore.setTitleTaskModel({ configurationId: connection.id, modelId: connection.modelId });
+    await addImage(source);
+    source.stored.set("chat-history", "private-chat-fixture");
+    await source.service().exportBackup({ includeCredentials: false });
+    const files = unzipSync(source.archive);
+    const text = strFromU8(files["manifest.json"]);
+    expect(text).not.toMatch(/credentialRef|apiKey|fixture-must-not-export|9876|private-chat-fixture|connectionTest/);
+    const destination = fixture(); destination.archive = source.archive;
+    const service = destination.service();
+    const preview = await service.openBackup();
+    expect(preview).toEqual({ suiteCount: 1, connectionCount: 1, hasCredentials: false });
+    await service.importBackup(preview!);
+    const restored = loadPetPreferences(destination.storage);
+    expect(restored.suiteLibrary.suites).toHaveLength(2);
+    expect(restored.suiteLibrary.suites.find((suite) => suite.id === restored.suiteLibrary.activeSuiteId)?.aiPersona?.identity.name).toBe("小星");
+    expect(restored.petScale).toBe(1.5);
+    expect(restored.localAppState.petWindowPosition).toBeUndefined();
+    expect(destination.files.size).toBe(1);
+    const imported = destination.aiStore.getConfigurations()[0];
+    expect(imported.credentialRef).toBe(`ai-connection:${imported.id}`);
+    expect(imported.id).not.toBe(connection.id);
+    expect(destination.aiStore.getDefaultChatModel()).toEqual({ configurationId: imported.id, modelId: "test-model" });
+    expect(destination.aiStore.getTitleTaskModel()).toEqual(destination.aiStore.getDefaultChatModel());
+  });
+
+  it("repeated import appends identities and preserves existing choices and preferences", async () => {
+    const source = fixture(); addConnection(source);
+    createPetPreferencesService({ storage: source.storage }).duplicateActiveSuite("朋友的小Z");
+    await source.service().exportBackup({ includeCredentials: false });
+    const target = fixture(); const original = addConnection(target, "自己的订阅");
+    target.aiStore.setDefaultChatModel({ configurationId: original.id, modelId: original.modelId });
+    const prefs = createPetPreferencesService({ storage: target.storage }); prefs.setConfiguredPetScale(0.8);
+    target.archive = source.archive; const service = target.service();
+    await service.importBackup((await service.openBackup())!);
+    await service.importBackup((await service.openBackup())!);
+    expect(target.aiStore.getConfigurations()).toHaveLength(3);
+    expect(new Set(target.aiStore.getConfigurations().map((c) => c.credentialRef)).size).toBe(3);
+    expect(target.aiStore.getDefaultChatModel()?.configurationId).toBe(original.id);
+    expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
+    expect(loadPetPreferences(target.storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["猫娘小Z", "朋友的小Z", "朋友的小Z"]);
+  });
+
+  it("backs up settings without stock pets and keeps one default after repeated restore", async () => {
+    const source = fixture();
+    expect(await source.service().getSummary()).toEqual({ suiteCount: 0, connectionCount: 0 });
+    await source.service().exportBackup({ includeCredentials: false });
+    expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ suites: [], activeSuite: null });
+    createPetPreferencesService({ storage: source.storage }).setConfiguredPetScale(1.5);
+    const connection = addConnection(source);
+    source.aiStore.setDefaultChatModel({ configurationId: connection.id, modelId: connection.modelId });
+    expect(await source.service().getSummary()).toEqual({ suiteCount: 0, connectionCount: 1 });
+    await source.service().exportBackup({ includeCredentials: false });
+    expect(Object.keys(unzipSync(source.archive))).toEqual(["manifest.json"]);
+    expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ version: 2, suites: [], activeSuite: null });
+    const target = fixture(); target.archive = source.archive;
+    const service = target.service();
+    expect(await service.openBackup()).toEqual({ suiteCount: 0, connectionCount: 1, hasCredentials: false });
+    await service.importBackup((await service.openBackup())!);
+    const selection = target.aiStore.getDefaultChatModel();
+    expect(selection?.configurationId).toBe(target.aiStore.getConfigurations()[0].id);
+    await service.importBackup((await service.openBackup())!);
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(1);
+    expect(loadPetPreferences(target.storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+    expect(loadPetPreferences(target.storage).petScale).toBe(1.5);
+    expect(target.aiStore.getDefaultChatModel()).toEqual(selection);
+    expect(target.files.size).toBe(0);
+  });
+
+  it("keeps the built-in active when it was selected alongside user suites", async () => {
+    const source = fixture();
+    const prefs = createPetPreferencesService({ storage: source.storage });
+    // Even identical user copies with the original name are intentional user content.
+    prefs.duplicateActiveSuite("猫娘小Z");
+    prefs.setActiveSuiteId("default-suite");
+    await source.service().exportBackup({ includeCredentials: false });
+    expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ activeSuite: null });
+    const target = fixture(); target.archive = source.archive;
+    const service = target.service();
+    expect((await service.openBackup())?.suiteCount).toBe(1);
+    await service.importBackup((await service.openBackup())!);
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(2);
+    expect(loadPetPreferences(target.storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+  });
+
+  it.each(["name", "persona", "actions"])("preserves a built-in pet with edited %s in current and legacy backups", async (field) => {
+    const source = fixture();
+    const prefs = createPetPreferencesService({ storage: source.storage });
+    if (field === "name") prefs.renameActiveSuite("我的小Z");
+    if (field === "persona") prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { coreTraits: ["好奇"] }, speechStyle: { tone: "轻快" } });
+    if (field === "actions") prefs.setSchedulerConfig({ freeActivityDelayMs: 8765, freeActivityDelayJitterMs: 0 });
+    expect((await source.service().getSummary()).suiteCount).toBe(1);
+    await source.service().exportBackup({ includeCredentials: false });
+    for (const archive of [source.archive, await legacyArchive(source)]) {
+      const target = fixture(); target.archive = archive;
+      const service = target.service();
+      const preview = (await service.openBackup())!;
+      expect(preview.suiteCount).toBe(1);
+      await service.importBackup(preview);
+      const restored = loadPetPreferences(target.storage).suiteLibrary;
+      expect(restored.suites).toHaveLength(2);
+      const imported = restored.suites.find((candidate) => candidate.id === restored.activeSuiteId)!;
+      if (field === "name") expect(imported.name).toBe("我的小Z");
+      if (field === "persona") expect(imported.aiPersona?.identity.name).toBe("小星");
+      if (field === "actions") expect(imported.schedulerConfig?.freeActivityDelayMs).toBe(8765);
+    }
+  });
+
+  it("skips legacy stock pets while retaining the original credential authentication context and active index", async () => {
+    const source = fixture(); addConnection(source);
+    createPetPreferencesService({ storage: source.storage }).duplicateActiveSuite("朋友的小Z");
+    const archive = await legacyArchive(source, true);
+    const target = fixture(); target.archive = archive;
+    const restore = vi.fn<BackupCredentials["restore"]>(async () => "transaction");
+    target.credentials = { seal: vi.fn(), restore, finish: vi.fn(async () => undefined) };
+    const service = target.service();
+    const preview = (await service.openBackup())!;
+    expect(preview).toEqual({ suiteCount: 1, connectionCount: 1, hasCredentials: true });
+    await service.importBackup(preview, "1234");
+    expect(restore.mock.calls[0][2]).toBe(await backupContext(unzipSync(archive)));
+    const restored = loadPetPreferences(target.storage).suiteLibrary;
+    expect(restored.suites.map((suite) => suite.name)).toEqual(["猫娘小Z", "朋友的小Z"]);
+    expect(restored.suites.find((suite) => suite.id === restored.activeSuiteId)?.name).toBe("朋友的小Z");
+  });
+
+  it("reimports a legacy stock-only backup without duplicating or resetting the existing pet", async () => {
+    const target = fixture(); target.archive = await legacyArchive(fixture());
+    const service = target.service();
+    expect((await service.openBackup())?.suiteCount).toBe(0);
+    await service.importBackup((await service.openBackup())!);
+    createPetPreferencesService({ storage: target.storage }).renameActiveSuite("我改过的小Z");
+    await service.importBackup((await service.openBackup())!);
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["我改过的小Z"]);
+  });
+
+  it("rejects invalid active indices and does not allow empty version 1 backups", async () => {
+    const source = fixture(); await source.service().exportBackup({ includeCredentials: false });
+    const manifest = JSON.parse(strFromU8(unzipSync(source.archive)["manifest.json"]));
+    for (const overrides of [{ version: 1 }, { version: 1, activeSuite: 0 }, { activeSuite: 0 }, { activeSuite: -1 }]) {
+      await expect(readBackupArchive(zipSync({ "manifest.json": strToU8(JSON.stringify({ ...manifest, ...overrides })) }))).rejects.toThrow();
+    }
+  });
+
+  it("rejects wrong passwords before installing assets or publishing settings", async () => {
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+    const target = fixture(); target.archive = source.archive;
+    target.credentials = { seal: vi.fn(), restore: vi.fn(async () => { throw new Error("wrong-password"); }), finish: vi.fn() };
+    const service = target.service();
+    await expect(service.importBackup((await service.openBackup())!, "incorrect")).rejects.toThrow("无法解锁");
+    expect(target.files.size).toBe(0);
+    expect(target.aiStore.getConfigurations()).toHaveLength(0);
+    expect(target.storage.getItem(PREFERENCES_KEY)).toBeNull();
+  });
+
+  it("rolls back AI settings, assets and credential transaction when preferences cannot save", async () => {
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+    const target = fixture(); target.archive = source.archive;
+    const finish = vi.fn(async () => undefined);
+    target.credentials = { seal: vi.fn(), restore: vi.fn(async () => "transaction"), finish };
+    addConnection(target, "本机");
+    const previous = createStoredAiSettingsState(target.aiStore);
+    target.storage.setItem = () => { throw new Error("quota"); };
+    const service = target.service();
+    await expect(service.importBackup((await service.openBackup())!, "test-password")).rejects.toThrow("撤回");
+    expect(createStoredAiSettingsState(target.aiStore)).toEqual(previous);
+    expect(target.files.size).toBe(0);
+    expect(finish).toHaveBeenCalledWith("transaction", true);
+  });
+
+  it("does not read credentials for the default export and binds encryption to all public content", async () => {
+    const source = fixture(); addConnection(source);
+    const seal = vi.fn<BackupCredentials["seal"]>(async () => "encrypted-fixture");
+    source.credentials = { seal, restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: false });
+    expect(seal).not.toHaveBeenCalled();
+    await expect(source.service().exportBackup({ includeCredentials: true, password: "123" })).rejects.toThrow("至少 4 个字符");
+    expect(seal).not.toHaveBeenCalled();
+    await source.service().exportBackup({ includeCredentials: true, password: "1234" });
+    expect(seal.mock.calls[0][0]).toBe("1234");
+    const parsed = await readBackupArchive(source.archive);
+    expect(seal.mock.calls[0][1]).toBe(parsed.context);
+    const files = unzipSync(source.archive);
+    const manifest = JSON.parse(strFromU8(files["manifest.json"]));
+    manifest.ai.connections[0].baseURL = "https://different.test/v1";
+    files["manifest.json"] = strToU8(JSON.stringify(manifest));
+    expect(await backupContext(files)).not.toBe(parsed.context);
+  });
+
+  it("rejects corrupt suites, unknown versions, extra files and traversal before import", async () => {
+    const source = fixture();
+    createPetPreferencesService({ storage: source.storage }).duplicateActiveSuite("朋友的小Z");
+    await source.service().exportBackup({ includeCredentials: false });
+    const files = unzipSync(source.archive);
+    await expect(readBackupArchive(zipSync({ ...files, "../escaped": new Uint8Array([1]) }))).rejects.toThrow();
+    await expect(readBackupArchive(zipSync({ ...files, "credentials.json": strToU8("{}") }))).rejects.toThrow();
+    await expect(readBackupArchive(zipSync({ ...files, "suites/0.zpet": strToU8("broken") }))).rejects.toThrow();
+    const manifest = JSON.parse(strFromU8(files["manifest.json"])); manifest.version = 999;
+    await expect(readBackupArchive(zipSync({ ...files, "manifest.json": strToU8(JSON.stringify(manifest)) }))).rejects.toThrow("版本");
+  });
+
+  it("fails export for missing assets instead of producing an incomplete backup", async () => {
+    const source = fixture(); await addImage(source); source.files.clear();
+    await expect(source.service().exportBackup({ includeCredentials: false })).rejects.toThrow("素材缺失");
+    expect(source.archive.length).toBe(0);
+  });
+
+  it("preserves an existing pet's choices even when it has no AI connections", async () => {
+    const source = fixture(); const connection = addConnection(source);
+    source.aiStore.setDefaultChatModel({ configurationId: connection.id, modelId: connection.modelId });
+    await source.service().exportBackup({ includeCredentials: false });
+    const target = fixture();
+    createPetPreferencesService({ storage: target.storage }).setConfiguredPetScale(0.8);
+    target.archive = source.archive; const service = target.service();
+    await service.importBackup((await service.openBackup())!);
+    expect(target.aiStore.getConfigurations()).toHaveLength(1);
+    expect(target.aiStore.getDefaultChatModel()).toBeNull();
+    expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
+  });
+
+  it("commits credentials under the remapped connection identity", async () => {
+    const source = fixture(); const original = addConnection(source);
+    const seal = vi.fn<BackupCredentials["seal"]>(async () => "encrypted-fixture");
+    source.credentials = { seal, restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+    expect(seal.mock.calls[0][2][0]).toMatchObject({ id: "connection-0", credentialRef: original.credentialRef });
+    const target = fixture(); target.archive = source.archive;
+    const restore = vi.fn<BackupCredentials["restore"]>(async () => "transaction");
+    const finish = vi.fn(async () => undefined);
+    target.credentials = { seal: vi.fn(), restore, finish };
+    const service = target.service();
+    await service.importBackup((await service.openBackup())!, "test-password");
+    expect(restore.mock.calls[0][3]).toEqual([{ id: "connection-0", credentialRef: target.aiStore.getConfigurations()[0].credentialRef }]);
+    expect(finish).toHaveBeenCalledWith("transaction", false);
+  });
+
+  it("does not expose native paths or raw errors on export or file open", async () => {
+    const source = fixture();
+    const service = createBackupService({ preferencesStorage: source.storage, aiSettingsStore: source.aiStore,
+      assetDriver: source.driver,
+      open: async () => { throw new Error("/private/path sensitive-detail"); },
+      save: async () => { throw new Error("/private/path sensitive-detail"); },
+    });
+    for (const operation of [() => service.openBackup(), () => service.exportBackup({ includeCredentials: false })]) {
+      await expect(operation()).rejects.toThrow("备份操作失败");
+    }
+  });
+
+  it("rejects stored ZIP entries with forged inflated sizes", async () => {
+    const source = fixture(); await source.service().exportBackup({ includeCredentials: false });
+    const forged = source.archive.slice();
+    const view = new DataView(forged.buffer);
+    const central = view.getUint32(forged.length - 22 + 16, true);
+    view.setUint32(central + 24, 1, true);
+    await expect(readBackupArchive(forged)).rejects.toThrow();
+  });
+
+  it("rejects model lists that would make its own export impossible to import", async () => {
+    const source = fixture();
+    source.aiStore.saveConfiguration({ providerId: "openai", modelId: "model-0",
+      models: Array.from({ length: 1001 }, (_, index) => ({ id: `model-${index}`, enabled: true, source: "manual" })) });
+    await expect(source.service().exportBackup({ includeCredentials: false })).rejects.toThrow("模型数量超过");
+    expect(source.archive.length).toBe(0);
+  });
+
+  it("does not undo another window's preference edit when credential finalization fails", async () => {
+    const source = fixture(); addConnection(source); await addImage(source);
+    source.credentials = { seal: vi.fn(async () => "encrypted-fixture"), restore: vi.fn(), finish: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: true, password: "test-password" });
+    const target = fixture(); target.archive = source.archive;
+    target.credentials = { seal: vi.fn(), restore: vi.fn(async () => "transaction"),
+      finish: async (_id, rollback) => {
+        if (!rollback) {
+          createPetPreferencesService({ storage: target.storage }).setConfiguredPetScale(0.8);
+          throw new Error("finish failed");
+        }
+      },
+    };
+    const service = target.service();
+    await expect(service.importBackup((await service.openBackup())!, "test-password")).rejects.toThrow("未能清理");
+    expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
+    expect(target.files.size).toBe(1);
+  });
+});

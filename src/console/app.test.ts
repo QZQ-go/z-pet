@@ -841,8 +841,8 @@ describe("console app", () => {
 			const advancedWorkspace = root.querySelector<HTMLElement>(
 				"[data-advanced-workspace]",
 			);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(3);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(3);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(4);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(5);
 			const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
 				"[data-performance-power-mode-toggle]",
 			);

@@ -199,6 +199,7 @@ async function collectTitleTextFromStream(
 	const provider = getAiProvider(providerId);
 	const credential = resolveAiCredential({
 		providerId,
+		credentialRef: request.route.credentialRef,
 		storedKey: request.credentialStore.getCredential(request.route.credentialRef, providerId),
 		env: request.env,
 		envVarNames: provider.credentialEnvVars,

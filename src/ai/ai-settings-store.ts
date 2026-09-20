@@ -81,6 +81,8 @@ export type AiSettingsStore = {
   getSnapshot: () => AiSettingsSnapshot
   subscribe?: (listener: () => void) => () => void
   refresh?: () => Promise<void>
+  /** Durable batch replacement for backup restore; rejects stale input and save failures. */
+  replaceState?: (state: unknown, expectedState?: unknown) => Promise<void>
   setSnapshot: (snapshot: unknown) => void
   getConfigurations: () => AiSettingsConfiguration[]
   getLastUsedModel: () => AiModelSelection | null
@@ -887,6 +889,12 @@ function createAiSettingsStoreApi(
   }
 
   return {
+    async replaceState(nextState, expectedState) {
+      if (expectedState !== undefined && JSON.stringify(readState()) !== JSON.stringify(sanitizeAiSettingsState(expectedState))) {
+        throw new Error("AI settings changed during backup import")
+      }
+      commitState(sanitizeAiSettingsState(nextState))
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }

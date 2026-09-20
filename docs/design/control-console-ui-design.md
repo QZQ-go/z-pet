@@ -103,7 +103,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `blueprint` | primary action authoring workspace | 顶部标题菜单 / 状态组 + 全幅线路画布 + 固定预览卡 + 按需 inspector 卡；动作素材、行为编辑与新增动作从当前上下文进入 |
 | `assets`（内部） | focused authoring child workspace | 正式路径只进入单动作素材池并返回原蓝图上下文；旧 row list 地址保留兼容 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
-| `advanced` | advanced maintenance workspace | 展示系统级快捷键、省电模式等低频入口 + single diagnostic copy action；不展示常驻日志墙 |
+| `advanced` | advanced maintenance workspace | 分组设置行承接快捷键、省电模式、备份导出/导入及统一诊断复制；不展示常驻日志墙 |
 
 通用层级：
 
@@ -114,6 +114,8 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 低频维护信息进入 disclosure 或诊断区，不重新进入普通主层。
 
 ## Console Page Patterns
+
+高级页「备份」沿用分组设置行，仅提供导出、导入两个入口。二级窗口复用公共 header/body/footer：导出展示数量、默认关闭的「包含 AI 凭据」及按需密码/确认密码；导入先选择文件再展示数量、凭据状态和新增保留策略。密码仅保护凭据；忙碌时禁用提交与关闭，失败保留可重试上下文。窗口内部滚动，窄窗口不隐藏底部操作；Escape、Tab 焦点循环和关闭后返回入口遵守 modal 规则。
 
 控制台按任务从 [当前参考页面](./ui-reference-surfaces.md) 选择合适结构：AI 设置的行列表、快捷键的分组设置、交互蓝图的画布与检查器。新页面或较大重排简要说明对象、任务、布局和操作位置即可；普通修复不要求固定模板。
 
