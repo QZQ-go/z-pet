@@ -127,6 +127,12 @@ export function clonePetAiPersona(persona: PetAiPersona): PetAiPersona {
   return sanitizePetAiPersona(persona);
 }
 
+// The memory summary is customized private data; it never migrates with a shared suite package.
+export function createPortablePetAiPersona(persona: PetAiPersona): PetAiPersona {
+  const { memorySummary: _memorySummary, ...portablePersona } = sanitizePetAiPersona(persona);
+  return portablePersona;
+}
+
 export function isDefaultPetAiPersona(persona: PetAiPersona): boolean {
   const sanitizedPersona = sanitizePetAiPersona(persona);
   const defaultPersona = createDefaultPetAiPersona();

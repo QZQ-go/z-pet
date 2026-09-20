@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-17
+> 最后更新：2026-09-20
 > 更新触发：suite-scoped persona schema、头像展示身份、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
 
 ## 职责
@@ -190,7 +190,8 @@ PetAiPersona
 - 缺少本机 provider credential 时应返回 recoverable setup 状态；
 - 导入 persona 不应覆盖用户现有全局 provider settings；
 - 导入 persona 不应获得额外 runtime 或系统权限；
-- 来自外部包的 persona 是 untrusted text。当前默认导入路径应丢弃或禁用 imported persona，只有受控流程显式确认后才允许保存为会注入 system prompt 的 active suite persona。
+- 来自外部包的 persona 是 untrusted text。直接调用导入管线时默认丢弃 imported persona；控制台 `.zpet` / `.zip` / 目录导入的安装前审阅弹窗展示剥离记忆后的包内人格（名称、身份简介、性格与语气），提供“检查并启用人格”开关（默认开启），只有用户确认导入后才通过 `trustImportedPersona` 把它保存为会注入 system prompt 的 active suite persona；
+- `memorySummary` 是随使用者定制的私人数据：信任附加时会剥离，不随普通 `.zpet` 分享迁移；应用备份（`zpet-backup`）恢复直接读取备份 manifest 内的 persona，仍完整保留记忆。
 
 ## 当前代码落点
 
@@ -202,11 +203,13 @@ PetAiPersona
 - `src/ai/ai-gateway.ts`：`AiTextOnlyChatMessage` 支持 `system` role，承接 responder 组装后的 messages；
 - `src/ai/ai-gateway-service.ts`：provider settings、credential 状态和 gateway runner 装配入口；
 - `src/ai/ai-settings-store.ts`：app-scoped provider settings，不应保存 persona；
-- `src/state/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；
+- `src/state/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；`trustImportedPersona` 受控信任附加时通过 `createPortablePetAiPersona` 剥离 `memorySummary`；
 - `src/state/pet-preferences-service.ts`：`setActiveSuitePersona` 和 suite copy/create 时的 persona 克隆；
 - `src/console/app.ts`：桌宠属性面板的轻量 persona 编辑入口，保存到当前 active suite；
 - `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台仅暴露名称、头像、身份简介、灵魂设定和非敏感记忆；旧的细分 persona 字段投影为自由文本以保持兼容；
 - `src/suite/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
+- `src/suite/pet-suite-package-import.ts`、`src/console/suite-package-actions.ts`：`trustImportedPersona` 从导入 context 传入 bundle 导入；安装前审阅对象携带剥离记忆后的包内 persona 供检查；
+- `src/console/suite-panel.ts`：`.zpet` / `.zip` / 目录导入审阅弹窗的“检查并启用人格”区块与默认开启的启用开关；
 - `src-tauri/src/commands/ai.rs`：原生 provider 请求执行点，只应接收组装后的 messages，不应读取套组或凭据以外的 persona schema。
 
 ## Non-goals

@@ -1052,6 +1052,188 @@ describe("suite-panel", () => {
 		expect(loadPetPreferences(storage).suiteLibrary.suites).toHaveLength(1);
 	});
 
+	it("reviews and enables the package persona before importing", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		const openedPackage = createOpenedHatchPackageReview({
+			persona: {
+				schemaVersion: 1,
+				identity: {
+					name: "小火花",
+					shortDescription: "会陪主人赶工的打气小精灵",
+				},
+				soul: { coreTraits: ["温柔", "元气"] },
+				speechStyle: { tone: "元气" },
+			},
+		});
+		const objectUrl = "blob:persona-preview";
+		const createObjectURL = vi.fn(() => objectUrl);
+		const revokeObjectURL = vi.fn();
+		const OriginalURL = URL;
+		class MockURL extends OriginalURL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		}
+		vi.stubGlobal("URL", MockURL);
+		const openSuitePackageForReview: NonNullable<
+			PetSuitePackageImporter["openSuitePackageForReview"]
+		> = vi.fn(async () => ({
+			status: "opened" as const,
+			package: openedPackage,
+		}));
+		const importOpenedSuitePackage: NonNullable<
+			PetSuitePackageImporter["importOpenedSuitePackage"]
+		> = vi.fn(async (preferences, reviewedPackage) => ({
+			status: "imported" as const,
+			summary: reviewedPackage.summary,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-imported",
+							name: "Imported Archive Pet",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
+				openSuitePackageForReview,
+				importOpenedSuitePackage,
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const personaSection = root.querySelector<HTMLElement>(
+			"[data-suite-hatch-review-persona]",
+		);
+		const personaToggle = root.querySelector<HTMLInputElement>(
+			"[data-suite-hatch-persona-trust]",
+		);
+
+		expect(personaSection).not.toBeNull();
+		expect(personaToggle?.checked).toBe(true);
+		expect(personaSection?.textContent).toContain("检查并启用人格");
+		expect(personaSection?.textContent).toContain("小火花");
+		expect(personaSection?.textContent).toContain("会陪主人赶工的打气小精灵");
+		expect(personaSection?.textContent).toContain("性格与语气");
+		expect(personaSection?.textContent).toContain("私人记忆不会随包导入");
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
+			expect.anything(),
+			openedPackage,
+			expect.objectContaining({ trustImportedPersona: true }),
+		);
+	});
+
+	it("can disable the package persona during review before importing", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		const openedPackage = createOpenedHatchPackageReview({
+			persona: {
+				schemaVersion: 1,
+				identity: { name: "小火花" },
+				soul: { coreTraits: ["温柔"] },
+				speechStyle: { tone: "元气" },
+			},
+		});
+		const objectUrl = "blob:persona-preview";
+		const createObjectURL = vi.fn(() => objectUrl);
+		const revokeObjectURL = vi.fn();
+		const OriginalURL = URL;
+		class MockURL extends OriginalURL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		}
+		vi.stubGlobal("URL", MockURL);
+		const importOpenedSuitePackage: NonNullable<
+			PetSuitePackageImporter["importOpenedSuitePackage"]
+		> = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-imported",
+							name: "Imported Archive Pet",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
+				openSuitePackageForReview: vi.fn(async () => ({
+					status: "opened" as const,
+					package: openedPackage,
+				})),
+				importOpenedSuitePackage,
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const personaToggle = root.querySelector<HTMLInputElement>(
+			"[data-suite-hatch-persona-trust]",
+		);
+		expect(personaToggle).not.toBeNull();
+		personaToggle?.click();
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
+			expect.anything(),
+			openedPackage,
+			expect.objectContaining({ trustImportedPersona: false }),
+		);
+	});
+
 	it("shows a package asset fallback when no package preview is present", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

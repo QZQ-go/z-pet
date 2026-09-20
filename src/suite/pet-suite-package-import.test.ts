@@ -413,6 +413,65 @@ describe("pet-suite-package-import", () => {
 		]);
 	});
 
+	it("drops the package persona unless the reviewed import explicitly trusts it", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const baseBundle = createBundle();
+		const bundleWithPersona: PetSuitePackageBundle = {
+			...baseBundle,
+			manifest: {
+				...baseBundle.manifest,
+				suite: {
+					...baseBundle.manifest.suite,
+					aiPersona: {
+						schemaVersion: 1,
+						identity: { name: "小火花" },
+						soul: { coreTraits: ["温柔"] },
+						speechStyle: { tone: "元气" },
+						memorySummary: "主人喜欢在深夜被提醒喝水。",
+					},
+				},
+			},
+		};
+
+		const untrustedResult = await importPetSuitePackageBundleWithResult(
+			preferences,
+			bundleWithPersona,
+			driver,
+			withPackageInstanceId("pkg-1"),
+		);
+		const untrustedSuite = untrustedResult.status === "imported"
+			? untrustedResult.preferences.suiteLibrary.suites.find(
+					(suite) => suite.id === untrustedResult.importedSuiteId,
+				)
+			: undefined;
+
+		expect(untrustedSuite).toMatchObject({ id: "suite-1" });
+		expect(untrustedSuite).not.toHaveProperty("aiPersona");
+
+		const trustedResult = await importPetSuitePackageBundleWithResult(
+			preferences,
+			bundleWithPersona,
+			driver,
+			{
+				...withPackageInstanceId("pkg-2"),
+				trustImportedPersona: true,
+			},
+		);
+		const trustedSuite = trustedResult.status === "imported"
+			? trustedResult.preferences.suiteLibrary.suites.find(
+					(suite) => suite.id === trustedResult.importedSuiteId,
+				)
+			: undefined;
+
+		expect(trustedSuite?.aiPersona).toMatchObject({
+			identity: { name: "小火花" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "元气" },
+		});
+		expect(trustedSuite?.aiPersona).not.toHaveProperty("memorySummary");
+	});
+
 	it("reports when imported packages include a preview thumbnail", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
