@@ -4,16 +4,17 @@ Priority: P1
 Title: 自有桌宠聊天框架：现状基线与分阶段建设
 Owner: qzq
 Created: 2026-09-12
-Updated: 2026-09-16
+Updated: 2026-09-20
 Scope: product, ai, chat, runtime
 Source: user-request（综合 DeepSeek / Pi Harness 调研，自行构建桌宠聊天框架）
 Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
 
 # 自有桌宠聊天框架：现状基线与分阶段建设
 
-## 当前交接摘要（2026-09-16）
+## 当前交接摘要（2026-09-20）
 
 - 已完成：native 增量与取消、会话 suite 身份、基础上下文预算和 persona 快照已有实现；当前调用链与边界以[聊天框架架构](../../architecture/ai/companion-chat-framework.doing.md)为准。
+- 对标：Agent 产品与架构优先参考 OpenBitFun、OpenClaw、OpenCode，具体分工见 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md)；Cherry Studio / Open WebUI 只保留为局部聊天密度和设置 IA 参考。
 - 分工：Pi 集成由 [ZP-2026-0022](../verifying/ZP-2026-0022-pi-integration-readiness.md) 跟踪；文件 / 笔记助理 v1 已实现，由 [ZP-2026-0030](../verifying/ZP-2026-0030-companion-assistant-v1.md) 等待权限改动审阅。不能再把 F4 整体理解成“尚未开始”。
 - 剩余：上下文摘要与更细预算策略、尚未记录完成的真实 provider / 关闭窗口回归；自动长期记忆及持续任务仍需独立切片。已有专项验收优先查关联任务，避免重复要求用户确认。
 - 以下保留 9 月 12 日基线和后续阶段记录；其中“本次”“尚未实现”有时间边界，不能替代本摘要与当前架构。
@@ -57,7 +58,7 @@ Related: ZP-2026-0012, ZP-2026-0015, ZP-2026-0017
 | [聊天与工作型 Agent 轻量架构调查](../../material/reports/ai-chat-agent-lightweight-architecture-research-2026-09.md)，2026-09-09 | Pi 要区分完整 coding-agent、agent-core、pi-ai；工具执行可复用，工具策略仍由产品拥有 | Pi 底层包属于候选组件；调查未固定本机验证的 Pi commit，正式引入前重新核对包名、版本、许可证和运行环境 |
 | 同一轻量调查里的 AI SDK / OpenRouter / Cloudflare / LiteLLM | 统一 provider transport 能减少协议代码，但不会自动实现会话策略和工具权限 | 现有 AI SDK 继续复用；云 relay、账号和计费体系不作为这轮建设前置 |
 | 同一轻量调查里的 MCP | 标准化工具发现与调用，并不代替宿主的信任和授权 | 后续通过自有 Tool Broker 接入；协议选择不能替代工作区约束和取消机制 |
-| [Cherry Studio 调查](../../navigation/2026-05-25-cherry-studio-research.md)，2026-05-25 | 工作台、消息域、provider、工具和桌宠表现应分层 | 借鉴职责拆分；“先新增通用聊天工作台”是历史建议，不等于当前产品已转向通用 AI 客户端 |
+| [Cherry Studio 调查](../../navigation/2026-05-25-cherry-studio-research.md)，2026-05-25 | 工作台、消息域、provider、工具和桌宠表现应分层 | 只保留局部 UI / 设置 IA 的职责拆分参考；“先新增通用聊天工作台”是历史建议，也不构成当前 Agent 架构对标 |
 | [聊天数据库调查](../../navigation/2026-05-25-chat-app-database-storage-research.md)，2026-05-25 | 本地优先 + typed store + SQLite | 路线已在当前代码落地，继续补 run / identity contract，不再从 localStorage 重做迁移 |
 | [附件调查](../../navigation/2026-06-01-ai-chat-attachments-research.md)、[自动标题调查](../../navigation/2026-06-02-ai-chat-auto-title-research.md)，2026-06 | 附件与模型协议分离；标题是后台会话 metadata | 已落地部分作为回归基线；它们不构成文件工具或 Agent memory |
 | [动态动作目录](../../draft/ai-callable-action-catalog-dynamic-tool-call.md)、[动作双流 Hook](../../draft/ai-action-sidecar-dual-stream-hook.md)，2026-05-15 | 自定义动作需要受控引用；独立动作推断有时延与成本取舍 | 保留为陪伴能力增强候选，先把轮次归属和失效条件做实，再考虑双流 |

@@ -13,6 +13,7 @@
 - [0003 — Pi Provider 与凭据职责边界](./0003-pi-provider-and-credential-ownership.md)（accepted，2026-09-14）
 - [0004 — 桌宠助理、自有空间与两档工作权限](./0004-companion-assistant-workspace-and-permissions.md)（accepted，2026-09-15）
 - [0005 — macOS 仅支持 Apple Silicon](./0005-macos-apple-silicon-only.md)（accepted，2026-09-17）
+- [0006 — Agent 型开源产品对标基线](./0006-agent-product-benchmark-baseline.md)（accepted，2026-09-20）
 
 ```text
 NNNN-slug.md
