@@ -1,14 +1,14 @@
 # 桌宠助理操作与工作空间架构
 
-> 状态：done（macOS 通用工具基线；未声明 Windows 助理可用）
+> 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-09-19
+> 最后更新：2026-09-20
 
 ## 所有权与入口
 
 [产品说明](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md) 定义自动自有空间和两档工作权限。聊天仍是唯一日常任务入口；前端投影当前 suite 身份，native 拥有权限、文件 IO、持久任务与备份，Pi 只执行模型工具循环。
 
-在 macOS 的兼容 Chat Completions 纯文本路线且 Node / 资源可用时自动启用。`ai_assistant_capability` 查询与请求选择共享路由和运行环境条件；缺项时聊天显示原因，普通聊天仍可用。Node 与分发契约见 [Pi 执行层](./pi-execution-layer.done.md)。图片输入和其他 API 协议仍使用普通聊天路线。
+在 macOS Apple Silicon / Windows x64 的兼容 Chat Completions 纯文本路线且 Node / 资源可用时自动启用。`ai_assistant_capability` 查询与请求选择共享路由和运行环境条件；缺项时聊天显示原因，普通聊天仍可用。Node 与分发契约见 [Pi 执行层](./pi-execution-layer.done.md)。图片输入和其他 API 协议仍使用普通聊天路线。
 
 ## 本机空间与身份
 
@@ -18,7 +18,7 @@
 - `backups/`：更新前原件，与操作记录关联。
 - `state.json`：版本 1，权限模式与最近 100 个任务；记录目标、工具、结果、字节数、时间及备份路径；命令另记 command / exitCode / outputPath，不存储读取正文。新增审计字段可选，旧状态仍可读。任务另保存可选 conversationId / messageId，来自请求上下文，随任务创建原子持久化，用于恢复聊天轮次归属；诊断关闭不影响这些字段。
 
-新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除私人 assistant 目录，并在删除确认中提供“打开保留空间”。后续新宠不会复用旧 ID。工作空间、权限和任务均不进入 preferences suite 或 `.zpet`；模型不能读取应用私有元数据、备份或其他桌宠空间。用户可通过明确的原生结果入口查看自己的备份。
+新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除私人 assistant 目录，并在删除确认中提供“打开保留空间”。后续新宠不会复用旧 ID。工作空间、权限和任务均不进入 preferences suite 或 `.zpet`；结构化文件工具拒绝读取应用私有元数据、备份或其他桌宠空间。用户可通过明确的原生结果入口查看自己的备份。Windows 已授权终端具有当前用户的实际文件权限，不能用该结构化工具保护宣称任意 PowerShell 脚本也受文件隔离。
 
 ## 权限与文件边界
 
@@ -36,17 +36,21 @@
 | `ls` | 列目录，标识文件与目录 |
 | `find` | 有预算的 glob 路径查找 |
 | `grep` | 正则或字面量搜索，支持大小写、glob、上下文与结果数限制 |
-| `bash` | 当前系统用户的命令执行，支持 cwd、超时，返回输出、退出码与截断状态 |
+| `bash` | 当前系统用户的命令执行；macOS 为 Bash，Windows 为 PowerShell 5.1，支持 cwd、超时，返回输出、退出码与截断状态 |
 
 兼容 `list_directory / search_text / read_text_file / create_text_file / update_text_file`，旧接口仍限制 `.md / .markdown / .txt` 和 24 KiB，旧 update 仍需读取 hash。通用文本读取上限 4 MiB；write 内容、edit 参数和编辑后的完整文本上限 256 KiB；每任务共享 64 次工具调用。遍历至多 1500 项，扫描累计读取 4 MiB，正文预览至多 48 KiB，序列化结果至多 64 KiB。
 
-相对路径进入当前空间；结构化文件工具拒绝 `..`、符号链接、硬链接与非常规文件。Unix 固定目录描述符、no-follow 打开并校验授权与执行对象身份；Windows 文件层保留 no-reparse 检查，但助理执行器仍未启用。应用 app data（当前 workspace 除外）及实际凭据根目录不对模型暴露，包括从祖先目录递归访问。原件更新保留恢复副本；取消已完成修改不会自动撤销。
+相对路径进入当前空间；结构化文件工具拒绝 `..`、符号链接、硬链接与非常规文件。Unix 固定目录描述符、no-follow 打开并校验授权与执行对象身份；Windows 在规范化前拒绝 reparse point（含 junction），处理盘符、大小写与扩展路径别名，使用固定句柄及文件身份校验读写对象。应用 app data（当前 workspace 除外）及实际凭据根目录不通过结构化工具暴露，包括从祖先目录递归访问。原件更新保留恢复副本；取消已完成修改不会自动撤销。
 
 终端使用独立的本任务 `execute` 授权；即使 cwd 位于自有空间，也不能借普通文件授权自动执行。`approval` 首次显示完整命令与本任务终端范围，后续命令复用；`full` 直接执行。cwd 只是工作目录，授权可覆盖当前用户的跨目录文件与网络操作。终端拒绝或任一资源拒绝后，本任务不能再通过 bash 绕行。模型不能授予或修改权限。
 
 macOS 通过 `/usr/bin/sandbox-exec` 启动 `/bin/bash --noprofile --norc`；系统无法应用隔离时返回 `shell-sandbox-unavailable`，不降级为无隔离执行。继承环境清空后仅显式提供 PATH / HOME / USER / LANG / LC_ALL / TMPDIR，不继承 provider keys、shell 初始化钩子或 loader 注入。应用私有目录由系统文件规则禁止访问；AppleEvents 也禁用。只读任务的命令禁止写文件（`/dev/null` 除外），需要在空间创建新总结时使用结构化 write；不能借终端覆盖已有自有材料。
 
-命令默认 120 秒，上限 600 秒。取消、超时、权限变化和退出都终止初始进程组；工作线程不持有状态锁等待。stdout / stderr 分别最多保留 4 MiB，持续排空管道避免死锁；发送给模型的预览更小，超出时可在空间保存已捕获的有限前缀并标记 truncated，不能宣称是无限完整日志。非零退出保留实际输出和退出码作为失败工具结果，模型可据此纠正。命令修改没有自动备份；不支持持久后台任务或启动后脱离任务的守护进程。模型提示禁止脱离/守护化/新建会话；进程组回收不能保证终止主动使用 setsid 或 POSIX_SPAWN_SETSID 脱离的程序。当前没有跨会话后代监管，不能将停止描述为所有系统副作用均已终止。
+Windows 以当前用户启动系统 Windows PowerShell 5.1，使用 `-NoProfile -NonInteractive` 与隐藏窗口；`bash` 只是工具名，模型提示明确使用 PowerShell 语法。继承环境先清空，再提供必要的系统、用户及已安装程序路径，TEMP / TMP 指向当前工作空间；不继承 provider keys、代理凭据、`NODE_OPTIONS` 或 `PSModulePath`。固定引导脚本在进程加入 kill-on-close Job Object 后才通过 stdin 接收 UTF-8 编码的用户命令，输出也设为 UTF-8，避免用户脚本抢在监管绑定前启动后代。Job 创建或绑定失败返回 `shell-supervision-unavailable`，不会执行用户脚本。
+
+Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文件和网络也可能由已授权命令访问；环境清理、结构化私有目录保护和 Job 生命周期管理不构成此隔离。该方案经 2026-09-20 用户明确接受，默认权限仍为 `approval`。只读任务在审批前及执行前拒绝终端，返回 `user-read-only`；使用结构化 read / ls / find / grep 读取资料，必要的新总结使用自有空间 write。模型契约禁止通过终端访问应用私有数据、凭据和其他桌宠空间，但不能将提示词约束描述为 OS 强制访问控制。
+
+命令默认 120 秒，上限 600 秒。macOS 在取消、超时、权限变化和退出时终止初始进程组；Windows 正常结束、超时、取消与 future 丢弃时关闭 Job，回收其中后代，禁用 breakaway。工作线程不持有状态锁等待。stdout / stderr 分别最多保留 4 MiB，持续排空管道避免死锁；发送给模型的预览更小，超出时可在空间保存已捕获的有限前缀并标记 truncated，不能宣称是无限完整日志。非零退出保留实际输出和退出码作为失败工具结果，模型可据此纠正。命令修改没有自动备份；不支持持久后台任务或启动后脱离任务的守护进程。模型提示禁止脱离与后台委托；macOS 进程组不能保证回收主动 setsid / POSIX_SPAWN_SETSID 的程序，Windows Job 不能监管经 WMI、服务或计划任务等外部代理启动的工作，明确禁止此类委托。当前没有跨会话后代监管，不能将停止描述为所有系统副作用均已终止。
 
 ## 公共网页搜索
 
@@ -72,7 +76,7 @@ macOS 通过 `/usr/bin/sandbox-exec` 启动 `/bin/bash --noprofile --norc`；系
 
 ## 代码与验收
 
-- `src-tauri/src/commands/assistant/{mod.rs,files.rs,native.rs,shell.rs}`：持久状态、审批、文件执行与结果入口。
+- `src-tauri/src/commands/assistant/{mod.rs,files.rs,native.rs,shell.rs}`：持久状态、审批、文件执行与结果入口；`shell/windows.rs`：PowerShell 与 Job Object 生命周期。
 - `src-tauri/src/commands/ai/streaming/{mod.rs,pi.rs}`：任务创建、审批桥、取消及工作事件。
 - `ops/pi/file-tools.mjs`：公开参数契约与模型能力提示，不直接访问文件。
 - `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts`：类型桥、聊天权限 / 审批与工作状态投影。
@@ -80,5 +84,7 @@ macOS 通过 `/usr/bin/sandbox-exec` 启动 `/bin/bash --noprofile --norc`；系
 - `src/state/pet-suite-local-id.ts`：本机新身份；suite 导入导出仍采用既有字段白名单。
 
 真实临时目录测试覆盖权限、拒绝、竞态、取消、备份、重启及预算。`streaming/pi/assistant_integration.rs` 使用实际打包 SDK、loopback 模型协议服务器与原生 broker 验证旧五工具闭环、七种通用工具、中文文件真实重命名、命令错误返回、任务终端授权复用、拒绝和取消；不访问真实用户笔记或远端模型。v1 验收见 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md)，通用操作基线见 [ZP-2026-0049](../../tasks/verifying/ZP-2026-0049-assistant-pi-operation-baseline.md)。
+
+Windows 验收见 [ZP-2026-0057](../../tasks/done/ZP-2026-0057-windows-pi-assistant.md)：上述三个 loopback 集成测试通过；真实 WebView 默认 auto 路由经 OpenCode Go `deepseek-flash` 完成 read / write / edit / bash / grep / find / ls / web_search 共九次操作，验证中文空格文件创建、读取、编辑备份、搜索、PowerShell 重命名与真实 Exa 来源。默认需审批策略保持不变。
 
 应用级授权不等同 OS 沙箱，完全开放具有实际外部修改权限。公开合并 / 发布前需要维护者审阅；回滚显式关闭 Pi 并保留 assistant 数据与备份，不删除用户成果。

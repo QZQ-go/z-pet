@@ -144,6 +144,19 @@ describe('assistant chat state and authorization', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
   });
 
+  it('shows the native Windows shell isolation boundary before task approval', async () => {
+    const task = waitingTask();
+    task.approval = { ...task.approval!, operation: 'execute', command: "Get-Content -LiteralPath 'notes.txt'" };
+    const { client } = createClient(fixture('pet-a', [task]));
+    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: true, reason: null, shell: 'powershell', shellIsolation: 'current-user' }));
+    const { root, controller } = mount({ ...client, capability });
+    controller.setRoute({ providerId: 'openai-compatible', modelId: 'model' });
+    await controller.refresh();
+    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')?.textContent).toContain('不提供文件系统沙箱'));
+    expect(root.querySelector('[data-assistant-permission]')?.getAttribute('title')).toContain('不提供文件系统沙箱');
+    expect(root.querySelector('[data-assistant-approval] pre code')?.textContent).toBe(task.approval.command);
+  });
+
   it('keeps rejection available when a command approval has no reviewable command', async () => {
     const task = waitingTask();
     task.approval = { ...task.approval!, operation: 'execute' };

@@ -5,7 +5,7 @@ import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { build, version as esbuildVersion } from "esbuild";
-import { prepareNodeRuntime } from "./prepare-node-runtime.mjs";
+import { NODE_TARGETS, prepareNodeRuntime } from "./prepare-node-runtime.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SOURCE = fileURLToPath(new URL("./third-party/", import.meta.url));
@@ -118,8 +118,8 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   const node = { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false };
   if (preparedNode) {
     const { version, target, executable, archiveSha256, licenseFile, licenseBytes } = preparedNode;
-    if (!/^24\.\d+\.\d+$/.test(version ?? "") || target !== "aarch64-apple-darwin"
-      || executable !== "zpet-node" || !/^[a-f0-9]{64}$/.test(archiveSha256 ?? "")
+    if (!/^24\.\d+\.\d+$/.test(version ?? "") || !Object.hasOwn(NODE_TARGETS, target)
+      || executable !== NODE_TARGETS[target].executable || !/^[a-f0-9]{64}$/.test(archiveSha256 ?? "")
       || licenseFile !== `licenses/node@${version}/LICENSE` || !licenseBytes?.length) {
       throw new Error("Invalid prepared Node runtime metadata");
     }
@@ -143,7 +143,7 @@ export async function buildRuntime({ outputDirectory = DEFAULT_OUTPUT, preparedN
   content.set("THIRD-PARTY-NOTICES.txt", Buffer.from(notice));
   const manifest = {
     schemaVersion: 1, protocolVersion: 5, sdkVersion: SDK_VERSION, entrypoint: "worker.mjs",
-    platform: "darwin", node,
+    platform: preparedNode ? NODE_TARGETS[preparedNode.target].platform : process.platform, node,
     build: { tool: "esbuild", version: esbuildVersion, packageLockSha256: sha256(lockBytes), sourceSha256: sourceHashes },
     packages, vendoredComponents: inventory.vendoredComponents,
     files: Object.fromEntries([...content].sort(([a], [b]) => a.localeCompare(b)).map(([filename, bytes]) => [filename, { sha256: sha256(bytes), bytes: bytes.length }])),

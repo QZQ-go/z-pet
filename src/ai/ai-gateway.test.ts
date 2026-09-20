@@ -1233,6 +1233,33 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(traceEvents)).not.toContain("c2tldGNo")
   })
 
+  test("preserves separately streamed whitespace in paths and Markdown", async () => {
+    const chunks = [
+      "", "\n", "已读取：Windows", " ", "验收", " ", "2026-09-20/验收", " ", "完成.txt",
+      "\n\n", "```text", "\n", "Windows", " ", "Pi", " ", "验收：verified", "\n", "```", "\n", "",
+    ]
+    const runTextStream: AiTextStreamRunner = () => textStream(...chunks)
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          credential: { status: "available", source: "stored", key: "secret-wecode-key" },
+          messages: [{ role: "user", content: "读取验收文件并保留格式" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    const deltas = events.filter((event) => event.type === "chat-text-delta")
+    expect(deltas.map((event) => event.delta).join("")).toBe(chunks.join(""))
+    expect(deltas.every((event) => event.delta.length > 0)).toBe(true)
+    expect(events[events.length - 1]?.type).toBe("chat-completed")
+  })
+
   test("does not emit blank text deltas before failing an empty reply", async () => {
     const runTextStream: AiTextStreamRunner = () => textStream("", "   ")
 

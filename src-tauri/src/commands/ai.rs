@@ -25,7 +25,7 @@ pub(crate) async fn ai_assistant_capability(
     api_format: Option<String>,
     base_url: Option<String>,
 ) -> serde_json::Value {
-    if !cfg!(target_os = "macos") {
+    if !pi_runtime::supported_platform() {
         return serde_json::json!({"available":false,"reason":"unsupported-platform"});
     }
     let (provider, format, base, _) =
@@ -38,7 +38,11 @@ pub(crate) async fn ai_assistant_capability(
         return serde_json::json!({"available":false,"reason":"unsupported-route"});
     }
     match pi_runtime::resolve().await {
-        Ok(_) => serde_json::json!({"available":true,"reason":null}),
+        Ok(_) => serde_json::json!({
+            "available":true,"reason":null,
+            "shell":if cfg!(windows) { "powershell" } else { "bash" },
+            "shellIsolation":if cfg!(windows) { "current-user" } else { "sandbox" },
+        }),
         Err(error) => serde_json::json!({"available":false,"reason":error.kind}),
     }
 }

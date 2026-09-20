@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-18
+> 最后更新：2026-09-20
 > 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、emoji 情绪路由、AI Gateway、Chat History Persistence 与 Pet Runtime / Control Surface 的契约变化
 
 ## 职责
@@ -54,6 +54,8 @@ AI Gateway 对下游只输出应用级事件。
 - `chat-cancelled`：本轮被用户、窗口、会话或宿主取消
 - `chat-failed`：请求失败，携带脱敏错误类别
 - `chat-completed`：本轮聊天结束，桌宠可以回到 idle 或进入短暂情绪表现
+
+`chat-text-delta` 保留文本流中的空格和换行，包括单独成块的空白和工具轮次间分隔；不得逐块 `trim()` 后丢弃，以免破坏文件路径、代码缩进和 Markdown。首个非空白文本到来前暂存前导空白，随后原样释放；整轮只有空白时仍按空回复失败处理，不向 UI 输出空白占位。
 
 ### Pet Expression Events
 
