@@ -13,7 +13,6 @@ import {
 	type PetState,
 } from "../runtime/pet-state";
 import { createPetAppAppearanceSnapshotFromPreferences } from "./appearance-snapshot";
-import type { PetAppAppearanceSnapshot } from "./appearance-snapshot";
 import {
 	resolveMaxPetScaleForScreenHeight,
 	resolvePetWindowLayout,
@@ -48,8 +47,6 @@ export interface PetAppInitialMountState {
 	initialEffectivePetScale: number;
 	initialPetScale: number;
 	initialRuntimeProjection: PetRuntimeProjection;
-	initialAppearance: PetAppAppearanceSnapshot["appearance"];
-	initialAppearanceSources: PetAppAppearanceSnapshot["appearanceSources"];
 	activeImageManager: PetImageManager;
 	savedWindowPosition: PetPreferences["localAppState"]["petWindowPosition"];
 	initialAsset: ReturnType<PetImageManager["resolveSnapshot"]>;
@@ -75,10 +72,7 @@ export function createPetAppInitialMountState({
 	const initialEffectivePetScale = clampPetScale(configuredPetScale, {
 		max: maxPetScale,
 	});
-	const {
-		appearance: initialAppearance,
-		appearanceSources: initialAppearanceSources,
-	} = createPetAppAppearanceSnapshotFromPreferences({
+	const { appearance: initialAppearance } = createPetAppAppearanceSnapshotFromPreferences({
 		baseAppearance: appearance,
 		preferences: initialPreferences,
 	});
@@ -111,8 +105,6 @@ export function createPetAppInitialMountState({
 		initialEffectivePetScale,
 		initialPetScale: initialEffectivePetScale,
 		initialRuntimeProjection,
-		initialAppearance,
-		initialAppearanceSources,
 		activeImageManager,
 		savedWindowPosition,
 		initialAsset,

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-19
-> 更新触发：右键菜单低频入口收敛到控制台高级页
+> 最后更新：2026-09-20
+> 更新触发：移除主窗口内嵌设置面板残留路径
 
 ## 职责
 
@@ -30,7 +30,7 @@
 - `src/pet-app/control-surface-menu.ts`：右键菜单屏幕工作区放置、联合画布及浏览器 viewport fallback helper
 - `src/pet-app/control-surface-resize-actions.ts`：主窗口 resize 编辑的 scale label、百分比解析、可编辑范围、手动角点拖拽 scale 计算和 `ResizeCorner` 类型
 - `src/pet-app/preferences-persistence.ts`：主窗口缩放和旧位置兼容写入的失败边界，仅捕获偏好持久化异常并记录本机诊断
-- `src/pet-app/control-surface-window-actions.ts`：主桌宠控制入口到默认聊天窗口、控制台窗口和控制台可见性查询的 shell action adapter
+- `src/pet-app/control-surface-window-actions.ts`：主桌宠控制入口到默认聊天窗口和控制台窗口的 shell action adapter
 - `src/pet-app/pet-context-menu-actions.ts`：桌面态与聊天态共用的菜单 action model、label 和 availability 映射
 - `src/chat/pet-chat-app.ts`：聊天窗口 companion stage 的桌宠本体右键 host、聊天态菜单动作分派和触摸事件 host
 - `src/pet-control-surface.ts`：旧路径兼容 re-export，不再承载主实现
@@ -52,8 +52,6 @@
 - `src-tauri/src/platform/native_pet_dcomp_surface.rs`（layered spike 已随 2026-08-28 剔除批次移除）：Windows layered native surface 的本体输入入口，首版右键只打开 / 聚焦独立控制台
 - `src/pet-app.ts`：把控制面与运行时、窗口控制器接起来
 
-说明：`src/state/pet-control-surface-settings.ts` 仍然存在，但它是主窗口内嵌设置残留路径的桥接协作者，不应再被当作控制面长期扩展方向的核心事实来源。
-
 ## 当前负责的事情
 
 ### 主桌宠窗口
@@ -62,7 +60,7 @@
 - 处理拖拽、缩放编辑、保存和取消
 - 保证拖拽只从 `.pet-card` 本体起手，而不是从居中的留白或缩放浮层留白误触发
 - 让缩放编辑围绕居中的 `subject frame` 展开，并把保存/取消浮层锚定在该主体框架下方
-- 为主桌宠窗口选择当前 layout mode：无浮层时使用 `idle` 收缩透明窗口面积；右键菜单或本地 settings panel 打开时使用 `interactive-overlay` 扩回交互安全边距；主窗口 resize chrome 或 resize exit settling 时使用 `resize-editing`，为角点和底部控件预留空间
+- 为主桌宠窗口选择当前 layout mode：无浮层时使用 `idle` 收缩透明窗口面积；无原生扩窗能力的右键菜单 fallback 使用 `interactive-overlay` 扩回交互安全边距；主窗口 resize chrome 或 resize exit settling 时使用 `resize-editing`，为角点和底部控件预留空间
 - 主窗口四角拉伸实验态允许主窗口扩成透明编辑画布，但控制面必须只把桌宠主体、角点、比例标签和保存 / 取消所在控制面板报告为可交互区域；控制面板命中使用窄列合并区域和少量容错，抵抗 DPI / DOMRect 细小偏移；透明留白应交还给运行时窗口点击穿透逻辑，避免挡住下层应用
 - 缩放控件按下后应短暂锁住可交互状态，直到 mouseup 后的 click 可以完成派发，再恢复按命中区域决定是否点击穿透
 - 主窗口四角拉伸实验态使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；编辑态窗口布局跟随当前草稿 scale，角点拖拽按对角锚点保持图片向拖拽方向生长；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
@@ -184,7 +182,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 独立控制台当前负责的是动作组层级的可编辑投影，而不是重新定义桌宠的整体行为主线。
 - 动作编辑中的动作组 preview 默认应遵守“所见即所得优先”的原则：先对齐当前动作组参数，再尽量对齐 runtime；如果存在偏差，只能是被文档显式承认的受控 UX 例外。
 - 用户如果可以新增动作组，也只能发生在产品已经开放扩展的桌宠情境里；这属于受控扩展，而不是自由编排整只桌宠的行为结构。
-- 主窗口内嵌设置如果继续存在，也应被视为局部桥接或过渡路径，而不是与控制台并列竞争的主设置中心。
+- 主窗口不再渲染或挂载内嵌设置面板；Settings 唯一路由是打开或聚焦独立控制台，浏览器开发环境则由控制台窗口 helper 退化为新标签页。
 - Windows native renderer active 时，桌宠本体的轻量控制入口收敛为 native surface 右键打开 / 聚焦独立控制台。它不在隐藏的 WebView 主桌宠窗口内复刻完整本体右键菜单，也不直接承接 resize、聊天、AI 设置或套组编辑。托盘 / 全局快捷键读取 Host Shell presence：native desktop renderer 可见时显示为 `隐藏桌宠`，隐藏 intent 经 presence command 回到前端 controller 关闭 native surface，避免先 show WebView 再被 guard 隐藏的闪烁路径。
 - 控制台高级页承接实验性 `Windows 原生低功耗渲染` 开关。这个开关只写入 app-scoped `PetPreferences.rendererPreference`，让用户在默认 WebView 与 `windows-native-layered-experimental` 之间显式选择；它不把 `performancePowerMode=low-power` 隐式解释为 renderer 切换，也不在运行中即时迁移当前可见 renderer。控制台必须提示重新打开主桌宠后生效，直到补齐完整 runtime switch lifecycle。
 

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-08
-> 更新触发：偏好保存失败显式报错，成功持久化后才发布 service 快照
+> 最后更新：2026-09-20
+> 更新触发：移除主窗口内嵌设置桥接
 
 ## 职责
 
@@ -72,7 +72,6 @@
 - `src/state/pet-appearance-preferences.ts`：appearance override 的共享辅助
 - `src/pet-app.ts`：主窗口侧对共享偏好设置的加载、监听与回流
 - `src/console/app.ts`：控制台侧对共享偏好设置的编辑与回流
-- `src/state/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的桥接协作者
 
 ## 当前边界判断
 
@@ -80,7 +79,7 @@
 
 但当前代码仍然存在一个需要持续收敛的问题：
 
-- `src/pet-app.ts`、`src/console/app.ts` 和 `src/state/pet-control-surface-settings.ts` 仍然共同拥有整份偏好设置对象的不同片段
+- `src/pet-app.ts` 和 `src/console/app.ts` 仍然会消费整份偏好设置对象的不同片段；主窗口 resize 保存已直接经 `PetPreferencesService.setConfiguredPetScale` 局部写入，不再经内嵌设置桥接
 - 局部字段写回已优先经由 `src/state/pet-preferences-service.ts`，但主窗口和控制台仍会消费较宽的 preferences snapshot
 - 某些 clamp / default helper 也被领域模块直接引用，导致“偏好设置 helper”与“领域规则 helper”开始混在一起
 - 主桌宠窗口位置已经从偏好设置迁到 Host Shell app data；preferences 中的旧字段仍保留 sanitize 和 clone 支持，用于旧数据迁移与兼容读取
@@ -177,13 +176,7 @@ preferences service 的更新（包括旧窗口位置兼容入口）必须先完
 
 ## 当前设置表面结论
 
-当前仓库里，独立控制台是主要的长期设置表面；右键菜单中的 `Settings` 应优先把用户带去这个表面。右键菜单中的 `AI 设置` 是同一控制台的高频快捷入口，应直接打开 AI 分区，但不改变 AI 凭据与 provider 配置仍归本机设置边界承接的事实。
-
-主窗口内嵌设置如果继续存在，应被视为：
-
-- 局部桥接路径
-- 过渡性入口
-- 不与控制台争夺默认设置中心的辅助表面
+当前仓库里，独立控制台是唯一的长期设置表面；主窗口已移除内嵌设置标记、状态桥接和写入事件。右键菜单中的 `Settings` 只负责打开或聚焦独立控制台；浏览器开发环境由控制台窗口 helper 退化为新标签页。右键菜单中的 `AI 设置` 是同一控制台的快捷入口，应直接打开 AI 分区，但不改变 AI 凭据与 provider 配置仍归本机设置边界承接的事实。
 
 ## 维护检查点
 

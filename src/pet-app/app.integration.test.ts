@@ -228,14 +228,10 @@ describe('pet-app', () => {
     });
 
     const stage = root.querySelector<HTMLElement>('.pet-stage');
-    const lowPowerInput = root.querySelector<HTMLInputElement>(
-      'input[data-setting="performance-power-mode"][value="low-power"]',
-    );
-
     expect(stage?.dataset.os).toBe('windows');
     expect(stage?.dataset.petPerformancePowerMode).toBe('low-power');
     expect(stage?.dataset.petVisualEffects).toBe('reduced');
-    expect(lowPowerInput?.checked).toBe(false);
+    expect(root.querySelector('[data-setting="performance-power-mode"]')).toBeNull();
     expect(loadPetPreferences(storage).performancePowerMode).toBe('default');
   });
 

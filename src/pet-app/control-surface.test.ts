@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPetControlSurface } from './control-surface';
 import { createPetPreferencesService } from '../state/pet-preferences-service';
-import { loadPetPreferences, MIN_PET_SCALE, savePetPreferences } from '../state/pet-preferences';
-import { DEFAULT_PET_REST_CONFIG, type PetRuntimeCommand } from '../runtime/pet-runtime-contract';
+import { MIN_PET_SCALE } from '../state/pet-preferences';
+import type { PetRuntimeCommand } from '../runtime/pet-runtime-contract';
 import type { PetWindowController } from '../shell/pet-window';
 import { resolvePetLayoutContract } from './layout';
 import { createPetWindowLayoutSyncController } from './window-layout-sync';
@@ -87,22 +87,6 @@ function createElements() {
             <button class="pet-card" type="button"></button>
           </div>
         </div>
-        <section class="pet-settings-panel" hidden>
-          <button type="button" data-action="close-settings">完成</button>
-          <input data-setting="idle-rest-delay" type="range" min="5000" max="60000" step="1000" value="20000" />
-          <output data-setting-output="idle-rest-delay">20 秒</output>
-          <input data-setting="rest-duration" type="range" min="2000" max="20000" step="500" value="5000" />
-          <output data-setting-output="rest-duration">5 秒</output>
-          <label>
-            <input data-setting="performance-power-mode" type="radio" name="performance-power-mode" value="default" checked />
-            <span>默认</span>
-          </label>
-          <label>
-            <input data-setting="performance-power-mode" type="radio" name="performance-power-mode" value="low-power" />
-            <span>省电</span>
-          </label>
-          <button type="button" data-action="reset-settings">恢复全部默认</button>
-        </section>
         <div class="pet-resize-overlay" hidden>
           <div class="pet-visual-frame">
           </div>
@@ -137,17 +121,6 @@ function createElements() {
   const saveResizeAction = document.body.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = document.body.querySelector<HTMLElement>('[data-action="cancel-resize"]');
   const resizeHandles = Array.from(document.body.querySelectorAll<HTMLElement>('.pet-resize-handle'));
-  const settingsPanel = document.body.querySelector<HTMLElement>('.pet-settings-panel');
-  const closeSettingsAction = document.body.querySelector<HTMLElement>('[data-action="close-settings"]');
-  const resetSettingsAction = document.body.querySelector<HTMLElement>('[data-action="reset-settings"]');
-  const idleRestDelayInput = document.body.querySelector<HTMLInputElement>('[data-setting="idle-rest-delay"]');
-  const idleRestDelayOutput = document.body.querySelector<HTMLOutputElement>('[data-setting-output="idle-rest-delay"]');
-  const restDurationInput = document.body.querySelector<HTMLInputElement>('[data-setting="rest-duration"]');
-  const restDurationOutput = document.body.querySelector<HTMLOutputElement>('[data-setting-output="rest-duration"]');
-  const performancePowerModeInputs = Array.from(
-    document.body.querySelectorAll<HTMLInputElement>('[data-setting="performance-power-mode"]'),
-  );
-
   if (
     !centralStage
     || !subjectFrame
@@ -162,14 +135,6 @@ function createElements() {
     || !resizeScaleLabel
     || !saveResizeAction
     || !cancelResizeAction
-    || !settingsPanel
-    || !closeSettingsAction
-    || !resetSettingsAction
-    || !idleRestDelayInput
-    || !idleRestDelayOutput
-    || !restDurationInput
-    || !restDurationOutput
-    || performancePowerModeInputs.length !== 2
     || resizeHandles.length !== 4
   ) {
     throw new Error('Failed to create test elements');
@@ -191,14 +156,6 @@ function createElements() {
     saveResizeAction,
     cancelResizeAction,
     resizeHandles,
-    settingsPanel,
-    closeSettingsAction,
-    resetSettingsAction,
-    idleRestDelayInput,
-    idleRestDelayOutput,
-    restDurationInput,
-    restDurationOutput,
-    performancePowerModeInputs,
   };
 }
 
@@ -1174,7 +1131,6 @@ describe('pet-control-surface', () => {
 
     const controlSurface = createPetControlSurface({
       ...elements,
-      settingsPanel: undefined,
       configuredPetScale: 1,
       preferencesService: createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
@@ -1195,38 +1151,6 @@ describe('pet-control-surface', () => {
 
     expect(openSettingsWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
-  });
-
-  it('focuses the management console from the context menu when it is already open', async () => {
-    const elements = createElements();
-    const openSettingsWindow = vi.fn(async () => undefined);
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      settingsPanel: undefined,
-      configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      openSettingsWindow,
-      isSettingsWindowOpen: vi.fn(async () => true),
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-
-    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
-    });
-
-    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(openSettingsWindow).toHaveBeenCalledOnce();
-    expect(elements.contextMenu.hidden).toBe(true);
-    expect(elements.settingsAction.textContent).toBe('打开控制台');
   });
 
   it('opens the chat window from the context menu and closes the menu first', () => {
@@ -1254,178 +1178,6 @@ describe('pet-control-surface', () => {
 
     expect(openChatWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
-  });
-
-  it('opens the console window from the context menu settings action even when a local settings panel exists', async () => {
-    const elements = createElements();
-    const openSettingsWindow = vi.fn();
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(),
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      openSettingsWindow,
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await Promise.resolve();
-
-    expect(openSettingsWindow).toHaveBeenCalledTimes(1);
-    expect(elements.settingsPanel.hidden).toBe(true);
-  });
-
-  it('preserves the persisted divider percentage when reset settings is clicked without embedded divider controls', () => {
-    const elements = createElements();
-    const storage = createStorageStub();
-    const customRestConfig = {
-      ...DEFAULT_PET_REST_CONFIG,
-      idleRestDelayMs: 12_000,
-      restDurationMs: 4_500,
-    };
-
-    savePetPreferences(storage, {
-      petScale: 1,
-      restConfig: customRestConfig,
-      appearanceSources: {},
-      dividerPercent: 35,
-    });
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(storage),
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    elements.resetSettingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    expect(loadPetPreferences(storage as Storage).restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
-    expect(loadPetPreferences(storage as Storage).dividerPercent).toBe(35);
-  });
-
-  it('persists the embedded performance mode toggle and resets it with local settings', () => {
-    const elements = createElements();
-    const storage = createStorageStub();
-    const preferencesService = createPreferencesServiceStub(storage);
-    const lowPowerInput = elements.performancePowerModeInputs.find(
-      (input) => input.value === 'low-power',
-    );
-
-    if (!lowPowerInput) {
-      throw new Error('Expected low power input');
-    }
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      configuredPetScale: 1,
-      preferencesService,
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-    lowPowerInput.checked = true;
-    lowPowerInput.dispatchEvent(new Event('change', { bubbles: true }));
-
-    expect(loadPetPreferences(storage as Storage).performancePowerMode).toBe('low-power');
-
-    elements.resetSettingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    expect(loadPetPreferences(storage as Storage).performancePowerMode).toBe('default');
-  });
-
-  it('keeps the latest stored divider percentage when the pet window later saves unrelated preferences', () => {
-    const elements = createElements();
-    const storage = createStorageStub();
-    const customRestConfig = {
-      ...DEFAULT_PET_REST_CONFIG,
-      idleRestDelayMs: 12_000,
-      restDurationMs: 4_500,
-    };
-
-    savePetPreferences(storage, {
-      petScale: 1,
-      restConfig: customRestConfig,
-      appearanceSources: {},
-      dividerPercent: 50,
-    });
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(storage),
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-
-    savePetPreferences(storage, {
-      petScale: 1,
-      restConfig: customRestConfig,
-      appearanceSources: {},
-      dividerPercent: 35,
-    });
-
-    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    elements.resetSettingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    expect(loadPetPreferences(storage as Storage).restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
-    expect(loadPetPreferences(storage as Storage).dividerPercent).toBe(35);
-  });
-
-  it('preserves actionEditor action-group settings when embedded settings save unrelated preferences', () => {
-    const elements = createElements();
-    const storage = createStorageStub();
-    const customRestConfig = {
-      ...DEFAULT_PET_REST_CONFIG,
-      idleRestDelayMs: 12_000,
-      restDurationMs: 4_500,
-    };
-
-    savePetPreferences(storage, {
-      petScale: 1,
-      restConfig: customRestConfig,
-      appearanceSources: {},
-      actionEditorActionGroupSettings: {
-        'rest-phone': {
-          durationMs: 6_500,
-          selectedAppliedActionId: null,
-        },
-      },
-      dividerPercent: 35,
-    });
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      configuredPetScale: 1,
-      preferencesService: createPreferencesServiceStub(storage),
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    elements.restDurationInput.value = '5000';
-    elements.restDurationInput.dispatchEvent(new Event('input', { bubbles: true }));
-
-    expect(loadPetPreferences(storage as Storage).actionEditorActionGroupSettings).toEqual({
-      'rest-phone': {
-        durationMs: 6_500,
-        selectedAppliedActionId: null,
-      },
-    });
   });
 
   it('keeps the context menu inset from viewport edges so its shadow is not clipped', () => {

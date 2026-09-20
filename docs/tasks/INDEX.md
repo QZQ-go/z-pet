@@ -43,7 +43,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0059](./proposed/ZP-2026-0059-remove-embedded-settings-panel-residue.md) | 拆除主窗口内嵌设置面板残留路径 | 2026-09-20 |
 | [ZP-2026-0012](./proposed/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-09-12 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |
 
@@ -59,6 +58,7 @@
 | --- | --- | --- |
 | [ZP-2026-0057](./done/ZP-2026-0057-app-backup.md) | 应用备份包与可选加密 AI 凭据 | 2026-09-20 |
 | [ZP-2026-0058](./done/ZP-2026-0058-backup-bundled-pets.md) | 备份跳过未修改的内置桌宠 | 2026-09-20 |
+| [ZP-2026-0059](./done/ZP-2026-0059-remove-embedded-settings-panel-residue.md) | 拆除主窗口内嵌设置面板残留路径 | 2026-09-20 |
 | [ZP-2026-0052](./done/ZP-2026-0052-companion-web-search.md) | 桌宠免 Key Web Search | 2026-09-19 |
 | [ZP-2026-0053](./done/ZP-2026-0053-chat-work-timeline.md) | 对标 OpenBitFun 的聊天工作流程 | 2026-09-19 |
 | [ZP-2026-0054](./done/ZP-2026-0054-chat-edit-rollback-and-fork.md) | 聊天编辑回退与显式分支会话 | 2026-09-19 |
