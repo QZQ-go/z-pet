@@ -10,6 +10,7 @@ import { exportActivePetSuitePackageArchive, type PetSuitePackageExportDriver } 
 import { importPetSuitePackageBundleWithResult } from "../suite/pet-suite-package-import";
 import { loadPetPreferences, savePetPreferences, sanitizePetPreferences, PREFERENCES_KEY, type PetPreferences, type PetSuite } from "../state/pet-preferences";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { getSystemSuiteTemplate } from "../state/pet-system-suite-template";
 import { findBundledDefaultSuites, getBackupSuites } from "./backup-suites";
 import { BACKUP_MAX_BYTES, BACKUP_MAX_OBJECTS, BackupError, backupContext, exportBackupAiSettings, hashBackupBytes, readBackupArchive, writeBackupArchive, type BackupManifest, type ParsedBackup } from "./backup-format";
 
@@ -153,7 +154,11 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
             const imported = result.preferences.suiteLibrary.suites.find((suite) => suite.id === result.importedSuiteId)!;
             // Backup restore explicitly restores the reviewed persona as well as the visuals.
             const suiteId = `${restoreId}-suite-${index}`;
+            const source = bundle.manifest.suite.provenance;
             const suite: PetSuite = { ...imported, id: suiteId,
+              // A backup restores the pet's known template ancestry as well as its content.
+              ...(source?.type === "template-seeded" && getSystemSuiteTemplate(source.templateId)
+                ? { provenance: source } : {}),
               ...(bundle.manifest.suite.aiPersona ? { aiPersona: bundle.manifest.suite.aiPersona } : {}),
               galleryItems: imported.galleryItems.map((item) => ({ ...item, suiteId })) };
             importedSuites.push(suite);

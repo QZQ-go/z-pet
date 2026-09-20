@@ -9,6 +9,7 @@ import { loadPetPreferences, PREFERENCES_KEY, savePetPreferences } from "../stat
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { installUploadedAppDataAsset } from "../asset-store/pet-app-data-asset-store";
 import { resolveInstalledUserAssetPath } from "../asset-store/pet-installed-asset-store";
+import { resolvePetStoryCompanion } from "../story/pet-story-availability";
 
 function fixture() {
   const stored = new Map<string, string>();
@@ -182,6 +183,10 @@ describe("application backup", () => {
       const restored = loadPetPreferences(target.storage).suiteLibrary;
       expect(restored.suites).toHaveLength(2);
       const imported = restored.suites.find((candidate) => candidate.id === restored.activeSuiteId)!;
+      expect(imported.provenance).toEqual(loadPetPreferences(source.storage).suiteLibrary.suites[0].provenance);
+      const companion = resolvePetStoryCompanion(loadPetPreferences(target.storage));
+      expect(companion.suiteId).toBe(imported.id);
+      if (field === "persona") expect(companion.aiPersona.identity.name).toBe("小星");
       if (field === "name") expect(imported.name).toBe("我的小Z");
       if (field === "persona") expect(imported.aiPersona?.identity.name).toBe("小星");
       if (field === "actions") expect(imported.schedulerConfig?.freeActivityDelayMs).toBe(8765);
