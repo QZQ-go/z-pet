@@ -490,7 +490,12 @@ export function createPetRuntime({
 
   const motionLifecycle = createPetMotionLifecycle({
     onAppliedActionComplete(appliedAction) {
-      if (!isTemporaryMode(state.mode) || appliedAction.mode !== state.mode) {
+      // Working keeps its pose and presence lease after the entry animation;
+      // releasing the applied action lets the base motion continue underneath.
+      if (
+        (!isTemporaryMode(state.mode) && state.mode !== "working") ||
+        appliedAction.mode !== state.mode
+      ) {
         return;
       }
 

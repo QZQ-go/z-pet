@@ -12,6 +12,8 @@
 
 2026-09-15 维护者认可的 AI 设置、交互蓝图、快捷键 / 高级现为当前实际参考，入口与适用区域见 [ui-reference-surfaces.md](./ui-reference-surfaces.md)。按任务复用其结构与交互，旧静态 showcase 不再指导整页样式。
 
+控制台中的 Cherry Studio、Open WebUI 等引用只覆盖 provider 设置 IA、信息密度和管理界面布局。Agent 产品、运行时、工具、权限、持久化与诊断的一级开源对标是 [ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md) 确认的 OpenBitFun、OpenClaw、OpenCode，不能从局部设置页参考反推整体架构。
+
 控制面板 UI 当前首先服从 `docs/design/ui-north-star.md`。旧的 Apple-inspired `DESIGN.md` 已归档为 `docs/design/history/apple-inspired-design-reference.md`，只作为历史追溯，不再作为控制台视觉事实源。
 
 本项目在落地时主要吸收其中这几类特征：

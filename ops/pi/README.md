@@ -8,7 +8,8 @@ are build inputs; the installed app executes their bundled code without npm or
 `node_modules`.
 
 Tauri maps this complete directory to `pi/` in its resource directory. On macOS
-that is `z-pet.app/Contents/Resources/pi/`. Preserve the directory as a unit:
+that is `z-pet.app/Contents/Resources/pi/`; on Windows it is `pi/` beside the
+application executable. Preserve the directory as a unit:
 
 ```text
 pi/
@@ -24,18 +25,21 @@ fails on unresolved package imports, bundler warnings, unlocked versions, missin
 license texts, or runtime packages absent from the reviewed inventory. Source
 maps, development fixtures and external source paths are not distributed.
 
-macOS applications support only Apple Silicon and bundle a private Node 24.21.0
-as `Contents/MacOS/zpet-node`.
-`node-runtime.lock.json` pins the official arm64 archive and SHA-256; the build
+macOS Apple Silicon and Windows x64 applications bundle private Node 24.21.0,
+as `Contents/MacOS/zpet-node` on macOS and `zpet-node.exe` beside `z-pet.exe` on
+Windows. `node-runtime.lock.json` pins the official macOS arm64 tar.gz and Windows
+x64 ZIP archives and their SHA-256 values; the build
 CLI verifies the cached/downloaded archive before extracting only Node and its
 complete LICENSE. Cache: ignored `local/cache/node-runtime/`; sidecars: ignored
-`src-tauri/binaries/zpet-node-<target>`. `tauri.macos.conf.json` registers the
-sidecar for Tauri packaging/signing. First builds need access to nodejs.org;
+`src-tauri/binaries/zpet-node-<target>` with `.exe` on Windows.
+`tauri.macos.conf.json` and `tauri.windows.conf.json` register the platform
+sidecar for Tauri packaging, including the existing macOS signing flow. First builds need access to nodejs.org;
 subsequent builds can reuse verified archives offline. Downloads never occur in
 the installed app. `TAURI_ENV_TARGET_TRIPLE` selects cross-build architecture;
-Intel/universal/unknown macOS targets are rejected before downloading. The native
-build also rejects macOS targets other than aarch64. Build preparation does not
-execute the downloaded binary. Intel builds and acceptance are out of scope;
+supported targets are `aarch64-apple-darwin` and `x86_64-pc-windows-msvc`.
+Intel/universal/unknown macOS and unsupported Windows targets are rejected before
+downloading. The native build also rejects macOS targets other than aarch64.
+Build preparation does not execute the downloaded binary. Intel Mac builds and acceptance are out of scope;
 see [ADR 0005](../../docs/KB/decisions/0005-macos-apple-silicon-only.md).
 Official Node 24.21.0 requires macOS 13.5; the macOS bundle declares this floor.
 Node runs with its normal V8/WebAssembly support: Node fetch uses a WebAssembly
@@ -46,21 +50,25 @@ to both the host and sidecar; review this security change before release.
 The application defaults to its private runtime. Explicit `ZPET_PI_NODE` or
 local `nodePath` overrides may use Node 22.19+ within major 22, or major 24.
 Missing/broken packaged runtimes never fall back to Homebrew or system Node.
-Non-macOS builds do not bundle Node and do not enable Pi. Direct Rust builds/tests
-on macOS must run `npm run build:pi` first, as the Tauri CLI hook is not involved.
+Linux and Windows ARM64 do not enable Pi. Direct Rust builds/tests on supported
+platforms must run `npm run build:pi` first, as the Tauri CLI hook is not involved.
+Windows reads optional local configuration at `%USERPROFILE%\.zpet\pi-runtime.json`;
+macOS reads `~/.zpet/pi-runtime.json`. Development fallback is restricted to a debug
+executable inside its Cargo output directory. Installed or relocated debug builds
+cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
 `runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 5`,
-`sdkVersion: "0.85.1"`, `entrypoint: "worker.mjs"`, `platform: "darwin"`, and
+`sdkVersion: "0.85.1"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
-`supportedMajors: [22, 24]`) and on macOS `bundled: true`, exact `version`, Rust
-`target`, `executable: "zpet-node"`, official `archiveSha256` and `licenseFile`.
+`supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
+`target`, `executable: "zpet-node"` or `"zpet-node.exe"`, official `archiveSha256` and `licenseFile`.
 The native preflight requires the bundled executable to report that exact version.
 Sidecar bytes are not in `files`: codesigning changes Mach-O bytes. Archive
 integrity is verified at build time and executable signing belongs to the app
 release pipeline. The complete Node LICENSE is in `files` and the notice index.
-Non-macOS and offline worker-only test builds retain `bundled: false`.
+Unsupported platforms and offline worker-only test builds retain `bundled: false`.
 
 `packages` lists the dependency versions that contribute bytes to the bundle,
 their npm integrity, metadata, source and complete license paths.
@@ -70,7 +78,7 @@ file, except the manifest itself, to its byte count and SHA-256. `build` records
 the pinned esbuild version, lockfile hash, and hashes of contributing source
 files. Paths in the source hash map describe build provenance; they are never
 runtime lookup paths. There are no build timestamps or machine paths, so the
-same lockfile and input bytes produce identical output.
+same target, lockfile and input bytes produce identical output.
 
 `worker.mjs` communicates with its host using bounded JSONL over stdin/stdout.
 Protocol v5 declares `fileTools`, `webSearch`, `assistantContext`, and `petFeedback` independently.
@@ -82,11 +90,27 @@ task records. Reads support UTF-8 files of any extension up to 4 MiB with line
 pagination; writes and exact edits accept up to 256 KiB. `bash` supports an
 optional working directory and a 1–600 second timeout (default 120), returns
 exit status and bounded output, and uses native execution authorization.
-Command execution is not sandboxed to the working directory. Foreground shell
-work must stay in its process group: cancellation reclaims that group, but does
-not supervise programs that deliberately create a detached session. The model
-contract prohibits detached/background services. Native write/edit
-operations preserve backups; arbitrary shell changes do not automatically do so.
+Command execution is not sandboxed to the working directory. macOS runs Bash
+without profiles under the existing private-data Seatbelt policy; cancellation
+reclaims its process group, which cannot supervise deliberate detached sessions.
+Windows keeps the tool name `bash` but executes Windows PowerShell 5.1 syntax
+using the system executable with no profile or interactive window. Native
+write/edit operations preserve backups; arbitrary shell changes do not automatically do so.
+
+Windows PowerShell has the current user's actual filesystem and network rights,
+with no OS filesystem sandbox. This boundary was explicitly accepted for the
+Windows implementation; default task policy remains `approval`. Structured
+file-tool private-directory checks do not isolate arbitrary authorized PowerShell.
+The shell environment is cleared and rebuilt from necessary OS/user paths;
+provider keys, proxy credentials, `NODE_OPTIONS` and `PSModulePath` are not inherited.
+A fixed bootstrap receives the UTF-8 user script only after successful Job Object
+assignment. Job creation or assignment failure executes no user script. Output is
+UTF-8, and normal completion, timeout, cancellation or future abort closes the
+kill-on-close Job and reclaims member descendants; breakaway is disabled.
+WMI, services and scheduled tasks delegate work outside that process tree, so the
+model contract prohibits them and all detached/background work. Read-only Windows
+tasks reject shell execution and use structured read/ls/find/grep instead; a new
+summary may still be created in the pet workspace using structured write.
 
 The original `list_directory`, `search_text`, `read_text_file`,
 `create_text_file`, and `update_text_file` tools remain compatible. Their
@@ -98,7 +122,7 @@ other worker output frames remain at 64 KiB. Host result frames allow 64 KiB
 plus 1 KiB for the protocol envelope. `suggest_pet_action` retains its separate
 one-call budget.
 
-On macOS, eligible desktop chat automatically uses Pi for configured OpenAI
+On macOS Apple Silicon and Windows x64, eligible desktop chat automatically uses Pi for configured OpenAI
 Chat Completions connections after the bundled Node and worker preflight passes.
 Explicit `ZPET_PI_NODE` / local `nodePath` take precedence for diagnostics. Explicit
 `backend: "native"` or `ZPET_AI_BACKEND=native` remains a rollback. Other
@@ -171,3 +195,18 @@ It also ad-hoc signs the temporary Node with hardened runtime and the configured
 app entitlements, then verifies a worker handshake and real loopback HTTP fetch,
 catching signing and WebAssembly regressions without
 using distribution credentials or claiming notarization.
+
+On Windows, the executable also supports `--check-pi-runtime`, resolving `pi/`
+and `zpet-node.exe` beside itself and starting the real worker with no visible
+console. Run it against copied application resources outside the Cargo output
+directory to exercise installed-path resolution; this does not require a system
+Node installation or grant tools permission. The macOS `--app` verification
+script above is not a Windows installer verification command.
+
+Windows implementation and acceptance are tracked in
+[ZP-2026-0061](../../docs/tasks/done/ZP-2026-0061-windows-pi-assistant.md).
+Three real SDK / loopback / native-broker integration tests passed. A real WebView
+session on the default auto route with OpenCode Go `deepseek-flash` completed all
+eight tools in nine operations, including a Chinese filename with spaces,
+write/read/edit with a backup, ls/find/grep, a PowerShell rename/read and Exa source
+URLs. Existing macOS release review and older task acceptance remain separate.

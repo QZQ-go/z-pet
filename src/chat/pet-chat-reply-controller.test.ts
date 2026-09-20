@@ -98,7 +98,7 @@ describe('pet-chat-reply-controller', () => {
 			detail: '模型已开始处理这条消息。',
 		});
 		expect(result.effects).toEqual([]);
-		expect(result.shouldRender).toBe(true);
+		expect(result.shouldRender).toBe(false);
 		expect(result.shouldStop).toBe(false);
 	});
 
@@ -422,7 +422,7 @@ describe('pet-chat-reply-controller', () => {
 			},
 		]);
 		expect(setThinkingSessionId).toHaveBeenLastCalledWith(undefined);
-		expect(render).toHaveBeenCalledTimes(2);
+		expect(render).toHaveBeenCalledTimes(1);
 		controller.cancelReply('session-1');
 		expect(lifecycleEvents.map((event) => event.type)).toEqual([
 			'chat-text-delta',
@@ -471,6 +471,44 @@ describe('pet-chat-reply-controller', () => {
 			baseURL: 'https://api.example.test/v1',
 		});
 		expect(responder).toHaveBeenCalledTimes(1);
+	});
+
+	it('finishes an unterminated stream with the original round message identity', async () => {
+		const session = createSession();
+		const finishStreamingMessage = vi.fn();
+		const controller = createPetChatReplyController({
+			respond: () => streamEvents([
+				{
+					type: 'chat-text-delta',
+					conversationId: 'session-1',
+					messageId: 'message-1',
+					delta: '未完整结束的回复',
+				},
+			]),
+			getAiSettings: () => undefined,
+			getSessionById: () => session,
+			createMessageId: createMessageIdFactory(),
+			getRuntimeStatus: () => createState().runtimeStatus,
+			setRuntimeStatus: vi.fn(),
+			setThinkingSessionId: vi.fn(),
+			hasTitleGenerator: () => false,
+			resetRuntimeStatus: () => createState().runtimeStatus,
+			traceChatLifecycleEvent: vi.fn(),
+			routePresenceFeedback: vi.fn(),
+			appendTrace: vi.fn(),
+			applyEffects: (_session, effects) => {
+				const appendedMessage = effects.find((effect) => effect.type === 'append-message')?.message;
+				if (appendedMessage) session.currentMessageId = appendedMessage.id;
+			},
+			finishStreamingMessage,
+			render: vi.fn(),
+		});
+
+		await controller.queueAiReply('session-1');
+
+		expect(session.currentMessageId).toBe('message-2');
+		expect(finishStreamingMessage).toHaveBeenCalledOnce();
+		expect(finishStreamingMessage).toHaveBeenCalledWith(session, 'message-1');
 	});
 
 	it('converts responder creation failure into provider-unavailable failure copy', async () => {

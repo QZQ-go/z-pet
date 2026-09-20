@@ -44,6 +44,9 @@ export interface CreatePetChatPersistenceControllerOptions {
 	conversationStore?: ConversationStore;
 	attachmentStorage?: ChatAttachmentStorageDriver;
 	getSessionById: (sessionId: string | undefined) => PetChatSession | undefined;
+	messageContentWriteDelayMs?: number;
+	setTimeout?: (handler: () => void, timeout: number) => unknown;
+	clearTimeout?: (handle: unknown) => void;
 }
 
 export interface PersistGeneratedSessionTitleInput {
@@ -64,11 +67,16 @@ export function createPetChatPersistenceController({
 	conversationStore,
 	attachmentStorage,
 	getSessionById,
+	messageContentWriteDelayMs = 300,
+	setTimeout: scheduleTimeout = globalThis.setTimeout,
+	clearTimeout: cancelTimeout = (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
 }: CreatePetChatPersistenceControllerOptions): PetChatPersistenceController {
 	let persistenceQueue: Promise<void> = Promise.resolve();
 	let hasLocalConversationChanges = false;
 	let lastWriteFailure: unknown;
 	const persistedSessionIds = new Set<string>();
+	const pendingMessageContentUpdates = new Map<string, Parameters<ConversationStore['updateMessageContent']>[0]>();
+	let messageContentWriteTimer: unknown;
 
 	function queue(operation: () => Promise<void>): void {
 		if (!conversationStore) {
@@ -84,7 +92,30 @@ export function createPetChatPersistenceController({
 			});
 	}
 
+	function enqueuePendingMessageContentUpdates(): void {
+		if (messageContentWriteTimer !== undefined) {
+			cancelTimeout(messageContentWriteTimer);
+			messageContentWriteTimer = undefined;
+		}
+		const updates = [...pendingMessageContentUpdates.values()];
+		pendingMessageContentUpdates.clear();
+		for (const update of updates) {
+			queue(() => conversationStore!.updateMessageContent(update).then(() => undefined));
+		}
+	}
+
+	function schedulePendingMessageContentUpdates(): void {
+		if (messageContentWriteTimer !== undefined) {
+			return;
+		}
+		messageContentWriteTimer = scheduleTimeout(() => {
+			messageContentWriteTimer = undefined;
+			enqueuePendingMessageContentUpdates();
+		}, Math.max(0, messageContentWriteDelayMs));
+	}
+
 	async function flush(): Promise<void> {
+		enqueuePendingMessageContentUpdates();
 		await persistenceQueue;
 		if (lastWriteFailure) {
 			const failure = lastWriteFailure;
@@ -400,16 +431,16 @@ export function createPetChatPersistenceController({
 			}
 
 			markLocalConversationChanged();
-			const expectedHistoryRevision = session.historyRevision ?? 0;
-			const content = message.text;
-			queue(() => store.updateMessageContent({
+			const update = {
 				sessionId: session.id,
 				messageId: message.id,
-				content,
-				expectedHistoryRevision,
+				content: message.text,
+				expectedHistoryRevision: session.historyRevision ?? 0,
 				updatedAt: toPersistedDate(session.updatedAt),
 				metadata: createMessagePersistenceMetadata(message),
-			}).then(() => undefined));
+			};
+			pendingMessageContentUpdates.set(`${session.id}\0${message.id}`, update);
+			schedulePendingMessageContentUpdates();
 		},
 
 		persistCurrentMessage(session) {

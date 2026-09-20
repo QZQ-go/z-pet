@@ -9,6 +9,8 @@ import { isAbsolute } from "node:path";
 import net from "node:net";
 
 const DEV_SERVER_PORT = 1420;
+const SUPPORTS_PI = (process.platform === "darwin" && process.arch === "arm64")
+  || (process.platform === "win32" && process.arch === "x64");
 
 const MODES = {
   webview: {
@@ -72,13 +74,13 @@ function printUsage() {
 async function main() {
   const { mode, dryRun, persist, aiBackend, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
   if (aiBackend !== undefined && aiBackend !== "pi") {
-    throw new Error("Unsupported AI backend; the experimental option is pi.");
+    throw new Error("Unsupported AI backend; use pi to select the desktop assistant runtime.");
   }
-  if (piFileTools && (aiBackend !== "pi" || process.platform !== "darwin")) {
-    throw new Error("File tools require the Pi experiment on macOS.");
+  if (piFileTools && (aiBackend !== "pi" || !SUPPORTS_PI)) {
+    throw new Error("The legacy --pi-file-tools option requires Pi on macOS Apple Silicon or Windows x64.");
   }
-  if (piPetFeedback && (aiBackend !== "pi" || process.platform !== "darwin")) {
-    throw new Error("Pet feedback requires the Pi experiment on macOS.");
+  if (piPetFeedback && (aiBackend !== "pi" || !SUPPORTS_PI)) {
+    throw new Error("Pet feedback requires Pi on macOS Apple Silicon or Windows x64.");
   }
   const definition = MODES[mode];
   if (!definition) {
@@ -88,7 +90,6 @@ async function main() {
     return;
   }
 
-  const envLines = Object.entries(definition.env);
   console.log(`[dev:pet] 模式: ${mode} — ${definition.label}`);
   const resolvedEnv = {
     ...definition.env,
@@ -100,12 +101,13 @@ async function main() {
     ZPET_DEV_OPEN_CHAT: openChat ? "1" : "",
   };
   if (aiBackend === "pi") {
-    if (process.platform !== "darwin") throw new Error("Pi is currently supported only on macOS.");
+    if (!SUPPORTS_PI) throw new Error("Pi supports macOS Apple Silicon and Windows x64.");
     const node = process.env.ZPET_PI_NODE;
     // The build hook prepares the private runtime. Do not pin the developer's npm host.
     if (node) {
       if (!isAbsolute(node)) throw new Error("ZPET_PI_NODE must be an absolute Node executable path.");
-      const version = spawnSync(node, ["--version"], { encoding: "utf8", timeout: 3000, maxBuffer: 128, env: {} });
+      const probeEnv = Object.fromEntries(["SystemRoot", "WINDIR", "TEMP", "TMP"].flatMap((name) => process.env[name] ? [[name, process.env[name]]] : []));
+      const version = spawnSync(node, ["--version"], { encoding: "utf8", timeout: 3000, maxBuffer: 128, env: probeEnv, windowsHide: true });
       const match = version.stdout?.trim().match(/^v(\d+)\.(\d+)\.\d+$/);
       if (version.status !== 0 || !match || !(Number(match[1]) === 24 || (Number(match[1]) === 22 && Number(match[2]) >= 19))) {
         throw new Error("Custom Pi runtime requires Node 22.19+ (22.x) or 24.x. Remove ZPET_PI_NODE to use the bundled runtime.");
@@ -113,8 +115,8 @@ async function main() {
     }
     resolvedEnv.ZPET_AI_BACKEND = "pi";
     resolvedEnv.ZPET_PI_NODE = node || "";
-    console.log("[dev:pet] AI: Pi (OpenCode Go: deepseek-flash / kimi-k3)");
-    if (piFileTools) console.log("[dev:pet] File tools: Desktop/z-pet-pi-test only; create-only .txt; 16 KiB; 3 calls per turn.");
+    console.log("[dev:pet] AI: Pi desktop assistant; file, terminal, and web tools follow the active pet's permissions.");
+    if (piFileTools) console.log("[dev:pet] --pi-file-tools is a compatibility flag; assistant tools are enabled automatically for supported requests.");
     if (piPetFeedback) console.log("[dev:pet] Pet feedback: one allowlisted suggestion per turn.");
   }
   const resolvedLines = Object.entries(resolvedEnv);

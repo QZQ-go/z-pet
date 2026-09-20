@@ -88,6 +88,7 @@ fn v8_reset_deletes_old_history_and_only_chat_files_once() {
     let connection = Connection::open(database_path).unwrap();
     assert!(get_chat_session(&connection, "new").unwrap().is_some());
     assert!(root.join("attachments/new/image.png").is_file());
+    drop(connection);
     fs::remove_dir_all(base).unwrap();
 }
 
@@ -98,6 +99,10 @@ fn cleanup_failure_keeps_marker_and_retries_without_repeating_sql_reset() {
     seed_v7(&connection);
     run_chat_database_migrations(&mut connection).unwrap();
     let blocked_root = base.join("blocked-root");
+    assert!(finish_history_reset(&mut connection, &blocked_root).is_err());
+    assert!(get_chat_meta(&connection, CLEANUP_PENDING)
+        .unwrap()
+        .is_some());
     fs::write(&blocked_root, b"not a directory").unwrap();
     assert!(finish_history_reset(&mut connection, &blocked_root).is_err());
     assert!(get_chat_meta(&connection, CLEANUP_PENDING)

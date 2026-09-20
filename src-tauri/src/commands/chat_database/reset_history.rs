@@ -16,6 +16,20 @@ pub(super) fn finish_history_reset(connection: &mut Connection, root: &Path) -> 
     if get_chat_meta(&tx, CLEANUP_PENDING)?.is_none() {
         return Ok(());
     }
+    // Windows can report NotFound for every child of a regular file. Validate
+    // the root itself before treating missing cleanup entries as success, or
+    // we would clear the retry marker without ever visiting the chat directory.
+    let root_metadata = fs::symlink_metadata(root).map_err(|error| error.to_string())?;
+    if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() {
+        return Err("Invalid chat history cleanup root".to_string());
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if root_metadata.file_attributes() & 0x400 != 0 {
+            return Err("Invalid chat history cleanup root".to_string());
+        }
+    }
     for directory in ["attachments", "history-backups", "pending-history-files"] {
         remove_reset_entry(&root.join(directory))?;
     }

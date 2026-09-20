@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
-import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
+import { unzipSync } from "fflate";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -14,17 +15,20 @@ export const NODE_LOCK_FILE = fileURLToPath(new URL("./node-runtime.lock.json", 
 export const DEFAULT_NODE_CACHE = path.join(ROOT, "local/cache/node-runtime");
 export const DEFAULT_NODE_BINARIES = path.join(ROOT, "src-tauri/binaries");
 const MAX_ARCHIVE_BYTES = 100 * 1024 * 1024;
-const ARCHITECTURES = { "aarch64-apple-darwin": "arm64" };
+export const NODE_TARGETS = {
+  "aarch64-apple-darwin": { platform: "darwin", arch: "arm64", archive: "darwin-arm64.tar.gz", entrypoint: "bin/node", executable: "zpet-node" },
+  "x86_64-pc-windows-msvc": { platform: "win32", arch: "x64", archive: "win-x64.zip", entrypoint: "node.exe", executable: "zpet-node.exe" },
+};
 
 export function resolveNodeTarget({ targetTriple = process.env.TAURI_ENV_TARGET_TRIPLE, platform = process.platform, arch = process.arch } = {}) {
   if (targetTriple) {
-    if (Object.hasOwn(ARCHITECTURES, targetTriple)) return targetTriple;
-    if (targetTriple.includes("darwin") || targetTriple.includes("apple")) throw new Error(`Unsupported bundled Node target: ${targetTriple}`);
+    if (Object.hasOwn(NODE_TARGETS, targetTriple)) return targetTriple;
+    if (/darwin|apple|windows/.test(targetTriple)) throw new Error(`Unsupported bundled Node target: ${targetTriple}`);
     return null;
   }
-  if (platform !== "darwin") return null;
-  const target = Object.keys(ARCHITECTURES).find((candidate) => ARCHITECTURES[candidate] === arch);
-  if (!target) throw new Error(`Unsupported bundled Node macOS architecture: ${arch}`);
+  if (!["darwin", "win32"].includes(platform)) return null;
+  const target = Object.keys(NODE_TARGETS).find((candidate) => NODE_TARGETS[candidate].platform === platform && NODE_TARGETS[candidate].arch === arch);
+  if (!target) throw new Error(`Unsupported bundled Node ${platform === "darwin" ? "macOS" : "Windows"} architecture: ${arch}`);
   return target;
 }
 
@@ -51,7 +55,7 @@ function validateLock(lock, target) {
   const entry = lock.targets?.[target];
   if (lock.schemaVersion !== 1 || !/^24\.\d+\.\d+$/.test(lock.version ?? "")
     || lock.source !== `https://nodejs.org/dist/v${lock.version}/SHASUMS256.txt`
-    || entry?.archive !== `node-v${lock.version}-darwin-${ARCHITECTURES[target]}.tar.gz`
+    || entry?.archive !== `node-v${lock.version}-${NODE_TARGETS[target].archive}`
     || !/^[a-f0-9]{64}$/.test(entry?.sha256 ?? "")) {
     throw new Error(`Invalid pinned Node runtime lock for ${target}`);
   }
@@ -92,22 +96,33 @@ export async function prepareNodeRuntime({
 
   await mkdir(binaries, { recursive: true });
   const staging = await mkdtemp(path.join(binaries, ".node-extract-"));
-  const archiveRoot = entry.archive.replace(/\.tar\.gz$/, "");
+  const definition = NODE_TARGETS[target];
+  const archiveRoot = entry.archive.replace(/\.(?:tar\.gz|zip)$/, "");
   try {
     // Extract only the executable and upstream's complete dependency LICENSE.
-    await execFileAsync("tar", ["-xzf", archivePath, "-C", staging, "--", `${archiveRoot}/bin/node`, `${archiveRoot}/LICENSE`], { timeout: 30_000, maxBuffer: 1024 * 1024 });
-    const nodeFile = path.join(staging, archiveRoot, "bin/node");
+    const members = [`${archiveRoot}/${definition.entrypoint}`, `${archiveRoot}/LICENSE`];
+    if (entry.archive.endsWith(".zip")) {
+      const extracted = unzipSync(await readFile(archivePath), { filter: (entry) => members.includes(entry.name) });
+      for (const member of members) {
+        if (!extracted[member]?.length) throw new Error("Node archive lacks a regular executable or complete LICENSE");
+        await mkdir(path.dirname(path.join(staging, member)), { recursive: true });
+        await writeFile(path.join(staging, member), extracted[member], { flag: "wx" });
+      }
+    } else {
+      await execFileAsync("tar", ["-xzf", archivePath, "-C", staging, "--", ...members], { timeout: 30_000, maxBuffer: 1024 * 1024, windowsHide: true });
+    }
+    const nodeFile = path.join(staging, archiveRoot, definition.entrypoint);
     const licenseFile = path.join(staging, archiveRoot, "LICENSE");
     for (const filename of [nodeFile, licenseFile]) {
       const stat = await lstat(filename);
       if (!stat.isFile() || stat.isSymbolicLink() || stat.size === 0) throw new Error("Node archive lacks a regular executable or complete LICENSE");
     }
     const licenseBytes = await readFile(licenseFile);
-    const binaryPath = path.join(binaries, `zpet-node-${target}`);
+    const binaryPath = path.join(binaries, `zpet-node-${target}${path.extname(definition.executable)}`);
     await chmod(nodeFile, 0o755);
     await rename(nodeFile, binaryPath);
     return {
-      bundled: true, version: lock.version, target, executable: "zpet-node",
+      bundled: true, version: lock.version, target, executable: definition.executable,
       archiveSha256: entry.sha256, licenseFile: `licenses/node@${lock.version}/LICENSE`,
       binaryPath, licenseBytes,
     };
@@ -117,5 +132,5 @@ export async function prepareNodeRuntime({
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   if (process.argv.length !== 2) throw new Error("Usage: node ops/pi/prepare-node-runtime.mjs");
   const result = await prepareNodeRuntime({ allowDownload: true });
-  console.log(result ? `Node ${result.version} (${result.target}) -> ${result.binaryPath}` : "Bundled Node is only prepared for supported macOS targets.");
+  console.log(result ? `Node ${result.version} (${result.target}) -> ${result.binaryPath}` : "Bundled Node is only prepared for supported macOS and Windows targets.");
 }
