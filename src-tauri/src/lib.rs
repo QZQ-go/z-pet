@@ -5,6 +5,7 @@ use commands::{
     ai, app_data_assets, assistant, backup, chat_database, diagnostics, diagnostics_database,
     gallery_import, hatch_tasks, native_pet_surface, presence, suite_package, window,
 };
+use std::sync::Arc;
 use tauri::{Manager, Url};
 
 pub fn check_pi_runtime() -> bool {
@@ -27,7 +28,27 @@ fn chat_transport_smoke_url() -> Url {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let startup_guard =
+        platform::single_instance::StartupGuard::acquire(&context.config().identifier)
+            .expect("failed to acquire single-instance startup guard");
+    let activation = Arc::new(platform::single_instance::ActivationState::default());
+    let callback_activation = activation.clone();
+    let app = tauri::Builder::default()
+        // 必须保持为第一个插件：单实例握手发生在其余插件初始化之前，
+        // 否则第二实例会把后续插件重复初始化一遍。
+        .plugin(tauri_plugin_single_instance::init(
+            move |app, _argv, _cwd| {
+                if callback_activation.request() {
+                    let handle = app.clone();
+                    if let Err(error) = app.run_on_main_thread(move || {
+                        platform::single_instance::show_existing_pet(&handle);
+                    }) {
+                        eprintln!("Failed to schedule second instance activation: {error}");
+                    }
+                }
+            },
+        ))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
@@ -197,9 +218,13 @@ pub fn run() {
             ai::ai_stream_text_chat,
             ai::ai_cancel_text_chat
         ])
-        .build(tauri::generate_context!())
-        .expect("error while building tauri application")
-        .run(|_, event| {
+        .build(context);
+    drop(startup_guard);
+    app.expect("error while building tauri application")
+        .run(move |app, event| {
+            if matches!(event, tauri::RunEvent::Ready) && activation.mark_ready() {
+                platform::single_instance::show_existing_pet(app);
+            }
             if matches!(
                 event,
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
