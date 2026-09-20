@@ -91,7 +91,7 @@ function renderSettingsAssetPreview({
 
   return `
     <span class="pet-settings-asset-card__preview-frame">
-      <img class="pet-settings-asset-card__preview" data-settings-preview="${slot}"${sourceAttribute} alt="${label}"${hasSource ? '' : ' hidden'} />
+      <img class="pet-settings-asset-card__preview" data-settings-preview="${slot}"${sourceAttribute} alt="${label}" loading="lazy"${hasSource ? '' : ' hidden'} />
       <span class="pet-settings-asset-card__empty-preview" data-settings-empty-preview="${slot}"${hasSource ? ' hidden' : ''}>未配置素材</span>
     </span>
   `.trim();
