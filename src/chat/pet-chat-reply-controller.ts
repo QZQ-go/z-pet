@@ -145,7 +145,7 @@ export function handlePetChatReplyEvent({
 				runtimeStatus: getModelStartedRuntimeStatus(),
 			},
 			effects: [],
-			shouldRender: true,
+			shouldRender: false,
 			shouldStop: false,
 		};
 	}
@@ -166,7 +166,7 @@ export function handlePetChatReplyEvent({
 				runtimeStatus: getStreamingRuntimeStatus(),
 			},
 			effects: [effect],
-			shouldRender: true,
+			shouldRender: false,
 			shouldStop: false,
 		};
 	}
@@ -226,7 +226,7 @@ export function handlePetChatReplyEvent({
 					event,
 				},
 			],
-			shouldRender: true,
+			shouldRender: false,
 			shouldStop: false,
 		};
 	}
@@ -244,7 +244,7 @@ export function handlePetChatReplyEvent({
 					assistantMessage: state.assistantMessage,
 				},
 			],
-			shouldRender: true,
+			shouldRender: false,
 			shouldStop: false,
 		};
 	}
@@ -307,6 +307,8 @@ export interface CreatePetChatReplyControllerOptions {
 	routePresenceFeedback: (event: AiChatEvent) => void;
 	appendTrace: (input: AppendAiChatTraceInput) => void;
 	applyEffects: (session: PetChatSession, effects: readonly PetChatReplyControllerEffect[]) => void;
+	renderStreamingMessage?: (session: PetChatSession, message: PetChatMessage) => void;
+	finishStreamingMessage?: (session: PetChatSession, messageId: string) => void;
 	render: () => void;
 	setTimeout?: (handler: () => void, timeout: number) => unknown;
 }
@@ -333,6 +335,8 @@ export function createPetChatReplyController({
 	routePresenceFeedback,
 	appendTrace,
 	applyEffects,
+	renderStreamingMessage,
+	finishStreamingMessage,
 	render,
 	setTimeout = (handler, timeout) => window.setTimeout(handler, timeout),
 }: CreatePetChatReplyControllerOptions): PetChatReplyController {
@@ -357,6 +361,7 @@ export function createPetChatReplyController({
 		};
 		traceChatLifecycleEvent(event);
 		routePresenceFeedback(event);
+		finishStreamingMessage?.(run.session, run.messageId);
 		setThinkingSessionId(undefined);
 		setRuntimeStatus(resetRuntimeStatus());
 		render();
@@ -390,7 +395,12 @@ export function createPetChatReplyController({
 		});
 	}
 
-	function finishReplyWithoutCompletion(state: PetChatReplyControllerState): void {
+	function finishReplyWithoutCompletion(
+		session: PetChatSession,
+		messageId: string,
+		state: PetChatReplyControllerState,
+	): void {
+		finishStreamingMessage?.(session, messageId);
 		setThinkingSessionId(undefined);
 		if (shouldResetRuntimeStatusAfterReply(state.runtimeStatus)) {
 			setRuntimeStatus(resetRuntimeStatus());
@@ -462,9 +472,15 @@ export function createPetChatReplyController({
 				}
 				traceChatLifecycleEvent(event);
 				routePresenceFeedback(event);
+				if (event.type === 'chat-completed' || event.type === 'chat-failed' || event.type === 'chat-cancelled') {
+					finishStreamingMessage?.(session, messageId);
+				}
 
 				const result = handleEvent(session, replyState, event);
 				replyState = applyEventResult(session, result);
+				if (event.type === 'chat-text-delta' && replyState.assistantMessage) {
+					renderStreamingMessage?.(session, replyState.assistantMessage);
+				}
 				if (result.shouldStop) {
 					activeRuns.delete(sessionId);
 					return;
@@ -477,6 +493,7 @@ export function createPetChatReplyController({
 			const failedEvent = createProviderUnavailableFailedEvent(session, messageId);
 			traceChatLifecycleEvent(failedEvent);
 			routePresenceFeedback(failedEvent);
+			finishStreamingMessage?.(session, messageId);
 			const result = handleEvent(session, replyState, failedEvent);
 			applyEventResult(session, result);
 			activeRuns.delete(sessionId);
@@ -485,7 +502,7 @@ export function createPetChatReplyController({
 
 		if (isCurrentRun(sessionId, token)) {
 			activeRuns.delete(sessionId);
-			finishReplyWithoutCompletion(replyState);
+			finishReplyWithoutCompletion(session, messageId, replyState);
 		}
 	}
 

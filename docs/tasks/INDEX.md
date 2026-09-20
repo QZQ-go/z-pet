@@ -58,6 +58,7 @@
 | --- | --- | --- |
 | [ZP-2026-0057](./done/ZP-2026-0057-windows-pi-assistant.md) | Windows Pi 桌面助理完整工具链启用 | 2026-09-20 |
 | [ZP-2026-0058](./done/ZP-2026-0058-chat-working-motion-continuity.md) | 修复工作姿态静止和聊天刷新重复入场 | 2026-09-20 |
+| [ZP-2026-0059](./done/ZP-2026-0059-chat-streaming-hot-path.md) | 修复聊天流式回复写盘放大和输入卡死 | 2026-09-20 |
 | [ZP-2026-0052](./done/ZP-2026-0052-companion-web-search.md) | 桌宠免 Key Web Search | 2026-09-19 |
 | [ZP-2026-0053](./done/ZP-2026-0053-chat-work-timeline.md) | 对标 OpenBitFun 的聊天工作流程 | 2026-09-19 |
 | [ZP-2026-0054](./done/ZP-2026-0054-chat-edit-rollback-and-fork.md) | 聊天编辑回退与显式分支会话 | 2026-09-19 |

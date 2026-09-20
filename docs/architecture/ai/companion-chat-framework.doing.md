@@ -92,6 +92,8 @@ flowchart TD
 - 工具 start / update / end、审批、取消和终态按语义事件保留；token 级文本更新不应放大成同频率的磁盘事务、全量 DOM 渲染或侧栏 / 导航刷新。
 - 性能回归至少覆盖大量小 delta、长回复和混合工具事件，验证 composer 节点身份 / 焦点 / 草稿不变、UI 更新次数受控、持久化可恢复且磁盘写入不会随 delta 数量线性放大完整快照。
 
+当前实现由 `pet-chat-reply-controller.ts` 将文本 delta 从全量 render 路径分离，`pet-chat-app.ts` 首段立即插入 assistant 消息、后续按 32 ms 合并并只替换该消息正文。`pet-chat-persistence-controller.ts` 按会话和消息保留最新内容，以 300 ms 为写入检查点；终态、取消、异常、无终态结束和页面退出都会触发 flush。低敏 trace 在内存环中即时可查、默认每 250 ms 合并写入 localStorage；同一轮 token 级 lifecycle 只保留首条，仍保留首次 speaking 状态切换及语义终态。
+
 ## 状态与数据所有权
 
 - **ConversationStore**：用户可见的会话和消息事实，不保存 provider raw body、secret 或任意工具 payload。

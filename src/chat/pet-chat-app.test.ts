@@ -4149,9 +4149,12 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("preserves draft input while streaming deltas re-render the chat shell", async () => {
+	it("keeps the composer node, focus, and draft stable across 1000 streamed deltas", async () => {
 		const root = document.createElement("div");
-		let releaseNextDelta: (() => void) | undefined;
+		document.body.append(root);
+		const traceStore = createAiChatTraceStore();
+		let releaseDeltaBurst: (() => void) | undefined;
+		let releaseCompletion: (() => void) | undefined;
 
 		async function* delayedStream(conversationId: string, messageId: string): AsyncIterable<AiChatEvent> {
 			yield {
@@ -4160,15 +4163,11 @@ describe("pet-chat-app", () => {
 				messageId,
 				delta: "第一段",
 			};
-			await new Promise<void>((resolve) => {
-				releaseNextDelta = resolve;
-			});
-			yield {
-				type: "chat-text-delta",
-				conversationId,
-				messageId,
-				delta: "第二段",
-			};
+			await new Promise<void>((resolve) => { releaseDeltaBurst = resolve; });
+			for (let index = 1; index < 1_000; index += 1) {
+				yield { type: "chat-text-delta", conversationId, messageId, delta: "段" };
+			}
+			await new Promise<void>((resolve) => { releaseCompletion = resolve; });
 			yield {
 				type: "chat-completed",
 				conversationId,
@@ -4176,7 +4175,8 @@ describe("pet-chat-app", () => {
 			};
 		}
 
-		mountPetChatApp(root, {
+		const controller = mountPetChatApp(root, {
+			traceStore,
 			respond(input) {
 				return delayedStream(
 					input.conversationId ?? "missing-conversation",
@@ -4201,17 +4201,39 @@ describe("pet-chat-app", () => {
 		const streamingInput =
 			root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		if (!streamingInput) {
-			throw new Error("Expected chat input to remount during streaming");
+			throw new Error("Expected chat input during streaming");
 		}
 
 		streamingInput.value = "下一条草稿";
 		streamingInput.dispatchEvent(new Event("input", { bubbles: true }));
-		releaseNextDelta?.();
+		streamingInput.focus();
+		streamingInput.setSelectionRange(2, 5);
+		releaseDeltaBurst?.();
 
-		await vi.waitFor(() => expect(root.textContent).toContain("第一段第二段"));
-		expect(
-			root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value,
-		).toBe("下一条草稿");
+		await vi.waitFor(() => expect(root.querySelector(".pet-chat-message--pet .pet-chat-message__content")?.textContent?.trim())
+			.toBe(`第一段${"段".repeat(999)}`));
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")).toBe(streamingInput);
+		expect(document.activeElement).toBe(streamingInput);
+		expect(streamingInput.value).toBe("下一条草稿");
+		expect([streamingInput.selectionStart, streamingInput.selectionEnd]).toEqual([2, 5]);
+		expect(traceStore.listRecent().filter((event) =>
+			event.step === "chat-lifecycle" && event.payloadSummary?.eventType === "chat-text-delta")).toHaveLength(1);
+		expect(traceStore.listRecent().filter((event) =>
+			event.step === "presence-routed"
+				&& event.result === "ok"
+				&& event.payloadSummary?.eventType === "chat-text-delta")).toHaveLength(1);
+		expect(traceStore.listRecent().filter((event) =>
+			event.step === "presence-routed"
+				&& event.result === "ignored"
+				&& event.payloadSummary?.eventType === "chat-text-delta")).toHaveLength(0);
+
+		releaseCompletion?.();
+		await vi.waitFor(() => expect(root.querySelector("[data-chat-typing]")).toBeNull());
+		const completedInput = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		expect(completedInput?.value).toBe("下一条草稿");
+		expect(document.activeElement).toBe(completedInput);
+		expect([completedInput?.selectionStart, completedInput?.selectionEnd]).toEqual([2, 5]);
+		controller.dispose();
 	});
 
 	it("sends with Enter and preserves newlines with Shift+Enter", () => {
