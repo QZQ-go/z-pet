@@ -83,7 +83,14 @@ export function createAiSettingsConfigurationSaveFlowController({
 		});
 	};
 
-	const saveConfiguration = ({
+	const showPersistenceFailureToast = (): void => {
+		toastController.show({
+			title: "AI 配置未能写入本机磁盘",
+			message: "配置已在当前会话生效，但写入磁盘失败，重启后可能丢失；请检查本机存储后重试。",
+		});
+	};
+
+	const saveConfiguration = async ({
 		closeForm,
 		showToast,
 	}: {
@@ -91,56 +98,62 @@ export function createAiSettingsConfigurationSaveFlowController({
 		showToast: boolean;
 	}): Promise<AiSettingsConfiguration | null> => {
 		let savedConfiguration: AiSettingsConfiguration;
-		let saveCredential: Promise<void>;
 
 		try {
 			savedConfiguration = aiSettingsStore.saveConfiguration({ ...readDraft(), ...(editingConfigurationId ? { id: editingConfigurationId } : {}) });
-			const apiKey = readApiKey();
-			saveCredential =
-				apiKey.length > 0
-					? Promise.resolve(
-							aiCredentialStore.setCredential(
-								savedConfiguration.credentialRef,
-								apiKey,
-							),
-						)
-					: Promise.resolve();
 		} catch {
 			showSaveFailureToast();
-			return Promise.resolve(null);
+			return null;
 		}
 
-		return saveCredential
-			.then(() => {
-				const nextAiSettings = {
-					...createSnapshotFromConfiguration(savedConfiguration),
-					modelIds: savedConfiguration.modelIds,
-					models: savedConfiguration.models,
-				};
-				const nextDraft = refreshDraftFromSettings(nextAiSettings);
-				setAiSettings(nextAiSettings);
-				setAiSettingsFormDraft(nextDraft);
-				setAiSettingsFormHasDraftApiKey(false);
-				clearApiKeyInput();
-				setAiModelDiscoveryResult(null);
-				if (closeForm) {
-					setAiConnectionDiagnostic(null);
-					setAiSettingsFormModeClosed();
-					syncMarkup();
-				}
-				if (showToast) {
-					toastController.show({
-						title: "AI 配置已保存",
-						message: "连接和模型已保存。",
-						tone: "success",
-					});
-				}
-				return savedConfiguration;
-			})
-			.catch(() => {
-				showSaveFailureToast();
-				return null;
+		const apiKey = readApiKey();
+
+		try {
+			if (apiKey.length > 0) {
+				await aiCredentialStore.setCredential(savedConfiguration.credentialRef, apiKey);
+			}
+		} catch {
+			// The connection is already committed. Without any usable key it would linger as a
+			// keyless "ghost" connection behind the failure toast, so roll it back; an earlier
+			// key that still works keeps the connection alive.
+			if (!aiCredentialStore.getCredential(savedConfiguration.credentialRef, savedConfiguration.providerId)) {
+				aiSettingsStore.deleteConfiguration(savedConfiguration.id);
+			}
+			showSaveFailureToast();
+			return null;
+		}
+
+		try {
+			await aiSettingsStore.flush?.();
+		} catch {
+			showPersistenceFailureToast();
+			return null;
+		}
+
+		const nextAiSettings = {
+			...createSnapshotFromConfiguration(savedConfiguration),
+			modelIds: savedConfiguration.modelIds,
+			models: savedConfiguration.models,
+		};
+		const nextDraft = refreshDraftFromSettings(nextAiSettings);
+		setAiSettings(nextAiSettings);
+		setAiSettingsFormDraft(nextDraft);
+		setAiSettingsFormHasDraftApiKey(false);
+		clearApiKeyInput();
+		setAiModelDiscoveryResult(null);
+		if (closeForm) {
+			setAiConnectionDiagnostic(null);
+			setAiSettingsFormModeClosed();
+			syncMarkup();
+		}
+		if (showToast) {
+			toastController.show({
+				title: "AI 配置已保存",
+				message: "连接和模型已保存。",
+				tone: "success",
 			});
+		}
+		return savedConfiguration;
 	};
 
 	const testSavedConfiguration = (

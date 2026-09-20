@@ -198,6 +198,25 @@ describe("AI settings app-scoped persistence", () => {
 		expect(JSON.stringify(appStore.state)).not.toContain("secret-key-that-must-not-persist");
 	});
 
+	test("flush awaits queued writes and reports the latest disk failure", async () => {
+		const appStore = createAppStoreStub();
+		appStore.save = vi.fn()
+			.mockRejectedValueOnce(new Error("disk full"))
+			.mockImplementation(async () => undefined);
+		const store = await createTauriAppScopedAiSettingsStore({
+			loadStore: async () => appStore,
+		});
+
+		await expect(store.flush!()).resolves.toBeUndefined();
+
+		store.saveConfiguration({ providerId: "openai", modelId: "flush-model" });
+		await expect(store.flush!()).rejects.toThrow("disk full");
+
+		store.saveConfiguration({ providerId: "openai", modelId: "flush-model-retry" });
+		await expect(store.flush!()).resolves.toBeUndefined();
+		expect(appStore.save).toHaveBeenCalledTimes(2);
+	});
+
 	test("persists title task model references without provider raw payload or credentials", async () => {
 		const appStore = createAppStoreStub();
 		const store = await createTauriAppScopedAiSettingsStore({

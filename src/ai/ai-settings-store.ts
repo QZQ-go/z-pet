@@ -81,6 +81,8 @@ export type AiSettingsStore = {
   getSnapshot: () => AiSettingsSnapshot
   subscribe?: (listener: () => void) => () => void
   refresh?: () => Promise<void>
+  /** Awaits queued persistence; rejects when the latest write failed to reach disk. */
+  flush?: () => Promise<void>
   /** Durable batch replacement for backup restore; rejects stale input and save failures. */
   replaceState?: (state: unknown, expectedState?: unknown) => Promise<void>
   setSnapshot: (snapshot: unknown) => void
