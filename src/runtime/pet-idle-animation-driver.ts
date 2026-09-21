@@ -99,10 +99,11 @@ export function createPetIdleAnimationDriver({
 			return;
 		}
 
-		const breathe = Math.sin((elapsed / activePolicy.breatheCycleMs) * Math.PI * 2);
+		// Start at the neutral once-animation end pose, then inhale smoothly.
+		const breathe = (1 - Math.cos((elapsed / activePolicy.breatheCycleMs) * Math.PI * 2)) / 2;
 		const sway = Math.sin((elapsed / activePolicy.swayCycleMs) * Math.PI * 2);
-		const translateY = -activePolicy.translateYPx * ((breathe + 1) / 2);
-		const scale = 1 + activePolicy.scaleAmplitude * ((breathe + 1) / 2);
+		const translateY = -activePolicy.translateYPx * breathe;
+		const scale = 1 + activePolicy.scaleAmplitude * breathe;
 		const rotate = activePolicy.rotateDeg * sway;
 
 		stage.style.setProperty(

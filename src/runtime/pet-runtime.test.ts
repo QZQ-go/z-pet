@@ -1769,7 +1769,7 @@ describe("pet-runtime", () => {
       await runtime.dispatch({ type: "play-action-group", ...target });
       const entry = runtime.getAnimationProjection();
       const assetKey = runtime.getDiagnosticSnapshot().assetKey;
-      expect(entry).toMatchObject({ actionId: "stumble-bounce", playbackMode: "once" });
+      expect(entry).toMatchObject({ actionId: "stumble-bounce", playbackMode: "once", durationMs: 980 });
 
       await vi.advanceTimersByTimeAsync(entry.durationMs! - 1);
       expect(harness.stage.dataset.petAppliedActionId).toBe("stumble-bounce");
@@ -1789,6 +1789,7 @@ describe("pet-runtime", () => {
         ...entry, generation: entry.generation + 1, actionId: null, playbackMode: null, durationMs: null, effectPresets: [],
       });
       const initialTransform = harness.stage.style.getPropertyValue("--pet-idle-transform");
+      expect(initialTransform).toBe("translateY(0px) rotate(0deg) scale(1)");
       await vi.advanceTimersByTimeAsync(128);
       const movingTransform = harness.stage.style.getPropertyValue("--pet-idle-transform");
       expect(movingTransform).not.toBe(initialTransform);

@@ -7,7 +7,7 @@ import {
   createPetImageManager,
   type PetResolvedAppearanceSnapshot,
 } from "../asset-store/pet-image-manager";
-import { createPetMotionLifecycle } from "./pet-motion-lifecycle";
+import { createPetMotionLifecycle, resolveAppliedActionMotionDurationMs } from "./pet-motion-lifecycle";
 import { filterPetActionEffectPresets } from "./pet-motion-contract";
 import { createPetIdleAnimationDriver } from "./pet-idle-animation-driver";
 import {
@@ -618,7 +618,7 @@ export function createPetRuntime({
       frontSrc: sourceSnapshot?.src ?? targetSnapshot?.src ?? "",
       backSrc: targetSnapshot?.src ?? sourceSnapshot?.src ?? "",
       playbackMode,
-      durationMs: renderedAppliedAction?.definition.durationMs ?? null,
+      durationMs: renderedAppliedAction ? resolveAppliedActionMotionDurationMs(renderedAppliedAction) : null,
       effectPresets,
       transition: plan.animateFlip && plan.from !== plan.to ? "flip" : "static",
       returnTarget: plan.returnTo,

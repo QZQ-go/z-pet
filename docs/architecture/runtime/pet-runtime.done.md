@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-20
-> 更新触发：工作态 once 入场完成后释放 applied action，保持素材与 presence 租赁并恢复基础持续动效
+> 最后更新：2026-09-21
+> 更新触发：工作态按实际 preset 时长交接基础动效，呼吸从中性姿态平滑起步
 
 ## 职责
 
@@ -249,6 +249,7 @@ thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter �
 once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-lifecycle.ts` 负责：
 
 - 根据 live playback mode 判断是否需要 armed completion timer；
+- `working` 的 once 入场按 effect presets 中最长的实际动效时长完成，动画投影复用同一 duration resolver；默认 `stumble-bounce` 在 980ms 交给基础动效，不等待模板 1700ms 中多余的 720ms 静态保持。无 preset 时保留模板时长；其他模式、loop 播放和动作组 / presence 持续时间沿用原契约；
 - 用 completion key 避免同一 once action 在重复 render 时重启 timer；
 - 用 stale token 忽略被后续 action 替换后的旧完成回调；
 - 把 manual `feedback-head-pat` once action 的 live playback 投影为 `loop`，让 runtime 和 action editor preview 在这类反馈上保持一致。
@@ -258,13 +259,15 @@ once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-l
 这条规则的视觉前提同样需要明确固定下来：
 
 - 一次性动作的 `100%` 终帧必须和后续基础持续动画的 `0%` / 起始姿态对齐；
+- 基础 idle driver 的呼吸以 `(1 - cos(phase)) / 2` 从中性位移、缩放起步，轻摆从零角度开始，避免接管首帧突然上移或放大；
 - 至少要核对 `transform`、`rotate`、`clip-path`、`filter`、透明度等会直接影响观感的维度；
 - 如果 runtime 已经只是“清 applied action 后让基础动画接管”，那 handoff 卡顿、跳帧、左偏/右偏应优先按关键帧错位排查，而不是先改调度器或编排器。
 
 这条 invariant 当前由以下回归约束共同守住：
 
 - `src/runtime/pet-runtime.test.ts`：一次性 rest/action 与 working 入场播放完成后必须清掉 stage 上的 applied action 数据；working 必须继续输出基础 motion，保留素材与 presence 租赁，续租不重播，旧入场完成不能清掉新轮次入场，自定义 loop 保持原播放方式；
-- `src/runtime/pet-motion-lifecycle.test.ts`：once completion、重复 sync、不新旧 action completion 混淆，以及 manual head-pat live loop 投影；
+- `src/runtime/pet-motion-lifecycle.test.ts`：工作态不同模板按实际最长动效完成、其他 once completion、重复 sync、不新旧 action completion 混淆，以及 manual head-pat live loop 投影；
+- `src/runtime/pet-idle-animation-driver.test.ts`：工作入场的中性姿态接管、下一帧开始轻摆、呼吸完整幅度与帧清理；
 - `src/styles.test.ts`：一次性动作终帧必须回到 motion layer ownership 下的接管姿态；外层 sublayer 不能复制基础 `pet-sway` 的旋转；
 - `docs/learning/2026-04-21-pet-action-handoff-keyframe-lessons.md`：保留这条规则形成时的排障复盘，但不再作为唯一事实来源。
 
