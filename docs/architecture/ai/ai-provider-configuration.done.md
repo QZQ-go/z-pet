@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-16
+> 最后更新：2026-09-20
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -82,6 +82,8 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 4. API 地址设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 在主表单展示；内建服务商使用默认 API 地址时只在高级兼容设置 / 诊断详情中展示摘要。允许用户粘贴完整 `/chat/completions`、`/responses`、`/messages` 或 `/models` endpoint，保存和 native 请求前会规整为 API 地址。
 5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。表单展示必须遵循当前 service preset 的 `credentialPolicy`：`required` 表示 API key 必填，`optional` 表示可填但允许空值，`none` 表示主表单不展示密钥输入且 native 请求不得发送空 Authorization header。
 6. 测试连接：主动作是“测试并保存”，用当前 provider/model/baseURL/credentialRef 和当前 service preset 推导出的 credential policy 发起最小请求，并返回脱敏诊断；“仅保存”允许跳过测试。测试按钮禁用态和测试失败结果应映射回 API Key、API 地址、测试模型或高级兼容设置等可修正位置；无需密钥的本地服务不能因为 API key 为空而阻止测试或保存。保存、编辑和测试不切换已有会话的模型，也不把测试成功作为聊天门禁。
+
+连接保存不是跨 store 事务，失败语义在 `src/console/ai-settings-configuration-save-flow.ts` 中收敛：凭据写入失败时提示保存失败，并回滚本次提交的无可用凭据连接，避免留下无 key 的“幽灵连接”；编辑已有连接且旧 key 仍可用的场景不回滚。app-scoped 设置保存通过 Tauri store 的 `flush()` 等待排队写入完成，落盘失败时提示“未能写入本机磁盘”且不展示保存成功，配置仅在当前会话生效。
 
 兼容模式属于高级设置：默认用户只需要理解服务商、凭据和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。实际请求路径和认证方式也不应在新建连接主层常驻展示，它们属于高级兼容设置或连接诊断。
 
@@ -197,6 +199,8 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-service-preset-catalog.ts`：用户可见 service preset、credential policy、OpenCode Go 默认值、本地服务默认值和 legacy 推断
 - `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析；支持连接默认与模型级 metadata 覆盖
 - `src/ai/ai-settings-store.ts`：app-scoped AI provider settings、默认 / 最近使用选择、版本化测试记录和显式模型引用解析；保存 `modelIds` 兼容列表和 `AiConnectionModel[]` metadata，包括可选模型级 `apiFormat`
+- `src/ai/ai-settings-persistence.ts`：app-scoped 设置的 Tauri app store 持久化、best-effort 写入队列和 `flush()` 落盘结果暴露
+- `src/console/ai-settings-configuration-save-flow.ts`：连接保存 / 测试并保存流程，含凭据失败回滚与落盘失败提示
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约
 - `src/ai/ai-model-discovery.ts`：远端模型发现的统一脱敏结果契约
 - `src/ai/ai-tauri-model-discovery-runner.ts`：连接级远端模型发现 runner

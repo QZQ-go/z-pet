@@ -7,6 +7,7 @@ import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
+import { createPetTraitsDraftFromPersona } from "./persona";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS } from "../hatch/hatch-generation-task";
@@ -497,6 +498,7 @@ export function mountSuitePanelInteractions({
 				{
 					refreshPreferences,
 					requiredAppearanceSlots: copy.requiredAppearanceSlots,
+					trustImportedPersona: resolveReviewedPersonaTrust(root),
 				},
 			);
 
@@ -1204,6 +1206,9 @@ function renderHatchPackageReview(
 							<dd>${escapeHtml(`${summary.galleryItemCount} 个图库项`)}</dd>
 						</div>
 					</dl>
+					${openedPackage.persona
+						? renderHatchPackageReviewPersona(openedPackage.persona, suiteName)
+						: ""}
 					<p data-suite-hatch-review-summary>${escapeHtml(formatImportedSuitePackageSummary(summary))}。确认后会安装为新的本地套组，当前桌宠不会自动切换。</p>
 				</div>
 			</div>
@@ -1211,6 +1216,55 @@ function renderHatchPackageReview(
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-hatch-cancel>取消</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-hatch-confirm>确认${actionVerb}</button>
 			</footer>
+		</section>
+	`.trim();
+}
+
+function resolveReviewedPersonaTrust(root: HTMLElement): boolean {
+	return Boolean(
+		root.querySelector<HTMLInputElement>("[data-suite-hatch-persona-trust]")
+			?.checked,
+	);
+}
+
+function renderHatchPackageReviewPersona(
+	persona: NonNullable<OpenedPetSuitePackageReview["persona"]>,
+	suiteName: string,
+): string {
+	const traitsDraft = createPetTraitsDraftFromPersona(persona);
+	const personaName = traitsDraft.name.trim() || suiteName;
+	const identityBrief = traitsDraft.identityBrief.trim();
+	const soulPrompt = traitsDraft.soulPrompt.trim();
+
+	return `
+		<section class="pet-console-hatch-review__persona" data-suite-hatch-review-persona aria-labelledby="suite-hatch-review-persona-title">
+			<div class="pet-console-hatch-review__persona-head">
+				<div class="pet-console-hatch-review__persona-copy">
+					<p class="pet-console-hatch-review__persona-eyebrow">Persona</p>
+					<h4 class="pet-console-hatch-review__persona-title" id="suite-hatch-review-persona-title">检查并启用人格</h4>
+				</div>
+				<label class="pet-console-hatch-review__persona-toggle">
+					<input type="checkbox" data-suite-hatch-persona-trust checked />
+					<span>导入这只桌宠的人格</span>
+				</label>
+			</div>
+			<dl class="pet-console-hatch-review__meta">
+				<div>
+					<dt>名字</dt>
+					<dd>${escapeHtml(personaName)}</dd>
+				</div>
+				${identityBrief ? `
+				<div>
+					<dt>身份简介</dt>
+					<dd>${escapeHtml(identityBrief)}</dd>
+				</div>` : ""}
+				${soulPrompt ? `
+				<div class="pet-console-hatch-review__persona-soul">
+					<dt>性格与语气</dt>
+					<dd>${escapeHtml(soulPrompt)}</dd>
+				</div>` : ""}
+			</dl>
+			<p class="pet-console-hatch-review__persona-note">包内人格来自分享者，启用后作为这只桌宠的 AI 人设；原桌宠的私人记忆不会随包导入。</p>
 		</section>
 	`.trim();
 }

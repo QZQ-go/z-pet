@@ -1,6 +1,3 @@
-import type { PetVisualSlot } from "../asset-store/pet-appearance";
-import { PET_VISUAL_SLOTS } from "../state/pet-appearance-preferences";
-
 export interface MountedPetAppElements {
 	stage: HTMLElement;
 	card: HTMLElement;
@@ -21,18 +18,6 @@ export interface MountedPetAppElements {
 	saveResizeAction: HTMLElement;
 	cancelResizeAction: HTMLElement;
 	resizeHandles: HTMLElement[];
-	settingsPanel: HTMLElement | null;
-	closeSettingsAction: HTMLElement | null;
-	resetSettingsAction: HTMLElement | null;
-	idleRestDelayInput: HTMLInputElement | null;
-	idleRestDelayOutput: HTMLOutputElement | null;
-	restDurationInput: HTMLInputElement | null;
-	restDurationOutput: HTMLOutputElement | null;
-	performancePowerModeInputs: HTMLInputElement[];
-	appearancePreviews: Partial<Record<PetVisualSlot, HTMLImageElement>>;
-	appearanceStatusTexts: Partial<Record<PetVisualSlot, HTMLElement>>;
-	appearanceInputs: Partial<Record<PetVisualSlot, HTMLInputElement>>;
-	appearanceResetActions: Partial<Record<PetVisualSlot, HTMLElement>>;
 }
 
 export function collectMountedPetAppElements(
@@ -82,57 +67,6 @@ export function collectMountedPetAppElements(
 	const resizeHandles = Array.from(
 		root.querySelectorAll<HTMLElement>(".pet-resize-handle"),
 	);
-	const settingsPanel = root.querySelector<HTMLElement>(".pet-settings-panel");
-	const closeSettingsAction = root.querySelector<HTMLElement>(
-		'[data-action="close-settings"]',
-	);
-	const resetSettingsAction = root.querySelector<HTMLElement>(
-		'[data-action="reset-settings"]',
-	);
-	const idleRestDelayInput = root.querySelector<HTMLInputElement>(
-		'[data-setting="idle-rest-delay"]',
-	);
-	const idleRestDelayOutput = root.querySelector<HTMLOutputElement>(
-		'[data-setting-output="idle-rest-delay"]',
-	);
-	const restDurationInput = root.querySelector<HTMLInputElement>(
-		'[data-setting="rest-duration"]',
-	);
-	const restDurationOutput = root.querySelector<HTMLOutputElement>(
-		'[data-setting-output="rest-duration"]',
-	);
-	const performancePowerModeInputs = Array.from(
-		root.querySelectorAll<HTMLInputElement>(
-			'[data-setting="performance-power-mode"]',
-		),
-	);
-	const appearancePreviews = Object.fromEntries(
-		PET_VISUAL_SLOTS.map((slot) => [
-			slot,
-			root.querySelector<HTMLImageElement>(`[data-settings-preview="${slot}"]`),
-		]),
-	) as Partial<Record<PetVisualSlot, HTMLImageElement>>;
-	const appearanceStatusTexts = Object.fromEntries(
-		PET_VISUAL_SLOTS.map((slot) => [
-			slot,
-			root.querySelector<HTMLElement>(`[data-settings-status="${slot}"]`),
-		]),
-	) as Partial<Record<PetVisualSlot, HTMLElement>>;
-	const appearanceInputs = Object.fromEntries(
-		PET_VISUAL_SLOTS.map((slot) => [
-			slot,
-			root.querySelector<HTMLInputElement>(`[data-settings-input="${slot}"]`),
-		]),
-	) as Partial<Record<PetVisualSlot, HTMLInputElement>>;
-	const appearanceResetActions = Object.fromEntries(
-		PET_VISUAL_SLOTS.map((slot) => [
-			slot,
-			root.querySelector<HTMLElement>(
-				`[data-action="reset-asset"][data-slot="${slot}"]`,
-			),
-		]),
-	) as Partial<Record<PetVisualSlot, HTMLElement>>;
-
 	if (
 		!stage ||
 		!card ||
@@ -172,17 +106,5 @@ export function collectMountedPetAppElements(
 		saveResizeAction,
 		cancelResizeAction,
 		resizeHandles,
-		settingsPanel,
-		closeSettingsAction,
-		resetSettingsAction,
-		idleRestDelayInput,
-		idleRestDelayOutput,
-		restDurationInput,
-		restDurationOutput,
-		performancePowerModeInputs,
-		appearancePreviews,
-		appearanceStatusTexts,
-		appearanceInputs,
-		appearanceResetActions,
 	};
 }

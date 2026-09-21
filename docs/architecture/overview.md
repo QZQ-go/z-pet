@@ -50,7 +50,6 @@
 - `src/state/pet-appearance-preferences.ts`
 - `src/pet-app.ts`
 - `src/console/app.ts`
-- `src/state/pet-control-surface-settings.ts`
 
 长期目标不是让这些文件继续共同拥有整份配置对象，而是逐步收敛成：
 
@@ -189,7 +188,6 @@
 - `src/state/pet-preferences-service.ts`：in-memory preferences service，对主窗口、控制台和图库预览提供共享配置快照、订阅与局部写回入口
 - `src/state/pet-preferences-service-state.ts`：preferences service 内部的 active suite 更新、复制、删除、图库投影与 snapshot clone helper
 - `src/state/pet-appearance-preferences.ts`：主窗口与控制台共享的素材覆写辅助
-- `src/state/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
 - `src/pet-app/layout.ts`：主窗口布局合同与窗口尺寸推导；`src/pet-layout.ts` 仅保留旧路径兼容 re-export
 
 后续维护桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.done.md` 与 `docs/architecture/state/pet-suite-gallery-space.done.md` 的分层：套组数据和套组图库空间随桌宠切换、复制、导入和导出；窗口布局、主桌宠窗口位置、临时 UI 草稿、本机图库浏览偏好和敏感凭据留在本机应用状态或凭据边界。

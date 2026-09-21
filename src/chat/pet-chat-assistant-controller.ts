@@ -133,10 +133,15 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     return `<div class="pet-chat-assistant__capability-slot" data-chat-assistant-capability>${message ? `<div class="pet-chat-assistant__capability" data-assistant-capability role="status"><span>${escapeHtml(message)}</span>${!capabilityChecking && route ? '<button class="pet-ui-button pet-ui-button--ghost" data-assistant-recheck-capability data-assistant-focus="recheck-capability" type="button">重新检查</button>' : ''}</div>` : ''}</div>`;
   }
 
+  function permissionTitle(): string {
+    const shellNotice = capability?.shellIsolation === 'current-user' ? '；Windows 命令使用当前用户权限，不提供文件系统沙箱' : '';
+    return `需审批：外部文件访问、命令执行和联网搜索按本次任务确认；完全开放：文件、命令与搜索工具免应用审批${shellNotice}`;
+  }
+
   function permissionHtml(): string {
     return `<label class="pet-chat-assistant__permission" data-chat-assistant-permission data-permission="${snapshot?.permission ?? 'approval'}">
       <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><path d="m10 2.5 6 2.3v4.5c0 3.7-2.5 6.5-6 8.2-3.5-1.7-6-4.5-6-8.2V4.8Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 6.5v4m0 2.5v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-      <select data-assistant-permission aria-label="工作权限" title="需审批：外部文件访问、命令执行和联网搜索按本次任务确认；完全开放：文件、命令与搜索工具免应用审批"${!client || !suiteId || !snapshot || loading || pendingAction ? ' disabled' : ''}><option value="approval"${snapshot?.permission !== 'full' ? ' selected' : ''}>需审批</option><option value="full"${snapshot?.permission === 'full' ? ' selected' : ''}>完全开放</option></select>
+      <select data-assistant-permission aria-label="工作权限" title="${permissionTitle()}"${!client || !suiteId || !snapshot || loading || pendingAction ? ' disabled' : ''}><option value="approval"${snapshot?.permission !== 'full' ? ' selected' : ''}>需审批</option><option value="full"${snapshot?.permission === 'full' ? ' selected' : ''}>完全开放</option></select>
     </label>`;
   }
 
@@ -157,6 +162,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       return `<section class="pet-chat-assistant__approval" data-assistant-approval="${escapeHtml(approval.id)}" aria-label="等待命令执行授权">
         <p class="pet-chat-assistant__target">允许本次任务执行命令</p>
         <p class="pet-chat-assistant__notice">命令以当前系统用户身份运行，可访问工作目录之外的文件与网络，也可修改或删除文件。授权对本次任务的后续命令同样有效。</p>
+        ${capability?.shellIsolation === 'current-user' ? '<p class="pet-chat-assistant__notice">Windows 使用 PowerShell，不提供文件系统沙箱；请只批准你信任的任务。</p>' : ''}
         <p class="pet-chat-assistant__path">工作目录：${escapeHtml(approval.path)}</p>
         ${commandHtml(approval.command ?? '命令内容不可用', `approval-command-${approval.id}`)}
         ${approval.remoteContent ? '<p class="pet-chat-assistant__notice">命令输出会发送给当前远端模型，用于完成此任务。</p>' : ''}
@@ -238,7 +244,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   }
 
   function activityKey(): string {
-    return JSON.stringify([snapshot?.tasks, [...requestTurns], conversationId, messages?.map(({ id, createdAt, metadata, origin }) => [id, createdAt, metadata?.workRequestId, origin]), [...pendingAttempts], pendingAction, error]);
+    return JSON.stringify([snapshot?.tasks, capability?.shellIsolation, [...requestTurns], conversationId, messages?.map(({ id, createdAt, metadata, origin }) => [id, createdAt, metadata?.workRequestId, origin]), [...pendingAttempts], pendingAction, error]);
   }
 
   function renderSlots(): void {
@@ -274,6 +280,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     }
     const permission = root.querySelector<HTMLSelectElement>('[data-assistant-permission]');
     if (permission) {
+      permission.title = permissionTitle();
       permission.value = snapshot?.permission ?? 'approval';
       permission.disabled = !client || !suiteId || !snapshot || loading || pendingAction;
       permission.closest<HTMLElement>('[data-chat-assistant-permission]')!.dataset.permission = permission.value;

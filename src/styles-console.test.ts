@@ -113,6 +113,17 @@ describe('console styles contract', () => {
 			/overflow-wrap:\s*anywhere;/,
 			/font-size:\s*13px;/,
 		]);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__persona', [
+			/display:\s*grid;/,
+			/border:\s*1px\s*solid\s*var\(--pet-console-border\);/,
+			/border-radius:\s*10px;/,
+		]);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__persona-toggle input', [
+			/accent-color:\s*var\(--pet-ui-accent\);/,
+		]);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__persona-soul dd', [
+			/white-space:\s*pre-line;/,
+		]);
 		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-hatch-review__body\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
 	});
 

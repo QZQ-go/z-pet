@@ -543,8 +543,10 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(aiSettingsStore.getSnapshot().providerId).toBe("openai-compatible");
+		await vi.waitFor(() => {
+			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(2);
+		});
 		const configurationCards = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"));
-		expect(configurationCards).toHaveLength(2);
 		expect(configurationCards[0]?.textContent).toContain("OpenAI-compatible endpoint");
 		expect(configurationCards[1]?.textContent).toContain("Anthropic");
 		expect(configurationCards[1]?.textContent).toContain("密钥已保存");
@@ -820,7 +822,9 @@ describe("ai-settings-panel", () => {
 				],
 			},
 		]);
-		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+		await vi.waitFor(() => {
+			expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+		});
 		expect(root.textContent).toContain("2 个模型");
 		expect(aiCredentialStore.getCredential(aiSettingsStore.getSnapshot().credentialRef!, "openai-compatible"))
 			.toBe("unsaved-manual-model-key");
@@ -1594,7 +1598,9 @@ describe("ai-settings-panel", () => {
 			apiFormat: "ai-sdk-adapter-fallback",
 			modelId: "gpt-4.1-mini",
 		});
-		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		});
 		expect(
 			root.querySelector("[data-ai-configuration-card]")?.textContent,
 		).toContain("密钥已保存");
@@ -2106,6 +2112,8 @@ describe("ai-settings-panel", () => {
 			expect.stringMatching(/^ai-connection:/),
 			"openai-failing-key",
 		);
+		expect(aiSettingsStore.getConfigurations()).toEqual([]);
+		expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
 		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
 			expect.objectContaining({
 				title: "AI 配置已保存",
@@ -2116,6 +2124,124 @@ describe("ai-settings-panel", () => {
 		);
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
 			"raw provider body",
+		);
+	});
+
+	it("keeps an edited connection when its earlier key still works after a failed key write", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			servicePresetId: "custom-openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.4",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+			models: [
+				{ id: "gpt-5.4", enabled: true, source: "manual" },
+			],
+		});
+		const originalConfiguration = aiSettingsStore.getConfigurations()[0];
+		if (!originalConfiguration) {
+			throw new Error("Expected seeded AI configuration");
+		}
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		aiCredentialStore.setCredential(originalConfiguration.credentialRef, "earlier-icu-key");
+		aiCredentialStore.setCredential = vi.fn(async () => {
+			throw new Error("keychain unavailable");
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.click();
+
+		const serviceNameInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="serviceName"]',
+		);
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!serviceNameInput || !apiKeyInput || !saveConfigAction) {
+			throw new Error("Expected edit connection controls to mount");
+		}
+
+		serviceNameInput.value = "ICU Renamed";
+		serviceNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+		apiKeyInput.value = "replacement-key";
+		saveConfigAction.click();
+
+		await vi.waitFor(() => {
+			expect(toastControllerShowMock).toHaveBeenCalledWith({
+				title: "AI 配置保存失败",
+				message: "本机 key 暂时无法写入，请检查凭据存储权限后重试。",
+			});
+		});
+		expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
+		expect(aiSettingsStore.getConfigurations()[0]).toMatchObject({
+			id: originalConfiguration.id,
+			serviceName: "ICU Renamed",
+		});
+		expect(aiCredentialStore.getCredential(originalConfiguration.credentialRef, "openai-compatible"))
+			.toBe("earlier-icu-key");
+	});
+
+	it("reports settings disk persistence failures without showing save success", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const flush = vi.fn(async () => {
+			throw new Error("disk full");
+		});
+		aiSettingsStore.flush = flush;
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore: createMemoryAiCredentialStore(),
+		});
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!modelInput || !apiKeyInput || !saveConfigAction) {
+			throw new Error("Expected OpenAI save controls to mount");
+		}
+
+		modelInput.value = "gpt-4.1-mini";
+		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+		apiKeyInput.value = "openai-session-key";
+		saveConfigAction.click();
+
+		await vi.waitFor(() => {
+			expect(toastControllerShowMock).toHaveBeenCalledWith({
+				title: "AI 配置未能写入本机磁盘",
+				message: "配置已在当前会话生效，但写入磁盘失败，重启后可能丢失；请检查本机存储后重试。",
+			});
+		});
+		expect(flush).toHaveBeenCalledTimes(1);
+		expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
+		expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "AI 配置已保存",
+			}),
 		);
 	});
 

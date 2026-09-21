@@ -30,7 +30,9 @@ function runWorker(directory, fileTools = false, requestPatch = {}) {
   return new Promise((resolve, reject) => {
     const started = performance.now();
     const child = spawn(process.execPath, ["--import", pathToFileURL(path.join(directory, "fixture.mjs")).href, path.join(directory, "pi", "worker.mjs")], {
-      cwd: directory, env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "" },
+      cwd: directory, env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "",
+        ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR } : {}) },
+      windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
     let buffer = "";
@@ -82,7 +84,7 @@ describe("Pi resource distribution", () => {
     const second = await buildRuntime({ outputDirectory: path.join(directory, "second") });
     expect(second.manifest).toEqual(built.manifest);
     expect(built.manifest).toMatchObject({ schemaVersion: 1, sdkVersion: "0.85.1", protocolVersion: 5,
-      entrypoint: "worker.mjs", platform: "darwin", node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
+      entrypoint: "worker.mjs", platform: process.platform, node: { minVersion: "22.19.0", supportedMajors: [22, 24], bundled: false } });
     expect(built.manifest.packages).toHaveLength(9);
     for (const [filename, record] of Object.entries(built.manifest.files)) {
       const bytes = await readFile(path.join(built.directory, filename));
@@ -112,22 +114,26 @@ describe("Pi resource distribution", () => {
     console.info(`Pi standalone Node ${process.version}, tools=${fileTools}: ready=${result.readyMs.toFixed(1)}ms total=${result.totalMs.toFixed(1)}ms peakRSS=${usage.maxRssKiB}KiB`);
   });
 
-  it("ships the complete private Node license and provenance without hashing the signed executable", async () => {
+  it.each([
+    ["aarch64-apple-darwin", "zpet-node", "darwin"],
+    ["x86_64-pc-windows-msvc", "zpet-node.exe", "win32"],
+  ])("ships the complete private Node license and provenance for %s", async (target, executable, platform) => {
     const licenseBytes = Buffer.from("Full upstream Node LICENSE fixture\nBundled dependency license texts\n");
     const preparedNode = {
-      bundled: true, version: "24.21.0", target: "aarch64-apple-darwin", executable: "zpet-node",
+      bundled: true, version: "24.21.0", target, executable,
       archiveSha256: "a".repeat(64), licenseFile: "licenses/node@24.21.0/LICENSE", licenseBytes,
     };
-    const bundled = await buildRuntime({ outputDirectory: path.join(directory, "bundled"), preparedNode });
+    const bundled = await buildRuntime({ outputDirectory: path.join(directory, `bundled-${target}`), preparedNode });
+    expect(bundled.manifest.platform).toBe(platform);
     expect(bundled.manifest.node).toEqual({ minVersion: "22.19.0", supportedMajors: [22, 24],
       bundled: true, version: preparedNode.version, target: preparedNode.target,
-      executable: "zpet-node", archiveSha256: preparedNode.archiveSha256, licenseFile: preparedNode.licenseFile });
+      executable, archiveSha256: preparedNode.archiveSha256, licenseFile: preparedNode.licenseFile });
     expect(await readFile(path.join(bundled.directory, preparedNode.licenseFile))).toEqual(licenseBytes);
     expect(bundled.manifest.files[preparedNode.licenseFile]).toEqual({
       sha256: createHash("sha256").update(licenseBytes).digest("hex"), bytes: licenseBytes.length,
     });
     expect(Object.keys(bundled.manifest.files).some((filename) => filename.includes("zpet-node"))).toBe(false);
-    expect(await readFile(path.join(bundled.directory, "THIRD-PARTY-NOTICES.txt"), "utf8")).toContain("Node.js 24.21.0 (aarch64-apple-darwin)");
+    expect(await readFile(path.join(bundled.directory, "THIRD-PARTY-NOTICES.txt"), "utf8")).toContain(`Node.js 24.21.0 (${target})`);
   });
 
   it("rejects unsupported payloads without calling a provider", async () => {

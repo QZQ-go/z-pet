@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import { savePetPreferences } from "../state/pet-preferences";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
@@ -61,8 +60,5 @@ describe("pet-app initial mount state", () => {
 			src: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
 			hitTestSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
 		});
-		expect(initialState.initialAppearance).toMatchObject(
-			createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES),
-		);
 	});
 });

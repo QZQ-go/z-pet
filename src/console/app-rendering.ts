@@ -48,6 +48,7 @@ import {
 } from "./action-editor";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
 import { renderAiSettingsPanel } from "./ai-settings";
+import { renderBackupSettingsGroup } from "./backup-panel";
 import {
 	createSuiteScopedBundledGalleryItems,
 	createSuiteScopedGalleryItems,
@@ -376,6 +377,7 @@ function renderAdvancedWorkspace(
 							</div>
 						</div>
 					</section>
+					${renderBackupSettingsGroup()}
 					<section class="pet-console-advanced-group" data-diagnostics-workspace>
 						<div class="pet-console-advanced-group__header" data-diagnostics-export>
 							<h2>诊断</h2>

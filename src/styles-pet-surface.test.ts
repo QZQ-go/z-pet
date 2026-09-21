@@ -34,14 +34,14 @@ describe('pet surface styles contract', () => {
 
 	it('reserves reduced visual effects for the explicit low power profile only', () => {
 		expectRuleContains(
-			'.pet-stage[data-pet-performance-power-mode="low-power"][data-pet-visual-effects="reduced"] .pet-settings-panel',
+			'.pet-stage[data-pet-performance-power-mode="low-power"][data-pet-visual-effects="reduced"] .pet-context-menu',
 			[
 				/box-shadow:\s*0\s+8px\s+18px\s+rgba\(15,\s*23,\s*42,\s*0\.1\);/,
 				/backdrop-filter:\s*blur\(6px\)\s+saturate\(110%\);/,
 				/-webkit-backdrop-filter:\s*blur\(6px\)\s+saturate\(110%\);/,
 			],
 		);
-		expect(styles).not.toMatch(/\.pet-stage\[data-os="windows"\]\s+\.pet-settings-panel\s*{[^}]*backdrop-filter:\s*blur\(6px\)/);
+		expect(styles).not.toMatch(/\.pet-stage\[data-os="windows"\]\s+\.pet-context-menu\s*{[^}]*backdrop-filter:\s*blur\(6px\)/);
 	});
 
 	it('anchors the resize overlay and action bar to the centered subject frame', () => {

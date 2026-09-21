@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-15
+> 最后更新：2026-09-20
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -83,6 +83,7 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 | AI Gateway provider adapter / Tauri native command | 可以 | 仅在发起 provider 请求时读取 |
 | AI Gateway executor | 有限制 | TypeScript 侧只输出应用级事件；默认 OpenAI-compatible 请求交给 Tauri command |
 | Credential settings surface | 有限制 | 可以接收用户输入和发起保存，不应持久持有 |
+| 原生应用备份命令 | 有限制 | 用户显式勾选后，只在原生侧加解密所选连接凭据，不向备份 UI 返回明文 |
 | Pet Runtime | 不可以 | 只消费应用级 AI event |
 | Control Surface / Chat UI | 不可以 | 只展示连接状态和错误类别 |
 | Pet Suite import/export | 不可以 | 导入导出必须排除 credential-scoped data |
@@ -105,9 +106,11 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 
 如果同一 provider 同时存在连接级本机凭据、旧 provider id 本机凭据和环境变量，具体优先级应由 AI Gateway 固定并保持可解释。当前优先级是：`ai-connection:<connectionId>` 显式保存的凭据优先，其次旧 provider id key 作为迁移 fallback，其次读取 provider catalog 声明的环境变量，最后返回 missing credential。OpenAI-compatible native chat 路径也接收当前连接 credential ref，由 Tauri command 在本机文件中解析连接级 key 并兼容旧 `openai-compatible` key。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
 
-真实 API key 不得出现在源码、测试、桌宠套组、导出包、日志或文档中。示例、fixture 和截图也只能展示变量名或脱敏状态，不能包含看起来像真实密钥的占位字符串。
+真实 API key 不得明文出现在源码、测试、桌宠套组、导出包、日志或文档中。示例、fixture 和截图也只能展示变量名或脱敏状态，不能包含看起来像真实密钥的占位字符串。用户显式选择的加密应用备份例外见下节。
 
 ## Import / Export Behavior
+
+维护者于 2026-09-20 确认新增一种应用级 `.zpetbackup`：默认不读取/导出凭据；勾选后必须用密码加密所选连接的本机 Key，由原生备份命令处理，公开配置与套组均不包含 Key。普通 `.zpet` 不适用此例外。导入连接使用独立 ref，不能借用目标机器已有 provider 或环境凭据；详见 [应用备份边界](../state/app-backup.done.md)。
 
 导出桌宠套组时必须排除：
 

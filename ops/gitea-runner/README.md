@@ -42,6 +42,17 @@ Get-Service zpet-gitea-runner
 Restart-Service zpet-gitea-runner
 ```
 
-An offline platform runner leaves its required job queued. Restarting the host or service reconnects it automatically. Host-mode jobs are native compile checks only; Windows DComp, transparent hit testing, tray, WebView2, and other interactive behavior still require an explicit desktop smoke when affected.
+An offline platform runner leaves its required job queued. Restarting the host or service reconnects it automatically. Windows CI builds a real NSIS installer, installs it silently, checks the bundled Pi/Node runtime, verifies repeated and concurrent startup, and uninstalls it. This requires a session that can create WebView2 windows; inability to start the pet is a failed check, not a skipped pass. DComp, transparent hit testing and other interactive behavior still need explicit desktop verification when affected.
+
+The Windows smoke build merges `ops/pi/tauri.windows-ci.conf.json`: only the product name, executable name and application identifier differ from production. This keeps NSIS registry entries, process names, single-instance mutexes and Windows Known Folders separate from a developer's installed app. Changing `APPDATA` alone does not isolate Known Folders. The script rejects existing CI installation/data, stops only processes belonging to its temporary installation/WebView directory, and runs the NSIS uninstaller synchronously before deleting temporary data. NSIS toolchain downloads and WebView2 prerequisites must be available on the runner.
+
+Run the same check locally on Windows from the repository root:
+
+```powershell
+npm run tauri:build -- --bundles nsis --ci --config ops/pi/tauri.windows-ci.conf.json
+node ops/pi/check-installed-runtime-windows.mjs --bundle-dir "$PWD/src-tauri/target/release/bundle/nsis"
+```
+
+The check covers installation into a path containing spaces, resource hashes and private Node version, Pi startup with no system Node on PATH, a hidden pet restored by a second launch, four simultaneous cold launches settling to one visible pet, and removal of installed binaries/resources and uninstall registration. It hides the pet through its existing Ctrl+Alt+P handler by posting a native shortcut message to the CI process only; the shortcut must be available in that runner session. A Rust contract test detects changes to the shortcut ID. `--check-pi-runtime` also runs while the pet is alive. Windows runs the focused `single_instance` Rust tests; unrelated Unix-only Rust tests remain outside that job. If uninstallation fails, the temporary installation and uninstaller are preserved with a recovery path in the log.
 
 To upgrade runner 2.x, stop the service, replace only the runner binary with a verified release of the same major series, and start the service. The `.runner` registration file remains valid.

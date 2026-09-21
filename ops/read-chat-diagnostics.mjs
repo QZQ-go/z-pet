@@ -15,10 +15,11 @@ const OUTCOMES = new Set(['failed', 'completed', 'cancelled', 'interrupted']);
 const META_STRINGS = ['runId', 'requestId', 'traceId', 'sessionId', 'messageId', 'suiteId', 'providerId', 'modelId', 'createdAt', 'stage'];
 
 export function defaultDiagnosticsDir(platform = process.platform, home = os.homedir(), env = process.env) {
-  const base = platform === 'darwin' ? path.join(home, 'Library', 'Application Support')
-    : platform === 'win32' ? (env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'))
-      : (env.XDG_DATA_HOME || path.join(home, '.local', 'share'));
-  return path.join(base, 'com.qzq.zpet', 'diagnostics', 'chat');
+  const paths = platform === 'win32' ? path.win32 : path.posix;
+  const base = platform === 'darwin' ? paths.join(home, 'Library', 'Application Support')
+    : platform === 'win32' ? (env.LOCALAPPDATA || paths.join(home, 'AppData', 'Local'))
+      : (env.XDG_DATA_HOME || paths.join(home, '.local', 'share'));
+  return paths.join(base, 'com.qzq.zpet', 'diagnostics', 'chat');
 }
 
 export function parseArgs(argv) {

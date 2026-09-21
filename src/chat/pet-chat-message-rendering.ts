@@ -95,7 +95,7 @@ chatMarkdown.renderer.rules.link_open = (tokens, idx, options, env, self) => {
     : self.renderToken(tokens, idx, options);
 };
 
-function renderMarkdownBlock(text: string): string {
+export function renderPetChatMessageContent(text: string): string {
   return chatMarkdown.render(text);
 }
 
@@ -153,7 +153,7 @@ export function renderMessage(
       <div class="pet-chat-message__stack">
         <div class="pet-chat-message__bubble">
           ${renderMessageAttachments(message.attachments)}
-          ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderMarkdownBlock(message.text)}</div>`}
+          ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text)}</div>`}
         </div>
         ${editing ? '' : `<div class="pet-chat-message__actions" role="group" aria-label="消息操作">
           ${renderMessageAction('复制消息', 'copy', `data-chat-copy-message ${attributes}`)}

@@ -140,6 +140,10 @@ function isArchiveFileEntryAllowedBeforeInflate(file: UnzipFileInfo): boolean {
     && Number.isSafeInteger(file.originalSize)
     && file.originalSize > 0
     && file.originalSize <= ZPET_PACKAGE_LIMITS.archiveMaxBytes
+    && Number.isSafeInteger(file.size)
+    && file.size > 0
+    && file.size <= ZPET_PACKAGE_LIMITS.archiveMaxBytes
+    && (file.compression !== 0 || file.size === file.originalSize)
     && (file.compression === 0 || file.compression === 8);
 }
 

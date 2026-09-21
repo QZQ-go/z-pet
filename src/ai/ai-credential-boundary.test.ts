@@ -3,6 +3,12 @@ import { describe, expect, test } from "vitest"
 import { resolveAiCredential } from "./ai-credential-boundary"
 
 describe("AI credential boundary", () => {
+  test("imported connections cannot borrow environment credentials", () => {
+    const input = { providerId: "openai", credentialRef: "ai-connection:backup-fixture-0",
+      env: { OPENAI_API_KEY: "env-fixture" }, envVarNames: ["OPENAI_API_KEY"] }
+    expect(resolveAiCredential(input).status).toBe("missing")
+    expect(resolveAiCredential({ ...input, storedKey: "explicit-fixture" })).toMatchObject({ status: "available", key: "explicit-fixture" })
+  })
   test("uses app-saved credentials before environment credentials", () => {
     expect(
       resolveAiCredential({

@@ -1,7 +1,7 @@
 # 小Z共同探索剧情第二版
 
 > 状态：done（本机原型实现与必要验证完成）
-> 最后更新：2026-09-18
+> 最后更新：2026-09-20
 
 用户范围见[小Z剧情体验](../../product/小Z剧情体验.md)，任务见 [ZP-2026-0038](../../tasks/done/ZP-2026-0038-companion-adventure-v2.md)。第一版架构保留于[单章原型](./companion-story-prototype.done.md)。
 
@@ -9,7 +9,8 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `src/shell/pet-story-window.ts`、`src/bootstrap/story-view.ts` | 原生单例窗口、独立入口、AI 就绪状态、套组与关闭生命周期 |
+| `src/shell/pet-story-window.ts`、`src/bootstrap/story-view.ts` | 原生单例窗口、独立入口、AI 就绪状态、同行角色与关闭生命周期 |
+| `src/story/pet-story-availability.ts` | 查找同行小Z、记忆上次关联、默认人格兜底和兼容存档归属 |
 | `src/story/pet-story-app.ts` | 独立文本工作区；Demo 不挂载舞台，情绪回调不消费也不广播 |
 | `src/story/pet-story-hub.ts` | 新旧两篇目录与 controller 生命周期；第一版原存储不迁移 |
 | `src/story/adventure/content.ts` | 开场、地点描述、分层事实目录、NPC 外观/语气与物品名称 |
@@ -21,6 +22,14 @@
 | `src/story/pet-story-responder.ts` | 按阶段选择 persona，保留 native credential boundary，禁止剧情进入工作工具 |
 
 `AdventureWorld` 包含固定 storyId/version、knowledgeVersion/progressionVersion、位置、钱、物品、knownFactIds、visited、flags、actionHistory、派生 phase、可选 pendingEvent 与结局。旧 v2 存档缺少派生字段时从动作历史补齐，历史生成对白不创建事件。模型只提出一个有类型的行动，不提供任意状态 patch。规则产生新的不可变世界；保存时从合法 actionHistory 重建派生状态，不采信存档中的额外钱、物品或结局字段。
+
+## 同行角色与默认内容
+
+内置两篇由异闻窗口主动寻找小Z，不以当前 active suite 的来源决定是否提供目录。首次发现优先当前 `template-seeded/default-pet` 套组；当前不匹配时读取本机 `z-pet.story.companion.v1` 的最近关联，否则寻找默认 ID 的小Z或库中其他小Z。来源只作为候选发现线索，不通过名称猜测角色。打开窗口后绑定同行对象，桌面 active suite 改变不会重建 controller、切换存档或取消请求。
+
+`PetStoryCompanion` 分开 `suiteId`（实际同行桌宠，可缺省）与 `saveSuiteId`（现有 v1/v2 存档空间）。没有可用角色时直接使用默认小Z人格，不新增套组、不修改偏好或切换桌面。首次兜底沿用 `default-suite` 旧存档空间；原同行桌宠被删除时，保留它的 saveSuiteId 并改用默认人格。最近关联仅保存这两个 ID 与版本，不复制 persona，不进入 `.zpet` 或应用备份。损坏或无法读写的关联提示不阻断默认篇章，实际旅途存储错误仍由 controller 显式处理。打开前显式选择另一只可识别的小Z可进入其原存档空间，历史存档不迁移或合并。
+
+`story-view` 在偏好变化、窗口聚焦和提交前刷新同行信息，只更新提示与后续轮次人格。提交时捕获一份人格供整轮 planner/world/companion 使用，避免中途配置变更造成同一轮角色变化。顶部使用纯文本同行提示，包括默认角色接续；`pet-story-app` 继续不加载舞台。未来故事驱动 runtime 与通用角色身份关系属于产品方向，本次没有接入。
 
 ## 一轮请求
 
@@ -72,7 +81,7 @@ planner 将第一次明确的入睡意图解析为 `prepare-night`；准备之�
 
 `reopenAdventureRun` 先校验并迁移完成的旅途，再找到 canonical 历史中最后一次 `prepare-night`，重放它之前的动作前缀。controller 保留原 run，另存新的 ID 与时间；新旅途保留称呼和补充笔记，消息只复制原开场并添加恢复说明与公开状态摘要。旧消息没有动作或轮次关联，不能靠正文猜测截断边界；结局与之后的聊天保留在原 run，不传回新旅途。未完成的旅途和复用原 ID 均被拒绝，新增旅途仍遵守存档数限制与保存失败保护。
 
-写前比较最近读到的原文，防止静默覆盖另一窗口。失败的保存保持内存结果、锁住新行动，重试只写同一结果，不重跑模型；未保存时阻止原生关闭，并延后因套组切换而卸载。并发冲突单独提示，明确确认放弃本窗口未保存变化后才重新读取，不能用重试盲目覆盖。日常 ConversationStore、套组 manifest 与导出内容均不包含剧情状态。
+写前比较最近读到的原文，防止静默覆盖另一窗口。失败的保存保持内存结果、锁住新行动，重试只写同一结果，不重跑模型；未保存时阻止原生关闭，桌面套组切换不会卸载 controller 或丢弃内存结果。并发冲突单独提示，明确确认放弃本窗口未保存变化后才重新读取，不能用重试盲目覆盖。日常 ConversationStore、套组 manifest 与导出内容均不包含剧情状态。
 
 补充笔记允许删除和编辑，但传给模型时标注为非权威用户数据。进度中的铜币、物品、地点和剧情结局始终来自重放结果。
 

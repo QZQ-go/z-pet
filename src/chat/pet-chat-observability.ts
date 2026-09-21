@@ -45,6 +45,7 @@ export type AppendAiChatTraceInput = Omit<AiChatTraceEvent, "id" | "createdAt" |
 export interface AiChatTraceStore {
   append(input: AppendAiChatTraceInput): AiChatTraceEvent;
   listRecent(limit?: number): AiChatTraceEvent[];
+  flush(): void;
   clear(): void;
 }
 
@@ -57,6 +58,9 @@ export interface CreateAiChatTraceStoreOptions {
   now?: () => Date;
   storage?: AiChatTraceStorage | null;
   storageKey?: string;
+  persistDelayMs?: number;
+  setTimeout?: (handler: () => void, timeout: number) => unknown;
+  clearTimeout?: (handle: unknown) => void;
 }
 
 const DEFAULT_TRACE_CAPACITY = 200;
@@ -200,8 +204,14 @@ export function createAiChatTraceStore(options: CreateAiChatTraceStoreOptions = 
   const now = options.now ?? (() => new Date());
   const storage = options.storage ?? null;
   const storageKey = options.storageKey ?? DEFAULT_TRACE_STORAGE_KEY;
+  const persistDelayMs = Math.max(0, options.persistDelayMs ?? 250);
+  const scheduleTimeout = options.setTimeout ?? globalThis.setTimeout;
+  const cancelTimeout = options.clearTimeout
+    ?? ((handle: unknown) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>));
   const events: AiChatTraceEvent[] = readPersistedTraceEvents(storage, storageKey)
     .slice(-capacity);
+  let persistTimer: unknown;
+  let persistenceDirty = false;
 
   function readMergedEvents(): AiChatTraceEvent[] {
     const persistedEvents = readPersistedTraceEvents(storage, storageKey);
@@ -219,6 +229,31 @@ export function createAiChatTraceStore(options: CreateAiChatTraceStoreOptions = 
     );
   }
 
+  function flush(): void {
+    if (persistTimer !== undefined) {
+      cancelTimeout(persistTimer);
+      persistTimer = undefined;
+    }
+    if (!persistenceDirty) {
+      return;
+    }
+    const mergedEvents = readMergedEvents().slice(-capacity);
+    events.splice(0, events.length, ...mergedEvents);
+    writePersistedTraceEvents(storage, storageKey, events);
+    persistenceDirty = false;
+  }
+
+  function schedulePersistence(): void {
+    persistenceDirty = true;
+    if (!storage || persistTimer !== undefined) {
+      return;
+    }
+    persistTimer = scheduleTimeout(() => {
+      persistTimer = undefined;
+      flush();
+    }, persistDelayMs);
+  }
+
   return {
     append(input) {
       const event: AiChatTraceEvent = {
@@ -230,12 +265,11 @@ export function createAiChatTraceStore(options: CreateAiChatTraceStoreOptions = 
         payloadSummary: sanitizeAiChatTracePayloadSummary(input.payloadSummary),
       };
 
-      const mergedEvents = [...readMergedEvents(), event];
-      events.splice(0, events.length, ...mergedEvents);
+      events.push(event);
       if (events.length > capacity) {
         events.splice(0, events.length - capacity);
       }
-      writePersistedTraceEvents(storage, storageKey, events);
+      schedulePersistence();
 
       return event;
     },
@@ -250,7 +284,13 @@ export function createAiChatTraceStore(options: CreateAiChatTraceStoreOptions = 
       const normalizedLimit = Math.max(0, Math.floor(limit));
       return latestEvents.slice(Math.max(0, latestEvents.length - normalizedLimit));
     },
+    flush,
     clear() {
+      if (persistTimer !== undefined) {
+        cancelTimeout(persistTimer);
+        persistTimer = undefined;
+      }
+      persistenceDirty = false;
       events.splice(0, events.length);
       try {
         storage?.removeItem(storageKey);

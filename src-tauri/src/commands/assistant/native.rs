@@ -372,7 +372,8 @@ fn scan(
                 let relative = child
                     .strip_prefix(&parsed.path)
                     .unwrap_or(&child)
-                    .to_string_lossy();
+                    .to_string_lossy()
+                    .replace(std::path::MAIN_SEPARATOR, "/");
                 if pattern
                     .as_ref()
                     .is_some_and(|p| !p.is_match(&relative) && !p.is_match(&name))
@@ -399,7 +400,8 @@ fn scan(
             let relative = path
                 .strip_prefix(&parsed.path)
                 .unwrap_or(&path)
-                .to_string_lossy();
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/");
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             if pattern
                 .as_ref()

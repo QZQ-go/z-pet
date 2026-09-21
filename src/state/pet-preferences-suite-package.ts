@@ -1,6 +1,7 @@
 import {
   sanitizePetPreferences,
 } from './pet-preferences-migration';
+import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
 import {
   cloneGalleryItems,
   createFallbackSuite,
@@ -66,7 +67,7 @@ export function importPetSuitePackage(
       triggerBindings: portableSuite.triggerBindings,
     }),
     ...(options.trustImportedPersona && aiPersona
-      ? { aiPersona }
+      ? { aiPersona: createPortablePetAiPersona(aiPersona) }
       : {}),
     galleryItems: cloneGalleryItems(portableSuite.galleryItems),
   };

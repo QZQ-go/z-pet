@@ -1,34 +1,8 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest';
-import { createPetStageVisualSnapshot, type PetVisualSlot } from '../asset-store/pet-appearance';
+import { createPetStageVisualSnapshot } from '../asset-store/pet-appearance';
 import { renderPetMotionLayerStack, renderPetStage, renderPetSubjectStage } from './pet-stage';
-
-function createStageAppearancePreviewSources(
-  overrides: Partial<Record<PetVisualSlot, string>> = {},
-): Record<PetVisualSlot, string> {
-  return {
-    idle: '/src/assets/pet-idle.webp',
-    working: '/src/assets/pet-working.webp',
-    'rest-phone': '/src/assets/pet-rest-phone.webp',
-    'rest-tiptoe': '/src/assets/pet-rest-tiptoe.webp',
-    'rest-popsicle': '/src/assets/pet-rest-popsicle.webp',
-    'rest-looking': '/src/assets/pet-rest-looking.webp',
-    'feedback-head-pat': '/src/assets/pet-feedback-head-pat.webp',
-    'feedback-shy': '/src/assets/pet-feedback-shy.webp',
-    'feedback-phone-call': '/src/assets/pet-feedback-phone-call.webp',
-    'feedback-thinking': '/src/assets/pet-feedback-thinking.webp',
-    expression: '/src/assets/pet-expression.webp',
-    'expression-singing': '/src/assets/pet-expression-singing.webp',
-    'expression-crying': '/src/assets/pet-expression-crying.webp',
-    'expression-angry': '/src/assets/pet-expression-angry.webp',
-    'expression-happy': '/src/assets/pet-expression-happy.webp',
-    'expression-sleepy': '/src/assets/pet-expression-sleepy.webp',
-    'expression-smug': '/src/assets/pet-expression-smug.webp',
-    'expression-confused': '/src/assets/pet-expression-confused.webp',
-    ...overrides,
-  };
-}
 
 function renderStageDocument(markup: string): HTMLElement {
   const root = document.createElement('div');
@@ -104,7 +78,6 @@ describe('pet-stage', () => {
       }),
     });
 
-    const settingsPanelIndex = markup.indexOf('class="pet-settings-panel" hidden');
     const centralStageIndex = markup.indexOf('class="pet-central-stage"');
     const subjectFrameIndex = markup.indexOf('class="pet-subject-frame" data-pet-subject-frame');
     const petCardIndex = markup.indexOf('class="pet-card pet-card--idle pet-card--front-visible"');
@@ -114,8 +87,8 @@ describe('pet-stage', () => {
     expect(markup).toContain('class="pet-stage pet--idle"');
     expect(markup).toContain('class="pet-central-stage"');
     expect(markup).toContain('class="pet-subject-frame" data-pet-subject-frame');
-    expect(settingsPanelIndex).toBeGreaterThan(-1);
-    expect(centralStageIndex).toBeGreaterThan(settingsPanelIndex);
+    expect(markup).not.toContain('pet-settings-panel');
+    expect(centralStageIndex).toBeGreaterThan(-1);
     expect(subjectFrameIndex).toBeGreaterThan(centralStageIndex);
     expect(petCardIndex).toBeGreaterThan(subjectFrameIndex);
     expect(resizeOverlayIndex).toBeGreaterThan(centralStageIndex);
@@ -302,83 +275,6 @@ describe('pet-stage', () => {
     expect(visualFrameIndex).toBeGreaterThan(-1);
     expect(resizeActionsIndex).toBeGreaterThan(visualFrameIndex);
     expect(scaleLabelIndex).toBeGreaterThan(resizeActionsIndex);
-  });
-
-  it('keeps the embedded settings panel focused on rest controls and assets without divider controls', () => {
-    const markup = renderPetStage({
-      visualSnapshot: createPetStageVisualSnapshot({
-        mode: 'idle',
-        frontAssetSrc: '/src/assets/pet-idle.webp',
-        backAssetSrc: '/src/assets/pet-working.webp',
-      }),
-      settingsUi: {
-        isOpen: true,
-        idleRestDelayMs: 20_000,
-        restDurationMs: 5_000,
-        performancePowerMode: 'low-power',
-        appearancePreviewSources: createStageAppearancePreviewSources(),
-        customizedSlots: {},
-      },
-    });
-
-    const restIndex = markup.indexOf('<h3>摸鱼节奏</h3>');
-    const dividerIndex = markup.indexOf('<h3>分割线调整</h3>');
-    const assetsIndex = markup.indexOf('<h3>角色素材</h3>');
-
-    expect(restIndex).toBeGreaterThan(-1);
-    expect(dividerIndex).toBe(-1);
-    expect(assetsIndex).toBeGreaterThan(restIndex);
-    expect(markup).not.toContain('data-setting="divider-percent"');
-    expect(markup).not.toContain('data-setting-output="divider-head"');
-    expect(markup).not.toContain('data-setting-output="divider-body"');
-    expect(markup).not.toContain('头部区域：35%');
-    expect(markup).not.toContain('其他区域：65%');
-    expect(markup).not.toContain('当前仅保存本地设置');
-    expect(markup).toContain('data-setting="performance-power-mode"');
-    expect(markup).toContain('value="low-power" checked');
-    expect(markup).toContain('data-settings-preview="expression"');
-    expect(markup).toContain('data-settings-input="expression"');
-    expect(markup).toContain('data-settings-status="expression"');
-    expect(markup).toContain('data-slot="expression"');
-    expect(markup).toContain('data-settings-preview="expression-singing"');
-    expect(markup).toContain('data-settings-preview="expression-crying"');
-    expect(markup).toContain('data-settings-preview="expression-angry"');
-    expect(markup).not.toContain('data-settings-preview="expression-angry-2"');
-    expect(markup).toContain('表情');
-  });
-
-  it('renders blank settings asset previews without an empty image src', () => {
-    const markup = renderPetStage({
-      visualSnapshot: createPetStageVisualSnapshot({
-        mode: 'idle',
-        frontAssetSrc: '/src/assets/pet-idle.webp',
-        backAssetSrc: '/src/assets/pet-working.webp',
-      }),
-      settingsUi: {
-        isOpen: true,
-        idleRestDelayMs: 20_000,
-        restDurationMs: 5_000,
-        performancePowerMode: 'default',
-        appearancePreviewSources: createStageAppearancePreviewSources({
-          expression: '',
-        }),
-        customizedSlots: {},
-      },
-    });
-    const root = renderStageDocument(markup);
-    const expressionPreview = root.querySelector<HTMLImageElement>(
-      'img[data-settings-preview="expression"]',
-    );
-    const emptyPreview = root.querySelector<HTMLElement>(
-      '[data-settings-empty-preview="expression"]',
-    );
-
-    expect(expressionPreview).not.toBeNull();
-    expect(expressionPreview?.hasAttribute('src')).toBe(false);
-    expect(expressionPreview?.hidden).toBe(true);
-    expect(emptyPreview).not.toBeNull();
-    expect(emptyPreview?.hidden).toBe(false);
-    expect(emptyPreview?.textContent).toContain('未配置素材');
   });
 
   it('keeps the resize overlay hidden when edit mode is off', () => {

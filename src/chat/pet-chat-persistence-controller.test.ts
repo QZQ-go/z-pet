@@ -32,4 +32,45 @@ describe('session model persistence', () => {
 		expect(saved.updatedAt).toBe('2026-09-16T02:00:00.000Z');
 		expect(controller.hasLocalConversationChanges).toBe(true);
 	});
+
+	it('coalesces bursty streamed content into one latest-message write', async () => {
+		vi.useFakeTimers();
+		try {
+			const store = createMemoryConversationStore();
+			const session: PetChatSession = {
+				id: 'session-stream', title: '流式会话', titleSource: 'default', messages: [],
+				createdAt: 1, updatedAt: 1,
+			};
+			const message = {
+				id: 'message-stream', role: 'pet' as const, text: '', includeInAiHistory: true, createdAt: 2,
+			};
+			session.messages.push(message);
+			const controller = createPetChatPersistenceController({
+				conversationStore: store,
+				getSessionById: () => session,
+				messageContentWriteDelayMs: 300,
+			});
+			controller.persistSessionCreated(session);
+			controller.persistMessageAppended(session, message);
+			await controller.flush();
+			const updateMessageContent = vi.spyOn(store, 'updateMessageContent');
+
+			for (let index = 1; index <= 1_000; index += 1) {
+				message.text = `chunk-${index}`;
+				session.updatedAt = index + 2;
+				controller.persistMessageContent(session, message);
+			}
+
+			expect(updateMessageContent).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(300);
+			await controller.flush();
+			expect(updateMessageContent).toHaveBeenCalledTimes(1);
+			expect(updateMessageContent).toHaveBeenLastCalledWith(expect.objectContaining({
+				messageId: 'message-stream',
+				content: 'chunk-1000',
+			}));
+		} finally {
+			vi.useRealTimers();
+		}
+	});
 });

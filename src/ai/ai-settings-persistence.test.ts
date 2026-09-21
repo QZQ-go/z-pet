@@ -4,8 +4,9 @@ import {
 	AI_SETTINGS_APP_STORE_PATH,
 	type AiSettingsAppStoreLike,
 	createTauriAppScopedAiSettingsStore,
+	createStoredAiSettingsState,
 } from "./ai-settings-persistence";
-import { AI_SETTINGS_KEY } from "./ai-settings-store";
+import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from "./ai-settings-store";
 
 function createStorageStub(): Pick<Storage, "getItem" | "setItem"> {
 	const map = new Map<string, string>();
@@ -38,6 +39,61 @@ function createAppStoreStub(seed: Record<string, unknown> = {}): AiSettingsAppSt
 }
 
 describe("AI settings app-scoped persistence", () => {
+	test("rolls back a failed backup replacement without publishing imported settings", async () => {
+		const previous = createStoredAiSettingsState(createMemoryAiSettingsStore({
+			configurations: [{ id: "existing", providerId: "openai", modelId: "original-model" }],
+		}));
+		const replacement = createStoredAiSettingsState(createMemoryAiSettingsStore({
+			configurations: [...previous.configurations, { id: "imported", providerId: "anthropic", modelId: "imported-model" }],
+		}));
+		const appStore = createAppStoreStub({ state: previous });
+		let persisted = previous;
+		appStore.save = vi.fn()
+			.mockRejectedValueOnce(new Error("disk full"))
+			.mockImplementation(async () => { persisted = structuredClone(appStore.state.state) as typeof previous; });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+		const listener = vi.fn();
+		const unsubscribe = store.subscribe!(listener);
+
+		await expect(store.replaceState!(replacement, previous)).rejects.toThrow("could not be saved");
+
+		expect(createStoredAiSettingsState(store)).toEqual(previous);
+		expect(appStore.state.state).toEqual(previous);
+		expect(persisted).toEqual(previous);
+		expect(listener).not.toHaveBeenCalled();
+		expect(appStore.save).toHaveBeenCalledTimes(2);
+		await store.replaceState!(replacement, previous);
+		expect(createStoredAiSettingsState(store)).toEqual(replacement);
+		expect(persisted).toEqual(replacement);
+		expect(listener).toHaveBeenCalledTimes(1);
+		unsubscribe();
+	});
+
+	test("rejects a stale expected state and preserves another window's connection changes", async () => {
+		const initial = createStoredAiSettingsState(createMemoryAiSettingsStore({
+			configurations: [{ id: "existing", providerId: "openai", modelId: "original-model" }],
+		}));
+		const appStore = createAppStoreStub({ state: initial });
+		const store = await createTauriAppScopedAiSettingsStore({ loadStore: async () => appStore });
+		const expected = createStoredAiSettingsState(store);
+		const external = createStoredAiSettingsState(createMemoryAiSettingsStore({
+			...initial,
+			configurations: [...initial.configurations, { id: "other-window", providerId: "anthropic", modelId: "remote-model" }],
+		}));
+		appStore.state.state = external;
+		const replacement = createStoredAiSettingsState(createMemoryAiSettingsStore({
+			...initial,
+			configurations: [...initial.configurations, { id: "imported", providerId: "gemini", modelId: "import-model" }],
+		}));
+
+		await expect(store.replaceState!(replacement, expected)).rejects.toThrow("changed during backup import");
+
+		expect(appStore.state.state).toEqual(external);
+		expect(appStore.save).not.toHaveBeenCalled();
+		await store.refresh!();
+		expect(createStoredAiSettingsState(store)).toEqual(external);
+	});
+
 	test("migrates legacy WebView-local AI settings into the Tauri app store", async () => {
 		const legacyStorage = createStorageStub();
 		const appStore = createAppStoreStub();
@@ -140,6 +196,25 @@ describe("AI settings app-scoped persistence", () => {
 		});
 		expect(JSON.stringify(appStore.state)).toContain("gemini-2.5-flash");
 		expect(JSON.stringify(appStore.state)).not.toContain("secret-key-that-must-not-persist");
+	});
+
+	test("flush awaits queued writes and reports the latest disk failure", async () => {
+		const appStore = createAppStoreStub();
+		appStore.save = vi.fn()
+			.mockRejectedValueOnce(new Error("disk full"))
+			.mockImplementation(async () => undefined);
+		const store = await createTauriAppScopedAiSettingsStore({
+			loadStore: async () => appStore,
+		});
+
+		await expect(store.flush!()).resolves.toBeUndefined();
+
+		store.saveConfiguration({ providerId: "openai", modelId: "flush-model" });
+		await expect(store.flush!()).rejects.toThrow("disk full");
+
+		store.saveConfiguration({ providerId: "openai", modelId: "flush-model-retry" });
+		await expect(store.flush!()).resolves.toBeUndefined();
+		expect(appStore.save).toHaveBeenCalledTimes(2);
 	});
 
 	test("persists title task model references without provider raw payload or credentials", async () => {

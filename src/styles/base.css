@@ -35,11 +35,6 @@
   --pet-menu-danger: rgba(104, 61, 48, 0.82);
   --pet-menu-danger-hover: #cf2d56;
   --pet-overlay-stroke: rgba(255, 255, 255, 0.42);
-  --pet-settings-fill: rgba(250, 251, 255, 0.82);
-  --pet-settings-shadow: 0 22px 50px rgba(15, 23, 42, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.66);
-  --pet-settings-border: rgba(148, 163, 184, 0.22);
-  --pet-settings-muted: rgba(71, 85, 105, 0.82);
-  --pet-settings-track: rgba(191, 219, 254, 0.7);
   font-family: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
   color: #111;
   background: transparent;
@@ -68,4 +63,3 @@ body[data-playground-selection="text"] {
 	user-select: text;
 	-webkit-user-select: text;
 }
-

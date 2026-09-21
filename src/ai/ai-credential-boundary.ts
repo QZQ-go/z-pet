@@ -1,4 +1,5 @@
 import type { AiChatErrorKind } from "./ai-chat-events"
+import { isBackupAiCredentialRef } from "./ai-credential-store"
 
 export type AiCredentialSource = "stored" | "env"
 
@@ -19,6 +20,7 @@ export type AiCredentialResult = AiCredentialAvailableResult | AiCredentialMissi
 
 export type ResolveAiCredentialInput = {
   providerId: string
+  credentialRef?: string
   storedKey?: string
   env: Readonly<Record<string, string | undefined>>
   envVarNames: readonly string[]
@@ -40,7 +42,7 @@ export function resolveAiCredential(input: ResolveAiCredentialInput): AiCredenti
     }
   }
 
-  for (const envVarName of input.envVarNames) {
+  for (const envVarName of isBackupAiCredentialRef(input.credentialRef) ? [] : input.envVarNames) {
     const envKey = normalizeCredential(input.env[envVarName])
 
     if (envKey) {

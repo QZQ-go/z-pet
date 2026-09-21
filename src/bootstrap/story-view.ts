@@ -3,19 +3,21 @@ import { readAiCredentialStatus, resolveAiChatReadiness, type AiChatReadiness } 
 import { createTauriAppScopedAiSettingsStore } from '../ai/ai-settings-persistence';
 import { createStorageAiSettingsStore, resolveAiModelSelection, type AiSettingsSnapshot, type AiSettingsStore } from '../ai/ai-settings-store';
 import { loadPetPreferences, PREFERENCES_KEY } from '../state/pet-preferences';
-import { resolveActiveSuiteCompanionIdentity } from '../state/pet-suite-companion-identity';
-import { resolveActivePetStorySuite } from '../story/pet-story-availability';
+import { loadPetStoryCompanion, rememberPetStoryCompanion, resolvePetStoryCompanion, type PetStoryCompanion } from '../story/pet-story-availability';
 import { mountPetStoryApp } from '../story/pet-story-app';
 import { createPetStoryResponder } from '../story/pet-story-responder';
 import { activatePetStoryWindow } from '../shell/pet-story-window';
 import { openPetConsoleWindow } from '../shell/pet-console-window';
 
-export async function mountStoryView(root: HTMLElement): Promise<void> {
+export async function mountStoryView(
+  root: HTMLElement,
+  storage: Pick<Storage, 'getItem' | 'setItem'> = window.localStorage,
+): Promise<void> {
   const native = '__TAURI_INTERNALS__' in window;
   let disposed = false;
   let revision = 0;
   let mounted: Awaited<ReturnType<typeof mountPetStoryApp>> | undefined;
-  let suiteId: string | undefined;
+  let companion: PetStoryCompanion;
   let readiness: AiChatReadiness = { status: 'checking', message: '正在检查 AI 配置…' };
   let preparedSettings: AiSettingsSnapshot | undefined;
   let settingsStore: AiSettingsStore;
@@ -32,42 +34,48 @@ export async function mountStoryView(root: HTMLElement): Promise<void> {
     if (mounted?.hasUnsavedChanges()) { event.preventDefault(); event.returnValue = ''; return; }
     dispose();
   }
+  function setReadiness(next: AiChatReadiness) {
+    const changed = next.status !== readiness.status || next.message !== readiness.message || next.retryable !== readiness.retryable;
+    readiness = next;
+    if (changed) mounted?.refresh();
+  }
   async function refreshReadiness(): Promise<boolean> {
     try { await settingsStore.refresh?.(); } catch {
-      readiness = { status: 'blocked', message: '暂时无法读取 AI 配置，请稍后重试', retryable: true };
-      mounted?.refresh(); return false;
+      setReadiness({ status: 'blocked', message: '暂时无法读取 AI 配置，请稍后重试', retryable: true });
+      return false;
     }
     const settings = resolveAiModelSelection(settingsStore);
-    readiness = resolveAiChatReadiness(settings, settings ? await readAiCredentialStatus(settings) : 'missing');
     preparedSettings = settings;
-    mounted?.refresh();
+    setReadiness(resolveAiChatReadiness(settings, settings ? await readAiCredentialStatus(settings) : 'missing'));
     return readiness.status === 'ready';
   }
-  async function mountSuite() {
+  function refreshCompanion() {
+    companion = resolvePetStoryCompanion(loadPetPreferences(storage), companion);
+    rememberPetStoryCompanion(storage, companion);
+    mounted?.setCompanionNotice(companion.notice);
+  }
+  async function mountStory() {
     const currentRevision = ++revision;
     mounted?.dispose(); mounted = undefined;
-    const preferences = loadPetPreferences(window.localStorage);
-    const storySuite = resolveActivePetStorySuite(preferences);
-    const identity = resolveActiveSuiteCompanionIdentity(preferences);
-    suiteId = storySuite?.id;
-    if (!storySuite || identity.suiteId !== storySuite.id) {
-      root.innerHTML = '<main class="pet-story-window"><div class="pet-story-window__titlebar" data-tauri-drag-region aria-hidden="true"></div><section class="pet-story-window__workspace"><p role="status">当前桌宠没有可用的异闻。请在控制台切换到小Z。</p></section></main>';
-      if (native) await getCurrentWindow().show();
-      return;
-    }
+    const preferences = loadPetPreferences(storage);
+    companion = loadPetStoryCompanion(preferences, storage);
+    rememberPetStoryCompanion(storage, companion);
+    let submissionCompanion = companion;
     const app = mountPetStoryApp(root, {
-      suiteId: storySuite.id,
-      storage: window.localStorage,
+      suiteId: companion.saveSuiteId,
+      companionNotice: companion.notice,
+      storage,
       getReadiness: () => readiness,
       async prepareSubmission() {
-        if (resolveActivePetStorySuite(loadPetPreferences(window.localStorage))?.id !== suiteId) {
-          void mountSuite(); return false;
-        }
+        if (disposed) return false;
+        refreshCompanion();
+        // All stages in one turn share this persona, even if preferences change.
+        submissionCompanion = companion;
         return refreshReadiness();
       },
       createResponder: async (purpose) => createPetStoryResponder({
         aiSettingsStore: settingsStore, aiSettings: preparedSettings,
-        suiteId: storySuite.id, aiPersona: identity.aiPersona, purpose,
+        suiteId: submissionCompanion.saveSuiteId, aiPersona: submissionCompanion.aiPersona, purpose,
       }),
       onConfigure: () => { void openPetConsoleWindow({ section: 'ai' }); },
     });
@@ -78,18 +86,17 @@ export async function mountStoryView(root: HTMLElement): Promise<void> {
     // Reveal only this window; daily chat/work and desktop presence are independent.
     await activatePetStoryWindow();
   }
-  function onStorage(event: StorageEvent) { if (event.key === PREFERENCES_KEY) void checkSuite(); }
-  async function checkSuite() {
+  function onStorage(event: StorageEvent) { if (event.key === PREFERENCES_KEY) void checkCompanion(); }
+  async function checkCompanion() {
     if (disposed) return;
-    if (mounted?.hasUnsavedChanges()) { mounted.refresh(); return; }
-    if (resolveActivePetStorySuite(loadPetPreferences(window.localStorage))?.id !== suiteId) await mountSuite();
-    else if (mounted && !mounted.isBusy()) await refreshReadiness();
+    refreshCompanion();
+    if (mounted && !mounted.isBusy()) await refreshReadiness();
   }
-  function onFocus() { void checkSuite(); }
+  function onFocus() { void checkCompanion(); }
   try {
     settingsStore = native
-      ? await createTauriAppScopedAiSettingsStore({ legacyStorage: window.localStorage })
-      : createStorageAiSettingsStore(window.localStorage);
+      ? await createTauriAppScopedAiSettingsStore({ legacyStorage: storage })
+      : createStorageAiSettingsStore(storage);
     window.addEventListener('beforeunload', onBeforeUnload);
     window.addEventListener('storage', onStorage);
     window.addEventListener('focus', onFocus);
@@ -100,7 +107,7 @@ export async function mountStoryView(root: HTMLElement): Promise<void> {
         else dispose();
       }));
     }
-    await mountSuite();
+    await mountStory();
   } catch {
     dispose();
     root.innerHTML = '<main class="pet-story-window"><div class="pet-story-window__titlebar" data-tauri-drag-region aria-hidden="true"></div><section class="pet-story-window__workspace"><p role="status">异闻簿暂时无法打开。原有旅途已保留。</p></section></main>';

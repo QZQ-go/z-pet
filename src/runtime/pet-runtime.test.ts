@@ -1742,10 +1742,107 @@ describe("pet-runtime", () => {
       const start: AiChatPresenceFeedbackSignal = {
         type: "presence-started", slot, conversationId: "chat", messageId: "reply-1",
       };
-      return { runtime, presentation, start, model, disconnect: () => { connected = false; } };
+      return { runtime, presentation, start, model, harness, disconnect: () => { connected = false; } };
     }
 
-    it.each([false, true])("keeps the same working animation between tools and streamed text (preface: %s)", async (preface) => {
+    it("hands the working entry back to continuous motion while keeping its visual and presence lease", async () => {
+      const { runtime, harness } = setup("working", "working");
+      const materialModel = createDesktopPetActionEditorModel({
+        appearanceSources: {},
+        actionGroupSettings: {},
+        actionGroupMaterialPools: [{
+          actionGroupId: "working",
+          coverAssetRef: { type: "user", assetId: "user:working-a" },
+          materialRefs: [
+            { assetRef: { type: "user", assetId: "user:working-a" }, enabled: true },
+            { assetRef: { type: "user", assetId: "user:working-b" }, enabled: true },
+          ],
+          resolvedMaterialSources: {
+            "user:working-a": "asset://local/working-a.webp",
+            "user:working-b": "asset://local/working-b.webp",
+          },
+        }],
+      });
+      await runtime.dispatch({ type: "update-action-groups", actionGroups: materialModel.actionGroups });
+      runtime.setPerformanceProfile(DEFAULT_PET_PERFORMANCE_PROFILE);
+      const target = { actionToken: "working", actionGroupId: "working", presenceLeaseId: "chat" } as const;
+      await runtime.dispatch({ type: "play-action-group", ...target });
+      const entry = runtime.getAnimationProjection();
+      const assetKey = runtime.getDiagnosticSnapshot().assetKey;
+      expect(entry).toMatchObject({ actionId: "stumble-bounce", playbackMode: "once", durationMs: 980 });
+
+      await vi.advanceTimersByTimeAsync(entry.durationMs! - 1);
+      expect(harness.stage.dataset.petAppliedActionId).toBe("stumble-bounce");
+      expect(harness.stage.dataset.petIdleMotion).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(runtime.getDiagnosticSnapshot()).toMatchObject({
+        mode: "working", visualSlot: "working", actionToken: "working", actionGroupId: "working", assetKey,
+      });
+      expect(harness.stage.dataset.petAppliedActionId).toBeUndefined();
+      expect(harness.stage.dataset.petEffectPresets).toBeUndefined();
+      expect(harness.stage.dataset.petPlaybackMode).toBeUndefined();
+      expect(harness.stage.dataset.petIdleMotion).toBe("active");
+      expect(harness.stage.dataset.petIdleMotionMode).toBe("working");
+      const sustained = runtime.getAnimationProjection();
+      expect(sustained).toEqual({
+        ...entry, generation: entry.generation + 1, actionId: null, playbackMode: null, durationMs: null, effectPresets: [],
+      });
+      const initialTransform = harness.stage.style.getPropertyValue("--pet-idle-transform");
+      expect(initialTransform).toBe("translateY(0px) rotate(0deg) scale(1)");
+      await vi.advanceTimersByTimeAsync(128);
+      const movingTransform = harness.stage.style.getPropertyValue("--pet-idle-transform");
+      expect(movingTransform).not.toBe(initialTransform);
+
+      expect(await runtime.dispatch({ type: "renew-action-group-presence", ...target })).toMatchObject({ status: "accepted" });
+      expect(runtime.getAnimationProjection()).toEqual(sustained);
+      expect(harness.stage.style.getPropertyValue("--pet-idle-transform")).toBe(movingTransform);
+      expect(await runtime.dispatch({ type: "stop-action-group", ...target })).toMatchObject({ status: "accepted", mode: "idle" });
+      await runtime.dispatch({ type: "play-action-group", ...target, presenceLeaseId: "next-chat" });
+      expect(runtime.getDiagnosticSnapshot().assetKey).not.toBe(assetKey);
+      runtime.detach();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("preserves a customized working loop until its presence ends", async () => {
+      const { runtime, harness } = setup("working", "working");
+      await runtime.dispatch({ type: "update-selected-applied-actions", selectedAppliedActionIds: { working: "soft-breath" } });
+      const target = { actionToken: "working", actionGroupId: "working", presenceLeaseId: "chat" } as const;
+      await runtime.dispatch({ type: "play-action-group", ...target });
+      const loop = runtime.getAnimationProjection();
+      expect(loop).toMatchObject({ actionId: "soft-breath", playbackMode: "loop" });
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
+      expect(await runtime.dispatch({ type: "renew-action-group-presence", ...target })).toMatchObject({ status: "accepted" });
+      expect(runtime.getAnimationProjection()).toEqual(loop);
+      expect(harness.stage.dataset.petAppliedActionId).toBe("soft-breath");
+      expect(harness.stage.dataset.petIdleMotion).toBeUndefined();
+      await runtime.dispatch({ type: "stop-action-group", ...target });
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      runtime.detach();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("does not let an interrupted working entry complete a later round's entry", async () => {
+      const { runtime, harness } = setup("working", "working");
+      const target = { actionToken: "working", actionGroupId: "working" } as const;
+      await runtime.dispatch({ type: "play-action-group", ...target, presenceLeaseId: "old" });
+      const duration = runtime.getAnimationProjection().durationMs!;
+      await vi.advanceTimersByTimeAsync(800);
+      await runtime.dispatch({ type: "stop-action-group", ...target, presenceLeaseId: "old" });
+      await runtime.dispatch({ type: "play-action-group", ...target, presenceLeaseId: "new" });
+      const nextEntry = runtime.getAnimationProjection();
+      await vi.advanceTimersByTimeAsync(duration - 800);
+      expect(runtime.getAnimationProjection()).toEqual(nextEntry);
+      expect(harness.stage.dataset.petAppliedActionId).toBe("stumble-bounce");
+      await vi.advanceTimersByTimeAsync(800);
+      expect(harness.stage.dataset.petAppliedActionId).toBeUndefined();
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("working");
+      expect(await runtime.dispatch({ type: "stop-action-group", ...target, presenceLeaseId: "new" })).toMatchObject({ status: "accepted", mode: "idle" });
+      runtime.detach();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each([false, true])("plays one working entry then sustains it between tools and streamed text (preface: %s)", async (preface) => {
       const { runtime, presentation } = setup("working", "working");
       let state = createAiChatPresenceFeedbackRouterState();
       const identity = { conversationId: "chat", messageId: "reply-1" };
@@ -1767,11 +1864,14 @@ describe("pet-runtime", () => {
       route({ type: "chat-execution-started", ...identity, executionId: "second", category: "work" });
       await vi.advanceTimersByTimeAsync(20);
       route({ type: "chat-execution-ended", ...identity, executionId: "second", category: "work", outcome: "succeeded" });
-      // Include a long model pause and a heartbeat: neither may replay or replace the visual.
+      // Entry completion may release its motion layer once; tools, text and heartbeats may not replay it.
       await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS + 6_000);
       expect(state.activeRound?.activeExecutionIds.size).toBe(0);
       expect(runtime.getDiagnosticSnapshot().mode).toBe("working");
-      expect(runtime.getAnimationProjection()).toEqual(workingProjection);
+      expect(runtime.getAnimationProjection()).toEqual({
+        ...workingProjection, generation: workingProjection.generation + 1, actionId: null,
+        playbackMode: null, durationMs: null, effectPresets: [],
+      });
       route({ type: "chat-completed", ...identity });
       await vi.advanceTimersByTimeAsync(0);
       expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
@@ -1877,6 +1977,7 @@ describe("pet-runtime", () => {
       await runtime.dispatch({ type: "play-action-group", actionToken: "working" });
       await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS);
       expect(runtime.getDiagnosticSnapshot().mode).toBe("working");
+      expect(runtime.getAnimationProjection()).toMatchObject({ actionId: null, playbackMode: null, effectPresets: [] });
       runtime.detach();
     });
 

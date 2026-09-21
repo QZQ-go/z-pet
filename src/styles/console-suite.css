@@ -145,6 +145,81 @@
   line-height: 1.55;
 }
 
+.pet-console-hatch-review__persona {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pet-console-surface) 55%, transparent);
+}
+
+.pet-console-hatch-review__persona-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pet-console-hatch-review__persona-copy {
+  min-width: 0;
+}
+
+.pet-console-hatch-review__persona-eyebrow {
+  margin: 0 0 2px;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pet-console-hatch-review__persona-title {
+  margin: 0;
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-display);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pet-console-hatch-review__persona-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin: 1px 0 0;
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-body);
+  font-size: 13px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.pet-console-hatch-review__persona-toggle input {
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--pet-ui-accent);
+}
+
+.pet-console-hatch-review__persona-soul {
+  grid-column: 1 / -1;
+}
+
+.pet-console-hatch-review__persona-soul dd {
+  white-space: pre-line;
+}
+
+.pet-console-hatch-review__persona-note {
+  margin: 0;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .pet-console-hatch-review__actions {
   gap: 8px;
 }

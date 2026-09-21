@@ -14,6 +14,12 @@
 
 `docs/navigation/` 的存量调查报告（27 篇）原地保留，作为历史研究输入继续可读。自 2026-09-04 起，新的外部调查、参考资料和第三方文档快照写入 `docs/material/`（默认其 external 子目录，首次使用时创建）；调查中形成的稳定结论按性质提升到 `docs/product/`、`docs/architecture/`、`docs/design/` 或 `docs/KB/`。
 
+## 当前对标基线
+
+[ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md) 将 OpenBitFun、OpenClaw、OpenCode 定为 Agent 产品与架构的一级开源对标。分别重点观察桌面 Agent 工作台与会话投影、长驻 Gateway / 工作空间 / 权限与后台任务、Agent loop / 持久化 / 日志和终端工作流。涉及流式性能、工具生命周期、恢复或诊断时，优先从这三类实现中取证。
+
+Cherry Studio、Open WebUI 等通用 AI Chat 项目仍可用于聊天密度、provider 设置 IA 和管理界面等局部问题，但报告必须写明适用表面，不得将局部 UI 参考扩张为整体 Agent 架构结论。
+
 ## 入库规则
 
 - 外部物料尽量保留来源 URL、获取时间、版本或哈希；不具备时不伪造完整元数据。

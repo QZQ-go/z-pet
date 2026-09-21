@@ -12,6 +12,8 @@ export interface AssistantRoute {
 export interface AssistantCapability {
   available: boolean;
   reason: string | null;
+  shell?: 'bash' | 'powershell';
+  shellIsolation?: 'sandbox' | 'current-user';
 }
 export type AssistantTaskStatus = 'running' | 'waiting-approval' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
@@ -51,6 +53,11 @@ export const ASSISTANT_TOOL_LABELS: Record<string, string> = {
 
 /** Keep provider failures readable without exposing their raw responses. */
 export function assistantOperationFailureMessage(operation: AssistantOperation): string | undefined {
+  if (operation.tool === 'bash' && !operation.ok) {
+    if (operation.code === 'shell-unavailable') return '系统 PowerShell 不可用，请检查 Windows 组件。';
+    if (operation.code === 'shell-supervision-unavailable') return '无法监管命令进程，已停止执行。';
+    if (operation.code === 'user-read-only') return '只读任务请使用文件读取与搜索工具。';
+  }
   if (operation.tool !== 'web_search' || operation.ok || operation.code === 'started') return undefined;
   if (operation.code === 'search-rate-limited') return '搜索次数暂时受限，请稍后再试。';
   if (operation.code === 'search-timeout') return '搜索超时，请稍后再试。';

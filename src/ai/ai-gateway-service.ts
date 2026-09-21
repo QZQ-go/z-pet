@@ -68,6 +68,7 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
       const provider = getAiProvider(chatInput.providerId)
       const credential = resolveAiCredential({
         providerId: provider.id,
+        credentialRef: chatInput.credentialRef,
         storedKey: input.credentialStore.getCredential(chatInput.credentialRef ?? provider.id, provider.id),
         env: input.env,
         envVarNames: provider.credentialEnvVars,
@@ -85,6 +86,7 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
       const provider = getAiProvider(connectionInput.providerId)
       const credential = resolveAiCredential({
         providerId: provider.id,
+        credentialRef: connectionInput.credentialRef,
         storedKey: input.credentialStore.getCredential(connectionInput.credentialRef ?? provider.id, provider.id),
         env: input.env,
         envVarNames: provider.credentialEnvVars,

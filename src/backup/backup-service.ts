@@ -1,0 +1,312 @@
+import { strToU8 } from "fflate";
+import { createStoredAiSettingsState } from "../ai/ai-settings-persistence";
+import { createMemoryAiSettingsStore, type AiSettingsStore, type AiModelSelection } from "../ai/ai-settings-store";
+import type { AiCredentialStore } from "../ai/ai-credential-store";
+import { deleteAppDataAsset, loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import { buildInstalledUserAssetRegistry } from "../asset-store/pet-installed-asset-store";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
+import { exportActivePetSuitePackageArchive, type PetSuitePackageExportDriver } from "../suite/pet-suite-package-export";
+import { importPetSuitePackageBundleWithResult } from "../suite/pet-suite-package-import";
+import { loadPetPreferences, savePetPreferences, sanitizePetPreferences, PREFERENCES_KEY, type PetPreferences, type PetSuite } from "../state/pet-preferences";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { getSystemSuiteTemplate } from "../state/pet-system-suite-template";
+import { findBundledDefaultSuites, getBackupSuites } from "./backup-suites";
+import { BACKUP_MAX_BYTES, BACKUP_MAX_OBJECTS, BackupError, backupContext, exportBackupAiSettings, hashBackupBytes, readBackupArchive, writeBackupArchive, type BackupManifest, type ParsedBackup } from "./backup-format";
+
+export interface BackupPreview {
+  suiteCount: number;
+  connectionCount: number;
+  hasCredentials: boolean;
+}
+interface CredentialSource { id: string; credentialRef: string; providerId: string; legacyProviderId?: string }
+interface CredentialMapping { id: string; credentialRef: string }
+export interface BackupCredentials {
+  seal(password: string, context: string, connections: CredentialSource[]): Promise<string>;
+  restore(envelope: string, password: string, context: string, mappings: CredentialMapping[]): Promise<string>;
+  finish(transactionId: string, rollback: boolean): Promise<void>;
+}
+export interface BackupService {
+  credentialsSupported: boolean;
+  getSummary(): Promise<{ suiteCount: number; connectionCount: number }>;
+  exportBackup(options: { includeCredentials: boolean; password?: string }): Promise<"saved" | "cancelled">;
+  openBackup(): Promise<BackupPreview | null>;
+  importBackup(preview: BackupPreview, password?: string): Promise<void>;
+}
+export interface BackupServiceOptions {
+  preferencesStorage: Pick<Storage, "getItem" | "setItem">;
+  aiSettingsStore: AiSettingsStore;
+  assetDriver: AppDataAssetStoreDriver & PetSuitePackageExportDriver;
+  credentials?: BackupCredentials;
+  open(): Promise<Uint8Array | null>;
+  save(bytes: Uint8Array): Promise<"saved" | "cancelled">;
+  installedAssetRegistry?: InstalledAssetRegistry;
+}
+
+export function createBackupService(options: BackupServiceOptions): BackupService {
+  const { preferencesStorage: storage, aiSettingsStore: aiStore, assetDriver: driver, credentials } = options;
+  const opened = new WeakMap<BackupPreview, { parsed: ParsedBackup; skippedSuites: Set<number> }>();
+  let busy = false;
+  async function exclusive<T>(action: () => Promise<T>): Promise<T> {
+    if (busy) throw new BackupError("备份操作正在进行，请稍候。");
+    busy = true;
+    try { return await action(); }
+    catch (error) {
+      if (error instanceof BackupError) throw error;
+      throw new BackupError("备份操作失败，请检查文件和存储空间后重试。");
+    } finally { busy = false; }
+  }
+  function preferences() { return loadPetPreferences(storage, { installedAssetRegistry: options.installedAssetRegistry }); }
+  return {
+    credentialsSupported: Boolean(credentials),
+    async getSummary() {
+      return exclusive(async () => {
+        await aiStore.refresh?.();
+        return { suiteCount: getBackupSuites(preferences()).length, connectionCount: aiStore.getConfigurations().length };
+      });
+    },
+    exportBackup({ includeCredentials, password = "" }) {
+      return exclusive(async () => {
+        if (includeCredentials && (!credentials || [...password].length < 4 || new TextEncoder().encode(password).length > 1024)) {
+          throw new BackupError("包含 AI 凭据时，请设置至少 4 个字符且不超过 1024 字节的备份密码。");
+        }
+        await aiStore.refresh?.();
+        const snapshot = preferences();
+        const originalConnections = aiStore.getConfigurations();
+        const ai = exportBackupAiSettings(aiStore);
+        const suites = getBackupSuites(snapshot);
+        if (suites.length > BACKUP_MAX_OBJECTS) throw new BackupError("套组超过备份支持的 100 个上限。");
+        const files: Record<string, Uint8Array> = {};
+        const suiteEntries: BackupManifest["suites"] = [];
+        let total = 0;
+        for (const [index, suite] of suites.entries()) {
+          const bytes = await exportActivePetSuitePackageArchive({ ...snapshot,
+            suiteLibrary: { ...snapshot.suiteLibrary, activeSuiteId: suite.id } }, driver);
+          if (!bytes) throw new BackupError("有套组素材缺失，无法完成备份。请检查套组后重试。");
+          total += bytes.length;
+          if (total > BACKUP_MAX_BYTES) throw new BackupError("备份超过 256 MB，请减少套组素材后重试。");
+          const path = `suites/${index}.zpet`;
+          files[path] = bytes;
+          suiteEntries.push({ path, sha256: await hashBackupBytes(bytes) });
+        }
+        const activeSuiteIndex = suites.findIndex((suite) => suite.id === snapshot.suiteLibrary.activeSuiteId);
+        const manifest: BackupManifest = {
+          format: "zpet-backup", version: 2, createdAt: new Date().toISOString(), suites: suiteEntries,
+          activeSuite: activeSuiteIndex < 0 ? null : activeSuiteIndex,
+          preferences: { petScale: snapshot.petScale, performancePowerMode: snapshot.performancePowerMode },
+          ai, credentials: includeCredentials ? "encrypted" : "none",
+        };
+        files["manifest.json"] = strToU8(JSON.stringify(manifest));
+        const envelope = includeCredentials ? await credentials!.seal(password, await backupContext(files),
+          originalConnections.map((connection, index) => ({
+            id: `connection-${index}`, credentialRef: connection.credentialRef, providerId: connection.providerId,
+            ...(connection.servicePresetId === "opencode-go" ? { legacyProviderId: "opencode-go" } : {}),
+          }))) : undefined;
+        return options.save(writeBackupArchive(files, envelope));
+      });
+    },
+    openBackup() {
+      return exclusive(async () => {
+        const bytes = await options.open();
+        if (!bytes) return null;
+        const parsed = await readBackupArchive(bytes);
+        const skippedSuites = await findBundledDefaultSuites(parsed.bundles);
+        const preview: BackupPreview = { suiteCount: parsed.bundles.length - skippedSuites.size,
+          connectionCount: parsed.manifest.ai.connections.length, hasCredentials: Boolean(parsed.envelope) };
+        opened.set(preview, { parsed, skippedSuites });
+        return preview;
+      });
+    },
+    importBackup(preview, password = "") {
+      return exclusive(async () => {
+        const openedBackup = opened.get(preview);
+        if (!openedBackup) throw new BackupError("请重新选择备份文件。");
+        const { parsed: backup, skippedSuites } = openedBackup;
+        if (backup.envelope && !credentials) throw new BackupError("请在桌面应用中导入包含 AI 凭据的备份。");
+        if (!aiStore.replaceState) throw new BackupError("当前环境不支持备份恢复。");
+        const restoreId = `backup-${crypto.randomUUID()}`;
+        const sourceAi = backup.manifest.ai;
+        const idMap = new Map(sourceAi.connections.map((connection, index) => [connection.id, `${restoreId}-${index}`]));
+        const remap = (selection: AiModelSelection | null) => selection
+          ? { configurationId: idMap.get(selection.configurationId)!, modelId: selection.modelId } : null;
+        const connections = sourceAi.connections.map((connection) => ({ ...connection, id: idMap.get(connection.id)!,
+          credentialRef: `ai-connection:${idMap.get(connection.id)!}`, testRevision: 0 }));
+        let credentialTransaction: string | undefined;
+        let previousAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
+        let writtenAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
+        let preferencesWritten = false;
+        let writtenPreferences: string | null = null;
+        let previousPreferences: string | null = null;
+        const packageIds = new Set<string>();
+        const importedSuites: PetSuite[] = [];
+        let restoredActiveSuiteId: string | undefined;
+        try {
+          // Authenticate before installing any assets or publishing connections.
+          if (backup.envelope) credentialTransaction = await credentials!.restore(backup.envelope, password, backup.context,
+            sourceAi.connections.map((connection) => ({ id: connection.id, credentialRef: `ai-connection:${idMap.get(connection.id)!}` })));
+          const stagedPreferences = preferences();
+          for (const [index, bundle] of backup.bundles.entries()) {
+            if (skippedSuites.has(index)) continue;
+            const packageId = `${restoreId}-${index}`;
+            packageIds.add(packageId);
+            const result = await importPetSuitePackageBundleWithResult(stagedPreferences, bundle, driver, { createPackageInstanceId: () => packageId });
+            if (result.status !== "imported") throw new BackupError("套组素材安装失败，请检查可用存储空间后重试。");
+            const imported = result.preferences.suiteLibrary.suites.find((suite) => suite.id === result.importedSuiteId)!;
+            // Backup restore explicitly restores the reviewed persona as well as the visuals.
+            const suiteId = `${restoreId}-suite-${index}`;
+            const source = bundle.manifest.suite.provenance;
+            const suite: PetSuite = { ...imported, id: suiteId,
+              // A backup restores the pet's known template ancestry as well as its content.
+              ...(source?.type === "template-seeded" && getSystemSuiteTemplate(source.templateId)
+                ? { provenance: source } : {}),
+              ...(bundle.manifest.suite.aiPersona ? { aiPersona: bundle.manifest.suite.aiPersona } : {}),
+              galleryItems: imported.galleryItems.map((item) => ({ ...item, suiteId })) };
+            importedSuites.push(suite);
+            if (index === backup.manifest.activeSuite) restoredActiveSuiteId = suiteId;
+          }
+          await aiStore.refresh?.();
+          previousAi = createStoredAiSettingsState(aiStore);
+          previousPreferences = storage.getItem(PREFERENCES_KEY);
+          const latest = preferences();
+          const emptyAi = previousAi.configurations.length === 0 && !previousAi.modelSelectionInitialized;
+          const pristine = emptyAi && isPristinePreferences(latest);
+          const nextAi = createMemoryAiSettingsStore({ ...previousAi, configurations: [...previousAi.configurations, ...connections],
+            ...(pristine ? { defaultChatModel: remap(sourceAi.defaultChatModel), lastUsedModel: remap(sourceAi.lastUsedModel),
+              titleTaskModel: remap(sourceAi.titleTaskModel), modelSelectionInitialized: sourceAi.modelSelectionInitialized } : {}) });
+          writtenAi = createStoredAiSettingsState(nextAi);
+          const registry = buildInstalledUserAssetRegistry(await loadAppDataAssetStoreIndex(driver));
+          const nextPreferences = sanitizePetPreferences({ ...latest, installedAssetRegistry: registry,
+            suiteLibrary: { suites: [...latest.suiteLibrary.suites, ...importedSuites],
+              activeSuiteId: pristine && restoredActiveSuiteId ? restoredActiveSuiteId : latest.suiteLibrary.activeSuiteId },
+            ...(pristine ? { ...backup.manifest.preferences,
+              localAppState: { ...latest.localAppState, petScale: backup.manifest.preferences.petScale } } : {}),
+          });
+          await aiStore.replaceState(writtenAi, previousAi);
+          // Another window can change preferences while assets are being installed or AI settings are saved.
+          if (storage.getItem(PREFERENCES_KEY) !== previousPreferences) throw new BackupError("配置在导入期间发生变化，请重新导入。");
+          savePetPreferences(storage, { ...nextPreferences, installedAssetRegistry: registry });
+          preferencesWritten = true;
+          writtenPreferences = storage.getItem(PREFERENCES_KEY);
+          if (credentialTransaction) await credentials!.finish(credentialTransaction, false);
+          credentialTransaction = undefined;
+          if (options.installedAssetRegistry) Object.assign(options.installedAssetRegistry, registry);
+          opened.delete(preview);
+        } catch (error) {
+          let rollbackFailed = false;
+          let canDeleteAssets = true;
+          if (preferencesWritten) {
+            try {
+              if (storage.getItem(PREFERENCES_KEY) !== writtenPreferences) {
+                rollbackFailed = true;
+                canDeleteAssets = false;
+              }
+              else storage.setItem(PREFERENCES_KEY, previousPreferences ?? JSON.stringify(createDefaultPetPreferences()));
+            }
+            catch { rollbackFailed = true; canDeleteAssets = false; }
+          }
+          if (previousAi && writtenAi) {
+            try {
+              await aiStore.refresh?.();
+              if (JSON.stringify(createStoredAiSettingsState(aiStore)) === JSON.stringify(writtenAi)) {
+                await aiStore.replaceState(previousAi, writtenAi);
+              } else if (JSON.stringify(createStoredAiSettingsState(aiStore)) !== JSON.stringify(previousAi)) rollbackFailed = true;
+            } catch { rollbackFailed = true; }
+          }
+          if (credentialTransaction) {
+            try { await credentials!.finish(credentialTransaction, true); } catch { rollbackFailed = true; }
+          }
+          try {
+            if (canDeleteAssets && packageIds.size) {
+              const index = await loadAppDataAssetStoreIndex(driver);
+              for (const asset of index.assets.filter((asset) => asset.packageId && packageIds.has(asset.packageId))) {
+                await deleteAppDataAsset(driver, asset.assetId);
+              }
+            }
+          } catch { rollbackFailed = true; }
+          if (rollbackFailed) throw new BackupError("导入失败，部分新增数据未能清理。请重新打开应用检查配置后再试。");
+          if (error instanceof BackupError) throw error;
+          if (backup.envelope && !credentialTransaction && !packageIds.size) throw new BackupError("无法解锁 AI 凭据，请检查备份密码，或确认文件没有损坏。");
+          throw new BackupError("备份导入失败，更改已撤回。请检查存储空间后重试。");
+        }
+      });
+    },
+  };
+}
+
+function isPristinePreferences(preferences: PetPreferences): boolean {
+  const defaults = createDefaultPetPreferences();
+  return JSON.stringify(preferences.suiteLibrary) === JSON.stringify(defaults.suiteLibrary)
+    && preferences.petScale === defaults.petScale && preferences.performancePowerMode === defaults.performancePowerMode;
+}
+
+export function createDefaultBackupService(options: {
+  preferencesStorage: Pick<Storage, "getItem" | "setItem">;
+  aiSettingsStore: AiSettingsStore;
+  aiCredentialStore?: AiCredentialStore;
+  installedAssetRegistry?: InstalledAssetRegistry;
+  onImported?: () => void;
+}): BackupService {
+  const native = typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
+  const nativeInvoke = async <T>(command: string, args: Record<string, unknown>): Promise<T> => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return invoke<T>(command, args);
+  };
+  const driver = createTauriAppDataAssetStoreDriver();
+  const service = createBackupService({ ...options, assetDriver: native ? driver : browserAssetDriver(),
+    credentials: native ? {
+      seal: (password, context, connections) => nativeInvoke("backup_seal_credentials", { password, context, connections }),
+      restore: (envelope, password, context, mappings) => nativeInvoke("backup_restore_credentials", { envelope, password, context, mappings }),
+      finish: (transactionId, rollback) => nativeInvoke("backup_finish_credentials", { transactionId, rollback }),
+    } : undefined,
+    async open() {
+      if (!native) return openBrowserBackup();
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const path = await open({ multiple: false, directory: false, filters: [{ name: "Z-Pet 备份", extensions: ["zpetbackup"] }] });
+      if (!path || typeof path !== "string") return null;
+      const bytes = await nativeInvoke<ArrayBuffer | number[]>("backup_read_file", { path });
+      return bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : Uint8Array.from(bytes);
+    },
+    async save(bytes) {
+      const filename = `z-pet-${new Date().toISOString().slice(0, 10)}.zpetbackup`;
+      if (!native) {
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+        const anchor = document.createElement("a"); anchor.href = url; anchor.download = filename; anchor.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return "saved";
+      }
+      const { save } = await import("@tauri-apps/plugin-dialog");
+      const path = await save({ defaultPath: filename, filters: [{ name: "Z-Pet 备份", extensions: ["zpetbackup"] }] });
+      if (!path) return "cancelled";
+      await nativeInvoke("backup_write_file", { path, bytes: Array.from(bytes) });
+      return "saved";
+    },
+  });
+  return { ...service, async importBackup(preview, password) {
+    await service.importBackup(preview, password);
+    // Credential settings own this refresh; backup code never receives the plaintext snapshot.
+    await options.aiCredentialStore?.refresh?.().catch(() => undefined);
+    options.onImported?.();
+  } };
+}
+
+function openBrowserBackup(): Promise<Uint8Array | null> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement("input");
+    input.type = "file"; input.accept = ".zpetbackup";
+    input.addEventListener("cancel", () => resolve(null), { once: true });
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) { resolve(null); return; }
+      if (file.size > BACKUP_MAX_BYTES) { reject(new BackupError("备份超过 256 MB。")); return; }
+      try { resolve(new Uint8Array(await file.arrayBuffer())); } catch { reject(new BackupError("无法读取备份文件。")); }
+    }, { once: true });
+    input.click();
+  });
+}
+
+/** Browser preview has no durable asset store; never claim an image import was persisted. */
+function browserAssetDriver(): AppDataAssetStoreDriver & PetSuitePackageExportDriver {
+  const unavailable = async (): Promise<never> => { throw new BackupError("含自定义素材的备份请在桌面应用中导入。"); };
+  return { readIndexJson: async () => null, readAssetBytes: async () => null,
+    writeIndexJson: unavailable, writeAssetFile: unavailable, deleteAssetFile: unavailable, assetPathToSrc: (path) => path };
+}
