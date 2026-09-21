@@ -1,0 +1,296 @@
+ID: ZP-2026-0067
+Kind: maintenance
+Priority: P1
+Title: Preferences 统一 AppLocalData 持久化与 WebView origin 迁移
+Owner: qzq
+Created: 2026-09-21
+Updated: 2026-09-21
+Scope: preferences, state, tauri, migration, backup
+Source: user-request（流萤套组导入写入错误 WebView origin）
+Parent: -
+Children: -
+External-Issue: -
+Severity: -
+Depends-On: -
+Related: docs/architecture/state/preferences-state.done.md、docs/architecture/state/app-backup.done.md、docs/architecture/assets/pet-suite-package-and-asset-store.done.md、ZP-2026-0057、ZP-2026-0023
+
+# Preferences 统一 AppLocalData 持久化与 WebView origin 迁移
+
+## 当前交接摘要
+
+2026-09-21 已确认当前桌面应用把同一份 `z-pet:preferences` 业务状态分别保存在 WebView origin 对应的 `localStorage` 中。Tauri debug 实例的 `http://localhost:1420` 与打包实例的 `tauri://localhost` 因此拥有不同 SQLite 容器；一次套组导入已经把图片安装进共享 AppLocalData，却把套组 metadata 写进另一 origin，造成“素材存在、离线验证通过、当前应用无套组”的分裂状态。
+
+维护者确认长期方向：像 `~/.codex` 一样使用稳定的应用数据根目录承载本机事实，但不把图片、聊天、诊断、凭据和全部配置塞进单个文件。当前任务已具备目标、范围和验收条件，可以开工。
+
+审阅已补充必须先固定的边界：CAS DTO 与幂等、两种 legacy origin 的候选收集、历史内联图片安装、跨 asset store/preferences 的崩溃恢复、所有消费者迁移和订阅初始化竞态。下一步从 Wave 0 开始固定这些 contract 与夹具；实现过程中不得直接以真实用户目录做测试，也不得用一次性修改 WebKit SQLite 作为产品迁移机制。
+
+## 背景与问题
+
+当前已有较好的领域边界：
+
+- `src/state/pet-preferences.ts` 及同目录 helper 负责 schema、sanitize、migration 与编解码；
+- `src/state/pet-preferences-service.ts` 提供共享内存快照和局部写回；
+- `AppLocalData/pet-images/`、`chat/chat.sqlite`、`diagnostics/diagnostics.sqlite`、`ai-settings.json` 和 `pet-window-state.json` 已经使用稳定的原生应用数据目录；
+- `.zpetbackup` 以语义化格式备份可迁移套组、素材和设置，不等同于复制底层存储文件。
+
+但 preferences 的最终 driver 仍是 renderer `window.localStorage`。这带来四类风险：
+
+1. dev、release、不同 URL 或不同 WebView origin 形成多份互不可见的业务事实；
+2. 外部运维、Agent 和 native command 无法通过稳定、受控的接口读取或提交 preferences，只能碰 WebKit 私有数据库；
+3. 多窗口并发依赖每个 renderer 自己读取和覆盖整份 JSON，缺少统一 revision / compare-and-swap；
+4. 素材安装已经进入 AppLocalData，但 suite metadata 仍可能写入另一容器，形成孤立资产或不可见套组。
+
+本任务把这视为持久化所有权问题，不视为单次导入脚本问题。
+
+## 已确认决策
+
+### 1. 单一数据根，不做单一大文件
+
+桌面端 canonical root 继续使用 Tauri `AppLocalData`，macOS 当前对应：
+
+```text
+~/Library/Application Support/com.qzq.zpet/
+  state/preferences.json
+  pet-images/
+  chat/chat.sqlite
+  diagnostics/diagnostics.sqlite
+  assistant/
+  ai-settings.json
+  pet-window-state.json
+```
+
+`state/preferences.json` 只保存普通 app-scoped preferences、suite library、suite gallery membership、persona 和素材逻辑引用。图片 bytes、聊天正文、诊断事件、执行状态和凭据继续由各自存储拥有。普通 preferences 不保存 API key 或其他 secret。
+
+Tauri debug 与 packaged release 使用同一应用标识时必须读写同一 canonical preferences；纯 `npm run dev` 的 Vite 浏览器页面永远是显式标记的 browser sandbox，不宣称连接桌面事实源。测试、E2E 和需要隔离的开发实验通过显式 profile 注入使用临时目录，不能再依赖 URL origin 获得隐式隔离。隔离 profile 必须同时覆盖 preferences、pet-images、AI settings、窗口状态、诊断、凭据和 WebView profile；不能只替换 preferences root。
+
+### 2. Native repository 是唯一持久化所有者
+
+新增异步 `PetPreferencesRepository` 边界：
+
+```ts
+interface PetPreferencesRepository {
+  load(): Promise<PreferencesSnapshot>;
+  initializeFromLegacy(candidate: LegacyPreferencesCandidate | null): Promise<PreferencesInitializationResult>;
+  commit(request: PreferencesCommitRequest): Promise<PreferencesCommitResult>;
+  loadAndSubscribe(listener: (event: PreferencesRevisionEvent) => void): Promise<{
+    snapshot: PreferencesSnapshot;
+    unsubscribe: () => void;
+  }>;
+}
+```
+
+service 与 native repository 的请求分层：service 持有结构化局部 mutation、发起时的目标 ID、字段前置条件和 operationId；使用当前 TypeScript codec 对最新 snapshot 重算。native `PreferencesCommitRequest` 携带 `expectedRevision`、`operationId`、mutation 身份摘要和重算后的 `nextPreferences`，在写锁内验证 DTO、CAS 和去重，不复制 TypeScript 领域 reducer。提交完整候选必须绑定生成它的 revision；不能给旧对象补一个新 revision 后重试。普通字段设置、追加和整库恢复分别定义可重算条件：同一字段已被他人修改时显式冲突，整库恢复和补偿回滚不自动 rebase。
+
+首次有效提交 revision 恰好加一，已成功 operationId 的重试返回原提交回执、不重复执行，即使 expectedRevision 已过期；冲突不占用成功回执。回执至少含 operationId、mutation 身份摘要和 committedRevision，与 preferences 原子落盘，供 IPC 回应丢失或重启后查询。相同 ID 携带不同 mutation 身份须拒绝；确认未提交才可重算，结果未知时禁止重复安装素材或删除可能已被引用的资产。Wave 0 固定回执数量上限、保留期限及过期 ID 的显式拒绝规则，不把去重能力宣称为无限期。`PreferencesCommitResult` 至少区分 `committed`、`already-committed`、`revision-conflict`、`invalid-request`、`payload-too-large`、`storage-failure` 和 `commit-outcome-unknown`；`target-suite-missing`、字段冲突由 service 在重算前判定。
+
+`PreferencesInitializationResult` 至少区分 `ready`、`needs-selection`、`invalid-legacy` 和 `storage-failure`，只有 `ready` 含可挂载消费者的 snapshot；缺文件的 `load()` 返回 `not-initialized`，不能自行写入默认值。`PreferencesRevisionEvent` 使用固定事件名 `preferences-revision-changed`，只携带新 revision。新增低敏迁移诊断不得经此事件传正文。
+
+桌面实现通过 Tauri command 访问 `state/preferences.json`；纯浏览器 `npm run dev` 只使用明确标记为 `browser-sandbox` 的 fallback repository。浏览器 fallback 可以使用 localStorage 方便页面开发，但不是桌面数据事实，不得自称已经写入桌面应用。`loadAndSubscribe` 先 await Tauri listener 注册，再 initialize / load；在初始化期间缓存最高事件 revision，若超过读取结果则再 load，直至追平后完成消费者挂载。窗口重连或重新显示时重新 load，所有 load/commit 回应通过同一 revision 门禁接受，不能被延迟旧响应回退；挂载失败或卸载时释放 listener。浏览器 sandbox 使用相同接口与隔离的 storage event adapter。
+
+生产命令只能由 `app_local_data_dir()` 加固定相对路径构造 canonical root。测试 fake 和 Rust integration test 使用显式临时 root；桌面 E2E 使用 test-only 应用 identifier/profile 生成隔离的 Tauri app-local data、WebView profile、凭据目录和其他 native stores，不能通过生产环境变量把真实 profile 重定向到任意路径。
+
+sanitize 与 migration codec 继续保持纯函数；`loadPetPreferences()` 保留为 legacy/browser storage adapter，可使用内存 storage 进行单元测试。表面层不直接调用 native 文件 API，也不解析磁盘 envelope。磁盘 preferences 使用不含内联图片 bytes、构建 URL 或运行时投影的存储 DTO；gallery `src`、appearance sources 等由稳定 asset ref 在 load 后解析，历史字段由迁移 adapter 转换。
+
+### 3. 文件 envelope、原子提交与并发控制
+
+原生文件使用版本化 envelope，而不是直接写裸 `PetPreferences`：
+
+```json
+{
+  "schemaVersion": 1,
+  "revision": 42,
+  "updatedAt": "2026-09-21T08:00:00Z",
+  "preferences": {},
+  "receipts": [],
+  "migration": { "version": 1, "appliedCandidates": [] }
+}
+```
+
+native repository 必须：
+
+- 在进程内写锁下执行 read / validate / compare-and-swap / write；同一 profile 沿用 shell 单实例约束，外部工具只通过存活 native owner 的接口提交，不能直接写文件。若实现阶段允许第二个 native owner，须先增加跨进程排他锁与对应测试；
+- 使用同目录临时文件、flush / sync、atomic rename 提交，不允许直接截断 canonical 文件；
+- 拒绝 symlink、非普通文件、未知 envelope 版本、超出上限的 payload 和 revision 回退；
+- 写入前保留一个可恢复的最近有效备份或等价的原子恢复点；
+- 返回低敏错误类别，不向 renderer 暴露绝对路径或原始 I/O 错误；
+- 成功后广播 revision 变化，其他 WebView 只收到 revision 并重新 load，不传播整份数据事件；广播失败不能把已落盘提交报告为可安全回滚的写盘失败；
+- canonical 损坏时保留损坏文件，校验最近有效备份后返回 `recovery-required`，阻止普通 mutation；控制台允许显式恢复备份。恢复必须使旧会话的 CAS token 失效，作为新的提交产生 receipt，不能直接把备份的旧 revision 搬回 canonical。Wave 0 固定可恢复 revision 高水位或 store generation 机制；两份都损坏时返回 `corrupt-no-recovery`，不得静默创建默认值覆盖现场。未知 schema 独立返回 `unsupported-schema`，不能误判为损坏并回退旧备份。
+
+`commit` 携带 `expectedRevision`。revision 不匹配时不能覆盖；preferences service 读取最新 snapshot，满足前置条件才以原始局部 mutation 重算，并限制重试次数。所有编辑既有 suite 的 mutation（改名、persona、scheduler、图库和动作编辑）在发起时固定 `targetSuiteId`；目标套组被删除时失败，不能在重试时跟随新的 active suite。新建/导入固定新 suite ID、package ID 和 operationId，重试不生成第二份身份。套组导入、备份恢复等长操作继续在提交前读取最新状态，保留已有的并发保护语义。
+
+### 4. 保存成功后才发布内存状态
+
+现有保存失败契约保持不变并升级为异步：只有 native commit 成功后，preferences service 才替换内存 snapshot、通知 runtime / console 并显示成功。失败或冲突未解决时保留最后一次成功状态和用户草稿。
+
+不得采用“先更新 UI、后台 best-effort 写盘”的方式，也不得长期双写两个 localStorage origin。迁移期 localStorage 只作为只读 legacy candidate 和 browser sandbox 使用。
+
+### 5. 候选来源、选择与恢复
+
+自动采集只能读取当前 Tauri WebView 的 `z-pet:preferences`，不能证明另一个 origin 没有数据。诊断和恢复列表必须区分“已检查为空”“已留档”“未检查”；不能因 packaged origin 为空就报告“所有旧数据已迁移”。另一 origin 的采集有两条可验收路径：用户启动具备迁移 adapter 的另一种桌面构建一次，将该 origin 候选登记到同一 native repository；或在原 origin 通过只读单 key 导出 helper 生成候选文件，在控制台选取并登记。helper 不连接任意 localhost 页面、不扫描其他 key 或 WebKit SQLite。离线文件来源标为 `manual-import`，其自报 origin 只作说明。
+
+`LegacyPreferencesCandidate` 的输入区分 `absent`、`present`、`unreadable`、`oversized`；`present` 保留 localStorage 字符串的原始 UTF-8 内容，不先 sanitize 再留档。native 对有界 raw payload 重新计算 SHA-256、字节数和结构检查结果，并从调用上下文决定来源/profile，renderer 自报值不作为可信身份。超过上限时先阻止 IPC 正文传输，仅提交可计算的摘要，保留原 origin 值并提示显式导出；不能把诊断摘要称为可恢复副本。暂定大小、数量与解码图片上限由 Wave 0 依据真实 schema/夹具固定，必须覆盖 parse 前、解码前和文件写入前的限制。
+
+canonical 不存在且已登记候选冲突时返回 `needs-selection`；坏候选、读取失败或超限不能等价成 `absent` 后静默建默认值。只有确认当前采集结果为 absent 且无待处理已知候选，或选择了唯一有效候选，才初始化 canonical。其他 origin 可以仍为“未检查”；后来发现的新候选登记为冲突，只有用户显式选定才能恢复。首轮选择不等待不存在的另一构建无限超时，也不按到达顺序选择多个已知冲突候选。
+
+候选 raw 文件位于私有 `state/legacy/`，以 native 生成的候选 ID / hash 定址，列表不接收任意路径。候选去重键为 `(migrationVersion, sourceCategory, hash)`，`appliedRevision` 是结果字段而不是随 canonical 改变的去重键。成功初始化把 applied marker 与 preferences、operation receipt 写进同一 envelope；留档索引可从完整 raw 文件重建，崩溃不能把已应用候选再次导入。坏但未超限的原文按同等私有权限留档；原始正文、文件路径和图片内容不进入日志、事件或恢复列表。
+
+控制台“旧设置恢复”入口及 native 命令范围在本任务内交付：所有正式 preferences 消费窗口可 load/subscribe，既有编辑窗口按调用清单授予 commit；只有 `pet-console` 可列出候选、导入候选文件、准备恢复预览和确认恢复。候选登记仅允许受支持的本地 bootstrap。命令不得接受任意数据根，未知窗口拒绝；权限与实际调用者逐项测试。列表显示来源、hash、采集时间、解析/迁移状态和可确定的套组数；预览区分整库替换的影响，确认时绑定候选 ID、预览 revision 和 operationId。有并发变更则重新预览，不能自动覆盖。恢复由 service 执行同一 codec、素材安装和 CAS，先保留当前 canonical 恢复点。候选留档与备份首版不自动删除，后续保留期另行决定；容量不足必须显式失败并保留源值。
+
+### 6. 素材与 metadata 的恢复协议
+
+普通套组导入、备份恢复及旧内联图片迁移共用事务回执：安装前持久化 transaction ID、operationId、固定 package/suite ID 和本次拥有的 asset ID/path 清单，放入 `state/imports/`。每次安装先记录意图再落盘，明确 `prepared`、`assets-installed`、`preferences-committed`、`finished` / `recovery-required` 阶段。preferences envelope 的提交回执是 metadata 是否已落盘的证据，UI 成功与导入完成诊断均以提交确认后的阶段为准。
+
+启动 reconciliation 先于新导入和 GC：已提交则补齐回执并保留所有被引用资产；确定未提交时仅清理本事务拥有且无当前引用的新增资产/暂存文件；结果未知或清理失败则保留现场并报告 `recovery-required`，不得根据一次 IPC 失败删除资产。恢复前重读最新 canonical 与 asset index，串行化 index 更新；并发导入不能丢 index 条目或清理其他事务资产。pending 事务及待恢复候选引用的素材不得被普通 GC 误删。
+
+历史图片迁移遍历 gallery、appearance、动作素材和 persona 的内联图片字段，验证并安装到 asset store 后才提交稳定引用；运行时需要的 `src` 在加载时投影。安装失败、格式不支持或超过上限时保留 legacy 原文，返回可检查的失败状态，不剥离后假报成功。备份的 AI 设置与凭据继续使用现有补偿事务，恢复回执记录是否仍需补偿；本任务不声称它们与 preferences 跨文件原子提交。
+
+### 7. 消费者清单与启用顺序
+
+以下是 2026-09-21 的迁移基线，实现时通过检索补充新增调用；表中 paths 是入口，同目录下直接读写 storage 的 helper 也要收敛。
+
+| 消费者 | 当前入口 | 迁移验收 |
+| --- | --- | --- |
+| 主窗口 | `src/pet-app/initial-mount-state.ts`、`preferences-storage.ts`、`window-listeners.ts` | 初始快照、resize 保存和后续订阅通过 repository/service |
+| 控制台与动作编辑 | `src/console/app.ts`、`preferences-storage.ts`、`app-section-interaction-context.ts`、`app-section-interactions.ts`、`action-editor-panel.ts`、`action-editor-card-settings-actions.ts`、`action-editor-create-group-panel.ts` | 所有局部编辑 await；目标 suite 固定，草稿保留 |
+| 图库预览 | `src/gallery/pet-gallery-preview-app.ts` | 初始读取、命名保存和 revision 订阅一致 |
+| 聊天 | `src/bootstrap/chat-view.ts`、`src/chat/pet-chat-bootstrap.ts`、`src/chat/pet-chat-ai-responder.ts` | 名称、头像、persona、动作上下文读取同一 canonical snapshot |
+| 故事 | `src/bootstrap/story-view.ts` | companion/active suite 来源迁移；故事存档 key 保持原领域 |
+| Lab | `src/lab/app.ts` | suite service 与套组导入写入 canonical |
+| 普通/内置套组导入 | `src/console/suite-panel.ts`、`suite-package-actions.ts`、`src/bootstrap/console-view.ts`、`src/suite/pet-firefly-suite-import.ts`、`pet-ganyu-suite-import.ts` | 安装、metadata CAS、完成回执统一；URL 导入入口不再直写 legacy |
+| 备份 | `src/backup/backup-service.ts` | snapshot 导出、CAS 恢复与条件补偿同步迁移 |
+
+新增静态边界检查：桌面消费者禁止直接使用 Storage 版 `loadPetPreferences` / `savePetPreferences`、`PREFERENCES_KEY` 读写及 preferences storage 事件；白名单仅限 codec 测试、legacy adapter 和 browser sandbox，不能禁止全部无关 localStorage key。Wave 1 的 repository 可以先在 fake / 隔离 profile 验证；Wave 2–4 是同一启用门禁，所有消费者、legacy 迁移、备份适配和恢复协议完成前不启用真实 profile 的 canonical 写入。
+
+## 目标
+
+1. 桌面主窗口、控制台、图库预览、聊天、故事、Lab 在同一 profile 的 Tauri debug 与 packaged release 中共享同一份 AppLocalData preferences。
+2. 套组导入的资产安装与 suite metadata 提交进入同一可验证工作流，不再跨 origin 分裂。
+3. 多窗口并发更新使用 revision / CAS，过期快照不能覆盖新状态。
+4. 从既有 localStorage 一次性迁移时不静默丢弃、覆盖或合并冲突数据。
+5. `.zpetbackup`、普通 `.zpet` 导入导出和现有 suite/runtime contract 保持兼容。
+6. 存储失败、损坏、磁盘空间不足和中途退出都有确定错误、恢复点和诊断。
+7. 浏览器开发仍可运行，但明确处于隔离 sandbox，不与桌面 canonical store 混淆。
+8. 资产文件、asset index 和 preferences metadata 的跨存储操作可在崩溃后检测、恢复或回收，不宣称整组操作具有跨文件崩溃原子性。
+
+## 非目标
+
+- 不把聊天数据库、图片、诊断、assistant state 或凭据合并进 `preferences.json`。
+- 不改变 `.zpet` 或 `.zpetbackup` 的公开格式，除非实现阶段发现无法兼容并另行决策。
+- 不把普通 preferences 当作 credential store。
+- 不读取或修改 WebKit 私有 SQLite 作为正式运行时能力。
+- 不顺带迁移故事原型、画布实验开关、诊断 ring buffer等其他 localStorage key；它们按各自领域另行评估。
+- 不用同步文件 I/O 阻塞 renderer。
+- 主桌宠窗口位置继续由 Host Shell 的 `pet-window-state.json` 拥有；preferences 中的 `localAppState.petWindowPosition` 只作为只读 legacy 迁移来源，不进入 preferences repository 的 CAS mutation，窗口位置保存独立遵守 Host Shell 的成功/失败契约。
+
+## 计划分步交付
+
+### Wave 0：Contract、夹具与故障模型
+
+- [ ] 定义 envelope、revision、payload 上限、错误类别、固定事件协议、service mutation 与 native CAS DTO、operationId 幂等规则和 native command DTO。
+- [ ] 定义 `PetPreferencesRepository`、browser sandbox repository 与测试 fake；明确 `loadAndSubscribe` 的初始化顺序、乱序 revision 处理和所有 suite mutation 的 `targetSuiteId` 规则。
+- [ ] 固定 canonical 路径、临时文件、最近有效备份、损坏文件留存、迁移候选留档和 marker 的命名与原子性。
+- [ ] 以本次“图片在 AppLocalData、套组在另一 origin”为回归夹具，覆盖 Tauri debug / packaged legacy candidate 不一致、候选来源标识和 canonical 未建立时的多候选冲突。
+- [ ] 明确哪些 localStorage key 属于本任务，禁止按 origin 扫描或吞并无关 WebKit 数据；列出所有 preferences 读写消费者及其迁移或明确排除理由。
+- [ ] 固定测试 profile 注入矩阵，确认 preferences、pet-images、AI settings、窗口状态、诊断、凭据和 WebView profile 都不触碰真实用户目录。
+- [ ] 为旧 `PetGalleryItem.src`、appearance `imageSrc` 和动作素材中的 data URL 固定内联图片迁移夹具、单项/总量上限、asset store 安装、稳定 ref 重写及失败回滚规则。
+
+交付门禁：codec、repository 与迁移规则可以在不访问真实用户目录的单元测试中完整表达；冲突、损坏和回滚结果均有机器可判定状态。
+
+### Wave 1：Tauri AppLocalData Repository
+
+- [ ] 新增 Rust preferences command 模块与调用者 allowlist，生产路径只由 `app_local_data_dir()` 和固定相对路径构造；isolated test 构建按 profile 契约装配。
+- [ ] 实现 load、initialize、CAS commit、atomic write、最近有效备份和 revision event。
+- [ ] 补充 owner-only / inherited private permission、symlink 拒绝、payload 上限和结构化 native diagnostics。
+- [ ] 使用 tempdir Rust 测试覆盖首次创建、正常往返、并发 revision、重复 operationId、损坏 canonical、备份恢复、临时文件残留、文件权限和 I/O 失败。
+
+交付门禁：两个调用者持有同一 revision 时只有一个提交成功；失败提交不改变 canonical 文件；重启后 revision 与内容一致。
+
+### Wave 2：Preferences Service 异步化与多窗口收敛
+
+- [ ] 在每个 Tauri webview 的 bootstrap 阶段完成 `loadAndSubscribe`，再挂载主窗口、控制台、图库预览、聊天、故事和 Lab 消费者；Tauri 窗口创建由 shell 负责，不能把“创建窗口”误解为 renderer 已完成初始化。
+- [ ] 把 service mutation API 改为可等待的提交，保留“持久化成功后才发布”的契约；桌面 repository 初始化失败不得静默退回 localStorage。
+- [ ] 按消费者清单把主窗口、控制台、图库预览、聊天、故事、备份服务、套组导入、Lab、Firefly/Ganyu 导入和动作编辑统一注入 repository / service，不再自行解析或写入 `z-pet:preferences`。故事原型的独立实验 key 可以保留。
+- [ ] 接入 `preferences-revision-changed`；其他窗口收到变化后 reload，忽略旧 revision，避免自身提交事件形成循环，并覆盖订阅注册前提交、窗口重连和事件乱序。
+- [ ] 套组安装、图库上传和备份恢复在异步等待期间继续捕获目标 suite id，并对 CAS 冲突重新读取后重算局部 mutation；目标 suite 被删除时向用户报错。
+- [ ] browser-only 页面显式使用 `browser-sandbox` repository，并在诊断 / 测试标记中可区分 `browser-sandbox` 与 `tauri-app-data`。
+
+交付门禁：主窗口和控制台并发修改不同字段不会丢更新；同一字段冲突有确定胜负或显式失败；任一窗口重开都读取同一 active suite 与 suite library。
+
+### Wave 3：Legacy localStorage 迁移与恢复
+
+- [ ] 实现“候选来源、选择与恢复”协议：按当前 origin 提交有界原文并由 native 校验来源/hash；提供原 origin 单 key 导出 helper 与控制台候选文件导入，验证另一构建未再启动时也可显式恢复。
+- [ ] canonical 不存在时汇总已登记候选，并分别处理 absent、未检查、损坏、读取失败、超限和多候选冲突；`needs-selection` 不建立 canonical，不将坏候选当成默认值。
+- [ ] 候选留档必须受 raw bytes、套组数量、图库条目数量和内联图片总量上限约束；损坏或超限候选也要保留 hash、来源、大小、解析状态和低敏诊断，不把未验证正文无限写入 AppLocalData。
+- [ ] 旧 data URL / `imageSrc` 先通过 asset store staging 安装、生成稳定 user asset ref、重写 suite/gallery/action refs，再由 preferences CAS 提交；任一安装或重写失败都回滚本次新增 asset，不把图片 bytes 写进 canonical preferences。
+- [ ] canonical 已存在时永远以 canonical 为准；新发现且内容不同的 legacy candidate 只留档并记录 `legacy-preferences-conflict`，不得静默覆盖或自动拼接两份整对象。
+- [ ] marker 以 migration version、来源类别和 candidate hash 去重；appliedRevision 作为结果与 canonical 原子保存，raw 留档和索引可重建；重复启动不得重复新增套组、revision 或冲突归档。
+- [ ] 提供只读检查 / 恢复 command 和控制台入口，至少能列出 candidate 的来源类别、hash、解析状态、套组数量和时间，不暴露正文、绝对路径或凭据；显式恢复必须先备份 canonical 并经过同一 sanitize / CAS。
+- [ ] 保留一个发布周期的 legacy 读取兼容；确认 migration telemetry / 本机诊断无异常后再单独删除旧读取路径，旧值不作为持续双写目标。
+
+交付门禁：覆盖单 origin、dev/release 候选冲突、损坏候选、canonical 已存在、重复迁移和迁移中断；任何场景都能说明最终事实源与可恢复副本在哪里。
+
+### Wave 4：备份、E2E、文档与退场
+
+- [ ] `.zpetbackup` 改为从 repository snapshot 读取并通过 service/CAS 恢复，不再依赖 `Pick<Storage>`；作为真实 profile 启用的前置条件，补偿回滚必须携带本次提交的 expected revision，冲突时保留资产并报告部分恢复。
+- [ ] 保持备份的语义化边界：可迁移设置进入 manifest，图片进入 suite package，底层 `preferences.json` 不直接塞进公开备份。
+- [ ] 落地“素材与 metadata 的恢复协议”的 transaction journal / receipt 与启动 reconciliation。增加强杀发生在“资产提交后、preferences CAS 前”“CAS 后、通知前”和“legacy 应用后、留档索引更新前”的测试。
+- [ ] 增加隔离数据根的 Tauri integration / E2E：同一 test profile 下分别启动 Tauri debug origin 与 packaged origin，验证套组和 active suite 一致；另测纯 Vite browser sandbox 与真实 profile 完全隔离。
+- [ ] 验证 browser sandbox 不读写真实 AppLocalData；E2E 不接触用户实际 `com.qzq.zpet` 目录、图片、AI settings、窗口状态、诊断、凭据或 WebView profile。
+- [ ] 更新 preferences、app backup、asset store、overview 与 Agent 导航文档；删除桌面 runtime 对 canonical preferences 的 localStorage 依赖。
+- [ ] 完成静态边界检查及旧设置恢复入口的权限、失败反馈与视觉验证；按 `.agents/skills/z-pet-ui-workflow/SKILL.md` 执行实际 UI 实现的验收。
+- [ ] 完成全量测试、构建、Rust 测试、docs check、submodule check 与 `git diff --check`。
+
+交付门禁：从含多套组和自定义素材的旧安装升级后，Tauri debug 与 packaged release 看到同一状态；备份导出 / 导入、套组导入、切换、编辑和重启均无回归。
+
+## 验收标准
+
+- [ ] 桌面端 canonical preferences 位于 `AppLocalData/state/preferences.json`，WebView origin 变化不会创建第二份桌面业务事实。
+- [ ] 从仅有 legacy localStorage 的安装升级后，套组数量、active suite、图库 membership、persona、动作配置和普通 app preferences 保持一致。
+- [ ] Tauri debug 与 packaged release 针对同一隔离 profile 交替启动、各自修改并重启后读取相同 revision；纯 Vite browser sandbox 保持隔离。
+- [ ] 流萤事故回归：资产已安装但 suite metadata 位于另一 legacy origin 时，迁移不得宣称导入成功却丢失候选；冲突必须留档并可检查 / 恢复。
+- [ ] 两个窗口基于同一 revision 并发提交时，不出现 last-writer-wins 整对象覆盖；过期提交被拒绝并按 mutation 语义重算或向用户报错。
+- [ ] 编辑套组甲期间另一窗口切到乙，重试只修改甲；甲被删除或同字段已变化则失败并保留草稿。新增/导入重试不生成重复 suite/package。
+- [ ] 提交落盘但 IPC 回应丢失后，按 operationId 得到原回执，重启重试不增加 revision；去重过期、ID 复用、结果未知均有明确状态，不误删已引用素材。
+- [ ] listener 注册与首次 load 之间发生提交、reload 乱序及窗口重开时，消费者追平最高 revision；聊天名称、头像/persona、故事 companion 与 Lab 导入读取同一 canonical 状态。
+- [ ] 另一 origin 仍未检查时明确显示覆盖范围；通过另一构建启动或显式候选文件导入取得事故候选后，可预览并恢复。已知多候选冲突、损坏/超限候选和读取失败不静默初始化默认值。
+- [ ] 内联图片迁移覆盖图库、appearance、动作和 persona：安装成功后 canonical 无图片 bytes，素材可显示/导出；失败或强杀保留原文，重试可恢复。
+- [ ] 候选 hash/source 去重与 applied marker 经进程中断仍幂等；仅 `pet-console` 可检查/确认恢复，未知窗口和任意路径请求被拒绝。恢复并发冲突要求重新预览。
+- [ ] 磁盘写入失败、文件损坏、未知 schema、payload 超限和进程中断不破坏最近有效 canonical，UI 不显示虚假成功。
+- [ ] canonical 损坏进入明确恢复状态，备份恢复使旧 CAS token 失效；未知 schema 不回退旧备份，两份都损坏不静默重置。已落盘但事件广播失败不能触发资产误回滚。
+- [ ] 资产安装后、metadata CAS 前强杀只留下可识别事务；CAS 后强杀保留引用并补齐回执。reconciliation 和并发导入不清理其他事务资产，也不丢 asset index 条目。
+- [ ] `.zpet` 与 `.zpetbackup` 的既有兼容、导入回滚和并发保护测试继续通过。
+- [ ] canonical 一旦创建，feature gate 关闭或 repository 故障不会恢复 legacy 业务读写；所有桌面读写入口通过静态边界检查。
+- [ ] 测试只使用临时 data root；不会读取、覆盖或删除真实用户 preferences、图片、聊天、凭据或 WebKit 数据。
+- [ ] `npm test`、`npm run build`、相关 Rust tests、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 全部通过。
+
+## 风险与回滚
+
+### 异步化扩散
+
+当前 service 与大量表面代码假设同步 `Storage`。直接在同步 API 内 fire-and-forget 会破坏保存失败契约，因此必须接受调用链异步化的真实成本，并按 Wave 2 分批迁移。迁移期间通过 repository fake 保持纯单元测试快速，不把 Tauri invoke 扩散进领域代码。
+
+### 多窗口写冲突
+
+只把文件移到 AppLocalData 而没有 revision/CAS，仍会发生整对象覆盖。native 写锁只解决同时写文件，不解决 stale snapshot；两者都必须实现。长事务不得持有文件锁等待图片安装或用户交互。
+
+### 旧数据选择
+
+多个 legacy origin 内容不同时，没有通用的安全自动合并规则。canonical 一旦建立就优先；其他候选只留档、报告和显式恢复。禁止按套组名称猜测覆盖，也禁止按文件 mtime 静默选择“最新”。
+
+### 回滚策略
+
+feature gate 只控制尚未迁移的隔离 profile 是否启用新实现，不能改变已创建 canonical 的事实源。canonical 一旦存在或存在未完成初始化事务，关闭 gate、load 超时或 native I/O 失败均不得恢复 legacy 业务读写；进入只读恢复/重试表面，保留 canonical、备份、候选和事务回执。legacy adapter 始终只是候选读取器。
+
+已经发布 canonical-only 写入后不直接退回完全不认识 `preferences.json` 的旧版本；使用仍能读取 canonical 的兼容 hotfix。`.zpetbackup` 只覆盖公开可迁移设置，不能作为 preferences 全量降级的等价替代；确需降级时另行设计显式导出/恢复工具并核对未覆盖字段。迁移候选、canonical backup 和诊断的清理必须另行确认保留周期，不在本任务中自动删除用户数据。
+
+## 长期结论回填
+
+实现稳定后至少更新：
+
+- `docs/architecture/state/preferences-state.done.md`
+- `docs/architecture/state/app-backup.done.md`
+- `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`
+- `docs/architecture/overview.md`
+- `docs/AGENT_NAV.md`
+
+任务进入 done 前记录迁移版本、canonical 路径、revision/operationId contract、候选检查覆盖、恢复入口、事务 reconciliation、legacy 兼容退场条件、测试命令和隔离 E2E 证据。
