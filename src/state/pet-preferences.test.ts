@@ -234,6 +234,76 @@ describe("pet-preferences", () => {
 		]);
 	});
 
+	it("carries resolved material sources for imported suite user assets into the active suite projection", () => {
+		const userAssetRef = {
+			type: "user" as const,
+			assetId: "user:imported/pkg-1/feedback-shy",
+		};
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			installedAssetRegistry: {
+				"user:imported/pkg-1/feedback-shy": {
+					type: "user",
+					assetId: "user:imported/pkg-1/feedback-shy",
+					src: "app-data://imported/pkg-1/feedback-shy.webp",
+					hitTestSrc: "app-data://imported/pkg-1/feedback-shy.webp",
+				},
+			},
+			suiteLibrary: {
+				activeSuiteId: "imported-suite",
+				suites: [
+					{
+						id: "imported-suite",
+						name: "Imported",
+						provenance: { type: "imported" },
+						appearanceSources: {},
+						appearanceRefs: { "feedback-shy": userAssetRef },
+						actionEditorActionGroupSettings: {},
+						actionGroups: [
+							{
+								id: "feedback-shy",
+								stateGroupId: "user-feedback",
+								visualSlot: "feedback-shy",
+								durationMs: 5_000,
+								selectedAppliedActionId: null,
+							},
+						],
+						actionGroupMaterialPools: [
+							{
+								actionGroupId: "feedback-shy",
+								coverAssetRef: userAssetRef,
+								materialRefs: [
+									{ assetRef: userAssetRef, enabled: true, label: "害羞" },
+								],
+							},
+						],
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		const rootPool = preferences.actionGroupMaterialPools?.find(
+			(pool) => pool.actionGroupId === "feedback-shy",
+		);
+		const resolvedRootPool = rootPool as
+			| (typeof rootPool & { resolvedMaterialSources?: Record<string, string> })
+			| undefined;
+
+		expect(rootPool).toBeTruthy();
+		expect(
+			resolvedRootPool?.resolvedMaterialSources?.["user:imported/pkg-1/feedback-shy"],
+		).toBe("app-data://imported/pkg-1/feedback-shy.webp");
+	});
+
 	it("records a low-sensitivity diagnostic when stored preferences cannot be parsed", () => {
 		const storage = createStorageStub();
 		const onDiagnostic = vi.fn();

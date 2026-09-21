@@ -582,10 +582,21 @@ function sanitizeActionGroupMaterialPool(value: unknown): PetActionGroupMaterial
 		? null
 		: sanitizeSuiteAssetRef(candidate.coverAssetRef) ?? null;
 
+	const resolvedCandidate = (value as { resolvedMaterialSources?: unknown }).resolvedMaterialSources;
+	const resolvedMaterialSources: Partial<Record<string, string>> = {};
+	if (typeof resolvedCandidate === 'object' && resolvedCandidate !== null) {
+		for (const { assetRef } of materialRefs) {
+			const src = (resolvedCandidate as Record<string, unknown>)[assetRef.assetId];
+			if (assetRef.type === 'user' && typeof src === 'string' && isSafePetImageSource(src)) {
+				resolvedMaterialSources[assetRef.assetId] = src;
+			}
+		}
+	}
 	return {
 		actionGroupId,
 		coverAssetRef,
 		materialRefs,
+		...(Object.keys(resolvedMaterialSources).length > 0 ? { resolvedMaterialSources } : {}),
 	};
 }
 

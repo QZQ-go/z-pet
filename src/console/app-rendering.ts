@@ -47,9 +47,9 @@ import {
 	type PetActionEditorActionGroupFilter,
 } from "./action-editor";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
+import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { renderAiSettingsPanel } from "./ai-settings";
 import {
-	createSuiteScopedBundledGalleryItems,
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
 	isDefaultPetSuite,
@@ -59,7 +59,6 @@ import {
 	renderPetSuitePanel,
 	renderSuiteDeleteConfirmation,
 	resolveActivePetSuite,
-	shouldHideUserGalleryDuplicateSystemItem,
 	type PetConsoleSection,
 } from "./panels";
 import {
@@ -577,16 +576,12 @@ export function renderConsoleMarkup({
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const scopedGalleryItems = createSuiteScopedGalleryItems(activeSuite);
 	const galleryUsage = collectGalleryAssetUsage(suiteLibrary);
-	const systemGalleryItems = createSystemGalleryItems(
+	const actionEditorCatalog = createActionEditorPickerCatalog({
 		appearance,
-		createSuiteScopedBundledGalleryItems(bundledGalleryItems, activeSuite),
-	).filter(
-		(item) =>
-			!shouldHideUserGalleryDuplicateSystemItem({
-				item,
-				galleryItems: scopedGalleryItems,
-			}),
-	);
+		bundledGalleryItems,
+		preferencesSnapshot: { suiteLibrary, appearanceSources },
+	});
+	const systemGalleryItems = actionEditorCatalog.systemItems;
 	const galleryPanelSystemItems = isDefaultPetSuite(activeSuite)
 		? systemGalleryItems
 		: [];
@@ -652,7 +647,7 @@ export function renderConsoleMarkup({
 									actionEditorActionGroupSettings,
 									triggerBindings,
 									systemGalleryItems,
-									scopedGalleryItems,
+									scopedGalleryItems: actionEditorCatalog.galleryItems,
 									gallerySystemItemNames,
 									activeActionEditorAssetsPage,
 									activeActionEditorPickerActionGroupId,
@@ -689,7 +684,7 @@ export function renderConsoleMarkup({
 			? renderActionEditorMaterialPoolSecondaryWindow({
 					actionGroup: activeActionEditorMaterialManagerActionGroup,
 					systemItems: systemGalleryItems,
-					galleryItems: scopedGalleryItems,
+					galleryItems: actionEditorCatalog.galleryItems,
 					preferencesSnapshot: { gallerySystemItemNames },
 					triggerBindings,
 				})

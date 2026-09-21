@@ -6,6 +6,7 @@ import {
   projectPetSuiteActionGroupsV2,
 } from './pet-action-group-v2';
 import type { PetSuite } from '../state/pet-preferences-types';
+import type { PetActionEditorResolvedActionGroupMaterialPool } from './pet-action-editor-model';
 import {
   sanitizeActionEditorActionGroupSettings,
   sanitizeActionEditorSuiteActionGroups,
@@ -157,9 +158,29 @@ export function projectPetActionGroupState<T extends ActionGroupState>(state: T)
       };
     }
   }
+  const resolvedPoolsById = new Map(
+    (state.actionGroupMaterialPools ?? []).map((pool) => [
+      pool.actionGroupId, pool as PetActionEditorResolvedActionGroupMaterialPool,
+    ]),
+  );
+  const actionGroupMaterialPools = projection.actionGroupMaterialPools.map((pool) => {
+    const previous = resolvedPoolsById.get(pool.actionGroupId);
+    const resolvedMaterialSources: Partial<Record<string, string>> = {};
+    for (const { assetRef } of pool.materialRefs) {
+      const src = previous?.resolvedMaterialSources?.[assetRef.assetId];
+      if (assetRef.type === 'user' && src && previous?.materialRefs.some((material) =>
+        material.assetRef.type === assetRef.type && material.assetRef.assetId === assetRef.assetId)) {
+        resolvedMaterialSources[assetRef.assetId] = src;
+      }
+    }
+    return Object.keys(resolvedMaterialSources).length > 0
+      ? { ...pool, resolvedMaterialSources }
+      : pool;
+  });
   return {
     ...state,
     ...projection,
+    actionGroupMaterialPools,
     actionEditorActionGroupSettings: settings,
     actionGroups: projection.actionGroups?.map(restoreSource),
     createdActionGroups: projection.createdActionGroups.map(restoreSource),

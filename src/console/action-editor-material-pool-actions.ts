@@ -47,7 +47,11 @@ export function parseSuiteAssetRefKey(
 export function cloneActionGroupMaterialPool(
   pool: PetActionGroupMaterialPool,
 ): PetActionGroupMaterialPool {
+  const { resolvedMaterialSources } = pool as PoolWithResolvedSources;
   return {
+    ...(resolvedMaterialSources
+      ? { resolvedMaterialSources: { ...resolvedMaterialSources } }
+      : {}),
     actionGroupId: pool.actionGroupId,
     coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
     materialRefs: pool.materialRefs.map((materialRef) => ({
@@ -71,33 +75,85 @@ export function resolveActionGroupMaterialPoolCoverAssetRef(
   return coverAssetRef ? { ...coverAssetRef } : null;
 }
 
+export interface ActionGroupInitialSlotMaterial {
+  assetRef: SuiteAssetRef;
+  src: string;
+  label?: string;
+}
+
+type PoolWithResolvedSources = PetActionGroupMaterialPool & {
+  resolvedMaterialSources?: Partial<Record<string, string>>;
+};
+
 export function createInitialActionGroupMaterialPool(
   actionGroupId: string,
   actionGroup: PetActionEditorActionGroup | undefined,
+  slotMaterial?: ActionGroupInitialSlotMaterial | null,
 ): PetActionGroupMaterialPool {
   const legacyMaterial = actionGroup?.materialPool.usesLegacySingleMaterial
     ? actionGroup.materialPool.coverMaterial
     : null;
 
-  if (!legacyMaterial?.assetRef) {
+  if (legacyMaterial?.assetRef) {
     return {
       actionGroupId,
-      coverAssetRef: null,
-      materialRefs: [],
+      coverAssetRef: { ...legacyMaterial.assetRef },
+      materialRefs: [
+        {
+          assetRef: { ...legacyMaterial.assetRef },
+          enabled: legacyMaterial.enabled,
+          ...(legacyMaterial.label ? { label: legacyMaterial.label } : {}),
+        },
+      ],
     };
+  }
+
+  // Imported suites keep their per-slot visual as a slot appearanceRef with no
+  // group-level ref. Seeding the pool with it keeps the suite's original
+  // visual as the first material instead of replacing it when the user adds
+  // more materials.
+  if (slotMaterial) {
+    const pool: PoolWithResolvedSources = {
+      actionGroupId,
+      coverAssetRef: { ...slotMaterial.assetRef },
+      materialRefs: [
+        {
+          assetRef: { ...slotMaterial.assetRef },
+          enabled: true,
+          ...(slotMaterial.label ? { label: slotMaterial.label } : {}),
+        },
+      ],
+      resolvedMaterialSources: {
+        [slotMaterial.assetRef.assetId]: slotMaterial.src,
+      },
+    };
+    return pool;
   }
 
   return {
     actionGroupId,
-    coverAssetRef: { ...legacyMaterial.assetRef },
-    materialRefs: [
-      {
-        assetRef: { ...legacyMaterial.assetRef },
-        enabled: legacyMaterial.enabled,
-        ...(legacyMaterial.label ? { label: legacyMaterial.label } : {}),
-      },
-    ],
+    coverAssetRef: null,
+    materialRefs: [],
   };
+}
+
+export function withActionGroupMaterialPoolResolvedSource(
+  pool: PetActionGroupMaterialPool,
+  assetRef: SuiteAssetRef,
+  src: string | undefined,
+): PetActionGroupMaterialPool {
+  if (!src) {
+    return pool;
+  }
+
+  const resolvedPool = pool as PoolWithResolvedSources;
+  return {
+    ...pool,
+    resolvedMaterialSources: {
+      ...(resolvedPool.resolvedMaterialSources ?? {}),
+      [assetRef.assetId]: src,
+    },
+  } as PetActionGroupMaterialPool;
 }
 
 export function updateActiveSuiteActionGroupMaterialPools({

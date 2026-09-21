@@ -223,6 +223,7 @@ export function renderActionEditorPickerItemsMarkup({
 				<button
 					class="pet-action-editor-picker__item"
 					type="button"
+					${resolveActionEditorPickerItemAssetRef(item) ? "" : 'disabled aria-disabled="true"'}
 					data-action-editor-picker-item="${itemId}"
 					data-action-editor-picker-item-src="${escapeHtml(item.src)}"
 					data-action-editor-picker-item-title="${title}"

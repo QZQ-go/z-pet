@@ -73,6 +73,7 @@ export function importPetSuitePackage(
 
   return sanitizePetPreferences({
     ...preferences,
+    installedAssetRegistry: options.installedAssetRegistry,
     suiteLibrary: {
       activeSuiteId: preferences.suiteLibrary.activeSuiteId,
       suites: [

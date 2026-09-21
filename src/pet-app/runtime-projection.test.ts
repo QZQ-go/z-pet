@@ -6,6 +6,7 @@ import {
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
+import type { PetActionGroupMaterialPool } from "../state/pet-preferences";
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
@@ -656,6 +657,97 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
     expect(projection.availableActionGroupModes).not.toContain("feedback-shy");
     expect(projection.selectedAppliedActionIds["feedback-shy"]).toBeUndefined();
     expect(projection.triggerBindings["pet-click.body"]).toBeNull();
+  });
+
+  it("keeps imported suite user materials resolvable through the V2 pool path", () => {
+    const userAssetRef = {
+      type: "user" as const,
+      assetId: "user:imported/pkg-1/feedback-shy",
+    };
+    const resolvedRootPool = {
+      actionGroupId: "feedback-shy",
+      coverAssetRef: userAssetRef,
+      materialRefs: [{ assetRef: userAssetRef, enabled: true }],
+      resolvedMaterialSources: {
+        "user:imported/pkg-1/feedback-shy":
+          "app-data://imported/pkg-1/feedback-shy.webp",
+      },
+    } satisfies PetActionGroupMaterialPool & {
+      resolvedMaterialSources: Record<string, string>;
+    };
+    const preferences: Parameters<
+      typeof createPetRuntimeProjectionFromPreferences
+    >[0] = {
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      actionGroups: [
+        {
+          id: "feedback-shy",
+          stateGroupId: "user-feedback",
+          visualSlot: "feedback-shy",
+          durationMs: 5_000,
+          selectedAppliedActionId: null,
+        },
+      ],
+      actionGroupMaterialPools: [resolvedRootPool],
+      actionGroupsV2: {
+        version: 2,
+        groups: [
+          {
+            id: "feedback-shy",
+            source: "system",
+            lifecycle: { state: "active" },
+            display: { name: "害羞" },
+            behavior: {
+              stateGroupId: "user-feedback",
+              trigger: { triggerRef: "pet-click.body" },
+              motion: { selectedAppliedActionId: null },
+              duration: { type: "fixed", durationMs: 5_000 },
+              returnTarget: { type: "previous" },
+            },
+            visual: {
+              slotRef: "feedback-shy",
+              materialPool: {
+                coverMaterialId: "mat_imported_shy",
+                materials: [
+                  { id: "mat_imported_shy", assetRef: userAssetRef, enabled: true },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: [],
+      suiteLibrary: {
+        activeSuiteId: "imported-suite",
+        suites: [
+          {
+            id: "imported-suite",
+            name: "Imported",
+            provenance: { type: "imported" },
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: { "feedback-shy": userAssetRef },
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+          },
+        ],
+      },
+    };
+
+    const projection = createPetRuntimeProjectionFromPreferences(preferences);
+    const shyGroup = projection.actionGroups.find(
+      (group) => group.id === "feedback-shy",
+    );
+
+    expect(shyGroup).toBeTruthy();
+    expect(shyGroup?.materialPool.usesLegacySingleMaterial).toBe(false);
+    expect(shyGroup?.materialPool.enabledMaterials[0]?.src).toBe(
+      "app-data://imported/pkg-1/feedback-shy.webp",
+    );
+    expect(projection.availableActionGroupModes).toContain("feedback-shy");
   });
 
   it("disables missing optional action groups for non-default suites", () => {

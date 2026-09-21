@@ -812,7 +812,8 @@ describe("action-editor-create-group-panel", () => {
 			expect.objectContaining({
 				id: "user-rest-phone-edit-test",
 				visualSlot: "rest-phone",
-				imageSrc: "data:image/png;base64,user-rest-phone-initial",
+				imageSrc: "data:image/png;base64,user-rest-phone-next",
+				assetRef: { type: "user", assetId: "user:gallery-user-rest-phone-next" },
 				durationMs: 8500,
 				selectedAppliedActionId: "panic-shake",
 			}),

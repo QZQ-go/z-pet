@@ -185,4 +185,15 @@ describe('pet-tauri-app-data-asset-store', () => {
       '/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
     );
   });
+
+  it('normalizes Windows backslash paths before converting to asset srcs', () => {
+    const driver = createTauriAppDataAssetStoreDriver();
+
+    const windowsPath = ['C:', 'Users', '17266', 'AppData', 'Local', 'com.qzq.zpet', 'pet-images', 'imported', 'package-1', 'idle.webp'].join('\\');
+    driver.assetPathToSrc(windowsPath);
+
+    expect(convertFileSrcMock).toHaveBeenCalledWith(
+      'C:/Users/17266/AppData/Local/com.qzq.zpet/pet-images/imported/package-1/idle.webp',
+    );
+  });
 });

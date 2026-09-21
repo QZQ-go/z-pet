@@ -20,7 +20,8 @@ import {
 	type PetGalleryItem,
 	type PetPreferences,
 	type PetSuite,
-	type PetSuiteLibrary,
+		type PetSuiteLibrary,
+		type SuiteAppearanceRefs,
 	projectPetSuitePolicy,
 } from "../state/pet-preferences";
 import {
@@ -29,7 +30,6 @@ import {
 } from "../asset-store/pet-installed-asset-store";
 import {
 	BUILT_IN_ASSET_REGISTRY,
-	DEFAULT_SYSTEM_ASSET_IDS,
 } from "../asset-store/pet-asset-registry";
 import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
 import { escapeHtml } from "./rendering";
@@ -836,39 +836,44 @@ export function formatGalleryItemName(fileName: string): string {
 export function createSystemGalleryItems(
 	appearance: PetAppearanceConfig,
 	bundledGalleryItems: readonly BundledSystemGalleryItem[] = [],
+	appearanceRefs?: SuiteAppearanceRefs,
 ): PetSystemGalleryItem[] {
-	const slotBindings = getPetSlotBindings(appearance);
-
-	const slotItems = Object.keys(slotBindings).map((slot) => {
+	const slotItems = Object.keys(getPetSlotBindings(appearance)).flatMap((slot) => {
 		const visualSlot = slot as PetVisualSlot;
+		const ref = appearanceRefs?.[visualSlot];
+		// A slot name is not an asset identity. Only an explicit system ref or
+		// a known built-in source can identify a system asset.
+		const entry = ref?.type === "system"
+			? BUILT_IN_ASSET_REGISTRY[ref.assetId]
+			: appearanceRefs === undefined
+				? Object.values(BUILT_IN_ASSET_REGISTRY).find(
+					(asset) => asset.src === resolveAssetForSlot(appearance, visualSlot).src,
+				)
+				: undefined;
+		if (!entry || entry.type !== "system") return [];
 		const copy = PET_GALLERY_SYSTEM_COPY[visualSlot];
-
-			return {
-				id: visualSlot,
-				assetId: `system:${DEFAULT_SYSTEM_ASSET_IDS[visualSlot]}`,
-				title: copy.title,
-				description: copy.description,
-				src: resolveAssetForSlot(appearance, visualSlot).src,
-			};
-		});
-
-	const seenSources = new Set(slotItems.map((item) => item.src.trim()));
-	const uniqueBundledItems = bundledGalleryItems
-		.filter((item) => {
-			const source = item.src.trim();
-			if (seenSources.has(source)) {
-				return false;
-			}
-
-			seenSources.add(source);
-			return true;
-		})
-		.map((item) => ({
+		return [{
+			id: visualSlot,
+			assetId: `system:${entry.assetId}`,
+			title: copy.title,
+			description: copy.description,
+			src: entry.src,
+		}];
+	});
+	const seenAssetIds = new Set<string>();
+	const seenSources = new Set<string>();
+	return [
+		...slotItems,
+		...bundledGalleryItems.map((item) => ({
 			...item,
 			assetId: resolveBundledSystemGalleryItemAssetId(item),
-		}));
-
-	return [...slotItems, ...uniqueBundledItems];
+		})),
+	].filter((item) => {
+		if (seenAssetIds.has(item.assetId) || seenSources.has(item.src)) return false;
+		seenAssetIds.add(item.assetId);
+		seenSources.add(item.src);
+		return true;
+	});
 }
 
 export function isDefaultPetSuite(suite: PetSuite): boolean {

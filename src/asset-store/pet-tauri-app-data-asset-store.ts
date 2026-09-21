@@ -64,7 +64,10 @@ export function createTauriAppDataAssetStoreDriver(): TauriAppDataAssetStoreDriv
       return invoke<string>('resolve_app_data_asset_file_path', { path });
     },
     assetPathToSrc(path) {
-      return convertFileSrc(path);
+      // Rust fs commands return Windows backslash paths; convertFileSrc would
+      // encode them as %5C, which the preferences sanitizer rejects (asset
+      // store paths must use forward slashes). Normalize before converting.
+      return convertFileSrc(path.split('\\').join('/'));
     },
   };
 }

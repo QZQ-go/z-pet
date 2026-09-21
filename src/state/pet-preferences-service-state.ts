@@ -422,15 +422,27 @@ function cloneActionEditorSuiteActionGroups(
 function cloneActionGroupMaterialPools(
   pools: PetActionGroupMaterialPool[],
 ): PetActionGroupMaterialPool[] {
-  return pools.map((pool) => ({
-    actionGroupId: pool.actionGroupId,
-    coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
-    materialRefs: pool.materialRefs.map((materialRef) => ({
-      assetRef: { ...materialRef.assetRef },
-      enabled: materialRef.enabled,
-      ...(materialRef.label ? { label: materialRef.label } : {}),
-    })),
-  }));
+  return pools.map((pool) => {
+    // Sanitize resolves user asset refs to srcs via the installed asset
+    // registry; projections must carry that map along or imported suites
+    // end up with unresolvable (src-less) materials in the editor/runtime.
+    const { resolvedMaterialSources } = pool as PetActionGroupMaterialPool & {
+      resolvedMaterialSources?: Partial<Record<string, string>>;
+    };
+
+    return {
+      actionGroupId: pool.actionGroupId,
+      coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
+      materialRefs: pool.materialRefs.map((materialRef) => ({
+        assetRef: { ...materialRef.assetRef },
+        enabled: materialRef.enabled,
+        ...(materialRef.label ? { label: materialRef.label } : {}),
+      })),
+      ...(resolvedMaterialSources
+        ? { resolvedMaterialSources: { ...resolvedMaterialSources } }
+        : {}),
+    };
+  });
 }
 
 function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryItem[] {

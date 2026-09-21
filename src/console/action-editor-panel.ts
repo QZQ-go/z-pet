@@ -52,6 +52,8 @@ import {
   parseSuiteAssetRefKey,
   resolveActionGroupMaterialPoolCoverAssetRef,
   updateActiveSuiteActionGroupMaterialPools,
+  withActionGroupMaterialPoolResolvedSource,
+  type ActionGroupInitialSlotMaterial,
 } from "./action-editor-material-pool-actions";
 import {
   createPersistCreatedActionGroup,
@@ -170,6 +172,29 @@ export function mountActionEditorPanelInteractions({
       return nextPreferences;
     });
   };
+  // Imported suites carry their per-slot visual as a slot appearanceRef with
+  // a resolved src; use it to seed a new pool so the suite's original visual
+  // survives the first material add.
+  const resolveInitialSlotMaterial = (
+    actionGroup: PetActionEditorActionGroup | undefined,
+  ): ActionGroupInitialSlotMaterial | null => {
+    if (!actionGroup) {
+      return null;
+    }
+    const preferences = getPreferences();
+    const slotAssetRef = preferences.appearanceRefs?.[actionGroup.slot];
+    const slotSrc = preferences.appearanceSources?.[actionGroup.slot];
+
+    if (!slotAssetRef || !slotSrc) {
+      return null;
+    }
+
+    return {
+      assetRef: slotAssetRef,
+      src: slotSrc,
+      label: actionGroup.definition.name,
+    };
+  };
   const upsertActionGroupMaterialPool = (
     actionGroupId: string,
     updatePool: (
@@ -180,14 +205,16 @@ export function mountActionEditorPanelInteractions({
       const existingIndex = pools.findIndex(
         (pool) => pool.actionGroupId === actionGroupId,
       );
+      const actionGroup = actionEditorModel.actionGroups.find(
+        (entry) => entry.id === actionGroupId,
+      );
       const existingPool =
         existingIndex >= 0
           ? pools[existingIndex]
           : createInitialActionGroupMaterialPool(
               actionGroupId,
-              actionEditorModel.actionGroups.find(
-                (actionGroup) => actionGroup.id === actionGroupId,
-              ),
+              actionGroup,
+              resolveInitialSlotMaterial(actionGroup),
             );
       const nextPool = updatePool(existingPool);
 
@@ -227,18 +254,25 @@ export function mountActionEditorPanelInteractions({
         return pool;
       }
 
-      return {
-        ...pool,
-        coverAssetRef: pool.coverAssetRef ?? { ...assetRef },
-        materialRefs: [
-          ...pool.materialRefs,
-          {
-            assetRef: { ...assetRef },
-            enabled: true,
-            label,
-          },
-        ],
-      };
+      // The picker item already carries a displayable src for this ref;
+      // recording it keeps the pool material resolvable in the immediate
+      // re-render (the persisted pool re-resolves on the next registry pass).
+      return withActionGroupMaterialPoolResolvedSource(
+        {
+          ...pool,
+          coverAssetRef: pool.coverAssetRef ?? { ...assetRef },
+          materialRefs: [
+            ...pool.materialRefs,
+            {
+              assetRef: { ...assetRef },
+              enabled: true,
+              label,
+            },
+          ],
+        },
+        assetRef,
+        item.src,
+      );
     });
 
     return { added: true, materialKey };

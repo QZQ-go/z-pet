@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultTemplateSeededSuite } from '../state/pet-system-suite-template';
 import { updatePetActionGroupState } from './pet-action-group-updates';
-import { loadPetPreferences, savePetPreferences, PREFERENCES_KEY } from '../state/pet-preferences';
+import { loadPetPreferences, savePetPreferences, sanitizePetPreferences, PREFERENCES_KEY } from '../state/pet-preferences';
+import { updateActiveSuite } from '../state/pet-preferences-service-state';
+import { createPetRuntimeProjectionFromPreferences } from '../pet-app/runtime-projection';
+import type { PetActionEditorResolvedActionGroupMaterialPool } from './pet-action-editor-model';
 
 function storage() {
   const values = new Map<string, string>();
@@ -12,6 +15,65 @@ function storage() {
 }
 
 describe('canonical action group updates', () => {
+  it('keeps imported materials playable through pool edits, save and reload', () => {
+    const ref = { type: 'user' as const, assetId: 'user:imported/whale/feedback-shy' };
+    const src = 'asset://local/imported/whale/feedback-shy.webp';
+    const registry = { [ref.assetId]: { ...ref, src, hitTestSrc: src } };
+    const initial = sanitizePetPreferences({
+      installedAssetRegistry: registry,
+      suiteLibrary: { activeSuiteId: 'whale', suites: [{
+        id: 'whale', name: 'Whale', provenance: { type: 'imported' },
+        appearanceSources: {}, appearanceRefs: { 'feedback-shy': ref },
+        actionEditorActionGroupSettings: {},
+        actionGroups: [{ id: 'feedback-shy', stateGroupId: 'user-feedback', visualSlot: 'feedback-shy', durationMs: 5000, selectedAppliedActionId: 'smug-tilt' }],
+        actionGroupMaterialPools: [{ actionGroupId: 'feedback-shy', coverAssetRef: ref, materialRefs: [{ assetRef: ref, enabled: true }] }],
+        createdActionGroups: [], galleryItems: [],
+      }] },
+    });
+    const next = updateActiveSuite(initial, { actionGroupMaterialPools: initial.actionGroupMaterialPools });
+    const store = storage();
+    savePetPreferences(store, next);
+    const reloaded = loadPetPreferences(store, { installedAssetRegistry: registry });
+    const reloadedWithoutRegistry = loadPetPreferences(store);
+    for (const preferences of [initial, next, reloaded, reloadedWithoutRegistry]) {
+      expect(preferences.suiteLibrary.activeSuiteId).toBe('whale');
+      const action = createPetRuntimeProjectionFromPreferences(preferences).actionGroups.find(group => group.id === 'feedback-shy');
+      expect(action?.materialPool.enabledMaterials.map(material => material.src)).toEqual([src]);
+      expect(action?.summary.runtimeSelectedAppliedActionId).toBe('smug-tilt');
+    }
+    const empty = updateActiveSuite(reloaded, {
+      actionGroupMaterialPools: [{ actionGroupId: 'feedback-shy', coverAssetRef: null, materialRefs: [] }],
+    });
+    const pool = empty.actionGroupMaterialPools?.find(item => item.actionGroupId === 'feedback-shy') as PetActionEditorResolvedActionGroupMaterialPool;
+    expect(pool.materialRefs).toEqual([]);
+    expect(pool.resolvedMaterialSources).toBeUndefined();
+    expect(createPetRuntimeProjectionFromPreferences(empty).actionGroups.map(group => group.id)).not.toContain('feedback-shy');
+  });
+
+  it('filters stale or unsafe cached material sources and prefers the installed registry', () => {
+    const ref = { type: 'user' as const, assetId: 'user:imported/whale/feedback-shy' };
+    const safeSrc = 'asset://local/imported/whale/feedback-shy.webp';
+    const initial = sanitizePetPreferences({
+      suiteLibrary: { activeSuiteId: 'whale', suites: [{
+        id: 'whale', name: 'Whale', provenance: { type: 'imported' },
+        appearanceSources: {}, appearanceRefs: {}, actionEditorActionGroupSettings: {},
+        actionGroups: [{ id: 'feedback-shy', stateGroupId: 'user-feedback', visualSlot: 'feedback-shy', durationMs: 5000, selectedAppliedActionId: null }],
+        actionGroupMaterialPools: [{
+          actionGroupId: 'feedback-shy', coverAssetRef: ref, materialRefs: [{ assetRef: ref, enabled: true }],
+          resolvedMaterialSources: { [ref.assetId]: 'javascript:alert(1)', 'user:removed': safeSrc },
+        }],
+        createdActionGroups: [], galleryItems: [],
+      }] },
+    });
+    expect(initial.actionGroupMaterialPools?.[0]).not.toHaveProperty('resolvedMaterialSources');
+    const restored = sanitizePetPreferences({
+      ...initial,
+      installedAssetRegistry: { [ref.assetId]: { ...ref, src: safeSrc, hitTestSrc: safeSrc } },
+    });
+    const pool = restored.actionGroupMaterialPools?.[0] as PetActionEditorResolvedActionGroupMaterialPool;
+    expect(pool.resolvedMaterialSources).toEqual({ [ref.assetId]: safeSrc });
+  });
+
   it('loads valid V2 even when redundant legacy group fields are malformed', () => {
     const store = storage();
     const initial = loadPetPreferences(store);
@@ -22,6 +84,15 @@ describe('canonical action group updates', () => {
     store.setItem(PREFERENCES_KEY, JSON.stringify(raw));
 
     expect(loadPetPreferences(store).actionGroupsV2).toEqual(raw.suiteLibrary.suites[0].actionGroupsV2);
+  });
+
+  it.each([{}, [null]])('loads valid V2 even when redundant legacy material pools are malformed: %j', (pools) => {
+    const store = storage();
+    const raw = loadPetPreferences(store);
+    const candidate = JSON.parse(JSON.stringify(raw));
+    candidate.suiteLibrary.suites[0].actionGroupMaterialPools = pools;
+    store.setItem(PREFERENCES_KEY, JSON.stringify(candidate));
+    expect(loadPetPreferences(store).actionGroupsV2).toEqual(raw.actionGroupsV2);
   });
 
   it('saves V2 over conflicting legacy fields and keeps it across unrelated writes', () => {

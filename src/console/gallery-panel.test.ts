@@ -872,10 +872,10 @@ describe("gallery-panel", () => {
 
 		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
 			itemId: "idle",
-			src: "/idle.webp",
+			src: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
 			title: "待机默认",
 			fallbackTitle: "待机默认",
-			originalImageName: "idle.webp",
+			originalImageName: "pet-xiaoz-idle.webp",
 			editable: true,
 		});
 		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);

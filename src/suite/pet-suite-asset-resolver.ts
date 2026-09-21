@@ -77,7 +77,7 @@ export function resolveActionGroupMaterialPoolSources(
         }
         return sources;
       },
-      {},
+      { ...pool.resolvedMaterialSources },
     );
 
     return Object.keys(resolvedMaterialSources).length > 0
