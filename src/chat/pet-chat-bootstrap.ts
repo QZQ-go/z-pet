@@ -23,8 +23,14 @@ import {
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
-import { loadPetPreferences, PREFERENCES_KEY } from "../state/pet-preferences";
 import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companion-identity";
+import {
+	bootstrapPetPreferences,
+	createStorageBackedLegacyCandidate,
+} from "../state/pet-preferences-bootstrap";
+import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import type { PetPreferences } from "../state/pet-preferences";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 
 export type PetChatBootstrapMode = "ai";
@@ -43,7 +49,9 @@ export interface MountDefaultPetChatAppOptions {
 	titleGenerator?: ConversationTitleGenerator;
 	attachmentStorage?: ChatAttachmentStorageDriver;
 	chatHistoryStore?: PetChatHistoryStore;
-	petPreferencesStorage?: Pick<Storage, "getItem">;
+	/** 注入的 preferences 读取上下文（测试用）；缺省走 bootstrapPetPreferences。 */
+	petPreferencesStorage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+	petPreferencesRepositoryService?: PetPreferencesRepositoryService;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 }
 
@@ -51,13 +59,19 @@ export interface MountDefaultPetChatAppResult {
 	mode: PetChatBootstrapMode;
 }
 
-async function createLazyDefaultPetChatAiResponder(aiSettings: AiSettingsSnapshot): Promise<PetChatResponder> {
-	const { createDefaultPetChatAiResponder } = await import(
-		"./pet-chat-ai-responder"
-	);
+	async function createLazyDefaultPetChatAiResponder(
+		aiSettings: AiSettingsSnapshot,
+		preferencesService?: PetPreferencesRepositoryService,
+	): Promise<PetChatResponder> {
+		const { createDefaultPetChatAiResponder } = await import(
+			"./pet-chat-ai-responder"
+		);
 
-	return createDefaultPetChatAiResponder({ aiSettings });
-}
+		return createDefaultPetChatAiResponder({
+			aiSettings,
+			petPreferencesSnapshot: preferencesService?.getSnapshot() ?? undefined,
+		});
+	}
 
 async function createLazyDefaultConversationTitleGenerator(
 	aiSettingsStore: AiSettingsStore | undefined,
@@ -160,29 +174,46 @@ async function resolveDefaultAiSettingsStore(options: MountDefaultPetChatAppOpti
 	return createStorageAiSettingsStore(window.localStorage);
 }
 
-function resolveDefaultPetPreferencesStorage(
-	storage: Pick<Storage, "getItem"> | undefined,
-): Pick<Storage, "getItem"> | undefined {
-	if (storage) {
-		return storage;
+/**
+ * 解析聊天窗口的 preferences 读取上下文：
+ * - 测试注入 storage → browser sandbox repository（legacy 候选同源采集）；
+ * - 生产 → bootstrapPetPreferences（Tauri=AppLocalData canonical，浏览器=sandbox）。
+ * 初始化失败返回 undefined：聊天按无 companion 身份继续（只影响名字/头像展示）。
+ */
+async function resolveDefaultPreferencesContext(
+	options: MountDefaultPetChatAppOptions,
+): Promise<PetPreferencesRepositoryService | undefined> {
+	if (options.petPreferencesRepositoryService) {
+		return options.petPreferencesRepositoryService;
 	}
 
-	if (typeof window === "undefined") {
+	try {
+		const bootstrap = options.petPreferencesStorage
+			? await bootstrapPetPreferences({
+					repository: createBrowserSandboxPreferencesRepository({
+						storage: options.petPreferencesStorage,
+						eventTarget: null,
+					}),
+					legacyCandidate: createStorageBackedLegacyCandidate(
+						options.petPreferencesStorage,
+					),
+				})
+			: await bootstrapPetPreferences();
+
+		return bootstrap.status === "ready" ? bootstrap.service : undefined;
+	} catch {
 		return undefined;
 	}
-
-	return window.localStorage;
 }
 
-function resolveDefaultCompanionIdentity(options: MountDefaultPetChatAppOptions) {
-	const storage = resolveDefaultPetPreferencesStorage(options.petPreferencesStorage);
-
-	if (!storage) {
+function resolveCompanionIdentityFromSnapshot(
+	preferences: PetPreferences | null,
+) {
+	if (!preferences) {
 		return undefined;
 	}
 
 	try {
-		const preferences = loadPetPreferences(storage);
 		const companionIdentity = resolveActiveSuiteCompanionIdentity(preferences);
 
 		return {
@@ -196,35 +227,16 @@ function resolveDefaultCompanionIdentity(options: MountDefaultPetChatAppOptions)
 }
 
 function subscribeDefaultCompanionIdentity(
-	options: MountDefaultPetChatAppOptions,
+	preferencesService: PetPreferencesRepositoryService,
 	controller: PetChatAppController,
-): (() => void) | undefined {
-	const storage = resolveDefaultPetPreferencesStorage(options.petPreferencesStorage);
+): () => void {
+	return preferencesService.subscribe((nextPreferences) => {
+		const companionIdentity = resolveCompanionIdentityFromSnapshot(nextPreferences);
 
-	if (
-		!storage
-		|| typeof window === "undefined"
-		|| options.petPreferencesStorage
-	) {
-		return undefined;
-	}
-
-	const handleStorage = (event: StorageEvent) => {
-		if (event.key !== PREFERENCES_KEY) {
-			return;
-		}
-
-		const companionIdentity = resolveDefaultCompanionIdentity(options);
 		if (companionIdentity) {
 			controller.setCompanionIdentity(companionIdentity);
 		}
-	};
-
-	window.addEventListener("storage", handleStorage);
-
-	return () => {
-		window.removeEventListener("storage", handleStorage);
-	};
+	});
 }
 
 function resolveDefaultCompanionStageSnapshot(options: MountDefaultPetChatAppOptions): PetChatCompanionStageSnapshot | undefined {
@@ -252,11 +264,12 @@ export async function mountDefaultPetChatApp(
 	const attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
 	const aiSettingsStore = await resolveDefaultAiSettingsStore(options);
 	const titleGenerator = options.titleGenerator ?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore);
+	const preferencesService = await resolveDefaultPreferencesContext(options);
 	const dynamicCreateResponder: PetChatResponderFactory = async (settings) => {
 		// Creation is lazy: an unconfigured chat window must not initialize an AI request.
 		return options.createResponder
 			? options.createResponder(settings)
-			: createLazyDefaultPetChatAiResponder(settings);
+			: createLazyDefaultPetChatAiResponder(settings, preferencesService);
 	};
 	const controller = mountPetChatApp(root, {
 		createResponder: dynamicCreateResponder,
@@ -264,7 +277,7 @@ export async function mountDefaultPetChatApp(
 		requireAiConfiguration: true,
 		readCredentialStatus: options.readCredentialStatus ?? readAiCredentialStatus,
 		routeCapability: options.routeCapability,
-		companionIdentity: resolveDefaultCompanionIdentity(options),
+		companionIdentity: resolveCompanionIdentityFromSnapshot(preferencesService?.getSnapshot() ?? null),
 		onPetEmotionSuggested: options.onPetEmotionSuggested,
 		onPetActionSuggested: options.onPetActionSuggested,
 		onPresenceFeedback: options.onPresenceFeedback,
@@ -273,6 +286,8 @@ export async function mountDefaultPetChatApp(
 		attachmentStorage,
 		companionStageSnapshot: resolveDefaultCompanionStageSnapshot(options),
 	});
-	subscribeDefaultCompanionIdentity(options, controller);
+	if (preferencesService) {
+		subscribeDefaultCompanionIdentity(preferencesService, controller);
+	}
 	return { mode: "ai" };
 }

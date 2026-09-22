@@ -24,8 +24,8 @@ import {
   type PetAiPersona,
 } from '../ai/pet-ai-persona';
 import type { PetChatResponder } from './pet-chat-app';
-import { loadPetPreferences } from '../state/pet-preferences';
 import { resolveActiveSuiteCompanionIdentity } from '../state/pet-suite-companion-identity';
+import type { PetPreferences } from '../state/pet-preferences';
 
 export type PetChatIdFactory = () => string;
 
@@ -60,7 +60,8 @@ export interface CreateDefaultPetChatAiResponderInput {
   suiteId?: string;
   aiPersona?: PetAiPersona;
   suppressPersona?: boolean;
-  petPreferencesStorage?: Pick<Storage, 'getItem'>;
+  /** 发送边界捕获的 canonical snapshot；由 bootstrap 的 repository service 提供。 */
+  petPreferencesSnapshot?: PetPreferences;
   createId?: PetChatIdFactory;
 }
 
@@ -131,7 +132,7 @@ export async function createDefaultPetChatAiResponder(
   });
   const petPreferences = input.aiPersona
     ? undefined
-    : loadPetPreferences(resolvePetPreferencesStorage(input.petPreferencesStorage));
+    : input.petPreferencesSnapshot;
   const companionIdentity = petPreferences
     ? resolveActiveSuiteCompanionIdentity(petPreferences)
     : undefined;
@@ -168,22 +169,6 @@ async function resolveDefaultAiSettingsStore(): Promise<AiSettingsStore | undefi
   }
 
   return createStorageAiSettingsStore(window.localStorage);
-}
-
-function resolvePetPreferencesStorage(storage: Pick<Storage, 'getItem'> | undefined): Pick<Storage, 'getItem'> {
-  if (storage) {
-    return storage;
-  }
-
-  if (typeof window !== 'undefined') {
-    return window.localStorage;
-  }
-
-  return {
-    getItem() {
-      return null;
-    },
-  };
 }
 
 function findAiSettingsModelMetadata(

@@ -8,20 +8,42 @@ import {
 	defaultAiChatTraceStore,
 } from "../chat/pet-chat-observability";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
-import { loadPetPreferences } from "../state/pet-preferences";
+import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import type { PetPreferences } from "../state/pet-preferences";
 
 export async function mountChatView(root: HTMLElement): Promise<void> {
 	const { mountDefaultPetChatApp } = await import("../chat/pet-chat-bootstrap");
 	const handoffId = new URL(window.location.href).searchParams.get("handoffId") ?? undefined;
 	let companionStageSnapshot: PetChatCompanionStageSnapshot | undefined;
+	let preferencesRepositoryService: PetPreferencesRepositoryService | undefined;
 
 	try {
 		const context = await createDefaultPetBootstrapContext();
-		companionStageSnapshot = {
-			handoffId,
-			appearance: context.appearance,
-			preferences: loadPetPreferences(window.localStorage),
-		};
+		const preferencesBootstrap = await bootstrapPetPreferences({
+			installedAssetRegistry: context.installedAssetRegistry,
+		});
+
+		if (preferencesBootstrap.status === "ready") {
+			preferencesRepositoryService = preferencesBootstrap.service;
+			const preferences: PetPreferences | null =
+				preferencesBootstrap.service.getSnapshot();
+
+			if (preferences) {
+				companionStageSnapshot = {
+					handoffId,
+					appearance: context.appearance,
+					preferences,
+				};
+			}
+		} else {
+			defaultAiChatTraceStore.append({
+				traceId: "chat-companion-stage-bootstrap",
+				step: "diagnostic-export",
+				result: "failed",
+				reason: `preferences-bootstrap-${preferencesBootstrap.status}`,
+			});
+		}
 	} catch (error) {
 		defaultAiChatTraceStore.append({
 			traceId: "chat-companion-stage-bootstrap",
@@ -33,6 +55,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 
 	await mountDefaultPetChatApp(root, {
 		companionStageSnapshot,
+		petPreferencesRepositoryService: preferencesRepositoryService,
 		onPetActionSuggested(event) {
 			return emitPetChatActionSuggested(event)
 				.then((result) => {

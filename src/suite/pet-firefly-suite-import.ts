@@ -9,14 +9,13 @@ import {
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import { reimportFireflyGalleryItemsFromDirectory } from "../gallery/pet-gallery-import";
 import {
-	loadPetPreferences,
 	type PetGalleryItem,
 	type PetPreferences,
 	type PetSuite,
 	type SuiteAppearanceRefs,
 	sanitizePetPreferences,
-	savePetPreferences,
 } from "../state/pet-preferences";
+import type { BundledSuiteImportPreferencesPort } from "./bundled-suite-import-preferences-port";
 import { sha256Hex } from "../asset-store/pet-sha256";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 
@@ -297,12 +296,12 @@ export async function installFireflySuiteAssets(
 }
 
 export async function runFireflySuiteImport({
-	storage,
+	preferences,
 	dryRun = false,
 	activate = false,
 	driver = createTauriAppDataAssetStoreDriver(),
 }: {
-	storage: Pick<Storage, "getItem" | "setItem">;
+	preferences: BundledSuiteImportPreferencesPort;
 	dryRun?: boolean;
 	activate?: boolean;
 	driver?: AppDataAssetStoreDriver;
@@ -325,12 +324,15 @@ export async function runFireflySuiteImport({
 	}
 
 	const nextPreferences = applyFireflySuiteImport(
-		loadPetPreferences(storage),
+		preferences.getCurrent(),
 		plan,
 		installedAssets,
 		{ activate },
 	);
-	savePetPreferences(storage, nextPreferences);
+	const outcome = await preferences.commit(nextPreferences);
+	if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+		return "Q版流萤套组导入失败：偏好未保存（提交冲突或存储失败），请重试。";
+	}
 
 	return formatFireflySuiteImportSummary(
 		plan,

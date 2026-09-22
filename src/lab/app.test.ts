@@ -14,8 +14,9 @@ import type {
 	HatchGenerationTaskSnapshot,
 } from "../hatch/hatch-generation-task";
 import { loadPetPreferences } from "../state/pet-preferences";
-import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { mountPetLabApp } from "./app";
+import { bootstrapPetPreferences, createStorageBackedLegacyCandidate } from "../state/pet-preferences-bootstrap";
+import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 
 const { openMock } = vi.hoisted(() => ({
 	openMock: vi.fn(),
@@ -118,10 +119,10 @@ describe("pet lab app", () => {
 		});
 	});
 
-	it("renders the desktop pet lab creation shell", () => {
+	it("renders the desktop pet lab creation shell", async () => {
 		const root = document.createElement("div");
 
-		mountPetLabApp(root);
+		await mountPetLabApp(root);
 
 		expect(root.querySelector(".pet-lab-shell")).not.toBeNull();
 		expect(
@@ -150,10 +151,10 @@ describe("pet lab app", () => {
 		expect(root.querySelector<HTMLElement>('[data-lab-page="assets"]')?.hidden).toBe(true);
 	});
 
-	it("switches between hatch lab pages without leaving the workspace", () => {
+	it("switches between hatch lab pages without leaving the workspace", async () => {
 		const root = document.createElement("div");
 
-		mountPetLabApp(root);
+		await mountPetLabApp(root);
 		root.querySelector<HTMLAnchorElement>('[data-lab-page-link="settings"]')?.click();
 
 		expect(root.querySelector<HTMLElement>('[data-lab-page="persona"]')?.hidden).toBe(true);
@@ -170,7 +171,7 @@ describe("pet lab app", () => {
 		const runner = createTaskRunner();
 		openMock.mockResolvedValue("/Users/example/Pictures/ref.png");
 
-		mountPetLabApp(root, { taskRunner: runner });
+		await mountPetLabApp(root, { taskRunner: runner });
 		const petName = root.querySelector<HTMLInputElement>("[data-lab-pet-name]");
 		const description = root.querySelector<HTMLTextAreaElement>(
 			"[data-lab-description]",
@@ -212,7 +213,7 @@ describe("pet lab app", () => {
 		const root = document.createElement("div");
 		const credentialStore = createMemoryAiCredentialStore();
 
-		mountPetLabApp(root, {
+		await mountPetLabApp(root, {
 			taskRunner: createTaskRunner(),
 			credentialStore,
 		});
@@ -245,11 +246,11 @@ describe("pet lab app", () => {
 		expect(root.textContent).toContain("未完整配置");
 	});
 
-	it("keeps the user on the request field when the pet name is missing", () => {
+	it("keeps the user on the request field when the pet name is missing", async () => {
 		const root = document.createElement("div");
 		const runner = createTaskRunner();
 
-		mountPetLabApp(root, { taskRunner: runner });
+		await mountPetLabApp(root, { taskRunner: runner });
 		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
 
 		expect(runner.createTask).not.toHaveBeenCalled();
@@ -279,7 +280,7 @@ describe("pet lab app", () => {
 		});
 		const runner = createTaskRunner(failedSnapshot);
 
-		mountPetLabApp(root, { taskRunner: runner });
+		await mountPetLabApp(root, { taskRunner: runner });
 		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
 		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
 		await Promise.resolve();
@@ -324,7 +325,7 @@ describe("pet lab app", () => {
 		const runner = createTaskRunner(runningSnapshot);
 		vi.mocked(runner.cancelTask).mockResolvedValue(cancelledSnapshot);
 
-		mountPetLabApp(root, { taskRunner: runner });
+		await mountPetLabApp(root, { taskRunner: runner });
 		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
 		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
 		await flushLabPromises();
@@ -366,7 +367,7 @@ describe("pet lab app", () => {
 		);
 		vi.mocked(runner.cancelTask).mockResolvedValue(cancelledSnapshot);
 
-		mountPetLabApp(root, { taskRunner: runner });
+		await mountPetLabApp(root, { taskRunner: runner });
 		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
 		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
 		await flushLabPromises();
@@ -421,7 +422,7 @@ describe("pet lab app", () => {
 				snapshot: reviewSnapshot,
 			});
 
-			mountPetLabApp(root, { taskRunner: runner });
+			await mountPetLabApp(root, { taskRunner: runner });
 			root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
 			root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
 			await flushLabPromises();
@@ -509,7 +510,7 @@ describe("pet lab app", () => {
 			cleanupTask: vi.fn(),
 		};
 
-		mountPetLabApp(root, { taskRunner: runner });
+		await mountPetLabApp(root, { taskRunner: runner });
 		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
 		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
 		await flushLabPromises();
@@ -564,9 +565,21 @@ describe("pet lab app", () => {
 				petScale: 1.4,
 			},
 		};
-		const preferencesService = createPetPreferencesService({
-			storage: createStorageStub(),
+		const preferencesStorage = createStorageStub();
+		vi.stubGlobal("localStorage", preferencesStorage);
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createBrowserSandboxPreferencesRepository({
+				storage: preferencesStorage,
+			}),
+			legacyCandidate: createStorageBackedLegacyCandidate(preferencesStorage),
 		});
+		if (bootstrap.status !== "ready") {
+			throw new Error(`lab preferences bootstrap failed: ${bootstrap.status}`);
+		}
+		const preferencesContext = {
+			repositoryService: bootstrap.service,
+			operations: bootstrap.operations,
+		};
 		const openedPackage = createOpenedPackageReview();
 		const importer: PetSuitePackageImporter = {
 			importSuitePackage: vi.fn(),
@@ -577,9 +590,9 @@ describe("pet lab app", () => {
 			})),
 		};
 
-		mountPetLabApp(root, {
+		await mountPetLabApp(root, {
 			taskRunner: createTaskRunner(packageSnapshot),
-			preferencesService,
+			preferences: preferencesContext,
 			suitePackageImporter: importer,
 			taskPackageReviewer: vi.fn(async () => ({
 				status: "opened" as const,
@@ -611,7 +624,7 @@ describe("pet lab app", () => {
 				requiredAppearanceSlots: expect.arrayContaining(["idle", "working"]),
 			},
 		);
-		expect(preferencesService.getSnapshot().petScale).toBe(1.4);
+		expect(preferencesContext.repositoryService.getSnapshot()?.petScale).toBe(1.4);
 		expect(root.textContent).toContain("已安装 Hatch 小Z");
 		expect(root.textContent).not.toContain("/Users/example/private");
 	});
@@ -672,7 +685,7 @@ describe("pet lab app", () => {
 			cleanupTask: vi.fn(),
 		};
 
-		mountPetLabApp(root, { taskRunner: runner });
+		await mountPetLabApp(root, { taskRunner: runner });
 		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
 		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
 		await flushLabPromises();

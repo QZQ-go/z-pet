@@ -9,7 +9,8 @@ import { runAdventureTurn, type AdventureTurnInput, type AdventureTurnResult } f
 import { createAdventureRun, createAdventureStore } from '../story/adventure/store';
 import { createStoryRun } from '../story/pet-story-model';
 import { createPetStoryStore } from '../story/pet-story-store';
-import { flushMicrotasks } from "../pet-app/test-helpers";
+import { commitSandboxPreferencesFromAnotherWindow, flushMicrotasks } from "../pet-app/test-helpers";
+import { createStorageStub } from "../console/test-helpers";
 
 vi.mock('../ai/ai-chat-readiness', () => ({
   readAiCredentialStatus: vi.fn(async () => 'available'),
@@ -19,12 +20,13 @@ vi.mock('../story/pet-story-responder', () => ({ createPetStoryResponder: vi.fn(
 vi.mock('../story/adventure/turn', () => ({ runAdventureTurn: vi.fn() }));
 
 let root: HTMLElement;
+let lsStub: Storage;
 const turn = vi.mocked(runAdventureTurn);
 const responder = vi.mocked(createPetStoryResponder);
 const click = (selector: string) => root.querySelector<HTMLButtonElement>(selector)!.click();
 function preferencesChanged(preferences: PetPreferences) {
-  savePetPreferences(window.localStorage, preferences);
-  window.dispatchEvent(new StorageEvent('storage', { key: PREFERENCES_KEY }));
+  // 模拟另一窗口并发提交：推进 sandbox canonical revision 并派发 storage 事件。
+  commitSandboxPreferencesFromAnotherWindow(window.localStorage, () => preferences);
 }
 function anotherPet(preferences: PetPreferences): PetSuite {
   return { ...preferences.suiteLibrary.suites[0], id: 'other', name: '另一只桌宠', provenance: { type: 'imported' },
@@ -47,7 +49,9 @@ function write(text: string) {
 function send() { root.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }
 
 beforeEach(() => {
-  window.localStorage.clear();
+  // jsdom + Node 实验 localStorage 缺 getItem/clear：整文件用内存 stub 替换。
+  lsStub = createStorageStub();
+  Object.defineProperty(window, 'localStorage', { value: lsStub, configurable: true });
   root = document.createElement('div'); document.body.append(root);
   turn.mockReset(); responder.mockClear();
   turn.mockImplementation(async (input) => { await input.createResponder('companion'); return reply(input); });
@@ -56,17 +60,18 @@ afterEach(() => {
   vi.restoreAllMocks();
   // Save-retry tests resolve their pending result before this teardown.
   window.dispatchEvent(new Event('beforeunload'));
-  document.body.replaceChildren(); window.localStorage.clear();
+  document.body.replaceChildren();
+  Object.defineProperty(window, 'localStorage', { value: createStorageStub(), configurable: true });
 });
 
 describe('story-owned companion in the real window bootstrap', () => {
   it('keeps injected preview storage independent of the browser profile', async () => {
     const values = new Map<string, string>();
-    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
-    const read = vi.spyOn(Storage.prototype, 'getItem');
-    const write = vi.spyOn(Storage.prototype, 'setItem');
+    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } };
+    const read = vi.spyOn(lsStub, 'getItem');
+    const writeSpy = vi.spyOn(lsStub, 'setItem');
     await mountStoryView(root, storage); startJourney();
-    expect(read).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
+    expect(read).not.toHaveBeenCalled(); expect(writeSpy).not.toHaveBeenCalled();
     expect(createAdventureStore(storage, 'default-suite').read()).toHaveLength(1);
   });
 
@@ -168,11 +173,11 @@ describe('story-owned companion in the real window bootstrap', () => {
     const preferences = createDefaultPetPreferences(); preferences.suiteLibrary.suites.push(anotherPet(preferences));
     savePetPreferences(window.localStorage, preferences);
     await mountStoryView(root); startJourney();
-    const originalSet = Storage.prototype.setItem;
-    const failSave = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    const originalSet = lsStub.setItem.bind(lsStub);
+    const failSave = vi.spyOn(lsStub, 'setItem').mockImplementation(((key: string, value: string) => {
       if (key.startsWith('z-pet.story.v2.')) throw new Error('full');
-      originalSet.call(this, key, value);
-    });
+      originalSet(key, value);
+    }) as typeof lsStub.setItem);
     write('这轮需要重试保存'); send();
     await vi.waitFor(() => expect(root.querySelector('[data-adventure-action="save"]')).not.toBeNull());
     preferences.suiteLibrary.activeSuiteId = 'other'; preferencesChanged(preferences);

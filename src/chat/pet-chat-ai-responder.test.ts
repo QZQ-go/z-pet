@@ -6,7 +6,7 @@ import { AiTextStreamError, type AiChatStreamMessage, type AiTextStreamRunner } 
 import type { AiGatewayService, AiGatewayServiceTextChatInput } from '../ai/ai-gateway-service';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetChatAiResponder, createPetChatAiResponder } from './pet-chat-ai-responder';
-import { savePetPreferences } from '../state/pet-preferences';
+import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 
 function createStorageStub(): Storage {
@@ -388,7 +388,7 @@ describe('pet chat AI responder', () => {
     });
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
-      petPreferencesStorage: storage,
+      petPreferencesSnapshot: loadPetPreferences(storage),
       aiSettingsStore: createMemoryAiSettingsStore({
         providerId: 'openai-compatible',
         modelId: 'local-model',
@@ -451,7 +451,7 @@ describe('pet chat AI responder', () => {
     });
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
-      petPreferencesStorage: storage,
+      petPreferencesSnapshot: loadPetPreferences(storage),
       aiSettingsStore: createMemoryAiSettingsStore({
         providerId: 'openai-compatible',
         modelId: 'local-model',
