@@ -10,7 +10,6 @@ import { join, relative } from "node:path";
  * 白名单（任务文档「消费者清单与启用顺序」）：
  * - `src/state/` 下所有文件：codec、legacy adapter、browser sandbox、bootstrap 本体；
  * - 所有 `.test.ts`：codec 与迁移测试；
- * - `src/backup/` 下所有文件：Wave 4 备份适配时收敛（.zpetbackup 经 repository snapshot/CAS）；
  * - `src/bootstrap/console-smoke-fixtures.ts`：smoke 页面显式制造 legacy 候选种子；
  * - `src/console/test-helpers.ts`：测试共享 helper（仅测试引用）。
  */
@@ -18,7 +17,6 @@ const SRC_ROOT = join(__dirname, "..");
 const ALLOWED_PATTERNS: Array<RegExp> = [
 	/^state[\\/]/,
 	/\.test\.ts$/,
-	/^backup[\\/]/,
 	/^bootstrap[\\/]console-smoke-fixtures\.ts$/,
 	/^console[\\/]test-helpers\.ts$/,
 ];

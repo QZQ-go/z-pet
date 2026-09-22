@@ -55,12 +55,13 @@ function formatCandidateTime(collectedAt: string): string {
 
 function renderCandidateRow(summary: LegacyCandidateSummary): string {
 	const restorable = summary.parseStatus === "parsed";
+	const hashPrefix = summary.contentHash.replace(/^unavailable:/, "").slice(0, 16);
 
 	return `
 		<li class="pet-legacy-recovery-row" data-legacy-candidate-id="${summary.candidateId}">
 			<div class="pet-legacy-recovery-row__copy">
 				<strong>${candidateSourceLabel(summary.sourceCategory)}${summary.originNote ? ` · ${summary.originNote}` : ""}</strong>
-				<span>${restorable ? `${summary.suiteCount ?? 0} 个套组` : candidateStatusLabel(summary.parseStatus)} · ${formatCandidateTime(summary.collectedAt)}</span>
+				<span>${restorable ? `${summary.suiteCount ?? 0} 个套组` : candidateStatusLabel(summary.parseStatus)} · ${hashPrefix} · ${formatCandidateTime(summary.collectedAt)}</span>
 			</div>
 			<div class="pet-legacy-recovery-row__actions">
 				${restorable ? `<button class="${ui.buttonGhost}" type="button" data-legacy-recovery-restore>恢复</button>` : ""}
@@ -500,7 +501,7 @@ export function mountConsoleLegacySelectionSurface(
 						<li class="pet-legacy-recovery-row" data-legacy-candidate-id="${summary.candidateId}">
 							<div class="pet-legacy-recovery-row__copy">
 								<strong>${candidateSourceLabel(summary.sourceCategory)}${summary.originNote ? ` · ${summary.originNote}` : ""}</strong>
-								<span>${selectable ? `${summary.suiteCount ?? 0} 个套组` : candidateStatusLabel(summary.parseStatus)} · ${formatCandidateTime(summary.collectedAt)}</span>
+								<span>${selectable ? `${summary.suiteCount ?? 0} 个套组` : candidateStatusLabel(summary.parseStatus)} · ${summary.contentHash.slice(0, 16)} · ${formatCandidateTime(summary.collectedAt)}</span>
 							</div>
 							<div class="pet-legacy-recovery-row__actions">
 								${selectable ? `<button class="${ui.buttonGhost}" type="button" data-legacy-selection-select>使用这份候选</button>` : ""}

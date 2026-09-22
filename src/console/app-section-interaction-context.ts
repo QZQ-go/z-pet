@@ -80,6 +80,7 @@ export function createConsoleSectionInteractionMountOptions({
 		bundledGalleryItems,
 		installedAssetRegistry,
 		preferencesService,
+		preferencesRepositoryService,
 		applyLocalPreferenceUpdate: preferencesState.applyLocalPreferenceUpdate,
 		getPreferences: () => preferencesState.getPreferences(),
 		syncMarkup,

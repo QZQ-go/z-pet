@@ -63,6 +63,8 @@ export interface PetPreferencesRepositoryService {
   readonly repositoryKind: PetPreferencesRepository['kind'];
   /** mount 完成前为 null。 */
   getSnapshot(): PetPreferences | null;
+  /** 当前已发布 revision；mount 完成前为 null。补偿事务用它绑定提交结果。 */
+  getRevision(): number | null;
   subscribe(listener: (snapshot: PetPreferences) => void): () => void;
   /** 完成 loadAndSubscribe（必要时 initialize），随后才允许挂载消费者。 */
   mount(): Promise<PetPreferencesMountOutcome>;
@@ -202,6 +204,9 @@ export function createPetPreferencesRepositoryService(
     repositoryKind: repository.kind,
     getSnapshot() {
       return snapshot ? clonePetPreferences(snapshot.preferences) : null;
+    },
+    getRevision() {
+      return snapshot ? snapshot.revision : null;
     },
     subscribe(listener) {
       listeners.add(listener);

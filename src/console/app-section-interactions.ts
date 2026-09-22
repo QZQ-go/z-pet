@@ -15,6 +15,7 @@ import {
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
 	type ActionEditorPanelState,
@@ -192,6 +193,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	getIsExportingSuitePackage: () => boolean;
 	setIsExportingSuitePackage: (isExportingSuitePackage: boolean) => void;
 	refreshPreferences: () => Promise<PetPreferences>;
+	preferencesRepositoryService?: Pick<PetPreferencesRepositoryService, "getRevision">;
 	actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 }
@@ -256,6 +258,7 @@ export function mountActiveConsoleSectionInteractions({
 	getIsExportingSuitePackage,
 	setIsExportingSuitePackage,
 	refreshPreferences,
+	preferencesRepositoryService,
 	actionEditorOncePreviewLifecycle,
 	preferencesStorage,
 }: MountActiveConsoleSectionInteractionsOptions): MountedConsoleSectionInteractions {
@@ -264,7 +267,17 @@ export function mountActiveConsoleSectionInteractions({
 	if (activeSection === "advanced") {
 		mounted.backupPanelCleanup = mountBackupPanelInteractions({
 			root,
-			service: createDefaultBackupService({ preferencesStorage, aiSettingsStore, aiCredentialStore, installedAssetRegistry }),
+			service: createDefaultBackupService({
+				preferencesPort: {
+					getSnapshot: () => getPreferences(),
+					getRevision: () => preferencesRepositoryService?.getRevision() ?? null,
+					replacePreferences: (next) => preferencesService.replacePreferences(next),
+					reload: refreshPreferences,
+				},
+				aiSettingsStore,
+				aiCredentialStore,
+				installedAssetRegistry,
+			}),
 			toastController,
 			onImported: () => {
 				void refreshPreferences().then(() => {
