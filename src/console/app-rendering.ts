@@ -51,6 +51,7 @@ import type { PetActionEditorAssetsPage } from "./action-editor-panel";
 import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { renderAiSettingsPanel } from "./ai-settings";
 import { renderBackupSettingsGroup } from "./backup-panel";
+import { renderLegacyRecoverySettingsGroup } from "./legacy-recovery-panel";
 import {
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
@@ -378,6 +379,7 @@ function renderAdvancedWorkspace(
 						</div>
 					</section>
 					${renderBackupSettingsGroup()}
+					${renderLegacyRecoverySettingsGroup()}
 					<section class="pet-console-advanced-group" data-diagnostics-workspace>
 						<div class="pet-console-advanced-group__header" data-diagnostics-export>
 							<h2>诊断</h2>

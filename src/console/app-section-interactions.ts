@@ -56,6 +56,7 @@ import type {
 import { mountTraitsPanelInteractions } from "./traits-panel";
 import { createDefaultBackupService } from "../backup/backup-service";
 import { mountBackupPanelInteractions } from "./backup-panel";
+import { mountLegacyRecoveryPanelInteractions } from "./legacy-recovery-panel";
 
 type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
@@ -75,6 +76,7 @@ export interface MountedConsoleSectionInteractions {
 	labCleanup: (() => void) | null;
 	actionBlueprintCleanup: (() => void) | null;
 	backupPanelCleanup: (() => void) | null;
+	legacyRecoveryCleanup: (() => void) | null;
 }
 
 export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSectionInteractions {
@@ -88,6 +90,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		labCleanup: null,
 		actionBlueprintCleanup: null,
 		backupPanelCleanup: null,
+		legacyRecoveryCleanup: null,
 	};
 }
 
@@ -103,6 +106,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.labCleanup?.();
 	mounted.actionBlueprintCleanup?.();
 	mounted.backupPanelCleanup?.();
+	mounted.legacyRecoveryCleanup?.();
 
 	mounted.aiRootEventsController = null;
 	mounted.galleryRootEventsController = null;
@@ -113,6 +117,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.labCleanup = null;
 	mounted.actionBlueprintCleanup = null;
 	mounted.backupPanelCleanup = null;
+	mounted.legacyRecoveryCleanup = null;
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -265,6 +270,17 @@ export function mountActiveConsoleSectionInteractions({
 				void refreshPreferences().then(() => {
 					syncMarkup();
 					root.querySelector<HTMLElement>("[data-backup-import]")?.focus();
+				});
+			},
+		});
+		mounted.legacyRecoveryCleanup = mountLegacyRecoveryPanelInteractions({
+			root,
+			toastController,
+			operations: preferencesService,
+			onRestored: () => {
+				void refreshPreferences().then(() => {
+					syncMarkup();
+					root.querySelector<HTMLElement>("[data-legacy-recovery-open]")?.focus();
 				});
 			},
 		});

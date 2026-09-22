@@ -24,6 +24,8 @@ import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets
 import { createPetConsoleToastController } from "./pet-console-toast";
 import { bootstrapPetPreferences, createStorageBackedLegacyCandidate } from "../state/pet-preferences-bootstrap";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
+import { createTauriAppDataPreferencesRepository } from "../state/pet-preferences-tauri-repository";
+import { mountConsoleLegacySelectionSurface } from "./legacy-recovery-panel";
 import { renderConsoleMarkup } from "./app-rendering";
 import { createConsoleRenderModel } from "./app-render-model";
 import { createConsoleSectionInteractionMountOptions } from "./app-section-interaction-context";
@@ -150,15 +152,18 @@ export async function mountPetConsoleApp(
 	// preferences bootstrap：注入 storage（测试/浏览器开发）走 browser sandbox，
 	// 否则 Tauri AppLocalData canonical。测试注入 storage 时由测试自行把
 	// window.localStorage 桩到同一实例（legacy 候选采集读取 window.localStorage）。
+	const injectedRepository = storage
+		? createBrowserSandboxPreferencesRepository({
+				storage: preferencesStorage as Pick<
+					Storage,
+					"getItem" | "setItem" | "removeItem"
+				>,
+			})
+		: undefined;
 	const bootstrap = await bootstrapPetPreferences({
-		...(storage
+		...(injectedRepository
 			? {
-					repository: createBrowserSandboxPreferencesRepository({
-						storage: preferencesStorage as Pick<
-							Storage,
-							"getItem" | "setItem" | "removeItem"
-						>,
-					}),
+					repository: injectedRepository,
 					// 注入 storage 的窗口从同一 storage 采集 legacy 候选（种子与 canonical 同源）。
 					legacyCandidate: createStorageBackedLegacyCandidate(
 						preferencesStorage as Pick<Storage, "getItem">,
@@ -176,6 +181,25 @@ export async function mountPetConsoleApp(
 			});
 		},
 	});
+
+	if (bootstrap.status === "needs-selection") {
+		recordRendererDiagnostic({
+			surface: "console",
+			category: "pet-preferences-needs-selection",
+			severity: "warn",
+			message: "console preferences bootstrap awaits legacy candidate selection",
+			payload: { pendingCandidates: bootstrap.pendingCandidates.length },
+		});
+		// 选择成功后 reload 重新 bootstrap；repository 与 bootstrap 同源（注入 storage
+		// 时指向同一实例，Tauri 时为无状态命令封装）。
+		const cleanupSelection = mountConsoleLegacySelectionSurface(root, {
+			pendingCandidates: bootstrap.pendingCandidates,
+			repository: injectedRepository ?? createTauriAppDataPreferencesRepository(),
+		});
+		return () => {
+			cleanupSelection();
+		};
+	}
 
 	if (bootstrap.status !== "ready") {
 		recordRendererDiagnostic({
