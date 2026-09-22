@@ -1,33 +1,33 @@
 # Pi 执行层
 
-> 状态：done（macOS 通用操作助理；受支持路由自动启用）
+> 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；受支持路由自动启用）
 > 维护人：qzq
-> 最后更新：2026-09-19
+> 最后更新：2026-09-20
 
 ## 所有权与支持范围
 
 Pi AI / Agent Core 0.85.1 承担一次请求内的模型 HTTP / SSE 调用和 Agent loop。z-pet 拥有会话、人格与上下文、凭据、请求身份与取消、工具授权和桌宠表现，不加载完整 coding-agent、Pi 配置、技能或外部会话。
 
-当前只支持 macOS 13.5 及以上的 Apple Silicon，平台范围见 [ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md)。Windows / Linux 不选择 Pi；SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。默认配置为 auto：当前桌宠的兼容 Chat Completions 纯文本流请求，在 Node 与资源自检通过后使用 Pi 文件工具。显式 native 配置可回滚。前提不满足时保留普通聊天，能力查询返回具体缺项；已开始执行后的失败不会重放到其他执行器。
+当前支持 macOS 13.5 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 约束 macOS 的芯片范围，不排除 Windows；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。默认配置为 auto：当前桌宠的兼容 Chat Completions 纯文本流请求，在 Node 与资源自检通过后使用 Pi 文件、终端与公共网页搜索工具。显式 native 配置可回滚。前提不满足时保留普通聊天，能力查询返回具体缺项；已开始执行后的失败不会重放到其他执行器。
 
 | 能力 | 执行归属 |
 | --- | --- |
 | 官方 OpenCode Go 根地址、Chat Completions、`deepseek-flash` / `kimi-k3` 文本聊天 | 启用 Pi 时走 Pi；关闭时走现有 native |
 | 上述路由的非流式标题 | 收集同一 Pi 流；始终无文件工具权限 |
 | 图片请求 | Pi 尚未验收；请求前选择现有 native / genai，仍服从 Gateway 模型视觉能力门控 |
-| 结构化桌宠动作工具 | macOS debug、`pet-chat`、显式 Pi 与 `ZPET_PI_PET_FEEDBACK=1` 时注册 `suggest_pet_action`；只产生受控建议，不直接执行 Runtime |
+| 结构化桌宠动作工具 | 受支持平台 debug、`pet-chat`、显式 Pi 与 `ZPET_PI_PET_FEEDBACK=1` 时注册 `suggest_pet_action`；只产生受控建议，不直接执行 Runtime |
 | assistant emoji 表情反馈 | 继续由 z-pet Gateway 归一化并交给受控动作入口 |
 | 连接测试、模型发现 | 继续由 native provider 实现；连接成功不等于 Node 环境可用 |
 | 其他供应商、模型、API 格式 | 既有路由，不因 Pi SDK 的支持列表扩大承诺 |
-| 文件与系统命令工具 | macOS Apple Silicon、`pet-chat`、有效 suiteId、OpenAI / OpenRouter / OpenAI-compatible Chat Completions 纯文本路线与受支持 Node；自动启用正式原生 broker |
+| 文件与系统命令工具 | macOS Apple Silicon / Windows x64、`pet-chat`、有效 suiteId、OpenAI / OpenRouter / OpenAI-compatible Chat Completions 纯文本路线与受支持 Node；自动启用正式原生 broker |
 
 这些是请求发出前的能力分工，不是收到部分回复后的重放策略。`supports_request` 在流式和非流式两个入口一致使用；通用 provider-native 动作工具仍默认关闭，只有 native Pi transport 标记的 `pi-pet-feedback` 建议能越过该默认门控。现有 genai 是关闭 Pi 后的回退及图片路径；扩大 Pi 范围时，应以验收矩阵为单位移除对应旧实现，不再添加第三套同能力默认分支。
 
 ## 安装与本机配置
 
-macOS Apple Silicon 应用随包提供私有 **Node 24.21.0**，普通用户无需安装 Node、npm、Homebrew 或创建运行时配置。最低系统为 **macOS 13.5**，与官方 Node 二进制的 `LC_BUILD_VERSION` 要求一致，并在 Tauri macOS 配置中声明。运行时随应用升级，不修改系统环境。应用默认不探测系统 Node，也不运行 shell 初始化文件。
+macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.21.0**，普通用户无需安装 Node、npm、Homebrew 或创建运行时配置。macOS 最低系统为 **13.5**，与官方 Node 二进制的 `LC_BUILD_VERSION` 要求一致，并在 Tauri macOS 配置中声明。运行时随应用升级，不修改系统环境。应用默认不探测系统 Node，也不运行 shell 初始化文件。
 
-仅开发、排障或显式回滚时，可在 `~/.zpet/pi-runtime.json` 配置：
+仅开发、排障或显式回滚时，可在 macOS 的 `~/.zpet/pi-runtime.json` 或 Windows 的 `%USERPROFILE%\.zpet\pi-runtime.json` 配置；以下为 macOS 路径示例，Windows 覆盖需使用 JSON 转义后的绝对路径：
 
 ```json
 {
@@ -36,7 +36,7 @@ macOS Apple Silicon 应用随包提供私有 **Node 24.21.0**，普通用户无�
 }
 ```
 
-`nodePath` 必须是绝对路径，显式覆盖仍接受 **22.19.0 及以上的 22.x，或 24.x**；省略时只使用包内 `Contents/MacOS/zpet-node`。包内运行时缺失、损坏、目标架构或精确版本错配均报 `pi-runtime-invalid`，不会借用系统 Node 掩盖分发错误。配置至多 8 KiB，未知字段和无效 JSON 明确报错；配置不保存凭据，也不进入 preferences 或套组导出。
+`nodePath` 必须是绝对路径，显式覆盖仍接受 **22.19.0 及以上的 22.x，或 24.x**；省略时使用 macOS 包内 `Contents/MacOS/zpet-node` 或 Windows 应用可执行文件旁的 `zpet-node.exe`。包内运行时缺失、损坏、目标架构或精确版本错配均报 `pi-runtime-invalid`，不会借用系统 Node 掩盖分发错误。配置至多 8 KiB，未知字段和无效 JSON 明确报错；配置不保存凭据，也不进入 preferences 或套组导出。
 
 `ZPET_AI_BACKEND=pi` / `native` 优先于配置中的 backend；`ZPET_PI_NODE` 优先于 nodePath。用 `backend: "native"` 或 `ZPET_AI_BACKEND=native` 回退，不改聊天历史和凭据。开发启动 `npm run dev:pet:pi -- --open-chat`，可用 `ZPET_PI_NODE` 指定受支持版本；桌宠动作实验按需追加 `--pi-pet-feedback`。普通 `npm run dev:pet` 清空实验门控，但空 backend 不禁止正式助理自动选择；需要回滚应显式设置 native。旧 `--pi-file-tools` 不再控制正式工具。
 
@@ -46,15 +46,15 @@ macOS Apple Silicon 应用随包提供私有 **Node 24.21.0**，普通用户无�
 
 ## 资源与许可
 
-`ops/pi/build-runtime.mjs` 从锁文件和实际 bundle 模块图构建独立 `worker.mjs`，产物位于忽略的 `src-tauri/resources/pi/`。Tauri 安装包内落在 `Contents/Resources/pi/`，包括版本 / 哈希 manifest、第三方清单和完整许可文本。Pi 代码不进入 WebView bundle；运行时不依赖 npm、node_modules 或源码 checkout。
+`ops/pi/build-runtime.mjs` 从锁文件和实际 bundle 模块图构建独立 `worker.mjs`，产物位于忽略的 `src-tauri/resources/pi/`。Tauri 安装包内落在 macOS 的 `Contents/Resources/pi/` 或 Windows 应用目录的 `pi/`，包括版本 / 哈希 manifest、第三方清单和完整许可文本。manifest 的 platform 分别为 `darwin` / `win32`，Node 目标与可执行文件名随目标平台记录。Pi 代码不进入 WebView bundle；运行时不依赖 npm、node_modules 或源码 checkout。
 
-`ops/pi/node-runtime.lock.json` 锁定 Node 官方 arm64 归档、版本及 SHA-256。构建 CLI 调用 `prepare-node-runtime.mjs`，校验归档后仅提取可执行文件与完整 LICENSE；不安装 npm。下载发生在构建期，通过校验的忽略缓存可离线复用。`TAURI_ENV_TARGET_TRIPLE` 选择目标架构，未指定时使用当前平台；macOS 只接受 `aarch64-apple-darwin`，Intel / universal / 未知目标在下载前拒绝。`src-tauri/build.rs` 同时拒绝非 aarch64 的 macOS 原生构建。非 macOS 不供应 Node，也不扩大 Pi 支持范围。
+`ops/pi/node-runtime.lock.json` 锁定 Node 官方 macOS arm64 tar.gz 与 Windows x64 ZIP、版本及 SHA-256。构建 CLI 调用 `prepare-node-runtime.mjs`，校验归档后仅提取可执行文件与完整 LICENSE；不安装 npm。下载发生在构建期，通过校验的忽略缓存可离线复用。`TAURI_ENV_TARGET_TRIPLE` 选择目标架构，未指定时使用当前平台；接受 `aarch64-apple-darwin` 与 `x86_64-pc-windows-msvc`，macOS Intel / universal、Windows ARM64 / x86 等未支持目标在下载前拒绝。`src-tauri/build.rs` 同时拒绝非 aarch64 的 macOS 原生构建。Linux 不供应 Node。
 
-`tauri.macos.conf.json` 通过 `externalBin` 打包目标架构的 `zpet-node`，使其进入 Tauri 辅助程序签名流程。归档哈希在构建期验证，Node 精确版本与目标身份在启动时验证；不以官方二进制原始哈希校验签名后的 Mach-O，因为签名会改变文件字节。正式签名与公证仍属发布流程。只有未打包 debug checkout 允许使用生成的 `src-tauri/binaries/` 回退；开发启动器不会把运行 npm 的系统 Node 自动设为覆盖。
+`tauri.macos.conf.json` 与 `tauri.windows.conf.json` 通过 `externalBin` 打包目标架构的 `zpet-node` / `zpet-node.exe`，macOS 辅助程序进入 Tauri 签名流程。归档哈希在构建期验证，Node 精确版本与目标身份在启动时验证；不以官方二进制原始哈希校验签名后的 Mach-O，因为签名会改变文件字节。正式签名与公证仍属发布流程。只有 Cargo 开发输出目录内的 debug 可执行文件允许使用生成的 `src-tauri/binaries/` 回退；开发启动器不会把运行 npm 的系统 Node 自动设为覆盖。
 
 Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetch 的 HTTP 解析器依赖 WebAssembly）。`src-tauri/Entitlements.plist` 为 hardened runtime 声明 `com.apple.security.cs.allow-jit`。当前 Tauri 会将同一 entitlement 同时应用于宿主和辅助程序，正式发布前需维护者审核该安全变更。安装包验收会对临时副本的 Node 重新做 ad-hoc hardened 签名（使用该配置），验证真实 worker 握手与本地 HTTP fetch；这不等同 Developer ID 签名或公证完成。
 
-`pi_runtime.rs` 使用 Tauri resource directory；release 不允许源码回退，debug 的 `.app` 也不允许。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、协议版本、SDK 版本、entrypoint、文件长度和 SHA-256；JSONL ready 再确认协议与 SDK 版本。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
+`pi_runtime.rs` 使用 Tauri resource directory；release、macOS debug `.app` 和移出 Cargo 开发输出目录的 Windows debug 应用均不允许源码回退。只有未打包的 debug checkout 可以读取构建生成的 resources 目录。执行前验证 manifest schema、协议版本、SDK 版本、entrypoint、文件长度和 SHA-256；JSONL ready 再确认协议与 SDK 版本。Windows 的 Node 探测与 worker 使用隐藏子进程，不弹出终端窗口。哈希用于检测错配和损坏，不能替代安装包签名或 OS 沙箱。
 
 第三方清单声明 Pi 执行资源与随包 Node，包含 Node 官方完整 LICENSE 中的依赖声明；其他既有前端 / Rust 依赖与角色素材不因此获得许可确认。公开发行需要维护者审阅，见 [ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md)。
 
@@ -69,6 +69,8 @@ Node 保持默认 V8 / WebAssembly 支持，不能使用 `--jitless`（Node fetc
 停止、Channel 断开和流错误显式杀死并等待子进程；future 超时或丢弃由 kill-on-drop 兜底。窗口销毁取消该窗口 registry；宿主退出取消所有 registry 请求。worker 收到 stdin EOF / close 或终止信号会取消 Agent，异常收尾设置短退出上限，防止宿主退出后请求继续运行。套组切换沿用前端 AbortController 和 turn / suite 身份过滤，不允许迟到文本和新工具执行。
 
 正式文件 broker 由 `commands/assistant/` 拥有，取代固定测试目录实验。七种通用工具 read/write/edit/bash/grep/find/ls 与旧五种文本工具共享每任务 64 次调用、每循环 66 次模型请求。通用读取上限 4 MiB，写入/替换参数 256 KiB，正文预览 48 KiB、序列化工具结果 64 KiB；结果协议帧另预留 1 KiB envelope。旧文本接口保留 24 KiB 限制；搜索另有限制遍历和累计读取预算。相对路径进入该桌宠持久空间，外部范围由任务审批或完全开放策略决定。旧 update 需要读取 hash；新 write/edit 在原生执行时固定原件并保留备份。bash 由异步 native 执行、取消及任务范围 execute 授权控制，失败命令输出和退出码作为失败工具结果回到模型。空间、授权、取消和私人记录边界见 [助理文件工作架构](./companion-assistant-workspace.done.md)。桌宠建议仍有独立一次调用预算，未知字段与非法动作值 fail closed。
+
+`bash` 保留统一工具名：macOS 执行受 Seatbelt 约束的 Bash，Windows 执行当前用户 Windows PowerShell 5.1，模型提示与 schema 明确语法差异。Windows 终端不提供 OS 文件系统隔离；应用仍默认需审批，只读任务直接拒绝终端并使用结构化读取工具。固定引导程序在 Job Object 绑定成功前不接收用户脚本；正常结束、超时、取消及 future 丢弃回收 Job 内后代。服务、WMI、计划任务等外部委托不在该后代监管范围，模型契约禁止启动。具体边界见上述助理架构。
 
 `web_search` 通过独立工具结果契约接入同一工作循环，native 从固定 Exa 匿名 MCP 入口获取公共检索结果。无需搜索 Key，模型凭据不发送给 Exa。只有具备当前桌宠 task 的助理请求启用，标题请求关闭；每次网络 25 秒、256 KiB HTTP 预算，摘录 24 KiB，输出 64 KiB。授权、来源、取消与记录契约见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。协议 v5 的 native、worker 与 manifest 必须一起升级。
 
@@ -96,3 +98,5 @@ worker 的 `provider.request` 记录 fetch 边界的实际 SDK 请求，`provide
 助理 v1 的文件、权限、UI 与隔离资料验收见 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md)。
 
 通用操作基线、命令权限及七工具端到端验收见 [ZP-2026-0049](../../tasks/verifying/ZP-2026-0049-assistant-pi-operation-baseline.md)。
+
+Windows 实现与验收见 [ZP-2026-0061](../../tasks/done/ZP-2026-0061-windows-pi-assistant.md)：三个真实 Pi SDK / loopback / native broker 集成测试通过；WebView 默认 auto 路由经 OpenCode Go `deepseek-flash` 完成八种工具、九次操作，覆盖中文空格文件、编辑备份、PowerShell 重命名及 Exa 实际来源。任务保留本机与分发验证进度，不改变上述既有任务的审核状态。

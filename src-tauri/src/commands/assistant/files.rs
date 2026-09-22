@@ -32,6 +32,8 @@ pub(super) fn absolute(path: &str, workspace: &Path) -> Result<PathBuf> {
         return Err("invalid-path");
     }
     let source = Path::new(path);
+    #[cfg(windows)]
+    platform::validate_input(source)?;
     if source
         .components()
         .any(|v| matches!(v, Component::ParentDir))
@@ -46,10 +48,14 @@ pub(super) fn absolute(path: &str, workspace: &Path) -> Result<PathBuf> {
     if !path.is_absolute() {
         return Err("invalid-path");
     }
-    Ok(path
+    let path: PathBuf = path
         .components()
         .filter(|v| !matches!(v, Component::CurDir))
-        .collect())
+        .collect();
+    #[cfg(windows)]
+    return platform::normalize(&path);
+    #[cfg(not(windows))]
+    Ok(path)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -509,14 +515,114 @@ mod platform {
     use super::*;
     #[cfg(windows)]
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    fn map_error(error: std::io::Error) -> &'static str {
+        match error.kind() {
+            std::io::ErrorKind::AlreadyExists => "already-exists",
+            std::io::ErrorKind::NotFound => "not-found",
+            std::io::ErrorKind::NotADirectory => "symlink-or-invalid-directory",
+            std::io::ErrorKind::PermissionDenied => "os-permission-denied",
+            _ => "io-error",
+        }
+    }
+    #[cfg(windows)]
+    fn validate_name(name: &std::ffi::OsStr) -> Result<()> {
+        let name = name.to_str().ok_or("invalid-path")?;
+        if name.is_empty()
+            || name.ends_with([' ', '.'])
+            || name.chars().any(|c| {
+                c < ' ' || matches!(c, ':' | '<' | '>' | '"' | '|' | '?' | '*' | '/' | '\\')
+            })
+        {
+            return Err("invalid-path");
+        }
+        let stem = name
+            .split('.')
+            .next()
+            .unwrap_or("")
+            .trim_end()
+            .to_uppercase();
+        if matches!(
+            stem.as_str(),
+            "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+        ) || stem
+            .strip_prefix("COM")
+            .or_else(|| stem.strip_prefix("LPT"))
+            .is_some_and(|suffix| {
+                matches!(
+                    suffix,
+                    "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+                )
+            })
+        {
+            return Err("invalid-path");
+        }
+        Ok(())
+    }
+    #[cfg(windows)]
+    pub(super) fn validate_input(path: &Path) -> Result<()> {
+        use std::path::Prefix;
+        // Drive-relative and rooted-without-drive paths depend on process-global cwd.
+        // Only ordinary fully qualified disk / UNC paths and workspace-relative names
+        // are accepted; device namespaces and alternate data streams are not files.
+        if !path.is_absolute()
+            && (path.has_root() || matches!(path.components().next(), Some(Component::Prefix(_))))
+        {
+            return Err("invalid-path");
+        }
+        for component in path.components() {
+            match component {
+                Component::Prefix(prefix) => match prefix.kind() {
+                    Prefix::Disk(_) | Prefix::VerbatimDisk(_) => {}
+                    Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
+                        validate_name(server)?;
+                        validate_name(share)?;
+                    }
+                    _ => return Err("invalid-path"),
+                },
+                Component::Normal(name) => validate_name(name)?,
+                Component::RootDir | Component::CurDir => {}
+                Component::ParentDir => return Err("invalid-path"),
+            }
+        }
+        Ok(())
+    }
+    #[cfg(windows)]
+    pub(super) fn normalize(path: &Path) -> Result<PathBuf> {
+        // Inspect before canonicalizing so junctions and symlinks never become an
+        // accepted canonical target. Existing names also normalize case, 8.3 aliases
+        // and the extended-length prefix used by the app's canonical workspace.
+        let mut missing = Vec::new();
+        let mut ancestor = path;
+        loop {
+            match inspect(ancestor) {
+                Ok(_) => {
+                    let mut normalized = ancestor.canonicalize().map_err(map_error)?;
+                    for name in missing.into_iter().rev() {
+                        normalized.push(name);
+                    }
+                    return Ok(normalized);
+                }
+                Err("not-found") => {
+                    missing.push(ancestor.file_name().ok_or("invalid-path")?.to_owned());
+                    ancestor = ancestor.parent().ok_or("invalid-path")?;
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
     fn validate(path: &Path) -> Result<()> {
+        if !path.is_absolute() {
+            return Err("invalid-path");
+        }
+        #[cfg(windows)]
+        validate_input(path)?;
         let mut cursor = PathBuf::new();
         for part in path.components() {
             cursor.push(part);
-            if !cursor.exists() {
-                return Err("not-found");
+            if matches!(part, Component::Prefix(_)) {
+                continue;
             }
-            let m = fs::symlink_metadata(&cursor).map_err(|_| "io-error")?;
+            let m = fs::symlink_metadata(&cursor).map_err(map_error)?;
             #[cfg(windows)]
             if m.file_attributes() & 0x400 != 0 {
                 return Err("symlink-or-invalid-directory");
@@ -581,10 +687,12 @@ mod platform {
     }
     pub(super) fn create_directory(_parent: &File, path: &Path, name: &str) -> Result<()> {
         validate(path)?;
+        #[cfg(windows)]
+        validate_name(std::ffi::OsStr::new(name))?;
         match fs::create_dir(path.join(name)) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
-            Err(_) => Err("io-error"),
+            Err(error) => Err(map_error(error)),
         }
     }
     pub(super) fn open_directory(path: &Path) -> Result<File> {
@@ -593,9 +701,12 @@ mod platform {
         opts.read(true);
         #[cfg(windows)]
         opts.custom_flags(0x02000000 | 0x00200000).share_mode(1 | 2);
-        let file = opts.open(path).map_err(|_| "io-error")?;
+        let file = opts.open(path).map_err(map_error)?;
         #[cfg(windows)]
         file_id(&file)?;
+        if !file.metadata().map_err(map_error)?.is_dir() {
+            return Err("symlink-or-invalid-directory");
+        }
         Ok(file)
     }
     pub(super) fn open_file(
@@ -606,6 +717,8 @@ mod platform {
         create: bool,
     ) -> Result<File> {
         validate(path)?;
+        #[cfg(windows)]
+        validate_name(std::ffi::OsStr::new(name))?;
         let target = path.join(name);
         if !create {
             validate(&target)?;
@@ -613,13 +726,18 @@ mod platform {
         let mut opts = fs::OpenOptions::new();
         opts.read(true).write(write).create_new(create);
         #[cfg(windows)]
-        opts.custom_flags(0x00200000).share_mode(1);
-        let file = opts.open(target).map_err(|e| match e.kind() {
-            std::io::ErrorKind::AlreadyExists => "already-exists",
-            std::io::ErrorKind::NotFound => "not-found",
-            std::io::ErrorKind::PermissionDenied => "os-permission-denied",
-            _ => "io-error",
-        })?;
+        {
+            // BACKUP_SEMANTICS lets inspect identify directories; OPEN_REPARSE_POINT
+            // prevents following a target swapped after the lexical validation.
+            opts.custom_flags(0x02000000 | 0x00200000)
+                .share_mode(if write { 1 } else { 1 | 2 });
+            if create {
+                // DELETE access permits removing this exact newly created object on
+                // cancellation while its no-delete-sharing handle still pins it.
+                opts.access_mode(0x80000000 | 0x40000000 | 0x00010000);
+            }
+        }
+        let file = opts.open(target).map_err(map_error)?;
         #[cfg(windows)]
         file_id(&file)?;
         if file.metadata().map_err(|_| "io-error")?.is_dir() {
@@ -645,6 +763,31 @@ mod platform {
         names.sort();
         Ok(names)
     }
+    #[cfg(windows)]
+    pub(super) fn remove_created(_parent: &File, _path: &Path, _name: &str, file: &File) {
+        use std::os::windows::io::AsRawHandle;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn SetFileInformationByHandle(
+                handle: *mut std::ffi::c_void,
+                class: i32,
+                information: *const std::ffi::c_void,
+                size: u32,
+            ) -> i32;
+        }
+        // FILE_DISPOSITION_INFO uses a Win32 BOOLEAN. Deletion takes effect when the
+        // caller drops the file, without a path-based delete / replacement race.
+        let delete: u8 = 1;
+        unsafe {
+            SetFileInformationByHandle(
+                file.as_raw_handle(),
+                4,
+                (&delete as *const u8).cast(),
+                std::mem::size_of_val(&delete) as u32,
+            )
+        };
+    }
+    #[cfg(not(windows))]
     pub(super) fn remove_created(_parent: &File, path: &Path, name: &str, _file: &File) {
         let _ = fs::remove_file(path.join(name));
     }

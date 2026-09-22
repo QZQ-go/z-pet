@@ -507,7 +507,7 @@ async fn worker_spawn_error_has_native_cause_and_stage() {
     assert_eq!(error.failure_stage, "worker-start");
 }
 
-async fn search_fixture(arguments: Value, enabled: bool) -> TextStream {
+async fn search_fixture(arguments: Value, enabled: bool) -> (TextStream, std::path::PathBuf) {
     let directory = std::env::temp_dir().join(format!(
         "zpet-search-wire-{}-{}",
         std::process::id(),
@@ -543,8 +543,7 @@ emit({type:'text-delta',delta:'done'});emit({type:'completed'});process.stdin.de
     )
     .await
     .unwrap();
-    std::fs::remove_dir_all(directory).unwrap();
-    stream
+    (stream, directory)
 }
 #[tokio::test]
 async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
@@ -553,11 +552,12 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
         (json!({"query":"hello","url":"https://evil.example"}), true),
         (json!({"query":"hello","numResults":6}), true),
     ] {
-        let mut stream = search_fixture(arguments, enabled).await;
+        let (mut stream, directory) = search_fixture(arguments, enabled).await;
         assert!(stream.next_item().await.is_err());
         stream.cancel().await;
+        std::fs::remove_dir_all(directory).unwrap();
     }
-    let mut stream = search_fixture(json!({"query":"hello"}), true).await;
+    let (mut stream, directory) = search_fixture(json!({"query":"hello"}), true).await;
     for index in 1..=8 {
         assert!(matches!(
             stream.next_item().await.unwrap(),
@@ -573,7 +573,8 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
     }
     assert!(stream.next_item().await.is_err());
     stream.cancel().await;
-    let mut stream = search_fixture(json!({"query":"hello"}), true).await;
+    std::fs::remove_dir_all(directory).unwrap();
+    let (mut stream, directory) = search_fixture(json!({"query":"hello"}), true).await;
     stream.file_tool_count = MAX_WORK_CALLS - 1;
     assert!(matches!(
         stream.next_item().await.unwrap(),
@@ -592,6 +593,7 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
         .unwrap();
     assert!(stream.next_item().await.is_err());
     stream.cancel().await;
+    std::fs::remove_dir_all(directory).unwrap();
 }
 #[test]
 fn request_v5_only_advertises_search_for_owned_assistant_tasks() {

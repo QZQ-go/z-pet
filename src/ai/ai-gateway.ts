@@ -587,6 +587,7 @@ export async function* streamAiTextChat(
     const textStream = runTextStream(request)
 
     let hasTextDelta = false
+    let leadingWhitespace = ""
     let hasPetActionSuggestion = false
     let firstPetActionIntent: PetActionIntent | undefined
     let assistantReplyText = ""
@@ -624,11 +625,16 @@ export async function* streamAiTextChat(
         continue
       }
 
-      const delta = chunk
-      if (delta.trim().length === 0) {
+      if (chunk.length === 0) {
+        continue
+      }
+      if (!hasTextDelta && chunk.trim().length === 0) {
+        leadingWhitespace += chunk
         continue
       }
 
+      const delta = leadingWhitespace + chunk
+      leadingWhitespace = ""
       hasTextDelta = true
       assistantReplyText += delta
       yield createChatTextDeltaEvent({

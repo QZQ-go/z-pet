@@ -2751,6 +2751,34 @@ describe("pet-preferences", () => {
 		});
 	});
 
+	it("does not migrate the private persona memory summary when trusting imported suite persona", () => {
+		const preferences = loadPetPreferences(createStorageStub());
+		const imported = importPetSuitePackage(preferences, {
+			format: "zpet",
+			version: 1,
+			suite: {
+				name: "Persona Pet",
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {},
+				actionEditorActionGroupSettings: {},
+				createdActionGroups: [],
+				aiPersona: {
+					identity: { name: "小火花" },
+					soul: { coreTraits: ["温柔"] },
+					speechStyle: { tone: "元气" },
+					memorySummary: "主人喜欢在深夜被提醒喝水。",
+				},
+			},
+		}, { trustImportedPersona: true });
+
+		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toMatchObject({
+			identity: { name: "小火花" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "元气" },
+		});
+		expect(imported?.suiteLibrary.suites[1]?.aiPersona).not.toHaveProperty("memorySummary");
+	});
+
 	it("imports stable asset refs from portable suite packages", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1.25,

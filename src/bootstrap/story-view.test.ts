@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mountStoryView } from './story-view';
+import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
+import { loadPetPreferences, savePetPreferences, PREFERENCES_KEY } from '../state/pet-preferences';
+import type { PetPreferences, PetSuite } from '../state/pet-preferences-types';
+import { createPetStoryResponder } from '../story/pet-story-responder';
+import { runAdventureTurn, type AdventureTurnInput, type AdventureTurnResult } from '../story/adventure/turn';
+import { createAdventureRun, createAdventureStore } from '../story/adventure/store';
+import { createStoryRun } from '../story/pet-story-model';
+import { createPetStoryStore } from '../story/pet-story-store';
+
+vi.mock('../ai/ai-chat-readiness', () => ({
+  readAiCredentialStatus: vi.fn(async () => 'available'),
+  resolveAiChatReadiness: vi.fn(() => ({ status: 'ready', message: '' })),
+}));
+vi.mock('../story/pet-story-responder', () => ({ createPetStoryResponder: vi.fn(() => async function* () {}) }));
+vi.mock('../story/adventure/turn', () => ({ runAdventureTurn: vi.fn() }));
+
+let root: HTMLElement;
+const turn = vi.mocked(runAdventureTurn);
+const responder = vi.mocked(createPetStoryResponder);
+const click = (selector: string) => root.querySelector<HTMLButtonElement>(selector)!.click();
+function preferencesChanged(preferences: PetPreferences) {
+  savePetPreferences(window.localStorage, preferences);
+  window.dispatchEvent(new StorageEvent('storage', { key: PREFERENCES_KEY }));
+}
+function anotherPet(preferences: PetPreferences): PetSuite {
+  return { ...preferences.suiteLibrary.suites[0], id: 'other', name: '另一只桌宠', provenance: { type: 'imported' },
+    aiPersona: { schemaVersion: 1, identity: { name: '另一只桌宠' }, soul: { coreTraits: ['沉稳'] }, speechStyle: { tone: '严肃' } } };
+}
+function reply(input: AdventureTurnInput): AdventureTurnResult {
+  return { world: input.world, action: { kind: 'chat' }, messages: [
+    { id: crypto.randomUUID(), role: 'assistant', kind: 'dialogue', text: '我还在这里，和你一起看这盏灯。' },
+  ] };
+}
+function startJourney() {
+  click('[data-story-book="adventure"]');
+  click('[data-adventure-action="start"]');
+}
+function write(text: string) {
+  const input = root.querySelector<HTMLTextAreaElement>('[data-adventure-field="draft"]')!;
+  input.value = text;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function send() { root.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }
+
+beforeEach(() => {
+  window.localStorage.clear();
+  root = document.createElement('div'); document.body.append(root);
+  turn.mockReset(); responder.mockClear();
+  turn.mockImplementation(async (input) => { await input.createResponder('companion'); return reply(input); });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  // Save-retry tests resolve their pending result before this teardown.
+  window.dispatchEvent(new Event('beforeunload'));
+  document.body.replaceChildren(); window.localStorage.clear();
+});
+
+describe('story-owned companion in the real window bootstrap', () => {
+  it('keeps injected preview storage independent of the browser profile', async () => {
+    const values = new Map<string, string>();
+    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
+    const read = vi.spyOn(Storage.prototype, 'getItem');
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    await mountStoryView(root, storage); startJourney();
+    expect(read).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled();
+    expect(createAdventureStore(storage, 'default-suite').read()).toHaveLength(1);
+  });
+
+  it('preserves keyboard focus when the window is refocused with unchanged AI readiness', async () => {
+    await mountStoryView(root);
+    const open = root.querySelector<HTMLButtonElement>('[data-story-book="adventure"]')!;
+    open.focus(); window.dispatchEvent(new Event('focus'));
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+    expect(document.activeElement).toBe(open);
+  });
+
+  it('finds an inactive Xiao Z and opens both existing save libraries without switching pets', async () => {
+    const preferences = createDefaultPetPreferences();
+    preferences.suiteLibrary.suites.push(anotherPet(preferences));
+    preferences.suiteLibrary.activeSuiteId = 'other';
+    savePetPreferences(window.localStorage, preferences);
+    const original = window.localStorage.getItem(PREFERENCES_KEY);
+    const adventure = createAdventureStore(window.localStorage, 'default-suite'); adventure.read();
+    adventure.write([createAdventureRun('default-suite', '老搭档', 'existing-adventure')]);
+    const legacy = createPetStoryStore(window.localStorage, 'default-suite'); legacy.read();
+    legacy.write([createStoryRun('default-suite', '老搭档', 'existing-story')]);
+    await mountStoryView(root);
+    expect(root.textContent).toContain('本篇由「猫娘小Z」与你同行');
+    click('[data-story-book="adventure"]');
+    expect(root.querySelector('[data-adventure-resume="existing-adventure"]')).not.toBeNull();
+    click('[data-adventure-action="library"]');
+    click('[data-story-book="legacy"]');
+    expect(root.querySelector('[data-story-resume="existing-story"]')).not.toBeNull();
+    expect(window.localStorage.getItem(PREFERENCES_KEY)).toBe(original);
+  });
+
+  it('starts a default adventure when the only installed pet is unrelated', async () => {
+    const preferences = createDefaultPetPreferences();
+    preferences.suiteLibrary = { activeSuiteId: 'other', suites: [anotherPet(preferences)] };
+    savePetPreferences(window.localStorage, preferences);
+    await mountStoryView(root);
+    expect(root.textContent).toContain('无需安装或切换桌宠');
+    startJourney(); write('我们看看这里'); send();
+    await vi.waitFor(() => expect(root.textContent).toContain('我还在这里'));
+    expect(responder.mock.calls[0][0]?.aiPersona?.identity.name).toBe('猫娘小Z');
+    expect(loadPetPreferences(window.localStorage).suiteLibrary).toMatchObject({ activeSuiteId: 'other', suites: [{ id: 'other' }] });
+    expect(createAdventureStore(window.localStorage, 'default-suite').read()).toHaveLength(1);
+  });
+
+  it('keeps the draft, request and turn persona when the desktop changes during a journey', async () => {
+    const preferences = createDefaultPetPreferences();
+    const smallZ = preferences.suiteLibrary.suites[0];
+    smallZ.name = '我的小Z';
+    smallZ.aiPersona!.identity.name = '小星';
+    preferences.suiteLibrary.suites.push(anotherPet(preferences));
+    savePetPreferences(window.localStorage, preferences);
+    await mountStoryView(root); startJourney(); write('草稿还在');
+    preferences.suiteLibrary.activeSuiteId = 'other'; preferencesChanged(preferences);
+    await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('[data-adventure-field="draft"]')?.value).toBe('草稿还在'));
+    let release!: () => void;
+    let signal!: AbortSignal;
+    turn.mockImplementation(async (input) => {
+      signal = input.signal;
+      await input.createResponder('planner');
+      await new Promise<void>((resolve) => { release = resolve; });
+      await input.createResponder('companion');
+      return reply(input);
+    });
+    send(); await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    smallZ.aiPersona!.identity.name = '下一轮名字'; preferencesChanged(preferences);
+    window.dispatchEvent(new Event('focus'));
+    expect(signal.aborted).toBe(false);
+    release();
+    await vi.waitFor(() => expect(root.textContent).toContain('我还在这里'));
+    expect(responder.mock.calls.map(([input]) => input?.aiPersona?.identity.name)).toEqual(['小星', '小星']);
+    write('继续说说'); send();
+    await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(3)); release();
+    await vi.waitFor(() => expect(responder).toHaveBeenCalledTimes(4));
+    expect(responder.mock.calls[3][0]?.aiPersona?.identity.name).toBe('下一轮名字');
+  });
+
+  it('continues in the same save with default Xiao Z after the participating pet is removed', async () => {
+    const preferences = createDefaultPetPreferences();
+    preferences.suiteLibrary.suites[0].id = 'custom-z'; preferences.suiteLibrary.activeSuiteId = 'custom-z';
+    const other = anotherPet(preferences);
+    preferences.suiteLibrary.suites.push(other);
+    savePetPreferences(window.localStorage, preferences);
+    await mountStoryView(root); startJourney(); write('别弄丢这段旅途');
+    const originalId = createAdventureStore(window.localStorage, 'custom-z').read()[0].id;
+    preferences.suiteLibrary = { activeSuiteId: other.id, suites: [other] }; preferencesChanged(preferences);
+    await vi.waitFor(() => expect(root.textContent).toContain('默认小Z会陪你继续'));
+    expect(root.querySelector<HTMLTextAreaElement>('[data-adventure-field="draft"]')?.value).toBe('别弄丢这段旅途');
+    send(); await vi.waitFor(() => expect(root.textContent).toContain('我还在这里'));
+    expect(createAdventureStore(window.localStorage, 'custom-z').read()[0].id).toBe(originalId);
+    expect(responder.mock.calls[0][0]?.aiPersona?.identity.name).toBe('猫娘小Z');
+    // The same journey remains reachable after closing and reopening with another pet active.
+    window.dispatchEvent(new Event('beforeunload'));
+    await mountStoryView(root);
+    click('[data-story-book="adventure"]');
+    expect(root.querySelector(`[data-adventure-resume="${originalId}"]`)).not.toBeNull();
+  });
+
+  it('retains an unsaved story result across desktop switching and allows retrying the save', async () => {
+    const preferences = createDefaultPetPreferences(); preferences.suiteLibrary.suites.push(anotherPet(preferences));
+    savePetPreferences(window.localStorage, preferences);
+    await mountStoryView(root); startJourney();
+    const originalSet = Storage.prototype.setItem;
+    const failSave = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key.startsWith('z-pet.story.v2.')) throw new Error('full');
+      originalSet.call(this, key, value);
+    });
+    write('这轮需要重试保存'); send();
+    await vi.waitFor(() => expect(root.querySelector('[data-adventure-action="save"]')).not.toBeNull());
+    preferences.suiteLibrary.activeSuiteId = 'other'; preferencesChanged(preferences);
+    expect(root.textContent).toContain('我还在这里');
+    failSave.mockRestore(); click('[data-adventure-action="save"]');
+    const messages = createAdventureStore(window.localStorage, 'default-suite').read()[0].messages;
+    expect(messages[messages.length - 1].text).toContain('我还在这里');
+    expect(turn).toHaveBeenCalledOnce();
+  });
+});

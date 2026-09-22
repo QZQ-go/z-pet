@@ -2,7 +2,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
 const launch = (args, env = process.env) => execFileSync(process.execPath, ["ops/launch-dev-pet.mjs", ...args, "--dry-run"], { encoding: "utf8", env });
-const supportsPi = process.platform === "darwin";
+const supportsPi = (process.platform === "darwin" && process.arch === "arm64")
+  || (process.platform === "win32" && process.arch === "x64");
+const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
+const supportsHostNode = nodeMajor === 24 || (nodeMajor === 22 && nodeMinor >= 19);
 
 describe("development AI backend selection", () => {
   it("explicitly opts into Pi using the private runtime even with an older npm host", () => {
@@ -14,6 +17,8 @@ describe("development AI backend selection", () => {
     expect(output).toContain("ZPET_AI_BACKEND=pi");
     expect(output).toContain("ZPET_PI_NODE=\n");
     expect(output).toContain("ZPET_DEV_OPEN_CHAT=1");
+    expect(output).toContain("file, terminal, and web tools");
+    expect(output).not.toContain("Desktop/z-pet-pi-test");
   });
   it("normal launch clears an inherited experiment flag", () => {
     const output = launch(["webview"], { ...process.env, ZPET_AI_BACKEND: "pi", ZPET_PI_NODE: "unexpected", ZPET_PI_FILE_TOOLS: "1", ZPET_PI_PET_FEEDBACK: "1" });
@@ -43,5 +48,9 @@ describe("development AI backend selection", () => {
       env: { ...process.env, ZPET_PI_NODE: "relative-node" },
     });
     expect(result.status).toBe(1);
+  });
+  it.skipIf(!supportsPi || !supportsHostNode)("validates an explicit supported Node before starting the app", () => {
+    const output = launch(["webview", "--ai-backend", "pi"], { ...process.env, ZPET_PI_NODE: process.execPath });
+    expect(output).toContain(`ZPET_PI_NODE=${process.execPath}`);
   });
 });

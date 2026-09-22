@@ -12,6 +12,8 @@
 
 2026-09-15 维护者认可的 AI 设置、交互蓝图、快捷键 / 高级现为当前实际参考，入口与适用区域见 [ui-reference-surfaces.md](./ui-reference-surfaces.md)。按任务复用其结构与交互，旧静态 showcase 不再指导整页样式。
 
+控制台中的 Cherry Studio、Open WebUI 等引用只覆盖 provider 设置 IA、信息密度和管理界面布局。Agent 产品、运行时、工具、权限、持久化与诊断的一级开源对标是 [ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md) 确认的 OpenBitFun、OpenClaw、OpenCode，不能从局部设置页参考反推整体架构。
+
 控制面板 UI 当前首先服从 `docs/design/ui-north-star.md`。旧的 Apple-inspired `DESIGN.md` 已归档为 `docs/design/history/apple-inspired-design-reference.md`，只作为历史追溯，不再作为控制台视觉事实源。
 
 本项目在落地时主要吸收其中这几类特征：
@@ -103,7 +105,7 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 | `blueprint` | primary action authoring workspace | 顶部标题菜单 / 状态组 + 全幅线路画布 + 固定预览卡 + 按需 inspector 卡；动作素材、行为编辑与新增动作从当前上下文进入 |
 | `assets`（内部） | focused authoring child workspace | 正式路径只进入单动作素材池并返回原蓝图上下文；旧 row list 地址保留兼容 |
 | `gallery` | asset library workspace | asset grid / row list 为主；preview detail 可作为选择后的详情、弹窗或窄窗口顺序区 |
-| `advanced` | advanced maintenance workspace | 展示系统级快捷键、省电模式等低频入口 + single diagnostic copy action；不展示常驻日志墙 |
+| `advanced` | advanced maintenance workspace | 分组设置行承接快捷键、省电模式、备份导出/导入及统一诊断复制；不展示常驻日志墙 |
 
 通用层级：
 
@@ -114,6 +116,8 @@ Workspace lane 用来帮助 Agent 识别某个 section 的主要任务，不是�
 - 低频维护信息进入 disclosure 或诊断区，不重新进入普通主层。
 
 ## Console Page Patterns
+
+高级页「备份」沿用分组设置行，仅提供导出、导入两个入口。二级窗口复用公共 header/body/footer：导出展示数量、默认关闭的「包含 AI 凭据」及按需密码/确认密码；导入先选择文件再展示数量、凭据状态和新增保留策略。密码仅保护凭据；忙碌时禁用提交与关闭，失败保留可重试上下文。窗口内部滚动，窄窗口不隐藏底部操作；Escape、Tab 焦点循环和关闭后返回入口遵守 modal 规则。
 
 控制台按任务从 [当前参考页面](./ui-reference-surfaces.md) 选择合适结构：AI 设置的行列表、快捷键的分组设置、交互蓝图的画布与检查器。新页面或较大重排简要说明对象、任务、布局和操作位置即可；普通修复不要求固定模板。
 

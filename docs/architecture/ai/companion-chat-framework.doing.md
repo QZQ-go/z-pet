@@ -2,11 +2,13 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-19
+> 最后更新：2026-09-20
 
 ## 方向与事实源
 
 z-pet 拥有聊天产品框架，底层执行组件可以复用或替换。方向见 [ADR 0001](../../KB/decisions/0001-own-companion-chat-framework.md)，代码基线、调研映射和分阶段验收见 [ZP-2026-0018](../../tasks/doing/ZP-2026-0018-companion-chat-foundation.md)。
+
+Agent 产品与架构的一级开源对标为 OpenBitFun、OpenClaw、OpenCode，分工与证据规则见 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md)。Cherry Studio、Open WebUI 只在聊天密度和设置 IA 等局部 UI 问题中作为二级参考，不用于推导本框架的轮次、工具、权限、持久化或恢复边界。
 
 2026-09-15 已确认 [桌宠助理产品方向](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)：自动自有空间、按任务访问外部资源、需审批 / 完全开放两档，工作与陪伴共用聊天入口。v1 已接入正式自有空间、任务内授权与工作记录；2026-09-18 扩展 read/write/edit/bash/grep/find/ls 和独立终端授权，具体边界见 [助理文件工作架构](./companion-assistant-workspace.done.md)。
 
@@ -81,6 +83,16 @@ flowchart TD
 8. 只重建 contract 中的事件字段，保留低敏 `diagnosticSummary`，包括 requestId、causeCode、HTTP status 与 failureStage。未知 native kind 归一为 UI 的 `unknown`，仍保留受限内部原因码和合法阶段；本地校验、worker 或 Channel 故障归属 native runner。动作建议仍须通过 dispatcher、suite trigger binding 和 runtime 裁决。
 
 这是同进程代码之间的 typed 边界。字段挑选不等于不可信 JSON 的 schema 校验或完整脱敏；未来外部 adapter 必须自行校验 wire schema、枚举、长度、预算和授权，不可通过 TypeScript 类型断言绕过。
+
+## 流式热路径约束
+
+- 文本 delta 是高频瞬时投影，不是每段都必须同步持久化的独立业务事实。UI 应合并同一轮的连续 delta，只局部更新当前 assistant 消息；composer、已稳定历史和桌宠舞台不得随每个 delta 重建。
+- 输入框节点、草稿、selection 和焦点必须跨流式更新保持稳定。流式回复期间无法继续输入属于正确性缺陷，不按普通动画或渲染优化处理。
+- 会话持久化、诊断 trace 和工作记录与屏幕投影解耦。可以按有界批次、检查点或终态提交，但不得在每个文本 delta 上同步读取、序列化并重写完整 localStorage 事件环或完整会话快照。
+- 工具 start / update / end、审批、取消和终态按语义事件保留；token 级文本更新不应放大成同频率的磁盘事务、全量 DOM 渲染或侧栏 / 导航刷新。
+- 性能回归至少覆盖大量小 delta、长回复和混合工具事件，验证 composer 节点身份 / 焦点 / 草稿不变、UI 更新次数受控、持久化可恢复且磁盘写入不会随 delta 数量线性放大完整快照。
+
+当前实现由 `pet-chat-reply-controller.ts` 将文本 delta 从全量 render 路径分离，`pet-chat-app.ts` 首段立即插入 assistant 消息、后续按 32 ms 合并并只替换该消息正文。`pet-chat-persistence-controller.ts` 按会话和消息保留最新内容，以 300 ms 为写入检查点；终态、取消、异常、无终态结束和页面退出都会触发 flush。低敏 trace 在内存环中即时可查、默认每 250 ms 合并写入 localStorage；同一轮 token 级 lifecycle 只保留首条，仍保留首次 speaking 状态切换及语义终态。
 
 ## 状态与数据所有权
 

@@ -36,6 +36,7 @@ export interface ImportPetSuitePackageBundleOptions {
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	sourceKind?: "zpet" | "zip" | "directory";
+	trustImportedPersona?: boolean;
 }
 
 export interface ImportPetSuitePackageArchiveOptions extends ImportPetSuitePackageBundleOptions {}
@@ -205,6 +206,7 @@ export async function importPetSuitePackageBundleWithResult(
 		{
 			installedAssetRegistry:
 				createImportedInstalledAssetRegistry(installedAssets),
+			trustImportedPersona: options.trustImportedPersona,
 		},
 	);
 

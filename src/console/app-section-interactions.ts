@@ -54,6 +54,8 @@ import type {
 	PetSuitePackageImporter,
 } from "./suite-package-actions";
 import { mountTraitsPanelInteractions } from "./traits-panel";
+import { createDefaultBackupService } from "../backup/backup-service";
+import { mountBackupPanelInteractions } from "./backup-panel";
 
 type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
@@ -72,6 +74,7 @@ export interface MountedConsoleSectionInteractions {
 	traitsPanelCleanup: (() => void) | null;
 	labCleanup: (() => void) | null;
 	actionBlueprintCleanup: (() => void) | null;
+	backupPanelCleanup: (() => void) | null;
 }
 
 export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSectionInteractions {
@@ -84,6 +87,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		traitsPanelCleanup: null,
 		labCleanup: null,
 		actionBlueprintCleanup: null,
+		backupPanelCleanup: null,
 	};
 }
 
@@ -98,6 +102,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.traitsPanelCleanup?.();
 	mounted.labCleanup?.();
 	mounted.actionBlueprintCleanup?.();
+	mounted.backupPanelCleanup?.();
 
 	mounted.aiRootEventsController = null;
 	mounted.galleryRootEventsController = null;
@@ -107,6 +112,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.traitsPanelCleanup = null;
 	mounted.labCleanup = null;
 	mounted.actionBlueprintCleanup = null;
+	mounted.backupPanelCleanup = null;
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -251,6 +257,16 @@ export function mountActiveConsoleSectionInteractions({
 	const mounted = createEmptyMountedConsoleSectionInteractions();
 
 	if (activeSection === "advanced") {
+		mounted.backupPanelCleanup = mountBackupPanelInteractions({
+			root,
+			service: createDefaultBackupService({ preferencesStorage, aiSettingsStore, aiCredentialStore, installedAssetRegistry }),
+			toastController,
+			onImported: () => {
+				refreshPreferences();
+				syncMarkup();
+				root.querySelector<HTMLElement>("[data-backup-import]")?.focus();
+			},
+		});
 		const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
 			"[data-performance-power-mode-toggle]",
 		);

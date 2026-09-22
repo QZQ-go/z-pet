@@ -6,6 +6,8 @@
 
 聊天窗口的产品事实来源是 `docs/product/AI桌宠聊天产品说明.md`；AI Gateway、事件和动作建议的技术边界以 `docs/architecture/ai/ai-chat-runtime-events.done.md` 等架构文档为准。本文只约束聊天窗口这个 UI surface：它如何组织信息、如何反馈状态、哪些视觉边界不应被后续改动破坏。
 
+整体 Agent 产品与架构对标以 [ADR 0006](../KB/decisions/0006-agent-product-benchmark-baseline.md) 确认的 OpenBitFun、OpenClaw、OpenCode 为准。本文出现的 Cherry Studio、Open WebUI 等引用只说明聊天密度或局部界面模式，不代表 z-pet 的会话、轮次、工具、权限、持久化或诊断应按通用 AI Chat 客户端设计。
+
 ## 设计定位
 
 聊天窗口不是通用 LLM 工作台，也不是 provider 设置页。它的第一屏心智应是：用户正在和当前桌宠聊天。

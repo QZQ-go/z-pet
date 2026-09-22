@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   createRedactedAiChatDiagnosticCopy,
@@ -145,6 +145,7 @@ describe("pet chat observability", () => {
       step: "event-emit",
       result: "ok",
     });
+    chatStore.flush();
 
     const consoleStore = createAiChatTraceStore({
       storage,
@@ -158,6 +159,41 @@ describe("pet chat observability", () => {
         step: "event-emit",
       }),
     ]);
+  });
+
+  it("batches a burst of trace events into one storage snapshot write", () => {
+    const storage = {
+      getItem: vi.fn(() => null),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+    };
+    const scheduled: Array<() => void> = [];
+    let nextId = 0;
+    const store = createAiChatTraceStore({
+      storage,
+      createId: () => `trace-event-${++nextId}`,
+      setTimeout: (handler) => {
+        scheduled.push(handler);
+        return scheduled.length;
+      },
+      clearTimeout: () => undefined,
+    });
+
+    for (let index = 0; index < 1_000; index += 1) {
+      store.append({
+        traceId: "round-burst",
+        step: "chat-lifecycle",
+        result: "ok",
+        payloadSummary: { index },
+      });
+    }
+
+    expect(scheduled).toHaveLength(1);
+    expect(storage.setItem).not.toHaveBeenCalled();
+    scheduled[0]?.();
+    expect(storage.setItem).toHaveBeenCalledTimes(1);
+    expect(storage.getItem).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(storage.setItem.mock.calls[0]![1])).toHaveLength(200);
   });
 
   it("creates a redacted diagnostic export with missing trace hints", () => {

@@ -11,6 +11,41 @@ use tokio::process::Command;
 
 static RESOURCE_DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
 
+fn bundled_target() -> Option<(&'static str, &'static str)> {
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        Some(("aarch64-apple-darwin", "zpet-node"))
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        Some(("x86_64-pc-windows-msvc", "zpet-node.exe"))
+    } else {
+        None
+    }
+}
+
+pub(super) fn supported_platform() -> bool {
+    bundled_target().is_some()
+}
+
+fn installed_resource_directory(executable: &Path) -> Option<PathBuf> {
+    let parent = executable.parent()?;
+    if cfg!(target_os = "windows") {
+        Some(parent.to_owned())
+    } else if parent.file_name().is_some_and(|name| name == "MacOS") {
+        Some(parent.parent()?.join("Resources"))
+    } else {
+        None
+    }
+}
+
+fn checkout_executable(executable: &Path) -> bool {
+    // OUT_DIR also follows a custom CARGO_TARGET_DIR. Installed debug builds must
+    // never borrow resources or executables from the original developer checkout.
+    cfg!(debug_assertions)
+        && Path::new(env!("OUT_DIR"))
+            .ancestors()
+            .nth(3)
+            .is_some_and(|profile| executable.starts_with(profile))
+}
+
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Config {
@@ -35,15 +70,10 @@ pub(crate) fn initialize(app: &tauri::App) {
 }
 
 pub(crate) fn check_installed_runtime() -> bool {
-    let result = if cfg!(target_os = "macos") {
+    let result = if supported_platform() {
         if let Ok(executable) = std::env::current_exe() {
-            if let Some(macos) = executable
-                .parent()
-                .filter(|path| path.file_name().is_some_and(|name| name == "MacOS"))
-            {
-                if let Some(contents) = macos.parent() {
-                    let _ = RESOURCE_DIRECTORY.set(contents.join("Resources"));
-                }
+            if let Some(directory) = installed_resource_directory(&executable) {
+                let _ = RESOURCE_DIRECTORY.set(directory);
             }
         }
         tauri::async_runtime::block_on(super::pi_transport::verify_runtime())
@@ -66,7 +96,12 @@ fn error(kind: &str) -> AiNativeChatError {
 }
 
 fn read_config() -> Result<Config, AiNativeChatError> {
-    let Some(home) = std::env::var_os("HOME") else {
+    let home = if cfg!(target_os = "windows") {
+        std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))
+    } else {
+        std::env::var_os("HOME")
+    };
+    let Some(home) = home.filter(|value| !value.is_empty()) else {
         return Ok(Config::default());
     };
     read_config_at(&PathBuf::from(home).join(".zpet/pi-runtime.json"))
@@ -88,7 +123,7 @@ fn read_config_at(path: &Path) -> Result<Config, AiNativeChatError> {
 }
 
 pub(super) fn enabled() -> bool {
-    if !cfg!(target_os = "macos") {
+    if !supported_platform() {
         return false;
     }
     match std::env::var("ZPET_AI_BACKEND") {
@@ -102,7 +137,7 @@ pub(super) fn enabled() -> bool {
 
 /// Ordinary desktop assistant requests may use Pi automatically. An explicit native rollback wins.
 pub(super) fn assistant_allowed() -> bool {
-    if !cfg!(target_os = "macos") {
+    if !supported_platform() {
         return false;
     }
     match std::env::var("ZPET_AI_BACKEND")
@@ -134,6 +169,8 @@ fn explicit_node_path(config: Config) -> Result<Option<PathBuf>, AiNativeChatErr
 pub(super) fn clean_command(node: &Path) -> Command {
     let mut command = Command::new(node);
     command.env_clear().kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: Node is an invisible sidecar.
     for name in ["PATH", "SystemRoot", "WINDIR", "TEMP", "TMP"] {
         if let Some(value) = std::env::var_os(name) {
             command.env(name, value);
@@ -266,29 +303,28 @@ fn bundled_node_at(
     let invalid = || error("pi-runtime-invalid");
     let directory = worker.parent().ok_or_else(invalid)?;
     let node = read_manifest(directory)?.node;
-    // The macOS application is Apple Silicon only (enforced by build.rs).
-    let target = "aarch64-apple-darwin";
+    let (target, binary_name) = bundled_target().ok_or_else(invalid)?;
     let version = node.version.ok_or_else(invalid)?;
     if !node.bundled
-        || node.executable.as_deref() != Some("zpet-node")
+        || node.executable.as_deref() != Some(binary_name)
         || node.target.as_deref() != Some(target)
         || !version.starts_with("24.")
         || !supported_version(&format!("v{version}"))
     {
         return Err(invalid());
     }
-    let in_app = executable
-        .components()
-        .any(|part| part.as_os_str().to_string_lossy().ends_with(".app"));
     // Tauri copies externalBin next to the host executable and signs it during bundling.
     // Do not hash the final Mach-O against upstream bytes: signing legitimately changes them.
-    let sibling = executable.parent().ok_or_else(invalid)?.join("zpet-node");
+    let sibling = executable.parent().ok_or_else(invalid)?.join(binary_name);
     let path = if sibling.is_file() {
         sibling
-    } else if allow_checkout && !in_app {
+    } else if allow_checkout && checkout_executable(executable) {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("binaries")
-            .join(format!("zpet-node-{target}"))
+            .join(format!(
+                "zpet-node-{target}{}",
+                if cfg!(windows) { ".exe" } else { "" }
+            ))
     } else {
         return Err(invalid());
     };
@@ -308,10 +344,10 @@ fn worker_path() -> Result<PathBuf, AiNativeChatError> {
     #[cfg(debug_assertions)]
     {
         // A development checkout is the only allowed source-tree fallback.
-        if !std::env::current_exe().ok().is_some_and(|path| {
-            path.components()
-                .any(|part| part.as_os_str().to_string_lossy().ends_with(".app"))
-        }) {
+        if std::env::current_exe()
+            .ok()
+            .is_some_and(|path| checkout_executable(&path))
+        {
             return worker_at(&Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi"));
         }
     }
@@ -476,24 +512,49 @@ mod tests {
         std::fs::remove_dir_all(directory).unwrap();
     }
 
+    #[tokio::test]
+    async fn generated_private_node_matches_the_manifest_without_a_system_runtime() {
+        if !supported_platform() {
+            return;
+        }
+        let worker = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi/worker.mjs");
+        let executable = std::env::current_exe().unwrap();
+        let (node, expected) = bundled_node_at(&worker, &executable, true)
+            .expect("run npm run build:pi to prepare the private runtime");
+        assert_eq!(check_node(&node).await.unwrap(), expected);
+        assert!(node
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("zpet-node"));
+    }
+
     #[test]
     fn bundled_node_is_an_app_sibling_with_no_packaged_checkout_fallback() {
+        let Some((target, binary_name)) = bundled_target() else {
+            return;
+        };
         let root = std::env::temp_dir().join(format!("zpet-node-location-{}", std::process::id()));
-        let resources = root.join("z-pet.app/Contents/Resources/pi");
-        let executable = root.join("z-pet.app/Contents/MacOS/z-pet");
-        let node = executable.with_file_name("zpet-node");
+        let (resources, executable) = if cfg!(windows) {
+            (root.join("installed/pi"), root.join("installed/z-pet.exe"))
+        } else {
+            (
+                root.join("z-pet.app/Contents/Resources/pi"),
+                root.join("z-pet.app/Contents/MacOS/z-pet"),
+            )
+        };
+        let node = executable.with_file_name(binary_name);
         std::fs::create_dir_all(&resources).unwrap();
         std::fs::create_dir_all(node.parent().unwrap()).unwrap();
-        let target = "aarch64-apple-darwin";
         let manifest = serde_json::json!({
             "schemaVersion": 1, "protocolVersion": 5, "sdkVersion": "0.85.1",
             "entrypoint": "worker.mjs", "files": {},
-            "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": "zpet-node" }
+            "node": { "bundled": true, "version": "24.21.0", "target": target, "executable": binary_name }
         });
         let manifest_path = resources.join("runtime-manifest.json");
         std::fs::write(&manifest_path, manifest.to_string()).unwrap();
         let worker = resources.join("worker.mjs");
-        // Even debug .app builds may never borrow binaries from this checkout.
+        // Installed debug builds on either OS may never borrow checkout binaries.
         assert_eq!(
             bundled_node_at(&worker, &executable, true)
                 .unwrap_err()
@@ -522,5 +583,31 @@ mod tests {
             );
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn installed_resources_and_development_fallback_follow_the_host_layout() {
+        if cfg!(windows) {
+            let executable = Path::new(r"C:\Program Files\z-pet\z-pet.exe");
+            assert_eq!(
+                installed_resource_directory(executable),
+                Some(PathBuf::from(r"C:\Program Files\z-pet"))
+            );
+            assert!(!checkout_executable(executable));
+            assert_eq!(
+                bundled_target(),
+                Some(("x86_64-pc-windows-msvc", "zpet-node.exe"))
+            );
+        } else if cfg!(target_os = "macos") {
+            let executable = Path::new("/Applications/z-pet.app/Contents/MacOS/z-pet");
+            assert_eq!(
+                installed_resource_directory(executable),
+                Some(PathBuf::from("/Applications/z-pet.app/Contents/Resources"))
+            );
+            assert!(!checkout_executable(executable));
+        }
+        if cfg!(debug_assertions) {
+            assert!(checkout_executable(&std::env::current_exe().unwrap()));
+        }
     }
 }

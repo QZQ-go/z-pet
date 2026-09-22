@@ -1,10 +1,10 @@
-ID: ZP-2026-0059
+ID: ZP-2026-0066
 Kind: feature
 Priority: P2
 Title: 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放）
 Owner: qzq
 Created: 2026-09-21
-Updated: 2026-09-21
+Updated: 2026-09-22
 Scope: assets / suite-packaging
 Parent: -
 Children: -
@@ -14,6 +14,8 @@ Related: ZP-2026-0008（动画双会话总计划，动画路线已归档）；ZP
 # 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放）
 
 ## 当前交接摘要
+
+2026-09-22 整合更正：本任务原分配 ID `ZP-2026-0059`，与 `main` 上已完成的 ZP-2026-0059（拆除主窗口内嵌设置面板残留路径）撞号；按 `docs/tasks/README.md` 的规则改分配为 `ZP-2026-0066`，仓库内正文与索引引用同步更新，原始提交信息不改写。
 
 提交交接与详细技术说明见[鲸鱼娘套组素材隔离与预设绑定修复报告](../../material/reports/whale-suite-material-binding-fix-handoff-2026-09-21.md)，集中包含全部修改、立即生效的机制、6 项 ops 失败明细、提交文件范围及被忽略的本机产物边界。
 

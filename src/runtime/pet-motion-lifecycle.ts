@@ -1,4 +1,5 @@
 import type { PetAppliedPetAction } from './pet-applied-actions';
+import { getRequiredMotionDurationMsForPresets } from './pet-motion-contract';
 
 interface CreatePetMotionLifecycleOptions {
 	readonly onAppliedActionComplete: (appliedAction: PetAppliedPetAction) => void;
@@ -24,6 +25,17 @@ export function resolveAppliedActionLivePlaybackMode(
 	}
 
 	return appliedAction.playbackMode;
+}
+
+export function resolveAppliedActionMotionDurationMs(appliedAction: PetAppliedPetAction): number {
+	if (appliedAction.mode === 'working' && resolveAppliedActionLivePlaybackMode(appliedAction) === 'once') {
+		// Working holds its material after entry. Hand motion back when the last
+		// preset ends, without waiting through the template's static hold time.
+		return getRequiredMotionDurationMsForPresets(appliedAction.effectPresets)
+			|| appliedAction.definition.durationMs;
+	}
+
+	return appliedAction.definition.durationMs;
 }
 
 function getAppliedActionCompletionKey(appliedAction: PetAppliedPetAction): string {
@@ -78,7 +90,7 @@ export function createPetMotionLifecycle({ onAppliedActionComplete }: CreatePetM
 			}
 
 			onAppliedActionComplete(appliedAction);
-		}, appliedAction.definition.durationMs);
+		}, resolveAppliedActionMotionDurationMs(appliedAction));
 	}
 
 	function resolveLivePlaybackMode(): 'once' | 'loop' | null {

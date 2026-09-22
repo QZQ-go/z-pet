@@ -13,6 +13,7 @@ export type AiCredentialStoreStatus = {
 }
 
 export type AiCredentialStore = {
+  refresh?: () => Promise<void>
   getCredential: (credentialRef: AiCredentialRef, legacyProviderId?: AiTextStreamProviderId) => string | undefined
   setCredential: (credentialRef: AiCredentialStoreRef, key: string) => void | Promise<void>
   deleteCredential: (credentialRef: AiCredentialStoreRef) => void | Promise<void>
@@ -34,6 +35,11 @@ function normalizeCredential(value: string | undefined): string | undefined {
 
 export function createAiConnectionCredentialRef(connectionId: string): AiConnectionCredentialRef {
   return `ai-connection:${connectionId.trim()}`
+}
+
+/** Imported endpoints must never borrow another local subscription implicitly. */
+export function isBackupAiCredentialRef(value: unknown): boolean {
+  return typeof value === "string" && value.startsWith("ai-connection:backup-")
 }
 
 export function isAiProviderCredentialRef(value: unknown): value is AiTextStreamProviderId {
@@ -93,7 +99,7 @@ export function createMemoryAiCredentialStore(seed: AiMemoryCredentialStoreSeed 
       const storageRef = normalizeCredentialRef(credentialRef)
       const storedCredential = storageRef ? credentials.get(storageRef) : undefined
 
-      if (storedCredential || !legacyProviderId || storageRef === legacyProviderId) {
+      if (storedCredential || !legacyProviderId || storageRef === legacyProviderId || isBackupAiCredentialRef(storageRef)) {
         return storedCredential
       }
 
@@ -116,7 +122,7 @@ export function createMemoryAiCredentialStore(seed: AiMemoryCredentialStoreSeed 
       const storageRef = normalizeCredentialRef(credentialRef)
       const isConfigured = storageRef ? credentials.has(storageRef) : false
       const hasLegacyCredential = Boolean(
-        legacyProviderId && storageRef !== legacyProviderId && credentials.has(legacyProviderId),
+        legacyProviderId && storageRef !== legacyProviderId && !isBackupAiCredentialRef(storageRef) && credentials.has(legacyProviderId),
       )
 
       if (isAiProviderCredentialRef(credentialRef)) {
@@ -145,19 +151,31 @@ function createSnapshot(store: AiCredentialStore): AiMemoryCredentialStoreSeed {
 export async function createPersistentAiCredentialStore(
   driver: AiCredentialPersistenceDriver,
 ): Promise<AiCredentialStore> {
-  const store = createMemoryAiCredentialStore(await driver.load())
+  let store = createMemoryAiCredentialStore(await driver.load())
+  let pending = Promise.resolve()
+  const enqueue = (action: () => Promise<void>): Promise<void> => {
+    const result = pending.then(action)
+    pending = result.catch(() => undefined)
+    return result
+  }
+  const refresh = () => enqueue(async () => { store = createMemoryAiCredentialStore(await driver.load()) })
+  const mutate = (update: (current: AiCredentialStore) => void) => enqueue(async () => {
+    const current = createMemoryAiCredentialStore(await driver.load())
+    update(current)
+    await driver.save(createSnapshot(current))
+    store = current
+  })
 
   return {
+    refresh,
     getCredential(credentialRef, legacyProviderId) {
       return store.getCredential(credentialRef, legacyProviderId)
     },
     async setCredential(providerId, key) {
-      store.setCredential(providerId, key)
-      await driver.save(createSnapshot(store))
+      await mutate((current) => { current.setCredential(providerId, key) })
     },
     async deleteCredential(providerId) {
-      store.deleteCredential(providerId)
-      await driver.save(createSnapshot(store))
+      await mutate((current) => { current.deleteCredential(providerId) })
     },
     getCredentialStatus(credentialRef, legacyProviderId) {
       return store.getCredentialStatus(credentialRef, legacyProviderId)

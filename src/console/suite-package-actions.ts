@@ -1,5 +1,9 @@
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import {
+	createPortablePetAiPersona,
+	type PetAiPersona,
+} from "../ai/pet-ai-persona";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import type { LocalDiagnosticPayload } from "../diagnostics/local-diagnostics";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
@@ -61,6 +65,8 @@ export interface OpenedPetSuitePackageReview {
 		author?: string;
 		version?: string;
 	};
+	// Sanitized package persona without the private memory summary, shown for review before enabling.
+	persona?: PetAiPersona;
 	preview?: {
 		kind: "package-preview" | "asset-fallback";
 		mime: PetSuitePackageAssetMime;
@@ -95,6 +101,8 @@ export interface OpenedPetSuitePackageDirectory {
 export interface PetSuitePackageImportContext {
 	refreshPreferences?: () => PetPreferences;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
+	// Only the reviewed import flow sets this after the user inspects and enables the package persona.
+	trustImportedPersona?: boolean;
 }
 
 export interface PetSuitePackageImporter {
@@ -370,6 +378,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				requiredAppearanceSlots: context?.requiredAppearanceSlots,
 				createPackageInstanceId: () => createImportedSuitePackageInstanceId(),
 				sourceKind: openedPackage.sourceKind,
+				trustImportedPersona: context?.trustImportedPersona,
 			},
 		);
 
@@ -437,6 +446,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				requiredAppearanceSlots: context?.requiredAppearanceSlots,
 				createPackageInstanceId: () => createImportedSuitePackageInstanceId(),
 				sourceKind: "directory",
+				trustImportedPersona: context?.trustImportedPersona,
 			},
 		);
 
@@ -570,6 +580,9 @@ function createOpenedPetSuitePackageReviewFromBundle({
 	sourceKind?: ImportPetSuitePackageBundleOptions["sourceKind"];
 }): PetSuitePackageOpenForReviewResult {
 	const preview = resolveSuitePackageReviewPreview(bundle);
+	const persona = bundle.manifest.suite.aiPersona
+		? createPortablePetAiPersona(bundle.manifest.suite.aiPersona)
+		: undefined;
 
 	return {
 		status: "opened",
@@ -590,6 +603,11 @@ function createOpenedPetSuitePackageReviewFromBundle({
 				materialPoolCount: bundle.manifest.suite.actionGroupMaterialPools?.length,
 				hasPreview: Boolean(bundle.preview),
 			},
+			...(persona
+				? {
+						persona,
+					}
+				: {}),
 			...(preview
 				? {
 						preview,

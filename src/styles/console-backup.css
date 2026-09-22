@@ -1,0 +1,85 @@
+.pet-backup-dialog {
+  --pet-ui-secondary-window-width: min(520px, 100%);
+  --pet-ui-secondary-window-radius: 10px;
+  --pet-ui-secondary-window-title-size: 18px;
+  --pet-ui-secondary-window-body-padding: 16px;
+  --pet-ui-secondary-window-body-gap: 12px;
+  --pet-ui-secondary-window-bar-padding: 14px 16px;
+  --pet-ui-control-min-height: 34px;
+  --pet-ui-button-min-height: 32px;
+  --pet-ui-button-padding: 0 12px;
+  --pet-ui-button-font-size: 13px;
+  --pet-ui-control-font-size: 13px;
+  --pet-ui-control-radius: 7px;
+}
+
+.pet-backup-body,
+.pet-backup-passwords,
+.pet-backup-field {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pet-backup-passwords[hidden],
+.pet-backup-error[hidden] {
+  display: none;
+}
+
+.pet-backup-summary {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.pet-backup-summary > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pet-backup-summary dt {
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-backup-summary dd {
+  margin: 0;
+  color: var(--pet-ui-text);
+}
+
+.pet-backup-credentials {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--pet-ui-border);
+  color: var(--pet-ui-text);
+  font-size: 13px;
+}
+
+.pet-backup-credentials input {
+  margin: 0;
+  accent-color: var(--pet-ui-accent);
+}
+
+.pet-backup-field {
+  gap: 6px;
+  color: var(--pet-ui-text);
+  font-size: 13px;
+}
+
+.pet-backup-note,
+.pet-backup-error {
+  margin: 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pet-backup-error {
+  color: var(--pet-ui-danger);
+  flex: 0 0 auto;
+  padding: 8px 16px;
+}

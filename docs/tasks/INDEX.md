@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0064](./verifying/ZP-2026-0064-windows-nsis-ci-and-single-instance.md) | Windows NSIS CI 实构建与单实例保护 | 2026-09-20 |
 | [ZP-2026-0049](./verifying/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-18 |
 | [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-17 |
 | [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
@@ -19,9 +20,9 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-20 |
 | [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-09-16 |
-| [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-16 |
 | [ZP-2026-0019](./doing/ZP-2026-0019-rust-genai-chat-transport.md) | rust-genai 聊天传输迁移 | 2026-09-13 |
 | [ZP-2026-0001](./doing/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-09-04 |
 | [ZP-2026-0002](./doing/ZP-2026-0002-windows-resize-slider-mvp-roadmap.md) | Windows Resize Slider MVP Roadmap | 2026-09-04 |
@@ -33,7 +34,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0059](./ready/ZP-2026-0059-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-21 |
+| [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
+| [ZP-2026-0065](./ready/ZP-2026-0065-hatch-transparent-bounds-false-positive.md) | Hatch 抠图产物被透明边界判定误判为贴边 | 2026-09-21 |
 | [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-09-16 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-09-14 |
 | [ZP-2026-0017](./ready/ZP-2026-0017-native-ai-response-budget.md) | Native AI provider response body budget | 2026-09-10 |
@@ -57,6 +59,13 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0057](./done/ZP-2026-0057-app-backup.md) | 应用备份包与可选加密 AI 凭据 | 2026-09-20 |
+| [ZP-2026-0058](./done/ZP-2026-0058-backup-bundled-pets.md) | 备份跳过未修改的内置桌宠 | 2026-09-20 |
+| [ZP-2026-0059](./done/ZP-2026-0059-remove-embedded-settings-panel-residue.md) | 拆除主窗口内嵌设置面板残留路径 | 2026-09-20 |
+| [ZP-2026-0060](./done/ZP-2026-0060-default-story-companion-resolution.md) | 默认异闻主动寻找同行桌宠与缺失兜底 | 2026-09-20 |
+| [ZP-2026-0061](./done/ZP-2026-0061-windows-pi-assistant.md) | Windows Pi 桌面助理完整工具链启用 | 2026-09-20 |
+| [ZP-2026-0062](./done/ZP-2026-0062-chat-working-motion-continuity.md) | 修复工作姿态静止和聊天刷新重复入场 | 2026-09-20 |
+| [ZP-2026-0063](./done/ZP-2026-0063-chat-streaming-hot-path.md) | 修复聊天流式回复写盘放大和输入卡死 | 2026-09-20 |
 | [ZP-2026-0052](./done/ZP-2026-0052-companion-web-search.md) | 桌宠免 Key Web Search | 2026-09-19 |
 | [ZP-2026-0053](./done/ZP-2026-0053-chat-work-timeline.md) | 对标 OpenBitFun 的聊天工作流程 | 2026-09-19 |
 | [ZP-2026-0054](./done/ZP-2026-0054-chat-edit-rollback-and-fork.md) | 聊天编辑回退与显式分支会话 | 2026-09-19 |

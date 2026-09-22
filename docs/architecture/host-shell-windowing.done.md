@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-19
-> 更新触发：桌宠位置绝对坐标与相对主体锚点混合恢复
+> 最后更新：2026-09-20
+> 更新触发：单实例启动互斥与重复启动恢复
 
 ## 职责
 
@@ -61,13 +61,17 @@ macOS 中窗口坐标使用窗口当前 DPI，而各显示器范围使用各自 
 
 移动时即通过 `write_pet_window_state` 原子替换文件，不依赖退出回调。`npm run tauri dev` 重启和同一应用标识的普通启动使用同一个 app local data 文件；macOS 对应 `~/Library/Application Support/com.qzq.zpet/pet-window-state.json`。首次成功恢复旧坐标后补全 placement；回退到新环境后重新保存该环境的信息。实现与验收见 [ZP-2026-0056](../tasks/done/ZP-2026-0056-pet-window-hybrid-restore.md)。
 
-`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；本地 settings panel 和无原生扩窗能力的预览 fallback 使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
+`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；无原生扩窗能力的右键菜单 fallback 使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
 
 原生主窗口右键菜单使用测量后的自定义布局合同：按触发点所在显示器 work area 放置菜单，再将 idle 画布与菜单/阴影范围合并为不对称窗口。窗口同步保持主体框的屏幕锚点；菜单显示需等待原生写入与 WebView viewport 确认。关闭时恢复普通合同，期间的临时 move 事件不保存为启动位置。菜单会话内的 frame 写入按顺序执行，防止较早的打开请求覆盖后来的关闭恢复。macOS 与 Windows WebView 已获用户验收确认；具体证据与覆盖边界见 [ZP-2026-0025](../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
 
 Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画布，必须满足 `CSS px × Tauri scaleFactor = physical px`。`src-tauri/src/platform/windows_webview.rs` 在页面开始加载时关闭这两个 WebView 的自动 rasterization scale 检测，按窗口 DPI 设置 `RasterizationScale`、把页面 zoom 设为 1；后续由原生 `ScaleFactorChanged` 事件更新。原因是 WebView2 的自动比例还包含 Windows 文本大小，例如 150% 显示缩放与 110% 文本大小会得到 DPR 1.65，导致鼠标命中偏移和菜单扩窗尺寸确认失败。禁用 zoom 快捷键或只重置页面 zoom 不能修复这种偏差。此策略仅适用于上述画布，控制台和聊天等文字表面继续消费系统辅助功能缩放；系统设置、用户 petScale 与 macOS 路径不变。接口依据：[Microsoft ICoreWebView2Controller3](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller3)。
 
 `tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://localhost:1420`，生产构建从 `../dist` 读取前端产物。
+
+应用在 `src-tauri/src/lib.rs` 把 `tauri-plugin-single-instance` 注册为第一个插件，重复启动通过既有 `ShowPet` 恢复当前 Presence：桌面态显示主窗口，聊天停靠态展开并聚焦聊天窗口，第二进程退出。插件按应用 identifier 区分实例；开发版与安装版使用相同 identifier 时也互斥。Windows 的 `platform/single_instance.rs` 额外用启动 mutex 串行化 `Builder::build()`，关闭插件 2.4.5 在 mutex 已存在、IPC 窗口尚未创建时放行第二实例的竞争窗口；持锁进程退出后允许恢复，超时或 API 失败时拒绝继续启动。Ready 前收到的激活请求先合并排队，状态初始化完成后再分派，后续请求回到主线程执行。
+
+`--check-pi-runtime` 在 `main.rs` 中先于 Tauri 启动处理，可在主应用运行时独立执行。Windows CI 用 `ops/pi/tauri.windows-ci.conf.json` 只覆盖产品名、主程序名与 identifier，继承生产资源、sidecar 和 NSIS 设置；安装检查使用独立的 `com.qzq.zpet.ci` Known Folders、注册表与进程范围，不能用 APPDATA 环境变量冒充 Windows 数据隔离。构建与验收入口见 [runner 说明](../../ops/gitea-runner/README.md)。
 
 ### 2. Capability 权限
 

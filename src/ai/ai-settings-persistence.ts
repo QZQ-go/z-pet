@@ -26,7 +26,7 @@ export type CreateTauriAppScopedAiSettingsStoreOptions = {
 	loadStore?: AiSettingsAppStoreLoader;
 };
 
-function createStoredState(store: AiSettingsStore): unknown {
+export function createStoredAiSettingsState(store: AiSettingsStore) {
 	return {
 		lastUsedModel: store.getLastUsedModel(),
 		defaultChatModel: store.getDefaultChatModel(),
@@ -35,6 +35,8 @@ function createStoredState(store: AiSettingsStore): unknown {
 		configurations: store.getConfigurations(),
 	};
 }
+
+const createStoredState = createStoredAiSettingsState;
 
 function hasConfigurations(store: AiSettingsStore): boolean {
 	return store.getConfigurations().length > 0 || store.hasExplicitModelSelection();
@@ -91,6 +93,7 @@ export async function createTauriAppScopedAiSettingsStore({
 	const listeners = new Set<() => void>();
 	let pendingPersist = Promise.resolve();
 	let pendingWrites = 0;
+	let lastPersistError: unknown;
 	function acceptState(value: unknown): void {
 		const nextStore = createMemoryAiSettingsStore(value);
 		if (JSON.stringify(createStoredState(nextStore)) === JSON.stringify(createStoredState(memoryStore))) return;
@@ -104,11 +107,39 @@ export async function createTauriAppScopedAiSettingsStore({
 		pendingPersist = pendingPersist.then(async () => {
 			await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, state);
 			await appStore.save();
-		}).catch(() => undefined).finally(() => { pendingWrites -= 1; });
+			lastPersistError = undefined;
+		}).catch((error) => {
+			lastPersistError = error ?? new Error("AI settings could not be saved");
+		}).finally(() => { pendingWrites -= 1; });
 		listeners.forEach((listener) => listener());
 	}
 
 	return {
+		async replaceState(nextState, expectedState) {
+			await pendingPersist;
+			const previous = await appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY);
+			const current = createStoredState(createMemoryAiSettingsStore(previous));
+			if (expectedState !== undefined && JSON.stringify(current) !== JSON.stringify(createStoredState(createMemoryAiSettingsStore(expectedState)))) {
+				throw new Error("AI settings changed during backup import");
+			}
+			const next = createStoredState(createMemoryAiSettingsStore(nextState));
+			pendingWrites += 1;
+			try {
+				await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, next);
+				await appStore.save();
+			} catch {
+				try {
+					await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, current);
+					await appStore.save();
+				} catch {
+					throw new Error("AI settings rollback failed");
+				}
+				throw new Error("AI settings could not be saved");
+			} finally {
+				pendingWrites -= 1;
+			}
+			acceptState(next);
+		},
 		getSnapshot: () => memoryStore.getSnapshot(),
 		subscribe(listener) {
 			listeners.add(listener);
@@ -125,6 +156,12 @@ export async function createTauriAppScopedAiSettingsStore({
 		async refresh() {
 			await pendingPersist;
 			acceptState(await appStore.get(AI_SETTINGS_APP_STORE_STATE_KEY));
+		},
+		async flush() {
+			await pendingPersist;
+			if (lastPersistError !== undefined) {
+				throw lastPersistError;
+			}
 		},
 		setSnapshot(snapshot: unknown): void {
 			memoryStore.setSnapshot(snapshot);

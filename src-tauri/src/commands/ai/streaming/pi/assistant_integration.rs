@@ -194,7 +194,9 @@ fn general_tool_call(turn: usize, notes: &Path) -> Option<(&'static str, Value)>
         )),
         2 => Some((
             "bash",
-            json!({"cwd":notes,"command":"test ! -e 'OMEN 硬件配置.md' && mv '未命名 笔记.md' 'OMEN 硬件配置.md' && test ! -e '未命名 笔记.md' && cat 'OMEN 硬件配置.md'"}),
+            json!({"cwd":notes,"command":if cfg!(windows) {
+                "if (Test-Path -LiteralPath 'OMEN 硬件配置.md') { throw 'destination exists' }; Move-Item -LiteralPath '未命名 笔记.md' -Destination 'OMEN 硬件配置.md'; if (Test-Path -LiteralPath '未命名 笔记.md') { throw 'source remains' }; Get-Content -LiteralPath 'OMEN 硬件配置.md' -Encoding UTF8"
+            } else { "test ! -e 'OMEN 硬件配置.md' && mv '未命名 笔记.md' 'OMEN 硬件配置.md' && test ! -e '未命名 笔记.md' && cat 'OMEN 硬件配置.md'" }}),
         )),
         3 => Some((
             "find",
@@ -214,19 +216,19 @@ fn general_tool_call(turn: usize, notes: &Path) -> Option<(&'static str, Value)>
         )),
         7 => Some((
             "bash",
-            json!({"cwd":notes,"command":"printf 'expected fixture failure' >&2; exit 7"}),
+            json!({"cwd":notes,"command":if cfg!(windows) { "[Console]::Error.WriteLine('expected fixture failure'); exit 7" } else { "printf 'expected fixture failure' >&2; exit 7" }}),
         )),
         8 => Some((
             "bash",
-            json!({"cwd":notes,"command":"test -f 'OMEN 硬件配置.md' && test ! -e '未命名 笔记.md' && printf 'rename verified'"}),
+            json!({"cwd":notes,"command":if cfg!(windows) { "if (!(Test-Path -LiteralPath 'OMEN 硬件配置.md') -or (Test-Path -LiteralPath '未命名 笔记.md')) { throw 'rename failed' }; Write-Output 'rename verified'" } else { "test -f 'OMEN 硬件配置.md' && test ! -e '未命名 笔记.md' && printf 'rename verified'" }}),
         )),
         _ => None,
     }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[tokio::test]
-#[ignore = "acceptance: bundled Pi resources and macOS command sandbox; isolated files only"]
+#[ignore = "acceptance: bundled Pi resources and platform command runner; isolated files only"]
 async fn bundled_worker_seven_tools_rename_and_command_failure() {
     pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
     let root = std::env::temp_dir().join(format!(
@@ -319,7 +321,10 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
     );
     assert_eq!(approvals[0]["operation"], "read");
     assert_eq!(approvals[1]["operation"], "execute");
-    assert!(approvals[1]["command"].as_str().unwrap().contains("mv "));
+    assert!(approvals[1]["command"]
+        .as_str()
+        .unwrap()
+        .contains(if cfg!(windows) { "Move-Item" } else { "mv " }));
     assert!(!notes.join("未命名 笔记.md").exists());
     assert_eq!(
         fs::read_to_string(notes.join("OMEN 硬件配置.md")).unwrap(),
@@ -533,7 +538,7 @@ async fn bundled_worker_native_files_approval_denial_and_cancel() {
     fs::remove_dir_all(root).unwrap();
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 #[tokio::test]
 #[ignore = "acceptance: build bundled Pi v5 runtime first; all model and search HTTP stays on loopback"]
 async fn bundled_worker_search_approval_sources_and_work_lifecycle() {

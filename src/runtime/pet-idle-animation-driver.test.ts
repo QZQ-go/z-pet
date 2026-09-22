@@ -42,6 +42,31 @@ function createClock() {
 }
 
 describe("pet idle animation driver", () => {
+	it("starts the working handoff at neutral and immediately moves into breathing and sway", () => {
+		const stage = document.createElement("div");
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+		driver.attach();
+		driver.sync({ mode: "working", appliedAction: adaptAppliedPetActionForMode("stumble-bounce", "working") });
+		clock.now = 980;
+		driver.sync({ mode: "working", appliedAction: null });
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toBe("translateY(0px) rotate(0deg) scale(1)");
+		clock.flushFrame(996);
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).not.toBe("translateY(0px) rotate(0deg) scale(1)");
+		clock.flushFrame(980 + DEFAULT_PET_IDLE_ANIMATION_POLICY.breatheCycleMs / 2);
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toContain("translateY(-4px)");
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).toContain("scale(1.018)");
+		driver.detach();
+	});
+
 	it("activates continuous idle motion and writes motion CSS variables", () => {
 		const stage = document.createElement("div");
 		const clock = createClock();

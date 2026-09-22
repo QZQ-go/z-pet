@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PetAppliedPetAction } from './pet-applied-actions';
-import { createPetMotionLifecycle } from './pet-motion-lifecycle';
+import { createPetMotionLifecycle, resolveAppliedActionMotionDurationMs } from './pet-motion-lifecycle';
+import { adaptAppliedPetActionForMode } from './pet-applied-actions';
 
 function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedPetAction {
 	return {
@@ -29,6 +30,28 @@ function createAction(overrides: Partial<PetAppliedPetAction> = {}): PetAppliedP
 }
 
 describe('pet motion lifecycle', () => {
+	it.each([
+		['stumble-bounce', 980],
+		['expression-confused-pop', 1200],
+	] as const)('hands working %s to base motion as soon as its longest preset finishes', (id, durationMs) => {
+		vi.useFakeTimers();
+		try {
+			const action = adaptAppliedPetActionForMode(id, 'working')!;
+			const completed = vi.fn();
+			const lifecycle = createPetMotionLifecycle({ onAppliedActionComplete: completed });
+			expect(resolveAppliedActionMotionDurationMs(action)).toBe(durationMs);
+			lifecycle.syncAppliedAction(action);
+			vi.advanceTimersByTime(durationMs - 1);
+			expect(completed).not.toHaveBeenCalled();
+			vi.advanceTimersByTime(1);
+			expect(completed).toHaveBeenCalledExactlyOnceWith(action);
+			vi.advanceTimersByTime(action.definition.durationMs);
+			expect(completed).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it('completes once actions after their definition duration', () => {
 		vi.useFakeTimers();
 		const completed: string[] = [];

@@ -35,7 +35,6 @@ interface CreatePetAppPreferencesSnapshotControllerOptions {
 }
 
 export interface PetAppPreferencesSnapshotController {
-	getActiveAppearance(): PetAppearanceConfig;
 	getActiveRuntimeProjection(): PetRuntimeProjection;
 	getActiveSchedulerConfig(): PetSchedulerConfig;
 	getActiveHitTester(): PetHitTester;
@@ -61,10 +60,6 @@ export function createPetAppPreferencesSnapshotController({
 	let activeRuntimeProjection =
 		createPetRuntimeProjectionFromPreferences(initialPreferences);
 	let activeSchedulerConfig = { ...(initialPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) };
-	let activeAppearance = createPetAppAppearanceSnapshotFromPreferences({
-		baseAppearance,
-		preferences: initialPreferences,
-	}).appearance;
 	let activeHitTester =
 		providedHitTester ??
 		createAlphaHitTester({
@@ -93,7 +88,6 @@ export function createPetAppPreferencesSnapshotController({
 			preferences: nextPreferences,
 		}).appearance;
 
-		activeAppearance = nextAppearance;
 		imageManager.updateAppearance(nextAppearance);
 		refreshHitTester();
 
@@ -131,9 +125,6 @@ export function createPetAppPreferencesSnapshotController({
 	}
 
 	return {
-		getActiveAppearance() {
-			return activeAppearance;
-		},
 		getActiveRuntimeProjection() {
 			return activeRuntimeProjection;
 		},

@@ -1,0 +1,50 @@
+# 应用备份边界
+
+> 状态：done
+> 维护人：qzq
+> 最后更新：2026-09-20
+> 更新触发：备份格式、范围、凭据迁移或恢复策略变化
+
+## 格式与职责
+
+`.zpetbackup` 是版本化 ZIP：`manifest.json`、`suites/N.zpet`，以及用户显式选择时的 `credentials.enc.json`。manifest 的 `format` 为 `zpet-backup`，当前导出 `version: 2`，继续读取版本 1。版本 2 允许空套组列表与 `activeSuite: null`，表示源端选中无需备份的原样内置桌宠；版本 1 仍要求有效的套组索引。旧版应用需更新后才能读取版本 2 包。普通 `.zpet` 的格式与凭据排除规则保持独立。
+
+`src/backup/backup-format.ts` 负责字段白名单、便携连接身份、套组 SHA-256、条目名称和数量/尺寸检查。公开连接不包含本机 credential ref、测试记录或原始 provider 数据，URL 去除认证信息、query 和 fragment。套组复用已有 archive parser，原生不把外层 ZIP 路径直接解压到文件系统。
+
+`src/backup/backup-service.ts` 负责导出快照、预览、安装套组和合并配置。它只读取正式设置与套组 API，不打包应用数据目录。公开偏好只包含 petScale / performancePowerMode。包内连接身份为 `connection-N`；恢复时生成 `backup-UUID-N` 连接及独立 credential ref，重映射模型选择，实际恢复的套组重新分配身份。
+
+`src/backup/backup-suites.ts` 将 template-seeded 套组与相同版本的内置模板内容比较，仅排除未修改的内置桌宠；用户副本、编辑过的模板、未知模板或旧模板版本均保留。旧包导入时对比解析后的完整套组 manifest，只有无额外素材或预览的原样内置包才跳过。跳过不改写原文件或凭据认证上下文；套组索引仍按原包映射，预览只计实际新增数。源端 activeSuite 为 null 或对应被跳过的内置套组时保留目标端当前选择。此规则不负责删除此前已经导入的副本。
+
+恢复安装复用普通 `.zpet` 导入，但在创建新的备份套组身份时补回包中已知模板的 `template-seeded` provenance。它用于延续模板关联、恢复默认策略，以及异闻的小Z候选发现；普通包导入仍为 `imported`，未知模板不补回。异闻有独立默认角色兜底，provenance 不再决定默认篇章的可用性。既有已恢复为 imported 的套组不通过名称猜测或自动改写。
+
+`src/console/backup-panel.ts` 复用高级设置行与公共二级窗口，提供密码确认、导入预览、忙碌状态和失败重试。界面不获取备份凭据明文，密码不持久化。
+
+## 凭据例外
+
+这是维护者确认的可选应用备份例外，不改变 suite / chat / runtime 无权读取凭据的规则。`src-tauri/src/commands/backup.rs` 的五个 command 只允许 `pet-console` 调用：
+
+- `backup_read_file` / `backup_write_file`：只处理 `.zpetbackup` 文件，限制 256 MiB，拒绝符号链接，写入采用私有权限的原子替换。
+- `backup_seal_credentials`：仅选择当前导出连接对应的本机 Key，兼容原有连接的旧 provider fallback，不读取环境变量、Hatch 或其他应用 auth store。
+- `backup_restore_credentials`：验证密码、上下文与新 ref 后写入独立凭据，返回事务 ID。
+- `backup_finish_credentials`：完成事务或撤回本次写入；撤回不覆盖其后被修改的凭据。
+
+加密采用 PBKDF2-HMAC-SHA256（600000 次、随机 16 字节 salt）和 AES-256-GCM（随机 12 字节 nonce）。AAD 是所有公开文件名称及 SHA-256 的排序摘要，修改连接地址、manifest 或套组会导致凭据解锁失败。密钥衍生与明文序列化仅在 Rust 执行，敏感临时缓冲区清零。只加密凭据文件，不宣称整包保密。
+
+保留 `ai-connection:backup-` 前缀作为导入连接的隔离凭据命名空间：缺少该 ref 的 Key 时不能回退到本机 provider / legacy Key 或环境变量；用户明确填写或解密恢复的连接级 Key 可正常使用。
+
+## 保存与失败
+
+先验证整个包与凭据，再安装带唯一 packageId 的素材；随后读取最新状态，通过 `AiSettingsStore.replaceState(next, expected)` 显式等待 AI 设置保存，检查偏好是否发生并发变更，再保存套组与偏好，最后完成凭据事务。空白安装才接管当前选择与应用偏好。
+
+失败时尝试撤回 AI/偏好、本次素材和凭据；回滚前比较当前状态，避免覆盖其他窗口的新修改。AI 与凭据存储新增显式刷新/持久化能力，防止导入后下一次凭据编辑用旧内存快照抹掉新 Key。固定错误文案阻止原始路径、Key 或底层异常进入 UI。
+
+这是一组可回滚的应用操作，并非跨文件与 WebView 存储的崩溃原子事务；进程在保存中被强制终止仍可能留下本次新增数据。正常失败与清理失败必须区分，不报告虚假成功。原有对象不覆盖，重试可用。
+
+## 验证入口
+
+- `src/backup/backup-service.test.ts`：跨实例恢复、人格/素材、身份映射、重复导入、内置桌宠排除与编辑保留、空套组与旧格式兼容、错误密码、失败撤回与包校验。
+- `src/console/backup-panel.test.ts`：密码校验、取消、重试、忙碌、键盘与焦点。
+- AI settings / credential store 测试：持久化失败、并发版本保护、导入刷新与后续写入。
+- Rust backup 测试：加密认证、选择范围、映射、事务撤回与文件边界；只使用临时 fixture。
+
+产品范围见 [应用备份](../../product/应用备份产品说明.md)。

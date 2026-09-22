@@ -141,6 +141,11 @@ function createZip64ArchiveWithoutRequiredExtraField(): Uint8Array {
 }
 
 describe('pet-suite-package-archive', () => {
+  it('rejects stored entries that understate their inflated size', async () => {
+    const bundle = createBundle();
+    const archive = createArchiveWithOversizedCentralDirectoryEntry(bundle.manifest, bundle.assets.idle.bytes, 1);
+    expect(await parsePetSuitePackageArchive(archive)).toBeNull();
+  });
   it('serializes and parses a zpet archive bundle', async () => {
     const bundle = createBundle();
 

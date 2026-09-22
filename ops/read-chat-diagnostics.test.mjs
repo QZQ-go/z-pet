@@ -38,7 +38,9 @@ describe('read-only development chat diagnostics', () => {
   test('discovers the same platform app data directories as chat storage', () => {
     expect(defaultDiagnosticsDir('darwin', '/home/test', {})).toBe('/home/test/Library/Application Support/com.qzq.zpet/diagnostics/chat');
     expect(defaultDiagnosticsDir('linux', '/home/test', { XDG_DATA_HOME: '/data' })).toBe('/data/com.qzq.zpet/diagnostics/chat');
-    expect(defaultDiagnosticsDir('win32', '/home/test', { LOCALAPPDATA: '/local' })).toBe('/local/com.qzq.zpet/diagnostics/chat');
+    expect(defaultDiagnosticsDir('linux', '/home/test', {})).toBe('/home/test/.local/share/com.qzq.zpet/diagnostics/chat');
+    expect(defaultDiagnosticsDir('win32', 'C:\\Users\\test', { LOCALAPPDATA: 'D:\\Local AppData' })).toBe('D:\\Local AppData\\com.qzq.zpet\\diagnostics\\chat');
+    expect(defaultDiagnosticsDir('win32', 'C:\\Users\\test', {})).toBe('C:\\Users\\test\\AppData\\Local\\com.qzq.zpet\\diagnostics\\chat');
     expect(() => parseArgs(['--latest', '--request', 'chat-1'])).toThrow('either');
     expect(() => parseArgs(['--request', '--details'])).toThrow('requires a value');
     expect(() => parseArgs(['--apply'])).toThrow('Unknown option');
@@ -140,18 +142,50 @@ describe('read-only development chat diagnostics', () => {
     expect(result.requests[0].coverage.warnings.join('\n')).toContain('omission or truncation');
   });
 
-  test('does not follow symbolic links or read directories named as journal files', async () => {
+  test('does not follow directory links, including Windows junctions', async () => {
     const dir = await fixture();
     const outside = await fixture();
-    const target = await journal(outside, 'hidden', [event('hidden', 1, 'request-start'), event('hidden', 2, 'request-end', { outcome: 'failed' })]);
-    await fs.symlink(target, path.join(dir, 'run-1000-1', 'request-link.jsonl'));
-    await fs.symlink(path.join(outside, 'run-1000-1'), path.join(dir, 'run-linked'));
+    await journal(outside, 'hidden', [event('hidden', 1, 'request-start'), event('hidden', 2, 'request-end', { outcome: 'failed' })]);
+    const link = path.join(dir, 'run-linked');
+    await fs.symlink(path.join(outside, 'run-1000-1'), link, process.platform === 'win32' ? 'junction' : 'dir');
+    const result = await readChatDiagnostics({ dir });
+    expect(result.requests).toEqual([]);
+    expect(result.coverage.filesRead).toBe(0);
+    expect(result.coverage.complete).toBe(false);
+    expect(result.coverage.warnings.join('\n')).toContain(`Skipped non-directory or symbolic link: ${link}`);
+    const linkedRoot = await readChatDiagnostics({ dir: link });
+    expect(linkedRoot.coverage.filesRead).toBe(0);
+    expect(linkedRoot.coverage.warnings.join('\n')).toContain('symbolic link');
+  });
+
+  test('does not read directories named as journal files', async () => {
+    const dir = await fixture();
     await fs.mkdir(path.join(dir, 'run-1000-1', 'request-directory.jsonl'));
     const result = await readChatDiagnostics({ dir });
     expect(result.requests).toEqual([]);
     expect(result.coverage.filesRead).toBe(0);
     expect(result.coverage.complete).toBe(false);
     expect(result.coverage.warnings.join('\n')).toContain('non-regular');
+  });
+
+  test('does not follow file symbolic links when the OS permits creating them', async (context) => {
+    const dir = await fixture();
+    const outside = await fixture();
+    const target = await journal(outside, 'hidden', [event('hidden', 1, 'request-start'), event('hidden', 2, 'request-end', { outcome: 'failed' })]);
+    const link = path.join(dir, 'run-1000-1', 'request-link.jsonl');
+    try {
+      await fs.symlink(target, link, 'file');
+    } catch (error) {
+      if (process.platform === 'win32' && error.code === 'EPERM') {
+        context.skip('Windows file symlink creation requires Developer Mode or elevated privileges; directory junction coverage remains enabled.');
+      }
+      throw error;
+    }
+    const result = await readChatDiagnostics({ dir });
+    expect(result.requests).toEqual([]);
+    expect(result.coverage.filesRead).toBe(0);
+    expect(result.coverage.complete).toBe(false);
+    expect(result.coverage.warnings.join('\n')).toContain(`Skipped non-regular request file: ${link}`);
   });
 
   test('works from a fresh CLI process and reports a missing directory', async () => {

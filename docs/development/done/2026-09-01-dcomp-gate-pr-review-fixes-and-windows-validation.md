@@ -1,6 +1,6 @@
 # DComp Gate PR 评审修复与 Windows 验证交接
 
-状态：done。对应 PR #2（`feature/dcomp-gate`，feat(dcomp)：整合 DirectComposition 桌宠渲染 Gate，https://qzq.world/gitea/QZQ/z-pet/pulls/2）。评审在 `e444bb90` 上记录为 Request Changes，修复后于 2026-09-02 完成 Windows MSVC 编译门禁与真机交互验证（见本文记录），PR 已合并进 main（merge commit `ea341c5`）。DComp 原生窗口与 WebView 主窗口的显隐联动边界已回填 `docs/architecture/host-shell-windowing.done.md`。
+状态：done。对应 PR #2（`feature/dcomp-gate`，feat(dcomp)：整合 DirectComposition 桌宠渲染 Gate，https://qzq.zone/gitea/QZQ/z-pet/pulls/2）。评审在 `e444bb90` 上记录为 Request Changes，修复后于 2026-09-02 完成 Windows MSVC 编译门禁与真机交互验证（见本文记录），PR 已合并进 main（merge commit `ea341c5`）。DComp 原生窗口与 WebView 主窗口的显隐联动边界已回填 `docs/architecture/host-shell-windowing.done.md`。
 
 ## 背景
 

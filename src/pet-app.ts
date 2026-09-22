@@ -26,7 +26,6 @@ import {
 import { resolveSubjectFrameAnchorPoint } from "./pet-app/window-layout";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import type { PetRuntime } from "./runtime/pet-runtime";
-import { DEFAULT_PET_SCHEDULER_CONFIG } from "./runtime/pet-runtime-contract";
 import {
 	createPetPerformanceProfile,
 	type PetIdleAnimationExperiment,
@@ -125,8 +124,6 @@ export function mountPetApp(
 		configuredPetScale,
 		initialEffectivePetScale,
 		initialRuntimeProjection,
-		initialAppearance,
-		initialAppearanceSources,
 		activeImageManager,
 		savedWindowPosition,
 		initialAsset,
@@ -157,10 +154,6 @@ export function mountPetApp(
 		frontAssetSrc: initialAsset.src,
 		backAssetSrc: initialAsset.src,
 		petScale: initialEffectivePetScale,
-		schedulerConfig: initialPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
-		performancePowerMode: initialPreferences.performancePowerMode,
-		appearance: initialAppearance,
-		appearanceSources: initialAppearanceSources,
 	});
 
 	const mountedElements = collectMountedPetAppElements(root);
@@ -737,7 +730,6 @@ export function mountPetApp(
 	controlSurface = createMountedPetControlSurface({
 		elements: mountedElements,
 		configuredPetScale,
-		getActiveAppearance: preferencesSnapshotController.getActiveAppearance,
 		maxPetScale,
 		preferencesService,
 		windowController,

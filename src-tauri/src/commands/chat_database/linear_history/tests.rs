@@ -144,6 +144,8 @@ fn replaces_tail_atomically_and_rejects_stale_callbacks_and_hidden_branches() {
     .is_err());
     let reopened = Connection::open(root.join("chat.sqlite")).unwrap();
     assert_eq!(ids(&get(&reopened, "s")), ids(&after));
+    drop(reopened);
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -203,6 +205,7 @@ fn replacement_validation_failure_restores_tail_attachments_and_revision() {
         &after.messages[0].attachments[0].storage_ref
     )
     .is_ok());
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -246,6 +249,7 @@ fn forks_prefix_with_independent_images_provenance_and_no_copied_actions() {
         resolve_chat_attachment_read_path(&root, &branch.messages[0].attachments[0].storage_ref)
             .unwrap();
     assert_eq!(fs::read(path).unwrap(), b"image fixture");
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -273,6 +277,7 @@ fn failed_image_copy_leaves_no_session_or_prepared_files() {
             .count(),
         0
     );
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -299,6 +304,7 @@ fn recovers_abandoned_files_without_removing_committed_fork_files() {
             .count(),
         0
     );
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -322,6 +328,8 @@ fn revision_and_exact_ids_detect_other_window_appends() {
         }
     )
     .is_err());
+    drop(other);
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -386,6 +394,8 @@ fn linear_sequence_and_attempt_identity_survive_reopen_and_retry_tail_removal() 
     .unwrap();
     assert_eq!(summaries[0].preview.as_deref(), Some("a-next"));
     assert_eq!(summaries[0].message_count, 2);
+    drop(reopened);
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -406,6 +416,7 @@ fn failed_prepared_cleanup_retains_marker_for_startup_retry() {
     recover_prepared_history_files(&mut connection, &root).unwrap();
     assert!(!attachment_path.exists());
     assert!(!root.join("pending-history-files/incomplete").exists());
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -430,6 +441,7 @@ fn replacement_rejects_whitespace_alias_of_existing_message_identity() {
     let after = get(&connection, "s");
     assert_eq!(ids(&after), ids(&source));
     assert_eq!(after.history_revision, 0);
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }
 
@@ -470,5 +482,6 @@ fn stale_title_revision_is_rejected_even_when_updated_timestamp_matches() {
     let applied = super::super::sessions::update_chat_session_title(&connection, &input).unwrap();
     assert!(applied.applied);
     assert_eq!(applied.session.unwrap().title, "current generated title");
+    drop(connection);
     fs::remove_dir_all(root).unwrap();
 }

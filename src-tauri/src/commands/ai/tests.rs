@@ -1796,6 +1796,26 @@ fn local_credential_lookup_falls_back_to_legacy_opencode_go_provider_key() {
 }
 
 #[test]
+fn imported_connection_never_borrows_legacy_credentials() {
+    let root = create_test_root();
+    let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+    write_local_credentials_file(&path, HashMap::from([
+        ("openai-compatible".into(), "provider-fixture".into()),
+        ("opencode-go".into(), "legacy-fixture".into()),
+        ("ai-connection:backup-saved".into(), "explicit-fixture".into()),
+    ])).unwrap();
+    for (reference, expected) in [
+        ("ai-connection:backup-missing", None),
+        ("ai-connection:backup-saved", Some("explicit-fixture".to_string())),
+    ] {
+        assert_eq!(ai_get_local_credential_for_ref_from_file(
+            &path, Some(reference.into()), "openai-compatible".into(), Some("opencode-go".into()),
+        ).unwrap(), expected);
+    }
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
 fn openai_compatible_connection_test_can_use_anthropic_messages_payload() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
     let base_url = format!("http://{}/zen/go/v1", listener.local_addr().unwrap());

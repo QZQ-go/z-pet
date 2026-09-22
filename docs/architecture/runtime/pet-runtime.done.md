@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-15
-> 更新触发：区分聊天 presence 租赁生命周期与一次性动作组时长
+> 最后更新：2026-09-21
+> 更新触发：工作态按实际 preset 时长交接基础动效，呼吸从中性姿态平滑起步
 
 ## 职责
 
@@ -149,7 +149,7 @@ runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返�
 
 `ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，当前 active feedback target 再通过 trigger binding 转成 `play-action-group` command：聊天内 companion stage ready 时 target 是 `pet-chat` 内的 embedded runtime；否则 fallback 到 `main` 主桌宠窗口 runtime。已被 adapter/runtime 接受的 thinking presence 会在 chat bridge 层保证约 700ms 最短可见时长，再把 `presence-ended/thinking` 转成 scoped `stop-action-group`；如果绑定被禁用、动作不可用或套组缺少 thinking 素材，则保持静息 / rejected 语义，不为了最短时长强行调度空素材动作。
 
-thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter 按 conversation / message / slot 构造；生命周期跟随 presence end，不使用动作组 `editable.durationMs` 或默认 5 秒时长提前返回。这条规则按命令来源生效，同一动作组的手动播放、预览、点击反馈和自动自由活动仍使用原有计时规则。once applied action 仍按原契约完成并回交当前语义态的基础动效，不因 presence 自动改成循环。
+thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter 按 conversation / message / slot 构造；生命周期跟随 presence end，不使用动作组 `editable.durationMs` 或默认 5 秒时长提前返回。这条规则按命令来源生效，同一动作组的手动播放、预览、点击反馈和自动自由活动仍使用原有计时规则。once applied action 仍按原契约完成并回交当前语义态的基础动效，不因 presence 自动改成循环。默认 `working` 的 `stumble-bounce` 入场完成后清除 applied action / effect / playback 数据，让基础 idle animation driver 在 `working` 姿态上持续呼吸和轻摆；这一交接保留当前抽取的素材、action group 和 presence 租赁，只有动画投影 generation 增加一次。后续工具、流式文字和续租不重播入场；自定义 `loop` 动作继续占有 motion layer，直到动作组结束或被打断。
 
 聊天表现层每 15 秒发送一次 `presence-renewed`；adapter 经开始时租赁的目标派发 `renew-action-group-presence`，只重置 120 秒失联 watchdog，不重播动画、不重新抽取素材。stop / renew 必须匹配租赁 ID、action token 和 group ID；旧轮次事件不能影响新轮次或同组的手动播放，过期或被打断的租赁不能由迟到心跳复活。正常 end、显式中断、动作组移除与 detach 清理租赁；缺失 end 且持续收不到心跳时回 idle。无关 scheduler / free activity 配置更新不得丢失 presence 的归属或 watchdog。
 
@@ -244,11 +244,12 @@ thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter �
 - 清掉当前 applied action，让该语义态的基础持续动效重新接管；
 - 不要为了收顺观感优先补新的 runtime 状态或额外过渡分支。
 
-当前唯一的例外是 `feedback-phone-call` 在右键菜单仍保持打开时：它在一次性动作结束后仍停留在同一语义态，但 applied action 依然应被清掉，由基础持续动效接管，而不是把 once 动作冻结在终帧上。
+这条规则同时覆盖非临时态的 `working`（包括聊天 presence 与手动播放）和右键菜单仍保持打开时的 `feedback-phone-call`：一次性动作结束后仍停留在同一语义态，清掉 applied action，由基础持续动效接管，而不是把 once 动作冻结在终帧上。动作完成不清理动作组的归属、抽取素材或 presence watchdog；这些仍由 stop、结束、打断、动作组移除或失联超时处理。
 
 once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-lifecycle.ts` 负责：
 
 - 根据 live playback mode 判断是否需要 armed completion timer；
+- `working` 的 once 入场按 effect presets 中最长的实际动效时长完成，动画投影复用同一 duration resolver；默认 `stumble-bounce` 在 980ms 交给基础动效，不等待模板 1700ms 中多余的 720ms 静态保持。无 preset 时保留模板时长；其他模式、loop 播放和动作组 / presence 持续时间沿用原契约；
 - 用 completion key 避免同一 once action 在重复 render 时重启 timer；
 - 用 stale token 忽略被后续 action 替换后的旧完成回调；
 - 把 manual `feedback-head-pat` once action 的 live playback 投影为 `loop`，让 runtime 和 action editor preview 在这类反馈上保持一致。
@@ -258,13 +259,15 @@ once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-l
 这条规则的视觉前提同样需要明确固定下来：
 
 - 一次性动作的 `100%` 终帧必须和后续基础持续动画的 `0%` / 起始姿态对齐；
+- 基础 idle driver 的呼吸以 `(1 - cos(phase)) / 2` 从中性位移、缩放起步，轻摆从零角度开始，避免接管首帧突然上移或放大；
 - 至少要核对 `transform`、`rotate`、`clip-path`、`filter`、透明度等会直接影响观感的维度；
 - 如果 runtime 已经只是“清 applied action 后让基础动画接管”，那 handoff 卡顿、跳帧、左偏/右偏应优先按关键帧错位排查，而不是先改调度器或编排器。
 
 这条 invariant 当前由以下回归约束共同守住：
 
-- `src/runtime/pet-runtime.test.ts`：一次性 rest/action 播放完成后必须清掉 stage 上的 applied action 数据；
-- `src/runtime/pet-motion-lifecycle.test.ts`：once completion、重复 sync、不新旧 action completion 混淆，以及 manual head-pat live loop 投影；
+- `src/runtime/pet-runtime.test.ts`：一次性 rest/action 与 working 入场播放完成后必须清掉 stage 上的 applied action 数据；working 必须继续输出基础 motion，保留素材与 presence 租赁，续租不重播，旧入场完成不能清掉新轮次入场，自定义 loop 保持原播放方式；
+- `src/runtime/pet-motion-lifecycle.test.ts`：工作态不同模板按实际最长动效完成、其他 once completion、重复 sync、不新旧 action completion 混淆，以及 manual head-pat live loop 投影；
+- `src/runtime/pet-idle-animation-driver.test.ts`：工作入场的中性姿态接管、下一帧开始轻摆、呼吸完整幅度与帧清理；
 - `src/styles.test.ts`：一次性动作终帧必须回到 motion layer ownership 下的接管姿态；外层 sublayer 不能复制基础 `pet-sway` 的旋转；
 - `docs/learning/2026-04-21-pet-action-handoff-keyframe-lessons.md`：保留这条规则形成时的排障复盘，但不再作为唯一事实来源。
 
