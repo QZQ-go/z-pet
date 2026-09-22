@@ -65,6 +65,7 @@
 | 改主桌宠窗口和控制入口 | [overview.md](./overview.md)、[state/control-surface.done.md](./state/control-surface.done.md) | `src/pet-app/`、`src/shell/` |
 | 改 runtime mode / scheduler / orchestrator | [runtime/pet-runtime.done.md](./runtime/pet-runtime.done.md)、[runtime/pet-scheduler-design.done.md](./runtime/pet-scheduler-design.done.md)、[runtime/pet-orchestrator-design.done.md](./runtime/pet-orchestrator-design.done.md) | `src/runtime/` |
 | 改动作组 contract 或动作编辑 | [runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md)、[runtime/pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md)、[runtime/action-editor-once-preview-lifecycle.done.md](./runtime/action-editor-once-preview-lifecycle.done.md) | `src/console/`、`src/suite/` |
+| 设计分享包动作链路、route 或旧包转换 | [runtime/pet-action-chain-development.planned.md](./runtime/pet-action-chain-development.planned.md)、[runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md) | `src/suite/`、`src/state/`、`src/pet-app/`、`src/runtime/`、`ops/` |
 | 改素材、套组、`.zpet` 或 hatch authoring pipeline | [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)、[assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)、[assets/zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md)、[state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)、[state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) | `src/asset-store/`、`src/suite/`、`src/gallery/`、`tools/z-pet-tool/` |
 | 改 AI provider / 设置 / 聊天动作 | [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)、[ai/ai-provider-integration.done.md](./ai/ai-provider-integration.done.md)、[ai/ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md)、[ai/ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md)、[ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) | `src/ai/`、`src/chat/`、`src/console/ai-settings*.ts` |
 | 桌宠助理空间、文件工具、审批与任务 | [ai/companion-assistant-workspace.done.md](./ai/companion-assistant-workspace.done.md)、[ai/pi-execution-layer.done.md](./ai/pi-execution-layer.done.md) | `src/assistant/`、`src-tauri/src/commands/assistant/`、`src/chat/pet-chat-assistant-controller.ts` |
@@ -132,6 +133,14 @@
 
 - 聚焦触发条件、图片语义、动作表现、持续时间与回退约束
 - 明确它与 scheduler、orchestrator、image manager、runtime 和 action editor UI 的边界
+
+#### [runtime/pet-action-chain-development.planned.md](./runtime/pet-action-chain-development.planned.md)
+
+回答“动作组、触发 route、runtime projection、`.zpet` v2 和旧包转换脚本如何组成一条可移植的开发链路”。
+
+- 固定应用只接受新的 canonical v2 分享包，旧包只由开发者运维脚本转换
+- 明确动作组本体与 action route 的数据边界，以及运行态不进入分享包的规则
+- 规定从 canonical suite facts 到 scheduler / orchestrator / runtime 的编译顺序、代码落点和验收矩阵
 
 #### [runtime/pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md)
 
