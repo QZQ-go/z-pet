@@ -75,6 +75,8 @@ vi.mock("../shell/pet-resize-editor-window", () => ({
 describe("pet-app control surface", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+		// jsdom 下 Node 实验 localStorage 缺少 getItem：legacy 候选采集需要可用桩。
+		vi.stubGlobal("localStorage", createStorageStub());
 		openPetConsoleWindowMock.mockClear();
 		openPetChatWindowMock.mockClear();
 		listenMock.mockClear();
@@ -152,6 +154,7 @@ describe("pet-app control surface", () => {
 	it("opens resize mode from the persisted 50 percent scale instead of jumping to 100 percent", async () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
+		vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 0.5,
@@ -184,6 +187,7 @@ describe("pet-app control surface", () => {
 	it("clamps resize mode to the 100 percent user-facing max when the configured scale is larger", async () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
+		vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 1.25,
@@ -216,6 +220,7 @@ describe("pet-app control surface", () => {
 	it("keeps the mounted display at the effective 100 percent max when stored configured scale is larger", async () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
+		vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 2,
@@ -241,6 +246,7 @@ describe("pet-app control surface", () => {
 	it("opens resize mode from the configured 100 percent scale at 827px available height", async () => {
 		const storage = createStorageStub();
 		const root = document.createElement("div");
+		vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 1,

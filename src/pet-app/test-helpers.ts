@@ -1,3 +1,4 @@
+import { vi } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetHitTester } from "../runtime/pet-hit-test";
 import type {
@@ -7,6 +8,14 @@ import type {
 	PhysicalPoint,
 } from "../shell/pet-window";
 import { resolvePetLayoutContract } from "../pet-app";
+import { decodePreferencesEnvelope, encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
+import { sanitizePetPreferences } from "../state/pet-preferences-migration";
+import {
+	createPetPreferencesSaveCandidate,
+	createStoredPetPreferencesValue,
+} from "../state/pet-preferences-storage";
+import { PREFERENCES_SANDBOX_STORAGE_KEY } from "../state/pet-preferences-sandbox-keys";
+import type { PetPreferences } from "../state/pet-preferences-types";
 
 export function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -31,6 +40,120 @@ export function createStorageStub(): Storage {
 			map.set(key, value);
 		},
 	};
+}
+
+/**
+ * 主窗口集成测试的 storage 接线（ZP-2026-0067）：注入 mountPetApp 的 storage
+ * 必须同时是 window.localStorage，legacy 候选采集才能读到预置数据，
+ * 且避免 jsdom 下 Node 实验性 localStorage 与 window.localStorage 冲突。
+ */
+export function stubGlobalLocalStorage(storage: Storage): void {
+	vi.stubGlobal("localStorage", storage);
+}
+
+/** 读取主窗口 sandbox canonical envelope 中的当前偏好（测试断言用）。 */
+export function readSandboxPreferences(storage: Storage): PetPreferences {
+	const raw = storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical);
+
+	if (!raw) {
+		throw new Error("Expected sandbox canonical envelope to exist");
+	}
+
+	const decoded = decodePreferencesEnvelope(raw);
+
+	if (decoded.status !== "ok") {
+		throw new Error(`Expected valid sandbox envelope, got ${decoded.status}`);
+	}
+
+	return decoded.envelope.preferences;
+}
+
+/**
+ * 模拟另一窗口提交：推进 sandbox canonical revision 并派发 storage 事件。
+ * 变更结果先同步回 active suite（与 operations updateSuiteById 的投影行为一致），
+ * 再走 candidate→sanitize→stored 管线，保证写入 canonical 的内容满足投影派生约束。
+ */
+export function commitSandboxPreferencesFromAnotherWindow(
+	storage: Storage,
+	mutate: (preferences: PetPreferences) => PetPreferences,
+): void {
+	const raw = storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical);
+
+	if (!raw) {
+		throw new Error("Expected sandbox canonical envelope to exist");
+	}
+
+	const decoded = decodePreferencesEnvelope(raw);
+
+	if (decoded.status !== "ok") {
+		throw new Error(`Expected valid sandbox envelope, got ${decoded.status}`);
+	}
+
+	const envelope = decoded.envelope;
+	const mutated = mutate(envelope.preferences);
+	// 与 operations setAppearanceSource 语义一致：自定义 source 覆盖的 slot 摘除 ref，
+	// 否则 resolveSuiteAppearanceSources 会用系统 ref 解析结果压过自定义 source。
+	const overriddenAppearanceSlots = new Set(
+		Object.keys(mutated.appearanceSources).filter(
+			(slot) =>
+				mutated.appearanceSources[slot as keyof typeof mutated.appearanceSources] !==
+				envelope.preferences.appearanceSources[slot as keyof typeof envelope.preferences.appearanceSources],
+		),
+	);
+	const synchronizedAppearanceRefs = Object.fromEntries(
+		Object.entries(mutated.appearanceRefs ?? {}).filter(
+			([slot]) => !overriddenAppearanceSlots.has(slot),
+		),
+	);
+	const synchronized: PetPreferences = {
+		...mutated,
+		schedulerConfig: mutated.schedulerConfig,
+		appearanceRefs: synchronizedAppearanceRefs,
+		suiteLibrary: {
+			...mutated.suiteLibrary,
+			suites: mutated.suiteLibrary.suites.map((suite) =>
+				suite.id === mutated.suiteLibrary.activeSuiteId
+					? {
+							...suite,
+							schedulerConfig: mutated.schedulerConfig,
+							restConfig: mutated.restConfig,
+							appearanceSources: mutated.appearanceSources,
+							appearanceRefs: synchronizedAppearanceRefs,
+							actionEditorActionGroupSettings: mutated.actionEditorActionGroupSettings,
+							actionGroups: mutated.actionGroups,
+							...(mutated.actionGroupsV2
+								? { actionGroupsV2: mutated.actionGroupsV2 }
+								: {}),
+							createdActionGroups: mutated.createdActionGroups,
+							actionGroupMaterialPools: mutated.actionGroupMaterialPools,
+							removedActionEditorActionGroupIds: mutated.removedActionEditorActionGroupIds,
+							triggerBindings: mutated.triggerBindings,
+						}
+					: suite,
+			),
+		},
+	};
+	const candidate = createPetPreferencesSaveCandidate(synchronized, envelope.preferences);
+	const nextRaw = encodePreferencesEnvelope({
+		...envelope,
+		revision: envelope.revision + 1,
+		revisionWatermark: Math.max(
+			envelope.revisionWatermark ?? envelope.revision,
+			envelope.revision + 1,
+		),
+		updatedAt: "2026-09-22T00:00:00Z",
+		preferences: createStoredPetPreferencesValue(
+			sanitizePetPreferences(candidate),
+		),
+	});
+
+	storage.setItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical, nextRaw);
+	window.dispatchEvent(
+		new StorageEvent("storage", {
+			key: PREFERENCES_SANDBOX_STORAGE_KEY.canonical,
+			newValue: nextRaw,
+		}),
+	);
 }
 
 export type WindowControllerSpy = PetWindowController & {

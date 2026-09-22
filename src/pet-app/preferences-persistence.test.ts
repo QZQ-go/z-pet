@@ -1,26 +1,58 @@
-import { describe, expect, it, vi } from 'vitest';
-import { PetPreferencesPersistenceError } from '../state/pet-preferences';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PetPreferencesSubmitOutcome } from '../state/pet-preferences-repository-service';
 import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
-import { persistPetHostPreference } from './preferences-persistence';
+import { persistPetHostPreferenceCommit } from './preferences-persistence';
 
 vi.mock('../diagnostics/local-diagnostic-producer', () => ({ recordRendererDiagnostic: vi.fn() }));
 
-describe('persistPetHostPreference', () => {
-  it('reports an unsaved session change without throwing a persistence failure', () => {
-    const error = new PetPreferencesPersistenceError(new Error('Storage full'));
+const recordRendererDiagnosticMock = vi.mocked(recordRendererDiagnostic);
 
-    expect(() => persistPetHostPreference(() => { throw error; }, 'resize-scale')).not.toThrow();
-    expect(recordRendererDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
+beforeEach(() => {
+  recordRendererDiagnosticMock.mockReset();
+});
+
+function outcomeOf(status: PetPreferencesSubmitOutcome['status'], reason?: string): PetPreferencesSubmitOutcome {
+  if (status === 'not-ready') {
+    return { status, snapshot: null };
+  }
+  if (status === 'conflict') {
+    return { status, snapshot: {} as never, reason: reason ?? 'revision-conflict' };
+  }
+  return { status, snapshot: {} as never };
+}
+
+describe('persistPetHostPreferenceCommit', () => {
+  it('reports a failed commit without throwing a persistence failure', async () => {
+    const error = new Error('Storage full');
+
+    await expect(
+      persistPetHostPreferenceCommit(() => Promise.reject(error), 'resize-scale'),
+    ).resolves.toBeUndefined();
+    expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
       category: 'pet-host-preferences-save-failed',
       severity: 'warn',
       error,
-      payload: { operation: 'resize-scale' },
+      payload: { operation: 'resize-scale', outcome: 'exception' },
     }));
   });
 
-  it('does not hide unrelated failures', () => {
-    const error = new Error('Unexpected update failure');
+  it('records a low-sensitivity diagnostic for non-committed outcomes', async () => {
+    await persistPetHostPreferenceCommit(
+      async () => outcomeOf('conflict'),
+      'resize-scale',
+    );
 
-    expect(() => persistPetHostPreference(() => { throw error; }, 'legacy-window-position')).toThrow(error);
+    expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
+      category: 'pet-host-preferences-save-failed',
+      severity: 'warn',
+      payload: { operation: 'resize-scale', outcome: 'conflict', reason: 'revision-conflict' },
+    }));
+  });
+
+  it('stays silent when the repository confirms the commit', async () => {
+    await persistPetHostPreferenceCommit(async () => outcomeOf('committed'), 'resize-scale');
+    await persistPetHostPreferenceCommit(async () => outcomeOf('unchanged'), 'resize-scale');
+
+    expect(recordRendererDiagnosticMock).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { clampPetScale } from '../state/pet-preferences';
-import type { PetPreferencesService } from '../state/pet-preferences-service';
+import type { PetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
+import type { PetPreferencesOperations } from '../state/pet-preferences-service-operations';
 import {
   PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS,
   type PetRuntimeCommand,
@@ -24,7 +25,7 @@ import {
   type ResizeCorner,
 } from "./control-surface-resize-actions";
 import { createDefaultControlSurfaceWindowActions } from "./control-surface-window-actions";
-import { persistPetHostPreference } from './preferences-persistence';
+import { persistPetHostPreferenceCommit } from './preferences-persistence';
 import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 
 const DRAG_THRESHOLD_PX = 8;
@@ -62,7 +63,8 @@ interface PetControlSurfaceElements {
 interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   configuredPetScale: number;
   maxPetScale?: number;
-  preferencesService: PetPreferencesService;
+  preferencesService: PetPreferencesRepositoryService;
+  preferencesOperations: PetPreferencesOperations;
   windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'hideWindow' | 'closeWindow'> & Partial<Pick<PetWindowController, 'getWindowOuterPosition' | 'getScaleFactor' | 'getWorkAreaAt'>>;
   applyPetScale: (
     scale: number,
@@ -144,6 +146,7 @@ export function createPetControlSurface({
   configuredPetScale,
   maxPetScale,
   preferencesService,
+  preferencesOperations,
   windowController,
   applyPetScale,
   syncWindowLayout,
@@ -191,8 +194,8 @@ export function createPetControlSurface({
 		const contextMenuVisibilityListeners = new Set<(isOpen: boolean) => void>();
 		const initialPreferenceSnapshotScale = clampPetScale(
 
-		preferencesService.getSnapshot().petScale,
-	);
+			preferencesService.getSnapshot()?.petScale ?? configuredPetScale,
+		);
 	let shouldIgnorePreAttachPreferenceScale =
 		Math.abs(initialPreferenceSnapshotScale - savedPetScale) > 0.0001;
 	const effectiveMaxPetScale = resolveResizeEditableMaxScale(maxPetScale);
@@ -804,8 +807,8 @@ export function createPetControlSurface({
 		activeResizeCorner = null;
 		manualResizeSession = null;
     isResizePointerSessionActive = false;
-		persistPetHostPreference(
-			() => preferencesService.setConfiguredPetScale(savedPetScale),
+		void persistPetHostPreferenceCommit(
+			() => preferencesOperations.setConfiguredPetScale(savedPetScale),
 			'resize-scale',
 		);
 		void finishResizeExit(previousState).then(() => {
@@ -1279,7 +1282,8 @@ interface CreateMountedPetControlSurfaceOptions {
 	elements: MountedPetAppElements;
 	configuredPetScale: number;
 	maxPetScale: number;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesRepositoryService;
+	preferencesOperations: PetPreferencesOperations;
 	windowController: PetWindowController;
 	applyPetScale: (
 		scale: number,
@@ -1303,6 +1307,7 @@ export function createMountedPetControlSurface({
 	configuredPetScale,
 	maxPetScale,
 	preferencesService,
+	preferencesOperations,
 	windowController,
 	applyPetScale,
 	syncWindowLayout,
@@ -1329,6 +1334,7 @@ export function createMountedPetControlSurface({
 		configuredPetScale,
 		maxPetScale,
 		preferencesService,
+		preferencesOperations,
 		windowController,
 		applyPetScale,
 		syncWindowLayout,

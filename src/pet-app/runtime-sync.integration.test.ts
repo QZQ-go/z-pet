@@ -10,11 +10,13 @@ import {
 } from "../runtime/pet-runtime-contract";
 import { savePetPreferences } from "../state/pet-preferences";
 import {
+	commitSandboxPreferencesFromAnotherWindow,
 	createStorageStub,
 	createTestAppearance,
 	createWindowControllerSpy,
 	flushMicrotasks,
 	getLastItem,
+	stubGlobalLocalStorage,
 } from "./test-helpers";
 
 const {
@@ -90,6 +92,7 @@ describe("pet-app runtime sync", () => {
 
 	it("syncs appearance updates pushed from the external console storage", async () => {
 		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -98,8 +101,8 @@ describe("pet-app runtime sync", () => {
 			windowController: createWindowControllerSpy(),
 		});
 
-		savePetPreferences(storage, {
-			petScale: 1,
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
 			restConfig: {
 				...DEFAULT_PET_REST_CONFIG,
 				idleRestDelayMs: 5000,
@@ -108,15 +111,7 @@ describe("pet-app runtime sync", () => {
 			appearanceSources: {
 				idle: "data:image/png;base64,custom-idle",
 			},
-			dividerPercent: 50,
-		});
-
-		window.dispatchEvent(
-			new StorageEvent("storage", {
-				key: "z-pet:preferences",
-				newValue: storage.getItem("z-pet:preferences"),
-			}),
-		);
+		}));
 		await flushMicrotasks(4);
 
 		expect(
@@ -128,6 +123,7 @@ describe("pet-app runtime sync", () => {
 
 	it("uses the configured head-pat applied action after external preference reloads", async () => {
 		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -155,25 +151,15 @@ describe("pet-app runtime sync", () => {
 			toJSON: () => ({}),
 		});
 
-		savePetPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
 			actionEditorActionGroupSettings: {
 				"feedback-head-pat": {
 					durationMs: 5000,
 					selectedAppliedActionId: "notice-pop",
 				},
 			},
-			dividerPercent: 50,
-		});
-
-		window.dispatchEvent(
-			new StorageEvent("storage", {
-				key: "z-pet:preferences",
-				newValue: storage.getItem("z-pet:preferences"),
-			}),
-		);
+		}));
 		await flushMicrotasks(4);
 
 		card.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: 10 }));
@@ -186,6 +172,7 @@ describe("pet-app runtime sync", () => {
 
 	it("keeps the current head-pat applied action until the next entry after external preference reloads", async () => {
 		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -216,25 +203,15 @@ describe("pet-app runtime sync", () => {
 		card.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: 10 }));
 		expect(stage.dataset.petAppliedActionId).toBe("peek-out");
 
-		savePetPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
 			actionEditorActionGroupSettings: {
 				"feedback-head-pat": {
 					durationMs: 5000,
 					selectedAppliedActionId: "notice-pop",
 				},
 			},
-			dividerPercent: 50,
-		});
-
-		window.dispatchEvent(
-			new StorageEvent("storage", {
-				key: "z-pet:preferences",
-				newValue: storage.getItem("z-pet:preferences"),
-			}),
-		);
+		}));
 		await flushMicrotasks(4);
 
 		expect(stage.className).toBe("pet-stage pet--feedback-head-pat");
@@ -253,6 +230,7 @@ describe("pet-app runtime sync", () => {
 
 	it("uses externally reloaded head-pat feedback durations without remounting", async () => {
 		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -280,25 +258,15 @@ describe("pet-app runtime sync", () => {
 			toJSON: () => ({}),
 		});
 
-		savePetPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
 			actionEditorActionGroupSettings: {
 				"feedback-head-pat": {
 					durationMs: 8_000,
 					selectedAppliedActionId: null,
 				},
 			},
-			dividerPercent: 50,
-		});
-
-		window.dispatchEvent(
-			new StorageEvent("storage", {
-				key: "z-pet:preferences",
-				newValue: storage.getItem("z-pet:preferences"),
-			}),
-		);
+		}));
 		await flushMicrotasks(4);
 
 		card.dispatchEvent(new MouseEvent("click", { bubbles: true, clientY: 10 }));
@@ -313,6 +281,7 @@ describe("pet-app runtime sync", () => {
 
 	it("uses externally reloaded rest-group durations without remounting", async () => {
 		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 		vi.spyOn(Math, "random")
 			.mockReturnValueOnce(0)
@@ -331,25 +300,15 @@ describe("pet-app runtime sync", () => {
 			throw new Error("Expected mounted pet stage to exist");
 		}
 
-		savePetPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
 			actionEditorActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 2_500,
 					selectedAppliedActionId: null,
 				},
 			},
-			dividerPercent: 50,
-		});
-
-		window.dispatchEvent(
-			new StorageEvent("storage", {
-				key: "z-pet:preferences",
-				newValue: storage.getItem("z-pet:preferences"),
-			}),
-		);
+		}));
 		await flushMicrotasks(4);
 
 		await vi.advanceTimersByTimeAsync(
@@ -366,6 +325,7 @@ describe("pet-app runtime sync", () => {
 
 	it("keeps the current idle-to-rest countdown when external reloads only change rest-group durations", async () => {
 		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 		vi.spyOn(Math, "random")
 			.mockReturnValueOnce(0)
@@ -386,25 +346,15 @@ describe("pet-app runtime sync", () => {
 
 		await vi.advanceTimersByTimeAsync(10_000);
 
-		savePetPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
 			actionEditorActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 2_500,
 					selectedAppliedActionId: null,
 				},
 			},
-			dividerPercent: 50,
-		});
-
-		window.dispatchEvent(
-			new StorageEvent("storage", {
-				key: "z-pet:preferences",
-				newValue: storage.getItem("z-pet:preferences"),
-			}),
-		);
+		}));
 		await flushMicrotasks(4);
 
 		await vi.advanceTimersByTimeAsync(
@@ -424,6 +374,7 @@ describe("pet-app runtime sync", () => {
 
 	it("passes the prepared free-activity projection into runtime creation and preference updates", async () => {
 		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
 		savePetPreferences(storage, {
@@ -459,11 +410,8 @@ describe("pet-app runtime sync", () => {
 			]),
 		});
 
-		savePetPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
-			actionEditorActionGroupSettings: {},
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+			...preferences,
 			createdActionGroups: [
 				{
 					id: "user-rest-phone-2",
@@ -473,15 +421,7 @@ describe("pet-app runtime sync", () => {
 					selectedAppliedActionId: null,
 				},
 			],
-			dividerPercent: 50,
-		});
-
-		window.dispatchEvent(
-			new StorageEvent("storage", {
-				key: "z-pet:preferences",
-				newValue: storage.getItem("z-pet:preferences"),
-			}),
-		);
+		}));
 		await flushMicrotasks(4);
 
 		expect(createPetRuntimeDispatches).toContainEqual({
@@ -501,6 +441,7 @@ describe("pet-app runtime sync", () => {
 
 	it("passes an empty free-activity array to runtime when every built-in group is removed", async () => {
 		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
 		savePetPreferences(storage, {
@@ -535,6 +476,7 @@ describe("pet-app runtime sync", () => {
 
 	it("restores custom sprite replacements on remount from persisted preferences", async () => {
 		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
 
 		savePetPreferences(storage, {
 			petScale: 1,

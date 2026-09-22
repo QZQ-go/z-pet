@@ -142,12 +142,10 @@ describe('pet-app visual geometry', () => {
   it('measures overlay visual bounds with the stricter frame threshold', async () => {
     const root = document.createElement('div');
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       appearance: createTestAppearance(),
       windowController: createWindowControllerStub(),
     });
-
-    await Promise.resolve();
 
     expect(loadPetVisualGeometryMock).toHaveBeenCalledWith('/src/assets/pet-idle.webp', PET_VISUAL_FRAME_ALPHA_THRESHOLD);
   });
@@ -155,20 +153,10 @@ describe('pet-app visual geometry', () => {
   it('anchors overlay pixel vars to the rendered rect inside the visible image box', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerStub();
-    loadPetVisualGeometryMock.mockResolvedValue({
-      bounds: {
-        left: 0.1,
-        top: 0.2,
-        right: 0.9,
-        bottom: 0.8,
-      },
-      imageSize: {
-        width: 100,
-        height: 100,
-      },
-    });
+    const geometryGate = createDeferred<PetVisualGeometry | null>();
+    loadPetVisualGeometryMock.mockImplementation(() => geometryGate.promise);
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       appearance: createTestAppearance(),
       windowController,
     });
@@ -183,18 +171,7 @@ describe('pet-app visual geometry', () => {
     vi.spyOn(subjectFrame, 'getBoundingClientRect').mockReturnValue(createRect(100, 200, 320, 440));
     vi.spyOn(frontImage, 'getBoundingClientRect').mockReturnValue(createRect(130, 210, 60, 220));
 
-    await flushMicrotasks();
-
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('316.000000px');
-  });
-
-  it('recomputes overlay pixel vars for the currently visible face after a flip', async () => {
-    const root = document.createElement('div');
-    const windowController = createWindowControllerStub();
-    loadPetVisualGeometryMock.mockResolvedValue({
+    geometryGate.resolve({
       bounds: {
         left: 0.1,
         top: 0.2,
@@ -206,8 +183,20 @@ describe('pet-app visual geometry', () => {
         height: 100,
       },
     });
+    await flushMicrotasks();
 
-    mountPetApp(root, {
+    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('316.000000px');
+  });
+
+  it('recomputes overlay pixel vars for the currently visible face after a flip', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerStub();
+    const geometryGate = createDeferred<PetVisualGeometry | null>();
+    loadPetVisualGeometryMock.mockImplementation(() => geometryGate.promise);
+
+    await mountPetApp(root, {
       appearance: createTestAppearance(),
       windowController,
     });
@@ -225,6 +214,18 @@ describe('pet-app visual geometry', () => {
     vi.spyOn(frontImage, 'getBoundingClientRect').mockReturnValue(createRect(130, 210, 60, 220));
     vi.spyOn(backImage, 'getBoundingClientRect').mockReturnValue(createRect(220, 240, 80, 160));
 
+    geometryGate.resolve({
+      bounds: {
+        left: 0.1,
+        top: 0.2,
+        right: 0.9,
+        bottom: 0.8,
+      },
+      imageSize: {
+        width: 100,
+        height: 100,
+      },
+    });
     await flushMicrotasks();
     expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
 
@@ -241,20 +242,10 @@ describe('pet-app visual geometry', () => {
   it('recomputes overlay pixel vars after scale changes update the visible image box', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerStub();
-    loadPetVisualGeometryMock.mockResolvedValue({
-      bounds: {
-        left: 0.1,
-        top: 0.2,
-        right: 0.9,
-        bottom: 0.8,
-      },
-      imageSize: {
-        width: 100,
-        height: 100,
-      },
-    });
+    const geometryGate = createDeferred<PetVisualGeometry | null>();
+    loadPetVisualGeometryMock.mockImplementation(() => geometryGate.promise);
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       appearance: createTestAppearance(),
       windowController,
     });
@@ -272,6 +263,18 @@ describe('pet-app visual geometry', () => {
     vi.spyOn(subjectFrame, 'getBoundingClientRect').mockImplementation(() => subjectFrameRect);
     vi.spyOn(frontImage, 'getBoundingClientRect').mockImplementation(() => frontImageRect);
 
+    geometryGate.resolve({
+      bounds: {
+        left: 0.1,
+        top: 0.2,
+        right: 0.9,
+        bottom: 0.8,
+      },
+      imageSize: {
+        width: 100,
+        height: 100,
+      },
+    });
     await flushMicrotasks();
     expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
 
@@ -306,16 +309,17 @@ describe('pet-app visual geometry', () => {
       },
     } satisfies PetVisualGeometry;
     const feedbackGeometryDeferred = createDeferred<PetVisualGeometry | null>();
+    const idleGeometryDeferred = createDeferred<PetVisualGeometry | null>();
 
     loadPetVisualGeometryMock.mockImplementation(async (src: string) => {
       if (src.includes('pet-feedback-head-pat')) {
         return await feedbackGeometryDeferred.promise;
       }
 
-      return idleGeometry;
+      return await idleGeometryDeferred.promise;
     });
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       appearance: createTestAppearance(),
       windowController,
     });
@@ -334,6 +338,7 @@ describe('pet-app visual geometry', () => {
     vi.spyOn(backImage, 'getBoundingClientRect').mockReturnValue(createRect(200, 250, 180, 140));
     vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(createRect(100, 200, 320, 440));
 
+    idleGeometryDeferred.resolve(idleGeometry);
     await flushMicrotasks();
     expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
 
@@ -350,6 +355,7 @@ describe('pet-app visual geometry', () => {
   it('keeps resize controls usable when a custom idle asset cannot produce visual geometry', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
+    vi.stubGlobal('localStorage', storage);
     savePetPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
@@ -360,7 +366,7 @@ describe('pet-app visual geometry', () => {
     });
     loadPetVisualGeometryMock.mockResolvedValue(null);
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       appearance: createTestAppearance(),
       storage,
       windowController: createWindowControllerStub(),
@@ -405,6 +411,7 @@ describe('pet-app visual geometry', () => {
       },
     };
 
+    vi.stubGlobal('localStorage', storage);
     savePetPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
@@ -417,7 +424,7 @@ describe('pet-app visual geometry', () => {
     });
     loadPetVisualGeometryMock.mockResolvedValue(null);
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       appearance: createTestAppearance(),
       installedAssetRegistry,
       storage,
@@ -464,6 +471,7 @@ describe('pet-app visual geometry', () => {
       },
     };
 
+    vi.stubGlobal('localStorage', storage);
     savePetPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
@@ -476,7 +484,7 @@ describe('pet-app visual geometry', () => {
     });
     loadPetVisualGeometryMock.mockResolvedValue(geometry);
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       appearance: createTestAppearance(),
       installedAssetRegistry,
       persistComputedAssetGeometry,

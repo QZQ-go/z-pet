@@ -21,6 +21,7 @@ import {
   enterResizeMode,
   flushMicrotasks,
   getVisiblePetImage,
+  stubGlobalLocalStorage,
 } from './test-helpers';
 
 describe('pet-app', () => {
@@ -193,6 +194,7 @@ describe('pet-app', () => {
     enableWindowsTauriRuntime();
     const root = document.createElement('div');
     const storage = createStorageStub();
+    stubGlobalLocalStorage(storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -238,6 +240,7 @@ describe('pet-app', () => {
   it('enters the shy feedback pose when the mounted pet card is clicked below the configured head area from preferences', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
+    stubGlobalLocalStorage(storage);
 
     savePetPreferences(storage, {
       petScale: 1,

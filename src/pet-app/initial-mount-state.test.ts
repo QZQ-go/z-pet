@@ -24,8 +24,10 @@ describe("pet-app initial mount state", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("derives the first mount snapshot from storage, screen bounds, and the current mode", () => {
+	it("derives the first mount snapshot from storage, screen bounds, and the current mode", async () => {
+		// legacy 候选采集读取 window.localStorage；注入的 storage 必须是同一实例。
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 		savePetPreferences(storage, {
 			petScale: 2,
 			restConfig: {
@@ -45,7 +47,7 @@ describe("pet-app initial mount state", () => {
 			},
 		});
 
-		const initialState = createPetAppInitialMountState({
+		const initialState = await createPetAppInitialMountState({
 			appearance: createTestAppearance(),
 			storage,
 		});

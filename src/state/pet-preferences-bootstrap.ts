@@ -2,6 +2,7 @@ import { isTauriRuntime } from '../pet-app/runtime-environment';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import { PREFERENCES_KEY } from './pet-preferences-types';
 import { measureLegacyCandidateBytes } from './pet-preferences-legacy-candidate';
+import { sanitizePetPreferences } from './pet-preferences-migration';
 import {
   createBrowserSandboxPreferencesRepository,
 } from './pet-preferences-browser-sandbox-repository';
@@ -22,6 +23,7 @@ import {
   type LegacyCandidateSummary,
   type LegacyPreferencesCandidate,
   type PetPreferencesRepository,
+  type PreferencesSnapshot,
 } from './pet-preferences-repository';
 
 /**
@@ -84,16 +86,63 @@ function collectBrowserSandboxLegacyCandidate(): LegacyPreferencesCandidate | nu
   return { status: 'present', raw, sourceCategory: 'browser-dev-origin' };
 }
 
+/**
+ * 稳定 asset ref 在 load 后解析（任务文档 §迁移语义）：canonical/迁移 sanitize 是
+ * 纯函数、不携带运行时 asset registry；窗口 bootstrap 在读取路径上用本窗口的
+ * installed asset registry 重投影，使 user asset ref 解析为可用 `src`。
+ * envelope 内容不变，只影响内存快照；提交路径由 operations 的 registry sanitize 承接。
+ */
+function withInstalledAssetRefResolution(
+	repository: PetPreferencesRepository,
+	installedAssetRegistry?: InstalledAssetRegistry,
+): PetPreferencesRepository {
+	if (!installedAssetRegistry || Object.keys(installedAssetRegistry).length === 0) {
+		return repository;
+	}
+
+	const resolveSnapshot = (snapshot: PreferencesSnapshot): PreferencesSnapshot => ({
+		revision: snapshot.revision,
+		preferences: sanitizePetPreferences({
+			...snapshot.preferences,
+			installedAssetRegistry,
+		}),
+	});
+
+	return {
+		...repository,
+		async load() {
+			const result = await repository.load();
+			return result.status === 'ready'
+				? { status: 'ready', snapshot: resolveSnapshot(result.snapshot) }
+				: result;
+		},
+		async initializeFromLegacy(candidate) {
+			const initialization = await repository.initializeFromLegacy(candidate);
+			return initialization.status === 'ready'
+				? { ...initialization, snapshot: resolveSnapshot(initialization.snapshot) }
+				: initialization;
+		},
+		async loadAndSubscribe(listener) {
+			const subscription = await repository.loadAndSubscribe(listener);
+			return subscription.status === 'ready'
+				? { ...subscription, snapshot: resolveSnapshot(subscription.snapshot) }
+				: subscription;
+		},
+	};
+}
+
 export async function bootstrapPetPreferences(options: {
   repository?: PetPreferencesRepository;
   installedAssetRegistry?: InstalledAssetRegistry;
   onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
 } = {}): Promise<PetPreferencesBootstrapOutcome> {
-  const repository =
+  const repository = withInstalledAssetRefResolution(
     options.repository ??
-    (isTauriRuntime()
-      ? createTauriAppDataPreferencesRepository()
-      : createBrowserSandboxPreferencesRepository());
+      (isTauriRuntime()
+        ? createTauriAppDataPreferencesRepository()
+        : createBrowserSandboxPreferencesRepository()),
+    options.installedAssetRegistry,
+  );
 
   const legacyCandidate = isTauriRuntime()
     ? collectTauriLegacyPreferencesCandidate
