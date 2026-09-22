@@ -130,7 +130,9 @@ export type PreferencesInvalidCommitReason =
   | 'invalid-mutation-identity'
   | 'invalid-expected-revision'
   | 'invalid-preferences'
-  | 'mutation-identity-mismatch';
+  | 'mutation-identity-mismatch'
+  /** native 侧返回未知 reason 时的兜底映射。 */
+  | 'invalid-request';
 
 export type PreferencesCommitResult =
   | { status: 'committed'; receipt: PreferencesCommitReceipt; snapshot: PreferencesSnapshot }

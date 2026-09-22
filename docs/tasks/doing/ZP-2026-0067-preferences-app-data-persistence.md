@@ -28,6 +28,8 @@ Related: docs/architecture/state/preferences-state.done.md、docs/architecture/s
 
 2026-09-22 Wave 1 完成：`src-tauri/src/commands/preferences.rs`（命令门面：`preferences_load` / `preferences_commit` / `preferences_initialize_from_legacy` / `preferences_list_legacy_candidates` / `preferences_restore_backup`，窗口 allowlist：load=全部消费窗口、commit=main/pet-console/pet-gallery-preview、list/restore=仅 pet-console；legacy 来源类别由 WebView URL 推导，不信任 renderer 自报）+ `preferences/store.rs`（store 核心：写锁、原子写、last-good 备份、watermark 文件、SHA-256 候选 hash、`state/legacy/` 留档、损坏留存与恢复、receipts 截断）+ `preferences/tests.rs`（tempdir 21 例：首次创建、重启一致性、并发 CAS 单胜者、operationId 幂等/身份冲突、损坏/未知 schema/symlink、备份恢复使 CAS 失效、权限、I/O 失败、临时文件残留、needs-selection、selected 恢复）。全套 Rust 测试 316 通过。native 事件 `preferences-revision-changed` 广播失败只记诊断、不回滚已落盘提交。下一步：Wave 2 service 异步化与消费者收敛（需要新增 Tauri adapter：前端 repository 包装 invoke + listen）。
 
+2026-09-22 Wave 2 Stage A 完成（基础设施，消费者接线进行中）：`pet-preferences-repository-service.ts`（异步 service：mount/loadAndSubscribe、submit 的冲突重算与 targetSuiteId 绑定、revision 门禁发布、事件驱动 reload、commit-outcome-unknown 幂等重试；15 例测试）与 `pet-preferences-tauri-repository.ts`（Tauri adapter：invoke/listen DTO 映射、`collectTauriLegacyPreferencesCandidate` 当前 origin 单 key 只读采集、超限候选 IPC 前拦截；9 例测试），Rust 侧补 `preferences_read_legacy_candidate`（console-only）。剩余：各窗口 bootstrap 接线、约 16 个消费者文件迁移、静态边界检查。
+
 ## Wave 0 产出记录（2026-09-22）
 
 固定值与命名（代码为唯一事实源：`src/state/pet-preferences-repository.ts`）：

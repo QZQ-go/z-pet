@@ -397,6 +397,29 @@ pub(crate) async fn preferences_list_legacy_candidates(
 }
 
 #[tauri::command]
+pub(crate) async fn preferences_read_legacy_candidate(
+    window: WebviewWindow,
+    app_handle: AppHandle,
+    candidate_id: String,
+) -> Result<Option<String>, String> {
+    let started_at = Instant::now();
+    let label = window.label().to_string();
+    let result: Result<Option<String>, String> = (|| {
+        authorize_console(&label)?;
+
+        let root = preferences_store_root(&app_handle)?;
+        let store = PreferencesStore::new(&root);
+        Ok(store.read_legacy_candidate_raw(&candidate_id))
+    })();
+
+    if let Err(error) = &result {
+        record_preferences_failure("preferences_read_legacy_candidate", started_at, error);
+    }
+
+    result
+}
+
+#[tauri::command]
 pub(crate) async fn preferences_restore_backup(
     window: WebviewWindow,
     app_handle: AppHandle,

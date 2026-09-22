@@ -170,6 +170,7 @@ pub fn run() {
             preferences::preferences_commit,
             preferences::preferences_initialize_from_legacy,
             preferences::preferences_list_legacy_candidates,
+            preferences::preferences_read_legacy_candidate,
             preferences::preferences_restore_backup,
             suite_package::write_suite_package_file,
             suite_package::read_suite_package_file,

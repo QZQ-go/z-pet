@@ -925,6 +925,14 @@ impl PreferencesStore {
             .collect()
     }
 
+    /// 读取已登记候选的 raw 原文；仅控制台恢复预览 / 显式恢复流程使用。
+    pub(crate) fn read_legacy_candidate_raw(&self, candidate_id: &str) -> Option<String> {
+        self.read_legacy_archive()
+            .into_iter()
+            .find(|record| record.summary.candidate_id == candidate_id)
+            .and_then(|record| record.raw)
+    }
+
     /// 显式恢复最近有效备份：损坏原文留存，新 revision 从高水位 + 1 起算，
     /// 旧会话 CAS token 全部失效，恢复本身产生回执。
     pub(crate) fn restore_backup(&self) -> LoadStatus {
