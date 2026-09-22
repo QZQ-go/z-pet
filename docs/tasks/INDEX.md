@@ -34,6 +34,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
 | [ZP-2026-0065](./ready/ZP-2026-0065-hatch-transparent-bounds-false-positive.md) | Hatch 抠图产物被透明边界判定误判为贴边 | 2026-09-21 |
 | [ZP-2026-0036](./ready/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-09-16 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-09-14 |

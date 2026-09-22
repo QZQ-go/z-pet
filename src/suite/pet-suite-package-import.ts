@@ -239,6 +239,7 @@ export async function importPetSuitePackageBundleWithResult(
 		}),
 		preferences: sanitizePetPreferences({
 			...importedPreferences,
+			installedAssetRegistry: createImportedInstalledAssetRegistry(installedAssets),
 			suiteLibrary: {
 				...importedPreferences.suiteLibrary,
 				suites: importedPreferences.suiteLibrary.suites.map((suite) =>

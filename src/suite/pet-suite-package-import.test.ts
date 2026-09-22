@@ -11,7 +11,8 @@ vi.mock('../state/pet-suite-local-id', () => ({
   },
 }));
 import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
-import { sanitizePetPreferences } from "../state/pet-preferences";
+import { sanitizePetPreferences, loadPetPreferences, savePetPreferences, exportActivePetSuitePackage } from "../state/pet-preferences";
+import { createPetRuntimeProjectionFromPreferences } from "../pet-app/runtime-projection";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
@@ -346,6 +347,39 @@ describe("pet-suite-package-import", () => {
 		expect(driver.assetWrites).toEqual([
 			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
 		]);
+	});
+
+	it("keeps pool-only installed assets playable with a stale registry and after reload", async () => {
+		const bundle = createBundle();
+		bundle.manifest.assets.variant = { ...bundle.manifest.assets.idle, path: 'assets/variant.webp' };
+		bundle.assets.variant = { ...bundle.assets.idle, path: 'assets/variant.webp' };
+		const pool = bundle.manifest.suite.actionGroupMaterialPools![0];
+		pool.coverAssetRef = { type: 'package', assetId: 'variant' };
+		pool.materialRefs = [{ assetRef: { type: 'package', assetId: 'variant' }, enabled: true }];
+		const store = createStorageStub();
+		const service = createPetPreferencesService({ storage: store, installedAssetRegistry: {} });
+		const result = await importPetSuitePackageBundleWithResult(
+			service.getSnapshot(), bundle, createDriver(), withPackageInstanceId('pool-only'),
+		);
+		expect(result.status).toBe('imported');
+		if (result.status !== 'imported') throw new Error('import failed');
+		const suite = result.preferences.suiteLibrary.suites.find(item => item.id === result.importedSuiteId)!;
+		expect(suite.galleryItems).toHaveLength(1);
+		service.appendImportedSuite(suite);
+		service.setActiveSuiteId(suite.id);
+		const active = service.getSnapshot();
+		savePetPreferences(store, active);
+		const loaded = loadPetPreferences(store);
+		for (const preferences of [active, loaded]) {
+			const group = createPetRuntimeProjectionFromPreferences(preferences).actionGroups.find(item => item.id === 'user-rest-phone-custom');
+			expect(group?.materialPool.enabledMaterials).toEqual([
+				expect.objectContaining({
+					assetRef: { type: 'user', assetId: 'user:imported/pool-only/variant' },
+					src: 'asset://local/imported/pool-only/variant.webp',
+				}),
+			]);
+		}
+		expect(JSON.stringify(exportActivePetSuitePackage(loaded).suite.actionGroupMaterialPools)).not.toContain('resolvedMaterialSources');
 	});
 
 	it("returns a low-sensitivity summary for imported packages", async () => {

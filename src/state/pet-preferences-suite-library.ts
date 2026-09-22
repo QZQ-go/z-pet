@@ -250,15 +250,27 @@ function clonePetSuiteActionGroup(
 export function cloneActionGroupMaterialPools(
   pools: PetActionGroupMaterialPool[],
 ): PetActionGroupMaterialPool[] {
-  return pools.map((pool) => ({
-    actionGroupId: pool.actionGroupId,
-    coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
-    materialRefs: pool.materialRefs.map((materialRef) => ({
-      assetRef: { ...materialRef.assetRef },
-      enabled: materialRef.enabled,
-      ...(materialRef.label ? { label: materialRef.label } : {}),
-    })),
-  }));
+  return pools.map((pool) => {
+    // Sanitize resolves user asset refs to srcs via the installed asset
+    // registry; projections must carry that map along or imported suites
+    // end up with unresolvable (src-less) materials in the editor/runtime.
+    const { resolvedMaterialSources } = pool as PetActionGroupMaterialPool & {
+      resolvedMaterialSources?: Partial<Record<string, string>>;
+    };
+
+    return {
+      actionGroupId: pool.actionGroupId,
+      coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
+      materialRefs: pool.materialRefs.map((materialRef) => ({
+        assetRef: { ...materialRef.assetRef },
+        enabled: materialRef.enabled,
+        ...(materialRef.label ? { label: materialRef.label } : {}),
+      })),
+      ...(resolvedMaterialSources
+        ? { resolvedMaterialSources: { ...resolvedMaterialSources } }
+        : {}),
+    };
+  });
 }
 
 function normalizeSuiteGalleryItems(galleryItems: unknown, suiteId: string): PetGalleryItem[] {
@@ -529,6 +541,7 @@ function sanitizeSuite(
         actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(rawCandidate.actionEditorActionGroupSettings),
         actionGroups: sanitizeActionEditorSuiteActionGroups(rawCandidate.actionGroups, []),
         createdActionGroups: sanitizeCreatedActionGroups(rawCandidate.createdActionGroups),
+        actionGroupMaterialPools: sanitizeActionGroupMaterialPools(rawCandidate.actionGroupMaterialPools),
         actionGroupsV2: canonical,
       })
     : rawCandidate;
@@ -547,6 +560,23 @@ function sanitizeSuite(
   const appearanceSources = sanitizeAppearanceSources(candidate.appearanceSources);
   const appearanceRefs = sanitizeSuiteAssetRefs(candidate.appearanceRefs);
   const galleryItems = sanitizeGalleryItems(candidate.galleryItems);
+  const localAssetRegistry: InstalledAssetRegistry = {};
+  for (const item of galleryItems) {
+    if (item.assetId?.startsWith('user:')) {
+      localAssetRegistry[item.assetId] = {
+        type: 'user', assetId: item.assetId, src: item.src, hitTestSrc: item.src,
+      };
+    }
+  }
+  for (const [slot, ref] of Object.entries(appearanceRefs)) {
+    const src = appearanceSources[slot as PetVisualSlot];
+    if (ref?.type === 'user' && src && !localAssetRegistry[ref.assetId]) {
+      localAssetRegistry[ref.assetId] = {
+        type: 'user', assetId: ref.assetId, src, hitTestSrc: src,
+      };
+    }
+  }
+  installedAssetRegistry = { ...localAssetRegistry, ...installedAssetRegistry };
   const legacyRestDurationFallbackMs = resolveLegacyRestDurationFallbackMs(candidate.restConfig);
   const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate));
   const actionGroupDurationSettings = applyLegacyRestDurationFallbackToActionGroupSettings(
@@ -731,6 +761,21 @@ export function sanitizeSuiteLibrary(
   };
 }
 
+// resolvedMaterialSources is derived from the local installed asset registry
+// and must not leak into portable suites (export/import roundtrips re-resolve
+// on the receiving side).
+function stripPortableActionGroupMaterialPools(
+  pools: PetActionGroupMaterialPool[],
+): PetActionGroupMaterialPool[] {
+  return pools.map((pool) => {
+    const { resolvedMaterialSources: _resolved, ...portable } =
+      pool as PetActionGroupMaterialPool & {
+        resolvedMaterialSources?: Partial<Record<string, string>>;
+      };
+    return portable;
+  });
+}
+
 export function createPortableSuite(suite: PetSuite): PetPortableSuite {
   const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(suite.actionGroupsV2);
   const triggerBindings = projectPetTriggerBindingsFromActionGroupsV2(
@@ -751,7 +796,13 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
       ...group,
       ...(group.assetRef ? { assetRef: cloneActionEditorAssetRef(group.assetRef) } : {}),
     })),
-    actionGroupMaterialPools: cloneActionGroupMaterialPools(actionGroupsV2Projection?.actionGroupMaterialPools ?? suite.actionGroupMaterialPools ?? []),
+    actionGroupMaterialPools: stripPortableActionGroupMaterialPools(
+      cloneActionGroupMaterialPools(
+        actionGroupsV2Projection?.actionGroupMaterialPools ??
+          suite.actionGroupMaterialPools ??
+          [],
+      ),
+    ),
     removedActionEditorActionGroupIds: [...(actionGroupsV2Projection?.removedActionEditorActionGroupIds ?? suite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(triggerBindings ?? suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),

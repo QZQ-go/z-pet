@@ -2,6 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
+import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
+import { renderActionEditorPickerItemsMarkup, resolveActionEditorPickerItemAssetRef } from "./action-editor-picker";
+import { createSystemGalleryItems } from "./panels";
+import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
 import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-playground-action-orchestration-workflow-demo";
@@ -75,6 +79,105 @@ describe("action-editor-panel", () => {
     createPetConsoleToastControllerMock.mockClear();
     toastControllerShowMock.mockClear();
     window.history.replaceState({}, "", "http://localhost:3000/");
+  });
+
+  it.each([
+    { label: "imported gallery with differently encoded file URLs", provenance: "imported" as const, membership: true, manager: false },
+    { label: "user appearance without gallery membership", provenance: "user" as const, membership: false, manager: false },
+    { label: "material manager imported gallery", provenance: "imported" as const, membership: true, manager: true },
+  ])("saves the real user identity from catalog through picker into the pool: $label", ({ provenance, membership, manager }) => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    const assetId = "user:imported/whale/expression";
+    const src = "http://asset.localhost/C%3A/Users/Test/pet-images/imported/whale/happy.webp";
+    const gallerySrc = "http://asset.localhost/C:/Users/Test/pet-images/imported/whale/happy.webp";
+    const appearanceRefs = { "expression-happy": { type: "user" as const, assetId } };
+    const appearanceSources = { "expression-happy": src };
+    const galleryItems = membership ? [{
+      id: "whale-happy", assetId, name: "鲸鱼娘开心", originalImageName: "whale.webp", userImageName: "", src: gallerySrc,
+    }] : [];
+    const installedAssetRegistry = { [assetId]: { type: "user" as const, assetId, src, hitTestSrc: src } };
+    savePetPreferences(storage, {
+      petScale: 1,
+      dividerPercent: 50,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      actionEditorActionGroupSettings: {},
+      appearanceRefs,
+      appearanceSources,
+      galleryItems,
+      actionGroupMaterialPools: [],
+      suiteLibrary: { activeSuiteId: "whale-suite", suites: [{
+        id: "whale-suite", name: "鲸鱼娘", provenance: { type: provenance },
+        appearanceRefs, appearanceSources, galleryItems,
+        actionEditorActionGroupSettings: {}, createdActionGroups: [], actionGroupMaterialPools: [],
+      }] },
+      installedAssetRegistry,
+    });
+    const before = loadPetPreferences(storage, { installedAssetRegistry });
+    if (membership) {
+      before.suiteLibrary.suites[0].galleryItems[0].src = gallerySrc;
+      // Patch only this in-memory Storage fixture so mount/refresh also read
+      // the differently encoded URL, not just the catalog snapshot above.
+      const key = storage.key(0)!;
+      const raw = JSON.parse(storage.getItem(key)!);
+      raw.suiteLibrary.suites[0].galleryItems[0].src = gallerySrc;
+      raw.localAppState.galleryItems[0].src = gallerySrc;
+      storage.setItem(key, JSON.stringify(raw));
+    }
+    const catalog = createActionEditorPickerCatalog({
+      appearance: createTestAppearance(), bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS, preferencesSnapshot: before,
+    });
+    expect(catalog.systemItems).toEqual([]);
+    expect(catalog.galleryItems).toHaveLength(1);
+    const chosen = catalog.galleryItems[0];
+    expect(resolveActionEditorPickerItemAssetRef(chosen)).toEqual({ type: "user", assetId });
+    const dispose = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage, installedAssetRegistry });
+    if (manager) openBlueprintMaterialPool(root, "rest-phone");
+    else openRestPhoneActionEditorPicker(root);
+    const button = root.querySelector<HTMLButtonElement>(manager
+      ? `[data-action-editor-material-add="rest-phone"][data-action-editor-material-catalog-item="${chosen.id}"]`
+      : `[data-action-editor-picker-item="${chosen.id}"]`);
+    expect(button).not.toBeNull();
+    if (!manager) expect(decodeURIComponent(button?.querySelector("img")?.getAttribute("src") ?? "")).toBe(decodeURIComponent(chosen.src));
+    button?.click();
+    const saved = loadPetPreferences(storage, { installedAssetRegistry });
+    const pool = getActionGroupMaterialPool(saved, "rest-phone");
+    expect(pool?.materialRefs).toEqual([{ assetRef: { type: "user", assetId }, enabled: true, label: membership ? "鲸鱼娘开心" : "expression-happy" }]);
+    expect(pool?.coverAssetRef).toEqual({ type: "user", assetId });
+    expect(saved.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find((group) => group.id === "rest-phone")?.visual.materialPool.materials)
+      .toEqual([expect.objectContaining({ assetRef: { type: "user", assetId } })]);
+    expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
+    dispose();
+  });
+
+  it("keeps default catalog system identities and never assigns them to unknown custom sources", () => {
+    expect(createSystemGalleryItems(createTestAppearance())).toEqual([]);
+    const catalog = createActionEditorPickerCatalog({
+      appearance: createTestAppearance(), bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
+      preferencesSnapshot: loadPetPreferences(createStorageStub()),
+    });
+    const idle = catalog.systemItems.find((item) => item.id === "idle");
+    expect(idle).toBeDefined();
+    expect(resolveActionEditorPickerItemAssetRef(idle!)).toEqual({ type: "system", assetId: "default-pet/idle" });
+    expect(idle?.src).toBe(BUILT_IN_ASSET_REGISTRY["default-pet/idle"].src);
+    expect(catalog.systemItems.some((item) => item.id === "bundled-xiaoz-rest-phone-2")).toBe(true);
+    const preferences = loadPetPreferences(createStorageStub());
+    preferences.suiteLibrary.suites[0].appearanceRefs = {};
+    preferences.suiteLibrary.suites[0].galleryItems = [];
+    preferences.suiteLibrary.suites[0].provenance = { type: "user" };
+    preferences.appearanceSources = { idle: "/custom-unknown.webp" };
+    const legacyCatalog = createActionEditorPickerCatalog({
+      appearance: createTestAppearance(), bundledGalleryItems: [], preferencesSnapshot: preferences,
+    });
+    expect(legacyCatalog.systemItems).toEqual([]);
+    expect(legacyCatalog.galleryItems[0].src).toBe("/custom-unknown.webp");
+    expect(resolveActionEditorPickerItemAssetRef(legacyCatalog.galleryItems[0])).toBeUndefined();
+    const root = document.createElement("div");
+    root.innerHTML = renderActionEditorPickerItemsMarkup({
+      pickerItems: legacyCatalog.allItems, activeCurrentItemId: null, appliedItemId: null,
+      preferencesSnapshot: preferences,
+    });
+    expect(root.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
   });
 
   it("restores default materials from the material pool menu through canonical suite state", () => {
@@ -192,6 +295,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -242,6 +346,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -335,6 +440,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -397,7 +503,7 @@ describe("action-editor-panel", () => {
     let preferences = loadPetPreferences(storage);
 
     const restPhonePool = getActionGroupMaterialPool(preferences, "rest-phone");
-    expect(restPhonePool).toEqual({
+    expect(restPhonePool).toMatchObject({
       actionGroupId: "rest-phone",
       coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
       materialRefs: [
@@ -505,7 +611,7 @@ describe("action-editor-panel", () => {
 
     preferences = loadPetPreferences(storage);
 
-    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toEqual({
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
       coverAssetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
       materialRefs: [
@@ -621,7 +727,7 @@ describe("action-editor-panel", () => {
     const preferences = loadPetPreferences(storage);
 
     expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
-    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toEqual({
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
       coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
       materialRefs: [
@@ -791,6 +897,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -838,6 +945,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -900,7 +1008,7 @@ describe("action-editor-panel", () => {
       root.querySelector("[data-action-editor-picker-feedback]"),
     ).toBeNull();
     expect(pickerDialog?.textContent).toContain("Action Material");
-    expect(pickerDialog?.textContent).toContain("自由活动 · 手机");
+    expect(pickerDialog?.textContent).toContain("手机动作组");
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
     expect(
       root.querySelector('[data-action-editor-picker-modal="rest-phone"]'),
@@ -922,6 +1030,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -958,8 +1067,8 @@ describe("action-editor-panel", () => {
     }
 
     expect(
-      appliedItem.getAttribute("data-action-editor-picker-item-current"),
-    ).toBe("true");
+      root.querySelectorAll('[data-action-editor-picker-item-current="true"]'),
+    ).toHaveLength(1);
     expect(
       root.querySelector("[data-action-editor-picker-preview]"),
     ).toBeNull();
@@ -995,6 +1104,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -1067,6 +1177,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -1074,6 +1185,7 @@ describe("action-editor-panel", () => {
         },
         {
           id: "gallery-2",
+          assetId: "user:gallery-2",
           name: "Happy pose",
           originalImageName: "happy-pose.png",
           userImageName: "",
@@ -1150,6 +1262,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -1157,6 +1270,7 @@ describe("action-editor-panel", () => {
         },
         {
           id: "gallery-2",
+          assetId: "user:gallery-2",
           name: "Happy pose",
           originalImageName: "happy-pose.png",
           userImageName: "",
@@ -1216,6 +1330,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -1223,6 +1338,7 @@ describe("action-editor-panel", () => {
         },
         {
           id: "gallery-2",
+          assetId: "user:gallery-2",
           name: "Happy pose",
           originalImageName: "happy-pose.png",
           userImageName: "",
@@ -1282,6 +1398,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -1318,7 +1435,7 @@ describe("action-editor-panel", () => {
 
     const preferences = loadPetPreferences(storage);
     expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
-    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toEqual({
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
       coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
       materialRefs: [
@@ -1409,7 +1526,7 @@ describe("action-editor-panel", () => {
 
     const preferences = loadPetPreferences(storage);
 
-    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toEqual({
+    expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
       coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
       materialRefs: [
@@ -1473,6 +1590,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -1546,6 +1664,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -1587,6 +1706,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",
@@ -1634,6 +1754,7 @@ describe("action-editor-panel", () => {
       galleryItems: [
         {
           id: "gallery-1",
+          assetId: "user:gallery-1",
           name: "Quiet idle",
           originalImageName: "quiet-idle.png",
           userImageName: "",

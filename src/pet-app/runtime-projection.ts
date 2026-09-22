@@ -81,6 +81,29 @@ function hasDefaultSystemMultiMaterialPool(actionGroupId: string): boolean {
   return actionGroupId in DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS;
 }
 
+// The V2 projection rebuilds pools from refs only; the resolved src map lives
+// on the sanitized flat pools. Without this merge, imported suites' user
+// asset materials lose their srcs and their action groups drop out of the
+// runtime (isRuntimeActiveActionGroup requires a material with a src).
+function mergeResolvedMaterialSources(
+  pool: PetActionEditorResolvedActionGroupMaterialPool,
+  resolvedPools: readonly PetActionEditorResolvedActionGroupMaterialPool[],
+): PetActionEditorResolvedActionGroupMaterialPool {
+  const resolvedPool = resolvedPools.find(
+    (candidate) => candidate.actionGroupId === pool.actionGroupId,
+  );
+  const resolvedMaterialSources = resolvedPool?.resolvedMaterialSources;
+
+  if (!resolvedMaterialSources) {
+    return pool;
+  }
+
+  return {
+    ...pool,
+    resolvedMaterialSources: { ...resolvedMaterialSources },
+  };
+}
+
 export interface PetRuntimeProjection {
   actionGroups: PetActionEditorActionGroup[];
   freeActivityActionGroups: PetActionEditorActionGroup[];
@@ -359,7 +382,9 @@ export function createPetRuntimeProjectionFromPreferences(
       actionGroupsV2Projection?.createdActionGroups ??
       preferences.createdActionGroups,
     actionGroupMaterialPools:
-      actionGroupsV2Projection?.actionGroupMaterialPools.filter((pool) => {
+      actionGroupsV2Projection?.actionGroupMaterialPools.map((pool) =>
+        mergeResolvedMaterialSources(pool, preferences.actionGroupMaterialPools ?? []),
+      ).filter((pool) => {
         const actionGroup = actionGroupsV2Projection.actionGroups?.find(
           (candidate) => candidate.id === pool.actionGroupId,
         );
