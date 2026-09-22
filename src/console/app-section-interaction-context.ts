@@ -3,9 +3,8 @@ import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
-import { loadPetPreferences } from "../state/pet-preferences";
-import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
 	createActionEditorGalleryCatalog,
@@ -30,7 +29,8 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	appearance: PetAppearanceConfig;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesOperations;
+	preferencesRepositoryService: PetPreferencesRepositoryService;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 	preferencesState: ConsolePreferencesStateController;
 	aiSettingsStore: AiSettingsStore;
@@ -53,6 +53,7 @@ export function createConsoleSectionInteractionMountOptions({
 	bundledGalleryItems,
 	installedAssetRegistry,
 	preferencesService,
+	preferencesRepositoryService,
 	preferencesStorage,
 	preferencesState,
 	aiSettingsStore,
@@ -144,22 +145,9 @@ export function createConsoleSectionInteractionMountOptions({
 		getIsExportingSuitePackage: () =>
 			surfaceState.getSnapshot().isExportingSuitePackage,
 		setIsExportingSuitePackage: surfaceState.setIsExportingSuitePackage,
-		refreshPreferences: () => {
-			const latestPreferences = loadPetPreferences(preferencesStorage, {
-				installedAssetRegistry,
-				onDiagnostic: (event) => {
-					recordRendererDiagnostic({
-						surface: "console",
-						category: event.category,
-						severity: "warn",
-						message: event.message,
-						error: event.reason,
-						payload: event.payload,
-					});
-				},
-			});
-			preferencesState.syncSnapshot(latestPreferences);
-			return latestPreferences;
+		refreshPreferences: async () => {
+			await preferencesRepositoryService.reload();
+			return preferencesState.getPreferences();
 		},
 		actionEditorOncePreviewLifecycle,
 		preferencesStorage,

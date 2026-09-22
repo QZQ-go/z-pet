@@ -1,25 +1,35 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from 'vitest';
-import { createPetPreferencesService } from '../state/pet-preferences-service';
-import { loadPetPreferences, type PetPreferences } from '../state/pet-preferences';
+import { savePetPreferences, type PetPreferences } from '../state/pet-preferences';
+import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import { mountPetConsoleApp } from './app';
 import type { PetSuitePackageImportResult } from './suite-package-actions';
+import { createNextSuiteId } from '../state/pet-preferences-service-state';
+import {
+	commitSandboxPreferencesFromAnotherWindow,
+	readSandboxPreferences,
+} from '../pet-app/test-helpers';
 import { createStorageStub, createTestAppearance, openSuitePanel } from './test-helpers';
 
 describe('suite import concurrency', () => {
   it.each(['file', 'directory', 'hatch'] as const)('preserves saved edits and new suites while a %s import is pending', async (kind) => {
     const root = document.createElement('div');
     const storage = createStorageStub();
-    const external = createPetPreferencesService({ storage });
-    external.renameActiveSuite('Before import');
+    vi.stubGlobal('localStorage', storage);
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      dividerPercent: 50,
+    });
     let beforeImport: PetPreferences | undefined;
     let finishImport!: (result: PetSuitePackageImportResult) => void;
     const importSuitePackage = vi.fn((preferences: PetPreferences) => {
       beforeImport = preferences;
       return new Promise<PetSuitePackageImportResult>((resolve) => { finishImport = resolve; });
     });
-    const cleanup = mountPetConsoleApp(root, {
+    const cleanup = await mountPetConsoleApp(root, {
       appearance: createTestAppearance(), storage,
       suitePackageImporter: { importSuitePackage, importSuitePackageDirectory: importSuitePackage },
     });
@@ -30,10 +40,35 @@ describe('suite import concurrency', () => {
       root.querySelector<HTMLButtonElement>(selector)!.click();
       expect(importSuitePackage).toHaveBeenCalledOnce();
       const snapshot = beforeImport!;
-      external.renameActiveSuite('Edited during import');
-      external.setPetScale(0.75);
-      const concurrent = external.createSuite('Created during import');
-      const occupiedId = concurrent.suiteLibrary.activeSuiteId;
+      // 模拟另一窗口的并发编辑：rename、缩放与新建套组都推进 canonical。
+      commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+        ...preferences,
+        suiteLibrary: {
+          ...preferences.suiteLibrary,
+          suites: preferences.suiteLibrary.suites.map((suite, index) =>
+            index === 0 ? { ...suite, name: 'Edited during import' } : suite,
+          ),
+        },
+      }));
+      commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+        ...preferences,
+        petScale: 0.75,
+        localAppState: { ...preferences.localAppState, petScale: 0.75 },
+      }));
+      const concurrentSuiteId = createNextSuiteId(readSandboxPreferences(storage));
+      const occupiedId = concurrentSuiteId;
+      commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+        ...preferences,
+        suiteLibrary: {
+          ...preferences.suiteLibrary,
+          activeSuiteId: occupiedId,
+          suites: [...preferences.suiteLibrary.suites, {
+            ...preferences.suiteLibrary.suites[0],
+            id: occupiedId, name: 'Created during import', provenance: { type: 'user' },
+            galleryItems: [],
+          }],
+        },
+      }));
       finishImport({
         status: 'imported', importedSuiteId: occupiedId,
         preferences: {
@@ -52,8 +87,8 @@ describe('suite import concurrency', () => {
           },
         },
       });
-      await vi.waitFor(() => expect(loadPetPreferences(storage).suiteLibrary.suites).toHaveLength(3));
-      const saved = loadPetPreferences(storage);
+      await vi.waitFor(() => expect(readSandboxPreferences(storage).suiteLibrary.suites).toHaveLength(3));
+      const saved = readSandboxPreferences(storage);
       expect(saved.petScale).toBe(0.75);
       expect(saved.suiteLibrary.activeSuiteId).toBe(occupiedId);
       expect(saved.suiteLibrary.suites.map((suite) => suite.name)).toEqual([

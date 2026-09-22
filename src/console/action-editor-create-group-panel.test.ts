@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import { savePetPreferences  } from "../state/pet-preferences";
 import {
 	createStorageStub,
 	createTestAppearance,
@@ -14,6 +14,7 @@ import {
 	openActionEditorAssetsPanel,
 	openActionEditorCreateGroupForm,
 } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -44,12 +45,14 @@ describe("action-editor-create-group-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("does not expose free-activity action-group creation from an action card", () => {
+	it("does not expose free-activity action-group creation from an action card", async () => {
 		const root = document.createElement("div");
 
-		mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 		});
 
 		openActionEditorAdvancedEditor(root);
@@ -71,11 +74,12 @@ describe("action-editor-create-group-panel", () => {
 		expect(root.textContent).not.toContain("查看自由活动详情");
 	});
 
-	it("opens the custom action-group form as an action editor subpage", () => {
+	it("opens the custom action-group form as an action editor subpage", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -116,9 +120,10 @@ describe("action-editor-create-group-panel", () => {
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
 	});
 
-	it("submits a custom free-activity action group after all built-in free-activity cards were removed", () => {
+	it("submits a custom free-activity action group after all built-in free-activity cards were removed", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 1,
@@ -136,7 +141,7 @@ describe("action-editor-create-group-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -151,18 +156,20 @@ describe("action-editor-create-group-panel", () => {
 
 		submitButton.click();
 
-		const created = loadPetPreferences(storage).createdActionGroups[0];
+		await flushMicrotasks(12);
+		const created = readSandboxPreferences(storage).createdActionGroups[0];
 		expect(created).toBeDefined();
 		expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
 		expect(root.querySelector(`[data-action-workflow-node="${created?.id}"]`)?.getAttribute("aria-pressed")).toBe("true");
 		expect(root.querySelector("[data-action-workflow-inspector]")?.textContent).toContain("手机动作组 副本");
 	});
 
-	it("renders the custom action-group form as left preview, right parameters, and bottom submit", () => {
+	it("renders the custom action-group form as left preview, right parameters, and bottom submit", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -279,11 +286,12 @@ describe("action-editor-create-group-panel", () => {
 		expect(submitButton.textContent?.trim()).toBe("创建动作组");
 	});
 
-	it("updates the custom action-group preview when changing an action template", () => {
+	it("updates the custom action-group preview when changing an action template", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -353,15 +361,17 @@ describe("action-editor-create-group-panel", () => {
 		expect(updatedPreviewImage?.src ?? null).toBe(initialPreviewSrc);
 	});
 
-	it("cancels the custom action-group form without saving", () => {
+	it("cancels the custom action-group form without saving", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
-		const beforePreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		const beforePreferences = readSandboxPreferences(storage);
 		const form = openActionEditorCreateGroupForm(root);
 		const cancelButton = form.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-cancel]",
@@ -373,25 +383,29 @@ describe("action-editor-create-group-panel", () => {
 
 		cancelButton.click();
 
-		expect(loadPetPreferences(storage)).toEqual(beforePreferences);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage)).toEqual(beforePreferences);
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
 		expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
 	});
 
-	it("retains the create draft when saving fails", () => {
+	it("retains the create draft when saving fails", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+	  vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const form = openActionEditorCreateGroupForm(root);
 		const name = form.querySelector<HTMLInputElement>("[data-action-editor-create-group-name]");
 		if (!name) throw new Error("Expected create name input");
 		name.value = "保存后继续编辑";
 		name.dispatchEvent(new Event("input", { bubbles: true }));
-		const beforePreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		const beforePreferences = readSandboxPreferences(storage);
 		vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
 		form.querySelector<HTMLButtonElement>("[data-action-editor-create-group-submit]")?.click();
-		expect(loadPetPreferences(storage)).toEqual(beforePreferences);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage)).toEqual(beforePreferences);
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBe(form);
 		expect(name.value).toBe("保存后继续编辑");
 		expect(toastControllerShowMock).toHaveBeenLastCalledWith({
@@ -400,11 +414,12 @@ describe("action-editor-create-group-panel", () => {
 		});
 	});
 
-	it("lets created action groups choose any non-idle state group and base slot", () => {
+	it("lets created action groups choose any non-idle state group and base slot", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -465,7 +480,8 @@ describe("action-editor-create-group-panel", () => {
 
 		submitButton.click();
 
-		const created = loadPetPreferences(storage).createdActionGroups[0];
+		await flushMicrotasks(12);
+		const created = readSandboxPreferences(storage).createdActionGroups[0];
 		expect(created).toMatchObject({
 			stateGroupId: "user-feedback",
 			visualSlot: "feedback-head-pat",
@@ -476,11 +492,12 @@ describe("action-editor-create-group-panel", () => {
 		expect(root.querySelector("[data-action-workflow-state]")?.getAttribute("data-action-workflow-state")).toBe("user-feedback");
 	});
 
-	it("offers all runtime templates when creating a custom free-activity action group", () => {
+	it("offers all runtime templates when creating a custom free-activity action group", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -507,16 +524,18 @@ describe("action-editor-create-group-panel", () => {
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		submitButton.click();
 
-		expect(loadPetPreferences(storage).createdActionGroups[0]).toMatchObject({
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).createdActionGroups[0]).toMatchObject({
 			stateGroupId: "free-activity",
 			visualSlot: "rest-phone",
 			selectedAppliedActionId: "panic-shake",
 		});
 	});
 
-	it("submits a custom free-activity action group through preferences and the action editor model", () => {
+	it("submits a custom free-activity action group through preferences and the action editor model", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		savePetPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
@@ -535,7 +554,7 @@ describe("action-editor-create-group-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -598,6 +617,7 @@ describe("action-editor-create-group-panel", () => {
 		}
 
 		customImageItem.click();
+		await flushMicrotasks(12);
 
 		const updatedForm = root.querySelector<HTMLFormElement>(
 			"[data-action-editor-create-group-form]",
@@ -617,7 +637,8 @@ describe("action-editor-create-group-panel", () => {
 		expect(updatedForm.querySelector("[data-action-editor-create-group-image]")).toBeNull();
 		updatedSubmitButton.click();
 
-		const savedGroup = loadPetPreferences(storage).createdActionGroups[0];
+		await flushMicrotasks(12);
+		const savedGroup = readSandboxPreferences(storage).createdActionGroups[0];
 
 		expect(savedGroup).toMatchObject({
 			name: "摸鱼伸展",
@@ -629,7 +650,8 @@ describe("action-editor-create-group-panel", () => {
 			selectedAppliedActionId: "soft-breath",
 		});
 		expect(savedGroup?.id).toMatch(/^created-free-activity-/u);
-		expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
+		await flushMicrotasks(12);
+		expectDefaultSuiteRestPhoneSource(readSandboxPreferences(storage));
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
 		openActionEditorAssetsPanel(root);
 		const createdCard = root.querySelector<HTMLElement>(
@@ -651,11 +673,12 @@ describe("action-editor-create-group-panel", () => {
 		).not.toBeNull();
 	});
 
-	it("renders created custom action-group cards with the shared editable controls", () => {
+	it("renders created custom action-group cards with the shared editable controls", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -669,6 +692,7 @@ describe("action-editor-create-group-panel", () => {
 		}
 
 		submitButton.click();
+		await flushMicrotasks(12);
 		openActionEditorAssetsPanel(root);
 
 		const createdCard = root.querySelector<HTMLElement>(
@@ -679,7 +703,8 @@ describe("action-editor-create-group-panel", () => {
 			throw new Error("Expected created custom action-group card to mount");
 		}
 
-		const createdGroup = loadPetPreferences(storage).createdActionGroups[0];
+		await flushMicrotasks(12);
+		const createdGroup = readSandboxPreferences(storage).createdActionGroups[0];
 		if (!createdGroup) {
 			throw new Error("Expected created custom action group to persist");
 		}
@@ -707,9 +732,10 @@ describe("action-editor-create-group-panel", () => {
 		expect(createdCard.textContent).not.toContain("User");
 	});
 
-	it("persists user-created rest-phone edits by action group id without changing the system slot settings", () => {
+	it("persists user-created rest-phone edits by action group id without changing the system slot settings", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 1,
@@ -747,7 +773,7 @@ describe("action-editor-create-group-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -807,7 +833,8 @@ describe("action-editor-create-group-panel", () => {
 
 		pickerItem.click();
 
-		const savedPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		const savedPreferences = readSandboxPreferences(storage);
 		expect(savedPreferences.createdActionGroups).toEqual([
 			expect.objectContaining({
 				id: "user-rest-phone-edit-test",
@@ -862,9 +889,10 @@ describe("action-editor-create-group-panel", () => {
 			).not.toBeNull();
 	});
 
-	it("shows action-group card menus while enabling delete for non-idle and user-created groups", () => {
+	it("shows action-group card menus while enabling delete for non-idle and user-created groups", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 1,
@@ -886,7 +914,7 @@ describe("action-editor-create-group-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -935,9 +963,10 @@ describe("action-editor-create-group-panel", () => {
 		).not.toBeNull();
 	});
 
-	it("toggles and dismisses the user-created action-group card menu", () => {
+	it("toggles and dismisses the user-created action-group card menu", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
 		savePetPreferences(storage, {
@@ -960,7 +989,7 @@ describe("action-editor-create-group-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1002,11 +1031,12 @@ describe("action-editor-create-group-panel", () => {
 		expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
 	});
 
-	it("toggles the default system action-group card menu", () => {
+	it("toggles the default system action-group card menu", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1036,9 +1066,10 @@ describe("action-editor-create-group-panel", () => {
 		expect(menu.textContent).toContain("删除动作组");
 	});
 
-	it("deletes a user-created action group through the preferences service flow", () => {
+	it("deletes a user-created action group through the preferences service flow", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 1,
@@ -1061,7 +1092,7 @@ describe("action-editor-create-group-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1073,7 +1104,8 @@ describe("action-editor-create-group-panel", () => {
 			)
 			?.click();
 
-		expect(loadPetPreferences(storage).createdActionGroups).toEqual([]);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).createdActionGroups).toEqual([]);
 		expect(
 			root.querySelector(
 				'[data-action-editor-delete-action-group="user-rest-delete-test"]',
@@ -1082,11 +1114,12 @@ describe("action-editor-create-group-panel", () => {
 		expect(root.textContent).not.toContain("可删除动作组");
 	});
 
-	it("deletes built-in non-idle action groups through the preferences service flow", () => {
+	it("deletes built-in non-idle action groups through the preferences service flow", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1101,7 +1134,8 @@ describe("action-editor-create-group-panel", () => {
 
 		feedbackDeleteAction?.click();
 
-		expect(loadPetPreferences(storage).removedActionEditorActionGroupIds).toEqual([
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).removedActionEditorActionGroupIds).toEqual([
 			"feedback-shy",
 		]);
 		expect(
@@ -1114,11 +1148,12 @@ describe("action-editor-create-group-panel", () => {
 		).not.toBeNull();
 	});
 
-	it("does not expose the legacy free-activity add action outside the controlled form", () => {
+	it("does not expose the legacy free-activity add action outside the controlled form", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1127,7 +1162,8 @@ describe("action-editor-create-group-panel", () => {
 		expect(
 			root.querySelector('[data-action-editor-add-action-group="free-activity"]'),
 		).toBeNull();
-		expect(loadPetPreferences(storage).createdActionGroups).toHaveLength(0);
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).createdActionGroups).toHaveLength(0);
 	});
 
 });

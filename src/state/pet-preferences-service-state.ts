@@ -270,6 +270,35 @@ export function resetSuiteFromTemplateInPreferences(
   };
 }
 
+/**
+ * 切换 active suite：顶层投影字段（schedulerConfig、appearance、动作组等）
+ * 改由目标套组派生，避免旧顶层默认值经 synchronizeSuiteLibraryInput 反向
+ * 覆盖目标套组的配置（丢失目标套组的 idle 延迟等设置）。
+ */
+export function setActiveSuiteInPreferences(
+  preferences: PetPreferences,
+  suiteId: string,
+): PetPreferences {
+  if (preferences.suiteLibrary.activeSuiteId === suiteId) {
+    return preferences;
+  }
+
+  const targetSuite = preferences.suiteLibrary.suites.find((suite) => suite.id === suiteId);
+
+  if (!targetSuite) {
+    return preferences;
+  }
+
+  return {
+    ...preferences,
+    ...targetSuite,
+    suiteLibrary: {
+      ...preferences.suiteLibrary,
+      activeSuiteId: suiteId,
+    },
+  };
+}
+
 export function updateActiveSuite(
   preferences: PetPreferences,
   suitePatch: Partial<Omit<PetSuite, 'id' | 'name'>>,

@@ -9,12 +9,12 @@ import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
 	clampRestDurationMs,
-	savePetPreferences,
 	type PetPreferences,
 	type PetTriggerToken,
 } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
 	type ActionEditorPanelState,
@@ -122,10 +122,10 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	appearanceConfig: PetAppearanceConfig;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
-		update: () => PetPreferences,
-	) => PetPreferences;
+		update: () => Promise<PetPreferencesSubmitOutcome>,
+	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
@@ -186,7 +186,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setIsImportingSuitePackage: (isImportingSuitePackage: boolean) => void;
 	getIsExportingSuitePackage: () => boolean;
 	setIsExportingSuitePackage: (isExportingSuitePackage: boolean) => void;
-	refreshPreferences: () => PetPreferences;
+	refreshPreferences: () => Promise<PetPreferences>;
 	actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 }
@@ -262,9 +262,10 @@ export function mountActiveConsoleSectionInteractions({
 			service: createDefaultBackupService({ preferencesStorage, aiSettingsStore, aiCredentialStore, installedAssetRegistry }),
 			toastController,
 			onImported: () => {
-				refreshPreferences();
-				syncMarkup();
-				root.querySelector<HTMLElement>("[data-backup-import]")?.focus();
+				void refreshPreferences().then(() => {
+					syncMarkup();
+					root.querySelector<HTMLElement>("[data-backup-import]")?.focus();
+				});
 			},
 		});
 		const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
@@ -279,10 +280,11 @@ export function mountActiveConsoleSectionInteractions({
 				getPreferences().performancePowerMode === "low-power"
 					? "default"
 					: "low-power";
-			applyLocalPreferenceUpdate(() =>
+			void applyLocalPreferenceUpdate(() =>
 				preferencesService.setPerformancePowerMode(nextPowerMode),
-			);
-			syncMarkup();
+			).then(() => {
+				syncMarkup();
+			});
 		});
 	}
 
@@ -571,7 +573,7 @@ export function mountActiveConsoleSectionInteractions({
 			const persistBlueprintCreatedActionGroup = createPersistCreatedActionGroup({
 				applyLocalPreferenceUpdate,
 				getPreferences,
-				preferencesStorage,
+				preferencesService,
 			});
 			const handleNavigate = (event: Event): void => {
 				const detail = (event as CustomEvent<{ section: "assets" | "action-editor" | "action-create"; actionGroupId?: string; stateGroupId?: string; triggerToken?: string }>).detail;
@@ -661,7 +663,7 @@ export function mountActiveConsoleSectionInteractions({
 					const previousSetting = currentSuite.actionEditorActionGroupSettings?.[
 						suiteActionGroup.visualSlot
 					] ?? { durationMs: 5000, selectedAppliedActionId: null };
-					applyLocalPreferenceUpdate(() =>
+					void applyLocalPreferenceUpdate(() =>
 						preferencesService.setActionEditorActionGroupSetting(suiteActionGroup.visualSlot, {
 							durationMs: durationMs ?? previousSetting.durationMs,
 							selectedAppliedActionId:
@@ -669,49 +671,78 @@ export function mountActiveConsoleSectionInteractions({
 									? detail.patch.selectedAppliedActionId
 									: previousSetting.selectedAppliedActionId,
 						}),
-					);
+					).then((outcome) => {
+						if (detail.phase !== "commit") return;
+						if (outcome.status === "committed" || outcome.status === "unchanged") {
+							syncMarkup();
+							toastController.show(
+								detail.kind === "template"
+									? {
+											title: "动作模板已保存",
+											message: detail.templateLabel ?? detail.actionName,
+											tone: "success",
+										}
+									: {
+											title: detail.corrected ? "停留时长已修正" : "停留时长已保存",
+											message: `${detail.actionName} · ${formatDuration(clampRestDurationMs(detail.patch.durationMs ?? 0))}`,
+											tone: "success",
+										},
+							);
+						} else {
+							toastController.show({
+								title: "保存失败",
+								message: "动作设置未更改，请重试。",
+							});
+						}
+					});
 				} else {
 					return;
 				}
-				if (detail.phase !== "commit") return;
-				syncMarkup();
-				toastController.show(
-					detail.kind === "template"
-						? {
-							title: "动作模板已保存",
-							message: detail.templateLabel ?? detail.actionName,
-							tone: "success",
-						}
-						: {
-							title: detail.corrected ? "停留时长已修正" : "停留时长已保存",
-							message: `${detail.actionName} · ${formatDuration(clampRestDurationMs(detail.patch.durationMs ?? 0))}`,
-							tone: "success",
-						},
-				);
 			};
 			const handleTriggerUpdate = (event: Event): void => {
 				const detail = (event as CustomEvent<ActionWorkflowTriggerUpdateDetail>).detail;
 				if (!detail) return;
-				applyLocalPreferenceUpdate(() => {
-					const preferences = getPreferences();
-					const nextTriggerBindings = { ...preferences.triggerBindings };
-					if (detail.previousToken) {
-						nextTriggerBindings[detail.previousToken] = null;
+				const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+				void applyLocalPreferenceUpdate(() =>
+					preferencesService.submitPlan({
+						kind: "suite-field",
+						targetSuiteId,
+						fingerprintSource: {
+							operation: "set-trigger-bindings",
+							previousToken: detail.previousToken ?? null,
+							nextToken: detail.nextToken ?? null,
+							nextActionGroupId: detail.nextActionGroupId,
+						},
+						recompute(current) {
+							if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+								throw new PetPreferencesMutationConflictError("target-suite-missing");
+							}
+							const nextTriggerBindings = { ...current.triggerBindings };
+							if (detail.previousToken) {
+								nextTriggerBindings[detail.previousToken] = null;
+							}
+							if (detail.nextToken) {
+								nextTriggerBindings[detail.nextToken] = detail.nextActionGroupId;
+							}
+							return updateActiveSuite(current, {
+								triggerBindings: nextTriggerBindings,
+							});
+						},
+					}),
+				).then((outcome) => {
+					if (outcome.status === "committed" || outcome.status === "unchanged") {
+						syncMarkup();
+						toastController.show({
+							title: "触发映射已保存",
+							message: detail.nextActionGroupId ? detail.label : "无响应",
+							tone: "success",
+						});
+					} else {
+						toastController.show({
+							title: "保存失败",
+							message: "触发映射未更改，请重试。",
+						});
 					}
-					if (detail.nextToken) {
-						nextTriggerBindings[detail.nextToken] = detail.nextActionGroupId;
-					}
-					const nextPreferences = updateActiveSuite(preferences, {
-						triggerBindings: nextTriggerBindings,
-					});
-					savePetPreferences(preferencesStorage, nextPreferences);
-					return nextPreferences;
-				});
-				syncMarkup();
-				toastController.show({
-					title: "触发映射已保存",
-					message: detail.nextActionGroupId ? detail.label : "无响应",
-					tone: "success",
 				});
 			};
 			const handleDelete = (event: Event): void => {
@@ -720,13 +751,20 @@ export function mountActiveConsoleSectionInteractions({
 				const action = createActionWorkflowPreviewData(suite, installedAssetRegistry).viewModel.stateGroups
 					.flatMap((group) => group.actions).find((candidate) => candidate.id === id);
 				if (!action?.canDelete) return;
-				try {
-					applyLocalPreferenceUpdate(() => preferencesService.deleteActionEditorActionGroup(action.id));
-					syncMarkup();
-					toastController.show({ title: "动作组已删除", message: action.name, tone: "success" });
-				} catch {
-					toastController.show({ title: "删除失败", message: "动作组未更改，请重试。" });
-				}
+				void applyLocalPreferenceUpdate(() =>
+					preferencesService.deleteActionEditorActionGroup(action.id),
+				)
+					.then((outcome) => {
+						if (outcome.status === "committed" || outcome.status === "unchanged") {
+							syncMarkup();
+							toastController.show({ title: "动作组已删除", message: action.name, tone: "success" });
+						} else {
+							toastController.show({ title: "删除失败", message: "动作组未更改，请重试。" });
+						}
+					})
+					.catch(() => {
+						toastController.show({ title: "删除失败", message: "动作组未更改，请重试。" });
+					});
 			};
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);

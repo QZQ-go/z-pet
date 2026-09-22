@@ -99,7 +99,7 @@ export interface OpenedPetSuitePackageDirectory {
 }
 
 export interface PetSuitePackageImportContext {
-	refreshPreferences?: () => PetPreferences;
+	refreshPreferences?: () => Promise<PetPreferences>;
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	// Only the reviewed import flow sets this after the user inspects and enables the package persona.
 	trustImportedPersona?: boolean;
@@ -369,7 +369,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 		openedPackage: OpenedPetSuitePackageArchive,
 		context?: PetSuitePackageImportContext,
 	): Promise<PetSuitePackageImportResult> {
-		const latestPreferences = context?.refreshPreferences?.() ?? preferences;
+		const latestPreferences = (await context?.refreshPreferences?.()) ?? preferences;
 		const importResult = await importPetSuitePackageArchiveWithResult(
 			latestPreferences,
 			openedPackage.bytes,
@@ -422,7 +422,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 		openedPackage: OpenedPetSuitePackageDirectory,
 		context?: PetSuitePackageImportContext,
 	): Promise<PetSuitePackageImportResult> {
-		const latestPreferences = context?.refreshPreferences?.() ?? preferences;
+		const latestPreferences = (await context?.refreshPreferences?.()) ?? preferences;
 		const bundle = createPetSuitePackageBundleFromEntries(openedPackage.entries);
 		if (!bundle) {
 			recordRendererDiagnostic({

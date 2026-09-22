@@ -74,22 +74,22 @@ export function createBrowserSandboxPreferencesRepository(options?: {
         : null
       : options.eventTarget;
 
+  const handleStorageEvent = (event: StorageEvent) => {
+    if (event.key !== PREFERENCES_SANDBOX_STORAGE_KEY.canonical) {
+      return;
+    }
+
+    if (!event.newValue) {
+      return;
+    }
+
+    const decoded = decodePreferencesEnvelope(event.newValue);
+    if (decoded.status === 'ok') {
+      engine.emitRevision(decoded.envelope.revision);
+    }
+  };
+
   if (eventTarget) {
-    const handleStorageEvent = (event: StorageEvent) => {
-      if (event.key !== PREFERENCES_SANDBOX_STORAGE_KEY.canonical) {
-        return;
-      }
-
-      if (!event.newValue) {
-        return;
-      }
-
-      const decoded = decodePreferencesEnvelope(event.newValue);
-      if (decoded.status === 'ok') {
-        engine.emitRevision(decoded.envelope.revision);
-      }
-    };
-
     eventTarget.addEventListener('storage', handleStorageEvent as EventListener);
   }
 
@@ -99,5 +99,7 @@ export function createBrowserSandboxPreferencesRepository(options?: {
     initializeFromLegacy: (candidate) => engine.initializeFromLegacy(candidate),
     commit: (request) => engine.commit(request),
     loadAndSubscribe: (listener) => engine.loadAndSubscribe(listener),
-  };
+    dispose: () => {
+      eventTarget?.removeEventListener('storage', handleStorageEvent as EventListener);
+    },  };
 }

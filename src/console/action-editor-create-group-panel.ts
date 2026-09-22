@@ -11,8 +11,9 @@ import {
 	clampRestDurationMs,
 	type PetGalleryItem,
 	type PetPreferences,
-	savePetPreferences,
 } from "../state/pet-preferences";
+import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import {
 	createActionEditorCreatedActionGroupId,
 	createActionEditorPickerItems,
@@ -70,14 +71,14 @@ export interface MountActionEditorCreateGroupPanelInteractionsOptions {
 	actionGroups: readonly PetActionEditorActionGroup[];
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	createPickerCatalog: () => ActionEditorPickerCatalog;
-	refreshPickerCatalog: () => ActionEditorPickerCatalog;
+	refreshPickerCatalog: () => Promise<ActionEditorPickerCatalog>;
 	applyLocalPreferenceUpdate: (
-		update: () => PetPreferences,
-	) => PetPreferences;
+		update: () => Promise<PetPreferencesSubmitOutcome>,
+	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
+	preferencesService: PetPreferencesOperations;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
-	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 }
 
 function resetActionEditorCreateGroupPickerState(
@@ -144,9 +145,9 @@ export function mountActionEditorCreateGroupPanelInteractions({
 	refreshPickerCatalog,
 	applyLocalPreferenceUpdate,
 	getPreferences,
+	preferencesService,
 	syncMarkup,
 	toastController,
-	preferencesStorage,
 }: MountActionEditorCreateGroupPanelInteractionsOptions): void {
 	const createDefaultDraft = (): CustomActionGroupDraft =>
 		createDefaultCustomActionGroupDraft({
@@ -158,22 +159,26 @@ export function mountActionEditorCreateGroupPanelInteractions({
 		});
 	const persistCreatedActionGroups = (
 		nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
-	): void => {
-		applyLocalPreferenceUpdate(() => {
-			const preferences = getPreferences();
-			const nextPreferences = updateActiveSuite(preferences, {
-				createdActionGroups: nextCreatedActionGroups,
-			});
-
-			let writeFailed = false;
-			savePetPreferences(preferencesStorage, nextPreferences, {
-				onDiagnostic: (event) => {
-					writeFailed ||= event.category === "preferences-storage-write";
+	): Promise<PetPreferencesSubmitOutcome> => {
+		const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+		return applyLocalPreferenceUpdate(() =>
+			preferencesService.submitPlan({
+				kind: "suite-field",
+				targetSuiteId,
+				fingerprintSource: {
+					operation: "set-created-action-groups",
+					actionGroupCount: nextCreatedActionGroups.length,
 				},
-			});
-			if (writeFailed) throw new Error("Created action group could not be saved");
-			return nextPreferences;
-		});
+				recompute(current) {
+					if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+						throw new PetPreferencesMutationConflictError("target-suite-missing");
+					}
+					return updateActiveSuite(current, {
+						createdActionGroups: nextCreatedActionGroups,
+					});
+				},
+			}),
+		);
 	};
 	if (state.activeAssetsPage === "create-group") {
 		state.customActionGroupDraft ??= createDefaultDraft();
@@ -445,38 +450,45 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			}
 
 			const createdActionGroupId = createActionEditorCreatedActionGroupId();
-			try {
-				persistCreatedActionGroups([
-					...getPreferences().createdActionGroups,
-					{
-						id: createdActionGroupId,
-						name: draft.name,
+			void persistCreatedActionGroups([
+				...getPreferences().createdActionGroups,
+				{
+					id: createdActionGroupId,
+					name: draft.name,
+					stateGroupId: draft.stateGroupId,
+					visualSlot: draft.visualSlot,
+					...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
+					...(draft.imageSrc.trim().length > 0
+						? { imageSrc: draft.imageSrc }
+						: {}),
+					durationMs: draft.durationMs,
+					selectedAppliedActionId: draft.selectedAppliedActionId,
+				},
+			])
+				.then((outcome) => {
+					if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+						toastController.show({
+							title: "创建失败",
+							message: "动作未能保存，请重试。",
+						});
+						return;
+					}
+					state.customActionGroupDraft = null;
+					state.activeActionGroupFilter = draft.stateGroupId;
+					state.activeActionGroupPage = 1;
+					state.activePreviewActionGroupId = createdActionGroupId;
+					state.activePreviewMaterialId = null;
+					returnToActionWorkspace({
+						actionGroupId: createdActionGroupId,
 						stateGroupId: draft.stateGroupId,
-						visualSlot: draft.visualSlot,
-						...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
-						...(draft.imageSrc.trim().length > 0
-							? { imageSrc: draft.imageSrc }
-							: {}),
-						durationMs: draft.durationMs,
-						selectedAppliedActionId: draft.selectedAppliedActionId,
-					},
-				]);
-			} catch {
-				toastController.show({
-					title: "创建失败",
-					message: "动作未能保存，请重试。",
+					});
+				})
+				.catch(() => {
+					toastController.show({
+						title: "创建失败",
+						message: "动作未能保存，请重试。",
+					});
 				});
-				return;
-			}
-			state.customActionGroupDraft = null;
-			state.activeActionGroupFilter = draft.stateGroupId;
-			state.activeActionGroupPage = 1;
-			state.activePreviewActionGroupId = createdActionGroupId;
-			state.activePreviewMaterialId = null;
-			returnToActionWorkspace({
-				actionGroupId: createdActionGroupId,
-				stateGroupId: draft.stateGroupId,
-			});
 		};
 
 		createGroupForm.addEventListener("submit", (event) => {
@@ -557,31 +569,34 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			},
 			getPreferencesSnapshot: getPreferences,
 			onSelectItem: (itemId) => {
-				const pickerCatalog = refreshPickerCatalog();
-				const resolvedItem = findActionEditorPickerItemById(
-					pickerCatalog.allItems,
-					itemId,
-				);
+				void refreshPickerCatalog()
+					.then((pickerCatalog) =>
+						findActionEditorPickerItemById(
+							pickerCatalog.allItems,
+							itemId,
+						),
+					)
+					.then((resolvedItem) => {
+						if (!resolvedItem || !state.customActionGroupDraft) {
+							state.pickerCurrentItemId = null;
+							syncMarkup();
+							toastController.show({
+								title: "选择失败",
+								message: "所选图片已无法解析，请重新选择。",
+							});
+							return;
+						}
 
-				if (!resolvedItem || !state.customActionGroupDraft) {
-					state.pickerCurrentItemId = null;
-					syncMarkup();
-					toastController.show({
-						title: "选择失败",
-						message: "所选图片已无法解析，请重新选择。",
+						state.customActionGroupDraft = {
+							...state.customActionGroupDraft,
+							imageItemId: resolvedItem.id,
+							assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
+							imageSrc: resolvedItem.src,
+						};
+						state.activeAssetsPage = "create-group";
+						resetActionEditorCreateGroupPickerState(state);
+						syncMarkup();
 					});
-					return;
-				}
-
-				state.customActionGroupDraft = {
-					...state.customActionGroupDraft,
-					imageItemId: resolvedItem.id,
-					assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
-					imageSrc: resolvedItem.src,
-				};
-				state.activeAssetsPage = "create-group";
-				resetActionEditorCreateGroupPickerState(state);
-				syncMarkup();
 			},
 		});
 	}

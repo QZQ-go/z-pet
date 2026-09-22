@@ -22,11 +22,8 @@ import {
 } from "../asset-store/pet-installed-asset-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
-import { PREFERENCES_KEY } from "../state/pet-preferences";
-import {
-	createPetPreferencesService,
-	isPetWindowPositionOnlyPreferencesStorageChange,
-} from "../state/pet-preferences-service";
+import { bootstrapPetPreferences, createStorageBackedLegacyCandidate } from "../state/pet-preferences-bootstrap";
+import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import { renderConsoleMarkup } from "./app-rendering";
 import { createConsoleRenderModel } from "./app-render-model";
 import { createConsoleSectionInteractionMountOptions } from "./app-section-interaction-context";
@@ -68,7 +65,6 @@ import {
 	createConsoleDiagnosticReportCopy,
 } from "../diagnostics/local-diagnostics-copy";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
-import type { PetPreferencesDiagnosticEvent } from "../state/pet-preferences";
 import { createSavedAiConfigurationDiagnostics } from "./ai-settings";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
@@ -130,7 +126,7 @@ async function createDefaultAiFailureDiagnosticsProvider(
 	).getAiFailureDiagnostics({ limit: 10 });
 }
 
-export function mountPetConsoleApp(
+export async function mountPetConsoleApp(
 	root: HTMLElement,
 	{
 		appearance,
@@ -147,9 +143,59 @@ export function mountPetConsoleApp(
 		installedAssetRegistry,
 		licenseNoticesRevealer = revealBundledLicenseNotices,
 	}: MountPetConsoleAppOptions,
-): () => void {
+): Promise<() => void> {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveConsolePreferencesStorage(storage);
+
+	// preferences bootstrap：注入 storage（测试/浏览器开发）走 browser sandbox，
+	// 否则 Tauri AppLocalData canonical。测试注入 storage 时由测试自行把
+	// window.localStorage 桩到同一实例（legacy 候选采集读取 window.localStorage）。
+	const bootstrap = await bootstrapPetPreferences({
+		...(storage
+			? {
+					repository: createBrowserSandboxPreferencesRepository({
+						storage: preferencesStorage as Pick<
+							Storage,
+							"getItem" | "setItem" | "removeItem"
+						>,
+					}),
+					// 注入 storage 的窗口从同一 storage 采集 legacy 候选（种子与 canonical 同源）。
+					legacyCandidate: createStorageBackedLegacyCandidate(
+						preferencesStorage as Pick<Storage, "getItem">,
+					),
+				}
+			: {}),
+		installedAssetRegistry,
+		onDiagnostic: (event) => {
+			recordRendererDiagnostic({
+				surface: "console",
+				category: event.category,
+				severity: "warn",
+				message: event.message,
+				payload: event.detail,
+			});
+		},
+	});
+
+	if (bootstrap.status !== "ready") {
+		recordRendererDiagnostic({
+			surface: "console",
+			category: "pet-preferences-bootstrap-failed",
+			severity: "warn",
+			message: "console preferences bootstrap failed; console stays read-only",
+			payload: { status: bootstrap.status },
+		});
+		root.innerHTML = `
+			<div class="console-bootstrap-failure" data-console-bootstrap-failure>
+				<p>偏好设置暂不可用（${bootstrap.status}）。控制台保持只读，请重试或从备份恢复。</p>
+			</div>
+		`.trim();
+		return () => {
+			root.replaceChildren();
+		};
+	}
+
+	const { service: preferencesRepositoryService, operations: preferencesService } = bootstrap;
 	const { aiSettingsStore, aiConnectionTester, aiModelDiscoverer } =
 		resolveConsoleAiSettingsWiring({
 			preferencesStorage,
@@ -158,11 +204,6 @@ export function mountPetConsoleApp(
 			aiConnectionTester: aiConnectionTesterOption,
 			aiModelDiscoverer: aiModelDiscovererOption,
 		});
-	const preferencesService = createPetPreferencesService({
-		installedAssetRegistry,
-		onDiagnostic: recordConsolePreferencesDiagnostic,
-		storage: preferencesStorage,
-	});
 	const consoleMarkupHost = document.createElement("div");
 	const consoleToastHost = document.createElement("div");
 	consoleMarkupHost.dataset.consoleMarkupHost = "true";
@@ -180,7 +221,7 @@ export function mountPetConsoleApp(
 	const initialSection = url.searchParams.get("section") ?? undefined;
 	const preferencesState = createConsolePreferencesState({
 		appearance,
-		preferences: preferencesService.getSnapshot(),
+		preferences: preferencesRepositoryService.getSnapshot()!,
 	});
 	const aiSettingsState = createConsoleAiSettingsState(
 		aiSettingsStore.getSnapshot(),
@@ -212,7 +253,7 @@ export function mountPetConsoleApp(
 		}
 	}
 
-	const unsubscribePreferences = preferencesService.subscribe(
+	const unsubscribePreferences = preferencesRepositoryService.subscribe(
 		(nextPreferences) => {
 			preferencesState.syncSnapshot(nextPreferences);
 
@@ -274,6 +315,7 @@ export function mountPetConsoleApp(
 				bundledGalleryItems,
 				installedAssetRegistry,
 				preferencesService,
+				preferencesRepositoryService,
 				preferencesStorage,
 				preferencesState,
 				aiSettingsStore,
@@ -412,25 +454,8 @@ export function mountPetConsoleApp(
 				.catch(() => null)
 		: Promise.resolve(null);
 
-	const handleStorage = (event: StorageEvent): void => {
-		if (event.key && event.key !== PREFERENCES_KEY) {
-			return;
-		}
-
-		if (
-			isPetWindowPositionOnlyPreferencesStorageChange({
-				oldValue: event.oldValue,
-				newValue: event.newValue,
-				currentPreferences: preferencesState.getPreferences(),
-			})
-		) {
-			return;
-		}
-
-		preferencesService.reloadFromStorage();
-	};
-
-	window.addEventListener("storage", handleStorage);
+	// 跨窗口 preferences 同步由 repository service 的 revision 订阅承接；
+	// 本层不再监听 legacy PREFERENCES_KEY storage 事件。
 
 	return () => {
 		windowShell.destroy();
@@ -440,21 +465,8 @@ export function mountPetConsoleApp(
 			unlisten?.();
 		});
 		unsubscribePreferences();
-		window.removeEventListener("storage", handleStorage);
+		preferencesRepositoryService.unmount();
 		cleanupPersistenceErrors();
 		toastController.destroy();
 	};
-}
-
-function recordConsolePreferencesDiagnostic(
-	event: PetPreferencesDiagnosticEvent,
-): void {
-	recordRendererDiagnostic({
-		surface: "console",
-		category: event.category,
-		severity: "warn",
-		message: event.message,
-		error: event.reason,
-		payload: event.payload,
-	});
 }

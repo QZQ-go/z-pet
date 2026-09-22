@@ -201,6 +201,8 @@ export interface PetPreferencesRepository {
   loadAndSubscribe(
     listener: (event: PreferencesRevisionEvent) => void,
   ): Promise<PreferencesSubscriptionResult>;
+  /** 释放 repository 自有的外部资源（如跨窗口事件监听）。 */
+  dispose?(): void;
 }
 
 /** 稳定序列化：键排序后序列化，使同构对象产生相同字符串。 */

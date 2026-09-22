@@ -513,7 +513,7 @@ describe("suite-package-actions", () => {
 				},
 			},
 			{
-				refreshPreferences: () => latestPreferences,
+				refreshPreferences: async () => latestPreferences,
 				requiredAppearanceSlots: ["idle", "working"],
 			},
 		);
@@ -581,7 +581,7 @@ describe("suite-package-actions", () => {
 		const result = await createDefaultSuitePackageImporter().importSuitePackage(
 			preferences,
 			{
-				refreshPreferences: () => latestPreferences,
+				refreshPreferences: async () => latestPreferences,
 				requiredAppearanceSlots: ["idle", "working"],
 			},
 		);
@@ -655,7 +655,7 @@ describe("suite-package-actions", () => {
 		const result = await createDefaultSuitePackageImporter().importSuitePackageDirectory?.(
 			preferences,
 			{
-				refreshPreferences: () => latestPreferences,
+				refreshPreferences: async () => latestPreferences,
 				requiredAppearanceSlots: ["idle"],
 			},
 		);

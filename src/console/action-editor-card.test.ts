@@ -6,10 +6,8 @@ import type {
   PetActionEditorModelInput,
 } from "../suite/pet-action-editor-model";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import {
-  loadPetPreferences,
-  savePetPreferences,
-} from "../state/pet-preferences";
+import { savePetPreferences,
+ } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
   createStorageStub,
@@ -22,6 +20,7 @@ import {
   openRestPhoneActionEditorCard,
   seedTwoSuitePreferences,
 } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 
 type CreateDesktopPetActionEditorModel = (
   input: PetActionEditorModelInput,
@@ -86,11 +85,12 @@ describe("action-editor-card", () => {
     window.history.replaceState({}, "", "http://localhost:3000/");
   });
 
-  it("renders 动作编辑 as action-group material gallery rows with visible add tiles", () => {
+  it("renders 动作编辑 as action-group material gallery rows with visible add tiles", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -195,12 +195,13 @@ describe("action-editor-card", () => {
     expect(expressionSingingCard.textContent).toContain("唱歌表情组");
   });
 
-  it("renders non-default suite blank optional action materials as empty states", () => {
+  it("renders non-default suite blank optional action materials as empty states", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
     seedTwoSuitePreferences(storage, "suite-bunny");
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -222,11 +223,12 @@ describe("action-editor-card", () => {
     expect(thinkingEmptyPreview?.textContent).toContain("未配置素材");
   });
 
-  it("renders the actionEditor gallery without five-card pagination truncation", () => {
+  it("renders the actionEditor gallery without five-card pagination truncation", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -252,11 +254,12 @@ describe("action-editor-card", () => {
     expect(nextPage?.disabled).toBe(true);
   });
 
-  it("filters actionEditor action groups by status group tags and resets pagination", () => {
+  it("filters actionEditor action groups by status group tags and resets pagination", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -356,11 +359,12 @@ describe("action-editor-card", () => {
     ).toBeNull();
   });
 
-  it("places actionEditor reset and detail actions in the gallery row action area", () => {
+  it("places actionEditor reset and detail actions in the gallery row action area", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -386,9 +390,10 @@ describe("action-editor-card", () => {
     expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
   });
 
-  it("keeps long actionEditor copy inside the info column instead of covering material tiles", () => {
+  it("keeps long actionEditor copy inside the info column instead of covering material tiles", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     createDesktopPetActionEditorModelMock.mockImplementation(() => ({
       actionGroups: [
@@ -467,7 +472,7 @@ describe("action-editor-card", () => {
       freeActivityActionGroups: [],
     }));
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -533,9 +538,10 @@ describe("action-editor-card", () => {
     );
   });
 
-  it("renders actionEditor cards and picker copy from layered action-group fields without flat aliases", () => {
+  it("renders actionEditor cards and picker copy from layered action-group fields without flat aliases", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     createDesktopPetActionEditorModelMock.mockImplementation(() => ({
       actionGroups: [
@@ -584,7 +590,7 @@ describe("action-editor-card", () => {
       ],
     }));
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -625,11 +631,12 @@ describe("action-editor-card", () => {
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("keeps behavior controls out of the basic material workspace", () => {
+  it("keeps behavior controls out of the basic material workspace", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -653,9 +660,10 @@ describe("action-editor-card", () => {
     expect(root.textContent).not.toContain("修改后会在下次进入该动作组时生效");
   });
 
-  it("shows a scoped toast when resetting a actionEditor asset back to default", () => {
+  it("shows a scoped toast when resetting a actionEditor asset back to default", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -667,7 +675,7 @@ describe("action-editor-card", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -683,7 +691,8 @@ describe("action-editor-card", () => {
 
     resetButton.click();
 
-    expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
+    await flushMicrotasks(12);
+    expectDefaultSuiteRestPhoneSource(readSandboxPreferences(storage));
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "已恢复默认素材",
       message: "手机动作组",
@@ -691,9 +700,10 @@ describe("action-editor-card", () => {
     });
   });
 
-  it("clears only the current action group material pool when resetting to default", () => {
+  it("clears only the current action group material pool when resetting to default", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -729,7 +739,7 @@ describe("action-editor-card", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -745,7 +755,8 @@ describe("action-editor-card", () => {
 
     resetButton.click();
 
-    const preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    const preferences = readSandboxPreferences(storage);
 
     expect(preferences.actionGroupMaterialPools).toContainEqual(
       expect.objectContaining({
@@ -779,9 +790,10 @@ describe("action-editor-card", () => {
     expectDefaultSuiteRestPhoneSource(preferences);
   });
 
-  it("shows runtime-applied action labels in flat actionEditor cards and removes legacy action-type copy", () => {
+  it("shows runtime-applied action labels in flat actionEditor cards and removes legacy action-type copy", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -796,7 +808,7 @@ describe("action-editor-card", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -844,11 +856,12 @@ describe("action-editor-card", () => {
     expect(shyCard.textContent).not.toContain("动作类型（兼容字段）");
   });
 
-  it("renders idle as unbound by default and keeps the card out of the empty-state branch", () => {
+  it("renders idle as unbound by default and keeps the card out of the empty-state branch", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });

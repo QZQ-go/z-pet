@@ -6,7 +6,7 @@ import type {
 	PetActionEditorModelInput,
 } from "../suite/pet-action-editor-model";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import { savePetPreferences  } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
@@ -15,6 +15,7 @@ import {
 	openActionEditorAdvancedEditor,
 	openRestPhoneActionEditorCard,
 } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 
 type CreateDesktopPetActionEditorModel = (
 	input: PetActionEditorModelInput,
@@ -89,11 +90,12 @@ describe("action-editor-duration-template", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("persists rest-phone card duration and selected template edits", () => {
+	it("persists rest-phone card duration and selected template edits", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -132,8 +134,9 @@ describe("action-editor-duration-template", () => {
 		actionTemplateSelect.value = "paw-tap";
 		actionTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(
-			loadPetPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
 		).toEqual({
 			durationMs: 6500,
 			selectedAppliedActionId: "paw-tap",
@@ -157,11 +160,12 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("deduplicates the duration toast when the same committed value dispatches change repeatedly", () => {
+	it("deduplicates the duration toast when the same committed value dispatches change repeatedly", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -189,11 +193,12 @@ describe("action-editor-duration-template", () => {
 		});
 	});
 
-	it("reports when an invalid action group duration is corrected in place", () => {
+	it("reports when an invalid action group duration is corrected in place", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -220,8 +225,9 @@ describe("action-editor-duration-template", () => {
 		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
 
 		expect(durationInput.value).toBe("2000");
+		await flushMicrotasks(12);
 		expect(
-			loadPetPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
 		).toEqual({
 			durationMs: 2000,
 			selectedAppliedActionId: "paw-tap",
@@ -234,11 +240,12 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("renders rest-phone with a registered single template instead of the old empty-action placeholder", () => {
+	it("renders rest-phone with a registered single template instead of the old empty-action placeholder", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -267,11 +274,12 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("renders real applied actions in the actionEditor dropdown and persists changes", () => {
+	it("renders real applied actions in the actionEditor dropdown and persists changes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -298,8 +306,9 @@ describe("action-editor-duration-template", () => {
 		select.value = "panic-shake";
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(
-			loadPetPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
 		).toEqual({
 			durationMs: 5000,
 			selectedAppliedActionId: "panic-shake",
@@ -307,9 +316,10 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("shows a structured hint when the stored action template is incompatible", () => {
+	it("shows a structured hint when the stored action template is incompatible", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		createDesktopPetActionEditorModelMock.mockImplementation(() => ({
 			actionGroups: [
@@ -368,7 +378,7 @@ describe("action-editor-duration-template", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -391,11 +401,12 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("updates the current actionEditor action card in place when changing an action template", () => {
+	it("updates the current actionEditor action card in place when changing an action template", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -423,6 +434,7 @@ describe("action-editor-duration-template", () => {
 		select.value = "panic-shake";
 		select.focus();
 		select.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
 
 		const updatedActionEditorMain =
 			root.querySelector<HTMLElement>(".pet-console-main");
@@ -450,11 +462,12 @@ describe("action-editor-duration-template", () => {
 		expect(updatedPlaybackOutput.textContent).toBe("单次播放");
 	});
 
-	it("uses the shared select menu for the current action picker", () => {
+	it("uses the shared select menu for the current action picker", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -509,11 +522,12 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("renders a multi-action select as enabled and populated from available applied actions", () => {
+	it("renders a multi-action select as enabled and populated from available applied actions", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -538,9 +552,10 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("persists actionEditor action select changes through preferencesService.setActionEditorActionGroupSetting", () => {
+	it("persists actionEditor action select changes through preferencesService.setActionEditorActionGroupSetting", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 1,
@@ -555,7 +570,7 @@ describe("action-editor-duration-template", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -576,8 +591,9 @@ describe("action-editor-duration-template", () => {
 		select.value = "panic-shake";
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(
-			loadPetPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
+			readSandboxPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
 		).toEqual({
 			durationMs: 7000,
 			selectedAppliedActionId: "panic-shake",
@@ -585,9 +601,10 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("keeps the layered action selected when duration sync runs", () => {
+	it("keeps the layered action selected when duration sync runs", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		createDesktopPetActionEditorModelMock.mockImplementation(() => ({
 			actionGroups: [
@@ -644,7 +661,7 @@ describe("action-editor-duration-template", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -672,11 +689,12 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("renders idle as unbound by default while preserving its template candidates", () => {
+	it("renders idle as unbound by default while preserving its template candidates", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -705,12 +723,13 @@ describe("action-editor-duration-template", () => {
 	});
 
 
-	it("keeps the active actionEditor action-group duration control mounted while editing", () => {
+	it("keeps the active actionEditor action-group duration control mounted while editing", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});

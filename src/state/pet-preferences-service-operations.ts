@@ -35,6 +35,7 @@ import {
   getActiveSuite,
   normalizeSuiteName,
   resetSuiteFromTemplateInPreferences,
+  setActiveSuiteInPreferences,
   setCreatedActionGroupAssetInPreferences,
   type PetCreatedActionGroupAssetSelection,
   updateActiveSuite,
@@ -217,7 +218,12 @@ export function createPetPreferencesOperations(
   }
 
   return {
-    submitPlan: (plan) => service.submit(plan),
+    /**
+     * 旁路 plan 与具名方法共用同一提交管线：recompute 输出必须经过
+     * candidate → sanitize → stored 规范化，保证 envelope 内顶层投影与
+     * 套组字段一致（imageSrc 等 registry 派生缓存字段统一重算）。
+     */
+    submitPlan: (plan) => submit(plan),
 
     replacePreferences(preferences) {
       // 整库恢复：提交候选绑定发起时的 revision，冲突不自动 rebase。
@@ -284,16 +290,7 @@ export function createPetPreferencesOperations(
       return submit({
         kind: 'app-field',
         fingerprintSource: { operation: 'set-active-suite', suiteId },
-        recompute: (current) =>
-          current.suiteLibrary.activeSuiteId === suiteId
-            ? current
-            : {
-                ...current,
-                suiteLibrary: {
-                  ...current.suiteLibrary,
-                  activeSuiteId: suiteId,
-                },
-              },
+        recompute: (current) => setActiveSuiteInPreferences(current, suiteId),
       });
     },
 

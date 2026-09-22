@@ -2,7 +2,7 @@ import { mountPetConsoleApp } from "../console/app";
 import { createConsoleSmokeFixtures } from "./console-smoke-fixtures";
 import { getConsoleSmokeScenario } from "./console-smoke-scenarios";
 
-export function mountConsoleSmokeView(root: HTMLElement): () => void {
+export async function mountConsoleSmokeView(root: HTMLElement): Promise<() => void> {
 	const url = new URL(window.location.href);
 	const scenario = getConsoleSmokeScenario(url.searchParams.get("scenario"));
 	if (scenario && !url.searchParams.has("section")) {
@@ -10,7 +10,7 @@ export function mountConsoleSmokeView(root: HTMLElement): () => void {
 		window.history.replaceState(window.history.state, "", url);
 	}
 	const fixtures = createConsoleSmokeFixtures(scenario?.id);
-	const cleanup = mountPetConsoleApp(root, fixtures);
+	const cleanup = await mountPetConsoleApp(root, fixtures);
 	// Enter through production controls so initial focus and close behavior match.
 	if (url.searchParams.get("section") === "ai") {
 		const selectedId = fixtures.aiSettingsStore.getLastUsedModel()?.configurationId;

@@ -920,7 +920,7 @@ async function runLabPackageInstallAction({
 			preferencesService.getSnapshot(),
 			openedPackage,
 			{
-				refreshPreferences: () => preferencesService.reloadFromStorage(),
+				refreshPreferences: async () => preferencesService.reloadFromStorage(),
 				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
 			},
 		);

@@ -3,7 +3,8 @@ import { isTauri } from "@tauri-apps/api/core";
 import { createTauriAssistantClient } from "../assistant/assistant-client";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetPreferences, PetSuite } from "../state/pet-preferences";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
@@ -71,10 +72,10 @@ export interface MountSuitePanelInteractionsOptions {
 	deleteCancelActions: HTMLElement[];
 	deleteConfirmAction: HTMLButtonElement | null;
 	deleteDialog: HTMLElement | null;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
-		update: () => PetPreferences,
-	) => PetPreferences;
+		update: () => Promise<PetPreferencesSubmitOutcome>,
+	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
 	getOpenSuiteMenuId: () => string | null;
 	setOpenSuiteMenuId: (menuId: string | null) => void;
@@ -92,7 +93,7 @@ export interface MountSuitePanelInteractionsOptions {
 	setIsImportingSuitePackage: (isImporting: boolean) => void;
 	getIsExportingSuitePackage: () => boolean;
 	setIsExportingSuitePackage: (isExporting: boolean) => void;
-	refreshPreferences: () => PetPreferences;
+	refreshPreferences: () => Promise<PetPreferences>;
 }
 
 export function mountSuitePanelInteractions({
@@ -136,11 +137,14 @@ export function mountSuitePanelInteractions({
 	let hatchPackageReview: HatchPackageReviewState | null = null;
 	let isToolbarMenuOpen = false;
 
-	const saveImportedSuite = (before: PetPreferences, imported: PetPreferences, importedSuiteId?: string): PetSuite => {
+	const saveImportedSuite = async (before: PetPreferences, imported: PetPreferences, importedSuiteId?: string): Promise<PetSuite> => {
 		const suite = resolveNewImportedSuite(before, imported, importedSuiteId);
 		if (!suite) throw new Error("Imported package did not contain a new suite");
-		const saved = applyLocalPreferenceUpdate(() => preferencesService.appendImportedSuite(suite));
-		return saved.suiteLibrary.suites[saved.suiteLibrary.suites.length - 1];
+		const outcome = await applyLocalPreferenceUpdate(() => preferencesService.appendImportedSuite(suite));
+		if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+			throw new Error("Imported suite could not be saved");
+		}
+		return outcome.snapshot.suiteLibrary.suites[outcome.snapshot.suiteLibrary.suites.length - 1];
 	};
 
 	const updateSuiteMenuPosition = (): void => {
@@ -302,22 +306,28 @@ export function mountSuitePanelInteractions({
 	});
 
 	addDefaultAction.addEventListener("click", () => {
-		const nextPreferences = applyLocalPreferenceUpdate(() =>
+		void applyLocalPreferenceUpdate(() =>
 			preferencesService.addDefaultSuiteFromTemplate(),
-		);
-		const addedSuite = nextPreferences.suiteLibrary.suites[
-			nextPreferences.suiteLibrary.suites.length - 1
-		] ?? resolveActivePetSuite(nextPreferences.suiteLibrary);
+		).then((outcome) => {
+			if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+				toastController.show({ title: "添加失败", message: "默认套组未添加，请重试。" });
+				return;
+			}
+			const nextPreferences = outcome.snapshot;
+			const addedSuite = nextPreferences.suiteLibrary.suites[
+				nextPreferences.suiteLibrary.suites.length - 1
+			] ?? resolveActivePetSuite(nextPreferences.suiteLibrary);
 
-		setOpenSuiteMenuId(null);
-		setPendingDeleteSuiteId(null);
-		clearGalleryMenu();
-		resetActionEditorPickerState();
-		syncMarkup();
-		toastController.show({
-			title: "已添加默认套组",
-			message: addedSuite.name,
-			tone: "success",
+			setOpenSuiteMenuId(null);
+			setPendingDeleteSuiteId(null);
+			clearGalleryMenu();
+			resetActionEditorPickerState();
+			syncMarkup();
+			toastController.show({
+				title: "已添加默认套组",
+				message: addedSuite.name,
+				tone: "success",
+			});
 		});
 	});
 
@@ -369,7 +379,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const importedSuite = saveImportedSuite(
+			const importedSuite = await saveImportedSuite(
 				preferencesBeforeImport,
 				importResult.preferences,
 				importResult.importedSuiteId,
@@ -517,7 +527,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const importedSuite = saveImportedSuite(
+			const importedSuite = await saveImportedSuite(
 				preferencesBeforeImport,
 				importResult.preferences,
 				importResult.importedSuiteId,
@@ -777,24 +787,29 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const nextPreferences = applyLocalPreferenceUpdate(() =>
+			void applyLocalPreferenceUpdate(() =>
 				preferencesService.setActiveSuiteId(suiteId),
-			);
-			const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
+			).then((outcome) => {
+				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+					toastController.show({ title: "切换失败", message: "套组未切换，请重试。" });
+					return;
+				}
+				const nextSuite = resolveActivePetSuite(outcome.snapshot.suiteLibrary);
 
-			resetActionEditorPickerState();
-			clearGalleryMenu();
-			setOpenSuiteMenuId(null);
-			setPendingDeleteSuiteId(null);
-			syncMarkup();
-			if (suiteId === getRecentlyImportedSuiteId()) {
-				setRecentlyImportedSuiteId(null);
-				focusActionEditorNavigation(root);
-			}
-			toastController.show({
-				title: "桌宠套组已切换",
-				message: nextSuite.name,
-				tone: "success",
+				resetActionEditorPickerState();
+				clearGalleryMenu();
+				setOpenSuiteMenuId(null);
+				setPendingDeleteSuiteId(null);
+				syncMarkup();
+				if (suiteId === getRecentlyImportedSuiteId()) {
+					setRecentlyImportedSuiteId(null);
+					focusActionEditorNavigation(root);
+				}
+				toastController.show({
+					title: "桌宠套组已切换",
+					message: nextSuite.name,
+					tone: "success",
+				});
 			});
 		});
 	});
@@ -831,20 +846,25 @@ export function mountSuitePanelInteractions({
 			}
 
 			if (actionType === "reset-from-template") {
-				const nextPreferences = applyLocalPreferenceUpdate(() =>
+				void applyLocalPreferenceUpdate(() =>
 					preferencesService.resetActiveSuiteFromTemplate(),
-				);
-				const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
+				).then((outcome) => {
+					if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+						toastController.show({ title: "恢复失败", message: "套组未恢复，请重试。" });
+						return;
+					}
+					const nextSuite = resolveActivePetSuite(outcome.snapshot.suiteLibrary);
 
-				setOpenSuiteMenuId(null);
-				setPendingDeleteSuiteId(null);
-				resetActionEditorPickerState();
-				clearGalleryMenu();
-				syncMarkup();
-				toastController.show({
-					title: "已恢复默认",
-					message: nextSuite.name,
-					tone: "success",
+					setOpenSuiteMenuId(null);
+					setPendingDeleteSuiteId(null);
+					resetActionEditorPickerState();
+					clearGalleryMenu();
+					syncMarkup();
+					toastController.show({
+						title: "已恢复默认",
+						message: nextSuite.name,
+						tone: "success",
+					});
 				});
 				return;
 			}
@@ -903,16 +923,23 @@ export function mountSuitePanelInteractions({
 			return;
 		}
 
-		applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId));
-		setOpenSuiteMenuId(null);
-		setPendingDeleteSuiteId(null);
-		resetActionEditorPickerState();
-		syncMarkup();
-		toastController.show({
-			title: "套组已删除",
-			message: suite.name,
-			tone: "success",
-		});
+		void applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId)).then(
+			(outcome) => {
+				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+					toastController.show({ title: "删除失败", message: "套组未删除，请重试。" });
+					return;
+				}
+				setOpenSuiteMenuId(null);
+				setPendingDeleteSuiteId(null);
+				resetActionEditorPickerState();
+				syncMarkup();
+				toastController.show({
+					title: "套组已删除",
+					message: suite.name,
+					tone: "success",
+				});
+			},
+		);
 	});
 
 	deleteDialog?.focus();

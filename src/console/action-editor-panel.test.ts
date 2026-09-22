@@ -24,6 +24,7 @@ import {
   openActionEditorAssetsPanel,
   openRestPhoneActionEditorPicker,
 } from "./test-helpers";
+import { commitSandboxPreferencesFromAnotherWindow, readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
   vi.hoisted(() => {
@@ -85,9 +86,10 @@ describe("action-editor-panel", () => {
     { label: "imported gallery with differently encoded file URLs", provenance: "imported" as const, membership: true, manager: false },
     { label: "user appearance without gallery membership", provenance: "user" as const, membership: false, manager: false },
     { label: "material manager imported gallery", provenance: "imported" as const, membership: true, manager: true },
-  ])("saves the real user identity from catalog through picker into the pool: $label", ({ provenance, membership, manager }) => {
+  ])("saves the real user identity from catalog through picker into the pool: $label", async ({ provenance, membership, manager }) => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
     const assetId = "user:imported/whale/expression";
     const src = "http://asset.localhost/C%3A/Users/Test/pet-images/imported/whale/happy.webp";
     const gallerySrc = "http://asset.localhost/C:/Users/Test/pet-images/imported/whale/happy.webp";
@@ -131,7 +133,7 @@ describe("action-editor-panel", () => {
     expect(catalog.galleryItems).toHaveLength(1);
     const chosen = catalog.galleryItems[0];
     expect(resolveActionEditorPickerItemAssetRef(chosen)).toEqual({ type: "user", assetId });
-    const dispose = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage, installedAssetRegistry });
+    const dispose = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage, installedAssetRegistry });
     if (manager) openBlueprintMaterialPool(root, "rest-phone");
     else openRestPhoneActionEditorPicker(root);
     const button = root.querySelector<HTMLButtonElement>(manager
@@ -140,7 +142,8 @@ describe("action-editor-panel", () => {
     expect(button).not.toBeNull();
     if (!manager) expect(decodeURIComponent(button?.querySelector("img")?.getAttribute("src") ?? "")).toBe(decodeURIComponent(chosen.src));
     button?.click();
-    const saved = loadPetPreferences(storage, { installedAssetRegistry });
+    await flushMicrotasks(12);
+    const saved = readSandboxPreferences(storage);
     const pool = getActionGroupMaterialPool(saved, "rest-phone");
     expect(pool?.materialRefs).toEqual([{ assetRef: { type: "user", assetId }, enabled: true, label: membership ? "鲸鱼娘开心" : "expression-happy" }]);
     expect(pool?.coverAssetRef).toEqual({ type: "user", assetId });
@@ -180,9 +183,10 @@ describe("action-editor-panel", () => {
     expect(root.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
   });
 
-  it("restores default materials from the material pool menu through canonical suite state", () => {
+  it("restores default materials from the material pool menu through canonical suite state", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
     const originalPreferences = loadPetPreferences(storage);
     const modifiedPool = getActionGroupMaterialPool(originalPreferences, "rest-phone");
     if (!modifiedPool) throw new Error("Expected default material pool");
@@ -194,7 +198,7 @@ describe("action-editor-panel", () => {
       ),
     });
     savePetPreferences(storage, customizedPreferences);
-    mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
     openBlueprintMaterialPool(root, "rest-phone");
     expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(1);
     expect(root.querySelector("[data-action-editor-material-back]")).toBeNull();
@@ -211,7 +215,8 @@ describe("action-editor-panel", () => {
     trigger?.click();
     root.querySelector<HTMLButtonElement>('[data-action-editor-reset-action-group-image="rest-phone"]')?.click();
 
-    const restored = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    const restored = readSandboxPreferences(storage);
     expect(getActionGroupMaterialAssetIds(restored, "rest-phone")).toEqual(
       getActionGroupMaterialAssetIds(originalPreferences, "rest-phone"),
     );
@@ -228,17 +233,20 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
   });
 
-  it("keeps the current pool and menu when restoring materials cannot be saved", () => {
+  it("keeps the current pool and menu when restoring materials cannot be saved", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
-    mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    vi.stubGlobal("localStorage", storage);
+    await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
     openBlueprintMaterialPool(root, "rest-phone");
-    const before = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    const before = readSandboxPreferences(storage);
     const materialManager = root.querySelector('[data-action-editor-material-manager="rest-phone"]');
     vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
     root.querySelector<HTMLButtonElement>("[data-action-editor-material-pool-menu-trigger]")?.click();
     root.querySelector<HTMLButtonElement>('[data-action-editor-reset-action-group-image="rest-phone"]')?.click();
-    expect(loadPetPreferences(storage)).toEqual(before);
+    await flushMicrotasks(12);
+    expect(readSandboxPreferences(storage)).toEqual(before);
     expect(root.querySelector('[data-action-editor-material-manager="rest-phone"]')).toBe(materialManager);
     expect(root.querySelector<HTMLElement>("[data-action-editor-material-pool-menu]")?.hidden).toBe(false);
     expect(toastControllerShowMock).toHaveBeenLastCalledWith({
@@ -247,9 +255,10 @@ describe("action-editor-panel", () => {
     });
   });
 
-  it("restores a created action material pool without changing its behavior or other actions", () => {
+  it("restores a created action material pool without changing its behavior or other actions", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
     const initial = updateActiveSuite(loadPetPreferences(storage), {
       createdActionGroups: [{
         id: "user-material-reset",
@@ -262,12 +271,13 @@ describe("action-editor-panel", () => {
       }],
     });
     savePetPreferences(storage, initial);
-    mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
     openBlueprintMaterialPool(root, "user-material-reset");
     expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(1);
     root.querySelector<HTMLButtonElement>("[data-action-editor-material-pool-menu-trigger]")?.click();
     root.querySelector<HTMLButtonElement>('[data-action-editor-reset-action-group-image="user-material-reset"]')?.click();
-    const restored = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    const restored = readSandboxPreferences(storage);
     expect(restored.actionGroupsV2?.groups.find((group) => group.id === "user-material-reset")?.visual.materialPool.materials).toEqual([
       expect.objectContaining({ assetRef: { type: "system", assetId: "default-pet/expression" } }),
     ]);
@@ -283,9 +293,10 @@ describe("action-editor-panel", () => {
     expect(root.querySelector('[data-action-editor-material-manager="user-material-reset"]')).not.toBeNull();
   });
 
-  it("opens the actionEditor picker as a secondary window without leaving the assets list", () => {
+  it("opens the actionEditor picker as a secondary window without leaving the assets list", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -305,7 +316,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -323,8 +334,9 @@ describe("action-editor-panel", () => {
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
     expect(root.querySelector("[data-gallery-selection-slot]")).toBeNull();
     expect(root.querySelector("[data-gallery-apply]")).toBeNull();
-    expectDefaultSuiteRestPhoneSource(loadPetPreferences(storage));
-    expect(getActionGroupMaterialAssetIds(loadPetPreferences(storage), "rest-phone")).toEqual([
+    await flushMicrotasks(12);
+    expectDefaultSuiteRestPhoneSource(readSandboxPreferences(storage));
+    expect(getActionGroupMaterialAssetIds(readSandboxPreferences(storage), "rest-phone")).toEqual([
       "default-pet/rest-phone",
       "bundled/xiaoz-rest-phone-2",
       "bundled/xiaoz-rest-phone-3",
@@ -334,9 +346,10 @@ describe("action-editor-panel", () => {
     ).toBeNull();
   });
 
-  it("opens the same actionEditor picker secondary window from the preview trigger without switching to gallery mode", () => {
+  it("opens the same actionEditor picker secondary window from the preview trigger without switching to gallery mode", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -356,7 +369,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -373,9 +386,10 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-gallery-apply]")).toBeNull();
   });
 
-  it("shows the selected action context on the actionEditor picker secondary window", () => {
+  it("shows the selected action context on the actionEditor picker secondary window", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -390,7 +404,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -405,11 +419,12 @@ describe("action-editor-panel", () => {
     expect(root.textContent).toContain("当前模板：害羞抖动");
   });
 
-  it("closes the actionEditor picker secondary window without leaving the assets list", () => {
+  it("closes the actionEditor picker secondary window without leaving the assets list", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -428,9 +443,10 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("manages action group material pools from the material manager", () => {
+  it("manages action group material pools from the material manager", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -458,7 +474,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -500,7 +516,8 @@ describe("action-editor-panel", () => {
       ?.click();
     clickMaterialAction('[data-action-editor-picker-item="rest-phone"]');
 
-    let preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    let preferences = readSandboxPreferences(storage);
 
     const restPhonePool = getActionGroupMaterialPool(preferences, "rest-phone");
     expect(restPhonePool).toMatchObject({
@@ -557,7 +574,8 @@ describe("action-editor-panel", () => {
       '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:default-pet/rest-phone"]',
     );
 
-    preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    preferences = readSandboxPreferences(storage);
 
     expect(getActionGroupMaterialPool(preferences, "rest-phone")?.coverAssetRef).toEqual({
       type: "user",
@@ -579,7 +597,8 @@ describe("action-editor-panel", () => {
       '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
 
-    preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    preferences = readSandboxPreferences(storage);
 
     expect(getActionGroupMaterialPool(preferences, "rest-phone")?.coverAssetRef).toEqual({
       type: "system",
@@ -598,7 +617,8 @@ describe("action-editor-panel", () => {
       '[data-action-editor-material-cover="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
 
-    preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    preferences = readSandboxPreferences(storage);
 
     expect(getActionGroupMaterialPool(preferences, "rest-phone")?.coverAssetRef).toEqual({
       type: "user",
@@ -609,7 +629,8 @@ describe("action-editor-panel", () => {
       '[data-action-editor-material-remove="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
 
-    preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    preferences = readSandboxPreferences(storage);
 
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
@@ -636,9 +657,10 @@ describe("action-editor-panel", () => {
     });
   });
 
-  it("keeps the advanced editor free of material switching controls", () => {
+  it("keeps the advanced editor free of material switching controls", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -686,7 +708,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -724,7 +746,8 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
     expect(root.textContent).not.toContain("切换素材");
 
-    const preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    const preferences = readSandboxPreferences(storage);
 
     expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
@@ -745,11 +768,12 @@ describe("action-editor-panel", () => {
     });
   });
 
-  it("renders and persists suite trigger bindings from action-group cards", () => {
+  it("renders and persists suite trigger bindings from action-group cards", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -852,16 +876,18 @@ describe("action-editor-panel", () => {
     aiHappyBindingSource.value = "user";
     aiHappyBindingSource.dispatchEvent(new Event("change", { bubbles: true }));
 
-    expect(loadPetPreferences(storage).triggerBindings["pet-click.head"]).toBe(
+    await flushMicrotasks(12);
+    expect(readSandboxPreferences(storage).triggerBindings["pet-click.head"]).toBe(
       "expression-happy",
     );
     expect(
-      loadPetPreferences(storage).suiteLibrary.suites[0]?.triggerBindings?.[
+      readSandboxPreferences(storage).suiteLibrary.suites[0]?.triggerBindings?.[
         "pet-click.head"
       ],
     ).toBe("expression-happy");
+    await flushMicrotasks(12);
     expect(
-      loadPetPreferences(storage).triggerBindings["ai.action.expression-happy"],
+      readSandboxPreferences(storage).triggerBindings["ai.action.expression-happy"],
     ).toBeNull();
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "触发映射已保存",
@@ -880,14 +906,16 @@ describe("action-editor-panel", () => {
       new Event("change", { bubbles: true }),
     );
 
+    await flushMicrotasks(12);
     expect(
-      loadPetPreferences(storage).triggerBindings["pet-click.head"],
+      readSandboxPreferences(storage).triggerBindings["pet-click.head"],
     ).toBeNull();
   });
 
-  it("closes the actionEditor picker secondary window and keeps the flat actionEditor action list", () => {
+  it("closes the actionEditor picker secondary window and keeps the flat actionEditor action list", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -907,7 +935,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -931,9 +959,10 @@ describe("action-editor-panel", () => {
     expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
   });
 
-  it("opens the actionEditor picker secondary window with lightweight picker chrome without switching to gallery mode", () => {
+  it("opens the actionEditor picker secondary window with lightweight picker chrome without switching to gallery mode", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -963,7 +992,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1016,9 +1045,10 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("updates the lightweight picker current item on hover without restoring the removed preview block", () => {
+  it("updates the lightweight picker current item on hover without restoring the removed preview block", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -1048,7 +1078,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1090,9 +1120,10 @@ describe("action-editor-panel", () => {
     ).toBeNull();
   });
 
-  it("resets the lightweight picker current item to the applied item when hover ends", () => {
+  it("resets the lightweight picker current item to the applied item when hover ends", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -1122,7 +1153,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1163,9 +1194,10 @@ describe("action-editor-panel", () => {
     ).toBeNull();
   });
 
-  it("updates the lightweight picker current item on keyboard focus and resets it on blur", () => {
+  it("updates the lightweight picker current item on keyboard focus and resets it on blur", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -1195,7 +1227,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1247,9 +1279,10 @@ describe("action-editor-panel", () => {
     ).toBeNull();
   });
 
-  it("keeps actionEditor picker search focus and value while filtering results", () => {
+  it("keeps actionEditor picker search focus and value while filtering results", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
     document.body.append(root);
 
     savePetPreferences(storage, {
@@ -1280,7 +1313,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1315,9 +1348,10 @@ describe("action-editor-panel", () => {
     ).toBeNull();
   });
 
-  it("keeps keyboard focus on the same picker item while current-item styling updates on focus", () => {
+  it("keeps keyboard focus on the same picker item while current-item styling updates on focus", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
     document.body.append(root);
 
     savePetPreferences(storage, {
@@ -1348,7 +1382,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1384,9 +1418,10 @@ describe("action-editor-panel", () => {
     ).toBeNull();
   });
 
-  it("adds the chosen thumbnail to the active action group pool and keeps the existing default material", () => {
+  it("adds the chosen thumbnail to the active action group pool and keeps the existing default material", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -1416,7 +1451,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1433,7 +1468,8 @@ describe("action-editor-panel", () => {
 
     item.click();
 
-    const preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    const preferences = readSandboxPreferences(storage);
     expect(preferences.appearanceSources["rest-phone"]).toBe("/rest-phone.webp");
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
@@ -1492,9 +1528,10 @@ describe("action-editor-panel", () => {
     });
   });
 
-  it("keeps existing bundled materials without duplicating the selected asset", () => {
+  it("keeps existing bundled materials without duplicating the selected asset", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -1506,7 +1543,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
       bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
@@ -1524,7 +1561,8 @@ describe("action-editor-panel", () => {
 
     item.click();
 
-    const preferences = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    const preferences = readSandboxPreferences(storage);
 
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
@@ -1576,9 +1614,10 @@ describe("action-editor-panel", () => {
     });
   });
 
-  it("keeps the actionEditor picker secondary window open when apply fails after an external preference change", () => {
+  it("keeps the actionEditor picker secondary window open when apply fails after an external preference change", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -1600,7 +1639,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1615,27 +1654,30 @@ describe("action-editor-panel", () => {
       throw new Error("Expected actionEditor picker item to mount");
     }
 
-    const before = loadPetPreferences(storage);
+    await flushMicrotasks(12);
+    const before = readSandboxPreferences(storage);
     const activeSuiteId = before.suiteLibrary.activeSuiteId;
 
-    savePetPreferences(storage, {
-      ...before,
+    // 模拟另一窗口并发清空图库：直接推进 sandbox canonical revision。
+    commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+      ...preferences,
       galleryItems: [],
       localAppState: {
-        ...before.localAppState,
+        ...preferences.localAppState,
         galleryItems: [],
       },
       suiteLibrary: {
-        ...before.suiteLibrary,
-        suites: before.suiteLibrary.suites.map((suite) =>
+        ...preferences.suiteLibrary,
+        suites: preferences.suiteLibrary.suites.map((suite) =>
           suite.id === activeSuiteId ? { ...suite, galleryItems: [] } : suite,
         ),
       },
-    });
+    }));
 
     item.click();
 
-    expect(loadPetPreferences(storage).appearanceSources["rest-phone"]).toBe(
+    await flushMicrotasks(12);
+    expect(readSandboxPreferences(storage).appearanceSources["rest-phone"]).toBe(
       before.appearanceSources["rest-phone"],
     );
     expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
@@ -1652,9 +1694,10 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("shows uploaded and system assets together inside the actionEditor picker secondary window", () => {
+  it("shows uploaded and system assets together inside the actionEditor picker secondary window", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -1674,7 +1717,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1694,9 +1737,10 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-action-editor-action-card]")).not.toBeNull();
   });
 
-  it("clears the embedded actionEditor picker state on ordinary sidebar navigation", () => {
+  it("clears the embedded actionEditor picker state on ordinary sidebar navigation", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -1716,7 +1760,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
@@ -1735,9 +1779,10 @@ describe("action-editor-panel", () => {
     expect(root.querySelector("[data-gallery-apply]")).toBeNull();
   });
 
-  it("removes the embedded picker feedback region and keeps toast feedback external to the picker subtree", () => {
+  it("removes the embedded picker feedback region and keeps toast feedback external to the picker subtree", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
 
     savePetPreferences(storage, {
       petScale: 1,
@@ -1764,7 +1809,7 @@ describe("action-editor-panel", () => {
       dividerPercent: 50,
     });
 
-    mountPetConsoleApp(root, {
+    await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
-import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import { loadPetPreferences, savePetPreferences  } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { resolveActivePetSuite } from "./panels";
 import {
@@ -13,6 +13,7 @@ import {
 	openDividerPanel,
 	seedTwoSuitePreferences,
 } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 
 const {
 	createConsoleDiagnosticReportCopyMock,
@@ -64,9 +65,10 @@ describe("console app", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("ignores the removed nav active style demo query and renders the normal console shell", () => {
+	it("ignores the removed nav active style demo query and renders the normal console shell", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -74,7 +76,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&demo=nav-active-styles",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -117,9 +119,10 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-current-suite]")).not.toBeNull();
 	});
 
-	it("renders the unified workspace scaffold and sidebar navigation for every section", () => {
+	it("renders the unified workspace scaffold and sidebar navigation for every section", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -127,7 +130,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=ai",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -167,9 +170,10 @@ describe("console app", () => {
 		).not.toBeNull();
 	});
 
-	it("renders action assets with a single workspace title", () => {
+	it("renders action assets with a single workspace title", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -177,7 +181,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=assets",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -203,11 +207,12 @@ describe("console app", () => {
 		expect(panel?.querySelector("[data-action-editor-workspace]")).not.toBeNull();
 	});
 
-	it("mounts one persistent toast host outside the rerendered console markup", () => {
+	it("mounts one persistent toast host outside the rerendered console markup", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -229,11 +234,12 @@ describe("console app", () => {
 		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("defaults to the pet traits panel and exposes the interaction blueprint as the primary action workspace", () => {
+	it("defaults to the pet traits panel and exposes the interaction blueprint as the primary action workspace", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -285,9 +291,10 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-current-suite]")).not.toBeNull();
 	});
 
-	it("opens the interaction blueprint directly from the action editor navigation", () => {
+	it("opens the interaction blueprint directly from the action editor navigation", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -295,7 +302,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=blueprint",
 		);
 
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -315,11 +322,13 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("keeps blueprint authoring controls in the window toolbar and cleans them up across routes", () => {
+	it("keeps blueprint authoring controls in the window toolbar and cleans them up across routes", async () => {
 		const root = document.createElement("div");
-		const cleanup = mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 		});
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		const slot = root.querySelector<HTMLElement>("[data-console-blueprint-toolbar]")!;
@@ -353,10 +362,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("opens the selected material pool in a blueprint secondary window", () => {
+	it("opens the selected material pool in a blueprint secondary window", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -393,46 +403,53 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("keeps the action after unlinking, preserves its other trigger, and deletes it from the blueprint", () => {
+	it("keeps the action after unlinking, preserves its other trigger, and deletes it from the blueprint", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
 		const bodyBinding = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger-current="pet-click.body"]')!;
 		bodyBinding.value = '';
 		bodyBinding.dispatchEvent(new Event('change', { bubbles: true }));
-		expect(loadPetPreferences(storage).triggerBindings['pet-click.body']).toBeNull();
-		expect(loadPetPreferences(storage).triggerBindings['ai.expression.shy']).toBe('feedback-shy');
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).triggerBindings['pet-click.body']).toBeNull();
+		expect(readSandboxPreferences(storage).triggerBindings['ai.expression.shy']).toBe('feedback-shy');
 		const aiBinding = root.querySelector<HTMLSelectElement>('[data-action-workflow-trigger-current="ai.expression.shy"]')!;
 		aiBinding.value = '';
 		aiBinding.dispatchEvent(new Event('change', { bubbles: true }));
+		await flushMicrotasks(12);
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('data-action-workflow-connected')).toBe('false');
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')?.getAttribute('aria-pressed')).toBe('true');
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-delete="feedback-shy"]')!.click();
+		await flushMicrotasks(12);
 		expect(root.querySelector('[data-action-workflow-node="feedback-shy"]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-node][aria-pressed="true"]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-inspector]')).toBeNull();
-		expect(resolveActivePetSuite(loadPetPreferences(storage).suiteLibrary).actionGroupsV2?.groups.find((action) => action.id === 'feedback-shy')?.lifecycle.state).toBe('removed');
+		await flushMicrotasks(12);
+		expect(resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary).actionGroupsV2?.groups.find((action) => action.id === 'feedback-shy')?.lifecycle.state).toBe('removed');
 		cleanup();
 		const remountedRoot = document.createElement('div');
-		const cleanupRemount = mountPetConsoleApp(remountedRoot, { appearance: createTestAppearance(), storage });
+		const cleanupRemount = await mountPetConsoleApp(remountedRoot, { appearance: createTestAppearance(), storage });
 		remountedRoot.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		expect(remountedRoot.querySelector('[data-action-workflow-node="feedback-shy"]')).toBeNull();
 		cleanupRemount();
 	});
 
-	it("creates an unconnected action and returns with the new node selected", () => {
+	it("creates an unconnected action and returns with the new node selected", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
 		const name = root.querySelector<HTMLInputElement>('[data-action-editor-create-group-name]')!;
 		name.value = '备用 <动作>';
 		name.dispatchEvent(new Event('input', { bubbles: true }));
 		root.querySelector<HTMLButtonElement>('[data-action-editor-create-group-submit]')!.click();
-		const created = loadPetPreferences(storage).createdActionGroups.find((action) => action.name === '备用 <动作>')!;
+		await flushMicrotasks(12);
+		const created = readSandboxPreferences(storage).createdActionGroups.find((action) => action.name === '备用 <动作>')!;
 		expect(created).toBeDefined();
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		const node = root.querySelector(`[data-action-workflow-node="${created.id}"]`);
@@ -443,10 +460,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("restores the blueprint selection, zoom, pan, and inspector scroll after visiting a child editor", () => {
+	it("restores the blueprint selection, zoom, pan, and inspector scroll after visiting a child editor", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -511,8 +529,9 @@ describe("console app", () => {
 	it("opens suite management from the current suite and refreshes its identity after switching", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		seedTwoSuitePreferences(storage, "suite-bunny");
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -525,20 +544,21 @@ describe("console app", () => {
 
 		root.querySelector<HTMLButtonElement>('[data-suite-switch="default-suite"]')?.click();
 		await vi.waitFor(() => {
-			expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+			expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
 			expect(root.querySelector("[data-console-current-suite]")?.textContent).toContain(
-				resolveActivePetSuite(loadPetPreferences(storage).suiteLibrary).name,
+				resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary).name,
 			);
 		});
 		cleanup();
 	});
 
-	it("projects the active suite into the primary interaction blueprint", () => {
+	it("projects the active suite into the primary interaction blueprint", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		seedTwoSuitePreferences(storage, "suite-bunny");
 
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -552,10 +572,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("opens a focused action editor from the blueprint inspector", () => {
+	it("opens a focused action editor from the blueprint inspector", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -584,9 +605,10 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("binds an unavailable trigger inline without leaving the blueprint", () => {
+	it("binds an unavailable trigger inline without leaving the blueprint", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const preferences = loadPetPreferences(storage);
 		savePetPreferences(
 			storage,
@@ -598,7 +620,7 @@ describe("console app", () => {
 			}),
 		);
 		document.body.append(root);
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -622,7 +644,8 @@ describe("console app", () => {
 			'[data-action-workflow-bind-trigger="pet-click.head"]',
 		)?.click();
 
-		const nextPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		const nextPreferences = readSandboxPreferences(storage);
 		expect(
 			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
 		).toBe("feedback-head-pat");
@@ -640,10 +663,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("edits behavior settings inline from the blueprint inspector", () => {
+	it("edits behavior settings inline from the blueprint inspector", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -660,7 +684,8 @@ describe("console app", () => {
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
 		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
 
-		let nextPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		let nextPreferences = readSandboxPreferences(storage);
 		expect(
 			resolveActivePetSuite(nextPreferences.suiteLibrary).actionEditorActionGroupSettings?.[
 				"feedback-head-pat"
@@ -686,7 +711,8 @@ describe("console app", () => {
 		templateSelect.value = nextTemplateOption.value;
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		nextPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		nextPreferences = readSandboxPreferences(storage);
 		expect(
 			resolveActivePetSuite(nextPreferences.suiteLibrary).actionEditorActionGroupSettings?.[
 				"feedback-head-pat"
@@ -706,7 +732,8 @@ describe("console app", () => {
 		triggerSelect.value = "";
 		triggerSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		nextPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		nextPreferences = readSandboxPreferences(storage);
 		expect(
 			resolveActivePetSuite(nextPreferences.suiteLibrary).triggerBindings?.["pet-click.head"],
 		).toBeNull();
@@ -718,10 +745,11 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("opens contextual action creation from the blueprint state group", () => {
+	it("opens contextual action creation from the blueprint state group", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const cleanup = mountPetConsoleApp(root, {
+	  vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -741,9 +769,10 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("falls back to the default section for the frozen lab route", () => {
+	it("falls back to the default section for the frozen lab route", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -751,7 +780,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=lab",
 		);
 
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -774,6 +803,7 @@ describe("console app", () => {
 	it("exports one unified diagnostic report from the advanced section", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
 			Promise.resolve(),
 		);
@@ -800,7 +830,7 @@ describe("console app", () => {
 		);
 
 		let aiFailureDiagnosticsRequestCount = 0;
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -850,7 +880,8 @@ describe("console app", () => {
 			expect(performancePowerModeToggle?.getAttribute("aria-label")).toBe("省电模式");
 			expect(performancePowerModeToggle?.textContent?.trim()).toBe("已关闭");
 			performancePowerModeToggle?.click();
-			expect(loadPetPreferences(storage).performancePowerMode).toBe("low-power");
+			await flushMicrotasks(12);
+			expect(readSandboxPreferences(storage).performancePowerMode).toBe("low-power");
 			expect(
 				root.querySelector<HTMLButtonElement>("[data-performance-power-mode-toggle]")
 					?.getAttribute("aria-checked"),
@@ -909,9 +940,11 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const revealLicenseNotices = vi.fn(() => Promise.resolve());
 
-		mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 			licenseNoticesRevealer: revealLicenseNotices,
 		});
 
@@ -935,13 +968,15 @@ describe("console app", () => {
 		{ platform: "", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", keys: ["⌘", "⌥", "P"], label: "Command + Option + P" },
 		{ platform: "Win32", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P" },
 		{ platform: "Linux x86_64", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P" },
-	])("shows only the local shortcut for $platform / $userAgent", ({ platform, userAgent, keys, label }) => {
+	])("shows only the local shortcut for $platform / $userAgent", async ({ platform, userAgent, keys, label }) => {
 		vi.stubGlobal("navigator", { platform, userAgent });
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
 		const root = document.createElement("div");
-		const cleanup = mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 		});
 
 		const shortcut = root.querySelector("[data-system-presence-shortcut] [role='group']");
@@ -950,9 +985,10 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("honors the requested console section from the url", () => {
+	it("honors the requested console section from the url", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -960,7 +996,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=gallery",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -974,9 +1010,10 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 
-	it("keeps the legacy action editor route as an internal blueprint child page", () => {
+	it("keeps the legacy action editor route as an internal blueprint child page", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -984,7 +1021,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=action-editor",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1006,13 +1043,14 @@ describe("console app", () => {
 		expect(root.querySelector("[data-action-editor-advanced-open]")).toBeNull();
 	});
 
-	it("returns a cleanup function that unregisters the storage listener", () => {
+	it("returns a cleanup function that unregisters the storage listener", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const addEventListenerSpy = vi.spyOn(window, "addEventListener");
 		const removeEventListenerSpy = vi.spyOn(window, "removeEventListener");
 
-		const cleanup = mountPetConsoleApp(root, {
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1032,12 +1070,13 @@ describe("console app", () => {
 		expect(toastControllerDestroyMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("cleans up divider drag listeners when switching sections", () => {
+	it("cleans up divider drag listeners when switching sections", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const removeEventListenerSpy = vi.spyOn(window, "removeEventListener");
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1067,9 +1106,10 @@ describe("console app", () => {
 		expect(removedListenerTypes).toContain("mouseup");
 	});
 
-	it("honors the requested pet-suite section from the url", () => {
+	it("honors the requested pet-suite section from the url", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -1077,7 +1117,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=suite",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});

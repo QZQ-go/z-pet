@@ -48,11 +48,12 @@ describe("action-editor-preview", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("keeps the level-1 action editor focused on material gallery rows instead of runtime preview cards", () => {
+	it("keeps the level-1 action editor focused on material gallery rows instead of runtime preview cards", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -75,9 +76,10 @@ describe("action-editor-preview", () => {
 		expect(actionCard.querySelector("[data-action-editor-preview-overlay]")).toBeNull();
 	});
 
-	it("keeps action template playback context as row summary and detail inspector controls", () => {
+	it("keeps action template playback context as row summary and detail inspector controls", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 1,
@@ -92,7 +94,7 @@ describe("action-editor-preview", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -116,11 +118,12 @@ describe("action-editor-preview", () => {
 		expect(playback?.textContent).toContain("循环播放");
 	});
 
-	it("renders runtime motion preview in the custom action-group create form", () => {
+	it("renders runtime motion preview in the custom action-group create form", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -141,11 +144,12 @@ describe("action-editor-preview", () => {
 		expect(previewImage?.getAttribute("alt")).toBe("手机动作组 副本");
 	});
 
-	it("keeps the custom action-group preview mounted when another window only stores pet position", () => {
+	it("keeps the custom action-group preview mounted when another window only stores pet position", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});

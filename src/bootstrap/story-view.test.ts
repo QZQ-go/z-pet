@@ -9,6 +9,7 @@ import { runAdventureTurn, type AdventureTurnInput, type AdventureTurnResult } f
 import { createAdventureRun, createAdventureStore } from '../story/adventure/store';
 import { createStoryRun } from '../story/pet-story-model';
 import { createPetStoryStore } from '../story/pet-story-store';
+import { flushMicrotasks } from "../pet-app/test-helpers";
 
 vi.mock('../ai/ai-chat-readiness', () => ({
   readAiCredentialStatus: vi.fn(async () => 'available'),
@@ -73,7 +74,7 @@ describe('story-owned companion in the real window bootstrap', () => {
     await mountStoryView(root);
     const open = root.querySelector<HTMLButtonElement>('[data-story-book="adventure"]')!;
     open.focus(); window.dispatchEvent(new Event('focus'));
-    for (let i = 0; i < 8; i++) await Promise.resolve();
+    for (let i = 0; i < 8; i++) await flushMicrotasks(6);
     expect(document.activeElement).toBe(open);
   });
 

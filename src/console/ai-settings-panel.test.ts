@@ -90,11 +90,12 @@ describe("ai-settings-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("starts new AI connections with a service provider chooser", () => {
+	it("starts new AI connections with a service provider chooser", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -156,12 +157,14 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
 	});
 
-	it("finds providers regardless of search case and opens the selected result", () => {
+	it("finds providers regardless of search case and opens the selected result", async () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore();
-		mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 			aiSettingsStore,
 		});
 		openAiPanel(root);
@@ -185,11 +188,13 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getConfigurations()).toHaveLength(0);
 	});
 
-	it("shows an empty provider search result and restores all choices when cleared", () => {
+	it("shows an empty provider search result and restores all choices when cleared", async () => {
 		const root = document.createElement("div");
-		mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 		});
 		openAiPanel(root);
 		openAiProviderSelection(root);
@@ -358,7 +363,7 @@ describe("ai-settings-panel", () => {
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: true,
 		},
-	])("applies $presetId service preset defaults in the connection form", ({
+	])("applies $presetId service preset defaults in the connection form", async ({
 		presetId,
 		providerId,
 		modelId,
@@ -367,8 +372,9 @@ describe("ai-settings-panel", () => {
 	}) => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -396,11 +402,12 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-base-url-field]") !== null).toBe(showsBaseURL);
 	});
 
-	it("closes the new AI connection chooser with Escape", () => {
+	it("closes the new AI connection chooser with Escape", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -423,6 +430,7 @@ describe("ai-settings-panel", () => {
 	it("renders AI settings as a saved configuration form and list", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			modelId: "local-model",
@@ -432,7 +440,7 @@ describe("ai-settings-panel", () => {
 			"openai-compatible": "stored-compatible-key",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -555,9 +563,10 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("claude-sonnet-4-5");
 	});
 
-	it("shows saved connection models without a chat model switch", () => {
+	it("shows saved connection models without a chat model switch", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			serviceName: "ICU",
@@ -573,7 +582,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://rehdasu.cn/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -628,9 +637,10 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector('[data-ai-setting="apiFormat"]')).toBeNull();
 	});
 
-	it("keeps new-session defaults, title models and recent chat selection independent", () => {
+	it("keeps new-session defaults, title models and recent chat selection independent", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		aiSettingsStore.saveConfiguration({
 			providerId: "openai-compatible",
@@ -647,7 +657,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://rehdasu.cn/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -747,10 +757,11 @@ describe("ai-settings-panel", () => {
 	it("creates one AI connection with a manually entered default model from the first dialog", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -833,6 +844,7 @@ describe("ai-settings-panel", () => {
 	it("preserves the edited connection identity when editable fields change", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			servicePresetId: "custom-openai-compatible",
@@ -851,7 +863,7 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected seeded AI configuration");
 		}
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -895,11 +907,12 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).not.toContain("ICU</h3>");
 	});
 
-	it("renders AI settings with mainstream OpenAI defaults", () => {
+	it("renders AI settings with mainstream OpenAI defaults", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -950,15 +963,16 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("连接名称");
 	});
 
-	it("renders generic OpenAI-compatible settings without special supplier defaults", () => {
+	it("renders generic OpenAI-compatible settings without special supplier defaults", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			modelId: "gpt-4o-mini",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1006,9 +1020,10 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 	});
 
-	it("renders OpenCode Go as a service preset with API root guidance", () => {
+	it("renders OpenCode Go as a service preset with API root guidance", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			servicePresetId: "opencode-go",
@@ -1017,7 +1032,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://opencode.ai/zen/go/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1048,15 +1063,16 @@ describe("ai-settings-panel", () => {
 		).toContain("POST /chat/completions");
 	});
 
-	it("renders Gemini GenerateContent as the default Gemini request format", () => {
+	it("renders Gemini GenerateContent as the default Gemini request format", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "gemini",
 			modelId: "gemini-2.5-flash",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1109,10 +1125,11 @@ describe("ai-settings-panel", () => {
 	it("discovers remote models when opening the default model selector", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1178,10 +1195,11 @@ describe("ai-settings-panel", () => {
 	it("discovers remote models with the draft API key before saving the connection", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiCredentialStore,
@@ -1230,9 +1248,10 @@ describe("ai-settings-panel", () => {
 	it("retries automatic model discovery after the API key changes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiModelDiscoverer(input) {
@@ -1286,12 +1305,13 @@ describe("ai-settings-panel", () => {
 		}));
 	});
 
-	it("keeps default model selection manual for services without discovery", () => {
+	it("keeps default model selection manual for services without discovery", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiModelDiscoverer(input) {
@@ -1330,6 +1350,7 @@ describe("ai-settings-panel", () => {
 	it("keeps custom Anthropic API addresses editable and can restore the default", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "anthropic",
 			servicePresetId: "anthropic",
@@ -1338,7 +1359,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://anthropic-compatible.example/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1378,16 +1399,17 @@ describe("ai-settings-panel", () => {
 		);
 	});
 
-	it("hides provider-specific action details for unverified SDK fallback routes", () => {
+	it("hides provider-specific action details for unverified SDK fallback routes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "gemini",
 			modelId: "gemini-2.5-flash",
 			apiFormat: "ai-sdk-adapter-fallback",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1405,16 +1427,17 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).not.toContain("结构化动作建议");
 	});
 
-	it("keeps capable SDK fallback action-route details out of the user-facing settings", () => {
+	it("keeps capable SDK fallback action-route details out of the user-facing settings", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai",
 			modelId: "gpt-4.1-mini",
 			apiFormat: "ai-sdk-adapter-fallback",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1431,9 +1454,10 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-action-capability-warning]")).toBeNull();
 	});
 
-	it("keeps saved configuration cards focused on connection-specific status", () => {
+	it("keeps saved configuration cards focused on connection-specific status", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			modelId: "openai/gpt-5.5",
@@ -1444,7 +1468,7 @@ describe("ai-settings-panel", () => {
 			apiFormat: "ai-sdk-adapter-fallback",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1461,16 +1485,17 @@ describe("ai-settings-panel", () => {
 		expect(textOnlyCard?.textContent).not.toContain("emoji");
 	});
 
-	it("resets request format to the provider preset default when switching providers", () => {
+	it("resets request format to the provider preset default when switching providers", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "gemini",
 			modelId: "gemini-2.5-flash",
 			apiFormat: "ai-sdk-adapter-fallback",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1510,11 +1535,12 @@ describe("ai-settings-panel", () => {
 		expect(getAiModelOptionValues(root)).toEqual(["claude-sonnet-4-5", "claude-haiku-4-5"]);
 	});
 
-	it("updates OpenAI-compatible model recommendations when request format changes", () => {
+	it("updates OpenAI-compatible model recommendations when request format changes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1555,11 +1581,12 @@ describe("ai-settings-panel", () => {
 	it("saves OpenAI settings, clears the key input, and reports success", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 		const aiConnectionTester = vi.fn();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1619,11 +1646,12 @@ describe("ai-settings-panel", () => {
 		expect(aiConnectionTester).not.toHaveBeenCalled();
 	});
 
-	it("explains why test-and-save is disabled in the connection form", () => {
+	it("explains why test-and-save is disabled in the connection form", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -1675,7 +1703,7 @@ describe("ai-settings-panel", () => {
 	it.each([
 		{ presetId: "ollama", modelId: "llama3.2", baseURL: "http://localhost:11434/v1", status: "无需密钥" },
 		{ presetId: "vllm", modelId: "local-model", baseURL: "http://localhost:8000/v1", status: "密钥可选" },
-	])("does not report a missing key for a local $presetId connection", ({ presetId, modelId, baseURL, status }) => {
+	])("does not report a missing key for a local $presetId connection", async ({ presetId, modelId, baseURL, status }) => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
@@ -1684,9 +1712,11 @@ describe("ai-settings-panel", () => {
 			apiFormat: "openai-chat-completions",
 			baseURL,
 		});
-		mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 			aiSettingsStore,
 			aiCredentialStore: createMemoryAiCredentialStore(),
 		});
@@ -1710,11 +1740,12 @@ describe("ai-settings-panel", () => {
 	it("allows testing and saving a local Ollama connection without an API key", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1773,11 +1804,12 @@ describe("ai-settings-panel", () => {
 	it("tests and saves a connection, closing the form only after a successful diagnostic", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1861,8 +1893,10 @@ describe("ai-settings-panel", () => {
 		await aiCredentialStore.setCredential(otherConnection.credentialRef, "other-key");
 		const lastUsedModel = aiSettingsStore.getLastUsedModel();
 		const calls: unknown[] = [];
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore, aiCredentialStore,
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(), storage, aiSettingsStore, aiCredentialStore,
 			aiConnectionTester: async (input) => {
 				calls.push(input);
 				return { ok: false, providerId: input.providerId, modelId: input.modelId, apiFormat: "anthropic-messages", endpointKind: "messages", credentialSource: "stored", errorKind: "model-unavailable" };
@@ -1882,10 +1916,11 @@ describe("ai-settings-panel", () => {
 	it("keeps the form open and maps failed test diagnostics to the relevant field", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -1946,9 +1981,10 @@ describe("ai-settings-panel", () => {
 	it("saves an explicit OpenAI-compatible chat-completions configuration", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2016,9 +2052,10 @@ describe("ai-settings-panel", () => {
 	it("normalizes pasted OpenCode Go endpoint URLs to the API root path", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2068,6 +2105,7 @@ describe("ai-settings-panel", () => {
 	it("reports OpenAI credential persistence failures without leaking the key", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 		const setCredential = vi.fn(async () => {
@@ -2075,7 +2113,7 @@ describe("ai-settings-panel", () => {
 		});
 		aiCredentialStore.setCredential = setCredential;
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2130,6 +2168,7 @@ describe("ai-settings-panel", () => {
 	it("keeps an edited connection when its earlier key still works after a failed key write", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			servicePresetId: "custom-openai-compatible",
@@ -2151,7 +2190,7 @@ describe("ai-settings-panel", () => {
 			throw new Error("keychain unavailable");
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2196,13 +2235,14 @@ describe("ai-settings-panel", () => {
 	it("reports settings disk persistence failures without showing save success", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const flush = vi.fn(async () => {
 			throw new Error("disk full");
 		});
 		aiSettingsStore.flush = flush;
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2245,11 +2285,12 @@ describe("ai-settings-panel", () => {
 		);
 	});
 
-	it("does not render model-list refresh status for built-in providers", () => {
+	it("does not render model-list refresh status for built-in providers", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -2267,11 +2308,12 @@ describe("ai-settings-panel", () => {
 		]);
 	});
 
-	it("uses static OpenAI-compatible recommendations when toggling away and back", () => {
+	it("uses static OpenAI-compatible recommendations when toggling away and back", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -2321,9 +2363,10 @@ describe("ai-settings-panel", () => {
 		]);
 	});
 
-	it("does not persist provider settings or credentials when showing static model recommendations", () => {
+	it("does not persist provider settings or credentials when showing static model recommendations", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			modelId: "gpt-4o-mini",
@@ -2334,7 +2377,7 @@ describe("ai-settings-panel", () => {
 		const initialSnapshot = aiSettingsStore.getSnapshot();
 		const initialConfigurations = aiSettingsStore.getConfigurations();
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2357,13 +2400,14 @@ describe("ai-settings-panel", () => {
 	it("escapes custom model ids when saved settings rerender in AI settings", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const maliciousModelId = '</span><img data-ai-model-xss src="x" />';
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			modelId: "gpt-4o-mini",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2394,7 +2438,7 @@ describe("ai-settings-panel", () => {
 		).toContain(maliciousModelId);
 	});
 
-	it("navigates connection menus with the keyboard and restores focus on Escape", () => {
+	it("navigates connection menus with the keyboard and restores focus on Escape", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -2404,9 +2448,11 @@ describe("ai-settings-panel", () => {
 			baseURL: "http://localhost:11434/v1",
 		});
 		const activeConfigurationId = aiSettingsStore.getActiveConfigurationId();
-		const cleanup = mountPetConsoleApp(root, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 			aiSettingsStore,
 		});
 
@@ -2456,6 +2502,7 @@ describe("ai-settings-panel", () => {
 	it("tests and deletes a saved connection without selecting it for chat", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
@@ -2470,7 +2517,7 @@ describe("ai-settings-panel", () => {
 			aiSettingsStore.getConfigurations()[0]?.id ?? "",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2561,6 +2608,7 @@ describe("ai-settings-panel", () => {
 	it("keeps chat action diagnostics out of the visible diagnostics page", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		defaultAiChatTraceStore.clear();
 		defaultAiChatTraceStore.append({
 			traceId: "chat:conversation-1:message-1",
@@ -2575,7 +2623,7 @@ describe("ai-settings-panel", () => {
 			},
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -2594,8 +2642,9 @@ describe("ai-settings-panel", () => {
 	it("keeps recent AI chat failure diagnostics out of the visible diagnostics page", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiFailureDiagnosticsProvider: async () => [
@@ -2629,9 +2678,11 @@ describe("ai-settings-panel", () => {
 
 	it("does not show empty or compatibility states for recent AI chat failures", async () => {
 		const emptyRoot = document.createElement("div");
-		mountPetConsoleApp(emptyRoot, {
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountPetConsoleApp(emptyRoot, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 			aiFailureDiagnosticsProvider: async () => [],
 		});
 		openAiPanel(emptyRoot);
@@ -2641,9 +2692,11 @@ describe("ai-settings-panel", () => {
 		expect(emptyRoot.textContent).not.toContain("暂无聊天失败诊断");
 
 		const partialRoot = document.createElement("div");
-		mountPetConsoleApp(partialRoot, {
+		const partialStorage = createStorageStub();
+		vi.stubGlobal("localStorage", partialStorage);
+		await mountPetConsoleApp(partialRoot, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage: partialStorage,
 			aiFailureDiagnosticsProvider: async () => [
 				{
 					errorCode: "provider-unavailable",
@@ -2662,6 +2715,7 @@ describe("ai-settings-panel", () => {
 	it("keeps failed connection diagnostics out of the visible diagnostics page", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
 		vi.stubGlobal("navigator", {
 			clipboard: { writeText },
@@ -2672,7 +2726,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2748,6 +2802,7 @@ describe("ai-settings-panel", () => {
 	it("refreshes remote models in model management and preserves manual models", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
@@ -2756,7 +2811,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2845,6 +2900,7 @@ describe("ai-settings-panel", () => {
 	it("keeps per-model compatibility overrides in advanced model settings", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			servicePresetId: "opencode-go",
@@ -2868,7 +2924,7 @@ describe("ai-settings-panel", () => {
 			],
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2915,6 +2971,7 @@ describe("ai-settings-panel", () => {
 	it("passes the OpenCode Go model discovery strategy when refreshing remote models", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
@@ -2924,7 +2981,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://opencode.ai/zen/go/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -2965,9 +3022,10 @@ describe("ai-settings-panel", () => {
 		]);
 	});
 
-	it("shows manual model management for services without model discovery", () => {
+	it("shows manual model management for services without model discovery", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "anthropic",
@@ -2977,7 +3035,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.anthropic.com/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3011,6 +3069,7 @@ describe("ai-settings-panel", () => {
 	it("preserves the AI configuration dialog scroll position when toggling model checkboxes", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			modelId: "manual-model",
@@ -3018,7 +3077,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
@@ -3080,6 +3139,7 @@ describe("ai-settings-panel", () => {
 	it("keeps saved models when remote model discovery fails", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
 			modelId: "manual-model",
@@ -3087,7 +3147,7 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.example.com/v1",
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,

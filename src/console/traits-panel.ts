@@ -1,6 +1,7 @@
 import { createEmptyPetAiPersona } from "../ai/pet-ai-persona";
 import type { PetPreferences } from "../state/pet-preferences";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import {
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
@@ -14,10 +15,10 @@ import type { PetConsoleToastController } from "./pet-console-toast";
 
 export interface MountTraitsPanelInteractionsOptions {
 	root: HTMLElement;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
-		update: () => PetPreferences,
-	) => PetPreferences;
+		update: () => Promise<PetPreferencesSubmitOutcome>,
+	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
 	initialTraitsDraft: PetTraitsDraft;
 	setTraitsDraft: (traitsDraft: PetTraitsDraft) => void;
@@ -287,19 +288,22 @@ export function mountTraitsPanelInteractions({
 	};
 
 	const commitTraitsDraft = (nextTraitsDraft: PetTraitsDraft): void => {
-		const nextPreferences = applyLocalPreferenceUpdate(() =>
+		void applyLocalPreferenceUpdate(() =>
 			preferencesService.setActiveSuitePersona(
 				createPetAiPersonaFromTraitsDraft(
 					nextTraitsDraft,
 					getPreferences().aiPersona ?? createEmptyPetAiPersona(),
 				),
 			),
-		);
-		traitsDraft = createPetTraitsDraftFromPersona(
-			nextPreferences.aiPersona ?? createEmptyPetAiPersona(),
-		);
-		setTraitsDraft(traitsDraft);
-		syncTraitsPanel();
+		).then((outcome) => {
+			const nextPersona =
+				outcome.status === "committed" || outcome.status === "unchanged"
+					? (outcome.snapshot.aiPersona ?? createEmptyPetAiPersona())
+					: (getPreferences().aiPersona ?? createEmptyPetAiPersona());
+			traitsDraft = createPetTraitsDraftFromPersona(nextPersona);
+			setTraitsDraft(traitsDraft);
+			syncTraitsPanel();
+		});
 	};
 
 	const syncTraitsDraftFromControls = (): void => {

@@ -54,6 +54,16 @@ export function expectDefaultSuiteRestPhoneSource(
 	);
 }
 
+/** 恢复默认后：slot 覆盖被移除，渲染时由默认 appearanceRef 解析回系统素材。 */
+export function expectRestPhoneSlotOverrideCleared(
+	preferences: PetPreferences,
+): void {
+	expect(preferences.appearanceSources["rest-phone"]).toBeUndefined();
+	expect(
+		preferences.suiteLibrary.suites[0]?.appearanceSources["rest-phone"],
+	).toBeUndefined();
+}
+
 export function openSuitePanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="suite"]')?.click();
 }

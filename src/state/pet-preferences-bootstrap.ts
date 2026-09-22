@@ -59,18 +59,7 @@ export type PetPreferencesBootstrapOutcome =
       repositoryKind: PetPreferencesRepository['kind'];
     };
 
-function collectBrowserSandboxLegacyCandidate(): LegacyPreferencesCandidate | null {
-  if (typeof window === 'undefined') {
-    return { status: 'absent' };
-  }
-
-  let raw: string | null;
-  try {
-    raw = window.localStorage.getItem(PREFERENCES_KEY);
-  } catch {
-    return { status: 'unreadable', sourceCategory: 'browser-dev-origin' };
-  }
-
+function inspectRawLegacyCandidate(raw: string | null): LegacyPreferencesCandidate {
   if (raw === null) {
     return { status: 'absent' };
   }
@@ -84,6 +73,40 @@ function collectBrowserSandboxLegacyCandidate(): LegacyPreferencesCandidate | nu
   }
 
   return { status: 'present', raw, sourceCategory: 'browser-dev-origin' };
+}
+
+function collectBrowserSandboxLegacyCandidate(): LegacyPreferencesCandidate | null {
+  if (typeof window === 'undefined') {
+    return { status: 'absent' };
+  }
+
+  // 浏览器禁用或环境不提供 localStorage（jsdom + Node 实验标志等）时，
+  // legacy 候选按不存在处理：canonical 初始化为默认值，而不是误报候选损坏。
+  if (typeof window.localStorage?.getItem !== 'function') {
+    return { status: 'absent' };
+  }
+
+  try {
+    return inspectRawLegacyCandidate(window.localStorage.getItem(PREFERENCES_KEY));
+  } catch {
+    return { status: 'unreadable', sourceCategory: 'browser-dev-origin' };
+  }
+}
+
+/**
+ * 注入 storage 的窗口（测试 / 浏览器 smoke）从同一 storage 采集 legacy 候选，
+ * 使 legacy 种子数据与 sandbox canonical 保持同一事实源。
+ */
+export function createStorageBackedLegacyCandidate(
+  storage: Pick<Storage, 'getItem'>,
+): () => LegacyPreferencesCandidate | null {
+  return () => {
+    try {
+      return inspectRawLegacyCandidate(storage.getItem(PREFERENCES_KEY));
+    } catch {
+      return { status: 'unreadable', sourceCategory: 'browser-dev-origin' };
+    }
+  };
 }
 
 /**
@@ -134,6 +157,7 @@ function withInstalledAssetRefResolution(
 export async function bootstrapPetPreferences(options: {
   repository?: PetPreferencesRepository;
   installedAssetRegistry?: InstalledAssetRegistry;
+  legacyCandidate?: () => LegacyPreferencesCandidate | null;
   onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
 } = {}): Promise<PetPreferencesBootstrapOutcome> {
   const repository = withInstalledAssetRefResolution(
@@ -144,9 +168,10 @@ export async function bootstrapPetPreferences(options: {
     options.installedAssetRegistry,
   );
 
-  const legacyCandidate = isTauriRuntime()
-    ? collectTauriLegacyPreferencesCandidate
-    : collectBrowserSandboxLegacyCandidate;
+  const legacyCandidate = options.legacyCandidate
+    ?? (isTauriRuntime()
+      ? collectTauriLegacyPreferencesCandidate
+      : collectBrowserSandboxLegacyCandidate);
 
   const service = createPetPreferencesRepositoryService({
     repository,

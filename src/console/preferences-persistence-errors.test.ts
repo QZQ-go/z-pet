@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-
 import { describe, expect, it, vi } from 'vitest';
-import { PetPreferencesPersistenceError, loadPetPreferences } from '../state/pet-preferences';
+import { PetPreferencesPersistenceError } from '../state/pet-preferences';
 import { mountPetConsoleApp } from './app';
 import { createStorageStub, createTestAppearance, openSuitePanel } from './test-helpers';
+import { readSandboxPreferences } from '../pet-app/test-helpers';
 import { mountPreferencesPersistenceErrorHandlers } from './preferences-persistence-errors';
 
 describe('preference persistence error feedback', () => {
@@ -32,10 +32,11 @@ describe('preference persistence error feedback', () => {
     expect(onFailure).toHaveBeenCalledTimes(2);
   });
 
-  it('reports a failed console command without adding a suite or showing success', () => {
+  it('reports a failed console command without adding a suite or showing success', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
-    const cleanup = mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    vi.stubGlobal("localStorage", storage);
+    const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
     try {
       openSuitePanel(root);
       vi.spyOn(storage, 'setItem').mockImplementation(() => {
@@ -44,8 +45,11 @@ describe('preference persistence error feedback', () => {
       const addAction = root.querySelector<HTMLButtonElement>('[data-suite-add-default]');
       expect(addAction).not.toBeNull();
       addAction!.click();
-      expect(loadPetPreferences(storage).suiteLibrary.suites).toHaveLength(1);
-      expect(root.querySelector('[data-console-toast-host]')?.textContent).toContain('保存失败');
+      await vi.waitFor(() => {
+        // 新链路失败反馈来自提交 outcome，比全局兜底更精确。
+        expect(root.querySelector('[data-console-toast-host]')?.textContent).toContain('添加失败');
+      });
+      expect(readSandboxPreferences(storage).suiteLibrary.suites).toHaveLength(1);
       expect(root.querySelector('[data-console-toast-item][data-tone="success"]')).toBeNull();
     } finally {
       cleanup();

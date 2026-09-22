@@ -1,7 +1,8 @@
 import { openPetGalleryPreviewWindow } from "../shell/pet-gallery-preview-window";
 import { installPetGalleryUploads } from "../gallery/pet-gallery-upload";
 import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import { findActionEditorPickerItemById } from "./action-editor";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { PetGalleryUsageFilter } from "./panels";
@@ -29,10 +30,10 @@ export interface MountGalleryPanelInteractionsOptions {
 	usageFilterSelect: HTMLSelectElement | null;
 	previousPageAction: HTMLButtonElement | null;
 	nextPageAction: HTMLButtonElement | null;
-	preferencesService: PetPreferencesService;
+	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
-		update: () => PetPreferences,
-	) => PetPreferences;
+		update: () => Promise<PetPreferencesSubmitOutcome>,
+	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
 	createGalleryCatalog: () => {
 		allItems: readonly GalleryCatalogItem[];
@@ -292,9 +293,12 @@ export function mountGalleryPanelInteractions({
 				);
 				const nextGalleryItems = await installPetGalleryUploads(uploadItems);
 
-				applyLocalPreferenceUpdate(() =>
+				const outcome = await applyLocalPreferenceUpdate(() =>
 					preferencesService.appendSuiteGalleryItems(targetSuiteId, nextGalleryItems),
 				);
+				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
+					throw new Error("preferences commit failed");
+				}
 				setOpenGalleryMenuId(null);
 				isToolbarMenuOpen = false;
 				uploadInput.value = "";
@@ -352,13 +356,17 @@ export function mountGalleryPanelInteractions({
 					const galleryItem = getPreferences().galleryItems.find(
 						(item) => item.id === action.dataset.galleryItemId,
 					);
-					applyLocalPreferenceUpdate(() =>
+					setOpenGalleryMenuId(null);
+					// 提交确认后再刷新：异步提交窗口内 getPreferences() 仍是旧快照。
+					void applyLocalPreferenceUpdate(() =>
 						preferencesService.deleteGalleryItem(
 							action.dataset.galleryItemId ?? "",
 						),
-					);
-					setOpenGalleryMenuId(null);
-					syncMarkup();
+					).then((outcome) => {
+						if (outcome.status === "committed" || outcome.status === "unchanged") {
+							syncMarkup();
+						}
+					});
 					if (galleryItem) {
 						toastController.show({
 							title: "已从当前套组移除",

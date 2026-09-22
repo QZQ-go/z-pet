@@ -213,6 +213,7 @@ export function createPetPreferencesRepositoryService(
     unmount() {
       unsubscribeRevision?.();
       unsubscribeRevision = null;
+      repository.dispose?.();
     },
     reload: reloadInternal,
     async submit(plan) {

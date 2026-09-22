@@ -8,9 +8,9 @@ import {
   MAX_REST_DURATION_MS,
   MIN_REST_DURATION_MS,
   type PetPreferences,
-  savePetPreferences,
 } from "../state/pet-preferences";
-import type { PetPreferencesService } from "../state/pet-preferences-service";
+import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import {
   formatActionEditorActionSummaryMeta,
   resolveActionEditorActionGroupPanelState,
@@ -130,34 +130,44 @@ export function syncActionEditorActionGroupPanel({
 export function createPersistCreatedActionGroup({
   applyLocalPreferenceUpdate,
   getPreferences,
-  preferencesStorage,
+  preferencesService,
 }: {
+  preferencesService: PetPreferencesOperations;
   applyLocalPreferenceUpdate: (
-    update: () => PetPreferences,
-  ) => PetPreferences;
+    update: () => Promise<PetPreferencesSubmitOutcome>,
+  ) => Promise<PetPreferencesSubmitOutcome>;
   getPreferences: () => PetPreferences;
-  preferencesStorage: Pick<Storage, "getItem" | "setItem">;
 }): (
   actionGroupId: string,
   updateCreatedActionGroup: (
     createdActionGroup: PetActionEditorCreatedActionGroupInput,
   ) => PetActionEditorCreatedActionGroupInput,
-) => void {
+) => Promise<PetPreferencesSubmitOutcome> | null {
   const persistCreatedActionGroups = (
     nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
-  ): void => {
-    applyLocalPreferenceUpdate(() => {
-      const preferences = getPreferences();
-      const nextPreferences = updateActiveSuite(preferences, {
-        createdActionGroups: nextCreatedActionGroups,
-      });
-
-      savePetPreferences(preferencesStorage, nextPreferences);
-      return nextPreferences;
-    });
+  ): Promise<PetPreferencesSubmitOutcome> => {
+    const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+    return applyLocalPreferenceUpdate(() =>
+      preferencesService.submitPlan({
+        kind: "suite-field",
+        targetSuiteId,
+        fingerprintSource: {
+          operation: "set-created-action-groups",
+          actionGroupCount: nextCreatedActionGroups.length,
+        },
+        recompute(current) {
+          if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
+            throw new PetPreferencesMutationConflictError("target-suite-missing");
+          }
+          return updateActiveSuite(current, {
+            createdActionGroups: nextCreatedActionGroups,
+          });
+        },
+      }),
+    );
   };
 
-  return (actionGroupId, updateCreatedActionGroup): void => {
+  return (actionGroupId, updateCreatedActionGroup) => {
     const preferences = getPreferences();
     const nextCreatedActionGroups = preferences.createdActionGroups.map(
       (createdActionGroup) =>
@@ -167,10 +177,10 @@ export function createPersistCreatedActionGroup({
     );
 
     if (nextCreatedActionGroups === preferences.createdActionGroups) {
-      return;
+      return null;
     }
 
-    persistCreatedActionGroups(nextCreatedActionGroups);
+    return persistCreatedActionGroups(nextCreatedActionGroups);
   };
 }
 
@@ -195,15 +205,15 @@ export function mountActionGroupAdvancedControls({
   getAppearanceConfig: () => PetAppearanceConfig;
   getPreferences: () => PetPreferences;
   applyLocalPreferenceUpdate: (
-    update: () => PetPreferences,
-  ) => PetPreferences;
-  preferencesService: PetPreferencesService;
+    update: () => Promise<PetPreferencesSubmitOutcome>,
+  ) => Promise<PetPreferencesSubmitOutcome>;
+  preferencesService: PetPreferencesOperations;
   persistCreatedActionGroup: (
     actionGroupId: string,
     updateCreatedActionGroup: (
       createdActionGroup: PetActionEditorCreatedActionGroupInput,
     ) => PetActionEditorCreatedActionGroupInput,
-  ) => void;
+  ) => Promise<PetPreferencesSubmitOutcome> | null;
   toastController: PetConsoleToastController;
 }): void {
   const durationInput = container.querySelector<HTMLInputElement>(
@@ -217,17 +227,16 @@ export function mountActionGroupAdvancedControls({
     return;
   }
 
-  const persistActionGroupSettings = (): void => {
+  const persistActionGroupSettings = (): Promise<PetPreferencesSubmitOutcome> | null => {
     if (actionGroup.source === "user") {
-      persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => ({
+      return persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => ({
         ...createdActionGroup,
         durationMs: clampRestDurationMs(Number(durationInput.value)),
         selectedAppliedActionId: actionTemplateSelect.value || null,
       }));
-      return;
     }
 
-    applyLocalPreferenceUpdate(() =>
+    return applyLocalPreferenceUpdate(() =>
       preferencesService.setActionEditorActionGroupSetting(actionGroup.slot, {
         durationMs: clampRestDurationMs(Number(durationInput.value)),
         selectedAppliedActionId: actionTemplateSelect.value || null,
@@ -266,13 +275,13 @@ export function mountActionGroupAdvancedControls({
 
   const persistDurationSettings = (): void => {
     readDurationInputMs();
-    persistActionGroupSettings();
-    syncPanel();
+    // syncPanel 必须等提交落地后再执行：异步提交窗口内 getPreferences() 仍是旧快照，
+    // 立即回写会用 stale 值覆盖用户输入。
+    void persistActionGroupSettings()?.then(() => syncPanel());
   };
 
   const persistSelectedAction = (): void => {
-    persistActionGroupSettings();
-    syncPanel();
+    void persistActionGroupSettings()?.then(() => syncPanel());
   };
 
   durationInput.addEventListener("input", persistDurationSettings);

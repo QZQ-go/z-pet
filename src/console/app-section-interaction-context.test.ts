@@ -4,10 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
-import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { createConsoleAiSettingsState } from "./ai-settings-state";
 import { createDefaultActionEditorPanelState } from "./action-editor-panel";
 import { createConsoleSectionInteractionMountOptions } from "./app-section-interaction-context";
+import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
+import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import { createConsolePreferencesState } from "./preferences-state";
 import { createConsoleSurfaceState } from "./surface-state";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
@@ -23,17 +24,30 @@ vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 describe("console app section interaction context", () => {
 	afterEach(() => {
 		recordRendererDiagnosticMock.mockClear();
+		vi.unstubAllGlobals();
 	});
 
-	it("projects live controllers into active section interaction options", () => {
+	it("projects live controllers into active section interaction options", async () => {
 		const root = document.createElement("div");
 		const appearance = createTestAppearance();
 		const preferences = createDefaultPetPreferences();
 		const storage = createStorageStub();
-		const preferencesService = createPetPreferencesService({ storage });
+		vi.stubGlobal("localStorage", storage);
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createBrowserSandboxPreferencesRepository({ storage }),
+		});
+		if (bootstrap.status !== "ready") {
+			throw new Error(`preferences bootstrap failed: ${bootstrap.status}`);
+		}
+		const preferencesRepositoryService = bootstrap.service;
+		const preferencesService = bootstrap.operations;
 		const preferencesState = createConsolePreferencesState({
 			appearance,
 			preferences,
+		});
+		// 模拟 app.ts 的接线：repository 发布新快照时同步进本地投影状态。
+		preferencesRepositoryService.subscribe((nextPreferences) => {
+			preferencesState.syncSnapshot(nextPreferences);
 		});
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiSettingsState = createConsoleAiSettingsState(
@@ -74,6 +88,7 @@ describe("console app section interaction context", () => {
 			bundledGalleryItems: [],
 			installedAssetRegistry: undefined,
 			preferencesService,
+			preferencesRepositoryService,
 			preferencesStorage: storage,
 			preferencesState,
 			aiSettingsStore,
@@ -126,12 +141,13 @@ describe("console app section interaction context", () => {
 		expect(surfaceState.getSnapshot().isExportingSuitePackage).toBe(true);
 		expect(syncMarkup).toHaveBeenCalledTimes(1);
 
-		const latestPreferences = preferencesService.setPetScale(1.2);
-		const refreshedPreferences = options.refreshPreferences();
+		const latestOutcome = await preferencesService.setConfiguredPetScale(1.2);
+		const refreshedPreferences = await options.refreshPreferences();
+		const latestSnapshot = latestOutcome.snapshot!;
 
-		expect(refreshedPreferences.petScale).toBe(latestPreferences.petScale);
+		expect(refreshedPreferences.petScale).toBe(latestSnapshot.petScale);
 		expect(preferencesState.getPreferences().petScale).toBe(
-			latestPreferences.petScale,
+			latestSnapshot.petScale,
 		);
 
 		const catalog = options.createGalleryCatalog();
@@ -139,12 +155,20 @@ describe("console app section interaction context", () => {
 		expect(catalog.systemItems.length).toBeGreaterThan(0);
 	});
 
-	it("records a console diagnostic when manual preference refresh falls back from invalid storage", () => {
+	it("keeps the last good snapshot when manual refresh hits a corrupt canonical", async () => {
 		const root = document.createElement("div");
 		const appearance = createTestAppearance();
 		const preferences = createDefaultPetPreferences();
 		const storage = createStorageStub();
-		const preferencesService = createPetPreferencesService({ storage });
+		vi.stubGlobal("localStorage", storage);
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createBrowserSandboxPreferencesRepository({ storage }),
+		});
+		if (bootstrap.status !== "ready") {
+			throw new Error(`preferences bootstrap failed: ${bootstrap.status}`);
+		}
+		const preferencesRepositoryService = bootstrap.service;
+		const preferencesService = bootstrap.operations;
 		const preferencesState = createConsolePreferencesState({
 			appearance,
 			preferences,
@@ -163,6 +187,7 @@ describe("console app section interaction context", () => {
 			bundledGalleryItems: [],
 			installedAssetRegistry: undefined,
 			preferencesService,
+			preferencesRepositoryService,
 			preferencesStorage: storage,
 			preferencesState,
 			aiSettingsStore,
@@ -187,20 +212,10 @@ describe("console app section interaction context", () => {
 			},
 		});
 
-		storage.setItem("z-pet:preferences", "{not-json");
+		storage.setItem("z-pet:preferences:sandbox", "{not-json");
 
-		const refreshedPreferences = options.refreshPreferences();
+		const refreshedPreferences = await options.refreshPreferences();
 
 		expect(refreshedPreferences.petScale).toBe(1);
-		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
-			surface: "console",
-			category: "preferences-storage-read",
-			severity: "warn",
-			message: "stored preferences could not be parsed",
-			error: "SyntaxError",
-			payload: {
-				rawLength: 9,
-			},
-		});
 	});
 });

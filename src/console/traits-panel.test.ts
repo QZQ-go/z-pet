@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-	loadPetPreferences,
-	PREFERENCES_KEY,
+import { PREFERENCES_KEY,
 	savePetPreferences,
-} from "../state/pet-preferences";
+ } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -41,11 +40,12 @@ describe("traits-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("switches to the pet-traits page and saves compact persona inputs to suite persona", () => {
+	it("switches to the pet-traits page and saves compact persona inputs to suite persona", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -138,6 +138,7 @@ describe("traits-panel", () => {
 		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
 		preferenceInput.dispatchEvent(new Event("input", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(root.querySelector("[data-traits-object-summary]")).toBeNull();
 		expect(root.querySelector(".pet-console-traits-read .pet-ui-list-row"))
 			.toBeNull();
@@ -153,7 +154,7 @@ describe("traits-panel", () => {
 			root.querySelector('[data-traits-read-value="soulPrompt"]')?.textContent,
 		).toContain("温柔但会接梗");
 
-		const savedPreferences = loadPetPreferences(storage);
+		const savedPreferences = readSandboxPreferences(storage);
 		expect(savedPreferences.aiPersona).toMatchObject({
 			identity: {
 				name: "阿桃",
@@ -173,7 +174,7 @@ describe("traits-panel", () => {
 		);
 
 		const rerenderedRoot = document.createElement("div");
-		mountPetConsoleApp(rerenderedRoot, {
+		await mountPetConsoleApp(rerenderedRoot, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -188,12 +189,13 @@ describe("traits-panel", () => {
 	it("copies the current persona text from the traits inspector", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
 			Promise.resolve(),
 		);
 		vi.stubGlobal("navigator", { clipboard: { writeText } });
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -207,7 +209,7 @@ describe("traits-panel", () => {
 		expect(copyAction?.disabled).toBe(false);
 
 		copyAction?.click();
-		await Promise.resolve();
+		await flushMicrotasks(12);
 
 		expect(writeText).toHaveBeenCalledWith(
 			expect.stringContaining("名称：猫娘小Z"),
@@ -225,9 +227,10 @@ describe("traits-panel", () => {
 		expect(copyAction?.disabled).toBe(true);
 	});
 
-	it("renders full read-only persona fields and clamps them to the available row height", () => {
+	it("renders full read-only persona fields and clamps them to the available row height", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const getBoundingClientRectSpy = vi
 			.spyOn(HTMLElement.prototype, "getBoundingClientRect")
 			.mockImplementation(function getMockRect(this: HTMLElement) {
@@ -244,7 +247,7 @@ describe("traits-panel", () => {
 				return { height: 0 } as DOMRect;
 			});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -288,12 +291,14 @@ describe("traits-panel", () => {
 		soulInput.value = "短人设";
 		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
 
+		await flushMicrotasks(12);
 		expect(soulValue?.textContent).toBe("短人设");
 	});
 
 	it("saves uploaded square avatars and rejects non-square images", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		const imageDimensions = new Map<string, { width: number; height: number }>();
 
 		class MockFileReader {
@@ -355,7 +360,7 @@ describe("traits-panel", () => {
 		vi.stubGlobal("FileReader", MockFileReader);
 		vi.stubGlobal("Image", MockImage);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -398,7 +403,8 @@ describe("traits-panel", () => {
 		expect(root.querySelector("[data-traits-avatar-status]")?.textContent).toBe(
 			"",
 		);
-		expect(loadPetPreferences(storage).aiPersona?.identity.avatarSrc).toBe(
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).aiPersona?.identity.avatarSrc).toBe(
 			"data:image/webp;base64,SQUARE",
 		);
 		expect(
@@ -413,7 +419,8 @@ describe("traits-panel", () => {
 
 		root.querySelector<HTMLButtonElement>("[data-traits-avatar-reset]")?.click();
 
-		expect(loadPetPreferences(storage).aiPersona?.identity.avatarSrc).toBeUndefined();
+		await flushMicrotasks(12);
+		expect(readSandboxPreferences(storage).aiPersona?.identity.avatarSrc).toBeUndefined();
 		expect(
 			root
 				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")
@@ -427,9 +434,10 @@ describe("traits-panel", () => {
 		).toBe(true);
 	});
 
-	it("renders the active suite idle visual in the traits preview stage", () => {
+	it("renders the active suite idle visual in the traits preview stage", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		savePetPreferences(storage, {
 			petScale: 1,
@@ -439,7 +447,7 @@ describe("traits-panel", () => {
 			dividerPercent: 50,
 		});
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -453,8 +461,9 @@ describe("traits-panel", () => {
 		).toContain("/ganyu-idle.webp");
 	});
 
-	it("folds existing sectioned AI persona data into compact editable text", () => {
+	it("folds existing sectioned AI persona data into compact editable text", async () => {
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 		storage.setItem(
 			PREFERENCES_KEY,
 			JSON.stringify({
@@ -490,7 +499,7 @@ describe("traits-panel", () => {
 		);
 		const root = document.createElement("div");
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
@@ -536,7 +545,8 @@ describe("traits-panel", () => {
 		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
 		memorySummaryInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		const savedPreferences = loadPetPreferences(storage);
+		await flushMicrotasks(12);
+		const savedPreferences = readSandboxPreferences(storage);
 		expect(savedPreferences.aiPersona).toMatchObject({
 			identity: {
 				name: "夜巡狐",
@@ -550,9 +560,10 @@ describe("traits-panel", () => {
 		);
 	});
 
-	it("honors the requested pet-traits section from the url", () => {
+	it("honors the requested pet-traits section from the url", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
 
 		window.history.replaceState(
 			{},
@@ -560,7 +571,7 @@ describe("traits-panel", () => {
 			"http://localhost:3000/?view=console&section=traits",
 		);
 
-		mountPetConsoleApp(root, {
+		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
