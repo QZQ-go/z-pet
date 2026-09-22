@@ -3,7 +3,8 @@ mod platform;
 
 use commands::{
     ai, app_data_assets, assistant, backup, chat_database, diagnostics, diagnostics_database,
-    gallery_import, hatch_tasks, native_pet_surface, preferences, presence, suite_package, window,
+    e2e, gallery_import, hatch_tasks, native_pet_surface, preferences, presence, suite_package,
+    window,
 };
 use std::sync::Arc;
 use tauri::{Manager, Url};
@@ -24,6 +25,41 @@ fn chat_transport_smoke_url() -> Url {
         Url::parse("tauri://localhost/index.html?view=chat-transport-smoke")
             .expect("chat transport smoke app URL must be valid")
     }
+}
+
+/// ZP-2026-0069：隔离 E2E——`ZPET_PREFERENCES_E2E=1` 时主窗口导航到
+/// e2e-preferences view（bootstrap → 采集 → `e2e_report_result`）。
+/// `ZPET_PREFERENCES_E2E_ACTION` / `ZPET_PREFERENCES_E2E_VALUE` 透传动作参数。
+fn should_run_preferences_e2e() -> bool {
+    std::env::var("ZPET_PREFERENCES_E2E").as_deref() == Ok("1")
+}
+
+fn preferences_e2e_url() -> Url {
+    let action = std::env::var("ZPET_PREFERENCES_E2E_ACTION").unwrap_or_else(|_| "read".into());
+    let mut query = format!("view=e2e-preferences&action={}", urlencode(&action));
+    if let Ok(value) = std::env::var("ZPET_PREFERENCES_E2E_VALUE") {
+        query.push_str(&format!("&value={}", urlencode(&value)));
+    }
+
+    let base = if cfg!(dev) {
+        "http://localhost:1420/"
+    } else {
+        "tauri://localhost/index.html"
+    };
+    Url::parse(&format!("{}?{}", base, query)).expect("preferences e2e URL must be valid")
+}
+
+fn urlencode(value: &str) -> String {
+    value
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
+                character.to_string()
+            } else {
+                format!("%{:02X}", character as u8)
+            }
+        })
+        .collect()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -101,6 +137,14 @@ pub fn run() {
                     let _ = main_window.set_focus();
                 }
             }
+            if should_run_preferences_e2e() {
+                if let Some(main_window) = app.get_webview_window("main") {
+                    main_window.navigate(preferences_e2e_url())?;
+                    let _ = main_window.set_always_on_top(false);
+                    let _ = main_window.set_decorations(true);
+                    let _ = main_window.show();
+                }
+            }
             if let Err(error) = window::restore_main_window_position(app) {
                 diagnostics::append_native_diagnostic_event(
                     "startup-window-restore",
@@ -135,6 +179,7 @@ pub fn run() {
             window::cursor_position,
             window::activate_native_app,
             window::exit_app,
+            e2e::e2e_report_result,
             window::read_pet_window_state,
             window::write_pet_window_state,
             window::sync_pet_window_frame,

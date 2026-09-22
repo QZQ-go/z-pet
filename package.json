@@ -24,6 +24,7 @@
     "docs:check": "node ops/check-docs-health.mjs",
     "docs:index": "node ops/docs-task-index.mjs --write",
     "ops:measure-visible-pet-performance": "node ops/measure-visible-pet-performance.mjs",
+    "ops:preferences-e2e": "node ops/run-preferences-e2e.mjs",
     "ops:perf-monitor": "node tools/z-pet-perf-monitor/src/cli.mjs",
     "ops:run-mac-idle-profile-matrix": "node ops/run-mac-idle-profile-matrix.mjs",
     "ops:convert-legacy-zpet": "node ops/convert-legacy-zpet.mjs",

@@ -1,0 +1,274 @@
+#!/usr/bin/env node
+// ZP-2026-0069：Preferences 隔离 E2E。
+//
+// 用临时 identifier（com.qzq.zpet.e2e）构建 debug 包并交替以 packaged origin
+// 与 dev origin 启动，验证两者读写同一 AppLocalData canonical：
+//   1. packaged 读（bootstrap ready，记录 revision R0）
+//   2. packaged 写（set-divider=62，CAS 提交）
+//   3. packaged 再读（revision 增长、divider 保持 62）
+//   4. dev origin 读（http://localhost:1420 origin）读到同一 revision 与 62
+// 全程使用隔离 AppLocalData（e2e identifier），结束清理；不触碰真实
+// com.qzq.zpet 用户数据。结果以 ZPET_E2E_RESULT: JSON 行输出。
+
+import { spawn } from "node:child_process";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+
+// cargo 不在默认 PATH 时（常见安装位置）补上，避免 tauri CLI 找不到工具链。
+const cargoBin = join(homedir(), ".cargo", "bin");
+if (cargoBin && !process.env.PATH?.includes(cargoBin)) {
+	process.env.PATH = `${cargoBin}:${process.env.PATH ?? ""}`;
+}
+
+const REPO_ROOT = resolve(new URL(".", import.meta.url).pathname, "..");
+const TAURI_CONF = join(REPO_ROOT, "src-tauri", "tauri.conf.json");
+const E2E_IDENTIFIER = "com.qzq.zpet.e2e";
+const E2E_APP_DATA = join(
+	homedir(),
+	"Library",
+	"Application Support",
+	E2E_IDENTIFIER,
+);
+const DEBUG_BINARY = join(REPO_ROOT, "src-tauri", "target", "debug", "z-pet");
+const RESULT_PREFIX = "ZPET_E2E_RESULT:";
+const BUILD_TIMEOUT_MS = 15 * 60 * 1000;
+const RUN_TIMEOUT_MS = 120_000;
+
+function log(message) {
+	console.log(`[preferences-e2e] ${message}`);
+}
+
+function run(command, args, options = {}) {
+	return new Promise((resolveRun, rejectRun) => {
+		const child = spawn(command, args, {
+			cwd: REPO_ROOT,
+			stdio: ["ignore", "pipe", "pipe"],
+			env: { ...process.env, ...options.env },
+			detached: options.detached === true,
+		});
+		let stdout = "";
+		let stderr = "";
+		const timer = setTimeout(() => {
+			child.kill("SIGKILL");
+			rejectRun(new Error(`command timed out: ${command} ${args.join(" ")}`));
+		}, options.timeoutMs ?? RUN_TIMEOUT_MS);
+
+		child.stdout.on("data", (chunk) => {
+			stdout += chunk;
+			if (options.onStdoutLine) {
+				for (const line of String(chunk).split("\n")) {
+					options.onStdoutLine(line);
+				}
+			}
+		});
+		child.stderr.on("data", (chunk) => {
+			stderr += chunk;
+		});
+		child.on("error", (error) => {
+			clearTimeout(timer);
+			rejectRun(error);
+		});
+		child.on("close", (code) => {
+			clearTimeout(timer);
+			if (code === 0 || options.acceptAnyExit) {
+				resolveRun({ stdout, stderr });
+			} else {
+				rejectRun(new Error(`command failed (${code}): ${command} ${args.join(" ")}\n${stderr.slice(-2000)}`));
+			}
+		});
+	});
+}
+
+function killProcessGroup(child) {
+	try {
+		process.kill(-child.pid, "SIGTERM");
+	} catch {
+		child.kill("SIGTERM");
+	}
+}
+
+function runE2eBinary(action, value) {
+	const env = {
+		ZPET_PREFERENCES_E2E: "1",
+		ZPET_PREFERENCES_E2E_ACTION: action,
+		ZPET_E2E_EXIT: "1",
+	};
+	if (value !== undefined) {
+		env.ZPET_PREFERENCES_E2E_VALUE = value;
+	}
+
+	return new Promise((resolveRun, rejectRun) => {
+		let result = null;
+		const child = spawn(DEBUG_BINARY, [], {
+			cwd: REPO_ROOT,
+			stdio: ["ignore", "pipe", "pipe"],
+			env: { ...process.env, ...env },
+		});
+		const timer = setTimeout(() => {
+			killProcessGroup(child);
+			rejectRun(new Error(`e2e run timed out: action=${action}`));
+		}, RUN_TIMEOUT_MS);
+
+		child.stdout.on("data", (chunk) => {
+			for (const line of String(chunk).split("\n")) {
+				const marker = line.indexOf(RESULT_PREFIX);
+				if (marker >= 0) {
+					try {
+						result = JSON.parse(line.slice(marker + RESULT_PREFIX.length).trim());
+					} catch {
+						// 结果行解析失败时保持 null，最终按缺失处理。
+					}
+				}
+			}
+		});
+		child.on("error", (error) => {
+			clearTimeout(timer);
+			rejectRun(error);
+		});
+		child.on("close", () => {
+			clearTimeout(timer);
+			if (result) {
+				resolveRun(result);
+			} else {
+				rejectRun(new Error(`no ${RESULT_PREFIX} line captured for action=${action}`));
+			}
+		});
+	});
+}
+
+function runE2eDevOrigin() {
+	return new Promise((resolveRun, rejectRun) => {
+		let result = null;
+		let settled = false;
+		const child = spawn("npx", ["tauri", "dev"], {
+			cwd: REPO_ROOT,
+			stdio: ["ignore", "pipe", "pipe"],
+			env: {
+				...process.env,
+				ZPET_PREFERENCES_E2E: "1",
+				ZPET_PREFERENCES_E2E_ACTION: "read",
+			},
+			detached: true,
+		});
+		const finish = (error, value) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			killProcessGroup(child);
+			if (error) rejectRun(error);
+			else resolveRun(value);
+		};
+		const timer = setTimeout(() => {
+			finish(new Error("dev-origin e2e run timed out"));
+		}, BUILD_TIMEOUT_MS);
+
+		child.stdout.on("data", (chunk) => {
+			for (const line of String(chunk).split("\n")) {
+				const marker = line.indexOf(RESULT_PREFIX);
+				if (marker >= 0 && !result) {
+					try {
+						result = JSON.parse(line.slice(marker + RESULT_PREFIX.length).trim());
+						finish(null, result);
+					} catch {
+						// 等待下一条可解析结果行。
+					}
+				}
+			}
+		});
+		child.stderr.on("data", () => {
+			// tauri dev 的构建进度走 stderr，忽略。
+		});
+		child.on("error", (error) => finish(error));
+	});
+}
+
+function assert(condition, message) {
+	if (!condition) {
+		throw new Error(`assertion failed: ${message}`);
+	}
+	log(`ok: ${message}`);
+}
+
+async function main() {
+	if (process.platform !== "darwin") {
+		throw new Error("preferences e2e currently targets macOS (AppLocalData layout)");
+	}
+
+	const originalConf = readFileSync(TAURI_CONF, "utf8");
+	let restored = false;
+	const restoreConf = () => {
+		if (!restored) {
+			restored = true;
+			writeFileSync(TAURI_CONF, originalConf);
+			log("tauri.conf.json restored");
+		}
+	};
+	process.on("exit", restoreConf);
+	process.on("SIGINT", () => {
+		restoreConf();
+		process.exit(130);
+	});
+	process.on("SIGTERM", () => {
+		restoreConf();
+		process.exit(143);
+	});
+
+	// 1. 临时 identifier + 清理隔离 AppLocalData。
+	const conf = JSON.parse(originalConf);
+	assert(conf.identifier === "com.qzq.zpet", "production identifier snapshot");
+	writeFileSync(TAURI_CONF, JSON.stringify({ ...conf, identifier: E2E_IDENTIFIER }, null, 2));
+	log(`identifier switched to ${E2E_IDENTIFIER}`);
+
+	if (existsSync(E2E_APP_DATA)) {
+		rmSync(E2E_APP_DATA, { recursive: true, force: true });
+		log("isolated AppLocalData cleaned");
+	}
+
+	try {
+		// 2. debug 构建（no-bundle；产物即 dev profile 二进制）。
+		if (!existsSync(DEBUG_BINARY)) {
+			log("building debug binary (first run may take a while)...");
+		}
+		await run("npx", ["tauri", "build", "--debug", "--no-bundle"], { timeoutMs: BUILD_TIMEOUT_MS });
+		assert(existsSync(DEBUG_BINARY), "debug binary exists");
+
+		// 3. packaged origin：读 → 写 → 再读。
+		const firstRead = await runE2eBinary("read");
+		assert(firstRead.status === "ready", `packaged first read ready (got ${firstRead.status})`);
+		const revision0 = firstRead.revision;
+		assert(typeof revision0 === "number", `initial revision is numeric (${revision0})`);
+
+		const write = await runE2eBinary("set-divider", "62");
+		assert(write.status === "write-committed", `divider write committed (got ${write.status})`);
+		assert(write.dividerPercent === 62, "divider persisted as 62");
+
+		const secondRead = await runE2eBinary("read");
+		assert(secondRead.status === "ready", "packaged second read ready");
+		assert(secondRead.revision === revision0 + 1, `revision advanced exactly once (${revision0} -> ${secondRead.revision})`);
+		assert(secondRead.dividerPercent === 62, "packaged reload keeps divider 62");
+
+		// 4. dev origin（http://localhost:1420）读同一 canonical。
+		const devRead = await runE2eDevOrigin();
+		assert(devRead.status === "ready", `dev-origin read ready (got ${devRead.status})`);
+		assert(devRead.revision === secondRead.revision, `dev origin reads same revision (${devRead.revision} === ${secondRead.revision})`);
+		assert(devRead.dividerPercent === 62, "dev origin reads divider 62");
+		assert(devRead.activeSuiteId === secondRead.activeSuiteId, "dev origin reads same active suite");
+
+		// 5. 隔离 profile 只含 e2e identifier 数据。
+		assert(existsSync(join(E2E_APP_DATA, "state", "preferences.json")), "canonical exists in isolated AppLocalData");
+
+		log("ALL CHECKS PASSED");
+	} finally {
+		if (existsSync(E2E_APP_DATA)) {
+			rmSync(E2E_APP_DATA, { recursive: true, force: true });
+			log("isolated AppLocalData removed");
+		}
+		restoreConf();
+	}
+}
+
+main().catch((error) => {
+	console.error(`[preferences-e2e] FAILED: ${error.message}`);
+	process.exit(1);
+});

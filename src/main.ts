@@ -52,6 +52,16 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 		return mountChatTransportSmokeView;
 	}
 
+	if (view === "e2e-preferences") {
+		const { mountE2ePreferencesView } = await import(
+			"./bootstrap/e2e-preferences-view"
+		);
+
+		return (root) => {
+			void mountE2ePreferencesView(root);
+		};
+	}
+
 	if (view === "lab") {
 		const { mountLabView } = await import("./bootstrap/lab-view");
 
