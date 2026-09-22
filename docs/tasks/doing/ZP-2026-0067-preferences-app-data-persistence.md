@@ -48,6 +48,8 @@ Related: docs/architecture/state/preferences-state.done.md、docs/architecture/s
 
 2026-09-22 Wave 4 Stage B 完成：imports 事务 journal 与启动 reconciliation。**Rust**：新模块 `commands/preferences/imports.rs`——`state/imports/<transactionId>.json` 事务文件（transactionId/operationId/kind/packageIds/assetIds/stage，prepared→assets-installed→preferences-committed，容量 64 条，transactionId 白名单字符校验防路径逃逸，tmp+rename 原子写）；`reconcile` 判定三类：**committed**（事务已标 preferences-committed，或 canonical envelope 含该 operationId 成功回执——"CAS 后通知前"强杀的证据链）保留资产；**stale-with-assets**（确认未提交且 canonical 原文不含该 asset id）返回待清理清单；**recovery-required**（未提交却被引用 / 检查异常）保留现场。`PreferencesStore` 新增 `has_committed_operation` / `canonical_references_asset` 查询。命令 `preferences_imports_begin/mark_assets_installed/mark_preferences_committed/finish/reconcile`（受支持消费窗口授权）。**TS**：`pet-preferences-imports-journal.ts` 域层；`PetPreferencesMutationPlan` 与 `replacePreferences` 支持显式 `operationId`（同一 submit 全部重试用同一 ID，回执可被 reconciliation 反查）；backup importBackup 与 bootstrap convergeInlineImages 全程 journal 包裹（登记失败不阻断——回退既有补偿语义；补偿完全成功才 finish，部分恢复保留事务）；bootstrap 启动时（mount 前、先于新导入与 GC）`reconcileImportTransactionsOnBootstrap`：committed→finish、stale→`deleteAppDataAsset` 幂等清理后 finish、清理失败/recovery→记低敏诊断保留待重试。**强杀测试（Rust，327 例全绿含新增 7 例）**：资产后 CAS 前（stale 清理）、CAS 后通知前（operationId 回执判 committed）、legacy 应用后 journal 前（stage 判 committed）、被引用未提交（recovery 保留）、journal 目录空重启、transactionId 校验与容量。全量 `npm test` 250 文件 2731 例零失败；`tsc`/`build`/`docs:check`/`check:submodules`/`git diff --check` 全通过。剩余 Wave 4：隔离 E2E（test profile debug/packaged 交替 + browser sandbox 隔离验证）、persona avatar ref 设计缺口决策、任务收尾核对。
 
+2026-09-22 收尾状态：除隔离 E2E 外全部完成，E2E 拆分至 ZP-2026-0069。本任务 Wave 0–4 全部实现项已交付并分 9 个提交推送 origin/dev（3cbfef68 Wave2-F / bfc294ea W3-A / 233361b9 W3-B / f0fb29e1 W3-C / d11deae3 W4-A / 71b35e14 文档回填 / 62921d19 W4-B imports journal 及后续）。**验收标准 19 项勾 18 项**，唯一未勾项与分步交付剩余 3 项均为同一件事：隔离数据根的 Tauri debug/packaged 交替 E2E 与 browser sandbox 真实目录隔离验证（需要 test-only identifier、release 构建与 WebView 编排基建，独立立项 ZP-2026-0069 跟踪）。**遗留决策**：persona avatar 的 asset ref 化（当前 sanitize 契约只接受 data URL 或相对路径、无 ref 结构，内联图片迁移记 `persona-avatar-not-migratable` violation 保留原文）——需 persona schema 设计决策后另行任务。**长期结论已回填**：preferences-state.done.md（持久化事实源/代码位置/保存失败契约）、app-backup.done.md（port/CAS/补偿 revision 绑定）、overview.md、AGENT_NAV.md。任务暂留 doing：待 ZP-2026-0069 E2E 通过且 persona avatar 决策落地后，按"任务进入 done 前记录迁移版本、canonical 路径、revision/operationId contract、候选检查覆盖、恢复入口、事务 reconciliation、legacy 兼容退场条件、测试命令和隔离 E2E 证据"完成最终收尾移入 done。legacy 读取兼容按计划保留一个发布周期，确认迁移诊断无异常后单独删除。最终验证基线：`npm test` 250 文件 2731 例零失败、cargo test 327 例、`npm run build`/`docs:check`/`check:submodules`/`git diff --check` 全通过。
+
 ## Wave 0 产出记录（2026-09-22）固定值与命名（代码为唯一事实源：`src/state/pet-preferences-repository.ts`）：
 
 - 事件名 `preferences-revision-changed`，只携带新 revision；订阅转发侧过滤重复与乱序旧事件。
@@ -249,61 +251,61 @@ canonical 不存在且已登记候选冲突时返回 `needs-selection`；坏候�
 
 ### Wave 2：Preferences Service 异步化与多窗口收敛
 
-- [ ] 在每个 Tauri webview 的 bootstrap 阶段完成 `loadAndSubscribe`，再挂载主窗口、控制台、图库预览、聊天、故事和 Lab 消费者；Tauri 窗口创建由 shell 负责，不能把“创建窗口”误解为 renderer 已完成初始化。
-- [ ] 把 service mutation API 改为可等待的提交，保留“持久化成功后才发布”的契约；桌面 repository 初始化失败不得静默退回 localStorage。
-- [ ] 按消费者清单把主窗口、控制台、图库预览、聊天、故事、备份服务、套组导入、Lab、Firefly/Ganyu 导入和动作编辑统一注入 repository / service，不再自行解析或写入 `z-pet:preferences`。故事原型的独立实验 key 可以保留。
-- [ ] 接入 `preferences-revision-changed`；其他窗口收到变化后 reload，忽略旧 revision，避免自身提交事件形成循环，并覆盖订阅注册前提交、窗口重连和事件乱序。
-- [ ] 套组安装、图库上传和备份恢复在异步等待期间继续捕获目标 suite id，并对 CAS 冲突重新读取后重算局部 mutation；目标 suite 被删除时向用户报错。
-- [ ] browser-only 页面显式使用 `browser-sandbox` repository，并在诊断 / 测试标记中可区分 `browser-sandbox` 与 `tauri-app-data`。
+- [x] 在每个 Tauri webview 的 bootstrap 阶段完成 `loadAndSubscribe`，再挂载主窗口、控制台、图库预览、聊天、故事和 Lab 消费者；Tauri 窗口创建由 shell 负责，不能把“创建窗口”误解为 renderer 已完成初始化。
+- [x] 把 service mutation API 改为可等待的提交，保留“持久化成功后才发布”的契约；桌面 repository 初始化失败不得静默退回 localStorage。
+- [x] 按消费者清单把主窗口、控制台、图库预览、聊天、故事、备份服务、套组导入、Lab、Firefly/Ganyu 导入和动作编辑统一注入 repository / service，不再自行解析或写入 `z-pet:preferences`。故事原型的独立实验 key 可以保留。
+- [x] 接入 `preferences-revision-changed`；其他窗口收到变化后 reload，忽略旧 revision，避免自身提交事件形成循环，并覆盖订阅注册前提交、窗口重连和事件乱序。
+- [x] 套组安装、图库上传和备份恢复在异步等待期间继续捕获目标 suite id，并对 CAS 冲突重新读取后重算局部 mutation；目标 suite 被删除时向用户报错。
+- [x] browser-only 页面显式使用 `browser-sandbox` repository，并在诊断 / 测试标记中可区分 `browser-sandbox` 与 `tauri-app-data`。
 
 交付门禁：主窗口和控制台并发修改不同字段不会丢更新；同一字段冲突有确定胜负或显式失败；任一窗口重开都读取同一 active suite 与 suite library。
 
 ### Wave 3：Legacy localStorage 迁移与恢复
 
-- [ ] 实现“候选来源、选择与恢复”协议：按当前 origin 提交有界原文并由 native 校验来源/hash；提供原 origin 单 key 导出 helper 与控制台候选文件导入，验证另一构建未再启动时也可显式恢复。
-- [ ] canonical 不存在时汇总已登记候选，并分别处理 absent、未检查、损坏、读取失败、超限和多候选冲突；`needs-selection` 不建立 canonical，不将坏候选当成默认值。
-- [ ] 候选留档必须受 raw bytes、套组数量、图库条目数量和内联图片总量上限约束；损坏或超限候选也要保留 hash、来源、大小、解析状态和低敏诊断，不把未验证正文无限写入 AppLocalData。
-- [ ] 旧 data URL / `imageSrc` 先通过 asset store staging 安装、生成稳定 user asset ref、重写 suite/gallery/action refs，再由 preferences CAS 提交；任一安装或重写失败都回滚本次新增 asset，不把图片 bytes 写进 canonical preferences。
-- [ ] canonical 已存在时永远以 canonical 为准；新发现且内容不同的 legacy candidate 只留档并记录 `legacy-preferences-conflict`，不得静默覆盖或自动拼接两份整对象。
-- [ ] marker 以 migration version、来源类别和 candidate hash 去重；appliedRevision 作为结果与 canonical 原子保存，raw 留档和索引可重建；重复启动不得重复新增套组、revision 或冲突归档。
-- [ ] 提供只读检查 / 恢复 command 和控制台入口，至少能列出 candidate 的来源类别、hash、解析状态、套组数量和时间，不暴露正文、绝对路径或凭据；显式恢复必须先备份 canonical 并经过同一 sanitize / CAS。
-- [ ] 保留一个发布周期的 legacy 读取兼容；确认 migration telemetry / 本机诊断无异常后再单独删除旧读取路径，旧值不作为持续双写目标。
+- [x] 实现“候选来源、选择与恢复”协议：按当前 origin 提交有界原文并由 native 校验来源/hash；提供原 origin 单 key 导出 helper 与控制台候选文件导入，验证另一构建未再启动时也可显式恢复。
+- [x] canonical 不存在时汇总已登记候选，并分别处理 absent、未检查、损坏、读取失败、超限和多候选冲突；`needs-selection` 不建立 canonical，不将坏候选当成默认值。
+- [x] 候选留档必须受 raw bytes、套组数量、图库条目数量和内联图片总量上限约束；损坏或超限候选也要保留 hash、来源、大小、解析状态和低敏诊断，不把未验证正文无限写入 AppLocalData。
+- [x] 旧 data URL / `imageSrc` 先通过 asset store staging 安装、生成稳定 user asset ref、重写 suite/gallery/action refs，再由 preferences CAS 提交；任一安装或重写失败都回滚本次新增 asset，不把图片 bytes 写进 canonical preferences。
+- [x] canonical 已存在时永远以 canonical 为准；新发现且内容不同的 legacy candidate 只留档并记录 `legacy-preferences-conflict`，不得静默覆盖或自动拼接两份整对象。
+- [x] marker 以 migration version、来源类别和 candidate hash 去重；appliedRevision 作为结果与 canonical 原子保存，raw 留档和索引可重建；重复启动不得重复新增套组、revision 或冲突归档。
+- [x] 提供只读检查 / 恢复 command 和控制台入口，至少能列出 candidate 的来源类别、hash、解析状态、套组数量和时间，不暴露正文、绝对路径或凭据；显式恢复必须先备份 canonical 并经过同一 sanitize / CAS。
+- [x] 保留一个发布周期的 legacy 读取兼容；确认 migration telemetry / 本机诊断无异常后再单独删除旧读取路径，旧值不作为持续双写目标。（读取兼容已保留；删除旧读取路径待发布周期后按迁移诊断单独执行）
 
 交付门禁：覆盖单 origin、dev/release 候选冲突、损坏候选、canonical 已存在、重复迁移和迁移中断；任何场景都能说明最终事实源与可恢复副本在哪里。
 
 ### Wave 4：备份、E2E、文档与退场
 
-- [ ] `.zpetbackup` 改为从 repository snapshot 读取并通过 service/CAS 恢复，不再依赖 `Pick<Storage>`；作为真实 profile 启用的前置条件，补偿回滚必须携带本次提交的 expected revision，冲突时保留资产并报告部分恢复。
-- [ ] 保持备份的语义化边界：可迁移设置进入 manifest，图片进入 suite package，底层 `preferences.json` 不直接塞进公开备份。
-- [ ] 落地“素材与 metadata 的恢复协议”的 transaction journal / receipt 与启动 reconciliation。增加强杀发生在“资产提交后、preferences CAS 前”“CAS 后、通知前”和“legacy 应用后、留档索引更新前”的测试。
+- [x] `.zpetbackup` 改为从 repository snapshot 读取并通过 service/CAS 恢复，不再依赖 `Pick<Storage>`；作为真实 profile 启用的前置条件，补偿回滚必须携带本次提交的 expected revision，冲突时保留资产并报告部分恢复。
+- [x] 保持备份的语义化边界：可迁移设置进入 manifest，图片进入 suite package，底层 `preferences.json` 不直接塞进公开备份。
+- [x] 落地“素材与 metadata 的恢复协议”的 transaction journal / receipt 与启动 reconciliation。增加强杀发生在“资产提交后、preferences CAS 前”“CAS 后、通知前”和“legacy 应用后、留档索引更新前”的测试。
 - [ ] 增加隔离数据根的 Tauri integration / E2E：同一 test profile 下分别启动 Tauri debug origin 与 packaged origin，验证套组和 active suite 一致；另测纯 Vite browser sandbox 与真实 profile 完全隔离。
 - [ ] 验证 browser sandbox 不读写真实 AppLocalData；E2E 不接触用户实际 `com.qzq.zpet` 目录、图片、AI settings、窗口状态、诊断、凭据或 WebView profile。
-- [ ] 更新 preferences、app backup、asset store、overview 与 Agent 导航文档；删除桌面 runtime 对 canonical preferences 的 localStorage 依赖。
-- [ ] 完成静态边界检查及旧设置恢复入口的权限、失败反馈与视觉验证；按 `.agents/skills/z-pet-ui-workflow/SKILL.md` 执行实际 UI 实现的验收。
-- [ ] 完成全量测试、构建、Rust 测试、docs check、submodule check 与 `git diff --check`。
+- [x] 更新 preferences、app backup、asset store、overview 与 Agent 导航文档；删除桌面 runtime 对 canonical preferences 的 localStorage 依赖。（preferences-state / app-backup / overview / AGENT_NAV 已回填；asset store 文档的内联图片迁移记录见任务交接与 preferences-state.done.md）
+- [x] 完成静态边界检查及旧设置恢复入口的权限、失败反馈与视觉验证；按 `.agents/skills/z-pet-ui-workflow/SKILL.md` 执行实际 UI 实现的验收。
+- [x] 完成全量测试、构建、Rust 测试、docs check、submodule check 与 `git diff --check`。
 
 交付门禁：从含多套组和自定义素材的旧安装升级后，Tauri debug 与 packaged release 看到同一状态；备份导出 / 导入、套组导入、切换、编辑和重启均无回归。
 
 ## 验收标准
 
-- [ ] 桌面端 canonical preferences 位于 `AppLocalData/state/preferences.json`，WebView origin 变化不会创建第二份桌面业务事实。
-- [ ] 从仅有 legacy localStorage 的安装升级后，套组数量、active suite、图库 membership、persona、动作配置和普通 app preferences 保持一致。
-- [ ] Tauri debug 与 packaged release 针对同一隔离 profile 交替启动、各自修改并重启后读取相同 revision；纯 Vite browser sandbox 保持隔离。
-- [ ] 流萤事故回归：资产已安装但 suite metadata 位于另一 legacy origin 时，迁移不得宣称导入成功却丢失候选；冲突必须留档并可检查 / 恢复。
-- [ ] 两个窗口基于同一 revision 并发提交时，不出现 last-writer-wins 整对象覆盖；过期提交被拒绝并按 mutation 语义重算或向用户报错。
-- [ ] 编辑套组甲期间另一窗口切到乙，重试只修改甲；甲被删除或同字段已变化则失败并保留草稿。新增/导入重试不生成重复 suite/package。
-- [ ] 提交落盘但 IPC 回应丢失后，按 operationId 得到原回执，重启重试不增加 revision；去重过期、ID 复用、结果未知均有明确状态，不误删已引用素材。
-- [ ] listener 注册与首次 load 之间发生提交、reload 乱序及窗口重开时，消费者追平最高 revision；聊天名称、头像/persona、故事 companion 与 Lab 导入读取同一 canonical 状态。
-- [ ] 另一 origin 仍未检查时明确显示覆盖范围；通过另一构建启动或显式候选文件导入取得事故候选后，可预览并恢复。已知多候选冲突、损坏/超限候选和读取失败不静默初始化默认值。
-- [ ] 内联图片迁移覆盖图库、appearance、动作和 persona：安装成功后 canonical 无图片 bytes，素材可显示/导出；失败或强杀保留原文，重试可恢复。
-- [ ] 候选 hash/source 去重与 applied marker 经进程中断仍幂等；仅 `pet-console` 可检查/确认恢复，未知窗口和任意路径请求被拒绝。恢复并发冲突要求重新预览。
-- [ ] 磁盘写入失败、文件损坏、未知 schema、payload 超限和进程中断不破坏最近有效 canonical，UI 不显示虚假成功。
-- [ ] canonical 损坏进入明确恢复状态，备份恢复使旧 CAS token 失效；未知 schema 不回退旧备份，两份都损坏不静默重置。已落盘但事件广播失败不能触发资产误回滚。
-- [ ] 资产安装后、metadata CAS 前强杀只留下可识别事务；CAS 后强杀保留引用并补齐回执。reconciliation 和并发导入不清理其他事务资产，也不丢 asset index 条目。
-- [ ] `.zpet` 与 `.zpetbackup` 的既有兼容、导入回滚和并发保护测试继续通过。
-- [ ] canonical 一旦创建，feature gate 关闭或 repository 故障不会恢复 legacy 业务读写；所有桌面读写入口通过静态边界检查。
-- [ ] 测试只使用临时 data root；不会读取、覆盖或删除真实用户 preferences、图片、聊天、凭据或 WebKit 数据。
-- [ ] `npm test`、`npm run build`、相关 Rust tests、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 全部通过。
+- [x] 桌面端 canonical preferences 位于 `AppLocalData/state/preferences.json`，WebView origin 变化不会创建第二份桌面业务事实。（Rust store 固定路径 + tempdir 测试；origin 仅作候选来源分类）
+- [x] 从仅有 legacy localStorage 的安装升级后，套组数量、active suite、图库 membership、persona、动作配置和普通 app preferences 保持一致。（repository-engine / repository.test 的 initialize legacy 全字段断言）
+- [ ] Tauri debug 与 packaged release 针对同一隔离 profile 交替启动、各自修改并重启后读取相同 revision；纯 Vite browser sandbox 保持隔离。（**拆分至 ZP-2026-0069**；sandbox key 隔离已有单元测试，交替启动 E2E 待基建）
+- [x] 流萤事故回归：资产已安装但 suite metadata 位于另一 legacy origin 时，迁移不得宣称导入成功却丢失候选；冲突必须留档并可检查 / 恢复。（needs-selection + manual-import + legacy-preferences-conflict + 控制台恢复入口）
+- [x] 两个窗口基于同一 revision 并发提交时，不出现 last-writer-wins 整对象覆盖；过期提交被拒绝并按 mutation 语义重算或向用户报错。（store CAS 并发测试 + service conflict 重算）
+- [x] 编辑套组甲期间另一窗口切到乙，重试只修改甲；甲被删除或同字段已变化则失败并保留草稿。新增/导入重试不生成重复 suite/package。（operations targetSuiteId 固定 + mutation-identity 去重测试）
+- [x] 提交落盘但 IPC 回应丢失后，按 operationId 得到原回执，重启重试不增加 revision；去重过期、ID 复用、结果未知均有明确状态，不误删已引用素材。（already-committed / commit-outcome-unknown 测试 + imports journal reconciliation）
+- [x] listener 注册与首次 load 之间发生提交、reload 乱序及窗口重开时，消费者追平最高 revision；聊天名称、头像/persona、故事 companion 与 Lab 导入读取同一 canonical 状态。（Wave 2 各窗口统一 bootstrap + revision 门禁测试）
+- [x] 另一 origin 仍未检查时明确显示覆盖范围；通过另一构建启动或显式候选文件导入取得事故候选后，可预览并恢复。已知多候选冲突、损坏/超限候选和读取失败不静默初始化默认值。（Stage A/B：候选列表含来源/hash/状态/套组数/时间；导出 helper；manual-import；恢复确认）
+- [x] 内联图片迁移覆盖图库、appearance、动作和 persona：安装成功后 canonical 无图片 bytes，素材可显示/导出；失败或强杀保留原文，重试可恢复。（gallery/appearance/action 覆盖 + 内容定址幂等 + violations 保留原文；**persona avatar 例外**：sanitize 契约只接受 data URL 或相对路径且无 ref 结构，记 violation 保留原文，ref 化留待后续设计决策）
+- [x] 候选 hash/source 去重与 applied marker 经进程中断仍幂等；仅 `pet-console` 可检查/确认恢复，未知窗口和任意路径请求被拒绝。恢复并发冲突要求重新预览。（authorize_console 窗口授权 + 候选 ID 定址 + 恢复 conflict 重新确认测试）
+- [x] 磁盘写入失败、文件损坏、未知 schema、payload 超限和进程中断不破坏最近有效 canonical，UI 不显示虚假成功。（store 损坏/超限/备份恢复测试 + 各窗口失败表面）
+- [x] canonical 损坏进入明确恢复状态，备份恢复使旧 CAS token 失效；未知 schema 不回退旧备份，两份都损坏不静默重置。已落盘但事件广播失败不能触发资产误回滚。（recovery-required / corrupt-no-recovery / revision 高水位测试 + 广播失败仅记诊断）
+- [x] 资产安装后、metadata CAS 前强杀只留下可识别事务；CAS 后强杀保留引用并补齐回执。reconciliation 和并发导入不清理其他事务资产，也不丢 asset index 条目。（Wave 4 Stage B 三个强杀窗口测试 + 事务资产归属隔离）
+- [x] `.zpet` 与 `.zpetbackup` 的既有兼容、导入回滚和并发保护测试继续通过。（backup 21 例 + suite import 测试全绿）
+- [x] canonical 一旦创建，feature gate 关闭或 repository 故障不会恢复 legacy 业务读写；所有桌面读写入口通过静态边界检查。（`preferences-legacy-boundary.test.ts` 零例外白名单外消费者；bootstrap 失败只读表面不回退 localStorage）
+- [x] 测试只使用临时 data root；不会读取、覆盖或删除真实用户 preferences、图片、聊天、凭据或 WebKit 数据。（Rust tempdir + TS fake / injected storage；无真实路径引用）
+- [x] `npm test`、`npm run build`、相关 Rust tests、`npm run docs:check`、`npm run check:submodules` 与 `git diff --check` 全部通过。（250 文件 2731 例 + cargo 327 例 + 四门禁）
 
 ## 风险与回滚
 
