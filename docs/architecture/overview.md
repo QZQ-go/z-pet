@@ -47,13 +47,16 @@
 当前主要代码位置：
 
 - `src/state/pet-preferences.ts`
+- `src/state/pet-preferences-repository.ts`（repository / revision / CAS 契约）与 `pet-preferences-tauri-repository.ts`（AppLocalData 实现）、`pet-preferences-repository-service.ts`（异步 service）+ `pet-preferences-service-operations.ts`（局部 mutation 层）、`pet-preferences-bootstrap.ts`（各窗口统一 bootstrap）
+- `src/state/pet-preferences-legacy-recovery.ts` 与 `src/console/legacy-recovery-panel.ts`（legacy 候选留档与控制台恢复入口）
+- `src/state/pet-preferences-inline-image-migration.ts`（data URL 内联图片迁移到 asset store）
+- `src-tauri/src/commands/preferences.rs`（native repository 命令）
 - `src/state/pet-appearance-preferences.ts`
-- `src/pet-app.ts`
 - `src/console/app.ts`
 
 长期目标不是让这些文件继续共同拥有整份配置对象，而是逐步收敛成：
 
-- 持久化编解码边界
+- 持久化编解码与 native repository 边界（revision / CAS / 幂等回执）
 - 桌宠套组 / 本机应用状态 / 本机凭据的分层边界
 - 套组图库空间 / 本机素材浏览偏好 / 系统内置素材的分层边界
 - 默认值 / sanitize / migration 边界
@@ -183,10 +186,17 @@
 
 ### 应用状态与偏好设置
 
-- `src/state/pet-preferences.ts`：偏好设置的持久化编解码、默认值、sanitize 与旧路径 re-export 边界
-- `src/state/pet-preferences-types.ts`：偏好设置 schema / type 定义与共享常量
-- `src/state/pet-preferences-service.ts`：in-memory preferences service，对主窗口、控制台和图库预览提供共享配置快照、订阅与局部写回入口
-- `src/state/pet-preferences-service-state.ts`：preferences service 内部的 active suite 更新、复制、删除、图库投影与 snapshot clone helper
+- `src/state/pet-preferences.ts`：public re-export 聚合入口；类型、默认值、sanitize、migration、service state、suite library、package facade、projection 与 storage helper 已下沉到 `src/state/`
+- `src/state/pet-preferences-repository.ts`：repository 接口与 revision / CAS / operationId / legacy 候选契约
+- `src/state/pet-preferences-repository-engine.ts`：repository 语义纯函数基线（fake / browser sandbox 共用）
+- `src/state/pet-preferences-tauri-repository.ts`：Tauri AppLocalData canonical 实现（`AppLocalData/state/preferences.json`，invoke `preferences_*` 命令）
+- `src/state/pet-preferences-browser-sandbox-repository.ts`：纯浏览器开发页的隔离 sandbox（独立 localStorage key，不是桌面事实源）
+- `src/state/pet-preferences-repository-service.ts`：异步 repository service——保存成功后才发布内存快照；提供 snapshot / revision / subscribe / submit
+- `src/state/pet-preferences-service-operations.ts`：结构化局部 mutation（目标套组固定、registry sanitize、冲突重算）
+- `src/state/pet-preferences-bootstrap.ts`：各窗口统一 bootstrap（repository 选择、legacy 初始化、内联图片收敛、needs-selection）
+- `src/state/pet-preferences-legacy-candidate.ts` / `pet-preferences-legacy-recovery.ts` / `pet-preferences-inline-image-migration.ts`：legacy 候选纯函数边界、控制台恢复域层、data URL 图片迁移
+- `src/state/preferences-legacy-boundary.test.ts`：静态边界检查——桌面 runtime 禁止 import Storage 版 preferences API
+- `src/state/pet-preferences-service.ts` / `pet-preferences-service-state.ts`：legacy in-memory service（storage 版；新代码走 repository service + operations）
 - `src/state/pet-appearance-preferences.ts`：主窗口与控制台共享的素材覆写辅助
 - `src/pet-app/layout.ts`：主窗口布局合同与窗口尺寸推导；`src/pet-layout.ts` 仅保留旧路径兼容 re-export
 
@@ -276,7 +286,7 @@
 - `src/main.ts` 是唯一前端入口和轻量 view router，只负责选择主桌宠、控制台、聊天、图库预览或 playground bootstrap
 - `src/pet-app.ts` 是主桌宠窗口组合根，保留 `mountPetApp` 和装配顺序；主桌宠 helper 已下沉到 `src/pet-app/`
 - `src/console/app.ts` 是控制台组合根，保留 `mountPetConsoleApp`、顶层状态创建、重绘和 teardown 接线；面板渲染、render model、section interaction context、局部状态 controller 与事件处理已下沉到 `src/console/`
-- `src/state/pet-preferences.ts` 是 preferences 聚合入口；类型、默认值、sanitize、migration、service state、suite library、package facade、projection 与 storage helper 已下沉到 `src/state/`
+- `src/state/pet-preferences.ts` 是 preferences 聚合入口；类型、默认值、sanitize、migration、service state、suite library、package facade、projection、storage helper 与 repository / service / operations / bootstrap / legacy 迁移体系均已下沉到 `src/state/`，持久化事实源见 `docs/architecture/state/preferences-state.done.md`
 - `src-tauri/src/lib.rs` 是 Tauri builder 与 handler 注册组合根，具体命令在 `src-tauri/src/commands/*`
 
 更完整的当前目录事实、组合根保留判断和后续维护触发条件见 `docs/architecture/codebase-organization.done.md`。

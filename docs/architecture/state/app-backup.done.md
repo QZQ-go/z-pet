@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-20
-> 更新触发：备份格式、范围、凭据迁移或恢复策略变化
+> 最后更新：2026-09-22
+> 更新触发：ZP-2026-0067 Wave 4 备份迁移至 preferences repository port
 
 ## 格式与职责
 
@@ -34,9 +34,11 @@
 
 ## 保存与失败
 
-先验证整个包与凭据，再安装带唯一 packageId 的素材；随后读取最新状态，通过 `AiSettingsStore.replaceState(next, expected)` 显式等待 AI 设置保存，检查偏好是否发生并发变更，再保存套组与偏好，最后完成凭据事务。空白安装才接管当前选择与应用偏好。
+先验证整个包与凭据，再安装带唯一 packageId 的素材；随后经 preferences repository reload 读取最新 canonical，通过 `AiSettingsStore.replaceState(next, expected)` 显式等待 AI 设置保存，再以 CAS 整库替换提交套组与偏好，最后完成凭据事务。空白安装才接管当前选择与应用偏好。
 
-失败时尝试撤回 AI/偏好、本次素材和凭据；回滚前比较当前状态，避免覆盖其他窗口的新修改。AI 与凭据存储新增显式刷新/持久化能力，防止导入后下一次凭据编辑用旧内存快照抹掉新 Key。固定错误文案阻止原始路径、Key 或底层异常进入 UI。
+偏好读写经 `BackupPreferencesPort`（`getSnapshot` / `getRevision` / `replacePreferences` / `reload`，ZP-2026-0067 Wave 4）：导出读 repository snapshot；导入提交走 revision CAS，导入期间的并发修改以 conflict 失败并要求重新导入；补偿回滚绑定导入提交产生的 revision，外部提交后保留其更改、保留资产并报告部分恢复。
+
+失败时尝试撤回 AI/偏好、本次素材和凭据；回滚前比较 revision 与 AI 状态，避免覆盖其他窗口的新修改。AI 与凭据存储新增显式刷新/持久化能力，防止导入后下一次凭据编辑用旧内存快照抹掉新 Key。固定错误文案阻止原始路径、Key 或底层异常进入 UI。
 
 这是一组可回滚的应用操作，并非跨文件与 WebView 存储的崩溃原子事务；进程在保存中被强制终止仍可能留下本次新增数据。正常失败与清理失败必须区分，不报告虚假成功。原有对象不覆盖，重试可用。
 
