@@ -1,10 +1,9 @@
 import {
 	type PetGalleryItem,
 	type PetPreferences,
-	PREFERENCES_KEY,
 } from '../state/pet-preferences';
 import { PET_CONSOLE_UI_CLASSES } from '../console/ui-classes';
-import { createPetPreferencesService } from '../state/pet-preferences-service';
+import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { PET_GALLERY_PREVIEW_STORAGE_KEY } from '../shell/pet-gallery-preview-window';
 
 interface GalleryPreviewPayload {
@@ -327,11 +326,28 @@ function loadImageResolution(src: string): Promise<string> {
 
 export { PET_GALLERY_PREVIEW_STORAGE_KEY };
 
-export function mountPetGalleryPreviewApp(root: HTMLElement): () => void {
+export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() => void> {
 	const storage = resolveStorage();
-	const preferencesService = createPetPreferencesService({ storage });
+	const bootstrap = await bootstrapPetPreferences();
+
+	if (bootstrap.status !== 'ready') {
+		// 初始化失败不得静默退回 localStorage：给出明确失败表面，保留可重试入口。
+		root.innerHTML = `
+			<div class="pet-gallery-preview-window" data-gallery-detail-window>
+				<section class="pet-gallery-preview-window__preview-pane" data-gallery-detail-preview-pane>
+					<p>偏好设置暂不可用（${bootstrap.status}）。请关闭本窗口后从控制台重试或恢复。</p>
+				</section>
+			</div>
+		`.trim();
+
+		return () => {
+			root.innerHTML = '';
+		};
+	}
+
+	const { service, operations } = bootstrap;
 	let previewState = createGalleryPreviewState(
-		reconcileInitialPayload(resolveInitialPayload(storage), preferencesService.getSnapshot()),
+		reconcileInitialPayload(resolveInitialPayload(storage), service.getSnapshot()!),
 	);
 
 	root.innerHTML = `
@@ -455,36 +471,51 @@ export function mountPetGalleryPreviewApp(root: HTMLElement): () => void {
 		});
 
 		saveAction?.addEventListener('click', () => {
-			if (!previewState.itemId) {
-				previewState.isEditing = false;
-				syncInspector();
-				return;
-			}
+			void (async () => {
+				if (!previewState.itemId) {
+					previewState.isEditing = false;
+					syncInspector();
+					return;
+				}
 
-			const nextDraftName = previewState.draftName.trim();
-			const nextSnapshot = findGalleryItem(preferencesService.getSnapshot(), previewState.itemId)
-				? preferencesService.setGalleryItemUserImageName(previewState.itemId, nextDraftName)
-				: preferencesService.setGallerySystemItemName(previewState.itemId, nextDraftName);
-			const updatedItem = findGalleryItem(nextSnapshot, previewState.itemId);
-			previewState.title = updatedItem
-				? resolveDisplayName(updatedItem, previewState.fallbackTitle)
-				: resolveSystemDisplayName(nextSnapshot, previewState.itemId, previewState.fallbackTitle);
-			previewState.originalImageName = updatedItem?.originalImageName || previewState.originalImageName;
-			previewState.draftName = previewState.title;
-			previewState.isEditing = false;
-			storage.setItem(
-				PET_GALLERY_PREVIEW_STORAGE_KEY,
-				JSON.stringify({
-					itemId: previewState.itemId,
-					src: previewState.src,
-					title: previewState.title,
-					fallbackTitle: previewState.fallbackTitle,
-					originalImageName: previewState.originalImageName,
-					editable: previewState.editable,
-				}),
-			);
-			syncPreview();
-			syncInspector();
+				const nextDraftName = previewState.draftName.trim();
+				const currentSnapshot = service.getSnapshot();
+				if (!currentSnapshot) {
+					return;
+				}
+
+				const isGalleryItem = Boolean(findGalleryItem(currentSnapshot, previewState.itemId));
+				const outcome = isGalleryItem
+					? await operations.setGalleryItemUserImageName(previewState.itemId, nextDraftName)
+					: await operations.setGallerySystemItemName(previewState.itemId, nextDraftName);
+
+				if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
+					// 保存失败或冲突未解决：保留编辑态与草稿，不显示虚假成功。
+					return;
+				}
+
+				const nextSnapshot = outcome.snapshot;
+				const updatedItem = findGalleryItem(nextSnapshot, previewState.itemId);
+				previewState.title = updatedItem
+					? resolveDisplayName(updatedItem, previewState.fallbackTitle)
+					: resolveSystemDisplayName(nextSnapshot, previewState.itemId, previewState.fallbackTitle);
+				previewState.originalImageName = updatedItem?.originalImageName || previewState.originalImageName;
+				previewState.draftName = previewState.title;
+				previewState.isEditing = false;
+				storage.setItem(
+					PET_GALLERY_PREVIEW_STORAGE_KEY,
+					JSON.stringify({
+						itemId: previewState.itemId,
+						src: previewState.src,
+						title: previewState.title,
+						fallbackTitle: previewState.fallbackTitle,
+						originalImageName: previewState.originalImageName,
+						editable: previewState.editable,
+					}),
+				);
+				syncPreview();
+				syncInspector();
+			})();
 		});
 	};
 
@@ -602,25 +633,33 @@ export function mountPetGalleryPreviewApp(root: HTMLElement): () => void {
 		window.close();
 	};
 
-	const handleStorage = (event: StorageEvent): void => {
-		if (event.key === PREFERENCES_KEY || event.key === null) {
-			const nextSnapshot = preferencesService.reloadFromStorage();
-			const updatedItem = findGalleryItem(nextSnapshot, previewState.itemId);
-			previewState.title = updatedItem
-				? resolveDisplayName(updatedItem, previewState.fallbackTitle)
-				: resolveSystemDisplayName(nextSnapshot, previewState.itemId, previewState.fallbackTitle);
-			previewState.originalImageName = updatedItem
-				? updatedItem.originalImageName.trim().length > 0
-					? updatedItem.originalImageName
-					: previewState.originalImageName
-				: previewState.originalImageName;
-			if (!previewState.isEditing) {
-				previewState.draftName = previewState.title;
-			}
-			syncWindow();
+	const refreshTitleFromSnapshot = (): void => {
+		const nextSnapshot = service.getSnapshot();
+		if (!nextSnapshot) {
 			return;
 		}
 
+		const updatedItem = findGalleryItem(nextSnapshot, previewState.itemId);
+		previewState.title = updatedItem
+			? resolveDisplayName(updatedItem, previewState.fallbackTitle)
+			: resolveSystemDisplayName(nextSnapshot, previewState.itemId, previewState.fallbackTitle);
+		previewState.originalImageName = updatedItem
+			? updatedItem.originalImageName.trim().length > 0
+				? updatedItem.originalImageName
+				: previewState.originalImageName
+			: previewState.originalImageName;
+		if (!previewState.isEditing) {
+			previewState.draftName = previewState.title;
+		}
+		syncWindow();
+	};
+
+	// 其他窗口的 revision 变化：订阅 service 快照，追平显示名。
+	const unsubscribePreferences = service.subscribe(() => {
+		refreshTitleFromSnapshot();
+	});
+
+	const handleStorage = (event: StorageEvent): void => {
 		if (event.key !== PET_GALLERY_PREVIEW_STORAGE_KEY) {
 			return;
 		}
@@ -642,6 +681,7 @@ export function mountPetGalleryPreviewApp(root: HTMLElement): () => void {
 	void refreshResolution();
 
 	return () => {
+		unsubscribePreferences();
 		window.removeEventListener('mousemove', handleMouseMove);
 		window.removeEventListener('mouseup', handleMouseUp);
 		window.removeEventListener('keydown', handleWindowKeyDown);

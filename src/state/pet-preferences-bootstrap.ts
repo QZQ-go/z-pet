@@ -88,7 +88,7 @@ export async function bootstrapPetPreferences(options: {
   repository?: PetPreferencesRepository;
   installedAssetRegistry?: InstalledAssetRegistry;
   onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
-}): Promise<PetPreferencesBootstrapOutcome> {
+} = {}): Promise<PetPreferencesBootstrapOutcome> {
   const repository =
     options.repository ??
     (isTauriRuntime()
