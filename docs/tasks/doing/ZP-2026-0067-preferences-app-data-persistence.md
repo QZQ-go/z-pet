@@ -4,7 +4,7 @@ Priority: P1
 Title: Preferences 统一 AppLocalData 持久化与 WebView origin 迁移
 Owner: qzq
 Created: 2026-09-21
-Updated: 2026-09-21
+Updated: 2026-09-22
 Scope: preferences, state, tauri, migration, backup
 Source: user-request（流萤套组导入写入错误 WebView origin）
 Parent: -
@@ -23,6 +23,28 @@ Related: docs/architecture/state/preferences-state.done.md、docs/architecture/s
 维护者确认长期方向：像 `~/.codex` 一样使用稳定的应用数据根目录承载本机事实，但不把图片、聊天、诊断、凭据和全部配置塞进单个文件。当前任务已具备目标、范围和验收条件，可以开工。
 
 审阅已补充必须先固定的边界：CAS DTO 与幂等、两种 legacy origin 的候选收集、历史内联图片安装、跨 asset store/preferences 的崩溃恢复、所有消费者迁移和订阅初始化竞态。下一步从 Wave 0 开始固定这些 contract 与夹具；实现过程中不得直接以真实用户目录做测试，也不得用一次性修改 WebKit SQLite 作为产品迁移机制。
+
+2026-09-22 Wave 0 完成：`src/state/pet-preferences-repository.ts`（contract：revision/CAS/operationId 幂等/错误类别/固定事件/存储命名与上限/`loadAndSubscribe` 装配）、`pet-preferences-envelope.ts`（版本化 envelope codec，含 revision 高水位）、`pet-preferences-legacy-candidate.ts`（候选纯函数处理）、`pet-preferences-repository-engine.ts`（TS 仓库共享引擎：commit CAS、initialize、needs-selection、损坏恢复、watermark）、`pet-preferences-repository-fake.ts`（测试 fake，含竞态/故障注入）、`pet-preferences-browser-sandbox-repository.ts` + `pet-preferences-sandbox-keys.ts`（显式 browser sandbox）、`pet-preferences-inline-images.ts`（内联图片迁移规划与稳定 ref 重写）。contract 测试 49 例 + 内联图片 7 例全部通过，流萤事故回归夹具已落在 fake 专有用例。固定决策见「Wave 0 产出记录」。下一步：Wave 1 Rust command 模块。
+
+## Wave 0 产出记录（2026-09-22）
+
+固定值与命名（代码为唯一事实源：`src/state/pet-preferences-repository.ts`）：
+
+- 事件名 `preferences-revision-changed`，只携带新 revision；订阅转发侧过滤重复与乱序旧事件。
+- canonical `state/preferences.json`；最近有效备份 `state/preferences.last-good.json`；损坏留存 `state/preferences.corrupt-<epoch-ms>.json`；候选留档 `state/legacy/`；导入事务 `state/imports/`。
+- envelope schemaVersion 1，含 `revisionWatermark`（≥ revision）：每次提交推进，恢复备份时新 revision = 高水位 + 1，保证旧会话 CAS token 全部失效；TS slot 另有独立高水位写入（native 侧用独立小文件）。
+- 上限：commit payload 8 MiB；envelope 读取 16 MiB；回执保留 256 条（去重保证以保留窗口为界，窗口外 operationId 按新提交处理）；legacy 候选 raw 8 MiB、留档 16 条；operationId ≤128 字符、`initialize:` 前缀保留。
+- 内联图片迁移：单张 4 MB、总量 32 MB、单次 256 项，可安装 MIME png/jpeg/webp；svg/gif/avif 记 violation 并保留原文。
+- commit 结果七类 + invalid-request 细分 reason（not-initialized/empty-operation-id/operation-id-too-long/reserved-operation-id/invalid-mutation-identity/invalid-expected-revision/invalid-preferences/mutation-identity-mismatch）；initialize 结果 ready/needs-selection/invalid-legacy（invalid-json/unreadable/oversized/unknown-candidate）/storage-failure；load 结果 ready/not-initialized/recovery-required/corrupt-no-recovery/unsupported-schema/storage-failure。
+- mutation 身份 `{kind, targetSuiteId?, fingerprint}`（FNV-1a 64 稳定摘要），kind：app-field/suite-field/suite-create/suite-import/library-restore/legacy-initialize。
+- TS fake 候选 hash 用 FNV-1a 64 作实现内身份；生产 native 必须对 raw 字节重算 SHA-256，renderer 自报值不作可信身份。
+- browser sandbox envelope 使用独立 key（`z-pet:preferences:sandbox*`），永不写 legacy `z-pet:preferences`。
+
+本任务涉及的 localStorage key：仅 `z-pet:preferences`（只读 legacy 候选）；sandbox 新增 `z-pet:preferences:sandbox*`（非桌面事实）。其余 key（故事存档 `z-pet.story.*`、聊天历史、AI 设置 legacy、console-layout、诊断 ring buffer、实验开关等）按非目标排除，禁止按 origin 扫描或吞并。
+
+消费者清单核对（2026-09-22 检索复核，与正文表格一致并补充）：控制台 4 处旁路直写（`app-section-interactions.ts`、`action-editor-panel.ts`×3、`action-editor-create-group-panel.ts`、`action-editor-card-settings-actions.ts`）与 `backup-service.ts` 的裸 `PREFERENCES_KEY` 读写在 Wave 2 一并收敛；`pet-preferences-service.ts` 内 `persistPetWindowPosition` 裸 JSON 合并按非目标保持只读 legacy 语义后移除。
+
+测试 profile 注入矩阵：TS 单测 = fake（内存 slot）/ sandbox repo（注入 storage stub）；Rust 单测 = tempdir 显式 root（Wave 1）；桌面 E2E = test-only 应用 identifier 生成隔离 AppLocalData + WebView profile（Wave 4，不得用生产环境变量重定向真实 profile）；纯 Vite browser sandbox 与真实 profile 完全隔离。任何测试路径不得触碰真实 `com.qzq.zpet` 目录、凭据或 WebKit 数据。
 
 ## 背景与问题
 
@@ -186,13 +208,13 @@ canonical 不存在且已登记候选冲突时返回 `needs-selection`；坏候�
 
 ### Wave 0：Contract、夹具与故障模型
 
-- [ ] 定义 envelope、revision、payload 上限、错误类别、固定事件协议、service mutation 与 native CAS DTO、operationId 幂等规则和 native command DTO。
-- [ ] 定义 `PetPreferencesRepository`、browser sandbox repository 与测试 fake；明确 `loadAndSubscribe` 的初始化顺序、乱序 revision 处理和所有 suite mutation 的 `targetSuiteId` 规则。
-- [ ] 固定 canonical 路径、临时文件、最近有效备份、损坏文件留存、迁移候选留档和 marker 的命名与原子性。
-- [ ] 以本次“图片在 AppLocalData、套组在另一 origin”为回归夹具，覆盖 Tauri debug / packaged legacy candidate 不一致、候选来源标识和 canonical 未建立时的多候选冲突。
-- [ ] 明确哪些 localStorage key 属于本任务，禁止按 origin 扫描或吞并无关 WebKit 数据；列出所有 preferences 读写消费者及其迁移或明确排除理由。
-- [ ] 固定测试 profile 注入矩阵，确认 preferences、pet-images、AI settings、窗口状态、诊断、凭据和 WebView profile 都不触碰真实用户目录。
-- [ ] 为旧 `PetGalleryItem.src`、appearance `imageSrc` 和动作素材中的 data URL 固定内联图片迁移夹具、单项/总量上限、asset store 安装、稳定 ref 重写及失败回滚规则。
+- [x] 定义 envelope、revision、payload 上限、错误类别、固定事件协议、service mutation 与 native CAS DTO、operationId 幂等规则和 native command DTO。
+- [x] 定义 `PetPreferencesRepository`、browser sandbox repository 与测试 fake；明确 `loadAndSubscribe` 的初始化顺序、乱序 revision 处理和所有 suite mutation 的 `targetSuiteId` 规则。
+- [x] 固定 canonical 路径、临时文件、最近有效备份、损坏文件留存、迁移候选留档和 marker 的命名与原子性。
+- [x] 以本次“图片在 AppLocalData、套组在另一 origin”为回归夹具，覆盖 Tauri debug / packaged legacy candidate 不一致、候选来源标识和 canonical 未建立时的多候选冲突。
+- [x] 明确哪些 localStorage key 属于本任务，禁止按 origin 扫描或吞并无关 WebKit 数据；列出所有 preferences 读写消费者及其迁移或明确排除理由。
+- [x] 固定测试 profile 注入矩阵，确认 preferences、pet-images、AI settings、窗口状态、诊断、凭据和 WebView profile 都不触碰真实用户目录。
+- [x] 为旧 `PetGalleryItem.src`、appearance `imageSrc` 和动作素材中的 data URL 固定内联图片迁移夹具、单项/总量上限、asset store 安装、稳定 ref 重写及失败回滚规则。
 
 交付门禁：codec、repository 与迁移规则可以在不访问真实用户目录的单元测试中完整表达；冲突、损坏和回滚结果均有机器可判定状态。
 
