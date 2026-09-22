@@ -1,8 +1,14 @@
 import { isTauriRuntime } from '../pet-app/runtime-environment';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
+import type { AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
+import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
 import { PREFERENCES_KEY } from './pet-preferences-types';
 import { measureLegacyCandidateBytes } from './pet-preferences-legacy-candidate';
 import { sanitizePetPreferences } from './pet-preferences-migration';
+import {
+  countInlineImages,
+  migrateInlineImagesToAssetStore,
+} from './pet-preferences-inline-image-migration';
 import {
   createBrowserSandboxPreferencesRepository,
 } from './pet-preferences-browser-sandbox-repository';
@@ -158,6 +164,7 @@ export async function bootstrapPetPreferences(options: {
   repository?: PetPreferencesRepository;
   installedAssetRegistry?: InstalledAssetRegistry;
   legacyCandidate?: () => LegacyPreferencesCandidate | null;
+  assetStoreDriver?: AppDataAssetStoreDriver | null;
   onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
 } = {}): Promise<PetPreferencesBootstrapOutcome> {
   const repository = withInstalledAssetRefResolution(
@@ -204,12 +211,84 @@ export async function bootstrapPetPreferences(options: {
     };
   }
 
+  const operations = createPetPreferencesOperations(service, {
+    installedAssetRegistry: options.installedAssetRegistry,
+  });
+
+  await convergeInlineImages({
+    service,
+    operations,
+    assetStoreDriver: options.assetStoreDriver !== undefined
+      ? options.assetStoreDriver
+      : (isTauriRuntime() ? createTauriAppDataAssetStoreDriver() : null),
+    onDiagnostic: options.onDiagnostic,
+  });
+
   return {
     status: 'ready',
     repositoryKind: repository.kind,
     service,
-    operations: createPetPreferencesOperations(service, {
-      installedAssetRegistry: options.installedAssetRegistry,
-    }),
+    operations,
   };
+}
+
+/**
+ * canonical 存量内联图片收敛（Wave 3）：legacy 初始化、显式恢复或早期迁移
+ * 写入 canonical 的 data URL 图片，在 bootstrap ready 后安装到 asset store、
+ * 重写为稳定 user asset ref 并经 CAS 提交。迁移失败保留原文，下轮重试；
+ * 违规记低敏诊断（位置与原因，不含图片内容）。
+ */
+async function convergeInlineImages({
+  service,
+  operations,
+  assetStoreDriver,
+  onDiagnostic,
+}: {
+  service: PetPreferencesRepositoryService;
+  operations: PetPreferencesOperations;
+  assetStoreDriver: AppDataAssetStoreDriver | null;
+  onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
+}): Promise<void> {
+  const preferences = service.getSnapshot();
+  if (!preferences || assetStoreDriver === null) {
+    return;
+  }
+
+  if (countInlineImages(preferences) === 0) {
+    return;
+  }
+
+  const migration = await migrateInlineImagesToAssetStore(
+    preferences,
+    assetStoreDriver,
+  );
+  const report = migration.report;
+
+  onDiagnostic?.({
+    category: 'preferences-repository',
+    message: 'inline image migration finished',
+    detail: {
+      installedCount: report.installedCount,
+      violationCount: report.violations.length,
+      violations: report.violations
+        .slice(0, 20)
+        .map((violation) => `${violation.location}:${violation.reason}`)
+        .join(','),
+    },
+  });
+
+  if (report.installedCount === 0) {
+    return;
+  }
+
+  const outcome = await operations.replacePreferences(migration.preferences);
+  if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
+    // 提交失败：内存快照仍是原文，下轮 bootstrap 重试；不回滚已安装资产
+    // （重试按内容定址幂等覆盖，不产生重复）。
+    onDiagnostic?.({
+      category: 'preferences-repository',
+      message: 'inline image migration commit failed; will retry on next bootstrap',
+      detail: { outcome: outcome.status },
+    });
+  }
 }
