@@ -10,7 +10,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-21 |
-| [ZP-2026-0064](./verifying/ZP-2026-0064-windows-nsis-ci-and-single-instance.md) | Windows NSIS CI 实构建与单实例保护 | 2026-09-20 |
 | [ZP-2026-0049](./verifying/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-18 |
 | [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
 | [ZP-2026-0030](./verifying/ZP-2026-0030-companion-assistant-v1.md) | 桌宠助理 v1：文件与笔记 | 2026-09-15 |
@@ -34,6 +33,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
 | [ZP-2026-0065](./ready/ZP-2026-0065-hatch-transparent-bounds-false-positive.md) | Hatch 抠图产物被透明边界判定误判为贴边 | 2026-09-21 |
 | [ZP-2026-0067](./ready/ZP-2026-0067-preferences-app-data-persistence.md) | Preferences 统一 AppLocalData 持久化与 WebView origin 迁移 | 2026-09-21 |
@@ -41,7 +41,6 @@
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-09-14 |
 | [ZP-2026-0017](./ready/ZP-2026-0017-native-ai-response-budget.md) | Native AI provider response body budget | 2026-09-10 |
 | [ZP-2026-0004](./ready/ZP-2026-0004-resize-native-drag-click-through-stale-interactivity.md) | Resize Native Drag Leaves Click-through Temporarily Stale | 2026-09-04 |
-| [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-04 |
 
 ## proposed
 
@@ -60,6 +59,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0064](./done/ZP-2026-0064-windows-nsis-ci-and-single-instance.md) | Windows NSIS CI 实构建与单实例保护 | 2026-09-22 |
 | [ZP-2026-0057](./done/ZP-2026-0057-app-backup.md) | 应用备份包与可选加密 AI 凭据 | 2026-09-20 |
 | [ZP-2026-0058](./done/ZP-2026-0058-backup-bundled-pets.md) | 备份跳过未修改的内置桌宠 | 2026-09-20 |
 | [ZP-2026-0059](./done/ZP-2026-0059-remove-embedded-settings-panel-residue.md) | 拆除主窗口内嵌设置面板残留路径 | 2026-09-20 |

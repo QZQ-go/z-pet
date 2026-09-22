@@ -7,8 +7,10 @@ These files describe the repository-scoped native runners used by `.gitea/workfl
 | Platform | Label | Service model | Working directory |
 | --- | --- | --- | --- |
 | macOS ARM64 | `z-pet-macos-arm64` | user LaunchAgent with isolated HOME and tool paths | `/Users/qzq/zpet-gitea-runner` |
-| Windows x64 | `z-pet-windows-x64` | WinSW service running as `LocalService` | `C:\zpet-ci\runner` |
+| Windows x64 | `z-pet-windows-x64` | WinSW service running as `LocalService` (retired 2026-09-22) | `C:\zpet-ci\runner` |
 | Linux container | `z-pet-linux-container` | root runner daemon with unprivileged per-job Docker containers | `/opt/gitea-runner/z-pet-linux-container` |
+
+The Windows x64 runner was decommissioned on 2026-09-22 and deregistered from Gitea. The job moved to `.gitea/workflows/windows-manual.yml` (`workflow_dispatch` only): Gitea leaves a job queued instead of skipping it when no runner matches its label, so keeping the job in `ci.yml` would leave every push/PR run with a permanently queued windows job. The Windows template, service XML, and smoke-check steps below remain the source for re-registering a future runner with the same label.
 
 All runners are registered at repository scope with capacity `1`. Pull request jobs receive no repository secrets and the workflow requests read-only contents permission. Server-side CI does not initialize the private `tools/z-pet-tool` submodule because the repository-scoped token cannot read a second private repository; run `npm run check:submodules` locally before committing as required by the repository workflow. Fork pull requests are not trusted execution sources: the workflow fails before checkout when the PR head repository is not `QZQ/z-pet`, so external PR code is not executed automatically on a self-hosted runner. Maintainers must review the change and, when needed, replay it from a trusted branch or an isolated disposable runner before merging.
 
