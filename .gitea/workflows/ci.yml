@@ -110,8 +110,13 @@ jobs:
           npm run tauri:build -- --bundles app --no-sign --ci
           node ops/pi/check-installed-runtime.mjs --app "$PWD/src-tauri/target/release/bundle/macos/z-pet.app"
 
+  # Retired from automatic gating 2026-09-22: the self-hosted Windows runner
+  # (z-pet-windows-x64) was decommissioned. Kept as a manual workflow_dispatch
+  # job for release-time Windows validation (MSVC check, single-instance tests,
+  # NSIS install/uninstall smoke). Re-enable automatic triggers only after a new
+  # Windows runner registers the z-pet-windows-x64 label.
   windows-compile:
-    if: ${{ gitea.event_name != 'pull_request_target' || gitea.event.pull_request.head.repo.full_name == env.TRUSTED_REPOSITORY }}
+    if: ${{ gitea.event_name == 'workflow_dispatch' }}
     runs-on: z-pet-windows-x64
     timeout-minutes: 60
     defaults:

@@ -4,7 +4,7 @@ Priority: P3
 Title: Windows Rust 测试套件使用未门控的 Unix 专属 API
 Owner: qzq
 Created: 2026-09-01
-Updated: 2026-09-04
+Updated: 2026-09-22
 Scope: ci-rust-tests
 Source: issue-migration
 Parent: -
@@ -28,7 +28,7 @@ Related: docs/development/done/2026-09-01-dcomp-gate-pr-review-fixes-and-windows
 ## 当前缓解
 
 - Rust 单测固定在 macOS/Linux 执行；Gitea Actions 的 `macos-compile` job 会运行 `cargo test`。
-- Windows 原生 runner 的 `windows-compile` job 使用 MSVC 工具链运行 `cargo check` 和 Tauri `--no-bundle` 构建；跨平台替代手段仍可使用 macOS/Linux 上的 `cargo check --target x86_64-pc-windows-gnu`。
+- Windows 原生 runner 的 `windows-compile` job 使用 MSVC 工具链运行 `cargo check`、single_instance 测试与 NSIS 打包；2026-09-22 起 runner 退役、job 改为仅 `workflow_dispatch` 手动触发，常规跨平台替代手段是 macOS/Linux 上的 `cargo check --target x86_64-pc-windows-gnu`。
 
 ## 后续修复方向
 

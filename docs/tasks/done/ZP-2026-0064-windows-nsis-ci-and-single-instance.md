@@ -4,7 +4,7 @@ Priority: P1
 Title: Windows NSIS CI 实构建与单实例保护
 Owner: qzq
 Created: 2026-09-20
-Updated: 2026-09-20
+Updated: 2026-09-22
 Scope: ci-windows, host-shell
 Source: ZP-2026-0064
 Parent: -
@@ -18,7 +18,7 @@ Related: -
 
 ## 当前交接摘要
 
-代码修复与本机 Windows release NSIS 完整验收已通过，包括静默安装、Pi/Node 自检、隐藏后重复启动恢复、四进程同时冷启动只保留一个可见桌宠，以及同步卸载和清理。前端 2563 项测试、6 项单实例 Rust 测试、构建、文档及子模块检查通过。尚未提交推送，远端 Gitea runner 的最终运行结果待补，因此任务留在 verifying。下一步在推送后核对 windows-compile 的最终 conclusion；不要把本机成功写成远端 CI 已通过。
+代码修复与本机 Windows release NSIS 完整验收已通过，包括静默安装、Pi/Node 自检、隐藏后重复启动恢复、四进程同时冷启动只保留一个可见桌宠，以及同步卸载和清理。前端 2563 项测试、6 项单实例 Rust 测试、构建、文档及子模块检查通过。远端回执已补：PR #19 合入 main 后 run 168/170/171 的 windows-compile 均 failure，失败步骤为 NSIS 打包 `timeout: global`（远端 cargo check 与 single_instance 测试通过）。2026-09-22 维护者决策退役自托管 Windows runner，job 改为手动触发，远端 NSIS CI 验收不再作为本任务遗留；任务收尾。
 
 ## 目标
 
@@ -65,3 +65,4 @@ Related: -
 ## 收尾记录
 
 - 2026-09-20：接手未完成改动，修复冷启动竞态、提前激活和不安全的验收清理；完成本机 NSIS 安装 / 运行 / 卸载闭环，进入 verifying 等待远端 CI 回执。
+- 2026-09-22：远端回执：run 168/170/171 的 windows-compile 均 failure，失败步骤为 `npm run tauri:build -- --bundles nsis` 报 `failed to bundle project: timeout: global`；同批 checks 与 macos-compile 成功，远端 cargo check 与 6 项 single_instance 测试通过。同日维护者决策退役自托管 Windows runner（win1）：ci.yml windows job 改为仅 `workflow_dispatch` 手动触发，runner 注销、`C:\zpet-ci` 清理。Windows 侧回归防护退回 macOS 上的 `cargo check --target x86_64-pc-windows-gnu`，发布前按需手动执行 Windows job。本机安装闭环与远端编译结论已覆盖核心验收；远端 NSIS 安装验证未达成，随 runner 退役关闭，不再作为本任务遗留。
