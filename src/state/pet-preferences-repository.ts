@@ -171,6 +171,8 @@ export interface LegacyCandidateSummary {
   parseStatus: 'parsed' | 'invalid-json' | 'unreadable' | 'oversized';
   /** 无法解析或尚未解析时为 null。 */
   suiteCount: number | null;
+  /** manual-import 候选的自报 origin，只作说明，不作为可信身份。 */
+  originNote?: string | null;
 }
 
 export type PreferencesInitializationResult =

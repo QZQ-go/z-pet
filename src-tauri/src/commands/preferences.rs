@@ -12,7 +12,7 @@ mod tests;
 
 pub(crate) use store::{
     CommitOutcome, CommitRequest, InitializeOutcome, InitializeRequest, LegacyCandidateInput,
-    LoadStatus, PreferencesMutationIdentity, PreferencesStore,
+    LoadStatus, ManualImportOutcome, PreferencesMutationIdentity, PreferencesStore,
     PREFERENCES_EVENT_REVISION_CHANGED,
 };
 
@@ -414,6 +414,79 @@ pub(crate) async fn preferences_read_legacy_candidate(
 
     if let Err(error) = &result {
         record_preferences_failure("preferences_read_legacy_candidate", started_at, error);
+    }
+
+    result
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PreferencesImportLegacyCandidateInput {
+    raw: String,
+    origin_note: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "kebab-case")]
+pub(crate) enum PreferencesImportLegacyCandidateOutcomeDto {
+    Archived {
+        summary: store::LegacyCandidateSummary,
+    },
+    AlreadyArchived {
+        summary: store::LegacyCandidateSummary,
+    },
+    InvalidRequest {
+        reason: String,
+    },
+    StorageFailure,
+}
+
+/// 控制台候选文件导入：登记 manual-import 来源候选（只留档，不初始化 canonical，
+/// 不覆盖 canonical）。自报 origin 只作说明，不作为可信身份。
+#[tauri::command]
+pub(crate) async fn preferences_import_legacy_candidate(
+    window: WebviewWindow,
+    app_handle: AppHandle,
+    input: PreferencesImportLegacyCandidateInput,
+) -> Result<PreferencesImportLegacyCandidateOutcomeDto, String> {
+    let started_at = Instant::now();
+    let label = window.label().to_string();
+    let origin_note = input
+        .origin_note
+        .as_deref()
+        .map(str::trim)
+        .filter(|note| !note.is_empty());
+    let result: Result<PreferencesImportLegacyCandidateOutcomeDto, String> = (|| {
+        authorize_console(&label)?;
+
+        let root = preferences_store_root(&app_handle)?;
+        let store = PreferencesStore::new(&root);
+
+        Ok(match store.register_manual_import_candidate(&input.raw, origin_note) {
+            ManualImportOutcome::Archived { summary } => {
+                PreferencesImportLegacyCandidateOutcomeDto::Archived { summary }
+            }
+            ManualImportOutcome::AlreadyArchived { summary } => {
+                PreferencesImportLegacyCandidateOutcomeDto::AlreadyArchived { summary }
+            }
+            ManualImportOutcome::InvalidRequest { reason } => {
+                PreferencesImportLegacyCandidateOutcomeDto::InvalidRequest {
+                    reason: reason.to_string(),
+                }
+            }
+            ManualImportOutcome::StorageFailure => {
+                record_preferences_failure(
+                    "preferences_import_legacy_candidate",
+                    started_at,
+                    "storage-failure",
+                );
+                PreferencesImportLegacyCandidateOutcomeDto::StorageFailure
+            }
+        })
+    })();
+
+    if let Err(error) = &result {
+        record_preferences_failure("preferences_import_legacy_candidate", started_at, error);
     }
 
     result

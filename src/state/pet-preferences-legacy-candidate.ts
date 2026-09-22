@@ -19,6 +19,19 @@ import {
  */
 
 export function sanitizeLegacyPreferencesCandidate(raw: string): PetPreferences | null {
+  // 与 native inspect 口径一致：只有 JSON 对象才是有效候选；字符串 / 数组 / null
+  // 不进入 codec，避免把坏候选静默 sanitize 成默认值。
+  let inspected: unknown;
+  try {
+    inspected = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+
+  if (typeof inspected !== 'object' || inspected === null || Array.isArray(inspected)) {
+    return null;
+  }
+
   const parsedCandidate = parseStoredPetPreferencesCandidate(raw);
 
   if (!parsedCandidate) {

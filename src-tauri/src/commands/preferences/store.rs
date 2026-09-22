@@ -119,6 +119,9 @@ pub(crate) struct LegacyCandidateSummary {
     pub collected_at: String,
     pub parse_status: String,
     pub suite_count: Option<u64>,
+    /// manual-import 候选的自报 origin，只作说明，不作为可信身份。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_note: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -206,6 +209,21 @@ pub(crate) enum InitializeOutcome {
     InvalidLegacy {
         reason: &'static str,
         archived_candidates: Vec<LegacyCandidateSummary>,
+    },
+    StorageFailure,
+}
+
+/// 控制台候选文件导入（manual-import）结果：只登记留档，不初始化 canonical。
+#[derive(Debug)]
+pub(crate) enum ManualImportOutcome {
+    Archived {
+        summary: LegacyCandidateSummary,
+    },
+    AlreadyArchived {
+        summary: LegacyCandidateSummary,
+    },
+    InvalidRequest {
+        reason: &'static str,
     },
     StorageFailure,
 }
@@ -622,6 +640,15 @@ impl PreferencesStore {
         raw: &str,
         source_category: &str,
     ) -> (LegacyCandidateSummary, Option<Value>) {
+        self.inspect_raw_candidate_with_note(raw, source_category, None)
+    }
+
+    fn inspect_raw_candidate_with_note(
+        &self,
+        raw: &str,
+        source_category: &str,
+        origin_note: Option<&str>,
+    ) -> (LegacyCandidateSummary, Option<Value>) {
         let byte_length = raw.len() as u64;
         let mut hasher = Sha256::new();
         hasher.update(raw.as_bytes());
@@ -654,6 +681,7 @@ impl PreferencesStore {
                 "invalid-json".to_string()
             },
             suite_count,
+            origin_note: origin_note.map(str::to_string),
         };
 
         (summary, parsed_object)
@@ -673,6 +701,7 @@ impl PreferencesStore {
             collected_at: now_rfc3339(),
             parse_status: parse_status.to_string(),
             suite_count: None,
+            origin_note: None,
         }
     }
 
@@ -756,8 +785,21 @@ impl PreferencesStore {
             // canonical 已存在时永远以 canonical 为准；present 候选只留档。
             if let LegacyCandidateInput::Present { raw, source_category } = &request.candidate {
                 let (summary, _) = self.inspect_raw_candidate(raw, source_category);
+                let already_archived = self
+                    .read_legacy_archive()
+                    .iter()
+                    .any(|record| record.summary.candidate_id == summary.candidate_id);
                 if self.archive_candidate(summary.clone(), Some(raw.to_string())).is_err() {
                     return InitializeOutcome::StorageFailure;
+                }
+
+                let applied = envelope
+                    .migration
+                    .applied_candidates
+                    .iter()
+                    .any(|marker| marker.candidate_hash == summary.content_hash);
+                if !already_archived && !applied {
+                    Self::record_legacy_conflict_diagnostic(&summary);
                 }
 
                 return InitializeOutcome::Ready {
@@ -916,6 +958,86 @@ impl PreferencesStore {
                 )
             }
         }
+    }
+
+    /// canonical 已存在时，新发现且内容不同的 legacy 候选只留档并记录
+    /// `legacy-preferences-conflict`（低敏：hash 前缀 / 来源 / 状态 / 套组数）。
+    fn record_legacy_conflict_diagnostic(summary: &LegacyCandidateSummary) {
+        super::super::diagnostics::append_native_diagnostic_event_with_payload(
+            "legacy-preferences",
+            "warning",
+            "legacy-preferences-conflict",
+            Some("content-differs"),
+            Some(serde_json::json!({
+                "candidateHashPrefix": &summary.content_hash[..16.min(summary.content_hash.len())],
+                "sourceCategory": summary.source_category,
+                "parseStatus": summary.parse_status,
+                "suiteCount": summary.suite_count,
+            })),
+        );
+    }
+
+    /// 登记控制台导入的候选文件（manual-import 来源）：只留档，不初始化 canonical。
+    /// 自报 origin 只作说明；hash / 字节数 / 解析状态由 native 重算。
+    pub(crate) fn register_manual_import_candidate(
+        &self,
+        raw: &str,
+        origin_note: Option<&str>,
+    ) -> ManualImportOutcome {
+        let _guard = match PREFERENCES_WRITE_LOCK.lock() {
+            Ok(guard) => guard,
+            Err(_) => return ManualImportOutcome::StorageFailure,
+        };
+
+        if raw.trim().is_empty() {
+            return ManualImportOutcome::InvalidRequest {
+                reason: "empty-raw",
+            };
+        }
+
+        let byte_length = raw.len() as u64;
+        if byte_length > self.limits.legacy_candidate_max_bytes as u64 {
+            // 超限候选只留档摘要，不把未验证正文写入 AppLocalData。
+            let summary = self.uninspected_summary("oversized", "manual-import", byte_length);
+            if self.archive_candidate(summary, None).is_err() {
+                return ManualImportOutcome::StorageFailure;
+            }
+
+            return ManualImportOutcome::InvalidRequest {
+                reason: "oversized",
+            };
+        }
+
+        let (summary, _parsed) =
+            self.inspect_raw_candidate_with_note(raw, "manual-import", origin_note);
+        let already_archived = self
+            .read_legacy_archive()
+            .iter()
+            .any(|record| record.summary.candidate_id == summary.candidate_id);
+
+        if already_archived {
+            return ManualImportOutcome::AlreadyArchived { summary };
+        }
+
+        if self
+            .archive_candidate(summary.clone(), Some(raw.to_string()))
+            .is_err()
+        {
+            return ManualImportOutcome::StorageFailure;
+        }
+
+        if let Ok(Some((envelope, _))) = self.read_canonical() {
+            let applied = envelope
+                .migration
+                .applied_candidates
+                .iter()
+                .any(|marker| marker.candidate_hash == summary.content_hash);
+            if !applied {
+                Self::record_legacy_conflict_diagnostic(&summary);
+            }
+        }
+
+        ManualImportOutcome::Archived { summary }
     }
 
     pub(crate) fn list_legacy_candidates(&self) -> Vec<LegacyCandidateSummary> {

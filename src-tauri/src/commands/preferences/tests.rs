@@ -1,6 +1,7 @@
 use super::store::{
     CommitOutcome, CommitRequest, InitializeOutcome, InitializeRequest, LegacyCandidateInput,
-    LoadStatus, PreferencesLimits, PreferencesMutationIdentity, PreferencesStore,
+    LoadStatus, ManualImportOutcome, PreferencesLimits, PreferencesMutationIdentity,
+    PreferencesStore,
 };
 use serde_json::{json, Value};
 
@@ -697,4 +698,132 @@ fn revision_watermark_file_tracks_committed_revision() {
     let watermark = std::fs::read_to_string(root.path().join("state/preferences.revision-watermark"))
         .expect("watermark");
     assert_eq!(watermark.trim().parse::<u64>().expect("u64"), revision);
+}
+
+#[test]
+fn manual_import_archives_candidate_without_initializing_canonical() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path());
+    let raw = legacy_raw_with_suites(3);
+
+    let outcome = store.register_manual_import_candidate(&raw, Some("tauri-dev-origin"));
+
+    let summary = match outcome {
+        ManualImportOutcome::Archived { summary } => summary,
+        other => panic!("expected archived, got {other:?}"),
+    };
+    assert_eq!(summary.source_category, "manual-import");
+    // store 层按原样保留自报说明；命令层负责 trim。
+    assert_eq!(summary.origin_note.as_deref(), Some("tauri-dev-origin"));
+    assert_eq!(summary.parse_status, "parsed");
+    assert_eq!(summary.suite_count, Some(3));
+
+    // 只留档，不初始化 canonical。
+    assert!(matches!(store.load(), LoadStatus::NotInitialized));
+    let listed = store.list_legacy_candidates();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].candidate_id, summary.candidate_id);
+    assert_eq!(
+        store.read_legacy_candidate_raw(&summary.candidate_id),
+        Some(raw)
+    );
+}
+
+#[test]
+fn manual_import_deduplicates_by_candidate_id() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path());
+    let raw = legacy_raw_with_suites(1);
+
+    assert!(matches!(
+        store.register_manual_import_candidate(&raw, None),
+        ManualImportOutcome::Archived { .. }
+    ));
+    assert!(matches!(
+        store.register_manual_import_candidate(&raw, None),
+        ManualImportOutcome::AlreadyArchived { .. }
+    ));
+    assert_eq!(store.list_legacy_candidates().len(), 1);
+}
+
+#[test]
+fn manual_import_rejects_empty_and_oversized_raw() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path());
+
+    assert!(matches!(
+        store.register_manual_import_candidate("   ", None),
+        ManualImportOutcome::InvalidRequest { reason: "empty-raw" }
+    ));
+
+    let oversized = "x".repeat(9 * 1024 * 1024);
+    assert!(matches!(
+        store.register_manual_import_candidate(&oversized, None),
+        ManualImportOutcome::InvalidRequest { reason: "oversized" }
+    ));
+
+    // 超限候选只留档摘要（无正文）。
+    let listed = store.list_legacy_candidates();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].parse_status, "oversized");
+    assert_eq!(store.read_legacy_candidate_raw(&listed[0].candidate_id), None);
+}
+
+#[test]
+fn manual_import_keeps_canonical_authoritative_and_feeds_needs_selection() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path());
+    initialize_absent(&store);
+    let canonical_revision = match store.load() {
+        LoadStatus::Ready { revision, .. } => revision,
+        other => panic!("expected ready load, got {other:?}"),
+    };
+
+    // canonical 已存在：manual-import 只留档，不覆盖、不替换。
+    let raw = legacy_raw_with_suites(2);
+    assert!(matches!(
+        store.register_manual_import_candidate(&raw, None),
+        ManualImportOutcome::Archived { .. }
+    ));
+    assert!(matches!(
+        store.load(),
+        LoadStatus::Ready { revision, .. } if revision == canonical_revision
+    ));
+
+    // canonical 缺失（新 profile）：manual-import 候选参与 needs-selection。
+    let fresh_root = tempfile::tempdir().expect("tempdir 2");
+    let fresh_store = PreferencesStore::new(fresh_root.path());
+    assert!(matches!(
+        fresh_store.register_manual_import_candidate(&raw, Some("old-origin")),
+        ManualImportOutcome::Archived { .. }
+    ));
+    let request = InitializeRequest {
+        candidate: LegacyCandidateInput::Absent,
+        install_preferences: &valid_preferences(),
+    };
+    match fresh_store.initialize(&request) {
+        InitializeOutcome::NeedsSelection { pending_candidates } => {
+            assert_eq!(pending_candidates.len(), 1);
+            assert_eq!(pending_candidates[0].source_category, "manual-import");
+        }
+        other => panic!("expected needs-selection, got {other:?}"),
+    }
+}
+
+#[test]
+fn manual_import_respects_archive_capacity() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path()).with_limits(PreferencesLimits {
+        legacy_candidates_archived_max: 1,
+        ..Default::default()
+    });
+
+    assert!(matches!(
+        store.register_manual_import_candidate(&legacy_raw_with_suites(1), None),
+        ManualImportOutcome::Archived { .. }
+    ));
+    assert!(matches!(
+        store.register_manual_import_candidate(&legacy_raw_with_suites(2), None),
+        ManualImportOutcome::StorageFailure
+    ));
 }
