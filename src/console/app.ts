@@ -98,6 +98,20 @@ interface MountPetConsoleAppOptions {
 	suitePackageImporter?: PetSuitePackageImporter;
 	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	licenseNoticesRevealer?: () => Promise<void>;
+}
+
+async function revealBundledLicenseNotices(): Promise<void> {
+	if (!hasTauriRuntime()) {
+		throw new Error("Bundled license notices are only available in the installed app.");
+	}
+
+	const [{ resolveResource }, { revealItemInDir }] = await Promise.all([
+		import("@tauri-apps/api/path"),
+		import("@tauri-apps/plugin-opener"),
+	]);
+	const noticePath = await resolveResource("licenses/NOTICE.txt");
+	await revealItemInDir(noticePath);
 }
 
 async function createDefaultAiFailureDiagnosticsProvider(
@@ -131,6 +145,7 @@ export function mountPetConsoleApp(
 		suitePackageImporter = createDefaultSuitePackageImporter(),
 		installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 		installedAssetRegistry,
+		licenseNoticesRevealer = revealBundledLicenseNotices,
 	}: MountPetConsoleAppOptions,
 ): () => void {
 	const url = new URL(window.location.href);
@@ -277,6 +292,35 @@ export function mountPetConsoleApp(
 		);
 
 		mountLocalDiagnosticCopyAction();
+		mountLicenseNoticesAction();
+	}
+
+	function mountLicenseNoticesAction(): void {
+		const revealAction = root.querySelector<HTMLButtonElement>(
+			"[data-license-notices-reveal]",
+		);
+
+		revealAction?.addEventListener("click", () => {
+			revealAction.disabled = true;
+			void licenseNoticesRevealer()
+				.then(() => {
+					toastController.show({
+						title: "许可证目录已打开",
+						message: "已定位分发声明，完整授权文本位于同一目录。",
+						tone: "success",
+					});
+				})
+				.catch(() => {
+					toastController.show({
+						title: "无法打开许可证目录",
+						message: "请重新安装应用，或从发布包中查看许可证文件。",
+						tone: "neutral",
+					});
+				})
+				.finally(() => {
+					revealAction.disabled = false;
+				});
+		});
 	}
 
 	function mountLocalDiagnosticCopyAction(): void {

@@ -41,7 +41,10 @@
     "active": true,
     "targets": ["app", "dmg", "nsis"],
     "resources": {
-      "resources/pi/": "pi/"
+      "resources/pi/": "pi/",
+      "../NOTICE.md": "licenses/NOTICE.txt",
+      "../LICENSE": "licenses/z-pet-MIT.txt",
+      "../src/assets/LICENSE.md": "licenses/character-assets-CC-BY-NC-SA-4.0.txt"
     },
     "icon": [
       "icons/32x32.png",

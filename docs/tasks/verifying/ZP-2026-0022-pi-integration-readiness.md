@@ -4,7 +4,7 @@ Priority: P1
 Title: Pi 执行层正式集成
 Owner: qzq
 Created: 2026-09-13
-Updated: 2026-09-17
+Updated: 2026-09-21
 Scope: ai, packaging, licensing, lifecycle
 Source: user-request（确认纳入 Pi，推进下一步并先提交当前阶段）
 Related: ZP-2026-0018, ZP-2026-0019, ZP-2026-0020, ZP-2026-0021, ZP-2026-0023
@@ -16,6 +16,7 @@ Evidence: ../../material/reports/openbitfun-macos-javascript-runtime-distributio
 
 - 技术实现、本机安装包与已选路线验收已完成；项目代码 / 素材许可证已于 9 月 14 日由维护者确认并落地，不再等待许可证选择。
 - 本任务保持 verifying，只剩公开发行前的许可、凭据和权限边界审阅；尚未公开发行。
+- 9 月 21 日发行许可交付已补齐：安装包资源包含 z-pet MIT、角色素材 CC BY-NC-SA 4.0 和分发声明，控制台高级页可查看版本并定位完整许可文件；Pi / Node 既有第三方清单继续随包分发。全应用依赖范围审计仍属于公开发行前审阅，不因本次项目 / 素材许可落包而自动关闭。
 - 下方“当前事实”描述本任务 9 月 14 日的集成验收范围；后续助理工作能力和权限扩展由 [ZP-2026-0030](./ZP-2026-0030-companion-assistant-v1.md) 承接，最新执行范围见 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)。
 - 9 月 17 日用户确认开箱即用要求，后续 [ZP-2026-0039](../done/ZP-2026-0039-bundled-node-runtime.md) 已将私有 Node 24 纳入安装包；下方用户自行准备 Node 的取舍保留为历史，不再是当前分发目标。正式发行审阅需包含新增的最小 JIT entitlement（Tauri 同时应用于宿主和 Node）、macOS 13.5 最低系统要求及完整 Node 许可。
 
@@ -51,6 +52,7 @@ Pi 负责模型调用、流式响应和 Agent 工具循环；z-pet 继续拥有�
 - [x] 文本聊天和标题由同一 Pi 流承接；图片在请求前选 native / genai，结构化桌宠工具明确拒绝，emoji 反馈、连接测试、模型发现继续由 z-pet 拥有。关闭 Pi 保留 native 回退；不对 Pi 已覆盖的请求执行双栈重试。
 - [x] 仓库测试、构建、文档和子模块检查通过。
 - [ ] 公开发行前由维护者审阅许可、凭据和权限边界。本轮只生成本机测试 `.app`，未签名发布、推送或提交 PR。
+- [x] 项目 MIT、角色素材 CC BY-NC-SA 4.0 与分发声明进入应用资源目录，控制台提供可发现入口，并由配置测试锁定映射与必要署名。2026-09-21 浏览器三视口（1100×760 / 820×620 / 560×420，DPR 1，`?view=console&section=advanced`）复核关于区块：无横向溢出、按钮与文案无重叠、版本与署名齐全，浏览器环境点击「打开许可证目录」按预期给出降级 toast。
 
 ## 2026-09-14 验收回执
 

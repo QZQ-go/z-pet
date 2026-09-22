@@ -751,6 +751,14 @@
   white-space: nowrap;
 }
 
+.pet-console-license-version {
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
 .pet-console-shortcut-key {
   display: inline-flex;
   align-items: center;

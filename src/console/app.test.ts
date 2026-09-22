@@ -841,8 +841,8 @@ describe("console app", () => {
 			const advancedWorkspace = root.querySelector<HTMLElement>(
 				"[data-advanced-workspace]",
 			);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(4);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(5);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(5);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(7);
 			const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
 				"[data-performance-power-mode-toggle]",
 			);
@@ -900,6 +900,32 @@ describe("console app", () => {
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "诊断报告已复制",
 			message: "已将脱敏报告复制到剪贴板。",
+			tone: "success",
+		});
+	});
+
+	it("shows release licensing and reveals the bundled notice from the advanced section", async () => {
+		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+		const root = document.createElement("div");
+		const revealLicenseNotices = vi.fn(() => Promise.resolve());
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+			licenseNoticesRevealer: revealLicenseNotices,
+		});
+
+		const workspace = root.querySelector<HTMLElement>("[data-license-notices-workspace]");
+		expect(workspace?.textContent).toContain("版本 0.1.0");
+		expect(workspace?.textContent).toContain("MIT");
+		expect(workspace?.textContent).toContain("CC BY-NC-SA 4.0");
+		expect(workspace?.textContent).toContain("qzq / z-pet");
+
+		root.querySelector<HTMLButtonElement>("[data-license-notices-reveal]")?.click();
+		await vi.waitFor(() => expect(revealLicenseNotices).toHaveBeenCalledOnce());
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "许可证目录已打开",
+			message: "已定位分发声明，完整授权文本位于同一目录。",
 			tone: "success",
 		});
 	});

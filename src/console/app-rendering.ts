@@ -1,4 +1,5 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import packageMetadata from "../../package.json";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type {
@@ -389,6 +390,31 @@ function renderAdvancedWorkspace(
 								</div>
 								<div class="pet-console-advanced-row__actions">
 									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制诊断报告</button>
+								</div>
+							</div>
+						</div>
+					</section>
+					<section class="pet-console-advanced-group" data-license-notices-workspace>
+						<div class="pet-console-advanced-group__header">
+							<h2>关于</h2>
+						</div>
+						<div class="pet-console-advanced-block">
+							<div class="pet-console-advanced-row">
+								<div class="pet-console-advanced-row__copy">
+									<strong>z-pet</strong>
+									<span>轻量桌面伴侣与本地助理</span>
+								</div>
+								<div class="pet-console-advanced-row__actions">
+									<span class="pet-console-license-version">版本 ${packageMetadata.version}</span>
+								</div>
+							</div>
+							<div class="pet-console-advanced-row">
+								<div class="pet-console-advanced-row__copy">
+									<strong>许可证</strong>
+									<span>代码与文档采用 MIT；角色素材由 qzq / z-pet 以 CC BY-NC-SA 4.0 授权</span>
+								</div>
+								<div class="pet-console-advanced-row__actions">
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-license-notices-reveal>打开许可证目录</button>
 								</div>
 							</div>
 						</div>
