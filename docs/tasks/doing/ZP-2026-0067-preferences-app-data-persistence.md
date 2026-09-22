@@ -24,7 +24,9 @@ Related: docs/architecture/state/preferences-state.done.md、docs/architecture/s
 
 审阅已补充必须先固定的边界：CAS DTO 与幂等、两种 legacy origin 的候选收集、历史内联图片安装、跨 asset store/preferences 的崩溃恢复、所有消费者迁移和订阅初始化竞态。下一步从 Wave 0 开始固定这些 contract 与夹具；实现过程中不得直接以真实用户目录做测试，也不得用一次性修改 WebKit SQLite 作为产品迁移机制。
 
-2026-09-22 Wave 0 完成：`src/state/pet-preferences-repository.ts`（contract：revision/CAS/operationId 幂等/错误类别/固定事件/存储命名与上限/`loadAndSubscribe` 装配）、`pet-preferences-envelope.ts`（版本化 envelope codec，含 revision 高水位）、`pet-preferences-legacy-candidate.ts`（候选纯函数处理）、`pet-preferences-repository-engine.ts`（TS 仓库共享引擎：commit CAS、initialize、needs-selection、损坏恢复、watermark）、`pet-preferences-repository-fake.ts`（测试 fake，含竞态/故障注入）、`pet-preferences-browser-sandbox-repository.ts` + `pet-preferences-sandbox-keys.ts`（显式 browser sandbox）、`pet-preferences-inline-images.ts`（内联图片迁移规划与稳定 ref 重写）。contract 测试 49 例 + 内联图片 7 例全部通过，流萤事故回归夹具已落在 fake 专有用例。固定决策见「Wave 0 产出记录」。下一步：Wave 1 Rust command 模块。
+2026-09-22 Wave 0 完成：`src/state/pet-preferences-repository.ts`（contract：revision/CAS/operationId 幂等/错误类别/固定事件/存储命名与上限/`loadAndSubscribe` 装配）、`pet-preferences-envelope.ts`（版本化 envelope codec，含 revision 高水位）、`pet-preferences-legacy-candidate.ts`（候选纯函数处理）、`pet-preferences-repository-engine.ts`（TS 仓库共享引擎：commit CAS、initialize、needs-selection、损坏恢复、watermark）、`pet-preferences-repository-fake.ts`（测试 fake，含竞态/故障注入）、`pet-preferences-browser-sandbox-repository.ts` + `pet-preferences-sandbox-keys.ts`（显式 browser sandbox）、`pet-preferences-inline-images.ts`（内联图片迁移规划与稳定 ref 重写）。contract 测试 49 例 + 内联图片 7 例全部通过，流萤事故回归夹具已落在 fake 专有用例。固定决策见「Wave 0 产出记录」。
+
+2026-09-22 Wave 1 完成：`src-tauri/src/commands/preferences.rs`（命令门面：`preferences_load` / `preferences_commit` / `preferences_initialize_from_legacy` / `preferences_list_legacy_candidates` / `preferences_restore_backup`，窗口 allowlist：load=全部消费窗口、commit=main/pet-console/pet-gallery-preview、list/restore=仅 pet-console；legacy 来源类别由 WebView URL 推导，不信任 renderer 自报）+ `preferences/store.rs`（store 核心：写锁、原子写、last-good 备份、watermark 文件、SHA-256 候选 hash、`state/legacy/` 留档、损坏留存与恢复、receipts 截断）+ `preferences/tests.rs`（tempdir 21 例：首次创建、重启一致性、并发 CAS 单胜者、operationId 幂等/身份冲突、损坏/未知 schema/symlink、备份恢复使 CAS 失效、权限、I/O 失败、临时文件残留、needs-selection、selected 恢复）。全套 Rust 测试 316 通过。native 事件 `preferences-revision-changed` 广播失败只记诊断、不回滚已落盘提交。下一步：Wave 2 service 异步化与消费者收敛（需要新增 Tauri adapter：前端 repository 包装 invoke + listen）。
 
 ## Wave 0 产出记录（2026-09-22）
 
@@ -220,10 +222,10 @@ canonical 不存在且已登记候选冲突时返回 `needs-selection`；坏候�
 
 ### Wave 1：Tauri AppLocalData Repository
 
-- [ ] 新增 Rust preferences command 模块与调用者 allowlist，生产路径只由 `app_local_data_dir()` 和固定相对路径构造；isolated test 构建按 profile 契约装配。
-- [ ] 实现 load、initialize、CAS commit、atomic write、最近有效备份和 revision event。
-- [ ] 补充 owner-only / inherited private permission、symlink 拒绝、payload 上限和结构化 native diagnostics。
-- [ ] 使用 tempdir Rust 测试覆盖首次创建、正常往返、并发 revision、重复 operationId、损坏 canonical、备份恢复、临时文件残留、文件权限和 I/O 失败。
+- [x] 新增 Rust preferences command 模块与调用者 allowlist，生产路径只由 `app_local_data_dir()` 和固定相对路径构造；isolated test 构建按 profile 契约装配。
+- [x] 实现 load、initialize、CAS commit、atomic write、最近有效备份和 revision event。
+- [x] 补充 owner-only / inherited private permission、symlink 拒绝、payload 上限和结构化 native diagnostics。
+- [x] 使用 tempdir Rust 测试覆盖首次创建、正常往返、并发 revision、重复 operationId、损坏 canonical、备份恢复、临时文件残留、文件权限和 I/O 失败。
 
 交付门禁：两个调用者持有同一 revision 时只有一个提交成功；失败提交不改变 canonical 文件；重启后 revision 与内容一致。
 

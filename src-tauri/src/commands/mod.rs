@@ -8,6 +8,7 @@ pub mod diagnostics_database;
 pub mod gallery_import;
 pub mod hatch_tasks;
 pub mod native_pet_surface;
+pub mod preferences;
 pub mod presence;
 pub mod suite_package;
 pub mod window;

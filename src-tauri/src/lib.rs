@@ -3,7 +3,7 @@ mod platform;
 
 use commands::{
     ai, app_data_assets, assistant, backup, chat_database, diagnostics, diagnostics_database,
-    gallery_import, hatch_tasks, native_pet_surface, presence, suite_package, window,
+    gallery_import, hatch_tasks, native_pet_surface, preferences, presence, suite_package, window,
 };
 use std::sync::Arc;
 use tauri::{Manager, Url};
@@ -166,6 +166,11 @@ pub fn run() {
             app_data_assets::delete_app_data_asset_file,
             app_data_assets::read_app_data_asset_file,
             app_data_assets::resolve_app_data_asset_file_path,
+            preferences::preferences_load,
+            preferences::preferences_commit,
+            preferences::preferences_initialize_from_legacy,
+            preferences::preferences_list_legacy_candidates,
+            preferences::preferences_restore_backup,
             suite_package::write_suite_package_file,
             suite_package::read_suite_package_file,
             suite_package::read_suite_package_directory,
