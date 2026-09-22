@@ -19,6 +19,7 @@ import {
 } from './pet-preferences-migration';
 import {
   createPetPreferencesSaveCandidate,
+  createStoredPetPreferencesValue,
   notifyPreferenceStorageDiagnostic,
   parseStoredPetPreferencesCandidate,
   summarizePreferenceStorageError,
@@ -141,16 +142,7 @@ export function savePetPreferences(
   const sanitizedPreferences = sanitizePetPreferences(createPetPreferencesSaveCandidate(preferences, currentPreferences));
 
   try {
-    const { restConfig: _legacyRestConfig, ...storedPreferences } = {
-      ...sanitizedPreferences,
-      suiteLibrary: {
-        ...sanitizedPreferences.suiteLibrary,
-        suites: sanitizedPreferences.suiteLibrary.suites.map((suite) => {
-          const { restConfig: _suiteLegacyRestConfig, ...storedSuite } = suite;
-          return storedSuite;
-        }),
-      },
-    };
+    const storedPreferences = createStoredPetPreferencesValue(sanitizedPreferences);
     storage.setItem(PREFERENCES_KEY, JSON.stringify(storedPreferences));
   } catch (error) {
     notifyPreferenceStorageDiagnostic(options, {

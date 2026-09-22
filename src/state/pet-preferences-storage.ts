@@ -87,6 +87,27 @@ export function parseStoredPetPreferencesCandidate(
   }
 }
 
+/**
+ * 构造进入持久化存储的 preferences 值：剥离 legacy `restConfig` 字段
+ * （顶层与套组级），新保存 / 新导出的 schema 不再写入该字段。
+ * 供 savePetPreferences 与 repository 提交路径共用，保证两处存储形状一致。
+ */
+export function createStoredPetPreferencesValue(
+  sanitizedPreferences: PetPreferences,
+): PetPreferences {
+  const { restConfig: _legacyRestConfig, ...storedPreferences } = {
+    ...sanitizedPreferences,
+    suiteLibrary: {
+      ...sanitizedPreferences.suiteLibrary,
+      suites: sanitizedPreferences.suiteLibrary.suites.map((suite) => {
+        const { restConfig: _suiteLegacyRestConfig, ...storedSuite } = suite;
+        return storedSuite;
+      }),
+    },
+  };
+  return storedPreferences as PetPreferences;
+}
+
 export function summarizePreferenceStorageError(error: unknown): string {
   if (error instanceof Error) {
     return error.name || 'Error';
