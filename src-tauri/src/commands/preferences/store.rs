@@ -428,6 +428,27 @@ impl PreferencesStore {
         }
     }
 
+    /// imports 事务 reconciliation 用：canonical envelope 是否已含该 operationId
+    /// 的成功回执（metadata 是否已落盘的证据）。canonical 未建立或损坏视为未提交。
+    pub(crate) fn has_committed_operation(&self, operation_id: &str) -> bool {
+        match self.read_canonical() {
+            Ok(Some((envelope, _))) => envelope
+                .receipts
+                .iter()
+                .any(|receipt| receipt.operation_id == operation_id),
+            _ => false,
+        }
+    }
+
+    /// imports 事务 reconciliation 用：canonical preferences 中出现的 user asset ID
+    /// 集合（引用检查的近似下界，正文 JSON 包含即视为被引用）。
+    pub(crate) fn canonical_references_asset(&self, asset_id: &str) -> bool {
+        match self.read_canonical() {
+            Ok(Some((_, raw))) => raw.contains(asset_id),
+            _ => false,
+        }
+    }
+
     fn read_revision_watermark_file(&self) -> Option<u64> {
         let raw = fs::read_to_string(self.watermark_path()).ok()?;
         raw.trim().parse::<u64>().ok()

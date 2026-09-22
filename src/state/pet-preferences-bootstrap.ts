@@ -1,14 +1,22 @@
 import { isTauriRuntime } from '../pet-app/runtime-environment';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
-import type { AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
+import { deleteAppDataAsset, type AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
 import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
-import { PREFERENCES_KEY } from './pet-preferences-types';
+import { PREFERENCES_KEY, type PetPreferences } from './pet-preferences-types';
 import { measureLegacyCandidateBytes } from './pet-preferences-legacy-candidate';
 import { sanitizePetPreferences } from './pet-preferences-migration';
 import {
   countInlineImages,
   migrateInlineImagesToAssetStore,
 } from './pet-preferences-inline-image-migration';
+import {
+  beginImportTransaction,
+  finishImportTransaction,
+  markImportAssetsInstalled,
+  markImportPreferencesCommitted,
+  reconcileImportTransactions,
+  type ImportReconciliationOutcome,
+} from './pet-preferences-imports-journal';
 import {
   createBrowserSandboxPreferencesRepository,
 } from './pet-preferences-browser-sandbox-repository';
@@ -19,6 +27,7 @@ import {
 import {
   createPetPreferencesRepositoryService,
   type PetPreferencesRepositoryService,
+  type PetPreferencesRepositoryServiceOptions,
 } from './pet-preferences-repository-service';
 import {
   createPetPreferencesOperations,
@@ -186,6 +195,13 @@ export async function bootstrapPetPreferences(options: {
     onDiagnostic: options.onDiagnostic,
   });
 
+  const assetStoreDriver = options.assetStoreDriver !== undefined
+    ? options.assetStoreDriver
+    : (isTauriRuntime() ? createTauriAppDataAssetStoreDriver() : null);
+
+  // 启动 reconciliation 先于新导入与 GC（Wave 4）。
+  await reconcileImportTransactionsOnBootstrap({ assetStoreDriver, onDiagnostic: options.onDiagnostic });
+
   const mount = await service.mount();
 
   if (mount.status === 'needs-selection') {
@@ -218,9 +234,7 @@ export async function bootstrapPetPreferences(options: {
   await convergeInlineImages({
     service,
     operations,
-    assetStoreDriver: options.assetStoreDriver !== undefined
-      ? options.assetStoreDriver
-      : (isTauriRuntime() ? createTauriAppDataAssetStoreDriver() : null),
+    assetStoreDriver,
     onDiagnostic: options.onDiagnostic,
   });
 
@@ -233,10 +247,81 @@ export async function bootstrapPetPreferences(options: {
 }
 
 /**
+ * 启动 reconciliation（Wave 4）：先于新导入与 GC 处理遗留 imports 事务。
+ * committed → finish 闭环；stale-with-assets → asset store 管线清理后 finish；
+ * recovery-required → 保留现场记低敏诊断。清理失败保留事务，下轮重试
+ * （删除幂等）。非 Tauri 环境为 no-op。
+ */
+async function reconcileImportTransactionsOnBootstrap(options: {
+  assetStoreDriver: AppDataAssetStoreDriver | null;
+  onDiagnostic?: PetPreferencesRepositoryServiceOptions['onDiagnostic'];
+}): Promise<void> {
+  if (!options.assetStoreDriver) {
+    return;
+  }
+
+  let outcomes: ImportReconciliationOutcome[];
+  try {
+    outcomes = await reconcileImportTransactions();
+  } catch {
+    options.onDiagnostic?.({
+      category: 'preferences-repository',
+      message: 'preferences imports reconciliation command failed',
+    });
+    return;
+  }
+
+  for (const outcome of outcomes) {
+    if (outcome.outcome === 'committed') {
+      try {
+        await finishImportTransaction(outcome.transactionId);
+      } catch {
+        // journal 删除失败：下轮 reconcile 幂等重试。
+      }
+      continue;
+    }
+
+    if (outcome.outcome === 'stale-with-assets') {
+      let cleanupFailed = false;
+      for (const assetId of outcome.assetIds) {
+        try {
+          await deleteAppDataAsset(options.assetStoreDriver, assetId);
+        } catch {
+          cleanupFailed = true;
+        }
+      }
+
+      if (cleanupFailed) {
+        options.onDiagnostic?.({
+          category: 'preferences-repository',
+          message: 'preferences imports stale cleanup failed; kept for retry',
+          detail: { transactionId: outcome.transactionId },
+        });
+        continue;
+      }
+
+      try {
+        await finishImportTransaction(outcome.transactionId);
+      } catch {
+        // 同上：保留待重试。
+      }
+      continue;
+    }
+
+    options.onDiagnostic?.({
+      category: 'preferences-repository',
+      message: 'preferences imports reconciliation needs recovery',
+      detail: { transactionId: outcome.transactionId, reason: outcome.reason },
+    });
+  }
+}
+
+/**
  * canonical 存量内联图片收敛（Wave 3）：legacy 初始化、显式恢复或早期迁移
  * 写入 canonical 的 data URL 图片，在 bootstrap ready 后安装到 asset store、
  * 重写为稳定 user asset ref 并经 CAS 提交。迁移失败保留原文，下轮重试；
- * 违规记低敏诊断（位置与原因，不含图片内容）。
+ * 违规记低敏诊断（位置与原因，不含图片内容）。迁移经 imports journal
+ * 登记（Wave 4）：CAS 用同一 operationId 提交，强杀后可 reconciliation。
  */
 async function convergeInlineImages({
   service,
@@ -247,7 +332,7 @@ async function convergeInlineImages({
   service: PetPreferencesRepositoryService;
   operations: PetPreferencesOperations;
   assetStoreDriver: AppDataAssetStoreDriver | null;
-  onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
+  onDiagnostic?: PetPreferencesRepositoryServiceOptions['onDiagnostic'];
 }): Promise<void> {
   const preferences = service.getSnapshot();
   if (!preferences || assetStoreDriver === null) {
@@ -256,6 +341,16 @@ async function convergeInlineImages({
 
   if (countInlineImages(preferences) === 0) {
     return;
+  }
+
+  const transactionId = `legacy-inline-image-${defaultCreateImportTransactionSuffix()}`;
+  const operationId = `import:${transactionId}`;
+  let journalActive = false;
+  try {
+    await beginImportTransaction({ transactionId, operationId, kind: 'legacy-inline-image' });
+    journalActive = true;
+  } catch {
+    // journal 登记失败不阻断迁移（reconciliation 缺席时回退既有重试语义）。
   }
 
   const migration = await migrateInlineImagesToAssetStore(
@@ -278,10 +373,25 @@ async function convergeInlineImages({
   });
 
   if (report.installedCount === 0) {
+    if (journalActive) {
+      try {
+        await finishImportTransaction(transactionId);
+      } catch {
+        // 保留待 reconcile。
+      }
+    }
     return;
   }
 
-  const outcome = await operations.replacePreferences(migration.preferences);
+  if (journalActive) {
+    try {
+      await markImportAssetsInstalled(transactionId, collectInstalledImportedAssetIds(migration.preferences));
+    } catch {
+      // 阶段推进失败：reconciliation 以 operationId 回执为准。
+    }
+  }
+
+  const outcome = await operations.replacePreferences(migration.preferences, { operationId });
   if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
     // 提交失败：内存快照仍是原文，下轮 bootstrap 重试；不回滚已安装资产
     // （重试按内容定址幂等覆盖，不产生重复）。
@@ -290,5 +400,33 @@ async function convergeInlineImages({
       message: 'inline image migration commit failed; will retry on next bootstrap',
       detail: { outcome: outcome.status },
     });
+    return;
   }
+
+  if (journalActive) {
+    try {
+      await markImportPreferencesCommitted(transactionId);
+      await finishImportTransaction(transactionId);
+    } catch {
+      // "CAS 后、通知前"强杀窗口：reconciliation 以 envelope 回执闭环。
+    }
+  }
+}
+
+function collectInstalledImportedAssetIds(preferences: PetPreferences): string[] {
+  const assetIds = new Set<string>();
+  for (const suite of preferences.suiteLibrary.suites) {
+    for (const item of suite.galleryItems) {
+      if (item.assetId?.startsWith('user:imported/legacy-preferences/')) {
+        assetIds.add(item.assetId);
+      }
+    }
+  }
+  return [...assetIds];
+}
+
+
+function defaultCreateImportTransactionSuffix(): string {
+  const cryptoRef = (globalThis as { crypto?: Crypto }).crypto;
+  return cryptoRef?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }

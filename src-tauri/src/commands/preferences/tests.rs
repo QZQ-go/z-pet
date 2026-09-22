@@ -3,6 +3,7 @@ use super::store::{
     LoadStatus, ManualImportOutcome, PreferencesLimits, PreferencesMutationIdentity,
     PreferencesStore,
 };
+use super::imports::{ImportReconciliationResult, ImportTransaction, ImportTransactionStage, ImportTransactionStore};
 use serde_json::{json, Value};
 
 fn valid_preferences() -> Value {
@@ -826,4 +827,170 @@ fn manual_import_respects_archive_capacity() {
         store.register_manual_import_candidate(&legacy_raw_with_suites(2), None),
         ManualImportOutcome::StorageFailure
     ));
+}
+
+// ---------------------------------------------------------------------------
+// imports 事务 journal：三个强杀窗口的 reconciliation。
+// ---------------------------------------------------------------------------
+
+fn import_transaction(id: &str, operation_id: &str) -> ImportTransaction {
+    ImportTransaction {
+        transaction_id: id.to_string(),
+        operation_id: operation_id.to_string(),
+        kind: "backup-restore".to_string(),
+        package_ids: vec!["pkg-1".to_string()],
+        asset_ids: Vec::new(),
+        stage: ImportTransactionStage::Prepared,
+        created_at: String::new(),
+        updated_at: String::new(),
+    }
+}
+
+fn begin_import(
+    imports: &ImportTransactionStore,
+    id: &str,
+    operation_id: &str,
+) -> ImportTransaction {
+    imports
+        .begin(import_transaction(id, operation_id))
+        .expect("begin import transaction")
+}
+
+#[test]
+fn imports_journal_survives_restart_and_reconciles_empty() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let imports = ImportTransactionStore::new(root.path());
+    assert!(imports.reconcile().is_empty());
+
+    // 无事务时 journal 目录不存在也不报错；重启后仍为空。
+    let reopened = ImportTransactionStore::new(root.path());
+    assert!(reopened.reconcile().is_empty());
+}
+
+#[test]
+fn kill_after_assets_before_cas_is_cleaned_as_stale() {
+    // 强杀窗口一：资产已安装、preferences CAS 前。
+    let root = tempfile::tempdir().expect("tempdir");
+    let preferences = PreferencesStore::new(root.path());
+    initialize_absent(&preferences);
+    let imports = ImportTransactionStore::new(root.path());
+
+    begin_import(&imports, "txn-1", "op-imports-1");
+    imports
+        .mark_assets_installed("txn-1", vec!["user:imported/pkg-1/asset".to_string()])
+        .expect("mark assets");
+
+    let results = imports.reconcile();
+    assert_eq!(results.len(), 1);
+    match &results[0] {
+        ImportReconciliationResult::StaleWithAssets { transaction_id, asset_ids } => {
+            assert_eq!(transaction_id, "txn-1");
+            assert_eq!(asset_ids, &["user:imported/pkg-1/asset".to_string()]);
+        }
+        other => panic!("expected stale-with-assets, got {other:?}"),
+    }
+    // 调用方确认清理后 finish 删除 journal 条目。
+    imports.finish("txn-1").expect("finish");
+    assert!(imports.reconcile().is_empty());
+}
+
+#[test]
+fn kill_after_cas_before_notify_is_committed_via_operation_receipt() {
+    // 强杀窗口二：CAS 已落盘、mark_preferences_committed / 通知前。
+    let root = tempfile::tempdir().expect("tempdir");
+    let preferences = PreferencesStore::new(root.path());
+    initialize_absent(&preferences);
+    let imports = ImportTransactionStore::new(root.path());
+
+    begin_import(&imports, "txn-2", "op-imports-2");
+    imports
+        .mark_assets_installed("txn-2", vec!["user:imported/pkg-1/asset".to_string()])
+        .expect("mark assets");
+
+    // CAS 已提交：envelope 回执包含 op-imports-2（journal 停在 assets-installed）。
+    let updated = valid_preferences();
+    let request = commit_request(0, "op-imports-2", "fp-2", &updated);
+    assert!(matches!(preferences.commit(&request), CommitOutcome::Committed { .. }));
+
+    let results = imports.reconcile();
+    assert_eq!(results.len(), 1);
+    match &results[0] {
+        ImportReconciliationResult::Committed { transaction_id, operation_id } => {
+            assert_eq!(transaction_id, "txn-2");
+            assert_eq!(operation_id, "op-imports-2");
+        }
+        other => panic!("expected committed, got {other:?}"),
+    }
+    // 资产不在清理清单中：保留。
+    imports.finish("txn-2").expect("finish");
+}
+
+#[test]
+fn kill_after_legacy_apply_before_journal_is_committed_by_stage() {
+    // 强杀窗口三：legacy 应用（initialize）后、journal 推进前。initialize 的
+    // applied marker 与 canonical 原子保存；事务停在 preferences-committed。
+    let root = tempfile::tempdir().expect("tempdir");
+    let imports = ImportTransactionStore::new(root.path());
+
+    begin_import(&imports, "txn-3", "initialize:legacy:hash");
+    imports
+        .mark_assets_installed("txn-3", vec![])
+        .expect("mark assets");
+    imports.mark_preferences_committed("txn-3").expect("mark committed");
+
+    let results = imports.reconcile();
+    match &results[0] {
+        ImportReconciliationResult::Committed { transaction_id, .. } => {
+            assert_eq!(transaction_id, "txn-3");
+        }
+        other => panic!("expected committed, got {other:?}"),
+    }
+}
+
+#[test]
+fn referenced_assets_without_commit_are_recovery_required() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let preferences = PreferencesStore::new(root.path());
+    let raw = legacy_raw_with_suites(1);
+    let request = InitializeRequest {
+        candidate: LegacyCandidateInput::Present {
+            raw: &raw,
+            source_category: "tauri-dev-origin",
+        },
+        install_preferences: &valid_preferences(),
+    };
+    assert!(matches!(preferences.initialize(&request), InitializeOutcome::Ready { .. }));
+
+    let imports = ImportTransactionStore::new(root.path());
+    begin_import(&imports, "txn-4", "op-imports-4");
+    // canonical 引用了同 id 字符串（default-suite）但 envelope 没有该 operationId 回执。
+    imports
+        .mark_assets_installed("txn-4", vec!["default-suite".to_string()])
+        .expect("mark assets");
+
+    let results = imports.reconcile();
+    match &results[0] {
+        ImportReconciliationResult::RecoveryRequired { reason, .. } => {
+            assert_eq!(reason, "assets-referenced-without-commit");
+        }
+        other => panic!("expected recovery-required, got {other:?}"),
+    }
+    // 保留现场：journal 条目仍在。
+    assert!(imports.find("txn-4").is_some());
+}
+
+#[test]
+fn imports_journal_rejects_unsafe_transaction_ids_and_enforces_capacity() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let imports = ImportTransactionStore::new(root.path());
+
+    assert!(imports
+        .begin(import_transaction("../escaped", "op-x"))
+        .is_err());
+    assert!(imports.begin(import_transaction("", "op-x")).is_err());
+
+    for index in 0..64 {
+        begin_import(&imports, &format!("txn-{index}"), &format!("op-{index}"));
+    }
+    assert!(imports.begin(import_transaction("txn-overflow", "op-x")).is_err());
 }

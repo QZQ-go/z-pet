@@ -69,7 +69,7 @@ interface RawMutationPlan {
 
 export interface PetPreferencesOperations {
   submitPlan(plan: PetPreferencesMutationPlan): Promise<PetPreferencesSubmitOutcome>;
-  replacePreferences(preferences: PetPreferences): Promise<PetPreferencesSubmitOutcome>;
+  replacePreferences(preferences: PetPreferences, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
   appendImportedSuite(suite: PetSuite): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuiteId(suiteId: string): Promise<PetPreferencesSubmitOutcome>;
   createSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
@@ -225,12 +225,13 @@ export function createPetPreferencesOperations(
      */
     submitPlan: (plan) => submit(plan),
 
-    replacePreferences(preferences) {
+    replacePreferences(preferences, options) {
       // 整库恢复：提交候选绑定发起时的 revision，冲突不自动 rebase。
       let boundToFirstCompute = false;
 
       return submit({
         kind: 'library-restore',
+        ...(options?.operationId ? { operationId: options.operationId } : {}),
         fingerprintSource: {
           operation: 'replace-preferences',
           activeSuiteId: preferences.suiteLibrary.activeSuiteId,

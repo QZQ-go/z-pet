@@ -8,6 +8,12 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import { exportActivePetSuitePackageArchive, type PetSuitePackageExportDriver } from "../suite/pet-suite-package-export";
 import { importPetSuitePackageBundleWithResult } from "../suite/pet-suite-package-import";
+import {
+  beginImportTransaction,
+  finishImportTransaction,
+  markImportAssetsInstalled,
+  markImportPreferencesCommitted,
+} from "../state/pet-preferences-imports-journal";
 import { sanitizePetPreferences, type PetPreferences, type PetSuite } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
@@ -30,7 +36,7 @@ export interface BackupPreview {
 export interface BackupPreferencesPort {
   getSnapshot(): PetPreferences | null;
   getRevision(): number | null;
-  replacePreferences(next: PetPreferences): Promise<PetPreferencesSubmitOutcome>;
+  replacePreferences(next: PetPreferences, options?: { operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
   reload(): Promise<PetPreferences>;
 }
 interface CredentialSource { id: string; credentialRef: string; providerId: string; legacyProviderId?: string }
@@ -158,6 +164,20 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
         const packageIds = new Set<string>();
         const importedSuites: PetSuite[] = [];
         let restoredActiveSuiteId: string | undefined;
+        // imports 事务 journal（Wave 4）：登记失败不阻断导入（reconciliation
+        // 缺席时回退既有补偿回滚语义）。
+        const journalOperationId = `import:${restoreId}`;
+        const journal = async (action: () => Promise<void>): Promise<void> => {
+          try { await action(); } catch { /* journal 尽力而为 */ }
+        };
+        await journal(() => beginImportTransaction({
+          transactionId: restoreId,
+          operationId: journalOperationId,
+          kind: "backup-restore",
+          // packageIds 在资产安装循环中才确定；journal 意图先于资产落盘，
+          // 清单以 mark_assets_installed 的 assetIds 为准。
+          packageIds: [],
+        }));
         try {
           // Authenticate before installing any assets or publishing connections.
           if (backup.envelope) credentialTransaction = await credentials!.restore(backup.envelope, password, backup.context,
@@ -187,13 +207,20 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           previousAi = createStoredAiSettingsState(aiStore);
           // Asset installation can take a while: re-read the canonical state before merging.
           const latest = await preferencesPortOption.reload();
+          const assetIndex = await loadAppDataAssetStoreIndex(driver);
+          const registry = buildInstalledUserAssetRegistry(assetIndex);
+          const installedAssetIds = [...new Set(
+            assetIndex.assets
+              .map((asset) => asset.packageId && packageIds.has(asset.packageId) ? asset.assetId : null)
+              .filter((assetId): assetId is string => Boolean(assetId)),
+          )];
+          await journal(() => markImportAssetsInstalled(restoreId, installedAssetIds));
           const emptyAi = previousAi.configurations.length === 0 && !previousAi.modelSelectionInitialized;
           const pristine = emptyAi && isPristinePreferences(latest);
           const nextAi = createMemoryAiSettingsStore({ ...previousAi, configurations: [...previousAi.configurations, ...connections],
             ...(pristine ? { defaultChatModel: remap(sourceAi.defaultChatModel), lastUsedModel: remap(sourceAi.lastUsedModel),
               titleTaskModel: remap(sourceAi.titleTaskModel), modelSelectionInitialized: sourceAi.modelSelectionInitialized } : {}) });
           writtenAi = createStoredAiSettingsState(nextAi);
-          const registry = buildInstalledUserAssetRegistry(await loadAppDataAssetStoreIndex(driver));
           const nextPreferences = sanitizePetPreferences({ ...latest, installedAssetRegistry: registry,
             suiteLibrary: { suites: [...latest.suiteLibrary.suites, ...importedSuites],
               activeSuiteId: pristine && restoredActiveSuiteId ? restoredActiveSuiteId : latest.suiteLibrary.activeSuiteId },
@@ -202,7 +229,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           });
           await aiStore.replaceState(writtenAi, previousAi);
           // CAS commit: a concurrent change during import fails instead of overwriting.
-          const outcome = await preferencesPortOption.replacePreferences(nextPreferences);
+          const outcome = await preferencesPortOption.replacePreferences(nextPreferences, { operationId: journalOperationId });
           if (outcome.status !== "committed" && outcome.status !== "unchanged") {
             throw new BackupError(outcome.status === "conflict"
               ? "配置在导入期间发生变化，请重新导入。"
@@ -210,10 +237,12 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           }
           preferencesWritten = true;
           committedRevision = preferencesPortOption.getRevision();
+          await journal(() => markImportPreferencesCommitted(restoreId));
           if (credentialTransaction) await credentials!.finish(credentialTransaction, false);
           credentialTransaction = undefined;
           if (options.installedAssetRegistry) Object.assign(options.installedAssetRegistry, registry);
           opened.delete(preview);
+          await journal(() => finishImportTransaction(restoreId));
         } catch (error) {
           let rollbackFailed = false;
           let canDeleteAssets = true;
@@ -254,6 +283,9 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
               }
             }
           } catch { rollbackFailed = true; }
+          // 补偿完全成功时闭环 journal；部分恢复保留事务，由启动
+          // reconciliation 以 operationId 回执或引用检查收尾。
+          if (!rollbackFailed) await journal(() => finishImportTransaction(restoreId));
           if (rollbackFailed) throw new BackupError("导入失败，部分新增数据未能清理。请重新打开应用检查配置后再试。");
           if (error instanceof BackupError) throw error;
           if (backup.envelope && !credentialTransaction && !packageIds.size) throw new BackupError("无法解锁 AI 凭据，请检查备份密码，或确认文件没有损坏。");

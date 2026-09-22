@@ -36,6 +36,11 @@ export interface PetPreferencesMutationPlan {
   /** mutation 内容身份来源；同一 submit 的重试使用相同 fingerprint。 */
   fingerprintSource: unknown;
   /**
+   * 显式 operationId（imports 事务 journal 的提交证据链）：携带时同一 submit 的
+   * 全部重试用同一 ID，envelope 回执可被 reconciliation 反查。缺省自动生成。
+   */
+  operationId?: string;
+  /**
    * 基于最新 snapshot 的局部重算。返回同一引用表示无变化（不提交）；
    * 抛出 `PetPreferencesMutationConflictError` 表示字段级冲突（整库恢复等不自动 rebase 的
    * mutation 应直接抛出）。
@@ -222,7 +227,7 @@ export function createPetPreferencesRepositoryService(
     },
     reload: reloadInternal,
     async submit(plan) {
-      const operationId = createOperationId();
+      const operationId = plan.operationId ?? createOperationId();
       let attemptsRemaining = maxConflictRetries + 2;
 
       while (attemptsRemaining > 0) {

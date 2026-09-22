@@ -7,6 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use super::diagnostics;
 
 mod store;
+pub(crate) mod imports;
 #[cfg(test)]
 mod tests;
 
@@ -515,6 +516,164 @@ pub(crate) async fn preferences_restore_backup(
 
     if let Err(error) = &result {
         record_preferences_failure("preferences_restore_backup", started_at, error);
+    }
+
+    result
+}
+
+// ---------------------------------------------------------------------------
+// imports 事务 journal（ZP-2026-0067 Wave 4）：登记仅允许受支持的本地消费
+// 窗口（bootstrap / 控制台导入），reconciliation 结果由调用方执行清理。
+// ---------------------------------------------------------------------------
+
+fn import_transaction_store(
+    app_handle: &AppHandle,
+) -> Result<imports::ImportTransactionStore, String> {
+    let root = preferences_store_root(app_handle)?;
+    Ok(imports::ImportTransactionStore::new(&root))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PreferencesImportsBeginInput {
+    transaction_id: String,
+    operation_id: String,
+    kind: String,
+    #[serde(default)]
+    package_ids: Vec<String>,
+}
+
+#[tauri::command]
+pub(crate) async fn preferences_imports_begin(
+    window: WebviewWindow,
+    app_handle: AppHandle,
+    input: PreferencesImportsBeginInput,
+) -> Result<(), String> {
+    let started_at = Instant::now();
+    let label = window.label().to_string();
+    let result: Result<(), String> = (|| {
+        authorize_load(&label)?;
+
+        if input.kind.trim().is_empty() || input.kind.len() > 64 {
+            return Err("preferences-imports-invalid-kind".to_string());
+        }
+
+        let store = import_transaction_store(&app_handle)?;
+        store
+            .begin(imports::ImportTransaction {
+                transaction_id: input.transaction_id,
+                operation_id: input.operation_id,
+                kind: input.kind,
+                package_ids: input.package_ids,
+                asset_ids: Vec::new(),
+                stage: imports::ImportTransactionStage::Prepared,
+                created_at: String::new(),
+                updated_at: String::new(),
+            })
+            .map(|_| ())
+            .map_err(|_| "preferences-imports-storage-failure".to_string())
+    })();
+
+    if let Err(error) = &result {
+        record_preferences_failure("preferences_imports_begin", started_at, error);
+    }
+
+    result
+}
+
+#[tauri::command]
+pub(crate) async fn preferences_imports_mark_assets_installed(
+    window: WebviewWindow,
+    app_handle: AppHandle,
+    transaction_id: String,
+    asset_ids: Vec<String>,
+) -> Result<(), String> {
+    let started_at = Instant::now();
+    let label = window.label().to_string();
+    let result: Result<(), String> = (|| {
+        authorize_load(&label)?;
+
+        let store = import_transaction_store(&app_handle)?;
+        store
+            .mark_assets_installed(&transaction_id, asset_ids)
+            .map_err(|_| "preferences-imports-storage-failure".to_string())
+    })();
+
+    if let Err(error) = &result {
+        record_preferences_failure("preferences_imports_mark_assets_installed", started_at, error);
+    }
+
+    result
+}
+
+#[tauri::command]
+pub(crate) async fn preferences_imports_mark_preferences_committed(
+    window: WebviewWindow,
+    app_handle: AppHandle,
+    transaction_id: String,
+) -> Result<(), String> {
+    let started_at = Instant::now();
+    let label = window.label().to_string();
+    let result: Result<(), String> = (|| {
+        authorize_load(&label)?;
+
+        let store = import_transaction_store(&app_handle)?;
+        store
+            .mark_preferences_committed(&transaction_id)
+            .map_err(|_| "preferences-imports-storage-failure".to_string())
+    })();
+
+    if let Err(error) = &result {
+        record_preferences_failure(
+            "preferences_imports_mark_preferences_committed",
+            started_at,
+            error,
+        );
+    }
+
+    result
+}
+
+#[tauri::command]
+pub(crate) async fn preferences_imports_finish(
+    window: WebviewWindow,
+    app_handle: AppHandle,
+    transaction_id: String,
+) -> Result<(), String> {
+    let started_at = Instant::now();
+    let label = window.label().to_string();
+    let result: Result<(), String> = (|| {
+        authorize_load(&label)?;
+
+        let store = import_transaction_store(&app_handle)?;
+        store
+            .finish(&transaction_id)
+            .map_err(|_| "preferences-imports-storage-failure".to_string())
+    })();
+
+    if let Err(error) = &result {
+        record_preferences_failure("preferences_imports_finish", started_at, error);
+    }
+
+    result
+}
+
+#[tauri::command]
+pub(crate) async fn preferences_imports_reconcile(
+    window: WebviewWindow,
+    app_handle: AppHandle,
+) -> Result<Vec<imports::ImportReconciliationResult>, String> {
+    let started_at = Instant::now();
+    let label = window.label().to_string();
+    let result: Result<Vec<imports::ImportReconciliationResult>, String> = (|| {
+        authorize_load(&label)?;
+
+        let store = import_transaction_store(&app_handle)?;
+        Ok(store.reconcile())
+    })();
+
+    if let Err(error) = &result {
+        record_preferences_failure("preferences_imports_reconcile", started_at, error);
     }
 
     result
