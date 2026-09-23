@@ -5,7 +5,7 @@ import {
 	mountPetGalleryPreviewApp,
 	PET_GALLERY_PREVIEW_STORAGE_KEY,
 } from './pet-gallery-preview-app';
-import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
+import { seedSandboxPreferences } from '../pet-app/test-helpers';
 import { decodePreferencesEnvelope, encodePreferencesEnvelope } from '../state/pet-preferences-envelope';
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from '../state/pet-preferences-sandbox-keys';
 import type { PetPreferences } from '../state/pet-preferences-types';
@@ -58,8 +58,8 @@ function seedDetailPayload(storage: Storage, overrides: Partial<{
 	);
 }
 
-function seedPreferences(storage: Storage): void {
-	savePetPreferences(storage, {
+async function seedPreferences(storage: Storage): Promise<void> {
+	await seedSandboxPreferences(storage, {
 		petScale: 1,
 		restConfig: DEFAULT_PET_REST_CONFIG,
 		appearanceSources: {},
@@ -170,7 +170,7 @@ async function mountDetailWindow(): Promise<{ root: HTMLElement; cleanup: () => 
 	const storage = createStorageStub();
 	vi.stubGlobal('localStorage', storage);
 	seedDetailPayload(storage);
-	seedPreferences(storage);
+	await seedPreferences(storage);
 	window.history.replaceState({}, '', 'http://localhost:3000/?view=gallery-preview');
 
 	const root = document.createElement('div');
@@ -228,8 +228,8 @@ describe('pet-gallery-preview-app', () => {
 		expect(persisted.galleryItems.find((item) => item.id === 'gallery-1')?.userImageName).toBe(
 			'休息室待机',
 		);
-		// legacy key 不再被桌面消费者写入。
-		expect(storage.getItem('z-pet:preferences')).not.toBeNull();
+		// legacy key 不再被写入：种子与桌面消费者都只落 sandbox canonical。
+		expect(storage.getItem('z-pet:preferences')).toBeNull();
 		expect(readSandboxPreferences(storage).galleryItems.every((item) => item.suiteId === 'default-suite')).toBe(true);
 
 		cleanup();
@@ -432,12 +432,12 @@ describe('pet-gallery-preview-app', () => {
 		cleanup();
 	});
 
-	it('still reads the legacy seeded preferences as the initial snapshot source', async () => {
+	it('reads the sandbox canonical seed as the initial snapshot source', async () => {
 		const { cleanup, storage } = await mountDetailWindow();
 
-		// bootstrap 从 legacy z-pet:preferences 候选初始化 sandbox canonical。
+		// mount 直接读取 sandbox canonical 种子，legacy key 不再被自动采集。
 		expect(storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical)).not.toBeNull();
-		expect(loadPetPreferences(storage).galleryItems[0]?.userImageName).toBe('安静待机');
+		expect(readSandboxPreferences(storage).galleryItems.find((item) => item.id === 'gallery-1')?.userImageName).toBe('安静待机');
 
 		cleanup();
 	});

@@ -2,14 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountStoryView } from './story-view';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
-import { loadPetPreferences, savePetPreferences, PREFERENCES_KEY } from '../state/pet-preferences';
+import { PREFERENCES_KEY } from '../state/pet-preferences';
 import type { PetPreferences, PetSuite } from '../state/pet-preferences-types';
 import { createPetStoryResponder } from '../story/pet-story-responder';
 import { runAdventureTurn, type AdventureTurnInput, type AdventureTurnResult } from '../story/adventure/turn';
 import { createAdventureRun, createAdventureStore } from '../story/adventure/store';
 import { createStoryRun } from '../story/pet-story-model';
 import { createPetStoryStore } from '../story/pet-story-store';
-import { commitSandboxPreferencesFromAnotherWindow, flushMicrotasks } from "../pet-app/test-helpers";
+import { commitSandboxPreferencesFromAnotherWindow, flushMicrotasks, readSandboxPreferences, seedSandboxPreferences } from "../pet-app/test-helpers";
 import { createStorageStub } from "../console/test-helpers";
 
 vi.mock('../ai/ai-chat-readiness', () => ({
@@ -87,7 +87,7 @@ describe('story-owned companion in the real window bootstrap', () => {
     const preferences = createDefaultPetPreferences();
     preferences.suiteLibrary.suites.push(anotherPet(preferences));
     preferences.suiteLibrary.activeSuiteId = 'other';
-    savePetPreferences(window.localStorage, preferences);
+    await seedSandboxPreferences(window.localStorage, preferences);
     const original = window.localStorage.getItem(PREFERENCES_KEY);
     const adventure = createAdventureStore(window.localStorage, 'default-suite'); adventure.read();
     adventure.write([createAdventureRun('default-suite', '老搭档', 'existing-adventure')]);
@@ -106,13 +106,13 @@ describe('story-owned companion in the real window bootstrap', () => {
   it('starts a default adventure when the only installed pet is unrelated', async () => {
     const preferences = createDefaultPetPreferences();
     preferences.suiteLibrary = { activeSuiteId: 'other', suites: [anotherPet(preferences)] };
-    savePetPreferences(window.localStorage, preferences);
+    await seedSandboxPreferences(window.localStorage, preferences);
     await mountStoryView(root);
     expect(root.textContent).toContain('无需安装或切换桌宠');
     startJourney(); write('我们看看这里'); send();
     await vi.waitFor(() => expect(root.textContent).toContain('我还在这里'));
     expect(responder.mock.calls[0][0]?.aiPersona?.identity.name).toBe('猫娘小Z');
-    expect(loadPetPreferences(window.localStorage).suiteLibrary).toMatchObject({ activeSuiteId: 'other', suites: [{ id: 'other' }] });
+    expect(readSandboxPreferences(window.localStorage).suiteLibrary).toMatchObject({ activeSuiteId: 'other', suites: [{ id: 'other' }] });
     expect(createAdventureStore(window.localStorage, 'default-suite').read()).toHaveLength(1);
   });
 
@@ -122,7 +122,7 @@ describe('story-owned companion in the real window bootstrap', () => {
     smallZ.name = '我的小Z';
     smallZ.aiPersona!.identity.name = '小星';
     preferences.suiteLibrary.suites.push(anotherPet(preferences));
-    savePetPreferences(window.localStorage, preferences);
+    await seedSandboxPreferences(window.localStorage, preferences);
     await mountStoryView(root); startJourney(); write('草稿还在');
     preferences.suiteLibrary.activeSuiteId = 'other'; preferencesChanged(preferences);
     await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('[data-adventure-field="draft"]')?.value).toBe('草稿还在'));
@@ -153,7 +153,7 @@ describe('story-owned companion in the real window bootstrap', () => {
     preferences.suiteLibrary.suites[0].id = 'custom-z'; preferences.suiteLibrary.activeSuiteId = 'custom-z';
     const other = anotherPet(preferences);
     preferences.suiteLibrary.suites.push(other);
-    savePetPreferences(window.localStorage, preferences);
+    await seedSandboxPreferences(window.localStorage, preferences);
     await mountStoryView(root); startJourney(); write('别弄丢这段旅途');
     const originalId = createAdventureStore(window.localStorage, 'custom-z').read()[0].id;
     preferences.suiteLibrary = { activeSuiteId: other.id, suites: [other] }; preferencesChanged(preferences);
@@ -171,7 +171,7 @@ describe('story-owned companion in the real window bootstrap', () => {
 
   it('retains an unsaved story result across desktop switching and allows retrying the save', async () => {
     const preferences = createDefaultPetPreferences(); preferences.suiteLibrary.suites.push(anotherPet(preferences));
-    savePetPreferences(window.localStorage, preferences);
+    await seedSandboxPreferences(window.localStorage, preferences);
     await mountStoryView(root); startJourney();
     const originalSet = lsStub.setItem.bind(lsStub);
     const failSave = vi.spyOn(lsStub, 'setItem').mockImplementation(((key: string, value: string) => {

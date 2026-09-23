@@ -36,7 +36,6 @@ export interface FakePreferencesRepository extends PetPreferencesRepository {
 export function createFakePreferencesRepository(options?: {
   now?: () => string;
   payloadLimitBytes?: number;
-  candidateLimitBytes?: number;
   candidateArchiveLimit?: number;
 }): FakePreferencesRepository {
   let canonicalRaw: string | null = null;
@@ -78,7 +77,7 @@ export function createFakePreferencesRepository(options?: {
   return {
     kind: engine.kind,
     load: () => engine.load(),
-    initializeFromLegacy: (candidate) => engine.initializeFromLegacy(candidate),
+    initializeDefault: () => engine.initializeDefault(),
     commit: (request) => engine.commit(request),
     loadAndSubscribe: (listener) => engine.loadAndSubscribe(listener),
     holdNextLoad() {

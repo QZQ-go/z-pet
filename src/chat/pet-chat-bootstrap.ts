@@ -24,10 +24,7 @@ import {
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
 import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companion-identity";
-import {
-	bootstrapPetPreferences,
-	createStorageBackedLegacyCandidate,
-} from "../state/pet-preferences-bootstrap";
+import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { PetPreferences } from "../state/pet-preferences";
@@ -176,7 +173,7 @@ async function resolveDefaultAiSettingsStore(options: MountDefaultPetChatAppOpti
 
 /**
  * 解析聊天窗口的 preferences 读取上下文：
- * - 测试注入 storage → browser sandbox repository（legacy 候选同源采集）；
+ * - 测试注入 storage → browser sandbox repository；
  * - 生产 → bootstrapPetPreferences（Tauri=AppLocalData canonical，浏览器=sandbox）。
  * 初始化失败返回 undefined：聊天按无 companion 身份继续（只影响名字/头像展示）。
  */
@@ -194,9 +191,6 @@ async function resolveDefaultPreferencesContext(
 						storage: options.petPreferencesStorage,
 						eventTarget: null,
 					}),
-					legacyCandidate: createStorageBackedLegacyCandidate(
-						options.petPreferencesStorage,
-					),
 				})
 			: await bootstrapPetPreferences();
 

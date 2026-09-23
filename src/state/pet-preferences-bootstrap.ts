@@ -2,8 +2,6 @@ import { isTauriRuntime } from '../pet-app/runtime-environment';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import { deleteAppDataAsset, type AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
 import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
-import { PREFERENCES_KEY, type PetPreferences } from './pet-preferences-types';
-import { measureLegacyCandidateBytes } from './pet-preferences-legacy-candidate';
 import { sanitizePetPreferences } from './pet-preferences-migration';
 import {
   countInlineImages,
@@ -21,7 +19,6 @@ import {
   createBrowserSandboxPreferencesRepository,
 } from './pet-preferences-browser-sandbox-repository';
 import {
-  collectTauriLegacyPreferencesCandidate,
   createTauriAppDataPreferencesRepository,
 } from './pet-preferences-tauri-repository';
 import {
@@ -33,23 +30,22 @@ import {
   createPetPreferencesOperations,
   type PetPreferencesOperations,
 } from './pet-preferences-service-operations';
-import {
-  PREFERENCES_LEGACY_CANDIDATE_MAX_BYTES,
-  type LegacyCandidateSummary,
-  type LegacyPreferencesCandidate,
-  type PetPreferencesRepository,
-  type PreferencesSnapshot,
+import type {
+  PetPreferencesRepository,
+  PreferencesSnapshot,
 } from './pet-preferences-repository';
+import type { PetPreferences } from './pet-preferences-types';
 
 /**
  * 各窗口统一的 preferences bootstrap（ZP-2026-0067 Wave 2）：
  * 1. 按运行环境选择 repository：Tauri → AppLocalData canonical；纯浏览器 → 显式
  *    browser-sandbox（不是桌面事实源）；
- * 2. mount 完成 loadAndSubscribe 与必要的 legacy 初始化，之后才允许挂载消费者；
+ * 2. mount 完成 loadAndSubscribe（canonical 未建立时初始化默认值），之后才允许挂载消费者；
  * 3. ready 时返回 service + operations。
  *
  * 桌面 repository 初始化失败不得静默退回 localStorage：失败状态原样上抛，
- * 由窗口显示恢复 / 重试表面。
+ * 由窗口显示恢复 / 重试表面。legacy localStorage 不再自动采集（ZP-2026-0070）：
+ * 存量数据迁移只经控制台「旧设置」手动导入候选文件与显式恢复。
  */
 
 export type PetPreferencesBootstrapOutcome =
@@ -60,69 +56,9 @@ export type PetPreferencesBootstrapOutcome =
       operations: PetPreferencesOperations;
     }
   | {
-      status: 'needs-selection';
-      repositoryKind: PetPreferencesRepository['kind'];
-      pendingCandidates: LegacyCandidateSummary[];
-    }
-  | {
-      status: 'invalid-legacy';
-      repositoryKind: PetPreferencesRepository['kind'];
-      reason: string;
-    }
-  | {
       status: 'recovery-required' | 'corrupt-no-recovery' | 'unsupported-schema' | 'storage-failure';
       repositoryKind: PetPreferencesRepository['kind'];
     };
-
-function inspectRawLegacyCandidate(raw: string | null): LegacyPreferencesCandidate {
-  if (raw === null) {
-    return { status: 'absent' };
-  }
-
-  if (measureLegacyCandidateBytes(raw) > PREFERENCES_LEGACY_CANDIDATE_MAX_BYTES) {
-    return {
-      status: 'oversized',
-      byteLength: measureLegacyCandidateBytes(raw),
-      sourceCategory: 'browser-dev-origin',
-    };
-  }
-
-  return { status: 'present', raw, sourceCategory: 'browser-dev-origin' };
-}
-
-function collectBrowserSandboxLegacyCandidate(): LegacyPreferencesCandidate | null {
-  if (typeof window === 'undefined') {
-    return { status: 'absent' };
-  }
-
-  // 浏览器禁用或环境不提供 localStorage（jsdom + Node 实验标志等）时，
-  // legacy 候选按不存在处理：canonical 初始化为默认值，而不是误报候选损坏。
-  if (typeof window.localStorage?.getItem !== 'function') {
-    return { status: 'absent' };
-  }
-
-  try {
-    return inspectRawLegacyCandidate(window.localStorage.getItem(PREFERENCES_KEY));
-  } catch {
-    return { status: 'unreadable', sourceCategory: 'browser-dev-origin' };
-  }
-}
-
-/**
- * 注入 storage 的窗口（测试 / 浏览器 smoke）从同一 storage 采集 legacy 候选，
- * 使 legacy 种子数据与 sandbox canonical 保持同一事实源。
- */
-export function createStorageBackedLegacyCandidate(
-  storage: Pick<Storage, 'getItem'>,
-): () => LegacyPreferencesCandidate | null {
-  return () => {
-    try {
-      return inspectRawLegacyCandidate(storage.getItem(PREFERENCES_KEY));
-    } catch {
-      return { status: 'unreadable', sourceCategory: 'browser-dev-origin' };
-    }
-  };
-}
 
 /**
  * 稳定 asset ref 在 load 后解析（任务文档 §迁移语义）：canonical/迁移 sanitize 是
@@ -154,8 +90,8 @@ function withInstalledAssetRefResolution(
 				? { status: 'ready', snapshot: resolveSnapshot(result.snapshot) }
 				: result;
 		},
-		async initializeFromLegacy(candidate) {
-			const initialization = await repository.initializeFromLegacy(candidate);
+		async initializeDefault() {
+			const initialization = await repository.initializeDefault();
 			return initialization.status === 'ready'
 				? { ...initialization, snapshot: resolveSnapshot(initialization.snapshot) }
 				: initialization;
@@ -172,7 +108,6 @@ function withInstalledAssetRefResolution(
 export async function bootstrapPetPreferences(options: {
   repository?: PetPreferencesRepository;
   installedAssetRegistry?: InstalledAssetRegistry;
-  legacyCandidate?: () => LegacyPreferencesCandidate | null;
   assetStoreDriver?: AppDataAssetStoreDriver | null;
   onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
 } = {}): Promise<PetPreferencesBootstrapOutcome> {
@@ -184,14 +119,8 @@ export async function bootstrapPetPreferences(options: {
     options.installedAssetRegistry,
   );
 
-  const legacyCandidate = options.legacyCandidate
-    ?? (isTauriRuntime()
-      ? collectTauriLegacyPreferencesCandidate
-      : collectBrowserSandboxLegacyCandidate);
-
   const service = createPetPreferencesRepositoryService({
     repository,
-    legacyCandidate,
     onDiagnostic: options.onDiagnostic,
   });
 
@@ -203,22 +132,6 @@ export async function bootstrapPetPreferences(options: {
   await reconcileImportTransactionsOnBootstrap({ assetStoreDriver, onDiagnostic: options.onDiagnostic });
 
   const mount = await service.mount();
-
-  if (mount.status === 'needs-selection') {
-    return {
-      status: 'needs-selection',
-      repositoryKind: repository.kind,
-      pendingCandidates: mount.pendingCandidates,
-    };
-  }
-
-  if (mount.status === 'invalid-legacy') {
-    return {
-      status: 'invalid-legacy',
-      repositoryKind: repository.kind,
-      reason: mount.reason,
-    };
-  }
 
   if (mount.status !== 'ready') {
     return {

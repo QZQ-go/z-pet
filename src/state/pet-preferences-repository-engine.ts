@@ -9,22 +9,17 @@ import {
 } from './pet-preferences-envelope';
 import {
   inspectLegacyCandidate,
-  measureLegacyCandidateBytes,
-  sanitizeLegacyPreferencesCandidate,
 } from './pet-preferences-legacy-candidate';
 import {
   isSamePreferencesMutationIdentity,
   PREFERENCES_ENVELOPE_SCHEMA_VERSION,
   PREFERENCES_LEGACY_CANDIDATE_MAX_ARCHIVED,
-  PREFERENCES_LEGACY_CANDIDATE_MAX_BYTES,
   PREFERENCES_LEGACY_MIGRATION_VERSION,
   PREFERENCES_MAX_COMMIT_PAYLOAD_BYTES,
   PREFERENCES_MAX_ENVELOPE_BYTES,
   runPreferencesLoadAndSubscribe,
   validatePreferencesCommitRequest,
   type LegacyCandidateSummary,
-  type LegacyPreferencesCandidate,
-  type LegacyPreferencesSourceCategory,
   type PetPreferencesRepository,
   type PreferencesCommitRequest,
   type PreferencesCommitResult,
@@ -38,7 +33,7 @@ import type { PetPreferences } from './pet-preferences-types';
 
 /**
  * TS 侧仓库共享引擎：以单槽 envelope 存储（内存 fake 或 browser sandbox localStorage）
- * 实现任务书固定的 load / initializeFromLegacy / commit / loadAndSubscribe 语义。
+ * 实现任务书固定的 load / initializeDefault / commit / loadAndSubscribe 语义。
  * 桌面 tauri-app-data repository 的 CAS 与幂等在 Rust 侧实现（Wave 1），语义以本引擎
  * 与 contract 测试为共同基线。
  *
@@ -133,7 +128,6 @@ export class PreferencesRepositoryEngine implements PetPreferencesRepository {
   private readonly slot: PreferencesEnvelopeSlot;
   private readonly now: () => string;
   private readonly payloadLimitBytes: number;
-  private readonly candidateLimitBytes: number;
   private readonly candidateArchiveLimit: number;
   private readonly revisionListeners = new Set<(event: PreferencesRevisionEvent) => void>();
   private loadInterceptor:
@@ -147,14 +141,12 @@ export class PreferencesRepositoryEngine implements PetPreferencesRepository {
     slot: PreferencesEnvelopeSlot;
     now?: () => string;
     payloadLimitBytes?: number;
-    candidateLimitBytes?: number;
     candidateArchiveLimit?: number;
   }) {
     this.kind = options.kind;
     this.slot = options.slot;
     this.now = options.now ?? (() => new Date().toISOString());
     this.payloadLimitBytes = options.payloadLimitBytes ?? PREFERENCES_MAX_COMMIT_PAYLOAD_BYTES;
-    this.candidateLimitBytes = options.candidateLimitBytes ?? PREFERENCES_LEGACY_CANDIDATE_MAX_BYTES;
     this.candidateArchiveLimit =
       options.candidateArchiveLimit ?? PREFERENCES_LEGACY_CANDIDATE_MAX_ARCHIVED;
   }
@@ -181,213 +173,26 @@ export class PreferencesRepositoryEngine implements PetPreferencesRepository {
     return result;
   }
 
-  async initializeFromLegacy(
-    candidate: LegacyPreferencesCandidate | null,
-  ): Promise<PreferencesInitializationResult> {
-    const effectiveCandidate = candidate ?? { status: 'absent' } as const;
-
+  async initializeDefault(): Promise<PreferencesInitializationResult> {
     // 读档与决策在同步段完成，保证单事件循环内原子。
     const canonical = this.readDecodedCanonical();
-    const archive = this.readArchiveRecords();
-    const collectedAt = this.now();
-
-    const archiveCandidate = (
-      summary: LegacyCandidateSummary,
-      raw: string | null,
-    ): 'archived' | 'already-present' | 'archive-full' | 'write-failed' => {
-      if (archive.some((record) => record.summary.candidateId === summary.candidateId)) {
-        return 'already-present';
-      }
-
-      if (archive.length >= this.candidateArchiveLimit) {
-        return 'archive-full';
-      }
-
-      archive.push({ summary, raw });
-      if (!this.trySlotWrite(() => this.slot.writeArchiveRaw(encodeArchiveRecords(archive)))) {
-        archive.pop();
-        return 'write-failed';
-      }
-      return 'archived';
-    };
 
     if (canonical) {
-      // canonical 已存在时永远以 canonical 为准：候选只留档，不覆盖、不自动合并。
-      const archivedCandidates: LegacyCandidateSummary[] = [];
-
-      if (effectiveCandidate.status === 'present') {
-        const inspected = inspectLegacyCandidate(
-          effectiveCandidate.raw,
-          effectiveCandidate.sourceCategory,
-          collectedAt,
-        );
-
-        const archiveOutcome = archiveCandidate(inspected.summary, effectiveCandidate.raw);
-        if (archiveOutcome === 'archive-full' || archiveOutcome === 'write-failed') {
-          return { status: 'storage-failure' };
-        }
-
-        if (archiveOutcome === 'archived') {
-          archivedCandidates.push(inspected.summary);
-        }
-      }
-
+      // canonical 已存在时永远以 canonical 为准：初始化幂等返回现状。
       return {
         status: 'ready',
         snapshot: this.snapshotOf(canonical.envelope),
-        archivedCandidates,
       };
     }
 
-    // canonical 尚未建立。
-    if (effectiveCandidate.status === 'absent') {
-      const pending = this.pendingCandidateSummaries(archive, null);
-
-      if (pending.length > 0) {
-        // 存在其他已知候选时不能确认“全部旧数据已迁移”，交由用户显式选择。
-        return { status: 'needs-selection', pendingCandidates: pending };
-      }
-
-      return this.initializeFromPreferences(
-        createDefaultPetPreferences(),
-        null,
-        'initialize:defaults',
-        'defaults',
-      );
-    }
-
-    if (effectiveCandidate.status === 'unreadable') {
-      const summary = this.uninspectedCandidateSummary(
-        'unreadable',
-        collectedAt,
-        0,
-        effectiveCandidate.sourceCategory,
-      );
-      const outcome = archiveCandidate(summary, null);
-      if (outcome === 'archive-full' || outcome === 'write-failed') {
-        return { status: 'storage-failure' };
-      }
-
-      return {
-        status: 'invalid-legacy',
-        reason: 'unreadable',
-        archivedCandidates: outcome === 'archived' ? [summary] : [],
-      };
-    }
-
-    if (effectiveCandidate.status === 'oversized') {
-      const summary = this.uninspectedCandidateSummary(
-        'oversized',
-        collectedAt,
-        effectiveCandidate.byteLength,
-        effectiveCandidate.sourceCategory,
-      );
-      const outcome = archiveCandidate(summary, null);
-      if (outcome === 'archive-full' || outcome === 'write-failed') {
-        return { status: 'storage-failure' };
-      }
-
-      return {
-        status: 'invalid-legacy',
-        reason: 'oversized',
-        archivedCandidates: outcome === 'archived' ? [summary] : [],
-      };
-    }
-
-    if (effectiveCandidate.status === 'selected') {
-      const record = archive.find(
-        (entry) => entry.summary.candidateId === effectiveCandidate.candidateId,
-      );
-
-      if (!record) {
-        return { status: 'invalid-legacy', reason: 'unknown-candidate', archivedCandidates: [] };
-      }
-
-      if (record.summary.parseStatus !== 'parsed' || record.raw === null) {
-        const reason =
-          record.summary.parseStatus === 'invalid-json' ||
-          record.summary.parseStatus === 'parsed'
-            ? 'invalid-json'
-            : record.summary.parseStatus;
-
-        return {
-          status: 'invalid-legacy',
-          reason,
-          archivedCandidates: [],
-        };
-      }
-
-      const preferences = sanitizeLegacyPreferencesCandidate(record.raw);
-      if (!preferences) {
-        return { status: 'invalid-legacy', reason: 'invalid-json', archivedCandidates: [] };
-      }
-
-      return this.initializeFromPreferences(
-        preferences,
-        this.createAppliedMarker(record.summary, collectedAt),
-        `initialize:legacy:${record.summary.contentHash}`,
-        record.summary.contentHash,
-      );
-    }
-
-    // present：当前 origin 采集到候选。
-    const byteLength = measureLegacyCandidateBytes(effectiveCandidate.raw);
-
-    if (byteLength > this.candidateLimitBytes) {
-      const summary = this.uninspectedCandidateSummary(
-        'oversized',
-        collectedAt,
-        byteLength,
-        effectiveCandidate.sourceCategory,
-      );
-      const outcome = archiveCandidate(summary, null);
-      if (outcome === 'archive-full' || outcome === 'write-failed') {
-        return { status: 'storage-failure' };
-      }
-
-      return {
-        status: 'invalid-legacy',
-        reason: 'oversized',
-        archivedCandidates: outcome === 'archived' ? [summary] : [],
-      };
-    }
-
-    const inspected = inspectLegacyCandidate(
-      effectiveCandidate.raw,
-      effectiveCandidate.sourceCategory,
-      collectedAt,
-    );
-
-    const archiveOutcome = archiveCandidate(inspected.summary, effectiveCandidate.raw);
-    if (archiveOutcome === 'archive-full') {
-      return { status: 'storage-failure' };
-    }
-
-    if (!inspected.preferences) {
-      return {
-        status: 'invalid-legacy',
-        reason: 'invalid-json',
-        archivedCandidates: archiveOutcome === 'archived' ? [inspected.summary] : [],
-      };
-    }
-
-    const pending = this.pendingCandidateSummaries(archive, null).filter(
-      (summary) => summary.candidateId !== inspected.summary.candidateId,
-    );
-
-    if (pending.length > 0) {
-      // 已登记的其他 origin 候选与当前候选冲突：留档并交给用户选择，不按到达顺序静默取一。
-      return {
-        status: 'needs-selection',
-        pendingCandidates: [...pending, ...(archiveOutcome === 'archived' ? [inspected.summary] : [])],
-      };
-    }
-
+    // canonical 尚未建立：直接初始化默认值（revision 0）。legacy localStorage
+    // 不再自动采集（ZP-2026-0070）；存量数据经控制台「旧设置」手动导入候选文件
+    // 与显式恢复通道迁移。
     return this.initializeFromPreferences(
-      inspected.preferences,
-      this.createAppliedMarker(inspected.summary, collectedAt),
-      `initialize:legacy:${inspected.summary.contentHash}`,
-      inspected.summary.contentHash,
+      createDefaultPetPreferences(),
+      null,
+      'initialize:defaults',
+      'defaults',
     );
   }
 
@@ -689,52 +494,6 @@ export class PreferencesRepositoryEngine implements PetPreferencesRepository {
     return decodeArchiveRecords(this.slot.readArchiveRaw());
   }
 
-  private pendingCandidateSummaries(
-    archive: ArchivedCandidateRecord[],
-    canonical: DecodedCanonical | null,
-  ): LegacyCandidateSummary[] {
-    const appliedHashes = new Set(
-      (canonical?.envelope.migration.appliedCandidates ?? []).map((marker) => marker.candidateHash),
-    );
-
-    return archive
-      .filter((record) => !appliedHashes.has(record.summary.contentHash))
-      .map((record) => record.summary);
-  }
-
-  private uninspectedCandidateSummary(
-    parseStatus: 'unreadable' | 'oversized',
-    _collectedAt: string,
-    byteLength: number,
-    sourceCategory: LegacyPreferencesSourceCategory | undefined,
-  ): LegacyCandidateSummary {
-    const effectiveSourceCategory = sourceCategory ?? 'manual-import';
-
-    return {
-      candidateId: `uninspected:${effectiveSourceCategory}:${parseStatus}:${byteLength}`,
-      sourceCategory: effectiveSourceCategory,
-      contentHash: `unavailable:${effectiveSourceCategory}:${parseStatus}:${byteLength}`,
-      byteLength,
-      collectedAt: _collectedAt,
-      parseStatus,
-      suiteCount: null,
-    };
-  }
-
-  private createAppliedMarker(
-    summary: LegacyCandidateSummary,
-    appliedAt: string,
-  ): PreferencesAppliedCandidateMarker {
-    return {
-      candidateId: summary.candidateId,
-      migrationVersion: PREFERENCES_LEGACY_MIGRATION_VERSION,
-      sourceCategory: summary.sourceCategory,
-      candidateHash: summary.contentHash,
-      appliedRevision: 0,
-      appliedAt,
-    };
-  }
-
   private initializeFromPreferences(
     preferences: PetPreferences,
     marker: PreferencesAppliedCandidateMarker | null,
@@ -762,7 +521,6 @@ export class PreferencesRepositoryEngine implements PetPreferencesRepository {
     return {
       status: 'ready',
       snapshot: this.snapshotOf(envelope),
-      archivedCandidates: [],
     };
   }
 

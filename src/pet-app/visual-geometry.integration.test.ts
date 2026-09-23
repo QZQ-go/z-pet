@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance';
 import type { PetVisualGeometry } from '../asset-store/pet-geometry';
-import { savePetPreferences } from '../state/pet-preferences';
+import { seedSandboxPreferences } from './test-helpers';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 
 const loadPetVisualGeometryMock = vi.hoisted(() => vi.fn<(imageUrl: string, alphaThreshold: number) => Promise<PetVisualGeometry | null>>(async () => null));
@@ -356,7 +356,7 @@ describe('pet-app visual geometry', () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     vi.stubGlobal('localStorage', storage);
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -412,7 +412,7 @@ describe('pet-app visual geometry', () => {
     };
 
     vi.stubGlobal('localStorage', storage);
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -472,7 +472,7 @@ describe('pet-app visual geometry', () => {
     };
 
     vi.stubGlobal('localStorage', storage);
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},

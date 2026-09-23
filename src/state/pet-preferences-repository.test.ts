@@ -124,7 +124,7 @@ async function initializeReadyRepository(
   options?: ContractRepositoryFactoryOptions,
 ) {
   const repository = create(options);
-  const initialization = await repository.initializeFromLegacy(null);
+  const initialization = await repository.initializeDefault();
 
   expect(initialization.status).toBe('ready');
 
@@ -154,16 +154,15 @@ function runPetPreferencesRepositoryContractSuite(
       expect(result).toEqual({ status: 'invalid-request', reason: 'not-initialized' });
     });
 
-    it('initializes canonical from confirmed absent candidate at revision 0', async () => {
+    it('initializes canonical with defaults at revision 0', async () => {
       const repository = create();
-      const initialization = await repository.initializeFromLegacy(null);
+      const initialization = await repository.initializeDefault();
 
       expect(initialization.status).toBe('ready');
       if (initialization.status !== 'ready') return;
 
       expect(initialization.snapshot.revision).toBe(0);
       expect(initialization.snapshot.preferences.suiteLibrary.suites.length).toBeGreaterThan(0);
-      expect(initialization.archivedCandidates).toEqual([]);
 
       const loaded = await repository.load();
       expect(loaded.status).toBe('ready');
@@ -171,7 +170,7 @@ function runPetPreferencesRepositoryContractSuite(
 
     it('keeps initialization idempotent when canonical already exists', async () => {
       const { repository, snapshot } = await initializeReadyRepository(create);
-      const again = await repository.initializeFromLegacy(null);
+      const again = await repository.initializeDefault();
 
       expect(again.status).toBe('ready');
       if (again.status !== 'ready') return;
@@ -291,84 +290,6 @@ function runPetPreferencesRepositoryContractSuite(
       expect(result.byteLength).toBeGreaterThan(128);
     });
 
-    it('initializes from a valid legacy candidate and marks it applied', async () => {
-      const repository = create();
-      const initialization = await repository.initializeFromLegacy({
-        status: 'present',
-        raw: createValidLegacyRaw(),
-        sourceCategory: 'tauri-dev-origin',
-      });
-
-      expect(initialization.status).toBe('ready');
-      if (initialization.status !== 'ready') return;
-
-      expect(initialization.snapshot.revision).toBe(0);
-      expect(initialization.snapshot.preferences.petScale).toBe(0.75);
-      expect(initialization.snapshot.preferences.suiteLibrary.suites.map((suite) => suite.id)).toContain('firefly-suite');
-
-      // 相同候选重复初始化：canonical 已存在，幂等返回且不再产生 applied marker。
-      const again = await repository.initializeFromLegacy({
-        status: 'present',
-        raw: createValidLegacyRaw(),
-        sourceCategory: 'tauri-dev-origin',
-      });
-
-      expect(again.status).toBe('ready');
-      if (again.status !== 'ready') return;
-      expect(again.snapshot.revision).toBe(0);
-      expect(again.archivedCandidates).toEqual([]);
-    });
-
-    it('rejects invalid legacy JSON without creating canonical', async () => {
-      const repository = create();
-      const result = await repository.initializeFromLegacy({
-        status: 'present',
-        raw: '{"petScale":',
-        sourceCategory: 'tauri-dev-origin',
-      });
-
-      expect(result.status).toBe('invalid-legacy');
-      if (result.status !== 'invalid-legacy') return;
-
-      expect(result.reason).toBe('invalid-json');
-      expect(result.archivedCandidates.length).toBe(1);
-      expect(result.archivedCandidates[0].parseStatus).toBe('invalid-json');
-
-      expect(await repository.load()).toEqual({ status: 'not-initialized', snapshot: null });
-    });
-
-    it('rejects oversized legacy candidates without treating them as absent', async () => {
-      const repository = create();
-      const result = await repository.initializeFromLegacy({
-        status: 'oversized',
-        byteLength: 99_999_999,
-        sourceCategory: 'tauri-packaged-origin',
-      });
-
-      expect(result.status).toBe('invalid-legacy');
-      if (result.status !== 'invalid-legacy') return;
-
-      expect(result.reason).toBe('oversized');
-      expect(await repository.load()).toEqual({ status: 'not-initialized', snapshot: null });
-    });
-
-    it('archives a new conflicting candidate but keeps canonical authoritative', async () => {
-      const { repository, snapshot } = await initializeReadyRepository(create);
-
-      const result = await repository.initializeFromLegacy({
-        status: 'present',
-        raw: createValidLegacyRaw(),
-        sourceCategory: 'tauri-packaged-origin',
-      });
-
-      expect(result.status).toBe('ready');
-      if (result.status !== 'ready') return;
-
-      expect(result.snapshot.revision).toBe(snapshot.revision);
-      expect(result.archivedCandidates.length).toBe(1);
-      expect(result.archivedCandidates[0].sourceCategory).toBe('tauri-packaged-origin');
-    });
-
     it('subscribes to revision events and stops after unsubscribe', async () => {
       const { repository, snapshot } = await initializeReadyRepository(create);
       const events: PreferencesRevisionEvent[] = [];
@@ -419,80 +340,26 @@ describe('PetPreferencesRepository implementations', () => {
   });
 
   describe('test-fake 专有行为', () => {
-    it('requires selection when another origin candidate conflicts before initialization', async () => {
+    it('registers and lists archived candidates without initializing canonical', async () => {
       const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-      const otherSummary = repository.registerLegacyCandidate(
+
+      // ZP-2026-0070：候选只经 manual-import 登记（恢复走显式 replacePreferences），
+      // 不再参与初始化决策。
+      const summary = repository.registerLegacyCandidate(
         createValidLegacyRaw(),
         'tauri-packaged-origin',
       );
 
-      const result = await repository.initializeFromLegacy({
-        status: 'present',
-        raw: JSON.stringify({ ...createDefaultPetPreferences(), petScale: 0.6 }),
-        sourceCategory: 'tauri-dev-origin',
-      });
-
-      expect(result.status).toBe('needs-selection');
-      if (result.status !== 'needs-selection') return;
-
-      expect(result.pendingCandidates.map((summary) => summary.candidateId)).toContain(
-        otherSummary.candidateId,
+      expect(repository.archivedCandidateSummaries().map((entry) => entry.candidateId)).toContain(
+        summary.candidateId,
       );
-      // needs-selection 不得建立 canonical。
+      // 登记不建立 canonical。
       expect(await repository.load()).toEqual({ status: 'not-initialized', snapshot: null });
-    });
-
-    it('initializes from the user-selected archived candidate (流萤事故回归夹具)', async () => {
-      const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-
-      // 事故形态：packaged origin 持有套组 metadata（含已安装资产引用），
-      // 当前 dev origin 采集结果为 absent。
-      const packagedSummary = repository.registerLegacyCandidate(
-        createValidLegacyRaw(),
-        'tauri-packaged-origin',
-      );
-
-      const needsSelection = await repository.initializeFromLegacy(null);
-      expect(needsSelection.status).toBe('needs-selection');
-      if (needsSelection.status !== 'needs-selection') return;
-
-      // 候选不丢失：留档可查。
-      expect(repository.archivedCandidateSummaries().map((summary) => summary.candidateId)).toContain(
-        packagedSummary.candidateId,
-      );
-
-      const selected = await repository.initializeFromLegacy({
-        status: 'selected',
-        candidateId: packagedSummary.candidateId,
-      });
-
-      expect(selected.status).toBe('ready');
-      if (selected.status !== 'ready') return;
-
-      const suites = selected.snapshot.preferences.suiteLibrary.suites;
-      expect(suites.map((suite) => suite.id)).toContain('firefly-suite');
-      expect(suites.find((suite) => suite.id === 'firefly-suite')?.galleryItems[0].src).toBe(
-        LEGACY_GALLERY_DATA_URL,
-      );
-    });
-
-    it('rejects selecting an unknown candidate id', async () => {
-      const repository = createFakePreferencesRepository();
-      const result = await repository.initializeFromLegacy({
-        status: 'selected',
-        candidateId: 'missing',
-      });
-
-      expect(result).toEqual({
-        status: 'invalid-legacy',
-        reason: 'unknown-candidate',
-        archivedCandidates: [],
-      });
     });
 
     it('reports commit-outcome-unknown but keeps the commit idempotent', async () => {
       const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-      const initialization = await repository.initializeFromLegacy(null);
+      const initialization = await repository.initializeDefault();
       if (initialization.status !== 'ready') throw new Error('initialization failed');
 
       const request = createCommitRequest(initialization.snapshot);
@@ -514,7 +381,7 @@ describe('PetPreferencesRepository implementations', () => {
 
     it('leaves canonical untouched on injected storage failure', async () => {
       const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-      const initialization = await repository.initializeFromLegacy(null);
+      const initialization = await repository.initializeDefault();
       if (initialization.status !== 'ready') throw new Error('initialization failed');
 
       repository.setNextCommitFault('storage-failure');
@@ -527,7 +394,7 @@ describe('PetPreferencesRepository implementations', () => {
 
     it('catches up when a commit lands between subscribe registration and load', async () => {
       const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-      const initialization = await repository.initializeFromLegacy(null);
+      const initialization = await repository.initializeDefault();
       if (initialization.status !== 'ready') throw new Error('initialization failed');
 
       const events: number[] = [];
@@ -556,7 +423,7 @@ describe('PetPreferencesRepository implementations', () => {
 
     it('filters duplicate and stale revision events for subscribers', async () => {
       const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-      await repository.initializeFromLegacy(null);
+      await repository.initializeDefault();
 
       const events: number[] = [];
       const subscription = await repository.loadAndSubscribe((event) => {
@@ -575,7 +442,7 @@ describe('PetPreferencesRepository implementations', () => {
 
     it('reports recovery-required for corrupt canonical with a valid backup', async () => {
       const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-      const initialization = await repository.initializeFromLegacy(null);
+      const initialization = await repository.initializeDefault();
       if (initialization.status !== 'ready') throw new Error('initialization failed');
 
       const commit = await repository.commit(createCommitRequest(initialization.snapshot));
@@ -603,7 +470,7 @@ describe('PetPreferencesRepository implementations', () => {
 
     it('reports corrupt-no-recovery when both canonical and backup are unusable', async () => {
       const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-      await repository.initializeFromLegacy(null);
+      await repository.initializeDefault();
       repository.writeCanonicalRaw('not json');
 
       expect(await repository.load()).toEqual({ status: 'corrupt-no-recovery', snapshot: null });
@@ -615,7 +482,7 @@ describe('PetPreferencesRepository implementations', () => {
 
     it('returns unsupported-schema for a newer envelope schema without touching backup', async () => {
       const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-      await repository.initializeFromLegacy(null);
+      await repository.initializeDefault();
 
       repository.writeCanonicalRaw(
         JSON.stringify({
@@ -633,7 +500,7 @@ describe('PetPreferencesRepository implementations', () => {
 
     it('trims receipts to the retained window and loses older dedupe protection', async () => {
       const repository = createFakePreferencesRepository({ now: createDeterministicNow() });
-      const initialization = await repository.initializeFromLegacy(null);
+      const initialization = await repository.initializeDefault();
       if (initialization.status !== 'ready') throw new Error('initialization failed');
 
       let snapshot = initialization.snapshot;
@@ -671,11 +538,7 @@ describe('PetPreferencesRepository implementations', () => {
         now: createDeterministicNow(),
       });
 
-      const initialization = await repository.initializeFromLegacy({
-        status: 'present',
-        raw: createValidLegacyRaw(),
-        sourceCategory: 'browser-dev-origin',
-      });
+      const initialization = await repository.initializeDefault();
       if (initialization.status !== 'ready') throw new Error('initialization failed');
 
       const commit = await repository.commit(createCommitRequest(initialization.snapshot));
@@ -695,7 +558,7 @@ describe('PetPreferencesRepository implementations', () => {
         now: createDeterministicNow(),
       });
 
-      const initialization = await repository.initializeFromLegacy(null);
+      const initialization = await repository.initializeDefault();
       expect(initialization).toEqual({ status: 'storage-failure' });
     });
 
@@ -714,7 +577,7 @@ describe('PetPreferencesRepository implementations', () => {
         eventTarget: null,
         now: createDeterministicNow(),
       });
-      const initialization = await writer.initializeFromLegacy(null);
+      const initialization = await writer.initializeDefault();
       if (initialization.status !== 'ready') throw new Error('initialization failed');
       const commit = await writer.commit(createCommitRequest(initialization.snapshot));
       if (commit.status !== 'committed') throw new Error('commit failed');

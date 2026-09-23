@@ -11,7 +11,7 @@ import type { PetPreferences } from './pet-preferences-types';
  * - Tauri AppLocalData repository（Rust command + 前端 adapter，Wave 1/2 交付）
  *
  * 关键规则（与任务书对齐）：
- * - 首次有效提交 revision 恰好加一；`initializeFromLegacy` 建立的 canonical 起始 revision 为 0。
+ * - 首次有效提交 revision 恰好加一；`initializeDefault` 建立的 canonical 起始 revision 为 0。
  * - 已成功 operationId 的重试返回原提交回执（already-committed），即使 expectedRevision 已过期。
  * - 相同 operationId 携带不同 mutation 身份必须拒绝（mutation-identity-mismatch）。
  * - 冲突（revision-conflict）不占用成功回执。
@@ -19,6 +19,8 @@ import type { PetPreferences } from './pet-preferences-types';
  *   按全新提交处理（expectedRevision 匹配时执行），调用方必须为每个逻辑操作生成新 ID。
  * - `load()` 在 canonical 缺失时返回 `not-initialized`，绝不自行写入默认值。
  * - revision 变化通过固定事件 `preferences-revision-changed` 广播，只携带新 revision。
+ * - legacy localStorage 不再被自动采集（ZP-2026-0070）：迁移只经控制台「旧设置」
+ *   手动导入候选文件与显式恢复通道。
  */
 
 /** revision 变化广播事件名；payload 仅含新 revision，不传播整份数据。 */
@@ -150,18 +152,9 @@ export type LegacyPreferencesSourceCategory =
   | 'manual-import';
 
 /**
- * legacy 候选输入。自动采集只能读取当前 WebView origin；`present` 必须保留 localStorage
- * 字符串的原始 UTF-8 内容，不先 sanitize 再留档。`selected` 表示用户在恢复入口显式选定
- * 已登记候选（Wave 3 控制台流程）。
+ * 候选留档摘要（manual-import 登记与控制台「旧设置」恢复通道）：不含正文、绝对路径或凭据。
+ * legacy localStorage 不再自动采集（ZP-2026-0070）；候选只经显式导入登记。
  */
-export type LegacyPreferencesCandidate =
-  | { status: 'absent' }
-  | { status: 'present'; raw: string; sourceCategory: LegacyPreferencesSourceCategory }
-  | { status: 'unreadable'; sourceCategory?: LegacyPreferencesSourceCategory }
-  | { status: 'oversized'; byteLength: number; sourceCategory?: LegacyPreferencesSourceCategory }
-  | { status: 'selected'; candidateId: string };
-
-/** 候选留档摘要：不含正文、绝对路径或凭据。 */
 export interface LegacyCandidateSummary {
   candidateId: string;
   sourceCategory: LegacyPreferencesSourceCategory;
@@ -176,13 +169,7 @@ export interface LegacyCandidateSummary {
 }
 
 export type PreferencesInitializationResult =
-  | { status: 'ready'; snapshot: PreferencesSnapshot; archivedCandidates: LegacyCandidateSummary[] }
-  | { status: 'needs-selection'; pendingCandidates: LegacyCandidateSummary[] }
-  | {
-      status: 'invalid-legacy';
-      reason: 'invalid-json' | 'unreadable' | 'oversized' | 'unknown-candidate';
-      archivedCandidates: LegacyCandidateSummary[];
-    }
+  | { status: 'ready'; snapshot: PreferencesSnapshot }
   | { status: 'storage-failure' };
 
 export type PreferencesSubscriptionResult =
@@ -196,9 +183,11 @@ export type PreferencesSubscriptionResult =
 export interface PetPreferencesRepository {
   readonly kind: PreferencesRepositoryKind;
   load(): Promise<PreferencesLoadResult>;
-  initializeFromLegacy(
-    candidate: LegacyPreferencesCandidate | null,
-  ): Promise<PreferencesInitializationResult>;
+  /**
+   * canonical 未建立时以默认 preferences 初始化（revision 0）；已存在时幂等返回现有 canonical。
+   * legacy localStorage 数据不经此入口（ZP-2026-0070），只走控制台手动导入/恢复。
+   */
+  initializeDefault(): Promise<PreferencesInitializationResult>;
   commit(request: PreferencesCommitRequest): Promise<PreferencesCommitResult>;
   loadAndSubscribe(
     listener: (event: PreferencesRevisionEvent) => void,

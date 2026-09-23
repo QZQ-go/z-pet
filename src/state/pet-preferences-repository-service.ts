@@ -1,7 +1,5 @@
 import {
   computePreferencesMutationFingerprint,
-  type LegacyCandidateSummary,
-  type LegacyPreferencesCandidate,
   type PetPreferencesRepository,
   type PreferencesMutationKind,
   type PreferencesRevisionEvent,
@@ -57,8 +55,6 @@ export type PetPreferencesSubmitOutcome =
 
 export type PetPreferencesMountOutcome =
   | { status: 'ready' }
-  | { status: 'needs-selection'; pendingCandidates: LegacyCandidateSummary[] }
-  | { status: 'invalid-legacy'; reason: string }
   | { status: 'recovery-required' }
   | { status: 'corrupt-no-recovery' }
   | { status: 'unsupported-schema' }
@@ -81,8 +77,6 @@ export interface PetPreferencesRepositoryService {
 
 export interface PetPreferencesRepositoryServiceOptions {
   repository: PetPreferencesRepository;
-  /** bootstrap 阶段的当前 origin legacy 候选采集；缺省视为 absent。 */
-  legacyCandidate?: () => LegacyPreferencesCandidate | null;
   onDiagnostic?: (event: {
     category: 'preferences-repository';
     message: string;
@@ -189,17 +183,14 @@ export function createPetPreferencesRepositoryService(
       return { status: subscription.status };
     }
 
-    const candidate = options.legacyCandidate?.() ?? null;
-    const initialization = await repository.initializeFromLegacy(candidate);
+    // canonical 未建立：直接初始化默认值（revision 0）。legacy localStorage 不再
+    // 自动采集（ZP-2026-0070）；存量数据经控制台「旧设置」手动导入与显式恢复。
+    const initialization = await repository.initializeDefault();
 
     switch (initialization.status) {
       case 'ready':
         publish(initialization.snapshot);
         return { status: 'ready' };
-      case 'needs-selection':
-        return { status: 'needs-selection', pendingCandidates: initialization.pendingCandidates };
-      case 'invalid-legacy':
-        return { status: 'invalid-legacy', reason: initialization.reason };
       case 'storage-failure':
         return { status: 'storage-failure' };
     }

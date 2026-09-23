@@ -213,7 +213,7 @@ pub fn run() {
             app_data_assets::resolve_app_data_asset_file_path,
             preferences::preferences_load,
             preferences::preferences_commit,
-            preferences::preferences_initialize_from_legacy,
+            preferences::preferences_initialize_default,
             preferences::preferences_list_legacy_candidates,
             preferences::preferences_read_legacy_candidate,
             preferences::preferences_import_legacy_candidate,

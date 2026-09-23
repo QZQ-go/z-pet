@@ -12,37 +12,8 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 
 import { createDefaultPetPreferences } from './pet-preferences-defaults';
-import {
-  collectTauriLegacyPreferencesCandidate,
-  createTauriAppDataPreferencesRepository,
-} from './pet-preferences-tauri-repository';
+import { createTauriAppDataPreferencesRepository } from './pet-preferences-tauri-repository';
 import { createPreferencesMutationIdentity } from './pet-preferences-repository';
-import { PREFERENCES_KEY } from './pet-preferences-types';
-
-function createStorageStub(values: Record<string, string> = {}): Storage {
-  const map = new Map(Object.entries(values));
-
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    key(index: number) {
-      return Array.from(map.keys())[index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
-  };
-}
 
 function baseCommitRequest() {
   const preferences = createDefaultPetPreferences();
@@ -143,7 +114,7 @@ describe('createTauriAppDataPreferencesRepository', () => {
     expect(result.snapshot.preferences).toEqual({ petScale: 0.5 });
   });
 
-  it('initializes from absent candidate with codec defaults', async () => {
+  it('initializes defaults with codec-provided install preferences', async () => {
     invokeMock
       .mockResolvedValueOnce({ status: 'ready', revision: 0 })
       .mockResolvedValueOnce({
@@ -153,49 +124,27 @@ describe('createTauriAppDataPreferencesRepository', () => {
       });
 
     const repository = createTauriAppDataPreferencesRepository();
-    const result = await repository.initializeFromLegacy(null);
+    const result = await repository.initializeDefault();
 
     const initializeCall = invokeMock.mock.calls.find(
-      (call) => call[0] === 'preferences_initialize_from_legacy',
+      (call) => call[0] === 'preferences_initialize_default',
     );
     expect(initializeCall?.[1]).toMatchObject({
-      input: { candidate: { status: 'absent' } },
+      input: {
+        installPreferences: expect.objectContaining({ petScale: 1 }),
+      },
     });
-    expect(
-      (initializeCall?.[1] as { input: { installPreferences: unknown } }).input
-        .installPreferences,
-    ).toMatchObject({ petScale: 1 });
 
     expect(result.status).toBe('ready');
   });
 
-  it('sanitizes present legacy raw into install preferences', async () => {
-    const legacyRaw = JSON.stringify({
-      petScale: 0.75,
-      suiteLibrary: { activeSuiteId: 's', suites: [] },
-    });
-
-    invokeMock
-      .mockResolvedValueOnce({ status: 'ready', revision: 0 })
-      .mockResolvedValueOnce({
-        status: 'ready',
-        revision: 0,
-        preferences: createDefaultPetPreferences(),
-      });
+  it('maps initialize storage failure', async () => {
+    invokeMock.mockResolvedValueOnce({ status: 'storage-failure' });
 
     const repository = createTauriAppDataPreferencesRepository();
-    await repository.initializeFromLegacy({
-      status: 'present',
-      raw: legacyRaw,
-      sourceCategory: 'tauri-dev-origin',
-    });
+    const result = await repository.initializeDefault();
 
-    const initializeCall = invokeMock.mock.calls.find(
-      (call) => call[0] === 'preferences_initialize_from_legacy',
-    );
-    expect(initializeCall?.[1]).toMatchObject({
-      input: { candidate: { status: 'present', raw: legacyRaw } },
-    });
+    expect(result).toEqual({ status: 'storage-failure' });
   });
 
   it('wires revision events through loadAndSubscribe', async () => {
@@ -227,42 +176,5 @@ describe('createTauriAppDataPreferencesRepository', () => {
     handler?.({ payload: { revision: 4 } });
 
     expect(events).toEqual([5]);
-  });
-});
-
-describe('collectTauriLegacyPreferencesCandidate', () => {
-  beforeEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('reports absent when the legacy key is missing', () => {
-    vi.stubGlobal('window', { localStorage: createStorageStub() });
-
-    expect(collectTauriLegacyPreferencesCandidate()).toEqual({ status: 'absent' });
-  });
-
-  it('reports present with the raw current-origin value', () => {
-    vi.stubGlobal('window', {
-      localStorage: createStorageStub({ [PREFERENCES_KEY]: '{"petScale":0.75}' }),
-    });
-
-    expect(collectTauriLegacyPreferencesCandidate()).toEqual({
-      status: 'present',
-      raw: '{"petScale":0.75}',
-      sourceCategory: 'tauri-dev-origin',
-    });
-  });
-
-  it('blocks oversized raw payloads before IPC transport', () => {
-    vi.stubGlobal('window', {
-      localStorage: createStorageStub({ [PREFERENCES_KEY]: 'x'.repeat(8 * 1024 * 1024 + 1) }),
-    });
-
-    const candidate = collectTauriLegacyPreferencesCandidate();
-
-    expect(candidate?.status).toBe('oversized');
-    if (candidate?.status === 'oversized') {
-      expect(candidate.byteLength).toBeGreaterThan(8 * 1024 * 1024);
-    }
   });
 });

@@ -1,7 +1,6 @@
 use super::store::{
-    CommitOutcome, CommitRequest, InitializeOutcome, InitializeRequest, LegacyCandidateInput,
-    LoadStatus, ManualImportOutcome, PreferencesLimits, PreferencesMutationIdentity,
-    PreferencesStore,
+    CommitOutcome, CommitRequest, InitializeDefaultOutcome, InitializeDefaultRequest, LoadStatus,
+    ManualImportOutcome, PreferencesLimits, PreferencesMutationIdentity, PreferencesStore,
 };
 use super::imports::{ImportReconciliationResult, ImportTransaction, ImportTransactionStage, ImportTransactionStore};
 use serde_json::{json, Value};
@@ -49,14 +48,13 @@ fn commit_request<'a>(
     }
 }
 
-fn initialize_absent(store: &PreferencesStore) -> u64 {
-    let request = InitializeRequest {
-        candidate: LegacyCandidateInput::Absent,
+fn initialize_default(store: &PreferencesStore) -> u64 {
+    let request = InitializeDefaultRequest {
         install_preferences: &valid_preferences(),
     };
 
-    match store.initialize(&request) {
-        InitializeOutcome::Ready { revision } => revision,
+    match store.initialize_default(&request) {
+        InitializeDefaultOutcome::Ready { revision } => revision,
         other => panic!("expected ready initialization, got {other:?}"),
     }
 }
@@ -99,7 +97,7 @@ fn initialize_creates_canonical_at_revision_zero_and_survives_restart() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
 
-    assert_eq!(initialize_absent(&store), 0);
+    assert_eq!(initialize_default(&store), 0);
     assert_eq!(commit_ok(&store, 0, "op-1"), 1);
 
     // 模拟重启：新 store 实例读同一 root。
@@ -117,7 +115,7 @@ fn initialize_creates_canonical_at_revision_zero_and_survives_restart() {
 fn concurrent_commits_on_same_revision_allow_exactly_one_winner() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
 
     let store_dir = root.path().to_path_buf();
     let first_dir = store_dir.clone();
@@ -157,7 +155,7 @@ fn concurrent_commits_on_same_revision_allow_exactly_one_winner() {
 fn duplicate_operation_id_returns_original_receipt_without_bumping_revision() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
 
     let preferences = valid_preferences();
     let request = commit_request(0, "op-1", "fp-1", &preferences);
@@ -179,7 +177,7 @@ fn duplicate_operation_id_returns_original_receipt_without_bumping_revision() {
 fn operation_id_reuse_with_different_identity_is_rejected() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
 
     let preferences = valid_preferences();
     let first = commit_request(0, "op-1", "fp-1", &preferences);
@@ -196,7 +194,7 @@ fn operation_id_reuse_with_different_identity_is_rejected() {
 fn structurally_invalid_requests_are_rejected_with_reasons() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
     let preferences = valid_preferences();
 
     let long_operation_id = "x".repeat(129);
@@ -244,7 +242,7 @@ fn payload_limit_is_enforced() {
         ..PreferencesLimits::default()
     };
     let store = PreferencesStore::new(root.path()).with_limits(limits);
-    initialize_absent(&store);
+    initialize_default(&store);
 
     let preferences = valid_preferences();
     match store.commit(&commit_request(0, "op-1", "fp-1", &preferences)) {
@@ -260,127 +258,58 @@ fn payload_limit_is_enforced() {
 }
 
 #[test]
-fn initialize_from_present_candidate_archives_hash_and_marker() {
-    let root = tempfile::tempdir().expect("tempdir");
-    let store = PreferencesStore::new(root.path());
-    let raw = legacy_raw_with_suites(3);
-
-    let request = InitializeRequest {
-        candidate: LegacyCandidateInput::Present {
-            raw: &raw,
-            source_category: "tauri-dev-origin",
-        },
-        install_preferences: &valid_preferences(),
-    };
-
-    match store.initialize(&request) {
-        InitializeOutcome::Ready { revision } => assert_eq!(revision, 0),
-        other => panic!("expected ready, got {other:?}"),
-    }
-
-    // canonical 已存在时重复初始化幂等，且候选不重复留档。
-    match store.initialize(&request) {
-        InitializeOutcome::Ready { revision } => assert_eq!(revision, 0),
-        other => panic!("expected idempotent ready, got {other:?}"),
-    }
-
-    let summaries = store.list_legacy_candidates();
-    assert_eq!(summaries.len(), 1);
-    assert_eq!(summaries[0].parse_status, "parsed");
-    assert_eq!(summaries[0].suite_count, Some(3));
-    assert_eq!(summaries[0].source_category, "tauri-dev-origin");
-    assert!(summaries[0].content_hash.len() >= 16);
-}
-
-#[test]
-fn needs_selection_when_conflicting_candidates_are_registered() {
+fn initialize_default_is_idempotent_when_canonical_exists() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
 
-    let dev_raw = legacy_raw_with_suites(4);
-    let dev_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Present {
-            raw: &dev_raw,
-            source_category: "tauri-dev-origin",
-        },
-        install_preferences: &valid_preferences(),
-    };
-    match store.initialize(&dev_request) {
-        InitializeOutcome::Ready { revision } => assert_eq!(revision, 0),
-        other => panic!("expected ready, got {other:?}"),
-    }
+    assert_eq!(initialize_default(&store), 0);
 
-    // canonical 已存在：新的不同候选只留档，canonical 不变。
-    let packaged_raw = legacy_raw_with_suites(2);
-    let packaged_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Present {
-            raw: &packaged_raw,
-            source_category: "tauri-packaged-origin",
-        },
-        install_preferences: &valid_preferences(),
-    };
-    match store.initialize(&packaged_request) {
-        InitializeOutcome::Ready { revision } => assert_eq!(revision, 0),
-        other => panic!("expected canonical-authoritative ready, got {other:?}"),
-    }
-
-    let summaries = store.list_legacy_candidates();
-    assert_eq!(summaries.len(), 2);
-}
-
-#[test]
-fn needs_selection_blocks_default_initialization_when_other_candidates_pending() {
-    let root = tempfile::tempdir().expect("tempdir");
-    let store = PreferencesStore::new(root.path());
-
-    // 事故现场：packaged origin 候选留档（此处以 unreadable 模拟不可直接采集的已知候选），
-    // canonical 未建立；dev origin 采集结果为 absent。
-    let unreadable_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Unreadable {
-            source_category: "tauri-packaged-origin",
-        },
-        install_preferences: &valid_preferences(),
-    };
+    // canonical 已存在时重复初始化幂等，不覆盖、不推进 revision。
+    assert_eq!(initialize_default(&store), 0);
     assert!(matches!(
-        store.initialize(&unreadable_request),
-        InitializeOutcome::InvalidLegacy { reason: "unreadable", .. }
+        store.load(),
+        LoadStatus::Ready { revision: 0, .. }
+    ));
+}
+
+#[test]
+fn archived_candidates_do_not_block_default_initialization() {
+    // ZP-2026-0070：legacy localStorage 不再自动采集，canonical 未建立时直接初始化
+    // 默认值；已登记的 manual-import 候选只留档，不构成 needs-selection。
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path());
+
+    let raw = legacy_raw_with_suites(2);
+    assert!(matches!(
+        store.register_manual_import_candidate(&raw, Some("old-origin")),
+        ManualImportOutcome::Archived { .. }
     ));
 
-    // 已登记候选（含不可用候选）阻塞 absent 默认初始化：needs-selection，不建 canonical。
-    let absent_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Absent,
-        install_preferences: &valid_preferences(),
+    assert_eq!(initialize_default(&store), 0);
+    assert!(matches!(store.load(), LoadStatus::Ready { revision: 0, .. }));
+    assert_eq!(store.list_legacy_candidates().len(), 1);
+}
+
+#[test]
+fn non_object_install_preferences_fails_without_writing_canonical() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path());
+
+    let request = InitializeDefaultRequest {
+        install_preferences: &json!("not an object"),
     };
-    match store.initialize(&absent_request) {
-        InitializeOutcome::NeedsSelection { pending_candidates } => {
-            assert_eq!(pending_candidates.len(), 1);
-            assert_eq!(pending_candidates[0].parse_status, "unreadable");
-        }
-        other => panic!("expected needs-selection, got {other:?}"),
-    }
+    assert!(matches!(
+        store.initialize_default(&request),
+        InitializeDefaultOutcome::StorageFailure
+    ));
     assert!(matches!(store.load(), LoadStatus::NotInitialized));
-
-    // 显式恢复路径（选定候选或控制台入口）后续由 Wave 3 交付；
-    // 此处验证 present + pending 冲突时仍是 needs-selection，不自动选择。
-    let dev_raw = legacy_raw_with_suites(1);
-    let dev_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Present {
-            raw: &dev_raw,
-            source_category: "tauri-dev-origin",
-        },
-        install_preferences: &valid_preferences(),
-    };
-    assert!(matches!(
-        store.initialize(&dev_request),
-        InitializeOutcome::NeedsSelection { .. }
-    ));
 }
 
 #[test]
 fn corrupt_canonical_reports_recovery_required_and_restore_invalidates_cas() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
     commit_ok(&store, 0, "op-1");
 
     std::fs::write(root.path().join("state/preferences.json"), "{\"schemaVersion\":1,").expect("corrupt write");
@@ -426,7 +355,7 @@ fn corrupt_canonical_reports_recovery_required_and_restore_invalidates_cas() {
 fn both_corrupt_reports_corrupt_no_recovery_without_reset() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
 
     std::fs::write(root.path().join("state/preferences.json"), "not json").expect("corrupt");
 
@@ -443,7 +372,7 @@ fn both_corrupt_reports_corrupt_no_recovery_without_reset() {
 fn unknown_schema_is_reported_independently_and_never_restores_backup() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
     commit_ok(&store, 0, "op-1");
 
     let future = json!({
@@ -475,7 +404,7 @@ fn unknown_schema_is_reported_independently_and_never_restores_backup() {
 fn symlinked_canonical_is_rejected() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
     commit_ok(&store, 0, "op-1");
 
     let state_dir = root.path().join("state");
@@ -501,7 +430,7 @@ fn symlinked_canonical_is_rejected() {
 fn commit_failure_leaves_canonical_unchanged_and_survives_temp_residue() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
     commit_ok(&store, 0, "op-1");
 
     let state_dir = root.path().join("state");
@@ -540,7 +469,7 @@ fn canonical_files_use_owner_only_permissions() {
 
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
     commit_ok(&store, 0, "op-1");
 
     let state_dir = root.path().join("state");
@@ -565,7 +494,7 @@ fn receipts_are_trimmed_to_retained_window() {
         ..PreferencesLimits::default()
     };
     let store = PreferencesStore::new(root.path()).with_limits(limits);
-    initialize_absent(&store);
+    initialize_default(&store);
 
     let mut revision = 0;
     for index in 0..6 {
@@ -589,7 +518,7 @@ fn receipts_are_trimmed_to_retained_window() {
 }
 
 #[test]
-fn oversized_and_invalid_legacy_candidates_do_not_initialize_canonical() {
+fn oversized_manual_import_only_archives_summary() {
     let root = tempfile::tempdir().expect("tempdir");
     let limits = PreferencesLimits {
         legacy_candidate_max_bytes: 32,
@@ -597,103 +526,25 @@ fn oversized_and_invalid_legacy_candidates_do_not_initialize_canonical() {
     };
     let store = PreferencesStore::new(root.path()).with_limits(limits);
 
-    let oversized_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Present {
-            raw: &legacy_raw_with_suites(5),
-            source_category: "tauri-dev-origin",
-        },
-        install_preferences: &valid_preferences(),
-    };
     assert!(matches!(
-        store.initialize(&oversized_request),
-        InitializeOutcome::InvalidLegacy { reason: "oversized", .. }
-    ));
-
-    let invalid_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Present {
-            raw: "{\"petScale\":",
-            source_category: "tauri-dev-origin",
-        },
-        install_preferences: &valid_preferences(),
-    };
-    assert!(matches!(
-        store.initialize(&invalid_request),
-        InitializeOutcome::InvalidLegacy { reason: "invalid-json", .. }
+        store.register_manual_import_candidate(&legacy_raw_with_suites(5), None),
+        ManualImportOutcome::InvalidRequest { reason: "oversized" }
     ));
 
     assert!(matches!(store.load(), LoadStatus::NotInitialized));
 
     let summaries = store.list_legacy_candidates();
-    assert_eq!(summaries.len(), 2);
+    assert_eq!(summaries.len(), 1);
     assert!(summaries
         .iter()
         .any(|summary| summary.parse_status == "oversized"));
-    assert!(summaries
-        .iter()
-        .any(|summary| summary.parse_status == "invalid-json"));
-}
-
-#[test]
-fn selected_candidate_initializes_canonical() {
-    let root = tempfile::tempdir().expect("tempdir");
-    let store = PreferencesStore::new(root.path());
-
-    // 登记 packaged origin 候选。
-    let packaged_raw = legacy_raw_with_suites(2);
-    let packaged_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Present {
-            raw: &packaged_raw,
-            source_category: "tauri-packaged-origin",
-        },
-        install_preferences: &valid_preferences(),
-    };
-    assert!(matches!(
-        store.initialize(&packaged_request),
-        InitializeOutcome::Ready { .. }
-    ));
-    // 模拟 canonical 被清除的事故现场：删除 canonical 但保留留档。
-    std::fs::remove_file(root.path().join("state/preferences.json")).expect("remove canonical");
-
-    let summaries = store.list_legacy_candidates();
-    let selected_id = summaries[0].candidate_id.clone();
-
-    let selected_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Selected {
-            candidate_id: &selected_id,
-        },
-        install_preferences: &valid_preferences(),
-    };
-
-    match store.initialize(&selected_request) {
-        InitializeOutcome::Ready { revision } => assert_eq!(revision, 0),
-        other => panic!("expected selected ready, got {other:?}"),
-    }
-
-    let reopened = PreferencesStore::new(root.path());
-    assert!(matches!(reopened.load(), LoadStatus::Ready { .. }));
-
-    // canonical 再次缺失时，未知候选 ID 才会被评估并拒绝。
-    std::fs::remove_file(root.path().join("state/preferences.json")).expect("remove canonical 2");
-    let unknown_request = InitializeRequest {
-        candidate: LegacyCandidateInput::Selected {
-            candidate_id: "missing",
-        },
-        install_preferences: &valid_preferences(),
-    };
-    assert!(matches!(
-        reopened.initialize(&unknown_request),
-        InitializeOutcome::InvalidLegacy {
-            reason: "unknown-candidate",
-            ..
-        }
-    ));
 }
 
 #[test]
 fn revision_watermark_file_tracks_committed_revision() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
     let revision = commit_ok(&store, 0, "op-1");
 
     let watermark = std::fs::read_to_string(root.path().join("state/preferences.revision-watermark"))
@@ -771,10 +622,10 @@ fn manual_import_rejects_empty_and_oversized_raw() {
 }
 
 #[test]
-fn manual_import_keeps_canonical_authoritative_and_feeds_needs_selection() {
+fn manual_import_keeps_canonical_authoritative() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());
-    initialize_absent(&store);
+    initialize_default(&store);
     let canonical_revision = match store.load() {
         LoadStatus::Ready { revision, .. } => revision,
         other => panic!("expected ready load, got {other:?}"),
@@ -790,25 +641,6 @@ fn manual_import_keeps_canonical_authoritative_and_feeds_needs_selection() {
         store.load(),
         LoadStatus::Ready { revision, .. } if revision == canonical_revision
     ));
-
-    // canonical 缺失（新 profile）：manual-import 候选参与 needs-selection。
-    let fresh_root = tempfile::tempdir().expect("tempdir 2");
-    let fresh_store = PreferencesStore::new(fresh_root.path());
-    assert!(matches!(
-        fresh_store.register_manual_import_candidate(&raw, Some("old-origin")),
-        ManualImportOutcome::Archived { .. }
-    ));
-    let request = InitializeRequest {
-        candidate: LegacyCandidateInput::Absent,
-        install_preferences: &valid_preferences(),
-    };
-    match fresh_store.initialize(&request) {
-        InitializeOutcome::NeedsSelection { pending_candidates } => {
-            assert_eq!(pending_candidates.len(), 1);
-            assert_eq!(pending_candidates[0].source_category, "manual-import");
-        }
-        other => panic!("expected needs-selection, got {other:?}"),
-    }
 }
 
 #[test]
@@ -872,7 +704,7 @@ fn kill_after_assets_before_cas_is_cleaned_as_stale() {
     // 强杀窗口一：资产已安装、preferences CAS 前。
     let root = tempfile::tempdir().expect("tempdir");
     let preferences = PreferencesStore::new(root.path());
-    initialize_absent(&preferences);
+    initialize_default(&preferences);
     let imports = ImportTransactionStore::new(root.path());
 
     begin_import(&imports, "txn-1", "op-imports-1");
@@ -899,7 +731,7 @@ fn kill_after_cas_before_notify_is_committed_via_operation_receipt() {
     // 强杀窗口二：CAS 已落盘、mark_preferences_committed / 通知前。
     let root = tempfile::tempdir().expect("tempdir");
     let preferences = PreferencesStore::new(root.path());
-    initialize_absent(&preferences);
+    initialize_default(&preferences);
     let imports = ImportTransactionStore::new(root.path());
 
     begin_import(&imports, "txn-2", "op-imports-2");
@@ -927,12 +759,12 @@ fn kill_after_cas_before_notify_is_committed_via_operation_receipt() {
 
 #[test]
 fn kill_after_legacy_apply_before_journal_is_committed_by_stage() {
-    // 强杀窗口三：legacy 应用（initialize）后、journal 推进前。initialize 的
-    // applied marker 与 canonical 原子保存；事务停在 preferences-committed。
+    // 强杀窗口三：初始化提交（initialize）后、journal 推进前。initialize 的 receipt
+    // 与 canonical 原子保存；事务停在 preferences-committed。
     let root = tempfile::tempdir().expect("tempdir");
     let imports = ImportTransactionStore::new(root.path());
 
-    begin_import(&imports, "txn-3", "initialize:legacy:hash");
+    begin_import(&imports, "txn-3", "initialize:defaults");
     imports
         .mark_assets_installed("txn-3", vec![])
         .expect("mark assets");
@@ -951,15 +783,7 @@ fn kill_after_legacy_apply_before_journal_is_committed_by_stage() {
 fn referenced_assets_without_commit_are_recovery_required() {
     let root = tempfile::tempdir().expect("tempdir");
     let preferences = PreferencesStore::new(root.path());
-    let raw = legacy_raw_with_suites(1);
-    let request = InitializeRequest {
-        candidate: LegacyCandidateInput::Present {
-            raw: &raw,
-            source_category: "tauri-dev-origin",
-        },
-        install_preferences: &valid_preferences(),
-    };
-    assert!(matches!(preferences.initialize(&request), InitializeOutcome::Ready { .. }));
+    initialize_default(&preferences);
 
     let imports = ImportTransactionStore::new(root.path());
     begin_import(&imports, "txn-4", "op-imports-4");

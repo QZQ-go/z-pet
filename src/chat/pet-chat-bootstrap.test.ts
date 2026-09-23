@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from '../ai/ai-settings-store';
-import { PREFERENCES_KEY } from '../state/pet-preferences';
+import { seedSandboxPreferences } from '../pet-app/test-helpers';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import type {
   ActiveSessionInput,
@@ -182,13 +182,21 @@ describe('pet chat bootstrap', () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     const avatarSrc = 'data:image/png;base64,AVATAR';
-    storage.setItem(PREFERENCES_KEY, JSON.stringify({
+    await seedSandboxPreferences(storage, {
+      petScale: 1,
+      appearanceSources: {},
+      dividerPercent: 50,
       suiteLibrary: {
         activeSuiteId: 'suite-a',
         suites: [
           {
             id: 'suite-a',
             name: '阿桃',
+            appearanceSources: {},
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
             aiPersona: {
               schemaVersion: 1,
               identity: {
@@ -205,7 +213,7 @@ describe('pet chat bootstrap', () => {
           },
         ],
       },
-    }));
+    });
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
 
     await expect(mountDefaultPetChatApp(root, {
@@ -221,7 +229,10 @@ describe('pet chat bootstrap', () => {
   it('falls back to the active suite name when a user suite has no explicit persona', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
-    storage.setItem(PREFERENCES_KEY, JSON.stringify({
+    await seedSandboxPreferences(storage, {
+      petScale: 1,
+      appearanceSources: {},
+      dividerPercent: 50,
       suiteLibrary: {
         activeSuiteId: 'firefly-suite',
         suites: [
@@ -232,10 +243,14 @@ describe('pet chat bootstrap', () => {
             appearanceSources: {
               idle: '/uploads/firefly-idle.webp',
             },
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
           },
         ],
       },
-    }));
+    });
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
 
     await expect(mountDefaultPetChatApp(root, {

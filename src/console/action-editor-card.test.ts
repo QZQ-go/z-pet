@@ -6,8 +6,6 @@ import type {
   PetActionEditorModelInput,
 } from "../suite/pet-action-editor-model";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { savePetPreferences,
- } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
   createStorageStub,
@@ -20,7 +18,7 @@ import {
   openRestPhoneActionEditorCard,
   seedTwoSuitePreferences,
 } from "./test-helpers";
-import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 type CreateDesktopPetActionEditorModel = (
   input: PetActionEditorModelInput,
@@ -199,7 +197,7 @@ describe("action-editor-card", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
-    seedTwoSuitePreferences(storage, "suite-bunny");
+    await seedTwoSuitePreferences(storage, "suite-bunny");
 
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
@@ -665,7 +663,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -705,7 +703,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -795,7 +793,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},

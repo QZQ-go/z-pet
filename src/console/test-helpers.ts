@@ -1,7 +1,8 @@
 import { expect } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { savePetPreferences, type PetPreferences } from "../state/pet-preferences";
+import { type PetPreferences } from "../state/pet-preferences";
+import { seedSandboxPreferences } from "../pet-app/test-helpers";
 import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../playground/pet-playground-action-orchestration-workflow-demo";
 
 export function createStorageStub(): Storage {
@@ -385,11 +386,11 @@ export function getAiModelOptionValues(root: HTMLElement): string[] {
 		.map((option) => option.value);
 }
 
-export function seedTwoSuitePreferences(
+export async function seedTwoSuitePreferences(
 	storage: Storage,
 	activeSuiteId = "default-suite",
-): void {
-	savePetPreferences(storage, {
+): Promise<void> {
+	await seedSandboxPreferences(storage, {
 		petScale: 1,
 		restConfig: DEFAULT_PET_REST_CONFIG,
 		appearanceSources: {},

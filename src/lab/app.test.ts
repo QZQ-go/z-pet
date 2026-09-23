@@ -15,7 +15,7 @@ import type {
 } from "../hatch/hatch-generation-task";
 import { loadPetPreferences } from "../state/pet-preferences";
 import { mountPetLabApp } from "./app";
-import { bootstrapPetPreferences, createStorageBackedLegacyCandidate } from "../state/pet-preferences-bootstrap";
+import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 
 const { openMock } = vi.hoisted(() => ({
@@ -571,7 +571,6 @@ describe("pet lab app", () => {
 			repository: createBrowserSandboxPreferencesRepository({
 				storage: preferencesStorage,
 			}),
-			legacyCandidate: createStorageBackedLegacyCandidate(preferencesStorage),
 		});
 		if (bootstrap.status !== "ready") {
 			throw new Error(`lab preferences bootstrap failed: ${bootstrap.status}`);

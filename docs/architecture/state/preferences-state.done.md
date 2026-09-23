@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-22
-> 更新触发：ZP-2026-0067 preferences 迁移 AppLocalData repository（Wave 0–4）
+> 最后更新：2026-09-23
+> 更新触发：ZP-2026-0070 删除 legacy localStorage 自动采集（兼容退场）
 
 ## 职责
 
@@ -22,11 +22,11 @@
 
 - canonical 文件位于 Tauri `AppLocalData/state/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一应用标识的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。
 - 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口 reload 追平。
-- TS 侧经 `PetPreferencesRepository` 边界（`load` / `initializeFromLegacy` / `commit` / `loadAndSubscribe`）访问；`src/state/pet-preferences-tauri-repository.ts` 是 Tauri 实现，`pet-preferences-repository-engine.ts` 是纯函数语义基线（fake / browser sandbox 共用）。
-- 各窗口统一经 `bootstrapPetPreferences()`（`pet-preferences-bootstrap.ts`）完成 loadAndSubscribe 与必要的 legacy 初始化，再挂载消费者；bootstrap 失败渲染只读失败表面，不静默退回 localStorage。
+- TS 侧经 `PetPreferencesRepository` 边界（`load` / `initializeDefault` / `commit` / `loadAndSubscribe`）访问；`src/state/pet-preferences-tauri-repository.ts` 是 Tauri 实现，`pet-preferences-repository-engine.ts` 是纯函数语义基线（fake / browser sandbox 共用）。
+- 各窗口统一经 `bootstrapPetPreferences()`（`pet-preferences-bootstrap.ts`）完成 loadAndSubscribe（canonical 未建立时以默认值初始化，revision 0），再挂载消费者；bootstrap 失败渲染只读失败表面，不静默退回 localStorage。
 - 纯浏览器开发页面使用显式标记的 browser sandbox repository（独立 `z-pet:preferences:sandbox*` key），不宣称写入桌面事实。
-- legacy `z-pet:preferences` localStorage 只作为只读迁移候选：canonical 不存在且候选冲突时进入 `needs-selection`（控制台选择表面），canonical 已存在时候选只留档并记录 `legacy-preferences-conflict`；候选留档、manual-import 登记与显式恢复入口在控制台「高级 → 旧设置」（`src/console/legacy-recovery-panel.ts` + `src/state/pet-preferences-legacy-recovery.ts`）。
-- 静态边界检查（`src/state/preferences-legacy-boundary.test.ts`）保证桌面 runtime（非测试）不再 import Storage 版 `loadPetPreferences` / `savePetPreferences` / `PREFERENCES_KEY`。
+- legacy `z-pet:preferences` localStorage **不再被自动采集**（ZP-2026-0070）：canonical 未建立时直接初始化默认值，没有 needs-selection 状态机。存量 legacy 数据经手动运维通道迁移：控制台「高级 → 旧设置」的候选文件导入（`preferences_import_legacy_candidate` 登记 `state/legacy/` 留档）、当前 origin 单 key 导出 helper 与显式恢复（sanitize + CAS 整库替换）；canonical 已存在时新登记候选只留档并记录 `legacy-preferences-conflict`。恢复入口在 `src/console/legacy-recovery-panel.ts` + `src/state/pet-preferences-legacy-recovery.ts`。
+- 静态边界检查（`src/state/preferences-legacy-boundary.test.ts`）保证桌面 runtime（非测试）不再 import Storage 版 `loadPetPreferences` / `savePetPreferences` / `PREFERENCES_KEY`（白名单仅 `src/state/` codec/adapter 与测试）。
 
 内联图片迁移：canonical / legacy 候选中的 data URL 图片在 bootstrap 后经 `pet-preferences-inline-image-migration.ts` 安装到 asset store（内容定址 `user:imported/legacy-preferences/<sha256 前 40>`，幂等），重写为稳定 user asset ref 后 CAS 提交；不支持的格式、超限与失败保留原文并记录 violation。persona avatar 当前受 sanitize 契约约束保留 data URL 原文（模型缺口，见任务 ZP-2026-0067 记录）。
 
@@ -86,12 +86,12 @@
 - `src/state/pet-preferences-browser-sandbox-repository.ts`：浏览器 sandbox 实现（独立 key）
 - `src/state/pet-preferences-repository-service.ts`：异步 repository service（snapshot / revision / subscribe / submit，保存成功后才发布内存状态）
 - `src/state/pet-preferences-service-operations.ts`：结构化局部 mutation（service 之上的 operations 层，registry sanitize 与重算）
-- `src/state/pet-preferences-bootstrap.ts`：各窗口统一 bootstrap（repository 选择、legacy 初始化、内联图片收敛）
-- `src/state/pet-preferences-legacy-candidate.ts`：legacy 候选纯函数边界（检查 / hash / 摘要）
+- `src/state/pet-preferences-bootstrap.ts`：各窗口统一 bootstrap（repository 选择、默认初始化、内联图片收敛）
+- `src/state/pet-preferences-legacy-candidate.ts`：legacy 候选纯函数边界（检查 / hash / 摘要；manual-import 恢复通道使用）
 - `src/state/pet-preferences-legacy-recovery.ts`：控制台旧设置恢复域层（候选列表 / 导入 / 恢复 / 导出）
 - `src/state/pet-preferences-inline-image-migration.ts`：data URL → asset store 迁移与引用重写
 - `src/state/pet-preferences-service.ts` / `pet-preferences-service-state.ts`：legacy in-memory service（storage 版；新代码走 repository service + operations）
-- `src/console/legacy-recovery-panel.ts`：控制台旧设置候选 UI 与 needs-selection 选择表面
+- `src/console/legacy-recovery-panel.ts`：控制台旧设置候选 UI（列表 / 导入候选文件 / 导出 / 显式恢复）
 - `src-tauri/src/commands/preferences.rs` 与 `commands/preferences/store.rs`：native repository（load / initialize / commit / 候选留档 / manual-import / 恢复备份命令，窗口级授权）
 - `src/suite/pet-action-group-updates.ts`：动作组兼容命令到 V2 的更新边界，以及 V2 到旧消费字段的投影
 - `src/state/pet-appearance-preferences.ts`：appearance override 的共享辅助
@@ -107,7 +107,7 @@
 - 某些 clamp / default helper 也被领域模块直接引用，导致“偏好设置 helper”与“领域规则 helper”开始混在一起
 - 主桌宠窗口位置已经从偏好设置迁到 Host Shell app data；preferences 中的旧字段仍保留 sanitize 和 clone 支持，用于旧数据迁移与兼容读取
 - 桌宠大小已经在主窗口装配层拆成 `configuredPetScale` 与 `initialEffectivePetScale`：前者来自 `PetPreferences.petScale` 并用于 resize 初始草稿和保存入口，后者由当前屏幕能力和主窗口用户可调上限 clamp 后用于首屏渲染、窗口布局同步和运行时显示
-- legacy localStorage 读取兼容保留一个发布周期（ZP-2026-0067 Wave 3），确认迁移诊断无异常后单独删除
+- legacy localStorage 自动采集已删除（ZP-2026-0070，原计划“保留一个发布周期”由维护者按项目阶段裁决提前退场）：canonical 未建立时直接初始化默认值，存量数据走控制台手动导入/恢复通道
 
 因此，这一层的 repository / service 结构已成型，但消费纪律仍靠静态边界检查与代码评审维持。
 
@@ -121,7 +121,7 @@
 
 - 磁盘 envelope 的 JSON 读写、schema version / migration、默认值与 sanitize（codec 纯函数）
 - revision / CAS、operationId 幂等回执、原子写与最近有效备份（native repository）
-- legacy localStorage 候选采集、留档、去重与显式恢复
+- legacy 候选留档、去重与显式恢复（manual-import 运维通道；无自动采集）
 
 它回答的是“磁盘里怎么存、旧数据怎么兼容、并发怎么裁决”，而不是“界面现在怎么编辑”。
 

@@ -59,6 +59,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0070](./done/ZP-2026-0070-legacy-preferences-read-path-removal.md) | 删除 legacy preferences 自动迁移读取路径，收敛为手动运维通道 | 2026-09-23 |
 | [ZP-2026-0064](./done/ZP-2026-0064-windows-nsis-ci-and-single-instance.md) | Windows NSIS CI 实构建与单实例保护 | 2026-09-22 |
 | [ZP-2026-0067](./done/ZP-2026-0067-preferences-app-data-persistence.md) | Preferences 统一 AppLocalData 持久化与 WebView origin 迁移 | 2026-09-22 |
 | [ZP-2026-0069](./done/ZP-2026-0069-preferences-isolated-e2e.md) | Preferences 隔离 E2E 验收 | 2026-09-22 |

@@ -2,14 +2,13 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
-import { savePetPreferences  } from "../state/pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	createStorageStub,
 	createTestAppearance,
 	openDividerPanel,
 } from "./test-helpers";
-import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -91,7 +90,7 @@ describe("divider-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},

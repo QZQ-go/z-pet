@@ -6,7 +6,6 @@ import type {
 	PetActionEditorModelInput,
 } from "../suite/pet-action-editor-model";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { savePetPreferences  } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
@@ -15,7 +14,7 @@ import {
 	openActionEditorAdvancedEditor,
 	openRestPhoneActionEditorCard,
 } from "./test-helpers";
-import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 type CreateDesktopPetActionEditorModel = (
 	input: PetActionEditorModelInput,
@@ -371,7 +370,7 @@ describe("action-editor-duration-template", () => {
 			],
 		}));
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -557,7 +556,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -653,7 +652,7 @@ describe("action-editor-duration-template", () => {
 			],
 		}));
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},

@@ -12,8 +12,8 @@ pub(crate) mod imports;
 mod tests;
 
 pub(crate) use store::{
-    CommitOutcome, CommitRequest, InitializeOutcome, InitializeRequest, LegacyCandidateInput,
-    LoadStatus, ManualImportOutcome, PreferencesMutationIdentity, PreferencesStore,
+    CommitOutcome, CommitRequest, InitializeDefaultOutcome, InitializeDefaultRequest, LoadStatus,
+    ManualImportOutcome, PreferencesMutationIdentity, PreferencesStore,
     PREFERENCES_EVENT_REVISION_CHANGED,
 };
 
@@ -66,16 +66,6 @@ fn preferences_store_root(app_handle: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .app_local_data_dir()
         .map_err(|_| "preferences-data-dir-unavailable".to_string())
-}
-
-/// 从 WebView 上下文推导 legacy 候选来源；renderer 自报来源不作为可信身份。
-fn derive_legacy_source_category(window: &WebviewWindow) -> String {
-    match window.url() {
-        Ok(url) if url.scheme() == "http" || url.scheme() == "https" => {
-            "tauri-dev-origin".to_string()
-        }
-        _ => "tauri-packaged-origin".to_string(),
-    }
 }
 
 fn emit_revision_changed(app_handle: &AppHandle, command: &str, revision: u64) {
@@ -266,110 +256,56 @@ pub(crate) async fn preferences_commit(
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "status", rename_all = "kebab-case")]
-pub(crate) enum LegacyCandidateInputDto {
-    Absent,
-    Present {
-        raw: String,
-    },
-    Unreadable,
-    Oversized {
-        byte_length: u64,
-    },
-    Selected {
-        candidate_id: String,
-    },
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PreferencesInitializeInput {
-    candidate: LegacyCandidateInputDto,
+pub(crate) struct PreferencesInitializeDefaultInput {
     install_preferences: Value,
 }
 
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "kebab-case")]
-pub(crate) enum PreferencesInitializeOutcomeDto {
+pub(crate) enum PreferencesInitializeDefaultOutcomeDto {
     Ready {
         revision: u64,
-    },
-    NeedsSelection {
-        pending_candidates: Vec<store::LegacyCandidateSummary>,
-    },
-    InvalidLegacy {
-        reason: String,
-        archived_candidates: Vec<store::LegacyCandidateSummary>,
     },
     StorageFailure,
 }
 
 #[tauri::command]
-pub(crate) async fn preferences_initialize_from_legacy(
+pub(crate) async fn preferences_initialize_default(
     window: WebviewWindow,
     app_handle: AppHandle,
-    input: PreferencesInitializeInput,
-) -> Result<PreferencesInitializeOutcomeDto, String> {
+    input: PreferencesInitializeDefaultInput,
+) -> Result<PreferencesInitializeDefaultOutcomeDto, String> {
     let started_at = Instant::now();
     let label = window.label().to_string();
-    let source_category = derive_legacy_source_category(&window);
-    let result: Result<PreferencesInitializeOutcomeDto, String> = (|| {
+    let result: Result<PreferencesInitializeDefaultOutcomeDto, String> = (|| {
         authorize_load(&label)?;
 
         let root = preferences_store_root(&app_handle)?;
         let store = PreferencesStore::new(&root);
 
-        let candidate = match &input.candidate {
-            LegacyCandidateInputDto::Absent => LegacyCandidateInput::Absent,
-            LegacyCandidateInputDto::Present { raw } => LegacyCandidateInput::Present {
-                raw,
-                source_category: &source_category,
-            },
-            LegacyCandidateInputDto::Unreadable => LegacyCandidateInput::Unreadable {
-                source_category: &source_category,
-            },
-            LegacyCandidateInputDto::Oversized { byte_length } => LegacyCandidateInput::Oversized {
-                byte_length: *byte_length,
-                source_category: &source_category,
-            },
-            LegacyCandidateInputDto::Selected { candidate_id } => LegacyCandidateInput::Selected {
-                candidate_id,
-            },
-        };
-
-        let request = InitializeRequest {
-            candidate,
+        let request = InitializeDefaultRequest {
             install_preferences: &input.install_preferences,
         };
 
-        Ok(match store.initialize(&request) {
-            InitializeOutcome::Ready { revision } => {
-                emit_revision_changed(&app_handle, "preferences_initialize_from_legacy", revision);
-                PreferencesInitializeOutcomeDto::Ready { revision }
+        Ok(match store.initialize_default(&request) {
+            InitializeDefaultOutcome::Ready { revision } => {
+                emit_revision_changed(&app_handle, "preferences_initialize_default", revision);
+                PreferencesInitializeDefaultOutcomeDto::Ready { revision }
             }
-            InitializeOutcome::NeedsSelection { pending_candidates } => {
-                PreferencesInitializeOutcomeDto::NeedsSelection { pending_candidates }
-            }
-            InitializeOutcome::InvalidLegacy {
-                reason,
-                archived_candidates,
-            } => PreferencesInitializeOutcomeDto::InvalidLegacy {
-                reason: reason.to_string(),
-                archived_candidates,
-            },
-            InitializeOutcome::StorageFailure => {
+            InitializeDefaultOutcome::StorageFailure => {
                 record_preferences_failure(
-                    "preferences_initialize_from_legacy",
+                    "preferences_initialize_default",
                     started_at,
                     "storage-failure",
                 );
-                PreferencesInitializeOutcomeDto::StorageFailure
+                PreferencesInitializeDefaultOutcomeDto::StorageFailure
             }
         })
     })();
 
     if let Err(error) = &result {
-        record_preferences_failure("preferences_initialize_from_legacy", started_at, error);
+        record_preferences_failure("preferences_initialize_default", started_at, error);
     }
 
     result

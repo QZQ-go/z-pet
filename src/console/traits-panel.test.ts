@@ -1,12 +1,9 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PREFERENCES_KEY,
-	savePetPreferences,
- } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
-import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -439,7 +436,7 @@ describe("traits-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			appearanceSources: {
 				idle: "/ganyu-idle.webp",
@@ -464,10 +461,11 @@ describe("traits-panel", () => {
 	it("folds existing sectioned AI persona data into compact editable text", async () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		storage.setItem(
-			PREFERENCES_KEY,
-			JSON.stringify({
-				aiPersona: {
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			appearanceSources: {},
+			dividerPercent: 50,
+			aiPersona: {
 					schemaVersion: 1,
 					identity: {
 						name: "夜巡狐",
@@ -495,8 +493,7 @@ describe("traits-panel", () => {
 					},
 					memorySummary: "用户喜欢被叫队长。",
 				},
-			}),
-		);
+		});
 		const root = document.createElement("div");
 
 		await mountPetConsoleApp(root, {

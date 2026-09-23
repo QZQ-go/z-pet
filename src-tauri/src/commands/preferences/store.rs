@@ -175,40 +175,14 @@ pub(crate) enum CommitOutcome {
     StorageFailure,
 }
 
-pub(crate) enum LegacyCandidateInput<'a> {
-    Absent,
-    Present {
-        raw: &'a str,
-        source_category: &'a str,
-    },
-    Unreadable {
-        source_category: &'a str,
-    },
-    Oversized {
-        byte_length: u64,
-        source_category: &'a str,
-    },
-    Selected {
-        candidate_id: &'a str,
-    },
-}
-
-pub(crate) struct InitializeRequest<'a> {
-    pub candidate: LegacyCandidateInput<'a>,
+pub(crate) struct InitializeDefaultRequest<'a> {
     pub install_preferences: &'a Value,
 }
 
 #[derive(Debug)]
-pub(crate) enum InitializeOutcome {
+pub(crate) enum InitializeDefaultOutcome {
     Ready {
         revision: u64,
-    },
-    NeedsSelection {
-        pending_candidates: Vec<LegacyCandidateSummary>,
-    },
-    InvalidLegacy {
-        reason: &'static str,
-        archived_candidates: Vec<LegacyCandidateSummary>,
     },
     StorageFailure,
 }
@@ -656,14 +630,6 @@ impl PreferencesStore {
         write_file_atomically(&path, &encoded)
     }
 
-    fn inspect_raw_candidate(
-        &self,
-        raw: &str,
-        source_category: &str,
-    ) -> (LegacyCandidateSummary, Option<Value>) {
-        self.inspect_raw_candidate_with_note(raw, source_category, None)
-    }
-
     fn inspect_raw_candidate_with_note(
         &self,
         raw: &str,
@@ -726,25 +692,13 @@ impl PreferencesStore {
         }
     }
 
-    fn pending_candidates(
-        &self,
-        archive: &[ArchivedCandidateRecord],
-        applied_hashes: &dyn Fn(&str) -> bool,
-    ) -> Vec<LegacyCandidateSummary> {
-        archive
-            .iter()
-            .filter(|record| !applied_hashes(&record.summary.content_hash))
-            .map(|record| record.summary.clone())
-            .collect()
-    }
-
     fn install_initial_envelope(
         &self,
         preferences: &Value,
         marker: Option<PreferencesAppliedCandidateMarker>,
         operation_id: &str,
         fingerprint_source: &str,
-    ) -> InitializeOutcome {
+    ) -> InitializeDefaultOutcome {
         let committed_at = now_rfc3339();
         let envelope = PreferencesEnvelope {
             schema_version: PREFERENCES_SCHEMA_VERSION,
@@ -770,215 +724,49 @@ impl PreferencesStore {
 
         let encoded = match serde_json::to_string_pretty(&envelope) {
             Ok(encoded) => encoded,
-            Err(_) => return InitializeOutcome::StorageFailure,
+            Err(_) => return InitializeDefaultOutcome::StorageFailure,
         };
 
         if write_file_atomically(&self.canonical_path(), &encoded).is_err() {
-            return InitializeOutcome::StorageFailure;
+            return InitializeDefaultOutcome::StorageFailure;
         }
 
         self.write_revision_watermark_file(0);
 
-        InitializeOutcome::Ready { revision: 0 }
+        InitializeDefaultOutcome::Ready { revision: 0 }
     }
 
-    pub(crate) fn initialize(&self, request: &InitializeRequest<'_>) -> InitializeOutcome {
+    /// canonical 未建立时以默认 preferences 初始化（revision 0）；已存在时幂等返回
+    /// 现有 revision。legacy localStorage 不再自动采集（ZP-2026-0070）：存量数据经
+    /// 控制台「旧设置」手动导入候选文件与显式恢复通道迁移。
+    pub(crate) fn initialize_default(
+        &self,
+        request: &InitializeDefaultRequest<'_>,
+    ) -> InitializeDefaultOutcome {
         let _guard = match PREFERENCES_WRITE_LOCK.lock() {
             Ok(guard) => guard,
-            Err(_) => return InitializeOutcome::StorageFailure,
+            Err(_) => return InitializeDefaultOutcome::StorageFailure,
         };
 
         if !request.install_preferences.is_object() {
-            return InitializeOutcome::InvalidLegacy {
-                reason: "invalid-json",
-                archived_candidates: Vec::new(),
-            };
+            return InitializeDefaultOutcome::StorageFailure;
         }
 
         let existing = match self.read_canonical() {
             Ok(Some((envelope, _))) => Some(envelope),
             Ok(None) => None,
             // canonical 损坏或未知 schema 时阻止初始化，先走恢复入口。
-            Err(_) => return InitializeOutcome::StorageFailure,
+            Err(_) => return InitializeDefaultOutcome::StorageFailure,
         };
 
         if let Some(envelope) = existing {
-            // canonical 已存在时永远以 canonical 为准；present 候选只留档。
-            if let LegacyCandidateInput::Present { raw, source_category } = &request.candidate {
-                let (summary, _) = self.inspect_raw_candidate(raw, source_category);
-                let already_archived = self
-                    .read_legacy_archive()
-                    .iter()
-                    .any(|record| record.summary.candidate_id == summary.candidate_id);
-                if self.archive_candidate(summary.clone(), Some(raw.to_string())).is_err() {
-                    return InitializeOutcome::StorageFailure;
-                }
-
-                let applied = envelope
-                    .migration
-                    .applied_candidates
-                    .iter()
-                    .any(|marker| marker.candidate_hash == summary.content_hash);
-                if !already_archived && !applied {
-                    Self::record_legacy_conflict_diagnostic(&summary);
-                }
-
-                return InitializeOutcome::Ready {
-                    revision: envelope.revision,
-                };
-            }
-
-            return InitializeOutcome::Ready {
+            // canonical 已存在时永远以 canonical 为准：初始化幂等返回现状。
+            return InitializeDefaultOutcome::Ready {
                 revision: envelope.revision,
             };
         }
 
-        let archive = self.read_legacy_archive();
-
-        match &request.candidate {
-            LegacyCandidateInput::Absent => {
-                let pending = self.pending_candidates(&archive, &|_| false);
-                if !pending.is_empty() {
-                    return InitializeOutcome::NeedsSelection {
-                        pending_candidates: pending,
-                    };
-                }
-
-                self.install_initial_envelope(
-                    request.install_preferences,
-                    None,
-                    "initialize:defaults",
-                    "defaults",
-                )
-            }
-            LegacyCandidateInput::Present { raw, source_category } => {
-                let byte_length = raw.len() as u64;
-                if byte_length > self.limits.legacy_candidate_max_bytes as u64 {
-                    let summary = self.uninspected_summary("oversized", source_category, byte_length);
-                    if self.archive_candidate(summary.clone(), None).is_err() {
-                        return InitializeOutcome::StorageFailure;
-                    }
-
-                    return InitializeOutcome::InvalidLegacy {
-                        reason: "oversized",
-                        archived_candidates: vec![summary],
-                    };
-                }
-
-                let (summary, parsed) = self.inspect_raw_candidate(raw, source_category);
-                if self
-                    .archive_candidate(summary.clone(), Some(raw.to_string()))
-                    .is_err()
-                {
-                    return InitializeOutcome::StorageFailure;
-                }
-
-                let pending: Vec<LegacyCandidateSummary> = archive
-                    .iter()
-                    .filter(|record| record.summary.candidate_id != summary.candidate_id)
-                    .map(|record| record.summary.clone())
-                    .collect();
-
-                if parsed.is_none() {
-                    return InitializeOutcome::InvalidLegacy {
-                        reason: "invalid-json",
-                        archived_candidates: vec![summary],
-                    };
-                }
-
-                if !pending.is_empty() {
-                    return InitializeOutcome::NeedsSelection {
-                        pending_candidates: {
-                            let mut candidates = pending;
-                            candidates.push(summary);
-                            candidates
-                        },
-                    };
-                }
-
-                let applied_marker = PreferencesAppliedCandidateMarker {
-                    candidate_id: summary.candidate_id.clone(),
-                    migration_version: PREFERENCES_LEGACY_MIGRATION_VERSION,
-                    source_category: summary.source_category.clone(),
-                    candidate_hash: summary.content_hash.clone(),
-                    applied_revision: 0,
-                    applied_at: now_rfc3339(),
-                };
-
-                self.install_initial_envelope(
-                    request.install_preferences,
-                    Some(applied_marker),
-                    &format!("initialize:legacy:{}", summary.content_hash),
-                    &summary.content_hash,
-                )
-            }
-            LegacyCandidateInput::Unreadable { source_category } => {
-                let summary = self.uninspected_summary("unreadable", source_category, 0);
-                if self.archive_candidate(summary.clone(), None).is_err() {
-                    return InitializeOutcome::StorageFailure;
-                }
-
-                InitializeOutcome::InvalidLegacy {
-                    reason: "unreadable",
-                    archived_candidates: vec![summary],
-                }
-            }
-            LegacyCandidateInput::Oversized {
-                byte_length,
-                source_category,
-            } => {
-                let summary = self.uninspected_summary("oversized", source_category, *byte_length);
-                if self.archive_candidate(summary.clone(), None).is_err() {
-                    return InitializeOutcome::StorageFailure;
-                }
-
-                InitializeOutcome::InvalidLegacy {
-                    reason: "oversized",
-                    archived_candidates: vec![summary],
-                }
-            }
-            LegacyCandidateInput::Selected { candidate_id } => {
-                let record = archive
-                    .iter()
-                    .find(|record| record.summary.candidate_id == *candidate_id);
-
-                let Some(record) = record else {
-                    return InitializeOutcome::InvalidLegacy {
-                        reason: "unknown-candidate",
-                        archived_candidates: Vec::new(),
-                    };
-                };
-
-                if record.summary.parse_status != "parsed" || record.raw.is_none() {
-                    let reason = match record.summary.parse_status.as_str() {
-                        "invalid-json" | "parsed" => "invalid-json",
-                        "oversized" => "oversized",
-                        _ => "unreadable",
-                    };
-
-                    return InitializeOutcome::InvalidLegacy {
-                        reason,
-                        archived_candidates: Vec::new(),
-                    };
-                }
-
-                let applied_marker = PreferencesAppliedCandidateMarker {
-                    candidate_id: record.summary.candidate_id.clone(),
-                    migration_version: PREFERENCES_LEGACY_MIGRATION_VERSION,
-                    source_category: record.summary.source_category.clone(),
-                    candidate_hash: record.summary.content_hash.clone(),
-                    applied_revision: 0,
-                    applied_at: now_rfc3339(),
-                };
-
-                self.install_initial_envelope(
-                    request.install_preferences,
-                    Some(applied_marker),
-                    &format!("initialize:legacy:{}", record.summary.content_hash),
-                    &record.summary.content_hash,
-                )
-            }
-        }
+        self.install_initial_envelope(request.install_preferences, None, "initialize:defaults", "defaults")
     }
 
     /// canonical 已存在时，新发现且内容不同的 legacy 候选只留档并记录

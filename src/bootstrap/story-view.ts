@@ -3,10 +3,7 @@ import { readAiCredentialStatus, resolveAiChatReadiness, type AiChatReadiness } 
 import { createTauriAppScopedAiSettingsStore } from '../ai/ai-settings-persistence';
 import { createStorageAiSettingsStore, resolveAiModelSelection, type AiSettingsSnapshot, type AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
-import {
-  bootstrapPetPreferences,
-  createStorageBackedLegacyCandidate,
-} from '../state/pet-preferences-bootstrap';
+import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { createBrowserSandboxPreferencesRepository } from '../state/pet-preferences-browser-sandbox-repository';
 import type { PetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
 import { loadPetStoryCompanion, rememberPetStoryCompanion, resolvePetStoryCompanion, type PetStoryCompanion } from '../story/pet-story-availability';
@@ -33,7 +30,6 @@ export async function mountStoryView(
     ? await bootstrapPetPreferences()
     : await bootstrapPetPreferences({
       repository: createBrowserSandboxPreferencesRepository({ storage, eventTarget: null }),
-      legacyCandidate: createStorageBackedLegacyCandidate(storage),
     });
   if (preferencesBootstrap.status !== 'ready') {
     throw new Error(`story preferences bootstrap failed: ${preferencesBootstrap.status}`);

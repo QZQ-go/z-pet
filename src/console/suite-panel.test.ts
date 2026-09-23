@@ -17,7 +17,6 @@ import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { sanitizeRestConfig } from "../state/pet-preferences-sanitizers";
 import { loadPetPreferences,
 	DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
-	savePetPreferences,
  } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import type {
@@ -30,7 +29,7 @@ import {
 	openSuitePanel,
 	seedTwoSuitePreferences,
 } from "./test-helpers";
-import { commitSandboxPreferencesFromAnotherWindow, readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
+import { commitSandboxPreferencesFromAnotherWindow, readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -101,7 +100,7 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		seedTwoSuitePreferences(storage);
+		await seedTwoSuitePreferences(storage);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -170,7 +169,7 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		seedTwoSuitePreferences(storage);
+		await seedTwoSuitePreferences(storage);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -229,8 +228,8 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		seedTwoSuitePreferences(storage);
-		let preferences = loadPetPreferences(storage);
+		await seedTwoSuitePreferences(storage);
+		let preferences = readSandboxPreferences(storage);
 		preferences = {
 			...preferences,
 			restConfig: {
@@ -258,7 +257,7 @@ describe("suite-panel", () => {
 				),
 			},
 		};
-		savePetPreferences(storage, preferences);
+		commitSandboxPreferencesFromAnotherWindow(storage, () => preferences);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -297,8 +296,8 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		seedTwoSuitePreferences(storage, "suite-bunny");
-		let preferences = loadPetPreferences(storage);
+		await seedTwoSuitePreferences(storage, "suite-bunny");
+		let preferences = readSandboxPreferences(storage);
 		preferences = {
 			...preferences,
 			suiteLibrary: {
@@ -308,7 +307,7 @@ describe("suite-panel", () => {
 				),
 			},
 		};
-		savePetPreferences(storage, preferences);
+		commitSandboxPreferencesFromAnotherWindow(storage, () => preferences);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -353,7 +352,7 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		seedTwoSuitePreferences(storage, "suite-bunny");
+		await seedTwoSuitePreferences(storage, "suite-bunny");
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -415,8 +414,8 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		seedTwoSuitePreferences(storage);
-		const beforePreferences = loadPetPreferences(storage);
+		await seedTwoSuitePreferences(storage);
+		const beforePreferences = readSandboxPreferences(storage);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -459,7 +458,7 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		seedTwoSuitePreferences(storage);
+		await seedTwoSuitePreferences(storage);
 
 		const dispose = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -501,7 +500,7 @@ describe("suite-panel", () => {
 			path: "/Users/example/Downloads/棉花兔.zpet",
 		}));
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {
@@ -1997,7 +1996,7 @@ describe("suite-panel", () => {
 			],
 		};
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: {
 				...DEFAULT_PET_REST_CONFIG,

@@ -10,12 +10,14 @@ import type {
 import { resolvePetLayoutContract } from "../pet-app";
 import { decodePreferencesEnvelope, encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
 import { sanitizePetPreferences } from "../state/pet-preferences-migration";
+import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import {
 	createPetPreferencesSaveCandidate,
 	createStoredPetPreferencesValue,
 } from "../state/pet-preferences-storage";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from "../state/pet-preferences-sandbox-keys";
-import type { PetPreferences } from "../state/pet-preferences-types";
+import type { PetPreferences, PetPreferencesInput } from "../state/pet-preferences-types";
 
 export function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -44,11 +46,47 @@ export function createStorageStub(): Storage {
 
 /**
  * 主窗口集成测试的 storage 接线（ZP-2026-0067）：注入 mountPetApp 的 storage
- * 必须同时是 window.localStorage，legacy 候选采集才能读到预置数据，
- * 且避免 jsdom 下 Node 实验性 localStorage 与 window.localStorage 冲突。
+ * 必须同时是 window.localStorage，避免 jsdom 下 Node 实验性 localStorage 与
+ * window.localStorage 冲突。
  */
 export function stubGlobalLocalStorage(storage: Storage): void {
 	vi.stubGlobal("localStorage", storage);
+}
+
+/**
+ * 预写 sandbox canonical 种子（ZP-2026-0070：legacy localStorage 不再自动采集）。
+ * 旧测试通过 `savePetPreferences(storage, prefs)` 写 legacy key 等 bootstrap 采集；
+ * 现在直接以 revision 0→1 提交到 sandbox envelope，mount 后读到同一份种子。
+ */
+export async function seedSandboxPreferences(
+	storage: Storage,
+	preferences: PetPreferencesInput,
+): Promise<void> {
+	const repository = createBrowserSandboxPreferencesRepository({
+		storage,
+		eventTarget: null,
+	});
+	const initialization = await repository.initializeDefault();
+	if (initialization.status !== "ready") {
+		throw new Error(`sandbox seed initialization failed: ${initialization.status}`);
+	}
+
+	const outcome = await repository.commit({
+		expectedRevision: 0,
+		operationId: "test:seed-sandbox-preferences",
+		mutation: { kind: "app-field", fingerprint: "seed-sandbox-preferences" },
+		nextPreferences: sanitizePetPreferences(
+			createStoredPetPreferencesValue(
+				sanitizePetPreferences(
+					createPetPreferencesSaveCandidate(preferences, createDefaultPetPreferences()),
+				),
+			),
+		),
+	});
+
+	if (outcome.status !== "committed" && outcome.status !== "already-committed") {
+		throw new Error(`sandbox seed commit failed: ${outcome.status}`);
+	}
 }
 
 /** 读取主窗口 sandbox canonical envelope 中的当前偏好（测试断言用）。 */

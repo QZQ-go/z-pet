@@ -6,7 +6,6 @@ import type { PetHitTester } from "../runtime/pet-hit-test";
 import {
 	DEFAULT_PET_REST_CONFIG,
 } from "../runtime/pet-runtime-contract";
-import { savePetPreferences } from "../state/pet-preferences";
 import {
 	createHitTesterSpy,
 	createStorageStub,
@@ -18,6 +17,7 @@ import {
 	openChatWindowFromMenu,
 	openContextMenu,
 	openSettingsConsole,
+	seedSandboxPreferences,
 } from "./test-helpers";
 
 const {
@@ -156,7 +156,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 		vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 0.5,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -189,7 +189,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 		vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1.25,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -222,7 +222,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 		vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 2,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -248,7 +248,7 @@ describe("pet-app control surface", () => {
 		const root = document.createElement("div");
 		vi.stubGlobal("localStorage", storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},

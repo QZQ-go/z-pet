@@ -61,7 +61,7 @@ describe("console smoke scenarios", () => {
 	});
 
 	it("keeps AI results and credentials in each fixture instance", async () => {
-		const fixture = createConsoleSmokeFixtures("ai-list");
+		const fixture = await createConsoleSmokeFixtures("ai-list");
 		const [local, configured, missing] = fixture.aiSettingsStore.getConfigurations();
 		expect((await fixture.aiConnectionTester(local)).ok).toBe(true);
 		expect((await fixture.aiConnectionTester(configured)).ok).toBe(true);
@@ -70,7 +70,7 @@ describe("console smoke scenarios", () => {
 			.toEqual(["discovered-companion", "discovered-vision"]);
 		fixture.aiSettingsStore.deleteConfiguration(configured.id);
 		fixture.aiCredentialStore.setCredential("openai", "local-edit");
-		const fresh = createConsoleSmokeFixtures("ai-list");
+		const fresh = await createConsoleSmokeFixtures("ai-list");
 		expect(fresh.aiSettingsStore.getConfigurations()).toHaveLength(3);
 		expect(fresh.aiCredentialStore.getCredential("openai")).toBeUndefined();
 		expect(loadPetPreferences(fresh.storage).suiteLibrary.suites).toHaveLength(1);

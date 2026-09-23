@@ -7,7 +7,8 @@ import { BUNDLED_SYSTEM_GALLERY_ITEMS, DEFAULT_BUNDLED_PET_ASSET_SOURCES } from 
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_INSTALLED_ASSET_STORE_INDEX } from "../asset-store/pet-installed-asset-store";
 import type { PetConsoleAiConnectionTester, PetConsoleAiModelDiscoverer } from "../console/ai-settings-wiring";
-import { savePetPreferences, type PetSuite } from "../state/pet-preferences";
+import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
+import { type PetSuite } from "../state/pet-preferences";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { ConsoleSmokeScenarioId } from "./console-smoke-scenarios";
 
@@ -23,7 +24,7 @@ function createConsoleSmokeStorage(): Storage {
 	};
 }
 
-function seedSuiteList(storage: Storage): void {
+async function seedSuiteList(storage: Storage): Promise<void> {
 	const preferences = createDefaultPetPreferences();
 	const template = preferences.suiteLibrary.suites[0];
 	const names = [
@@ -46,12 +47,27 @@ function seedSuiteList(storage: Storage): void {
 		} : {}),
 	}));
 	preferences.suiteLibrary.suites.push(...suites);
-	savePetPreferences(storage, preferences);
+
+	// ZP-2026-0070：legacy localStorage 不再自动采集，smoke 种子直接写 sandbox canonical。
+	const repository = createBrowserSandboxPreferencesRepository({ storage, eventTarget: null });
+	const initialization = await repository.initializeDefault();
+	if (initialization.status !== "ready") {
+		throw new Error(`smoke seed initialization failed: ${initialization.status}`);
+	}
+	const outcome = await repository.commit({
+		expectedRevision: 0,
+		operationId: "console-smoke:seed-suite-list",
+		mutation: { kind: "app-field", fingerprint: "console-smoke-seed" },
+		nextPreferences: preferences,
+	});
+	if (outcome.status !== "committed") {
+		throw new Error(`smoke seed commit failed: ${outcome.status}`);
+	}
 }
 
-export function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId) {
+export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenarioId) {
 	const storage = createConsoleSmokeStorage();
-	if (scenario === "suite-list") seedSuiteList(storage);
+	if (scenario === "suite-list") await seedSuiteList(storage);
 	const aiCredentialStore = createMemoryAiCredentialStore();
 	const aiSettingsStore = createMemoryAiSettingsStore(scenario === "ai-empty" ? undefined : {
 		providerId: "openai-compatible",

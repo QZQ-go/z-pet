@@ -44,7 +44,7 @@ function createAlwaysConflictingRepository(
   return {
     kind: inner.kind,
     load: () => inner.load(),
-    initializeFromLegacy: (candidate) => inner.initializeFromLegacy(candidate),
+    initializeDefault: () => inner.initializeDefault(),
     loadAndSubscribe: (listener) => inner.loadAndSubscribe(listener),
     async commit(_request: PreferencesCommitRequest): Promise<PreferencesCommitResult> {
       return { status: 'revision-conflict', currentRevision: 99 };
@@ -280,32 +280,16 @@ describe('createPetPreferencesRepositoryService', () => {
     expect(service.getSnapshot()?.dividerPercent).toBe(20);
   });
 
-  it('mount reports needs-selection when conflicting candidates are pending', async () => {
+  it('mount initializes defaults when canonical is missing', async () => {
     const repository = createFakePreferencesRepository();
+    // ZP-2026-0070：已登记候选不再阻塞初始化，canonical 未建立时直接建默认值。
     repository.registerLegacyCandidate(
       JSON.stringify({ suiteLibrary: { activeSuiteId: 's', suites: [] } }),
-      'tauri-packaged-origin',
+      'manual-import',
     );
 
     const service = createPetPreferencesRepositoryService({
       repository,
-      legacyCandidate: () => null,
-      createOperationId: createDeterministicOperationIds(),
-    });
-
-    const mount = await service.mount();
-
-    expect(mount.status).toBe('needs-selection');
-    expect(service.getSnapshot()).toBeNull();
-  });
-
-  it('mount initializes from the current-origin legacy candidate', async () => {
-    const repository = createFakePreferencesRepository();
-    const legacyRaw = JSON.stringify({ petScale: 0.75, suiteLibrary: { activeSuiteId: 's', suites: [] } });
-
-    const service = createPetPreferencesRepositoryService({
-      repository,
-      legacyCandidate: () => ({ status: 'present', raw: legacyRaw, sourceCategory: 'tauri-dev-origin' }),
       createOperationId: createDeterministicOperationIds(),
     });
 
@@ -318,7 +302,7 @@ describe('createPetPreferencesRepositoryService', () => {
 
   it('mount propagates recovery statuses from a corrupt canonical', async () => {
     const repository = createFakePreferencesRepository();
-    await repository.initializeFromLegacy(null);
+    await repository.initializeDefault();
     repository.writeCanonicalRaw('corrupt');
 
     const service = createPetPreferencesRepositoryService({

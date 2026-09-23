@@ -8,7 +8,6 @@ import {
 	PET_IDLE_REST_DELAY_MS,
 	type PetRuntimeCommand,
 } from "../runtime/pet-runtime-contract";
-import { savePetPreferences } from "../state/pet-preferences";
 import {
 	commitSandboxPreferencesFromAnotherWindow,
 	createStorageStub,
@@ -16,6 +15,7 @@ import {
 	createWindowControllerSpy,
 	flushMicrotasks,
 	getLastItem,
+	seedSandboxPreferences,
 	stubGlobalLocalStorage,
 } from "./test-helpers";
 
@@ -377,7 +377,7 @@ describe("pet-app runtime sync", () => {
 		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -444,7 +444,7 @@ describe("pet-app runtime sync", () => {
 		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -478,7 +478,7 @@ describe("pet-app runtime sync", () => {
 		const storage = createStorageStub();
 		stubGlobalLocalStorage(storage);
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {

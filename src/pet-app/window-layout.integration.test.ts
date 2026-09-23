@@ -7,7 +7,6 @@ import {
 	PET_IDLE_REST_DELAY_JITTER_MS,
 	PET_IDLE_REST_DELAY_MS,
 } from "../runtime/pet-runtime-contract";
-import { savePetPreferences } from "../state/pet-preferences";
 import {
 	commitSandboxPreferencesFromAnotherWindow,
 	createStorageStub,
@@ -18,6 +17,7 @@ import {
 	getLastItem,
 	getResizeHandle,
 	readSandboxPreferences,
+	seedSandboxPreferences,
 } from "./test-helpers";
 import type {
 	PetResizeEditorApplyPayload,
@@ -126,7 +126,7 @@ describe("pet-app window layout", () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -169,7 +169,7 @@ describe("pet-app window layout", () => {
 		const windowController = createWindowControllerSpy();
 		windowController.savedWindowOuterPosition = { x: 480, y: 180 };
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -218,7 +218,7 @@ describe("pet-app window layout", () => {
 			value: 900,
 		});
 
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -517,7 +517,7 @@ describe("pet-app window layout", () => {
 
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		savePetPreferences(storage, {
+		await seedSandboxPreferences(storage, {
 			petScale: 0.57,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},

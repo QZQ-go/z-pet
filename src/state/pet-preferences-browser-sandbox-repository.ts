@@ -10,8 +10,8 @@ import type { PetPreferencesRepository } from './pet-preferences-repository';
  * 纯浏览器开发页面的显式 sandbox repository（`npm run dev` 直开 Vite 页面）。
  *
  * - 它不是桌面数据事实源，也不宣称连接 AppLocalData canonical；
- * - envelope 存放在专用 localStorage key，与 legacy `z-pet:preferences`（只读候选）
- *   隔离，避免 sandbox 写入污染后续桌面迁移的候选空间；
+ * - envelope 存放在专用 localStorage key，与 legacy `z-pet:preferences` 隔离
+ *   （legacy key 不再被自动采集，ZP-2026-0070）；
  * - 跨标签同步通过隔离的 storage event adapter：监听 sandbox key 的 storage 事件，
  *   解析出新 revision 后走同一 revision 门禁转发；
  * - 配额不足等存储异常统一折叠为 storage-failure。
@@ -30,7 +30,6 @@ export function createBrowserSandboxPreferencesRepository(options?: {
   > | null;
   now?: () => string;
   payloadLimitBytes?: number;
-  candidateLimitBytes?: number;
   candidateArchiveLimit?: number;
 }): PetPreferencesRepository {
   const storage =
@@ -63,7 +62,6 @@ export function createBrowserSandboxPreferencesRepository(options?: {
     slot,
     now: options?.now,
     payloadLimitBytes: options?.payloadLimitBytes,
-    candidateLimitBytes: options?.candidateLimitBytes,
     candidateArchiveLimit: options?.candidateArchiveLimit,
   });
 
@@ -96,7 +94,7 @@ export function createBrowserSandboxPreferencesRepository(options?: {
   return {
     kind: engine.kind,
     load: () => engine.load(),
-    initializeFromLegacy: (candidate) => engine.initializeFromLegacy(candidate),
+    initializeDefault: () => engine.initializeDefault(),
     commit: (request) => engine.commit(request),
     loadAndSubscribe: (listener) => engine.loadAndSubscribe(listener),
     dispose: () => {

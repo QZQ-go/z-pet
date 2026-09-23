@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
+import { loadPetPreferences } from '../state/pet-preferences';
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from '../asset-store/pet-bundled-assets';
 import type { PetHitTester } from '../runtime/pet-hit-test';
 import {
@@ -21,6 +21,7 @@ import {
   enterResizeMode,
   flushMicrotasks,
   getVisiblePetImage,
+  seedSandboxPreferences,
   stubGlobalLocalStorage,
 } from './test-helpers';
 
@@ -196,7 +197,7 @@ describe('pet-app', () => {
     const storage = createStorageStub();
     stubGlobalLocalStorage(storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -242,7 +243,7 @@ describe('pet-app', () => {
     const storage = createStorageStub();
     stubGlobalLocalStorage(storage);
 
-    savePetPreferences(storage, {
+    await seedSandboxPreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},

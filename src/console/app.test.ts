@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
-import { loadPetPreferences, savePetPreferences  } from "../state/pet-preferences";
+import { loadPetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { resolveActivePetSuite } from "./panels";
 import {
@@ -13,7 +13,7 @@ import {
 	openDividerPanel,
 	seedTwoSuitePreferences,
 } from "./test-helpers";
-import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
+import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
 const {
 	createConsoleDiagnosticReportCopyMock,
@@ -530,7 +530,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		seedTwoSuitePreferences(storage, "suite-bunny");
+		await seedTwoSuitePreferences(storage, "suite-bunny");
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -556,7 +556,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		seedTwoSuitePreferences(storage, "suite-bunny");
+		await seedTwoSuitePreferences(storage, "suite-bunny");
 
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -610,7 +610,7 @@ describe("console app", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 		const preferences = loadPetPreferences(storage);
-		savePetPreferences(
+		await seedSandboxPreferences(
 			storage,
 			updateActiveSuite(preferences, {
 				triggerBindings: {

@@ -9,12 +9,11 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import {
-	mountConsoleLegacySelectionSurface,
 	mountLegacyRecoveryPanelInteractions,
 	renderLegacyRecoverySettingsGroup,
 } from "./legacy-recovery-panel";
 import { PREFERENCES_KEY } from "../state/pet-preferences-types";
-import type { LegacyCandidateSummary, PetPreferencesRepository } from "../state/pet-preferences-repository";
+import type { LegacyCandidateSummary } from "../state/pet-preferences-repository";
 
 function candidateSummary(overrides: Record<string, unknown> = {}): LegacyCandidateSummary {
 	return {
@@ -266,96 +265,5 @@ describe("legacy recovery panel interactions", () => {
 			expect(get("[data-legacy-recovery-body]").textContent).toContain("只在桌面应用中可用");
 		});
 		expect(invokeMock).not.toHaveBeenCalled();
-	});
-});
-
-describe("needs-selection surface", () => {
-	beforeEach(() => {
-		invokeMock.mockReset();
-	});
-
-	function setupSelection(
-		pending: Array<Record<string, unknown>>,
-		repository?: Pick<PetPreferencesRepository, "initializeFromLegacy">,
-	) {
-		const root = document.createElement("div");
-		document.body.append(root);
-		const initializeFromLegacy =
-			repository?.initializeFromLegacy ??
-			(vi.fn(async () => ({ status: "ready", snapshot: { revision: 0, preferences: {} } })) as unknown as PetPreferencesRepository["initializeFromLegacy"]);
-		const reload = vi.fn();
-		const cleanup = mountConsoleLegacySelectionSurface(root, {
-			pendingCandidates: pending.map((overrides) => candidateSummary(overrides)),
-			repository: { initializeFromLegacy },
-			reload,
-		});
-		cleanups.push(() => {
-			cleanup();
-			root.remove();
-		});
-		const get = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
-		const click = (selector: string) => get<HTMLButtonElement>(selector).click();
-		return { root, initializeFromLegacy, reload, get, click };
-	}
-
-	it("renders selectable candidates and hides actions for invalid ones", () => {
-		const { get, root } = setupSelection([{ sourceCategory: "manual-import" }, { parseStatus: "invalid-json" }]);
-
-		expect(root.querySelector("[data-console-needs-selection]")).not.toBeNull();
-		const rows = get("[data-legacy-selection-candidates]").querySelectorAll("[data-legacy-candidate-id]");
-		expect(rows).toHaveLength(2);
-		expect(get("[data-legacy-selection-candidates]").querySelectorAll("[data-legacy-selection-select]")).toHaveLength(1);
-		expect(root.textContent).toContain("检测到多份迁移前的旧设置");
-	});
-
-	it("initializes canonical from the selected candidate and reloads", async () => {
-		const { initializeFromLegacy, reload, click } = setupSelection([{ sourceCategory: "manual-import" }]);
-
-		click("[data-legacy-selection-select]");
-
-		await vi.waitFor(() => expect(reload).toHaveBeenCalled());
-		expect(initializeFromLegacy).toHaveBeenCalledWith({
-			status: "selected",
-			candidateId: "v1-tauri-dev-origin-abc123def4567890",
-		});
-	});
-
-	it("reports failure without reloading", async () => {
-		const initializeFromLegacy = vi.fn(async () => ({ status: "storage-failure" })) as unknown as PetPreferencesRepository["initializeFromLegacy"];
-		const { root, reload, click } = setupSelection([{ sourceCategory: "manual-import" }], {
-			initializeFromLegacy,
-		});
-
-		click("[data-legacy-selection-select]");
-
-		await vi.waitFor(() => {
-			expect(root.querySelector("[data-legacy-selection-status]")!.textContent).toContain("初始化失败");
-		});
-		expect(reload).not.toHaveBeenCalled();
-	});
-
-	it("imports a candidate file from the selection surface", async () => {
-		invokeMock.mockResolvedValueOnce({ status: "archived", summary: candidateSummary() });
-		const { root, reload } = setupSelection([{ sourceCategory: "manual-import" }]);
-
-		const fileInput = root.querySelector<HTMLInputElement>("[data-legacy-selection-file-input]")!;
-		const file = new File(
-			[
-				JSON.stringify({
-					kind: "z-pet-legacy-preferences-candidate",
-					key: PREFERENCES_KEY,
-					raw: '{"petScale":3}',
-				}),
-			],
-			"candidate.json",
-			{ type: "application/json" },
-		);
-		Object.defineProperty(fileInput, "files", { value: [file] });
-		fileInput.dispatchEvent(new Event("change", { bubbles: true }));
-
-		await vi.waitFor(() => expect(reload).toHaveBeenCalled());
-		expect(invokeMock).toHaveBeenCalledWith("preferences_import_legacy_candidate", {
-			input: { raw: '{"petScale":3}', originNote: null },
-		});
 	});
 });

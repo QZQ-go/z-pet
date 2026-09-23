@@ -6,19 +6,17 @@ import { join, relative } from "node:path";
  * ZP-2026-0067 静态边界检查：桌面消费者不得直接使用 Storage 版
  * `loadPetPreferences` / `savePetPreferences` 或 `PREFERENCES_KEY` 读写
  * legacy `z-pet:preferences`；读写必须经 repository / service。
+ * ZP-2026-0070 起 legacy key 不再被自动采集（连 bootstrap 也只做默认初始化），
+ * 白名单收敛为 codec/adapter 本体与测试。
  *
- * 白名单（任务文档「消费者清单与启用顺序」）：
- * - `src/state/` 下所有文件：codec、legacy adapter、browser sandbox、bootstrap 本体；
- * - 所有 `.test.ts`：codec 与迁移测试；
- * - `src/bootstrap/console-smoke-fixtures.ts`：smoke 页面显式制造 legacy 候选种子；
- * - `src/console/test-helpers.ts`：测试共享 helper（仅测试引用）。
+ * 白名单：
+ * - `src/state/` 下所有文件：codec、legacy 候选文件解析 adapter、browser sandbox；
+ * - 所有 `.test.ts`：codec 与迁移测试。
  */
 const SRC_ROOT = join(__dirname, "..");
 const ALLOWED_PATTERNS: Array<RegExp> = [
 	/^state[\\/]/,
 	/\.test\.ts$/,
-	/^bootstrap[\\/]console-smoke-fixtures\.ts$/,
-	/^console[\\/]test-helpers\.ts$/,
 ];
 const FORBIDDEN_IMPORT =
 	/import\s*\{[^}]*\b(?:loadPetPreferences|savePetPreferences|PREFERENCES_KEY)\b[^}]*\}\s*from\s*["'][^"']*pet-preferences(?:-types)?["']/;
