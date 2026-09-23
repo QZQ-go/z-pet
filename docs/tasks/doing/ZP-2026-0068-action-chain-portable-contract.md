@@ -136,8 +136,10 @@ type PetSuitePackageManifestV2 = {
 
 - Phase 0 已完成：`src/suite/pet-action-routes.ts` 固定 `PetActionRoutesV1` schema（token / single|pool selection / return completion）、sanitizer、默认 routes、legacy 派生与 bindings 反投影；`src/suite/pet-action-chain-fixtures.ts` 提供默认套组 / 多入口触摸反馈 / 多组 free-activity pool / 禁用入口 / pool-only 素材五类 canonical fixtures。
 - Phase 1 已完成：suite/preferences 层落 `actionRoutes` canonical storage（`sanitizeSuite` 首次派生、`updatePetActionGroupState` canonical route 写入、保存/重载往返）；runtime projection 改为消费 routes（每 route 可用目标、不可用原因 `missing-action-group` / `inactive-action-group` / `empty-pool`、pool 降级诊断）；scheduler 升级为不放回 shuffle-bag 并支持 route pool 候选；orchestrator 编译 route completion（`previous` / `idle`）；`PetRuntimeTriggerBindingTarget` 增加 `completion` 与 `poolActionGroupIds`。
+- Phase 2 已完成：`.zpet` v2 canonical manifest 落地（`PetSuitePackageManifestSuite` 携带 `actionGroups: PetSuiteActionGroupsV2Portable` + `actionRoutes`，material 含 id/weight/tags，包内引用仅 `package`/`system`）；导出链路序列化 canonical groups/routes 并保留稳定 ID；导入链路只接受 v2，`diagnosePetSuitePackageManifest` 对旧版本、缺 routes、悬空 group、未知 token 给出可解释失败（`legacy-package-version` / `missing-action-routes` / `invalid-action-routes`），控制台对旧包提示使用转换脚本；`importPetSuitePackage` 保留 canonical `actionGroupsV2`/`actionRoutes`，不再用 legacy 字段二次投影覆盖。
+- Phase 3 已完成（脚本侧）：`ops/convert-legacy-zpet.mjs` 把 `z-pet-suite` v1 和 `.zpet` v1 包转换为 v2 canonical package；从 triggerBindings / material pools / state group 派生 groups + routes，legacy `feedback` state group 映射到 `user-feedback`，内置组无包素材时显式引用 `default-pet/<slot>` system 素材；悬空绑定、多入口 group、空素材组、未引用素材输出 warning；`--report` 输出机器可读转换报告；v2 输入拒绝（幂等边界）、重复转换字节级一致。`ops/zpet-to-directory.mjs` 同步接受 v2 并升级 v1/z-pet-suite 输入。
 - 已知语义说明：当前 `PetMainlineMode` 只有 `idle`，route completion 的 `previous` 与 `idle` 在现有 mode 模型下结果一致；completion 合同先行落位，未来 mainline 扩展时无需再改导入链。
-- 下一步：Phase 2（v2 manifest 与应用导入）→ Phase 3（ops 转换脚本）→ Phase 4（清理 v1 parser 与验收）。
+- 下一步：Phase 4（清理 v1 parser 与投影残留、真实 WebView 触发验收、架构文档状态推进）。
 
 ### Phase 0：契约与 fixtures
 

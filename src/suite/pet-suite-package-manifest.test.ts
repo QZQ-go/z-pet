@@ -1,30 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import type { PetActionEditorSuiteActionGroupInput } from './pet-action-editor-model';
-import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
-  DEFAULT_PET_TRIGGER_BINDINGS,
-} from '../state/pet-preferences';
-import {
-  createPetSuitePackageManifest,
-  parsePetSuitePackageManifestJson,
-  serializePetSuitePackageManifest,
+	diagnosePetSuitePackageManifest,
+	parsePetSuitePackageManifestJson,
+	serializePetSuitePackageManifest,
+	type PetSuitePackageAssetRef,
 } from './pet-suite-package-manifest';
-
-const IDLE_ACTION_GROUP: PetActionEditorSuiteActionGroupInput = {
-  id: 'idle',
-  stateGroupId: 'idle',
-  visualSlot: 'idle',
-  durationMs: 5000,
-  selectedAppliedActionId: null,
-};
-
-const WORKING_ACTION_GROUP: PetActionEditorSuiteActionGroupInput = {
-  id: 'working',
-  stateGroupId: 'working',
-  visualSlot: 'working',
-  durationMs: 5000,
-  selectedAppliedActionId: null,
-};
+import {
+	createFixtureActionGroup,
+	createFixtureActionRoute,
+	createPetSuitePackageManifestFixture,
+	createSanitizedFixtureActionRoutes,
+	createSingleMaterial,
+} from './pet-suite-package-manifest-fixture';
 
 const METADATA = {
   id: 'example-pet',
@@ -34,158 +21,9 @@ const METADATA = {
   description: '',
 };
 
-const MINIMAL_MANIFEST = {
-  format: 'zpet',
-  version: 1,
-  metadata: METADATA,
-  suite: {
-    name: 'Example Pet',
-    restConfig: DEFAULT_PET_REST_CONFIG,
-    appearanceSources: {},
-    appearanceRefs: {},
-    actionEditorActionGroupSettings: {},
-    createdActionGroups: [],
-    galleryItems: [],
-  },
-  assets: {},
-};
-
 describe('pet-suite-package-manifest', () => {
-  it('creates a versioned manifest from a portable suite package and asset metadata', () => {
-    expect(createPetSuitePackageManifest({
-      format: 'zpet',
-      version: 1,
-      metadata: METADATA,
-      suite: {
-        name: 'Example Pet',
-        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
-        appearanceSources: {
-          idle: '/local-preview.webp',
-        },
-        appearanceRefs: {
-          idle: { type: 'system', assetId: 'default-pet/idle' },
-          working: { type: 'user', assetId: 'user:upload/working' },
-          expression: { type: 'user', assetId: 'user:upload/expression' },
-        },
-        actionEditorActionGroupSettings: {},
-        actionGroups: [IDLE_ACTION_GROUP, WORKING_ACTION_GROUP],
-        createdActionGroups: [],
-        actionGroupMaterialPools: [
-          {
-            actionGroupId: 'working',
-            coverAssetRef: { type: 'user', assetId: 'user:upload/working' },
-            materialRefs: [
-              {
-                assetRef: { type: 'user', assetId: 'user:upload/working' },
-                enabled: true,
-                label: 'Working',
-              },
-              {
-                assetRef: { type: 'user', assetId: 'user:upload/expression' },
-                enabled: false,
-              },
-            ],
-          },
-        ],
-        removedActionEditorActionGroupIds: [],
-        triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-        galleryItems: [
-          {
-            id: 'gallery-working',
-            assetId: 'user:upload/working',
-            name: 'Working candidate',
-            originalImageName: 'working.webp',
-            userImageName: '',
-            src: 'asset://local/uploads/working.webp',
-            suiteId: 'suite-custom',
-          },
-          {
-            id: 'gallery-system-idle',
-            assetId: 'system:default-pet/idle',
-            name: 'System idle',
-            originalImageName: 'idle.webp',
-            userImageName: '',
-            src: '/assets/idle.webp',
-            suiteId: 'suite-custom',
-          },
-        ],
-      },
-    }, {
-      working: {
-        path: 'assets/working.webp',
-        mime: 'image/webp',
-        size: 123456,
-      },
-      expression: {
-        path: 'assets/expression.webp',
-        mime: 'image/webp',
-        size: 234567,
-      },
-    })).toEqual({
-      format: 'zpet',
-      version: 1,
-      metadata: METADATA,
-      suite: {
-        name: 'Example Pet',
-        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
-        appearanceSources: {},
-        appearanceRefs: {
-          idle: { type: 'system', assetId: 'default-pet/idle' },
-          working: { type: 'package', assetId: 'working' },
-          expression: { type: 'package', assetId: 'expression' },
-        },
-        actionEditorActionGroupSettings: {},
-        actionGroups: [IDLE_ACTION_GROUP, WORKING_ACTION_GROUP],
-        createdActionGroups: [],
-        actionGroupMaterialPools: [
-          {
-            actionGroupId: 'working',
-            coverAssetRef: { type: 'package', assetId: 'working' },
-            materialRefs: [
-              {
-                assetRef: { type: 'package', assetId: 'working' },
-                enabled: true,
-                label: 'Working',
-              },
-              {
-                assetRef: { type: 'package', assetId: 'expression' },
-                enabled: false,
-              },
-            ],
-          },
-        ],
-        removedActionEditorActionGroupIds: [],
-        triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-        galleryItems: [
-          expect.objectContaining({
-            id: 'gallery-working',
-            assetRef: { type: 'package', assetId: 'working' },
-          }),
-          expect.objectContaining({
-            id: 'gallery-system-idle',
-            assetRef: { type: 'system', assetId: 'default-pet/idle' },
-          }),
-        ],
-      },
-      assets: {
-        working: {
-          path: 'assets/working.webp',
-          mime: 'image/webp',
-          size: 123456,
-        },
-        expression: {
-          path: 'assets/expression.webp',
-          mime: 'image/webp',
-          size: 234567,
-        },
-      },
-    });
-  });
-
-  it('parses and serializes a safe manifest with package asset refs', () => {
-    const json = JSON.stringify({
-      format: 'zpet',
-      version: 1,
+  it('parses and serializes a canonical v2 manifest with action groups and routes', () => {
+    const manifest = createPetSuitePackageManifestFixture({
       metadata: {
         id: 'imported-pet',
         name: 'Imported Pet',
@@ -193,121 +31,104 @@ describe('pet-suite-package-manifest', () => {
         version: '1.0.0',
         description: 'Safe package',
       },
-      suite: {
-        name: '  Imported Pet  ',
-        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
-        appearanceSources: {
-          idle: '/local-preview.webp',
-        },
-        appearanceRefs: {
-          idle: { type: 'package', assetId: 'idle' },
-          working: { type: 'system', assetId: 'default-pet/working' },
-          expression: { type: 'package', assetId: 'expression' },
-        },
-        actionEditorActionGroupSettings: {},
-        createdActionGroups: [],
-        galleryItems: [],
+      suiteName: '  Imported Pet  ',
+      appearanceRefs: {
+        idle: { type: 'package', assetId: 'idle' },
+        working: { type: 'system', assetId: 'default-pet/working' },
       },
-      assets: {
-        idle: {
-          path: 'assets/idle.PNG',
-          mime: 'image/png',
-          size: 2048.4,
-        },
-        expression: {
-          path: 'assets/expression.webp',
-          mime: 'image/webp',
-          size: 4096,
-        },
+      actionGroups: {
+        version: 2,
+        groups: [
+          createFixtureActionGroup({
+            id: 'idle',
+            stateGroupId: 'idle',
+            slotRef: 'idle',
+            materials: [createSingleMaterial({ type: 'package', assetId: 'idle' })],
+            source: 'system',
+            returnTarget: 'idle',
+            durationMs: 5_000,
+          }),
+        ],
       },
+      actionRoutes: createSanitizedFixtureActionRoutes([
+        createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'idle' }, 'previous'),
+      ]),
+      galleryItems: [
+        {
+          id: 'gallery-idle',
+          name: 'Idle candidate',
+          originalImageName: 'idle.webp',
+          userImageName: '候选待机',
+          assetRef: { type: 'package', assetId: 'idle' },
+        },
+      ],
     });
 
-    const manifest = parsePetSuitePackageManifestJson(json);
+    const parsed = parsePetSuitePackageManifestJson(
+      serializePetSuitePackageManifest(manifest),
+    );
 
-    expect(manifest).toEqual({
-      format: 'zpet',
-      version: 1,
-      metadata: {
-        id: 'imported-pet',
-        name: 'Imported Pet',
-        author: 'Z-Pet',
-        version: '1.0.0',
-        description: 'Safe package',
-      },
+    expect(parsed).toEqual({
+      ...manifest,
       suite: {
+        ...manifest.suite,
         name: 'Imported Pet',
-        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
-        appearanceSources: {},
-        appearanceRefs: {
-          idle: { type: 'package', assetId: 'idle' },
-          working: { type: 'system', assetId: 'default-pet/working' },
-          expression: { type: 'package', assetId: 'expression' },
-        },
-	        actionEditorActionGroupSettings: {},
-	        actionGroups: [IDLE_ACTION_GROUP],
-	        createdActionGroups: [],
-	        actionGroupMaterialPools: [],
-	        removedActionEditorActionGroupIds: [],
-        triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-        galleryItems: [],
-      },
-      assets: {
-        idle: {
-          path: 'assets/idle.PNG',
-          mime: 'image/png',
-          size: 2048,
-        },
-        expression: {
-          path: 'assets/expression.webp',
-          mime: 'image/webp',
-          size: 4096,
-        },
       },
     });
-    if (manifest === null) {
-      throw new Error('Expected manifest to parse successfully');
-    }
-    expect(parsePetSuitePackageManifestJson(serializePetSuitePackageManifest(manifest))).toEqual(manifest);
   });
 
-  it('only prepends idle when package action groups omit the fallback anchor', () => {
-    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'zpet',
-      version: 1,
-      metadata: METADATA,
-      suite: {
-        name: 'Sparse Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
-        appearanceSources: {},
-        appearanceRefs: {
-          working: { type: 'system', assetId: 'default-pet/working' },
-        },
-        actionEditorActionGroupSettings: {},
-        actionGroups: [WORKING_ACTION_GROUP],
-        createdActionGroups: [],
-        galleryItems: [],
-      },
-      assets: {},
-    }));
+  it('rejects v1 manifests and v2 manifests without canonical routes', () => {
+    const v2 = createPetSuitePackageManifestFixture();
 
-    expect(manifest?.suite.actionGroups?.map((group) => group.id)).toEqual([
-      'idle',
-      'working',
-    ]);
+    expect(parsePetSuitePackageManifestJson(JSON.stringify({
+      ...v2,
+      version: 1,
+    }))).toBeNull();
+
+    const { actionRoutes: _routes, ...suiteWithoutRoutes } = v2.suite as unknown as Record<string, unknown>;
+    expect(parsePetSuitePackageManifestJson(JSON.stringify({
+      ...v2,
+      suite: suiteWithoutRoutes,
+    }))).toBeNull();
+
+    expect(parsePetSuitePackageManifestJson(JSON.stringify({
+      ...v2,
+      suite: {
+        ...v2.suite,
+        actionRoutes: createSanitizedFixtureActionRoutes([
+          createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'missing-group' }, 'previous'),
+        ]),
+      },
+    }))).toBeNull();
+  });
+
+  it('drops route entries that sanitize would silently remove', () => {
+    const v2 = createPetSuitePackageManifestFixture();
+
+    // duplicate tokens and invalid selections must fail the manifest instead
+    // of being silently trimmed to a smaller route list
+    expect(parsePetSuitePackageManifestJson(JSON.stringify({
+      ...v2,
+      suite: {
+        ...v2.suite,
+        actionRoutes: {
+          version: 1,
+          routes: [
+            createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'idle' }, 'previous'),
+            createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'idle' }, 'idle'),
+          ],
+        },
+      },
+    }))).toBeNull();
   });
 
   it('preserves sanitized suite persona when a manifest explicitly contains it', () => {
+    const v2 = createPetSuitePackageManifestFixture({ suiteName: 'Persona Pet' });
+
     const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'zpet',
-      version: 1,
-      metadata: METADATA,
+      ...v2,
       suite: {
-        name: 'Persona Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
-        appearanceSources: {},
-        appearanceRefs: {},
-        actionEditorActionGroupSettings: {},
-        createdActionGroups: [],
+        ...v2.suite,
         aiPersona: {
           identity: {
             name: '  小火花  ',
@@ -318,7 +139,6 @@ describe('pet-suite-package-manifest', () => {
           memorySummary: 'authorization: Bearer secret-token',
         },
       },
-      assets: {},
     }));
 
     expect(manifest?.suite.aiPersona).toMatchObject({
@@ -332,124 +152,50 @@ describe('pet-suite-package-manifest', () => {
     expect(manifest?.suite.aiPersona).not.toHaveProperty('memorySummary');
   });
 
-  it('keeps legacy manifests without persona unchanged', () => {
-    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'zpet',
-      version: 1,
-      metadata: METADATA,
-      suite: {
-        name: 'Legacy Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
-        appearanceSources: {},
-        appearanceRefs: {},
-        actionEditorActionGroupSettings: {},
-        createdActionGroups: [],
-      },
-      assets: {},
-    }));
+  it('keeps manifests without persona unchanged', () => {
+    const manifest = parsePetSuitePackageManifestJson(
+      serializePetSuitePackageManifest(
+        createPetSuitePackageManifestFixture({ suiteName: 'Legacy Pet' }),
+      ),
+    );
 
     expect(manifest?.suite).not.toHaveProperty('aiPersona');
   });
 
-  it('accepts pre-rename action group settings in package manifests', () => {
-    const legacySettingsKey = ['ter', 'minalActionGroupSettings'].join('');
-    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'zpet',
-      version: 1,
-      metadata: METADATA,
-      suite: {
-        name: 'Legacy Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
-        appearanceSources: {},
-        appearanceRefs: {},
-        [legacySettingsKey]: {
-          'rest-tiptoe': {
-            durationMs: 6_500,
-            selectedAppliedActionId: 'stretch-pop',
-          },
-        },
-        createdActionGroups: [],
-      },
-      assets: {},
-    }));
-
-    expect(manifest?.suite.actionEditorActionGroupSettings['rest-tiptoe']).toEqual({
-      durationMs: 6_500,
-      selectedAppliedActionId: 'stretch-pop',
-    });
-  });
-
-  it('accepts intermediate pre-final settings in package manifests', () => {
-    const legacySettingsKey = ['action', 'Studio', 'ActionGroupSettings'].join('');
-    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
-      format: 'zpet',
-      version: 1,
-      metadata: METADATA,
-      suite: {
-        name: 'Legacy Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
-        appearanceSources: {},
-        appearanceRefs: {},
-        [legacySettingsKey]: {
-          'rest-tiptoe': {
-            durationMs: 6_500,
-            selectedAppliedActionId: 'stretch-pop',
-          },
-        },
-        createdActionGroups: [],
-      },
-      assets: {},
-    }));
-
-    expect(manifest?.suite.actionEditorActionGroupSettings['rest-tiptoe']).toEqual({
-      durationMs: 6_500,
-      selectedAppliedActionId: 'stretch-pop',
-    });
-  });
-
-  it('rejects explicit invalid portable refs in action groups and gallery items', () => {
+  it('rejects explicit invalid portable refs in group materials and gallery items', () => {
+    // `user` refs and unknown asset ids are intentionally invalid here; the
+    // cast keeps the fixture builders callable with the malformed payloads.
     const unsafeRefs = [
       { type: 'user', assetId: 'user:upload/working' },
       { type: 'package', assetId: 'missing' },
       { type: 'system', assetId: 'missing/system-asset' },
-    ];
+    ] as PetSuitePackageAssetRef[];
 
     for (const assetRef of unsafeRefs) {
       expect(parsePetSuitePackageManifestJson(JSON.stringify({
-        ...MINIMAL_MANIFEST,
+        ...createPetSuitePackageManifestFixture(),
         suite: {
-          ...MINIMAL_MANIFEST.suite,
-          actionGroups: [
-            {
-              ...WORKING_ACTION_GROUP,
-              assetRef,
-            },
-          ],
+          ...createPetSuitePackageManifestFixture().suite,
+          actionGroups: {
+            version: 2,
+            groups: [
+              createFixtureActionGroup({
+                id: 'idle',
+                stateGroupId: 'idle',
+                slotRef: 'idle',
+                materials: [createSingleMaterial(assetRef)],
+                source: 'system',
+                returnTarget: 'idle',
+              }),
+            ],
+          },
         },
       }))).toBeNull();
 
       expect(parsePetSuitePackageManifestJson(JSON.stringify({
-        ...MINIMAL_MANIFEST,
+        ...createPetSuitePackageManifestFixture(),
         suite: {
-          ...MINIMAL_MANIFEST.suite,
-          createdActionGroups: [
-            {
-              id: 'custom-working',
-              source: 'user',
-              stateGroupId: 'working',
-              visualSlot: 'working',
-              durationMs: 5000,
-              selectedAppliedActionId: null,
-              assetRef,
-            },
-          ],
-        },
-      }))).toBeNull();
-
-      expect(parsePetSuitePackageManifestJson(JSON.stringify({
-        ...MINIMAL_MANIFEST,
-        suite: {
-          ...MINIMAL_MANIFEST.suite,
+          ...createPetSuitePackageManifestFixture().suite,
           galleryItems: [
             {
               id: 'gallery-working',
@@ -465,35 +211,20 @@ describe('pet-suite-package-manifest', () => {
   });
 
   it('rejects unsafe manifests without producing partial data', () => {
+    const base = createPetSuitePackageManifestFixture({ metadata: METADATA });
     const unsafeManifests = [
       null,
-      { format: 'wrong', version: 1, suite: {}, assets: {} },
-      { format: 'zpet', version: 2, suite: {}, assets: {} },
+      { format: 'wrong', version: 2, suite: {}, assets: {} },
+      { format: 'zpet', version: 1, suite: {}, assets: {} },
       {
-        format: 'zpet',
-        version: 1,
-        metadata: METADATA,
+        ...base,
         suite: {
-          name: 'Missing System Asset',
-          restConfig: DEFAULT_PET_REST_CONFIG,
-          appearanceSources: {},
+          ...base.suite,
           appearanceRefs: { idle: { type: 'system', assetId: 'missing/system-asset' } },
-          actionEditorActionGroupSettings: {},
-          createdActionGroups: [],
         },
-        assets: {},
       },
       {
-        format: 'zpet',
-        version: 1,
-        suite: {
-          name: 'Unsafe Path',
-          restConfig: DEFAULT_PET_REST_CONFIG,
-          appearanceSources: {},
-          appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          actionEditorActionGroupSettings: {},
-          createdActionGroups: [],
-        },
+        ...base,
         assets: {
           idle: {
             path: '../idle.png',
@@ -503,16 +234,7 @@ describe('pet-suite-package-manifest', () => {
         },
       },
       {
-        format: 'zpet',
-        version: 1,
-        suite: {
-          name: 'Unsupported Mime',
-          restConfig: DEFAULT_PET_REST_CONFIG,
-          appearanceSources: {},
-          appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          actionEditorActionGroupSettings: {},
-          createdActionGroups: [],
-        },
+        ...base,
         assets: {
           idle: {
             path: 'assets/idle.jpg',
@@ -522,16 +244,7 @@ describe('pet-suite-package-manifest', () => {
         },
       },
       {
-        format: 'zpet',
-        version: 1,
-        suite: {
-          name: 'Mime Path Mismatch',
-          restConfig: DEFAULT_PET_REST_CONFIG,
-          appearanceSources: {},
-          appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          actionEditorActionGroupSettings: {},
-          createdActionGroups: [],
-        },
+        ...base,
         assets: {
           idle: {
             path: 'assets/idle.WEBP',
@@ -541,29 +254,14 @@ describe('pet-suite-package-manifest', () => {
         },
       },
       {
-        format: 'zpet',
-        version: 1,
+        ...base,
         suite: {
-          name: 'Missing Asset',
-          restConfig: DEFAULT_PET_REST_CONFIG,
-          appearanceSources: {},
+          ...base.suite,
           appearanceRefs: { idle: { type: 'package', assetId: 'missing' } },
-          actionEditorActionGroupSettings: {},
-          createdActionGroups: [],
         },
-        assets: {},
       },
       {
-        format: 'zpet',
-        version: 1,
-        suite: {
-          name: 'Tiny Asset',
-          restConfig: DEFAULT_PET_REST_CONFIG,
-          appearanceSources: {},
-          appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          actionEditorActionGroupSettings: {},
-          createdActionGroups: [],
-        },
+        ...base,
         assets: {
           idle: {
             path: 'assets/idle.webp',
@@ -573,22 +271,10 @@ describe('pet-suite-package-manifest', () => {
         },
       },
       {
-        format: 'zpet',
-        version: 1,
+        ...base,
         suite: {
-          name: 'Invalid Package Ref',
-          restConfig: DEFAULT_PET_REST_CONFIG,
-          appearanceSources: {},
+          ...base.suite,
           appearanceRefs: { idle: { type: 'package', assetId: '../idle' } },
-          actionEditorActionGroupSettings: {},
-          createdActionGroups: [],
-        },
-        assets: {
-          idle: {
-            path: 'assets/idle.webp',
-            mime: 'image/webp',
-            size: 1024,
-          },
         },
       },
     ];
@@ -597,5 +283,46 @@ describe('pet-suite-package-manifest', () => {
       expect(parsePetSuitePackageManifestJson(JSON.stringify(manifest))).toBeNull();
     }
     expect(parsePetSuitePackageManifestJson('{')).toBeNull();
+  });
+
+  it('diagnoses refused manifests with actionable issues', () => {
+    const base = createPetSuitePackageManifestFixture();
+
+    expect(diagnosePetSuitePackageManifest('{')).toEqual({ code: 'invalid-json' });
+    expect(diagnosePetSuitePackageManifest('null')).toEqual({ code: 'invalid-manifest' });
+    expect(diagnosePetSuitePackageManifest(JSON.stringify({
+      ...base,
+      format: 'z-pet-suite',
+    }))).toEqual({ code: 'unsupported-format', format: 'z-pet-suite' });
+    expect(diagnosePetSuitePackageManifest(JSON.stringify({
+      ...base,
+      version: 1,
+    }))).toEqual({ code: 'unsupported-version', version: 1 });
+    expect(diagnosePetSuitePackageManifest(JSON.stringify({
+      ...base,
+      suite: { ...base.suite, actionRoutes: undefined },
+    }))).toEqual({ code: 'missing-action-routes' });
+    expect(diagnosePetSuitePackageManifest(JSON.stringify({
+      ...base,
+      suite: {
+        ...base.suite,
+        actionRoutes: createSanitizedFixtureActionRoutes([
+          createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'missing-group' }, 'previous'),
+        ]),
+      },
+    }))).toEqual({ code: 'route-dangling-group', routeId: 'route:pet-click.body', actionGroupId: 'missing-group' });
+    expect(diagnosePetSuitePackageManifest(JSON.stringify({
+      ...base,
+      suite: {
+        ...base.suite,
+        actionRoutes: {
+          version: 1,
+          routes: [
+            createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'idle' }, 'previous'),
+            createFixtureActionRoute('pet-click.body', { type: 'single', actionGroupId: 'idle' }, 'idle'),
+          ],
+        },
+      },
+    }))).toEqual({ code: 'invalid-manifest' });
   });
 });

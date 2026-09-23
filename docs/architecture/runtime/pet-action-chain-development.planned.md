@@ -226,7 +226,7 @@ node ops/convert-legacy-zpet.mjs <input> --output <v2-output> --report <report.j
 
 ## 相关文档
 
-- [Portable Action Chain Contract 任务](../../tasks/ready/ZP-2026-0068-action-chain-portable-contract.md)
+- [Portable Action Chain Contract 任务](../../tasks/doing/ZP-2026-0068-action-chain-portable-contract.md)
 - [动作组 contract](./pet-action-group-contract.done.md)
 - [动作编排器](./pet-orchestrator-design.done.md)
 - [动作调度器](./pet-scheduler-design.done.md)

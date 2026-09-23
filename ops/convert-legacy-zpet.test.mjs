@@ -31,46 +31,51 @@ function createWebpBytes(width = 1, height = 1) {
   ]);
 }
 
-function createLegacyArchive() {
+function createLegacySuiteManifest(overrides = {}) {
+  return {
+    name: 'Legacy Pet',
+    restConfig: {
+      idleRestDelayMs: 20000,
+      idleRestDelayJitterMs: 2000,
+    },
+    appearanceRefs: {
+      idle: { type: 'package', assetId: 'idle' },
+      'expression-happy': { type: 'package', assetId: 'happy' },
+    },
+    actionGroups: [
+      {
+        id: 'happy-action',
+        stateGroupId: 'feedback',
+        visualSlot: 'expression-happy',
+        durationMs: 1200,
+        assetRef: { type: 'package', assetId: 'happy' },
+      },
+    ],
+    createdActionGroups: [],
+    removedActionEditorActionGroupIds: [],
+    triggerBindings: {},
+    galleryItems: [
+      {
+        id: 'gallery-idle',
+        name: 'Idle',
+        originalImageName: 'idle.webp',
+        userImageName: '',
+        assetRef: { type: 'package', assetId: 'idle' },
+      },
+    ],
+    actionEditorActionGroupSettings: {},
+    ...overrides,
+  };
+}
+
+function createLegacyArchive(manifestOverrides = {}, { format = 'z-pet-suite' } = {}) {
   const idleBytes = createWebpBytes();
   const happyBytes = createWebpBytes(2, 2);
   return zipSync({
     'manifest.json': strToU8(JSON.stringify({
-      format: 'z-pet-suite',
+      format,
       version: 1,
-      suite: {
-        name: 'Legacy Pet',
-        restConfig: {
-          idleRestDelayMs: 20000,
-          idleRestDelayJitterMs: 2000,
-        },
-        appearanceRefs: {
-          idle: { type: 'package', assetId: 'idle' },
-          'expression-happy': { type: 'package', assetId: 'happy' },
-        },
-        actionGroups: [
-          {
-            id: 'happy-action',
-            stateGroupId: 'feedback',
-            visualSlot: 'expression-happy',
-            durationMs: 1200,
-            assetRef: { type: 'package', assetId: 'happy' },
-          },
-        ],
-        createdActionGroups: [],
-        removedActionEditorActionGroupIds: [],
-        triggerBindings: {},
-        galleryItems: [
-          {
-            id: 'gallery-idle',
-            name: 'Idle',
-            originalImageName: 'idle.webp',
-            userImageName: '',
-            assetRef: { type: 'package', assetId: 'idle' },
-          },
-        ],
-        actionEditorActionGroupSettings: {},
-      },
+      suite: createLegacySuiteManifest(manifestOverrides),
       assets: {
         idle: {
           path: 'assets/idle.webp',
@@ -96,17 +101,27 @@ function decodeManifest(bytes) {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-function expectOpenV1Manifest(manifest) {
+function expectCanonicalV2Manifest(manifest) {
   expect(manifest.format).toBe('zpet');
-  expect(manifest.version).toBe(1);
+  expect(manifest.version).toBe(2);
   expect(manifest.metadata).toMatchObject({
     id: 'legacy-pet',
     name: 'Legacy Pet',
     author: '',
-    version: '1.0.0',
+    version: '2.0.0',
     description: '',
   });
   expect(manifest.suite.name).toBe('Legacy Pet');
+  expect(manifest.suite.actionGroups.version).toBe(2);
+  expect(Array.isArray(manifest.suite.actionGroups.groups)).toBe(true);
+  expect(manifest.suite.actionRoutes.version).toBe(1);
+  expect(manifest.suite.actionRoutes.routes.length).toBeGreaterThan(0);
+  for (const route of manifest.suite.actionRoutes.routes) {
+    expect(typeof route.id).toBe('string');
+    expect(typeof route.trigger.token).toBe('string');
+    expect(['single', 'pool']).toContain(route.selection.type);
+    expect(route.completion).toEqual({ type: 'return', target: expect.stringMatching(/^(idle|previous)$/) });
+  }
   expect(Object.values(manifest.assets)).toEqual([
     {
       path: 'assets/idle.webp',
@@ -120,10 +135,12 @@ function expectOpenV1Manifest(manifest) {
     },
   ]);
   expect(JSON.stringify(manifest)).not.toContain('sha256');
+  expect(JSON.stringify(manifest)).not.toContain('triggerBindings');
+  expect(JSON.stringify(manifest)).not.toContain('createdActionGroups');
 }
 
 describe('convert-legacy-zpet ops script', () => {
-  it('converts legacy packages to open zpet v1 archives accepted by package validation', async () => {
+  it('converts legacy z-pet-suite packages to canonical zpet v2 archives accepted by package validation', async () => {
     const result = convertLegacyZpetArchive(createLegacyArchive(), { inputPath: '/tmp/Legacy.zpet' });
     const entries = unzipSync(result.bytes);
     const parsedBundle = await parsePetSuitePackageArchive(result.bytes);
@@ -134,42 +151,172 @@ describe('convert-legacy-zpet ops script', () => {
       'manifest.json',
       'thumbnails/preview.webp',
     ]);
-    expectOpenV1Manifest(decodeManifest(entries['manifest.json']));
+    expectCanonicalV2Manifest(decodeManifest(entries['manifest.json']));
     expect(decodeManifest(entries['manifest.json'])).toEqual(result.manifest);
     expect(parsedBundle?.assets.idle.bytes).toEqual(createWebpBytes());
     expect(parsedBundle?.assets.happy.bytes).toEqual(createWebpBytes(2, 2));
     expect(parsedBundle?.preview?.path).toBe('thumbnails/preview.webp');
-    expect(result.summary).toEqual({
-      packageName: 'Legacy Pet',
-      suiteName: 'Legacy Pet',
-      assetCount: 2,
-      galleryItemCount: 2,
-      appearanceSlotCount: 2,
-      hasPreview: true,
-    });
+    expect(result.summary.packageName).toBe('Legacy Pet');
+    expect(result.summary.assetCount).toBe(2);
+    expect(result.summary.galleryItemCount).toBe(2);
+    expect(result.summary.actionGroupCount).toBeGreaterThan(0);
+    expect(result.summary.routeCount).toBeGreaterThan(0);
+    expect(result.summary.hasPreview).toBe(true);
+    expect(result.report.inputFormat).toBe('z-pet-suite v1');
+    expect(Array.isArray(result.report.warnings)).toBe(true);
   });
 
-  it('converts legacy packages to authoring directory entries accepted by package validation', () => {
-    const result = convertLegacyZpetArchiveToDirectoryEntries(createLegacyArchive(), { inputPath: '/tmp/Legacy.zpet' });
-    const bundle = createPetSuitePackageBundleFromEntries(result.entries);
+  it('converts zpet v1 packages to canonical v2 archives', async () => {
+    const result = convertLegacyZpetArchive(createLegacyArchive({}, { format: 'zpet' }), {
+      inputPath: '/tmp/LegacyV1.zpet',
+    });
+    const parsedBundle = await parsePetSuitePackageArchive(result.bytes);
 
-    expect(Object.keys(result.entries).sort()).toEqual([
-      'assets/happy.webp',
-      'assets/idle.webp',
-      'manifest.json',
-      'thumbnails/preview.webp',
+    expectCanonicalV2Manifest(result.manifest);
+    expect(parsedBundle?.manifest.version).toBe(2);
+    expect(result.report.inputFormat).toBe('zpet v1');
+  });
+
+  it('maps legacy state groups and keeps multi-trigger groups as separate routes', () => {
+    const result = convertLegacyZpetArchiveToDirectoryEntries(
+      createLegacyArchive({
+        triggerBindings: {
+          'pet-click.body': 'happy-action',
+          'ai.expression.shy': 'happy-action',
+        },
+      }),
+      { inputPath: '/tmp/Legacy.zpet' },
+    );
+
+    const routesByToken = new Map(
+      result.manifest.suite.actionRoutes.routes.map((route) => [route.trigger.token, route]),
+    );
+    expect(routesByToken.get('pet-click.body')).toMatchObject({
+      selection: { type: 'single', actionGroupId: 'happy-action' },
+      completion: { type: 'return', target: 'previous' },
+    });
+    expect(routesByToken.get('ai.expression.shy')).toMatchObject({
+      selection: { type: 'single', actionGroupId: 'happy-action' },
+    });
+    // legacy 'feedback' state group id is renamed to the canonical
+    // 'user-feedback' state group with a previous-mode return target
+    const happyGroup = result.manifest.suite.actionGroups.groups.find(
+      (group) => group.id === 'happy-action',
+    );
+    expect(happyGroup?.behavior.stateGroupId).toBe('user-feedback');
+    expect(happyGroup?.behavior.returnTarget).toEqual({ type: 'previous' });
+    expect(result.report.warnings).toContain(
+      'action group "happy-action" is bound by 2 triggers (pet-click.body, ai.expression.shy); v2 routes preserve every entry, which v1 packages could only represent for the first token.',
+    );
+  });
+
+  it('warns about dangling trigger bindings instead of inventing routes', () => {
+    const result = convertLegacyZpetArchiveToDirectoryEntries(
+      createLegacyArchive({
+        triggerBindings: {
+          'context-menu.feedback': 'missing-feedback-group',
+        },
+      }),
+      { inputPath: '/tmp/Legacy.zpet' },
+    );
+
+    const tokens = result.manifest.suite.actionRoutes.routes.map((route) => route.trigger.token);
+    expect(tokens).not.toContain('context-menu.feedback');
+    expect(result.report.warnings).toContain(
+      'trigger "context-menu.feedback" is bound to action group "missing-feedback-group" which is missing or removed; the route was dropped.',
+    );
+  });
+
+  it('warns about empty material pools for custom groups and keeps them importable', () => {
+    const result = convertLegacyZpetArchiveToDirectoryEntries(
+      createLegacyArchive({
+        createdActionGroups: [
+          {
+            id: 'user-bare-group',
+            stateGroupId: 'free-activity',
+            visualSlot: 'rest-looking',
+            durationMs: 4000,
+            selectedAppliedActionId: null,
+          },
+        ],
+      }),
+      { inputPath: '/tmp/Legacy.zpet' },
+    );
+
+    const bareGroup = result.manifest.suite.actionGroups.groups.find(
+      (group) => group.id === 'user-bare-group',
+    );
+    expect(bareGroup?.visual.materialPool).toEqual({ materials: [] });
+    expect(result.report.warnings).toContain(
+      'action group "user-bare-group" has no package material (no asset ref, material pool or appearance slot); it was converted with an empty material pool.',
+    );
+  });
+
+  it('keeps built-in groups on explicit system default materials instead of empty pools', () => {
+    const result = convertLegacyZpetArchiveToDirectoryEntries(createLegacyArchive(), {
+      inputPath: '/tmp/Legacy.zpet',
+    });
+
+    const workingGroup = result.manifest.suite.actionGroups.groups.find(
+      (group) => group.id === 'working',
+    );
+    expect(workingGroup?.visual.materialPool.materials).toEqual([
+      expect.objectContaining({
+        assetRef: { type: 'system', assetId: 'default-pet/working' },
+        enabled: true,
+      }),
     ]);
-    expectOpenV1Manifest(decodeManifest(result.entries['manifest.json']));
-    expect(decodeManifest(result.entries['manifest.json'])).toEqual(result.manifest);
-    expect(bundle?.assets.idle.bytes).toEqual(createWebpBytes());
-    expect(bundle?.assets.happy.bytes).toEqual(createWebpBytes(2, 2));
+  });
+
+  it('refuses already-converted v2 packages (idempotent boundary)', () => {
+    const converted = convertLegacyZpetArchive(createLegacyArchive(), { inputPath: '/tmp/Legacy.zpet' });
+
+    expect(() =>
+      convertLegacyZpetArchive(converted.bytes, { inputPath: '/tmp/Legacy.v2.zpet' }),
+    ).toThrow('Archive is already zpet v2; no legacy conversion is needed.');
+  });
+
+  it('produces byte-identical output when converting the same input twice', () => {
+    const first = convertLegacyZpetArchive(createLegacyArchive(), { inputPath: '/tmp/Legacy.zpet' });
+    const second = convertLegacyZpetArchive(createLegacyArchive(), { inputPath: '/tmp/Legacy.zpet' });
+
+    expect(second.bytes).toEqual(first.bytes);
+    expect(second.report).toEqual(first.report);
+  });
+
+  it('writes a machine-readable conversion report from the CLI', () => {
+    const tempDirectory = mkdtempSync(join(tmpdir(), 'zpet-legacy-convert-'));
+    const inputPath = join(tempDirectory, 'Legacy.zpet');
+    const outputPath = join(tempDirectory, 'Legacy.v2.zpet');
+    const reportPath = join(tempDirectory, 'Legacy.report.json');
+    writeFileSync(inputPath, createLegacyArchive({
+      triggerBindings: { 'context-menu.feedback': 'missing-feedback-group' },
+    }));
+
+    execFileSync('node', [
+      'ops/convert-legacy-zpet.mjs',
+      inputPath,
+      '--output',
+      outputPath,
+      '--report',
+      reportPath,
+    ], { cwd: REPO_ROOT });
+
+    const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+    expect(report.inputFormat).toBe('z-pet-suite v1');
+    expect(report.outputVersion).toBe(2);
+    expect(report.warnings).toContain(
+      'trigger "context-menu.feedback" is bound to action group "missing-feedback-group" which is missing or removed; the route was dropped.',
+    );
+    expect(report.summary.routeCount).toBeGreaterThan(0);
+    expect(existsSync(outputPath)).toBe(true);
   });
 
   it('writes zpet, zip, and directory carriers from the output-format CLI option', async () => {
     const tempDirectory = mkdtempSync(join(tmpdir(), 'zpet-legacy-convert-'));
     const inputPath = join(tempDirectory, 'Legacy.zpet');
-    const zpetPath = join(tempDirectory, 'Legacy.v1.zpet');
-    const zipPath = join(tempDirectory, 'Legacy.v1.zip');
+    const zpetPath = join(tempDirectory, 'Legacy.v2.zpet');
+    const zipPath = join(tempDirectory, 'Legacy.v2.zip');
     const directoryPath = join(tempDirectory, 'LegacyPet');
     writeFileSync(inputPath, createLegacyArchive());
 
@@ -213,6 +360,6 @@ describe('convert-legacy-zpet ops script', () => {
     expect(existsSync(zpetPath)).toBe(true);
     expect(existsSync(zipPath)).toBe(true);
     expect(statSync(directoryPath).isDirectory()).toBe(true);
-    expectOpenV1Manifest(parsedZpet?.manifest);
+    expectCanonicalV2Manifest(parsedZpet?.manifest);
   });
 });

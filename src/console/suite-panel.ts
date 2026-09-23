@@ -38,6 +38,7 @@ interface SuitePackageImportCopy {
 	failedOpenMessage: string;
 	failedArchiveMessage: string;
 	failedRequiredAppearanceMessage: string;
+	failedLegacyPackageVersionMessage?: string;
 	pendingAction: "import" | "directory" | "hatch";
 	pendingActionLabel: string;
 	importKind?: "file" | "directory";
@@ -1134,15 +1135,15 @@ function formatImportedSuitePackageSummary(
 	summary: ImportedPetSuitePackageSummary,
 ): string {
 	const previewCopy = summary.hasPreview ? "、含预览图" : "、使用素材预览";
-	const materialPoolCopy =
-		summary.materialPoolCount !== undefined && summary.materialPoolCount > 0
-			? `、${summary.materialPoolCount} 个素材池`
+	const routeCopy =
+		summary.routeCount !== undefined && summary.routeCount > 0
+			? `、${summary.routeCount} 条动作链路`
 			: "";
 	const sourceCopy = summary.sourceKind
 		? `来源：${formatSuitePackageSourceKind(summary.sourceKind)}；`
 		: "";
 
-	return `${sourceCopy}含 ${summary.assetCount} 个素材、${summary.galleryItemCount} 个图库项${materialPoolCopy}${previewCopy}`;
+	return `${sourceCopy}含 ${summary.assetCount} 个素材、${summary.galleryItemCount} 个图库项${routeCopy}${previewCopy}`;
 }
 
 function formatSuitePackageSourceKind(sourceKind: NonNullable<ImportedPetSuitePackageSummary["sourceKind"]>): string {
@@ -1303,6 +1304,7 @@ function resolveSuitePackageImportFailureMessage(
 		failedOpenMessage: string;
 		failedArchiveMessage: string;
 		failedRequiredAppearanceMessage: string;
+		failedLegacyPackageVersionMessage?: string;
 	},
 ): string {
 	if (reason === "open-failed") {
@@ -1315,6 +1317,19 @@ function resolveSuitePackageImportFailureMessage(
 
 	if (reason === "required-appearance-missing") {
 		return copy.failedRequiredAppearanceMessage;
+	}
+
+	if (reason === "legacy-package-version") {
+		return copy.failedLegacyPackageVersionMessage ??
+			"这份桌宠包是旧版格式（v1），已不再支持直接导入。请使用 ops/convert-legacy-zpet.mjs 转换为 v2 后再导入。";
+	}
+
+	if (
+		reason === "missing-action-routes" ||
+		reason === "invalid-action-routes" ||
+		reason === "invalid-manifest"
+	) {
+		return copy.failedArchiveMessage;
 	}
 
 	return copy.failedMessage;

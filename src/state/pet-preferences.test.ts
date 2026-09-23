@@ -2385,7 +2385,7 @@ describe("pet-preferences", () => {
 
 		expect(exportActivePetSuitePackage(preferences)).toEqual({
 			format: "zpet",
-			version: 1,
+			version: 2,
 			metadata: {
 				id: "suite-b",
 				name: "Suite B",
@@ -2393,7 +2393,7 @@ describe("pet-preferences", () => {
 				version: "",
 				description: "",
 			},
-			suite: {
+			suite: expect.objectContaining({
 				name: "Suite B",
 				provenance: {
 					type: "user",
@@ -2406,12 +2406,6 @@ describe("pet-preferences", () => {
 					working: "data:image/png;base64,suite-b-working",
 				},
 				appearanceRefs: {},
-				actionEditorActionGroupSettings: {
-					working: {
-						durationMs: 6_500,
-						selectedAppliedActionId: null,
-					},
-				},
 				actionGroups: expect.arrayContaining([
 					expect.objectContaining({ id: "idle" }),
 					expect.objectContaining({ id: "created-1", source: "user" }),
@@ -2430,7 +2424,7 @@ describe("pet-preferences", () => {
 				removedActionEditorActionGroupIds: [],
 				triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
 				galleryItems: [],
-			},
+			}),
 		});
 	});
 
@@ -2635,7 +2629,7 @@ describe("pet-preferences", () => {
 
 		const imported = importPetSuitePackage(preferences, {
 			format: "zpet",
-			version: 1,
+			version: 2,
 			suite: {
 				name: "  Imported Pet  ",
 				restConfig: {
@@ -2729,7 +2723,7 @@ describe("pet-preferences", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 		const imported = importPetSuitePackage(preferences, {
 			format: "zpet",
-			version: 1,
+			version: 2,
 			suite: {
 				name: "Persona Pet",
 				restConfig: DEFAULT_PET_REST_CONFIG,
@@ -2755,7 +2749,7 @@ describe("pet-preferences", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 		const imported = importPetSuitePackage(preferences, {
 			format: "zpet",
-			version: 1,
+			version: 2,
 			suite: {
 				name: "Persona Pet",
 				restConfig: DEFAULT_PET_REST_CONFIG,
@@ -2793,7 +2787,7 @@ describe("pet-preferences", () => {
 
 		const imported = importPetSuitePackage(preferences, {
 			format: "zpet",
-			version: 1,
+			version: 2,
 			suite: {
 				name: "Imported Refs",
 				restConfig: DEFAULT_PET_REST_CONFIG,

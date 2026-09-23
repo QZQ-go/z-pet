@@ -15,9 +15,15 @@ import { sanitizePetPreferences, loadPetPreferences, savePetPreferences, exportA
 import { createPetRuntimeProjectionFromPreferences } from "../pet-app/runtime-projection";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
-import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { serializePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
+import {
+	createFixtureActionGroup,
+	createFixtureActionRoute,
+	createPetSuitePackageManifestFixture,
+	createSanitizedFixtureActionRoutes,
+	createSingleMaterial,
+} from "./pet-suite-package-manifest-fixture";
 import {
 	importPetSuitePackageArchive,
 	importPetSuitePackageArchiveWithResult,
@@ -148,66 +154,44 @@ function createBundle(): PetSuitePackageBundle {
 	const idleBytes = createWebpBytes();
 
 	return {
-		manifest: {
-			format: "zpet",
-			version: 1,
-			metadata: {
-				id: "imported-archive-pet",
-				name: "Imported Archive Pet",
-				author: "",
-				version: "",
-				description: "",
-			},
-			suite: {
-				name: "Imported Archive Pet",
-				restConfig: DEFAULT_PET_REST_CONFIG,
-				appearanceSources: {},
-				appearanceRefs: {
-					idle: { type: "package", assetId: "idle" },
-					working: { type: "system", assetId: "default-pet/working" },
-				},
-				actionEditorActionGroupSettings: {},
-				actionGroupMaterialPools: [
-					{
-						actionGroupId: "user-rest-phone-custom",
-						coverAssetRef: { type: "package", assetId: "idle" },
-						materialRefs: [
-							{
-								assetRef: { type: "package", assetId: "idle" },
-								enabled: true,
-								label: "Phone idle",
-							},
-						],
-					},
-				],
-				createdActionGroups: [
-					{
+		manifest: createPetSuitePackageManifestFixture({
+			metadata: { id: "imported-archive-pet", name: "Imported Archive Pet" },
+			suiteName: "Imported Archive Pet",
+			actionGroups: {
+				version: 2,
+				groups: [
+					createFixtureActionGroup({
+						id: "idle",
+						stateGroupId: "idle",
+						slotRef: "idle",
+						materials: [createSingleMaterial({ type: "package", assetId: "idle" })],
+						source: "system",
+						returnTarget: "idle",
+						durationMs: 5_000,
+					}),
+					createFixtureActionGroup({
 						id: "user-rest-phone-custom",
 						stateGroupId: "free-activity",
-						visualSlot: "rest-phone",
-						assetRef: { type: "package", assetId: "idle" },
-						durationMs: 7000,
-						selectedAppliedActionId: null,
-					},
-				],
-				galleryItems: [
-					{
-						id: "gallery-idle-candidate",
-						name: "Idle candidate",
-						originalImageName: "idle.webp",
-						userImageName: "候选待机",
-						assetRef: { type: "package", assetId: "idle" },
-					},
+						slotRef: "rest-phone",
+						materials: [createSingleMaterial({ type: "package", assetId: "idle" }, { label: "Phone idle" })],
+						durationMs: 7_000,
+					}),
 				],
 			},
-			assets: {
-				idle: {
-					path: "assets/idle.webp",
-					mime: "image/webp",
-					size: idleBytes.byteLength,
+			actionRoutes: createSanitizedFixtureActionRoutes([
+				createFixtureActionRoute("scheduler.free-activity", { type: "single", actionGroupId: "user-rest-phone-custom" }, "idle"),
+				createFixtureActionRoute("pet-click.body", { type: "single", actionGroupId: "idle" }, "previous"),
+			]),
+			galleryItems: [
+				{
+					id: "gallery-idle-candidate",
+					name: "Idle candidate",
+					originalImageName: "idle.webp",
+					userImageName: "候选待机",
+					assetRef: { type: "package", assetId: "idle" },
 				},
-			},
-		},
+			],
+		}),
 		assets: {
 			idle: {
 				path: "assets/idle.webp",
@@ -224,41 +208,18 @@ function createPartiallyInvalidBundle(): PetSuitePackageBundle {
 	const invalidWorkingBytes = new Uint8Array([1, 2, 3, 4]);
 
 	return {
-		manifest: {
-			format: "zpet",
-			version: 1,
-			metadata: {
-				id: "partially-invalid-archive-pet",
-				name: "Partially Invalid Archive Pet",
-				author: "",
-				version: "",
-				description: "",
-			},
-			suite: {
-				name: "Partially Invalid Archive Pet",
-				restConfig: DEFAULT_PET_REST_CONFIG,
-				appearanceSources: {},
-				appearanceRefs: {
-					idle: { type: "package", assetId: "idle" },
-					working: { type: "package", assetId: "working" },
-				},
-				actionEditorActionGroupSettings: {},
-				createdActionGroups: [],
-				galleryItems: [],
+		manifest: createPetSuitePackageManifestFixture({
+			metadata: { id: "partially-invalid-archive-pet", name: "Partially Invalid Archive Pet" },
+			suiteName: "Partially Invalid Archive Pet",
+			appearanceRefs: {
+				idle: { type: "package", assetId: "idle" },
+				working: { type: "package", assetId: "working" },
 			},
 			assets: {
-				idle: {
-					path: "assets/idle.webp",
-					mime: "image/webp",
-					size: idleBytes.byteLength,
-				},
-				working: {
-					path: "assets/working.webp",
-					mime: "image/webp",
-					size: invalidWorkingBytes.byteLength,
-				},
+				idle: { path: "assets/idle.webp", mime: "image/webp", size: idleBytes.byteLength },
+				working: { path: "assets/working.webp", mime: "image/webp", size: invalidWorkingBytes.byteLength },
 			},
-		},
+		}),
 		assets: {
 			idle: {
 				path: "assets/idle.webp",
@@ -301,19 +262,7 @@ describe("pet-suite-package-import", () => {
 				idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
 				working: { type: "system", assetId: "default-pet/working" },
 			},
-			createdActionGroups: [
-				expect.objectContaining({
-					id: "user-rest-phone-custom",
-					assetRef: { type: "user", assetId: "user:imported/pkg-1/idle" },
-					imageSrc: "asset://local/imported/pkg-1/idle.webp",
-				}),
-			],
 		});
-		expect(
-			importedPreferences?.suiteLibrary.suites[1].actionGroups?.map(
-				(group) => group.id,
-			),
-		).toEqual(["idle", "feedback-thinking", "user-rest-phone-custom"]);
 		const importedActionGroupsV2 =
 			importedPreferences?.suiteLibrary.suites[1].actionGroupsV2;
 		const importedUserGroup = importedActionGroupsV2?.groups.find(
@@ -322,7 +271,6 @@ describe("pet-suite-package-import", () => {
 		expect(importedActionGroupsV2?.version).toBe(2);
 		expect(importedActionGroupsV2?.groups.map((group) => group.id)).toEqual([
 			"idle",
-			"feedback-thinking",
 			"user-rest-phone-custom",
 		]);
 		expect(importedUserGroup).toMatchObject({
@@ -344,6 +292,16 @@ describe("pet-suite-package-import", () => {
 				},
 			},
 		});
+		// Canonical routes survive the import; the package asset rewrite only
+		// touches material refs, never route relations.
+		expect(
+			importedPreferences?.suiteLibrary.suites[1].actionRoutes?.routes.map(
+				(route) => [route.trigger.token, route.selection.type],
+			),
+		).toEqual([
+			["scheduler.free-activity", "single"],
+			["pet-click.body", "single"],
+		]);
 		expect(driver.assetWrites).toEqual([
 			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
 		]);
@@ -353,9 +311,20 @@ describe("pet-suite-package-import", () => {
 		const bundle = createBundle();
 		bundle.manifest.assets.variant = { ...bundle.manifest.assets.idle, path: 'assets/variant.webp' };
 		bundle.assets.variant = { ...bundle.assets.idle, path: 'assets/variant.webp' };
-		const pool = bundle.manifest.suite.actionGroupMaterialPools![0];
-		pool.coverAssetRef = { type: 'package', assetId: 'variant' };
-		pool.materialRefs = [{ assetRef: { type: 'package', assetId: 'variant' }, enabled: true }];
+		const poolOnlyGroups = bundle.manifest.suite.actionGroups.groups.map((group) =>
+			group.id === 'user-rest-phone-custom'
+				? {
+						...group,
+						visual: {
+							...group.visual,
+							materialPool: {
+								materials: [createSingleMaterial({ type: 'package', assetId: 'variant' })],
+							},
+						},
+					}
+				: group,
+		);
+		bundle.manifest.suite.actionGroups = { version: 2, groups: poolOnlyGroups };
 		const store = createStorageStub();
 		const service = createPetPreferencesService({ storage: store, installedAssetRegistry: {} });
 		const result = await importPetSuitePackageBundleWithResult(
@@ -400,7 +369,7 @@ describe("pet-suite-package-import", () => {
 				suiteName: "Imported Archive Pet",
 				assetCount: 1,
 				galleryItemCount: 1,
-				materialPoolCount: 1,
+				routeCount: 2,
 				hasPreview: false,
 			},
 		});
@@ -423,7 +392,7 @@ describe("pet-suite-package-import", () => {
 				suiteName: "Imported Archive Pet",
 				assetCount: 1,
 				galleryItemCount: 1,
-				materialPoolCount: 1,
+				routeCount: 2,
 				hasPreview: false,
 			},
 			preferences: {
@@ -842,5 +811,79 @@ describe("pet-suite-package-import", () => {
 
 		expect(driver.assetWrites).toEqual([]);
 		expect(driver.assetDeletes).toEqual([]);
+	});
+
+	it("refuses legacy v1 packages with a migration hint instead of projecting them", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const legacyBundle = createBundle();
+		// v1 header alone must classify the archive as legacy; the importer
+		// never silently upgrades the old derived-field contract.
+		const legacyManifest = {
+			...legacyBundle.manifest,
+			version: 1,
+		} as unknown as typeof legacyBundle.manifest;
+		const archiveBytes = await serializePetSuitePackageArchive({
+			manifest: legacyManifest,
+			assets: legacyBundle.assets,
+		});
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(preferences, archiveBytes, driver, withPackageInstanceId("pkg-1")),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "legacy-package-version",
+		});
+		expect(driver.assetWrites).toEqual([]);
+	});
+
+	it("refuses v2 packages that lack action routes", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		const manifest = {
+			...bundle.manifest,
+			suite: { ...bundle.manifest.suite } as typeof bundle.manifest.suite,
+		};
+		delete (manifest.suite as unknown as Record<string, unknown>).actionRoutes;
+		const archiveBytes = await serializePetSuitePackageArchive({
+			manifest,
+			assets: bundle.assets,
+		});
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(preferences, archiveBytes, driver, withPackageInstanceId("pkg-1")),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "missing-action-routes",
+		});
+		expect(driver.assetWrites).toEqual([]);
+	});
+
+	it("refuses v2 packages whose routes point at missing action groups", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		const manifest = {
+			...bundle.manifest,
+			suite: {
+				...bundle.manifest.suite,
+				actionRoutes: createSanitizedFixtureActionRoutes([
+					createFixtureActionRoute("pet-click.body", { type: "single", actionGroupId: "missing-group" }, "previous"),
+				]),
+			},
+		};
+		const archiveBytes = await serializePetSuitePackageArchive({
+			manifest,
+			assets: bundle.assets,
+		});
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(preferences, archiveBytes, driver, withPackageInstanceId("pkg-1")),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "invalid-action-routes",
+		});
+		expect(driver.assetWrites).toEqual([]);
 	});
 });

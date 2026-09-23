@@ -25,12 +25,12 @@ function createOpenManifest() {
 
   return {
     format: 'zpet',
-    version: 1,
+    version: 2,
     metadata: {
       id: 'ops-pet',
       name: 'Ops Pet',
       author: '',
-      version: '1.0.0',
+      version: '2.0.0',
       description: '',
     },
     suite: {
@@ -42,18 +42,57 @@ function createOpenManifest() {
       appearanceRefs: {
         idle: { type: 'package', assetId: 'idle' },
       },
-      actionGroups: [],
-      createdActionGroups: [],
-      removedActionEditorActionGroupIds: [],
-      triggerBindings: {},
+      actionGroups: {
+        version: 2,
+        groups: [
+          {
+            id: 'idle',
+            source: 'system',
+            lifecycle: { state: 'active' },
+            display: { name: '默认动作组' },
+            behavior: {
+              stateGroupId: 'idle',
+              trigger: { triggerRef: null },
+              motion: { selectedAppliedActionId: null },
+              duration: { type: 'fixed', durationMs: 5000 },
+              returnTarget: { type: 'idle' },
+            },
+            visual: {
+              slotRef: 'idle',
+              materialPool: {
+                coverMaterialId: 'mat_idle',
+                materials: [
+                  {
+                    id: 'mat_idle',
+                    assetRef: { type: 'package', assetId: 'idle' },
+                    enabled: true,
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      },
+      actionRoutes: {
+        version: 1,
+        routes: [
+          {
+            id: 'route:pet-click.body',
+            trigger: { token: 'pet-click.body' },
+            selection: { type: 'single', actionGroupId: 'idle' },
+            completion: { type: 'return', target: 'previous' },
+          },
+        ],
+      },
       galleryItems: [
         {
           id: 'gallery-idle',
           name: 'Idle',
+          originalImageName: 'idle.webp',
+          userImageName: '',
           assetRef: { type: 'package', assetId: 'idle' },
         },
       ],
-      actionEditorActionGroupSettings: {},
     },
     assets: {
       idle: {
@@ -99,6 +138,22 @@ function createLegacyArchive() {
   });
 }
 
+function createLegacyZpetV1Archive() {
+  const manifest = createOpenManifest();
+  return zipSync({
+    'manifest.json': strToU8(JSON.stringify({
+      ...manifest,
+      version: 1,
+      metadata: { ...manifest.metadata, name: 'Legacy V1 Pet' },
+      suite: {
+        ...manifest.suite,
+        name: 'Legacy V1 Pet',
+      },
+    })),
+    'assets/idle.webp': createWebpBytes(),
+  });
+}
+
 describe('zpet-to-directory ops script', () => {
   it('returns authoring directory entries for an open zpet package', () => {
     const result = convertZpetArchiveToDirectoryEntries(createOpenArchive());
@@ -133,6 +188,18 @@ describe('zpet-to-directory ops script', () => {
     expect(result.convertedFromLegacy).toBe(true);
     expect(JSON.parse(new TextDecoder().decode(result.entries['manifest.json']))).toEqual(converted.manifest);
     expect(result.entries['assets/idle.webp']).toEqual(unzipSync(converted.bytes)['assets/idle.webp']);
+  });
+
+  it('upgrades zpet v1 archives before returning directory entries', () => {
+    const result = convertZpetArchiveToDirectoryEntries(createLegacyZpetV1Archive(), {
+      inputPath: '/tmp/LegacyV1.zpet',
+    });
+    const manifest = JSON.parse(new TextDecoder().decode(result.entries['manifest.json']));
+
+    expect(result.convertedFromLegacy).toBe(true);
+    expect(manifest.version).toBe(2);
+    expect(manifest.suite.name).toBe('Legacy V1 Pet');
+    expect(manifest.suite.actionRoutes.version).toBe(1);
   });
 
   it('rejects extra entries outside the open package shape', () => {

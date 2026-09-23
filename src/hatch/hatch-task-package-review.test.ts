@@ -37,6 +37,17 @@ describe("hatch task package review", () => {
 						idle: { type: "package", assetId: "asset-idle" },
 						working: { type: "package", assetId: "asset-working" },
 					},
+					actionRoutes: {
+						version: 1,
+						routes: [
+							{
+								id: "route:pet-click.body",
+								trigger: { token: "pet-click.body" },
+								selection: { type: "single", actionGroupId: "idle" },
+								completion: { type: "return", target: "previous" },
+							},
+						],
+					},
 					galleryItems: [],
 				},
 				assets: {
@@ -76,7 +87,7 @@ describe("hatch task package review", () => {
 					assetCount: 2,
 					galleryItemCount: 2,
 					hasPreview: true,
-					materialPoolCount: undefined,
+					routeCount: 1,
 					sourceKind: undefined,
 				},
 				preview: {

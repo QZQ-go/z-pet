@@ -65,7 +65,7 @@ function createOpenedHatchPackageReview(
 			suiteName: "Hatch 小Z",
 			assetCount: 17,
 			galleryItemCount: 18,
-			materialPoolCount: 2,
+			routeCount: 2,
 			hasPreview: true,
 		},
 		preview: {
@@ -946,7 +946,7 @@ describe("suite-panel", () => {
 			root
 				.querySelector<HTMLElement>("[data-suite-hatch-review-summary]")
 				?.textContent,
-		).toContain("来源：.zpet；含 17 个素材、18 个图库项、2 个素材池、含预览图");
+		).toContain("来源：.zpet；含 17 个素材、18 个图库项、2 条动作链路、含预览图");
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-suite-hatch-review-meta]")
@@ -1275,7 +1275,7 @@ describe("suite-panel", () => {
 					suiteName: "Hatch 小Z",
 					assetCount: 17,
 					galleryItemCount: 17,
-					materialPoolCount: 0,
+					routeCount: 0,
 					hasPreview: false,
 				},
 				preview: {
@@ -1345,7 +1345,7 @@ describe("suite-panel", () => {
 				suiteName: "目录桌宠",
 				assetCount: 3,
 				galleryItemCount: 4,
-				materialPoolCount: 1,
+				routeCount: 1,
 				hasPreview: true,
 			},
 		});
@@ -1405,7 +1405,7 @@ describe("suite-panel", () => {
 			root
 				.querySelector<HTMLElement>("[data-suite-hatch-review-summary]")
 				?.textContent,
-		).toContain("来源：目录；含 3 个素材、4 个图库项、1 个素材池、含预览图");
+		).toContain("来源：目录；含 3 个素材、4 个图库项、1 条动作链路、含预览图");
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-suite-hatch-review-meta]")

@@ -1,5 +1,5 @@
 import type { Zippable } from 'fflate';
-import { strToU8, unzip, zipSync, type UnzipFileInfo } from 'fflate';
+import { strFromU8, strToU8, unzip, zipSync, type UnzipFileInfo } from 'fflate';
 import {
   type PetSuitePackageBundle,
 } from './pet-suite-package-bundle';
@@ -13,6 +13,36 @@ import {
 
 const MANIFEST_ARCHIVE_PATH = 'manifest.json';
 const FIXED_ARCHIVE_MTIME = new Date('1980-01-01T00:00:00Z');
+
+/**
+ * Read only manifest.json from an archive so the importer can explain why a
+ * package was refused (legacy version, missing routes, dangling route
+ * targets) without inflating the whole payload.
+ */
+export async function readPetSuitePackageArchiveManifestJson(
+  archiveBytes: Uint8Array,
+): Promise<string | null> {
+  if (archiveBytes.byteLength === 0 || archiveBytes.byteLength > ZPET_PACKAGE_LIMITS.archiveMaxBytes) {
+    return null;
+  }
+
+  const files = await new Promise<Record<string, Uint8Array> | null>((resolve) => {
+    unzip(archiveBytes, { filter: (file) => file.name === MANIFEST_ARCHIVE_PATH }, (error, extracted) => {
+      resolve(error || !extracted ? null : extracted);
+    });
+  });
+
+  const manifestBytes = files?.[MANIFEST_ARCHIVE_PATH];
+  if (!manifestBytes || manifestBytes.byteLength > ZPET_PACKAGE_LIMITS.manifestMaxBytes) {
+    return null;
+  }
+
+  try {
+    return strFromU8(manifestBytes);
+  } catch {
+    return null;
+  }
+}
 
 export async function serializePetSuitePackageArchive(bundle: PetSuitePackageBundle): Promise<Uint8Array> {
   const entries: Zippable = {

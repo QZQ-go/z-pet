@@ -2,21 +2,12 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
-import { DEFAULT_PET_TRIGGER_BINDINGS } from '../state/pet-preferences';
 import {
   parsePetSuitePackageArchive,
   serializePetSuitePackageArchive,
 } from './pet-suite-package-archive';
 import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
-
-const IDLE_ACTION_GROUP = {
-  id: 'idle',
-  stateGroupId: 'idle',
-  visualSlot: 'idle',
-  durationMs: 5000,
-  selectedAppliedActionId: null,
-};
+import { createPetSuitePackageManifestFixture } from './pet-suite-package-manifest-fixture';
 
 function createWebpBytes(width = 1, height = 1): Uint8Array {
   return new Uint8Array([
@@ -39,36 +30,10 @@ function createBundle(): PetSuitePackageBundle {
   const idleBytes = createWebpBytes();
 
   return {
-    manifest: {
-      format: 'zpet',
-      version: 1,
-      metadata: {
-        id: 'archive-pet',
-        name: 'Archive Pet',
-        author: '',
-        version: '',
-        description: '',
-      },
-      suite: {
-        name: 'Archive Pet',
-        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
-        appearanceSources: {},
-        appearanceRefs: {
-          idle: { type: 'package', assetId: 'idle' },
-          working: { type: 'system', assetId: 'default-pet/working' },
-        },
-        actionEditorActionGroupSettings: {},
-        createdActionGroups: [],
-        galleryItems: [],
-      },
-      assets: {
-        idle: {
-          path: 'assets/idle.webp',
-          mime: 'image/webp',
-          size: idleBytes.byteLength,
-        },
-      },
-    },
+    manifest: createPetSuitePackageManifestFixture({
+      metadata: { id: 'archive-pet', name: 'Archive Pet' },
+      suiteName: 'Archive Pet',
+    }),
     assets: {
       idle: {
         path: 'assets/idle.webp',
@@ -152,19 +117,7 @@ describe('pet-suite-package-archive', () => {
     const archiveBytes = await serializePetSuitePackageArchive(bundle);
     const parsedBundle = await parsePetSuitePackageArchive(archiveBytes);
 
-    expect(parsedBundle).toEqual({
-      ...bundle,
-      manifest: {
-        ...bundle.manifest,
-        suite: {
-          ...bundle.manifest.suite,
-          actionGroups: [IDLE_ACTION_GROUP],
-          actionGroupMaterialPools: [],
-          removedActionEditorActionGroupIds: [],
-          triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
-        },
-      },
-    });
+    expect(parsedBundle).toEqual(bundle);
   });
 
   it('serializes and parses an optional package preview thumbnail', async () => {

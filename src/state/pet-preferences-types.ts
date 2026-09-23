@@ -107,7 +107,7 @@ export interface PetWindowPosition {
 
 export interface PetSuitePackage {
   format: 'zpet';
-  version: 1;
+  version: 2;
   metadata: {
     id: string;
     name: string;

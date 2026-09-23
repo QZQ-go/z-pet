@@ -7,10 +7,6 @@ import {
 	precomputeAppDataAssetTransparentBounds,
 	type PrecomputeAppDataAssetTransparentBounds,
 } from "../asset-store/pet-app-data-asset-geometry";
-import type {
-	PetActionEditorCreatedActionGroupInput,
-	PetActionEditorSuiteActionGroupInput,
-} from "./pet-action-editor-model";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
@@ -19,16 +15,19 @@ import {
 	type PetGalleryItem,
 	type PetPreferences,
 } from "../state/pet-preferences";
-import { parsePetSuitePackageArchive } from "./pet-suite-package-archive";
+import {
+	parsePetSuitePackageArchive,
+	readPetSuitePackageArchiveManifestJson,
+} from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
-import type {
-	PetSuitePackageAppearanceRefs,
-	PetSuitePackageAssetRef,
-	PetSuitePackageManifestCreatedActionGroup,
-	PetSuitePackageManifestActionGroupMaterialPool,
-	PetSuitePackageManifestActionGroupMaterialRef,
-	PetSuitePackageManifestGalleryItem,
-	PetSuitePackageManifestSuiteActionGroup,
+import type { PetSuiteActionGroupsV2 } from "./pet-action-group-v2";
+import {
+	diagnosePetSuitePackageManifest,
+	type PetSuitePackageAppearanceRefs,
+	type PetSuitePackageAssetRef,
+	type PetSuitePackageManifestGalleryItem,
+	type PetSuitePackageManifestIssue,
+	type PetSuiteActionGroupsV2Portable,
 } from "./pet-suite-package-manifest";
 
 export interface ImportPetSuitePackageBundleOptions {
@@ -45,13 +44,17 @@ export interface ImportedPetSuitePackageSummary {
 	suiteName: string;
 	assetCount: number;
 	galleryItemCount: number;
-	materialPoolCount?: number;
+	routeCount?: number;
 	hasPreview: boolean;
 	sourceKind?: "zpet" | "zip" | "directory";
 }
 
 export type ImportPetSuitePackageArchiveFailureReason =
-	"required-appearance-missing";
+	| "required-appearance-missing"
+	| "legacy-package-version"
+	| "missing-action-routes"
+	| "invalid-action-routes"
+	| "invalid-manifest";
 
 export type ImportPetSuitePackageBundleResult =
 	| {
@@ -107,7 +110,7 @@ export async function importPetSuitePackageArchiveWithResult(
 ): Promise<ImportPetSuitePackageArchiveResult> {
 	const bundle = await parsePetSuitePackageArchive(archiveBytes);
 	if (!bundle) {
-		return { status: "failed" };
+		return { status: "failed", reason: await diagnoseArchiveFailureReason(archiveBytes) };
 	}
 
 	return importPetSuitePackageBundleWithResult(
@@ -116,6 +119,58 @@ export async function importPetSuitePackageArchiveWithResult(
 		driver,
 		options,
 	);
+}
+
+/**
+ * Explain refusals with the conversion-script hint for legacy packages:
+ * v1 `zpet` and old `z-pet-suite` archives are never silently projected
+ * into the v2 action-chain contract by the app importer.
+ */
+async function diagnoseArchiveFailureReason(
+	archiveBytes: Uint8Array,
+): Promise<ImportPetSuitePackageArchiveFailureReason | undefined> {
+	const manifestJson = await readPetSuitePackageArchiveManifestJson(archiveBytes);
+	return manifestJson ? mapManifestIssueToFailureReason(diagnosePetSuitePackageManifest(manifestJson)) : undefined;
+}
+
+export function mapManifestIssueToFailureReason(
+	issue: PetSuitePackageManifestIssue | null,
+): ImportPetSuitePackageArchiveFailureReason | undefined {
+	if (!issue) {
+		return undefined;
+	}
+
+	switch (issue.code) {
+		case "unsupported-format":
+		case "unsupported-version":
+			return "legacy-package-version";
+		case "missing-action-routes":
+			return "missing-action-routes";
+		case "route-unknown-token":
+		case "route-invalid":
+		case "route-dangling-group":
+			return "invalid-action-routes";
+		default:
+			return "invalid-manifest";
+	}
+}
+
+export function diagnosePetSuitePackageBundleEntriesFailureReason(
+	entries: Record<string, Uint8Array>,
+): ImportPetSuitePackageArchiveFailureReason | undefined {
+	const manifestBytes = entries["manifest.json"];
+	if (!manifestBytes) {
+		return undefined;
+	}
+
+	let manifestJson: string;
+	try {
+		manifestJson = new TextDecoder().decode(manifestBytes);
+	} catch {
+		return "invalid-manifest";
+	}
+
+	return mapManifestIssueToFailureReason(diagnosePetSuitePackageManifest(manifestJson));
 }
 
 export async function importPetSuitePackageBundleWithResult(
@@ -176,7 +231,9 @@ export async function importPetSuitePackageBundleWithResult(
 			version: bundle.manifest.version,
 			metadata: bundle.manifest.metadata,
 			suite: {
-				...bundle.manifest.suite,
+				name: bundle.manifest.suite.name,
+				...(bundle.manifest.suite.provenance ? { provenance: bundle.manifest.suite.provenance } : {}),
+				schedulerConfig: bundle.manifest.suite.schedulerConfig,
 				appearanceSources: {},
 				appearanceRefs: Object.fromEntries(
 					Object.entries(bundle.manifest.suite.appearanceRefs).flatMap(
@@ -189,18 +246,17 @@ export async function importPetSuitePackageBundleWithResult(
 						},
 					),
 				),
-				actionGroups: rewritePackageActionGroups(
+				// Canonical v2 groups keep their exported ids and material
+				// identities; only package asset refs are rewritten to the
+				// freshly installed local user assets.
+				actionGroupsV2: rewritePackageActionGroupsV2(
 					bundle.manifest.suite.actionGroups,
 					installedAssetIds,
 				),
-				createdActionGroups: rewritePackageActionGroups(
-					bundle.manifest.suite.createdActionGroups,
-					installedAssetIds,
-				),
-				actionGroupMaterialPools: rewritePackageActionGroupMaterialPools(
-					bundle.manifest.suite.actionGroupMaterialPools ?? [],
-					installedAssetIds,
-				),
+				actionRoutes: bundle.manifest.suite.actionRoutes,
+				createdActionGroups: [],
+				galleryItems: bundle.manifest.suite.galleryItems,
+				...(bundle.manifest.suite.aiPersona ? { aiPersona: bundle.manifest.suite.aiPersona } : {}),
 			},
 		},
 		{
@@ -233,7 +289,7 @@ export async function importPetSuitePackageBundleWithResult(
 			suiteName: importedSuite.name,
 			assetCount: Object.keys(bundle.manifest.assets).length,
 			galleryItemCount: importedGalleryItems.length,
-			materialPoolCount: bundle.manifest.suite.actionGroupMaterialPools?.length,
+			routeCount: bundle.manifest.suite.actionRoutes.routes.length,
 			hasPreview: Boolean(bundle.preview),
 			sourceKind: options.sourceKind,
 		}),
@@ -263,7 +319,7 @@ function createImportedPetSuitePackageSummary({
 	suiteName,
 	assetCount,
 	galleryItemCount,
-	materialPoolCount,
+	routeCount,
 	hasPreview,
 	sourceKind,
 }: ImportedPetSuitePackageSummary): ImportedPetSuitePackageSummary {
@@ -271,7 +327,7 @@ function createImportedPetSuitePackageSummary({
 		suiteName,
 		assetCount,
 		galleryItemCount,
-		...(materialPoolCount !== undefined ? { materialPoolCount } : {}),
+		...(routeCount !== undefined ? { routeCount } : {}),
 		hasPreview,
 		...(sourceKind ? { sourceKind } : {}),
 	};
@@ -436,57 +492,38 @@ function createInstalledAssetIdMap(
 	);
 }
 
-function rewritePackageActionGroups<
-	T extends PetSuitePackageManifestCreatedActionGroup | PetSuitePackageManifestSuiteActionGroup,
->(
-	actionGroups: T[] | undefined,
+function rewritePackageActionGroupsV2(
+	actionGroups: PetSuiteActionGroupsV2Portable,
 	installedAssetIds: Record<string, string>,
-): Array<PetActionEditorCreatedActionGroupInput | PetActionEditorSuiteActionGroupInput> | undefined {
-	if (!actionGroups) {
-		return undefined;
-	}
-
-	return actionGroups.map((actionGroup) => {
-		const rewrittenRef = rewritePackageAssetRef(actionGroup.assetRef, installedAssetIds);
-
-		if (!rewrittenRef) {
-			const { assetRef: _assetRef, ...withoutAssetRef } = actionGroup;
-			return withoutAssetRef;
-		}
-
-		return {
+): PetSuiteActionGroupsV2 {
+	return {
+		version: 2,
+		groups: actionGroups.groups.map((actionGroup) => ({
 			...actionGroup,
-			assetRef: rewrittenRef,
-		};
-	});
-}
-
-function rewritePackageActionGroupMaterialPools(
-	pools: PetSuitePackageManifestActionGroupMaterialPool[],
-	installedAssetIds: Record<string, string>,
-) {
-	return pools.map((pool) => ({
-		actionGroupId: pool.actionGroupId,
-		coverAssetRef: rewritePackageAssetRef(pool.coverAssetRef ?? undefined, installedAssetIds) ?? null,
-		materialRefs: pool.materialRefs.flatMap((materialRef) => {
-			const rewrittenRef = rewritePackageActionGroupMaterialRef(materialRef, installedAssetIds);
-			return rewrittenRef ? [rewrittenRef] : [];
-		}),
-	}));
-}
-
-function rewritePackageActionGroupMaterialRef(
-	materialRef: PetSuitePackageManifestActionGroupMaterialRef,
-	installedAssetIds: Record<string, string>,
-) {
-	const assetRef = rewritePackageAssetRef(materialRef.assetRef, installedAssetIds);
-	return assetRef
-		? {
-				assetRef,
-				enabled: materialRef.enabled,
-				...(materialRef.label ? { label: materialRef.label } : {}),
-			}
-		: null;
+			behavior: { ...actionGroup.behavior },
+			visual: {
+				slotRef: actionGroup.visual.slotRef,
+				materialPool: {
+					...(actionGroup.visual.materialPool.coverMaterialId
+						? { coverMaterialId: actionGroup.visual.materialPool.coverMaterialId }
+						: {}),
+					materials: actionGroup.visual.materialPool.materials.flatMap((material) => {
+						const assetRef = rewritePackageAssetRef(material.assetRef, installedAssetIds);
+						return assetRef
+							? [{
+									id: material.id,
+									assetRef,
+									enabled: material.enabled,
+									...(material.label ? { label: material.label } : {}),
+									...(typeof material.weight === "number" ? { weight: material.weight } : {}),
+									...(material.tags ? { tags: [...material.tags] } : {}),
+								}]
+							: [];
+					}),
+				},
+			},
+		})),
+	};
 }
 
 function isSafePackageId(packageId: string): boolean {

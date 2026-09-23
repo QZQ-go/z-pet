@@ -1,27 +1,26 @@
-import { createDefaultPetActionEditorSuiteActionGroups } from './pet-action-editor-model';
 import type {
-  PetActionEditorCreatedActionGroupInput,
-  PetActionEditorSuiteActionGroupInput,
-} from './pet-action-editor-model';
+	PetActionGroupDisplayV2,
+	PetActionGroupDurationV2,
+	PetActionGroupLifecycleV2,
+	PetActionGroupMotionV2,
+	PetActionGroupReturnTargetV2,
+	PetActionGroupTriggerV2,
+	PetSuiteActionGroupV2,
+} from './pet-action-group-v2';
 import { sanitizePetAiPersona } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import {
-  type PetGalleryItem,
-  type PetActionGroupMaterialPool,
-  type PetActionGroupMaterialRef,
   type PetPortableSuite,
-  type PetSuitePackage,
   type SuiteAssetRef,
-  resolveActionEditorActionGroupSettingsValue,
-  sanitizeActionEditorActionGroupSettings,
-  sanitizeActionEditorSuiteActionGroups,
-  sanitizeCreatedActionGroups,
-  sanitizeRemovedActionEditorActionGroupIds,
-  sanitizeRestConfig,
   sanitizeSchedulerConfig,
-  sanitizePetTriggerBindings,
   sanitizeSuiteAssetRefs,
 } from '../state/pet-preferences';
+import {
+	PET_TRIGGER_TOKENS,
+	type PetTriggerToken,
+} from '../state/pet-trigger-bindings';
+import type { PetActionRoutesV1 } from './pet-action-routes';
+import { sanitizePetActionRoutesV1 } from './pet-action-routes';
 import { BUILT_IN_ASSET_REGISTRY } from '../asset-store/pet-asset-registry';
 import { sanitizePetSuiteProvenance } from '../state/pet-suite-policy';
 import {
@@ -47,22 +46,35 @@ export interface PetSuitePackageManifestGalleryItem {
   assetRef?: PetSuitePackageAssetRef;
 }
 
-export type PetSuitePackageManifestCreatedActionGroup = Omit<PetActionEditorCreatedActionGroupInput, 'assetRef'> & {
-  assetRef?: PetSuitePackageAssetRef;
-};
-
-export type PetSuitePackageManifestSuiteActionGroup = Omit<PetActionEditorSuiteActionGroupInput, 'assetRef'> & {
-  assetRef?: PetSuitePackageAssetRef;
-};
-
-export type PetSuitePackageManifestActionGroupMaterialRef = Omit<PetActionGroupMaterialRef, 'assetRef'> & {
+/**
+ * Canonical V2 action group in portable form: same contract as the local
+ * `PetSuiteActionGroupsV2`, but material refs may only be `package` or
+ * `system` — never local user ids, resolved srcs or suite ids.
+ */
+export interface PetSuitePackageActionGroupMaterial {
+  id: string;
   assetRef: PetSuitePackageAssetRef;
-};
+  enabled: boolean;
+  label?: string;
+  weight?: number;
+  tags?: string[];
+}
 
-export type PetSuitePackageManifestActionGroupMaterialPool = Omit<PetActionGroupMaterialPool, 'coverAssetRef' | 'materialRefs'> & {
-  coverAssetRef: PetSuitePackageAssetRef | null;
-  materialRefs: PetSuitePackageManifestActionGroupMaterialRef[];
-};
+export interface PetSuitePackageActionGroup
+  extends Omit<PetSuiteActionGroupV2, 'visual'> {
+  visual: {
+    slotRef: PetVisualSlot;
+    materialPool: {
+      coverMaterialId?: string;
+      materials: PetSuitePackageActionGroupMaterial[];
+    };
+  };
+}
+
+export interface PetSuiteActionGroupsV2Portable {
+  version: 2;
+  groups: PetSuitePackageActionGroup[];
+}
 
 export interface PetSuitePackageManifestAsset {
   path: string;
@@ -80,21 +92,51 @@ export interface PetSuitePackageMetadata {
   description: string;
 }
 
-export interface PetSuitePackageManifestSuite extends Omit<PetPortableSuite, 'appearanceRefs' | 'actionGroups' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'galleryItems'> {
+export interface PetSuitePackageManifestSuite
+  extends Omit<
+    PetPortableSuite,
+    | 'restConfig'
+    | 'appearanceSources'
+    | 'appearanceRefs'
+    | 'actionEditorActionGroupSettings'
+    | 'actionGroups'
+    | 'actionGroupsV2'
+    | 'actionRoutes'
+    | 'createdActionGroups'
+    | 'actionGroupMaterialPools'
+    | 'removedActionEditorActionGroupIds'
+    | 'triggerBindings'
+    | 'galleryItems'
+  > {
   appearanceRefs: PetSuitePackageAppearanceRefs;
-  actionGroups?: PetSuitePackageManifestSuiteActionGroup[];
-  createdActionGroups: PetSuitePackageManifestCreatedActionGroup[];
-  actionGroupMaterialPools?: PetSuitePackageManifestActionGroupMaterialPool[];
+  actionGroups: PetSuiteActionGroupsV2Portable;
+  actionRoutes: PetActionRoutesV1;
   galleryItems: PetSuitePackageManifestGalleryItem[];
 }
 
 export interface PetSuitePackageManifest {
   format: 'zpet';
-  version: 1;
+  version: 2;
   metadata: PetSuitePackageMetadata;
   suite: PetSuitePackageManifestSuite;
   assets: PetSuitePackageManifestAssets;
 }
+
+/**
+ * Machine-readable classification of a manifest the importer refused. The
+ * import surface maps these to actionable failure reasons (legacy packages
+ * point at the ops conversion script instead of silently projecting).
+ */
+export type PetSuitePackageManifestIssue =
+  | { code: 'unsupported-format'; format: unknown }
+  | { code: 'unsupported-version'; version: unknown }
+  | { code: 'invalid-json' }
+  | { code: 'invalid-manifest' }
+  | { code: 'missing-action-routes' }
+  | { code: 'route-unknown-token'; routeId: string }
+  | { code: 'route-invalid'; routeId: string }
+  | { code: 'route-dangling-group'; routeId: string; actionGroupId: string }
+  | { code: 'material-missing-ref'; actionGroupId: string; materialId: string };
 
 const PACKAGE_ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 const PACKAGE_ASSET_PATH_PATTERN = /^assets\/[A-Za-z0-9][A-Za-z0-9._~/-]*\.(?:png|webp)$/i;
@@ -121,27 +163,7 @@ const SUPPORTED_VISUAL_SLOTS = [
   'expression-smug',
   'expression-confused',
 ] as const satisfies readonly PetVisualSlot[];
-
-export function createPetSuitePackageManifest(
-  suitePackage: PetSuitePackage,
-  assets: PetSuitePackageManifestAssets = {},
-): PetSuitePackageManifest | null {
-  return sanitizePetSuitePackageManifest({
-    format: suitePackage.format,
-    version: suitePackage.version,
-    metadata: suitePackage.metadata,
-    suite: {
-      ...suitePackage.suite,
-      appearanceSources: {},
-      appearanceRefs: rewriteUserRefsToPackageRefs(suitePackage.suite.appearanceRefs, assets),
-      actionGroups: rewriteActionGroupsToPackageRefs(suitePackage.suite.actionGroups, assets),
-      createdActionGroups: rewriteActionGroupsToPackageRefs(suitePackage.suite.createdActionGroups, assets),
-      actionGroupMaterialPools: rewriteActionGroupMaterialPoolsToPackageRefs(suitePackage.suite.actionGroupMaterialPools ?? [], assets),
-      galleryItems: rewriteGalleryItemsToPackageRefs(suitePackage.suite.galleryItems, assets),
-    },
-    assets,
-  });
-}
+const ACTION_GROUP_V2_STATE_GROUP_IDS = ['idle', 'free-activity', 'user-feedback', 'expression', 'working'];
 
 export function parsePetSuitePackageManifestJson(json: string): PetSuitePackageManifest | null {
   try {
@@ -151,11 +173,92 @@ export function parsePetSuitePackageManifestJson(json: string): PetSuitePackageM
   }
 }
 
+/**
+ * Best-effort classification used when a package was refused: reads only
+ * the format/version header and the route/group relations needed to give
+ * the importer an actionable reason. Never used to accept a package.
+ */
+export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageManifestIssue | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    return { code: 'invalid-json' };
+  }
+
+  if (typeof parsed !== 'object' || parsed === null) {
+    return { code: 'invalid-manifest' };
+  }
+
+  const candidate = parsed as { format?: unknown; version?: unknown; suite?: unknown };
+  if (candidate.format !== ZPET_PACKAGE_FORMAT) {
+    return { code: 'unsupported-format', format: candidate.format };
+  }
+  if (candidate.version !== ZPET_PACKAGE_VERSION) {
+    return { code: 'unsupported-version', version: candidate.version };
+  }
+
+  const suite = candidate.suite;
+  if (typeof suite !== 'object' || suite === null) {
+    return { code: 'invalid-manifest' };
+  }
+
+  const suiteCandidate = suite as {
+    actionGroups?: { groups?: Array<{ id?: unknown }> };
+    actionRoutes?: { routes?: unknown };
+  };
+  if (suiteCandidate.actionRoutes === undefined) {
+    return { code: 'missing-action-routes' };
+  }
+
+  const groupIds = new Set(
+    (suiteCandidate.actionGroups?.groups ?? [])
+      .flatMap((group) => (typeof group.id === 'string' ? [group.id] : [])),
+  );
+  const rawRoutes = Array.isArray(suiteCandidate.actionRoutes.routes) ? suiteCandidate.actionRoutes.routes : [];
+  for (const rawRoute of rawRoutes) {
+    if (typeof rawRoute !== 'object' || rawRoute === null) {
+      continue;
+    }
+
+    const route = rawRoute as {
+      id?: unknown;
+      trigger?: { token?: unknown };
+      selection?: { type?: unknown; actionGroupId?: unknown; actionGroupIds?: unknown };
+    };
+    const routeId = typeof route.id === 'string' ? route.id : '(unknown route)';
+    const token = route.trigger?.token;
+    if (typeof token !== 'string' || !PET_TRIGGER_TOKENS.includes(token as PetTriggerToken)) {
+      return { code: 'route-unknown-token', routeId };
+    }
+
+    if (route.selection?.type === 'single') {
+      const actionGroupId = route.selection.actionGroupId;
+      if (typeof actionGroupId !== 'string' || !groupIds.has(actionGroupId)) {
+        return { code: 'route-dangling-group', routeId, actionGroupId: String(actionGroupId) };
+      }
+      continue;
+    }
+
+    if (route.selection?.type === 'pool') {
+      const actionGroupIds = route.selection.actionGroupIds;
+      if (!Array.isArray(actionGroupIds) || actionGroupIds.length === 0) {
+        return { code: 'route-invalid', routeId };
+      }
+      for (const actionGroupId of actionGroupIds) {
+        if (typeof actionGroupId !== 'string' || !groupIds.has(actionGroupId)) {
+          return { code: 'route-dangling-group', routeId, actionGroupId: String(actionGroupId) };
+        }
+      }
+    }
+  }
+
+  return { code: 'invalid-manifest' };
+}
+
 export function serializePetSuitePackageManifest(manifest: PetSuitePackageManifest): string {
   return JSON.stringify(manifest, null, 2);
 }
-
-type ManifestActionGroup<T> = Omit<T, 'assetRef'> & { assetRef?: PetSuitePackageAssetRef };
 
 export function sanitizePetSuitePackageManifest(value: unknown): PetSuitePackageManifest | null {
   if (typeof value !== 'object' || value === null) {
@@ -239,32 +342,6 @@ function containsUnsafePortableText(value: string): boolean {
     || /(?:api[_-]?key|access[_-]?token|bearer\s+|password\s*=|secret[_-]?key)/iu.test(value);
 }
 
-function rewriteUserRefsToPackageRefs(
-  refs: PetPortableSuite['appearanceRefs'],
-  assets: PetSuitePackageManifestAssets,
-): PetSuitePackageAppearanceRefs {
-  const assetIds = Object.keys(assets);
-
-  return SUPPORTED_VISUAL_SLOTS.reduce<PetSuitePackageAppearanceRefs>((rewrittenRefs, slot) => {
-    const ref = refs[slot];
-    if (!ref) {
-      return rewrittenRefs;
-    }
-
-    if (ref.type === 'system') {
-      rewrittenRefs[slot] = { ...ref };
-      return rewrittenRefs;
-    }
-
-    const matchingPackageAssetId = assetIds.find((assetId) => ref.assetId.endsWith(`/${assetId}`));
-    if (matchingPackageAssetId) {
-      rewrittenRefs[slot] = { type: 'package', assetId: matchingPackageAssetId };
-    }
-
-    return rewrittenRefs;
-  }, {});
-}
-
 function sanitizeManifestSuite(
   value: unknown,
   assets: PetSuitePackageManifestAssets,
@@ -279,51 +356,13 @@ function sanitizeManifestSuite(
     return null;
   }
 
-  const sanitizedPersona = candidate.aiPersona === undefined
-    ? undefined
-    : sanitizePetAiPersona(candidate.aiPersona);
-
-  const legacyRestDurationFallbackMs = candidate.restConfig === undefined
-    ? undefined
-    : sanitizeRestConfig(candidate.restConfig).restDurationMs;
-  const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate));
-  const actionGroupDurationSettings = applyLegacyRestDurationFallbackToManifestSettings(
-    actionEditorActionGroupSettings,
-    candidate.actionGroups === undefined ? legacyRestDurationFallbackMs : undefined,
-  );
-  const createdActionGroups = sanitizeManifestActionGroups(
-    sanitizeCreatedActionGroups(candidate.createdActionGroups, legacyRestDurationFallbackMs),
-    candidate.createdActionGroups,
-    assets,
-  );
-  if (!createdActionGroups) {
-    return null;
-  }
-  const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds);
-  const fallbackCreatedActionGroups = createdActionGroups.flatMap((group) => {
-    if (group.assetRef?.type === 'package') {
-      const { assetRef: _assetRef, ...withoutPackageRef } = group;
-      return [withoutPackageRef];
-    }
-
-    return [group];
-  });
-  const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
-    actionGroupSettings: actionGroupDurationSettings,
-    createdActionGroups: fallbackCreatedActionGroups,
-    removedActionEditorActionGroupIds,
-  }).filter((group) => group.id === 'idle' || group.source === 'user');
-  const actionGroups = sanitizeManifestActionGroups(
-    sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
-    candidate.actionGroups,
-    assets,
-  );
+  const actionGroups = sanitizeManifestActionGroupsV2(candidate.actionGroups, assets);
   if (!actionGroups) {
     return null;
   }
 
-  const actionGroupMaterialPools = sanitizeManifestActionGroupMaterialPools(candidate.actionGroupMaterialPools, assets);
-  if (!actionGroupMaterialPools) {
+  const actionRoutes = sanitizeManifestActionRoutes(candidate.actionRoutes, actionGroups);
+  if (!actionRoutes) {
     return null;
   }
 
@@ -332,6 +371,10 @@ function sanitizeManifestSuite(
     return null;
   }
 
+  const sanitizedPersona = candidate.aiPersona === undefined
+    ? undefined
+    : sanitizePetAiPersona(candidate.aiPersona);
+
   return {
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
@@ -339,301 +382,315 @@ function sanitizeManifestSuite(
     ...(candidate.provenance === undefined
       ? {}
       : { provenance: sanitizePetSuiteProvenance(candidate.provenance, 'portable-suite') }),
-    schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
-    appearanceSources: {},
+    schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig),
     appearanceRefs,
-    actionEditorActionGroupSettings,
     actionGroups,
-    createdActionGroups,
-    actionGroupMaterialPools,
-    removedActionEditorActionGroupIds,
-    triggerBindings: sanitizePetTriggerBindings(candidate.triggerBindings),
+    actionRoutes,
     galleryItems,
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
   };
 }
 
-function applyLegacyRestDurationFallbackToManifestSettings(
-  settings: ReturnType<typeof sanitizeActionEditorActionGroupSettings>,
-  fallbackDurationMs: number | undefined,
-): ReturnType<typeof sanitizeActionEditorActionGroupSettings> {
-  if (fallbackDurationMs === undefined) {
-    return settings;
-  }
-
-  return SUPPORTED_VISUAL_SLOTS.reduce<ReturnType<typeof sanitizeActionEditorActionGroupSettings>>((nextSettings, slot) => {
-    const existingSetting = nextSettings[slot];
-
-    if (
-      slot.startsWith('rest-') &&
-      (!existingSetting || typeof existingSetting.durationMs !== 'number')
-    ) {
-      nextSettings[slot] = {
-        durationMs: fallbackDurationMs,
-        selectedAppliedActionId: existingSetting?.selectedAppliedActionId ?? null,
-      };
-    }
-
-    return nextSettings;
-  }, { ...settings });
-}
-
-function rewriteGalleryItemsToPackageRefs(
-  galleryItems: PetGalleryItem[],
-  assets: PetSuitePackageManifestAssets,
-): PetSuitePackageManifestGalleryItem[] {
-  const assetIds = Object.keys(assets);
-
-  return galleryItems.map((item) => {
-    if (item.assetId?.startsWith('system:')) {
-      return {
-        ...item,
-        assetRef: { type: 'system', assetId: item.assetId.slice('system:'.length) },
-      };
-    }
-
-    if (item.assetId?.startsWith('user:')) {
-      const matchingPackageAssetId = assetIds.find((assetId) => item.assetId?.endsWith(`/${assetId}`));
-      if (matchingPackageAssetId) {
-        return {
-          ...item,
-          assetRef: { type: 'package', assetId: matchingPackageAssetId },
-        };
-      }
-    }
-
-    return { ...item };
-  });
-}
-
-function rewriteActionGroupsToPackageRefs<
-  T extends PetActionEditorCreatedActionGroupInput | PetActionEditorSuiteActionGroupInput,
->(
-  actionGroups: T[] | undefined,
-  assets: PetSuitePackageManifestAssets,
-): Array<ManifestActionGroup<T>> | undefined {
-  if (!actionGroups) {
-    return undefined;
-  }
-
-  const assetIds = Object.keys(assets);
-
-  return actionGroups.map((actionGroup) => {
-    const { assetRef: _assetRef, imageSrc: _imageSrc, ...portableActionGroup } = actionGroup;
-
-    if (!actionGroup.assetRef) {
-      return { ...actionGroup };
-    }
-
-    if (actionGroup.assetRef.type === 'system') {
-      return {
-        ...portableActionGroup,
-        assetRef: { ...actionGroup.assetRef },
-      } as ManifestActionGroup<T>;
-    }
-
-    const matchingPackageAssetId = assetIds.find((assetId) => actionGroup.assetRef?.assetId.endsWith(`/${assetId}`));
-
-    if (!matchingPackageAssetId) {
-      const { assetRef: _assetRef, ...withoutAssetRef } = actionGroup;
-      return withoutAssetRef;
-    }
-
-    return {
-      ...portableActionGroup,
-      assetRef: { type: 'package', assetId: matchingPackageAssetId },
-    } as ManifestActionGroup<T>;
-  });
-}
-
-function rewriteActionGroupMaterialPoolsToPackageRefs(
-  pools: PetActionGroupMaterialPool[],
-  assets: PetSuitePackageManifestAssets,
-): PetSuitePackageManifestActionGroupMaterialPool[] {
-  return pools.map((pool) => ({
-    actionGroupId: pool.actionGroupId,
-    coverAssetRef: rewriteMaterialPoolAssetRefToPackageRef(pool.coverAssetRef, assets),
-    materialRefs: pool.materialRefs.flatMap((materialRef) => {
-      const assetRef = rewriteMaterialPoolAssetRefToPackageRef(materialRef.assetRef, assets);
-      return assetRef
-        ? [{
-            assetRef,
-            enabled: materialRef.enabled,
-            ...(materialRef.label ? { label: materialRef.label } : {}),
-          }]
-        : [];
-    }),
-  }));
-}
-
-function rewriteMaterialPoolAssetRefToPackageRef(
-  ref: SuiteAssetRef | null,
-  assets: PetSuitePackageManifestAssets,
-): PetSuitePackageAssetRef | null {
-  if (!ref) {
-    return null;
-  }
-
-  if (ref.type === 'system') {
-    return { ...ref };
-  }
-
-  const matchingPackageAssetId = Object.keys(assets).find((assetId) => ref.assetId.endsWith(`/${assetId}`));
-  return matchingPackageAssetId ? { type: 'package', assetId: matchingPackageAssetId } : null;
-}
-
-function sanitizeManifestActionGroups<T extends PetActionEditorCreatedActionGroupInput | PetActionEditorSuiteActionGroupInput>(
-  actionGroups: T[],
-  rawActionGroups: unknown,
-  assets: PetSuitePackageManifestAssets,
-): Array<Omit<T, 'assetRef'> & { assetRef?: PetSuitePackageAssetRef }> | null {
-  const rawActionGroupById = Array.isArray(rawActionGroups)
-    ? new Map(rawActionGroups.flatMap((rawActionGroup) => {
-        if (typeof rawActionGroup !== 'object' || rawActionGroup === null) {
-          return [];
-        }
-
-        const id = (rawActionGroup as { id?: unknown }).id;
-        return typeof id === 'string' ? [[id, rawActionGroup]] : [];
-      }))
-    : new Map<string, unknown>();
-
-  return actionGroups.reduce<Array<Omit<T, 'assetRef'> & { assetRef?: PetSuitePackageAssetRef }> | null>((groups, actionGroup) => {
-    if (groups === null) {
-      return null;
-    }
-
-    const rawActionGroup = rawActionGroupById.get(actionGroup.id);
-    const hasRawActionGroup = typeof rawActionGroup === 'object' && rawActionGroup !== null;
-    const hasRawAssetRef = hasRawActionGroup && Object.prototype.hasOwnProperty.call(rawActionGroup, 'assetRef');
-    const rawAssetRef = hasRawAssetRef
-      ? (rawActionGroup as { assetRef?: unknown }).assetRef
-      : actionGroup.assetRef;
-    const assetRef = sanitizeManifestActionAssetRef(rawAssetRef, assets);
-
-    if (hasRawAssetRef && !assetRef) {
-      return null;
-    }
-
-    groups.push({
-      ...actionGroup,
-      ...(assetRef ? { assetRef } : {}),
-    });
-
-    return groups;
-  }, []);
-}
-
-function sanitizeManifestActionGroupMaterialPools(
+function sanitizeManifestActionGroupsV2(
   value: unknown,
   assets: PetSuitePackageManifestAssets,
-): PetSuitePackageManifestActionGroupMaterialPool[] | null {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  const seenActionGroupIds = new Set<string>();
-  return value.reduce<PetSuitePackageManifestActionGroupMaterialPool[] | null>((pools, candidate) => {
-    if (pools === null) {
-      return null;
-    }
-
-    const pool = sanitizeManifestActionGroupMaterialPool(candidate, assets);
-    if (!pool) {
-      return null;
-    }
-
-    if (!seenActionGroupIds.has(pool.actionGroupId)) {
-      pools.push(pool);
-      seenActionGroupIds.add(pool.actionGroupId);
-    }
-
-    return pools;
-  }, []);
-}
-
-function sanitizeManifestActionGroupMaterialPool(
-  value: unknown,
-  assets: PetSuitePackageManifestAssets,
-): PetSuitePackageManifestActionGroupMaterialPool | null {
+): PetSuiteActionGroupsV2Portable | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
 
-  const candidate = value as Partial<PetSuitePackageManifestActionGroupMaterialPool>;
-  const actionGroupId = typeof candidate.actionGroupId === 'string'
-    ? candidate.actionGroupId.trim()
-    : '';
-  if (actionGroupId.length === 0 || !Array.isArray(candidate.materialRefs)) {
+  const candidate = value as { version?: unknown; groups?: unknown };
+  if (candidate.version !== 2 || !Array.isArray(candidate.groups)) {
     return null;
   }
 
-  const coverAssetRef = candidate.coverAssetRef === null || candidate.coverAssetRef === undefined
-    ? null
-    : sanitizeManifestActionAssetRef(candidate.coverAssetRef, assets);
-  if (candidate.coverAssetRef !== null && candidate.coverAssetRef !== undefined && !coverAssetRef) {
-    return null;
-  }
-
-  const materialRefs = candidate.materialRefs.reduce<PetSuitePackageManifestActionGroupMaterialRef[] | null>((refs, materialRef) => {
-    if (refs === null) {
+  const seenGroupIds = new Set<string>();
+  const groups = candidate.groups.reduce<PetSuitePackageActionGroup[] | null>((nextGroups, groupCandidate) => {
+    if (nextGroups === null) {
       return null;
     }
 
-    const sanitizedRef = sanitizeManifestActionGroupMaterialRef(materialRef, assets);
-    if (!sanitizedRef) {
+    const group = sanitizeManifestActionGroup(groupCandidate, assets);
+    if (!group || seenGroupIds.has(group.id)) {
       return null;
     }
 
-    refs.push(sanitizedRef);
-    return refs;
+    seenGroupIds.add(group.id);
+    nextGroups.push(group);
+    return nextGroups;
   }, []);
 
-  return materialRefs
-    ? {
-        actionGroupId,
-        coverAssetRef: coverAssetRef ?? null,
-        materialRefs,
-      }
+  return groups ? { version: 2, groups } : null;
+}
+
+function sanitizeManifestActionGroup(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageActionGroup | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as Partial<PetSuiteActionGroupV2>;
+  const id = typeof candidate.id === 'string' ? candidate.id.trim() : '';
+  const source = candidate.source;
+  const lifecycle = sanitizeManifestActionGroupLifecycle(candidate.lifecycle);
+  const behavior = sanitizeManifestActionGroupBehavior(candidate.behavior);
+  const visual = sanitizeManifestActionGroupVisual(candidate.visual, assets);
+
+  if (
+    id.length === 0 ||
+    (source !== 'system' && source !== 'user' && source !== 'imported') ||
+    !lifecycle ||
+    !behavior ||
+    !visual
+  ) {
+    return null;
+  }
+
+  const display = typeof candidate.display === 'object' && candidate.display !== null
+    ? candidate.display as PetActionGroupDisplayV2
+    : {};
+
+  return {
+    id,
+    source,
+    lifecycle,
+    display: {
+      ...(typeof display.name === 'string' && display.name.trim().length > 0 ? { name: display.name.trim() } : {}),
+      ...(typeof display.description === 'string' && display.description.trim().length > 0 ? { description: display.description.trim() } : {}),
+    },
+    behavior,
+    visual,
+  };
+}
+
+function sanitizeManifestActionGroupLifecycle(value: unknown): PetActionGroupLifecycleV2 | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const state = (value as Partial<PetActionGroupLifecycleV2>).state;
+  return state === 'active' || state === 'removed' ? { state } : null;
+}
+
+function sanitizeManifestActionGroupBehavior(value: unknown): PetSuiteActionGroupV2['behavior'] | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as Partial<PetSuiteActionGroupV2['behavior']>;
+  const stateGroupId = candidate.stateGroupId;
+  const trigger = sanitizeManifestActionGroupTrigger(candidate.trigger);
+  const motion = sanitizeManifestActionGroupMotion(candidate.motion);
+  const duration = sanitizeManifestActionGroupDuration(candidate.duration);
+  const returnTarget = sanitizeManifestActionGroupReturnTarget(candidate.returnTarget);
+
+  if (
+    typeof stateGroupId !== 'string' ||
+    !ACTION_GROUP_V2_STATE_GROUP_IDS.includes(stateGroupId) ||
+    !trigger ||
+    !motion ||
+    !duration ||
+    !returnTarget
+  ) {
+    return null;
+  }
+
+  return {
+    stateGroupId: stateGroupId as PetSuiteActionGroupV2['behavior']['stateGroupId'],
+    trigger,
+    motion,
+    duration,
+    returnTarget,
+  };
+}
+
+function sanitizeManifestActionGroupTrigger(value: unknown): PetActionGroupTriggerV2 | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as Partial<PetActionGroupTriggerV2>;
+  if (
+    candidate.triggerRef !== null &&
+    (typeof candidate.triggerRef !== 'string' || !PET_TRIGGER_TOKENS.includes(candidate.triggerRef as PetTriggerToken))
+  ) {
+    return null;
+  }
+
+  const eligibilityRef = typeof candidate.eligibilityRef === 'string'
+    ? candidate.eligibilityRef.trim()
+    : '';
+
+  return {
+    triggerRef: candidate.triggerRef,
+    ...(eligibilityRef.length > 0 ? { eligibilityRef } : {}),
+  };
+}
+
+function sanitizeManifestActionGroupMotion(value: unknown): PetActionGroupMotionV2 | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const selectedAppliedActionId = (value as Partial<PetActionGroupMotionV2>).selectedAppliedActionId;
+  return selectedAppliedActionId === null || typeof selectedAppliedActionId === 'string'
+    ? { selectedAppliedActionId }
     : null;
 }
 
-function sanitizeManifestActionGroupMaterialRef(
-  value: unknown,
-  assets: PetSuitePackageManifestAssets,
-): PetSuitePackageManifestActionGroupMaterialRef | null {
+function sanitizeManifestActionGroupDuration(value: unknown): PetActionGroupDurationV2 | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
 
-  const candidate = value as Partial<PetSuitePackageManifestActionGroupMaterialRef>;
+  const candidate = value as Partial<PetActionGroupDurationV2>;
+  if (
+    candidate.type !== 'fixed' ||
+    typeof candidate.durationMs !== 'number' ||
+    !Number.isFinite(candidate.durationMs) ||
+    candidate.durationMs < 0
+  ) {
+    return null;
+  }
+
+  return {
+    type: 'fixed',
+    durationMs: Math.max(0, Math.round(candidate.durationMs)),
+  };
+}
+
+function sanitizeManifestActionGroupReturnTarget(value: unknown): PetActionGroupReturnTargetV2 | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const type = (value as Partial<PetActionGroupReturnTargetV2>).type;
+  return type === 'idle' || type === 'previous' ? { type } : null;
+}
+
+function sanitizeManifestActionGroupVisual(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageActionGroup['visual'] | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as Partial<PetSuitePackageActionGroup['visual']>;
+  const slotRef = candidate.slotRef;
+  if (typeof slotRef !== 'string' || !SUPPORTED_VISUAL_SLOTS.includes(slotRef as PetVisualSlot)) {
+    return null;
+  }
+
+  const materialPool = candidate.materialPool;
+  if (typeof materialPool !== 'object' || materialPool === null || !Array.isArray(materialPool.materials)) {
+    return null;
+  }
+
+  const seenMaterialIds = new Set<string>();
+  const materials = materialPool.materials.reduce<PetSuitePackageActionGroupMaterial[] | null>((nextMaterials, materialCandidate) => {
+    if (nextMaterials === null) {
+      return null;
+    }
+
+    const material = sanitizeManifestActionGroupMaterial(materialCandidate, assets);
+    if (!material || seenMaterialIds.has(material.id)) {
+      return null;
+    }
+
+    seenMaterialIds.add(material.id);
+    nextMaterials.push(material);
+    return nextMaterials;
+  }, []);
+
+  if (!materials) {
+    return null;
+  }
+
+  const coverMaterialId = typeof materialPool.coverMaterialId === 'string'
+    ? materialPool.coverMaterialId.trim()
+    : '';
+
+  return {
+    slotRef: slotRef as PetVisualSlot,
+    materialPool: {
+      ...(coverMaterialId.length > 0 && seenMaterialIds.has(coverMaterialId)
+        ? { coverMaterialId }
+        : {}),
+      materials,
+    },
+  };
+}
+
+function sanitizeManifestActionGroupMaterial(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageActionGroupMaterial | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as Partial<PetSuitePackageActionGroupMaterial>;
+  const id = typeof candidate.id === 'string' ? candidate.id.trim() : '';
   const assetRef = sanitizeManifestActionAssetRef(candidate.assetRef, assets);
-  if (!assetRef || typeof candidate.enabled !== 'boolean') {
+  if (id.length === 0 || !assetRef || typeof candidate.enabled !== 'boolean') {
     return null;
   }
 
   const label = typeof candidate.label === 'string' ? candidate.label.trim() : '';
+  const weight = typeof candidate.weight === 'number' && Number.isFinite(candidate.weight)
+    ? Math.max(0, candidate.weight)
+    : undefined;
+  const tags = Array.isArray(candidate.tags)
+    ? candidate.tags
+        .filter((tag): tag is string => typeof tag === 'string' && tag.trim().length > 0)
+        .map((tag) => tag.trim())
+    : undefined;
+
   return {
+    id,
     assetRef,
     enabled: candidate.enabled,
     ...(label.length > 0 ? { label } : {}),
+    ...(weight !== undefined ? { weight } : {}),
+    ...(tags && tags.length > 0 ? { tags } : {}),
   };
 }
 
-function sanitizeManifestActionAssetRef(
+/**
+ * Strict route validation for v2 manifests: the sanitized routes must
+ * survive 1:1 (no silently dropped routes) and every selection target
+ * must reference a declared action group.
+ */
+function sanitizeManifestActionRoutes(
   value: unknown,
-  assets: PetSuitePackageManifestAssets,
-): PetSuitePackageAssetRef | undefined {
-  const ref = sanitizeManifestAppearanceRef(value);
-  if (!ref) {
-    return undefined;
+  actionGroups: PetSuiteActionGroupsV2Portable,
+): PetActionRoutesV1 | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
   }
 
-  if (ref.type === 'package' && !assets[ref.assetId]) {
-    return undefined;
+  const candidate = value as { version?: unknown; routes?: unknown };
+  if (candidate.version !== 1 || !Array.isArray(candidate.routes)) {
+    return null;
   }
 
-  return ref;
+  const actionRoutes = sanitizePetActionRoutesV1(candidate);
+  if (!actionRoutes || actionRoutes.routes.length !== candidate.routes.length) {
+    return null;
+  }
+
+  const groupIds = new Set(actionGroups.groups.map((group) => group.id));
+  const everyTargetDeclared = actionRoutes.routes.every((route) => {
+    const actionGroupIds = route.selection.type === 'single'
+      ? [route.selection.actionGroupId]
+      : route.selection.actionGroupIds;
+    return actionGroupIds.every((actionGroupId) => groupIds.has(actionGroupId));
+  });
+
+  return everyTargetDeclared ? actionRoutes : null;
 }
 
 function sanitizeManifestGalleryItems(
@@ -759,6 +816,22 @@ function sanitizeManifestAppearanceRef(value: unknown): PetSuitePackageAssetRef 
   }
 
   return undefined;
+}
+
+function sanitizeManifestActionAssetRef(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageAssetRef | undefined {
+  const ref = sanitizeManifestAppearanceRef(value);
+  if (!ref) {
+    return undefined;
+  }
+
+  if (ref.type === 'package' && !assets[ref.assetId]) {
+    return undefined;
+  }
+
+  return ref;
 }
 
 function sanitizeManifestAssets(value: unknown): PetSuitePackageManifestAssets | null {

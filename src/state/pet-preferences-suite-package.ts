@@ -27,7 +27,7 @@ export function exportActivePetSuitePackage(preferences: PetPreferences): PetSui
 
   return {
     format: 'zpet',
-    version: 1,
+    version: 2,
     metadata: {
       id: createPackageMetadataId(packageName),
       name: packageName,
@@ -56,16 +56,20 @@ export function importPetSuitePackage(
     id: importedSuiteId,
     ...portableSuiteWithoutPersona,
     provenance: { type: 'imported' },
-    actionGroupsV2: projectPetSuiteActionGroupsV2({
-      provenance: { type: 'imported' },
-      appearanceRefs: portableSuite.appearanceRefs,
-      actionEditorActionGroupSettings: portableSuite.actionEditorActionGroupSettings,
-      actionGroups: portableSuite.actionGroups,
-      createdActionGroups: portableSuite.createdActionGroups,
-      actionGroupMaterialPools: portableSuite.actionGroupMaterialPools,
-      removedActionEditorActionGroupIds: portableSuite.removedActionEditorActionGroupIds,
-      triggerBindings: portableSuite.triggerBindings,
-    }),
+    // Canonical V2 groups and routes survive the import unchanged; the
+    // legacy-field projection is only a fallback for suites that never
+    // carried canonical storage (never overwrites with a lossy re-projection).
+    actionGroupsV2: portableSuite.actionGroupsV2 ??
+      projectPetSuiteActionGroupsV2({
+        provenance: { type: 'imported' },
+        appearanceRefs: portableSuite.appearanceRefs,
+        actionEditorActionGroupSettings: portableSuite.actionEditorActionGroupSettings,
+        actionGroups: portableSuite.actionGroups,
+        createdActionGroups: portableSuite.createdActionGroups,
+        actionGroupMaterialPools: portableSuite.actionGroupMaterialPools,
+        removedActionEditorActionGroupIds: portableSuite.removedActionEditorActionGroupIds,
+        triggerBindings: portableSuite.triggerBindings,
+      }),
     ...(options.trustImportedPersona && aiPersona
       ? { aiPersona: createPortablePetAiPersona(aiPersona) }
       : {}),

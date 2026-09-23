@@ -123,7 +123,6 @@ describe('pet-suite-package-export', () => {
     expect(bundle).not.toBeNull();
     expect(bundle?.manifest.suite).toMatchObject({
       name: 'Custom Export Pet',
-      appearanceSources: {},
       appearanceRefs: {
         idle: { type: 'package', assetId: 'idle' },
         working: { type: 'system', assetId: 'default-pet/working' },
@@ -184,7 +183,7 @@ describe('pet-suite-package-export', () => {
     await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
   });
 
-  it('exports v1 compatibility action-group fields from canonical v2 storage', async () => {
+  it('exports canonical v2 action groups and routes from canonical v2 storage', async () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -252,31 +251,51 @@ describe('pet-suite-package-export', () => {
 
     const bundle = await parsePetSuitePackageArchive(archiveBytes);
 
-    expect(bundle?.manifest.suite.createdActionGroups).toEqual([
-      expect.objectContaining({
-        id: 'user-rest-v2',
-        name: 'V2 Rest',
-        stateGroupId: 'free-activity',
-        visualSlot: 'rest-phone',
-        durationMs: 6_500,
-        selectedAppliedActionId: 'paw-tap',
-        assetRef: { type: 'package', assetId: 'v2-rest' },
-      }),
-    ]);
-    expect(bundle?.manifest.suite.actionGroupMaterialPools).toEqual([
-      {
-        actionGroupId: 'user-rest-v2',
-        coverAssetRef: { type: 'package', assetId: 'v2-rest' },
-        materialRefs: [
-          {
-            assetRef: { type: 'package', assetId: 'v2-rest' },
-            enabled: true,
-            label: 'V2 Rest Image',
+    expect(bundle?.manifest.suite.actionGroups).toEqual({
+      version: 2,
+      groups: [
+        {
+          id: 'user-rest-v2',
+          source: 'user',
+          lifecycle: { state: 'active' },
+          display: { name: 'V2 Rest' },
+          behavior: {
+            stateGroupId: 'free-activity',
+            trigger: { triggerRef: 'scheduler.free-activity' },
+            motion: { selectedAppliedActionId: 'paw-tap' },
+            duration: { type: 'fixed', durationMs: 6_500 },
+            returnTarget: { type: 'idle' },
           },
-        ],
+          visual: {
+            slotRef: 'rest-phone',
+            materialPool: {
+              coverMaterialId: 'mat_v2_rest',
+              materials: [
+                {
+                  id: 'mat_v2_rest',
+                  assetRef: { type: 'package', assetId: 'v2-rest' },
+                  enabled: true,
+                  label: 'V2 Rest Image',
+                },
+              ],
+            },
+          },
+        },
+      ],
+    });
+    expect(bundle?.manifest.suite.actionRoutes.routes).toEqual([
+      {
+        id: 'route:scheduler.free-activity',
+        trigger: { token: 'scheduler.free-activity' },
+        selection: {
+          type: 'pool',
+          actionGroupIds: ['user-rest-v2'],
+          policy: 'shuffle-bag',
+          avoidImmediateRepeat: true,
+        },
+        completion: { type: 'return', target: 'idle' },
       },
     ]);
-    expect(bundle?.manifest.suite.triggerBindings?.['scheduler.free-activity']).toBe('user-rest-v2');
     expect(bundle?.manifest.assets['v2-rest']).toEqual({
       path: 'assets/v2-rest.webp',
       mime: 'image/webp',
@@ -356,7 +375,7 @@ describe('pet-suite-package-export', () => {
     expect(bundle?.manifest.suite.galleryItems[0]).not.toHaveProperty('suiteId');
   });
 
-  it('packages created action group asset refs even when gallery membership is missing', async () => {
+  it('packages action group material assets even when gallery membership is missing', async () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -401,14 +420,15 @@ describe('pet-suite-package-export', () => {
 
     const bundle = await parsePetSuitePackageArchive(archiveBytes);
 
-    expect(bundle?.manifest.suite.createdActionGroups).toEqual([
+    const exportedGroup = bundle?.manifest.suite.actionGroups.groups.find(
+      (group) => group.id === 'user-rest-phone-custom',
+    );
+    expect(exportedGroup?.visual.materialPool.materials).toEqual([
       expect.objectContaining({
-        id: 'user-rest-phone-custom',
         assetRef: { type: 'package', assetId: 'custom-idle' },
       }),
     ]);
-    expect(bundle?.manifest.suite.createdActionGroups[0]).not.toHaveProperty('imageSrc');
-    expect(bundle?.manifest.suite).not.toHaveProperty('actionGroupsV2');
+    expect(exportedGroup).not.toHaveProperty('imageSrc');
     expect(bundle?.manifest.assets).toEqual({
       'custom-idle': {
         path: 'assets/custom-idle.webp',

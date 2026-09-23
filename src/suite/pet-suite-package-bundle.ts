@@ -45,32 +45,15 @@ export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[
     return assetIds;
   }, appearanceAssetIds);
 
-  const materialPoolAssetIds = (manifest.suite.actionGroupMaterialPools ?? []).reduce<string[]>((assetIds, pool) => {
-    const refs = [
-      pool.coverAssetRef,
-      ...pool.materialRefs.map((materialRef) => materialRef.assetRef),
-    ];
-
-    for (const ref of refs) {
-      if (ref?.type === 'package' && !assetIds.includes(ref.assetId)) {
-        assetIds.push(ref.assetId);
+  return manifest.suite.actionGroups.groups.reduce<string[]>((assetIds, actionGroup) => {
+    for (const material of actionGroup.visual.materialPool.materials) {
+      if (material.assetRef.type === 'package' && !assetIds.includes(material.assetRef.assetId)) {
+        assetIds.push(material.assetRef.assetId);
       }
     }
 
     return assetIds;
   }, galleryAssetIds);
-
-  return [
-    ...(manifest.suite.actionGroups ?? []),
-    ...manifest.suite.createdActionGroups,
-  ].reduce<string[]>((assetIds, actionGroup) => {
-    const ref = actionGroup.assetRef;
-    if (ref?.type === 'package' && !assetIds.includes(ref.assetId)) {
-      assetIds.push(ref.assetId);
-    }
-
-    return assetIds;
-  }, materialPoolAssetIds);
 }
 
 export function validatePackageAssetPayload(

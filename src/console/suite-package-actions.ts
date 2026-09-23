@@ -4,10 +4,14 @@ import {
 	createPortablePetAiPersona,
 	type PetAiPersona,
 } from "../ai/pet-ai-persona";
-import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
+import type {
+	ImportedPetSuitePackageSummary,
+	ImportPetSuitePackageArchiveFailureReason,
+} from "../suite/pet-suite-package-import";
 import type { LocalDiagnosticPayload } from "../diagnostics/local-diagnostics";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
 import {
+	diagnosePetSuitePackageBundleEntriesFailureReason,
 	importPetSuitePackageArchiveWithResult,
 	importPetSuitePackageBundleWithResult,
 	type ImportPetSuitePackageBundleOptions,
@@ -34,7 +38,11 @@ export type PetSuitePackageExportResult =
 export type PetSuitePackageImportFailureReason =
 	| "open-failed"
 	| "archive-invalid"
-	| "required-appearance-missing";
+	| "required-appearance-missing"
+	| "legacy-package-version"
+	| "missing-action-routes"
+	| "invalid-action-routes"
+	| "invalid-manifest";
 
 export interface PetSuitePackageExporter {
 	exportActiveSuite(
@@ -425,6 +433,9 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 		const latestPreferences = (await context?.refreshPreferences?.()) ?? preferences;
 		const bundle = createPetSuitePackageBundleFromEntries(openedPackage.entries);
 		if (!bundle) {
+			const reason = resolvePackageImportFailureReason(
+				diagnosePetSuitePackageBundleEntriesFailureReason(openedPackage.entries),
+			);
 			recordRendererDiagnostic({
 				surface: "console",
 				category: "suite-package-import-failed",
@@ -432,10 +443,10 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				message: "failed to inspect pet suite package directory",
 				payload: {
 					packageId: openedPackage.packageId,
-					reason: "archive-invalid",
+					reason,
 				},
 			});
-			return { status: "failed", reason: "archive-invalid" };
+			return { status: "failed", reason };
 		}
 
 		const importResult = await importPetSuitePackageBundleWithResult(
@@ -600,7 +611,7 @@ function createOpenedPetSuitePackageReviewFromBundle({
 				galleryItemCount: bundle.manifest.suite.galleryItems.length > 0
 					? bundle.manifest.suite.galleryItems.length
 					: Object.keys(bundle.manifest.assets).length,
-				materialPoolCount: bundle.manifest.suite.actionGroupMaterialPools?.length,
+				routeCount: bundle.manifest.suite.actionRoutes.routes.length,
 				hasPreview: Boolean(bundle.preview),
 			},
 			...(persona
@@ -653,7 +664,7 @@ function hasRequiredPackageAppearanceSlots(
 }
 
 function resolvePackageImportFailureReason(
-	reason: "required-appearance-missing" | undefined,
+	reason: ImportPetSuitePackageArchiveFailureReason | undefined,
 ): Exclude<PetSuitePackageImportFailureReason, "open-failed"> {
 	return reason ?? "archive-invalid";
 }
@@ -678,8 +689,8 @@ function createSuitePackageImportDiagnosticPayload({
 					suiteName: summary.suiteName,
 					assetCount: summary.assetCount,
 					galleryItemCount: summary.galleryItemCount,
-					...(summary.materialPoolCount !== undefined
-						? { materialPoolCount: summary.materialPoolCount }
+					...(summary.routeCount !== undefined
+						? { routeCount: summary.routeCount }
 						: {}),
 					hasPreview: summary.hasPreview,
 				}

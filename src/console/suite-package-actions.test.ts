@@ -2,11 +2,19 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import {
+	createFixtureActionGroup,
+	createFixtureActionRoute,
+	createPetSuitePackageManifestFixture,
+	createSanitizedFixtureActionRoutes,
+	createSingleMaterial,
+} from "../suite/pet-suite-package-manifest-fixture";
 
 const {
 	exportActivePetSuitePackageArchiveMock,
 	importPetSuitePackageArchiveWithResultMock,
 	importPetSuitePackageBundleWithResultMock,
+	diagnosePetSuitePackageBundleEntriesFailureReasonMock,
 	openPetSuitePackageArchiveMock,
 	openPetSuitePackageDirectoryMock,
 	parsePetSuitePackageArchiveMock,
@@ -17,6 +25,7 @@ const {
 	exportActivePetSuitePackageArchiveMock: vi.fn(),
 	importPetSuitePackageArchiveWithResultMock: vi.fn(),
 	importPetSuitePackageBundleWithResultMock: vi.fn(),
+	diagnosePetSuitePackageBundleEntriesFailureReasonMock: vi.fn(),
 	openPetSuitePackageArchiveMock: vi.fn(),
 	openPetSuitePackageDirectoryMock: vi.fn(),
 	parsePetSuitePackageArchiveMock: vi.fn(),
@@ -27,60 +36,58 @@ const {
 
 function createParsedReviewBundle() {
 	return {
-		manifest: {
-			format: "zpet",
-			version: 1,
+		manifest: createPetSuitePackageManifestFixture({
 			metadata: {
 				id: "hatch-xiao-z",
 				name: "Hatch 小Z",
 				author: "Z-Pet",
 				version: "1.0.0",
-				description: "",
 			},
-			suite: {
-				name: "Hatch 小Z",
-				schedulerConfig: {
-					freeActivityDelayMs: 20_000,
-					freeActivityDelayJitterMs: 2_000,
-				},
-				appearanceSources: {},
-				appearanceRefs: {
-					idle: { type: "package", assetId: "idle" },
-					working: { type: "package", assetId: "working" },
-				},
-				actionEditorActionGroupSettings: {},
-				actionGroupMaterialPools: [
-					{
-						actionGroupId: "working",
-						coverAssetRef: { type: "package", assetId: "working" },
-						materialRefs: [
-							{
-								assetRef: { type: "package", assetId: "working" },
-								enabled: true,
-								label: "Working",
-							},
-						],
-					},
-				],
-				createdActionGroups: [],
-				galleryItems: [
-					{ id: "gallery-idle", name: "Idle", assetRef: { type: "package", assetId: "idle" } },
-					{ id: "gallery-working", name: "Working", assetRef: { type: "package", assetId: "working" } },
+			suiteName: "Hatch 小Z",
+			schedulerConfig: {
+				freeActivityDelayMs: 20_000,
+				freeActivityDelayJitterMs: 2_000,
+			},
+			appearanceRefs: {
+				idle: { type: "package", assetId: "idle" },
+				working: { type: "package", assetId: "working" },
+			},
+			actionGroups: {
+				version: 2,
+				groups: [
+					createFixtureActionGroup({
+						id: "idle",
+						stateGroupId: "idle",
+						slotRef: "idle",
+						materials: [createSingleMaterial({ type: "package", assetId: "idle" })],
+						source: "system",
+						returnTarget: "idle",
+						durationMs: 5_000,
+					}),
+					createFixtureActionGroup({
+						id: "working",
+						stateGroupId: "working",
+						slotRef: "working",
+						materials: [createSingleMaterial({ type: "package", assetId: "working" }, { label: "Working" })],
+						source: "system",
+						returnTarget: "idle",
+						durationMs: 6_000,
+					}),
 				],
 			},
+			actionRoutes: createSanitizedFixtureActionRoutes([
+				createFixtureActionRoute("pet-click.body", { type: "single", actionGroupId: "idle" }, "previous"),
+				createFixtureActionRoute("ai.presence.working", { type: "single", actionGroupId: "working" }, "idle"),
+			]),
+			galleryItems: [
+				{ id: "gallery-idle", name: "Idle", originalImageName: "idle.webp", assetRef: { type: "package", assetId: "idle" } },
+				{ id: "gallery-working", name: "Working", originalImageName: "working.webp", assetRef: { type: "package", assetId: "working" } },
+			],
 			assets: {
-				idle: {
-					path: "assets/idle.webp",
-					mime: "image/webp",
-					size: 4,
-				},
-				working: {
-					path: "assets/working.webp",
-					mime: "image/webp",
-					size: 4,
-				},
+				idle: { path: "assets/idle.webp", mime: "image/webp", size: 4 },
+				working: { path: "assets/working.webp", mime: "image/webp", size: 4 },
 			},
-		},
+		}),
 		assets: {
 			idle: {
 				path: "assets/idle.webp",
@@ -111,6 +118,7 @@ vi.mock("../suite/pet-suite-package-export", () => ({
 vi.mock("../suite/pet-suite-package-import", () => ({
 	importPetSuitePackageArchiveWithResult: importPetSuitePackageArchiveWithResultMock,
 	importPetSuitePackageBundleWithResult: importPetSuitePackageBundleWithResultMock,
+	diagnosePetSuitePackageBundleEntriesFailureReason: diagnosePetSuitePackageBundleEntriesFailureReasonMock,
 }));
 
 vi.mock("../suite/pet-suite-package-open", () => ({
@@ -369,7 +377,7 @@ describe("suite-package-actions", () => {
 					suiteName: "Hatch 小Z",
 					assetCount: 2,
 					galleryItemCount: 2,
-					materialPoolCount: 1,
+					routeCount: 2,
 					hasPreview: true,
 				},
 				preview: {
