@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-20
+> 最后更新：2026-09-23（头像兼容字段与后续边界核对）
 > 更新触发：suite-scoped persona schema、头像展示身份、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
 
 ## 职责
@@ -89,7 +89,7 @@ type PetAiPersona = {
   schemaVersion: 1
   identity: {
     name: string
-    avatarSrc?: string
+    avatarSrc?: string // 当前头像存储字段；待迁移到独立套组头像，见下文
     species?: string
     role?: string
     shortDescription?: string
@@ -114,6 +114,12 @@ type PetAiPersona = {
 ```
 
 这只是架构形状，用于约束边界；具体代码实现可以根据现有 preferences / suite schema 做拆分、sanitize 和 migration。
+
+### 头像字段的当前限制
+
+当前代码通过 `identity.avatarSrc` 保存与展示头像，控制台上传仍写入 data URL；头像不会进入 prompt，但尚未独立于 persona 存储。导入 persona 的信任开关也因此可能连带丢弃头像。
+
+维护者已要求头像成为独立、可裁切、随套组迁移的视觉数据，开发方案见 [ZP-2026-0071](../../tasks/ready/ZP-2026-0071-suite-avatar-crop-and-portability.md)。目标是由 suite avatar 拥有资产和裁切信息，persona 只保留人格文本；`trustImportedPersona` 继续约束 system prompt 来源，不能决定经图片校验的头像是否导入。`avatarSrc` 迁移完成后仅保留必要的旧数据兼容读取，新编辑不再写入。此处记录待落地边界，未宣称当前代码已完成拆分。
 
 ## Prompt Assembly Boundary
 

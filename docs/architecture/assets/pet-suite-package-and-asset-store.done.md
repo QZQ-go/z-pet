@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-10
-> 更新触发：开放桌宠包格式产品定位变化，补充图片文件 + manifest JSON、外部工具生成和桌宠实验室未来读写同一包格式的架构边界
+> 最后更新：2026-09-23（头像资产缺口核对）
+> 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化
 
 ## 职责
 
@@ -546,6 +546,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 当前仍缺失的长期代码边界包括：
 
+- 套组头像仍保存于 `aiPersona.identity.avatarSrc`，未作为独立资产参与 export 收集、package ref 重写或 GC；inline image migration 会保留它并报告 `persona-avatar-not-migratable`。后续需要同时纳入头像成品和裁切源，见 [ZP-2026-0071](../../tasks/ready/ZP-2026-0071-suite-avatar-crop-and-portability.md)。该任务尚未实现，不能把现有外观 / 图库资产闭环视为头像已经可迁移的证据。
 - `.zpet` import 流水线中的 package 级 staging 事务：当前是每个 asset install 各自 staging + commit，并在导入失败时删除本次已 commit 的 imported asset；长期可进一步升级为整包资源先全部写入同一个 staging 事务，再批量 commit。
 
 ## Non-goals
