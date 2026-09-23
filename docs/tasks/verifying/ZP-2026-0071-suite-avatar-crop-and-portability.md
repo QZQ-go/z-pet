@@ -13,11 +13,20 @@ Related: ZP-2026-0067、ZP-2026-0070
 
 ## 当前交接摘要
 
-2026-09-23：调查与开发方案已整理，尚未修改运行时代码。维护者确认的目标是：套组没有设定头像时不显示头像，同时提供编辑入口，从这只桌宠的默认人设图裁切生成头像；头像成为随套组迁移的独立数据。
+2026-09-23：实现已完成，进入验收收尾。独立头像模型、缺失态展示、裁切成品生成、套组局部更新、资产迁移、分享包往返和 GC 引用统计均已接入；剩余检查记录在文末。
 
-直接问题位于 `src/console/persona.ts` 的 `resolvePetTraitsDisplayAvatarSrc()`：空头像最终被替换为 `createDefaultPetAiPersona()` 的小 Z 头像。只删除这一处 fallback 可以止住显示错误，但不能解决头像仍嵌在 persona、图片未纳入套组资产引用与迁移的问题。
+直接问题位于 `src/console/persona.ts` 的 `resolvePetTraitsDisplayAvatarSrc()`：空头像曾被替换为 `createDefaultPetAiPersona()` 的小 Z 头像。当前 renderer 已改为只消费 suite avatar，legacy persona 字段只在迁移阶段读取。
 
-本文的类型、交互细节和分步计划为待实现方案，不代表当前功能已经落地。下一步从独立模型、共享展示解析和资产引用闭环开始，再接裁切窗口；实现过程中迁入 `doing/` 并更新交接摘要。
+本文的类型、交互细节和分步计划保留为设计依据；下面的实现事实描述当前代码。
+
+## 已落地实现
+
+- `PetSuite.avatar` / `PetPortableSuite.avatar` 使用独立的成品 asset ref、可选 source ref 和归一化 crop；sanitize、clone、portable projection、套组复制、删除和局部更新均保留元数据。
+- 默认模板显式引用 `default-pet/avatar` system asset；普通套组和清除头像后的缺失态不会回退到默认小 Z。属性页、聊天 companion identity 和 bootstrap 共用 suite avatar resolver。
+- 属性页上传头像、使用当前 idle 人设图和已有头像重编辑都进入 1:1 Canvas 裁切窗口；保存输出 256×256 PNG，保留 source/crop，取消和 Escape 不提交并归还焦点。无原图时保留旧头像并报告失败。
+- 旧 persona data URL 迁移为用户资产并写入 suite avatar；迁移成功清除 legacy 字段，失败保留可恢复值；已知默认资源仅在可确认的模板上下文映射为 system ref，未知 URL 不误删。
+- 分享包 manifest、导出、导入、bundle 引用校验和备份携带头像及裁切源；导入将 package ref 重写为新的 user ref，缺失或非法引用拒绝安装。
+- app data asset store 的引用统计包含头像成品和 source，套组删除、清除和复制不会误删仍被其他套组引用的资源。
 
 ## 目标与范围
 
@@ -32,13 +41,13 @@ Related: ZP-2026-0067、ZP-2026-0070
 
 | 领域 | 已核对事实 | 入口 |
 | --- | --- | --- |
-| 控制台展示 | projection 会把内置默认头像 URL 归一为空，但 renderer 又把空值回退为小 Z 头像 | `src/console/preferences-projection.ts`、`src/console/persona.ts` |
-| 当前编辑 | 上传要求图片已经是方形，读为 data URL 后写进 persona；没有裁切能力 | `src/console/traits-panel.ts` |
-| 其他展示面 | companion identity 对普通自定义套组缺 persona 返回空头像，对模板套组仍可能补默认 persona；需要统一消费新的头像事实 | `src/state/pet-suite-companion-identity.ts` |
-| 持久化模型 | `PetSuite` / `PetPortableSuite` 只有 `aiPersona`，头像字段是 `PetAiPersona.identity.avatarSrc` | `src/state/pet-preferences-types.ts`、`src/ai/pet-ai-persona.ts` |
-| 迁移缺口 | inline image migration 遇到 persona data URL 记录 `persona-avatar-not-migratable` 并保留原文 | `src/state/pet-preferences-inline-image-migration.ts` |
-| 分享包 | portable suite 和 manifest 携带 persona，但头像未走独立资产收集、package ref 和安装重写；导入 persona 受 `trustImportedPersona` 控制 | `src/state/pet-preferences-suite-library.ts`、`src/state/pet-preferences-suite-package.ts`、`src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts` |
-| 资产回收 | 当前引用统计覆盖外观、动作、图库等字段，没有头像及裁切源引用 | `src/asset-store/pet-app-data-asset-store.ts` |
+| 控制台展示 | projection、persona renderer、companion identity 和 chat bootstrap 只解析 suite avatar；缺失保持空态 | `src/console/preferences-projection.ts`、`src/console/persona.ts`、`src/state/resolve-suite-avatar-src.ts` |
+| 当前编辑 | 上传、当前 idle 人设图和已有头像重编辑都进入 1:1 Canvas 裁切窗口，支持拖动、缩放、重置和键盘操作 | `src/console/traits-panel.ts`、`src/styles/console-traits.css` |
+| 其他展示面 | companion identity 与聊天 UI 使用共享 suite avatar resolver，不从 persona 补默认图 | `src/state/pet-suite-companion-identity.ts`、`src/chat/pet-chat-bootstrap.ts` |
+| 持久化模型 | `PetSuite` / `PetPortableSuite` 使用独立 `avatar`；`PetAiPersona.identity.avatarSrc` 仅作为迁移输入 | `src/state/pet-preferences-types.ts`、`src/state/pet-suite-avatar.ts` |
+| 迁移 | inline image migration 可安装旧 data URL，模板默认 URL 映射 system ref，未知值保留并记录可重试 violation | `src/state/pet-preferences-inline-image-migration.ts` |
+| 分享包 | portable suite、manifest、export/import、bundle refs 和备份携带头像成品与裁切源，导入重写 package ref | `src/state/pet-preferences-suite-library.ts`、`src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts` |
+| 资产回收 | 引用统计覆盖头像成品和 source，清除或删除仅回收无引用资产 | `src/asset-store/pet-app-data-asset-store.ts` |
 | 备份 | 套组备份复用分享包，默认模板套组按内容比对决定是否省略；头像修改必须参与比较 | `src/backup/backup-suites.ts`、`src/backup/backup-service.ts` |
 
 前序缺口见 [ZP-2026-0067](../done/ZP-2026-0067-preferences-app-data-persistence.md)；[ZP-2026-0070](../done/ZP-2026-0070-legacy-preferences-read-path-removal.md) 已删除 legacy preferences 自动读取路径，本任务不得为头像迁移重新引入该路径。
@@ -157,4 +166,4 @@ interface PetSuiteAvatar<TRef = SuiteAssetRef> {
 - [Preferences](../../architecture/state/preferences-state.done.md)：canonical、revision 与迁移写入边界。
 - [UI 参考表面](../../design/ui-reference-surfaces.md)、[控制台设计](../../design/control-console-ui-design.md)：复用现有表面和视觉验收规范。
 
-2026-09-23 本次交付仅为开发文档和关联文档同步，代码调查基线为 `9f547d47`。提交前基线检查：`npm test` 252 个文件通过（2746 项通过、1 项跳过）；`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 通过。上述检查用于确认本次文档交付的仓库基线；新功能验收及原生 / 视觉验证尚未执行，不因文档提交而勾选完成。
+2026-09-23 实现验收记录：`npm test -- --run` 通过（254 个文件、2754 项通过、1 项跳过）；头像迁移 / resolver / traits 聚焦测试 27 项通过；`npm run build` 通过。`npm run tauri dev` 已成功完成 Pi 资源构建、Vite 启动、Rust 编译并启动原生进程，随后正常停止。浏览器 QA 使用本地 `http://localhost:1420/?view=console-smoke&scenario=ai-edit&section=ai`，Ego snapshot 记录 `1100×760`、DPR 1、页面无滚动（`sx=0, sy=0, pw=1100, ph=760`）；该轮确认控制台二级表面可用，裁切窗口的键盘取消逻辑由聚焦测试覆盖。`npm run docs:index` 已更新任务索引。`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均已通过；原生 WebView 的文件落盘往返（实际选择图片、重启、跨包导入导出）仍需在维护者本机执行一次。桌面自动化尝试因系统报告 Mac 当前锁定而无法接管原生窗口，因此任务保持 `verifying/`，不把这项人工门禁误记为已完成。

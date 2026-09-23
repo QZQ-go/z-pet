@@ -2,6 +2,7 @@ import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
@@ -29,6 +30,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	appearance: PetAppearanceConfig;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
+	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 	preferencesService: PetPreferencesOperations;
 	preferencesRepositoryService: PetPreferencesRepositoryService;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
@@ -52,6 +54,7 @@ export function createConsoleSectionInteractionMountOptions({
 	appearance,
 	bundledGalleryItems,
 	installedAssetRegistry,
+	appDataAssetStoreDriver,
 	preferencesService,
 	preferencesRepositoryService,
 	preferencesStorage,
@@ -79,6 +82,7 @@ export function createConsoleSectionInteractionMountOptions({
 		appearanceConfig: preferencesState.getAppearanceConfig(),
 		bundledGalleryItems,
 		installedAssetRegistry,
+		appDataAssetStoreDriver,
 		preferencesService,
 		preferencesRepositoryService,
 		applyLocalPreferenceUpdate: preferencesState.applyLocalPreferenceUpdate,

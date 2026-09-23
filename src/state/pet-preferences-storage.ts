@@ -32,6 +32,7 @@ interface StoredPetPreferencesValue {
   removedActionEditorActionGroupIds?: unknown;
   triggerBindings?: unknown;
   galleryItems?: unknown;
+  avatar?: unknown;
   aiPersona?: unknown;
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
@@ -65,6 +66,7 @@ export function parseStoredPetPreferencesCandidate(
       removedActionEditorActionGroupIds: parsed.removedActionEditorActionGroupIds,
       triggerBindings: parsed.triggerBindings,
       galleryItems: parsed.galleryItems,
+      avatar: parsed.avatar,
       aiPersona: parsed.aiPersona,
       gallerySystemItemNames: parsed.gallerySystemItemNames,
       dividerPercent: parsed.dividerPercent,

@@ -422,13 +422,13 @@ describe("traits-panel", () => {
 			root
 				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")
 				?.getAttribute("src"),
-		).toContain("pet-xiaoz-avatar");
+		).toBeNull();
 		expect(
 			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
-		).toBe(false);
+		).toBe(true);
 		expect(
 			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
-		).toBe(true);
+		).toBe(false);
 	});
 
 	it("renders the active suite idle visual in the traits preview stage", async () => {

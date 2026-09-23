@@ -176,7 +176,7 @@ function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): 
   if (!input) {
     return {
       name: defaultPersona.identity.name || '当前桌宠',
-      avatarSrc: defaultPersona.identity.avatarSrc || '',
+      avatarSrc: '',
     };
   }
 

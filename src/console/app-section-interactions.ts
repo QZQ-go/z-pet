@@ -5,6 +5,7 @@ import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-stor
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
@@ -128,6 +129,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	appearanceConfig: PetAppearanceConfig;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
+	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 	preferencesService: PetPreferencesOperations;
 	applyLocalPreferenceUpdate: (
 		update: () => Promise<PetPreferencesSubmitOutcome>,
@@ -205,6 +207,7 @@ export function mountActiveConsoleSectionInteractions({
 	appearanceConfig,
 	bundledGalleryItems,
 	installedAssetRegistry,
+	appDataAssetStoreDriver,
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
@@ -326,6 +329,9 @@ export function mountActiveConsoleSectionInteractions({
 			initialTraitsDraft: traitsDraft,
 			setTraitsDraft,
 			toastController,
+			appDataAssetStoreDriver,
+			appearanceConfig,
+			installedAssetRegistry,
 		});
 		const dividerPreviewFrame = root.querySelector<HTMLElement>(
 			"[data-divider-preview-frame]",

@@ -4,7 +4,9 @@ import {
   type PetAiPersona,
 } from '../ai/pet-ai-persona';
 import type { PetPreferences, PetSuite } from './pet-preferences-types';
+import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import { isTemplateSeededSuite } from './pet-suite-policy';
+import { resolveSuiteAvatarSrc } from './resolve-suite-avatar-src';
 
 export interface PetSuiteCompanionIdentity {
   name: string;
@@ -15,6 +17,7 @@ export interface PetSuiteCompanionIdentity {
 
 export function resolveActiveSuiteCompanionIdentity(
   preferences: PetPreferences,
+  installedAssetRegistry: InstalledAssetRegistry = {},
 ): PetSuiteCompanionIdentity {
   const fallbackPersona = createDefaultPetAiPersona();
   const activeSuite = resolveActiveSuite(preferences);
@@ -22,7 +25,7 @@ export function resolveActiveSuiteCompanionIdentity(
   if (!activeSuite) {
     return {
       name: fallbackPersona.identity.name,
-      avatarSrc: fallbackPersona.identity.avatarSrc ?? '',
+      avatarSrc: '',
       aiPersona: fallbackPersona,
     };
   }
@@ -31,7 +34,7 @@ export function resolveActiveSuiteCompanionIdentity(
   if (explicitPersona) {
     return {
       name: explicitPersona.identity.name || activeSuite.name || fallbackPersona.identity.name,
-      avatarSrc: explicitPersona.identity.avatarSrc ?? '',
+      avatarSrc: resolveSuiteAvatarSrc(activeSuite, installedAssetRegistry),
       aiPersona: explicitPersona,
       suiteId: activeSuite.id,
     };
@@ -40,7 +43,7 @@ export function resolveActiveSuiteCompanionIdentity(
   if (isTemplateSeededSuite(activeSuite)) {
     return {
       name: fallbackPersona.identity.name,
-      avatarSrc: fallbackPersona.identity.avatarSrc ?? '',
+      avatarSrc: resolveSuiteAvatarSrc(activeSuite, installedAssetRegistry),
       aiPersona: fallbackPersona,
       suiteId: activeSuite.id,
     };

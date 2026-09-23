@@ -267,6 +267,12 @@ export function collectAppDataAssetReferenceCounts(
   const assetIdBySrc = createAssetIdBySrcMap(sanitizedIndex);
 
   for (const suite of suiteLibrary.suites) {
+    for (const ref of [suite.avatar?.assetRef, suite.avatar?.source?.assetRef]) {
+      if (ref?.type === 'user') {
+        incrementAssetReference(byAssetId, ref.assetId);
+      }
+    }
+
     for (const ref of Object.values(suite.appearanceRefs)) {
       if (ref?.type === 'user') {
         incrementAssetReference(byAssetId, ref.assetId);

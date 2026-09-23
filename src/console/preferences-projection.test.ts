@@ -50,7 +50,7 @@ describe("preferences-projection", () => {
 
 		expect(projection.traitsDraft).toMatchObject({
 			name: "小纸",
-			avatarSrc: "data:image/png;base64,AVATAR",
+			avatarSrc: "",
 			identityBrief: "paper spirit",
 			soulPrompt: "温柔 80\n幽默 65\n与用户关系：写代码搭子\n说话风格：轻快\n口癖：收到\n回复长短：short",
 		});

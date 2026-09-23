@@ -5,10 +5,18 @@ import {
 } from './pet-bundled-assets';
 import {
   BUILT_IN_ASSET_REGISTRY,
+  DEFAULT_SYSTEM_AVATAR_ASSET_ID,
   resolveSuiteAppearanceSources,
 } from './pet-asset-registry';
 
 describe('pet-asset-registry', () => {
+  it('registers the default suite avatar as a stable system asset', () => {
+    expect(BUILT_IN_ASSET_REGISTRY[DEFAULT_SYSTEM_AVATAR_ASSET_ID]).toMatchObject({
+      type: 'system',
+      assetId: DEFAULT_SYSTEM_AVATAR_ASSET_ID,
+    });
+    expect(BUILT_IN_ASSET_REGISTRY[DEFAULT_SYSTEM_AVATAR_ASSET_ID]?.src).toBeTruthy();
+  });
   it('registers default system pet assets by stable asset id', () => {
     expect(BUILT_IN_ASSET_REGISTRY['default-pet/idle']).toEqual({
       type: 'system',

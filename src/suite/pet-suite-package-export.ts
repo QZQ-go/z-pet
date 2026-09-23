@@ -33,6 +33,7 @@ import {
   type PetSuitePackageManifestGalleryItem,
   type PetSuiteActionGroupsV2Portable,
 } from './pet-suite-package-manifest';
+import type { PetSuiteAvatar } from '../state/pet-preferences-types';
 
 export interface PetSuitePackageExportDriver {
   readIndexJson(): Promise<string | null>;
@@ -97,6 +98,16 @@ export async function exportActivePetSuitePackageArchive(
     return null;
   }
 
+  const avatar = await packageAvatar({
+    avatar: suitePackage.suite.avatar,
+    installedAssetsById,
+    manifestAssets,
+    payloads,
+    packagedAssetsByUserAssetId,
+    driver,
+  });
+  if (suitePackage.suite.avatar && !avatar) return null;
+
   // Canonical groups and routes are the v2 manifest truth. Group ids,
   // material ids and route relations survive the roundtrip unchanged;
   // only local user asset ids are rewritten to package asset ids.
@@ -144,6 +155,7 @@ export async function exportActivePetSuitePackageArchive(
       actionGroups: portableActionGroups,
       actionRoutes,
       galleryItems,
+      ...(avatar ? { avatar } : {}),
       ...(suitePackage.suite.aiPersona ? { aiPersona: suitePackage.suite.aiPersona } : {}),
     },
     assets: manifestAssets,
@@ -160,6 +172,35 @@ export async function exportActivePetSuitePackageArchive(
 
   const archiveBytes = await serializePetSuitePackageArchive(bundle);
   return archiveBytes.byteLength > 0 ? archiveBytes : null;
+}
+
+async function packageAvatar({
+  avatar,
+  installedAssetsById,
+  manifestAssets,
+  payloads,
+  packagedAssetsByUserAssetId,
+  driver,
+}: {
+  avatar: PetSuiteAvatar | undefined;
+  installedAssetsById: Map<string, InstalledUserAssetEntry>;
+  manifestAssets: PetSuitePackageManifestAssets;
+  payloads: PetSuitePackageAssetPayloads;
+  packagedAssetsByUserAssetId: Map<string, string>;
+  driver: PetSuitePackageExportDriver;
+  }): Promise<PetSuiteAvatar<{ type: 'system' | 'package'; assetId: string }> | undefined> {
+  if (!avatar) return undefined;
+  const packageRef = async (ref: SuiteAssetRef): Promise<SuiteAssetRef | { type: 'package'; assetId: string } | null> =>
+    packageMaterialPoolAssetRef({ ref, installedAssetsById, manifestAssets, payloads, packagedAssetsByUserAssetId, driver });
+  const assetRef = await packageRef(avatar.assetRef);
+  if (!assetRef) return undefined;
+  let source: NonNullable<PetSuiteAvatar<{ type: 'system' | 'package'; assetId: string }>['source']> | undefined;
+  if (avatar.source) {
+    const sourceRef = await packageRef(avatar.source.assetRef);
+    if (!sourceRef) return undefined;
+    source = { assetRef: sourceRef as { type: 'system' | 'package'; assetId: string }, crop: { ...avatar.source.crop } };
+  }
+  return { schemaVersion: 1, assetRef: assetRef as { type: 'system' | 'package'; assetId: string }, ...(source ? { source } : {}) };
 }
 
 async function packageActionGroupsV2({

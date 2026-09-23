@@ -58,5 +58,6 @@ export async function mountConsoleView(root: HTMLElement): Promise<void> {
 		bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
 		installedAssetStoreIndex: context.installedAssetStoreIndex,
 		installedAssetRegistry: context.installedAssetRegistry,
+		appDataAssetStoreDriver: context.appDataAssetStoreDriver,
 	});
 }

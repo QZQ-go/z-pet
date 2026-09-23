@@ -28,6 +28,7 @@ import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { PetPreferences } from "../state/pet-preferences";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 
 export type PetChatBootstrapMode = "ai";
@@ -49,6 +50,8 @@ export interface MountDefaultPetChatAppOptions {
 	/** 注入的 preferences 读取上下文（测试用）；缺省走 bootstrapPetPreferences。 */
 	petPreferencesStorage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 	petPreferencesRepositoryService?: PetPreferencesRepositoryService;
+	/** Installed user assets used to resolve suite-owned avatar refs. */
+	installedAssetRegistry?: InstalledAssetRegistry;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 }
 
@@ -59,6 +62,7 @@ export interface MountDefaultPetChatAppResult {
 	async function createLazyDefaultPetChatAiResponder(
 		aiSettings: AiSettingsSnapshot,
 		preferencesService?: PetPreferencesRepositoryService,
+		installedAssetRegistry?: InstalledAssetRegistry,
 	): Promise<PetChatResponder> {
 		const { createDefaultPetChatAiResponder } = await import(
 			"./pet-chat-ai-responder"
@@ -67,6 +71,7 @@ export interface MountDefaultPetChatAppResult {
 		return createDefaultPetChatAiResponder({
 			aiSettings,
 			petPreferencesSnapshot: preferencesService?.getSnapshot() ?? undefined,
+			installedAssetRegistry,
 		});
 	}
 
@@ -202,13 +207,14 @@ async function resolveDefaultPreferencesContext(
 
 function resolveCompanionIdentityFromSnapshot(
 	preferences: PetPreferences | null,
+	installedAssetRegistry: InstalledAssetRegistry = {},
 ) {
 	if (!preferences) {
 		return undefined;
 	}
 
 	try {
-		const companionIdentity = resolveActiveSuiteCompanionIdentity(preferences);
+		const companionIdentity = resolveActiveSuiteCompanionIdentity(preferences, installedAssetRegistry);
 
 		return {
 			name: companionIdentity.name,
@@ -223,9 +229,10 @@ function resolveCompanionIdentityFromSnapshot(
 function subscribeDefaultCompanionIdentity(
 	preferencesService: PetPreferencesRepositoryService,
 	controller: PetChatAppController,
+	installedAssetRegistry: InstalledAssetRegistry = {},
 ): () => void {
 	return preferencesService.subscribe((nextPreferences) => {
-		const companionIdentity = resolveCompanionIdentityFromSnapshot(nextPreferences);
+		const companionIdentity = resolveCompanionIdentityFromSnapshot(nextPreferences, installedAssetRegistry);
 
 		if (companionIdentity) {
 			controller.setCompanionIdentity(companionIdentity);
@@ -263,7 +270,7 @@ export async function mountDefaultPetChatApp(
 		// Creation is lazy: an unconfigured chat window must not initialize an AI request.
 		return options.createResponder
 			? options.createResponder(settings)
-			: createLazyDefaultPetChatAiResponder(settings, preferencesService);
+			: createLazyDefaultPetChatAiResponder(settings, preferencesService, options.installedAssetRegistry);
 	};
 	const controller = mountPetChatApp(root, {
 		createResponder: dynamicCreateResponder,
@@ -271,7 +278,10 @@ export async function mountDefaultPetChatApp(
 		requireAiConfiguration: true,
 		readCredentialStatus: options.readCredentialStatus ?? readAiCredentialStatus,
 		routeCapability: options.routeCapability,
-		companionIdentity: resolveCompanionIdentityFromSnapshot(preferencesService?.getSnapshot() ?? null),
+		companionIdentity: resolveCompanionIdentityFromSnapshot(
+			preferencesService?.getSnapshot() ?? null,
+			options.installedAssetRegistry,
+		),
 		onPetEmotionSuggested: options.onPetEmotionSuggested,
 		onPetActionSuggested: options.onPetActionSuggested,
 		onPresenceFeedback: options.onPresenceFeedback,
@@ -281,7 +291,7 @@ export async function mountDefaultPetChatApp(
 		companionStageSnapshot: resolveDefaultCompanionStageSnapshot(options),
 	});
 	if (preferencesService) {
-		subscribeDefaultCompanionIdentity(preferencesService, controller);
+		subscribeDefaultCompanionIdentity(preferencesService, controller, options.installedAssetRegistry);
 	}
 	return { mode: "ai" };
 }

@@ -26,6 +26,7 @@ import {
 import type { PetChatResponder } from './pet-chat-app';
 import { resolveActiveSuiteCompanionIdentity } from '../state/pet-suite-companion-identity';
 import type { PetPreferences } from '../state/pet-preferences';
+import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 
 export type PetChatIdFactory = () => string;
 
@@ -62,6 +63,7 @@ export interface CreateDefaultPetChatAiResponderInput {
   suppressPersona?: boolean;
   /** 发送边界捕获的 canonical snapshot；由 bootstrap 的 repository service 提供。 */
   petPreferencesSnapshot?: PetPreferences;
+  installedAssetRegistry?: InstalledAssetRegistry;
   createId?: PetChatIdFactory;
 }
 
@@ -134,7 +136,7 @@ export async function createDefaultPetChatAiResponder(
     ? undefined
     : input.petPreferencesSnapshot;
   const companionIdentity = petPreferences
-    ? resolveActiveSuiteCompanionIdentity(petPreferences)
+    ? resolveActiveSuiteCompanionIdentity(petPreferences, input.installedAssetRegistry)
     : undefined;
 
   return createPetChatAiResponder({

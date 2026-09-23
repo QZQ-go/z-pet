@@ -11,15 +11,18 @@ import { createDefaultPetBootstrapContext } from "./default-pet-context";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { PetPreferences } from "../state/pet-preferences";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 
 export async function mountChatView(root: HTMLElement): Promise<void> {
 	const { mountDefaultPetChatApp } = await import("../chat/pet-chat-bootstrap");
 	const handoffId = new URL(window.location.href).searchParams.get("handoffId") ?? undefined;
 	let companionStageSnapshot: PetChatCompanionStageSnapshot | undefined;
 	let preferencesRepositoryService: PetPreferencesRepositoryService | undefined;
+	let installedAssetRegistry: InstalledAssetRegistry | undefined;
 
 	try {
 		const context = await createDefaultPetBootstrapContext();
+		installedAssetRegistry = context.installedAssetRegistry;
 		const preferencesBootstrap = await bootstrapPetPreferences({
 			installedAssetRegistry: context.installedAssetRegistry,
 		});
@@ -56,6 +59,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	await mountDefaultPetChatApp(root, {
 		companionStageSnapshot,
 		petPreferencesRepositoryService: preferencesRepositoryService,
+		installedAssetRegistry,
 		onPetActionSuggested(event) {
 			return emitPetChatActionSuggested(event)
 				.then((result) => {

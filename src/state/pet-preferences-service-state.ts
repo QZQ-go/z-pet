@@ -10,6 +10,7 @@ import { updatePetActionGroupState } from '../suite/pet-action-group-updates';
 import {
   clonePetAiPersona,
 } from '../ai/pet-ai-persona';
+import { clonePetSuiteAvatar } from './pet-suite-avatar';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
@@ -214,6 +215,7 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
+    ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
     ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
   };
 }
@@ -359,6 +361,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
     removedActionEditorActionGroupIds: [...(preferences.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(preferences.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(preferences.galleryItems),
+    ...(getActiveSuite(preferences).avatar ? { avatar: clonePetSuiteAvatar(getActiveSuite(preferences).avatar!) } : {}),
     performancePowerMode: preferences.performancePowerMode,
     rendererPreference: preferences.rendererPreference,
     ...(preferences.aiPersona ? { aiPersona: clonePetAiPersona(preferences.aiPersona) } : {}),
@@ -378,6 +381,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
         removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
         triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
         galleryItems: cloneGalleryItems(suite.galleryItems),
+        ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
         ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
       })),
     },

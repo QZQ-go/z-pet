@@ -56,6 +56,13 @@ export {
   sanitizePetPreferences,
 } from './pet-preferences-migration';
 export {
+  arePetSuiteAvatarsEqual,
+  clonePetSuiteAvatar,
+  isPetSuiteAvatarCropSquare,
+  sanitizePetSuiteAvatar,
+  sanitizePetSuiteAvatarCrop,
+} from './pet-suite-avatar';
+export {
   exportActivePetSuitePackage,
   importPetSuitePackage,
 } from './pet-preferences-suite-package';
@@ -95,6 +102,8 @@ export type {
   PetRendererPreference,
   PetPreferencesLoadOptions,
   PetSuite,
+  PetSuiteAvatar,
+  PetSuiteAvatarCrop,
   PetSuiteLibrary,
   PetSuitePackage,
   PetSuitePolicy,

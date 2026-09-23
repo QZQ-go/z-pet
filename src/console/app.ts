@@ -16,6 +16,7 @@ import {
 } from "../chat/pet-chat-history-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import {
 	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	type InstalledAssetStoreIndex,
@@ -94,6 +95,7 @@ interface MountPetConsoleAppOptions {
 	suitePackageImporter?: PetSuitePackageImporter;
 	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 	licenseNoticesRevealer?: () => Promise<void>;
 }
 
@@ -141,6 +143,7 @@ export async function mountPetConsoleApp(
 		suitePackageImporter = createDefaultSuitePackageImporter(),
 		installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 		installedAssetRegistry,
+		appDataAssetStoreDriver,
 		licenseNoticesRevealer = revealBundledLicenseNotices,
 	}: MountPetConsoleAppOptions,
 ): Promise<() => void> {
@@ -216,6 +219,7 @@ export async function mountPetConsoleApp(
 	const preferencesState = createConsolePreferencesState({
 		appearance,
 		preferences: preferencesRepositoryService.getSnapshot()!,
+		installedAssetRegistry,
 	});
 	const aiSettingsState = createConsoleAiSettingsState(
 		aiSettingsStore.getSnapshot(),
@@ -308,6 +312,7 @@ export async function mountPetConsoleApp(
 				appearance,
 				bundledGalleryItems,
 				installedAssetRegistry,
+				appDataAssetStoreDriver,
 				preferencesService,
 				preferencesRepositoryService,
 				preferencesStorage,

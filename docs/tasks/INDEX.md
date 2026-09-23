@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0071](./verifying/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-23 |
 | [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-21 |
 | [ZP-2026-0049](./verifying/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-18 |
 | [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
@@ -33,7 +34,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0071](./ready/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-23 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
 | [ZP-2026-0065](./ready/ZP-2026-0065-hatch-transparent-bounds-false-positive.md) | Hatch 抠图产物被透明边界判定误判为贴边 | 2026-09-21 |

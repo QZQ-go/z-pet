@@ -82,6 +82,7 @@ import type {
   SuiteAppearanceRefs,
   SuiteAssetRef,
 } from './pet-preferences-types';
+import { clonePetSuiteAvatar, sanitizePetSuiteAvatar } from './pet-suite-avatar';
 
 export interface PetPreferencesCandidate {
   petScale?: unknown;
@@ -99,6 +100,7 @@ export interface PetPreferencesCandidate {
   triggerBindings?: unknown;
   galleryItems?: unknown;
   aiPersona?: unknown;
+  avatar?: unknown;
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
   performancePowerMode?: unknown;
@@ -430,7 +432,8 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     preferences.actionGroupMaterialPools === undefined &&
     preferences.removedActionEditorActionGroupIds === undefined &&
     preferences.galleryItems === undefined &&
-    preferences.aiPersona === undefined
+    preferences.aiPersona === undefined &&
+    preferences.avatar === undefined
   ) {
     return createDefaultTemplateSeededSuite();
   }
@@ -485,6 +488,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
       migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(preferences.triggerBindings, preferences.actionGroups),
     }),
     galleryItems: [],
+    ...(sanitizePetSuiteAvatar(preferences.avatar) ? { avatar: sanitizePetSuiteAvatar(preferences.avatar) } : {}),
     aiPersona: sanitizePetAiPersona(preferences.aiPersona),
   });
 }
@@ -643,6 +647,9 @@ function sanitizeSuite(
   const fallbackAiPersona = candidate.aiPersona === undefined && fallback.id === id
     ? fallback.aiPersona
     : undefined;
+  const fallbackAvatar = candidate.avatar === undefined && fallback.id === id
+    ? fallback.avatar
+    : undefined;
   const nextProvenance = resolveTemplateSeededProvenanceAfterDefaultBackfill(
     provenance,
     shouldBackfillThinkingBinding,
@@ -699,6 +706,9 @@ function sanitizeSuite(
       : shouldBackfillDefaultSystemAssets
         ? createDefaultSystemSuiteGalleryItems(id)
         : cloneGalleryItems(fallback.galleryItems),
+    ...(sanitizePetSuiteAvatar(candidate.avatar ?? fallbackAvatar)
+      ? { avatar: sanitizePetSuiteAvatar(candidate.avatar ?? fallbackAvatar) }
+      : {}),
     ...createOptionalAiPersonaPatch(candidate.aiPersona ?? fallbackAiPersona, {
       dropDefaultPersona: provenance.type !== 'template-seeded',
     }),
@@ -834,6 +844,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     removedActionEditorActionGroupIds: [...(actionGroupsV2Projection?.removedActionEditorActionGroupIds ?? suite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(triggerBindings ?? suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
+    ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
     ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
   };
 }
@@ -906,6 +917,11 @@ export function synchronizeSuiteLibraryInput(
             });
 
             const aiPersonaPatch = createOptionalAiPersonaPatch(preferences.aiPersona ?? suite.aiPersona);
+            const avatarPatch = preferences.avatar === undefined
+              ? {}
+              : (sanitizePetSuiteAvatar(preferences.avatar)
+                ? { avatar: sanitizePetSuiteAvatar(preferences.avatar) }
+                : { avatar: undefined });
 
             return {
               ...suite,
@@ -927,6 +943,7 @@ export function synchronizeSuiteLibraryInput(
               removedActionEditorActionGroupIds,
               triggerBindings: sanitizePetTriggerBindings(preferences.triggerBindings, suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
               galleryItems: normalizeSuiteGalleryItems(suite.galleryItems, suite.id),
+              ...avatarPatch,
               ...aiPersonaPatch,
             };
           })()

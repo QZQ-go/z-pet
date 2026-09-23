@@ -15,6 +15,7 @@ import {
   type PetGalleryItem,
   type PetPreferences,
   type PetSuite,
+  type PetSuiteAvatar,
   type PetPreferencesLoadOptions,
   type PetRendererPreference,
   type PetWindowPosition,
@@ -84,6 +85,7 @@ export interface PetPreferencesService {
   deleteGalleryItem(itemId: string): PetPreferences;
   setGallerySystemItemName(itemId: string, name: string): PetPreferences;
   setActiveSuitePersona(aiPersona: PetAiPersona): PetPreferences;
+  setActiveSuiteAvatar(avatar: PetSuiteAvatar | undefined): PetPreferences;
   resetSurfaceEditablePreferences(): PetPreferences;
 }
 
@@ -626,6 +628,9 @@ export function createPetPreferencesService({
     },
     setActiveSuitePersona(aiPersona) {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { aiPersona }));
+    },
+    setActiveSuiteAvatar(avatar) {
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { avatar }));
     },
     resetSurfaceEditablePreferences() {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {

@@ -46,6 +46,7 @@ import type {
   PetPreferences,
   PetRendererPreference,
   PetSuite,
+  PetSuiteAvatar,
 } from './pet-preferences-types';
 
 /**
@@ -97,6 +98,7 @@ export interface PetPreferencesOperations {
   deleteGalleryItem(itemId: string): Promise<PetPreferencesSubmitOutcome>;
   setGallerySystemItemName(itemId: string, name: string): Promise<PetPreferencesSubmitOutcome>;
   setActiveSuitePersona(aiPersona: PetAiPersona): Promise<PetPreferencesSubmitOutcome>;
+  setActiveSuiteAvatar(avatar: PetSuiteAvatar | undefined): Promise<PetPreferencesSubmitOutcome>;
   resetSurfaceEditablePreferences(): Promise<PetPreferencesSubmitOutcome>;
 }
 
@@ -679,6 +681,11 @@ export function createPetPreferencesOperations(
     setActiveSuitePersona(aiPersona) {
       return activeSuitePlan('set-active-suite-persona', { aiPersona }, (current) =>
         updateActiveSuite(current, { aiPersona }),
+      );
+    },
+    setActiveSuiteAvatar(avatar) {
+      return activeSuitePlan('set-active-suite-avatar', { avatar: avatar ?? null }, (current) =>
+        updateActiveSuite(current, { avatar }),
       );
     },
 

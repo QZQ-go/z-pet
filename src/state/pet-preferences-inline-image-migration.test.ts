@@ -10,6 +10,8 @@ import {
 	DEFAULT_INLINE_IMAGE_MIGRATION_LIMITS,
 } from './pet-preferences-inline-image-migration';
 import type { PetPreferences } from './pet-preferences-types';
+import petXiaozAvatarUrl from '../assets/pet-xiaoz-avatar.webp';
+import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
 
 // 1x1 透明 PNG
 const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -90,7 +92,7 @@ function suiteWithInlineImages(options: {
 }
 
 describe('countInlineImages', () => {
-	it('counts data URLs in gallery, appearance, and action groups only', () => {
+	it('counts data URLs and legacy avatar candidates across suite fields', () => {
 		const preferences = preferencesWithSuites([
 			suiteWithInlineImages({ gallerySrc: PNG_DATA_URL, appearanceSrc: PNG_DATA_URL }),
 		]);
@@ -223,7 +225,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 		expect(migrated).toBe(preferences);
 	});
 
-	it('records persona avatar as a violation without altering it', async () => {
+	it('migrates a legacy persona data URL into an independent suite avatar', async () => {
 		const driver = createMemoryDriver();
 		const preferences = preferencesWithSuites([
 			suiteWithInlineImages({
@@ -241,11 +243,75 @@ describe('migrateInlineImagesToAssetStore', () => {
 
 		const { preferences: migrated, report } = await migrateInlineImagesToAssetStore(preferences, driver);
 
+		expect(report.violations).toEqual([]);
+		expect(report.installedCount).toBe(1);
+		expect(migrated.suiteLibrary.suites[0].avatar?.assetRef.type).toBe('user');
+		expect(migrated.suiteLibrary.suites[0].avatar?.assetRef.assetId).toMatch(
+			/^user:imported\/legacy-preferences\//,
+		);
+		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBeUndefined();
+	});
+
+	it('keeps unknown legacy avatar URLs for retry and never guesses a default', async () => {
+		const driver = createMemoryDriver();
+		const preferences = preferencesWithSuites([suiteWithInlineImages({ gallerySrc: PNG_DATA_URL })]);
+		preferences.suiteLibrary.suites[0].aiPersona = {
+			schemaVersion: 1,
+			identity: { name: '自定义', avatarSrc: '/assets/unknown-avatar.webp' },
+			speechStyle: { tone: '' },
+			soul: { coreTraits: [] },
+			memories: [],
+			preferences: [],
+		} as PetPreferences['suiteLibrary']['suites'][number]['aiPersona'];
+
+		const { preferences: migrated, report } = await migrateInlineImagesToAssetStore(preferences, driver);
+
 		expect(report.violations).toContainEqual({
 			location: 'suite:suite-1:persona-avatar',
-			reason: 'persona-avatar-not-migratable',
+			reason: 'persona-avatar-unknown',
 		});
-		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBe(PNG_DATA_URL);
+		expect(migrated.suiteLibrary.suites[0].avatar).toBeUndefined();
+		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBe('/assets/unknown-avatar.webp');
+	});
+
+	it('maps the confirmed default template avatar to its stable system ref', async () => {
+		const driver = createMemoryDriver();
+		const suite = createDefaultTemplateSeededSuite();
+		suite.avatar = undefined;
+		suite.aiPersona = {
+			...suite.aiPersona!,
+			identity: { ...suite.aiPersona!.identity, avatarSrc: petXiaozAvatarUrl },
+		};
+		const preferences = preferencesWithSuites([suite]);
+
+		const { preferences: migrated, report } = await migrateInlineImagesToAssetStore(preferences, driver);
+
+		expect(report.violations).toEqual([]);
+		expect(report.installedCount).toBe(0);
+		expect(migrated.suiteLibrary.suites[0].avatar).toEqual({
+			schemaVersion: 1,
+			assetRef: { type: 'system', assetId: 'default-pet/avatar' },
+		});
+		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBeUndefined();
+	});
+
+	it('drops the known default fallback from a non-template suite', async () => {
+		const driver = createMemoryDriver();
+		const preferences = preferencesWithSuites([suiteWithInlineImages({ gallerySrc: PNG_DATA_URL })]);
+		preferences.suiteLibrary.suites[0].aiPersona = {
+			schemaVersion: 1,
+			identity: { name: '自定义', avatarSrc: petXiaozAvatarUrl },
+			speechStyle: { tone: '' },
+			soul: { coreTraits: [] },
+			memories: [],
+			preferences: [],
+		} as PetPreferences['suiteLibrary']['suites'][number]['aiPersona'];
+
+		const { preferences: migrated, report } = await migrateInlineImagesToAssetStore(preferences, driver);
+
+		expect(report.violations).toEqual([]);
+		expect(migrated.suiteLibrary.suites[0].avatar).toBeUndefined();
+		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBeUndefined();
 	});
 
 	it('is idempotent across repeated runs for the same content', async () => {

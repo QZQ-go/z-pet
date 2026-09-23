@@ -25,6 +25,7 @@ export interface PetPreferences {
   removedActionEditorActionGroupIds?: string[];
   triggerBindings: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
+  avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
   gallerySystemItemNames: Record<string, string>;
   dividerPercent: number;
@@ -51,6 +52,7 @@ export interface PetSuite {
   removedActionEditorActionGroupIds?: string[];
   triggerBindings?: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
+  avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
 }
 
@@ -74,6 +76,27 @@ export type SuiteAssetRef =
   | { type: 'user'; assetId: string };
 
 export type SuiteAppearanceRefs = Partial<Record<PetVisualSlot, SuiteAssetRef>>;
+
+/**
+ * Suite-owned avatar metadata.  The finished square image is the only
+ * required display value; source/crop are retained so the editor can be
+ * reopened without silently following a later idle-image change.
+ */
+export interface PetSuiteAvatar<TRef = SuiteAssetRef> {
+  schemaVersion: 1;
+  assetRef: TRef;
+  source?: {
+    assetRef: TRef;
+    crop: PetSuiteAvatarCrop;
+  };
+}
+
+export interface PetSuiteAvatarCrop {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 export interface PetActionGroupMaterialPool {
   actionGroupId: string;
@@ -134,6 +157,7 @@ export interface PetPortableSuite {
   removedActionEditorActionGroupIds?: string[];
   triggerBindings?: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
+  avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
 }
 
@@ -147,7 +171,7 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'suiteLibrary' | 'localAppState'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
@@ -160,6 +184,7 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
   removedActionEditorActionGroupIds?: string[];
   triggerBindings?: PetTriggerBindings;
   galleryItems?: PetGalleryItem[];
+  avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
   gallerySystemItemNames?: Record<string, string>;
   performancePowerMode?: PetPerformancePowerMode;

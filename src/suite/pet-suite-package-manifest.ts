@@ -11,6 +11,7 @@ import { sanitizePetAiPersona } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import {
   type PetPortableSuite,
+  type PetSuiteAvatar,
   type SuiteAssetRef,
   sanitizeSchedulerConfig,
   sanitizeSuiteAssetRefs,
@@ -37,6 +38,7 @@ export type PetSuitePackageAssetRef = SuiteAssetRef | {
 };
 
 export type PetSuitePackageAppearanceRefs = Partial<Record<PetVisualSlot, PetSuitePackageAssetRef>>;
+export type PetSuitePackageAvatar = PetSuiteAvatar<PetSuitePackageAssetRef>;
 
 export interface PetSuitePackageManifestGalleryItem {
   id: string;
@@ -107,11 +109,13 @@ export interface PetSuitePackageManifestSuite
     | 'removedActionEditorActionGroupIds'
     | 'triggerBindings'
     | 'galleryItems'
+    | 'avatar'
   > {
   appearanceRefs: PetSuitePackageAppearanceRefs;
   actionGroups: PetSuiteActionGroupsV2Portable;
   actionRoutes: PetActionRoutesV1;
   galleryItems: PetSuitePackageManifestGalleryItem[];
+  avatar?: PetSuitePackageAvatar;
 }
 
 export interface PetSuitePackageManifest {
@@ -375,6 +379,9 @@ function sanitizeManifestSuite(
     ? undefined
     : sanitizePetAiPersona(candidate.aiPersona);
 
+  const avatar = sanitizeManifestAvatar(candidate.avatar, assets);
+  if (candidate.avatar !== undefined && !avatar) return null;
+
   return {
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
@@ -387,8 +394,37 @@ function sanitizeManifestSuite(
     actionGroups,
     actionRoutes,
     galleryItems,
+    ...(avatar ? { avatar } : {}),
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
   };
+}
+
+function sanitizeManifestAvatar(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageAvatar | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const candidate = value as Partial<PetSuitePackageAvatar>;
+  if (candidate.schemaVersion !== 1) return undefined;
+  const assetRef = sanitizeManifestActionAssetRef(candidate.assetRef, assets);
+  if (!assetRef) return undefined;
+  if (candidate.source === undefined) return { schemaVersion: 1, assetRef };
+  if (!candidate.source || typeof candidate.source !== 'object') return undefined;
+  const sourceRef = sanitizeManifestActionAssetRef(candidate.source.assetRef, assets);
+  const crop = candidate.source.crop;
+  if (!sourceRef || !crop || typeof crop !== 'object') return undefined;
+  const { x, y, width, height } = crop as unknown as Record<string, unknown>;
+  if (![x, y, width, height].every((entry) => typeof entry === 'number' && Number.isFinite(entry))) {
+    return undefined;
+  }
+  const nx = x as number;
+  const ny = y as number;
+  const nwidth = width as number;
+  const nheight = height as number;
+  if (nx < 0 || ny < 0 || nwidth <= 0 || nheight <= 0 || nx + nwidth > 1 + Number.EPSILON || ny + nheight > 1 + Number.EPSILON) {
+    return undefined;
+  }
+  return { schemaVersion: 1, assetRef, source: { assetRef: sourceRef, crop: { x: nx, y: ny, width: nwidth, height: nheight } } };
 }
 
 function sanitizeManifestActionGroupsV2(

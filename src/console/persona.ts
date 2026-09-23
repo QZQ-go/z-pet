@@ -1,8 +1,4 @@
-import {
-	createDefaultPetAiPersona,
-	sanitizePetAiPersona,
-	type PetAiPersona,
-} from "../ai/pet-ai-persona";
+import { sanitizePetAiPersona, type PetAiPersona } from "../ai/pet-ai-persona";
 import {
 	resolveAssetForSlot,
 	type PetAppearanceConfig,
@@ -82,11 +78,7 @@ export function resolvePetTraitsAvatarSrc(traitsDraft: PetTraitsDraft): string {
 export function resolvePetTraitsDisplayAvatarSrc(
 	traitsDraft: PetTraitsDraft,
 ): string {
-	return (
-		resolvePetTraitsAvatarSrc(traitsDraft) ||
-		createDefaultPetAiPersona().identity.avatarSrc?.trim() ||
-		""
-	);
+	return resolvePetTraitsAvatarSrc(traitsDraft);
 }
 
 function resolvePetTraitsDetailValue(value: string): string {
@@ -282,7 +274,9 @@ export function renderPetTraitsPanel({
 														accept="image/png,image/webp,image/jpeg"
 													/>
 												</span>
-												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
+														<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
+														<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-edit>编辑头像</button>
+														<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-use-idle>使用当前人设图</button>
 												<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
 											</div>
 										</div>

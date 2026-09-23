@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-23（头像归属与当前缺口核对）
+> 最后更新：2026-09-23（头像 suite 边界与迁移落地）
 > 更新触发：桌宠套组、套组图库空间、套组切换、套组导入导出、跨用户分享、头像展示身份、AI 配置或敏感凭据边界变化
 
 ## 职责
@@ -90,7 +90,7 @@
 
 这些数据共同定义一只桌宠的身份和表现，应被视为套组事实。
 
-头像归属已明确为 suite-scoped，但当前实现仍把它放在 `aiPersona.identity.avatarSrc`，没有独立资产模型。控制台还会将空头像回退为默认小 Z，违背套组独立性的产品目标。独立 `avatar`、缺失留空、裁切、迁移和分享包资源闭环由 [ZP-2026-0071](../../tasks/ready/ZP-2026-0071-suite-avatar-crop-and-portability.md) 承接；这是已确认的实现缺口，本文 `done` 不表示该后续任务已经完成。
+头像归属属于 suite-scoped。当前实现使用独立的 `PetSuite.avatar` 资产引用和 crop 元数据；空头像保持缺失，不回退为默认小 Z。头像成品与 source 随套组复制、分享包、备份和 GC 生命周期处理，旧 `aiPersona.identity.avatarSrc` 只作为可重试迁移输入。实现记录见 [ZP-2026-0071](../../tasks/verifying/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
 
 ### App-scoped Data
 

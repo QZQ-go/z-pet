@@ -1,6 +1,7 @@
 import {
   clonePetAiPersona,
 } from '../ai/pet-ai-persona';
+import { clonePetSuiteAvatar } from './pet-suite-avatar';
 import {
   clampDividerPercent,
   clampPetScale,
@@ -89,6 +90,7 @@ export function projectPreferencesFromSuiteLibrary(
     removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(activeSuite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(activeSuiteGalleryItems),
+    ...(activeSuite.avatar ? { avatar: clonePetSuiteAvatar(activeSuite.avatar) } : {}),
     ...(activeSuite.aiPersona ? { aiPersona: clonePetAiPersona(activeSuite.aiPersona) } : {}),
     gallerySystemItemNames: { ...projectedLocalAppState.gallerySystemItemNames },
     dividerPercent: projectedLocalAppState.dividerPercent,

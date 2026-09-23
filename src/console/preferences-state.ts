@@ -1,6 +1,7 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { createConsolePreferencesProjection } from "./preferences-projection";
 import type { PetTraitsDraft } from "./persona";
 
@@ -25,14 +26,17 @@ export interface ConsolePreferencesStateController {
 export function createConsolePreferencesState({
 	appearance,
 	preferences,
+	installedAssetRegistry,
 }: {
 	appearance: PetAppearanceConfig;
 	preferences: PetPreferences;
+	installedAssetRegistry?: InstalledAssetRegistry;
 }): ConsolePreferencesStateController {
 	let currentPreferences = preferences;
 	let { appearanceConfig, traitsDraft } = createConsolePreferencesProjection({
 		appearance,
 		preferences: currentPreferences,
+		installedAssetRegistry,
 	});
 	let isApplyingLocalPreferenceWrite = false;
 
@@ -41,6 +45,7 @@ export function createConsolePreferencesState({
 		const projection = createConsolePreferencesProjection({
 			appearance,
 			preferences: currentPreferences,
+			installedAssetRegistry,
 		});
 
 		appearanceConfig = projection.appearanceConfig;

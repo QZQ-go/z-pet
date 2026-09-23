@@ -45,6 +45,14 @@ export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[
     return assetIds;
   }, appearanceAssetIds);
 
+  const avatarAssetIds = [...galleryAssetIds];
+  const avatar = manifest.suite.avatar;
+  for (const ref of [avatar?.assetRef, avatar?.source?.assetRef]) {
+    if (ref?.type === 'package' && !avatarAssetIds.includes(ref.assetId)) {
+      avatarAssetIds.push(ref.assetId);
+    }
+  }
+
   return manifest.suite.actionGroups.groups.reduce<string[]>((assetIds, actionGroup) => {
     for (const material of actionGroup.visual.materialPool.materials) {
       if (material.assetRef.type === 'package' && !assetIds.includes(material.assetRef.assetId)) {
@@ -53,7 +61,7 @@ export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[
     }
 
     return assetIds;
-  }, galleryAssetIds);
+  }, avatarAssetIds);
 }
 
 export function validatePackageAssetPayload(

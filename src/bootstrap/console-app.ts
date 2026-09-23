@@ -9,6 +9,7 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
+import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { mountPetConsoleApp } from "../console/app";
 import { resolveWithBootstrapTimeout } from "./bootstrap-timeout";
 
@@ -17,6 +18,7 @@ export interface MountDefaultPetConsoleAppOptions {
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	installedAssetRegistry: InstalledAssetRegistry;
+	appDataAssetStoreDriver?: AppDataAssetStoreDriver;
 }
 
 export async function mountDefaultPetConsoleApp(
@@ -53,6 +55,7 @@ export async function mountDefaultPetConsoleApp(
 		bundledGalleryItems: options.bundledGalleryItems,
 		installedAssetStoreIndex: options.installedAssetStoreIndex,
 		installedAssetRegistry: options.installedAssetRegistry,
+		...(options.appDataAssetStoreDriver ? { appDataAssetStoreDriver: options.appDataAssetStoreDriver } : {}),
 		aiSettingsStore,
 		aiCredentialStore,
 	});

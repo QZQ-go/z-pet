@@ -26,6 +26,7 @@ import {
 	type PetSuitePackageAppearanceRefs,
 	type PetSuitePackageAssetRef,
 	type PetSuitePackageManifestGalleryItem,
+	type PetSuitePackageManifest,
 	type PetSuitePackageManifestIssue,
 	type PetSuiteActionGroupsV2Portable,
 } from "./pet-suite-package-manifest";
@@ -256,6 +257,9 @@ export async function importPetSuitePackageBundleWithResult(
 				actionRoutes: bundle.manifest.suite.actionRoutes,
 				createdActionGroups: [],
 				galleryItems: bundle.manifest.suite.galleryItems,
+				...(bundle.manifest.suite.avatar
+					? { avatar: rewritePackageAvatar(bundle.manifest.suite.avatar, installedAssetIds) }
+					: {}),
 				...(bundle.manifest.suite.aiPersona ? { aiPersona: bundle.manifest.suite.aiPersona } : {}),
 			},
 		},
@@ -479,6 +483,22 @@ function rewritePackageAssetRef(
 	}
 
 	return ref.type === "system" ? ref : undefined;
+}
+
+function rewritePackageAvatar(
+	avatar: NonNullable<PetSuitePackageManifest['suite']['avatar']>,
+	installedAssetIds: Record<string, string>,
+) {
+	const assetRef = rewritePackageAssetRef(avatar.assetRef, installedAssetIds);
+	if (!assetRef) return undefined;
+	if (!avatar.source) return { schemaVersion: 1 as const, assetRef };
+	const sourceRef = rewritePackageAssetRef(avatar.source.assetRef, installedAssetIds);
+	if (!sourceRef) return undefined;
+	return {
+		schemaVersion: 1 as const,
+		assetRef,
+		source: { assetRef: sourceRef, crop: { ...avatar.source.crop } },
+	};
 }
 
 function createInstalledAssetIdMap(
