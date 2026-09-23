@@ -19,7 +19,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0068](./doing/ZP-2026-0068-action-chain-portable-contract.md) | Portable Action Chain Contract for Shared Pet Suites | 2026-09-23 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-20 |
 | [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-09-16 |
@@ -59,6 +58,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0068](./done/ZP-2026-0068-action-chain-portable-contract.md) | Portable Action Chain Contract for Shared Pet Suites | 2026-09-23 |
 | [ZP-2026-0070](./done/ZP-2026-0070-legacy-preferences-read-path-removal.md) | 删除 legacy preferences 自动迁移读取路径，收敛为手动运维通道 | 2026-09-23 |
 | [ZP-2026-0064](./done/ZP-2026-0064-windows-nsis-ci-and-single-instance.md) | Windows NSIS CI 实构建与单实例保护 | 2026-09-22 |
 | [ZP-2026-0067](./done/ZP-2026-0067-preferences-app-data-persistence.md) | Preferences 统一 AppLocalData 持久化与 WebView origin 迁移 | 2026-09-22 |

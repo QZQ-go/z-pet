@@ -12,7 +12,7 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: ZP-2026-0005；ZP-2026-0013；ZP-2026-0066
-Related: docs/architecture/runtime/pet-action-group-contract.done.md；docs/architecture/assets/pet-suite-package-and-asset-store.done.md
+Related: docs/architecture/runtime/pet-action-group-contract.done.md；docs/architecture/runtime/pet-action-chain-development.done.md；docs/architecture/assets/pet-suite-package-and-asset-store.done.md
 
 # Portable Action Chain Contract for Shared Pet Suites
 
@@ -139,7 +139,31 @@ type PetSuitePackageManifestV2 = {
 - Phase 2 已完成：`.zpet` v2 canonical manifest 落地（`PetSuitePackageManifestSuite` 携带 `actionGroups: PetSuiteActionGroupsV2Portable` + `actionRoutes`，material 含 id/weight/tags，包内引用仅 `package`/`system`）；导出链路序列化 canonical groups/routes 并保留稳定 ID；导入链路只接受 v2，`diagnosePetSuitePackageManifest` 对旧版本、缺 routes、悬空 group、未知 token 给出可解释失败（`legacy-package-version` / `missing-action-routes` / `invalid-action-routes`），控制台对旧包提示使用转换脚本；`importPetSuitePackage` 保留 canonical `actionGroupsV2`/`actionRoutes`，不再用 legacy 字段二次投影覆盖。
 - Phase 3 已完成（脚本侧）：`ops/convert-legacy-zpet.mjs` 把 `z-pet-suite` v1 和 `.zpet` v1 包转换为 v2 canonical package；从 triggerBindings / material pools / state group 派生 groups + routes，legacy `feedback` state group 映射到 `user-feedback`，内置组无包素材时显式引用 `default-pet/<slot>` system 素材；悬空绑定、多入口 group、空素材组、未引用素材输出 warning；`--report` 输出机器可读转换报告；v2 输入拒绝（幂等边界）、重复转换字节级一致。`ops/zpet-to-directory.mjs` 同步接受 v2 并升级 v1/z-pet-suite 输入。
 - 已知语义说明：当前 `PetMainlineMode` 只有 `idle`，route completion 的 `previous` 与 `idle` 在现有 mode 模型下结果一致；completion 合同先行落位，未来 mainline 扩展时无需再改导入链。
-- 下一步：Phase 4（清理 v1 parser 与投影残留、真实 WebView 触发验收、架构文档状态推进）。
+- Phase 4 已完成（2026-09-23）：canonical roundtrip 单测落地（export/import 往返保留 group / material / route 稳定 ID、双入口 group、pool 候选与 completion）；应用内旧 v1 manifest 解析路径已全部移除（`sanitizePetSuitePackageManifest` 只接受 v2，`createPetSuitePackageManifest` 等 v1 专用构造已删除）；真实 WebView 触发验收通过（见下方收尾记录）。
+
+## 收尾记录（2026-09-23）
+
+### 真实 WebView 触发验收
+
+环境：`npm run dev`（vite dev server, http://localhost:1420，WebView 渲染模式）+ ego-browser 驱动真实 DOM 点击。可复现步骤：启动 dev server 后打开首页，等待 `.pet-stage` 挂载，对 `.pet-card` 区域分别在分隔线上下点击并观察 stage class 变化。
+
+观察结论（stage class 为观察面）：
+
+1. 身体点击（分隔线以下）→ `pet--feedback-shy`（applied action `smug-tilt`），持续后回落 `pet--idle`——`pet-click.body` route → projection → runtime → completion return 全链路生效。
+2. 头部点击（分隔线以上）→ `pet--feedback-head-pat`，持续后回落 `pet--idle`——`pet-click.head` 入口独立可用。
+3. free-activity 调度自动触发两次不同成员：`idle → rest-phone → idle`，随后 `idle → rest-popsicle → idle`——pool route 只调度声明的自由活动组，shuffle-bag 未立即重复。
+4. 浏览器 sandbox 持久化（`z-pet:preferences:sandbox`）中默认套组携带 `actionGroupsV2`（17 组）；`actionRoutes` 未落盘时由 sanitize 幂等派生，符合 Phase 1 的 canonical-once-stored 语义。
+5. 纯浏览器环境下 Tauri 事件 transport 不可用，AI expression / 右键反馈入口的 runtime 消费由单元测试覆盖（chat-action-bridge、runtime-adapter、projection 编译）。
+
+### 单元 / roundtrip 验收
+
+- roundtrip：`src/suite/pet-suite-package-import.test.ts` 端到端测试覆盖验收不变量 1/2/4/5（稳定 ID、多入口、pool 声明候选、共享 route→projection 链、无静默 unavailable）。
+- 拒绝口径：旧 v1 包 / 缺 routes / 悬空 group 三类导入失败原因单测覆盖（不变量 7）；转换脚本输出经应用 parser 验证可导入。
+- 门禁：`npm test`（2746 通过）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全绿。
+
+### 长期结论回填
+
+- [pet-action-chain-development.done.md](../../architecture/runtime/pet-action-chain-development.done.md) 状态 planned → done，转换脚本章节更新为已落地行为，验收矩阵附验证位置。
 
 ### Phase 0：契约与 fixtures
 
@@ -191,10 +215,13 @@ type PetSuitePackageManifestV2 = {
 
 ## 证据入口
 
+- [动作链路开发指南（已落地）](../../architecture/runtime/pet-action-chain-development.done.md)
 - [动作组 canonical contract](../../architecture/runtime/pet-action-group-contract.done.md)
 - [开放 zpet v1 路线](../doing/ZP-2026-0005-open-zpet-format-v1-migration-roadmap.md)
 - [素材身份与导入修复回执](../../material/reports/whale-suite-material-binding-fix-handoff-2026-09-21.md)
 - `src/suite/pet-action-group-v2.ts`
+- `src/suite/pet-action-routes.ts`
+- `src/suite/pet-suite-package-manifest-fixture.ts`
 - `src/state/pet-preferences-suite-package.ts`
 - `src/suite/pet-suite-package-manifest.ts`
 - `src/suite/pet-suite-package-export.ts`
@@ -202,3 +229,4 @@ type PetSuitePackageManifestV2 = {
 - `src/pet-app/runtime-projection.ts`
 - `src/runtime/pet-scheduler.ts`
 - `src/runtime/pet-orchestrator.ts`
+- `ops/convert-legacy-zpet.mjs`

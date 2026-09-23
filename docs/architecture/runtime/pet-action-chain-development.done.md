@@ -1,14 +1,16 @@
 # Pet Action Chain Development Guide
 
-> 状态：planned
+> 状态：done
 >
 > 维护人：qzq
 >
 > 决策日期：2026-09-22
 >
+> 落地完成：2026-09-23（ZP-2026-0068）
+>
 > 适用范围：`PetSuite` 动作组、触发路由、runtime projection、`.zpet` 分享包与开发者转换脚本
 
-这份文档是动作链路体系的开发入口。它描述要落地的边界和顺序；在实现完成、测试和 WebView 验收通过前，不应把它当成当前代码已经具备的能力。
+这份文档是动作链路体系的开发入口。它描述已落地的边界与验收口径；实现、测试与真实 WebView 触发验收已完成（ZP-2026-0068）。
 
 ## 先记住的决策
 
@@ -167,26 +169,26 @@ runtime 只消费 projection，不读取 `.zpet` 文件，也不直接解释 pre
 
 ## 开发者转换脚本
 
-脚本入口是 `ops/convert-legacy-zpet.mjs`。当前脚本主要把旧 `z-pet-suite` 转成开放 zpet v1；按本决策需要扩展为历史包 → v2 canonical package 的开发者工具。目标接口可以是：
+脚本入口是 `ops/convert-legacy-zpet.mjs`。它把旧 `z-pet-suite` v1 包和 `.zpet` v1 包转换为 v2 canonical package：
 
 ```text
 node ops/convert-legacy-zpet.mjs <input> --output <v2-output> --report <report.json>
 ```
 
-具体参数以脚本实现为准，但行为必须满足：
+已落地行为：
 
-- 输入支持旧 `z-pet-suite` 和当前 `.zpet` v1；输入已经是 v2 时应明确报告无需转换或拒绝重复转换。
-- 从 legacy action groups、`triggerBindings`、scheduler pool、state group 和 material pools 推断 routes。
-- 多入口 group、多个 group 共享 token、缺失素材、不可判断的 return / eligibility 都要写入 warning / diagnostics。
-- 输出必须是可被应用 v2 importer 接受的 package，并包含转换来源和报告版本；不声称恢复了历史包中不存在的 canonical graph。
+- 输入支持旧 `z-pet-suite` 和 `.zpet` v1；输入已经是 v2 时明确拒绝（幂等边界），相同输入重复转换产出字节级一致的 v2 包与报告。
+- 从 legacy action groups、`triggerBindings`、scheduler pool、state group 和 material pools 派生 groups 与 routes；legacy `feedback` state group 映射为 canonical `user-feedback`；内置组没有包素材时显式引用 `default-pet/<slot>` system 素材，而不是输出空素材池。
+- 多入口 group、悬空绑定、空素材组、未引用素材、未知 token 全部写入 warnings，同时进入 `--report` 的机器可读转换报告（含 `inputFormat`、`summary`、`warnings` 与派生说明）。
+- 输出可被应用 v2 importer 直接接受；不声称恢复了历史包中不存在的 canonical graph。
 - 脚本不加载浏览器运行时、不访问 Tauri 命令、不修改用户 preferences；失败时不留下半成品输出。
-- 转换应尽量幂等：相同输入和 converter 版本产生相同稳定 ID 与报告摘要。
+- `ops/zpet-to-directory.mjs` 同步接受 v2 包，并把 v1 / `z-pet-suite` 输入先升级为 v2 再输出 authoring 目录。
 
 脚本测试属于运维工具测试，不替代 runtime route 测试。应用代码不得为了调用脚本而引入 Node-only 依赖。
 
 ## 实现顺序与代码落点
 
-按以下顺序推进，每一阶段都先补 fixture / 单元测试，再接 UI：
+实现按以下顺序落地，每一阶段先补 fixture / 单元测试，再接 UI；全部阶段已完成（ZP-2026-0068）：
 
 1. **Contract fixtures**：在 `src/suite/` 固定 portable group、route、manifest fixture 和错误诊断。
 2. **Canonical storage**：在 `src/state/` 为 suite 增加 routes storage、sanitizer、默认值和持久化；editor 只写 canonical route。
@@ -194,11 +196,13 @@ node ops/convert-legacy-zpet.mjs <input> --output <v2-output> --report <report.j
 4. **Scheduler / orchestrator**：让 `src/runtime/pet-scheduler.ts` 读取 pool projection，让 `src/runtime/pet-orchestrator.ts` 执行 completion return；删除重复推导。
 5. **Package v2**：更新 `src/suite/pet-suite-package-manifest.ts`、export、import 和 archive/install 流程；parser 只接受 v2。
 6. **Converter**：扩展 `ops/convert-legacy-zpet.mjs`，提供旧包到 v2 的报告化转换。
-7. **Cleanup**：canonical roundtrip 和 WebView 触发验收通过后，移除应用内 v1 parser、v1 projection 和只服务旧格式的写入逻辑。
+7. **Cleanup**：canonical roundtrip 和 WebView 触发验收通过后，移除应用内 v1 parser、v1 projection 和只服务旧格式的写入逻辑。应用内已无 v1 manifest 解析路径；`createPortableSuite` 的 legacy 派生字段只作为本机编辑器视图，不再进入分享包。
 
 关键现有落点：
 
 - 动作组：`src/suite/pet-action-group-v2.ts`
+- routes contract：`src/suite/pet-action-routes.ts`
+- manifest fixture：`src/suite/pet-suite-package-manifest-fixture.ts`
 - suite package state：`src/state/pet-preferences-suite-library.ts`、`src/state/pet-preferences-suite-package.ts`
 - manifest / archive：`src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts`
 - runtime projection：`src/pet-app/runtime-projection.ts`
@@ -207,26 +211,26 @@ node ops/convert-legacy-zpet.mjs <input> --output <v2-output> --report <report.j
 
 ## 验收矩阵
 
-最少需要这些 fixture 和真实 WebView 验收：
+以下矩阵已全部验证（2026-09-23）：单元 / roundtrip 层由 `npm test` 覆盖（manifest、import、export、roundtrip、scheduler、orchestrator、converter 共 2700+ 用例），真实 WebView 层由 dev server + 浏览器实机驱动覆盖（详见 ZP-2026-0068 收尾记录）。
 
-| 场景 | 需要证明的事实 |
-| --- | --- |
-| 头部 / 身体触摸 | 每个入口都有 route，且同一 group 的多入口关系不丢失 |
-| 右键反馈、AI expression | 非 scheduler trigger 不再被 token → 单 id 压扁 |
-| free-activity | pool route 只选择声明的 group，shuffle-bag 避免立即重复 |
-| AI thinking / working | route 的 duration、eligibility 和 completion 被 runtime 消费 |
-| previous / idle 回落 | orchestrator 执行 route 声明的 completion target |
-| disabled / 空素材组 | route 明确 unavailable / skipped，诊断有原因 |
-| pool-only asset | 包内 asset 安装后可解析，不依赖导出机 user id |
-| archive → install → import → save → reload | 跨机器稳定 ID 和 route 关系保持不变 |
-| 旧 v1 包 | 应用拒绝并提示脚本；脚本输出可导入的 v2 |
-| v2 重复转换 | 报告无需转换或拒绝，不产生第二套关系 |
+| 场景 | 需要证明的事实 | 验证位置 |
+| --- | --- | --- |
+| 头部 / 身体触摸 | 每个入口都有 route，且同一 group 的多入口关系不丢失 | 实机：身体点击 → `pet--feedback-shy`、头部点击 → `pet--feedback-head-pat`；单测：roundtrip 双入口断言 |
+| 右键反馈、AI expression | 非 scheduler trigger 不再被 token → 单 id 压扁 | 单测：runtime projection route 编译、chat-action-bridge；实机：身体点击消费 route 编译产物 |
+| free-activity | pool route 只选择声明的 group，shuffle-bag 避免立即重复 | 实机：观察到 `rest-phone` → 回落 → `rest-popsicle` 两个不同 pool 成员；单测：scheduler shuffle-bag |
+| AI thinking / working | route 的 duration、eligibility 和 completion 被 runtime 消费 | 单测：runtime trigger binding target completion / duration 编译 |
+| previous / idle 回落 | orchestrator 执行 route 声明的 completion target | 实机：反馈动作结束后回到 `pet--idle`；单测：orchestrator completion |
+| disabled / 空素材组 | route 明确 unavailable / skipped，诊断有原因 | 单测：projection `missing-action-group` / `inactive-action-group` / `empty-pool` 诊断 |
+| pool-only asset | 包内 asset 安装后可解析，不依赖导出机 user id | 单测：import pool-only + reload 往返 |
+| archive → install → import → save → reload | 跨机器稳定 ID 和 route 关系保持不变 | 单测：export/import roundtrip 测试（groups、materials、routes 逐项断言） |
+| 旧 v1 包 | 应用拒绝并提示脚本；脚本输出可导入的 v2 | 单测：`legacy-package-version` 拒绝 + converter 输出经 `parsePetSuitePackageArchive` 验证 |
+| v2 重复转换 | 报告无需转换或拒绝，不产生第二套关系 | 单测：converter v2 输入拒绝 + 字节级幂等 |
 
 提交前按仓库要求运行 `npm test`、`npm run build`、`npm run docs:check` 和 `npm run check:submodules`；UI / WebView 改动还要执行 z-pet UI workflow 的浏览器验证。仅文档阶段至少运行 `npm run docs:index` 和 `npm run docs:check`。
 
 ## 相关文档
 
-- [Portable Action Chain Contract 任务](../../tasks/doing/ZP-2026-0068-action-chain-portable-contract.md)
+- [Portable Action Chain Contract 任务](../../tasks/done/ZP-2026-0068-action-chain-portable-contract.md)
 - [动作组 contract](./pet-action-group-contract.done.md)
 - [动作编排器](./pet-orchestrator-design.done.md)
 - [动作调度器](./pet-scheduler-design.done.md)

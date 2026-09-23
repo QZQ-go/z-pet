@@ -15,6 +15,7 @@ import { sanitizePetPreferences, loadPetPreferences, savePetPreferences, exportA
 import { createPetRuntimeProjectionFromPreferences } from "../pet-app/runtime-projection";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
+import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { serializePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
 import {
@@ -29,6 +30,7 @@ import {
 	importPetSuitePackageArchiveWithResult,
 	importPetSuitePackageBundleWithResult,
 } from "./pet-suite-package-import";
+import { exportActivePetSuitePackageArchive, type PetSuitePackageExportDriver } from "./pet-suite-package-export";
 
 function withPackageInstanceId(packageId: string) {
 	return { createPackageInstanceId: () => packageId };
@@ -85,6 +87,35 @@ function createDriver(): AppDataAssetStoreDriver & {
 		},
 		assetPathToSrc(path) {
 			return `asset://local/${path}`;
+		},
+	};
+}
+
+function createExportDriver(): PetSuitePackageExportDriver {
+	return {
+		async readIndexJson() {
+			return JSON.stringify({
+				version: 1,
+				assets: [
+					{
+						assetId: "user:upload/custom-idle",
+						src: "asset://local/uploads/custom-idle.webp",
+						mime: "image/webp",
+						size: createWebpBytes().byteLength,
+						source: "upload",
+					},
+					{
+						assetId: "user:upload/v2-rest",
+						src: "asset://local/uploads/v2-rest.webp",
+						mime: "image/webp",
+						size: createWebpBytes(2, 2).byteLength,
+						source: "upload",
+					},
+				],
+			});
+		},
+		async readAssetBytes(asset) {
+			return asset.assetId.endsWith("v2-rest") ? createWebpBytes(2, 2) : createWebpBytes();
 		},
 	};
 }
@@ -885,5 +916,201 @@ describe("pet-suite-package-import", () => {
 			reason: "invalid-action-routes",
 		});
 		expect(driver.assetWrites).toEqual([]);
+	});
+
+	it("keeps multi-entry touch routes and scheduler pool candidates alive across an export/import roundtrip", async () => {
+		// ZP-2026-0068 acceptance invariants 1/2/4/5 in one roundtrip:
+		// stable ids, multi-entry groups, declared-only pool candidates and
+		// the shared route -> projection -> runtime chain.
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: "suite-rt",
+				suites: [
+					{
+						id: "suite-rt",
+						name: "Roundtrip Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						actionGroups: [],
+						createdActionGroups: [],
+						actionGroupMaterialPools: [],
+						galleryItems: [],
+						actionGroupsV2: {
+							version: 2,
+							groups: [
+								{
+									id: "feedback-shy-custom",
+									source: "user",
+									lifecycle: { state: "active" },
+									display: { name: "Custom Shy" },
+									behavior: {
+										stateGroupId: "user-feedback",
+										trigger: { triggerRef: "pet-click.body" },
+										motion: { selectedAppliedActionId: null },
+										duration: { type: "fixed", durationMs: 3_200 },
+										returnTarget: { type: "previous" },
+									},
+									visual: {
+										slotRef: "feedback-shy",
+										materialPool: {
+											coverMaterialId: "mat_shy_custom",
+											materials: [
+												{
+													id: "mat_shy_custom",
+													assetRef: { type: "user", assetId: "user:upload/custom-idle" },
+													enabled: true,
+													label: "Custom Shy Image",
+												},
+											],
+										},
+									},
+								},
+								{
+									id: "rt-walk-a",
+									source: "user",
+									lifecycle: { state: "active" },
+									display: { name: "Walk A" },
+									behavior: {
+										stateGroupId: "free-activity",
+										trigger: { triggerRef: "scheduler.free-activity" },
+										motion: { selectedAppliedActionId: null },
+										duration: { type: "fixed", durationMs: 6_000 },
+										returnTarget: { type: "idle" },
+									},
+									visual: {
+										slotRef: "rest-phone",
+										materialPool: {
+											coverMaterialId: "mat_walk_a",
+											materials: [
+												{
+													id: "mat_walk_a",
+													assetRef: { type: "user", assetId: "user:upload/custom-idle" },
+													enabled: true,
+												},
+											],
+										},
+									},
+								},
+								{
+									id: "rt-walk-b",
+									source: "user",
+									lifecycle: { state: "active" },
+									display: { name: "Walk B" },
+									behavior: {
+										stateGroupId: "free-activity",
+										trigger: { triggerRef: "scheduler.free-activity" },
+										motion: { selectedAppliedActionId: null },
+										duration: { type: "fixed", durationMs: 4_400 },
+										returnTarget: { type: "idle" },
+									},
+									visual: {
+										slotRef: "rest-tiptoe",
+										materialPool: {
+											coverMaterialId: "mat_walk_b",
+											materials: [
+												{
+													id: "mat_walk_b",
+													assetRef: { type: "user", assetId: "user:upload/v2-rest" },
+													enabled: true,
+												},
+											],
+										},
+									},
+								},
+							],
+						},
+						actionRoutes: createSanitizedFixtureActionRoutes([
+							createFixtureActionRoute("pet-click.body", { type: "single", actionGroupId: "feedback-shy-custom" }, "previous"),
+							createFixtureActionRoute("ai.expression.shy", { type: "single", actionGroupId: "feedback-shy-custom" }, "previous"),
+							createFixtureActionRoute("scheduler.free-activity", {
+								type: "pool",
+								actionGroupIds: ["rt-walk-a", "rt-walk-b"],
+								policy: "shuffle-bag",
+								avoidImmediateRepeat: true,
+							}, "idle"),
+						]),
+					},
+				],
+			},
+		});
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createExportDriver());
+		expect(archiveBytes).not.toBeNull();
+		if (archiveBytes === null) {
+			throw new Error("Expected roundtrip export archive bytes");
+		}
+
+		const importResult = await importPetSuitePackageArchiveWithResult(
+			sanitizePetPreferences({}),
+			archiveBytes,
+			createDriver(),
+			withPackageInstanceId("pkg-rt"),
+		);
+		expect(importResult.status).toBe("imported");
+		if (importResult.status !== "imported") {
+			throw new Error("Expected roundtrip import to succeed");
+		}
+
+		const service = createPetPreferencesService({
+			storage: createStorageStub(),
+		});
+		service.replacePreferences(importResult.preferences);
+		service.setActiveSuiteId(importResult.importedSuiteId);
+		const active = service.getSnapshot();
+		const importedSuite = active.suiteLibrary.suites.find(
+			(suite) => suite.id === importResult.importedSuiteId,
+		)!;
+
+		// Invariant 1: group and material identities survive; only the local
+		// user asset ids are rewritten to the freshly installed assets.
+		expect(importedSuite.actionGroupsV2?.groups.map((group) => group.id)).toEqual([
+			"feedback-shy-custom",
+			"rt-walk-a",
+			"rt-walk-b",
+		]);
+		expect(importedSuite.actionGroupsV2?.groups[0].visual.materialPool.materials[0]).toMatchObject({
+			id: "mat_shy_custom",
+			assetRef: { type: "user", assetId: "user:imported/pkg-rt/custom-idle" },
+		});
+		expect(importedSuite.actionRoutes?.routes.map((route) => route.trigger.token)).toEqual([
+			"pet-click.body",
+			"ai.expression.shy",
+			"scheduler.free-activity",
+		]);
+
+		const projection = createPetRuntimeProjectionFromPreferences(active);
+
+		// Invariant 2 + 5: the multi-entry feedback group answers both touch
+		// entries through the same route -> projection chain.
+		expect(projection.triggerBindings["pet-click.body"]).toMatchObject({
+			actionGroupId: "feedback-shy-custom",
+			completion: { type: "return", target: "previous" },
+		});
+		expect(projection.triggerBindings["ai.expression.shy"]).toMatchObject({
+			actionGroupId: "feedback-shy-custom",
+			completion: { type: "return", target: "previous" },
+		});
+
+		// Invariant 4: the scheduler pool contains exactly the declared
+		// groups, never a default-borrowed candidate.
+		expect(projection.triggerBindings["scheduler.free-activity"]).toMatchObject({
+			poolActionGroupIds: ["rt-walk-a", "rt-walk-b"],
+		});
+
+		// Invariant 3: no route is silently unavailable after the roundtrip.
+		expect(
+			projection.actionRouteDiagnostics.filter(
+				(diagnostic) => diagnostic.status !== "available",
+			),
+		).toEqual([]);
 	});
 });
