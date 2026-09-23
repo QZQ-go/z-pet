@@ -649,8 +649,10 @@ export function createPetRuntime({
         (group) =>
           isRestMode(group.slot) &&
           (scheduledTarget === undefined ||
-            scheduledTarget.actionGroupId.length === 0 ||
-            group.id === scheduledTarget.actionGroupId),
+            (scheduledTarget.poolActionGroupIds
+              ? scheduledTarget.poolActionGroupIds.includes(group.id)
+              : scheduledTarget.actionGroupId.length === 0 ||
+                group.id === scheduledTarget.actionGroupId)),
       )
       .map((group) => ({
         target: group.slot as PetRuntimeRestMode,
@@ -727,7 +729,12 @@ export function createPetRuntime({
 
       const plan = orchestrator.handleIntent(
         intent.type === "request-enter-rest"
-          ? { type: "scheduler-enter-rest", target: intent.target }
+          ? {
+              type: "scheduler-enter-rest",
+              target: intent.target,
+              completion:
+                triggerBindings["scheduler.free-activity"]?.completion?.target,
+            }
           : { type: "scheduler-return" },
       );
 
@@ -967,13 +974,33 @@ export function createPetRuntime({
     return target;
   }
 
+  function arePoolActionGroupIdsEqual(
+    left: readonly string[] | undefined,
+    right: readonly string[] | undefined,
+  ): boolean {
+    if (left === right) {
+      return true;
+    }
+
+    if (!left || !right || left.length !== right.length) {
+      return false;
+    }
+
+    return left.every((actionGroupId, index) => actionGroupId === right[index]);
+  }
+
   function areRuntimeTriggerBindingTargetsEqual(
     left: PetRuntimeTriggerBindingTarget | null,
     right: PetRuntimeTriggerBindingTarget | null,
   ): boolean {
     return (
       left?.actionGroupId === right?.actionGroupId &&
-      left?.actionToken === right?.actionToken
+      left?.actionToken === right?.actionToken &&
+      left?.completion?.target === right?.completion?.target &&
+      arePoolActionGroupIdsEqual(
+        left?.poolActionGroupIds,
+        right?.poolActionGroupIds,
+      )
     );
   }
 
@@ -1073,8 +1100,16 @@ export function createPetRuntime({
     applyTransitionPlan(
       orchestrator.handleIntent(
         isClickFeedbackMode(target.actionToken)
-          ? { type: "user-feedback", target: target.actionToken }
-          : { type: "play-action-group", target: target.actionToken },
+          ? {
+              type: "user-feedback",
+              target: target.actionToken,
+              completion: target.completion?.target,
+            }
+          : {
+              type: "play-action-group",
+              target: target.actionToken,
+              completion: target.completion?.target,
+            },
       ),
     );
   }
@@ -1418,6 +1453,7 @@ export function createPetRuntime({
           orchestrator.handleIntent({
             type: "play-action-group",
             target: command.actionToken,
+            completion: command.completion?.target,
           }),
         );
         if (activePresenceLeaseId !== undefined) {

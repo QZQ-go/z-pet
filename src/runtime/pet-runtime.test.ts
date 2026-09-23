@@ -2761,7 +2761,9 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(harness.stage.className).toBe("pet-stage pet--rest-popsicle");
+    // Shuffle-bag round 2: rest-phone was already drawn in round 1, so the
+    // 0.7 draw maps onto the remaining bag [tiptoe, popsicle, looking].
+    expect(harness.stage.className).toBe("pet-stage pet--rest-looking");
     expect(random).toHaveBeenCalledTimes(6);
   });
 

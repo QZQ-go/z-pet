@@ -5,6 +5,13 @@ import {
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetSuiteActionGroupsV2,
 } from './pet-action-group-v2';
+import {
+  applyPetActionRoutesToActionGroupsV2TriggerRefs,
+  derivePetActionRoutesFromLegacy,
+  prunePetActionRoutesForActionGroupsV2,
+  projectPetTriggerBindingsFromActionRoutes,
+  sanitizePetActionRoutesV1,
+} from './pet-action-routes';
 import type { PetSuite } from '../state/pet-preferences-types';
 import type { PetActionEditorResolvedActionGroupMaterialPool } from './pet-action-editor-model';
 import {
@@ -20,6 +27,7 @@ type ActionGroupState = Pick<
   | 'actionEditorActionGroupSettings'
   | 'actionGroups'
   | 'actionGroupsV2'
+  | 'actionRoutes'
   | 'createdActionGroups'
   | 'actionGroupMaterialPools'
   | 'removedActionEditorActionGroupIds'
@@ -85,9 +93,41 @@ export function updatePetActionGroupState(
           preserveExistingTriggers: patch.triggerBindings === undefined,
         })
       : canonical;
+  // Canonical route write path: an explicit actionRoutes patch is the new
+  // truth (V2 trigger refs and legacy bindings are re-projected from it);
+  // a legacy triggerBindings patch re-derives the routes once; group
+  // membership changes only prune dangling route targets; material edits
+  // leave routes untouched.
+  let actionRoutes = current.actionRoutes;
+  if (patch.actionRoutes !== undefined) {
+    actionRoutes = sanitizePetActionRoutesV1(patch.actionRoutes);
+  } else if (patch.triggerBindings !== undefined) {
+    actionRoutes = derivePetActionRoutesFromLegacy({
+      actionGroupsV2,
+      triggerBindings: patch.triggerBindings,
+    });
+  } else if (
+    patch.actionGroups !== undefined ||
+    patch.createdActionGroups !== undefined ||
+    patch.removedActionEditorActionGroupIds !== undefined ||
+    patch.actionGroupsV2 !== undefined
+  ) {
+    actionRoutes = actionRoutes
+      ? prunePetActionRoutesForActionGroupsV2(actionRoutes, actionGroupsV2)
+      : derivePetActionRoutesFromLegacy({
+          actionGroupsV2,
+          // Derive from the full legacy binding map: the V2 projection
+          // flattens multi-entry groups to their first trigger token and
+          // must not become the source of route truth.
+          triggerBindings: current.triggerBindings,
+        });
+  }
+  const routedActionGroupsV2 = patch.actionRoutes !== undefined && actionRoutes
+    ? applyPetActionRoutesToActionGroupsV2TriggerRefs(actionGroupsV2, actionRoutes)
+    : actionGroupsV2;
   const existingById = new Map(canonical.groups.map((group) => [group.id, group]));
   if (!patch.actionGroupsV2) {
-    actionGroupsV2.groups = actionGroupsV2.groups.map((group) => {
+    routedActionGroupsV2.groups = routedActionGroupsV2.groups.map((group) => {
       const previous = existingById.get(group.id);
       if (!previous) return group;
       const nextPool = patch.actionGroupMaterialPools?.find((pool) => pool.actionGroupId === group.id);
@@ -118,15 +158,24 @@ export function updatePetActionGroupState(
       };
     });
   }
-  const next = projectPetActionGroupState({ ...current, ...patch, actionGroupsV2 });
+  const next = projectPetActionGroupState({
+    ...current,
+    ...patch,
+    actionGroupsV2: routedActionGroupsV2,
+    ...(actionRoutes ? { actionRoutes } : {}),
+  });
+  const triggerBindings = actionRoutes
+    ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, next.triggerBindings)
+    : next.triggerBindings;
   return {
     actionGroupsV2: next.actionGroupsV2,
+    ...(actionRoutes ? { actionRoutes } : {}),
     actionGroups: next.actionGroups,
     createdActionGroups: next.createdActionGroups,
     actionEditorActionGroupSettings: next.actionEditorActionGroupSettings,
     actionGroupMaterialPools: next.actionGroupMaterialPools,
     removedActionEditorActionGroupIds: next.removedActionEditorActionGroupIds,
-    triggerBindings: next.triggerBindings,
+    triggerBindings,
   };
 }
 

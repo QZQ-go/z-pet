@@ -106,6 +106,10 @@ export type PetRuntimeTriggerToken = Extract<
 export interface PetRuntimeTriggerBindingTarget {
   actionGroupId: string;
   actionToken: PetRuntimeActionGroupMode;
+  // Compiled action-route facts: where the triggered action returns and,
+  // for pool routes, which action groups the scheduler may choose from.
+  completion?: { type: "return"; target: "idle" | "previous" };
+  poolActionGroupIds?: string[];
 }
 
 export type PetRuntimeTriggerBindings = Record<
@@ -168,6 +172,7 @@ export type PetRuntimeCommand =
       actionGroupId?: string;
       previewPlaybackMode?: "once" | "loop";
       presenceLeaseId?: string;
+      completion?: PetRuntimeTriggerBindingTarget["completion"];
     }
   | {
       type: "stop-action-group";

@@ -12,6 +12,9 @@ import {
   clonePetSuiteActionGroupsV2,
 } from '../suite/pet-action-group-v2';
 import {
+  clonePetActionRoutesV1,
+} from '../suite/pet-action-routes';
+import {
   cloneActionEditorActionGroupSettings,
   cloneActionEditorSuiteActionGroups,
   cloneActionGroupMaterialPools,
@@ -80,6 +83,7 @@ export function projectPreferencesFromSuiteLibrary(
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(activeSuite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(activeSuite.actionGroups),
     ...(activeSuite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(activeSuite.actionGroupsV2) } : {}),
+    ...(activeSuite.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(activeSuite.actionRoutes) } : {}),
     createdActionGroups: activeSuite.createdActionGroups.map((group) => ({ ...group })),
     actionGroupMaterialPools: cloneActionGroupMaterialPools(activeSuite.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],

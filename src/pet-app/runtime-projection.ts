@@ -10,6 +10,13 @@ import {
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetTriggerBindingsFromActionGroupsV2,
 } from "../suite/pet-action-group-v2";
+import {
+  derivePetActionRoutesFromLegacy,
+  resolvePetActionRoutesForRuntime,
+  type PetActionRouteDiagnostic,
+  type PetActionRoutesV1,
+  type ResolvedPetActionRouteTarget,
+} from "../suite/pet-action-routes";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
   DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS,
@@ -28,6 +35,7 @@ import type {
   PetRuntimeClickFeedbackMode,
   PetRuntimeTriggerBindingTarget,
   PetRuntimeTriggerBindings,
+  PetRuntimeTriggerToken,
   PetSchedulerConfig,
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
@@ -110,6 +118,7 @@ export interface PetRuntimeProjection {
   availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
   selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
   triggerBindings: PetRuntimeTriggerBindings;
+  actionRouteDiagnostics: PetActionRouteDiagnostic[];
 }
 
 export function createPetRuntimeProjection({
@@ -120,6 +129,7 @@ export function createPetRuntimeProjection({
   actionGroupMaterialPools = [],
   removedActionEditorActionGroupIds = [],
   triggerBindings,
+  actionRoutes,
 }: {
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   actionEditorActionGroupSettings: Partial<
@@ -130,6 +140,7 @@ export function createPetRuntimeProjection({
   actionGroupMaterialPools?: PetActionEditorResolvedActionGroupMaterialPool[];
   removedActionEditorActionGroupIds?: string[];
   triggerBindings?: PetTriggerBindings;
+  actionRoutes?: PetActionRoutesV1;
 }): PetRuntimeProjection {
   const actionEditorModel = createDesktopPetActionEditorModel({
     appearanceSources,
@@ -152,12 +163,21 @@ export function createPetRuntimeProjection({
   const availableActionGroupIds = new Set(
     runtimeActionGroups.map((actionGroup) => actionGroup.id),
   );
+  const existingActionGroupIds = new Set(
+    actionEditorModel.actionGroups.map((actionGroup) => actionGroup.id),
+  );
   const actionGroupModeById = new Map(
     runtimeActionGroups.map((actionGroup) => [
       actionGroup.id,
       actionGroup.slot as PetRuntimeActionGroupMode,
     ]),
   );
+
+  const resolvedActionRoutes = resolvePetActionRoutesForRuntime({
+    actionRoutes,
+    runtimeActiveActionGroupIds: availableActionGroupIds,
+    existingActionGroupIds,
+  });
 
   return {
     actionGroups: runtimeActionGroups,
@@ -172,12 +192,95 @@ export function createPetRuntimeProjection({
         actionGroup.summary.runtimeSelectedAppliedActionId;
       return selectedAppliedActionIds;
     }, {}),
-    triggerBindings: resolveRuntimeTriggerBindings(
-      triggerBindings,
-      availableActionGroupIds,
-      actionGroupModeById,
+    triggerBindings: actionRoutes
+      ? resolveRuntimeTriggerBindingsFromRoutes(
+          resolvedActionRoutes,
+          actionGroupModeById,
+        )
+      : resolveRuntimeTriggerBindings(
+          triggerBindings,
+          availableActionGroupIds,
+          actionGroupModeById,
+        ),
+    actionRouteDiagnostics: resolvedActionRoutes.map(
+      (target) => target.diagnostic,
     ),
   };
+}
+
+/**
+ * Compile the declarative routes into the runtime trigger bindings: each
+ * available route becomes a runnable target (pool routes carry their
+ * runnable group ids for the scheduler), unavailable routes resolve to a
+ * disabled binding while their reason stays visible in the diagnostics.
+ */
+function resolveRuntimeTriggerBindingsFromRoutes(
+  resolvedActionRoutes: ResolvedPetActionRouteTarget[],
+  actionGroupModeById: ReadonlyMap<string, PetRuntimeActionGroupMode>,
+): PetRuntimeTriggerBindings {
+  const routesByToken = new Map(
+    resolvedActionRoutes.map((target) => [target.token, target]),
+  );
+  const runtimeTokens = [
+    "pet-click.head",
+    "pet-click.body",
+    "context-menu.feedback",
+    "scheduler.free-activity",
+    "ai.action.expression",
+    "ai.action.expression-singing",
+    "ai.action.expression-crying",
+    "ai.action.expression-angry",
+    "ai.action.expression-happy",
+    "ai.action.expression-sleepy",
+    "ai.action.expression-smug",
+    "ai.action.expression-confused",
+    "ai.expression.happy",
+    "ai.expression.shy",
+    "ai.presence.thinking",
+    "ai.presence.working",
+  ] as const satisfies readonly PetRuntimeTriggerToken[];
+
+  return runtimeTokens.reduce<PetRuntimeTriggerBindings>(
+    (bindings, token) => {
+      const route = routesByToken.get(token);
+
+      if (!route || route.diagnostic.status === "unavailable") {
+        bindings[token] = null;
+        return bindings;
+      }
+
+      if (route.selection.type === "single") {
+        const actionToken = actionGroupModeById.get(
+          route.selection.actionGroupId,
+        );
+        bindings[token] = actionToken
+          ? {
+              actionGroupId: route.selection.actionGroupId,
+              actionToken,
+              completion: route.completion,
+            }
+          : null;
+        return bindings;
+      }
+
+      const firstPoolActionGroupId = route.selection.actionGroupIds.find(
+        (actionGroupId) => actionGroupModeById.has(actionGroupId),
+      );
+      const actionToken = firstPoolActionGroupId
+        ? actionGroupModeById.get(firstPoolActionGroupId)
+        : undefined;
+      bindings[token] = actionToken
+        ? {
+            actionGroupId: "",
+            actionToken,
+            completion: route.completion,
+            poolActionGroupIds: [...route.selection.actionGroupIds],
+          }
+        : null;
+      return bindings;
+    },
+    {} as PetRuntimeTriggerBindings,
+  );
 }
 
 function isRuntimeActiveActionGroup(
@@ -346,6 +449,7 @@ export function createPetRuntimeProjectionFromPreferences(
     | "actionEditorActionGroupSettings"
     | "actionGroups"
     | "actionGroupsV2"
+    | "actionRoutes"
     | "createdActionGroups"
     | "actionGroupMaterialPools"
     | "removedActionEditorActionGroupIds"
@@ -372,6 +476,16 @@ export function createPetRuntimeProjectionFromPreferences(
     preferences.actionGroupsV2,
     preferences.triggerBindings,
   ) ?? preferences.triggerBindings;
+  // Routes are the canonical trigger contract: use the stored routes, or
+  // derive them once from the canonical V2 groups plus the legacy bindings.
+  const actionRoutes = preferences.actionRoutes ??
+    activeSuite?.actionRoutes ??
+    (preferences.actionGroupsV2
+      ? derivePetActionRoutesFromLegacy({
+          actionGroupsV2: preferences.actionGroupsV2,
+          triggerBindings,
+        })
+      : undefined);
 
   return createPetRuntimeProjection({
     appearanceSources,
@@ -410,6 +524,7 @@ export function createPetRuntimeProjectionFromPreferences(
       preferences.removedActionEditorActionGroupIds ??
       [],
     triggerBindings,
+    actionRoutes,
   });
 }
 

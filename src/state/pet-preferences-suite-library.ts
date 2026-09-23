@@ -12,8 +12,13 @@ import {
   sanitizePetSuiteActionGroupsV2,
   projectPetActionEditorInputsFromActionGroupsV2,
   projectPetSuiteActionGroupsV2,
-  projectPetTriggerBindingsFromActionGroupsV2,
 } from '../suite/pet-action-group-v2';
+import {
+  clonePetActionRoutesV1,
+  derivePetActionRoutesFromLegacy,
+  projectPetTriggerBindingsFromActionRoutes,
+  sanitizePetActionRoutesV1,
+} from '../suite/pet-action-routes';
 import {
   clonePetAiPersona,
   isDefaultPetAiPersona,
@@ -87,6 +92,7 @@ export interface PetPreferencesCandidate {
   actionEditorActionGroupSettings?: unknown;
   actionGroups?: unknown;
   actionGroupsV2?: unknown;
+  actionRoutes?: unknown;
   createdActionGroups?: unknown;
   actionGroupMaterialPools?: unknown;
   removedActionEditorActionGroupIds?: unknown;
@@ -655,6 +661,16 @@ function sanitizeSuite(
           triggerBindings: nextTriggerBindings,
         })
       : undefined;
+  // Routes are canonical once stored; suites that only carry V2 groups plus
+  // legacy bindings get their routes derived on first sanitize (stable and
+  // idempotent, so repeated loads do not rewrite history).
+  const actionRoutes = sanitizePetActionRoutesV1((candidate as Partial<PetSuite>).actionRoutes)
+    ?? (nextActionGroupsV2
+      ? derivePetActionRoutesFromLegacy({
+          actionGroupsV2: nextActionGroupsV2,
+          triggerBindings: nextTriggerBindings,
+        })
+      : undefined);
 
   return projectPetActionGroupState({
     id,
@@ -673,6 +689,7 @@ function sanitizeSuite(
     actionEditorActionGroupSettings,
     actionGroups: nextActionGroups,
     ...(nextActionGroupsV2 ? { actionGroupsV2: nextActionGroupsV2 } : {}),
+    ...(actionRoutes ? { actionRoutes } : {}),
     createdActionGroups,
     actionGroupMaterialPools: nextActionGroupMaterialPools,
     removedActionEditorActionGroupIds,
@@ -778,10 +795,20 @@ function stripPortableActionGroupMaterialPools(
 
 export function createPortableSuite(suite: PetSuite): PetPortableSuite {
   const actionGroupsV2Projection = projectPetActionEditorInputsFromActionGroupsV2(suite.actionGroupsV2);
-  const triggerBindings = projectPetTriggerBindingsFromActionGroupsV2(
-    suite.actionGroupsV2,
-    suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS,
-  );
+  // Routes are the canonical trigger contract: derive them from the V2
+  // groups plus legacy bindings when a suite never stored routes, then
+  // project the legacy binding map back out of the routes so multi-entry
+  // relations survive the portable roundtrip.
+  const actionRoutes = suite.actionRoutes ??
+    (suite.actionGroupsV2
+      ? derivePetActionRoutesFromLegacy({
+          actionGroupsV2: suite.actionGroupsV2,
+          triggerBindings: suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS,
+        })
+      : undefined);
+  const triggerBindings = actionRoutes
+    ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS)
+    : clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS);
 
   return {
     name: suite.name,
@@ -792,6 +819,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(actionGroupsV2Projection?.actionGroups ?? suite.actionGroups),
     ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
+    ...(actionRoutes ? { actionRoutes: clonePetActionRoutesV1(actionRoutes) } : {}),
     createdActionGroups: (actionGroupsV2Projection?.createdActionGroups ?? suite.createdActionGroups).map((group) => ({
       ...group,
       ...(group.assetRef ? { assetRef: cloneActionEditorAssetRef(group.assetRef) } : {}),
@@ -891,6 +919,9 @@ export function synchronizeSuiteLibraryInput(
                 : suite.actionGroupsV2
                   ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) }
                   : {}),
+              ...(preferences.actionRoutes
+                ? { actionRoutes: sanitizePetActionRoutesV1(preferences.actionRoutes) ?? suite.actionRoutes }
+                : {}),
               createdActionGroups,
               actionGroupMaterialPools: sanitizeActionGroupMaterialPools(preferences.actionGroupMaterialPools ?? suite.actionGroupMaterialPools ?? []),
               removedActionEditorActionGroupIds,

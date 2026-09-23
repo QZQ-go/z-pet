@@ -8,11 +8,13 @@ import {
 import type { PetRuntimeActionGroupMode } from './pet-runtime-contract';
 import { getMainlineMode, type PetMainlineMode, type PetMode } from './pet-state';
 
+export type PetOrchestratorCompletionTarget = 'idle' | 'previous';
+
 export type PetOrchestratorIntent =
   | { type: 'toggle-working' }
-  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' }
-  | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call' }
-  | { type: 'play-action-group'; target: PetRuntimeActionGroupMode }
+  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking'; completion?: PetOrchestratorCompletionTarget }
+  | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call'; completion?: PetOrchestratorCompletionTarget }
+  | { type: 'play-action-group'; target: PetRuntimeActionGroupMode; completion?: PetOrchestratorCompletionTarget }
   | { type: 'scheduler-return' };
 
 export interface PetTransitionPlan {
@@ -36,6 +38,10 @@ export function createPetOrchestrator({
   let currentAppliedAction: PetAppliedPetAction | null = null;
   let preferredAppliedActionIds = { ...selectedAppliedActionIds };
   const modeActionIndexes = new Map<PetMode, number>();
+  // Compiled route completion contract of the currently active temporary
+  // action: 'previous' returns to the mainline captured at entry, 'idle'
+  // always falls back to idle. Null while no route-driven action is active.
+  let activeCompletionTarget: PetOrchestratorCompletionTarget | null = null;
 
 	const initialAppliedActions = getAppliedPetActionsForMode(initialMode);
 
@@ -108,22 +114,28 @@ export function createPetOrchestrator({
 
     handleIntent(intent: PetOrchestratorIntent): PetTransitionPlan {
       if (intent.type === 'toggle-working') {
+        activeCompletionTarget = null;
         return buildPlan(mode === 'working' ? 'idle' : 'working', null);
       }
 
       if (intent.type === 'scheduler-enter-rest') {
+        activeCompletionTarget = intent.completion ?? 'previous';
         return buildPlan(intent.target, mainlineMode);
       }
 
       if (intent.type === 'user-feedback') {
+        activeCompletionTarget = intent.completion ?? 'previous';
         return buildPlan(intent.target, mainlineMode);
       }
 
       if (intent.type === 'play-action-group') {
+        activeCompletionTarget = intent.completion ?? 'previous';
         return buildPlan(intent.target, mainlineMode);
       }
 
-      return buildPlan(mainlineMode, null);
+      const returnMode = activeCompletionTarget === 'idle' ? 'idle' : mainlineMode;
+      activeCompletionTarget = null;
+      return buildPlan(returnMode, null);
     },
   };
 }

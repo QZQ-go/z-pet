@@ -4,7 +4,7 @@ Priority: P1
 Title: Portable Action Chain Contract for Shared Pet Suites
 Owner: qzq
 Created: 2026-09-22
-Updated: 2026-09-22
+Updated: 2026-09-23
 Scope: runtime / suite-packaging / action-authoring / developer-ops
 Source: 用户反馈：分享套组导入后触摸反馈与随机动作链路失效
 Parent: -
@@ -131,6 +131,13 @@ type PetSuitePackageManifestV2 = {
 包内资源引用只能使用 `package` / `system` 范围；不得携带本机 `user` id、绝对路径、解析后的 `src`、suite id 或运行态。应用只接受 v2；v1、旧 `z-pet-suite` 包和缺少 routes 的 v2 包都必须失败得可解释，并提示执行转换脚本。
 
 ## 实现阶段
+
+## Handoff（2026-09-23）
+
+- Phase 0 已完成：`src/suite/pet-action-routes.ts` 固定 `PetActionRoutesV1` schema（token / single|pool selection / return completion）、sanitizer、默认 routes、legacy 派生与 bindings 反投影；`src/suite/pet-action-chain-fixtures.ts` 提供默认套组 / 多入口触摸反馈 / 多组 free-activity pool / 禁用入口 / pool-only 素材五类 canonical fixtures。
+- Phase 1 已完成：suite/preferences 层落 `actionRoutes` canonical storage（`sanitizeSuite` 首次派生、`updatePetActionGroupState` canonical route 写入、保存/重载往返）；runtime projection 改为消费 routes（每 route 可用目标、不可用原因 `missing-action-group` / `inactive-action-group` / `empty-pool`、pool 降级诊断）；scheduler 升级为不放回 shuffle-bag 并支持 route pool 候选；orchestrator 编译 route completion（`previous` / `idle`）；`PetRuntimeTriggerBindingTarget` 增加 `completion` 与 `poolActionGroupIds`。
+- 已知语义说明：当前 `PetMainlineMode` 只有 `idle`，route completion 的 `previous` 与 `idle` 在现有 mode 模型下结果一致；completion 合同先行落位，未来 mainline 扩展时无需再改导入链。
+- 下一步：Phase 2（v2 manifest 与应用导入）→ Phase 3（ops 转换脚本）→ Phase 4（清理 v1 parser 与验收）。
 
 ### Phase 0：契约与 fixtures
 

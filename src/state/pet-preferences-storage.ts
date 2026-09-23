@@ -155,7 +155,7 @@ export function createPetPreferencesSaveCandidate(
   );
   const patch: PetActionGroupUpdate = {};
   for (const key of [
-    'actionGroupsV2', 'actionGroups', 'createdActionGroups', 'actionGroupMaterialPools',
+    'actionGroupsV2', 'actionRoutes', 'actionGroups', 'createdActionGroups', 'actionGroupMaterialPools',
     'removedActionEditorActionGroupIds', 'actionEditorActionGroupSettings', 'triggerBindings',
   ] as const) {
     if (preferences[key] !== undefined &&

@@ -322,4 +322,44 @@ describe('createPetOrchestrator', () => {
 		});
     expect(orchestrator.getMode()).toBe('idle');
   });
+
+  it('honors a route completion contract that returns to the previous mainline', () => {
+    const orchestrator = createPetOrchestrator({ initialMode: 'working' });
+
+    orchestrator.handleIntent({
+      type: 'user-feedback',
+      target: 'feedback-shy',
+      completion: 'previous',
+    });
+
+    expect(orchestrator.handleIntent({ type: 'scheduler-return' }).to).toBe('idle');
+    expect(orchestrator.getMode()).toBe('idle');
+  });
+
+  it('honors a route completion contract that always returns to idle', () => {
+    const orchestrator = createPetOrchestrator({ initialMode: 'working' });
+
+    orchestrator.handleIntent({
+      type: 'play-action-group',
+      target: 'expression-happy',
+      completion: 'idle',
+    });
+
+    expect(orchestrator.handleIntent({ type: 'scheduler-return' }).to).toBe('idle');
+    expect(orchestrator.getMode()).toBe('idle');
+  });
+
+  it('clears the completion contract after returning', () => {
+    const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
+
+    orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy', completion: 'idle' });
+    expect(orchestrator.handleIntent({ type: 'scheduler-return' }).to).toBe('idle');
+
+    orchestrator.handleIntent({ type: 'toggle-working' });
+
+    // Without an active route-driven action the return falls back to the
+    // current mainline mode instead of a stale completion contract.
+    expect(orchestrator.handleIntent({ type: 'scheduler-return' }).to).toBe('idle');
+    expect(orchestrator.getMode()).toBe('idle');
+  });
 });
