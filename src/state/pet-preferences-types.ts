@@ -2,6 +2,7 @@ import type { PetActionEditorCreatedActionGroupInput, PetActionEditorSuiteAction
 import type { PetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
 import type { PetActionRoutesV1 } from '../suite/pet-action-routes';
 import type { PetAiPersona } from '../ai/pet-ai-persona';
+import type { PetKnowledgeSkill } from '../ai/pet-knowledge-skill';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-runtime-contract';
@@ -54,6 +55,8 @@ export interface PetSuite {
   galleryItems: PetGalleryItem[];
   avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
+  /** Suite-owned read-only character knowledge skill; travels with shared packages. */
+  knowledgeSkill?: PetKnowledgeSkill;
 }
 
 export type PetSuiteProvenance =
@@ -159,6 +162,7 @@ export interface PetPortableSuite {
   galleryItems: PetGalleryItem[];
   avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
+  knowledgeSkill?: PetKnowledgeSkill;
 }
 
 export interface PetGalleryItem {
@@ -216,6 +220,8 @@ export type PetPreferencesDiagnosticEvent =
 export interface ImportPetSuitePackageOptions {
   installedAssetRegistry?: InstalledAssetRegistry;
   trustImportedPersona?: boolean;
+  /** Only the reviewed import flow sets this after the user inspects the package lore. */
+  trustImportedKnowledgeSkill?: boolean;
 }
 
 export const DEFAULT_PET_SCALE = 1;

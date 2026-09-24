@@ -8,6 +8,7 @@ import type {
 	PetSuiteActionGroupV2,
 } from './pet-action-group-v2';
 import { sanitizePetAiPersona } from '../ai/pet-ai-persona';
+import { sanitizeOptionalPetKnowledgeSkill } from '../ai/pet-knowledge-skill';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import {
   type PetPortableSuite,
@@ -379,6 +380,13 @@ function sanitizeManifestSuite(
     ? undefined
     : sanitizePetAiPersona(candidate.aiPersona);
 
+  // A declared but invalid knowledge skill refuses the whole manifest
+  // instead of silently dropping what the package author intended.
+  const knowledgeSkill = sanitizeOptionalPetKnowledgeSkill(candidate.knowledgeSkill);
+  if (candidate.knowledgeSkill !== undefined && !knowledgeSkill) {
+    return null;
+  }
+
   const avatar = sanitizeManifestAvatar(candidate.avatar, assets);
   if (candidate.avatar !== undefined && !avatar) return null;
 
@@ -396,6 +404,7 @@ function sanitizeManifestSuite(
     galleryItems,
     ...(avatar ? { avatar } : {}),
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
+    ...(knowledgeSkill ? { knowledgeSkill } : {}),
   };
 }
 

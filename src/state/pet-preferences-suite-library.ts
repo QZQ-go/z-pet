@@ -25,6 +25,10 @@ import {
   sanitizeOptionalPetAiPersona,
   sanitizePetAiPersona,
 } from '../ai/pet-ai-persona';
+import {
+  clonePetKnowledgeSkill,
+  sanitizeOptionalPetKnowledgeSkill,
+} from '../ai/pet-knowledge-skill';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
@@ -647,6 +651,10 @@ function sanitizeSuite(
   const fallbackAiPersona = candidate.aiPersona === undefined && fallback.id === id
     ? fallback.aiPersona
     : undefined;
+  const fallbackKnowledgeSkill = candidate.knowledgeSkill === undefined && fallback.id === id
+    ? fallback.knowledgeSkill
+    : undefined;
+  const nextKnowledgeSkill = sanitizeOptionalPetKnowledgeSkill(candidate.knowledgeSkill ?? fallbackKnowledgeSkill);
   const fallbackAvatar = candidate.avatar === undefined && fallback.id === id
     ? fallback.avatar
     : undefined;
@@ -712,6 +720,7 @@ function sanitizeSuite(
     ...createOptionalAiPersonaPatch(candidate.aiPersona ?? fallbackAiPersona, {
       dropDefaultPersona: provenance.type !== 'template-seeded',
     }),
+    ...(nextKnowledgeSkill ? { knowledgeSkill: nextKnowledgeSkill } : {}),
   });
 }
 
@@ -846,6 +855,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     galleryItems: cloneGalleryItems(suite.galleryItems),
     ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
     ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
+    ...(suite.knowledgeSkill ? { knowledgeSkill: clonePetKnowledgeSkill(suite.knowledgeSkill) } : {}),
   };
 }
 

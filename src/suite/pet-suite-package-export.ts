@@ -20,6 +20,7 @@ import {
   type PetActionRoutesV1,
 } from './pet-action-routes';
 import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
+import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
 import {
   createPetSuitePackageBundle,
   type PetSuitePackageAssetPayloads,
@@ -156,7 +157,14 @@ export async function exportActivePetSuitePackageArchive(
       actionRoutes,
       galleryItems,
       ...(avatar ? { avatar } : {}),
-      ...(suitePackage.suite.aiPersona ? { aiPersona: suitePackage.suite.aiPersona } : {}),
+      // The private memory summary never leaves the device with a shared
+      // package; only the portable persona projection is exported.
+      ...(suitePackage.suite.aiPersona
+        ? { aiPersona: createPortablePetAiPersona(suitePackage.suite.aiPersona) }
+        : {}),
+      ...(suitePackage.suite.knowledgeSkill
+        ? { knowledgeSkill: suitePackage.suite.knowledgeSkill }
+        : {}),
     },
     assets: manifestAssets,
   } satisfies PetSuitePackageManifest);

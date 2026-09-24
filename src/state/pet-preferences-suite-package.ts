@@ -50,7 +50,7 @@ export function importPetSuitePackage(
     return null;
   }
 
-  const { aiPersona, ...portableSuiteWithoutPersona } = portableSuite;
+  const { aiPersona, knowledgeSkill, ...portableSuiteWithoutPersona } = portableSuite;
   const importedSuiteId = createNextImportedSuiteId(preferences.suiteLibrary.suites);
   const importedSuite: PetSuite = {
     id: importedSuiteId,
@@ -72,6 +72,9 @@ export function importPetSuitePackage(
       }),
     ...(options.trustImportedPersona && aiPersona
       ? { aiPersona: createPortablePetAiPersona(aiPersona) }
+      : {}),
+    ...(options.trustImportedKnowledgeSkill && knowledgeSkill
+      ? { knowledgeSkill }
       : {}),
     galleryItems: cloneGalleryItems(portableSuite.galleryItems),
   };

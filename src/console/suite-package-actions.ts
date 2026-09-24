@@ -111,6 +111,8 @@ export interface PetSuitePackageImportContext {
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	// Only the reviewed import flow sets this after the user inspects and enables the package persona.
 	trustImportedPersona?: boolean;
+	// Only the reviewed import flow sets this after the user inspects and enables the package lore.
+	trustImportedKnowledgeSkill?: boolean;
 }
 
 export interface PetSuitePackageImporter {
@@ -387,6 +389,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				createPackageInstanceId: () => createImportedSuitePackageInstanceId(),
 				sourceKind: openedPackage.sourceKind,
 				trustImportedPersona: context?.trustImportedPersona,
+				trustImportedKnowledgeSkill: context?.trustImportedKnowledgeSkill,
 			},
 		);
 
@@ -458,6 +461,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				createPackageInstanceId: () => createImportedSuitePackageInstanceId(),
 				sourceKind: "directory",
 				trustImportedPersona: context?.trustImportedPersona,
+				trustImportedKnowledgeSkill: context?.trustImportedKnowledgeSkill,
 			},
 		);
 

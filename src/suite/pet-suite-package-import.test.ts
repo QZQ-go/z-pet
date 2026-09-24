@@ -506,6 +506,66 @@ describe("pet-suite-package-import", () => {
 		expect(trustedSuite?.aiPersona).not.toHaveProperty("memorySummary");
 	});
 
+	it("drops the package knowledge skill unless the reviewed import explicitly trusts it", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const baseBundle = createBundle();
+		const bundleWithKnowledge: PetSuitePackageBundle = {
+			...baseBundle,
+			manifest: {
+				...baseBundle.manifest,
+				suite: {
+					...baseBundle.manifest.suite,
+					knowledgeSkill: {
+						schemaVersion: 1,
+						kind: "lore",
+						text: "# 星穹列车\n\n流萤的虚构经历。",
+						source: "作者手记",
+						spoilerPolicy: "safe",
+					},
+				},
+			},
+		};
+
+		const untrustedResult = await importPetSuitePackageBundleWithResult(
+			preferences,
+			bundleWithKnowledge,
+			driver,
+			withPackageInstanceId("pkg-1"),
+		);
+		const untrustedSuite = untrustedResult.status === "imported"
+			? untrustedResult.preferences.suiteLibrary.suites.find(
+					(suite) => suite.id === untrustedResult.importedSuiteId,
+				)
+			: undefined;
+
+		expect(untrustedSuite).toMatchObject({ id: "suite-1" });
+		expect(untrustedSuite).not.toHaveProperty("knowledgeSkill");
+
+		const trustedResult = await importPetSuitePackageBundleWithResult(
+			preferences,
+			bundleWithKnowledge,
+			driver,
+			{
+				...withPackageInstanceId("pkg-2"),
+				trustImportedKnowledgeSkill: true,
+			},
+		);
+		const trustedSuite = trustedResult.status === "imported"
+			? trustedResult.preferences.suiteLibrary.suites.find(
+					(suite) => suite.id === trustedResult.importedSuiteId,
+				)
+			: undefined;
+
+		expect(trustedSuite?.knowledgeSkill).toEqual({
+			schemaVersion: 1,
+			kind: "lore",
+			text: "# 星穹列车\n\n流萤的虚构经历。",
+			source: "作者手记",
+			spoilerPolicy: "safe",
+		});
+	});
+
 	it("reports when imported packages include a preview thumbnail", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();

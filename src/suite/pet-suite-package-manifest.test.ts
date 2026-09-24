@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { PetKnowledgeSkill } from '../ai/pet-knowledge-skill';
 import {
 	diagnosePetSuitePackageManifest,
 	parsePetSuitePackageManifestJson,
@@ -160,6 +161,54 @@ describe('pet-suite-package-manifest', () => {
     );
 
     expect(manifest?.suite).not.toHaveProperty('aiPersona');
+  });
+
+  it('preserves a sanitized suite knowledge skill when a manifest contains it', () => {
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify(
+      createPetSuitePackageManifestFixture({
+        suiteName: 'Lore Pet',
+        knowledgeSkill: {
+          schemaVersion: 1,
+          kind: 'lore',
+          text: '# 星穹列车\n\n流萤的虚构经历。',
+          source: '  作者手记 ',
+          spoilerPolicy: 'mixed',
+        },
+      }),
+    ));
+
+    expect(manifest?.suite.knowledgeSkill).toEqual({
+      schemaVersion: 1,
+      kind: 'lore',
+      text: '# 星穹列车\n\n流萤的虚构经历。',
+      source: '作者手记',
+      spoilerPolicy: 'mixed',
+    });
+  });
+
+  it('keeps manifests without a knowledge skill unchanged', () => {
+    const manifest = parsePetSuitePackageManifestJson(
+      serializePetSuitePackageManifest(
+        createPetSuitePackageManifestFixture({ suiteName: 'Legacy Pet' }),
+      ),
+    );
+
+    expect(manifest?.suite).not.toHaveProperty('knowledgeSkill');
+  });
+
+  it('rejects the manifest when a declared knowledge skill fails validation', () => {
+    const invalidSkills = [
+      { schemaVersion: 2, kind: 'lore', text: '档案。' },
+      { schemaVersion: 1, kind: 'tool', text: 'rm -rf /' },
+      { schemaVersion: 1, kind: 'lore', text: '' },
+      { schemaVersion: 1, kind: 'lore', text: 'a'.repeat(50_001) },
+    ] as unknown as PetKnowledgeSkill[];
+
+    for (const knowledgeSkill of invalidSkills) {
+      expect(parsePetSuitePackageManifestJson(JSON.stringify(
+        createPetSuitePackageManifestFixture({ knowledgeSkill }),
+      ))).toBeNull();
+    }
   });
 
   it('rejects explicit invalid portable refs in group materials and gallery items', () => {

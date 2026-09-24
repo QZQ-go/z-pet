@@ -142,6 +142,63 @@ describe('pet-suite-package-export', () => {
     });
   });
 
+  it('exports the suite knowledge skill while stripping the private memory summary from persona', async () => {
+    const preferences = sanitizePetPreferences({
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      galleryItems: [],
+      gallerySystemItemNames: {},
+      dividerPercent: 35,
+      suiteLibrary: {
+        activeSuiteId: 'suite-lore',
+        suites: [
+          {
+            id: 'suite-lore',
+            name: 'Lore Export Pet',
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            aiPersona: {
+              schemaVersion: 1,
+              identity: { name: '小火花' },
+              soul: { coreTraits: ['温柔'] },
+              speechStyle: { tone: '元气' },
+              memorySummary: '主人喜欢在深夜被提醒喝水。',
+            },
+            knowledgeSkill: {
+              schemaVersion: 1,
+              kind: 'lore',
+              text: '# 星穹列车\n\n流萤的虚构经历。',
+              source: '作者手记',
+              spoilerPolicy: 'safe',
+            },
+          },
+        ],
+      },
+    });
+
+    const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
+
+    expect(archiveBytes).not.toBeNull();
+    const bundle = await parsePetSuitePackageArchive(archiveBytes!);
+
+    expect(bundle?.manifest.suite.knowledgeSkill).toEqual({
+      schemaVersion: 1,
+      kind: 'lore',
+      text: '# 星穹列车\n\n流萤的虚构经历。',
+      source: '作者手记',
+      spoilerPolicy: 'safe',
+    });
+    expect(bundle?.manifest.suite.aiPersona).toMatchObject({
+      identity: { name: '小火花' },
+    });
+    expect(bundle?.manifest.suite.aiPersona).not.toHaveProperty('memorySummary');
+  });
+
   it('returns null without producing an archive when a referenced user asset is missing', async () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,

@@ -37,6 +37,7 @@ export interface ImportPetSuitePackageBundleOptions {
 	requiredAppearanceSlots?: readonly PetVisualSlot[];
 	sourceKind?: "zpet" | "zip" | "directory";
 	trustImportedPersona?: boolean;
+	trustImportedKnowledgeSkill?: boolean;
 }
 
 export interface ImportPetSuitePackageArchiveOptions extends ImportPetSuitePackageBundleOptions {}
@@ -261,12 +262,16 @@ export async function importPetSuitePackageBundleWithResult(
 					? { avatar: rewritePackageAvatar(bundle.manifest.suite.avatar, installedAssetIds) }
 					: {}),
 				...(bundle.manifest.suite.aiPersona ? { aiPersona: bundle.manifest.suite.aiPersona } : {}),
+				...(bundle.manifest.suite.knowledgeSkill
+					? { knowledgeSkill: bundle.manifest.suite.knowledgeSkill }
+					: {}),
 			},
 		},
 		{
 			installedAssetRegistry:
 				createImportedInstalledAssetRegistry(installedAssets),
 			trustImportedPersona: options.trustImportedPersona,
+			trustImportedKnowledgeSkill: options.trustImportedKnowledgeSkill,
 		},
 	);
 

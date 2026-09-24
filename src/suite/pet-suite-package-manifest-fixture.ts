@@ -36,6 +36,7 @@ export interface PetSuitePackageManifestFixtureOptions {
 		description?: string;
 	};
 	suiteName?: string;
+	knowledgeSkill?: PetSuitePackageManifest['suite']['knowledgeSkill'];
 	schedulerConfig?: PetSuitePackageManifest['suite']['schedulerConfig'];
 	appearanceRefs?: Partial<Record<PetVisualSlot, PetSuitePackageAssetRef>>;
 	actionGroups?: PetSuiteActionGroupsV2Portable;
@@ -108,6 +109,7 @@ export function createPetSuitePackageManifestFixture(
 			actionGroups,
 			actionRoutes,
 			galleryItems,
+			...(options.knowledgeSkill ? { knowledgeSkill: options.knowledgeSkill } : {}),
 		},
 		assets,
 	};

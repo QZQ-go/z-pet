@@ -2773,6 +2773,61 @@ describe("pet-preferences", () => {
 		expect(imported?.suiteLibrary.suites[1]?.aiPersona).not.toHaveProperty("memorySummary");
 	});
 
+	it("keeps the suite knowledge skill in the portable export but only imports it when trusted", () => {
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: "suite-lore",
+				suites: [
+					{
+						id: "suite-lore",
+						name: "Lore Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						knowledgeSkill: {
+							schemaVersion: 1,
+							kind: "lore",
+							text: "# 星穹列车\n\n流萤的虚构经历。",
+							source: "作者手记",
+						},
+					},
+				],
+			},
+		});
+
+		const suitePackage = exportActivePetSuitePackage(preferences);
+		expect(suitePackage.suite.knowledgeSkill).toEqual({
+			schemaVersion: 1,
+			kind: "lore",
+			text: "# 星穹列车\n\n流萤的虚构经历。",
+			source: "作者手记",
+		});
+
+		const untrusted = importPetSuitePackage(loadPetPreferences(createStorageStub()), suitePackage);
+		expect(untrusted?.suiteLibrary.suites[1]).not.toHaveProperty("knowledgeSkill");
+
+		const trusted = importPetSuitePackage(
+			loadPetPreferences(createStorageStub()),
+			suitePackage,
+			{ trustImportedKnowledgeSkill: true },
+		);
+		expect(trusted?.suiteLibrary.suites[1]?.knowledgeSkill).toEqual({
+			schemaVersion: 1,
+			kind: "lore",
+			text: "# 星穹列车\n\n流萤的虚构经历。",
+			source: "作者手记",
+		});
+	});
+
 	it("imports stable asset refs from portable suite packages", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1.25,
