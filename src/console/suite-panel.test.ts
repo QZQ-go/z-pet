@@ -1153,11 +1153,15 @@ describe("suite-panel", () => {
 
 		expect(personaSection).not.toBeNull();
 		expect(personaToggle?.checked).toBe(true);
+		expect(personaSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
+		expect(personaSection?.querySelector("summary")?.textContent).toContain("身份简介 12 字");
 		expect(personaSection?.textContent).toContain("检查并启用人格");
 		expect(personaSection?.textContent).toContain("小火花");
 		expect(personaSection?.textContent).toContain("会陪主人赶工的打气小精灵");
 		expect(personaSection?.textContent).toContain("性格与语气");
 		expect(personaSection?.textContent).toContain("私人记忆不会随包导入");
+		personaSection?.querySelector<HTMLDetailsElement>("details summary")?.click();
+		expect(personaSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(true);
 
 		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
 		await flushMicrotasks(12);
@@ -1330,12 +1334,17 @@ describe("suite-panel", () => {
 
 		expect(knowledgeSection).not.toBeNull();
 		expect(knowledgeToggle?.checked).toBe(true);
+		expect(knowledgeSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(false);
+		expect(knowledgeSection?.querySelector("summary")?.textContent).toContain("部分剧透");
 		expect(knowledgeSection?.textContent).toContain("检查并启用角色知识");
 		expect(knowledgeSection?.textContent).toContain("作者手记");
 		expect(knowledgeSection?.textContent).toContain("部分剧透");
 		expect(knowledgeSection?.textContent).toContain("字");
 		expect(knowledgeSection?.textContent).toContain("只读资料");
 		expect(knowledgeSection?.textContent).toContain("不会执行其中内容");
+		knowledgeSection?.querySelector<HTMLDetailsElement>("details summary")?.click();
+		expect(knowledgeSection?.querySelector<HTMLDetailsElement>("details")?.open).toBe(true);
+		expect(knowledgeSection?.querySelector("[data-suite-hatch-review-knowledge-text]")?.textContent).toContain("流萤");
 
 		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
 		await flushMicrotasks(12);

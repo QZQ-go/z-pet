@@ -91,6 +91,7 @@ describe('console styles contract', () => {
 			/grid-template-columns:\s*minmax\(220px,\s*0\.9fr\)\s+minmax\(260px,\s*1fr\);/,
 			/gap:\s*14px;/,
 			/align-items:\s*stretch;/,
+			/min-height:\s*0;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__media', [
 			/display:\s*grid;/,
@@ -117,6 +118,10 @@ describe('console styles contract', () => {
 			/display:\s*grid;/,
 			/border:\s*1px\s*solid\s*var\(--pet-console-border\);/,
 			/border-radius:\s*10px;/,
+		]);
+		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__disclosure-body', [
+			/max-height:\s*min\(280px,\s*34vh\);/,
+			/overflow:\s*auto;/,
 		]);
 		expectRuleContainsFrom(consoleSuiteStyles, '.pet-console-hatch-review__persona-toggle input', [
 			/accent-color:\s*var\(--pet-ui-accent\);/,

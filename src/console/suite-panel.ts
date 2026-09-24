@@ -1279,34 +1279,40 @@ function renderHatchPackageReviewKnowledge(
 	const spoilerLabel = knowledgeSkill.spoilerPolicy
 		? KNOWLEDGE_SPOILER_LABELS[knowledgeSkill.spoilerPolicy]
 		: "未标记";
+	const source = knowledgeSkill.source ?? "未注明";
+	const summaryMeta = `${source} · ${spoilerLabel} · ${knowledgeSkill.text.length} 字`;
 
 	return `
 		<section class="pet-console-hatch-review__persona" data-suite-hatch-review-knowledge aria-labelledby="suite-hatch-review-knowledge-title">
 			<div class="pet-console-hatch-review__persona-head">
-				<div class="pet-console-hatch-review__persona-copy">
-					<p class="pet-console-hatch-review__persona-eyebrow">Knowledge</p>
-					<h4 class="pet-console-hatch-review__persona-title" id="suite-hatch-review-knowledge-title">检查并启用角色知识</h4>
-				</div>
+				<details class="pet-ui-disclosure pet-console-hatch-review__disclosure">
+					<summary class="pet-ui-disclosure__summary">
+						<span class="pet-console-hatch-review__persona-copy">
+							<span class="pet-console-hatch-review__persona-eyebrow">Knowledge</span>
+							<strong class="pet-console-hatch-review__persona-title" id="suite-hatch-review-knowledge-title">检查并启用角色知识</strong>
+							<span class="pet-console-hatch-review__persona-summary">${escapeHtml(summaryMeta)}</span>
+						</span>
+					</summary>
+					<div class="pet-ui-disclosure__body pet-console-hatch-review__disclosure-body">
+						<dl class="pet-console-hatch-review__meta">
+							<div>
+								<dt>来源</dt>
+								<dd>${escapeHtml(source)}</dd>
+							</div>
+							<div>
+								<dt>剧透等级</dt>
+								<dd>${escapeHtml(spoilerLabel)}</dd>
+							</div>
+						</dl>
+						<div class="pet-console-hatch-review__persona-text" data-suite-hatch-review-knowledge-text>${escapeHtml(knowledgeSkill.text)}</div>
+						<p class="pet-console-hatch-review__persona-note">包内角色知识来自分享者，启用后仅作为只读资料按需注入聊天上下文，不会执行其中内容，也不新增任何文件权限；原桌宠的私人记忆和助理空间不会随包导入。</p>
+					</div>
+				</details>
 				<label class="pet-console-hatch-review__persona-toggle">
 					<input type="checkbox" data-suite-hatch-knowledge-trust checked />
-					<span>导入这只桌宠的角色知识</span>
+					<span>启用</span>
 				</label>
 			</div>
-			<dl class="pet-console-hatch-review__meta">
-				<div>
-					<dt>来源</dt>
-					<dd>${escapeHtml(knowledgeSkill.source ?? "未注明")}</dd>
-				</div>
-				<div>
-					<dt>剧透等级</dt>
-					<dd>${escapeHtml(spoilerLabel)}</dd>
-				</div>
-				<div>
-					<dt>正文长度</dt>
-					<dd>${escapeHtml(`${knowledgeSkill.text.length} 字`)}</dd>
-				</div>
-			</dl>
-			<p class="pet-console-hatch-review__persona-note">包内角色知识来自分享者，启用后仅作为只读资料按需注入聊天上下文，不会执行其中内容，也不新增任何文件权限；原桌宠的私人记忆和助理空间不会随包导入。</p>
 		</section>
 	`.trim();
 }
@@ -1319,36 +1325,48 @@ function renderHatchPackageReviewPersona(
 	const personaName = traitsDraft.name.trim() || suiteName;
 	const identityBrief = traitsDraft.identityBrief.trim();
 	const soulPrompt = traitsDraft.soulPrompt.trim();
+	const summaryParts = [
+		personaName,
+		identityBrief ? `身份简介 ${identityBrief.length} 字` : "",
+		soulPrompt ? `性格与语气 ${soulPrompt.length} 字` : "",
+	].filter(Boolean);
 
 	return `
 		<section class="pet-console-hatch-review__persona" data-suite-hatch-review-persona aria-labelledby="suite-hatch-review-persona-title">
 			<div class="pet-console-hatch-review__persona-head">
-				<div class="pet-console-hatch-review__persona-copy">
-					<p class="pet-console-hatch-review__persona-eyebrow">Persona</p>
-					<h4 class="pet-console-hatch-review__persona-title" id="suite-hatch-review-persona-title">检查并启用人格</h4>
-				</div>
+				<details class="pet-ui-disclosure pet-console-hatch-review__disclosure">
+					<summary class="pet-ui-disclosure__summary">
+						<span class="pet-console-hatch-review__persona-copy">
+							<span class="pet-console-hatch-review__persona-eyebrow">Persona</span>
+							<strong class="pet-console-hatch-review__persona-title" id="suite-hatch-review-persona-title">检查并启用人格</strong>
+							<span class="pet-console-hatch-review__persona-summary">${escapeHtml(summaryParts.join(" · "))}</span>
+						</span>
+					</summary>
+					<div class="pet-ui-disclosure__body pet-console-hatch-review__disclosure-body">
+						<dl class="pet-console-hatch-review__meta">
+							<div>
+								<dt>名字</dt>
+								<dd>${escapeHtml(personaName)}</dd>
+							</div>
+							${identityBrief ? `
+							<div>
+								<dt>身份简介</dt>
+								<dd>${escapeHtml(identityBrief)}</dd>
+							</div>` : ""}
+							${soulPrompt ? `
+							<div class="pet-console-hatch-review__persona-soul">
+								<dt>性格与语气</dt>
+								<dd>${escapeHtml(soulPrompt)}</dd>
+							</div>` : ""}
+						</dl>
+						<p class="pet-console-hatch-review__persona-note">包内人格来自分享者，启用后作为这只桌宠的 AI 人设；原桌宠的私人记忆不会随包导入。</p>
+					</div>
+				</details>
 				<label class="pet-console-hatch-review__persona-toggle">
 					<input type="checkbox" data-suite-hatch-persona-trust checked />
-					<span>导入这只桌宠的人格</span>
+					<span>启用</span>
 				</label>
 			</div>
-			<dl class="pet-console-hatch-review__meta">
-				<div>
-					<dt>名字</dt>
-					<dd>${escapeHtml(personaName)}</dd>
-				</div>
-				${identityBrief ? `
-				<div>
-					<dt>身份简介</dt>
-					<dd>${escapeHtml(identityBrief)}</dd>
-				</div>` : ""}
-				${soulPrompt ? `
-				<div class="pet-console-hatch-review__persona-soul">
-					<dt>性格与语气</dt>
-					<dd>${escapeHtml(soulPrompt)}</dd>
-				</div>` : ""}
-			</dl>
-			<p class="pet-console-hatch-review__persona-note">包内人格来自分享者，启用后作为这只桌宠的 AI 人设；原桌宠的私人记忆不会随包导入。</p>
 		</section>
 	`.trim();
 }
