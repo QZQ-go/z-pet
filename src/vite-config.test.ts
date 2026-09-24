@@ -38,4 +38,10 @@ describe('vite tauri dev server config', () => {
       expect.arrayContaining(['**/src-tauri/**', '**/.worktrees/**', '**/dist/**']),
     );
   });
+
+	it('rebuilds optimized dependencies when the dev server starts', () => {
+		const serverConfig = resolveTauriViteServerConfig(undefined);
+
+		expect(serverConfig.optimizeDeps).toEqual({ force: true });
+	});
 });

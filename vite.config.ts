@@ -30,6 +30,12 @@ export function resolveTauriViteServerConfig(host: string | undefined) {
 			// Ignore generated output and local worktrees so parallel builds do not reload this app.
 			ignored: WATCH_IGNORED_PATHS,
 		},
+		// Tauri's long-lived secondary windows can request optimized dependencies
+		// after source changes. Rebuild the cache on each dev-server start so an
+		// outdated dep cannot leave chat or console with an empty WebView.
+		optimizeDeps: {
+			force: true,
+		},
 	};
 }
 
