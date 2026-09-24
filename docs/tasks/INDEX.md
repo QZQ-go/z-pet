@@ -11,6 +11,7 @@
 | --- | --- | --- |
 | [ZP-2026-0071](./verifying/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-24 |
 | [ZP-2026-0072](./verifying/ZP-2026-0072-avatar-crop-editor-ux.md) | 头像裁切编辑器全图与裁切框交互优化 | 2026-09-24 |
+| [ZP-2026-0074](./verifying/ZP-2026-0074-character-knowledge-skill-mvp.md) | 桌宠角色知识 Skill MVP：单文本 lore 包、.zpet 分享与按段召回 | 2026-09-24 |
 | [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-21 |
 | [ZP-2026-0049](./verifying/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-18 |
 | [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
@@ -22,7 +23,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0073](./doing/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用控制面与桌宠包导入闭环 | 2026-09-24 |
-| [ZP-2026-0074](./doing/ZP-2026-0074-character-knowledge-skill-mvp.md) | 桌宠角色知识 Skill MVP：单文本 lore 包、.zpet 分享与按段召回 | 2026-09-24 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-20 |
 | [ZP-2026-0051](./doing/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-09-19 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-action-orchestration-workflow-demo.md) | 桌宠交互蓝图工作区开发路线 | 2026-09-16 |

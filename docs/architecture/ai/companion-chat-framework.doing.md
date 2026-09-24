@@ -2,7 +2,7 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-20
+> 最后更新：2026-09-24（responder 接入角色知识 Skill 按段召回）
 
 ## 方向与事实源
 
@@ -43,7 +43,8 @@ flowchart TD
 | --- | --- |
 | `src/chat/pet-chat-ai-message-projection.ts` | 从可见分支提取 AI 历史，排除不进入上下文的提示；仅本轮图片进入请求 |
 | `src/ai/pet-ai-persona.ts` | 清洗 suite persona、编译系统提示；作者提供的 persona 是描述性数据 |
-| `src/chat/pet-chat-ai-responder.ts` | 装配人格与完整消息，保持原 lifecycle / trace ID，分配每次调用的 turn ID，进入 bridge |
+| `src/chat/pet-chat-ai-responder.ts` | 装配人格与完整消息，保持原 lifecycle / trace ID，分配每次调用的 turn ID，进入 bridge；每轮按最新用户消息对套组角色知识 Skill 做按段召回，命中片段追加到 system prompt（`suppressPersona` 不查阅，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)） |
+| `src/ai/pet-knowledge-recall.ts`、`src/ai/pet-knowledge-skill.ts` | 角色知识 Skill 的 schema 校验与确定性按段召回（切片、关键词命中、预算截断、来源与不可执行声明、`knowledge-recall` 低敏 trace） |
 | `src/ai/companion-agent-bridge.ts` | 进程内请求与事件 envelope；过滤身份不匹配、空 delta、重复 start；首个终态后停止，异常 / 无终态转失败 |
 | `src/ai/companion-gateway-adapter.ts` | 当前唯一 adapter；将完整消息、suite、route、凭据引用和 trace 交给现有 Gateway，回传本轮事件 |
 | `src/ai/ai-gateway-service.ts`、`src/ai/ai-gateway.ts` | 保留 provider / credential / route、图片 capability gate、provider stream 与 emoji 的归一化责任 |
@@ -97,7 +98,7 @@ flowchart TD
 ## 状态与数据所有权
 
 - **ConversationStore**：用户可见的会话和消息事实，不保存 provider raw body、secret 或任意工具 payload。
-- **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话已在创建、恢复和持久化路径携带可选 suiteId；套组切换会取消活动轮次并隔离非当前套组历史。每轮投影已有消息数和字符上限；responder 创建时已固定 persona 快照，request assembly trace 记录上下文字符数；摘要与更细预算仍待完成。
+- **Suite persona**：可分享的人格事实；后端只消费当前请求的投影。当前会话已在创建、恢复和持久化路径携带可选 suiteId；套组切换会取消活动轮次并隔离非当前套组历史。每轮投影已有消息数和字符上限；responder 创建时已固定 persona 快照，request assembly trace 记录上下文字符数；套组可选的角色知识 Skill 同样在 responder 创建时固定快照并按轮召回（[Character Knowledge Skill](./character-knowledge-skill.done.md)）；摘要与更细预算仍待完成。
 - **当前 bridge**：只约束一次被消费的事件流；run controller 和 native registry 分别负责 WebView 取消与窗口请求资源。
 - **未来 Chat Runtime**：应拥有取消、重试、suite 切换失效、运行中状态和恢复策略。
 - **Gateway / Credential Boundary**：provider 协议和凭据访问；bridge 请求不新增明文 API key 字段。
@@ -111,7 +112,7 @@ flowchart TD
 1. 补齐 native 流协议的真实 provider 回归（尤其 Responses / Gemini 事件样本）并将预算策略与 ZP-2026-0017 完整合并。
 2. 取消终态与 controller 接线已落地；仍需桌面窗口关闭、切换套组和真实网络请求的验收。
 3. `ConversationSession.suiteId` 已贯穿当前 UI session 的创建、持久化和历史恢复；旧记录归属、套组切换失效和迁移仍需独立评审。
-4. 更细的上下文预算、消息 / 附件选择策略、persona 开轮快照与自动记忆分层。
+4. 更细的上下文预算、消息 / 附件选择策略、persona 开轮快照与自动记忆分层。角色知识 Skill 已有独立按段召回预算（2026-09-24，[Character Knowledge Skill](./character-knowledge-skill.done.md)）；通用消息预算与自动记忆仍未完成。
 5. execution lifecycle 只驱动表现；v1 工作详情由独立 assistant 快照消费，记录目标、结果、备份路径而不记录读取正文。更广工具仍需接入同一授权边界。
 6. [ZP-2026-0020](../../tasks/done/ZP-2026-0020-pi-chat-experiment.md) 验证了 Pi 的本地请求进程形态；[ZP-2026-0022](../../tasks/verifying/ZP-2026-0022-pi-integration-readiness.md) 补齐 macOS 显式启用、独立执行资源和 Node 前提。每请求一个进程，没有远端持久会话或重连；完整 coding-agent 不是必选组件，公开发行仍有独立许可与人工审阅门槛。
 

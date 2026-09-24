@@ -70,6 +70,7 @@
 | 改 AI provider / 设置 / 聊天动作 | [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)、[ai/ai-provider-integration.done.md](./ai/ai-provider-integration.done.md)、[ai/ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md)、[ai/ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md)、[ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) | `src/ai/`、`src/chat/`、`src/console/ai-settings*.ts` |
 | 桌宠助理空间、文件工具、审批与任务 | [ai/companion-assistant-workspace.done.md](./ai/companion-assistant-workspace.done.md)、[ai/pi-execution-layer.done.md](./ai/pi-execution-layer.done.md) | `src/assistant/`、`src-tauri/src/commands/assistant/`、`src/chat/pet-chat-assistant-controller.ts` |
 | 自有聊天框架、轮次边界与执行 adapter | [ai/companion-chat-framework.doing.md](./ai/companion-chat-framework.doing.md)、[ai/ai-gateway.done.md](./ai/ai-gateway.done.md) | `src/ai/companion-agent-bridge.ts`、`src/ai/companion-gateway-adapter.ts`、`src/chat/pet-chat-ai-responder.ts` |
+| 角色知识 Skill / lore 与按需召回 | [ai/character-knowledge-skill.done.md](./ai/character-knowledge-skill.done.md)、[ai/ai-pet-persona.done.md](./ai/ai-pet-persona.done.md) | `src/ai/pet-knowledge-skill.ts`、`src/ai/pet-knowledge-recall.ts`、`src/chat/pet-chat-ai-responder.ts` |
 | 改 Tauri 窗口或原生命令 | [host-shell-windowing.done.md](./host-shell-windowing.done.md) | `src/shell/`、`src-tauri/src/commands/` |
 | 应用备份、配置恢复与可选凭据迁移 | [state/app-backup.done.md](./state/app-backup.done.md)、[ai/ai-credential-boundary.done.md](./ai/ai-credential-boundary.done.md) | `src/backup/`、`src/console/backup-panel.ts`、`src-tauri/src/commands/backup.rs` |
 | 改本机诊断、redaction 或 producer | [local-diagnostics.done.md](./local-diagnostics.done.md) | `src/diagnostics/`、`src-tauri/src/commands/diagnostics.rs`、`src-tauri/src/commands/diagnostics_database/` |
@@ -288,6 +289,13 @@ macOS 显式启用的 Pi 执行器：Node 前提、本机配置、窄路由与�
 
 - 固定 AI persona 是 suite-scoped 非敏感配置，provider settings 和 credentials 不属于 persona
 - 明确人格通过 AI Gateway / context assembler 组装成 system-level context，Pet Runtime 不解析 prompt 或 provider 协议
+
+#### [ai/character-knowledge-skill.done.md](./ai/character-knowledge-skill.done.md)
+
+回答“角色百科 / lore 应该如何随桌宠保存、分享并按需进入聊天上下文”。
+
+- 固定 lore 是单文本 suite 字段（`PetKnowledgeSkill`）：随 `.zpet` 分享、导入需显式确认、按段确定性召回且受字符预算限制
+- 明确 lore 是 descriptive data：不执行、不授予工具或文件权限、不进入助理 workspace，也不与人格 `soul` 或私密记忆混存
 
 #### [ai/ai-credential-boundary.done.md](./ai/ai-credential-boundary.done.md)
 

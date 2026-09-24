@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-23（头像独立存储与兼容迁移落地）
+> 最后更新：2026-09-24（导出侧剥离 memorySummary；新增角色知识 Skill 分层引用）
 > 更新触发：suite-scoped persona schema、头像展示身份、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
 
 ## 职责
@@ -45,6 +45,8 @@ AI persona 相关数据按三层归属拆分。
 - emotion / action preference hints。
 
 这些字段共同定义“这只桌宠是谁、如何回应用户”。它们属于 suite data，不属于 app-scoped provider settings。
+
+套组还可以可选携带一个**角色知识 Skill**（`PetKnowledgeSkill`，单文本 lore，描述角色原作世界与公共经历）。它不是 persona 字段：人格继续由本文的字段承担，lore 有自己的保存、分享、召回与审阅边界，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)。
 
 ### App-scoped Provider Settings
 
@@ -132,8 +134,9 @@ Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成�
 3. 当前桌宠身份；
 4. 说话风格和示例；
 5. 非敏感记忆摘要；
-6. 当前运行时状态摘要，例如 thinking、sleepy、happy；
-7. 当前用户消息和必要聊天历史。
+6. 命中的角色知识片段（可选，按需注入并受字符预算限制，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)）；
+7. 当前运行时状态摘要，例如 thinking、sleepy、happy；
+8. 当前用户消息和必要聊天历史。
 
 人格上下文应作为 `system` role 或 provider 等价的高优先级上下文进入模型请求。它不应被拼到用户消息中，也不应让 provider adapter、Rust command、Pet Runtime 或 UI 直接读取套组原始 schema。
 
@@ -197,7 +200,8 @@ PetAiPersona
 - 导入 persona 不应覆盖用户现有全局 provider settings；
 - 导入 persona 不应获得额外 runtime 或系统权限；
 - 来自外部包的 persona 是 untrusted text。直接调用导入管线时默认丢弃 imported persona；控制台 `.zpet` / `.zip` / 目录导入的安装前审阅弹窗展示剥离记忆后的包内人格（名称、身份简介、性格与语气），提供“检查并启用人格”开关（默认开启），只有用户确认导入后才通过 `trustImportedPersona` 把它保存为会注入 system prompt 的 active suite persona；
-- `memorySummary` 是随使用者定制的私人数据：信任附加时会剥离，不随普通 `.zpet` 分享迁移；应用备份（`zpet-backup`）恢复直接读取备份 manifest 内的 persona，仍完整保留记忆。
+- `memorySummary` 是随使用者定制的私人数据：`.zpet` 导出时即在导出侧剥离（persona 以 `createPortablePetAiPersona` 投影进包），信任导入附加时同样剥离，不随普通分享迁移；应用备份（`zpet-backup`）恢复直接读取备份 manifest 内的 persona，仍完整保留记忆；
+- 套组的可选角色知识 Skill（`knowledgeSkill`）遵循平行的信任门禁：默认丢弃，审阅弹窗展示来源 / 剧透等级 / 正文长度并经 `trustImportedKnowledgeSkill` 确认后才导入；边界见 [Character Knowledge Skill](./character-knowledge-skill.done.md)。
 
 ## 当前代码落点
 
@@ -216,6 +220,7 @@ PetAiPersona
 - `src/suite/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
 - `src/suite/pet-suite-package-import.ts`、`src/console/suite-package-actions.ts`：`trustImportedPersona` 从导入 context 传入 bundle 导入；安装前审阅对象携带剥离记忆后的包内 persona 供检查；
 - `src/console/suite-panel.ts`：`.zpet` / `.zip` / 目录导入审阅弹窗的“检查并启用人格”区块与默认开启的启用开关；
+- `src/ai/pet-knowledge-skill.ts`、`src/ai/pet-knowledge-recall.ts`：套组角色知识 Skill 的 schema、按段召回与注入边界（responder 每轮装配，`suppressPersona` 时不查阅），见 [Character Knowledge Skill](./character-knowledge-skill.done.md)；
 - `src-tauri/src/commands/ai.rs`：原生 provider 请求执行点，只应接收组装后的 messages，不应读取套组或凭据以外的 persona schema。
 
 ## Non-goals
@@ -249,6 +254,7 @@ PetAiPersona
 
 - `docs/product/AI桌宠个性产品说明.md`
 - `docs/product/AI桌宠聊天产品说明.md`
+- [character-knowledge-skill.done.md](./character-knowledge-skill.done.md)
 - `docs/architecture/ai/ai-gateway.done.md`
 - `docs/architecture/ai/ai-provider-integration.done.md`
 - `docs/architecture/ai/ai-provider-configuration.done.md`
