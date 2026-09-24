@@ -2,6 +2,7 @@ export type AiChatTraceSourceWindow = "chat" | "main" | "tauri" | "unknown";
 
 export type AiChatTraceStep =
   | "request-assembly"
+  | "knowledge-recall"
   | "route-resolution"
   | "gateway-preflight"
   | "runner-dispatch"

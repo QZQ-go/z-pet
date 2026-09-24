@@ -266,8 +266,141 @@ describe('pet chat AI responder', () => {
     expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
   });
 
-  it('prepends only the app capability prompt for an empty suite persona', async () => {
+  it('appends matched lore excerpts to the system prompt and traces knowledge recall', async () => {
     const requests: AiGatewayServiceTextChatInput[] = [];
+    const appendTrace = vi.fn();
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'suite-firefly',
+      aiPersona: {
+        schemaVersion: 1,
+        identity: { name: '小火花' },
+        soul: { coreTraits: ['温柔'] },
+        speechStyle: { tone: '轻快' },
+      },
+      knowledgeSkill: {
+        schemaVersion: 1,
+        kind: 'lore',
+        text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。\n\n# 乌尔比安\n\n乌尔比安是灯塔的守望者。',
+        source: '作者手记',
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(responder({
+      conversationId: 'session-1',
+      messageId: 'message-1',
+      traceId: 'trace-1',
+      appendTrace,
+      messages: [
+        { role: 'user', content: '流萤你以前在星穹列车上做什么？' },
+      ],
+    }));
+
+    const systemMessage = requests[0]?.messages[0];
+    expect(systemMessage).toMatchObject({ role: 'system' });
+    expect(systemMessage?.content).toContain('Name: 小火花');
+    expect(systemMessage?.content).toContain('--- BEGIN SUITE CHARACTER KNOWLEDGE (read-only lore excerpts) ---');
+    expect(systemMessage?.content).toContain('[excerpt 1 — 星穹列车]');
+    expect(systemMessage?.content).toContain('见习队员');
+    expect(systemMessage?.content).not.toContain('乌尔比安');
+    expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '流萤你以前在星穹列车上做什么？' });
+    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
+      step: 'knowledge-recall',
+      result: 'ok',
+      traceId: 'trace-1',
+      payloadSummary: expect.objectContaining({ totalChunks: 2, injectedChars: expect.any(Number) }),
+    }));
+  });
+
+  it('skips lore injection when nothing matches and never consults it for suppressed persona requests', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const appendTrace = vi.fn();
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const knowledgeSkill = {
+      schemaVersion: 1,
+      kind: 'lore',
+      text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。',
+    } as const;
+    const createResponder = (suppressPersona?: boolean) => createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'suite-firefly',
+      knowledgeSkill,
+      ...(suppressPersona ? { suppressPersona } : {}),
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(createResponder()({
+      messages: [{ role: 'user', content: '今天天气怎么样' }],
+    }));
+    expect(requests[0]?.messages[0]?.content).not.toContain('SUITE CHARACTER KNOWLEDGE');
+
+    await collectEvents(createResponder(true)({
+      messages: [{ role: 'user', content: '流萤在星穹列车上做什么？' }],
+    }));
+    expect(requests[1]?.messages[0]?.role).toBe('user');
+    expect(appendTrace).not.toHaveBeenCalled();
+  });
+
+  it('keeps a responder on its captured lore snapshot across suite switches', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'suite-a',
+      knowledgeSkill: {
+        schemaVersion: 1,
+        kind: 'lore',
+        text: '# 套组A专属\n\n只有套组A的档案提到荧光海。',
+      },
+      createId: () => 'fixed-id',
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: '荧光海是什么？' }] }));
+
+    expect(requests[0]?.messages[0]?.content).toContain('套组A专属');
+  });
+
+  it('prepends only the app capability prompt for an empty suite persona', async () => {    const requests: AiGatewayServiceTextChatInput[] = [];
     const service: AiGatewayService = {
       streamTextChat(input) {
         requests.push(input);
@@ -476,6 +609,73 @@ describe('pet chat AI responder', () => {
     expect(runnerRequests[0]?.messages[0]?.content).toContain('You are the current desktop pet');
     expect(runnerRequests[0]?.messages[0]?.content).not.toContain('Name: Q版流萤');
     expect(runnerRequests[0]?.messages[0]?.content).not.toContain('猫娘小Z');
+  });
+
+  it('loads the active suite knowledge skill for the default responder from preference storage', async () => {
+    const storage = createStorageStub();
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      galleryItems: [],
+      gallerySystemItemNames: {},
+      dividerPercent: 50,
+      suiteLibrary: {
+        activeSuiteId: 'firefly-suite',
+        suites: [
+          {
+            id: 'firefly-suite',
+            name: 'Q版流萤',
+            provenance: { type: 'user' },
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+            knowledgeSkill: {
+              schemaVersion: 1,
+              kind: 'lore',
+              text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。',
+            },
+          },
+        ],
+      },
+      localAppState: {
+        petScale: 1,
+        galleryItems: [],
+        gallerySystemItemNames: {},
+        dividerPercent: 50,
+      },
+    });
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const responder = await createDefaultPetChatAiResponder({
+      petPreferencesSnapshot: loadPetPreferences(storage),
+      aiSettingsStore: createMemoryAiSettingsStore({
+        providerId: 'openai-compatible',
+        modelId: 'local-model',
+        baseURL: 'http://localhost:11434/v1',
+      }),
+      credentialStore: createMemoryAiCredentialStore({
+        'openai-compatible': 'stored-compatible-key',
+      }),
+      runTextStream(request) {
+        runnerRequests.push(request);
+        return textDeltas('hello');
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: '流萤在星穹列车上做什么？' }] }));
+
+    expect(runnerRequests[0]?.messages[0]?.content).toContain('--- BEGIN SUITE CHARACTER KNOWLEDGE (read-only lore excerpts) ---');
+    expect(runnerRequests[0]?.messages[0]?.content).toContain('见习队员');
   });
 
   it('rejects absent configuration even when a provider credential exists', async () => {

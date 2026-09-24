@@ -1,5 +1,5 @@
 import { type AiCredentialRef, type AiCredentialStore, createPersistentAiCredentialStore } from '../ai/ai-credential-store';
-import type { AiChatMessage, AiTextStreamRunner } from '../ai/ai-gateway';
+import type { AiChatMessage, AiChatStreamMessage, AiTextStreamRunner } from '../ai/ai-gateway';
 import { type AiGatewayService, createAiGatewayService } from '../ai/ai-gateway-service';
 import { createCompanionAgentBridge } from '../ai/companion-agent-bridge';
 import { createCompanionGatewayAdapter } from '../ai/companion-gateway-adapter';
@@ -23,6 +23,11 @@ import {
   hasPetAiPersonaContext,
   type PetAiPersona,
 } from '../ai/pet-ai-persona';
+import {
+  clonePetKnowledgeSkill,
+  type PetKnowledgeSkill,
+} from '../ai/pet-knowledge-skill';
+import { assemblePetKnowledgeContextForQuery } from '../ai/pet-knowledge-recall';
 import type { PetChatResponder } from './pet-chat-app';
 import { resolveActiveSuiteCompanionIdentity } from '../state/pet-suite-companion-identity';
 import type { PetPreferences } from '../state/pet-preferences';
@@ -41,6 +46,8 @@ export interface CreatePetChatAiResponderInput {
   baseURL?: string;
   suiteId: string;
   aiPersona?: PetAiPersona;
+  /** Suite-owned read-only lore skill; matched excerpts join the system prompt per turn. */
+  knowledgeSkill?: PetKnowledgeSkill;
   /** Internal non-character requests supply their own system instructions. */
   suppressPersona?: boolean;
   createId?: PetChatIdFactory;
@@ -60,6 +67,7 @@ export interface CreateDefaultPetChatAiResponderInput {
   baseURL?: string;
   suiteId?: string;
   aiPersona?: PetAiPersona;
+  knowledgeSkill?: PetKnowledgeSkill;
   suppressPersona?: boolean;
   /** 发送边界捕获的 canonical snapshot；由 bootstrap 的 repository service 提供。 */
   petPreferencesSnapshot?: PetPreferences;
@@ -76,6 +84,7 @@ function createRandomId(): string {
 export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): PetChatResponder {
   const createId = input.createId ?? createRandomId;
   const personaSnapshot = input.aiPersona ? clonePetAiPersona(input.aiPersona) : undefined;
+  const knowledgeSkillSnapshot = input.knowledgeSkill ? clonePetKnowledgeSkill(input.knowledgeSkill) : undefined;
   const bridge = createCompanionAgentBridge(createCompanionGatewayAdapter(input.service, {
     providerId: input.providerId,
     modelId: input.modelId,
@@ -87,14 +96,50 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
   }));
 
   return (responderInput) => {
-    const systemPrompt = personaSnapshot && hasPetAiPersonaContext(personaSnapshot)
+    const conversationId = responderInput.conversationId ?? createId();
+    const messageId = responderInput.messageId ?? createId();
+    let systemPrompt = personaSnapshot && hasPetAiPersonaContext(personaSnapshot)
       ? createPetAiPersonaSystemPrompt(personaSnapshot)
       : createPetAiRuntimeCapabilityPrompt();
 
+    // Lore recall runs per turn against the latest user message; only a
+    // small matched excerpt set joins the system prompt, and internal
+    // non-character requests never consult the lore skill.
+    if (!input.suppressPersona && knowledgeSkillSnapshot) {
+      const latestUserQuery = findLatestUserMessageText(responderInput.messages);
+      if (latestUserQuery) {
+        const knowledgeAssembly = assemblePetKnowledgeContextForQuery({
+          skill: knowledgeSkillSnapshot,
+          query: latestUserQuery,
+          suiteId: input.suiteId,
+        });
+
+        if (knowledgeAssembly) {
+          systemPrompt = `${systemPrompt}\n\n${knowledgeAssembly.systemPromptSection}`;
+          responderInput.appendTrace?.({
+            traceId: responderInput.traceId ?? `chat:${conversationId}:${messageId}`,
+            conversationId,
+            messageId,
+            step: 'knowledge-recall',
+            result: 'ok',
+            payloadSummary: {
+              skillFingerprint: knowledgeAssembly.trace.skillFingerprint,
+              totalChunks: knowledgeAssembly.trace.totalChunks,
+              injectedChars: knowledgeAssembly.trace.injectedChars,
+              budgetChars: knowledgeAssembly.trace.budgetChars,
+              chunkIndexes: knowledgeAssembly.trace.selectedChunks.map((chunk) => chunk.chunkIndex),
+              truncatedCount: knowledgeAssembly.trace.selectedChunks.filter((chunk) => chunk.truncated).length,
+              matchReasons: knowledgeAssembly.trace.selectedChunks.map((chunk) => chunk.matchReason),
+            },
+          });
+        }
+      }
+    }
+
     return bridge.streamTurn({
       turn: {
-        conversationId: responderInput.conversationId ?? createId(),
-        messageId: responderInput.messageId ?? createId(),
+        conversationId,
+        messageId,
         suiteId: input.suiteId,
         turnId: createId(),
       },
@@ -107,6 +152,30 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       ],
     });
   };
+}
+
+function findLatestUserMessageText(messages: readonly AiChatStreamMessage[]): string | undefined {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message.role !== 'user') {
+      continue;
+    }
+
+    if (typeof message.content === 'string' && message.content.trim().length > 0) {
+      return message.content;
+    }
+
+    const parts = 'parts' in message ? message.parts : [];
+    const joined = parts
+      .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
+      .map((part) => part.text)
+      .join('\n')
+      .trim();
+
+    return joined.length > 0 ? joined : undefined;
+  }
+
+  return undefined;
 }
 
 function createSystemAiChatMessage(systemPrompt: string): AiChatMessage {
@@ -150,6 +219,7 @@ export async function createDefaultPetChatAiResponder(
     baseURL: input.baseURL ?? aiSettings.baseURL,
     suiteId: input.suiteId ?? companionIdentity?.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
     aiPersona: input.aiPersona ?? companionIdentity?.aiPersona,
+    knowledgeSkill: input.knowledgeSkill ?? companionIdentity?.knowledgeSkill,
     suppressPersona: input.suppressPersona,
     createId: input.createId,
   });
