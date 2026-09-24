@@ -11,7 +11,7 @@
 
 核心结论：**lore 是单文本 suite 字段（`PetKnowledgeSkill`），随 `.zpet` 分享、导入需用户显式确认、运行时按需切片召回且永不常驻全文；正文是 descriptive data，不执行、不授予任何工具或文件权限，不进入助理 workspace。**
 
-调查依据与三层边界（lore / private assistant workspace / 会话剧情记忆）见 [调查报告](../../material/reports/character-knowledge-workspace-research-2026-09-24.md)，实现任务见 [ZP-2026-0074](../../tasks/verifying/ZP-2026-0074-character-knowledge-skill-mvp.md)。
+调查依据与三层边界（lore / private assistant workspace / 会话剧情记忆）见 [调查报告](../../material/reports/character-knowledge-workspace-research-2026-09-24.md)，实现任务见 [ZP-2026-0074](../../tasks/done/ZP-2026-0074-character-knowledge-skill-mvp.md)。
 
 ## 数据形状与边界
 

@@ -1,7 +1,7 @@
 # 桌宠角色百科与独立空间调查
 
 > 类型：产品 / 架构调查
-> 状态：research synthesis，不构成已批准的产品、架构或排期；「推荐的 MVP」第 1–4 条已于 2026-09-24 落地，长期事实见 [character-knowledge-skill.done.md](../../architecture/ai/character-knowledge-skill.done.md)，实现与验收状态见 [ZP-2026-0074](../../tasks/verifying/ZP-2026-0074-character-knowledge-skill-mvp.md)
+> 状态：research synthesis，不构成已批准的产品、架构或排期；「推荐的 MVP」第 1–5 条已于 2026-09-24 落地并完成用户试玩验收，长期事实见 [character-knowledge-skill.done.md](../../architecture/ai/character-knowledge-skill.done.md)，实现与验收记录见 [ZP-2026-0074](../../tasks/done/ZP-2026-0074-character-knowledge-skill-mvp.md)
 > 调查日期：2026-09-24
 > 调查对象：流萤、甘雨等带有原作共同剧情记忆的角色桌宠需求
 

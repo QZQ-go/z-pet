@@ -11,7 +11,6 @@
 | --- | --- | --- |
 | [ZP-2026-0071](./verifying/ZP-2026-0071-suite-avatar-crop-and-portability.md) | 套组独立头像、默认人设图裁切与可迁移存储 | 2026-09-24 |
 | [ZP-2026-0072](./verifying/ZP-2026-0072-avatar-crop-editor-ux.md) | 头像裁切编辑器全图与裁切框交互优化 | 2026-09-24 |
-| [ZP-2026-0074](./verifying/ZP-2026-0074-character-knowledge-skill-mvp.md) | 桌宠角色知识 Skill MVP：单文本 lore 包、.zpet 分享与按段召回 | 2026-09-24 |
 | [ZP-2026-0022](./verifying/ZP-2026-0022-pi-integration-readiness.md) | Pi 执行层正式集成 | 2026-09-21 |
 | [ZP-2026-0049](./verifying/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-18 |
 | [ZP-2026-0033](./verifying/ZP-2026-0033-console-shell-refinement.md) | 控制台公共外壳首轮优化 | 2026-09-16 |
@@ -62,6 +61,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0074](./done/ZP-2026-0074-character-knowledge-skill-mvp.md) | 桌宠角色知识 Skill MVP：单文本 lore 包、.zpet 分享与按段召回 | 2026-09-24 |
 | [ZP-2026-0068](./done/ZP-2026-0068-action-chain-portable-contract.md) | Portable Action Chain Contract for Shared Pet Suites | 2026-09-23 |
 | [ZP-2026-0070](./done/ZP-2026-0070-legacy-preferences-read-path-removal.md) | 删除 legacy preferences 自动迁移读取路径，收敛为手动运维通道 | 2026-09-23 |
 | [ZP-2026-0064](./done/ZP-2026-0064-windows-nsis-ci-and-single-instance.md) | Windows NSIS CI 实构建与单实例保护 | 2026-09-22 |

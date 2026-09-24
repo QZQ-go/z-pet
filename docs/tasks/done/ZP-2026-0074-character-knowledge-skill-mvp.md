@@ -13,15 +13,15 @@ Related: ZP-2026-0018, ZP-2026-0068
 
 ## 当前交接摘要（2026-09-24）
 
-- 已完成（MVP 第 1–4 条全部落地，门禁全绿）：
+- 已完成（MVP 第 1–5 条全部落地，门禁全绿）：
   - Phase 1 `PetKnowledgeSkill` schema + 最小校验（`src/ai/pet-knowledge-skill.ts`）。
   - Phase 2 套组与 `.zpet` 贯通：`PetSuite` / `PetPortableSuite` / `manifest.suite.knowledgeSkill`；导出剥离 `memorySummary`（顺带修复导出侧泄漏）；导入经 `trustImportedKnowledgeSkill` 门禁。
   - Phase 3 按段召回（`src/ai/pet-knowledge-recall.ts`）：标题/空行/固定长度切片、确定性关键词命中、预算截断、不可执行声明与来源标签、`knowledge-recall` 低敏 trace；responder 每轮按最新用户消息装配，快照随 responder 固定。
   - Phase 4 控制台：导入审阅「检查并启用角色知识」区块（来源/剧透等级/正文长度 + 默认开启开关）；套组卡片「角色知识」只读标签；console-smoke suite-list 场景补样本。
-  - Phase 5 文档回填：新增 [character-knowledge-skill.done.md](../../architecture/ai/character-knowledge-skill.done.md)；更新 ai-pet-persona / companion-chat-framework / 架构索引 / 产品说明 / 调查报告状态。
-- 待办：MVP 第 5 条——用户接入本机自备角色 Skill 做真实模型试玩，确认「追问往事 → 命中片段 → 角色继续聊天」体验。
+  - 文档回填：新增 [character-knowledge-skill.done.md](../../architecture/ai/character-knowledge-skill.done.md)；更新 ai-pet-persona / companion-chat-framework / 架构索引 / 产品说明 / 调查报告状态。
+  - 人工验收：用户于 2026-09-24 使用自备角色知识包完成导入和对话试玩，确认「追问往事 → 命中片段 → 角色继续聊天」达到预期。
 - 试玩路径（已备好一键工具）：`npm run ops:build-lore-zpet -- <自备lore.txt> --name <套组名> [--source ...] [--spoiler safe|mixed|full] [--persona-name ...]` 生成可导入 `.zpet`；在控制台套组页导入并在审阅弹窗勾选「导入这只桌宠的角色知识」→ 切换到新套组 → 聊天追问往事；`npm run ops:chat-diagnostics -- --latest` 可查 `knowledge-recall` trace 的命中块与预算。产物经真实解析器与 bundle 导入器交叉验证（`ops/build-lore-zpet.test.mjs`）。
-- 验证：`npm test`（258 文件 / 2817 用例）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全部通过；视觉验证（1421 端口隔离实例，1100x760 / 820x620 / 560x420，DPR 1）套组卡片无溢出。
+- 验证：`npm test`（258 文件 / 2803 passed / 1 skipped）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全部通过；视觉验证（1421 端口隔离实例，1100x760 / 820x620 / 560x420，DPR 1）套组卡片无溢出。
 
 ## 目标
 
@@ -56,9 +56,13 @@ Related: ZP-2026-0018, ZP-2026-0068
 - Phase 3：`feat(chat): ZP-2026-0074 角色知识按段召回装配器接入 pet-chat-ai-responder`（召回 14 用例 + responder 16 用例，含命中/未命中/suppressPersona/快照隔离/偏好解析/trace）。
 - Phase 4：`feat(console): ZP-2026-0074 导入审阅角色知识区块与套组卡片知识标签`（审阅启用/禁用 2 用例 + 卡片投影用例；视觉验证见交接摘要）。
 - 视觉验证（本机临时，不入 Git）：`http://localhost:1421/?view=console-smoke&scenario=suite-list`（隔离 smoke 数据），「夜间陪伴」样本套组显示「本地创建 · 角色知识 · 未估算大小」，三档 viewport 均无 meta 溢出与文档横向溢出；审阅弹窗知识区块与 persona 区块同构，堆叠间距由 `__copy` grid gap（12px）保证。
-- 真实模型试玩（MVP 第 5 条）待用户执行，结果回填本节。
+- 真实模型试玩（MVP 第 5 条）：用户于 2026-09-24 完成验收。对话截图为本机临时验收证据，不入 Git；用户确认角色能基于共同约定和角色知识继续对话，体验达到预期。
 
 ## 长期结论回填
 
 - 已完成：`docs/architecture/ai/character-knowledge-skill.done.md`（新建，含 Invariants 与代码落点）；`ai-pet-persona.done.md`（分层引用、装配顺序、导入导出边界、memorySummary 导出剥离修正）；`companion-chat-framework.doing.md`（代码职责、状态与数据所有权、尚待实现）；架构索引与产品说明同步。
-- 试玩通过后任务移入 `done/`。
+- 试玩已通过，任务已移入 `done/`。
+
+## 收尾记录
+
+- 2026-09-24：用户完成真实模型试玩并确认效果达到预期；任务由 `verifying/` 移入 `done/`。
