@@ -265,18 +265,8 @@ export function renderPetTraitsPanel({
 												<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
 											</div>
 											<div class="pet-console-traits-avatar-editor__controls" data-traits-avatar-controls>
-												<span class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-traits-avatar-editor__upload">
-													上传头像
-													<input
-														id="console-pet-traits-avatar"
-														data-traits-setting="avatarSrc"
-														type="file"
-														accept="image/png,image/webp,image/jpeg"
-													/>
-												</span>
-														<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
-														<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-edit>编辑头像</button>
-														<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-use-idle>使用当前人设图</button>
+												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-reset>清除头像</button>
+												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-traits-avatar-edit>编辑头像</button>
 												<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
 											</div>
 										</div>

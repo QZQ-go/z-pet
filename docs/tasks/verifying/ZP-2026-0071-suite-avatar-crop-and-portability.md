@@ -4,7 +4,7 @@ Priority: P1
 Title: 套组独立头像、默认人设图裁切与可迁移存储
 Owner: qzq
 Created: 2026-09-23
-Updated: 2026-09-23
+Updated: 2026-09-24
 Scope: suite, console-traits, assets, package, preferences, backup
 Source: user-request（自定义套组误显示默认桌宠头像；要求缺失留空、裁切设定、随套组迁移）
 Related: ZP-2026-0067、ZP-2026-0070
@@ -23,7 +23,7 @@ Related: ZP-2026-0067、ZP-2026-0070
 
 - `PetSuite.avatar` / `PetPortableSuite.avatar` 使用独立的成品 asset ref、可选 source ref 和归一化 crop；sanitize、clone、portable projection、套组复制、删除和局部更新均保留元数据。
 - 默认模板显式引用 `default-pet/avatar` system asset；普通套组和清除头像后的缺失态不会回退到默认小 Z。属性页、聊天 companion identity 和 bootstrap 共用 suite avatar resolver。
-- 属性页上传头像、使用当前 idle 人设图和已有头像重编辑都进入 1:1 Canvas 裁切窗口；保存输出 256×256 PNG，保留 source/crop，取消和 Escape 不提交并归还焦点。无原图时保留旧头像并报告失败。
+- 属性页的编辑头像入口固定使用当前桌宠默认人设的 `idle` 图片进入 1:1 Canvas 裁切窗口；暂不开放上传或更换图片。保存输出 256×256 PNG，保留 source/crop，取消和 Escape 不提交并归还焦点。默认图片无法读取时保留旧头像并报告失败。
 - 旧 persona data URL 迁移为用户资产并写入 suite avatar；迁移成功清除 legacy 字段，失败保留可恢复值；已知默认资源仅在可确认的模板上下文映射为 system ref，未知 URL 不误删。
 - 分享包 manifest、导出、导入、bundle 引用校验和备份携带头像及裁切源；导入将 package ref 重写为新的 user ref，缺失或非法引用拒绝安装。
 - app data asset store 的引用统计包含头像成品和 source，套组删除、清除和复制不会误删仍被其他套组引用的资源。
@@ -31,7 +31,7 @@ Related: ZP-2026-0067、ZP-2026-0070
 ## 目标与范围
 
 1. 无头像就是缺失状态：属性页不渲染角色头像图片，保留“未设置”和“编辑头像”；聊天等展示面也不能补上另一只桌宠的头像。
-2. 编辑入口直接打开裁切窗口，默认来源为当前套组的人设预览图。当前属性页以 `idle` 图承载该预览，本期复用同一来源，不另造一套人设原图管理系统。
+2. 编辑入口直接打开裁切窗口，默认来源固定为当前桌宠默认人设的 `idle` 图片；暂不引入用户上传或更换来源的路径。
 3. 头像使用独立的 suite-owned 数据结构和稳定资产引用；随套组切换、复制、分享包导入导出、应用备份恢复。
 4. 保留已有自定义头像；兼容旧字段的迁移必须可重试，不把错误 fallback 固化为新头像。
 
@@ -42,7 +42,7 @@ Related: ZP-2026-0067、ZP-2026-0070
 | 领域 | 已核对事实 | 入口 |
 | --- | --- | --- |
 | 控制台展示 | projection、persona renderer、companion identity 和 chat bootstrap 只解析 suite avatar；缺失保持空态 | `src/console/preferences-projection.ts`、`src/console/persona.ts`、`src/state/resolve-suite-avatar-src.ts` |
-| 当前编辑 | 上传、当前 idle 人设图和已有头像重编辑都进入 1:1 Canvas 裁切窗口，支持拖动、缩放、重置和键盘操作 | `src/console/traits-panel.ts`、`src/styles/console-traits.css` |
+| 当前编辑 | 固定使用当前桌宠默认人设的 `idle` 图片进入 1:1 Canvas 裁切窗口，支持拖动、缩放、重置和键盘操作；暂不开放上传或更换来源 | `src/console/traits-panel.ts`、`src/styles/console-traits.css` |
 | 其他展示面 | companion identity 与聊天 UI 使用共享 suite avatar resolver，不从 persona 补默认图 | `src/state/pet-suite-companion-identity.ts`、`src/chat/pet-chat-bootstrap.ts` |
 | 持久化模型 | `PetSuite` / `PetPortableSuite` 使用独立 `avatar`；`PetAiPersona.identity.avatarSrc` 仅作为迁移输入 | `src/state/pet-preferences-types.ts`、`src/state/pet-suite-avatar.ts` |
 | 迁移 | inline image migration 可安装旧 data URL，模板默认 URL 映射 system ref，未知值保留并记录可重试 violation | `src/state/pet-preferences-inline-image-migration.ts` |
@@ -75,7 +75,7 @@ interface PetSuiteAvatar<TRef = SuiteAssetRef> {
 ```
 
 - 本机引用复用 `SuiteAssetRef`（`system` / `user`）；manifest 使用对应的 `PetSuitePackageAssetRef`（`system` / `package`），不能原样导出本机 user ref。
-- `assetRef` 是唯一展示依据；`source` 用于再次编辑。外部套组只有头像成品时允许省略 `source`，此时重新编辑可把成品作为初始来源，或显式改用当前人设图。
+- `assetRef` 是唯一展示依据；`source` 用于再次编辑。当前编辑入口把当前桌宠默认人设的 `idle` asset ref 记录为稳定 source ref，暂不提供用户替换来源的路径。
 - crop 坐标以未缩放原图为基准：x / width 相对原图宽度归一化，y / height 相对原图高度归一化。所有值有限，宽高为正，矩形不得越界；原图宽高为 W / H 时，`width * W` 与 `height * H` 应在像素舍入容差内相等。不能简单要求归一化后的 width 等于 height，否则竖图会裁错。
 - 不持久化 CSS 位移、窗口尺寸、DPR、blob URL、data URL 或机器绝对路径。暂存画布和 object URL 仅属于编辑会话。
 - 头像是可选值，缺失时不补默认角色。默认模板若需要内置头像，必须在 seed / reset 时显式写入稳定 system ref，并注册对应头像资产；清除后保持缺失，只有用户显式恢复默认才重新带回。
@@ -87,16 +87,15 @@ interface PetSuiteAvatar<TRef = SuiteAssetRef> {
 | --- | --- |
 | 未设置头像 | 不创建带空 src 的 img；显示“未设置”和可直接点击的“编辑头像” |
 | 已有头像 | 显示当前套组头像，提供“编辑头像”和清除操作；清除后回到缺失状态 |
-| 首次编辑 | 读取当前套组属性页使用的 idle 人设图，打开固定 1:1 裁切框和成品预览 |
-| 再次编辑 | 优先恢复已保存 source / crop；“使用当前人设图”显式更换来源，不因 idle 后续变化自动改变已有头像 |
-| 没有可用人设图 | 保留编辑入口，说明缺少来源；允许在窗口内上传图片或提示先设置人设图，不能借用全局默认图 |
-| 来源损坏或解码失败 | 保留原头像和编辑入口，给出就地错误与更换来源操作；不展示默认小 Z |
+| 首次编辑 | 读取当前桌宠默认人设的 `idle` 图片，打开固定 1:1 裁切框和成品预览 |
+| 再次编辑 | 仅当 source ref 一致时恢复已保存的 crop；来源仍为当前桌宠默认人设的 `idle` 图片，不提供其他来源入口 |
+| 默认图片不可用 | 保留原头像和编辑入口，在窗口内报告读取失败；不展示默认小 Z，也不提供上传或更换来源入口 |
 
 裁切窗口复用控制台 dialog、按钮和焦点规范，参考 AI 设置的二级编辑表面。支持拖动、缩放、重置、取消、保存；缩放滑块和可聚焦裁切区域提供键盘调整，Escape 取消并归还焦点。透明图使用中性棋盘格辅助观察，但保存时保留透明通道。
 
-已有上传头像能力收进同一窗口，上传后也经过裁切，不再要求用户提前准备方形图。输出建议固定为 256 × 256 PNG；像素尺寸为本期实现默认，不写进用户操作流程。来源与输出都复用现有尺寸、体积和图片解码校验，不在本任务扩大 portable package 图片类型白名单。
+输出固定为 256 × 256 PNG；像素尺寸为本期实现默认，不写进用户操作流程。来源与输出都复用现有尺寸、体积和图片解码校验，不在本任务扩大 portable package 图片类型白名单。图片上传与更换来源暂不开放，后续若恢复入口需单独补充产品决策。
 
-保存顺序为：生成成品 → 安装必要源图与头像到 asset store → 通过 preferences service 提交目标 suite 的 avatar → 用已提交快照刷新展示。取消不修改套组。保存失败保留旧值；新文件只有在确认未被其他套组引用时才能清理。
+保存顺序为：生成成品 → 将成品安装到 asset store（需要 app data 时）→ 通过 preferences service 提交目标 suite 的 avatar，并记录当前桌宠默认人设的 source ref → 用已提交快照刷新展示。取消不修改套组。保存失败保留旧值；新文件只有在确认未被其他套组引用时才能清理。
 
 打开窗口时捕获 suiteId 和原 avatar；切换 / 删除套组后关闭编辑会话并使迟到的解码、安装结果失效，不能按保存时的 active suite 写到另一只桌宠。并发修改需通过现有 revision / 局部更新边界处理，不覆盖其他窗口的新值。source ref 指向裁切时的稳定图片，不能只是“永远读取最新 idle”的动态别名。
 
@@ -132,14 +131,14 @@ interface PetSuiteAvatar<TRef = SuiteAssetRef> {
 
 1. **模型与状态**：独立类型、sanitize / clone / portable projection、service 局部更新、模板显式头像、共享展示解析。覆盖空值、清除、切换、复制与人格编辑互不覆盖。
 2. **资产闭环**：头像安装、旧字段迁移、asset ref 解析、引用统计、GC、manifest、导入导出及备份。先打通往返能力，再让 UI 产生新数据。
-3. **裁切交互**：独立窗口、当前人设图来源、上传兼容、拖动与缩放、预览、保存取消、异步会话失效与错误处理；删除属性页通用默认头像 fallback。
+3. **裁切交互**：独立窗口、当前桌宠默认人设图片来源、拖动与缩放、预览、保存取消、异步会话失效与错误处理；删除属性页通用默认头像 fallback。
 4. **验收与长期文档**：完成以下矩阵，回填产品 / persona / suite / asset-store 的已实现事实，更新兼容限制，将本任务迁入 `verifying/` 或验收后 `done/`。
 
 ## 验收标准
 
 - [ ] 复现截图场景：自定义“鲸鱼娘”无头像时，属性页和聊天不显示小 Z；属性页保留可直接使用的编辑入口。
-- [ ] 当前套组人设竖图可裁为方形头像；保存后重启、切换套组、重新打开裁切窗口均保留成品和裁切位置，取消不写入。
-- [ ] 更换 idle 后已有头像不变；显式重新选择当前人设图才改变来源。原图缺失、透明图、尺寸极端和非法 crop 均有确定行为。
+- [ ] 当前桌宠默认人设竖图可裁为方形头像；保存后重启、切换套组、重新打开裁切窗口均保留成品和裁切位置，取消不写入。
+- [ ] 编辑入口始终使用当前桌宠默认人设的 `idle` 图片，不提供其他来源入口。默认图片缺失、透明图、尺寸极端和非法 crop 均有确定行为。
 - [ ] 清除头像后不回退、不在重新载入后复活；默认模板显式内置头像可用，清除也成立。
 - [ ] 复制后重裁或清除只影响副本；头像编辑不修改 persona 文本，persona 编辑不复写头像。
 - [ ] 编辑过程中切换 / 删除套组、图片解码迟到、资产安装失败、preferences 写入失败或并发更新，都不误写其他套组，不破坏原头像。

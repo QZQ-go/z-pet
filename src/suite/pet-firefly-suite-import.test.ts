@@ -11,6 +11,7 @@ import { loadPetPreferences, type PetGalleryItem } from "../state/pet-preference
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 
 const FIREFLY_FILE_NAMES = [
+	"Q版流萤.webp",
 	"Q版流萤（休息态-吃冰棍-3）.webp",
 	"Q版流萤（休息态-吃冰棍）.webp",
 	"Q版流萤（休息态-张望-2）.webp",
@@ -139,9 +140,9 @@ describe("pet-firefly-suite-import", () => {
 			FIREFLY_FILE_NAMES.map(createGalleryItem),
 		);
 
-		expect(plan.galleryItems).toHaveLength(33);
+		expect(plan.galleryItems).toHaveLength(34);
 		expect(plan.boundSlots).toMatchObject({
-			idle: "Q版流萤（表情-星星眼）.webp",
+			idle: "Q版流萤.webp",
 			working: "Q版流萤（工作态）.webp",
 			"rest-phone": "Q版流萤（休息态-玩手机）.webp",
 			"rest-popsicle": "Q版流萤（休息态-吃冰棍）.webp",
@@ -155,7 +156,7 @@ describe("pet-firefly-suite-import", () => {
 			"expression-crying": "Q版流萤（表情-大哭）.webp",
 			"expression-angry": "Q版流萤（表情-生气）.webp",
 		});
-		expect(plan.unboundItems).toHaveLength(20);
+		expect(plan.unboundItems).toHaveLength(21);
 	});
 
 	it("assigns unique gallery ids and asset ids to every source image", () => {
@@ -163,8 +164,8 @@ describe("pet-firefly-suite-import", () => {
 			FIREFLY_FILE_NAMES.map(createGalleryItem),
 		);
 
-		expect(new Set(plan.galleryItems.map((item) => item.id))).toHaveLength(33);
-		expect(new Set(plan.galleryItems.map((item) => item.assetId))).toHaveLength(33);
+		expect(new Set(plan.galleryItems.map((item) => item.id))).toHaveLength(34);
+		expect(new Set(plan.galleryItems.map((item) => item.assetId))).toHaveLength(34);
 	});
 
 	it("reports missing required runtime slot files before import", () => {
@@ -258,7 +259,7 @@ describe("pet-firefly-suite-import", () => {
 			},
 		});
 		expect(fireflySuite?.aiPersona?.identity.avatarSrc).toBeUndefined();
-		expect(fireflySuite?.galleryItems).toHaveLength(33);
+		expect(fireflySuite?.galleryItems).toHaveLength(34);
 		expectActiveDefaultSuiteGalleryProjection(sanitizedPreferences.galleryItems);
 	});
 
@@ -267,7 +268,7 @@ describe("pet-firefly-suite-import", () => {
 		const precomputeTransparentBounds = vi.fn(async () => true);
 		const plan = createFireflySuiteImportPlan([
 			{
-				...createGalleryItem("Q版流萤（表情-星星眼）.webp"),
+				...createGalleryItem("Q版流萤.webp"),
 				src: createWebpDataUrl(),
 			},
 		]);

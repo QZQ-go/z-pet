@@ -43,7 +43,7 @@ const FIREFLY_SUITE_ID = "user-firefly-suite";
 const FIREFLY_SUITE_NAME = "Q版流萤";
 
 const SLOT_FILE_NAMES = {
-	idle: "Q版流萤（表情-星星眼）.webp",
+	idle: "Q版流萤.webp",
 	working: "Q版流萤（工作态）.webp",
 	"rest-phone": "Q版流萤（休息态-玩手机）.webp",
 	"rest-popsicle": "Q版流萤（休息态-吃冰棍）.webp",

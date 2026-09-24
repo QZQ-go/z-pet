@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
+import * as avatarCropDialog from "./avatar-crop-dialog";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
 
@@ -61,9 +62,9 @@ describe("traits-panel", () => {
 		expect(
 			root.querySelector(".pet-console-traits-form"),
 		).not.toBeNull();
-		expect(
-			root.querySelector('[data-traits-setting="avatarSrc"]'),
-		).not.toBeNull();
+		expect(root.querySelector('[data-traits-setting="avatarSrc"]')).toBeNull();
+		expect(root.querySelector('[data-traits-avatar-edit]')).not.toBeNull();
+		expect(root.querySelector('[data-traits-avatar-use-idle]')).toBeNull();
 		expect(
 			root
 				.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")
@@ -292,70 +293,10 @@ describe("traits-panel", () => {
 		expect(soulValue?.textContent).toBe("短人设");
 	});
 
-	it("saves uploaded square avatars and rejects non-square images", async () => {
+	it("does not expose alternate avatar image sources", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const imageDimensions = new Map<string, { width: number; height: number }>();
-
-		class MockFileReader {
-			result: string | ArrayBuffer | null = null;
-			private listeners = new Map<string, Array<() => void>>();
-
-			addEventListener(type: string, listener: () => void): void {
-				const existing = this.listeners.get(type) ?? [];
-				existing.push(listener);
-				this.listeners.set(type, existing);
-			}
-
-			readAsDataURL(file: File): void {
-				this.result =
-					file.name === "square.webp"
-						? "data:image/webp;base64,SQUARE"
-						: "data:image/webp;base64,WIDE";
-				for (const listener of this.listeners.get("load") ?? []) {
-					listener();
-				}
-			}
-		}
-
-		class MockImage {
-			naturalWidth = 0;
-			naturalHeight = 0;
-			width = 0;
-			height = 0;
-			private listeners = new Map<string, Array<() => void>>();
-
-			addEventListener(type: string, listener: () => void): void {
-				const existing = this.listeners.get(type) ?? [];
-				existing.push(listener);
-				this.listeners.set(type, existing);
-			}
-
-			set src(value: string) {
-				const dimensions = imageDimensions.get(value) ?? { width: 1, height: 1 };
-				this.naturalWidth = dimensions.width;
-				this.naturalHeight = dimensions.height;
-				this.width = dimensions.width;
-				this.height = dimensions.height;
-				queueMicrotask(() => {
-					for (const listener of this.listeners.get("load") ?? []) {
-						listener();
-					}
-				});
-			}
-		}
-
-		imageDimensions.set("data:image/webp;base64,SQUARE", {
-			width: 128,
-			height: 128,
-		});
-		imageDimensions.set("data:image/webp;base64,WIDE", {
-			width: 128,
-			height: 96,
-		});
-		vi.stubGlobal("FileReader", MockFileReader);
-		vi.stubGlobal("Image", MockImage);
+		vi.stubGlobal("localStorage", storage);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -365,54 +306,9 @@ describe("traits-panel", () => {
 		openTraitsPanel(root);
 		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 
-		const avatarInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="avatarSrc"]',
-		);
-
-		if (!avatarInput) {
-			throw new Error("Expected avatar upload input to mount");
-		}
-
-		Object.defineProperty(avatarInput, "files", {
-			value: [new File(["wide"], "wide.webp", { type: "image/webp" })],
-			configurable: true,
-		});
-		avatarInput.dispatchEvent(new Event("change", { bubbles: true }));
-		await new Promise((resolve) => setTimeout(resolve, 0));
-
-		expect(root.querySelector("[data-traits-avatar-status]")?.textContent).toBe(
-			"头像必须是方形图片。",
-		);
-		expect(
-			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
-		).toBe(false);
-		expect(
-			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
-		).toBe(true);
-
-		Object.defineProperty(avatarInput, "files", {
-			value: [new File(["square"], "square.webp", { type: "image/webp" })],
-			configurable: true,
-		});
-		avatarInput.dispatchEvent(new Event("change", { bubbles: true }));
-		await new Promise((resolve) => setTimeout(resolve, 0));
-
-		expect(root.querySelector("[data-traits-avatar-status]")?.textContent).toBe(
-			"",
-		);
-		await flushMicrotasks(12);
-		expect(readSandboxPreferences(storage).aiPersona?.identity.avatarSrc).toBe(
-			"data:image/webp;base64,SQUARE",
-		);
-		expect(
-			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.src,
-		).toBe("data:image/webp;base64,SQUARE");
-		expect(
-			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.hidden,
-		).toBe(false);
-		expect(
-			root.querySelector<HTMLElement>("[data-traits-avatar-preview-blank]")?.hidden,
-		).toBe(true);
+		expect(root.querySelector('[data-traits-setting="avatarSrc"]')).toBeNull();
+		expect(root.querySelector('[data-traits-avatar-use-idle]')).toBeNull();
+		expect(root.querySelector("[data-traits-avatar-edit]")).not.toBeNull();
 
 		root.querySelector<HTMLButtonElement>("[data-traits-avatar-reset]")?.click();
 
@@ -431,10 +327,11 @@ describe("traits-panel", () => {
 		).toBe(false);
 	});
 
-	it("renders the active suite idle visual in the traits preview stage", async () => {
+	it("uses the active suite idle visual for both the preview and avatar editor", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		const openCrop = vi.spyOn(avatarCropDialog, "openAvatarCropDialog").mockResolvedValue();
 
 		await seedSandboxPreferences(storage, {
 			petScale: 1,
@@ -456,6 +353,9 @@ describe("traits-panel", () => {
 				".pet-console-traits-preview__image",
 			)?.src,
 		).toContain("/ganyu-idle.webp");
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
+		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
+		expect(openCrop).toHaveBeenCalledWith(expect.objectContaining({ src: "/ganyu-idle.webp" }));
 	});
 
 	it("folds existing sectioned AI persona data into compact editable text", async () => {

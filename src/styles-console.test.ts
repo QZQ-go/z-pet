@@ -458,13 +458,6 @@ describe('console styles contract', () => {
 			/--pet-ui-button-font-size:\s*13px;/,
 			/box-sizing:\s*border-box;/,
 		]);
-		expectRuleContains('.pet-console-traits-avatar-editor__controls input[type="file"]', [
-			/position:\s*absolute;/,
-			/inset:\s*0;/,
-			/width:\s*100%;/,
-			/height:\s*100%;/,
-			/opacity:\s*0;/,
-		]);
 		expectRuleContains('.pet-console-traits-avatar-editor__status:empty', [
 			/display:\s*none;/,
 		]);

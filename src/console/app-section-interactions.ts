@@ -331,7 +331,6 @@ export function mountActiveConsoleSectionInteractions({
 			toastController,
 			appDataAssetStoreDriver,
 			appearanceConfig,
-			installedAssetRegistry,
 		});
 		const dividerPreviewFrame = root.querySelector<HTMLElement>(
 			"[data-divider-preview-frame]",
