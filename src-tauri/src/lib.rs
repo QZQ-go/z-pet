@@ -19,7 +19,7 @@ fn should_run_chat_transport_smoke() -> bool {
 
 fn chat_transport_smoke_url() -> Url {
     if cfg!(dev) {
-        Url::parse("http://localhost:1420/?view=chat-transport-smoke")
+        Url::parse("http://127.0.0.1:1420/?view=chat-transport-smoke")
             .expect("chat transport smoke dev URL must be valid")
     } else {
         Url::parse("tauri://localhost/index.html?view=chat-transport-smoke")
@@ -42,7 +42,7 @@ fn preferences_e2e_url() -> Url {
     }
 
     let base = if cfg!(dev) {
-        "http://localhost:1420/"
+        "http://127.0.0.1:1420/"
     } else {
         "tauri://localhost/index.html"
     };

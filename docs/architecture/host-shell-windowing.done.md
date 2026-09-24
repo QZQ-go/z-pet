@@ -67,7 +67,7 @@ macOS 中窗口坐标使用窗口当前 DPI，而各显示器范围使用各自 
 
 Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画布，必须满足 `CSS px × Tauri scaleFactor = physical px`。`src-tauri/src/platform/windows_webview.rs` 在页面开始加载时关闭这两个 WebView 的自动 rasterization scale 检测，按窗口 DPI 设置 `RasterizationScale`、把页面 zoom 设为 1；后续由原生 `ScaleFactorChanged` 事件更新。原因是 WebView2 的自动比例还包含 Windows 文本大小，例如 150% 显示缩放与 110% 文本大小会得到 DPR 1.65，导致鼠标命中偏移和菜单扩窗尺寸确认失败。禁用 zoom 快捷键或只重置页面 zoom 不能修复这种偏差。此策略仅适用于上述画布，控制台和聊天等文字表面继续消费系统辅助功能缩放；系统设置、用户 petScale 与 macOS 路径不变。接口依据：[Microsoft ICoreWebView2Controller3](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller3)。
 
-`tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://localhost:1420`，生产构建从 `../dist` 读取前端产物。
+`tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://127.0.0.1:1420`（显式 IPv4 回环，避免 Node 将 `localhost` 解析为 `::1` 时 Tauri CLI 探测不到 dev server），生产构建从 `../dist` 读取前端产物。
 
 应用在 `src-tauri/src/lib.rs` 把 `tauri-plugin-single-instance` 注册为第一个插件，重复启动通过既有 `ShowPet` 恢复当前 Presence：桌面态显示主窗口，聊天停靠态展开并聚焦聊天窗口，第二进程退出。插件按应用 identifier 区分实例；开发版与安装版使用相同 identifier 时也互斥。Windows 的 `platform/single_instance.rs` 额外用启动 mutex 串行化 `Builder::build()`，关闭插件 2.4.5 在 mutex 已存在、IPC 窗口尚未创建时放行第二实例的竞争窗口；持锁进程退出后允许恢复，超时或 API 失败时拒绝继续启动。Ready 前收到的激活请求先合并排队，状态初始化完成后再分派，后续请求回到主线程执行。
 

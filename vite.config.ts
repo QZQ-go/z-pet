@@ -2,6 +2,10 @@ import { defineConfig } from "vite";
 
 const HMR_PORT = 1421;
 const HMR_LOCALHOST = "127.0.0.1";
+// Node v17+ 在 Windows 上把 localhost 解析为 ::1，Vite 默认只监听 IPv6 回环；
+// Tauri CLI 的 devUrl 探测与本仓库脚本（launch-dev-pet 等）都连 127.0.0.1，
+// 因此默认显式绑定 IPv4 回环，避免双栈解析差异导致 dev 启动挂起。
+const DEFAULT_DEV_LISTEN_HOST = "127.0.0.1";
 const WATCH_IGNORED_PATHS = [
 	"**/src-tauri/**",
 	"**/.worktrees/**",
@@ -14,7 +18,7 @@ export function resolveTauriViteServerConfig(host: string | undefined) {
 	return {
 		port: 1420,
 		strictPort: true,
-		host: host || false,
+		host: host || DEFAULT_DEV_LISTEN_HOST,
 		hmr: hmrHost
 			? {
 				protocol: "ws" as const,

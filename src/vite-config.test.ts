@@ -24,10 +24,10 @@ describe('vite tauri dev server config', () => {
     });
   });
 
-  it('leaves HMR unset when no tauri host is provided', () => {
+  it('defaults to IPv4 loopback so tauri CLI and repo tooling can always reach the dev server', () => {
     const serverConfig = resolveTauriViteServerConfig(undefined);
 
-    expect(serverConfig.host).toBe(false);
+    expect(serverConfig.host).toBe('127.0.0.1');
     expect(serverConfig.hmr).toBeUndefined();
   });
 

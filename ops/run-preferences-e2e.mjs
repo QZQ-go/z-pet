@@ -6,7 +6,7 @@
 //   1. packaged 读（bootstrap ready，记录 revision R0）
 //   2. packaged 写（set-divider=62，CAS 提交）
 //   3. packaged 再读（revision 增长、divider 保持 62）
-//   4. dev origin 读（http://localhost:1420 origin）读到同一 revision 与 62
+//   4. dev origin 读（http://127.0.0.1:1420 origin）读到同一 revision 与 62
 // 全程使用隔离 AppLocalData（e2e identifier），结束清理；不触碰真实
 // com.qzq.zpet 用户数据。结果以 ZPET_E2E_RESULT: JSON 行输出。
 
@@ -248,7 +248,7 @@ async function main() {
 		assert(secondRead.revision === revision0 + 1, `revision advanced exactly once (${revision0} -> ${secondRead.revision})`);
 		assert(secondRead.dividerPercent === 62, "packaged reload keeps divider 62");
 
-		// 4. dev origin（http://localhost:1420）读同一 canonical。
+		// 4. dev origin（http://127.0.0.1:1420）读同一 canonical。
 		const devRead = await runE2eDevOrigin();
 		assert(devRead.status === "ready", `dev-origin read ready (got ${devRead.status})`);
 		assert(devRead.revision === secondRead.revision, `dev origin reads same revision (${devRead.revision} === ${secondRead.revision})`);

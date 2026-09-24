@@ -28,8 +28,8 @@
 - `npm run build` 实际执行的是 `tsc && vite build`，应视为必须通过的类型检查与构建验证步骤。
 
 ## Tauri 与配置注意事项
-- `src-tauri/tauri.conf.json` 是 shell 行为的最终事实来源。当前它会从 `../dist` 读取前端构建产物，在 Tauri 钩子中运行 `npm run dev` / `npm run build`，并把开发地址指向 `http://localhost:1420`。
-- `vite.config.ts` 将开发服务器固定在 `1420` 端口，启用了严格端口模式，并忽略 `src-tauri/**` 的文件监听。
+- `src-tauri/tauri.conf.json` 是 shell 行为的最终事实来源。当前它会从 `../dist` 读取前端构建产物，在 Tauri 钩子中运行 `npm run dev` / `npm run build`，并把开发地址指向 `http://127.0.0.1:1420`（显式 IPv4 回环；Node 把 `localhost` 解析为 `::1` 会导致 Tauri CLI 探测挂起）。
+- `vite.config.ts` 将开发服务器固定在 `1420` 端口，默认监听 `127.0.0.1`，启用了严格端口模式，并忽略 `src-tauri/**` 的文件监听。
 - `README.md` 中关于“使用可见调试窗口”的说明已经过时；当前提交中的 Tauri 配置以及 `src/tauri-config.test.ts` 实际要求的是无边框、透明、置顶窗口。
 
 ## 聊天故障排查
