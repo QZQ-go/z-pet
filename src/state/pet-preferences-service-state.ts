@@ -11,6 +11,7 @@ import {
   clonePetAiPersona,
 } from '../ai/pet-ai-persona';
 import { clonePetSuiteAvatar } from './pet-suite-avatar';
+import { clonePetChatStageProfile } from './pet-chat-stage-profile';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
@@ -217,6 +218,7 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     galleryItems: cloneGalleryItems(suite.galleryItems),
     ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
     ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
+    ...(suite.chatStage ? { chatStage: clonePetChatStageProfile(suite.chatStage) } : {}),
   };
 }
 

@@ -660,6 +660,126 @@ describe("pet-preferences", () => {
 		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
 	});
 
+	it("sanitizes suite-scoped chat stage profiles and keeps them out of the top-level projection", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-stage",
+				suites: [
+					{
+						id: "suite-stage",
+						name: "Stage pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						chatStage: { schemaVersion: 1, scaleMultiplier: 1.25, offsetX: -0.15, offsetY: 0.1 },
+					},
+					{
+						id: "suite-bad-stage",
+						name: "Bad stage pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						chatStage: { schemaVersion: 7, scaleMultiplier: 1 } as never,
+					},
+				],
+			},
+		});
+
+		expect(preferences.suiteLibrary.suites[0]?.chatStage).toEqual({
+			schemaVersion: 1,
+			scaleMultiplier: 1.25,
+			offsetX: -0.15,
+			offsetY: 0.1,
+		});
+		// Structurally invalid profiles drop back to the identity default.
+		expect(preferences.suiteLibrary.suites[1]?.chatStage).toBeUndefined();
+		// The chat stage profile is suite-owned only; it never projects onto
+		// top-level preferences fields.
+		expect(preferences).not.toHaveProperty("chatStage");
+	});
+
+	it("persists suite chat stage profiles through save and load", () => {
+		const storage = createStorageStub();
+		const preferences = sanitizePetPreferences({
+			suiteLibrary: {
+				activeSuiteId: "suite-stage",
+				suites: [
+					{
+						id: "suite-stage",
+						name: "Stage pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						chatStage: { schemaVersion: 1, scaleMultiplier: 9, offsetX: -4, offsetY: 0 },
+					},
+				],
+			},
+		});
+
+		savePetPreferences(storage, preferences);
+
+		const stored = loadPetPreferences(storage);
+		expect(stored.suiteLibrary.suites[0]?.chatStage).toEqual({
+			schemaVersion: 1,
+			scaleMultiplier: 2,
+			offsetX: -1,
+			offsetY: 0,
+		});
+	});
+
+	it("keeps the suite chat stage profile across export and import round-trips", () => {
+		const preferences = sanitizePetPreferences({
+			suiteLibrary: {
+				activeSuiteId: "suite-stage",
+				suites: [
+					{
+						id: "suite-stage",
+						name: "Stage pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						chatStage: { schemaVersion: 1, scaleMultiplier: 1.25, offsetX: -0.15, offsetY: 0.1 },
+					},
+				],
+			},
+		});
+
+		const exported = exportActivePetSuitePackage(preferences);
+		expect(exported.suite.chatStage).toEqual({
+			schemaVersion: 1,
+			scaleMultiplier: 1.25,
+			offsetX: -0.15,
+			offsetY: 0.1,
+		});
+
+		const imported = importPetSuitePackage(preferences, exported);
+		expect(imported).not.toBeNull();
+		const importedSuite = imported?.suiteLibrary.suites[imported.suiteLibrary.suites.length - 1];
+		expect(importedSuite?.chatStage).toEqual(exported.suite.chatStage);
+		// The import creates a new suite; the original one keeps its profile too.
+		expect(imported?.suiteLibrary.suites[0]?.chatStage).toEqual(exported.suite.chatStage);
+	});
+
 	it("leaves user suites without explicit AI persona empty instead of falling back to the default persona", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1,

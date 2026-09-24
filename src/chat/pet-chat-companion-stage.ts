@@ -5,6 +5,16 @@ import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import { createPetState } from "../runtime/pet-state";
 import { renderPetSubjectStage } from "../runtime/pet-stage";
 import type { PetPreferences } from "../state/pet-preferences";
+import {
+	DEFAULT_PET_CHAT_STAGE_PROFILE,
+	type PetChatStageProfile,
+} from "../state/pet-chat-stage-profile";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import {
+	createPetAssetGeometryResolver,
+	PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD,
+} from "../asset-store/pet-asset-geometry";
+import { loadPetVisualGeometry } from "../asset-store/pet-geometry";
 import { createPetAppAppearanceSnapshotFromPreferences } from "../pet-app/appearance-snapshot";
 import {
 	createPetRuntimeProjectionFromPreferences,
@@ -32,17 +42,21 @@ import {
 	type PetStageFitTraceReason,
 } from "../runtime/pet-stage-diagnostics";
 import {
-	resolvePetStageViewportLayout,
+	resolvePetStageViewportProfileLayout,
 	type PetStageViewportLayout,
 	type PetStageViewportRect,
 	type PetStageViewportVisualBounds,
+	type PetStageViewportVisualGeometryStatus,
 } from "../runtime/pet-stage-viewport";
+import { resolveInstalledAssetGeometryMetadata } from "../pet-app/visual-geometry";
 
 export interface PetChatCompanionStageSnapshot {
 	handoffId?: string;
 	appearance: PetAppearanceConfig;
 	preferences: PetPreferences;
 	petScale?: number;
+	/** Resolves installed-asset geometry metadata for the mounted idle asset. */
+	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
 export interface PetChatCompanionStageController {
@@ -65,6 +79,8 @@ export interface PetChatCompanionStageFitInput {
 	containerWidth: number;
 	containerHeight: number;
 	visualBounds?: PetStageViewportVisualBounds;
+	visualGeometryStatus?: PetStageViewportVisualGeometryStatus;
+	chatStage?: PetChatStageProfile;
 }
 
 export interface PetChatCompanionStageFit {
@@ -152,6 +168,8 @@ export function resolvePetChatCompanionStageFit({
 	containerWidth,
 	containerHeight,
 	visualBounds = DEFAULT_PET_VISUAL_GEOMETRY.bounds,
+	visualGeometryStatus = "fallback",
+	chatStage = DEFAULT_PET_CHAT_STAGE_PROFILE,
 }: PetChatCompanionStageFitInput): PetChatCompanionStageFit | undefined {
 	if (containerWidth <= 0 || containerHeight <= 0) {
 		return undefined;
@@ -163,7 +181,7 @@ export function resolvePetChatCompanionStageFit({
 		subjectBaseWidth: PET_STAGE_BASE_WIDTH_PX,
 		subjectBaseHeight: PET_STAGE_BASE_HEIGHT_PX,
 		visualBounds,
-		visualGeometryStatus: "fallback" as const,
+		visualGeometryStatus,
 		minScale: CHAT_COMPANION_STAGE_FIT.minScale,
 		maxScale: CHAT_COMPANION_STAGE_FIT.maxScale,
 		minScalePolicy: "prefer-contain" as const,
@@ -175,9 +193,17 @@ export function resolvePetChatCompanionStageFit({
 			top: containerHeight * CHAT_COMPANION_STAGE_FIT.reservedInsetTopRatio,
 			bottom: 0,
 		},
+		profile: {
+			scaleMultiplier: chatStage.scaleMultiplier,
+			offsetX: chatStage.offsetX,
+			offsetY: chatStage.offsetY,
+		},
+		// A suite profile may shrink the subject below the auto minScale, but
+		// never below the visibility threshold that hides the stage entirely.
+		minProfileScale: CHAT_COMPANION_STAGE_FIT.hiddenScaleThreshold,
 	};
-	const initialLayout = resolvePetStageViewportLayout(baseLayoutInput);
-	const layout = resolvePetStageViewportLayout({
+	const initialLayout = resolvePetStageViewportProfileLayout(baseLayoutInput);
+	const layout = resolvePetStageViewportProfileLayout({
 		...baseLayoutInput,
 		reservedInsets: {
 			...baseLayoutInput.reservedInsets,
@@ -272,9 +298,11 @@ function createCompanionStageFitController(
 	host: HTMLElement,
 	stage: HTMLElement,
 	{
+		chatStage = DEFAULT_PET_CHAT_STAGE_PROFILE,
 		traceStore = defaultStageDiagnosticsStore,
 		isStageDebugEnabled: resolveStageDebugEnabled = () => isPetStageDebugEnabled({ storage: window.localStorage }),
 	}: {
+		chatStage?: PetChatStageProfile;
 		traceStore?: PetStageDiagnosticsStore;
 		isStageDebugEnabled?: () => boolean;
 	} = {},
@@ -283,13 +311,26 @@ function createCompanionStageFitController(
 	const fitStyleTarget = stageShell ?? host;
 	let previousScale: number | undefined;
 	let lastFitReason: PetStageFitTraceReason = "mount";
+	// Geometry starts at the default fallback and is upgraded asynchronously
+	// once the mounted idle asset resolves; fallback/pending geometry must
+	// never hide the stage.
+	let visualBounds: PetStageViewportVisualBounds = DEFAULT_PET_VISUAL_GEOMETRY.bounds;
+	let visualGeometryStatus: PetStageViewportVisualGeometryStatus = "fallback";
+	let destroyed = false;
 
 	function applyFit(reason: PetStageFitTraceReason = lastFitReason): void {
+		if (destroyed) {
+			return;
+		}
+
 		lastFitReason = reason;
 		const rect = host.getBoundingClientRect();
 		const fit = resolvePetChatCompanionStageFit({
 			containerWidth: rect.width,
 			containerHeight: rect.height,
+			visualBounds,
+			visualGeometryStatus,
+			chatStage,
 		});
 
 		if (!fit) {
@@ -354,6 +395,19 @@ function createCompanionStageFitController(
 
 	applyFit("mount");
 
+	function applyVisualGeometry(next: {
+		bounds: PetStageViewportVisualBounds;
+		status: PetStageViewportVisualGeometryStatus;
+	}): void {
+		if (destroyed) {
+			return;
+		}
+
+		visualBounds = next.bounds;
+		visualGeometryStatus = next.status;
+		applyFit("geometry-update");
+	}
+
 	function handleWindowResize() {
 		applyFit("window-resize");
 	}
@@ -361,7 +415,9 @@ function createCompanionStageFitController(
 	if (typeof ResizeObserver === "undefined") {
 		window.addEventListener("resize", handleWindowResize);
 		return {
+			applyVisualGeometry,
 			destroy() {
+				destroyed = true;
 				window.removeEventListener("resize", handleWindowResize);
 			},
 		};
@@ -375,7 +431,9 @@ function createCompanionStageFitController(
 	window.addEventListener("resize", handleWindowResize);
 
 	return {
+		applyVisualGeometry,
 		destroy() {
+			destroyed = true;
 			observer.disconnect();
 			window.removeEventListener("resize", handleWindowResize);
 		},
@@ -397,6 +455,57 @@ async function emitStageFailed(
 		targetWindow: "main",
 		reason,
 	}, { emit }).catch(() => {});
+}
+
+function resolveActiveSuiteChatStage(preferences: PetPreferences): PetChatStageProfile {
+	const suiteLibrary = preferences.suiteLibrary;
+	const activeSuite = suiteLibrary?.suites.find((suite) => suite.id === suiteLibrary.activeSuiteId)
+		?? suiteLibrary?.suites[0];
+
+	return activeSuite?.chatStage ?? DEFAULT_PET_CHAT_STAGE_PROFILE;
+}
+
+/**
+ * Resolve the mounted idle asset's real visual geometry and hand it to the
+ * fit controller. The idle-asset geometry acts as the suite-level reference
+ * baseline: it is resolved once per mount so action switches cannot make
+ * the stage jump between per-frame bounds. Failures keep the fallback
+ * geometry instead of hiding the stage.
+ */
+function upgradeStageVisualGeometry({
+	fitController,
+	imageUrl,
+	installedAssetRegistry,
+}: {
+	fitController: { applyVisualGeometry(next: {
+		bounds: PetStageViewportVisualBounds;
+		status: PetStageViewportVisualGeometryStatus;
+	}): void };
+	imageUrl: string;
+	installedAssetRegistry: InstalledAssetRegistry | undefined;
+}): void {
+	const geometryResolver = createPetAssetGeometryResolver({
+		loadVisualGeometry: loadPetVisualGeometry,
+	});
+
+	void geometryResolver.resolve({
+		imageUrl,
+		alphaThreshold: PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD,
+		stageBaseSize: {
+			width: PET_STAGE_BASE_WIDTH_PX,
+			height: PET_STAGE_BASE_HEIGHT_PX,
+		},
+		metadata: resolveInstalledAssetGeometryMetadata(imageUrl, installedAssetRegistry),
+	})
+		.then((geometrySnapshot) => {
+			fitController.applyVisualGeometry({
+				bounds: geometrySnapshot.geometry.bounds,
+				status: geometrySnapshot.status,
+			});
+		})
+		.catch(() => {
+			// Keep the fallback geometry; a failed upgrade must not hide the stage.
+		});
 }
 
 export async function mountPetChatCompanionStage(
@@ -459,8 +568,15 @@ export async function mountPetChatCompanionStage(
 		}
 
 		const fitController = createCompanionStageFitController(host, stage, {
+			chatStage: resolveActiveSuiteChatStage(snapshot.preferences),
 			traceStore: stageDiagnosticsStore,
 			isStageDebugEnabled: isStageDebugEnabledOption,
+		});
+
+		upgradeStageVisualGeometry({
+			fitController,
+			imageUrl: initialAsset.hitTestSrc,
+			installedAssetRegistry: snapshot.installedAssetRegistry,
 		});
 
 		const runtime = createPetRuntime({

@@ -338,6 +338,37 @@ describe("pet-suite-package-import", () => {
 		]);
 	});
 
+	it("restores the package chat stage profile on the imported suite", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		bundle.manifest.suite.chatStage = {
+			schemaVersion: 1,
+			scaleMultiplier: 1.25,
+			offsetX: -0.15,
+			offsetY: 0.1,
+		};
+		const archiveBytes = await serializePetSuitePackageArchive(bundle);
+
+		const importedPreferences = await importPetSuitePackageArchive(
+			preferences,
+			archiveBytes,
+			driver,
+			withPackageInstanceId("pkg-chat-stage"),
+		);
+
+		expect(importedPreferences).not.toBeNull();
+		const importedSuite = importedPreferences?.suiteLibrary.suites[1];
+		expect(importedSuite?.chatStage).toEqual({
+			schemaVersion: 1,
+			scaleMultiplier: 1.25,
+			offsetX: -0.15,
+			offsetY: 0.1,
+		});
+		// Existing suites keep working without any chat stage override.
+		expect(importedPreferences?.suiteLibrary.suites[0]).not.toHaveProperty("chatStage");
+	});
+
 	it("keeps pool-only installed assets playable with a stale registry and after reload", async () => {
 		const bundle = createBundle();
 		bundle.manifest.assets.variant = { ...bundle.manifest.assets.idle, path: 'assets/variant.webp' };

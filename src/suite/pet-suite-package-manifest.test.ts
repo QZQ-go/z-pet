@@ -196,6 +196,59 @@ describe('pet-suite-package-manifest', () => {
     expect(manifest?.suite).not.toHaveProperty('knowledgeSkill');
   });
 
+  it('preserves a suite chat stage profile through manifest sanitizing', () => {
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify(
+      createPetSuitePackageManifestFixture({
+        suiteName: 'Stage Pet',
+        chatStage: { schemaVersion: 1, scaleMultiplier: 1.25, offsetX: -0.15, offsetY: 0.1 },
+      }),
+    ));
+
+    expect(manifest?.suite.chatStage).toEqual({
+      schemaVersion: 1,
+      scaleMultiplier: 1.25,
+      offsetX: -0.15,
+      offsetY: 0.1,
+    });
+  });
+
+  it('keeps manifests without a chat stage profile unchanged', () => {
+    const manifest = parsePetSuitePackageManifestJson(
+      serializePetSuitePackageManifest(
+        createPetSuitePackageManifestFixture({ suiteName: 'Legacy Pet' }),
+      ),
+    );
+
+    expect(manifest?.suite).not.toHaveProperty('chatStage');
+  });
+
+  it('clamps out-of-range chat stage numbers instead of refusing the package', () => {
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify(
+      createPetSuitePackageManifestFixture({
+        chatStage: { schemaVersion: 1, scaleMultiplier: 9, offsetX: -4, offsetY: Number.NaN },
+      }),
+    ));
+
+    expect(manifest).not.toBeNull();
+    expect(manifest?.suite.chatStage).toEqual({
+      schemaVersion: 1,
+      scaleMultiplier: 2,
+      offsetX: -1,
+      offsetY: 0,
+    });
+  });
+
+  it('drops structurally invalid chat stage profiles back to the identity default', () => {
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify(
+      createPetSuitePackageManifestFixture({
+        chatStage: { schemaVersion: 3, scaleMultiplier: 1 } as never,
+      }),
+    ));
+
+    expect(manifest).not.toBeNull();
+    expect(manifest?.suite).not.toHaveProperty('chatStage');
+  });
+
   it('rejects the manifest when a declared knowledge skill fails validation', () => {
     const invalidSkills = [
       { schemaVersion: 2, kind: 'lore', text: '档案。' },

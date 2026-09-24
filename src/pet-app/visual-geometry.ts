@@ -60,7 +60,7 @@ export interface PetAppVisualGeometryController {
 	} | null;
 }
 
-function resolveInstalledAssetGeometryMetadata(
+export function resolveInstalledAssetGeometryMetadata(
 	imageUrl: string,
 	installedAssetRegistry: InstalledAssetRegistry | undefined,
 ): PetAssetGeometryMetadata | undefined {

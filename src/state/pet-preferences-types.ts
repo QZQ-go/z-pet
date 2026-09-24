@@ -3,6 +3,7 @@ import type { PetSuiteActionGroupsV2 } from '../suite/pet-action-group-v2';
 import type { PetActionRoutesV1 } from '../suite/pet-action-routes';
 import type { PetAiPersona } from '../ai/pet-ai-persona';
 import type { PetKnowledgeSkill } from '../ai/pet-knowledge-skill';
+import type { PetChatStageProfile } from './pet-chat-stage-profile';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-runtime-contract';
@@ -55,6 +56,8 @@ export interface PetSuite {
   galleryItems: PetGalleryItem[];
   avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
+  /** Suite-owned chat companion stage presentation override; shared with `.zpet` packages. */
+  chatStage?: PetChatStageProfile;
   /** Suite-owned read-only character knowledge skill; travels with shared packages. */
   knowledgeSkill?: PetKnowledgeSkill;
 }
@@ -162,6 +165,7 @@ export interface PetPortableSuite {
   galleryItems: PetGalleryItem[];
   avatar?: PetSuiteAvatar;
   aiPersona?: PetAiPersona;
+  chatStage?: PetChatStageProfile;
   knowledgeSkill?: PetKnowledgeSkill;
 }
 

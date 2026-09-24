@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-12
-> 更新触发：PetStageViewport 开始消费 visual bounds / geometry status，聊天 rail-stage 以 fallback geometry 接入共享 viewport fit
+> 最后更新：2026-09-24
+> 更新触发：PetStageViewport 开始消费 visual bounds / geometry status，聊天 rail-stage 接入 idle 素材真实几何与 suite chatStage profile 变换
 
 ## 职责
 
@@ -120,7 +120,7 @@ interface PetAssetGeometrySnapshot {
 - `pending` 不允许隐藏 resize UI；消费方应保留上一帧或使用 fallback。
 - `failed` 是诊断状态，不直接决定 UI 隐藏。
 
-`PetStageViewport` 消费的是 `geometry.bounds` 的 ratio 形状和 `status` 摘要，而不是图片 URL 或 resolver 内部来源。当前聊天 `rail-stage` 先使用 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` 作为 fallback visual bounds，并在 diagnostics 中标记 `visualGeometryStatus: "fallback"`；后续如把当前可见素材的 ready geometry snapshot 接入聊天内嵌舞台，也应只替换输入 bounds / status，不改变聊天布局或 runtime 行为语义。
+`PetStageViewport` 消费的是 `geometry.bounds` 的 ratio 形状和 `status` 摘要，而不是图片 URL 或 resolver 内部来源。聊天 `rail-stage` 已接入当前 idle 素材的真实几何（ZP-2026-0075）：挂载先用 `DEFAULT_PET_VISUAL_GEOMETRY.bounds` fallback fit，随后通过 resolver（含 installed metadata cache）异步解析 idle 素材透明边界，ready 后以 `geometry-update` reason 重算 fit；pending / failed / fallback 保持默认几何，不隐藏舞台。聊天侧参考几何固定为挂载时 idle 素材，动作切换不重算，避免舞台跳动；suite 级展示覆盖由 `PetSuite.chatStage` 在 `resolvePetStageViewportProfileLayout()` 中于 auto fit 之后应用。
 
 ## Geometry Resolver / Cache
 

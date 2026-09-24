@@ -162,6 +162,9 @@ export async function exportActivePetSuitePackageArchive(
       ...(suitePackage.suite.aiPersona
         ? { aiPersona: createPortablePetAiPersona(suitePackage.suite.aiPersona) }
         : {}),
+      ...(suitePackage.suite.chatStage
+        ? { chatStage: suitePackage.suite.chatStage }
+        : {}),
       ...(suitePackage.suite.knowledgeSkill
         ? { knowledgeSkill: suitePackage.suite.knowledgeSkill }
         : {}),

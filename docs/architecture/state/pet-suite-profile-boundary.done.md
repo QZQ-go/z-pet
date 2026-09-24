@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-23（头像 suite 边界与迁移落地）
+> 最后更新：2026-09-24（新增 suite-scoped `chatStage` 聊天舞台展示覆盖）
 > 更新触发：桌宠套组、套组图库空间、套组切换、套组导入导出、跨用户分享、头像展示身份、AI 配置或敏感凭据边界变化
 
 ## 职责
@@ -87,6 +87,7 @@
 - 套组图库 membership，以及其中已使用和候选替换的非系统素材引用
 - 与桌宠表现相关的节奏偏好
 - 非敏感 persona / prompt / 回复能力倾向
+- 聊天舞台展示覆盖（`PetSuite.chatStage`：scale multiplier + 归一化 offset，由 [ZP-2026-0075](../../tasks/doing/ZP-2026-0075-chat-companion-stage-presentation.md) 引入；只保存归一化值，不携带 CSS 像素、窗口尺寸、DPR 或本机路径）
 
 这些数据共同定义一只桌宠的身份和表现，应被视为套组事实。
 
@@ -271,7 +272,7 @@ AI 能力必须拆分为两类配置：
 
 当前套组实现已经落地在统一 suite library 模型上。相关现有边界如下：
 
-- `src/state/pet-preferences.ts` 及其同目录 helper：`PetSuite`、`PetSuiteLibrary`、suite-scoped `galleryItems`、AI persona、package import/export、默认值、sanitize 和兼容旧字段的主要事实位置。
+- `src/state/pet-preferences.ts` 及其同目录 helper：`PetSuite`、`PetSuiteLibrary`、suite-scoped `galleryItems`、AI persona、`PetSuite.chatStage`（`src/state/pet-chat-stage-profile.ts` 定义 schema/sanitize/clone）、package import/export、默认值、sanitize 和兼容旧字段的主要事实位置。
 - `src/state/pet-preferences-service.ts`：应用内偏好设置快照、订阅、局部更新和回写；负责 suite CRUD、active suite 切换、图库 membership 更新、动作组编辑写回与删除护栏。
 - `src/pet-app.ts`：主桌宠窗口把 active suite 投影为 runtime-facing config。
 - `src/console/app.ts`：控制台套组管理、动作编辑、图库展示、AI/persona 设置与 `.zpet` 导入导出入口。

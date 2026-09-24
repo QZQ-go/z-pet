@@ -79,6 +79,41 @@ describe('pet-suite-package-export', () => {
 			working: { type: 'system', assetId: 'default-pet/working' },
 		});
 		expect(bundle?.manifest.assets).toEqual({});
+		// The default suite carries no chat stage override.
+		expect(bundle?.manifest.suite).not.toHaveProperty('chatStage');
+	});
+
+	it('exports the suite chat stage profile inside the manifest', async () => {
+		const preferences = sanitizePetPreferences({
+			suiteLibrary: {
+				activeSuiteId: 'suite-stage',
+				suites: [
+					{
+						id: 'suite-stage',
+						name: 'Stage Export Pet',
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						chatStage: { schemaVersion: 1, scaleMultiplier: 1.4, offsetX: 0.2, offsetY: -0.3 },
+					},
+				],
+			},
+		});
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
+
+		expect(archiveBytes).not.toBeNull();
+		const bundle = archiveBytes ? await parsePetSuitePackageArchive(archiveBytes) : null;
+
+		expect(bundle?.manifest.suite.chatStage).toEqual({
+			schemaVersion: 1,
+			scaleMultiplier: 1.4,
+			offsetX: 0.2,
+			offsetY: -0.3,
+		});
 	});
 
 	it('packages active suite user assets into a zpet archive while preserving system refs', async () => {

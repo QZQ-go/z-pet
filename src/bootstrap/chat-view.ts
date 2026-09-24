@@ -37,6 +37,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 					handoffId,
 					appearance: context.appearance,
 					preferences,
+					installedAssetRegistry: context.installedAssetRegistry,
 				};
 			}
 		} else {

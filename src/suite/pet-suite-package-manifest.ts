@@ -9,6 +9,7 @@ import type {
 } from './pet-action-group-v2';
 import { sanitizePetAiPersona } from '../ai/pet-ai-persona';
 import { sanitizeOptionalPetKnowledgeSkill } from '../ai/pet-knowledge-skill';
+import { sanitizePetChatStageProfile } from '../state/pet-chat-stage-profile';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import {
   type PetPortableSuite,
@@ -390,6 +391,11 @@ function sanitizeManifestSuite(
   const avatar = sanitizeManifestAvatar(candidate.avatar, assets);
   if (candidate.avatar !== undefined && !avatar) return null;
 
+  // A declared but structurally invalid chat stage profile falls back to the
+  // identity default instead of refusing the package: it is a shareable
+  // presentation preference, not package lore.
+  const chatStage = sanitizePetChatStageProfile(candidate.chatStage);
+
   return {
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
@@ -404,6 +410,7 @@ function sanitizeManifestSuite(
     galleryItems,
     ...(avatar ? { avatar } : {}),
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
+    ...(chatStage ? { chatStage } : {}),
     ...(knowledgeSkill ? { knowledgeSkill } : {}),
   };
 }

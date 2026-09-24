@@ -1231,6 +1231,40 @@ describe('createPetPreferencesService', () => {
     expect(duplicatedSuite?.aiPersona).toEqual(service.getSnapshot().aiPersona);
   });
 
+  it('sets and clears the suite chat stage profile without touching other suites or local state', () => {
+    const service = createSeededService();
+    const profile = { schemaVersion: 1 as const, scaleMultiplier: 1.3, offsetX: 0.1, offsetY: -0.2 };
+    const originalPetScale = service.getSnapshot().localAppState.petScale;
+
+    const updated = service.setActiveSuiteChatStage(profile);
+    const activeSuiteId = updated.suiteLibrary.activeSuiteId;
+    expect(updated.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)?.chatStage)
+      .toEqual(profile);
+    // Suite-owned only: no top-level projection and no local app state drift.
+    expect(updated).not.toHaveProperty('chatStage');
+    expect(updated.localAppState.petScale).toBe(originalPetScale);
+    for (const suite of updated.suiteLibrary.suites) {
+      if (suite.id !== activeSuiteId) {
+        expect(suite).not.toHaveProperty('chatStage');
+      }
+    }
+
+    const duplicated = service.duplicateActiveSuite('Stage Copy');
+    const duplicatedSuiteId = duplicated.suiteLibrary.activeSuiteId;
+    const duplicatedSuite = duplicated.suiteLibrary.suites.find(
+      (suite) => suite.id === duplicatedSuiteId,
+    );
+    expect(duplicatedSuite?.chatStage).toEqual(profile);
+
+    // Clearing only touches the active (duplicated) suite; the original suite
+    // keeps its own profile, which is what per-suite isolation requires.
+    const cleared = service.setActiveSuiteChatStage(undefined);
+    expect(cleared.suiteLibrary.suites.find((suite) => suite.id === duplicatedSuiteId))
+      .not.toHaveProperty('chatStage');
+    expect(cleared.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)?.chatStage)
+      .toEqual(profile);
+  });
+
   it('returns cloned top-level AI persona snapshots', () => {
     const service = createSeededService();
     service.setActiveSuitePersona({

@@ -87,6 +87,10 @@ import type {
   SuiteAssetRef,
 } from './pet-preferences-types';
 import { clonePetSuiteAvatar, sanitizePetSuiteAvatar } from './pet-suite-avatar';
+import {
+  clonePetChatStageProfile,
+  sanitizePetChatStageProfile,
+} from './pet-chat-stage-profile';
 
 export interface PetPreferencesCandidate {
   petScale?: unknown;
@@ -655,6 +659,10 @@ function sanitizeSuite(
     ? fallback.knowledgeSkill
     : undefined;
   const nextKnowledgeSkill = sanitizeOptionalPetKnowledgeSkill(candidate.knowledgeSkill ?? fallbackKnowledgeSkill);
+  const fallbackChatStage = candidate.chatStage === undefined && fallback.id === id
+    ? fallback.chatStage
+    : undefined;
+  const nextChatStage = sanitizePetChatStageProfile(candidate.chatStage ?? fallbackChatStage);
   const fallbackAvatar = candidate.avatar === undefined && fallback.id === id
     ? fallback.avatar
     : undefined;
@@ -720,6 +728,7 @@ function sanitizeSuite(
     ...createOptionalAiPersonaPatch(candidate.aiPersona ?? fallbackAiPersona, {
       dropDefaultPersona: provenance.type !== 'template-seeded',
     }),
+    ...(nextChatStage ? { chatStage: nextChatStage } : {}),
     ...(nextKnowledgeSkill ? { knowledgeSkill: nextKnowledgeSkill } : {}),
   });
 }
@@ -855,6 +864,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     galleryItems: cloneGalleryItems(suite.galleryItems),
     ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
     ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
+    ...(suite.chatStage ? { chatStage: clonePetChatStageProfile(suite.chatStage) } : {}),
     ...(suite.knowledgeSkill ? { knowledgeSkill: clonePetKnowledgeSkill(suite.knowledgeSkill) } : {}),
   };
 }

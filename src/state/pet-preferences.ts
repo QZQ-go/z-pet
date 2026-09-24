@@ -63,6 +63,14 @@ export {
   sanitizePetSuiteAvatarCrop,
 } from './pet-suite-avatar';
 export {
+  arePetChatStageProfilesEqual,
+  clonePetChatStageProfile,
+  DEFAULT_PET_CHAT_STAGE_PROFILE,
+  isDefaultPetChatStageProfile,
+  sanitizePetChatStageProfile,
+} from './pet-chat-stage-profile';
+export type { PetChatStageProfile } from './pet-chat-stage-profile';
+export {
   exportActivePetSuitePackage,
   importPetSuitePackage,
 } from './pet-preferences-suite-package';

@@ -262,6 +262,9 @@ export async function importPetSuitePackageBundleWithResult(
 					? { avatar: rewritePackageAvatar(bundle.manifest.suite.avatar, installedAssetIds) }
 					: {}),
 				...(bundle.manifest.suite.aiPersona ? { aiPersona: bundle.manifest.suite.aiPersona } : {}),
+				...(bundle.manifest.suite.chatStage
+					? { chatStage: bundle.manifest.suite.chatStage }
+					: {}),
 				...(bundle.manifest.suite.knowledgeSkill
 					? { knowledgeSkill: bundle.manifest.suite.knowledgeSkill }
 					: {}),

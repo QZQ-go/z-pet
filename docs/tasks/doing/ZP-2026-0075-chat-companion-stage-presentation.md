@@ -18,9 +18,23 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠套组�
 
 ## 当前交接摘要
 
-2026-09-24：完成聊天舞台、素材几何、偏好设置和 `.zpet` 分享边界调查。本任务只记录问题事实、推荐架构和后续开发计划，尚未修改运行时代码，也不代表实现已经接受或完成。
+2026-09-24（第二轮）：维护者确认方向后转入 `doing`，Phase 0-3 基础建设已实现并通过 `npm test`（259 文件 / 2836 项）与 `npm run build`：
 
-用户提供的截图显示，不同桌宠素材的透明留白、全身比例和构图位置差异，会让聊天舞台中的视觉大小和垂直位置不一致。调查确认现有聊天舞台只有自动适配，没有套组级的聊天展示覆盖；下一步应先由维护者确认本方案，再转入 `ready` / `doing` 实施。
+- Phase 0 契约：新增 `src/state/pet-chat-stage-profile.ts`（`PetChatStageProfile` schemaVersion 1：`scaleMultiplier` [0.5, 2]、`offsetX/offsetY` [-1, 1] 归一化，结构错误整体拒绝、数值 clamp）；`PetSuite` / `PetPortableSuite` 增加 `chatStage?`；sanitize、portable 投影、`cloneSuite`、`createPortableSuite`、service `setActiveSuiteChatStage()` 全链路接入。chatStage 只存在于 suite，不投影到顶层 preferences。
+- Phase 1 几何基线：聊天 snapshot 增加 `installedAssetRegistry`（`src/bootstrap/chat-view.ts` 注入）；挂载时用 `createPetAssetGeometryResolver` 异步解析 idle 素材真实透明边界，ready 后以 `geometry-update` reason 重算 fit；pending/failed 保持 fallback 不隐藏舞台。参考几何决策：挂载时 idle 素材几何为套组级基线，动作切换不重算，避免跳动。
+- Phase 2 运行时变换：`src/runtime/pet-stage-viewport.ts` 新增 `resolvePetStageViewportProfileLayout()`（auto fit → multiplier → normalized offset → clamp）；舞台可用矩形为硬约束（主体不超舞台、offset 平移被 clamp 回界、`minProfileScale` 兜底 hidden 阈值 0.36）；identity profile 精确等价原 auto fit；unfit 布局不应用 profile。聊天 fit 两次计算均带 profile，floor/stageMode/diagnostics 基于最终 layout（`isConstrainedBy` 新增 `"profile"`）。最终变换继续通过既有 `--pet-stage-offset-x/y` CSS 变量作用在 `.pet-central-stage` 层，不碰图片 / motion / flip 层。
+- Phase 3 分享包：manifest sanitize/export/import 均透传 `chatStage`（数值 clamp、结构错误回退 identity 不拒包）；旧 `.zpet` 包无字段时使用 identity 默认。round-trip 测试覆盖 suite 持久化、export archive、import archive。
+
+Phase 4（调整 UI 与视觉验收）尚未开始：聊天态右键菜单入口、拖动 / 滑杆 / 保存 / 取消 / 恢复默认，以及多素材真实页面对比验收。写入基础已就绪（`setActiveSuiteChatStage`）。
+
+2026-09-24（第一轮）：完成聊天舞台、素材几何、偏好设置和 `.zpet` 分享边界调查。本任务当时只记录问题事实、推荐架构和后续开发计划。
+
+## 待裁决事项的落地决策
+
+1. `chatStage` 字段名与参考系：按建议采用 `{ schemaVersion: 1, scaleMultiplier, offsetX, offsetY }`；offset 参考系 = 舞台 availableRect（fit 后可用矩形）的宽高比例。
+2. 稳定参考几何：采用挂载时 idle 素材几何（一次解析，动作切换不重算）；union bounds 如未来需要再评估。
+3. 调整入口：属于 Phase 4，未实施。
+4. 极端放大：允许突破自动 fit 的 `maxScale`（1.6），但舞台可用矩形为硬约束（containVisualScale 上限）；缩小受 `minProfileScale = 0.36` 兜底，低于 contain 时仍尊重 contain。
 
 ## 目标
 
@@ -125,31 +139,39 @@ interface PetChatStageProfile {
 
 ## 分阶段开发计划
 
-### Phase 0：契约与数据模型
+### Phase 0：契约与数据模型（已完成 2026-09-24）
 
 - 确认 `chatStage` 字段命名、归一化参考系、倍率和偏移范围。
 - 在 `PetSuite` / `PetPortableSuite` 建立类型、默认值和 sanitize。
 - 明确旧包兼容策略和错误处理。
 
-### Phase 1：几何基线
+实现：`src/state/pet-chat-stage-profile.ts`、`src/state/pet-preferences-types.ts`、`src/state/pet-preferences-suite-library.ts`、`src/state/pet-preferences-service-state.ts`、`src/state/pet-preferences-service.ts`（`setActiveSuiteChatStage`）。
+
+### Phase 1：几何基线（已完成 2026-09-24）
 
 - 把已存在的 geometry resolver / metadata 接入聊天舞台。
 - 为参考几何选择稳定策略，避免动作切换导致舞台跳动。
 - 增加真实素材 visual bounds、fallback 和 pending 的 fit 测试。
 
-### Phase 2：运行时变换
+实现：`src/chat/pet-chat-companion-stage.ts`（`upgradeStageVisualGeometry` + fit controller `applyVisualGeometry`）、`src/bootstrap/chat-view.ts`（注入 `installedAssetRegistry`）、`src/pet-app/visual-geometry.ts`（export metadata 解析）。参考几何采用挂载时 idle 素材几何。
+
+### Phase 2：运行时变换（已完成 2026-09-24）
 
 - 在 fit controller 或共享 viewport 变换层应用 `scaleMultiplier` 与 normalized offset。
 - 重新计算最终 visual rect、floor、mode、overflow 和 diagnostics。
 - 保持 runtime motion、flip、hit-test 和聊天触摸事件不回归。
 
-### Phase 3：分享包闭环
+实现：`src/runtime/pet-stage-viewport.ts`（`resolvePetStageViewportProfileLayout`）、`src/chat/pet-chat-companion-stage.ts`。既有 CSS 管道把最终变换应用在 `.pet-central-stage` 层，motion / flip / hit-test 未改动。
+
+### Phase 3：分享包闭环（已完成 2026-09-24）
 
 - 更新 portable suite、manifest、导出、导入和 schema round-trip。
 - 验证旧包 identity 默认、新包配置保留、非法配置安全回退。
 - 确认 `chatStage` 不携带任何本机窗口状态或敏感信息。
 
-### Phase 4：调整 UI 与视觉验收
+实现：`src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts`。
+
+### Phase 4：调整 UI 与视觉验收（未开始）
 
 - 在聊天态右键菜单接入调整入口。
 - 实现拖动、缩放、保存、取消和恢复默认。
@@ -196,13 +218,18 @@ interface PetChatStageProfile {
 - 素材几何：`src/asset-store/pet-asset-geometry.ts`、`src/asset-store/pet-geometry.ts`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`。
 - suite 与分享包：`src/state/pet-preferences-types.ts`、`src/state/pet-preferences-suite-library.ts`、`src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts`。
 - UI 约束：`docs/design/chat-window-ui-design.md`、`docs/design/context-menu-ui-design.md`、`docs/design/resize-bottom-toolbar-design.md`。
-- 本轮定向验证：`npx vitest run src/chat/pet-chat-companion-stage.test.ts src/runtime/pet-stage-viewport.test.ts src/styles-chat.test.ts`，3 个文件、22 项测试通过。
+- 第一轮定向验证：`npx vitest run src/chat/pet-chat-companion-stage.test.ts src/runtime/pet-stage-viewport.test.ts src/styles-chat.test.ts`，3 个文件、22 项测试通过。
+
+## 实现证据（Phase 0-3，2026-09-24）
+
+- 新测试：`src/state/pet-chat-stage-profile.test.ts`（契约 sanitize/clamp/拒绝）；`src/runtime/pet-stage-viewport.test.ts` 追加 `resolvePetStageViewportProfileLayout` 组（identity 等价、multiplier、contain 硬约束、offset 平移与 clamp、minScale 下穿、可见性下限、unfit 不救）；`src/chat/pet-chat-companion-stage.test.ts` 追加真实 bounds 基线、profile fit、floor 跟随、compact 下穿、极端 clamp 与 mount 级 suite profile 应用；`src/state/pet-preferences.test.ts` 追加 suite 持久化与 export/import round-trip；`src/suite/pet-suite-package-manifest.test.ts` / `export` / `import` 追加 manifest 保留、clamp、结构错误回退与 archive round-trip；`src/state/pet-preferences-service.test.ts` 追加 `setActiveSuiteChatStage` 设置/复制/清除与套组隔离。
+- 全量验证：`npm test` 259 文件 / 2836 项通过；`npm run build`（tsc + vite build）通过；`npm run docs:check`、`npm run check:submodules` 通过。
 
 ## 待裁决事项
 
-1. `chatStage` 的最终字段名及 normalized offset 参考系。
-2. 稳定参考几何采用 idle / working，还是主要动作素材的 union bounds。
-3. 调整入口是否只放聊天态右键菜单，或同时提供舞台内的轻量按钮。
-4. 是否允许 profile 在极端情况下把主体放大到自动 fit 上限之外；默认建议仍以舞台可用范围为硬约束。
+1. ~~`chatStage` 的最终字段名及 normalized offset 参考系~~（已决策，见上）。
+2. ~~稳定参考几何采用 idle / working，还是主要动作素材的 union bounds~~（已决策：idle 挂载基线）。
+3. 调整入口是否只放聊天态右键菜单，或同时提供舞台内的轻量按钮（Phase 4 时裁决）。
+4. ~~是否允许 profile 在极端情况下把主体放大到自动 fit 上限之外~~（已决策：允许超 maxScale，舞台可用范围为硬约束）。
 
-本任务仍处于 `proposed`。维护者确认上述方向后，再转为可执行的 `ready` 任务并开始代码实现。
+Phase 0-3 基础建设完成；Phase 4 UI 与视觉验收完成后，按验收标准核对真实页面表现再转入 `verifying`。

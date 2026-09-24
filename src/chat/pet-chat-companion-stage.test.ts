@@ -113,6 +113,97 @@ describe("pet-chat-companion-stage", () => {
 		expect(fit?.stageMode).toBe("hidden");
 	});
 
+	it("uses the real asset visual bounds as the auto fit baseline", () => {
+		const fallbackFit = resolvePetChatCompanionStageFit({
+			containerWidth: 640,
+			containerHeight: 820,
+		});
+		const tightBoundsFit = resolvePetChatCompanionStageFit({
+			containerWidth: 640,
+			containerHeight: 820,
+			visualBounds: { left: 0.4, top: 0.3, right: 0.6, bottom: 0.7 },
+			visualGeometryStatus: "ready",
+		});
+
+		expect(tightBoundsFit?.layout.visualGeometryStatus).toBe("ready");
+		// Smaller visible content means more stage room per subject unit, but
+		// both layouts still cap at the chat maxScale on this wide container.
+		expect(tightBoundsFit?.scale).toBe(fallbackFit?.scale);
+		expect(tightBoundsFit?.subjectFrameWidth).toBe(fallbackFit?.subjectFrameWidth);
+		expect(tightBoundsFit?.layout.fits).toBe(true);
+	});
+
+	it("applies the suite chat stage profile on top of the automatic fit", () => {
+		const autoFit = resolvePetChatCompanionStageFit({
+			containerWidth: 640,
+			containerHeight: 820,
+		});
+		const profiledFit = resolvePetChatCompanionStageFit({
+			containerWidth: 640,
+			containerHeight: 820,
+			chatStage: { schemaVersion: 1, scaleMultiplier: 1.3, offsetX: 0, offsetY: 0 },
+		});
+
+		// The multiplier may exceed the auto maxScale, but the stage available
+		// rect remains the hard constraint.
+		expect(profiledFit?.scale).toBeGreaterThan(autoFit?.scale ?? 0);
+		expect(profiledFit?.layout.isConstrainedBy).toBe("profile");
+		expect(profiledFit?.layout.fits).toBe(true);
+		expect(profiledFit?.layout.visualRect.width).toBeLessThanOrEqual(
+			profiledFit?.layout.availableRect.width ?? 0,
+		);
+		expect(profiledFit?.layout.visualRect.height).toBeLessThanOrEqual(
+			profiledFit?.layout.availableRect.height ?? 0,
+		);
+	});
+
+	it("keeps the floored pet visually anchored after a profile offset", () => {
+		const fit = resolvePetChatCompanionStageFit({
+			containerWidth: 640,
+			containerHeight: 820,
+			chatStage: { schemaVersion: 1, scaleMultiplier: 0.9, offsetX: 0.15, offsetY: -0.05 },
+		});
+
+		expect(fit?.layout.fits).toBe(true);
+		expect(fit?.stageMode).toBe("full");
+		// The floor follows the final visual rect, not the auto fit one.
+		expect(fit?.floor.centerX).toBeCloseTo(
+			(fit?.layout.visualRect.x ?? 0) + (fit?.layout.visualRect.width ?? 0) / 2,
+			6,
+		);
+		expect(fit?.floor.visualBottom).toBeCloseTo(
+			(fit?.layout.visualRect.y ?? 0) + (fit?.layout.visualRect.height ?? 0),
+			6,
+		);
+	});
+
+	it("switches to compact mode when a profile shrinks the subject below minScale", () => {
+		const fit = resolvePetChatCompanionStageFit({
+			containerWidth: 640,
+			containerHeight: 820,
+			chatStage: { schemaVersion: 1, scaleMultiplier: 0.35, offsetX: 0, offsetY: 0 },
+		});
+
+		expect(fit?.scale).toBeLessThan(0.62);
+		expect(fit?.layout.isBelowMinScale).toBe(true);
+		expect(fit?.stageMode).toBe("compact");
+		expect(fit?.layout.fits).toBe(true);
+	});
+
+	it("clamps a profile so the subject never leaves the stage or hides it", () => {
+		const fit = resolvePetChatCompanionStageFit({
+			containerWidth: 640,
+			containerHeight: 820,
+			chatStage: { schemaVersion: 1, scaleMultiplier: 2, offsetX: 1, offsetY: -1 },
+		});
+
+		expect(fit?.layout.fits).toBe(true);
+		expect(fit?.layout.overflow).toEqual({ x: false, y: false });
+		expect(fit?.stageMode).not.toBe("hidden");
+		expect(fit?.layout.visualRect.x).toBeGreaterThanOrEqual((fit?.layout.availableRect.x ?? 0) - 0.001);
+		expect(fit?.layout.visualRect.y).toBeGreaterThanOrEqual((fit?.layout.availableRect.y ?? 0) - 0.001);
+	});
+
 	it("mounts an embedded pet stage and emits companion ready", async () => {
 		const host = document.createElement("aside");
 		const emit = vi.fn(async () => undefined);
@@ -168,6 +259,49 @@ describe("pet-chat-companion-stage", () => {
 		controller?.destroy();
 		expect(host.dataset.companionStageStatus).toBe("destroyed");
 		expect(host.innerHTML).toBe("");
+	});
+
+	it("applies the active suite chat stage profile when mounting the stage", async () => {
+		const host = document.createElement("aside");
+		const emit = vi.fn(async () => undefined);
+		const storage = {
+			getItem: vi.fn(() => null),
+		};
+		const preferences = loadPetPreferences(storage);
+		const activeSuite = preferences.suiteLibrary.suites.find(
+			(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+		);
+		expect(activeSuite).toBeDefined();
+		activeSuite!.chatStage = { schemaVersion: 1, scaleMultiplier: 1.3, offsetX: 0, offsetY: 0 };
+
+		vi.spyOn(host, "getBoundingClientRect").mockReturnValue({
+			x: 0,
+			y: 0,
+			top: 0,
+			right: 640,
+			bottom: 820,
+			left: 0,
+			width: 640,
+			height: 820,
+			toJSON: () => ({}),
+		} as DOMRect);
+
+		const controller = await mountPetChatCompanionStage(host, {
+			emit,
+			snapshot: {
+				appearance: createTestAppearance(),
+				preferences,
+			},
+		});
+
+		const stage = host.querySelector<HTMLElement>(".pet-stage--embedded");
+		expect(stage).not.toBeNull();
+		// The multiplier lifts the subject past the auto maxScale (1.6) but is
+		// clamped by the stage available rect.
+		expect(Number(stage?.style.getPropertyValue("--pet-scale"))).toBeCloseTo(1.8437, 2);
+		expect(Number(stage?.style.getPropertyValue("--pet-scale"))).toBeGreaterThan(1.6);
+
+		controller?.destroy();
 	});
 
 	it("updates stage mode when the mounted stage becomes too small for full stage", async () => {

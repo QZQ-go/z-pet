@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
 	resolvePetStageViewportLayout,
+	resolvePetStageViewportProfileLayout,
 	type PetStageViewportInput,
+	type PetStageViewportProfileTransform,
 	type PetStageViewportVisualBounds,
 } from "./pet-stage-viewport";
 
@@ -252,5 +254,151 @@ describe("resolvePetStageViewportLayout", () => {
 		expect(layout.fits).toBe(false);
 		expect(layout.isConstrainedBy).toBe("unfit");
 		expect(layout.unfitReason).toBe("invalid-visual-bounds");
+	});
+});
+
+describe("resolvePetStageViewportProfileLayout", () => {
+	const identityProfile: PetStageViewportProfileTransform = {
+		scaleMultiplier: 1,
+		offsetX: 0,
+		offsetY: 0,
+	};
+
+	function resolveProfileLayout(
+		profile: PetStageViewportProfileTransform,
+		overrides: PetStageViewportInputOverrides = {},
+		minProfileScale?: number,
+	) {
+		return resolvePetStageViewportProfileLayout({
+			...baseInput,
+			...overrides,
+			visualBounds: {
+				...baseInput.visualBounds,
+				...overrides.visualBounds,
+			},
+			profile,
+			...(minProfileScale !== undefined ? { minProfileScale } : {}),
+		});
+	}
+
+	it("returns the auto layout untouched for an identity profile", () => {
+		const auto = resolveLayout();
+		const profiled = resolveProfileLayout(identityProfile);
+
+		expect(profiled).toEqual(auto);
+	});
+
+	it("scales the subject by the multiplier and keeps it inside the stage", () => {
+		// maxScale caps the auto fit while the stage still has contain slack,
+		// so the multiplier is the binding constraint after the transform.
+		const auto = resolveLayout({ viewportWidth: 2000, viewportHeight: 2000, maxScale: 1 });
+		const profiled = resolveProfileLayout(
+			{ scaleMultiplier: 1.5, offsetX: 0, offsetY: 0 },
+			{ viewportWidth: 2000, viewportHeight: 2000, maxScale: 1 },
+		);
+
+		expect(profiled.scale).toBeCloseTo(auto.scale * 1.5, 6);
+		expect(profiled.isConstrainedBy).toBe("profile");
+		expect(profiled.fits).toBe(true);
+		expect(profiled.visualRect.width).toBeLessThanOrEqual(profiled.availableRect.width);
+		expect(profiled.visualRect.height).toBeLessThanOrEqual(profiled.availableRect.height);
+	});
+
+	it("caps an enlarging profile at the stage contain scale as the hard constraint", () => {
+		const profiled = resolveProfileLayout(
+			{ scaleMultiplier: 8, offsetX: 0, offsetY: 0 },
+			{ viewportWidth: 2000, viewportHeight: 2000 },
+		);
+
+		const containScale = Math.min(
+			profiled.availableRect.width / (baseInput.subjectBaseWidth * (baseInput.visualBounds.right - baseInput.visualBounds.left)),
+			profiled.availableRect.height / (baseInput.subjectBaseHeight * (baseInput.visualBounds.bottom - baseInput.visualBounds.top)),
+		);
+
+		expect(containScale).toBeGreaterThan(baseInput.maxScale);
+		expect(profiled.scale).toBeCloseTo(containScale, 6);
+		expect(profiled.fits).toBe(true);
+		expect(profiled.visualRect.height).toBeCloseTo(profiled.availableRect.height, 6);
+	});
+
+	it("shifts the visual rect by normalized offsets of the available rect", () => {
+		// A small maxScale leaves slack on both axes so the offsets are not clamped.
+		const auto = resolveLayout({ viewportWidth: 900, viewportHeight: 760, maxScale: 0.5 });
+		const profiled = resolveProfileLayout(
+			{ scaleMultiplier: 1, offsetX: 0.25, offsetY: -0.3 },
+			{ viewportWidth: 900, viewportHeight: 760, maxScale: 0.5 },
+		);
+
+		expect(profiled.visualRect.x).toBeCloseTo(
+			auto.visualRect.x + 0.25 * auto.availableRect.width,
+			6,
+		);
+		expect(profiled.visualRect.y).toBeCloseTo(
+			auto.visualRect.y - 0.3 * auto.availableRect.height,
+			6,
+		);
+		expect(profiled.fits).toBe(true);
+	});
+
+	it("clamps extreme offsets so the subject cannot leave the stage", () => {
+		const profiled = resolveProfileLayout({ scaleMultiplier: 0.8, offsetX: 5, offsetY: -5 });
+
+		expect(profiled.visualRect.x).toBeCloseTo(
+			profiled.availableRect.x + profiled.availableRect.width - profiled.visualRect.width,
+			6,
+		);
+		expect(profiled.visualRect.y).toBeCloseTo(profiled.availableRect.y, 6);
+		expect(profiled.overflow).toEqual({ x: false, y: false });
+	});
+
+	it("allows a shrinking profile below minScale and reports it", () => {
+		const auto = resolveLayout({ viewportWidth: 240, viewportHeight: 700, maxScale: 2 });
+		const profiled = resolveProfileLayout(
+			{ scaleMultiplier: 0.2, offsetX: 0, offsetY: 0 },
+			{ viewportWidth: 240, viewportHeight: 700, maxScale: 2 },
+		);
+
+		expect(profiled.scale).toBeCloseTo(auto.scale * 0.2, 6);
+		expect(profiled.scale).toBeLessThan(baseInput.minScale);
+		expect(profiled.isBelowMinScale).toBe(true);
+		expect(profiled.fits).toBe(true);
+	});
+
+	it("honors the caller visibility floor when shrinking", () => {
+		const profiled = resolveProfileLayout(
+			{ scaleMultiplier: 0.1, offsetX: 0, offsetY: 0 },
+			{ viewportWidth: 900, viewportHeight: 760, maxScale: 3 },
+			0.3,
+		);
+
+		expect(profiled.scale).toBeCloseTo(0.3, 6);
+		expect(profiled.isBelowMinScale).toBe(true);
+	});
+
+	it("never lifts the subject above the stage contain scale through the floor", () => {
+		const profiled = resolveProfileLayout(
+			{ scaleMultiplier: 0.5, offsetX: 0, offsetY: 0 },
+			{ viewportWidth: 80, viewportHeight: 80, minScale: 1, maxScale: 2, minScalePolicy: "prefer-contain" },
+			0.6,
+		);
+
+		const containScale = Math.min(
+			profiled.availableRect.width / (baseInput.subjectBaseWidth * 0.6),
+			profiled.availableRect.height / (baseInput.subjectBaseHeight * 0.8),
+		);
+
+		expect(profiled.scale).toBeCloseTo(containScale, 6);
+		expect(containScale).toBeLessThan(0.6);
+	});
+
+	it("returns the unfit auto layout untouched instead of rescuing it", () => {
+		const profiled = resolveProfileLayout(
+			{ scaleMultiplier: 3, offsetX: 2, offsetY: 2 },
+			{ viewportWidth: 80, viewportHeight: 80, minScale: 1, maxScale: 2, minScalePolicy: "report-unfit" },
+		);
+
+		expect(profiled.fits).toBe(false);
+		expect(profiled.isConstrainedBy).toBe("unfit");
+		expect(profiled.unfitReason).toBe("viewport-too-small");
 	});
 });
