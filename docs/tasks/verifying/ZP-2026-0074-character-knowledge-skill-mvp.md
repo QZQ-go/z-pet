@@ -19,7 +19,8 @@ Related: ZP-2026-0018, ZP-2026-0068
   - Phase 3 按段召回（`src/ai/pet-knowledge-recall.ts`）：标题/空行/固定长度切片、确定性关键词命中、预算截断、不可执行声明与来源标签、`knowledge-recall` 低敏 trace；responder 每轮按最新用户消息装配，快照随 responder 固定。
   - Phase 4 控制台：导入审阅「检查并启用角色知识」区块（来源/剧透等级/正文长度 + 默认开启开关）；套组卡片「角色知识」只读标签；console-smoke suite-list 场景补样本。
   - Phase 5 文档回填：新增 [character-knowledge-skill.done.md](../../architecture/ai/character-knowledge-skill.done.md)；更新 ai-pet-persona / companion-chat-framework / 架构索引 / 产品说明 / 调查报告状态。
-- 待办：MVP 第 5 条——用户接入本机自备角色 Skill 做真实模型试玩，确认「追问往事 → 命中片段 → 角色继续聊天」体验；试玩路径：准备带 knowledgeSkill 的 `.zpet` 导入（审阅启用），或在偏好存储中为当前套组写入该字段后正常聊天。
+- 待办：MVP 第 5 条——用户接入本机自备角色 Skill 做真实模型试玩，确认「追问往事 → 命中片段 → 角色继续聊天」体验。
+- 试玩路径（已备好一键工具）：`npm run ops:build-lore-zpet -- <自备lore.txt> --name <套组名> [--source ...] [--spoiler safe|mixed|full] [--persona-name ...]` 生成可导入 `.zpet`；在控制台套组页导入并在审阅弹窗勾选「导入这只桌宠的角色知识」→ 切换到新套组 → 聊天追问往事；`npm run ops:chat-diagnostics -- --latest` 可查 `knowledge-recall` trace 的命中块与预算。产物经真实解析器与 bundle 导入器交叉验证（`ops/build-lore-zpet.test.mjs`）。
 - 验证：`npm test`（258 文件 / 2817 用例）、`npm run build`、`npm run docs:check`、`npm run check:submodules` 全部通过；视觉验证（1421 端口隔离实例，1100x760 / 820x620 / 560x420，DPR 1）套组卡片无溢出。
 
 ## 目标

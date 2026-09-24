@@ -2,6 +2,17 @@
 
 `ops/` contains local maintenance and verification helpers for this package.
 
+## Lore Zpet Builder
+
+Build a ready-to-import `.zpet` package that carries a user-authored plain-text character knowledge skill (lore). This is the playtest on-ramp for the suite knowledge skill MVP (ZP-2026-0074): the imported pet uses built-in system assets, and the console import review shows the lore source / spoiler level / body length before enabling it.
+
+```bash
+npm run ops:build-lore-zpet -- lore.txt --name 流萤 --source 作者手记 --spoiler safe
+npm run ops:build-lore-zpet -- lore.txt --persona-name 小火花 --out /tmp/lore.zpet
+```
+
+The lore file is plain text: use `# 标题` or blank lines to separate topics so the runtime recall can slice it into excerpts. The script validates the body against the same minimal rules as the app (50,000 char budget, control-character stripping) and refuses overlong input instead of truncating. `ops/build-lore-zpet.test.mjs` cross-checks the produced archive against the real app parser and bundle importer.
+
 ## Gitea Platform Runners
 
 The repository-level macOS and Windows runner deployment templates live in `ops/gitea-runner/`. They provide native Tauri compile checks for pull requests without exposing signing or deployment credentials. See `ops/gitea-runner/README.md` before installing, upgrading, or troubleshooting either host.
