@@ -9,6 +9,7 @@ import type {
 	ImportPetSuitePackageArchiveFailureReason,
 } from "../suite/pet-suite-package-import";
 import type { LocalDiagnosticPayload } from "../diagnostics/local-diagnostics";
+import type { PetKnowledgeSkill } from "../ai/pet-knowledge-skill";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
 import {
 	diagnosePetSuitePackageBundleEntriesFailureReason,
@@ -75,6 +76,8 @@ export interface OpenedPetSuitePackageReview {
 	};
 	// Sanitized package persona without the private memory summary, shown for review before enabling.
 	persona?: PetAiPersona;
+	// Sanitized package lore skill shown for review (source / spoiler policy / length) before enabling.
+	knowledgeSkill?: PetKnowledgeSkill;
 	preview?: {
 		kind: "package-preview" | "asset-fallback";
 		mime: PetSuitePackageAssetMime;
@@ -598,6 +601,7 @@ function createOpenedPetSuitePackageReviewFromBundle({
 	const persona = bundle.manifest.suite.aiPersona
 		? createPortablePetAiPersona(bundle.manifest.suite.aiPersona)
 		: undefined;
+	const knowledgeSkill = bundle.manifest.suite.knowledgeSkill;
 
 	return {
 		status: "opened",
@@ -621,6 +625,11 @@ function createOpenedPetSuitePackageReviewFromBundle({
 			...(persona
 				? {
 						persona,
+					}
+				: {}),
+			...(knowledgeSkill
+				? {
+						knowledgeSkill,
 					}
 				: {}),
 			...(preview

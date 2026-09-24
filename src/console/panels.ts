@@ -374,6 +374,7 @@ function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 	}
 	const secondaryItems = [
 		summary.provenanceLabel,
+		...(summary.hasKnowledgeSkill ? ["角色知识"] : []),
 		sizeLabel,
 		...summary.formatLabels,
 		summary.maxImageSizeLabel,

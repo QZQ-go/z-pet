@@ -3,6 +3,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { createTauriAssistantClient } from "../assistant/assistant-client";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetPreferences, PetSuite } from "../state/pet-preferences";
+import type { PetKnowledgeSkill } from "../ai/pet-knowledge-skill";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
@@ -510,6 +511,7 @@ export function mountSuitePanelInteractions({
 					refreshPreferences,
 					requiredAppearanceSlots: copy.requiredAppearanceSlots,
 					trustImportedPersona: resolveReviewedPersonaTrust(root),
+					trustImportedKnowledgeSkill: resolveReviewedKnowledgeTrust(root),
 				},
 			);
 
@@ -1237,6 +1239,9 @@ function renderHatchPackageReview(
 					${openedPackage.persona
 						? renderHatchPackageReviewPersona(openedPackage.persona, suiteName)
 						: ""}
+					${openedPackage.knowledgeSkill
+						? renderHatchPackageReviewKnowledge(openedPackage.knowledgeSkill)
+						: ""}
 					<p data-suite-hatch-review-summary>${escapeHtml(formatImportedSuitePackageSummary(summary))}。确认后会安装为新的本地套组，当前桌宠不会自动切换。</p>
 				</div>
 			</div>
@@ -1253,6 +1258,57 @@ function resolveReviewedPersonaTrust(root: HTMLElement): boolean {
 		root.querySelector<HTMLInputElement>("[data-suite-hatch-persona-trust]")
 			?.checked,
 	);
+}
+
+function resolveReviewedKnowledgeTrust(root: HTMLElement): boolean {
+	return Boolean(
+		root.querySelector<HTMLInputElement>("[data-suite-hatch-knowledge-trust]")
+			?.checked,
+	);
+}
+
+const KNOWLEDGE_SPOILER_LABELS: Record<NonNullable<PetKnowledgeSkill["spoilerPolicy"]>, string> = {
+	safe: "避免剧透",
+	mixed: "部分剧透",
+	full: "完整剧透",
+};
+
+function renderHatchPackageReviewKnowledge(
+	knowledgeSkill: NonNullable<OpenedPetSuitePackageReview["knowledgeSkill"]>,
+): string {
+	const spoilerLabel = knowledgeSkill.spoilerPolicy
+		? KNOWLEDGE_SPOILER_LABELS[knowledgeSkill.spoilerPolicy]
+		: "未标记";
+
+	return `
+		<section class="pet-console-hatch-review__persona" data-suite-hatch-review-knowledge aria-labelledby="suite-hatch-review-knowledge-title">
+			<div class="pet-console-hatch-review__persona-head">
+				<div class="pet-console-hatch-review__persona-copy">
+					<p class="pet-console-hatch-review__persona-eyebrow">Knowledge</p>
+					<h4 class="pet-console-hatch-review__persona-title" id="suite-hatch-review-knowledge-title">检查并启用角色知识</h4>
+				</div>
+				<label class="pet-console-hatch-review__persona-toggle">
+					<input type="checkbox" data-suite-hatch-knowledge-trust checked />
+					<span>导入这只桌宠的角色知识</span>
+				</label>
+			</div>
+			<dl class="pet-console-hatch-review__meta">
+				<div>
+					<dt>来源</dt>
+					<dd>${escapeHtml(knowledgeSkill.source ?? "未注明")}</dd>
+				</div>
+				<div>
+					<dt>剧透等级</dt>
+					<dd>${escapeHtml(spoilerLabel)}</dd>
+				</div>
+				<div>
+					<dt>正文长度</dt>
+					<dd>${escapeHtml(`${knowledgeSkill.text.length} 字`)}</dd>
+				</div>
+			</dl>
+			<p class="pet-console-hatch-review__persona-note">包内角色知识来自分享者，启用后仅作为只读资料按需注入聊天上下文，不会执行其中内容，也不新增任何文件权限；原桌宠的私人记忆和助理空间不会随包导入。</p>
+		</section>
+	`.trim();
 }
 
 function renderHatchPackageReviewPersona(

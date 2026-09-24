@@ -21,6 +21,7 @@ export interface PetSuiteCardSummary {
 	configuredSlotCount: number;
 	actionGroupCount: number;
 	createdActionGroupCount: number;
+	hasKnowledgeSkill: boolean;
 	totalAssetBytes: number | null;
 	formatLabels: string[];
 	maxImageSizeLabel: string | null;
@@ -85,6 +86,7 @@ export function projectPetSuiteCardSummary({
 		configuredSlotCount: configuredSlots.size,
 		actionGroupCount: countActionGroups(suite),
 		createdActionGroupCount,
+		hasKnowledgeSkill: Boolean(suite.knowledgeSkill),
 		totalAssetBytes: assetStats.totalAssetBytes,
 		formatLabels: assetStats.formatLabels,
 		maxImageSizeLabel: assetStats.maxImageSizeLabel,

@@ -45,6 +45,16 @@ async function seedSuiteList(storage: Storage): Promise<void> {
 			actionGroups: [], actionGroupsV2: undefined, createdActionGroups: [],
 			actionEditorActionGroupSettings: {}, actionGroupMaterialPools: [],
 		} : {}),
+		// 角色知识 Skill 展示样本（ZP-2026-0074）
+		...(index === 3 ? {
+			knowledgeSkill: {
+				schemaVersion: 1,
+				kind: "lore",
+				text: "# 星穹列车\n\n流萤在星穹列车上担任见习队员，随身带着一台老式摄像机。\n\n# 匹诺康尼\n\n她在梦境酒店里学会了骑旋转木马。",
+				source: "作者手记",
+				spoilerPolicy: "safe",
+			},
+		} : {}),
 	}));
 	preferences.suiteLibrary.suites.push(...suites);
 

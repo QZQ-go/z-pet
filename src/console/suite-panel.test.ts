@@ -1255,6 +1255,182 @@ describe("suite-panel", () => {
 		);
 	});
 
+	it("reviews and enables the package knowledge skill before importing", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const openedPackage = createOpenedHatchPackageReview({
+			knowledgeSkill: {
+				schemaVersion: 1,
+				kind: "lore",
+				text: "# 星穹列车\n\n流萤在星穹列车上担任见习队员。",
+				source: "作者手记",
+				spoilerPolicy: "mixed",
+			},
+		});
+		const createObjectURL = vi.fn(() => "blob:knowledge-preview");
+		const revokeObjectURL = vi.fn();
+		const OriginalURL = URL;
+		class MockURL extends OriginalURL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		}
+		vi.stubGlobal("URL", MockURL);
+		const importOpenedSuitePackage: NonNullable<
+			PetSuitePackageImporter["importOpenedSuitePackage"]
+		> = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-imported",
+							name: "Imported Archive Pet",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
+				openSuitePackageForReview: vi.fn(async () => ({
+					status: "opened" as const,
+					package: openedPackage,
+				})),
+				importOpenedSuitePackage,
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+
+		const knowledgeSection = root.querySelector<HTMLElement>(
+			"[data-suite-hatch-review-knowledge]",
+		);
+		const knowledgeToggle = root.querySelector<HTMLInputElement>(
+			"[data-suite-hatch-knowledge-trust]",
+		);
+
+		expect(knowledgeSection).not.toBeNull();
+		expect(knowledgeToggle?.checked).toBe(true);
+		expect(knowledgeSection?.textContent).toContain("检查并启用角色知识");
+		expect(knowledgeSection?.textContent).toContain("作者手记");
+		expect(knowledgeSection?.textContent).toContain("部分剧透");
+		expect(knowledgeSection?.textContent).toContain("字");
+		expect(knowledgeSection?.textContent).toContain("只读资料");
+		expect(knowledgeSection?.textContent).toContain("不会执行其中内容");
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+
+		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
+			expect.anything(),
+			openedPackage,
+			expect.objectContaining({ trustImportedKnowledgeSkill: true }),
+		);
+	});
+
+	it("can disable the package knowledge skill during review before importing", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const openedPackage = createOpenedHatchPackageReview({
+			knowledgeSkill: {
+				schemaVersion: 1,
+				kind: "lore",
+				text: "虚构角色档案。",
+			},
+		});
+		const createObjectURL = vi.fn(() => "blob:knowledge-disable-preview");
+		const revokeObjectURL = vi.fn();
+		const OriginalURL = URL;
+		class MockURL extends OriginalURL {
+			static createObjectURL = createObjectURL;
+			static revokeObjectURL = revokeObjectURL;
+		}
+		vi.stubGlobal("URL", MockURL);
+		const importOpenedSuitePackage: NonNullable<
+			PetSuitePackageImporter["importOpenedSuitePackage"]
+		> = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-imported",
+							name: "Imported Archive Pet",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: {
+				importSuitePackage: vi.fn(async () => ({ status: "cancelled" as const })),
+				openSuitePackageForReview: vi.fn(async () => ({
+					status: "opened" as const,
+					package: openedPackage,
+				})),
+				importOpenedSuitePackage,
+			},
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+
+		const knowledgeToggle = root.querySelector<HTMLInputElement>(
+			"[data-suite-hatch-knowledge-trust]",
+		);
+		expect(knowledgeToggle).not.toBeNull();
+		knowledgeToggle?.click();
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-confirm]")?.click();
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+
+		expect(importOpenedSuitePackage).toHaveBeenCalledWith(
+			expect.anything(),
+			openedPackage,
+			expect.objectContaining({ trustImportedKnowledgeSkill: false }),
+		);
+	});
+
 	it("shows a package asset fallback when no package preview is present", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

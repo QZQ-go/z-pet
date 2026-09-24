@@ -44,6 +44,25 @@ describe("projectPetSuiteCardSummary", () => {
 		});
 	});
 
+	it("flags suites that carry a knowledge skill", () => {
+		const summary = projectPetSuiteCardSummary({
+			suite: createSuite({
+				knowledgeSkill: {
+					schemaVersion: 1,
+					kind: "lore",
+					text: "# 星穹列车\n\n流萤的虚构经历。",
+				},
+			}),
+			activeSuiteId: "suite-default",
+		});
+
+		expect(summary.hasKnowledgeSkill).toBe(true);
+		expect(projectPetSuiteCardSummary({
+			suite: createSuite(),
+			activeSuiteId: "suite-default",
+		}).hasKnowledgeSkill).toBe(false);
+	});
+
 	it("summarizes a template-seeded suite with system preview refs", () => {
 		const summary = projectPetSuiteCardSummary({
 			suite: createSuite({
