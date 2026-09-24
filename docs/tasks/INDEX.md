@@ -37,6 +37,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0077](./ready/ZP-2026-0077-pet-click-through-hit-test-hardening.md) | 桌宠透明区域点击穿透与命中测试加固 | 2026-09-25 |
 | [ZP-2026-0076](./ready/ZP-2026-0076-quick-companion-input-mvp.md) | 桌宠快捷输入与桌面陪伴回复 MVP | 2026-09-24 |
 | [ZP-2026-0009](./ready/ZP-2026-0009-windows-rust-tests-unix-only-gating.md) | Windows Rust 测试套件使用未门控的 Unix 专属 API | 2026-09-22 |
 | [ZP-2026-0066](./ready/ZP-2026-0066-whale-chan-diff-frames-zpet.md) | 鲸鱼娘差分帧素材生产与 .zpet v2 打包（WebView 播放） | 2026-09-22 |
