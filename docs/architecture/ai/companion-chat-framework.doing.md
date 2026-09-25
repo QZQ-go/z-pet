@@ -2,7 +2,7 @@
 
 > 状态：doing（最小轮次边界已接入；完整 Chat Runtime 建设中）
 > 维护人：qzq
-> 最后更新：2026-09-24（responder 接入角色知识 Skill 按段召回）
+> 最后更新：2026-09-25（快捷输入 headless turn coordinator 接入，ZP-2026-0076 Wave 1-3）
 
 ## 方向与事实源
 
@@ -57,6 +57,9 @@ flowchart TD
 | `src/chat/pet-chat-presence-feedback-router.ts`、`pet-chat-action-runtime-adapter.ts` | 按 round identity 和 active execution ID 归约 `working > thinking > expression > idle`；通过 trigger binding 明确 play / stop，不使用 toggle |
 | `src/chat/pet-chat-feedback-presentation.ts` | 串行安排 working 与工具后 thinking 的翻面 + 700 ms 稳定画面预算，再派发表情；不阻塞文本或工具事实；取消、失败、换轮、套组切换和关闭立即释放等待并清理已展示 presence |
 | `src/chat/pet-chat-reply-controller.ts` | 把事件转为 UI、持久化、presence 和标题任务效果；AbortController 守住取消与迟到事件 |
+| `src/chat/companion-turn-coordinator.ts` | headless 轮次协调器（ZP-2026-0076）：套组感知活动会话解析、用户消息写入、回复启动、workRequestId 关联、标题任务与终态事件，复用同一 reply controller / persistence / presence router / observability 链路；单活动任务冲突（本地轮、提交在途、原生工作任务探测）不排队不合并；无终态流防御性兜底 settle；`entryPoint: quick-input` 只进 `turn-submitted` 低敏 trace，不进消息 schema |
+| `src/chat/pet-quick-turn-events.ts`、`src/chat/pet-desktop-reply-bubble.ts` | 快捷轮终态低敏投影（120 字摘要上限）经既有 transport 发主窗口；桌面气泡控制器按 `sessionId+messageId` 去重、Markdown 摘要清洗、45 秒过期、内存态不跨重启，只消费已落盘终态，不建第二份消息记录 |
+| `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 快捷输入浮层（Enter/Esc 键盘流、提交后隐藏不取消、busy 提示与打开聊天入口）与主窗口气泡宿主接线（点击经 `openPetChatWindow({ focusTarget })` 定位到会话与消息）；聊天窗口支持 `focusSessionId`/`focusMessageId` 与 `locate-message` 事件 |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |
 
 ## 最小 Contract

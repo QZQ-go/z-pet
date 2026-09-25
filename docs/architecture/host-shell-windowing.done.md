@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-20
-> 更新触发：单实例启动互斥与重复启动恢复
+> 最后更新：2026-09-25
+> 更新触发：快捷输入全局快捷键与 pet-quick-input 轻量窗口（ZP-2026-0076 Wave 2）
 
 ## 职责
 
@@ -83,6 +83,7 @@ Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画�
 - `pet-console`
 - `pet-chat`
 - `pet-gallery-preview`
+- `pet-quick-input`
 
 当前允许的窗口相关能力包括：
 
@@ -145,6 +146,8 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 系统级常驻入口不承载 provider 表单、模型切换、动作编辑、套组管理或其它需要停留比较的设置内容；这些仍归独立控制台和对应产品表面承接。它也不复用主桌宠窗口的自定义右键菜单 DOM / CSS primitive：菜单栏 / 托盘菜单是原生菜单，主桌宠右键菜单是桌宠附近的 Web UI 浮层。
 
 全局快捷键同属系统级 recovery surface 的轻量输入来源。当前 MVP 默认注册 `CommandOrControl+Alt+P`：macOS 上等价为 `Cmd+Option+P`，Windows / Linux 上等价为 `Ctrl+Alt+P`。快捷键只负责切换当前桌宠 Presence 的显示 / 隐藏，不打开控制台、不进入设置，也不直接调用前端 `window.hide()` / `window.show()`；它必须先读取 Rust 侧 `PetPresenceSnapshot`，再复用 Host Shell 的 `ShellPresenceAction::ShowPet` / `ShellPresenceAction::HidePet` 分派。
+
+2026-09-25 起另注册快捷输入快捷键 `CommandOrControl+Shift+Space`（ZP-2026-0076 Wave 2，`platform/shortcuts.rs` `QUICK_INPUT_SHORTCUT`；不复用 Presence 切换组合，也不占用 `Command+Space`；具体组合仍需在 macOS / Windows 与输入法环境实测后固定）。它不修改桌宠可见性：完整聊天窗口 `pet-chat` 已打开时聚焦该窗口并发送 `z-pet://chat/focus-composer` 让 composer 接管输入焦点，避免双输入焦点；否则打开或聚焦 `pet-quick-input` 轻量输入窗口（`ToolWindowKind::QuickInput`：480×180 固定尺寸、无边框、置顶、跳过任务栏，不执行聊天 companion handoff，主桌宠保持桌面可见）。两个快捷键注册失败都只写低敏 native diagnostics（`system-presence-shortcut-register` / `quick-input-shortcut-register`），不阻止应用启动。
 
 常驻入口必须能够在主窗口隐藏、被聊天 companion stage handoff 隐藏、或尚未完成首屏显示时工作。因此托盘 / 菜单栏动作优先在 Rust setup 附近注册，并走 Rust native window helper 创建或聚焦 `main`、`pet-chat` 与 `pet-console`。不要让 recovery surface 依赖一个可能正不可见、未加载或已销毁的 WebView 来转发事件。
 
@@ -214,6 +217,7 @@ Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id �
 | `pet-console` | 独立控制台 / 长期 authoring 表面；不再包含 Lab 产品入口 | `src/shell/pet-console-window.ts`、`src/console/app.ts` |
 | `pet-chat` | AI 聊天窗口与聊天内 companion stage | `src/shell/pet-chat-window.ts`、`src/shell/pet-chat-handoff.ts`、`src/chat/pet-chat-app.ts` |
 | `pet-gallery-preview` | 图库素材预览窗口 | `src/shell/pet-gallery-preview-window.ts`、`src/gallery/pet-gallery-preview-app.ts` |
+| `pet-quick-input` | 快捷输入轻量浮层（Rust 全局快捷键创建，不做聊天 handoff） | `src-tauri/src/platform/windowing.rs`（`ToolWindowKind::QuickInput`）、`src/shell/pet-quick-input-window.ts`、`src/bootstrap/quick-input-view.ts` |
 
 长期约束：
 

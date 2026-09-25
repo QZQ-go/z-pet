@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠快捷输入与桌面陪伴回复 MVP
 Owner: qzq
 Created: 2026-09-24
-Updated: 2026-09-24
+Updated: 2026-09-25
 Scope: chat, companion, host-shell, assistant, desktop-pet
 Source: user-request（快捷键唤起轻量输入、桌面陪伴工作与回复气泡）
 Parent: -
@@ -18,7 +18,19 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠助理�
 
 ## 当前交接摘要
 
-2026-09-24：用户确认先验证“快捷输入 → 桌宠留在桌面工作 → 完成后气泡回复”的完整体验。MVP 快捷输入路径默认使用完全开放权限，不在小输入框或回复气泡中引入审批；普通聊天现有的“需审批 / 完全开放”选择保持不变。当前只完成产品和开发边界记录，尚未修改运行时代码。
+2026-09-25：Wave 1-3 基础设施已完成并分三次提交（协调器 / Host Shell 快捷输入 / 气泡与定位），`npm test`（2886 通过）、`npm run build`、`cargo test`（330 通过）、`npm run docs:check`、`npm run check:submodules` 全绿。已实现：
+
+- Wave 1 `src/chat/companion-turn-coordinator.ts`：headless 轮次协调器，复用 reply controller / persistence controller / presence router / observability 同一请求链路；套组感知会话解析（空会话仅在 store 无套组意见或匹配时收养，无套组改写 API，不匹配一律新建）；单活动任务冲突（协调器活动轮 / 提交在途 / 原生工作任务探测）；无终态流防御性兜底 settle；`entryPoint` 仅进 `turn-submitted` 低敏 trace（`AiChatTraceStep`/`AiChatTraceSourceWindow` 扩展 `turn-submitted` / `quick-input`），未进入消息 schema 与数据库。
+- Wave 2：Rust 注册 `CommandOrControl+Shift+Space`（`QUICK_INPUT_SHORTCUT`，注册失败记 `quick-input-shortcut-register` 诊断）；聊天窗口已打开时快捷键聚焦聊天窗口并发 `z-pet://chat/focus-composer`；否则打开/聚焦 `pet-quick-input`（480×180 无边框置顶、跳过任务栏、固定尺寸、不执行 handoff，`ToolWindowConfig` 新增 `always_on_top`/`skip_taskbar` 字段）。前端 `quick-input` 视图（Enter/Shift+Enter/Esc、空输入不提交、初始焦点、提交后隐藏不取消、busy 显示“当前正在处理”+查看详情）；presence 以 `pet-quick-input` 来源发给主窗口；transport emit 新增 `sourceWindow`/`targetWindow` 选项并修复同步 emit 失败的未处理 rejection；capability 增加 `pet-quick-input`；高级设置“快捷键”组按平台展示快捷输入组合（`data-quick-input-shortcut` 行）。
+- Wave 3：`pet-quick-turn-events.ts` 终态低敏投影（120 字摘要上限）经既有 transport 发主窗口；`pet-desktop-reply-bubble.ts` 气泡控制器（identity 去重、Markdown 摘要清洗、45s 过期、superseded/dismiss、openActive，内存态不跨重启）；主窗口 `desktop-reply-bubble-surface` 接线渲染最小气泡宿主，点击经 `openPetChatWindow({ focusTarget })` 定位；聊天窗口支持 `focusSessionId`/`focusMessageId` URL 参数与 `z-pet://chat/locate-message` 事件，`pet-chat-app` 新增 `locateMessage`/`initialFocusTarget`，`activateSession` 返回可等待的 hydration Promise。
+
+尚未完成（后续工作）：
+
+- UI 设计与视觉验证：quick-input 浮层与气泡的正式视觉、在主窗口的交互面（interactive overlay 布局与点击穿透处理——当前气泡宿主渲染在主窗口 body，click-through 模式下可能不可点击，恢复入口仍是聊天历史）、多分辨率视觉 QA（1100×760 / 820×620 / 560×420）。
+- Wave 4 真实场景验收（真实快捷键实测含输入法环境、真实模型闲聊/文件工作/连续任务/详情回看/运行中重复唤起）。
+- 快捷输入窗口被操作系统真正销毁（非隐藏）时 turn 会随 `ai::cancel_streams_for_window` 取消；MVP 只保证“隐藏/Escape 不取消”。
+
+2026-09-24：用户确认先验证“快捷输入 → 桌宠留在桌面工作 → 完成后气泡回复”的完整体验。MVP 快捷输入路径默认使用完全开放权限，不在小输入框或回复气泡中引入审批；普通聊天现有的“需审批 / 完全开放”选择保持不变。
 
 下一步应先实现共享的 Companion Turn Coordinator，再接入快捷键、轻量输入窗口和桌面回复气泡。快捷输入不是第二套 Agent，也不按每次任务创建新会话。
 
