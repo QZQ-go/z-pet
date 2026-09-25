@@ -72,6 +72,14 @@ describe("traits-panel", () => {
 		expect(
 			root.querySelector(".pet-console-traits-preview__image"),
 		).not.toBeNull();
+		const idlePreviewStage = root.querySelector<HTMLElement>(
+			'[data-traits-preview-stage="idle"]',
+		);
+		expect(idlePreviewStage?.getAttribute("data-pet-applied-action-id")).toBeNull();
+		expect(idlePreviewStage?.getAttribute("data-pet-playback-mode")).toBeNull();
+		expect(idlePreviewStage?.getAttribute("data-pet-effect-presets")).toBeNull();
+		expect(idlePreviewStage?.getAttribute("data-pet-idle-motion")).toBe("active");
+		expect(idlePreviewStage?.getAttribute("data-pet-idle-motion-mode")).toBe("idle");
 		expect(
 			root.querySelector(".pet-console-traits-form"),
 		).not.toBeNull();
