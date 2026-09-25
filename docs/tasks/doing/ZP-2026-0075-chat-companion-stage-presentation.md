@@ -18,6 +18,8 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠套组�
 
 ## 当前交接摘要
 
+2026-09-25（舞台切换回归）：用户截图显示切到「聊天记录」再切回后桌宠与脚下阴影错位。浏览器复现确认：隐藏 Tab 的绝对定位使 runtime host 高度从 595px 暂时缩到 407px；恢复可见时 host 已回到 595px，fit 仍可能保留按 407px 计算的缩放、位移和 floor 坐标，直到较晚的 `ResizeObserver` 回调。修复为 fit 使用未受面板 transform 影响的布局尺寸与相对 offset，并在恢复舞台 Tab 时同步重算。`pet-chat-companion-stage.test.ts` 覆盖无窗口 resize 的隐藏/恢复场景；浏览器 `?view=chat&chatLayout=rail-stage` 在 1100×760、820×620、560×420 / DPR 1 检查切换前后 fit 与 floor 数值一致、无横向溢出，窄窗为 compact。真实 Tauri 窗口仍需用用户套组素材确认最终观感。
+
 2026-09-25（保存失败修复）：真实 App 聊天窗口点击「保存」提示「保存失败，请重试」。根因不在前端提交链路：native 诊断库记录 `preferences_commit` 被拒（reason `preferences-window-not-allowed`）——Rust `PREFERENCES_COMMIT_WINDOW_LABELS` 只允许 `main` / `pet-console` / `pet-gallery-preview`，聊天窗口 label `pet-chat` 只在读取白名单中。前端 `saveChatStageAdjustment` 的 invoke 被 reject 后落入通用失败分支，浏览器 / fake repository 环境测不到该授权层。修复：`src-tauri/src/commands/preferences.rs` 将 `pet-chat` 加入 commit 白名单，并在 `commands/preferences/tests.rs` 新增窗口授权回归测试；`cargo test --lib` 全量 328 项通过。`docs/architecture/state/preferences-state.done.md` 已补充白名单为唯一 commit 授权事实。聊天窗口保存需在真实 App 重新验收。
 
 2026-09-25：复核 Phase 0–3 后完成 Phase 4 实现。数据归属、profile 契约、包透传和 viewport 变换方向正确；发现并补齐异步 repository operations、切套组重挂载、图片宽高比到 frame 的边界换算，以及 CSS 对透明画布二次压缩、窄窗口裁切等实际缺口。聊天态右键「调整聊天舞台」已支持滑杆、拖动、键盘微调、保存、取消和恢复默认；提交失败保留草稿，切套组不串写，编辑原位保留 runtime。

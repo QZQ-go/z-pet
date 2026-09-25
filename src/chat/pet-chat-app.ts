@@ -1522,6 +1522,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			toggle.setAttribute('aria-label', toggleAriaLabel);
 		});
 		root.querySelector('[data-chat-companion-menu]')?.remove();
+		if (!isCompanionPresenceFolded && isRailStageLayout) {
+			companionStageLifecycle.refreshLayout();
+		}
 	}
 
 	function closeConversationManagement(): void {

@@ -29,6 +29,7 @@ export interface PetChatCompanionStageLifecycleController {
 	waitForMount(): Promise<void>;
 	getRuntimeBridge(): PetChatCompanionRuntimeBridge | null;
 	setChatStageProfile(profile: PetChatStageProfile): void;
+	refreshLayout(): void;
 	getLayout(): PetStageViewportLayout | undefined;
 	dispose(): void;
 	ensureStageRequestListener(snapshot: PetChatCompanionStageSnapshot | undefined): void;
@@ -178,6 +179,7 @@ export function createPetChatCompanionStageLifecycleController({
 			previewProfile = { ...profile };
 			stageController?.setChatStageProfile(previewProfile);
 		},
+		refreshLayout() { stageController?.refreshLayout(); },
 		getLayout() { return stageController?.getLayout(); },
 
 		getPreservedHost(snapshot, nextMountKey) {

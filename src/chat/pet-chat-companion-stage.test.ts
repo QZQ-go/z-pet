@@ -403,6 +403,39 @@ describe("pet-chat-companion-stage", () => {
 		controller?.destroy();
 	});
 
+	it("refits the pet and floor when the rail stage becomes visible again", async () => {
+		const load = vi.spyOn(petGeometry, 'loadPetVisualGeometry').mockResolvedValue(null);
+		const shell = document.createElement("aside");
+		shell.setAttribute("data-chat-companion-stage", "");
+		const host = document.createElement("div");
+		host.setAttribute("data-chat-companion-stage-runtime", "");
+		shell.append(host);
+		let height = 400;
+		vi.spyOn(host, "getBoundingClientRect").mockImplementation(() => new DOMRect(14, 9, 248, height));
+		vi.spyOn(shell, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 276, 620));
+		const controller = await mountPetChatCompanionStage(host, {
+			snapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences({ getItem: () => null }),
+			},
+		});
+		await Promise.resolve();
+		const beforeFloorY = shell.style.getPropertyValue("--pet-chat-companion-floor-y");
+
+		height = 595;
+		controller?.refreshLayout();
+		const expected = resolvePetChatCompanionStageFit({ containerWidth: 248, containerHeight: 595 });
+		const stage = host.querySelector<HTMLElement>(".pet-stage");
+		expect(controller?.getLayout()).toEqual(expected?.layout);
+		expect(stage?.style.getPropertyValue("--pet-scale")).toBe(expected?.scale.toFixed(3));
+		expect(shell.style.getPropertyValue("--pet-chat-companion-floor-y"))
+			.toBe(`${((expected?.floor.top ?? 0) + 9).toFixed(3)}px`);
+		expect(shell.style.getPropertyValue("--pet-chat-companion-floor-y")).not.toBe(beforeFloorY);
+
+		controller?.destroy();
+		load.mockRestore();
+	});
+
 	it("exports recent debug stage diagnostics without sensitive payloads", async () => {
 		const host = document.createElement("aside");
 		const emit = vi.fn(async () => undefined);

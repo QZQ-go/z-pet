@@ -66,6 +66,7 @@ export interface PetChatCompanionStageController {
 	getTriggerBindings(): PetRuntimeTriggerBindings;
 	copyStageDiagnostics(): string;
 	setChatStageProfile(profile: PetChatStageProfile): void;
+	refreshLayout(): void;
 	getLayout(): PetStageViewportLayout | undefined;
 	destroy(): void;
 }
@@ -331,8 +332,8 @@ function createCompanionStageFitController(
 		lastFitReason = reason;
 		const rect = host.getBoundingClientRect();
 		const fit = resolvePetChatCompanionStageFit({
-			containerWidth: rect.width,
-			containerHeight: rect.height,
+			containerWidth: host.clientWidth || rect.width,
+			containerHeight: host.clientHeight || rect.height,
 			visualBounds,
 			visualGeometryStatus,
 			chatStage: currentChatStage,
@@ -353,8 +354,12 @@ function createCompanionStageFitController(
 		fitStyleTarget.style.setProperty("--pet-chat-companion-visual-width", `${fit.layout.visualRect.width}px`);
 		fitStyleTarget.style.setProperty("--pet-chat-companion-fit-scale", fit.scale.toFixed(3));
 		const floorOffsetRect = stageShell?.getBoundingClientRect();
-		const floorOffsetX = floorOffsetRect ? rect.x - floorOffsetRect.x : 0;
-		const floorOffsetY = floorOffsetRect ? rect.y - floorOffsetRect.y : 0;
+		const floorOffsetX = host.offsetParent === stageShell
+			? host.offsetLeft
+			: floorOffsetRect ? rect.x - floorOffsetRect.x : 0;
+		const floorOffsetY = host.offsetParent === stageShell
+			? host.offsetTop
+			: floorOffsetRect ? rect.y - floorOffsetRect.y : 0;
 		fitStyleTarget.style.setProperty("--pet-chat-companion-floor-x", `${(fit.floor.centerX + floorOffsetX).toFixed(3)}px`);
 		fitStyleTarget.style.setProperty("--pet-chat-companion-floor-y", `${(fit.floor.top + floorOffsetY).toFixed(3)}px`);
 		fitStyleTarget.style.setProperty("--pet-chat-companion-floor-height", `${fit.floor.height.toFixed(3)}px`);
@@ -423,6 +428,7 @@ function createCompanionStageFitController(
 		currentChatStage = { ...profile };
 		applyFit("profile-update");
 	}
+	const refreshLayout = () => applyFit("visibility-change");
 	const getLayout = () => currentLayout;
 
 	if (typeof ResizeObserver === "undefined") {
@@ -430,6 +436,7 @@ function createCompanionStageFitController(
 		return {
 			applyVisualGeometry,
 			setChatStageProfile,
+			refreshLayout,
 			getLayout,
 			destroy() {
 				destroyed = true;
@@ -448,6 +455,7 @@ function createCompanionStageFitController(
 	return {
 		applyVisualGeometry,
 		setChatStageProfile,
+		refreshLayout,
 		getLayout,
 		destroy() {
 			destroyed = true;
@@ -646,6 +654,7 @@ export async function mountPetChatCompanionStage(
 		return {
 			runtime,
 			setChatStageProfile: fitController.setChatStageProfile,
+			refreshLayout: () => fitController.refreshLayout(),
 			getLayout: fitController.getLayout,
 			emitReady: emitStageReady,
 			getAvailableActionTokens() {
