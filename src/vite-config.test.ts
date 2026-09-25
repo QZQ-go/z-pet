@@ -9,7 +9,6 @@ describe('vite tauri dev server config', () => {
     expect(serverConfig.hmr).toEqual({
       protocol: 'ws',
       host: '127.0.0.1',
-      port: 1421,
     });
   });
 
@@ -20,7 +19,6 @@ describe('vite tauri dev server config', () => {
     expect(serverConfig.hmr).toEqual({
       protocol: 'ws',
       host: '192.168.1.8',
-      port: 1421,
     });
   });
 
@@ -39,9 +37,27 @@ describe('vite tauri dev server config', () => {
     );
   });
 
-	it('rebuilds optimized dependencies when the dev server starts', () => {
+	it('rebuilds optimized dependencies and pre-bundles secondary-window runtime deps at dev-server start', () => {
 		const serverConfig = resolveTauriViteServerConfig(undefined);
 
-		expect(serverConfig.optimizeDeps).toEqual({ force: true });
+		expect(serverConfig.optimizeDeps?.force).toBe(true);
+		// 12 个在 2026-09-25 白屏排查中确认的动态裸导入依赖必须预打包，
+		// 防止后开子窗口触发运行中 re-optimize。
+		expect(serverConfig.optimizeDeps?.include).toEqual(
+			expect.arrayContaining([
+				'markdown-it',
+				'ai',
+				'fflate',
+				'@ai-sdk/anthropic',
+				'@ai-sdk/google',
+				'@ai-sdk/openai',
+				'@ai-sdk/openai-compatible',
+				'@openrouter/ai-sdk-provider',
+				'@tauri-apps/api/path',
+				'@tauri-apps/plugin-store',
+				'@tauri-apps/plugin-dialog',
+				'@tauri-apps/plugin-opener',
+			]),
+		);
 	});
 });

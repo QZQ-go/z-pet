@@ -1,6 +1,5 @@
 import { defineConfig } from "vite";
 
-const HMR_PORT = 1421;
 const HMR_LOCALHOST = "127.0.0.1";
 // Node v17+ 在 Windows 上把 localhost 解析为 ::1，Vite 默认只监听 IPv6 回环；
 // Tauri CLI 的 devUrl 探测与本仓库脚本（launch-dev-pet 等）都连 127.0.0.1，
@@ -11,6 +10,28 @@ const WATCH_IGNORED_PATHS = [
 	"**/.worktrees/**",
 	"**/dist/**",
 ];
+// 子窗口（console/chat）与 QA 入口的视图代码会经动态 import 拉起这些裸依赖。
+// 在 dev server 启动时一次性预打包，避免运行中 re-optimize（见 optimizeDeps 注释）。
+const PREBUNDLED_RUNTIME_DEPS = [
+	"@tauri-apps/api/core",
+	"@tauri-apps/api/dpi",
+	"@tauri-apps/api/event",
+	"@tauri-apps/api/path",
+	"@tauri-apps/api/webviewWindow",
+	"@tauri-apps/api/window",
+	"@tauri-apps/plugin-dialog",
+	"@tauri-apps/plugin-opener",
+	"@tauri-apps/plugin-store",
+	"ai",
+	"@ai-sdk/anthropic",
+	"@ai-sdk/google",
+	"@ai-sdk/openai",
+	"@ai-sdk/openai-compatible",
+	"@openrouter/ai-sdk-provider",
+	"fflate",
+	"markdown-it",
+	"markdown-it/lib/token.mjs",
+];
 
 export function resolveTauriViteServerConfig(host: string | undefined) {
 	const hmrHost = host === "0.0.0.0" ? HMR_LOCALHOST : host;
@@ -19,11 +40,14 @@ export function resolveTauriViteServerConfig(host: string | undefined) {
 		port: 1420,
 		strictPort: true,
 		host: host || DEFAULT_DEV_LISTEN_HOST,
+		// 不单独配置 hmr 端口：HMR WebSocket 必须挂在 dev server 自身端口
+		// (1420) 上。指向一个没有监听者的独立端口会让所有 WebView 的 HMR
+		// 客户端永远连不上，vite 也就无法送达修复过期优化依赖所需的
+		// full-reload（2026-09-25 白屏排查确认为复发根因之一）。
 		hmr: hmrHost
 			? {
 				protocol: "ws" as const,
 				host: hmrHost,
-				port: HMR_PORT,
 			}
 			: undefined,
 		watch: {
@@ -33,8 +57,15 @@ export function resolveTauriViteServerConfig(host: string | undefined) {
 		// Tauri's long-lived secondary windows can request optimized dependencies
 		// after source changes. Rebuild the cache on each dev-server start so an
 		// outdated dep cannot leave chat or console with an empty WebView.
+		//
+		// `include` 是另一半关键：动态 `import("markdown-it")` 形式的裸依赖
+		// 不会进入初始扫描，缺了这个清单时每个后开的视图都会在运行中触发
+		// re-optimize，滚动相关依赖的 `?v=` hash；仍持有旧 URL 的窗口与
+		// transform 缓存会收到 504 outdated-dep，动态 import 失败，WebView
+		// 停在空白页（2026-09-18 与 2026-09-25 两次确认）。
 		optimizeDeps: {
 			force: true,
+			include: PREBUNDLED_RUNTIME_DEPS,
 		},
 	};
 }
