@@ -1,0 +1,397 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AiChatEvent } from "../ai/ai-chat-events";
+import { createMemoryConversationStore } from "./conversation-memory-store";
+import type { ConversationStore } from "./conversation-store";
+import {
+	createCompanionTurnCoordinator,
+	isSessionUsableForSuite,
+	type CompanionTurnSettledEvent,
+} from "./companion-turn-coordinator";
+import { createAiChatTraceStore } from "./pet-chat-observability";
+import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
+import { mountPetChatApp, type PetChatResponderInput } from "./pet-chat-app";
+import type { PetChatSession } from "./pet-chat-session-state";
+
+function createSuiteSession(overrides: Partial<PetChatSession> & { id: string; suiteId?: string; messages?: PetChatSession["messages"] }): PetChatSession {
+	const now = Date.parse("2026-09-24T10:00:00.000Z");
+	const session: PetChatSession = {
+		id: overrides.id,
+		suiteId: overrides.suiteId,
+		modelSelection: overrides.modelSelection,
+		title: "会话",
+		titleSource: "user-renamed",
+		createdAt: now,
+		updatedAt: now,
+		messageCount: overrides.messages?.length ?? 0,
+		isHydrated: true,
+		messages: overrides.messages ?? [],
+	};
+	return session;
+}
+
+async function seedStoreFromSessions(sessions: readonly PetChatSession[], activeSessionId?: string): Promise<ConversationStore> {
+	const store = createMemoryConversationStore();
+	for (const session of sessions) {
+		await store.createSession({
+			id: session.id,
+			title: session.title,
+			titleSource: session.titleSource,
+			suiteId: session.suiteId,
+			modelSelection: session.modelSelection,
+			createdAt: new Date(session.createdAt).toISOString(),
+		});
+		for (const message of session.messages) {
+			await store.appendMessage({
+				id: message.id,
+				sessionId: session.id,
+				parentId: message.parentId,
+				role: message.role === "user" ? "user" : "assistant",
+				content: message.text,
+				includeInAiHistory: message.includeInAiHistory,
+				createdAt: new Date(message.createdAt).toISOString(),
+			});
+		}
+	}
+	if (activeSessionId) {
+		await store.setActiveSession({ sessionId: activeSessionId });
+	}
+	return store;
+}
+
+async function* streamEvents(events: readonly AiChatEvent[]): AsyncIterable<AiChatEvent> {
+	for (const event of events) {
+		yield event;
+	}
+}
+
+function completingResponder(replyText: string) {
+	return (input: PetChatResponderInput) => {
+		const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
+		return streamEvents([
+			{ type: "chat-started", ...ids, suiteId: "mock", providerId: "mock", modelId: "mock" },
+			{ type: "chat-text-delta", ...ids, delta: replyText },
+			{ type: "chat-completed", ...ids },
+		]);
+	};
+}
+
+function createCoordinatorHarness(overrides: Partial<Parameters<typeof createCompanionTurnCoordinator>[0]> = {}) {
+	const settled: CompanionTurnSettledEvent[] = [];
+	const presenceSignals: AiChatPresenceFeedbackSignal[] = [];
+	const traceStore = createAiChatTraceStore();
+	const options = {
+		conversationStore: overrides.conversationStore ?? createMemoryConversationStore(),
+		getSuiteId: overrides.getSuiteId ?? (() => "suite-a"),
+		respond: overrides.respond ?? completingResponder("快捷回复"),
+		getAiSettings: overrides.getAiSettings ?? (() => undefined),
+		traceStore,
+		onTurnSettled: (event: CompanionTurnSettledEvent) => {
+			settled.push(event);
+		},
+		onPresenceSignal: (signal: AiChatPresenceFeedbackSignal) => {
+			presenceSignals.push(signal);
+		},
+		createSessionId: () => `session-${crypto.randomUUID()}`,
+		createMessageId: () => `message-${crypto.randomUUID()}`,
+		createTurnId: () => `turn-${crypto.randomUUID()}`,
+		...overrides,
+	};
+	const coordinator = createCompanionTurnCoordinator(options);
+	return { coordinator, settled, presenceSignals, traceStore, options };
+}
+
+describe("isSessionUsableForSuite", () => {
+	it("adopts an empty session only when the store has no suite opinion or it matches", () => {
+		expect(isSessionUsableForSuite(createSuiteSession({ id: "s1", suiteId: undefined }), "suite-a")).toBe(true);
+		expect(isSessionUsableForSuite(createSuiteSession({ id: "s1", suiteId: "suite-a" }), "suite-a")).toBe(true);
+		expect(isSessionUsableForSuite(createSuiteSession({ id: "s1", suiteId: "suite-b" }), "suite-a")).toBe(false);
+	});
+
+	it("keeps historical sessions readable but not usable for another suite", () => {
+		const withHistory = createSuiteSession({
+			id: "s1",
+			suiteId: "suite-b",
+			messages: [{ id: "m1", role: "user", text: "旧内容", includeInAiHistory: true, createdAt: 0 }],
+		});
+		expect(isSessionUsableForSuite(withHistory, "suite-a")).toBe(false);
+		expect(isSessionUsableForSuite(withHistory, "suite-b")).toBe(true);
+		expect(isSessionUsableForSuite(createSuiteSession({ id: "s2", suiteId: undefined, messages: withHistory.messages }), "suite-a")).toBe(false);
+	});
+});
+
+describe("createCompanionTurnCoordinator", () => {
+	beforeEach(() => {
+		vi.useRealTimers();
+	});
+
+	afterEach(() => {
+		document.body.replaceChildren();
+	});
+
+	it("appends a quick turn to the suite-matching active session and settles with the assistant reply", async () => {
+		const conversationStore = await seedStoreFromSessions([
+			createSuiteSession({
+				id: "existing",
+				suiteId: "suite-a",
+				messages: [{ id: "m1", role: "user", text: "上一轮", includeInAiHistory: true, createdAt: 0 }],
+			}),
+		], "existing");
+		const harness = createCoordinatorHarness({ conversationStore });
+
+		const submission = await harness.coordinator.submit({ text: "帮我看一眼桌面", entryPoint: "quick-input" });
+		expect(submission.status).toBe("submitted");
+		if (submission.status !== "submitted") return;
+		expect(submission.turn.sessionId).toBe("existing");
+
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		const settled = harness.settled[0]!;
+		expect(settled.outcome).toBe("completed");
+		expect(settled.assistantText).toBe("快捷回复");
+		expect(settled.turn.userMessageId).toBe(submission.turn.userMessageId);
+		expect(settled.turn.entryPoint).toBe("quick-input");
+
+		const saved = await conversationStore.getSession({ sessionId: "existing" });
+		expect(saved?.messages.map((message) => message.content)).toEqual(["上一轮", "帮我看一眼桌面", "快捷回复"]);
+		expect(saved?.messages[1]?.role).toBe("user");
+		expect(saved?.messages[2]?.role).toBe("assistant");
+	});
+
+	it("creates a fresh suite session when the active session belongs to another suite", async () => {
+		const conversationStore = await seedStoreFromSessions([
+			createSuiteSession({
+				id: "other-suite",
+				suiteId: "suite-b",
+				modelSelection: { configurationId: "openai__m", modelId: "m" },
+				messages: [{ id: "m1", role: "user", text: "另一只桌宠的记录", includeInAiHistory: true, createdAt: 0 }],
+			}),
+		], "other-suite");
+		const harness = createCoordinatorHarness({ conversationStore });
+
+		const submission = await harness.coordinator.submit({ text: "你好" });
+		expect(submission.status).toBe("submitted");
+		if (submission.status !== "submitted") return;
+		expect(submission.turn.sessionId).not.toBe("other-suite");
+
+		const activeSessionId = await conversationStore.getActiveSessionId();
+		expect(activeSessionId).toBe(submission.turn.sessionId);
+		const created = await conversationStore.getSession({ sessionId: submission.turn.sessionId });
+		expect(created?.suiteId).toBe("suite-a");
+		expect(created?.modelSelection).toEqual({ configurationId: "openai__m", modelId: "m" });
+
+		const otherSuite = await conversationStore.getSession({ sessionId: "other-suite" });
+		expect(otherSuite?.messages).toHaveLength(1);
+	});
+
+	it("rejects an empty quick submission without touching the store", async () => {
+		const conversationStore = createMemoryConversationStore();
+		const harness = createCoordinatorHarness({ conversationStore });
+
+		const submission = await harness.coordinator.submit({ text: "   " });
+		expect(submission).toEqual({ status: "blocked", reason: "empty-text" });
+	});
+
+	it("blocks a second turn while the current suite turn is active", async () => {
+		let release: (() => void) | undefined;
+		const harness = createCoordinatorHarness({
+			respond: (input) => (async function* () {
+				const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
+				yield { type: "chat-started", ...ids, suiteId: "mock", providerId: "mock", modelId: "mock" };
+				await new Promise<void>((resolve) => { release = resolve; });
+				yield { type: "chat-text-delta", ...ids, delta: "慢回复" };
+				yield { type: "chat-completed", ...ids };
+			})(),
+		});
+
+		const first = await harness.coordinator.submit({ text: "第一件工作" });
+		expect(first.status).toBe("submitted");
+		await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+		const second = await harness.coordinator.submit({ text: "第二件工作" });
+		expect(second.status).toBe("busy");
+		if (second.status === "busy") {
+			expect(second.source).toBe("coordinator-turn");
+			expect(second.activeTurn?.sessionId).toBe((first as { turn: { sessionId: string } }).turn.sessionId);
+		}
+
+		release?.();
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+	});
+
+	it("blocks a quick turn while a native work task is running in any window", async () => {
+		const harness = createCoordinatorHarness({ isActiveWorkTask: async () => true });
+		const submission = await harness.coordinator.submit({ text: "再来一件事" });
+		expect(submission.status).toBe("busy");
+		if (submission.status === "busy") {
+			expect(submission.source).toBe("work-task");
+		}
+		expect(harness.settled).toHaveLength(0);
+	});
+
+	it("settles a cancelled turn and aborts the responder", async () => {
+		let aborted = false;
+		let release: (() => void) | undefined;
+		const harness = createCoordinatorHarness({
+			respond: (input) => (async function* () {
+				const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
+				try {
+					yield { type: "chat-started", ...ids, suiteId: "mock", providerId: "mock", modelId: "mock" };
+					await new Promise<void>((resolve) => { release = resolve; });
+					yield { type: "chat-text-delta", ...ids, delta: "不应到达" };
+					yield { type: "chat-completed", ...ids };
+				} finally {
+					aborted = input.signal?.aborted ?? false;
+				}
+			})(),
+		});
+
+		const submission = await harness.coordinator.submit({ text: "会被取消" });
+		expect(submission.status).toBe("submitted");
+		harness.coordinator.cancelActiveTurn();
+		release?.();
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		expect(harness.settled[0]!.outcome).toBe("cancelled");
+		await vi.waitFor(() => expect(aborted).toBe(true));
+		expect(harness.settled[0]!.assistantText).toBeUndefined();
+	});
+
+	it("settles a failed turn with the persisted error message", async () => {
+		const harness = createCoordinatorHarness({
+			respond: () => {
+				throw new Error("responder exploded");
+			},
+		});
+
+		const submission = await harness.coordinator.submit({ text: "触发失败" });
+		expect(submission.status).toBe("submitted");
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		const settled = harness.settled[0]!;
+		expect(settled.outcome).toBe("failed");
+		expect(settled.errorKind).toBe("provider-unavailable");
+		expect(settled.assistantMessageId).toBeTypeOf("string");
+	});
+
+	it("settles a turn as failed when the responder stream ends without a terminal event", async () => {
+		const harness = createCoordinatorHarness({
+			respond: (input) => (async function* () {
+				yield { type: "chat-started", conversationId: input.conversationId ?? "", messageId: input.messageId ?? "", suiteId: "mock", providerId: "mock", modelId: "mock" };
+				yield { type: "chat-text-delta", conversationId: input.conversationId ?? "", messageId: input.messageId ?? "", delta: "半截回复" };
+			})(),
+		});
+
+		const submission = await harness.coordinator.submit({ text: "无终态" });
+		expect(submission.status).toBe("submitted");
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		expect(harness.settled[0]!.outcome).toBe("failed");
+		expect(harness.settled[0]!.assistantText).toBe("半截回复");
+	});
+
+	it("records entry point metadata in the low-sensitivity trace and keeps presence signals flowing", async () => {
+		const harness = createCoordinatorHarness();
+
+		await harness.coordinator.submit({ text: "记录入口", entryPoint: "quick-input" });
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+
+		const entries = harness.traceStore.listRecent(50);
+		const submitted = entries.filter((entry) => entry.step === "turn-submitted");
+		expect(submitted).toHaveLength(1);
+		expect(submitted[0]!.payloadSummary).toMatchObject({ entryPoint: "quick-input" });
+
+		const slots = harness.presenceSignals
+			.filter((signal): signal is Extract<AiChatPresenceFeedbackSignal, { type: "presence-started" }> => signal.type === "presence-started")
+			.map((signal) => signal.slot);
+		expect(slots).toContain("thinking");
+		const ended = harness.presenceSignals.find((signal) => signal.type === "presence-ended");
+		expect(ended).toBeDefined();
+	});
+
+	it("keeps the assistant reply searchable through the same conversation store contract as the chat window", async () => {
+		const conversationStore = createMemoryConversationStore();
+		const harness = createCoordinatorHarness({ conversationStore });
+
+		await harness.coordinator.submit({ text: "找到桌面上的资料", entryPoint: "quick-input" });
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+
+		const results = await conversationStore.searchMessages({ query: "快捷回复" });
+		expect(results).toHaveLength(1);
+		expect(results[0]!.message.role).toBe("assistant");
+
+		const activeSessionId = await conversationStore.getActiveSessionId();
+		const session = await conversationStore.getSession({ sessionId: activeSessionId! });
+		expect(session?.messages).toHaveLength(2);
+	});
+
+	it("allows a new turn after the previous one settled", async () => {
+		const harness = createCoordinatorHarness();
+		await harness.coordinator.submit({ text: "第一轮" });
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		const second = await harness.coordinator.submit({ text: "第二轮" });
+		expect(second.status).toBe("submitted");
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(2));
+	});
+
+	it("reports a store failure as blocked instead of starting a turn", async () => {
+		const failingStore = {
+			...createMemoryConversationStore(),
+			getActiveSessionId: () => Promise.reject(new Error("store down")),
+		} as ConversationStore;
+		const harness = createCoordinatorHarness({ conversationStore: failingStore });
+
+		const submission = await harness.coordinator.submit({ text: "任何内容" });
+		expect(submission).toEqual({ status: "blocked", reason: "store-unavailable" });
+		expect(harness.settled).toHaveLength(0);
+	});
+
+	it("shares one request chain with the full chat window over the same conversation store", async () => {
+		const conversationStore = createMemoryConversationStore();
+		const replyTexts = ["窗口回复", "快捷回复"];
+		let call = 0;
+		const respond = (input: PetChatResponderInput) => {
+			const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
+			return streamEvents([
+				{ type: "chat-started", ...ids, suiteId: "suite-a", providerId: "mock", modelId: "mock" },
+				{ type: "chat-text-delta", ...ids, delta: replyTexts[call] ?? "回复" },
+				{ type: "chat-completed", ...ids },
+			]);
+		};
+
+		// Normal chat window path: mount the full UI and send from the composer.
+		const root = document.createElement("div");
+		document.body.appendChild(root);
+		const controller = mountPetChatApp(root, {
+			conversationStore,
+			companionIdentity: { name: "A", suiteId: "suite-a" },
+			respond,
+		});
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		input.value = "从窗口发送";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")?.click();
+		await vi.waitFor(() => {
+			expect(root.textContent).toContain("窗口回复");
+		});
+		controller.dispose();
+		document.body.removeChild(root);
+
+		// Quick input path: the headless coordinator appends to the same
+		// session through the same reply controller and store contract.
+		call = 1;
+		const harness = createCoordinatorHarness({ conversationStore, respond, getSuiteId: () => "suite-a" });
+		const submission = await harness.coordinator.submit({ text: "从快捷输入发送", entryPoint: "quick-input" });
+		expect(submission.status).toBe("submitted");
+		if (submission.status !== "submitted") return;
+
+		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
+		expect(harness.settled[0]!.assistantText).toBe("快捷回复");
+
+		const activeSessionId = await conversationStore.getActiveSessionId();
+		expect(activeSessionId).toBe(submission.turn.sessionId);
+		const session = await conversationStore.getSession({ sessionId: submission.turn.sessionId });
+		expect(session?.messages.map((message) => [message.role, message.content])).toEqual([
+			["user", "从窗口发送"],
+			["assistant", "窗口回复"],
+			["user", "从快捷输入发送"],
+			["assistant", "快捷回复"],
+		]);
+	});
+});

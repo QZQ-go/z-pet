@@ -1,4 +1,4 @@
-export type AiChatTraceSourceWindow = "chat" | "main" | "tauri" | "unknown";
+export type AiChatTraceSourceWindow = "chat" | "main" | "tauri" | "quick-input" | "unknown";
 
 export type AiChatTraceStep =
   | "request-assembly"
@@ -6,6 +6,7 @@ export type AiChatTraceStep =
   | "route-resolution"
   | "gateway-preflight"
   | "runner-dispatch"
+  | "turn-submitted"
   | "chat-lifecycle"
   | "presence-routed"
   | "event-emit"
