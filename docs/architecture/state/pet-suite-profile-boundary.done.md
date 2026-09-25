@@ -262,6 +262,17 @@ AI 能力必须拆分为两类配置：
 
 切换套组只改变当前激活套组，不应重置本机窗口状态，也不应让运行时直接读取套组原始存储。切换后应通过应用状态层重新投影 runtime-facing config。
 
+## 顶层投影重派生不变量（跨套组泄漏防线）
+
+`PetPreferences` 顶层持有 active suite 的投影副本，持久化经 `synchronizeSuiteLibraryInput` 以"顶层优先"合并回 active 套组。这个反向同步使得任何"改变 `activeSuiteId` 但顶层投影未按目标套组重派生"的提交都会把旧套组的数据写进新套组——ZP-2026-0067（scheduler/idle 配置）、ZP-2026-0071（头像）、ZP-2026-0079（人设）三次事故同根于此。不变量：
+
+- **任何改变 active suite 的提交（切换 / 新建 / 复制 / 删除回落 / 整库恢复），输入与存储基线两侧的顶层投影都必须完全按目标套组重派生**，目标套组没有的字段从顶层移除。
+- 套组自有可选投影（同时在顶层与 `PetSuite` 驻留且可缺失）的权威清单是 `src/state/pet-suite-owned-projections.ts` 的 `SUITE_OWNED_OPTIONAL_PROJECTION_KEYS`（当前为 avatar / aiPersona / actionGroupsV2 / actionRoutes）。统一用 `stripSuiteOwnedOptionalProjections` / `deriveSuiteOwnedOptionalProjections`，不要手写字段别离。
+- **新增"顶层 + 套组"双重驻留的可选字段会被 `tsc` 直接拦下**（`SUITE_OWNED_OPTIONAL_PROJECTION_COVERAGE` 编译期断言），必须显式登记进上述清单，或进 `ALWAYS_MATERIALIZED_PROJECTION_KEYS`（sanitize 保证每个套组都有具体值、`...targetSuite` 展开恒覆盖的字段）。归入后者时须同步维护物化测试。
+- 新增改变 active suite 的操作不需要各自防护：recompute 先构造"未切换"的中间态，再经 `setActiveSuiteInPreferences` 显式切换（参见 `createSuite` / `deleteSuite`）；`createPetPreferencesSaveCandidate` 的跨套组合并守卫兜底覆盖直接整对象保存的调用方。
+- 回归防线：`src/state/pet-preferences-service-operations.test.ts` 的矩阵测试（四投影 × 切换 / 新建 / 删除回落，用源套组专属标记区分"泄漏"与"默认值恰好相同"，复制为正向对照）与 `src/state/pet-suite-owned-projections.test.ts`。
+- 套组数据出现他人内容时，先核对 `.zpet` 包本身是否已被污染：导出会把套组当时的人设/头像打进包，被污染套组导出的包会在每次重新导入时带回污染。
+
 ## 助理私人空间与本机身份
 
 文件与笔记助理按本机 suiteId 关联独立 app data 目录，空间、权限、任务记录和备份均不进入 `.zpet` 或 suite persona。新建、复制、默认模板副本与导入使用全新 UUID 身份；旧套组 ID 原位保留，改名不改变身份。删除后再次新建也不会复用旧 ID，从而避免重新关联保留的私人资料或完全开放模式。

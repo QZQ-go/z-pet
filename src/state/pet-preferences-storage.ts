@@ -5,6 +5,10 @@ import {
   synchronizeLocalAppStateInput,
 } from './pet-preferences-projection';
 import {
+  deriveSuiteOwnedOptionalProjections,
+  stripSuiteOwnedOptionalProjections,
+} from './pet-suite-owned-projections';
+import {
   synchronizeSuiteLibraryInput,
   type PetPreferencesCandidate,
 } from './pet-preferences-suite-library';
@@ -143,34 +147,17 @@ export function createPetPreferencesSaveCandidate(
   if (targetSuite && targetSuite.id !== currentPreferences.suiteLibrary.activeSuiteId) {
     // The input switches the active suite (create / duplicate / delete-fallback
     // / restore). Optional suite-owned projections (avatar / persona / action
-    // group v2 / routes) must be re-derived from the input's own target suite
-    // on BOTH sides: a stale top-level value from the previous active suite
-    // would otherwise be synchronized straight into the newly active suite.
-    // Other top-level fields (gallery legacy channel, scheduler, appearance)
-    // stay as the caller provided them.
-    const {
-      avatar: _staleInputAvatar,
-      aiPersona: _staleInputAiPersona,
-      actionGroupsV2: _staleInputActionGroupsV2,
-      actionRoutes: _staleInputActionRoutes,
-      ...inputWithoutOptionalSuiteProjections
-    } = preferences;
+    // group v2 / routes — see pet-suite-owned-projections) must be re-derived
+    // from the input's own target suite on BOTH sides: a stale top-level value
+    // from the previous active suite would otherwise be synchronized straight
+    // into the newly active suite. Other top-level fields (gallery legacy
+    // channel, scheduler, appearance) stay as the caller provided them.
     preferences = {
-      ...inputWithoutOptionalSuiteProjections,
-      ...(targetSuite.avatar ? { avatar: targetSuite.avatar } : {}),
-      ...(targetSuite.aiPersona ? { aiPersona: targetSuite.aiPersona } : {}),
-      ...(targetSuite.actionGroupsV2 ? { actionGroupsV2: targetSuite.actionGroupsV2 } : {}),
-      ...(targetSuite.actionRoutes ? { actionRoutes: targetSuite.actionRoutes } : {}),
+      ...stripSuiteOwnedOptionalProjections(preferences),
+      ...deriveSuiteOwnedOptionalProjections(targetSuite),
     } as typeof preferences;
-    const {
-      avatar: _previousAvatar,
-      aiPersona: _previousAiPersona,
-      actionGroupsV2: _previousActionGroupsV2,
-      actionRoutes: _previousActionRoutes,
-      ...currentPreferencesWithoutOptionalSuiteProjections
-    } = currentPreferences;
     currentPreferences = {
-      ...currentPreferencesWithoutOptionalSuiteProjections,
+      ...stripSuiteOwnedOptionalProjections(currentPreferences),
       ...targetSuite,
       actionGroups: targetSuite.actionGroups,
       actionGroupsV2: targetSuite.actionGroupsV2,

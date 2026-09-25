@@ -53,3 +53,5 @@ Related: ZP-2026-0071
 ## 收尾记录
 
 2026-09-25：根因确认、代码修复、回归测试、本机数据修复与真机复查同轮完成。验证证据：`npm test`（2905 通过）、`npm run build`、`npm run check:submodules`、`npm run docs:check` 通过；修复后重启 dev 实例复查 canonical 人设状态（猫娘小Z / 无 / 流萤 / 无）。原始数据备份在 `/tmp/work/zpet-preferences-repair-*` 与 `local/preferences-repair-backup/`（临时保留），`鲸鱼娘.zpet` 原件备份为桌面 `鲸鱼娘.zpet.bak`。无凭据、权限或发布面变更。
+
+2026-09-25 同日加固（防 Agent 复发）：投影字段清单收敛为 `src/state/pet-suite-owned-projections.ts` 单一事实源（`SUITE_OWNED_OPTIONAL_PROJECTION_KEYS` + strip/derive 帮助器），三处手写别离改用统一帮助器；新增编译期断言 `SUITE_OWNED_OPTIONAL_PROJECTION_COVERAGE`，未登记的新"顶层+套组"双重驻留可选字段直接构建失败。矩阵回归（四投影 × 切换/新建/删除回落，源套组专属标记 + 复制正向对照）在加固过程中发现并修复了 legacy 动作组通道的残留泄漏：`createSuite` / `deleteSuite` recompute 此前只改 `suiteLibrary` 不重派生顶层，旧套组的动作组、schedulerConfig、appearanceSources 会写进新建/回落套组；修复为构造"未切换"中间态再经 `setActiveSuiteInPreferences` 显式切换。不变量与护栏写入 [套组画像边界](../../architecture/state/pet-suite-profile-boundary.done.md#顶层投影重派生不变量跨套组泄漏防线)。验证：`npm test` 2910 通过、`npm run build` 通过。

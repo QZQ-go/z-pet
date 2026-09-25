@@ -305,14 +305,19 @@ export function createPetPreferencesOperations(
         fingerprintSource: { operation: 'create-suite', name },
         recompute: (current) => {
           const suite = createBlankSuite(current, name);
-
-          return {
-            ...current,
-            suiteLibrary: {
-              activeSuiteId: suite.id,
-              suites: [...current.suiteLibrary.suites, suite],
+          // 先构造“未切换”的中间态再显式切换，让顶层投影（scheduler、
+          // appearance、动作组与四个可选套组投影）完全按新空白套组重派生；
+          // 否则旧 active 的顶层值会在保存时经 synchronize 写进新套组。
+          return setActiveSuiteInPreferences(
+            {
+              ...current,
+              suiteLibrary: {
+                ...current.suiteLibrary,
+                suites: [...current.suiteLibrary.suites, suite],
+              },
             },
-          };
+            suite.id,
+          );
         },
       });
     },
@@ -386,17 +391,21 @@ export function createPetPreferencesOperations(
             return current;
           }
 
-          const activeSuiteId = current.suiteLibrary.activeSuiteId === suiteId
-            ? suites[0].id
-            : current.suiteLibrary.activeSuiteId;
-
-          return {
-            ...current,
-            suiteLibrary: {
-              activeSuiteId,
-              suites,
+          // 删除激活套组时回落到剩余第一个套组；中间态保持旧 active 指向
+          // 已删除套组，再经 setActiveSuiteInPreferences 显式切换，保证顶层
+          // 投影完全按回落套组重派生，被删套组的人设/配置不会迁移过去。
+          return setActiveSuiteInPreferences(
+            {
+              ...current,
+              suiteLibrary: {
+                ...current.suiteLibrary,
+                suites,
+              },
             },
-          };
+            current.suiteLibrary.activeSuiteId === suiteId
+              ? suites[0].id
+              : current.suiteLibrary.activeSuiteId,
+          );
         },
       });
     },

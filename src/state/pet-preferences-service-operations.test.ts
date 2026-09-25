@@ -9,6 +9,12 @@ import {
   type PetPreferencesOperations,
 } from './pet-preferences-service-operations';
 import type { PetPreferences, PetSuite } from './pet-preferences-types';
+import { DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
+import {
+  materializePetSuiteActionGroupsV2,
+  projectPetSuiteActionGroupsV2,
+} from '../suite/pet-action-group-v2';
+import { derivePetActionRoutesFromLegacy } from '../suite/pet-action-routes';
 
 let operationCounter = 0;
 
@@ -392,6 +398,180 @@ describe('createPetPreferencesOperations', () => {
     const stored = repository.readDecodedEnvelope()!.preferences;
     for (const suite of stored.suiteLibrary.suites) {
       expect(suite.aiPersona?.identity.name).not.toBe('流萤');
+    }
+  });
+
+  it('never transfers suite-owned optional projections across active-suite transitions', async () => {
+    // 矩阵回归（ZP-2026-0071 / ZP-2026-0079 缺陷类）：源套组携带全部四个
+    // 套组自有可选投影并激活；切换 / 新建 / 删除回落三类改变 active 的
+    // 提交都不得把源套组的投影写进目标套组或残留顶层。
+    const buildFixtures = (sourceSuite: PetSuite) => {
+      const actionGroupsV2 = materializePetSuiteActionGroupsV2(
+        projectPetSuiteActionGroupsV2({
+          provenance: sourceSuite.provenance ?? { type: 'user' },
+          appearanceRefs: sourceSuite.appearanceRefs,
+          actionEditorActionGroupSettings: sourceSuite.actionEditorActionGroupSettings,
+          actionGroups: sourceSuite.actionGroups,
+          createdActionGroups: sourceSuite.createdActionGroups,
+          actionGroupMaterialPools: sourceSuite.actionGroupMaterialPools,
+          removedActionEditorActionGroupIds: sourceSuite.removedActionEditorActionGroupIds,
+          triggerBindings: sourceSuite.triggerBindings,
+        }),
+      );
+      // 目标套组是模板默认克隆，sanitize 会为其物化“同源默认”的 v2/routes；
+      // 给源套组的投影打上专属标记，才能区分“泄漏”与“默认值恰好相同”。
+      actionGroupsV2.groups[0] = {
+        ...actionGroupsV2.groups[0],
+        display: { ...actionGroupsV2.groups[0].display, name: '源套组专属动作组' },
+      };
+      const actionRoutes = derivePetActionRoutesFromLegacy({
+        actionGroupsV2,
+        triggerBindings: sourceSuite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS,
+      });
+      actionRoutes.routes[0] = {
+        ...actionRoutes.routes[0],
+        trigger: { ...actionRoutes.routes[0].trigger, eligibilityRef: 'source-only-route' },
+      };
+
+      return {
+        avatar: { schemaVersion: 1 as const, assetRef: { type: 'system' as const, assetId: 'default-pet/idle' } },
+        aiPersona: {
+          schemaVersion: 1 as const,
+          identity: { name: '源人设' },
+          soul: { coreTraits: ['源特质'] },
+          speechStyle: { tone: '源语气' },
+        },
+        actionGroupsV2,
+        actionRoutes,
+      } satisfies Pick<PetSuite, 'avatar' | 'aiPersona' | 'actionGroupsV2' | 'actionRoutes'>;
+    };
+
+    const seedProjectionSourceSuite = async () => {
+      const mounted = await createMountedOperations();
+      const seeded = await mounted.operations.submitPlan({
+        kind: 'library-restore',
+        fingerprintSource: 'seed-suite-owned-projection-source',
+        recompute: (current) => {
+          const sourceSuite = current.suiteLibrary.suites[0];
+          const fixtures = buildFixtures(sourceSuite);
+          const targetSuite: PetSuite = {
+            ...sourceSuite,
+            id: 'target-suite',
+            name: '目标套组',
+            galleryItems: [],
+          };
+          return {
+            ...current,
+            ...fixtures,
+            suiteLibrary: {
+              activeSuiteId: sourceSuite.id,
+              suites: [{ ...sourceSuite, ...fixtures }, targetSuite],
+            },
+          };
+        },
+      });
+      expect(seeded.status).toBe('committed');
+      return mounted;
+    };
+
+    const projectionKeys = ['avatar', 'aiPersona', 'actionGroupsV2', 'actionRoutes'] as const;
+
+    type ProjectionMarkerCheck = (value: unknown) => boolean;
+
+    /** 源套组投影的专属标记：只有真正接收了源套组投影的对象才会命中。 */
+    const sourceMarkers: Record<(typeof projectionKeys)[number], ProjectionMarkerCheck> = {
+      avatar: (value) =>
+        typeof value === 'object' && value !== null &&
+        (value as { assetRef?: { assetId?: string } }).assetRef?.assetId === 'default-pet/idle',
+      aiPersona: (value) =>
+        typeof value === 'object' && value !== null &&
+        ((value as { identity?: { name?: string } }).identity?.name === '源人设'),
+      actionGroupsV2: (value) =>
+        typeof value === 'object' && value !== null &&
+        ((value as { groups?: Array<{ display?: { name?: string } }> }).groups?.[0]?.display?.name === '源套组专属动作组'),
+      actionRoutes: (value) =>
+        JSON.stringify(value).includes('source-only-route'),
+    };
+
+    const expectDoesNotCarrySourceMarkers = (
+      label: string,
+      carrier: (key: (typeof projectionKeys)[number]) => unknown,
+    ) => {
+      for (const key of projectionKeys) {
+        expect(
+          sourceMarkers[key](carrier(key)),
+          `${label} must not receive the source suite's "${key}" projection`,
+        ).toBe(false);
+      }
+    };
+
+    // 1. 切换到无投影套组
+    {
+      const { repository, operations, service } = await seedProjectionSourceSuite();
+      const switched = await operations.setActiveSuiteId('target-suite');
+      expect(switched.status).toBe('committed');
+      if (switched.status === 'committed') {
+        expectDoesNotCarrySourceMarkers('switched top-level', (key) => switched.snapshot[key]);
+        expectDoesNotCarrySourceMarkers('target suite', (key) =>
+          switched.snapshot.suiteLibrary.suites.find((suite) => suite.id === 'target-suite')?.[key]);
+      }
+      const stored = repository.readDecodedEnvelope()!.preferences;
+      expectDoesNotCarrySourceMarkers('stored top-level', (key) => stored[key]);
+      expectDoesNotCarrySourceMarkers('stored target suite', (key) =>
+        stored.suiteLibrary.suites.find((suite) => suite.id === 'target-suite')?.[key]);
+      service.unmount();
+    }
+
+    // 2. 新建即激活空白套组
+    {
+      const { repository, operations, service } = await seedProjectionSourceSuite();
+      const created = await operations.createSuite('空白套组');
+      expect(created.status).toBe('committed');
+      if (created.status === 'committed') {
+        const newSuiteId = created.snapshot.suiteLibrary.activeSuiteId;
+        expectDoesNotCarrySourceMarkers('created top-level', (key) => created.snapshot[key]);
+        expectDoesNotCarrySourceMarkers('created suite', (key) =>
+          created.snapshot.suiteLibrary.suites.find((suite) => suite.id === newSuiteId)?.[key]);
+      }
+      const stored = repository.readDecodedEnvelope()!.preferences;
+      expectDoesNotCarrySourceMarkers('stored created suite', (key) =>
+        stored.suiteLibrary.suites.find((suite) => suite.name === '空白套组')?.[key]);
+      service.unmount();
+    }
+
+    // 3. 删除激活套组后回落
+    {
+      const { repository, operations, service } = await seedProjectionSourceSuite();
+      const sourceId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+      const deleted = await operations.deleteSuite(sourceId);
+      expect(deleted.status).toBe('committed');
+      if (deleted.status === 'committed') {
+        expect(deleted.snapshot.suiteLibrary.activeSuiteId).toBe('target-suite');
+        expectDoesNotCarrySourceMarkers('post-delete top-level', (key) => deleted.snapshot[key]);
+        expectDoesNotCarrySourceMarkers('fallback suite', (key) =>
+          deleted.snapshot.suiteLibrary.suites.find((suite) => suite.id === 'target-suite')?.[key]);
+      }
+      const stored = repository.readDecodedEnvelope()!.preferences;
+      expectDoesNotCarrySourceMarkers('stored fallback suite', (key) =>
+        stored.suiteLibrary.suites.find((suite) => suite.id === 'target-suite')?.[key]);
+      service.unmount();
+    }
+
+    // 正向对照：复制激活套组是有意携带投影，四个标记都应跟到副本上。
+    {
+      const { operations, service } = await seedProjectionSourceSuite();
+      const duplicated = await operations.duplicateActiveSuite('复制套组');
+      expect(duplicated.status).toBe('committed');
+      if (duplicated.status === 'committed') {
+        const copy = duplicated.snapshot.suiteLibrary.suites.find((suite) => suite.name === '复制套组');
+        for (const key of projectionKeys) {
+          expect(
+            sourceMarkers[key](copy?.[key]),
+            `duplicated suite intentionally carries the source "${key}" projection`,
+          ).toBe(true);
+        }
+      }
+      service.unmount();
     }
   });
 });
