@@ -87,7 +87,7 @@
 - 套组图库 membership，以及其中已使用和候选替换的非系统素材引用
 - 与桌宠表现相关的节奏偏好
 - 非敏感 persona / prompt / 回复能力倾向
-- 聊天舞台展示覆盖（`PetSuite.chatStage`：scale multiplier + 归一化 offset，由 [ZP-2026-0075](../../tasks/doing/ZP-2026-0075-chat-companion-stage-presentation.md) 引入；只保存归一化值，不携带 CSS 像素、窗口尺寸、DPR 或本机路径）
+- 聊天舞台展示覆盖（`PetSuite.chatStage`：scale multiplier + 归一化 offset，由 [ZP-2026-0075](../../tasks/done/ZP-2026-0075-chat-companion-stage-presentation.md) 引入；只保存归一化值，不携带 CSS 像素、窗口尺寸、DPR 或本机路径）
 
 这些数据共同定义一只桌宠的身份和表现，应被视为套组事实。
 

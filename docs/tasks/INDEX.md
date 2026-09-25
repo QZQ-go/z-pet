@@ -21,7 +21,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0075](./doing/ZP-2026-0075-chat-companion-stage-presentation.md) | 聊天桌宠舞台的套组级大小与位置配置 | 2026-09-25 |
 | [ZP-2026-0076](./doing/ZP-2026-0076-quick-companion-input-mvp.md) | 桌宠快捷输入与桌面陪伴回复 MVP | 2026-09-25 |
 | [ZP-2026-0073](./doing/ZP-2026-0073-agent-friendly-app-control-plan.md) | Agent 友好型应用控制面与桌宠包导入闭环 | 2026-09-24 |
 | [ZP-2026-0018](./doing/ZP-2026-0018-companion-chat-foundation.md) | 自有桌宠聊天框架：现状基线与分阶段建设 | 2026-09-20 |
@@ -65,6 +64,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0075](./done/ZP-2026-0075-chat-companion-stage-presentation.md) | 聊天桌宠舞台的套组级大小与位置配置 | 2026-09-25 |
 | [ZP-2026-0074](./done/ZP-2026-0074-character-knowledge-skill-mvp.md) | 桌宠角色知识 Skill MVP：单文本 lore 包、.zpet 分享与按段召回 | 2026-09-24 |
 | [ZP-2026-0068](./done/ZP-2026-0068-action-chain-portable-contract.md) | Portable Action Chain Contract for Shared Pet Suites | 2026-09-23 |
 | [ZP-2026-0070](./done/ZP-2026-0070-legacy-preferences-read-path-removal.md) | 删除 legacy preferences 自动迁移读取路径，收敛为手动运维通道 | 2026-09-23 |
