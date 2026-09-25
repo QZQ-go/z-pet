@@ -55,6 +55,10 @@ export function importPetSuitePackage(
   const importedSuite: PetSuite = {
     id: importedSuiteId,
     ...portableSuiteWithoutPersona,
+    name: resolveImportedSuiteName(
+      portableSuiteWithoutPersona.name,
+      preferences.suiteLibrary.suites,
+    ),
     provenance: { type: 'imported' },
     // Canonical V2 groups and routes survive the import unchanged; the
     // legacy-field projection is only a fallback for suites that never
@@ -102,4 +106,35 @@ function createPackageMetadataId(name: string): string {
     .slice(0, 80);
 
   return normalizedName || 'zpet-suite';
+}
+
+const IMPORTED_SUITE_DUPLICATE_SUFFIX_PATTERN = /^(.+)\uff08(\d+)\uff09$/u;
+
+/**
+ * Windows 风格的同名套组去重：导入名与库中现有套组冲突时，以剥离
+ * 尾部（n）后缀的名称为基底，取第一个空闲的（n）编号，保证连续
+ * 重复导入的标题可区分（鲸鱼娘 → 鲸鱼娘（1）→ 鲸鱼娘（2））。
+ */
+function resolveImportedSuiteName(
+  preferredName: string,
+  existingSuites: PetSuite[],
+): string {
+  const existingNames = new Set(
+    existingSuites.map((suite) => suite.name.trim()),
+  );
+
+  if (!existingNames.has(preferredName)) {
+    return preferredName;
+  }
+
+  const baseName =
+    IMPORTED_SUITE_DUPLICATE_SUFFIX_PATTERN.exec(preferredName)?.[1] ??
+    preferredName;
+
+  let duplicateIndex = 1;
+  while (existingNames.has(`${baseName}\uff08${duplicateIndex}\uff09`)) {
+    duplicateIndex += 1;
+  }
+
+  return `${baseName}\uff08${duplicateIndex}\uff09`;
 }

@@ -338,6 +338,34 @@ describe("pet-suite-package-import", () => {
 		]);
 	});
 
+	it("renames a duplicate import with a Windows-style duplicate index", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+		const firstImport = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			withPackageInstanceId("pkg-dup-1"),
+		);
+		const secondImport = await importPetSuitePackageArchiveWithResult(
+			firstImport.status === "imported" ? firstImport.preferences : preferences,
+			archiveBytes,
+			driver,
+			withPackageInstanceId("pkg-dup-2"),
+		);
+
+		if (firstImport.status !== "imported" || secondImport.status !== "imported") {
+			throw new Error("both duplicate imports should succeed");
+		}
+		expect(firstImport.summary.suiteName).toBe("Imported Archive Pet");
+		expect(secondImport.summary.suiteName).toBe("Imported Archive Pet（1）");
+		expect(
+			secondImport.preferences.suiteLibrary.suites.map((suite) => suite.name),
+		).toEqual(["猫娘小Z", "Imported Archive Pet", "Imported Archive Pet（1）"]);
+	});
+
 	it("restores the package chat stage profile on the imported suite", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
@@ -816,7 +844,8 @@ describe("pet-suite-package-import", () => {
 		expect(secondImportResult).toMatchObject({
 			status: "imported",
 			summary: {
-				suiteName: "Imported Archive Pet",
+				// 重复导入同名套组会得到 Windows 式重复编号名
+				suiteName: "Imported Archive Pet（1）",
 				assetCount: 1,
 				galleryItemCount: 1,
 				hasPreview: false,

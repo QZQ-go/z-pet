@@ -2798,6 +2798,70 @@ describe("pet-preferences", () => {
 		expect(imported?.dividerPercent).toBe(35);
 	});
 
+	it("renames duplicate suite imports with a Windows-style duplicate index", () => {
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-whale",
+				suites: [
+					{
+						id: "suite-whale",
+						name: "鲸鱼娘",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		const whalePackage = {
+			format: "zpet",
+			version: 2,
+			suite: {
+				name: "鲸鱼娘",
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {},
+				actionEditorActionGroupSettings: {},
+				createdActionGroups: [],
+			},
+		} as const;
+
+		const firstImport = importPetSuitePackage(preferences, whalePackage);
+		expect(firstImport?.suiteLibrary.suites.map((suite) => suite.name)).toEqual([
+			"鲸鱼娘",
+			"鲸鱼娘（1）",
+		]);
+
+		const secondImport = importPetSuitePackage(firstImport!, whalePackage);
+		expect(secondImport?.suiteLibrary.suites.map((suite) => suite.name)).toEqual([
+			"鲸鱼娘",
+			"鲸鱼娘（1）",
+			"鲸鱼娘（2）",
+		]);
+
+		// Re-importing a package that already carries a duplicate suffix
+		// increments from the stripped base name instead of nesting suffixes.
+		const suffixedImport = importPetSuitePackage(secondImport!, {
+			...whalePackage,
+			suite: { ...whalePackage.suite, name: "鲸鱼娘（1）" },
+		});
+		expect(suffixedImport?.suiteLibrary.suites.map((suite) => suite.name)).toEqual([
+			"鲸鱼娘",
+			"鲸鱼娘（1）",
+			"鲸鱼娘（2）",
+			"鲸鱼娘（3）",
+		]);
+	});
+
 	it("exports suite-scoped AI persona but does not trust imported persona by default", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1,

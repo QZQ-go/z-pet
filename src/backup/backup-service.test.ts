@@ -139,7 +139,7 @@ describe("application backup", () => {
     expect(target.aiStore.getDefaultChatModel()?.configurationId).toBe(original.id);
     expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
     expect(loadPetPreferences(target.storage).suiteLibrary.activeSuiteId).toBe("default-suite");
-    expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["猫娘小Z", "朋友的小Z", "朋友的小Z"]);
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["猫娘小Z", "朋友的小Z", "朋友的小Z（1）"]);
   });
 
   it("backs up settings without stock pets and keeps one default after repeated restore", async () => {
