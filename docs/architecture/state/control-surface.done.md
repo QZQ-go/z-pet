@@ -87,7 +87,8 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 在聊天窗口 companion stage 中承接同一只当前桌宠的本体右键菜单
 - 复用 `pet-context-menu-actions` 的 action model，但按 `chatDocked` surface 过滤和改写动作：聊天已打开时不显示 `打开聊天窗口`，隐藏 / 显示映射为折叠 / 展开当前聊天态 Presence，桌面缩放编辑不进入聊天态菜单
 - 在桌宠主体区域承接用户触摸，把命中区域整理成 `pet-click.head` / `pet-click.body` trigger token，再进入 runtime adapter，而不是在聊天 DOM 内直接播放动作
-- 保持 companion stage 不恢复局部三点菜单、不承接 provider 表单、动作编辑、素材编辑或控制台导航
+- 在舞台右上角提供一个常驻入口按钮，打开同一份聊天态菜单；它只是共享菜单的第二个触发器，不引入舞台专属动作
+- 保持 companion stage 不新增舞台专属动作集、不承接 provider 表单、动作编辑、素材编辑或控制台导航
 
 ### 独立控制台
 
@@ -208,7 +209,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 系统级 recovery surface 是否仍不拥有偏好设置、AI 凭据、动作编辑或套组事实
 - native surface 右键是否仍只打开 / 聚焦独立控制台，且没有在隐藏 WebView 主窗口里复刻完整菜单
 - 控制台 renderer 实验开关是否仍只写入 `rendererPreference`，并明确重开主桌宠后生效
-- 聊天态 companion stage 是否仍只承接本体菜单、触摸反馈和 runtime feedback，而没有恢复局部三点菜单或 provider / 控制台表单
+- 聊天态 companion stage 是否仍只承接本体菜单、触摸反馈和 runtime feedback，且舞台常驻入口是否仍只打开共享菜单，而没有长出舞台专属动作集或 provider / 控制台表单
 - 独立控制台是否仍被视为默认的长期 authoring 表面，而不是退回为普通 settings 面板
 - 控制面是否仍只投影当前稳定开放的动作组编辑范围：素材、时长、动作模板
 - 动作编辑动作组 preview 是否仍默认对齐当前参数与 runtime 表现，而不是退化成未标注的装饰性 demo

@@ -127,7 +127,7 @@ Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画�
 
 AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 之间的可见性交接状态机。当前状态名收束为 `desktop` / `chatDocking` / `chatDocked` / `chatUndocking`。打开聊天时先创建 / 聚焦 `pet-chat` 并发出 `companion-stage-requested`，只有聊天内 companion stage 发出匹配 `companion-stage-ready` 后才隐藏主桌宠窗口；进入 `chatDocking` 前会记录主桌宠桌面态 frame snapshot，恢复桌面态时先恢复打开聊天前的位置和尺寸，再 show 主桌宠。聊天关闭、stage failed、ready timeout、窗口 destroyed / error 或 hide / restore 失败时都必须恢复或保持 `main` 可见。该 controller 只拥有窗口可见性与低敏诊断，不拥有聊天内容、桌宠动作语义或 runtime 状态。
 
-聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff、presence command 和恢复为止。它不是窗口级 recovery surface，也不拥有局部三点菜单、控制台导航或桌宠配置入口；但作为同一只当前桌宠的 `chatDocked` Presence，它可以承接桌宠本体右键菜单和触摸反馈。主桌宠找回和全局恢复仍由系统级常驻入口、桌宠本体右键菜单与独立控制台承接。
+聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff、presence command 和恢复为止。它不是窗口级 recovery surface，也不拥有舞台专属动作集、控制台导航或桌宠配置入口；但作为同一只当前桌宠的 `chatDocked` Presence，它可以承接桌宠本体右键菜单、打开同一菜单的舞台常驻入口按钮和触摸反馈。主桌宠找回和全局恢复仍由系统级常驻入口、桌宠本体右键菜单与独立控制台承接。
 
 控制台和聊天这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。
 

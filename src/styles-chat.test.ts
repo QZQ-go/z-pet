@@ -176,9 +176,19 @@ describe('chat styles contract', () => {
       /pointer-events:\s*none;/,
     ]);
     expectNoRule('.pet-chat-companion-stage__menu-wrap');
-    expectNoRule('.pet-chat-companion-stage__menu-trigger');
     expectNoRule('.pet-chat-companion-stage__menu');
     expectNoRule('.pet-chat-companion-stage__bubble');
+    expectRuleContains('.pet-chat-companion-stage__menu-trigger', [
+      /position:\s*absolute;/,
+      /top:\s*calc\(var\(--pet-chat-titlebar-safe-top\)\s*\+\s*4px\);/,
+      /right:\s*12px;/,
+      /z-index:\s*3;/,
+      /--pet-ui-menu-trigger-size:\s*28px;/,
+    ]);
+    expectRuleContains('.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__menu-trigger', [
+      /top:\s*8px;/,
+      /right:\s*10px;/,
+    ]);
     expectRuleContains('.pet-chat-companion-stage .pet-stage--embedded', [
       /width:\s*100%;/,
       /height:\s*100%;/,

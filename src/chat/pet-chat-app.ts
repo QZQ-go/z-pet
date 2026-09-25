@@ -192,6 +192,18 @@ export interface PetChatAppController {
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
 
+const COMPANION_MENU_ID = 'pet-chat-companion-menu';
+/** Gap between the stage menu button and the menu it opens. */
+const COMPANION_MENU_TRIGGER_GAP = 6;
+
+interface PetChatCompanionMenuState extends PetChatContextMenuPosition {
+	/**
+	 * Set when the menu came from the stage menu button. The menu then
+	 * right-aligns to the button instead of the raw pointer position.
+	 */
+	trigger?: { right: number; bottom: number };
+}
+
 function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): ResolvedPetChatCompanionIdentity {
   const defaultPersona = createDefaultPetAiPersona();
   if (!input) {
@@ -230,7 +242,15 @@ function renderCompanionStageShell({
     <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" data-chat-companion-stage-folded="${isFolded ? 'true' : 'false'}" data-chat-companion-stage-mode="full" aria-label="聊天桌宠舞台" aria-hidden="${isFolded ? 'true' : 'false'}"${isFolded ? ' inert' : ''}>
       <div class="pet-chat-companion-stage__runtime" data-chat-companion-stage-runtime></div>
       <div class="pet-chat-companion-stage__floor" aria-hidden="true"></div>
+      ${isEnabled ? renderCompanionStageMenuButton() : ''}
     </aside>
+  `.trim();
+}
+
+/** Always-visible entry to the shared chat-docked pet menu. */
+function renderCompanionStageMenuButton(): string {
+  return `
+    <button class="pet-ui-button pet-ui-menu-trigger pet-chat-companion-stage__menu-trigger" data-chat-companion-menu-button type="button" aria-label="桌宠菜单" title="桌宠菜单" aria-haspopup="menu" aria-expanded="false">⋯</button>
   `.trim();
 }
 
@@ -292,7 +312,7 @@ function renderCompanionContextMenu(position: PetChatContextMenuPosition | undef
 	const groups = getPetContextMenuGroups('chatDocked', { chatPresenceFolded: isFolded });
 
 	return `
-		<div class="pet-chat-companion-menu pet-context-menu" data-chat-companion-menu role="menu" style="--pet-chat-history-menu-x: ${x}px; --pet-chat-history-menu-y: ${y}px;">
+		<div id="${COMPANION_MENU_ID}" class="pet-chat-companion-menu pet-context-menu" data-chat-companion-menu role="menu" style="--pet-chat-history-menu-x: ${x}px; --pet-chat-history-menu-y: ${y}px;">
 			${groups.map((group, index) => `
 				${index > 0 ? '<div class="pet-context-menu__separator" role="separator"></div>' : ''}
 				<div class="pet-context-menu__group${group.kind === 'danger' ? ' pet-context-menu__group--danger' : ''}" role="group" aria-label="${escapeHtml(group.label)}">
@@ -421,7 +441,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let isSidebarCollapsed = false;
 	let sidebarWidth: number | undefined;
 	let isCompanionPresenceFolded = false;
-	let openCompanionMenuPosition: PetChatContextMenuPosition | undefined;
+	let openCompanionMenu: PetChatCompanionMenuState | undefined;
 	let isChatStageAdjusting = false;
 	let isChatStageSaving = false;
 	let chatStageAdjustmentNotice: string | undefined;
@@ -681,7 +701,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		chatStageAdjustmentNotice = undefined;
 		isChatStageSaving = false;
 		isChatStageAdjusting = true;
-		openCompanionMenuPosition = undefined;
+		openCompanionMenu = undefined;
 		companionStageLifecycle.setChatStageProfile(chatStageDraftProfile);
 		render();
 		queueMicrotask(() => root.querySelector<HTMLInputElement>('[data-chat-stage-scale]')?.focus());
@@ -1397,7 +1417,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					isFolded: isCompanionPresenceFolded,
 				}),
 				sessionContextMenuHtml: renderSessionContextMenu(openMenuSession, sessionDialogSnapshot.openMenuPosition),
-				companionContextMenuHtml: renderCompanionContextMenu(openCompanionMenuPosition, isCompanionPresenceFolded),
+				companionContextMenuHtml: renderCompanionContextMenu(openCompanionMenu, isCompanionPresenceFolded),
 				renameDialogHtml: renderRenameDialog(renameSession, activeSessionId, sessionDialogSnapshot.renameDraft),
 				deleteDialogHtml: renderDeleteDialog(deleteSession, activeSessionId),
 			});
@@ -1538,7 +1558,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function closeConversationManagement(): void {
 		sessionDialogState.closeAll();
-		openCompanionMenuPosition = undefined;
+		openCompanionMenu = undefined;
     openRoutingMenu = undefined;
 		messageEditing = undefined;
 	}
@@ -1551,18 +1571,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function closeTransientMenus(): boolean {
 		const closedAttachmentMenu = closeAttachmentMenu();
-		if (!sessionDialogState.hasOpenMenu && !openRoutingMenu && !openCompanionMenuPosition) {
+		if (!sessionDialogState.hasOpenMenu && !openRoutingMenu && !openCompanionMenu) {
 			return closedAttachmentMenu;
 		}
 
 		sessionDialogState.closeMenu();
-		openCompanionMenuPosition = undefined;
+		openCompanionMenu = undefined;
 		openRoutingMenu = undefined;
 		return true;
 	}
 
 	async function dispatchCompanionMenuAction(actionId: PetContextMenuActionId): Promise<void> {
-		openCompanionMenuPosition = undefined;
+		openCompanionMenu = undefined;
 		switch (actionId) {
 			case 'close-chat':
 				await closePetChatWindow();
@@ -1623,6 +1643,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	function bindCompanionPresenceInteractions(): void {
 		const stage = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
 		stage?.addEventListener('click', (event) => {
+			if (event.target instanceof Element && event.target.closest('[data-chat-companion-menu-button]')) {
+				// The stage menu trigger is a control, not pet surface: the pet card
+				// can sit under it, so only skip the tap here and let the button's own
+				// click handler run. The drag flag still applies to this click.
+				suppressCompanionClick = false;
+				return;
+			}
+
 			if (event.defaultPrevented || event.button !== 0 || isChatStageAdjusting || suppressCompanionClick) {
 				suppressCompanionClick = false;
 				return;
@@ -1654,7 +1682,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			}
 
 			event.preventDefault();
-			openCompanionMenuPosition = {
+			openCompanionMenu = {
 				x: event.clientX,
 				y: event.clientY,
 			};
@@ -1728,11 +1756,50 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		root.querySelector<HTMLButtonElement>('[data-chat-stage-save]')?.addEventListener('click', () => { void saveChatStageAdjustment(); }, { signal: persistentLayoutBindings?.signal });
 
 		const companionMenu = root.querySelector<HTMLElement>('[data-chat-companion-menu]');
-		if (companionMenu && openCompanionMenuPosition) {
+		if (companionMenu && openCompanionMenu) {
 			const { width, height } = companionMenu.getBoundingClientRect();
-			companionMenu.style.left = `${Math.max(8, Math.min(openCompanionMenuPosition.x, window.innerWidth - width - 8))}px`;
-			companionMenu.style.top = `${Math.max(8, Math.min(openCompanionMenuPosition.y, window.innerHeight - height - 8))}px`;
+			const trigger = openCompanionMenu.trigger;
+			const desiredLeft = trigger ? trigger.right - width : openCompanionMenu.x;
+			const desiredTop = trigger ? trigger.bottom + COMPANION_MENU_TRIGGER_GAP : openCompanionMenu.y;
+			companionMenu.style.left = `${Math.max(8, Math.min(desiredLeft, window.innerWidth - width - 8))}px`;
+			companionMenu.style.top = `${Math.max(8, Math.min(desiredTop, window.innerHeight - height - 8))}px`;
 		}
+
+		const companionMenuButton = root.querySelector<HTMLButtonElement>('[data-chat-companion-menu-button]');
+		if (companionMenuButton) {
+			const isMenuOpen = Boolean(openCompanionMenu);
+			companionMenuButton.setAttribute('aria-expanded', isMenuOpen ? 'true' : 'false');
+			if (isMenuOpen) {
+				companionMenuButton.setAttribute('aria-controls', COMPANION_MENU_ID);
+			} else {
+				companionMenuButton.removeAttribute('aria-controls');
+			}
+			companionMenuButton.addEventListener('click', () => {
+				if (isChatStageAdjusting) {
+					return;
+				}
+
+				if (openCompanionMenu) {
+					openCompanionMenu = undefined;
+					render();
+					return;
+				}
+
+				const rect = companionMenuButton.getBoundingClientRect();
+				openCompanionMenu = {
+					// Fallback for the first paint; the measured menu width
+					// right-aligns it to the button right after this render.
+					x: rect.right,
+					y: rect.bottom,
+					trigger: { right: rect.right, bottom: rect.bottom },
+				};
+				sessionDialogState.closeMenu();
+				openRoutingMenu = undefined;
+				render();
+				root.querySelector<HTMLButtonElement>('[data-chat-companion-action]')?.focus({ preventScroll: true });
+			}, { signal: persistentLayoutBindings?.signal });
+		}
+
 		const companionActions = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-companion-action]'));
 		companionActions.forEach((button, index) => {
 			button.addEventListener('keydown', (event) => {
@@ -1796,13 +1863,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const dismissFromPointerTarget = (target: EventTarget | null): void => {
 			if (target instanceof Element && target.closest('.pet-chat-composer__attachment-picker')) return;
 			closeAttachmentMenu();
-			if (!sessionDialogState.hasOpenMenu && !openRoutingMenu && !openCompanionMenuPosition) {
+			if (!sessionDialogState.hasOpenMenu && !openRoutingMenu && !openCompanionMenu) {
 				return;
 			}
 
 			if (
 				target instanceof Element &&
 				(target.closest('.pet-context-menu') ||
+					// The stage button toggles the menu itself; dismissing here
+					// would close and immediately reopen it.
+					target.closest('[data-chat-companion-menu-button]') ||
 					target.closest('[data-chat-model-switch]'))
 			) {
 				return;

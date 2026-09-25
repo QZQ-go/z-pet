@@ -265,6 +265,7 @@ describe("pet-chat-app", () => {
 			expect(root.querySelector("[data-chat-companion-stage-identity]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage-summary]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-menu-trigger]")).toBeNull();
+		expect(root.querySelector("[data-chat-companion-menu-button]")).toBeNull();
 		expect(root.querySelector("[data-chat-companion-action]")).toBeNull();
 		expect(root.querySelector('[data-chat-companion-action="open-ai-settings"]')).toBeNull();
 		expect(root.querySelector('[data-chat-companion-action="open-console"]')).toBeNull();
@@ -3223,6 +3224,156 @@ describe("pet-chat-app", () => {
 			expect(stage?.hasAttribute("inert")).toBe(false);
 			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("false");
 		});
+	});
+
+	it("opens the chat-docked pet menu from the stage menu button and toggles it closed", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = { getItem: vi.fn(() => null) };
+
+		mountPetChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences(storage),
+			},
+			companionStageEmit: async () => undefined,
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		const menuButton = root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-button]");
+		expect(menuButton).not.toBeNull();
+		expect(menuButton?.classList.contains("pet-ui-menu-trigger")).toBe(true);
+		expect(menuButton?.getAttribute("aria-haspopup")).toBe("menu");
+		expect(menuButton?.getAttribute("aria-expanded")).toBe("false");
+		expect(menuButton?.hasAttribute("aria-controls")).toBe(false);
+		expect(menuButton?.textContent).toBe("⋯");
+
+		// A real pointer click sends mousedown before click; the shell dismiss
+		// handler must not close the menu the button is about to toggle.
+		const pressMenuButton = (): void => {
+			menuButton?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+			menuButton?.click();
+		};
+
+		pressMenuButton();
+
+		await vi.waitFor(() => {
+			const menu = root.querySelector<HTMLElement>("[data-chat-companion-menu]");
+			expect(menu?.id).toBe("pet-chat-companion-menu");
+			expect(menu?.textContent).toContain("关闭聊天");
+			expect(menu?.textContent).toContain("折叠桌宠");
+			expect(menu?.querySelector('[data-chat-companion-action="open-chat"]')).toBeNull();
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-expanded")).toBe("true");
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-controls")).toBe("pet-chat-companion-menu");
+		});
+
+		pressMenuButton();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-expanded")).toBe("false");
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.hasAttribute("aria-controls")).toBe(false);
+		});
+
+		pressMenuButton();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).not.toBeNull();
+		});
+
+		// Clicking the stage itself still dismisses the menu.
+		root.querySelector<HTMLElement>("[data-chat-companion-stage]")?.dispatchEvent(
+			new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+		);
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+			expect(root.querySelector("[data-chat-companion-menu-button]")?.getAttribute("aria-expanded")).toBe("false");
+		});
+
+		root.remove();
+	});
+
+	it("does not read a stage menu button click as a pet tap when the pet card sits under the button", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const traceStore = createAiChatTraceStore();
+		const storage = { getItem: vi.fn(() => null) };
+
+		const controller = mountPetChatApp(root, {
+			traceStore,
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: {
+					...loadPetPreferences(storage),
+					dividerPercent: 25,
+				},
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		const stageHost = root.querySelector<HTMLElement>("[data-chat-companion-stage]");
+		const card = root.querySelector<HTMLElement>("[data-chat-companion-stage] .pet-card");
+		const menuButton = root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-button]");
+
+		if (!stageHost || !card || !menuButton) {
+			throw new Error("Expected chat companion stage and its menu button to mount");
+		}
+
+		// The card covers the button corner: the click coordinates alone would
+		// resolve to a head tap, so only the event target may exclude the pet.
+		vi.spyOn(card, "getBoundingClientRect").mockReturnValue({
+			x: 0,
+			y: 0,
+			width: 120,
+			height: 300,
+			top: 0,
+			right: 120,
+			bottom: 300,
+			left: 0,
+			toJSON: () => ({}),
+		});
+
+		menuButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, clientX: 60, clientY: 10 }));
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).not.toBeNull();
+		});
+		expect(traceStore.listRecent().filter((event) => event.payloadSummary?.eventType === "user-touch")).toEqual([]);
+
+		root.querySelector<HTMLElement>("[data-chat-companion-stage] .pet-stage")?.dispatchEvent(
+			new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
+		);
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
+		});
+
+		// The pet body itself still reports a head tap at the same coordinates.
+		stageHost.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0, clientX: 60, clientY: 10 }));
+
+		await vi.waitFor(() => {
+			expect(traceStore.listRecent().filter((event) => event.payloadSummary?.eventType === "user-touch")).toEqual([
+				expect.objectContaining({
+					sourceWindow: "chat",
+					step: "adapter-dispatch",
+					result: "ok",
+					payloadSummary: expect.objectContaining({
+						eventType: "user-touch",
+						triggerToken: "pet-click.head",
+						targetPresence: "chatDocked",
+					}),
+				}),
+			]);
+		});
+
+		controller.dispose();
+		root.remove();
 	});
 
 	it("keeps a configured text-only route quiet with its model available in the composer", () => {

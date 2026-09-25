@@ -422,6 +422,23 @@
   z-index: 48;
 }
 
+/* Always-visible entry to the shared chat-docked pet menu. The classic layout
+   shares its top-right corner with the window presence toolbar, so it starts
+   below the titlebar safe area; the rail layout owns that corner itself. */
+.pet-chat-companion-stage__menu-trigger {
+  position: absolute;
+  top: calc(var(--pet-chat-titlebar-safe-top) + 4px);
+  right: 12px;
+  z-index: 3;
+  --pet-ui-menu-trigger-size: 28px;
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-companion-stage__menu-trigger {
+  top: 8px;
+  right: 10px;
+}
+
 .pet-chat-stage-adjustment {
   position: fixed;
   z-index: 46;
