@@ -278,6 +278,11 @@ export function resetSuiteFromTemplateInPreferences(
  * 切换 active suite：顶层投影字段（schedulerConfig、appearance、动作组等）
  * 改由目标套组派生，避免旧顶层默认值经 synchronizeSuiteLibraryInput 反向
  * 覆盖目标套组的配置（丢失目标套组的 idle 延迟等设置）。
+ *
+ * 可选的 suite-owned 投影字段（avatar、aiPersona、actionGroupsV2、actionRoutes）
+ * 必须同样由目标套组完全重派生：目标套组没有该字段时要从顶层移除旧值，
+ * 否则旧 active suite 的头像 / 人设会在下一次持久化时经
+ * synchronizeSuiteLibraryInput 写进新激活的套组。
  */
 export function setActiveSuiteInPreferences(
   preferences: PetPreferences,
@@ -293,8 +298,16 @@ export function setActiveSuiteInPreferences(
     return preferences;
   }
 
+  const {
+    avatar: _previousAvatar,
+    aiPersona: _previousAiPersona,
+    actionGroupsV2: _previousActionGroupsV2,
+    actionRoutes: _previousActionRoutes,
+    ...preferencesWithoutOptionalSuiteProjections
+  } = preferences;
+
   return {
-    ...preferences,
+    ...preferencesWithoutOptionalSuiteProjections,
     ...targetSuite,
     suiteLibrary: {
       ...preferences.suiteLibrary,

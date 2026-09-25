@@ -958,6 +958,114 @@ describe('createPetPreferencesService', () => {
 		expect(updated.localAppState.dividerPercent).toBe(35);
 	});
 
+  it('does not leak the previous active suite avatar into an avatar-less suite on switch', () => {
+    const suiteAAvatar = {
+      schemaVersion: 1,
+      assetRef: { type: 'user', assetId: 'user:upload/avatar-a' },
+    };
+    const storage = createStorageStub();
+    storage.setItem(
+      'z-pet:preferences',
+      JSON.stringify({
+        suiteLibrary: {
+          activeSuiteId: 'suite-a',
+          suites: [
+            {
+              id: 'suite-a',
+              name: 'Suite A',
+              avatar: suiteAAvatar,
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {},
+              appearanceRefs: {},
+              actionEditorActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+            {
+              id: 'suite-b',
+              name: 'Suite B',
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {},
+              appearanceRefs: {},
+              actionEditorActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+          ],
+        },
+        localAppState: {
+          petScale: 1,
+          galleryItems: [],
+          gallerySystemItemNames: {},
+          dividerPercent: 50,
+        },
+      }),
+    );
+    const service = createPetPreferencesService({ storage });
+
+    const switched = service.setActiveSuiteId('suite-b');
+
+    expect(switched.avatar).toBeUndefined();
+    expect(switched.suiteLibrary.suites[0].avatar).toEqual(suiteAAvatar);
+    expect(switched.suiteLibrary.suites[1].avatar).toBeUndefined();
+
+    const reloaded = createPetPreferencesService({ storage }).getSnapshot();
+    expect(reloaded.suiteLibrary.suites[1].avatar).toBeUndefined();
+    expect(reloaded.suiteLibrary.suites[0].avatar).toEqual(suiteAAvatar);
+  });
+
+  it('re-derives the top-level avatar from the target suite on switch', () => {
+    const suiteBAvatar = {
+      schemaVersion: 1,
+      assetRef: { type: 'user', assetId: 'user:upload/avatar-b' },
+    };
+    const storage = createStorageStub();
+    storage.setItem(
+      'z-pet:preferences',
+      JSON.stringify({
+        suiteLibrary: {
+          activeSuiteId: 'suite-a',
+          suites: [
+            {
+              id: 'suite-a',
+              name: 'Suite A',
+              avatar: {
+                schemaVersion: 1,
+                assetRef: { type: 'user', assetId: 'user:upload/avatar-a' },
+              },
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {},
+              appearanceRefs: {},
+              actionEditorActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+            {
+              id: 'suite-b',
+              name: 'Suite B',
+              avatar: suiteBAvatar,
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {},
+              appearanceRefs: {},
+              actionEditorActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+          ],
+        },
+        localAppState: {
+          petScale: 1,
+          galleryItems: [],
+          gallerySystemItemNames: {},
+          dividerPercent: 50,
+        },
+      }),
+    );
+    const service = createPetPreferencesService({ storage });
+
+    const switched = service.setActiveSuiteId('suite-b');
+
+    expect(switched.avatar).toEqual(suiteBAvatar);
+    expect(switched.suiteLibrary.suites[1].avatar).toEqual(suiteBAvatar);
+    expect(switched.suiteLibrary.suites[0].avatar).not.toEqual(suiteBAvatar);
+  });
+
   it('switches the active suite projection while preserving local app state', () => {
     const storage = createStorageStub();
     storage.setItem(

@@ -141,8 +141,18 @@ export function createPetPreferencesSaveCandidate(
     (suite) => suite.id === preferences.suiteLibrary?.activeSuiteId,
   );
   if (targetSuite && targetSuite.id !== currentPreferences.suiteLibrary.activeSuiteId) {
+    // Optional suite-owned projections (avatar / persona / action group v2 /
+    // routes) must be re-derived from the target suite so a stale top-level
+    // value cannot be written back into the newly active suite while saving.
+    const {
+      avatar: _previousAvatar,
+      aiPersona: _previousAiPersona,
+      actionGroupsV2: _previousActionGroupsV2,
+      actionRoutes: _previousActionRoutes,
+      ...currentPreferencesWithoutOptionalSuiteProjections
+    } = currentPreferences;
     currentPreferences = {
-      ...currentPreferences,
+      ...currentPreferencesWithoutOptionalSuiteProjections,
       ...targetSuite,
       actionGroups: targetSuite.actionGroups,
       actionGroupsV2: targetSuite.actionGroupsV2,
