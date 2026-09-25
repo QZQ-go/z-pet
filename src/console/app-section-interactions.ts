@@ -435,9 +435,6 @@ export function mountActiveConsoleSectionInteractions({
 		const hatchImportAction = root.querySelector<HTMLButtonElement>(
 			"[data-suite-hatch-import]",
 		);
-		const exportAction = root.querySelector<HTMLButtonElement>(
-			"[data-suite-export]",
-		);
 		const toolbarMenuTrigger = root.querySelector<HTMLButtonElement>(
 			"[data-suite-toolbar-menu-trigger]",
 		);
@@ -469,7 +466,6 @@ export function mountActiveConsoleSectionInteractions({
 		if (
 			!suitePanel ||
 			!addDefaultAction ||
-			!exportAction ||
 			!importAction ||
 			!importDirectoryAction ||
 			!hatchImportAction ||
@@ -487,7 +483,6 @@ export function mountActiveConsoleSectionInteractions({
 			importAction,
 			importDirectoryAction,
 			hatchImportAction,
-			exportAction,
 			toolbarMenuTrigger,
 			toolbarMenu,
 			switchActions,

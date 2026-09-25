@@ -70,7 +70,6 @@ export interface MountSuitePanelInteractionsOptions {
 	importAction: HTMLButtonElement;
 	importDirectoryAction: HTMLButtonElement;
 	hatchImportAction: HTMLButtonElement;
-	exportAction: HTMLButtonElement;
 	toolbarMenuTrigger: HTMLButtonElement;
 	toolbarMenu: HTMLElement;
 	switchActions: HTMLButtonElement[];
@@ -113,7 +112,6 @@ export function mountSuitePanelInteractions({
 	importAction,
 	importDirectoryAction,
 	hatchImportAction,
-	exportAction,
 	toolbarMenuTrigger,
 	toolbarMenu,
 	switchActions,
@@ -753,23 +751,23 @@ export function mountSuitePanelInteractions({
 
 	signal.addEventListener("abort", closeHatchPackageReview, { once: true });
 
-	exportAction.addEventListener("click", async () => {
+	const runSuitePackageExport = async (suiteId: string): Promise<void> => {
 		if (getIsExportingSuitePackage()) {
 			return;
 		}
 
 		setIsExportingSuitePackage(true);
-		exportAction.disabled = true;
 
 		try {
-			const exportResult = await suitePackageExporter.exportActiveSuite(
+			const exportResult = await suitePackageExporter.exportSuite(
 				getPreferences(),
+				suiteId,
 			);
 
 			if (exportResult.status === "failed") {
 				toastController.show({
 					title: "导出失败",
-					message: "当前套组素材暂时无法打包，请稍后重试。",
+					message: "该套组素材暂时无法打包，请稍后重试。",
 				});
 				return;
 			}
@@ -790,15 +788,12 @@ export function mountSuitePanelInteractions({
 		} catch {
 			toastController.show({
 				title: "导出失败",
-				message: "当前套组素材暂时无法打包，请稍后重试。",
+				message: "该套组素材暂时无法打包，请稍后重试。",
 			});
 		} finally {
 			setIsExportingSuitePackage(false);
-			if (root.contains(exportAction)) {
-				exportAction.disabled = false;
-			}
 		}
-	});
+	};
 
 	switchActions.forEach((action) => {
 		action.addEventListener("click", () => {
@@ -887,6 +882,13 @@ export function mountSuitePanelInteractions({
 						tone: "success",
 					});
 				});
+				return;
+			}
+
+			if (actionType === "export") {
+				setOpenSuiteMenuId(null);
+				syncSuiteMenuState();
+				void runSuitePackageExport(suiteId);
 				return;
 			}
 

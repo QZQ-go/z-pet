@@ -549,7 +549,6 @@ function renderConsoleWorkspaceHeaderActions({
 				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-import>导入文件</button>
 				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-import-directory>导入目录</button>
 				<button class="pet-context-menu__action" type="button" role="menuitem" data-suite-hatch-import>安装 Hatch 结果</button>
-				<button class="pet-context-menu__action pet-console-suite-toolbar__primary-action" type="button" role="menuitem" data-suite-export>导出套组</button>
 				`.trim(),
 			})}
 		</div>

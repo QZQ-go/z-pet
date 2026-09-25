@@ -72,6 +72,7 @@ export {
 export type { PetChatStageProfile } from './pet-chat-stage-profile';
 export {
   exportActivePetSuitePackage,
+  exportPetSuitePackageById,
   importPetSuitePackage,
 } from './pet-preferences-suite-package';
 export {

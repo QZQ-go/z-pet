@@ -491,75 +491,41 @@ describe("suite-panel", () => {
 		expect(root.querySelector("[data-suite-delete-dialog]")).toBe(dialog);
 	});
 
-	it("exports the active pet suite from the suite panel and reports success", async () => {
+	it("exports the selected pet suite from its card menu and reports success", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const exportActiveSuite = vi.fn(async () => ({
+		vi.stubGlobal("localStorage", storage);
+		const exportSuite = vi.fn(async () => ({
 			status: "saved" as const,
 			path: "/Users/example/Downloads/棉花兔.zpet",
 		}));
 
-		await seedSandboxPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {
-				idle: "data:image/webp;base64,AQID",
-				working: "data:image/webp;base64,BAUG",
-			},
-			appearanceRefs: {
-				idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
-				working: { type: "user", assetId: "user:imported/pkg-1/working" },
-			},
-			actionEditorActionGroupSettings: {},
-			dividerPercent: 50,
-			suiteLibrary: {
-				activeSuiteId: "suite-bunny",
-				suites: [
-					{
-						id: "suite-bunny",
-						name: "棉花兔",
-						restConfig: DEFAULT_PET_REST_CONFIG,
-						appearanceSources: {},
-						appearanceRefs: {},
-						actionEditorActionGroupSettings: {},
-						createdActionGroups: [],
-						galleryItems: [],
-						aiPersona: {
-							schemaVersion: 1,
-							identity: { name: "棉花兔" },
-							soul: { coreTraits: ["温柔 70", "毒舌 10", "幽默 40", "话痨 55"] },
-							speechStyle: { tone: "温柔 70 · 话痨 55" },
-							memorySummary: "喜欢胡萝卜。",
-						},
-					},
-				],
-			},
-		});
+		await seedTwoSuitePreferences(storage);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
-			suitePackageExporter: { exportActiveSuite },
+			suitePackageExporter: { exportSuite },
 		});
 		openSuitePanel(root);
 
-		const exportButton = root.querySelector<HTMLButtonElement>(
-			"[data-suite-export]",
-		);
+		const exportButton = root
+			.querySelector<HTMLElement>('[data-suite-card="suite-bunny"]')
+			?.querySelector<HTMLButtonElement>('[data-suite-action="export"]');
 
 		if (!exportButton) {
-			throw new Error("Expected suite export button to mount");
+			throw new Error("Expected suite card export action to mount");
 		}
 
 		exportButton.click();
 		await flushMicrotasks(12);
 		await flushMicrotasks(12);
 
-		expect(exportActiveSuite).toHaveBeenCalledWith(
+		expect(exportSuite).toHaveBeenCalledWith(
 			expect.objectContaining({
-				suiteLibrary: expect.objectContaining({ activeSuiteId: "suite-bunny" }),
+				suiteLibrary: expect.objectContaining({ activeSuiteId: "default-suite" }),
 			}),
+			"suite-bunny",
 		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "套组已导出",
@@ -571,47 +537,57 @@ describe("suite-panel", () => {
 	it("reports export failure without changing the active pet suite", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const exportActiveSuite = vi.fn(async () => ({
+		vi.stubGlobal("localStorage", storage);
+		const exportSuite = vi.fn(async () => ({
 			status: "failed" as const,
 		}));
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
-			suitePackageExporter: { exportActiveSuite },
+			suitePackageExporter: { exportSuite },
 		});
 		openSuitePanel(root);
 
-		root.querySelector<HTMLButtonElement>("[data-suite-export]")?.click();
+		root
+			.querySelector<HTMLElement>('[data-suite-card="default-suite"]')
+			?.querySelector<HTMLButtonElement>('[data-suite-action="export"]')
+			?.click();
 		await flushMicrotasks(12);
 		await flushMicrotasks(12);
 
+		expect(exportSuite).toHaveBeenCalledWith(
+			expect.anything(),
+			"default-suite",
+		);
 		expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe(
 			"default-suite",
 		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "导出失败",
-			message: "当前套组素材暂时无法打包，请稍后重试。",
+			message: "该套组素材暂时无法打包，请稍后重试。",
 		});
 	});
 
 	it("reports when suite package export is cancelled before writing", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const exportActiveSuite = vi.fn(async () => ({
+		vi.stubGlobal("localStorage", storage);
+		const exportSuite = vi.fn(async () => ({
 			status: "cancelled" as const,
 		}));
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
-			suitePackageExporter: { exportActiveSuite },
+			suitePackageExporter: { exportSuite },
 		});
 		openSuitePanel(root);
 
-		root.querySelector<HTMLButtonElement>("[data-suite-export]")?.click();
+		root
+			.querySelector<HTMLElement>('[data-suite-card="default-suite"]')
+			?.querySelector<HTMLButtonElement>('[data-suite-action="export"]')
+			?.click();
 		await flushMicrotasks(12);
 		await flushMicrotasks(12);
 

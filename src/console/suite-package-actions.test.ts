@@ -196,31 +196,40 @@ describe("suite-package-actions", () => {
 
 	it("records a low-sensitivity diagnostic when suite export archive creation fails", async () => {
 		const preferences = createDefaultPetPreferences();
+		const suiteId = preferences.suiteLibrary.activeSuiteId;
 		exportActivePetSuitePackageArchiveMock.mockResolvedValue(null);
 
-		const result = await createDefaultSuitePackageExporter().exportActiveSuite(
+		const result = await createDefaultSuitePackageExporter().exportSuite(
 			preferences,
+			suiteId,
 		);
 
 		expect(result).toEqual({ status: "failed" });
+		expect(exportActivePetSuitePackageArchiveMock).toHaveBeenCalledWith(
+			preferences,
+			expect.anything(),
+			suiteId,
+		);
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
 			category: "suite-package-export-failed",
 			severity: "warn",
 			message: "failed to create pet suite package archive",
 			payload: {
-				suiteId: preferences.suiteLibrary.activeSuiteId,
+				suiteId,
 			},
 		});
 	});
 
 	it("records a low-sensitivity diagnostic when suite export save is cancelled", async () => {
 		const preferences = createDefaultPetPreferences();
+		const suiteId = preferences.suiteLibrary.activeSuiteId;
 		exportActivePetSuitePackageArchiveMock.mockResolvedValue(new Uint8Array([1]));
 		savePetSuitePackageArchiveMock.mockResolvedValue(null);
 
-		const result = await createDefaultSuitePackageExporter().exportActiveSuite(
+		const result = await createDefaultSuitePackageExporter().exportSuite(
 			preferences,
+			suiteId,
 		);
 
 		expect(result).toEqual({ status: "cancelled" });
@@ -230,7 +239,29 @@ describe("suite-package-actions", () => {
 			severity: "info",
 			message: "pet suite package export save was cancelled",
 			payload: {
-				suiteId: preferences.suiteLibrary.activeSuiteId,
+				suiteId,
+			},
+		});
+	});
+
+	it("fails suite export when the requested suite does not exist", async () => {
+		const preferences = createDefaultPetPreferences();
+
+		const result = await createDefaultSuitePackageExporter().exportSuite(
+			preferences,
+			"missing-suite",
+		);
+
+		expect(result).toEqual({ status: "failed" });
+		expect(exportActivePetSuitePackageArchiveMock).not.toHaveBeenCalled();
+		expect(savePetSuitePackageArchiveMock).not.toHaveBeenCalled();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-export-failed",
+			severity: "warn",
+			message: "failed to create pet suite package archive",
+			payload: {
+				suiteId: "missing-suite",
 			},
 		});
 	});

@@ -74,7 +74,7 @@ describe("console app section interaction context", () => {
 			destroy: vi.fn(),
 		};
 		const suitePackageExporter = {
-			exportActiveSuite: vi.fn(),
+			exportSuite: vi.fn(),
 		};
 		const suitePackageImporter = {
 			importSuitePackage: vi.fn(),
@@ -197,7 +197,7 @@ describe("console app section interaction context", () => {
 			aiSettingsState,
 			surfaceState,
 			actionEditorPanelState: createDefaultActionEditorPanelState(),
-			suitePackageExporter: { exportActiveSuite: vi.fn() },
+			suitePackageExporter: { exportSuite: vi.fn() },
 			suitePackageImporter: { importSuitePackage: vi.fn() },
 			syncMarkup: vi.fn(),
 			actionEditorOncePreviewLifecycle: {

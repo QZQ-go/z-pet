@@ -5,6 +5,7 @@ import type { InstalledUserAssetEntry } from '../asset-store/pet-installed-asset
 import { readPetImageDataUrl } from '../asset-store/pet-image-data-url';
 import {
   exportActivePetSuitePackage,
+  exportPetSuitePackageById,
   isTemplateSeededSuite,
   type PetGalleryItem,
   type PetPreferences,
@@ -44,18 +45,24 @@ export interface PetSuitePackageExportDriver {
 export async function exportActivePetSuitePackageArchive(
   preferences: PetPreferences,
   driver: PetSuitePackageExportDriver,
+  suiteId?: string,
 ): Promise<Uint8Array | null> {
-  const suitePackage = exportActivePetSuitePackage(preferences);
+  const suitePackage = suiteId
+    ? exportPetSuitePackageById(preferences, suiteId)
+    : exportActivePetSuitePackage(preferences);
+  if (!suitePackage) {
+    return null;
+  }
   const installedIndex = await loadAppDataAssetStoreIndex(driver);
   const installedAssetsById = new Map(installedIndex.assets.map((asset) => [asset.assetId, asset]));
   const appearanceRefs: PetSuitePackageAppearanceRefs = {};
   const manifestAssets: PetSuitePackageManifestAssets = {};
   const payloads: PetSuitePackageAssetPayloads = {};
 
-  const activeSuite = preferences.suiteLibrary.suites.find(
-    (suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+  const exportSourceSuite = preferences.suiteLibrary.suites.find(
+    (suite) => suite.id === (suiteId ?? preferences.suiteLibrary.activeSuiteId),
   );
-  const exportAppearanceRefs = resolveExportAppearanceRefs(activeSuite, suitePackage.suite.appearanceRefs);
+  const exportAppearanceRefs = resolveExportAppearanceRefs(exportSourceSuite, suitePackage.suite.appearanceRefs);
   const packagedAssetsByUserAssetId = new Map<string, string>();
 
   for (const [rawSlot, ref] of Object.entries(exportAppearanceRefs)) {
@@ -87,7 +94,7 @@ export async function exportActivePetSuitePackageArchive(
   }
 
   const galleryItems = await packageGalleryItems({
-    galleryItems: activeSuite?.galleryItems ?? [],
+    galleryItems: exportSourceSuite?.galleryItems ?? [],
     installedAssetsById,
     manifestAssets,
     payloads,
@@ -323,12 +330,12 @@ async function packageMaterialPoolAssetRef({
 }
 
 function resolveExportAppearanceRefs(
-  activeSuite: PetPreferences['suiteLibrary']['suites'][number] | undefined,
+  exportSourceSuite: PetPreferences['suiteLibrary']['suites'][number] | undefined,
   appearanceRefs: PetSuitePackageAppearanceRefs,
 ): PetSuitePackageAppearanceRefs {
   const hasRefs = Object.keys(appearanceRefs).length > 0;
 
-  if (!isTemplateSeededSuite(activeSuite) || hasRefs) {
+  if (!isTemplateSeededSuite(exportSourceSuite) || hasRefs) {
     return appearanceRefs;
   }
 

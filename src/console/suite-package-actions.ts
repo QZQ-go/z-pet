@@ -29,7 +29,6 @@ import {
 import { savePetSuitePackageArchive } from "../suite/pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
-import { resolveActivePetSuite } from "./panels";
 
 export type PetSuitePackageExportResult =
 	| { status: "saved"; path: string }
@@ -46,8 +45,9 @@ export type PetSuitePackageImportFailureReason =
 	| "invalid-manifest";
 
 export interface PetSuitePackageExporter {
-	exportActiveSuite(
+	exportSuite(
 		preferences: PetPreferences,
+		suiteId: string,
 	): Promise<PetSuitePackageExportResult>;
 }
 
@@ -144,11 +144,27 @@ export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 	const driver = createTauriAppDataAssetStoreDriver();
 
 	return {
-		async exportActiveSuite(preferences) {
-			const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
+		async exportSuite(preferences, suiteId) {
+			const suite = preferences.suiteLibrary.suites.find(
+				(candidate) => candidate.id === suiteId,
+			);
+			if (!suite) {
+				recordRendererDiagnostic({
+					surface: "console",
+					category: "suite-package-export-failed",
+					severity: "warn",
+					message: "failed to create pet suite package archive",
+					payload: {
+						suiteId,
+					},
+				});
+				return { status: "failed" };
+			}
+
 			const archiveBytes = await exportActivePetSuitePackageArchive(
 				preferences,
 				driver,
+				suiteId,
 			);
 			if (!archiveBytes) {
 				recordRendererDiagnostic({
@@ -157,7 +173,7 @@ export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 					severity: "warn",
 					message: "failed to create pet suite package archive",
 					payload: {
-						suiteId: activeSuite.id,
+						suiteId,
 					},
 				});
 				return { status: "failed" };
@@ -165,7 +181,7 @@ export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 
 			const savedPath = await savePetSuitePackageArchive(
 				archiveBytes,
-				`${sanitizeSuitePackageFileName(activeSuite.name)}.zpet`,
+				`${sanitizeSuitePackageFileName(suite.name)}.zpet`,
 			);
 
 			if (!savedPath) {
@@ -175,7 +191,7 @@ export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 					severity: "info",
 					message: "pet suite package export save was cancelled",
 					payload: {
-						suiteId: activeSuite.id,
+						suiteId,
 					},
 				});
 			}

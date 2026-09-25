@@ -83,6 +83,86 @@ describe('pet-suite-package-export', () => {
 		expect(bundle?.manifest.suite).not.toHaveProperty('chatStage');
 	});
 
+	it('exports a non-active suite by id instead of the active one', async () => {
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: 'suite-custom',
+				suites: [
+					{
+						id: 'suite-custom',
+						name: 'Custom Export Pet',
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: 'asset://local/uploads/custom-idle.webp',
+						},
+						appearanceRefs: {
+							idle: { type: 'user', assetId: 'user:upload/custom-idle' },
+							working: { type: 'system', assetId: 'default-pet/working' },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: 'suite-rest',
+						name: 'Rest Export Pet',
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: 'asset://local/uploads/v2-rest.webp',
+						},
+						appearanceRefs: {
+							idle: { type: 'user', assetId: 'user:upload/v2-rest' },
+							working: { type: 'system', assetId: 'default-pet/working' },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(
+			preferences,
+			createDriver(),
+			'suite-rest',
+		);
+
+		expect(archiveBytes).not.toBeNull();
+		const bundle = archiveBytes
+			? await parsePetSuitePackageArchive(archiveBytes)
+			: null;
+
+		expect(bundle?.manifest.suite).toMatchObject({
+			name: 'Rest Export Pet',
+			appearanceRefs: {
+				idle: { type: 'package', assetId: 'idle' },
+				working: { type: 'system', assetId: 'default-pet/working' },
+			},
+		});
+		expect(bundle?.manifest.assets).toEqual({
+			idle: {
+				path: 'assets/idle.webp',
+				mime: 'image/webp',
+				size: WEBP_BYTES.byteLength,
+			},
+		});
+		expect(bundle?.assets.idle.bytes).toEqual(WEBP_BYTES);
+	});
+
+	it('returns null when exporting an unknown suite id', async () => {
+		const preferences = sanitizePetPreferences({});
+
+		await expect(
+			exportActivePetSuitePackageArchive(preferences, createDriver(), 'missing-suite'),
+		).resolves.toBeNull();
+	});
+
 	it('exports the suite chat stage profile inside the manifest', async () => {
 		const preferences = sanitizePetPreferences({
 			suiteLibrary: {
