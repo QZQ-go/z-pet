@@ -159,6 +159,10 @@ async function loadAlphaRaster(imageUrl: string): Promise<AlphaRaster | null> {
 
 async function loadImage(imageUrl: string): Promise<HTMLImageElement> {
   const image = new Image();
+  // 导入套组素材经 asset protocol（asset://localhost）提供时必须以 anonymous
+  // 加载，否则 canvas 被跨域污染，getImageData 提取 alpha 栅格时抛
+  // SecurityError，命中测试会静默退化为整卡矩形命中（透明区点击穿透失效）。
+  image.crossOrigin = 'anonymous';
   image.src = imageUrl;
 
   if (typeof image.decode === 'function') {

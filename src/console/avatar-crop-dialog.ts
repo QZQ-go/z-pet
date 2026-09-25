@@ -141,6 +141,10 @@ export function openAvatarCropDialog({ src, initialCrop, signal, onSave }: {
 				if (closed || version !== generation) return;
 				const decoded = await new Promise<HTMLImageElement>((done, fail) => {
 					const candidate = new Image();
+					// 导入套组素材经 asset protocol（asset://localhost）提供时必须以
+					// anonymous 加载，否则绘制后的 canvas 会被跨域污染，保存时的
+					// toDataURL 直接抛 SecurityError（"The operation is insecure"）。
+					candidate.crossOrigin = "anonymous";
 					candidate.onload = () => done(candidate);
 					candidate.onerror = () => fail(new Error("默认桌宠图片无法读取，请稍后重试。"));
 					candidate.src = source;

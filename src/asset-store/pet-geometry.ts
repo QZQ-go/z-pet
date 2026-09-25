@@ -201,6 +201,10 @@ async function computePetVisualGeometry(
 
 async function loadImage(imageUrl: string): Promise<HTMLImageElement> {
   const image = new Image();
+  // 导入套组素材经 asset protocol（asset://localhost）提供时必须以 anonymous
+  // 加载，否则 canvas 被跨域污染，getImageData 计算透明边界时抛 SecurityError
+  // 并静默回退默认 bounds。
+  image.crossOrigin = 'anonymous';
   image.src = imageUrl;
 
   if (typeof image.decode === 'function') {
