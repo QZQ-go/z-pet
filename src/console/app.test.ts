@@ -872,7 +872,7 @@ describe("console app", () => {
 				"[data-advanced-workspace]",
 			);
 			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(6);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(8);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(9);
 			const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
 				"[data-performance-power-mode-toggle]",
 			);
@@ -964,11 +964,11 @@ describe("console app", () => {
 	});
 
 	it.each([
-		{ platform: "MacIntel", userAgent: "", keys: ["⌘", "⌥", "P"], label: "Command + Option + P" },
-		{ platform: "", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", keys: ["⌘", "⌥", "P"], label: "Command + Option + P" },
-		{ platform: "Win32", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P" },
-		{ platform: "Linux x86_64", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P" },
-	])("shows only the local shortcut for $platform / $userAgent", async ({ platform, userAgent, keys, label }) => {
+		{ platform: "MacIntel", userAgent: "", keys: ["⌘", "⌥", "P"], label: "Command + Option + P", quickKeys: ["⌘", "⇧", "Space"], quickLabel: "Command + Shift + Space" },
+		{ platform: "", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", keys: ["⌘", "⌥", "P"], label: "Command + Option + P", quickKeys: ["⌘", "⇧", "Space"], quickLabel: "Command + Shift + Space" },
+		{ platform: "Win32", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P", quickKeys: ["Ctrl", "Shift", "Space"], quickLabel: "Ctrl + Shift + Space" },
+		{ platform: "Linux x86_64", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P", quickKeys: ["Ctrl", "Shift", "Space"], quickLabel: "Ctrl + Shift + Space" },
+	])("shows only the local shortcut for $platform / $userAgent", async ({ platform, userAgent, keys, label, quickKeys, quickLabel }) => {
 		vi.stubGlobal("navigator", { platform, userAgent });
 		window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
 		const root = document.createElement("div");
@@ -982,6 +982,10 @@ describe("console app", () => {
 		const shortcut = root.querySelector("[data-system-presence-shortcut] [role='group']");
 		expect(shortcut?.getAttribute("aria-label")).toBe(label);
 		expect(Array.from(shortcut?.querySelectorAll("kbd") ?? [], (key) => key.textContent)).toEqual(keys);
+
+		const quickInput = root.querySelector("[data-quick-input-shortcut] [role='group']");
+		expect(quickInput?.getAttribute("aria-label")).toBe(quickLabel);
+		expect(Array.from(quickInput?.querySelectorAll("kbd") ?? [], (key) => key.textContent)).toEqual(quickKeys);
 		cleanup();
 	});
 

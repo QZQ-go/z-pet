@@ -334,6 +334,8 @@ function renderAdvancedWorkspace(
 		&& /mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
 	const shortcutKeys = isMac ? ["⌘", "⌥", "P"] : ["Ctrl", "Alt", "P"];
 	const shortcutLabel = isMac ? "Command + Option + P" : "Ctrl + Alt + P";
+	const quickInputKeys = isMac ? ["⌘", "⇧", "Space"] : ["Ctrl", "Shift", "Space"];
+	const quickInputLabel = isMac ? "Command + Shift + Space" : "Ctrl + Shift + Space";
 	const isLowPower = performancePowerMode === "low-power";
 
 	return `
@@ -351,6 +353,15 @@ function renderAdvancedWorkspace(
 								</div>
 								<div class="pet-console-shortcut-key" role="group" aria-label="${shortcutLabel}" title="${shortcutLabel}">
 									${shortcutKeys.map((key) => `<kbd aria-hidden="true">${key}</kbd>`).join("")}
+								</div>
+							</div>
+							<div class="pet-console-advanced-row" data-quick-input-shortcut>
+								<div class="pet-console-advanced-row__copy">
+									<strong>快捷输入</strong>
+									<span>唤起轻量输入框，直接交给当前桌宠一件事</span>
+								</div>
+								<div class="pet-console-shortcut-key" role="group" aria-label="${quickInputLabel}" title="${quickInputLabel}">
+									${quickInputKeys.map((key) => `<kbd aria-hidden="true">${key}</kbd>`).join("")}
 								</div>
 							</div>
 						</div>
