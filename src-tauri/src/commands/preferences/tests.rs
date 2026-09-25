@@ -700,6 +700,52 @@ fn imports_journal_survives_restart_and_reconciles_empty() {
 }
 
 #[test]
+fn import_reconciliation_results_serialize_with_camel_case_fields() {
+    // TS 域层 `ImportReconciliationOutcome` 契约要求字段 camelCase；
+    // snake_case 会让 bootstrap reconciliation 处理抛 TypeError 并把
+    // preferences mount 整体拖挂（表现为 storage-failure）。
+    let stale = ImportReconciliationResult::StaleWithAssets {
+        transaction_id: "txn-1".to_string(),
+        asset_ids: vec!["user:imported/pkg-1/asset".to_string()],
+    };
+    let raw = serde_json::to_value(&stale).expect("serialize stale outcome");
+    assert_eq!(
+        raw,
+        serde_json::json!({
+            "outcome": "stale-with-assets",
+            "transactionId": "txn-1",
+            "assetIds": ["user:imported/pkg-1/asset"],
+        })
+    );
+
+    let committed = ImportReconciliationResult::Committed {
+        transaction_id: "txn-2".to_string(),
+        operation_id: "op-2".to_string(),
+    };
+    assert_eq!(
+        serde_json::to_value(&committed).expect("serialize committed outcome"),
+        serde_json::json!({
+            "outcome": "committed",
+            "transactionId": "txn-2",
+            "operationId": "op-2",
+        })
+    );
+
+    let recovery = ImportReconciliationResult::RecoveryRequired {
+        transaction_id: "txn-3".to_string(),
+        reason: "assets-referenced-without-commit".to_string(),
+    };
+    assert_eq!(
+        serde_json::to_value(&recovery).expect("serialize recovery outcome"),
+        serde_json::json!({
+            "outcome": "recovery-required",
+            "transactionId": "txn-3",
+            "reason": "assets-referenced-without-commit",
+        })
+    );
+}
+
+#[test]
 fn kill_after_assets_before_cas_is_cleaned_as_stale() {
     // 强杀窗口一：资产已安装、preferences CAS 前。
     let root = tempfile::tempdir().expect("tempdir");

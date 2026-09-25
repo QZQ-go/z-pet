@@ -46,7 +46,10 @@ pub(crate) struct ImportTransaction {
 }
 
 #[derive(Serialize, Clone, Debug)]
-#[serde(tag = "outcome", rename_all = "kebab-case")]
+// tag 用 kebab-case；字段必须序列化为 camelCase，与 TS 域层
+// `ImportReconciliationOutcome` 契约一致（snake_case 会让 bootstrap 的
+// reconciliation 处理抛 TypeError，见 docs/records 对应修复记录）。
+#[serde(tag = "outcome", rename_all = "kebab-case", rename_all_fields = "camelCase")]
 pub(crate) enum ImportReconciliationResult {
     /// envelope 已含成功回执：事务闭环。调用方确认后 finish 删除 journal 条目。
     Committed {

@@ -185,47 +185,57 @@ async function reconcileImportTransactionsOnBootstrap(options: {
   }
 
   for (const outcome of outcomes) {
-    if (outcome.outcome === 'committed') {
-      try {
-        await finishImportTransaction(outcome.transactionId);
-      } catch {
-        // journal 删除失败：下轮 reconcile 幂等重试。
-      }
-      continue;
-    }
-
-    if (outcome.outcome === 'stale-with-assets') {
-      let cleanupFailed = false;
-      for (const assetId of outcome.assetIds) {
+    // 单条 outcome 结构异常或清理命令失败不得阻断 mount：保留事务，
+    // 记低敏诊断后继续（删除幂等，下轮 reconcile 重试）。
+    try {
+      if (outcome.outcome === 'committed') {
         try {
-          await deleteAppDataAsset(options.assetStoreDriver, assetId);
+          await finishImportTransaction(outcome.transactionId);
         } catch {
-          cleanupFailed = true;
+          // journal 删除失败：下轮 reconcile 幂等重试。
         }
-      }
-
-      if (cleanupFailed) {
-        options.onDiagnostic?.({
-          category: 'preferences-repository',
-          message: 'preferences imports stale cleanup failed; kept for retry',
-          detail: { transactionId: outcome.transactionId },
-        });
         continue;
       }
 
-      try {
-        await finishImportTransaction(outcome.transactionId);
-      } catch {
-        // 同上：保留待重试。
-      }
-      continue;
-    }
+      if (outcome.outcome === 'stale-with-assets') {
+        let cleanupFailed = false;
+        for (const assetId of outcome.assetIds) {
+          try {
+            await deleteAppDataAsset(options.assetStoreDriver, assetId);
+          } catch {
+            cleanupFailed = true;
+          }
+        }
 
-    options.onDiagnostic?.({
-      category: 'preferences-repository',
-      message: 'preferences imports reconciliation needs recovery',
-      detail: { transactionId: outcome.transactionId, reason: outcome.reason },
-    });
+        if (cleanupFailed) {
+          options.onDiagnostic?.({
+            category: 'preferences-repository',
+            message: 'preferences imports stale cleanup failed; kept for retry',
+            detail: { transactionId: outcome.transactionId },
+          });
+          continue;
+        }
+
+        try {
+          await finishImportTransaction(outcome.transactionId);
+        } catch {
+          // 同上：保留待重试。
+        }
+        continue;
+      }
+
+      options.onDiagnostic?.({
+        category: 'preferences-repository',
+        message: 'preferences imports reconciliation needs recovery',
+        detail: { transactionId: outcome.transactionId, reason: outcome.reason },
+      });
+    } catch {
+      options.onDiagnostic?.({
+        category: 'preferences-repository',
+        message: 'preferences imports reconciliation outcome handling failed',
+        detail: { outcome: String((outcome as { outcome?: unknown } | null)?.outcome ?? 'unknown') },
+      });
+    }
   }
 }
 
