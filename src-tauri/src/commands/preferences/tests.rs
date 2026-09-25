@@ -864,3 +864,28 @@ fn imports_journal_rejects_unsafe_transaction_ids_and_enforces_capacity() {
     }
     assert!(imports.begin(import_transaction("txn-overflow", "op-x")).is_err());
 }
+
+#[test]
+fn commit_authorization_covers_editing_windows_and_rejects_read_only_windows() {
+    // 写入窗口必须显式登记：聊天窗口保存套组级 chatStage 依赖 pet-chat 可提交。
+    for label in ["main", "pet-console", "pet-gallery-preview", "pet-chat"] {
+        assert!(
+            super::authorize_commit(label).is_ok(),
+            "{label} should be allowed to commit preferences"
+        );
+    }
+
+    // 只读消费窗口与未知窗口不得提交。
+    for label in [
+        "pet-story",
+        "pet-lab",
+        "pet-resize-editor",
+        "pet-assistant-space",
+        "unknown-window",
+    ] {
+        assert!(
+            super::authorize_commit(label).is_err(),
+            "{label} should not be allowed to commit preferences"
+        );
+    }
+}

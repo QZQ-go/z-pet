@@ -18,6 +18,8 @@ Related: docs/product/AI桌宠聊天产品说明.md, docs/product/桌宠套组�
 
 ## 当前交接摘要
 
+2026-09-25（保存失败修复）：真实 App 聊天窗口点击「保存」提示「保存失败，请重试」。根因不在前端提交链路：native 诊断库记录 `preferences_commit` 被拒（reason `preferences-window-not-allowed`）——Rust `PREFERENCES_COMMIT_WINDOW_LABELS` 只允许 `main` / `pet-console` / `pet-gallery-preview`，聊天窗口 label `pet-chat` 只在读取白名单中。前端 `saveChatStageAdjustment` 的 invoke 被 reject 后落入通用失败分支，浏览器 / fake repository 环境测不到该授权层。修复：`src-tauri/src/commands/preferences.rs` 将 `pet-chat` 加入 commit 白名单，并在 `commands/preferences/tests.rs` 新增窗口授权回归测试；`cargo test --lib` 全量 328 项通过。`docs/architecture/state/preferences-state.done.md` 已补充白名单为唯一 commit 授权事实。聊天窗口保存需在真实 App 重新验收。
+
 2026-09-25：复核 Phase 0–3 后完成 Phase 4 实现。数据归属、profile 契约、包透传和 viewport 变换方向正确；发现并补齐异步 repository operations、切套组重挂载、图片宽高比到 frame 的边界换算，以及 CSS 对透明画布二次压缩、窄窗口裁切等实际缺口。聊天态右键「调整聊天舞台」已支持滑杆、拖动、键盘微调、保存、取消和恢复默认；提交失败保留草稿，切套组不串写，编辑原位保留 runtime。
 
 自动化阶段：全量 260 文件、2845 项通过、1 项既有跳过；生产构建、文档检查和子模块检查通过。真实素材已取得流萤、鲸鱼娘与极端透明边界 QA 副本；浏览器最终视觉验收进行中，完成后补证据并收尾。下方 2026-09-24 记录保留为基础建设历史。

@@ -29,10 +29,10 @@ const PREFERENCES_READ_WINDOW_LABELS: &[&str] = &[
     "pet-assistant-space",
 ];
 
-/// 允许 commit 的编辑窗口：主窗口 resize 保存、控制台/动作编辑/Lab（复用 pet-console）
-/// 与图库预览命名保存。
+/// 允许 commit 的编辑窗口：主窗口 resize 保存、控制台/动作编辑/Lab（复用 pet-console）、
+/// 图库预览命名保存，以及聊天窗口保存套组级 chatStage（ZP-2026-0075）。
 const PREFERENCES_COMMIT_WINDOW_LABELS: &[&str] =
-    &["main", "pet-console", "pet-gallery-preview"];
+    &["main", "pet-console", "pet-gallery-preview", "pet-chat"];
 
 /// 候选列表 / 恢复入口只属于控制台。
 const PREFERENCES_CONSOLE_WINDOW_LABEL: &str = "pet-console";

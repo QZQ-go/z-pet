@@ -92,7 +92,7 @@
 - `src/state/pet-preferences-inline-image-migration.ts`：data URL → asset store 迁移与引用重写
 - `src/state/pet-preferences-service.ts` / `pet-preferences-service-state.ts`：legacy in-memory service（storage 版；新代码走 repository service + operations）
 - `src/console/legacy-recovery-panel.ts`：控制台旧设置候选 UI（列表 / 导入候选文件 / 导出 / 显式恢复）
-- `src-tauri/src/commands/preferences.rs` 与 `commands/preferences/store.rs`：native repository（load / initialize / commit / 候选留档 / manual-import / 恢复备份命令，窗口级授权）
+- `src-tauri/src/commands/preferences.rs` 与 `commands/preferences/store.rs`：native repository（load / initialize / commit / 候选留档 / manual-import / 恢复备份命令，窗口级授权；`PREFERENCES_COMMIT_WINDOW_LABELS` 是唯一 commit 白名单，新增写入窗口必须显式登记——ZP-2026-0075 曾因遗漏 `pet-chat` 导致聊天舞台保存失败）
 - `src/suite/pet-action-group-updates.ts`：动作组兼容命令到 V2 的更新边界，以及 V2 到旧消费字段的投影
 - `src/state/pet-appearance-preferences.ts`：appearance override 的共享辅助
 - `src/pet-app/initial-mount-state.ts` 等窗口装配：统一经 bootstrap 后消费 repository service
