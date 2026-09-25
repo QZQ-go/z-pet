@@ -4,7 +4,7 @@ Priority: P1
 Title: 套组独立头像、默认人设图裁切与可迁移存储
 Owner: qzq
 Created: 2026-09-23
-Updated: 2026-09-24
+Updated: 2026-09-25
 Scope: suite, console-traits, assets, package, preferences, backup
 Source: user-request（自定义套组误显示默认桌宠头像；要求缺失留空、裁切设定、随套组迁移）
 Related: ZP-2026-0067、ZP-2026-0070
@@ -14,6 +14,10 @@ Related: ZP-2026-0067、ZP-2026-0070
 ## 当前交接摘要
 
 2026-09-23：实现已完成，进入验收收尾。独立头像模型、缺失态展示、裁切成品生成、套组局部更新、资产迁移、分享包往返和 GC 引用统计均已接入；剩余检查记录在文末。
+
+2026-09-25：修复验收发现的头像跨套组泄漏。根因不在展示 resolver，而在切换链路：`setActiveSuiteInPreferences` 用 `...targetSuite` 重派生顶层投影，但目标套组缺少可选字段（无 `avatar`）时旧顶层的 avatar 残留；下一次持久化经 `synchronizeSuiteLibraryInput` 把这个 stale 顶层值写回新激活的套组，表现为"无头像套组显示上一只桌宠刚设置的头像"。修复为切换时把 `avatar`、`aiPersona`、`actionGroupsV2`、`actionRoutes` 四个可选套组投影字段完全按目标套组重派生（缺失即从顶层移除），`createPetPreferencesSaveCandidate` 的跨套组合并路径同步修正。已污染的存量数据不会被代码自动清理，需要在对应套组属性页手动"清除头像"一次。
+
+同日修复导入套组裁切保存报错（WebKit `SecurityError: The operation is insecure`）：`avatar-crop-dialog` 的原图 `Image` 未设置 `crossOrigin`，导入套组的 idle 素材经 asset protocol（`asset://localhost`）提供时绘制 canvas 被跨域污染，`toDataURL` 抛错；默认模板套组的打包资源为同源所以此前可保存。修复为与 `native-pet-surface-spike` 一致的 `crossOrigin = "anonymous"` 加载。同一根因的两处静默退化一并修复：`pet-geometry.ts` 与 `pet-hit-test.ts` 的 `loadImage` 同样补上 `crossOrigin`（前者透明边界计算失败会回退按默认素材硬编码的 bounds，后者 alpha 命中测试失败会退化为整卡矩形命中、透明区点击穿透失效）；聊天附件与 gallery 上传的图片来源为 dataURL（同源），无需处理。
 
 直接问题位于 `src/console/persona.ts` 的 `resolvePetTraitsDisplayAvatarSrc()`：空头像曾被替换为 `createDefaultPetAiPersona()` 的小 Z 头像。当前 renderer 已改为只消费 suite avatar，legacy persona 字段只在迁移阶段读取。
 
@@ -166,3 +170,7 @@ interface PetSuiteAvatar<TRef = SuiteAssetRef> {
 - [UI 参考表面](../../design/ui-reference-surfaces.md)、[控制台设计](../../design/control-console-ui-design.md)：复用现有表面和视觉验收规范。
 
 2026-09-23 实现验收记录：`npm test -- --run` 通过（254 个文件、2754 项通过、1 项跳过）；头像迁移 / resolver / traits 聚焦测试 27 项通过；`npm run build` 通过。`npm run tauri dev` 已成功完成 Pi 资源构建、Vite 启动、Rust 编译并启动原生进程，随后正常停止。浏览器 QA 使用本地 `http://localhost:1420/?view=console-smoke&scenario=ai-edit&section=ai`，Ego snapshot 记录 `1100×760`、DPR 1、页面无滚动（`sx=0, sy=0, pw=1100, ph=760`）；该轮确认控制台二级表面可用，裁切窗口的键盘取消逻辑由聚焦测试覆盖。`npm run docs:index` 已更新任务索引。`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均已通过；原生 WebView 的文件落盘往返（实际选择图片、重启、跨包导入导出）仍需在维护者本机执行一次。桌面自动化尝试因系统报告 Mac 当前锁定而无法接管原生窗口，因此任务保持 `verifying/`，不把这项人工门禁误记为已完成。
+
+2026-09-25 泄漏修复验证：从维护者本机 canonical 数据确认鲸鱼娘套组被写入了与默认套组完全相同的 avatar（同一 user asset nonce 与 crop）， receipts 显示写入发生在切换套组的 app-field 提交内，与根因分析吻合。新增复现测试覆盖"A 套组有头像、B 套组无头像，切换后 B 保持无头像（含落盘重载）"与"目标套组自带头像时顶层正确重派生"两个方向；`npm test`（266 文件、2889 通过、1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均通过。
+
+2026-09-25 裁切 SecurityError 修复验证：改动仅 `avatar-crop-dialog.ts` 加载原图一处（`crossOrigin = "anonymous"`），traits / crop 聚焦测试 12 项通过；随后同根因的 `pet-geometry.ts` / `pet-hit-test.ts` `loadImage` 一并补上 crossOrigin，geometry / hit-test 聚焦测试 19 项通过；`npm test`（266 文件、2889 通过、1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均通过。WKWebView 实机复现与原生 WebView 落盘验收仍需维护者本机执行一次（对导入套组 idle 裁切保存，并观察导入套组透明边界与点击穿透是否恢复）。
