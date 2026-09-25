@@ -4,11 +4,13 @@ import {
   type InstalledAssetMime,
   type InstalledAssetStoreIndex,
   type InstalledUserAssetEntry,
+  buildInstalledUserAssetRegistry,
   isSupportedInstalledAssetMime,
   isUserAssetId,
   resolveInstalledUserAssetPath,
   sanitizeInstalledAssetStoreIndex,
 } from './pet-installed-asset-store';
+import type { InstalledAssetRegistry } from './pet-asset-registry';
 import {
   PET_ASSET_GEOMETRY_ALGORITHM_VERSION,
   type ComputedPetAssetGeometryEvent,
@@ -92,6 +94,81 @@ export async function loadAppDataAssetStoreIndex(
   } catch {
     return DEFAULT_INSTALLED_ASSET_STORE_INDEX;
   }
+}
+
+export interface InstalledAssetRegistryRefreshDriver {
+  readIndexJson(): Promise<string | null>;
+  resolveAssetFilePath(path: string): Promise<string>;
+  assetPathToSrc(path: string): string;
+}
+
+/**
+ * Narrow an app data asset store driver to the registry refresh shape.
+ * Only the Tauri driver can resolve absolute file paths; plain in-memory
+ * drivers (tests, browser sandbox) return undefined and refresh is skipped.
+ */
+export function resolveInstalledAssetRegistryRefreshDriver(
+  driver: AppDataAssetStoreDriver | null | undefined,
+): InstalledAssetRegistryRefreshDriver | undefined {
+  const candidate = driver as
+    | (AppDataAssetStoreDriver & { resolveAssetFilePath?: unknown })
+    | null
+    | undefined;
+  if (!candidate || typeof candidate.resolveAssetFilePath !== 'function') {
+    return undefined;
+  }
+
+  return candidate as InstalledAssetRegistryRefreshDriver;
+}
+
+/**
+ * Merge assets that are installed on disk but missing from an in-memory
+ * installed asset registry (assets installed after the owning window
+ * bootstrapped: suite package imports, avatar crops, ...) into that registry.
+ *
+ * The registry object is mutated in place so every closure already holding
+ * the reference resolves the new asset refs without a re-mount. Entries that
+ * already exist are never overwritten. Index read failures and individual
+ * stale entries are skipped silently; the caller re-renders afterwards.
+ */
+export async function refreshInstalledAssetRegistry(
+  registry: InstalledAssetRegistry,
+  driver: InstalledAssetRegistryRefreshDriver,
+): Promise<number> {
+  let index: InstalledAssetStoreIndex;
+  try {
+    index = await loadAppDataAssetStoreIndex(driver);
+  } catch {
+    return 0;
+  }
+  const missingAssets = index.assets.filter((asset) => !registry[asset.assetId]);
+  if (missingAssets.length === 0) {
+    return 0;
+  }
+
+  const runtimeSrcByAssetId = new Map<string, string>();
+  await Promise.all(
+    missingAssets.map(async (asset) => {
+      const path = resolveInstalledUserAssetPath(asset);
+      if (!path) {
+        return;
+      }
+
+      try {
+        const absolutePath = await driver.resolveAssetFilePath(path);
+        runtimeSrcByAssetId.set(asset.assetId, driver.assetPathToSrc(absolutePath));
+      } catch {
+        // Stale index entry: leave unresolved so consumers keep the empty state.
+      }
+    }),
+  );
+
+  const mergedEntries = buildInstalledUserAssetRegistry(
+    { version: index.version, assets: missingAssets },
+    { resolveAssetSrc: (asset) => runtimeSrcByAssetId.get(asset.assetId) },
+  );
+  Object.assign(registry, mergedEntries);
+  return missingAssets.length;
 }
 
 export async function installUploadedAppDataAsset(

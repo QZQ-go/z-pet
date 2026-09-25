@@ -19,6 +19,8 @@ Related: ZP-2026-0067、ZP-2026-0070
 
 同日修复导入套组裁切保存报错（WebKit `SecurityError: The operation is insecure`）：`avatar-crop-dialog` 的原图 `Image` 未设置 `crossOrigin`，导入套组的 idle 素材经 asset protocol（`asset://localhost`）提供时绘制 canvas 被跨域污染，`toDataURL` 抛错；默认模板套组的打包资源为同源所以此前可保存。修复为与 `native-pet-surface-spike` 一致的 `crossOrigin = "anonymous"` 加载。同一根因的两处静默退化一并修复：`pet-geometry.ts` 与 `pet-hit-test.ts` 的 `loadImage` 同样补上 `crossOrigin`（前者透明边界计算失败会回退按默认素材硬编码的 bounds，后者 alpha 命中测试失败会退化为整卡矩形命中、透明区点击穿透失效）；聊天附件与 gallery 上传的图片来源为 dataURL（同源），无需处理。
 
+2026-09-25 第三次修复验收发现的"导出再导入后头像消失"：数据链路（manifest、包资产、导入重写、canonical 持久化、落盘重载、切换套组）经真实 `鲸鱼娘2.zpet` 逐段复现全部保留 avatar，本机 canonical 与磁盘 asset index 也同时含导入套组的头像资产；根因在运行时展示层——各窗口的 `installedAssetRegistry` 是启动时快照，套组导入 / 头像裁切保存新安装的资产不会进入该快照，而 `PetSuite.avatar` 只存稳定 assetRef、展示必须查 registry 解析（外观图有 `appearanceSources.src` 副本所以不受影响），于是属性页头像退化为"未设置"，直到重启。首次保存头像能立即显示是因为 traits-panel 用安装返回的 `asset.src` 直更草稿，掩盖了同一缺陷（切换套组后返回属性页同样会丢显示）。修复为统一机制：新增 `refreshInstalledAssetRegistry()`（asset-store 层，把磁盘 index 中新增、内存 registry 缺失的资产就地 `Object.assign` 合并，条目含 src / hitTestSrc / geometryMetadata），接入三处——suite-panel 导入保存成功后、traits-panel 头像保存成功后、preferences bootstrap 读取路径（`withInstalledAssetRefResolution` 每次 load / revision reload 先刷新 registry 再投影，覆盖其他窗口与空 registry 的全新安装）；空 registry 不再跳过 wrapper 包装。
+
 直接问题位于 `src/console/persona.ts` 的 `resolvePetTraitsDisplayAvatarSrc()`：空头像曾被替换为 `createDefaultPetAiPersona()` 的小 Z 头像。当前 renderer 已改为只消费 suite avatar，legacy persona 字段只在迁移阶段读取。
 
 本文的类型、交互细节和分步计划保留为设计依据；下面的实现事实描述当前代码。
@@ -52,6 +54,7 @@ Related: ZP-2026-0067、ZP-2026-0070
 | 迁移 | inline image migration 可安装旧 data URL，模板默认 URL 映射 system ref，未知值保留并记录可重试 violation | `src/state/pet-preferences-inline-image-migration.ts` |
 | 分享包 | portable suite、manifest、export/import、bundle refs 和备份携带头像成品与裁切源，导入重写 package ref | `src/state/pet-preferences-suite-library.ts`、`src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts` |
 | 资产回收 | 引用统计覆盖头像成品和 source，清除或删除仅回收无引用资产 | `src/asset-store/pet-app-data-asset-store.ts` |
+| 运行时 registry 刷新 | 导入 / 裁切保存后与每次 preferences load 时，把磁盘 index 新增资产就地合并进窗口 registry，头像 assetRef 才能解析 | `src/asset-store/pet-app-data-asset-store.ts`（`refreshInstalledAssetRegistry`）、`src/state/pet-preferences-bootstrap.ts`、`src/console/suite-panel.ts`、`src/console/traits-panel.ts` |
 | 备份 | 套组备份复用分享包，默认模板套组按内容比对决定是否省略；头像修改必须参与比较 | `src/backup/backup-suites.ts`、`src/backup/backup-service.ts` |
 
 前序缺口见 [ZP-2026-0067](../done/ZP-2026-0067-preferences-app-data-persistence.md)；[ZP-2026-0070](../done/ZP-2026-0070-legacy-preferences-read-path-removal.md) 已删除 legacy preferences 自动读取路径，本任务不得为头像迁移重新引入该路径。
@@ -174,3 +177,5 @@ interface PetSuiteAvatar<TRef = SuiteAssetRef> {
 2026-09-25 泄漏修复验证：从维护者本机 canonical 数据确认鲸鱼娘套组被写入了与默认套组完全相同的 avatar（同一 user asset nonce 与 crop）， receipts 显示写入发生在切换套组的 app-field 提交内，与根因分析吻合。新增复现测试覆盖"A 套组有头像、B 套组无头像，切换后 B 保持无头像（含落盘重载）"与"目标套组自带头像时顶层正确重派生"两个方向；`npm test`（266 文件、2889 通过、1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均通过。
 
 2026-09-25 裁切 SecurityError 修复验证：改动仅 `avatar-crop-dialog.ts` 加载原图一处（`crossOrigin = "anonymous"`），traits / crop 聚焦测试 12 项通过；随后同根因的 `pet-geometry.ts` / `pet-hit-test.ts` `loadImage` 一并补上 crossOrigin，geometry / hit-test 聚焦测试 19 项通过；`npm test`（266 文件、2889 通过、1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均通过。WKWebView 实机复现与原生 WebView 落盘验收仍需维护者本机执行一次（对导入套组 idle 裁切保存，并观察导入套组透明边界与点击穿透是否恢复）。
+
+2026-09-25 导入头像消失修复验证：真实 `鲸鱼娘2.zpet` 解包确认 manifest 含 avatar 与 112KB 成品资产（导出侧无丢失）；临时复现测试跑通 archive 解析 → 导入 → save/load → 切换套组全链路 avatar 均保留（数据层无丢失），据此定位到运行时 registry 快照缺口。正式回归测试新增四处：`refreshInstalledAssetRegistry` 单测（合并缺失、幂等、坏路径回退 index src、index 读取失败静默、driver 形状收窄）、bootstrap 读取路径每次 load 刷新且空 registry 不跳过、suite-panel 导入后 registry 合并（断言条目含 resolve 后的 src）、traits-panel 裁切保存后 registry 合并；`npm test`（266 文件、2898 通过、1 跳过）、`npm run build`、`npm run docs:check`、`npm run check:submodules`、`git diff --check` 均通过。原生 WebView 的"设置头像 → 导出 → 导入 → 不重启查看新套组属性页 / 聊天头像"仍需维护者本机复验一次。

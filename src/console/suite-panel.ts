@@ -2,6 +2,12 @@ import type { PetConsoleToastController } from "./pet-console-toast";
 import { isTauri } from "@tauri-apps/api/core";
 import { createTauriAssistantClient } from "../assistant/assistant-client";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import {
+	type AppDataAssetStoreDriver,
+	refreshInstalledAssetRegistry,
+	resolveInstalledAssetRegistryRefreshDriver,
+} from "../asset-store/pet-app-data-asset-store";
 import type { PetPreferences, PetSuite } from "../state/pet-preferences";
 import type { PetKnowledgeSkill } from "../ai/pet-knowledge-skill";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
@@ -96,6 +102,8 @@ export interface MountSuitePanelInteractionsOptions {
 	getIsExportingSuitePackage: () => boolean;
 	setIsExportingSuitePackage: (isExporting: boolean) => void;
 	refreshPreferences: () => Promise<PetPreferences>;
+	installedAssetRegistry?: InstalledAssetRegistry;
+	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 }
 
 export function mountSuitePanelInteractions({
@@ -135,6 +143,8 @@ export function mountSuitePanelInteractions({
 	getIsExportingSuitePackage,
 	setIsExportingSuitePackage,
 	refreshPreferences,
+	installedAssetRegistry,
+	appDataAssetStoreDriver,
 }: MountSuitePanelInteractionsOptions): void {
 	let hatchPackageReview: HatchPackageReviewState | null = null;
 	let isToolbarMenuOpen = false;
@@ -145,6 +155,14 @@ export function mountSuitePanelInteractions({
 		const outcome = await applyLocalPreferenceUpdate(() => preferencesService.appendImportedSuite(suite));
 		if (outcome.status !== "committed" && outcome.status !== "unchanged") {
 			throw new Error("Imported suite could not be saved");
+		}
+		// The import installed new package assets on disk after this window
+		// built its registry snapshot. Suite avatars resolve through the
+		// registry, so merge the new entries before the caller re-renders;
+		// otherwise the imported suite shows an empty avatar until restart.
+		const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
+		if (installedAssetRegistry && refreshDriver) {
+			await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
 		}
 		return outcome.snapshot.suiteLibrary.suites[outcome.snapshot.suiteLibrary.suites.length - 1];
 	};

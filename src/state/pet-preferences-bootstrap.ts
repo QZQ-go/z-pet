@@ -1,6 +1,11 @@
 import { isTauriRuntime } from '../pet-app/runtime-environment';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
-import { deleteAppDataAsset, type AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
+import {
+	deleteAppDataAsset,
+	type AppDataAssetStoreDriver,
+	refreshInstalledAssetRegistry,
+	resolveInstalledAssetRegistryRefreshDriver,
+} from '../asset-store/pet-app-data-asset-store';
 import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
 import { sanitizePetPreferences } from './pet-preferences-migration';
 import {
@@ -65,12 +70,20 @@ export type PetPreferencesBootstrapOutcome =
  * 纯函数、不携带运行时 asset registry；窗口 bootstrap 在读取路径上用本窗口的
  * installed asset registry 重投影，使 user asset ref 解析为可用 `src`。
  * envelope 内容不变，只影响内存快照；提交路径由 operations 的 registry sanitize 承接。
+ *
+ * 读取路径同时把磁盘上新增、但本窗口 registry 快照缺失的资产（其他窗口或本窗口
+ * 导入 / 裁切后安装）就地合并进 registry：头像等只存稳定 asset ref 的展示面依赖
+ * registry 解析，缺少新条目会退化成空态。合并是 best-effort，失败只保留现状。
  */
 function withInstalledAssetRefResolution(
 	repository: PetPreferencesRepository,
 	installedAssetRegistry?: InstalledAssetRegistry,
+	refreshDriver?: Parameters<typeof refreshInstalledAssetRegistry>[1],
 ): PetPreferencesRepository {
-	if (!installedAssetRegistry || Object.keys(installedAssetRegistry).length === 0) {
+	// 空 registry（全新安装尚无 user 资产）也要包装：后续导入安装的资产依赖
+	// 读取路径的增量合并进入 registry，跳过会让首台机器上的导入套组头像
+	// 解析失败直到重启。
+	if (!installedAssetRegistry) {
 		return repository;
 	}
 
@@ -81,25 +94,31 @@ function withInstalledAssetRefResolution(
 			installedAssetRegistry,
 		}),
 	});
+	const resolveSnapshotAfterRegistrySync = async (snapshot: PreferencesSnapshot): Promise<PreferencesSnapshot> => {
+		if (refreshDriver) {
+			await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
+		}
+		return resolveSnapshot(snapshot);
+	};
 
 	return {
 		...repository,
 		async load() {
 			const result = await repository.load();
 			return result.status === 'ready'
-				? { status: 'ready', snapshot: resolveSnapshot(result.snapshot) }
+				? { status: 'ready', snapshot: await resolveSnapshotAfterRegistrySync(result.snapshot) }
 				: result;
 		},
 		async initializeDefault() {
 			const initialization = await repository.initializeDefault();
 			return initialization.status === 'ready'
-				? { ...initialization, snapshot: resolveSnapshot(initialization.snapshot) }
+				? { ...initialization, snapshot: await resolveSnapshotAfterRegistrySync(initialization.snapshot) }
 				: initialization;
 		},
 		async loadAndSubscribe(listener) {
 			const subscription = await repository.loadAndSubscribe(listener);
 			return subscription.status === 'ready'
-				? { ...subscription, snapshot: resolveSnapshot(subscription.snapshot) }
+				? { ...subscription, snapshot: await resolveSnapshotAfterRegistrySync(subscription.snapshot) }
 				: subscription;
 		},
 	};
@@ -111,22 +130,22 @@ export async function bootstrapPetPreferences(options: {
   assetStoreDriver?: AppDataAssetStoreDriver | null;
   onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
 } = {}): Promise<PetPreferencesBootstrapOutcome> {
+  const assetStoreDriver = options.assetStoreDriver !== undefined
+    ? options.assetStoreDriver
+    : (isTauriRuntime() ? createTauriAppDataAssetStoreDriver() : null);
   const repository = withInstalledAssetRefResolution(
     options.repository ??
       (isTauriRuntime()
         ? createTauriAppDataPreferencesRepository()
         : createBrowserSandboxPreferencesRepository()),
     options.installedAssetRegistry,
+    resolveInstalledAssetRegistryRefreshDriver(assetStoreDriver),
   );
 
   const service = createPetPreferencesRepositoryService({
     repository,
     onDiagnostic: options.onDiagnostic,
   });
-
-  const assetStoreDriver = options.assetStoreDriver !== undefined
-    ? options.assetStoreDriver
-    : (isTauriRuntime() ? createTauriAppDataAssetStoreDriver() : null);
 
   // 启动 reconciliation 先于新导入与 GC（Wave 4）。
   await reconcileImportTransactionsOnBootstrap({ assetStoreDriver, onDiagnostic: options.onDiagnostic });

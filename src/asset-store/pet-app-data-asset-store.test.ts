@@ -8,6 +8,8 @@ import {
   installUploadedAppDataAsset,
   loadAppDataAssetStoreIndex,
   persistAppDataAssetTransparentBounds,
+  refreshInstalledAssetRegistry,
+  resolveInstalledAssetRegistryRefreshDriver,
 } from './pet-app-data-asset-store';
 import { PET_ASSET_GEOMETRY_ALGORITHM_VERSION } from './pet-asset-geometry';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
@@ -703,5 +705,162 @@ describe('pet-app-data-asset-store', () => {
       },
     ]);
     expect(driver.indexWrites).toEqual([]);
+  });
+});
+
+describe('refreshInstalledAssetRegistry', () => {
+  function createRefreshDriver(initialIndexJson: string | null = null) {
+    const driver = createDriver(initialIndexJson);
+    const resolvedPaths: string[] = [];
+    return {
+      driver,
+      resolvedPaths,
+      extend(): AppDataAssetStoreDriver & {
+        resolveAssetFilePath(path: string): Promise<string>;
+      } {
+        return {
+          ...driver,
+          async resolveAssetFilePath(path) {
+            resolvedPaths.push(path);
+            return `/abs/${path}`;
+          },
+          assetPathToSrc: (path) => `asset://resolved${path}`,
+        };
+      },
+    };
+  }
+
+  it('merges assets that are missing from the registry snapshot in place', async () => {
+    const { extend } = createRefreshDriver(JSON.stringify({
+      version: 1,
+      assets: [
+        {
+          assetId: 'user:imported/pkg-1/idle',
+          src: 'asset://local/imported/pkg-1/idle.webp',
+          mime: 'image/webp',
+          size: 4,
+          source: 'imported',
+          packageId: 'pkg-1',
+        },
+        {
+          assetId: 'user:upload/avatar-1',
+          src: 'asset://local/uploads/avatar-1.png',
+          mime: 'image/png',
+          size: 4,
+          source: 'upload',
+        },
+      ],
+    }));
+    const driver = extend();
+    const registry: Record<string, {
+      type: 'user';
+      assetId: string;
+      src: string;
+      hitTestSrc: string;
+    }> = {
+      'user:upload/avatar-1': {
+        type: 'user',
+        assetId: 'user:upload/avatar-1',
+        src: 'asset://cached/avatar-1.png',
+        hitTestSrc: 'asset://cached/avatar-1.png',
+      },
+    };
+
+    const mergedCount = await refreshInstalledAssetRegistry(registry, driver);
+
+    expect(mergedCount).toBe(1);
+    expect(registry['user:upload/avatar-1']?.src).toBe('asset://cached/avatar-1.png');
+    expect(registry['user:imported/pkg-1/idle']).toEqual({
+      type: 'user',
+      assetId: 'user:imported/pkg-1/idle',
+      src: 'asset://resolved/abs/imported/pkg-1/idle.webp',
+      hitTestSrc: 'asset://resolved/abs/imported/pkg-1/idle.webp',
+    });
+  });
+
+  it('is a no-op when the registry already covers the index', async () => {
+    const { extend, resolvedPaths } = createRefreshDriver(JSON.stringify({
+      version: 1,
+      assets: [
+        {
+          assetId: 'user:upload/idle',
+          src: 'asset://local/uploads/idle.webp',
+          mime: 'image/webp',
+          size: 4,
+          source: 'upload',
+        },
+      ],
+    }));
+    const registry = {
+      'user:upload/idle': {
+        type: 'user' as const,
+        assetId: 'user:upload/idle',
+        src: 'asset://local/uploads/idle.webp',
+        hitTestSrc: 'asset://local/uploads/idle.webp',
+      },
+    };
+
+    await expect(refreshInstalledAssetRegistry(registry, extend())).resolves.toBe(0);
+    expect(resolvedPaths).toEqual([]);
+    expect(Object.keys(registry)).toEqual(['user:upload/idle']);
+  });
+
+  it('falls back to the index src when path resolution fails for an entry', async () => {
+    const driver = createDriver(JSON.stringify({
+      version: 1,
+      assets: [
+        {
+          assetId: 'user:imported/pkg-1/avatar',
+          src: 'asset://local/imported/pkg-1/avatar.png',
+          mime: 'image/png',
+          size: 4,
+          source: 'imported',
+          packageId: 'pkg-1',
+        },
+      ],
+    }));
+    const registry: Record<string, {
+      type: 'user';
+      assetId: string;
+      src: string;
+      hitTestSrc: string;
+    }> = {};
+
+    const mergedCount = await refreshInstalledAssetRegistry(registry, {
+      readIndexJson: driver.readIndexJson,
+      async resolveAssetFilePath() {
+        throw new Error('file missing');
+      },
+      assetPathToSrc: driver.assetPathToSrc,
+    });
+
+    expect(mergedCount).toBe(1);
+    expect(registry['user:imported/pkg-1/avatar']?.src).toBe('asset://local/imported/pkg-1/avatar.png');
+  });
+
+  it('returns 0 when the index cannot be read', async () => {
+    const registry: Record<string, {
+      type: 'user';
+      assetId: string;
+      src: string;
+      hitTestSrc: string;
+    }> = {};
+
+    await expect(refreshInstalledAssetRegistry(registry, {
+      async readIndexJson() {
+        throw new Error('storage unavailable');
+      },
+      async resolveAssetFilePath(path) {
+        return path;
+      },
+      assetPathToSrc: (path) => `asset://local/${path}`,
+    })).resolves.toBe(0);
+    expect(Object.keys(registry)).toEqual([]);
+  });
+
+  it('only narrows drivers that can resolve absolute file paths', () => {
+    expect(resolveInstalledAssetRegistryRefreshDriver(createDriver())).toBeUndefined();
+    expect(resolveInstalledAssetRegistryRefreshDriver(null)).toBeUndefined();
+    expect(resolveInstalledAssetRegistryRefreshDriver(createRefreshDriver().extend())).toBeDefined();
   });
 });

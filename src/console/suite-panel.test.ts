@@ -695,6 +695,86 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("merges imported suite assets into the runtime registry so avatars resolve after import", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+	  vi.stubGlobal("localStorage", storage);
+		const importSuitePackage = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-imported",
+							name: "导入的桌宠",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		// 回归场景（ZP-2026-0071 验收）：导入把包资产落盘后，窗口的 registry
+		// 快照不含新头像资产，属性页头像退化为未设置。导入保存路径必须就地
+		// 合并新条目。
+		const registry: Record<string, unknown> = {};
+		const appDataAssetStoreDriver = {
+			async readIndexJson() {
+				return JSON.stringify({
+					version: 1,
+					assets: [
+						{
+							assetId: "user:imported/pkg-1/avatar-1",
+							src: "asset://localhost/imported/pkg-1/avatar-1.png",
+							mime: "image/png",
+							size: 4,
+							source: "imported",
+							packageId: "pkg-1",
+						},
+					],
+				});
+			},
+			async writeIndexJson() {},
+			async writeAssetFile(path: string) {
+				return path;
+			},
+			async deleteAssetFile() {},
+			async resolveAssetFilePath(path: string) {
+				return `/abs/${path}`;
+			},
+			assetPathToSrc: (path: string) => `asset://resolved${path}`,
+		};
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+			installedAssetRegistry: registry as never,
+			appDataAssetStoreDriver: appDataAssetStoreDriver as never,
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await flushMicrotasks(12);
+		await flushMicrotasks(12);
+
+		expect(registry["user:imported/pkg-1/avatar-1"]).toEqual({
+			type: "user",
+			assetId: "user:imported/pkg-1/avatar-1",
+			src: "asset://resolved/abs/imported/pkg-1/avatar-1.png",
+			hitTestSrc: "asset://resolved/abs/imported/pkg-1/avatar-1.png",
+		});
+	});
+
 	it("imports a pet suite directory from the suite panel without switching the active suite", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);

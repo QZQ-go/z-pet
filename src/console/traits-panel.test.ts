@@ -25,6 +25,17 @@ vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
+const readPetImageDataUrl = vi.hoisted(() =>
+	vi.fn(async (_src: string): Promise<{
+		mime: "image/png" | "image/webp";
+		bytes: Uint8Array;
+	} | null> => null),
+);
+
+vi.mock("../asset-store/pet-image-data-url", () => ({
+	readPetImageDataUrl: (src: string) => readPetImageDataUrl(src),
+}));
+
 function openTraitsPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
 }
@@ -33,6 +44,8 @@ describe("traits-panel", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
+		readPetImageDataUrl.mockReset();
+		readPetImageDataUrl.mockImplementation(async () => null);
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
@@ -356,6 +369,78 @@ describe("traits-panel", () => {
 		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
 		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
 		expect(openCrop).toHaveBeenCalledWith(expect.objectContaining({ src: "/ganyu-idle.webp" }));
+	});
+
+	it("merges newly installed avatar assets into the runtime registry after saving a crop", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+
+		// 回归场景（ZP-2026-0071 验收）：裁切保存把成品 / 裁切源安装为 upload 资产，
+		// 但窗口 registry 快照不含它们；后续全量重渲染（切换套组后返回属性页）按
+		// assetRef 解析头像会退化为未设置。保存路径必须就地合并新条目。
+		const registry: Record<string, unknown> = {};
+		let indexJson: string | null = null;
+		const appDataAssetStoreDriver = {
+			async readIndexJson() {
+				return indexJson;
+			},
+			async writeIndexJson(json: string) {
+				indexJson = json;
+			},
+			async writeAssetFile(path: string) {
+				return path;
+			},
+			async deleteAssetFile() {},
+			async resolveAssetFilePath(path: string) {
+				return `/abs/${path}`;
+			},
+			assetPathToSrc: (path: string) => `asset://resolved${path}`,
+		};
+
+		const pngBytes = new Uint8Array(24);
+		pngBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+		pngBytes.set([0x00, 0x00, 0x00, 0x0d], 8);
+		pngBytes.set([0x49, 0x48, 0x44, 0x52], 12);
+		pngBytes.set([0x00, 0x00, 0x01, 0x00], 16);
+		pngBytes.set([0x00, 0x00, 0x01, 0x00], 20);
+
+		readPetImageDataUrl.mockImplementation(async () => ({
+			mime: "image/png" as const,
+			bytes: pngBytes,
+		}));
+
+		const openCrop = vi
+			.spyOn(avatarCropDialog, "openAvatarCropDialog")
+			.mockImplementation(async ({ onSave }) => {
+				await onSave?.({
+					dataUrl: "data:image/png;base64,AAAA",
+					crop: { x: 0.1, y: 0.1, width: 0.5, height: 0.5 },
+				});
+			});
+
+		await mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			installedAssetRegistry: registry as never,
+			appDataAssetStoreDriver: appDataAssetStoreDriver as never,
+		});
+
+		openTraitsPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
+		root.querySelector<HTMLButtonElement>("[data-traits-avatar-edit]")?.click();
+		expect(openCrop).toHaveBeenCalled();
+		await flushMicrotasks(16);
+
+		const mergedAssetIds = Object.keys(registry).filter((assetId) =>
+			assetId.startsWith("user:upload/avatar-"),
+		);
+		expect(mergedAssetIds.length).toBeGreaterThanOrEqual(1);
+		for (const assetId of mergedAssetIds) {
+			const entry = registry[assetId] as { src: string; hitTestSrc: string };
+			expect(entry.src).toMatch(/^asset:\/\/resolved\/abs\/uploads\/avatar-/);
+			expect(entry.hitTestSrc).toBe(entry.src);
+		}
 	});
 
 	it("folds existing sectioned AI persona data into compact editable text", async () => {

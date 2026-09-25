@@ -90,3 +90,107 @@ describe("bootstrapPetPreferences reconciliation guard", () => {
 		expect(finishCalls).toEqual(["txn-ok"]);
 	});
 });
+
+describe("bootstrapPetPreferences installed asset registry refresh", () => {
+	it("merges assets installed after the registry snapshot on every load", async () => {
+		const defaultPreferences = createDefaultPetPreferences();
+		expect(countInlineImages(defaultPreferences)).toBe(0);
+		invokeMock.mockImplementation((command: string) => {
+			if (command === "preferences_imports_reconcile") {
+				return Promise.resolve([]);
+			}
+			return Promise.resolve(undefined);
+		});
+
+		// 模拟套组导入后磁盘 index 新增头像资产、而窗口 registry 快照缺失的场景：
+		// wrapper 的读取路径必须先补齐 registry，再投影 asset ref。
+		let indexJson = JSON.stringify({
+			version: 1,
+			assets: [
+				{
+					assetId: "user:imported/pkg-1/avatar",
+					src: "asset://localhost/imported/pkg-1/avatar.png",
+					mime: "image/png",
+					size: 4,
+					source: "imported",
+					packageId: "pkg-1",
+				},
+			],
+		});
+		const registry: Record<string, { type: "user"; assetId: string; src: string; hitTestSrc: string }> = {};
+		const refreshDriver = {
+			readIndexJson: async () => indexJson,
+			async resolveAssetFilePath(path: string) {
+				return `/abs/${path}`;
+			},
+			assetPathToSrc: (path: string) => `asset://resolved${path}`,
+		};
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createReadyRepository({ revision: 1, preferences: defaultPreferences }),
+			installedAssetRegistry: registry,
+			assetStoreDriver: refreshDriver as unknown as AppDataAssetStoreDriver,
+		});
+		expect(bootstrap.status).toBe("ready");
+		if (bootstrap.status !== "ready") return;
+
+		expect(registry["user:imported/pkg-1/avatar"]?.src).toBe(
+			"asset://resolved/abs/imported/pkg-1/avatar.png",
+		);
+
+		// reload（revision 事件追平）再次刷新：新安装的资产继续合并。
+		indexJson = JSON.stringify({
+			version: 1,
+			assets: [
+				{
+					assetId: "user:imported/pkg-1/avatar",
+					src: "asset://localhost/imported/pkg-1/avatar.png",
+					mime: "image/png",
+					size: 4,
+					source: "imported",
+					packageId: "pkg-1",
+				},
+				{
+					assetId: "user:upload/avatar-2",
+					src: "asset://localhost/uploads/avatar-2.png",
+					mime: "image/png",
+					size: 4,
+					source: "upload",
+				},
+			],
+		});
+		await bootstrap.service.reload();
+
+		expect(registry["user:upload/avatar-2"]?.src).toBe(
+			"asset://resolved/abs/uploads/avatar-2.png",
+		);
+	});
+
+	it("skips the refresh for drivers without absolute path resolution", async () => {
+		const defaultPreferences = createDefaultPetPreferences();
+		invokeMock.mockImplementation((command: string) => {
+			if (command === "preferences_imports_reconcile") {
+				return Promise.resolve([]);
+			}
+			return Promise.resolve(undefined);
+		});
+
+		const registry: Record<string, unknown> = {
+			"user:upload/existing": {
+				type: "user",
+				assetId: "user:upload/existing",
+				src: "asset://localhost/uploads/existing.webp",
+				hitTestSrc: "asset://localhost/uploads/existing.webp",
+			},
+		};
+
+		const bootstrap = await bootstrapPetPreferences({
+			repository: createReadyRepository({ revision: 1, preferences: defaultPreferences }),
+			installedAssetRegistry: registry as never,
+			assetStoreDriver: {} as AppDataAssetStoreDriver,
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		expect(Object.keys(registry)).toEqual(["user:upload/existing"]);
+	});
+});

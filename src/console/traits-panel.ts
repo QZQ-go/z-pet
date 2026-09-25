@@ -12,9 +12,14 @@ import {
 	type PetTraitsDraft,
 } from "./persona";
 import type { PetConsoleToastController } from "./pet-console-toast";
-import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
-import { installUploadedAppDataAsset } from "../asset-store/pet-app-data-asset-store";
+import {
+	type AppDataAssetStoreDriver,
+	installUploadedAppDataAsset,
+	refreshInstalledAssetRegistry,
+	resolveInstalledAssetRegistryRefreshDriver,
+} from "../asset-store/pet-app-data-asset-store";
 import { readPetImageDataUrl } from "../asset-store/pet-image-data-url";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { resolveAssetForSlot, type PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetSuiteAvatar } from "../state/pet-preferences";
 import { openAvatarCropDialog, type AvatarCropResult } from "./avatar-crop-dialog";
@@ -32,6 +37,7 @@ export interface MountTraitsPanelInteractionsOptions {
 	toastController: PetConsoleToastController;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 	appearanceConfig: PetAppearanceConfig;
+	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
 const PET_TRAITS_READ_VALUE_LINE_HEIGHT_PX = 13 * 1.5;
@@ -47,6 +53,7 @@ export function mountTraitsPanelInteractions({
 	toastController,
 	appDataAssetStoreDriver,
 	appearanceConfig,
+	installedAssetRegistry,
 }: MountTraitsPanelInteractionsOptions): () => void {
 	let traitsDraft = initialTraitsDraft;
 	let isEditingTraits = false;
@@ -355,6 +362,14 @@ export function mountTraitsPanelInteractions({
 					});
 					if (outcome.status !== "committed" && outcome.status !== "unchanged") {
 						throw new Error("头像保存失败，请重试。");
+					}
+					// The crop installed new upload assets after this window built
+					// its registry snapshot; suite avatars resolve through the
+					// registry, so merge them now or a later full re-render (suite
+					// switch, console re-open) falls back to the empty avatar state.
+					const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
+					if (installedAssetRegistry && refreshDriver) {
+						await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
 					}
 					if (lifetime.signal.aborted) return;
 					traitsDraft = { ...traitsDraft, avatarSrc: displaySrc };
