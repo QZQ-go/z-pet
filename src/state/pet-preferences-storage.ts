@@ -141,9 +141,27 @@ export function createPetPreferencesSaveCandidate(
     (suite) => suite.id === preferences.suiteLibrary?.activeSuiteId,
   );
   if (targetSuite && targetSuite.id !== currentPreferences.suiteLibrary.activeSuiteId) {
-    // Optional suite-owned projections (avatar / persona / action group v2 /
-    // routes) must be re-derived from the target suite so a stale top-level
-    // value cannot be written back into the newly active suite while saving.
+    // The input switches the active suite (create / duplicate / delete-fallback
+    // / restore). Optional suite-owned projections (avatar / persona / action
+    // group v2 / routes) must be re-derived from the input's own target suite
+    // on BOTH sides: a stale top-level value from the previous active suite
+    // would otherwise be synchronized straight into the newly active suite.
+    // Other top-level fields (gallery legacy channel, scheduler, appearance)
+    // stay as the caller provided them.
+    const {
+      avatar: _staleInputAvatar,
+      aiPersona: _staleInputAiPersona,
+      actionGroupsV2: _staleInputActionGroupsV2,
+      actionRoutes: _staleInputActionRoutes,
+      ...inputWithoutOptionalSuiteProjections
+    } = preferences;
+    preferences = {
+      ...inputWithoutOptionalSuiteProjections,
+      ...(targetSuite.avatar ? { avatar: targetSuite.avatar } : {}),
+      ...(targetSuite.aiPersona ? { aiPersona: targetSuite.aiPersona } : {}),
+      ...(targetSuite.actionGroupsV2 ? { actionGroupsV2: targetSuite.actionGroupsV2 } : {}),
+      ...(targetSuite.actionRoutes ? { actionRoutes: targetSuite.actionRoutes } : {}),
+    } as typeof preferences;
     const {
       avatar: _previousAvatar,
       aiPersona: _previousAiPersona,

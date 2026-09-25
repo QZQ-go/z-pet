@@ -65,6 +65,7 @@
 | --- | --- | --- |
 | [ZP-2026-0049](./done/ZP-2026-0049-assistant-pi-operation-baseline.md) | 桌宠助理 Pi 操作能力基线 | 2026-09-25 |
 | [ZP-2026-0075](./done/ZP-2026-0075-chat-companion-stage-presentation.md) | 聊天桌宠舞台的套组级大小与位置配置 | 2026-09-25 |
+| [ZP-2026-0079](./done/ZP-2026-0079-suite-persona-projection-leak-repair.md) | 套组人设跨套组污染修复与本机数据修复 | 2026-09-25 |
 | [ZP-2026-0074](./done/ZP-2026-0074-character-knowledge-skill-mvp.md) | 桌宠角色知识 Skill MVP：单文本 lore 包、.zpet 分享与按段召回 | 2026-09-24 |
 | [ZP-2026-0068](./done/ZP-2026-0068-action-chain-portable-contract.md) | Portable Action Chain Contract for Shared Pet Suites | 2026-09-23 |
 | [ZP-2026-0070](./done/ZP-2026-0070-legacy-preferences-read-path-removal.md) | 删除 legacy preferences 自动迁移读取路径，收敛为手动运维通道 | 2026-09-23 |

@@ -324,4 +324,74 @@ describe('createPetPreferencesOperations', () => {
         : null,
     ).toBe(snapshot!.suiteLibrary.suites[0].id);
   });
+
+  it('does not stamp the previous active persona onto a freshly created suite', async () => {
+    const { repository, operations } = await createMountedOperations();
+
+    await operations.setActiveSuitePersona({
+      schemaVersion: 1,
+      identity: { name: '流萤' },
+      soul: { coreTraits: ['温柔'] },
+      speechStyle: { tone: '柔软' },
+    });
+
+    const created = await operations.createSuite('空白套组');
+    expect(created.status).toBe('committed');
+    if (created.status !== 'committed') return;
+
+    const newSuiteId = created.snapshot.suiteLibrary.activeSuiteId;
+    const newSuite = created.snapshot.suiteLibrary.suites.find(
+      (suite) => suite.id === newSuiteId,
+    )!;
+    expect(newSuite.name).toBe('空白套组');
+    // 新建空白套组不应继承上一只桌宠的人设。
+    expect(newSuite.aiPersona).toBeUndefined();
+    expect(created.snapshot.aiPersona).toBeUndefined();
+
+    const stored = repository.readDecodedEnvelope()!.preferences;
+    expect(
+      stored.suiteLibrary.suites.find((suite) => suite.id === newSuiteId)?.aiPersona,
+    ).toBeUndefined();
+  });
+
+  it('does not stamp the deleted active persona onto the fallback active suite', async () => {
+    const { repository, operations, service } = await createMountedOperations();
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-second-suite',
+      recompute: (current) => addSecondSuite(current),
+    });
+
+    await operations.setActiveSuiteId('second-suite');
+    await operations.setActiveSuitePersona({
+      schemaVersion: 1,
+      identity: { name: '流萤' },
+      soul: { coreTraits: ['温柔'] },
+      speechStyle: { tone: '柔软' },
+    });
+
+    const deleted = await operations.deleteSuite('second-suite');
+    expect(deleted.status).toBe('committed');
+    if (deleted.status !== 'committed') return;
+
+    // 删除激活套组后回落到剩余第一个套组；被删套组的人设不应跟随迁移，
+    // 回落套组保留自己的原始人设（模板默认 猫娘小Z）。
+    const fallbackSuiteId = deleted.snapshot.suiteLibrary.activeSuiteId;
+    expect(fallbackSuiteId).toBe(
+      service.getSnapshot()!.suiteLibrary.suites[0].id,
+    );
+    for (const suite of deleted.snapshot.suiteLibrary.suites) {
+      expect(suite.aiPersona?.identity.name).not.toBe('流萤');
+    }
+    expect(
+      deleted.snapshot.suiteLibrary.suites.find((suite) => suite.id === fallbackSuiteId)
+        ?.aiPersona?.identity.name,
+    ).toBe('猫娘小Z');
+    expect(deleted.snapshot.aiPersona?.identity.name).toBe('猫娘小Z');
+
+    const stored = repository.readDecodedEnvelope()!.preferences;
+    for (const suite of stored.suiteLibrary.suites) {
+      expect(suite.aiPersona?.identity.name).not.toBe('流萤');
+    }
+  });
 });

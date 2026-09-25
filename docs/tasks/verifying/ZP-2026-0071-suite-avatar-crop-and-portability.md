@@ -15,7 +15,7 @@ Related: ZP-2026-0067、ZP-2026-0070
 
 2026-09-23：实现已完成，进入验收收尾。独立头像模型、缺失态展示、裁切成品生成、套组局部更新、资产迁移、分享包往返和 GC 引用统计均已接入；剩余检查记录在文末。
 
-2026-09-25：修复验收发现的头像跨套组泄漏。根因不在展示 resolver，而在切换链路：`setActiveSuiteInPreferences` 用 `...targetSuite` 重派生顶层投影，但目标套组缺少可选字段（无 `avatar`）时旧顶层的 avatar 残留；下一次持久化经 `synchronizeSuiteLibraryInput` 把这个 stale 顶层值写回新激活的套组，表现为"无头像套组显示上一只桌宠刚设置的头像"。修复为切换时把 `avatar`、`aiPersona`、`actionGroupsV2`、`actionRoutes` 四个可选套组投影字段完全按目标套组重派生（缺失即从顶层移除），`createPetPreferencesSaveCandidate` 的跨套组合并路径同步修正。已污染的存量数据不会被代码自动清理，需要在对应套组属性页手动"清除头像"一次。
+2026-09-25：修复验收发现的头像跨套组泄漏。根因不在展示 resolver，而在切换链路：`setActiveSuiteInPreferences` 用 `...targetSuite` 重派生顶层投影，但目标套组缺少可选字段（无 `avatar`）时旧顶层的 avatar 残留；下一次持久化经 `synchronizeSuiteLibraryInput` 把这个 stale 顶层值写回新激活的套组，表现为"无头像套组显示上一只桌宠刚设置的头像"。修复为切换时把 `avatar`、`aiPersona`、`actionGroupsV2`、`actionRoutes` 四个可选套组投影字段完全按目标套组重派生（缺失即从顶层移除），`createPetPreferencesSaveCandidate` 的跨套组合并路径同步修正。已污染的存量数据不会被代码自动清理，需要在对应套组属性页手动"清除头像"一次。同一泄漏对 `aiPersona` 的实例（所有导入套组人设变成"流萤"）与 `createPetPreferencesSaveCandidate` 输入侧残留漏洞由 [ZP-2026-0079](../done/ZP-2026-0079-suite-persona-projection-leak-repair.md) 修复并附本机数据修复记录。
 
 同日修复导入套组裁切保存报错（WebKit `SecurityError: The operation is insecure`）：`avatar-crop-dialog` 的原图 `Image` 未设置 `crossOrigin`，导入套组的 idle 素材经 asset protocol（`asset://localhost`）提供时绘制 canvas 被跨域污染，`toDataURL` 抛错；默认模板套组的打包资源为同源所以此前可保存。修复为与 `native-pet-surface-spike` 一致的 `crossOrigin = "anonymous"` 加载。同一根因的两处静默退化一并修复：`pet-geometry.ts` 与 `pet-hit-test.ts` 的 `loadImage` 同样补上 `crossOrigin`（前者透明边界计算失败会回退按默认素材硬编码的 bounds，后者 alpha 命中测试失败会退化为整卡矩形命中、透明区点击穿透失效）；聊天附件与 gallery 上传的图片来源为 dataURL（同源），无需处理。
 
