@@ -97,6 +97,6 @@ worker 的 `provider.request` 记录 fetch 边界的实际 SDK 请求，`provide
 
 助理 v1 的文件、权限、UI 与隔离资料验收见 [ZP-2026-0030](../../tasks/verifying/ZP-2026-0030-companion-assistant-v1.md)。
 
-通用操作基线、命令权限及七工具端到端验收见 [ZP-2026-0049](../../tasks/verifying/ZP-2026-0049-assistant-pi-operation-baseline.md)。
+通用操作基线、命令权限及七工具端到端验收见 [ZP-2026-0049](../../tasks/done/ZP-2026-0049-assistant-pi-operation-baseline.md)。
 
 Windows 实现与验收见 [ZP-2026-0061](../../tasks/done/ZP-2026-0061-windows-pi-assistant.md)：三个真实 Pi SDK / loopback / native broker 集成测试通过；WebView 默认 auto 路由经 OpenCode Go `deepseek-flash` 完成八种工具、九次操作，覆盖中文空格文件、编辑备份、PowerShell 重命名及 Exa 实际来源。任务保留本机与分发验证进度，不改变上述既有任务的审核状态。

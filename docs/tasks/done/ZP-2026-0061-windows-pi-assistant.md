@@ -6,7 +6,7 @@ Owner: qzq
 Created: 2026-09-20
 Updated: 2026-09-20
 Scope: windows, pi, assistant, packaging
-Related: docs/tasks/verifying/ZP-2026-0049-assistant-pi-operation-baseline.md
+Related: docs/tasks/done/ZP-2026-0049-assistant-pi-operation-baseline.md
 
 # Windows Pi 桌面助理完整工具链启用
 
